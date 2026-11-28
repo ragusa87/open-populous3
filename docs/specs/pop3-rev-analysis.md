@@ -7369,11 +7369,11 @@ The same exe also contains EA-XA ADPCM (`0x57A2D0` -> `0x57D870` mono / `0x57D9F
   vehicles and prison are 1.25 × ours and its pyramid 1.17 × ours (1023 high, 4.0 cells, against our 3.41). The
   vault icon's 1072 is in terrain height units (4.19 cells), not model units: in the original it is just over the
   apex, not inside it.
-- ui-and-editor.md "Build tab" / `hud/build.rs` ("Build panel building buttons"): ours draws an available tile as
-  the hover picture 1046+k tinted solid black (white on hover), so the warrior hut shows black; the original draws
-  1028+k untinted (the dark carved picture), 1046+k untinted on hover, and a discoverable building as the gold
-  1037+k with the "?" over it (ours: the "?" alone). `SHADOWS` (1037) is the discoverable look, `ICONS` (1075) the
-  vault reward icons; sprites.md says the same wrongly.
+- ui-and-editor.md "Build tab" / `hud/build.rs` ("Build panel building buttons"): done, 1028+k / 1046+k untinted;
+  a discoverable building keeps the "?" alone (ours, by choice, not the gold 1037+k under it). Correction: k
+  follows the cursor icons' order (hut, drum tower, warrior, firewarrior, temple, spy, boat hut, airship hut, camp
+  fire), not the panel's: the pictures 1028-1036 themselves match `POINT0-0.DAT` 58-66 one for one, checked on a
+  render of the sprites. So the record's "first sprite k" is not simply its row in panel order (to recheck).
 - objects.md "Records" / client `camera.rs` (one `DirectionalLight` plus `GlobalAmbientLight` 60) and
   `original_models` ("Object face shading"): the original lights each model face flat, with no ambient and no
   physical falloff: brightness `shade * 8 / 255` below shade 32 (a face turned from the sun: 28, 88 %), full
