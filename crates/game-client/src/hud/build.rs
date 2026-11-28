@@ -35,9 +35,9 @@ pub const LAYOUT: [[Cell; 2]; 5] = {
 };
 
 /// The panel's building pictures in `hfx0-0.dat`, 9 each in the cursor's order (`virtual_cursor::plan_sprite`: hut,
-/// drum tower, warrior, firewarrior, temple, spy, boat hut, airship hut, camp fire), all drawn untinted (pop3-rev-analysis.md "Build
-/// panel building buttons"): the dark carved one of an available building, its bright one while hovered or
-/// pressed.
+/// drum tower, warrior, firewarrior, temple, spy, boat hut, airship hut, camp fire), drawn untinted
+/// (pop3-rev-analysis.md "Build panel building buttons"): the dark carved one of an available building, its bright
+/// one while hovered or pressed.
 pub const PICTURES: usize = 1028;
 pub const HOVERED_PICTURES: usize = 1046;
 /// The "?" of plans to discover (`hfx0-0.dat`), drawn alone.
@@ -51,7 +51,6 @@ pub enum TileIcon {
     /// To discover: the "?" (`UNKNOWN_ICON`) alone.
     Unknown,
 }
-
 
 /// A tile of the tab: a building of the book, the camp fire, or an empty cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
