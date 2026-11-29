@@ -3,6 +3,7 @@
 
 pub mod build;
 mod disguise;
+pub mod frames;
 mod mana;
 mod panel;
 mod population;
