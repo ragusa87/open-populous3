@@ -174,8 +174,7 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         p.spawn(piece(icons, images, BACKING, (0.0, 149.0, 100, 64)));
         p.spawn(piece(icons, images, PAGE, (0.0, 204.0, 100, 277)));
         p.spawn(piece(icons, images, FrameSet::nine(TAB_BODY[0]), (0.0, 90.0, 100, 22)));
-        p.spawn(super::minimap::spawn(images, super::minimap::WINDOW));
-        p.spawn((super::minimap::MinimapWindow, piece(icons, images, MINIMAP, (0.0, 0.0, 100, 96)), Interaction::default(), bevy::ui::RelativeCursorPosition::default(), HelpText::of(753)));
+        spawn_globe(p, icons, images);
         for (k, &tab) in TAB_ORDER.iter().enumerate() {
             let x = 32.0 * k as f32;
             p.spawn((TabButton(tab), Button, framed(34, 27, TAB_BODY), Held::default(), HelpText::of(TAB_HELP[k]), stretched(Handle::default()), rect(x, 86.0, 34.0, 27.0)))
@@ -207,6 +206,49 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
             let padding = if i == super::panel::SPELLS_TAB { UiRect::ZERO } else { PAGE_PADDING };
             p.spawn((TabContent(i), Node { flex_direction: FlexDirection::Column, row_gap: px(6), padding, ..page }));
         }
+    });
+}
+
+/// The rock ring's outer left columns the sides are filled with (the right one mirrored: the ring's right edge has
+/// see-through pixels), its full height, all rock outside the hole.
+const ROCK_PATCH: (usize, usize) = (4, 96);
+/// The size each side's rock fill is made at, stretched over what is left.
+const ROCK_SIDE: (usize, usize) = (16, super::minimap::WINDOW.1);
+
+/// `out` pixels (RGBA) tiled from the `patch` rectangle at `at` of a `w`-wide image, every other copy mirrored so
+/// the copies meet without a seam.
+pub fn mirror_tile(px: &[u8], w: usize, at: (usize, usize), (pw, ph): (usize, usize), (ow, oh): (usize, usize)) -> Vec<u8> {
+    let fold = |i: usize, n: usize| if (i / n) % 2 == 0 { i % n } else { n - 1 - i % n };
+    let mut out = Vec::with_capacity(ow * oh * 4);
+    for y in 0..oh {
+        for x in 0..ow {
+            let i = ((at.1 + fold(y, ph)) * w + at.0 + fold(x, pw)) * 4;
+            out.extend_from_slice(&px[i..i + 4]);
+        }
+    }
+    out
+}
+
+/// The minimap's strip: the globe (black ground, map, rock ring) kept in its own proportions so it stays round,
+/// centred, the rock ring's side pieces stretched over what the panel's width leaves on each side.
+fn spawn_globe(p: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mut Assets<Image>) {
+    let (w, h) = super::minimap::WINDOW;
+    let ring = icons.frame(MINIMAP, w, h, images).unwrap_or_default();
+    let ring_px = images.get(&ring).and_then(|i| i.data.clone()).unwrap_or_default();
+    let fill = if ring_px.is_empty() { vec![0; ROCK_SIDE.0 * h * 4] } else { mirror_tile(&ring_px, w, (0, 0), ROCK_PATCH, ROCK_SIDE) };
+    let mut side = |px: Vec<u8>, flip_x: bool| {
+        let image = ImageNode { flip_x, ..stretched(images.add(crate::tooltip::pixel_image(ROCK_SIDE.0, ROCK_SIDE.1, px))) };
+        (Node { flex_grow: 1.0, height: percent(100), ..default() }, image, Pickable::IGNORE)
+    };
+    let (left, right) = (side(fill.clone(), false), side(fill, true));
+    let ring = stretched(ring);
+    p.spawn(Node { flex_direction: FlexDirection::Row, justify_content: JustifyContent::Center, ..rect(0.0, 0.0, w as f32, h as f32) }).with_children(|strip| {
+        strip.spawn(left);
+        strip.spawn((Node { height: percent(100), max_width: percent(100), aspect_ratio: Some(w as f32 / h as f32), flex_shrink: 0.0, ..default() }, BackgroundColor(Color::srgb(0.02, 0.02, 0.03)))).with_children(|globe| {
+            globe.spawn(super::minimap::spawn(images));
+            globe.spawn((super::minimap::MinimapWindow, ring, super::minimap::full(), Interaction::default(), bevy::ui::RelativeCursorPosition::default(), HelpText::of(753)));
+        });
+        strip.spawn(right);
     });
 }
 
@@ -335,6 +377,14 @@ mod tests {
         assert_eq!(rows, vec![(TribeId::Red, Some(114.0)), (TribeId::Yellow, None), (TribeId::Green, Some(126.0))]);
         assert_eq!(colour_button(TribeId::Red).normal.tl, 906);
         assert_eq!(colour_button(TribeId::Green).pressed.tl, 978);
+    }
+
+    #[test]
+    fn rock_fill_mirrors_its_patch() {
+        let px: Vec<u8> = (0..3 * 2).flat_map(|i| [i as u8, 0, 0, 255]).collect();
+        let out = mirror_tile(&px, 3, (1, 0), (2, 2), (5, 3));
+        let reds: Vec<u8> = out.chunks(4).map(|p| p[0]).collect();
+        assert_eq!(reds, [1, 2, 2, 1, 1, 4, 5, 5, 4, 4, 4, 5, 5, 4, 4]);
     }
 
     #[test]

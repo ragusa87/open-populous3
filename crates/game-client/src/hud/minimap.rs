@@ -97,11 +97,16 @@ pub fn draw_view(base: &[[u8; 3]], size: usize, view: &View, (w, h): (usize, usi
     px
 }
 
-/// The image node for the window, `w` x `h` layout units at (0, 0) of its parent.
-pub fn spawn(images: &mut Assets<Image>, (w, h): (usize, usize)) -> impl Bundle {
-    let (pw, ph) = (w * SUPERSAMPLE, h * SUPERSAMPLE);
+/// A node filling its parent.
+pub fn full() -> Node {
+    Node { position_type: PositionType::Absolute, left: px(0), top: px(0), width: percent(100), height: percent(100), ..default() }
+}
+
+/// The image node for the window, filling its parent (the globe, `WINDOW` in proportion).
+pub fn spawn(images: &mut Assets<Image>) -> impl Bundle {
+    let (pw, ph) = (WINDOW.0 * SUPERSAMPLE, WINDOW.1 * SUPERSAMPLE);
     let image = images.add(crate::tooltip::pixel_image(pw, ph, vec![0; pw * ph * 4]));
-    (Minimap, super::original_panel::stretched(image), super::original_panel::rect(0.0, 0.0, w as f32, h as f32), Pickable::IGNORE)
+    (Minimap, super::original_panel::stretched(image), full(), Pickable::IGNORE)
 }
 
 pub struct MinimapPlugin;

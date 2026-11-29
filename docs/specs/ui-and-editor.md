@@ -51,7 +51,9 @@ Built from `hfx0-0.dat` pieces as pop3-rev-analysis.md "Side panel: layout, spel
 lays it out, in 640x480 units (`Val::Vw`/`Vh`, so it scales x and y apart like the original). Frames are 9-slices
 composed on the CPU at the widget's size (`frames::compose`: corners at their own size, edges and fill tiled; a
 set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and stretched, nearest.
-- Minimap window (690-693 rock ring) with the minimap (`minimap.rs`, pop3-rev-analysis.md "Minimap"), terrain
+- Minimap window (690-693 rock ring) kept in its 100:96 proportions so it stays round on any window [ours], centred,
+  the panel's width left on each side filled with the ring's outer left rock columns, mirror-tiled and stretched
+  (mirrored on the right: the ring's right edge has see-through pixels). Inside, the minimap (`minimap.rs`, pop3-rev-analysis.md "Minimap"), terrain
   only: the flat map, each cell's colour from the land colour table (a sea point row 120 column 64, land row
   height + 140 column its slope light, an unexplored cell near-black under fog), centred on the camera focus and
   turned with its yaw (forward up), 5/6 of the map across. Redrawn when the camera, the terrain or what is
