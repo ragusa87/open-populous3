@@ -11,7 +11,8 @@ slows down while holding still, stops when leaving the edge. The cursor is confi
 (Esc toggles). The panel does not block it, Left/Right rotate, Up/Down or WASD move (A/D strafe)
 forward/back like the mouse, middle-drag rotates and tilts, Home/End tilt, the wheel or Ctrl+PgUp/PgDn zoom
 (`WHEEL_ZOOM` per notch), Ctrl+wheel tilts, Shift+wheel or Shift+PgUp/PgDn change the field of view, Enter toggles
-aerial (pitch 1.35, distance 115) and restores the previous ground view (default: the original's fixed
+aerial (pitch 1.35, distance 115; the original's Enter opens a separate north-up planet view instead, and its
+panel has a minimap, pop3-rev-analysis.md "Minimap and planet view") and restores the previous ground view (default: the original's fixed
 tilt 20.4 deg and eye 25.4 cells behind the focus, pop3-rev-analysis.md "Landscape projection"; fov 35 deg, not
 traced, chosen to frame a view matched by eye on level 23 at 13.8 cells and 60 deg). Clear color fades from sky blue to space when zooming out. Changing level frames the
 level's start camera when its header gives one (`GameMap::start_camera`, `.hdr` start cell and angle, only levels 3,
@@ -74,7 +75,8 @@ when the book has it (sandboxes). Armageddon is special (only some levels give i
 full-width tile under the rows (`is_special`), empty when the level does not give it, so the panel never has to make
 room for it.
 A tile: on top a dot per charge the spell holds (`max_charges`: blast 4, volcano 1), blue loaded, red gifted, a
-hollow (a dark pit) for room left; the spell's icon in the middle, most of the tile (the original's white glyph of `hfx0-0.dat`, drawn in the panel's dark ink,
+hollow (a dark pit) for room left; the spell's icon in the middle, most of the tile (the white glyph of `hfx0-0.dat` 1057-1074, drawn in the panel's dark ink;
+the original's panel uses its own dark / faded / bright glyphs 354-407 instead, pop3-rev-analysis.md "Side panel";
 `panel_glyph`: sprites.md; "?" 1055 for a spell to discover; its name without the original files or for Magical
 Shield and Bloodlust, which have none); at the bottom the charge on its way, the training unit's bar (`progress_bar`: yellow,
 the mana given over the cost; blue, the finer layer). Pure view model `tile_view(slot) -> TileView` (unit-tested):

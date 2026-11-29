@@ -1914,6 +1914,33 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   has a "dismiss/clear all notifications" command pair (pop3-rev-analysis.md "Dismiss/clear all notifications")
   - worth exposing as a real action once this system is built, though its own keybind/button wasn't found.
 - [ ] Building icons, tooltips (spell icons done: `assets/spell-hud`).
+- [ ] Minimap (ours: none; ui-and-editor.md "Camera", pop3-rev-analysis.md "Minimap and planet view"): a round
+  window at the top of the panel showing the flat 128x128 map, centred on the camera focus and turning with its yaw
+  (forward up), about 107 cells across, terrain colours from the land colour table (no noise), unexplored cells
+  near-black; dots by cell: persons 2x2 and buildings 2x2 in tribe colours, wildmen 1 px, the shaman a ringed disc,
+  blinking crossed swords (hfx 59) at each fight, nothing for vehicles, trees or effects; a player-colour circle
+  and a white north needle at the centre; left click jumps the camera there (yaw kept), holding drags; right click
+  opens the planet view; not clickable while the planet view is open. Then units.md's spy note (real colour on the
+  minimap until the disguise settles).
+- [ ] Planet view instead of our aerial zoom-out (pop3-rev-analysis.md "Minimap and planet view"): Enter or a right
+  click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell hemisphere by inverse
+  stereographic projection, always north-up, smooth, lit from the upper right, a fixed starfield; things as
+  shapes and icons (person shapes by type, building icons by kind and tower garrison, translucent footprints,
+  boats and balloons by tribe, trees as triangles, fight swords); the player's towers as translucent discs (alpha
+  about 0.16) at their detection radius; enemy units hidden on unexplored cells and inside enemy spy towers'
+  discs; a drag spins it with no friction, a click stops it, right click on the sphere jumps in there; about
+  0.75 s transition (camera to the top view and yaw to 0, then a 6-frame flat-to-sphere morph); Shift or Ctrl +
+  Enter switches at once.
+- [ ] Spell tiles as the original (pop3-rev-analysis.md "Side panel: layout, spell tiles, followers row,
+  tooltips"): glyphs 354-371 (with a charge), 372-389 (no charge), 390-407 (pressed) instead of 1057-1074 drawn
+  dark; the grey frame set 510/519/528 for a spell held only through gifted charges, gold 821/830/839 otherwise;
+  pips 54 blue, 65 red (gifted), 55 empty (66 on a grey tile). Our states already match the rule.
+- [ ] Followers row and Commandee toggle (same section): a row of counts by type under the shaman, on every page,
+  a zero cell almost invisible; the "all" cell with the total and a housing bar; the Commandee toggle limiting the
+  counts and the follower picks to the player's people within 24 cells of the camera focus.
+- [ ] Panel tooltips as the original (same section): shown after about 1 s on the same widget, at the pointer +
+  (8, 20), texts from the language file (753-768, 814-834, 900, 952-968), an option to turn them off; query mode
+  ("?" button) opens the Encyclopaedia at the widget's help id.
 - [x] Spies: hovering another tribe's spy passing as the player's own shows the reveal cursor (`CursorLook::RevealSpy`,
   our own punch badge; the original's sprite not identified), a click unmasks it (units.md "Spies").
 - [ ] Original keymap ([shortcuts.md](docs/specs/shortcuts.md), dev mode off): add the missing shortcuts (F1, S status, groups 1-6, camera points Z/X/C/V, `\\` track, Shift+Enter, Space skips the fly-by), and a way to stop and cast self spells without the dev keys. Space resolves as the original's ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by); left: the next two, the level status screen once won or lost (S) and the camera to the pending combat alert, neither of which exists yet (pop3-rev-analysis.md "Player input: the keymap and HUD clicks").

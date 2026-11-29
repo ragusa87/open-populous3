@@ -214,6 +214,13 @@ so a live measurement may run on it with the addresses translated.
   follows its wood. See "Scenery looks: plants and prayer heads" and "Tree size on screen".
 - **Hammering is the axe swing** [exe]: a building brave plays anim 11 (the chop animation) facing the site, with
   sound 0x14, one swing cycle every 16-31 turns; there is no separate hammer animation. See "The hammering pose".
+- **The minimap is a flat map, the planet view a separate globe** [exe, measured]: the panel's round window shows
+  the flat 128x128 map centred on the camera and turning with it, dots only (swords at fights, a north needle);
+  Enter or a right click opens a full-screen north-up globe (inverse stereographic, 80-cell hemisphere) with
+  icons, tower discs (alpha about 0.16) and a frictionless drag spin. See "Minimap and planet view".
+- **A grey spell tile is a gift, not knowledge** [exe]: a spell held only through a totem's one-shot charges
+  (not in the learned mask) gets the grey frame; red pips are gifted charges. See "Side panel: layout, spell
+  tiles, followers row, tooltips".
 
 ## Turns and timing [exe]
 ```text
@@ -5837,6 +5844,10 @@ So `MAX_SPY_ATTACKS` is the number of sabotage raids (one spy each) a computer t
 discovery task's cadence (that task's own rhythm is not traced).
 
 #### Open questions
+- Minimap and planet view ("Minimap and planet view"): whether a hut's residents count as tower occupants for the
+  disc radius (a hut poked into a tower showed 4.8 cells, not an empty tower's 2); the spell tile's "blocked" bit
+  that keeps the dark glyph with no charge (plausibly the right-click on/off toggle); the grey tile not yet seen
+  live.
 - ~~The player-facing command path for disguise~~ RESOLVED live 2026-11-11, ARM half traced 2026-11-12 (see
   the confirmed path above); still open within it: which real input (button/modifier) maps to the two commit
   variants, and the full per-code map of the armed-pointer-action machinery (the disguise kind is one of a
@@ -6879,6 +6890,198 @@ shaman icon: click (or Shift + click) -> select the shaman (if the tribe has one
   the shortcut list's "spies included" may be that flag (unverified).
 - Whether a click first clears the current selection is not traced (the commands only add the "selected" flag).
 
+## Side panel: layout, spell tiles, followers row, tooltips [exe]
+The left panel is a small data-driven GUI drawn from `hfx0-0.dat` pieces, not one image. A rebuild from the exe's
+tables matches a screenshot almost pixel for pixel; the grey tile and the counts are static reading only.
+
+**Machinery.** Panels (62-byte records at 0x5CD080) hold a widget list for single player and one for multiplayer,
+a rect and background/init/tick callbacks: 1 the root panel (0,0,100,480), 2 Spells, 3 Build, 4 Followers, 6 the
+chat recipient bar (7, a 9-slot spells page, is never opened). Widgets (66-byte records) carry a kind (decoration,
+plain, minimap, toggle, radio tab), draw/hit rects, left/right/hover/update callbacks, a sprite, a text id, a help
+id and flags (single-player only, multiplayer only, disabled, click sound, tooltip format). Rects are kept as
+fractions of a 640x480 layout, so the panel scales with the screen, x and y separately: 100/640 of its width.
+Each frame: input (update callbacks, hit test, hover, clicks with auto-repeat after 5 frames), then drawing.
+Frames are 9-slices (TL, T, TR, L, fill, R, BL, B, BR sprite ids; corners at native size, edges and fill tiled).
+A frame picker draws the pressed set while a mouse button is held on the widget, the hovered set while it is
+hovered, else the normal set; a disabled widget is drawn translucent.
+
+Layout in 640x480 units (all sprites `hfx0-0.dat`):
+
+| Element | Rect | Sprites |
+|---|---|---|
+| Minimap ("Minimap and planet view") | 0,0 100x96 | round rock frame 690-697 (86-89 at 512 px wide or less) |
+| Tabs Build / Spells / Followers (radio, Spells on at start) | x 0/32/64, y 86, 34x27 | bodies 740 / 749 / 758; icons 676 / 678 / 680, +1 hovered |
+| Info and followers backing | y 110 and 149, 100x64 | 701-706, bottom edge 559/562/560 |
+| Commandee toggle (below) | 6,122 24x18 | frames 767 / 776 / 785; icon 875-878 |
+| Shaman box (live figure) | 33,114 30x35 | frames 713 / 722 |
+| "?" query button | 64,114 13x12 | frames 1005 / 1014 / 996; glyph 105 (106 above 800 px wide) |
+| Shaman life bar, vertical | 64,126 10x22 | thin frame 1014-1021, palette fill |
+| Other tribes' colour buttons | 78, y 114/126/138, 20x11 | blue 879, red 906, yellow 933, green 960 (+9 hovered, +18 pressed) |
+| Followers row: all, brave, warrior, firewarrior, preacher, spy | y 153, x step 16, 15x36 | frames 1005 / 1014 / 996; figures 666 / 668 / 670 / 672 / 674 (+1 pressed) |
+| Mana bar ("The mana bar (HUD)") | 4,190 92x13 | frame 1014-1021, 1 px stripes every 2 px |
+| Page parchment | 0,204 100x277 | 712 tiled, frame 707-711 |
+| Spell tiles | 31x43, x 2/34/66, rows 44 apart; single player's top row 2 tiles at x 18/50 | gold 821 / 830 hovered / 839 pressed; grey 510 / 519 / 528 |
+
+An invisible widget (6x287 at 97,194, no callback) only makes the pointer count as over the panel there, so a
+click on the page's right edge, 3 px past the panel, never reaches the 3D view. The colour buttons stand for the
+other tribes in index order (own skipped), hidden when that tribe is not in play.
+
+**Spell tile state**, asked every frame per slot:
+```text
+learned = the spell's bit in the player's permanent "learned" mask
+charges = low nibble of the spell's charge byte; gifted = high nibble (one-shot charges a totem gives)
+state 3  charges > 0 (learned or not)              -> tile with the spell's glyph
+state 1  learned, no charge                        -> tile with the faded glyph
+state 4  not learned, no charge, discoverable      -> "?" (tooltip 834 "This spell is not available yet.")
+state 0  otherwise                                 -> empty slot
+frame set: grey (510/519/528) when the slot holds a spell, is not "?", and is not learned
+           (held only through gifted charges); else gold (821/830/839)
+glyph: 3 sprites per spell in the spell table: dark 354-371, faded 372-389, bright 390-407
+       (Shield 408-410, Bloodlust 411-413)
+  bright while a mouse button is held on the tile
+  faded when the tile is disabled, or when the spell has no charge and its "blocked" bit is clear
+  dark otherwise (a charge, or blocked: plausibly the right-click on/off toggle, unverified)
+pips: one 4x6 pip per max charge, i from 0
+  i < charges: red 65 if i < gifted, else blue 54
+  i >= charges: 55 on a gold tile (68 while pressed), 66 on a grey tile (67 while pressed)
+  charging progress and pause do not change the pips; progress is the bar under the tile
+```
+The 1057-1074 white glyphs are not the panel's: only the discovery cinematic and the reward icons use them.
+
+**Followers row.** Each type cell shows the tribe's count of that type (every person except wildmen and ghost
+army, recounted every turn); 0 leaves the cell disabled (translucent frame, no figure, no count, no tooltip), so it
+almost vanishes into the parchment. Counts are text, `%02d` under 100 else `%03d`, centred 10 px above the cell
+bottom, in a 6x10 digit font (4 px wide digits at 100 and over or below 640x480); the white and gold is in the
+font. The "all" cell shows the total of the five and a vertical housing bar, split at population / room (room =
+huts x their room + a tribe bonus, at most 200; population = type counts x a per-type weight, + 1), one blinking
+colour when full. The shaman box is hidden while the tribe has no shaman to show.
+
+**Commandee toggle** (the small globe icon left of the shaman, text "Commandee Toggle"): while on, the row's
+counts (drawn cyan) and the follower-icon picks count only the player's people within 24 cells of the camera
+focus (squared distance, wrapping round the map); the followers page has the same pair of grids. It does not
+change the minimap. One player command toggles it.
+
+**Hover publishes what is under the pointer**: a hovered spell tile makes the 3D view draw that spell's range
+halo round the shaman and the planet view its range circle (an armed spell wins over the hovered one; spells
+flagged "no halo" get none); a hovered colour button makes that tribe the target of the armed action (how a spy's
+disguise picks a tribe) and lets the click through; a hovered build button makes that type the pointer target.
+
+**Alliances** (multiplayer only): Shift or Alt + left click on a colour button toggles that tribe in the player's
+ally mask, one-sided, announced "%s has allied with %s" / "%s has broken an alliance with %s".
+
+**Tooltips.** After the pointer rests on one widget for the measured frame rate in frames (about 1 s, at least
+12), its text id (language file string N) is drawn at the pointer + (8, 20), formatted as is, with a number, with
+a tribe's name (colour buttons) or with population and room (the "all" cell, "Total Followers (%d of %d)"). Ids:
+753 Map, 754-756 Buildings / Spells / Follower panel, 758 Commandee Toggle, 759 Shaman, 761 total, 762-766 the
+five types ("{}select one. Ctrl+{}select 5. Shift+{}select all."), 952 / 953 tribe icon, 965 help, 966 Spell
+Charge Rate (mana bar), 968 the shaman's health, 814-833 the spells ("{}select. |}toggle on/off."), 900 the build
+buttons. `{}` and `|}` are the left and right mouse buttons. Tooltips are an option (off: none). In query mode (the
+"?" button) a click on a widget opens the Encyclopaedia at its help id (1046 The Control Panel by default, 1047
+Map, 1049-1056 the toggle, shaman, query button, enemy tribes, total followers, the three pages).
+
+## Minimap and planet view [exe, measured]
+Two different views, two different renderers: the flat **minimap** in the panel's round window, and the
+full-screen **planet view** globe (Enter, or right click on the minimap). Checked live on level 1 (rotation, north
+needle, frame, globe size and drawing, spin, tower disc); the rest is static reading.
+
+### Minimap
+```text
+base image (one byte per widget pixel, rebuilt only on level load, height change or exploration):
+  pixel -> nearest map cell over the whole 128x128 map
+  sea point: land colour table row (height + 120), column 64 (flat sea colour)
+  land:      row min(height + 140, 0x47F), column = the cell's slope light; no noise, no cliff texture
+  fog on and cell unexplored: near-black
+each frame:
+  copy into a 256x256 work texture wrapped so the camera focus is at its centre, draw the dots, upload
+  one quad, UVs = the widget's corners turned by a = 2047 - camera yaw and scaled 5/6:
+    u = ((dx cos a + dy sin a) 5/6 + w/2) / T,  v = ((-dx sin a + dy cos a) 5/6 + h/2) / T
+  -> centred on the camera focus, turns with the camera (forward is up), about 107 of the 128 cells across,
+     no zoom; point filtering; the frame's opaque corners hide what lies outside the circle
+```
+Dots, placed by cell relative to the camera cell (none on unexplored cells with fog on):
+
+| Thing | Mark |
+|---|---|
+| Wildman | 1 px, palette 0xBF |
+| Person | 2x2 px, tribe colour 1 (a dormant trigger template is skipped; the unit a trigger releases is a new copy and shows) |
+| Shaman | disc (hfx 1503, 1502 at low detail) in tribe colour, near-black ring |
+| Building | 2x2 px, tribe colour 2 |
+| Discovery | 1 px near-black |
+| Fight | crossed swords hfx 59, centred, blinking 4 turns on / 4 off |
+| Vehicles, trees, scenery, effects | nothing |
+
+Enemy dots always show in play (two debug-menu items can hide enemies outside the player's tower discs and
+settlement). On top, at the centre: a circle of radius w/16 + 2 (about 8 px) in the player's colour and a filled
+white triangle (tip at r + 4, base on r, ±0x50 wide) that always points to world +z: a north needle turning with
+the map, not the view direction [measured].
+
+Clicks: left inside the circle (radius min(w, h)/2 - 2) moves the camera at once, yaw kept, to camera cell +
+2 x (pixel offset x 0.83, turned by the yaw), plays sound 0xDE and puts the pointer back at the centre; held 5
+frames it repeats every frame, so holding and moving drags the view. Right click cancels an armed action (spell,
+plan) and opens the planet view, or closes it. In the planet view the minimap stays on screen but is not
+clickable [measured, user].
+
+### Planet view
+```text
+disc: centre ((panel width + W) / 2, H / 2), radius R = 0.4 H; no zoom
+map -> screen (height ignored): d = offset from the globe centre in cells, wrapped (signed)
+  screen = centre + d * 80R / (|d|^2 + 1600), y flipped     (inverse stereographic, 40-cell scale)
+  only |d| < 40 is drawn: an 80-cell front hemisphere; map +x right, +z up: always north-up, not the camera yaw
+screen -> map (pointer): rho = |p - centre| / 80R; off the sphere when 1 - 6400 rho^2 < 0,
+  else |d| = (1 - sqrt(1 - 6400 rho^2)) / (2 rho) along the pointer's direction
+mesh: 4-cell grid, checkerboard diagonals, extra subdivision on the rim and near the centre; smooth (no relief)
+texture: 8 texels per cell, the terrain's own colours (heights, slope light, noise); with fog: each corner fades
+  to about 1/4 brightness when its cell is unexplored, interpolated over the cell
+light per vertex, n = (p - centre) / R, y down:
+  L = 0.8 sqrt(1.05 - |n|^2) - 0.4 n_y + 0.4 n_x
+  shade = clamp(16 (max(0.4 L, -0.2) + max(2 (|n|^2 - 0.9), 0) + 0.2 L^4 + 0.4), 20, 63), 32 neutral
+  -> lit from the upper right, a bright atmosphere rim, a small highlight
+stars: 1000 fixed points (seed 123456789) in 8 whites/greys/blues, 16 layers scrolling at 1/8..1/2 of the spin
+```
+Input: the globe centre is written into the camera focus every frame. No auto-rotation. A left drag on the sphere
+grabs it (25/R cells per pixel); on release the last frame's move (at most 4 cells a frame) keeps spinning with
+no friction until the next press, a plain click stops it [measured: a 60 px flick kept 30 cells/s for 15 s].
+Right click on the sphere spins the shortest way to that cell in N frames, then zooms in there. Right click on the
+minimap or Enter zooms back in where the globe centre is; Shift or Ctrl + Enter switches at once.
+
+Transition, N = 3/4 of the frame rate, even, 8..32 frames (about 0.75 s): music paused and sounds stopped; the
+camera blends to its highest preset and the yaw eases to 0 over N frames; then the flat-to-sphere morph
+`p = ((256 - t) sphere + t flat) / 256`, t 256 -> 0 over 6 frames (flat scale 21 px per cell). Out: t 0 -> 256 over
+6 frames (N/2 after a jump; 18 px per cell), shading fading to neutral, then the camera and yaw blend back to the
+saved ones over N frames, then the music resumes. The game is not paused.
+
+What the globe shows:
+```text
+people: shapes in tribe shade 0, near-black outline: wildman/brave 5 px disc, warrior diamond, preacher plus,
+  spy upward triangle, firewarrior 9x9 square, shaman 7 px disc, Angel of Death 11 px disc;
+  the player's ghost army translucent; people inside a building not drawn
+buildings: every footprint cell in the owner's shade 2, translucent; a finished one also gets an icon:
+  huts 134 / 138 / 143 + occupants (the player's own; enemy huts always the empty icon),
+  drum tower 120 empty, else by the last garrison slot: brave 163, warrior 116, preacher 118, spy 119,
+  firewarrior 117, shaman 133; temple 166, spy hut 167, warrior hut 164, firewarrior hut 165, boat hut 168,
+  airship hut 169, camp fire 1083, vault 121, prison 149, other 1076
+vehicles: boats 125 + tribe, balloons 129 + tribe
+scenery: trees and wood piles a green triangle over a black one; reincarnation pillar a grey disc with two
+  tribe-colour rings; prayer heads 123 (stone or winged-death totem), 124 (stone head), 122 (totem pole)
+creatures: a small square; effects: some a ring or their own sprite
+never: discoveries, shots, spells
+size: full within R/sqrt(2) of the centre, then shrinking to half at the rim
+fight: the fight controller itself, hfx 59 bottom-centred on the fight's centre person, blinking 4/4 turns,
+  one per fight for exactly its life, shown through fog and for every tribe
+the player's towers: a filled disc in the tribe's shade 2, alpha about 0.16 [measured; static 48/255], radius =
+  the tower's detection radius (the occupant's DT_RADIUS plus the height bonus, 2 cells empty, "Watchtower
+  sentry scan and alarm"), plus a solid outline at the slot-0 occupant's attack reach (preacher 2.5 cells,
+  firewarrior 11, 15 at a tower door)
+enemy towers: a fixed 2-cell disc in their colour, once explored
+spell range: a pulsing outline (alpha 64-192) round the shaman for the hovered or armed spell
+cells: the plan being placed in the player's colour (blinking light grey where it cannot go); laid-out plans in
+  their owner's colour
+visibility: the player's own things always; another tribe's (allies too) hidden on unexplored cells with fog
+  on, inside that tribe's spy-garrisoned towers' discs, or riding a vehicle that carries a spy
+```
+The live rig also showed a 1 px orange line from the minimap centre to the right of the frame: a Wine texel
+bleed of the frame's bottom-right corner sprite (693), not part of the game; not to reproduce.
+
 ## Native AI: how a computer-controlled tribe actually decides what to do [exe]
 This is the ENGINE's own autonomous behaviour for a computer-controlled tribe - separate from PopScript, the
 level-author scripting language `ai-scripts.md` documents. The two interact (a script can set flags the engine
@@ -7653,6 +7856,20 @@ The same exe also contains EA-XA ADPCM (`0x57A2D0` -> `0x57D870` mono / `0x57D9F
   camera's cell), Ctrl + click the 5 best (`MULTIPLE_SELECT_NUM`), Shift + click all of them; the "all" icon does
   the same over every type but the shaman, and Shift + "all" selects everyone but the shaman (ours: `next_unit`, in
   unit id order within a cell; no Ctrl). "Followers panel icons: click, Ctrl + click, Shift + click".
+- ui-and-editor.md "Spells tab" / `hud/spells.rs`: the original's glyphs are the 354-407 groups (dark with a
+  charge, faded without, bright while pressed), not the white 1057-1074 drawn dark; the grey tile is the grey
+  frame set 510/519/528 for a spell held only through gifted charges (ours: `Provided`, matching); pips 54 blue /
+  65 red / 55 or 66 empty. "Side panel: layout, spell tiles, followers row, tooltips".
+- ui-and-editor.md "Left panel": the original's panel is 100/640 of the screen (ours: a fixed 204 px), with
+  the minimap on top, a followers row of counts on every page (0 = an almost invisible cell), the Commandee
+  toggle (counts and picks limited to 24 cells of the camera), the shaman's vertical life bar, and colour buttons
+  for the other tribes; tooltips after about 1 s. Same section.
+- ui-and-editor.md "Camera" (Enter: aerial = the same mesh from far away): the original has a minimap in the
+  panel (flat, centred on and turning with the camera, dots, swords at fights, click to jump, drag) and a separate
+  full-screen planet view (inverse stereographic 80-cell hemisphere, north-up, icons and shapes instead of
+  models, tower discs, frictionless drag spin, right click to jump in, 0.75 s transition). Ours has neither.
+  "Minimap and planet view". units.md's spy note ("the original's minimap alone shows other tribes its real
+  colour") awaits our minimap.
 
 ## Open questions
 - Object face shading ("Object face shading"): `facs` bytes 56..57 (read by no model renderer); what 0x897987
@@ -8131,6 +8348,25 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4718C0 | `add_polygon_to_draw_3v_2`: queues a type-6 (model face) polygon by depth; applies the depth fade to the shade, stores it per vertex ("Object face shading") |
 | 0x46C340 | shade to Direct3D vertex colour: below 32 grey `shade*8`, else white plus specular `colour * min(5*shade-160, 256)/256` (inlined the same in `draw_polygons`' type-6 case 0x469947 with colour 0xFDB935) |
 | 0x49D690, 0x49DA40 | Build panel button draw and per-turn update: picks sprite 1028+k / 1046+k (hover) / 1037+k + "?" (discoverable) from availability ("Build panel building buttons") |
+| 0x44C650 / 0x44CA80 | `open_panel` / builds a panel's live widgets (0x71 bytes, pool 0x68452C) from its 66-byte definitions - "Side panel" |
+| 0x44B130 / 0x44AC00 | GUI input (update callbacks, hit test, hover, auto-repeat clicks) / GUI draw - "Side panel" |
+| 0x4A1F50 / 0x4A1DD0 | 9-slice frame drawer (tables 0x5CA950-0x5CAE78) / frame picker: pressed, hovered, normal - "Side panel" |
+| 0x49E800 / 0x4C3110 / 0x4C31E0 | spell tile update / spell tile state 0/1/3/4 / discoverable test (mask 0x96AA82) - "Side panel" |
+| 0x49DAF0 | spell tiles draw: grey frame set when not learned (0x49DDAA), glyph dark/faded/bright from spell table +0x10/+0x12/+0x14, pips - "Side panel" |
+| 0x49E7D0 / 0x49D5F0 / 0x49DA20 | hover callbacks: spell (0x5CAE78), tribe colour button (0x5CAE80), build button (0x5CAE74) |
+| 0x4A1170 / 0x4A0800 / 0x4A0510 | followers row update / "all" cell (total + housing bar) / type cell; counts tribe +0xA27, Commandee +0xA39 |
+| 0x4A1A30 / 0x4A1680 | Commandee toggle draw / click (tribe +0x93D bit 0x80); 24-cell filter 0x4518C0 |
+| 0x49D540 | colour button click: Shift/Alt in multiplayer queues the alliance toggle (tribe_cmd 0x49, mask 0x9608B6) |
+| 0x44D470 / 0x44A2F0 | tooltip timer and format / tooltip text draw at pointer + (8, 20) |
+| 0x4206E0 / 0x420100 / 0x4202D0 / 0x41FCE0 | minimap base image / wrap round the focus / dots / rotated 5/6 quad - "Minimap" |
+| 0x523560 | minimap view marker: circle and north needle |
+| 0x451150 / 0x418890 | minimap left click (camera jump, ui command 0x4D) / right click and Enter: planet view toggle |
+| 0x41CEE0 / 0x41D730 / 0x41E5B0 | `draw_globe` / `draw_persons_and_buildings_globe` (fills 10 buckets) / bucket draw - "Planet view" |
+| 0x42DAE0 / 0x42DE90 / 0x42EA10 / 0x42EDB0 | globe projection / its inverse / sphere mesh / stars |
+| 0x418950 / 0x417470 | planet view transition states 0xB-0x10 (0x89CE36) / its frame count N |
+| 0x41F680 / 0x41F160 / 0x41EFB0 / 0x41F370 | globe person shapes / own tower disc / enemy tower disc / circle outline |
+| 0x4F1280 / 0x4F1370 | `can_show_unit_icon` (globe visibility) / inside own tower discs or settlement |
+| 0x4BEE20 / 0x4BF1B0 | globe texture cell (8x8 texels) / fog variant through the fade table |
 | 0x40AB50, 0x40ABC0 | can the player tribe build this type (1-3 from its three building masks; camp fire also needs a game flag), else 4 if discoverable ("Build panel building buttons") |
 | 0x512A00, 0x512A60 | lava flow (effect 34/state 33) init and per-turn: downhill spread, then fade, then ash ("Volcano lava flow") |
 | 0x5134C0, 0x513570 | lava square (state 38) init and per-turn: a static, decaying hot cell |

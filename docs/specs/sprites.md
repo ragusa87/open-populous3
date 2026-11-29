@@ -86,10 +86,10 @@ the camp fire's (66) while placing one (`plan_sprite`).
 ## `data/hfx0-0.dat` (1615 sprites: effects, map things, HUD art)
 Same palette. Identified: 2-3 dry plants, 53 the yellow down arrow over the player's selected people (9 x 7) [exe], 22 a flat dark smear, the generic ground shadow under sprite things (draw kind 15, pop3-rev-analysis.md "Volcano rocks") [exe], 23 a pile of logs (17 x 11, a piece of
 wood on the ground: `catalog::WOOD_PILE_SPRITE`), 90-93 fire, 107-111 spell names, 112-114 the selection
-count 18, 19 and 20, then the aerial view's map icons up to 150 (by eye): 115 an empty hut, 116 warrior training, 117
-firewarrior training, 118 temple, 119 spy training, 120 drum tower, 121 pyramid, 122-124 totems (123 with the stone
+count 18, 19 and 20, then the aerial view's map icons up to 150 (by eye): 115 an empty hut, 116-119 a drum tower held by a warrior,
+firewarrior, preacher, spy (not training huts) [exe], 120 an empty drum tower, 121 pyramid, 122-124 totems (123 with the stone
 animation, 124 with the moving head), 125-128 a boat and 129-132 a balloon, each blue, red, yellow, green, 133 a drum
-tower (probably), huts by rooms and people inside: 134-137 3 rooms with 0 to 3, 138-142 4 rooms with 0 to 4, 143-148
+tower held by a shaman and 163 by a brave [exe], huts by rooms and people inside: 134-137 3 rooms with 0 to 3, 138-142 4 rooms with 0 to 4, 143-148
 5 rooms with 0 to 5, 149 the prison, 150 the winged death's totem; 163-170 building icons: drum tower, warrior
 training, firewarrior training, temple, spy training, boat hut, airship hut, camp fire; 171 a book (the help icon),
 172 a coloured praying figure, 173 a bubble with "!" and 174 an "i" (info), 175 a blue flag, 178 a coloured
@@ -101,16 +101,18 @@ area; 639-656 gold state icons, each plain then outlined (653 a boat, 655 the sa
 pairs: 666 brave, 668 warrior, 670 firewarrior, 672 preacher, 674 spy, 664 probably the shaman; 75-80 the same in
 teal, in unit model order: brave, warrior, preacher, spy, firewarrior, shaman, `catalog::UNIT_FIGURES`, the tooltip's
 people), 676-681 the panel's tab icons, each then highlighted: 676 build (a house), 678 spells, 680 stats (three
-people, also `catalog::PEOPLE_ICON`), 682 the Magical Shield's icon, 346-349 the volcano's rock, a boulder in 4 orientations (17 x 13) [exe], 354-371 spell icons in purple (the hovered look?), 372-389 spell icons, 390-407 the same lighter, 408-419 colour
+people, also `catalog::PEOPLE_ICON`), 682 the Magical Shield's icon, 346-349 the volcano's rock, a boulder in 4 orientations (17 x 13) [exe], 354-371 the panel's spell glyphs, dark (castable), 372-389 the same faded (no charge), 390-407 bright (pressed) [exe,
+pop3-rev-analysis.md "Side panel"], 408-419 colour
 variants of the shield's closed fist, but 411-413 and 415 the bloodlust's skull,
 1028-1083 spell and building glyphs (1028-1036 the Build panel's building pictures, dark carved, 1037-1045 the same
 all gold (a discoverable building, under the "?") and 1046-1054 bright white and gold (hovered), pop3-rev-analysis.md
 "Build panel building buttons", 1055 the "?" of something to discover (1056 the same, smaller),
-1057-1074 the panel's spell icons, white, drawn dark: Armageddon 1057, models 2-17 in order from 1058 (Blast; Angel
+1057-1074 white spell icons, used by the discovery cinematic and the reward icons, not the panel [exe]: Armageddon 1057, models 2-17 in order from 1058 (Blast; Angel
 of Death 1069), Teleport 1074; 1075-1083 white building icons, the building type table's own, drawn only as the reward icon over a
 vault (not the panel's), in type order: hut,
 drum tower 1076, warrior, firewarrior, temple, spy, boat hut, airship hut, camp fire), 1084-1088 the Stats
-tab's row labels (selected, idle, in a house, working, in a balloon; in a boat: 655), 1090-1600 spell effects (dust, explosions, swarm...).
+tab's row labels (selected, idle, in a house, working, in a balloon; in a boat: 655), 690-697 the minimap's rock frame, 701-874 the panel's frame and tile 9-slice pieces, 879-1022 the
+coloured and gold button pieces (pop3-rev-analysis.md "Side panel") [exe], 1090-1600 spell effects (dust, explosions, swarm...).
 The 3D objects have no wood pile: objects 0 and 12 are a camp fire (logs and a flame board), see objects.md.
 
 Alpha sprites: 1090..1499 and 1538..1592 are blended (same ranges in PopResourceEditor,
