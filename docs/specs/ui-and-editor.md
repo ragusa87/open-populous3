@@ -51,8 +51,8 @@ Built from `hfx0-0.dat` pieces as pop3-rev-analysis.md "Side panel: layout, spel
 lays it out, in 640x480 units (`Val::Vw`/`Vh`, so it scales x and y apart like the original). Frames are 9-slices
 composed on the CPU at the widget's size (`frames::compose`: corners at their own size, edges and fill tiled; a
 set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and stretched, nearest.
-- Minimap window (690-693 rock ring) over the closed tab's frame (740), its fill showing through: the minimap
-  itself is TODO.
+- Minimap window (690-693 rock ring), drawn empty: the minimap itself is TODO.
+- Behind the tabs, a closed tab's frame (740) fills the gaps their rounded tops and the last tab leave.
 - Tabs Build / Spells / Followers (our Stats page), the open one in its pressed frame, its icon lit.
 - Commandee toggle (icon 877 off / 878 on, [guess]): the followers row's counts (cyan) and picks keep to the
   player's people within 24 cells of the camera focus (wrapping). Client state only, not a command yet.

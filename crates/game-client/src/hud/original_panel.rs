@@ -1,7 +1,7 @@
 //! The original's side panel, drawn with the original files (pop3-rev-analysis.md "Side panel: layout, spell tiles,
 //! followers row, tooltips"): `hfx0-0.dat` pieces placed in 640x480 units, so the panel is 100/640 of the window
 //! wide and scales x and y apart, like the original. Without the original files `panel.rs` draws ours instead.
-//! The minimap's round window shows the tabs' ground (the minimap itself is not done yet).
+//! The minimap's round window is drawn empty (the minimap itself is not done yet).
 
 use super::frames::FrameSet;
 use super::panel::{ShamanPreview, TabButton, TabContent};
@@ -173,8 +173,8 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         p.spawn(piece(icons, images, BACKING, (0.0, 110.0, 100, 64)));
         p.spawn(piece(icons, images, BACKING, (0.0, 149.0, 100, 64)));
         p.spawn(piece(icons, images, PAGE, (0.0, 204.0, 100, 277)));
-        p.spawn(piece(icons, images, FrameSet::nine(TAB_BODY[0]), (0.0, 0.0, 100, 96)));
-        p.spawn((piece(icons, images, MINIMAP, (0.0, 0.0, 100, 96)), Interaction::default(), HelpText::of(753)));
+        p.spawn(piece(icons, images, FrameSet::nine(TAB_BODY[0]), (0.0, 90.0, 100, 22)));
+        p.spawn((piece(icons, images, MINIMAP, (0.0, 0.0, 100, 96)), BackgroundColor(Color::srgb(0.02, 0.02, 0.03)), Interaction::default(), HelpText::of(753)));
         for (k, &tab) in TAB_ORDER.iter().enumerate() {
             let x = 32.0 * k as f32;
             p.spawn((TabButton(tab), Button, framed(34, 27, TAB_BODY), Held::default(), HelpText::of(TAB_HELP[k]), stretched(Handle::default()), rect(x, 86.0, 34.0, 27.0)))
