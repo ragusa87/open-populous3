@@ -47,7 +47,7 @@ pub fn panel_width(look: PanelLook, window: f32) -> f32 {
 pub struct RightOfPanel(pub f32);
 
 #[derive(Component)]
-struct TabButton(usize);
+pub(super) struct TabButton(pub usize);
 
 /// The box at the top of the panel showing the player's shaman.
 #[derive(Component)]
@@ -76,13 +76,19 @@ impl Plugin for PanelPlugin {
         app.init_resource::<ActiveTab>()
             .init_resource::<PanelLook>()
             .init_resource::<PanelWidth>()
-            .add_systems(PreStartup, spawn_panel)
+            .add_systems(PreStartup, spawn_panel.after(crate::tooltip::load_sprites))
             .add_systems(PreUpdate, (track_width, place_right_of_panel).chain())
             .add_systems(Update, (spells_for_the_shaman, tab_clicks, tab_visuals).chain());
     }
 }
 
-fn spawn_panel(mut commands: Commands) {
+/// The original's panel when its sprites are there (`original_panel`), else ours.
+fn spawn_panel(mut commands: Commands, mut icons: ResMut<crate::tooltip::IconImages>, mut images: ResMut<Assets<Image>>, mut look: ResMut<PanelLook>) {
+    if icons.original() {
+        *look = PanelLook::Original;
+        super::original_panel::spawn(&mut commands, &mut icons, &mut images);
+        return;
+    }
     commands
         .spawn((
             Node {

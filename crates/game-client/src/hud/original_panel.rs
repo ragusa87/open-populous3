@@ -1,0 +1,321 @@
+//! The original's side panel, drawn with the original files (pop3-rev-analysis.md "Side panel: layout, spell tiles,
+//! followers row, tooltips"): `hfx0-0.dat` pieces placed in 640x480 units, so the panel is 100/640 of the window
+//! wide and scales x and y apart, like the original. Without the original files `panel.rs` draws ours instead.
+//! The minimap's round window is drawn empty (the minimap itself is not done yet).
+
+use super::frames::FrameSet;
+use super::panel::{ShamanPreview, TabButton, TabContent};
+use crate::tooltip::IconImages;
+use crate::units::spy::{disguise_orders, other_tribes};
+use crate::units::{health_color, selection::Selection, GameSchedule, PLAYER};
+use crate::world::CurrentMap;
+use bevy::prelude::*;
+use game_core::tribes::TribeId;
+
+/// Width and height of the original's layout, in its own units.
+const LAYOUT: Vec2 = Vec2::new(640.0, 480.0);
+
+/// A node at (`x`, `y`), `w` x `h` in 640x480 units, placed in its parent.
+pub fn rect(x: f32, y: f32, w: f32, h: f32) -> Node {
+    Node { position_type: PositionType::Absolute, left: ux(x), top: uy(y), width: ux(w), height: uy(h), ..default() }
+}
+
+/// `x` units of the 640-wide layout, as a share of the window's width.
+pub fn ux(x: f32) -> Val {
+    Val::Vw(x * 100.0 / LAYOUT.x)
+}
+
+/// `y` units of the 480-high layout, as a share of the window's height.
+pub fn uy(y: f32) -> Val {
+    Val::Vh(y * 100.0 / LAYOUT.y)
+}
+
+/// A widget's frame for each look: normal, hovered, pressed (`Held` draws it pressed too).
+#[derive(Component, Clone, Copy)]
+pub struct Framed {
+    pub size: (usize, usize),
+    pub normal: FrameSet,
+    pub hovered: FrameSet,
+    pub pressed: FrameSet,
+}
+
+impl Framed {
+    pub fn new(w: usize, h: usize, normal: FrameSet, hovered: FrameSet, pressed: FrameSet) -> Self {
+        Framed { size: (w, h), normal, hovered, pressed }
+    }
+
+    /// The frame to draw: pressed while a button is held on it or `held`, hovered while hovered, else normal.
+    pub fn pick(&self, interaction: Interaction, held: bool) -> FrameSet {
+        match (interaction, held) {
+            (Interaction::Pressed, _) | (_, true) => self.pressed,
+            (Interaction::Hovered, false) => self.hovered,
+            (Interaction::None, false) => self.normal,
+        }
+    }
+}
+
+/// Drawn pressed whatever the mouse does (the open tab).
+#[derive(Component, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Held(pub bool);
+
+/// A small 9-slice button set: normal, hovered, pressed (the "?" button, the followers row).
+pub const SMALL_BUTTON: [usize; 3] = [1005, 1014, 996];
+/// The tabs' bodies: normal, hovered, open.
+const TAB_BODY: [usize; 3] = [740, 749, 758];
+/// The Commandee toggle's frames: normal, hovered, pressed.
+const TOGGLE: [usize; 3] = [767, 776, 785];
+/// The shaman box's frames: normal, hovered.
+const SHAMAN_BOX: [usize; 2] = [713, 722];
+/// The thin frame round the shaman's life bar and the mana bar.
+const THIN: FrameSet = FrameSet::hollow(1014);
+/// The minimap's round rock window.
+const MINIMAP: FrameSet = FrameSet::hollow(690);
+/// The page under the tabs: frame and tiled parchment, open at the bottom.
+const PAGE: FrameSet = FrameSet::open_bottom(707);
+/// The backing of the info and followers rows: open-bottom pieces with their own bottom edge (BL, BR, B).
+const BACKING: FrameSet = FrameSet { bl: Some(559), br: Some(560), b: Some(562), ..FrameSet::open_bottom(701) };
+/// The first of a tribe colour button's pieces: blue, red, yellow, green, 27 apart (+9 hovered, +18 pressed).
+const COLOUR_BUTTON: usize = 879;
+/// The tabs' icons in the panel's order (build, spells, followers), +1 hovered.
+const TAB_ICONS: [usize; 3] = [676, 678, 680];
+/// Our tab (`panel::TABS`) under each of the original's, left to right: Build, Spells, Followers (our Stats).
+const TAB_ORDER: [usize; 3] = [1, 0, 2];
+/// The "?" glyph (its 2x version, 106, drawn at the size of 105).
+const QUERY_GLYPH: usize = 106;
+/// The Commandee toggle's icon, off and on [guess: which of 875-878 is which state is untraced].
+const TOGGLE_ICONS: [usize; 2] = [877, 878];
+
+/// A 9-slice set of three looks.
+fn framed(w: usize, h: usize, sets: [usize; 3]) -> Framed {
+    Framed::new(w, h, FrameSet::nine(sets[0]), FrameSet::nine(sets[1]), FrameSet::nine(sets[2]))
+}
+
+/// The colour button of `tribe`, its three looks.
+fn colour_button(tribe: TribeId) -> Framed {
+    let normal = FrameSet::nine(COLOUR_BUTTON + 27 * tribe.as_usize());
+    Framed::new(20, 11, normal, normal.shifted(9), normal.shifted(18))
+}
+
+/// The y of the colour button for each of the other tribes, in index order.
+const COLOUR_ROWS: [f32; 3] = [114.0, 126.0, 138.0];
+
+/// The Commandee toggle: on, the followers row counts only the player's people near the camera.
+#[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Commandee(pub bool);
+
+#[derive(Component)]
+struct ToggleButton;
+#[derive(Component)]
+struct ToggleIcon;
+#[derive(Component)]
+struct TabIcon(usize);
+#[derive(Component)]
+struct LifeFill;
+#[derive(Component)]
+struct ManaFill;
+#[derive(Component)]
+struct ColourButton(TribeId);
+
+pub struct OriginalPanelPlugin;
+
+impl Plugin for OriginalPanelPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Commandee>().add_systems(
+            Update,
+            (
+                (toggle_click, colour_clicks).in_set(crate::menu::Gameplay),
+                (open_tab_held, tab_icons, toggle_icon, life_bar, mana_bar, show_colour_buttons, draw_frames).chain(),
+            ),
+        );
+    }
+}
+
+/// `image` stretched over its node, whatever its own proportions (the layout scales x and y apart).
+pub fn stretched(image: Handle<Image>) -> ImageNode {
+    ImageNode { image, image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() }
+}
+
+/// A fixed picture: `set` composed at `w` x `h` units.
+fn piece(icons: &mut IconImages, images: &mut Assets<Image>, set: FrameSet, (x, y, w, h): (f32, f32, usize, usize)) -> impl Bundle {
+    let image = icons.frame(set, w, h, images).unwrap_or_default();
+    (stretched(image), rect(x, y, w as f32, h as f32))
+}
+
+/// A sprite of `hfx0-0.dat` at (`x`, `y`) in its parent, `w` x `h` units.
+pub fn sprite(icons: &mut IconImages, images: &mut Assets<Image>, index: usize, (x, y, w, h): (f32, f32, f32, f32)) -> impl Bundle {
+    let image = icons.sprite(index, images).map(|s| s.0).unwrap_or_default();
+    (stretched(image), rect(x, y, w, h), Pickable::IGNORE)
+}
+
+/// Spawns the original panel; `TabContent` nodes for the pages, `ShamanPreview` for `shaman.rs`.
+pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Assets<Image>) {
+    let root = Node { position_type: PositionType::Absolute, left: px(0), top: px(0), width: ux(100.0), height: uy(LAYOUT.y), ..default() };
+    commands.spawn(root).with_children(|p| {
+        p.spawn(piece(icons, images, BACKING, (0.0, 110.0, 100, 64)));
+        p.spawn(piece(icons, images, BACKING, (0.0, 149.0, 100, 64)));
+        p.spawn(piece(icons, images, PAGE, (0.0, 204.0, 100, 277)));
+        p.spawn((piece(icons, images, MINIMAP, (0.0, 0.0, 100, 96)), BackgroundColor(Color::srgb(0.02, 0.02, 0.03))));
+        for (k, &tab) in TAB_ORDER.iter().enumerate() {
+            let x = 32.0 * k as f32;
+            p.spawn((TabButton(tab), Button, framed(34, 27, TAB_BODY), Held::default(), stretched(Handle::default()), rect(x, 86.0, 34.0, 27.0)))
+                .with_child((TabIcon(TAB_ICONS[k]), sprite(icons, images, TAB_ICONS[k], (5.0, 6.0, 24.0, 16.0))));
+        }
+        p.spawn((ToggleButton, Button, framed(24, 18, TOGGLE), stretched(Handle::default()), rect(6.0, 122.0, 24.0, 18.0)))
+            .with_child((ToggleIcon, sprite(icons, images, TOGGLE_ICONS[0], (2.5, 1.0, 19.0, 16.0))));
+        p.spawn((
+            ShamanPreview,
+            super::shaman::CompactPreview,
+            Button,
+            Framed::new(30, 35, FrameSet::nine(SHAMAN_BOX[0]), FrameSet::nine(SHAMAN_BOX[1]), FrameSet::nine(SHAMAN_BOX[1])),
+            stretched(Handle::default()),
+            Node { overflow: Overflow::clip(), ..rect(33.0, 114.0, 30.0, 35.0) },
+        ));
+        p.spawn((Button, framed(13, 12, SMALL_BUTTON), stretched(Handle::default()), rect(64.0, 114.0, 13.0, 12.0)))
+            .with_child(sprite(icons, images, QUERY_GLYPH, (4.5, 3.0, 4.0, 6.0)));
+        p.spawn((piece(icons, images, THIN, (64.0, 126.0, 10, 22)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5))))
+            .with_child((LifeFill, Node { position_type: PositionType::Absolute, left: ux(2.0), right: ux(2.0), bottom: uy(2.0), height: percent(0), ..default() }, BackgroundColor(Color::NONE)));
+        for tribe in TribeId::ALL.into_iter().filter(|&t| t != PLAYER) {
+            p.spawn((ColourButton(tribe), Button, colour_button(tribe), stretched(Handle::default()), rect(78.0, 0.0, 20.0, 11.0)));
+        }
+        p.spawn((piece(icons, images, THIN, (4.0, 190.0, 92, 13)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5))))
+            .with_child((ManaFill, Node { position_type: PositionType::Absolute, left: ux(2.0), top: uy(2.0), bottom: uy(2.0), width: percent(0), ..default() }, BackgroundColor(Color::NONE)));
+        for i in 0..super::TABS.len() {
+            let page = rect(0.0, 206.0, 100.0, 272.0);
+            let padding = if i == super::panel::SPELLS_TAB { UiRect::ZERO } else { UiRect::all(px(6)) };
+            p.spawn((TabContent(i), Node { flex_direction: FlexDirection::Column, row_gap: px(6), padding, ..page }));
+        }
+    });
+}
+
+/// Every framed widget drawn in the look its mouse state (and `Held`) asks for.
+fn draw_frames(mut icons: ResMut<IconImages>, mut images: ResMut<Assets<Image>>, mut q: Query<(&Framed, Option<&Interaction>, Option<&Held>, &mut ImageNode)>) {
+    for (framed, interaction, held, mut node) in &mut q {
+        let set = framed.pick(interaction.copied().unwrap_or_default(), held.is_some_and(|h| h.0));
+        if let Some(image) = icons.frame(set, framed.size.0, framed.size.1, &mut images).filter(|i| node.image != *i) {
+            node.image = image;
+        }
+    }
+}
+
+fn open_tab_held(active: Res<super::ActiveTab>, mut tabs: Query<(&TabButton, &mut Held)>) {
+    for (tab, mut held) in &mut tabs {
+        held.set_if_neq(Held(tab.0 == active.0));
+    }
+}
+
+/// A tab's icon lit (+1) while its tab is hovered or open.
+fn tab_icons(
+    active: Res<super::ActiveTab>,
+    tabs: Query<(&TabButton, &Interaction, &Children)>,
+    mut glyphs: Query<(&TabIcon, &mut ImageNode)>,
+    mut icons: ResMut<IconImages>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    for (tab, interaction, children) in &tabs {
+        let lit = tab.0 == active.0 || *interaction != Interaction::None;
+        for &child in children {
+            if let Ok((icon, mut node)) = glyphs.get_mut(child)
+                && let Some((image, _)) = icons.sprite(icon.0 + usize::from(lit), &mut images).filter(|(i, _)| node.image != *i)
+            {
+                node.image = image;
+            }
+        }
+    }
+}
+
+fn toggle_click(q: Query<&Interaction, (Changed<Interaction>, With<ToggleButton>)>, mut on: ResMut<Commandee>) {
+    if q.iter().any(|i| *i == Interaction::Pressed) {
+        on.0 = !on.0;
+    }
+}
+
+fn toggle_icon(on: Res<Commandee>, mut q: Query<&mut ImageNode, With<ToggleIcon>>, mut icons: ResMut<IconImages>, mut images: ResMut<Assets<Image>>) {
+    if !on.is_changed() {
+        return;
+    }
+    let Some((image, _)) = icons.sprite(TOGGLE_ICONS[usize::from(on.0)], &mut images) else { return };
+    for mut node in &mut q {
+        node.image = image.clone();
+    }
+}
+
+/// The shaman's health as a vertical bar, from the bottom; empty without a shaman.
+fn life_bar(map: Res<CurrentMap>, mut q: Query<(&mut Node, &mut BackgroundColor), With<LifeFill>>) {
+    let s = super::shaman::status(map.0.shaman_of(PLAYER));
+    for (mut node, mut bg) in &mut q {
+        node.height = percent(s.health * 100.0);
+        bg.set_if_neq(BackgroundColor(health_color(s.health)));
+    }
+}
+
+fn mana_bar(map: Res<CurrentMap>, mut q: Query<(&mut Node, &mut BackgroundColor), With<ManaFill>>) {
+    let view = super::mana::mana_view(&map.0.mana[PLAYER.as_usize()], PLAYER);
+    for (mut node, mut bg) in &mut q {
+        node.width = percent(view.share);
+        bg.set_if_neq(BackgroundColor(view.fill_color));
+    }
+}
+
+/// The row of each colour button shown: the other tribes in play, in index order; None for a tribe not in play.
+pub fn colour_rows(in_play: &[TribeId], player: TribeId) -> Vec<(TribeId, Option<f32>)> {
+    let mut row = 0;
+    TribeId::ALL
+        .into_iter()
+        .filter(|&t| t != player)
+        .map(|t| {
+            let y = in_play.contains(&t).then(|| COLOUR_ROWS[row]);
+            row += usize::from(y.is_some());
+            (t, y)
+        })
+        .collect()
+}
+
+fn show_colour_buttons(map: Res<CurrentMap>, mut q: Query<(&ColourButton, &mut Node)>) {
+    let rows = colour_rows(&other_tribes(&map.0, PLAYER), PLAYER);
+    for (button, mut node) in &mut q {
+        let y = rows.iter().find(|(t, _)| *t == button.0).and_then(|(_, y)| *y);
+        let display = if y.is_some() { Display::Flex } else { Display::None };
+        let top = uy(y.unwrap_or(0.0));
+        if node.display != display || node.top != top {
+            (node.display, node.top) = (display, top);
+        }
+    }
+}
+
+/// A click on a colour button disguises the selected spies as that tribe.
+fn colour_clicks(q: Query<(&Interaction, &ColourButton), Changed<Interaction>>, map: Res<CurrentMap>, selection: Res<Selection>, mut schedule: ResMut<GameSchedule>) {
+    for (i, button) in &q {
+        if *i == Interaction::Pressed {
+            for c in disguise_orders(&map.0, PLAYER, &selection.units, button.0) {
+                schedule.issue(c);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_follows_the_mouse_and_the_held_flag() {
+        let f = framed(10, 10, [1, 20, 40]);
+        assert_eq!(f.pick(Interaction::None, false).tl, 1);
+        assert_eq!(f.pick(Interaction::Hovered, false).tl, 20);
+        assert_eq!(f.pick(Interaction::Pressed, false).tl, 40);
+        assert_eq!(f.pick(Interaction::None, true).tl, 40, "the open tab");
+    }
+
+    #[test]
+    fn colour_buttons_stand_for_the_other_tribes_in_play_in_order() {
+        let rows = colour_rows(&[TribeId::Red, TribeId::Green], TribeId::Blue);
+        assert_eq!(rows, vec![(TribeId::Red, Some(114.0)), (TribeId::Yellow, None), (TribeId::Green, Some(126.0))]);
+        assert_eq!(colour_button(TribeId::Red).normal.tl, 906);
+        assert_eq!(colour_button(TribeId::Green).pressed.tl, 978);
+    }
+
+    #[test]
+    fn the_tabs_are_build_spells_followers() {
+        assert_eq!(TAB_ORDER.map(|t| super::super::TABS[t]), ["Build", "Spells", "Stats"]);
+    }
+}

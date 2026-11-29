@@ -485,7 +485,7 @@ pub struct IconImages {
     original: Option<(SpriteBank, Vec<[u8; 3]>)>,
 }
 
-fn load_sprites(levels: Res<LevelList>, mut icons: ResMut<IconImages>) {
+pub(crate) fn load_sprites(levels: Res<LevelList>, mut icons: ResMut<IconImages>) {
     if !levels.original {
         return;
     }
@@ -598,7 +598,8 @@ impl Plugin for TooltipPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<IconImages>()
             .init_resource::<ShownBars>()
-            .add_systems(Startup, (spawn_tooltip, load_sprites))
+            .add_systems(PreStartup, load_sprites)
+            .add_systems(Startup, spawn_tooltip)
             .add_systems(Update, (show_tooltip.after(crate::hover::HoverSystems), select_from_slot, press_toggle, set_bars.before(crate::progress_bar::DrawBars)).in_set(crate::menu::Gameplay));
     }
 }
