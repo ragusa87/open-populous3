@@ -182,6 +182,7 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         for tribe in TribeId::ALL.into_iter().filter(|&t| t != PLAYER) {
             p.spawn((ColourButton(tribe), Button, colour_button(tribe), stretched(Handle::default()), rect(78.0, 0.0, 20.0, 11.0)));
         }
+        super::original_followers::spawn(p, icons, images);
         p.spawn((piece(icons, images, THIN, (4.0, 190.0, 92, 13)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5))))
             .with_child((ManaFill, Node { position_type: PositionType::Absolute, left: ux(2.0), top: uy(2.0), bottom: uy(2.0), width: percent(0), ..default() }, BackgroundColor(Color::NONE)));
         for i in 0..super::TABS.len() {
