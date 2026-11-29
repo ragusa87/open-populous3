@@ -1931,16 +1931,18 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   discs; a drag spins it with no friction, a click stops it, right click on the sphere jumps in there; about
   0.75 s transition (camera to the top view and yaw to 0, then a 6-frame flat-to-sphere morph); Shift or Ctrl +
   Enter switches at once.
-- [ ] Spell tiles as the original (pop3-rev-analysis.md "Side panel: layout, spell tiles, followers row,
-  tooltips"): glyphs 354-371 (with a charge), 372-389 (no charge), 390-407 (pressed) instead of 1057-1074 drawn
-  dark; the grey frame set 510/519/528 for a spell held only through gifted charges, gold 821/830/839 otherwise;
-  pips 54 blue, 65 red (gifted), 55 empty (66 on a grey tile). Our states already match the rule.
-- [ ] Followers row and Commandee toggle (same section): a row of counts by type under the shaman, on every page,
-  a zero cell almost invisible; the "all" cell with the total and a housing bar; the Commandee toggle limiting the
-  counts and the follower picks to the player's people within 24 cells of the camera focus.
-- [ ] Panel tooltips as the original (same section): shown after about 1 s on the same widget, at the pointer +
-  (8, 20), texts from the language file (753-768, 814-834, 900, 952-968), an option to turn them off; query mode
-  ("?" button) opens the Encyclopaedia at the widget's help id.
+- [x] The original's side panel with the original files (ui-and-editor.md "Original panel", pop3-rev-analysis.md
+  "Side panel: layout, spell tiles, followers row, tooltips"): layout in 640x480 units, 9-slice frames, spell tiles
+  (glyphs 354-413, gold/grey frames, pips), followers row and Commandee toggle, life and mana bars, colour buttons,
+  tooltips with the install's texts. `--no-original` keeps ours.
+- [ ] Original panel, left: the minimap inside its window (item above); the "?" query mode (opens the Encyclopaedia
+  at the widget's help id: 1046-1056); an option to turn the tooltips off; the build buttons' tooltips (768+ by
+  building, 900 not available) and the Build page laid out as the original (buttons 46 x 52, places untraced);
+  the Followers page's own grids (ours: the Stats matrix); the counts' digit font (6x10, sprites unidentified);
+  the mana bar's 1 px stripes; the Commandee toggle as a player command (tribe flag) and its icons 875-878 checked;
+  where Armageddon goes on the single-player Spells page (ours: a third top-row tile); the tribe colour buttons'
+  hover target for an armed action and Shift/Alt + click alliances (multiplayer); the colour buttons' tooltip
+  with the original's tribe names (ours: "Red"...).
 - [x] Spies: hovering another tribe's spy passing as the player's own shows the reveal cursor (`CursorLook::RevealSpy`,
   our own punch badge; the original's sprite not identified), a click unmasks it (units.md "Spies").
 - [ ] Original keymap ([shortcuts.md](docs/specs/shortcuts.md), dev mode off): add the missing shortcuts (F1, S status, groups 1-6, camera points Z/X/C/V, `\\` track, Shift+Enter, Space skips the fly-by), and a way to stop and cast self spells without the dev keys. Space resolves as the original's ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by); left: the next two, the level status screen once won or lost (S) and the camera to the pending combat alert, neither of which exists yet (pop3-rev-analysis.md "Player input: the keymap and HUD clicks").

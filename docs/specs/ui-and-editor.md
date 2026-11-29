@@ -35,12 +35,44 @@ to stdout on one line once the camera has stayed still 0.4 s after a change (`Se
 ground (`ShowGrid`, on in the sandboxes, kept when changing level; the terrain texture is baked again).
 
 ## Left panel (`hud/`)
-Fixed 204 px panel on the left, like the original: shaman preview at the top (`hud/shaman.rs`: her current
+Two looks, chosen once at start (`PanelLook`): with the original files the original's panel ("Original panel"
+below), without them (`--no-original`) ours, described first. Code left of the panel's width (`PanelWidth`: ours
+204 px, the original's 100/640 of the window) is the panel, right of it the map.
+
+Ours: a fixed 204 px panel on the left: shaman preview at the top (`hud/shaman.rs`: her current
 sprite x2, same pose and view as on the map, what she is doing, e.g. "Praying" / "Reincarnating in 2s", and a
 health bar with `hp/max`; a left click on it selects her alone, the camera staying; a right click flies the camera
 to her, the selection staying), the population strip (below), 3 tabs (Spells / Build / Stats, `ActiveTab`; a new
 selection holding the shaman opens Spells, `panel::tab_for_selection`), one content node per tab
 (`TabContent(n)`), info line under the grid.
+
+### Original panel (`hud/original_*.rs`, `hud/frames.rs`, `hud/panel_tooltip.rs`)
+Built from `hfx0-0.dat` pieces as pop3-rev-analysis.md "Side panel: layout, spell tiles, followers row, tooltips"
+lays it out, in 640x480 units (`Val::Vw`/`Vh`, so it scales x and y apart like the original). Frames are 9-slices
+composed on the CPU at the widget's size (`frames::compose`: corners at their own size, edges and fill tiled; a
+set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and stretched, nearest.
+- Minimap window (690-693 rock ring), drawn empty: the minimap itself is TODO.
+- Tabs Build / Spells / Followers (our Stats page), the open one in its pressed frame, its icon lit.
+- Commandee toggle (icon 877 off / 878 on, [guess]): the followers row's counts (cyan) and picks keep to the
+  player's people within 24 cells of the camera focus (wrapping). Client state only, not a command yet.
+- Shaman box (her live figure at the layout's scale, `shaman::CompactPreview`), "?" button (drawn only: no query
+  mode yet), the shaman's vertical life bar, the other tribes' colour buttons (in play only, in index order; a click
+  disguises the selected spies as that tribe).
+- Followers row (`original_followers.rs`): "all" (total, housing bar `GameMap::housing`, blinking when full) and
+  the five types (figure, count `%02d`/`%03d` in Bevy text standing in for the original's digit font); a type with
+  none is a see-through empty cell. Click / Ctrl / Shift + click as the Stats tab's numbers, any state, nearest the
+  camera (the original's activity groups are not modelled).
+- Mana bar: `ManaPool::advisor_fraction` in the tribe colour, plain (the original's 1 px stripes not drawn).
+- Spells page (`original_spells.rs`, `tile_shows`): the exe's tile states; gold frame 821/830/839, grey 510/519/528
+  for a `Provided` spell; glyphs dark 354-371 / faded 372-389 / bright 390-407 (Shield 408-410, Bloodlust 411-413);
+  the "?" 1056 (ours: the spec names none); pips 54 blue, 65 red (a `Provided` spell's shots), 55/68 or 66/67 room
+  left; a paused spell keeps the dark glyph (the spec's "blocked" bit, read as the toggle); the selected spell's tile
+  drawn pressed [ours]. Tiles 31x43 at x 2/34/66, rows 44 apart from y 208 [guess]; the top row two tiles at 18/50,
+  or three at 2/34/66 when Armageddon (else Teleport) is given [guess: their place is untraced; with both, as in
+  a sandbox, Teleport has no tile]. No info line: the tooltips say what a tile is.
+- Build and Followers pages: ours (`build.rs`, `stats.rs`) inside the parchment page.
+- Tooltips (`panel_tooltip.rs`): after 1 s on a widget, the install's English text by its number at the pointer
+  + (8, 20) units, `%d`/`%s` filled, the mouse-button marks written "(L)"/"(R)" [ours].
 
 ### Population (`hud/population.rs`, the huts box in `hud/stats.rs`)
 The tribe's population against the room its huts give (huts-and-training.md rule 4: every living follower but the

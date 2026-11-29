@@ -111,7 +111,7 @@ all gold (a discoverable building, under the "?") and 1046-1054 bright white and
 of Death 1069), Teleport 1074; 1075-1083 white building icons, the building type table's own, drawn only as the reward icon over a
 vault (not the panel's), in type order: hut,
 drum tower 1076, warrior, firewarrior, temple, spy, boat hut, airship hut, camp fire), 1084-1088 the Stats
-tab's row labels (selected, idle, in a house, working, in a balloon; in a boat: 655), 690-697 the minimap's rock frame, 701-874 the panel's frame and tile 9-slice pieces, 879-1022 the
+tab's row labels (selected, idle, in a house, working, in a balloon; in a boat: 655), 690-697 the minimap's rock frame, 701-874 the panel's frame and tile 9-slice pieces (a set in the order TL, TR, BL, BR, T, B, L, R, fill; 701-706 and 707-712 without a bottom row: TL, TR, T, L, R, fill; checked on the sprites), 879-1022 the
 coloured and gold button pieces (pop3-rev-analysis.md "Side panel") [exe], 1090-1600 spell effects (dust, explosions, swarm...).
 The 3D objects have no wood pile: objects 0 and 12 are a camp fire (logs and a flame board), see objects.md.
 
