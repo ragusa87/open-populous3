@@ -542,6 +542,12 @@ impl IconImages {
         Some(handle)
     }
 
+    /// The original palette's colour `index`, None without the original files.
+    pub fn palette_color(&self, index: usize) -> Option<Color> {
+        let [r, g, b] = *self.original.as_ref()?.1.get(index)?;
+        Some(Color::srgb_u8(r, g, b))
+    }
+
     /// Original effect sprite `index` at its own size, None without the original files.
     pub fn sprite(&mut self, index: usize, images: &mut Assets<Image>) -> Option<(Handle<Image>, Vec2)> {
         let (bank, palette) = self.original.as_ref()?;

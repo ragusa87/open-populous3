@@ -60,7 +60,9 @@ set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and s
   explored changes. A left click in the circle (radius min(w, h) / 2 - 2) brings the point under the pointer to
   the centre [ours: the original moves 2 x 0.83 cells per pixel and puts the pointer back]; held, the camera
   follows the pointer's moves. Not the planet view (Enter's full-screen globe, still our aerial zoom-out).
-- Behind the tabs, a closed tab's frame (740) fills the gaps their rounded tops and the last tab leave.
+- Behind the tabs, a closed tab's frame (740) fills the gaps their rounded tops and the last tab leave, under the
+  backing (its see-through bottom rows hidden); palette colour 150 under the see-through edges between the minimap and
+  the backing [ours].
 - Tabs Build / Spells / Followers (our Stats page), the open one in its pressed frame, its icon lit.
 - Commandee toggle (icon 877 off / 878 on, [guess]): the followers row's counts (cyan) and picks keep to the
   player's people within 24 cells of the camera focus (wrapping). Client state only, not a command yet.

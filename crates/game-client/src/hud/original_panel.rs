@@ -81,6 +81,12 @@ const COLOUR_BUTTON: usize = 879;
 const TAB_ICONS: [usize; 3] = [676, 678, 680];
 /// Our tab (`panel::TABS`) under each of the original's, left to right: Build, Spells, Followers (our Stats).
 const TAB_ORDER: [usize; 3] = [1, 0, 2];
+/// The closed tab's frame behind the tabs, filling their gaps: under the backing, which hides its see-through
+/// bottom rows.
+const TAB_GAPS: (f32, f32, usize, usize) = (0.0, 90.0, 100, 23);
+/// The palette colour under the tabs' see-through edges, between the minimap and the backing: the tab frame's
+/// outer line.
+const TAB_GROUND: usize = 150;
 /// The tabs' tooltips (language texts) in the panel's order.
 const TAB_HELP: [usize; 3] = [754, 755, 756];
 
@@ -170,10 +176,12 @@ pub fn sprite(icons: &mut IconImages, images: &mut Assets<Image>, index: usize, 
 pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Assets<Image>) {
     let root = Node { position_type: PositionType::Absolute, left: px(0), top: px(0), width: ux(100.0), height: uy(LAYOUT.y), ..default() };
     commands.spawn(root).with_children(|p| {
+        let under = icons.palette_color(TAB_GROUND).unwrap_or(Color::BLACK);
+        p.spawn((rect(0.0, 96.0, 100.0, 14.0), BackgroundColor(under), Pickable::IGNORE));
+        p.spawn(piece(icons, images, FrameSet::nine(TAB_BODY[0]), TAB_GAPS));
         p.spawn(piece(icons, images, BACKING, (0.0, 110.0, 100, 64)));
         p.spawn(piece(icons, images, BACKING, (0.0, 149.0, 100, 64)));
         p.spawn(piece(icons, images, PAGE, (0.0, 204.0, 100, 277)));
-        p.spawn(piece(icons, images, FrameSet::nine(TAB_BODY[0]), (0.0, 90.0, 100, 22)));
         spawn_globe(p, icons, images);
         for (k, &tab) in TAB_ORDER.iter().enumerate() {
             let x = 32.0 * k as f32;
