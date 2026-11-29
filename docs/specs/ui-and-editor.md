@@ -70,7 +70,7 @@ set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and s
 - Followers row (`original_followers.rs`): "all" (total, housing bar `GameMap::housing`, blinking when full) and
   the five types (figure, count `%02d`/`%03d` in Bevy text standing in for the original's digit font); a type with
   none is a see-through empty cell. Click / Ctrl / Shift + click as the Stats tab's numbers, any state, nearest the
-  camera (the original's activity groups are not modelled).
+  camera (the original's activity-group order is not modelled).
 - Mana bar: `ManaPool::advisor_fraction` in the tribe colour, plain (the original's 1 px stripes not drawn).
 - Spells page (`original_spells.rs`, `tile_shows`): the exe's tile states; gold frame 821/830/839, grey 510/519/528
   for a `Provided` spell; glyphs dark 354-371 / faded 372-389 / bright 390-407 (Shield 408-410, Bloodlust 411-413);
@@ -179,6 +179,8 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
   3. In boat, In balloon: aboard a vehicle (once vehicles exist).
   With the original files each label is the row's icon, `hfx0-0.dat` 1084 Selected, 1085 Idle, 1086 Housed,
   1087 Working, 1088 In balloon, 655 In boat (sprites.md); the text labels otherwise (`--no-original`).
+  The original draws those as the faded figures inside its count cells; its row icons are 639 / 641 / 643 / 645,
+  boat 653, balloon 647 (pop3-rev-analysis.md "Followers page").
 - Look ("D1"): each number on a tile like the spell tiles (`PARCHMENT` panel, light tiles with a dark brown
   border), the totals on dark brown tiles with light figures; the Selected row on brighter gold tiles, its label
   in bold, its total darker; zeros dimmed. Labels never wrap.
@@ -188,7 +190,9 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
     three clicks on a 3 select all three; Ctrl + click: the 5 nearest (`MULTIPLE_SELECT_NUM`); Shift + click: all
     of them at once (Shift wins over Ctrl);
   - a row's total: the same over every kind of that row, never the shaman.
-  Our rows stand for the original's activity groups (its group order is not traced). The tiles do not show what is
+  The original's Followers page has the same rows, from its own state rule, with the Selected row clickable
+  (deselect) and vehicles counted, not people (pop3-rev-analysis.md "Followers page"; TODO.md).
+  The tiles do not show what is
   picked; the Selected row does. Hovering a tile or a total outlines it.
 - Counts read from the simulation each frame: `game_core::headcount` (`GameMap::headcount`, `state_of`, `kinds_of`
   for the Selected row), shared with the computer players; which unit a click adds is `GameMap::next_unit`, in unit
