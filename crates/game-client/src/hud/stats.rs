@@ -172,64 +172,96 @@ impl Plugin for StatsPlugin {
     }
 }
 
-fn text(s: impl Into<String>, size: f32, color: Color) -> impl Bundle {
-    (Text::new(s), TextFont { font_size: FontSize::Px(size), ..default() }, TextColor(color))
+fn text(s: impl Into<String>, size: FontSize, color: Color) -> impl Bundle {
+    (Text::new(s), TextFont { font_size: size, ..default() }, TextColor(color))
 }
 
-fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, mut icons: ResMut<IconImages>, mut images: ResMut<Assets<Image>>) {
+/// How the page sizes things: ours in pixels; on the original panel in window units, as the same share of a
+/// 1280x720 window (where the original's page is as wide as ours), so the page shrinks and grows with that panel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Units {
+    pub scaled: bool,
+}
+
+impl Units {
+    /// The share of a 1280x720 window the original panel's sizes are taken as.
+    const BASE: Vec2 = Vec2::new(1280.0, 720.0);
+
+    pub fn w(self, pixels: f32) -> Val {
+        if self.scaled { Val::Vw(pixels * 100.0 / Self::BASE.x) } else { px(pixels) }
+    }
+
+    pub fn h(self, pixels: f32) -> Val {
+        if self.scaled { Val::Vh(pixels * 100.0 / Self::BASE.y) } else { px(pixels) }
+    }
+
+    /// Fonts follow the width: the page's columns must fit it.
+    pub fn font(self, pixels: f32) -> FontSize {
+        if self.scaled { FontSize::Vw(pixels * 100.0 / Self::BASE.x) } else { FontSize::Px(pixels) }
+    }
+}
+
+fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, look: Res<super::PanelLook>, mut icons: ResMut<IconImages>, mut images: ResMut<Assets<Image>>) {
     let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == TAB) else { return };
+    let u = Units { scaled: *look == super::PanelLook::Original };
     let label_w = if icons.original() { LABEL_ICON_W } else { LABEL_TEXT_W };
     let row_h = if icons.original() { 25.0 } else { 22.0 };
     commands.entity(entity).with_children(|c| {
-        c.spawn((Node { flex_direction: FlexDirection::Column, row_gap: px(3), padding: UiRect::all(px(4)), border: UiRect::all(px(1)), ..default() }, BackgroundColor(TILE), BorderColor::all(DARK_BROWN)))
+        c.spawn((Node { flex_direction: FlexDirection::Column, row_gap: u.h(3.0), padding: UiRect::all(u.w(4.0)), border: UiRect::all(px(1)), ..default() }, BackgroundColor(TILE), BorderColor::all(DARK_BROWN)))
             .with_children(|b| {
-                b.spawn(text("Huts", 13.0, INK));
-                b.spawn(Node { column_gap: px(4), ..default() }).with_children(|tiles| {
+                b.spawn(text("Huts", u.font(13.0), INK));
+                b.spawn(Node { column_gap: u.w(4.0), ..default() }).with_children(|tiles| {
                     for i in 0..3 {
                         tiles
-                            .spawn((Node { flex_grow: 1.0, flex_basis: px(0), justify_content: JustifyContent::Center, border: UiRect::all(px(1)), ..default() }, BorderColor::all(DARK_BROWN.with_alpha(0.5))))
-                            .with_child((HutText(i), text("", 11.0, INK), TextLayout::justify(Justify::Center)));
+                            .spawn((Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, border: UiRect::all(px(1)), ..default() }, BorderColor::all(DARK_BROWN.with_alpha(0.5))))
+                            .with_child((HutText(i), text("", u.font(11.0), INK), TextLayout::justify(Justify::Center)));
                     }
                 });
             });
-        c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(GAP), ..default() }).with_children(|m| {
-            m.spawn(Node { column_gap: px(GAP), height: px(26), align_items: AlignItems::End, ..default() }).with_children(|r| {
-                r.spawn(Node { width: px(label_w), ..default() });
-                r.spawn((Node { width: px(TOTAL_W), justify_content: JustifyContent::Center, ..default() },)).with_child(text("All", 10.0, INK));
+        // On the original's gold parchment the gold row icons need a plainer ground under them.
+        let matrix = Node { flex_direction: FlexDirection::Column, row_gap: u.h(GAP), ..default() };
+        let mut m = match u.scaled {
+            true => c.spawn((Node { padding: UiRect::all(u.w(3.0)), border: UiRect::all(px(1)), ..matrix }, BackgroundColor(super::panel::PARCHMENT), BorderColor::all(DARK_BROWN))),
+            false => c.spawn(matrix),
+        };
+        m.with_children(|m| {
+            m.spawn(Node { column_gap: u.w(GAP), height: u.h(26.0), align_items: AlignItems::End, ..default() }).with_children(|r| {
+                r.spawn(Node { width: u.w(label_w), flex_shrink: 0.0, ..default() });
+                r.spawn((Node { width: u.w(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..default() },)).with_child(text("All", u.font(10.0), INK));
                 for kind in KINDS {
                     let icon = icons.get(Icon::Unit { kind, tribe: PLAYER.into() }, &mut images);
-                    r.spawn((KindHeader(kind), Interaction::default(), Node { flex_grow: 1.0, flex_basis: px(0), justify_content: JustifyContent::Center, ..default() }))
-                        .with_child((ImageNode::new(icon), Node { width: px(18), height: px(24), ..default() }));
+                    r.spawn((KindHeader(kind), Interaction::default(), Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, ..default() }))
+                        .with_child((ImageNode::new(icon), Node { width: u.w(18.0), height: u.h(24.0), flex_shrink: 0.0, ..default() }));
                 }
             });
             for row in ROWS {
                 let Some(row) = row else {
-                    m.spawn(Node { height: px(3), ..default() });
+                    m.spawn(Node { height: u.h(3.0), ..default() });
                     continue;
                 };
-                m.spawn(Node { column_gap: px(GAP), height: px(row_h), ..default() }).with_children(|r| {
-                    let mut label = r.spawn(Node { width: px(label_w), align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() });
+                m.spawn(Node { column_gap: u.w(GAP), height: u.h(row_h), ..default() }).with_children(|r| {
+                    let mut label = r.spawn(Node { width: u.w(label_w), flex_shrink: 0.0, align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() });
                     match icons.sprite(row.icon(), &mut images) {
                         Some((image, size)) => {
-                            label.with_child((ImageNode::new(image), Node { width: px(size.x), height: px(size.y), ..default() }));
+                            label.with_child((ImageNode::new(image), Node { width: u.w(size.x), height: u.h(size.y), ..default() }));
                         }
                         None => {
-                            label.insert(Node { width: px(label_w), align_items: AlignItems::Center, ..default() });
-                            label.with_child((text(row.label(), 10.0, INK), TextLayout::default().with_no_wrap()));
+                            label.insert(Node { width: u.w(label_w), flex_shrink: 0.0, align_items: AlignItems::Center, ..default() });
+                            label.with_child((text(row.label(), u.font(10.0), INK), TextLayout::default().with_no_wrap()));
                         }
                     }
                     for kind in std::iter::once(None).chain(KINDS.map(Some)) {
                         let cell = Cell { row, kind };
                         let node = match kind {
-                            None => Node { width: px(TOTAL_W), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
-                            Some(_) => Node { flex_grow: 1.0, flex_basis: px(0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
+                            None => Node { width: u.w(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
+                            Some(_) => Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
                         };
-                        r.spawn((cell, Button, node, BackgroundColor(TILE), BorderColor::all(DARK_BROWN))).with_child((CellText(cell), text("", 12.0, INK)));
+                        r.spawn((cell, Button, node, BackgroundColor(TILE), BorderColor::all(DARK_BROWN))).with_child((CellText(cell), text("", u.font(12.0), INK)));
                     }
                 });
             }
         });
-        c.spawn((StatsInfo, text("", 12.0, INK), Node { min_height: px(48), ..default() }));
+        c.spawn((StatsInfo, text("", u.font(12.0), INK), Node { min_height: u.h(48.0), ..default() }));
     });
 }
 
@@ -328,6 +360,14 @@ mod tests {
             map.units.push(u);
         }
         map
+    }
+
+    #[test]
+    fn ours_is_in_pixels_the_originals_in_window_shares() {
+        let ours = Units { scaled: false };
+        assert_eq!((ours.w(22.0), ours.h(25.0), ours.font(12.0)), (px(22.0), px(25.0), FontSize::Px(12.0)));
+        let original = Units { scaled: true };
+        assert_eq!((original.w(128.0), original.h(72.0), original.font(12.8)), (Val::Vw(10.0), Val::Vh(10.0), FontSize::Vw(1.0)));
     }
 
     #[test]

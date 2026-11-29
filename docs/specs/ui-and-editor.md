@@ -70,7 +70,9 @@ set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and s
   drawn pressed [ours]. Tiles 31x43 at x 2/34/66, rows 44 apart from y 208 [guess]; the top row two tiles at 18/50,
   or three at 2/34/66 when Armageddon (else Teleport) is given [guess: their place is untraced; with both, as in
   a sandbox, Teleport has no tile]. No info line: the tooltips say what a tile is.
-- Build and Followers pages: ours (`build.rs`, `stats.rs`) inside the parchment page.
+- Build and Followers pages: ours (`build.rs`, `stats.rs`) inside the parchment page, 5 units in from its frame. The
+  Followers page sizes its matrix in window shares (`stats::Units`: its pixel sizes as shares of a 1280x720 window,
+  fonts following the width) so it fits the panel at any size, on a plain box so the gold row icons show.
 - Tooltips (`panel_tooltip.rs`): after 1 s on a widget, the install's English text by its number at the pointer
   + (8, 20) units, `%d`/`%s` filled, the mouse-button marks written "(L)"/"(R)" [ours].
 
