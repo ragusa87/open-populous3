@@ -1914,10 +1914,11 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   has a "dismiss/clear all notifications" command pair (pop3-rev-analysis.md "Dismiss/clear all notifications")
   - worth exposing as a real action once this system is built, though its own keybind/button wasn't found.
 - [ ] Building icons, tooltips (spell icons done: `assets/spell-hud`).
-- [ ] Minimap (ours: none; ui-and-editor.md "Camera", pop3-rev-analysis.md "Minimap and planet view"): a round
-  window at the top of the panel showing the flat 128x128 map, centred on the camera focus and turning with its yaw
-  (forward up), about 107 cells across, terrain colours from the land colour table (no noise), unexplored cells
-  near-black; dots by cell: persons 2x2 and buildings 2x2 in tribe colours, wildmen 1 px, the shaman a ringed disc,
+- [ ] Minimap (`hud/minimap.rs`, original panel only; pop3-rev-analysis.md "Minimap and planet view"): the terrain
+  is done (flat map centred on the camera focus, turning with its yaw, 107 cells across, land colour table, fog,
+  click and drag). Left: a window on our own panel; the per-pixel base image of the original (ours: one colour per
+  cell); the click's measured 2 x 0.83 scale (ours: the point under the pointer); its sound 0xDE;
+  dots by cell: persons 2x2 and buildings 2x2 in tribe colours, wildmen 1 px, the shaman a ringed disc,
   blinking crossed swords (hfx 59) at each fight, nothing for vehicles, trees or effects; a player-colour circle
   and a white north needle at the centre; left click jumps the camera there (yaw kept), holding drags; right click
   opens the planet view; not clickable while the planet view is open. Then units.md's spy note (real colour on the
@@ -1935,7 +1936,7 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   "Side panel: layout, spell tiles, followers row, tooltips"): layout in 640x480 units, 9-slice frames, spell tiles
   (glyphs 354-413, gold/grey frames, pips), followers row and Commandee toggle, life and mana bars, colour buttons,
   tooltips with the install's texts. `--no-original` keeps ours.
-- [ ] Original panel, left: the minimap inside its window (item above); the "?" query mode (opens the Encyclopaedia
+- [ ] Original panel, left: the "?" query mode (opens the Encyclopaedia
   at the widget's help id: 1046-1056); an option to turn the tooltips off; the build buttons' tooltips (768+ by
   building, 900 not available) and the Build page laid out as the original (buttons 46 x 52, places untraced);
   the Followers page's own grids (ours: the Stats matrix); the counts' digit font (6x10, sprites unidentified);
