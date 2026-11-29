@@ -3,7 +3,7 @@
 //! change the speed, as in the original; the pause menu cycles it; `GAME_SPEED=0|1|2|4|8` sets the start.
 //! A label at the top of the view shows it when not normal.
 
-use crate::hud::PANEL_WIDTH;
+use crate::hud::{RightOfPanel, PANEL_WIDTH};
 use crate::keymap::{Shortcut, Shortcuts};
 use bevy::prelude::*;
 
@@ -95,14 +95,14 @@ fn speed_keys(keys: Shortcuts, mut speed: ResMut<GameSpeed>) {
 
 fn spawn_label(mut commands: Commands) {
     commands
-        .spawn(Node {
+        .spawn((RightOfPanel(0.0), Node {
             position_type: PositionType::Absolute,
             top: px(40),
             left: px(PANEL_WIDTH),
             right: px(0),
             justify_content: JustifyContent::Center,
             ..default()
-        })
+        }))
         .with_child((SpeedLabel, Text::new(""), TextFont { font_size: FontSize::Px(22.0), ..default() }, TextShadow::default(), Visibility::Hidden));
 }
 

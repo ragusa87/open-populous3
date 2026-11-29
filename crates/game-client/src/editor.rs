@@ -92,7 +92,7 @@ fn editor_input(
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
     shortcuts: crate::keymap::Shortcuts,
     rig: Res<CameraRig>,
-    params: Res<CurveParamsRes>,
+    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
     mut state: ResMut<EditorState>,
     mut map: ResMut<CurrentMap>,
     mut dirty: ResMut<TerrainDirty>,
@@ -109,7 +109,7 @@ fn editor_input(
     if !state.active {
         return;
     }
-    let picked = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params);
+    let picked = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0);
     let at_f = picked.unwrap_or(rig.focus);
     let at = (at_f.x.round() as i32, at_f.y.round() as i32);
 
@@ -180,7 +180,7 @@ fn draw_brush_ring(
     ui: Query<&Interaction>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
     rig: Res<CameraRig>,
-    params: Res<CurveParamsRes>,
+    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
     map: Res<CurrentMap>,
     pinned: Res<PinnedAt>,
     mut ring: Query<(Entity, Option<&Mesh3d>, &mut Visibility), With<BrushRing>>,
@@ -189,7 +189,7 @@ fn draw_brush_ring(
 ) {
     let Ok((entity, mesh, mut vis)) = ring.single_mut() else { return };
     let shown = state.active && !state.placing_tree;
-    let centre = shown.then(|| pinned.0.or_else(|| ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params))).flatten();
+    let centre = shown.then(|| pinned.0.or_else(|| ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0))).flatten();
     let Some(centre) = centre else {
         *vis = Visibility::Hidden;
         return;

@@ -1,7 +1,7 @@
 //! F2 view menu: pick a camera/terrain preset (distance, tilt, relief, curvature), and tune the relief and the
 //! object scales step by step, applied live.
 
-use super::panel::{DARK_BROWN, INK, PANEL_WIDTH, PARCHMENT};
+use super::panel::{RightOfPanel, DARK_BROWN, INK, PANEL_WIDTH, PARCHMENT};
 use crate::camera::{CameraRig, CurveParamsRes};
 use crate::camera::{GROUND_DISTANCE, GROUND_PITCH_DEG};
 use crate::terrain_mesh::{CurveParams, DEFAULT_CURVATURE, DEFAULT_RELIEF};
@@ -146,6 +146,7 @@ fn spawn_menu(mut commands: Commands) {
     commands
         .spawn((
             MenuRoot,
+            RightOfPanel(10.0),
             Node {
                 position_type: PositionType::Absolute,
                 top: px(84),

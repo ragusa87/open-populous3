@@ -16,7 +16,7 @@ use crate::keymap::DevMode;
 use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
 
-pub use panel::{ActiveTab, PANEL_WIDTH, TABS};
+pub use panel::{ActiveTab, PanelLook, PanelWidth, RightOfPanel, PANEL_WIDTH, TABS};
 
 #[derive(Component)]
 struct InfoText;
@@ -34,6 +34,7 @@ impl Plugin for HudPlugin {
 fn spawn_info(mut commands: Commands) {
     commands.spawn((
         InfoText,
+        RightOfPanel(10.0),
         Text::new(""),
         TextFont { font_size: FontSize::Px(14.0), ..default() },
         Node { position_type: PositionType::Absolute, top: px(8), left: px(PANEL_WIDTH + 10.0), right: px(10), ..default() },

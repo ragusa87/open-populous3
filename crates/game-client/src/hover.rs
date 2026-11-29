@@ -7,7 +7,7 @@
 use crate::buildings::BuildingView;
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::pick_ground;
-use crate::hud::PANEL_WIDTH;
+use crate::hud::PanelWidth;
 use crate::nature::{HoveredTree, TreeView};
 use crate::units::selection::{unit_at, OnScreen, UNIT_HEIGHT};
 use crate::units::sprite_material::UnitSpriteMaterial;
@@ -273,7 +273,7 @@ fn detect(
     heights: Res<crate::buildings::ModelHeights>,
     vehicles: Query<(&crate::views::ViewOf, &GlobalTransform), (With<crate::vehicles::VehicleView>, With<Hoverable>)>,
     mut hovered: ResMut<Hovered>,
-    mut forced: Local<Option<Option<HoverTarget>>>,
+    (mut forced, panel): (Local<Option<Option<HoverTarget>>>, Res<PanelWidth>),
 ) {
     if let Some(target) = *forced.get_or_insert_with(|| std::env::var("HOVER").ok().and_then(|v| parse_target(&v))) {
         hovered.set_if_neq(Hovered(Some(target)));
@@ -281,7 +281,7 @@ fn detect(
     }
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > PANEL_WIDTH && !over_ui && !blueprint.is_active());
+    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui && !blueprint.is_active());
     let target = on_map.zip(cams.iter().next()).and_then(|(c, cam)| {
         let people: Vec<OnScreen> = units
             .iter()

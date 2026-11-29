@@ -502,7 +502,7 @@ fn aim_and_cast(
     windows: Query<&Window>,
     ui: Query<&Interaction>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
-    params: Res<CurveParamsRes>,
+    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
     mut schedule: ResMut<crate::units::GameSchedule>,
@@ -512,7 +512,7 @@ fn aim_and_cast(
 ) {
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > PANEL_WIDTH && !over_ui);
+    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui);
     let (Some(kind), Some(c)) = (selected.0, on_map) else {
         // Only its own look: a blueprint sets the cursor too.
         if matches!(*look, CursorLook::Spell { .. }) {
