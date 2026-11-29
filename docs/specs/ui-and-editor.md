@@ -79,10 +79,20 @@ set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and s
   drawn pressed [ours]. Tiles 31x43 at x 2/34/66, rows 44 apart from y 208 [guess]; the top row two tiles at 18/50,
   or three at 2/34/66 when Armageddon (else Teleport) is given [guess: their place is untraced; with both, as in
   a sandbox, Teleport has no tile]. No info line: the tooltips say what a tile is.
-- Build and Followers pages: ours (`build.rs`, `stats.rs`) inside the parchment page, 5 units in from its frame. The
-  Followers page sizes its matrix in window shares (`stats::Units`: its pixel sizes as shares of a 1280x720 window,
-  fonts following the width) so it fits the panel at any size, on a plain box so the gold row icons show; no Huts
-  box (the followers row's housing bar says it) and no hint line, only the hovered number's description.
+- Build page: ours (`build.rs`) inside the parchment page, 5 units in from its frame.
+- Followers page (`original_followers_page.rs`, pop3-rev-analysis.md "Followers page"): rows Selected, Idle,
+  Housed, Busy (our Working), Boats, Balloons at y 6/47/88/129/190/231 from the page's top (204), cells 15x34 in the
+  followers row's frames and columns (x 2 + 16 n [guess, as that row]); first the row total with the row's icon
+  (639/641/643/645, boat 653, balloon 647, +1 pressed), then a cell per type with the row's faded figure
+  (1084-1087, 655, 1088). Counts as the followers row's (no number at 0, cyan and within 24 cells under the
+  Commandee toggle). A type the player has none of at all: its column see-through, no tooltip, not clickable.
+  Tooltips 777 + 6 x row + column (the total's first). Left click: as the Stats tab's numbers (nearest the camera,
+  Ctrl 5, Shift all); on the Selected row the nearest selected follower of that type leaves the selection (Shift:
+  all, Ctrl as a plain click); on a vehicle row the crews of the nearest occupied vehicles carrying that type join
+  [ours: our selection holds people, not vehicles]. Right click: the camera jumps to the next one of that cell by
+  id, in turn. Vehicle rows count occupied vehicles, and per type those carrying one; always shown [ours: the
+  original's flag that shows them has no known setter]. The rows are our `headcount::state_of`, not the original's
+  state rule (TODO.md).
 - Tooltips (`panel_tooltip.rs`): after 1 s on a widget, the install's English text by its number at the pointer
   + (8, 20) units, `%d`/`%s` filled, the mouse-button marks written "(L)"/"(R)" [ours].
 

@@ -218,7 +218,7 @@ const ROCK_SIDE: (usize, usize) = (16, super::minimap::WINDOW.1);
 /// `out` pixels (RGBA) tiled from the `patch` rectangle at `at` of a `w`-wide image, every other copy mirrored so
 /// the copies meet without a seam.
 pub fn mirror_tile(px: &[u8], w: usize, at: (usize, usize), (pw, ph): (usize, usize), (ow, oh): (usize, usize)) -> Vec<u8> {
-    let fold = |i: usize, n: usize| if (i / n) % 2 == 0 { i % n } else { n - 1 - i % n };
+    let fold = |i: usize, n: usize| if (i / n).is_multiple_of(2) { i % n } else { n - 1 - i % n };
     let mut out = Vec::with_capacity(ow * oh * 4);
     for y in 0..oh {
         for x in 0..ow {

@@ -16,7 +16,7 @@ use game_core::tribes::TribeId;
 use game_core::unit::{UnitId, UnitKind};
 use pop3_format::catalog::STATS_ROW_ICONS;
 
-const TAB: usize = 2;
+pub const TAB: usize = 2;
 const TILE: Color = Color::srgb(1.0, 0.84, 0.48);
 const SELECTED_TILE: Color = Color::srgb(1.0, 0.77, 0.25);
 const SELECTED_TOTAL: Color = Color::srgb(0.47, 0.27, 0.08);
@@ -176,101 +176,69 @@ fn text(s: impl Into<String>, size: FontSize, color: Color) -> impl Bundle {
     (Text::new(s), TextFont { font_size: size, ..default() }, TextColor(color))
 }
 
-/// How the page sizes things: ours in pixels; on the original panel in window units, as the same share of a
-/// 1280x720 window (where the original's page is as wide as ours), so the page shrinks and grows with that panel.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Units {
-    pub scaled: bool,
-}
-
-impl Units {
-    /// The share of a 1280x720 window the original panel's sizes are taken as.
-    const BASE: Vec2 = Vec2::new(1280.0, 720.0);
-
-    pub fn w(self, pixels: f32) -> Val {
-        if self.scaled { Val::Vw(pixels * 100.0 / Self::BASE.x) } else { px(pixels) }
-    }
-
-    pub fn h(self, pixels: f32) -> Val {
-        if self.scaled { Val::Vh(pixels * 100.0 / Self::BASE.y) } else { px(pixels) }
-    }
-
-    /// Fonts follow the width: the page's columns must fit it.
-    pub fn font(self, pixels: f32) -> FontSize {
-        if self.scaled { FontSize::Vw(pixels * 100.0 / Self::BASE.x) } else { FontSize::Px(pixels) }
-    }
-}
-
 fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, look: Res<super::PanelLook>, mut icons: ResMut<IconImages>, mut images: ResMut<Assets<Image>>) {
     let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == TAB) else { return };
-    let u = Units { scaled: *look == super::PanelLook::Original };
     let label_w = if icons.original() { LABEL_ICON_W } else { LABEL_TEXT_W };
     let row_h = if icons.original() { 25.0 } else { 22.0 };
     commands.entity(entity).with_children(|c| {
-        if u.scaled {
-            return spawn_matrix(c, u, label_w, row_h, &mut icons, &mut images);
+        if *look == super::PanelLook::Original {
+            return super::original_followers_page::spawn(c, &mut icons, &mut images);
         }
-        c.spawn((Node { flex_direction: FlexDirection::Column, row_gap: u.h(3.0), padding: UiRect::all(u.w(4.0)), border: UiRect::all(px(1)), ..default() }, BackgroundColor(TILE), BorderColor::all(DARK_BROWN)))
+        c.spawn((Node { flex_direction: FlexDirection::Column, row_gap: px(3.0), padding: UiRect::all(px(4.0)), border: UiRect::all(px(1)), ..default() }, BackgroundColor(TILE), BorderColor::all(DARK_BROWN)))
             .with_children(|b| {
-                b.spawn(text("Huts", u.font(13.0), INK));
-                b.spawn(Node { column_gap: u.w(4.0), ..default() }).with_children(|tiles| {
+                b.spawn(text("Huts", FontSize::Px(13.0), INK));
+                b.spawn(Node { column_gap: px(4.0), ..default() }).with_children(|tiles| {
                     for i in 0..3 {
                         tiles
                             .spawn((Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, border: UiRect::all(px(1)), ..default() }, BorderColor::all(DARK_BROWN.with_alpha(0.5))))
-                            .with_child((HutText(i), text("", u.font(11.0), INK), TextLayout::justify(Justify::Center)));
+                            .with_child((HutText(i), text("", FontSize::Px(11.0), INK), TextLayout::justify(Justify::Center)));
                     }
                 });
             });
-        spawn_matrix(c, u, label_w, row_h, &mut icons, &mut images);
+        spawn_matrix(c, label_w, row_h, &mut icons, &mut images);
     });
 }
 
 /// The units matrix and the line under it.
-fn spawn_matrix(c: &mut ChildSpawnerCommands, u: Units, label_w: f32, row_h: f32, icons: &mut IconImages, images: &mut Assets<Image>) {
-    // On the original's gold parchment the gold row icons need a plainer ground under them.
-    let matrix = Node { flex_direction: FlexDirection::Column, row_gap: u.h(GAP), ..default() };
-    let mut m = match u.scaled {
-        true => c.spawn((Node { padding: UiRect::all(u.w(3.0)), border: UiRect::all(px(1)), ..matrix }, BackgroundColor(super::panel::PARCHMENT), BorderColor::all(DARK_BROWN))),
-        false => c.spawn(matrix),
-    };
-    m.with_children(|m| {
-        m.spawn(Node { column_gap: u.w(GAP), height: u.h(26.0), align_items: AlignItems::End, ..default() }).with_children(|r| {
-            r.spawn(Node { width: u.w(label_w), flex_shrink: 0.0, ..default() });
-            r.spawn((Node { width: u.w(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..default() },)).with_child(text("All", u.font(10.0), INK));
+fn spawn_matrix(c: &mut ChildSpawnerCommands, label_w: f32, row_h: f32, icons: &mut IconImages, images: &mut Assets<Image>) {
+    c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(GAP), ..default() }).with_children(|m| {
+        m.spawn(Node { column_gap: px(GAP), height: px(26.0), align_items: AlignItems::End, ..default() }).with_children(|r| {
+            r.spawn(Node { width: px(label_w), flex_shrink: 0.0, ..default() });
+            r.spawn((Node { width: px(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..default() },)).with_child(text("All", FontSize::Px(10.0), INK));
             for kind in KINDS {
                 let icon = icons.get(Icon::Unit { kind, tribe: PLAYER.into() }, images);
                 r.spawn((KindHeader(kind), Interaction::default(), Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, ..default() }))
-                    .with_child((ImageNode::new(icon), Node { width: u.w(18.0), height: u.h(24.0), flex_shrink: 0.0, ..default() }));
+                    .with_child((ImageNode::new(icon), Node { width: px(18.0), height: px(24.0), flex_shrink: 0.0, ..default() }));
             }
         });
         for row in ROWS {
             let Some(row) = row else {
-                m.spawn(Node { height: u.h(3.0), ..default() });
+                m.spawn(Node { height: px(3.0), ..default() });
                 continue;
             };
-            m.spawn(Node { column_gap: u.w(GAP), height: u.h(row_h), ..default() }).with_children(|r| {
-                let mut label = r.spawn(Node { width: u.w(label_w), flex_shrink: 0.0, align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() });
+            m.spawn(Node { column_gap: px(GAP), height: px(row_h), ..default() }).with_children(|r| {
+                let mut label = r.spawn(Node { width: px(label_w), flex_shrink: 0.0, align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() });
                 match icons.sprite(row.icon(), images) {
                     Some((image, size)) => {
-                        label.with_child((ImageNode::new(image), Node { width: u.w(size.x), height: u.h(size.y), ..default() }));
+                        label.with_child((ImageNode::new(image), Node { width: px(size.x), height: px(size.y), ..default() }));
                     }
                     None => {
-                        label.insert(Node { width: u.w(label_w), flex_shrink: 0.0, align_items: AlignItems::Center, ..default() });
-                        label.with_child((text(row.label(), u.font(10.0), INK), TextLayout::default().with_no_wrap()));
+                        label.insert(Node { width: px(label_w), flex_shrink: 0.0, align_items: AlignItems::Center, ..default() });
+                        label.with_child((text(row.label(), FontSize::Px(10.0), INK), TextLayout::default().with_no_wrap()));
                     }
                 }
                 for kind in std::iter::once(None).chain(KINDS.map(Some)) {
                     let cell = Cell { row, kind };
                     let node = match kind {
-                        None => Node { width: u.w(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
+                        None => Node { width: px(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
                         Some(_) => Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
                     };
-                    r.spawn((cell, Button, node, BackgroundColor(TILE), BorderColor::all(DARK_BROWN))).with_child((CellText(cell), text("", u.font(12.0), INK)));
+                    r.spawn((cell, Button, node, BackgroundColor(TILE), BorderColor::all(DARK_BROWN))).with_child((CellText(cell), text("", FontSize::Px(12.0), INK)));
                 }
             });
         }
     });
-    c.spawn((StatsInfo, text("", u.font(12.0), INK), Node { min_height: u.h(48.0), ..default() }));
+    c.spawn((StatsInfo, text("", FontSize::Px(12.0), INK), Node { min_height: px(48.0), ..default() }));
 }
 
 /// A click on a number adds the nearest of those units to the camera to the selection, Ctrl + click 5, Shift + click
@@ -296,7 +264,6 @@ fn cell_clicks(q: Query<(&Interaction, &Cell), Changed<Interaction>>, keys: Res<
 #[allow(clippy::too_many_arguments)]
 fn update_tab(
     active: Res<super::ActiveTab>,
-    look: Res<super::PanelLook>,
     map: Res<CurrentMap>,
     selection: Res<Selection>,
     mut cells: Query<(&Cell, &Interaction, &mut BackgroundColor, &mut BorderColor)>,
@@ -345,8 +312,7 @@ fn update_tab(
     let s = match (hovered_cell, hovered_kind) {
         (Some(cell), _) => cell.describe(&map.0, PLAYER, &selection.units),
         (None, Some(kind)) => kind.name().to_string(),
-        (None, None) if *look == super::PanelLook::Ours => "Click a number to select those units, Shift + click for all of them.".into(),
-        (None, None) => String::new(),
+        (None, None) => "Click a number to select those units, Shift + click for all of them.".into(),
     };
     for mut t in &mut info {
         if t.0 != s {
@@ -370,14 +336,6 @@ mod tests {
             map.units.push(u);
         }
         map
-    }
-
-    #[test]
-    fn ours_is_in_pixels_the_originals_in_window_shares() {
-        let ours = Units { scaled: false };
-        assert_eq!((ours.w(22.0), ours.h(25.0), ours.font(12.0)), (px(22.0), px(25.0), FontSize::Px(12.0)));
-        let original = Units { scaled: true };
-        assert_eq!((original.w(128.0), original.h(72.0), original.font(12.8)), (Val::Vw(10.0), Val::Vh(10.0), FontSize::Vw(1.0)));
     }
 
     #[test]

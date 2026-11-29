@@ -30,16 +30,16 @@ const FIGURES: [usize; 5] = [666, 668, 670, 672, 674];
 /// The Commandee toggle's reach, cells.
 pub const COMMANDEE_CELLS: i64 = 24;
 /// The counts' colours: the font's white and gold, cyan under the Commandee toggle.
-const COUNT: Color = Color::srgb(1.0, 0.93, 0.62);
-const COMMANDEE: Color = Color::srgb(0.45, 0.95, 1.0);
+pub const COUNT: Color = Color::srgb(1.0, 0.93, 0.62);
+pub const COMMANDEE: Color = Color::srgb(0.45, 0.95, 1.0);
 /// A cell with nobody: drawn this see-through, with no figure nor count.
-const DISABLED_ALPHA: f32 = 0.35;
+pub const DISABLED_ALPHA: f32 = 0.35;
 /// The housing bar's colours: room left, full (blinking).
 const ROOM_LEFT: Color = Color::srgb(0.27, 0.59, 0.24);
 const NO_ROOM: Color = Color::srgb(0.78, 0.24, 0.12);
 
 /// The squared distance in cells between `a` and `b` on a torus of `size` cells.
-fn wrapped_d2(a: (i32, i32), b: (i32, i32), size: i32) -> i64 {
+pub fn wrapped_d2(a: (i32, i32), b: (i32, i32), size: i32) -> i64 {
     let d = |a: i32, b: i32| {
         let d = (a - b).rem_euclid(size);
         d.min(size - d) as i64
@@ -49,7 +49,7 @@ fn wrapped_d2(a: (i32, i32), b: (i32, i32), size: i32) -> i64 {
 
 /// Whether `u` is one of `tribe`'s followers the row counts (`KINDS`, alive, not a Ghost Army copy), and near
 /// `near` when the Commandee toggle asks for it.
-fn counted(map: &GameMap, u: &Unit, tribe: TribeId, near: Option<(i32, i32)>) -> bool {
+pub fn counted(map: &GameMap, u: &Unit, tribe: TribeId, near: Option<(i32, i32)>) -> bool {
     let size = map.terrain.size() as i32;
     u.owner == tribe && u.is_alive() && !u.statuses.ghost && KINDS.contains(&u.kind) && near.is_none_or(|n| wrapped_d2(u.cell(), n, size) <= COMMANDEE_CELLS.pow(2))
 }
@@ -146,7 +146,7 @@ pub fn spawn(p: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mut 
     }
 }
 
-fn camera_cell(rig: &CameraRig) -> (i32, i32) {
+pub fn camera_cell(rig: &CameraRig) -> (i32, i32) {
     (rig.focus.x.floor() as i32, rig.focus.y.floor() as i32)
 }
 

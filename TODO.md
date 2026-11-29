@@ -1944,21 +1944,15 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   where Armageddon goes on the single-player Spells page (ours: a third top-row tile); the tribe colour buttons'
   hover target for an armed action and Shift/Alt + click alliances (multiplayer); the colour buttons' tooltip
   with the original's tribe names (ours: "Red"...).
-- [ ] Followers page as the original's (pop3-rev-analysis.md "Followers page"; ui-and-editor.md "Stats tab"):
+- [ ] Followers page as the original's (pop3-rev-analysis.md "Followers page"; ui-and-editor.md "Original panel"):
+  the original panel's page is done (`hud/original_followers_page.rs`: layout, icons, figures, counts, Commandee,
+  greyed columns, Selected row deselects, vehicle rows, right-click camera cycle, tooltips). Left:
   - rows by the original's state rule: Idle / Housed / Busy from the person's state (an order is Busy except four
     no-op kinds, inside a hut, wall or gate is Housed, inside any other building Busy, a guard post's guards and
     the dying / drowning / wildman-only states in no row; a conversion-ready preacher counts as Idle) instead of
     our action list in `headcount::state_of`;
-  - original look with the original files: icon column 639 / 641 / 643 / 645 (boat 653, balloon 647, +1 while
-    pressed) holding the row total, faded figures 1084-1087 / 655 / 1088 inside every count cell, columns under
-    the followers row, no header row, no "All" column, no Huts box; a type the tribe has none of greys its whole
-    column (no tooltip);
-  - Selected row clickable: click deselects the nearest selected follower of the type, Shift + click all of them;
-  - boat and balloon rows count occupied vehicles (icon cell) and vehicles carrying at least one of a type, not
-    people; shown only when enabled (the trigger is not found);
-  - right click on a cell: the camera jumps to the next follower of that type and row, cycling;
-  - under the Commandee toggle: counts and picks within 24 cells of the camera focus, cyan digits;
-  - tooltips: texts 777-812, by row and type.
+  - the vehicle rows shown only when the original's flag is set (its setter is not found; ours: always);
+  - a vehicle row's click selecting vehicles (ours: their crews, our selection holds people only).
 - [x] Spies: hovering another tribe's spy passing as the player's own shows the reveal cursor (`CursorLook::RevealSpy`,
   our own punch badge; the original's sprite not identified), a click unmasks it (units.md "Spies").
 - [ ] Original keymap ([shortcuts.md](docs/specs/shortcuts.md), dev mode off): add the missing shortcuts (F1, S status, groups 1-6, camera points Z/X/C/V, `\\` track, Shift+Enter, Space skips the fly-by), and a way to stop and cast self spells without the dev keys. Space resolves as the original's ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by); left: the next two, the level status screen once won or lost (S) and the camera to the pending combat alert, neither of which exists yet (pop3-rev-analysis.md "Player input: the keymap and HUD clicks").
