@@ -188,7 +188,7 @@ fn tab_clicks(q: Query<(&Interaction, &TabButton), Changed<Interaction>>, mut ac
 
 fn tab_visuals(
     active: Res<ActiveTab>,
-    mut buttons: Query<(&TabButton, &mut BackgroundColor)>,
+    mut buttons: Query<(&TabButton, &mut BackgroundColor), Without<super::original_panel::Framed>>,
     mut contents: Query<(&TabContent, &mut Node)>,
 ) {
     for (tab, mut bg) in &mut buttons {

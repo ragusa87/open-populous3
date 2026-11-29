@@ -556,7 +556,7 @@ fn aim_and_cast(
 fn update_tiles(
     map: Res<CurrentMap>,
     selected: Res<SelectedSpell>,
-    mut tiles: Query<(&Tile, &Interaction, &mut BackgroundColor, &mut BorderColor), Without<DotView>>,
+    mut tiles: Query<(&Tile, &Interaction, &mut BackgroundColor, &mut BorderColor), (Without<DotView>, Without<super::original_panel::Framed>)>,
     mut labels: Query<(&TileLabel, &mut Text, &mut TextFont, &mut Node), (Without<TileBadge>, Without<TileIcon>, Without<DotView>)>,
     mut badges: Query<(&TileBadge, &mut Text), Without<TileLabel>>,
     mut glyphs: Query<(&TileIcon, &mut ImageNode, &mut Node), (Without<TileLabel>, Without<DotView>)>,
