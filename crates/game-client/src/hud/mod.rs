@@ -8,7 +8,7 @@ mod mana;
 pub mod minimap;
 mod original_followers;
 mod original_followers_page;
-mod original_panel;
+pub(crate) mod original_panel;
 mod original_spells;
 mod panel;
 pub mod panel_tooltip;

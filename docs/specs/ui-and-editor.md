@@ -65,7 +65,9 @@ set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and s
   the backing [ours].
 - Tabs Build / Spells / Followers (our Stats page), the open one in its pressed frame, its icon lit.
 - Commandee toggle (icon 877 off / 878 on, [guess]): the followers row's counts (cyan) and picks keep to the
-  player's people within 24 cells of the camera focus (wrapping). Client state only, not a command yet.
+  player's people (and the Followers page's vehicles) standing in the 3D view, right of the panel, their ground
+  projected by the game camera (`original_followers::InView`) [ours: the original's 24 cells round the camera focus
+  reach far past what our closer camera shows]. Client state only, not a command yet.
 - Shaman box (her live figure at the layout's scale, `shaman::CompactPreview`), "?" button (drawn only: no query
   mode yet), the shaman's vertical life bar, the other tribes' colour buttons (in play only, in index order; a click
   disguises the selected spies as that tribe).
@@ -88,7 +90,7 @@ set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and s
   Housed, Busy (our Working), Boats, Balloons at y 6/47/88/129/190/231 from the page's top (204), cells 15x34 in the
   followers row's frames and columns (x 2 + 16 n [guess, as that row]); first the row total with the row's icon
   (639/641/643/645, boat 653, balloon 647, +1 pressed), then a cell per type with the row's faded figure
-  (1084-1087, 655, 1088). Counts as the followers row's (no number at 0, cyan and within 24 cells under the
+  (1084-1087, 655, 1088). Counts as the followers row's (no number at 0, cyan and in the 3D view under the
   Commandee toggle). A type the player has none of at all: its column see-through, no tooltip, not clickable.
   Tooltips 777 + 6 x row + column (the total's first). Left click: as the Stats tab's numbers (nearest the camera,
   Ctrl 5, Shift all); on the Selected row the nearest selected follower of that type leaves the selection (Shift:

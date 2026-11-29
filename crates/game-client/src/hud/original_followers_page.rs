@@ -6,7 +6,7 @@
 //! `headcount::state_of`, not the original's state rule. Without the original files `stats.rs` draws ours.
 
 use super::frames::FrameSet;
-use super::original_followers::{camera_cell, count_text, counted, follower_counts, wrapped_d2, COMMANDEE, COMMANDEE_CELLS, COUNT, DISABLED_ALPHA};
+use super::original_followers::{camera_cell, count_text, counted, follower_counts, reach, wrapped_d2, InView, COMMANDEE, COUNT, DISABLED_ALPHA};
 use super::original_panel::{rect, sprite, uy, Commandee, Framed, SMALL_BUTTON};
 use super::panel_tooltip::HelpText;
 use super::stats::{Pick, PICK_MANY};
@@ -65,22 +65,21 @@ pub struct Member {
     pub units: Vec<UnitId>,
 }
 
-/// What `row` and `kind` (None: every type) count for `tribe`, with `selected` the selection, near the camera
-/// cell `near` only under the Commandee toggle.
-pub fn members(map: &GameMap, tribe: TribeId, row: Row, kind: Option<UnitKind>, selected: &[UnitId], near: Option<(i32, i32)>) -> Vec<Member> {
+/// What `row` and `kind` (None: every type) count for `tribe`, with `selected` the selection, within `reach` only
+/// under the Commandee toggle.
+pub fn members(map: &GameMap, tribe: TribeId, row: Row, kind: Option<UnitKind>, selected: &[UnitId], reach: Option<&InView>) -> Vec<Member> {
     let of_kind = |k: UnitKind| kind.is_none_or(|x| x == k);
-    let followers = map.units.iter().filter(|u| counted(map, u, tribe, near) && of_kind(u.kind));
+    let followers = map.units.iter().filter(|u| counted(u, tribe, reach) && of_kind(u.kind));
     let unit = |u: &game_core::unit::Unit| Member { id: u.id.raw(), cell: u.cell(), units: vec![u.id] };
     match row {
         Row::Selected => followers.filter(|u| selected.contains(&u.id)).map(unit).collect(),
         Row::Task(state) => followers.filter(|u| state_of(map, u) == Some(state)).map(unit).collect(),
         Row::Vehicles(vk) => {
-            let size = map.terrain.size() as i32;
             map.vehicles
                 .iter()
-                .filter(|(_, v)| v.kind == vk && near.is_none_or(|n| wrapped_d2(v.cell(), n, size) <= COMMANDEE_CELLS.pow(2)))
+                .filter(|(id, v)| v.kind == vk && reach.is_none_or(|r| r.vehicles.contains(id)))
                 .filter_map(|(id, v)| {
-                    let crew: Vec<UnitId> = v.passengers.iter().filter(|&&p| map.unit(p).is_some_and(|u| counted(map, u, tribe, None))).copied().collect();
+                    let crew: Vec<UnitId> = v.passengers.iter().filter(|&&p| map.unit(p).is_some_and(|u| counted(u, tribe, None))).copied().collect();
                     let carries = crew.iter().any(|&p| map.unit(p).is_some_and(|u| of_kind(u.kind)));
                     carries.then(|| Member { id: id.raw(), cell: v.cell(), units: crew })
                 })
@@ -179,10 +178,6 @@ pub fn spawn(c: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mut 
     }
 }
 
-fn near(commandee: &Commandee, rig: &CameraRig) -> Option<(i32, i32)> {
-    commandee.0.then(|| camera_cell(rig))
-}
-
 /// Whether the player has any follower of the cell's type at all (the row totals always do).
 fn enabled(present: &[u16; 5], cell: PageCell) -> bool {
     cell.kind.is_none() || present[cell.column() - 1] > 0
@@ -199,6 +194,7 @@ fn left_clicks(
     map: Res<CurrentMap>,
     rig: Res<CameraRig>,
     commandee: Res<Commandee>,
+    in_view: Res<InView>,
     mut selection: ResMut<Selection>,
 ) {
     if !active(&tab) {
@@ -214,7 +210,7 @@ fn left_clicks(
     let present = follower_counts(&map.0, PLAYER, None);
     for (_, &cell) in q.iter().filter(|(i, c)| **i == Interaction::Pressed && enabled(&present, **c)) {
         let row = ROWS[cell.row].row;
-        let found = members(&map.0, PLAYER, row, cell.kind, &selection.units, near(&commandee, &rig));
+        let found = members(&map.0, PLAYER, row, cell.kind, &selection.units, reach(&commandee, &in_view));
         match click(&map.0, row, found, &selection.units, how, camera_cell(&rig)) {
             Change::Add(ids) => ids.into_iter().for_each(|id| selection.add(id)),
             Change::Remove(ids) => selection.units.retain(|id| !ids.contains(id)),
@@ -229,6 +225,7 @@ fn right_clicks(
     map: Res<CurrentMap>,
     selection: Res<Selection>,
     commandee: Res<Commandee>,
+    in_view: Res<InView>,
     mut rig: ResMut<CameraRig>,
     mut last: Local<HashMap<PageCell, u32>>,
 ) {
@@ -237,7 +234,7 @@ fn right_clicks(
     }
     let present = follower_counts(&map.0, PLAYER, None);
     let Some((_, &cell)) = q.iter().find(|(i, c)| **i == Interaction::Hovered && enabled(&present, **c)) else { return };
-    let found = members(&map.0, PLAYER, ROWS[cell.row].row, cell.kind, &selection.units, near(&commandee, &rig));
+    let found = members(&map.0, PLAYER, ROWS[cell.row].row, cell.kind, &selection.units, reach(&commandee, &in_view));
     if let Some(m) = next_in_turn(&found, last.get(&cell).copied()) {
         last.insert(cell, m.id);
         rig.look_at_cell(m.cell);
@@ -248,8 +245,8 @@ fn right_clicks(
 fn update_page(
     tab: Res<super::ActiveTab>,
     map: Res<CurrentMap>,
-    rig: Res<CameraRig>,
     commandee: Res<Commandee>,
+    in_view: Res<InView>,
     selection: Res<Selection>,
     mut cells: Query<(&PageCell, &Interaction, &mut ImageNode, &Children, &mut HelpText), Without<RowIcon>>,
     mut icons_q: Query<(&RowIcon, &mut ImageNode), Without<PageCell>>,
@@ -259,12 +256,12 @@ fn update_page(
     if !active(&tab) {
         return;
     }
-    let near = near(&commandee, &rig);
+    let reach = reach(&commandee, &in_view);
     let present = follower_counts(&map.0, PLAYER, None);
     let mut totals: HashMap<PageCell, u16> = HashMap::new();
     for (r, look) in ROWS.iter().enumerate() {
         for kind in std::iter::once(None).chain(KINDS.map(Some)) {
-            totals.insert(PageCell { row: r, kind }, members(&map.0, PLAYER, look.row, kind, &selection.units, near).len() as u16);
+            totals.insert(PageCell { row: r, kind }, members(&map.0, PLAYER, look.row, kind, &selection.units, reach).len() as u16);
         }
     }
     for (&cell, interaction, mut image, children, mut help) in &mut cells {
