@@ -6,6 +6,7 @@ mod disguise;
 pub mod frames;
 mod mana;
 mod original_panel;
+mod original_spells;
 mod panel;
 mod population;
 mod shaman;
@@ -27,7 +28,7 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((panel::PanelPlugin, original_panel::OriginalPanelPlugin, shaman::ShamanPreviewPlugin, spells::SpellsPlugin, build::BuildPlugin, view_menu::ViewMenuPlugin, population::PopulationPlugin, mana::ManaPlugin, stats::StatsPlugin, disguise::DisguisePlugin))
+        app.add_plugins((panel::PanelPlugin, original_panel::OriginalPanelPlugin, original_spells::OriginalSpellsPlugin, shaman::ShamanPreviewPlugin, spells::SpellsPlugin, build::BuildPlugin, view_menu::ViewMenuPlugin, population::PopulationPlugin, mana::ManaPlugin, stats::StatsPlugin, disguise::DisguisePlugin))
             .add_systems(Startup, spawn_info)
             .add_systems(Update, update_info);
     }

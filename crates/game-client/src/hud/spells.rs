@@ -240,7 +240,7 @@ pub fn player_book(map: &GameMap) -> &SpellBook {
 }
 
 #[derive(Component)]
-struct Tile(usize);
+pub(super) struct Tile(pub usize);
 #[derive(Component)]
 struct TileLabel(usize);
 #[derive(Component)]
@@ -251,7 +251,7 @@ struct TileBadge(usize);
 struct DotView(usize, u8);
 /// The bar of slot `i`'s tile (`progress_bar`).
 #[derive(Component)]
-struct ChargeBar(usize);
+pub(super) struct ChargeBar(pub usize);
 #[derive(Component)]
 struct SpellInfo;
 
@@ -320,20 +320,23 @@ impl Plugin for SpellsPlugin {
     }
 }
 
-fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>) {
+fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, look: Res<super::PanelLook>) {
     if let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == 0) {
-        commands.entity(entity).with_children(|c| spawn_spells(c, &SpellBook::new().slots));
+        commands.entity(entity).with_children(|c| match *look {
+            super::PanelLook::Ours => spawn_spells(c, &SpellBook::new().slots),
+            super::PanelLook::Original => super::original_spells::spawn(c, &SpellBook::new().slots),
+        });
     }
 }
 
 /// A row or tile of the panel shown only while the player's book has one of these spells (Teleport's row,
 /// Bloodlust's tile).
 #[derive(Component)]
-struct GivenOnly(Vec<usize>);
+pub(super) struct GivenOnly(pub Vec<usize>);
 
 /// A tile hidden while the book has this spell, which takes its place (Ghost Army's, for Bloodlust: `STAND_INS`).
 #[derive(Component)]
-struct UnlessGiven(usize);
+pub(super) struct UnlessGiven(pub usize);
 
 fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
     let row = Node { flex_direction: FlexDirection::Row, justify_content: JustifyContent::Center, column_gap: px(4), ..default() };

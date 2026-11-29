@@ -116,6 +116,10 @@ struct ManaFill;
 #[derive(Component)]
 struct ColourButton(TribeId);
 
+/// Where the framed widgets get their look for the frame: systems setting `Framed` or `Held` run before it.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DrawFrames;
+
 pub struct OriginalPanelPlugin;
 
 impl Plugin for OriginalPanelPlugin {
@@ -124,7 +128,8 @@ impl Plugin for OriginalPanelPlugin {
             Update,
             (
                 (toggle_click, colour_clicks).in_set(crate::menu::Gameplay),
-                (open_tab_held, tab_icons, toggle_icon, life_bar, mana_bar, show_colour_buttons, draw_frames).chain(),
+                (open_tab_held, tab_icons, toggle_icon, life_bar, mana_bar, show_colour_buttons).before(DrawFrames),
+                draw_frames.in_set(DrawFrames),
             ),
         );
     }
