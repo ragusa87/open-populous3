@@ -1,4 +1,4 @@
-//! Stats tab (docs/specs/ui-and-editor.md "Stats tab", "Population"): the tribe's huts by size, then its
+//! Stats tab (docs/specs/ui-and-editor.md "Stats tab", "Population"): the tribe's huts by size (ours only), then its
 //! units as a matrix of rows (selected, idle, housed, working, in a boat, in a balloon) by kind, read
 //! from `game_core::headcount` each frame. A click on a number adds one more of those units to the
 //! selection (`GameMap::next_unit`), Shift + click all of them; a click on a row's total does the same
@@ -207,6 +207,9 @@ fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, look: R
     let label_w = if icons.original() { LABEL_ICON_W } else { LABEL_TEXT_W };
     let row_h = if icons.original() { 25.0 } else { 22.0 };
     commands.entity(entity).with_children(|c| {
+        if u.scaled {
+            return spawn_matrix(c, u, label_w, row_h, &mut icons, &mut images);
+        }
         c.spawn((Node { flex_direction: FlexDirection::Column, row_gap: u.h(3.0), padding: UiRect::all(u.w(4.0)), border: UiRect::all(px(1)), ..default() }, BackgroundColor(TILE), BorderColor::all(DARK_BROWN)))
             .with_children(|b| {
                 b.spawn(text("Huts", u.font(13.0), INK));
@@ -218,51 +221,56 @@ fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, look: R
                     }
                 });
             });
-        // On the original's gold parchment the gold row icons need a plainer ground under them.
-        let matrix = Node { flex_direction: FlexDirection::Column, row_gap: u.h(GAP), ..default() };
-        let mut m = match u.scaled {
-            true => c.spawn((Node { padding: UiRect::all(u.w(3.0)), border: UiRect::all(px(1)), ..matrix }, BackgroundColor(super::panel::PARCHMENT), BorderColor::all(DARK_BROWN))),
-            false => c.spawn(matrix),
-        };
-        m.with_children(|m| {
-            m.spawn(Node { column_gap: u.w(GAP), height: u.h(26.0), align_items: AlignItems::End, ..default() }).with_children(|r| {
-                r.spawn(Node { width: u.w(label_w), flex_shrink: 0.0, ..default() });
-                r.spawn((Node { width: u.w(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..default() },)).with_child(text("All", u.font(10.0), INK));
-                for kind in KINDS {
-                    let icon = icons.get(Icon::Unit { kind, tribe: PLAYER.into() }, &mut images);
-                    r.spawn((KindHeader(kind), Interaction::default(), Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, ..default() }))
-                        .with_child((ImageNode::new(icon), Node { width: u.w(18.0), height: u.h(24.0), flex_shrink: 0.0, ..default() }));
-                }
-            });
-            for row in ROWS {
-                let Some(row) = row else {
-                    m.spawn(Node { height: u.h(3.0), ..default() });
-                    continue;
-                };
-                m.spawn(Node { column_gap: u.w(GAP), height: u.h(row_h), ..default() }).with_children(|r| {
-                    let mut label = r.spawn(Node { width: u.w(label_w), flex_shrink: 0.0, align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() });
-                    match icons.sprite(row.icon(), &mut images) {
-                        Some((image, size)) => {
-                            label.with_child((ImageNode::new(image), Node { width: u.w(size.x), height: u.h(size.y), ..default() }));
-                        }
-                        None => {
-                            label.insert(Node { width: u.w(label_w), flex_shrink: 0.0, align_items: AlignItems::Center, ..default() });
-                            label.with_child((text(row.label(), u.font(10.0), INK), TextLayout::default().with_no_wrap()));
-                        }
-                    }
-                    for kind in std::iter::once(None).chain(KINDS.map(Some)) {
-                        let cell = Cell { row, kind };
-                        let node = match kind {
-                            None => Node { width: u.w(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
-                            Some(_) => Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
-                        };
-                        r.spawn((cell, Button, node, BackgroundColor(TILE), BorderColor::all(DARK_BROWN))).with_child((CellText(cell), text("", u.font(12.0), INK)));
-                    }
-                });
+        spawn_matrix(c, u, label_w, row_h, &mut icons, &mut images);
+    });
+}
+
+/// The units matrix and the line under it.
+fn spawn_matrix(c: &mut ChildSpawnerCommands, u: Units, label_w: f32, row_h: f32, icons: &mut IconImages, images: &mut Assets<Image>) {
+    // On the original's gold parchment the gold row icons need a plainer ground under them.
+    let matrix = Node { flex_direction: FlexDirection::Column, row_gap: u.h(GAP), ..default() };
+    let mut m = match u.scaled {
+        true => c.spawn((Node { padding: UiRect::all(u.w(3.0)), border: UiRect::all(px(1)), ..matrix }, BackgroundColor(super::panel::PARCHMENT), BorderColor::all(DARK_BROWN))),
+        false => c.spawn(matrix),
+    };
+    m.with_children(|m| {
+        m.spawn(Node { column_gap: u.w(GAP), height: u.h(26.0), align_items: AlignItems::End, ..default() }).with_children(|r| {
+            r.spawn(Node { width: u.w(label_w), flex_shrink: 0.0, ..default() });
+            r.spawn((Node { width: u.w(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..default() },)).with_child(text("All", u.font(10.0), INK));
+            for kind in KINDS {
+                let icon = icons.get(Icon::Unit { kind, tribe: PLAYER.into() }, images);
+                r.spawn((KindHeader(kind), Interaction::default(), Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, ..default() }))
+                    .with_child((ImageNode::new(icon), Node { width: u.w(18.0), height: u.h(24.0), flex_shrink: 0.0, ..default() }));
             }
         });
-        c.spawn((StatsInfo, text("", u.font(12.0), INK), Node { min_height: u.h(48.0), ..default() }));
+        for row in ROWS {
+            let Some(row) = row else {
+                m.spawn(Node { height: u.h(3.0), ..default() });
+                continue;
+            };
+            m.spawn(Node { column_gap: u.w(GAP), height: u.h(row_h), ..default() }).with_children(|r| {
+                let mut label = r.spawn(Node { width: u.w(label_w), flex_shrink: 0.0, align_items: AlignItems::Center, justify_content: JustifyContent::Center, ..default() });
+                match icons.sprite(row.icon(), images) {
+                    Some((image, size)) => {
+                        label.with_child((ImageNode::new(image), Node { width: u.w(size.x), height: u.h(size.y), ..default() }));
+                    }
+                    None => {
+                        label.insert(Node { width: u.w(label_w), flex_shrink: 0.0, align_items: AlignItems::Center, ..default() });
+                        label.with_child((text(row.label(), u.font(10.0), INK), TextLayout::default().with_no_wrap()));
+                    }
+                }
+                for kind in std::iter::once(None).chain(KINDS.map(Some)) {
+                    let cell = Cell { row, kind };
+                    let node = match kind {
+                        None => Node { width: u.w(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
+                        Some(_) => Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
+                    };
+                    r.spawn((cell, Button, node, BackgroundColor(TILE), BorderColor::all(DARK_BROWN))).with_child((CellText(cell), text("", u.font(12.0), INK)));
+                }
+            });
+        }
     });
+    c.spawn((StatsInfo, text("", u.font(12.0), INK), Node { min_height: u.h(48.0), ..default() }));
 }
 
 /// A click on a number adds the nearest of those units to the camera to the selection, Ctrl + click 5, Shift + click
@@ -288,6 +296,7 @@ fn cell_clicks(q: Query<(&Interaction, &Cell), Changed<Interaction>>, keys: Res<
 #[allow(clippy::too_many_arguments)]
 fn update_tab(
     active: Res<super::ActiveTab>,
+    look: Res<super::PanelLook>,
     map: Res<CurrentMap>,
     selection: Res<Selection>,
     mut cells: Query<(&Cell, &Interaction, &mut BackgroundColor, &mut BorderColor)>,
@@ -336,7 +345,8 @@ fn update_tab(
     let s = match (hovered_cell, hovered_kind) {
         (Some(cell), _) => cell.describe(&map.0, PLAYER, &selection.units),
         (None, Some(kind)) => kind.name().to_string(),
-        (None, None) => "Click a number to select those units, Shift + click for all of them.".into(),
+        (None, None) if *look == super::PanelLook::Ours => "Click a number to select those units, Shift + click for all of them.".into(),
+        (None, None) => String::new(),
     };
     for mut t in &mut info {
         if t.0 != s {
