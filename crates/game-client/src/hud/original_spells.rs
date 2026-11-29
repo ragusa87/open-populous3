@@ -3,6 +3,7 @@
 //! tiles are `spells.rs`'s own (`Tile`, `ChargeBar`), so selecting, pausing and casting are the same as on ours.
 
 use super::frames::FrameSet;
+use super::panel_tooltip::HelpText;
 use super::original_panel::{rect, stretched, Framed, Held};
 use super::spells::{player_book, ChargeBar, GivenOnly, SelectedSpell, Tile, UnlessGiven, ROWS, STAND_INS};
 use crate::tooltip::IconImages;
@@ -33,6 +34,22 @@ const PIP_EMPTY_GOLD: [usize; 2] = [55, 68];
 const PIP_EMPTY_GREY: [usize; 2] = [66, 67];
 /// The "?" of a spell to discover: the smaller of the two (the spec names none; 1055 overflows the tile).
 const UNKNOWN_GLYPH: usize = 1056;
+
+/// A spell tile's tooltip (language text): its spell's from 814 (Blast, models 2-17 in order, then Magical Shield,
+/// Teleport, Armageddon, Bloodlust), 834 for one to discover, none for an empty slot.
+pub fn help_id(slot: &SpellSlot) -> Option<usize> {
+    match slot.availability {
+        Availability::Hidden => None,
+        Availability::Discoverable => Some(834),
+        _ => Some(match slot.kind {
+            SpellKind::MagicalShield => 830,
+            SpellKind::Teleport => 831,
+            SpellKind::Armageddon => 832,
+            SpellKind::Bloodlust => 833,
+            k => 812 + k.model() as usize,
+        }),
+    }
+}
 
 /// The tile's frame colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,7 +185,7 @@ pub fn spawn(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
 }
 
 fn spawn_tile<'a>(c: &'a mut ChildSpawnerCommands, i: usize, x: f32, y: f32) -> EntityCommands<'a> {
-    let mut tile = c.spawn((Tile(i), Button, frame_sets(Frame::Gold), Held::default(), stretched(Handle::default()), rect(x, y, TILE.0, TILE.1)));
+    let mut tile = c.spawn((Tile(i), Button, HelpText::default(), frame_sets(Frame::Gold), Held::default(), stretched(Handle::default()), rect(x, y, TILE.0, TILE.1)));
     tile.with_children(|t| {
         for n in 0..MAX_CHARGES {
             t.spawn((Pip(i, n), stretched(Handle::default()), rect(0.0, 3.0, PIP.0, PIP.1), Pickable::IGNORE));
@@ -198,7 +215,7 @@ fn place_top_row(map: Res<CurrentMap>, mut tiles: Query<(&TopRow, &mut Node)>) {
 fn update_tiles(
     map: Res<CurrentMap>,
     selected: Res<SelectedSpell>,
-    mut tiles: Query<(&Tile, &Interaction, &mut Framed, &mut Held, &mut Visibility)>,
+    mut tiles: Query<(&Tile, &Interaction, &mut Framed, &mut Held, &mut Visibility, &mut HelpText)>,
     mut glyphs: Query<(&Glyph, &mut ImageNode, &mut Node), Without<Pip>>,
     mut pips: Query<(&Pip, &mut ImageNode, &mut Node, &mut Visibility), (Without<Glyph>, Without<Tile>)>,
     mut icons: ResMut<IconImages>,
@@ -206,7 +223,7 @@ fn update_tiles(
 ) {
     let book = player_book(&map.0);
     let mut shows: Vec<Option<TileShows>> = vec![None; book.slots.len()];
-    for (tile, interaction, mut framed, mut held, mut vis) in &mut tiles {
+    for (tile, interaction, mut framed, mut held, mut vis, mut help) in &mut tiles {
         let slot = &book.slots[tile.0];
         let s = tile_shows(slot, *interaction == Interaction::Pressed);
         let frame = match &s {
@@ -219,6 +236,7 @@ fn update_tiles(
         }
         held.set_if_neq(Held(selected.0 == Some(slot.kind) && s != TileShows::Empty));
         vis.set_if_neq(if s == TileShows::Empty { Visibility::Hidden } else { Visibility::Inherited });
+        help.set_if_neq(HelpText(help_id(slot).filter(|_| s != TileShows::Empty).map(|id| (id, Vec::new()))));
         shows[tile.0] = Some(s);
     }
     for (glyph, mut image, mut node) in &mut glyphs {
@@ -306,6 +324,16 @@ mod tests {
         let mut s = slot(SpellKind::Blast, Availability::Known, 0);
         s.paused = true;
         assert!(matches!(tile_shows(&s, false), TileShows::Spell { glyph: Some(355), .. }));
+    }
+
+    #[test]
+    fn the_spell_tooltips_follow_the_models() {
+        assert_eq!(help_id(&slot(SpellKind::Blast, Availability::Known, 0)), Some(814));
+        assert_eq!(help_id(&slot(SpellKind::AngelOfDeath, Availability::Known, 0)), Some(825));
+        assert_eq!(help_id(&slot(SpellKind::Convert, Availability::Known, 0)), Some(829));
+        assert_eq!(help_id(&slot(SpellKind::Bloodlust, Availability::Known, 0)), Some(833));
+        assert_eq!(help_id(&slot(SpellKind::Blast, Availability::Discoverable, 0)), Some(834));
+        assert_eq!(help_id(&slot(SpellKind::Blast, Availability::Hidden, 0)), None);
     }
 
     #[test]

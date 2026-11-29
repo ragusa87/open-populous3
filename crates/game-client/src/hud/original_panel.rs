@@ -5,6 +5,7 @@
 
 use super::frames::FrameSet;
 use super::panel::{ShamanPreview, TabButton, TabContent};
+use super::panel_tooltip::{HelpArg, HelpText};
 use crate::tooltip::IconImages;
 use crate::units::spy::{disguise_orders, other_tribes};
 use crate::units::{health_color, selection::Selection, GameSchedule, PLAYER};
@@ -80,6 +81,9 @@ const COLOUR_BUTTON: usize = 879;
 const TAB_ICONS: [usize; 3] = [676, 678, 680];
 /// Our tab (`panel::TABS`) under each of the original's, left to right: Build, Spells, Followers (our Stats).
 const TAB_ORDER: [usize; 3] = [1, 0, 2];
+/// The tabs' tooltips (language texts) in the panel's order.
+const TAB_HELP: [usize; 3] = [754, 755, 756];
+
 /// The "?" glyph (its 2x version, 106, drawn at the size of 105).
 const QUERY_GLYPH: usize = 106;
 /// The Commandee toggle's icon, off and on [guess: which of 875-878 is which state is untraced].
@@ -94,6 +98,13 @@ fn framed(w: usize, h: usize, sets: [usize; 3]) -> Framed {
 fn colour_button(tribe: TribeId) -> Framed {
     let normal = FrameSet::nine(COLOUR_BUTTON + 27 * tribe.as_usize());
     Framed::new(20, 11, normal, normal.shifted(9), normal.shifted(18))
+}
+
+/// A tribe's name for the tooltips: ours, capitalised (the original's own tribe names are not looked up).
+fn tribe_word(tribe: TribeId) -> String {
+    let name = tribe.to_string();
+    let mut c = name.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 /// The y of the colour button for each of the other tribes, in index order.
@@ -159,31 +170,32 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         p.spawn(piece(icons, images, BACKING, (0.0, 110.0, 100, 64)));
         p.spawn(piece(icons, images, BACKING, (0.0, 149.0, 100, 64)));
         p.spawn(piece(icons, images, PAGE, (0.0, 204.0, 100, 277)));
-        p.spawn((piece(icons, images, MINIMAP, (0.0, 0.0, 100, 96)), BackgroundColor(Color::srgb(0.02, 0.02, 0.03))));
+        p.spawn((piece(icons, images, MINIMAP, (0.0, 0.0, 100, 96)), BackgroundColor(Color::srgb(0.02, 0.02, 0.03)), Interaction::default(), HelpText::of(753)));
         for (k, &tab) in TAB_ORDER.iter().enumerate() {
             let x = 32.0 * k as f32;
-            p.spawn((TabButton(tab), Button, framed(34, 27, TAB_BODY), Held::default(), stretched(Handle::default()), rect(x, 86.0, 34.0, 27.0)))
+            p.spawn((TabButton(tab), Button, framed(34, 27, TAB_BODY), Held::default(), HelpText::of(TAB_HELP[k]), stretched(Handle::default()), rect(x, 86.0, 34.0, 27.0)))
                 .with_child((TabIcon(TAB_ICONS[k]), sprite(icons, images, TAB_ICONS[k], (5.0, 6.0, 24.0, 16.0))));
         }
-        p.spawn((ToggleButton, Button, framed(24, 18, TOGGLE), stretched(Handle::default()), rect(6.0, 122.0, 24.0, 18.0)))
+        p.spawn((ToggleButton, Button, HelpText::of(758), framed(24, 18, TOGGLE), stretched(Handle::default()), rect(6.0, 122.0, 24.0, 18.0)))
             .with_child((ToggleIcon, sprite(icons, images, TOGGLE_ICONS[0], (2.5, 1.0, 19.0, 16.0))));
         p.spawn((
             ShamanPreview,
             super::shaman::CompactPreview,
             Button,
+            HelpText::of(759),
             Framed::new(30, 35, FrameSet::nine(SHAMAN_BOX[0]), FrameSet::nine(SHAMAN_BOX[1]), FrameSet::nine(SHAMAN_BOX[1])),
             stretched(Handle::default()),
             Node { overflow: Overflow::clip(), ..rect(33.0, 114.0, 30.0, 35.0) },
         ));
-        p.spawn((Button, framed(13, 12, SMALL_BUTTON), stretched(Handle::default()), rect(64.0, 114.0, 13.0, 12.0)))
+        p.spawn((Button, HelpText::of(965), framed(13, 12, SMALL_BUTTON), stretched(Handle::default()), rect(64.0, 114.0, 13.0, 12.0)))
             .with_child(sprite(icons, images, QUERY_GLYPH, (4.5, 3.0, 4.0, 6.0)));
-        p.spawn((piece(icons, images, THIN, (64.0, 126.0, 10, 22)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5))))
+        p.spawn((piece(icons, images, THIN, (64.0, 126.0, 10, 22)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(968)))
             .with_child((LifeFill, Node { position_type: PositionType::Absolute, left: ux(2.0), right: ux(2.0), bottom: uy(2.0), height: percent(0), ..default() }, BackgroundColor(Color::NONE)));
         for tribe in TribeId::ALL.into_iter().filter(|&t| t != PLAYER) {
-            p.spawn((ColourButton(tribe), Button, colour_button(tribe), stretched(Handle::default()), rect(78.0, 0.0, 20.0, 11.0)));
+            p.spawn((ColourButton(tribe), Button, HelpText(Some((952, vec![HelpArg::Word(tribe_word(tribe))]))), colour_button(tribe), stretched(Handle::default()), rect(78.0, 0.0, 20.0, 11.0)));
         }
         super::original_followers::spawn(p, icons, images);
-        p.spawn((piece(icons, images, THIN, (4.0, 190.0, 92, 13)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5))))
+        p.spawn((piece(icons, images, THIN, (4.0, 190.0, 92, 13)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(966)))
             .with_child((ManaFill, Node { position_type: PositionType::Absolute, left: ux(2.0), top: uy(2.0), bottom: uy(2.0), width: percent(0), ..default() }, BackgroundColor(Color::NONE)));
         for i in 0..super::TABS.len() {
             let page = rect(0.0, 206.0, 100.0, 272.0);

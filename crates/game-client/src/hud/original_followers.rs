@@ -6,6 +6,7 @@
 //! within 24 cells of the camera.
 
 use super::frames::FrameSet;
+use super::panel_tooltip::{HelpArg, HelpText};
 use super::original_panel::{rect, stretched, uy, Commandee, Framed, SMALL_BUTTON};
 use super::stats::{Pick, PICK_MANY};
 use crate::camera::CameraRig;
@@ -84,6 +85,14 @@ pub fn pick_followers(map: &GameMap, kind: Option<UnitKind>, selected: &[UnitId]
     units.into_iter().take(count).map(|u| u.id).collect()
 }
 
+/// A cell's tooltip (language text): the "all" cell's 761 with the population and room, a type's 762-766.
+fn help_of(kind: Option<UnitKind>, population: u16, room: u16) -> (usize, Vec<HelpArg>) {
+    match kind.and_then(|k| KINDS.iter().position(|&x| x == k)) {
+        Some(i) => (762 + i, Vec::new()),
+        None => (761, vec![HelpArg::Number(population.into()), HelpArg::Number(room.into())]),
+    }
+}
+
 /// A count as the original prints it: two digits under 100, else three.
 pub fn count_text(n: u16) -> String {
     if n < 100 { format!("{n:02}") } else { format!("{n:03}") }
@@ -113,7 +122,7 @@ pub fn spawn(p: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mut 
     let kinds = std::iter::once(None).chain(KINDS.map(Some));
     for (n, kind) in kinds.enumerate() {
         let x = FIRST_X + STEP * n as f32;
-        p.spawn((FollowerCell(kind), Button, framed, stretched(Handle::default()), rect(x, ROW_Y, CELL.0, CELL.1))).with_children(|c| {
+        p.spawn((FollowerCell(kind), Button, HelpText::default(), framed, stretched(Handle::default()), rect(x, ROW_Y, CELL.0, CELL.1))).with_children(|c| {
             match kind {
                 Some(k) => {
                     let figure = FIGURES[KINDS.iter().position(|&x| x == k).unwrap_or(0)];
@@ -164,7 +173,7 @@ fn update_row(
     map: Res<CurrentMap>,
     rig: Res<CameraRig>,
     commandee: Res<Commandee>,
-    mut cells: Query<(&FollowerCell, &Interaction, &mut ImageNode, &Children), Without<CellFigure>>,
+    mut cells: Query<(&FollowerCell, &Interaction, &mut ImageNode, &Children, &mut HelpText), Without<CellFigure>>,
     mut figures: Query<(&CellFigure, &mut ImageNode, &mut Visibility), Without<FollowerCell>>,
     mut counts: Query<(&CellCount, &mut Text, &mut TextColor, &mut Visibility), Without<CellFigure>>,
     mut fill: Query<(&mut Node, &mut BackgroundColor), With<HousingFill>>,
@@ -172,8 +181,10 @@ fn update_row(
 ) {
     let row = follower_counts(&map.0, PLAYER, commandee.0.then(|| camera_cell(&rig)));
     let of = |kind: Option<UnitKind>| kind.map_or(row.iter().sum(), |k| KINDS.iter().position(|&x| x == k).map_or(0, |i| row[i]));
-    for (cell, interaction, mut image, children) in &mut cells {
+    let housing = map.0.housing(PLAYER);
+    for (cell, interaction, mut image, children, mut help) in &mut cells {
         let n = of(cell.0);
+        help.set_if_neq(HelpText((n > 0).then(|| help_of(cell.0, housing.population, housing.room()))));
         let alpha = if n == 0 { DISABLED_ALPHA } else { 1.0 };
         if image.color.alpha() != alpha {
             image.color = Color::WHITE.with_alpha(alpha);
@@ -198,7 +209,7 @@ fn update_row(
         }
         tint.set_if_neq(TextColor(colour));
     }
-    let view = super::population::strip_view(&map.0.housing(PLAYER));
+    let view = super::population::strip_view(&housing);
     let lit = !view.full || time.elapsed_secs().fract() < 0.5;
     for (mut node, mut bg) in &mut fill {
         node.height = percent(view.share);
