@@ -202,13 +202,17 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         p.spawn((Button, HelpText::of(965), framed(13, 12, SMALL_BUTTON), stretched(Handle::default()), rect(64.0, 114.0, 13.0, 12.0)))
             .with_child(sprite(icons, images, QUERY_GLYPH, (4.5, 3.0, 4.0, 6.0)));
         p.spawn((piece(icons, images, THIN, (64.0, 126.0, 10, 22)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(968)))
-            .with_child((LifeFill, Node { position_type: PositionType::Absolute, left: ux(2.0), right: ux(2.0), bottom: uy(2.0), height: percent(0), ..default() }, BackgroundColor(Color::NONE)));
+            .with_children(|b| {
+                b.spawn(bar_track()).with_child((LifeFill, Node { position_type: PositionType::Absolute, left: px(0), right: px(0), bottom: px(0), height: percent(0), ..default() }, BackgroundColor(Color::NONE)));
+            });
         for tribe in TribeId::ALL.into_iter().filter(|&t| t != PLAYER) {
             p.spawn((ColourButton(tribe), Button, HelpText(Some((952, vec![HelpArg::Word(tribe_word(tribe))]))), colour_button(tribe), stretched(Handle::default()), rect(78.0, 0.0, 20.0, 11.0)));
         }
         super::original_followers::spawn(p, icons, images);
         p.spawn((piece(icons, images, THIN, (4.0, 190.0, 92, 13)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(966)))
-            .with_child((ManaFill, Node { position_type: PositionType::Absolute, left: ux(2.0), top: uy(2.0), bottom: uy(2.0), width: percent(0), ..default() }, BackgroundColor(Color::NONE)));
+            .with_children(|b| {
+                b.spawn(bar_track()).with_child((ManaFill, Node { position_type: PositionType::Absolute, left: px(0), top: px(0), bottom: px(0), width: percent(0), ..default() }, BackgroundColor(Color::NONE)));
+            });
         for i in 0..super::TABS.len() {
             let page = rect(0.0, 206.0, 100.0, 272.0);
             let padding = if i == super::panel::SPELLS_TAB { UiRect::ZERO } else { PAGE_PADDING };
@@ -310,6 +314,11 @@ fn toggle_icon(on: Res<Commandee>, mut q: Query<&mut ImageNode, With<ToggleIcon>
     for mut node in &mut q {
         node.image = image.clone();
     }
+}
+
+/// Where a bar's fill runs inside its thin frame: 2 units in from each side, so a full bar stops at the frame.
+fn bar_track() -> (Node, Pickable) {
+    (Node { position_type: PositionType::Absolute, left: ux(2.0), right: ux(2.0), top: uy(2.0), bottom: uy(2.0), ..default() }, Pickable::IGNORE)
 }
 
 /// The shaman's health as a vertical bar, from the bottom; empty without a shaman.

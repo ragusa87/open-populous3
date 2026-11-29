@@ -74,6 +74,8 @@ set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and s
   none is a see-through empty cell. Click / Ctrl / Shift + click as the Stats tab's numbers, any state, nearest the
   camera (the original's activity-group order is not modelled).
 - Mana bar: `ManaPool::advisor_fraction` in the tribe colour, plain (the original's 1 px stripes not drawn).
+  It and the life bar fill 2 units inside their thin frame, so a full bar stops at it [ours: the fill's inset is
+  untraced].
 - Spells page (`original_spells.rs`, `tile_shows`): the exe's tile states; gold frame 821/830/839, grey 510/519/528
   for a `Provided` spell; glyphs dark 354-371 / faded 372-389 / bright 390-407 (Shield 408-410, Bloodlust 411-413);
   the "?" 1056 (ours: the spec names none); pips 54 blue, 65 red (a `Provided` spell's shots), 55/68 or 66/67 room
