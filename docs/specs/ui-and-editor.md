@@ -49,8 +49,10 @@ selection holding the shaman opens Spells, `panel::tab_for_selection`), one cont
 ### Original panel (`hud/original_*.rs`, `hud/frames.rs`, `hud/panel_tooltip.rs`)
 Built from `hfx0-0.dat` pieces as pop3-rev-analysis.md "Side panel: layout, spell tiles, followers row, tooltips"
 lays it out, in 640x480 units (`Val::Vw`/`Vh`, so it scales x and y apart like the original). Frames are 9-slices
-composed on the CPU at the widget's size (`frames::compose`: corners at their own size, edges and fill tiled; a
-set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and stretched, nearest.
+composed on the CPU at the widget's size on screen, in pixels (`frames::compose`: corners at their native pixel
+size, edges and fill tiled at theirs, so only the spans grow with the window, as pop3-rev-analysis.md "Panel size
+and screen resolution"; a set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites), recomposed
+when the widget's size changes.
 - Minimap window (690-693 rock ring) kept in its 100:96 proportions so it stays round on any window [ours], centred,
   the panel's width left on each side filled with the ring's outer left rock columns, mirror-tiled and stretched
   (mirrored on the right: the ring's right edge has see-through pixels). Inside, the minimap (`minimap.rs`, pop3-rev-analysis.md "Minimap"), terrain

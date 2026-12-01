@@ -160,10 +160,9 @@ pub fn stretched(image: Handle<Image>) -> ImageNode {
     ImageNode { image, image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() }
 }
 
-/// A fixed picture: `set` composed at `w` x `h` units.
-fn piece(icons: &mut IconImages, images: &mut Assets<Image>, set: FrameSet, (x, y, w, h): (f32, f32, usize, usize)) -> impl Bundle {
-    let image = icons.frame(set, w, h, images).unwrap_or_default();
-    (stretched(image), rect(x, y, w as f32, h as f32))
+/// A fixed frame: `set` over `w` x `h` units, whatever the mouse does.
+fn piece(set: FrameSet, (x, y, w, h): (f32, f32, usize, usize)) -> impl Bundle {
+    (Framed::new(w, h, set, set, set), stretched(Handle::default()), rect(x, y, w as f32, h as f32))
 }
 
 /// A sprite of `hfx0-0.dat` at (`x`, `y`) in its parent, `w` x `h` units.
@@ -178,10 +177,10 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
     commands.spawn(root).with_children(|p| {
         let under = icons.palette_color(TAB_GROUND).unwrap_or(Color::BLACK);
         p.spawn((rect(0.0, 96.0, 100.0, 14.0), BackgroundColor(under), Pickable::IGNORE));
-        p.spawn(piece(icons, images, FrameSet::nine(TAB_BODY[0]), TAB_GAPS));
-        p.spawn(piece(icons, images, BACKING, (0.0, 110.0, 100, 64)));
-        p.spawn(piece(icons, images, BACKING, (0.0, 149.0, 100, 64)));
-        p.spawn(piece(icons, images, PAGE, (0.0, 204.0, 100, 277)));
+        p.spawn(piece(FrameSet::nine(TAB_BODY[0]), TAB_GAPS));
+        p.spawn(piece(BACKING, (0.0, 110.0, 100, 64)));
+        p.spawn(piece(BACKING, (0.0, 149.0, 100, 64)));
+        p.spawn(piece(PAGE, (0.0, 204.0, 100, 277)));
         spawn_globe(p, icons, images);
         for (k, &tab) in TAB_ORDER.iter().enumerate() {
             let x = 32.0 * k as f32;
@@ -201,7 +200,7 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         ));
         p.spawn((Button, HelpText::of(965), framed(13, 12, SMALL_BUTTON), stretched(Handle::default()), rect(64.0, 114.0, 13.0, 12.0)))
             .with_child(sprite(icons, images, QUERY_GLYPH, (4.5, 3.0, 4.0, 6.0)));
-        p.spawn((piece(icons, images, THIN, (64.0, 126.0, 10, 22)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(968)))
+        p.spawn((piece(THIN, (64.0, 126.0, 10, 22)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(968)))
             .with_children(|b| {
                 b.spawn(bar_track()).with_child((LifeFill, Node { position_type: PositionType::Absolute, left: px(0), right: px(0), bottom: px(0), height: percent(0), ..default() }, BackgroundColor(Color::NONE)));
             });
@@ -209,7 +208,7 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
             p.spawn((ColourButton(tribe), Button, HelpText(Some((952, vec![HelpArg::Word(tribe_word(tribe))]))), colour_button(tribe), stretched(Handle::default()), rect(78.0, 0.0, 20.0, 11.0)));
         }
         super::original_followers::spawn(p, icons, images);
-        p.spawn((piece(icons, images, THIN, (4.0, 190.0, 92, 13)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(966)))
+        p.spawn((piece(THIN, (4.0, 190.0, 92, 13)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(966)))
             .with_children(|b| {
                 b.spawn(bar_track()).with_child((ManaFill, Node { position_type: PositionType::Absolute, left: px(0), top: px(0), bottom: px(0), width: percent(0), ..default() }, BackgroundColor(Color::NONE)));
             });
@@ -264,11 +263,20 @@ fn spawn_globe(p: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mu
     });
 }
 
-/// Every framed widget drawn in the look its mouse state (and `Held`) asks for.
-fn draw_frames(mut icons: ResMut<IconImages>, mut images: ResMut<Assets<Image>>, mut q: Query<(&Framed, Option<&Interaction>, Option<&Held>, &mut ImageNode)>) {
-    for (framed, interaction, held, mut node) in &mut q {
+/// The pixel size a frame is composed at: its node's on screen, so its pieces keep their native pixel size and only
+/// the spans between them grow (pop3-rev-analysis.md "Panel size and screen resolution"); its 640x480 size until
+/// laid out.
+pub fn frame_pixels(on_screen: Vec2, units: (usize, usize)) -> (usize, usize) {
+    let px = on_screen.round();
+    if px.x < 1.0 || px.y < 1.0 { units } else { (px.x as usize, px.y as usize) }
+}
+
+/// Every framed widget drawn in the look its mouse state (and `Held`) asks for, at its size on screen.
+fn draw_frames(mut icons: ResMut<IconImages>, mut images: ResMut<Assets<Image>>, mut q: Query<(&Framed, Option<&Interaction>, Option<&Held>, &ComputedNode, &mut ImageNode)>) {
+    for (framed, interaction, held, computed, mut node) in &mut q {
         let set = framed.pick(interaction.copied().unwrap_or_default(), held.is_some_and(|h| h.0));
-        if let Some(image) = icons.frame(set, framed.size.0, framed.size.1, &mut images).filter(|i| node.image != *i) {
+        let (w, h) = frame_pixels(computed.size(), framed.size);
+        if let Some(image) = icons.frame(set, w, h, &mut images).filter(|i| node.image != *i) {
             node.image = image;
         }
     }
@@ -386,6 +394,12 @@ mod tests {
         assert_eq!(f.pick(Interaction::Hovered, false).tl, 20);
         assert_eq!(f.pick(Interaction::Pressed, false).tl, 40);
         assert_eq!(f.pick(Interaction::None, true).tl, 40, "the open tab");
+    }
+
+    #[test]
+    fn a_frame_is_composed_at_its_size_on_screen() {
+        assert_eq!(frame_pixels(Vec2::new(92.0, 77.6), (46, 52)), (92, 78));
+        assert_eq!(frame_pixels(Vec2::ZERO, (46, 52)), (46, 52), "not laid out yet");
     }
 
     #[test]
