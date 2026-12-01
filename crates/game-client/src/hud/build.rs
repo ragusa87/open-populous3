@@ -70,9 +70,10 @@ impl Tile {
         }
     }
 
-    /// Where a Shift click sends the selection (`GameMap::send_into`).
+    /// Where a Shift click sends the selection (`GameMap::send_into`): nowhere for a building still to discover.
     pub fn destination(&self) -> Option<Destination> {
         match self {
+            Tile::Slot(s) if s.availability == BuildAvailability::Discoverable => None,
             Tile::Slot(s) => Some(Destination::Kind(s.kind)),
             Tile::Campfire => Some(Destination::Campfire),
             Tile::Empty => None,
@@ -93,8 +94,20 @@ impl Tile {
         if self.view().unknown {
             return Some(TileIcon::Unknown);
         }
-        let k = self.plan().and_then(crate::virtual_cursor::plan_sprite)? - *pop3_format::sprites::POINTER_BUILDING_ICONS.start();
+        let k = self.picture()?;
+        self.plan()?;
         Some(TileIcon::Building { idle: PICTURES + k, hovered: HOVERED_PICTURES + k })
+    }
+
+    /// Its building's place k in the pictures' order (the cursor's: `virtual_cursor::plan_sprite`), whatever its
+    /// availability; None for an empty cell.
+    pub fn picture(&self) -> Option<usize> {
+        let plan = match self {
+            Tile::Slot(s) => Plan::Building(s.kind),
+            Tile::Campfire => Plan::Campfire,
+            Tile::Empty => return None,
+        };
+        Some(crate::virtual_cursor::plan_sprite(plan)? - *pop3_format::sprites::POINTER_BUILDING_ICONS.start())
     }
 
     pub fn describe(&self) -> String {
@@ -152,8 +165,7 @@ pub fn build_tile_view(slot: &BuildSlot) -> BuildTileView {
 
 pub fn describe_build(slot: &BuildSlot) -> String {
     match slot.availability {
-        BuildAvailability::Hidden => String::new(),
-        BuildAvailability::Discoverable => "Unknown building\nFind its plans to build it.".into(),
+        BuildAvailability::Hidden | BuildAvailability::Discoverable => String::new(),
         BuildAvailability::Available => format!(
             "{}\nClick to place it: Space turns it, right click on the map puts it away. Right click: look at your next one. Shift+click with people selected: send them in.",
             panel_name(slot.kind)
@@ -191,7 +203,7 @@ pub fn next_step(last: Option<(usize, usize)>, tile: usize, count: usize) -> Opt
 }
 
 #[derive(Component)]
-struct BuildTile(usize);
+pub(super) struct BuildTile(pub usize);
 #[derive(Component)]
 struct BuildLabel(usize);
 #[derive(Component)]
@@ -201,6 +213,9 @@ struct BuildInfo;
 
 
 pub struct BuildPlugin;
+
+/// The tab's index in `panel::TABS`.
+pub const BUILD_TAB: usize = 1;
 
 /// Where each building's tile is on screen (`discovery_building`).
 #[derive(bevy::ecs::system::SystemParam)]
@@ -224,8 +239,12 @@ impl Plugin for BuildPlugin {
     }
 }
 
-fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>) {
-    let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == 1) else { return };
+fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, look: Res<super::PanelLook>) {
+    let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == BUILD_TAB) else { return };
+    if *look == super::PanelLook::Original {
+        commands.entity(entity).with_children(super::original_build::spawn);
+        return;
+    }
     commands.entity(entity).with_children(|c| {
         c.spawn(Node { display: Display::Grid, grid_template_columns: RepeatedGridTrack::flex(2, 1.0), row_gap: px(4), column_gap: px(4), ..default() })
             .with_children(|grid| {
@@ -298,7 +317,7 @@ fn update_tiles(
     map: Res<CurrentMap>,
     blueprint: Res<crate::blueprint::Blueprint>,
     (mut icons, mut images): (ResMut<crate::tooltip::IconImages>, ResMut<Assets<Image>>),
-    mut tiles: Query<(&BuildTile, &Interaction, &mut BackgroundColor, &mut BorderColor)>,
+    mut tiles: Query<(&BuildTile, &Interaction, &mut BackgroundColor, &mut BorderColor), Without<super::original_panel::Framed>>,
     mut labels: Query<(&BuildLabel, &mut Text, &mut TextFont, &mut Node), Without<BuildIcon>>,
     mut pictures: Query<(&BuildIcon, &mut ImageNode, &mut Node), Without<BuildLabel>>,
 ) {
@@ -327,7 +346,7 @@ fn update_tiles(
         let picked = blueprint.plan.is_some() && blueprint.plan == all.get(tile.0).and_then(Tile::plan);
         border.set_if_neq(BorderColor::all(match (picked, v.shown && *interaction == Interaction::Hovered) {
             (true, _) => Color::WHITE,
-            (_, true) => Color::srgb(1.0, 0.95, 0.7),
+            (_, true) if !v.unknown => Color::srgb(1.0, 0.95, 0.7),
             _ => edge,
         }));
     }
@@ -380,7 +399,7 @@ mod tests {
         assert_eq!((unknown.label, unknown.unknown), ("?", true));
         assert_eq!(build_tile_view(&slot(BuildingKind::Hut { size: 1 }, BuildAvailability::Available)).label, "Hut");
         assert!(describe_build(&slot(BuildingKind::BoatHut, BuildAvailability::Available)).starts_with("Boat hut"));
-        assert!(describe_build(&slot(BuildingKind::BoatHut, BuildAvailability::Discoverable)).contains("plans"));
+        assert!(describe_build(&slot(BuildingKind::BoatHut, BuildAvailability::Discoverable)).is_empty(), "a \"?\" says nothing");
     }
 
     #[test]
@@ -392,6 +411,7 @@ mod tests {
         assert_eq!(all[8..], [Tile::Campfire, Tile::Empty]);
         assert_eq!((Tile::Campfire.plan(), Tile::Empty.plan()), (Some(Plan::Campfire), None));
         assert_eq!(Tile::Empty.destination(), None);
+        assert_eq!(Tile::Slot(slot(BuildingKind::Temple, BuildAvailability::Discoverable)).destination(), None, "a \"?\" does nothing");
         assert_eq!(all[0].icon(), Some(TileIcon::Building { idle: 1028, hovered: 1046 }), "the hut's");
         assert_eq!(all[3].icon(), Some(TileIcon::Building { idle: 1032, hovered: 1050 }), "the temple's, in the cursor's order");
         assert_eq!(all[5].icon(), Some(TileIcon::Building { idle: 1031, hovered: 1049 }), "the firewarrior hut's");

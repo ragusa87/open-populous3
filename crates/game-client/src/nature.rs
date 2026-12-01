@@ -8,7 +8,7 @@
 use crate::camera::GameCamera;
 use crate::game_frame::GameYaw;
 use crate::grounded::Grounded;
-use crate::hud::PANEL_WIDTH;
+use crate::hud::PanelWidth;
 use crate::original_models::{atlas_image, object_mesh, to_mesh, OriginalObjects};
 use crate::world::{CurrentMap, LevelList};
 use bevy::gltf::GltfAssetLabel;
@@ -243,10 +243,11 @@ fn hover_tree(
     views: Query<(&TreeView, &GlobalTransform, &Visibility, &Children)>,
     models: Query<&TreeModel>,
     mut hover: ResMut<HoveredTree>,
+    panel: Res<PanelWidth>,
 ) {
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > PANEL_WIDTH && !over_ui);
+    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui);
     let tree = on_map.zip(cams.iter().next()).and_then(|(c, (cam, cam_t))| {
         let on_screen: Vec<TreeOnScreen> = views
             .iter()

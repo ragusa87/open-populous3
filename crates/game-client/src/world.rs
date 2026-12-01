@@ -19,10 +19,15 @@ struct TerrainAssets<'w> {
     meshes: ResMut<'w, Assets<Mesh>>,
     mats: ResMut<'w, Assets<GroundMaterial>>,
     images: ResMut<'w, Assets<Image>>,
+    theme: ResMut<'w, GroundTheme>,
 }
 
 #[derive(Resource)]
 pub struct CurrentMap(pub GameMap);
+
+/// The landscape theme the ground is drawn with, set with each new map's first bake (the minimap reads it).
+#[derive(Resource, Default)]
+pub struct GroundTheme(pub Option<Theme>);
 
 /// Original `levl*.dat` files found on disk, PageUp/PageDown cycles through them.
 #[derive(Resource, Default, Clone)]
@@ -231,6 +236,7 @@ impl Plugin for WorldPlugin {
             .insert_resource(levels)
             .insert_resource(TerrainDirty(true))
             .init_resource::<TerrainPatches>()
+            .init_resource::<GroundTheme>()
             .init_resource::<TerrainGlide>()
             .init_resource::<ShowGrid>()
             .init_resource::<CurveParamsRes>()
@@ -370,6 +376,7 @@ fn rebuild_terrain(
             if let Some(mut m) = assets.mats.get_mut(&material.0) {
                 crate::ground_material::fill(&mut m, &mut assets.images, &cells, &theme, grid.0);
             }
+            assets.theme.0 = Some(theme.clone());
             *baked = Some((theme, cells));
         }
     }

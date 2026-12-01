@@ -7,7 +7,7 @@
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::ground_point;
-use crate::hud::{ActiveTab, PANEL_WIDTH};
+use crate::hud::{ActiveTab, PanelWidth};
 use crate::sim_time::{SimNow, TICK_SECS};
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
@@ -157,6 +157,7 @@ pub struct StartPoints<'w, 's> {
     rig: Res<'w, CameraRig>,
     params: Res<'w, CurveParamsRes>,
     camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<GameCamera>>,
+    panel: Res<'w, PanelWidth>,
 }
 
 impl StartPoints<'_, '_> {
@@ -165,8 +166,8 @@ impl StartPoints<'_, '_> {
         let size = cam.logical_viewport_size()?;
         let at = Vec2::new(d.from.0 as f32, d.from.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32;
         let over = ground_point(&self.map.0.terrain, self.rig.focus, &self.params.0, at) + Vec3::Y * crate::vault_icon::ICON_CELLS;
-        let seen = cam.world_to_viewport(cam_t, over).ok().filter(|p| p.x >= PANEL_WIDTH && p.x <= size.x && p.y >= 0.0 && p.y <= size.y);
-        Some(seen.unwrap_or(Vec2::new(PANEL_WIDTH / 2.0, size.y / 2.0)))
+        let seen = cam.world_to_viewport(cam_t, over).ok().filter(|p| p.x >= self.panel.0 && p.x <= size.x && p.y >= 0.0 && p.y <= size.y);
+        Some(seen.unwrap_or(Vec2::new(self.panel.0 / 2.0, size.y / 2.0)))
     }
 }
 
@@ -211,9 +212,10 @@ fn fly_spells(
     tiles: crate::hud::spells::SpellTiles,
     camera: Query<&Camera, With<GameCamera>>,
     mut tab: ResMut<ActiveTab>,
+    panel: Res<PanelWidth>,
 ) {
     let Some(size) = camera.single().ok().and_then(|c| c.logical_viewport_size()) else { return };
-    let middle = Vec2::new((PANEL_WIDTH + size.x) / 2.0, size.y / 2.0);
+    let middle = Vec2::new((panel.0 + size.x) / 2.0, size.y / 2.0);
     for (f, mut node, mut transform) in &mut flights {
         let Some(kind) = spell_of(f.reward) else { continue };
         let Some(d) = map.0.discoveries.iter().find(|d| d.granted == f.granted && d.reward == f.reward) else { continue };
@@ -221,7 +223,7 @@ fn fly_spells(
         if to_the_panel(frame) {
             tab.set_if_neq(ActiveTab(0));
         }
-        let button = tiles.centre(kind).unwrap_or(Vec2::new(PANEL_WIDTH / 2.0, size.y / 2.0));
+        let button = tiles.centre(kind).unwrap_or(Vec2::new(panel.0 / 2.0, size.y / 2.0));
         let pose = spell_pose(frame, f.start, middle, button, size.y / ORIGINAL_HEIGHT);
         node.left = px(pose.at.x - GLYPH_HEIGHT / 2.0);
         node.top = px(pose.at.y - GLYPH_HEIGHT / 2.0);

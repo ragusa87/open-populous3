@@ -481,10 +481,11 @@ pub(crate) fn pixel_image(w: usize, h: usize, px: Vec<u8>) -> Image {
 pub struct IconImages {
     made: HashMap<Icon, Handle<Image>>,
     sprites: HashMap<usize, Handle<Image>>,
+    frames: HashMap<(crate::hud::frames::FrameSet, usize, usize), Handle<Image>>,
     original: Option<(SpriteBank, Vec<[u8; 3]>)>,
 }
 
-fn load_sprites(levels: Res<LevelList>, mut icons: ResMut<IconImages>) {
+pub(crate) fn load_sprites(levels: Res<LevelList>, mut icons: ResMut<IconImages>) {
     if !levels.original {
         return;
     }
@@ -492,6 +493,7 @@ fn load_sprites(levels: Res<LevelList>, mut icons: ResMut<IconImages>) {
     icons.original = load().map_err(|e| warn!("original panel sprites: {e}")).ok();
     icons.made.clear();
     icons.sprites.clear();
+    icons.frames.clear();
 }
 
 impl IconImages {
@@ -526,6 +528,24 @@ impl IconImages {
         let handle = images.add(pixel_image(w, h, px));
         self.made.insert(icon, handle.clone());
         handle
+    }
+
+    /// The original panel's frame `set` composed at `w` x `h` (640x480 units), None without the original files.
+    pub fn frame(&mut self, set: crate::hud::frames::FrameSet, w: usize, h: usize, images: &mut Assets<Image>) -> Option<Handle<Image>> {
+        if let Some(h) = self.frames.get(&(set, w, h)) {
+            return Some(h.clone());
+        }
+        let (bank, palette) = self.original.as_ref()?;
+        let img = crate::hud::frames::compose(set, &bank.sprites, palette, w, h)?;
+        let handle = images.add(pixel_image(img.w, img.h, img.px));
+        self.frames.insert((set, w, h), handle.clone());
+        Some(handle)
+    }
+
+    /// The original palette's colour `index`, None without the original files.
+    pub fn palette_color(&self, index: usize) -> Option<Color> {
+        let [r, g, b] = *self.original.as_ref()?.1.get(index)?;
+        Some(Color::srgb_u8(r, g, b))
     }
 
     /// Original effect sprite `index` at its own size, None without the original files.
@@ -584,7 +604,8 @@ impl Plugin for TooltipPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<IconImages>()
             .init_resource::<ShownBars>()
-            .add_systems(Startup, (spawn_tooltip, load_sprites))
+            .add_systems(PreStartup, load_sprites)
+            .add_systems(Startup, spawn_tooltip)
             .add_systems(Update, (show_tooltip.after(crate::hover::HoverSystems), select_from_slot, press_toggle, set_bars.before(crate::progress_bar::DrawBars)).in_set(crate::menu::Gameplay));
     }
 }

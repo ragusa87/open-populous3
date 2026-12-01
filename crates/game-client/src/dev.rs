@@ -83,9 +83,16 @@ impl Plugin for DevPlugin {
     fn build(&self, app: &mut App) {
         if headless() {
             app.add_plugins(ScheduleRunnerPlugin::run_loop(Duration::from_secs_f64(1.0 / 60.0)))
-                .add_systems(PostStartup, render_to_image);
+                .add_systems(PostStartup, (render_to_image, commandee_on));
         }
         app.init_resource::<crate::video::Video>().add_systems(Update, screenshot);
+    }
+}
+
+/// `COMMANDEE=1`: the original panel's Commandee toggle on from the start, for shots.
+fn commandee_on(mut on: ResMut<crate::hud::original_panel::Commandee>) {
+    if std::env::var("COMMANDEE").is_ok() {
+        on.0 = true;
     }
 }
 

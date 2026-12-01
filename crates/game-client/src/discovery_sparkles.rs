@@ -6,7 +6,7 @@
 //! 318-321, bank not identified).
 
 use crate::discovery::frame_of;
-use crate::hud::PANEL_WIDTH;
+use crate::hud::PanelWidth;
 use crate::sim_time::{SimNow, TICK_SECS};
 use crate::units::art::alpha_picture_frame;
 use crate::units::PLAYER;
@@ -157,10 +157,10 @@ fn spark_node(image: Handle<Image>, tint: Color, z: i32) -> impl Bundle {
     (ImageNode::new(image).with_color(tint), Node { position_type: PositionType::Absolute, display: Display::None, ..default() }, GlobalZIndex(z), Pickable::IGNORE)
 }
 
-fn start(mut commands: Commands, map: Res<CurrentMap>, now: Res<SimNow>, shown: Query<&Sparkles>, starts: crate::discovery::StartPoints, images: Option<Res<SparkImages>>, camera: Query<&Camera, With<crate::camera::GameCamera>>) {
+fn start(mut commands: Commands, map: Res<CurrentMap>, now: Res<SimNow>, shown: Query<&Sparkles>, starts: crate::discovery::StartPoints, images: Option<Res<SparkImages>>, camera: Query<&Camera, With<crate::camera::GameCamera>>, panel: Res<PanelWidth>) {
     let Some(images) = images else { return };
     let Some(size) = camera.single().ok().and_then(|c| c.logical_viewport_size()) else { return };
-    let middle = Vec2::new((PANEL_WIDTH + size.x) / 2.0, size.y / 2.0);
+    let middle = Vec2::new((panel.0 + size.x) / 2.0, size.y / 2.0);
     for d in map.0.discoveries.iter().filter(|d| d.owner == PLAYER) {
         let Some((frames, twinkle_from, secs_per_frame)) = timing(d.reward) else { continue };
         if frame_of(d, *now, frames).is_none() || shown.iter().any(|s| s.granted == d.granted && s.reward == d.reward) {

@@ -37,6 +37,14 @@ pub fn status(unit: Option<&Unit>) -> Status {
     }
 }
 
+/// The original panel's small shaman box: her figure at the layout's own scale, no title nor health line (the
+/// life bar is its own widget there).
+#[derive(Component)]
+pub struct CompactPreview;
+
+/// The box's height in the original's layout units.
+const COMPACT_HEIGHT: f32 = 35.0;
+
 #[derive(Component)]
 struct PreviewSprite;
 #[derive(Component)]
@@ -54,11 +62,14 @@ impl Plugin for ShamanPreviewPlugin {
     }
 }
 
-fn spawn_preview(mut commands: Commands, boxes: Query<Entity, With<ShamanPreview>>) {
+fn spawn_preview(mut commands: Commands, boxes: Query<(Entity, Has<CompactPreview>), With<ShamanPreview>>) {
     let font = |size| TextFont { font_size: FontSize::Px(size), ..default() };
-    for b in &boxes {
+    for (b, compact) in &boxes {
         commands.entity(b).with_children(|p| {
             p.spawn((PreviewSprite, ImageNode::default(), Node { position_type: PositionType::Absolute, ..default() }));
+            if compact {
+                return;
+            }
             p.spawn((PreviewTitle, Text::new(""), font(12.0), Node { position_type: PositionType::Absolute, left: px(5), top: px(3), ..default() }));
             p.spawn(Node {
                 position_type: PositionType::Absolute,
@@ -85,7 +96,7 @@ fn update_preview(
     clock: Res<SimClock>,
     now: Res<crate::sim_time::SimNow>,
     sprites: Res<UnitSprites>,
-    boxes: Query<&ComputedNode, With<ShamanPreview>>,
+    boxes: Query<(&ComputedNode, Has<CompactPreview>), With<ShamanPreview>>,
     mut sprite: Query<(&mut ImageNode, &mut Node, &mut Visibility), With<PreviewSprite>>,
     mut title: Query<&mut Text, (With<PreviewTitle>, Without<PreviewHealth>)>,
     mut health: Query<&mut Text, (With<PreviewHealth>, Without<PreviewTitle>)>,
@@ -93,16 +104,21 @@ fn update_preview(
 ) {
     let unit = map.0.shaman_of(PLAYER);
     let s = status(unit);
-    let width = boxes.iter().next().map_or(190.0, |c| c.size().x * c.inverse_scale_factor());
+    let size = boxes.iter().next().map(|(c, compact)| (c.size() * c.inverse_scale_factor(), compact));
+    let width = size.map_or(190.0, |s| s.0.x);
+    let (scale, baseline) = match size {
+        Some((s, true)) => (s.y / COMPACT_HEIGHT, s.y - 2.0 * s.y / COMPACT_HEIGHT),
+        _ => (SCALE, BASELINE),
+    };
     for (mut image, mut node, mut vis) in &mut sprite {
         match unit.and_then(|u| sprites.frame_for(u, None, !u.aboard.and_then(|v| map.0.vehicle(v)).is_some_and(crate::vehicles::under_way), rig.yaw, &clock, *now, map.0.outcome.is_some())).and_then(|f| f.portrait.as_ref()) {
             Some(f) => {
                 image.image = f.image.clone();
                 image.rect = Some(f.rect);
-                node.width = px(f.size.x * SCALE);
-                node.height = px(f.size.y * SCALE);
-                node.left = px(width / 2.0 - f.origin.x * SCALE);
-                node.top = px(BASELINE - f.origin.y * SCALE);
+                node.width = px(f.size.x * scale);
+                node.height = px(f.size.y * scale);
+                node.left = px(width / 2.0 - f.origin.x * scale);
+                node.top = px(baseline - f.origin.y * scale);
                 *vis = Visibility::Inherited;
             }
             None => *vis = Visibility::Hidden,

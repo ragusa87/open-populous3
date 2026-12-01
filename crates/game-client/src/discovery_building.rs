@@ -6,7 +6,7 @@
 
 use crate::camera::GameCamera;
 use crate::discovery::frame_of;
-use crate::hud::{ActiveTab, PANEL_WIDTH};
+use crate::hud::{ActiveTab, PanelWidth};
 use crate::original_models::{object_mesh, solid_part, to_mesh, MeshData, OriginalObjects};
 use crate::sim_time::SimNow;
 use crate::units::PLAYER;
@@ -352,10 +352,11 @@ fn fly(
     camera: Query<&Camera, With<GameCamera>>,
     mut tab: ResMut<ActiveTab>,
     mut sounds: MessageWriter<crate::audio::PlaySound>,
+    panel: Res<PanelWidth>,
 ) {
     use crate::audio::{PlaySound, SoundCue};
     let Some(size) = camera.single().ok().and_then(|c| c.logical_viewport_size()) else { return };
-    let middle = Vec2::new((PANEL_WIDTH + size.x) / 2.0, size.y / 2.0);
+    let middle = Vec2::new((panel.0 + size.x) / 2.0, size.y / 2.0);
     for mut f in &mut flights {
         let Some(kind) = building_of(f.reward) else { continue };
         let Some(d) = map.0.discoveries.iter().find(|d| d.granted == f.granted && d.reward == f.reward) else { continue };
@@ -370,7 +371,7 @@ fn fly(
         if frame >= (OUT + ASSEMBLE + SHOW) as f32 {
             tab.set_if_neq(ActiveTab(1));
         }
-        let button = tiles.centre(kind).unwrap_or(Vec2::new(PANEL_WIDTH / 2.0, size.y / 2.0));
+        let button = tiles.centre(kind).unwrap_or(Vec2::new(panel.0 / 2.0, size.y / 2.0));
         let px = size.y / ORIGINAL_HEIGHT / f.unit.max(0.01);
         for &(e, piece, leaves) in &f.pieces {
             let Ok(mut t) = pieces.get_mut(e) else { continue };

@@ -3,7 +3,10 @@
 
 use bevy::prelude::*;
 
+/// Our panel's width (`--no-original`), logical pixels.
 pub const PANEL_WIDTH: f32 = 204.0;
+/// The original panel's width, a share of the window's (pop3-rev-analysis.md "Side panel": 100 of 640).
+pub const ORIGINAL_SHARE: f32 = 100.0 / 640.0;
 pub const TABS: [&str; 3] = ["Spells", "Build", "Stats"];
 
 pub const PARCHMENT: Color = Color::srgb(0.80, 0.56, 0.20);
@@ -13,8 +16,38 @@ pub const INK: Color = Color::srgb(0.18, 0.10, 0.03);
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ActiveTab(pub usize);
 
+/// Which panel is drawn, decided once at start: the original's pieces when its sprites are there, else ours.
+#[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelLook {
+    #[default]
+    Ours,
+    Original,
+}
+
+/// The panel's width now, logical pixels: what lies left of it is the panel, right of it the map.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct PanelWidth(pub f32);
+
+impl Default for PanelWidth {
+    fn default() -> Self {
+        PanelWidth(PANEL_WIDTH)
+    }
+}
+
+/// The panel's width for `look` in a window `window` logical pixels wide.
+pub fn panel_width(look: PanelLook, window: f32) -> f32 {
+    match look {
+        PanelLook::Ours => PANEL_WIDTH,
+        PanelLook::Original => (window * ORIGINAL_SHARE).round(),
+    }
+}
+
+/// A node kept this many pixels right of the panel (its `left`).
+#[derive(Component, Clone, Copy)]
+pub struct RightOfPanel(pub f32);
+
 #[derive(Component)]
-struct TabButton(usize);
+pub(super) struct TabButton(pub usize);
 
 /// The box at the top of the panel showing the player's shaman.
 #[derive(Component)]
@@ -41,12 +74,21 @@ pub struct PanelPlugin;
 impl Plugin for PanelPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ActiveTab>()
-            .add_systems(PreStartup, spawn_panel)
+            .init_resource::<PanelLook>()
+            .init_resource::<PanelWidth>()
+            .add_systems(PreStartup, spawn_panel.after(crate::tooltip::load_sprites))
+            .add_systems(PreUpdate, (track_width, place_right_of_panel).chain())
             .add_systems(Update, (spells_for_the_shaman, tab_clicks, tab_visuals).chain());
     }
 }
 
-fn spawn_panel(mut commands: Commands) {
+/// The original's panel when its sprites are there (`original_panel`), else ours.
+fn spawn_panel(mut commands: Commands, mut icons: ResMut<crate::tooltip::IconImages>, mut images: ResMut<Assets<Image>>, mut look: ResMut<PanelLook>) {
+    if icons.original() {
+        *look = PanelLook::Original;
+        super::original_panel::spawn(&mut commands, &mut icons, &mut images);
+        return;
+    }
     commands
         .spawn((
             Node {
@@ -100,6 +142,21 @@ fn spawn_panel(mut commands: Commands) {
         });
 }
 
+fn track_width(look: Res<PanelLook>, windows: Query<&Window>, mut width: ResMut<PanelWidth>) {
+    if let Some(w) = windows.iter().next() {
+        width.set_if_neq(PanelWidth(panel_width(*look, w.width())));
+    }
+}
+
+fn place_right_of_panel(width: Res<PanelWidth>, mut nodes: Query<(&RightOfPanel, &mut Node)>) {
+    for (offset, mut node) in &mut nodes {
+        let left = px(width.0 + offset.0);
+        if node.left != left {
+            node.left = left;
+        }
+    }
+}
+
 /// The Spells tab, by its place in `TABS`.
 pub const SPELLS_TAB: usize = 0;
 
@@ -131,7 +188,7 @@ fn tab_clicks(q: Query<(&Interaction, &TabButton), Changed<Interaction>>, mut ac
 
 fn tab_visuals(
     active: Res<ActiveTab>,
-    mut buttons: Query<(&TabButton, &mut BackgroundColor)>,
+    mut buttons: Query<(&TabButton, &mut BackgroundColor), Without<super::original_panel::Framed>>,
     mut contents: Query<(&TabContent, &mut Node)>,
 ) {
     for (tab, mut bg) in &mut buttons {
@@ -146,6 +203,13 @@ fn tab_visuals(
 mod tests {
     use super::*;
     use game_core::id::Id;
+
+    #[test]
+    fn the_original_panel_is_a_share_of_the_window() {
+        assert_eq!(panel_width(PanelLook::Ours, 1920.0), PANEL_WIDTH);
+        assert_eq!(panel_width(PanelLook::Original, 640.0), 100.0);
+        assert_eq!(panel_width(PanelLook::Original, 1280.0), 200.0);
+    }
 
     #[test]
     fn a_selection_with_the_shaman_opens_the_spells_tab() {

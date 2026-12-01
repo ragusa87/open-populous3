@@ -1914,10 +1914,11 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   has a "dismiss/clear all notifications" command pair (pop3-rev-analysis.md "Dismiss/clear all notifications")
   - worth exposing as a real action once this system is built, though its own keybind/button wasn't found.
 - [ ] Building icons, tooltips (spell icons done: `assets/spell-hud`).
-- [ ] Minimap (ours: none; ui-and-editor.md "Camera", pop3-rev-analysis.md "Minimap and planet view"): a round
-  window at the top of the panel showing the flat 128x128 map, centred on the camera focus and turning with its yaw
-  (forward up), about 107 cells across, terrain colours from the land colour table (no noise), unexplored cells
-  near-black; dots by cell: persons 2x2 and buildings 2x2 in tribe colours, wildmen 1 px, the shaman a ringed disc,
+- [ ] Minimap (`hud/minimap.rs`, original panel only; pop3-rev-analysis.md "Minimap and planet view"): the terrain
+  is done (flat map centred on the camera focus, turning with its yaw, 107 cells across, land colour table, fog,
+  click and drag). Left: a window on our own panel; the per-pixel base image of the original (ours: one colour per
+  cell); the click's measured 2 x 0.83 scale (ours: the point under the pointer); its sound 0xDE;
+  dots by cell: persons 2x2 and buildings 2x2 in tribe colours, wildmen 1 px, the shaman a ringed disc,
   blinking crossed swords (hfx 59) at each fight, nothing for vehicles, trees or effects; a player-colour circle
   and a white north needle at the centre; left click jumps the camera there (yaw kept), holding drags; right click
   opens the planet view; not clickable while the planet view is open. Then units.md's spy note (real colour on the
@@ -1931,16 +1932,29 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   discs; a drag spins it with no friction, a click stops it, right click on the sphere jumps in there; about
   0.75 s transition (camera to the top view and yaw to 0, then a 6-frame flat-to-sphere morph); Shift or Ctrl +
   Enter switches at once.
-- [ ] Spell tiles as the original (pop3-rev-analysis.md "Side panel: layout, spell tiles, followers row,
-  tooltips"): glyphs 354-371 (with a charge), 372-389 (no charge), 390-407 (pressed) instead of 1057-1074 drawn
-  dark; the grey frame set 510/519/528 for a spell held only through gifted charges, gold 821/830/839 otherwise;
-  pips 54 blue, 65 red (gifted), 55 empty (66 on a grey tile). Our states already match the rule.
-- [ ] Followers row and Commandee toggle (same section): a row of counts by type under the shaman, on every page,
-  a zero cell almost invisible; the "all" cell with the total and a housing bar; the Commandee toggle limiting the
-  counts and the follower picks to the player's people within 24 cells of the camera focus.
-- [ ] Panel tooltips as the original (same section): shown after about 1 s on the same widget, at the pointer +
-  (8, 20), texts from the language file (753-768, 814-834, 900, 952-968), an option to turn them off; query mode
-  ("?" button) opens the Encyclopaedia at the widget's help id.
+- [x] The original's side panel with the original files (ui-and-editor.md "Original panel", pop3-rev-analysis.md
+  "Side panel: layout, spell tiles, followers row, tooltips"): layout in 640x480 units, 9-slice frames, spell tiles
+  (glyphs 354-413, gold/grey frames, pips), followers row and Commandee toggle, life and mana bars, colour buttons,
+  tooltips with the install's texts. `--no-original` keeps ours.
+- [ ] Original panel, left: the "?" query mode (opens the Encyclopaedia
+  at the widget's help id: 1046-1056); an option to turn the tooltips off; pictures
+  across resolutions as the original (pop3-rev-analysis.md "Panel size and screen resolution": scaled by
+  width/640 on both axes and centred, done on the Build page only; the other pages stretch them to their box); the
+  Build page's sparkle (350) of availability 3;
+  the Followers page as the original's (item below); the counts' digit font (6x10, sprites unidentified);
+  the mana bar's 1 px stripes; the Commandee toggle as a player command (tribe flag) and its icons 875-878 checked;
+  where Armageddon goes on the single-player Spells page (ours: a third top-row tile); the tribe colour buttons'
+  hover target for an armed action and Shift/Alt + click alliances (multiplayer); the colour buttons' tooltip
+  with the original's tribe names (ours: "Red"...).
+- [ ] Followers page as the original's (pop3-rev-analysis.md "Followers page"; ui-and-editor.md "Original panel"):
+  the original panel's page is done (`hud/original_followers_page.rs`: layout, icons, figures, counts, Commandee,
+  greyed columns, Selected row deselects, vehicle rows, right-click camera cycle, tooltips). Left:
+  - rows by the original's state rule: Idle / Housed / Busy from the person's state (an order is Busy except four
+    no-op kinds, inside a hut, wall or gate is Housed, inside any other building Busy, a guard post's guards and
+    the dying / drowning / wildman-only states in no row; a conversion-ready preacher counts as Idle) instead of
+    our action list in `headcount::state_of`;
+  - the vehicle rows shown only when the original's flag is set (its setter is not found; ours: always);
+  - a vehicle row's click selecting vehicles (ours: their crews, our selection holds people only).
 - [x] Spies: hovering another tribe's spy passing as the player's own shows the reveal cursor (`CursorLook::RevealSpy`,
   our own punch badge; the original's sprite not identified), a click unmasks it (units.md "Spies").
 - [ ] Original keymap ([shortcuts.md](docs/specs/shortcuts.md), dev mode off): add the missing shortcuts (F1, S status, groups 1-6, camera points Z/X/C/V, `\\` track, Shift+Enter, Space skips the fly-by), and a way to stop and cast self spells without the dev keys. Space resolves as the original's ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by); left: the next two, the level status screen once won or lost (S) and the camera to the pending combat alert, neither of which exists yet (pop3-rev-analysis.md "Player input: the keymap and HUD clicks").

@@ -15,7 +15,7 @@
 use super::{world_units, UnitView, PLAYER};
 use crate::camera::{CameraRig, CurveParamsRes};
 use crate::grounded::pick_ground;
-use crate::hud::PANEL_WIDTH;
+use crate::hud::PanelWidth;
 use crate::world::CurrentMap;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -284,7 +284,7 @@ pub(super) fn select_and_order(
     map: Res<CurrentMap>,
     mut sel: SelectionInput,
     mut drag: ResMut<Drag>,
-    spell: Res<crate::hud::spells::SelectedSpell>,
+    (spell, panel): (Res<crate::hud::spells::SelectedSpell>, Res<PanelWidth>),
     blueprint: Res<crate::blueprint::Blueprint>,
     tree: Res<crate::nature::HoveredTree>,
     hovered: Res<crate::hover::Hovered>,
@@ -307,7 +307,7 @@ pub(super) fn select_and_order(
     let frame_start = selection.units.clone();
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > PANEL_WIDTH && !over_ui && spell.0.is_none() && !blueprint.is_active());
+    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui && spell.0.is_none() && !blueprint.is_active());
     let crate::keymap::Mods { ctrl: add, shift, alt } = shortcuts.mods();
     let mut moves = Vec::new();
     // Shift + right click removes what is under the cursor (a camp fire) and keeps the selection; a plain right

@@ -1,6 +1,6 @@
 //! Spells tab: a grid of tiles mirroring the player's `SpellBook`.
 //! Tile states: empty (hidden), "?" (discoverable), gray with uses left (provided),
-//! gold with charge pips + recharge bar (known), gold marked "free" (unlimited, sandbox). Click selects,
+//! gold with charge pips + recharge bar (known), gold marked "free" (unlimited, sandbox). Click selects (not a "?"),
 //! right click pauses / resumes a known spell's recharge (it then takes no mana).
 //! Spells cast on a spot (`ground_spell`, Teleport) are aimed with the mouse: the cursor shows the
 //! spell, grayed where it cannot apply; left click casts and puts the spell away (back to the arrow
@@ -240,7 +240,7 @@ pub fn player_book(map: &GameMap) -> &SpellBook {
 }
 
 #[derive(Component)]
-struct Tile(usize);
+pub(super) struct Tile(pub usize);
 #[derive(Component)]
 struct TileLabel(usize);
 #[derive(Component)]
@@ -251,7 +251,7 @@ struct TileBadge(usize);
 struct DotView(usize, u8);
 /// The bar of slot `i`'s tile (`progress_bar`).
 #[derive(Component)]
-struct ChargeBar(usize);
+pub(super) struct ChargeBar(pub usize);
 #[derive(Component)]
 struct SpellInfo;
 
@@ -320,20 +320,23 @@ impl Plugin for SpellsPlugin {
     }
 }
 
-fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>) {
+fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, look: Res<super::PanelLook>) {
     if let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == 0) {
-        commands.entity(entity).with_children(|c| spawn_spells(c, &SpellBook::new().slots));
+        commands.entity(entity).with_children(|c| match *look {
+            super::PanelLook::Ours => spawn_spells(c, &SpellBook::new().slots),
+            super::PanelLook::Original => super::original_spells::spawn(c, &SpellBook::new().slots),
+        });
     }
 }
 
 /// A row or tile of the panel shown only while the player's book has one of these spells (Teleport's row,
 /// Bloodlust's tile).
 #[derive(Component)]
-struct GivenOnly(Vec<usize>);
+pub(super) struct GivenOnly(pub Vec<usize>);
 
 /// A tile hidden while the book has this spell, which takes its place (Ghost Army's, for Bloodlust: `STAND_INS`).
 #[derive(Component)]
-struct UnlessGiven(usize);
+pub(super) struct UnlessGiven(pub usize);
 
 fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
     let row = Node { flex_direction: FlexDirection::Row, justify_content: JustifyContent::Center, column_gap: px(4), ..default() };
@@ -459,11 +462,16 @@ fn tile_clicks(
     let book = player_book(&map.0);
     for (interaction, tile) in &q {
         let slot = &book.slots[tile.0];
-        if *interaction == Interaction::Pressed && slot.availability != Availability::Hidden {
+        if *interaction == Interaction::Pressed && selectable(slot) {
             selected.0 = Some(slot.kind);
             blueprint.put_away();
         }
     }
+}
+
+/// Whether a left click on `slot`'s tile picks the spell up: not an empty slot nor a "?" still to discover.
+pub fn selectable(slot: &SpellSlot) -> bool {
+    !matches!(slot.availability, Availability::Hidden | Availability::Discoverable)
 }
 
 /// The command a right click on `slot`'s tile sends: pause or resume its recharge, only for a spell discovered and
@@ -502,7 +510,7 @@ fn aim_and_cast(
     windows: Query<&Window>,
     ui: Query<&Interaction>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
-    params: Res<CurveParamsRes>,
+    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
     mut schedule: ResMut<crate::units::GameSchedule>,
@@ -512,7 +520,7 @@ fn aim_and_cast(
 ) {
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > PANEL_WIDTH && !over_ui);
+    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui);
     let (Some(kind), Some(c)) = (selected.0, on_map) else {
         // Only its own look: a blueprint sets the cursor too.
         if matches!(*look, CursorLook::Spell { .. }) {
@@ -553,7 +561,7 @@ fn aim_and_cast(
 fn update_tiles(
     map: Res<CurrentMap>,
     selected: Res<SelectedSpell>,
-    mut tiles: Query<(&Tile, &Interaction, &mut BackgroundColor, &mut BorderColor), Without<DotView>>,
+    mut tiles: Query<(&Tile, &Interaction, &mut BackgroundColor, &mut BorderColor), (Without<DotView>, Without<super::original_panel::Framed>)>,
     mut labels: Query<(&TileLabel, &mut Text, &mut TextFont, &mut Node), (Without<TileBadge>, Without<TileIcon>, Without<DotView>)>,
     mut badges: Query<(&TileBadge, &mut Text), Without<TileLabel>>,
     mut glyphs: Query<(&TileIcon, &mut ImageNode, &mut Node), (Without<TileLabel>, Without<DotView>)>,
@@ -704,6 +712,15 @@ mod tests {
         assert_eq!(pause_toggle(&s), Some(Command::PauseSpell { player: PLAYER, kind: SpellKind::Blast, paused: false }));
         for a in [Availability::Hidden, Availability::Discoverable, Availability::Provided { shots: 2 }, Availability::Unlimited] {
             assert_eq!(pause_toggle(&slot(SpellKind::Blast, a)), None, "{a:?}");
+        }
+    }
+
+    #[test]
+    fn only_spells_in_hand_are_picked_up() {
+        assert!(!selectable(&slot(SpellKind::Blast, Availability::Hidden)));
+        assert!(!selectable(&slot(SpellKind::Blast, Availability::Discoverable)));
+        for a in [Availability::Provided { shots: 1 }, Availability::Unlimited, Availability::Known] {
+            assert!(selectable(&slot(SpellKind::Blast, a)));
         }
     }
 

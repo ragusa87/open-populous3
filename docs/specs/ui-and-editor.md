@@ -35,12 +35,83 @@ to stdout on one line once the camera has stayed still 0.4 s after a change (`Se
 ground (`ShowGrid`, on in the sandboxes, kept when changing level; the terrain texture is baked again).
 
 ## Left panel (`hud/`)
-Fixed 204 px panel on the left, like the original: shaman preview at the top (`hud/shaman.rs`: her current
+Two looks, chosen once at start (`PanelLook`): with the original files the original's panel ("Original panel"
+below), without them (`--no-original`) ours, described first. Code left of the panel's width (`PanelWidth`: ours
+204 px, the original's 100/640 of the window) is the panel, right of it the map.
+
+Ours: a fixed 204 px panel on the left: shaman preview at the top (`hud/shaman.rs`: her current
 sprite x2, same pose and view as on the map, what she is doing, e.g. "Praying" / "Reincarnating in 2s", and a
 health bar with `hp/max`; a left click on it selects her alone, the camera staying; a right click flies the camera
 to her, the selection staying), the population strip (below), 3 tabs (Spells / Build / Stats, `ActiveTab`; a new
 selection holding the shaman opens Spells, `panel::tab_for_selection`), one content node per tab
 (`TabContent(n)`), info line under the grid.
+
+### Original panel (`hud/original_*.rs`, `hud/frames.rs`, `hud/panel_tooltip.rs`)
+Built from `hfx0-0.dat` pieces as pop3-rev-analysis.md "Side panel: layout, spell tiles, followers row, tooltips"
+lays it out, in 640x480 units (`Val::Vw`/`Vh`, so it scales x and y apart like the original). Frames are 9-slices
+composed on the CPU at the widget's size on screen, in pixels (`frames::compose`: corners at their native pixel
+size, edges and fill tiled at theirs, so only the spans grow with the window, as pop3-rev-analysis.md "Panel size
+and screen resolution"; a set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites), recomposed
+when the widget's size changes.
+- Minimap window (690-693 rock ring) kept in its 100:96 proportions so it stays round on any window [ours], centred,
+  the panel's width left on each side filled with the ring's outer left rock columns, mirror-tiled and stretched
+  (mirrored on the right: the ring's right edge has see-through pixels). Inside, the minimap (`minimap.rs`, pop3-rev-analysis.md "Minimap"), terrain
+  only: the flat map, each cell's colour from the land colour table (a sea point row 120 column 64, land row
+  height + 140 column its slope light, an unexplored cell near-black under fog), centred on the camera focus and
+  turned with its yaw (forward up), 5/6 of the map across. Redrawn when the camera, the terrain or what is
+  explored changes. A left click in the circle (radius min(w, h) / 2 - 2) brings the point under the pointer to
+  the centre [ours: the original moves 2 x 0.83 cells per pixel and puts the pointer back]; held, the camera
+  follows the pointer's moves. Not the planet view (Enter's full-screen globe, still our aerial zoom-out).
+- Behind the tabs, a closed tab's frame (740) fills the gaps their rounded tops and the last tab leave, under the
+  backing (its see-through bottom rows hidden); palette colour 150 under the see-through edges between the minimap and
+  the backing [ours].
+- Tabs Build / Spells / Followers (our Stats page), the open one in its pressed frame, its icon lit.
+- Commandee toggle (icon 877 off / 878 on, [guess]): the followers row's counts (cyan) and picks keep to the
+  player's people (and the Followers page's vehicles) standing in the 3D view, right of the panel, their ground
+  projected by the game camera (`original_followers::InView`) [ours: the original's 24 cells round the camera focus
+  reach far past what our closer camera shows]. Client state only, not a command yet.
+- Shaman box (her live figure at the layout's scale, `shaman::CompactPreview`), "?" button (drawn only: no query
+  mode yet), the shaman's vertical life bar, the other tribes' colour buttons (in play only, in index order; a click
+  disguises the selected spies as that tribe).
+- Followers row (`original_followers.rs`): "all" (total, housing bar `GameMap::housing`, blinking when full) and
+  the five types (figure, count `%02d`/`%03d` in Bevy text standing in for the original's digit font); a type with
+  none is a see-through empty cell. Click / Ctrl / Shift + click as the Stats tab's numbers, any state, nearest the
+  camera (the original's activity-group order is not modelled).
+- Mana bar: `ManaPool::advisor_fraction` in the tribe colour, plain (the original's 1 px stripes not drawn).
+  It and the life bar fill 2 units inside their thin frame, so a full bar stops at it [ours: the fill's inset is
+  untraced].
+- Spells page (`original_spells.rs`, `tile_shows`): the exe's tile states; gold frame 821/830/839, grey 510/519/528
+  for a `Provided` spell; glyphs dark 354-371 / faded 372-389 / bright 390-407 (Shield 408-410, Bloodlust 411-413);
+  the "?" 1056 (ours: the spec names none); pips 54 blue, 65 red (a `Provided` spell's shots), 55/68 or 66/67 room
+  left; a paused spell keeps the dark glyph (the spec's "blocked" bit, read as the toggle); the selected spell's tile
+  drawn pressed [ours]. Tiles 31x43 at x 2/34/66, rows 44 apart from y 208 [guess]; the top row two tiles at 18/50,
+  or three at 2/34/66 when Armageddon (else Teleport) is given [guess: their place is untraced; with both, as in
+  a sandbox, Teleport has no tile]. No info line: the tooltips say what a tile is.
+- Build page (`original_build.rs`, pop3-rev-analysis.md "Build panel building buttons"): `build.rs`'s tiles as nine
+  46 x 52 boxes at x 3 / 49, y 207 + 54 x row (none right of the camp fire), frame 794, 803 while an available one
+  is hovered, 812 and the white picture 1046+k while a mouse button is held on it (no mark for the picked plan); the
+  dark picture 1028+k at its own size scaled by the smaller of the window's width / 640 and height / 480, centred,
+  so it keeps its shape and its margin in the box [ours: the original scales by the width only, which overflows the
+  flatter boxes of a wider-than-4:3 window]. Tooltips 768 + place.
+  A disabled button shows no frame, only the parchment: a building to discover the "?" (1055) over the faint gold
+  1037+k, no tooltip, no click of any kind [ours: the original's tooltip 900]; an unknown one nothing at all.
+  Not yet: the sparkle of availability 3.
+- Followers page (`original_followers_page.rs`, pop3-rev-analysis.md "Followers page"): rows Selected, Idle,
+  Housed, Busy (our Working), Boats, Balloons at y 6/47/88/129/190/231 from the page's top (204), cells 15x34 in the
+  followers row's frames and columns (x 2 + 16 n [guess, as that row]); first the row total with the row's icon
+  (639/641/643/645, boat 653, balloon 647, +1 pressed), then a cell per type with the row's faded figure
+  (1084-1087, 655, 1088). Counts as the followers row's (no number at 0, cyan and in the 3D view under the
+  Commandee toggle). A type the player has none of at all: its column see-through, no tooltip, not clickable.
+  Tooltips 777 + 6 x row + column (the total's first). Left click: as the Stats tab's numbers (nearest the camera,
+  Ctrl 5, Shift all); on the Selected row the nearest selected follower of that type leaves the selection (Shift:
+  all, Ctrl as a plain click); on a vehicle row the crews of the nearest occupied vehicles carrying that type join
+  [ours: our selection holds people, not vehicles]. Right click: the camera jumps to the next one of that cell by
+  id, in turn. Vehicle rows count occupied vehicles (the total also those carrying only the shaman, who joins a click's crew
+  [player]), and per type those carrying one; always shown [ours: the
+  original's flag that shows them has no known setter]. The rows are our `headcount::state_of`, not the original's
+  state rule (TODO.md).
+- Tooltips (`panel_tooltip.rs`): after 1 s on a widget, the install's English text by its number at the pointer
+  + (8, 20) units, `%d`/`%s` filled, the mouse-button marks written "(L)"/"(R)" [ours].
 
 ### Population (`hud/population.rs`, the huts box in `hud/stats.rs`)
 The tribe's population against the room its huts give (huts-and-training.md rule 4: every living follower but the
@@ -111,8 +182,9 @@ the level's own; generated maps and sandboxes: every kind). A 2 x 5 grid as the 
 drum tower; warrior hut, temple (preachers); spy hut, firewarrior hut; boat hut, airship hut; camp fire, an empty
 cell. A tile is the building's picture (pop3-rev-analysis.md "Build panel building buttons"; `hfx0-0.dat`,
 untinted, in the cursor's order `virtual_cursor::plan_sprite`, not the panel's: checked by eye): the dark carved
-1028-1036 when available, the bright 1046-1054 while hovered or pressed; the "?" (1055) alone for plans to discover;
-its name (or "?") without the original files; an empty slot for hidden ones; hover describes it. Right click on a tile flies the camera to the player's
+1028-1036 when available, the bright 1046-1054 while hovered or pressed; the "?" (1055) alone for plans to discover, inert (no hover
+light, no description, no click); its name (or "?") without the original files; an empty slot for hidden ones; hover
+describes it. With the original files, the original panel's own page instead ("Original panel"). Right click on a tile flies the camera to the player's
 next built building of that kind (or camp fire), one after the other at each click (`own_places`, `next_step`).
 Shift + left click with people selected sends them in (`GameMap::send_into`, huts-and-training.md): into the
 player's buildings of that kind with room, spread evenly and nearest first (a training unit takes everyone, they
@@ -135,6 +207,8 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
   3. In boat, In balloon: aboard a vehicle (once vehicles exist).
   With the original files each label is the row's icon, `hfx0-0.dat` 1084 Selected, 1085 Idle, 1086 Housed,
   1087 Working, 1088 In balloon, 655 In boat (sprites.md); the text labels otherwise (`--no-original`).
+  The original draws those as the faded figures inside its count cells; its row icons are 639 / 641 / 643 / 645,
+  boat 653, balloon 647 (pop3-rev-analysis.md "Followers page").
 - Look ("D1"): each number on a tile like the spell tiles (`PARCHMENT` panel, light tiles with a dark brown
   border), the totals on dark brown tiles with light figures; the Selected row on brighter gold tiles, its label
   in bold, its total darker; zeros dimmed. Labels never wrap.
@@ -144,7 +218,9 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
     three clicks on a 3 select all three; Ctrl + click: the 5 nearest (`MULTIPLE_SELECT_NUM`); Shift + click: all
     of them at once (Shift wins over Ctrl);
   - a row's total: the same over every kind of that row, never the shaman.
-  Our rows stand for the original's activity groups (its group order is not traced). The tiles do not show what is
+  The original's Followers page has the same rows, from its own state rule, with the Selected row clickable
+  (deselect) and vehicles counted, not people (pop3-rev-analysis.md "Followers page"; TODO.md).
+  The tiles do not show what is
   picked; the Selected row does. Hovering a tile or a total outlines it.
 - Counts read from the simulation each frame: `game_core::headcount` (`GameMap::headcount`, `state_of`, `kinds_of`
   for the Selected row), shared with the computer players; which unit a click adds is `GameMap::next_unit`, in unit

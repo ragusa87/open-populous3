@@ -218,6 +218,10 @@ so a live measurement may run on it with the addresses translated.
   the flat 128x128 map centred on the camera and turning with it, dots only (swords at fights, a north needle);
   Enter or a right click opens a full-screen north-up globe (inverse stereographic, 80-cell hemisphere) with
   icons, tower discs (alpha about 0.16) and a frictionless drag spin. See "Minimap and planet view".
+- **The Followers page sorts followers by task from their state** [exe]: rows Selected / Idle / Housed / Busy,
+  then boats and balloons counted per vehicle; the row comes from the person's state (an order is Busy, inside a
+  hut is Housed, a guard post counts nowhere). Clicks pick in that row, nearest the camera; on the Selected row
+  they deselect. See "Followers page".
 - **A grey spell tile is a gift, not knowledge** [exe]: a spell held only through a totem's one-shot charges
   (not in the learned mask) gets the grey frame; red pips are gifted charges. See "Side panel: layout, spell
   tiles, followers row, tooltips".
@@ -5844,6 +5848,9 @@ So `MAX_SPY_ATTACKS` is the number of sabotage raids (one spy each) a computer t
 discovery task's cadence (that task's own rhythm is not traced).
 
 #### Open questions
+- Followers page ("Followers page"): what turns the boat and balloon rows on (a per-tribe flag with no setter
+  found); the vehicle rows' select commands and the right-click camera cycles; whether person states 11/12/14
+  really add to the Selected row's count in play.
 - Minimap and planet view ("Minimap and planet view"): whether a hut's residents count as tower occupants for the
   disc radius (a hut poked into a tower showed 4.8 cells, not an empty tower's 2); the spell tile's "blocked" bit
   that keeps the dark glyph with no charge (plausibly the right-click on/off toggle); the grey tile not yet seen
@@ -6979,6 +6986,67 @@ buttons. `{}` and `|}` are the left and right mouse buttons. Tooltips are an opt
 "?" button) a click on a widget opens the Encyclopaedia at its help id (1046 The Control Panel by default, 1047
 Map, 1049-1056 the toggle, shaman, query button, enemy tribes, total followers, the three pages).
 
+### Followers page [exe]
+The third tab's page is a table of the player's followers by task, with the five type columns of the followers
+row above it (brave, warrior, firewarrior, preacher, spy) and an icon column on the left. Its tooltip is text 756,
+its Encyclopaedia entry 1056.
+
+```text
+layout (640x480 units, page at (0,204), cells 15x34, columns x 0/16/32/48/64/80):
+  row          y    icon col   cell figure
+  Selected     6    639        1084
+  Idle         47   641        1085
+  Housed       88   643        1086
+  Busy         129  645        1087
+  Boats        190  653        655
+  Balloons     231  647        1088
+  (hfx0-0.dat sprites; the icon column's icon is +1 while pressed. Tooltips: texts 777-812, by row and type.
+   No header row: the columns sit under the followers row's figures. Frames are the followers row's 1005 / 1014 / 996.)
+
+icon column: row icon, then the row's total over the five types; always enabled; no number when 0
+type cell:   figure, then the count; enabled (solid, with its tooltip) only while the player has at least one
+             follower of that type at all, else see-through with no tooltip; no number when 0
+counts:      rebuilt every turn for the player's tribe only; under the Commandee toggle, only followers within
+             24 cells of the camera focus (and the cyan digits), as for the followers row
+
+row of a follower (shaman excluded; the first rule that applies):
+  aboard a boat or balloon                   -> vehicle (not in rows 1-4), unless its state's row is "1" below
+  carrying out an order (person state 10)    -> Busy, except order kinds 12, 18, 20, 24 -> no row
+  inside a building (person state 21, inside flag)
+                                             -> by building type: huts, walls, gates -> Housed;
+                                                guard post -> no row; every other building -> Busy
+  any other state                            -> by state (person states, docs/person_states.tsv):
+       Idle:   1, 4, 13, 17, 18, 19, 24, 26, 30, 33, 41
+       Busy:   20, 23, 25, 29, 31, 35, 36, 38, 39, 40, 43
+       Housed: 21
+       "1":    11, 12, 14 (counted in the Selected row, see below)
+       no row: 0, 2, 3, 5-9, 15, 16, 22, 27, 28, 32, 34, 37, 42, 44
+  then: a preacher outside buildings standing on a conversion-ready order (kinds 17, 31, 32) -> Idle
+Selected row count = followers whose row is "1" + every selected follower (a selected follower is counted in
+  its own task row as well)
+
+vehicle rows (count vehicles, not people): per occupied boat (balloon) of the player:
+  icon column += 1; each type column += 1 if at least one passenger is of that type
+  a vehicle row is shown only while a per-tribe flag is set (its setter is not found)
+
+left click, a task row (Idle / Housed / Busy), on a type cell or the icon column (any type):
+  click        -> the nearest follower to the camera's cell of that type in that row, not yet selected, joins
+  Ctrl + click -> the same pick 5 times (MULTIPLE_SELECT_NUM)
+  Shift + click-> every follower of that type (icon column: every type) in that row, joins
+  (within 24 cells of the camera focus under the Commandee toggle; a picked follower in a vehicle brings it)
+left click, Selected row:
+  click        -> the nearest selected follower of that type is deselected
+  Shift + click-> every selected follower of that type (icon column: all) is deselected
+right click on any cell -> the camera jumps to the next follower of that type and row after the one it showed
+  last, wrapping round the tribe's list
+vehicle rows: click / Ctrl / Shift select one / five / every occupied vehicle carrying that type (by their
+  tooltips; the commands' handlers are not read); right click cycles the camera over them (not read)
+```
+- The page is the only consumer of the row rule; the followers row's own icons pick from every row (see "Followers
+  panel icons"), so its "activity group" order is a different field, not these rows.
+- **Unverified:** person states 11, 12 and 14 count in the Selected row even when not selected (a selected one
+  twice). That may be intended (if those states only follow a selection) or a quirk; a live check would settle it.
+
 ## Minimap and planet view [exe, measured]
 Two different views, two different renderers: the flat **minimap** in the panel's round window, and the
 full-screen **planet view** globe (Enter, or right click on the minimap). Checked live on level 1 (rotation, north
@@ -7860,6 +7928,16 @@ The same exe also contains EA-XA ADPCM (`0x57A2D0` -> `0x57D870` mono / `0x57D9F
   charge, faded without, bright while pressed), not the white 1057-1074 drawn dark; the grey tile is the grey
   frame set 510/519/528 for a spell held only through gifted charges (ours: `Provided`, matching); pips 54 blue /
   65 red / 55 or 66 empty. "Side panel: layout, spell tiles, followers row, tooltips".
+- ui-and-editor.md "Stats tab" / `hud/stats.rs`, `game_core::headcount`: the original's Followers page has the
+  same rows, but: its row label icons are 639/641/643/645 (boat 653, balloon 647), and 1084-1087 / 655 / 1088
+  are the faded figures drawn inside every count cell (ours: 1084-1088 / 655 as the labels, no cell figures); the
+  row total sits in the icon cell, no "All" column, no header of kind icons, no Huts box; the Selected row counts
+  as well the followers in person states 11/12/14 and is clickable (click deselects the nearest, Shift deselects
+  all); Idle / Housed / Busy come from the state rule in "Followers page" (ours: `state_of` by action, [ours]),
+  e.g. a guard post's guards and order kinds 12/18/20/24 count in no row, walls and gates count as Housed; the
+  boat and balloon rows count vehicles carrying a type, not people, and are hidden unless enabled; right click
+  cycles the camera through the cell's followers; the Commandee toggle limits counts and picks to 24 cells.
+  "Followers page".
 - ui-and-editor.md "Left panel": the original's panel is 100/640 of the screen (ours: a fixed 204 px), with
   the minimap on top, a followers row of counts on every page (0 = an almost invisible cell), the Commandee
   toggle (counts and picks limited to 24 cells of the camera), the shaman's vertical life bar, and colour buttons
@@ -8420,6 +8498,12 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4A1090 | followers panel "all" icon click |
 | 0x450F30 | queues the follower-pick command (6 variants) with the camera's cell |
 | 0x451720 | best not-yet-selected follower of a type, nearest the camera, by activity group |
+| 0x4513E0 | Followers page row of a person (1 selected-row, 2 idle, 3 housed, 4 busy, 5 vehicle, 0 none) - "Followers page" |
+| 0x4518C0 | nearest follower of a type in a Followers page row (row 1: a selected one), Commandee range |
+| 0x4A0200 / 0x4A0E70 / 0x4A1580 | Followers page draws: icon column with row total / type cell / vehicle cell (shared cell drawer 0x4A0BF0) |
+| 0x4A11E0 / 0x4A14E0 | Followers page updates: type cell enabled while the type exists / vehicle row shown by tribe flag |
+| 0x4A1240 / 0x4A1340 | Followers page left click (tribe commands 0x7D / 0x72 / 0x55 / 0x54 with the row) / right click camera cycle 0x4DE810 |
+| 0x4A13C0 / 0x4A14B0, 0x451080 | Followers page vehicle rows: left click (tribe commands 0x81 / 0x80 / 0x7F) / right click 0x4DEB40 |
 
 Timing globals: turn counter 0x89D188 (u32), `turns_per_sec` 0x89D161 (u8, copied from the option at 0x98F712),
 `next_turn_time` 0x5CD92C, `step_ms` 0x5CD930 (83 in the exe image), `extra_turns` 0x895DAC (i8). Under Wine the
