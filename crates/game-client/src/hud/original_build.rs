@@ -1,7 +1,8 @@
 //! The Build page of the original panel (pop3-rev-analysis.md "Build panel building buttons"): nine 46 x 52 boxes at
 //! fixed places, the gold raised frame with the building's dark picture, paler while hovered, sunken with its white
-//! picture while a mouse button is held on it, the "?" alone for a building to discover (ours: the original puts it over the
-//! gold picture and its generic tooltip), an empty box for an unknown one; neither reacts to the mouse. The buttons are `build.rs`'s own tiles (`BuildTile`), so picking, sending in and looking at the next
+//! picture while a mouse button is held on it. A disabled button shows no frame, only the page's parchment: the "?" over
+//! the faint gold picture for a building to discover, nothing for an unknown one; neither reacts to the mouse (ours:
+//! the original gives the "?" its generic tooltip). The buttons are `build.rs`'s own tiles (`BuildTile`), so picking, sending in and looking at the next
 //! one are the same as on ours.
 
 use super::build::{player_builds, tiles, BuildTile, Tile, HOVERED_PICTURES, PICTURES, UNKNOWN_ICON};
@@ -26,6 +27,8 @@ const PAGE_TOP: f32 = 206.0;
 const FRAME: usize = 794;
 const FRAME_HOVERED: usize = 803;
 const FRAME_HELD: usize = 812;
+/// The gold pictures of buildings to discover, in the same order as `PICTURES`.
+const GOLD_PICTURES: usize = 1037;
 /// A button's tooltip (language text), in the panel's order.
 const FIRST_HELP: usize = 768;
 /// The buttons: the first nine of `build::LAYOUT` (the place right of the camp fire has none).
@@ -50,7 +53,7 @@ pub fn button_shows(tile: &Tile, held: bool) -> ButtonShows {
     };
     match (state, k) {
         (BuildAvailability::Available, Some(k)) => ButtonShows { enabled: true, picture: Some(if held { HOVERED_PICTURES } else { PICTURES } + k), query: false },
-        (BuildAvailability::Discoverable, Some(_)) => ButtonShows { enabled: false, picture: None, query: true },
+        (BuildAvailability::Discoverable, Some(k)) => ButtonShows { enabled: false, picture: Some(GOLD_PICTURES + k), query: true },
         _ => ButtonShows { enabled: false, picture: None, query: false },
     }
 }
@@ -78,12 +81,18 @@ impl Plugin for OriginalBuildPlugin {
     }
 }
 
-/// A button's frames: an enabled one lightens while hovered and sinks while held, the others stay as they are
-/// [ours: the original lightens any hovered button].
+/// A button's frames: lighter while hovered, sunk while held; a disabled one's are not drawn at all
+/// (`frame_colour`).
 fn frames(enabled: bool) -> Framed {
     let normal = FrameSet::nine(FRAME);
     let (hovered, held) = if enabled { (FrameSet::nine(FRAME_HOVERED), FrameSet::nine(FRAME_HELD)) } else { (normal, normal) };
     Framed::new(BOX.0, BOX.1, normal, hovered, held)
+}
+
+/// The tint of a button's frame: none when enabled, else see-through (the original blends a disabled widget's frame
+/// away: pop3-rev-analysis.md "Build panel building buttons").
+fn frame_colour(enabled: bool) -> Color {
+    if enabled { Color::WHITE } else { Color::NONE }
 }
 
 /// Spawns the buttons in the page `c`.
@@ -133,15 +142,15 @@ fn show_sprite(index: Option<usize>, image: &mut ImageNode, node: &mut Node, vis
 fn update_buttons(
     map: Res<CurrentMap>,
     mouse: Res<ButtonInput<MouseButton>>,
-    mut buttons: Query<(&BuildTile, &Interaction, &mut Framed, &mut Held, &mut HelpText)>,
-    mut pictures: Query<(&Picture, &mut ImageNode, &mut Node, &mut Visibility), Without<QueryMark>>,
-    mut queries: Query<(&QueryMark, &mut ImageNode, &mut Node, &mut Visibility), Without<Picture>>,
+    mut buttons: Query<(&BuildTile, &Interaction, &mut Framed, &mut Held, &mut HelpText, &mut ImageNode), (Without<Picture>, Without<QueryMark>)>,
+    mut pictures: Query<(&Picture, &mut ImageNode, &mut Node, &mut Visibility), (Without<QueryMark>, Without<BuildTile>)>,
+    mut queries: Query<(&QueryMark, &mut ImageNode, &mut Node, &mut Visibility), (Without<Picture>, Without<BuildTile>)>,
     mut icons: ResMut<IconImages>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let all = tiles(player_builds(&map.0));
     let mut shows = [None; BUTTONS];
-    for (button, interaction, mut framed, mut held, mut help) in &mut buttons {
+    for (button, interaction, mut framed, mut held, mut help, mut frame) in &mut buttons {
         let Some(tile) = all.get(button.0) else { continue };
         let right_held = *interaction != Interaction::None && mouse.pressed(MouseButton::Right);
         let s = button_shows(tile, *interaction == Interaction::Pressed || right_held);
@@ -150,6 +159,10 @@ fn update_buttons(
             *framed = want;
         }
         held.set_if_neq(Held(s.enabled && right_held));
+        let colour = frame_colour(s.enabled);
+        if frame.color != colour {
+            frame.color = colour;
+        }
         help.set_if_neq(HelpText(help_id(button.0, tile).map(|id| (id, Vec::new()))));
         if let Some(slot) = shows.get_mut(button.0) {
             *slot = Some(s);
@@ -188,7 +201,7 @@ mod tests {
         let temple = |a| tile(BuildingKind::Temple, a);
         assert_eq!(button_shows(&temple(BuildAvailability::Available), false), ButtonShows { enabled: true, picture: Some(1032), query: false });
         assert_eq!(button_shows(&temple(BuildAvailability::Available), true).picture, Some(1050), "white while held");
-        assert_eq!(button_shows(&temple(BuildAvailability::Discoverable), true), ButtonShows { enabled: false, picture: None, query: true }, "the \"?\" alone, held or not");
+        assert_eq!(button_shows(&temple(BuildAvailability::Discoverable), true), ButtonShows { enabled: false, picture: Some(1041), query: true }, "the \"?\" over the gold picture, held or not");
         assert_eq!(button_shows(&temple(BuildAvailability::Hidden), false), ButtonShows { enabled: false, picture: None, query: false }, "an empty box");
         assert_eq!(button_shows(&Tile::Campfire, false).picture, Some(1036));
         assert_eq!(button_shows(&Tile::Empty, false).picture, None);
@@ -198,6 +211,7 @@ mod tests {
     fn only_an_enabled_button_follows_the_mouse() {
         assert_eq!((frames(true).normal.tl, frames(true).hovered.tl, frames(true).pressed.tl), (794, 803, 812));
         assert_eq!((frames(false).hovered.tl, frames(false).pressed.tl), (794, 794));
+        assert_eq!((frame_colour(true), frame_colour(false)), (Color::WHITE, Color::NONE), "a disabled one shows no frame");
     }
 
     #[test]

@@ -317,7 +317,7 @@ fn update_tiles(
     map: Res<CurrentMap>,
     blueprint: Res<crate::blueprint::Blueprint>,
     (mut icons, mut images): (ResMut<crate::tooltip::IconImages>, ResMut<Assets<Image>>),
-    mut tiles: Query<(&BuildTile, &Interaction, &mut BackgroundColor, &mut BorderColor)>,
+    mut tiles: Query<(&BuildTile, &Interaction, &mut BackgroundColor, &mut BorderColor), Without<super::original_panel::Framed>>,
     mut labels: Query<(&BuildLabel, &mut Text, &mut TextFont, &mut Node), Without<BuildIcon>>,
     mut pictures: Query<(&BuildIcon, &mut ImageNode, &mut Node), Without<BuildLabel>>,
 ) {

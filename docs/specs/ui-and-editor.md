@@ -88,11 +88,10 @@ set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and s
 - Build page (`original_build.rs`, pop3-rev-analysis.md "Build panel building buttons"): `build.rs`'s tiles as nine
   46 x 52 boxes at x 3 / 49, y 207 + 54 x row (none right of the camp fire), frame 794, 803 while an available one
   is hovered, 812 and the white picture 1046+k while a mouse button is held on it (no mark for the picked plan); the
-  dark picture 1028+k at its own size scaled by the window's width on both axes, centred. Tooltips 768 + place. A
-  building to discover: the "?" (1055) alone, no tooltip, no hover frame, no click of any kind [ours: the original
-  draws it over the gold 1037+k, with tooltip 900, and lightens it on hover]; an unknown one: its empty box, inert.
-  Not yet: frames at native pixel size (all the panel's frames are composed at their 640x480 size and stretched),
-  the sparkle of availability 3.
+  dark picture 1028+k at its own size scaled by the window's width on both axes, centred. Tooltips 768 + place.
+  A disabled button shows no frame, only the parchment: a building to discover the "?" (1055) over the faint gold
+  1037+k, no tooltip, no click of any kind [ours: the original's tooltip 900]; an unknown one nothing at all.
+  Not yet: the sparkle of availability 3.
 - Followers page (`original_followers_page.rs`, pop3-rev-analysis.md "Followers page"): rows Selected, Idle,
   Housed, Busy (our Working), Boats, Balloons at y 6/47/88/129/190/231 from the page's top (204), cells 15x34 in the
   followers row's frames and columns (x 2 + 16 n [guess, as that row]); first the row total with the row's icon
