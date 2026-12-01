@@ -65,6 +65,12 @@ pub struct Member {
     pub units: Vec<UnitId>,
 }
 
+/// Whether `u` makes its vehicle count on a vehicle row: one of `tribe`'s followers, or its shaman (she counts in the
+/// row total only, having no column).
+fn aboard_counts(u: &game_core::unit::Unit, tribe: TribeId) -> bool {
+    counted(u, tribe, None) || (u.kind == UnitKind::Shaman && u.owner == tribe && u.is_alive() && !u.statuses.ghost)
+}
+
 /// What `row` and `kind` (None: every type) count for `tribe`, with `selected` the selection, within `reach` only
 /// under the Commandee toggle.
 pub fn members(map: &GameMap, tribe: TribeId, row: Row, kind: Option<UnitKind>, selected: &[UnitId], reach: Option<&InView>) -> Vec<Member> {
@@ -79,7 +85,7 @@ pub fn members(map: &GameMap, tribe: TribeId, row: Row, kind: Option<UnitKind>, 
                 .iter()
                 .filter(|(id, v)| v.kind == vk && reach.is_none_or(|r| r.vehicles.contains(id)))
                 .filter_map(|(id, v)| {
-                    let crew: Vec<UnitId> = v.passengers.iter().filter(|&&p| map.unit(p).is_some_and(|u| counted(u, tribe, None))).copied().collect();
+                    let crew: Vec<UnitId> = v.passengers.iter().filter(|&&p| map.unit(p).is_some_and(|u| aboard_counts(u, tribe))).copied().collect();
                     let carries = crew.iter().any(|&p| map.unit(p).is_some_and(|u| of_kind(u.kind)));
                     carries.then(|| Member { id: id.raw(), cell: v.cell(), units: crew })
                 })
@@ -339,6 +345,18 @@ mod tests {
         assert_eq!(boats(Some(UnitKind::Warrior))[0].units.len(), 2, "the whole crew");
         assert!(boats(Some(UnitKind::Spy)).is_empty());
         assert!(members(&map, PLAYER, Row::Vehicles(VehicleKind::Balloon), None, &[], None).is_empty());
+    }
+
+    #[test]
+    fn a_vehicle_carrying_only_the_shaman_counts_in_the_row_total() {
+        let mut map = map_with(&[(UnitKind::Shaman, (10, 10), Action::Idle)]);
+        let mut balloon = Vehicle::new(VehicleKind::Balloon, PLAYER, (10 * 512, 10 * 512), Angle::ZERO);
+        balloon.passengers = vec![Id::from_raw(1)];
+        map.add_vehicle(balloon);
+        let balloons = |k| members(&map, PLAYER, Row::Vehicles(VehicleKind::Balloon), k, &[], None);
+        assert_eq!(balloons(None).len(), 1);
+        assert_eq!(balloons(None)[0].units, [Id::from_raw(1)]);
+        assert!(KINDS.iter().all(|&k| balloons(Some(k)).is_empty()));
     }
 
     #[test]

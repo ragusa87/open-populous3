@@ -96,7 +96,8 @@ set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and s
   Ctrl 5, Shift all); on the Selected row the nearest selected follower of that type leaves the selection (Shift:
   all, Ctrl as a plain click); on a vehicle row the crews of the nearest occupied vehicles carrying that type join
   [ours: our selection holds people, not vehicles]. Right click: the camera jumps to the next one of that cell by
-  id, in turn. Vehicle rows count occupied vehicles, and per type those carrying one; always shown [ours: the
+  id, in turn. Vehicle rows count occupied vehicles (the total also those carrying only the shaman, who joins a click's crew
+  [player]), and per type those carrying one; always shown [ours: the
   original's flag that shows them has no known setter]. The rows are our `headcount::state_of`, not the original's
   state rule (TODO.md).
 - Tooltips (`panel_tooltip.rs`): after 1 s on a widget, the install's English text by its number at the pointer
