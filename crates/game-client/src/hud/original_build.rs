@@ -113,13 +113,15 @@ fn centring() -> (Node, Pickable) {
     (node, Pickable::IGNORE)
 }
 
-/// `w` units of the 640-wide layout on both axes: pictures keep their own shape whatever the screen's.
-fn by_width(w: f32) -> Val {
-    Val::Vw(w * 100.0 / 640.0)
+/// Pixels per sprite pixel in a box `on_screen` big (the screen's width / 640 or height / 480, whichever is smaller),
+/// so a picture keeps its own shape and its margin in the box whatever the screen's shape [ours: the original
+/// scales by the width only, which fits at 4:3 but overflows a wider screen's flatter boxes].
+pub fn picture_scale(on_screen: Vec2) -> f32 {
+    (on_screen.x / BOX.0 as f32).min(on_screen.y / BOX.1 as f32)
 }
 
-/// `node` showing sprite `index` at its own size scaled by the screen's width, centred in the box; hidden for None.
-fn show_sprite(index: Option<usize>, image: &mut ImageNode, node: &mut Node, vis: &mut Visibility, icons: &mut IconImages, images: &mut Assets<Image>) {
+/// `node` showing sprite `index` at its own size times `scale`, centred in the box; hidden for None.
+fn show_sprite(index: Option<usize>, scale: f32, image: &mut ImageNode, node: &mut Node, vis: &mut Visibility, icons: &mut IconImages, images: &mut Assets<Image>) {
     let Some((handle, size)) = index.and_then(|i| icons.sprite(i, images)) else {
         if *vis != Visibility::Hidden {
             *vis = Visibility::Hidden;
@@ -132,7 +134,7 @@ fn show_sprite(index: Option<usize>, image: &mut ImageNode, node: &mut Node, vis
     if image.image != handle {
         image.image = handle;
     }
-    let (w, h) = (by_width(size.x), by_width(size.y));
+    let (w, h) = (px(size.x * scale), px(size.y * scale));
     if node.width != w || node.height != h {
         (node.width, node.height) = (w, h);
     }
@@ -142,7 +144,7 @@ fn show_sprite(index: Option<usize>, image: &mut ImageNode, node: &mut Node, vis
 fn update_buttons(
     map: Res<CurrentMap>,
     mouse: Res<ButtonInput<MouseButton>>,
-    mut buttons: Query<(&BuildTile, &Interaction, &mut Framed, &mut Held, &mut HelpText, &mut ImageNode), (Without<Picture>, Without<QueryMark>)>,
+    mut buttons: Query<(&BuildTile, &Interaction, &mut Framed, &mut Held, &mut HelpText, &mut ImageNode, &ComputedNode), (Without<Picture>, Without<QueryMark>)>,
     mut pictures: Query<(&Picture, &mut ImageNode, &mut Node, &mut Visibility), (Without<QueryMark>, Without<BuildTile>)>,
     mut queries: Query<(&QueryMark, &mut ImageNode, &mut Node, &mut Visibility), (Without<Picture>, Without<BuildTile>)>,
     mut icons: ResMut<IconImages>,
@@ -150,7 +152,8 @@ fn update_buttons(
 ) {
     let all = tiles(player_builds(&map.0));
     let mut shows = [None; BUTTONS];
-    for (button, interaction, mut framed, mut held, mut help, mut frame) in &mut buttons {
+    let mut scales = [1.0; BUTTONS];
+    for (button, interaction, mut framed, mut held, mut help, mut frame, computed) in &mut buttons {
         let Some(tile) = all.get(button.0) else { continue };
         let right_held = *interaction != Interaction::None && mouse.pressed(MouseButton::Right);
         let s = button_shows(tile, *interaction == Interaction::Pressed || right_held);
@@ -164,17 +167,18 @@ fn update_buttons(
             frame.color = colour;
         }
         help.set_if_neq(HelpText(help_id(button.0, tile).map(|id| (id, Vec::new()))));
-        if let Some(slot) = shows.get_mut(button.0) {
+        if let (Some(slot), Some(scale)) = (shows.get_mut(button.0), scales.get_mut(button.0)) {
             *slot = Some(s);
+            *scale = picture_scale(computed.size() * computed.inverse_scale_factor());
         }
     }
     for (p, mut image, mut node, mut vis) in &mut pictures {
         let index = shows.get(p.0).copied().flatten().and_then(|s| s.picture);
-        show_sprite(index, &mut image, &mut node, &mut vis, &mut icons, &mut images);
+        show_sprite(index, scales.get(p.0).copied().unwrap_or(1.0), &mut image, &mut node, &mut vis, &mut icons, &mut images);
     }
     for (q, mut image, mut node, mut vis) in &mut queries {
         let index = shows.get(q.0).copied().flatten().filter(|s| s.query).map(|_| UNKNOWN_ICON);
-        show_sprite(index, &mut image, &mut node, &mut vis, &mut icons, &mut images);
+        show_sprite(index, scales.get(q.0).copied().unwrap_or(1.0), &mut image, &mut node, &mut vis, &mut icons, &mut images);
     }
 }
 
@@ -194,6 +198,15 @@ mod tests {
         assert_eq!(place(3), (49.0, 55.0));
         assert_eq!(place(8), (3.0, 217.0), "the camp fire, alone on the fifth row");
         assert_eq!(FIRST_ROW + ROW_STEP * 4.0 + BOX.1 as f32, 475.0, "the last row ends at 475");
+    }
+
+    #[test]
+    fn a_picture_fits_its_box_on_any_screen() {
+        assert_eq!(picture_scale(Vec2::new(46.0, 52.0)), 1.0, "at 640x480");
+        assert_eq!(picture_scale(Vec2::new(92.0, 110.9)), 2.0, "1280x1024: the width's, as the original");
+        let scale = picture_scale(Vec2::new(92.0, 78.0));
+        assert_eq!(scale, 1.5, "1280x720: the height's");
+        assert!(47.0 * scale < 78.0, "the tallest picture inside a 16:9 box");
     }
 
     #[test]

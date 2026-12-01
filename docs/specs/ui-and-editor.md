@@ -90,7 +90,9 @@ when the widget's size changes.
 - Build page (`original_build.rs`, pop3-rev-analysis.md "Build panel building buttons"): `build.rs`'s tiles as nine
   46 x 52 boxes at x 3 / 49, y 207 + 54 x row (none right of the camp fire), frame 794, 803 while an available one
   is hovered, 812 and the white picture 1046+k while a mouse button is held on it (no mark for the picked plan); the
-  dark picture 1028+k at its own size scaled by the window's width on both axes, centred. Tooltips 768 + place.
+  dark picture 1028+k at its own size scaled by the smaller of the window's width / 640 and height / 480, centred,
+  so it keeps its shape and its margin in the box [ours: the original scales by the width only, which overflows the
+  flatter boxes of a wider-than-4:3 window]. Tooltips 768 + place.
   A disabled button shows no frame, only the parchment: a building to discover the "?" (1055) over the faint gold
   1037+k, no tooltip, no click of any kind [ours: the original's tooltip 900]; an unknown one nothing at all.
   Not yet: the sparkle of availability 3.
