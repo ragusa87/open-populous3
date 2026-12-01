@@ -1,6 +1,6 @@
 //! Spells tab: a grid of tiles mirroring the player's `SpellBook`.
 //! Tile states: empty (hidden), "?" (discoverable), gray with uses left (provided),
-//! gold with charge pips + recharge bar (known), gold marked "free" (unlimited, sandbox). Click selects,
+//! gold with charge pips + recharge bar (known), gold marked "free" (unlimited, sandbox). Click selects (not a "?"),
 //! right click pauses / resumes a known spell's recharge (it then takes no mana).
 //! Spells cast on a spot (`ground_spell`, Teleport) are aimed with the mouse: the cursor shows the
 //! spell, grayed where it cannot apply; left click casts and puts the spell away (back to the arrow
@@ -462,11 +462,16 @@ fn tile_clicks(
     let book = player_book(&map.0);
     for (interaction, tile) in &q {
         let slot = &book.slots[tile.0];
-        if *interaction == Interaction::Pressed && slot.availability != Availability::Hidden {
+        if *interaction == Interaction::Pressed && selectable(slot) {
             selected.0 = Some(slot.kind);
             blueprint.put_away();
         }
     }
+}
+
+/// Whether a left click on `slot`'s tile picks the spell up: not an empty slot nor a "?" still to discover.
+pub fn selectable(slot: &SpellSlot) -> bool {
+    !matches!(slot.availability, Availability::Hidden | Availability::Discoverable)
 }
 
 /// The command a right click on `slot`'s tile sends: pause or resume its recharge, only for a spell discovered and
@@ -707,6 +712,15 @@ mod tests {
         assert_eq!(pause_toggle(&s), Some(Command::PauseSpell { player: PLAYER, kind: SpellKind::Blast, paused: false }));
         for a in [Availability::Hidden, Availability::Discoverable, Availability::Provided { shots: 2 }, Availability::Unlimited] {
             assert_eq!(pause_toggle(&slot(SpellKind::Blast, a)), None, "{a:?}");
+        }
+    }
+
+    #[test]
+    fn only_spells_in_hand_are_picked_up() {
+        assert!(!selectable(&slot(SpellKind::Blast, Availability::Hidden)));
+        assert!(!selectable(&slot(SpellKind::Blast, Availability::Discoverable)));
+        for a in [Availability::Provided { shots: 1 }, Availability::Unlimited, Availability::Known] {
+            assert!(selectable(&slot(SpellKind::Blast, a)));
         }
     }
 
