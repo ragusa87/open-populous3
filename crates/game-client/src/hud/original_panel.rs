@@ -90,7 +90,7 @@ const TAB_GROUND: usize = 150;
 /// The tabs' tooltips (language texts) in the panel's order.
 const TAB_HELP: [usize; 3] = [754, 755, 756];
 
-/// The Build and Followers pages' margin inside the page's frame (its sides are 4 units wide, its top 4 high).
+/// The Followers page's margin inside the page's frame (its sides are 4 units wide, its top 4 high).
 const PAGE_PADDING: UiRect = UiRect { left: Val::Vw(5.0 * 100.0 / 640.0), right: Val::Vw(5.0 * 100.0 / 640.0), top: Val::Vh(2.0 * 100.0 / 480.0), bottom: Val::Px(0.0) };
 
 /// The "?" glyph (its 2x version, 106, drawn at the size of 105).
@@ -215,7 +215,7 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
             });
         for i in 0..super::TABS.len() {
             let page = rect(0.0, 206.0, 100.0, 272.0);
-            let padding = if i == super::panel::SPELLS_TAB { UiRect::ZERO } else { PAGE_PADDING };
+            let padding = if i == super::panel::SPELLS_TAB || i == super::build::BUILD_TAB { UiRect::ZERO } else { PAGE_PADDING };
             p.spawn((TabContent(i), Node { flex_direction: FlexDirection::Column, row_gap: px(6), padding, ..page }));
         }
     });

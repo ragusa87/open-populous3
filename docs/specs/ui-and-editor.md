@@ -85,7 +85,14 @@ set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites) and s
   drawn pressed [ours]. Tiles 31x43 at x 2/34/66, rows 44 apart from y 208 [guess]; the top row two tiles at 18/50,
   or three at 2/34/66 when Armageddon (else Teleport) is given [guess: their place is untraced; with both, as in
   a sandbox, Teleport has no tile]. No info line: the tooltips say what a tile is.
-- Build page: ours (`build.rs`) inside the parchment page, 5 units in from its frame.
+- Build page (`original_build.rs`, pop3-rev-analysis.md "Build panel building buttons"): `build.rs`'s tiles as nine
+  46 x 52 boxes at x 3 / 49, y 207 + 54 x row (none right of the camp fire), frame 794, 803 while an available one
+  is hovered, 812 and the white picture 1046+k while a mouse button is held on it (no mark for the picked plan); the
+  dark picture 1028+k at its own size scaled by the window's width on both axes, centred. Tooltips 768 + place. A
+  building to discover: the "?" (1055) alone, no tooltip, no hover frame, no click of any kind [ours: the original
+  draws it over the gold 1037+k, with tooltip 900, and lightens it on hover]; an unknown one: its empty box, inert.
+  Not yet: frames at native pixel size (all the panel's frames are composed at their 640x480 size and stretched),
+  the sparkle of availability 3.
 - Followers page (`original_followers_page.rs`, pop3-rev-analysis.md "Followers page"): rows Selected, Idle,
   Housed, Busy (our Working), Boats, Balloons at y 6/47/88/129/190/231 from the page's top (204), cells 15x34 in the
   followers row's frames and columns (x 2 + 16 n [guess, as that row]); first the row total with the row's icon
@@ -172,8 +179,9 @@ the level's own; generated maps and sandboxes: every kind). A 2 x 5 grid as the 
 drum tower; warrior hut, temple (preachers); spy hut, firewarrior hut; boat hut, airship hut; camp fire, an empty
 cell. A tile is the building's picture (pop3-rev-analysis.md "Build panel building buttons"; `hfx0-0.dat`,
 untinted, in the cursor's order `virtual_cursor::plan_sprite`, not the panel's: checked by eye): the dark carved
-1028-1036 when available, the bright 1046-1054 while hovered or pressed; the "?" (1055) alone for plans to discover;
-its name (or "?") without the original files; an empty slot for hidden ones; hover describes it. Right click on a tile flies the camera to the player's
+1028-1036 when available, the bright 1046-1054 while hovered or pressed; the "?" (1055) alone for plans to discover, inert (no hover
+light, no description, no click); its name (or "?") without the original files; an empty slot for hidden ones; hover
+describes it. With the original files, the original panel's own page instead ("Original panel"). Right click on a tile flies the camera to the player's
 next built building of that kind (or camp fire), one after the other at each click (`own_places`, `next_step`).
 Shift + left click with people selected sends them in (`GameMap::send_into`, huts-and-training.md): into the
 player's buildings of that kind with room, spread evenly and nearest first (a training unit takes everyone, they

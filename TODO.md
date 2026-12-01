@@ -1937,8 +1937,11 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   (glyphs 354-413, gold/grey frames, pips), followers row and Commandee toggle, life and mana bars, colour buttons,
   tooltips with the install's texts. `--no-original` keeps ours.
 - [ ] Original panel, left: the "?" query mode (opens the Encyclopaedia
-  at the widget's help id: 1046-1056); an option to turn the tooltips off; the build buttons' tooltips (768+ by
-  building, 900 not available) and the Build page laid out as the original (buttons 46 x 52, places untraced);
+  at the widget's help id: 1046-1056); an option to turn the tooltips off; frames and pictures
+  across resolutions as the original (pop3-rev-analysis.md "Side panel: layout, spell tiles, followers row,
+  tooltips", resolution: frame pieces at native pixel size, only their spans stretched; pictures scaled by
+  width/640 on both axes and centred, done on the Build page only; ours stretches the composed frame, and the
+  other pages' pictures, to the box); the Build page's sparkle (350) of availability 3;
   the Followers page as the original's (item below); the counts' digit font (6x10, sprites unidentified);
   the mana bar's 1 px stripes; the Commandee toggle as a player command (tribe flag) and its icons 875-878 checked;
   where Armageddon goes on the single-player Spells page (ours: a third top-row tile); the tribe colour buttons'
