@@ -786,6 +786,11 @@ confirmed as task 24").
     (the shaman mid reincarnation-site build/rebuild ritual, the "RC" animation), plus Armageddon's own lock
     (`armageddon::input_locked`), instead of each call site chaining its own `.run_if(not(...))` per case.
   - `TURN_PANEL_ON` 0 followers, 1 spells, 2 buildings.
+  - **Implemented** (`game_core::script_ui`, `GameMap::script_ui`): `ZOOM_TO` (its point read like a message
+    zoom's, the camera flies there; the angle is not used yet), `TURN_PANEL_ON` (opens that tab), `FLASH_BUTTON`
+    (a blinking outline, `hud/script_flash.rs`, both panel looks; the spells as 16 + model [guess]: the range 18-35
+    fits models 2-19) and `DESELECT_ALL_BLUE_PEOPLE` (the player's selection dropped). A one-off request carries
+    the tick it was made, and the client (`script_ui.rs`) acts on it once.
   - `FLASH_BUTTON idx ON|OFF` highlights a panel button:
     - buildings 0-8: hut, tower, temple, spy, warrior, firewarrior, boat, balloon, guard post
     - 13-16: the spells, buildings and followers tabs, then the shaman

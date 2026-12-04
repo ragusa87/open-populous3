@@ -580,7 +580,9 @@ impl Env for ScriptEnv<'_> {
                     && let Some((x, z)) = self.map.marker_pos(field_i32(*marker))
                     && let Some(shaman) = self.map.shaman_of(TribeId::Blue).map(|u| u.id)
                 {
-                    self.map.apply(&crate::command::Command::OrderUnit { player: TribeId::Blue, unit: shaman, order: crate::unit::Order::MoveTo { x, z } });
+                    let half = pop3_format::WORLD_UNITS_PER_CELL as u16 / 2;
+                    let order = crate::unit::Order::MoveTo { x: x + half, z: z + half };
+                    self.map.apply(&crate::command::Command::OrderUnit { player: TribeId::Blue, unit: shaman, order });
                 }
                 None
             }
