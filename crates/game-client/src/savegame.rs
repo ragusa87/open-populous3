@@ -36,6 +36,8 @@ pub struct Header {
     pub tick: u32,
     pub saved_at_secs: u64,
     pub checksum: u64,
+    /// The campaign's progress when saved, merged back on load (`levels::Progress::merge`).
+    pub progress: crate::levels::Progress,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -227,6 +229,7 @@ struct Game<'w> {
     next: ResMut<'w, NextState<AppState>>,
     message: ResMut<'w, Message>,
     time: Res<'w, Time>,
+    progress: ResMut<'w, crate::levels::Progress>,
 }
 
 impl Game<'_> {
@@ -235,7 +238,7 @@ impl Game<'_> {
         let level_file = self.levels.files.get(self.levels.index).filter(|_| !self.levels.files.is_empty()).cloned();
         let saved_at_secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         SaveFile {
-            header: Header { level: map.name.clone(), level_file, tick: map.now.to_wire(), saved_at_secs, checksum: map.checksum() },
+            header: Header { level: map.name.clone(), level_file, tick: map.now.to_wire(), saved_at_secs, checksum: map.checksum(), progress: *self.progress },
             game: Snapshot { map: map.clone(), schedule: self.install.schedule.0.clone() },
             client: ClientState {
                 view: SavedView::of(&self.rig),
@@ -276,6 +279,10 @@ impl Game<'_> {
         self.install.selection.units = file.client.selection;
         if let Some(i) = level_index(&self.levels.files, file.header.level_file.as_deref()) {
             self.levels.bypass_change_detection().index = i;
+        }
+        let merged = self.progress.merge(file.header.progress);
+        if merged != *self.progress {
+            *self.progress = merged;
         }
         file.client.view.apply(&mut self.rig);
         (self.speed.paused, self.speed.times) = file.client.speed;
@@ -396,7 +403,7 @@ mod tests {
     fn a_save_file_round_trips() {
         let map = GameMap::generate(4);
         let file = SaveFile {
-            header: Header { level: map.name.clone(), level_file: None, tick: map.now.to_wire(), saved_at_secs: 1, checksum: map.checksum() },
+            header: Header { level: map.name.clone(), level_file: None, tick: map.now.to_wire(), saved_at_secs: 1, checksum: map.checksum(), progress: crate::levels::Progress::default() },
             game: Snapshot { schedule: game_core::schedule::Schedule::single(crate::units::PLAYER, map.now), map },
             client: ClientState { view: SavedView { focus: (1.0, 2.0), yaw: 0.0, pitch: 0.3, distance: 25.0, fov: 0.6, aerial: true }, speed: (true, 2), selection: Vec::new(), tab: 1 },
         };
@@ -429,7 +436,7 @@ mod tests {
         let file = |secs| {
             let map = GameMap::generate(2);
             SaveFile {
-                header: Header { level: "Generated".into(), level_file: None, tick: 0, saved_at_secs: secs, checksum: 0 },
+                header: Header { level: "Generated".into(), level_file: None, tick: 0, saved_at_secs: secs, checksum: 0, progress: crate::levels::Progress::default() },
                 game: Snapshot { schedule: game_core::schedule::Schedule::single(crate::units::PLAYER, map.now), map },
                 client: ClientState { view: SavedView { focus: (0.0, 0.0), yaw: 0.0, pitch: 0.0, distance: 1.0, fov: 0.5, aerial: false }, speed: (false, 1), selection: Vec::new(), tab: 0 },
             }

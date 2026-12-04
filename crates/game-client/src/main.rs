@@ -58,6 +58,7 @@ mod hud;
 mod input_lock;
 mod keymap;
 mod lava;
+mod levels;
 mod levelling_ring;
 mod lightning;
 mod menu;
@@ -155,7 +156,7 @@ fn main() {
             hover::HoverPlugin,
             editor::EditorPlugin,
             hud::HudPlugin,
-            (menu::MenuPlugin, boot::BootPlugin, game_end::GameEndPlugin),
+            (menu::MenuPlugin, boot::BootPlugin, game_end::GameEndPlugin, levels::CampaignPlugin),
             keymap::KeymapPlugin,
             game_speed::GameSpeedPlugin,
             dev::DevPlugin,

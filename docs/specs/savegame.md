@@ -33,7 +33,7 @@ cannot read ours, so they are kept apart on every count:
 `MAGIC` (`OPSV`), `SAVE_VERSION` (u32, little endian), then the postcard encoding of the client's `SaveFile`
 (`game-client/src/savegame.rs`):
 - `header`: level name, level file (to find it again in the level list, for the level label and PgUp/PgDn), tick,
-  save time (Unix seconds), `GameMap::checksum`.
+  save time (Unix seconds), `GameMap::checksum`, the campaign's progress ("Campaign progress" below).
 - `game`: `game_core::save::Snapshot`, the `GameMap` and the player's `Schedule` (commands issued for ticks not run
   yet).
 - `client`: the camera (focus, yaw, pitch, distance, field of view, aerial), game speed, selection, panel tab.
@@ -45,6 +45,20 @@ shading, derived from the terrain.
 
 A save holds data parsed from the player's original files (the AI scripts): it is the player's own local data,
 never committed (tests save generated and sandbox maps only).
+
+## Campaign progress
+Which campaign levels are won and reached (`levels::Progress`, one bit per level slot, level N in slot N-1; a level
+can be played once either is set). New: level 1 reached. Winning level N marks it won and N+1 reached (what reaches
+N+1 in the original is not traced; its saves agree, pop3-rev-analysis.md "Campaign progress and the settings
+file"). Kept in two places, merged (bitwise or) at launch, written to both on every change:
+- ours: `campaign` in `settings.json` (user_settings.rs);
+- the original's running campaign `save/SAVGAM00.HDR` (`pop3_format::campaign`): 5016 bytes, an 88-byte header,
+  then 30 records of 164 bytes; level slot i's flags are the u16 at `88 + 164 i + 8` (`0x1` won, `0x2` saved in
+  the level, `0x4` reached, other bits unknown), byte 5014 the current slot. Written in place, only those 30
+  words (our bits or-ed in, the others kept) and the current slot (the first level reached and not won); never
+  created when missing, never by a headless run, never with `--no-original`.
+A save's header holds the progress when saved; loading merges it in. The original copies a loaded save's header
+over slot 0 instead, so its progress follows the save [ours].
 
 ## Versions
 `SAVE_VERSION` is bumped by any commit that changes a saved type (in game-core or the client's `SaveFile`). A save

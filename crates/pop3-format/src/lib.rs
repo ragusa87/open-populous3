@@ -5,6 +5,7 @@
 
 pub mod anim;
 pub mod blend;
+pub mod campaign;
 pub mod catalog;
 pub mod constants;
 pub mod ghost;

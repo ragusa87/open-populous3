@@ -6,7 +6,9 @@
 use crate::menu::{leave_to_menu, AppState, GameSetup, MenuNav, DIM, HIGHLIGHT, ITEM, TEXT};
 use crate::sim_time::SimNow;
 use crate::units::{SimClock, PLAYER};
-use crate::world::CurrentMap;
+use crate::boot::LoadTarget;
+use crate::levels::{playing_campaign, Progress};
+use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
 use crate::ui_button::Interaction;
 use game_core::outcome::Reason;
@@ -58,6 +60,11 @@ pub fn end_view(verdict: Verdict, reason: Reason, tribes: Vec<(TribeId, u16)>) -
     EndView { headline, subtext, tribes }
 }
 
+/// The campaign level just won, if the match was one won by the player (`levels::playing_campaign`).
+pub fn campaign_won(verdict: Verdict, campaign: Option<u8>) -> Option<u8> {
+    campaign.filter(|_| verdict == Verdict::Victory)
+}
+
 /// Seconds held on the final moment before the dialog appears — long enough for the last blow's animation to
 /// finish playing, not a mid-swing cut. The simulation keeps running normally during this window.
 const HOLD_SECS: f32 = 2.0;
@@ -88,10 +95,12 @@ pub struct GameEndPlugin;
 impl Plugin for GameEndPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EndingWatch>()
+            .init_resource::<LastWin>()
             .add_systems(Startup, spawn_end_root)
             .add_systems(Update, detect_ending.in_set(crate::menu::Gameplay).run_if(in_state(AppState::Playing)))
             .add_systems(Update, game_end_from_env.in_set(crate::menu::Gameplay).run_if(in_state(AppState::Playing)))
             .add_systems(Update, show_ended.run_if(state_changed::<AppState>))
+            .add_systems(OnEnter(AppState::Ended), record_win)
             .add_systems(Update, (dismiss_keys, dismiss_mouse).run_if(in_state(AppState::Ended)));
     }
 }
@@ -160,15 +169,45 @@ fn show_ended(state: Res<State<AppState>>, map: Res<CurrentMap>, mut root: Query
     }
 }
 
-fn dismiss_keys(keys: Res<ButtonInput<KeyCode>>, mut game: GameSetup, mut nav: ResMut<MenuNav>, mut state: ResMut<NextState<AppState>>) {
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space, KeyCode::Escape]) {
-        leave_to_menu(&mut game, &mut nav, &mut state);
+/// The campaign level the player won, if any (`campaign_won`).
+fn won_level(map: &CurrentMap, levels: &LevelList, target: &LoadTarget) -> Option<u8> {
+    let outcome = map.0.outcome?;
+    let start = match target {
+        LoadTarget::Game { start, .. } => Some(*start),
+        LoadTarget::Boot { .. } => None,
+    };
+    campaign_won(verdict(outcome.winner, Some(PLAYER), |a, b| map.0.tribes.same_team(a, b)), playing_campaign(levels, start))
+}
+
+/// The campaign level the match just ended won, for the dialog's dismiss.
+#[derive(Resource, Default)]
+struct LastWin(Option<u8>);
+
+/// A campaign level won: the next one opens (`levels::Progress::win`, kept by `levels::CampaignPlugin`).
+fn record_win(map: Res<CurrentMap>, levels: Res<LevelList>, target: Res<LoadTarget>, mut progress: ResMut<Progress>, mut last: ResMut<LastWin>) {
+    last.0 = won_level(&map, &levels, &target);
+    if let Some(n) = last.0 {
+        progress.win(n);
     }
 }
 
-fn dismiss_mouse(buttons: Query<&Interaction, (With<DismissButton>, Changed<Interaction>)>, mut game: GameSetup, mut nav: ResMut<MenuNav>, mut state: ResMut<NextState<AppState>>) {
+/// Back to the main menu, on the level page after a campaign win.
+fn dismiss(game: &mut GameSetup, nav: &mut MenuNav, state: &mut NextState<AppState>, won: Option<u8>) {
+    leave_to_menu(game, nav, state);
+    if won.is_some() {
+        nav.open_levels();
+    }
+}
+
+fn dismiss_keys(keys: Res<ButtonInput<KeyCode>>, last: Res<LastWin>, mut game: GameSetup, mut nav: ResMut<MenuNav>, mut state: ResMut<NextState<AppState>>) {
+    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space, KeyCode::Escape]) {
+        dismiss(&mut game, &mut nav, &mut state, last.0);
+    }
+}
+
+fn dismiss_mouse(buttons: Query<&Interaction, (With<DismissButton>, Changed<Interaction>)>, last: Res<LastWin>, mut game: GameSetup, mut nav: ResMut<MenuNav>, mut state: ResMut<NextState<AppState>>) {
     if buttons.iter().any(|i| *i == Interaction::Pressed) {
-        leave_to_menu(&mut game, &mut nav, &mut state);
+        dismiss(&mut game, &mut nav, &mut state, last.0);
     }
 }
 
@@ -200,6 +239,14 @@ fn game_end_from_env(mut done: Local<bool>, mut map: ResMut<CurrentMap>, mut sta
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_won_campaign_level_counts() {
+        assert_eq!(campaign_won(Verdict::Victory, Some(3)), Some(3));
+        assert_eq!(campaign_won(Verdict::Defeat, Some(3)), None);
+        assert_eq!(campaign_won(Verdict::Draw, Some(3)), None);
+        assert_eq!(campaign_won(Verdict::Victory, None), None, "a sandbox, the tutorial or another level");
+    }
 
     #[test]
     fn verdict_compares_by_team_not_equality() {

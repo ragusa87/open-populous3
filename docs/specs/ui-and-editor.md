@@ -267,8 +267,10 @@ and enters a `ready` span: captures (`dev`) and `tools/trace_top.py` count from 
 ## Main menu (`menu.rs`)
 The original's menus (the page tree, options, the in-level pause menu, keyboard/mouse rules, and their look) are
 in pop3-rev-analysis.md "Front-end menus"; ours below is our own design.
-Shown before the game over the first map: New game (the level from the command line, PgUp/PgDn list: the original
-`levlNNNN.dat` files in level-number order, any file name case, `world::sort_levels`),
+Shown before the game over the first map: New game (with original files: the level page, the campaign's levels 1-25
+and 28-30, `levlNNNN.dat` with NNNN = 2000 + N, 5 a row, those not reached locked and dimmed, opened on the first
+reached and not won, savegame.md "Campaign progress"; Left/Right move along a row too; without original files: the
+generated map at once), Tutorial (only when the install has `levl2079`, the one tutorial: starts it), Load game,
 Sandbox > Walk, Units, Buildings, Worship, Spells, Vehicles, Bridge, Whirlwind (the ground of every sandbox shows a grid along the cell borders, `world::ShowGrid`,
 `terrain_texture::draw_grid`; levels do not) (`GameMap::sandbox_walk`: small flat island, gentle ramp east, steep hill north, lake west, mesa ringed by cliffs south-east, each a few cells past the spawn; `GameMap::sandbox_worship`: a pyramid of knowledge south of the site, door
 facing the shaman, and north one totem of each look with 8 braves, worship.md; `GameMap::sandbox_spells`: every spell
@@ -285,7 +287,11 @@ south across a strait, vehicles.md; `GameMap::sandbox_bridge`: two large islands
 apart, the player's shaman alone near the home shore, a target cell at the far shore within Land Bridge's cast
 range but with margin, for `BRIDGE=`/`BRIDGE_TICKS` screenshots and videos; `GameMap::sandbox_whirlwind`: an island
 with a grove, a red village, braves of two tribes, a wood pile and a red boat at sea, a whirlwind of tribe 2 already
-cast on each of them at the start, once: restart it to watch again), Quit.
+cast on each of them at the start, once: restart it to watch again), Audio, Quit.
+Every level file of the install (`world::sort_levels`: level-number order, any file name case), campaign or not,
+is reachable from the command line and, in dev mode only, with PgUp/PgDn in the game (`keymap.rs`: no binding with
+dev mode off). A campaign level won (the end dialog's Victory) opens the next one, and dismissing the dialog goes
+to the level page instead of the main menu; `MENU=levels` opens the level page for shots.
 Up/Down (W/S) move, Enter/Space pick, Esc/Backspace go back a page; the mouse hovers and clicks.
 Esc in the game (once an open view-presets menu is closed) pauses: the mouse is released (`VirtualCursor::request`)
 and the pause menu shows over the frozen, dimmed game: Resume (or Esc), Game speed: x1/x2/x4/x8 (cycles), Dev mode: on/off (shortcuts.md), in a sandbox Restart (the same sandbox built afresh, `paused_page`), Shortcuts > (the

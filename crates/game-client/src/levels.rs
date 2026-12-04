@@ -1,0 +1,327 @@
+//! Which original levels are the campaign and which the tutorial, and the campaign's progress: the levels won and
+//! reached (docs/specs/savegame.md "Campaign progress"), kept in our settings and in the original's
+//! `save/SAVGAM00.HDR`, merged on launch.
+
+use crate::user_settings::SaveSettings;
+use crate::world::LevelList;
+use bevy::prelude::*;
+use pop3_format::campaign::{Campaign, LevelFlags, SLOTS};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LevelKind {
+    Tutorial(u8),
+    /// Campaign level N (1-based), record slot N-1.
+    Campaign(u8),
+    Other,
+}
+
+/// `levlNNNN.dat`'s number, any case.
+pub fn file_number(path: &Path) -> Option<u32> {
+    let name = path.file_name()?.to_string_lossy().to_lowercase();
+    name.strip_prefix("levl")?.strip_suffix(".dat")?.parse().ok()
+}
+
+/// Campaign levels 1-25 and 28-30 (pop3-rev-analysis.md "Front-end menus", the pause menu's campaign rule) are
+/// `levl2001`..; level 79 is the only tutorial (pop3-rev-analysis.md "The tutorial level").
+pub fn kind(path: &Path) -> LevelKind {
+    match file_number(path).and_then(|n| n.checked_sub(2000)) {
+        Some(n @ (1..=25 | 28..=30)) => LevelKind::Campaign(n as u8),
+        Some(79) => LevelKind::Tutorial(1),
+        _ => LevelKind::Other,
+    }
+}
+
+/// The tutorial's index in `files`, if the install has it.
+pub fn tutorial(files: &[PathBuf]) -> Option<usize> {
+    files.iter().position(|f| matches!(kind(f), LevelKind::Tutorial(_)))
+}
+
+/// Campaign levels won and reached, one bit per level slot (bit N-1 = level N). A level can be played once either
+/// is set, the original star map's rule.
+#[derive(Resource, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Progress {
+    pub won: u32,
+    pub reached: u32,
+}
+
+impl Default for Progress {
+    /// A new campaign: level 1 reached.
+    fn default() -> Self {
+        Progress { won: 0, reached: 1 }
+    }
+}
+
+fn bit(level: u8) -> u32 {
+    match level {
+        1..=30 => 1 << (level - 1),
+        _ => 0,
+    }
+}
+
+impl Progress {
+    pub fn available(&self, level: u8) -> bool {
+        (self.won | self.reached) & bit(level) != 0
+    }
+
+    pub fn won(&self, level: u8) -> bool {
+        self.won & bit(level) != 0
+    }
+
+    /// Level won: the next one reached (what marks it in the original is not traced, pop3-rev-analysis.md
+    /// "Campaign progress and the settings file"; the saves it was checked on agree).
+    pub fn win(&mut self, level: u8) {
+        self.won |= bit(level);
+        self.reached |= bit(level.saturating_add(1));
+    }
+
+    /// Both together: a level open in either stays open. The original replaces its progress with a loaded save's
+    /// instead [ours].
+    pub fn merge(self, other: Progress) -> Progress {
+        Progress { won: self.won | other.won, reached: self.reached | other.reached }
+    }
+
+    /// The level the level list opens on, among `levels` (campaign numbers in list order): the first available one
+    /// not won yet, else the last available one.
+    pub fn focus(&self, levels: &[u8]) -> Option<usize> {
+        levels.iter().position(|&l| self.available(l) && !self.won(l)).or_else(|| levels.iter().rposition(|&l| self.available(l)))
+    }
+
+    pub fn from_campaign(c: &Campaign) -> Progress {
+        let mut p = Progress { won: 0, reached: 0 };
+        for (slot, f) in c.flags.iter().enumerate() {
+            let b = 1 << slot;
+            if f.won() {
+                p.won |= b;
+            }
+            if f.reached() {
+                p.reached |= b;
+            }
+        }
+        p
+    }
+
+    /// `c` with this progress's bits set; its other bits kept. `current` moves to the first level not won.
+    pub fn onto(&self, c: &Campaign) -> Campaign {
+        let mut out = c.clone();
+        for slot in 0..SLOTS {
+            let b = 1 << slot;
+            let mut f = out.flags[slot].0;
+            if self.won & b != 0 {
+                f |= LevelFlags::WON;
+            }
+            if self.reached & b != 0 {
+                f |= LevelFlags::REACHED;
+            }
+            out.flags[slot] = LevelFlags(f);
+        }
+        let levels: Vec<u8> = (1..=SLOTS as u8).collect();
+        if let Some(i) = self.focus(&levels) {
+            out.current = i as u8;
+        }
+        out
+    }
+}
+
+/// The original's running campaign in the install holding `levels_dir`.
+pub fn original_file(levels_dir: &Path) -> Option<PathBuf> {
+    levels_dir.parent().map(pop3_format::campaign::slot0_path)
+}
+
+/// The original's progress, if its file is there and reads.
+pub fn read_original(path: &Path) -> Option<Progress> {
+    match Campaign::load(path) {
+        Ok(c) => Some(Progress::from_campaign(&c)),
+        Err(e) => {
+            info!("campaign: {} not read ({e})", path.display());
+            None
+        }
+    }
+}
+
+/// Into the original's existing file only (docs/specs/savegame.md: never created, only the flags and the current
+/// level rewritten).
+pub fn write_original(path: &Path, progress: &Progress) -> Result<(), String> {
+    let c = Campaign::load(path).map_err(|e| e.to_string())?;
+    progress.onto(&c).write_into(path).map_err(|e| e.to_string())
+}
+
+/// A campaign level's line on the level page: its number, its index in `LevelList::files`, whether it can be played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LevelEntry {
+    pub number: u8,
+    pub index: usize,
+    pub available: bool,
+}
+
+pub fn level_entries(files: &[PathBuf], progress: &Progress) -> Vec<LevelEntry> {
+    files
+        .iter()
+        .enumerate()
+        .filter_map(|(index, f)| match kind(f) {
+            LevelKind::Campaign(number) => Some(LevelEntry { number, index, available: progress.available(number) }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The level page's focused line among `entries`.
+pub fn entry_focus(entries: &[LevelEntry], progress: &Progress) -> usize {
+    let numbers: Vec<u8> = entries.iter().map(|e| e.number).collect();
+    progress.focus(&numbers).unwrap_or(0)
+}
+
+/// The original's `SAVGAM00.HDR` the progress is also written to; None: without original files, no such file, or
+/// a headless run (never written by captures, like the settings).
+#[derive(Resource, Default)]
+pub struct OriginalCampaign(pub Option<PathBuf>);
+
+pub struct CampaignPlugin;
+
+impl Plugin for CampaignPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<OriginalCampaign>().add_systems(Startup, merge_original).add_systems(Update, store_progress);
+    }
+}
+
+/// At launch: the original's progress merged into ours.
+fn merge_original(levels: Res<LevelList>, mut progress: ResMut<Progress>, mut file: ResMut<OriginalCampaign>) {
+    if !levels.original {
+        return;
+    }
+    let Some(path) = levels.files.first().and_then(|f| f.parent()).and_then(original_file).filter(|p| p.exists()) else { return };
+    if let Some(theirs) = read_original(&path) {
+        *progress.bypass_change_detection() = progress.merge(theirs);
+    }
+    file.0 = Some(path).filter(|_| !crate::dev::headless());
+}
+
+/// A progress change is kept in both places.
+fn store_progress(progress: Res<Progress>, file: Res<OriginalCampaign>, mut save: MessageWriter<SaveSettings>) {
+    if !progress.is_changed() || progress.is_added() {
+        return;
+    }
+    save.write(SaveSettings);
+    if let Some(path) = &file.0 {
+        match write_original(path, &progress) {
+            Ok(()) => info!("campaign: progress written to {}", path.display()),
+            Err(e) => warn!("campaign: cannot write {} ({e})", path.display()),
+        }
+    }
+}
+
+/// The campaign level a game is on, if it is one: a new game or a save on that level.
+pub fn playing_campaign(levels: &LevelList, start: Option<crate::menu::Start>) -> Option<u8> {
+    if !matches!(start, Some(crate::menu::Start::NewGame | crate::menu::Start::Saved)) {
+        return None;
+    }
+    match levels.files.get(levels.index).map(|f| kind(f)) {
+        Some(LevelKind::Campaign(n)) => Some(n),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn files(names: &[&str]) -> Vec<PathBuf> {
+        names.iter().map(|n| PathBuf::from("/x/levels").join(n)).collect()
+    }
+
+    #[test]
+    fn campaign_is_2001_to_2025_and_28_to_30() {
+        assert_eq!(kind(Path::new("levl2001.dat")), LevelKind::Campaign(1));
+        assert_eq!(kind(Path::new("LEVL2025.DAT")), LevelKind::Campaign(25));
+        assert_eq!(kind(Path::new("levl2026.dat")), LevelKind::Other);
+        assert_eq!(kind(Path::new("levl2028.dat")), LevelKind::Campaign(28));
+        assert_eq!(kind(Path::new("levl2079.dat")), LevelKind::Tutorial(1));
+        assert_eq!(kind(Path::new("levl2080.dat")), LevelKind::Other);
+        assert_eq!(kind(Path::new("levl0001.dat")), LevelKind::Other);
+        assert_eq!(kind(Path::new("levlspc2.dat")), LevelKind::Other);
+    }
+
+    #[test]
+    fn the_tutorial_is_found_if_present() {
+        assert_eq!(tutorial(&files(&["levl2001.dat", "levl2079.dat"])), Some(1));
+        assert_eq!(tutorial(&files(&["levl2001.dat", "levl2080.dat"])), None);
+    }
+
+    #[test]
+    fn a_new_campaign_opens_level_1_only() {
+        let p = Progress::default();
+        assert!(p.available(1) && !p.available(2));
+        assert_eq!(p.focus(&[1, 2, 3]), Some(0));
+    }
+
+    #[test]
+    fn a_win_opens_the_next_level_and_moves_the_focus() {
+        let mut p = Progress::default();
+        p.win(1);
+        assert!(p.won(1) && p.available(2) && !p.available(3));
+        assert_eq!(p.focus(&[1, 2, 3]), Some(1));
+        p.win(30);
+        assert!(p.won(30), "the last level opens nothing past it");
+        let all_won = Progress { won: 0b111, reached: 0b111 };
+        assert_eq!(all_won.focus(&[1, 2, 3]), Some(2), "everything won: the last one");
+    }
+
+    #[test]
+    fn merge_keeps_what_either_opened() {
+        let a = Progress { won: 0b1, reached: 0b10 };
+        let b = Progress { won: 0b0, reached: 0b101 };
+        assert_eq!(a.merge(b), Progress { won: 0b1, reached: 0b111 });
+    }
+
+    #[test]
+    fn campaign_file_round_trip_keeps_unknown_bits() {
+        let mut c = Campaign::default();
+        c.flags[0] = LevelFlags(0x209);
+        c.flags[4] = LevelFlags(0x6);
+        let p = Progress::from_campaign(&c);
+        assert_eq!(p, Progress { won: 0b1, reached: 0b10000 });
+        let mut more = p;
+        more.win(5);
+        let out = more.onto(&c);
+        assert_eq!(out.flags[0], LevelFlags(0x209));
+        assert_eq!(out.flags[4], LevelFlags(0x7));
+        assert_eq!(out.flags[5], LevelFlags(0x4));
+        assert_eq!(out.current, 5, "the first available level not won");
+    }
+
+    #[test]
+    fn writes_only_into_an_existing_file() {
+        let dir = std::env::temp_dir().join(format!("open-populous-campaign-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("SAVGAM00.HDR");
+        let _ = std::fs::remove_file(&path);
+        assert!(write_original(&path, &Progress::default()).is_err());
+        assert!(!path.exists(), "never created");
+        std::fs::write(&path, vec![0u8; pop3_format::campaign::FILE_SIZE]).unwrap();
+        let mut p = Progress::default();
+        p.win(1);
+        write_original(&path, &p).unwrap();
+        assert_eq!(read_original(&path), Some(p));
+    }
+
+    #[test]
+    fn level_page_lists_the_campaign_locked_past_progress() {
+        let f = files(&["levl2001.dat", "levl2002.dat", "levl2079.dat", "levl2003.dat"]);
+        let mut p = Progress::default();
+        p.win(1);
+        let e = level_entries(&f, &p);
+        assert_eq!(e.iter().map(|e| (e.number, e.index, e.available)).collect::<Vec<_>>(), vec![(1, 0, true), (2, 1, true), (3, 3, false)]);
+        assert_eq!(entry_focus(&e, &p), 1, "the level after the last won");
+    }
+
+    #[test]
+    fn only_a_campaign_level_played_from_a_new_game_or_save_counts() {
+        use crate::menu::Start;
+        let levels = LevelList { files: files(&["levl2001.dat", "levl2079.dat"]), index: 0, original: true, ..LevelList::default() };
+        assert_eq!(playing_campaign(&levels, Some(Start::NewGame)), Some(1));
+        assert_eq!(playing_campaign(&levels, Some(Start::Saved)), Some(1));
+        assert_eq!(playing_campaign(&levels, Some(Start::SandboxWalk)), None);
+        assert_eq!(playing_campaign(&LevelList { index: 1, ..levels }, Some(Start::NewGame)), None);
+    }
+}

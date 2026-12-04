@@ -107,8 +107,8 @@ never committed — it carries no history and is not shared by cloning the repo.
 - Saved games (docs/specs/savegame.md): `<name>.opsave` in `<data dir>/open-populous/saves/` (`POP3_SAVE_DIR=dir`
   instead), never mixed with the original game's saves; F9/F8 quick save/load, Save/Load game in the menus.
   `POP3_LOAD=file` starts on a save, `SAVE_AT=n` quick-saves `n` frames in, `MENU=save|load|name` opens those pages
-  (headless). Bump `game_core::save::SAVE_VERSION` in any commit that changes a saved type.
-- Original files: `$POP3_INSTALL`, else auto-detected (Wine prefixes, `C:\Program Files*\Bullfrog\*`) by `pop3_format::install`; `--no-original` skips it. Read-only, never modify or ship them.
+  (headless; `MENU=levels`: the main menu's level page). Bump `game_core::save::SAVE_VERSION` in any commit that changes a saved type.
+- Original files: `$POP3_INSTALL`, else auto-detected (Wine prefixes, `C:\Program Files*\Bullfrog\*`) by `pop3_format::install`; `--no-original` skips it. Read-only, never modify or ship them, with one exception: the campaign's progress is written into an existing `save/SAVGAM00.HDR` in place (its 30 level flag words and the current level byte only, `levels::write_original`; never created, never by a headless run).
 
 ## Rules
 - Keep logic in small pure functions with unit tests next to them; Bevy systems stay thin.

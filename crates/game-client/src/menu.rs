@@ -20,6 +20,7 @@ use crate::game_speed::GameSpeed;
 use crate::virtual_cursor::VirtualCursor;
 use crate::boot::{BeginGame, GameStep, LoadTarget};
 use crate::savegame::{Listed, LoadGameFrom, SaveFile, SaveGameTo, SaveNameField, SaveToLoad};
+use crate::levels::LevelEntry;
 use crate::world::{new_game, LevelList};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -61,6 +62,8 @@ pub struct MenuSystems;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Main,
+    /// The campaign's levels (`MenuNav::levels`), those not reached yet locked.
+    Levels,
     Sandbox,
     Paused,
     /// The pause menu in a sandbox: Restart too.
@@ -102,6 +105,12 @@ impl Start {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Start(Start),
+    /// The level page, or the current level straight away when there is no campaign (no original files).
+    NewGame,
+    /// The level at this index of `LevelList::files`, as a new game.
+    PlayLevel(usize),
+    /// The tutorial level (`MenuNav::tutorial`).
+    Tutorial,
     /// The current sandbox again, as it started.
     Restart,
     Open(Page),
@@ -127,6 +136,7 @@ pub enum Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Start(Start),
+    PlayLevel(usize),
     Restart,
     Resume,
     ToggleDev,
@@ -146,6 +156,7 @@ pub enum Outcome {
 pub fn title(page: Page) -> &'static str {
     match page {
         Page::Main => "Open Populous",
+        Page::Levels => "New game",
         Page::Sandbox => "Sandbox",
         Page::Paused | Page::SandboxPaused => "Paused",
         Page::Shortcuts => "Shortcuts",
@@ -159,7 +170,7 @@ pub fn title(page: Page) -> &'static str {
 
 pub fn items(page: Page) -> &'static [(&'static str, Action)] {
     match page {
-        Page::Main => &[("New game", Action::Start(Start::NewGame)), ("Load game", Action::Open(Page::LoadGame)), ("Sandbox", Action::Open(Page::Sandbox)), ("Audio", Action::Open(Page::Audio)), ("Quit", Action::Quit)],
+        Page::Main => &[("New game", Action::NewGame), ("Load game", Action::Open(Page::LoadGame)), ("Sandbox", Action::Open(Page::Sandbox)), ("Audio", Action::Open(Page::Audio)), ("Quit", Action::Quit)],
         Page::Sandbox => &[("Walk", Action::Start(Start::SandboxWalk)), ("Units", Action::Start(Start::SandboxUnits)), ("Buildings", Action::Start(Start::SandboxBuildings)), ("Worship", Action::Start(Start::SandboxWorship)), ("Spells", Action::Start(Start::SandboxSpells)), ("Vehicles", Action::Start(Start::SandboxVehicles)), ("Bridge", Action::Start(Start::SandboxBridge)), ("Whirlwind", Action::Start(Start::SandboxWhirlwind)), ("Back", Action::Back)],
         Page::Paused => &[("Resume", Action::Resume), ("Game speed", Action::CycleSpeed), ("Audio", Action::Open(Page::Audio)), ("Dev mode", Action::ToggleDev), ("Shortcuts", Action::Open(Page::Shortcuts)), ("Save game", Action::Open(Page::SaveGame)), ("Load game", Action::Open(Page::LoadGame)), ("Main menu", Action::Open(Page::ConfirmLeave))],
         Page::SandboxPaused => &[("Resume", Action::Resume), ("Restart", Action::Restart), ("Game speed", Action::CycleSpeed), ("Audio", Action::Open(Page::Audio)), ("Dev mode", Action::ToggleDev), ("Shortcuts", Action::Open(Page::Shortcuts)), ("Save game", Action::Open(Page::SaveGame)), ("Load game", Action::Open(Page::LoadGame)), ("Main menu", Action::Open(Page::ConfirmLeave))],
@@ -173,17 +184,18 @@ pub fn items(page: Page) -> &'static [(&'static str, Action)] {
         ],
         Page::ConfirmLeave => &[("No, keep playing", Action::Back), ("Yes, back to the main menu", Action::Leave)],
         Page::NameSave => &[("Save", Action::SaveTyped), ("Back", Action::Back)],
-        Page::LoadGame | Page::SaveGame => &[("Back", Action::Back)],
+        Page::LoadGame | Page::SaveGame | Page::Levels => &[("Back", Action::Back)],
     }
 }
 
 /// The most saves a page lists, newest first.
 pub const SAVES_SHOWN: usize = 12;
 
-/// A page's entries: `items`, and for the save pages one per listed save first.
-pub fn entries(page: Page, saves: &[Listed]) -> Vec<(String, Action)> {
+/// A page's entries: `items`, and for the save pages one per listed save first, for the level page one per level.
+pub fn entries(page: Page, saves: &[Listed], levels: &[LevelEntry]) -> Vec<(String, Action)> {
     let shown = saves.iter().enumerate().take(SAVES_SHOWN);
     let mut out: Vec<(String, Action)> = match page {
+        Page::Levels => levels.iter().map(|l| (format!("Level {}", l.number), if l.available { Action::PlayLevel(l.index) } else { Action::Inert })).collect(),
         Page::LoadGame if saves.is_empty() => vec![("No saved games".to_string(), Action::Inert)],
         Page::LoadGame => shown.map(|(i, s)| (s.line(), if s.loadable() { Action::Load(i) } else { Action::Inert })).collect(),
         Page::SaveGame => std::iter::once(("New save...".to_string(), Action::Open(Page::NameSave))).chain(shown.map(|(i, s)| (format!("Over {}", s.line()), Action::Overwrite(i)))).collect(),
@@ -231,6 +243,12 @@ pub fn device_note(device: bool, muted_by_flag: bool) -> Option<&'static str> {
 pub struct MenuNav {
     stack: Vec<(Page, usize)>,
     pub saves: Vec<Listed>,
+    /// The campaign's levels (`levels::level_entries`), kept up to date by `refresh_levels`.
+    pub levels: Vec<LevelEntry>,
+    /// The level page's entry to open on (`levels::entry_focus`).
+    pub level_focus: usize,
+    /// The tutorial's index in `LevelList::files`: the main menu offers it when there is one.
+    pub tutorial: Option<usize>,
     pub note: Option<String>,
 }
 
@@ -243,11 +261,15 @@ impl Default for MenuNav {
 impl MenuNav {
     /// Navigation starting on `page`, first entry highlighted.
     pub fn at(page: Page) -> Self {
-        MenuNav { stack: vec![(page, 0)], saves: Vec::new(), note: None }
+        MenuNav { stack: vec![(page, 0)], saves: Vec::new(), levels: Vec::new(), level_focus: 0, tutorial: None, note: None }
     }
 
     pub fn entries(&self) -> Vec<(String, Action)> {
-        entries(self.page(), &self.saves)
+        let mut out = entries(self.page(), &self.saves, &self.levels);
+        if self.page() == Page::Main && self.tutorial.is_some() {
+            out.insert(1, ("Tutorial".to_string(), Action::Tutorial));
+        }
+        out
     }
 
     pub fn root(&self) -> Page {
@@ -284,6 +306,13 @@ impl MenuNav {
     pub fn activate(&mut self) -> Option<Outcome> {
         match self.entries()[self.cursor()].1 {
             Action::Start(s) => Some(Outcome::Start(s)),
+            Action::NewGame if self.levels.is_empty() => Some(Outcome::Start(Start::NewGame)),
+            Action::NewGame => {
+                self.open_levels();
+                None
+            }
+            Action::PlayLevel(i) => Some(Outcome::PlayLevel(i)),
+            Action::Tutorial => self.tutorial.map(Outcome::PlayLevel),
             Action::Load(i) => Some(Outcome::Load(i)),
             Action::Overwrite(i) => Some(Outcome::Overwrite(i)),
             Action::SaveTyped => Some(Outcome::SaveTyped),
@@ -313,6 +342,11 @@ impl MenuNav {
             Action::Volume(slot) => Some(Outcome::StepVolume(slot, direction.signum() * Level::STEP)),
             _ => None,
         }
+    }
+
+    /// The level page over the current one, on `level_focus`.
+    pub fn open_levels(&mut self) {
+        self.stack.push((Page::Levels, self.level_focus.min(self.levels.len().saturating_sub(1))));
     }
 
     /// Back to the parent page (the entry that opened it stays highlighted); false on the root.
@@ -371,7 +405,7 @@ impl Plugin for MenuPlugin {
             .add_systems(Update, menu_from_env.in_set(Gameplay).run_if(not(in_state(AppState::Ended))))
             .add_systems(
                 Update,
-                (menu_keys.before(crate::virtual_cursor::toggle_capture), menu_mouse, refresh_saves, rebuild_items, item_visuals)
+                (refresh_levels, menu_keys.before(crate::virtual_cursor::toggle_capture), menu_mouse, refresh_saves, rebuild_items, item_visuals)
                     .chain()
                     .in_set(MenuSystems)
                     .run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))),
@@ -596,6 +630,13 @@ fn menu_from_env(mut done: Local<bool>, mut nav: ResMut<MenuNav>, mut state: Res
         Some("save") => vec![(Page::Paused, 5), (Page::SaveGame, 0)],
         Some("load") => vec![(Page::Paused, 6), (Page::LoadGame, 0)],
         Some("name") => vec![(Page::Paused, 5), (Page::SaveGame, 0), (Page::NameSave, 0)],
+        Some("levels") => {
+            nav.back_to_root();
+            *nav = MenuNav { stack: vec![(Page::Main, 0)], ..nav.clone() };
+            nav.open_levels();
+            state.set(AppState::Menu);
+            return;
+        }
         _ => return,
     };
     *nav = MenuNav { stack, ..MenuNav::default() };
@@ -652,6 +693,11 @@ fn apply(outcome: Option<Outcome>, game: &mut GameSetup, nav: &mut MenuNav, stat
         }
         Some(Outcome::Start(s)) => {
             *game.target = crate::boot::LoadTarget::game(s);
+            state.set(AppState::Loading);
+        }
+        Some(Outcome::PlayLevel(i)) => {
+            game.levels.index = i;
+            *game.target = crate::boot::LoadTarget::game(Start::NewGame);
             state.set(AppState::Loading);
         }
         Some(Outcome::Restart) => {
@@ -729,7 +775,9 @@ fn menu_keys(
         apply(outcome, &mut game, &mut nav, &mut state, &mut out);
     }
     for (keys_pressed, direction) in [([KeyCode::ArrowLeft, KeyCode::KeyA], -1), ([KeyCode::ArrowRight, KeyCode::KeyD], 1)] {
-        if keys.any_just_pressed(keys_pressed) {
+        if keys.any_just_pressed(keys_pressed) && nav.page() == Page::Levels {
+            nav.step(direction);
+        } else if keys.any_just_pressed(keys_pressed) {
             let outcome = nav.nudge(direction);
             apply(outcome, &mut game, &mut nav, &mut state, &mut out);
         }
@@ -778,13 +826,13 @@ fn rebuild_items(
     device: Option<Res<AudioOut>>,
     muted_by_flag: Res<DeviceMuted>,
     map: Res<crate::world::CurrentMap>,
-    mut last: Local<Option<(Page, Shown, Vec<Listed>, Option<String>)>>,
+    mut last: Local<Option<(Page, Shown, Vec<Listed>, Vec<LevelEntry>, Option<String>)>>,
     lists: Query<Entity, With<MenuList>>,
     mut titles: Query<&mut Text, With<MenuTitle>>,
 ) {
     let page = nav.page();
     let shown = Shown { dev: dev.0, speed: *speed, mixer: *mixer };
-    let now = (page, shown, nav.saves.clone(), nav.note.clone());
+    let now = (page, shown, nav.saves.clone(), nav.levels.clone(), nav.note.clone());
     if last.as_ref() == Some(&now) {
         return;
     }
@@ -809,19 +857,41 @@ fn rebuild_items(
             if page == Page::NameSave {
                 spawn_name_field(l, &map.0.name);
             }
-            let width = if lists_saves(page) { 560 } else { 260 };
-            for (i, (text, action)) in nav.entries().into_iter().enumerate() {
-                l.spawn((
-                    MenuItem(i),
-                    crate::ui_button::button(),
-                    Node { width: px(width), padding: UiRect::axes(px(16), px(8)), justify_content: JustifyContent::Center, border: UiRect::all(px(2)), ..default() },
-                    BackgroundColor(ITEM),
-                    BorderColor::all(Color::NONE),
-                ))
-                .with_child((Text::new(label((&text, action), &shown)), TextFont { font_size: FontSize::Px(if lists_saves(page) { 16.0 } else { 20.0 }), ..default() }, TextColor(if action == Action::Inert { TEXT.with_alpha(0.5) } else { TEXT })));
+            let entries = nav.entries();
+            if page == Page::Levels {
+                let (levels, rest) = entries.split_at(entries.len() - 1);
+                l.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, justify_content: JustifyContent::Center, width: px(LEVEL_COLUMNS * 150), row_gap: px(8), column_gap: px(8), ..default() })
+                    .with_children(|grid| {
+                        for (i, entry) in levels.iter().enumerate() {
+                            spawn_entry(grid, i, entry, &shown, 140, 18.0);
+                        }
+                    });
+                spawn_entry(l, levels.len(), &rest[0], &shown, 260, 20.0);
+            } else {
+                let (width, font) = if lists_saves(page) { (560, 16.0) } else { (260, 20.0) };
+                for (i, entry) in entries.iter().enumerate() {
+                    spawn_entry(l, i, entry, &shown, width, font);
+                }
             }
         });
     }
+}
+
+/// Level page entries per row.
+const LEVEL_COLUMNS: i32 = 5;
+
+/// One entry; an inert one (a locked level, "No saved games") dimmed.
+fn spawn_entry(parent: &mut ChildSpawnerCommands, i: usize, (text, action): &(String, Action), shown: &Shown, width: i32, font: f32) {
+    let inert = *action == Action::Inert;
+    parent
+        .spawn((
+            MenuItem(i),
+            crate::ui_button::button(),
+            Node { width: px(width), padding: UiRect::axes(px(16), px(8)), justify_content: JustifyContent::Center, border: UiRect::all(px(2)), ..default() },
+            BackgroundColor(if inert { ITEM.with_alpha(0.35) } else { ITEM }),
+            BorderColor::all(Color::NONE),
+        ))
+        .with_child((Text::new(label((text, *action), shown)), TextFont { font_size: FontSize::Px(font), ..default() }, TextColor(if inert { TEXT.with_alpha(0.35) } else { TEXT })));
 }
 
 /// The new save's name: a text field, focused, holding only what a file name may (`savegame::allowed_char`).
@@ -854,6 +924,23 @@ fn refresh_saves(mut nav: ResMut<MenuNav>, mut last: Local<Option<Page>>) {
     }
     if before.is_some() && page != Page::NameSave {
         nav.note = None;
+    }
+}
+
+/// The level page follows the level list and the campaign's progress.
+fn refresh_levels(mut nav: ResMut<MenuNav>, levels: Res<LevelList>, progress: Res<crate::levels::Progress>) {
+    let tutorial = crate::levels::tutorial(&levels.files);
+    if nav.tutorial != tutorial {
+        nav.tutorial = tutorial;
+    }
+    let entries = crate::levels::level_entries(&levels.files, &progress);
+    if nav.levels != entries {
+        let focus = crate::levels::entry_focus(&entries, &progress);
+        nav.level_focus = focus;
+        nav.levels = entries;
+        if nav.page() == Page::Levels {
+            nav.set_cursor(focus);
+        }
     }
 }
 
@@ -891,6 +978,37 @@ fn item_visuals(nav: Res<MenuNav>, mut q: Query<(&MenuItem, &mut BorderColor)>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn levels(available: &[bool]) -> Vec<LevelEntry> {
+        available.iter().enumerate().map(|(i, &a)| LevelEntry { number: i as u8 + 1, index: i + 10, available: a }).collect()
+    }
+
+    #[test]
+    fn new_game_opens_the_level_page_on_its_focus_locked_levels_inert() {
+        let mut nav = MenuNav { levels: levels(&[true, true, false]), level_focus: 1, ..MenuNav::default() };
+        assert_eq!(nav.activate(), None);
+        assert_eq!((nav.page(), nav.cursor()), (Page::Levels, 1));
+        assert_eq!(nav.activate(), Some(Outcome::PlayLevel(11)));
+        nav.step(1);
+        assert_eq!(nav.entries()[nav.cursor()], ("Level 3".to_string(), Action::Inert));
+        assert_eq!(nav.activate(), None, "a locked level does nothing");
+        assert_eq!(nav.entries().last().unwrap().1, Action::Back);
+    }
+
+    #[test]
+    fn without_a_campaign_new_game_starts_at_once() {
+        assert_eq!(MenuNav::default().activate(), Some(Outcome::Start(Start::NewGame)));
+    }
+
+    #[test]
+    fn the_tutorial_item_is_there_only_with_the_tutorial_level() {
+        let names = |nav: &MenuNav| nav.entries().into_iter().map(|e| e.0).collect::<Vec<_>>();
+        assert!(!names(&MenuNav::default()).contains(&"Tutorial".to_string()));
+        let mut nav = MenuNav { tutorial: Some(7), ..MenuNav::default() };
+        assert_eq!(names(&nav)[..2], ["New game".to_string(), "Tutorial".to_string()]);
+        nav.step(1);
+        assert_eq!(nav.activate(), Some(Outcome::PlayLevel(7)));
+    }
 
     #[test]
     fn moves_wrap_and_sub_pages_go_back() {
@@ -1004,7 +1122,7 @@ mod tests {
     }
 
     fn listed(name: &str, loadable: bool) -> Listed {
-        let header = crate::savegame::Header { level: "Level 2".into(), level_file: None, tick: 5, saved_at_secs: 0, checksum: 0 };
+        let header = crate::savegame::Header { level: "Level 2".into(), level_file: None, tick: 5, saved_at_secs: 0, checksum: 0, progress: crate::levels::Progress::default() };
         Listed { name: name.into(), path: format!("/s/{name}.opsave").into(), header: if loadable { Ok(header) } else { Err("other version".into()) } }
     }
 
@@ -1048,8 +1166,8 @@ mod tests {
     #[test]
     fn the_pages_list_at_most_some_saves() {
         let many: Vec<Listed> = (0..30).map(|i| listed(&format!("s{i}"), true)).collect();
-        assert_eq!(entries(Page::LoadGame, &many).len(), SAVES_SHOWN + 1);
-        assert_eq!(entries(Page::SaveGame, &many).len(), SAVES_SHOWN + 2);
+        assert_eq!(entries(Page::LoadGame, &many, &[]).len(), SAVES_SHOWN + 1);
+        assert_eq!(entries(Page::SaveGame, &many, &[]).len(), SAVES_SHOWN + 2);
     }
 
     #[test]

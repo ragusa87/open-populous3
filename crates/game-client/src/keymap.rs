@@ -386,6 +386,14 @@ mod tests {
     }
 
     #[test]
+    fn level_switching_is_dev_mode_only() {
+        for (shortcut, key) in [(Shortcut::PreviousLevel, KeyCode::PageUp), (Shortcut::NextLevel, KeyCode::PageDown)] {
+            assert!(fires(true, shortcut, Input::Code(key), NONE));
+            assert!(bindings(false, shortcut).is_empty(), "{shortcut:?} unbound with dev mode off");
+        }
+    }
+
+    #[test]
     fn shift_plus_minus_set_the_speed_plain_ones_zoom() {
         let plus = Input::Code(KeyCode::Equal);
         assert!(fires(false, Shortcut::ZoomIn, plus, NONE) && !fires(false, Shortcut::Faster, plus, NONE));

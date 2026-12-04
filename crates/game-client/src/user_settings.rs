@@ -1,8 +1,8 @@
 //! The player's settings, kept between runs as JSON in the platform's config directory
 //! (`$XDG_CONFIG_HOME` or `~/.config` on Linux, `%APPDATA%` on Windows, `~/Library/Application Support` on
 //! macOS), under `open-populous/settings.json`; `POP3_CONFIG_DIR` points elsewhere. Never inside the original
-//! install. Read once at launch; written when `SaveSettings` is sent (leaving the Audio page), never by a
-//! headless run. A missing or unreadable field falls back to its default alone.
+//! install. Read once at launch; written when `SaveSettings` is sent (leaving the Audio page, the campaign's
+//! progress changing), never by a headless run. A missing or unreadable field falls back to its default alone.
 
 use crate::audio_mix::{Level, Mixer};
 use bevy::prelude::*;
@@ -16,6 +16,8 @@ const FILE: &str = "settings.json";
 #[serde(default)]
 pub struct UserSettings {
     pub audio: AudioSettings,
+    /// The campaign's levels won and reached (`levels::Progress`); None before the first one is kept.
+    pub campaign: Option<crate::levels::Progress>,
 }
 
 /// Volumes in percent.
@@ -115,18 +117,19 @@ impl Plugin for UserSettingsPlugin {
         let settings = path.as_deref().map(load).unwrap_or_default();
         let writable = path.filter(|_| !crate::dev::headless());
         app.insert_resource(settings.audio.mixer())
+            .insert_resource(settings.campaign.unwrap_or_default())
             .insert_resource(SettingsFile(writable))
             .add_message::<SaveSettings>()
             .add_systems(Update, save_on_request);
     }
 }
 
-fn save_on_request(mut requests: MessageReader<SaveSettings>, file: Res<SettingsFile>, mixer: Res<Mixer>) {
+fn save_on_request(mut requests: MessageReader<SaveSettings>, file: Res<SettingsFile>, mixer: Res<Mixer>, progress: Res<crate::levels::Progress>) {
     if requests.read().count() == 0 {
         return;
     }
     let Some(path) = &file.0 else { return };
-    let settings = UserSettings { audio: AudioSettings::from(&*mixer) };
+    let settings = UserSettings { audio: AudioSettings::from(&*mixer), campaign: Some(*progress) };
     match save(path, &settings) {
         Ok(()) => info!("settings: saved to {}", path.display()),
         Err(e) => warn!("settings: cannot write {} ({e})", path.display()),
@@ -145,7 +148,7 @@ mod tests {
 
     #[test]
     fn round_trips_through_json() {
-        let s = UserSettings { audio: AudioSettings { master: 30, music: 0, fx: 100, mute_all: true } };
+        let s = UserSettings { audio: AudioSettings { master: 30, music: 0, fx: 100, mute_all: true }, campaign: Some(crate::levels::Progress { won: 0b11, reached: 0b100 }) };
         assert_eq!(parse(&to_json(&s)).unwrap(), s);
     }
 
@@ -175,7 +178,7 @@ mod tests {
     fn saved_settings_load_back_and_bad_files_give_defaults() {
         let dir = scratch("save");
         let path = dir.join("sub").join(FILE);
-        let s = UserSettings { audio: AudioSettings { master: 20, music: 40, fx: 60, mute_all: true } };
+        let s = UserSettings { audio: AudioSettings { master: 20, music: 40, fx: 60, mute_all: true }, campaign: None };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
         std::fs::write(&path, "{ broken").unwrap();

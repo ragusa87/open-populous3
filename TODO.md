@@ -2051,6 +2051,18 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   distance per glyph), the spark-glow cursor, see-through boxes and sliders; no sound in the menus (ours plays
   0x6A on a click, sound.md).
 - [x] Save game / Load game pages (pause and main menu), named `.opsave` saves apart from the original's.
+- [x] Campaign progress (pop3-rev-analysis.md "Campaign progress and the settings file"; savegame.md "Campaign
+  progress"): levels won and reached (`levels::Progress`), merged at launch from our `settings.json` and the
+  original's `save/SAVGAM00.HDR` (`pop3_format::campaign`), written to both on a change; a win opens the next
+  level; our saves carry it and a load merges it (the original replaces it instead) [ours]. New Game lists the
+  campaign levels, those not reached locked. Left: what marks level N+1 reached in the original (ours: the win),
+  the 88-byte header, the other record bytes and flag bits; the original's own named saves (`SAVGAMnn`, n > 0).
+- [ ] Star map (the original's New Game: the solar system, one planet per level, and the level strip along the
+  bottom) in the original look; ours is a plain level page.
+- [ ] Tutorial (pop3-rev-analysis.md "The tutorial level"): the main menu's Tutorial starts `levl2079`, the only
+  tutorial, when the install has it; a tutorial win changes no progress and goes back to the main menu [ours: the
+  original's screen after it is not traced]. Left: the first-run "play the Tutorial?" prompt and the stored
+  option that stops it, the tutorial mode's own rule changes (not traced), its short pause menu.
 - [ ] Saved games, what is left ([savegame.md](docs/specs/savegame.md) "Not yet"): autosave every 64 turns (an
   option, as the original), scrolling past 12 saves, deleting a save, asking before writing over one, multiplayer.
 - [x] Sandbox Spells: already implemented (`GameMap::sandbox_spells`, `SpellBook::unlimited`) - every spell free, no
