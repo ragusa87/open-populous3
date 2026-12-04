@@ -24,6 +24,8 @@ pub enum Page {
     ConfirmLeave,
     ConfirmRestart,
     ConfirmQuit,
+    /// F8 in a game: the quick save in its place, or back to the game.
+    ConfirmQuickLoad,
     /// The saves to load (`Context::saves`).
     LoadGame,
     /// A new save or one to overwrite.
@@ -35,6 +37,11 @@ pub enum Page {
 impl Page {
     pub fn is_options(self) -> bool {
         matches!(self, Page::OptionsSound | Page::OptionsGame)
+    }
+
+    /// A Yes/No page: Y and N answer it.
+    pub fn is_confirm(self) -> bool {
+        matches!(self, Page::ConfirmLeave | Page::ConfirmRestart | Page::ConfirmQuit | Page::ConfirmQuickLoad)
     }
 
     pub fn lists_saves(self) -> bool {
@@ -66,6 +73,7 @@ pub enum Action {
     Quit,
     /// The listed save at this index.
     Load(usize),
+    QuickLoad,
     /// Over the listed save at this index.
     Overwrite(usize),
     /// Under the typed name.
@@ -131,6 +139,7 @@ pub fn title(page: Page) -> &'static str {
         Page::ConfirmLeave => "Leave this game?",
         Page::ConfirmRestart => "Restart this game?",
         Page::ConfirmQuit => "Quit?",
+        Page::ConfirmQuickLoad => "Do you want to load the quick save?",
         Page::LoadGame => "Load game",
         Page::SaveGame => "Save game",
         Page::NameSave => "Name the save",
@@ -212,6 +221,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
         Page::ConfirmLeave => confirm(Action::Leave),
         Page::ConfirmRestart => confirm(Action::Restart),
         Page::ConfirmQuit => confirm(Action::Quit),
+        Page::ConfirmQuickLoad => vec![line("Yes", Action::QuickLoad), line("No", Action::Resume)],
         Page::LoadGame if ctx.saves.is_empty() => vec![line("No saved games", Action::Inert), back],
         Page::LoadGame => saves.map(|(i, s)| (s.line(), if s.loadable() { Action::Load(i) } else { Action::Inert })).chain([back]).collect(),
         Page::SaveGame => std::iter::once(line("New save...", Action::Open(Page::NameSave))).chain(saves.map(|(i, s)| (format!("Over {}", s.line()), Action::Overwrite(i)))).chain([back]).collect(),
@@ -324,5 +334,6 @@ mod tests {
         assert_eq!(entries(Page::ConfirmQuit, &Context::default()), vec![line("Yes", Action::Quit), line("No", Action::Back)]);
         assert_eq!(entries(Page::ConfirmRestart, &Context::default())[0].1, Action::Restart);
         assert_eq!(entries(Page::ConfirmLeave, &Context::default())[0].1, Action::Leave);
+        assert_eq!(entries(Page::ConfirmQuickLoad, &Context::default()), vec![line("Yes", Action::QuickLoad), line("No", Action::Resume)]);
     }
 }

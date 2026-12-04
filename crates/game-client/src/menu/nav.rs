@@ -25,6 +25,7 @@ pub enum Outcome {
     Leave,
     Quit,
     Load(usize),
+    QuickLoad,
     Overwrite(usize),
     SaveTyped,
 }
@@ -45,6 +46,8 @@ pub enum NavInput {
     Click(usize),
     /// A value one step back.
     RightClick(usize),
+    /// Y or N on a Yes/No page.
+    Answer(bool),
 }
 
 #[derive(bevy::prelude::Resource, Debug, Clone, PartialEq)]
@@ -178,6 +181,8 @@ impl MenuNav {
                 self.mouse = true;
                 self.value_step(i, -1)
             }
+            NavInput::Answer(yes) if self.page().is_confirm() => self.activate(usize::from(!yes)),
+            NavInput::Answer(_) => None,
         }
     }
 
@@ -217,6 +222,7 @@ impl MenuNav {
             Action::Leave => Some(Outcome::Leave),
             Action::Quit => Some(Outcome::Quit),
             Action::Load(i) => Some(Outcome::Load(i)),
+            Action::QuickLoad => Some(Outcome::QuickLoad),
             Action::Overwrite(i) => Some(Outcome::Overwrite(i)),
             Action::SaveTyped => Some(Outcome::SaveTyped),
             Action::Inert | Action::Label => None,
@@ -261,9 +267,9 @@ impl MenuNav {
     }
 }
 
-/// Esc on a root page: resumes a paused game (the main menu leaves it to free the mouse).
+/// Esc on a root page: resumes a paused game (or one asked about the quick save) (the main menu leaves it to free the mouse).
 pub fn escape_outcome(page: Page) -> Option<Outcome> {
-    (page == Page::Paused).then_some(Outcome::Resume)
+    matches!(page, Page::Paused | Page::ConfirmQuickLoad).then_some(Outcome::Resume)
 }
 
 #[cfg(test)]
@@ -392,6 +398,19 @@ mod tests {
         assert_eq!(paused.input(Activate), Some(Outcome::Resume), "Resume is first");
         assert_eq!(press(&mut paused, &[Down, Activate, Activate]), Some(Outcome::Restart));
         assert_eq!(press(&mut paused, &[Back, Up, Up, Activate, Activate]), Some(Outcome::Leave));
+    }
+
+    #[test]
+    fn y_and_n_answer_a_confirmation_only() {
+        let mut nav = MenuNav::at(Page::ConfirmQuickLoad);
+        assert_eq!(nav.input(Answer(true)), Some(Outcome::QuickLoad));
+        assert_eq!(nav.input(Answer(false)), Some(Outcome::Resume), "No goes back to the game");
+        assert_eq!(nav.input(Back), Some(Outcome::Resume));
+        let mut main = MenuNav::default();
+        assert_eq!(main.input(Answer(true)), None);
+        main.open(Page::ConfirmQuit);
+        assert_eq!(main.input(Answer(false)), None);
+        assert_eq!(main.page(), Page::Main);
     }
 
     #[test]

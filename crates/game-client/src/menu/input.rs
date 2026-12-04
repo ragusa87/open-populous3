@@ -56,6 +56,9 @@ pub(super) fn menu_input(
     if !typing && keys.just_pressed(KeyCode::Backspace) && nav.depth() > 1 {
         inputs.push(NavInput::Back);
     }
+    if !typing {
+        inputs.extend([(KeyCode::KeyY, true), (KeyCode::KeyN, false)].into_iter().filter(|&(k, _)| keys.just_pressed(k)).map(|(_, yes)| NavInput::Answer(yes)));
+    }
     let hovered = items.iter().find(|(i, _)| **i != Interaction::None).map(|(_, item)| item.0);
     if moved.read().count() > 0 {
         inputs.push(NavInput::Hover(hovered));

@@ -297,13 +297,19 @@ impl Game<'_> {
     }
 }
 
-fn quick_keys(keys: Shortcuts, mut game: Game) {
+/// F9 saves at once; F8 asks first while playing (the game paused under the question), loads at once once the match ended.
+fn quick_keys(keys: Shortcuts, mut game: Game, mut nav: ResMut<crate::menu::MenuNav>, mut cursor: ResMut<crate::virtual_cursor::VirtualCursor>) {
     if keys.just_pressed(Shortcut::QuickSave) {
         game.quick_save();
     } else if keys.just_pressed(Shortcut::QuickLoad) {
-        match quick_path() {
-            Some(path) => {
+        match quick_path().filter(|p| p.is_file()) {
+            Some(path) if *game.state.get() == AppState::Ended => {
                 let _ = game.load(&path);
+            }
+            Some(_) => {
+                *nav = crate::menu::MenuNav::at(crate::menu::Page::ConfirmQuickLoad);
+                cursor.request = Some(false);
+                game.next.set(AppState::Paused);
             }
             None => game.say("No saved game".to_string()),
         }

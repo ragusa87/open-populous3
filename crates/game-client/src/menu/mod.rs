@@ -282,7 +282,7 @@ pub(crate) fn pause_on_escape(
     }
 }
 
-/// Dev: `MENU=shortcuts|options|audio|save|load|name` pauses the game on that page once it runs, `MENU=levels`
+/// Dev: `MENU=shortcuts|options|audio|save|load|name|quickload` pauses the game on that page once it runs, `MENU=levels`
 /// opens the main menu's level page, for shots.
 fn menu_from_env(mut done: Local<bool>, mut nav: ResMut<MenuNav>, mut state: ResMut<NextState<AppState>>) {
     if std::mem::replace(&mut *done, true) {
@@ -307,6 +307,7 @@ fn env_stack(value: &str) -> Option<(Vec<Page>, bool)> {
         "options" | "audio" => (vec![Paused, OptionsSound], true),
         "save" => (vec![Paused, SaveGame], true),
         "load" => (vec![Paused, LoadGame], true),
+        "quickload" => (vec![ConfirmQuickLoad], true),
         "name" => (vec![Paused, SaveGame, NameSave], true),
         "levels" => (vec![Main, Levels], false),
         _ => return None,
@@ -344,6 +345,12 @@ fn apply(outcome: Option<Outcome>, game: &mut GameSetup, nav: &mut MenuNav, stat
                 out.load.write(LoadGameFrom(path));
             }
         }
+        Some(Outcome::QuickLoad) => match crate::savegame::quick_path() {
+            Some(path) => {
+                out.load.write(LoadGameFrom(path));
+            }
+            None => nav.note = Some("No saved game".to_string()),
+        },
         Some(Outcome::Overwrite(i)) => {
             if let Some(path) = nav.ctx.saves.get(i).map(|s| s.path.clone()) {
                 out.save.write(SaveGameTo(path));
