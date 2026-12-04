@@ -189,6 +189,8 @@ struct ScriptEnv<'a> {
     owner: TribeId,
     /// `PARTIAL_BUILDING_COUNT` given: the next building count read takes unfinished and damaged ones in.
     partial: std::cell::Cell<bool>,
+    /// The ground its commands reshaped (`TRIGGER_THING`'s gifts).
+    dirty: Vec<crate::terrain::DirtyRect>,
 }
 
 impl Env for ScriptEnv<'_> {
@@ -484,6 +486,15 @@ impl Env for ScriptEnv<'_> {
                 self.partial.set(true);
                 None
             }
+            "TRIGGER_THING" => {
+                if let Some(Arg::Field(marker)) = call.args.first()
+                    && let Some(cell) = self.map.marker_cell(field_i32(*marker))
+                {
+                    let reshaped = self.map.fire_trigger_at(cell, self.owner);
+                    self.dirty.extend(reshaped);
+                }
+                None
+            }
             "GET_HEAD_TRIGGER_COUNT" => {
                 if let [Arg::Field(x), Arg::Field(z), ..] = call.args[..] {
                     Some(self.map.head_triggers_left(script_point(x, z)))
@@ -690,14 +701,17 @@ impl GameMap {
     /// `load_original` time while `self.now` is still `Tick::ZERO` ("turn 0", a script's setup block),
     /// then once per later `tick()` (the `ELSE { EVERY ... }` branch) — the same function either way,
     /// since the interpreter itself has no special case for turn 0.
-    pub(crate) fn tend_ai_scripts(&mut self) {
+    pub(crate) fn tend_ai_scripts(&mut self) -> Vec<crate::terrain::DirtyRect> {
         let mut tribe_scripts = std::mem::take(&mut self.tribe_scripts);
         let turn = self.now.to_wire();
+        let mut dirty = Vec::new();
         for ts in tribe_scripts.iter_mut() {
-            let mut env = ScriptEnv { map: self, owner: ts.owner, partial: std::cell::Cell::new(false) };
+            let mut env = ScriptEnv { map: self, owner: ts.owner, partial: std::cell::Cell::new(false), dirty: Vec::new() };
             ts.interp.run_turn(turn, ts.owner.as_u8() as u32, &ts.script, &mut env);
+            dirty.append(&mut env.dirty);
         }
         self.tribe_scripts = tribe_scripts;
+        dirty
     }
 
     /// Marks the current flyby cancelled (`Command::CancelFlyby`, Space): a no-op unless one is
@@ -1192,7 +1206,7 @@ mod tests {
         let count = |map: &GameMap, kind| map.units.iter().filter(|u| u.owner == TribeId::Red && u.kind == kind && u.is_alive()).count() as i32;
         map.spawn(TribeId::Red, UnitKind::Warrior, (2048, 2048));
         let (warriors, shamans) = (count(&map, UnitKind::Warrior), count(&map, UnitKind::Shaman));
-        let mut env = ScriptEnv { map: &mut map, owner: TribeId::Red, partial: std::cell::Cell::new(false) };
+        let mut env = ScriptEnv { map: &mut map, owner: TribeId::Red, partial: std::cell::Cell::new(false), dirty: Vec::new() };
         assert_eq!(env.int_var(InternalVar(1082)), 1, "INT_B_BUILDING_SMALL_HUT: built only");
         env.do_call(&call("PARTIAL_BUILDING_COUNT", vec![]));
         assert_eq!(env.int_var(InternalVar(1082)), 2, "with the site");
@@ -1300,6 +1314,22 @@ mod tests {
         }
         map.markers = Some(markers);
         map
+    }
+
+    #[test]
+    fn trigger_thing_fires_the_trigger_on_its_markers_cell() {
+        use crate::building::Reward;
+        use crate::totem::{Totem, TotemKind};
+        use crate::trigger::LevelTrigger;
+        use crate::tribes::Owner;
+        let mut map = map_with_markers(TribeId::Red, &[(70, (13, 32))]);
+        let at = (20 * 512 + 256, 20 * 512 + 256);
+        map.totems.push(Totem { dormant: true, ..Totem::new(TotemKind::StoneHead, at) });
+        map.triggers.push(LevelTrigger { cell: (13, 32), owner: Owner::Tribe(TribeId::Blue), gifts: vec![Reward::WakeTotem { at }], occurrences: 1, fired: 0 });
+        map.tribe_scripts = vec![TribeScript { owner: TribeId::Red, script: script_of(vec![call("TRIGGER_THING", vec![Arg::Field(Field::Const(70))])]), interp: Interpreter::new() }];
+        map.tend_ai_scripts();
+        assert!(!map.totems[0].dormant);
+        assert_eq!(map.triggers[0].fired, 1);
     }
 
     /// `DO <query>` then `SET INT_ATTR_MAX_ATTACKS $out` - reads a query's result back through the one

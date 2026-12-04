@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 pub const MAGIC: [u8; 4] = *b"OPSV";
 /// Bumped by any change to a saved type, here or in the client's save.
-pub const SAVE_VERSION: u32 = 3;
+pub const SAVE_VERSION: u32 = 4;
 
 /// The simulation's whole state between two ticks.
 #[derive(Clone, Debug, Serialize, Deserialize)]

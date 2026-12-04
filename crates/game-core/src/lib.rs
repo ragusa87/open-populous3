@@ -94,6 +94,7 @@ pub mod totem;
 pub mod training;
 pub mod tree;
 pub mod tribes;
+pub mod trigger;
 pub mod unit;
 pub mod vault;
 pub mod vehicle;
