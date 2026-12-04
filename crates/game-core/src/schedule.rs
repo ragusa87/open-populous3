@@ -84,6 +84,14 @@ impl Schedule {
         closed.into_iter().flat_map(|(_, c)| c).collect()
     }
 
+    /// While a message dialog holds the turn (single player, no tick runs): the issued commands `keep` picks, taken
+    /// out to be applied at once; the rest wait for the next turn.
+    pub fn take_held(&mut self, keep: impl Fn(&Command) -> bool) -> Vec<Command> {
+        let (taken, rest) = std::mem::take(&mut self.pending).into_iter().partition(|c| keep(c));
+        self.pending = rest;
+        taken
+    }
+
     /// Commands issued and not sent yet.
     pub fn pending(&self) -> &[Command] {
         &self.pending
@@ -93,6 +101,15 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn held_commands_are_taken_the_rest_wait() {
+        let mut s = Schedule::single(TribeId::Blue, Tick::ZERO);
+        s.issue(Command::CancelGuard { player: TribeId::Blue });
+        s.issue(Command::CloseMessage { player: TribeId::Blue, delete: false });
+        assert_eq!(s.take_held(Command::while_held), [Command::CloseMessage { player: TribeId::Blue, delete: false }]);
+        assert_eq!(s.pending(), [Command::CancelGuard { player: TribeId::Blue }]);
+    }
     use crate::unit::Order;
 
     fn order(player: TribeId, x: u16) -> Command {

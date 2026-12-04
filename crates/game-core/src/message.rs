@@ -96,6 +96,12 @@ pub struct Message {
     pub seen: bool,
     /// OK, Save, Exit (`SET_MSG_OK_SAVE_EXIT_DLG`).
     pub ok_save_exit: bool,
+    /// OK takes the camera back where it was when the message came (`SET_MSG_RETURN_ON_OK`).
+    pub return_on_ok: bool,
+    /// A right click (zoom) also opens its dialog (`SET_MSG_OPEN_DLG_ON_RMB_ZOOM`).
+    pub rmb_opens: bool,
+    /// A left click (open) also zooms (`SET_MSG_ZOOM_ON_LMB_OPEN_DLG`).
+    pub lmb_zooms: bool,
 }
 
 impl Message {
@@ -123,6 +129,8 @@ pub struct Messages {
     list: Vec<Message>,
     open: Option<Dialog>,
     next: u32,
+    /// `AUTO_MESSAGES OFF`: the script's message commands (and its input lock ones) do nothing.
+    pub script_off: bool,
 }
 
 impl Messages {
@@ -158,13 +166,24 @@ impl Messages {
         self.next += 1;
         let id = Id::from_raw(self.next);
         let expiry = kind.timeout().map(Countdown::new);
-        self.list.push(Message { id, kind, text, zoom: None, created: now, expiry, delete_on_ok: false, auto_open: false, seen: false, ok_save_exit: false });
+        self.list.push(Message { id, kind, text, zoom: None, created: now, expiry, delete_on_ok: false, auto_open: false, seen: false, ok_save_exit: false, return_on_ok: false, rmb_opens: false, lmb_zooms: false });
         id
     }
 
     /// The message added last, for the `SET_MSG_*` options.
     pub fn last_mut(&mut self) -> Option<&mut Message> {
         self.list.last_mut()
+    }
+
+    /// `CREATE_MSG_INFORMATION_ZOOM`: an information message looking at `zoom`, gone after 3000 turns, OK deletes
+    /// it and takes the camera back, a right click opens it, a left click zooms.
+    pub fn add_zoom(&mut self, text: MessageText, zoom: MessageZoom, now: Tick) -> MessageId {
+        let id = self.add(MessageKind::Information, Some(text), now);
+        let m = self.last_mut().expect("just added");
+        m.zoom = Some(zoom);
+        m.expiry = Some(Countdown::new(Ticks::new(3000)));
+        (m.delete_on_ok, m.return_on_ok, m.rmb_opens, m.lmb_zooms) = (true, true, true, true);
+        id
     }
 
     /// `SET_MSG_TIMEOUT`: removed after `turns` (0: never).
@@ -374,6 +393,17 @@ mod tests {
         m.open_plain(MessageText::Script(3));
         m.clear();
         assert_eq!(m.dialog(), Some(Dialog::Plain(MessageText::Script(3))));
+    }
+
+    #[test]
+    fn a_zoom_message_carries_its_flags() {
+        let mut m = Messages::default();
+        let zoom = MessageZoom { at: (768, 1280), angle: 52 };
+        let id = m.add_zoom(MessageText::Script(38), zoom, Tick::ZERO);
+        let msg = m.get(id).unwrap();
+        assert_eq!((msg.kind, msg.zoom, msg.buttons()), (MessageKind::Information, Some(zoom), Buttons::Ok));
+        assert_eq!(msg.expiry.map(|c| c.total().get()), Some(3000));
+        assert!(msg.return_on_ok && msg.rmb_opens && msg.lmb_zooms);
     }
 
     #[test]

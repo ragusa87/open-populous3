@@ -189,12 +189,10 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
-            "DISABLE_USER_INPUTS" => {
-                self.map.user_inputs_disabled = true;
-                None
-            }
-            "ENABLE_USER_INPUTS" => {
-                self.map.user_inputs_disabled = false;
+            "DISABLE_USER_INPUTS" | "ENABLE_USER_INPUTS" => {
+                if !self.map.messages.script_off {
+                    self.map.user_inputs_disabled = name == "DISABLE_USER_INPUTS";
+                }
                 None
             }
             "GIVE_UP_AND_SULK" => {
@@ -409,19 +407,33 @@ impl Env for ScriptEnv<'_> {
                     Some(0)
                 }
             }
-            "CREATE_MSG_NARRATIVE" | "CREATE_MSG_OBJECTIVE" | "CREATE_MSG_INFORMATION" | "CREATE_MSG_INFORMATION_ZOOM" => {
-                use crate::message::{MessageKind, MessageText, MessageZoom};
+            "CREATE_MSG_NARRATIVE" | "CREATE_MSG_OBJECTIVE" | "CREATE_MSG_INFORMATION" => {
+                use crate::message::MessageKind;
                 let kind = match name {
                     "CREATE_MSG_NARRATIVE" => MessageKind::Narrative,
                     "CREATE_MSG_OBJECTIVE" => MessageKind::Objective,
                     _ => MessageKind::Information,
                 };
-                let Some(Arg::Field(n)) = call.args.first() else { return None };
-                let now = self.map.now;
-                self.map.messages.add(kind, Some(MessageText::Script(field_i32(*n).clamp(0, u16::MAX as i32) as u16)), now);
-                if let [_, Arg::Field(x), Arg::Field(z), Arg::Field(angle)] = call.args[..] {
-                    let zoom = MessageZoom { at: field_pos(x, z), angle: field_i32(angle).rem_euclid(2048) as u16 };
-                    self.map.messages.last_mut().expect("just added").zoom = Some(zoom);
+                if let Some(Arg::Field(n)) = call.args.first()
+                    && !self.map.messages.script_off
+                {
+                    let now = self.map.now;
+                    self.map.messages.add(kind, Some(message_text(*n)), now);
+                }
+                None
+            }
+            "CREATE_MSG_INFORMATION_ZOOM" => {
+                if let [Arg::Field(n), Arg::Field(x), Arg::Field(z), Arg::Field(angle)] = call.args[..]
+                    && !self.map.messages.script_off
+                {
+                    let now = self.map.now;
+                    self.map.messages.add_zoom(message_text(n), message_zoom(x, z, angle), now);
+                }
+                None
+            }
+            "AUTO_MESSAGES" => {
+                if let Some(Arg::OnOff(on)) = call.args.first() {
+                    self.map.messages.script_off = !*on;
                 }
                 None
             }
@@ -429,7 +441,17 @@ impl Env for ScriptEnv<'_> {
                 if let [Arg::Field(x), Arg::Field(z), Arg::Field(angle)] = call.args[..]
                     && let Some(m) = self.map.messages.last_mut()
                 {
-                    m.zoom = Some(crate::message::MessageZoom { at: field_pos(x, z), angle: field_i32(angle).rem_euclid(2048) as u16 });
+                    m.zoom = Some(message_zoom(x, z, angle));
+                }
+                None
+            }
+            "SET_MSG_RETURN_ON_OK" | "SET_MSG_OPEN_DLG_ON_RMB_ZOOM" | "SET_MSG_ZOOM_ON_LMB_OPEN_DLG" => {
+                if let Some(m) = self.map.messages.last_mut() {
+                    match name {
+                        "SET_MSG_RETURN_ON_OK" => m.return_on_ok = true,
+                        "SET_MSG_OPEN_DLG_ON_RMB_ZOOM" => m.rmb_opens = true,
+                        _ => m.lmb_zooms = true,
+                    }
                 }
                 None
             }
@@ -460,8 +482,10 @@ impl Env for ScriptEnv<'_> {
                 None
             }
             "OPEN_DIALOG" => {
-                if let Some(Arg::Field(n)) = call.args.first() {
-                    self.map.messages.open_plain(crate::message::MessageText::Script(field_i32(*n).clamp(0, u16::MAX as i32) as u16));
+                if let Some(Arg::Field(n)) = call.args.first()
+                    && !self.map.messages.script_off
+                {
+                    self.map.messages.open_plain(message_text(*n));
                 }
                 None
             }
@@ -483,6 +507,18 @@ fn field_i32(field: pop3_ai_script::field::Field) -> i32 {
         // reading a stray raw field as 0 is safer than panicking on it.
         _ => 0,
     }
+}
+
+/// A script's message number (pop3-rev-analysis.md "Messages: icons and the message dialog").
+fn message_text(n: pop3_ai_script::field::Field) -> crate::message::MessageText {
+    crate::message::MessageText::Script(field_i32(n).clamp(0, u16::MAX as i32) as u16)
+}
+
+/// A message's zoom: the centre of the cell holding script point `x z` (rounded down to even, + 1, x 256 world
+/// units), the angle as given (pop3-rev-analysis.md "Messages: icons and the message dialog").
+fn message_zoom(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field, angle: pop3_ai_script::field::Field) -> crate::message::MessageZoom {
+    let centre = |v: pop3_ai_script::field::Field| (((field_i32(v) & !1) + 1) * 256).clamp(0, u16::MAX as i32) as u16;
+    crate::message::MessageZoom { at: (centre(x), centre(z)), angle: field_i32(angle).rem_euclid(2048) as u16 }
 }
 
 /// `x z` fields are map cells 0..255 (ai-scripts.md "Shared conventions"), converted to world units
@@ -1071,14 +1107,27 @@ mod tests {
         ]);
         let mut map = map_with_ai_and_script(TribeId::Red, script);
         map.tend_ai_scripts();
-        let cell = pop3_format::WORLD_UNITS_PER_CELL as u16;
-        assert_eq!(map.messages.list()[0].zoom, Some(MessageZoom { at: (10 * cell, 20 * cell), angle: 52 }));
-        assert_eq!(map.messages.list()[0].expiry.map(|c| c.total().get()), Some(3));
+        assert_eq!(map.messages.list()[0].zoom, Some(MessageZoom { at: (11 * 256, 21 * 256), angle: 52 }));
+        assert_eq!(map.messages.list()[0].expiry.map(|c| c.total().get()), Some(3), "SET_MSG_TIMEOUT after the zoom's 3000");
         let clear = script_of(vec![call("CLEAR_ALL_MSG", vec![])]);
         let mut env_map = map_with_ai_and_script(TribeId::Red, clear);
         env_map.messages = map.messages.clone();
         env_map.tend_ai_scripts();
         assert!(env_map.messages.list().is_empty());
+    }
+
+    #[test]
+    fn auto_messages_off_silences_the_message_and_input_lock_commands() {
+        let script = script_of(vec![
+            call("AUTO_MESSAGES", vec![Arg::OnOff(false)]),
+            call("CREATE_MSG_NARRATIVE", vec![Arg::Field(Field::Const(17))]),
+            call("OPEN_DIALOG", vec![Arg::Field(Field::Const(17))]),
+            call("DISABLE_USER_INPUTS", vec![]),
+        ]);
+        let mut map = map_with_ai_and_script(TribeId::Red, script);
+        map.tend_ai_scripts();
+        assert!(map.messages.list().is_empty() && !map.messages.holds_turn());
+        assert!(!map.user_inputs_disabled);
     }
 
     #[test]
