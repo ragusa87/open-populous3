@@ -1202,11 +1202,10 @@ The single biggest remaining system, and the one that turns this from a sandbox/
   drum tower at its `SET_DRUM_TOWER_POS`, the shaman goes inside it, and followers gather around it;
   when it is destroyed the shaman waits beside it while braves repair it, instead of the tower staying
   wrecked or her going elsewhere). None of this is modelled yet:
-  - `PUT_PERSON_IN_DT model x z` (ai-scripts.md "People, buildings and orders") is a recognized `DO`
-    command but still falls through `ScriptEnv::do_call`'s catch-all no-op (`ai_script.rs`) - wiring it
-    needs the native engine to treat the shaman as a unit it can order into a building at all, which it
-    currently never does (she is only ever a spellcaster, `ai_cast_if_ready`, or an attack target,
-    `ai_attack_target` - nothing issues her a move/enter order).
+  - `PUT_PERSON_IN_DT model x z` (ai-scripts.md "People, buildings and orders") now sends a follower of that
+    model into the tower (`GameMap::put_person_in_tower`, the tutorial's preacher). Left: the shaman, whom
+    the native engine never orders into a building at all (she is only ever a spellcaster, `ai_cast_if_ready`,
+    or an attack target, `ai_attack_target` - nothing issues her a move/enter order).
   - The muster-then-march sequence `ai_attack`'s own doc already flags as simplified away ("the chosen
     fighters set off for their target right away instead of gathering at the drum tower first"): the
     original stages the attack force at the reincarnation site or `SET_DRUM_TOWER_POS`'s own spot first
@@ -1243,7 +1242,7 @@ The single biggest remaining system, and the one that turns this from a sandbox/
   - `cpscr081`/`cpscr099`'s smaller layouts, if ever needed (no active level slot uses them).
   - the actual AI: a growing but still partial set of `DO` commands reach real behaviour through
     `game_core::ai_script::ScriptEnv::do_call` now (see the next two items); most still don't (markers,
-    guard groups, vehicles, camera/tutorial UI).
+    guard groups, vehicles, camera tracking). Every command the tutorial (`cpscr057`) uses is in.
   - `Interpreter::resolve_call` now resolves every `Field` a `DO` call carries (including one nested
     in a `Team`/`TeamWild` argument) to a plain `Field::Const` before `do_call` ever sees it - a
     consumer's `Env` impl doesn't own the interpreter's user-variable storage, so it had no way to
@@ -1255,8 +1254,8 @@ The single biggest remaining system, and the one that turns this from a sandbox/
     `I_HAVE_ONE_SHOT` (`SPELL_TYPE` form only; the `BUILDING_TYPE` form's meaning is still unknown),
     `IS_SHAMAN_AVAILABLE_FOR_ATTACK`, `COUNT_ANGELS` and `IS_BUILDING_NEAR` now answer for real
     (`ai_script.rs`). Still no-ops: every query that needs the marker table
-    (`COUNT_PEOPLE_IN_MARKER`, `GET_HEIGHT_AT_POS`, `IS_SHAMAN_IN_AREA`, `NAV_CHECK`), `GET_SPELLS_CAST`/
-    `GET_NUM_ONE_OFF_SPELLS` (no cumulative-casts counter exists yet), `SET_ATTACK_VARIABLE` (the wiki
+    (`COUNT_PEOPLE_IN_MARKER`, `GET_HEIGHT_AT_POS`, `IS_SHAMAN_IN_AREA`, `NAV_CHECK`), `GET_SPELLS_CAST`
+    (no cumulative-casts counter exists yet; `GET_NUM_ONE_OFF_SPELLS` is done: the one-shot charges held), `SET_ATTACK_VARIABLE` (the wiki
     itself only guesses at its meaning) and the many UI/human-watching
     queries (`IS_PRISON_ON_LEVEL`'s own single use looked too uncertain to guess at - it has no
     `var_field` in its own spec table at all, unlike every other query).
