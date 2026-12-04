@@ -1,7 +1,7 @@
 //! Puffs of smoke or dust: a few blobs, each born at its own time, moving out from an origin while
 //! they rise, grow and fade. A pattern (`Puffs`) tells where puff `k` is `secs` after it started
-//! (`Puffs::pose`); `move_puffs` poses the 3D ones (smoke balls: a busy hut's chimney, a sinking
-//! totem, a damaged building) at the `secs` their owner sets from simulation time (`chimney::ChimneyView`, `totems`). The
+//! (`Puffs::pose`); `move_puffs` poses the 3D ones (smoke balls: a busy hut's chimney, a damaged
+//! building) at the `secs` their owner sets from simulation time (`chimney::ChimneyView`, `smoke`). The
 //! landing dust (`units::dust`) poses its camera-facing motes with the same patterns.
 
 use bevy::prelude::*;
@@ -96,21 +96,6 @@ pub const DUST: Puffs = Puffs {
     curve: Curve::EaseOut,
     shrink: 0.0,
     angle: (0.3, TAU / 10.0),
-};
-
-/// A sinking totem's smoke: puffs round its base, one every quarter second while it sinks.
-pub const SINKING: Puffs = Puffs {
-    count: 14,
-    life: 1.4,
-    emit: Emit::Run { gap: 0.25, until: 4.7 },
-    spread: (0.45, 0.57),
-    spread_curve: Curve::Linear,
-    rise: (0.08, 0.88),
-    size: (0.12, 0.36),
-    opacity: (0.55, 0.0),
-    curve: Curve::Linear,
-    shrink: 0.0,
-    angle: (0.0, 2.4),
 };
 
 /// A damaged building's smoke (`smoke::SmokeView`, which starts puff `k` `k` gaps late): dark puffs spreading over
@@ -228,14 +213,5 @@ mod tests {
         let (low, high) = (DAMAGE.pose(0, 0.1).unwrap(), DAMAGE.pose(0, 1.0).unwrap());
         assert!(high.offset.y > low.offset.y && high.offset.xz().length() > low.offset.xz().length() && high.opacity < low.opacity);
         assert!(DAMAGE.pose(0, DAMAGE.life + 0.01).is_none(), "once");
-    }
-
-    #[test]
-    fn sinking_smoke_comes_out_one_after_another_rises_and_fades() {
-        assert!(SINKING.pose(0, -0.1).is_none(), "not before the sinking");
-        assert!(SINKING.pose(3, 0.5).is_none(), "puff 3 comes out at 0.75 s");
-        let (low, high) = (SINKING.pose(0, 0.1).unwrap(), SINKING.pose(0, 1.2).unwrap());
-        assert!(high.offset.y > low.offset.y && high.opacity < low.opacity);
-        assert!(SINKING.pose(0, 10.0).is_none(), "over once sunk");
     }
 }

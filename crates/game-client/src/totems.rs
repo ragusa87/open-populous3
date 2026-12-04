@@ -2,12 +2,13 @@
 //! level theme's atlas and seen from the front only like buildings, their flames animated; otherwise
 //! (or with `--no-original`) a plain stone pillar. Animated (docs/specs/worship.md):
 //! - the stone totem, once it gave, turns every slab's bottom ring by `TOTAL_TURN` (`twisted`, from
-//!   object 1 towards object 3); exhausted, it sinks under the ground with smoke and is gone;
+//!   object 1 towards object 3); exhausted, it sinks under the ground and is gone;
 //! - the stone head nods at all times (`nod_angle`), its head split from its pedestal (`split_head`).
 //!
-//! The generated stand-ins do the same with blocks. Redrawn when the map changes.
+//! Any totem raises rock dust while it rises or sinks (`ground_dust`). The generated stand-ins do the same with
+//! blocks. Redrawn when the map changes.
 
-use crate::effects::{Puff, SINKING};
+use crate::ground_dust::{schedule, DustBursts};
 use crate::game_frame::GameYaw;
 use crate::flame::{self, Flame, FlameFrames};
 use crate::grounded::Grounded;
@@ -15,6 +16,7 @@ use crate::original_models::{atlas_image, object_mesh, solid_part, to_mesh, Orig
 use crate::units::SimClock;
 use crate::world::{CurrentMap, LevelList};
 use bevy::light::NotShadowCaster;
+use game_core::time::Tick;
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
 use crate::sim_time::{ticks_f32, SimNow};
@@ -53,9 +55,18 @@ pub struct TotemView {
     pub top: f32,
 }
 
-/// What sinks of a totem: its meshes (not its smoke).
+/// What sinks of a totem: its meshes.
 #[derive(Component)]
 struct TotemBody;
+
+/// A totem's outline for its dust (`ground_dust::schedule`: its model's points, world units from its origin), and
+/// whether its rise's and its sink's bursts are in its `DustBursts` yet.
+#[derive(Component)]
+struct TotemDust {
+    outline: Vec<[i32; 3]>,
+    rise: bool,
+    sink: bool,
+}
 
 /// The stone totem's rocks, posed from objects 1 and 3 at the turn `shown` (thousandths).
 #[derive(Component)]
@@ -72,16 +83,15 @@ struct RockBlock(usize);
 struct NodPivot;
 
 /// The queries of the parts `animate_totems` moves, kept apart (Bevy needs them disjoint).
-type Bodies<'w, 's> = Query<'w, 's, (&'static mut Transform, &'static mut Visibility), (With<TotemBody>, Without<Puff>, Without<NodPivot>, Without<RockBlock>)>;
-type Blocks<'w, 's> = Query<'w, 's, (&'static RockBlock, &'static mut Transform), (Without<TotemBody>, Without<Puff>, Without<NodPivot>)>;
-type Pivots<'w, 's> = Query<'w, 's, &'static mut Transform, (With<NodPivot>, Without<TotemBody>, Without<Puff>)>;
-type Puffs<'w, 's> = Query<'w, 's, &'static mut Puff, (Without<TotemBody>, Without<NodPivot>, Without<RockBlock>)>;
+type Bodies<'w, 's> = Query<'w, 's, (&'static mut Transform, &'static mut Visibility), (With<TotemBody>, Without<NodPivot>, Without<RockBlock>)>;
+type Blocks<'w, 's> = Query<'w, 's, (&'static RockBlock, &'static mut Transform), (Without<TotemBody>, Without<NodPivot>)>;
+type Pivots<'w, 's> = Query<'w, 's, &'static mut Transform, (With<NodPivot>, Without<TotemBody>)>;
 
 pub struct TotemsPlugin;
 
 impl Plugin for TotemsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (respawn_totems, animate_totems).chain());
+        app.add_systems(Update, (respawn_totems, animate_totems, schedule_dust).chain());
     }
 }
 
@@ -117,6 +127,25 @@ pub fn sink_fraction(t: &Totem, alpha: f32) -> f32 {
         return 0.0;
     }
     ease((t.since_given as f32 + alpha - ticks_f32(TURN_TICKS + HOLD_TICKS)) / ticks_f32(SINK_TICKS))
+}
+
+/// How deep an exhausted totem whose top is `top` cells high has sunk `m` ticks into its sink, world units.
+pub fn sink_depth(top: f32, m: u32) -> i32 {
+    (ease(m as f32 / ticks_f32(SINK_TICKS)) * top * 1.05 * WORLD_UNITS_PER_CELL as f32) as i32
+}
+
+/// The depths of a totem rising from `from` world units, a tick each (`game_core::totem::Rise`), till it is up.
+pub fn rise_depths(from: u16) -> impl Iterator<Item = i32> {
+    (0..).map(move |m| from as i32 - RISE_PER_TICK as i32 * m).take_while(|&d| d > 0)
+}
+
+/// The generated stand-in's outline for its dust: a ring round its footprint, every 32 world units up its height.
+fn stand_in_outline(top: f32) -> Vec<[i32; 3]> {
+    let (r, top) = (HALF * 0.75 * WORLD_UNITS_PER_CELL as f32, (top * WORLD_UNITS_PER_CELL as f32) as i32);
+    (0..=top / 32).flat_map(|h| (0..8).map(move |k| {
+        let a = (k as f32 + 0.5 * (h % 2) as f32) * TAU / 8.0;
+        [(r * a.cos()) as i32, h * 32, (r * a.sin()) as i32]
+    })).collect()
 }
 
 /// How far under the ground a totem a trigger created still is, cells, `alpha` of the way into the next tick
@@ -209,22 +238,15 @@ fn respawn_totems(
     let material = original_material(&levels, theme, &mut images, &mut mats);
     let bank = objects.0.as_ref().filter(|_| material.is_some());
     let stone = mats.add(StandardMaterial { base_color: PILLAR_STONE, perceptual_roughness: 0.95, ..default() });
-    let smoke = StandardMaterial { base_color: Color::srgba(0.75, 0.75, 0.75, 0.55), alpha_mode: AlphaMode::Blend, unlit: true, ..default() };
-    let ball = meshes.add(Sphere::new(1.0).mesh().ico(1).unwrap());
     let cell = WORLD_UNITS_PER_CELL as f32;
     for (index, t) in map.0.totems.iter().enumerate() {
         let at = Vec2::new(t.x as f32, t.z as f32) / cell;
         let parts: Vec<_> = bank.map(|bank| totem_objects(t.kind).into_iter().filter_map(|i| bank.get(i)).collect()).unwrap_or_default();
         let top = parts.iter().flat_map(|o| o.points.iter().map(|p| p[1] as f32 * o.cells_per_unit())).reduce(f32::max).unwrap_or(PILLAR.y);
-        let mut view = commands.spawn((TotemView { index, top }, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery), crate::hover::Hoverable::default(), Grounded { at, half: HALF }, Transform::default(), Visibility::Hidden));
-        if t.kind == TotemKind::Totem {
-            view.with_children(|v| {
-                for k in 0..SINKING.count {
-                    let puff = Puff::new(SINKING, k, Vec3::ZERO);
-                    v.spawn((puff, Mesh3d(ball.clone()), MeshMaterial3d(mats.add(smoke.clone())), NotShadowCaster, crate::hover::NoOutline, Transform::default(), Visibility::Hidden));
-                }
-            });
-        }
+        let units = |o: &&Object, p: &[i16; 3]| p.map(|c| (c as f32 * o.cells_per_unit() * cell).round() as i32);
+        let outline = if parts.is_empty() { stand_in_outline(top) } else { parts.iter().flat_map(|o| o.points.iter().map(move |p| units(o, p))).collect() };
+        let dust = (TotemDust { outline, rise: false, sink: false }, DustBursts::default());
+        let mut view = commands.spawn((TotemView { index, top }, dust, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery), crate::hover::Hoverable::default(), Grounded { at, half: HALF }, Transform::default(), Visibility::Hidden));
         let mut body = Vec::new();
         let (Some(mat), false) = (material.clone(), parts.is_empty()) else {
             view.with_children(|v| {
@@ -292,8 +314,7 @@ fn respawn_totems(
     }
 }
 
-/// Each frame: the stone totems' rings turn and their bodies sink (smoke while sinking, hidden once
-/// gone), the stone heads nod.
+/// Each frame: the stone totems' rings turn and their bodies sink (hidden once gone), the stone heads nod.
 #[allow(clippy::too_many_arguments)]
 fn animate_totems(
     now: Res<SimNow>,
@@ -306,7 +327,6 @@ fn animate_totems(
     mut rocks: Query<(&mut StoneRocks, &Mesh3d)>,
     mut blocks: Blocks,
     mut pivots: Pivots,
-    mut puffs: Puffs,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let alpha = clock.alpha();
@@ -315,7 +335,6 @@ fn animate_totems(
     for (view, kids) in &views {
         let Some(t) = map.0.totems.get(view.index) else { continue };
         let (turn, sink) = (turn_fraction(t, alpha), sink_fraction(t, alpha));
-        let sinking = (t.since_given as f32 + alpha - ticks_f32(TURN_TICKS + HOLD_TICKS)) / ticks_f32(game_core::time::Ticks::secs(1));
         for e in std::iter::once(kids.iter().collect::<Vec<_>>()).flatten().flat_map(|c| std::iter::once(c).chain(children.iter_descendants(c))) {
             if let Ok((mut tf, mut vis)) = bodies.get_mut(e) {
                 tf.translation.y = -view.top * 1.05 * sink - rise_depth(t, alpha);
@@ -334,10 +353,26 @@ fn animate_totems(
             if let Ok(mut tf) = pivots.get_mut(e) {
                 tf.rotation = Quat::from_rotation_x(if nods(t) { nod } else { 0.0 });
             }
-            if let Ok(mut p) = puffs.get_mut(e) {
-                p.secs = sinking;
-                p.on = t.is_exhausted() && !t.is_gone();
-            }
+        }
+    }
+}
+
+/// Each frame: the dust of a totem that started rising or sinking, worked out once for its whole motion from the
+/// tick it started.
+fn schedule_dust(map: Res<CurrentMap>, mut views: Query<(&TotemView, &mut TotemDust, &mut DustBursts)>) {
+    let now = map.0.now.to_wire();
+    let ago = |ticks: i64| Tick::from_wire((now as i64 - ticks) as u32);
+    for (view, mut dust, mut bursts) in &mut views {
+        let Some(t) = map.0.totems.get(view.index) else { continue };
+        let origin = (t.x as i32, t.z as i32);
+        if let Some(r) = t.rising.filter(|r| r.moving() && !dust.rise) {
+            dust.rise = true;
+            bursts.add(ago(r.ticks_risen() as i64), &schedule(origin, &dust.outline, rise_depths(r.from)));
+        }
+        if t.is_exhausted() && !dust.sink {
+            dust.sink = true;
+            let sink = (0..=SINK_TICKS.get()).map(|m| sink_depth(view.top, m));
+            bursts.add(ago(t.since_given as i64 - (TURN_TICKS + HOLD_TICKS).get() as i64), &schedule(origin, &dust.outline, sink));
         }
     }
 }
@@ -370,6 +405,17 @@ mod tests {
         assert!(!nods(&t));
         let winged = Totem { rising: Some(game_core::totem::Rise::of(TotemKind::WingedDeath)), ..Totem::new(TotemKind::WingedDeath, (0, 0)) };
         assert_eq!(rise_depth(&winged, 0.5), 550.0 / 512.0, "still waiting");
+    }
+
+    #[test]
+    fn a_rising_totem_goes_up_three_a_tick_and_a_sinking_one_down_to_its_height() {
+        assert_eq!(rise_depths(9).collect::<Vec<_>>(), vec![9, 6, 3]);
+        assert_eq!(rise_depths(600).count(), 200);
+        assert_eq!(sink_depth(1.0, 0), 0);
+        assert_eq!(sink_depth(1.0, SINK_TICKS.get()), (1.05 * WORLD_UNITS_PER_CELL as f32) as i32);
+        let ring = stand_in_outline(0.5);
+        assert_eq!(ring.len(), 9 * 8, "8 points every 32 up to 256");
+        assert!(ring.iter().all(|p| p[1] <= 256));
     }
 
     #[test]

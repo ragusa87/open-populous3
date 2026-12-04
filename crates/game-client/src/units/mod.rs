@@ -8,7 +8,7 @@
 
 pub mod art;
 pub mod atlas;
-mod dust;
+pub(crate) mod dust;
 pub mod markers;
 pub mod palette;
 mod procedural;

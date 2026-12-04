@@ -59,7 +59,8 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   - The turn, chosen for now from side-by-side tests (local HTML previews of the original model, not kept):
     every slab's bottom ring turns together, smoothly (eased in and out), by 64° plus one full turn (424°) over
     2 s; only the bottom rings move, so the slabs twist through themselves while turning. Then a 1 s hold, the
-    sinking over 4 s with smoke puffs rising round its base, gone [ours: the timings and the smoke]. The
+    sinking over 4 s with rock dust round its base (`ground_dust`, the original's 7/0x33 dust), gone [ours: the
+    timings]. The
     original [exe] starts sinking the turn the last gift is given (with the spiral, no hold), 3 units a turn,
     15-20 s by look, with dust bursts (7/0x33, the reincarnation pillars' dust) where the model meets the ground,
     and the same dust while a woken totem rises: pop3-rev-analysis.md "A totem a trigger creates rises out of the

@@ -58,7 +58,7 @@ const FIRE_SMOKE_TRACED_RISE: f32 = 20.0 * FIRE_SMOKE_TRACED_PUFF_TICKS / WORLD_
 /// a firewarrior's bolt and a small volcano fireball trail also use, `pop3-rev`'s `docs/functions.tsv` rows
 /// `0x50bf60`/`0x50bd70`/`0x50beb0`, `docs/effect_states.csv` row 3): a brand-new, short puff almost every
 /// tick for as long as the fire lives, jittered by a small roughly-constant offset rather than a few puffs
-/// that each drift for 2.4s - `Emit::Run` along `SINKING`'s own pattern, `until` the fire's own `visual_secs`
+/// that each drift for 2.4s - `Emit::Run`, `until` the fire's own `visual_secs`
 /// life.
 fn fire_smoke_traced(visual_secs: f32) -> Puffs {
     Puffs {

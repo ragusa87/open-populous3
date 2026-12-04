@@ -30,6 +30,9 @@ pub const VOLCANO_ROCK_SPRITES: std::ops::RangeInclusive<usize> = 346..=349;
 /// The splash where someone goes into the sea, 16 frames over its 16-turn life (pop3-rev-analysis.md "Drowning
 /// splash").
 pub const SPLASH_SPRITES: std::ops::RangeInclusive<usize> = 1304..=1319;
+/// Rock dust where something moves through the ground (effect 7/0x33, alpha), 20 frames over its 20 turns
+/// (pop3-rev-analysis.md "Dust while rising and sinking").
+pub const GROUND_DUST_SPRITES: std::ops::RangeInclusive<usize> = 1160..=1179;
 /// A whirlwind's funnel segments, one fixed frame each (alpha, tint 2), its dust puffs (8 frames over their 8 turns)
 /// and the branch it tears off a tree (alpha, dark tints), pop3-rev-analysis.md "Whirlwind mechanics".
 pub const WHIRLWIND_FUNNEL_SPRITES: std::ops::RangeInclusive<usize> = 1136..=1151;
