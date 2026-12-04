@@ -358,6 +358,29 @@ vertical, drag 2) apply to `physics::step` directly, no conversion needed.** Ord
 - [ ] Spell icons for `--no-original` (`assets/spell-hud`, `hud::spells::generated_glyph_path`): 14 of 20 drawn and wired in; still missing Convert, Volcano, Armageddon, Magical Shield, Teleport and Bloodlust (their names stand in). Building icons for `--no-original` are still unstarted.
 - [ ] Find Magical Shield's and Bloodlust's original panel icons (none in `hfx0-0.dat` 1057-1074; Bloodlust's looks like a crane, in no PSFB bank nor the old `.DAT`/`.TAB` pairs; their names stand in with the original files too).
 - [ ] Spell effects with their own animations/visuals (lightning has our own bolt, the original's bolt sprites are not identified); casting (C) only uses a charge and makes the shaman jump.
+- [ ] Lightning's victims (spells.md "Lightning", pop3-rev-analysis.md "Lightning, from cast to corpse" [exe,
+  measured]; `game_core::lightning` today deals `u16::MAX` damage, so bodies die on the spot and are not thrown):
+  - Strike: up to `KILLS` people of the target cell get life 0 and a new 17-turn "struck" status instead of the
+    damage; they stay persons (not corpses) for those 17 turns: the strike's simple blast must push them like
+    anyone alive (radius 5 cells, 140 out, 98 up, 3 turns - `blast::effect`'s defaults already match).
+  - Struck turns: turn 1 normal pose, turn 2 `Pose::Carbonized` (anim 97), then tumbling (anim 19) while airborne;
+    no healing, no drowning check (a body landing in the sea floats on); on the 17th turn the ordinary death
+    (spirit/corpse) wherever it is, in the air included.
+  - Trail: every person the strike's blast pushes gets a trail counter 16 + rand(0..15): a smoke puff every turn,
+    plus an ember (the fireball's glow sprite) while the counter is above 8 (the shared trail of "Blast push and
+    flight" - reuse whatever Blast's own trail uses, or add it there).
+  - The living within the 5 cells are thrown too (100 damage a blast turn, 700 on a hard landing, drowning in the
+    sea) - check against our blast once the bounce below exists.
+  - Drawn bolt: a ground-aimed cast puts the bolt 3 cells short of the target towards the caster, 1024 over the
+    ground there, with the strands slanting from it down to the target; a cast on a person puts it on the person.
+    Kills, fire and blast stay at the target point.
+  - `status::LIGHTNING_STRUCK_STEPS` (combat.md) then becomes this 17-turn status, ending in death.
+- [ ] Thrown units bounce off buildings (pop3-rev-analysis.md "Lightning, from cast to corpse", the collision block
+  [exe, measured]; `game_core::physics` has no building test today): when a flying unit's next position falls in a
+  building's footprint cell (any height - no roof to fly over), step it back 8 units at a time against the sign
+  of its x and z velocity until the cell is free, then reverse vel.x if the cell column changed, else vel.z.
+  Applies to everything the blown-mode physics moves (Blast, Lightning, Whirlwind throws, fight knock-backs).
+
 - [ ] Aim the other spells on the terrain like Teleport, Blast and Land Bridge (`hud::spells::ground_spell`), within the cast range (`GameMap::in_cast_range`, done: `SP_W_RANGE` by altitude band, +1/3 in a drum tower, none on god levels).
 - [ ] Every spell flies from the shaman as a shot before it takes effect (6 turns into the cast; standard shot 1400 units per turn, blast's fireball 1000 - **Blast's own fireball flight is now implemented**, `blast::Fireball`, TODO.md "Shots" above), homing on a targeted unit for the spells that follow one; burn, blast, lightning, whirlwind and insect shots are deflected 8 cells away by a shielded enemy on the target cell. Still open for every spell other than Blast: the standard 1400-unit/turn shot itself (every other spell still takes effect the instant it releases, same gap Blast had), the homing, and the shield deflection. A 1 s cooldown after any human cast, no per-spell cooldown (`SPELL_x_OPT_S` is not one).
 - [ ] Whirlwind (spells.md "Whirlwind", `game_core::whirlwind`, done to the trace): left - a vehicle's spin and
@@ -667,7 +690,18 @@ vertical, drag 2) apply to `physics::step` directly, no conversion needed.** Ord
   alone, not over the gold 1037+k. Left: the blinking sparkle (sprite 350) of availability 3, once its meaning is
   known.
 - [ ] Blueprint: tune `STEEP_SPREAD`; check the door side of the other kinds against the original objects.
-- [ ] Construction pace: **the overall shape is now known and is NOT a per-worker timer** (pop3-rev-analysis.md "Building construction and wear"): the original drives the building's 0-4 visual stage directly from a wood-stock counter against a per-type total cost (300/900/1100/800/200/500/1100 wood by kind, exe-confirmed) via `stage = clamp((stock*4-1)/(cost-1), 0, 3)`, not a fixed jump-then-build animation length. The assigned-brave wood-fetch throttle is now concrete too: at most half of a site's currently-assigned braves (rounded down, minimum one), minus however many are already out fetching, are ever recruited to fetch wood at once, clamped to how much is still needed - a separate "plan" controller per site (not the enforcement point for "each kind has only a maximum", which is elsewhere), and not on a recurring 16-tick cycle (that rhythm belongs to a different function, the huts' growth-check cadence, not this controller - see "Huts: breeding and growth"). Our own `work.rs` throttle ("at most needed - delivered braves are out at once") is a different rule than this and could be brought in line with it, not yet done. Still open: `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP` as literal per-worker durations likely don't correspond to anything in the original at all; how a dropped wood pile next to a site actually becomes stock progress (the final delivery hop) was not resolved and needs a live memory check, not further static search. Whether braves gather and watch first before flattening is untouched by this pass, still open.
+- [ ] Construction pace: **the overall shape is now known and is NOT a per-worker timer** (pop3-rev-analysis.md "Building construction and wear"): the original drives the building's 0-4 visual stage directly from a wood-stock counter against a per-type total cost (300/900/1100/800/200/500/1100 wood by kind, exe-confirmed) via `stage = clamp((stock*4-1)/(cost-1), 0, 3)`, not a fixed jump-then-build animation length. The assigned-brave wood-fetch throttle is now concrete too: at most half of a site's currently-assigned braves (rounded down, minimum one), minus however many are already out fetching, are ever recruited to fetch wood at once, clamped to how much is still needed - a separate "plan" controller per site (not the enforcement point for "each kind has only a maximum", which is elsewhere), and not on a recurring 16-tick cycle (that rhythm belongs to a different function, the huts' growth-check cadence, not this controller - see "Huts: breeding and growth"). Our own `work.rs` throttle ("at most needed - delivered braves are out at once") is a different rule than this and could be brought in line with it, not yet done. Still open: `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP` as literal per-worker durations likely don't correspond to anything in the original at all; how a delivered load becomes stock progress is now measured: it goes straight into the stock (no pile dropped at the site), the stock rising 100 and the stage following the formula (pop3-rev-analysis.md "Measured on level 1: a warrior hut built by 6 braves": 6 braves built a warrior hut in 600 turns, levelling one jump per ~25 turns per brave, each jump setting a footprint cell straight to the target height; up to 4 of 6 in the wood sub-state at once, more than the half budget). Whether braves gather and watch first before flattening is untouched by this pass, still open.
+- [ ] Idle braves join plans by themselves (buildings.md "Blueprint", pop3-rev-analysis.md "Measured on level 1:
+  a warrior hut built by 6 braves" [exe, measured]): each person keeps an idle counter, +1 a turn while standing
+  idle (`Action::Idle`-like states); at 256, every turn: a brave outside any building joins the FIRST plan of its
+  own tribe (plan creation order, not the nearest) that is not built yet, has fewer workers than its kind's
+  maximum, and lies within 16 cells (squared whole-cell distance, wrapping; computer tribes 48 cells) - joining =
+  our `Command::Assign` for that one brave; if none qualifies the counter goes back to 128 (retry every 128
+  turns). Maximum workers by kind: hut 4/6/8 by size, drum tower 9, temple 14, spy hut 12, warrior hut 12,
+  firewarrior hut 12, reconversion 14, wall 2, gate 9 (pop3-rev-analysis.md has the full list; check our
+  `BuildingKind` maxima against it). Housed people never join. Same helper, computer tribes only: an idle brave
+  or shaman enters the first own built house with a free slot within 16 cells.
+
 - [ ] Walls: replan only walkers whose route crosses a changed wall (every walker replans today); a boat hut's jetty side stays open to boats, to check with vehicles.
 - [ ] Units inside a building are hidden but still selectable with a box; check what the original allows. Units walking out of several buildings: the door may be blocked by another wall or the sea.
   **Partly addressed 2026-10-30** (reported: a warrior-training site's door facing a neighbouring house, its
@@ -737,7 +771,7 @@ vertical, drag 2) apply to `physics::step` directly, no conversion needed.** Ord
 - [ ] Damage from moving ground: check in the game what sets the damage (level 10's atlantis island comes back with its buildings missing 1 to 3 pieces of wood, no common percentage), and whether repairs need fetched wood ([buildings.md#damage-and-repair](docs/specs/buildings.md)). Likely candidate, not independently confirmed as THIS trigger: the ordinary terrain-reaction foundation check (pop3-rev-analysis.md "Terrain changes: what reacts", `0x408080`) explicitly does no damage for its slow pull-back case (only two all-or-nothing destroy reasons, uneven/flooding - neither matches "missing a few pieces"), so a probabilistic partial loss matching "1 to 3, no common percentage" is much better explained by the Earthquake spell's own already-traced building-shake (pop3-rev-analysis.md "Per spell" 14 / Reference `0x50D9A0`/`0x50FE60`/`0x4980A0`): 3 independent 20/128 rolls (turns 24/56/88), each a flat −100 wood (one piece) on a hit - 0 to 3 pieces lost, no fixed percentage, exactly the reported shape. Atlantis rising is plausibly scripted as an actual Earthquake-type effect rather than a plain terrain write, which would make this a match - not confirmed; check the level's own script/trigger for an Earthquake effect, or live-watch for the spell's own 120-turn shake cadence during the rise.
 - [ ] Effects 89 atlantis set / 90 atlantis invoke (level 10): sink the island at start, raise it back when the stone head trigger fires; 83 boat hut repair.
 - [ ] Towers (drum tower): hold one unit (going in is done, `game_core::enter`), which gets a longer range from there: firewarriors throw farther, the shaman casts spells farther, a preacher converts enemies around the tower. No other tower effect.
-- [ ] Training huts (huts-and-training.md "Done"): the queue's ripple (2 turns per rank) and those already of the building's kind letting the others pass, five trained together (the exe's count; ours holds one - a [player] note, reaffirmed, says it's always one at a time in play, so this needs a live check before five-at-once is implemented), queued orders carried over, damage cancelling the queue and sending the trainee out.
+- [ ] Training huts (huts-and-training.md "Done"): the queue's ripple (2 turns per rank) and those already of the building's kind letting the others pass, five trained together (the exe's count; ours holds one - a [player] note, reaffirmed, says it's always one at a time in play, so this needs a live check before five-at-once is implemented) - measured twice since: trainees come out one at a time, 100 turns apart (8 warriors on 2026-12-04, but 1 752 turns between the first two of a fresh hut, unexplained; pop3-rev-analysis.md "Level 1, live: when red trains"). Before changing ours: the store rule (pop3-rev-analysis.md "Mana flows into the building") cannot give 100-turn spacing, so one live log of a fresh warrior hut's cost/store/occupants is needed first (the analysis's Open questions has the recipe), queued orders carried over, damage cancelling the queue and sending the trainee out.
 - [ ] Training as in the original, what is left (pop3-rev-analysis.md "Training buildings"): the computer players' cost (`CP_` 1000) once tribes have a controller; the trainee's queued orders given to the new unit. The training time is already answered, no live measurement needed: the original has no fixed duration at all, just the mana cost filled at `cost / 32` per 16-turn income tick (same section) - 256-512 turns (21-43 s) at best, scaling with cost like everything else in the mana-income system.
 - [ ] Reincarnation sites from pop3-rev-analysis.md "Reincarnation sites": the ground levelled to the site height over a 5-cell disc in about 21 turns (ours: radius 3, blend 4) with its effects on enemies, trees and swamps (wildmen done: `GameMap::convert_in_levelling`, its conversion flash not drawn); pillars rising out of the ground, deleted and moved; the 32 sparkles are drawn (`levelling_ring.rs`, ours: their height and twinkle, the small ones gone with the levelling instead of living out their 6 turns). Pillar rise (pop3-rev-analysis.md "Pillars"): from 256 below to exactly ground level, +16 a turn for 16 turns (1.33 s) - ours guesses `RISE_DEPTH` 1.2 cells over `RISE_SECS` 2 s (game-client `sites.rs`). The intro flyby can overlap the build (level 7: flyby from turn 12, orbiting the site; last stone up at turn 68): check our input lock during the build (`sites::site_build_active`) and the flyby don't fight over the camera.
 - [x] The site's build/rebuild is not instant, and is driven by the shaman, not level load directly
@@ -1442,7 +1476,9 @@ The single biggest remaining system, and the one that turns this from a sandbox/
     `CREATE_MSG_INFORMATION_ZOOM`/`OPEN_DIALOG`/every `SET_MSG_*`/`CLEAR_ALL_MSG` (ai-scripts.md "Level events",
     "Messages"). cpscr021 alone queues 3 information messages this way. Needs a client-side queue/tag UI plus a
     `game-core` side (which message is "current", its delete-on-ok/timeout/auto-open flags) before any of these
-    can do anything.
+    can do anything. The original's rules are traced (pop3-rev-analysis.md "Messages: icons and the message
+    dialog"): each `SET_MSG_*` sets one flag on the last message, and an open dialog stops the game turn, so the
+    simulation side needs a "turns frozen while a message dialog is open" state, deterministic in replays.
   - [x] User input lock: `DISABLE_USER_INPUTS`/`ENABLE_USER_INPUTS` (used by the tutorial and level 1's own
     opening flyby gate, ai-scripts.md "Worked example") - **implemented**. `GameMap::user_inputs_disabled`
     is a plain field `ai_script.rs`'s `do_call` sets/clears (same shape as `active_flyby`/
@@ -1893,27 +1929,24 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 
 ### UI and editor ([ui-and-editor.md](docs/specs/ui-and-editor.md))
 - [x] Follower picks as the original (pop3-rev-analysis.md "Followers panel icons"): nearest the camera, Ctrl + click 5, Shift + click all, never the shaman (`GameMap::next_unit`, Stats tab).
-- [ ] Notifications (ui-and-editor.md "Notifications", reported, nothing implemented yet): a stacking icon area
-  right of the panels - information notices open a modal dialog, "preaching" and enemy-spell-cast notices jump
-  the camera to the event instead (enemy-spell ones also show a small vertical bar in the casting tribe's own
-  colour), and a separate tower alert (sound only) plays when an occupied tower/building spots a nearby enemy.
-  pop3-rev-analysis.md "Notifications" has the exe-traced advisor-message system (`fire_advisor_message_once`, a
-  plausible match for the plain "information" dialogs) and the now fully-read `0x44D7F0` (10 categories, one of
-  which draws a per-tribe-coloured bar - a strong match for the enemy-spell indicator) - but its trigger for an
-  automatic "an enemy just cast a spell" alert wasn't found (only reached from the level-script interpreter so
-  far), nor was whoever draws the stacking icon itself from the record it writes. The preach notice's own trigger
-  still needs tracing. The **tower alert is now traced** ("Watchtower sentry scan and alarm", 0x40BD20): an
-  occupied-by-warrior tower scans a radius (per-occupant `<TYPE>_DT_RADIUS` plus a height bonus) for one visible
-  hostile enemy and, on finding one, rallies nearby own units/buildings into an attack order rather than playing
-  a sound directly - that order's handler is what sets `0x89D167`, the same byte already identified as a general
-  "you're in combat" signal, confirming it as the tower alert's real trigger. The scan is not an unconditional
-  per-turn check, but it IS triggered the same way in every game mode: by the player's own **B** keybind
-  (shortcuts.md), queued and drained like any other player command regardless of singleplayer/multiplayer - a
-  level-script opcode can also fire it but is used in only one level total, so it is not the general mechanism.
-  Still open: what UI code reads `0x89D167` to actually play the sound, and where the scan's building-type
-  argument (always "tower" in practice) gets set, since the keypress itself doesn't supply it. The original also
-  has a "dismiss/clear all notifications" command pair (pop3-rev-analysis.md "Dismiss/clear all notifications")
-  - worth exposing as a real action once this system is built, though its own keybind/button wasn't found.
+- [ ] Notifications and messages (ui-and-editor.md "Notifications", nothing implemented yet): the original is
+  traced (pop3-rev-analysis.md "Messages: icons and the message dialog"). Build: a message list (32 at most; kinds
+  narrative, objective, information, spell-cast / battle / worship alerts, return zoom; per kind a timeout - 500
+  turns for alerts, 100 for return zoom - and a cap - 1 narrative, 1 objective, 8 of each alert); icons in a
+  column right of the panel, oldest at the bottom, falling in under the original's per-frame gravity and bounce
+  (restitution 100, 64 or 32 /256 by kind; sound 0xE4 on a bounce, 0xE3 on creation); tooltips 954-960; left click
+  opens the text, right click zooms, Shift + right click deletes. The modal dialog: OK / OK + Delete / OK + Save +
+  Exit by kind and flags, grows from its icon, stops the game turn while open (single-player also pauses), Return
+  = OK, sound 0x6A on its buttons; layout from the font (rules in the analysis). Then the script side: next item
+  under "Level scripting". Still open in the original: the alerts' own triggers (enemy spell cast, preaching:
+  "Notifications"), the tower alert's sound ("Watchtower sentry scan and alarm"), and the "dismiss/clear all
+  notifications" command pair ("Dismiss/clear all notifications"), whose key was not found.
+- [ ] Encyclopaedia (ui-and-editor.md "Encyclopaedia", pop3-rev-analysis.md "Encyclopaedia"): F1 / the book button
+  / the panel's "?" mode. Topics = language texts 983-1070 with the markup (title, break, emphasis, link, inline
+  icon), locked until their spell or building is available (a locked link opens the "not discovered yet" page),
+  opened on the thing or panel widget under the pointer, history of 64 with Back / Forward / Home / Close, a
+  scroll bar, the per-topic picture (animated follower, turning model, spell icon); pauses single-player. With
+  `--no-original` it needs our own texts (language.md "Our texts").
 - [ ] Building icons, tooltips (spell icons done: `assets/spell-hud`).
 - [ ] Minimap (`hud/minimap.rs`, original panel only; pop3-rev-analysis.md "Minimap and planet view"): the terrain
   is done (flat map centred on the camera focus, turning with its yaw, 107 cells across, land colour table, fog,
@@ -1938,7 +1971,7 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   "Side panel: layout, spell tiles, followers row, tooltips"): layout in 640x480 units, 9-slice frames, spell tiles
   (glyphs 354-413, gold/grey frames, pips), followers row and Commandee toggle, life and mana bars, colour buttons,
   tooltips with the install's texts. `--no-original` keeps ours.
-- [ ] Original panel, left: the "?" query mode (opens the Encyclopaedia
+- [ ] Original panel, left: the "?" query mode (opens the Encyclopaedia, item above,
   at the widget's help id: 1046-1056); an option to turn the tooltips off; pictures
   across resolutions as the original (pop3-rev-analysis.md "Panel size and screen resolution": scaled by
   width/640 on both axes and centred, done on the Build page only; the other pages stretch them to their box); the
@@ -1996,6 +2029,18 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 - [ ] Editor: smooth brush and the raise/lower levelling step of the ALACN editor (ui-and-editor.md).
 
 ### Menu and sandboxes ([ui-and-editor.md](docs/specs/ui-and-editor.md))
+- [ ] Menu behaviour as the original (pop3-rev-analysis.md "Front-end menus", logic part): keyboard focus and mouse
+  hover kept apart (keys move the focus and leave mouse mode, the mouse highlights what it hovers), Up/Down wrap,
+  Left/Right and right click step a value back/forward, a page remembers its focused item, settings apply at
+  once. Pause menu contents as the original's (Continue, Load, Save, Options, Restart Level, Quit Level, Quit
+  Game, the last three confirmed; Load/Save/Restart/Quit Level only on campaign levels in single-player), an
+  Options page (game / sound / graphics), the first-run "play the Tutorial?" prompt, an attract-mode demo after 3
+  idle minutes once replays exist.
+- [ ] Original menu look with the original files (pop3-rev-analysis.md "Front-end menus", look part; ours keeps its
+  own without them): the `data/fenew` background and palette tables, the state fonts (idle olive, highlighted
+  near white, labels gold, titles), text and logo shadows cast from the cursor as a light (offset 1/32 of the
+  distance per glyph), the spark-glow cursor, see-through boxes and sliders; no sound in the menus (ours plays
+  0x6A on a click, sound.md).
 - [x] Save game / Load game pages (pause and main menu), named `.opsave` saves apart from the original's.
 - [ ] Saved games, what is left ([savegame.md](docs/specs/savegame.md) "Not yet"): autosave every 64 turns (an
   option, as the original), scrolling past 12 saves, deleting a save, asking before writing over one, multiplayer.

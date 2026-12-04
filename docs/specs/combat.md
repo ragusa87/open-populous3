@@ -31,7 +31,9 @@ pop3-rev-analysis.md (sections named below); the names here are ours. Tags: **[e
 - No healing for a while after surviving a lightning hit (`Unit::statuses.struck_by_lightning`, matching the
   original's state 44 "struck by lightning" blocking the life step like dying does): the exact duration isn't
   traced (every lightning hit our code deals today kills outright, so nothing alive reaches this yet), kept as a
-  short, tagged guess (`status::LIGHTNING_STRUCK_STEPS`). Not yet: the angel of death never heals (that unit kind
+  short, tagged guess (`status::LIGHTNING_STRUCK_STEPS`). The original has no survivor to apply it to: state 44
+  always ends in death 17 turns after the strike, and blocks the life step for exactly those turns
+  (pop3-rev-analysis.md "Lightning, from cast to corpse"). Not yet: the angel of death never heals (that unit kind
   doesn't exist yet).
 
 ## Fight numbers

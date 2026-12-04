@@ -708,12 +708,18 @@ confirmed as task 24").
   - `SET_TIMER_GOING seconds` shows a countdown at the top right, starting one second short.
   - `HAS_TIMER_REACHED_ZERO $v` and `REMOVE_TIMER`.
 - Messages:
-  - The tags queue on the left of the screen. `CREATE_MSG_INFORMATION idx` (the "i" tag) and
-    `CREATE_MSG_NARRATIVE idx` (the book tag) add one.
+  - The tags are icons in a column just right of the side panel, stacking upwards from the bottom of the screen
+    (oldest at the bottom), falling in from the top with a bounce. `CREATE_MSG_INFORMATION idx` (the "i" tag),
+    `CREATE_MSG_NARRATIVE idx` (the book tag) and `CREATE_MSG_OBJECTIVE idx` add one; at most 32, one narrative
+    and one objective at a time (a new one replaces the old). Rules, kinds and the dialog: pop3-rev-analysis.md
+    "Messages: icons and the message dialog".
   - `CREATE_MSG_INFORMATION_ZOOM idx x z angle` also zooms the camera while the message is open.
   - `OPEN_DIALOG idx` shows a message without queueing it.
   - The `SET_MSG_*` commands change the last message queued: `AUTO_OPEN_DLG` opens it and pauses,
-    `DELETE_ON_OK` deletes it when closed, `TIMEOUT turns` sets its expiry. `CLEAR_ALL_MSG` empties the queue.
+    `DELETE_ON_OK` deletes it when closed (and drops the dialog's Delete button), `TIMEOUT turns` sets its expiry,
+    `OK_SAVE_EXIT_DLG` gives the dialog OK / Save / Exit buttons; the `RMB`/`LMB` variants change what clicks on
+    the icon do (unused by the shipped levels). `CLEAR_ALL_MSG` empties the queue. While a dialog is open the
+    game turn does not run (the level and its timers stop until OK).
   - **Not implemented at all**: no in-game message/tag queue exists yet in `game-client` or `game-core`, so
     every `CREATE_MSG_*`/`OPEN_DIALOG`/`SET_MSG_*` command falls through `ScriptEnv::do_call`'s catch-all no-op
     (e.g. cpscr021, level 7's red/yellow, queues 3 information messages this way: a one-shot narrative at setup,

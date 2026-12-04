@@ -230,45 +230,30 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
   wood, a door, a place to pray or a fire), or inside a building that is not a built hut. A unit walking on a plain
   move, or out of a hut, is idle.
 
-## Notifications (reported, not yet implemented)
-A notification area to the right of the panels (ours: not started). New notices fall in as a small square icon
-and pile up vertically; an older one is dismissed, probably by category, as new ones arrive. Two broad
-behaviours on click:
-- **Information**: opens a modal dialog with the message.
-- **Event, jumps the camera to where it happened** instead of opening a dialog: a "preaching" notice (one of the
-  player's own units has started listening to a sermon), an enemy spell cast (its own spell icon, e.g. Volcano
-  or Angel of Death) - an enemy-spell notice additionally carries a small vertical bar tinted in the casting
-  tribe's own colour.
-- A separate **tower alert**: a sound (no icon reported) played when an occupied tower/building spots a nearby
-  enemy.
+## Notifications (not yet implemented)
+Ours: nothing yet. The original, traced (pop3-rev-analysis.md "Messages: icons and the message dialog" and
+"Notifications"):
+- **Message icons**: a column just right of the side panel, stacking upwards from the bottom of the screen (oldest
+  at the bottom). A new icon falls in from the top of the screen under gravity and bounces on the one below (or
+  the screen bottom), harder for story messages than for alerts. Kinds: narrative (book), objective, information
+  ("i"), spell-cast, battle and worship alerts, return zoom; each with its tooltip, a timeout for alerts, at most
+  one narrative and one objective. Left click opens its text, right click zooms to its place, Shift + right click
+  deletes it (from the tooltips).
+- **Message dialog**: a framed text box near the top of the 3D view with OK (narrative), OK + Delete (information,
+  alerts) or OK + Save + Exit; it grows out of its icon, stops the game while open (single-player also pauses) and
+  shrinks back on OK. Story messages open it by themselves when their icon lands (`SET_MSG_AUTO_OPEN_DLG`).
+- **Alerts in the world**: a separate, already traced record draws a floating label at an event's position
+  ("Notifications"); the enemy-spell and preaching triggers are still open there.
+- A separate **tower alert** (pop3-rev-analysis.md "Watchtower sentry scan and alarm"): a tower garrisoned by a
+  warrior scans its radius for a visible enemy and rallies nearby units into an attack, which raises the "you are
+  in combat" signal; triggered by the player's B key, not every turn. What plays its sound is still open.
 
-pop3-rev-analysis.md "Notifications" has what the exe trace confirms so far: an advisor-message system
-(`fire_advisor_message_once`, 0x499D90) that plausibly backs the plain "information" dialogs (debounced to
-once-ever by default, with its own message-slot array that would back the "pile up vertically" stacking), and a
-SEPARATE, now fully-read registration function (0x44D7F0, 10 categories) a handful of message ids route through
-instead of the plain banner - one category draws a per-tribe-coloured bar, a strong match for the reported
-enemy-spell indicator, but it is only confirmed reached from the level-script interpreter so far, not from an
-automatic "an enemy just cast a spell" scan; another category chases a linked "head"/trigger scenery object, a
-guess (not confirmed) for the preach notice rather than a worship-trigger message. Whoever actually DRAWS the
-falling/stacking icon from the shared record these write was not located either; the preach/enemy-spell
-automatic triggers themselves were not located this session.
-
-The **tower alert** IS now traced (pop3-rev-analysis.md "Watchtower sentry scan and alarm", 0x40BD20): an
-occupied tower garrisoned specifically by a warrior scans a radius (driven by the occupant's own named
-`<TYPE>_DT_RADIUS` constant plus a building-height bonus) for one visible, hostile, living enemy; on finding one
-it doesn't play a sound itself - it rallies nearby own units/buildings with an "attack (generic)" order, and
-that order's handler is the exact code that edge-sets `0x89D167` (set once when a new fight/pre-fight starts
-involving the local player, and continuously while one is ongoing - combat.md "Melee") - **so `0x89D167` is
-confirmed as the tower alert's actual trigger path after all**, by virtue of the tower forcing a fight to start,
-not because the byte is tower-specific. The scan itself is never run automatically for every tower every turn -
-but (correcting a first-pass guess that this made it script/cheat-only) its trigger is the player's own **B**
-keybind (shortcuts.md "Space (tower alarm) / B (double tower alarm)"), queued like any other player command and
-drained every turn for every tribe regardless of game mode - so it works identically in singleplayer and
-multiplayer, matching what was actually observed in play; a level-script opcode (`CALL_TO_ARMS`) can also invoke
-the same primitive but is barely used (one level total). Still open: which UI code actually reads `0x89D167` to
-play the sound/show whatever's shown (no icon was reported for this one); where the scan's own building-TYPE
-argument (always 4/tower in practice) actually gets set, since the B-key command doesn't supply it; and whether
-**Space**'s own "camera to the tower under attack" half reads the same state.
+## Encyclopaedia (not yet implemented)
+The original's in-level help (book button, F1, the panel's "?" mode; pop3-rev-analysis.md "Encyclopaedia"): the
+language texts 983-1070 as linked topics (a small markup: title, break, emphasis, link, inline icon), a fixed
+main-menu box, a picture box (animated follower, turning 3D model, spell icon) and the topic box with a scroll
+bar; Back, Forward, Home, Close; topics locked until discovered; opens on whatever is under the pointer; pauses
+single-player. Ours: nothing.
 
 ## Loading screen (`boot/`)
 `AppState::Loading` is where the client starts, and where it goes when a game or sandbox starts: a title, a bar and
@@ -280,6 +265,8 @@ builds the map (`menu::begin_game` on `boot::BeginGame`), then plays. The end of
 and enters a `ready` span: captures (`dev`) and `tools/trace_top.py` count from there.
 
 ## Main menu (`menu.rs`)
+The original's menus (the page tree, options, the in-level pause menu, keyboard/mouse rules, and their look) are
+in pop3-rev-analysis.md "Front-end menus"; ours below is our own design.
 Shown before the game over the first map: New game (the level from the command line, PgUp/PgDn list: the original
 `levlNNNN.dat` files in level-number order, any file name case, `world::sort_levels`),
 Sandbox > Walk, Units, Buildings, Worship, Spells, Vehicles, Bridge, Whirlwind (the ground of every sandbox shows a grid along the cell borders, `world::ShowGrid`,

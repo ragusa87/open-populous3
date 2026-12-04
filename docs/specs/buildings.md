@@ -153,7 +153,11 @@ available, is the camp fire (see "Camp fire").
   (0x26); right click or Esc puts it away (Esc then does not pause the game).
 - The braves selected when placing are assigned to it. Later, selecting braves and clicking the site assigns them
   (`Command::Assign { player, site, units }`).
-- A site needs at least one assigned brave to progress (none: it just waits); each kind has only a maximum. More
+- A site needs at least one assigned brave to progress (none: it just waits); each kind has only a maximum.
+  The original differs (pop3-rev-analysis.md "Measured on level 1: a warrior hut built by 6 braves", measured):
+  with no brave selected, idle braves take a plan by themselves: idle 256 turns, then every 128 turns, a brave
+  joins the first unbuilt plan of its tribe within 16 cells that has room (TODO.md "Idle braves join plans by
+  themselves"); not done here. More
   braves work faster: each flattens, fetches and builds on its own, so the work is shared between them.
 - More braves than the site's maximum: the first ones (by unit id, deterministic) up to the maximum are assigned,
   the others walk to the site and stand idle, not assigned.

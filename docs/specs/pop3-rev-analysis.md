@@ -55,6 +55,16 @@ so a live measurement may run on it with the addresses translated.
   one every 16 turns while fewer than 5 are inside, and train together for `n × cost`. See "The queue at the door".
 - **Prayer gauges fill in `PrayTime / 3` seconds at full count** [exe]: one `PrayTime` unit is 4 turns, and each
   missing prayer slows the gauge sharply (`C² / (C − n + 1)²`). See "Prayer at triggers".
+- **Lightning victims are thrown, then die on a clock** [exe, measured]: everyone in the target point's cell gets
+  life 0 and person state 44 (carbonized one turn), the strike's own simple blast throws them 2-6 cells high and
+  wide, and they die 17 turns (1.4 s) after the strike wherever they are; no drowning, no survivor. The kill,
+  fire and blast follow the stored target point; the drawn bolt falls 3 cells short towards the caster on
+  purpose (ground-aimed casts); the same blast throws the living around it, often to their death (falls, the
+  sea), and anything thrown bounces off buildings. See "Lightning, from cast to corpse".
+- **Idle braves take a new building plan by themselves** [exe, measured]: every idle brave of the tribe within
+  16 cells (48 for a computer tribe) joins the first unfinished plan with room, at its next 128-turn idle check;
+  six built a warrior hut in 600 turns (50 s), their wood going straight into the site's stock. See
+  "Measured on level 1: a warrior hut built by 6 braves".
 - **A spell is a recipe of reusable components** [exe]: the shaman fires a shot, and on arrival the spell spawns
   effects (a shockwave, fire, a status on the N nearest...) that do the work. See "Spells".
 - **The Angel of Death drives itself; the player never touches it** [exe]: a meteor spawns a flying, never-landing
@@ -232,6 +242,17 @@ so a live measurement may run on it with the addresses translated.
 - **A grey spell tile is a gift, not knowledge** [exe]: a spell held only through a totem's one-shot charges
   (not in the learned mask) gets the grey frame; red pips are gifted charges. See "Side panel: layout, spell
   tiles, followers row, tooltips".
+- **The menus are one data-driven page system, and the original's look is separable** [exe, measured]: 22
+  pages of 13 widget kinds, keyboard focus and mouse hover kept apart, settings applied at once; the look (palette
+  fonts, highlight = a brighter font, text shadows cast by the cursor as a point light, a spark-glow cursor) is a
+  layer on top. See "Front-end menus".
+- **The Encyclopaedia is language texts with links** [exe]: topic N = text 983 + N, a five-tag markup, topics
+  locked until their spell or building is available, opened on what is under the pointer, pauses single-player.
+  See "Encyclopaedia".
+- **Messages are falling icons with real physics, and a dialog that stops the game** [exe, measured]: 32 slots,
+  7 kinds, `SET_MSG_*` flags; icons fall under gravity (1365/65536 of the screen per frame²), bounce at 100, 64 or
+  32 /256 and stack from the bottom; the dialog (OK / OK+Delete / OK+Save+Exit) skips game turns while open. See
+  "Messages: icons and the message dialog".
 
 ## Turns and timing [exe]
 ```text
@@ -603,6 +624,50 @@ else (no building yet):
 - The same order's sub-state 7 (0x496750) hands the carried wood to the plan through `transfer_wood`, which for a
   class-9 receiver adds it to the stock and the stage ("Building construction and wear", 0x4BA2C0) - a lead on
   the "dropped pile" question above (static, not checked live).
+
+### Measured on level 1: a warrior hut built by 6 braves [measured]
+pop3-rev `docs/cheat.md` "Level 1 from save \"3\"", logs `mesurements/build_level1*.log`. Plan placed at turn 0
+(cost 800), no brave selected or ordered.
+- **Idle braves took the plan by themselves**: the 6 idle braves standing in the village (7 cells away) went at
+  turn 56-60; two more idle braves standing nearer did not, nor did the 6 housed ones. On a rerun from the same
+  save all 8 idle braves went. The rule, traced afterwards (a write watchpoint on a brave's order flag caught
+  `0x43B3C0` called from `0x4D9BD0` with the plan; `mesurements/gdb_plan_join.txt`):
+```text
+idle counter +0x87 (u16): +1 a turn while in person state 19 (0x4D7404); reset to 0 by some state changes
+every turn, every person (0x4D9BD0, from the person tail), only if:
+    not a shaman; its state has flag 0x2 (table 0x5A6F79: states 1, 4, 13, 17, 18, 19); not inside a building or
+    vehicle (+0x9F == 0); +0x87 >= 256; a spy only for a computer tribe
+  [first a hut-return check for flag +0x10 bit 0x40000, 0x4D9F00/0x43B2A0, not traced]
+  if a brave: r = 16 cells (human tribe, controller +0xC1F == 2) or 48 cells (computer, 1)
+      take the FIRST plan (class 9, list 0x890324, list order, not the nearest) of its own tribe with
+          workers (+0x9A) < the type's maximum (building table +0x16) and
+          no building yet, or its building still in state 1 (under construction), and
+          cell distance² (wrapping, whole cells, 0x49C720) <= r²
+      → join it (0x43B3C0: added to the roster, an order given, +0xC bit 0x10; the person tail then puts it
+        in its default state, order execution)
+  else for a computer tribe (brave or shaman): enter the first own built house (type flag 0x20) with a free
+      slot within 16 cells (0x43B180) - the computer's auto-housing
+  if nothing was joined: +0x87 = 128, i.e. the next try 128 turns later
+```
+  Maximum workers by building type number (table `+0x16`, read live): 1: 4, 2: 6, 3: 8 (the three hut sizes),
+  4: 9, 5: 14, 6: 12, 7: 12 (warrior hut), 8: 12, 9: 14, 10: 2, 11: 9, 12: 14, 13-16: 12, 17-19: 0 (18 vault,
+  19 prison). So a new plan is taken by every idle brave of the tribe
+  within 16 cells, up to the maximum, each at its next 128-turn check (whence the 56-60 turns and the two
+  nearer braves that missed it the first time).
+- Walk about 65 turns, then person state 10 sub 8 (levelling): the jump (VSTART 12) about every 25 turns per
+  brave, each jump setting one footprint cell straight to the target height (64); about 150 turns for the
+  footprint. One brave went for wood at once instead (sub 7).
+- Wood (sub 7): at a tree, about 19 turns of axe swings (VSTART 11) then 100 wood at once ("Chopping is a
+  countdown"); or a wood pile 5/0x0B nearby. Back at the plan (sub 2) holding the wood (VSTART 10) for about 7
+  turns, then the stock rises 100 and the brave hammers (VSTART 11). **The wood goes straight into the stock**:
+  no pile is dropped at the site (answers "how a dropped pile becomes progress" above: it does not; the
+  hand-over is `transfer_wood`, as the hammering pose section suspected).
+- At turn 407 the plan's stock object switched to state 2 and the building record appeared (state 1, stage 0,
+  construction look) with 100 in stock. Stock 200 / 400 / 600 at turns 455 / 490 / 565 gave stages 1 / 2 / 3, as
+  the formula above; 800 at turn 600 (50 s) = built (state 2, stage 4).
+- Up to 4 of the 6 were in the wood sub-state at the same turn (407-423), more than the "half, rounded down" (3)
+  budget above: either sub 7 also covers the walk back, or the budget is not the only way in (unverified).
+- The six left the order (state 17, then idle) 79 turns after the building was done.
 
 ### Drawing a building by stage: per-face stage flags [exe, measured]
 There is no separate scaffold model and no height cut. Every building mesh carries its own construction look: each
@@ -1389,7 +1454,7 @@ change anything already working.
 |---|---|---|
 | Simple blast | 7/0x01, 0x4E (spell blast), 0x38 | 3 turns; radius 2, 4, 5 cells. Each turn every non-allied person within the radius takes `BLAST_DAMAGE_PERSON` (exe 50, not in the file; live-confirmed exactly, 5 separate turns across 3 persons, including while already airborne), so up to 150; pushed each turn within 2.5 cells, cumulatively (140 outward, +98 up, × (1280 − d) / 1280, scaled by the slope: "Blast push and flight"). Buildings take `BLAST_DAMAGE_BLDG` (exe 40) once, vehicles 50 per turn. Allies: no damage, at most `BLAST_FRIEND_AFFECT` (5) pushed, on the last turn. Not pushed: own shaman, angel of death; immune: shielded units. Ghosts in the centre cell are removed. |
 | Burn cell | 7/0x05 | Once, on the target cell: trees, plants, wood piles and fires start burning. No damage to people. |
-| Lightning | 7/0x1E (0x511AE0) | On its first turn, at the strike point: sets the building on that cell on fire (0x408CB0, so its occupants come out 8 turns later), burns the trees of the cell or else lights a fire (5/0xA, a scenery object - corrects this row's own earlier "7/0x0A"), and a simple blast. |
+| Lightning | 7/0x1E (0x511AE0) | On its first turn, at the target point (`+0x57`, not the strike object's own position): sets the building on that cell on fire (0x408CB0, so its occupants come out 8 turns later), burns the trees of the cell or else lights a fire (5/0xA, a scenery object - corrects this row's own earlier "7/0x0A"), and a simple blast. |
 | Fireball shots | 8/4 (blast, firestorm), 8/7 and 8/8 (volcano) | Fly or fall to a point; on arrival a caller-configured impact effect (not hardcoded in the shot itself - "Fireball impact"): Firestorm's own is a land/water branch (ground-fire 5/0xA plus a 5-cell simple blast, or an unnamed splash 7/0x2B) and, if a building is there, 0x408CB0 same as Lightning. A second, shot-flag-gated burst of 4 smoke puffs (7/3) at the landing point exists in the same code but is OFF for Firestorm's own shot. |
 | Smoke, explosions, sparkles, strands, gloops | 7/0x03, 0x26, 0x27, 0x2A, 0x3C, 0x3E, 0x3F, 0x40 | Visual only. |
 | Nearest-N selector | function 0x515E30 | The 3 × 3 cells around the target; applies an action to the N closest units passing a filter. |
@@ -1603,7 +1668,7 @@ questions" ("Blast") for what a corrected trial needs to catch instead.
 |---|---|---|
 | 1 | Burn (exe 12 000; not castable) | Standard shot, burn cell, smoke, explosion. No damage to people. |
 | 2 | Blast (10 000, 3072, 4) | Fireball shot, then simple blast, burn cell, smoke, explosion. No thrown state: people are pushed (see "Blast push and flight"), and only a hard landing hurts them. |
-| 3 | Lightning (80 000, 6144, 4) | Kills outright up to `LIGHTNING_NUM_KILLS` + 1 (file 7) people in the single target cell, any tribe except the caster's shaman, angels of death and shielded units: own followers and enemy shamans die too (0x511F70, walking the cell's unit list). People inside a building are not in that list (leaving a hut puts a person back into it, 0x4D80E0 → `insert_unit_into_land_tile`), so they are not killed (inferred): the building catches fire and throws them out, panicking, 8 turns later. Plus the lightning component. |
+| 3 | Lightning (80 000, 6144, 4) | Kills up to `LIGHTNING_NUM_KILLS` + 1 (file 7) people in the cell of the target point (stored in the shot, not where the drawn bolt falls), any tribe except the caster's shaman, angels of death and shielded units: own followers and enemy shamans die too (0x511F70, walking the cell's unit list). Not outright: life 0 and person state 44 (carbonized for a turn, thrown by the companion blast), death on its 18th turn whatever happens ("Lightning, from cast to corpse", measured). People inside a building are not in that list (leaving a hut puts a person back into it, 0x4D80E0 → `insert_unit_into_land_tile`), so they are not killed (inferred): the building catches fire and throws them out, panicking, 8 turns later. Plus the lightning component. |
 | 4 | Whirlwind (90 000, 4096, 3) | 200 + 24 turns (18.7 s), 120 units per turn: homes on the target with ±40° noise for 100 turns, drifts away from the caster's cast position for 100, then lets go of the ground and shrinks upward for 24. Each active turn acts on every unit of the cell under its bottom segment: people (any tribe, not angels or shielded) spiral up around it for 11-18 turns to the funnel's top (1440), then are thrown (push 192, up 230; the landing costs 700); wood piles and branches torn off trees (50 %, while the tree has 100 wood) are carried the same way; a building loses 100 wood with 25 % chance (dropping a wood pile, debris on a stage loss; library and prison immune); trees lose 100 wood (50 %); plants are deleted; vehicles get a simple blast. Drawn as 16 tinted, jittering sprite segments (hfx 1136-1151, widest at the top) and a trail of 8-turn dust puffs: "Whirlwind mechanics" below. |
 | 5 | Insect plague (40 000, 6144, 4) | 60 insects for 200 turns (16.7 s), at most 6 cells from the target. Every 8 turns, enemies in its 3 × 3 cells take `SWARM_PERSON_DAMAGE` (100) and panic; shamans and angels immune; ghosts destroyed. Up to 3 times it raids an enemy building: occupants thrown out, damaged and panicked. |
 | 6 | Invisibility (50 000, 4096, 4) | The `INVIS_NUM_PEOPLE` (file 6) nearest own followers (not the shaman), for `INVISIBLE_COUNT_X8` × 8 turns (120 s). Enemy auto-targeting skips them; some actions end it early. |
@@ -1927,6 +1992,78 @@ brief burst and leaving a small standing flame behind - never a single persisten
 our specs: if our own view renders firestorm as one static fire effect instead of a stream of individually
 falling, lit, trailed fireball objects, that view (not the already-correct scheduling in `firestorm`/
 `EffectKind::Firestorm`, spells.md) is where the "rain of fire" look is missing.
+
+### Lightning, from cast to corpse [exe, measured]
+Measured live on level 1 (pop3-rev `docs/cheat.md` "Level 1 from save \"3\"" and "runs 4-6", six casts, logs
+`mesurements/lightning_level1*.log`), the rules read from the strike code afterwards.
+```text
+cast   : the spell shot (8/1) leaves the shaman; a line of 7/0x04 sparks is laid shaman → target
+         (about 70 units apart, 20 a turn, 4 turns); the target POINT is stored in the shot and handed on
+         Lightning only (shot creation 0x4C21E0, spell type 3): the shot's destination is raised by 1024 and
+         pulled back 1536 units (3 cells) towards the caster; the real target goes to +0x57 of the shot and of
+         the spell. Each arrival spawns its payload at the destination with the shot's +0x57 copied (0x4BB290)
+turn 0 : lightning bolt 7/0x11 at that destination: ground + 1024 there (0x511EF0), 3 cells short of the
+         target on the caster's side (measured 1536 in run 3); a cast on a person homes on it, so the bolt
+         stood on the person (run 1)
+         every person of the TARGET point's cell (not the bolt's), in the cell's list order, at most
+         LIGHTNING_NUM_KILLS + 1, except the caster's own shaman, angels of death, +0x14 bits 0x20000/0x8000:
+           life = 0, kill credited to the caster, previous state kept in +0x7D, person state 44, +0xC 0x100000
+turn 1 : strike 7/0x1E + flash 7/0x20 (state 36) at the bolt; then, at the TARGET point:
+           a building on its cell → set burning (0x408CB0); else burn the cell's flammable trees;
+           if no tree burnt → ground fire 5/0x0A (24 turns); always a simple blast 7/0x01:
+           radius 5 cells (1280), push 140, up 98, 3 turns, no panic flag (see "Blast push and flight")
+         8 strands 7/0x2A (state 39) from the strike down to the target, 128 apart in height, for 3 turns
+person state 44, one sub-state a turn (0x4D3A80):
+  sub 2  : carbonized pose (per-type table 0x5A6F36: wildman..spy object 0xA6 = VSTART 97, shaman 0xA7 =
+           VSTART 98, firewarrior 0x1A) - shown for that one turn
+  sub 3+ : nothing of its own; the companion blast throws the body like any blasted person (BLOWN,
+           VSTART 19 tumbling). The blast's +0x7D flag gives every tribe person it pushes a trail counter
+           +0xA4 = 16 + rand(0..15) (0x50BA89): a smoke 7/3 every turn and, while the counter is above 8, an
+           ember 7/0x0A (hfx 1120, the fireball's glow) - "trail_effect_tick", "Blast push and flight"
+  sub 18 : clear +0xC 0x100000, state 3 (death) - always: nobody survives state 44
+state 44 skips the per-turn life step (state flags 0x5A6F79 bit 0x1), so no healing and no drowning
+check: a body landing in the sea does not enter person state 2
+```
+Measured (6 braves in one cell each time, no shield):
+- Shot to bolt 4 turns (9.6 cells); bolt to death exactly 17 turns (1.4 s); the body is removed the turn after
+  and a corpse controller 10/0x0C (state 12) takes its place.
+- Flight: the 3 blast turns add up ("Blast push and flight"): horizontal 190 a turn per axis at the cap, −2 a
+  turn; vertical +88..+132 at first, −32 a turn; peaks 1100-1980 over ground at 345, i.e. thrown 2-6 cells.
+  Life goes negative while flying (−100 … −300) and a landing costs 700 more for some, irrelevant since the death
+  is on the clock. A body still airborne at sub 18 dies in the air (1 in 6 each time) and keeps falling as a
+  corpse.
+- Landing in water: velocity damped to about 30 % then 0, BLOWN cleared, ordinary standing/walk object; no
+  drowning, no splash. No landing on dry ground was seen (both group casts threw everyone into the sea).
+- Corpse: died in water → 12/3 at once, 12/4 (the spirit rises, h 1280) 31 turns later, gone at +332 (27.7 s);
+  died in the air or on land → 12/0, 12/1 at +3, 12/2 on the ground at +131, 12/3, 12/4 at +166, gone at +467.
+- Direction (six casts, runs 1-6): **straight away from the target point on both axes**, as "Blast push and
+  flight" (e.g. target north of a group: all thrown south; target on its west edge: all thrown east). A body
+  thrown into a building's side bounces: red's large hut stopped everyone thrown north at its footprint edge on
+  the next turn and reversed their z velocity. The first runs read as "always towards −z" because of that hut.
+  The collision (0x4E9BE0, called by the blown-mode physics with bounce on) has no height test:
+```text
+new position's cell has flags 0x80200 (0x200 = building) and the unit is not exempt (0x517F10, for +0x10 bits
+0x10007 on a 0x200 cell, not traced):
+    step the position back 8 units against the velocity's sign on x and on z, until the cell is free
+    bounce: if the cell column (x) changed between the blocked and the freed point, vel.x = −vel.x,
+            else vel.z = −vel.z (speed kept; drag/gravity as usual afterwards)
+```
+  So a building is an infinitely tall wall for anything thrown (the run-6 body that rose over 1000 stayed in
+  front of it too).
+- Landing on dry ground (struck body): it slides about 3 turns with its speed damped (158 → 57) then lies still
+  until its death turn. Thrown 5-6 cells inland, most died still in the air and fell on as corpses.
+- Neighbours (alive, outside the target cell but within the blast's 5 cells) are thrown the same way, as Blast
+  victims (person state 19, then 17), 100 damage on each of the 3 blast turns; landing in the sea drowns them
+  (state 2, dead 16 turns later), a hard landing (700) killed 4 of 12, the other 3 on land stood up again.
+  Lightning therefore kills well beyond its cell in practice.
+- No terrain height changes. One smoke puff from the ground fire every ~10 turns.
+- On a building (run 2, the cursor over red's warrior hut): bolt inside the footprint, hut burning (state 4) at
+  once with 6 ground fires 5/0x0A within 1-1.5 cells of its centre; nobody killed (people inside are not in the
+  cell list); stage 4 → 3 (−100 wood, a wood stock 9/1 with 700 appears) at +47 turns; back to state 1 (needs
+  wood, construction look) at +126 ("Burning building" above). On screen the roof burns down to the frame.
+- Red's answer to both strikes: its housed people came out after 18 turns and gathered round its shaman, in
+  front of the warrior hut; no counter-attack.
+- Range: 12 cells from the caster was refused (she walked 3 cells closer first), 9.6 was fine.
 
 ### Ground fire, ignited trees, and a burning building's flame [exe]
 One shared scenery object (class 5, type 0xA "fire" - `docs/unit_types`; a standing, opaque 4-frame upward
@@ -5855,6 +5992,18 @@ So `MAX_SPY_ATTACKS` is the number of sabotage raids (one spy each) a computer t
 discovery task's cadence (that task's own rhythm is not traced).
 
 #### Open questions
+- Lightning ("Lightning, from cast to corpse"): which units 0x517F10 lets through a building cell (exempt from
+  the bounce); the 0x511F70 special case - global 0x8922E8 is the level's prison building (registered by the
+  class-2 type-0x13 case of the unit-list switch, 0x4ECF9E): while one exists, a Lightning cast by any tribe but
+  the local player also kills the local player's shaman, wherever she is, if she is in person state 42
+  (probably held in that prison, not checked); never seen live.
+- Plans taken by idle braves ("Measured on level 1: a warrior hut built by 6 braves"): the hut-return branch
+  (+0x10 bit 0x40000, 0x4D9F00/0x43B2A0) and exactly which state changes reset the idle counter +0x87; why 4 of 6
+  builders were in the wood sub-state at once against the "half, rounded down" budget.
+- Training: the 2026-12-04 hut made 8 warriors 100 turns apart after the second, but the store rule ("Mana
+  flows into the building") needs at least 256-512 turns per batch; and 1 752 turns passed between the first two.
+  Live check: log the hut's `+0x96` cost, `+0x98` store, `+0x9C` bit 0x80 and its occupants every turn while 8
+  braves queue into a fresh warrior hut.
 - Followers page ("Followers page"): what turns the boat and balloon rows on (a per-tribe flag with no setter
   found); the vehicle rows' select commands and the right-click camera cycles; whether person states 11/12/14
   really add to the Selected row's count in play.
@@ -6778,6 +6927,11 @@ guards and the shaman alike - then match the scan's own "a fight controller to j
 So guards appearing to "take the hit" in practice is better read as "whoever the attacker's scan reaches first
 starts the fight, then everyone nearby piles into the same ring" - not a deliberate protection mechanic.
 
+Measured again on level 1 (2026-12-04, pop3-rev `docs/cheat.md` "Level 1 from save \"3\""): G is the only way
+to give it from the mouse side. Clicking the shaman with a warrior selected just selects her (no order), and so
+does Ctrl + click. Click one warrior then G: it went to state 10 sub 1 at once and walked to her; 8 warriors done
+one by one this way, all following her across a Land Bridge afterwards.
+
 ### Dismiss/clear all notifications [exe, unconfirmed]
 Two player commands write the same 6-byte notification-state area `0x89D167`-`0x89D16D` touches: one sets all
 six bytes to 0xFF, the other zeroes them back out (`0x89D168` is a DWORD, `+4` a WORD) - a clean "mark
@@ -6786,6 +6940,92 @@ Neither this session nor an earlier one found the literal keybind or button that
 each of the 6 individual bytes tracks beyond `0x89D167` itself (the "a fight involving you just started" signal
 documented above). Worth adding as a real action once the notification system itself is built - see TODO.md
 "Notifications".
+
+## Messages: icons and the message dialog [exe, measured]
+The level's messages (narrative, objectives, information, alerts) are icons in a column right of the side panel;
+a message with text opens as a modal dialog ("OK" box near the top of the view). This is the "information"
+bucket of "Notifications" above, now traced end to end. Addresses and records: `pop3-rev/docs/messages.md`;
+live check on the tutorial (frame-by-frame memory log of the icons, screen bursts).
+
+### Logic
+**Messages**: up to 32 at once. Each has a kind, a dialog text (optional), a zoom position (optional), a timeout
+in turns (0 = none) and flags. Kinds (tooltip texts 954-960):
+
+| Kind | Timeout (turns) | Max at once | Bounce k (/256) | Default dialog buttons |
+|---|---|---|---|---|
+| Narrative | none | 1 | 100 | OK |
+| Objective | none | 1 | 100 | OK |
+| Information | none | - | 100 | OK, Delete |
+| Spell Cast Alert | 500 | - | 64 | OK, Delete |
+| Battle Alert (3 variants) | 500 (one: 250) | 8 | 64 | OK, Delete |
+| Worship Alert | 500 | 8 | 100 | OK, Delete |
+| Return Zoom | 100 | - | 32 | - |
+
+Creating one when 32 exist, or the kind's maximum is reached, removes the oldest. Sound 0xE3 on creation.
+
+**From the level scripts** (ai-scripts.md "Messages"): `CREATE_MSG_NARRATIVE` / `_OBJECTIVE` / `_INFORMATION`
+(the operand picks the text through a fixed table), `CREATE_MSG_INFORMATION_ZOOM`, ignored while user input is
+disabled; then options on the message just created:
+
+| Option | Effect |
+|---|---|
+| `SET_MSG_TIMEOUT` | removed after N turns |
+| `SET_MSG_DELETE_ON_OK` | OK also removes the icon; no Delete button |
+| `SET_MSG_AUTO_OPEN_DLG` | the dialog opens by itself when the icon first lands (most story messages) |
+| `SET_MSG_OK_SAVE_EXIT_DLG` | buttons OK, Save, Exit |
+| `SET_MSG_RETURN_ON_OK`, `_DELETE_ON_RMB_ZOOM`, `_OPEN_DLG_ON_RMB_ZOOM`, `_CREATE_RETURN_MSG_ON_RMB_ZOOM`, `_OPEN_DLG_ON_RMB_DELETE`, `_ZOOM_ON_LMB_OPEN_DLG` | flags for the right/left-click behaviours; unused by the shipped levels, not read in detail |
+
+`OPEN_DIALOG` (unused in the shipped levels) opens a plain OK dialog with no icon. The game's own messages (the
+advisor tips, the alerts) use the same system.
+
+**Icons, clicks** (from the tooltips; the click code is not read line by line): left click on a message with
+text opens its dialog; right click zooms to its position (objective, information, alerts; Return Zoom brings the
+camera back); Shift + right click deletes it.
+
+**The dialog** (`open_message_dialog`, by type):
+```text
+buttons: OK only (narrative, or DELETE_ON_OK) | OK, Delete (information, alerts) | OK, Save, Exit (the option)
+while it is open or opening: the game turn is not run (single-player also pauses), input goes only to the dialog
+OK      close, unpause, remove the icon if DELETE_ON_OK
+Delete  close, unpause, remove the icon
+Save    quick save (single-player), a one-line result message, the dialog stays
+Exit    close, then the pause menu (as Esc)
+any button: sound 0x6A; a click on the dialog's own icon = OK; Return dismisses it (live)
+```
+
+**Icon physics** (per rendered frame; y and speeds in 1/65536 of the screen height, so 1 line at 480 = 136.5):
+```text
+order: oldest at the bottom of the screen, each newer one rests on the one before (the stack grows upwards)
+new icon: y = 0 (top), v = 1092 + random(0..546) downwards
+each frame: y += v;  if y >= floor (the top of the icon below, or the screen bottom):
+                         y = floor; touched
+                         if v > 1365: v = -(v * k >> 8)  (bounce, sound 0xE4); if the icon below is itself
+                                      still moving, the speed goes to it instead and this one stops
+                         else: rest
+            an icon going up into the one above passes its speed up the same way
+            v += 1365   (gravity: 10 lines per frame², about 0.02 of the screen height)
+the dialog of an auto-open message starts growing at the first touch, while the icon still bounces
+removing an icon re-sorts the stack; the ones above fall with the same rule
+```
+Bounce as a function of the impact speed V (exact, integer maths): if V <= 1365 it rests; else
+`U = floor(V*k/256) - 1365` (upward speed), peak `H = n*U - 1365*n(n-1)/2` after `n = floor(U/1365) + 1` frames,
+back down after `ceil(2U/1365) + 1` frames at `V' = (ceil(2U/1365)) * 1365 - U`, repeat. Approximately
+`V' = (k/256) V - 683`. A new icon hits its floor at 78-98 lines per frame after 8-10 frames.
+Measured (tutorial, ~35 fps): 1399 start, +1365 per frame, impact 13684 after 10 frames, bounce -3980, second
+touch 4210 -> -279, rest at the bottom: every frame equal to this rule. At 480 lines a narrative icon bounces
+about 57 px then 2 px; an alert about 20 px; a Return Zoom icon barely lifts.
+
+### Original look (specific to the original)
+- **Icons**: a column at x = 0.156 x screen width (right after the 100 px panel at 640), 32 x 25 px at 640x480,
+  one sprite per kind (narrative: a book, information: an "i"), tooltips 954-960.
+- **Dialog layout** (from the dialog font's letter "A", width `aw`, height `ah`): text wrapped, lines left-aligned,
+  one `ah` apart; button height `1.375 ah`, width = label + 2 button heights, gap `3 aw`, padding `1.5 aw`; box =
+  the wider of the text and the button row plus padding, height = text + button + 5 paddings, both rounded up to
+  whole frame tiles; centred horizontally in the 3D view, top at 1/32 of the view's height; buttons `0.75 ah` above
+  the bottom, a single one under the text's left edge, two or three spread across the text width.
+- **Drawing**: the same see-through info-window frame as the Encyclopaedia, body text in the same pale yellow,
+  gold buttons (hover and pressed states) with centred labels. Opening from an icon: the empty frame grows from the
+  icon's rect to the box in fps/5 frames (4..16, about 0.2 s); OK/Delete shrink it back into the icon.
 
 ## Build panel building buttons [exe, screenshot]
 The Build tab (panel 3, page rect x 0, y 204, 100 x 277 in 640x480 units, the same as the Spells page) holds 9
@@ -7491,6 +7731,12 @@ were read every turn (raw logs and method: pop3-rev `docs/cheat.md` "Level 1 AI 
 - For comparison, blue (human) in run 1: 4 braves sent into a new warrior hut together came out as warriors one at
   a time, exactly 100 turns apart (turns 16 169, 16 269, 16 369, 16 469). One live answer to "Training
   buildings"' open "one at a time vs five together" question: one at a time, at least for a fresh hut.
+- Again on 2026-12-04 (blue, 8 braves sent into a fresh warrior hut one by one, `mesurements/train_level1.log`):
+  warriors out at turns 11 077, then 12 829, 12 929, 13 029, 13 129, 13 229, 13 329, 13 425 - 100 turns apart
+  after the second, but 1 752 turns between the first two (not explained; the hut's own mana store refilling is
+  the likely cause, "Training buildings"). Each time the brave's record went and a warrior record appeared on the
+  same turn, often under another thing id. Housed braves could not be sent: clicking the house, or the occupant
+  icons over it, gives no order.
 
 **The bridge alone triggers nothing offensive.**
 - Red's land-connection check (`$50` in ai-scripts.md's worked example) is confirmed: after the first Land Bridge
@@ -7634,7 +7880,177 @@ differences above; same-recording pairs correlate 0.95-0.99 with `Soundd2` (down
 The same exe also contains EA-XA ADPCM (`0x57A2D0` -> `0x57D870` mono / `0x57D9F0` stereo), used only by the
 `FMV\*.tgq` movies, not by any sound bank.
 
+## Front-end menus [exe, measured]
+The original's menus (main menu, options, load/save, the in-level pause menu, the star-map menu, multiplayer) are
+one data-driven page system. Two halves below: the navigation logic, which a reimplementation needs whatever it
+looks like, and the original's look, which only matters for an "original look" mode. Addresses, record layouts
+and the full item list: `pop3-rev/docs/frontend-navigation.md` and `frontend-rendering.md`; live check on the
+French install (page ids read from memory on each screen, highlight, shadow and cursor captured).
+
+### Navigation logic
+**Pages and widgets.** 22 static pages. A page is a list of widgets plus a "back" action (run by Esc and by the
+page's Back button), a remembered keyboard focus and a list-box focus. Widgets are of 13 kinds: page hooks
+(on-enter, per-frame layout), static label, computed text, go-to-page button, action button, list box,
+multi-column table, value selector (screen resolution, device), text box, cycle (a list of values), toggle
+(off/on), number spinner, slider (0..1). A widget is placed by fractions of the screen (x from an anchor: left,
+centre or right; y of 480 lines) and carries a text number (`langNN.dat`), a size (small or large font) and its
+callbacks. Hidden widgets are skipped by drawing, clicks and focus. Settings apply at once: each control's getter
+runs on page entry, its setter on every change; there is no OK/Cancel on the options page.
+
+**The tree** (text numbers in the analysis docs; English names):
+```text
+start-up: splash page (5 s, or any key/click skips) -> main menu
+main menu (rows from y 140, every 30 lines):
+  New Game        first run (tutorial never offered): "play the Tutorial?" Yes = Tutorial, No = campaign;
+                  otherwise: intro movie (per language) -> star map (solar system)
+  Tutorial        loads and plays the tutorial level
+  Load Game       -> load page
+  Multiplayer     -> choose service -> sessions / address book / IP / modem / serial pages -> lobby
+  Options         -> options page
+  Rolling Demo    plays a recorded game (attract mode)
+  Credits         the credits roll (a separate screen, not a page)
+  Coming Soon     plays the trailer movie
+  Quit            -> "Quit?" Yes / No
+  (bottom left: the version string)
+options: tabs Game / Sound / Graphics along the bottom, "Direct3D Options" above them on the Graphics tab only
+  Game:      Tooltips (Expanded / Scrolling), Rotation (Cursor / Control Cursor), Flip Rotation, Stay Selected,
+             Autocast Spell
+  Sound:     Sound on/off + volume slider, Music on/off + volume slider, Sound quality (High/Low)
+  Graphics:  Screen Resolution, Sky, Footsteps, Landscape Detail, Quick Defaults (Low/Medium/High),
+             + Gamma Correction slider when the device supports it
+  Direct3D:  Device Selection, Filtering (Off / Bilinear)
+  the active tab's button is replaced by a same-text label; visible controls are re-stacked from y 140, every
+  30 lines; never shown in this build: Turns Per Second (5..20, the game's turns_per_sec), Reduce Screen,
+  Colour Palette, Sky Detail, Anti-Aliasing
+load page: the save list (click selects, double-click loads), Load, Back
+save page: the slot list; picking one edits its name (31 characters), Enter saves; OK, Cancel, Back
+in-level pause menu (Esc in a level; an overlay, the level is paused in single-player):
+  Continue Game, Load Game, Save Game, Options, Restart Level (confirm), Quit Level (confirm), Quit Game
+  (confirm); Load, Save, Restart and Quit Level only on campaign levels 1-25 and 28-30 in single-player,
+  otherwise only Continue, Options, Quit Game (the tutorial gets the short menu); Esc = Continue
+star-map menu (Esc on the solar system): Continue Game, Load Game, Save Game, Quit Game
+```
+Back actions: most pages go back to the main menu, or to the pause menu / star-map menu when one of those opened
+them. Esc on the main menu has no visible effect on a fresh start (live).
+
+**Input.**
+```text
+keyboard (any time, mouse mode off):
+  Up / Down    previous / next focusable widget, wrapping (focusable: buttons, selectors, text boxes, spinners,
+               sliders, and cycles/toggles unless disabled; never labels or lists)
+  Tab          cycles the focus through the page's list boxes (first, second, ..., none); while a list has it,
+               Up / Down move its selection (wrapping, scrolling to keep it visible)
+  Enter        activate; Left / Right = step back / forward (cycle, selector, spinner; slider -/+ 1/16)
+  Esc          the page's back action (first ends a text edit if one is open)
+mouse (only in "mouse mode", entered by any mouse movement, left by any navigation key):
+  left click on a hovered widget = activate, right click = step back (a cycle goes backwards)
+  list: click a row = select it, double-click = its action (e.g. load); arrows scroll one row
+  slider: drag the knob (value = (mouse x - track x - knob/2) / (track - knob)), click the track = 1/16 step
+hover never moves the keyboard focus; the highlight follows whichever mode is active
+activation by kind: go-to-page switches page; action runs; cycle +1 (Enter, Right, left click) or -1 (Left,
+  right click), wrapping; toggle flips on any of them; spinner +/-1 between its min and max, wrapping
+attract mode: 3 minutes without mouse input on the main menu or the Quit page starts the Rolling Demo
+```
+A page keeps its focused item between visits. No sound is played by any of this (only the multiplayer lobby's
+"player joined" sound exists in the front end).
+
+### Original look (rendering, specific to the original)
+- **Screen**: 640x480, 8-bit palette. Per frame, back to front: the static background image, list and edit boxes
+  and slider tracks, the text shadows, the logo's shadow, the cursor glow, the texts, the logo (centred at x, its
+  centre at y 60). No animation of the background, no transition between pages (live: the new page is there 250
+  ms after the click).
+- **Background sets** (`data/fenew`): an image, a palette, a 64-level brightness table (row 32 = unchanged, 0 about
+  38 %, 63 about 228 %) and a 50 % blend table. Set 1 for the start-up splash, set 0 for the menus.
+- **Fonts**: one sprite file per state and size (33 and 20 lines; WE/EE/RU code pages, system bitmap fonts for
+  Chinese/Japanese): idle text dark olive, **highlighted** near white fading to pale khaki, plain labels
+  orange-gold, titles flat gold, plus a blurred shadow set; a small 15-line one-colour font for small print. Glyph
+  = character - 0x20, no spacing between glyphs. Cycles and toggles read "Label : <Value>" as one text; toggles
+  show Yes/No, On/Off or High/Low.
+- **Highlight**: the hovered item (mouse mode) or the focused item (keyboard mode) is drawn in the highlighted
+  font; nothing else changes (no glow, no pulse). The active options tab is a gold label.
+- **Shadows lit by the cursor**: every glyph's shadow is drawn darkening the background at the glyph position
+  pushed away from a light point by 1/32 of the distance, per axis:
+  `shadow = glyph - ((light - glyph_centre) >> 5)`. The light is the mouse (mouse mode) or the focused item's
+  centre (keyboard mode). Live: cursor far left, shadows +7..+10 px; far right, -8..-11 px; 372 px above, +11 px
+  down. The hovered item shows no shadow only because the cursor sits on it. The logo's shadow does the same.
+- **Cursor**: a gold arrow (hardware pointer) plus a 128x128 spark glow drawn under the text, brightening the
+  background, 8 frames of 100 ms; both hidden in keyboard mode. The pause and star-map menus use the game's cursor.
+- **Boxes**: 16x16 tiles in a whole-tile 9-slice, see-through (50 % blend). Slider: a 308x19 see-through track and
+  a 23x22 knob (highlighted when hovered or focused, 1 px down-right while dragged); in-game sliders opaque.
+- **In the pause and star-map menus** the same pages are drawn over the 3D view; their text brightness pulses.
+- **Music**: the menu drone (sound.md "Music"); stopped by the movies.
+
+## Encyclopaedia [exe]
+The in-level help window (the book button at the bottom of the side panel, F1, and the panel's "?" mode): a small
+hypertext browser over the paused level. Details and addresses: `pop3-rev/docs/encyclopedia.md`; the layout
+was checked against one screenshot (topic 5), the pause live by the player (single-player only).
+
+### Logic
+**Topics are language texts**: topic N is text 983 + N, N = 0..87. Markup inside the texts:
+```text
+<t>title</t>   <r> line break   <b>emphasis</b>   <a N>link to topic N</a>   <i N> inline picture N (21 icons:
+wood, occupants, a 12-step rating bar...)
+```
+(The Command List text ends with `<a/>` instead of `</a>` in every language: a link that runs to the text's end.)
+
+**Topics**: 0 Main Menu (links to 63 Control Panel, 2 World, 12 Buildings, 22 Spells, 39 Followers, 46
+Commands); 1 the welcome page; 2-11 the world (trees, water, reincarnation site, stone head, vault, totem,
+wildmen, boats, balloons); 12-21 buildings; 22-38 and 59-62 spells; 39-45 followers; 46-58 commands; 63-73 the
+control panel and its parts; 74 the "not discovered yet" page; 75-76 mana and the charge rate; 77-87 the Forge
+World panel.
+
+**Discovery gating** (per topic): spells need the spell available to the local player; buildings, the trained
+followers, boats/balloons and the vehicle/sabotage commands need the matching building type to be buildable by the
+local tribe (warrior page: the warrior hut, sabotage: the spy hut, enter boat: the boat house); the rest is always
+open. A locked link is drawn in its own colour and still clickable, but opens topic 74 instead.
+
+**Opening** (toggle; refused while the pause menu is open):
+```text
+topic = the panel widget under the pointer -> its help page (1046-1056)
+     else the thing under the pointer: person -> its type's page, building -> its type's page (building types
+          without one fall back to the Hut), boat / balloon, tree -> Trees, obelisk / stone head / totem
+     else the cell under the pointer: the reincarnation site's area -> its page, water -> Water
+     else the last topic viewed (a new game starts at topic 1)
+single-player: the game pauses while it is open (player-confirmed live; not in multiplayer)
+```
+**Navigation**: a click on a link (the right box first, then the menu box) pushes the current topic on the
+history and shows the new one, scrolled to the top. Buttons: Back, Forward, Home (topic 1, not the menu), Close.
+History: 64 topics, browser-like (a new link drops the forward part; full, it drops the oldest). Scroll bar:
+arrows move 7 px, the thumb drags; thumb length = track x box height / text height. Sound 0x6A on every topic
+change.
+
+### Original look (specific to the original)
+- **Window**: the screen right of the side panel minus a margin of 1/14 of that width (1/28 when it is 400 px or
+  less) on every side, snapped to whole frame tiles, split in half both ways: top-left the main menu (topic 0,
+  never scrolls), bottom-left a picture, right (full height) the topic with its scroll bar. Frames: the in-game
+  info-window frame, tiled and see-through over the 3D view. The 4 buttons in a column between the boxes.
+- **Text**: the in-game body font; hovered links in another font; titles large gold capitals; colours: body pale
+  yellow, links green, emphasis yellow, locked links their own colour (four UI palette entries).
+- **Picture by topic**: followers: the animated person in the player's colour; buildings, boats, balloons,
+  scenery: the 3D model turning one revolution per 64 counts of a game counter (not identified; 5.3 s if it
+  counts turns); Trees: one of 6 tree models at random per visit;
+  the reincarnation site: its ring of 8 stones; spells and Forge World tools: the spell's panel icon; commands,
+  panel topics and menus: nothing.
+
 ## Impact on our specs
+- spells.md "Lightning" / `game_core` `EffectKind::Lightning` ("Lightning, from cast to corpse"): ours kills the
+  target cell's people outright on the effect's first turn. The original sets life 0 and person state 44, the
+  companion simple blast (radius 5 cells, push 140, up 98, 3 turns) throws the bodies, and they die 17 turns
+  later (state 3) wherever they are, a body still in the air included; state 44 skips the life step, so no
+  drowning on a sea landing. Draw: one turn carbonized (VSTART 97), then tumbling (VSTART 19) with a smoke puff
+  and a small flame left each turn. Kill cell, fire and blast are at the target point even when the drawn bolt
+  falls short. combat.md's "no healing after surviving a lightning hit" has no original counterpart: nobody
+  survives state 44.
+  The bodies (and the living within 5 cells, thrown as Blast's victims) go straight away from the target point
+  and bounce off a building's side (the velocity component across the cell edge reversed, any height). The
+  drawn bolt: 3 cells short of the target towards the caster, 1024 over the ground there, unless the cast was
+  on a person; the strands slant from it down to the target.
+- buildings.md "Blueprint" ("A site needs at least one assigned brave ... none: it just waits"): in the original
+  an idle brave (person state 19 for 256 turns, then every 128) joins the first plan of its tribe within 16
+  cells (computer: 48) that has fewer workers than its type's maximum and is not yet built; housed people never
+  do. In our ticks: 256 / 128 turns = 256 / 128 ticks. Also measured: levelling one jump
+  per ~25 turns per brave sets a footprint cell straight to the target height; a delivered load goes straight
+  into the stock (stage per the formula); the builders leave 79 turns after completion.
 - terrain-textures.md / `terrain_texture::looks_like_sea` (`VISUAL_SEA_HEIGHT` 4) and `game_core::unit::is_sea`
   ("Sea, shore and land"): the original has no height threshold. A point is sea when it and its 8 neighbours are
   all at 0, the cell shape comes from its 4 corners' sea bits, and both the water drawing and the simulation
@@ -8081,6 +8497,21 @@ The same exe also contains EA-XA ADPCM (`0x57A2D0` -> `0x57D870` mono / `0x57D9F
   models, tower discs, frictionless drag spin, right click to jump in, 0.75 s transition). Ours has neither.
   "Minimap and planet view". units.md's spy note ("the original's minimap alone shows other tribes its real
   colour") awaits our minimap.
+- ui-and-editor.md "Main menu" (`menu.rs`): ours is our own menu (New game, Sandbox, Quit; pause: Resume, Game
+  speed, Dev mode, Shortcuts, Main menu). The original's tree, options and pause menu are in "Front-end menus":
+  its pause menu has Load, Save, Options, Restart Level, Quit Level and Quit Game, shortened outside campaign
+  levels 1-25 and 28-30; the original keeps keyboard focus and mouse hover apart (ours: both move one highlight),
+  wraps Up/Down, uses Left/Right and right click to step values back, and runs a demo after 3 idle minutes.
+- sound.md "Playback in the client" (`audio_cues.rs`, the menu click `0x6A`): the original's front-end menus play
+  no sound at all; 0x6A is the Encyclopaedia's topic change and the message dialog's buttons.
+- ui-and-editor.md "Notifications": the information/narrative/objective bucket is now traced end to end
+  ("Messages: icons and the message dialog"): slots, kinds, script flags, the dialog, the falling and bouncing
+  icons. Ours: none.
+- ai-scripts.md "Messages" / `ai_script.rs` (`CREATE_MSG_*`, `SET_MSG_*`, `OPEN_DIALOG` are no-ops today): each
+  maps to a slot flag listed in "Messages"; the dialog skips game turns while it is open, so a scripted message
+  freezes the level, timers included, until OK.
+- shortcuts.md F1 "encyclopedia" and the panel's "?" mode: no Encyclopaedia exists in ours; "Encyclopaedia" has
+  the topics, gating, context topic, history and layout. It pauses single-player.
 
 ## Open questions
 - Object face shading ("Object face shading"): `facs` bytes 56..57 (read by no model renderer); what 0x897987
@@ -8108,30 +8539,34 @@ The same exe also contains EA-XA ADPCM (`0x57A2D0` -> `0x57D870` mono / `0x57D9F
   of the three activity percentages is stored, and its readers are not traced.
 - What "busy" means (unit+0xE bit 7, unit+0xA7), and the preacher's extra check.
 - Spell order and share inside the distribution loop.
-- Mana bar (HUD): what global byte `0x89D161` (scales `advisor_eta`, "The mana bar (HUD)") actually tracks -
-  looked like a game-speed setting, not confirmed; what tribe index `0x759E9C` is compared against for the
-  bar's flat-colour flash, and `0x89798B`'s own role versus the training bar's documented blink byte `0x897989`
-  (plausibly the same blink-timer family, two bytes apart, not confirmed); whether that flash and the debounced
-  "no training building needed funding" advisor message (0x41AB63) are the same "mana wasted" signal or two
-  independent ones.
-- Notifications: `0x44D7F0` is now read in full (10 categories - "Notifications" above); still open: whoever
-  reads the shared notification record it writes (`0x68B6A1`/`0x68C6xx`) and actually draws the reported falling/
-  stacking icon - not located; which level-script `DO` command(s) map to its categories 1 and 2, OR to the
-  watchtower scan's own type argument (the script interpreter's own opcode dispatch table wasn't read, so none
-  of these are pinned to a named PopScript command yet); whether category 1's "head"-chasing is really the
-  reported "preach" alert (unconfirmed guess) or something else (worship/trigger-head is the stronger reading of
-  the code itself); the generic text-banner slot array's own stacking/fall-in/dismissal visuals (0x683BB3); the
-  enemy-spell-cast alert's own TRIGGER (category 2's tribe-coloured-bar drawing is traced, but nothing was found
-  that calls it automatically when an enemy casts a spell - category 2 is only confirmed reached from the script
-  interpreter so far). **Resolved this session**: the guard-post/tower "spots a nearby enemy" scan is `0x40BD20`
-  ("Watchtower sentry scan and alarm") - it doesn't play a sound itself, it issues a rally/attack order whose
-  handler is the same `0x51A2A0` that edge-triggers `0x89D167`, confirming that byte as the tower alert's actual
-  trigger path. It is queued by the player's own **B** hotkey (shortcuts.md), not level-script content (an
-  earlier draft of this section wrongly called it script/cheat-only - corrected in "Watchtower sentry scan and
-  alarm" above after the player pointed out the alert also happens in multiplayer). Still open: exactly what UI
-  code reads `0x89D167`/`0x895DBB+8` to draw the icon and play a sound; where `tribe+0xc22` (the scan's own
-  building-TYPE argument) gets set to 4, since the B-key command's own args are both 0; and whether **Space**'s
-  "camera to the tower under attack" half reads that same state.
+- Mana bar (HUD): `0x89D161` (scales `advisor_eta`) is `turns_per_sec`, the setting behind the options page's
+  hidden "Turns Per Second" spinner (5..20, "Front-end menus"); still open: what tribe index `0x759E9C` is compared
+  against for the bar's flat-colour flash, and `0x89798B`'s own role versus the training bar's documented blink
+  byte `0x897989` (plausibly the same blink-timer family, two bytes apart, not confirmed); whether that flash and
+  the debounced "no training building needed funding" advisor message (0x41AB63) are the same "mana wasted" signal
+  or two independent ones.
+- Messages ("Messages: icons and the message dialog"): the exact click rules behind the unused `SET_MSG_*` RMB/LMB
+  flags; the icon sprite draw and the alerts' tribe-colour bar; which key maps Return to the dialog's OK.
+- Encyclopaedia: the button and scroll-bar sprite ids; the title font; the counter that turns the 3D pictures.
+- Front-end menus: what Esc on the main menu does when its two game flags are set (starts the last level?).
+- Notifications: `0x44D7F0` is now read in full (10 categories - "Notifications" above); still open: whoever reads
+  the shared notification record it writes (`0x68B6A1`/`0x68C6xx`) beyond `render_land_ui_1` (the falling/stacking
+  icons are the message slots, "Messages: icons and the message dialog"); which level-script `DO` command(s) map to
+  its categories 1 and 2, OR to the watchtower scan's own type argument (the script interpreter's own opcode
+  dispatch table wasn't read, so none of these are pinned to a named PopScript command yet); whether category 1's
+  "head"-chasing is really the reported "preach" alert (unconfirmed guess) or something else (worship/trigger-head
+  is the stronger reading of the code itself); the enemy-spell-cast alert's own TRIGGER (category 2's
+  tribe-coloured-bar drawing is traced, but nothing was found that calls it automatically when an enemy casts a
+  spell - category 2 is only confirmed reached from the script interpreter so far). **Resolved this session**: the
+  guard-post/tower "spots a nearby enemy" scan is `0x40BD20` ("Watchtower sentry scan and alarm") - it doesn't play
+  a sound itself, it issues a rally/attack order whose handler is the same `0x51A2A0` that edge-triggers
+  `0x89D167`, confirming that byte as the tower alert's actual trigger path. It is queued by the player's own **B**
+  hotkey (shortcuts.md), not level-script content (an earlier draft of this section wrongly called it
+  script/cheat-only - corrected in "Watchtower sentry scan and alarm" above after the player pointed out the alert
+  also happens in multiplayer). Still open: exactly what UI code reads `0x89D167`/`0x895DBB+8` to draw the icon and
+  play a sound; where `tribe+0xc22` (the scan's own building-TYPE argument) gets set to 4, since the B-key
+  command's own args are both 0; and whether **Space**'s "camera to the tower under attack" half reads that same
+  state.
 - Auto-attack: where the kinds' sprites are drawn (the record+6 offset could not be reproduced this session -
   unverified, not disproven), the firewarrior's own scan (0x51E9A0); the preacher's own scan (0x51E7B0) is now
   traced ("Command groups", "Preacher conversion") but what `0x51F030`'s two out-params/mode flag mean is not.
@@ -8301,6 +8736,14 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 |---|---|
 | 0x4ECAC0 | `init_tribe_struct`, "tribe_recount_and_mana_income": rebuilds unit lists, income |
 | 0x4A5590 / 0x4EC6F0 | `main_loop_outer` (command drain, AI, catch-up) / `main_loop_inner` (one turn) - "Order of work inside a turn" |
+| 0x4C21E0 | spell shot creation: shot destination/target, Lightning's 1536-short, +1024 destination |
+| 0x4E9BE0 | move a unit to a new position with building collision: push-out in 8-unit steps, bounce (reverse vel.x or vel.z) |
+| 0x4D9BD0 | per-person idle helper, every turn: join a plan (idle brave, 16/48 cells), computer auto-housing; idle counter +0x87 |
+| 0x43B3C0 | add a person to a plan's roster and give it the plan's order |
+| 0x49C720 | squared cell distance between two packed cells (wrapping) |
+| 0x511F70 | `process_lightning_bolt`, effect state 18: puts the target point's cell's people in person state 44 (life 0), spawns the strike 7/0x1E with the target point - "Lightning, from cast to corpse" |
+| 0x511AE0 | `lightning_strike`, effect state 30: at the target point (`+0x57`) burns a building, else trees, else a ground fire, and a simple blast (5 cells, 140/98); strands from its own position down to the target |
+| 0x4D3A80 | person state 44 per turn: sub-state +1; carbonized object at 2 (table 0x5A6F36); death (state 3) at 18 |
 | 0x5126A0 / 0x512700 | flatten effect: init (T, 15 turns, spread 5120) / per turn (Ghidra's `process_lightning`, a misnomer) - "Flatten (effect state 31)" |
 | 0x44DF40 / 0x44F980 | terrain recompute (sea bit = blend 0, cell shape via 0x5AA318, land-locked 0 raised to 1) / `is_land_at` (shape + 8 × 8 mask) - "Sea, shore and land" |
 | 0x4ED700 | per-unit class dispatch (11 classes, table 0x4ED7EC), run for every unit of the list 0x890324 (newest first), then the local list 0x890330 |
@@ -8645,6 +9088,20 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 Timing globals: turn counter 0x89D188 (u32), `turns_per_sec` 0x89D161 (u8, copied from the option at 0x98F712),
 `next_turn_time` 0x5CD92C, `step_ms` 0x5CD930 (83 in the exe image), `extra_turns` 0x895DAC (i8). Under Wine the
 exe is mapped at its image base 0x400000, so these addresses can be read as they are.
+
+### Front end, Encyclopaedia and messages [exe]
+Record layouts and every function: `pop3-rev/docs/frontend-navigation.md`, `frontend-rendering.md`,
+`encyclopedia.md`, `messages.md` and `functions.tsv` (feature_area `frontend`). Entry points:
+
+| Address | Function |
+|---|---|
+| 0x457A60 | `process_fenew`: the front-end mode (mode 7) frame |
+| 0x5D9C98 | page table (22 x 32 bytes), current page 0x749CD8 |
+| 0x45AE30 / 0x45A500 / 0x45B6E0 | page input (mouse), key handler, page draw |
+| 0x458060 | "open_pause_menu" (Esc in a level, page 16) |
+| 0x45DB60 / 0x45E730 / 0x45EA00 | Encyclopaedia toggle / frame / click |
+| 0x430BD0 / 0x431C40 | "create_message" / "message_icons_physics" |
+| 0x4AF440 / 0x4AF780 / 0x525650 | "open_message_dialog" / its click / its draw |
 
 ### Unit record [ghidra]
 - `unit_struct`, 0xB3 bytes. Pool of 2000 (`unit_array` 0x8E0428), two free lists split at index 640
