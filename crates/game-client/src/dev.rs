@@ -189,6 +189,16 @@ pub fn lightning_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -
     true
 }
 
+/// `RISE=totem:N`: totem `N` (`GameMap::totems`) rises out of the ground as a trigger's gift would wake it, then
+/// `ticks` run at once. False with no such totem.
+pub fn rise_demo(map: &mut game_core::map::GameMap, what: &str, ticks: u32) -> bool {
+    let Some(t) = what.strip_prefix("totem:").and_then(|n| n.parse::<usize>().ok()).and_then(|n| map.totems.get_mut(n)) else { return false };
+    t.dormant = false;
+    t.rising = Some(game_core::totem::Rise::of(t.kind));
+    map.run(game_core::time::Ticks::new(ticks));
+    true
+}
+
 /// `SWAMP=x,z` (cells): another tribe's swamp there, then `ticks` run at once (with `GAME_SPEED=0`, before its
 /// first kill check). False when `at` does not parse.
 pub fn swamp_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bool {
@@ -725,6 +735,10 @@ fn screenshot(
             let ticks = std::env::var("SWAMP_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
             swamp_demo(&mut map.0, &at, ticks);
         }
+        if let Ok(what) = std::env::var("RISE") {
+            let ticks = std::env::var("RISE_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+            rise_demo(&mut map.0, &what, ticks);
+        }
         if let Ok(at) = std::env::var("CONVERT") {
             let ticks = std::env::var("CONVERT_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
             convert_demo(&mut map.0, &at, ticks);
@@ -1032,6 +1046,17 @@ mod tests {
         let captured = map.units.iter().find(|u| u.owner == PLAYER && u.statuses.hypnotized.is_on()).unwrap();
         assert_eq!(captured.statuses.hypnotized_from, Some(PLAYER.next()));
         assert!(!hypnotism_demo(&mut map, "here", 0));
+    }
+
+    #[test]
+    fn rise_demo_buries_the_totem_and_runs_its_rise() {
+        let mut map = game_core::map::GameMap::sandbox_walk();
+        map.totems.push(game_core::totem::Totem::new(game_core::totem::TotemKind::StoneHead, (5000, 5000)));
+        let n = map.totems.len() - 1;
+        assert!(rise_demo(&mut map, &format!("totem:{n}"), 10));
+        assert_eq!(map.totems[n].rising.map(|r| r.depth), Some(600 - 30));
+        assert!(!rise_demo(&mut map, "totem:999", 0));
+        assert!(!rise_demo(&mut map, "head", 0));
     }
 
     #[test]
