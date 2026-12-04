@@ -1254,8 +1254,7 @@ The single biggest remaining system, and the one that turns this from a sandbox/
     (`ai_script.rs`). Still no-ops: every query that needs the marker table
     (`COUNT_PEOPLE_IN_MARKER`, `GET_HEIGHT_AT_POS`, `IS_SHAMAN_IN_AREA`, `NAV_CHECK`), `GET_SPELLS_CAST`/
     `GET_NUM_ONE_OFF_SPELLS` (no cumulative-casts counter exists yet), `SET_ATTACK_VARIABLE` (the wiki
-    itself only guesses at its meaning), `PARTIAL_BUILDING_COUNT` (toggles a count mode for
-    `INT_x_BUILDING_*` internal variables we don't model at all yet) and the many UI/human-watching
+    itself only guesses at its meaning) and the many UI/human-watching
     queries (`IS_PRISON_ON_LEVEL`'s own single use looked too uncertain to guess at - it has no
     `var_field` in its own spec table at all, unlike every other query).
 - [x] First real `DO` commands, end to end: `game_core::ai_script` (`load_tribe_scripts`,
@@ -1280,7 +1279,8 @@ The single biggest remaining system, and the one that turns this from a sandbox/
   "ends the level", not traced) and the timer trio (`SET_TIMER_GOING`/`REMOVE_TIMER`/
   `HAS_TIMER_REACHED_ZERO` -> `NativeAi::timer_end`; the UI countdown itself still isn't drawn anywhere).
   Every other `DO` command is still a no-op (see the query ones two items up). `ScriptEnv::int_var` backs
-  `INT_GAME_TURN`, `INT_MY_NUM_PEOPLE` and every `INT_ATTR_*` (round-tripped through `NativeAi`); any
+  `INT_GAME_TURN`, `INT_MY_NUM_PEOPLE`, the `INT_<c>_BUILDING_*`/`INT_<c>_PERSON_*` counts and every
+  `INT_ATTR_*` (round-tripped through `NativeAi`); any
   other internal variable reads back as its own numeric token id rather than 0 - a deliberate, safe
   default for the many purely identifier-like ones (`INT_WARRIOR`, `INT_TEMPLE`,
   `INT_NO_SPECIFIC_BUILDING`...), which is how `do_call` recovers "which model/unit kind was named"
@@ -1534,9 +1534,10 @@ The single biggest remaining system, and the one that turns this from a sandbox/
   - `PREACH_AT_MARKER`/`CONVERT_AT_MARKER`/`SEND_ALL_PEOPLE_TO_MARKER` (ai-scripts.md "People, buildings and
     orders"): the same underlying gap as `PUT_PERSON_IN_DT` above (the native engine never issues the shaman,
     or a whole tribe, a move/order at all) - not individually called out there before.
-  - `GET_HEAD_TRIGGER_COUNT`/`REMOVE_HEAD_AT_POS` (ai-scripts.md "Level events"): the query a script uses to
-    notice a stone head has fired (cpscr021 gates a message on this) and the command to sink one. Related to,
-    but more specific than, "Level scripting (triggers)"'s general trigger-semantics item above.
+  - `REMOVE_HEAD_AT_POS` (ai-scripts.md "Level events"): the command to sink a head (`GET_HEAD_TRIGGER_COUNT`
+    is done: the gifts left, `GameMap::head_triggers_left`). **For a spec session**: confirm in the exe that
+    `GET_HEAD_TRIGGER_COUNT` gives the activations left (ours, read from three levels' scripts) and that
+    `PARTIAL_BUILDING_COUNT` lasts one read.
   - Seven `STATE_*` toggles are parsed and stored (`crate::ai::state::bit_for`) but never read by the native
     engine's own logic, unlike `CONSTRUCT_BUILDING`/`TRAIN_PEOPLE`/`DEFEND`/`DEFEND_BASE`/`AUTO_ATTACK`:
     `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`, `POPULATE_DRUM_TOWER`, `PREACH`,

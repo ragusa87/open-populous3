@@ -689,7 +689,11 @@ confirmed as task 24").
 - `PUT_PERSON_IN_DT model x z` puts a follower of that model in the tower at x z.
 - `SET_BUILDING_DIRECTION d` sets the facing of new buildings, random otherwise (?).
 - `IS_BUILDING_NEAR model x z team radius $v` and `IS_PRISON_ON_LEVEL $v`.
-- `PARTIAL_BUILDING_COUNT`: the `INT_x_BUILDING_*` counts then include unfinished and damaged buildings.
+- `PARTIAL_BUILDING_COUNT`: the `INT_x_BUILDING_*` counts then include unfinished and damaged buildings. Ours: for
+  the next read only [guess: every use reads right after its own `PARTIAL_BUILDING_COUNT`]. The counts
+  (`INT_<c>_BUILDING_*`, 1066 + 16 x block + type, and `INT_<c>_PERSON_*`, 1146 + 6 x block + type; block 0 this
+  player, then blue, red, yellow, green) read the map (`ai_script.rs` `building_count`, `person_count`): built
+  ones only otherwise, living people.
 - `KILL_TEAM_IN_AREA x z radius`: every follower and shaman in the area vanishes, with no death animation.
   `FIX_WILD_IN_AREA`, `CLEAR_STANDING_PEOPLE`, `DELETE_SMOKE_STUFF`, `MARVELLOUS_HOUSE_DEATH` and
   `SET_WOOD_COLLECTION_RADII` are unknown (?).
@@ -702,11 +706,14 @@ confirmed as task 24").
   - `REMOVE_PLAYER_THING team spell|building`.
   - Bloodlust, teleport and armageddon are only granted if the level can obtain them some other way.
 - `TRIGGER_THING marker` fires the trigger thing on the marker and everything linked to it (see objects.md).
-  `GET_HEAD_TRIGGER_COUNT x z $v` counts a head's activations, and `REMOVE_HEAD_AT_POS x z` sinks it. **Not
-  implemented**: both fall through `ScriptEnv::do_call`'s catch-all no-op - a script can't yet notice a stone
-  head firing (e.g. cpscr021, level 7's red/yellow, gates a one-shot information message on exactly this query)
-  or make one stop firing (TODO.md "Level scripting (triggers)" already tracks trigger semantics generally;
-  these two specific queries aren't broken out there yet).
+  `GET_HEAD_TRIGGER_COUNT x z $v` gives the activations left at the trigger on that point's cell (a totem's
+  `NumOccurences` less those given, a vault's 1 until it granted; 0 once gone), and `REMOVE_HEAD_AT_POS x z` sinks
+  it. Points as for messages: the centre of the cell, `((x & ~1) + 1) x 256` world units. "Left", not "given"
+  [ours, read from the scripts]: the 11 points cpscr057 (the tutorial), cpscr010 (level 1) and cpscr021 (level 7)
+  query each land on a totem's or vault's trigger, and every test reads as "this head is done" (`== 0` or
+  `< NumOccurences`) followed by what comes after its reward - the tutorial's last head on `== 0` wins the level,
+  level 1's vault on `< 1` tells of the warrior hut it gave, level 1's 4-gift totem on `< 4` comes after its first
+  gift. Ours: `GameMap::head_triggers_left`; `REMOVE_HEAD_AT_POS` not yet.
 - `TRIGGER_LEVEL_WON` and `TRIGGER_LEVEL_LOST` end the level.
 - Timer:
   - `SET_TIMER_GOING seconds` shows a countdown at the top right, starting one second short.
