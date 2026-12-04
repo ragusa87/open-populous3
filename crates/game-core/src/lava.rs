@@ -75,19 +75,19 @@ const ACC_FLAT: i32 = 8;
 /// for a cell already present at a tick's start: the initial seed disc (`flowing`) and `Mode::Static`'s fixed
 /// fissure (`effect`) both start at `MATURE_BLEND` with nothing to pour from; only an actual spread step (`grow`)
 /// sets it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CellArrival {
     pub born: Tick,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct FlowCell {
     pos: (i32, i32),
     blend: u8,
     arrival: Option<CellArrival>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Phase {
     Growing { accumulator: i32, left: Countdown },
     Fading { left: Countdown },
@@ -95,13 +95,13 @@ enum Phase {
     Done,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Mode {
     Static,
     Flowing(Phase),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Lava {
     cells: Vec<FlowCell>,
     mode: Mode,

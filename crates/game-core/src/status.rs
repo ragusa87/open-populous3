@@ -41,7 +41,7 @@ pub const BLOODLUST_HEALTH_SHIFT: u16 = 3;
 pub const GHOST_ARMY_MAX: u32 = 60;
 
 /// A status that runs out: the steps left, none when off.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Timed(u8);
 
 impl Timed {
@@ -68,7 +68,7 @@ impl Timed {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Statuses {
     /// Ends early on its own (`attack::go_attack`: attacking breaks it, walking does not — a guess, not traced,
     /// TODO.md), besides running out like Shield and Bloodlust.

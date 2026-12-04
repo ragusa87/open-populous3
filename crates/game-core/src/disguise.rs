@@ -11,7 +11,7 @@ pub const DISGUISE_DELAY: Ticks = Ticks::new(63);
 /// The countdown is 6 bits wide in the original: a longer delay from a file is clamped.
 const MAX_DELAY: Ticks = Ticks::new(63);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Disguise {
     pub apparent: TribeId,
     settling: Countdown,

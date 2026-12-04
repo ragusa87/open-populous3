@@ -16,7 +16,7 @@ use crate::unit::{Unit, UnitId};
 use std::collections::BTreeMap;
 
 /// What a coordinator's turn gives: whether its situation is over (it is removed this turn), and its events.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Step {
     pub finished: bool,
     pub events: Vec<WorldEvent>,
@@ -31,7 +31,7 @@ pub trait Coordinator: Sized {
 }
 
 /// A unit's link to its coordinator (`Action::link`), one variant per kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Link {
     Challenge(crate::challenge::ChallengeId),
     Melee(crate::melee::MeleeId),
@@ -40,7 +40,7 @@ pub enum Link {
 }
 
 /// Every coordinator, one registry per kind.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Coordinators {
     pub challenges: Registry<crate::challenge::Challenge>,
     pub melees: Registry<crate::melee::Melee>,
@@ -110,7 +110,7 @@ pub(crate) mod tests {
 
     /// A test coordinator: holds its units for `left` turns, hurting each by 1-3 (drawn) every turn when `hurt`, then
     /// ends, releasing them when `release`.
-    #[derive(Clone, Debug, PartialEq, Eq)]
+    #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     pub struct Gathering {
         pub left: Countdown,
         pub hurt: bool,

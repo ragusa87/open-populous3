@@ -28,7 +28,7 @@ const ARRIVED: i32 = 12;
 /// person per standing spot, so a second spy on the same building stands beside the first `[ours]`.
 const ARRIVED_BESIDE: i32 = 512;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Stage {
     Aim,
     /// The firebrand in hand.

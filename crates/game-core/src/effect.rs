@@ -10,7 +10,7 @@ use crate::terrain::Heightmap;
 use crate::time::{Countdown, Tick};
 use crate::unit::Unit;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Effect {
     /// The caster's tribe.
     pub owner: Owner,
@@ -22,7 +22,7 @@ pub struct Effect {
     pub kind: EffectKind,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EffectKind {
     SimpleBlast(crate::blast::SimpleBlast),
     /// A blast that also panics everyone it hits (`panicking_blast`): a fireball, Firestorm's or Volcano's.
@@ -78,7 +78,7 @@ pub enum EffectKind {
 }
 
 /// What hurts a unit, for its immunities (`hurts`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DamageKind {
     Blast,
     /// Kills whatever the health (`lightning`).
@@ -109,7 +109,7 @@ pub enum DamageKind {
     Fall,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TerrainChange {
     Raise { at: Cell, radius: i32, by: i32 },
     /// One turn of a flatten (`flatten::apply`).
@@ -222,7 +222,7 @@ impl Effect {
 
 /// How much the ground is trembling right now, and how far it reaches (`Effect::ground_shake`): `intensity` 0
 /// (still) to 1 (peak), `radius_cells` where it fades to nothing.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GroundShake {
     pub radius_cells: f32,
     pub intensity: f32,
@@ -263,7 +263,7 @@ pub(crate) mod tests {
 
     /// A test effect: on its rhythm, pushes up and hurts by 1 every unit within a cell; on its first turn it may
     /// spawn a copy of itself (that does not spawn).
-    #[derive(Clone, Debug, PartialEq, Eq)]
+    #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
     pub struct Probe {
         pub every: Every,
         pub spawn: bool,

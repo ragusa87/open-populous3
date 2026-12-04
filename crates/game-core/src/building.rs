@@ -11,7 +11,7 @@ use pop3_format::level::KIND_BUILDING;
 use pop3_format::Level;
 
 /// Building types by thing model, as numbered in the original's scripts (`M_BUILDING_*`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum BuildingKind {
     /// Villager hut, size 1-3 (models 1-3).
     Hut { size: u8 },
@@ -36,7 +36,7 @@ pub enum BuildingKind {
 
 /// A building's footprint in its own frame (facing 0), world units: half size and centre shift
 /// along x and z. Measured from the original objects; a boat hut's jetty is left out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Footprint {
     pub half: (i32, i32),
     pub offset: (i32, i32),
@@ -179,7 +179,7 @@ impl BuildingKind {
 }
 
 /// Where a building is in its life, worked out from its state (`Building::stage`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Stage {
     /// Placed, footprint not flat yet: drawn as a mark on the ground, can be cancelled.
     Blueprint,
@@ -200,7 +200,7 @@ pub const MIN_GROUND: u16 = 64;
 /// A building's stable id (`GameMap::new_id_of`).
 pub type BuildingId = Id<Building>;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Building {
     /// Given by `GameMap::add_building`, never twice on a map (0 until then).
     pub id: BuildingId,
@@ -269,7 +269,7 @@ pub struct Building {
 }
 
 /// What a vault of knowledge teaches the tribe praying at it, from the level.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Reward {
     /// A spell, known from now on.
     Spell(SpellKind),

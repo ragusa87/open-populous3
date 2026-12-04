@@ -37,7 +37,7 @@ pub const INLAND_SEARCH_CELLS: i32 = 2;
 /// How far inside that cell it stops, world units (ours: the original stops once on land).
 pub const INLAND_STEP_IN: i32 = 64;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Convert {
     /// Turns left to the next try.
     next: Countdown,

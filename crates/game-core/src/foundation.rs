@@ -39,7 +39,7 @@ pub const SINK_TICKS: Ticks = Ticks::new(80);
 
 /// A building on its way out from its own foundation check, never from combat or fire (`crate::wreck`,
 /// `crate::fire`) at the same time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Collapse {
     /// Too-steep ground: shatters into debris and blows up (the ordinary explosion visual), removed
     /// the tick after this is set - one tick where it is still here for the client to catch it.

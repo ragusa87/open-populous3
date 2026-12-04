@@ -7,7 +7,7 @@ use crate::terrain::{DirtyRect, Heightmap};
 
 pub type Cell = (i32, i32);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Spell {
     LandBridge { from: Cell, to: Cell },
     /// Level the ground around the point `at` (world units) to its height (`flatten`); `cast`: the editor's instant

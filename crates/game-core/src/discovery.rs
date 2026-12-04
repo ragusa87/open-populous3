@@ -28,7 +28,7 @@ pub fn flight(reward: Reward) -> Option<Ticks> {
 }
 
 /// A reward granted to a human tribe, not landed yet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Discovery {
     pub owner: TribeId,
     pub reward: Reward,

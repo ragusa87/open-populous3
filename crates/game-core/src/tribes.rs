@@ -22,7 +22,7 @@ use std::fmt;
 
 /// One of the four tribes a match can have (`pop3_format::header::TRIBES`): blue is always the human
 /// player in the original campaign (ai-scripts.md "Each computer tribe... Blue is the human player").
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TribeId {
     Blue,
     Red,
@@ -79,7 +79,7 @@ impl fmt::Display for TribeId {
 /// Whoever owns a unit: one of the four tribes, or nobody (a neutral wild person — the only thing in
 /// the simulation that isn't tribe-owned). See the module doc for why `Unit::owner` needs this and
 /// nothing else does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Owner {
     Tribe(TribeId),
     Wild,
@@ -131,7 +131,7 @@ impl PartialEq<Owner> for TribeId {
 /// One tribe's standing membership in the match: always present once `Tribes` is built (TODO.md
 /// "Tribes" — `defeated` isn't modelled here yet, `GameMap::tribe_wiped_out` derives it from live
 /// state instead).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Tribe {
     pub id: TribeId,
     /// Computer-controlled, loaded once from the level (`Tribes::with_ai_scripts`) and never
@@ -140,7 +140,7 @@ pub struct Tribe {
 }
 
 /// The tribes actually in this match (by owner) and their starting alliances.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Tribes {
     present: Vec<Tribe>,
     allies: [u8; TRIBES],

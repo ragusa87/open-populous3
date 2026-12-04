@@ -37,7 +37,7 @@ pub const RAID_EVERY: Ticks = Ticks::new(64);
 /// At most this many successful building raids over its life [exe].
 pub const MAX_RAIDS: u8 = 3;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Swarm {
     /// Its own current position, wandering; `Effect.x/z` (its "home") never moves.
     x: u16,

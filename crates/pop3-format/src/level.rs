@@ -81,7 +81,7 @@ impl From<std::io::Error> for LevelError {
 }
 
 /// What a discovery thing grants and for how long (general model 2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Availability {
     Permanent,
     ThisLevel,

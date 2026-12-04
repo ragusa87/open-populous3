@@ -117,7 +117,7 @@ pub const FIGHT_DAMAGE_DIVISOR: u16 = 4;
 
 /// An Angel of Death's own flight: never through the generic `Motion`/physics (no gravity, no touchdown — it
 /// never lands).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Flight {
     pub heading: Angle,
     pub height: i32,
@@ -206,7 +206,7 @@ pub fn carry_turn(victim: UnitId) -> i32 {
 
 /// An Angel of Death's own state (`Unit::angel`): its flight, the kills it has made and how long it has left to
 /// live (`balance::Angels`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Angel {
     pub flight: Flight,
     pub kills: u8,
@@ -226,7 +226,7 @@ impl Angel {
 
 /// The spell's own cast sequence: the meteor falling, invisible throughout. A one-shot controller, not a
 /// standing effect — `FALL_TICKS` long, firing everything on its last turn.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Cast {
     turn: u32,
 }
@@ -252,7 +252,7 @@ impl Cast {
 }
 
 /// One ground shockwave, rippling outward from `at` for `RIPPLE_TICKS`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Shockwave {
     turn: u32,
 }

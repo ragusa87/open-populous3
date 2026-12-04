@@ -9,13 +9,13 @@ use crate::time::{Tick, Ticks};
 use crate::tribes::TribeId;
 use std::collections::BTreeMap;
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct Turn {
     /// Players done with this tick, each with its commands.
     closed: Vec<(TribeId, Vec<Command>)>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Schedule {
     local: TribeId,
     /// Every player of the game, sorted.

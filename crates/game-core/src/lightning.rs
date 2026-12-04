@@ -17,7 +17,7 @@ pub const KILLS: usize = 7;
 /// How long the bolt is seen (a guess: the original's component length is not traced).
 pub const STRIKE_TICKS: Ticks = Ticks::new(12);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Strike {
     /// Whether it has struck (its first turn).
     struck: bool,

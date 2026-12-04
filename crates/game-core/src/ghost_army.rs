@@ -34,7 +34,7 @@ pub const CAST_TICKS: Ticks = Ticks::new(5);
 /// Each new ghost lands independently jittered up to this many world units per axis from the cast point.
 pub const SCATTER: i32 = 256;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Cast {
     turn: u32,
 }

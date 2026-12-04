@@ -1,6 +1,6 @@
 //! Hit points of a unit (later vehicles, buildings): an integer count up to a maximum.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Health {
     current: u16,
     max: u16,

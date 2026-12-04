@@ -44,7 +44,7 @@ pub const THROW_UP: i16 = 110;
 pub const HOP: i16 = 36;
 
 /// One firebolt in flight.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Firebolt {
     pub owner: Owner,
     pub thrower: UnitId,

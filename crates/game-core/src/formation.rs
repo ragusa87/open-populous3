@@ -43,7 +43,7 @@ pub const SLOT_SPACING: i32 = (WORLD_UNITS_PER_CELL / crate::slots::PER_CELL as 
 
 /// A group of the player's units walking to one point together, spaced into a slot grid around it that slowly
 /// turns (docs/specs/coordinators.md "The original's internal models" 1).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Formation {
     pub owner: TribeId,
     /// The order's own target, where the formation is seeded and stays for its life: the original's controller

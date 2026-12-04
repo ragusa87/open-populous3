@@ -9,7 +9,7 @@ use crate::unit::{Action, Unit, UnitId, UnitKind};
 use crate::tribes::TribeId;
 
 /// What a unit is doing, as the Stats tab rows group it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum State {
     Idle,
     Housed,
@@ -34,7 +34,7 @@ fn kind_index(kind: UnitKind) -> Option<usize> {
 }
 
 /// Units per kind, in `KINDS` order.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Counts(pub [u16; 5]);
 
 impl Counts {
@@ -54,7 +54,7 @@ impl Counts {
 }
 
 /// A tribe's units per `State` and kind.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Headcount {
     rows: [Counts; 5],
 }
@@ -84,7 +84,7 @@ pub const MAX_POPULATION: u16 = 200;
 pub const BASE_POPULATION: u16 = 6;
 
 /// A tribe's population and its built huts per size.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Housing {
     pub huts: [u16; 3],
     pub population: u16,

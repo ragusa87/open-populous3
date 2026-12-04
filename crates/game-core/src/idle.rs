@@ -18,7 +18,7 @@ const SHUFFLE_SPAN: u32 = 28;
 /// A shuffle turns 135° (768 of 2048), 3 eighths of a turn: + when its hold is odd, - when even ("Bored poses").
 const SHUFFLE_TURN: u8 = 3;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Fidget {
     /// Turn on the spot (`turned`) and stand still until `hold` ends.
     Shuffle { hold: Ticks },

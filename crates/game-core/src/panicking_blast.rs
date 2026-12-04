@@ -22,7 +22,7 @@ use crate::tribes::Owner;
 /// (pop3-rev-analysis.md "Firestorm fireballs", TODO.md).
 pub const VISUAL_TICKS: Ticks = Ticks::secs(1);
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PanickingBlast {
     /// Turns done.
     turn: u8,

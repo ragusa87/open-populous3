@@ -32,7 +32,7 @@ const BURN_DRAIN: u16 = 4;
 /// No tree this close (cells) to a reincarnation site: its stones and spawn ground stay clear.
 pub const SITE_CLEARANCE: i32 = 7;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Tree {
     /// World units, at a cell centre.
     pub x: u16,

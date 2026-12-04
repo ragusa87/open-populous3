@@ -53,7 +53,7 @@ const AI_BASE_RADIUS_GUESS: i32 = 10 * 512;
 /// says this is "normally `INT_M_SPELL_x_COST`", not a separate threshold to store. `frequency` is
 /// unknown (wiki: "?"); we read it as our own guess, a minimum tick gap between automatic casts from
 /// this slot.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct SpellEntry {
     pub spell: SpellKind,
     pub frequency: i32,
@@ -127,9 +127,10 @@ pub(crate) mod state {
 /// plus what this engine itself needs to remember between sweeps. Persistent the same way a script's
 /// own settings are ("States, attributes, marker entries and spell entries are persistent AI
 /// settings").
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct NativeAi {
     pub owner: TribeId,
+    #[serde(with = "serde_big_array::BigArray")]
     attrs: [i32; ATTR_COUNT],
     states: u32,
     /// `SET_DRUM_TOWER_POS`/`BUILD_DRUM_TOWER`: where this tribe's base is, read-only state from the
@@ -236,7 +237,7 @@ fn default_attrs() -> [i32; ATTR_COUNT] {
 }
 
 /// Whichever `DO ATTACK` command the script named as the target (ai-scripts.md "Attacks and spells").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum AttackGoal {
     /// The target tribe's shaman (`ATTACK_PERSON`: "in practice always the enemy shaman").
     Shaman,
@@ -253,7 +254,7 @@ pub(crate) enum AttackGoal {
 /// threshold is met. Damage dealt is only tracked for a `Shaman` target: the `Wear` event a building
 /// attack raises carries no attacker at all (`event.rs`), so there is nothing to attribute to one sortie
 /// over another there — a `Building` goal's sortie fights on regardless of `damage` (TODO.md).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Sortie {
     target: UnitId,
     fighters: Vec<UnitId>,

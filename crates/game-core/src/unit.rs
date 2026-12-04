@@ -151,7 +151,7 @@ const SETTLE_MAX_EXTRA_ROUNDS: u32 = 1;
 /// A unit's stable id (`GameMap::new_id_of`).
 pub type UnitId = Id<Unit>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum UnitKind {
     Shaman,
     Brave,
@@ -222,13 +222,13 @@ impl UnitKind {
 /// Where `Order::Worship`/`Action::Worshipping` prays: a vault by its stored corner, a totem by its own
 /// id - worship.rs's own module doc: "A vault is keyed by its stored corner, a totem by its centre:
 /// never the same point", so the two addressing kinds are never collapsed into one shared point.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WorshipAt {
     Vault { corner: (u16, u16) },
     Totem { id: TotemId },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Action {
     Idle,
     /// Following a path to `to` (replanned whenever the terrain changes).
@@ -474,7 +474,7 @@ impl Action {
 }
 
 /// What a player tells their shaman to do (carried by `Command::Order`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Order {
     MoveTo { x: u16, z: u16 },
     /// Walk to point `point` of the ring of the camp fire at `fire` (its centre), then go round it.
@@ -512,14 +512,14 @@ pub enum Order {
 }
 
 /// What an attack is aimed at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Target {
     Unit(UnitId),
     /// A building, by id.
     Building(BuildingId),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum UnitEvent {
     Died,
     /// Went into the sea, or its spirit rose out of it: the caller spawns a splash where it is (`splash`).
@@ -554,7 +554,7 @@ pub enum UnitEvent {
     HardLanding { damage: u16 },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Unit {
     pub id: UnitId,
     pub owner: Owner,
@@ -662,7 +662,7 @@ impl std::ops::Deref for PickableUnit<'_> {
 }
 
 /// A building a unit is in (or walking into): its stored corner and its door.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Inside {
     pub building: BuildingId,
     pub door: (u16, u16),

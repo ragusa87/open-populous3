@@ -23,7 +23,7 @@ use crate::tribes::{Owner, TribeId};
 /// A single turn: the spell's whole effect happens at once, nothing lingers after.
 const LIFETIME: Ticks = Ticks::new(1);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Hypnotism;
 
 /// Cast by tribe `owner` at `at` (world units).

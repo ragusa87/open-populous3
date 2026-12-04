@@ -8,11 +8,11 @@ use std::ops::{Add, Mul, Sub};
 pub const TICKS_PER_SECOND: u32 = 12;
 
 /// A moment: the simulation's tick counter.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Tick(u32);
 
 /// A length of time, in ticks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Ticks(u32);
 
 impl Tick {
@@ -89,7 +89,7 @@ impl Mul<u32> for Ticks {
 }
 
 /// Counts down a length; keeps it for progress (animations, bars).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Countdown {
     left: Ticks,
     total: Ticks,
@@ -125,7 +125,7 @@ impl Countdown {
 }
 
 /// A power-of-two rhythm, like the original's `turn & 15 == 0`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Every(u32);
 
 impl Every {

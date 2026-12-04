@@ -5,7 +5,7 @@ use pop3_format::Level;
 use pop3_format::level::KIND_SCENERY;
 
 /// A plant's look: scenery 7 a tuft of dry reeds, 8 reeds with flower heads (bulrushes) [exe].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PlantKind {
     Reeds,
     Bulrushes,
@@ -22,7 +22,7 @@ impl PlantKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Plant {
     pub kind: PlantKind,
     /// World units (512 per cell).

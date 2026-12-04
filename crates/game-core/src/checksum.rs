@@ -5,7 +5,7 @@
 use crate::map::GameMap;
 
 /// FNV-1a, 64 bits.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Fnv(u64);
 
 impl Default for Fnv {

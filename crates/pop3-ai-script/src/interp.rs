@@ -35,7 +35,7 @@ pub trait Env {
 }
 
 /// A `PosKeyframe` with every `Field` resolved to a plain number.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ResolvedPos {
     pub x: i32,
     pub z: i32,
@@ -44,7 +44,7 @@ pub struct ResolvedPos {
 }
 
 /// An `AngleKeyframe` with every `Field` resolved to a plain number.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ResolvedAngle {
     pub angle: i32,
     pub start: i32,
@@ -52,7 +52,7 @@ pub struct ResolvedAngle {
 }
 
 /// A `ZoomKeyframe` with every `Field` resolved to a plain number.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ResolvedZoom {
     pub zoom: i32,
     pub start: i32,
@@ -60,7 +60,7 @@ pub struct ResolvedZoom {
 }
 
 /// A `TooltipKeyframe` with every `Field` resolved to a plain number.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ResolvedTooltip {
     pub x: i32,
     pub z: i32,
@@ -70,7 +70,7 @@ pub struct ResolvedTooltip {
 }
 
 /// An `EndTarget` with every `Field` resolved to a plain number.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ResolvedEndTarget {
     pub x: i32,
     pub z: i32,
@@ -80,7 +80,7 @@ pub struct ResolvedEndTarget {
 
 /// A `Flyby` with every keyframe's `Field`s resolved to plain numbers, built by `Interpreter` right
 /// before calling `Env::on_flyby` (see `exec_stmt`'s `Stmt::Flyby` arm).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct ResolvedFlyby {
     pub allow_interrupt: bool,
     pub positions: Vec<ResolvedPos>,
@@ -108,8 +108,9 @@ impl ResolvedFlyby {
 /// Runs a `Script`'s control flow, one call per game turn. Owns only what the format itself says
 /// is per-script persistent storage (the "user variable storage" of `src/raw.rs`, which "keep[s]
 /// their values between turns").
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Interpreter {
+    #[serde(with = "serde_big_array::BigArray")]
     pub user_vars: [i32; USER_VAR_COUNT],
 }
 

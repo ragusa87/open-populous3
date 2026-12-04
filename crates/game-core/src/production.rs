@@ -14,7 +14,7 @@ pub const REFUND: u16 = 100;
 /// pop3-rev-analysis.md "The panel's training bar").
 pub const SHORT_SHARE: u16 = 32;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Production {
     /// Mana taken so far.
     pub stored: u16,

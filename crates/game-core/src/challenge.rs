@@ -32,7 +32,7 @@ pub const SHOVE_TURN: (u32, u32) = (683, 682);
 pub const SHOVE_LIFT: i16 = 48;
 
 /// How far the challenge is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Phase {
     Charge { left: Countdown },
     Shove,
@@ -40,7 +40,7 @@ pub enum Phase {
 }
 
 /// A unit's part in a challenge (`Action::Challenge`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Role {
     /// The target, standing.
     Waiting,
@@ -53,7 +53,7 @@ pub enum Role {
 }
 
 /// How a challenge began.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Approach {
     /// The attacker reached its target in the open.
     Open,
@@ -61,7 +61,7 @@ pub enum Approach {
     PulledOut { building: crate::building::BuildingId },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Challenge {
     pub attacker: UnitId,
     pub target: UnitId,

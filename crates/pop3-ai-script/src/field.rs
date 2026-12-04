@@ -5,12 +5,12 @@ use crate::raw::RawField;
 use std::fmt;
 
 /// A user variable (`$name` in the source language), numbered 0..64 by first use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct UserVar(pub u8);
 
 /// An internal variable or `INT_ATTR_*` attribute index (field type 2): 0..14 game/tribe state,
 /// 1000..1047 the 48 writable attributes, 1048..1246 read-only game state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct InternalVar(pub u16);
 
 impl InternalVar {
@@ -30,14 +30,14 @@ impl InternalVar {
 }
 
 /// A decoded field: a constant, a user variable, or an internal variable.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Field {
     Const(i32),
     UserVar(UserVar),
     Internal(InternalVar),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FieldError {
     /// Type byte is not 0 (constant), 1 (user variable) or 2 (internal variable) — e.g. an unused
     /// field's `0x03030303` padding.

@@ -11,7 +11,7 @@ use crate::unit::UnitKind;
 /// timing": the original runs 12 turns a second, same as our own ticks). `Balance::ticks` is the identity
 /// today - a seam for a correction, not a guessed ratio, if a session that actually dumps `constant.dat` finds
 /// its own encoding does not match ticks one for one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Turns(pub u32);
 
 impl Turns {
@@ -22,7 +22,7 @@ impl Turns {
 
 /// Houses: breeding and growth (huts-and-training.md "Huts" rules 5-6, pop3-rev-analysis.md "Huts: breeding and
 /// growth").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Huts {
     /// Breeding's own rhythm and step (`BREED_EVERY`, `BREED_STEP` [exe]).
     pub breed_every: Every,
@@ -49,7 +49,7 @@ pub fn sprog_key(band: usize) -> String {
 }
 
 /// Training huts (huts-and-training.md "Training huts", pop3-rev-analysis.md "Training buildings").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Training {
     /// The cost is recomputed on this rhythm while training ("Cost" [exe]).
     pub recost_every: Every,
@@ -70,7 +70,7 @@ pub struct Training {
 }
 
 /// Mana income (huts-and-training.md "Huts" rule 7, pop3-rev-analysis.md "Income").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Income {
     /// `MANA_UPDATE_FREQ` + 1: the income's own rhythm [exe].
     pub update_every: Every,
@@ -92,7 +92,7 @@ pub struct Income {
 /// different ones. No entry for a wildman: no `LIFE_` constant names it, its 32 is the exe's own table
 /// (pop3-rev-analysis.md "Starting and maximum life"), `KindStats::life` whatever the file. The Angel of Death's is `LIFE_AOD`
 /// (spells.md "Original balance"), 10 000 like the exe's own per-type table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Units {
     pub shaman: u16,
     pub brave: u16,
@@ -122,7 +122,7 @@ impl Units {
 
 /// The Angel of Death's own end (spells.md "Original balance"): it dies once it has lived `duration` or made
 /// `kill_count` kills, whichever comes first (angel_of_death.rs). Timings and counts, so the real numbers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Angels {
     /// `AOD_DURATION`.
     pub duration: Turns,
@@ -131,14 +131,14 @@ pub struct Angels {
 }
 
 /// Spies (docs/specs/units.md "Spies").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Spies {
     /// `SPY_DISGUISE_DELAY`: turns a fresh disguise takes to settle (`disguise.rs`).
     pub disguise_delay: Turns,
 }
 
 /// Every game-balance number, grouped by topic (huts-and-training.md "Balance and game turns").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Balance {
     pub huts: Huts,
     pub training: Training,

@@ -48,7 +48,7 @@ const RALLY_KEEP: i32 = 4;
 const ROW: usize = 8;
 const CELL: i32 = WORLD_UNITS_PER_CELL as i32;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Phase {
     /// One person teleported in per turn: `next` in `arrivals`.
     Arriving { next: usize },
@@ -58,7 +58,7 @@ pub enum Phase {
 
 /// Armageddon's match: its centre (the client camera's target too), its phase, who arrives where and in what order,
 /// and which tribes are still in it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ArmageddonMatch {
     pub at: (u16, u16),
     pub phase: Phase,

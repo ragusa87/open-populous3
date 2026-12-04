@@ -7,7 +7,7 @@ use crate::map::GameMap;
 use crate::unit::UnitId;
 
 /// Something whose slots can be shown, by its index in its `GameMap` list (a vehicle by its id).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Holder {
     Building(usize),
     Totem(usize),
@@ -16,14 +16,14 @@ pub enum Holder {
 }
 
 /// People slots: `capacity` places, `filled` by these units (ids, in fill order, at most `capacity`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct People {
     pub capacity: u16,
     pub filled: Vec<UnitId>,
 }
 
 /// Wood slots: `capacity` pieces, `filled` of them there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Wood {
     pub capacity: u16,
     pub filled: u16,

@@ -62,7 +62,7 @@ pub const HOLD_TICKS: Ticks = Ticks::millis(1000);
 pub const SINK_TICKS: Ticks = Ticks::millis(4000);
 
 /// The original objects that look like something to pray at (objects.md).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TotemKind {
     /// Totem with rotating rocks.
     Totem,
@@ -92,7 +92,7 @@ impl TotemKind {
 /// A totem's stable id (`GameMap::new_id_of`).
 pub type TotemId = Id<Totem>;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Totem {
     /// Given by `GameMap::add_totem`, never twice on a map (0 until then).
     pub id: TotemId,

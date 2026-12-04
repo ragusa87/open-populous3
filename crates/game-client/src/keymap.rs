@@ -48,15 +48,18 @@ pub enum Shortcut {
     ReleasePatrol,
     CancelFlyby,
     Guard,
+    QuickSave,
+    QuickLoad,
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 31] = {
+    pub const ALL: [Shortcut; 33] = {
         use Shortcut::*;
         [
             Forward, Back, StrafeLeft, StrafeRight, RotateLeft, RotateRight, TiltUp, TiltDown, ZoomIn, ZoomOut, FovWider,
             FovNarrower, Aerial, LookAtShaman, LookAtSite, TurnPlan, Stop, CastSelf, NextLevel, PreviousLevel, Grid,
             DebugOverlay, Editor, ViewPresets, CameraReadout, Pause, Faster, Slower, ReleasePatrol, CancelFlyby, Guard,
+            QuickSave, QuickLoad,
         ]
     };
 
@@ -83,6 +86,8 @@ impl Shortcut {
             Stop => "Stop the selection",
             CastSelf => "Cast the selected spell",
             NextLevel => "Next level",
+            QuickSave => "Quick save",
+            QuickLoad => "Quick load",
             PreviousLevel => "Previous level",
             Grid => "Cell grid",
             DebugOverlay => "Debug overlay",
@@ -236,6 +241,8 @@ fn original_bindings(shortcut: Shortcut) -> &'static [Binding] {
         ReleasePatrol => &[key!(KeyN, NONE)],
         // `G`: free here (dev mode's own grid toggle owns it there instead, `dev_bindings`).
         Guard => &[key!(KeyG, NONE)],
+        QuickSave => &[key!(F9, NONE)],
+        QuickLoad => &[key!(F8, NONE)],
         TiltUp | TiltDown | FovWider | FovNarrower | Stop | CastSelf | NextLevel | PreviousLevel | Grid | DebugOverlay | Editor
         | ViewPresets | CameraReadout => &[],
     }
@@ -276,6 +283,8 @@ fn dev_bindings(shortcut: Shortcut) -> &'static [Binding] {
         ReleasePatrol => &[key!(KeyN, NONE)],
         // `G` is already `Grid` here (a dev-only convenience): Shift+G instead, so dev mode can still reach it.
         Guard => &[key!(KeyG, SHIFT)],
+        QuickSave => &[key!(F9, NONE)],
+        QuickLoad => &[key!(F8, NONE)],
     }
 }
 
@@ -358,7 +367,7 @@ pub fn space_action(plan_held: bool, flyby_skippable: bool) -> SpaceAction {
 mod tests {
     use super::*;
 
-    const ALL: [Shortcut; 31] = Shortcut::ALL;
+    const ALL: [Shortcut; 33] = Shortcut::ALL;
 
     fn fires(dev: bool, shortcut: Shortcut, input: Input, mods: Mods) -> bool {
         bindings(dev, shortcut).iter().any(|b| b.matches(|i| i == input, mods))

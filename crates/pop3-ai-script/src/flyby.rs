@@ -18,7 +18,7 @@ const SET_EVENT_ZOOM: u16 = 1211;
 const SET_EVENT_TOOLTIP: u16 = 1213;
 const SET_END_TARGET: u16 = 1214;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PosKeyframe {
     pub x: Field,
     pub z: Field,
@@ -26,21 +26,21 @@ pub struct PosKeyframe {
     pub duration: Field,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AngleKeyframe {
     pub angle: Field,
     pub start: Field,
     pub duration: Field,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ZoomKeyframe {
     pub zoom: Field,
     pub start: Field,
     pub duration: Field,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TooltipKeyframe {
     pub x: Field,
     pub z: Field,
@@ -49,7 +49,7 @@ pub struct TooltipKeyframe {
     pub duration: Field,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EndTarget {
     pub x: Field,
     pub z: Field,
@@ -58,7 +58,7 @@ pub struct EndTarget {
     pub unknown: Field,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Flyby {
     pub allow_interrupt: bool,
     pub positions: Vec<PosKeyframe>,

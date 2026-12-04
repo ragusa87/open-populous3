@@ -15,7 +15,7 @@ use std::collections::{BTreeSet, VecDeque};
 /// Up to 8 points (units.md "Patrol orders").
 pub const PATROL_CAPACITY: usize = 8;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PatrolAction {
     /// Walk to an invisible marker (a bare position needs its own id, `hidden_point.rs`).
     GoTo(HiddenPointId),
@@ -24,7 +24,7 @@ pub enum PatrolAction {
     Attack(Target),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PatrolPoint {
     pub action: PatrolAction,
 }
@@ -33,7 +33,7 @@ pub type PatrolPointId = Id<PatrolPoint>;
 
 /// A unit's own patrol points, next to reach last: `advance` moves the point just reached to the back
 /// (the whole "cycle forever" behaviour), a single point reads as a stationary guard post.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PatrolQueue(VecDeque<PatrolPointId>);
 
 impl PatrolQueue {

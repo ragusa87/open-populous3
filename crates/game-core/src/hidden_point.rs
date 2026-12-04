@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 pub type HiddenPointId = Id<HiddenPoint>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HiddenPoint {
     /// World units.
     pub x: u16,

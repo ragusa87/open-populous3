@@ -14,7 +14,7 @@ use pop3_format::{Level, WORLD_UNITS_PER_CELL};
 /// Cells (around the site's own, either axis) whose wildmen join the tribe when its shaman appears.
 pub const WELCOME_RANGE: i32 = 1;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ReincarnationSite {
     pub owner: TribeId,
     /// Centre in world units (512 per cell), wraps at 65536.
@@ -194,7 +194,7 @@ impl crate::map::GameMap {
 /// `ReincarnationSite`'s shaman is doing before she's free, carried on her own `Action::BuildingSite`.
 /// Walking to the anchor (state 0) isn't a state of its own here: she always spawns exactly on it (no site
 /// relocation, `ReincarnationSite`'s own doc), so that leg is always zero distance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SiteBuildState {
     /// 12-turn settle before the ground levelling (state 1).
     Settling(Countdown),
@@ -257,7 +257,7 @@ impl crate::map::GameMap {
 }
 
 /// One of the build/rebuild ritual's own standard shots in flight, from the shaman to one pillar slot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SiteShot {
     pub owner: TribeId,
     pub slot: u8,

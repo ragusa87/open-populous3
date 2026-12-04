@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 /// Three level-global values feeding `light` only, never the bigfade row (terrain-textures.md "bigfade": the row
 /// is height + blend alone).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SunParams {
     pub x: i32,
     pub z: i32,
@@ -81,14 +81,17 @@ fn cell_light(terrain: &Heightmap, sun: &SunParams, ambient_nibble: u8, x: i32, 
 /// Per-cell state derived from the heightmap (+ ashes/lava blend overrides, + sunlight): a cache kept current by
 /// `GameMap::recompute_shading`, never itself read by a `Command` or serialised as simulation state in its own
 /// right.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct CellShading {
     size: usize,
+    #[serde(skip)]
     blend: Vec<u8>,
+    #[serde(skip)]
     light: Vec<u8>,
     /// High nibble: downhill compass direction (0 flat, 1-8). Low nibble: the original's own `+0xE` ambient-light
     /// term, feeding `light` (pop3-rev-analysis.md "Terrain land colour") - its own derivation isn't traced,
     /// kept 0 (a documented placeholder, see `pop3-rev-analysis.md` "Open questions").
+    #[serde(skip)]
     downhill: Vec<u8>,
     sun: SunParams,
 }
@@ -96,6 +99,12 @@ pub struct CellShading {
 impl CellShading {
     pub fn new(size: usize, sun: SunParams) -> Self {
         CellShading { size, blend: vec![0; size * size], light: vec![0; size * size], downhill: vec![0; size * size], sun }
+    }
+
+    /// The same size and sun, every cell zero: a loaded save's shading (its cells are not saved) before its
+    /// recompute.
+    pub fn cleared(&self) -> Self {
+        CellShading::new(self.size, self.sun)
     }
 
     fn index(&self, x: i32, z: i32) -> usize {

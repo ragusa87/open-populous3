@@ -23,7 +23,7 @@ pub const FIREBALL_EVERY: Ticks = Ticks::new(4);
 /// Half the side of the 6 × 6 target square, same shape as Volcano's `DESTROY_AREA_CELLS`.
 pub const AREA_CELLS: i32 = 3;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Firestorm {
     /// Turns left to the next fireball.
     next: Countdown,

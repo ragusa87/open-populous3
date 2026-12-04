@@ -10,7 +10,7 @@ use crate::vehicle::VehicleKind;
 use crate::tribes::TribeId;
 
 /// Where a selection is sent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Destination {
     /// The player's built buildings of this kind (a hut of any size).
     Kind(BuildingKind),
@@ -19,7 +19,7 @@ pub enum Destination {
 }
 
 /// A place units can be sent to: where it is, and how many more it takes (None: as many as come).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Place {
     pub at: (u16, u16),
     pub room: Option<usize>,

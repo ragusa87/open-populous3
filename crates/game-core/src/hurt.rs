@@ -8,7 +8,7 @@ use crate::effect::DamageKind;
 use crate::tribes::Owner;
 use crate::unit::UnitId;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Hurt {
     attacker: Option<Owner>,
     cause: Option<DamageKind>,

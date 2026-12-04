@@ -26,7 +26,7 @@ pub const JITTER_CELLS: i32 = 4;
 /// Height lost at a pass's own centre (a guess: the original's write-back magnitude is still untraced).
 pub const AMOUNT: i32 = 8;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Erode {
     pub at: Cell,
     /// Passes done so far.

@@ -22,7 +22,7 @@ pub const STAY_REACH: i32 = 2360;
 pub const FACE: Every = Every::new(4);
 
 /// A follower kneeling to its shaman: since when (for its prayer's arm cycles) and its stay.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Kneel {
     pub since: Tick,
     pub stay: Countdown,

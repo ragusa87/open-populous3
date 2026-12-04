@@ -22,7 +22,7 @@ const DOOR_BAND: u16 = 10;
 /// Door and top positions are in thousandths: 0 closed, 1000 open.
 pub const FULL: u16 = 1000;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum VaultPhase {
     /// The gauge, in `gauge::STEP`s: full at `pray_time` units.
     Praying { progress: u32 },
@@ -31,7 +31,7 @@ pub enum VaultPhase {
     Spent,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Vault {
     /// What it teaches, from the level's library trigger; None on maps without one.
     pub reward: Option<Reward>,

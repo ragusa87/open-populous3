@@ -17,7 +17,7 @@ pub const FADE_STEP: u8 = 2;
 /// At this darkness or below a cell is ground again ("Building ashes" [exe]).
 pub const FADED: u8 = 92;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Patch {
     /// The cells it covers.
     pub cells: Vec<(i32, i32)>,
@@ -36,7 +36,7 @@ impl Patch {
 }
 
 /// Every patch, oldest first.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Ashes {
     pub patches: Vec<Patch>,
 }

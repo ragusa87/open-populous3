@@ -1,7 +1,7 @@
 //! Pieces of wood lying on the ground: cut from a tree, dropped by a brave or taken out of a
 //! building, waiting to be picked up by any construction. One piece each, integer position.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WoodPiece {
     /// World units.
     pub x: u16,

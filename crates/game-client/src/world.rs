@@ -163,6 +163,39 @@ fn resolve_arg_path(arg: &str, fallback_dir: Option<&Path>, exists: &dyn Fn(&Pat
     p
 }
 
+/// What putting a new map in play touches: a new game, a level switch, a loaded save.
+#[derive(SystemParam)]
+pub(crate) struct MapInstall<'w> {
+    pub map: ResMut<'w, CurrentMap>,
+    dirty: ResMut<'w, TerrainDirty>,
+    glide: ResMut<'w, TerrainGlide>,
+    pub selection: ResMut<'w, crate::units::selection::Selection>,
+    selected_spell: ResMut<'w, crate::hud::spells::SelectedSpell>,
+    blueprint: ResMut<'w, crate::blueprint::Blueprint>,
+    pub schedule: ResMut<'w, crate::units::GameSchedule>,
+    clock: ResMut<'w, crate::units::SimClock>,
+}
+
+impl MapInstall<'_> {
+    /// `map` in play from its own tick: the old game's views, selection, aimed spell, plan and pending commands
+    /// dropped, the terrain rebuilt. A glide in flight would otherwise keep blending from the old heightmap.
+    pub fn install(&mut self, map: GameMap) {
+        *self.schedule = crate::units::GameSchedule(game_core::schedule::Schedule::single(crate::units::PLAYER, map.now));
+        self.map.0 = map;
+        self.clock.new_game();
+        self.selection.clear();
+        self.selected_spell.0 = None;
+        self.blueprint.put_away();
+        self.dirty.0 = true;
+        self.glide.prev = None;
+        self.glide.rects.clear();
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.selection.clear();
+    }
+}
+
 /// `map` as a new game, with its own seed: `GAME_SEED` if set (to replay a game), else drawn from the clock; `FOG=1`
 /// turns fog of war on (`fog::forced`).
 pub fn new_game(map: GameMap) -> GameMap {
@@ -253,18 +286,7 @@ fn spawn_terrain(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut m
     commands.spawn((TerrainMesh, Mesh3d(meshes.add(mesh)), MeshMaterial3d(material), Transform::default()));
 }
 
-#[allow(clippy::too_many_arguments)]
-fn switch_level(
-    keys: crate::keymap::Shortcuts,
-    mut levels: ResMut<LevelList>,
-    mut map: ResMut<CurrentMap>,
-    mut dirty: ResMut<TerrainDirty>,
-    mut glide: ResMut<TerrainGlide>,
-    mut selected: ResMut<crate::hud::spells::SelectedSpell>,
-    mut blueprint: ResMut<crate::blueprint::Blueprint>,
-    mut schedule: ResMut<crate::units::GameSchedule>,
-    mut clock: ResMut<crate::units::SimClock>,
-) {
+fn switch_level(keys: crate::keymap::Shortcuts, mut levels: ResMut<LevelList>, mut install: MapInstall) {
     use crate::keymap::Shortcut;
     let forward = if keys.just_pressed(Shortcut::NextLevel) {
         true
@@ -274,16 +296,7 @@ fn switch_level(
         return;
     };
     levels.index = next_index(levels.index, levels.files.len(), forward);
-    map.0 = levels.load_current();
-    *schedule = crate::units::GameSchedule::default();
-    clock.new_game();
-    selected.0 = None;
-    blueprint.put_away();
-    dirty.0 = true;
-    // A glide in flight would otherwise keep blending towards/from the old level's heightmap once `clock`'s
-    // alpha resets near 0 for the new game.
-    glide.prev = None;
-    glide.rects.clear();
+    install.install(levels.load_current());
 }
 
 fn toggle_grid(keys: crate::keymap::Shortcuts, mut grid: ResMut<ShowGrid>, mut dirty: ResMut<TerrainDirty>) {

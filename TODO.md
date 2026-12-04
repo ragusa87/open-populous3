@@ -1996,6 +1996,9 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 - [ ] Editor: smooth brush and the raise/lower levelling step of the ALACN editor (ui-and-editor.md).
 
 ### Menu and sandboxes ([ui-and-editor.md](docs/specs/ui-and-editor.md))
+- [x] Save game / Load game pages (pause and main menu), named `.opsave` saves apart from the original's.
+- [ ] Saved games, what is left ([savegame.md](docs/specs/savegame.md) "Not yet"): autosave every 64 turns (an
+  option, as the original), scrolling past 12 saves, deleting a save, asking before writing over one, multiplayer.
 - [x] Sandbox Spells: already implemented (`GameMap::sandbox_spells`, `SpellBook::unlimited`) - every spell free, no
   mana/charges (`Availability::Unlimited`'s `cast()` arm is a no-op, `ManaPool` never touched since
   `takes_mana()` requires `Known`). Audit found two real gaps, both fixed: (1) Armageddon was included in

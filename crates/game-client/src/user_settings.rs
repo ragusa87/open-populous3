@@ -81,13 +81,18 @@ pub fn load(path: &Path) -> UserSettings {
     }
 }
 
-/// Writes beside it first, then renames over it: a crash mid-write never leaves half a file.
 pub fn save(path: &Path, settings: &UserSettings) -> std::io::Result<()> {
+    write_atomic(path, to_json(settings).as_bytes())
+}
+
+/// Writes beside it first, then renames over it: a crash mid-write never leaves half a file.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, to_json(settings))?;
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)
 }
 

@@ -36,7 +36,7 @@ pub const KNOCK_SPEED: (i32, i32) = (35, 70);
 pub const MAX_FIGHTERS: usize = 6;
 
 /// A fighter's own cycle (`Action::Melee`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Stance {
     /// Walking to its place.
     ToPlace,
@@ -50,7 +50,7 @@ pub enum Stance {
     Staggering,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Melee {
     pub tribes: (Owner, Owner),
     /// The middle of the ring: where the one alone on its side stands.

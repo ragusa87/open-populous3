@@ -68,7 +68,7 @@ pub const SHAKE_RADIUS_CELLS: f32 = 6.0;
 /// own module doc).
 const SPARKLE_TURNS: u32 = 20;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Volcano {
     /// The ground's own height at the centre when cast: what the outer slope blends back to.
     ground: u16,

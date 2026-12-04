@@ -7,7 +7,7 @@ use pop3_format::{Constants, Level, LevelHeader};
 
 pub const MAX_CHARGES: u8 = 4;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub enum SpellKind {
     Blast,
     Convert,
@@ -154,7 +154,7 @@ impl SpellKind {
 /// A spell's balance: the same for every player all match long (`constant.dat` is per-install, not
 /// per-tribe, "Use here"). Resolved once when its `SpellSlot` is built (`default_for`), possibly corrected
 /// from a real install's file straight after (`from_constants`, `SpellBook::apply_constants`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SpellStats {
     /// Mana needed to regain one charge. `[ours]`: kept on our own placeholder scale even when a real file
     /// loads (docs/specs/constants.md "Use here": generated mode keeps its own defaults, written by us, not
@@ -268,7 +268,7 @@ fn default_range(kind: SpellKind) -> Option<u32> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Availability {
     /// Not in this level at all.
     Hidden,
@@ -282,7 +282,7 @@ pub enum Availability {
     Unlimited,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SpellSlot {
     pub kind: SpellKind,
     pub availability: Availability,
@@ -355,7 +355,7 @@ pub fn known_in_header(header: &LevelHeader, kind: SpellKind) -> bool {
     kind != SpellKind::Bloodlust && set(kind) && (kind != SpellKind::Armageddon || set(SpellKind::Convert))
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SpellBook {
     pub slots: Vec<SpellSlot>,
 }

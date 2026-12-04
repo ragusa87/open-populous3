@@ -22,7 +22,7 @@ pub const SPREAD: u32 = 5120;
 /// The highest ground it levels to.
 pub const MAX_HEIGHT: u16 = 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Flatten {
     /// The exact cast point (world units).
     pub at: (u16, u16),

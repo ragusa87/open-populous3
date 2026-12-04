@@ -38,7 +38,7 @@ const RING_DIRS: [(i32, i32); RING_POINTS as usize] = [
     (946, -392),
 ];
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Campfire {
     /// Unique on its map (`GameMap::place_campfire`).
     pub id: u32,

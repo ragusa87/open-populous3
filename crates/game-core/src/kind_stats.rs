@@ -4,7 +4,7 @@
 use crate::time::Every;
 use crate::unit::UnitKind;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KindStats {
     /// Full life (constant.dat values; the wildman's 32 is the exe's own, no constant names it). This compiled-in default
     /// is what `Unit::new`/`Unit::change_owner` themselves still reset health to; the live simulation
@@ -42,7 +42,7 @@ pub struct KindStats {
 
 /// `KindStats::ghost_cast` (docs/plans/ghost.md): `priority` (lower wins a tie among several kinds present near a
 /// Ghost Army cast), `count` (how many ghosts that kind's own cast makes).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GhostCast {
     pub priority: u8,
     pub count: u8,

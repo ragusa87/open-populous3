@@ -62,7 +62,7 @@ const BLEND_GOLD_AGAIN: u8 = 0xC8;
 const BLEND_ORANGE: u8 = 0xD4;
 
 /// How a funnel segment or a dust puff is tinted over its gold (`data/alpha.dat`'s colour classes, Direct3D build).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Tint {
     /// Classes 3, 4: none (dark land).
     #[default]
@@ -76,7 +76,7 @@ pub enum Tint {
 }
 
 /// One funnel segment as placed this turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Segment {
     pub x: u16,
     pub z: u16,
@@ -89,7 +89,7 @@ pub struct Segment {
     pub tint: Tint,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Whirlwind {
     x: u16,
     z: u16,
@@ -263,7 +263,7 @@ fn blend_under(world: &GameMap, at: (u16, u16)) -> Option<u8> {
 }
 
 /// A branch torn off a tree or a wood piece, carried by a whirlwind then thrown.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Debris {
     pub kind: DebrisKind,
     pub x: u16,
@@ -273,7 +273,7 @@ pub struct Debris {
     pub held: Option<(Id<Effect>, u8)>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DebrisKind {
     /// Gone on landing.
     Branch,
@@ -282,7 +282,7 @@ pub enum DebrisKind {
 }
 
 /// What became of a piece of debris this turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Landed {
     Flying,
     /// On the ground at this point: gone, leaving a wood piece if `wood`.

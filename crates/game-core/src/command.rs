@@ -9,7 +9,7 @@ use crate::tribes::TribeId;
 use crate::unit::{Order, Target, UnitId};
 use crate::vehicle::VehicleId;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Command {
     /// A spell aimed at a spot: uses a charge of the player's book (`Spell::kind`), ignored without one.
     Cast { player: TribeId, spell: Spell },

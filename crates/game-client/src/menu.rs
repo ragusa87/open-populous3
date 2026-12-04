@@ -17,11 +17,10 @@ use crate::audio_mix::{Channel, Level, Mixer, Slot};
 use crate::camera::{GameCamera, OverlayCamera};
 use crate::user_settings::SaveSettings;
 use crate::game_speed::GameSpeed;
-use crate::hud::spells::SelectedSpell;
-use crate::units::selection::Selection;
 use crate::virtual_cursor::VirtualCursor;
 use crate::boot::{BeginGame, GameStep, LoadTarget};
-use crate::world::{new_game, CurrentMap, LevelList, TerrainDirty};
+use crate::savegame::{Listed, LoadGameFrom, SaveFile, SaveGameTo, SaveNameField, SaveToLoad};
+use crate::world::{new_game, LevelList};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use crate::ui_button::Interaction;
@@ -51,6 +50,14 @@ pub enum AppState {
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Gameplay;
 
+/// A game start's map (or save) put in play, once built.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GameBuilt;
+
+/// The menu's own input and drawing.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct MenuSystems;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Main,
@@ -62,6 +69,12 @@ pub enum Page {
     Shortcuts,
     Audio,
     ConfirmLeave,
+    /// The saves to load (`MenuNav::saves`).
+    LoadGame,
+    /// A new save or one to overwrite.
+    SaveGame,
+    /// The new save's name, typed.
+    NameSave,
 }
 
 /// What a game starts on.
@@ -76,11 +89,13 @@ pub enum Start {
     SandboxVehicles,
     SandboxBridge,
     SandboxWhirlwind,
+    /// A saved game, from the main menu (`savegame::SaveToLoad`).
+    Saved,
 }
 
 impl Start {
     pub fn is_sandbox(self) -> bool {
-        self != Start::NewGame
+        !matches!(self, Start::NewGame | Start::Saved)
     }
 }
 
@@ -98,6 +113,14 @@ pub enum Action {
     ToggleMuteAll,
     Leave,
     Quit,
+    /// The listed save at this index.
+    Load(usize),
+    /// Over the listed save at this index.
+    Overwrite(usize),
+    /// Under the typed name.
+    SaveTyped,
+    /// A line that does nothing (a save this version cannot load, "No saved games").
+    Inert,
 }
 
 /// What picking an entry leads to outside the menu.
@@ -115,6 +138,9 @@ pub enum Outcome {
     /// Leave the game for the main menu.
     Leave,
     Quit,
+    Load(usize),
+    Overwrite(usize),
+    SaveTyped,
 }
 
 pub fn title(page: Page) -> &'static str {
@@ -125,15 +151,18 @@ pub fn title(page: Page) -> &'static str {
         Page::Shortcuts => "Shortcuts",
         Page::Audio => "Audio",
         Page::ConfirmLeave => "Leave this game?",
+        Page::LoadGame => "Load game",
+        Page::SaveGame => "Save game",
+        Page::NameSave => "Name the save",
     }
 }
 
 pub fn items(page: Page) -> &'static [(&'static str, Action)] {
     match page {
-        Page::Main => &[("New game", Action::Start(Start::NewGame)), ("Sandbox", Action::Open(Page::Sandbox)), ("Audio", Action::Open(Page::Audio)), ("Quit", Action::Quit)],
+        Page::Main => &[("New game", Action::Start(Start::NewGame)), ("Load game", Action::Open(Page::LoadGame)), ("Sandbox", Action::Open(Page::Sandbox)), ("Audio", Action::Open(Page::Audio)), ("Quit", Action::Quit)],
         Page::Sandbox => &[("Walk", Action::Start(Start::SandboxWalk)), ("Units", Action::Start(Start::SandboxUnits)), ("Buildings", Action::Start(Start::SandboxBuildings)), ("Worship", Action::Start(Start::SandboxWorship)), ("Spells", Action::Start(Start::SandboxSpells)), ("Vehicles", Action::Start(Start::SandboxVehicles)), ("Bridge", Action::Start(Start::SandboxBridge)), ("Whirlwind", Action::Start(Start::SandboxWhirlwind)), ("Back", Action::Back)],
-        Page::Paused => &[("Resume", Action::Resume), ("Game speed", Action::CycleSpeed), ("Audio", Action::Open(Page::Audio)), ("Dev mode", Action::ToggleDev), ("Shortcuts", Action::Open(Page::Shortcuts)), ("Main menu", Action::Open(Page::ConfirmLeave))],
-        Page::SandboxPaused => &[("Resume", Action::Resume), ("Restart", Action::Restart), ("Game speed", Action::CycleSpeed), ("Audio", Action::Open(Page::Audio)), ("Dev mode", Action::ToggleDev), ("Shortcuts", Action::Open(Page::Shortcuts)), ("Main menu", Action::Open(Page::ConfirmLeave))],
+        Page::Paused => &[("Resume", Action::Resume), ("Game speed", Action::CycleSpeed), ("Audio", Action::Open(Page::Audio)), ("Dev mode", Action::ToggleDev), ("Shortcuts", Action::Open(Page::Shortcuts)), ("Save game", Action::Open(Page::SaveGame)), ("Load game", Action::Open(Page::LoadGame)), ("Main menu", Action::Open(Page::ConfirmLeave))],
+        Page::SandboxPaused => &[("Resume", Action::Resume), ("Restart", Action::Restart), ("Game speed", Action::CycleSpeed), ("Audio", Action::Open(Page::Audio)), ("Dev mode", Action::ToggleDev), ("Shortcuts", Action::Open(Page::Shortcuts)), ("Save game", Action::Open(Page::SaveGame)), ("Load game", Action::Open(Page::LoadGame)), ("Main menu", Action::Open(Page::ConfirmLeave))],
         Page::Shortcuts => &[("Back", Action::Back)],
         Page::Audio => &[
             ("Master", Action::Volume(Slot::Master)),
@@ -143,7 +172,29 @@ pub fn items(page: Page) -> &'static [(&'static str, Action)] {
             ("Back", Action::Back),
         ],
         Page::ConfirmLeave => &[("No, keep playing", Action::Back), ("Yes, back to the main menu", Action::Leave)],
+        Page::NameSave => &[("Save", Action::SaveTyped), ("Back", Action::Back)],
+        Page::LoadGame | Page::SaveGame => &[("Back", Action::Back)],
     }
+}
+
+/// The most saves a page lists, newest first.
+pub const SAVES_SHOWN: usize = 12;
+
+/// A page's entries: `items`, and for the save pages one per listed save first.
+pub fn entries(page: Page, saves: &[Listed]) -> Vec<(String, Action)> {
+    let shown = saves.iter().enumerate().take(SAVES_SHOWN);
+    let mut out: Vec<(String, Action)> = match page {
+        Page::LoadGame if saves.is_empty() => vec![("No saved games".to_string(), Action::Inert)],
+        Page::LoadGame => shown.map(|(i, s)| (s.line(), if s.loadable() { Action::Load(i) } else { Action::Inert })).collect(),
+        Page::SaveGame => std::iter::once(("New save...".to_string(), Action::Open(Page::NameSave))).chain(shown.map(|(i, s)| (format!("Over {}", s.line()), Action::Overwrite(i)))).collect(),
+        _ => Vec::new(),
+    };
+    out.extend(items(page).iter().map(|&(name, action)| (name.to_string(), action)));
+    out
+}
+
+pub fn lists_saves(page: Page) -> bool {
+    matches!(page, Page::LoadGame | Page::SaveGame)
 }
 
 /// The settings the entries show.
@@ -174,22 +225,38 @@ pub fn device_note(device: bool, muted_by_flag: bool) -> Option<&'static str> {
     }
 }
 
-/// Open pages, root first, each with its highlighted entry.
+/// Open pages, root first, each with its highlighted entry; the saves the save pages list, and a line saying how
+/// the last save or load went.
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct MenuNav {
     stack: Vec<(Page, usize)>,
+    pub saves: Vec<Listed>,
+    pub note: Option<String>,
 }
 
 impl Default for MenuNav {
     fn default() -> Self {
-        MenuNav { stack: vec![(Page::Main, 0)] }
+        MenuNav::at(Page::Main)
     }
 }
 
 impl MenuNav {
     /// Navigation starting on `page`, first entry highlighted.
     pub fn at(page: Page) -> Self {
-        MenuNav { stack: vec![(page, 0)] }
+        MenuNav { stack: vec![(page, 0)], saves: Vec::new(), note: None }
+    }
+
+    pub fn entries(&self) -> Vec<(String, Action)> {
+        entries(self.page(), &self.saves)
+    }
+
+    pub fn root(&self) -> Page {
+        self.stack.first().map_or(Page::Main, |s| s.0)
+    }
+
+    /// Back to the root page, its entry kept.
+    pub fn back_to_root(&mut self) {
+        self.stack.truncate(1);
     }
 
     pub fn page(&self) -> Page {
@@ -201,7 +268,7 @@ impl MenuNav {
     }
 
     pub fn set_cursor(&mut self, i: usize) {
-        let n = items(self.page()).len();
+        let n = self.entries().len();
         if let Some(top) = self.stack.last_mut() {
             top.1 = i.min(n - 1);
         }
@@ -209,14 +276,18 @@ impl MenuNav {
 
     /// Moves the highlight, wrapping at both ends.
     pub fn step(&mut self, delta: i32) {
-        let n = items(self.page()).len() as i32;
+        let n = self.entries().len() as i32;
         self.set_cursor((self.cursor() as i32 + delta).rem_euclid(n) as usize);
     }
 
     /// Picks the highlighted entry: opens/closes pages here, returns what the app must do.
     pub fn activate(&mut self) -> Option<Outcome> {
-        match items(self.page())[self.cursor()].1 {
+        match self.entries()[self.cursor()].1 {
             Action::Start(s) => Some(Outcome::Start(s)),
+            Action::Load(i) => Some(Outcome::Load(i)),
+            Action::Overwrite(i) => Some(Outcome::Overwrite(i)),
+            Action::SaveTyped => Some(Outcome::SaveTyped),
+            Action::Inert => None,
             Action::Restart => Some(Outcome::Restart),
             Action::Resume => Some(Outcome::Resume),
             Action::ToggleDev => Some(Outcome::ToggleDev),
@@ -238,7 +309,7 @@ impl MenuNav {
 
     /// Left/Right on the highlighted entry: a volume steps down/up.
     pub fn nudge(&self, direction: i32) -> Option<Outcome> {
-        match items(self.page())[self.cursor()].1 {
+        match self.entries()[self.cursor()].1 {
             Action::Volume(slot) => Some(Outcome::StepVolume(slot, direction.signum() * Level::STEP)),
             _ => None,
         }
@@ -285,21 +356,24 @@ pub struct MenuPlugin;
 
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
-        let start = start_from_env(std::env::var("POP3_START").ok().as_deref(), crate::dev::Capture::from_env(|k| std::env::var(k).ok()).is_some());
-        app.insert_state(AppState::Loading)
+        let saved = std::env::var_os("POP3_LOAD").filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+        let start = if saved.is_some() { Some(Start::Saved) } else { start_from_env(std::env::var("POP3_START").ok().as_deref(), crate::dev::Capture::from_env(|k| std::env::var(k).ok()).is_some()) };
+        app.insert_resource(SaveToLoad(saved))
+            .insert_state(AppState::Loading)
             .insert_resource(crate::boot::LoadTarget::Boot { then: start })
             .init_resource::<MenuNav>()
             .init_resource::<NewGameBuild>()
             .configure_sets(Update, Gameplay.run_if(in_state(AppState::Playing).or_else(in_state(AppState::Ended))))
             .add_systems(Startup, spawn_menu)
             .add_systems(Update, begin_game.after(crate::boot::LoadingSystems))
-            .add_systems(Update, poll_new_game_build.before(crate::boot::LoadingSystems).run_if(in_state(AppState::Loading)))
+            .add_systems(Update, poll_new_game_build.in_set(GameBuilt).before(crate::boot::LoadingSystems).run_if(in_state(AppState::Loading)))
             .add_systems(Update, pause_on_escape.before(crate::virtual_cursor::toggle_capture).in_set(Gameplay).run_if(not(in_state(AppState::Ended))))
             .add_systems(Update, menu_from_env.in_set(Gameplay).run_if(not(in_state(AppState::Ended))))
             .add_systems(
                 Update,
-                (menu_keys.before(crate::virtual_cursor::toggle_capture), menu_mouse, rebuild_items, item_visuals)
+                (menu_keys.before(crate::virtual_cursor::toggle_capture), menu_mouse, refresh_saves, rebuild_items, item_visuals)
                     .chain()
+                    .in_set(MenuSystems)
                     .run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))),
             )
             .add_systems(Update, save_on_leaving_audio)
@@ -385,21 +459,31 @@ fn spawn_menu(mut commands: Commands, overlay: Single<Entity, With<OverlayCamera
 /// access), so - unlike `BootJob`'s GPU-touching `install` half - a game start's whole build fits on one
 /// worker-thread task with nothing left to chunk into frame-sized pieces (TODO.md "Loading screen freezes").
 #[derive(Resource, Default)]
-struct NewGameBuild(Option<Task<GameMap>>);
+struct NewGameBuild(Option<Task<Result<Built, String>>>);
+
+/// A game start's result: a new map, or a whole saved game.
+enum Built {
+    Map(Box<GameMap>),
+    Saved(Box<SaveFile>),
+}
 
 /// Starts building the map of a game the loading pass wants (`boot::BeginGame`), on a worker thread so the
 /// loading screen keeps rendering frames while it runs (`poll_new_game_build` picks up the result).
-fn begin_game(mut begins: MessageReader<BeginGame>, mut build: ResMut<NewGameBuild>, levels: Res<LevelList>, mut cursor: ResMut<VirtualCursor>) {
+fn begin_game(mut begins: MessageReader<BeginGame>, mut build: ResMut<NewGameBuild>, levels: Res<LevelList>, saved: Res<SaveToLoad>, mut cursor: ResMut<VirtualCursor>) {
     for BeginGame(start) in begins.read() {
-        build.0 = Some(spawn_game_build(*start, levels.clone()));
+        build.0 = Some(spawn_game_build(*start, levels.clone(), saved.0.clone()));
         cursor.request = Some(true);
     }
 }
 
 /// The actual per-`Start` map construction (`GameSetup::begin`'s old match arm), off the main thread.
-fn spawn_game_build(start: Start, levels: LevelList) -> Task<GameMap> {
+fn spawn_game_build(start: Start, levels: LevelList, saved: Option<std::path::PathBuf>) -> Task<Result<Built, String>> {
     AsyncComputeTaskPool::get().spawn(async move {
-        match start {
+        let map = match start {
+            Start::Saved => {
+                let path = saved.ok_or_else(|| "No save picked".to_string())?;
+                return crate::savegame::read(&path).map(|file| Built::Saved(Box::new(file)));
+            }
             Start::NewGame => levels.load_current(),
             Start::SandboxWalk => new_game(GameMap::sandbox_walk()),
             Start::SandboxUnits => new_game(GameMap::sandbox_units_with_spies()),
@@ -409,20 +493,37 @@ fn spawn_game_build(start: Start, levels: LevelList) -> Task<GameMap> {
             Start::SandboxVehicles => new_game(GameMap::sandbox_vehicles()),
             Start::SandboxBridge => new_game(GameMap::sandbox_bridge()),
             Start::SandboxWhirlwind => new_game(GameMap::sandbox_whirlwind()),
-        }
+        };
+        Ok(Built::Map(Box::new(map)))
     })
 }
 
 /// Once `NewGameBuild`'s task finishes, installs the map and moves `GameStep::Building` on to `Built` (`boot::next`
 /// cannot do this transition itself: it is a pure function with no way to poll a `Task`).
-fn poll_new_game_build(mut build: ResMut<NewGameBuild>, mut game: GameSetup) {
+fn poll_new_game_build(
+    mut build: ResMut<NewGameBuild>,
+    mut game: GameSetup,
+    mut loaded: ResMut<crate::savegame::PendingSave>,
+    mut nav: ResMut<MenuNav>,
+    mut state: ResMut<NextState<AppState>>,
+) {
     let Some(mut task) = build.0.take() else { return };
-    let Some(map) = block_on(poll_once(&mut task)) else {
+    let Some(built) = block_on(poll_once(&mut task)) else {
         build.0 = Some(task);
         return;
     };
     let LoadTarget::Game { start, step: GameStep::Building } = *game.target else { return };
-    game.finish_begin(start, map);
+    match built {
+        Ok(Built::Map(map)) => game.finish_begin(start, *map),
+        Ok(Built::Saved(file)) => loaded.0 = Some(file),
+        Err(why) => {
+            warn!("load: {why}");
+            *nav = MenuNav { note: Some(why), ..MenuNav::default() };
+            *game.target = LoadTarget::Boot { then: None };
+            state.set(AppState::Menu);
+            return;
+        }
+    }
     *game.target = LoadTarget::Game { start, step: GameStep::Built };
 }
 
@@ -430,17 +531,11 @@ fn poll_new_game_build(mut build: ResMut<NewGameBuild>, mut game: GameSetup) {
 #[derive(SystemParam)]
 pub(crate) struct GameSetup<'w> {
     levels: ResMut<'w, LevelList>,
-    map: ResMut<'w, CurrentMap>,
-    dirty: ResMut<'w, TerrainDirty>,
-    selection: ResMut<'w, Selection>,
+    install: crate::world::MapInstall<'w>,
     cursor: ResMut<'w, VirtualCursor>,
-    blueprint: ResMut<'w, crate::blueprint::Blueprint>,
-    selected_spell: ResMut<'w, SelectedSpell>,
     grid: ResMut<'w, crate::world::ShowGrid>,
     dev: ResMut<'w, crate::keymap::DevMode>,
     speed: ResMut<'w, GameSpeed>,
-    schedule: ResMut<'w, crate::units::GameSchedule>,
-    clock: ResMut<'w, crate::units::SimClock>,
     target: ResMut<'w, crate::boot::LoadTarget>,
     mixer: ResMut<'w, Mixer>,
 }
@@ -449,7 +544,7 @@ pub(crate) struct GameSetup<'w> {
 /// navigation, clears the selection, switches state. The one implementation both share.
 pub(crate) fn leave_to_menu(game: &mut GameSetup, nav: &mut MenuNav, state: &mut NextState<AppState>) {
     *nav = MenuNav::default();
-    game.selection.clear();
+    game.install.clear_selection();
     state.set(AppState::Menu);
 }
 
@@ -457,14 +552,8 @@ impl GameSetup<'_> {
     /// Installs a game's already-built `map` (`spawn_game_build`/`poll_new_game_build`); the camera frames it
     /// (`LevelList` change).
     fn finish_begin(&mut self, start: Start, map: GameMap) {
-        self.map.0 = map;
-        *self.schedule = crate::units::GameSchedule::default();
-        self.clock.new_game();
+        self.install.install(map);
         self.grid.0 = start != Start::NewGame;
-        self.blueprint.put_away();
-        self.selected_spell.0 = None;
-        self.dirty.0 = true;
-        self.selection.clear();
         self.levels.set_changed();
     }
 }
@@ -501,12 +590,15 @@ fn menu_from_env(mut done: Local<bool>, mut nav: ResMut<MenuNav>, mut state: Res
     if std::mem::replace(&mut *done, true) {
         return;
     }
-    let page = match std::env::var("MENU").ok().as_deref() {
-        Some("shortcuts") => (Page::Shortcuts, 4),
-        Some("audio") => (Page::Audio, 2),
+    let stack = match std::env::var("MENU").ok().as_deref() {
+        Some("shortcuts") => vec![(Page::Paused, 4), (Page::Shortcuts, 0)],
+        Some("audio") => vec![(Page::Paused, 2), (Page::Audio, 0)],
+        Some("save") => vec![(Page::Paused, 5), (Page::SaveGame, 0)],
+        Some("load") => vec![(Page::Paused, 6), (Page::LoadGame, 0)],
+        Some("name") => vec![(Page::Paused, 5), (Page::SaveGame, 0), (Page::NameSave, 0)],
         _ => return,
     };
-    *nav = MenuNav { stack: vec![(Page::Paused, page.1), (page.0, 0)] };
+    *nav = MenuNav { stack, ..MenuNav::default() };
     state.set(AppState::Paused);
 }
 
@@ -518,8 +610,46 @@ fn save_on_leaving_audio(nav: Res<MenuNav>, mut was_open: Local<bool>, mut save:
     }
 }
 
-fn apply(outcome: Option<Outcome>, game: &mut GameSetup, nav: &mut MenuNav, state: &mut NextState<AppState>, exit: &mut MessageWriter<AppExit>) {
+/// What picking an entry sends out of the menu, and the typed save name.
+#[derive(SystemParam)]
+pub(crate) struct MenuOut<'w, 's> {
+    exit: MessageWriter<'w, AppExit>,
+    save: MessageWriter<'w, SaveGameTo>,
+    load: MessageWriter<'w, LoadGameFrom>,
+    to_load: ResMut<'w, SaveToLoad>,
+    name: Query<'w, 's, &'static bevy::text::EditableText, With<SaveNameField>>,
+}
+
+fn apply(outcome: Option<Outcome>, game: &mut GameSetup, nav: &mut MenuNav, state: &mut NextState<AppState>, out: &mut MenuOut) {
+    let saves_dir = crate::savegame::saves_dir;
     match outcome {
+        Some(Outcome::Load(i)) => {
+            let Some(path) = nav.saves.get(i).map(|s| s.path.clone()) else { return };
+            if nav.root() == Page::Main {
+                out.to_load.0 = Some(path);
+                *game.target = crate::boot::LoadTarget::game(Start::Saved);
+                state.set(AppState::Loading);
+            } else {
+                out.load.write(LoadGameFrom(path));
+            }
+        }
+        Some(Outcome::Overwrite(i)) => {
+            if let Some(path) = nav.saves.get(i).map(|s| s.path.clone()) {
+                out.save.write(SaveGameTo(path));
+                nav.back_to_root();
+            }
+        }
+        Some(Outcome::SaveTyped) => {
+            let typed = out.name.iter().next().map(|t| t.value().to_string()).unwrap_or_default();
+            match (crate::savegame::clean_name(&typed), saves_dir()) {
+                (Some(name), Some(dir)) => {
+                    out.save.write(SaveGameTo(crate::savegame::file_in(&dir, &name)));
+                    nav.back_to_root();
+                }
+                (None, _) => nav.note = Some("Type a name (letters, digits, space, - or _)".to_string()),
+                (_, None) => nav.note = Some("No place to save to".to_string()),
+            }
+        }
         Some(Outcome::Start(s)) => {
             *game.target = crate::boot::LoadTarget::game(s);
             state.set(AppState::Loading);
@@ -553,7 +683,7 @@ fn apply(outcome: Option<Outcome>, game: &mut GameSetup, nav: &mut MenuNav, stat
         }
         Some(Outcome::Leave) => leave_to_menu(game, nav, state),
         Some(Outcome::Quit) => {
-            exit.write(AppExit::Success);
+            out.exit.write(AppExit::Success);
         }
         None => {}
     }
@@ -569,14 +699,25 @@ fn menu_keys(
     mut nav: ResMut<MenuNav>,
     mut game: GameSetup,
     mut state: ResMut<NextState<AppState>>,
-    mut exit: MessageWriter<AppExit>,
+    mut out: MenuOut,
     mut sounds: MessageWriter<PlaySound>,
 ) {
-    if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::KeyW]) {
+    let typing = nav.page() == Page::NameSave;
+    if keys.just_pressed(KeyCode::ArrowUp) || (!typing && keys.just_pressed(KeyCode::KeyW)) {
         nav.step(-1);
     }
-    if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::KeyS]) {
+    if keys.just_pressed(KeyCode::ArrowDown) || (!typing && keys.just_pressed(KeyCode::KeyS)) {
         nav.step(1);
+    }
+    if typing {
+        if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
+            click(&mut sounds);
+            let outcome = nav.activate();
+            apply(outcome, &mut game, &mut nav, &mut state, &mut out);
+        } else if keys.clear_just_pressed(KeyCode::Escape) {
+            nav.back();
+        }
+        return;
     }
     let escape = keys.just_pressed(KeyCode::Escape);
     if escape || keys.just_pressed(KeyCode::Backspace) {
@@ -585,18 +726,18 @@ fn menu_keys(
         if escape && (went_back || outcome.is_some()) {
             keys.clear_just_pressed(KeyCode::Escape);
         }
-        apply(outcome, &mut game, &mut nav, &mut state, &mut exit);
+        apply(outcome, &mut game, &mut nav, &mut state, &mut out);
     }
     for (keys_pressed, direction) in [([KeyCode::ArrowLeft, KeyCode::KeyA], -1), ([KeyCode::ArrowRight, KeyCode::KeyD], 1)] {
         if keys.any_just_pressed(keys_pressed) {
             let outcome = nav.nudge(direction);
-            apply(outcome, &mut game, &mut nav, &mut state, &mut exit);
+            apply(outcome, &mut game, &mut nav, &mut state, &mut out);
         }
     }
     if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
         click(&mut sounds);
         let outcome = nav.activate();
-        apply(outcome, &mut game, &mut nav, &mut state, &mut exit);
+        apply(outcome, &mut game, &mut nav, &mut state, &mut out);
     }
 }
 
@@ -609,7 +750,7 @@ fn menu_mouse(
     mut nav: ResMut<MenuNav>,
     mut game: GameSetup,
     mut state: ResMut<NextState<AppState>>,
-    mut exit: MessageWriter<AppExit>,
+    mut out: MenuOut,
     mut sounds: MessageWriter<PlaySound>,
 ) {
     for (interaction, item) in &q {
@@ -619,7 +760,7 @@ fn menu_mouse(
                 click(&mut sounds);
                 nav.set_cursor(item.0);
                 let outcome = nav.activate();
-                apply(outcome, &mut game, &mut nav, &mut state, &mut exit);
+                apply(outcome, &mut game, &mut nav, &mut state, &mut out);
                 return;
             }
             Interaction::None => {}
@@ -636,16 +777,18 @@ fn rebuild_items(
     mixer: Res<Mixer>,
     device: Option<Res<AudioOut>>,
     muted_by_flag: Res<DeviceMuted>,
-    mut last: Local<Option<(Page, Shown)>>,
+    map: Res<crate::world::CurrentMap>,
+    mut last: Local<Option<(Page, Shown, Vec<Listed>, Option<String>)>>,
     lists: Query<Entity, With<MenuList>>,
     mut titles: Query<&mut Text, With<MenuTitle>>,
 ) {
     let page = nav.page();
     let shown = Shown { dev: dev.0, speed: *speed, mixer: *mixer };
-    if *last == Some((page, shown)) {
+    let now = (page, shown, nav.saves.clone(), nav.note.clone());
+    if last.as_ref() == Some(&now) {
         return;
     }
-    *last = Some((page, shown));
+    *last = Some(now);
     for mut t in &mut titles {
         t.0 = match page {
             Page::Shortcuts => format!("{} ({})", title(page), if dev.0 { "dev mode" } else { "original keys" }),
@@ -660,17 +803,57 @@ fn rebuild_items(
             if let Some(note) = device_note(device.is_some(), muted_by_flag.0).filter(|_| page == Page::Audio) {
                 l.spawn((Text::new(note), TextFont { font_size: FontSize::Px(14.0), ..default() }, TextColor(TEXT.with_alpha(0.6))));
             }
-            for (i, &entry) in items(page).iter().enumerate() {
+            if let Some(note) = &nav.note {
+                l.spawn((Text::new(note.clone()), TextFont { font_size: FontSize::Px(16.0), ..default() }, TextColor(HIGHLIGHT)));
+            }
+            if page == Page::NameSave {
+                spawn_name_field(l, &map.0.name);
+            }
+            let width = if lists_saves(page) { 560 } else { 260 };
+            for (i, (text, action)) in nav.entries().into_iter().enumerate() {
                 l.spawn((
                     MenuItem(i),
                     crate::ui_button::button(),
-                    Node { width: px(260), padding: UiRect::axes(px(16), px(8)), justify_content: JustifyContent::Center, border: UiRect::all(px(2)), ..default() },
+                    Node { width: px(width), padding: UiRect::axes(px(16), px(8)), justify_content: JustifyContent::Center, border: UiRect::all(px(2)), ..default() },
                     BackgroundColor(ITEM),
                     BorderColor::all(Color::NONE),
                 ))
-                .with_child((Text::new(label(entry, &shown)), TextFont { font_size: FontSize::Px(20.0), ..default() }, TextColor(TEXT)));
+                .with_child((Text::new(label((&text, action), &shown)), TextFont { font_size: FontSize::Px(if lists_saves(page) { 16.0 } else { 20.0 }), ..default() }, TextColor(if action == Action::Inert { TEXT.with_alpha(0.5) } else { TEXT })));
             }
         });
+    }
+}
+
+/// The new save's name: a text field, focused, holding only what a file name may (`savegame::allowed_char`).
+fn spawn_name_field(list: &mut ChildSpawnerCommands, level: &str) {
+    list.spawn((
+        SaveNameField,
+        bevy::ui_widgets::TextInput,
+        bevy::text::EditableText { max_characters: Some(crate::savegame::NAME_MAX), allow_newlines: false, ..bevy::text::EditableText::new(crate::savegame::clean_name(level).unwrap_or_default()) },
+        bevy::text::EditableTextFilter::new(crate::savegame::allowed_char),
+        bevy::input_focus::AutoFocus,
+        bevy::text::TextCursorStyle::default(),
+        TextLayout::no_wrap(),
+        TextFont { font_size: FontSize::Px(20.0), ..default() },
+        TextColor(TEXT),
+        Node { width: px(420), padding: UiRect::axes(px(12), px(8)), border: UiRect::all(px(2)), margin: UiRect::bottom(px(6)), ..default() },
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
+        BorderColor::all(HIGHLIGHT),
+    ));
+}
+
+/// Opening a save page lists the saves again; any other page change clears the note.
+fn refresh_saves(mut nav: ResMut<MenuNav>, mut last: Local<Option<Page>>) {
+    let page = nav.page();
+    let before = last.replace(page);
+    if before == Some(page) {
+        return;
+    }
+    if lists_saves(page) {
+        nav.saves = crate::savegame::saves_dir().map(|d| crate::savegame::list(&d)).unwrap_or_default();
+    }
+    if before.is_some() && page != Page::NameSave {
+        nav.note = None;
     }
 }
 
@@ -713,14 +896,14 @@ mod tests {
     fn moves_wrap_and_sub_pages_go_back() {
         let mut nav = MenuNav::default();
         nav.step(-1);
-        assert_eq!(nav.cursor(), 3, "up from the first entry wraps to Quit");
+        assert_eq!(nav.cursor(), 4, "up from the first entry wraps to Quit");
         nav.step(1);
-        nav.step(1);
+        nav.step(2);
         assert_eq!(items(nav.page())[nav.cursor()].0, "Sandbox");
         assert_eq!(nav.activate(), None);
         assert_eq!((nav.page(), nav.cursor()), (Page::Sandbox, 0));
         assert!(nav.back());
-        assert_eq!((nav.page(), nav.cursor()), (Page::Main, 1), "the entry that opened it stays highlighted");
+        assert_eq!((nav.page(), nav.cursor()), (Page::Main, 2), "the entry that opened it stays highlighted");
         assert!(!nav.back(), "nothing above the main page");
     }
 
@@ -728,7 +911,7 @@ mod tests {
     fn entries_lead_to_games_or_quit() {
         let mut nav = MenuNav::default();
         assert_eq!(nav.activate(), Some(Outcome::Start(Start::NewGame)));
-        nav.set_cursor(1);
+        nav.set_cursor(2);
         nav.activate();
         assert_eq!(nav.activate(), Some(Outcome::Start(Start::SandboxWalk)));
         nav.set_cursor(1);
@@ -736,7 +919,7 @@ mod tests {
         nav.set_cursor(99);
         assert_eq!(nav.activate(), None, "Back entry, clamped cursor");
         assert_eq!(nav.page(), Page::Main);
-        nav.set_cursor(3);
+        nav.set_cursor(4);
         assert_eq!(nav.activate(), Some(Outcome::Quit));
     }
 
@@ -751,11 +934,11 @@ mod tests {
     fn leaving_a_paused_game_asks_first() {
         let mut nav = MenuNav::at(Page::Paused);
         assert_eq!(nav.activate(), Some(Outcome::Resume), "Resume is first");
-        nav.step(5);
+        nav.step(7);
         assert_eq!(nav.activate(), None, "Main menu opens the confirmation");
         assert_eq!((nav.page(), nav.cursor()), (Page::ConfirmLeave, 0));
         assert_eq!(nav.activate(), None, "No (highlighted first) goes back");
-        assert_eq!((nav.page(), nav.cursor()), (Page::Paused, 5));
+        assert_eq!((nav.page(), nav.cursor()), (Page::Paused, 7));
         nav.activate();
         nav.step(1);
         assert_eq!(nav.activate(), Some(Outcome::Leave));
@@ -779,7 +962,7 @@ mod tests {
 
     #[test]
     fn the_audio_page_opens_from_the_main_and_the_pause_menus() {
-        for (root, at) in [(Page::Main, 2), (Page::Paused, 2)] {
+        for (root, at) in [(Page::Main, 3), (Page::Paused, 2)] {
             let mut nav = MenuNav::at(root);
             nav.set_cursor(at);
             assert_eq!(nav.activate(), None);
@@ -818,6 +1001,61 @@ mod tests {
         assert_eq!(nav.page(), Page::Shortcuts);
         assert_eq!(nav.activate(), None, "Back");
         assert_eq!((nav.page(), nav.cursor()), (Page::Paused, 4));
+    }
+
+    fn listed(name: &str, loadable: bool) -> Listed {
+        let header = crate::savegame::Header { level: "Level 2".into(), level_file: None, tick: 5, saved_at_secs: 0, checksum: 0 };
+        Listed { name: name.into(), path: format!("/s/{name}.opsave").into(), header: if loadable { Ok(header) } else { Err("other version".into()) } }
+    }
+
+    #[test]
+    fn the_load_page_lists_the_saves_the_unloadable_ones_inert() {
+        let mut nav = MenuNav::at(Page::Main);
+        nav.set_cursor(1);
+        assert_eq!(nav.activate(), None);
+        assert_eq!(nav.page(), Page::LoadGame);
+        assert_eq!(nav.entries(), vec![("No saved games".to_string(), Action::Inert), ("Back".to_string(), Action::Back)]);
+        nav.saves = vec![listed("mine", true), listed("old", false)];
+        let lines: Vec<String> = nav.entries().into_iter().map(|e| e.0).collect();
+        assert_eq!(lines, ["mine  -  Level 2, 1970-01-01 00:00", "old  (other version)", "Back"]);
+        assert_eq!(nav.activate(), Some(Outcome::Load(0)));
+        nav.set_cursor(1);
+        assert_eq!(nav.activate(), None, "another version's save cannot be picked");
+        assert_eq!(nav.page(), Page::LoadGame);
+        nav.set_cursor(2);
+        nav.activate();
+        assert_eq!((nav.page(), nav.root()), (Page::Main, Page::Main));
+    }
+
+    #[test]
+    fn the_save_page_makes_a_new_save_or_overwrites_one() {
+        let mut nav = MenuNav::at(Page::Paused);
+        nav.set_cursor(5);
+        assert_eq!(nav.activate(), None);
+        assert_eq!(nav.page(), Page::SaveGame);
+        nav.saves = vec![listed("mine", true)];
+        assert_eq!(nav.entries()[1], ("Over mine  -  Level 2, 1970-01-01 00:00".to_string(), Action::Overwrite(0)));
+        nav.set_cursor(1);
+        assert_eq!(nav.activate(), Some(Outcome::Overwrite(0)));
+        nav.set_cursor(0);
+        assert_eq!(nav.activate(), None);
+        assert_eq!(nav.page(), Page::NameSave);
+        assert_eq!(nav.activate(), Some(Outcome::SaveTyped));
+        nav.back_to_root();
+        assert_eq!((nav.page(), nav.cursor()), (Page::Paused, 5));
+    }
+
+    #[test]
+    fn the_pages_list_at_most_some_saves() {
+        let many: Vec<Listed> = (0..30).map(|i| listed(&format!("s{i}"), true)).collect();
+        assert_eq!(entries(Page::LoadGame, &many).len(), SAVES_SHOWN + 1);
+        assert_eq!(entries(Page::SaveGame, &many).len(), SAVES_SHOWN + 2);
+    }
+
+    #[test]
+    fn a_saved_game_is_not_a_sandbox() {
+        assert!(!Start::Saved.is_sandbox());
+        assert_eq!(paused_page(&crate::boot::LoadTarget::Game { start: Start::Saved, step: crate::boot::GameStep::Built }), Page::Paused);
     }
 
     #[test]

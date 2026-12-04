@@ -80,7 +80,7 @@ pub const STRAND_EVERY: Every = Every::new(16);
 pub const KEEL_STEP: i32 = 8;
 pub const KEEL_MAX: Angle = Angle::new(512);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum VehicleKind {
     Boat,
     /// The airship.
@@ -147,7 +147,7 @@ impl VehicleKind {
 }
 
 /// A vehicle hut's work on its next vehicle: `done` of `of`, the vehicle out when they meet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Launch {
     done: u16,
     of: u16,
@@ -177,7 +177,7 @@ impl Launch {
 }
 
 /// The side a stranded boat falls on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Side {
     Port,
     Starboard,
@@ -192,7 +192,7 @@ impl Side {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum State {
     Parked,
     /// On its way to `to`.
@@ -208,7 +208,7 @@ pub enum State {
 }
 
 /// What a vehicle's turn does to others: the map applies it (`GameMap::tend_vehicles`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum VehicleEvent {
     /// Everyone aboard is put out where it is.
     PutOut,
@@ -218,7 +218,7 @@ pub enum VehicleEvent {
     Sunk,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Vehicle {
     pub kind: VehicleKind,
     /// The tribe of the last one who boarded it, or of the hut that made it.

@@ -12,7 +12,7 @@ use crate::spell_book::{SpellBook, SpellSlot};
 use crate::time::{Countdown, Every, Tick, Ticks};
 
 /// An amount of mana.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct Mana(pub u32);
 
 impl Mana {
@@ -47,7 +47,7 @@ pub const SHAMEN_DEAD_MANA_PCT_LOST: u32 = 25;
 /// implemented yet - exe-confirmed 0, not the file's 25, so there is nothing to deliver either way.
 pub const SHAMEN_DEAD_MANA_PCT_GAIN: u32 = 0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ManaPool {
     pub bank: Mana,
     /// Gained or spent this turn, not distributed yet.
@@ -75,7 +75,7 @@ pub fn reservoir_delay(multiplayer: bool) -> Ticks {
 
 /// Delayed mana (pop3-rev-analysis.md "Reservoir"): `held` waits `delay` (`reservoir_delay`) after the last gift, then
 /// flows out at a `rate` fixed when the release starts (`release_rate`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Reservoir {
     pub held: Mana,
     wait: Option<Countdown>,

@@ -26,7 +26,7 @@ const NEIGHBOURS: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (
 pub const MAX_CLIMB: u16 = 300;
 
 /// How a mover crosses the map.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Mobility {
     /// On foot: land, no cliffs.
     Walk,
@@ -83,7 +83,7 @@ impl Ground for Heightmap {
 
 /// The cells buildings stand on (wrapped), each with its building's id: walkers go
 /// around them and only in and out by the door.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Walls {
     cells: BTreeMap<(i32, i32), BuildingId>,
     revision: u32,

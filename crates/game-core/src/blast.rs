@@ -42,7 +42,7 @@ pub const DAMAGE_BLDG: u16 = 40;
 /// only. Which ones, when more are in range, is not traced: a guess, kept to iteration order.
 pub const BLAST_FRIEND_AFFECT: u8 = 5;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SimpleBlast {
     /// Turns done.
     turn: u8,
@@ -82,7 +82,7 @@ pub type FireballId = crate::id::Id<Fireball>;
 /// ("From cast to effect" [exe]): `FIREBALL_SPEED` (1000) world units per turn, a straight 3D line, no homing or
 /// shield deflection - the general shot machinery every other spell shares (homing, the shield-deflection repeat)
 /// is left for a later round (TODO.md "Shots").
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Fireball {
     pub owner: Owner,
     /// Where it is now: world units and height.

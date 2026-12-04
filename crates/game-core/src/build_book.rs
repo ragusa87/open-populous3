@@ -18,7 +18,7 @@ pub const BUILDABLE: [BuildingKind; 8] = [
     BuildingKind::AirshipHut,
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BuildAvailability {
     /// Not in this level.
     Hidden,
@@ -27,13 +27,13 @@ pub enum BuildAvailability {
     Available,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BuildSlot {
     pub kind: BuildingKind,
     pub availability: BuildAvailability,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BuildBook {
     pub slots: Vec<BuildSlot>,
 }

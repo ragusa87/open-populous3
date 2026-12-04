@@ -11,7 +11,7 @@ use crate::vehicle::VehicleId;
 use std::collections::VecDeque;
 
 /// One change, applied by the map. A unit or building gone meanwhile (its id missing) is skipped.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WorldEvent {
     /// Hurts through `GameMap::damage`, the one hurt path; `from` is the attacker's tribe, if any.
     Damage { unit: UnitId, amount: u16, kind: DamageKind, from: Option<Owner> },
@@ -129,7 +129,7 @@ pub enum WorldEvent {
 }
 
 /// What throws a unit, for its immunities.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PushKind {
     Spell,
     /// A fighter's shove or knock: the shield does not stop it, and it stays in its fight (combat.md).

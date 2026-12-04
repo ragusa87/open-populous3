@@ -45,7 +45,7 @@ pub const SHAKE_CHANCE_OUT_OF: u32 = 128;
 /// Half the side of the square of cells a shake reaches ("16 × 16 cells" [exe]).
 pub const SHAKE_HALF_WIDTH_CELLS: i32 = 8;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Earthquake {
     /// Turns done.
     turn: u32,

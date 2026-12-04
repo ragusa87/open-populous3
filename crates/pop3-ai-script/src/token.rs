@@ -62,7 +62,7 @@ pub mod word {
     pub const FLYBY_SET_END_TARGET: u16 = 1214;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CmpOp {
     Gt,
     Lt,
@@ -73,7 +73,7 @@ pub enum CmpOp {
 }
 
 /// Control tokens and operators (everything but `DO` commands and parameter keywords).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Token {
     If,
     Else,
@@ -128,7 +128,7 @@ impl Token {
 
 /// A `DO` command id (the spec's "DO commands" table, values 1028..1223). A thin newtype over the
 /// token value, like `InternalVar`: looked up in a sorted table rather than a 90-variant enum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct CommandId(pub u16);
 
 impl CommandId {
@@ -154,7 +154,7 @@ impl CommandId {
 }
 
 /// One `DO` parameter slot's kind (spec's "DO parameter kinds" table).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ParamKind {
     /// One operand.
     Field,
@@ -171,7 +171,7 @@ pub enum ParamKind {
 }
 
 /// A decoded `DO` argument, one per the command's `ParamKind` list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Arg {
     Field(Field),
     VarField(crate::field::UserVar),
@@ -185,7 +185,7 @@ pub enum Arg {
     VehicleType(VehicleType),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TeamColor {
     Blue,
     Red,
@@ -207,20 +207,20 @@ impl TeamColor {
 
 /// A `team` parameter: a tribe keyword, or an operand (spec: "team | token BLUE/RED/YELLOW/GREEN,
 /// or an operand").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Team {
     Color(TeamColor),
     Field(Field),
 }
 
 /// A `team_wild` parameter: a team, or `COUNT_WILD`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TeamWild {
     Wild,
     Team(Team),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TargetType {
     Marker,
     Building,
@@ -238,7 +238,7 @@ impl TargetType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AttackType {
     Normal,
     ByBoat,
@@ -256,7 +256,7 @@ impl AttackType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum GuardType {
     Normal,
     WithGhosts,
@@ -272,7 +272,7 @@ impl GuardType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum OneShotType {
     Spell,
     Building,
@@ -288,7 +288,7 @@ impl OneShotType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum VehicleType {
     Boat,
     Balloon,

@@ -29,7 +29,7 @@ use pop3_format::{Level, LevelHeader, MAP_SIZE, WORLD_UNITS_PER_CELL};
 use crate::time::{Countdown, Tick, Ticks};
 use std::path::Path;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct GameMap {
     pub name: String,
     /// Original landscape theme index (`pop3_format::theme_char`), None for generated maps.
@@ -73,6 +73,7 @@ pub struct GameMap {
     /// An original level's marker table (header `Markers[256]`), each resolved to a cell: `None` on
     /// generated maps and sandboxes (no header at all), same as `start_camera`. ai-scripts.md "Markers,
     /// guards and the base".
+    #[serde(with = "crate::serde_arrays::option")]
     pub markers: Option<[(u8, u8); MARKERS]>,
     /// An original level's object bank (header byte 97): its tree style. 0 elsewhere.
     pub object_bank: u8,
@@ -158,7 +159,7 @@ pub const OUR_MAPS_CAMERA: StartCamera = StartCamera { cell: None, angle: 1024 }
 
 /// An original level's start camera (`.hdr`): a cell to look at (None: the player's site) and an angle about
 /// the vertical axis, 2048ths of a turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StartCamera {
     pub cell: Option<(i32, i32)>,
     pub angle: u16,
@@ -301,6 +302,12 @@ impl GameMap {
 
     /// Every constructor's last step, once its terrain is in its final shape: a full `shading` recompute (`bare`
     /// itself does not, so test-only maps built straight from `bare`/`sandbox_bare` stay cheap).
+    /// What a save does not hold, rebuilt after loading one (`save.rs`): the cell shading.
+    pub fn after_load(&mut self) {
+        self.shading = self.shading.cleared();
+        self.recompute_shading_all();
+    }
+
     fn with_shading(mut self) -> Self {
         self.recompute_shading_all();
         self
@@ -2669,7 +2676,7 @@ pub(crate) fn torus_cells(a: (u16, u16), b: (u16, u16)) -> i32 {
 }
 
 /// Tiny deterministic PRNG, same sequence on every platform.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Lcg(pub u32);
 
 impl Lcg {

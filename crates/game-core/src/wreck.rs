@@ -58,7 +58,7 @@ pub fn large(kind: BuildingKind) -> bool {
 }
 
 /// What a turn of wear does to a building.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Wear {
     Nothing,
     /// A piece of wood lost; `destroyed` when it was the last.

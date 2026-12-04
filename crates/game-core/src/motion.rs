@@ -2,7 +2,7 @@
 //! (pop3-rev-analysis.md "Unit record": x, vertical, z).
 
 /// Per tick: `x`, `z` in world units (512 per cell), `y` in terrain height units, up positive.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Velocity {
     pub x: i16,
     pub y: i16,
@@ -22,7 +22,7 @@ impl Velocity {
 }
 
 /// A unit's free motion: its velocity and, off the ground, its absolute height.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Motion {
     pub velocity: Velocity,
     /// Above the sea, in terrain height units, while off the ground (`physics::step` moves it); None on the

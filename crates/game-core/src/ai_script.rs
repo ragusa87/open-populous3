@@ -102,7 +102,7 @@ fn kill_count(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> {
     Some(map.kills[killer.as_usize()][victim.as_usize()] as i32)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct TribeScript {
     pub owner: TribeId,
     script: Script,
@@ -112,7 +112,7 @@ pub(crate) struct TribeScript {
 /// A flyby playing or just finished (`GameMap::active_flyby`): `start`/`interrupted_at` are ticks, so
 /// every peer agrees on exactly when it started and (if cancelled) when. The client reads this to pose
 /// its own camera and show the "Flyby"/"Cancelled flyby" banner — `game-core` never touches a camera.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ActiveFlyby {
     pub flyby: ResolvedFlyby,
     pub start: Tick,

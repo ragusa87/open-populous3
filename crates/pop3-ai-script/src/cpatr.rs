@@ -16,7 +16,7 @@ const FLAGS_OFFSET: usize = 135;
 const SPARE1_OFFSET: usize = 136;
 const SPARE2_OFFSET: usize = 140;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CpatrError {
     BadSize { expected: usize, found: usize },
 }
@@ -37,10 +37,11 @@ fn c_string(b: &[u8]) -> String {
 }
 
 /// A computer player's starting setup, same numbers as its `cpscrNNN.dat` script number.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ComputerPlayerAttrs {
     /// Bytes 33-47 always 0; the editor's own names for these (`INT_ATTR_*`) don't fit the
     /// observed values, so this crate exposes the raw bytes rather than guessing a mapping.
+    #[serde(with = "serde_big_array::BigArray")]
     pub attributes: [u8; ATTRIBUTE_COUNT],
     /// E.g. "Doc 010".
     pub name: String,

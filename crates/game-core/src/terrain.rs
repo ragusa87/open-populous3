@@ -4,7 +4,7 @@ pub const SEA_LEVEL: u16 = 0;
 pub const MAX_HEIGHT: u16 = 1024;
 
 /// Wrapping square heightmap. Integer-only so lockstep peers stay in sync.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Heightmap {
     size: usize,
     heights: Vec<u16>,
@@ -23,7 +23,7 @@ impl Eq for Heightmap {}
 
 /// Inclusive cell rectangle touched by an edit, in unwrapped coordinates
 /// (may extend past the edges; consumers wrap with `rem_euclid`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DirtyRect {
     pub min: (i32, i32),
     pub max: (i32, i32),

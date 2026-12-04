@@ -20,7 +20,7 @@ pub const MIN_HEIGHT: u16 = 90;
 /// Offsets across the line: one point on one side, two on the other.
 pub const ACROSS: [i32; 4] = [-1, 0, 1, 2];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LandBridge {
     pub from: Cell,
     pub to: Cell,

@@ -42,7 +42,7 @@ pub const TREE_WALK_TICKS: Ticks = Ticks::new(128);
 pub const TREE_REACH: i32 = 120;
 
 /// Where a wildman walks to eat (a tree) or drink (a shore spot).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct GrazeWalk {
     pub drink: bool,
     pub at: (u16, u16),
@@ -51,7 +51,7 @@ pub struct GrazeWalk {
 }
 
 /// What a wildman on its way to graze does this turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WalkTurn {
     KeepGoing,
     Arrived,

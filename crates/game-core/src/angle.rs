@@ -66,7 +66,7 @@ pub fn rotate((x, z): (i32, i32), angle: u32) -> (i32, i32) {
 }
 
 /// An angle in `TURN` steps, wrapping: a heading or a tilt held in the simulation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Angle(u16);
 
 impl Angle {

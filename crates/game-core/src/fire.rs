@@ -20,7 +20,7 @@ pub const THROW_OUT_AT: Ticks = Ticks::new(8);
 pub const HIT_AT: Ticks = Ticks::new(48);
 
 /// What a turn of its fire does to a building.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FireTurn {
     /// Not burning, or nothing this turn.
     Nothing,

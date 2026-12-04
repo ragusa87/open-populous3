@@ -8,7 +8,7 @@ pub const MIN_STRENGTH: u16 = 32;
 pub const BLOODLUST_STRENGTH: u16 = 3;
 
 /// The three blows of a melee.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Blow {
     /// Both hurt; a follower struck is knocked back.
     Knock,
@@ -19,7 +19,7 @@ pub enum Blow {
 }
 
 /// What a fighter is doing, for how long it lasts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Move {
     Strike(Blow),
     /// Struck; `knocked`: cut short by a knock back.

@@ -14,7 +14,7 @@ const FIELDS_OFFSET: usize = CODE_OFFSET + CODE_WORDS * 2;
 const USER_VARS_OFFSET: usize = FIELDS_OFFSET + FIELD_COUNT * 8;
 const POINTERS_OFFSET: usize = USER_VARS_OFFSET + USER_VAR_COUNT * 4;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RawError {
     BadSize { expected: usize, found: usize },
 }
@@ -33,20 +33,21 @@ impl std::error::Error for RawError {}
 
 /// A field's raw (type, value) pair, undecoded: type 0 constant, 1 user variable, 2 internal
 /// variable; anything else (notably the `0x03030303` padding of an unused field) is neither.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RawField {
     pub ty: u32,
     pub value: i32,
 }
 
 /// The decoded byte layout of one `cpscr` file, before grammar parsing.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RawScript {
     /// Word 0 of the code stream, 12 in every real file.
     pub version: u16,
     pub code: Vec<u16>,
     pub fields: Vec<RawField>,
     /// On-disk user variable storage (always 0 on disk; runtime-only).
+    #[serde(with = "serde_big_array::BigArray")]
     pub user_vars: [i32; USER_VAR_COUNT],
 }
 

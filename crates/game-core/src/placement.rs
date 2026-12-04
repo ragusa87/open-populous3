@@ -22,7 +22,7 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 pub const STEEP_SPREAD: u16 = 200;
 
 /// Why a ground point cannot be built on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Blocked {
     Sea,
     Building,

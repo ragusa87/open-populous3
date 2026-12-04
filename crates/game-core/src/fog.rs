@@ -32,7 +32,7 @@ pub fn block_centres(centre: (i32, i32)) -> impl Iterator<Item = (i32, i32)> {
 }
 
 /// One tribe's explored cells, one bit each.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Explored {
     size: usize,
     bits: Vec<u64>,
@@ -94,7 +94,7 @@ pub fn unexplored_ahead(explored: &Explored, at: (u16, u16), heading: Angle) -> 
 }
 
 /// Every human tribe's explored cells (`GameMap::fog`, None on a level without fog).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Fog {
     tribes: [Option<Explored>; TRIBES],
 }

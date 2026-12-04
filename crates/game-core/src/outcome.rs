@@ -10,7 +10,7 @@ use crate::time::Tick;
 use crate::unit::Action;
 
 /// Why the match ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Reason {
     /// Every other side already had zero living units of any kind.
     Eliminated,
@@ -21,7 +21,7 @@ pub enum Reason {
 }
 
 /// The match's one and only result: the tribe left standing (`None`: a draw), why, and when.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Outcome {
     pub winner: Option<TribeId>,
     pub reason: Reason,

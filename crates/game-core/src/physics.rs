@@ -33,7 +33,7 @@ fn decay(v: Velocity) -> Velocity {
 }
 
 /// A unit reaching the ground: its vertical speed then (negative falling), for the landing rules to come.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Touchdown {
     pub speed: i16,
 }

@@ -34,7 +34,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | L | toggle the commanded unit ("commandee") | - |
 | `>` | camera to the shaman | - (Space) |
 | H | camera to the reincarnation site | same |
-| F8 / F9 | quick load / quick save; F9 resynchronises in multiplayer | - |
+| F8 / F9 | quick load / quick save; F9 resynchronises in multiplayer | same, one slot ([savegame.md](savegame.md)); no multiplayer |
 | M | in-game chat (multiplayer): an 80-character line and a toggle per other tribe plus "All" for its recipients | editor: marks the land bridge start |
 | Alt+C | screenshot | - |
 | Scroll Lock | redraws a corrupted palette | - |

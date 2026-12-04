@@ -27,7 +27,7 @@ pub const MAX_PER_TRIBE: usize = 30;
 pub const HALF: i32 = 1;
 
 /// One swamp's own state: who it has killed so far.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Swamp {
     pub processed: u32,
 }
