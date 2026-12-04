@@ -7,7 +7,8 @@ re-simulates and never reads the level's files.
 ## In the game
 - F9 quick save, F8 quick load (both keymaps; docs/specs/shortcuts.md): one slot, `quick.opsave`. While playing, F8
   first pauses on "Do you want to load the quick save?" (Yes/No, Y/N keys; No or Esc resumes; ours, `MENU=quickload`);
-  with no quick save, or once the match ended, it does not ask. A line under the speed label says "Game saved", "Game loaded", "No saved game", or why a save could not be read.
+  with no quick save, or once the match ended, it does not ask; a quick save this version cannot load (another
+  version, damaged) is ignored, F8 does nothing. A line under the speed label says "Game saved", "Game loaded", "No saved game", or why a save could not be read.
 - Pause menu: "Save game" (New save... asks a name in a text field, Bevy's `TextInput`; or pick a listed save to
   write over it) and "Load game" (loads at once and resumes). Main menu: "Load game" starts a loading pass on the
   picked save (`menu::Start::Saved`, the save read on a worker thread, the loading screen up until the world is
