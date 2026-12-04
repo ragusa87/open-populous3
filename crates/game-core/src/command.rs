@@ -92,4 +92,17 @@ pub enum Command {
     /// ai-scripts.md `FLYBY_ALLOW_INTERRUPT`). There is one shared camera/cutscene, so `player` is not
     /// checked against anything.
     CancelFlyby { player: TribeId },
+    /// A left click on a message's icon: its dialog opens (`Messages::open`).
+    OpenMessage { player: TribeId, message: crate::message::MessageId },
+    /// OK (`delete`: Delete) on the open message dialog (`Messages::close`); applied while the dialog holds the turn.
+    CloseMessage { player: TribeId, delete: bool },
+    /// Shift + right click on a message's icon: it goes (`Messages::delete`).
+    DeleteMessage { player: TribeId, message: crate::message::MessageId },
+}
+
+impl Command {
+    /// One the player can give while a message dialog holds the turn.
+    pub fn while_held(&self) -> bool {
+        matches!(self, Command::CloseMessage { .. })
+    }
 }

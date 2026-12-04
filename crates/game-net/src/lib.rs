@@ -263,6 +263,17 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
         Command::CancelGuard { player } => {
             b.extend([21, player.as_u8()]);
         }
+        Command::OpenMessage { player, message } => {
+            b.extend([25, player.as_u8()]);
+            put_id(b, *message);
+        }
+        Command::CloseMessage { player, delete } => {
+            b.extend([26, player.as_u8(), u8::from(*delete)]);
+        }
+        Command::DeleteMessage { player, message } => {
+            b.extend([27, player.as_u8()]);
+            put_id(b, *message);
+        }
         Command::PlaceTree { player, at } => {
             b.extend([22, player.as_u8()]);
             b.extend(at.0.to_le_bytes());
@@ -442,6 +453,9 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
         22 => Some(Command::PlaceTree { player, at: (c.u16()?, c.u16()?) }),
         23 => Some(Command::Eject { player, building: c.id()? }),
         24 => Some(Command::RevealSpy { player, unit: c.id()? }),
+        25 => Some(Command::OpenMessage { player, message: c.id()? }),
+        26 => Some(Command::CloseMessage { player, delete: c.u8()? != 0 }),
+        27 => Some(Command::DeleteMessage { player, message: c.id()? }),
         _ => None,
     }
 }
@@ -613,6 +627,10 @@ mod tests {
                 Command::Eject { player: TribeId::Green, building: Id::from_raw(u32::MAX) },
                 Command::RevealSpy { player: TribeId::Yellow, unit: Id::from_raw(7) },
                 Command::OrderUnit { player: TribeId::Green, unit: Id::from_raw(8), order: Order::Arson { building: Id::from_raw(9) } },
+                Command::OpenMessage { player: TribeId::Blue, message: Id::from_raw(3) },
+                Command::CloseMessage { player: TribeId::Blue, delete: true },
+                Command::CloseMessage { player: TribeId::Red, delete: false },
+                Command::DeleteMessage { player: TribeId::Blue, message: Id::from_raw(u32::MAX) },
             ],
         }
     }

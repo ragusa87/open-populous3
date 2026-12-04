@@ -59,6 +59,7 @@ pub mod lightning;
 pub mod mana;
 pub mod map;
 pub mod melee;
+pub mod message;
 pub mod motion;
 pub mod nearest;
 pub mod occupancy;

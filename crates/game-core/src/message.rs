@@ -1,0 +1,387 @@
+//! The level's messages (pop3-rev-analysis.md "Messages: icons and the message dialog"): icons in a column right of
+//! the panel, each with an optional text that opens as a modal dialog. While a dialog is open the game turn does not
+//! run (`Messages::holds_turn`): the driver runs no tick and applies only the message commands until it closes.
+
+use crate::id::Id;
+use crate::time::{Countdown, Tick, Ticks};
+
+/// At most this many messages at once; a new one past it removes the oldest.
+pub const MAX_MESSAGES: usize = 32;
+
+pub type MessageId = Id<Message>;
+
+/// What a message is about: its icon, tooltip (texts 954-960), timeout, cap and dialog buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum MessageKind {
+    Narrative,
+    Objective,
+    Information,
+    SpellCastAlert,
+    BattleAlert,
+    WorshipAlert,
+    ReturnZoom,
+}
+
+impl MessageKind {
+    pub const ALL: [MessageKind; 7] = [Self::Narrative, Self::Objective, Self::Information, Self::SpellCastAlert, Self::BattleAlert, Self::WorshipAlert, Self::ReturnZoom];
+
+    /// How long it stays by default; None: until deleted.
+    pub fn timeout(self) -> Option<Ticks> {
+        match self {
+            Self::Narrative | Self::Objective | Self::Information => None,
+            Self::SpellCastAlert | Self::BattleAlert | Self::WorshipAlert => Some(Ticks::new(500)),
+            Self::ReturnZoom => Some(Ticks::new(100)),
+        }
+    }
+
+    /// How many of this kind at once; a new one past it removes the oldest of the kind.
+    pub fn cap(self) -> Option<usize> {
+        match self {
+            Self::Narrative | Self::Objective => Some(1),
+            Self::BattleAlert | Self::WorshipAlert => Some(8),
+            _ => None,
+        }
+    }
+
+    /// Its icon's bounce, the part of the impact speed kept, out of 256.
+    pub fn bounce(self) -> u32 {
+        match self {
+            Self::SpellCastAlert | Self::BattleAlert => 64,
+            Self::ReturnZoom => 32,
+            _ => 100,
+        }
+    }
+
+    /// The tooltip of its icon, a language text number.
+    pub fn tooltip_text(self) -> usize {
+        954 + self as usize
+    }
+}
+
+/// What a message says: a level script's message number (ai-scripts.md `CREATE_MSG_*`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum MessageText {
+    Script(u16),
+}
+
+/// Where a message looks (right click, `CREATE_MSG_INFORMATION_ZOOM`): a world point and a camera angle (0-2047).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MessageZoom {
+    pub at: (u16, u16),
+    pub angle: u16,
+}
+
+/// The dialog's buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Buttons {
+    Ok,
+    OkDelete,
+    OkSaveExit,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Message {
+    pub id: MessageId,
+    pub kind: MessageKind,
+    pub text: Option<MessageText>,
+    pub zoom: Option<MessageZoom>,
+    pub created: Tick,
+    /// Removed when it runs out.
+    pub expiry: Option<Countdown>,
+    /// OK also removes it, and the dialog has no Delete (`SET_MSG_DELETE_ON_OK`).
+    pub delete_on_ok: bool,
+    /// Its dialog opens by itself (`SET_MSG_AUTO_OPEN_DLG`), once.
+    pub auto_open: bool,
+    /// Its dialog was opened at least once.
+    pub seen: bool,
+    /// OK, Save, Exit (`SET_MSG_OK_SAVE_EXIT_DLG`).
+    pub ok_save_exit: bool,
+}
+
+impl Message {
+    pub fn buttons(&self) -> Buttons {
+        if self.ok_save_exit {
+            Buttons::OkSaveExit
+        } else if self.delete_on_ok || self.kind == MessageKind::Narrative {
+            Buttons::Ok
+        } else {
+            Buttons::OkDelete
+        }
+    }
+}
+
+/// The open dialog: a message's, or a plain one with no icon (`OPEN_DIALOG`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Dialog {
+    Message(MessageId),
+    Plain(MessageText),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Messages {
+    /// Oldest first: the bottom of the column.
+    list: Vec<Message>,
+    open: Option<Dialog>,
+    next: u32,
+}
+
+impl Messages {
+    pub fn list(&self) -> &[Message] {
+        &self.list
+    }
+
+    pub fn get(&self, id: MessageId) -> Option<&Message> {
+        self.list.iter().find(|m| m.id == id)
+    }
+
+    pub fn dialog(&self) -> Option<Dialog> {
+        self.open
+    }
+
+    /// A dialog is open: no game turn runs.
+    pub fn holds_turn(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// A new message, last of the list; the oldest of its kind goes past the kind's cap, the oldest of all past
+    /// `MAX_MESSAGES`.
+    pub fn add(&mut self, kind: MessageKind, text: Option<MessageText>, now: Tick) -> MessageId {
+        if let Some(cap) = kind.cap()
+            && self.list.iter().filter(|m| m.kind == kind).count() >= cap
+            && let Some(i) = self.list.iter().position(|m| m.kind == kind)
+        {
+            self.remove_at(i);
+        }
+        if self.list.len() >= MAX_MESSAGES {
+            self.remove_at(0);
+        }
+        self.next += 1;
+        let id = Id::from_raw(self.next);
+        let expiry = kind.timeout().map(Countdown::new);
+        self.list.push(Message { id, kind, text, zoom: None, created: now, expiry, delete_on_ok: false, auto_open: false, seen: false, ok_save_exit: false });
+        id
+    }
+
+    /// The message added last, for the `SET_MSG_*` options.
+    pub fn last_mut(&mut self) -> Option<&mut Message> {
+        self.list.last_mut()
+    }
+
+    /// `SET_MSG_TIMEOUT`: removed after `turns` (0: never).
+    pub fn set_timeout(&mut self, turns: u32) {
+        if let Some(m) = self.last_mut() {
+            m.expiry = (turns > 0).then(|| Countdown::new(Ticks::new(turns)));
+        }
+    }
+
+    /// `SET_MSG_AUTO_OPEN_DLG`: its dialog opens now, or once the open one closes.
+    pub fn set_auto_open(&mut self) {
+        if let Some(m) = self.last_mut() {
+            m.auto_open = true;
+        }
+        self.open_next_auto();
+    }
+
+    /// Opens message `id`'s dialog, if it has a text and no dialog is open.
+    pub fn open(&mut self, id: MessageId) -> bool {
+        if self.open.is_some() {
+            return false;
+        }
+        let Some(m) = self.list.iter_mut().find(|m| m.id == id && m.text.is_some()) else { return false };
+        m.seen = true;
+        self.open = Some(Dialog::Message(id));
+        true
+    }
+
+    /// `OPEN_DIALOG`: a plain OK dialog with no icon, if none is open.
+    pub fn open_plain(&mut self, text: MessageText) {
+        if self.open.is_none() {
+            self.open = Some(Dialog::Plain(text));
+        }
+    }
+
+    /// OK (`delete`: Delete) on the open dialog: it closes, its message goes if deleted or `delete_on_ok`; the next
+    /// unseen auto-open message opens.
+    pub fn close(&mut self, delete: bool) {
+        if let Some(Dialog::Message(id)) = self.open.take()
+            && let Some(i) = self.list.iter().position(|m| m.id == id)
+            && (delete || self.list[i].delete_on_ok)
+        {
+            self.list.remove(i);
+        }
+        self.open_next_auto();
+    }
+
+    /// Shift + right click: the message goes (its dialog too if open).
+    pub fn delete(&mut self, id: MessageId) {
+        if let Some(i) = self.list.iter().position(|m| m.id == id) {
+            self.remove_at(i);
+        }
+    }
+
+    /// `CLEAR_ALL_MSG`: every message goes, a plain dialog stays.
+    pub fn clear(&mut self) {
+        self.list.clear();
+        if matches!(self.open, Some(Dialog::Message(_))) {
+            self.open = None;
+        }
+    }
+
+    /// One game turn: the timeouts run down, the expired go.
+    pub fn tick(&mut self) {
+        let open = self.open;
+        let mut expired = Vec::new();
+        for m in &mut self.list {
+            if let Some(c) = &mut m.expiry
+                && c.tick()
+                && open != Some(Dialog::Message(m.id))
+            {
+                expired.push(m.id);
+            }
+        }
+        self.list.retain(|m| !expired.contains(&m.id));
+    }
+
+    fn remove_at(&mut self, i: usize) {
+        let gone = self.list.remove(i);
+        if self.open == Some(Dialog::Message(gone.id)) {
+            self.open = None;
+        }
+    }
+
+    fn open_next_auto(&mut self) {
+        if let Some(id) = self.list.iter().find(|m| m.auto_open && !m.seen && m.text.is_some()).map(|m| m.id) {
+            self.open(id);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const T: Option<MessageText> = Some(MessageText::Script(17));
+
+    #[test]
+    fn a_narrative_or_objective_replaces_the_one_before() {
+        let mut m = Messages::default();
+        let first = m.add(MessageKind::Narrative, T, Tick::ZERO);
+        m.add(MessageKind::Information, T, Tick::ZERO);
+        let second = m.add(MessageKind::Narrative, T, Tick::ZERO);
+        assert!(m.get(first).is_none());
+        assert_eq!(m.list().iter().map(|x| x.kind).collect::<Vec<_>>(), [MessageKind::Information, MessageKind::Narrative]);
+        assert_eq!(m.list()[1].id, second);
+    }
+
+    #[test]
+    fn past_32_the_oldest_goes() {
+        let mut m = Messages::default();
+        let first = m.add(MessageKind::Information, T, Tick::ZERO);
+        for _ in 0..MAX_MESSAGES {
+            m.add(MessageKind::Information, T, Tick::ZERO);
+        }
+        assert_eq!(m.list().len(), MAX_MESSAGES);
+        assert!(m.get(first).is_none());
+    }
+
+    #[test]
+    fn alerts_time_out_story_messages_stay() {
+        let mut m = Messages::default();
+        m.add(MessageKind::BattleAlert, None, Tick::ZERO);
+        m.add(MessageKind::Information, T, Tick::ZERO);
+        for _ in 0..499 {
+            m.tick();
+        }
+        assert_eq!(m.list().len(), 2);
+        m.tick();
+        assert_eq!(m.list().iter().map(|x| x.kind).collect::<Vec<_>>(), [MessageKind::Information]);
+    }
+
+    #[test]
+    fn a_script_timeout_overrides_and_zero_keeps_it() {
+        let mut m = Messages::default();
+        m.add(MessageKind::Information, T, Tick::ZERO);
+        m.set_timeout(2);
+        m.add(MessageKind::SpellCastAlert, T, Tick::ZERO);
+        m.set_timeout(0);
+        m.tick();
+        m.tick();
+        assert_eq!(m.list().iter().map(|x| x.kind).collect::<Vec<_>>(), [MessageKind::SpellCastAlert]);
+    }
+
+    #[test]
+    fn auto_open_holds_the_turn_until_ok() {
+        let mut m = Messages::default();
+        let id = m.add(MessageKind::Information, T, Tick::ZERO);
+        m.set_auto_open();
+        assert_eq!(m.dialog(), Some(Dialog::Message(id)));
+        assert!(m.holds_turn());
+        m.close(false);
+        assert!(!m.holds_turn());
+        assert!(m.get(id).is_some(), "OK keeps it");
+    }
+
+    #[test]
+    fn delete_on_ok_removes_on_ok_and_drops_the_delete_button() {
+        let mut m = Messages::default();
+        let id = m.add(MessageKind::Information, T, Tick::ZERO);
+        assert_eq!(m.get(id).unwrap().buttons(), Buttons::OkDelete);
+        m.last_mut().unwrap().delete_on_ok = true;
+        assert_eq!(m.get(id).unwrap().buttons(), Buttons::Ok);
+        assert!(m.open(id));
+        m.close(false);
+        assert!(m.get(id).is_none());
+    }
+
+    #[test]
+    fn a_second_auto_open_waits_for_the_first_to_close() {
+        let mut m = Messages::default();
+        let a = m.add(MessageKind::Information, T, Tick::ZERO);
+        m.set_auto_open();
+        let b = m.add(MessageKind::Information, T, Tick::ZERO);
+        m.set_auto_open();
+        assert_eq!(m.dialog(), Some(Dialog::Message(a)));
+        m.close(true);
+        assert_eq!(m.dialog(), Some(Dialog::Message(b)));
+        m.close(false);
+        assert_eq!(m.dialog(), None, "seen once, not again");
+    }
+
+    #[test]
+    fn a_message_without_text_never_opens() {
+        let mut m = Messages::default();
+        let id = m.add(MessageKind::BattleAlert, None, Tick::ZERO);
+        assert!(!m.open(id));
+    }
+
+    #[test]
+    fn the_open_message_does_not_expire_under_the_dialog() {
+        let mut m = Messages::default();
+        let id = m.add(MessageKind::SpellCastAlert, T, Tick::ZERO);
+        m.set_timeout(1);
+        m.open(id);
+        m.tick();
+        assert!(m.get(id).is_some());
+    }
+
+    #[test]
+    fn clear_empties_the_list_and_closes_a_message_dialog_not_a_plain_one() {
+        let mut m = Messages::default();
+        let id = m.add(MessageKind::Information, T, Tick::ZERO);
+        m.open(id);
+        m.clear();
+        assert!(m.list().is_empty() && m.dialog().is_none());
+        m.open_plain(MessageText::Script(3));
+        m.clear();
+        assert_eq!(m.dialog(), Some(Dialog::Plain(MessageText::Script(3))));
+    }
+
+    #[test]
+    fn deleting_the_open_message_closes_its_dialog() {
+        let mut m = Messages::default();
+        let id = m.add(MessageKind::Objective, T, Tick::ZERO);
+        m.open(id);
+        m.delete(id);
+        assert!(!m.holds_turn());
+    }
+}
