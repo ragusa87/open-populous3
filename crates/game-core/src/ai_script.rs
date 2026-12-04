@@ -12,7 +12,8 @@
 //! population cap - the wiki's "everyone retreats to guard the shaman" claim stays unconfirmed and
 //! unmodelled), the timer trio and a handful of queries
 //! (`I_HAVE_ONE_SHOT`/`IS_SHAMAN_AVAILABLE_FOR_ATTACK`/`COUNT_ANGELS`/`IS_BUILDING_NEAR`/
-//! `GET_HEIGHT_AT_POS`/`COUNT_PEOPLE_IN_MARKER`/`IS_SHAMAN_IN_AREA`) and the messages (`CREATE_MSG_*`,
+//! `GET_HEIGHT_AT_POS`/`COUNT_PEOPLE_IN_MARKER`/`IS_SHAMAN_IN_AREA`/`COUNT_BLUE_IN_HOUSES`/
+//! `COUNT_BLUE_WITH_BUILD_COMMAND`) and the messages (`CREATE_MSG_*`,
 //! `SET_MSG_*`, `OPEN_DIALOG`, `CLEAR_ALL_MSG`, `AUTO_MESSAGES`: `crate::message`) have real
 //! behaviour; every other `DO` command (guard groups, vehicles, camera/tutorial UI)
 //! still reaches the bridge and is deliberately ignored (TODO.md "Computer players (AI)"). A query
@@ -143,6 +144,23 @@ fn person_count(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> 
     let tribe = counted_tribe(i / 6, owner)?;
     let kind = [UnitKind::Brave, UnitKind::Warrior, UnitKind::Preacher, UnitKind::Spy, UnitKind::Firewarrior, UnitKind::Shaman][(i % 6) as usize];
     Some(map.units.iter().filter(|u| u.owner == tribe && u.kind == kind && u.is_alive() && !u.statuses.ghost).count() as i32)
+}
+
+/// `COUNT_BLUE_IN_HOUSES`: the human's followers resting in a built hut (`headcount::State::Housed`, the Stats
+/// tab's row).
+fn blue_in_houses(map: &GameMap) -> i32 {
+    map.units_in(TribeId::Blue, crate::headcount::State::Housed, None).count() as i32
+}
+
+/// `COUNT_BLUE_WITH_BUILD_COMMAND`: the human's people assigned to a building still to build or being taken
+/// apart (`Unit::work`); a vehicle hut's crew works on a built one and is not counted [guess: what the original
+/// counts is not traced].
+fn blue_with_build_command(map: &GameMap) -> i32 {
+    map.units
+        .iter()
+        .filter(|u| u.owner == TribeId::Blue && u.is_alive())
+        .filter(|u| u.work.and_then(|b| map.building(b)).is_some_and(|b| b.stage() != crate::building::Stage::Built))
+        .count() as i32
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -411,6 +429,8 @@ impl Env for ScriptEnv<'_> {
                 let count = self.map.units.iter().filter(|u| u.kind == UnitKind::AngelOfDeath && u.is_alive() && team.is_none_or(|t| u.owner == t)).count();
                 Some(count as i32)
             }
+            "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
+            "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),
             "GET_HEIGHT_AT_POS" => {
                 let height = match call.args.first() {
                     // An unresolved marker (out-of-range index, or a headerless generated map/sandbox)
@@ -1382,6 +1402,39 @@ mod tests {
             ],
         };
         assert_eq!(run_query(&mut map, TribeId::Blue, query), 1);
+    }
+
+    fn blue_query(name: &str) -> Call {
+        Call { id: CommandId::from_name(name).unwrap(), args: vec![Arg::VarField(pop3_ai_script::field::UserVar(0))] }
+    }
+
+    #[test]
+    fn count_blue_in_houses_counts_only_blues_people_in_a_built_hut() {
+        use crate::building::Building;
+        let mut map = flat_map(TribeId::Red);
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        let hut = map.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 20 * 512, 20 * 512, 0));
+        let plan = map.add_building(Building { used: 0, ..Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 25 * 512, 20 * 512, 0) });
+        let red_hut = map.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Red, 20 * 512, 25 * 512, 0));
+        for (owner, building) in [(TribeId::Blue, hut), (TribeId::Blue, hut), (TribeId::Blue, plan), (TribeId::Red, red_hut)] {
+            map.spawn(owner, UnitKind::Brave, (20 * 512, 20 * 512)).inside = Some(crate::unit::Inside { building, door: (0, 0) });
+        }
+        map.spawn(TribeId::Blue, UnitKind::Brave, (20 * 512, 20 * 512));
+        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_IN_HOUSES")), 2);
+    }
+
+    #[test]
+    fn count_blue_with_build_command_counts_blues_builders_of_an_unbuilt_building() {
+        use crate::building::Building;
+        let mut map = flat_map(TribeId::Red);
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        let plan = map.add_building(Building { used: 0, ..Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 20 * 512, 20 * 512, 0) });
+        let built = map.add_building(Building::new(BuildingKind::BoatHut, TribeId::Blue, 25 * 512, 20 * 512, 0));
+        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_WITH_BUILD_COMMAND")), 0);
+        for (owner, building) in [(TribeId::Blue, Some(plan)), (TribeId::Blue, Some(built)), (TribeId::Blue, None), (TribeId::Red, Some(plan))] {
+            map.spawn(owner, UnitKind::Brave, (20 * 512, 20 * 512)).work = building;
+        }
+        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_WITH_BUILD_COMMAND")), 1);
     }
 
     #[test]
