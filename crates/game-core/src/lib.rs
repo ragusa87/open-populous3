@@ -72,6 +72,7 @@ pub mod plant;
 pub mod placement;
 pub mod production;
 pub mod save;
+pub mod script_ui;
 pub mod schedule;
 mod serde_arrays;
 pub mod send_in;

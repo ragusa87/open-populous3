@@ -70,6 +70,7 @@ mod procedural_theme;
 mod progress_bar;
 mod range_ring;
 mod sim_time;
+mod script_ui;
 mod sites;
 mod site_shot;
 mod sky;
@@ -165,7 +166,7 @@ fn main() {
             cursor_debug::CursorDebugPlugin,
             (camera_debug::CameraDebugPlugin, cell_debug::CellDebugPlugin, debug_overlay::DebugOverlayPlugin, fire_flame::FireFlamePlugin, burning_buildings::BurningBuildingsPlugin),
             (object_scale::ObjectScalePlugin, angel_of_death::AngelOfDeathPlugin, angel_meteor::AngelMeteorPlugin),
-            (chimney::ChimneyPlugin, fireball_shot::FireballShotPlugin, blast_fireball::BlastFireballPlugin, blast_impact::BlastImpactPlugin, splash::SplashPlugin, ground_dust::GroundDustPlugin, flyby::FlybyPlugin, site_shot::SiteShotPlugin, messages::MessagesPlugin),
+            (chimney::ChimneyPlugin, fireball_shot::FireballShotPlugin, blast_fireball::BlastFireballPlugin, blast_impact::BlastImpactPlugin, splash::SplashPlugin, ground_dust::GroundDustPlugin, flyby::FlybyPlugin, site_shot::SiteShotPlugin, messages::MessagesPlugin, script_ui::ScriptUiPlugin),
             (range_ring::RangeRingPlugin, (sparkles::SparklesPlugin, convert_ring::ConvertRingPlugin, levelling_ring::LevellingRingPlugin, vault_icon::VaultIconPlugin, discovery::DiscoveryPlugin, discovery_building::DiscoveryBuildingPlugin, discovery_sparkles::DiscoverySparklesPlugin), lightning::LightningPlugin, smoke::SmokePlugin, ground_fire::GroundFirePlugin, burning_trees::BurningTreesPlugin, (firebolts::FireboltsPlugin, firebrands::FirebrandsPlugin), explosion::ExplosionPlugin, vehicles::VehiclesPlugin, progress_bar::ProgressBarPlugin, armageddon::ArmageddonPlugin, swamp::SwampPlugin, swarm::SwarmPlugin, volcano_rocks::VolcanoRocksPlugin, (lava::LavaPlugin, whirlwind::WhirlwindPlugin)),
         ))
         .add_systems(Update, toggle_fullscreen)

@@ -801,7 +801,10 @@ confirmed as task 24").
     construction) [guess: what the original counts as a shape is not traced]; the tutorial waits on it after
     asking for a hut. `MOVE_SHAMAN_TO_MARKER`, `SEND_BLUE_PEOPLE_TO_MARKER` and `DESELECT_ALL_BLUE_PEOPLE`
     act on the human's units. `MOVE_SHAMAN_TO_MARKER` is implemented: blue's shaman gets a plain move order to the
-    marker.
+    centre of the marker's cell. Traced: the original always passes tribe 0 (blue), never the script's own tribe,
+    so whichever tribe's script runs it, the human's shaman walks; no-op if blue has no shaman. A global flag
+    (not traced; it guards every human-facing script command alike) can turn it into a no-op. The tutorial (red's script) uses it to
+    walk her to markers 122 and 123, next to the red people left in the Blast lesson's line of targets.
 
 ### Worked example: level 1's opening flyby (cpscr010, red) [files]
 Decoded word-for-word (own decoder built from the grammar/token tables above, not checked in anywhere - see the

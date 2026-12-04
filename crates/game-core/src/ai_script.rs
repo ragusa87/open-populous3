@@ -36,6 +36,7 @@ use crate::mana::Mana;
 use crate::outcome::Reason;
 use crate::spell_book::{Availability, SpellKind};
 use crate::time::Tick;
+use crate::script_ui::{PanelPage, Stamped};
 use crate::unit::UnitKind;
 use pop3_ai_script::ast::{self, Call, Script};
 use pop3_ai_script::field::InternalVar;
@@ -548,6 +549,30 @@ impl Env for ScriptEnv<'_> {
                     let now = self.map.now;
                     self.map.messages.add_zoom(message_text(n), message_zoom(x, z, angle), now);
                 }
+                None
+            }
+            "ZOOM_TO" => {
+                if let [Arg::Field(x), Arg::Field(z), Arg::Field(angle)] = call.args[..] {
+                    self.map.script_ui.zoom = Some(Stamped { at: self.map.now, value: message_zoom(x, z, angle) });
+                }
+                None
+            }
+            "TURN_PANEL_ON" => {
+                if let Some(Arg::Field(n)) = call.args.first()
+                    && let Some(page) = PanelPage::from_script(field_i32(*n))
+                {
+                    self.map.script_ui.panel = Some(Stamped { at: self.map.now, value: page });
+                }
+                None
+            }
+            "FLASH_BUTTON" => {
+                if let [Arg::Field(button), Arg::OnOff(on)] = call.args[..] {
+                    self.map.script_ui.flash(field_i32(button), on);
+                }
+                None
+            }
+            "DESELECT_ALL_BLUE_PEOPLE" => {
+                self.map.script_ui.deselect = Some(self.map.now);
                 None
             }
             "MOVE_SHAMAN_TO_MARKER" => {
@@ -1864,6 +1889,27 @@ mod tests {
         assert_eq!(map.unit(other).unwrap().heading_into(), None, "one per call");
         map.put_person_in_tower(TribeId::Red, UnitKind::Preacher, (30 * 512, 30 * 512));
         assert_eq!(map.unit(other).unwrap().heading_into(), None, "no tower near that point");
+    }
+
+    #[test]
+    fn the_tutorial_ui_commands_leave_their_requests_for_the_client() {
+        let call = |name: &str, args: Vec<Arg>| Stmt::Do(Call { id: CommandId::from_name(name).unwrap(), args });
+        let script = Script {
+            version: 12,
+            block: Block(vec![
+                call("ZOOM_TO", vec![Arg::Field(Field::Const(40)), Arg::Field(Field::Const(41)), Arg::Field(Field::Const(500))]),
+                call("TURN_PANEL_ON", vec![Arg::Field(Field::Const(2))]),
+                call("FLASH_BUTTON", vec![Arg::Field(Field::Const(16)), Arg::OnOff(true)]),
+                call("DESELECT_ALL_BLUE_PEOPLE", vec![]),
+            ]),
+        };
+        let mut map = map_with_ai_and_script(TribeId::Red, script);
+        map.tend_ai_scripts();
+        let ui = &map.script_ui;
+        assert_eq!(ui.zoom, Some(Stamped { at: map.now, value: crate::message::MessageZoom { at: (41 * 256, 41 * 256), angle: 500 } }), "a script point, like a message's zoom");
+        assert_eq!(ui.panel.map(|p| p.value), Some(PanelPage::Buildings));
+        assert_eq!(ui.flash_targets(), vec![crate::script_ui::FlashTarget::Shaman]);
+        assert_eq!(ui.deselect, Some(map.now));
     }
 }
 
