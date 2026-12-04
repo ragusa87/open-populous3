@@ -550,6 +550,15 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "SET_AUTO_BUILD" | "SET_AUTO_HOUSE" => {
+                // Blue's, the human's [guess: no meaning in the wiki; the tutorial turns both off at its start and
+                // auto-build on once the player's hut plan has stood unworked a while].
+                if let Some(Arg::OnOff(on)) = call.args.first() {
+                    let flags = if name == "SET_AUTO_BUILD" { &mut self.map.auto_work } else { &mut self.map.auto_housing };
+                    flags[TribeId::Blue.as_usize()] = *on;
+                }
+                None
+            }
             "KILL_TEAM_IN_AREA" => {
                 if let [Arg::Field(x), Arg::Field(z), Arg::Field(radius)] = call.args[..] {
                     for id in people_in_area(self.map, script_point(x, z), field_i32(radius)) {
@@ -1764,6 +1773,17 @@ mod tests {
         assert!(map.unit(blue).is_none() && map.unit(red).is_none(), "both tribes' people in the area are gone");
         assert!(map.unit(far).is_some() && map.unit(wild).is_some(), "out of the area or a wildman: stays");
         assert!(matches!(map.unit(shaman).unwrap().action, crate::unit::Action::Dead { .. }), "the shaman waits to reincarnate");
+    }
+
+    #[test]
+    fn set_auto_build_and_set_auto_house_switch_blues_idle_braves_habits() {
+        let call = |name: &str, on: bool| Stmt::Do(Call { id: CommandId::from_name(name).unwrap(), args: vec![Arg::OnOff(on)] });
+        let mut map = map_with_ai_and_script(TribeId::Red, Script { version: 12, block: Block(vec![call("SET_AUTO_BUILD", false), call("SET_AUTO_HOUSE", false)]) });
+        map.tend_ai_scripts();
+        assert_eq!((map.auto_work, map.auto_housing), ([false, true, true, true], [false, true, true, true]), "blue's only");
+        map.tribe_scripts[0].script = Script { version: 12, block: Block(vec![call("SET_AUTO_BUILD", true)]) };
+        map.tend_ai_scripts();
+        assert_eq!((map.auto_work[0], map.auto_housing[0]), (true, false));
     }
 }
 

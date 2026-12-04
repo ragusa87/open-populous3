@@ -567,7 +567,10 @@ Other ON/OFF switches:
     used by `cpscr010`'s own threshold below) are backed too (`ScriptEnv::color_headcount`).
 - `FLYBY_ALLOW_INTERRUPT`: the player can skip flybys.
 - No meaning in the wiki: `SET_BUCKET_USAGE`, `SET_AUTO_BUILD`, `SET_AUTO_HOUSE`, `EXTRA_WOOD_COLLECTION` and
-  `TURN_PUSH`.
+  `TURN_PUSH`. Ours [guess, from the tutorial]: `SET_AUTO_BUILD` and `SET_AUTO_HOUSE` switch the human's idle
+  braves joining building sites and going into huts on their own (`GameMap::auto_work`/`auto_housing`,
+  huts-and-training.md rules 3 and 8). The tutorial turns both off at its start and auto-build back on once the
+  player's hut plan has stood a while with nobody working on it.
 - `AUTO_MESSAGES OFF` turns the script's messages off (traced in the exe): every later `CREATE_MSG_*`,
   `OPEN_DIALOG`, `DISABLE_USER_INPUTS` and `ENABLE_USER_INPUTS` does nothing until `AUTO_MESSAGES ON` or the next
   level. cpscr058 and cpscr059 use it right after their last message. pop3-rev-analysis.md "Messages: icons and the

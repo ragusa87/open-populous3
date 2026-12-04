@@ -131,7 +131,7 @@ impl GameMap {
             if !ready {
                 continue;
             }
-            let Some(owner) = u.owner.tribe() else { continue };
+            let Some(owner) = u.owner.tribe().filter(|t| self.auto_housing[t.as_usize()]) else { continue };
             let at = (u.x, u.z);
             let home = self
                 .buildings
@@ -168,7 +168,7 @@ impl GameMap {
             if !ready {
                 continue;
             }
-            let Some(owner) = u.owner.tribe() else { continue };
+            let Some(owner) = u.owner.tribe().filter(|t| self.auto_work[t.as_usize()]) else { continue };
             let at = (u.x, u.z);
             let site = self
                 .buildings
@@ -294,6 +294,24 @@ mod tests {
         }
         assert!(map.unit(brave).unwrap().inside.is_none(), "not yet: still waiting out the delay");
         run_until(&mut map, 600, |m| m.unit(brave).unwrap().inside == Some(Inside { building: id, door })).expect("housed itself, with no order from the player");
+    }
+
+    #[test]
+    fn a_tribe_with_auto_housing_off_leaves_its_idle_brave_outside() {
+        let mut map = GameMap::sandbox_buildings();
+        let hut = map
+            .buildings
+            .iter()
+            .position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::Hut { size: 1 } && b.stage() == Stage::Built && (b.inside as usize) < b.kind.capacity() as usize)
+            .unwrap();
+        let brave = map.spawn(TribeId::Blue, UnitKind::Brave, map.buildings[hut].door()).id;
+        map.auto_housing[TribeId::Blue.as_usize()] = false;
+        map.auto_work[TribeId::Blue.as_usize()] = false;
+        for _ in 0..(HOUSE_DELAY.get() as usize * 4) {
+            map.tick();
+        }
+        let u = map.unit(brave).unwrap();
+        assert!(u.inside.is_none() && u.work.is_none(), "neither housed nor put to work on its own");
     }
 
     #[test]

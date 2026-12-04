@@ -80,7 +80,8 @@ hut (max size) hides the red bar, it does not show it at 0.
    used to say it empties the whole building, which shortcuts.md's own table never actually said, and
    contradicts its sibling row for a vehicle, "one follower gets out"). A hut that is dismantled or destroyed
    puts everyone out by the door.
-3. **Auto-housing** (done - `GameMap::tend_auto_housing`, `enter.rs`) [ours]: a brave genuinely idle - nothing
+3. **Auto-housing** (done - `GameMap::tend_auto_housing`, `enter.rs`; off for a tribe whose `GameMap::auto_housing`
+   a script's `SET_AUTO_HOUSE OFF` cleared, ai-scripts.md) [ours]: a brave genuinely idle - nothing
    chained, no patrol, no task (`Unit::busy`) - for `HOUSE_DELAY` (10 s, `Unit::idle_ticks`) walks into the
    nearest of its own tribe's built huts with room, within `HOUSE_SEARCH_RADIUS_CELLS` (8); none close enough
    with room, and it just keeps waiting, checked again next tick. Other kinds only enter when ordered
@@ -147,7 +148,8 @@ hut (max size) hides the red bar, it does not show it at 0.
    (`headcount::State::Housed`/`Working`). The income charges the spells first, the rest goes to the tribe's mana,
    capped at `MAX_MANA` (pop3-rev-analysis.md "Mana rules"). Praying at a totem is its own gauge (TODO "Praying"),
    not mana.
-8. **Auto-work** (done - `GameMap::tend_auto_work`, `enter.rs`) [ours]: the same genuinely-idle, `HOUSE_DELAY`
+8. **Auto-work** (done - `GameMap::tend_auto_work`, `enter.rs`; off while `SET_AUTO_BUILD OFF`,
+   `GameMap::auto_work`) [ours]: the same genuinely-idle, `HOUSE_DELAY`
    brave as rule 3 (Auto-housing), if that one didn't claim it this tick and it is out in the open (never one
    resting in a building or aboard a vehicle), also looks to help build or
    dismantle - the nearest of its own tribe's sites not yet `Stage::Built` (a fresh plan, under construction,
