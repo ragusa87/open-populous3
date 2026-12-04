@@ -163,6 +163,21 @@ fn blue_with_build_command(map: &GameMap) -> i32 {
         .count() as i32
 }
 
+/// `COUNT_BLUE_SHAPES`: blue's building plans not built yet, a blueprint or under construction [guess: what the
+/// original counts as a "shape" is not traced; not one being taken apart].
+fn blue_shapes(map: &GameMap) -> i32 {
+    use crate::building::Stage;
+    map.buildings.iter().filter(|b| b.owner == TribeId::Blue && matches!(b.stage(), Stage::Blueprint | Stage::UnderConstruction { .. })).count() as i32
+}
+
+/// `GET_NUM_ONE_OFF_SPELLS`: the one-shot charges of `kind` the tribe holds (ai-scripts.md "Attacks and spells").
+fn one_shots_held(map: &GameMap, tribe: TribeId, kind: SpellKind) -> i32 {
+    match map.spell_books.get(tribe as usize).and_then(|b| b.slot(kind)).map(|s| s.availability) {
+        Some(Availability::Provided { shots }) => shots as i32,
+        _ => 0,
+    }
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct TribeScript {
     pub owner: TribeId,
@@ -411,7 +426,7 @@ impl Env for ScriptEnv<'_> {
                     let has = if let Some(Arg::Field(spell)) = call.args.get(1)
                         && let Some(kind) = spell_kind_from_model(*spell)
                     {
-                        self.map.spell_books.get(self.owner as usize).and_then(|b| b.slot(kind)).is_some_and(|s| matches!(s.availability, Availability::Provided { shots } if shots > 0))
+                        one_shots_held(self.map, self.owner, kind) > 0
                     } else {
                         false
                     };
@@ -432,6 +447,17 @@ impl Env for ScriptEnv<'_> {
             "IS_PLAYER_IN_WORLD_VIEW" => Some(self.map.world_view[TribeId::Blue as usize] as i32),
             "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
             "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),
+            "COUNT_BLUE_SHAPES" => Some(blue_shapes(self.map)),
+            "GET_NUM_ONE_OFF_SPELLS" => {
+                let held = if let (Some(Arg::Team(team)), Some(Arg::Field(spell))) = (call.args.first(), call.args.get(1))
+                    && let Some(kind) = spell_kind_from_model(*spell)
+                {
+                    one_shots_held(self.map, team_owner(*team), kind)
+                } else {
+                    0
+                };
+                Some(held)
+            }
             "GET_HEIGHT_AT_POS" => {
                 let height = match call.args.first() {
                     // An unresolved marker (out-of-range index, or a headerless generated map/sandbox)
@@ -1657,5 +1683,32 @@ mod tests {
         map.spawn(TribeId::Red, UnitKind::Brave, (10 * 512, 10 * 512));
         map.tend_ai_scripts();
         assert!(map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK), "blue's own script can read red's headcount");
+    }
+
+    #[test]
+    fn count_blue_shapes_counts_blues_plans_not_built_yet() {
+        use crate::building::Building;
+        let mut map = flat_map(TribeId::Red);
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_SHAPES")), 0);
+        let hut = BuildingKind::Hut { size: 1 };
+        map.add_building(Building { flat: false, used: 0, ..Building::new(hut, TribeId::Blue, 20 * 512, 20 * 512, 0) });
+        map.add_building(Building { used: 0, ..Building::new(hut, TribeId::Blue, 25 * 512, 20 * 512, 0) });
+        map.add_building(Building::new(hut, TribeId::Blue, 30 * 512, 20 * 512, 0));
+        map.add_building(Building { used: 0, ..Building::new(hut, TribeId::Red, 20 * 512, 25 * 512, 0) });
+        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_SHAPES")), 2);
+    }
+
+    #[test]
+    fn get_num_one_off_spells_reads_the_teams_one_shot_charges() {
+        let mut map = flat_map(TribeId::Red);
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        let query = || Call {
+            id: CommandId::from_name("GET_NUM_ONE_OFF_SPELLS").unwrap(),
+            args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Internal(InternalVar(1185))), Arg::VarField(pop3_ai_script::field::UserVar(0))],
+        };
+        assert_eq!(run_query(&mut map, TribeId::Red, query()), 0);
+        map.spell_books[TribeId::Blue as usize].set(SpellKind::Blast, Availability::Provided { shots: 2 });
+        assert_eq!(run_query(&mut map, TribeId::Red, query()), 2);
     }
 }

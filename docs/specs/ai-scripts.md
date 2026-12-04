@@ -615,7 +615,8 @@ Other ON/OFF switches:
 - `I_HAVE_ONE_SHOT SPELL_TYPE spell $v`: 1 if she holds a one-shot charge of the spell. The `BUILDING_TYPE` form
   is unknown.
 - `GET_SPELLS_CAST team spell $v` and `GET_NUM_ONE_OFF_SPELLS team spell $v`: casts so far, and one-shot
-  charges held.
+  charges held. **Implemented**: `GET_NUM_ONE_OFF_SPELLS` (`ai_script.rs` `one_shots_held`, the tutorial's Blast
+  and Lightning lessons). `GET_SPELLS_CAST` still answers nothing (no casts counter).
 - `DEFEND_SHAMEN n` sends `n` followers to guard the shaman, like the player's G key.
   `SEND_SHAMEN_DEFENDERS_HOME` releases them.
 - The six `[DONT_]TARGET_*` commands showed no effect in testing (?).
@@ -786,7 +787,9 @@ confirmed as task 24").
     assigned to a building not built yet or being taken apart (not a vehicle hut's crew) [guess: what the
     original counts is not traced]. `IS_PLAYER_IN_WORLD_VIEW` reads `GameMap::world_view` for blue, set by
     `Command::SetWorldView` whenever the player's camera enters or leaves the planet view (ours: the aerial view,
-    `camera::sync_world_view`). `MOVE_SHAMAN_TO_MARKER`, `SEND_BLUE_PEOPLE_TO_MARKER` and `DESELECT_ALL_BLUE_PEOPLE`
+    `camera::sync_world_view`). `COUNT_BLUE_SHAPES` counts blue's plans not built yet (a blueprint or under
+    construction) [guess: what the original counts as a shape is not traced]; the tutorial waits on it after
+    asking for a hut. `MOVE_SHAMAN_TO_MARKER`, `SEND_BLUE_PEOPLE_TO_MARKER` and `DESELECT_ALL_BLUE_PEOPLE`
     act on the human's units.
 
 ### Worked example: level 1's opening flyby (cpscr010, red) [files]
