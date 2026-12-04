@@ -241,11 +241,7 @@ impl GameMap {
                 }
             }
             Reward::Cast(spell) => return self.release(owner, spell),
-            Reward::Teleport { to } => {
-                if let Some(u) = self.shaman_mut(owner) {
-                    u.cast_teleport(to);
-                }
-            }
+            Reward::Teleport { to } => self.teleport_shaman(owner, to),
             Reward::WakeTotem { at } => {
                 let cell = |p: (u16, u16)| (p.0 / 512, p.1 / 512);
                 let rises = self.now.to_wire() >= crate::totem::RISE_FROM_TICK;
@@ -278,6 +274,22 @@ pub fn one_more_shot(book: &mut SpellBook, kind: SpellKind) {
         _ => 1,
     };
     book.set(kind, Availability::Provided { shots });
+}
+
+impl GameMap {
+    /// A totem's teleport (worship.md "Gifts"): the tribe's shaman leaves any vehicle and is at `to` at once; no cast
+    /// jump an order could cancel.
+    pub(crate) fn teleport_shaman(&mut self, owner: TribeId, to: (u16, u16)) {
+        let Some(shaman) = self.shaman_of(owner).map(|u| u.id) else { return };
+        let vehicle = self.unit(shaman).and_then(|u| u.aboard);
+        if let Some(v) = vehicle.and_then(|v| self.vehicles.get_mut(v)) {
+            v.passengers.retain(|&p| p != shaman);
+        }
+        let terrain = &self.terrain;
+        if let Some(u) = self.units.iter_mut().find(|u| u.id == shaman) {
+            u.teleport(to, terrain);
+        }
+    }
 }
 
 fn near(x: u16, z: u16, to: (u16, u16)) -> bool {
@@ -559,6 +571,31 @@ mod tests {
         map.run(crate::time::Ticks::secs(3));
         let s = map.shaman_of(TribeId::Blue).unwrap();
         assert!(crate::unit::torus_delta(s.x, to.0).abs() < 512 && crate::unit::torus_delta(s.z, to.1).abs() < 512, "she is there");
+    }
+
+    #[test]
+    fn a_teleport_gift_is_not_undone_by_an_order_given_right_after() {
+        let mut map = GameMap::sandbox_worship();
+        let s = map.shaman_of(TribeId::Blue).map(|s| (s.x, s.z, s.id)).unwrap();
+        let to = (s.0 + 3 * 512, s.1);
+        let _ = map.give(TribeId::Blue, crate::building::Reward::Teleport { to });
+        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: s.2, order: Order::MoveTo { x: s.0, z: s.1 + 512 } });
+        let u = map.unit(s.2).unwrap();
+        assert_eq!((u.x, u.z), to, "already there");
+    }
+
+    #[test]
+    fn a_teleport_gift_takes_the_shaman_off_her_vehicle() {
+        let mut map = GameMap::sandbox_worship();
+        let s = map.shaman_of(TribeId::Blue).map(|s| (s.x, s.z, s.id)).unwrap();
+        let v = map.add_vehicle(crate::vehicle::Vehicle::new(crate::vehicle::VehicleKind::Balloon, TribeId::Blue, (s.0, s.1), crate::angle::Angle::ZERO));
+        map.vehicles.get_mut(v).unwrap().seat(s.2, TribeId::Blue);
+        map.unit_mut(s.2).unwrap().aboard = Some(v);
+        let to = (s.0 + 3 * 512, s.1);
+        let _ = map.give(TribeId::Blue, crate::building::Reward::Teleport { to });
+        let u = map.unit(s.2).unwrap();
+        assert_eq!(((u.x, u.z), u.aboard), (to, None));
+        assert!(!map.vehicle(v).unwrap().passengers.contains(&s.2), "her seat is free");
     }
 
     #[test]

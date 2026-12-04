@@ -844,6 +844,24 @@ impl Unit {
         }
     }
 
+    /// Moves it to `to` at once, whatever it was doing (a totem's teleport, worship.md "Gifts"): it forgets its plans
+    /// and drops in from a cell up (`Action::Landing`). Not while drowning, dying or dead; the caller takes it off
+    /// its vehicle first.
+    pub(crate) fn teleport(&mut self, to: (u16, u16), terrain: &Heightmap) {
+        if self.takes_orders() {
+            self.drop_plans();
+            self.land_at(to, terrain);
+        }
+    }
+
+    fn land_at(&mut self, to: (u16, u16), terrain: &Heightmap) {
+        (self.x, self.z) = to;
+        (self.inside, self.aboard) = (None, None);
+        let below = terrain.height_at(to.0 as u32, to.1 as u32, WORLD_UNITS_PER_CELL);
+        self.motion = Motion::flying(Velocity::ZERO, below + LANDING_DROP);
+        self.action = Action::Landing;
+    }
+
     /// Her cast jump, releasing `spell` `CAST_RELEASE` into it (`UnitEvent::Released`); whether she took it.
     /// Ignored while drowning, dying or dead; another order before the release cancels it.
     pub fn cast_spell(&mut self, spell: Spell) -> bool {
@@ -1293,11 +1311,7 @@ impl Unit {
                 }
                 self.action = Action::Idle;
                 if let Some(to) = self.teleport_to.take().filter(|&to| ground.passable(self.mobility(), (cell_of(to.0), cell_of(to.1)))) {
-                    (self.x, self.z) = to;
-                    (self.inside, self.aboard) = (None, None);
-                    let below = terrain.height_at(to.0 as u32, to.1 as u32, WORLD_UNITS_PER_CELL);
-                    self.motion = Motion::flying(Velocity::ZERO, below + LANDING_DROP);
-                    self.action = Action::Landing;
+                    self.land_at(to, terrain);
                 }
             }
             Action::Landing => {}
