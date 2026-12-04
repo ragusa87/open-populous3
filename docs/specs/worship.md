@@ -59,7 +59,11 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   - The turn, chosen for now from side-by-side tests (local HTML previews of the original model, not kept):
     every slab's bottom ring turns together, smoothly (eased in and out), by 64° plus one full turn (424°) over
     2 s; only the bottom rings move, so the slabs twist through themselves while turning. Then a 1 s hold, the
-    sinking over 4 s with smoke puffs rising round its base, gone [ours: the timings and the smoke].
+    sinking over 4 s with smoke puffs rising round its base, gone [ours: the timings and the smoke]. The
+    original [exe] starts sinking the turn the last gift is given (with the spiral, no hold), 3 units a turn,
+    15-20 s by look, with dust bursts (7/0x33, the reincarnation pillars' dust) where the model meets the ground,
+    and the same dust while a woken totem rises: pop3-rev-analysis.md "A totem a trigger creates rises out of the
+    ground".
   - Other ways tried or worth trying, to revisit against the game: the slabs turning one after another, bottom
     up or top down; the whole slabs spinning as blocks (1-3 turns) while their rings ease to 64°; more full turns
     of the rings (2 or 3, over a longer time); spinning fast and slowing down into place; overshooting 64° and
@@ -94,8 +98,11 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   whirlwind, 21 insect plague, 22 firestorm, 23 erosion and 31 flatten on the nearest height point, 24 land bridge
   from its cell to its stored target cell, 26 earthquake, 30 lightning, 73 convert wild, 86 armageddon); effect 88
   teleport (`Reward::Teleport`: the tribe's shaman teleports there); a stone head or a trigger (`Reward::WakeTotem`:
-  the totem on that cell starts `dormant` - hidden, not hoverable, nobody may pray at it - and rises: levels 10
-  and 20 chain their heads so); a person, a finished building or a vehicle (`Reward::Person`, `PlaceBuilding`,
+  the totem on that cell starts `dormant` - hidden, not hoverable, nobody may pray at it - and rises: the
+  tutorial, levels 10, 20 and 23 chain their heads so; in the original it rises out of the ground at 3 units a
+  turn from 550-700 deep, 15-20 s, pop3-rev-analysis.md "A totem a trigger creates rises out of the ground";
+  ours too, `totem::Rise`, `totems::rise_depth`; nobody may pray at it till it is up [guess]); a person, a
+  finished building or a vehicle (`Reward::Person`, `PlaceBuilding`,
   `Vehicle`: not placed at load; the thing's owner, or the tribe the gift goes to with `CreatePlayerOwned`; a
   building placed without levelling its ground, ours). Anything else is `Reward::Unhandled { kind, model }`,
   only logged: effects 5, 39, 91, 92 (meaning not in the docs), 89/90 (atlantis, TODO.md), and the Angel of

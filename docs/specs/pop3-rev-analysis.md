@@ -1046,6 +1046,72 @@ Example, a totem needing 8 (C 8) with `PrayTime` 64 (level 3's stone head):
 At full count, the levels' totems (`PrayTime` 15-1000) take 5 s to 5 min 33 s, and the shaman-only triggers
 (5-35) take 1.7 s to 12 s.
 
+### A totem a trigger creates rises out of the ground [exe, files]
+A trigger's targets are not on the map at level load. When the trigger fires, each target is copied into a new
+thing at its own place. A stone head and the prayer trigger on its cell are two separate targets, so one firing
+can bring up a whole new totem, ready to be prayed at. A stone head made this way (any time after the level's
+first 2 turns) does not appear at once: it starts buried and rises.
+```text
+first turn:  depth by look: stone totem 700, stone head 600, any other look 550
+             the winged death totem (look 5) first waits 128 turns (10.7 s), buried
+every turn:  depth -= 3;  height = ground height under it - depth
+every 32 turns of the rise: rock-rise sound (0x9F) and a damage pass on a building at its place
+depth 0:     one last damage pass; the head switches to its normal per-turn state (talking, prayer looks)
+```
+- Rise time: 700 / 3 = 234 turns (19.5 s) for a stone totem, 200 turns (16.7 s) for a stone head, 184 turns
+  (15.3 s) otherwise.
+- The look comes from the trigger on the head's cell ("Scenery looks: plants and prayer heads"), and so does its
+  animation: being woken changes nothing about it. A stone totem (shaman-only trigger) spirals its rocks when its
+  own trigger fires: the look setter is called with "fired" set only there, just before the fire loop. A stone
+  head nods, and a totem pole swings while prayed at. The tutorial's four heads are all stone totems. Not traced: which
+  look a new head has on its first turn, when its trigger was created in the same firing (a head with no look
+  yet rises from 550).
+- The damage pass is the one a burnt-out ground fire makes on a building on its cell; how far it reaches is not
+  traced.
+- Not traced: whether the head can be prayed at, hovered or shown on the minimap while it rises. During the
+  rise it carries a flag it drops at depth 0.
+- **Going underground** uses the same machinery in reverse. Removing a head that stands alone on its cell
+  (and is not rising) does not delete it: it switches to its sinking state, goes down 3 a turn from ground level
+  to the same depth by look (700 / 600 / 550), then is deleted. The winged death totem waits 128 turns first
+  here too, and the rock-rise sound and damage pass come every 32 turns. A used-up trigger deletes itself at the
+  end of the turn it fires (after its last gift), and deleting a trigger removes the head on its cell, so **an
+  exhausted totem starts sinking the turn it gives its last gift**, at the same time as a stone totem's spiral:
+  234 turns (19.5 s) for a stone totem, 200 (16.7 s) for a stone head, 184 (15.3 s) otherwise. (Ours: turn 2 s,
+  hold 1 s, sink 4 s, worship.md.)
+- **Dust while rising and sinking.** It is not spawned by the head's own logic but by the model drawing code,
+  every drawn frame, for any object carrying the "moving through the ground" flag (`+0x14` bit 0x400000). The
+  head sets this flag for the whole rise or sink (after the winged death totem's wait) and clears it when done; a
+  building sinking into the ground sets it too.
+  ```text
+  per drawn frame of such an object (so only while it is on screen):
+      ground = ground height under the object's position
+      for every second point of its model (odd or even points, alternating each frame), at most 2 bursts:
+          if ground - 300 < point height <= ground:          # a point just under the ground line
+              at the point's map position, height ground - 32:
+                  skip if a dust burst (7/0x33) already stands in the same 128 x 128 square
+                  skip if the 7/0x33 pool is full
+                  create a dust burst 7/0x33 ("rein rock debris"), +0x14 |= 0x400, +0x3B = 232
+  ```
+  7/0x33 is the reincarnation pillars' dust: a 20-turn alpha sprite burst at ground − 112 (hfx 1160-1179, see
+  "Rock debris" under Volcano). So the dust appears all round the base, where the model meets the ground, and
+  follows its outline: a ring of up to 2 new bursts per frame, for as long as the head moves.
+- Not traced: a second variant of the same drawing code, for objects with bit 0x200000 (set by the scenery class
+  init and one other place).
+- Heads placed at level load and not targeted by any trigger stand at once, with no rise.
+
+The tutorial (`levl2079`) chains its totems this way [files]. A walk-in trigger at cell (114, 4), with no thing
+on its cell (one of the markers the tutorial script fires), creates the first head at (115, 20) and its
+shaman-only trigger (`PrayTime` 10); being a trigger target, this first head rises out of the ground too.
+The script (`cpscr057`) fires that marker (102) from its `EVERY 64 4` block, only once its fifth step is reached:
+after the opening messages, a flyby and an information message, each waiting for the player to leave the world
+view. That is long past the level's first 2 turns, so the first head rises exactly like the three after it, and
+the flyby started on the same line shows it coming up.
+Praying there creates three more heads at once, rising the same way, each with its own
+shaman-only trigger (`PrayTime` 15): (120, 27), (108, 22) and (118, 15). Each of those teleports the shaman
+(effect 88) elsewhere when it fires; (108, 22) also gives a small hut at (96, 54) and six braves. So praying at
+the first totem raises the other three. Levels 10, 20 and 23 chain heads the same way (level-format.md "What
+triggers stand on").
+
 ### The vault (`TriggerType` 4, "library") [exe, measured]
 Traced this session (previously "not traced" above) and checked live with `pyramid_fight_watch.py` against level 1's
 pyramid of knowledge - this is the answer to TODO.md's "check `PrayTime`'s unit and the drain speed in the game"
@@ -7006,9 +7072,51 @@ in turns (0 = none) and flags. Kinds (tooltip texts 954-960):
 
 Creating one when 32 exist, or the kind's maximum is reached, removes the oldest. Sound 0xE3 on creation.
 
-**From the level scripts** (ai-scripts.md "Messages"): `CREATE_MSG_NARRATIVE` / `_OBJECTIVE` / `_INFORMATION`
-(the operand picks the text through a fixed table), `CREATE_MSG_INFORMATION_ZOOM`, ignored while user input is
-disabled; then options on the message just created:
+**From the level scripts** (ai-scripts.md "Messages"): `CREATE_MSG_NARRATIVE` / `_OBJECTIVE` / `_INFORMATION`,
+`CREATE_MSG_INFORMATION_ZOOM`, then options on the message just created (table below).
+
+```text
+text id = MESSAGE_TEXT[n]          n = the command's operand; the text is language text "text id" (lang00.dat)
+CREATE_MSG_NARRATIVE n             message kind Narrative, text MESSAGE_TEXT[n]
+CREATE_MSG_OBJECTIVE n             kind Objective, same
+CREATE_MSG_INFORMATION n           kind Information, same
+CREATE_MSG_INFORMATION_ZOOM n x z angle
+                                   kind Information, same text; zoom target = cell (x, z) rounded down to even,
+                                   +1, x 256 (the cell's centre, world units), the angle as given; the current
+                                   camera position and angle are kept as the return point; timeout 3000 turns
+                                   (250 s); flags DELETE_ON_OK, RETURN_ON_OK, OPEN_DLG_ON_RMB_ZOOM and
+                                   ZOOM_ON_LMB_OPEN_DLG set
+OPEN_DIALOG n                      plain OK dialog (no icon), text MESSAGE_TEXT[n]
+all five: skipped (no message, no dialog) while AUTO_MESSAGES is OFF
+```
+
+`MESSAGE_TEXT` is a fixed table of 156 entries in the exe (0x5AE310, u16 each; the next table, 0x5AE448, holds
+debug labels). It is **not an offset**: e.g. level 1 (`cpscr010`) `CREATE_MSG_INFORMATION 78` is text 611, the
+level's opening message (508 + 78 = 586 is a build-failure text).
+The shipped scripts use operands 0..150 only. Values, 16 per row (first index of the row on the left):
+
+```text
+  0:  686  688  692  694  697  699  701  707  709  713  710  715  702  717  690  646
+ 16:  719  525  526  527  528  529  530  531  532  533  534  536  537  538  539  540
+ 32:  541  548  549  550  551  552  553  554  555  556  559  560  561  562  563  564
+ 48:  565  566  668  669  672  673  675  676  677  679  680  681  684  567  634  635
+ 64:  636  637  695  638  644  645  651  657  658  659  661  664  665  568  611  612
+ 80:  613  614  615  616  617  618  619  620  621  622  623  624  625  626  627  628
+ 96:  629  630  631  632  670  633  641  642  643  648  649  650  666  652  654  655
+112:  656  542  543  544  545  546  547  557  569  570  535  558  572  571  711  703
+128:  704  705  662  682  573  574  575 1216 1217 1218 1219  639 1220 1221 1222 1223
+144: 1224 1225 1226 1227 1228 1229 1231 1299 1300 1301 1302 1303
+```
+
+**`AUTO_MESSAGES on_off`** (ai-scripts.md, "no meaning in the wiki"): OFF sets a global "script messages off"
+flag, ON clears it; the level setup clears it. While it is set, the five commands above do nothing, and
+`DISABLE_USER_INPUTS` / `ENABLE_USER_INPUTS` are skipped too. It is **not** the user-input lock: the message
+commands run normally while user input is disabled (level 1 creates its first message before
+`ENABLE_USER_INPUTS`). Used twice, in `cpscr058` and `cpscr059`, both right after the level's last message (059:
+once its timer reaches zero, information 131 = text 662, then `AUTO_MESSAGES OFF`), so later script messages
+stay silent.
+
+Options on the message just created:
 
 | Option | Effect |
 |---|---|
@@ -7060,7 +7168,25 @@ about 57 px then 2 px; an alert about 20 px; a Return Zoom icon barely lifts.
 
 ### Original look (specific to the original)
 - **Icons**: a column at x = 0.156 x screen width (right after the 100 px panel at 640), 32 x 25 px at 640x480,
-  one sprite per kind (narrative: a book, information: an "i"), tooltips 954-960.
+  tooltips 954-960. Each icon is a small button: the 9-slice small-button frame (hfx 1005-1013 normal, 1014-1022
+  pressed; pressed while its dialog is open or opening), with the kind's picture centred on it (`hfx0-0.dat` ids,
+  from the kind record; the same id pressed and not):
+
+  | Kind | Picture |
+  |---|---|
+  | Narrative | sprite 171 |
+  | Objective | sprite 175 |
+  | Information | sprite 174 |
+  | Spell Cast Alert | the cast spell's own panel icon (spell record, normal / pressed) |
+  | Battle Alert | sprite 176 (the two variants: 179 and 178) |
+  | Worship Alert | sprite 172 |
+  | Return Zoom | no sprite: the letter "R" in the panel font, centred |
+
+  A message with a zoom position also gets sprite 177 near its right edge; an alert with a tribe gets that
+  tribe's colour drawn on it (shape not read). What each id looks like is from sprites.md, not checked here.
+- **Dialog box**: the info-window frame, hfx 1450-1461 (corners 1450-1453, edges 1454-1461, tile size of 1462).
+- **Dialog buttons**: the large 9-slice button frame, hfx 821-829 normal, 830-838 hovered, 839-847 pressed (not
+  the Build panel's 794/803/812 sets).
 - **Dialog layout** (from the dialog font's letter "A", width `aw`, height `ah`): text wrapped, lines left-aligned,
   one `ah` apart; button height `1.375 ah`, width = label + 2 button heights, gap `3 aw`, padding `1.5 aw`; box =
   the wider of the text and the button row plus padding, height = text + button + 5 paddings, both rounded up to
@@ -8669,7 +8795,7 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
   the debounced "no training building needed funding" advisor message (0x41AB63) are the same "mana wasted" signal
   or two independent ones.
 - Messages ("Messages: icons and the message dialog"): the exact click rules behind the unused `SET_MSG_*` RMB/LMB
-  flags; the icon sprite draw and the alerts' tribe-colour bar; which key maps Return to the dialog's OK.
+  flags; the alerts' tribe-colour bar shape; which key maps Return to the dialog's OK.
 - Encyclopaedia: the button and scroll-bar sprite ids; the title font; the counter that turns the 3D pictures.
 - Front-end menus: what Esc on the main menu does when its two game flags are set (starts the last level?).
 - Notifications: `0x44D7F0` is now read in full (10 categories - "Notifications" above); still open: whoever reads
@@ -9235,6 +9361,11 @@ Record layouts and every function: `pop3-rev/docs/frontend-navigation.md`, `fron
 | 0x45DB60 / 0x45E730 / 0x45EA00 | Encyclopaedia toggle / frame / click |
 | 0x430BD0 / 0x431C40 | "create_message" / "message_icons_physics" |
 | 0x4AF440 / 0x4AF780 / 0x525650 | "open_message_dialog" / its click / its draw |
+| 0x5AE310 | `MESSAGE_TEXT`: 156 u16 language text ids, indexed by the `CREATE_MSG_*` / `OPEN_DIALOG` operand |
+| 0x48EA80 / 0x48EAB0 / 0x48EAE0 | script narrative / objective / information message (create + set text) |
+| 0x491040 | `CREATE_MSG_INFORMATION_ZOOM` handler (zoom target, timeout 3000, flags) |
+| 0x48E6F1 | `AUTO_MESSAGES` (case 0xC2): OFF sets 0x89C669 bit 0x1000000, ON clears it; read as 0x89C66C bit 0 |
+| 0x49F9C0 | "draw_message_icon": small-button frame + the kind's picture (record +0xD mode, +0x11/+0x13 sprite) |
 
 ### Campaign progress and settings files [exe]
 | Address | Function / data |
