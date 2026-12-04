@@ -1,0 +1,190 @@
+//! The level's messages on screen (ui-and-editor.md "Notifications", pop3-rev-analysis.md "Messages: icons and the
+//! message dialog"): their icons falling into a column right of the panel, and the open one's dialog. The list and
+//! the dialog's opening and closing are game-core's (`GameMap::messages`); here the falling, the drawing, the
+//! clicks and keys turned into commands. Original look with the original files, ours without.
+
+mod book;
+mod stack;
+mod view;
+
+pub use book::MessageBook;
+
+use crate::audio::{PlaySound, SoundCue};
+use crate::camera::CameraRig;
+use crate::units::{GameSchedule, PLAYER};
+use crate::world::CurrentMap;
+use bevy::prelude::*;
+use game_core::command::Command;
+use game_core::message::{Dialog, MessageId, MessageZoom};
+use stack::Stack;
+
+pub struct MessagesPlugin;
+
+impl Plugin for MessagesPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<MessageBook>()
+            .init_resource::<Falling>()
+            .init_resource::<ReturnPoint>()
+            .add_systems(Startup, (book::load, view::spawn))
+            .add_systems(Update, (fall, view::icons, view::dialog, view::dialog_frame, view::grow, view::scale_text).chain().in_set(crate::menu::Gameplay))
+            .add_systems(Update, (icon_clicks, dialog_buttons, dialog_keys).in_set(crate::menu::Gameplay))
+            .add_systems(Update, view::hide_outside_game);
+    }
+}
+
+/// The icons' fall, stepped at the original's frame rate.
+#[derive(Resource, Default)]
+struct Falling {
+    stack: Stack,
+    behind: f32,
+    /// The dialog shown and since when it grows (seconds, `Time`), once its icon landed.
+    growing: Option<(Dialog, f32)>,
+}
+
+/// Where the camera was before a message zoomed it, for `return_on_ok`.
+#[derive(Resource, Default)]
+struct ReturnPoint(Option<(MessageId, Vec2)>);
+
+fn fall(time: Res<Time>, map: Res<CurrentMap>, mut falling: ResMut<Falling>, mut sounds: MessageWriter<PlaySound>) {
+    let list: Vec<(MessageId, u32)> = map.0.messages.list().iter().map(|m| (m.id, m.kind.bounce())).collect();
+    if !falling.stack.sync(&list).is_empty() {
+        sounds.write(PlaySound::flat(SoundCue::MessageNew));
+    }
+    falling.behind += time.delta_secs() * stack::STEPS_PER_SEC;
+    let mut bounced = false;
+    let mut landed = Vec::new();
+    while falling.behind >= 1.0 {
+        falling.behind -= 1.0;
+        for e in falling.stack.step() {
+            match e {
+                stack::Event::Bounced => bounced = true,
+                stack::Event::Landed(id) => landed.push(id),
+            }
+        }
+    }
+    falling.behind = falling.behind.min(1.0);
+    if bounced {
+        sounds.write(PlaySound::flat(SoundCue::MessageBounce));
+    }
+    let open = map.0.messages.dialog();
+    let ready = match open {
+        Some(Dialog::Message(id)) => falling.stack.get(id).is_none_or(|i| i.landed) || landed.contains(&id),
+        Some(Dialog::Plain(_)) => true,
+        None => false,
+    };
+    match (open, falling.growing) {
+        (None, _) => falling.growing = None,
+        (Some(d), Some((was, _))) if d == was => {}
+        (Some(d), _) if ready => falling.growing = Some((d, time.elapsed_secs())),
+        _ => {}
+    }
+}
+
+/// Left click: opens its text (OK if it is the open one), with a zoom for `lmb_zooms`. Right click: looks at its
+/// place (and opens it for `rmb_opens`); Shift + right click deletes it.
+fn icon_clicks(
+    mouse: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    map: Res<CurrentMap>,
+    icons: Query<(&view::MessageIcon, &bevy::picking::hover::Hovered)>,
+    mut schedule: ResMut<GameSchedule>,
+    mut rig: ResMut<CameraRig>,
+    mut back: ResMut<ReturnPoint>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    let (left, right) = (mouse.just_pressed(MouseButton::Left), mouse.just_pressed(MouseButton::Right));
+    if !left && !right {
+        return;
+    }
+    let Some((icon, _)) = icons.iter().find(|(_, h)| h.get()) else { return };
+    let Some(m) = map.0.messages.get(icon.0) else { return };
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let open = map.0.messages.dialog();
+    sounds.write(PlaySound::flat(SoundCue::Click));
+    let mut zoom = |rig: &mut CameraRig, z: MessageZoom| {
+        back.0 = Some((m.id, rig.focus));
+        rig.fly_to(Vec2::new(z.at.0 as f32, z.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32);
+    };
+    if left {
+        if open == Some(Dialog::Message(m.id)) {
+            schedule.0.issue(Command::CloseMessage { player: PLAYER, delete: false });
+        } else if open.is_none() {
+            schedule.0.issue(Command::OpenMessage { player: PLAYER, message: m.id });
+            if m.lmb_zooms && let Some(z) = m.zoom {
+                zoom(&mut rig, z);
+            }
+        }
+    } else if shift {
+        schedule.0.issue(Command::DeleteMessage { player: PLAYER, message: m.id });
+    } else if open.is_none() {
+        if let Some(z) = m.zoom {
+            zoom(&mut rig, z);
+        }
+        if m.rmb_opens {
+            schedule.0.issue(Command::OpenMessage { player: PLAYER, message: m.id });
+        }
+    }
+}
+
+/// What a dialog button does.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Ok,
+    Delete,
+    Save,
+    Exit,
+}
+
+fn dialog_buttons(
+    buttons: Query<(&Choice, &crate::ui_button::Interaction), Changed<crate::ui_button::Interaction>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    map: Res<CurrentMap>,
+    mut schedule: ResMut<GameSchedule>,
+    mut rig: ResMut<CameraRig>,
+    mut back: ResMut<ReturnPoint>,
+    mut next: ResMut<NextState<crate::menu::AppState>>,
+    mut save: MessageWriter<crate::savegame::QuickSave>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    if !mouse.just_released(MouseButton::Left) {
+        return;
+    }
+    for (choice, i) in &buttons {
+        if *i != crate::ui_button::Interaction::Hovered {
+            continue;
+        }
+        sounds.write(PlaySound::flat(SoundCue::Click));
+        match choice {
+            Choice::Ok => close(&map, false, &mut schedule, &mut rig, &mut back),
+            Choice::Delete => close(&map, true, &mut schedule, &mut rig, &mut back),
+            Choice::Save => {
+                save.write(crate::savegame::QuickSave);
+            }
+            Choice::Exit => {
+                close(&map, false, &mut schedule, &mut rig, &mut back);
+                next.set(crate::menu::AppState::Paused);
+            }
+        }
+    }
+}
+
+/// Return is OK.
+fn dialog_keys(raw: Res<ButtonInput<KeyCode>>, map: Res<CurrentMap>, mut schedule: ResMut<GameSchedule>, mut rig: ResMut<CameraRig>, mut back: ResMut<ReturnPoint>, mut sounds: MessageWriter<PlaySound>) {
+    if map.0.messages.holds_turn() && raw.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
+        sounds.write(PlaySound::flat(SoundCue::Click));
+        close(&map, false, &mut schedule, &mut rig, &mut back);
+    }
+}
+
+/// OK or Delete: the command, and the camera back where it was for a `return_on_ok` message that zoomed it.
+fn close(map: &CurrentMap, delete: bool, schedule: &mut GameSchedule, rig: &mut CameraRig, back: &mut ReturnPoint) {
+    if let Some(Dialog::Message(id)) = map.0.messages.dialog()
+        && map.0.messages.get(id).is_some_and(|m| m.return_on_ok)
+        && let Some((was, at)) = back.0
+        && was == id
+    {
+        rig.fly_to(at);
+        back.0 = None;
+    }
+    schedule.0.issue(Command::CloseMessage { player: PLAYER, delete });
+}

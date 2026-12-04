@@ -632,6 +632,13 @@ pub(crate) fn run_ticks(
     mut drawn: ResMut<SimNow>,
 ) {
     let due = clock.steps_due(time.delta_secs(), *speed);
+    if map.0.messages.holds_turn() {
+        for command in schedule.0.take_held(game_core::command::Command::while_held) {
+            map.0.apply(&command);
+        }
+        clock.ran = 0;
+        return;
+    }
     let (mut levelled, mut ran) = (Vec::new(), 0);
     if due > 0 {
         let map = &mut map.bypass_change_detection().0;

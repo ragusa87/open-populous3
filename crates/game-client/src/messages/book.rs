@@ -1,0 +1,86 @@
+//! Where a message's words come from: with the original files, a script's message number goes through the original's
+//! table (`pop3_format::language::script_message_text`) into the player's language file; without them, our own
+//! words. Callers only ask `get_message` and `tooltip`.
+
+use bevy::prelude::*;
+use game_core::message::{MessageKind, MessageText};
+use pop3_format::language::{script_message_text, Language};
+
+#[derive(Resource, Default)]
+pub struct MessageBook {
+    language: Option<Language>,
+}
+
+impl MessageBook {
+    pub fn new(language: Option<Language>) -> Self {
+        MessageBook { language }
+    }
+
+    pub fn get_message(&self, text: MessageText) -> String {
+        match text {
+            MessageText::Script(n) => script_message_text(n)
+                .and_then(|t| self.language.as_ref()?.get(t))
+                .map_or_else(|| format!("Message {n}"), clean),
+        }
+    }
+
+    /// What its icon's tooltip says.
+    pub fn tooltip(&self, kind: MessageKind) -> String {
+        self.language.as_ref().and_then(|l| l.get(kind.tooltip_text())).map_or_else(|| ours(kind).to_string(), clean)
+    }
+}
+
+fn ours(kind: MessageKind) -> &'static str {
+    match kind {
+        MessageKind::Narrative => "Story",
+        MessageKind::Objective => "Objective",
+        MessageKind::Information => "Information",
+        MessageKind::SpellCastAlert => "Spell cast",
+        MessageKind::BattleAlert => "Battle",
+        MessageKind::WorshipAlert => "Worship",
+        MessageKind::ReturnZoom => "Go back",
+    }
+}
+
+fn clean(raw: &str) -> String {
+    raw.replace("\r\n", "\n").trim().to_string()
+}
+
+pub(super) fn load(levels: Res<crate::world::LevelList>, mut book: ResMut<MessageBook>) {
+    if !levels.original {
+        return;
+    }
+    let Some(install) = levels.data_dir.parent() else { return };
+    let dir = pop3_format::install::subdir(install, "language");
+    *book = MessageBook::new(Language::load(&dir, 0).map_err(|e| warn!("message texts: {e}")).ok());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn language() -> Language {
+        let mut texts = vec![String::new(); 1400];
+        texts[525] = "  first lesson\r\nsecond line ".into();
+        texts[957] = "info tip".into();
+        Language { texts }
+    }
+
+    #[test]
+    fn a_script_message_reads_its_text_through_the_table() {
+        let book = MessageBook::new(Some(language()));
+        assert_eq!(book.get_message(MessageText::Script(17)), "first lesson\nsecond line");
+    }
+
+    #[test]
+    fn without_the_files_or_past_the_table_our_words() {
+        assert_eq!(MessageBook::default().get_message(MessageText::Script(17)), "Message 17");
+        assert_eq!(MessageBook::new(Some(language())).get_message(MessageText::Script(400)), "Message 400");
+    }
+
+    #[test]
+    fn tooltips_from_the_file_else_ours() {
+        assert_eq!(MessageBook::new(Some(language())).tooltip(MessageKind::SpellCastAlert), "info tip");
+        assert_eq!(MessageBook::default().tooltip(MessageKind::Objective), "Objective");
+    }
+}

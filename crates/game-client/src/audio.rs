@@ -35,6 +35,10 @@ pub enum SoundCue {
     FlybyStart,
     /// The player cancels a flyby.
     FlybyCancel,
+    /// A message's icon appears (`infobnc`, pop3-rev-analysis.md "Messages: icons and the message dialog").
+    MessageNew,
+    /// A message's icon bounces (`infodrp`).
+    MessageBounce,
     /// A discovered spell starts flying to the panel (`discopop`).
     DiscoverySpell,
     /// A discovered building starts flying to the panel (`disco_bldg_pop`, `disco_bldg_path`, `disco_bldg_circ`), and
@@ -191,6 +195,8 @@ impl SoundCue {
             SoundCue::PlanTurned => 0x26,
             SoundCue::FlybyStart => 0x6F,
             SoundCue::FlybyCancel => 0x6E,
+            SoundCue::MessageNew => 0xE3,
+            SoundCue::MessageBounce => 0xE4,
             SoundCue::DiscoverySpell => 0x71,
             SoundCue::DiscoveryBuildingPop => 0xCC,
             SoundCue::DiscoveryBuildingPath => 0xCB,

@@ -178,6 +178,10 @@ pub fn level_index(files: &[PathBuf], saved: Option<&Path>) -> Option<usize> {
 #[derive(Message)]
 pub struct SaveGameTo(pub PathBuf);
 
+/// A quick save, as F9 (a message dialog's Save button).
+#[derive(Message)]
+pub struct QuickSave;
+
 /// Load this save into the game in progress, and play (the pause menu).
 #[derive(Message)]
 pub struct LoadGameFrom(pub PathBuf);
@@ -211,6 +215,7 @@ impl Plugin for SaveGamePlugin {
             .init_resource::<SaveToLoad>()
             .init_resource::<PendingSave>()
             .add_message::<SaveGameTo>()
+            .add_message::<QuickSave>()
             .add_message::<LoadGameFrom>()
             .add_systems(Startup, spawn_message)
             .add_systems(Update, ((save_at_frame, quick_keys).chain().in_set(crate::menu::Gameplay), show_message))
@@ -298,8 +303,8 @@ impl Game<'_> {
 }
 
 /// F9 saves at once; F8 asks first while playing (the game paused under the question), loads at once once the match ended.
-fn quick_keys(keys: Shortcuts, mut game: Game, mut nav: ResMut<crate::menu::MenuNav>, mut cursor: ResMut<crate::virtual_cursor::VirtualCursor>) {
-    if keys.just_pressed(Shortcut::QuickSave) {
+fn quick_keys(keys: Shortcuts, mut asked: MessageReader<QuickSave>, mut game: Game, mut nav: ResMut<crate::menu::MenuNav>, mut cursor: ResMut<crate::virtual_cursor::VirtualCursor>) {
+    if keys.just_pressed(Shortcut::QuickSave) || asked.read().count() > 0 {
         game.quick_save();
     } else if keys.just_pressed(Shortcut::QuickLoad) {
         match quick_path().filter(|p| p.is_file()) {

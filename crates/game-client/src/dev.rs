@@ -736,6 +736,9 @@ fn screenshot(
         if std::env::var("INVISIBLE").is_ok_and(|v| v == "1") {
             invisibility_demo(&mut map.0);
         }
+        if let Ok(list) = std::env::var("MESSAGE") {
+            message_demo(&mut map.0, &list);
+        }
         if let Ok(how) = std::env::var("SPY") {
             spy_demo(&mut map.0, &how);
         }
@@ -841,8 +844,52 @@ fn screenshot(
     }
 }
 
+/// `MESSAGE=kind[:n][,kind[:n]...][,open]`: messages of those kinds (narrative, objective, information, spell,
+/// battle, worship, return), script text `n` (17 by default); `open`: the last one's dialog open.
+fn parse_messages(list: &str) -> (Vec<(game_core::message::MessageKind, u16)>, bool) {
+    use game_core::message::MessageKind as K;
+    let mut open = false;
+    let mut out = Vec::new();
+    for item in list.split(',').map(str::trim) {
+        let (name, n) = item.split_once(':').map_or((item, 17), |(a, b)| (a, b.parse().unwrap_or(17)));
+        let kind = match name {
+            "open" => {
+                open = true;
+                continue;
+            }
+            "narrative" => K::Narrative,
+            "objective" => K::Objective,
+            "information" => K::Information,
+            "spell" => K::SpellCastAlert,
+            "battle" => K::BattleAlert,
+            "worship" => K::WorshipAlert,
+            "return" => K::ReturnZoom,
+            _ => continue,
+        };
+        out.push((kind, n));
+    }
+    (out, open)
+}
+
+fn message_demo(map: &mut game_core::map::GameMap, list: &str) {
+    let (messages, open) = parse_messages(list);
+    for (kind, n) in messages {
+        map.messages.add(kind, Some(game_core::message::MessageText::Script(n)), map.now);
+    }
+    if open && let Some(id) = map.messages.list().last().map(|m| m.id) {
+        map.messages.open(id);
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn message_setups_parse() {
+        use game_core::message::MessageKind as K;
+        assert_eq!(parse_messages("battle, information:78,open"), (vec![(K::BattleAlert, 17), (K::Information, 78)], true));
+        assert_eq!(parse_messages("nope"), (vec![], false));
+    }
+
     use super::*;
 
     #[test]
