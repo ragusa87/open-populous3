@@ -274,6 +274,9 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
             b.extend([27, player.as_u8()]);
             put_id(b, *message);
         }
+        Command::SetWorldView { player, on } => {
+            b.extend([28, player.as_u8(), u8::from(*on)]);
+        }
         Command::PlaceTree { player, at } => {
             b.extend([22, player.as_u8()]);
             b.extend(at.0.to_le_bytes());
@@ -456,6 +459,7 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
         25 => Some(Command::OpenMessage { player, message: c.id()? }),
         26 => Some(Command::CloseMessage { player, delete: c.u8()? != 0 }),
         27 => Some(Command::DeleteMessage { player, message: c.id()? }),
+        28 => Some(Command::SetWorldView { player, on: c.u8()? != 0 }),
         _ => None,
     }
 }
@@ -631,6 +635,8 @@ mod tests {
                 Command::CloseMessage { player: TribeId::Blue, delete: true },
                 Command::CloseMessage { player: TribeId::Red, delete: false },
                 Command::DeleteMessage { player: TribeId::Blue, message: Id::from_raw(u32::MAX) },
+                Command::SetWorldView { player: TribeId::Green, on: true },
+                Command::SetWorldView { player: TribeId::Blue, on: false },
             ],
         }
     }

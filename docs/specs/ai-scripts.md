@@ -783,7 +783,9 @@ confirmed as task 24").
     what the human does. **Implemented** (`ai_script.rs`'s `do_call`): `COUNT_BLUE_IN_HOUSES` counts blue's
     followers resting in a built hut (the Stats tab's housed row), `COUNT_BLUE_WITH_BUILD_COMMAND` blue's people
     assigned to a building not built yet or being taken apart (not a vehicle hut's crew) [guess: what the
-    original counts is not traced]. `MOVE_SHAMAN_TO_MARKER`, `SEND_BLUE_PEOPLE_TO_MARKER` and `DESELECT_ALL_BLUE_PEOPLE`
+    original counts is not traced]. `IS_PLAYER_IN_WORLD_VIEW` reads `GameMap::world_view` for blue, set by
+    `Command::SetWorldView` whenever the player's camera enters or leaves the planet view (ours: the aerial view,
+    `camera::sync_world_view`). `MOVE_SHAMAN_TO_MARKER`, `SEND_BLUE_PEOPLE_TO_MARKER` and `DESELECT_ALL_BLUE_PEOPLE`
     act on the human's units.
 
 ### Worked example: level 1's opening flyby (cpscr010, red) [files]

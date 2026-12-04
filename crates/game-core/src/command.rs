@@ -98,11 +98,13 @@ pub enum Command {
     CloseMessage { player: TribeId, delete: bool },
     /// Shift + right click on a message's icon: it goes (`Messages::delete`).
     DeleteMessage { player: TribeId, message: crate::message::MessageId },
+    /// The player's camera enters (`on`) or leaves the planet view (`GameMap::world_view`).
+    SetWorldView { player: TribeId, on: bool },
 }
 
 impl Command {
     /// One the player can give while a message dialog holds the turn.
     pub fn while_held(&self) -> bool {
-        matches!(self, Command::CloseMessage { .. })
+        matches!(self, Command::CloseMessage { .. } | Command::SetWorldView { .. })
     }
 }

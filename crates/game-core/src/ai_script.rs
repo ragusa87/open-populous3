@@ -12,7 +12,7 @@
 //! population cap - the wiki's "everyone retreats to guard the shaman" claim stays unconfirmed and
 //! unmodelled), the timer trio and a handful of queries
 //! (`I_HAVE_ONE_SHOT`/`IS_SHAMAN_AVAILABLE_FOR_ATTACK`/`COUNT_ANGELS`/`IS_BUILDING_NEAR`/
-//! `GET_HEIGHT_AT_POS`/`COUNT_PEOPLE_IN_MARKER`/`IS_SHAMAN_IN_AREA`/`COUNT_BLUE_IN_HOUSES`/
+//! `GET_HEIGHT_AT_POS`/`COUNT_PEOPLE_IN_MARKER`/`IS_SHAMAN_IN_AREA`/`COUNT_BLUE_IN_HOUSES`/`IS_PLAYER_IN_WORLD_VIEW`/
 //! `COUNT_BLUE_WITH_BUILD_COMMAND`) and the messages (`CREATE_MSG_*`,
 //! `SET_MSG_*`, `OPEN_DIALOG`, `CLEAR_ALL_MSG`, `AUTO_MESSAGES`: `crate::message`) have real
 //! behaviour; every other `DO` command (guard groups, vehicles, camera/tutorial UI)
@@ -429,6 +429,7 @@ impl Env for ScriptEnv<'_> {
                 let count = self.map.units.iter().filter(|u| u.kind == UnitKind::AngelOfDeath && u.is_alive() && team.is_none_or(|t| u.owner == t)).count();
                 Some(count as i32)
             }
+            "IS_PLAYER_IN_WORLD_VIEW" => Some(self.map.world_view[TribeId::Blue as usize] as i32),
             "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
             "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),
             "GET_HEIGHT_AT_POS" => {
@@ -1406,6 +1407,20 @@ mod tests {
 
     fn blue_query(name: &str) -> Call {
         Call { id: CommandId::from_name(name).unwrap(), args: vec![Arg::VarField(pop3_ai_script::field::UserVar(0))] }
+    }
+
+    #[test]
+    fn is_player_in_world_view_follows_the_humans_set_world_view_command() {
+        use crate::command::Command;
+        let mut map = flat_map(TribeId::Red);
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("IS_PLAYER_IN_WORLD_VIEW")), 0);
+        map.apply(&Command::SetWorldView { player: TribeId::Red, on: true });
+        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("IS_PLAYER_IN_WORLD_VIEW")), 0, "another tribe's view");
+        map.apply(&Command::SetWorldView { player: TribeId::Blue, on: true });
+        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("IS_PLAYER_IN_WORLD_VIEW")), 1);
+        map.apply(&Command::SetWorldView { player: TribeId::Blue, on: false });
+        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("IS_PLAYER_IN_WORLD_VIEW")), 0);
     }
 
     #[test]

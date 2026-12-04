@@ -197,6 +197,7 @@ impl Plugin for CameraPlugin {
         app.init_resource::<CameraRig>()
             .add_systems(PreStartup, spawn_camera)
             .add_systems(Update, frame_new_map.run_if(resource_changed::<crate::world::LevelList>))
+            .add_systems(Update, sync_world_view.in_set(crate::menu::Gameplay))
             .add_systems(
                 Update,
                 (
@@ -309,6 +310,27 @@ fn camera_input(
     }
     if keys.just_pressed(Shortcut::Aerial) {
         rig.toggle_aerial();
+    }
+}
+
+/// The world view to tell the simulation (`Command::SetWorldView`), if any: when the camera's `aerial` differs
+/// from the one `applied` and was not already sent (`sent`, forgotten once both agree).
+pub fn world_view_to_send(aerial: bool, applied: bool, sent: &mut Option<bool>) -> Option<bool> {
+    if aerial == applied {
+        *sent = None;
+        return None;
+    }
+    (*sent != Some(aerial)).then(|| {
+        *sent = Some(aerial);
+        aerial
+    })
+}
+
+/// Our aerial view stands in for the planet view the scripts ask about (`IS_PLAYER_IN_WORLD_VIEW`).
+fn sync_world_view(rig: Res<CameraRig>, map: Res<CurrentMap>, mut schedule: ResMut<crate::units::GameSchedule>, mut sent: Local<Option<bool>>) {
+    let applied = map.0.world_view[crate::units::PLAYER as usize];
+    if let Some(on) = world_view_to_send(rig.aerial, applied, &mut sent) {
+        schedule.0.issue(game_core::command::Command::SetWorldView { player: crate::units::PLAYER, on });
     }
 }
 
@@ -552,6 +574,19 @@ mod tests {
     fn sky_fades_to_space() {
         assert_eq!(sky_for_pitch(GROUND_VIEW.0), SKY);
         assert_eq!(sky_for_pitch(PITCH_RANGE.1), SPACE);
+    }
+
+    #[test]
+    fn world_view_is_sent_once_per_change_until_applied() {
+        let mut sent = None;
+        assert_eq!(world_view_to_send(false, false, &mut sent), None);
+        assert_eq!(world_view_to_send(true, false, &mut sent), Some(true));
+        assert_eq!(world_view_to_send(true, false, &mut sent), None, "not applied yet: not sent again");
+        assert_eq!(world_view_to_send(false, false, &mut sent), None, "back before it applied");
+        assert_eq!(world_view_to_send(false, true, &mut sent), Some(false), "the late one applied: undone");
+        assert_eq!(world_view_to_send(true, false, &mut sent), Some(true));
+        assert_eq!(world_view_to_send(true, true, &mut sent), None);
+        assert_eq!(world_view_to_send(true, false, &mut sent), Some(true), "a new map starts out of it: sent again");
     }
 
     #[test]
