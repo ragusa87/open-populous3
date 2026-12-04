@@ -706,6 +706,11 @@ confirmed as task 24").
   - `REMOVE_PLAYER_THING team spell|building`.
   - Bloodlust, teleport and armageddon are only granted if the level can obtain them some other way.
 - `TRIGGER_THING marker` fires the trigger thing on the marker and everything linked to it (see objects.md).
+  Ours (`trigger::LevelTrigger`, every trigger thing of the level kept on `GameMap::triggers`): the first trigger on
+  the marker's cell not exhausted gives its targets as a totem gives them (`totem::gift`: heads rise, people,
+  buildings and effects appear) to the trigger's owner (the script's tribe for a wild one [ours]), at most
+  `NumOccurences` times (0: no limit, the tutorial's warriors brought back after each wrong try). [files] Each of the
+  tutorial's 13 fired markers holds exactly one trigger thing on its cell.
   `GET_HEAD_TRIGGER_COUNT x z $v` gives the activations left at the trigger on that point's cell (a totem's
   `NumOccurences` less those given, a vault's 1 until it granted; 0 once gone), and `REMOVE_HEAD_AT_POS x z` sinks
   it. Points as for messages: the centre of the cell, `((x & ~1) + 1) x 256` world units. "Left", not "given"
