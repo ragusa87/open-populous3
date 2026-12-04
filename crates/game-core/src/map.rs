@@ -1636,9 +1636,12 @@ impl GameMap {
         let shamans_alive: Vec<bool> = self.units.iter().map(|u| u.kind == UnitKind::Shaman && !u.statuses.ghost && u.is_alive()).collect();
         // The computer tribes first, before anything of the turn itself, as the original runs their commands and
         // native AI ahead of its turn (pop3-rev-analysis.md "Order of work inside a turn").
+        let mut vanished = Vec::new();
         if !frozen {
             self.tend_flyby();
-            dirty.extend(self.tend_ai_scripts());
+            let scripts = self.tend_ai_scripts();
+            dirty.extend(scripts.dirty);
+            vanished = scripts.vanished;
             self.tend_native_ai();
             self.tend_ai_spellcasting();
             self.tend_ai_defense();
@@ -1709,7 +1712,7 @@ impl GameMap {
             self.units.iter_mut().for_each(Unit::heal);
         }
         let arriving: Vec<bool> = self.units.iter().map(|u| matches!(u.action, Action::Walking { .. } | Action::Landing)).collect();
-        let (mut events, mut gone, mut levelling) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut events, mut gone, mut levelling) = (Vec::new(), vanished, Vec::new());
         for (i, unit) in self.units.iter_mut().enumerate() {
             // Frozen: a lone shaman's pending reincarnation never gets to matter (outcome.md "Automatic
             // elimination") — once the match has ended, Dead stays Dead instead of coming back.

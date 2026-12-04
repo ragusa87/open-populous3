@@ -696,7 +696,11 @@ confirmed as task 24").
   (`INT_<c>_BUILDING_*`, 1066 + 16 x block + type, and `INT_<c>_PERSON_*`, 1146 + 6 x block + type; block 0 this
   player, then blue, red, yellow, green) read the map (`ai_script.rs` `building_count`, `person_count`): built
   ones only otherwise, living people.
-- `KILL_TEAM_IN_AREA x z radius`: every follower and shaman in the area vanishes, with no death animation.
+- `KILL_TEAM_IN_AREA x z radius`: every follower and shaman in the area vanishes, with no death animation. It
+  answers nothing (no `var_field`). The tutorial uses it to clear its conversion lesson's area after a failed try
+  (red warriors left, no blue preacher), before a `TRIGGER_THING` sets the lesson up again. **Implemented**
+  (`ai_script.rs` `people_in_area`): any tribe's followers and shamans out in the open, the followers removed at the
+  end of the turn, a shaman sent straight to her wait for reincarnation [guess: the original's shaman case].
   `FIX_WILD_IN_AREA`, `CLEAR_STANDING_PEOPLE`, `DELETE_SMOKE_STUFF`, `MARVELLOUS_HOUSE_DEATH` and
   `SET_WOOD_COLLECTION_RADII` are unknown (?).
 

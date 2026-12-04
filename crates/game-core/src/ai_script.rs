@@ -178,6 +178,25 @@ fn one_shots_held(map: &GameMap, tribe: TribeId, kind: SpellKind) -> i32 {
     }
 }
 
+/// What the scripts did this turn that the tick carries on: the ground they reshaped, the people they took off.
+pub(crate) struct ScriptTurn {
+    pub dirty: Vec<crate::terrain::DirtyRect>,
+    pub vanished: Vec<crate::unit::UnitId>,
+}
+
+/// `KILL_TEAM_IN_AREA`: the people out in the open within `radius` cells of `at`, any tribe's followers and
+/// shamans (not wildmen, not angels).
+fn people_in_area(map: &GameMap, at: (u16, u16), radius: i32) -> Vec<crate::unit::UnitId> {
+    let r = radius.max(0) as i64 * pop3_format::WORLD_UNITS_PER_CELL as i64;
+    map.units
+        .iter()
+        .filter(|u| u.is_alive() && u.in_the_open() && u.owner.tribe().is_some())
+        .filter(|u| u.kind == UnitKind::Shaman || UnitKind::FOLLOWERS.contains(&u.kind))
+        .filter(|u| crate::map::torus_dist2(at, (u.x, u.z)) <= r * r)
+        .map(|u| u.id)
+        .collect()
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct TribeScript {
     pub owner: TribeId,
@@ -224,6 +243,8 @@ struct ScriptEnv<'a> {
     partial: std::cell::Cell<bool>,
     /// The ground its commands reshaped (`TRIGGER_THING`'s gifts).
     dirty: Vec<crate::terrain::DirtyRect>,
+    /// People `KILL_TEAM_IN_AREA` took off the map, removed with the turn's other gone units.
+    vanished: Vec<crate::unit::UnitId>,
 }
 
 impl Env for ScriptEnv<'_> {
@@ -529,6 +550,20 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "KILL_TEAM_IN_AREA" => {
+                if let [Arg::Field(x), Arg::Field(z), Arg::Field(radius)] = call.args[..] {
+                    for id in people_in_area(self.map, script_point(x, z), field_i32(radius)) {
+                        let Some(u) = self.map.unit_mut(id) else { continue };
+                        if u.kind == UnitKind::Shaman {
+                            // Straight to her wait for reincarnation, no fall [guess: the original's shaman case].
+                            u.action = crate::unit::Action::Dead { left: crate::time::Countdown::new(crate::unit::RESPAWN_TICKS) };
+                        } else {
+                            self.vanished.push(id);
+                        }
+                    }
+                }
+                None
+            }
             "PARTIAL_BUILDING_COUNT" => {
                 self.partial.set(true);
                 None
@@ -747,17 +782,18 @@ impl GameMap {
     /// `load_original` time while `self.now` is still `Tick::ZERO` ("turn 0", a script's setup block),
     /// then once per later `tick()` (the `ELSE { EVERY ... }` branch) — the same function either way,
     /// since the interpreter itself has no special case for turn 0.
-    pub(crate) fn tend_ai_scripts(&mut self) -> Vec<crate::terrain::DirtyRect> {
+    pub(crate) fn tend_ai_scripts(&mut self) -> ScriptTurn {
         let mut tribe_scripts = std::mem::take(&mut self.tribe_scripts);
         let turn = self.now.to_wire();
-        let mut dirty = Vec::new();
+        let (mut dirty, mut vanished) = (Vec::new(), Vec::new());
         for ts in tribe_scripts.iter_mut() {
-            let mut env = ScriptEnv { map: self, owner: ts.owner, partial: std::cell::Cell::new(false), dirty: Vec::new() };
+            let mut env = ScriptEnv { map: self, owner: ts.owner, partial: std::cell::Cell::new(false), dirty: Vec::new(), vanished: Vec::new() };
             ts.interp.run_turn(turn, ts.owner.as_u8() as u32, &ts.script, &mut env);
             dirty.append(&mut env.dirty);
+            vanished.append(&mut env.vanished);
         }
         self.tribe_scripts = tribe_scripts;
-        dirty
+        ScriptTurn { dirty, vanished }
     }
 
     /// Marks the current flyby cancelled (`Command::CancelFlyby`, Space): a no-op unless one is
@@ -1252,7 +1288,7 @@ mod tests {
         let count = |map: &GameMap, kind| map.units.iter().filter(|u| u.owner == TribeId::Red && u.kind == kind && u.is_alive()).count() as i32;
         map.spawn(TribeId::Red, UnitKind::Warrior, (2048, 2048));
         let (warriors, shamans) = (count(&map, UnitKind::Warrior), count(&map, UnitKind::Shaman));
-        let mut env = ScriptEnv { map: &mut map, owner: TribeId::Red, partial: std::cell::Cell::new(false), dirty: Vec::new() };
+        let mut env = ScriptEnv { map: &mut map, owner: TribeId::Red, partial: std::cell::Cell::new(false), dirty: Vec::new(), vanished: Vec::new() };
         assert_eq!(env.int_var(InternalVar(1082)), 1, "INT_B_BUILDING_SMALL_HUT: built only");
         env.do_call(&call("PARTIAL_BUILDING_COUNT", vec![]));
         assert_eq!(env.int_var(InternalVar(1082)), 2, "with the site");
@@ -1711,4 +1747,23 @@ mod tests {
         map.spell_books[TribeId::Blue as usize].set(SpellKind::Blast, Availability::Provided { shots: 2 });
         assert_eq!(run_query(&mut map, TribeId::Red, query()), 2);
     }
+
+    #[test]
+    fn kill_team_in_area_takes_everyones_people_off_the_map_and_sends_a_shaman_to_reincarnate() {
+        let call = Call {
+            id: CommandId::from_name("KILL_TEAM_IN_AREA").unwrap(),
+            args: vec![Arg::Field(Field::Const(40)), Arg::Field(Field::Const(40)), Arg::Field(Field::Const(2))],
+        }; // half cells (40, 40): cell (20, 20)
+        let mut map = map_with_ai_and_script(TribeId::Red, Script { version: 12, block: Block(vec![Stmt::Do(call)]) });
+        let blue = map.spawn(TribeId::Blue, UnitKind::Warrior, (20 * 512 + 256, 20 * 512 + 256)).id;
+        let red = map.spawn(TribeId::Red, UnitKind::Brave, (21 * 512, 20 * 512)).id;
+        let far = map.spawn(TribeId::Blue, UnitKind::Brave, (30 * 512, 20 * 512)).id;
+        let wild = map.spawn(crate::tribes::Owner::Wild, UnitKind::Wildman, (20 * 512, 20 * 512)).id;
+        let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, (20 * 512, 21 * 512)).id;
+        map.tick();
+        assert!(map.unit(blue).is_none() && map.unit(red).is_none(), "both tribes' people in the area are gone");
+        assert!(map.unit(far).is_some() && map.unit(wild).is_some(), "out of the area or a wildman: stays");
+        assert!(matches!(map.unit(shaman).unwrap().action, crate::unit::Action::Dead { .. }), "the shaman waits to reincarnate");
+    }
 }
+
