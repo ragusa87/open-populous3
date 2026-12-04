@@ -22,7 +22,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 ## Game and view
 | Input | Original | Ours |
 |---|---|---|
-| Esc | in-game menu | pause menu (`menu.rs`) |
+| Esc | in-game menu | pause menu (`menu/`) |
 | P | pause | same (the simulation only, `game_speed.rs`) |
 | Shift + `+` / `-` | game speed up / down | same (x1, x2, x4, x8) |
 | `+` / `-` | zoom in / out | - (wheel, Ctrl+PgUp/PgDn) |

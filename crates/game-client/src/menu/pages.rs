@@ -1,0 +1,328 @@
+//! The menus' page tree (pop3-rev-analysis.md "Front-end menus", ours trimmed to what we have): what each page
+//! lists, from the page and what the menus know (`Context`). Pure: both looks draw these entries.
+
+use super::Start;
+use crate::audio_mix::{Channel, Mixer, Slot};
+use crate::game_speed::GameSpeed;
+use crate::levels::LevelEntry;
+use crate::savegame::Listed;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Page {
+    Main,
+    /// The campaign's levels (`Context::levels`), those not reached yet locked.
+    Levels,
+    Sandbox,
+    /// In a game; its entries follow `Context::pause`.
+    Paused,
+    /// The options' Sound tab.
+    OptionsSound,
+    /// The options' Game tab.
+    OptionsGame,
+    /// The shortcuts of the keymap in use (`keymap::shortcut_lines`).
+    Shortcuts,
+    ConfirmLeave,
+    ConfirmRestart,
+    ConfirmQuit,
+    /// The saves to load (`Context::saves`).
+    LoadGame,
+    /// A new save or one to overwrite.
+    SaveGame,
+    /// The new save's name, typed.
+    NameSave,
+}
+
+impl Page {
+    pub fn is_options(self) -> bool {
+        matches!(self, Page::OptionsSound | Page::OptionsGame)
+    }
+
+    pub fn lists_saves(self) -> bool {
+        matches!(self, Page::LoadGame | Page::SaveGame)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Start(Start),
+    /// The level page, or the current level straight away when there is no campaign (no original files).
+    NewGame,
+    /// The level at this index of `LevelList::files`, as a new game.
+    PlayLevel(usize),
+    /// The tutorial level (`Context::tutorial`).
+    Tutorial,
+    /// The current game again, as it started.
+    Restart,
+    Open(Page),
+    /// Another page in place of this one (an options tab): Back still goes to the page under it.
+    Switch(Page),
+    Back,
+    Resume,
+    ToggleDev,
+    Speed,
+    Volume(Slot),
+    ToggleMuteAll,
+    Leave,
+    Quit,
+    /// The listed save at this index.
+    Load(usize),
+    /// Over the listed save at this index.
+    Overwrite(usize),
+    /// Under the typed name.
+    SaveTyped,
+    /// A line that does nothing and is skipped by the focus (a locked level, a save this version cannot load).
+    Inert,
+    /// The active tab's name: skipped by the focus, drawn as a title.
+    Label,
+}
+
+impl Action {
+    pub fn focusable(self) -> bool {
+        !matches!(self, Action::Inert | Action::Label)
+    }
+
+    /// An options tab (the active one a `Label`, the others `Switch`).
+    pub fn is_tab(self) -> bool {
+        matches!(self, Action::Label | Action::Switch(_))
+    }
+}
+
+/// Which pause menu a game gets: the original's short one (no saves) for the tutorial, Restart unless it was loaded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PauseKind {
+    pub restart: bool,
+    pub saves: bool,
+}
+
+impl Default for PauseKind {
+    fn default() -> Self {
+        PauseKind { restart: false, saves: true }
+    }
+}
+
+pub fn pause_kind(start: Option<Start>, tutorial: bool) -> PauseKind {
+    match start {
+        Some(Start::Saved) | None => PauseKind::default(),
+        Some(_) => PauseKind { restart: true, saves: !tutorial },
+    }
+}
+
+/// What the pages list besides their fixed entries.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Context {
+    pub saves: Vec<Listed>,
+    pub levels: Vec<LevelEntry>,
+    /// The tutorial's index in `LevelList::files`: the main menu offers it when there is one.
+    pub tutorial: Option<usize>,
+    pub pause: PauseKind,
+}
+
+/// The most saves a page lists, newest first.
+pub const SAVES_SHOWN: usize = 12;
+
+pub fn title(page: Page) -> &'static str {
+    match page {
+        Page::Main => "Open Populous",
+        Page::Levels => "New game",
+        Page::Sandbox => "Sandbox",
+        Page::Paused => "Paused",
+        Page::OptionsSound | Page::OptionsGame => "Options",
+        Page::Shortcuts => "Shortcuts",
+        Page::ConfirmLeave => "Leave this game?",
+        Page::ConfirmRestart => "Restart this game?",
+        Page::ConfirmQuit => "Quit?",
+        Page::LoadGame => "Load game",
+        Page::SaveGame => "Save game",
+        Page::NameSave => "Name the save",
+    }
+}
+
+fn line(text: &str, action: Action) -> (String, Action) {
+    (text.to_string(), action)
+}
+
+fn tabs(active: Page) -> [(String, Action); 2] {
+    let tab = |text, page| line(text, if page == active { Action::Label } else { Action::Switch(page) });
+    [tab("Sound", Page::OptionsSound), tab("Game", Page::OptionsGame)]
+}
+
+fn confirm(yes: Action) -> Vec<(String, Action)> {
+    vec![line("Yes", yes), line("No", Action::Back)]
+}
+
+pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
+    let back = line("Back", Action::Back);
+    let saves = ctx.saves.iter().enumerate().take(SAVES_SHOWN);
+    match page {
+        Page::Main => {
+            let mut out = vec![line("New game", Action::NewGame)];
+            out.extend(ctx.tutorial.map(|_| line("Tutorial", Action::Tutorial)));
+            out.extend([line("Load game", Action::Open(Page::LoadGame)), line("Sandbox", Action::Open(Page::Sandbox)), line("Options", Action::Open(Page::OptionsSound)), line("Quit", Action::Open(Page::ConfirmQuit))]);
+            out
+        }
+        Page::Levels => {
+            let mut out: Vec<_> = ctx.levels.iter().map(|l| (format!("Level {}", l.number), if l.available { Action::PlayLevel(l.index) } else { Action::Inert })).collect();
+            out.push(back);
+            out
+        }
+        Page::Sandbox => {
+            let sandboxes = [
+                ("Walk", Start::SandboxWalk),
+                ("Units", Start::SandboxUnits),
+                ("Buildings", Start::SandboxBuildings),
+                ("Worship", Start::SandboxWorship),
+                ("Spells", Start::SandboxSpells),
+                ("Vehicles", Start::SandboxVehicles),
+                ("Bridge", Start::SandboxBridge),
+                ("Whirlwind", Start::SandboxWhirlwind),
+            ];
+            let mut out: Vec<_> = sandboxes.iter().map(|&(text, start)| line(text, Action::Start(start))).collect();
+            out.push(back);
+            out
+        }
+        Page::Paused => {
+            let mut out = vec![line("Resume", Action::Resume)];
+            if ctx.pause.restart {
+                out.push(line("Restart", Action::Open(Page::ConfirmRestart)));
+            }
+            if ctx.pause.saves {
+                out.extend([line("Save game", Action::Open(Page::SaveGame)), line("Load game", Action::Open(Page::LoadGame))]);
+            }
+            out.extend([line("Options", Action::Open(Page::OptionsSound)), line("Main menu", Action::Open(Page::ConfirmLeave))]);
+            out
+        }
+        Page::OptionsSound => {
+            let mut out = vec![
+                line("Master", Action::Volume(Slot::Master)),
+                line("Music", Action::Volume(Slot::Channel(Channel::Music))),
+                line("Fx", Action::Volume(Slot::Channel(Channel::Fx))),
+                line("Mute all", Action::ToggleMuteAll),
+            ];
+            out.extend(tabs(page));
+            out.push(back);
+            out
+        }
+        Page::OptionsGame => {
+            let mut out = vec![line("Game speed", Action::Speed), line("Dev mode", Action::ToggleDev), line("Shortcuts", Action::Open(Page::Shortcuts))];
+            out.extend(tabs(page));
+            out.push(back);
+            out
+        }
+        Page::Shortcuts => vec![back],
+        Page::ConfirmLeave => confirm(Action::Leave),
+        Page::ConfirmRestart => confirm(Action::Restart),
+        Page::ConfirmQuit => confirm(Action::Quit),
+        Page::LoadGame if ctx.saves.is_empty() => vec![line("No saved games", Action::Inert), back],
+        Page::LoadGame => saves.map(|(i, s)| (s.line(), if s.loadable() { Action::Load(i) } else { Action::Inert })).chain([back]).collect(),
+        Page::SaveGame => std::iter::once(line("New save...", Action::Open(Page::NameSave))).chain(saves.map(|(i, s)| (format!("Over {}", s.line()), Action::Overwrite(i)))).chain([back]).collect(),
+        Page::NameSave => vec![line("Save", Action::SaveTyped), back],
+    }
+}
+
+/// The settings the entries show.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shown {
+    pub dev: bool,
+    pub speed: GameSpeed,
+    pub mixer: Mixer,
+}
+
+fn on_off(on: bool) -> &'static str {
+    if on {
+        "on"
+    } else {
+        "off"
+    }
+}
+
+/// An entry's text; a setting reads "Name: value".
+pub fn label((name, action): (&str, Action), shown: &Shown) -> String {
+    match action {
+        Action::ToggleDev => format!("{name}: {}", on_off(shown.dev)),
+        Action::Speed => format!("{name}: x{}", shown.speed.times),
+        Action::Volume(slot) => format!("{name}: {}%", shown.mixer.level(slot).percent()),
+        Action::ToggleMuteAll => format!("{name}: {}", on_off(shown.mixer.mute_all)),
+        _ => name.to_string(),
+    }
+}
+
+/// The Sound tab's note when nothing can be heard whatever the settings.
+pub fn device_note(device: bool, muted_by_flag: bool) -> Option<&'static str> {
+    match (device, muted_by_flag) {
+        (true, _) => None,
+        (false, true) => Some("Audio device off (--mute)"),
+        (false, false) => Some("Audio device off"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio_mix::Level;
+
+    fn names(page: Page, ctx: &Context) -> Vec<String> {
+        entries(page, ctx).into_iter().map(|e| e.0).collect()
+    }
+
+    #[test]
+    fn the_main_menu_follows_the_original_without_multiplayer() {
+        assert_eq!(names(Page::Main, &Context::default()), ["New game", "Load game", "Sandbox", "Options", "Quit"]);
+        let ctx = Context { tutorial: Some(3), ..Context::default() };
+        assert_eq!(names(Page::Main, &ctx)[1], "Tutorial", "only when the install has it");
+    }
+
+    #[test]
+    fn the_pause_menu_follows_the_game() {
+        let pause = |start, tutorial| names(Page::Paused, &Context { pause: pause_kind(start, tutorial), ..Context::default() });
+        assert_eq!(pause(Some(Start::NewGame), false), ["Resume", "Restart", "Save game", "Load game", "Options", "Main menu"]);
+        assert_eq!(pause(Some(Start::NewGame), true), ["Resume", "Restart", "Options", "Main menu"], "the tutorial's short menu");
+        assert_eq!(pause(Some(Start::Saved), false), ["Resume", "Save game", "Load game", "Options", "Main menu"]);
+        assert_eq!(pause(Some(Start::SandboxWalk), false)[1], "Restart");
+    }
+
+    #[test]
+    fn options_tabs_show_the_active_one_as_a_label() {
+        let sound = entries(Page::OptionsSound, &Context::default());
+        assert_eq!(sound.iter().filter(|e| e.1.is_tab()).map(|e| e.1).collect::<Vec<_>>(), [Action::Label, Action::Switch(Page::OptionsGame)]);
+        let game = entries(Page::OptionsGame, &Context::default());
+        assert_eq!(game.iter().filter(|e| e.1.is_tab()).map(|e| e.1).collect::<Vec<_>>(), [Action::Switch(Page::OptionsSound), Action::Label]);
+        assert!(!Action::Label.focusable() && !Action::Inert.focusable() && Action::Back.focusable());
+    }
+
+    #[test]
+    fn settings_read_name_and_value() {
+        let mixer = Mixer { music: Level::new(60), mute_all: true, ..Mixer::default() };
+        let shown = Shown { dev: true, speed: GameSpeed { paused: false, times: 4 }, mixer };
+        assert_eq!(label(("Dev mode", Action::ToggleDev), &shown), "Dev mode: on");
+        assert_eq!(label(("Game speed", Action::Speed), &shown), "Game speed: x4");
+        assert_eq!(label(("Music", Action::Volume(Slot::Channel(Channel::Music))), &shown), "Music: 60%");
+        assert_eq!(label(("Mute all", Action::ToggleMuteAll), &shown), "Mute all: on");
+        assert_eq!(label(("Resume", Action::Resume), &shown), "Resume");
+        assert_eq!(device_note(true, false), None);
+        assert_eq!(device_note(false, true), Some("Audio device off (--mute)"));
+    }
+
+    fn listed(name: &str, loadable: bool) -> Listed {
+        let header = crate::savegame::Header { level: "Level 2".into(), level_file: None, tick: 5, saved_at_secs: 0, checksum: 0, progress: crate::levels::Progress::default() };
+        Listed { name: name.into(), path: format!("/s/{name}.opsave").into(), header: if loadable { Ok(header) } else { Err("other version".into()) } }
+    }
+
+    #[test]
+    fn save_pages_list_the_saves_the_unloadable_ones_inert() {
+        assert_eq!(entries(Page::LoadGame, &Context::default()), vec![line("No saved games", Action::Inert), line("Back", Action::Back)]);
+        let ctx = Context { saves: vec![listed("mine", true), listed("old", false)], ..Context::default() };
+        assert_eq!(names(Page::LoadGame, &ctx), ["mine  -  Level 2, 1970-01-01 00:00", "old  (other version)", "Back"]);
+        assert_eq!(entries(Page::LoadGame, &ctx)[1].1, Action::Inert);
+        assert_eq!(entries(Page::SaveGame, &ctx)[1], line("Over mine  -  Level 2, 1970-01-01 00:00", Action::Overwrite(0)));
+        let many = Context { saves: (0..30).map(|i| listed(&format!("s{i}"), true)).collect(), ..Context::default() };
+        assert_eq!(entries(Page::LoadGame, &many).len(), SAVES_SHOWN + 1);
+        assert_eq!(entries(Page::SaveGame, &many).len(), SAVES_SHOWN + 2);
+    }
+
+    #[test]
+    fn confirmations_say_yes_then_no() {
+        assert_eq!(entries(Page::ConfirmQuit, &Context::default()), vec![line("Yes", Action::Quit), line("No", Action::Back)]);
+        assert_eq!(entries(Page::ConfirmRestart, &Context::default())[0].1, Action::Restart);
+        assert_eq!(entries(Page::ConfirmLeave, &Context::default())[0].1, Action::Leave);
+    }
+}

@@ -2038,13 +2038,13 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 - [ ] Editor: smooth brush and the raise/lower levelling step of the ALACN editor (ui-and-editor.md).
 
 ### Menu and sandboxes ([ui-and-editor.md](docs/specs/ui-and-editor.md))
-- [ ] Menu behaviour as the original (pop3-rev-analysis.md "Front-end menus", logic part): keyboard focus and mouse
-  hover kept apart (keys move the focus and leave mouse mode, the mouse highlights what it hovers), Up/Down wrap,
-  Left/Right and right click step a value back/forward, a page remembers its focused item, settings apply at
-  once. Pause menu contents as the original's (Continue, Load, Save, Options, Restart Level, Quit Level, Quit
-  Game, the last three confirmed; Load/Save/Restart/Quit Level only on campaign levels in single-player), an
-  Options page (game / sound / graphics), the first-run "play the Tutorial?" prompt, an attract-mode demo after 3
-  idle minutes once replays exist.
+- [x] Menu behaviour as the original (pop3-rev-analysis.md "Front-end menus", logic part): one pure navigation
+  (`menu::pages`, `menu::nav`) for any look; keyboard focus and mouse hover kept apart, Up/Down wrap over focusable
+  entries, Left/Right and right click step a value, a page remembers its focus, settings apply at once; the main
+  menu (New game, Tutorial, Load game, Sandbox, Options, Quit with "Quit?"), Options with Sound and Game tabs, the
+  pause menu (Resume, Restart and Main menu confirmed, Save/Load not in the tutorial, Options). Left: the first-run
+  "play the Tutorial?" prompt (with the Tutorial item above), Tab cycling list boxes, sliders (ours steps volumes by
+  10 %), the attract-mode demo after 3 idle minutes once replays exist.
 - [ ] Original menu look with the original files (pop3-rev-analysis.md "Front-end menus", look part; ours keeps its
   own without them): the `data/fenew` background and palette tables, the state fonts (idle olive, highlighted
   near white, labels gold, titles), text and logo shadows cast from the cursor as a light (offset 1/32 of the

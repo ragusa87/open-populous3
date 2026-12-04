@@ -52,10 +52,11 @@ impl GameSpeed {
         self.times = SPEEDS.iter().rev().copied().find(|&s| s < self.times).unwrap_or(self.times);
     }
 
-    /// Next speed round the list, for the pause menu.
-    pub fn cycle(&mut self) {
+    /// Next speed round the list, for the menus; `back`: the previous one.
+    pub fn cycle(&mut self, back: bool) {
+        let n = SPEEDS.len();
         let i = SPEEDS.iter().position(|&s| s == self.times).unwrap_or(0);
-        self.times = SPEEDS[(i + 1) % SPEEDS.len()];
+        self.times = SPEEDS[if back { (i + n - 1) % n } else { (i + 1) % n }];
     }
 
     /// What the top of the view shows; None at normal speed.
@@ -143,8 +144,10 @@ mod tests {
     #[test]
     fn cycles_for_the_menu_and_reads_the_env() {
         let mut s = GameSpeed { paused: false, times: 8 };
-        s.cycle();
+        s.cycle(false);
         assert_eq!(s.times, 1);
+        s.cycle(true);
+        assert_eq!(s.times, 8, "backwards wraps too");
         assert_eq!(GameSpeed::from_env(Some("4")), GameSpeed { paused: false, times: 4 });
         assert_eq!(GameSpeed::from_env(Some("0")).ticks_per_step(), 0);
         assert_eq!(GameSpeed::from_env(Some("3")), GameSpeed::default(), "not a speed");

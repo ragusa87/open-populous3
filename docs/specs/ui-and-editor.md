@@ -264,9 +264,11 @@ jobs run (`boot::BootJob`: today the unit sprites, read and upscaled on a worker
 builds the map (`menu::begin_game` on `boot::BeginGame`), then plays. The end of a loading pass sends `boot::Loaded`
 and enters a `ready` span: captures (`dev`) and `tools/trace_top.py` count from there.
 
-## Main menu (`menu.rs`)
+## Main menu (`menu/`)
 The original's menus (the page tree, options, the in-level pause menu, keyboard/mouse rules, and their look) are
-in pop3-rev-analysis.md "Front-end menus"; ours below is our own design.
+in pop3-rev-analysis.md "Front-end menus". Ours keeps its page tree, trimmed to what we have (no multiplayer, demo,
+credits or trailer), and its input rules; the look is our own. One navigation, pure (`menu::pages`: what each
+page lists; `menu::nav`: focus, hover, what an input does), read by the look that draws it (`menu::bevy_view`).
 Shown before the game over the first map: New game (with original files: the level page, the campaign's levels 1-25
 and 28-30, `levlNNNN.dat` with NNNN = 2000 + N, 5 a row, those not reached locked and dimmed, opened on the first
 reached and not won, savegame.md "Campaign progress"; Left/Right move along a row too; without original files: the
@@ -287,16 +289,25 @@ south across a strait, vehicles.md; `GameMap::sandbox_bridge`: two large islands
 apart, the player's shaman alone near the home shore, a target cell at the far shore within Land Bridge's cast
 range but with margin, for `BRIDGE=`/`BRIDGE_TICKS` screenshots and videos; `GameMap::sandbox_whirlwind`: an island
 with a grove, a red village, braves of two tribes, a wood pile and a red boat at sea, a whirlwind of tribe 2 already
-cast on each of them at the start, once: restart it to watch again), Audio, Quit.
+cast on each of them at the start, once: restart it to watch again), Options, Quit > "Quit?" Yes / No.
+Options: two tabs, Sound (Master, Music, Fx volumes, Mute all; a note when there is no audio device) and Game (Game
+speed, Dev mode, Shortcuts > the keys and mouse of the keymap in use, shortcuts.md); the active tab is a label, the
+other switches in place, Back leaves both; settings apply at once and are kept on leaving (`user_settings`).
 Every level file of the install (`world::sort_levels`: level-number order, any file name case), campaign or not,
 is reachable from the command line and, in dev mode only, with PgUp/PgDn in the game (`keymap.rs`: no binding with
 dev mode off). A campaign level won (the end dialog's Victory) opens the next one, and dismissing the dialog goes
 to the level page instead of the main menu; `MENU=levels` opens the level page for shots.
-Up/Down (W/S) move, Enter/Space pick, Esc/Backspace go back a page; the mouse hovers and clicks.
+Input, as the original's: Up/Down (W/S) move the keyboard focus over the entries that take it (not a locked level,
+an unloadable save or the active tab), wrapping; Enter/Space pick; Left/Right (A/D) step a value back/on (volume
+10 %, game speed, a toggle flips; on the level page, the focus along the row); Esc goes back a page (Backspace too,
+below the root). The mouse is kept apart: moving it enters mouse mode, where the hovered entry is highlighted and
+reacts to a left click (pick) or a right click (step back); a navigation key leaves mouse mode and the highlight is
+the focus again; hovering never moves the focus. Each page remembers its focused entry between visits.
 Esc in the game (once an open view-presets menu is closed) pauses: the mouse is released (`VirtualCursor::request`)
-and the pause menu shows over the frozen, dimmed game: Resume (or Esc), Game speed: x1/x2/x4/x8 (cycles), Dev mode: on/off (shortcuts.md), in a sandbox Restart (the same sandbox built afresh, `paused_page`), Shortcuts > (the
-keys and mouse of the keymap in use, shortcuts.md; `MENU=shortcuts` opens it for shots), Main menu >
-"Leave this game?" No / Yes.
+and the pause menu shows over the frozen, dimmed game: Resume (or Esc), Restart > "Restart this game?" (not on a
+loaded save: a new game or sandbox built afresh), Save game, Load game (not in the tutorial: the original's short
+menu), Options, Main menu > "Leave this game?" Yes / No. `MENU=options|shortcuts|save|load|name` opens those pages
+paused, for shots.
 Resuming or starting a game captures the mouse again.
 `AppState::Loading | Menu | Playing | Paused`: gameplay systems (input, simulation, HUD actions) are in the `Gameplay` set and only run
 while playing. Behind the menu the game camera is off (no terrain, units or HUD drawn); the menu and the cursor

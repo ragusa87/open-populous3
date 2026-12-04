@@ -1,7 +1,7 @@
 //! Saved games (docs/specs/savegame.md): the simulation's `Snapshot` plus what the player was looking at, one
 //! `<name>.opsave` file each in our own saves directory (never the original game's saves, which ours cannot read nor
 //! write). F9/F8 quick save and load; the menus save under a typed name and list the saves to load
-//! (`menu.rs`, through `SaveGameTo`/`LoadGameFrom`). `POP3_LOAD=file` starts on a save (the main menu's loading pass, `menu::Start::Saved`);
+//! (`menu/`, through `SaveGameTo`/`LoadGameFrom`). `POP3_LOAD=file` starts on a save (the main menu's loading pass, `menu::Start::Saved`);
 //! `SAVE_AT=n` quick-saves `n` frames into a game (headless checks).
 
 use crate::camera::CameraRig;

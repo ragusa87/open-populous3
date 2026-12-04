@@ -2,7 +2,7 @@
 //! Bevy loads in the background (`TrackedAssets`), and the `Loading` state that waits for both before the menu or a
 //! game. `LoadTarget` says what a loading pass is for; `Loaded` is sent when it ends, the moment captures and
 //! profiles start from (`dev`, `tools/trace_top.py`). The screen showing it is `screen.rs`. A game start's own map
-//! build (`GameStep::Building`) runs the same off-thread-then-polled shape as a `BootJob`, driven from `menu.rs`
+//! build (`GameStep::Building`) runs the same off-thread-then-polled shape as a `BootJob`, driven from `menu/mod.rs`
 //! instead of this module (`menu::spawn_game_build`/`poll_new_game_build`) since it isn't a fixed boot-time plugin.
 
 pub mod screen;
