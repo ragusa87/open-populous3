@@ -631,7 +631,8 @@ pub(crate) fn run_ticks(
     mut glide: ResMut<TerrainGlide>,
     mut drawn: ResMut<SimNow>,
 ) {
-    let due = clock.steps_due(time.delta_secs(), *speed);
+    // An open message holds the turn like a pause: the clock stands still too, or the units would keep gliding
+    // over their last step again every tick time.
     if map.0.messages.holds_turn() {
         for command in schedule.0.take_held(game_core::command::Command::while_held) {
             map.0.apply(&command);
@@ -639,6 +640,7 @@ pub(crate) fn run_ticks(
         clock.ran = 0;
         return;
     }
+    let due = clock.steps_due(time.delta_secs(), *speed);
     let (mut levelled, mut ran) = (Vec::new(), 0);
     if due > 0 {
         let map = &mut map.bypass_change_detection().0;
@@ -1193,6 +1195,33 @@ mod tests {
         let map = &app.world().resource::<CurrentMap>().0;
         assert_eq!((map.units[0].action, map.now.to_wire()), (Action::Walking { to: (x, z) }, 1));
         assert_eq!(app.world().resource::<SimClock>().ran, 1);
+    }
+
+    #[test]
+    fn an_open_message_holds_the_glide_between_ticks_still() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<SimClock>()
+            .init_resource::<SimNow>()
+            .init_resource::<GameSchedule>()
+            .init_resource::<TerrainPatches>()
+            .init_resource::<TerrainGlide>()
+            .insert_resource(GameSpeed { paused: false, times: 1 })
+            .insert_resource(CurrentMap(game_core::map::GameMap::sandbox_walk()));
+        let frame = |app: &mut App| {
+            app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(TICK_SECS * 0.4));
+            app.world_mut().run_system_once(run_ticks).unwrap();
+            app.world().resource::<SimClock>().alpha()
+        };
+        frame(&mut app);
+        app.world_mut().resource_mut::<CurrentMap>().0.messages.open_plain(game_core::message::MessageText::Script(1));
+        let held = frame(&mut app);
+        let now = app.world().resource::<CurrentMap>().0.now;
+        for _ in 0..5 {
+            assert_eq!(frame(&mut app), held, "units drawn where they stand, not gliding over their last step again");
+        }
+        assert_eq!(app.world().resource::<CurrentMap>().0.now, now, "no tick while it is open");
     }
 
     /// Frames of `dt` seconds at `speed`, the map's tick following the ticks run: the drawn moment after each.
