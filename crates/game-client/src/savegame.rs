@@ -120,6 +120,17 @@ impl Listed {
     }
 }
 
+/// The save's header if this version can load it, else why not.
+pub fn header_of(path: &Path) -> Result<Header, String> {
+    std::fs::read(path).map_err(|_| "unreadable".to_string()).and_then(|b| {
+        save::decode_first::<Header>(&b).map_err(|e| match e {
+            SaveError::Version { .. } => "other version".to_string(),
+            SaveError::NotASave => "not a save".to_string(),
+            SaveError::Corrupt(_) => "damaged".to_string(),
+        })
+    })
+}
+
 /// Our saves in `dir` (`*.opsave` only), the loadable ones newest first, then the others by name.
 pub fn list(dir: &Path) -> Vec<Listed> {
     let mut saves: Vec<Listed> = std::fs::read_dir(dir)
@@ -130,13 +141,7 @@ pub fn list(dir: &Path) -> Vec<Listed> {
         .filter(|p| p.extension().is_some_and(|e| e == EXTENSION) && p.is_file())
         .map(|path| {
             let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-            let header = std::fs::read(&path).map_err(|_| "unreadable".to_string()).and_then(|b| {
-                save::decode_first::<Header>(&b).map_err(|e| match e {
-                    SaveError::Version { .. } => "other version".to_string(),
-                    SaveError::NotASave => "not a save".to_string(),
-                    SaveError::Corrupt(_) => "damaged".to_string(),
-                })
-            });
+            let header = header_of(&path);
             Listed { name, path, header }
         })
         .collect();
@@ -302,12 +307,14 @@ impl Game<'_> {
     }
 }
 
-/// F9 saves at once; F8 asks first while playing (the game paused under the question), loads at once once the match ended.
+/// F9 saves at once; F8 asks first while playing (the game paused under the question), loads at once once the match ended;
+/// a quick save this version cannot load is ignored.
 fn quick_keys(keys: Shortcuts, mut asked: MessageReader<QuickSave>, mut game: Game, mut nav: ResMut<crate::menu::MenuNav>, mut cursor: ResMut<crate::virtual_cursor::VirtualCursor>) {
     if keys.just_pressed(Shortcut::QuickSave) || asked.read().count() > 0 {
         game.quick_save();
     } else if keys.just_pressed(Shortcut::QuickLoad) {
         match quick_path().filter(|p| p.is_file()) {
+            Some(path) if header_of(&path).is_err() => {}
             Some(path) if *game.state.get() == AppState::Ended => {
                 let _ = game.load(&path);
             }
@@ -466,6 +473,18 @@ mod tests {
         assert_eq!(listed[2].line(), "future  (other version)");
         assert_eq!(listed[3].line(), "junk  (not a save)");
         assert_eq!(listed[0].line(), "new  -  Generated, 1970-01-01 00:03");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_save_of_another_version_has_no_header() {
+        let dir = std::env::temp_dir().join(format!("pop3-header-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut other = save::encode(&Header { level: "x".into(), level_file: None, tick: 0, saved_at_secs: 0, checksum: 0, progress: crate::levels::Progress::default() });
+        other[4..8].copy_from_slice(&(save::SAVE_VERSION + 1).to_le_bytes());
+        let path = file_in(&dir, QUICK);
+        std::fs::write(&path, other).unwrap();
+        assert_eq!(header_of(&path).err().as_deref(), Some("other version"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
