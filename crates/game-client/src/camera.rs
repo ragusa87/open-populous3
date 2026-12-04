@@ -130,6 +130,15 @@ impl CameraRig {
         }
     }
 
+    /// Leaves the aerial view for the ground there (cells), as a right click on the planet view zooms in where it
+    /// points (pop3-rev-analysis.md "Minimap and planet view").
+    pub fn zoom_in_at(&mut self, to: Vec2) {
+        if self.aerial {
+            self.toggle_aerial();
+            self.fly_to(to);
+        }
+    }
+
     /// New ground view (leaves the aerial view): pitch in radians, distance in cells.
     pub fn set_ground_view(&mut self, pitch: f32, distance: f32) {
         self.aerial = false;
@@ -198,6 +207,7 @@ impl Plugin for CameraPlugin {
             .add_systems(PreStartup, spawn_camera)
             .add_systems(Update, frame_new_map.run_if(resource_changed::<crate::world::LevelList>))
             .add_systems(Update, sync_world_view.in_set(crate::menu::Gameplay))
+            .add_systems(Update, zoom_in_at_click.after(crate::units::UnitInput).run_if(not(crate::input_lock::input_locked)).in_set(crate::menu::Gameplay))
             .add_systems(
                 Update,
                 (
@@ -324,6 +334,31 @@ fn camera_input(
     }
     if keys.just_pressed(Shortcut::Aerial) {
         rig.toggle_aerial();
+    }
+}
+
+/// A right click on the ground in the aerial view zooms in there, unless it cancels an armed spell or plan.
+#[allow(clippy::too_many_arguments)]
+fn zoom_in_at_click(
+    mouse: Res<ButtonInput<MouseButton>>,
+    windows: Query<&Window>,
+    cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
+    ui: Query<&crate::ui_button::Interaction>,
+    panel: Res<crate::hud::PanelWidth>,
+    (spell, blueprint): (Res<crate::hud::spells::SelectedSpell>, Res<crate::blueprint::Blueprint>),
+    (map, params): (Res<CurrentMap>, Res<CurveParamsRes>),
+    mut rig: ResMut<CameraRig>,
+) {
+    if !rig.aerial || !mouse.just_pressed(MouseButton::Right) || spell.0.is_some() || blueprint.is_active() {
+        return;
+    }
+    let Some(c) = windows.iter().next().and_then(Window::cursor_position).filter(|c| c.x > panel.0) else { return };
+    if ui.iter().any(|i| *i != crate::ui_button::Interaction::None) {
+        return;
+    }
+    let ray = cams.iter().next().and_then(|cam| cam.0.viewport_to_world(cam.1, c).ok());
+    if let Some(cell) = ray.and_then(|r| crate::grounded::pick_ground(&map.0.terrain, rig.focus, &params.0, r.origin, *r.direction)) {
+        rig.zoom_in_at(cell);
     }
 }
 
@@ -496,6 +531,18 @@ mod tests {
         let high = eye_position(Vec3::Y * 6.0, offset, 6.0);
         assert_eq!(high, Vec3::new(0.0, 7.5, 14.0), "on the highest ground: the usual offset");
         assert_eq!(eye_position(Vec3::ZERO, Vec3::new(0.0, 100.0, 5.0), 6.0).y, 100.0, "aerial: unchanged");
+    }
+
+    #[test]
+    fn a_zoom_in_leaves_the_aerial_view_for_that_ground() {
+        let mut rig = CameraRig::default();
+        let ground = (rig.pitch, rig.distance);
+        rig.zoom_in_at(Vec2::new(10.0, 20.0));
+        assert!(rig.flight.is_none(), "already on the ground: nothing");
+        rig.toggle_aerial();
+        rig.zoom_in_at(Vec2::new(10.0, 20.0));
+        assert!(!rig.aerial && (rig.pitch, rig.distance) == ground);
+        assert_eq!(rig.flight.map(|f| f.to), Some(Vec2::new(10.0, 20.0)));
     }
 
     #[test]

@@ -12,7 +12,8 @@ slows down while holding still, stops when leaving the edge. The cursor is confi
 forward/back like the mouse, middle-drag rotates and tilts, Home/End tilt, the wheel or Ctrl+PgUp/PgDn zoom
 (`WHEEL_ZOOM` per notch), Ctrl+wheel tilts, Shift+wheel or Shift+PgUp/PgDn change the field of view, Enter toggles
 aerial (pitch 1.35, distance 115; the original's Enter opens a separate north-up planet view instead, and its
-panel has a minimap, pop3-rev-analysis.md "Minimap and planet view") and restores the previous ground view (default: the original's fixed
+panel has a minimap, pop3-rev-analysis.md "Minimap and planet view"); a right click on the ground in the aerial view
+zooms in there, as on the planet view's globe, and the tutorial opens in it. Leaving it restores the previous ground view (default: the original's fixed
 tilt 20.4 deg and eye 25.4 cells behind the focus, pop3-rev-analysis.md "Landscape projection"; fov 35 deg, not
 traced, chosen to frame a view matched by eye on level 23 at 13.8 cells and 60 deg). Clear color fades from sky blue to space when zooming out. Changing level frames the
 level's start camera when its header gives one (`GameMap::start_camera`, `.hdr` start cell and angle, only levels 3,
