@@ -85,6 +85,9 @@ hut (max size) hides the red bar, it does not show it at 0.
    nearest of its own tribe's built huts with room, within `HOUSE_SEARCH_RADIUS_CELLS` (8); none close enough
    with room, and it just keeps waiting, checked again next tick. Other kinds only enter when ordered
    (`can_enter`).
+   The original differs (pop3-rev-analysis.md "Idle behaviour"): a human tribe's brave never searches. Each hut
+   with room checks every 16 turns the 3 × 3 cells outside its door and takes in one brave of its tribe standing
+   still there, idle more than 16 turns. Only computer tribes search (16 cells, after 256 idle turns).
 4. **Population**: every living unit of the tribe except the shaman, inside or out. Cap = sum of the supply of
    its built huts (`headcount::Housing::room`), at most 200 - a hut mid-growth (below) counts neither its old
    nor its new size for the brief window it is a construction site rather than `Stage::Built`, `[ours]`,

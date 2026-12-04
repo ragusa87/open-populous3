@@ -96,9 +96,9 @@ so a live measurement may run on it with the addresses translated.
   spy-only "vulnerable transition" the player reported is real and mechanical, not cosmetic - one shared counter
   (armed to `SPY_DISGUISE_DELAY`, exe 63) gates both the spy's rendered colour (blinking while it runs) and every
   combat/targeting check in the game (showing the real tribe while it runs, the disguise tribe once it hits 0).
-  Arson is a separate, AI-only order (a firebrand thrown at a building's door, then it catches fire) - proven
-  NOT player-reachable (the pointer-action arming machinery never offers it, despite spy-only type masks that
-  suggest it was designed to be; a second, wood-pile arson order is fully implemented and fully orphaned). The PLAYER's own disguise command is live-confirmed (2026-11-11): the
+  Arson is a separate order (a firebrand thrown at a building's door, then it catches fire). The player gives it
+  too: with only spies selected, clicking a complete building that is not the player's arms arson instead of the
+  attack, and clicking an ignitable tree arms the second, scenery arson order (corrected 2026-12-04). The PLAYER's own disguise command is live-confirmed (2026-11-11): the
   HUD tribe-square click queues an ordinary per-tribe command that becomes order kind 16 on every selected
   unit (one turn of latency, one shared group over a multi-unit selection), which applies the disguise and
   re-arms the full transition each time. See "Spy disguise and infiltration".
@@ -253,6 +253,10 @@ so a live measurement may run on it with the addresses translated.
   7 kinds, `SET_MSG_*` flags; icons fall under gravity (1365/65536 of the screen per frame²), bounce at 100, 64 or
   32 /256 and stack from the bottom; the dialog (OK / OK+Delete / OK+Save+Exit) skips game turns while open. See
   "Messages: icons and the message dialog".
+- **Campaign progress is in the slot-0 save header, not in the settings file** [exe, checked on saves]:
+  `CONFIG00.DAT` is 59 options only; `SAVGAM00.HDR` has one record per level with WON / REACHED bits, and loading
+  any save copies its header over slot 0, replacing the progress. The tutorial is one level, `levl2079`, outside
+  the campaign records. See "Campaign progress and the settings file" and "The tutorial level".
 
 ## Turns and timing [exe]
 ```text
@@ -645,10 +649,23 @@ every turn, every person (0x4D9BD0, from the person tail), only if:
           cell distance² (wrapping, whole cells, 0x49C720) <= r²
       → join it (0x43B3C0: added to the roster, an order given, +0xC bit 0x10; the person tail then puts it
         in its default state, order execution)
-  else for a computer tribe (brave or shaman): enter the first own built house (type flag 0x20) with a free
-      slot within 16 cells (0x43B180) - the computer's auto-housing
+  else for a computer tribe only (controller +0xC1F == 1; brave or shaman): enter the first own built house
+      (type flag 0x20, list order, not the nearest) with a free slot within 16 cells (0x43B180) - the
+      computer's auto-housing; a human tribe's idle person never searches for a house
   if nothing was joined: +0x87 = 128, i.e. the next try 128 turns later
+
+the hut's door pull - the only auto-housing a HUMAN tribe gets (0x4055F0, from the building's per-turn function,
+any tribe; traced 2026-12-04, not live-checked):
+every 16 turns (building class_counter & 0xF == 0), each complete hut (types 1-3) with room
+    (occupants +0xA6 + incoming +0xAD < slots: small 3, medium 4, big 5; building +0x14 bit 0x40 clear):
+  point = the door, moved one cell (512 units) outward along the hut's facing
+  scan the 3 x 3 cells round that point, order (-1,+1) (0,+1) (+1,+1) (+1,0) (+1,-1) (0,-1) (-1,-1) (-1,0) (0,0)
+  the first person there that is: a brave of the hut's tribe, not in a building or vehicle, in an at-rest state
+      (1, 13, 17, 18, 19, 21, 30), standing still (speed 0), idle +0x87 > 16 turns
+  → it gets the "enter building" order (kind 8); at most one per hut per scan
 ```
+  So a human brave is housed only once it happens to stand idle just outside a hut's door: about 1.4 s after it
+  stops there, at most 2.8 s. Anywhere else it is never housed on its own.
   Maximum workers by building type number (table `+0x16`, read live): 1: 4, 2: 6, 3: 8 (the three hut sizes),
   4: 9, 5: 14, 6: 12, 7: 12 (warrior hut), 8: 12, 9: 14, 10: 2, 11: 9, 12: 14, 13-16: 12, 17-19: 0 (18 vault,
   19 prison). So a new plan is taken by every idle brave of the tribe
@@ -1676,7 +1693,7 @@ questions" ("Blast") for what a corrected trial needs to catch instead.
 | 8 | Firestorm (400 000, 4096, 2) | `FIRESTORM_DURATION` (file 220 turns, 18.3 s); one fireball every 4 turns (about 55) falling on a random point of a 6 × 6-cell square around the target. Each, on a land cell: a 5-cell simple blast that panics plus a ground-fire scenery object (same as Lightning's); on water: an unnamed splash effect instead, no fire; either way, a building there is set alight (0x408CB0, same as Lightning). No terrain height or blend change ("Fireball impact"). |
 | 9 | Ghost army (18 000, 4096, 4) | Copies the best own unit type near the target (shaman > firewarrior > preacher > spy > warrior > brave, ties/nothing found default to brave): 6 brave ghosts, 3 specialists or 1 shaman, scattered up to ±2 cells from the target; at most 60 per tribe (overflow culls an existing ghost per type-bucket through the ordinary death pipeline, not a refusal). Confirmed no expiry exists in the spawn code itself, not just absent by search - genuinely permanent until killed. They attack only enemy ghosts and shamans, their shots do nothing; melee untested. Blast and insects destroy them outright (the engine-wide "ghosts are destroyed, not damaged" rule), and dying this way skips the normal spirit-rise for a short flash+sound instead. Not counted toward headcount/population/mana-income tallies; a ghost shaman is never cached as "the tribe's shaman", so Lightning/lava's own spare-the-caster's-shaman exemption very likely does not extend to it. Full trace, including how the cast resolves tick by tick: "Ghost Army mechanics" below. |
 | 10 | Erosion (210 000, 4096, 2) | 63 hydraulic-erosion passes, one per turn (5.25 s), on an 8 × 8-cell window jittered around the target: ground washed downhill. No direct effect on units. |
-| 11 | Swamp (100 000, 4096, 3) | No terrain change. Lasts 32 000 turns (44 min). Every 4 turns it kills outright every person on its 3 × 3 cells, any tribe, until `SWAMP_NUM_PEOPLE` (exe 10) are dead. At most 30 per tribe (the oldest goes). Removed when most of its cells are unsuitable. |
+| 11 | Swamp (100 000, 4096, 3) | No terrain change. Lasts 32 000 turns (44 min). Every 4 turns it kills outright every person on its 3 × 3 cells, any tribe, until `SWAMP_NUM_PEOPLE` (exe 10) are dead. At most 30 per tribe (the oldest goes). Removed when 5 or more of its 3 × 3 cells are bad: open sea (coast shape 1; shores count as good) or lava-heated (blend >= 0x80); checked with the kill sweep, every 4 turns. No slope test. Kills through Magical Shield. |
 | 12 | Land bridge (70 000, 5120, 4) | From the caster to the target, 4 cells wide (−1, 0, +1, +2 across the line), heights on a straight slope between both ends (at least 90): each turn `h += clamp(T − h, ±LAND_BRIDGE_MAX_CHANGE) / (64 − turn)` (`LAND_BRIDGE_MAX_CHANGE` 256, 64 being `LAND_BRIDGE_DURATION`), so every cell reaches its height after 62 turns (5.2 s) when the gap is small: the cap makes large gaps fall short (gap 256: 251 reached, 500: 488, 800: 759, 1000: 900); sea cells raised too; a smoke puff on every bridge cell every turn. Buildings left on ground uneven by more than 200 collapse ("Terrain changes: what reacts"). |
 | 13 | Angel of death (510 000, 3072, 1) | A falling meteor, then an angel (person type 8, `LIFE_AOD` 10 000, confirmed in the exe's own per-type table) appears already flying and hunts the nearest enemy on the whole map, shamans included; grabs one victim at a time, carries it a fixed 28 turns (2.3 s), then releases it to die through the ordinary death pipeline - the angel has no dedicated kill move of its own. Two angels fight each other by health instead of grabbing. Never lands (code-level: altitude is clamped above terrain every tick), is immune to a firewarrior's bolt beyond ~10% damage and to Whirlwind's lift (both re-confirmed in code); `AOD_KILL_COUNT`/`AOD_DURATION` are documented constants but their enforcement was not located in the angel's own hunting AI this session. Fully traced this session (spawn sequence, grab/carry/release, area panic, vs-angel combat, flight physics) beyond a prior session's opening-scan-only pass - see "Angel of Death mechanics" below for the complete breakdown, including what is still open (building-type exclusions, vehicle-passenger grabbing, the literal kill-count/duration check, and several outer sub-states of its hunting AI). |
 | 14 | Earthquake (175 000, 4096, 2) | 120 turns (10 s) of shake. At turns 24, 56 and 88 each building in 16 × 16 cells has a 20/128 chance to be shaken (occupants out, partial explosion). At turn 60, a half-disc of radius 8 cells sinks by up to 600 (`600 × (4096 − d) / 4096`), with a lava fissure of short-lived lava squares and possibly two lava flows. |
@@ -3991,6 +4008,11 @@ otherwise:
 A person's per-turn state dispatch (`unit_processing_class_1_person`, table at 0x4D3D18, keyed by `+0x2C − 1`,
 decoded in full: 44 entries, state N's handler at row N−1) was read end to end for the states below.
 
+Auto-housing (traced 2026-12-04): a human tribe's idle brave never looks for a house. Each hut with room pulls in,
+every 16 turns, one brave of its tribe standing idle (more than 16 turns) in the 3 × 3 cells just outside its door;
+only computer tribes' idle people search for a house (16 cells, after 256 idle turns). Pseudocode under "Building
+construction and wear", after the per-person idle helper.
+
 ### The idle hand-off: state 1, then state 10
 State 1 is **not** the persistent idle state (correcting the earlier unconfirmed guess). Its handler (0x4D3386)
 only counts down `+0x70`; on expiry (or global flag byte 0x89D17C bit 0x2 forcing it early, not traced) it reads
@@ -4566,7 +4588,7 @@ trampoline that calls out to a separate handler; "inline" means the trampoline I
 | 12 | none | jumps straight to the shared tail - a true no-op kind |
 | 13 | 0x439A00 | not traced |
 | 14 | inline | unconditionally "done" |
-| 15 | 0x439D30 | door/throw point - the spy arson/firebrand sequence, AI-only every issuer found - "Spy disguise and infiltration" |
+| 15 | 0x439D30 | door/throw point - the spy arson/firebrand sequence, AI and player (spies only, click an enemy building) - "Spy disguise and infiltration" |
 | 16 | inline | reads a byte from the group's own target, passes it to 0x4DE760 (the disguise-application primitive) - LIVE-CONFIRMED as the player's own disguise command, issued by the HUD tribe-square click through the pointer-action command family into the unit's secondary order slot ("Spy disguise and infiltration"); if the unit's own +0x9F resolves to another live unit, calls 0x4DE740 and writes its result into THAT unit's own tribe field (+0x2F) - a strong, not independently confirmed lead for Convert/Hypnotism's actual "switch tribe" application |
 | 17 | 0x43A4D0 | cell-rounded approach, shared with 31/32 below; issuer traced a later session - a preacher-specific branch of `0x4CE2C0`, an AI-only per-tribe tasking sweep (`maybe_ai_func_1`), see "Preacher conversion"'s open questions |
 | 18 | 0x433A10 | not traced |
@@ -5940,8 +5962,29 @@ to its own spies**, even though the handler itself has no type restriction and w
 class-1 unit given it. Whether a player's own spy can reach kind 15 at all through some other, unlocated path -
 matching the in-play report that the human player also sets fires with a disguised spy - was not settled.
 
-**Settled statically a day after the disguise path was confirmed (2026-11-12): the player CANNOT arm arson
-through the pointer-action machinery that arms disguise.** The order-kind flags table carries a per-kind
+**Corrected 2026-12-04 (static; the user: "you order an attack and it puts it on fire"): the player DOES arm
+arson.** The armed-action chooser (0x437750) is not a fixed one-kind-per-context list. Where the pointer is on a
+complete building (context bit 0x20) that is not the player's (bit 0x80 clear), it picks kind 15 when the
+selected-type mask `tribe+0xC23` is exactly the spy bit (0x20), else the attack kind 19 (0x437C74). On an
+ignitable tree (context bit 0x8: scenery whose type flag `0x5A79C4+t*24` bit 0x4 is set, trees 1-6 and type 20)
+it picks kind 13 when spies alone are selected, else 7 (0x437A3F). The validator accepts kind 15 only on a target
+that is not the player's (allied and neutral buildings are not excluded). The order then follows the ordinary
+player-command path (tribe_cmd 0x37-0x3E/0x57-0x5E, 0x444F60, 0x435780 storing the clicked cell's centre) and
+kind 15's handler resolves the building from that cell's occupant. So:
+
+```text
+click a building with spies selected:
+  only spies, complete building, not ours  -> arson (kind 15): walk to the back-wall point, 10-turn aim,
+                                              24-turn windup, firebrand, building burns (state 4) 8 turns later
+  mixed selection, or building under construction -> attack (kind 19): spies chop like everyone else
+  fireproof building type                  -> the spy goes through the motions, nothing burns
+click an ignitable tree with only spies selected -> scenery arson (kind 13, below)
+```
+
+Not live-checked. The paragraph below is the superseded 2026-11-12 reading, kept for its kind-13 and mask details.
+
+**Superseded (2026-11-12): "the player CANNOT arm arson through the pointer-action machinery that arms
+disguise."** The order-kind flags table carries a per-kind
 "which SELECTED person types may receive this as a pointer order" bitmask (1 << type), and it marks a clean
 spy-only block - kinds 13, 14, 15 (arson) and 16 (disguise) all have mask = spy only - but the armed-action
 chooser's hardcoded candidate list (one candidate kind per cursor-context bit) contains ONLY kind 16 of that
@@ -7767,8 +7810,9 @@ a fog level starts fully unexplored. The level's flag sets `level_flags` (0x895D
 0x443910 then sets bit `0x4`, the "fog active" bit every reader below tests (also `0x96EAD2` bit 0x1). Bit `0x4`
 stays clear when `0x89C665` bit `0x200` is set: the level loaders (`load_level2` 0x484A37, `next_level`
 0x48597E, `savegame` 0x426F0B) set it while the level being played is one special level (number held at
-`0x89A315`, played under the internal number 99, the one with its own `cpscr099.dat`/`cpatr099.dat`; plausibly
-the tutorial, not confirmed); the same bit also skips the per-turn tribe-loss check (`main_loop_inner` 0x4EC78B).
+`0x89A315`, played under the internal number 99, the one with its own `cpscr099.dat`/`cpatr099.dat`; it is
+level 54 from `levlspc2.dat`, not the tutorial, see "The tutorial level"); the same bit also skips the per-turn
+tribe-loss check (`main_loop_inner` 0x4EC78B).
 
 All readers were enumerated (every test of `level_flags` bit 0x4 and of the cell's bit 0x8): rendering, the
 minimap, tooltips, the reveal callers, building placement and the player's tree scans. None is in spotting,
@@ -8031,6 +8075,81 @@ change.
   counts turns); Trees: one of 6 tree models at random per visit;
   the reincarnation site: its ring of 8 stones; spells and Forge World tools: the spell's panel icon; commands,
   panel topics and menus: nothing.
+
+## Campaign progress and the settings file [exe, checked on saves]
+Two kinds of file in `SAVE/`. `CONFIG00.DAT` holds only the options; the campaign's progress (which levels are
+won, which one is current) is in the campaign header `SAVGAM00.HDR`. Read from the code, then checked against
+nine real headers of a French install (a fresh new game, one with 4 levels won, several with 24 won).
+
+### The settings file (`CONFIG00.DAT`, 177 bytes)
+A fixed list of 59 settings, stored back to back in list order with no key or header: each is a 1-, 2- or
+4-byte little-endian value (59 values, 177 bytes). A setting that is one bit of a flags word stores the whole
+4-byte word; loading keeps only that bit. What it holds: screen resolution index (byte 0), draw mode, camera
+zoom preset, mouse-drag sensitivity, sound and music on/off and volumes (defaults 127 and 55), sound quality,
+language and font, sunlight values, camera defaults, and the options-page toggles. No level and no campaign field.
+```text
+start-up: read CONFIG00.VER (68 bytes); only if its first two dwords are 68 and 48 (size, version)
+          read CONFIG00.DAT in list order; a short read stops there (the rest keeps its defaults)
+          skipped entirely under a start-up flag (probably the -NOCONFIG switch, unverified)
+write (callers not traced): both files again, only if a setting differs from its value at load
+          (or a force flag is set)
+```
+
+### The campaign header (`SAVGAMnn.HDR`, 5016 bytes)
+Slot 0 (`SAVGAM00.HDR`) is the running campaign. Slots 1 and up are the named saves: a header plus the level
+snapshot `SAVGAMnn.Lxx` (xx = 0-based level).
+```text
+offset  size      content
+0       88        campaign data: 2 dwords copied from the level's start data (role not traced), the save's
+                  name as a string at 56
+88      30 x 164  one record per level slot (campaign level N = slot N-1)
+  +0    8         not decoded
+  +8    word      flags: 0x1 WON, 0x2 SAVED (a save was made during the level), 0x4 REACHED, 0x8 set by an
+                  in-level event (not traced), 0x200 / 0x400 / 0xE00 not decoded
+  +12   3 x 48    per-opponent results (not decoded)
+  +156  4         not decoded
+  +160  4         one more result value (not decoded)
+5008    4         "advisor message already shown" bits (the one-shot hints, see "Notifications")
+5012    1         argument of the campaign reset (role not traced)
+5013    1         0x6B (constant)
+5014    1         current level slot (0-based)
+```
+Rules:
+```text
+New Game:            header cleared; record[0].flags |= REACHED; current = 0; written to slot 0
+level won:           record[current].flags |= WON, plus the level's results; reaches slot 0 on its next write
+                     (at the latest when the next level starts)
+save in a level:     record[current].flags |= SAVED | REACHED (WON kept); header + level written to slot n
+load a save:         slot n's header read into the campaign header and written over slot 0 at once
+start a level:       current = that level's slot; header written to slot 0
+star map level strip: level i shown and clickable when record[i].flags has WON or REACHED; its icon is the
+                     planet's kind (3 kinds) + 1 when won
+```
+Checked: a fresh new game has level 1 = 0x4 and nothing else; the "4 won" save has levels 1-4 = 0x209 and
+level 5 = 0x6 (reached, saved, not won); the "24 won" saves have WON on levels 1-24 and level 25 = 0x4.
+Consequence: **loading any save replaces the campaign progress with that save's** (the header goes to slot 0
+on load), so progress follows a loaded save, not the player. To unlock up to level N by editing the file: WON on
+slots 0..N-2, REACHED on slot N-1 (from the code, not tried live).
+
+### The tutorial level [exe]
+There is **one tutorial, `levels/levl2079`** (level 79, script `cpscr079`), not a series: no other level number is
+started as a tutorial and nothing chains it to a next level. Level N's files are `levl2` + N on 3 digits.
+```text
+Tutorial (main menu) or Yes on the first-run "play the Tutorial?" prompt:
+  set the "tutorial already offered" option bit (a CONFIG00 setting, so the prompt never comes back)
+  set tutorial mode; level = 79; campaign slot = 0; no campaign record is read (results from the level itself)
+  load and play it (mode 2)
+pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restart Level replays it the same way
+```
+- Tutorial mode is a game-wide flag tested in about 30 places (side panel and tab buttons, keyboard handling,
+  commands, mana distribution, person init, a movement speed halving, the simple blast, the sunlight init...).
+  These are tutorial-only rule changes; none is traced yet.
+- `levels/levlspc2.dat` (924 bytes, loaded at start-up) holds the campaign table: 30 entries of 24 bytes whose
+  first byte is the level number of slot i (levels 1-30 in this install), and one more "special" level number,
+  54, played under the internal slot 99 (its own `cpscr099`/`cpatr099`, no `levl2054` in this install). It is
+  not the tutorial.
+- The script ends the tutorial with a win (ai-scripts.md). Where the game goes after that (main menu or star
+  map) is not traced.
 
 ## Impact on our specs
 - spells.md "Lightning" / `game_core` `EffectKind::Lightning` ("Lightning, from cast to corpse"): ours kills the
@@ -8512,6 +8631,10 @@ change.
   freezes the level, timers included, until OK.
 - shortcuts.md F1 "encyclopedia" and the panel's "?" mode: no Encyclopaedia exists in ours; "Encyclopaedia" has
   the topics, gating, context topic, history and layout. It pauses single-player.
+- savegame.md / ui-and-editor.md "Main menu": ours has no campaign (no star map, no won or unlocked levels); our
+  settings (`settings.json`) and saves (`.opsave`) are already kept apart, as in the original. A campaign needs a
+  progress record per level with at least WON and REACHED ("Campaign progress and the settings file"), kept
+  apart from the named saves; the original's load overwriting the progress is a quirk to decide on, not to copy.
 
 ## Open questions
 - Object face shading ("Object face shading"): `facs` bytes 56..57 (read by no model renderer); what 0x897987
@@ -8725,6 +8848,14 @@ change.
   one long-way measurement, or whether that's just the `POS` channel's own confound on yaw (not yet
   separated). (`FLYBY_START`'s turn, `+0x24`'s scale, `+0x32`'s and `+0x34`'s roles are now all confirmed -
   removed from this list.)
+- Campaign progress ("Campaign progress and the settings file"): what sets REACHED on level N+1 after level N is
+  won (no direct writer found; the 3D star map's own planet records may decide what is clickable there, apart
+  from the level strip); the per-level record's results (+0, +12..+163) and flag bits 0x8 / 0x200 / 0x400 /
+  0xE00; the header's first 8 bytes (look like spell/building masks: would they carry discoveries between
+  levels?); what byte 5012 holds; whether winning writes slot 0 before the next level starts. A live check:
+  win level 1 and diff `SAVGAM00.HDR` before and after returning to the star map.
+- Tutorial ("The tutorial level"): the screen shown after the tutorial is won; what each of the ~30 tutorial-mode
+  tests changes (tutorial flag `0x89C665` bit 0x4000000, read as `0x89C668` bit 0x4).
 
 ## Reference
 
@@ -8739,6 +8870,8 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4C21E0 | spell shot creation: shot destination/target, Lightning's 1536-short, +1024 destination |
 | 0x4E9BE0 | move a unit to a new position with building collision: push-out in 8-unit steps, bounce (reverse vel.x or vel.z) |
 | 0x4D9BD0 | per-person idle helper, every turn: join a plan (idle brave, 16/48 cells), computer auto-housing; idle counter +0x87 |
+| 0x4055F0 | hut door pull: every 16 turns an idle brave standing in the 3 x 3 cells outside the door enters (any tribe) |
+| 0x511340 | swamp init: life 32000, 30-per-tribe cap (oldest deleted) |
 | 0x43B3C0 | add a person to a plan's roster and give it the plan's order |
 | 0x49C720 | squared cell distance between two packed cells (wrapping) |
 | 0x511F70 | `process_lightning_bolt`, effect state 18: puts the target point's cell's people in person state 44 (life 0), spawns the strike 7/0x1E with the target point - "Lightning, from cast to corpse" |
@@ -9102,6 +9235,27 @@ Record layouts and every function: `pop3-rev/docs/frontend-navigation.md`, `fron
 | 0x45DB60 / 0x45E730 / 0x45EA00 | Encyclopaedia toggle / frame / click |
 | 0x430BD0 / 0x431C40 | "create_message" / "message_icons_physics" |
 | 0x4AF440 / 0x4AF780 / 0x525650 | "open_message_dialog" / its click / its draw |
+
+### Campaign progress and settings files [exe]
+| Address | Function / data |
+|---|---|
+| 0x5A9A60 | settings list: 59 x 20 bytes (target address, bit mask, default, last value, size i16, kind i8, flags) |
+| 0x49A940 / 0x49A9D0 / 0x49AD20 | `clear_config` / `load_config00` / `write_config00` |
+| 0x89A3A9 | campaign header in memory (5016 bytes); level records at 0x89A401 + slot x 0xA4, flags at +8 |
+| 0x89B739 / 0x89B73F | header dword "advisor shown" bits (offset 5008) / current level slot (offset 5014) |
+| 0x426B60 | `write_level_hdr_savegame`: campaign reset (New Game), writes slot 0 |
+| 0x426D70 | in-level save: sets SAVED / REACHED (and WON if set) in the result buffer, writes the level |
+| 0x4270B0 | `write_savgam_hdr(header, slot)` |
+| 0x427730 | `load_savegame`: reads a slot's header, writes it over slot 0 |
+| 0x4858F0 | campaign start (from the star map): sets the current level and slot, writes slot 0 |
+| 0x485DF0 / 0x485E40 | level number -> slot (via the 30-entry level table 0x89A059, stride 0x18) / slot WON test |
+| 0x485E60 / 0x486160 / 0x4860C0 | load a slot's record into the result buffer 0x9606FE.. / fill it from the level just played / commit it to the slot's record |
+| 0x41903E | level won: WON into the result buffer (0x9608B2), committed to slot (level - 1) |
+| 0x4C34B7 | New Game: REACHED on slot 0 |
+| 0x47E530 / 0x47E660 | star map level strip (`plspanel.spr`): click / draw; shown when flags & (WON or REACHED) |
+| 0x4B1E10 | tutorial setup: option bit `0x895DA8` 0x400000 ("tutorial offered"), tutorial flag `0x89C665` 0x4000000, level 0x4F |
+| 0x4C5A40 / 0x4583E0 | menu "Tutorial" / pause "Restart Level" (the tutorial restarts through 0x4B1E10) |
+| 0x486350 | loads `levels/levlspc2.dat` (924 bytes) into 0x89A00D: slot table 0x89A059 (30 x 0x18), special level 0x89A315 = 54 |
 
 ### Unit record [ghidra]
 - `unit_struct`, 0xB3 bytes. Pool of 2000 (`unit_array` 0x8E0428), two free lists split at index 640
