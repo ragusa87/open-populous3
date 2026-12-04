@@ -97,6 +97,26 @@ impl Language {
     }
 }
 
+/// A level script's message number (`CREATE_MSG_*`, `OPEN_DIALOG`) -> its text number, through the original's fixed
+/// table (pop3-rev-analysis.md "Messages: icons and the message dialog"). Only 0..155 are known.
+const SCRIPT_MESSAGE_TEXTS: [u16; 156] = [
+    686, 688, 692, 694, 697, 699, 701, 707, 709, 713, 710, 715, 702, 717, 690, 646,
+    719, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 536, 537, 538, 539, 540,
+    541, 548, 549, 550, 551, 552, 553, 554, 555, 556, 559, 560, 561, 562, 563, 564,
+    565, 566, 668, 669, 672, 673, 675, 676, 677, 679, 680, 681, 684, 567, 634, 635,
+    636, 637, 695, 638, 644, 645, 651, 657, 658, 659, 661, 664, 665, 568, 611, 612,
+    613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628,
+    629, 630, 631, 632, 670, 633, 641, 642, 643, 648, 649, 650, 666, 652, 654, 655,
+    656, 542, 543, 544, 545, 546, 547, 557, 569, 570, 535, 558, 572, 571, 711, 703,
+    704, 705, 662, 682, 573, 574, 575, 1216, 1217, 1218, 1219, 639, 1220, 1221, 1222, 1223,
+    1224, 1225, 1226, 1227, 1228, 1229, 1231, 1299, 1300, 1301, 1302, 1303,
+];
+
+/// The text number of a level script's message `n`; None past the known table.
+pub fn script_message_text(n: u16) -> Option<usize> {
+    SCRIPT_MESSAGE_TEXTS.get(n as usize).map(|&t| t as usize)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,5 +148,14 @@ mod tests {
         assert!(Language::parse(b" \r\n", Codepage::Western).texts.is_empty());
         assert_eq!(Language::parse(&units(&[b'x' as u16, b'y' as u16]), Codepage::Western).texts, ["xy"]);
         assert_eq!(Language::parse(&units(&[0x100, 0]), Codepage::Western).texts, ["\u{fffd}"], "never above 255");
+    }
+
+    #[test]
+    fn script_messages_go_through_the_table() {
+        assert_eq!(script_message_text(0), Some(686));
+        assert_eq!(script_message_text(17), Some(525));
+        assert_eq!(script_message_text(78), Some(611));
+        assert_eq!(script_message_text(155), Some(1303));
+        assert_eq!(script_message_text(156), None);
     }
 }
