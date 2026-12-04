@@ -18,7 +18,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
 use crate::sim_time::{ticks_f32, SimNow};
-use game_core::totem::{Totem, TotemKind, HOLD_TICKS, SINK_TICKS, TURN_TICKS};
+use game_core::totem::{Totem, TotemKind, HOLD_TICKS, RISE_PER_TICK, SINK_TICKS, TURN_TICKS};
 use game_core::tribes::TribeId;
 use pop3_format::catalog::{PRAYER_TOTEM, STONE_HEAD, TOTEM, TOTEM_ANIMATED, TOTEM_POLES, WINGED_DEATH_PERCHED, WINGED_DEATH_TOTEM};
 use pop3_format::{Atlas, Object, Theme, WORLD_UNITS_PER_CELL};
@@ -119,6 +119,14 @@ pub fn sink_fraction(t: &Totem, alpha: f32) -> f32 {
     ease((t.since_given as f32 + alpha - ticks_f32(TURN_TICKS + HOLD_TICKS)) / ticks_f32(SINK_TICKS))
 }
 
+/// How far under the ground a totem a trigger created still is, cells, `alpha` of the way into the next tick
+/// (`game_core::totem::Rise`: world units, as the model's own).
+pub fn rise_depth(t: &Totem, alpha: f32) -> f32 {
+    let Some(r) = t.rising else { return 0.0 };
+    let shown = if r.moving() { (r.depth as f32 - RISE_PER_TICK as f32 * alpha).max(0.0) } else { r.depth as f32 };
+    shown / pop3_format::WORLD_UNITS_PER_CELL as f32
+}
+
 /// The stone totem with its rings turned `fraction` of the way: each point on a ring that turns
 /// between object 1 (`stored`) and object 3 (`turned`) goes round the centre axis by `TOTAL_TURN`
 /// times `fraction` (the way object 3 turns it), its radius towards object 3's.
@@ -152,7 +160,7 @@ pub fn split_head(obj: &Object) -> (Object, Object) {
 /// Whether a stone head nods: only while its trigger is active, still able to give (pop3-rev-analysis.md "Scenery
 /// looks: plants and prayer heads": held on its first frame once inactive).
 pub fn nods(t: &game_core::totem::Totem) -> bool {
-    !t.dormant && !t.is_exhausted()
+    t.is_up() && !t.is_exhausted()
 }
 
 /// The stone head's nod (radians) at `secs`: `NOD_DEG` each way, one nod every `NOD_SECS`.
@@ -310,7 +318,7 @@ fn animate_totems(
         let sinking = (t.since_given as f32 + alpha - ticks_f32(TURN_TICKS + HOLD_TICKS)) / ticks_f32(game_core::time::Ticks::secs(1));
         for e in std::iter::once(kids.iter().collect::<Vec<_>>()).flatten().flat_map(|c| std::iter::once(c).chain(children.iter_descendants(c))) {
             if let Ok((mut tf, mut vis)) = bodies.get_mut(e) {
-                tf.translation.y = -view.top * 1.05 * sink;
+                tf.translation.y = -view.top * 1.05 * sink - rise_depth(t, alpha);
                 vis.set_if_neq(if t.is_gone() { Visibility::Hidden } else { Visibility::Inherited });
             }
             if let (Ok((mut r, mesh)), Some((stored, turned))) = (rocks.get_mut(e), frames) {
@@ -350,6 +358,18 @@ mod tests {
 
     fn gave(given: u8, since: u16, occurrences: u8) -> Totem {
         Totem { given, since_given: since, occurrences, ..Totem::new(TotemKind::Totem, (0, 0)) }
+    }
+
+    #[test]
+    fn a_rising_totem_is_drawn_its_depth_under_the_ground_and_does_not_nod() {
+        let mut t = Totem::new(TotemKind::StoneHead, (0, 0));
+        assert_eq!(rise_depth(&t, 0.5), 0.0);
+        t.rising = Some(game_core::totem::Rise::of(TotemKind::StoneHead));
+        assert_eq!(rise_depth(&t, 0.0), 600.0 / 512.0);
+        assert_eq!(rise_depth(&t, 0.5), 598.5 / 512.0, "between ticks");
+        assert!(!nods(&t));
+        let winged = Totem { rising: Some(game_core::totem::Rise::of(TotemKind::WingedDeath)), ..Totem::new(TotemKind::WingedDeath, (0, 0)) };
+        assert_eq!(rise_depth(&winged, 0.5), 550.0 / 512.0, "still waiting");
     }
 
     #[test]

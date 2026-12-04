@@ -154,6 +154,26 @@ pub fn nods(secs: f32) -> u32 {
     (secs / crate::totems::NOD_SECS).floor() as u32
 }
 
+/// The rock-rise beats each rising totem passed (`game_core::totem::RISE_SOUND`), by id.
+pub fn rise_beats(map: &game_core::map::GameMap) -> Vec<(game_core::totem::TotemId, u32)> {
+    let beat = game_core::totem::RISE_SOUND.period();
+    map.totems.iter().filter_map(|t| t.rising.filter(|r| r.moving()).map(|r| (t.id, r.ticks_risen() / beat + 1))).collect()
+}
+
+/// A totem coming up out of the ground rumbles as it starts and every `RISE_SOUND` ticks of its rise [exe].
+fn rising_totem_sounds(map: Res<CurrentMap>, mut before: Local<Vec<(game_core::totem::TotemId, u32)>>, mut sounds: MessageWriter<PlaySound>) {
+    let now = rise_beats(&map.0);
+    let cell = pop3_format::WORLD_UNITS_PER_CELL as f32;
+    for (id, beats) in &now {
+        if before.iter().find(|(b, _)| b == id).is_none_or(|(_, n)| n < beats)
+            && let Some(t) = map.0.totems.iter().find(|t| t.id == *id)
+        {
+            sounds.write(PlaySound::at(SoundCue::StoneRise, Vec2::new(t.x as f32, t.z as f32) / cell));
+        }
+    }
+    *before = now;
+}
+
 /// Each stone head grinds once per nod, as it tips forward (ours: no stone head sound is traced).
 fn stone_head_sounds(map: Res<CurrentMap>, now: Res<crate::sim_time::SimNow>, mut before: Local<Option<u32>>, mut sounds: MessageWriter<PlaySound>) {
     let count = nods(now.secs_since(Tick::ZERO));
@@ -196,7 +216,7 @@ pub struct AudioCuesPlugin;
 
 impl Plugin for AudioCuesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<Ordered>().add_systems(Update, (selection_voices, order_voices, flyby_sounds, stone_sounds, stone_head_sounds).in_set(crate::menu::Gameplay));
+        app.add_message::<Ordered>().add_systems(Update, (selection_voices, order_voices, flyby_sounds, stone_sounds, stone_head_sounds, rising_totem_sounds).in_set(crate::menu::Gameplay));
     }
 }
 
