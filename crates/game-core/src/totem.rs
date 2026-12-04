@@ -6,7 +6,7 @@
 use crate::building::{BuildingKind, Reward};
 use crate::id::Id;
 use crate::spell_book::SpellKind;
-use crate::time::Ticks;
+use crate::time::{Countdown, Every, Ticks};
 use crate::unit::UnitId;
 use pop3_format::level::{Availability, Thing, Trigger, KIND_BUILDING, KIND_SCENERY, KIND_SPELL};
 use pop3_format::{Level, ThingData, WORLD_UNITS_PER_CELL};
@@ -122,12 +122,68 @@ pub struct Totem {
     pub since_given: u16,
     /// Not risen yet: a trigger creates it (`Reward::WakeTotem`); nothing to see, hover or pray at till then.
     pub dormant: bool,
+    /// Created by a trigger and still coming up out of the ground (`Rise`).
+    pub rising: Option<Rise>,
+}
+
+/// A totem a trigger created, coming up out of the ground (pop3-rev-analysis.md "A totem a trigger creates rises
+/// out of the ground" [exe]): buried `depth` world units under the ground, first waiting `wait`, then
+/// `RISE_PER_TICK` a tick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Rise {
+    pub wait: Countdown,
+    pub depth: u16,
+    /// Its depth when it started rising: `ticks_risen` counts from it.
+    pub from: u16,
+}
+
+/// How much it comes up a tick (a turn), world units [exe].
+pub const RISE_PER_TICK: u16 = 3;
+/// The rock-rise sound's rhythm while it rises [exe].
+pub const RISE_SOUND: Every = Every::new(32);
+/// How long the winged death totem waits, buried, before rising [exe].
+pub const WINGED_DEATH_WAIT: Ticks = Ticks::new(128);
+/// Triggers firing before this tick of the level stand their heads at once [exe: "the level's first 2 turns"].
+pub const RISE_FROM_TICK: u32 = 2;
+
+impl Rise {
+    /// How deep a totem of `kind` starts [exe]: the stone totem 700, the stone head 600, any other look 550; the
+    /// winged death totem waits first.
+    pub fn of(kind: TotemKind) -> Rise {
+        let depth = match kind {
+            TotemKind::Totem => 700,
+            TotemKind::StoneHead => 600,
+            _ => 550,
+        };
+        let wait = if kind == TotemKind::WingedDeath { WINGED_DEATH_WAIT } else { Ticks::new(0) };
+        Rise { wait: Countdown::new(wait), depth, from: depth }
+    }
+
+    /// One tick: waits, else comes up. True once up.
+    pub fn tick(&mut self) -> bool {
+        if self.wait.left().get() > 0 {
+            self.wait.tick();
+            return false;
+        }
+        self.depth = self.depth.saturating_sub(RISE_PER_TICK);
+        self.depth == 0
+    }
+
+    /// Ticks it spent coming up so far (the wait not counted).
+    pub fn ticks_risen(&self) -> u32 {
+        ((self.from - self.depth) / RISE_PER_TICK) as u32
+    }
+
+    /// Whether it is coming up (past its wait).
+    pub fn moving(&self) -> bool {
+        self.wait.left().get() == 0
+    }
 }
 
 impl Totem {
     /// A totem any one unit fills in `DEFAULT_PRAY_TIME`.
     pub fn new(kind: TotemKind, (x, z): (u16, u16)) -> Self {
-        Totem { id: Id::from_raw(0), kind, x, z, prayers: 1, shaman_only: false, summons_angel: false, pray_time: DEFAULT_PRAY_TIME, gifts: Vec::new(), occurrences: 0, given: 0, gauges: [0; TRIBES], queue: Vec::new(), since_given: 0, dormant: false }
+        Totem { id: Id::from_raw(0), kind, x, z, prayers: 1, shaman_only: false, summons_angel: false, pray_time: DEFAULT_PRAY_TIME, gifts: Vec::new(), occurrences: 0, given: 0, gauges: [0; TRIBES], queue: Vec::new(), since_given: 0, dormant: false, rising: None }
     }
 
     /// The totem of `thing` with what `trigger` asks for and gives (its targets in `level`); the
@@ -156,6 +212,12 @@ impl Totem {
     /// It gave as many times as it can.
     pub fn is_exhausted(&self) -> bool {
         self.occurrences > 0 && self.given >= self.occurrences
+    }
+
+    /// Up and ready: not dormant, not still rising (nobody prays at it while it rises [guess: it carries a flag
+    /// it drops once up, pop3-rev-analysis.md "A totem a trigger creates rises out of the ground"]).
+    pub fn is_up(&self) -> bool {
+        !self.dormant && self.rising.is_none()
     }
 
     /// Not risen yet, or exhausted and sunk under the ground: nothing to see, hover or pray at.
@@ -322,6 +384,22 @@ mod tests {
         assert_eq!(g[5], Reward::WakeTotem { at });
         assert_eq!(g[6], Reward::Unhandled { kind: KIND_EFFECT, model: 5 }, "meaning not in the docs");
         assert_eq!(gift(&level.things[3], true), Reward::Person { kind: crate::unit::UnitKind::Warrior, owner: None, at }, "CreatePlayerOwned");
+    }
+
+    #[test]
+    fn a_rising_totem_starts_deeper_by_look_and_comes_up_three_a_tick() {
+        assert_eq!([TotemKind::Totem, TotemKind::StoneHead, TotemKind::Pole(1)].map(|k| Rise::of(k).depth), [700, 600, 550]);
+        let mut head = Rise::of(TotemKind::StoneHead);
+        let ticks = (1..).find(|_| head.tick()).unwrap();
+        assert_eq!((ticks, head.ticks_risen()), (200, 200), "16.7 s");
+        let mut winged = Rise::of(TotemKind::WingedDeath);
+        for _ in 0..WINGED_DEATH_WAIT.get() {
+            assert!(!winged.moving() && !winged.tick());
+        }
+        assert_eq!(winged.depth, 550, "waits buried first");
+        assert!(winged.moving());
+        winged.tick();
+        assert_eq!(winged.depth, 547);
     }
 
     #[test]

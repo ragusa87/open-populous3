@@ -47,7 +47,7 @@ impl GameMap {
     /// the shaman only for a shaman-only totem, else the followers and the shaman; none at an
     /// exhausted totem.
     pub fn totem_orders(&self, player: TribeId, units: &[UnitId], totem: usize) -> Vec<Command> {
-        let Some(t) = self.totems.get(totem).filter(|t| !t.is_exhausted() && !t.is_gone()) else { return Vec::new() };
+        let Some(t) = self.totems.get(totem).filter(|t| !t.is_exhausted() && t.is_up()) else { return Vec::new() };
         let at = WorshipAt::Totem { id: t.id };
         // A ghost shaman can't worship a shaman-only totem either (docs/plans/ghost.md): "has no real body".
         let may = |u: &crate::unit::Unit| if t.shaman_only { u.kind == UnitKind::Shaman && !u.statuses.ghost } else { u.kind != UnitKind::Wildman };
@@ -73,6 +73,9 @@ impl GameMap {
     fn go_pray_at_totem(&mut self, i: usize, totem: TotemId) {
         let Some(t) = self.totems.iter().find(|t| t.id == totem) else { return };
         let u = &self.units[i];
+        if !t.is_up() {
+            return;
+        }
         let allowed = if t.shaman_only { u.kind == UnitKind::Shaman && !u.statuses.ghost } else { u.kind != UnitKind::Wildman };
         if !allowed || !u.is_alive() || t.is_exhausted() {
             return;
@@ -109,6 +112,12 @@ impl GameMap {
             let at = WorshipAt::Totem { id: self.totems[k].id };
             let praying: Vec<UnitId> = self.units.iter().filter(|u| u.is_alive() && u.action == Action::Worshipping { at }).map(|u| u.id).collect();
             let totem = &mut self.totems[k];
+            if let Some(rise) = totem.rising.as_mut() {
+                if rise.tick() {
+                    totem.rising = None;
+                }
+                continue;
+            }
             if totem.given > 0 {
                 totem.since_given = totem.since_given.saturating_add(1);
             }
@@ -239,8 +248,10 @@ impl GameMap {
             }
             Reward::WakeTotem { at } => {
                 let cell = |p: (u16, u16)| (p.0 / 512, p.1 / 512);
+                let rises = self.now.to_wire() >= crate::totem::RISE_FROM_TICK;
                 for t in self.totems.iter_mut().filter(|t| t.dormant && cell((t.x, t.z)) == cell(at)) {
                     t.dormant = false;
+                    t.rising = rises.then(|| crate::totem::Rise::of(t.kind));
                 }
             }
             Reward::Person { kind, owner: of, at } => {
@@ -497,6 +508,28 @@ mod tests {
         assert!(map.totem_orders(TribeId::Blue, &braves, k).is_empty(), "nothing to pray at");
         let _ = map.give(TribeId::Blue, crate::building::Reward::WakeTotem { at: (x + 100, z + 100) });
         assert_eq!(map.totem_at((x, z)), Some(k), "risen");
+        assert!(!map.totem_orders(TribeId::Blue, &braves, k).is_empty());
+    }
+
+    #[test]
+    fn a_totem_woken_once_the_level_runs_rises_before_anyone_prays_at_it() {
+        let mut map = GameMap::sandbox_worship();
+        let k = totem_of(&map, 1, false);
+        map.totems[k].dormant = true;
+        map.now = crate::time::Tick::from_wire(crate::totem::RISE_FROM_TICK);
+        let (x, z) = (map.totems[k].x, map.totems[k].z);
+        let braves = braves(&map, 1);
+        let _ = map.give(TribeId::Blue, crate::building::Reward::WakeTotem { at: (x, z) });
+        let rise = map.totems[k].rising.expect("rising");
+        assert_eq!(map.totem_at((x, z)), Some(k), "seen coming up");
+        assert!(map.totem_orders(TribeId::Blue, &braves, k).is_empty(), "nobody prays at it yet");
+        let ticks = rise.wait.left().get() + rise.depth.div_ceil(crate::totem::RISE_PER_TICK) as u32;
+        for _ in 1..ticks {
+            map.tend_totems();
+        }
+        assert!(map.totems[k].rising.is_some_and(|r| r.depth > 0));
+        map.tend_totems();
+        assert!(map.totems[k].is_up());
         assert!(!map.totem_orders(TribeId::Blue, &braves, k).is_empty());
     }
 
