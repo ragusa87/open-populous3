@@ -10,6 +10,7 @@ use crate::units::selection::Selection;
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::headcount::{kinds_of, Counts, Headcount, Housing, State, KINDS, SUPPLY};
 use game_core::map::GameMap;
 use game_core::tribes::TribeId;
@@ -233,7 +234,7 @@ fn spawn_matrix(c: &mut ChildSpawnerCommands, label_w: f32, row_h: f32, icons: &
                         None => Node { width: px(TOTAL_W), flex_shrink: 0.0, justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
                         Some(_) => Node { flex_grow: 1.0, flex_basis: px(0), min_width: px(0), justify_content: JustifyContent::Center, align_items: AlignItems::Center, border: UiRect::all(px(1)), ..default() },
                     };
-                    r.spawn((cell, Button, node, BackgroundColor(TILE), BorderColor::all(DARK_BROWN))).with_child((CellText(cell), text("", FontSize::Px(12.0), INK)));
+                    r.spawn((cell, crate::ui_button::button(), node, BackgroundColor(TILE), BorderColor::all(DARK_BROWN))).with_child((CellText(cell), text("", FontSize::Px(12.0), INK)));
                 }
             });
         }

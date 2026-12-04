@@ -159,11 +159,11 @@ impl Theme {
     /// clamped 1..32, the only two values the traced exe pseudocode computes directly.
     ///
     /// Confirmed by [peterderivaz/populous](https://github.com/peterderivaz/populous) (README "References") what
-    /// consumes them: `height_offset` displaces the sea's own vertex altitude (`ground.wgsl`'s `vertex`, via
+    /// consumes them: `height_offset` displaces the sea's own vertex altitude (`ground.wesl`'s `vertex`, via
     /// `water_height_offset` - a `textureSampleLevel`-based mirror of this same formula, since this Rust function
     /// itself is never called by the renderer, no GPU in `cargo test`), and the sea's lighting is then computed
     /// from THAT adjusted altitude instead of the land's real (flat, for open sea) terrain height - the same
-    /// `game_core::shading::cell_light` formula, just fed a different height field (`ground.wgsl`'s `water_light`
+    /// `game_core::shading::cell_light` formula, just fed a different height field (`ground.wesl`'s `water_light`
     /// mirrors it directly, not this struct's own `light` return value, which stays a left-over of the original
     /// pseudocode trace rather than what the shader actually uses for brightness).
     ///

@@ -18,6 +18,7 @@ use crate::units::{world_units, PLAYER};
 use crate::virtual_cursor::CursorLook;
 use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use std::collections::HashMap;
 use game_core::command::Command;
 use game_core::map::GameMap;
@@ -381,7 +382,7 @@ fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
 fn spawn_tile<'a>(parent: &'a mut ChildSpawnerCommands, i: usize, width: Val) -> EntityCommands<'a> {
     let mut tile = parent.spawn((
         Tile(i),
-        Button,
+        crate::ui_button::button(),
         Node {
             width,
             height: px(TILE),

@@ -9,6 +9,7 @@ use super::panel::{TabContent, DARK_BROWN, INK};
 use crate::blueprint::Plan;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::build_book::{BuildAvailability, BuildBook, BuildSlot};
 use game_core::building::BuildingKind;
 use game_core::map::GameMap;
@@ -251,7 +252,7 @@ fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, look: R
                 for i in 0..LAYOUT.len() * 2 {
                     grid.spawn((
                         BuildTile(i),
-                        Button,
+                        crate::ui_button::button(),
                         Node { height: px(58), justify_content: JustifyContent::Center, align_items: AlignItems::Center, padding: UiRect::all(px(3)), border: UiRect::all(px(2)), ..default() },
                         BackgroundColor(Color::NONE),
                         BorderColor::all(Color::NONE),

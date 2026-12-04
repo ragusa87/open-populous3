@@ -1,6 +1,6 @@
 //! What the mouse is over (`Hovered`) and its halo: a light outline around views marked `Hoverable`
 //! (every unit, wood piles, trees, totems, every building, vehicles; never the reincarnation site). Sprites (units, piles) get a
-//! quad behind them that draws only the pixels just outside their silhouette (`hover_outline.wgsl`);
+//! quad behind them that draws only the pixels just outside their silhouette (`hover_outline.wesl`);
 //! 3D models (trees, buildings) get an inverted hull: their meshes pushed out along the normals, front
 //! faces culled, so only a rim shows around them. Nothing on land the player has not explored is hovered (fog.rs).
 
@@ -19,6 +19,7 @@ use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology, VertexAttributeValues};
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use bevy::render::render_resource::{AsBindGroup, Face, RenderPipelineDescriptor, SpecializedMeshPipelineError};
 use bevy::shader::ShaderRef;
 use game_core::building::Stage;
@@ -86,14 +87,14 @@ struct SpriteOutline {
     /// `[u_min, v_min, u_max, v_max]` of this frame's own rect in `sprite`: the whole image for a frame with its
     /// own dedicated texture, a sub-rect when `sprite` is a shared atlas (`upload_frames`) - the margin
     /// `sprite_outline_mesh` extrapolates past this rect must still read as "outside the sprite" to the shader,
-    /// not just outside the whole atlas image (`hover_outline.wgsl`'s `alpha`).
+    /// not just outside the whole atlas image (`hover_outline.wesl`'s `alpha`).
     #[uniform(4)]
     frame_rect: Vec4,
 }
 
 impl Material for SpriteOutline {
     fn fragment_shader() -> ShaderRef {
-        "embedded://game_client/hover_outline.wgsl".into()
+        "embedded://game_client/hover_outline.wesl".into()
     }
 
     /// Both sides, like the sprites themselves (some face the camera with their back).
@@ -147,7 +148,7 @@ pub struct HoverPlugin;
 
 impl Plugin for HoverPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "hover_outline.wgsl");
+        embedded_asset!(app, "hover_outline.wesl");
         app.add_plugins(MaterialPlugin::<SpriteOutline>::default())
             .init_resource::<Hovered>()
             .init_resource::<OutlineCache>()
@@ -523,7 +524,7 @@ mod tests {
 
     #[test]
     fn a_mesh_changed_in_place_loses_its_outlines() {
-        let (changed, other) = (Handle::<Mesh>::default().id(), AssetId::<Mesh>::invalid());
+        let (changed, other) = (Handle::<Mesh>::default().id(), AssetId::<Mesh>::Uuid { uuid: bevy::asset::uuid::Uuid::from_u128(1) });
         let mut cache = OutlineCache::default();
         cache.hulls.insert((changed, 300), None);
         cache.hulls.insert((changed, 150), None);

@@ -13,6 +13,7 @@ use crate::original_models::{atlas_image, object_mesh, to_mesh, OriginalObjects}
 use crate::world::{CurrentMap, LevelList};
 use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use bevy::render::render_resource::Face;
 use bevy::world_serialization::{WorldAsset, WorldAssetRoot};
 use game_core::tree::{MAX_SIZE, VARIANTS};

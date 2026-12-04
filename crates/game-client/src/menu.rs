@@ -24,10 +24,11 @@ use crate::boot::{BeginGame, GameStep, LoadTarget};
 use crate::world::{new_game, CurrentMap, LevelList, TerrainDirty};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use bevy::tasks::{block_on, poll_once, AsyncComputeTaskPool, Task};
 use game_core::map::GameMap;
 
-const BACKDROP: Color = Color::srgb(0.06, 0.04, 0.02);
+pub(crate) const BACKDROP: Color = Color::srgb(0.06, 0.04, 0.02);
 /// Over the frozen game while paused (the main menu is drawn on `BACKDROP`); reused by `game_end.rs`'s dialog.
 pub(crate) const DIM: Color = Color::srgba(0.0, 0.0, 0.0, 0.55);
 pub(crate) const TEXT: Color = Color::srgb(0.95, 0.85, 0.6);
@@ -662,7 +663,7 @@ fn rebuild_items(
             for (i, &entry) in items(page).iter().enumerate() {
                 l.spawn((
                     MenuItem(i),
-                    Button,
+                    crate::ui_button::button(),
                     Node { width: px(260), padding: UiRect::axes(px(16), px(8)), justify_content: JustifyContent::Center, border: UiRect::all(px(2)), ..default() },
                     BackgroundColor(ITEM),
                     BorderColor::all(Color::NONE),

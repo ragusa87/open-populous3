@@ -8,6 +8,7 @@ use crate::sim_time::SimNow;
 use crate::units::{SimClock, PLAYER};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::outcome::Reason;
 use game_core::time::Tick;
 use game_core::tribes::TribeId;
@@ -131,7 +132,7 @@ fn spawn_end_root(mut commands: Commands, overlay: Single<Entity, With<crate::ca
             root.spawn((EndSubtext, Text::new(""), TextFont { font_size: FontSize::Px(16.0), ..default() }, TextColor(TEXT.with_alpha(0.8))));
             root.spawn((
                 DismissButton,
-                Button,
+                crate::ui_button::button(),
                 Node { margin: UiRect::top(px(10)), padding: UiRect::axes(px(16), px(8)), border: UiRect::all(px(2)), ..default() },
                 BackgroundColor(ITEM),
                 BorderColor::all(HIGHLIGHT),

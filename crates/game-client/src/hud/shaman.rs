@@ -7,6 +7,7 @@ use crate::units::selection::{selectable, Selection};
 use crate::units::{health_color, player_shaman_cell, SimClock, UnitSprites, PLAYER};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::unit::{Action, Unit};
 
 const SCALE: f32 = 2.0;

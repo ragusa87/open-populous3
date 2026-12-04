@@ -19,6 +19,7 @@ use crate::hud::PanelWidth;
 use crate::world::CurrentMap;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::command::Command;
 use game_core::unit::{Order, PickableUnit, Target, Unit, UnitId};
 

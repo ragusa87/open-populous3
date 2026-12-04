@@ -5,45 +5,45 @@
 // texture got equivalent smoothing for free from the GPU's own bilinear magnification of its coarse 8 px/cell
 // bake, which an exact per-fragment lookup here would lose (visible as harsh, blocky light/dark patches on
 // steep, high terrain where `disp_sensitivity` is near its max - see `GroundMaterial::disp`'s own doc comment).
-#import bevy_pbr::{
+import bevy_pbr::render::{
     forward_io::{Vertex, VertexOutput},
     mesh_functions,
     view_transformations::position_world_to_clip,
-}
+};
 
 // x: map size (cells), y: grid overlay on/off, z: PX_PER_CELL, w: turn % 256 (the sea's own scroll phase,
 // `ground_material::set_turn`).
-@group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> params: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: vec4<f32>;
 // R blend, G light, B ash coverage, A walkable (0/1): bilinear, repeat-wrapped, grid-vertex-aligned.
-@group(#{MATERIAL_BIND_GROUP}) @binding(1) var channels_tex: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(2) var channels_samp: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var channels_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var channels_samp: sampler;
 // Precombined height+blend altitude index (terrain-textures.md "bigfade"), stored as a half-float: bilinear,
 // repeat-wrapped, grid-vertex-aligned, same as `channels_tex`.
-@group(#{MATERIAL_BIND_GROUP}) @binding(3) var altitude_tex: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(4) var altitude_samp: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var altitude_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var altitude_samp: sampler;
 // 256x1 RGBA8: palette[index].rgb. Read with textureLoad (exact index, no interpolation).
-@group(#{MATERIAL_BIND_GROUP}) @binding(5) var palette_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var palette_tex: texture_2d<f32>;
 // 256x1152 R8Uint: bigfade[row][column] -> palette index.
-@group(#{MATERIAL_BIND_GROUP}) @binding(6) var bigfade_tex: texture_2d<u32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var bigfade_tex: texture_2d<u32>;
 // 128x64 R8Uint: cliff[row][land colour] -> remapped palette index.
-@group(#{MATERIAL_BIND_GROUP}) @binding(7) var cliff_tex: texture_2d<u32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(7) var cliff_tex: texture_2d<u32>;
 // 256x256 R8Snorm: the signed detail noise (terrain-textures.md "disp"). Bilinear, repeat-wrapped: see its own
 // doc comment on `GroundMaterial::disp` for why this one isn't `textureLoad`-exact like `bigfade`/`cliff`.
-@group(#{MATERIAL_BIND_GROUP}) @binding(8) var disp_tex: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(9) var disp_samp: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(8) var disp_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(9) var disp_samp: sampler;
 // 256x256 R8Unorm: the sea's own precomputed ripple pattern (`watdisp.dat`), unsigned. Bilinear, repeat-wrapped,
 // same reason as `disp_tex`.
-@group(#{MATERIAL_BIND_GROUP}) @binding(10) var water_tex: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(11) var water_samp: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(10) var water_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(11) var water_samp: sampler;
 // The dev-mode grid's hovered cell (`cell_debug.rs`, `GroundMaterial::highlight`): x, y its own coordinates, z
 // 1.0/0.0 on or off, w unused.
-@group(#{MATERIAL_BIND_GROUP}) @binding(12) var<uniform> highlight: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(12) var<uniform> highlight: vec4<f32>;
 // x: terrain_mesh::CurveParams::height_scale (`ground_material::set_height_scale`), the sea's vertex-stage ripple
 // displacement's own render-unit conversion. y, z, w: unused.
-@group(#{MATERIAL_BIND_GROUP}) @binding(13) var<uniform> water_params: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(13) var<uniform> water_params: vec4<f32>;
 // The local player's explored cells (pop3-rev-analysis.md "Fog of war"): 1 explored, 0 not, grid-vertex-aligned.
-@group(#{MATERIAL_BIND_GROUP}) @binding(14) var fog_tex: texture_2d<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(15) var fog_samp: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(14) var fog_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(15) var fog_samp: sampler;
 
 const BIGFADE_WIDTH: i32 = 256;
 const BIGFADE_ROWS: i32 = 1152;

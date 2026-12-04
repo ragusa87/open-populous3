@@ -16,6 +16,7 @@ use crate::units::selection::{selectable, Selection};
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::headcount::KINDS;
 use game_core::map::GameMap;
 use game_core::tribes::TribeId;
@@ -146,7 +147,7 @@ pub fn spawn(p: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mut 
     let kinds = std::iter::once(None).chain(KINDS.map(Some));
     for (n, kind) in kinds.enumerate() {
         let x = FIRST_X + STEP * n as f32;
-        p.spawn((FollowerCell(kind), Button, HelpText::default(), framed, stretched(Handle::default()), rect(x, ROW_Y, CELL.0, CELL.1))).with_children(|c| {
+        p.spawn((FollowerCell(kind), crate::ui_button::button(), HelpText::default(), framed, stretched(Handle::default()), rect(x, ROW_Y, CELL.0, CELL.1))).with_children(|c| {
             match kind {
                 Some(k) => {
                     let figure = FIGURES[KINDS.iter().position(|&x| x == k).unwrap_or(0)];

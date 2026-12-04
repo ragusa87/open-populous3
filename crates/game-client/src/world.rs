@@ -414,7 +414,7 @@ fn rebuild_terrain(
     }
 }
 
-/// Drives the sea's own ripple (`ground_material::set_turn`/`set_height_scale`, `ground.wgsl`'s vertex/fragment
+/// Drives the sea's own ripple (`ground_material::set_turn`/`set_height_scale`, `ground.wesl`'s vertex/fragment
 /// stages) every frame, independently of `rebuild_terrain`: that system skips most frames outright (nothing else
 /// changed), but the sea must keep rippling regardless.
 fn animate_water(map: Res<CurrentMap>, curve: Res<CurveParamsRes>, material: Res<TerrainMaterial>, mut mats: ResMut<Assets<GroundMaterial>>) {

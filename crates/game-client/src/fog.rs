@@ -1,5 +1,5 @@
 //! Fog of war as the local player sees it (pop3-rev-analysis.md "Fog of war" "Drawing"): unexplored ground drawn
-//! black (`ground.wgsl`'s fog texture, kept in sync here), nothing on it drawn (`grounded::place_grounded`) nor
+//! black (`ground.wesl`'s fog texture, kept in sync here), nothing on it drawn (`grounded::place_grounded`) nor
 //! hovered (`hover.rs`), and the sky dimmed while little explored land is in view (`SkyDim`).
 
 use crate::camera::CameraRig;

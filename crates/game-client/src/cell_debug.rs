@@ -1,5 +1,5 @@
 //! Dev-mode grid readout: while `ShowGrid` is on, the cell under the mouse gets a warm tint on the ground
-//! (`ground.wgsl`'s `highlight` uniform) and its coordinates and height print bottom-left, in the same spirit as
+//! (`ground.wesl`'s `highlight` uniform) and its coordinates and height print bottom-left, in the same spirit as
 //! `camera_debug.rs`'s own readout - so a bug report can name an exact cell instead of a screenshot and a guess.
 
 use crate::blueprint::Blueprint;
@@ -10,6 +10,7 @@ use crate::hud::{PanelWidth, RightOfPanel, PANEL_WIDTH};
 use crate::keymap::Shortcuts;
 use crate::world::{CurrentMap, ShowGrid, TerrainMaterial};
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::map::GameMap;
 
 /// The cell under the mouse (dev mode, grid on, cursor over the map, a ground point under it): map

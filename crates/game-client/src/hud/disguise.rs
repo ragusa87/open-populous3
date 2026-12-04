@@ -7,6 +7,7 @@ use crate::units::spy::{disguise_orders, has_spy, other_tribes};
 use crate::units::{selection::Selection, GameSchedule, PLAYER};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::tribes::TribeId;
 
 #[derive(Component)]
@@ -26,7 +27,7 @@ fn spawn_squares(mut commands: Commands, strip: Query<Entity, With<DisguiseStrip
         for tribe in TribeId::ALL.into_iter().filter(|&t| t != PLAYER) {
             s.spawn((
                 TribeSquare(tribe),
-                Button,
+                crate::ui_button::button(),
                 Node { width: px(26), height: px(18), border: UiRect::all(px(2)), ..default() },
                 BackgroundColor(tribe_color(tribe)),
                 BorderColor::all(DARK_BROWN),

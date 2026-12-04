@@ -1,10 +1,10 @@
-#import bevy_pbr::forward_io::VertexOutput
+import bevy_pbr::render::forward_io::VertexOutput;
 
 // x: time (seconds, since the swamp started), y: density, z: this layer's height fade, w: unused.
-@group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> time_density: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> time_density: vec4<f32>;
 // xy: this layer's noise seed, zw: its drift direction.
-@group(#{MATERIAL_BIND_GROUP}) @binding(1) var<uniform> seed_drift: vec4<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> fog_color: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var<uniform> seed_drift: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var<uniform> fog_color: vec4<f32>;
 
 fn hash(p: vec2<f32>) -> f32 {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);

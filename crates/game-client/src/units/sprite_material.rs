@@ -1,4 +1,4 @@
-//! The unit sprites' material (`unit_sprite.wgsl`): a kind's frames as colour indices (`palette`) shared by every
+//! The unit sprites' material (`unit_sprite.wesl`): a kind's frames as colour indices (`palette`) shared by every
 //! tribe, each tribe's colours looked up in its rows of a colour table, filtered by hand (the indices can't be
 //! filtered). The same material draws a hovered unit's halo (`outline`).
 
@@ -76,7 +76,7 @@ impl UnitSpriteMaterial {
 
 impl Material for UnitSpriteMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://game_client/units/unit_sprite.wgsl".into()
+        "embedded://game_client/units/unit_sprite.wesl".into()
     }
 
     fn alpha_mode(&self) -> AlphaMode {
@@ -105,7 +105,7 @@ pub struct UnitSpriteMaterialPlugin;
 
 impl Plugin for UnitSpriteMaterialPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "unit_sprite.wgsl");
+        embedded_asset!(app, "unit_sprite.wesl");
         app.add_plugins(MaterialPlugin::<UnitSpriteMaterial>::default());
     }
 }

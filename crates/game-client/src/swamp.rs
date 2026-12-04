@@ -2,7 +2,7 @@
 //! only the aerial map (pop3-rev-analysis.md "Swamp: drawing..."), no ground sprite at all. Ours instead stacks
 //! `FOG_LAYERS` flat, transparent planes over its 3 × 3 cells, all within one unit's height (`FOG_TOP_Y`,
 //! `units::selection::UNIT_HEIGHT`) so they sit close together, each running its own drifting, domain-warped
-//! noise (seeded and phased per layer, `SwampFog`, a custom material, `swamp_fog.wgsl`) with a soft edge and a
+//! noise (seeded and phased per layer, `SwampFog`, a custom material, `swamp_fog.wesl`) with a soft edge and a
 //! height-based fade, so the layers never line up and the lot reads as a grounded volume, not a flat sticker.
 //! Our own look, no original to trace. The ground itself is left alone, the real terrain showing through.
 
@@ -62,7 +62,7 @@ fn layer_fade(layer: u32) -> f32 {
     1.0 - (layer as f32 / FOG_LAYERS as f32).powf(1.4) * 0.75
 }
 
-/// One fog layer: drifting, domain-warped noise (`swamp_fog.wgsl`) with a soft edge and this layer's own fade.
+/// One fog layer: drifting, domain-warped noise (`swamp_fog.wesl`) with a soft edge and this layer's own fade.
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 pub struct SwampFog {
     /// x: time (seconds since the swamp was cast), y: density, z: this layer's fade, w: unused.
@@ -77,7 +77,7 @@ pub struct SwampFog {
 
 impl Material for SwampFog {
     fn fragment_shader() -> ShaderRef {
-        "embedded://game_client/swamp_fog.wgsl".into()
+        "embedded://game_client/swamp_fog.wesl".into()
     }
 
     fn alpha_mode(&self) -> AlphaMode {
@@ -172,7 +172,7 @@ pub struct SwampPlugin;
 
 impl Plugin for SwampPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "swamp_fog.wgsl");
+        embedded_asset!(app, "swamp_fog.wesl");
         app.add_plugins(MaterialPlugin::<SwampFog>::default())
             .add_systems(Startup, load_assets)
             .add_systems(Update, sync_views::<SwampView>.after(crate::units::run_ticks))

@@ -68,10 +68,12 @@ fn pick_assets_dir(env: Option<String>, beside_exe: Option<std::path::PathBuf>) 
         .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets").into())
 }
 
-/// DefaultPlugins without winit/window: the camera renders into an offscreen image.
+/// DefaultPlugins without winit/window: the camera renders into an offscreen image. Pipelines compile
+/// synchronously so a shot never catches meshes whose shaders are still compiling (Bevy 0.20's WESL: drawn empty).
 pub fn headless_plugins() -> impl PluginGroup {
     DefaultPlugins
         .set(asset_plugin())
+        .set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
         .set(WindowPlugin { primary_window: None, exit_condition: bevy::window::ExitCondition::DontExit, ..default() })
         .disable::<WinitPlugin>()
         .disable::<bevy::audio::AudioPlugin>()

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents working on this repo (Rust + Bevy 0.19 Populous-like POC).
+Guidance for coding agents working on this repo (Rust + Bevy 0.20 Populous-like POC).
 
 ## Licence and original data
 The project must stay AGPLv3, open-sourcable as a whole. *Populous: The Beginning* belongs to Bullfrog / Electronic
@@ -130,8 +130,9 @@ never committed — it carries no history and is not shared by cloning the repo.
 - World visuals follow simulation time (`sim_time::SimNow`), computed from a start tick and never accumulated per
   frame, seeded by stable ids; UI, camera and mouse feedback stay on `Res<Time>`. A new kind of visual for a
   game-core object is a `views::WorldView` with its own plugin (docs/architecture.md "Client: world visuals").
-- A `Mesh` without vertices reaching the renderer, even hidden, makes Bevy 0.19 log "Use-after-free ... unallocated key": make the mesh when there is data, or fill it the frame it is added (terrain, site marks).
+- A `Mesh` without vertices reaching the renderer, even hidden, makes Bevy (seen on 0.19) log "Use-after-free ... unallocated key": make the mesh when there is data, or fill it the frame it is added (terrain, site marks).
 - All grid access wraps (`rem_euclid`): the map is a torus.
-- Bevy APIs change between versions: check `~/.cargo/registry/src/*/bevy_*-0.19.*` before guessing.
+- Bevy APIs change between versions: check `~/.cargo/registry/src/*/bevy_*-0.20.*` before guessing.
+- Shaders are WESL (`.wesl`, Bevy 0.20): `import bevy_pbr::render::forward_io::VertexOutput;`, `@group(constants::MATERIAL_BIND_GROUP)`, `@if(DEF)`; a `ShaderDefVal::UInt`/`Int` def is read as `constants::NAME`.
 - Never `rm` paths built from shell variables that may be empty. Write temp files to a scratch dir and overwrite.
 - Commits: one logical step per commit, short message, no body, no co-author footer. Do not push.

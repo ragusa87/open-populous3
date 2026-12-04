@@ -1,15 +1,15 @@
-#import bevy_pbr::forward_io::VertexOutput
+import bevy_pbr::render::forward_io::VertexOutput;
 
 const TABLE_WIDTH: u32 = 256u;
-const UPSCALE: i32 = #{UPSCALE};
+const UPSCALE: i32 = constants::UPSCALE;
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(0) var index_tex: texture_2d<u32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(1) var colours: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var index_tex: texture_2d<u32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var colours: texture_2d<f32>;
 // x: this tribe's first row in `colours`, y: alpha multiplier, z: outline width in texels (0: the sprite itself),
 // w: 1 for pixel art (drawn `UPSCALE` times larger, rounded by Scale2x), 0 for detailed art.
-@group(#{MATERIAL_BIND_GROUP}) @binding(2) var<uniform> params: vec4<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(3) var<uniform> outline_colour: vec4<f32>;
-@group(#{MATERIAL_BIND_GROUP}) @binding(4) var<uniform> frame_rect: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var<uniform> params: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var<uniform> outline_colour: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var<uniform> frame_rect: vec4<f32>;
 
 fn index_at(p: vec2<i32>) -> u32 {
     let size = vec2<i32>(textureDimensions(index_tex));
@@ -131,10 +131,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
     var c = filtered(in.uv);
     c.a *= params.y;
-#ifdef MAY_DISCARD
+    @if(MAY_DISCARD)
     if c.a < 0.5 {
         discard;
     }
-#endif
     return c;
 }

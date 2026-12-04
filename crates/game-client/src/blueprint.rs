@@ -20,6 +20,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::building::{Building, BuildingKind};
 use game_core::campfire;
 use game_core::command::Command;

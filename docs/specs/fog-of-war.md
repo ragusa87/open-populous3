@@ -36,7 +36,7 @@ person converted or hypnotised into a human tribe reveals on its next turn, as i
 
 ## Drawing (`game-client/src/fog.rs`, the local player only)
 - Ground: `GroundMaterial::fog`, one byte per cell (255 explored), sampled grid-vertex-aligned and bilinear in
-  `ground.wgsl`, so each corner takes its own cell's brightness and unexplored land fades to black over one cell.
+  `ground.wesl`, so each corner takes its own cell's brightness and unexplored land fades to black over one cell.
   The texture is always map-sized and rewritten in place when the explored cells change.
 - Objects: anything `Grounded` (units, buildings, trees, totems, wood, effects) on an unexplored cell is hidden by
   `grounded::place_grounded`, whoever owns it; a shot shows again once over explored land.

@@ -453,7 +453,7 @@ fn move_cursor(
         let delta = before.map(|b| after - b);
         events.write(WindowEvent::CursorMoved(CursorMoved { window: entity, position: after, delta }));
     }
-    // bevy_ui `Interaction` reads the window's cursor position, frozen while the system cursor is
+    // UI picking reads the window's cursor position, frozen while the system cursor is
     // locked (and reset by winit on enter/focus): keep it on ours.
     if window.cursor_position() != Some(after) {
         window.set_cursor_position(Some(after));

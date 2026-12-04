@@ -1,4 +1,4 @@
-//! The terrain's ground material: `ground.wgsl` evaluates `terrain_texture.rs`'s per-cell data per fragment
+//! The terrain's ground material: `ground.wesl` evaluates `terrain_texture.rs`'s per-cell data per fragment
 //! (see that module's doc for why a shader, not a baked texture). `world.rs` owns the one `GroundMaterial`
 //! instance (`GroundTerrainMaterial`), created once with placeholder textures at startup (`placeholder`) and
 //! filled with the real per-level theme/terrain data on first bake and every level switch (`fill`); `sync`
@@ -21,12 +21,12 @@ pub fn params(size: usize, grid: bool) -> Vec4 {
     Vec4::new(size as f32, if grid { 1.0 } else { 0.0 }, crate::terrain_texture::PX_PER_CELL as f32, 0.0)
 }
 
-/// `ground.wgsl`'s own `WATER_FREQUENCY` and `WATER_OPENNESS_RADIUS`: the ripple's texels per cell pixel, and how
+/// `ground.wesl`'s own `WATER_FREQUENCY` and `WATER_OPENNESS_RADIUS`: the ripple's texels per cell pixel, and how
 /// far from land (cells) it reaches full height.
 const WATER_FREQUENCY: i32 = 24;
 const WATER_OPENNESS_RADIUS: i32 = 3;
 
-/// How far over the ground the sea is drawn at its corner `(x, z)` at `turn`, height units: `ground.wgsl`'s
+/// How far over the ground the sea is drawn at its corner `(x, z)` at `turn`, height units: `ground.wesl`'s
 /// `vertex` (pop3-rev-analysis.md "Water rendering (watdisp.dat)": two counter-scrolling `water` reads, summed, / 8)
 /// times its open-water factor, 0 within a cell of land (`walkable`) rising to 1 at `WATER_OPENNESS_RADIUS`.
 pub fn water_lift_at_corner(water: &[u8], turn: u32, (x, z): (i32, i32), walkable: &impl Fn(i32, i32) -> bool) -> f32 {
@@ -76,7 +76,7 @@ pub fn set_turn(material: &mut GroundMaterial, turn: u32) {
     material.params.w = (turn % 256) as f32;
 }
 
-/// `water_params.x` (`ground.wgsl`'s vertex stage): the live `terrain_mesh::CurveParams::height_scale` (the
+/// `water_params.x` (`ground.wesl`'s vertex stage): the live `terrain_mesh::CurveParams::height_scale` (the
 /// same height-units-to-render-units conversion the CPU mesh build already uses, `camera::CurveParamsRes` - a
 /// relief slider can change it at runtime, `hud/view_menu.rs`), so the sea's own ripple displacement stays in the
 /// same units as everything else instead of a separately-guessed constant. Set every frame alongside `set_turn`.
@@ -120,17 +120,17 @@ pub struct GroundMaterial {
     #[sampler(9)]
     pub disp: Handle<Image>,
     /// Unsigned (R8Unorm, the raw on-disk `watdisp.dat` byte): bilinear, same reason as `disp`. A precomputed
-    /// ripple/sine-like pattern, not noise (`ground.wgsl`'s `water_height_offset` doc comment, confirmed by
+    /// ripple/sine-like pattern, not noise (`ground.wesl`'s `water_height_offset` doc comment, confirmed by
     /// peterderivaz/populous): two counter-scrolling reads drive the sea's own vertex altitude and lighting.
     #[texture(10)]
     #[sampler(11)]
     pub water: Handle<Image>,
-    /// The dev-mode grid's hovered cell (`cell_debug.rs`), for `ground.wgsl`'s highlight tint: x, y its own
+    /// The dev-mode grid's hovered cell (`cell_debug.rs`), for `ground.wesl`'s highlight tint: x, y its own
     /// coordinates, z 1.0/0.0 on or off, w unused. `highlight_uniform` packs it.
     #[uniform(12)]
     pub highlight: Vec4,
     /// x: `terrain_mesh::CurveParams::height_scale`, `set_height_scale`'s own field - the sea's vertex-stage
-    /// ripple displacement (`ground.wgsl`'s `vertex`) converts into the same render units the CPU-built mesh
+    /// ripple displacement (`ground.wesl`'s `vertex`) converts into the same render units the CPU-built mesh
     /// already uses. y, z, w: unused.
     #[uniform(13)]
     pub water_params: Vec4,
@@ -145,11 +145,11 @@ pub struct GroundMaterial {
 
 impl Material for GroundMaterial {
     fn vertex_shader() -> ShaderRef {
-        "embedded://game_client/ground.wgsl".into()
+        "embedded://game_client/ground.wesl".into()
     }
 
     fn fragment_shader() -> ShaderRef {
-        "embedded://game_client/ground.wgsl".into()
+        "embedded://game_client/ground.wesl".into()
     }
 }
 
@@ -279,7 +279,7 @@ pub struct GroundMaterialPlugin;
 
 impl Plugin for GroundMaterialPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "ground.wgsl");
+        embedded_asset!(app, "ground.wesl");
         app.add_plugins(MaterialPlugin::<GroundMaterial>::default());
     }
 }

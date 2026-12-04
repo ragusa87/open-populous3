@@ -12,6 +12,7 @@ use super::panel_tooltip::HelpText;
 use crate::tooltip::IconImages;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::build_book::BuildAvailability;
 
 /// A button's box, 640x480 units.
@@ -99,7 +100,7 @@ fn frame_colour(enabled: bool) -> Color {
 pub fn spawn(c: &mut ChildSpawnerCommands) {
     for i in 0..BUTTONS {
         let (x, y) = place(i);
-        c.spawn((BuildTile(i), Button, HelpText::default(), frames(false), Held::default(), stretched(Handle::default()), rect(x, y, BOX.0 as f32, BOX.1 as f32)))
+        c.spawn((BuildTile(i), crate::ui_button::button(), HelpText::default(), frames(false), Held::default(), stretched(Handle::default()), rect(x, y, BOX.0 as f32, BOX.1 as f32)))
             .with_children(|b| {
                 b.spawn(centring()).with_child((Picture(i), stretched(Handle::default()), Node::default(), Visibility::Hidden, Pickable::IGNORE));
                 b.spawn(centring()).with_child((QueryMark(i), stretched(Handle::default()), Node::default(), Visibility::Hidden, Pickable::IGNORE));

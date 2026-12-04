@@ -1565,10 +1565,10 @@ Level/world correctness that is mostly stable already (terrain especially: exten
   and is the more likely remaining source of this paleness, not a miscalibrated value to retune.
 - [x] `pop3_format::theme::Theme::land_start_row()`'s floor had no counterpart in the original (`0x4BE330`
   corner trace): removed (`land_start_row`/`sea_like`/`MAX_SHORE_ROWS` gone from `pop3_format::theme`, the
-  `land_start` uniform dropped from `ground.wgsl`/`ground_material.rs`/`world.rs`). Didn't fix the white/pale
+  `land_start` uniform dropped from `ground.wesl`/`ground_material.rs`/`world.rs`). Didn't fix the white/pale
   patch on levl2001.dat's hill (theme `c`) by itself - see below.
 - [x] **White/pale patch on steep slopes, root-caused and fixed 2026-10-21** (`crates/game-client/src/
-  ground.wgsl`, "Our bake" below, pop3-rev-analysis.md "Terrain land colour"): two compounding implementation bugs
+  ground.wesl`, "Our bake" below, pop3-rev-analysis.md "Terrain land colour"): two compounding implementation bugs
   in the land branch, both confirmed against instruction-level disassembly (`pop3-rev/docs/functions.tsv`
   0x4C0EC0/0x4BF860/0x4C0380) rather than guessed:
   1. The `row`/`row + 1` bilinear RGB blend (`7a6d98d`) had no basis in the exe at all - it reads `bigf0-X.dat`
@@ -1600,7 +1600,7 @@ Level/world correctness that is mostly stable already (terrain especially: exten
 - [x] Baked terrain texture minification aliasing (blocky look and bright-speckle `row_jitter` at distance,
   since a single-mip baked 8 px/cell texture can't area-average many texels into one screen pixel): fixed by the
   structurally faithful route this entry already pointed at — the ground colour formula (terrain-textures.md
-  "Our bake") now runs per fragment in a shader (`ground.wgsl`/`ground_material.rs`), at the engine's own output
+  "Our bake") now runs per fragment in a shader (`ground.wesl`/`ground_material.rs`), at the engine's own output
   resolution, the same as the exe's own `set_texture_landscape_main` (pure CPU rasterization, no D3D texture
   sampling), instead of being pre-baked into one coarse texture the GPU then had to filter/minify. Nothing left
   to mip: the mip-chain patch this entry used to propose is moot, not merely unneeded. `terrain_texture.rs` keeps
@@ -1613,7 +1613,7 @@ Level/world correctness that is mostly stable already (terrain especially: exten
   categorical `textureLoad` (no filtering), so a faithful single hard-floored row showed a visible hard edge
   wherever `row`/`row_jitter` changes between neighbouring fragments on steep ground - this is a genuine
   per-fragment aliasing issue, not a mip/distance one, so the "nothing left to mip" framing above doesn't cover
-  it. Fixed with a renderer-only anti-aliasing pass (`ground.wgsl::land_colour`, factored out and evaluated at a
+  it. Fixed with a renderer-only anti-aliasing pass (`ground.wesl::land_colour`, factored out and evaluated at a
   small jittered 2x2 sub-pixel grid per fragment, averaged) rather than reintroducing any row-blending into the
   formula itself - same spirit as `soften_light`, confirmed by the user visually.
 - [x] Snow appears at high elevation in every theme today + `BANDS` row boundaries never recalibrated after the
@@ -1637,7 +1637,7 @@ Level/world correctness that is mostly stable already (terrain especially: exten
   (above) made it a genuine per-ROW mover, and `disp_sensitivity`'s shared, faithful 320 floor (never smaller,
   even on the lowest/flattest land) means there's no "gentle near the shore" to lean on - any land near the
   water threshold can dip into bigfade's own water-authored rows. Fixed in `procedural_theme.rs` only (the one
-  thing fully ours to shape; `ground.wgsl`'s shared formula must stay exe-faithful, no clamp to add there):
+  thing fully ours to shape; `ground.wesl`'s shared formula must stay exe-faithful, no clamp to add there):
   `BAND_STARTS`'s own "sand" moved well below `BIGFADE_LAND_ROW` (100, not 128) so a dip still reads as sand, not
   water; and - the real fix for the vein pattern - `disp_noise` was found to be centring its output on the
   *unsigned* midpoint 128, which is actually the *signed* range's own extreme once read as `i8` (raw 128 decodes
@@ -1660,7 +1660,7 @@ Level/world correctness that is mostly stable already (terrain especially: exten
   here that's ours to retune (theme 25's `bigf0-*.dat` is the original 1998 file, unmodified, and "Our bake"
   above already confirms from the exe trace that a flat low platform reads sea-like in the original too, with no
   floor guarding it) - so this may simply be faithful to what the real exe also shows at this exact spot, not a
-  remaining bug in `ground.wgsl`. Left open for a spec session to confirm against the real exe (clean room: a
+  remaining bug in `ground.wesl`. Left open for a spec session to confirm against the real exe (clean room: a
   coding session doesn't run/trace it itself) before concluding either way.
 - [x] Cliffs, lava and ash share one mechanism (`cliff0-X.dat`, 64 rows): fixed — a general per-cell `blend` byte
   now exists (`game_core::shading::CellShading`, pop3-rev-analysis.md "Building ashes" "Drawn"), normally
@@ -1683,7 +1683,7 @@ Level/world correctness that is mostly stable already (terrain especially: exten
   2026-10-20; terrain-textures.md "Our bake" has the full writeup): fixed — `ground_material.rs::palette_image`
   was the only original-palette colour texture in the codebase stored as `Rgba8Unorm` rather than `Rgba8UnormSrgb`
   (every sibling - `sky.rs`, `original_models.rs`, `units/mod.rs`, `lightning.rs`, `sparkles.rs`, `flame.rs`,
-  `lava.rs`, `tooltip.rs` - uses the sRGB format for the same kind of data), so `ground.wgsl`'s `palette_rgb`
+  `lava.rs`, `tooltip.rs` - uses the sRGB format for the same kind of data), so `ground.wesl`'s `palette_rgb`
   returned an already gamma-encoded byte as if it were linear, which the sRGB swapchain target then encoded a
   second time - compounding, so darker colours lifted far more than bright ones, flattening contrast and washing
   out exactly the shoreline's own dark/rocky colouring. Confirmed with a `just shot` before/after on level 1
@@ -1721,7 +1721,7 @@ Level/world correctness that is mostly stable already (terrain especially: exten
   made the animation itself wrong.
 
   **Final implementation, matching the confirmed mechanism**: `GroundMaterial` has a real vertex shader
-  (`ground.wgsl`'s `vertex`, `Material::vertex_shader`) that displaces each pure-sea vertex's own `y` by
+  (`ground.wesl`'s `vertex`, `Material::vertex_shader`) that displaces each pure-sea vertex's own `y` by
   `water_height_offset` (the two-counter-scrolling-sample formula, mirroring `Theme::water_shimmer`'s
   `height_offset = sum / 8`), converted via the live `terrain_mesh::CurveParams::height_scale` (`ground_material::
   set_height_scale`, kept in sync every frame by `world.rs::animate_water` alongside `set_turn`) and faded to zero
@@ -1738,7 +1738,7 @@ Level/world correctness that is mostly stable already (terrain especially: exten
     checked only against the procedural theme here and against peterderivaz/populous's written description, not
     the real game directly.
   - The exact bit layout of `cell_coord x8 -+ (turn % 256) x 257` (pop3-rev-analysis.md's own pseudocode) isn't
-    pinned down - `Theme::water_shimmer`'s/`ground.wgsl`'s own reading (a plain diagonal pixel shift, reusing the
+    pinned down - `Theme::water_shimmer`'s/`ground.wesl`'s own reading (a plain diagonal pixel shift, reusing the
     existing `px`/`py` `PX_PER_CELL` coordinate space) reproduces the doc's own stated property ("(1,1) per turn")
     but doesn't claim the original's bit-for-bit packed-word addressing. A spec session could pin this down from
     the disassembly directly.
@@ -2101,7 +2101,7 @@ PostUpdate about 5 ms), driven by how we hand it the world:
 - [x] Unit sprite atlases were ~1.6 GB of uncompressed RGBA with the original art (CPU Scale2x twice, once per
   tribe). Now ~30 MB (measured 2026-11-13, `palette::tests::originals_index_atlas_bytes_per_kind`): a native-res
   `R16Uint` index atlas per kind shared by every tribe (`units::palette`; the original shaman has an animation per
-  tribe, so an atlas per tribe), tribes recoloured in `unit_sprite.wgsl` from their colour table, Scale2x done in the
+  tribe, so an atlas per tribe), tribes recoloured in `unit_sprite.wesl` from their colour table, Scale2x done in the
   shader (`POP3_SPRITE_UPSCALE` = 1, 2 or 4 at build time, 4 by default). Installing a kind takes ~1 ms per frame.
 - [ ] Measure the windowed release build too (`cargo run --release`): the numbers above are the dev build under
   tracing. The simulation only matters with many units: every walker replans A* on any terrain write

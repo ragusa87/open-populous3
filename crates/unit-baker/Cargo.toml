@@ -1,10 +1,10 @@
 [package]
 name = "unit-baker"
-version = "0.1.0"
-edition = "2024"
-license = "AGPL-3.0-or-later"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 
 [dependencies]
-bevy = "0.19"
+bevy = "0.20.1"
 png = "0.18"
 unit-atlas = { version = "0.1.0", path = "../unit-atlas" }

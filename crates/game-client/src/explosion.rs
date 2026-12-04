@@ -242,7 +242,7 @@ fn fly(
             commands.entity(e).despawn();
             continue;
         }
-        for p in pieces.iter_many(children) {
+        for p in pieces.iter_many(children).matched() {
             let data = blown(&p.shards, explosion.seed, t);
             if let Some(mut mesh) = meshes.get_mut(&p.mesh) {
                 mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, data.positions);

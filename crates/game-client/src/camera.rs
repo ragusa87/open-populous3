@@ -258,11 +258,14 @@ fn fly(time: Res<Time>, mut rig: ResMut<CameraRig>) {
     }
 }
 
+/// Pixels per wheel notch: Bevy 0.19's `MouseScrollUnit::SCROLL_UNIT_CONVERSION_FACTOR`, gone in 0.20.
+const PIXELS_PER_NOTCH: f32 = 100.0;
+
 /// Wheel notches from a scroll delta, whatever its unit.
 pub fn wheel_notches(delta_y: f32, unit: MouseScrollUnit) -> f32 {
     match unit {
         MouseScrollUnit::Line => delta_y,
-        MouseScrollUnit::Pixel => delta_y / MouseScrollUnit::SCROLL_UNIT_CONVERSION_FACTOR,
+        MouseScrollUnit::Pixel => delta_y / PIXELS_PER_NOTCH,
     }
 }
 

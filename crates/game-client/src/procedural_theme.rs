@@ -20,7 +20,7 @@ const LEVELS: usize = 32;
 /// genuine per-ROW mover, and this generator's low-frequency `disp_noise` commonly dips tens of rows negative
 /// across a *whole region*, not just scattered pixels - flat land just above the threshold (height 64, blend 0,
 /// `altitude` 139) can read dozens of rows lower than its own altitude across its entire footprint, landing
-/// solidly in rows `BAND_STARTS` used to call "shallow water". Since `ground.wgsl`'s shared formula must stay
+/// solidly in rows `BAND_STARTS` used to call "shallow water". Since `ground.wesl`'s shared formula must stay
 /// exe-faithful (no clamp to add there) and this fallback's own bigfade table is the one thing fully ours to
 /// shape, rows 100..127 - reachable by both the dedicated water lookup and an unlucky land jitter - are "sand"
 /// now, so a land cell that dips there reads as a plausible wet shore, not committed ocean.

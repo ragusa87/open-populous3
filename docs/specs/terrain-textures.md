@@ -240,7 +240,7 @@ could.
   figures ~6-10 px tall, vs. ~8-12 px for people on the shore). Boats show no visible reflection or wake in this
   frame.
 
-**Matched against this session's own rendering attempts** (`ground.wgsl`'s `water_colour`/`water_normal`, TODO.md
+**Matched against this session's own rendering attempts** (`ground.wesl`'s `water_colour`/`water_normal`, TODO.md
 "Terrain" has the full history): an earlier attempt rendered individual features 150-300 px across on a
 comparably-framed shot - 30-50x larger than this reference's 3-8 px - with hard two-colour banding (concentric
 ring/contour-map look) instead of soft diffuse shading, traced to two compounding bugs: the sampled noise pattern
@@ -251,7 +251,7 @@ well below one cell (`WATER_FREQUENCY`) and replacing the palette lookup with a 
 lit by a fixed direction, mixed smoothly between two measured colours - see "Our bake" below for the
 implementation.
 
-## Our bake, now a shader (`game-client/src/ground_material.rs`, `ground.wgsl`, `terrain_texture.rs`)
+## Our bake, now a shader (`game-client/src/ground_material.rs`, `ground.wesl`, `terrain_texture.rs`)
 Matches the traced exe formula (see "bigfade"/"disp"/"cliff" above) **and**, since 2026-10-20, its architecture:
 the exe has no baked ground texture at all - `set_texture_landscape_main` recomputes the formula below fresh, per
 rendered screen pixel, every frame, at whatever resolution the quad is currently drawn at
@@ -259,18 +259,18 @@ rendered screen pixel, every frame, at whatever resolution the quad is currently
 this bake instead pre-baked the formula into one fixed-resolution (8 px/cell) RGBA texture and let the GPU
 filter/minify it like an ordinary texture-mapped surface — cheaper to write, but it needed its own mip chain to
 avoid minification aliasing at distance (TODO.md "Terrain", the mip-chain entry, now fixed) that the exe's own
-architecture never needed. `ground.wgsl` instead evaluates the formula per fragment, at the engine's own output
+architecture never needed. `ground.wesl` instead evaluates the formula per fragment, at the engine's own output
 resolution, same as the exe: `terrain_texture.rs` only prepares small per-cell scalar buffers (`bake_cells`/
 `rebake_cells`), `ground_material.rs` uploads them as GPU textures the shader bilinear/`textureLoad`-samples.
 UV = absolute cell / map size, same mapping the old baked texture used; the shader reads an integer cell
-coordinate as a half-texel-offset UV (`ground.wgsl`'s own doc comment) so ordinary hardware bilinear filtering of
+coordinate as a half-texel-offset UV (`ground.wesl`'s own doc comment) so ordinary hardware bilinear filtering of
 a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written corner bilinear exactly.
 - `game_core::shading::CellShading` (`GameMap::shading`) holds the per-cell `blend`/`light`/`downhill` the
   formula below reads, recomputed after every height edit (`GameMap::recompute_shading`, hooked into `apply` and
   `tick` centrally) rather than derived from the rendered mesh at bake time; `terrain_texture::rebake_cells`
   copies `blend`/`light` (and ash coverage, and the walkable flag) into the shader's `channels` texture (RGBA8)
   one texel per cell, no pixel-level work at all any more.
-- Sea (outside the coast, below): `ground.wgsl`'s `vertex`/`water_colour` (pop3-rev-analysis.md "Water rendering
+- Sea (outside the coast, below): `ground.wesl`'s `vertex`/`water_colour` (pop3-rev-analysis.md "Water rendering
   (watdisp.dat)"), confirmed against [peterderivaz/populous](https://github.com/peterderivaz/populous) (README
   "References"). Full history of what was tried and reverted along the way: TODO.md "Terrain".
 
@@ -351,14 +351,14 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   legitimately roll into the next row, as in the original. **Fixed 2026-10-21 ("disp" above, "bigfade" above):
   "alongside the brightness column" was the bug** - the exe's own masking makes this term always a multiple of
   256 before it's summed, i.e. it moves the *row* (by up to dozens on steep/high terrain), not the column.
-  `ground.wgsl` now computes `row = floor(altitude) + row_jitter_quotient` and multiplies the whole thing by
+  `ground.wesl` now computes `row = floor(altitude) + row_jitter_quotient` and multiplies the whole thing by
   `BIGFADE_WIDTH` once, instead of adding the raw quotient next to `brightness` - this, together with dropping
   the row/row+1 blend just below, is what actually resolved the white/pale patch on steep slopes (TODO.md
   "Terrain", docs/archived-plans/terrain-white-patch.md).
 - Unlike the deleted CPU bake, the `bigfade`/`cliff`/`palette` chain here is a `textureLoad` every fragment at
   full render resolution (categorical, no filtering): an exact row pick shows a hard edge wherever `row` changes
   between neighbouring fragments, which the old baked 8 px/cell texture never did (the GPU's own bilinear
-  *magnification* blended neighbouring already-baked colours for free). `ground.wgsl` reproduces that blend
+  *magnification* blended neighbouring already-baked colours for free). `ground.wesl` reproduces that blend
   directly instead: the two colours the continuous altitude's own fractional part sits between (`row`/
   `row + 1`, same `brightness`/jitter) are each resolved through `cliff`/`palette` and linearly mixed by that
   fraction — the same thing hardware bilinear filtering would do if `bigfade` were addressable as a filterable
@@ -399,7 +399,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   `game_core::unit::is_sea`), so the coast is drawn round those cells, not where the bilinear height reaches 1
   (that left most of a shore cell blue and units looked like they walked on water). The `channels` texture's A
   channel is 1 at a walkable cell's own texel, 0 at sea, bilinearly sampled; ground where it reaches 0.2
-  (`COAST_THRESHOLD` in `ground.wgsl`). Covers a lone walkable cell's corner (0.25 there), puts straight coasts
+  (`COAST_THRESHOLD` in `ground.wesl`). Covers a lone walkable cell's corner (0.25 there), puts straight coasts
   0.3 cell past the walkable edge and rounds the corners. Ground there, even at height 0, takes the lowest land
   row. `walkable_cells`'s sea test (`terrain_texture::looks_like_sea`) is the simulation's own
   `game_core::unit::is_sea`: as the original, a height point is sea only when it and its 8 neighbours are at sea
@@ -409,7 +409,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   edited point for it.
   **Fixed 2026-10-23**: `fragment`'s branch on `COAST_THRESHOLD` used to snap instantly between `water_colour`
   and `land_colour` with no blend at all. `fragment` now blends `land_colour`/`water_colour` over a band of `walk`
-  values around `COAST_THRESHOLD` (`COAST_BLEND_WIDTH`, `ground.wgsl`), its own centre perturbed by the same `disp`
+  values around `COAST_THRESHOLD` (`COAST_BLEND_WIDTH`, `ground.wesl`), its own centre perturbed by the same `disp`
   noise `land_colour` already reads so the line wobbles organically rather than tracing a uniform curve
   (`COAST_BLEND_JITTER`).
 - brightness column: `shading.light` (sunlight-derived, bilinearly sampled per corner like `blend`) plus a small
@@ -449,7 +449,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   *other* texture in the codebase built from the original's own palette-derived pixel data (`sky.rs`,
   `original_models.rs`, `units/mod.rs`, `lightning.rs`, `sparkles.rs`, `flame.rs`, `lava.rs`'s overlay,
   `tooltip.rs`) uses `Rgba8UnormSrgb` instead, so this was the one outlier, with no comment explaining why.
-  `ground.wgsl`'s `palette_rgb` then `textureLoad`s that LUT and returns the raw byte/255 straight as the
+  `ground.wesl`'s `palette_rgb` then `textureLoad`s that LUT and returns the raw byte/255 straight as the
   fragment's output colour; since the swapchain target is itself sRGB-formatted and GPUs encode a shader's output
   through the sRGB curve on store to an `Rgba8UnormSrgb` target, a palette byte that is already gamma-encoded
   (meant to be shown as-is) got a second sRGB encode applied on top - which lifts darker values much more than

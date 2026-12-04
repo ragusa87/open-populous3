@@ -2,6 +2,7 @@
 //! strip (`mana.rs`), the disguise squares (`disguise.rs`), tab buttons, one content node per tab.
 
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 
 /// Our panel's width (`--no-original`), logical pixels.
 pub const PANEL_WIDTH: f32 = 204.0;
@@ -109,7 +110,7 @@ fn spawn_panel(mut commands: Commands, mut icons: ResMut<crate::tooltip::IconIma
         .with_children(|panel| {
             panel.spawn((
                 ShamanPreview,
-                Button,
+                crate::ui_button::button(),
                 Node { height: px(120), border: UiRect::all(px(2)), overflow: Overflow::clip(), ..default() },
                 BackgroundColor(Color::srgb(0.08, 0.16, 0.30)),
                 BorderColor::all(DARK_BROWN),
@@ -121,7 +122,7 @@ fn spawn_panel(mut commands: Commands, mut icons: ResMut<crate::tooltip::IconIma
                 for (i, label) in TABS.iter().enumerate() {
                     row.spawn((
                         TabButton(i),
-                        Button,
+                        crate::ui_button::button(),
                         Node {
                             flex_grow: 1.0,
                             height: px(28),

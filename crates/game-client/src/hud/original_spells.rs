@@ -9,6 +9,7 @@ use super::spells::{player_book, ChargeBar, GivenOnly, SelectedSpell, Tile, Unle
 use crate::tooltip::IconImages;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::spell_book::{Availability, SpellKind, SpellSlot, MAX_CHARGES};
 
 /// A tile's size and the columns of a full row, in 640x480 units.
@@ -185,7 +186,7 @@ pub fn spawn(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
 }
 
 fn spawn_tile<'a>(c: &'a mut ChildSpawnerCommands, i: usize, x: f32, y: f32) -> EntityCommands<'a> {
-    let mut tile = c.spawn((Tile(i), Button, HelpText::default(), frame_sets(Frame::Gold), Held::default(), stretched(Handle::default()), rect(x, y, TILE.0, TILE.1)));
+    let mut tile = c.spawn((Tile(i), crate::ui_button::button(), HelpText::default(), frame_sets(Frame::Gold), Held::default(), stretched(Handle::default()), rect(x, y, TILE.0, TILE.1)));
     tile.with_children(|t| {
         for n in 0..MAX_CHARGES {
             t.spawn((Pip(i, n), stretched(Handle::default()), rect(0.0, 3.0, PIP.0, PIP.1), Pickable::IGNORE));

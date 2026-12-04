@@ -11,6 +11,7 @@ use crate::units::spy::{disguise_orders, other_tribes};
 use crate::units::{health_color, selection::Selection, GameSchedule, PLAYER};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::tribes::TribeId;
 
 /// Width and height of the original's layout, in its own units.
@@ -184,28 +185,28 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         spawn_globe(p, icons, images);
         for (k, &tab) in TAB_ORDER.iter().enumerate() {
             let x = 32.0 * k as f32;
-            p.spawn((TabButton(tab), Button, framed(34, 27, TAB_BODY), Held::default(), HelpText::of(TAB_HELP[k]), stretched(Handle::default()), rect(x, 86.0, 34.0, 27.0)))
+            p.spawn((TabButton(tab), crate::ui_button::button(), framed(34, 27, TAB_BODY), Held::default(), HelpText::of(TAB_HELP[k]), stretched(Handle::default()), rect(x, 86.0, 34.0, 27.0)))
                 .with_child((TabIcon(TAB_ICONS[k]), sprite(icons, images, TAB_ICONS[k], (5.0, 6.0, 24.0, 16.0))));
         }
-        p.spawn((ToggleButton, Button, HelpText::of(758), framed(24, 18, TOGGLE), stretched(Handle::default()), rect(6.0, 122.0, 24.0, 18.0)))
+        p.spawn((ToggleButton, crate::ui_button::button(), HelpText::of(758), framed(24, 18, TOGGLE), stretched(Handle::default()), rect(6.0, 122.0, 24.0, 18.0)))
             .with_child((ToggleIcon, sprite(icons, images, TOGGLE_ICONS[0], (2.5, 1.0, 19.0, 16.0))));
         p.spawn((
             ShamanPreview,
             super::shaman::CompactPreview,
-            Button,
+            crate::ui_button::button(),
             HelpText::of(759),
             Framed::new(30, 35, FrameSet::nine(SHAMAN_BOX[0]), FrameSet::nine(SHAMAN_BOX[1]), FrameSet::nine(SHAMAN_BOX[1])),
             stretched(Handle::default()),
             Node { overflow: Overflow::clip(), ..rect(33.0, 114.0, 30.0, 35.0) },
         ));
-        p.spawn((Button, HelpText::of(965), framed(13, 12, SMALL_BUTTON), stretched(Handle::default()), rect(64.0, 114.0, 13.0, 12.0)))
+        p.spawn((crate::ui_button::button(), HelpText::of(965), framed(13, 12, SMALL_BUTTON), stretched(Handle::default()), rect(64.0, 114.0, 13.0, 12.0)))
             .with_child(sprite(icons, images, QUERY_GLYPH, (4.5, 3.0, 4.0, 6.0)));
         p.spawn((piece(THIN, (64.0, 126.0, 10, 22)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(968)))
             .with_children(|b| {
                 b.spawn(bar_track()).with_child((LifeFill, Node { position_type: PositionType::Absolute, left: px(0), right: px(0), bottom: px(0), height: percent(0), ..default() }, BackgroundColor(Color::NONE)));
             });
         for tribe in TribeId::ALL.into_iter().filter(|&t| t != PLAYER) {
-            p.spawn((ColourButton(tribe), Button, HelpText(Some((952, vec![HelpArg::Word(tribe_word(tribe))]))), colour_button(tribe), stretched(Handle::default()), rect(78.0, 0.0, 20.0, 11.0)));
+            p.spawn((ColourButton(tribe), crate::ui_button::button(), HelpText(Some((952, vec![HelpArg::Word(tribe_word(tribe))]))), colour_button(tribe), stretched(Handle::default()), rect(78.0, 0.0, 20.0, 11.0)));
         }
         super::original_followers::spawn(p, icons, images);
         p.spawn((piece(THIN, (4.0, 190.0, 92, 13)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(966)))

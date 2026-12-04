@@ -8,6 +8,7 @@ use crate::terrain_mesh::{CurveParams, DEFAULT_CURVATURE, DEFAULT_RELIEF};
 use crate::object_scale::{ObjectGroup, ObjectScale};
 use crate::world::TerrainDirty;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ViewPreset {
@@ -167,7 +168,7 @@ fn spawn_menu(mut commands: Commands) {
             for (i, p) in PRESETS.iter().enumerate() {
                 menu.spawn((
                     PresetButton(i),
-                    Button,
+                    crate::ui_button::button(),
                     Node { flex_direction: FlexDirection::Column, padding: UiRect::axes(px(8), px(4)), border: UiRect::all(px(2)), ..default() },
                     BackgroundColor(PARCHMENT),
                     BorderColor::all(DARK_BROWN),
@@ -185,7 +186,7 @@ fn spawn_menu(mut commands: Commands) {
                     for (label, delta) in [("-", -1.0), ("+", 1.0)] {
                         row.spawn((
                             KnobButton { knob, delta },
-                            Button,
+                            crate::ui_button::button(),
                             Node { width: px(24), justify_content: JustifyContent::Center, border: UiRect::all(px(2)), ..default() },
                             BackgroundColor(PARCHMENT),
                             BorderColor::all(DARK_BROWN),

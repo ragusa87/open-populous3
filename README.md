@@ -1,7 +1,7 @@
 # Open Populous (POC)
 
 An open-source, clean-room reimplementation of *Populous: The Beginning* (Bullfrog, 1998) in Rust
-and Bevy 0.19. The goal is a faithful simulation of the original's rules, written entirely from
+and Bevy 0.20. The goal is a faithful simulation of the original's rules, written entirely from
 reverse-engineered documentation and our own open assets — never from the original's code, art or
 data — so the result can be built, run and shared under the AGPLv3 licence.
 

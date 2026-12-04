@@ -16,6 +16,7 @@ use crate::units::selection::{selectable, Selection};
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
+use crate::ui_button::Interaction;
 use game_core::headcount::{state_of, State, KINDS};
 use game_core::map::GameMap;
 use game_core::tribes::TribeId;
@@ -162,7 +163,7 @@ pub fn spawn(c: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mut 
             let cell = PageCell { row: r, kind };
             let x = FIRST_X + STEP * cell.column() as f32;
             let help = HelpText::of(FIRST_HELP + 6 * r + cell.column());
-            c.spawn((cell, Button, help, framed, super::original_panel::stretched(Handle::default()), rect(x, look.y + PAGE_TOP_SHIFT, CELL.0, CELL.1))).with_children(|c| {
+            c.spawn((cell, crate::ui_button::button(), help, framed, super::original_panel::stretched(Handle::default()), rect(x, look.y + PAGE_TOP_SHIFT, CELL.0, CELL.1))).with_children(|c| {
                 let figure = if kind.is_none() { look.icon } else { look.figure };
                 let size = icons.sprite(figure, images).map_or(Vec2::new(13.0, 20.0), |s| s.1);
                 let at = ((CELL.0 - size.x) / 2.0, 2.0, size.x, size.y);

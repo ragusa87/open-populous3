@@ -1,5 +1,5 @@
 //! Per-cell ground data (pop3-rev-analysis.md "Terrain land colour", "Building ashes" "Drawn"): small buffers fed
-//! to `ground_material.rs`'s GPU textures, which `ground.wgsl` samples per fragment to compute the final colour —
+//! to `ground_material.rs`'s GPU textures, which `ground.wesl` samples per fragment to compute the final colour —
 //! a `blend` byte (a general slope measure, pushed into their own ranges by lava and building ashes), a `light`
 //! byte (precomputed sunlight-derived brightness), an ash coverage and a walkable flag, bilinearly sampled by
 //! ordinary hardware texture filtering; height+blend is precombined into one `altitude` value per cell before
@@ -13,7 +13,7 @@
 //! baked the formula once into a fixed 8 px/cell RGBA texture and let the GPU filter/magnify/minify it like an
 //! ordinary texture — cheaper to write, but it needed its own mip chain to avoid minification aliasing at
 //! distance, which the exe's architecture never needed in the first place. Evaluating the formula per fragment in
-//! `ground.wgsl` instead (at the engine's own output resolution) matches the exe's own approach and makes that
+//! `ground.wesl` instead (at the engine's own output resolution) matches the exe's own approach and makes that
 //! mip-chain problem moot rather than needing a patch; see git history for the deleted `bake`/`rebake`/
 //! `pixel_rgb` CPU path this replaces (not unit-testable here any more — no GPU in `cargo test` — verified
 //! visually instead, `just shot`/`just profile`).
@@ -100,7 +100,7 @@ pub const REBAKE_MARGIN: i32 = 2;
 
 /// The altitude index one cell's own corner contributes before bilinear interpolation (terrain-textures.md
 /// "bigfade"): height plus 75, doubled unless the cell is perfectly flat (`blend == 0`) — ported into
-/// `ground.wgsl`'s `altitude` texture, bilinearly sampled there exactly as this was bilinearly interpolated by
+/// `ground.wesl`'s `altitude` texture, bilinearly sampled there exactly as this was bilinearly interpolated by
 /// hand before (same reasoning as the deleted `pixel_rgb`: blend's effect is a step function per corner, so it
 /// must be folded in before interpolation, not after).
 pub fn altitude_cell(height: u16, blend: u8) -> f32 {
@@ -117,7 +117,7 @@ fn ash_coverage(ashes: &Ashes, cell: (i32, i32)) -> f32 {
 
 /// The per-cell data `ground_material.rs` uploads as GPU textures: `channels` (RGBA8, R blend / G light / B ash
 /// coverage / A walkable, `side²`) and `altitude` (one f32 per cell, `side²`) — both bilinearly sampled in
-/// `ground.wgsl`, reproducing the old hand-written `bilinear(corner_fn, x, z)` exactly via ordinary hardware
+/// `ground.wesl`, reproducing the old hand-written `bilinear(corner_fn, x, z)` exactly via ordinary hardware
 /// texture filtering (a linear, repeat-wrapped sampler over grid-vertex-aligned texels).
 pub struct GroundCells {
     pub side: usize,
@@ -186,7 +186,7 @@ pub fn rebake_cells(map: &Heightmap, shading: &CellShading, ashes: &Ashes, walka
     }
 }
 
-/// The palette as RGBA8 (A unused, padding for a 4-byte-aligned texel): `ground.wgsl`'s `palette` texture.
+/// The palette as RGBA8 (A unused, padding for a 4-byte-aligned texel): `ground.wesl`'s `palette` texture.
 pub fn palette_rgba(theme: &Theme) -> Vec<u8> {
     let mut out = vec![0u8; 256 * 4];
     for (i, &[r, g, b]) in theme.palette.iter().take(256).enumerate() {
