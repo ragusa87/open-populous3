@@ -19,6 +19,11 @@ const ZOOM_MARK: usize = 177;
 /// The info-window frame (16 x 16 tiles): corners 1450-1453, edges two tiles each, top 1454, bottom 1456, left 1458,
 /// right 1460 (told apart by their opaque sides; the second tile of each not drawn); no fill, see-through.
 const BOX_FRAME: FrameSet = FrameSet { tl: 1450, tr: 1451, bl: Some(1452), br: Some(1453), t: 1454, b: Some(1456), l: 1458, r: 1460, fill: None };
+/// Behind the info-window frame, which has no fill: opaque dark brown under its gold border [ours].
+const BOX_FILL: Color = Color::srgb(0.17, 0.09, 0.03);
+/// How far in from the frame's edge the fill starts, screen pixels: past the frame tiles' transparent outer rim, under
+/// their border (the pieces keep their native pixel size, `frame_pixels`).
+const FILL_INSET: f32 = 8.0;
 /// The large gold buttons: normal, hovered, pressed.
 const BUTTON: [usize; 3] = [821, 830, 839];
 /// The dialog font's letter "A", 640x480 units [guess: no font metrics yet].
@@ -230,8 +235,10 @@ fn spawn_original(commands: &mut Commands, root: Entity, text: String, buttons: 
     let frame = Framed::new(320, 120, BOX_FRAME, BOX_FRAME, BOX_FRAME);
     let inner = Node { flex_direction: FlexDirection::Column, padding: UiRect::all(ux(pad)), row_gap: uy(2.0 * pad), ..default() };
     commands.entity(root).with_children(|r| {
-        r.spawn((DialogBox, Node { max_width: ux(400.0), min_width: ux(160.0), ..default() }, frame, stretched(Handle::default()), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.78)), UiTransform::default()))
-            .with_children(|b| {
+        r.spawn((DialogBox, Node { max_width: ux(400.0), min_width: ux(160.0), ..default() }, UiTransform::default())).with_children(|d| {
+            let inset = px(FILL_INSET);
+            d.spawn((Node { position_type: PositionType::Absolute, left: inset, right: inset, top: inset, bottom: inset, ..default() }, BackgroundColor(BOX_FILL), Pickable::IGNORE));
+            d.spawn((Node { flex_grow: 1.0, ..default() }, frame, stretched(Handle::default()))).with_children(|b| {
                 b.spawn(inner).with_children(|b| {
                     b.spawn((DialogText, Lines(ah), Text::new(text), TextFont { font_size: FontSize::Px(ah), ..default() }, TextColor(PALE_YELLOW), Pickable::IGNORE));
                     let spread = if choices(buttons).len() > 1 { JustifyContent::SpaceBetween } else { JustifyContent::FlexStart };
@@ -249,6 +256,7 @@ fn spawn_original(commands: &mut Commands, root: Entity, text: String, buttons: 
                     });
                 });
             });
+        });
     });
 }
 
