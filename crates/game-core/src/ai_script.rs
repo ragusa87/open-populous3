@@ -618,12 +618,11 @@ fn message_zoom(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field
     crate::message::MessageZoom { at: script_point(x, z), angle: field_i32(angle).rem_euclid(2048) as u16 }
 }
 
-/// `x z` fields are map cells 0..255 (ai-scripts.md "Shared conventions"), converted to world units
-/// (`pop3_format::WORLD_UNITS_PER_CELL` per cell) the way every other cell-based position in this crate
-/// already is.
+/// `x z` fields are half cells 0..255 (ai-scripts.md "Shared conventions"), like `script_point` and a flyby's
+/// positions: the corner of cell `x / 2`, in world units.
 fn field_pos(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field) -> (u16, u16) {
-    let cell = pop3_format::WORLD_UNITS_PER_CELL as i32;
-    ((field_i32(x) * cell) as u16, (field_i32(z) * cell) as u16)
+    let corner = |v: pop3_ai_script::field::Field| (field_i32(v).rem_euclid(256) / 2 * pop3_format::WORLD_UNITS_PER_CELL as i32) as u16;
+    (corner(x), corner(z))
 }
 
 /// `team` resolved to an owner number: a literal colour, or an already-resolved field (ai-scripts.md
@@ -1048,7 +1047,7 @@ mod tests {
         let mut map = flat_map(TribeId::Blue);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
         map.spawn(TribeId::Blue, UnitKind::Brave, (20 * 512, 20 * 512));
-        let script = turn_zero_do(Call { id: CommandId::from_name("BUILD_DRUM_TOWER").unwrap(), args: vec![Arg::Field(Field::Const(20)), Arg::Field(Field::Const(20))] });
+        let script = turn_zero_do(Call { id: CommandId::from_name("BUILD_DRUM_TOWER").unwrap(), args: vec![Arg::Field(Field::Const(40)), Arg::Field(Field::Const(40))] });
         map.tribe_scripts = vec![TribeScript { owner: TribeId::Blue, script, interp: Interpreter::new() }];
         map.tend_ai_scripts();
         let tower = map.buildings.iter().find(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::DrumTower).expect("a drum tower plan");
@@ -1313,8 +1312,8 @@ mod tests {
         assert!(placed.is_some(), "test setup: the drum tower must actually get placed");
         let query = Call {
             id: CommandId::from_name("IS_BUILDING_NEAR").unwrap(),
-            args: vec![Arg::Field(Field::Internal(InternalVar(1210))), Arg::Field(Field::Const(20)), Arg::Field(Field::Const(20)), Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Const(2)), Arg::VarField(pop3_ai_script::field::UserVar(0))],
-        }; // INT_DRUM_TOWER near (20, 20), radius 2 cells
+            args: vec![Arg::Field(Field::Internal(InternalVar(1210))), Arg::Field(Field::Const(40)), Arg::Field(Field::Const(40)), Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Const(2)), Arg::VarField(pop3_ai_script::field::UserVar(0))],
+        }; // INT_DRUM_TOWER near half cells (40, 40) = cell (20, 20), radius 2 cells
         let script = Script {
             version: 12,
             block: Block(vec![Stmt::Do(query), Stmt::Assign { op: pop3_ai_script::ast::AssignOp::Set, dest: Field::Internal(InternalVar(1025)), src: Field::UserVar(pop3_ai_script::field::UserVar(0)) }]),

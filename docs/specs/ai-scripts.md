@@ -462,7 +462,8 @@ Names are the editor's script spellings. Uses = total occurrences / files, over 
 
 ## What the commands do [wiki]
 Shared conventions:
-- Positions are `x z` map cells (0..255), and radii are in cells.
+- Positions are `x z` half cells (0..255 on the 128-cell map: 256 world units each, as flybys and message zooms
+  read them; the tutorial names the same spot in `ZOOM_TO` and `PUT_PERSON_IN_DT`). Radii are in cells [guess].
 - Directions: the wiki gives 0 north, 500 east, 1000 south, 1500 west. Those look like approximate quarters of
   the engine's 2048 per turn (level-format.md), but the scale is unverified.
 - Markers are indices into the level header's `Markers[256]`, and `-1` means none.
