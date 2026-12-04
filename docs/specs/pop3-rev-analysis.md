@@ -196,6 +196,13 @@ so a live measurement may run on it with the addresses translated.
   permanent discovery gets a "discovery marker" showing the reward's panel glyph (hfx 1056-1083) as a fixed
   billboard 1072 units over the vault's ground, with an animated glow (hfx 1417, white core, cycling colour
   fringe) 80 below it and a ground light. Both go the turn the vault fires. See "The reward icon over a vault".
+- **The panel is 100/640 of the screen wide, full height** [exe]: its boxes scale x and y apart, its pictures by
+  the width on both axes, and its 9-slice frames not at all (native pixels) ("Side panel: layout, spell tiles,
+  followers row, tooltips").
+- **Build buttons: fixed places, sprite stored per button** [exe]: 46 x 52 boxes at x 3 / 49, y 207 + 54 x row
+  (640x480); each record holds its absolute picture id, in the cursor's order, not the slot's (temple 1032,
+  firewarrior 1031): no off-by-one; a disabled button (unknown or to discover) shows no frame, only parchment
+  ("Build panel building buttons").
 - **A granted building or spell flies to the panel** [exe]: a building's model bursts into its faces from the
   vault's screen position, rebuilds in front of the camera (19 + 23 frames), turns (31), then peels face by face
   onto its panel button; a spell's glyph flies to the screen centre at 8× and on to its button. Per drawn frame,
@@ -6780,31 +6787,105 @@ each of the 6 individual bytes tracks beyond `0x89D167` itself (the "a fight inv
 documented above). Worth adding as a real action once the notification system itself is built - see TODO.md
 "Notifications".
 
-## Build panel building buttons [exe]
-The Build tab's 9 buttons come from a fixed exe table (66-byte records at 0x5CC458, in panel order: hut, drum
-tower, warrior, temple, spy, firewarrior, boat hut, airship hut, camp fire; building type at +0x37, box 46 x 52
-at +0x21, first sprite k at +0x25 = `hfx0-0.dat` 1028..1036; draw 0x49D690, per-turn update 0x49DA40). Each
-building has three ready-made 38 x 47 pictures; no light, saturation or tribe remap is applied, and they look
-the same with every level palette:
+## Build panel building buttons [exe, screenshot]
+The Build tab (panel 3, page rect x 0, y 204, 100 x 277 in 640x480 units, the same as the Spells page) holds 9
+buttons from a fixed exe table: 66-byte widget records at 0x5CC458, ended by a kind-9 record. Each record gives
+its own place (+0x19/+0x1B, page-relative; the widget builder 0x44CA80 adds the page origin), its box (+0x21/+0x23,
+46 x 52 for all), its building type (+0x37), its tooltip text (+0x2D) and **its idle picture as an absolute
+`hfx0-0.dat` sprite id** (+0x25, copied as is into the live widget's +0x4F). Nothing is computed from the
+button's row or column:
+
+| Slot | Page x, y | Panel x, y (640x480 units) | Type | Building | Idle sprite (+0x25) | k = sprite - 1028 | Text |
+|---|---|---|---|---|---|---|---|
+| 0 | 3, 3 | 3, 207 | 1 | hut | 1028 | 0 | 768 |
+| 1 | 49, 3 | 49, 207 | 4 | drum tower | 1029 | 1 | 769 |
+| 2 | 3, 57 | 3, 261 | 7 | warrior hut | 1030 | 2 | 770 |
+| 3 | 49, 57 | 49, 261 | 5 | temple | 1032 | 4 | 771 |
+| 4 | 3, 111 | 3, 315 | 6 | spy hut | 1033 | 5 | 772 |
+| 5 | 49, 111 | 49, 315 | 8 | firewarrior hut | 1031 | 3 | 773 |
+| 6 | 3, 165 | 3, 369 | 13 | boat hut | 1034 | 6 | 774 |
+| 7 | 49, 165 | 49, 369 | 15 | airship hut | 1035 | 7 | 775 |
+| 8 | 3, 219 | 3, 423 | 17 | camp fire ("guard post" in the keymap section) | 1036 | 8 | 776 |
+
+- Two columns at x 3 and 49 (46 wide, no gap between them), rows 54 apart (52 high plus a 2-unit gap); slot 8 is
+  alone on the fifth row and the place right of it (49, 219) has no widget at all. The last row ends at y 475.
+- **k is not the slot index.** The sprite ids run in the building cursor's own order (hut, drum tower, warrior,
+  firewarrior, temple, spy, boat hut, airship hut, camp fire: the pictures 1028-1036 match `POINT0-0.DAT` 58-66
+  one for one), while the panel places temple before firewarrior. So the temple button shows 1032 and the
+  firewarrior button 1031. There is no off-by-one: sprite id N is the file's entry N (checked on the frame table:
+  794-797 are the TL, TR, BL, BR corners in the file, in the order the exe's 9-slice table names them; 1055 is the
+  "?", 350 the sparkle). A reimplementation should key the picture by building type (or store the sprite per
+  button, as the exe does), never derive it from the slot.
+
+Each building has three ready-made pictures of the same size (below); no light, saturation or tribe remap is
+applied, and they look the same with every level palette:
 
 | Sprite | Look | Drawn when |
 |---|---|---|
-| 1028 + k | dark brown / purple / gold carved picture | available, idle |
-| 1046 + k | bright white and gold | available, hovered or pressed |
-| 1037 + k | all gold, with the "?" (1055) centred over it | discoverable; not clickable |
+| 1028 + k | dark brown / purple carved picture, gold outline | available, not pressed (idle or hovered) |
+| 1046 + k (idle + 18) | white, pale gold outline | available, a mouse button held down on it |
+| 1037 + k (idle + 9) | all gold, with the "?" (1055) centred over it | discoverable |
 
 ```text
-state = availability(type)   # 1-3: the player tribe's three building masks (camp fire also needs a game flag)
-                             # else 4 if the type is in the discoverable mask, else 0
-state 0          -> button hidden
-state 1..3       -> 1028+k, or 1046+k while hovered or pressed
-                    (state 3: also sprite 350, a small gold sparkle, on top on every other pair of frames -
-                    0x897981 is the frame counter, so it blinks; what availability 3 means is open)
-state 4          -> 1037+k and the "?" over it (sets the sprite tint flag, whose colour is white unless set just
-                    before: probably no visible tint, unverified)
+every turn, per button (0x49DA40):
+  visible = 1                       # always: no button is ever hidden, the slots never close up
+  enabled = 0; picture = 0; tooltip = 0
+  state = availability(type)        # 1-3: the player tribe's three building masks (camp fire, type 17, also
+                                    # needs a game flag); else 4 if the type is in the discoverable mask; else 0
+  if state in 1..3: enabled = 1, picture = 1, tooltip = the building type record's text id (+0x2)
+  if state == 4:    picture = 1, tooltip = text id 900 (the generic not-yet-available one)
+draw (0x49D690), in this order:
+  frame: 9-slice over the whole 46 x 52 box: 812.. while a button is held on it, else 803.. while the pointer
+         is over it (the input loop flags the hovered widget, +0xC, enabled or not), else 794..; when not
+         enabled it is drawn with the blend flag (0x5DA074 bit 8) and does not show at all [screenshot]
+  picture (if picture): sprite = idle (+18 while held) if enabled, else idle + 9; centred in the box
+  state 3: sprite 350 (sparkle) on top, every other pair of frames (frame counter bit 1), its top-left at the
+           box's top-left plus half the sparkle's own size, unscaled
+  state 4: sprite 1055 ("?") centred in the box, over the gold picture
 ```
+- **Centring.** In screen pixels: `left = (X0 + X1) / 2 - W / 2`, `top = (Y0 + Y1) / 2 - H / 2`, where X0/X1, Y0/Y1
+  are the box's edges scaled to the screen (x by width/640, y by height/480) and W, H the sprite's size **both
+  scaled by width/640** (integer division, truncated). The sizes differ by building (the idle, gold and white
+  pictures of one building share theirs), so the offset from the box's top-left corner at 640x480 does too:
+
+| k | Building | Size | Offset in the box |
+|---|---|---|---|
+| 0 | hut | 36 x 43 | +5, +5 |
+| 1 | drum tower | 35 x 43 | +6, +5 |
+| 2 | warrior hut | 38 x 47 | +4, +3 |
+| 3 | firewarrior hut | 38 x 43 | +4, +5 |
+| 4 | temple | 38 x 44 | +4, +4 |
+| 5 | spy hut | 38 x 47 | +4, +3 |
+| 6, 7, 8 | boat hut, airship hut, camp fire | 35 x 43 | +6, +5 |
+| - | "?" (1055) | 36 x 42 | +5, +5 |
+
+- **The three looks** (a render of the frame tables and pictures matches in-game screenshots of the hovered and
+  pressed drum tower button, down to the fill colour):
+  - idle: frame 794..802, a mid-gold fill (RGB 231,179,63) with a raised bevel (light top and left edges, dark
+    brown bottom and right); the dark carved picture.
+  - hovered: frame 803..811, the same raised bevel over a lighter, paler fill (247,215,123); still the dark
+    picture.
+  - pressed: frame 812..820, the same light fill as hovered with the bevel reversed (dark top and left, light
+    bottom and right: the button looks pushed in); the white picture. The info strip shows the button's tooltip.
+- **Disabled buttons show no frame** [screenshot]. State 0 (unknown building) and state 4 (discoverable) are not
+  enabled, so their frame goes through the blend flag, and on screen nothing of it is left: no bevel, no fill,
+  only the page's parchment (every pixel of an empty slot in a screenshot is a parchment colour). State 0 is
+  therefore a blank patch of parchment, with no picture, no tooltip and no click; the other buttons keep their
+  places. State 4 shows only the gold picture 1037+k and the "?" over it, both opaque (their exact palette
+  colours are on screen), straight on the parchment; the gold picture is close to the parchment's own colours,
+  so it reads as faint pale traces behind the "?". Neither reacts to a click: a press or a click callback only
+  runs on an enabled widget (0x44BF50 and 0x44B130 test it); hovering one still shows its tooltip (state 4: 900).
+  How the blend flag hides the frame quads but not the sprites (same flag, white colour 0x5DA0E0) is not traced
+  in the renderer.
+- **White picture = pressed only.** The white picture and the 812 frame both read the widget's left/right
+  "button held" counters (+0x18/+0x1C, counting up while held for auto-repeat), set only by a press on an enabled
+  widget. Hovering lightens the frame only; it also records the hovered type (0x5CAE74, used outside the panel)
+  and shows the tooltip.
+- Clicks: left (0x49D9B0, refused in some game modes) picks the plan and queues tribe_cmd 0x7A; right (0x49DA00)
+  is the "look at the next one" of that type.
 The small white icons 1075..1083 are not the panel's: they are the building type table's +0xA sprite, read only
-by the reward icon floating over a vault ("The reward icon over a vault"). Static trace; not yet compared live.
+by the reward icon floating over a vault ("The reward icon over a vault"). Static trace; the idle and pressed
+looks are confirmed on screenshots, the rest not yet compared live.
 
 ## Player input: the keymap and HUD clicks [exe]
 Every key press and release, and every mouse-button press and release over the 3D view, goes through one table:
@@ -6911,6 +6992,31 @@ Each frame: input (update callbacks, hit test, hover, clicks with auto-repeat af
 Frames are 9-slices (TL, T, TR, L, fill, R, BL, B, BR sprite ids; corners at native size, edges and fill tiled).
 A frame picker draws the pressed set while a mouse button is held on the widget, the hovered set while it is
 hovered, else the normal set; a disabled widget is drawn translucent.
+
+**Panel size and screen resolution** [exe]. The whole layout is authored in 640x480 units and converted to pixels
+on every draw, so the panel follows the current resolution with no rebuild:
+```text
+on open:  fx = x * 65536 / 640, fy = y * 65536 / 480        # 16.16 fractions, truncated; a widget's fraction
+                                                            # is its page's origin fraction plus its own
+on draw:  px = (W * fx) >> 16,  py = (H * fy + H / 2) >> 16 # W, H the screen size; H / 2 is a negligible bias
+          right / bottom edges: the same of (x + w) and (y + h) fractions
+sprites:  s = W * 65536 / 640;  drawn size = (w * s) >> 16 by (h * s) >> 16   # both axes from the WIDTH
+frames:   9-slice corners drawn at native size, edges and fill tiled at native size (UV = span / sprite size)
+```
+- **Width**: always 100/640 of the screen width (15.6 %): 100 px at 640, 125 at 800, 160 at 1024, 200 at 1280,
+  250 at 1600. **Height**: the full screen height (0..480 units). x and y scale apart, so on a screen that is not
+  4:3 every box changes shape.
+- **Pictures keep their own shape**: icons and pictures scale by width/640 on both axes, centred in boxes that
+  scale by width/640 and height/480. At 1280x1024 a build button is 92 x 111 px and a 38 x 47 picture 76 x 94.
+- **Frames do not scale**: corners, edges and fills keep their native pixel size (the bevels stay 8 px thick, the
+  fill pattern its own size) and only the tiled spans stretch to fill the box; the build button's sparkle (350)
+  is drawn unscaled too.
+- **Truncation**: positions are truncated twice (fraction, then pixels), so an edge can land one pixel short of
+  the exact `x * W / 640`. Build buttons at 640x480 land at x 2 / 48, y 206 + 54 x row, 46 x 52 (not 3 / 49,
+  207); at 800x600 at x 3 / 61, y 258, 58 x 65 (the right column 57 wide).
+- Resolution switches: the minimap frame corners use 86-89 at 512 px wide or less, the "?" query glyph 106
+  above 800 px wide (105 otherwise).
+- Not traced: whether the 3D view is drawn under the panel (full width) or starts at its right edge.
 
 Layout in 640x480 units (all sprites `hfx0-0.dat`):
 
@@ -7077,6 +7183,23 @@ Dots, placed by cell relative to the camera cell (none on unexplored cells with 
 | Discovery | 1 px near-black |
 | Fight | crossed swords hfx 59, centred, blinking 4 turns on / 4 off |
 | Vehicles, trees, scenery, effects | nothing |
+
+Where a mark lands (in the w x h base image, before the 5/6 magnification of the quad):
+```text
+cx, cz = camera focus cell * 2 (a byte, 2 per cell, 256 = the 128-cell map), tx, tz = the thing's cell * 2
+u = (tx - cx + 128) mod 256,  v = (tz - cz + 128 + 6) mod 256
+px = u * w / 256,  py = h - v * h / 256                       # integer, truncated
+person / building: pixels (px, py), (px+1, py), (px, py+1), (px+1, py+1)   # a 2 x 2 square
+wildman / discovery: (px, py) only
+shaman: filled disc sprite of diameter 2 size - 1 centred there in the tribe colour, then a ring of the same
+        size in near-black; size = 3 at full detail, 2 at medium, 1 at low
+fight swords: sprite 59 centred at (px, py), unscaled
+```
+- So a person or building is a 2 x 2 square of base-image pixels: about 2.4 screen pixels at any resolution
+  (the base image has one pixel per widget pixel). Only the shaman's mark and the view marker below are circles.
+- The terrain copy has no `+ 6`: the marks sit 3 cells further toward +z than the cell under them, unless the
+  base image's own rows are offset the same way (not checked; one live look at a lone building settles it).
+- Colours: palette bytes 1 (persons) and 2 (buildings) of the tribe's 5-byte colour record, drawn opaque.
 
 Enemy dots always show in play (two debug-menu items can hide enemies outside the player's tower discs and
 settlement). On top, at the centre: a circle of radius w/16 + 2 (about 8 px) in the player's colour and a filled
@@ -7640,11 +7763,21 @@ The same exe also contains EA-XA ADPCM (`0x57A2D0` -> `0x57D870` mono / `0x57D9F
   vehicles and prison are 1.25 × ours and its pyramid 1.17 × ours (1023 high, 4.0 cells, against our 3.41). The
   vault icon's 1072 is in terrain height units (4.19 cells), not model units: in the original it is just over the
   apex, not inside it.
-- ui-and-editor.md "Build tab" / `hud/build.rs` ("Build panel building buttons"): done, 1028+k / 1046+k untinted;
-  a discoverable building keeps the "?" alone (ours, by choice, not the gold 1037+k under it). Correction: k
-  follows the cursor icons' order (hut, drum tower, warrior, firewarrior, temple, spy, boat hut, airship hut, camp
-  fire), not the panel's: the pictures 1028-1036 themselves match `POINT0-0.DAT` 58-66 one for one, checked on a
-  render of the sprites. So the record's "first sprite k" is not simply its row in panel order (to recheck).
+- `hud/original_panel.rs` ("Side panel: layout, spell tiles, followers row, tooltips", resolution): ours places
+  boxes the same way (100/640 of the width, x and y apart), but composes each frame at its 640x480 size and
+  stretches the whole image, and stretches pictures to their box: the original keeps frame corners, edges and
+  fill at native pixel size (only the spans grow) and scales pictures by width/640 on both axes, centred.
+- ui-and-editor.md "Build tab" / `hud/build.rs` ("Build panel building buttons"): the pictures are right as they
+  are (1028+k / 1046+k untinted, k in the cursor's order): the exe stores each button's sprite id itself, and those
+  ids follow the cursor's order, so the temple button shows 1032 and the firewarrior one 1031. Do not "fix" k to
+  the slot index. Left to match: ours is a 2 x 5 grid of 58-unit tiles with 44-unit pictures; the original's
+  boxes are 46 x 52 at x 3 / 49, y 3 + 54 x row of the page (y 207 + 54 x row on screen), each picture at its
+  own size (35-38 x 43-47) centred in the box; the box is the 794 frame (mid gold, raised), the 803 frame
+  (lighter, raised) on hover, and while a mouse button is held on it the 812 frame (lighter, sunken) with the
+  white picture (ours: the bright picture on hover already); the cell right of
+  the camp fire has no box at all; a disabled button (unknown building, or one to discover) has no visible frame:
+  an unknown one is bare parchment, a discoverable one the gold 1037+k and the "?" straight on the parchment
+  (ours: an empty box for an unknown one; the "?" alone, by choice, for one to discover).
 - objects.md "Records" / client `camera.rs` (one `DirectionalLight` plus `GlobalAmbientLight` 60) and
   `original_models` ("Object face shading"): the original lights each model face flat, with no ambient and no
   physical falloff: brightness `shade * 8 / 255` below shade 32 (a face turned from the sun: 28, 88 %), full
@@ -7953,9 +8086,12 @@ The same exe also contains EA-XA ADPCM (`0x57A2D0` -> `0x57D870` mono / `0x57D9F
 - Object face shading ("Object face shading"): `facs` bytes 56..57 (read by no model renderer); what 0x897987
   (grey vs white hover highlight, also a UI text colour switch) is set by; a screenshot to confirm the darkening
   table (a building at the focus vs near the bottom of the screen).
+- Minimap ("Minimap and planet view"): whether the marks' 3-cell +z offset is matched by the base image's rows.
+- Side panel resolution ("Side panel: layout, spell tiles, followers row, tooltips"): whether the 3D view is drawn
+  under the panel or starts at its right edge.
 - Build panel buttons ("Build panel building buttons"): what the tribe's third building mask (availability 3,
-  the one that adds the blinking sparkle) stands for; whether the discoverable picture gets a visible tint; not
-  yet seen side by side live.
+  the one that adds the blinking sparkle) stands for; how the renderer's blend flag makes a disabled button's
+  frame quads vanish while its sprites stay opaque.
 - Convert wild ("Convert wild"): the phase of the effect's own 8-turn counter at birth (measured: first try 2
   turns after the cast, twice); `0x450450`'s exact metric (nearest wildman); what `0x4D6660` does when a coast
   wildman in person state 8/3 "walks" (assumed: start moving along its new heading, not confirmed live); the
@@ -8425,7 +8561,8 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4708D0, 0x471490, 0x471C40 | `object_to_polygons`, `render_object_with_faces`, `object_to_polygons_2`: per frame, write each face's word 0 = its normal code (recomputed if face word 4 bit 0, else `facs` +0x30 code[heading / 512]), shade = table 0x89BC8E[code] (0x89C08E for byte 59 bit 0 / object flag 0x2 in the second), emit its polygons ("Object face shading") |
 | 0x4718C0 | `add_polygon_to_draw_3v_2`: queues a type-6 (model face) polygon by depth; applies the depth fade to the shade, stores it per vertex ("Object face shading") |
 | 0x46C340 | shade to Direct3D vertex colour: below 32 grey `shade*8`, else white plus specular `colour * min(5*shade-160, 256)/256` (inlined the same in `draw_polygons`' type-6 case 0x469947 with colour 0xFDB935) |
-| 0x49D690, 0x49DA40 | Build panel button draw and per-turn update: picks sprite 1028+k / 1046+k (hover) / 1037+k + "?" (discoverable) from availability ("Build panel building buttons") |
+| 0x49D690, 0x49DA40 | Build panel button draw and per-turn update: the record's own sprite id (live +0x4F), +18 while pressed, +9 when discoverable (with the "?" 1055), centred in the 46 x 52 box; always visible, enabled only when available ("Build panel building buttons") |
+| 0x4A1DD0 | widget frame: 9-slice over the box, normal / pressed (+0x18 or +0x1C held counters) / hovered (+0xC) tables; with the blend flag when not enabled, which leaves no visible frame ("Build panel building buttons") |
 | 0x44C650 / 0x44CA80 | `open_panel` / builds a panel's live widgets (0x71 bytes, pool 0x68452C) from its 66-byte definitions - "Side panel" |
 | 0x44B130 / 0x44AC00 | GUI input (update callbacks, hit test, hover, auto-repeat clicks) / GUI draw - "Side panel" |
 | 0x4A1F50 / 0x4A1DD0 | 9-slice frame drawer (tables 0x5CA950-0x5CAE78) / frame picker: pressed, hovered, normal - "Side panel" |

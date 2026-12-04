@@ -105,7 +105,7 @@ people, also `catalog::PEOPLE_ICON`), 682 the Magical Shield's icon, 346-349 the
 pop3-rev-analysis.md "Side panel"], 408-419 colour
 variants of the shield's closed fist, but 411-413 and 415 the bloodlust's skull,
 1028-1083 spell and building glyphs (1028-1036 the Build panel's building pictures, dark carved, 1037-1045 the same
-all gold (a discoverable building, under the "?") and 1046-1054 bright white and gold (hovered), pop3-rev-analysis.md
+all gold (a discoverable building, under the "?") and 1046-1054 white (pressed), pop3-rev-analysis.md
 "Build panel building buttons", 1055 the "?" of something to discover (1056 the same, smaller),
 1057-1074 white spell icons, used by the discovery cinematic and the reward icons, not the panel [exe]: Armageddon 1057, models 2-17 in order from 1058 (Blast; Angel
 of Death 1069), Teleport 1074; 1075-1083 white building icons, the building type table's own, drawn only as the reward icon over a

@@ -181,9 +181,10 @@ Draws the player's `game_core::build_book::BuildBook` from the map (`player_buil
 the level's own; generated maps and sandboxes: every kind). A 2 x 5 grid as the original's panel (`LAYOUT`): hut,
 drum tower; warrior hut, temple (preachers); spy hut, firewarrior hut; boat hut, airship hut; camp fire, an empty
 cell. A tile is the building's picture (pop3-rev-analysis.md "Build panel building buttons"; `hfx0-0.dat`,
-untinted, in the cursor's order `virtual_cursor::plan_sprite`, not the panel's: checked by eye): the dark carved
-1028-1036 when available, the bright 1046-1054 while hovered or pressed; the "?" (1055) alone for plans to discover, inert (no hover
-light, no description, no click); its name (or "?") without the original files; an empty slot for hidden ones; hover
+untinted, in the cursor's order `virtual_cursor::plan_sprite`, as the original's buttons store them: the temple's
+is 1032, the firewarrior's 1031): the dark carved 1028-1036 when available, the bright 1046-1054 while hovered or
+pressed (the original: only while pressed); the "?" (1055) alone for plans to discover, inert (no hover light,
+no description, no click); its name (or "?") without the original files; an empty slot for hidden ones; hover
 describes it. With the original files, the original panel's own page instead ("Original panel"). Right click on a tile flies the camera to the player's
 next built building of that kind (or camp fire), one after the other at each click (`own_places`, `next_step`).
 Shift + left click with people selected sends them in (`GameMap::send_into`, huts-and-training.md): into the

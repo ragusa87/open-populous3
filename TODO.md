@@ -661,10 +661,11 @@ vertical, drag 2) apply to `physics::step` directly, no conversion needed.** Ord
 - [ ] Building debris (client `explosion.rs`, pop3-rev-analysis.md "Flying faces (the partial explosion)"): a piece is gone the moment it lands (done); left: its dust puff and sound 0x13 there (a splash in water).
 - [x] Construction and damage look for original objects (pop3-rev-analysis.md "Drawing a building by stage"): each face drawn by its stage byte (`Face::at_stage`, `staged_object_mesh`), the frame in tile 250; the generated kit keeps its own frame (decided).
 - [ ] Construction, see [buildings.md#construction-planned](docs/specs/buildings.md): only hut (size 1), drum tower, training huts, boat/airship huts; never the reincarnation site, prison, vault, totems.
-- [ ] Build tab: discoveries unlocking "?". Icons done (`hud/build.rs`), indexed in the cursor's order: the
-  pictures themselves follow it, not the panel order pop3-rev-analysis.md "Build panel building buttons" gives
-  (spec session: recheck how the record's k is read); the "?" drawn alone, not over the gold 1037+k. Left: the
-  blinking sparkle (sprite 350) of availability 3, once its meaning is known.
+- [ ] Build tab: discoveries unlocking "?". Icons done (`hud/build.rs`), indexed in the cursor's order, which is
+  right: the original stores each button's own sprite id, in that order (temple 1032, firewarrior 1031), so k is
+  not the slot index and must not be shifted (pop3-rev-analysis.md "Build panel building buttons"). The "?" drawn
+  alone, not over the gold 1037+k. Left: the blinking sparkle (sprite 350) of availability 3, once its meaning is
+  known.
 - [ ] Blueprint: tune `STEEP_SPREAD`; check the door side of the other kinds against the original objects.
 - [ ] Construction pace: **the overall shape is now known and is NOT a per-worker timer** (pop3-rev-analysis.md "Building construction and wear"): the original drives the building's 0-4 visual stage directly from a wood-stock counter against a per-type total cost (300/900/1100/800/200/500/1100 wood by kind, exe-confirmed) via `stage = clamp((stock*4-1)/(cost-1), 0, 3)`, not a fixed jump-then-build animation length. The assigned-brave wood-fetch throttle is now concrete too: at most half of a site's currently-assigned braves (rounded down, minimum one), minus however many are already out fetching, are ever recruited to fetch wood at once, clamped to how much is still needed - a separate "plan" controller per site (not the enforcement point for "each kind has only a maximum", which is elsewhere), and not on a recurring 16-tick cycle (that rhythm belongs to a different function, the huts' growth-check cadence, not this controller - see "Huts: breeding and growth"). Our own `work.rs` throttle ("at most needed - delivered braves are out at once") is a different rule than this and could be brought in line with it, not yet done. Still open: `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP` as literal per-worker durations likely don't correspond to anything in the original at all; how a dropped wood pile next to a site actually becomes stock progress (the final delivery hop) was not resolved and needs a live memory check, not further static search. Whether braves gather and watch first before flattening is untouched by this pass, still open.
 - [ ] Walls: replan only walkers whose route crosses a changed wall (every walker replans today); a boat hut's jetty side stays open to boats, to check with vehicles.
@@ -1918,7 +1919,8 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   is done (flat map centred on the camera focus, turning with its yaw, 107 cells across, land colour table, fog,
   click and drag). Left: a window on our own panel; the per-pixel base image of the original (ours: one colour per
   cell); the click's measured 2 x 0.83 scale (ours: the point under the pointer); its sound 0xDE;
-  dots by cell: persons 2x2 and buildings 2x2 in tribe colours, wildmen 1 px, the shaman a ringed disc,
+  the marks (none drawn yet: ours shows terrain only; placement and sizes in the analysis): persons 2x2 and
+  buildings 2x2 in tribe colours, wildmen 1 px, the shaman a ringed disc,
   blinking crossed swords (hfx 59) at each fight, nothing for vehicles, trees or effects; a player-colour circle
   and a white north needle at the centre; left click jumps the camera there (yaw kept), holding drags; right click
   opens the planet view; not clickable while the planet view is open. Then units.md's spy note (real colour on the
