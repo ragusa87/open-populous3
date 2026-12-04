@@ -230,7 +230,7 @@ fn spawn_original(commands: &mut Commands, root: Entity, text: String, buttons: 
     let frame = Framed::new(320, 120, BOX_FRAME, BOX_FRAME, BOX_FRAME);
     let inner = Node { flex_direction: FlexDirection::Column, padding: UiRect::all(ux(pad)), row_gap: uy(2.0 * pad), ..default() };
     commands.entity(root).with_children(|r| {
-        r.spawn((DialogBox, Node { max_width: ux(400.0), min_width: ux(160.0), ..default() }, frame, stretched(Handle::default()), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)), UiTransform::default()))
+        r.spawn((DialogBox, Node { max_width: ux(400.0), min_width: ux(160.0), ..default() }, frame, stretched(Handle::default()), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.78)), UiTransform::default()))
             .with_children(|b| {
                 b.spawn(inner).with_children(|b| {
                     b.spawn((DialogText, Lines(ah), Text::new(text), TextFont { font_size: FontSize::Px(ah), ..default() }, TextColor(PALE_YELLOW), Pickable::IGNORE));
