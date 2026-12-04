@@ -691,7 +691,10 @@ confirmed as task 24").
   `DELAY_MAIN_DRUM_TOWER` was called (lifted by `BUILD_MAIN_DRUM_TOWER`).
 - `BUILD_DRUM_TOWER x z` places a tower plan. `BUILD_AT x z model ?` places any plan; the last parameter may be
   the facing.
-- `PUT_PERSON_IN_DT model x z` puts a follower of that model in the tower at x z.
+- `PUT_PERSON_IN_DT model x z` puts a follower of that model in the tower at x z. **Implemented**
+  (`GameMap::put_person_in_tower`): one idle follower of the script's tribe, the nearest, walks into its built drum
+  tower within 2 cells of the point [guess], while it has room. The tutorial calls it every 16 turns for red's
+  preacher.
 - `SET_BUILDING_DIRECTION d` sets the facing of new buildings, random otherwise (?).
 - `IS_BUILDING_NEAR model x z team radius $v` and `IS_PRISON_ON_LEVEL $v`.
 - `PARTIAL_BUILDING_COUNT`: the `INT_x_BUILDING_*` counts then include unfinished and damaged buildings. Ours: for
@@ -797,7 +800,8 @@ confirmed as task 24").
     `camera::sync_world_view`). `COUNT_BLUE_SHAPES` counts blue's plans not built yet (a blueprint or under
     construction) [guess: what the original counts as a shape is not traced]; the tutorial waits on it after
     asking for a hut. `MOVE_SHAMAN_TO_MARKER`, `SEND_BLUE_PEOPLE_TO_MARKER` and `DESELECT_ALL_BLUE_PEOPLE`
-    act on the human's units.
+    act on the human's units. `MOVE_SHAMAN_TO_MARKER` is implemented: blue's shaman gets a plain move order to the
+    marker.
 
 ### Worked example: level 1's opening flyby (cpscr010, red) [files]
 Decoded word-for-word (own decoder built from the grammar/token tables above, not checked in anywhere - see the

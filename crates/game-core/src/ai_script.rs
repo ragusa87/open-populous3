@@ -550,6 +550,23 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "MOVE_SHAMAN_TO_MARKER" => {
+                if let Some(Arg::Field(marker)) = call.args.first()
+                    && let Some((x, z)) = self.map.marker_pos(field_i32(*marker))
+                    && let Some(shaman) = self.map.shaman_of(TribeId::Blue).map(|u| u.id)
+                {
+                    self.map.apply(&crate::command::Command::OrderUnit { player: TribeId::Blue, unit: shaman, order: crate::unit::Order::MoveTo { x, z } });
+                }
+                None
+            }
+            "PUT_PERSON_IN_DT" => {
+                if let [Arg::Field(model), Arg::Field(x), Arg::Field(z)] = call.args[..]
+                    && let Some(kind) = unit_kind_from_model(model)
+                {
+                    self.map.put_person_in_tower(self.owner, kind, field_pos(x, z));
+                }
+                None
+            }
             "SET_AUTO_BUILD" | "SET_AUTO_HOUSE" => {
                 // Blue's, the human's [guess: no meaning in the wiki; the tutorial turns both off at its start and
                 // auto-build on once the player's hut plan has stood unworked a while].
@@ -786,7 +803,40 @@ fn building_kind_from_model(model: pop3_ai_script::field::Field) -> Option<Build
     })
 }
 
+/// How far from `PUT_PERSON_IN_DT`'s point its drum tower may stand, in cells [guess].
+const TOWER_SEARCH_CELLS: i64 = 2;
+
 impl GameMap {
+    /// `PUT_PERSON_IN_DT`: one of `owner`'s idle `kind` out in the open, the nearest, walks into its built drum
+    /// tower at `at` while it has room (people inside and on their way counted).
+    pub(crate) fn put_person_in_tower(&mut self, owner: TribeId, kind: UnitKind, at: (u16, u16)) {
+        use crate::building::Stage;
+        let reach = TOWER_SEARCH_CELLS * pop3_format::WORLD_UNITS_PER_CELL as i64;
+        let Some(tower) = self
+            .buildings
+            .iter()
+            .filter(|b| b.owner == owner && b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built)
+            .filter(|b| crate::map::torus_dist2(at, (b.x, b.z)) <= reach * reach)
+            .min_by_key(|b| crate::map::torus_dist2(at, (b.x, b.z)))
+        else {
+            return;
+        };
+        let (id, site) = (tower.id, (tower.x, tower.z));
+        let coming = self.units.iter().filter(|u| u.heading_into() == Some(id)).count();
+        if self.people_inside(id) + coming >= tower.kind.capacity() as usize {
+            return;
+        }
+        let person = self
+            .units
+            .iter()
+            .filter(|u| u.owner == owner && u.kind == kind && u.is_alive() && u.in_the_open() && !u.busy())
+            .min_by_key(|u| crate::map::torus_dist2(site, (u.x, u.z)))
+            .map(|u| u.id);
+        if let Some(unit) = person {
+            self.apply(&crate::command::Command::OrderUnit { player: owner, unit, order: crate::unit::Order::Enter { site } });
+        }
+    }
+
     /// Runs every computer tribe's own script for the current turn (`self.now`). Called once at
     /// `load_original` time while `self.now` is still `Tick::ZERO` ("turn 0", a script's setup block),
     /// then once per later `tick()` (the `ELSE { EVERY ... }` branch) — the same function either way,
@@ -1784,6 +1834,36 @@ mod tests {
         map.tribe_scripts[0].script = Script { version: 12, block: Block(vec![call("SET_AUTO_BUILD", true)]) };
         map.tend_ai_scripts();
         assert_eq!((map.auto_work[0], map.auto_housing[0]), (true, false));
+    }
+
+    #[test]
+    fn move_shaman_to_marker_walks_blues_shaman_there() {
+        let call = Call { id: CommandId::from_name("MOVE_SHAMAN_TO_MARKER").unwrap(), args: vec![Arg::Field(Field::Const(3))] };
+        let mut map = map_with_markers(TribeId::Red, &[(3, (30, 20))]);
+        let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, (20 * 512, 20 * 512)).id;
+        map.tribe_scripts = vec![TribeScript { owner: TribeId::Red, script: Script { version: 12, block: Block(vec![Stmt::Do(call)]) }, interp: Interpreter::new() }];
+        map.tend_ai_scripts();
+        for _ in 0..400 {
+            map.tick();
+        }
+        let u = map.unit(shaman).unwrap();
+        assert_eq!(u.cell(), (30, 20), "walked to the marker's cell");
+    }
+
+    #[test]
+    fn put_person_in_dt_sends_one_follower_of_that_kind_into_the_tower_at_the_point() {
+        use crate::building::Building;
+        let mut map = flat_map(TribeId::Red);
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        let tower = map.add_building(Building::new(BuildingKind::DrumTower, TribeId::Red, 20 * 512, 20 * 512, 0));
+        let preacher = map.spawn(TribeId::Red, UnitKind::Preacher, (24 * 512, 20 * 512)).id;
+        let other = map.spawn(TribeId::Red, UnitKind::Preacher, (28 * 512, 20 * 512)).id;
+        map.spawn(TribeId::Red, UnitKind::Brave, (21 * 512, 20 * 512));
+        map.put_person_in_tower(TribeId::Red, UnitKind::Preacher, (20 * 512, 20 * 512));
+        assert_eq!(map.unit(preacher).unwrap().heading_into(), Some(tower), "the nearest preacher goes");
+        assert_eq!(map.unit(other).unwrap().heading_into(), None, "one per call");
+        map.put_person_in_tower(TribeId::Red, UnitKind::Preacher, (30 * 512, 30 * 512));
+        assert_eq!(map.unit(other).unwrap().heading_into(), None, "no tower near that point");
     }
 }
 
