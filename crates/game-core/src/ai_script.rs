@@ -409,6 +409,62 @@ impl Env for ScriptEnv<'_> {
                     Some(0)
                 }
             }
+            "CREATE_MSG_NARRATIVE" | "CREATE_MSG_OBJECTIVE" | "CREATE_MSG_INFORMATION" | "CREATE_MSG_INFORMATION_ZOOM" => {
+                use crate::message::{MessageKind, MessageText, MessageZoom};
+                let kind = match name {
+                    "CREATE_MSG_NARRATIVE" => MessageKind::Narrative,
+                    "CREATE_MSG_OBJECTIVE" => MessageKind::Objective,
+                    _ => MessageKind::Information,
+                };
+                let Some(Arg::Field(n)) = call.args.first() else { return None };
+                let now = self.map.now;
+                self.map.messages.add(kind, Some(MessageText::Script(field_i32(*n).clamp(0, u16::MAX as i32) as u16)), now);
+                if let [_, Arg::Field(x), Arg::Field(z), Arg::Field(angle)] = call.args[..] {
+                    let zoom = MessageZoom { at: field_pos(x, z), angle: field_i32(angle).rem_euclid(2048) as u16 };
+                    self.map.messages.last_mut().expect("just added").zoom = Some(zoom);
+                }
+                None
+            }
+            "SET_MSG_ZOOM" => {
+                if let [Arg::Field(x), Arg::Field(z), Arg::Field(angle)] = call.args[..]
+                    && let Some(m) = self.map.messages.last_mut()
+                {
+                    m.zoom = Some(crate::message::MessageZoom { at: field_pos(x, z), angle: field_i32(angle).rem_euclid(2048) as u16 });
+                }
+                None
+            }
+            "SET_MSG_TIMEOUT" => {
+                if let Some(Arg::Field(turns)) = call.args.first() {
+                    self.map.messages.set_timeout(field_i32(*turns).max(0) as u32);
+                }
+                None
+            }
+            "SET_MSG_DELETE_ON_OK" => {
+                if let Some(m) = self.map.messages.last_mut() {
+                    m.delete_on_ok = true;
+                }
+                None
+            }
+            "SET_MSG_OK_SAVE_EXIT_DLG" => {
+                if let Some(m) = self.map.messages.last_mut() {
+                    m.ok_save_exit = true;
+                }
+                None
+            }
+            "SET_MSG_AUTO_OPEN_DLG" => {
+                self.map.messages.set_auto_open();
+                None
+            }
+            "CLEAR_ALL_MSG" => {
+                self.map.messages.clear();
+                None
+            }
+            "OPEN_DIALOG" => {
+                if let Some(Arg::Field(n)) = call.args.first() {
+                    self.map.messages.open_plain(crate::message::MessageText::Script(field_i32(*n).clamp(0, u16::MAX as i32) as u16));
+                }
+                None
+            }
             _ => None, // Every other DO command: not implemented yet, left as a no-op on purpose.
         }
     }
@@ -978,6 +1034,51 @@ mod tests {
         let mut map = map_with_ai_and_script(TribeId::Red, script);
         map.tend_ai_scripts();
         assert_eq!(map.outcome.map(|o| o.winner), Some(Some(TribeId::Red)));
+    }
+
+    fn script_of(calls: Vec<Call>) -> Script {
+        Script { version: 12, block: Block(calls.into_iter().map(Stmt::Do).collect()) }
+    }
+
+    fn call(name: &str, args: Vec<Arg>) -> Call {
+        Call { id: CommandId::from_name(name).unwrap(), args }
+    }
+
+    #[test]
+    fn a_scripted_information_message_auto_opens_deletes_on_ok_and_holds_the_turn() {
+        use crate::message::{Buttons, Dialog, MessageKind, MessageText};
+        let script = script_of(vec![
+            call("CREATE_MSG_INFORMATION", vec![Arg::Field(Field::Const(78))]),
+            call("SET_MSG_AUTO_OPEN_DLG", vec![]),
+            call("SET_MSG_DELETE_ON_OK", vec![]),
+        ]);
+        let mut map = map_with_ai_and_script(TribeId::Red, script);
+        map.tend_ai_scripts();
+        let m = &map.messages.list()[0];
+        assert_eq!((m.kind, m.text, m.buttons()), (MessageKind::Information, Some(MessageText::Script(78)), Buttons::Ok));
+        assert_eq!(map.messages.dialog(), Some(Dialog::Message(m.id)));
+        assert!(map.messages.holds_turn());
+        map.apply(&crate::command::Command::CloseMessage { player: TribeId::Blue, delete: false });
+        assert!(map.messages.list().is_empty() && !map.messages.holds_turn());
+    }
+
+    #[test]
+    fn zoom_timeout_and_clear_act_on_the_last_message() {
+        use crate::message::MessageZoom;
+        let script = script_of(vec![
+            call("CREATE_MSG_INFORMATION_ZOOM", vec![Arg::Field(Field::Const(38)), Arg::Field(Field::Const(10)), Arg::Field(Field::Const(20)), Arg::Field(Field::Const(2100))]),
+            call("SET_MSG_TIMEOUT", vec![Arg::Field(Field::Const(3))]),
+        ]);
+        let mut map = map_with_ai_and_script(TribeId::Red, script);
+        map.tend_ai_scripts();
+        let cell = pop3_format::WORLD_UNITS_PER_CELL as u16;
+        assert_eq!(map.messages.list()[0].zoom, Some(MessageZoom { at: (10 * cell, 20 * cell), angle: 52 }));
+        assert_eq!(map.messages.list()[0].expiry.map(|c| c.total().get()), Some(3));
+        let clear = script_of(vec![call("CLEAR_ALL_MSG", vec![])]);
+        let mut env_map = map_with_ai_and_script(TribeId::Red, clear);
+        env_map.messages = map.messages.clone();
+        env_map.tend_ai_scripts();
+        assert!(env_map.messages.list().is_empty());
     }
 
     #[test]
