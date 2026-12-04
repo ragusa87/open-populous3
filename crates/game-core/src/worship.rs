@@ -86,6 +86,18 @@ impl GameMap {
         }
     }
 
+    /// `GET_HEAD_TRIGGER_COUNT` (ai-scripts.md): the gifts the trigger at world point `at` has left - a totem on its
+    /// cell (`NumOccurences` less those given), else a vault there (1 until it granted) - 0 for none or one gone.
+    /// [ours: "left" rather than "given" read from level 1's script, which tells of the vault's discovery on `< 1`]
+    pub fn head_triggers_left(&self, at: (u16, u16)) -> i32 {
+        let cell = |p: (u16, u16)| (p.0 / 512, p.1 / 512);
+        if let Some(t) = self.totems.iter().find(|t| cell((t.x, t.z)) == cell(at)) {
+            return t.occurrences.saturating_sub(t.given) as i32;
+        }
+        let vault = self.buildings.iter().find_map(|b| b.vault.filter(|_| b.covers(at, 0)));
+        vault.map_or(0, |v| matches!(v.phase, crate::vault::VaultPhase::Praying { .. }) as i32)
+    }
+
     /// Each tick, each totem: its queue keeps the units praying at it in the order they started; on
     /// `gauge::RHYTHM`'s ticks each tribe's gauge fills with its first `prayers` of them on the soft
     /// curve, drains linearly without any; full, the tribe gets the gifts, its gauge starts again, and
@@ -457,6 +469,21 @@ mod tests {
             _ => None,
         });
         assert_eq!(bridge, Some((crate::tribes::Owner::Tribe(TribeId::Blue), from, to)));
+    }
+
+    #[test]
+    fn head_trigger_count_is_the_gifts_left_at_a_totem_or_vault() {
+        let (mut map, vault, _) = sandbox();
+        let k = totem_of(&map, 1, false);
+        map.totems[k].occurrences = 4;
+        map.totems[k].given = 1;
+        let at = (map.totems[k].x, map.totems[k].z);
+        assert_eq!(map.head_triggers_left(at), 3);
+        let door = (map.buildings[vault].x, map.buildings[vault].z);
+        assert_eq!(map.head_triggers_left(door), 1, "a vault not granted yet");
+        map.buildings[vault].vault.as_mut().unwrap().phase = VaultPhase::Spent;
+        assert_eq!(map.head_triggers_left(door), 0);
+        assert_eq!(map.head_triggers_left((door.0.wrapping_add(20_000), door.1)), 0, "nothing there");
     }
 
     #[test]

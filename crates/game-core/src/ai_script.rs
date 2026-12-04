@@ -103,6 +103,48 @@ fn kill_count(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> {
     Some(map.kills[killer.as_usize()][victim.as_usize()] as i32)
 }
 
+/// The tribe an `INT_<c>_BUILDING_*` / `INT_<c>_PERSON_*` block names: 0 this player, then blue, red, yellow,
+/// green (ai-scripts.md "Internal variables").
+fn counted_tribe(block: u16, owner: TribeId) -> Option<TribeId> {
+    if block == 0 { Some(owner) } else { TribeId::from_u8(block as u8 - 1) }
+}
+
+/// `INT_<c>_BUILDING_<type>` (1066..1145, 16 types per tribe block): the tribe's buildings of that type, built
+/// ones only unless a `PARTIAL_BUILDING_COUNT` came just before (it lasts one read [guess: every script reads
+/// after its own]). The current object-editor slot and the second boat/airship huts count 0.
+fn building_count(map: &GameMap, owner: TribeId, var: InternalVar, partial: &std::cell::Cell<bool>) -> Option<i32> {
+    use crate::building::Stage;
+    let i = var.0.checked_sub(1066).filter(|i| *i < 80)?;
+    let tribe = counted_tribe(i / 16, owner)?;
+    let kind = match i % 16 {
+        0 => BuildingKind::Hut { size: 1 },
+        1 => BuildingKind::Hut { size: 2 },
+        2 => BuildingKind::Hut { size: 3 },
+        3 => BuildingKind::DrumTower,
+        4 => BuildingKind::Temple,
+        5 => BuildingKind::SpyTraining,
+        6 => BuildingKind::WarriorTraining,
+        7 => BuildingKind::FirewarriorTraining,
+        8 => BuildingKind::Reconversion,
+        9 => BuildingKind::WallPiece,
+        10 => BuildingKind::Gate,
+        12 => BuildingKind::BoatHut,
+        14 => BuildingKind::AirshipHut,
+        _ => return Some(0),
+    };
+    let partial = partial.replace(false);
+    Some(map.buildings.iter().filter(|b| b.owner == tribe && b.kind == kind && (partial || b.stage() == Stage::Built)).count() as i32)
+}
+
+/// `INT_<c>_PERSON_<type>` (1146..1175, 6 types per tribe block: brave, warrior, preacher, spy, firewarrior,
+/// shaman): the tribe's living people of that kind.
+fn person_count(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> {
+    let i = var.0.checked_sub(1146).filter(|i| *i < 30)?;
+    let tribe = counted_tribe(i / 6, owner)?;
+    let kind = [UnitKind::Brave, UnitKind::Warrior, UnitKind::Preacher, UnitKind::Spy, UnitKind::Firewarrior, UnitKind::Shaman][(i % 6) as usize];
+    Some(map.units.iter().filter(|u| u.owner == tribe && u.kind == kind && u.is_alive() && !u.statuses.ghost).count() as i32)
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct TribeScript {
     pub owner: TribeId,
@@ -145,6 +187,8 @@ pub(crate) fn load_tribe_scripts(dat: &Path, ai_scripts: [u8; TRIBES]) -> Vec<Tr
 struct ScriptEnv<'a> {
     map: &'a mut GameMap,
     owner: TribeId,
+    /// `PARTIAL_BUILDING_COUNT` given: the next building count read takes unfinished and damaged ones in.
+    partial: std::cell::Cell<bool>,
 }
 
 impl Env for ScriptEnv<'_> {
@@ -156,6 +200,10 @@ impl Env for ScriptEnv<'_> {
         } else if let Some(n) = color_headcount(self.map, var) {
             n
         } else if let Some(n) = kill_count(self.map, self.owner, var) {
+            n
+        } else if let Some(n) = building_count(self.map, self.owner, var, &self.partial) {
+            n
+        } else if let Some(n) = person_count(self.map, self.owner, var) {
             n
         } else if var.is_attribute() {
             self.map.ai_attr(self.owner, var)
@@ -432,6 +480,17 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "PARTIAL_BUILDING_COUNT" => {
+                self.partial.set(true);
+                None
+            }
+            "GET_HEAD_TRIGGER_COUNT" => {
+                if let [Arg::Field(x), Arg::Field(z), ..] = call.args[..] {
+                    Some(self.map.head_triggers_left(script_point(x, z)))
+                } else {
+                    Some(0)
+                }
+            }
             "AUTO_MESSAGES" => {
                 if let Some(Arg::OnOff(on)) = call.args.first() {
                     self.map.messages.script_off = !*on;
@@ -515,11 +574,16 @@ fn message_text(n: pop3_ai_script::field::Field) -> crate::message::MessageText 
     crate::message::MessageText::Script(field_i32(n).clamp(0, u16::MAX as i32) as u16)
 }
 
-/// A message's zoom: the centre of the cell holding script point `x z` (rounded down to even, + 1, x 256 world
-/// units), the angle as given (pop3-rev-analysis.md "Messages: icons and the message dialog").
-fn message_zoom(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field, angle: pop3_ai_script::field::Field) -> crate::message::MessageZoom {
+/// A script point `x z` as the original reads it for messages and heads: the centre of its cell, rounded down to
+/// even, + 1, x 256 world units (pop3-rev-analysis.md "Messages: icons and the message dialog").
+fn script_point(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field) -> (u16, u16) {
     let centre = |v: pop3_ai_script::field::Field| (((field_i32(v) & !1) + 1) * 256).clamp(0, u16::MAX as i32) as u16;
-    crate::message::MessageZoom { at: (centre(x), centre(z)), angle: field_i32(angle).rem_euclid(2048) as u16 }
+    (centre(x), centre(z))
+}
+
+/// A message's zoom: `script_point`, the angle as given.
+fn message_zoom(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field, angle: pop3_ai_script::field::Field) -> crate::message::MessageZoom {
+    crate::message::MessageZoom { at: script_point(x, z), angle: field_i32(angle).rem_euclid(2048) as u16 }
 }
 
 /// `x z` fields are map cells 0..255 (ai-scripts.md "Shared conventions"), converted to world units
@@ -630,7 +694,7 @@ impl GameMap {
         let mut tribe_scripts = std::mem::take(&mut self.tribe_scripts);
         let turn = self.now.to_wire();
         for ts in tribe_scripts.iter_mut() {
-            let mut env = ScriptEnv { map: self, owner: ts.owner };
+            let mut env = ScriptEnv { map: self, owner: ts.owner, partial: std::cell::Cell::new(false) };
             ts.interp.run_turn(turn, ts.owner.as_u8() as u32, &ts.script, &mut env);
         }
         self.tribe_scripts = tribe_scripts;
@@ -1115,6 +1179,29 @@ mod tests {
         env_map.messages = map.messages.clone();
         env_map.tend_ai_scripts();
         assert!(env_map.messages.list().is_empty());
+    }
+
+    #[test]
+    fn building_and_person_counts_read_the_map_and_partial_lasts_one_read() {
+        use crate::building::Building;
+        use pop3_ai_script::interp::Env;
+        let mut map = map_with_ai_and_script(TribeId::Red, script_of(vec![]));
+        map.buildings.push(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 1024, 1024, 0));
+        map.buildings.push(Building::site(BuildingKind::Hut { size: 1 }, TribeId::Blue, 4096, 4096, 0));
+        map.buildings.push(Building::new(BuildingKind::WarriorTraining, TribeId::Red, 8192, 8192, 0));
+        let count = |map: &GameMap, kind| map.units.iter().filter(|u| u.owner == TribeId::Red && u.kind == kind && u.is_alive()).count() as i32;
+        map.spawn(TribeId::Red, UnitKind::Warrior, (2048, 2048));
+        let (warriors, shamans) = (count(&map, UnitKind::Warrior), count(&map, UnitKind::Shaman));
+        let mut env = ScriptEnv { map: &mut map, owner: TribeId::Red, partial: std::cell::Cell::new(false) };
+        assert_eq!(env.int_var(InternalVar(1082)), 1, "INT_B_BUILDING_SMALL_HUT: built only");
+        env.do_call(&call("PARTIAL_BUILDING_COUNT", vec![]));
+        assert_eq!(env.int_var(InternalVar(1082)), 2, "with the site");
+        assert_eq!(env.int_var(InternalVar(1082)), 1, "for one read");
+        assert_eq!(env.int_var(InternalVar(1072)), 1, "INT_M_BUILDING_WARRIOR_TRAIN: the script's own tribe");
+        assert_eq!(env.int_var(InternalVar(1088)), 0, "INT_B_BUILDING_WARRIOR_TRAIN");
+        assert_eq!(env.int_var(InternalVar(1147)), warriors, "INT_M_PERSON_WARRIOR");
+        assert_eq!(env.int_var(InternalVar(1151)), shamans, "INT_M_PERSON_SHAMAN");
+        assert_eq!(env.int_var(InternalVar(1170)), 0, "INT_G_PERSON_WARRIOR");
     }
 
     #[test]
