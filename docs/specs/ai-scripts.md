@@ -565,8 +565,12 @@ Other ON/OFF switches:
     confirmed to be the same underlying check either way. The per-colour headcounts (`INT_BLUE_PEOPLE` etc.,
     used by `cpscr010`'s own threshold below) are backed too (`ScriptEnv::color_headcount`).
 - `FLYBY_ALLOW_INTERRUPT`: the player can skip flybys.
-- No meaning in the wiki: `SET_BUCKET_USAGE`, `SET_AUTO_BUILD`, `SET_AUTO_HOUSE`, `AUTO_MESSAGES`,
-  `EXTRA_WOOD_COLLECTION` and `TURN_PUSH`.
+- No meaning in the wiki: `SET_BUCKET_USAGE`, `SET_AUTO_BUILD`, `SET_AUTO_HOUSE`, `EXTRA_WOOD_COLLECTION` and
+  `TURN_PUSH`.
+- `AUTO_MESSAGES OFF` turns the script's messages off (traced in the exe): every later `CREATE_MSG_*`,
+  `OPEN_DIALOG`, `DISABLE_USER_INPUTS` and `ENABLE_USER_INPUTS` does nothing until `AUTO_MESSAGES ON` or the next
+  level. cpscr058 and cpscr059 use it right after their last message. pop3-rev-analysis.md "Messages: icons and the
+  message dialog".
 
 ### Attacks and spells
 - `ATTACK team num target_type model damage spell1 spell2 spell3 attack_type bring_back m1 m2 m3`. Requires
@@ -713,6 +717,9 @@ confirmed as task 24").
     `CREATE_MSG_NARRATIVE idx` (the book tag) and `CREATE_MSG_OBJECTIVE idx` add one; at most 32, one narrative
     and one objective at a time (a new one replaces the old). Rules, kinds and the dialog: pop3-rev-analysis.md
     "Messages: icons and the message dialog".
+  - `idx` is not a text number: it indexes a fixed table of 156 text numbers in the original (cpscr010's
+    `CREATE_MSG_INFORMATION 78` is text 611). The table:
+    pop3-rev-analysis.md "Messages: icons and the message dialog". The shipped levels use 0..150.
   - `CREATE_MSG_INFORMATION_ZOOM idx x z angle` also zooms the camera while the message is open.
   - `OPEN_DIALOG idx` shows a message without queueing it.
   - The `SET_MSG_*` commands change the last message queued: `AUTO_OPEN_DLG` opens it and pauses,
@@ -720,11 +727,10 @@ confirmed as task 24").
     `OK_SAVE_EXIT_DLG` gives the dialog OK / Save / Exit buttons; the `RMB`/`LMB` variants change what clicks on
     the icon do (unused by the shipped levels). `CLEAR_ALL_MSG` empties the queue. While a dialog is open the
     game turn does not run (the level and its timers stop until OK).
-  - **Not implemented at all**: no in-game message/tag queue exists yet in `game-client` or `game-core`, so
-    every `CREATE_MSG_*`/`OPEN_DIALOG`/`SET_MSG_*` command falls through `ScriptEnv::do_call`'s catch-all no-op
-    (e.g. cpscr021, level 7's red/yellow, queues 3 information messages this way: a one-shot narrative at setup,
-    one gated on the human casting Erosion, one gated on a stone head firing). Not previously tracked in
-    TODO.md.
+  - Ours: `game_core::message::Messages` on `GameMap`, filled by `ai_script.rs`; the text through
+    `pop3_format::language::script_message_text` (the client's `MessageBook`); an open dialog holds the turn
+    (`Messages::holds_turn`, the client runs no tick and applies only `Command::CloseMessage`). Not yet:
+    `SET_MSG_DELETE_ON_RMB_ZOOM`, `_CREATE_RETURN_MSG_ON_RMB_ZOOM`, `_OPEN_DLG_ON_RMB_DELETE`, `SET_MSG_ID`.
 - Camera:
   - `ZOOM_TO x z angle`, `TRACK_TO_MARKER m`, `TRACK_SHAMAN_TO_ANGLE a`.
   - `CAMERA_ROTATION speed` rotates until `STOP_CAMERA_ROTATION`.
@@ -1279,7 +1285,7 @@ end
     module doc comment and TODO.md "Computer players (AI)" for the current, actively-maintained list rather than
     this paragraph, which undersold it (`GIVE_UP_AND_SULK`'s force-success switch now joins that list too -
     see its own entry above). Every command NOT in that list still reaches `ScriptEnv::do_call` and
-    does nothing (guard groups, vehicles, messages/camera/tutorial UI, bucket spell weighting, several
+    does nothing (guard groups, vehicles, camera/tutorial UI, bucket spell weighting, several
     marker-based people orders - see the implementation-status notes added inline above). `int_var` backs
     `INT_GAME_TURN`, `INT_MY_NUM_PEOPLE` and every `INT_ATTR_*`;
     any other internal variable reads back as its own numeric token id, not 0.

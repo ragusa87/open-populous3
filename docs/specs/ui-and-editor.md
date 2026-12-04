@@ -230,18 +230,34 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
   wood, a door, a place to pray or a fire), or inside a building that is not a built hut. A unit walking on a plain
   move, or out of a hut, is idle.
 
-## Notifications (not yet implemented)
-Ours: nothing yet. The original, traced (pop3-rev-analysis.md "Messages: icons and the message dialog" and
-"Notifications"):
-- **Message icons**: a column just right of the side panel, stacking upwards from the bottom of the screen (oldest
-  at the bottom). A new icon falls in from the top of the screen under gravity and bounces on the one below (or
-  the screen bottom), harder for story messages than for alerts. Kinds: narrative (book), objective, information
-  ("i"), spell-cast, battle and worship alerts, return zoom; each with its tooltip, a timeout for alerts, at most
-  one narrative and one objective. Left click opens its text, right click zooms to its place, Shift + right click
-  deletes it (from the tooltips).
-- **Message dialog**: a framed text box near the top of the 3D view with OK (narrative), OK + Delete (information,
-  alerts) or OK + Save + Exit; it grows out of its icon, stops the game while open (single-player also pauses) and
-  shrinks back on OK. Story messages open it by themselves when their icon lands (`SET_MSG_AUTO_OPEN_DLG`).
+## Notifications
+The level's messages (pop3-rev-analysis.md "Messages: icons and the message dialog" and "Notifications").
+- **The list** (`game_core::message`, `GameMap::messages`): at most 32, oldest first; kinds narrative, objective,
+  information, spell-cast / battle / worship alerts, return zoom, each with its timeout (500 turns for alerts, 100
+  for return zoom), cap (1 narrative, 1 objective, 8 of each battle and worship alert) and bounce. Filled by the
+  level scripts (ai-scripts.md "Messages"); the game's own alerts are not made yet.
+- **Icons** (`messages/`): a column right of the panel, the oldest at the bottom of the screen, each newer one on
+  the one before, dropped from the top under the original's per-frame gravity and bounce (`stack.rs`, stepped 35
+  times a second, the frame rate it was measured at), sounds 0xE3 on a new icon and 0xE4 on a bounce. Left click
+  opens its text (OK if it is the open one), right click looks at its place, Shift + right click deletes it;
+  tooltips 954-960 with the original files.
+- **Dialog**: OK (narrative, or delete-on-OK), OK + Delete, or OK + Save + Exit; Return is OK, every button plays
+  0x6A. While it is open no game turn runs and input goes only to it (`Messages::holds_turn`: the client's
+  `run_ticks` applies only `Command::CloseMessage`, in single player; scripts never run in multiplayer). An
+  auto-open message opens at once in the simulation (the original: when its icon first lands) [ours]; the box
+  grows out of its icon in 0.2 s once the icon has landed. Save quick-saves and stays, Exit closes and opens the
+  pause menu. A zoom message's OK takes the camera back where it was.
+- **Texts** (`MessageBook::get_message`): a script's message number through the original's table into the
+  player's language file; without the original files, our own words ("Message n" for a script's).
+- **Original look**: each icon the small-button frame (1005, pressed 1014 while its dialog is open) with its kind's
+  picture (171, 175, 174, 176, 172, the letter "R"), sprite 177 near the right edge of one with a zoom; the dialog
+  the info-window frame (1450-1461: corners, then top 1454, bottom 1456, left 1458, right 1460, told apart by their
+  opaque sides [ours]) over a see-through dark fill, pale yellow text, the large gold buttons (821, 830 hovered,
+  839 pressed), centred in the 3D view, its top at 1/32 of its height. Font metrics are a guess (TODO.md).
+- **Ours**: rounded tiles in each kind's colour with a letter, a dot for a zoom; the dialog a dark card with the
+  kind's colour as its top edge and title, its first button in that colour.
+- `MESSAGE=kind[:n],...[,open]` sets messages up for `just shot` (kinds narrative, objective, information, spell,
+  battle, worship, return; `open`: the last one's dialog open).
 - **Alerts in the world**: a separate, already traced record draws a floating label at an event's position
   ("Notifications"); the enemy-spell and preaching triggers are still open there.
 - A separate **tower alert** (pop3-rev-analysis.md "Watchtower sentry scan and alarm"): a tower garrisoned by a

@@ -12,8 +12,9 @@
 //! population cap - the wiki's "everyone retreats to guard the shaman" claim stays unconfirmed and
 //! unmodelled), the timer trio and a handful of queries
 //! (`I_HAVE_ONE_SHOT`/`IS_SHAMAN_AVAILABLE_FOR_ATTACK`/`COUNT_ANGELS`/`IS_BUILDING_NEAR`/
-//! `GET_HEIGHT_AT_POS`/`COUNT_PEOPLE_IN_MARKER`/`IS_SHAMAN_IN_AREA`) have real
-//! behaviour; every other `DO` command (guard groups, vehicles, messages/camera/tutorial UI)
+//! `GET_HEIGHT_AT_POS`/`COUNT_PEOPLE_IN_MARKER`/`IS_SHAMAN_IN_AREA`) and the messages (`CREATE_MSG_*`,
+//! `SET_MSG_*`, `OPEN_DIALOG`, `CLEAR_ALL_MSG`, `AUTO_MESSAGES`: `crate::message`) have real
+//! behaviour; every other `DO` command (guard groups, vehicles, camera/tutorial UI)
 //! still reaches the bridge and is deliberately ignored (TODO.md "Computer players (AI)"). A query
 //! command returns its result instead (`Env::do_call`'s own `Option<i32>`): the interpreter writes it
 //! into the script's own `var_field` user variable, since `Env` owns no variable storage itself.

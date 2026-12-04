@@ -1240,7 +1240,7 @@ The single biggest remaining system, and the one that turns this from a sandbox/
   - `cpscr081`/`cpscr099`'s smaller layouts, if ever needed (no active level slot uses them).
   - the actual AI: a growing but still partial set of `DO` commands reach real behaviour through
     `game_core::ai_script::ScriptEnv::do_call` now (see the next two items); most still don't (markers,
-    guard groups, vehicles, messages/camera/tutorial UI).
+    guard groups, vehicles, camera/tutorial UI).
   - `Interpreter::resolve_call` now resolves every `Field` a `DO` call carries (including one nested
     in a `Team`/`TeamWild` argument) to a plain `Field::Const` before `do_call` ever sees it - a
     consumer's `Env` impl doesn't own the interpreter's user-variable storage, so it had no way to
@@ -1481,13 +1481,12 @@ The single biggest remaining system, and the one that turns this from a sandbox/
   script of level 7" session), found more unimplemented `DO`/query commands it actually uses that weren't yet
   tracked here individually.** All fall through `ScriptEnv::do_call`'s catch-all no-op (`ai_script.rs`); none
   found affects currently-passing tests, since nothing asserts on them:
-  - No in-game message/tag queue exists at all: `CREATE_MSG_NARRATIVE`/`CREATE_MSG_INFORMATION`/
-    `CREATE_MSG_INFORMATION_ZOOM`/`OPEN_DIALOG`/every `SET_MSG_*`/`CLEAR_ALL_MSG` (ai-scripts.md "Level events",
-    "Messages"). cpscr021 alone queues 3 information messages this way. Needs a client-side queue/tag UI plus a
-    `game-core` side (which message is "current", its delete-on-ok/timeout/auto-open flags) before any of these
-    can do anything. The original's rules are traced (pop3-rev-analysis.md "Messages: icons and the message
-    dialog"): each `SET_MSG_*` sets one flag on the last message, and an open dialog stops the game turn, so the
-    simulation side needs a "turns frozen while a message dialog is open" state, deterministic in replays.
+  - [x] Messages: `CREATE_MSG_NARRATIVE`/`_OBJECTIVE`/`_INFORMATION`/`_INFORMATION_ZOOM`, `OPEN_DIALOG`,
+    `SET_MSG_TIMEOUT`/`_DELETE_ON_OK`/`_AUTO_OPEN_DLG`/`_OK_SAVE_EXIT_DLG`/`_ZOOM`/`_RETURN_ON_OK`/
+    `_OPEN_DLG_ON_RMB_ZOOM`/`_ZOOM_ON_LMB_OPEN_DLG`, `CLEAR_ALL_MSG`, `AUTO_MESSAGES` (`game_core::message`,
+    `ai_script.rs`; ui-and-editor.md "Notifications"). Left: `SET_MSG_DELETE_ON_RMB_ZOOM`,
+    `_CREATE_RETURN_MSG_ON_RMB_ZOOM`, `_OPEN_DLG_ON_RMB_DELETE`, `SET_MSG_ID` (unused by the shipped levels, not
+    read in the original).
   - [x] User input lock: `DISABLE_USER_INPUTS`/`ENABLE_USER_INPUTS` (used by the tutorial and level 1's own
     opening flyby gate, ai-scripts.md "Worked example") - **implemented**. `GameMap::user_inputs_disabled`
     is a plain field `ai_script.rs`'s `do_call` sets/clears (same shape as `active_flyby`/
@@ -1938,18 +1937,17 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 
 ### UI and editor ([ui-and-editor.md](docs/specs/ui-and-editor.md))
 - [x] Follower picks as the original (pop3-rev-analysis.md "Followers panel icons"): nearest the camera, Ctrl + click 5, Shift + click all, never the shaman (`GameMap::next_unit`, Stats tab).
-- [ ] Notifications and messages (ui-and-editor.md "Notifications", nothing implemented yet): the original is
-  traced (pop3-rev-analysis.md "Messages: icons and the message dialog"). Build: a message list (32 at most; kinds
-  narrative, objective, information, spell-cast / battle / worship alerts, return zoom; per kind a timeout - 500
-  turns for alerts, 100 for return zoom - and a cap - 1 narrative, 1 objective, 8 of each alert); icons in a
-  column right of the panel, oldest at the bottom, falling in under the original's per-frame gravity and bounce
-  (restitution 100, 64 or 32 /256 by kind; sound 0xE4 on a bounce, 0xE3 on creation); tooltips 954-960; left click
-  opens the text, right click zooms, Shift + right click deletes. The modal dialog: OK / OK + Delete / OK + Save +
-  Exit by kind and flags, grows from its icon, stops the game turn while open (single-player also pauses), Return
-  = OK, sound 0x6A on its buttons; layout from the font (rules in the analysis). Then the script side: next item
-  under "Level scripting". Still open in the original: the alerts' own triggers (enemy spell cast, preaching:
-  "Notifications"), the tower alert's sound ("Watchtower sentry scan and alarm"), and the "dismiss/clear all
-  notifications" command pair ("Dismiss/clear all notifications"), whose key was not found.
+- [ ] Notifications and messages (ui-and-editor.md "Notifications"): the list, the icons falling and bouncing, the
+  dialog holding the turn, both looks and the script commands are done (`game_core::message`, `messages/`). Left:
+  - Alerts: nothing creates spell-cast, battle, worship or return-zoom messages yet (their triggers are open in
+    the original: "Notifications"); then a spell-cast alert's picture (the spell's panel icon), the battle
+    variants 179/178, the tribe colour on an alert, and a Return Zoom message on a right-click zoom.
+  - Dialog: the font metrics (ours: an "A" of 8 x 12 lines, a guess), the box rounded up to whole 16-line tiles,
+    the info-window's second edge tiles (1455, 1457, 1459, 1461: alternated or not?), the shrink back into the
+    icon on OK/Delete, the button labels' texts (ours: English words), the icon pushing the one above it (the
+    original passes speed up and down the stack; ours clamps).
+  - The tower alert's sound ("Watchtower sentry scan and alarm") and the "dismiss/clear all notifications"
+    command pair ("Dismiss/clear all notifications"), whose key was not found.
 - [ ] Encyclopaedia (ui-and-editor.md "Encyclopaedia", pop3-rev-analysis.md "Encyclopaedia"): F1 / the book button
   / the panel's "?" mode. Topics = language texts 983-1070 with the markup (title, break, emphasis, link, inline
   icon), locked until their spell or building is available (a locked link opens the "not discovered yet" page),
