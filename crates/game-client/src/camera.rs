@@ -233,10 +233,24 @@ pub(crate) fn spawn_camera(mut commands: Commands) {
     ));
 }
 
-fn frame_new_map(map: Res<CurrentMap>, mut rig: ResMut<CameraRig>) {
+fn frame_new_map(map: Res<CurrentMap>, levels: Res<crate::world::LevelList>, mut rig: ResMut<CameraRig>) {
     let (cell, yaw) = start_view(&map.0);
     rig.look_at_cell(cell);
-    rig.yaw = yaw;
+    let level = levels.files.get(levels.index).filter(|_| levels.original).map(|f| crate::levels::kind(f));
+    if opens_in_world_view(level, map.0.now) {
+        rig.yaw = 0.0;
+        if !rig.aerial {
+            rig.toggle_aerial();
+        }
+    } else {
+        rig.yaw = yaw;
+    }
+}
+
+/// The tutorial opens in the planet view, yaw 0, on its start focus, when started or restarted (not loaded from a
+/// save): pop3-rev-analysis.md "The tutorial level". Ours: the aerial view stands in for it.
+pub fn opens_in_world_view(level: Option<crate::levels::LevelKind>, now: game_core::time::Tick) -> bool {
+    matches!(level, Some(crate::levels::LevelKind::Tutorial(_))) && now == game_core::time::Tick::ZERO
 }
 
 /// The player's (tribe 0) reincarnation site, else some low inland ground.
@@ -482,6 +496,16 @@ mod tests {
         let high = eye_position(Vec3::Y * 6.0, offset, 6.0);
         assert_eq!(high, Vec3::new(0.0, 7.5, 14.0), "on the highest ground: the usual offset");
         assert_eq!(eye_position(Vec3::ZERO, Vec3::new(0.0, 100.0, 5.0), 6.0).y, 100.0, "aerial: unchanged");
+    }
+
+    #[test]
+    fn only_the_tutorial_just_started_opens_in_the_world_view() {
+        use crate::levels::LevelKind;
+        use game_core::time::Tick;
+        assert!(opens_in_world_view(Some(LevelKind::Tutorial(1)), Tick::ZERO));
+        assert!(!opens_in_world_view(Some(LevelKind::Tutorial(1)), Tick::from_wire(5)), "a save of it");
+        assert!(!opens_in_world_view(Some(LevelKind::Campaign(1)), Tick::ZERO));
+        assert!(!opens_in_world_view(None, Tick::ZERO));
     }
 
     #[test]
