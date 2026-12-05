@@ -384,6 +384,12 @@ vertical, drag 2) apply to `physics::step` directly, no conversion needed.** Ord
   Applies to everything the blown-mode physics moves (Blast, Lightning, Whirlwind throws, fight knock-backs).
 
 - [ ] Aim the other spells on the terrain like Teleport, Blast and Land Bridge (`hud::spells::ground_spell`), within the cast range (`GameMap::in_cast_range`, done: `SP_W_RANGE` by altitude band, +1/3 in a drum tower, none on god levels).
+- [ ] **For a spec session**: the tutorial's Blast lesson (`TUTORIAL_AT=blast`) has its second-to-last red brave
+  (marker 12, cell 22,15) out of our range from where the script sets the shaman (marker 123, cell 27,9, ground
+  578): 3844 units (7.5 cells, `SP_W_RANGE_BLAST` 3072 at 124.4 %) against 7.8 cells, so ours misses by about a third
+  of a cell where the original reaches. Trace what the range check measures: the distance form (round, square or an
+  approximation), the caster's height used (her own z or the ground, which point) and where the target point is
+  taken (the clicked point, the target person, a cell centre).
 - [ ] Every spell flies from the shaman as a shot before it takes effect (6 turns into the cast; standard shot 1400 units per turn, blast's fireball 1000 - **Blast's own fireball flight is now implemented**, `blast::Fireball`, TODO.md "Shots" above), homing on a targeted unit for the spells that follow one; burn, blast, lightning, whirlwind and insect shots are deflected 8 cells away by a shielded enemy on the target cell. Still open for every spell other than Blast: the standard 1400-unit/turn shot itself (every other spell still takes effect the instant it releases, same gap Blast had), the homing, and the shield deflection. A 1 s cooldown after any human cast, no per-spell cooldown (`SPELL_x_OPT_S` is not one).
 - [ ] Whirlwind (spells.md "Whirlwind", `game_core::whirlwind`, done to the trace): left - a vehicle's spin and
   explosion (the "on a vehicle" item above), insect-plague bees caught (the bee's side not traced), plants (not
