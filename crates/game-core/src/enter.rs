@@ -44,7 +44,7 @@ impl GameMap {
     pub fn enter_orders(&self, player: TribeId, units: &[UnitId], house: usize) -> Vec<Command> {
         let Some(b) = self.buildings.get(house).filter(|b| b.owner == player) else { return Vec::new() };
         let mine = |u: &&Unit| u.owner == player && u.is_alive() && units.contains(&u.id);
-        let mut going: Vec<UnitId> = self.units.iter().filter(mine).filter(|u| can_enter(u.kind)).map(|u| u.id).collect();
+        let mut going: Vec<UnitId> = self.units.iter().filter(mine).filter(|u| may_enter(u.kind, b.kind)).map(|u| u.id).collect();
         going.sort_unstable();
         let others: Vec<UnitId> = units.iter().copied().filter(|id| !going.contains(id)).collect();
         let enter = going.into_iter().map(|unit| Command::OrderUnit { player, unit, order: Order::Enter { site: (b.x, b.z) } });
@@ -56,7 +56,7 @@ impl GameMap {
     pub(crate) fn go_in(&mut self, i: usize, site: (u16, u16)) {
         let Some(b) = self.building_at_corner(site).map(|b| &self.buildings[b]) else { return };
         let u = &self.units[i];
-        if !can_enter(u.kind) || u.owner != b.owner || b.stage() != Stage::Built || b.kind.capacity() == 0 {
+        if !may_enter(u.kind, b.kind) || u.owner != b.owner || b.stage() != Stage::Built || b.kind.capacity() == 0 {
             return;
         }
         if crate::vehicle::VehicleKind::made_by(b.kind).is_some() {
@@ -84,8 +84,12 @@ impl GameMap {
         if self.people_inside(building) >= b.kind.capacity() as usize {
             if crate::training::trains(b.kind).is_some() {
                 self.join_queue(i, building);
+                return;
             }
-            return;
+            // A shaman makes room: one occupant comes out (pop3-rev-analysis.md "A shaman entering a full building
+            // pushes one occupant out"); which one is not traced, ours the lowest id.
+            let Some(out) = (self.units[i].kind == UnitKind::Shaman).then(|| self.units_inside(building).filter(|u| u.kind != UnitKind::Shaman).map(|u| u.id).min()).flatten() else { return };
+            self.send_out(building, b.door(), |u| u.id == out);
         }
         let id = self.units[i].id;
         self.units[i].enter(Inside { building, door: b.door() }, work_point(&b, id));
@@ -123,7 +127,7 @@ impl GameMap {
     /// Auto-housing (huts-and-training.md rule 3): a brave idle with nothing at all to do for
     /// `HOUSE_DELAY` walks into the nearest of its own tribe's built huts with room, within
     /// `HOUSE_SEARCH_RADIUS_CELLS`; none close enough with room, and it just keeps waiting (checked again
-    /// next tick). Other kinds only ever enter when ordered (`can_enter`).
+    /// next tick). Other kinds only ever enter when ordered (`may_enter`).
     pub(crate) fn tend_auto_housing(&mut self) {
         for i in 0..self.units.len() {
             let u = &self.units[i];
@@ -184,9 +188,16 @@ impl GameMap {
     }
 }
 
-/// Who goes inside buildings: followers, not the shaman nor wildmen.
-fn can_enter(kind: UnitKind) -> bool {
-    !matches!(kind, UnitKind::Shaman | UnitKind::Wildman)
+/// Who may go inside a building of `building`'s kind: anyone of the tribe, the shaman included (pop3-rev-analysis.md:
+/// a shaman inside a building or a drum tower), never a wildman nor an angel; only braves crew a vehicle hut; the
+/// shaman never into a training building [ours: she would be trained into its kind there].
+pub(crate) fn may_enter(unit: UnitKind, building: BuildingKind) -> bool {
+    match unit {
+        UnitKind::Wildman | UnitKind::AngelOfDeath => false,
+        _ if crate::vehicle::VehicleKind::made_by(building).is_some() => unit == UnitKind::Brave,
+        UnitKind::Shaman => crate::training::trains(building).is_none(),
+        _ => true,
+    }
 }
 
 #[cfg(test)]
@@ -416,4 +427,56 @@ mod tests {
         run_until(&mut map, 800, |m| m.units.iter().filter(|u| units.contains(&u.id)).all(|u| u.action == Action::Idle)).expect("arrived");
         assert_eq!(map.buildings[tower].inside, 1);
     }
+
+    fn shaman(map: &GameMap) -> UnitId {
+        map.shaman_of(TribeId::Blue).unwrap().id
+    }
+
+    fn free_tower(map: &GameMap) -> usize {
+        map.buildings.iter().position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built && b.inside == 0).unwrap()
+    }
+
+    fn send_in(map: &mut GameMap, units: &[UnitId], building: usize) {
+        for c in map.enter_orders(TribeId::Blue, units, building) {
+            map.apply(&c);
+        }
+    }
+
+    #[test]
+    fn the_shaman_goes_into_a_drum_tower_and_pushes_its_occupant_out() {
+        let mut map = GameMap::sandbox_buildings();
+        let tower = free_tower(&map);
+        let id = map.buildings[tower].id;
+        let brave = braves(&map, 1);
+        send_in(&mut map, &brave, tower);
+        run_until(&mut map, 800, |m| m.people_inside(id) == 1).expect("the brave is in");
+        let her = shaman(&map);
+        send_in(&mut map, &[her], tower);
+        run_until(&mut map, 1500, |m| m.unit(her).unwrap().inside.is_some_and(|i| i.building == id) && m.people_inside(id) == 1).expect("she is in, alone");
+        assert!(map.units_inside(id).all(|u| u.id != brave[0]), "the brave made room");
+    }
+
+    #[test]
+    fn the_shaman_never_goes_into_a_training_building_nor_a_wildman_anywhere() {
+        assert!(may_enter(UnitKind::Shaman, BuildingKind::DrumTower) && may_enter(UnitKind::Shaman, BuildingKind::Hut { size: 2 }));
+        assert!(!may_enter(UnitKind::Shaman, BuildingKind::WarriorTraining) && !may_enter(UnitKind::Shaman, BuildingKind::BoatHut));
+        assert!(!may_enter(UnitKind::Wildman, BuildingKind::Hut { size: 1 }) && !may_enter(UnitKind::AngelOfDeath, BuildingKind::DrumTower));
+        assert!(may_enter(UnitKind::Warrior, BuildingKind::DrumTower) && !may_enter(UnitKind::Warrior, BuildingKind::AirshipHut));
+    }
+
+    #[test]
+    fn a_teleport_takes_the_shaman_out_of_her_tower() {
+        let mut map = GameMap::sandbox_buildings();
+        let tower = free_tower(&map);
+        let id = map.buildings[tower].id;
+        let her = shaman(&map);
+        send_in(&mut map, &[her], tower);
+        run_until(&mut map, 1500, |m| m.people_inside(id) == 1).expect("she is in");
+        let at = map.unit(her).map(|u| (u.x, u.z + 4 * 512)).unwrap();
+        let _ = map.give(TribeId::Blue, crate::building::Reward::Teleport { to: at });
+        map.tick();
+        assert_eq!(map.unit(her).unwrap().inside, None);
+        assert_eq!((map.people_inside(id), map.buildings[tower].inside), (0, 0), "the tower is free again");
+    }
 }
+

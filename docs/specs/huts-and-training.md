@@ -71,9 +71,14 @@ State on `Building` (huts only): `level` 1-3 (from the kind, `villager_hut` size
 entry order), `breed` (green bar) and `grow` (red bar) progress. The hut's tooltip shows both bars (tooltips.md "Bars", blinking while blocked); a large
 hut (max size) hides the red bar, it does not show it at 0.
 
-1. **Entering** (`Order::Enter { building }` through `Command::OrderUnit`): any follower of the owner (not the
-   shaman, not wildmen) walks to the door, then in (buildings.md "Doors"), and becomes `Action::Inside`: off the
-   map, no standing slot, not drawn. A full hut refuses: the unit stops at the door, idle.
+1. **Entering** (`Order::Enter { building }` through `Command::OrderUnit`, `enter::may_enter`): any person of the
+   owner, the shaman included (pop3-rev-analysis.md: a shaman inside a building or a drum tower), never a wildman
+   nor an angel; only braves crew a vehicle hut, and the shaman never goes into a training building [ours: she
+   would be trained into its kind]. It walks to the door, then in (buildings.md "Doors"), and becomes
+   `Action::Inside`: off the map, no standing slot, not drawn. A full building refuses: the unit stops at the door,
+   idle; but a shaman pushes one occupant out (pop3-rev-analysis.md, which one not traced: ours the lowest id) and
+   goes in. A totem's teleport takes her out of it at once (worship.md "Gifts"). Whether she counts towards a hut's
+   breeding as the others do is not traced (ours: she does).
 2. **Leaving**: an order to a unit inside (move, pray...) makes it come out by the door first. Shift + left
    click on the building sends its own lowest-id occupant out (`Command::Eject { player, building }`,
    `GameMap::eject`, shortcuts.md "Buildings": "one follower comes out" - corrected, 2026-11-10: this entry

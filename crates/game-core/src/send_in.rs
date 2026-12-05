@@ -5,7 +5,7 @@
 use crate::building::{BuildingKind, Stage};
 use crate::command::Command;
 use crate::map::{torus_dist2, GameMap};
-use crate::unit::{Order, Unit, UnitId, UnitKind};
+use crate::unit::{Order, Unit, UnitId};
 use crate::vehicle::VehicleKind;
 use crate::tribes::TribeId;
 
@@ -56,15 +56,6 @@ pub fn same_kind(a: BuildingKind, b: BuildingKind) -> bool {
     matches!((a, b), (BuildingKind::Hut { .. }, BuildingKind::Hut { .. })) || a == b
 }
 
-/// Who may be sent into a building of `kind`: braves only into a vehicle hut (its crew), followers into the others
-/// (not the shaman nor wildmen).
-fn may_go_in(u: &Unit, kind: BuildingKind) -> bool {
-    match VehicleKind::made_by(kind) {
-        Some(_) => u.kind == UnitKind::Brave,
-        None => !matches!(u.kind, UnitKind::Shaman | UnitKind::Wildman),
-    }
-}
-
 impl GameMap {
     /// Orders sending the player's `units` to `to` (`assign`): into their built buildings of that kind, as far as
     /// there is room (a hut's or a tower's free room, a vehicle hut's free crew places; a training unit takes
@@ -93,7 +84,7 @@ impl GameMap {
                 };
                 let places: Vec<Place> = buildings.iter().map(|b| Place { at: b.centre(), room: room(b) }).collect();
                 let already = |u: &Unit| buildings.iter().any(|b| u.inside.is_some_and(|i| i.building == b.id) || u.work == Some(b.id));
-                let going: Vec<(UnitId, (u16, u16))> = self.units.iter().filter(mine).filter(|u| may_go_in(u, kind) && !already(u)).map(|u| (u.id, (u.x, u.z))).collect();
+                let going: Vec<(UnitId, (u16, u16))> = self.units.iter().filter(mine).filter(|u| crate::enter::may_enter(u.kind, kind) && !already(u)).map(|u| (u.id, (u.x, u.z))).collect();
                 assign(&going, &places)
                     .into_iter()
                     .map(|(unit, p)| Command::OrderUnit { player, unit, order: Order::Enter { site: (buildings[p].x, buildings[p].z) } })
@@ -108,6 +99,7 @@ mod tests {
     use super::*;
     use crate::building::Building;
     use crate::id::Id;
+    use crate::unit::UnitKind;
 
     fn units(at: &[(u16, u16)]) -> Vec<(UnitId, (u16, u16))> {
         at.iter().enumerate().map(|(k, &p)| (Id::from_raw(k as u32 + 1), p)).collect()
