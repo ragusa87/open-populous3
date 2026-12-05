@@ -29,10 +29,33 @@ pub enum Shape {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StandIn {
     Building,
+    /// A hut: one circle per place, filled for each person inside.
+    Hut { places: u8, inside: u8 },
     Boat,
     Balloon,
-    Head,
+    /// A prayer head, by its icon's look.
+    Head(HeadLook),
     Campfire,
+}
+
+/// The three looks of the prayer heads' icons (`head_icon`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HeadLook {
+    /// The stone and winged-death totems (123).
+    Totem,
+    /// The stone head (124).
+    StoneHead,
+    /// A totem pole (122).
+    Pole,
+}
+
+/// A prayer head's look.
+pub fn head_look(kind: TotemKind) -> HeadLook {
+    match kind {
+        TotemKind::StoneHead => HeadLook::StoneHead,
+        TotemKind::Pole(_) => HeadLook::Pole,
+        TotemKind::Totem | TotemKind::WingedDeath | TotemKind::Prayer => HeadLook::Totem,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -156,7 +179,11 @@ pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
         }
         let inside = || map.units.iter().filter(|u| u.inside.as_ref().is_some_and(|i| i.building == b.id));
         let (sprite, stand_in) = match b.kind {
-            BuildingKind::Hut { size } => (hut_icon(size, if b.owner == Owner::Tribe(player) { inside().count() } else { 0 }), StandIn::Building),
+            BuildingKind::Hut { size } => {
+                let shown = if b.owner == Owner::Tribe(player) { inside().count() } else { 0 };
+                let places = b.kind.capacity();
+                (hut_icon(size, shown), StandIn::Hut { places, inside: shown.min(places as usize) as u8 })
+            }
             BuildingKind::DrumTower => (tower_icon(inside().last().map(|u| u.kind)), StandIn::Building),
             BuildingKind::WallPiece | BuildingKind::Gate => continue,
             kind => (building_icon(kind), StandIn::Building),
@@ -190,7 +217,7 @@ pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
         }
     }
     for t in map.totems.iter().filter(|t| !t.is_gone() && !scenery((t.x, t.z))) {
-        out.push(Mark { at: cells((t.x, t.z)), kind: MarkKind::Icon { sprite: head_icon(t.kind), owner: Owner::Wild, stand_in: StandIn::Head } });
+        out.push(Mark { at: cells((t.x, t.z)), kind: MarkKind::Icon { sprite: head_icon(t.kind), owner: Owner::Wild, stand_in: StandIn::Head(head_look(t.kind)) } });
     }
     for u in &map.units {
         if u.inside.is_some() || hidden(u.owner, (u.x, u.z)) {

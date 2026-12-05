@@ -291,7 +291,9 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   fog. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on.
 - The icons are the original panel sprites with an install (`IconImages::sprite`, the numbers in
   `planet_view::marks`); ours otherwise (`shapes::stand_in`: a tribe-coloured house outline, a hull, a balloon, a
-  stone, a flame, crossed swords). The shapes, tree and pillar are ours in both modes, as the original draws shapes.
+  flame, crossed swords; a hut as a row of circles in its owner's colour, one per place (`BuildingKind::capacity`:
+  3 / 4 / 5), filled for each person inside, only outlined otherwise, all outlined on another tribe's; the prayer
+  heads by the icon they use: a stone totem, a stone head with a face, a wooden pole). The shapes, tree and pillar are ours in both modes, as the original draws shapes.
   Hut icons: the sizes' bases 134 / 138 / 143 plus one per occupant [guess from the numbering].
 - `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
   0.45 [guess], one mesh over the terrain on `PLANET_LAYER`.

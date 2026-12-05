@@ -2,7 +2,7 @@
 //! the original draws these as shapes too, pop3-rev-analysis.md "Minimap and planet view" "What the globe shows"),
 //! and our stand-ins for the icons the original takes from its panel sprites, for `--no-original` (assets.md).
 
-use super::marks::{Shape, StandIn};
+use super::marks::{HeadLook, Shape, StandIn};
 
 /// A picture: width, height and RGBA rows, top first.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,6 +19,10 @@ const TREE_GREEN: [u8; 3] = [40, 150, 40];
 const SWORD: [u8; 3] = [220, 220, 210];
 const FIRE: [u8; 3] = [250, 150, 40];
 const STONE: [u8; 3] = [170, 165, 150];
+const POLE: [u8; 3] = [150, 100, 55];
+/// A hut place's circle: this many pixels across, this many apart.
+const PLACE: usize = 5;
+const PLACE_GAP: usize = 1;
 
 impl Pixels {
     fn new(w: usize, h: usize) -> Self {
@@ -122,13 +126,45 @@ pub fn swords() -> Pixels {
     p
 }
 
+/// A hut: a row of `places` circles in its owner's colour, the first `inside` filled, the others only outlined.
+pub fn hut(places: u8, inside: u8, rgb: [u8; 3]) -> Pixels {
+    let n = places.max(1) as usize;
+    let mut p = Pixels::new(n * PLACE + (n - 1) * PLACE_GAP + 2, PLACE + 2);
+    let r = PLACE as f32 / 2.0;
+    for i in 0..n {
+        let cx = 1.0 + (i * (PLACE + PLACE_GAP)) as f32 + r;
+        for y in 0..p.h as i32 {
+            for x in 0..p.w as i32 {
+                let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - (1.0 + r)).powi(2)).sqrt();
+                if d <= r - 1.0 && i < inside as usize {
+                    p.set(x, y, rgb, 255);
+                } else if d <= r && d > r - 1.0 {
+                    p.set(x, y, rgb, 255);
+                } else if d <= r + 1.0 && d > r {
+                    p.set(x, y, OUTLINE, 255);
+                }
+            }
+        }
+    }
+    p
+}
+
 /// Our stand-in for an icon, without the original sprites, in its owner's colour `rgb`.
 pub fn stand_in(kind: StandIn, rgb: [u8; 3]) -> Pixels {
     match kind {
         StandIn::Building => Pixels::shape(11, 11, rgb, 255, |x, y| !((3.0..8.0).contains(&x) && (3.0..8.0).contains(&y)) || (y > 6.0 && (x - 5.5).abs() < 1.0)),
         StandIn::Boat => Pixels::shape(13, 7, rgb, 255, |x, y| y >= 2.5 && (x - 6.5).abs() <= 5.5 - (y - 2.5)),
         StandIn::Balloon => Pixels::shape(9, 12, rgb, 255, |x, y| (x - 4.5).powi(2) + (y - 4.0).powi(2) <= 9.0 || (y >= 9.0 && (x - 4.5).abs() <= 1.0)),
-        StandIn::Head => Pixels::shape(7, 10, STONE, 255, |x, y| (x - 3.5).abs() <= 2.0 && y >= 1.5),
+        StandIn::Hut { places, inside } => hut(places, inside, rgb),
+        StandIn::Head(HeadLook::Totem) => Pixels::shape(7, 11, STONE, 255, |x, y| (x - 3.5).abs() <= 1.0 && y >= 4.0 || (x - 3.5).powi(2) + (y - 3.0).powi(2) <= 3.0),
+        StandIn::Head(HeadLook::StoneHead) => {
+            let mut p = Pixels::shape(9, 11, STONE, 255, |x, y| (x - 4.5).powi(2) / 9.0 + (y - 5.0).powi(2) / 16.0 <= 1.0);
+            for (x, y) in [(3, 4), (5, 4), (3, 7), (4, 7), (5, 7)] {
+                p.set(x, y, OUTLINE, 255);
+            }
+            p
+        }
+        StandIn::Head(HeadLook::Pole) => Pixels::shape(9, 12, POLE, 255, |x, y| (x - 4.5).abs() <= 1.0 && y >= 1.5 || (y - 3.5).abs() <= 1.0 && (x - 4.5).abs() <= 3.5),
         StandIn::Campfire => Pixels::shape(7, 7, FIRE, 255, |x, y| (x - 3.5).powi(2) + (y - 3.5).powi(2) <= 5.0),
     }
 }
@@ -173,6 +209,19 @@ mod tests {
         let p = person(Shape::Triangle, [9, 9, 9], false);
         let width = |y: usize| (0..p.w).filter(|&x| p.drawn(x, y)).count();
         assert!(width(2) < width(7));
+    }
+
+    #[test]
+    fn a_hut_has_a_circle_per_place_filled_for_those_inside() {
+        let rgb = [0, 0, 250];
+        let p = hut(4, 1, rgb);
+        assert_eq!((p.w, p.h), (4 * 5 + 3 + 2, 7));
+        let centre = |i: usize| (1 + i * 6 + 2, 3);
+        let is = |(x, y): (usize, usize)| p.drawn(x, y) && p.px[(y * p.w + x) * 4 + 2] == 250;
+        assert!(is(centre(0)), "the first place is taken");
+        assert!(!is(centre(1)) && !is(centre(3)), "the others only outlined");
+        assert!(is((centre(1).0, 1)), "their border");
+        assert!(count(&hut(3, 3, rgb), rgb) > count(&hut(3, 0, rgb), rgb));
     }
 
     #[test]
