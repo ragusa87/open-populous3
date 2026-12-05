@@ -1,5 +1,5 @@
 //! Computer tribes' autonomous behaviour (pop3-rev-analysis.md "Native AI: how a computer-controlled
-//! tribe actually decides what to do"; TODO.md "Computer players (AI)"): the same per-tribe state a
+//! tribe actually decides what to do"; docs/todo/ai.md "Computer players (AI)"): the same per-tribe state a
 //! script's `DO` commands tune (`ai_script.rs`) also feeds this engine, so a script and the tribe's own
 //! standing behaviour are two inputs to one system, not two parallel "AI" implementations.
 //!
@@ -14,7 +14,7 @@
 //! muster-then-march sequence for an attack (ours launches attackers directly at their target instead
 //! of gathering them at the drum tower first).
 //!
-//! Decoupling (TODO.md "ideally the AI engine is well decoupled and can be switched with another one
+//! Decoupling (docs/todo/ai.md "ideally the AI engine is well decoupled and can be switched with another one
 //! easily"): every decision below reaches the simulation only through `GameMap`'s own public
 //! builder/order helpers (`place_building`, `build_orders`, `send_into`, `set_patrol`, `apply`...),
 //! exactly as a human player's input would — never by reaching into unit/building fields directly. A
@@ -42,7 +42,7 @@ const ATTR_COUNT: usize = 48;
 const MAX_SPELL_ENTRIES: usize = 8;
 
 /// A guessed stand-in radius (world units) for the unmodelled `SET_BASE_MARKER`/`SET_BASE_RADIUS`
-/// (TODO.md: still unimplemented, though `GameMap::markers` could now resolve `SET_BASE_MARKER`'s own
+/// (docs/todo/ai.md: still unimplemented, though `GameMap::markers` could now resolve `SET_BASE_MARKER`'s own
 /// marker index): "near the base" for `SET_SPELL_ENTRY`'s own `base` flag and the reactive base
 /// defence below.
 const AI_BASE_RADIUS_GUESS: i32 = 10 * 512;
@@ -147,7 +147,7 @@ pub(crate) struct NativeAi {
     /// own `damage` threshold (ai-scripts.md: "how much damage to deal before withdrawing").
     sorties: Vec<Sortie>,
     /// `SET_TIMER_GOING`/`REMOVE_TIMER`/`HAS_TIMER_REACHED_ZERO` (ai-scripts.md "Level events"): when it
-    /// reaches zero, not the client-side countdown display itself (not wired up here, TODO.md).
+    /// reaches zero, not the client-side countdown display itself (not wired up here, docs/todo/ai.md).
     timer_end: Option<Tick>,
     /// `GIVE_UP_AND_SULK`'s confirmed force-success switch (ai-scripts.md "Other ON/OFF switches",
     /// pop3-rev-analysis.md "Preacher conversion"): while on, this tribe's preacher conversions bypass
@@ -253,7 +253,7 @@ pub(crate) enum AttackGoal {
 /// A `DO ATTACK` sortie in progress, enough to let `tend_ai_sorties` call it off once its own `damage`
 /// threshold is met. Damage dealt is only tracked for a `Shaman` target: the `Wear` event a building
 /// attack raises carries no attacker at all (`event.rs`), so there is nothing to attribute to one sortie
-/// over another there — a `Building` goal's sortie fights on regardless of `damage` (TODO.md).
+/// over another there — a `Building` goal's sortie fights on regardless of `damage` (docs/todo/ai.md).
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Sortie {
     target: UnitId,
@@ -304,7 +304,7 @@ impl GameMap {
     /// Part of `GIVE_UP_AND_SULK`'s OTHER effect (`0x41CA10(tribe)`, ai-scripts.md "Other ON/OFF switches",
     /// "fully traced"): a one-shot per-tribe cleanup/punishment sweep. Five of its six documented effects
     /// so far, its own spies' disguises among them; aborting in-progress conversions is deferred
-    /// (TODO.md "Computer players (AI)").
+    /// (docs/todo/ai.md "Computer players (AI)").
     fn ai_give_up_sweep(&mut self, tribe: TribeId) {
         self.ai_force_off_vehicles(tribe);
         self.ai_cripple_angels_of_death(tribe);
@@ -379,7 +379,7 @@ impl GameMap {
     }
 
     /// `SET_TIMER_GOING seconds`: not "one second short" of the UI quirk the wiki describes (not drawn
-    /// at all yet, TODO.md) — just the plain end tick.
+    /// at all yet, docs/todo/ai.md) — just the plain end tick.
     pub(crate) fn ai_set_timer(&mut self, owner: TribeId, seconds: i32) {
         if let Some(i) = self.ai_index(owner) {
             self.ai[i].timer_end = Some(self.now + crate::time::Ticks::secs(seconds.max(0) as u32));
@@ -559,7 +559,7 @@ impl GameMap {
     /// Task 0, "construct essential buildings" (pop3-rev-analysis.md): the next building this tribe's
     /// economy needs, if any, gets a plan (reusing an unfinished one of the same kind rather than
     /// placing a second) and whatever idle braves are around. Our own guessed thresholds, not the
-    /// original's real `INT_ATTR_HOUSE_PERCENTAGE`-driven rule (TODO.md).
+    /// original's real `INT_ATTR_HOUSE_PERCENTAGE`-driven rule (docs/todo/ai.md).
     fn ai_construct_building(&mut self, owner: TribeId) -> bool {
         if !self.ai_state(owner, state::CONSTRUCT_BUILDING) {
             return false;
@@ -684,7 +684,7 @@ impl GameMap {
     /// `DO ATTACK` (ai-scripts.md "Attacks and spells"): the only task the native engine never enqueues
     /// on its own (pop3-rev-analysis.md: "the native AI genuinely never decides to attack on its own").
     /// Simplified from the original's own muster-then-march sequence: the chosen fighters set off for
-    /// their target right away instead of gathering at the drum tower first (TODO.md). `damage` (0..999,
+    /// their target right away instead of gathering at the drum tower first (docs/todo/ai.md). `damage` (0..999,
     /// "how much damage to deal before withdrawing") only has an effect against a `Shaman` goal
     /// (`Sortie`'s own doc).
     pub(crate) fn ai_attack(&mut self, owner: TribeId, target_team: TribeId, count: i32, goal: AttackGoal, damage: i32) {

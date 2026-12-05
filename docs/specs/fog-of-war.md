@@ -46,5 +46,12 @@ person converted or hypnotised into a human tribe reveals on its next turn, as i
   colour. "In view" is our guess: the cells within 12 of the camera focus (the original counts the cells it draws).
 
 ## Not done
-See TODO.md "Things and level data": the fog-exempt special level, the portal scenery's reveal, the mouse-over
-text (lang00 0x349) and building refusal message (0x24E), and the animated sea polygons left out under fog.
+Open items: [todo/level-data.md](../todo/level-data.md) "Fog of war".
+- Fog stays off on a special "level 99" in the original (pop3-rev-analysis.md "Fog of war"); which level that is,
+  is unknown.
+- The portal (scenery 14) reveals its 3x3 block of disc 5 when created: we have no portal scenery yet.
+- Mouse-over an unexplored cell shows lang00 text 0x349, and the build refusal gives its reason, text 0x24E; we only
+  draw the footprint red.
+- The original leaves the animated sea polygons out while fog is on; our sea ripple stays.
+- Whether hidden units can be clicked in the original is open (pop3-rev-analysis.md "Open questions"); ours cannot
+  be hovered.

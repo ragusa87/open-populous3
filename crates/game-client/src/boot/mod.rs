@@ -18,7 +18,7 @@ use std::sync::Arc;
 /// on the main thread (GPU uploads, resources) one chunk per frame (`install_step`), so a job with a lot to install
 /// never blocks the loading screen (or the whole app: no frames drawn means no window repaint, no swapchain
 /// present, and on some drivers a long enough stall is itself what makes the game crash rather than just freeze)
-/// for longer than one chunk's worth of work (TODO.md "Loading screen freezes").
+/// for longer than one chunk's worth of work (docs/specs/performance.md "Loading screen freezes").
 pub trait BootJob: Send + Sync + 'static {
     /// Shown on the loading screen.
     const LABEL: &'static str;

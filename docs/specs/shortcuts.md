@@ -29,7 +29,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | F1 | encyclopedia | - |
 | Enter | world view / normal view | toggles aerial view |
 | Shift+Enter | quick toggle world / normal view | - |
-| Space | in order: turn the held plan, skip the level fly-by, level status once won or lost, camera to the combat alert ([exe] pop3-rev-analysis.md "Player input: the keymap and HUD clicks") | same (if one is playing and interruptible); looks at the shaman otherwise, in dev mode |
+| Space | in order: turn the held plan, skip the level fly-by, level status once won or lost, camera to the combat alert ([exe] pop3-rev-analysis.md "Player input: the keymap and HUD clicks") | same, as ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by if one is playing and interruptible; the last two wait for a status screen and combat alerts); looks at the shaman otherwise, in dev mode |
 | S | level status | camera back (WASD) |
 | L | toggle the commanded unit ("commandee") | - |
 | `>` | camera to the shaman | - (Space) |

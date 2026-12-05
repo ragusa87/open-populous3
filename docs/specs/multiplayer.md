@@ -27,8 +27,9 @@ Input never touches the map: the client issues commands to its `GameSchedule` (`
 - A multiplayer game sets `GameMap::multiplayer` at its start (the original's multiplayer game flag): the mana
   reservoir then waits 50 turns, not 1000 (spells.md "Mana"). Not yet set by anything: no host/join flow.
 - Desync check: `GameMap::checksum` (`checksum.rs`), a stable FNV-1a 64 hash of the tick, the random draw, the
-  heightmap and every unit (id, owner, kind, facing, position, health, action), sent as `Message::Checksum` now
-  and then; a different hash for the same tick is a desync. Not yet sent by anything (no network driver).
+  heightmap and every unit (id, owner, kind, facing, position, health, action), meant to be sent as `Message::Checksum`
+  now and then; a different hash for the same tick is a desync. Computed and encodable (`game-net` round-trips
+  it) but never exchanged: nothing sends or compares it (no network driver).
 
 ## Wire format (game-net)
 Frame: `u32 LE` length + payload. Payload tag byte:
@@ -63,5 +64,5 @@ Frame: `u32 LE` length + payload. Payload tag byte:
   up at all yet (see "To do" below) - this message and the comparison contract exist so that work can send and
   enforce it without inventing a new tag or policy once it lands.
 
-Implemented: codec (including `Handshake`) + TCP round trip test. To do: host/join, sending and receiving the
+Implemented: codec (including `Handshake`) + TCP round trip test. To do ([../todo/multiplayer.md](../todo/multiplayer.md)): host/join, sending and receiving the
 turns, reconnect, lobby UI, and a driver that actually calls the handshake above and refuses a mismatched join.

@@ -153,6 +153,20 @@ angle) needs rendering with the real original files, not available in every envi
 video` pass at varied `YAW`/`PITCH`/`AERIAL` over a tree cluster, a camp fire and a reincarnation site, with an
 install present, is the remaining check.
 
+### Shading
+The original (pop3-rev-analysis.md "Object face shading"): one flat shade per face, from the face's own normal
+(`facs` bytes 48..55, a 10-bit pitch/yaw code per heading quarter) against a sun fixed in the world, not the view:
+`shade = ShadeStart + ShadeRange * max(0, n . (1,1,1)/√3)`, with the level's `ShadeStart`/`ShadeRange`
+(level-format.md "Sunlight": 28/15, so 28 turned away, 36 a roof, 42 facing the sun). Below 32 the face is its
+texture × `shade * 8 / 255` (88 % at 28, never darker); from 32 full texture colour plus an additive orange specular
+`(253, 185, 53) * (5*shade - 160) / 256`. Then distance: from 12.4 cells in front of the camera the shade drops one
+step per cell (13 at the focus point: 47 % / 72 % / 91 %). No ambient, no PBR falloff, no shadows. The hovered
+enemy/neutral thing or vehicle is drawn flat grey 200 (or white), unlit. Face word 0 is not a colour (see above);
+`Face::colour` only matters for untextured faces, which are animation frames never drawn.
+
+Ours, still (`camera.rs`: a `DirectionalLight` + ambient 60, PBR): the side away from the sun reads almost black at
+any distance ([todo](../todo/level-data.md) "Objects").
+
 ### Blended faces (flames)
 The 144 faces with flag `0x20` all use tile 92, and only they do: the flame boards of the camp fires (0, 12),
 the prayer huts (133-136), the firewarrior training huts (137-140) and the guard posts (190-193). The flames are

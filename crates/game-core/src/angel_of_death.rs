@@ -623,7 +623,7 @@ impl GameMap {
 
     /// Any eligible enemy within `PANIC_RADIUS_CELLS` of `pos` panics, independent of whatever it is targeting
     /// (pop3-rev-analysis.md: "every tick, regardless of... area panic"); same exclusions Insect Plague's own
-    /// sting uses (shamans and angels, TODO.md "Units"). Only people in the open: someone inside a building or
+    /// sting uses (shamans and angels, docs/todo/units.md "Units"). Only people in the open: someone inside a building or
     /// aboard a vehicle stays put, to be pulled out by the grab itself (`grab_point`) — `[ours]`, the trace doesn't
     /// say whether the original's panic reaches them.
     fn angel_panic(&self, pos: (u16, u16), owner: Owner) -> Vec<WorldEvent> {

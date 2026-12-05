@@ -94,7 +94,7 @@ fn water_height_offset(pxf: f32, pyf: f32, shift: f32) -> f32 {
 }
 
 // **Fixed 2026-10-23**, against a clean-room visual description of an original screenshot (not our own
-// implementation notes - see TODO.md "Terrain" for the full critique): `water_at`/`water_height_offset` are
+// implementation notes - see docs/todo/terrain.md "Terrain" for the full critique): `water_at`/`water_height_offset` are
 // sampled at `PX_PER_CELL`'s own per-cell granularity (8 texels/cell), tiling the 256-texel `watdisp` once every
 // 32 cells - individual features read as smooth blobs 150-300 screen px across, 30-50x larger than a real
 // screenshot's measured 3-8 px, reading as a contour map rather than choppy water. `WATER_FREQUENCY` shrinks the
@@ -225,11 +225,11 @@ fn vertex(vertex: Vertex) -> VertexOutput {
 // terrain-textures.md's own PopResourceEditor note describes), with a "fall back unless it's actually
 // blue-dominant" guard against a theme whose own row 0 isn't water-coloured - reported in turn as the wrong fix:
 // level 38's own water rendered red, more likely because that water is actually going through `land_colour`'s
-// own `cliff` remap (TODO.md "Terrain": a documented, open class of bug where very-low-but-nonzero-elevation
+// own `cliff` remap (docs/todo/terrain.md "Terrain": a documented, open class of bug where very-low-but-nonzero-elevation
 // ground - not exactly `is_sea`'s own height-0 test - reads as land, and a steep drop to the seabed there pushes
 // `blend` high enough to hit the cliff table's own "damaged ground, lava" rows), not through this function at
 // all - no guard in `water_colour` could fix a cell that never reaches it. Left as the theme's own `bigfade` row
-// 0 for now, not reverted further, pending that separate classification question - see TODO.md "Terrain".
+// 0 for now, not reverted further, pending that separate classification question - see docs/todo/terrain.md "Terrain".
 // **Fixed 2026-10-23, alongside `vertex`'s own fix above**: this used to light every water fragment from the
 // full ripple normal regardless of how close to the coast (or how small the body of water) was - so even where
 // `vertex` no longer displaces a near-coast/small-pond cell's geometry, its colour still shimmered as if it had.
@@ -366,7 +366,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // `land_colour` (above) is a single, hard-floored, categorical row pick with no row+1 blend
         // (pop3-rev-analysis.md "Terrain land colour": the exe never blends two rows either - see its own doc
         // comment). Faithful, but a `textureLoad`, not filtered: on steep ground `row` (and `row_jitter`, now
-        // correctly row-scale - TODO.md "Terrain", 2026-10-21) can change between neighbouring fragments, which
+        // correctly row-scale - docs/todo/terrain.md "Terrain", 2026-10-21) can change between neighbouring fragments, which
         // reads as aliasing - harsher than before fixing the white/pale patch, since the old row/row+1 blend
         // (wrong, and the actual cause of that patch) incidentally smoothed this for free. Supersampled here
         // instead: a small jittered 2x2 grid within this fragment's own footprint (`fwidth`), averaged - a

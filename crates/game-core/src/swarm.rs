@@ -6,8 +6,8 @@
 //! covers: every `STING_EVERY` turns, enemies in its 3 x 3 cells (reusing `swamp::cells`) take
 //! `PERSON_DAMAGE` and panic (no friendly fire, shamans and Angels of Death immune - a broader exemption than
 //! Lightning/Lava's own "only the caster's own shaman", confirmed by row 5's plain "shamans... immune" and,
-//! for the angel, TODO.md "Units": "shamans/angels excluded by a type table"), and an enemy
-//! vehicle there gets its passengers put out (`WorldEvent::PutOut`, TODO.md "Units" - "Swarm spell, on
+//! for the angel, docs/todo/units.md "Units": "shamans/angels excluded by a type table"), and an enemy
+//! vehicle there gets its passengers put out (`WorldEvent::PutOut`, docs/todo/units.md "Units" - "Swarm spell, on
 //! people aboard a vehicle"); every `RAID_EVERY` turns, while it still has one left (`MAX_RAIDS`), an enemy
 //! building there with people inside is raided (`WorldEvent::Raid`, its occupants also stung).
 

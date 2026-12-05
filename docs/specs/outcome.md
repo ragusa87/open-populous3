@@ -1,8 +1,9 @@
 # Winning and losing
 
 `GameMap::outcome: Option<game_core::outcome::Outcome>` is the match's one and only result: `winner: Option<u8>`
-(`None`: a draw), `reason` (`Eliminated`, `Armageddon`, or `Scripted` — reserved for a future level-script
-interpreter, [TODO.md](../../TODO.md) "Level scripting"), and the tick it was declared. `GameMap::declare_outcome`
+(`None`: a draw), `reason` (`Eliminated`, `Armageddon`, or `Scripted`: a level script's `TRIGGER_LEVEL_WON` (blue
+wins) or `TRIGGER_LEVEL_LOST` (the script's own tribe wins), `ai_script.rs`, our own reading of "ends the level", not
+traced; ai-scripts.md "Level events"), and the tick it was declared. `GameMap::declare_outcome`
 is the single write path, idempotent: the first call wins, every later one is a no-op, so nothing can un-declare or
 relabel a result once set. The instant it succeeds, every unit still acting stands down to `Idle` (a death already
 in train — `Dying`, `Dead`, `Spirit` — finishes on its own instead of being cut short). From the next tick on,
@@ -11,12 +12,15 @@ spotting/attacking, mana/spellbooks — plus a `Dead` shaman's reincarnation, so
 fights or comes back from the dead once the result is in; `GameMap::apply` rejects every `Command` on top of that,
 same as while an Armageddon match is active. What keeps running past that point is purely cosmetic, and only for the
 winning side — the winner and its allies, `GameMap::on_winning_side` (`Tribes::same_team`); on a draw (`winner:
-None`) nobody gets it: every living unit of theirs permanently shielded (`shield_everyone_once_ended`) and,
+None`) nobody gets it: every living unit of theirs permanently shielded (`shield_everyone_once_ended`: sets `Unit::statuses.shield` directly rather than casting
+Magical Shield, which covers only the nearest 6 - a whole side at once is a different shape) and,
 client-side, a small happy jump and celebrating pose on every one of theirs (`units/mod.rs::victory_bounce`,
 `bounce_start`, our own invented stand-in, not traced from the original) — the "victory lap" epilogue. The losing
 side's survivors just stand there, frozen like everyone else, not celebrating.
 
-Client-side, the win/lose dialog (`game_end.rs`, `AppState::Ended`) shows once a short hold lets the final blow's
+Client-side, the win/lose dialog (`game_end.rs`, `AppState::Ended`: headline, reason, every tribe's survivor count;
+wording and art our own, not compared with the original's screens; dev hooks `GAME_END=victory|defeat|draw` and
+`GAME_END=eliminate:<tribe>`) shows once a short hold lets the final blow's
 animation finish; unlike `AppState::Paused`, `Ended` does **not** freeze the simulation or rendering (`menu::Gameplay`
 runs in both `Playing` and `Ended`) — only manual input (camera, selection, orders, spell-casting) is locked
 (`armageddon::input_locked`), so the epilogue above is actually visible behind the dialog.
@@ -51,7 +55,7 @@ one side); `alive_sides` gives one representative tribe per side that still has 
 Two places also respect alliances now, so gathered or adjacent allies never attack each other:
 `attack::attack_goal` and `spotting::first_seen`. This doesn't yet cover every alliance-aware nuance the original
 has (Blast sparing allies except on the last turn, spotting during some orders, preacher conversion targeting —
-[TODO.md](../../TODO.md) "Default allies").
+[todo/outcome.md](../todo/outcome.md)).
 
 ## Armageddon
 
@@ -103,4 +107,8 @@ arena, framing it whole (`ORBIT_DISTANCE`, `ORBIT_PITCH`), and turns around it f
 `ORBIT_SPEED`: a full turn in about 40 s, on UI time).
 
 Not done: the trace's "weakest shaman struck by blast or lightning at intervals" (the design strikes a shaman when
-her fighters are gone instead), and the client's flash, arena tint and survivor bars (TODO.md "Spells").
+her fighters are gone instead), and the client's flash, arena tint and survivor bars ([todo/spells.md](../todo/spells.md)).
+
+## Local player
+The client assumes the local player is blue (`units::PLAYER`): `game_end::verdict`'s `local`, spell casting, camera
+and HUD all read it. Multiplayer needs it per session ([todo/outcome.md](../todo/outcome.md)).

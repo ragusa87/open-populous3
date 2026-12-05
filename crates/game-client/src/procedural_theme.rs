@@ -6,7 +6,7 @@ use pop3_format::theme::{Theme, BIGFADE_LAND_ROW, BIGFADE_ROWS, BIGFADE_WIDTH, C
 
 /// Palette = 8 colour bands x 32 brightness levels.
 const LEVELS: usize = 32;
-/// First bigfade row where each of the 8 fallback bands starts (terrain-textures.md "Themes seen", TODO.md
+/// First bigfade row where each of the 8 fallback bands starts (terrain-textures.md "Themes seen", docs/todo/terrain.md
 /// "Terrain" — recalibrated 2026-10-21 for the real `height + 75 + (75 if blend != 0)` row formula, which the
 /// old `POP3_ROW_SCALE`-era boundaries below were never updated for: `blend` alone adds ~150 to almost any
 /// non-flat land cell, so ordinary modest terrain (height a few hundred, not a mountain) now reaches rows these
@@ -16,7 +16,7 @@ const LEVELS: usize = 32;
 /// height alone (only `row_jitter`'s own roll-over can still reach further into the table).
 ///
 /// "Sand" starts well *below* `BIGFADE_LAND_ROW` (128), not at it (found 2026-10-21, `sandbox_spells`'
-/// reincarnation site reading as deep water): `row_jitter`'s own scale fix (TODO.md "Terrain") made it a
+/// reincarnation site reading as deep water): `row_jitter`'s own scale fix (docs/todo/terrain.md "Terrain") made it a
 /// genuine per-ROW mover, and this generator's low-frequency `disp_noise` commonly dips tens of rows negative
 /// across a *whole region*, not just scattered pixels - flat land just above the threshold (height 64, blend 0,
 /// `altitude` 139) can read dozens of rows lower than its own altitude across its entire footprint, landing
@@ -28,7 +28,7 @@ const BAND_STARTS: [usize; 8] = [0, 32, 100, 170, 260, 620, 860, 990];
 
 /// Base colour per band, same order as `BAND_STARTS`. The last (highest) band is deliberately not a fixed
 /// "snow white": real themes diverge a lot at the row ceiling (terrain-textures.md "Themes seen" — only one of
-/// the sampled themes clearly goes near-white there, others lean pale blue or don't peak at all, TODO.md
+/// the sampled themes clearly goes near-white there, others lean pale blue or don't peak at all, docs/todo/terrain.md
 /// "Terrain"), so a generated world picks one of a few plausible extreme-ground tones per seed instead of
 /// guaranteeing snow every time, same spirit as the rest of this generator being "a theme", not "the theme".
 const HIGH_GROUND: [[u8; 3]; 4] = [
@@ -80,7 +80,7 @@ fn synthetic_cliff() -> Vec<u8> {
     cliff
 }
 
-/// Identity: nothing reads `fade` yet (terrain-textures.md "fade", TODO.md "Terrain").
+/// Identity: nothing reads `fade` yet (terrain-textures.md "fade", docs/todo/terrain.md "Terrain").
 fn identity_fade() -> Vec<u8> {
     (0..FADE_ROWS * FADE_WIDTH).map(|i| (i % FADE_WIDTH) as u8).collect()
 }
@@ -92,7 +92,7 @@ fn band_for(jittered: i32, row: usize) -> usize {
     BAND_STARTS.iter().rposition(|&start| r >= start as i32).unwrap_or(0)
 }
 
-/// How far `disp`'s own noise swings from a *signed* zero, as a fraction of the full signed range (TODO.md
+/// How far `disp`'s own noise swings from a *signed* zero, as a fraction of the full signed range (docs/todo/terrain.md
 /// "Terrain", 2026-10-21, `sandbox_spells`' reincarnation site): at the full range, `row_jitter`'s now-faithful
 /// row scale (fixed from the old column-scale bug) swings flat, walkable land near the water threshold down
 /// across the bigfade table's own water rows, visible as a fine vein pattern threading through otherwise-dry
@@ -202,7 +202,7 @@ mod tests {
     fn ordinary_modest_terrain_reads_as_grass_not_rock() {
         // The real row formula (`height + 75 + 75 if blend != 0`) adds ~150 to almost any non-flat land cell -
         // a modest hill (height 300) should still land in "grass", not the "dark grass"/"rock" bands the old,
-        // uncalibrated boundaries pushed it into (TODO.md "Terrain").
+        // uncalibrated boundaries pushed it into (docs/todo/terrain.md "Terrain").
         let row = 300 + 150; // altitude_cell's own formula, blend != 0
         let band = band_for(row as i32, row);
         assert_eq!(band, 4, "row {row} should fall in the \"grass\" band (index 4), not dark grass/rock");
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_flat_land_cells_own_jitter_undershoot_still_reads_sandy_not_deep_water() {
-        // sandbox_spells' reincarnation site (TODO.md "Terrain", 2026-10-21): flat land just above the
+        // sandbox_spells' reincarnation site (docs/todo/terrain.md "Terrain", 2026-10-21): flat land just above the
         // land/water threshold (height 64, blend 0 -> altitude 139) whose own `row_jitter` dips tens of rows
         // negative (this generator's low-frequency `disp_noise` commonly does, across a whole region, not just
         // scattered pixels) must not land on a row that reads as deep/shallow water - band index 0 or 1.

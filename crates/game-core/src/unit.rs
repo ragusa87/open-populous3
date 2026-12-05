@@ -164,7 +164,7 @@ pub enum UnitKind {
     /// The spell's own creature (model 13, type 8, `angel_of_death.rs`), spawned flying, not in `ALL`: never
     /// trained, never a tribe's headcount, never selectable or given orders, and has no 2D sprite of its own (it
     /// is drawn client-side as a 3D object-bank mesh instead, `game-client`'s own `angel_of_death.rs`;
-    /// pop3-rev-analysis.md "Angel of Death mechanics", TODO.md).
+    /// pop3-rev-analysis.md "Angel of Death mechanics", docs/todo/spells.md).
     AngelOfDeath,
 }
 
@@ -251,7 +251,7 @@ pub enum Action {
     /// per-type behaviour (`settle`). The original stays down for a randomized stretch instead of recovering at
     /// once, picking a nearby resting spot and rerolling several more short waits along the way - our own
     /// simplification keeps the duration's randomness but not the relocation or the per-round reroll loop
-    /// (collapsed into one upfront draw, `settle_ticks`): see TODO.md "Units".
+    /// (collapsed into one upfront draw, `settle_ticks`): see docs/todo/units.md "Units".
     Settling { left: Countdown },
     /// Running in panic towards `away` (a heading, `panic_heading`) at `PANIC_SPEED`, out by the door first when
     /// inside: no orders until `left` runs out.
@@ -1577,7 +1577,7 @@ impl Unit {
             self.hurt.died_from(kind);
         } else if kind == DamageKind::Lightning {
             // "Health and healing": state 44 ("struck by lightning") blocks the life step like dying does; a
-            // survivor's exact duration isn't traced (every current lightning hit kills outright, TODO.md
+            // survivor's exact duration isn't traced (every current lightning hit kills outright, docs/todo/spells.md
             // "Combat"), so this is a tagged guess kept short, reusing the status step rhythm.
             self.statuses.struck_by_lightning = crate::status::Timed::steps(crate::status::LIGHTNING_STRUCK_STEPS);
         }
@@ -1640,7 +1640,7 @@ impl Unit {
     /// was carrying is put down right away - our own simplification of the original's "once per 100 wood while
     /// settling" debris drip (we only ever carry one whole load at a time, so there is only ever one drop to make;
     /// the debris puff itself, and the holding-wood pose while it's still carried, are left out: no such visual
-    /// exists yet, and this detail isn't confirmed live either way, TODO.md "Units").
+    /// exists yet, and this detail isn't confirmed live either way, docs/todo/units.md "Units").
     fn settle(&mut self, now: Tick) -> Option<UnitEvent> {
         self.action = Action::Settling { left: Countdown::new(settle_ticks(self.id, now)) };
         (self.carrying > 0).then_some(UnitEvent::PutDown)

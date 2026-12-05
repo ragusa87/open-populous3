@@ -89,7 +89,7 @@ pub enum DamageKind {
     /// not traced).
     Fire,
     /// A swamp's kill (`swamp`): outright, any tribe (even the caster's own), shield or no shield — `hurts` never
-    /// gates it (TODO.md "Mana": unlike blast, lightning, swarm or hypnotise, a shielded unit still drowns).
+    /// gates it (docs/todo/mana.md "Mana": unlike blast, lightning, swarm or hypnotise, a shielded unit still drowns).
     Swamp,
     /// Not an outright kill (confirmed, pop3-rev-analysis.md "Volcano lava flow"): used only as `hurts`'s own
     /// eligibility check for who a hot lava cell (`lava`) or Volcano's own turn-110 destruction catches fire
@@ -98,7 +98,7 @@ pub enum DamageKind {
     Lava,
     /// A swarm's own sting (`swarm`, pop3-rev-analysis.md "Per spell" 5): spares the caster's own tribe (like
     /// a blast) and, more broadly than Lightning/Lava's own "only the caster's shaman", every shaman of any
-    /// tribe, and every Angel of Death too (TODO.md "Units": "shamans/angels excluded by a type table"). Blocked
+    /// tribe, and every Angel of Death too (docs/todo/units.md "Units": "shamans/angels excluded by a type table"). Blocked
     /// by a shield like a blast or lightning.
     Swarm,
     /// An Angel of Death releasing a carried victim (`angel_of_death`): outright, any tribe, shield or no shield
@@ -229,7 +229,7 @@ pub struct GroundShake {
 }
 
 /// Whether `kind` damage from tribe `from` hurts `u`: never the dead; a shielded unit only by a blow, a swamp or
-/// lava (those still drown/burn: TODO.md "Mana"), a firewarrior's bolt stopped like any other magical attack
+/// lava (those still drown/burn: docs/todo/mana.md "Mana"), a firewarrior's bolt stopped like any other magical attack
 /// (pop3-rev-analysis.md "Per spell", Shield; reported, not traced); a blast and a swarm spare the caster's own
 /// tribe (no alliances yet), lightning and lava only the caster's own shaman, a swarm every shaman of any tribe —
 /// a *ghost* shaman is never exempt from either (confirmed, docs/plans/ghost.md: "no lava will kill the ghost" was

@@ -1,6 +1,6 @@
 //! The minimap in the original panel's round window (pop3-rev-analysis.md "Minimap and planet view" "Minimap"):
 //! the flat map, terrain only, centred on the camera focus and turned with its yaw (forward up), 5/6 of the map
-//! across. Not the planet view (a separate full-screen globe, TODO.md). A click jumps the camera to the cell under
+//! across. Not the planet view (a separate full-screen globe, docs/todo/ui.md). A click jumps the camera to the cell under
 //! the pointer, a drag moves it with the pointer.
 
 use crate::camera::CameraRig;

@@ -16,7 +16,7 @@
 //! `COUNT_BLUE_WITH_BUILD_COMMAND`) and the messages (`CREATE_MSG_*`,
 //! `SET_MSG_*`, `OPEN_DIALOG`, `CLEAR_ALL_MSG`, `AUTO_MESSAGES`: `crate::message`) have real
 //! behaviour; every other `DO` command (guard groups, vehicles, camera/tutorial UI)
-//! still reaches the bridge and is deliberately ignored (TODO.md "Computer players (AI)"). A query
+//! still reaches the bridge and is deliberately ignored (docs/todo/ai.md "Computer players (AI)"). A query
 //! command returns its result instead (`Env::do_call`'s own `Option<i32>`): the interpreter writes it
 //! into the script's own `var_field` user variable, since `Env` owns no variable storage itself.
 //! `INT_ATTR_*` attributes round-trip through `crate::ai::NativeAi` (`write_attr`/`int_var`); any other
@@ -284,7 +284,7 @@ impl Env for ScriptEnv<'_> {
         } else if var.is_attribute() {
             self.map.ai_attr(self.owner, var)
         } else {
-            // Not modelled as live game state here (TODO.md "Computer players (AI)"): the token's own
+            // Not modelled as live game state here (docs/todo/ai.md "Computer players (AI)"): the token's own
             // numeric id, not 0 — see the module doc for why that matters for `do_call` below.
             var.0 as i32
         }

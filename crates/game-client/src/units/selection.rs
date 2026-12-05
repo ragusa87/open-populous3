@@ -483,7 +483,7 @@ pub fn vehicle_click(map: &game_core::map::GameMap, selected: &[UnitId], hovered
 /// cursor) a move-type one. `session` decides the first point of a new sequence (`SetPatrol`/
 /// `SetPatrolTarget`, replacing) from a later one (`AddPatrolPoint`/`AddPatrolTargetPoint`, appending):
 /// a different selection from what it last recorded is always a fresh first point (units.md "Patrol
-/// orders"). Building targets are not resolved here yet (scope decision, TODO.md "Order model").
+/// orders"). Building targets are not resolved here yet (scope decision, docs/todo/tick.md "Order model").
 pub fn patrol_click(map: &game_core::map::GameMap, selected: &[UnitId], session: &mut PatrolSession, hovered: Option<crate::hover::HoverTarget>, at: Option<(u16, u16)>) -> Vec<Command> {
     let mut units = selected.to_vec();
     units.sort();

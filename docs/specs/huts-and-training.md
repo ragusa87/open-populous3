@@ -60,7 +60,7 @@ Not in the file [exe]: the income per person is `MANA_BUSY_BRAVES` 15 / `MANA_ID
   independent of the current selection) sends its own lowest-id occupant out by the door, released
   (`Command::Eject`, `GameMap::eject`, reusing `work::send_out`'s door-walk). `[ours]`: which occupant isn't
   traced, only that exactly one leaves (shortcuts.md's sibling row for a vehicle, "one follower gets out", is
-  still open - same mechanism, TODO.md).
+  still open - same mechanism, [backlog](../todo/buildings.md)).
 - `Building::inside` is counted each tick from the units inside (`GameMap::count_inside`): a built hut or
   drum tower with people inside smokes from the top of its roof. The one in a drum tower stands on its lookout,
   in view (buildings.md "On screen"). The tooltip shows `Braves: people inside/room` (planned: a people row, tooltips.md).
@@ -92,13 +92,23 @@ hut (max size) hides the red bar, it does not show it at 0.
    with room, and it just keeps waiting, checked again next tick. Other kinds only enter when ordered
    (`can_enter`).
    The original differs (pop3-rev-analysis.md "Idle behaviour"): a human tribe's brave never searches. Each hut
-   with room checks every 16 turns the 3 × 3 cells outside its door and takes in one brave of its tribe standing
-   still there, idle more than 16 turns. Only computer tribes search (16 cells, after 256 idle turns).
+   with room checks every 16 turns (1.3 s) the 3 × 3 cells just outside its door, one cell out along its facing,
+   and takes in the first brave of its tribe there that stands still, at rest, idle more than 16 turns, one per
+   scan. Only computer tribes search (first own hut with room in list order within 16 cells, after 256 idle turns,
+   retried every 128). Ours houses far too many, too fast by comparison (reported in play). Our delay and radius
+   are guesses (flagged in `enter.rs`).
+   No autonomous wood-gathering by an idle person was found (same section): a person with no command group does
+   nothing at all; the one confirmed autonomous assignment that is not the player's (a training building's own
+   per-turn code, "Mana flows into the building") looks like occupant/queue positioning, its "doing it" half
+   unread. So no idle-brave-fetches-wood behaviour without a live check confirming it.
 4. **Population**: every living unit of the tribe except the shaman, inside or out. Cap = sum of the supply of
-   its built huts (`headcount::Housing::room`), at most 200 - a hut mid-growth (below) counts neither its old
-   nor its new size for the brief window it is a construction site rather than `Stage::Built`, `[ours]`,
-   simpler than the trace's own per-tribe base offset (`tribe+0x921`, not modelled) or tracking a shadow
-   "previous size" through that window. Units over the cap (level start, conversions) stay; only breeding stops.
+   its built huts (`headcount::Housing::room`) plus a flat per-tribe base of 6 (`headcount::BASE_POPULATION`
+   [exe]: hardcoded for every tribe when the level loads, whatever its huts, not in `constant.dat`;
+   pop3-rev-analysis.md "Breeding"), at most 200 - `min(200, 6 + sum(hut supply))`. `ai.rs` and the population
+   strip (`hud/population.rs`) read the same `room()`. The preacher conversion's and sermon's own `MAX_POPULATION`
+   (200) checks are a separate, flat exe check on the tribe's population count, not this hut cap. A hut mid-growth
+   (below) counts neither its old nor its new size for the brief window it is a construction site rather than
+   `Stage::Built`, `[ours]`, simpler than tracking a shadow "previous size" through that window. Units over the cap (level start, conversions) stay; only breeding stops.
 5. **Breeding** (green bar, done - `hut_growth.rs`): every `BREED_EVERY` (4 turns [exe]), each built hut adds
    `BREED_STEP` (2) x (occupants + 1) to `breed` [exe, confirmed - not the half-steps this entry's own earlier
    draft guessed]. At its target (`HUT<n>_SPROG_TIME` x `SPROG%[band]` / 100 - `SPROG_TIME` 4000/3000/2000 by
@@ -113,8 +123,10 @@ hut (max size) hides the red bar, it does not show it at 0.
    `work::work_event`'s own `UnitEvent::Built`) starts with a head start, not a cold 0 nor an instantly full bar:
    `target - 54` [exe, confirmed "the first brave comes quickly"] - computed at band 0 (the fastest) as a small,
    documented simplification, since the real population at that exact moment isn't threaded through to there;
-   the very next breeding tick recomputes the real target anyway. Later: a small star animation where the brave
-   appears (client).
+   the very next breeding tick recomputes the real target anyway. A hut already standing when a level loads
+   (`buildings_from_level`, through the plain `Building::new`) starts at `breed` 0, with no head start at all
+   [ours, not checked against the original]. The tooltip shows the green and red bars (`tooltip.rs`). Later: a
+   small star animation where the brave appears (client).
 6. **Growing** (red bar, done - `hut_growth.rs`): every `GROW_EVERY` (16 turns [exe]), a small or medium hut (a
    large one has no next size) with nobody inside is left alone (kept, not reset [exe, confirmed]); otherwise
    `grow` gains `GROW_STEP` (8) x occupants [exe, confirmed - not this entry's own earlier "a little faster with
@@ -151,7 +163,7 @@ hut (max size) hides the red bar, it does not show it at 0.
    type exists yet to pick `COMPUTER_` instead (same gap `training.rs`'s `train_cost` already has). "Busy" is
    probably inside a building or working: [ours] inside a hut, working on a building or fetching wood
    (`headcount::State::Housed`/`Working`). The income charges the spells first, the rest goes to the tribe's mana,
-   capped at `MAX_MANA` (pop3-rev-analysis.md "Mana rules"). Praying at a totem is its own gauge (TODO "Praying"),
+   capped at `MAX_MANA` (pop3-rev-analysis.md "Mana rules"). Praying at a totem is its own gauge (worship.md),
    not mana.
 8. **Auto-work** (done - `GameMap::tend_auto_work`, `enter.rs`; off while `SET_AUTO_BUILD OFF`,
    `GameMap::auto_work`) [ours]: the same genuinely-idle, `HOUSE_DELAY`
@@ -171,7 +183,7 @@ hut (max size) hides the red bar, it does not show it at 0.
    idle bystanders just end up contending over the last one (found live: at 16 workers sharing 8 flatten
    points, the one standing right on the very last point kept losing it to a wood-fetch errand - `work_on`'s
    own fetch-before-flatten order - every time it went free for even a tick, a separate, pre-existing bug this
-   surfaced rather than caused, worth its own fix later, TODO.md).
+   surfaced rather than caused, buildings.md "Building it", [backlog](../todo/buildings.md)).
 
 ## Training huts
 | Building | Trains | Cost (human) |
@@ -195,11 +207,14 @@ A training hut makes no mana [community]. As in the game (checked by someone who
    building's stored mana over its cost, blinking while it is short of mana (pop3-rev-analysis.md "The panel's
    training bar"). The exe disagrees on "one" (pop3-rev-analysis.md "The queue at the door"): the head goes in
    every 16 turns while fewer than 5 are inside, and they train together; not yet checked in the game. [player,
-   reaffirmed]: training is always one at a time in play, never five together - still just recollection, not a
-   live check (TODO.md).
+   reaffirmed]: training is always one at a time in play, never five together. Measured since
+   (pop3-rev-analysis.md "Level 1, live: when red trains"): trainees come out one at a time, 100 turns apart (8
+   warriors), but 1 752 turns between the first two of a fresh hut, unexplained. The store rule (rule 4) cannot give
+   a 100-turn spacing, so one live log of a fresh warrior hut's cost, store and occupants is needed before changing
+   ours (the recipe is in that analysis's Open questions).
 4. **Mana** [exe]: no duration: the training building stores mana taken from each income before the spells (at
    most `cost / 32` per income), never from the bank, and trains when the store reaches the cost; so the more
-   income, the faster. Cancelled, the store goes back to the tribe at 100 per turn (pop3-rev-analysis.md
+   income, the faster: at best 256-512 turns (21-43 s), scaling with the cost. No fixed duration to measure. Cancelled, the store goes back to the tribe at 100 per turn (pop3-rev-analysis.md
    "Training buildings").
 5. **Done** [exe]: the trainee is deleted and a new person of the hut's kind made at the door (new id, full life),
    keeping only its queued orders and the ghost flag. A small room by the door lets it come out while the next in
@@ -252,8 +267,9 @@ turn. Done: most of these rules' numbers live in one place, `game_core::balance`
   mana, `recost_every`, `admit_gap`/`left_gap` as `Turns`) and `Income` (rule 7: the update rhythm, the
   busy/idle rates per kind, `HUMAN_MANA_ADJUST` as a fraction) - read by `hut_growth.rs`, `training.rs`,
   `headcount::mana_income` and `mana::ManaPool::tick` instead of their own scattered constants. `Balance::ours()`
-  is our own defaults (the original values, to tune); `Balance::from_constants` will fill one from `constant.dat`
-  instead, once `pop3_format::constants` exists, when an install is present. Not yet moved in: the wood topic
+  is our own defaults (the original values, to tune); `Balance::from_constants` is to fill one from `constant.dat`
+  when an install is present (`pop3_format::constants` exists now, `SpellStats::from_constants` the precedent; not
+  built yet). Not yet moved in: the wood topic
   (`BuildingKind::wood_cost`, trees' own regrowth) - those live on enum methods and free functions called from
   many places, not a `GameMap` tick, and are left as plain constants for now.
 - Stored in `GameMap::balance` and read by the rules, never a global: tests build their own with `Balance::ours()`.
@@ -265,9 +281,9 @@ time to train one warrior and its mana, how fast the red bar fills.
 
 ## Simulation (to build)
 - `Building::id` (stable, given in load order then creation order): units point at it; the view needs it too
-  (TODO "Site visuals").
+  ([buildings backlog](../todo/buildings.md) "Site visuals").
 - Mana per player is done (`game_core::mana::ManaPool` in `GameMap::mana`, spells.md "Mana"); `mana_income(people)`
-  replaces its fixed `INCOME`. Later a tribe model holds it with `human` (TODO "Tribes").
+  replaces its fixed `INCOME`. Later a tribe model holds it with `human` ([tribes backlog](../todo/tribes.md)).
 - Pure functions with tests: `breed_gain(occupants)`, `breed_threshold(level, population, cap)`,
   `population_band(population, cap)`, `train_cost(kind, specialists, human)`, `train_share(cost, duration)`,
   `mana_income(people)`, `queue_spots(building, count)` (the snake around the footprint).
@@ -276,7 +292,8 @@ time to train one warrior and its mana, how fast the red bar fills.
 - `Order::Enter { building }`, `Command::Eject { player, building }`; wire codec kinds in multiplayer.md.
 
 ## Open questions
-- Huts: what the population band is a percentage of (the tribe's cap assumed, or 200); what exactly counts as busy
-  (idle people make 4 [exe]); the red bar's speed and occupant bonus; the wood held per hut size; how many braves fetch and build when a hut grows (only those inside?); what damage really does to a growing hut; whether idle braves house
-  themselves, from how far, after how long.
-- Training: the measured training time.
+- Huts: what exactly counts as busy (idle people make 4 [exe]); how many braves fetch and build when a hut grows or
+  is repaired (only those inside, assigned automatically, or sent by hand like any repair?); what damage really does
+  to a growing hut; whether the shaman counts towards breeding. Answered since: the population band (flat bands of
+  10 people, rule 5), the red bar (rule 6), the wood per size (uniform), idle braves housing themselves (rule 3), the
+  training time (none fixed, rule 4).

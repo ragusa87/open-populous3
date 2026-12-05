@@ -1,7 +1,10 @@
 # Documentation
 
 - [architecture.md](architecture.md): crates, boundaries, data flow.
-- [roadmap.md](roadmap.md): what is done; what is left is in [TODO.md](../TODO.md).
+- [roadmap.md](roadmap.md): each area's status, by priority tier.
+- [todo/](todo/): the backlog, one file per topic (indexed by [TODO.md](../TODO.md)): what is left, nothing else.
+- [plans/](plans/): plans of work in progress (approach, steps, status); removed or archived when done.
+- [archived-plans/](archived-plans/): finished plans kept as history.
 - specs/
   - [level-format.md](specs/level-format.md): original `.dat`/`.hdr` layout (what we know).
   - [ai-scripts.md](specs/ai-scripts.md): PopScript, the original computer-player scripts (`cpscr`/`cpatr`): language, execution, commands, Lua successor. Implemented by `crates/pop3-ai-script`.
@@ -14,7 +17,7 @@
   - [multiplayer.md](specs/multiplayer.md): deterministic lockstep over TCP.
   - [ui-and-editor.md](specs/ui-and-editor.md): camera, control tabs, world editor.
   - [shortcuts.md](specs/shortcuts.md): the original's keyboard and mouse shortcuts next to ours.
-  - [assets.md](specs/assets.md): original-data-free path, missing-asset inventory and building kit brief.
+  - [assets.md](specs/assets.md): original-data-free path, asset inventory (original vs `--no-original`) and building kit brief.
   - [buildings.md](specs/buildings.md): building models, stages and planned construction.
   - [building kit](../assets/3d/buildings/README.md): reproducible glTF generation, Blender preview and licence.
   - [constants.md](specs/constants.md): balance values (`constant.dat`), its XOR encoding and text format.
@@ -25,3 +28,4 @@
   - [tooltips.md](specs/tooltips.md): what the game shows about the thing under the mouse: slot rows, bars, toggle.
   - [language.md](specs/language.md): original `langNN.dat` texts, numbered, per language.
   - [sound.md](specs/sound.md): original `.SDT` sound, drum and music banks.
+  - [performance.md](specs/performance.md): frame-time measurements, what was optimised and what was tried.

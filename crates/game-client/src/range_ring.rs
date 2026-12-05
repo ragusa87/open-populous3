@@ -184,7 +184,7 @@ struct Ring {
     /// The last range shown (cells), kept while shrinking out.
     radius: f32,
     was_casting: bool,
-    /// The curtain and line meshes last written (TODO.md "Mesh allocator"): `draw_ring` skips the GPU
+    /// The curtain and line meshes last written (docs/todo/performance.md "Mesh allocator"): `draw_ring` skips the GPU
     /// re-upload `put` triggers when a part's mesh did not actually change since the last frame.
     last: [Option<RingMesh>; 2],
 }

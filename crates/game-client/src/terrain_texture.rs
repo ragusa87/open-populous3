@@ -7,7 +7,7 @@
 //! the fact. Pure functions, no Bevy: the GPU-side wiring (building/updating `Image`s from these buffers, the
 //! `Material`, the shader) lives in `ground_material.rs`.
 //!
-//! **Why a shader, not a baked texture** (TODO.md "Terrain", 2026-10-20 entry, docs/specs/terrain-textures.md
+//! **Why a shader, not a baked texture** (docs/todo/terrain.md "Terrain", 2026-10-20 entry, docs/specs/terrain-textures.md
 //! "Our bake"): the exe has no baked ground texture at all — it recomputes this same formula fresh, per rendered
 //! screen pixel, every frame (pure CPU rasterization, no D3D texture). A previous version of this module instead
 //! baked the formula once into a fixed 8 px/cell RGBA texture and let the GPU filter/magnify/minify it like an
@@ -132,7 +132,7 @@ pub struct GroundCells {
 /// decorative hill, theme c) - visually jarring even though the colour pick itself is faithful. This is a
 /// deliberate, renderer-only visual deviation from the traced formula, not a correctness fix: `shading.light`
 /// itself (the simulation-facing value) is untouched, only the byte this client bakes into the GPU texture. See
-/// TODO.md "Terrain".
+/// docs/todo/terrain.md "Terrain".
 const LIGHT_SOFT_MIN: u8 = 32;
 const LIGHT_SOFT_MAX: u8 = 223;
 

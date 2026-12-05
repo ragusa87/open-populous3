@@ -1,5 +1,11 @@
 # Follow-ups of the 2026-11-27 spec session (commit c005713)
 
+> **Archived 2026-12-05.** This was a `docs/plans/` working file ordering the follow-ups of the 2026-11-27 spec
+> session. All of its steps landed (commits named on each line) except Chat, which waits for multiplayer and is
+> tracked in `docs/todo/multiplayer.md`. Read it as history, not current state. Its `TODO.md:NNN` references
+> point at the single-file `TODO.md` as it was then (before commit "Split TODO.md into docs/todo/"); the items now
+> live, rewritten, in the matching `docs/todo/<slug>.md` files and their facts in `docs/specs/*.md`.
+
 The spec session traced ~25 open questions; each answer became a "to change" TODO.md item. This plan orders them.
 Ranking: TODO.md tier first, then wrong simulation before wrong looks, then small/isolated before cross-cutting
 (each step is one commit unless split below; `just test` green between steps).

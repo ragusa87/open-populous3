@@ -144,7 +144,7 @@ pub struct PinnedAt(pub Option<Vec2>);
 
 #[derive(Component, Default)]
 struct BlueprintMark {
-    /// The mesh last written (TODO.md "Mesh allocator"): `draw_blueprint` skips the GPU re-upload
+    /// The mesh last written (docs/todo/performance.md "Mesh allocator"): `draw_blueprint` skips the GPU re-upload
     /// `put_mark` triggers when the mouse (and everything else behind the mark) has not moved it.
     last: Option<MarkMesh>,
 }
@@ -184,7 +184,7 @@ pub(crate) fn put_mark(commands: &mut Commands, mark_entity: Entity, mesh: Optio
     }
 }
 
-/// `put_mark`, skipped when `mark` is the same as the last one written into `last` (TODO.md "Mesh
+/// `put_mark`, skipped when `mark` is the same as the last one written into `last` (docs/todo/performance.md "Mesh
 /// allocator"): the GPU buffer re-upload `put_mark` triggers is the real cost, not computing `mark`.
 pub(crate) fn put_mark_if_changed(commands: &mut Commands, mark_entity: Entity, mesh: Option<&Mesh3d>, meshes: &mut Assets<Mesh>, last: &mut Option<MarkMesh>, mark: MarkMesh) {
     if last.as_ref() == Some(&mark) {

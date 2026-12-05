@@ -8,7 +8,7 @@ use crate::unit::{Action, Target, Unit, UnitKind};
 /// Whether `attacker` may start a fight with `target`: both fight, of other tribes, the target alive. A preacher starts
 /// one only with a preacher or a shaman ("Auto-attack" [exe]); attacked, it defends itself like anyone.
 ///
-/// A wildman counts as a valid target here even though it never fights (`KindStats::fights` false): TODO.md "Units"
+/// A wildman counts as a valid target here even though it never fights (`KindStats::fights` false): docs/todo/units.md "Units"
 /// - only the automatic proximity scan (`spotting::first_seen`) is confirmed to skip it, whether an explicit player
 /// attack order also refuses one is untraced either way, so this is a guess that it does not, kept stricter where it
 /// matters (the scan itself excludes it separately). A wildman can still never be the attacker: `fights(attacker.kind)`.
@@ -50,7 +50,7 @@ impl GameMap {
 
     /// Unit `i` sets off to attack `target`, if it may, unmasking a spy it is aimed at the turn it starts: ends its own
     /// invisibility right away (a guess, not traced,
-    /// TODO.md: attacking breaks it, walking does not), whether the order came from the player or from spotting an
+    /// docs/todo/spells.md: attacking breaks it, walking does not), whether the order came from the player or from spotting an
     /// enemy on its own.
     pub(crate) fn go_attack(&mut self, i: usize, target: Target) {
         if let Some(to) = self.attack_goal(&self.units[i], target) {
@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn a_direct_order_may_attack_a_wildman_but_nobody_attacks_its_own() {
-        // A guess (TODO.md "Units"): the original only confirms its automatic proximity scan skips a
+        // A guess (docs/todo/units.md "Units"): the original only confirms its automatic proximity scan skips a
         // wildman, not an explicit player order - this is kept stricter nowhere else now.
         let (mut map, a, t) = duel(UnitKind::Brave, UnitKind::Wildman);
         attack(&mut map, a, t);

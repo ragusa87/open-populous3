@@ -457,7 +457,7 @@ impl SpellBook {
     /// with a different install (or one with none) resolve `SpellStats` independently
     /// (`GameMap::load_original`'s `apply_constants`, or the shared code-level defaults): comparing this at
     /// game start (`game_net::Message::Handshake`) is meant to catch that before it silently desyncs mid-match
-    /// (TODO.md "Mana"). Iterates `SpellKind::ALL` in its own fixed declaration order, not `self.slots`' own
+    /// (docs/todo/mana.md "Mana"). Iterates `SpellKind::ALL` in its own fixed declaration order, not `self.slots`' own
     /// order or any `HashMap`, so it never depends on construction order (AGENTS.md's determinism rule).
     /// `DefaultHasher::new()` always starts from the same fixed keys (unlike `RandomState`, which is
     /// per-process-random for `HashMap`), so this value is stable across peers and runs, not just within one.

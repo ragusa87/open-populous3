@@ -16,7 +16,7 @@ pub enum Intensity {
 }
 
 /// Engaged units from which the drums go to the melee loops. A guess (ours), as is scaling by the number of the
-/// player's people engaged rather than the original's attacking/in-a-melee flag (TODO.md "Sound").
+/// player's people engaged rather than the original's attacking/in-a-melee flag (docs/todo/sound.md "Sound").
 pub const MELEE_ARMY: usize = 5;
 
 /// From how many of `player`'s living people attack, challenge or are in a melee: none calm, a few attacking,

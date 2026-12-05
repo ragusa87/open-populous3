@@ -22,8 +22,35 @@
   starting at size 1-4, of any type. Generated maps: 60 groves (seed = map seed); sandboxes: 150 attempts (most
   land in the sea around their small islands).
 - Braves cut them one piece at a time (`Order::CutTree`, `Order::FetchWood`, units.md "Wood"): a tree takes as
-  many braves as it has wood.
-- Trees do not block walking yet.
+  many braves as it has wood. `cut()` takes a whole piece at once; in the original the same tree wood-removal call
+  serves both chopping and burning (pop3-rev-analysis.md "Tree size on screen"), so chopping may drain a tree
+  continuously the way burning does (not checked how it looks).
+- The original's gather-wood state (pop3-rev-analysis.md "Chopping (a person's gather-wood state)")
+  has no tree-depletion check once chopping: when its countdown runs out it moves `WOOD_<PERSON>` from the tree to
+  the brave unconditionally; on an empty tree that moves 0 and the 20-turn countdown starts again, forever, with no
+  reroute in that state. Whether a new order onto an already empty tree is refused or redirected when it is given
+  (another, untraced code path) is open.
+- A tree does not grow back while a building (plan included) stands on it, and buildings can only be placed over
+  size-0 trees (`placement::blocked_at`, tests `sea_buildings_sites_trees_fires_and_totems_block`,
+  `work::tests::trees_under_a_building_do_not_grow_back`).
+- Trees do not block walking yet (whether full trees are walked around in the original is not checked).
+
+## Burning (`Tree::ignite`, client `burning_trees.rs`)
+From pop3-rev-analysis.md "Ground fire, ignited trees, and a burning building's flame" [exe]:
+- A lit tree burns `BURN_TICKS` = 76 turns, the same fixed length as its flame, set by `ignite()` (an earlier 127-turn
+  guess was wrong: the tree is not meant to stand full-size and unlit after its flame goes out). It gives no wood
+  while burning. It tracks its own wood stock (`burn_stock`, `WOOD_PER_SIZE` units a size, seeded from `size` at
+  ignite), drained by `BURN_DRAIN` (4) every turn, the 0-4 `size` recomputed from it continuously; size 0 comes once
+  the stock crosses `WOOD_PER_SIZE` (the original's delete floor): well before the 76 turns for anything short of a
+  full tree, a turn before for a full one ("disappears while the flame is still burning"). Gone is still `size == 0`,
+  regrowing in place (test `a_burning_tree_gives_no_wood_and_its_size_drains_before_the_fire_goes_out`).
+- Drawn as one independent companion fire (`fire_flame::CompanionFire`, shared with burning buildings,
+  buildings.md "Fire") at the tree's base, fixed size, not scaled by the tree: `burning_trees::VISUAL_TICKS`, 76
+  turns. Its size is the camp fire's (`campfire::SIZE`, 0.3125 cell; `fire_flame::SIZE` and `ground_fire::SIZE`
+  reuse it): a ground-fire object is drawn with a camp-fire sibling mesh whose flame boards are the same 160 × 160
+  units (our earlier 0.35 and 0.45 were wrong). Continuous ground smoke (traced or ours, `fire_flame::smoke_pattern`,
+  buildings.md "Fire"), a final ember 4 turns before the end and a settling-ash sink come from the same module. An
+  earlier version climbed several billboards up the trunk, scaled by the tree.
 
 ## Wood on the ground (`game_core::wood`, client `wood.rs`)
 `GameMap::wood`: `WoodPiece { x, z }` (world units), one piece of wood each, dropped by braves or by a dismantled
@@ -34,7 +61,8 @@ Drawn like a unit (views redone whenever the pieces change: dropped by a brave, 
 sprite standing on the ground (`Grounded`), pulled 0.3 cell towards the camera:
 the original pile of logs (`hfx0-0.dat` 23, see sprites.md, Scale2x-upscaled as unit sprites) when allowed, else the
 bundled `assets/sprites/wood_pile.png`: three logs with light cut ends in the same 17 x 11 pixel size, upscaled
-the same way.
+the same way. Hovered like a unit (`hover.rs`, `HoverTarget::Wood`), with no "Wood" text yet. The original may draw a
+shadow under them (`hfx0-0.dat` 22, unconfirmed); ours draws none.
 
 ## Plants (done: `game_core::plant`, client `plants.rs`)
 A level's scenery 7 and 8 (`GameMap::plants`, `plant::plants_from_level`): decoration only, nothing ticks them,
@@ -48,8 +76,9 @@ Drawn as 3D models standing on the terrain (`Grounded`, trunk footprint 0.15 cel
 angle (`tree_yaw`), scaled with the size (`size_factor`: 40% at size 1 to full at size 4), hidden at size 0.
 Read from `Tree::visual_size` (continuous, not `size` itself: a whole-number gameplay unit, the pieces of wood
 still to give), so a burning tree shrinks smoothly turn by turn as its wood stock drains (`burn_stock`,
-`BURN_DRAIN` a turn) instead of jumping once per whole 100-unit piece lost - fixed 2026-11-10, reported live as
-the model visibly snapping to a smaller size every 100 units rather than scaling down continuously.
+`BURN_DRAIN` a turn) instead of jumping once per whole 100-unit piece lost (it used to snap 20 % of its height every
+25 turns; `visual_size_shrinks_every_tick_while_a_whole_tree_s_size_jumps_at_once_then_holds`). `size_factor` and
+`tree_scale` take it, in `nature.rs` and `tooltip.rs`.
 - With the original files: the original tree objects, picked by the level's object bank
   (`catalog::tree_object_in_bank`, `GameMap::object_bank`, objects.md): bank 0 types 0-5 = scenery models 1-6 =
   objects 13-18; banks 2 and 7 bank 0's 13-15, bank 3/4/5/6 bank 0's 60-62 / 63-65 / 66-68 / 69-71, models 4-6

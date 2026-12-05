@@ -37,7 +37,7 @@ video *args:
 
 # Headless video of the Volcano spell cast at x,z (cells, 64,64 by default), opened once done.
 # VOLCANO_TICKS starts it mid-rumble (50 by default), well clear of the terrain-freeze bug
-# (TODO.md) a late instant jump can trigger; VIDEO then runs long enough (26s by default) to
+# (docs/todo/spells.md) a late instant jump can trigger; VIDEO then runs long enough (26s by default) to
 # play the rise, the turn-110 destruction and the crater's lava through in real time, when the
 # terrain keeps updating correctly. FOCUS/DISTANCE/PITCH/YAW overridable, same as `just shot`.
 volcano at="64,64":

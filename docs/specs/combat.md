@@ -33,8 +33,7 @@ pop3-rev-analysis.md (sections named below); the names here are ours. Tags: **[e
   traced (every lightning hit our code deals today kills outright, so nothing alive reaches this yet), kept as a
   short, tagged guess (`status::LIGHTNING_STRUCK_STEPS`). The original has no survivor to apply it to: state 44
   always ends in death 17 turns after the strike, and blocks the life step for exactly those turns
-  (pop3-rev-analysis.md "Lightning, from cast to corpse"). Not yet: the angel of death never heals (that unit kind
-  doesn't exist yet).
+  (pop3-rev-analysis.md "Lightning, from cast to corpse"). The angel of death never heals (`KindStats::heal` None).
 
 ## Fight numbers
 - Per kind (`KindStats`): a blow's strength at full life (constant.dat values: 60, the warrior 360), a rank (brave,
@@ -62,7 +61,7 @@ pop3-rev-analysis.md (sections named below); the names here are ours. Tags: **[e
   building with own people selected (`units::selection::attack_click`). Only those that may attack it go
   (`attack::may_attack`): both fight, other tribes, the target alive. A wildman is a valid target here (not for
   the automatic proximity scan, below): the original only confirms that scan skips it, whether an explicit
-  player order also refuses one is untraced either way - a guess that it does not (TODO.md "Units"). A building only if it
+  player order also refuses one is untraced either way - a guess that it does not ([todo](../todo/combat.md)). A building only if it
   belongs to another tribe and wears down (`may_attack_building`): never a neutral one (a vault of knowledge, a
   totem), which is prayed at; a click on it gives the prayer orders as before. A firewarrior's attack throws fire
   from afar ("Firebolts").
@@ -80,7 +79,7 @@ A coordinator (`challenge::Challenge`, coordinators.md) for one attacker and one
   in a melee is left alone for now (joining it comes with it); a target already in a challenge instead turns that
   challenge straight into a melee at once (`GameMap::escalate_challenges`, right after `start_challenges` in
   `detect_coordinators`, before `join_melees` brings the new attacker and anyone else in reach into it) - guessed,
-  not traced against the original (see "Spotting" and TODO.md "Joining a fight already starting"). A shaman in her
+  not traced against the original (see "Spotting": the original's own answer points the other way; [todo](../todo/combat.md)). A shaman in her
   cast jump until it ends: a cast during a fight takes her out of it (an order), goes off, and the attacker
   challenges her again [ours: the original's rule for casting in a fight is not traced]. Joining drops a spell she
   held (`Unit::join`).
@@ -162,12 +161,20 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   it is back on its feet (`Unit::join`/`Unit::release`, `resume_attack`) - this is how a target blasted out of
   reach gets chased again instead of forgotten (pop3-rev-analysis.md "Resuming a fight cut short by a push"). A
   target with no attack order of its own (the common case) still just goes idle.
+  How long the resumed order keeps trying before giving up is ordinary attack-order behaviour, nothing special to
+  this case. Fights reported live as short, units "forgetting" they were attacked, were most likely this gap.
 - Not yet: the move's sounds (a generic catch-all for two of the six per-fighter stance values, plus for Striking
   specifically: a warrior-vs-warrior "clang", a warrior-vs-non-warrior sound, a non-warrior's own blow sound, and a
   sound layered on the receiving opponent whenever a warrior lands a blow regardless of its own type -
   pop3-rev-analysis.md "Fight" has the exact ids). Still genuinely open: what the original's `0x89D167` flag (set
   whenever a fight/pre-fight involves the local player's own tribe) actually triggers - plausibly the fight music or
-  an alert, unconfirmed.
+  an alert, unconfirmed. **Corrected (audio session):** it is the fight-music trigger. A continuous "in a fight
+  involving you" signal, set every turn by the pre-fight and fight turns, plus an edge-triggered "a new fight
+  involving you just started" pulse from the attack-order handler, copied each turn into the music object, where
+  it picks the next drum loop (0 calm, 1 a local unit attacking, 2 a local unit in a challenge or melee: sound.md
+  "Music and drums"). It is also the real mechanism behind the watchtower alert: manning a tower plays no siren of
+  its own, it starts a fight (order kind 19) and this same signal fires (pop3-rev-analysis.md "Watchtower sentry
+  scan and alarm").
 
 ## Attacking a building
 `crate::wreck` ("Attacking a building" [exe]); the attacker's own work, no coordinator except the pull-out.
@@ -180,7 +187,7 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   building (`Unit::resume_after_fight`), those who came out back inside (`Unit::return_after_fight`, an
   `Order::Enter` chained by `go_idle`). [user observation, 2026-11-14: "all the units go out and fight on the
   porch", the winner going in; the trace reads "one occupant is pulled out ... again while people are inside",
-  which may be the same thing one per turn - TODO.md "Attacking buildings".] Empty: it walks straight in by the
+  which may be the same thing one per turn - [buildings backlog](../todo/buildings.md).] Empty: it walks straight in by the
   door, through the walls (`Action::BreakingIn`, `Unit::breaking_into`: not one of its people, so it is drawn and
   shows more as the building loses its pieces), to a spot `WANDER` (360) from the building's middle, inside its
   footprint (the trace's own point; not in another building's walls, else the middle), and hacks for 8 + a draw
@@ -211,7 +218,7 @@ one removed any other way (a plan cancelled) leaves none.
   map's dirty rects redraw them when a patch comes, fades a step or goes. The base terrain texture itself now also
   reflects an ashed cell's darkness through the shared blend/cliff mechanism (`game_core::shading`,
   terrain-textures.md "cliff") feeding `Theme::cliff`'s remap — `char_ashes` stays wired alongside it for now,
-  pending visual verification before removal (TODO.md "Terrain").
+  pending visual verification before removal ([terrain backlog](../todo/terrain.md)).
 - Lava and earthquake ground share the same mark once they cool/fade (`lava::Lava::turn`, `WorldEvent::Scorch`):
   Volcano's flowing lava, its whole footprint in one shot once fading ends; Earthquake's static fissure, all its
   cells at once (they share one blend clock) once they drop below `GONE_BLEND`.
@@ -244,6 +251,16 @@ followed each turn (`GameMap::spot_enemies`).
   down. It then attacks it (`Order::Attack`'s path) [ours: the original gives itself an "attack around this cell"
   order].
 - `UnitGrid`: the living people outside by cell, sorted, built only on a look turn.
+- Invisible people are never picked by this scan (`spotting::first_seen`). Whether a player's direct attack order
+  can still hit one is untraced. No tribe flag for seeing invisible people was found: the tribe flag once suspected
+  turned out to be "spells are free", a cheat/debug flag (pop3-rev-analysis.md "Spending and other sources");
+  nothing in the traced exe grants it, so there may be none.
+- Joining a fight that is only starting (pop3-rev-analysis.md "Starting a melee" [exe]): the original's candidate
+  filter treats a person fighting (state 25) and one in a pre-fight/challenge (state 29) alike, neither excluded,
+  and the scan runs every turn whether the looker is idle or busy. Ours still differs: a target in a melee is only
+  taken when the looker is idle (to join it), a target in a challenge is attacked directly by anyone (which then
+  escalates the challenge into a melee, "Challenge"). The original's answer means dropping the idle-only melee gate
+  rather than adding a matching hold-off for challenges.
 - A ghost's own scan is narrower (spells.md "Ghost Army", the real new combat mechanic): restricted to an enemy
   ghost or an enemy shaman, instead of the normal "any enemy" rule. Whether a ghost target is *scored* any
   differently by an ordinary (non-ghost) looker's own target selection is still open, not traced.
@@ -335,5 +352,22 @@ join a melee on their own attack (they still fight when challenged).
   while holding the book (`Pose::Preach`, anim 22 of its 5 identified phases, animations.md "`HSPR0-0.DAT` by
   index" [guess: the original 20-24 sequencing is not traced, one phase stands in for it]); the dev overlay draws
   a line from each preacher to each listener.
+- **Code lags this section:** `sermon.rs` still hardcodes the exe's pre-load defaults (`CONV_CHECK` 500,
+  `CONV_FIRST_CHECK` 250, `CONV_CHANCE` 5), about 4.5x slower than the shipped constant.dat numbers above
+  (200 / 100 / 3: about 42 s per conversion), and has no tutorial case yet. In the tutorial the three warriors
+  convert 16-18 s after the preacher stops, not by chance (measured live, pop3-rev-analysis.md "Preacher
+  conversion", Numbers).
+- What the trace settles (pop3-rev-analysis.md "Preacher conversion", "Command groups" [exe, measured]): a failed
+  roll never falls back to melee on its own; the roll-failure branch only continues the candidate's listening or
+  returns it to its ordinary default behaviour. The "preaching fails, then close combat" impression is a third-party
+  attacker engaging the candidate mid-sermon (8 of 71 observed sermons). A manual preach order (kind 33) never
+  converts anyone itself: the preacher's autonomous scan self-issues a kind-32 order that out-prioritizes (without
+  destroying) it, and that autonomous path is what reaches the roll. Our own sermon end (a freed listener strikes
+  back, `WorldEvent::StrikeBack`) approximates the third-party case through the preacher's own eligibility.
+- Who can be a candidate is not settled: a static per-type table read in the trace says the conversion-roll state
+  (person state 23) is reachable only for types 4/6 (preacher/firewarrior), while `may_preach` (ordinary
+  followers, never preachers or shamans) matches observed play. The trace flags this as unresolved; `may_preach`
+  stays as is until a spec session settles it.
 - Not yet: the building variant (preaching to a building's people), what really starts a sermon, the soul flying
-  from the preacher to the converted, the halving flag of the first check.
+  from the preacher to the converted, the halving flag of the first check, how many listen at once and from how
+  far.

@@ -25,7 +25,7 @@ pub struct ReincarnationSite {
     /// fixed value captured once (the terrain's own height at the site's cell, before any flattening), not
     /// recomputed from whatever the surrounding ground happens to be at each respawn. `flatten_for_spawn` floors
     /// it at `MIN_SPAWN_HEIGHT` only as a last-resort safety net (a site placed on a sea cell), not as the
-    /// everyday target - that was the bug (TODO.md "Terrain", 2026-10-21): flooring a *live average* at a low 32
+    /// everyday target - that was the bug (docs/todo/terrain.md "Terrain", 2026-10-21): flooring a *live average* at a low 32
     /// let an otherwise-dry site read as water once `row_jitter` became a genuine row-scale mover.
     /// `GameMap::restore_reincarnation` is the one exception: re-enabling a disabled site re-reads this
     /// from the live terrain then (unless it's underwater), since the ground may have changed while it
@@ -109,7 +109,7 @@ impl ReincarnationSite {
 /// radius faithfully needs either confirming the exe's own effect never crosses the wrap wall this way (not
 /// checked - clean room, a spec-session question) or some other difference (ours may touch cells the original's
 /// own disc-growth animation never actually reaches, since ours is applied in one shot, not grown over 21
-/// turns - TODO.md "Terrain" #302 tracks the full animated version this keeps approximating with a radius
+/// turns - docs/todo/terrain.md "Terrain" #302 tracks the full animated version this keeps approximating with a radius
 /// instead). Left at the original value until one of those settles it, rather than trade one visual bug for a
 /// functional regression on a real level.
 pub const SPAWN_FLAT_RADIUS: i32 = 3;
@@ -200,7 +200,7 @@ pub enum SiteBuildState {
     Settling(Countdown),
     /// The ground levelling runs: `ReincarnationSite::level_growing` widens its footprint a little more
     /// every tick of this countdown (its own doc: our linear stand-in for the original's growing disc,
-    /// TODO.md "Terrain" #302) until the pillars fire (state 2).
+    /// docs/todo/terrain.md "Terrain" #302) until the pillars fire (state 2).
     Levelling(Countdown),
     /// One standard shot per pillar slot, one turn apart, slot order 7..0 (state 3). `fired`: how many
     /// have gone out so far.
@@ -210,7 +210,7 @@ pub enum SiteBuildState {
 /// 12-turn settle before the levelling starts (measured).
 pub const SETTLE_TICKS: Ticks = Ticks::new(12);
 /// The ground levelling's own length (measured, "Levelling" below); only its timing is reproduced here
-/// (TODO.md "Terrain" #302), not its growing-disc visual.
+/// (docs/todo/terrain.md "Terrain" #302), not its growing-disc visual.
 pub const LEVEL_TICKS: Ticks = Ticks::new(21);
 /// A shot's speed, world units per turn: "the standard shot other spells use" (`blast::FIREBALL_SPEED`'s
 /// own doc), 1400.
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn spawn_flattens_the_ring_to_the_sites_own_stored_height() {
-        // Not a live average of the surrounding ground (the bug, TODO.md "Terrain", 2026-10-21: a flooded site
+        // Not a live average of the surrounding ground (the bug, docs/todo/terrain.md "Terrain", 2026-10-21: a flooded site
         // or an unlucky `row_jitter` could then read as water) - the site's own fixed `height`, same every time.
         let mut t = Heightmap::new(32);
         let site = ReincarnationSite::at_cell(TribeId::Blue, (10, 10), 200);

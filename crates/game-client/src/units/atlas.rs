@@ -1,5 +1,5 @@
 //! Packs many frames into one image, so a kind+tribe can share one texture/material
-//! instead of one per frame (TODO.md "Performance (60 fps)", "Unit sprites"). Pure pixel math, no
+//! instead of one per frame (docs/todo/performance.md "Performance (60 fps)", "Unit sprites"). Pure pixel math, no
 //! Bevy types, so the packer itself is unit-tested without a render context.
 
 use super::art::Frame;

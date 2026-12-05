@@ -1,7 +1,7 @@
-//! Armageddon, client side (`docs/specs/outcome.md` "Armageddon"; `TODO.md` for what's left): while a match is active
+//! Armageddon, client side (`docs/specs/outcome.md` "Armageddon"; `docs/todo/spells.md` for what's left): while a match is active
 //! (`GameMap::armageddon`, "the Armageddon flag") the player is locked out and the camera flies to the arena, then
 //! turns around it for the whole match (`orbit_yaw`). The atmosphere tint, survivor HUD and cast-confirmed flash are
-//! not built yet (`TODO.md`).
+//! not built yet (`docs/todo/spells.md`).
 
 use crate::camera::CameraRig;
 use crate::menu::AppState;

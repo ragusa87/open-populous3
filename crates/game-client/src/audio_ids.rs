@@ -2,7 +2,7 @@
 //! 0-based entry range (one variant at random per play), priority, volume and animation-sync frame. Facts about the
 //! file layout, read against the player's own `Soundd2.sdt`; nothing of the sounds themselves. Ids with no sample
 //! are left out; the fight-bank ids (punches, swords, yells, hit grunts) too, `POPfightnew.SDT` is not loaded yet
-//! (TODO.md "Sound").
+//! (docs/todo/sound.md "Sound").
 
 /// One id's record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,7 +16,7 @@ pub struct SoundIdRecord {
     /// 0..=127.
     pub volume: u8,
     /// The animation frame a positional sound waits for (chop, eat, drink, hammer: 1; stomp: 3). Not applied yet.
-    #[allow(dead_code, reason = "work sounds on their animation frame, TODO.md Sound")]
+    #[allow(dead_code, reason = "work sounds on their animation frame, docs/todo/sound.md")]
     pub sync: Option<u8>,
 }
 

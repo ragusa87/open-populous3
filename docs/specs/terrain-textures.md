@@ -69,10 +69,10 @@ column 0 (brightest), row ~200 (low ground) is near-white `(242, 232, 223)`, whi
 to whether a cell reads as snow-like. Treat this table as a rough first pass (one column, a handful of rows),
 not a verified per-theme palette audit.
 
-Of the themes checked at the row ceiling specifically, only `h` goes clearly near-white there (TODO.md
-"Terrain", `procedural_theme.rs`'s universal top "snow" band at row 960 for every theme); `i` and `k` lean pale
-blue near the top instead, everything else stays in its own desert/green/rock family all the way up - this still
-confirms the TODO item's premise (a universal top-row "snow" band has no basis in most themes), while showing the
+Of the themes checked at the row ceiling specifically, only `h` goes clearly near-white there (the universal top "snow" band `procedural_theme.rs` used to give every theme at row 960, since replaced: see
+"Fallback" at the end); `i` and `k` lean pale
+blue near the top instead, everything else stays in its own desert/green/rock family all the way up - this
+confirmed the premise for replacing it (a universal top-row "snow" band has no basis in most themes), while showing the
 real picture is theme- and brightness-dependent, not simply "row 960 is snow" for the handful of themes that do
 go pale up there.
 
@@ -135,7 +135,7 @@ How the original maps it (scrolling backdrop?) is not checked. Generated maps ke
 - The ranges are narrow and differ per theme: theme 1 45..127 (mean 87), 5 130..193 (mean 161),
   7 150..170, c 73..106, 0/w/x/y/z 0..255.
 - **Corrected 2026-10-21: every one of these was measured against a corrupted install, not the genuine original
-  (TODO.md "Terrain" - the `AppData/Local/Bullfrog/Populous/data/` leftover from a badly-uninstalled texture-pack
+  (the `AppData/Local/Bullfrog/Populous/data/` leftover from a badly-uninstalled texture-pack
   extension, since deleted).** Re-measured all 36 `disp0-X.dat` files against the genuine 1998-dated
   `Program Files (x86)/Bullfrog/Populous - A l'aube de la création/` install: **every single theme spans the full
   raw byte range 0..255** (one, `disp0-f.dat`, 0..254) - none is narrow, and none stays on one side of 128 either,
@@ -184,7 +184,7 @@ reference to a distinct 64x256 table and found none - all three read only the al
 `bigf0-X.dat`/cliff/`DISP_SENSITIVITY` tables; `landscape_texture_16_fade`'s own "_fade" name is a 16-bit-surface
 colour-dithering step, not a use of this file. So implementing `fade0-X.dat` consumption would not touch ground
 colour at all, faithful or otherwise - it would only matter for whatever does read it on objects/sprites/fog of
-war (not yet traced), a separate, unrelated TODO item from the ground brightness/contrast issue below.
+war (not yet traced), a separate open item ([todo/terrain.md](../todo/terrain.md)) from the ground brightness/contrast issue below.
 
 ## cliff
 `cliff[level * 128 + colour]`, colour = a land colour (bigfade output, < 128). Row 0 is the identity,
@@ -240,8 +240,7 @@ could.
   figures ~6-10 px tall, vs. ~8-12 px for people on the shore). Boats show no visible reflection or wake in this
   frame.
 
-**Matched against this session's own rendering attempts** (`ground.wesl`'s `water_colour`/`water_normal`, TODO.md
-"Terrain" has the full history): an earlier attempt rendered individual features 150-300 px across on a
+**Matched against this session's own rendering attempts** (`ground.wesl`'s `water_colour`/`water_normal`, "Sea: what was tried" below has the history): an earlier attempt rendered individual features 150-300 px across on a
 comparably-framed shot - 30-50x larger than this reference's 3-8 px - with hard two-colour banding (concentric
 ring/contour-map look) instead of soft diffuse shading, traced to two compounding bugs: the sampled noise pattern
 was tiled far too coarsely (once every ~32 cells, `PX_PER_CELL`'s own per-cell granularity with no further
@@ -258,7 +257,7 @@ rendered screen pixel, every frame, at whatever resolution the quad is currently
 (`landscape_texture_32`/`16`/`16_fade`, pure CPU rasterization, no D3D texture involved). A previous version of
 this bake instead pre-baked the formula into one fixed-resolution (8 px/cell) RGBA texture and let the GPU
 filter/minify it like an ordinary texture-mapped surface — cheaper to write, but it needed its own mip chain to
-avoid minification aliasing at distance (TODO.md "Terrain", the mip-chain entry, now fixed) that the exe's own
+avoid minification aliasing at distance (moot since) that the exe's own
 architecture never needed. `ground.wesl` instead evaluates the formula per fragment, at the engine's own output
 resolution, same as the exe: `terrain_texture.rs` only prepares small per-cell scalar buffers (`bake_cells`/
 `rebake_cells`), `ground_material.rs` uploads them as GPU textures the shader bilinear/`textureLoad`-samples.
@@ -272,7 +271,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   one texel per cell, no pixel-level work at all any more.
 - Sea (outside the coast, below): `ground.wesl`'s `vertex`/`water_colour` (pop3-rev-analysis.md "Water rendering
   (watdisp.dat)"), confirmed against [peterderivaz/populous](https://github.com/peterderivaz/populous) (README
-  "References"). Full history of what was tried and reverted along the way: TODO.md "Terrain".
+  "References"). Full history of what was tried and reverted along the way: "Sea: what was tried" below.
 
   `vertex` (a real vertex shader, `Material::vertex_shader`, the same embedded module as the fragment shader)
   displaces each pure-sea vertex's own `y` by `water_height_offset`: two reads of `watdisp` (`disp` when the file
@@ -330,7 +329,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   theme's own land, rather than a fixed hue that can clash with an arbitrary generated palette (reported on one
   such palette: teal/brown land next to a universal navy sea). A reported red/lava-looking sea on another level
   turned out to be `land_colour`'s own `cliff` remap on a misclassified near-zero-height cell, not this function
-  at all - see "coast" below and TODO.md "Terrain" for that one. Verified: no shader errors; measured pixel
+  at all - see "coast" below and "Sea: what was tried". Verified: no shader errors; measured pixel
   colours land in the visual reference's own colour family and order of magnitude; a close shot shows fine
   mottled texture, no banding/contour rings. Not yet re-confirmed against the original's own files directly (no
   original install available in this environment) - checked against the procedural theme here, against
@@ -341,11 +340,13 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   at `land_start` (`Theme::land_start_row`, the first row from 128 up where most columns are neither water
   colours nor sea-like) — a renderer-side safety net, not in the traced formula itself, so a freshly flattened
   low platform (`blend` 0, no second +75) still reads as ground. **Checked exe-side 2026-10-20 (pop3-rev
-  `0x4BE330` corner-computation trace, TODO.md "Terrain"): the original has no such floor at all** - its row
+  `0x4BE330` corner-computation trace): the original has no such floor at all** - its row
   formula only ever reads height/blend/light, clamped 0..1022, with no per-theme or per-shape minimum; a flat
   low platform reads sea-like in the original too, unguarded. `land_start` is a pure invention with no original
-  basis, not a faithful reproduction of a real mechanism - see TODO.md for the open question on whether it
-  should be removed outright. A pixel's own `disp` sample (signed) then
+  basis, not a faithful reproduction of a real mechanism. **Correction: since removed** (`land_start_row`/
+  `sea_like`/`MAX_SHORE_ROWS` gone from `pop3_format::theme`, the `land_start` uniform dropped from `ground.wesl`/
+  `ground_material.rs`/`world.rs`); removing it alone did not fix the pale patch on levl2001's hill (the row-jitter
+  scale and the row/row+1 blend below did). The paragraph above describes the old floor. A pixel's own `disp` sample (signed) then
   jitters the row by `(disp_sensitivity(row) * disp) / 1024` (`pop3_format::theme::disp_sensitivity`), added
   straight into the flat `bigfade` index alongside the brightness column — a large jitter or brightness can
   legitimately roll into the next row, as in the original. **Fixed 2026-10-21 ("disp" above, "bigfade" above):
@@ -353,8 +354,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   256 before it's summed, i.e. it moves the *row* (by up to dozens on steep/high terrain), not the column.
   `ground.wesl` now computes `row = floor(altitude) + row_jitter_quotient` and multiplies the whole thing by
   `BIGFADE_WIDTH` once, instead of adding the raw quotient next to `brightness` - this, together with dropping
-  the row/row+1 blend just below, is what actually resolved the white/pale patch on steep slopes (TODO.md
-  "Terrain", docs/archived-plans/terrain-white-patch.md).
+  the row/row+1 blend just below, is what actually resolved the white/pale patch on steep slopes (docs/archived-plans/terrain-white-patch.md).
 - Unlike the deleted CPU bake, the `bigfade`/`cliff`/`palette` chain here is a `textureLoad` every fragment at
   full render resolution (categorical, no filtering): an exact row pick shows a hard edge wherever `row` changes
   between neighbouring fragments, which the old baked 8 px/cell texture never did (the GPU's own bilinear
@@ -367,7 +367,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   mis-derived — it made the colour cycle through a full brightness sweep every single height unit, a dense,
   clearly-wrong contour/zigzag pattern, reverted 2026-10-20.)
   **Resolved 2026-10-21, instruction-level (pop3-rev `docs/functions.tsv` 0x4C0EC0/0x4BF860/0x4C0380 — the open
-  question TODO.md "Terrain" left pending, asking whether `landscape_texture_16_fade`'s own dithering pass or the
+  question left pending, asking whether `landscape_texture_16_fade`'s own dithering pass or the
   original's typical camera distance/pitch is what hides this seam in practice): neither — the real game shows no
   seam because it never blends row with row+1 at all, in any of the three pixel-fill dispatch targets.** The
   "fraction" the original attempt tried to fold into the column axis is explicitly discarded by the exe itself:
@@ -384,7 +384,12 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   effect specific to the 16-bit "_fade" variant. **Our bake's own fix, then, is not "pick a correct blend" but
   "do no blend at all"**: drop the `row`/`row + 1` bilinear mix entirely and use a single, hard-floored row index
   — `row = floor(altitude)`, the same integer `disp_sensitivity` already keys off, with no interpolation of the
-  row axis beyond what the ordinary Gouraud/bilinear altitude sampling already gives it. See TODO.md "Terrain".
+  row axis beyond what the ordinary Gouraud/bilinear altitude sampling already gives it. **Done**: `ground.wesl` now
+  uses a single hard-floored row (the `row`/`row + 1` mix described above is gone). The faithful single row shows a
+  hard edge wherever `row`/`row_jitter` changes between neighbouring fragments on steep ground (the old blend had
+  been hiding it): a per-fragment aliasing, not a distance/mip one. Fixed renderer-side only: `land_colour` is
+  evaluated on a small jittered 2x2 sub-pixel grid per fragment and averaged, with no row blending put back into
+  the formula (same spirit as `soften_light`).
 - **A pale/near-white patch on a slope is not necessarily a bug**: verified directly against `data/cliff0-s.dat`/
   `pal0-s.dat` (theme 28/`s`, level 2) this session — land-colour 106 maps to palette index 129 (229, 220, 214,
   an intentional pale "weathered rock" theme colour) at every nonzero cliff row, so *any* sloped cell whose
@@ -419,19 +424,29 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   `147`/`147`/`147` in normal play, independent of the level's own `ShadeStart`/`ShadeRange`/`Inclination`
   (`pop3_format::level::Sunlight`) entirely (confirmed identical across two levels with different on-disk
   `Inclination`), so the level's sunlight block is read and stored but no longer feeds `SunParams` at all.
+  The original has a day/night sun tick and a fixed-inclination-64 path, mutually exclusive on one option bit; with
+  the bit clear, as measured, neither runs (the fixed path has no caller at all, and nothing found writes the bit,
+  though an indirect write was not ruled out), so the sun never leaves the flat 147: the day/night cycle reads as
+  dormant in the shipped game (pop3-rev-analysis.md "Terrain land colour"). How the original maps its sky (backdrop
+  scrolling with the camera?) is a separate system, untraced.
+  `cell_light`'s ambient term takes an `ambient_nibble` that is hardcoded 0 here; in the original it is a dynamic
+  0-15 shadow cast by buildings, trees and scenery on or near the cell (its per-object-type weighting untraced), so
+  cells near such objects are lit wrong today. Also untraced: a runtime table read once more after `cliff0-X.dat`,
+  indexed by the cliff output plus a fourth, unidentified per-corner fixed-point attribute (in the 32-bit path too,
+  not 16-bit specific); its role, and whether our shader needs it, are unknown ([todo/terrain.md](../todo/terrain.md)).
   `shading.light`'s own neighbour reads were briefly a 2-real-cell baseline (`height(x, z) - height(x + 2, z)`,
   read off `compute_cell_light`'s raw argument literally) before a 2026-10-20 correction: that argument is double
   open-populous's real file-cell coordinate (proven against `load_level2`'s height-table load loop,
   pop3-rev-analysis.md "Terrain land colour"), so the real baseline is one real cell - `height(x + 1, z)` /
   `height(x, z + 1)`, as `game_core::shading::cell_light` now reads. A renderer-only `soften_light` inset
   (`terrain_texture.rs`, `LIGHT_SOFT_MIN`/`MAX` 32..223) still caps how close the stored byte gets to the hard
-  0/255 clamp ends, kept as a deliberate visual safety net independent of that fix (TODO.md "Terrain").
+  0/255 clamp ends, kept as a deliberate visual safety net independent of that fix.
 - colour = `palette[cliff[blend / 4][bigfade[row][column]]]`: the bigfade lookup, then remapped through the
   cliff table (bilinearly-sampled `blend` picks the row) before the palette lookup - identity at `blend < 4`.
   Ash charring (a flat RGB darken towards a fixed dark colour, by the same bilinearly-sampled per-cell coverage
   the old `char_ashes` used) happens after, in the same fragment; `game-client/src/lava.rs`'s `LavaView` overlay
   mesh stays wired alongside this for now, pending further visual verification against more original levels and
-  effects before it's removed (TODO.md "Terrain").
+  effects before it's removed ([todo/terrain.md](../todo/terrain.md)).
 - When the simulation changes heights (`GameMap::step`'s `DirtyRect`s, kept in `world::TerrainPatches`), only
   those cells and 2 around them (`REBAKE_MARGIN`: `CellShading::recompute`'s own neighbour reach) get their
   texel rewritten (`rebake_cells`), with the theme's LUT textures uploaded once per level. Height gliding
@@ -459,20 +474,59 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   `Rgba8UnormSrgb` instead visibly restores ground contrast and the shoreline's darker, rockier look, replacing
   the near-uniform pale sand.
 
+### Flat low platforms
+A flat cell (blend 0) of low height sits few rows above `BIGFADE_LAND_ROW` (128), and `disp_sensitivity`'s faithful
+floor of 320 gives no gentler jitter near the shore, so a large enough negative `disp` byte drags the picked row into
+`bigfade`'s water-authored rows. The exe trace has no floor guarding it, so the original should read sea-like there
+too. Seen on a real level: `levl2010.dat` (theme 25), the plaza round the reincarnation site at cell (18,126), raw
+height 88 in the level file itself (identical before and after `flatten_for_spawn`; corners 88/88/88/88, not a
+coast/`is_sea` case). `altitude_cell` = 163, 35 rows above the land row; `disp_sensitivity(163)` = 425, so a `disp`
+byte below about -85 (a sixth of the signed range) is enough; 60-96 % of one cell's 8x8 sub-pixel grid dips there,
+matching the blue blotches. Possibly faithful; not confirmed against the original ([todo/terrain.md](../todo/terrain.md)).
+In the procedural theme, which is ours to shape, the same effect is avoided (see "Fallback").
+
+### Sea: what was tried
+Kept so the same dead ends are not retried (all on 2026-10-22/23):
+1. Colour straight from the pseudocode's `height_offset`/`light` (two `watdisp` reads scrolled in opposite directions):
+   at first summing cancelled the translation and it looked frozen; picking colour from a single scrolled sample
+   instead swept tan shore rows into open sea and read too dark. The real bug was only picking colour from a shifted
+   sample (a scroll whatever the intent).
+2. A synthetic per-cell "boiling" brightness (a sine phased by each cell's `watdisp` byte): no scroll (frames
+   cross-correlate best at shift (0, 0)) but still read as motion with no geometric basis.
+3. A vertex height displacement with an ad-hoc slope brightness: reported as motion and reverted to fully static.
+4. A static `watdisp` ripple texture at a fixed position, no time input.
+
+Attempts 1-3 were dropped on the recollection that the real sea never visibly moves, which was wrong: per
+[peterderivaz/populous](https://github.com/peterderivaz/populous) (README "References") the sea's vertex altitude
+and lighting change continuously, from exactly the two counter-scrolling samples of attempts 1 and 3 (see "Our
+bake", Sea). Later fixes, all in "Our bake": the pattern tiled far too coarsely and banding from a discrete palette
+lookup (`WATER_FREQUENCY`, `water_normal`), mix colours used as linear when they were sRGB (`srgb_to_linear`),
+coast and pond interiors rippling (`WATER_ANIMATION_MARGIN` on the single-point `walk`, then `water_sea_factor`'s
+ring, then its distance field). The two mix colours were first universal constants (clashed with a teal/brown
+generated theme), then the theme's `bigfade` row 0 with a "fixed blue unless the theme's own is blue-dominant" guard;
+the guard was dropped: the red sea it was meant for (level 38) was a misclassified near-zero land cell, not this
+function. Revisit only with a concrete bad row 0. Check deep-water motion over several seconds, not under two: a
+short window under-samples a given spot's swirl.
+
 Fallback (no data, or `--no-original`): `procedural_theme::generate(seed)` builds a palette
 (8 bands x 32 brightness), a jittered bigfade and tileable value-noise disp with the same
 shapes as the original files, plus a synthetic `cliff`/identity `fade` (`synthetic_cliff`/`identity_fade`), so
-the same bake is used in both modes. Its `BANDS` table hardcodes the same 8 bands, in the same order, for every
-theme/seed — including a top "snow" band starting at row 960 applied unconditionally, and row boundaries that
-were never recalibrated for how much further the real, unscaled height + blend formula now reaches into the
-table (TODO.md "Terrain": both need their own pass).
+the same bake is used in both modes. Its band rows (`BAND_STARTS`: 0/32/100/170/260/620/860/990) were recalibrated
+for the real `height + 75 + (75 if blend != 0)` row (`blend` alone adds about 150 to almost any non-flat cell, which
+the old boundaries, chosen for the dropped `POP3_ROW_SCALE`, pushed into dark grass/rock), so ordinary terrain reads
+as grass. The top band is no longer a fixed white snow: `band_colours(seed)` picks one of 4 extreme-ground tones (pale
+snow, pale blue-grey rock, sun-bleached sandy rock, weathered rock), real themes diverging a lot at the ceiling
+("Themes seen"). "Sand" starts at row 100, below `BIGFADE_LAND_ROW`, so flat low land dipped by `row_jitter` reads as
+a wet shore rather than water (found on `sandbox_spells`' site: height 64, blend 0, altitude 139). The vein pattern
+seen there came from `disp_noise` centring on the unsigned midpoint 128, which is the signed range's extreme once read
+as `i8`; it is now centred on signed zero with its own `DISP_AMPLITUDE` (0.35), and the water noise is a separate
+unsigned `water_noise`. `ground.wesl`'s shared formula stays exe-faithful: no clamp there. `synthetic_cliff`'s shape
+(the `blend` axis) never got a pass.
 
 ## Next
-See TODO.md ("Terrain") for the open follow-ups: removing the ash-charring shader step/`LavaView` once visually
-verified, switching `lava::downhill` to the precomputed field, the procedural `BANDS`/`synthetic_cliff`
-recalibration, the theme-aware snow band, and consuming `fade0-X.dat` (loaded, nothing reads it yet).
-- Curvature in a vertex shader over a static height texture (TODO.md "Performance"/"Terrain") - geometry, not
-  colour: still unaddressed, `terrain_mesh.rs` still computes curved vertex positions CPU-side every rebuild.
+Open follow-ups: [todo/terrain.md](../todo/terrain.md) (removing the ash darken and `LavaView` once visually checked,
+`lava::downhill` reading the precomputed field, `synthetic_cliff`, consuming `fade0-X.dat`, curvature in a vertex
+shader over a static height texture: `terrain_mesh.rs` still bends vertices on the CPU every rebuild).
 - Free theme packs for redistribution (the original files must not be shipped). The community packs on
   thebeginning.uk/textures have no licence (site: "All rights reserved") and keep Bullfrog data (palette
   128..255, some ship the original `BL320`): fine to load from the user's `data/`, not to bundle.

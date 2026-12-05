@@ -212,7 +212,7 @@ pub fn tree_object(tree_type: u8) -> usize {
 /// The convention to follow for any other raw scenery/model number read straight off a `Thing` and
 /// drawn with the client's fixed bank-0 catalog (objects.md "Banks": we stay on bank 0, trees are the
 /// one object kind that still needs translating per the level's own bank byte) - a future scenery
-/// models 7/8 ("plant 1, plant 2", TODO.md "Wood") or general model 9 ("building add-on", TODO.md
+/// models 7/8 ("plant 1, plant 2", docs/todo/wood.md "Wood") or general model 9 ("building add-on", docs/todo/buildings.md
 /// "Buildings") lookup should add its own small `_in_bank(bank, raw) -> usize` next to this one rather
 /// than assume bank 0's own numbering always applies.
 pub fn tree_object_in_bank(bank: u8, tree_type: u8) -> usize {

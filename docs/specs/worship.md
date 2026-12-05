@@ -42,13 +42,20 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   curve with its counted prayers and drains linearly without any (`gauge::step`). Full, the tribe gets the
   totem's gifts (`Totem::gifts`, logged in `GameMap::granted`), its gauge starts again; once it gave
   `occurrences` times (0: no limit, a guess) its prayers are sent away (stop) and it takes no more.
+- Contested totems: one gauge per tribe (ours; the original has one per trigger, driven by the tribe with the most
+  prayers), but the gifts are shared: `NumOccurences` counts across all tribes, so a one-gift totem rewards only
+  the first tribe to fill its gauge. Once reached by any tribe, the totem sinks for everyone and every tribe's
+  prayers are sent away (`Totem::given`/`is_exhausted`; test
+  `two_tribes_contest_a_totem_the_first_to_fill_wins_the_gift_and_both_are_swept_once_exhausted`).
 - Each totem carries a stable id (`TotemId`, `GameMap::add_totem`, the same `new_id_of` convention as
   buildings and units), and `Order::Worship`/`Action::Worshipping` address it (or a vault, by its stored
   corner) through a `WorshipAt` payload rather than a bare world point: `GameMap::go_worship` resolves the
   exact totem an order named by that id, never by re-deriving "which totem" from a shared position. This is
   what makes the level 23 same-cell case below actually resolve to the totem an order was sent to, not just
   whichever totem happens to live at that point first (`worship.rs`'s
-  `two_totems_sharing_one_point_are_each_reachable_by_their_own_id`).
+  `two_totems_sharing_one_point_are_each_reachable_by_their_own_id`). `game-net` encodes `WorshipAt` with a tag
+  byte (0 vault corner, 1 totem id). The client's `TotemView` still keys by the `Vec` index, not the id (not a
+  bug: rebuilt on any map change).
 - The stone totem (object 1, "Totem rocks" in objects.md) [player]: its rock layers are out of line on purpose
   (each turned about 20° from the one under it). Once completed, every slab's bottom ring turns about the
   centre axis (the way object 3 turns it) until it is turned **64°** from object 1 [player, picked with a slider;
@@ -61,10 +68,18 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
     2 s; only the bottom rings move, so the slabs twist through themselves while turning. Then a 1 s hold, the
     sinking over 4 s with rock dust round its base (`ground_dust`, the original's 7/0x33 dust), gone [ours: the
     timings]. The
-    original [exe] starts sinking the turn the last gift is given (with the spiral, no hold), 3 units a turn,
-    15-20 s by look, with dust bursts (7/0x33, the reincarnation pillars' dust) where the model meets the ground,
-    and the same dust while a woken totem rises: pop3-rev-analysis.md "A totem a trigger creates rises out of the
-    ground".
+    original [exe] starts sinking the turn the last gift is given (the used-up trigger deletes itself, which
+    removes its head; during the stone totem's spiral, no hold), 3 units a turn to 700 / 600 / 550 deep by look
+    (19.5 / 16.7 / 15.3 s), the winged death totem after 128 turns, rock-rise sound 0x9F every 32 turns - for every
+    look, not only the stone totem (its "Going underground" bullet); with dust bursts (7/0x33, the reincarnation pillars'
+    dust) where the model meets the ground, and the same dust while a woken totem rises: pop3-rev-analysis.md "A
+    totem a trigger creates rises out of the ground".
+  - Dust (same section, "Dust while rising and sinking"; client `ground_dust`, one shared effect: 7/0x33's
+    20-turn burst, hfx 1160-1179, a soft cloud of ours without the original files): at the model points just under
+    the ground line, up to 2 new bursts a tick, one per 128-unit square, worked out for the whole motion from its
+    start tick (`ground_dust::schedule`); for every look's rise and sink (in place of the smoke puffs), and one
+    burst per reincarnation pillar the tick it is built. The original draws the burst at ground − 112; the sprite's
+    anchor is ours (its centre).
   - Other ways tried or worth trying, to revisit against the game: the slabs turning one after another, bottom
     up or top down; the whole slabs spinning as blocks (1-3 turns) while their rings ease to 64°; more full turns
     of the rings (2 or 3, over a longer time); spinning fast and slowing down into place; overshooting 64° and
@@ -89,7 +104,8 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   is a pedestal block with a head block nodding the same way.
 - The other looks do not move. The original [exe]: the stone head morphs between two tilted key frames (objects 83,
   84, 16 drawn frames a nod; ours turns the head instead); the totem pole swings one part (188/189) only while its
-  trigger is active and prayed at (not done); the winged death totem is static.
+  trigger is active and prayed at (not done); the winged death totem is static. Also not done: the head's sound
+  0xC1 per nod, and the original scales (150 for the head, 160 for the others).
 - Gifts (`totem::gift`, from the trigger's targets; a thing a trigger targets is created when it fires, not at
   level load, pop3-rev-analysis.md "Fog of war" "Totems and other level hooks"): a spell (`Reward::Spell`, a "once"
   discovery `Reward::OneShot`: one more cast, `worship::one_more_shot`), a building discovery, mana
@@ -101,13 +117,20 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   teleport (`Reward::Teleport`, `GameMap::teleport_shaman`: the tribe's shaman leaves any vehicle and is there at once, dropping in from a cell up, whatever she was doing - no cast jump an order could cancel; the puff is not drawn yet; in the original it is the shaman of the effect thing's owner, with a 9 × 9 puff spray where she stood, and she leaves any vehicle first [exe]. The tutorial's shaman-only stone heads use it); a stone head or a trigger (`Reward::WakeTotem`:
   the totem on that cell starts `dormant` - hidden, not hoverable, nobody may pray at it - and rises: the
   tutorial, levels 10, 20 and 23 chain their heads so; in the original it rises out of the ground at 3 units a
-  turn from 550-700 deep, 15-20 s, pop3-rev-analysis.md "A totem a trigger creates rises out of the ground";
-  ours too, `totem::Rise`, `totems::rise_depth`; nobody may pray at it till it is up [guess]); a person, a
+  turn from 700 (stone totem), 600 (stone head) or 550 (other looks) deep, 15-20 s, the winged death totem after a
+  128-turn wait, the rock-rise sound 0x9F every 32 turns of the rise, pop3-rev-analysis.md "A totem a trigger
+  creates rises out of the ground"; ours too, `totem::Rise` (depth by look, 3 a tick, the winged death totem's
+  wait, none in the level's first 2 ticks), drawn under the ground (`totems::rise_depth`), the sound every 32
+  ticks; nobody may pray at it or sees it nod till it is up [guess]. The whole model rises as one: a stone head's
+  nodding head (`totems.rs` `NodPivot`) goes up with its pedestal. Seen in the tutorial: the first head (115, 20)
+  rises when the script's marker trigger creates it, and praying at it raises the other three. Not done: the
+  damage pass on a building standing at its place (its reach not traced)); a person, a
   finished building or a vehicle (`Reward::Person`, `PlaceBuilding`,
   `Vehicle`: not placed at load; the thing's owner, or the tribe the gift goes to with `CreatePlayerOwned`; a
   building placed without levelling its ground, ours). Anything else is `Reward::Unhandled { kind, model }`,
-  only logged: effects 5, 39, 91, 92 (meaning not in the docs), 89/90 (atlantis, TODO.md), and the Angel of
-  Death a type 5 trigger brings. The Worship sandbox's totems give one cast of a spell, mana, or (the winged death
+  only logged: effects 5 (level 9), 39 (level 21), 91 (level 5), 92 (level 22) (meaning not in the docs), 89/90
+  (atlantis, buildings.md "Damage and repair"), and the Angel of Death a type 5 trigger brings (level 5, untraced).
+  The walk-in triggers' targets (level 21's effects 75, 79, 85) wait for walk-in triggers themselves. The Worship sandbox's totems give one cast of a spell, mana, or (the winged death
   totem) an unhandled effect (`map::sandbox_gift`). Dev: `BRAVES=totem:N`.
 - Loaded (done: `totem::totems_from_level`): every scenery 9 of a level becomes a `Totem` with `prayers`
   (`TriggerCount`), `shaman_only` (types 3 and 5), `summons_angel` (type 5) and `pray_time` from the prayer trigger on
@@ -132,7 +155,8 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   count stays at `TriggerCount` while enough are assigned (12 assigned, one moved away: 11 praying, still 8
   counted) [player].
 - Its reward is not drawn: the player does not know what it gives before it is granted [player].
-- Tooltip (tooltips.md, done but for the bar and the filled places): its name, a people row of `TriggerCount`
+- Tooltip (tooltips.md, done but for the bar and the filled places; nothing over the totem or pyramid itself shows
+  the gauge or who prays): its name, a people row of `TriggerCount`
   places, brave shapes or the shaman's for shaman-only totems, filled by the counted prayers (the others assigned
   do not show), and the prayer bar. It never names the reward: what a totem gives is a surprise until granted
   [player]; only a pyramid's tooltip names it. Same rule as the icon: the original gives a floating reward icon
@@ -223,11 +247,19 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   45° of a heading, 10 gone a frame; the heading is ours: towards the middle of the view; no trails), and the
   twinkle (hfx 1288-1293) on the tile from 4 (spell) or 16 (building) frames into the flight to the panel, 100
   frames long, past the landing; without the original files a star of ours for both. Dev:
-  `DISCOVER=spell:<name>:<ticks>`, `DISCOVER=building:<name>:<ticks>`.
+  `DISCOVER=spell:<name>:<ticks>`, `DISCOVER=building:<name>:<ticks>`. Not done from the trace: stopping 0xCE 24
+  frames into the flight to the panel (needs a stoppable one-shot), the burst's trails (sprites 318-321, bank not
+  identified), the panel kept open 4 more turns after; mana and other rewards' own swirl cinematic is untraced
+  (they land at once).
 
 ## Open
 - `PrayTime`'s unit for a **vault** is confirmed (pop3-rev-analysis.md "The vault"): the same 4-turn tick as a
-  totem's gauge, cap = `PrayTime` directly (since a vault's `TriggerCount` is always 1). Still open: a vault's
-  drain rate with nobody praying (not observed live yet - the one live trial prayed straight through to full), and
-  whether a totem's own soft curve (`n < TriggerCount`) matches the game (only the vault's trivial `n = C = 1` case
-  has been checked live so far).
+  totem's gauge, cap = `PrayTime` directly (since a vault's `TriggerCount` is always 1). A vault's drain with
+  nobody praying is answered from the shared gauge code (pop3-rev-analysis.md "The gauge": `C²` every 4-turn step,
+  the vault running through it with no math of its own), no live trial needed. Still open: whether a totem's own
+  soft curve (`n < TriggerCount`) matches the game (only the vault's trivial `n = C = 1` case has been checked live
+  so far).
+- Prisons: levels where the shaman starts imprisoned (level 15 has one, the only one seen so far): she is locked
+  inside (units.md "Locked units") until freed - not done. Seen live: a pyrotechnic hit knocked the imprisoned
+  shaman out of the prison and killed her, so being locked in does not make her unattackable; what protects her (if
+  anything) and what ejects her are not known.

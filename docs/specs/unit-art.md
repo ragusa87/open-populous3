@@ -107,6 +107,9 @@ of the clip, see below). Scale: the head top (3.1 model units) is 34 base px abo
 hard alpha, a 2 px dark outline and, sunk, ripples at the water line (`finish.rs`), and is cropped to its opaque
 pixels, the feet pixel kept inside.
 
+Not bit-reproducible: two bakes differ by 1-2 edge pixels in a few frames (GPU rasterisation), so unlike the
+building kit there is no `--check`; rendering on the CPU or comparing with a tolerance would allow one.
+
 Only the poses a kind plays are baked: the shaman has no `stranded` (she idles instead), the followers no `cast`
 (only the shaman casts). Wildmen have no atlas: they reuse the brave's.
 

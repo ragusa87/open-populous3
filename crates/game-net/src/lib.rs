@@ -23,7 +23,7 @@ pub enum Message {
     /// A peer's own resolved spell constants (`game_core::spell_book::SpellBook::constants_hash`), exchanged
     /// at game start so a mismatch (different installs, or one with and one without `constant.dat`) is caught
     /// before it silently desyncs mid-match instead of after (spells.md "Mana"). Not yet sent/checked by any
-    /// driver (TODO.md "Network driver"): the codec exists so that plan can send it without inventing a tag.
+    /// driver (docs/todo/multiplayer.md "Network driver"): the codec exists so that plan can send it without inventing a tag.
     Handshake { constants_hash: u64 },
     /// A peer's `GameMap::checksum` after running `tick`: a different one from another peer for the same tick is
     /// a desync (multiplayer.md "Schedule").
@@ -32,7 +32,7 @@ pub enum Message {
 
 /// Whether two peers' `Message::Handshake` hashes agree: `false` is a fatal "cannot join: constants mismatch",
 /// never something to continue past (multiplayer.md "Wire format"). A trivial comparison today - the actual
-/// network driver that exchanges handshakes and refuses a mismatched join doesn't exist yet (TODO.md "Network
+/// network driver that exchanges handshakes and refuses a mismatched join doesn't exist yet (docs/todo/multiplayer.md "Network
 /// driver"); this function is the contract it will call.
 pub fn constants_match(mine: u64, theirs: u64) -> bool {
     mine == theirs
