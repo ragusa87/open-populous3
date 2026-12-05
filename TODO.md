@@ -48,6 +48,12 @@ What a match plays through today: combat, orders/the tick, units, spells, buildi
   attackable by a third party, idle or not, as one already fighting - ours should likely drop the "skipped
   unless idle"/`Link::Melee`-only gate rather than extend it to challenges, not add a matching hold-off for
   `Link::Challenge`. No live check needed to settle this one.
+- [ ] Sermon timing is about 4.5x too slow (pop3-rev-analysis.md "Preacher conversion", Numbers, measured live
+  2026-12-05): `sermon.rs` hardcodes 500 / 250 / 1-in-5, the exe's pre-load defaults. The shipped constant.dat
+  sets `PREACHEE_CONV_FREQ` 200 and `PREACHEE_CONV_CHANCE` 3: first roll 100 ± 6 turns after the listener sits,
+  then every 200 ± 12, 1 in 3 (about 42 s per conversion). Read both from constant.dat (`Balance`). Tutorial
+  (level 79, and level 54): the first timer is the full 200 ± 12 and that roll always succeeds - the tutorial's
+  three warriors convert 16-18 s after the preacher stops, not by chance.
 - [ ] Sermon (combat.md "Sermon"; full trace, settled across several sessions, in pop3-rev-analysis.md "Preacher
   conversion" and "Command groups" - summary here is the still-open residue only): a failed conversion roll never
   falls back to melee on its own - the roll-failure branch only continues the candidate's listening choreography
@@ -384,12 +390,15 @@ vertical, drag 2) apply to `physics::step` directly, no conversion needed.** Ord
   Applies to everything the blown-mode physics moves (Blast, Lightning, Whirlwind throws, fight knock-backs).
 
 - [ ] Aim the other spells on the terrain like Teleport, Blast and Land Bridge (`hud::spells::ground_spell`), within the cast range (`GameMap::in_cast_range`, done: `SP_W_RANGE` by altitude band, +1/3 in a drum tower, none on god levels).
-- [ ] **For a spec session**: the tutorial's Blast lesson (`TUTORIAL_AT=blast`) has its second-to-last red brave
-  (marker 12, cell 22,15) out of our range from where the script sets the shaman (marker 123, cell 27,9, ground
-  578): 3844 units (7.5 cells, `SP_W_RANGE_BLAST` 3072 at 124.4 %) against 7.8 cells, so ours misses by about a third
-  of a cell where the original reaches. Trace what the range check measures: the distance form (round, square or an
-  approximation), the caster's height used (her own z or the ground, which point) and where the target point is
-  taken (the clicked point, the target person, a cell centre).
+- [ ] Tutorial Blast lesson (`TUTORIAL_AT=blast`), second-to-last red brave from where the script sets the shaman:
+  traced and measured live (pop3-rev-analysis.md "Range"). The original is out of range there too (7.43 cells
+  against 7.81), so our range is right. The range check is a true square
+  root to the target point, from the caster's own z; the target is the hovered unit's position, else the exact
+  ground point under the cursor. What differs is what happens next: in the original, clicking the brave makes
+  her walk down the ridge, and she is in range about one cell lower. Check that ours walks to cast from here rather than stopping short (`GameMap::walk_to_cast`,
+  `path::nearest_reachable`): the range has to be re-checked as she descends, not only at the end point
+  nearest the brave. Minor: our band percents are exact (120 %), the original's are ×256/100 truncated (119.9 %);
+  our ground there is 13 higher (the original splits each cell on its own diagonal).
 - [ ] Every spell flies from the shaman as a shot before it takes effect (6 turns into the cast; standard shot 1400 units per turn, blast's fireball 1000 - **Blast's own fireball flight is now implemented**, `blast::Fireball`, TODO.md "Shots" above), homing on a targeted unit for the spells that follow one; burn, blast, lightning, whirlwind and insect shots are deflected 8 cells away by a shielded enemy on the target cell. Still open for every spell other than Blast: the standard 1400-unit/turn shot itself (every other spell still takes effect the instant it releases, same gap Blast had), the homing, and the shield deflection. A 1 s cooldown after any human cast, no per-spell cooldown (`SPELL_x_OPT_S` is not one).
 - [ ] Whirlwind (spells.md "Whirlwind", `game_core::whirlwind`, done to the trace): left - a vehicle's spin and
   explosion (the "on a vehicle" item above), insect-plague bees caught (the bee's side not traced), plants (not
@@ -2070,6 +2079,18 @@ Additive and mostly independent of the tiers above: chip away at these alongside
   tutorial, when the install has it; a tutorial win changes no progress and goes back to the main menu [ours: the
   original's screen after it is not traced]. Left: the first-run "play the Tutorial?" prompt and the stored
   option that stops it, the tutorial mode's own rule changes (not traced), its short pause menu.
+  - [ ] The tutorial opens in the planet view (ours: the ground view), switched to instantly, without the zoom-out
+    animation, yaw 0, centred on the start focus; Restart Level too (pop3-rev-analysis.md "The tutorial level").
+    Our Enter "aerial view" is the stand-in until "Planet view instead of our aerial zoom-out" is done. The
+    script's `IS_PLAYER_IN_WORLD_VIEW` must then report it, since the tutorial's second step waits for the player
+    to leave it.
+  - [ ] The tutorial's hut steps stall (user report: the hut message, a hut placed, nothing follows). Its
+    script (`cpscr057`, red's) needs DO commands ours leaves as no-ops (`ai_script.rs` catch-all), so their
+    variable stays 0: `COUNT_BLUE_SHAPES` (step "a plan placed" -> message 34, without it the chain never leaves
+    that step). Done: `COUNT_BLUE_WITH_BUILD_COMMAND` (no blue person ordered to build -> message 35 and auto-build
+    on), `COUNT_BLUE_IN_HOUSES` (more than 4 housed -> message 119), `IS_PLAYER_IN_WORLD_VIEW` (our aerial view,
+    `Command::SetWorldView`; still "not" at the start until the tutorial opens in it, item above). After the plan: 2 huts -> message 40, fewer than 3 counting unfinished -> 36, more than 2
+    built -> 37. What exactly the original counts as a "shape" (a placed, unbuilt plan [guess]) is not traced.
 - [ ] Saved games, what is left ([savegame.md](docs/specs/savegame.md) "Not yet"): autosave every 64 turns (an
   option, as the original), scrolling past 12 saves, deleting a save, asking before writing over one, multiplayer.
 - [x] Sandbox Spells: already implemented (`GameMap::sandbox_spells`, `SpellBook::unlimited`) - every spell free, no
@@ -2309,4 +2330,8 @@ Lowest priority: the lockstep codec already works in tests with no UI or depende
   against it: check whether it runs the original at all and whether it's more correct/faster than Wine's own
   built-in d3d7, document the result here either way. Spec-session/live-check scope only - a coding session never
   runs the original (AGENTS.md "Licence and original data").
-
+- [ ] Tutorial (levl2079): praying with the shaman at a shaman-only stone head should teleport her (reported not
+  happening). Repro: the first one, woken by
+  the totem next to it. Check that the woken head is
+  prayable and that its trigger's model-88 target reaches `Reward::Teleport` (worship.md "Gifts"). The original
+  moves the shaman of the effect's owner, pulling her out of a vehicle first (pop3-rev effect state 73).

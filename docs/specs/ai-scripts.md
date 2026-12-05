@@ -791,7 +791,9 @@ confirmed as task 24").
     (a blinking outline, `hud/script_flash.rs`, both panel looks; the spells as 16 + model [guess]: the range 18-35
     fits models 2-19) and `DESELECT_ALL_BLUE_PEOPLE` (the player's selection dropped). A one-off request carries
     the tick it was made, and the client (`script_ui.rs`) acts on it once.
-  - `FLASH_BUTTON idx ON|OFF` highlights a panel button:
+  - `FLASH_BUTTON idx ON|OFF` highlights a panel button. One button at a time: a new ON replaces the old one, and
+    OFF clears it whatever `idx` it names. Clicking the button does not stop it; only the script does, or a new level
+    [exe]. The tutorial turns the hut button on when it asks for huts and off once blue owns 3.
     - buildings 0-8: hut, tower, temple, spy, warrior, firewarrior, boat, balloon, guard post
     - 13-16: the spells, buildings and followers tabs, then the shaman
     - 18-35: the spells
@@ -807,9 +809,10 @@ confirmed as task 24").
     asking for a hut. `MOVE_SHAMAN_TO_MARKER`, `SEND_BLUE_PEOPLE_TO_MARKER` and `DESELECT_ALL_BLUE_PEOPLE`
     act on the human's units. `MOVE_SHAMAN_TO_MARKER` is implemented: blue's shaman gets a plain move order to the
     centre of the marker's cell. Traced: the original always passes tribe 0 (blue), never the script's own tribe,
-    so whichever tribe's script runs it, the human's shaman walks; no-op if blue has no shaman. A global flag
-    (not traced; it guards every human-facing script command alike) can turn it into a no-op. The tutorial (red's script) uses it to
-    walk her to markers 122 and 123, next to the red people left in the Blast lesson's line of targets.
+    so whichever tribe's script runs it, the human's shaman walks; no-op if blue has no shaman, or while the
+    debug menu's "Messages Off" option is on: that option mutes every script command that talks to or drives
+    the human (messages, dialogs, user input lock, marker entries, this one). The tutorial (red's script) uses it to
+    walk her to two markers next to the red people left in the Blast lesson's line of targets.
 
 ### Worked example: level 1's opening flyby (cpscr010, red) [files]
 Decoded word-for-word (own decoder built from the grammar/token tables above, not checked in anywhere - see the

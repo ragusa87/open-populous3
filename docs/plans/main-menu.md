@@ -26,7 +26,7 @@ This first slice is the level side that New Game and Tutorial need:
 
 **What we know:**
 - Campaign = `levl2001..2025` (+ 28-30 if present): the spec's "campaign levels 1-25 and 28-30".
-- Tutorial = `levl2079` alone (level 79, script `cpscr079`), traced (pop3-rev-analysis.md "The tutorial level").
+- Tutorial = `levl2079` alone (level 79, script `cpscr057`, red's), traced (pop3-rev-analysis.md "The tutorial level").
   `levl2080..2134` look like multiplayer maps.
 - New spec fact (pasted from a spec session, to record in the docs at step 0): the original keeps campaign progress
   in `save/SAVGAM00.HDR` (slot 0 = the running campaign; every `SAVGAMnn.HDR` has this layout):

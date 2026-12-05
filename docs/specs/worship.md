@@ -98,7 +98,7 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   invisibility, 15 volcano, 16 hypnotism, 17 lightning bolt at its stored target, 18 swamp, 19 angel of death, 20
   whirlwind, 21 insect plague, 22 firestorm, 23 erosion and 31 flatten on the nearest height point, 24 land bridge
   from its cell to its stored target cell, 26 earthquake, 30 lightning, 73 convert wild, 86 armageddon); effect 88
-  teleport (`Reward::Teleport`: the tribe's shaman teleports there); a stone head or a trigger (`Reward::WakeTotem`:
+  teleport (`Reward::Teleport`, `GameMap::teleport_shaman`: the tribe's shaman leaves any vehicle and is there at once, dropping in from a cell up, whatever she was doing - no cast jump an order could cancel; the puff is not drawn yet; in the original it is the shaman of the effect thing's owner, with a 9 × 9 puff spray where she stood, and she leaves any vehicle first [exe]. The tutorial's shaman-only stone heads use it); a stone head or a trigger (`Reward::WakeTotem`:
   the totem on that cell starts `dormant` - hidden, not hoverable, nobody may pray at it - and rises: the
   tutorial, levels 10, 20 and 23 chain their heads so; in the original it rises out of the ground at 3 units a
   turn from 550-700 deep, 15-20 s, pop3-rev-analysis.md "A totem a trigger creates rises out of the ground";

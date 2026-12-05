@@ -227,7 +227,7 @@ followed each turn (`GameMap::spot_enemies`).
 - Never at a spy settled in the looker's own tribe's disguise (`Unit::fools`, units.md "Spies"), nor in a sermon.
 - The preacher's own look (pop3-rev-analysis.md "Preacher conversion") only fights another preacher or a shaman;
   anyone else it finds gets preached to instead, a separate state machine on the target
-  (`PREACHEE_CONV_FREQ`/`_CHANCE`, a 1 in 5 roll every 41.7 s) that destroys the target and recreates it, same
+  (`PREACHEE_CONV_FREQ`/`_CHANCE`, constant.dat 200 / 3: a 1 in 3 roll every 16.7 s, the first after 8.3 s) that destroys the target and recreates it, same
   type, in the preacher's tribe. The link from its scan to that state machine is not traced yet.
 - How far (`sight_now`, cells; per kind `sight` and `sight_at_work`: brave and warrior 5 and 1, preacher and shaman
   3 and 1, firewarrior 11 and 5, spy and wildman 0): idle, holding wood or hacking at a building, its full sight;
@@ -321,8 +321,11 @@ join a melee on their own attack (they still fight when challenged).
   they reach it is up to the usual rules: a bolt only makes a preacher hop (`firebolt::steady`), so a listener a cell
   away is sat down again on the preacher's next look, about 20 units before it could challenge it, while one right
   next to it challenges it first), or the listener is gone, dead or taken by something
-  else. Its countdown: the first chance after `CONV_FIRST_CHECK` (250) turns, then every `CONV_CHECK` (500), each give
-  or take a sixteenth [exe]; a chance converts 1 time in `CONV_CHANCE` (5) [exe], unless the preacher's tribe is at
+  else. Its countdown: the first chance after half of `PREACHEE_CONV_FREQ` (100) turns, then every
+  `PREACHEE_CONV_FREQ` (200), each give or take a sixteenth [exe, file: constant.dat 200, the exe's own 500 is
+  overwritten at load]; a chance converts 1 time in `PREACHEE_CONV_CHANCE` (constant.dat 3) [exe, file]; in the
+  tutorial (level 79 and 54) the first chance comes after the full 200 and always converts [exe, measured:
+  pop3-rev-analysis.md "Preacher conversion", Numbers]; a winning chance still waits while the preacher's tribe is at
   the population cap (`headcount::MAX_POPULATION`, 200), when it waits the next check.
 - Conversion (`WorldEvent::ChangeOwner`, `Unit::change_owner`): the original destroys the person and makes one of
   the same kind in the preacher's tribe at its place [exe]; ours keeps the unit (same id and kind) and starts it

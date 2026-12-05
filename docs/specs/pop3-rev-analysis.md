@@ -22,6 +22,10 @@ so a live measurement may run on it with the addresses translated.
   starting life is a roll in [3/4, 1) of its type's `LIFE_` (file values at run time); wildmen 32, fixed. A
   stranded person loses nothing for 34 s (human tribe) or 83 s (computer), then 56 life every 8 turns, still
   healing meanwhile. See "Starting and maximum life" and "Stranded".
+- **A sermon converts in about 42 s, and always in ~17 s in the tutorial** [file, exe, measured]: the shipped
+  constant.dat sets `PREACHEE_CONV_FREQ` 200 and `PREACHEE_CONV_CHANCE` 3 (the exe's own 500 / 5 never apply): a
+  1-in-3 roll 100 turns after the listener sits, then every 200. The tutorial flag makes the first roll, after the
+  full 200, always succeed. See "Preacher conversion", Numbers.
 - **Lockstep is the original design** [ghidra]. Orders are queued tribe commands applied on the network turn, with
   one global pseudo-random generator. Our `Command` + `map::Lcg` model (multiplayer.md) matches it.
 - **Everything is a unit** [ghidra]. People, buildings, scenery, shots, spells and invisible controllers share one
@@ -102,8 +106,9 @@ so a live measurement may run on it with the addresses translated.
   HUD tribe-square click queues an ordinary per-tribe command that becomes order kind 16 on every selected
   unit (one turn of latency, one shared group over a multi-unit selection), which applies the disguise and
   re-arms the full transition each time. See "Spy disguise and infiltration".
-- **Preaching rerolls a 1-in-`PREACHEE_CONV_CHANCE` (5) chance every `PREACHEE_CONV_FREQ` (500 turns, 41.7 s)**
-  [exe]: on success the preachee is destroyed and a person of its own type, in the preacher's tribe, takes its
+- **Preaching rerolls a 1-in-`PREACHEE_CONV_CHANCE` chance every `PREACHEE_CONV_FREQ` turns** [exe, file]
+  (constant.dat 3 and 200 turns / 16.7 s, the first roll after half of it; the exe's own 500 / 5 are overwritten at
+  load; the tutorial flag makes the first roll, at the full interval, always succeed - "Preacher conversion"): on success the preachee is destroyed and a person of its own type, in the preacher's tribe, takes its
   place (capped by the preacher's tribe population); instant for a wildman or other "no breeding" tribe. The
   reroll's own entry trigger is now found: `preacher_strike_scan` (0x43ABF0), called from the shared handler for
   order kinds 17/31/32 - **not preacher-exclusive** (kind 31 "disguise" is issued to brave/warrior/spy, never a
@@ -1099,17 +1104,14 @@ depth 0:     one last damage pass; the head switches to its normal per-turn stat
   init and one other place).
 - Heads placed at level load and not targeted by any trigger stand at once, with no rise.
 
-The tutorial (`levl2079`) chains its totems this way [files]. A walk-in trigger at cell (114, 4), with no thing
-on its cell (one of the markers the tutorial script fires), creates the first head at (115, 20) and its
-shaman-only trigger (`PrayTime` 10); being a trigger target, this first head rises out of the ground too.
-The script (`cpscr057`) fires that marker (102) from its `EVERY 64 4` block, only once its fifth step is reached:
-after the opening messages, a flyby and an information message, each waiting for the player to leave the world
-view. That is long past the level's first 2 turns, so the first head rises exactly like the three after it, and
-the flyby started on the same line shows it coming up.
-Praying there creates three more heads at once, rising the same way, each with its own
-shaman-only trigger (`PrayTime` 15): (120, 27), (108, 22) and (118, 15). Each of those teleports the shaman
-(effect 88) elsewhere when it fires; (108, 22) also gives a small hut at (96, 54) and six braves. So praying at
-the first totem raises the other three. Levels 10, 20 and 23 chain heads the same way (level-format.md "What
+The tutorial (`levl2079`) chains its totems this way [files]. A walk-in trigger with no thing on its cell (one of
+the markers the tutorial script fires) creates the first head and its shaman-only trigger (`PrayTime` 10); being
+a trigger target, this first head rises out of the ground too. The script (`cpscr057`) fires that marker from its
+`EVERY 64 4` block, once its opening steps are done, long past the level's first 2 turns, so the first head rises
+exactly like the three after it, and the flyby started on the same line shows it coming up.
+Praying there creates three more heads at once, rising the same way, each with its own shaman-only trigger
+(`PrayTime` 15). Each of those teleports the shaman (effect 88) elsewhere when it fires; one also gives a small
+hut and six braves. So praying at the first totem raises the other three. Levels 10, 20 and 23 chain heads the same way (level-format.md "What
 triggers stand on").
 
 ### The vault (`TriggerType` 4, "library") [exe, measured]
@@ -1496,6 +1498,18 @@ arrival:    if record +0x2F (burn, blast, lightning, whirlwind, insects) and the
 interpolated linearly to the next band; `ALT_BAND_0..7_SPELL_INCR` is 80, 90, ..., 150 % (file; exe all 100 %).
 A shaman in a finished drum tower gets +1/3. The range is checked by the UI and the shaman's walk-to-cast state,
 not again when the command is executed.
+- Height: the caster's own z (on the ground, the terrain under her, split along each cell's own diagonal).
+- The band percents are kept as percent × 256 / 100, truncated (204, 230, 256, 281, 307, 332, 358, 384), and
+  `range = pct × SP_W_RANGE >> 8`: band 4 is 119.9 %, not 120 %. Under 0.5 % short, never more.
+- Distance: horizontal, wrapping, a true square root, from the shaman to the target point.
+- Target point: the hovered unit's exact position when the cursor is on a unit, else the exact ground point
+  under the cursor (not snapped to a cell).
+- Tutorial Blast step, measured live: from the script's marker on the ridge the range is 7.43 cells and the
+  second-to-last brave is 7.81 cells away, so the original is out of range too. Clicking the brave makes the
+  shaman walk to cast; walking down the ridge loses distance faster than range, so she is in range about one cell
+  lower (half a cell down already, by 0.08 cell). A ground click within range in front of the brave also works: the
+  blast hurts within 2 cells and pushes within 2.5. From inside the Guard Tower the last brave is in range by
+  0.1 cell: the tutorial's hint to use the tower.
 
 ### Selecting a spell, then casting it with a second click (HUD) [exe]
 A left-click on a spellbook icon arms that spell: a single global byte (one per local player, not per tribe)
@@ -5376,12 +5390,13 @@ state 23 (0x4D83B0), the candidate while a roll is in progress; `+0x89` the stri
   every turn: timer -= 1
   timer < 0, OR the candidate's own tribe has the "no breeding" flag (tribe +0x941 bit 6: set for, at least,
     wildmen) which forces a roll every turn regardless of the timer:
-    rearm the timer: PREACHEE_CONV_FREQ (exe 500 turns), halved to 250 unless global flag byte 0x89C668 bit 2 is
-      set (meaning/scope of that byte not traced: many unrelated bits of it are read all over the exe), jittered
-      by the pop3 PRNG by roughly ± (freq / 16) turns
-    roll: success if rng() % PREACHEE_CONV_CHANCE (exe 5) == 1, or flag 0x89C668 bit 2 is set, or the candidate's
-      tribe has the bit-6 "no breeding" flag (both make every roll succeed)
-    roll failed → rearm the timer again at the full PREACHEE_CONV_FREQ (not halved this time), and continue running
+    (the timer was armed when the candidate entered state 23: PREACHEE_CONV_FREQ halved, or the full FREQ when
+      the tutorial flag 0x89C668 & 0x4 is set, jittered by the pop3 PRNG by ± FREQ/16 turns; FREQ is 200 from the
+      shipped constant.dat, the exe's built-in 500 is overwritten at load - measured 2026-12-05, see below)
+    roll: success if rng() % PREACHEE_CONV_CHANCE (constant.dat 3, exe built-in 5) == 1, or the tutorial flag
+      0x89C668 & 0x4 is set, or the candidate's tribe has the bit-6 "no breeding" flag (both make every roll
+      succeed)
+    roll failed → rearm the timer at the full PREACHEE_CONV_FREQ ± FREQ/16 (never halved), and continue running
       the sermon's own "being preached to" animation sequence below (0x4D880A) - **this never escalates to combat**,
       see "The sermon's candidate sub-state (0-6)" just below
     roll succeeded:
@@ -5484,10 +5499,23 @@ and after in nearly every case, consistent with one preacher managing several cl
 cycling a stuck one back out (via `0x43AEC0`) and a fresh one back in (via its own `preacher_strike_scan` pass
 moments later), both inside one 83 ms turn.
 
-- Numbers: with the file default (12 turns/s), `PREACHEE_CONV_FREQ` 500 is 41.7 s between checks (20.8 s with
-  flag 0x89C668 bit 2 set), each with a 1 in `PREACHEE_CONV_CHANCE` (5) chance: about 5 checks (3.5 min at the
-  full interval, worst case) on average per conversion once a roll is in progress, instantly for a wildman or any
-  other member of a "no breeding" tribe. These numbers are unaffected by this session's correction.
+- **Numbers, corrected 2026-12-05 [file, exe, measured]**: the shipped `levels/constant.dat` sets
+  `PREACHEE_CONV_FREQ = 200` and `PREACHEE_CONV_CHANCE = 3` (its own comments describe the ± FREQ/16 jitter and
+  the 1-in-CHANCE roll per FREQ); the exe's built-in 500 / 5 are only
+  the pre-load defaults and never apply in play (read live: 200 / 3 at `0x5AA500`/`0x5AA504`). At 12 turns/s:
+  - normal play: first roll 100 ± 6 turns (8.3 s) after the strike, then every 200 ± 12 turns (16.7 s), 1 in 3
+    each: on average 3 rolls, about 500 turns (42 s) per conversion; instantly for a wildman or any other member
+    of a "no breeding" tribe.
+  - tutorial (`0x89C668 & 0x4`, set only by the tutorial / level 79 and level 54): the first timer is NOT halved
+    (200 ± 12) but that first roll always succeeds - every listener converts exactly when its first timer runs out.
+  - Measured live in the tutorial's preacher step (one preacher, three warriors, pop3-rev
+    `mesurements/preach_tutorial.log`): all three were struck in the same 2 turns as the preacher stopped next to
+    them, armed 187 / 192 / 208, and converted 189 / 194 / 210 turns later (timer + 2: one turn to reach -1, one
+    for the new person to appear) - 15.8 to 17.5 s, the last 17.6 s after the preacher arrived. Each convert is a
+    new id of the same type in the preacher's tribe, at the listener's spot.
+  - So the tutorial is not "accelerated" beyond guaranteeing the roll; a reimplementation still on 500 / 250 / 5
+    is about 4.5 times slower than real play on average (2 250 turns, 3 min 7 s per conversion) and ~11 times
+    slower than the tutorial.
 - A converted person keeps its original type (a converted warrior stays a warrior, in the striker's tribe), not
   the striker's own type.
 - **Former "open contradiction", now RESOLVED [exe, measured]**: an earlier session read the per-type target
@@ -6185,7 +6213,7 @@ accumulator >= threshold (building type +0x2E: 2000; wall 16 000, prison 22 000;
 ### Building ashes ("Damaged Ground") [exe]
 The ashes are a mark on the landscape, not a sprite, a model or a unit: the destroyed building's footprint cells
 get the map-cell flag 0x4000000 and their blend byte (cell +0xA) forced to 127, the landscape texture then draws
-its darkest "cliff" colour row there. Mouse-over text: "Damaged Ground: Cannot be built on." (lang00 string 0x348).
+its darkest "cliff" colour row there. Mouse-over text: lang00 string 0x348 (840).
 ```text
 map cells: 0x8A03E4, 16 bytes, 128 per row; +0 flags (0x2 units, 0x10000 reincarnation site, 0x4000000 damaged
   ground, 0x8000000 lava), +4 height, +0xA blend byte (normally clamp((max neighbour height − min) / 8, 1, 127),
@@ -6439,8 +6467,9 @@ brave (init_unit_type_1 case 2) of tribe 0 under global flag 0x89C668 bit 0x4: t
 - Matches the fight capture ("Measured"): braves fitted maxima of 800 and 970, warriors 1450-1620, and wildmen
   read 32. The roll uses the one game generator, so it is part of the lockstep stream.
 - `0x89C668` bit 0x4 is a special-level flag: set when level id 54 (a save of it) or 79 is loaded and at
-  0x4B1E4E, cleared on every other load. Campaign play has it clear. Its role is not named; it also skips the
-  stranded damage and changes Blast's push ("Blast push and flight").
+  0x4B1E4E, cleared on every other load. Campaign play has it clear. It is the tutorial flag (`setup_tutorial`
+  sets it); it also skips the stranded damage, changes Blast's push ("Blast push and flight") and makes every
+  preacher conversion roll succeed at the full, unhalved first interval ("Preacher conversion").
 
 - The heal amounts are not named constants (`constant.dat` cannot change them). The live capture of "Combat" shows
   the same +4 (brave, preacher) and +6 (warrior, firewarrior) on the turns that are multiples of 8, inside fights.
@@ -7454,7 +7483,7 @@ learned = the spell's bit in the player's permanent "learned" mask
 charges = low nibble of the spell's charge byte; gifted = high nibble (one-shot charges a totem gives)
 state 3  charges > 0 (learned or not)              -> tile with the spell's glyph
 state 1  learned, no charge                        -> tile with the faded glyph
-state 4  not learned, no charge, discoverable      -> "?" (tooltip 834 "This spell is not available yet.")
+state 4  not learned, no charge, discoverable      -> "?" (tooltip 834)
 state 0  otherwise                                 -> empty slot
 frame set: grey (510/519/528) when the slot holds a spell, is not "?", and is not learned
            (held only through gifted charges); else gold (821/830/839)
@@ -7489,14 +7518,14 @@ flagged "no halo" get none); a hovered colour button makes that tribe the target
 disguise picks a tribe) and lets the click through; a hovered build button makes that type the pointer target.
 
 **Alliances** (multiplayer only): Shift or Alt + left click on a colour button toggles that tribe in the player's
-ally mask, one-sided, announced "%s has allied with %s" / "%s has broken an alliance with %s".
+ally mask, one-sided, announced by texts 292 / 293 (both tribes' names).
 
 **Tooltips.** After the pointer rests on one widget for the measured frame rate in frames (about 1 s, at least
 12), its text id (language file string N) is drawn at the pointer + (8, 20), formatted as is, with a number, with
-a tribe's name (colour buttons) or with population and room (the "all" cell, "Total Followers (%d of %d)"). Ids:
+a tribe's name (colour buttons) or with population and room (the "all" cell, text 761 with two numbers). Ids:
 753 Map, 754-756 Buildings / Spells / Follower panel, 758 Commandee Toggle, 759 Shaman, 761 total, 762-766 the
-five types ("{}select one. Ctrl+{}select 5. Shift+{}select all."), 952 / 953 tribe icon, 965 help, 966 Spell
-Charge Rate (mana bar), 968 the shaman's health, 814-833 the spells ("{}select. |}toggle on/off."), 900 the build
+five types (click, Ctrl + click and Shift + click: select one, 5, all), 952 / 953 tribe icon, 965 help, 966 Spell
+Charge Rate (mana bar), 968 the shaman's health, 814-833 the spells (left click selects, right click toggles), 900 the build
 buttons. `{}` and `|}` are the left and right mouse buttons. Tooltips are an option (off: none). In query mode (the
 "?" button) a click on a widget opens the Encyclopaedia at its help id (1046 The Control Panel by default, 1047
 Map, 1049-1056 the toggle, shaman, query button, enemy tribes, total followers, the three pages).
@@ -7995,7 +8024,7 @@ sky dims with the dark: each frame draw_units counts the explored cells it walks
   0x4A2EE5 then sets k = 16 if that count is over 50, else count * 16 / 50 (integer), and when k changes
   rescales the 16 sky colours (palette 112-127, saved at level start by 0x4A2920) to colour * k / 16 ->
   looking at mostly unexplored land darkens the sky, down to black with no explored cell in view
-mouse-over an unexplored cell: lang00 0x349 "Fog of War: Unexplored land hidden by fog." (0x4F1160)
+mouse-over an unexplored cell: lang00 0x349 (841) (0x4F1160)
 an enemy unit's icon/health bar: hidden on unexplored cells (can_show_unit_icon 0x4F1280)
 ```
 So an enemy firewarrior in the dark shooting at the player's people in the light is not drawn, and its fireball
@@ -8007,8 +8036,7 @@ the dark).
 **Gameplay effects** (the only ones found):
 ```text
 building placement: an unexplored footprint cell is invalid for a human tribe (tribe +0xC1F != 1): reason bit
-  0x40000000 in tribe +0x93D -> lang00 0x24E "Can't Build, Fog of War: You cannot build over the fog because it
-  hasn't been explored yet." (0x44EE50, message lookup 0x49A070)
+  0x40000000 in tribe +0x93D -> lang00 0x24E (590) (0x44EE50, message lookup 0x49A070)
 trees: wood is found through "wood-search zones" (up to 120 records of 24 bytes at 0x93A7A0, created by
   0x4935C0 around a building or worker that needs wood - hut growth 0x4050C0, the fetch-wood work 0x496750 -
   each holding a linked list of the trees within its radius). For a zone of the player's tribe, the scans that
@@ -8258,15 +8286,24 @@ on load), so progress follows a loaded save, not the player. To unlock up to lev
 slots 0..N-2, REACHED on slot N-1 (from the code, not tried live).
 
 ### The tutorial level [exe]
-There is **one tutorial, `levels/levl2079`** (level 79, script `cpscr079`), not a series: no other level number is
+There is **one tutorial, `levels/levl2079`** (level 79; its script is `cpscr057`, red's script number in the header, no `cpscr079` exists), not a series: no other level number is
 started as a tutorial and nothing chains it to a next level. Level N's files are `levl2` + N on 3 digits.
 ```text
 Tutorial (main menu) or Yes on the first-run "play the Tutorial?" prompt:
   set the "tutorial already offered" option bit (a CONFIG00 setting, so the prompt never comes back)
   set tutorial mode; level = 79; campaign slot = 0; no campaign record is read (results from the level itself)
-  load and play it (mode 2)
+  load and play it (mode 2), opening in the planet view (below)
 pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restart Level replays it the same way
 ```
+- **It opens in the planet view.** The last step of the setup switches to it the instant way (as Shift or Ctrl +
+  Enter, see "Minimap and planet view"): no zoom-out animation, music and sounds stopped, yaw 0, the globe
+  centred on the starting camera focus. No other level starts there, and no script command does it: the tutorial
+  script only reads it (`IS_PLAYER_IN_WORLD_VIEW`). Its first messages fit: narrative 17 (text 525), then 8 turns
+  later information 137 (text 1218, about the planet view and how to zoom in from it). Its next step waits for the player to leave: an every-64-turns check sets a variable
+  to whether the view is the planet view, and only once it reads "not" does information 135 (scrolling and
+  rotating, text 1216) come, and every later step of that chain (the first tutorial flyby, the shaman selection
+  message 61, the obelisk message 150) also waits while the player is back in the planet view. Restart Level
+  goes through the same setup, so it opens in the planet view again.
 - Tutorial mode is a game-wide flag tested in about 30 places (side panel and tab buttons, keyboard handling,
   commands, mana distribution, person init, a movement speed halving, the simple blast, the sunlight init...).
   These are tutorial-only rule changes; none is traced yet.
@@ -8364,6 +8401,10 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
 - huts-and-training.md rule 4 (cost / duration per update, paused without mana): the original has no duration;
   the time is the cost filled at `cost / 32` per income (16 turns), 256-512 turns (21-43 s) at best. In our
   ticks (1 tick = 1 turn): a share every 16 ticks.
+- combat.md "Sermon" / `game_core::sermon`: `CONV_CHECK` 500, `CONV_FIRST_CHECK` 250 and `CONV_CHANCE` 5 are the
+  exe's pre-load defaults; the original plays with constant.dat's 200 (first check 100) and 3, all ± 1/16 - about
+  4.5 times faster on average. Our tick is one turn, so the turn counts carry over unchanged. Tutorial (levels 79
+  and 54): first check after the full 200 ± 12 and it always converts ("Preacher conversion", Numbers).
 - huts-and-training.md "Original values": `CONV_TEMPLE`.. `CONV_SUPER` 4000 are not exe constant names (the exe
   has `CONV_TIME_*`, 32, no reader found), so they are not the training time.
 - Training cost: `TRAIN_MANA[kind] × trained × BAND%[specialists of that kind]`, `HUMAN_` for controller type 2,
@@ -9072,6 +9113,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x51F030 | scan helper used by 0x51E7B0 (two out-params; mode flag; not fully read) |
 | 0x4D3D18 | person per-turn state dispatch table (`unit_processing_class_1_person`, keyed by `+0x2C − 1`) |
 | 0x4D5CF0 | person state 3: universal DEATH, reached from the life-step (0x4D43A0, life <= 0), NOT preach-specific - spawns a 7/0x4D effect and a 10/0xC spirit controller at its own place, corrects this row's previous "a preachee struck" |
+| 0x4D8300 | arms a new state-23 candidate's `+0x70` timer: `PREACHEE_CONV_FREQ`, halved unless the tutorial flag `0x89C668 & 0x4`, ± FREQ/16 - "Preacher conversion" |
 | 0x4D83B0 | person state 23: the conversion roll, entered directly by preacher_strike_scan (0x43ABF0), requires the striker's own order kind to be 17/31/32 - "Preacher conversion" |
 | 0x4D8E40 | person state 24 (Whirlwind's lift, its only user): n += 1, spiral step (0x49BCF0) while n < 19 and the holder is active, else the 192 / 230 throw - "Whirlwind mechanics" |
 | 0x4D4B50 | destroy a unit (called on the preachee once its conversion roll succeeds) |
@@ -9299,7 +9341,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4E69C0 | "unexplored ahead": own cell or one of the 4 cells ahead along the heading is unexplored - "Fog of war" |
 | 0x50A4B1, 0x50AE80 | effect 81 "reveal fog area" (type 0x51, effect state 66): init, reveal a 3x3 block of disc-5s and delete - "Fog of war" |
 | 0x49A2F0, 0x49A3F0, 0x49A5D0 | ring iterator over `MWSEARCH.DAT` (start, next cell, end): rings of cells by distance - "Fog of war" |
-| 0x44EE50 | building-placement check of one footprint cell (unexplored -> "Can't Build, Fog of War") - "Fog of war" |
+| 0x44EE50 | building-placement check of one footprint cell (unexplored -> text 590) - "Fog of war" |
 | 0x494F50 | registers a newly explored tree/wood pile with the tribes' wood-search records - "Fog of war" |
 | 0x4DD700 | `create_aod`: spawns the type-8 angel, runs its hunting AI (person state 28) once synchronously - "Angel of Death mechanics" |
 | 0x4DB980 | person state 28, the angel's entire hunting/combat/grab AI (huge, outer `+0x2D` dispatch mostly unopened) - "Angel of Death mechanics" |
