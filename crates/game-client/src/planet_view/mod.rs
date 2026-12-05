@@ -7,6 +7,10 @@ use crate::camera::{CameraRig, GameCamera};
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 
+mod draw;
+pub mod marks;
+pub mod shapes;
+
 /// The render layer of what the planet view still draws as is. Layer 0 is everything else; 3 is the discovery
 /// cinematic's (`discovery_building::DISCOVERY_LAYER`).
 pub const PLANET_LAYER: usize = 4;
@@ -39,6 +43,7 @@ pub struct PlanetViewPlugin;
 impl Plugin for PlanetViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, sync_camera_layers);
+        draw::plugin(app);
     }
 }
 
