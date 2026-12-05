@@ -8,6 +8,7 @@ use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 
 mod draw;
+mod footprints;
 pub mod marks;
 pub mod shapes;
 
@@ -44,6 +45,7 @@ impl Plugin for PlanetViewPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, sync_camera_layers);
         draw::plugin(app);
+        footprints::plugin(app);
     }
 }
 
