@@ -1,6 +1,8 @@
 # Planet view globe
 
-**Status (2026-12-05):** step 1 done (`planet_view/projection.rs`). Next: step 2 (globe state and input).
+**Status (2026-12-05):** steps 1-2 done (`planet_view/projection.rs`, `planet_view/globe.rs`, `CameraRig::globe`).
+Next: step 3 (the globe mesh). Until then the aerial zoom-out (`camera::GLOBE_VIEW`) is what the planet view shows,
+reached by the camera's rise (step 6's camera half, done in step 2: `globe::camera_between`).
 
 Replace our aerial zoom-out (`CameraRig::aerial`: the ground camera pulled back to pitch 1.35, distance 115) with
 the original's globe: pop3-rev-analysis.md "Minimap and planet view" "Planet view" has the numbers (projection,
@@ -56,16 +58,22 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
    `centre + d * 80R / (|d|^2 + 1600)`, y flipped, `None` past 40 cells), `to_map(p, r) -> Option<Vec2>`
    (the inverse; `None` off the sphere), `wrapped(cell, centre)` (signed torus offset), `mark_scale(p, r)`,
    `shade(n)` (the light formula), `morph(sphere, flat, t)`. Round trip and rim tests.
-2. [ ] Globe state and input, pure where possible (`planet_view/globe.rs`): the phases and their frame counts,
+2. [x] Globe state and input, pure where possible (`planet_view/globe.rs`): the phases and their frame counts,
    drag (25/R cells per pixel, last-frame momentum capped at 4 cells, click stops), arrows, right click turning
    the short way over N frames then zooming in; Enter / Shift+Enter / Ctrl+Enter. Replaces `toggle_aerial`'s
    pitch-1.35 zoom-out; the ground view is restored from what `saved` holds now plus the yaw.
+   Done: `Globe` (phases `Rising`/`Morphing`/`Open`/`Unmorphing`/`Settling` in seconds: N = 0.75 s, the morph's 6
+   frames 0.2 s and the 4 cells a frame spin cap 120 cells/s both at 30 fps [guess]), `CameraRig::{globe,
+   in_globe, open_globe, close_globe, toggle_globe, advance_globe}`, `camera::globe_input`, the `AerialNow`
+   shortcut (Shift/Ctrl + Enter). The drag reads the pointer against `projection::Disc` although the stand-in
+   does not draw it; the right click still picks the ground with the 3D ray (step 3: `Disc::to_map`). Left clicks
+   do not select while the globe is up (`selection.rs`).
 3. [ ] The globe mesh and its camera, ground material, no light yet; `just shot` with `AERIAL=1` shows the globe.
    Update `just shot`'s `AERIAL` doc in AGENTS.md if its meaning changes (and add `GLOBE_T=0..256` to shoot the
    morph if useful).
 4. [ ] The globe's light (vertex colour + the `ground.wesl` hook) and the rim.
 5. [ ] Marks, footprints and tower rings through the projection, sized by `mark_scale`, hidden past the rim.
-6. [ ] The transition: camera rise and yaw ease, the morph both ways, N/2 after a jump, music pause and sound stop
+6. [ ] The transition: (camera rise and yaw ease done in step 2) the morph both ways, N/2 after a jump, music pause and sound stop
    (audio.rs), the instant switch.
 7. [ ] The minimap ignores clicks while open; stars scroll with the spin instead of the yaw and pan.
 8. [ ] Docs: ui-and-editor.md "Planet view" (the globe instead of the zoom-out stand-in), shortcuts.md (Enter,

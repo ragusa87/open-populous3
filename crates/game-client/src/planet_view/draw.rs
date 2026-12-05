@@ -98,7 +98,7 @@ fn draw(
     mut nodes: Query<(&mut Node, &mut ImageNode, &mut Visibility, &mut GlobalZIndex), With<MarkNode>>,
     mut commands: Commands,
 ) {
-    let shown = match (rig.aerial, cams.iter().next()) {
+    let shown = match (rig.in_globe(), cams.iter().next()) {
         (true, Some((cam, at))) => {
             // This frame's camera (`apply_rig` set its `Transform` in `Update`; a root, so its own global one), not
             // last frame's `GlobalTransform`: the marks would trail the ground while the camera moves.

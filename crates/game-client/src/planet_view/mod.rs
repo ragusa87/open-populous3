@@ -1,5 +1,5 @@
 //! The planet view's look (ui-and-editor.md "Planet view"; pop3-rev-analysis.md "Minimap and planet view" "What
-//! the globe shows"): while the camera is in it (`CameraRig::aerial`, our aerial zoom-out standing in for the
+//! the globe shows"): while the camera is in it (`CameraRig::in_globe`, our aerial zoom-out standing in for the
 //! original's globe), nothing is drawn as its 3D model. Only what is on `PLANET_LAYER` (the terrain, the sky, the
 //! light) stays; every thing is drawn as its own flat mark instead.
 
@@ -10,6 +10,7 @@ use bevy::prelude::*;
 mod draw;
 mod footprints;
 pub mod stars;
+pub mod globe;
 pub mod marks;
 #[allow(dead_code)] // used from step 2 of docs/plans/planet-globe.md on
 pub mod projection;
@@ -36,7 +37,7 @@ pub fn camera_layers(planet_view: bool) -> RenderLayers {
 }
 
 fn sync_camera_layers(rig: Res<CameraRig>, mut camera: Query<(Entity, Option<&RenderLayers>), With<GameCamera>>, mut commands: Commands) {
-    let want = camera_layers(rig.aerial);
+    let want = camera_layers(rig.in_globe());
     for (e, layers) in &mut camera {
         if layers != Some(&want) {
             commands.entity(e).insert(want.clone());

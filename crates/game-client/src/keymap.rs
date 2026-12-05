@@ -30,6 +30,7 @@ pub enum Shortcut {
     FovWider,
     FovNarrower,
     Aerial,
+    AerialNow,
     LookAtShaman,
     LookAtSite,
     TurnPlan,
@@ -53,11 +54,11 @@ pub enum Shortcut {
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 33] = {
+    pub const ALL: [Shortcut; 34] = {
         use Shortcut::*;
         [
             Forward, Back, StrafeLeft, StrafeRight, RotateLeft, RotateRight, TiltUp, TiltDown, ZoomIn, ZoomOut, FovWider,
-            FovNarrower, Aerial, LookAtShaman, LookAtSite, TurnPlan, Stop, CastSelf, NextLevel, PreviousLevel, Grid,
+            FovNarrower, Aerial, AerialNow, LookAtShaman, LookAtSite, TurnPlan, Stop, CastSelf, NextLevel, PreviousLevel, Grid,
             DebugOverlay, Editor, ViewPresets, CameraReadout, Pause, Faster, Slower, ReleasePatrol, CancelFlyby, Guard,
             QuickSave, QuickLoad,
         ]
@@ -79,7 +80,8 @@ impl Shortcut {
             ZoomOut => "Zoom out",
             FovWider => "Wider field of view",
             FovNarrower => "Narrower field of view",
-            Aerial => "Aerial view",
+            Aerial => "Planet view",
+            AerialNow => "Planet view at once",
             LookAtShaman => "Look at the shaman",
             LookAtSite => "Look at the reincarnation site",
             TurnPlan => "Turn the building plan",
@@ -231,6 +233,7 @@ fn original_bindings(shortcut: Shortcut) -> &'static [Binding] {
         ZoomIn => &[key!(Equal, NONE), key!(NumpadAdd, NONE)],
         ZoomOut => &[key!(Minus, NONE), key!(NumpadSubtract, NONE)],
         Aerial => &[key!(Enter, NONE), key!(NumpadEnter, NONE)],
+        AerialNow => &[key!(Enter, SHIFT), key!(Enter, CTRL), key!(NumpadEnter, SHIFT), key!(NumpadEnter, CTRL)],
         LookAtShaman => &[Binding { input: Input::Char(">"), mods: NONE }],
         LookAtSite => &[key!(KeyH, NONE)],
         TurnPlan => &[key!(Space, NONE)],
@@ -264,6 +267,7 @@ fn dev_bindings(shortcut: Shortcut) -> &'static [Binding] {
         FovWider => &[key!(PageUp, SHIFT)],
         FovNarrower => &[key!(PageDown, SHIFT)],
         Aerial => &[key!(Enter, NONE), key!(NumpadEnter, NONE)],
+        AerialNow => &[key!(Enter, SHIFT), key!(Enter, CTRL), key!(NumpadEnter, SHIFT), key!(NumpadEnter, CTRL)],
         LookAtShaman => &[key!(Space, NONE)],
         LookAtSite => &[key!(KeyH, NONE)],
         TurnPlan => &[key!(Space, NONE)],
@@ -367,7 +371,7 @@ pub fn space_action(plan_held: bool, flyby_skippable: bool) -> SpaceAction {
 mod tests {
     use super::*;
 
-    const ALL: [Shortcut; 33] = Shortcut::ALL;
+    const ALL: [Shortcut; 34] = Shortcut::ALL;
 
     fn fires(dev: bool, shortcut: Shortcut, input: Input, mods: Mods) -> bool {
         bindings(dev, shortcut).iter().any(|b| b.matches(|i| i == input, mods))

@@ -76,7 +76,7 @@ fn draw(
     mut field_cache: Local<Vec<Star>>,
     mut commands: Commands,
 ) {
-    if !rig.aerial {
+    if !rig.in_globe() {
         return;
     }
     let Some((cam_e, cam, Projection::Perspective(p))) = cams.iter().next() else { return };

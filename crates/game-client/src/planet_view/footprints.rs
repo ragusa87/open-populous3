@@ -68,7 +68,7 @@ fn draw(
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
-    let (cells, discs) = if rig.aerial { (cells(&map.0, PLAYER), tower_discs(&map.0, PLAYER)) } else { (Vec::new(), Vec::new()) };
+    let (cells, discs) = if rig.in_globe() { (cells(&map.0, PLAYER), tower_discs(&map.0, PLAYER)) } else { (Vec::new(), Vec::new()) };
     if cells.is_empty() && discs.is_empty() {
         for (_, mut vis) in &mut shown {
             vis.set_if_neq(Visibility::Hidden);

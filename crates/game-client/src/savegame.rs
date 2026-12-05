@@ -59,12 +59,18 @@ pub struct SavedView {
 }
 
 impl SavedView {
+    /// The ground view, the one kept for the way back when the planet view is open (`aerial`).
     pub fn of(rig: &CameraRig) -> Self {
-        SavedView { focus: (rig.focus.x, rig.focus.y), yaw: rig.yaw, pitch: rig.pitch, distance: rig.distance, fov: rig.fov, aerial: rig.aerial }
+        let (pitch, distance, yaw) = rig.ground_view();
+        SavedView { focus: (rig.focus.x, rig.focus.y), yaw, pitch, distance, fov: rig.fov, aerial: rig.globe.is_some() }
     }
 
     pub fn apply(self, rig: &mut CameraRig) {
-        (rig.focus, rig.yaw, rig.pitch, rig.distance, rig.fov, rig.aerial) = (Vec2::from(self.focus), self.yaw, self.pitch, self.distance, self.fov, self.aerial);
+        rig.close_globe(true);
+        (rig.focus, rig.yaw, rig.pitch, rig.distance, rig.fov) = (Vec2::from(self.focus), self.yaw, self.pitch, self.distance, self.fov);
+        if self.aerial {
+            rig.open_globe(true);
+        }
     }
 }
 

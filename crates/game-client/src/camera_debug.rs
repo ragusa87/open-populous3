@@ -65,7 +65,7 @@ pub fn readout(rig: &CameraRig, eye: Vec3) -> String {
         "camera{}  focus {:.1}, {:.1}  angle {}  yaw {yaw:.1}deg  tilt {pitch:.1}deg  distance {:.1}  fov {:.0}deg\n\
          eye {:.1}, {:.1}, {:.1}\n\
          FOCUS={:.1},{:.1} DISTANCE={:.1} PITCH={pitch:.1} YAW={yaw:.1}",
-        if rig.aerial { " [aerial]" } else { "" },
+        if rig.in_globe() { " [aerial]" } else { "" },
         rig.focus.x,
         rig.focus.y,
         game_angle(rig.yaw),

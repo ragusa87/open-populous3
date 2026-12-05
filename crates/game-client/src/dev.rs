@@ -680,7 +680,7 @@ fn screenshot(
         map.0.buildings.retain(|b| b.id != id);
     }
     if *frame == 1 && std::env::var("AERIAL").is_ok() {
-        rig.toggle_aerial();
+        rig.open_globe(true);
     }
     if *frame == 1 {
         if let Some(i) = std::env::var("TAB").ok().and_then(|t| tab_index(&t)) {
