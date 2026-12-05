@@ -86,7 +86,7 @@ the camp fire's (66) while placing one (`plan_sprite`).
 ## `data/hfx0-0.dat` (1615 sprites: effects, map things, HUD art)
 Same palette. Identified: 2-3 dry plants, 53 the yellow down arrow over the player's selected people (9 x 7) [exe], 22 a flat dark smear, the generic ground shadow under sprite things (draw kind 15, pop3-rev-analysis.md "Volcano rocks") [exe], 23 a pile of logs (17 x 11, a piece of
 wood on the ground: `catalog::WOOD_PILE_SPRITE`), 90-93 fire, 107-111 spell names, 112-114 the selection
-count 18, 19 and 20, then the aerial view's map icons up to 150 (by eye): 115 an empty hut, 116-119 a drum tower held by a warrior,
+count 18, 19 and 20, then the planet view's map icons up to 150 (by eye): 115 an empty hut, 116-119 a drum tower held by a warrior,
 firewarrior, preacher, spy (not training huts) [exe], 120 an empty drum tower, 121 pyramid, 122-124 totems (123 with the stone
 animation, 124 with the moving head), 125-128 a boat and 129-132 a balloon, each blue, red, yellow, green, 133 a drum
 tower held by a shaman and 163 by a brave [exe], huts by rooms and people inside: 134-137 3 rooms with 0 to 3, 138-142 4 rooms with 0 to 4, 143-148
@@ -95,7 +95,7 @@ training, firewarrior training, temple, spy training, boat hut, airship hut, cam
 172 a coloured praying figure, 173 a bubble with "!" and 174 an "i" (info), 175 a blue flag, 178 a coloured
 firewarrior, 179 a coloured preacher; 219-228 the digits 0 to 9 (6 x 9) and 229-238 the same, wider (7 x 9); 187-210 build/wood action icons,
 40 a piece of wood in the tooltip (16 x 15, `catalog::TOOLTIP_WOOD_SPRITE`), 46-51 the tooltip's dismantle toggle (49, 51 hovered, 50 pressed) and its undo (46, 48 hovered, 47 pressed), 60-62 the
-unload button of a vehicle (60, 61 hovered, 62 pressed), tooltips.md; 59 the combat icon of the aerial view's map,
+unload button of a vehicle (60, 61 hovered, 62 pressed), tooltips.md; 59 the combat icon of the planet view,
 69-74 ground shadows of various shapes (under a balloon or a flying unit), 81 a RIP tombstone, the icon of a swamp
 area; 639-656 gold state icons, each plain then outlined (653 a boat, 655 the same boat flat), 664-675 six unit figures (plain / outlined
 pairs: 666 brave, 668 warrior, 670 firewarrior, 672 preacher, 674 spy, 664 probably the shaman; 75-80 the same in

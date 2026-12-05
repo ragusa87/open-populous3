@@ -13,7 +13,7 @@ undone.
   white, labels gold, titles), text and logo shadows cast from the cursor as a light (offset 1/32 of the distance
   per glyph), the spark-glow cursor, see-through boxes and sliders; no sound in the menus (ours plays 0x6A on a
   click, sound.md).
-- [ ] Star map: the original's New Game (the solar system, one planet per level, the level strip along the bottom)
+- [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)
   in the original look; ours is a plain level page.
 - [ ] Credits screen: none exists (the main menu leaves it out, ui-and-editor.md "Main menu"); at least our own
   credits and the CC0 asset attributions.
@@ -26,10 +26,6 @@ ui-and-editor.md "Tutorial", pop3-rev-analysis.md "The tutorial level".
 - [ ] The first-run "play the Tutorial?" prompt and the stored option that stops it.
 - [ ] [spec] The tutorial mode's own rule changes (not traced), and the original's screen after a tutorial win (ours:
   back to the main menu, no progress change).
-- [ ] The tutorial opens in the planet view, switched to instantly (no zoom-out animation), yaw 0, centred on the
-  start focus; Restart Level too. Waits on the planet view ([ui.md](ui.md) "Minimap and planet view"); our aerial
-  view is the stand-in, so `IS_PLAYER_IN_WORLD_VIEW` reads "not" at the start, while the second step waits for the
-  player to leave it.
 - [ ] Recheck in a game with an install that the hut steps advance now (`COUNT_BLUE_SHAPES` implemented: a plan
   placed -> message 34, then 40 / 36 / 37), and that the first stone head, woken by the totem next to it, is prayable
   by the shaman and teleports her (`GameMap::teleport_shaman`, worship.md "Gifts").

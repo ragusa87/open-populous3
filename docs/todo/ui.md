@@ -51,9 +51,13 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   back (ours: the point under the pointer), its sound 0xDE, right click opens the planet view, not clickable while
   the planet view is open; the original's per-pixel base image (ours: one colour per cell); a minimap window on our
   own (`--no-original`) panel.
-- [ ] Planet view instead of our aerial zoom-out (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and
-  planet view"): the globe, its things, the towers' discs, hiding rules, spin, transition and Shift/Ctrl + Enter as
-  the spec lists. The tutorial waits on it ([menu.md](menu.md) "Tutorial").
+- [ ] Planet view marks over our aerial zoom-out (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and
+  planet view" "What the globe shows"): instead of the 3D models, person shapes by type in tribe colours, building
+  footprints and icons (hut occupants, tower garrison), boats/balloons, trees, pillars and totems as icons, the
+  blinking fight swords (hfx 59), the player's towers' discs, fog and spy-tower hiding rules. Needs CC0 shapes and
+  icons for `--no-original` (assets.md).
+- [ ] Planet view globe: the north-up stereographic globe, spin and its stop, starfield, the 0.75 s transition and
+  Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
 
 ## Keymap and tools
 - [ ] Original keymap (shortcuts.md, dev mode off): F1, S (level status), groups 1-6 (Shift / Alt), camera points

@@ -805,7 +805,7 @@ confirmed as task 24").
     followers resting in a built hut (the Stats tab's housed row), `COUNT_BLUE_WITH_BUILD_COMMAND` blue's people
     assigned to a building not built yet or being taken apart (not a vehicle hut's crew) [guess: what the
     original counts is not traced]. `IS_PLAYER_IN_WORLD_VIEW` reads `GameMap::world_view` for blue, set by
-    `Command::SetWorldView` whenever the player's camera enters or leaves the planet view (ours: the aerial view,
+    `Command::SetWorldView` whenever the player's camera enters or leaves the planet view (ours: the aerial zoom-out standing in for it,
     `camera::sync_world_view`). `COUNT_BLUE_SHAPES` counts blue's plans not built yet (a blueprint or under
     construction) [guess: what the original counts as a shape is not traced]; the tutorial waits on it after
     asking for a hut. `MOVE_SHAMAN_TO_MARKER`, `SEND_BLUE_PEOPLE_TO_MARKER` and `DESELECT_ALL_BLUE_PEOPLE`
