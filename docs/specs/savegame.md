@@ -67,6 +67,7 @@ over slot 0 instead, so its progress follows the save [ours].
 of another version is refused ("saved by another version"), not migrated.
 
 ## Not yet
+Open work: [../todo/menu.md](../todo/menu.md) "Saved games".
 Autosave (the original's option saves every 64 turns, pop3-rev-analysis.md "Order of work inside a turn" item 23),
 more than 12 saves listed (scrolling), deleting a save, asking before writing over one, multiplayer (F9
 resynchronises there in the original). Views rebuilt on a load restart their own animations (a site's rising

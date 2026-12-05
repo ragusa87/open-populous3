@@ -96,7 +96,7 @@ pub struct GameMap {
     /// Firebolts in flight (`crate::firebolt`).
     pub bolts: Registry<crate::firebolt::Firebolt>,
     /// Blast's own fireball shots in flight, from the shaman to the cast point (`crate::blast`): the general
-    /// "every spell flies from the shaman as a shot" piece (TODO.md "Shots"), done for Blast only so far.
+    /// "every spell flies from the shaman as a shot" piece (docs/todo/spells.md "Shots"), done for Blast only so far.
     pub fireballs: Registry<crate::blast::Fireball>,
     /// The build/rebuild ritual's own standard shots in flight, one per pillar slot (`crate::site`).
     pub site_shots: Registry<crate::site::SiteShot>,

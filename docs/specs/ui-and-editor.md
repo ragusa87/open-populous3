@@ -110,7 +110,7 @@ when the widget's size changes.
   id, in turn. Vehicle rows count occupied vehicles (the total also those carrying only the shaman, who joins a click's crew
   [player]), and per type those carrying one; always shown [ours: the
   original's flag that shows them has no known setter]. The rows are our `headcount::state_of`, not the original's
-  state rule (TODO.md).
+  state rule ([../todo/ui.md](../todo/ui.md) "Panel").
 - Tooltips (`panel_tooltip.rs`): after 1 s on a widget, the install's English text by its number at the pointer
   + (8, 20) units, `%d`/`%s` filled, the mouse-button marks written "(L)"/"(R)" [ours].
 
@@ -221,7 +221,7 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
     of them at once (Shift wins over Ctrl);
   - a row's total: the same over every kind of that row, never the shaman.
   The original's Followers page has the same rows, from its own state rule, with the Selected row clickable
-  (deselect) and vehicles counted, not people (pop3-rev-analysis.md "Followers page"; TODO.md).
+  (deselect) and vehicles counted, not people (pop3-rev-analysis.md "Followers page"; [../todo/ui.md](../todo/ui.md)).
   The tiles do not show what is
   picked; the Selected row does. Hovering a tile or a total outlines it.
 - Counts read from the simulation each frame: `game_core::headcount` (`GameMap::headcount`, `state_of`, `kinds_of`
@@ -254,7 +254,7 @@ The level's messages (pop3-rev-analysis.md "Messages: icons and the message dial
   picture (171, 175, 174, 176, 172, the letter "R"), sprite 177 near the right edge of one with a zoom; the dialog
   the info-window frame (1450-1461: corners, then top 1454, bottom 1456, left 1458, right 1460, told apart by their
   opaque sides [ours]) over a see-through dark fill, pale yellow text, the large gold buttons (821, 830 hovered,
-  839 pressed), centred in the 3D view, its top at 1/32 of its height. Font metrics are a guess (TODO.md).
+  839 pressed), centred in the 3D view, its top at 1/32 of its height. Font metrics are a guess ([../todo/ui.md](../todo/ui.md) "Notifications").
 - **Ours**: rounded tiles in each kind's colour with a letter, a dot for a zoom; the dialog a dark card with the
   kind's colour as its top edge and title, its first button in that colour.
 - `MESSAGE=kind[:n],...[,open]` sets messages up for `just shot` (kinds narrative, objective, information, spell,
@@ -269,8 +269,22 @@ The level's messages (pop3-rev-analysis.md "Messages: icons and the message dial
 The original's in-level help (book button, F1, the panel's "?" mode; pop3-rev-analysis.md "Encyclopaedia"): the
 language texts 983-1070 as linked topics (a small markup: title, break, emphasis, link, inline icon), a fixed
 main-menu box, a picture box (animated follower, turning 3D model, spell icon) and the topic box with a scroll
-bar; Back, Forward, Home, Close; topics locked until discovered; opens on whatever is under the pointer; pauses
-single-player. Ours: nothing.
+bar; Back, Forward, Home, Close over a history of 64 topics; topics locked until their spell or building is
+available (a locked link opens the "not discovered yet" page); opens on the thing or panel widget under the pointer
+(the panel's "?" mode at the widget's help id, 1046-1056); pauses single-player. With `--no-original` it needs our
+own texts (language.md "Our texts"). Ours: nothing.
+
+## Planet view (not yet implemented)
+The original's world view (pop3-rev-analysis.md "Minimap and planet view"), which our Enter aerial zoom-out stands in
+for: Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell
+hemisphere by inverse stereographic projection, always north-up, smooth, lit from the upper right, over a fixed
+starfield. Things are drawn as shapes and icons: person shapes by type, building icons by kind and tower garrison
+(sprites.md, hfx 115-150), translucent footprints, boats and balloons by tribe, trees as triangles, fight swords; the
+player's towers as translucent discs (alpha about 0.16) at their detection radius; enemy units hidden on unexplored
+cells and inside enemy spy towers' discs. A drag spins it with no friction, a click stops it, a right click on the
+sphere jumps in there; the minimap is not clickable while it is open. The transition takes about 0.75 s (camera to
+the top view and yaw to 0, then a 6-frame flat-to-sphere morph); Shift or Ctrl + Enter switches at once. The
+tutorial opens in it ("Tutorial" below).
 
 ## Loading screen (`boot/`)
 `AppState::Loading` is where the client starts, and where it goes when a game or sandbox starts: a title, a bar and
@@ -298,7 +312,11 @@ for the player (casting it ends the game, so the sandbox too, once the match is 
 islands a few cells of sea apart: the player's in the middle with 3 of each follower kind of the player south and of
 tribe 1 north, kind by kind 5 cells apart, a red
 village east with people in its huts, a hill north with a few people of tribe 2, an empty islet south-west within
-Land Bridge's own cast range of the home shore (`SPELL_ISLANDS`);
+Land Bridge's own cast range of the home shore (`SPELL_ISLANDS`: at (-20, 16), ~6.6 cells of sea under the ~8.5-cell
+range at that island height; test `sandbox_spells_land_bridge_reaches_the_south_west_islet`). `SpellBook::unlimited`
+leaves Armageddon out as well: its instant resolution sets `GameMap::outcome`, a one-shot latch that rejects every
+further `Command`, so it is given to the player alone (and `dev::armageddon_demo` grants itself its shot); an
+all-`Unlimited` book keeps the mana bar full, nothing charging;
 `GameMap::sandbox_vehicles`: a boat hut and an airship hut on the south coast with 8 braves and wood to crew them,
 boats on the water by the shore (one manned), one adrift at sea, a balloon by the site for the shaman, hills to fly
 over (a tall one west, a lower one east, a mound on the south island), and an empty boat of tribe 1 by an island
@@ -329,6 +347,28 @@ Resuming or starting a game captures the mouse again.
 `AppState::Loading | Menu | Playing | Paused`: gameplay systems (input, simulation, HUD actions) are in the `Gameplay` set and only run
 while playing. Behind the menu the game camera is off (no terrain, units or HUD drawn); the menu and the cursor
 are on an overlay camera (`OverlayCamera`, order 1) that clears the window in the menu and draws over the game otherwise. `POP3_START=menu|game|sandbox-walk|sandbox-units|sandbox-buildings|sandbox-worship|sandbox-spells|sandbox-vehicles|sandbox-bridge|sandbox-whirlwind` picks the start; screenshots start in the game by default.
+
+## Tutorial
+The main menu's Tutorial starts `levl2079`, the original's only tutorial, when the install has it (pop3-rev-analysis.md
+"The tutorial level"); `TUTORIAL_AT=blast` starts it at its Blast lesson. A tutorial win changes no campaign progress
+and goes back to the main menu [ours: the original's screen after it is not traced]. Its pause menu is the short one
+(no Save/Load game). Not yet: the first-run "play the Tutorial?" prompt and the stored option that stops it, the
+tutorial mode's own rule changes (not traced), opening in the planet view ("Planet view" above: the original switches
+to it instantly, no zoom-out animation, yaw 0, centred on the start focus, Restart Level too).
+
+Its script (`cpscr057`, red's) drives the lessons through the `BLUE` queries (ai-scripts.md): the hut lesson waits for
+`COUNT_BLUE_SHAPES` (a plan placed -> message 34; ours counts blue's plans not built yet [guess: what the original
+counts as a shape is not traced]), `COUNT_BLUE_WITH_BUILD_COMMAND` (nobody ordered to build -> message 35 and
+auto-build on), `COUNT_BLUE_IN_HOUSES` (more than 4 housed -> message 119); after the plan, 2 huts -> message 40,
+fewer than 3 counting unfinished -> 36, more than 2 built -> 37. Its second step waits for the player to leave the
+world view (`IS_PLAYER_IN_WORLD_VIEW`, our aerial view through `Command::SetWorldView`; it reads "not" at the start
+until the tutorial opens in the planet view). These queries were once no-ops (the `ai_script.rs` catch-all), which
+stalled the hut lesson after the plan; test `count_blue_shapes_counts_blues_plans_not_built_yet`.
+Praying with the shaman at the first stone head, woken by the totem next to it, teleports her (its trigger's
+model-88 target, `Reward::Teleport`, worship.md "Gifts"): `GameMap::teleport_shaman` takes the tribe's shaman out of
+any vehicle and puts her there at once, with no cast jump an order could cancel (test
+`a_teleport_gift_is_not_undone_by_an_order_given_right_after`), as the original moves the effect owner's shaman and
+pulls her out of a vehicle first (worship.md "Gifts").
 
 ## Game speed (`game_speed.rs`)
 P pauses the simulation only: the camera, hovering, selecting and the HUD keep working, units and their
@@ -378,7 +418,7 @@ current radius. R/F/T call `Heightmap::raise`/`flatten` directly with that radiu
 casting via `flatten::effect`/`erode::effect`; only the editor's own instant brush stopped going through
 `Spell::cast` for them - `Spell::Raise`, which existed only for that instant brush, is no longer constructed
 anywhere but the wire codec's own decode arm, kept for schema completeness). M/B still build a `Spell::LandBridge`
-and call `.cast()` as before (its own radius is a separate TODO.md item).
+and call `.cast()` as before (with the spell's own hardcoded radius, 32, not the brush's: [../todo/ui.md](../todo/ui.md)).
 
 Object placement: O toggles planting a tree under the mouse (left click plants one via `Command::PlaceTree` -
 `GameMap::place_tree`, which skips a cell already holding a living tree; right click or Esc cancels). Scoped to
@@ -386,7 +426,7 @@ trees for v1, since `GameMap::trees` is the only registry-backed scenery kind wi
 kind (e.g. camp fires, already a `Command`) is a follow-up, not built here. `EDITOR_BRUSH=x,z:radius` (dev var,
 mirroring `BLUEPRINT`) pins the ring for a headless `just shot`.
 
-Still open, separate TODO.md items: saving back to `.dat` (inverse of `pop3-format`; what to write is in
+Still open ([../todo/ui.md](../todo/ui.md) "World editor"): saving back to `.dat` (inverse of `pop3-format`; what to write is in
 level-format.md), and a smooth/levelling brush step (see "Reference" below).
 
 ### Reference: the ALACN world editor (PopRe), tools worth copying

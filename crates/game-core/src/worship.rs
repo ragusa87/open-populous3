@@ -649,7 +649,7 @@ mod tests {
         assert!(started, "resolved to the totem it was actually ordered to, not whichever totem shares its point");
     }
 
-    /// TODO.md "Praying": a shared-across-tribes `NumOccurences` with each tribe keeping its own gauge otherwise
+    /// docs/todo/worship.md "Praying": a shared-across-tribes `NumOccurences` with each tribe keeping its own gauge otherwise
     /// (`Totem::gauges`, `Totem::given`/`is_exhausted`) - confirmed already correct by this test, no fix needed.
     #[test]
     fn two_tribes_contest_a_totem_the_first_to_fill_wins_the_gift_and_both_are_swept_once_exhausted() {

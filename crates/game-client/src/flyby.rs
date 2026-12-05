@@ -321,7 +321,7 @@ mod tests {
     }
 
     /// pop3-rev-analysis.md "D3D axis caveat": `yaw_true = -raw * 360/2048` (mod 360), confirmed against
-    /// two independently captured full-flyby traces to within ~0.5-4° on 4 keyframes each (TODO.md
+    /// two independently captured full-flyby traces to within ~0.5-4° on 4 keyframes each (docs/todo/ai.md
     /// "Camera flyby state") - a regression test so the mirror negation in `render_yaw` doesn't get
     /// "simplified away" later with nothing to catch it.
     #[test]

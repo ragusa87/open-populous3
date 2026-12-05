@@ -156,3 +156,7 @@ Layouts from PopResourceEditor (Toksisitee, MIT, `140e389`), checked against the
 1, 5, c, z: 0.66-0.67 everywhere; PopResourceEditor's generator also defaults to 66%). Diagonal is the
 identity, not symmetric. Which operand is the sprite and which the background is unknown. Used for
 transparency (ghost / see-through units).
+Decoded by `pop3_format::ghost::GhostTable` (the 66% mix, the identity diagonal and the asymmetric shape tested
+against a synthetic fixture, no game bytes). Kept for the record rather than replayed per pixel on screen: once
+sprites are RGBA rather than live palette indices, plain GPU alpha blending reads the same as the table's mix (the
+client side of translucent units: units.md, `Statuses`).

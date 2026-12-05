@@ -33,11 +33,14 @@ Everything is checked on the 41 shipped levels. Tags:
   levels reach it exactly). The editor allows up to 1792 [editor].
 - **LandBlocks and LandOrients are byte-identical to each other in all 41 levels.** Their non-zero cells are mostly
   in the sea and often on even indices, so they look like stale data. Meaning unknown: ignore them.
-- NoAccessSquares: 0/1, non-zero only in levl2002 (40 cells) and levl2079 (174 cells).
+- NoAccessSquares: 0/1, non-zero only in levl2002 (40 cells) and levl2079 (174 cells); probably cells nobody walks on [guess], not checked on the map nor fed to the `path`
+  blocked mask yet.
 - Player start info is a placeholder in every level ((1,1), (2,2), (3,3), (4,4), futures 0). Access info is all
   zero.
-- Sunlight is always ShadeStart 28, ShadeRange 15, Inclination 64 (29 levels) or 32 (12). Probably the terrain
-  lighting input (see terrain-textures.md); the editor doesn't use it. The PopRe wiki's
+- Sunlight is always ShadeStart 28, ShadeRange 15, Inclination 64 (29 levels) or 32 (12); the editor doesn't use
+  it. **Answered: it does not drive the terrain lighting** - the ground uses a fixed sun 147/147/147 whatever this
+  block says (`game_core::shading::SunParams::default`, terrain-textures.md "Our bake", brightness column). Its
+  `ShadeStart`/`ShadeRange` are the object face shading's inputs instead (objects.md "Shading"). The PopRe wiki's
   [Dat Format](https://wiki.popre.net/Dat_Format) page independently corroborates this: it documents the same 3
   bytes but calls the first two (`ShadeStart`, `ShadeRange`) unused/ignored and only the third (`Inclination`)
   meaningful - matching pop3-rev-analysis.md "Terrain land colour"'s exe trace that the live sun vector is a flat
@@ -126,6 +129,26 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
   level 21); 30 on nothing (walk-in triggers). Scenery 9 rewards: spells with `Once` availability (one-shot, never
   `Permanent` like a vault's), mana (discovery kind 6), effects (24 land bridge, 17 lightning, 23, 26, 81...), a
   vehicle (level 5: boat), revealed scenery 9 and triggers (chains), sometimes several targets at once.
+- **Triggers in the game** (ours): every trigger thing of the level is kept on `GameMap::triggers`.
+  - Prayer triggers (types 0, 3, 5) on a scenery 9 make it a totem (`totem::totems_from_level`): type 0 any of the
+    owner's units pray (`TriggerCount` of them for full speed), type 3 the shaman only, type 5 the shaman only and an
+    Angel of Death appears when it fires; `PrayTime` is the gauge length; it gives at most `NumOccurences` times (0:
+    no limit [guess]), then sinks. Its look comes from the trigger (`totem::look_of`, pop3-rev-analysis.md "Scenery
+    looks: plants and prayer heads"): type 3 a stone totem with rotating rocks, type 5 the winged death totem, a
+    trigger giving a `Once` discovery a stone head, any other a totem pole. A head some trigger targets starts dormant
+    and rises when given (chains).
+  - A library trigger (type 4) on a vault's cell is that vault's reward and `PrayTime` (`Vault::from_level`); it
+    grants once.
+  - A script's `TRIGGER_THING marker` fires the first non-exhausted trigger on the marker's cell
+    (`trigger::LevelTrigger`, ai-scripts.md "Level events"), giving its targets like a totem.
+  - Not read yet: `CellRadius`, `StartInactive`, `InactiveTime`; the 30 walk-in triggers (types 0, 1, 2 on no object)
+    never fire on their own. **Open inconsistency**: the editor names type 0 "proximity", but most of the 124 type 0
+    triggers stand on a stone head, where `totem.rs` reads them as "any unit prays"; whether type 0 means "units pray"
+    on a head and "a unit walks in" on an empty cell is unconfirmed ([todo/triggers.md](../todo/triggers.md)).
+- **Level 5's winged death totem**: trigger #98, type 5, on cell (83, 65) (the start cell, marker 11), `PrayTime` 10,
+  `CreatePlayerOwned` 1, targets effect 91 (statue to angel of death, same cell) and effect 88 (teleport, cell
+  (106, 116)). A countdown of about 15 min must not reach 0 before the shaman prays there; the timer is not in the
+  level things but probably in red's script cpscr058 (`SET_TIMER_GOING`, `HAS_TIMER_REACHED_ZERO`), not decoded yet.
 - **General (6), model 9** ("building add-on"): all zero. Always within about 2 cells of a medium or large hut of
   the same owner (91 of 91).
 - **Effect (7)**: rest zero, except:
@@ -215,6 +238,14 @@ there, it is not a separate thing in the file).
   17-31 for buildings, bit 0 and 5-15 for vehicles. So:
   - vehicles 0xffe1 = none, 0xffe7 = both boats, 0xffeb = boat + airship 1, 0xffff = all;
   - levels with boat or airship huts allow the matching vehicles.
+- **Tribes in play** (byte 88, e.g. 2 for a 1v1): not decoded yet. Which owner slots it selects, and which tribes
+  the original instantiates from it, is open ([todo/tribes.md](../todo/tribes.md)). Ours ignores it: the roster
+  (`game_core::tribes::Tribes`, outcome.md "Tribes and alliances") and the sites (`site::sites_from_level`) take
+  every owner with a placed shaman thing. Level 1 (`levl2001`) reads 2, yet its AI script bytes (blue, red, yellow,
+  green) are `[0, 10, 4, 5]`, three non-zero (yellow's 004 is a stub), and it places shamans for blue (`#35`, owner 0)
+  and red (`#38`, owner 1, at (2304, 7424)). Red having no reincarnation site there is not this gap: its script
+  cpscr010 opens with `SET_REINCARNATION OFF` (ai-scripts.md "Worked example: level 1's opening flyby").
+  A tribe is computer-controlled when its AI script byte is non-zero (`Tribes::with_ai_scripts`).
 - **Allies**: own bit set by default. Level 14 `[1, e, e, e]` = red, yellow and green allied against blue. Level
   19 `[5, 2, 5, 8]` = blue and yellow. Multiplayer levels: all 0.
 - **Level flags**:
@@ -226,6 +257,10 @@ there, it is not a separate thing in the file).
   | 0x04, 0x08 | force 640x480, level edit [editor] | |
   | 0x10 | no guest spells | 2111, 2120, 2128, 2133 |
   | 0x20 | no reincarnation time [editor] | |
+
+  Ours: 0x01 drives fog of war (fog-of-war.md); 0x02 sets `GameMap::shaman_omni` (spells start from the view and
+  have no range; the rest of god mode is not known); 0x10 and 0x20 are read but unused
+  ([todo/level-data.md](../todo/level-data.md) "Level flags").
 
 - **Markers and start position**: one byte per axis, **low byte = x * 2, high byte = z * 2** (both bytes always
   even). An unused marker is 0 (cell 0, 0). Read lo = x, markers lie a median 3 cells from the nearest thing,
@@ -270,5 +305,9 @@ LandBlocks, LandOrients, start info and access info can be zero (the editor does
 - `LevelHeader`: masks, tribes, AI scripts in owner order (blue from 99), allies, theme, bank, flags, markers,
   start position and angle. `LevelVersion` for `.ver`.
 
-Not used by the game yet: header masks, flags, allies, bank, discoveries and triggers (TODO.md). The start camera
+Used by the game: masks (spell and build books), tribes' AI scripts and allies (`Tribes`), the fog and omni flags,
+the markers (`GameMap::markers`), the bank (trees only, objects.md "Banks"), discoveries and triggers (totems,
+vaults, `TRIGGER_THING`). Not yet: byte 88, flags 0x10/0x20, `NoAccessSquares`, the walk-in triggers
+([todo/level-data.md](../todo/level-data.md), [todo/triggers.md](../todo/triggers.md),
+[todo/tribes.md](../todo/tribes.md)). The start camera
 (612, 614) frames a new map (`GameMap::start_camera`): set in levels 3, 5 and 79, the angle alone in level 21, 0 in the others.

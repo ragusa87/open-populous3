@@ -1,6 +1,6 @@
 # Open asset inventory
 
-Audit: 2026-10-07, starting at `4e1533e`. This inventories the shippable, original-data-free
+Audit: 2026-10-07, starting at `4e1533e`; inventory table rechecked 2026-12-05. This inventories the shippable, original-data-free
 path, including artwork blocked by unimplemented gameplay. It is not an inventory of EA's files.
 Original textures, sprites, models and installed game data were not used for this work.
 
@@ -26,35 +26,42 @@ POP3_START=sandbox-buildings FOCUS=64,76 DISTANCE=26 PITCH=45 YAW=180 \
   just shot buildings.png --no-original
 ```
 
-## Inventory and remaining deliverables
+## Inventory: original vs `--no-original`
 
-Status: **usable**, **placeholder**, **missing**. Source paths are
-relative to `crates/game-client/src/` unless prefixed with `assets/`.
+One row per asset family, its status in each mode side by side. Checked against the code 2026-12-05. Paths are
+relative to `crates/game-client/src/` unless prefixed with `assets/`. Keep this table current (AGENTS.md "Licence
+and original data"): a change to art, sound or texts in either mode updates its row in the same commit. The tasks
+themselves live in [todo/art.md](../todo/art.md) and [todo/sound.md](../todo/sound.md).
 
-| Family | Current generated-mode coverage | Remaining art / integration | Priority |
-|---|---|---|---|
-| Buildings | **Usable**: generated kit for every named kind (`generated_buildings.rs`, `assets/3d/buildings/`); unknown IDs stay labelled boxes | Icons, animation, coherent assembly chunks, damage/rubble, style variants, add-ons (see below). | P1 |
-| Construction | **Usable**: blueprint grid, authored timber scaffold per kit model (unknown IDs keep the box scaffold), height-sorted build bands, shake, smoke (`construction.rs`) | Coherent part-by-part assembly, rubble, fire/damage and production animation. Actual construction simulation remains planned. | P0 / P1 |
-| Building UI | **Missing**: 8 named build tiles (`hud/build.rs`) | 8 clear icons, upgrade/dismantle/repair and occupancy indicators; building picking/tooltips are separate gameplay work. | P1 |
-| Followers | **Usable temporary style**: 6 CC0 Quaternius characters, 6 poses each, 8 directions, baked into one atlas per kind by `unit-baker` (`units/sheets.rs`, `assets/units/`) | Original project-specific clothing/silhouettes; real prayer, swimming/drowning, stranded, chop/carry/build, melee, fire throw, preaching, disguise, boarding clips. See [unit-art.md](unit-art.md). | P1 |
-| Wildmen | **Placeholder**: brave atlas recoloured neutral (`units/sheets.rs`), procedural figure as backup | Distinct neutral character, idle/gesture, wandering/food/drink/conversion art and behaviours. | P2 |
-| Vehicles | **Usable**: original objects 181 / 182 when installed, else a generated hull and balloon in the tribe's colour (`vehicles.rs`) | Model/sprite sets for boat and balloon, passengers, paddling, launch/landing and destruction; vehicle entity/boarding integration. A boat-hut jetty or balloon-hut gantry is scenery, not a vehicle. The original draws them as objects 181 / 182 (bank 0), tilted for sinking and keeling over (pop3-rev-analysis.md "Vehicles"). | P1 |
-| Reincarnation site | **Placeholder**: 8 tinted cuboids (`sites.rs`) | Original carved-stone set, dormant/active/rebirth treatment. | P1 |
-| Ritual scenery | **Missing** | Totem, stone head, discovery marker, worship gauges and effects; trigger/worship integration. Vault building is covered by first kit. | P1 |
-| Trees | **Usable**: 10 CC0 tree models, scaled for 4 wood sizes (`nature.rs`, `assets/3d/nature/`) | Palms/tropical/other biome variants; cut stump, cutting/falling/burning states, optional low-detail models. | P2 |
-| Wood | **Usable**: CC0 log-pile sprite (`wood.rs`, `assets/sprites/wood_pile.png`) | Carried log and chopping chips, attachment to worker animation. | P1 |
-| Other scenery | **Missing** | Plants, shrubs, rocks, pillars, decorative fire and shoreline props; placement/rendering for these categories. | P2 |
-| Building add-ons / wildlife | **Missing**, roles not implemented | Hut extension props; optional eagle/fish/other wildlife models and animation if these unsupported creature kinds are adopted. | P2 |
-| Terrain / water | **Usable**: deterministic palette/noise theme (`procedural_theme.rs`, `terrain_texture.rs`) | More biome palettes, cliffs, lava/swamp surfaces, coast foam/waves and water motion; terrain deformation already works. | P2 |
-| Sky | **Placeholder**: flat sky-to-space colour (`sky.rs`, `camera.rs`) | Generated cloud dome and weather. | P2 |
-| Spell VFX | **Missing** except cast jump and basic unit effects | Blast, lightning, swarm, whirlwind, invisibility, hypnotism, firestorm, ghost army, erosion, swamp, land bridge, angel of death, earthquake, flatten, volcano, convert, armageddon, shield, teleport. Meshes/particles/sprite loops plus timing/hooks. Angel needs a creature and animation. | P1 |
-| Unit feedback | **Usable basics**: selection rings, shadows, dust, health bars | Low-health stars, conversion/prayer feedback, hit/death effects, footprints, ripples. | P2 |
-| Spell UI / cursors | **Usable basics**: 14 of 20 panel tiles have a generated icon (`assets/spell-hud`, `hud::spells::generated_glyph_path`), the rest and the cursors still named tiles; generated arrow and generic gold spell ring (`virtual_cursor.rs`) | Icons for Convert, Volcano, Armageddon, Magical Shield, Teleport, Bloodlust; distinct cursors, disabled variants and ability badges. | P1 |
-| Menus / HUD | **Usable basic Bevy UI** | Consistent original panel skin, action icons, portraits, stats graphics, loading/title art; stats functionality is separate. | P2 |
-| Audio | **Missing**, no playback implementation | CC0 or newly authored chopping/building, footsteps, water, combat/spells, nonverbal follower acknowledgements, ambience, drums and music; mixer/events/loops. | P1 |
-| Campaign / presentation | **Missing** as shippable authored content | Original maps, tutorials, scenario scripts, text, discovery messages, victory/defeat presentation. Procedural islands and sandboxes already work. | P2 |
+Status: **Done** (complete for what the game uses today), **Partial**, **Placeholder** (a stand-in that works but
+is not the intended art), **Missing**, **Ours** (our own design in both modes, by choice).
 
-P0 = first building deliverable; P1 = next gameplay readability work; P2 = world/presentation breadth.
+| Family | With the original install | `--no-original` | Left to do | Priority |
+|---|---|---|---|---|
+| Buildings (models) | **Done**: object-bank models in tribe colours, theme-atlas textured (`buildings.rs`); unidentified ids fall back to the kit | **Done**: generated kit for every named kind (`generated_buildings.rs`, `assets/3d/buildings/`); unknown ids a labelled box | Both: per-part assembly, damage/rubble. No-original: style variants, add-ons | P1 |
+| Construction / scaffold | **Done**: timber frame of the model's edges, built parts rising in bands (`construction.rs`) | **Done**: the kit's own scaffold mesh plus the staged body (`generated_buildings::scaffold`) | Both: part-by-part order instead of height bands, production looks | P1 |
+| Build panel icons | **Done**: panel pictures in gold frames, with the "?" state (`hud/original_build.rs`) | **Placeholder**: the building's name as text (`hud/build.rs`) | No-original: 8+ building icons | P1 |
+| Followers | **Done**: the original person animations for every kind, outfit layers (`units/art.rs`) | **Partial**: 6 CC0 Quaternius characters baked into atlases (`units/sheets.rs`, `assets/units/`), 6 poses each; a procedural figure for the rest | No-original: fight, chop/carry, hammer/jump, tumble, prayer/swim clips; project-specific silhouettes ([unit-art.md](unit-art.md)) | P1 |
+| Wildmen | **Done**: their own poses (`units/art.rs`) | **Placeholder**: procedural figure, no sheet (`units/procedural.rs`) | No-original: a neutral character and its idle/gesture clips | P2 |
+| Vehicles | **Done**: original boat and balloon objects (`vehicles.rs`) | **Placeholder**: our own hull and balloon over a basket in tribe colour (`vehicles.rs`) | No-original: proper models, paddling, launch/landing, destruction | P1 |
+| Reincarnation site | **Done**: the original stones in tribe colour (`sites.rs`) | **Placeholder**: tinted blocks (`sites.rs`) | No-original: a carved-stone set, dormant/active/rebirth looks | P1 |
+| Ritual scenery (totems, stone heads, vault) | **Done**: totems, the nodding stone head, the vault's 3-frame morph, the reward icon and glow (`totems.rs`, `vault.rs`, `vault_icon.rs`) | **Placeholder**: totems a plain stone pillar (the stone totem excepted), the kit pyramid with a sliding door, the icon from `assets/spell-hud` | No-original: totem and stone-head models, a pyramid capstone. Both: the reward's ground light | P1 |
+| Trees | **Done**: the original tree objects (`nature.rs`) | **Done**: 10 CC0 Quaternius trees, scaled for 4 wood sizes (`assets/3d/nature/`) | No-original: biome variants, stump, falling/burning states | P2 |
+| Wood piles | **Done**: original sprite (`wood.rs`) | **Done**: CC0 log-pile sprite (`assets/sprites/wood_pile.png`) | Both: shadow. No-original: carried log, chips | P2 |
+| Other scenery (plants, rocks) | **Done**: plant sprites (`plants.rs`) | **Missing**: generated maps have no plants | No-original: plants, shrubs, rocks, shoreline props | P2 |
+| Terrain / water | **Done**: the level's theme palette, fades, displacement and water (`terrain_texture.rs`, `ground_material.rs`) | **Done**: `procedural_theme.rs` generates the same data shapes | No-original: more biome palettes, lava/swamp surfaces, coast foam | P2 |
+| Sky | **Done**: the original cloud dome (`sky.rs`) | **Placeholder**: plain sky colour (`sky.rs`) | No-original: a generated cloud dome | P2 |
+| Spell and combat VFX | **Partial**: original alpha sprites for splash, whirlwind, dust, sparkles, volcano rocks, flames, the Angel of Death morph; our own meshes/particles for lightning, the blast fireball, firebolts, firestorm, swarm, swamp, lava, smoke | **Done** as far as the original goes: each sprite-based effect has its own stand-in (`splash.rs`, `whirlwind.rs`, `volcano_rocks.rs`, `units/dust.rs`, `fire_flame.rs`), the rest shared | Original: identify the lightning and blast sprites, the full per-effect frame mapping ([sprites.md](sprites.md)). Both: the effects still missing in [todo/spells.md](../todo/spells.md) | P1 |
+| Unit feedback | **Done**: the original arrow over the selected, low-health sparkles, status sprites (`units/markers.rs`); generated shadow sized as the original's | **Partial**: a health bar instead of the arrow, generated status markers, no low-health sparkles (`units/markers.rs`) | No-original: low-health sparkles; both: hit/death effects, footprints | P2 |
+| Spell icons and cursors | **Done**: panel glyphs and the animated gold arrow (`hud/original_spells.rs`, `virtual_cursor.rs`) | **Partial**: 14 of 20 icons (`assets/spell-hud`); Convert, Volcano, Armageddon, Shield, Teleport, Bloodlust show their name; generated arrow, spell ring and spy badge | No-original: 6 icons, distinct cursors | P1 |
+| In-game HUD | **Partial**: the original side panel, followers row/page and message look (`hud/original_panel.rs`, `messages/view.rs`); mana strip labelled with text | **Done** (ours): Bevy panel, tabs and message tiles (`hud/panel.rs`) | Original: the mana strip's icon. Both: alerts, minimap marks, encyclopaedia ([todo/ui.md](../todo/ui.md)) | P2 |
+| Menus | **Ours**: our Bevy main and pause menus in both modes (`menu/`) | **Ours**: the same | Original: the original menu look from the front-end files; both: credits, star map ([todo/menu.md](../todo/menu.md)) | P2 |
+| Fonts and texts | **Partial**: the language file feeds panel tooltips and script messages (`hud/panel_tooltip.rs`, `messages/book.rs`); Bevy's default font everywhere | **Partial**: our own English texts (`messages/book.rs`); the original panel's tooltips absent | Original: the original font glyphs, level names. No-original: translatable texts (Fluent), tooltips ([todo/level-data.md](../todo/level-data.md)) | P2 |
+| Audio | **Partial**: music, drum banks and sound effects load and play (`audio_load.rs`); the fight bank not loaded; some events not wired | **Missing**: empty sound library, the game is silent (`audio.rs`) | Original: the fight bank, the remaining events. No-original: CC0 or authored effects, ambience, drums, music ([todo/sound.md](../todo/sound.md)) | P1 |
+| Levels / campaign | **Done**: the original levels, campaign and tutorial lists, progress shared with the original's save (`levels.rs`) | **Partial**: generated islands (PgUp/PgDn for another seed) and the sandboxes; no authored maps, campaign or tutorial | No-original: authored maps and scenarios, our own tutorial | P2 |
+| Loading screen | **Ours**: the same Bevy screen in both modes (`boot/screen.rs`) | **Ours**: the same | — | — |
+
+P1 = next gameplay readability work; P2 = world/presentation breadth.
 Do not treat an asset as missing just because it is generated: procedural terrain and CC0 trees already ship.
 Do not mark gameplay implemented merely because its art exists.
 

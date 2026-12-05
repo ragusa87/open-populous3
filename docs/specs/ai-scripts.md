@@ -140,9 +140,11 @@ Neither source describes the engine loop. What follows is what both of them and 
   - The per-tribe phase is real, not a converter-only guess: two tribes sharing the same script body genuinely
     fire their `EVERY` blocks on different turns. Safe to implement exactly as the Reincarnated Lua converter
     already does (pop3-rev-analysis.md "Native AI", the per-tribe sweep timing).
-- **Turn rate**: the wiki says "about 8 game turns per second"; the executable runs 12 (pop3-rev-analysis.md
-  "Turns and timing"), and one of our ticks is one turn (units.md). Message timeouts and flyby times are also in
-  turns, but `SET_TIMER_GOING` takes seconds.
+- **Turn rate**: the wiki says "about 8 game turns per second"; the executable runs 12, a fixed 83 ms step [exe,
+  measured] (pop3-rev-analysis.md "Turns and timing"), and one of our ticks is one turn (units.md,
+  `game_core::time`'s `TICKS_PER_SECOND = 12`): no rescaling. Message timeouts are also in turns, but
+  `SET_TIMER_GOING` takes seconds. **Correction**: flyby keyframe times are not turns but tenths of a second
+  (pop3-rev-analysis.md "Flyby timing"; "Level events" below).
 - **User variables keep their values between turns.** Counters such as `INCREMENT $n 1` depend on it. They start
   at 0, the on-disk storage area.
 - Internal variables read the live game state when evaluated.
@@ -482,7 +484,7 @@ stored as a per-tribe bit regardless (`NativeAi`'s own bitset, `ai_set_state`), 
 `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`, `POPULATE_DRUM_TOWER`, `PREACH` and `SUPER_DEFEND`
 (`FIREWARRIOR_DEFEND`) are stored but never consumed - e.g. cpscr021 (level 7's red/yellow) turns on all of
 these at setup expecting shaman-gathers-wildmen, drum-tower population, preaching and firewarrior-specific
-defence, none of which currently do anything beyond the bit flip (TODO.md "Computer players (AI)"; the
+defence, none of which currently do anything beyond the bit flip ([todo/ai.md](../todo/ai.md); the
 generic native-AI scope note at `ai.rs`'s own module doc didn't break these out by name before).
 
 | Token | Internal | Effect when ON |
@@ -543,7 +545,7 @@ Other ON/OFF switches:
   force-success switch itself: `ai::NativeAi::give_up_and_sulk` (`ai_script.rs`'s `do_call`), read by
   `sermon::tend_sermons` to bypass the `MAX_POPULATION` cap on a successful conversion roll. **Still open**: the "soul convert
   2" conversion abort (identified as aborting a tribe's own `Action::Listening` candidates, same idiom
-  `sermon::tend_sermons` already uses elsewhere - held back for now, not yet implemented) (TODO.md).
+  `sermon::tend_sermons` already uses elsewhere - held back for now, not yet implemented) ([todo/ai.md](../todo/ai.md)).
   - 44/58 base scripts turn this on as a last-resort "losing badly" branch (58/58 counting the Undiscovered
     Worlds expansion's own `cpscr` files gives 61 call sites total across all `.dat` files checked). **Every
     single one of those 61 calls is gated by the same two reused condition templates**
@@ -613,7 +615,7 @@ Other ON/OFF switches:
   the mana spent per spell. **Not implemented**: both fall through `ScriptEnv::do_call`'s catch-all no-op
   (`ai_script.rs`) - every script's own mana/spell-priority tuning through this mechanism (e.g. cpscr021, level
   7's red/yellow, rescales all 16 non-hidden spells' bucket counts by population band every 90 turns) currently
-  has no effect (TODO.md "Computer players (AI)").
+  has no effect ([todo/ai.md](../todo/ai.md)).
 - `IS_SHAMAN_AVAILABLE_FOR_ATTACK $v`: 1 if the shaman can cast.
 - `I_HAVE_ONE_SHOT SPELL_TYPE spell $v`: 1 if she holds a one-shot charge of the spell. The `BUILDING_TYPE` form
   is unknown.
@@ -684,7 +686,7 @@ confirmed as task 24").
   head, a trigger linked to the effect, and a marker on the same spot.
 - `PREACH_AT_MARKER m` sends one preacher. `CONVERT_AT_MARKER m` sends the shaman to convert wildmen.
   `SEND_ALL_PEOPLE_TO_MARKER m` sends everyone, shaman included. **Not implemented**: all three fall through
-  `ScriptEnv::do_call`'s catch-all no-op (TODO.md "Computer players (AI)") - the native engine never issues the
+  `ScriptEnv::do_call`'s catch-all no-op ([todo/ai.md](../todo/ai.md)) - the native engine never issues the
   shaman a move/order at all yet (same gap `PUT_PERSON_IN_DT` is already tracked under).
 - `SET_DRUM_TOWER_POS x z` sets the main drum tower, which is also the attack gathering point. If the spot is
   unreachable, the nearest reachable one is used. The tower is built automatically unless
@@ -856,7 +858,7 @@ is a pure runtime switch, independent of whether a shaman/site thing exists).
   DO FLYBY_START
   ```
 - Reading order is build-then-start: every `FLYBY_SET_EVENT_*` after `FLYBY_CREATE_NEW` queues one timed keyframe
-  (own `start`/`duration` pair in turns, independent per channel - 5 position waypoints, 6 angle keyframes, 4 zoom
+  (own `start`/`duration` pair, in tenths of a second - not turns as first read, see "Turn rate" - independent per channel - 5 position waypoints, 6 angle keyframes, 4 zoom
   keyframes, 3 tooltip pop-ins), and nothing animates until `FLYBY_START`; `FLYBY_ALLOW_INTERRUPT ON` is set once,
   before the first event, and is what lets Space cancel this specific flyby (shortcuts.md) - the engine likely
   owns the blinking "press space to skip" prompt itself (shown whenever an interruptible flyby is running), since
@@ -899,11 +901,66 @@ is a pure runtime switch, independent of whether a shaman/site thing exists).
   `TRAIN_PEOPLE_NOW` rule only refills it from 0, to 2 in both measured cases), and `$50` is in the hundreds,
   never exactly 1. What reacts when the human crosses is red's base defence (`STATE_DEFEND_BASE`, radius 7).
 
+### Flyby camera: the traced channels and our client [exe, measured]
+Traced in pop3-rev-analysis.md "Camera flyby state (tribe_struct)", "The AI-script POS and ANGLE channels", "The
+AI-script zoom channel", "Flyby timing", "Flyby cancel" and "Landscape projection". Ours: `game-client`'s `flyby.rs`
+over `GameMap::active_flyby`.
+- **Timing**: keyframe `start`/`duration` are tenths of a second (1.2 turns each); the original turns them into drawn
+  frames at a measured fps clamped to 8..24 (its speed-up above 24 fps is a frame-rate artefact: keep only the 0.1 s
+  intent). `flyby.rs` still reads them as turns, 17 % too fast ([todo/ai.md](../todo/ai.md)).
+- **POS**: drives the camera position directly, with explicit map wraparound on the delta. The raw x/z bytes are
+  half cells (cell = raw / 2), like every script position: all 11 x/z values in level 1's script (`POS`,
+  `TOOLTIP`, `END_TARGET`) are even, and `FLYBY_SET_END_TARGET 20 216` halved is cell (10, 108), 1.5 cells from the
+  level's site at (8.5, 107.5), where the raw byte read as a cell lands 20+ cells off over the sea. `flyby.rs`'s
+  `half_cell` applies it to `POS` keyframes and `final_pose`'s end target/last-keyframe fallback, before the
+  `rem_euclid(MAP_SIZE)` wrap; `TOOLTIP` keyframes need the same once drawn.
+- **ANGLE**: drives the same yaw the mouse-drag rotate does. The "shortest way" rule is real but has a per-event
+  override flag. `yaw = -raw * 360/2048` (mod 360), a pure sign flip with no offset, within 0.5-4° on 4 keyframes in
+  two captures: exactly what `render_yaw` (`nature::angle_yaw(raw).render()`, the left-/right-handed mirror) already
+  computed. Pinned by `render_yaw_is_calibrated_against_real_flyby_traces` (within 5° of (0, 0°), (681, 240.29°),
+  (744, 229.22°), (1438, 107.23°)).
+- **ZOOM** does not move the camera distance: it blends two named camera presets' render parameters (bend/K, the
+  screen scale, pitch). The distance stays `GROUND_DISTANCE` (25.4 cells), confirmed three ways (a live manual-zoom
+  round trip, the static zoom-chain trace, and ruling out the other camera commands: `ZOOM_TO`, `TRACK_TO_MARKER`,
+  the zooming information message appear nowhere in cpscr010). Manual zoom is the same pitch+bend orbit at constant
+  distance, out to the whole-planet globe; that is what reaches `PITCH_RANGE` (10.5°-88.6°), not the script's
+  bounded -100..100.
+  - Pitch: script zoom 0 is the idle pitch (about 20.4°, `camera::GROUND_PITCH_DEG`), not the middle of
+    `PITCH_RANGE`. Measured (zoom, pitch below the horizon), tight across two captures: (-100, 55.37°), (10, 19.51°),
+    (80, 12.70°), (0, 20.56°). `zoom_to_pitch` is piecewise linear through them (`KNOTS`; 80..100 extrapolated, no
+    script goes past 80), pinned within 6° by `zoom_is_calibrated_against_real_flyby_pitch_traces`. The old linear
+    span over `PITCH_RANGE` was 5.6-33.2° off on every point, and the older `zoom_to_distance` drove the distance out
+    to 220 cells with pitch frozen (the "almost sky view"). `camera::adjust_view` (the player's zoom) also drives
+    pitch at constant distance now, and the sky/space fade (`camera::space_fade`) keys off pitch.
+  - Field of view: the screen scale is `focal_px = Q · 2^(S-16)`, isotropic, and `Q` is one of the blended fields
+    (about 40 786 idle to 71 207 at level 1's zoomed-in extreme): zoom narrows the FOV too, a real telephoto.
+    `zoom_to_fov` (sharing `piecewise_deg` with `zoom_to_pitch`), `FOV_KNOTS` (-100, 21.6°), (0, 21.3°), (80, 12.3°),
+    (100, 10.05°, extrapolated) as vertical FOV; tests `zoom_is_calibrated_against_real_flyby_fov_traces` (within 1°)
+    and `zooming_in_narrows_the_fov_not_widens_it`. The old `DEFAULT_FOV` 35° was matched by eye, never traced. The
+    preset table itself is a data file decoded in the trace (`data/VCONFIG0.DAT`); what advances the current preset
+    during a zoom is not traced, so 80..100 cannot be read off it yet.
+  - The bend/K blend is not applied: `terrain_mesh::CurveParams::curvature` stays fixed (the preset fields are not
+    identified well enough, and it would rebuild the terrain mesh far more often).
+  - The screen origin is traced: Y matches live, X has an unexplained constant offset of about 50 px (nothing of ours
+    needs it). Not checked: whether manual zoom moves `Q` like the flyby does.
+- **INT_POINT** (a look-at-a-point yaw channel, unused by level 1) and **TOOLTIP** were traced too: `TOOLTIP` goes
+  to the generic advisor-notification system, and its `idx` 0 case walks to a head/monument scenery object (likely
+  the "a building is presented" moment). None of the 5 channels, nor the notification pipeline, writes the camera
+  field a live capture shows moving smoothly during a flyby (the "closer/farther" impression); its motion matches
+  level 1's `TOOLTIP` span (turns 132-325) far better than `ZOOM`'s, cause unknown. Ruled out: a zoom while a popup
+  is open; the manual drag pan/rotate code (separate from zoom).
+- **Start**: level 1's `FLYBY_START` is turn 72, read from the compiled cpscr010 (`cargo run -p pop3-ai-script
+  --example ai_script_info -- <path>`): the latch block of the worked example above.
+- **Cancel**: two captures of level 1's flyby, one interrupted and one left to finish, settle on the identical
+  orientation: cancelling skips to the flyby's end, it does not revert. The ease is about 3 s
+  (`FLYBY_CANCEL_GRACE_TICKS = Ticks::secs(3)`, one interrupt point measured).
+- Ours, not traced: the keyframe easing and overlap.
+
 ### Attributes (`INT_ATTR_*`)
 | Attribute | Meaning, usual values |
 |---|---|
 | `EXPANSION` | ? |
-| `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_TRAINS` | number of each training building to have. **Not consumed**: `ai.rs`'s own building-choice logic (`ai_next_building`) picks the next essential building by population band only, never reads these - a script's attempt to steer which training building gets built next (e.g. cpscr021, level 7's red/yellow, toggles these every 90 turns off existing hut/building counts) currently has no effect. Not previously tracked in TODO.md. |
+| `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_TRAINS` | number of each training building to have. **Not consumed**: `ai.rs`'s own building-choice logic (`ai_next_building`) picks the next essential building by population band only, never reads these - a script's attempt to steer which training building gets built next (e.g. cpscr021, level 7's red/yellow, toggles these every 90 turns off existing hut/building counts) currently has no effect. Open: [todo/ai.md](../todo/ai.md). |
 | `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_PEOPLE` | number of each unit to keep, trained and replaced |
 | `MAX_BUILDINGS_ON_GO` | buildings under construction at once |
 | `HOUSE_PERCENTAGE` | how many huts the base gets |
@@ -1321,22 +1378,76 @@ end
     `FLYBY_ALLOW_INTERRUPT` is on — camera only, matching the worked example's own
     `ENABLE_USER_INPUTS` before `FLYBY_CREATE_NEW` (nothing else locks). `FLYBY_SET_EVENT_TOOLTIP` is
     resolved but nothing draws it yet.
-  - **Stale note, corrected**: a growing set of other `DO` commands now have real behaviour too (`SET_REINCARNATION`/
-    `SET_NO_BLUE_REINC`, every `STATE_*` toggle, `SET_DRUM_TOWER_POS`/`BUILD_DRUM_TOWER`/
-    `DELAY_MAIN_DRUM_TOWER`/`BUILD_MAIN_DRUM_TOWER`, `TRAIN_PEOPLE_NOW`, `ATTACK`, `SET_SPELL_ENTRY`, the
-    level-event gifts, `TRIGGER_LEVEL_WON/LOST`, the timer trio, and several queries) - see `ai_script.rs`'s own
-    module doc comment and TODO.md "Computer players (AI)" for the current, actively-maintained list rather than
-    this paragraph, which undersold it (`GIVE_UP_AND_SULK`'s force-success switch now joins that list too -
-    see its own entry above). Every command NOT in that list still reaches `ScriptEnv::do_call` and
-    does nothing (guard groups, vehicles, camera/tutorial UI, bucket spell weighting, several
-    marker-based people orders - see the implementation-status notes added inline above). `int_var` backs
-    `INT_GAME_TURN`, `INT_MY_NUM_PEOPLE` and every `INT_ATTR_*`;
-    any other internal variable reads back as its own numeric token id, not 0.
+  - Other real `DO` commands (`ai_script.rs`'s module doc keeps the exact list): `SET_NO_BLUE_REINC` (always owner
+    0, whichever tribe's script calls it), every `STATE_*` toggle (`crate::ai::state::bit_for` -> `NativeAi`'s
+    bitset), `SET_DRUM_TOWER_POS`/`BUILD_DRUM_TOWER` (a drum tower plan placed or topped up at once,
+    `GameMap::ai_build_at`), `DELAY_MAIN_DRUM_TOWER`/`BUILD_MAIN_DRUM_TOWER` (gate the engine's own),
+    `TRAIN_PEOPLE_NOW` (`GameMap::ai_train_now`), `ATTACK` (`GameMap::ai_attack`, `ai::AttackGoal`: person,
+    building, marker; `damage` too), `SET_SPELL_ENTRY` (`GameMap::ai_set_spell_entry`), the gifts
+    (`GIVE_MANA_TO_PLAYER` -> `ManaPool::add`; `GIVE_ONE_SHOT` -> `worship::one_more_shot`, as a totem's one-shot
+    reward; `GIVE_PLAYER_SPELL` -> `SpellBook::set(.., Known)`; `REMOVE_PLAYER_THING` hides a spell or a buildable
+    kind, whichever `model` resolves to), `TRIGGER_LEVEL_WON`/`LOST` (`GameMap::declare_outcome`, `Reason::Scripted`:
+    blue wins, or the script's own tribe; our reading of "ends the level", not traced), the timer trio
+    (`NativeAi::timer_end`; no countdown drawn yet), `GIVE_UP_AND_SULK`, messages and `OPEN_DIALOG`, the input lock,
+    `PUT_PERSON_IN_DT`, `KILL_TEAM_IN_AREA`, `TRIGGER_THING`, the tutorial UI commands and `MOVE_SHAMAN_TO_MARKER`
+    (sections above). Queries answering for real: `I_HAVE_ONE_SHOT` (`SPELL_TYPE` form), `IS_SHAMAN_AVAILABLE_FOR_ATTACK`,
+    `COUNT_ANGELS`, `IS_BUILDING_NEAR`, `GET_NUM_ONE_OFF_SPELLS`, `GET_HEAD_TRIGGER_COUNT`, the marker queries
+    (`COUNT_PEOPLE_IN_MARKER`, `GET_HEIGHT_AT_POS`, `IS_SHAMAN_IN_AREA`) and the `BLUE` watchers listed above. Every
+    other command reaches `ScriptEnv::do_call` and does nothing ([todo/ai.md](../todo/ai.md)). Every command the tutorial
+    (cpscr057) uses is in.
+  - `int_var` backs `INT_GAME_TURN`, `INT_MY_NUM_PEOPLE`, the per-colour headcounts (`ScriptEnv::color_headcount`),
+    the `INT_*_KILLED_BY_*` family (`GameMap::kills[killer][victim]`), the `INT_<c>_BUILDING_*`/`INT_<c>_PERSON_*`
+    counts and every `INT_ATTR_*` (round-tripped through `NativeAi`). Any other internal variable reads back as its
+    own numeric token id, not 0: a safe default for the many identifier-like ones (`INT_WARRIOR`,
+    `INT_NO_SPECIFIC_BUILDING`...), which is how `do_call` recovers which model or kind a resolved `Field::Const`
+    named. The rest of the `headcount`/`housing` set is not backed yet.
+  - `Interpreter::resolve_call` resolves every `Field` of a `DO` call (one nested in a `Team`/`TeamWild` argument
+    included) to a plain `Field::Const` before `do_call` sees it, since an `Env` does not own the interpreter's user
+    variables. A query's `var_field` output goes back the same way: `Env::do_call` returns `Option<i32>`, and
+    `Interpreter::exec_stmt` writes a `Some` into the call's last `var_field` argument.
+- The native engine (`game_core::ai`, pop3-rev-analysis.md "Native AI"), one `NativeAi` per computer tribe:
+  - `GameMap::tend_native_ai` runs a priority sweep every 64 ticks (`SWEEP_EVERY`, phased by owner; a different
+    clock from the script's `EVERY` phase): construct an essential building (drum tower first, then a hut once
+    housing is nearly full, then warrior/temple/firewarrior training by population), train people towards the
+    `INT_ATTR_PREF_*_PEOPLE` shares, post a spare defender up to a quota; the first that can act, acts ("position 0
+    is always construct buildings"). Every decision goes through `GameMap`'s public order/builder helpers
+    (`place_building`, `build_orders`, `send_into`, `set_patrol`, `apply`), like a human's input: a different engine
+    only has to make the same calls.
+  - Its starting attributes (`ai::default_attrs`) are ours: `PREF_WARRIOR_PEOPLE` 20, `PREF_FIREWARRIOR_PEOPLE` 10,
+    `PREF_RELIGIOUS_PEOPLE` 10, `PREF_SPY_PEOPLE` 5, `MAX_DEFENSIVE_ACTIONS` 2 (reused as the posted-defender quota),
+    `MAX_SPY_ATTACKS` 2; `ENEMY_SPY_MAX_STAND` 255 and `SPY_DISCOVER_CHANCE` 45 are live values. **Live, the
+    original's `PREF_*_PEOPLE` are 0 when the script sets none** (red on level 1 never trains on its own; the only
+    unset non-zero value read was `SPELL_DELAY` 12), and `MAX_TRAIN_AT_ONCE` 1 makes a second trainee wait outside
+    (pop3-rev-analysis.md "Level 1, live"). Ours is too hard there ([todo/ai.md](../todo/ai.md)).
+  - `DO ATTACK` is the one task the sweep never enqueues itself (the native AI never decides to attack). The chosen
+    fighters set off straight for the target, without the original's muster at the site or drum tower (simplified,
+    not traced). `damage` tracks a `Sortie` per force (`GameMap::ai_record_sortie_damage` on `WorldEvent::Damage`,
+    `tend_ai_sorties` calling survivors home with an `Order::MoveTo` once dealt or the target is dead), for a
+    `Shaman` goal only: `WorldEvent::Wear` carries no attacker, so a building sortie fights on.
+  - Auto-cast: `SET_SPELL_ENTRY` slots are checked every `REACTIVE_EVERY` (8 ticks, a guess) by
+    `tend_ai_spellcasting`/`ai_cast_if_ready`: she casts the first slot with `min_people` enemies within the spell's
+    `cast_range` whose `base` flag matches whether she is near home (`AI_BASE_RADIUS_GUESS`, standing in for
+    `SET_BASE_MARKER`/`SET_BASE_RADIUS`), through the same `Command::Cast` as a human click (`Spell::at_point`).
+    `mana` is read and dropped: the book's cost and charges already gate casting.
+  - Counter-attack (`STATE_DEFEND`/`STATE_DEFEND_BASE`, `ai_defend_base`/`tend_ai_defense`): on the same rhythm, one
+    idle fighter from anywhere in the tribe goes for the nearest intruder within the guessed base radius - distinct
+    from `spotting.rs`'s per-unit auto-engage, which only looks a few cells round an idle unit.
+  - Not modelled: guard/patrol groups from markers (nothing confines a tribe's people to their markers yet, so a
+    human near the guessed base radius can draw it into a fight earlier than the script allows), garrisons,
+    vehicles, shaman orders, repair of worn buildings, and the original's worker-selection/site-search tie-breaks
+    (ours: a bounded random site search, idle braves in id order).
+  - `GameMap::markers` holds the header's `Markers[256]` (`marker_cell`/`marker_pos`). With it, level 1's two
+    scripted raids wait on their `GET_HEIGHT_AT_POS` land-connection check as in the original (regression test
+    `a_level_1_shaped_script_withholds_its_raid_until_its_marker_cluster_is_land_bridged`).
+- Lockstep: two peers resolving different `SpellStats` would diverge, so `SpellBook::constants_hash` (every spell's
+  `cost`/`max_charges`, the two fields that feed the simulation) and `game_net::Message::Handshake
+  { constants_hash }` (tag 3, `constants_match`; multiplayer.md "Wire format") exist. `game-net` had no precondition
+  check of any kind before. Nothing calls it yet (no host/join flow).
 - Keep the AI behaviours (states, attributes, marker and spell entries, attacks) as plain simulation data that
   the script sets. A future native or Lua-like scripting layer can then drive the same data, the way Script4
   wraps the original functions.
 - Open before implementing the rest of the actual AI (giving every other `DO` command real behaviour):
-  - a decompiled-listing pretty-printer (`TODO.md` "Computer players (AI)")
+  - a decompiled-listing pretty-printer ([todo/ai.md](../todo/ai.md))
   - what `SET_ATTACK_VARIABLE` receives
   - the unknown states and commands marked "-" or "?" above
 

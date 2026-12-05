@@ -48,13 +48,13 @@ Delete this file once all items below are ported and trimmed.
 
 ## Suggested order (do first, fastest value — exact landing spots confirmed above)
 1. [x] **§15** construction worker throttling + wood-delivery — ported to `pop3-rev-analysis.md` "Building
-   construction and wear" and `TODO.md` "Construction pace" (2026-11-06); trimmed from `pop3-rev`'s
+   construction and wear" and `../todo/buildings.md` "Construction pace" (2026-11-06); trimmed from `pop3-rev`'s
    `docs/for-open-populous.md` (both the §15 section and its propagation-plan bullet). Left as a follow-up, not
    done here: `game-core`'s own `work.rs` wood-fetch throttle still differs from the now-confirmed exe rule
    (ours caps on missing pieces, the exe caps on half of assigned workers) — a behaviour change, out of scope for
    a docs-only port pass. The final "dropped pile -> site stock" hop also stays unresolved (needs a live memory
    check, not a docs fix).
-2. **§13** vehicle-hut wood-delivery rate (`vehicles.md` "Vehicle huts", `TODO.md` "Vehicle huts") — same,
+2. **§13** vehicle-hut wood-delivery rate (`vehicles.md` "Vehicle huts", `../todo/units.md` "Vehicle huts") — same,
    replaces the `LAUNCH_WORK` guess outright.
 3. **§8 + §9** preacher-conversion eligibility and sermon residue (`sermon.rs`'s spec coverage, `TODO.md`'s
    sermon-eligibility caution) — settles a flagged contradiction, adds range/capacity/visual facts.

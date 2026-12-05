@@ -44,8 +44,8 @@ each — is tracked in [docs/specs/assets.md](docs/specs/assets.md).
 
 ## Roadmap
 
-[TODO.md](TODO.md) is the living, prioritised list of what's left to implement — gameplay, assets,
-everything. [docs/roadmap.md](docs/roadmap.md) summarises what's already done. See
+[TODO.md](TODO.md) is the living, prioritised index of what's left to implement — gameplay, assets,
+everything — one line per topic into its backlog in [docs/todo/](docs/todo/). [docs/roadmap.md](docs/roadmap.md) summarises what's already done. See
 [docs/](docs/README.md) for the full architecture and specs.
 
 ## Compilation

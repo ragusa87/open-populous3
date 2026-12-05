@@ -1,7 +1,7 @@
 //! Game-balance numbers (docs/specs/huts-and-training.md "Balance and game turns"): plain data, grouped by
 //! topic, read from `GameMap` instead of scattered module constants - one place to tune, and one place to
 //! fill from a real install's `constant.dat` (`Balance::apply_constants`, reconciled one group at a time,
-//! TODO.md "Computer players (AI)" - the way `game_core::spell_book::SpellStats` already was). Lockstep
+//! docs/todo/ai.md "Computer players (AI)" - the way `game_core::spell_book::SpellStats` already was). Lockstep
 //! peers must agree on it: part of the game setup, not a global.
 
 use crate::time::Every;
@@ -196,7 +196,7 @@ impl Balance {
         t.0
     }
 
-    /// Corrects each group `constant.dat` actually backs, one at a time (TODO.md "Computer players (AI)"):
+    /// Corrects each group `constant.dat` actually backs, one at a time (docs/todo/ai.md "Computer players (AI)"):
     /// `units.life` (`LIFE_<P>`), `spies`, `angels`, the huts' breeding times and bands, the training costs and
     /// top band, and the income's rhythm, human adjustment and shaman rate so far, the way `SpellBook::apply_constants` already does for spells.
     /// A missing or unreadable key leaves that kind's own default untouched, same lenient spirit.

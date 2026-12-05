@@ -590,7 +590,7 @@ pub fn upload_frame(f: &Frame, images: &mut Assets<Image>, meshes: &mut Assets<M
 /// Packs and uploads a flat list of frames sharing at most two atlases (opaque/blended, same split as
 /// `pack_tribe_atlases`/`upload_tribe_atlases`) instead of one image+material per frame - for a small
 /// one-off sprite set with no (pose, direction) nesting to key by (status markers, the dust cloud, the
-/// volcano rock sprite). TODO.md "Unit sprites": "the same for markers, dust and wood" - `wood.rs`'s own
+/// volcano rock sprite). docs/todo/performance.md "Unit sprites": "the same for markers, dust and wood" - `wood.rs`'s own
 /// single frame has nothing to batch against, so it stays on plain `upload_frame`.
 pub fn upload_frames(frames: &[Frame], images: &mut Assets<Image>, meshes: &mut Assets<Mesh>, mats: &mut Assets<StandardMaterial>) -> Vec<FrameAsset> {
     let prepared: Vec<PreparedFrame> = frames.iter().map(prepare_frame).collect();
@@ -692,7 +692,7 @@ pub struct UnitSprite(pub usize);
 struct HealthFill {
     unit: usize,
     /// The fraction last written to the material: skips `mats.get_mut` (which re-prepares the material for the
-    /// GPU every time, whatever the TODO.md "Health bars" perf note) on every other tick, when health hasn't
+    /// GPU every time, whatever the docs/specs/performance.md "Health bars" perf note) on every other tick, when health hasn't
     /// changed.
     shown: f32,
 }

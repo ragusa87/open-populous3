@@ -28,7 +28,7 @@ pub enum WorldEvent {
     Raid { building: BuildingId },
     /// Everyone aboard gets out, onto nearby land if the vehicle is close enough to some (`GameMap::unload`),
     /// else where it is (`GameMap::put_out`: falls from a balloon, drowns off a boat at sea): a swarm's own
-    /// sting on a vehicle (TODO.md "Units").
+    /// sting on a vehicle (docs/todo/units.md "Units").
     PutOut { vehicle: VehicleId },
     /// Sets `building` alight, lit by tribe `by` (`Building::ignite`, `GameMap::set_fire`): carried for
     /// `stats[tribe][7]` (`BuildingBurnedDown` below) once the fire finishes it off.
@@ -114,7 +114,7 @@ pub enum WorldEvent {
     Declare { winner: Option<TribeId>, reason: crate::outcome::Reason },
     /// Disables `tribe`'s reincarnation site (`GameMap::remove_reincarnation`): its shaman no longer
     /// comes back. `DO SET_REINCARNATION OFF` (ai-scripts.md); later also Armageddon's lightning-kill
-    /// (TODO.md "Armageddon").
+    /// (docs/todo/spells.md "Armageddon").
     RemoveSite { tribe: TribeId },
     /// Re-enables a site `RemoveSite` disabled, at its same position but with its height re-read from
     /// the live terrain (unless it's underwater, `GameMap::restore_reincarnation`). `DO

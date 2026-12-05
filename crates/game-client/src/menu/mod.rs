@@ -162,7 +162,7 @@ fn show_state(
 /// `begin_game` sees a `BeginGame` message, taken once done. `GameMap::load_original`/`generate` and the
 /// `sandbox_*` constructors are plain, deterministic, `Send` computation (`game-core` has no Bevy, no ECS
 /// access), so - unlike `BootJob`'s GPU-touching `install` half - a game start's whole build fits on one
-/// worker-thread task with nothing left to chunk into frame-sized pieces (TODO.md "Loading screen freezes").
+/// worker-thread task with nothing left to chunk into frame-sized pieces (docs/specs/performance.md "Loading screen freezes").
 #[derive(Resource, Default)]
 struct NewGameBuild(Option<Task<Result<Built, String>>>);
 

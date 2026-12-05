@@ -1,7 +1,7 @@
 //! The match's result: win, lose, or a draw (docs/architecture.md), and why. A generic, "hookable into scripts"
 //! entry point (`GameMap::declare_outcome`) rather than one hardcoded to elimination — the automatic check below is
-//! just its first caller; Armageddon (`armageddon.rs`) is its second, and a future level-script interpreter
-//! (`TODO.md`) will be a third.
+//! just its first caller; Armageddon (`armageddon.rs`) is its second, and the level scripts' `TRIGGER_LEVEL_WON`/
+//! `TRIGGER_LEVEL_LOST` (`ai_script.rs`) the third.
 
 use crate::map::GameMap;
 use crate::tribes::{Owner, TribeId};
@@ -16,7 +16,7 @@ pub enum Reason {
     Eliminated,
     /// Armageddon's match settled it (`armageddon.rs`).
     Armageddon,
-    /// Reserved for a future level-script interpreter (`TODO.md`); nothing declares this yet.
+    /// A level script declared it (`TRIGGER_LEVEL_WON`/`TRIGGER_LEVEL_LOST`, `ai_script.rs`).
     Scripted,
 }
 

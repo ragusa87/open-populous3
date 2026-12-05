@@ -14,7 +14,7 @@ origin, so wrapping is free. Aerial view = the same mesh seen from far away -> a
 game's z mirrored (architecture.md "Handedness", `game_frame`): map cell (x, z) at render (dx, -dz).
 
 Current implementation rebuilds the mesh on CPU when focus or terrain changes (~16k vertices, cheap).
-To scale: static grid + vertex shader sampling an R16 height texture with wrapped UVs.
+To scale: static grid + vertex shader sampling an R16 height texture with wrapped UVs ([todo/terrain.md](../todo/terrain.md)).
 
 The sim ticks at 12 Hz, rendering at ~60 fps: on the camera-still incremental-patch path, a dirty rect's
 cells glide from their height before the tick that touched them to their live height over `SimClock::alpha()`

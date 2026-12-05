@@ -80,6 +80,9 @@ Rules for every object that ticks:
   checked with phase 0 (`GROW_EVERY.fires(now, 0)` is the original's `turn & 15 == 0`), so it fires on the same
   turns as in the original, for every object at once. A length is a `time::Countdown` held by the object. Each
   constant cites the original's constant name or its pop3-rev-analysis.md section, or says it is our guess.
+  Audited: mana income (`MANA_EVERY`), every status timer (`status::STEP`), huts' breeding and growth
+  (`hut_growth.rs`) follow it; the stranded checks run every 8 turns at each unit's own phase, on purpose (units.md,
+  the `Stranded` row).
 - **An object changes only itself.** What it does to others comes out as events, and the map applies them in order,
   after the loop over that kind. The map's handlers are the only code that touches two objects at once. A change to
   the world (damage, a push, terrain, a new effect...) is a `event::WorldEvent`, shared by every kind that makes it,
@@ -93,8 +96,9 @@ Rules for every object that ticks:
   order); effects, coordinators and firebolts are. Units and buildings hold typed ids too (`UnitId`, `BuildingId`)
   in plain sorted `Vec`s. Whoever holds an id finds None once that object is gone: it has ended. Indices are only valid inside
   one turn.
-- **Coordinators** (docs/specs/coordinators.md): an object that coordinates several units (a fight, a sermon) is a
-  coordinator, linked one way by the units' actions and ticked before them.
+- **Coordinators** (docs/specs/coordinators.md): an object that coordinates several units (a challenge, a melee) is a
+  coordinator, linked one way by the units' actions and ticked before them. A sermon (state on its two units) and a
+  formation (its own typed list, `formation.rs`) are not, matching the original.
 - **Randomness** is `GameMap::rng` (`Lcg`), handed to the objects that draw, in the loop's order. It is seeded
   per game (`GameMap::seeded`), never by game-core itself: the client draws a seed for each new game
   (`world::new_game`, from the clock, or `GAME_SEED`), and in multiplayer the host sends it to every peer

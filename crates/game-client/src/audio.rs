@@ -330,12 +330,12 @@ pub struct Sound {
 }
 
 impl Sound {
-    #[allow(dead_code, reason = "API for the sound callers to come (TODO.md Sound)")]
+    #[allow(dead_code, reason = "API for the sound callers to come (docs/todo/sound.md)")]
     pub fn any(cue: SoundCue) -> Self {
         Sound { cue, pick: Pick::Any }
     }
 
-    #[allow(dead_code, reason = "API for the sound callers to come (TODO.md Sound)")]
+    #[allow(dead_code, reason = "API for the sound callers to come (docs/todo/sound.md)")]
     pub fn variant(cue: SoundCue, n: u8) -> Self {
         Sound { cue, pick: Pick::Variant(n) }
     }
@@ -366,12 +366,12 @@ impl PlaySound {
         PlaySound { sound: sound.into(), at: None, owner: None }
     }
 
-    #[allow(dead_code, reason = "API for the sound callers to come (TODO.md Sound)")]
+    #[allow(dead_code, reason = "API for the sound callers to come (docs/todo/sound.md)")]
     pub fn at(sound: impl Into<Sound>, at: Vec2) -> Self {
         PlaySound { sound: sound.into(), at: Some(at), owner: None }
     }
 
-    #[allow(dead_code, reason = "API for the sound callers to come (TODO.md Sound)")]
+    #[allow(dead_code, reason = "API for the sound callers to come (docs/todo/sound.md)")]
     pub fn owned_by(self, owner: SoundOwner) -> Self {
         PlaySound { owner: Some(owner), ..self }
     }
@@ -382,7 +382,7 @@ impl PlaySound {
 pub struct LoopKey(pub u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code, reason = "API for the sound callers to come (TODO.md Sound)")]
+#[allow(dead_code, reason = "API for the sound callers to come (docs/todo/sound.md)")]
 pub enum LoopKind {
     /// The same clip over and over (battle crowd, shield hum, rumbles).
     Repeat,

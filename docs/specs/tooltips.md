@@ -10,7 +10,8 @@ Tags: **[player]** how the game plays, as told by someone who played it, **[code
 - After resting the cursor `HOVER_SECS` (1.5 s) on a hovered thing, or at once on a right or left click on it
   with nothing selected (the original's right-click query, pop3-rev-analysis.md "Right-click query"; with a
   selection a right click only deselects; decided by the user) [code].
-  One tooltip at a time, for one `tooltip::Target` (a building, a tree or a totem for now).
+  One tooltip at a time, for one `tooltip::Target` (a building, a tree, a totem, a vehicle or a swamp; not a
+  person yet).
 - It does not follow the mouse: it stands **above the hovered element**, centred over the top of its model, and
   stays there [player]. It stays shown while the cursor is on the element or on the tooltip itself, and hides once
   both lose the focus (after a short grace, `GRACE_SECS`, to cross the gap between them) [player; ours: the grace].
@@ -53,7 +54,8 @@ Nothing to select [player]. A piece is the original log (hfx 40), greyed when mi
 A growing house is just another building under construction here: huts-and-training.md rule 6 settled (exe-confirmed)
 that growth reseeds `used` to 1 of the new size's wood cost and lets the ordinary site machinery fetch the rest, not
 "the old wood it had, plus however many pieces the bigger size still needs" as an earlier draft of this row guessed -
-so it shows the plain provided/cost row like any other site (`occupancy::building_wood`), no special case.
+so it shows the plain provided/cost row like any other site (`occupancy::building_wood`), no special case (test
+`occupancy::tests::a_growing_house_shows_the_ordinary_under_construction_wood_row_not_its_old_wood_plus_new`).
 
 | Target | Slots | Filled by |
 |---|---|---|
@@ -78,7 +80,11 @@ horizontal across its top (filling left to right):
 Done (`tooltip::Bar { kind, fill, blocked }`, `BarKind` giving the colour and the side, `spawn_bar`,
 `blink_bars`): the pyramid's prayer bar from its progress (gone once granted), the totem's from the player's gauge
 (gone once exhausted); the training bar from `GameMap::production` (`game_core::production`, both fills,
-`tooltip::fine_fill`), waiting for the mana distribution to fill it; the house bars wait for that feature.
+`tooltip::fine_fill`), waiting for the mana distribution to fill it; the house bars from `Building::breed` (`BarKind::Birth`, green) and
+`Building::grow` (`BarKind::Growth`, red), both vertical, filling against the live target
+(`GameMap::hut_breed_target`, which moves with the tribe's population band, and `hut_grow_target`, from
+`Huts::grow_target`, in `hut_growth.rs`): both `None` before the hut is `Stage::Built` (the gate `tend_huts` uses),
+the grow target also `None` for a large hut with no next size.
 
 A bar **blinks while blocked**: a house's birth bar when the tribe is at its population cap; its growth bar when
 the next size cannot be reached; a training bar while its last mana share was 32 or less (both fills blink).
@@ -88,7 +94,8 @@ On the player's buildings that take wood. On a built building it marks it for di
 people inside walk out, braves take it apart, and its wood can be used again (buildings.md "Dismantling").
 Toggled back while dismantling, it is built again.
 At the top right of the tooltip, on the name's line (`tooltip::Toggle`, on the player's flat buildings that take
-wood; a plan not flat yet is cancelled instead). Pressed, it sends `Command::Dismantle`. With the original files
+wood; a plan not flat yet is cancelled instead). Pressed, it sends `Command::Dismantle` (`tooltip::press_toggle`,
+which maps a `Toggle` to its command). With the original files
 (`hfx0-0.dat`, sprites.md, `catalog::DISMANTLE_BUTTON`, `REBUILD_BUTTON`): dismantle 49, 51 hovered, 50 pressed;
 undo (build it again) 46, 48 hovered, 47 pressed. Without them, a small "Dismantle" / "Rebuild" text button.
 

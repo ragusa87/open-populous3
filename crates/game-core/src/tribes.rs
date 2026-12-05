@@ -6,7 +6,7 @@
 //! its shaman dies), not a hypothetical.
 //!
 //! `TribeId` (one of the four colours) and `Owner` (a tribe, or no tribe at all) replace a bare `u8`
-//! wherever code used to read an owner byte directly (TODO.md "Tribes"). Almost everything that owns
+//! wherever code used to read an owner byte directly (docs/todo/tribes.md "Tribes"). Almost everything that owns
 //! something — a building, a vehicle, a campfire, a spell effect, a `Command` — is always one of the
 //! four tribes, never neutral, so those fields are plain `TribeId`. A `Unit` is the one exception: the
 //! original's own file format also uses a person's owner byte for a neutral wild person (owner 255 in
@@ -128,7 +128,7 @@ impl PartialEq<Owner> for TribeId {
     }
 }
 
-/// One tribe's standing membership in the match: always present once `Tribes` is built (TODO.md
+/// One tribe's standing membership in the match: always present once `Tribes` is built (docs/todo/tribes.md
 /// "Tribes" — `defeated` isn't modelled here yet, `GameMap::tribe_wiped_out` derives it from live
 /// state instead).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -180,7 +180,7 @@ impl Tribes {
     /// same test `ai_script.rs` already used before this existed. Blue's slot is always 0 ("Blue is the
     /// human player and never has one"), so this alone is enough to tell a human tribe from a computer
     /// one in every original level; a multiplayer level's stub scripts (ai-scripts.md "Stubs...") are a
-    /// known exception not handled here yet (TODO.md "Tribes").
+    /// known exception not handled here yet (docs/todo/tribes.md "Tribes").
     pub fn with_ai_scripts(mut self, ai_scripts: [u8; TRIBES]) -> Self {
         for t in &mut self.present {
             t.computer = ai_scripts[t.id.as_usize()] != 0;
@@ -279,7 +279,7 @@ mod tests {
         ids.iter().map(|&id| Tribe { id, computer: false }).collect()
     }
 
-    /// Level 14's shape (`TODO.md` "Default allies"): `[1, e, e, e]` = red(1), yellow(2) and green(3) allied
+    /// Level 14's shape (`docs/specs/level-format.md` "Default allies"): `[1, e, e, e]` = red(1), yellow(2) and green(3) allied
     /// together against blue(0).
     fn level_14() -> Tribes {
         Tribes { present: roster(&[BLUE, RED, YELLOW, GREEN]), allies: [0b0001, 0b1110, 0b1110, 0b1110] }

@@ -2,6 +2,9 @@
 
 Every text the game shows (menus, debug options, level names, briefings, hints, messages), one file per
 language. Parsed by `pop3_format::language` (`Language::load`, example `lang_info`). Read-only, never shipped.
+The client loads lang00 from the install's `language/` dir (`pop3_format::install::subdir`, next to `data/`): the
+original panel's tooltips (`hud/panel_tooltip.rs`) and the script messages (`messages::MessageBook`). Open work:
+[todo/level-data.md](../todo/level-data.md) "Texts".
 
 ## Layout [files]
 - No header: texts follow each other, each ending with a 0 unit. A text's number is its position, from 0.
@@ -31,6 +34,7 @@ This spec never quotes the original texts: it gives their numbers and what kind 
 - The last text is an error message.
 
 ## Our texts and the fallback (design, not implemented)
+Due when the game first shows translatable text of its own.
 The original texts are never shipped, so the game needs its own for `--no-original` and for everything the
 original has no text for (sandboxes, new UI). Chosen format: **Fluent** (`.ftl`, the `fluent` crates).
 - Why not CSV: briefings span several lines and hold quotes and commas, and CSV has no place for plurals,

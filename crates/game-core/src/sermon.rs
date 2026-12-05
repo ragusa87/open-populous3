@@ -356,7 +356,7 @@ mod tests {
     #[test]
     /// The brave listens a cell away and turns on the preacher once it's struck; by the time the brave reaches it,
     /// the preacher is still locked in its own ground-recovery grace period (a bolt's own hop, `firebolt::steady`,
-    /// now also going through `unit::settle_ticks` like any other tumble, TODO.md "Units" "Ground recovery") and
+    /// now also going through `unit::settle_ticks` like any other tumble, docs/todo/units.md "Units" "Ground recovery") and
     /// hasn't resumed preaching yet, so the brave gets there first and fights it instead of being sat back down -
     /// the opposite of this test's own pre-fix finding (sits-it-down-again), a side effect of that fix rather than
     /// something this test originally meant to pin down.

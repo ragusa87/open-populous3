@@ -1,5 +1,5 @@
 //! Blast's own fireball in flight (`game_core::blast::Fireball`, `GameMap::fireballs`): a small flame flying in a
-//! straight line from the shaman to the cast point (TODO.md "Blast": "its trailing-fireball/self-flame visuals
+//! straight line from the shaman to the cast point (docs/todo/spells.md "Blast": "its trailing-fireball/self-flame visuals
 //! (client-side, not simulation)"). A single flickering ball, warmer and a touch bigger than `firebolts.rs`'s own
 //! bolt — no sprite traced for it, our own invented look, same spirit as `fireball_shot.rs`'s flame colours.
 

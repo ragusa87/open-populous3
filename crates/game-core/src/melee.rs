@@ -318,7 +318,7 @@ impl GameMap {
 impl GameMap {
     /// A third attacker closing on either member of an ongoing challenge turns it into a melee at once, instead of
     /// standing in reach doing nothing while the duel plays out its own charge-shove-charge cycle on its own time
-    /// (combat.md "Spotting", TODO.md "Joining a fight already starting"): guessed, not traced against the
+    /// (combat.md "Spotting", docs/todo/combat.md "Joining a fight already starting"): guessed, not traced against the
     /// original - `join_melees`, called right after, is what actually brings this attacker (and anyone else in
     /// reach) into the fresh melee, under its usual tribe/rank/capacity rules.
     pub(crate) fn escalate_challenges(&mut self) {

@@ -16,7 +16,7 @@ pub const DISP_SIZE: usize = 256;
 pub const CLIFF_ROWS: usize = 64;
 pub const CLIFF_WIDTH: usize = 128;
 /// `fade0-X.dat` (terrain-textures.md "fade"): a palette-space light table for object/sprite shading and fog of
-/// war, loaded but not consumed by this renderer yet (TODO.md "Terrain").
+/// war, loaded but not consumed by this renderer yet (docs/todo/terrain.md "Terrain").
 pub const FADE_ROWS: usize = 64;
 pub const FADE_WIDTH: usize = 256;
 /// Water displacement, shared by every theme (same size as `disp`).

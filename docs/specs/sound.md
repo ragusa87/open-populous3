@@ -116,6 +116,15 @@ Entry header with a shorter name:
 - Check for `idea11`: 3224868 bytes x 8 / 112000 = 230.3 s, and 20321278 / (22050 x 4) = 230.4 s.
 - Lengths: `idea11` 230 s, `idea13` 321 s, `idea16` 284 s, `idea17` 307 s, `idea19` 361 s.
 
+## Parser (`pop3_format::sound`)
+`SoundBank`/`Entry` read the SDT container and its 40-byte headers: signed 16-bit PCM mono or stereo (`Entry::pcm`,
+interleaved: a caller de-interleaves with `is_stereo()`), loop points in bytes (`Entry::loop_range`, `(0, 0)` ->
+`None`), the `0x80`/`0x10`/`0x20` flags (`is_placeholder`/`is_compressed`/`is_music`). Each entry is read from its
+own table offset, never assuming back-to-back packing (a drum bank's placeholder entry 0 overlaps; tested).
+`PopDrones22.SDT`'s shorter headers are `MusicBank`/`MusicEntry`, the MPEG Layer II payload left as a byte range
+(`mpeg_data`, decoded by symphonia in the client). The low bank's `0x10` codec is not decoded (see "Low bank codec").
+`examples/sound_info.rs` dumps either kind.
+
 ## Playback in the client
 docs/architecture.md "Client: audio" for the code. The low-quality bank is left out (always `Soundd2`), and with
 it the quality option: what only low quality changes (no ambience bed, no stop fades) does not apply.
@@ -199,10 +208,11 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   at weight/255. Seagulls when every near cell is sea (not in hell) and a wildlife call of the theme while a tree is
   near, at the original's 1 in 256 and 1 in 128 per frame counted at 30 frames a second (ours: its frame rate is
   not in the docs). No space layer (no special view here).
-- Not done yet: the fight bank and the melee moves' sounds, CC0 sounds for `--no-original`, the clips' own loop
+- Not done yet ([../todo/sound.md](../todo/sound.md)): the fight bank and the melee moves' sounds, CC0 sounds for `--no-original`, the clips' own loop
   points (`fire`, `warloop`...), work sounds on their sync frame, reverb, the original's fight flag for the drums, and the triggers with no client-side
   state yet (birth, a whirlwind's wood crack and branch snap, a building creaking, the fight alarm, the interface
-  clicks of the panel, discoveries, the soul swirls).
+  clicks of the panel, discoveries, the soul swirls). With `--no-original` nothing is loaded and the game is
+  silent: no CC0 or own sound assets exist yet.
 
 ## PopSoundEditor discrepancies
 The editor works on its own exports but misreads parts of the format. Do not copy these:
@@ -359,7 +369,7 @@ contribution growing as the fight gets closer to the camera; played at min(sum, 
 
 Correction: pop3-rev-analysis.md "Statuses" reads sound `0xCF` as a person's low-health loop; the id table gives
 `0xCF` as `tweets`, birds on a building flagged with the same bit (`named`, not traced): which is right is open
-(TODO.md "Sound"); nothing plays it here.
+(a [spec] item in [../todo/sound.md](../todo/sound.md)); nothing plays it here.
 
 | Id | Entries | Prio | Vol | Sync | Use |
 |---|---|---|---|---|---|

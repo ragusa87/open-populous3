@@ -22,6 +22,10 @@ from the user's own install.
   or a guess tagged as such.
 - Facts from the community tools (README "References") yes, their code no.
 - Everything shippable works with `--no-original` (generated or CC0 content, our own texts).
+- `docs/specs/assets.md` is the asset inventory: one row per asset family, with its status with the original install
+  and with `--no-original` side by side. Update its row in the commit that adds, replaces or removes art, sound or
+  texts in either mode (a new original-only visual means a `--no-original` gap: say so in its row and add the
+  task to `docs/todo/art.md` or `docs/todo/sound.md`).
 
 ## Before starting
 Read `README.md`, `TODO.md` (a priority-tiered index — follow its link to the matching `docs/todo/<slug>.md` file
@@ -37,39 +41,48 @@ the matching spec still says.
 - `crates/unit-baker`: renders `assets/3d/characters` into `assets/units` atlases (`just bake-units`); `crates/unit-atlas` is their index format.
 - `crates/game-client`: Bevy app, one plugin per concern (world, camera, hud, editor, dev).
 - `docs/`: architecture, roadmap, `docs/specs/*`. Update the matching spec when behaviour changes.
-- `docs/plans/`: WIP implementation plans, see "Plans" below. Gitignored (only `.gitignore` itself is tracked):
-  local working files, never committed.
 - `TODO.md`: priority-tiered index (same tiers as `docs/roadmap.md`), one line + link per topic, into the
-  per-topic backlog files in `docs/todo/<slug>.md`. What is left to implement lives in those files, not in
-  `TODO.md` itself: tick/remove items in the matching `docs/todo/<slug>.md` in the commit that does them, add what
-  you leave undone or discover there.
+  per-topic backlog files in `docs/todo/<slug>.md`. See "Where things go" below.
+- `docs/todo/<slug>.md`, `docs/plans/`, `docs/archived-plans/`: backlog, plans in progress, finished plans (tracked).
+
+## Where things go
+Four kinds of document, each with one job. Don't mix them: a fact in a backlog or a plan gets lost when the item or
+plan is removed.
+- **Specs** (`docs/specs/*.md`, `docs/architecture.md`): *how it works*, lasting. How the original behaves (traced
+  numbers and rules, citing pop3-rev-analysis.md sections), how ours does and why (`[ours]` choices, guesses tagged
+  as such), resolved investigations, dead ends not worth retrying, corrections (appended, not silently rewritten).
+- **Backlog** (`docs/todo/<slug>.md`, indexed by `TODO.md`): *what is left*, nothing else. One `- [ ]` line per task,
+  short (what to do, where, a link to the spec section with the background). `- [ ] [spec] ...` marks a question
+  waiting on a spec session (reverse engineering or a live check of the original), not on code. Remove the item in
+  the commit that does it (moving any new fact to the spec first); no `[x]` items, no "fixed on <date>" stories.
+  A backlog file starts with its topic, its spec link and its tier. When a topic's status changes (an area becomes
+  done, a tier shifts), update its line in `TODO.md` and its row in `docs/roadmap.md` in the same commit.
+- **Plans** (`docs/plans/<topic>.md`): *how we're doing it now*, see "Plans" below. Tracked, work in progress.
+- **Archived plans** (`docs/archived-plans/<topic>.md`): finished plans worth reading again as history.
 
 ## Plans
-A plan (`docs/plans/<topic>.md`) is scratch, not documentation: the approach and step breakdown for a task too large
-for one sitting, kept so the same working copy can pick up where a prior session left off. It is gitignored and
-never committed — it carries no history and is not shared by cloning the repo.
+A plan (`docs/plans/<topic>.md`) is the approach and step breakdown for a task too large for one sitting, so the next
+session (any clone, any agent) picks up where the last one left off. It is tracked in git, but it is still working
+material, not documentation: it can be terse, provisional and wrong, and it is removed when its task is done.
 - Start one before a multi-commit feature or refactor: what changes, in what order, open questions, which
-  `docs/specs/*.md` and `docs/todo/<slug>.md` entries it will touch when done.
-- Update it as you go — ticking steps, revising the approach when reality disagrees with the plan — instead of
-  letting it drift stale. A plan that no longer matches what you're doing is worse than none.
+  `docs/specs/*.md` and `docs/todo/<slug>.md` entries it will touch when done. Put a `**Status (date):**` line at
+  the top saying what is done and what is next.
+- Update it in the same commit as the step it describes (tick the step, revise the approach when reality disagrees)
+  instead of letting it drift stale. A plan that no longer matches what you're doing is worse than none.
 - Facts that will outlive the task (final behaviour, formats, numbers) belong in the matching `docs/specs/*.md`, not
-  in the plan: move them over as each piece lands.
-- Delete the plan file once its task is fully committed. Nothing enforces this (it's gitignored, so it never shows
-  up as a diff) — leaving it behind just litters the working copy with stale instructions for next time.
-- If the task took real time or iteration (a multi-session investigation, several false starts, a bug hunt worth
-  remembering how it was found) — worth keeping as a record, not just deleting. Move it to `docs/archived-plans/
-  <topic>.md` instead: that directory is tracked (committed, not gitignored, unlike `docs/plans/`), so commit it
-  as its own small step. Before moving it:
-  - Add a short header noting it's archived (resolved, read as history not current state) and pointing at the
-    final outcome (commits, the spec/docs/todo entries it fed) so a reader doesn't stop at a stale "not yet decided".
-  - Make it standalone: it must read correctly with no access to `docs/plans/` (gitignored, and the original file
-    will be gone) — fix any internal cross-reference to the plan's own old `docs/plans/<topic>.md` path, and
-    correct (don't silently rewrite) anything the plan said that later turned out wrong, the same way
-    `pop3-rev-analysis.md` appends corrections rather than editing history away.
-  - Update every other tracked file that pointed at `docs/plans/<topic>.md` (`grep -rl` for the path) to the new
-    `docs/archived-plans/<topic>.md` location, so nothing tracked references a path that no longer exists.
-  A plan that was just scratch bookkeeping for a routine task (most of them) still gets deleted outright — archive
-  the ones worth a reader finding again, not every plan by default.
+  in the plan: move them over as each piece lands. Tasks you give up on or leave for later go to the matching
+  `docs/todo/<slug>.md`, not left in the plan.
+- When the task is fully done, in its last commit (or a small one right after) either:
+  - **delete** the plan: the default, for a routine task whose plan was just bookkeeping; or
+  - **archive** it to `docs/archived-plans/<topic>.md` when the task took real time or iteration (a multi-session
+    investigation, several false starts, a bug hunt worth remembering how it was found). Before moving it:
+    - Add a short header noting it's archived (resolved, read as history not current state) and pointing at the
+      final outcome (commits, the spec/todo entries it fed) so a reader doesn't stop at a stale "not yet decided".
+    - Make it standalone: correct (don't silently rewrite) anything it said that later turned out wrong, the same
+      way `pop3-rev-analysis.md` appends corrections rather than editing history away.
+    - Update every tracked file that pointed at `docs/plans/<topic>.md` (`grep -rl` for the path) to the new
+      location, or drop the reference, so nothing points at a path that no longer exists.
+- Never leave a finished plan in `docs/plans/`: everything there is assumed to be live work.
 
 ## Commands
 - `just test` (or `cargo test --workspace`): must pass before committing.

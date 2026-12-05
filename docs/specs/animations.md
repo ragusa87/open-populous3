@@ -91,7 +91,9 @@ falling down (death), 44 (1) lying dead, 45 dying (burning, spirit rising), 46 (
 Wildmen (no layers): 0 (4) walk, 1 (1) stand, 2 (3) eating fruit at a tree, 3 (1) drinking water (still), 4 (3)
 drinking water (animated),
 31 (4) tumbling in the air, arms spread (checked in the game; also drawn for drowning),
-47 (4) falling down a slope (checked in the game; also drawn for dying, no death anim known).
+47 (4) falling down a slope (checked in the game; also drawn for dying, no death anim known: the wildman's death
+is confirmed to use the warrior/preacher death-anim group, not a wildman-specific one, pop3-rev-analysis.md
+"Wildmen"; which anim that resolves to is not found).
 
 Shamans: 4 consecutive animations per action, one per tribe (blue, red, yellow, green), colours drawn in:
 

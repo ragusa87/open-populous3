@@ -70,7 +70,7 @@ pub fn explosion_effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
 /// (pop3-rev-analysis.md "Blast's own cast chain"): the burn cell (a tree there catches fire, or else a short
 /// ground fire) and the explosion burst. Still missing from this list: the plain grey smoke puff (7/0x03, 4-turn
 /// life) the chain also spawns - a generic trail/puff primitive shared with the firewarrior's own bolt and other
-/// shots, not modelled yet (TODO.md "Shots").
+/// shots, not modelled yet (docs/todo/spells.md "Shots").
 pub fn impact_events(owner: impl Into<Owner>, at: (u16, u16), trees: &[crate::tree::Tree]) -> Vec<WorldEvent> {
     let owner = owner.into();
     vec![crate::ground_fire::burn_cell(owner, at, trees), WorldEvent::SpawnEffect(explosion_effect(owner, at))]
@@ -81,7 +81,7 @@ pub type FireballId = crate::id::Id<Fireball>;
 /// Blast's own fireball shot, flying from the shaman to the cast point before the blast lands
 /// ("From cast to effect" [exe]): `FIREBALL_SPEED` (1000) world units per turn, a straight 3D line, no homing or
 /// shield deflection - the general shot machinery every other spell shares (homing, the shield-deflection repeat)
-/// is left for a later round (TODO.md "Shots").
+/// is left for a later round (docs/todo/spells.md "Shots").
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Fireball {
     pub owner: Owner,

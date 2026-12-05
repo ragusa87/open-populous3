@@ -59,7 +59,7 @@ The Tutorial item stays hidden only when `levl2079` is missing.
      tutorial level", with TODO.md items "Campaign progress" and "Tutorial"); nothing to add there.
    - savegame.md and level-format.md (or a new short section): the same layout without addresses, citing that
      section.
-   - TODO.md "Menu and sandboxes", spec questions:
+   - ../todo/menu.md "Menu and sandboxes", spec questions:
      - (a) answered (one tutorial, `levl2079`, no chain); left: the screen after its win, the tutorial-mode rules;
      - (b) the unknown flag bits (0x8, 0x200, 0x400, 0xE00) and the 88-byte header;
      - (c) the star map's cursor rule.
@@ -149,7 +149,7 @@ The Tutorial item stays hidden only when `levl2079` is missing.
    - `apply(outcome)` and the game-start code stay in `menu.rs`.
    - Existing tests are moved and adapted. New tests: focus vs hover kept apart, remembered focus, wrap skipping
      inert entries, right-click steps a cycle back, Tutorial hidden, Quit confirmation.
-   - ui-and-editor.md "Main menu" rewritten to the new tree; TODO.md "Menu behaviour as the original" ticked or
+   - ui-and-editor.md "Main menu" rewritten to the new tree; ../todo/menu.md "Menu behaviour as the original" ticked or
      trimmed to what's left (attract mode, first-run prompt).
 
 ## Later slices (orientation only)

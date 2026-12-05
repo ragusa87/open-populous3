@@ -6,9 +6,9 @@ community: PopRe wiki page "Constant" and Brandan Lasley's `New_Constants.dat` (
 values all match ours. Parsed by `pop3_format::constants::Constants` (`Constants::parse`/`load`, reusing
 `LevelError`) — read today by `game_core::spell_book`'s `SpellStats::from_constants`/
 `SpellBook::apply_constants` (the whole spell-balance group) and `game_core::balance::Balance::apply_constants`
-(units' own `life` sub-group, its exact `LIFE_<P>` suffixes `[ours]`, a guess - TODO.md "Computer players
-(AI)" - with `LIFE_AOD`, plus `SPY_DISGUISE_DELAY`, `AOD_DURATION` and `AOD_KILL_COUNT`), both from `GameMap::load_original`; every other group below (units' own speed/damage, wood, training,
-huts) is parsed into the same map but nothing reads it yet (TODO.md).
+(units' own `life` sub-group, its exact `LIFE_<P>` suffixes `[ours]`, a guess - [ai backlog](../todo/ai.md)
+"`constant.dat`" - with `LIFE_AOD`, plus `SPY_DISGUISE_DELAY`, `AOD_DURATION` and `AOD_KILL_COUNT`), both from `GameMap::load_original`; every other group below (units' own speed/damage, wood, training,
+huts) is parsed into the same map but nothing reads it yet ([ai backlog](../todo/ai.md) "`constant.dat`").
 
 ## Encoding [files]
 - `levels/constant.dat`, 11 712 bytes in the install checked here (French release, 1998).
@@ -88,4 +88,4 @@ Units:
   different `SpellStats` (or, now, a different `Balance::units`) for the same spell/kind and silently diverge
   — the same class of problem as any other install-dependent content, just newly able to affect the
   simulation (spell costs, unit life) rather than only
-  cosmetics. `game-net` doesn't check for this yet (TODO.md).
+  cosmetics. `game-net` doesn't check for this yet ([multiplayer backlog](../todo/multiplayer.md)).

@@ -8,13 +8,14 @@ numbers are guesses.
 - Kept in `GameMap::vehicles`, a `Registry<Vehicle>` (typed `VehicleId`, the map's id counter).
 - `VehicleKind`: Boat or Balloon. Seats 5 / 2, a hard limit (vehicle table +0x8). Mobility `Sail` (water cells only,
   all four corners sea points, units.md "Pathfinding": a shore cell with land in it is land for a boat) / `Fly` (anywhere, walls ignored). Cruise speed 110 world
-  units per turn for both (`CRUISE`). Speed now (`Vehicle::speed`, `next_speed`): while its driver moves, up from
+  units per turn for both (`CRUISE`), whatever the slope: vehicles ignore the walking slope speed, in moving and in
+  path costs (`path.rs`; a balloon flies over the ground, a boat's sea is always at height 0). Speed now (`Vehicle::speed`, `next_speed`): while its driver moves, up from
   at least 10 by ×56/32 a turn to cruise; while its driver is stopped (`driver_stopped`: a boat whose driver throws
   fire), down by ×22/32 a turn (1 below 6), standing still once at 1; 0 when not moving ("Driving: the driver is
   only a moving/stopped switch" [exe]). The original then parks at the next cell centre and sets off again on its
   driver's next move; ours holds still, still bound for its destination [ours].
 - State: `Parked`, `Moving { to }`, `Sinking`, `Rising`, `Stranded` (the exe's states 1-8, without the drift to a
-  resting place, state 7, and the whirlwind's spin, state 9: TODO.md).
+  resting place, state 7, and the whirlwind's spin, state 9: [units backlog](../todo/units.md)).
 - `heading` (an `angle::Angle`, from +x towards +z) follows the way it moves; the sinking pitch and the stranded
   roll live in their states.
 - `altitude`: the ground under a boat (the sea's surface is 0); a balloon's `float`, which follows the terrain
@@ -101,11 +102,13 @@ on.
 ## Vehicle huts (done in game-core)
 A boat hut makes boats, an airship hut balloons (`VehicleKind::made_by`). Built with wood like any building; then
 [ours, from the player's description - the original's way is now traced, pop3-rev-analysis.md "Vehicle huts: how
-the hut itself produces a vehicle", TODO.md]:
+the hut itself produces a vehicle", [units backlog](../todo/units.md)]:
 - Braves sent into a built vehicle hut (`Order::Enter`, `GameMap::join_crew`) join its crew (`work`), up to
   `VehicleKind::crew` [player]: 4 for a boat hut, 6 for an airship hut (superseding an earlier, hedged
   player recollection of 2/6-unsure, and the "generic 6-slot occupant field" guess this file used to carry -
-  still not independently traced from the exe, so a live check remains open, TODO.md). Others walk to its door.
+  still not independently traced from the exe, so a live check remains open; the trace reads the occupant array as
+  the generic 6-slot building field, while another traced row gives up to ~20 on the same field for training
+  buildings, unresolved). Others walk to its door.
   The crew fetches wood to its pile (`Building::stock`) like for a site, until the pile and the wood on the way
   reach the vehicle's cost: 4 pieces for a boat, 3 for a balloon (`WOOD_VEHICLE_BOAT1` / `_AIRSHIP_1` of
   constant.dat, 400 / 300, a piece being 100) - matches a [player] recollection of the same two numbers.
@@ -127,7 +130,12 @@ the hut itself produces a vehicle", TODO.md]:
   A boat goes on the open sea nearest the jetty side (local +z) within `LAUNCH_SEARCH` 4 cells, and waits, done,
   while there is none; a balloon just past that side.
 - The hut's tooltip: its crew in the people row, the vehicle's wood in the wood row (`occupancy`), the work in the
-  bar (`GameMap::launch_progress`). Mana: none (unknown in the original).
+  bar (`GameMap::launch_progress`). Mana: none; the traced hut code never references mana, so making a vehicle
+  is wood-only [exe, matches a player recollection].
+- Traced, not followed yet [exe]: the per-hut accumulator is compared against the vehicle's own wood cost (600 for
+  either boat hut, 1000 for either airship hut, the exe defaults); what increments it per turn was not found. The
+  vehicle appears at a per-type, door-relative offset point near the hut, gated on a clearance check, not by a
+  search for the nearest water (ours: `LAUNCH_SEARCH`). The door queue (types 13-16) is untraced.
 
 ## In the turn
 `GameMap::tend_vehicles`, after the coordinators and before healing and the units (architecture.md "The tick"):
