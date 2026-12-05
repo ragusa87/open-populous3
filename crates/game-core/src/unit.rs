@@ -821,7 +821,7 @@ impl Unit {
     }
 
     /// Orders change what it does: not while drowning, tumbling, dying or dead, nor off the ground.
-    fn takes_orders(&self) -> bool {
+    pub(crate) fn takes_orders(&self) -> bool {
         self.action.can_take_orders() && !self.motion.airborne()
     }
 

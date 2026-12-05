@@ -205,6 +205,25 @@ pub(crate) struct TribeScript {
     interp: Interpreter,
 }
 
+impl TribeScript {
+    /// Sets the script's user variable `$var` (the tutorial's dev shortcut, `tutorial.rs`).
+    pub(crate) fn set_var(&mut self, var: usize, value: i32) {
+        if let Some(v) = self.interp.user_vars.get_mut(var) {
+            *v = value;
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn var(&self, var: usize) -> i32 {
+        self.interp.user_vars[var]
+    }
+
+    #[cfg(test)]
+    pub(crate) fn empty(owner: TribeId) -> Self {
+        TribeScript { owner, script: Script { version: 12, block: ast::Block(Vec::new()) }, interp: Interpreter::new() }
+    }
+}
+
 /// A flyby playing or just finished (`GameMap::active_flyby`): `start`/`interrupted_at` are ticks, so
 /// every peer agrees on exactly when it started and (if cancelled) when. The client reads this to pose
 /// its own camera and show the "Flyby"/"Cancelled flyby" banner — `game-core` never touches a camera.

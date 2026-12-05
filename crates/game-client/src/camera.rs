@@ -243,7 +243,7 @@ pub(crate) fn spawn_camera(mut commands: Commands) {
     ));
 }
 
-fn frame_new_map(map: Res<CurrentMap>, levels: Res<crate::world::LevelList>, mut rig: ResMut<CameraRig>) {
+pub fn frame_new_map(map: Res<CurrentMap>, levels: Res<crate::world::LevelList>, mut rig: ResMut<CameraRig>) {
     let (cell, yaw) = start_view(&map.0);
     rig.look_at_cell(cell);
     let level = levels.files.get(levels.index).filter(|_| levels.original).map(|f| crate::levels::kind(f));
