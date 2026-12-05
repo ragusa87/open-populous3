@@ -1,0 +1,32 @@
+watdisp-generated.png - how it was generated
+
+What it is
+  The sea height texture the game uses without the original files (`--no-original`), standing in for the
+  original's watdisp.dat. 256 x 256, 8-bit grayscale (65 536 values), 6..248 like the original's documented
+  range (docs/specs/terrain-textures.md), seamless in both directions. This copy is for theme seed 1 (the first
+  generated map). The game never reads this file: it regenerates the same texture from its seed each time a
+  map loads (crates/game-client/src/procedural_theme.rs, `water_noise`).
+
+How the game uses it (unchanged renderer, crates/game-client/src/ground.wesl)
+  Each sea vertex reads the texture twice, one read scrolling one way over time and the other the opposite
+  way, and adds the two: that sum raises or lowers the vertex and tilts its lighting. Two opposite scrolls
+  leave no overall drift (no prevailing wind) but local swirls, so the texture itself must have no direction.
+
+How it is made (`water_noise`, `fractal`, `gradient_noise`)
+  1. Gradient noise on a lattice that wraps across the tile, a random unit gradient per lattice point at any
+     angle (so no direction is favoured), blended with a quintic fade.
+  2. Fractal sum of 5 octaves of it, the first 4 lattice cells across the tile, each next one twice as fine
+     and half as strong: broad swells down to fine chop. Every lattice period divides the tile, so it tiles.
+  3. Domain warp: the sample position is first pushed by two more 3-octave fields (x and y), 0.06 of the tile
+     at most, which bends the pattern into swirls.
+  4. 30 % of ridged noise (1 - 2 |n|, 3 octaves, 8 cells across) mixed in for sharper crests.
+  5. Stretched linearly so the lowest value is 6 and the highest 248; most values sit near the middle.
+  Deterministic: every random number comes from a hash of the lattice point and the seed (`hash01`).
+
+Inputs
+  None but the seed. No original game data, no image, no external library. Written by Claude (Claude Code)
+  from the prompt in prompt.txt; tests in procedural_theme.rs check the size, the range, the seamless edges,
+  the lack of direction and the spread of values.
+
+Regenerating this copy
+  `procedural_theme::generate(1).water`, written out as a 256 x 256 grayscale PNG.

@@ -1,0 +1,74 @@
+watdisp-generated.png: the sea height texture the game generates without the original files
+(crates/game-client/src/procedural_theme.rs, water_noise), for theme seed 1 (the first generated map).
+256 x 256, 8-bit grayscale, values 6..248, tiles seamlessly. A reference copy: the game regenerates it
+at run time from its seed and never reads this file. Written by Claude (Claude Code) from the prompt
+below, no original game data as input.
+
+Prompt:
+
+We need to improve the water displacement texture generation in "open-populous3", specifically for the
+no-original-assets scenario, where the original "watdisp.dat" file is unavailable.
+
+Please inspect the existing implementation and adapt the code to generate a convincing clean-room
+replacement texture.
+
+Context
+
+The relevant implementation is in:
+"crates/game-client/src/procedural_theme.rs"
+
+The current "water_noise()" function generates a 256 × 256 texture using four octaves of seamless value
+noise.
+
+The water renderer already handles:
+
+- Sampling the displacement texture twice.
+- Scrolling the two samples in opposite directions.
+- Calculating sea vertex altitude offsets.
+- Dynamic lighting based on adjusted sea altitudes.
+
+Do not modify any of this rendering logic.
+
+Requirements
+
+1. Replace or improve only the water displacement texture generation.
+2. Generate a 256 × 256, 8-bit grayscale texture (65,536 bytes).
+3. Ensure seamless tiling in both dimensions.
+4. Produce organic, irregular, turbulent patterns rather than conventional directional ocean waves.
+5. Use multiple spatial frequencies to create broad wave structures and finer details.
+6. Consider periodic gradient noise, multi-octave fractal noise and moderate domain warping.
+7. Avoid dominant directional orientations.
+8. Target the original documented value range of 6–248, with an appropriate statistical distribution.
+9. Preserve deterministic generation using the existing seed.
+10. Do not introduce external dependencies or require original game assets.
+
+Architecture constraints
+
+- Keep the existing "Theme.water" interface unchanged.
+- Do not modify "noise01()" or shared terrain noise functionality unless absolutely necessary.
+- Do not modify water texture sampling, animation, displacement calculations or lighting.
+- Keep the changes isolated to the procedural water asset generation.
+
+Validation
+
+Add tests covering:
+
+- Deterministic output.
+- Correct texture dimensions.
+- Correct output value range.
+- Seamless periodicity.
+- Reasonable grayscale distribution.
+
+Finally, validate the result using the existing "just run-generated" workflow.
+
+Important: no-original-assets mode
+
+This implementation must work when the original "watdisp.dat" is completely absent.
+
+The generated texture must be a genuine replacement asset, not a fallback that requires the original
+texture or a modification of the rendering algorithm.
+
+The objective is to produce convincing animated water using the existing renderer, while respecting the
+project's clean-room requirements.
+
+Please inspect the repository's current code before making changes and keep the implementation focused.

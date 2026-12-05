@@ -527,7 +527,16 @@ columns) at most one column, invisible: the field read both as the row jitter an
 far where a downward row shift is harmless. So the bowls read positive, up to the full signed range, and only the
 rims go negative, never past `-DISP_AMPLITUDE`: the detail reaches about 14 columns, and flat shore land still dips
 no further than before. Trade-off: a deep bowl lifts flat land's row by up to 40, so a sand cell near the grass
-band shows a ring of grass there. `ground.wesl`'s shared formula stays exe-faithful: no clamp there. `synthetic_cliff`'s shape
+band shows a ring of grass there. The sea texture (`water_noise`) is no longer that smooth value noise either:
+periodic gradient noise with random gradient angles (no favoured direction), five octaves from 4 lattice cells
+across the tile, its coordinates warped by two more such fields (0.06 tile) into swirls, with 30 % ridged noise
+for sharper crests, stretched to the original's 6..248 (the open sea looked flat with the old one, since the
+renderer's two opposite-scrolled reads of a smooth field mostly cancel). A reference copy for seed 1 and the prompt
+it was written from are in `assets/sea/` (never read by the game). The sea's colours: `water_colour` blends between the
+theme's bigfade row 0 at brightness columns 60 (crests) and 200 (troughs); our band 0 used to be one dark blue at
+two brightnesses, so the ripples barely showed (frames 1.5 s apart differed by about 1.4 grey levels in 255). Band 0
+is now its own ramp, `SEA_CREST` (72, 134, 186) to `SEA_TROUGH` (4, 12, 30) (`sea_ramp`, ours): about 4.4 levels
+between the same frames. With the original files the theme's own row 0 is used, unchanged. `ground.wesl`'s shared formula stays exe-faithful: no clamp there. `synthetic_cliff`'s shape
 (the `blend` axis) never got a pass.
 
 ## Next
