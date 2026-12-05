@@ -96,7 +96,8 @@ pub enum MarkKind {
     Person { shape: Shape, owner: Owner, translucent: bool },
     /// An original panel sprite (`hfx0-0.dat`), `stand_in` without it.
     Icon { sprite: usize, owner: Owner, stand_in: StandIn },
-    /// A hut, drawn in both modes: one circle per place in its owner's colour, filled for each person inside.
+    /// A hut, drawn in both modes: a white house with a ring per place on its wall, filled in its owner's colour for
+    /// each person inside.
     Hut { owner: Owner, places: u8, inside: u8 },
     /// Trees and wood piles: a green triangle over a black one.
     Tree,

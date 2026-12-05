@@ -140,23 +140,26 @@ pub fn pips(places: u8) -> &'static [(usize, usize)] {
     }
 }
 
-/// A hut: its places as a die's pips (`pips`) in its owner's colour, the first `inside` filled, the others only
-/// outlined.
+/// A hut: a white house seen from the front (`building`'s, wider) with its places on the wall as a die's pips
+/// (`pips`): a dark ring each, the first `inside` filled with the colour `rgb` of the people in them.
 pub fn hut(places: u8, inside: u8, rgb: [u8; 3]) -> Pixels {
-    let side = 3 * PLACE + 2 * PLACE_GAP + 2;
-    let mut p = Pixels::new(side, side);
+    let grid = 3 * PLACE + 2 * PLACE_GAP;
+    let (w, roof) = (grid + 4, 10usize);
+    let mid = w as f32 / 2.0;
+    let half = mid - 1.0;
+    let (left, top) = (2usize, roof + 1);
+    let h = top + grid + 4;
+    let mut p = Pixels::shape(w, h, WHITE, 255, |x, y| (x - mid).abs() <= if y < roof as f32 { (y - 0.5) + 0.5 } else { half });
     let r = PLACE as f32 / 2.0;
     for (i, &(col, row)) in pips(places).iter().enumerate() {
-        let centre = |n: usize| 1.0 + (n * (PLACE + PLACE_GAP)) as f32 + r;
-        let (cx, cy) = (centre(col), centre(row));
-        for y in 0..side as i32 {
-            for x in 0..side as i32 {
+        let centre = |n: usize| (n * (PLACE + PLACE_GAP)) as f32 + r;
+        let (cx, cy) = (left as f32 + centre(col), top as f32 + centre(row));
+        for y in 0..h as i32 {
+            for x in 0..w as i32 {
                 let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
                 if d <= r - 1.0 && i < inside as usize {
                     p.set(x, y, rgb, 255);
                 } else if d <= r && d > r - 1.0 {
-                    p.set(x, y, rgb, 255);
-                } else if d <= r + 1.0 && d > r && !p.drawn(x as usize, y as usize) {
                     p.set(x, y, OUTLINE, 255);
                 }
             }
@@ -317,17 +320,19 @@ mod tests {
     }
 
     #[test]
-    fn a_hut_s_places_are_a_die_s_pips_filled_for_those_inside() {
+    fn a_hut_is_a_white_house_with_its_places_as_a_die_s_pips_filled_for_those_inside() {
         let rgb = [0, 0, 250];
         assert!((1..=6).all(|n| pips(n).len() == n as usize));
         let p = hut(4, 1, rgb);
-        assert_eq!((p.w, p.h), (19, 19));
-        let centre = |(c, r): (usize, usize)| (1 + c * 6 + 2, 1 + r * 6 + 2);
-        let is = |(x, y): (usize, usize)| p.drawn(x, y) && p.px[(y * p.w + x) * 4 + 2] == 250;
-        assert!(is(centre((0, 0))), "the first place is taken");
-        assert!(!is(centre((2, 0))) && !is(centre((2, 2))), "the others only outlined");
-        assert!(is((centre((2, 0)).0, 1)), "their border");
-        assert!(!p.drawn(centre((1, 1)).0, centre((1, 1)).1), "4: no middle pip");
+        assert_eq!((p.w, p.h), (21, 32));
+        assert!(!p.drawn(0, 0) && !p.drawn(20, 0), "a pointed roof");
+        let px = |(x, y): (usize, usize)| &p.px[(y * p.w + x) * 4..(y * p.w + x) * 4 + 3];
+        let centre = |(c, r): (usize, usize)| (2 + c * 6 + 2, 11 + r * 6 + 2);
+        assert_eq!(px(centre((0, 0))), &rgb, "the first place is taken");
+        assert_eq!(px(centre((2, 0))), &WHITE, "the others empty, on the white wall");
+        assert_eq!(px((centre((2, 0)).0, 11)), &OUTLINE, "their ring");
+        assert_eq!(px(centre((1, 1))), &WHITE, "4: no middle pip");
+        assert_eq!(px((1, 29)), &WHITE, "white walls");
         assert!(count(&hut(3, 3, rgb), rgb) > count(&hut(3, 0, rgb), rgb));
     }
 

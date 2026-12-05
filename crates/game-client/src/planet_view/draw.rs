@@ -117,7 +117,7 @@ fn draw(
                             Picture::Person(shape, owner, t) => made(shapes::person(shape, rgb(owner), t), &mut images),
                             Picture::Sprite(i) => icons.sprite(i, &mut images).expect("checked loaded"),
                             Picture::StandIn(kind, owner) => made(shapes::stand_in(kind, rgb(owner)), &mut images),
-                            Picture::Hut(_, places, inside) => made(shapes::hut(places, inside, shapes::WHITE), &mut images),
+                            Picture::Hut(owner, places, inside) => made(shapes::hut(places, inside, rgb(owner)), &mut images),
                             Picture::Tree => made(shapes::tree(), &mut images),
                             Picture::Pillar(t) => made(shapes::pillar(tribe_rgb(t as u8)), &mut images),
                             Picture::Swords => made(shapes::swords(), &mut images),

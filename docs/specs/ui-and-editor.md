@@ -304,10 +304,12 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   (`shapes::vehicle`); a flame, crossed swords; the prayer heads by
   the icon they use: a stone totem, a stone head with a face, a wooden pole). The shapes, tree and pillar are ours
   in both modes, as the original draws shapes.
-- A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a white circle per place (`BuildingKind::capacity`: 3 / 4 / 5), set as a die's pips on a 3 x 3 grid (`shapes::pips`: 3 a
-  diagonal, 4 the corners, 5 the corners and the middle) [ours], filled for each person inside, only outlined
-  otherwise; all outlined on another tribe's. The original picks panel sprites 134 / 138 / 143 plus the occupants
-  (pop3-rev-analysis.md "What the globe shows"), flat drawings of the same thing; we draw ours even with an
+- A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a white house seen from the
+  front, like the other buildings' stand-ins but wider, its places on the wall (`BuildingKind::capacity`: 3 / 4 / 5)
+  as a die's pips on a 3 x 3 grid (`shapes::pips`: 3 a diagonal, 4 the corners, 5 the corners and the middle)
+  [ours], a dark ring each, filled with the owner's colour for each person inside; all empty on another tribe's.
+  The original picks panel sprites 134 / 138 / 143 plus the occupants (pop3-rev-analysis.md "What the globe
+  shows"), flat drawings of the same thing; we draw ours even with an
   install [ours], so the hut reads the same in both modes.
 - `planet_view::stars`: the sky is black with the original's starfield, 1000 fixed points from seed 123456789 in 8
   shades of white, grey and blue [ours: the shades], 16 layers scrolling at 1/8 to 1/2 of the view's turn; ours
