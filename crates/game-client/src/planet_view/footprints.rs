@@ -1,6 +1,6 @@
 //! The planet view's building footprints (pop3-rev-analysis.md "Minimap and planet view" "What the globe shows"):
 //! every footprint cell of a building, finished or laid out, in its owner's colour, translucent, over the terrain,
-//! and each of the player's manned drum towers' detection disc. One mesh on `PLANET_LAYER`, rebuilt each frame
+//! and each of the player's manned drum towers' sight ring. One mesh on `PLANET_LAYER`, rebuilt each frame
 //! while the planet view is on (it follows the camera focus).
 
 use super::PLANET_LAYER;
@@ -23,20 +23,16 @@ use game_core::tribes::{Owner, TribeId};
 const ALPHA: f32 = 0.3;
 /// Over the ground, cells, so the terrain does not cover it.
 const LIFT: f32 = 0.03;
-/// A tower disc's opacity (pop3-rev-analysis.md "What the globe shows": about 0.16, a static 48/255).
-const DISC_ALPHA: f32 = 48.0 / 255.0;
-/// The disc's edge, so the sight's reach reads at a glance over the faint fill: its opacity and width (cells)
-/// [ours: the original's outline is at the occupant's attack reach, not traced for the sight's edge].
-const EDGE_ALPHA: f32 = 0.7;
+/// A tower's sight ring: solid, this wide (cells), its inside left clear [from the player's account of the
+/// original; pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity].
 const EDGE_WIDTH: f32 = 0.2;
 /// A tower's height bonus over its occupant's radius, cells [guess: the original adds a small one from the
 /// building's height, its value not traced].
 const HEIGHT_BONUS: f32 = 0.0;
-/// A disc's rings and segments, enough for it to lie on the curved ground.
-const DISC_RINGS: usize = 6;
+/// A ring's segments, enough for it to lie on the curved ground.
 const DISC_SEGMENTS: usize = 48;
 
-/// The detection disc of each of `player`'s finished drum towers with someone inside: its centre (cells), its
+/// The sight ring of each of `player`'s finished drum towers with someone inside: its centre (cells), its
 /// radius (cells: the first occupant's `Detection` radius plus the height bonus) and its tribe. Empty towers
 /// show none.
 pub fn tower_discs(map: &GameMap, player: TribeId) -> Vec<((f32, f32), f32, TribeId)> {
@@ -93,29 +89,7 @@ fn draw(
     }
     for ((cx, cz), radius, tribe) in discs {
         let [r, g, b] = tribe_rgb(tribe as u8);
-        let colour = Color::srgba_u8(r, g, b, 255).with_alpha(DISC_ALPHA).to_linear().to_f32_array();
-        let at = |ring: usize, seg: usize| {
-            let (d, a) = (radius * ring as f32 / DISC_RINGS as f32, std::f32::consts::TAU * seg as f32 / DISC_SEGMENTS as f32);
-            (ground_point(&map.0.terrain, rig.focus, &params.0, Vec2::new(cx + d * a.cos(), cz + d * a.sin())) + Vec3::Y * LIFT * 2.0).to_array()
-        };
-        let centre = pos.len() as u32;
-        pos.push(at(0, 0));
-        colours.push(colour);
-        for ring in 1..=DISC_RINGS {
-            for seg in 0..DISC_SEGMENTS {
-                pos.push(at(ring, seg));
-                colours.push(colour);
-            }
-        }
-        let v = |ring: usize, seg: usize| centre + 1 + ((ring - 1) * DISC_SEGMENTS + seg % DISC_SEGMENTS) as u32;
-        for seg in 0..DISC_SEGMENTS {
-            idx.extend([centre, v(1, seg), v(1, seg + 1)]);
-            for ring in 1..DISC_RINGS {
-                let (a, b, c, d) = (v(ring, seg), v(ring, seg + 1), v(ring + 1, seg + 1), v(ring + 1, seg));
-                idx.extend([a, d, c, a, c, b]);
-            }
-        }
-        let edge = Color::srgba_u8(r, g, b, 255).with_alpha(EDGE_ALPHA).to_linear().to_f32_array();
+        let edge = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
         let rim = |d: f32, seg: usize| {
             let a = std::f32::consts::TAU * seg as f32 / DISC_SEGMENTS as f32;
             (ground_point(&map.0.terrain, rig.focus, &params.0, Vec2::new(cx + d * a.cos(), cz + d * a.sin())) + Vec3::Y * LIFT * 3.0).to_array()

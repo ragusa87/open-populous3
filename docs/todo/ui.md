@@ -61,6 +61,8 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
 - [ ] [spec] Planet view: settle the reincarnation stones' mark (the player describes a tribe-coloured circle with a
   cross; pop3-rev-analysis.md "What the globe shows" reads a grey disc with two tribe-colour rings) and the balloon
   icon's colours (ui-and-editor.md "Planet view": ours a tribe-coloured envelope, a guess).
+- [ ] [spec] Planet view: settle the towers' sight mark (the player describes a solid ring without fill, ours;
+  pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity).
 - [ ] Planet view globe: the north-up stereographic globe, spin and its stop (the stars scrolling with it), the 0.75 s transition and
   Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
 
