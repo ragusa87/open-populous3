@@ -283,7 +283,7 @@ fn spawn_terrain(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut m
     let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
     let material = mats.add(crate::ground_material::placeholder(&mut images));
     commands.insert_resource(TerrainMaterial(material.clone()));
-    commands.spawn((TerrainMesh, Mesh3d(meshes.add(mesh)), MeshMaterial3d(material), Transform::default()));
+    commands.spawn((TerrainMesh, Mesh3d(meshes.add(mesh)), MeshMaterial3d(material), Transform::default(), crate::planet_view::both_views()));
 }
 
 fn switch_level(keys: crate::keymap::Shortcuts, mut levels: ResMut<LevelList>, mut install: MapInstall) {
