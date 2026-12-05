@@ -11,6 +11,8 @@ mod draw;
 mod footprints;
 pub mod stars;
 pub mod marks;
+#[allow(dead_code)] // used from step 2 of docs/plans/planet-globe.md on
+pub mod projection;
 pub mod shapes;
 
 /// The render layer of what the planet view still draws as is. Layer 0 is everything else; 3 is the discovery

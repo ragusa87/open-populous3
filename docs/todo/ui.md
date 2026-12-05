@@ -65,6 +65,9 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity).
 - [ ] [spec] Planet view globe: what the arrow keys (and the other camera keys) do while it is open; ours turn it,
   north-up ([plan](../plans/planet-globe.md)).
+- [ ] [spec] Planet view globe light: pop3-rev-analysis.md "Planet view"'s `shade = clamp(16 (...), 20, 63)`, 32
+  neutral, stays under 20 on the whole disc as written (the sum is 0.48..0.99, 13 at the centre): check the
+  scale (or the clamp) in the original's globe light (`projection::SHADE_SCALE`).
 - [ ] Planet view globe ([plan](../plans/planet-globe.md)): the north-up stereographic globe, spin and its stop (the stars scrolling with it), the 0.75 s transition and
   Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
 

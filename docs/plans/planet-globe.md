@@ -1,6 +1,6 @@
 # Planet view globe
 
-**Status (2026-12-05):** plan only, nothing built. Next: step 1 (the projection, pure, in its own module).
+**Status (2026-12-05):** step 1 done (`planet_view/projection.rs`). Next: step 2 (globe state and input).
 
 Replace our aerial zoom-out (`CameraRig::aerial`: the ground camera pulled back to pitch 1.35, distance 115) with
 the original's globe: pop3-rev-analysis.md "Minimap and planet view" "Planet view" has the numbers (projection,
@@ -52,7 +52,7 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
   The transition is UI (camera) time, `Res<Time>`, not sim time.
 
 ## Steps
-1. [ ] `planet_view/projection.rs`, pure, tested: `to_screen(d, r) -> Option<Vec2>` (inverse stereographic,
+1. [x] `planet_view/projection.rs`, pure, tested: `to_screen(d, r) -> Option<Vec2>` (inverse stereographic,
    `centre + d * 80R / (|d|^2 + 1600)`, y flipped, `None` past 40 cells), `to_map(p, r) -> Option<Vec2>`
    (the inverse; `None` off the sphere), `wrapped(cell, centre)` (signed torus offset), `mark_scale(p, r)`,
    `shade(n)` (the light formula), `morph(sphere, flat, t)`. Round trip and rim tests.
@@ -73,6 +73,9 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
    look changes; remove the globe item from docs/todo/ui.md, update TODO.md and roadmap.md; delete this plan.
 
 ## Open questions
+- The light: the spec's `shade` as written is under its floor of 20 everywhere (`projection::SHADE_SCALE`,
+  `[spec]` in docs/todo/ui.md); step 4 needs a scale that puts the centre near neutral (40 would) [guess] until
+  answered.
 - Arrow keys on the globe: ours until a spec session checks the original (`[spec]` in docs/todo/ui.md).
 - During the morph's flat end, does the 3D ground still show behind, or is the flat globe mesh (21 px per cell)
   already the whole picture? The spec's flat scale suggests the latter: the ground view is replaced by the flat
