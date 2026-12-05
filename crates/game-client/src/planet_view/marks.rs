@@ -30,10 +30,8 @@ pub enum Shape {
 pub enum StandIn {
     /// A building: a frame in its owner's colour round what it is for.
     Building(Look),
-    /// A vehicle (`Look::Boat` or `Look::Balloon`): a round badge in its owner's colour round its picture.
+    /// A vehicle (`Look::Boat` or `Look::Balloon`), seen from the side: white, its sail or envelope of its owner's colour.
     Vehicle(Look),
-    Boat,
-    Balloon,
     /// A prayer head, by its icon's look.
     Head(HeadLook),
     Campfire,
@@ -42,8 +40,10 @@ pub enum StandIn {
 /// What a building's stand-in shows inside its frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Look {
-    /// The person it trains, or a drum tower's last occupant: that person's shape.
+    /// The person it trains: that person's shape.
     Person(Shape),
+    /// A drum tower by its last occupant's shape.
+    Tower(Shape),
     /// An empty drum tower.
     Empty,
     Boat,
@@ -57,7 +57,7 @@ pub enum Look {
 /// A finished building's look, `last` a drum tower's last occupant (huts aside: `MarkKind::Hut`).
 pub fn look(kind: BuildingKind, last: Option<UnitKind>) -> Look {
     match kind {
-        BuildingKind::DrumTower => last.map_or(Look::Empty, |k| Look::Person(shape(k))),
+        BuildingKind::DrumTower => last.map_or(Look::Empty, |k| Look::Tower(shape(k))),
         BuildingKind::Temple => Look::Person(Shape::Plus),
         BuildingKind::SpyTraining => Look::Person(Shape::Triangle),
         BuildingKind::WarriorTraining => Look::Person(Shape::Diamond),
@@ -100,7 +100,7 @@ pub enum MarkKind {
     Hut { owner: Owner, places: u8, inside: u8 },
     /// Trees and wood piles: a green triangle over a black one.
     Tree,
-    /// A reincarnation site pillar: a grey disc with two rings of its tribe's colour.
+    /// A reincarnation site's stone: a small circle of its tribe's colour with a cross in it.
     Pillar(TribeId),
     /// A fight: crossed swords (hfx 59), bottom-centred on its middle person, blinking.
     Fight,
@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(look(BuildingKind::Temple, None), Look::Person(Shape::Plus));
         assert_eq!(look(BuildingKind::AirshipHut, None), Look::Balloon);
         assert_eq!(look(BuildingKind::DrumTower, None), Look::Empty);
-        assert_eq!(look(BuildingKind::DrumTower, Some(UnitKind::Spy)), Look::Person(Shape::Triangle));
+        assert_eq!(look(BuildingKind::DrumTower, Some(UnitKind::Spy)), Look::Tower(Shape::Triangle));
         assert_eq!(look(BuildingKind::GuardPost, None), Look::House);
     }
 

@@ -19,8 +19,8 @@ use game_core::map::GameMap;
 use pop3_format::WORLD_UNITS_PER_CELL;
 use game_core::tribes::{Owner, TribeId};
 
-/// A footprint cell's opacity [guess: "translucent", the amount not measured].
-const ALPHA: f32 = 0.45;
+/// A footprint cell's opacity [guess: "translucent", the amount not measured; light, a tint under the white icons].
+const ALPHA: f32 = 0.3;
 /// Over the ground, cells, so the terrain does not cover it.
 const LIFT: f32 = 0.03;
 /// A tower disc's opacity (pop3-rev-analysis.md "What the globe shows": about 0.16, a static 48/255).

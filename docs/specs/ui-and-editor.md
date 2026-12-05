@@ -286,19 +286,25 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   person shapes by kind in tribe colour with a near-black outline (`shapes::person`; the player's ghosts half
   transparent; people inside a building not drawn), finished buildings' icons (a drum tower by its last occupant [ours: the last one
   found inside]), huts as a 2D drawing in both modes (see below), camp fires, boats and
-  balloons, trees and wood piles as a green triangle over a black one, each standing pillar of a reincarnation site,
+  balloons, trees and wood piles as a green triangle over a black one, each standing stone of a reincarnation site as a small
+  circle of its tribe's colour with a cross in it (`shapes::pillar`) [from the player's account of the original;
+  correcting pop3-rev-analysis.md "What the globe shows", which reads a grey disc with two tribe-colour rings],
   prayer heads, and each fight's swords bottom-centred on its middle person, blinking 4 turns on, 4 off, through
   fog. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on.
 - The icons are the original panel sprites with an install (`IconImages::sprite`, the numbers in
-  `planet_view::marks`); ours otherwise (`shapes::stand_in`: a building as a pale square in a frame of its
-  owner's colour round what it is for, `marks::look`: the shape of the person it trains (temple, spy, warrior and
-  firewarrior training), a drum tower's last occupant's shape or empty, a hull (boat hut), a balloon (airship hut),
-  a book (vault), bars (prison), a house otherwise; a vehicle as a round badge, a pale disc in a ring of its
-  owner's colour round its hull or balloon (`shapes::vehicle`); a flame, crossed swords; the prayer heads by
+  `planet_view::marks`); ours otherwise (`shapes::stand_in`). Icons and trees are drawn
+  front-on, as if the game were 2D seen from the side, not from above; buildings are white whatever their tribe,
+  only their footprint cells carry its colour (a light tint), and people carry it [from the player's account of
+  the original]. Ours: a building as a white front view, outlined (`shapes::building`): a house with a pointed roof,
+  a crenellated tower for a drum tower, a stepped pyramid for the vault; on the wall a dark sign of what it is for
+  (`marks::look`): the shape of the person it trains (temple, spy, warrior and firewarrior training) or a drum
+  tower's last occupant's (none when empty), a boat (boat hut), a balloon (airship hut), bars (prison), none for
+  any other house. A boat seen from the side, a white hull and mast with a sail of its owner's colour [from the
+  player's account]; a balloon, its envelope of its owner's colour over a white basket [guess, by analogy]
+  (`shapes::vehicle`); a flame, crossed swords; the prayer heads by
   the icon they use: a stone totem, a stone head with a face, a wooden pole). The shapes, tree and pillar are ours
   in both modes, as the original draws shapes.
-- A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a circle in its owner's
-  colour per place (`BuildingKind::capacity`: 3 / 4 / 5), set as a die's pips on a 3 x 3 grid (`shapes::pips`: 3 a
+- A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a white circle per place (`BuildingKind::capacity`: 3 / 4 / 5), set as a die's pips on a 3 x 3 grid (`shapes::pips`: 3 a
   diagonal, 4 the corners, 5 the corners and the middle) [ours], filled for each person inside, only outlined
   otherwise; all outlined on another tribe's. The original picks panel sprites 134 / 138 / 143 plus the occupants
   (pop3-rev-analysis.md "What the globe shows"), flat drawings of the same thing; we draw ours even with an
@@ -309,7 +315,7 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   to spin yet. A mesh of squares one original pixel across, a child of the game camera, on `STARS_LAYER` (5),
   which only the planet view's camera sees.
 - `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
-  0.45 [guess], one mesh over the terrain on `PLANET_LAYER`; in the same mesh, each of the player's finished drum
+  0.3 [guess: a light tint under the white icons], one mesh over the terrain on `PLANET_LAYER`; in the same mesh, each of the player's finished drum
   towers with someone inside gets a disc of its tribe's colour at alpha 48/255 (`footprints::tower_discs`), its
   radius the first occupant's detection radius (`Balance::detection`, `<TYPE>_DT_RADIUS`: brave 4, warrior 7,
   preacher 5, spy 5, firewarrior 8, shaman 3 cells) plus a height bonus [guess: 0, the original's not traced]. An

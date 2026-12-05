@@ -58,6 +58,9 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
 - [ ] [spec] The drum tower's height bonus added to its occupant's `<TYPE>_DT_RADIUS` (pop3-rev-analysis.md
   "Watchtower sentry scan and alarm"): its value in cells; ours is 0 (`footprints::HEIGHT_BONUS`).
+- [ ] [spec] Planet view: settle the reincarnation stones' mark (the player describes a tribe-coloured circle with a
+  cross; pop3-rev-analysis.md "What the globe shows" reads a grey disc with two tribe-colour rings) and the balloon
+  icon's colours (ui-and-editor.md "Planet view": ours a tribe-coloured envelope, a guess).
 - [ ] Planet view globe: the north-up stereographic globe, spin and its stop (the stars scrolling with it), the 0.75 s transition and
   Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
 

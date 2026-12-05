@@ -14,14 +14,14 @@ pub struct Pixels {
 
 /// The near-black outline round every shape.
 pub const OUTLINE: [u8; 3] = [16, 12, 10];
-const PILLAR_GREY: [u8; 3] = [150, 150, 150];
 const TREE_GREEN: [u8; 3] = [40, 150, 40];
 const SWORD: [u8; 3] = [220, 220, 210];
 const FIRE: [u8; 3] = [250, 150, 40];
 const STONE: [u8; 3] = [170, 165, 150];
 const POLE: [u8; 3] = [150, 100, 55];
 /// Inside a building's frame.
-const PARCHMENT: [u8; 3] = [225, 210, 175];
+/// The buildings' and huts' colour, whatever their tribe.
+pub const WHITE: [u8; 3] = [245, 245, 240];
 /// A hut place's circle: this many pixels across, this many apart.
 const PLACE: usize = 5;
 const PLACE_GAP: usize = 1;
@@ -95,18 +95,18 @@ pub fn tree() -> Pixels {
     p
 }
 
-/// A reincarnation pillar: a grey disc with two rings of its tribe's colour.
+/// A reincarnation site's stone: a small circle of its tribe's colour with a cross in it, outlined.
 pub fn pillar(rgb: [u8; 3]) -> Pixels {
     let mut p = Pixels::new(9, 9);
     for y in 0..9 {
         for x in 0..9 {
-            let d = ((x as f32 - 4.0).powi(2) + (y as f32 - 4.0).powi(2)).sqrt();
-            match d {
-                d if d <= 1.5 => p.set(x, y, PILLAR_GREY, 255),
-                d if d <= 2.5 => p.set(x, y, rgb, 255),
-                d if d <= 3.2 => p.set(x, y, PILLAR_GREY, 255),
-                d if d <= 4.2 => p.set(x, y, rgb, 255),
-                _ => {}
+            let (dx, dy) = (x as f32 - 4.0, y as f32 - 4.0);
+            let d = (dx * dx + dy * dy).sqrt();
+            let cross = (dx == 0.0 || dy == 0.0) && d <= 3.0;
+            if (2.6..=3.6).contains(&d) || cross {
+                p.set(x, y, rgb, 255);
+            } else if d <= 4.6 && d > 3.6 {
+                p.set(x, y, OUTLINE, 255);
             }
         }
     }
@@ -179,68 +179,88 @@ impl Pixels {
     }
 }
 
-/// A building without its original icon: a pale square in a frame of its owner's colour, outlined, with what it is
-/// for in the middle (`Look`).
-pub fn building(look: Look, rgb: [u8; 3]) -> Pixels {
-    let inner = match look {
-        Look::Person(shape) => Some(person(shape, rgb, false)),
-        Look::Empty => None,
-        Look::Boat => Some(stand_in(StandIn::Boat, rgb)),
-        Look::Balloon => Some(stand_in(StandIn::Balloon, rgb)),
-        // An open book.
-        Look::Vault => Some(Pixels::shape(11, 9, [250, 245, 230], 255, |x, y| (x - 5.5).abs() >= 0.6 && (x - 5.5).abs() <= 4.5 && y >= 1.5 + (x - 5.5).abs() / 4.0)),
-        // Bars.
-        Look::Prison => Some(Pixels::shape(9, 9, OUTLINE, 255, |x, _| (x as i32) % 2 == 1)),
-        Look::House => Some(Pixels::shape(9, 9, rgb, 255, |x, y| y >= 4.0 || (x - 4.5).abs() <= y - 0.5)),
+/// A building's sign on its wall, 7 x 7 (`Look`): the shape of the person it trains or holds, a boat, a balloon,
+/// bars; none for an empty tower, a vault or a plain house.
+fn sign(look: Look) -> Option<Pixels> {
+    let inside: Box<dyn Fn(f32, f32) -> bool> = match look {
+        Look::Tower(shape) => return sign(Look::Person(shape)),
+        Look::Person(Shape::Disc(_)) => Box::new(|x, y| (x - 3.5).powi(2) + (y - 3.5).powi(2) <= 6.3),
+        Look::Person(Shape::Diamond) => Box::new(|x, y| (x - 3.5).abs() + (y - 3.5).abs() <= 3.0),
+        Look::Person(Shape::Plus) => Box::new(|x, y| (x - 3.5).abs() <= 1.0 || (y - 3.5).abs() <= 1.0),
+        Look::Person(Shape::Triangle) => Box::new(|x, y| (x - 3.5).abs() <= (y - 0.5) / 2.0 + 0.5),
+        Look::Person(Shape::Square) => Box::new(|x, y| (x - 3.5).abs() <= 2.5 && (y - 3.5).abs() <= 2.5),
+        Look::Boat => Box::new(|x, y| y >= 4.5 && (x - 3.5).abs() <= 3.5 - (y - 4.5) || (x - 3.5).abs() <= 0.5 && y < 4.5 || (x > 3.5 && y >= 0.5 && y < 4.0 && x - 3.5 <= (y - 0.5))),
+        Look::Balloon => Box::new(|x, y| (x - 3.5).powi(2) + (y - 2.5).powi(2) <= 6.3 || y >= 5.5 && (x - 3.5).abs() <= 1.0),
+        Look::Prison => Box::new(|x, _| (x as i32) % 2 == 1),
+        Look::Empty | Look::Vault | Look::House => return None,
     };
-    let (iw, ih) = inner.as_ref().map_or((9, 9), |p| (p.w.max(9), p.h.max(9)));
-    let (w, h) = (iw + 4, ih + 4);
-    let mut p = Pixels::new(w, h);
-    for y in 0..h as i32 {
-        for x in 0..w as i32 {
-            let ring = x.min(y).min(w as i32 - 1 - x).min(h as i32 - 1 - y);
-            p.set(x, y, if ring == 0 { OUTLINE } else { rgb }, 255);
-            if ring >= 2 {
-                p.set(x, y, PARCHMENT, 255);
-            }
-        }
-    }
-    if let Some(i) = inner {
-        p.stamp(&i, ((w - i.w) / 2) as i32, ((h - i.h) / 2) as i32);
-    }
-    p
-}
-
-/// A vehicle without its original icon: a pale disc in a ring of its owner's colour, outlined, its boat or balloon
-/// in the middle.
-pub fn vehicle(look: Look, rgb: [u8; 3]) -> Pixels {
-    let inner = stand_in(if look == Look::Balloon { StandIn::Balloon } else { StandIn::Boat }, rgb);
-    let n = inner.w.max(inner.h) + 5;
-    let mut p = Pixels::new(n, n);
-    let (c, r) = (n as f32 / 2.0, n as f32 / 2.0);
-    for y in 0..n as i32 {
-        for x in 0..n as i32 {
-            let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
-            if d <= r - 2.0 {
-                p.set(x, y, PARCHMENT, 255);
-            } else if d <= r - 1.0 {
-                p.set(x, y, rgb, 255);
-            } else if d <= r {
+    let mut p = Pixels::new(7, 7);
+    for y in 0..7 {
+        for x in 0..7 {
+            if inside(x as f32 + 0.5, y as f32 + 0.5) {
                 p.set(x, y, OUTLINE, 255);
             }
         }
     }
-    p.stamp(&inner, ((n - inner.w) / 2) as i32, ((n - inner.h) / 2) as i32);
+    Some(p)
+}
+
+/// A building without its original icon: a white front view, outlined, as if the game were drawn from the side
+/// (the original's icons are white, only their footprint cells carry the tribe's colour): a house with a pointed
+/// roof, a crenellated drum tower, a stepped pyramid for the vault; the house and the tower wear their sign
+/// (`sign`) on the wall.
+pub fn building(look: Look) -> Pixels {
+    let (mut p, wall) = match look {
+        Look::Vault => (Pixels::shape(17, 13, WHITE, 255, |x, y| (x - 8.5).abs() <= 1.5 + 2.0 * ((y - 1.0) / 3.0).floor().max(0.0) && y >= 1.0), None),
+        _ if tower(look) => (Pixels::shape(11, 17, WHITE, 255, |x, y| (x - 5.5).abs() <= 3.5 && (y >= 4.0 || ((x - 1.0) as i32) % 3 != 2 && y >= 1.0)), Some((2, 7))),
+        _ => (Pixels::shape(15, 17, WHITE, 255, |x, y| if y < 7.0 { (x - 7.5).abs() <= (y - 0.5) + 0.5 } else { (x - 7.5).abs() <= 5.5 }), Some((4, 8))),
+    };
+    if let (Some(sign), Some((x, y))) = (sign(look), wall) {
+        p.stamp(&sign, x, y);
+    }
+    p
+}
+
+/// Whether `look` is a drum tower's: an empty one, or one by its occupant (a training building's person is
+/// `Look::Person` too, told apart by the caller through `Look::Tower`).
+fn tower(look: Look) -> bool {
+    matches!(look, Look::Empty | Look::Tower(_))
+}
+
+/// A vehicle without its original icon, seen from the side: a boat's white hull and mast with a sail of its
+/// owner's colour; a balloon's envelope of its owner's colour over a white basket [guess: the balloon's mix by
+/// analogy with the boat's].
+pub fn vehicle(look: Look, rgb: [u8; 3]) -> Pixels {
+    if look == Look::Balloon {
+        let mut p = Pixels::shape(11, 15, WHITE, 255, |x, y| (x - 5.5).powi(2) + (y - 5.0).powi(2) <= 16.0 || y >= 11.0 && (x - 5.5).abs() <= 1.5 || (x - 5.5).abs() <= 0.5 && y >= 8.0);
+        for y in 0..15 {
+            for x in 0..11 {
+                if (x as f32 + 0.5 - 5.5).powi(2) + (y as f32 + 0.5 - 5.0).powi(2) <= 12.0 {
+                    p.set(x, y, rgb, 255);
+                }
+            }
+        }
+        return p;
+    }
+    let hull = |x: f32, y: f32| y >= 10.0 && (x - 7.5).abs() <= 6.5 - (y - 10.0);
+    let mast = |x: f32, y: f32| (x - 7.5).abs() <= 0.5 && y >= 1.0;
+    let sail = |x: f32, y: f32| x > 8.0 && y >= 2.0 && y < 9.0 && x - 8.0 <= (y - 2.0) * 0.8 + 0.5;
+    let mut p = Pixels::shape(15, 14, WHITE, 255, |x, y| hull(x, y) || mast(x, y) || sail(x, y));
+    for y in 0..14 {
+        for x in 0..15 {
+            if sail(x as f32 + 0.5, y as f32 + 0.5) {
+                p.set(x, y, rgb, 255);
+            }
+        }
+    }
     p
 }
 
 /// Our stand-in for an icon, without the original sprites, in its owner's colour `rgb`.
 pub fn stand_in(kind: StandIn, rgb: [u8; 3]) -> Pixels {
     match kind {
-        StandIn::Building(look) => building(look, rgb),
+        StandIn::Building(look) => building(look),
         StandIn::Vehicle(look) => vehicle(look, rgb),
-        StandIn::Boat => Pixels::shape(13, 7, rgb, 255, |x, y| y >= 2.5 && (x - 6.5).abs() <= 5.5 - (y - 2.5)),
-        StandIn::Balloon => Pixels::shape(9, 12, rgb, 255, |x, y| (x - 4.5).powi(2) + (y - 4.0).powi(2) <= 9.0 || (y >= 9.0 && (x - 4.5).abs() <= 1.0)),
         StandIn::Head(HeadLook::Totem) => Pixels::shape(7, 11, STONE, 255, |x, y| (x - 3.5).abs() <= 1.0 && y >= 4.0 || (x - 3.5).powi(2) + (y - 3.0).powi(2) <= 3.0),
         StandIn::Head(HeadLook::StoneHead) => {
             let mut p = Pixels::shape(9, 11, STONE, 255, |x, y| (x - 4.5).powi(2) / 9.0 + (y - 5.0).powi(2) / 16.0 <= 1.0);
@@ -312,36 +332,37 @@ mod tests {
     }
 
     #[test]
-    fn a_building_frames_what_it_is_for() {
-        let rgb = [200, 0, 0];
-        let temple = building(Look::Person(Shape::Plus), rgb);
-        assert_eq!((temple.w, temple.h), (13, 13));
-        assert_eq!(&temple.px[0..3], &OUTLINE, "outlined");
-        assert_eq!(&temple.px[(13 + 1) * 4..(13 + 1) * 4 + 3], &rgb, "its owner's frame");
-        let looks = [Look::Person(Shape::Plus), Look::Person(Shape::Diamond), Look::Empty, Look::Boat, Look::Balloon, Look::Vault, Look::Prison, Look::House];
-        let all: Vec<Pixels> = looks.iter().map(|&l| building(l, rgb)).collect();
+    fn a_building_is_a_white_front_view_with_its_sign() {
+        let temple = building(Look::Person(Shape::Plus));
+        assert_eq!((temple.w, temple.h), (15, 17));
+        assert!(!temple.drawn(0, 0) && !temple.drawn(14, 0), "a pointed roof");
+        assert_eq!(&temple.px[(12 * 15 + 2) * 4..(12 * 15 + 2) * 4 + 3], &WHITE, "white walls");
+        assert!(count(&temple, OUTLINE) > count(&building(Look::House), OUTLINE), "its sign on the wall");
+        let looks = [Look::Person(Shape::Plus), Look::Person(Shape::Diamond), Look::Tower(Shape::Diamond), Look::Empty, Look::Boat, Look::Balloon, Look::Vault, Look::Prison, Look::House];
+        let all: Vec<Pixels> = looks.iter().map(|&l| building(l)).collect();
         for (i, a) in all.iter().enumerate() {
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }
         }
+        assert!(all.iter().all(|p| p.px.chunks(4).all(|c| c[3] == 0 || c[..3] == WHITE || c[..3] == OUTLINE)), "no tribe colour");
     }
 
     #[test]
-    fn a_vehicle_is_a_round_badge() {
+    fn a_boat_is_white_with_a_sail_of_its_colour() {
         let rgb = [0, 200, 0];
         let boat = vehicle(Look::Boat, rgb);
-        let balloon = vehicle(Look::Balloon, rgb);
-        assert_ne!(boat, balloon);
-        assert!(!boat.drawn(0, 0), "round");
-        assert_eq!(boat.w, boat.h);
-        assert!(count(&boat, PARCHMENT) > 0 && count(&boat, rgb) > 0);
+        assert_ne!(boat, vehicle(Look::Balloon, rgb));
+        assert!(count(&boat, WHITE) > 0 && count(&boat, rgb) > 0);
     }
 
     #[test]
-    fn the_pillar_has_two_rings_of_its_colour() {
-        let p = pillar([0, 0, 255]);
-        let row: Vec<bool> = (0..9).map(|x| p.px[(4 * 9 + x) * 4 + 2] == 255 && p.px[(4 * 9 + x) * 4] == 0).collect();
-        assert_eq!(row, [true, false, true, false, false, false, true, false, true]);
+    fn a_stone_is_a_circle_with_a_cross_of_its_colour() {
+        let rgb = [0, 0, 255];
+        let p = pillar(rgb);
+        let is = |x: usize, y: usize| p.px[(y * 9 + x) * 4..(y * 9 + x) * 4 + 3] == rgb;
+        assert!(is(4, 4) && is(4, 2) && is(2, 4), "the cross");
+        assert!(is(1, 4) && is(7, 4), "the circle");
+        assert!(!is(3, 3), "open between");
     }
 }
