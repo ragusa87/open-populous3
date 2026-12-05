@@ -90,7 +90,7 @@ fn draw(
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
     params: Res<CurveParamsRes>,
-    cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
+    cams: Query<(&Camera, &Transform), With<GameCamera>>,
     overlay: Single<Entity, With<OverlayCamera>>,
     mut icons: ResMut<IconImages>,
     mut images: ResMut<Assets<Image>>,
@@ -100,6 +100,9 @@ fn draw(
 ) {
     let shown = match (rig.aerial, cams.iter().next()) {
         (true, Some((cam, at))) => {
+            // This frame's camera (`apply_rig` set its `Transform` in `Update`; a root, so its own global one), not
+            // last frame's `GlobalTransform`: the marks would trail the ground while the camera moves.
+            let at = &GlobalTransform::from(*at);
             let map = &map.0;
             let scale = cam.logical_viewport_size().map_or(1.0, |s| s.y / ORIGINAL_LINES);
             let project = |m: &Mark| cam.world_to_viewport(at, render_pos(&map.terrain, &Grounded { at: Vec2::new(m.at.0, m.at.1), half: 0.0 }, rig.focus, &params.0)?).ok();
