@@ -17,7 +17,7 @@ const LEVELS: usize = 32;
 ///
 /// "Sand" starts well *below* `BIGFADE_LAND_ROW` (128), not at it (found 2026-10-21, `sandbox_spells`'
 /// reincarnation site reading as deep water): `row_jitter`'s own scale fix (docs/todo/terrain.md "Terrain") made it a
-/// genuine per-ROW mover, and this generator's low-frequency `disp_noise` commonly dips tens of rows negative
+/// genuine per-ROW mover, and this generator's low-frequency `disp` (then a smooth noise) commonly dips tens of rows negative
 /// across a *whole region*, not just scattered pixels - flat land just above the threshold (height 64, blend 0,
 /// `altitude` 139) can read dozens of rows lower than its own altitude across its entire footprint, landing
 /// solidly in rows `BAND_STARTS` used to call "shallow water". Since `ground.wesl`'s shared formula must stay
@@ -61,7 +61,7 @@ pub fn generate(seed: u32) -> Theme {
             bigfade.push((band * LEVELS + col * LEVELS / BIGFADE_WIDTH) as u8);
         }
     }
-    Theme { palette, bigfade, disp: disp_noise(seed, DISP_AMPLITUDE), water: water_noise(seed ^ 0x5EA), cliff: synthetic_cliff(), fade: identity_fade() }
+    Theme { palette, bigfade, disp: crater_disp(seed, DISP_AMPLITUDE), water: water_noise(seed ^ 0x5EA), cliff: synthetic_cliff(), fade: identity_fade() }
 }
 
 /// Our own shape, not traced data (terrain-textures.md "cliff": row 0 identity, higher rows shift toward
@@ -106,22 +106,55 @@ fn band_for(jittered: i32, row: usize) -> usize {
 const DISP_AMPLITUDE: f32 = 0.35;
 
 /// `water`'s own noise: unsigned, full range, centred on the unsigned midpoint 128 (`water_at`'s own reading is
-/// a plain 0..255 unsigned byte, no sign reinterpretation) - see `disp_noise`'s own doc comment for why `disp`
+/// a plain 0..255 unsigned byte, no sign reinterpretation) - see `DISP_AMPLITUDE`'s doc comment for why `disp`
 /// needs a different mapping instead of reusing this one at a smaller scale.
 fn water_noise(seed: u32) -> Vec<u8> {
     (0..DISP_SIZE * DISP_SIZE).map(|i| (noise01(i % DISP_SIZE, i / DISP_SIZE, seed) * 255.0) as u8).collect()
 }
 
-/// `disp`'s own noise: signed, centred on the signed zero (raw byte 0, wrapping to 255 going negative), swinging
-/// `amplitude` (0..1) of the full signed range before wrapping into a raw byte - see the doc comment on
-/// `DISP_AMPLITUDE` for why this is a different centring than `water_noise`'s, not just a smaller version of it.
-fn disp_noise(seed: u32, amplitude: f32) -> Vec<u8> {
-    (0..DISP_SIZE * DISP_SIZE)
-        .map(|i| {
-            let centred = noise01(i % DISP_SIZE, i / DISP_SIZE, seed) * 2.0 - 1.0; // -1..1
-            (centred * 127.0 * amplitude) as i32 as u8
-        })
-        .collect()
+/// `disp` as a cratered surface, like the moon's (ours: the original's files are a fixed, authored detail pattern;
+/// this one is drawn from scratch): many small craters, fewer medium, a few large, each a bowl with a raised rim,
+/// over a fine grain, wrapping round the tile. Signed (raw byte 0 the signed zero, wrapping to 255 going
+/// negative). The shader reads it twice: as the row jitter, and from two neighbouring texels' difference as the
+/// fine brightness detail (`(below - here) / 4` columns). The detail wants the full signed range, but a negative
+/// value moves a row down, and on flat land by the shore that reaches the water rows (`DISP_AMPLITUDE`): so the
+/// bowls are read as positive, up to the full range, and only the rims go negative, never past `-amplitude`.
+fn crater_disp(seed: u32, amplitude: f32) -> Vec<u8> {
+    crater_field(seed).iter().map(|&v| ((-v).max(-amplitude) * 127.0) as i32 as u8).collect()
+}
+
+/// How many craters of each size, their radius range (texels) and how deep for their size.
+const CRATERS: [(u32, f32, f32); 3] = [(420, 1.5, 5.0), (70, 6.0, 16.0), (8, 18.0, 40.0)];
+/// The fine grain's share of the surface's swing.
+const GRAIN: f32 = 0.12;
+
+/// The cratered height field, `DISP_SIZE` square, wrapping: 0 the plain, the deepest bowl -1, rims above 0.
+fn crater_field(seed: u32) -> Vec<f32> {
+    let n = DISP_SIZE as i32;
+    let mut h: Vec<f32> = (0..DISP_SIZE * DISP_SIZE).map(|i| GRAIN * (value_noise(i % DISP_SIZE, i / DISP_SIZE, 4, seed ^ 0x6A1) - 0.5)).collect();
+    let mut k = 0u32;
+    for (count, small, large) in CRATERS {
+        for _ in 0..count {
+            k += 1;
+            let r = small + (large - small) * hash01(k, 2, seed).powi(2);
+            let (cx, cz) = (hash01(k, 0, seed) * n as f32, hash01(k, 1, seed) * n as f32);
+            // Bigger craters a little deeper, not so much that they flatten the small ones' detail.
+            let depth = r.powf(0.3);
+            let reach = (r * 2.0).ceil() as i32;
+            for dz in -reach..=reach {
+                for dx in -reach..=reach {
+                    let (x, z) = (cx as i32 + dx, cz as i32 + dz);
+                    let d = ((x as f32 + 0.5 - cx).powi(2) + (z as f32 + 0.5 - cz).powi(2)).sqrt() / r;
+                    let bowl = if d < 1.0 { -(1.0 - d * d) } else { 0.0 };
+                    let rim = 0.45 * (-((d - 1.0) / 0.3).powi(2)).exp();
+                    let i = (z.rem_euclid(n) * n + x.rem_euclid(n)) as usize;
+                    h[i] += depth * (bowl + rim) * 0.05;
+                }
+            }
+        }
+    }
+    let deepest = -h.iter().copied().fold(0.0, f32::min).min(-1e-6);
+    h.iter().map(|v| (v / deepest).clamp(-1.0, 1.0)).collect()
 }
 
 /// Tileable value noise, 4 octaves, in 0..1.
@@ -212,7 +245,7 @@ mod tests {
     fn a_flat_land_cells_own_jitter_undershoot_still_reads_sandy_not_deep_water() {
         // sandbox_spells' reincarnation site (docs/todo/terrain.md "Terrain", 2026-10-21): flat land just above the
         // land/water threshold (height 64, blend 0 -> altitude 139) whose own `row_jitter` dips tens of rows
-        // negative (this generator's low-frequency `disp_noise` commonly does, across a whole region, not just
+        // negative (this generator's low-frequency `disp` (then a smooth noise) commonly does, across a whole region, not just
         // scattered pixels) must not land on a row that reads as deep/shallow water - band index 0 or 1.
         let row = 139 - 35; // altitude 139, a realistic jitter undershoot observed in practice
         let band = band_for(row as i32, row);
@@ -227,9 +260,23 @@ mod tests {
     }
 
     #[test]
+    fn the_detail_is_craters_bowls_ringed_by_rims() {
+        let f = crater_field(7);
+        assert_eq!(f, crater_field(7));
+        let n = DISP_SIZE as i32;
+        // The deepest bowl: somewhere round it, a rim higher than the surface's mean.
+        let low = (0..f.len()).min_by(|&a, &b| f[a].total_cmp(&f[b])).unwrap() as i32;
+        let (lx, lz) = (low % n, low / n);
+        let ring = (-60..=60).flat_map(|dz| (-60..=60).map(move |dx| (dx, dz))).filter(|&(dx, dz)| dx * dx + dz * dz > 25);
+        assert_eq!(f[low as usize], -1.0, "the deepest bowl");
+        assert!(ring.map(|(dx, dz)| f[((lz + dz).rem_euclid(n) * n + (lx + dx).rem_euclid(n)) as usize]).fold(f32::MIN, f32::max) > 0.1, "its raised rim");
+        assert!(f.iter().all(|v| (-1.0..=1.0).contains(v)));
+    }
+
+    #[test]
     fn disp_tiles_seamlessly() {
         let t = generate(7);
-        let d = |x, y| t.disp(x, y) as i32;
+        let d = |x, y| t.disp(x, y) as i8 as i32;
         assert!((d(255, 10) - d(0, 10)).abs() < 40, "wraps without a seam");
     }
 }

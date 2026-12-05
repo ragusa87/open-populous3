@@ -520,7 +520,14 @@ snow, pale blue-grey rock, sun-bleached sandy rock, weathered rock), real themes
 a wet shore rather than water (found on `sandbox_spells`' site: height 64, blend 0, altitude 139). The vein pattern
 seen there came from `disp_noise` centring on the unsigned midpoint 128, which is the signed range's extreme once read
 as `i8`; it is now centred on signed zero with its own `DISP_AMPLITUDE` (0.35), and the water noise is a separate
-unsigned `water_noise`. `ground.wesl`'s shared formula stays exe-faithful: no clamp there. `synthetic_cliff`'s shape
+unsigned `water_noise`. Correction: `disp` is no longer that smooth noise but a cratered surface like the moon's
+(`crater_disp`/`crater_field`, ours, drawn from scratch: 420 small, 70 medium and 8 large craters, each a bowl
+with a raised rim, over a fine grain, wrapping). The smooth noise gave the brightness detail (`(below - here) / 4`
+columns) at most one column, invisible: the field read both as the row jitter and as that detail can only swing
+far where a downward row shift is harmless. So the bowls read positive, up to the full signed range, and only the
+rims go negative, never past `-DISP_AMPLITUDE`: the detail reaches about 14 columns, and flat shore land still dips
+no further than before. Trade-off: a deep bowl lifts flat land's row by up to 40, so a sand cell near the grass
+band shows a ring of grass there. `ground.wesl`'s shared formula stays exe-faithful: no clamp there. `synthetic_cliff`'s shape
 (the `blend` axis) never got a pass.
 
 ## Next
