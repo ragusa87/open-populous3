@@ -298,8 +298,9 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   in both modes, as the original draws shapes.
 - A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a row of circles in its
   owner's colour, one per place (`BuildingKind::capacity`: 3 / 4 / 5), filled for each person inside, only outlined
-  otherwise; all outlined on another tribe's. Correction: this replaces our earlier guess that huts used the panel
-  sprites 134 / 138 / 143 plus one per occupant (read from the sprite numbers, never traced).
+  otherwise; all outlined on another tribe's. The original picks panel sprites 134 / 138 / 143 plus the occupants
+  (pop3-rev-analysis.md "What the globe shows"), flat drawings of the same thing; we draw ours even with an
+  install [ours], so the hut reads the same in both modes.
 - `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
   0.45 [guess], one mesh over the terrain on `PLANET_LAYER`.
 - Not yet (docs/todo/ui.md): the globe and its transition, the towers' discs (needs the occupants' detection radius
