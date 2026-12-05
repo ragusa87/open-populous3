@@ -211,10 +211,34 @@ pub fn building(look: Look, rgb: [u8; 3]) -> Pixels {
     p
 }
 
+/// A vehicle without its original icon: a pale disc in a ring of its owner's colour, outlined, its boat or balloon
+/// in the middle.
+pub fn vehicle(look: Look, rgb: [u8; 3]) -> Pixels {
+    let inner = stand_in(if look == Look::Balloon { StandIn::Balloon } else { StandIn::Boat }, rgb);
+    let n = inner.w.max(inner.h) + 5;
+    let mut p = Pixels::new(n, n);
+    let (c, r) = (n as f32 / 2.0, n as f32 / 2.0);
+    for y in 0..n as i32 {
+        for x in 0..n as i32 {
+            let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
+            if d <= r - 2.0 {
+                p.set(x, y, PARCHMENT, 255);
+            } else if d <= r - 1.0 {
+                p.set(x, y, rgb, 255);
+            } else if d <= r {
+                p.set(x, y, OUTLINE, 255);
+            }
+        }
+    }
+    p.stamp(&inner, ((n - inner.w) / 2) as i32, ((n - inner.h) / 2) as i32);
+    p
+}
+
 /// Our stand-in for an icon, without the original sprites, in its owner's colour `rgb`.
 pub fn stand_in(kind: StandIn, rgb: [u8; 3]) -> Pixels {
     match kind {
         StandIn::Building(look) => building(look, rgb),
+        StandIn::Vehicle(look) => vehicle(look, rgb),
         StandIn::Boat => Pixels::shape(13, 7, rgb, 255, |x, y| y >= 2.5 && (x - 6.5).abs() <= 5.5 - (y - 2.5)),
         StandIn::Balloon => Pixels::shape(9, 12, rgb, 255, |x, y| (x - 4.5).powi(2) + (y - 4.0).powi(2) <= 9.0 || (y >= 9.0 && (x - 4.5).abs() <= 1.0)),
         StandIn::Head(HeadLook::Totem) => Pixels::shape(7, 11, STONE, 255, |x, y| (x - 3.5).abs() <= 1.0 && y >= 4.0 || (x - 3.5).powi(2) + (y - 3.0).powi(2) <= 3.0),
@@ -301,6 +325,17 @@ mod tests {
                 assert_ne!(a, b);
             }
         }
+    }
+
+    #[test]
+    fn a_vehicle_is_a_round_badge() {
+        let rgb = [0, 200, 0];
+        let boat = vehicle(Look::Boat, rgb);
+        let balloon = vehicle(Look::Balloon, rgb);
+        assert_ne!(boat, balloon);
+        assert!(!boat.drawn(0, 0), "round");
+        assert_eq!(boat.w, boat.h);
+        assert!(count(&boat, PARCHMENT) > 0 && count(&boat, rgb) > 0);
     }
 
     #[test]

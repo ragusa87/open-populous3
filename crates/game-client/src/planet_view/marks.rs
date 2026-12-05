@@ -30,6 +30,8 @@ pub enum Shape {
 pub enum StandIn {
     /// A building: a frame in its owner's colour round what it is for.
     Building(Look),
+    /// A vehicle (`Look::Boat` or `Look::Balloon`): a round badge in its owner's colour round its picture.
+    Vehicle(Look),
     Boat,
     Balloon,
     /// A prayer head, by its icon's look.
@@ -220,7 +222,7 @@ pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
     }
     for (_, v) in map.vehicles.iter() {
         if !hidden(v.owner, (v.x, v.z)) {
-            let stand_in = if v.kind == VehicleKind::Boat { StandIn::Boat } else { StandIn::Balloon };
+            let stand_in = StandIn::Vehicle(if v.kind == VehicleKind::Boat { Look::Boat } else { Look::Balloon });
             out.push(Mark { at: cells((v.x, v.z)), kind: MarkKind::Icon { sprite: vehicle_icon(v.kind, v.owner), owner: v.owner, stand_in } });
         }
     }
