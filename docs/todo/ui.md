@@ -51,11 +51,12 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   back (ours: the point under the pointer), its sound 0xDE, right click opens the planet view, not clickable while
   the planet view is open; the original's per-pixel base image (ours: one colour per cell); a minimap window on our
   own (`--no-original`) panel.
-- [ ] Planet view marks over our aerial zoom-out (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and
-  planet view" "What the globe shows"): instead of the 3D models, person shapes by type in tribe colours, building
-  footprints and icons (hut occupants, tower garrison), boats/balloons, trees, pillars and totems as icons, the
-  blinking fight swords (hfx 59), the player's towers' discs, fog and spy-tower hiding rules. Needs CC0 shapes and
-  icons for `--no-original` (assets.md).
+- [ ] Planet view leftovers over the marks (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and planet
+  view" "What the globe shows"): the player's towers' discs at their detection radius (alpha about 0.16) with the
+  slot-0 occupant's attack reach outlined, and enemy towers' 2-cell disc once explored (needs `<P>_DT_RADIUS` and the
+  height bonus, constants.md); another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
+  carrying a spy; the pulsing spell range round the shaman; the plan being placed (blinking grey where it cannot go);
+  effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
 - [ ] Planet view globe: the north-up stereographic globe, spin and its stop, starfield, the 0.75 s transition and
   Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
 

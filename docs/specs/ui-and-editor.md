@@ -274,11 +274,32 @@ available (a locked link opens the "not discovered yet" page); opens on the thin
 (the panel's "?" mode at the widget's help id, 1046-1056); pauses single-player. With `--no-original` it needs our
 own texts (language.md "Our texts"). Ours: nothing.
 
-## Planet view (aerial zoom-out today)
+## Planet view (marks over our aerial zoom-out)
 Names: the **planet view** is the in-level view of the whole world (Enter; the original's "world view", what the
 scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: the between-level level picker
-("Main menu"). Ours today is a proof of concept: Enter zooms the ordinary 3D camera out (`CameraRig::aerial`, `AERIAL=1`
-for `just shot`), drawing the world as usual. The original (pop3-rev-analysis.md "Minimap and planet view"): Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell
+("Main menu"). Ours (`planet_view/`): Enter zooms the camera out over the same curved terrain (`CameraRig::aerial`, `AERIAL=1` for
+`just shot`) - not the original's globe yet - and draws every thing as its mark instead of its 3D model:
+- The game camera then sees only `planet_view::PLANET_LAYER`: the terrain, the sky and the light are on it, every
+  other 3D thing stays on layer 0 and disappears (`planet_view::camera_layers`), with no change to each view.
+- `planet_view::marks::marks` lists the marks (pure, tested), `planet_view::draw` puts each on the overlay camera as
+  an image node where the game camera sees its ground point, at the original's pixel size scaled from 480 lines:
+  person shapes by kind in tribe colour with a near-black outline (`shapes::person`; the player's ghosts half
+  transparent; people inside a building not drawn), finished buildings' icons (huts with their occupants on the
+  player's own, a drum tower by its last occupant [ours: the last one found inside]), camp fires, boats and
+  balloons, trees and wood piles as a green triangle over a black one, each standing pillar of a reincarnation site,
+  prayer heads, and each fight's swords bottom-centred on its middle person, blinking 4 turns on, 4 off, through
+  fog. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on.
+- The icons are the original panel sprites with an install (`IconImages::sprite`, the numbers in
+  `planet_view::marks`); ours otherwise (`shapes::stand_in`: a tribe-coloured house outline, a hull, a balloon, a
+  stone, a flame, crossed swords). The shapes, tree and pillar are ours in both modes, as the original draws shapes.
+  Hut icons: the sizes' bases 134 / 138 / 143 plus one per occupant [guess from the numbering].
+- `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
+  0.45 [guess], one mesh over the terrain on `PLANET_LAYER`.
+- Not yet (docs/todo/ui.md): the globe and its transition, the towers' discs (needs the occupants' detection radius
+  from `constant.dat`), spy-tower and spy-vehicle hiding, the spell range outline, the plan being placed, sizes
+  shrinking towards the rim.
+
+The original (pop3-rev-analysis.md "Minimap and planet view"): Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell
 hemisphere by inverse stereographic projection, always north-up, smooth, lit from the upper right, over a fixed
 starfield. Nothing is drawn as its 3D model: every thing is a dedicated mark, person shapes by type, building icons by kind and tower garrison
 (sprites.md, hfx 115-150), translucent footprints, boats and balloons by tribe, trees as triangles, fight swords; the
