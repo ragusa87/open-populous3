@@ -296,8 +296,9 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   a book (vault), bars (prison), a house otherwise; a hull, a balloon, a flame, crossed swords; the prayer heads by
   the icon they use: a stone totem, a stone head with a face, a wooden pole). The shapes, tree and pillar are ours
   in both modes, as the original draws shapes.
-- A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a row of circles in its
-  owner's colour, one per place (`BuildingKind::capacity`: 3 / 4 / 5), filled for each person inside, only outlined
+- A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a circle in its owner's
+  colour per place (`BuildingKind::capacity`: 3 / 4 / 5), set as a die's pips on a 3 x 3 grid (`shapes::pips`: 3 a
+  diagonal, 4 the corners, 5 the corners and the middle) [ours], filled for each person inside, only outlined
   otherwise; all outlined on another tribe's. The original picks panel sprites 134 / 138 / 143 plus the occupants
   (pop3-rev-analysis.md "What the globe shows"), flat drawings of the same thing; we draw ours even with an
   install [ours], so the hut reads the same in both modes.

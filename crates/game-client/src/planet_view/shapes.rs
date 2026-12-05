@@ -128,21 +128,35 @@ pub fn swords() -> Pixels {
     p
 }
 
-/// A hut: a row of `places` circles in its owner's colour, the first `inside` filled, the others only outlined.
+/// Where a hut's places sit on a 3 x 3 grid (column, row), as the pips of a die, the first ones filled first.
+pub fn pips(places: u8) -> &'static [(usize, usize)] {
+    match places {
+        0 | 1 => &[(1, 1)],
+        2 => &[(0, 0), (2, 2)],
+        3 => &[(0, 0), (1, 1), (2, 2)],
+        4 => &[(0, 0), (2, 0), (0, 2), (2, 2)],
+        5 => &[(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)],
+        _ => &[(0, 0), (2, 0), (0, 1), (2, 1), (0, 2), (2, 2)],
+    }
+}
+
+/// A hut: its places as a die's pips (`pips`) in its owner's colour, the first `inside` filled, the others only
+/// outlined.
 pub fn hut(places: u8, inside: u8, rgb: [u8; 3]) -> Pixels {
-    let n = places.max(1) as usize;
-    let mut p = Pixels::new(n * PLACE + (n - 1) * PLACE_GAP + 2, PLACE + 2);
+    let side = 3 * PLACE + 2 * PLACE_GAP + 2;
+    let mut p = Pixels::new(side, side);
     let r = PLACE as f32 / 2.0;
-    for i in 0..n {
-        let cx = 1.0 + (i * (PLACE + PLACE_GAP)) as f32 + r;
-        for y in 0..p.h as i32 {
-            for x in 0..p.w as i32 {
-                let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - (1.0 + r)).powi(2)).sqrt();
+    for (i, &(col, row)) in pips(places).iter().enumerate() {
+        let centre = |n: usize| 1.0 + (n * (PLACE + PLACE_GAP)) as f32 + r;
+        let (cx, cy) = (centre(col), centre(row));
+        for y in 0..side as i32 {
+            for x in 0..side as i32 {
+                let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
                 if d <= r - 1.0 && i < inside as usize {
                     p.set(x, y, rgb, 255);
                 } else if d <= r && d > r - 1.0 {
                     p.set(x, y, rgb, 255);
-                } else if d <= r + 1.0 && d > r {
+                } else if d <= r + 1.0 && d > r && !p.drawn(x as usize, y as usize) {
                     p.set(x, y, OUTLINE, 255);
                 }
             }
@@ -259,15 +273,17 @@ mod tests {
     }
 
     #[test]
-    fn a_hut_has_a_circle_per_place_filled_for_those_inside() {
+    fn a_hut_s_places_are_a_die_s_pips_filled_for_those_inside() {
         let rgb = [0, 0, 250];
+        assert!((1..=6).all(|n| pips(n).len() == n as usize));
         let p = hut(4, 1, rgb);
-        assert_eq!((p.w, p.h), (4 * 5 + 3 + 2, 7));
-        let centre = |i: usize| (1 + i * 6 + 2, 3);
+        assert_eq!((p.w, p.h), (19, 19));
+        let centre = |(c, r): (usize, usize)| (1 + c * 6 + 2, 1 + r * 6 + 2);
         let is = |(x, y): (usize, usize)| p.drawn(x, y) && p.px[(y * p.w + x) * 4 + 2] == 250;
-        assert!(is(centre(0)), "the first place is taken");
-        assert!(!is(centre(1)) && !is(centre(3)), "the others only outlined");
-        assert!(is((centre(1).0, 1)), "their border");
+        assert!(is(centre((0, 0))), "the first place is taken");
+        assert!(!is(centre((2, 0))) && !is(centre((2, 2))), "the others only outlined");
+        assert!(is((centre((2, 0)).0, 1)), "their border");
+        assert!(!p.drawn(centre((1, 1)).0, centre((1, 1)).1), "4: no middle pip");
         assert!(count(&hut(3, 3, rgb), rgb) > count(&hut(3, 0, rgb), rgb));
     }
 
