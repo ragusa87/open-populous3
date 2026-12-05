@@ -25,6 +25,10 @@ const ALPHA: f32 = 0.3;
 const LIFT: f32 = 0.03;
 /// A tower disc's opacity (pop3-rev-analysis.md "What the globe shows": about 0.16, a static 48/255).
 const DISC_ALPHA: f32 = 48.0 / 255.0;
+/// The disc's edge, so the sight's reach reads at a glance over the faint fill: its opacity and width (cells)
+/// [ours: the original's outline is at the occupant's attack reach, not traced for the sight's edge].
+const EDGE_ALPHA: f32 = 0.7;
+const EDGE_WIDTH: f32 = 0.2;
 /// A tower's height bonus over its occupant's radius, cells [guess: the original adds a small one from the
 /// building's height, its value not traced].
 const HEIGHT_BONUS: f32 = 0.0;
@@ -110,6 +114,20 @@ fn draw(
                 let (a, b, c, d) = (v(ring, seg), v(ring, seg + 1), v(ring + 1, seg + 1), v(ring + 1, seg));
                 idx.extend([a, d, c, a, c, b]);
             }
+        }
+        let edge = Color::srgba_u8(r, g, b, 255).with_alpha(EDGE_ALPHA).to_linear().to_f32_array();
+        let rim = |d: f32, seg: usize| {
+            let a = std::f32::consts::TAU * seg as f32 / DISC_SEGMENTS as f32;
+            (ground_point(&map.0.terrain, rig.focus, &params.0, Vec2::new(cx + d * a.cos(), cz + d * a.sin())) + Vec3::Y * LIFT * 3.0).to_array()
+        };
+        let first = pos.len() as u32;
+        for seg in 0..DISC_SEGMENTS {
+            pos.extend([rim(radius - EDGE_WIDTH, seg), rim(radius, seg)]);
+            colours.extend([edge, edge]);
+        }
+        let e = |seg: usize, outer: u32| first + 2 * (seg % DISC_SEGMENTS) as u32 + outer;
+        for seg in 0..DISC_SEGMENTS {
+            idx.extend([e(seg, 0), e(seg, 1), e(seg + 1, 1), e(seg, 0), e(seg + 1, 1), e(seg + 1, 0)]);
         }
     }
     let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())

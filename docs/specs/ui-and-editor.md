@@ -318,8 +318,9 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   0.3 [guess: a light tint under the white icons], one mesh over the terrain on `PLANET_LAYER`; in the same mesh, each of the player's finished drum
   towers with someone inside gets a disc of its tribe's colour at alpha 48/255 (`footprints::tower_discs`), its
   radius the first occupant's detection radius (`Balance::detection`, `<TYPE>_DT_RADIUS`: brave 4, warrior 7,
-  preacher 5, spy 5, firewarrior 8, shaman 3 cells) plus a height bonus [guess: 0, the original's not traced]. An
-  empty tower has no disc.
+  preacher 5, spy 5, firewarrior 8, shaman 3 cells) plus a height bonus [guess: 0, the original's not traced], with
+  a thin edge at that radius at alpha 0.7 so the sight's reach reads at a glance [ours: the original's traced
+  outline is at the occupant's attack reach]. An empty tower has no disc.
 - The marks are projected through the game camera's `Transform` of this frame (a root entity, set by `apply_rig`
   in `Update`), not its `GlobalTransform`, which is last frame's at that point: the marks trailed the ground by a
   frame, off their footprints, while the camera moved.
