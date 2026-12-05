@@ -284,17 +284,22 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
 - `planet_view::marks::marks` lists the marks (pure, tested), `planet_view::draw` puts each on the overlay camera as
   an image node where the game camera sees its ground point, at the original's pixel size scaled from 480 lines:
   person shapes by kind in tribe colour with a near-black outline (`shapes::person`; the player's ghosts half
-  transparent; people inside a building not drawn), finished buildings' icons (huts with their occupants on the
-  player's own, a drum tower by its last occupant [ours: the last one found inside]), camp fires, boats and
+  transparent; people inside a building not drawn), finished buildings' icons (a drum tower by its last occupant [ours: the last one
+  found inside]), huts as a 2D drawing in both modes (see below), camp fires, boats and
   balloons, trees and wood piles as a green triangle over a black one, each standing pillar of a reincarnation site,
   prayer heads, and each fight's swords bottom-centred on its middle person, blinking 4 turns on, 4 off, through
   fog. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on.
 - The icons are the original panel sprites with an install (`IconImages::sprite`, the numbers in
-  `planet_view::marks`); ours otherwise (`shapes::stand_in`: a tribe-coloured house outline, a hull, a balloon, a
-  flame, crossed swords; a hut as a row of circles in its owner's colour, one per place (`BuildingKind::capacity`:
-  3 / 4 / 5), filled for each person inside, only outlined otherwise, all outlined on another tribe's; the prayer
-  heads by the icon they use: a stone totem, a stone head with a face, a wooden pole). The shapes, tree and pillar are ours in both modes, as the original draws shapes.
-  Hut icons: the sizes' bases 134 / 138 / 143 plus one per occupant [guess from the numbering].
+  `planet_view::marks`); ours otherwise (`shapes::stand_in`: a building as a pale square in a frame of its
+  owner's colour round what it is for, `marks::look`: the shape of the person it trains (temple, spy, warrior and
+  firewarrior training), a drum tower's last occupant's shape or empty, a hull (boat hut), a balloon (airship hut),
+  a book (vault), bars (prison), a house otherwise; a hull, a balloon, a flame, crossed swords; the prayer heads by
+  the icon they use: a stone totem, a stone head with a face, a wooden pole). The shapes, tree and pillar are ours
+  in both modes, as the original draws shapes.
+- A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a row of circles in its
+  owner's colour, one per place (`BuildingKind::capacity`: 3 / 4 / 5), filled for each person inside, only outlined
+  otherwise; all outlined on another tribe's. Correction: this replaces our earlier guess that huts used the panel
+  sprites 134 / 138 / 143 plus one per occupant (read from the sprite numbers, never traced).
 - `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
   0.45 [guess], one mesh over the terrain on `PLANET_LAYER`.
 - Not yet (docs/todo/ui.md): the globe and its transition, the towers' discs (needs the occupants' detection radius

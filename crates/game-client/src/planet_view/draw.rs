@@ -3,6 +3,8 @@
 //! screen. A pool of nodes reused by index; all hidden outside the planet view.
 
 use super::marks::{marks, Mark, MarkKind, Shape, StandIn, SWORDS_SPRITE};
+#[cfg(test)]
+use super::marks::Look;
 use super::shapes::{self, Pixels};
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera, OverlayCamera};
 use crate::grounded::{render_pos, Grounded};
@@ -27,6 +29,7 @@ enum Picture {
     Person(Shape, Owner, bool),
     Sprite(usize),
     StandIn(StandIn, Owner),
+    Hut(Owner, u8, u8),
     Tree,
     Pillar(TribeId),
     Swords,
@@ -41,6 +44,7 @@ fn picture(kind: MarkKind, mut original: impl FnMut(usize) -> bool) -> Picture {
     match kind {
         MarkKind::Person { shape, owner, translucent } => Picture::Person(shape, owner, translucent),
         MarkKind::Icon { sprite, owner, stand_in } => if original(sprite) { Picture::Sprite(sprite) } else { Picture::StandIn(stand_in, owner) },
+        MarkKind::Hut { owner, places, inside } => Picture::Hut(owner, places, inside),
         MarkKind::Tree => Picture::Tree,
         MarkKind::Pillar(t) => Picture::Pillar(t),
         MarkKind::Fight => if original(SWORDS_SPRITE) { Picture::Sprite(SWORDS_SPRITE) } else { Picture::Swords },
@@ -51,7 +55,7 @@ fn picture(kind: MarkKind, mut original: impl FnMut(usize) -> bool) -> Picture {
 fn layer(kind: MarkKind) -> i32 {
     match kind {
         MarkKind::Tree => 0,
-        MarkKind::Pillar(_) | MarkKind::Icon { .. } => 1,
+        MarkKind::Pillar(_) | MarkKind::Icon { .. } | MarkKind::Hut { .. } => 1,
         MarkKind::Person { .. } => 2,
         MarkKind::Fight => 3,
     }
@@ -110,6 +114,7 @@ fn draw(
                             Picture::Person(shape, owner, t) => made(shapes::person(shape, rgb(owner), t), &mut images),
                             Picture::Sprite(i) => icons.sprite(i, &mut images).expect("checked loaded"),
                             Picture::StandIn(kind, owner) => made(shapes::stand_in(kind, rgb(owner)), &mut images),
+                            Picture::Hut(owner, places, inside) => made(shapes::hut(places, inside, rgb(owner)), &mut images),
                             Picture::Tree => made(shapes::tree(), &mut images),
                             Picture::Pillar(t) => made(shapes::pillar(tribe_rgb(t as u8)), &mut images),
                             Picture::Swords => made(shapes::swords(), &mut images),
@@ -168,9 +173,11 @@ mod tests {
 
     #[test]
     fn icons_fall_back_to_ours_without_the_sprites() {
-        let icon = MarkKind::Icon { sprite: 121, owner: Owner::Tribe(TribeId::Red), stand_in: StandIn::Building };
+        let icon = MarkKind::Icon { sprite: 121, owner: Owner::Tribe(TribeId::Red), stand_in: StandIn::Building(Look::Vault) };
         assert_eq!(picture(icon, |_| true), Picture::Sprite(121));
-        assert_eq!(picture(icon, |_| false), Picture::StandIn(StandIn::Building, Owner::Tribe(TribeId::Red)));
+        assert_eq!(picture(icon, |_| false), Picture::StandIn(StandIn::Building(Look::Vault), Owner::Tribe(TribeId::Red)));
         assert_eq!(picture(MarkKind::Fight, |_| false), Picture::Swords);
+        let hut = MarkKind::Hut { owner: Owner::Tribe(TribeId::Blue), places: 4, inside: 2 };
+        assert_eq!(picture(hut, |_| true), Picture::Hut(Owner::Tribe(TribeId::Blue), 4, 2), "drawn in both modes");
     }
 }

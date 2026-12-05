@@ -2,7 +2,7 @@
 //! the original draws these as shapes too, pop3-rev-analysis.md "Minimap and planet view" "What the globe shows"),
 //! and our stand-ins for the icons the original takes from its panel sprites, for `--no-original` (assets.md).
 
-use super::marks::{HeadLook, Shape, StandIn};
+use super::marks::{HeadLook, Look, Shape, StandIn};
 
 /// A picture: width, height and RGBA rows, top first.
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +20,8 @@ const SWORD: [u8; 3] = [220, 220, 210];
 const FIRE: [u8; 3] = [250, 150, 40];
 const STONE: [u8; 3] = [170, 165, 150];
 const POLE: [u8; 3] = [150, 100, 55];
+/// Inside a building's frame.
+const PARCHMENT: [u8; 3] = [225, 210, 175];
 /// A hut place's circle: this many pixels across, this many apart.
 const PLACE: usize = 5;
 const PLACE_GAP: usize = 1;
@@ -149,13 +151,58 @@ pub fn hut(places: u8, inside: u8, rgb: [u8; 3]) -> Pixels {
     p
 }
 
+impl Pixels {
+    /// Draws `top` over this picture, its top-left corner at (x, y), where `top` is drawn.
+    fn stamp(&mut self, top: &Pixels, x: i32, y: i32) {
+        for ty in 0..top.h {
+            for tx in 0..top.w {
+                let i = (ty * top.w + tx) * 4;
+                if top.px[i + 3] > 0 {
+                    self.set(x + tx as i32, y + ty as i32, [top.px[i], top.px[i + 1], top.px[i + 2]], top.px[i + 3]);
+                }
+            }
+        }
+    }
+}
+
+/// A building without its original icon: a pale square in a frame of its owner's colour, outlined, with what it is
+/// for in the middle (`Look`).
+pub fn building(look: Look, rgb: [u8; 3]) -> Pixels {
+    let inner = match look {
+        Look::Person(shape) => Some(person(shape, rgb, false)),
+        Look::Empty => None,
+        Look::Boat => Some(stand_in(StandIn::Boat, rgb)),
+        Look::Balloon => Some(stand_in(StandIn::Balloon, rgb)),
+        // An open book.
+        Look::Vault => Some(Pixels::shape(11, 9, [250, 245, 230], 255, |x, y| (x - 5.5).abs() >= 0.6 && (x - 5.5).abs() <= 4.5 && y >= 1.5 + (x - 5.5).abs() / 4.0)),
+        // Bars.
+        Look::Prison => Some(Pixels::shape(9, 9, OUTLINE, 255, |x, _| (x as i32) % 2 == 1)),
+        Look::House => Some(Pixels::shape(9, 9, rgb, 255, |x, y| y >= 4.0 || (x - 4.5).abs() <= y - 0.5)),
+    };
+    let (iw, ih) = inner.as_ref().map_or((9, 9), |p| (p.w.max(9), p.h.max(9)));
+    let (w, h) = (iw + 4, ih + 4);
+    let mut p = Pixels::new(w, h);
+    for y in 0..h as i32 {
+        for x in 0..w as i32 {
+            let ring = x.min(y).min(w as i32 - 1 - x).min(h as i32 - 1 - y);
+            p.set(x, y, if ring == 0 { OUTLINE } else { rgb }, 255);
+            if ring >= 2 {
+                p.set(x, y, PARCHMENT, 255);
+            }
+        }
+    }
+    if let Some(i) = inner {
+        p.stamp(&i, ((w - i.w) / 2) as i32, ((h - i.h) / 2) as i32);
+    }
+    p
+}
+
 /// Our stand-in for an icon, without the original sprites, in its owner's colour `rgb`.
 pub fn stand_in(kind: StandIn, rgb: [u8; 3]) -> Pixels {
     match kind {
-        StandIn::Building => Pixels::shape(11, 11, rgb, 255, |x, y| !((3.0..8.0).contains(&x) && (3.0..8.0).contains(&y)) || (y > 6.0 && (x - 5.5).abs() < 1.0)),
+        StandIn::Building(look) => building(look, rgb),
         StandIn::Boat => Pixels::shape(13, 7, rgb, 255, |x, y| y >= 2.5 && (x - 6.5).abs() <= 5.5 - (y - 2.5)),
         StandIn::Balloon => Pixels::shape(9, 12, rgb, 255, |x, y| (x - 4.5).powi(2) + (y - 4.0).powi(2) <= 9.0 || (y >= 9.0 && (x - 4.5).abs() <= 1.0)),
-        StandIn::Hut { places, inside } => hut(places, inside, rgb),
         StandIn::Head(HeadLook::Totem) => Pixels::shape(7, 11, STONE, 255, |x, y| (x - 3.5).abs() <= 1.0 && y >= 4.0 || (x - 3.5).powi(2) + (y - 3.0).powi(2) <= 3.0),
         StandIn::Head(HeadLook::StoneHead) => {
             let mut p = Pixels::shape(9, 11, STONE, 255, |x, y| (x - 4.5).powi(2) / 9.0 + (y - 5.0).powi(2) / 16.0 <= 1.0);
@@ -222,6 +269,22 @@ mod tests {
         assert!(!is(centre(1)) && !is(centre(3)), "the others only outlined");
         assert!(is((centre(1).0, 1)), "their border");
         assert!(count(&hut(3, 3, rgb), rgb) > count(&hut(3, 0, rgb), rgb));
+    }
+
+    #[test]
+    fn a_building_frames_what_it_is_for() {
+        let rgb = [200, 0, 0];
+        let temple = building(Look::Person(Shape::Plus), rgb);
+        assert_eq!((temple.w, temple.h), (13, 13));
+        assert_eq!(&temple.px[0..3], &OUTLINE, "outlined");
+        assert_eq!(&temple.px[(13 + 1) * 4..(13 + 1) * 4 + 3], &rgb, "its owner's frame");
+        let looks = [Look::Person(Shape::Plus), Look::Person(Shape::Diamond), Look::Empty, Look::Boat, Look::Balloon, Look::Vault, Look::Prison, Look::House];
+        let all: Vec<Pixels> = looks.iter().map(|&l| building(l, rgb)).collect();
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
     }
 
     #[test]

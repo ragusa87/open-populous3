@@ -28,14 +28,44 @@ pub enum Shape {
 /// What draws an icon without the original sprites (`shapes::stand_in`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StandIn {
-    Building,
-    /// A hut: one circle per place, filled for each person inside.
-    Hut { places: u8, inside: u8 },
+    /// A building: a frame in its owner's colour round what it is for.
+    Building(Look),
     Boat,
     Balloon,
     /// A prayer head, by its icon's look.
     Head(HeadLook),
     Campfire,
+}
+
+/// What a building's stand-in shows inside its frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Look {
+    /// The person it trains, or a drum tower's last occupant: that person's shape.
+    Person(Shape),
+    /// An empty drum tower.
+    Empty,
+    Boat,
+    Balloon,
+    Vault,
+    Prison,
+    /// Anything else: a house.
+    House,
+}
+
+/// A finished building's look, `last` a drum tower's last occupant (huts aside: `MarkKind::Hut`).
+pub fn look(kind: BuildingKind, last: Option<UnitKind>) -> Look {
+    match kind {
+        BuildingKind::DrumTower => last.map_or(Look::Empty, |k| Look::Person(shape(k))),
+        BuildingKind::Temple => Look::Person(Shape::Plus),
+        BuildingKind::SpyTraining => Look::Person(Shape::Triangle),
+        BuildingKind::WarriorTraining => Look::Person(Shape::Diamond),
+        BuildingKind::FirewarriorTraining => Look::Person(Shape::Square),
+        BuildingKind::BoatHut => Look::Boat,
+        BuildingKind::AirshipHut => Look::Balloon,
+        BuildingKind::Vault => Look::Vault,
+        BuildingKind::Prison => Look::Prison,
+        _ => Look::House,
+    }
 }
 
 /// The three looks of the prayer heads' icons (`head_icon`).
@@ -64,6 +94,8 @@ pub enum MarkKind {
     Person { shape: Shape, owner: Owner, translucent: bool },
     /// An original panel sprite (`hfx0-0.dat`), `stand_in` without it.
     Icon { sprite: usize, owner: Owner, stand_in: StandIn },
+    /// A hut, drawn in both modes: one circle per place in its owner's colour, filled for each person inside.
+    Hut { owner: Owner, places: u8, inside: u8 },
     /// Trees and wood piles: a green triangle over a black one.
     Tree,
     /// A reincarnation site pillar: a grey disc with two rings of its tribe's colour.
@@ -95,18 +127,6 @@ pub fn shape(kind: UnitKind) -> Shape {
         UnitKind::Spy => Shape::Triangle,
         UnitKind::Firewarrior => Shape::Square,
     }
-}
-
-/// A hut's icon: its size's empty icon (small 134, medium 138, large 143) plus one per occupant, the size's last
-/// icon when full. [guess: the three bases are the three hut sizes, each followed by its "n inside" icons up to the
-/// next base; read from the sprite numbers, not traced.]
-pub fn hut_icon(size: u8, occupants: usize) -> usize {
-    let (base, next) = match size {
-        0 | 1 => (134, 138),
-        2 => (138, 143),
-        _ => (143, 149),
-    };
-    base + occupants.min(next - base - 1)
 }
 
 /// A drum tower's icon: empty 120, else by who holds its last garrison slot.
@@ -178,17 +198,20 @@ pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
             continue;
         }
         let inside = || map.units.iter().filter(|u| u.inside.as_ref().is_some_and(|i| i.building == b.id));
-        let (sprite, stand_in) = match b.kind {
-            BuildingKind::Hut { size } => {
+        let kind = match b.kind {
+            BuildingKind::Hut { .. } => {
                 let shown = if b.owner == Owner::Tribe(player) { inside().count() } else { 0 };
                 let places = b.kind.capacity();
-                (hut_icon(size, shown), StandIn::Hut { places, inside: shown.min(places as usize) as u8 })
+                MarkKind::Hut { owner: b.owner, places, inside: shown.min(places as usize) as u8 }
             }
-            BuildingKind::DrumTower => (tower_icon(inside().last().map(|u| u.kind)), StandIn::Building),
             BuildingKind::WallPiece | BuildingKind::Gate => continue,
-            kind => (building_icon(kind), StandIn::Building),
+            BuildingKind::DrumTower => {
+                let last = inside().last().map(|u| u.kind);
+                MarkKind::Icon { sprite: tower_icon(last), owner: b.owner, stand_in: StandIn::Building(look(b.kind, last)) }
+            }
+            kind => MarkKind::Icon { sprite: building_icon(kind), owner: b.owner, stand_in: StandIn::Building(look(kind, None)) },
         };
-        out.push(Mark { at: cells(b.centre()), kind: MarkKind::Icon { sprite, owner: b.owner, stand_in } });
+        out.push(Mark { at: cells(b.centre()), kind });
     }
     for c in &map.campfires {
         if !hidden(c.owner, (c.x, c.z)) {
@@ -273,12 +296,12 @@ mod tests {
     }
 
     #[test]
-    fn a_hut_shows_its_occupants_up_to_its_size() {
-        assert_eq!(hut_icon(1, 0), 134);
-        assert_eq!(hut_icon(1, 2), 136);
-        assert_eq!(hut_icon(1, 9), 137, "full");
-        assert_eq!(hut_icon(2, 0), 138);
-        assert_eq!(hut_icon(3, 5), 148);
+    fn a_building_shows_what_it_is_for() {
+        assert_eq!(look(BuildingKind::Temple, None), Look::Person(Shape::Plus));
+        assert_eq!(look(BuildingKind::AirshipHut, None), Look::Balloon);
+        assert_eq!(look(BuildingKind::DrumTower, None), Look::Empty);
+        assert_eq!(look(BuildingKind::DrumTower, Some(UnitKind::Spy)), Look::Person(Shape::Triangle));
+        assert_eq!(look(BuildingKind::GuardPost, None), Look::House);
     }
 
     #[test]
@@ -303,11 +326,11 @@ mod tests {
             let u = unit_at(&mut map, UnitKind::Brave, owner, (20, 20));
             map.units.iter_mut().find(|x| x.id == u).unwrap().inside = Some(game_core::unit::Inside { building: id, door: (0, 0) });
         }
-        let icons: Vec<usize> = marks(&map, TribeId::Blue, 0).iter().filter_map(|m| match m.kind {
-            MarkKind::Icon { sprite, .. } => Some(sprite),
+        let huts: Vec<(u8, u8)> = marks(&map, TribeId::Blue, 0).iter().filter_map(|m| match m.kind {
+            MarkKind::Hut { places, inside, .. } => Some((places, inside)),
             _ => None,
         }).collect();
-        assert_eq!(icons, vec![135, 134]);
+        assert_eq!(huts, vec![(3, 1), (3, 0)]);
     }
 
     #[test]
