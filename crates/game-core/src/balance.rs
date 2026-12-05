@@ -87,6 +87,42 @@ pub struct Income {
     pub shaman: u32,
 }
 
+/// A drum tower's detection radius by its occupant's kind, in cells (`<TYPE>_DT_RADIUS`, constants.md "Units";
+/// pop3-rev-analysis.md "Watchtower sentry scan and alarm": defaults 4 / 7 / 5 / 5 / 8 / 3 for brave, warrior,
+/// preacher, spy, firewarrior, shaman, the real numbers as a range has no economy to protect). Read by the
+/// planet view's tower discs so far; the sentry scan itself is not ours yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Detection {
+    pub brave: u8,
+    pub warrior: u8,
+    pub preacher: u8,
+    pub spy: u8,
+    pub firewarrior: u8,
+    pub shaman: u8,
+}
+
+impl Detection {
+    /// `kind`'s radius in a tower; none for those who never man one (wildmen, the Angel of Death).
+    pub fn radius(&self, kind: UnitKind) -> Option<u8> {
+        match kind {
+            UnitKind::Brave => Some(self.brave),
+            UnitKind::Warrior => Some(self.warrior),
+            UnitKind::Preacher => Some(self.preacher),
+            UnitKind::Spy => Some(self.spy),
+            UnitKind::Firewarrior => Some(self.firewarrior),
+            UnitKind::Shaman => Some(self.shaman),
+            UnitKind::Wildman | UnitKind::AngelOfDeath => None,
+        }
+    }
+
+    /// The `constant.dat` key of each field, by the type names its `<TYPE>_SPEED` keys use.
+    const KEYS: [&'static str; 6] = ["BRAVE", "WARRIOR", "RELIGIOUS", "SPY", "SUPER_WARRIOR", "MEDICINE_MAN"];
+
+    fn fields(&mut self) -> [&mut u8; 6] {
+        [&mut self.brave, &mut self.warrior, &mut self.preacher, &mut self.spy, &mut self.firewarrior, &mut self.shaman]
+    }
+}
+
 /// Per-kind life (hit points; `kind_stats.rs`'s own `KindStats::life`, constants.md "Units" `LIFE_<P>"):
 /// our own defaults already are the traced real numbers, so this only matters for a modded install with
 /// different ones. No entry for a wildman: no `LIFE_` constant names it, its 32 is the exe's own table
@@ -146,6 +182,7 @@ pub struct Balance {
     pub units: Units,
     pub spies: Spies,
     pub angels: Angels,
+    pub detection: Detection,
 }
 
 impl Balance {
@@ -188,6 +225,7 @@ impl Balance {
             units: Units { shaman: 2000, brave: 1000, warrior: 1800, preacher: 1100, spy: 600, firewarrior: 700, angel: 10_000 },
             spies: Spies { disguise_delay: Turns::new(crate::disguise::DISGUISE_DELAY.get()) },
             angels: Angels { duration: Turns::new(2500), kill_count: 40 },
+            detection: Detection { brave: 4, warrior: 7, preacher: 5, spy: 5, firewarrior: 8, shaman: 3 },
         }
     }
 
@@ -236,6 +274,11 @@ impl Balance {
         }
         if let Some(v) = raw.get("AOD_KILL_COUNT") {
             self.angels.kill_count = v.min(u8::MAX as u32) as u8;
+        }
+        for (key, radius) in Detection::KEYS.iter().zip(self.detection.fields()) {
+            if let Some(v) = raw.get(&format!("{key}_DT_RADIUS")) {
+                *radius = v.min(u8::MAX as u32) as u8;
+            }
         }
         self.apply_economy(raw);
     }
@@ -316,6 +359,20 @@ mod tests {
         assert_eq!(balance.units.brave, 4242, "overridden by the file");
         assert_eq!(balance.units.warrior, Balance::ours().units.warrior, "no LIFE_WARRIOR key: default kept");
         assert_eq!(balance.units.life(UnitKind::Wildman), 32, "no file line names it");
+    }
+
+    #[test]
+    fn apply_constants_reads_the_towers_detection_radii() {
+        let mut balance = Balance::ours();
+        assert_eq!(balance.detection.radius(UnitKind::Firewarrior), Some(8));
+        let raw = pop3_format::Constants::parse(b"P3CONST_RELIGIOUS_DT_RADIUS = 9
+P3CONST_SUPER_WARRIOR_DT_RADIUS = 2
+").unwrap();
+        balance.apply_constants(&raw);
+        assert_eq!(balance.detection.radius(UnitKind::Preacher), Some(9));
+        assert_eq!(balance.detection.radius(UnitKind::Firewarrior), Some(2));
+        assert_eq!(balance.detection.radius(UnitKind::Warrior), Some(7), "no key: default kept");
+        assert_eq!(balance.detection.radius(UnitKind::Wildman), None);
     }
 
     #[test]

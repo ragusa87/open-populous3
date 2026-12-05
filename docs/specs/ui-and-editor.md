@@ -293,7 +293,8 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   `planet_view::marks`); ours otherwise (`shapes::stand_in`: a building as a pale square in a frame of its
   owner's colour round what it is for, `marks::look`: the shape of the person it trains (temple, spy, warrior and
   firewarrior training), a drum tower's last occupant's shape or empty, a hull (boat hut), a balloon (airship hut),
-  a book (vault), bars (prison), a house otherwise; a hull, a balloon, a flame, crossed swords; the prayer heads by
+  a book (vault), bars (prison), a house otherwise; a vehicle as a round badge, a pale disc in a ring of its
+  owner's colour round its hull or balloon (`shapes::vehicle`); a flame, crossed swords; the prayer heads by
   the icon they use: a stone totem, a stone head with a face, a wooden pole). The shapes, tree and pillar are ours
   in both modes, as the original draws shapes.
 - A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a circle in its owner's
@@ -308,9 +309,16 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   to spin yet. A mesh of squares one original pixel across, a child of the game camera, on `STARS_LAYER` (5),
   which only the planet view's camera sees.
 - `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
-  0.45 [guess], one mesh over the terrain on `PLANET_LAYER`.
-- Not yet (docs/todo/ui.md): the globe and its transition, the towers' discs (needs the occupants' detection radius
-  from `constant.dat`), spy-tower and spy-vehicle hiding, the spell range outline, the plan being placed, sizes
+  0.45 [guess], one mesh over the terrain on `PLANET_LAYER`; in the same mesh, each of the player's finished drum
+  towers with someone inside gets a disc of its tribe's colour at alpha 48/255 (`footprints::tower_discs`), its
+  radius the first occupant's detection radius (`Balance::detection`, `<TYPE>_DT_RADIUS`: brave 4, warrior 7,
+  preacher 5, spy 5, firewarrior 8, shaman 3 cells) plus a height bonus [guess: 0, the original's not traced]. An
+  empty tower has no disc.
+- The marks are projected through the game camera's `Transform` of this frame (a root entity, set by `apply_rig`
+  in `Update`), not its `GlobalTransform`, which is last frame's at that point: the marks trailed the ground by a
+  frame, off their footprints, while the camera moved.
+- Not yet (docs/todo/ui.md): the globe and its transition, the player's towers' attack-reach outline and the
+  enemy towers' discs, spy-tower and spy-vehicle hiding, the spell range outline, the plan being placed, sizes
   shrinking towards the rim.
 
 The original (pop3-rev-analysis.md "Minimap and planet view"): Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell

@@ -1,6 +1,7 @@
 //! The planet view's building footprints (pop3-rev-analysis.md "Minimap and planet view" "What the globe shows"):
-//! every footprint cell of a building, finished or laid out, in its owner's colour, translucent, over the terrain.
-//! One mesh on `PLANET_LAYER`, rebuilt each frame while the planet view is on (it follows the camera focus).
+//! every footprint cell of a building, finished or laid out, in its owner's colour, translucent, over the terrain,
+//! and each of the player's manned drum towers' detection disc. One mesh on `PLANET_LAYER`, rebuilt each frame
+//! while the planet view is on (it follows the camera focus).
 
 use super::PLANET_LAYER;
 use crate::camera::{CameraRig, CurveParamsRes};
@@ -13,13 +14,40 @@ use bevy::camera::visibility::RenderLayers;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use game_core::building::{BuildingKind, Stage};
 use game_core::map::GameMap;
+use pop3_format::WORLD_UNITS_PER_CELL;
 use game_core::tribes::{Owner, TribeId};
 
 /// A footprint cell's opacity [guess: "translucent", the amount not measured].
 const ALPHA: f32 = 0.45;
 /// Over the ground, cells, so the terrain does not cover it.
 const LIFT: f32 = 0.03;
+/// A tower disc's opacity (pop3-rev-analysis.md "What the globe shows": about 0.16, a static 48/255).
+const DISC_ALPHA: f32 = 48.0 / 255.0;
+/// A tower's height bonus over its occupant's radius, cells [guess: the original adds a small one from the
+/// building's height, its value not traced].
+const HEIGHT_BONUS: f32 = 0.0;
+/// A disc's rings and segments, enough for it to lie on the curved ground.
+const DISC_RINGS: usize = 6;
+const DISC_SEGMENTS: usize = 48;
+
+/// The detection disc of each of `player`'s finished drum towers with someone inside: its centre (cells), its
+/// radius (cells: the first occupant's `Detection` radius plus the height bonus) and its tribe. Empty towers
+/// show none.
+pub fn tower_discs(map: &GameMap, player: TribeId) -> Vec<((f32, f32), f32, TribeId)> {
+    let cell = WORLD_UNITS_PER_CELL as f32;
+    map.buildings
+        .iter()
+        .filter(|b| b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built && b.owner == Owner::Tribe(player))
+        .filter_map(|b| {
+            let first = map.units.iter().find(|u| u.inside.as_ref().is_some_and(|i| i.building == b.id))?;
+            let radius = map.balance.detection.radius(first.kind)? as f32 + HEIGHT_BONUS;
+            let (x, z) = b.centre();
+            Some(((x as f32 / cell, z as f32 / cell), radius, player))
+        })
+        .collect()
+}
 
 /// Every footprint cell `player` sees and its owner: another tribe's hidden on unexplored cells under fog.
 pub fn cells(map: &GameMap, player: TribeId) -> Vec<((i32, i32), Owner)> {
@@ -40,8 +68,8 @@ fn draw(
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
-    let cells = if rig.aerial { cells(&map.0, PLAYER) } else { Vec::new() };
-    if cells.is_empty() {
+    let (cells, discs) = if rig.aerial { (cells(&map.0, PLAYER), tower_discs(&map.0, PLAYER)) } else { (Vec::new(), Vec::new()) };
+    if cells.is_empty() && discs.is_empty() {
         for (_, mut vis) in &mut shown {
             vis.set_if_neq(Visibility::Hidden);
         }
@@ -58,6 +86,31 @@ fn draw(
             colours.push(colour);
         }
         idx.extend([base, base + 1, base + 2, base, base + 2, base + 3, base, base + 2, base + 1, base, base + 3, base + 2]);
+    }
+    for ((cx, cz), radius, tribe) in discs {
+        let [r, g, b] = tribe_rgb(tribe as u8);
+        let colour = Color::srgba_u8(r, g, b, 255).with_alpha(DISC_ALPHA).to_linear().to_f32_array();
+        let at = |ring: usize, seg: usize| {
+            let (d, a) = (radius * ring as f32 / DISC_RINGS as f32, std::f32::consts::TAU * seg as f32 / DISC_SEGMENTS as f32);
+            (ground_point(&map.0.terrain, rig.focus, &params.0, Vec2::new(cx + d * a.cos(), cz + d * a.sin())) + Vec3::Y * LIFT * 2.0).to_array()
+        };
+        let centre = pos.len() as u32;
+        pos.push(at(0, 0));
+        colours.push(colour);
+        for ring in 1..=DISC_RINGS {
+            for seg in 0..DISC_SEGMENTS {
+                pos.push(at(ring, seg));
+                colours.push(colour);
+            }
+        }
+        let v = |ring: usize, seg: usize| centre + 1 + ((ring - 1) * DISC_SEGMENTS + seg % DISC_SEGMENTS) as u32;
+        for seg in 0..DISC_SEGMENTS {
+            idx.extend([centre, v(1, seg), v(1, seg + 1)]);
+            for ring in 1..DISC_RINGS {
+                let (a, b, c, d) = (v(ring, seg), v(ring, seg + 1), v(ring + 1, seg + 1), v(ring + 1, seg));
+                idx.extend([a, d, c, a, c, b]);
+            }
+        }
     }
     let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
@@ -84,7 +137,30 @@ pub(super) fn plugin(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_core::building::{Building, BuildingKind};
+    use game_core::building::Building;
+    use game_core::unit::{Inside, UnitKind};
+
+    #[test]
+    fn a_manned_tower_of_the_player_has_its_occupant_s_disc() {
+        let mut map = GameMap::sandbox_walk();
+        map.buildings.clear();
+        map.units.clear();
+        let mut ids = Vec::new();
+        for owner in [TribeId::Blue, TribeId::Blue, TribeId::Red] {
+            let mut t = Building::new(BuildingKind::DrumTower, owner, 30 * 512, 30 * 512, 0);
+            t.id = map.new_id_of();
+            ids.push((t.id, owner));
+            map.buildings.push(t);
+        }
+        assert!(tower_discs(&map, TribeId::Blue).is_empty(), "empty towers: none");
+        for &(id, owner) in [ids[0], ids[2]].iter() {
+            let u = map.spawn(owner, UnitKind::Warrior, (30 * 512, 30 * 512)).id;
+            map.units.iter_mut().find(|x| x.id == u).unwrap().inside = Some(Inside { building: id, door: (0, 0) });
+        }
+        let discs = tower_discs(&map, TribeId::Blue);
+        assert_eq!(discs.len(), 1, "the player's manned one only");
+        assert_eq!(discs[0].1, 7.0 + HEIGHT_BONUS, "a warrior's radius");
+    }
 
     #[test]
     fn plans_and_buildings_show_their_cells_unexplored_enemies_do_not() {

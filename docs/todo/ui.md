@@ -52,11 +52,12 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   the planet view is open; the original's per-pixel base image (ours: one colour per cell); a minimap window on our
   own (`--no-original`) panel.
 - [ ] Planet view leftovers over the marks (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and planet
-  view" "What the globe shows"): the player's towers' discs at their detection radius (alpha about 0.16) with the
-  slot-0 occupant's attack reach outlined, and enemy towers' 2-cell disc once explored (needs `<P>_DT_RADIUS` and the
-  height bonus, constants.md); another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
+  view" "What the globe shows"): the slot-0 occupant's attack reach outlined round the player's towers' discs, and
+  enemy towers' 2-cell disc once explored; another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
   carrying a spy; the pulsing spell range round the shaman; the plan being placed (blinking grey where it cannot go);
   effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
+- [ ] [spec] The drum tower's height bonus added to its occupant's `<TYPE>_DT_RADIUS` (pop3-rev-analysis.md
+  "Watchtower sentry scan and alarm"): its value in cells; ours is 0 (`footprints::HEIGHT_BONUS`).
 - [ ] Planet view globe: the north-up stereographic globe, spin and its stop (the stars scrolling with it), the 0.75 s transition and
   Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
 
