@@ -301,6 +301,11 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   otherwise; all outlined on another tribe's. The original picks panel sprites 134 / 138 / 143 plus the occupants
   (pop3-rev-analysis.md "What the globe shows"), flat drawings of the same thing; we draw ours even with an
   install [ours], so the hut reads the same in both modes.
+- `planet_view::stars`: the sky is black with the original's starfield, 1000 fixed points from seed 123456789 in 8
+  shades of white, grey and blue [ours: the shades], 16 layers scrolling at 1/8 to 1/2 of the view's turn; ours
+  turns with the yaw and the pan (a whole yaw turn or a whole map's pan is one screen) [ours], as there is no globe
+  to spin yet. A mesh of squares one original pixel across, a child of the game camera, on `STARS_LAYER` (5),
+  which only the planet view's camera sees.
 - `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
   0.45 [guess], one mesh over the terrain on `PLANET_LAYER`.
 - Not yet (docs/todo/ui.md): the globe and its transition, the towers' discs (needs the occupants' detection radius

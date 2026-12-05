@@ -57,7 +57,7 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   height bonus, constants.md); another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
   carrying a spy; the pulsing spell range round the shaman; the plan being placed (blinking grey where it cannot go);
   effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
-- [ ] Planet view globe: the north-up stereographic globe, spin and its stop, starfield, the 0.75 s transition and
+- [ ] Planet view globe: the north-up stereographic globe, spin and its stop (the stars scrolling with it), the 0.75 s transition and
   Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
 
 ## Keymap and tools

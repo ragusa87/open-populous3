@@ -436,7 +436,8 @@ pub fn sky_for_pitch(pitch: f32) -> Color {
 }
 
 fn sky_color(rig: Res<CameraRig>, dim: Res<crate::fog::SkyDim>, mut clear: ResMut<ClearColor>) {
-    clear.0 = dim.apply(sky_for_pitch(rig.pitch));
+    // The planet view's sky is black, with its stars (`planet_view::stars`).
+    clear.0 = if rig.aerial { Color::BLACK } else { dim.apply(sky_for_pitch(rig.pitch)) };
 }
 
 #[derive(Resource)]

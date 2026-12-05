@@ -9,22 +9,25 @@ use bevy::prelude::*;
 
 mod draw;
 mod footprints;
+pub mod stars;
 pub mod marks;
 pub mod shapes;
 
 /// The render layer of what the planet view still draws as is. Layer 0 is everything else; 3 is the discovery
 /// cinematic's (`discovery_building::DISCOVERY_LAYER`).
 pub const PLANET_LAYER: usize = 4;
+/// What only the planet view draws: the starfield.
+pub const STARS_LAYER: usize = 5;
 
 /// The layers of something drawn in both views: the terrain, the sky, the light.
 pub fn both_views() -> RenderLayers {
     RenderLayers::from_layers(&[0, PLANET_LAYER])
 }
 
-/// What the game camera sees: everything in the ground view, only `PLANET_LAYER` in the planet view.
+/// What the game camera sees: everything in the ground view, only `PLANET_LAYER` and the stars in the planet view.
 pub fn camera_layers(planet_view: bool) -> RenderLayers {
     if planet_view {
-        RenderLayers::layer(PLANET_LAYER)
+        RenderLayers::from_layers(&[PLANET_LAYER, STARS_LAYER])
     } else {
         both_views()
     }
@@ -46,6 +49,7 @@ impl Plugin for PlanetViewPlugin {
         app.add_systems(Update, sync_camera_layers);
         draw::plugin(app);
         footprints::plugin(app);
+        stars::plugin(app);
     }
 }
 
@@ -58,5 +62,6 @@ mod tests {
         assert!(camera_layers(true).intersects(&both_views()), "the terrain stays");
         assert!(!camera_layers(true).intersects(&RenderLayers::default()), "the 3D things go");
         assert!(camera_layers(false).intersects(&RenderLayers::default()));
+        assert!(!camera_layers(false).intersects(&RenderLayers::layer(STARS_LAYER)), "stars only up there");
     }
 }
