@@ -176,7 +176,8 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   real ~3 s travel/approach delay between the order being given and the gauge actually starting to move - the
   gauge only starts once she is genuinely praying at the door, not from the order.
 - The door then opens, sliding up (points 192 -> 191), for a short time; she walks in; reaching the middle grants
-  the reward (permanent spell or building) [player]. She walks out, the door closes.
+  the reward (permanent spell or building) [player]. She walks out, the door closes. A spell comes at full charges
+  [player, to confirm] (`SpellBook::learn`; one already known keeps its charges [ours]).
 - The top (petals) stays open the whole time, through the door opening for her [player].
 - Once she has the reward and is out, the door closes and the top folds at the same time, one animation
   (191 -> 193: door down and petals folded together) [player]. The vault stays like that: spent, nobody can go in

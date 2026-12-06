@@ -14,6 +14,9 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   "Range"): our range matches (out of range there, as in the original), but the original's shaman walks down the
   ridge and casts about a cell lower. Check `GameMap::walk_to_cast`/`path::nearest_reachable` re-checks the range
   while she descends instead of stopping short at the point nearest the brave.
+- [ ] [spec] A spell learned from a vault (worship.md "Pyramids of knowledge"): with how many charges does it land?
+  Ours: full [player, to confirm]. Also whether one already known is refilled, and whether a provided shot left
+  on it (high nibble of the charges byte, pop3-rev-analysis.md "Charges and mana") is kept.
 - [ ] Revisit the exposure decision (spells.md "Spell book": Bloodlust castable, Teleport sandbox only, Burn not
   castable) if a level or AI script is found that actually grants burn (1) or teleport (21): `from_model` drops both.
 - [ ] Permanent vs this-level spell discoveries both resolve to `Known` (spells.md "Spell book"): make them differ

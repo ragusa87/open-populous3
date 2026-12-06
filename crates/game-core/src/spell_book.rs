@@ -432,6 +432,15 @@ impl SpellBook {
         b
     }
 
+    /// `kind` learned (a vault's reward): Known at full charges [player, to confirm: worship.md "Pyramids of
+    /// knowledge"]; one already Known keeps its charges.
+    pub fn learn(&mut self, kind: SpellKind) {
+        let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind) else { return };
+        if s.availability != Availability::Known {
+            (s.availability, s.charges, s.recharge) = (Availability::Known, s.stats.max_charges, 0);
+        }
+    }
+
     /// Every known spell at full charges.
     pub fn fill(&mut self) {
         for s in self.slots.iter_mut().filter(|s| s.availability == Availability::Known) {
@@ -761,6 +770,18 @@ mod tests {
         b.discover(SpellKind::Flatten);
         b.charge(Mana(200));
         assert!(b.cast(SpellKind::Flatten));
+    }
+
+    #[test]
+    fn a_learned_spell_comes_full_and_a_known_one_keeps_its_charges() {
+        let mut b = SpellBook::new();
+        b.set(SpellKind::Blast, Availability::Provided { shots: 2 });
+        b.learn(SpellKind::Blast);
+        let blast = b.slot(SpellKind::Blast).unwrap().clone();
+        assert_eq!((blast.availability, blast.charges), (Availability::Known, blast.stats.max_charges));
+        assert!(b.cast(SpellKind::Blast));
+        b.learn(SpellKind::Blast);
+        assert_eq!(b.slot(SpellKind::Blast).unwrap().charges, blast.stats.max_charges - 1);
     }
 
     #[test]

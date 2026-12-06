@@ -244,7 +244,8 @@ and `recharge` mana.
 spell filled up passing the rest of its share on, and returns what is left; the odd mana of an uneven split goes to
 the first ones in book order (the original splits evenly too, pop3-rev-analysis.md "Distribution"; where it puts
 the remainder is not checked); `cast(kind)` consumes a charge or a
-provided shot, `discover(kind)` turns "?" into Known. Integer only, deterministic.
+provided shot, `discover(kind)` turns "?" into Known, `learn(kind)` (a vault's reward) makes it Known at full charges
+[player, to confirm] unless it already was. Integer only, deterministic.
 Provided shots (a totem's or a vault's one-shot gift, `worship::one_more_shot`) never recharge and cannot be paused;
 each gift adds a shot, none to a spell already known. The last shot used leaves the slot empty (Hidden), even when it
 was "?" before the gift: "?" means not discovered, and the gift showed the spell, so it does not come back. The engine owns it: casts

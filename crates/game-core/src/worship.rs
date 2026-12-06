@@ -216,7 +216,7 @@ impl GameMap {
         match reward {
             Reward::Spell(kind) => {
                 if let Some(book) = self.spell_books.get_mut(i) {
-                    book.set(kind, Availability::Known);
+                    book.learn(kind);
                 }
             }
             Reward::Building(kind) => {
