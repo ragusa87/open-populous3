@@ -1503,13 +1503,21 @@ not again when the command is executed.
   `range = pct × SP_W_RANGE >> 8`: band 4 is 119.9 %, not 120 %. Under 0.5 % short, never more.
 - Distance: horizontal, wrapping, a true square root, from the shaman to the target point.
 - Target point: the hovered unit's exact position when the cursor is on a unit, else the exact ground point
-  under the cursor (not snapped to a cell).
+  under the cursor (not snapped to a cell). With something highlighted, its own position and cell replace the
+  ground point and cell under the cursor (the ground seen behind a sprite is never the target): a hovered
+  building gives its door point, an own person inside a building or vehicle gives that building or vehicle.
 - Tutorial Blast step, measured live: from the script's marker on the ridge the range is 7.43 cells and the
   second-to-last brave is 7.81 cells away, so the original is out of range too. Clicking the brave makes the
   shaman walk to cast; walking down the ridge loses distance faster than range, so she is in range about one cell
   lower (half a cell down already, by 0.08 cell). A ground click within range in front of the brave also works: the
   blast hurts within 2 cells and pushes within 2.5. From inside the Guard Tower the last brave is in range by
   0.1 cell: the tutorial's hint to use the tower.
+- The same step played live (brave clicked with Blast held, from the marker, out by 0.41 cell): about 10 turns after
+  the click she starts walking straight toward the brave, is in range after 3 turns, but walks 3 more and stops
+  0.45 cell inside the range, 0.9 cell from where she stood (height 566 to 558, range ~7.4 cells all the way). Then
+  she stops for a turn and casts; the brave is blown 1.5 cells into the sea and drowns. So walk-to-cast overshoots
+  the range boundary a little rather than stopping exactly on it.
+- Clicking a unit aims at the unit's own position (its feet), never at the ground seen behind its sprite.
 
 ### Selecting a spell, then casting it with a second click (HUD) [exe]
 A left-click on a spellbook icon arms that spell: a single global byte (one per local player, not per tribe)
@@ -3386,6 +3394,40 @@ inferred: they are in no morph record). Were one drawn, it would sample atlas ti
 low byte + 1 = 0 picks the entry just before the tile table), not a palette colour.
 Byte 58 of a face, plus byte 6 of its object, is a draw-order bias: subtracted from the face's depth bucket
 (depth / 16) when it is queued.
+
+### Draw order: faces and sprites, and a person up a tower [exe, files]
+The 3D view is one painter's pass. Every model face and every person is queued into one of 3585 depth buckets
+(depth / 16, depth measured along the view in render units, 256 a cell, offset so the nearest bucket is 0), and
+the buckets are drawn from the farthest to the nearest. Each face and each sprite is drawn whole, at one depth.
+The Direct3D z-buffer is on (test less-or-equal, write on for opaque polygons), but it only replays that order:
+each polygon's z comes from a counter that starts at 0.999 and drops by 2^-14 for each polygon in queue order,
+never from its geometry. That lets the device draw the polygons grouped by texture without changing the result.
+```text
+face bucket   = (mean depth of its 3 points) / 16 - (object byte 6 + face byte 58)    # signed bias, in buckets
+person bucket = (depth of its feet point - 300) / 16                                     # unless a per-unit draw
+                                                                                          # flag gives its own bias
+feet point    = its position, raised by its standing height (+0x1C: a tower slot's height, 0 in the open)
+the person is one screen-aligned sprite, drawn whole after every face of a farther bucket and before every face
+of a nearer one
+```
+So a person counts as 300 render units (about 1.2 cells) nearer than its feet. The bias on a model's faces works the
+same way, so a face at the same depth as the feet covers the person only if its own bias is larger.
+
+**A person up a drum tower is drawn inside it** [exe, files]. The garrison stands on slot 1 of the tower's shape:
+half a cell along x and z from the building's anchor point (the middle of its cell, if that point is the cell's
+corner; not checked), 64 world units off that along one axis for three of the four rotations, at the slot's height
+(30 × 16). The drum's faces (bank 0 objects 117-120) carry object bias 10 and mostly face bias 0. A few have 3,
+and 12 have -30 or -61, which push them 320 or 816 render units back (which faces those are was not checked). So, against a face of bias 10:
+```text
+the face is drawn over the person  <=>  face mean depth < feet depth - 300 + 160 = feet depth - 140
+```
+140 render units is 0.55 cell, and the drum's parapet runs about 0.88 cell from the middle (points at 943-1002
+model units high, radius 350-370, scale 160/65536 cells per unit). The parapet faces on the camera's side are drawn
+over the person, which hides its lower body. The faces at the sides and back are drawn under it. Only the head
+and shoulders show above the rim, and the person never appears in front of the drum's near wall. A renderer with
+per-pixel depth gets the same look by leaving the sprite at the tower's middle, pulled towards the camera by less
+than the rim's radius (about 0.55 cell, the original's net bias), so the near half of the rim stays in front of
+it.
 
 ### Scenery looks: plants and prayer heads [exe]
 A scenery thing takes its look from the scenery table (24 bytes a type): a draw class (word +0) and a model or
@@ -6450,13 +6492,14 @@ type heals (person table +0x30 bit 0x8: every type but the wildman and the angel
     life (+0x6E)     = max_life
 else:
     max_life = 0, life = L                               # the life step's caps and the 1/4 sparkles never apply
-brave (init_unit_type_1 case 2) of tribe 0 under global flag 0x89C668 bit 0x4: the same roll on 2 * L
+brave of tribe 0 in tutorial mode (0x89C668 bit 0x4): rolled again, a second rng() draw, on 2 * L:
+    max_life = life = 2L * 3/4 + rng() % (2L / 4)        # no "one less" on level 12 here
 ```
 
 | Type | `LIFE_` exe / file | Starting = maximum life at run time |
 |---|---|---|
 | wildman | 32 / no line | 32, fixed (no `LIFE_` constant names it: exe table only) |
-| brave | 1400 / 1000 | 750-999 |
+| brave | 1400 / 1000 | 750-999; 1500-1999 for the player's (tribe 0) braves in the tutorial |
 | warrior | 1800 / 1800 | 1350-1799 |
 | preacher | 1400 / 1100 | 825-1099 |
 | spy | 1400 / 600 | 450-599 |
@@ -8306,7 +8349,10 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
   goes through the same setup, so it opens in the planet view again.
 - Tutorial mode is a game-wide flag tested in about 30 places (side panel and tab buttons, keyboard handling,
   commands, mana distribution, person init, a movement speed halving, the simple blast, the sunlight init...).
-  These are tutorial-only rule changes; none is traced yet.
+  These are tutorial-only rule changes. Traced so far: every brave of tribe 0 (the player) is born with twice
+  the life, 1500-1999 instead of 750-999 ("Starting and maximum life"); no stranded damage ("Stranded"); a
+  different Blast push ("Blast push and flight"); the first preacher conversion roll always succeeds
+  ("Preacher conversion"). The others are not traced.
 - `levels/levlspc2.dat` (924 bytes, loaded at start-up) holds the campaign table: 30 entries of 24 bytes whose
   first byte is the level number of slot i (levels 1-30 in this install), and one more "special" level number,
   54, played under the internal slot 99 (its own `cpscr099`/`cpatr099`, no `levl2054` in this install). It is
@@ -9021,8 +9067,9 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
   0xE00; the header's first 8 bytes (look like spell/building masks: would they carry discoveries between
   levels?); what byte 5012 holds; whether winning writes slot 0 before the next level starts. A live check:
   win level 1 and diff `SAVGAM00.HDR` before and after returning to the star map.
-- Tutorial ("The tutorial level"): the screen shown after the tutorial is won; what each of the ~30 tutorial-mode
-  tests changes (tutorial flag `0x89C665` bit 0x4000000, read as `0x89C668` bit 0x4).
+- Tutorial ("The tutorial level"): the screen shown after the tutorial is won; what the remaining tutorial-mode
+  tests change (tutorial flag `0x89C665` bit 0x4000000, read as `0x89C668` bit 0x4; life, stranded, Blast push and
+  conversion are traced).
 
 ## Reference
 

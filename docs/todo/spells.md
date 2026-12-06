@@ -10,10 +10,19 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   1400-unit/turn shot `CAST_RELEASE` into the cast (today they take effect the instant they release), homing on a
   targeted unit for the spells that follow one, and the deflection of burn, blast, lightning, whirlwind and insect
   shots 8 cells away by a shielded enemy on the target cell.
-- [ ] Tutorial Blast lesson (`TUTORIAL_AT=blast`), second-to-last red brave (spells.md "Casting", pop3-rev-analysis.md
-  "Range"): our range matches (out of range there, as in the original), but the original's shaman walks down the
-  ridge and casts about a cell lower. Check `GameMap::walk_to_cast`/`path::nearest_reachable` re-checks the range
-  while she descends instead of stopping short at the point nearest the brave.
+- [ ] Tutorial Blast lesson (`TUTORIAL_AT=blast`), the brave at (22.5, 15.5) clicked from marker 123 (pop3-rev-analysis.md
+  "Range"): out of range there in both games (ours 7.51 cells against 7.81). Ours now walks to cast, but around the
+  ridge to the shore (about 130 turns, casting at height 0) instead of a cell down its face: our cliffs block that
+  face (units backlog, "Steep ground"). The original also stops 0.45 cell inside the range rather than on its edge,
+  starting about 10 turns after the click: ours starts at once and casts on the first turn in range.
+- [ ] Clicking with something highlighted (pop3-rev-analysis.md "Range", target point): the original replaces the
+  ground point and cell under the cursor with the hovered thing's own position and cell. Ours does the same for
+  units, vehicles, trees and wood piles (`hovered_aim_point`). Still different: a hovered building aims at its centre
+  in ours but at its door point in the original, and an own person inside a building or vehicle stands for that
+  building or vehicle there.
+- [ ] Cast range rounding (pop3-rev-analysis.md "Range"): the original keeps the altitude band percents as
+  percent × 256 / 100, truncated (band 4 is 119.9 %, ours 120 %), and splits each cell along its own diagonal for
+  the caster's ground height (ours reads a few units higher on slopes). Both make our range very slightly longer.
 - [ ] [spec] A spell learned from a vault (worship.md "Pyramids of knowledge"): with how many charges does it land?
   Ours: full [player, to confirm]. Also whether one already known is refilled, and whether a provided shot left
   on it (high nibble of the charges byte, pop3-rev-analysis.md "Charges and mana") is kept.

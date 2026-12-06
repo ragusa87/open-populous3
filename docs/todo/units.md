@@ -29,6 +29,11 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] [spec] The shaman's reincarnation delay: ours waits a fixed `RESPAWN_TICKS` (3 s); find how long the original
   waits and what it depends on (mana, population, both).
 
+- [ ] Tutorial braves' life (pop3-rev-analysis.md "Starting and maximum life" [exe]): in the tutorial every
+  new brave of tribe 0 (the player) is rolled again on twice its `LIFE_`: 1500-1999 instead of 750-999, a second
+  generator draw after the normal one. Ours (`Health::at_birth`) never doubles, so tutorial braves die twice as
+  fast as the original's.
+
 ## Statuses and physics
 - [ ] Statuses (units.md, spells.md): invisible enemies hidden (sprite, shadow, hover, selection); invisibility
   flickering faster near its end; the original's colour tables (our shield tint is a guess); the optional health
@@ -74,6 +79,13 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   Vehicles: a click with nothing selected selects the people aboard (vehicles.md).
 
 ## Views and animation
+- [ ] A unit up a drum tower is drawn over the tower instead of inside it (pop3-rev-analysis.md "Draw order:
+  faces and sprites, and a person up a tower" [exe, files]). `PERCH_PULL` (0.7 cell) pulls the sprite out to the
+  drum's near rim or past it, so no part of the tower is in front of it any more. The original leaves the person
+  in the tower's middle on slot 1 (the cell's middle, assuming its anchor is the cell corner; 64 units off it for three of the four rotations). Against the drum's faces it counts as only
+  about 0.55 cell nearer, so the near half of the parapet (about 0.88 cell out) covers its lower body and only the
+  head and shoulders show. Pull the lookout by about 0.55 cell, as much as an ordinary sprite's `PULL_TO_EYE`
+  (0.6) at most and less than the rim's drawn radius, and check against a capture of the original.
 - [ ] Unit views are indexed by position and rebuilt whenever a unit leaves the map: key them by unit id.
 - [ ] The wildman's continuous facing spin while its spirit climbs (91/2048 per turn): needs a client-only
   approximation over 8 sprite directions. Wire the per-type spirit VSTART ids (38/85 calm, 31/40/45 climbing);
