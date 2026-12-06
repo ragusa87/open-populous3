@@ -57,7 +57,8 @@ impl Pixels {
     }
 
     /// Whether pixel (x, y) is drawn (alpha > 0).
-    pub fn drawn(&self, x: usize, y: usize) -> bool {
+    #[cfg(test)]
+    fn drawn(&self, x: usize, y: usize) -> bool {
         self.px[(y * self.w + x) * 4 + 3] > 0
     }
 }
