@@ -110,7 +110,7 @@ pub struct ModelHeights(pub HashMap<BuildingId, f32>);
 pub fn lookout(kind: BuildingKind) -> Option<(Vec2, f32)> {
     match kind {
         // The middle of the platform (the kit's at 1.365 of 2.45 cells), drawn pulled towards the camera
-        // so the drum never hides him (`units::PERCH_PULL`).
+        // (`units::PERCH_PULL`): his head and shoulders over the drum's rim.
         BuildingKind::DrumTower => Some((Vec2::ZERO, 0.56)),
         _ => None,
     }

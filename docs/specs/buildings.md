@@ -299,7 +299,8 @@ the building shows it at once.
   Building views are redone whenever a building changes. Units standing inside a built building are not
   drawn nor picked (`units::hidden_inside`), except up a lookout (`buildings::lookout`: a drum tower's
   platform, at 0.56 of the drawn model's height, `ModelHeights`), where they stand in its middle, pulled
-  `PERCH_PULL` (0.7 cell) towards the camera so the drum or the walls never hide them; inside a building under construction (open frame), and walking in
+  `PERCH_PULL` (0.7 cell) towards the camera, their head and shoulders seen over the drum's rim (the height is
+  world cells, divided by the units' drawing scale inside their view); inside a building under construction (open frame), and walking in
   or out, they are. Dev: `BUILD=hut@90,62 BUILD_TICKS=150` places a plan
   with all the player's braves and runs that many ticks before the shot.
 

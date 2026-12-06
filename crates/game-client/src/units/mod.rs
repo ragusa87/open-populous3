@@ -978,6 +978,12 @@ pub fn submerged(action: &game_core::unit::Action, in_sea: bool, sink: f32) -> b
     sink >= UNDER_AT || (in_sea && matches!(action, game_core::unit::Action::Dying { .. }))
 }
 
+/// A world-space lift (a lookout, a deck, a hold) as an offset inside a unit's view, whose children are drawn at
+/// the units' scale.
+fn in_unit_view(lift: Option<Vec3>, units_scale: f32) -> Vec3 {
+    lift.map_or(Vec3::ZERO, |l| l / units_scale)
+}
+
 /// Pulls each unit's sprite, health bar and markers towards the camera (see `toward_eye`), in the view's
 /// own (camera-facing) space, and lifts them off the ground (`drawn_lift`).
 fn pull_to_eye(
@@ -999,8 +1005,8 @@ fn pull_to_eye(
     for (unit, ground, view, children) in &views {
         let Some(feet) = render_pos(&map.0.terrain, ground, rig.focus, &params.0) else { continue };
         let u = map.0.units.get(unit.0);
-        // Up a lookout: on its platform, pulled further so the building around him never hides him.
-        let perch = u.and_then(|u| perched(&map.0, &heights, u)).map(|p| Vec3::Y * p.1);
+        // Up a lookout: on its platform, pulled further out of the tower's middle, seen over the drum's rim.
+        let perch = u.and_then(|u| perched(&map.0, &heights, u)).map(|p| Vec3::Y * p.1 * sizes.get(ObjectGroup::Buildings));
         // Aboard: at the deck of a hull drawn at the buildings' scale, from a view drawn at the units' (its
         // children's offsets are scaled with it).
         let riding = u.and_then(|u| riding(&map.0, u, clock.cell_pos(unit.0, u), clock.alpha(), params.0.height_scale)).map(|p| Vec3::Y * p.1 * sizes.get(ObjectGroup::Buildings));
@@ -1026,7 +1032,7 @@ fn pull_to_eye(
         let under = u.is_some_and(|u| submerged(&u.action, in_sea, sink));
         let lift = u.map_or(0.0, |u| clock.lift(unit.0, u, &map.0.terrain, params.0.height_scale) + surface(u) * in_view) - sink;
         let bounce = u.map_or(0.0, |u| victory_bounce(*now, bounce_start(&map.0, u.owner), u.id.raw()));
-        let shown = perch.or(riding.or(carried).map(|r| r / sizes.get(ObjectGroup::Units))).unwrap_or_default();
+        let shown = in_unit_view(perch.or(riding).or(carried), sizes.get(ObjectGroup::Units));
         let local = view.rotation.inverse() * (offset + shown) + Vec3::Y * (lift + bounce) * scale;
         for &child in children {
             if let Ok((mut t, bar, marker)) = parts.get_mut(child) {
@@ -1050,6 +1056,13 @@ mod tests {
     use super::*;
     use game_core::time::{Tick, Ticks};
     use game_core::unit::Action;
+
+    #[test]
+    fn a_lift_lands_at_its_world_height_under_the_units_scale() {
+        let lift = Vec3::Y * 1.372;
+        assert!((in_unit_view(Some(lift), 1.5) * 1.5 - lift).length() < 1e-6, "a lookout not lifted by the units' scale");
+        assert_eq!(in_unit_view(None, 1.5), Vec3::ZERO);
+    }
 
     #[test]
     fn kinds_prepared_in_parallel_keep_their_order_and_match_one_at_a_time() {
