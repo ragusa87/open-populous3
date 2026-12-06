@@ -1,11 +1,12 @@
 //! Orbit camera around a wrapping focus point. Pushing the mouse against the window
 //! border or the keymap's move keys (`keymap`) move, its rotate keys and middle-drag rotate, the wheel zooms
-//! (Ctrl tilts, Shift widens), Enter toggles the aerial view.
+//! (Ctrl tilts, Shift widens), Enter opens the planet view's globe (`planet_view::globe`) and closes it.
 //! The mouse is captured by the in-game cursor (`virtual_cursor`, Esc releases it).
 
 use crate::edge_push::EdgePush;
 use crate::game_frame::GamePos;
 use crate::keymap::{Shortcut, Shortcuts};
+use crate::planet_view::globe::{self, Globe};
 use crate::terrain_mesh::{focus_height, CurveParams};
 use crate::world::CurrentMap;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
@@ -47,6 +48,9 @@ pub const EYE_CLEARANCE: f32 = 1.5;
 pub const FLIGHT_SECS: f32 = 0.4;
 const SKY: Color = Color::srgb(0.45, 0.65, 0.92);
 const SPACE: Color = Color::srgb(0.02, 0.02, 0.06);
+/// The ground camera's view (pitch, distance) at the top of its rise to the globe [ours: until the globe mesh
+/// (docs/plans/planet-globe.md step 3) this aerial zoom-out is what the planet view shows].
+pub const GLOBE_VIEW: (f32, f32) = (1.35, 115.0);
 
 #[derive(Resource, Clone, Debug)]
 pub struct CameraRig {
@@ -55,11 +59,12 @@ pub struct CameraRig {
     pub yaw: f32,
     pub pitch: f32,
     pub distance: f32,
-    pub aerial: bool,
+    /// The planet view, open or on its way (its centre is `focus`).
+    pub globe: Option<Globe>,
     /// Vertical field of view in radians (lens width: wider = stronger perspective).
     pub fov: f32,
-    /// Ground-level settings restored when leaving the aerial view.
-    saved: (f32, f32),
+    /// The ground view (pitch, distance, yaw) restored when leaving the planet view.
+    saved: (f32, f32, f32),
     /// A quick flight of the focus to a place under way (`fly_to`).
     flight: Option<Flight>,
 }
@@ -93,9 +98,9 @@ impl Default for CameraRig {
             yaw: 0.0,
             pitch: view.0,
             distance: view.1,
-            aerial: false,
+            globe: None,
             fov: DEFAULT_FOV,
-            saved: view,
+            saved: (view.0, view.1, 0.0),
             flight: None,
         }
     }
@@ -120,31 +125,82 @@ impl CameraRig {
         self.focus = (self.focus + self.forward() * forward + self.right() * right).rem_euclid(Vec2::splat(MAP));
     }
 
-    pub fn toggle_aerial(&mut self) {
-        self.aerial = !self.aerial;
-        if self.aerial {
-            self.saved = (self.pitch, self.distance);
-            (self.pitch, self.distance) = (1.35, 115.0);
+    /// The planet view is what is drawn (`Globe::shown`): not on the camera's way up or down.
+    pub fn in_globe(&self) -> bool {
+        self.globe.as_ref().is_some_and(Globe::shown)
+    }
+
+    /// Opens the planet view, at once (`instant`: Shift or Ctrl + Enter, a save, a script) or by the camera's rise.
+    pub fn open_globe(&mut self, instant: bool) {
+        if self.globe.is_none() {
+            self.saved = (self.pitch, self.distance, self.yaw);
+            self.flight = None;
+            self.globe = Some(if instant { Globe::open() } else { Globe::opening() });
+            self.follow_globe();
+        }
+    }
+
+    /// Back to the ground view where the globe centre is, with the saved pitch, distance and yaw.
+    pub fn close_globe(&mut self, instant: bool) {
+        match self.globe.as_mut() {
+            Some(_) if instant => {
+                self.globe = None;
+                (self.pitch, self.distance, self.yaw) = self.saved;
+            }
+            Some(g) => g.close(false),
+            None => {}
+        }
+    }
+
+    /// Enter (`instant`: with Shift or Ctrl): opens the planet view, or closes it once open.
+    pub fn toggle_globe(&mut self, instant: bool) {
+        if self.globe.is_none() { self.open_globe(instant) } else { self.close_globe(instant) }
+    }
+
+    /// The ground camera on its way to or from the globe.
+    fn follow_globe(&mut self) {
+        if let Some(g) = &self.globe {
+            (self.pitch, self.distance, self.yaw) = globe::camera_between(self.saved, GLOBE_VIEW, g.rise());
+        }
+    }
+
+    /// Moves the planet view `dt` seconds on: its phases, spin and turns move the focus.
+    pub fn advance_globe(&mut self, dt: f32) {
+        let Some(g) = self.globe.as_mut() else { return };
+        let step = g.advance(dt);
+        self.focus = (self.focus + step.moved).rem_euclid(Vec2::splat(MAP));
+        if step.closed {
+            self.close_globe(true);
         } else {
-            (self.pitch, self.distance) = self.saved;
+            self.follow_globe();
         }
     }
 
-    /// Leaves the aerial view for the ground there (cells), as a right click on the planet view zooms in where it
-    /// points (pop3-rev-analysis.md "Minimap and planet view").
+    /// Turns the globe there (cells) and zooms in, as a right click on the sphere does (pop3-rev-analysis.md
+    /// "Minimap and planet view").
     pub fn zoom_in_at(&mut self, to: Vec2) {
-        if self.aerial {
-            self.toggle_aerial();
-            self.fly_to(to);
+        let from = self.focus;
+        if let Some(g) = self.globe.as_mut() {
+            g.turn_to(from, to);
         }
     }
 
-    /// New ground view (leaves the aerial view): pitch in radians, distance in cells.
+    /// The yaw of the ground view: kept for the way back while the planet view is open.
+    pub fn set_ground_yaw(&mut self, yaw: f32) {
+        if self.globe.is_some() { self.saved.2 = yaw } else { self.yaw = yaw }
+    }
+
+    /// The ground view (pitch, distance, yaw): the one kept for the way back while the planet view is open.
+    pub fn ground_view(&self) -> (f32, f32, f32) {
+        if self.globe.is_some() { self.saved } else { (self.pitch, self.distance, self.yaw) }
+    }
+
+    /// New ground view (leaves the planet view at once): pitch in radians, distance in cells.
     pub fn set_ground_view(&mut self, pitch: f32, distance: f32) {
-        self.aerial = false;
+        self.close_globe(true);
         self.pitch = pitch.clamp(PITCH_RANGE.0, PITCH_RANGE.1);
         self.distance = distance.clamp(DISTANCE_RANGE.0, DISTANCE_RANGE.1);
-        self.saved = (self.pitch, self.distance);
+        self.saved = (self.pitch, self.distance, self.yaw);
     }
 
     /// Tilt (radians, positive = look more downward) and zoom (positive = closer, fraction of the
@@ -240,6 +296,7 @@ pub(crate) fn spawn_camera(mut commands: Commands) {
         DirectionalLight { illuminance: 9000.0, ..default() },
         // The sun of the baked terrain shading (`terrain_texture::SUN`), in the game's frame.
         Transform::from_translation(GamePos(Vec3::new(40.0, 22.0, 15.0)).into()).looking_at(Vec3::ZERO, Vec3::Y),
+        crate::planet_view::both_views(),
     ));
 }
 
@@ -248,12 +305,10 @@ pub fn frame_new_map(map: Res<CurrentMap>, levels: Res<crate::world::LevelList>,
     rig.look_at_cell(cell);
     let level = levels.files.get(levels.index).filter(|_| levels.original).map(|f| crate::levels::kind(f));
     if opens_in_world_view(level, map.0.now) {
-        rig.yaw = 0.0;
-        if !rig.aerial {
-            rig.toggle_aerial();
-        }
+        rig.set_ground_yaw(0.0);
+        rig.open_globe(true);
     } else {
-        rig.yaw = yaw;
+        rig.set_ground_yaw(yaw);
     }
 }
 
@@ -281,6 +336,9 @@ fn fly(time: Res<Time>, mut rig: ResMut<CameraRig>) {
     if rig.flight.is_some() {
         rig.advance_flight(time.delta_secs());
     }
+    if rig.globe.is_some() {
+        rig.advance_globe(time.delta_secs());
+    }
 }
 
 /// Pixels per wheel notch: Bevy 0.19's `MouseScrollUnit::SCROLL_UNIT_CONVERSION_FACTOR`, gone in 0.20.
@@ -302,11 +360,32 @@ fn camera_input(
     scroll: Res<AccumulatedMouseScroll>,
     windows: Query<&Window>,
     cursor: Res<crate::virtual_cursor::VirtualCursor>,
+    panel: Res<crate::hud::PanelWidth>,
     mut push: Local<EdgePush>,
     time: Res<Time>,
     mut rig: ResMut<CameraRig>,
 ) {
     let dt = time.delta_secs();
+    let instant = keys.just_pressed(Shortcut::AerialNow);
+    if keys.just_pressed(Shortcut::Aerial) || instant {
+        rig.toggle_globe(instant);
+        return;
+    }
+    if rig.globe.is_some() {
+        let window = windows.iter().next();
+        let pointer = window.and_then(|w| Some((cursor.effective(w.cursor_position())?, w.size())));
+        let disc = pointer.map(|(_, size)| crate::planet_view::projection::Disc::in_window(panel.0, size.x, size.y));
+        let on_sphere = pointer.zip(disc).is_some_and(|((p, _), d)| p.x > panel.0 && d.to_map(p).is_some());
+        let pressed = (mouse.just_pressed(MouseButton::Left), mouse.just_released(MouseButton::Left));
+        let dir = Vec2::new(
+            (keys.axis(Shortcut::StrafeRight, Shortcut::StrafeLeft) + keys.axis(Shortcut::RotateRight, Shortcut::RotateLeft)).clamp(-1.0, 1.0),
+            keys.axis(Shortcut::Forward, Shortcut::Back),
+        );
+        let radius = disc.map_or(1.0, |d| d.radius);
+        let moved = globe_input(rig.globe.as_mut().expect("checked"), on_sphere, pressed, motion.delta, radius, dir, dt);
+        rig.focus = (rig.focus + moved).rem_euclid(Vec2::splat(MAP));
+        return;
+    }
     rig.yaw += keys.axis(Shortcut::RotateLeft, Shortcut::RotateRight) * 1.8 * dt;
     let tilt = keys.axis(Shortcut::TiltUp, Shortcut::TiltDown);
     let zoom = keys.axis(Shortcut::ZoomIn, Shortcut::ZoomOut);
@@ -332,9 +411,19 @@ fn camera_input(
         let mods = keys.mods();
         rig.wheel(notches, mods.ctrl, mods.shift);
     }
-    if keys.just_pressed(Shortcut::Aerial) {
-        rig.toggle_aerial();
+}
+
+/// The planet view's input for a frame: a left press on the sphere grabs it, a drag turns it, the release lets it
+/// spin; the arrows (`dir`, x east, y north) turn it too. The centre's move, cells.
+pub fn globe_input(g: &mut Globe, on_sphere: bool, (press, release): (bool, bool), px: Vec2, radius: f32, dir: Vec2, dt: f32) -> Vec2 {
+    if press && on_sphere {
+        g.grab();
     }
+    let moved = g.drag(px, radius, dt) + g.keys(dir, dt);
+    if release {
+        g.release();
+    }
+    moved
 }
 
 /// A right click on the ground in the aerial view zooms in there, unless it cancels an armed spell or plan.
@@ -349,7 +438,7 @@ fn zoom_in_at_click(
     (map, params): (Res<CurrentMap>, Res<CurveParamsRes>),
     mut rig: ResMut<CameraRig>,
 ) {
-    if !rig.aerial || !mouse.just_pressed(MouseButton::Right) || spell.0.is_some() || blueprint.is_active() {
+    if !rig.in_globe() || !mouse.just_pressed(MouseButton::Right) || spell.0.is_some() || blueprint.is_active() {
         return;
     }
     let Some(c) = windows.iter().next().and_then(Window::cursor_position).filter(|c| c.x > panel.0) else { return };
@@ -375,10 +464,10 @@ pub fn world_view_to_send(aerial: bool, applied: bool, sent: &mut Option<bool>) 
     })
 }
 
-/// Our aerial view stands in for the planet view the scripts ask about (`IS_PLAYER_IN_WORLD_VIEW`).
+/// The planet view the scripts ask about (`IS_PLAYER_IN_WORLD_VIEW`).
 fn sync_world_view(rig: Res<CameraRig>, map: Res<CurrentMap>, mut schedule: ResMut<crate::units::GameSchedule>, mut sent: Local<Option<bool>>) {
     let applied = map.0.world_view[crate::units::PLAYER as usize];
-    if let Some(on) = world_view_to_send(rig.aerial, applied, &mut sent) {
+    if let Some(on) = world_view_to_send(rig.in_globe(), applied, &mut sent) {
         schedule.0.issue(game_core::command::Command::SetWorldView { player: crate::units::PLAYER, on });
     }
 }
@@ -435,7 +524,8 @@ pub fn sky_for_pitch(pitch: f32) -> Color {
 }
 
 fn sky_color(rig: Res<CameraRig>, dim: Res<crate::fog::SkyDim>, mut clear: ResMut<ClearColor>) {
-    clear.0 = dim.apply(sky_for_pitch(rig.pitch));
+    // The planet view's sky is black, with its stars (`planet_view::stars`).
+    clear.0 = if rig.in_globe() { Color::BLACK } else { dim.apply(sky_for_pitch(rig.pitch)) };
 }
 
 #[derive(Resource)]
@@ -477,15 +567,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn set_ground_view_leaves_aerial() {
+    fn set_ground_view_leaves_the_planet_view() {
         let mut rig = CameraRig::default();
-        rig.toggle_aerial();
+        rig.open_globe(true);
         rig.set_ground_view(0.2, 10.0);
-        assert!(!rig.aerial);
+        assert!(rig.globe.is_none());
         assert_eq!((rig.pitch, rig.distance), (0.2, 10.0));
-        rig.toggle_aerial();
-        rig.toggle_aerial();
-        assert_eq!((rig.pitch, rig.distance), (0.2, 10.0), "aerial round trip restores it");
+        rig.toggle_globe(true);
+        rig.toggle_globe(true);
+        assert_eq!((rig.pitch, rig.distance), (0.2, 10.0), "a round trip restores it");
     }
 
     #[test]
@@ -534,15 +624,50 @@ mod tests {
     }
 
     #[test]
-    fn a_zoom_in_leaves_the_aerial_view_for_that_ground() {
-        let mut rig = CameraRig::default();
-        let ground = (rig.pitch, rig.distance);
+    fn a_zoom_in_turns_the_globe_there_then_leaves_it() {
+        let mut rig = CameraRig { focus: Vec2::new(30.0, 30.0), yaw: 0.5, ..default() };
+        let ground = (rig.pitch, rig.distance, rig.yaw);
         rig.zoom_in_at(Vec2::new(10.0, 20.0));
-        assert!(rig.flight.is_none(), "already on the ground: nothing");
-        rig.toggle_aerial();
+        assert_eq!((rig.focus, rig.globe.is_none()), (Vec2::new(30.0, 30.0), true), "already on the ground: nothing");
+        rig.open_globe(true);
         rig.zoom_in_at(Vec2::new(10.0, 20.0));
-        assert!(!rig.aerial && (rig.pitch, rig.distance) == ground);
-        assert_eq!(rig.flight.map(|f| f.to), Some(Vec2::new(10.0, 20.0)));
+        for _ in 0..200 {
+            rig.advance_globe(0.01);
+        }
+        assert!(rig.globe.is_none() && (rig.pitch, rig.distance, rig.yaw) == ground, "the saved view back");
+        assert!((rig.focus - Vec2::new(10.0, 20.0)).length() < 1e-3, "{}", rig.focus);
+    }
+
+    #[test]
+    fn the_globe_opens_and_closes_through_the_camera_rise() {
+        let mut rig = CameraRig { yaw: 1.0, distance: 30.0, ..default() };
+        rig.open_globe(false);
+        assert!(!rig.in_globe(), "rising first");
+        for _ in 0..100 {
+            rig.advance_globe(0.01);
+        }
+        assert!(rig.in_globe() && (rig.pitch, rig.distance, rig.yaw) == (GLOBE_VIEW.0, GLOBE_VIEW.1, 0.0));
+        rig.set_ground_yaw(0.3);
+        assert_eq!(rig.yaw, 0.0, "kept for the way back");
+        rig.toggle_globe(false);
+        for _ in 0..100 {
+            rig.advance_globe(0.01);
+        }
+        assert!(rig.globe.is_none());
+        assert_eq!((rig.distance, rig.yaw), (30.0, 0.3));
+    }
+
+    #[test]
+    fn on_the_globe_a_drag_turns_it_and_a_press_off_the_sphere_does_not() {
+        let mut g = Globe::open();
+        let moved = globe_input(&mut g, true, (true, false), Vec2::new(-10.0, 0.0), 100.0, Vec2::ZERO, 0.02);
+        assert_eq!(moved, Vec2::new(2.5, 0.0), "pulled west: the centre goes east");
+        let moved = globe_input(&mut g, true, (false, true), Vec2::new(-10.0, 0.0), 100.0, Vec2::ZERO, 0.02);
+        assert_eq!(moved, Vec2::new(2.5, 0.0));
+        assert!(g.spin.x > 0.0, "let go moving: it spins on");
+        let mut g = Globe::open();
+        assert_eq!(globe_input(&mut g, false, (true, false), Vec2::X * 10.0, 100.0, Vec2::Y, 0.1), Vec2::Y * globe::KEY_TURN * 0.1);
+        assert!(!g.grabbed());
     }
 
     #[test]
@@ -661,11 +786,11 @@ mod tests {
     }
 
     #[test]
-    fn aerial_toggle_restores_ground_view() {
-        let mut rig = CameraRig { distance: 42.0, ..default() };
-        rig.toggle_aerial();
-        assert!(rig.aerial && rig.distance > 100.0);
-        rig.toggle_aerial();
-        assert_eq!(rig.distance, 42.0);
+    fn the_planet_view_at_once_restores_the_ground_view() {
+        let mut rig = CameraRig { distance: 42.0, yaw: 2.0, ..default() };
+        rig.toggle_globe(true);
+        assert!(rig.in_globe() && rig.distance > 100.0 && rig.yaw == 0.0);
+        rig.toggle_globe(true);
+        assert_eq!((rig.distance, rig.yaw), (42.0, 2.0));
     }
 }

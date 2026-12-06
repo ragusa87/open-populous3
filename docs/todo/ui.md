@@ -51,9 +51,25 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   back (ours: the point under the pointer), its sound 0xDE, right click opens the planet view, not clickable while
   the planet view is open; the original's per-pixel base image (ours: one colour per cell); a minimap window on our
   own (`--no-original`) panel.
-- [ ] Planet view instead of our aerial zoom-out (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and
-  planet view"): the globe, its things, the towers' discs, hiding rules, spin, transition and Shift/Ctrl + Enter as
-  the spec lists. The tutorial waits on it ([menu.md](menu.md) "Tutorial").
+- [ ] Planet view leftovers over the marks (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and planet
+  view" "What the globe shows"): the slot-0 occupant's attack reach outlined round the player's towers' discs, and
+  enemy towers' 2-cell disc once explored; another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
+  carrying a spy; the pulsing spell range round the shaman; the plan being placed (blinking grey where it cannot go);
+  effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
+- [ ] [spec] The drum tower's height bonus added to its occupant's `<TYPE>_DT_RADIUS` (pop3-rev-analysis.md
+  "Watchtower sentry scan and alarm"): its value in cells; ours is 0 (`footprints::HEIGHT_BONUS`).
+- [ ] [spec] Planet view: settle the reincarnation stones' mark (the player describes a tribe-coloured circle with a
+  cross; pop3-rev-analysis.md "What the globe shows" reads a grey disc with two tribe-colour rings) and the balloon
+  icon's colours (ui-and-editor.md "Planet view": ours a tribe-coloured envelope, a guess).
+- [ ] [spec] Planet view: settle the towers' sight mark (the player describes a solid ring without fill, ours;
+  pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity).
+- [ ] [spec] Planet view globe: what the arrow keys (and the other camera keys) do while it is open; ours turn it,
+  north-up ([plan](../plans/planet-globe.md)).
+- [ ] [spec] Planet view globe light: pop3-rev-analysis.md "Planet view"'s `shade = clamp(16 (...), 20, 63)`, 32
+  neutral, stays under 20 on the whole disc as written (the sum is 0.48..0.99, 13 at the centre): check the
+  scale (or the clamp) in the original's globe light (`projection::SHADE_SCALE`).
+- [ ] Planet view globe ([plan](../plans/planet-globe.md)): the north-up stereographic globe, spin and its stop (the stars scrolling with it), the 0.75 s transition and
+  Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
 
 ## Keymap and tools
 - [ ] Original keymap (shortcuts.md, dev mode off): F1, S (level status), groups 1-6 (Shift / Alt), camera points

@@ -11,9 +11,9 @@ slows down while holding still, stops when leaving the edge. The cursor is confi
 (Esc toggles). The panel does not block it, Left/Right rotate, Up/Down or WASD move (A/D strafe)
 forward/back like the mouse, middle-drag rotates and tilts, Home/End tilt, the wheel or Ctrl+PgUp/PgDn zoom
 (`WHEEL_ZOOM` per notch), Ctrl+wheel tilts, Shift+wheel or Shift+PgUp/PgDn change the field of view, Enter toggles
-aerial (pitch 1.35, distance 115; the original's Enter opens a separate north-up planet view instead, and its
-panel has a minimap, pop3-rev-analysis.md "Minimap and planet view"); a right click on the ground in the aerial view
-zooms in there, as on the planet view's globe, and the tutorial opens in it. Leaving it restores the previous ground view (default: the original's fixed
+the planet view, today our aerial zoom-out (`CameraRig::aerial`, pitch 1.35, distance 115), the stand-in for the
+original's north-up globe ("Planet view" below); a right click on the ground in it zooms in there, as on the
+original's globe. Leaving it restores the previous ground view (default: the original's fixed
 tilt 20.4 deg and eye 25.4 cells behind the focus, pop3-rev-analysis.md "Landscape projection"; fov 35 deg, not
 traced, chosen to frame a view matched by eye on level 23 at 13.8 cells and 60 deg). Clear color fades from sky blue to space when zooming out. Changing level frames the
 level's start camera when its header gives one (`GameMap::start_camera`, `.hdr` start cell and angle, only levels 3,
@@ -62,7 +62,7 @@ when the widget's size changes.
   turned with its yaw (forward up), 5/6 of the map across. Redrawn when the camera, the terrain or what is
   explored changes. A left click in the circle (radius min(w, h) / 2 - 2) brings the point under the pointer to
   the centre [ours: the original moves 2 x 0.83 cells per pixel and puts the pointer back]; held, the camera
-  follows the pointer's moves. Not the planet view (Enter's full-screen globe, still our aerial zoom-out).
+  follows the pointer's moves. The planet view is a separate view ("Planet view" below).
 - Behind the tabs, a closed tab's frame (740) fills the gaps their rounded tops and the last tab leave, under the
   backing (its see-through bottom rows hidden); palette colour 150 under the see-through edges between the minimap and
   the backing [ours].
@@ -274,11 +274,65 @@ available (a locked link opens the "not discovered yet" page); opens on the thin
 (the panel's "?" mode at the widget's help id, 1046-1056); pauses single-player. With `--no-original` it needs our
 own texts (language.md "Our texts"). Ours: nothing.
 
-## Planet view (not yet implemented)
-The original's world view (pop3-rev-analysis.md "Minimap and planet view"), which our Enter aerial zoom-out stands in
-for: Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell
+## Planet view (marks over our aerial zoom-out)
+Names: the **planet view** is the in-level view of the whole world (Enter; the original's "world view", what the
+scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: the between-level level picker
+("Main menu"). Ours (`planet_view/`): Enter zooms the camera out over the same curved terrain (`CameraRig::aerial`, `AERIAL=1` for
+`just shot`) - not the original's globe yet - and draws every thing as its mark instead of its 3D model:
+- The game camera then sees only `planet_view::PLANET_LAYER`: the terrain, the sky and the light are on it, every
+  other 3D thing stays on layer 0 and disappears (`planet_view::camera_layers`), with no change to each view.
+- `planet_view::marks::marks` lists the marks (pure, tested), `planet_view::draw` puts each on the overlay camera as
+  an image node where the game camera sees its ground point, at the original's pixel size scaled from 480 lines:
+  person shapes by kind in tribe colour with a near-black outline (`shapes::person`; the player's ghosts half
+  transparent; people inside a building not drawn), finished buildings' icons (a drum tower by its last occupant [ours: the last one
+  found inside]), huts as a 2D drawing in both modes (see below), camp fires, boats and
+  balloons, trees and wood piles as a green triangle over a black one, each standing stone of a reincarnation site as a small
+  circle of its tribe's colour with a cross in it (`shapes::pillar`) [from the player's account of the original;
+  correcting pop3-rev-analysis.md "What the globe shows", which reads a grey disc with two tribe-colour rings],
+  prayer heads, and each fight's swords bottom-centred on its middle person, blinking 4 turns on, 4 off, through
+  fog. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on.
+- The icons are the original panel sprites with an install (`IconImages::sprite`, the numbers in
+  `planet_view::marks`); ours otherwise (`shapes::stand_in`). Icons and trees are drawn
+  front-on, as if the game were 2D seen from the side, not from above; buildings are white whatever their tribe,
+  only their footprint cells carry its colour (a light tint), and people carry it [from the player's account of
+  the original]. Ours: a building as a white front view, outlined (`shapes::building`): a house with a pointed roof,
+  a crenellated tower for a drum tower, a stepped pyramid for the vault; on the wall a dark sign of what it is for
+  (`marks::look`): the shape of the person it trains (temple, spy, warrior and firewarrior training) or a drum
+  tower's last occupant's (none when empty), a boat (boat hut), a balloon (airship hut), bars (prison), none for
+  any other house. A boat seen from the side, a white hull and mast with a sail of its owner's colour [from the
+  player's account]; a balloon, its envelope of its owner's colour over a white basket [guess, by analogy]
+  (`shapes::vehicle`); a flame, crossed swords; the prayer heads by
+  the icon they use: a stone totem, a stone head with a face, a wooden pole). The shapes, tree and pillar are ours
+  in both modes, as the original draws shapes.
+- A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a white house seen from the
+  front, like the other buildings' stand-ins but wider, its places on the wall (`BuildingKind::capacity`: 3 / 4 / 5)
+  as a die's pips on a 3 x 3 grid (`shapes::pips`: 3 a diagonal, 4 the corners, 5 the corners and the middle)
+  [ours], a dark ring each, filled with the owner's colour for each person inside; all empty on another tribe's.
+  The original picks panel sprites 134 / 138 / 143 plus the occupants (pop3-rev-analysis.md "What the globe
+  shows"), flat drawings of the same thing; we draw ours even with an
+  install [ours], so the hut reads the same in both modes.
+- `planet_view::stars`: the sky is black with the original's starfield, 1000 fixed points from seed 123456789 in 8
+  shades of white, grey and blue [ours: the shades], 16 layers scrolling at 1/8 to 1/2 of the view's turn; ours
+  turns with the yaw and the pan (a whole yaw turn or a whole map's pan is one screen) [ours], as there is no globe
+  to spin yet. A mesh of squares one original pixel across, a child of the game camera, on `STARS_LAYER` (5),
+  which only the planet view's camera sees.
+- `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
+  0.3 [guess: a light tint under the white icons], one mesh over the terrain on `PLANET_LAYER`; in the same mesh, each of the player's finished drum
+  towers with someone inside gets a solid ring of its tribe's colour, 0.2 cells wide, its inside left clear
+  (`footprints::tower_discs`), its radius the first occupant's detection radius (`Balance::detection`,
+  `<TYPE>_DT_RADIUS`: brave 4, warrior 7, preacher 5, spy 5, firewarrior 8, shaman 3 cells) plus a height bonus
+  [guess: 0, the original's not traced]. The ring without fill is from the player's account of the original;
+  pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity. An empty tower has no ring.
+- The marks are projected through the game camera's `Transform` of this frame (a root entity, set by `apply_rig`
+  in `Update`), not its `GlobalTransform`, which is last frame's at that point: the marks trailed the ground by a
+  frame, off their footprints, while the camera moved.
+- Not yet (docs/todo/ui.md): the globe and its transition, the player's towers' attack-reach outline and the
+  enemy towers' discs, spy-tower and spy-vehicle hiding, the spell range outline, the plan being placed, sizes
+  shrinking towards the rim.
+
+The original (pop3-rev-analysis.md "Minimap and planet view"): Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell
 hemisphere by inverse stereographic projection, always north-up, smooth, lit from the upper right, over a fixed
-starfield. Things are drawn as shapes and icons: person shapes by type, building icons by kind and tower garrison
+starfield. Nothing is drawn as its 3D model: every thing is a dedicated mark, person shapes by type, building icons by kind and tower garrison
 (sprites.md, hfx 115-150), translucent footprints, boats and balloons by tribe, trees as triangles, fight swords; the
 player's towers as translucent discs (alpha about 0.16) at their detection radius; enemy units hidden on unexplored
 cells and inside enemy spy towers' discs. A drag spins it with no friction, a click stops it, a right click on the
@@ -353,16 +407,17 @@ The main menu's Tutorial starts `levl2079`, the original's only tutorial, when t
 "The tutorial level"); `TUTORIAL_AT=blast` starts it at its Blast lesson. A tutorial win changes no campaign progress
 and goes back to the main menu [ours: the original's screen after it is not traced]. Its pause menu is the short one
 (no Save/Load game). Not yet: the first-run "play the Tutorial?" prompt and the stored option that stops it, the
-tutorial mode's own rule changes (not traced), opening in the planet view ("Planet view" above: the original switches
-to it instantly, no zoom-out animation, yaw 0, centred on the start focus, Restart Level too).
+tutorial mode's own rule changes (not traced). It opens in the planet view (our aerial zoom-out, "Planet view"
+above), yaw 0, on the start focus, when started or restarted, not when loaded from a save (`camera::frame_new_map`,
+`camera::opens_in_world_view`), as the original, which switches to it instantly.
 
 Its script (`cpscr057`, red's) drives the lessons through the `BLUE` queries (ai-scripts.md): the hut lesson waits for
 `COUNT_BLUE_SHAPES` (a plan placed -> message 34; ours counts blue's plans not built yet [guess: what the original
 counts as a shape is not traced]), `COUNT_BLUE_WITH_BUILD_COMMAND` (nobody ordered to build -> message 35 and
 auto-build on), `COUNT_BLUE_IN_HOUSES` (more than 4 housed -> message 119); after the plan, 2 huts -> message 40,
 fewer than 3 counting unfinished -> 36, more than 2 built -> 37. Its second step waits for the player to leave the
-world view (`IS_PLAYER_IN_WORLD_VIEW`, our aerial view through `Command::SetWorldView`; it reads "not" at the start
-until the tutorial opens in the planet view). These queries were once no-ops (the `ai_script.rs` catch-all), which
+planet view (`IS_PLAYER_IN_WORLD_VIEW`, read from `GameMap::world_view`, which `Command::SetWorldView` sets whenever
+our aerial zoom-out is entered or left). These queries were once no-ops (the `ai_script.rs` catch-all), which
 stalled the hut lesson after the plan; test `count_blue_shapes_counts_blues_plans_not_built_yet`.
 Praying with the shaman at the first stone head, woken by the totem next to it, teleports her (its trigger's
 model-88 target, `Reward::Teleport`, worship.md "Gifts"): `GameMap::teleport_shaman` takes the tribe's shaman out of

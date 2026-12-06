@@ -11,7 +11,7 @@ pub mod atlas;
 pub(crate) mod dust;
 pub mod markers;
 pub mod palette;
-mod procedural;
+pub(crate) mod procedural;
 mod shadow;
 pub mod sheets;
 pub mod sprite_material;

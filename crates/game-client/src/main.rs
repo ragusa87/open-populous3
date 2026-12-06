@@ -75,6 +75,7 @@ mod tutorial_skip;
 mod sites;
 mod site_shot;
 mod sky;
+mod planet_view;
 mod sparkles;
 mod ground_fire;
 mod burning_trees;
@@ -145,7 +146,7 @@ fn main() {
             virtual_cursor::VirtualCursorPlugin,
             grounded::GroundedPlugin,
             sites::SitesPlugin,
-            (sky::SkyPlugin, fog::FogPlugin),
+            (sky::SkyPlugin, fog::FogPlugin, planet_view::PlanetViewPlugin),
             nature::NaturePlugin,
             buildings::BuildingsPlugin,
             campfire::CampfirePlugin,

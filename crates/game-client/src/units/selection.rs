@@ -308,13 +308,13 @@ pub(super) fn select_and_order(
     let frame_start = selection.units.clone();
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui && spell.0.is_none() && !blueprint.is_active());
+    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui && spell.0.is_none() && !blueprint.is_active() && rig.globe.is_none());
     let crate::keymap::Mods { ctrl: add, shift, alt } = shortcuts.mods();
     let mut moves = Vec::new();
     // Shift + right click removes what is under the cursor (a camp fire) and keeps the selection; a plain right
-    // click deselects, and with nothing selected queries what is under the cursor instead (`tooltip`). In the aerial
-    // view it zooms in instead (`camera::zoom_in_at_click`).
-    if let (true, Some(c)) = (mouse.just_pressed(MouseButton::Right) && !rig.aerial, on_map) {
+    // click deselects, and with nothing selected queries what is under the cursor instead (`tooltip`). In the planet
+    // view a right click zooms in and a left drag turns the globe instead (`camera::zoom_in_at_click`, `globe_input`).
+    if let (true, Some(c)) = (mouse.just_pressed(MouseButton::Right), on_map) {
         let ray = cams.iter().next().and_then(|cam| cam.0.viewport_to_world(cam.1, c).ok());
         let ground = ray.and_then(|r| pick_ground(&map.0.terrain, rig.focus, &params.0, r.origin, *r.direction));
         match ground.and_then(|cell| shift_right_click(&map.0, world_units(cell), shift)) {

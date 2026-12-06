@@ -103,7 +103,7 @@ fn respawn_dome(
         fog_enabled: false,
         ..default()
     };
-    commands.spawn((SkyDome, Mesh3d(meshes.add(dome_mesh())), MeshMaterial3d(mats.add(material)), NotShadowCaster, Transform::default()));
+    commands.spawn((SkyDome, Mesh3d(meshes.add(dome_mesh())), MeshMaterial3d(mats.add(material)), NotShadowCaster, Transform::default(), crate::planet_view::both_views()));
 }
 
 /// Centred on the eye, opaque near the ground and gone when looking at the planet from space, dimmed over unexplored

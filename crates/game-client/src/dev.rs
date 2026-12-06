@@ -637,6 +637,25 @@ pub fn video_frame(frame: u32, start: u32, frames: u32) -> Option<u32> {
     (start..start + frames).contains(&frame).then(|| frame - start + 1)
 }
 
+/// A step of `GLOBE_TOUR=1`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TourStep {
+    Open,
+    Spin(Vec2),
+    Close,
+}
+
+/// `GLOBE_TOUR=1` (for `just video`), frames after `SHOT_FRAME`: half a second on the ground, then Enter (the
+/// camera's rise and the morph), the globe spun north-east for 2 s, then Enter again back to the ground view.
+pub fn globe_tour(frame: u32) -> Option<TourStep> {
+    match frame {
+        15 => Some(TourStep::Open),
+        50 => Some(TourStep::Spin(Vec2::new(24.0, 12.0))),
+        110 => Some(TourStep::Close),
+        _ => None,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn screenshot(
     mut commands: Commands,
@@ -680,7 +699,7 @@ fn screenshot(
         map.0.buildings.retain(|b| b.id != id);
     }
     if *frame == 1 && std::env::var("AERIAL").is_ok() {
-        rig.toggle_aerial();
+        rig.open_globe(true);
     }
     if *frame == 1 {
         if let Some(i) = std::env::var("TAB").ok().and_then(|t| tab_index(&t)) {
@@ -829,6 +848,13 @@ fn screenshot(
     }
     if *frame < shot {
         ShotCamera::parse(|k| std::env::var(k).ok()).apply(&mut rig);
+    }
+    if let Some(step) = std::env::var("GLOBE_TOUR").is_ok().then(|| frame.checked_sub(shot).and_then(globe_tour)).flatten() {
+        match step {
+            TourStep::Open => rig.open_globe(false),
+            TourStep::Spin(by) => rig.globe.iter_mut().for_each(|g| g.spin = by),
+            TourStep::Close => rig.close_globe(false),
+        }
     }
     let grab = || match &target {
         Some(t) => Screenshot::image(t.0.clone()),
@@ -1144,6 +1170,13 @@ mod tests {
         assert_eq!(Capture::from_env(env(&[("VIDEO", "2.5")])), Some(Capture::Video { frames: 75 }));
         assert_eq!(Capture::from_env(env(&[("VIDEO", "soon")])), None);
         assert_eq!(Capture::from_env(env(&[])), None);
+    }
+
+    #[test]
+    fn the_globe_tour_opens_spins_then_closes() {
+        let steps: Vec<_> = (0..150).filter_map(|f| globe_tour(f).map(|s| (f, s))).collect();
+        assert!(matches!(steps.as_slice(), [(_, TourStep::Open), (_, TourStep::Spin(_)), (_, TourStep::Close)]));
+        assert!(steps[2].0 + 30 < 150, "back on the ground inside a 5 s video");
     }
 
     #[test]

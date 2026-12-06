@@ -30,9 +30,7 @@ fn skip(mut map: ResMut<CurrentMap>, levels: Res<LevelList>, mut rig: ResMut<Cam
         return;
     };
     dirty.0 = true;
-    if rig.aerial {
-        rig.toggle_aerial();
-    }
+    rig.close_globe(true);
     if let Some(s) = map.0.shaman_of(crate::units::PLAYER) {
         rig.look_at_cell(((s.x / 512) as i32, (s.z / 512) as i32));
     }
