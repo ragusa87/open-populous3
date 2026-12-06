@@ -21,6 +21,18 @@ const LEG_SAMPLE: i32 = 64;
 const MAX_LEG_CELLS: i32 = 24;
 const NEIGHBOURS: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
+/// The neighbours of `cell` a mover steps to, each with whether the step is diagonal: passable (`ok`), and a
+/// diagonal only when both cells beside it are too (no cutting a corner past an impassable cell). Every search
+/// here steps the same way, so a cell one finds reachable the others reach too.
+fn steps(cell: (i32, i32), size: i32, ok: impl Fn((i32, i32)) -> bool) -> impl Iterator<Item = ((i32, i32), bool)> {
+    let wrap = move |(x, z): (i32, i32)| (x.rem_euclid(size), z.rem_euclid(size));
+    NEIGHBOURS.into_iter().filter_map(move |(dx, dz)| {
+        let next = wrap((cell.0 + dx, cell.1 + dz));
+        let diagonal = dx != 0 && dz != 0;
+        (ok(next) && (!diagonal || ok(wrap((cell.0 + dx, cell.1))) && ok(wrap((cell.0, cell.1 + dz))))).then_some((next, diagonal))
+    })
+}
+
 /// Highest height step between two corners along a cell edge that can still be walked; a step
 /// over this is a cliff. 300 makes ~5.5% of the original levels' land cliffs (150: ~15%).
 pub const MAX_CLIMB: u16 = 300;
@@ -203,12 +215,7 @@ fn timed_cell_path(ground: &impl Ground, mob: Mobility, from: (i32, i32), to: (i
             path.reverse();
             return Some(path);
         }
-        for (dx, dz) in NEIGHBOURS {
-            let next = wrap((cell.0 + dx, cell.1 + dz));
-            let diagonal = dx != 0 && dz != 0;
-            if !ok(next) || diagonal && !(ok(wrap((cell.0 + dx, cell.1))) && ok(wrap((cell.0, cell.1 + dz)))) {
-                continue;
-            }
+        for (next, diagonal) in steps(cell, size, ok) {
             let c = cost[i] + step_time(terrain, mob, cell, next, if diagonal { DIAGONAL } else { STRAIGHT });
             let j = index(next);
             if c < cost[j] {
@@ -241,10 +248,9 @@ pub fn nearest_reachable(ground: &impl Ground, mob: Mobility, from: (i32, i32), 
         if dist2(cell) < best.0 {
             best = (dist2(cell), cell);
         }
-        for (dx, dz) in NEIGHBOURS {
-            let next = wrap((cell.0 + dx, cell.1 + dz));
+        for (next, _) in steps(cell, size, |c| ground.passable(mob, c)) {
             let i = (next.1 * size + next.0) as usize;
-            if !seen[i] && ground.passable(mob, next) {
+            if !seen[i] {
                 seen[i] = true;
                 queue.push_back(next);
             }
@@ -266,10 +272,9 @@ pub fn nearest_matching(ground: &impl Ground, mob: Mobility, from: (i32, i32), w
         if wanted(cell) {
             return Some(cell);
         }
-        for (dx, dz) in NEIGHBOURS {
-            let next = wrap((cell.0 + dx, cell.1 + dz));
+        for (next, _) in steps(cell, size, |c| ground.passable(mob, c)) {
             let i = (next.1 * size + next.0) as usize;
-            if !seen[i] && ground.passable(mob, next) {
+            if !seen[i] {
                 seen[i] = true;
                 queue.push_back(next);
             }
@@ -572,5 +577,29 @@ mod tests {
     fn nearest_reachable_cell_to_something_on_the_water() {
         let t = map(&["", "", "", "    ####", "    ####", "    ####", "    ####"]);
         assert_eq!(nearest_reachable(&t, Mobility::Walk, (0, 0), (6, 4)), (6, 2));
+    }
+
+    /// Bare land with a diamond of walled cells 5 steps from (20, 20): only diagonal neighbours touch along its
+    /// sides, so nothing gets in without cutting a corner.
+    struct DiagonalWall(Heightmap);
+
+    impl Ground for DiagonalWall {
+        fn terrain(&self) -> &Heightmap {
+            &self.0
+        }
+
+        fn walled(&self, (x, z): (i32, i32)) -> bool {
+            (x.rem_euclid(128) - 20).abs() + (z.rem_euclid(128) - 20).abs() == 5
+        }
+    }
+
+    #[test]
+    fn nearest_reachable_does_not_slip_between_two_diagonal_cells() {
+        let ground = DiagonalWall(map(&[]));
+        assert!(cell_path(&ground, Mobility::Walk, (2, 2), (20, 20)).is_none(), "no route into the diamond");
+        let near = nearest_reachable(&ground, Mobility::Walk, (2, 2), (20, 20));
+        assert!(cell_path(&ground, Mobility::Walk, (2, 2), near).is_some(), "{near:?} is outside");
+        assert_eq!((near.0 - 20).abs() + (near.1 - 20).abs(), 6);
+        assert_eq!(nearest_matching(&ground, Mobility::Walk, (2, 2), |c| c == (20, 20)), None);
     }
 }

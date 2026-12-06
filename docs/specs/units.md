@@ -434,7 +434,10 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   are left out on purpose (one settled on its orbit point legitimately stands still, and covering it starved a
   guard to death in testing).
 - `path::nearest_reachable`: the cell a mobility reaches closest to a goal (walkers boarding a boat,
-  vehicles sent where they cannot go, docs/specs/vehicles.md).
+  vehicles sent where they cannot go, docs/specs/vehicles.md). It and `nearest_matching` step like the A*
+  (`path::steps`: no diagonal past an impassable side cell), so the cell they find always has a route: two
+  diagonally touching cliff cells stop both alike (before, the shaman walking to cast in the tutorial's Blast lesson
+  picked a cell across a diagonal cliff line and stood stranded).
 
 ### Locked units
 No order of the player reaches a unit (`GameMap::locked`, `shaman_locked`: unit orders, chained orders, the

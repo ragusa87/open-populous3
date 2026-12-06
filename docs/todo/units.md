@@ -59,6 +59,11 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   occupant field reads as 6 slots, ~20 for training buildings: unresolved); the door queue (types 13-16).
 
 ## Pathfinding
+- [ ] [spec] Steep ground (units.md "Pathfinding"): does the original stop walkers on steep cells at all? Ours makes
+  a cell a cliff when an edge rises over `MAX_CLIMB` (300, a guess). In the tutorial's Blast lesson the shaman walks
+  from marker 123 (cell 27, 9) straight down the ridge's south-west face toward the brave at (22.5, 15.5), height
+  566 to 558 (pop3-rev-analysis.md "Range"); that face is a cliff for us (edges of 400-500), so ours goes the long
+  way round to the shore and casts from there.
 - [ ] Replanning: every walker replans on any terrain write; replan only when the change touches its route
   (`DirtyRect`) once there are many units. Group moves could share a flow field.
 - [ ] Walk animation rate could follow the slope speed (slower steps uphill).
