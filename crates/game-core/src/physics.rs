@@ -36,6 +36,27 @@ fn decay(v: Velocity) -> Velocity {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Touchdown {
     pub speed: i16,
+    /// Its horizontal velocity then: a blown person slides on with it (`slide`).
+    pub slide: (i16, i16),
+}
+
+/// Taken off each horizontal axis, towards 0, every turn a blown person slides on the ground ("Knockback and
+/// landing", "Person physics"): on plain land, and on a shore or the sea.
+pub const LAND_FRICTION: i16 = 28;
+pub const SHORE_FRICTION: i16 = 72;
+
+/// One turn of a blown person's slide on the ground: friction towards 0 on each axis, then the move. (The
+/// original also adds the downhill slope vector; not here yet.)
+pub fn slide(pos: (u16, u16), v: Velocity, friction: i16) -> ((u16, u16), Velocity) {
+    let slow = |s: i16| if s > 0 { s - friction.min(s) } else { s + friction.min(-s) };
+    let v = Velocity { x: slow(v.x), y: 0, z: slow(v.z) };
+    ((pos.0.wrapping_add_signed(v.x), pos.1.wrapping_add_signed(v.z)), v)
+}
+
+/// Whether a sliding person at `v` is slow enough to settle, for its walking speed `speed` ("Knockback and
+/// landing": vx² + vz² <= s² + s/4).
+pub fn slow_enough(v: Velocity, speed: i32) -> bool {
+    (v.x as i32).pow(2) + (v.z as i32).pow(2) <= speed * speed + speed / 4
 }
 
 /// One tick from `pos` (world units, wrapping): moves by the velocity, then gravity pulls; at or below
@@ -46,7 +67,7 @@ pub fn step(pos: (u16, u16), motion: Motion, ground: impl Fn((u16, u16)) -> i32)
     let pos = (pos.0.wrapping_add_signed(v.x), pos.1.wrapping_add_signed(v.z));
     let height = height + v.y as i32;
     if height <= ground(pos) {
-        return (pos, Motion::STILL, Some(Touchdown { speed: v.y }));
+        return (pos, Motion::STILL, Some(Touchdown { speed: v.y, slide: (v.x, v.z) }));
     }
     (pos, Motion::flying(Velocity { y: v.y.saturating_sub(GRAVITY), ..v }, height), None)
 }
@@ -61,7 +82,7 @@ pub fn launch(pos: (u16, u16), motion: Motion, ground: impl Fn((u16, u16)) -> i3
     let pos = (pos.0.wrapping_add_signed(v.x.saturating_mul(2)), pos.1.wrapping_add_signed(v.z.saturating_mul(2)));
     let height = height + 2 * rise as i32;
     if height <= ground(pos) {
-        return (pos, Motion::STILL, Some(Touchdown { speed: rise }));
+        return (pos, Motion::STILL, Some(Touchdown { speed: rise, slide: (v.x, v.z) }));
     }
     let after = decay(v);
     (pos, Motion::flying(Velocity { x: after.x, y: rise.saturating_sub(GRAVITY), z: after.z }, height), None)
@@ -92,6 +113,16 @@ mod tests {
     }
 
     #[test]
+    fn a_slide_loses_its_friction_each_turn_then_is_slow_enough() {
+        let (pos, v) = slide((1000, 1000), Velocity::new(0, 0, -191), SHORE_FRICTION);
+        assert_eq!((pos, v.z), ((1000, 881), -119), "measured: -116 after a -191 landing in the sea");
+        let (_, v) = slide(pos, v, SHORE_FRICTION);
+        assert_eq!(v.z, -47);
+        assert!(!slow_enough(v, 40) && slow_enough(slide(pos, v, SHORE_FRICTION).1, 40));
+        assert_eq!(slide((0, 0), Velocity::new(-10, 0, 20), LAND_FRICTION).1, Velocity::ZERO, "never past 0");
+    }
+
+    #[test]
     fn on_the_ground_nothing_moves() {
         let m = Motion { velocity: Velocity::new(5, 0, 0), height: None };
         assert_eq!(step((10, 10), m, flat), ((10, 10), m, None));
@@ -110,7 +141,7 @@ mod tests {
             heights.push(m.height.unwrap());
         };
         assert_eq!(heights, [198, 264, 298, 300, 270, 208, 114], "air drag doesn't touch the vertical axis");
-        assert_eq!(touchdown, Some(Touchdown { speed: -126 }));
+        assert_eq!(touchdown, Some(Touchdown { speed: -126, slide: (124, -4) }));
         assert_eq!((pos, m), ((1048, 65442), Motion::STILL), "moved every tick, wrapping, horizontal drag slowing it down each step");
     }
 
@@ -141,6 +172,6 @@ mod tests {
     fn lands_on_higher_ground_in_its_way() {
         let wall = |(x, _): (u16, u16)| if x >= 200 { 500 } else { 0 };
         let (pos, m, down) = step((100, 0), Motion::flying(Velocity::new(150, 0, 0), 300), wall);
-        assert_eq!((pos, m, down), ((248, 0), Motion::STILL, Some(Touchdown { speed: 0 })), "148 after drag, still past the wall's x");
+        assert_eq!((pos, m, down), ((248, 0), Motion::STILL, Some(Touchdown { speed: 0, slide: (148, 0) })), "148 after drag, still past the wall's x");
     }
 }

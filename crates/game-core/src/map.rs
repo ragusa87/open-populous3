@@ -3298,7 +3298,7 @@ mod tests {
         assert_eq!(blasts(&map), 2, "the first one's last turn to come");
         map.run(Ticks::new(2));
         assert_eq!(blasts(&map), 0, "3 turns");
-        while map.units[i].motion.airborne() {
+        while map.units[i].motion.airborne() || map.units[i].sliding() {
             map.tick();
         }
         let u = &map.units[i];
