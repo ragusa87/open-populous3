@@ -467,9 +467,16 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   attacker (`UnitEvent::HardLanding`, `GameMap::damage` with `DamageKind::Fall`); ordinary falls never hurt. Thrown
   out of a whirlwind (`Unit::out_of_whirlwind`), it costs 700 per 200 of landing speed instead (`unit::fall_damage`,
   reported, not traced: spells.md "Whirlwind").
-- Where it lands (`Unit::touch_down`, judged by its own mobility, so a boat's ground will be the sea):
-  - in the sea: it drowns (`Drowning`, the same 16 turns as walking in, pop3-rev-analysis.md "Drowning"), or dies at
-    once with no health left;
+- A thrown unit landing faster than it walks slides on (`Unit::sliding`, pop3-rev-analysis.md "Knockback and
+  landing"): from the next turn, each turn `physics::slide` takes `LAND_FRICTION` 28 off each horizontal axis
+  (`SHORE_FRICTION` 72 on a cell touching water: ours for the original's shore/sea shape classes, a guess) and
+  moves it, until `vx² + vz² <= s² + s/4` (`physics::slow_enough`, `s` its walking speed); its death with no health
+  left, or its drowning, waits for that settle (the tutorial's blasted brave: landed in the sea, slid 113 and 47,
+  dead 4 turns after the hit, as measured). Not yet: the downhill slope vector the original adds to the slide.
+- Where it lands (`Unit::touch_down`, judged by its own mobility, so a boat's ground will be the sea), or settles
+  after a slide:
+  - in the sea: it drowns (`Drowning`, the same 16 turns as walking in, pop3-rev-analysis.md "Drowning"), once
+    settled; or dies with no health left;
   - on ground it can stand on: Idle, or it dies if no health is left;
   - anywhere else (a cliff): to do, it stands up meanwhile.
   - on a building: nothing special, and nothing to port. The original's ground height (pop3-rev-analysis.md
@@ -477,8 +484,7 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
     building, unit or class check: a person landing on a footprint lands at ground level, inside the base.
 - What throws it: `Unit::fling(push, ground)` adds the push to its velocity, lifts it off the ground and makes it
   tumble, forgetting its plans (the blast, spells.md).
-- On the ground nothing moves it yet (rolling and friction to come). A tumbling unit still on the ground goes back to
-  Idle.
+- A tumbling unit still on the ground and slow settles (`Settling`), then goes back to Idle.
 - Example: pushed up at 98 it rises 3 ticks to about 200 above where it left, and lands 8 ticks (0.67 s) later.
 
 ## Shaman on screen (client, `units/`)

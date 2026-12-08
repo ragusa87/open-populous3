@@ -10,11 +10,17 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   1400-unit/turn shot `CAST_RELEASE` into the cast (today they take effect the instant they release), homing on a
   targeted unit for the spells that follow one, and the deflection of burn, blast, lightning, whirlwind and insect
   shots 8 cells away by a shielded enemy on the target cell.
-- [ ] Tutorial Blast lesson (`TUTORIAL_AT=blast`), the brave at (22.5, 15.5) clicked from marker 123 (pop3-rev-analysis.md
-  "Range"): out of range there in both games (ours 7.51 cells against 7.81). Ours now walks to cast, but around the
-  ridge to the shore (about 130 turns, casting at height 0) instead of a cell down its face: our cliffs block that
-  face (units backlog, "Steep ground"). The original also stops 0.45 cell inside the range rather than on its edge,
-  starting about 10 turns after the click: ours starts at once and casts on the first turn in range.
+- [ ] Blast push ring order (pop3-rev-analysis.md "Who is pushed, how often, and the launch"): from ring 3 on, the
+  cells of a ring come in MWSEARCH.DAT's own order (distance rings); ours sorts them by angle clockwise from +z
+  (`blast::ring_walk`). Read the file from the install (keeping the computed order for `--no-original`): it decides
+  which 5 friends a crowded last tick pushes.
+- [ ] Tutorial Blast lesson (`TUTORIAL_AT=blast`; measured with `cargo run -p game-core --example cast_log --
+  <levl2079.dat> <out.log>`, against pop3-rev-analysis.md "Range"): from marker 123 both are out of range (ours 7.51
+  cells against 7.81). Still different: ours walks round the ridge to the shore (14.7 cells, 127 turns, casting at
+  height 0) where the original steers straight at the target every turn with its usual sidestep (0.9 cell down the
+  face); ours re-checks the range every turn and casts at once, the original every 4 turns, then one arrival turn,
+  then about 7 turns of cast pose (0.45 cell inside the range); ours stops on the marker cell's centre exactly, the
+  original within about 72 units of it per axis.
 - [ ] Clicking with something highlighted (pop3-rev-analysis.md "Range", target point): the original replaces the
   ground point and cell under the cursor with the hovered thing's own position and cell. Ours does the same for
   units, vehicles, trees and wood piles (`hovered_aim_point`). Still different: a hovered building aims at its centre
