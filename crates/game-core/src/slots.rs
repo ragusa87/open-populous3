@@ -62,13 +62,15 @@ pub fn free_spots_near(ground: &impl Ground, target: Spot, taken: &BTreeSet<Spot
     let offset = |s: Spot| (delta(target.0, s.0), delta(target.1, s.1));
     let walkable = |s: Spot| ground.passable(Mobility::Walk, spot_cell(s));
     let mut found = Vec::new();
-    if !walkable(target) {
+    // A target cell an object blocks (a tree, a totem: `path::Blocker`) is searched round, never taken itself;
+    // the sea or a cliff has nothing round it to find.
+    if !walkable(target) && ground.blocked(spot_cell(target)).is_none() {
         return found;
     }
     let mut seen = BTreeSet::from([target]);
     let mut queue = VecDeque::from([target]);
     while let Some(spot) = queue.pop_front() {
-        if !taken.contains(&spot) {
+        if walkable(spot) && !taken.contains(&spot) {
             found.push(spot);
         }
         for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {

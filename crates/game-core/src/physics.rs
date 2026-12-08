@@ -45,17 +45,13 @@ pub struct Touchdown {
 /// (pop3-rev-analysis.md "Blown on the ground: slope push and friction"): on plain land, and on a shore or the sea.
 pub const LAND_FRICTION: i16 = 28;
 pub const SHORE_FRICTION: i16 = 72;
-/// `WALK_ALT_DIFF2`: a spot is walkable while its corners are within this of each other ("Walkable slope").
-pub const WALK_ALT_DIFF2: u16 = 384;
 /// Where the slope is read either side of a blown person to find a valley crease (world units).
 pub const CREASE_PROBE: i32 = 76;
 
-/// Whether a person may stand at `pos` (`WALK_ALT_DIFF2`): the original tests the quarter's own triangle, ours the
-/// whole cell's 4 corners [guess, until the walkable-quarter rule replaces `path::MAX_CLIMB`].
+/// Whether a person may stand at `pos`: its quarter is gentle enough (`walkable::steep_at`; the original's
+/// walkable-quarter bitmap also counts the cell's blockers, which a blown person never meets on open ground).
 pub fn walkable(terrain: &Heightmap, pos: (u16, u16)) -> bool {
-    let (x, z) = ((pos.0 / 512) as i32, (pos.1 / 512) as i32);
-    let corners = [terrain.get(x, z), terrain.get(x + 1, z), terrain.get(x, z + 1), terrain.get(x + 1, z + 1)];
-    corners.iter().max().unwrap() - corners.iter().min().unwrap() <= WALK_ALT_DIFF2
+    !crate::walkable::steep_at(terrain, pos)
 }
 
 /// The ground's drop across a cell (512 units) along x and z at `pos`, downhill positive toward +axis (ours from

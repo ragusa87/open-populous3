@@ -561,7 +561,7 @@ impl GameMap {
         let Some(v) = self.vehicles.get(id) else { return };
         let to = (v.x.wrapping_add(dx as u16), v.z.wrapping_add(dz as u16));
         let cell = (crate::unit::cell_of(to.0), crate::unit::cell_of(to.1));
-        let ground = crate::path::Walled { terrain: &self.terrain, walls: &self.walls, inside: None };
+        let ground = crate::path::Walled { terrain: &self.terrain, walls: &self.walls, blockers: &self.blockers, inside: None };
         if crate::path::Ground::passable(&ground, v.kind.mobility(), cell) {
             let v = self.vehicles.get_mut(id).unwrap();
             (v.x, v.z) = to;

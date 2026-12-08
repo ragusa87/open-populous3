@@ -33,14 +33,10 @@ fn steps(cell: (i32, i32), size: i32, ok: impl Fn((i32, i32)) -> bool) -> impl I
     })
 }
 
-/// Highest height step between two corners along a cell edge that can still be walked; a step
-/// over this is a cliff. 300 makes ~5.5% of the original levels' land cliffs (150: ~15%).
-pub const MAX_CLIMB: u16 = 300;
-
 /// How a mover crosses the map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Mobility {
-    /// On foot: land, no cliffs.
+    /// On foot: land with a quarter gentle enough to stand on (`walkable::any_gentle`).
     Walk,
     /// Boats: water cells only (all four corners at sea level); walkers board them from the land next to them.
     Sail,
@@ -51,7 +47,7 @@ pub enum Mobility {
 impl Mobility {
     pub fn passable(self, terrain: &Heightmap, cell: (i32, i32)) -> bool {
         match self {
-            Mobility::Walk => !is_sea(terrain, cell) && !is_cliff(terrain, cell),
+            Mobility::Walk => !is_sea(terrain, cell) && crate::walkable::any_gentle(terrain, cell),
             Mobility::Sail => is_sea(terrain, cell),
             Mobility::Fly => true,
         }
@@ -76,13 +72,53 @@ pub trait Ground {
         false
     }
 
+    /// What makes `cell` (wrapped) unwalkable whatever its slope, if anything.
+    fn blocked(&self, _cell: (i32, i32)) -> Option<Blocker> {
+        None
+    }
+
     /// Changes whenever what can be crossed does: walkers replan.
     fn revision(&self) -> (u32, u32) {
         (self.terrain().revision(), 0)
     }
 
     fn passable(&self, mob: Mobility, cell: (i32, i32)) -> bool {
-        mob.passable(self.terrain(), cell) && !(mob == Mobility::Walk && self.walled(cell))
+        mob.passable(self.terrain(), cell) && !(mob == Mobility::Walk && (self.walled(cell) || self.blocked(cell).is_some()))
+    }
+}
+
+/// What makes a whole cell unwalkable, whatever its slope (pop3-rev-analysis.md "Walkable slope": the original's
+/// cell flags 0x4 and 0x80000).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blocker {
+    /// One of the level's no-access squares (`GameMap::no_access`).
+    NoAccess,
+}
+
+/// The blocked cells (wrapped), rebuilt from the map's objects (`GameMap::refresh_blockers`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Blockers {
+    cells: BTreeMap<(i32, i32), Blocker>,
+    revision: u32,
+}
+
+impl Blockers {
+    /// Replaces the blocked cells; the revision changes only if they did (then true).
+    pub fn set(&mut self, cells: BTreeMap<(i32, i32), Blocker>) -> bool {
+        let changed = cells != self.cells;
+        if changed {
+            self.cells = cells;
+            self.revision = self.revision.wrapping_add(1);
+        }
+        changed
+    }
+
+    pub fn at(&self, cell: (i32, i32)) -> Option<Blocker> {
+        self.cells.get(&cell).copied()
+    }
+
+    pub fn revision(&self) -> u32 {
+        self.revision
     }
 }
 
@@ -123,6 +159,7 @@ impl Walls {
 pub struct Walled<'a> {
     pub terrain: &'a Heightmap,
     pub walls: &'a Walls,
+    pub blockers: &'a Blockers,
     pub inside: Option<BuildingId>,
 }
 
@@ -136,16 +173,14 @@ impl Ground for Walled<'_> {
         self.walls.at((cell.0.rem_euclid(size), cell.1.rem_euclid(size))).is_some_and(|b| Some(b) != self.inside)
     }
 
-    fn revision(&self) -> (u32, u32) {
-        (self.terrain.revision(), self.walls.revision)
+    fn blocked(&self, cell: (i32, i32)) -> Option<Blocker> {
+        let size = self.terrain.size() as i32;
+        self.blockers.at((cell.0.rem_euclid(size), cell.1.rem_euclid(size)))
     }
-}
 
-/// A cell edge rises more than `MAX_CLIMB` between its two corners.
-pub fn is_cliff(terrain: &Heightmap, (x, z): (i32, i32)) -> bool {
-    let h = |dx, dz| terrain.get(x + dx, z + dz);
-    let edges = [(h(0, 0), h(1, 0)), (h(0, 1), h(1, 1)), (h(0, 0), h(0, 1)), (h(1, 0), h(1, 1))];
-    edges.iter().any(|&(a, b)| a.abs_diff(b) > MAX_CLIMB)
+    fn revision(&self) -> (u32, u32) {
+        (self.terrain.revision(), self.walls.revision.wrapping_add(self.blockers.revision))
+    }
 }
 
 /// Waypoints (world units) from `from` to `to` over cells `mob` can cross, ending exactly at
@@ -494,16 +529,17 @@ mod tests {
     #[test]
     fn cliffs_block_walkers_not_slopes() {
         let mut t = map(&["", "", "  ^^^^", "  ^^^^", "  ^^^^"]);
-        assert!(is_cliff(&t, (1, 3)) && !is_cliff(&t, (3, 3)), "the ring around the plateau, not its top");
+        let cliff = |t: &Heightmap, cell| !crate::walkable::any_gentle(t, cell);
+        assert!(cliff(&t, (1, 3)) && !cliff(&t, (3, 3)), "the ring around the plateau (400 up), not its top");
         assert_eq!(cell_path(&t, Mobility::Walk, (0, 3), (3, 3)), None, "up the cliff");
         assert!(cell_path(&t, Mobility::Walk, (3, 3), (3, 2)).is_some(), "on top");
         assert!(cell_path(&t, Mobility::Walk, (1, 3), (0, 3)).is_some(), "steps off a cliff cell she stands on");
         for x in 10..20 {
             for z in 0..128 {
-                t.set(x, z, 100 + (x as u16 - 10) * MAX_CLIMB);
+                t.set(x, z, 100 + (x as u16 - 10) * crate::walkable::WALK_ALT_DIFF2 / 4);
             }
         }
-        assert!(cell_path(&t, Mobility::Walk, (8, 3), (21, 3)).is_some(), "steep but climbable ramp");
+        assert!(cell_path(&t, Mobility::Walk, (8, 3), (21, 3)).is_some(), "steep but climbable ramp: 96 a cell");
     }
 
     #[test]

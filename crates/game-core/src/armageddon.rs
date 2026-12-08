@@ -23,7 +23,7 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// The arena, square, in cells from its centre (`arena_heights`): the flat floor up to `FLOOR_HALF`, then a slope
 /// `SLOPE_CELLS` deep rising `SLOPE_STEP` a cell, then a rim `RIM_CELLS` wide `RIM_HEIGHT` over the slope's top, a
-/// cliff nobody walks up (`path::MAX_CLIMB`). `[ours]`, but the half-width with its slopes is the trace's 9 cells:
+/// cliff nobody walks up (steeper than `walkable::WALK_ALT_DIFF2` in every quarter). `[ours]`, but the half-width with its slopes is the trace's 9 cells:
 /// past it, on the rim or beyond (only ever thrown there), one dies (`beyond_the_arena`).
 pub const FLOOR_HALF: i32 = 5;
 pub const SLOPE_CELLS: i32 = 4;
@@ -617,9 +617,9 @@ mod tests {
         assert_eq!((at((0, 0)), at((FLOOR_HALF, FLOOR_HALF)), at((128 - FLOOR_HALF, 0))), (100, 100, 100), "flat, wrapped too");
         for slope in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
             let up: Vec<u16> = (FLOOR_HALF..=ARENA_HALF_CELLS).map(|d| at(((slope.0 * d).rem_euclid(128), (slope.1 * d).rem_euclid(128)))).collect();
-            assert!(up.windows(2).all(|w| w[1] > w[0] && w[1] - w[0] < crate::path::MAX_CLIMB), "{slope:?}: rising, walkable: {up:?}");
+            assert!(up.windows(2).all(|w| w[1] > w[0] && w[1] - w[0] <= crate::walkable::WALK_ALT_DIFF2), "{slope:?}: rising, walkable: {up:?}");
             let rim = at(((slope.0 * (ARENA_HALF_CELLS + 1)).rem_euclid(128), (slope.1 * (ARENA_HALF_CELLS + 1)).rem_euclid(128)));
-            assert!(rim - up[up.len() - 1] > crate::path::MAX_CLIMB, "a cliff behind it");
+            assert!(rim - up[up.len() - 1] > crate::walkable::WALK_ALT_DIFF2, "a cliff behind it");
         }
         assert!(heights.iter().all(|((x, z), _)| { let d = |v: i32| v.min(128 - v); d(*x).max(d(*z)) <= OUTER_HALF_CELLS }), "nothing outside touched");
     }

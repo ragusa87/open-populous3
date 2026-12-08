@@ -93,6 +93,13 @@ pub struct GameMap {
     pub campfires: Vec<Campfire>,
     /// The cells the buildings stand on, past their plan stage (`update_walls`).
     pub walls: Walls,
+    /// The cells nobody walks on whatever their slope (`refresh_blockers`): rebuilt, never saved.
+    #[serde(skip)]
+    pub blockers: crate::path::Blockers,
+    /// The level's no-access squares (pop3-rev-analysis.md "Walkable slope"), from its file (`load_original`;
+    /// a loaded save gets them back from its level file, `set_no_access`).
+    #[serde(skip)]
+    pub no_access: BTreeSet<(i32, i32)>,
     /// Where the camera starts: an original level's header (None when it does not say), `OUR_MAPS_CAMERA`
     /// on generated maps and sandboxes.
     pub start_camera: Option<StartCamera>,
@@ -247,7 +254,7 @@ impl GameMap {
     pub(crate) fn bare(name: impl Into<String>, terrain: Heightmap, sites: Vec<ReincarnationSite>) -> Self {
         let tribes = Tribes::from_sites(&sites);
         let shading = CellShading::new(terrain.size(), SunParams::default());
-        GameMap { name: name.into(), theme: None, terrain, sites, tribes, units: Vec::new(), trees: Vec::new(), buildings: Vec::new(), granted: Vec::new(), discoveries: Vec::new(), totems: Vec::new(), triggers: Vec::new(), wood: Vec::new(), mana: per_player(ManaPool::default()), spell_books: per_player(SpellBook::demo()), build_books: per_player(BuildBook::all(BuildAvailability::Available)), campfires: Vec::new(), walls: Walls::default(), start_camera: Some(OUR_MAPS_CAMERA), markers: None, object_bank: 0, shaman_omni: false, tutorial: false, blast_pushes: Vec::new(), fog: None, effects: Registry::default(), debris: Registry::default(), coordinators: Coordinators::default(), formations: Vec::new(), bolts: Registry::default(), fireballs: Registry::default(), site_shots: Registry::default(), vehicles: Registry::default(), patrol_points: Registry::default(), hidden_points: Registry::default(), ashes: Default::default(), plants: Vec::new(), shading, outcome: None, melee_wins: [0; TRIBES], melee_deaths: [0; TRIBES], fires_put_out: [0; TRIBES], kills: [[0; TRIBES]; TRIBES], now: Tick::ZERO, next_id: 1, rng: Lcg(0), multiplayer: false, tribe_scripts: Vec::new(), ai: Vec::new(), active_flyby: None, user_inputs_disabled: false, world_view: [false; TRIBES], auto_work: [true; TRIBES], auto_housing: [true; TRIBES], script_ui: Default::default(), messages: Default::default(), balance: crate::balance::Balance::ours() }
+        GameMap { name: name.into(), theme: None, terrain, sites, tribes, units: Vec::new(), trees: Vec::new(), buildings: Vec::new(), granted: Vec::new(), discoveries: Vec::new(), totems: Vec::new(), triggers: Vec::new(), wood: Vec::new(), mana: per_player(ManaPool::default()), spell_books: per_player(SpellBook::demo()), build_books: per_player(BuildBook::all(BuildAvailability::Available)), campfires: Vec::new(), walls: Walls::default(), blockers: Default::default(), no_access: BTreeSet::new(), start_camera: Some(OUR_MAPS_CAMERA), markers: None, object_bank: 0, shaman_omni: false, tutorial: false, blast_pushes: Vec::new(), fog: None, effects: Registry::default(), debris: Registry::default(), coordinators: Coordinators::default(), formations: Vec::new(), bolts: Registry::default(), fireballs: Registry::default(), site_shots: Registry::default(), vehicles: Registry::default(), patrol_points: Registry::default(), hidden_points: Registry::default(), ashes: Default::default(), plants: Vec::new(), shading, outcome: None, melee_wins: [0; TRIBES], melee_deaths: [0; TRIBES], fires_put_out: [0; TRIBES], kills: [[0; TRIBES]; TRIBES], now: Tick::ZERO, next_id: 1, rng: Lcg(0), multiplayer: false, tribe_scripts: Vec::new(), ai: Vec::new(), active_flyby: None, user_inputs_disabled: false, world_view: [false; TRIBES], auto_work: [true; TRIBES], auto_housing: [true; TRIBES], script_ui: Default::default(), messages: Default::default(), balance: crate::balance::Balance::ours() }
     }
 
     /// `bare`, with the sandboxes' spells for every player.
@@ -286,6 +293,8 @@ impl GameMap {
             build_books: per_player(BuildBook::all(BuildAvailability::Available)),
             campfires: Vec::new(),
             walls: Walls::default(),
+            blockers: Default::default(),
+            no_access: BTreeSet::new(),
             start_camera: None,
             markers: None,
             object_bank: 0,
@@ -358,11 +367,28 @@ impl GameMap {
     pub fn after_load(&mut self) {
         self.shading = self.shading.cleared();
         self.recompute_shading_all();
+        self.refresh_blockers();
     }
 
     fn with_shading(mut self) -> Self {
         self.recompute_shading_all();
+        self.refresh_blockers();
         self
+    }
+
+    /// The level's no-access squares, from its `no_access` layer (any non-zero byte, one per cell).
+    pub fn set_no_access(&mut self, layer: &[u8]) {
+        let size = self.terrain.size();
+        self.no_access = layer.iter().enumerate().filter(|&(_, &b)| b != 0).map(|(i, _)| ((i % size) as i32, (i / size) as i32)).collect();
+        self.refresh_blockers();
+    }
+
+    /// The cells nobody walks on whatever their slope (`path::Blocker`): the no-access squares. Rebuilt once a turn
+    /// and on load, cheap; walkers replan when it changes (`Ground::revision`).
+    pub fn refresh_blockers(&mut self) {
+        use crate::path::Blocker;
+        let cells: std::collections::BTreeMap<(i32, i32), Blocker> = self.no_access.iter().map(|&c| (c, Blocker::NoAccess)).collect();
+        self.blockers.set(cells);
     }
 
     /// `shading`'s own recompute, for the cells `touched` reaches: called from the two places `GameMap` already
@@ -466,7 +492,9 @@ impl GameMap {
         let tribe_scripts = header.as_ref().map_or(Vec::new(), |h| crate::ai_script::load_tribe_scripts(dat, h.ai_scripts));
         let ai = tribe_scripts.iter().map(|ts| crate::ai::NativeAi::new(ts.owner)).collect();
         let tutorial = is_tutorial_level(dat);
+        let no_access = level.no_access.clone();
         let mut map = GameMap { spell_books, build_books, start_camera, markers, object_bank, shaman_omni, tutorial, tribes, tribe_scripts, ai, ..map };
+        map.set_no_access(&no_access);
         if header.as_ref().is_some_and(|h| h.flags.has(pop3_format::header::LevelFlags::FOG_OF_WAR)) {
             map.enable_fog();
             map.reveal_fog_areas(&level);
@@ -1668,6 +1696,7 @@ impl GameMap {
     /// nearest free one.
     pub fn tick(&mut self) -> Vec<DirtyRect> {
         self.now = self.now.next();
+        self.refresh_blockers();
         let now = self.now;
         self.blast_pushes.retain(|p| now.since(p.at) as u32 <= BLAST_PUSH_MEMORY.get());
         debug_assert!(self.units.windows(2).all(|w| w[0].id < w[1].id), "units sorted by id");
@@ -1773,7 +1802,7 @@ impl GameMap {
             }
             let site = self.sites.iter().find(|s| s.owner == unit.owner && s.enabled);
             let inside = unit.inside.map(|i| i.building).or(unit.action.breaking_into()).or_else(|| self.walls.at(unit.cell()));
-            let ground = Walled { terrain: &self.terrain, walls: &self.walls, inside };
+            let ground = Walled { terrain: &self.terrain, walls: &self.walls, blockers: &self.blockers, inside };
             let before = (unit.x, unit.z);
             let event = unit.tick(now, &ground, site);
             unit.note_move(before);
@@ -2427,7 +2456,7 @@ impl GameMap {
 
     /// The terrain with the buildings' walls, as walkers outside every building see it.
     pub fn ground(&self) -> Walled<'_> {
-        Walled { terrain: &self.terrain, walls: &self.walls, inside: None }
+        Walled { terrain: &self.terrain, walls: &self.walls, blockers: &self.blockers, inside: None }
     }
 
     /// Whether world point `p` is in a building's walls: nobody outside can get there.
@@ -3414,6 +3443,20 @@ mod tests {
     }
 
     #[test]
+    fn a_no_access_square_is_walked_round() {
+        use crate::path::{Blocker, Ground, Mobility};
+        let mut m = GameMap::sandbox_walk();
+        let c = MAP_SIZE as i32 / 2;
+        let mut layer = vec![0u8; MAP_SIZE * MAP_SIZE];
+        layer[(c as usize) * MAP_SIZE + c as usize + 3] = 1;
+        let before = m.ground().revision();
+        m.set_no_access(&layer);
+        assert_eq!(m.ground().blocked((c + 3, c)), Some(Blocker::NoAccess));
+        assert!(!m.ground().passable(Mobility::Walk, (c + 3, c)) && m.ground().passable(Mobility::Walk, (c + 4, c)));
+        assert_ne!(m.ground().revision(), before, "walkers replan");
+    }
+
+    #[test]
     fn sandbox_walk_has_a_ramp_a_hill_a_lake_and_a_mesa() {
         let m = GameMap::sandbox_walk();
         let c = MAP_SIZE as i32 / 2;
@@ -3423,8 +3466,9 @@ mod tests {
         assert_eq!(h(8, 0) - h(7, 0), 30, "gentle ramp");
         assert_eq!(h(0, -8) - h(0, -7), 100, "steep hill");
         assert!(m.terrain.is_water(c - 9, c), "lake");
-        assert!(crate::path::is_cliff(&m.terrain, (c + 8, c + 7)) && !crate::path::is_cliff(&m.terrain, (c + 8, c + 9)), "mesa");
-        assert!(!(-14..0).any(|dz| crate::path::is_cliff(&m.terrain, (c, c + dz))), "the hill is no cliff");
+        let cliff = |cell| !crate::walkable::any_gentle(&m.terrain, cell);
+        assert!(cliff((c + 8, c + 7)) && !cliff((c + 8, c + 9)), "mesa");
+        assert!(!(-14..0).any(|dz| cliff((c, c + dz))), "the hill is no cliff");
         assert!(m.terrain.is_water(c + 25, c), "sea around the island");
     }
 

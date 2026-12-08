@@ -289,7 +289,11 @@ impl Game<'_> {
     }
 
     fn apply(&mut self, file: SaveFile) {
-        let Snapshot { map, schedule } = file.game.loaded();
+        let Snapshot { mut map, schedule } = file.game.loaded();
+        // Not saved: the level's no-access squares, read back from its own file.
+        if let Some(level) = file.header.level_file.as_deref().and_then(|p| pop3_format::Level::load(p).ok()) {
+            map.set_no_access(&level.no_access);
+        }
         self.install.install(map);
         self.install.schedule.0 = schedule;
         self.install.selection.units = file.client.selection;

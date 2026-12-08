@@ -555,7 +555,7 @@ impl GameMap {
             self.drift_to_rest();
         }
         let (now, mut rng) = (self.now, self.rng);
-        let ground = Walled { terrain: &self.terrain, walls: &self.walls, inside: None };
+        let ground = Walled { terrain: &self.terrain, walls: &self.walls, blockers: &self.blockers, inside: None };
         let (trees, totems) = (&self.trees, &self.totems);
         let sites = &self.sites;
         let hover = |cell: (i32, i32)| hover_over(&self.walls, trees, totems, sites, cell);
