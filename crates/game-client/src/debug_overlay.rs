@@ -37,6 +37,11 @@ const ASHES: Color = Color::srgb(0.6, 0.6, 0.6);
 const WEAR_BACK: Color = Color::srgb(0.3, 0.3, 0.3);
 const PATROL: Color = Color::srgb(0.3, 0.9, 0.9);
 const FORMATION: Color = Color::srgb(0.95, 0.6, 0.95);
+const PUSH: Color = Color::srgb(1.0, 0.25, 0.6);
+/// A blast push's arrow: as long as that many turns of the velocity it added would carry the person.
+const PUSH_ARROW_TICKS: f32 = 4.0;
+/// Height units per cell, to stand a push's vertical part (one turn of it: four would tower over the view) up.
+const HEIGHT_UNITS_PER_CELL: f32 = 256.0;
 /// The wear bar: its height over the ground and its length, cells.
 const BAR_LIFT: f32 = 1.2;
 const BAR_LENGTH: f32 = 1.0;
@@ -182,6 +187,23 @@ fn draw(
             gizmos.line(base, base + Vec3::Y * ATTEMPT_TICK, SERMON);
         }
     }
+    for push in push_totals(&map.blast_pushes) {
+        let alpha = 1.0 - map.now.since(push.at) as f32 / game_core::map::BLAST_PUSH_MEMORY.get() as f32;
+        let colour = PUSH.with_alpha(alpha.clamp(0.2, 1.0));
+        let from = cells(push.from);
+        let centre = cells(push.centre);
+        gizmos.linestrip(line_cells(centre, torus_delta_cells(centre, from)).into_iter().map(on_ground), colour.with_alpha(0.25 * alpha.max(0.2)));
+        let (end, head) = push_arrow(from, push.vel);
+        gizmos.linestrip(line_cells(from, end - from).into_iter().map(on_ground), colour);
+        for wing in head {
+            gizmos.linestrip(line_cells(end, wing - end).into_iter().map(on_ground), colour);
+        }
+        let base = on_ground(from);
+        gizmos.line(base, base + Vec3::Y * push.vel.y as f32 / HEIGHT_UNITS_PER_CELL, colour);
+        for n in 0..push.count {
+            gizmos.circle(Isometry3d::new(base + Vec3::Y * 0.05 * (n + 1) as f32, Quat::from_rotation_x(TAU / 4.0)), 0.04, colour);
+        }
+    }
     let mut outline = |points: Vec<Vec2>, color: Color| gizmos.linestrip(points.into_iter().map(on_ground), color);
     for u in &map.units {
         let (x, z) = u.cell();
@@ -245,6 +267,41 @@ fn draw(
             outline(points.iter().copied().chain([first]).collect(), PATROL);
         }
     }
+}
+
+/// A person's pushes from one blast, added up: what it was launched with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PushTotal {
+    pub at: game_core::time::Tick,
+    pub from: (u16, u16),
+    pub centre: (u16, u16),
+    pub vel: game_core::motion::Velocity,
+    pub count: u32,
+}
+
+/// `pushes` grouped by person and blast centre, in order of their first push.
+pub fn push_totals(pushes: &[game_core::map::BlastPush]) -> Vec<PushTotal> {
+    let mut totals: Vec<(game_core::unit::UnitId, PushTotal)> = Vec::new();
+    for p in pushes {
+        match totals.iter_mut().find(|(unit, t)| *unit == p.unit && t.centre == p.centre) {
+            Some((_, t)) => {
+                t.vel = game_core::motion::Velocity::new(t.vel.x.saturating_add(p.vel.x), t.vel.y.saturating_add(p.vel.y), t.vel.z.saturating_add(p.vel.z));
+                (t.count, t.at) = (t.count + 1, p.at);
+            }
+            None => totals.push((p.unit, PushTotal { at: p.at, from: p.from, centre: p.centre, vel: p.vel, count: 1 })),
+        }
+    }
+    totals.into_iter().map(|(_, t)| t).collect()
+}
+
+/// A push's horizontal arrow from `from` (cells): its tip (`PUSH_ARROW_TICKS` of the velocity) and the two ends
+/// of its head.
+pub fn push_arrow(from: Vec2, vel: game_core::motion::Velocity) -> (Vec2, [Vec2; 2]) {
+    let along = Vec2::new(vel.x as f32, vel.z as f32) * PUSH_ARROW_TICKS / WORLD_UNITS_PER_CELL as f32;
+    let end = from + along;
+    let back = -along.normalize_or_zero() * 0.2;
+    let side = back.perp() * 0.6;
+    (end, [end + back + side, end + back - side])
 }
 
 /// Where a patrol point currently is, to draw it: a `GoTo`'s hidden point, or a live `Attack` target's
@@ -316,6 +373,24 @@ mod tests {
     fn a_progress_bar_follows_the_cameras_right() {
         let right = Vec2::new(0.0, 1.0);
         assert_eq!(bar(Vec2::new(5.0, 5.0), 500, 2000, right), (Vec2::new(5.0, 4.5), Vec2::new(0.0, 0.25)), "laid out along the given right, not the world's X axis");
+    }
+
+    #[test]
+    fn a_persons_pushes_from_one_blast_add_up() {
+        use game_core::map::BlastPush;
+        use game_core::motion::Velocity;
+        let push = |unit: u32, centre, y| BlastPush { at: game_core::time::Tick::from_wire(unit), unit: game_core::id::Id::from_raw(unit), from: (0, 0), height: 0, centre, vel: Velocity::new(1, y, 2) };
+        let totals = push_totals(&[push(1, (5, 5), 10), push(2, (5, 5), 3), push(1, (5, 5), 20), push(1, (9, 9), 1)]);
+        assert_eq!(totals.iter().map(|t| (t.vel.y, t.count)).collect::<Vec<_>>(), [(30, 2), (3, 1), (1, 1)]);
+        assert_eq!(totals[0].vel.x, 2);
+    }
+
+    #[test]
+    fn a_push_arrow_points_along_its_velocity() {
+        let (end, head) = push_arrow(Vec2::ZERO, game_core::motion::Velocity::new(0, 98, -128));
+        assert_eq!(end, Vec2::new(0.0, -1.0));
+        assert!(head.iter().all(|w| w.y > end.y), "the head's wings point back");
+        assert_eq!(push_arrow(Vec2::ONE, game_core::motion::Velocity::ZERO).0, Vec2::ONE);
     }
 
     #[test]
