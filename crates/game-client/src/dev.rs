@@ -180,6 +180,33 @@ pub fn blast_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bo
     true
 }
 
+/// `BLASTS=x,z;x,z...` (cells): another tribe's Blast fireballs, one landing on each point in turn, `every` ticks
+/// apart (dropped from that much higher: `blast::FIREBALL_SPEED` a tick), the first on the next tick. With `crowd`,
+/// the player's braves stand on each cell of disc 2 around each point and 3 of that tribe's braves on its own cell,
+/// to see whom the blast pushes and how. False when a point does not parse.
+pub fn blasts_demo(map: &mut game_core::map::GameMap, points: &str, every: u32, crowd: bool) -> bool {
+    let Some(points) = points.split(';').map(|p| p.split_once(',').and_then(|(x, z)| Some(Vec2::new(x.trim().parse().ok()?, z.trim().parse().ok()?)))).collect::<Option<Vec<_>>>() else { return false };
+    let caster = PLAYER.next();
+    for (i, at) in points.into_iter().enumerate() {
+        let at = world_units(at);
+        let ground = map.terrain.height_at(at.0 as u32, at.1 as u32, 512);
+        if crowd {
+            let cell = (at.0 as i32 / 512, at.1 as i32 / 512);
+            for (dx, dz) in game_core::fog::disc(2) {
+                let centre = |c: i32| (c * 512 + 256) as u16;
+                map.spawn(PLAYER, game_core::unit::UnitKind::Brave, (centre(cell.0 + dx), centre(cell.1 + dz)));
+            }
+            for n in 0..3u16 {
+                map.spawn(caster, game_core::unit::UnitKind::Brave, (at.0.wrapping_add(60 * n), at.1.wrapping_sub(60)));
+            }
+        }
+        let height = ground + (i as u32 * every) as i32 * game_core::blast::FIREBALL_SPEED;
+        let id = map.new_id_of();
+        map.fireballs.insert(id, game_core::blast::fireball(caster, at, height, at, ground));
+    }
+    true
+}
+
 /// `LIGHTNING=x,z` (cells): another tribe's lightning there, then `ticks` run at once (with `GAME_SPEED=0`, the shot
 /// shows them as they were). False when `at` does not parse.
 pub fn lightning_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bool {
@@ -746,6 +773,10 @@ fn screenshot(
             let ticks = std::env::var("BLAST_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
             blast_demo(&mut map.0, &at, ticks);
         }
+        if let Ok(points) = std::env::var("BLASTS") {
+            let every = std::env::var("BLAST_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(24);
+            blasts_demo(&mut map.0, &points, every, std::env::var("BLAST_CROWD").is_ok_and(|v| v == "1"));
+        }
         if let Ok(at) = std::env::var("LIGHTNING") {
             let ticks = std::env::var("LIGHTNING_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
             lightning_demo(&mut map.0, &at, ticks);
@@ -1052,6 +1083,20 @@ mod tests {
         assert!(blast_demo(&mut map, &at, 2));
         assert!(map.units[s].motion.airborne());
         assert!(!blast_demo(&mut map, "here", 0));
+    }
+
+    #[test]
+    fn blasts_demo_lands_one_fireball_after_another_among_a_crowd() {
+        let mut map = game_core::map::GameMap::sandbox_walk();
+        let people = map.units.len();
+        assert!(blasts_demo(&mut map, "20,20;30,20", 10, true));
+        assert_eq!(map.units.len(), people + 2 * (25 + 3), "disc 2: rings 0 to 2, 25 cells");
+        let blasts = |map: &game_core::map::GameMap| map.effects.iter().filter(|(_, e)| matches!(e.kind, game_core::effect::EffectKind::SimpleBlast(_))).count();
+        map.tick();
+        assert_eq!((blasts(&map), map.fireballs.len()), (1, 1), "the first lands at once");
+        map.run(game_core::time::Ticks::new(10));
+        assert_eq!(map.fireballs.len(), 0, "the second 10 ticks later");
+        assert!(!blasts_demo(&mut map, "20,20;here", 10, false));
     }
 
     #[test]
