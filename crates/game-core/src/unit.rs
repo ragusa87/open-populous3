@@ -651,6 +651,8 @@ pub struct Unit {
     /// Walking on a direct move order (`Unit::order`, a player's or a script's): it may count as arrived short of
     /// its point (`arrived_near`). Internal walks (work, formations, gatherings) go all the way.
     pub(crate) ordered_move: bool,
+    /// Her walk to cast on foot (`steer`): straight at the target, no route.
+    steer: Option<crate::steer::Steer>,
 }
 
 /// A unit on the ground and not tumbling: only `Unit::pickable` makes one, so whatever takes it can
@@ -692,6 +694,7 @@ impl Unit {
             out_of_whirlwind: false,
             blast_pushed: false,
             ordered_move: false,
+            steer: None,
             taunted: None,
             motion: Motion::STILL,
             statuses: Statuses::default(),
@@ -882,12 +885,13 @@ impl Unit {
 
     /// Walks to `to` (world units) to cast `spell` once within range (`GameMap::cast_when_in_range`); whether she
     /// took it. Another order on the way cancels it.
-    pub fn walk_to_cast(&mut self, spell: Spell, to: (u16, u16)) -> bool {
+    pub fn walk_to_cast(&mut self, spell: Spell, to: (u16, u16), speed: i32) -> bool {
         if !self.takes_orders() {
             return false;
         }
         self.order(Order::MoveTo { x: to.0, z: to.1 });
         self.spell = Some(spell);
+        self.steer = Some(crate::steer::Steer::new((self.x, self.z), to, speed));
         true
     }
 
@@ -911,7 +915,7 @@ impl Unit {
     /// (`GameMap::cast_when_in_range`).
     pub fn halt_to_cast(&mut self) {
         if matches!(self.action, Action::Walking { .. }) && self.spell.is_some() {
-            (self.route, self.planned_on) = (Vec::new(), None);
+            (self.route, self.planned_on, self.steer) = (Vec::new(), None, None);
             self.action = Action::Idle;
         }
     }
@@ -1131,7 +1135,7 @@ impl Unit {
         }
         (self.route, self.planned_on, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), None, None, None, None);
         (self.to_tree, self.to_wood, self.to_house, self.to_shrine, self.to_vehicle, self.to_graze) = (None, None, None, None, None, None);
-        self.ordered_move = false;
+        (self.ordered_move, self.steer) = (false, None);
         self.action = match order {
             Order::MoveTo { x, z } => Action::Walking { to: (x, z) },
             Order::Campfire { fire, point } => {
@@ -1275,6 +1279,7 @@ impl Unit {
                     self.action = Action::Idle;
                 }
             }
+            Action::Walking { to } if self.steer.is_some() => self.steer_step(now, to, ground),
             Action::Walking { to } | Action::Stranded { to } => {
                 if self.planned_on != Some(ground.revision()) {
                     self.plan(to, ground, true);
@@ -1698,6 +1703,7 @@ impl Unit {
 
     /// Forgets where it was going, what it was to do there and its work.
     fn drop_plans(&mut self) {
+        self.steer = None;
         (self.route, self.planned_on, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), None, None, None, None);
         (self.to_tree, self.to_wood, self.to_house, self.to_shrine, self.to_vehicle, self.to_graze) = (None, None, None, None, None, None);
         self.queue.clear();
@@ -2101,6 +2107,30 @@ impl Unit {
         }
         (self.x, self.z) = (nx, nz);
         if (nx, nz) == to { Step::Arrived } else { Step::Moved }
+    }
+
+    /// One turn of her walk to cast on foot (`steer::next`): a step is allowed when it stays in her cell or enters one
+    /// she can cross; slopes slow or speed it like any walk.
+    fn steer_step(&mut self, now: Tick, to: (u16, u16), ground: &impl Ground) {
+        let Some(mut steer) = self.steer else { return };
+        let (dx, dz) = (torus_delta(self.x, to.0), torus_delta(self.z, to.1));
+        let left = isqrt((dx * dx + dz * dz) as u32) as i32;
+        let (here, mobility) = ((self.x, self.z), self.mobility());
+        let free = |(sx, sz): (i32, i32)| {
+            let next = (cell_of(here.0.wrapping_add(sx as u16)), cell_of(here.1.wrapping_add(sz as u16)));
+            next == (cell_of(here.0), cell_of(here.1)) || ground.passable(mobility, next)
+        };
+        let to_target = crate::steer::heading_to(here, to);
+        if let Some((sx, sz)) = crate::steer::next(&mut steer, to_target, crate::steer::REAIM.fires(now, 0), left, free) {
+            let dist = isqrt((sx * sx + sz * sz) as u32).max(1) as i32;
+            let length = slope_speed(dist, self.grade_ahead((sx, sz), dist, ground.terrain()));
+            let (sx, sz) = (sx * length / dist, sz * length / dist);
+            if free((sx, sz)) {
+                (self.x, self.z) = (self.x.wrapping_add(sx as u16), self.z.wrapping_add(sz as u16));
+                self.facing = octant(sx, sz);
+            }
+        }
+        self.steer = Some(steer);
     }
 
     /// Slope (height per cell, positive uphill) over one flat-ground step towards `(dx, dz)`.

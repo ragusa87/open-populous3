@@ -1147,10 +1147,9 @@ impl GameMap {
     }
 
     /// The player's shaman walks towards where `spell` is aimed, to cast it once within range
-    /// (`cast_when_in_range`), if she could cast it now (`can_cast`, a charge left, none used yet): as close to the
-    /// target as she can get, reachable or not (another island, the sea): the point nearest it of the cell nearest it
-    /// among those she can get to as she moves (`Unit::mobility` on foot; aboard a vehicle, it takes her: a balloon
-    /// anywhere, a boat over the sea; `path::nearest_reachable`, `path::closest_point_in_cell`).
+    /// (`cast_when_in_range`), if she could cast it now (`can_cast`, a charge left, none used yet). On foot she heads
+    /// straight at it, no route (`steer`, at her walking speed and up to a quarter more, drawn now), and never gives
+    /// up on her own; aboard a vehicle, it takes her (a balloon anywhere, a boat over the sea).
     fn walk_to_cast(&mut self, player: TribeId, spell: Spell) {
         let charged = spell.kind().is_some_and(|k| self.spell_books.get(player as usize).and_then(|b| b.slot(k)).is_some_and(|s| s.can_cast()));
         let (Some(to), true) = (self.spell_target(&spell), charged && self.can_cast(player, &spell)) else { return };
@@ -1160,12 +1159,10 @@ impl GameMap {
             }
             return;
         }
-        let Some((from, mobility)) = self.shaman_of(player).map(|u| (u.cell(), u.mobility())) else { return };
-        let goal = (crate::unit::cell_of(to.0), crate::unit::cell_of(to.1));
-        let closest = crate::path::nearest_reachable(&self.ground(), mobility, from, goal);
-        let to = crate::path::closest_point_in_cell(closest, to);
+        let roll = self.rng.next_u32();
         if let Some(u) = self.shaman_mut(player) {
-            u.walk_to_cast(spell, to);
+            let speed = crate::steer::speed(u.kind.speed(), roll);
+            u.walk_to_cast(spell, to, speed);
         }
     }
 
@@ -1190,6 +1187,7 @@ impl GameMap {
             let in_range = self.out_of_range(player, &spell).is_none();
             if in_range && (stopped || aboard) {
                 self.order(player, Order::Stop);
+                let spell = if aboard { spell } else { spell.at_cell_centre() };
                 dirty.extend(self.apply(&Command::Cast { player, spell }));
             } else if in_range && check {
                 if let Some(u) = self.shaman_mut(player) {
@@ -3525,7 +3523,7 @@ mod tests {
     }
 
     #[test]
-    fn too_far_even_from_the_nearest_shore_she_goes_there_and_casts_nothing() {
+    fn too_far_even_from_the_shore_she_goes_there_and_keeps_trying_casting_nothing() {
         let mut m = with_island_east(108);
         let (start, target) = (m.units[0].cell(), (110, 64));
         let charges = |m: &GameMap| m.spell_books[0].slot(SpellKind::LandBridge).unwrap().charges;
@@ -3533,8 +3531,8 @@ mod tests {
         m.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::LandBridge { from: start, to: target } });
         m.run(Ticks::secs(30));
         let u = &m.units[0];
-        assert_eq!((u.action, u.walking_to_cast(), charges(&m)), (Action::Idle, None, before), "gave up, no charge used");
-        assert!(u.cell().0 >= start.0 + 18, "but on the shore nearest it: {:?}", u.cell());
+        assert!(u.walking_to_cast().is_some() && charges(&m) == before, "never gives up on her own, no charge used");
+        assert!(u.cell().0 >= start.0 + 18, "on the shore towards it: {:?}", u.cell());
         assert!(m.effects.is_empty());
     }
 

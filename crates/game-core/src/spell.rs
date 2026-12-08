@@ -58,6 +58,31 @@ pub enum Spell {
 }
 
 impl Spell {
+    /// Aimed at the centre of the cell it was aimed in instead (a walk to cast's spell, pop3-rev-analysis.md
+    /// "Walk-to-cast (person state 38) and move arrival"), for the spells aimed at a point; others unchanged.
+    pub fn at_cell_centre(self) -> Spell {
+        let centre = |(x, z): (u16, u16)| ((x & !511) | 256, (z & !511) | 256);
+        match self {
+            Spell::Blast { at } => Spell::Blast { at: centre(at) },
+            Spell::Lightning { at } => Spell::Lightning { at: centre(at) },
+            Spell::Swamp { at } => Spell::Swamp { at: centre(at) },
+            Spell::MagicalShield { at } => Spell::MagicalShield { at: centre(at) },
+            Spell::Bloodlust { at } => Spell::Bloodlust { at: centre(at) },
+            Spell::Invisibility { at } => Spell::Invisibility { at: centre(at) },
+            Spell::Convert { at } => Spell::Convert { at: centre(at) },
+            Spell::Hypnotism { at } => Spell::Hypnotism { at: centre(at) },
+            Spell::Volcano { at } => Spell::Volcano { at: centre(at) },
+            Spell::Firestorm { at } => Spell::Firestorm { at: centre(at) },
+            Spell::Earthquake { at } => Spell::Earthquake { at: centre(at) },
+            Spell::Armageddon { at } => Spell::Armageddon { at: centre(at) },
+            Spell::Swarm { at } => Spell::Swarm { at: centre(at) },
+            Spell::Whirlwind { at } => Spell::Whirlwind { at: centre(at) },
+            Spell::AngelOfDeath { at } => Spell::AngelOfDeath { at: centre(at) },
+            Spell::GhostArmy { at } => Spell::GhostArmy { at: centre(at) },
+            other => other,
+        }
+    }
+
     /// `kind` cast straight at `at` (world units), for every spell that needs nothing else to be aimed:
     /// no second point (land bridge), no cell rounding (flatten/erode) and no caster-relative origin.
     /// `ai.rs`'s automatic shaman casting uses this directly; the client's `ground_spell` (`hud::spells`)

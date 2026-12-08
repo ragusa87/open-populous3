@@ -86,6 +86,7 @@ pub mod spell_book;
 pub mod splash;
 pub mod spotting;
 pub mod status;
+pub mod steer;
 pub mod swamp;
 pub mod swarm;
 pub mod whirlwind;
