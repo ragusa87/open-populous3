@@ -1169,7 +1169,7 @@ impl Unit {
         // never subject to gravity or a touchdown - it has its own, simpler, ungoverned rise in its own branch
         // below instead of going through the general physics step meant for a thrown or falling person.
         let blast_pushed = std::mem::take(&mut self.blast_pushed);
-        let was_sliding = self.sliding();
+        let blown_on_ground = self.sliding();
         if self.motion.airborne() && !matches!(self.action, Action::Spirit { .. } | Action::Whirled { .. }) {
             let below = |(x, z): (u16, u16)| terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
             let step = if blast_pushed { physics::launch } else { physics::step };
@@ -1181,13 +1181,11 @@ impl Unit {
                 return Some(event);
             }
         }
-        if was_sliding && self.sliding() {
-            let cell = self.cell();
-            let shore = [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|&(dx, dz)| terrain.is_water(cell.0 + dx, cell.1 + dz));
-            let friction = if shore { physics::SHORE_FRICTION } else { physics::LAND_FRICTION };
-            let (at, v) = physics::slide((self.x, self.z), self.motion.velocity, friction);
+        let mut settled = false;
+        if blown_on_ground && self.sliding() {
+            let at;
+            (at, self.motion.velocity, settled) = physics::blown_ground_turn(terrain, (self.x, self.z), self.motion.velocity, self.kind.speed());
             (self.x, self.z) = at;
-            self.motion.velocity = if physics::slow_enough(v, self.kind.speed()) { Velocity::ZERO } else { v };
         }
         if self.aboard.is_some() && self.is_alive() && !matches!(self.action, Action::Casting { .. } | Action::Boarding { .. } | Action::Attacking { .. } | Action::Throwing { .. }) {
             // Carried: only a cast, the jump in, or a firewarrior's attack goes on aboard.
@@ -1361,13 +1359,13 @@ impl Unit {
             #[cfg(test)]
             Action::Gathered { .. } => {}
             Action::Tumbling => {
-                if self.motion.is_still() {
+                if settled {
                     // A fatal hit taken mid-tumble is held off (`take_damage`'s own `!self.thrown()` guard,
                     // `thrown()` true for the whole of `Action::Tumbling`) rather than lost: catch up on it now
                     // that the hold-off itself is ending, instead of settling back to Idle at zero health.
                     if self.health.is_zero() {
                         self.die(true);
-                        return Some(UnitEvent::Died);
+                        return Some(if is_sea(terrain, self.cell()) { UnitEvent::Splashed } else { UnitEvent::Died });
                     }
                     return self.settle(now);
                 }
@@ -1639,10 +1637,10 @@ impl Unit {
         }
         let cell = self.cell();
         let whirled = std::mem::take(&mut self.out_of_whirlwind);
-        // Blown, it slides on (`sliding`): its death or drowning waits until it settles ("Knockback and landing").
-        let slide = Velocity::new(touchdown.slide.0, 0, touchdown.slide.1);
-        if self.action == Action::Tumbling && !physics::slow_enough(slide, self.kind.speed()) {
-            self.motion.velocity = slide;
+        // Blown, it stays blown on the ground (`sliding`) until it settles: its death or drowning waits for that
+        // ("Knockback and landing").
+        if self.action == Action::Tumbling {
+            self.motion.velocity = Velocity::new(touchdown.slide.0, 0, touchdown.slide.1);
         }
         if self.action == Action::Tumbling && touchdown.speed <= HARD_LANDING && !self.health.is_zero() && !is_sea(ground.terrain(), cell) {
             return Some(UnitEvent::HardLanding { damage: fall_damage(touchdown.speed, whirled) });
@@ -1735,9 +1733,9 @@ impl Unit {
         self.action = Action::Tumbling;
     }
 
-    /// Blown and sliding on the ground after landing (`physics::slide`), until slow enough to settle.
+    /// Blown and on the ground after landing (`physics::blown_ground_turn`), until it settles.
     pub fn sliding(&self) -> bool {
-        self.action == Action::Tumbling && !self.motion.airborne() && !self.motion.velocity.is_zero()
+        self.action == Action::Tumbling && !self.motion.airborne()
     }
 
     /// Pushed by a simple blast this turn: this turn's move is two steps (`physics::launch`).
@@ -2828,10 +2826,10 @@ mod tests {
         u.health = Health::new(0, u.health.max());
         u.fling(Velocity::new(0, 40, 0), 100);
         let mut events = Vec::new();
-        while u.motion.airborne() {
+        while u.motion.airborne() || u.sliding() {
             events.extend(u.tick(Tick::ZERO, &t, Some(&site)));
         }
-        assert_eq!((events, matches!(u.action, Action::Dying { fell: true, .. })), (vec![UnitEvent::Splashed], true), "its splash the tick it lands");
+        assert_eq!((events, matches!(u.action, Action::Dying { fell: true, .. })), (vec![UnitEvent::Splashed], true), "its splash the turn it settles");
         let events = run(&mut u, &t, &site, DYING_TICKS.get() as usize);
         assert!(matches!(u.action, Action::Spirit { climbing: true, .. }) && events.is_empty(), "no second splash as its spirit rises: {events:?}");
     }
@@ -2842,16 +2840,19 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         u.fling(Velocity::new(0, 40, 0), 100);
         assert_eq!(run_until(&mut u, &t, &site, |u| !u.motion.airborne()), 4);
-        assert!(matches!(u.action, Action::Settling { .. }), "stands up for now, settling rather than idle at once");
+        assert!(u.sliding(), "landed, still blown for its turn on the ground");
+        run(&mut u, &t, &site, 1);
+        assert!(matches!(u.action, Action::Settling { .. }), "then stands up, settling rather than idle at once");
         u.health = Health::new(0, SHAMAN_MAX_HEALTH);
         u.fling(Velocity::new(0, 40, 0), 100);
-        assert_eq!(run(&mut u, &t, &site, 4), [UnitEvent::Died]);
+        assert_eq!(run(&mut u, &t, &site, 5), [UnitEvent::Died]);
         assert!(matches!(u.action, Action::Dying { fell: true, .. }), "already down: lies there rather than falls");
         let (mut u, _) = shaman_at((20, 20));
         t.set(u.cell().0 + 1, u.cell().1, 1000);
         u.fling(Velocity::new(0, 40, 0), 100);
-        run(&mut u, &t, &site, 4);
-        assert!(matches!(u.action, Action::Settling { .. }), "on a cliff: stands up for now, same as open ground");
+        run_until(&mut u, &t, &site, |u| !u.sliding() && !u.motion.airborne());
+        assert!(matches!(u.action, Action::Settling { .. }), "on a cliff: slides off it, then stands up");
+        assert!(physics::walkable(&t, (u.x, u.z)));
     }
 
     #[test]
@@ -2897,8 +2898,8 @@ mod tests {
         t.set(u.cell().0 + 1, u.cell().1, 1000);
         u.health = Health::new(0, SHAMAN_MAX_HEALTH);
         u.fling(Velocity::new(0, 40, 0), 100);
-        assert_eq!(run(&mut u, &t, &site, 4), [UnitEvent::Died]);
-        assert!(matches!(u.action, Action::Dying { fell: true, .. }), "dies on landing, cliff or not");
+        run_until(&mut u, &t, &site, |u| !u.sliding() && !u.motion.airborne());
+        assert!(matches!(u.action, Action::Dying { fell: true, .. }), "slides off the cliff, then dies where it settles");
     }
 
     #[test]

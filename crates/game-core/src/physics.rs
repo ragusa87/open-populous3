@@ -3,6 +3,7 @@
 //! `unit`'s.
 
 use crate::motion::{Motion, Velocity};
+use crate::terrain::Heightmap;
 
 /// Vertical speed lost per tick, in terrain height units.
 pub const GRAVITY: i16 = 32;
@@ -40,17 +41,64 @@ pub struct Touchdown {
     pub slide: (i16, i16),
 }
 
-/// Taken off each horizontal axis, towards 0, every turn a blown person slides on the ground ("Knockback and
-/// landing", "Person physics"): on plain land, and on a shore or the sea.
+/// Taken off each horizontal axis, towards 0, every turn a blown person on the ground stands on a walkable spot
+/// (pop3-rev-analysis.md "Blown on the ground: slope push and friction"): on plain land, and on a shore or the sea.
 pub const LAND_FRICTION: i16 = 28;
 pub const SHORE_FRICTION: i16 = 72;
+/// `WALK_ALT_DIFF2`: a spot is walkable while its corners are within this of each other ("Walkable slope").
+pub const WALK_ALT_DIFF2: u16 = 384;
+/// Where the slope is read either side of a blown person to find a valley crease (world units).
+pub const CREASE_PROBE: i32 = 76;
 
-/// One turn of a blown person's slide on the ground: friction towards 0 on each axis, then the move. (The
-/// original also adds the downhill slope vector; not here yet.)
-pub fn slide(pos: (u16, u16), v: Velocity, friction: i16) -> ((u16, u16), Velocity) {
-    let slow = |s: i16| if s > 0 { s - friction.min(s) } else { s + friction.min(-s) };
-    let v = Velocity { x: slow(v.x), y: 0, z: slow(v.z) };
-    ((pos.0.wrapping_add_signed(v.x), pos.1.wrapping_add_signed(v.z)), v)
+/// Whether a person may stand at `pos` (`WALK_ALT_DIFF2`): the original tests the quarter's own triangle, ours the
+/// whole cell's 4 corners [guess, until the walkable-quarter rule replaces `path::MAX_CLIMB`].
+pub fn walkable(terrain: &Heightmap, pos: (u16, u16)) -> bool {
+    let (x, z) = ((pos.0 / 512) as i32, (pos.1 / 512) as i32);
+    let corners = [terrain.get(x, z), terrain.get(x + 1, z), terrain.get(x, z + 1), terrain.get(x + 1, z + 1)];
+    corners.iter().max().unwrap() - corners.iter().min().unwrap() <= WALK_ALT_DIFF2
+}
+
+/// The ground's drop across a cell (512 units) along x and z at `pos`, downhill positive toward +axis (ours from
+/// the bilinear ground half a cell either side; the original reads the cell's triangle).
+pub fn slope(terrain: &Heightmap, pos: (u16, u16)) -> (i32, i32) {
+    let h = |dx: i32, dz: i32| terrain.height_at(pos.0.wrapping_add_signed(dx as i16) as u32, pos.1.wrapping_add_signed(dz as i16) as u32, 512);
+    (h(-256, 0) - h(256, 0), h(0, -256) - h(0, 256))
+}
+
+/// The slope push on a blown person on the ground at `pos`: 3/8 of the slope (rounded down, as an arithmetic shift),
+/// none along an axis where `pos` sits in a valley crease (the slope `CREASE_PROBE` to either side points back in).
+pub fn slope_push(terrain: &Heightmap, pos: (u16, u16)) -> (i16, i16) {
+    let (sx, sz) = slope(terrain, pos);
+    let at = |dx: i32, dz: i32| slope(terrain, (pos.0.wrapping_add_signed(dx as i16), pos.1.wrapping_add_signed(dz as i16)));
+    let crease_x = at(CREASE_PROBE, 0).0 < 0 && at(-CREASE_PROBE, 0).0 > 0;
+    let crease_z = at(0, CREASE_PROBE).1 < 0 && at(0, -CREASE_PROBE).1 > 0;
+    let push = |s: i32, crease: bool| if crease { 0 } else { ((3 * s) >> 3) as i16 };
+    (push(sx, crease_x), push(sz, crease_z))
+}
+
+/// One turn of a blown person on the ground ("Blown on the ground: slope push and friction"): the slope push,
+/// friction if it stands on a walkable spot (`SHORE_FRICTION` on a cell touching water), the caps, the move; it
+/// settles (returned true, its velocity zeroed) where it lands on a walkable spot slow enough for its walking
+/// `speed` (`slow_enough`).
+pub fn blown_ground_turn(terrain: &Heightmap, pos: (u16, u16), v: Velocity, speed: i32) -> ((u16, u16), Velocity, bool) {
+    let (px, pz) = slope_push(terrain, pos);
+    let mut v = Velocity { x: v.x.saturating_add(px), y: 0, z: v.z.saturating_add(pz) };
+    if walkable(terrain, pos) {
+        let (x, z) = ((pos.0 / 512) as i32, (pos.1 / 512) as i32);
+        let shore = [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|&(dx, dz)| terrain.is_water(x + dx, z + dz));
+        v = slide_friction(v, if shore { SHORE_FRICTION } else { LAND_FRICTION });
+    }
+    let cap = |s: i16| s.clamp(-HORIZONTAL_SPEED_CAP, HORIZONTAL_SPEED_CAP);
+    v = Velocity { x: cap(v.x), y: 0, z: cap(v.z) };
+    let pos = (pos.0.wrapping_add_signed(v.x), pos.1.wrapping_add_signed(v.z));
+    let settled = walkable(terrain, pos) && slow_enough(v, speed);
+    (pos, if settled { Velocity::ZERO } else { v }, settled)
+}
+
+/// Friction `d` on each horizontal axis: under it, 0; else `d` less, never past 0.
+fn slide_friction(v: Velocity, d: i16) -> Velocity {
+    let slow = |s: i16| if s.abs() < d { 0 } else { s - s.signum() * d };
+    Velocity { x: slow(v.x), y: 0, z: slow(v.z) }
 }
 
 /// Whether a sliding person at `v` is slow enough to settle, for its walking speed `speed` ("Knockback and
@@ -112,14 +160,43 @@ mod tests {
         assert_eq!(pos, (1116, 1000));
     }
 
+    fn sea() -> Heightmap {
+        Heightmap::new(pop3_format::MAP_SIZE)
+    }
+
     #[test]
-    fn a_slide_loses_its_friction_each_turn_then_is_slow_enough() {
-        let (pos, v) = slide((1000, 1000), Velocity::new(0, 0, -191), SHORE_FRICTION);
-        assert_eq!((pos, v.z), ((1000, 881), -119), "measured: -116 after a -191 landing in the sea");
-        let (_, v) = slide(pos, v, SHORE_FRICTION);
-        assert_eq!(v.z, -47);
-        assert!(!slow_enough(v, 40) && slow_enough(slide(pos, v, SHORE_FRICTION).1, 40));
-        assert_eq!(slide((0, 0), Velocity::new(-10, 0, 20), LAND_FRICTION).1, Velocity::ZERO, "never past 0");
+    fn a_blown_person_on_flat_ground_loses_its_friction_each_turn_then_settles() {
+        let (pos, v, settled) = blown_ground_turn(&sea(), (1000, 1000), Velocity::new(0, 0, -191), 40);
+        assert_eq!((pos, v.z, settled), ((1000, 881), -119, false), "measured: -116 after a -191 landing in the sea");
+        let (pos, v, settled) = blown_ground_turn(&sea(), pos, v, 40);
+        assert_eq!((v.z, settled), (-47, false));
+        assert!(blown_ground_turn(&sea(), pos, v, 40).2, "then slow enough");
+        assert_eq!(slide_friction(Velocity::new(-10, 0, 20), LAND_FRICTION), Velocity::ZERO, "never past 0");
+    }
+
+    #[test]
+    fn on_a_slope_it_is_pushed_downhill_but_not_out_of_a_valley() {
+        let mut t = Heightmap::new(pop3_format::MAP_SIZE);
+        for z in 0..20 {
+            for x in 0..20 {
+                t.set(x, z, 100 * (10 - x).unsigned_abs() as u16);
+            }
+        }
+        let on = |x: u16| (x * 512 + 256, 5 * 512 + 256);
+        assert_eq!(slope(&t, on(4)), (100, 0), "100 down per cell toward +x");
+        assert_eq!(slope_push(&t, on(4)), (37, 0), "3/8 of it");
+        assert_eq!(slope_push(&t, on(15)), (-38, 0), "the other side, rounded down");
+        assert_eq!(slope_push(&t, (10 * 512, 5 * 512)).0, 0, "in the crease");
+        let (pos, v, settled) = blown_ground_turn(&t, on(4), Velocity::ZERO, 40);
+        assert_eq!((pos.0, v, settled), (on(4).0 + 9, Velocity::ZERO, true), "37 less friction: a 9-unit nudge, then settled");
+        let mut cliff = Heightmap::new(pop3_format::MAP_SIZE);
+        for z in 0..20 {
+            for x in 0..20 {
+                cliff.set(x, z, 1000u16.saturating_sub(500 * x as u16));
+            }
+        }
+        let (_, v, settled) = blown_ground_turn(&cliff, on(1), Velocity::ZERO, 40);
+        assert_eq!((v.x, settled), (187, false), "too steep to stand: no friction, it slides on down");
     }
 
     #[test]
