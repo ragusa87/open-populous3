@@ -1,13 +1,15 @@
-//! The simple blast (pop3-rev-analysis.md "Components"), an effect (`effect::EffectKind::SimpleBlast`): 3 turns at
-//! radius 2, 4 then 5 cells around its centre. Each turn every person in the radius takes `DAMAGE_PERSON` (the
-//! caster's tribe and the shielded are spared by `GameMap::damage`); each person within the turn's radius and
-//! `PUSH_RANGE`, of any tribe but the caster's own shaman, is pushed away and up, cumulatively across the turns it
-//! stays in range, scaled by the ground's own slope ("Blast push and flight"): allies (the caster's own tribe,
-//! never the caster's shaman) only on the last turn, at most `BLAST_FRIEND_AFFECT`. Each turn every vehicle in the
-//! radius takes `DAMAGE_PERSON` too (`GameMap::damage_vehicle` spares the caster's tribe; pop3-rev-analysis.md
-//! "Life, damage and destruction"). Every building whose centre ever enters the radius across the blast's 3
-//! turns takes `DAMAGE_BLDG` wear once (confirmed: unlike people/vehicles, not repeated every turn it stays in
-//! range), feeding the same accumulator hacking and firewarrior bolts do (combat.md "Attacking a building").
+//! The simple blast (pop3-rev-analysis.md "Components", "Blast push and flight"), an effect
+//! (`effect::EffectKind::SimpleBlast`): 3 turns, each walking the rings of cells around its own cell out to ring 2, 4
+//! then 5 (`BlastConfig::rings`), in the original's ring order (`ring_walk`: each ring's first cell, straight +z,
+//! comes twice). Everyone in a walked cell but the caster's own shaman and angels is pushed (`push_from`), each visit
+//! adding to its velocity: a hostile one every turn, with `DAMAGE_PERSON` each visit; a friendly one (own, allied or
+//! wild, never hurt) only on the last turn, at most `BLAST_FRIEND_AFFECT` visits. A pushed person stays frozen until
+//! the blast is over, then is launched (`PushKind::Blast`'s hold, `physics::launch`). Each turn every vehicle in
+//! the turn's radius takes `DAMAGE_PERSON` too (`GameMap::damage_vehicle` spares the caster's tribe;
+//! pop3-rev-analysis.md "Life, damage and destruction"). Every building whose centre ever enters that radius takes
+//! `DAMAGE_BLDG` wear once (confirmed: unlike people/vehicles, not repeated every turn it stays in range), feeding
+//! the same accumulator hacking and firewarrior bolts do (combat.md "Attacking a building"). In the tutorial,
+//! Blast's own blast is the lethal short one (`BlastConfig::TUTORIAL`).
 //!
 //! Once the fireball lands, its own cast chain spawns this blast alongside two siblings (pop3-rev-analysis.md
 //! "Blast's own cast chain", `impact_events`): the burn cell (a tree there catches fire, or else a short ground
@@ -22,12 +24,13 @@ use crate::time::{Countdown, Ticks};
 use crate::id::Registry;
 use crate::unit::{isqrt, torus_delta, Unit, UnitKind};
 use crate::vehicle::Vehicle;
-use crate::tribes::Owner;
+use crate::tribes::{Owner, Tribes};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
-/// Radius of each turn, in world units.
+/// Radius of each turn, in world units: the panicking blast's (`panicking_blast`), the simple blast's own campaign
+/// rings (`BlastConfig::rings`) in world units.
 pub const RADII: [u32; 3] = [2 * WORLD_UNITS_PER_CELL, 4 * WORLD_UNITS_PER_CELL, 5 * WORLD_UNITS_PER_CELL];
-/// Only people this close to the centre are pushed (2.5 cells).
+/// The push fades to 0 this far from the centre (2.5 cells; the panicking blast's reach too).
 pub const PUSH_RANGE: u32 = 1280;
 /// The push at the centre: outwards in world units per tick, up in height units per tick; it fades to 0 at
 /// `PUSH_RANGE`.
@@ -38,21 +41,96 @@ pub const DAMAGE_PERSON: u16 = 50;
 /// `BLAST_DAMAGE_BLDG` (exe 40, pop3-rev-analysis.md "Components"/"Attacking a building"): once, to each building
 /// the blast ever reaches, feeding its wear accumulator.
 pub const DAMAGE_BLDG: u16 = 40;
-/// `BLAST_FRIEND_AFFECT` (exe 5): at most this many of the caster's own followers are pushed, on the last turn
-/// only. Which ones, when more are in range, is not traced: a guess, kept to iteration order.
+/// `BLAST_FRIEND_AFFECT` (exe 5): at most this many pushes of friendly people, on the last turn only, a person
+/// visited twice counting twice ("Blast push and flight").
 pub const BLAST_FRIEND_AFFECT: u8 = 5;
+/// Turns of a simple blast.
+pub const TURNS: u8 = 3;
+
+/// One blast instance's numbers ("Blast push and flight": per-instance, set by whoever makes the blast).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BlastConfig {
+    /// Where the push fades to 0, world units.
+    pub reach: u32,
+    /// The last ring walked: the first turn walks rings 0..=2, each turn 2 more, up to this.
+    pub max_ring: u8,
+    pub push_out: i32,
+    pub push_up: i32,
+    /// A hostile person hit dies (life + 1 damage) instead of losing `DAMAGE_PERSON`.
+    pub lethal: bool,
+}
+
+impl BlastConfig {
+    pub const CAMPAIGN: BlastConfig = BlastConfig { reach: PUSH_RANGE, max_ring: 5, push_out: PUSH_OUT, push_up: PUSH_UP, lethal: false };
+    /// The tutorial flag's branch ("Campaign progress and the tutorial flag", "simple blast"): 1 cell, rings 0..=2
+    /// every turn, a low hop, lethal.
+    pub const TUTORIAL: BlastConfig = BlastConfig { reach: WORLD_UNITS_PER_CELL, max_ring: 2, push_out: PUSH_OUT, push_up: 30, lethal: true };
+
+    /// The last ring walked on turn `turn` (0-based): 2, 4, 5 in the campaign.
+    pub fn rings(&self, turn: u8) -> u8 {
+        (2 + 2 * turn).min(self.max_ring)
+    }
+}
+
+impl Default for BlastConfig {
+    fn default() -> Self {
+        BlastConfig::CAMPAIGN
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SimpleBlast {
     /// Turns done.
     turn: u8,
+    config: BlastConfig,
     /// Buildings already charged `DAMAGE_BLDG`: it is once per building, not every turn it stays in range.
     worn: Vec<BuildingId>,
 }
 
 /// A blast cast by tribe `owner` at `at` (world units).
 pub fn effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
-    Effect::new(owner, at, Countdown::new(Ticks::new(RADII.len() as u32)), EffectKind::SimpleBlast(SimpleBlast::default()))
+    effect_with(owner, at, BlastConfig::CAMPAIGN)
+}
+
+/// A blast with `config`'s numbers.
+pub fn effect_with(owner: impl Into<Owner>, at: (u16, u16), config: BlastConfig) -> Effect {
+    Effect::new(owner, at, Countdown::new(Ticks::new(TURNS as u32)), EffectKind::SimpleBlast(SimpleBlast { config, ..SimpleBlast::default() }))
+}
+
+/// Blast's own blast on this map: the tutorial's lethal one while the tutorial runs (`GameMap::tutorial`). Only
+/// Blast's: whether the other makers of a simple blast (lightning, vehicles, whirlwind) read the flag too is not
+/// traced, a guess.
+pub fn spell_config(tutorial: bool) -> BlastConfig {
+    if tutorial { BlastConfig::TUTORIAL } else { BlastConfig::CAMPAIGN }
+}
+
+/// The cell offsets of rings 0..=`last` in the order the original's distance-ring iterator gives them
+/// ("Blast push and flight"): ring k holds the offsets at distance [k, k + 1) and starts at (0, +k); its first cell
+/// comes again once the ring is done (the iterator's quirk), the last ring's too [guess: the trace shows it for the
+/// inner rings]. The order inside a ring past its first cell is MWSEARCH.DAT's, not traced: here clockwise from +z
+/// towards +x, nearer first at equal angle [guess].
+pub fn ring_walk(last: u8) -> Vec<(i32, i32)> {
+    let mut walk = Vec::new();
+    let r = last as i32 + 1;
+    for k in 0..=last as i32 {
+        let mut ring: Vec<(i32, i32)> = (-r..=r).flat_map(|dz| (-r..=r).map(move |dx| (dx, dz))).filter(|&(dx, dz)| (k * k..(k + 1) * (k + 1)).contains(&(dx * dx + dz * dz))).collect();
+        ring.sort_by_key(|&(dx, dz)| (clockwise_from_z(dx, dz), dx * dx + dz * dz));
+        let first = ring[0];
+        walk.extend(ring);
+        walk.push(first);
+    }
+    walk
+}
+
+/// A sort key for the heading of `(dx, dz)`, clockwise from +z (0) through +x: exact, integers only.
+fn clockwise_from_z(dx: i32, dz: i32) -> (u8, i64) {
+    let (quadrant, a, b) = match (dx >= 0, dz > 0) {
+        (true, true) => (0, dx, dz),
+        (true, false) => (1, -dz, dx),
+        (false, false) => (2, -dx, -dz),
+        (false, true) => (3, dz, -dx),
+    };
+    (quadrant, (a as i64) * 1_000_000 / ((a + b).max(1) as i64))
 }
 
 /// Blast's own impact burst (pop3-rev-analysis.md "Blast's own cast chain": effect 7/0x26, "explosion 1" - a
@@ -124,7 +202,7 @@ impl crate::map::GameMap {
             (f.at, f.height) = (at, height);
             if there {
                 arrived.push(id);
-                events.push(WorldEvent::SpawnEffect(effect(f.owner, f.at)));
+                events.push(WorldEvent::SpawnEffect(effect_with(f.owner, f.at, spell_config(self.tutorial))));
                 events.extend(impact_events(f.owner, f.at, &self.trees));
             }
         }
@@ -135,38 +213,58 @@ impl crate::map::GameMap {
 }
 
 impl SimpleBlast {
-    /// Its current (or, between ticks, next) turn's radius, cells (`RADII`): for the debug overlay, `None` once
-    /// it's run its course.
+    /// Its current (or, between ticks, next) turn's last ring, cells: for the debug overlay, `None` once it's run
+    /// its course.
     pub fn radius_cells(&self) -> Option<f32> {
-        RADII.get(self.turn as usize).map(|&r| r as f32 / WORLD_UNITS_PER_CELL as f32)
+        (self.turn < TURNS).then(|| self.config.rings(self.turn) as f32 + 1.0)
     }
 
-    /// One turn of the blast at `at` cast by `owner`: the pushes and damage it deals now.
-    pub fn turn(&mut self, at: (u16, u16), owner: Owner, units: &[Unit], vehicles: &Registry<Vehicle>, buildings: &[Building], terrain: &Heightmap) -> Vec<WorldEvent> {
-        let Some(&radius) = RADII.get(self.turn as usize) else { return Vec::new() };
-        let last_turn = self.turn as usize + 1 == RADII.len();
+    pub fn config(&self) -> BlastConfig {
+        self.config
+    }
+
+    /// One turn of the blast at `at` cast by `owner`: the pushes and damage it deals now. Every push of the turn
+    /// comes before its damage: a person killed by the tutorial's lethal hit on its first visit still gets its
+    /// second push, as measured (a 3-turn hop of 2 pushes).
+    pub fn turn(&mut self, at: (u16, u16), owner: Owner, units: &[Unit], vehicles: &Registry<Vehicle>, buildings: &[Building], terrain: &Heightmap, tribes: &Tribes) -> Vec<WorldEvent> {
+        if self.turn >= TURNS {
+            return Vec::new();
+        }
+        let config = self.config;
+        let last_ring = config.rings(self.turn);
+        let last_turn = self.turn + 1 == TURNS;
+        let hold = TURNS - self.turn;
         self.turn += 1;
-        let reach = radius.min(PUSH_RANGE);
-        let mut events = Vec::new();
-        let mut allies_pushed = 0u8;
-        for u in units.iter().filter(|u| u.is_alive() && u.in_the_open()) {
-            // A *ghost* shaman is never exempt (docs/plans/ghost.md: "has no real body").
-            let is_casters_shaman = u.owner == owner && u.kind == UnitKind::Shaman && !u.statuses.ghost;
-            let is_ally = u.owner == owner && !is_casters_shaman;
-            // "Not pushed: own shaman, angel of death" (pop3-rev-analysis.md "Components"): no angel is ever
-            // pushed by a blast, not just the caster's own.
-            let pushable = !is_casters_shaman && u.kind != UnitKind::AngelOfDeath && (!is_ally || (last_turn && allies_pushed < BLAST_FRIEND_AFFECT));
-            if pushable {
-                if let Some(vel) = push_scaled(terrain, at, (u.x, u.z), reach) {
-                    allies_pushed += is_ally as u8;
-                    events.push(WorldEvent::Push { unit: u.id, vel, kind: PushKind::Spell });
+        let radius = (last_ring as u32 + 1) * WORLD_UNITS_PER_CELL;
+        let centre = (crate::unit::cell_of(at.0), crate::unit::cell_of(at.1));
+        let near: Vec<&Unit> = units.iter().filter(|u| u.is_alive() && !u.health.is_zero() && u.in_the_open() && offset(at, (u.x, u.z)).2 <= radius + 2 * WORLD_UNITS_PER_CELL).collect();
+        let mut pushes = Vec::new();
+        let mut damage = Vec::new();
+        let mut friends_pushed = 0u8;
+        for (dx, dz) in ring_walk(last_ring) {
+            let cell = (centre.0 + dx, centre.1 + dz);
+            for u in near.iter().filter(|u| same_cell(u.cell(), cell)) {
+                // A *ghost* shaman is never exempt (docs/plans/ghost.md: "has no real body").
+                let casters_shaman = u.owner == owner && u.kind == UnitKind::Shaman && !u.statuses.ghost;
+                if casters_shaman || u.kind == UnitKind::AngelOfDeath {
+                    continue;
+                }
+                let friendly = u.owner == Owner::Wild || tribes.same_team(owner, u.owner);
+                if friendly && !(last_turn && friends_pushed < BLAST_FRIEND_AFFECT) {
+                    continue;
+                }
+                friends_pushed += friendly as u8;
+                let vel = push_from(terrain, at, (u.x, u.z), &config);
+                pushes.push(WorldEvent::Push { unit: u.id, vel, kind: PushKind::Blast { hold, centre: at } });
+                if !friendly {
+                    let amount = if config.lethal { u.health.current().saturating_add(1) } else { DAMAGE_PERSON };
+                    damage.push(WorldEvent::Damage { unit: u.id, amount, kind: DamageKind::Blast, from: Some(owner) });
                 }
             }
-            if push(at, (u.x, u.z), radius).is_some() {
-                events.push(WorldEvent::Damage { unit: u.id, amount: DAMAGE_PERSON, kind: DamageKind::Blast, from: Some(owner) });
-            }
         }
-        for (vehicle, _) in vehicles.iter().filter(|(_, v)| push(at, (v.x, v.z), radius).is_some()) {
+        let mut events = pushes;
+        events.extend(damage);
+        for (vehicle, _) in vehicles.iter().filter(|(_, v)| offset(at, (v.x, v.z)).2 <= radius) {
             events.push(WorldEvent::DamageVehicle { vehicle, amount: DAMAGE_PERSON, from: owner });
         }
         let newly_reached: Vec<BuildingId> = buildings.iter().filter(|b| offset(at, b.centre()).2 <= radius && !self.worn.contains(&b.id)).map(|b| b.id).collect();
@@ -176,6 +274,25 @@ impl SimpleBlast {
         }
         events
     }
+}
+
+/// Whether two cells are the same, around the torus.
+fn same_cell(a: (i32, i32), b: (i32, i32)) -> bool {
+    let n = pop3_format::MAP_SIZE as i32;
+    a.0.rem_euclid(n) == b.0.rem_euclid(n) && a.1.rem_euclid(n) == b.1.rem_euclid(n)
+}
+
+/// One push of the simple blast at `at` on someone at `pos` ("Blast push and flight"): straight away from the
+/// centre (toward -z on it: the original's atan2 of (0, 0) is 0, half a turn added), `push_out × f` scaled by the
+/// slope ahead, `push_up × f` up, f = (reach - d) / reach, d capped at `reach`: zero beyond it, still a push.
+pub fn push_from(terrain: &Heightmap, at: (u16, u16), pos: (u16, u16), config: &BlastConfig) -> Velocity {
+    let (dx, dz, d) = offset(at, pos);
+    let fade = config.reach.saturating_sub(d) as i32;
+    let reach = config.reach as i32;
+    let (dx, dz, d) = if d == 0 { (0, -1, 1) } else { (dx, dz, d) };
+    let out = slope_factor(terrain, pos, dx, dz, d, config.push_out * fade / reach);
+    let along = |delta: i32| (out * delta / d as i32) as i16;
+    Velocity::new(along(dx), (config.push_up * fade / reach) as i16, along(dz))
 }
 
 /// Horizontal distance from `at` to `pos` (torus-wrapped), and the raw deltas it came from.
@@ -193,19 +310,6 @@ pub fn push(at: (u16, u16), pos: (u16, u16), reach: u32) -> Option<Velocity> {
     }
     let fade = PUSH_RANGE.saturating_sub(d) as i32;
     let out = PUSH_OUT * fade / PUSH_RANGE as i32;
-    let along = |delta: i32| if d == 0 { 0 } else { (out * delta / d as i32) as i16 };
-    Some(Velocity::new(along(dx), (PUSH_UP * fade / PUSH_RANGE as i32) as i16, along(dz)))
-}
-
-/// Like `push`, but the horizontal magnitude is scaled by the ground's own slope along the push (`slope_factor`):
-/// pop3-rev-analysis.md "Blast push and flight".
-fn push_scaled(terrain: &Heightmap, at: (u16, u16), pos: (u16, u16), reach: u32) -> Option<Velocity> {
-    let (dx, dz, d) = offset(at, pos);
-    if d > reach {
-        return None;
-    }
-    let fade = PUSH_RANGE.saturating_sub(d) as i32;
-    let out = slope_factor(terrain, pos, dx, dz, d, PUSH_OUT * fade / PUSH_RANGE as i32);
     let along = |delta: i32| if d == 0 { 0 } else { (out * delta / d as i32) as i16 };
     Some(Velocity::new(along(dx), (PUSH_UP * fade / PUSH_RANGE as i32) as i16, along(dz)))
 }
@@ -248,105 +352,105 @@ mod tests {
         assert_eq!(push((10, 0), (65500, 0), PUSH_RANGE).map(|v| v.x < 0), Some(true), "across the map's edge");
     }
 
-    /// A blast landing exactly on a unit: it is in every turn's radius from turn one, so it is damaged and pushed
-    /// (cumulatively) on all 3 turns.
-    #[test]
-    fn a_blast_on_the_unit_hits_and_pushes_every_turn() {
-        let units = [Unit::new(Id::from_raw(1), TribeId::Red, UnitKind::Brave, (5000, 5000))];
-        let vehicles = Registry::default();
-        let buildings: Vec<Building> = Vec::new();
-        let terrain = flat();
-        let mut blast = SimpleBlast::default();
-        for turn in 0..RADII.len() {
-            let events = blast.turn((5000, 5000), Owner::Tribe(TribeId::Blue), &units, &vehicles, &buildings, &terrain);
-            let pushes = events.iter().filter(|e| matches!(e, WorldEvent::Push { .. })).count();
-            let damage = events.iter().filter(|e| matches!(e, WorldEvent::Damage { .. })).count();
-            assert_eq!((pushes, damage), (1, 1), "turn {turn}: hit dead centre");
-        }
-        assert!(blast.turn((5000, 5000), Owner::Tribe(TribeId::Blue), &units, &vehicles, &buildings, &terrain).is_empty(), "over after 3 turns");
+    fn tribes() -> Tribes {
+        Tribes::from_owners([TribeId::Blue, TribeId::Red])
     }
 
-    /// A blast landing next to a unit (not on it): the unit only enters the blast once the turn's own radius
-    /// (the "landing zone") grows enough to reach it, never before.
-    #[test]
-    fn a_blast_next_to_the_unit_waits_for_its_radius_to_reach_it() {
-        let at = (5000, 5000);
-        let two_cells = RADII[0];
-        let four_cells = RADII[1];
-        // Outside the 2-cell first turn, inside the 4-cell second turn.
-        let unit = Unit::new(Id::from_raw(1), TribeId::Red, UnitKind::Brave, (5000 + two_cells as u16 + 1, 5000));
-        let units = [unit];
-        let vehicles = Registry::default();
-        let buildings: Vec<Building> = Vec::new();
-        let terrain = flat();
-        let mut blast = SimpleBlast::default();
-        let hit = |events: &[WorldEvent]| events.iter().any(|e| matches!(e, WorldEvent::Damage { .. }));
-        assert!(!hit(&blast.turn(at, Owner::Tribe(TribeId::Blue), &units, &vehicles, &buildings, &terrain)), "just outside the 2-cell radius: not yet");
-        assert!(hit(&blast.turn(at, Owner::Tribe(TribeId::Blue), &units, &vehicles, &buildings, &terrain)), "the 4-cell radius now reaches it");
-        assert!(four_cells > two_cells);
+    /// The tribe `owner`'s blast at `at`, all 3 turns: each turn's events.
+    fn run_blast(at: (u16, u16), config: BlastConfig, units: &[Unit]) -> Vec<Vec<WorldEvent>> {
+        let mut blast = SimpleBlast { config, ..SimpleBlast::default() };
+        let (vehicles, terrain) = (Registry::default(), flat());
+        let turns = (0..=TURNS).map(|_| blast.turn(at, Owner::Tribe(TribeId::Blue), units, &vehicles, &[], &terrain, &tribes())).collect::<Vec<_>>();
+        assert!(turns[TURNS as usize].is_empty(), "over after 3 turns");
+        turns[..TURNS as usize].to_vec()
+    }
+
+    fn pushed(events: &[WorldEvent]) -> Vec<u32> {
+        events.iter().filter_map(|e| if let WorldEvent::Push { unit, .. } = e { Some(unit.raw()) } else { None }).collect()
+    }
+
+    fn hit(events: &[WorldEvent]) -> Vec<u32> {
+        events.iter().filter_map(|e| if let WorldEvent::Damage { unit, .. } = e { Some(unit.raw()) } else { None }).collect()
+    }
+
+    const C: u16 = 40 * 512;
+
+    fn cell_centre(dx: i32, dz: i32) -> (u16, u16) {
+        ((C as i32 + dx * 512 + 256) as u16, (C as i32 + dz * 512 + 256) as u16)
     }
 
     #[test]
-    fn three_turns_growing_damage_and_cumulative_push_except_allies_until_the_last_turn() {
-        let unit = |id, x| Unit::new(Id::from_raw(id), TribeId::Red, UnitKind::Brave, (x, 5000));
-        let units = [
-            unit(1, 5000),
-            unit(2, 5000 + 1200),
-            unit(3, 5000 + 1500),
-            Unit::new(Id::from_raw(4), TribeId::Blue, UnitKind::Brave, (5000, 5000)),
-            Unit::new(Id::from_raw(5), TribeId::Blue, UnitKind::Shaman, (5000, 5000)),
-            Unit::new(Id::from_raw(6), TribeId::Red, UnitKind::Shaman, (5000, 5000)),
-        ];
-        let mut blast = SimpleBlast::default();
-        let vehicles = Registry::default();
-        let buildings: Vec<Building> = Vec::new();
-        let terrain = flat();
-        let mut turn = || blast.turn((5000, 5000), Owner::Tribe(TribeId::Blue), &units, &vehicles, &buildings, &terrain);
-        let pushed = |events: &[WorldEvent]| events.iter().filter_map(|e| if let WorldEvent::Push { unit, .. } = e { Some(unit.raw()) } else { None }).collect::<Vec<_>>();
-        let hit = |events: &[WorldEvent]| events.iter().filter_map(|e| if let WorldEvent::Damage { unit, .. } = e { Some(unit.raw()) } else { None }).collect::<Vec<_>>();
-        let first = turn();
-        assert_eq!(pushed(&first), [1, 6], "2 cells: the caster's own brave (4) is an ally, not pushed before the last turn");
-        assert_eq!(hit(&first), [1, 4, 5, 6], "everyone in the radius: GameMap::damage spares the caster's tribe");
-        let second = turn();
-        assert_eq!(pushed(&second), [1, 2, 6], "4 cells, pushed again (cumulative): 1 and 6 still in range, 2 now within 2.5 cells too");
-        assert_eq!(hit(&second), [1, 2, 3, 4, 5, 6]);
-        let third = turn();
-        assert_eq!(pushed(&third), [1, 2, 4, 6], "last turn: the ally (4) is finally pushed too, 3 stays beyond 2.5 cells throughout");
-        assert_eq!(hit(&third), [1, 2, 3, 4, 5, 6]);
-        assert!(turn().is_empty(), "over");
+    fn rings_start_straight_along_z_and_repeat_their_first_cell() {
+        let walk = ring_walk(2);
+        assert_eq!(walk.len(), 1 + 1 + 8 + 1 + 16 + 1, "rings of 1, 8 and 16 cells, each first cell twice");
+        assert_eq!(&walk[..3], &[(0, 0), (0, 0), (0, 1)]);
+        assert_eq!(walk[10], (0, 1), "ring 1 done: its first cell again");
+        assert_eq!(walk[11], (0, 2));
+        assert_eq!(walk.iter().filter(|&&c| c == (1, 0)).count(), 1);
+        assert_eq!(ring_walk(5).len(), 109 + 6, "disc 5: 109 cells");
     }
 
     #[test]
-    fn a_ghost_shaman_is_pushed_like_anyone_else_not_exempt() {
-        // Not exempt any more, but still "the caster's own tribe": an ordinary ally, only pushed on the last turn
-        // (`BLAST_FRIEND_AFFECT`) same as any other own-tribe follower caught in the blast.
-        let mut ghost = Unit::new(Id::from_raw(1), TribeId::Blue, UnitKind::Shaman, (5000, 5000));
+    fn the_rings_grow_2_4_5_or_stay_at_2_in_the_tutorial() {
+        assert_eq!((0..TURNS).map(|t| BlastConfig::CAMPAIGN.rings(t)).collect::<Vec<_>>(), [2, 4, 5]);
+        assert_eq!((0..TURNS).map(|t| BlastConfig::TUTORIAL.rings(t)).collect::<Vec<_>>(), [2, 2, 2]);
+    }
+
+    #[test]
+    fn on_the_centre_the_push_goes_to_minus_z_never_straight_up() {
+        let at = cell_centre(0, 0);
+        let v = push_from(&flat(), at, at, &BlastConfig::CAMPAIGN);
+        assert_eq!((v.x, v.y), (0, 98));
+        assert_eq!(v.z, -148, "140, x1.0625 by the flat-ground slope rule");
+        let half = push_from(&flat(), at, (at.0 + 640, at.1), &BlastConfig::CAMPAIGN);
+        assert_eq!((half.x, half.y, half.z), (74, 49, 0), "half way: half the push");
+        assert_eq!(push_from(&flat(), at, (at.0 + 2000, at.1), &BlastConfig::CAMPAIGN), Velocity::ZERO, "beyond reach: a push of nothing");
+        assert!(push_from(&flat(), (10, 0), (65500, 0), &BlastConfig::CAMPAIGN).x < 0, "across the map's edge");
+    }
+
+    #[test]
+    fn an_enemy_on_a_doubled_cell_is_pushed_and_hit_twice_a_turn() {
+        let enemy = |id, cell: (u16, u16)| Unit::new(Id::from_raw(id), TribeId::Red, UnitKind::Brave, cell);
+        let units = [enemy(1, cell_centre(0, 0)), enemy(2, cell_centre(0, 1)), enemy(3, cell_centre(1, 0)), enemy(4, cell_centre(3, 0))];
+        let turns = run_blast(cell_centre(0, 0), BlastConfig::CAMPAIGN, &units);
+        assert_eq!(pushed(&turns[0]), [1, 1, 2, 3, 2], "the blast's own cell and (0, +1) come twice, (3, 0) is past ring 2");
+        assert_eq!(hit(&turns[0]), [1, 1, 2, 3, 2], "every push of a hostile one hurts");
+        assert_eq!(pushed(&turns[1]).iter().filter(|&&u| u == 4).count(), 1, "ring 4 reaches it on the second turn");
+        assert_eq!(pushed(&turns[2]).len(), pushed(&turns[1]).len(), "pushed every turn it is found");
+    }
+
+    #[test]
+    fn friendly_people_are_pushed_on_the_last_turn_only_at_most_five_never_hurt() {
+        let own = |id, cell| Unit::new(Id::from_raw(id), TribeId::Blue, UnitKind::Brave, cell);
+        let mut units: Vec<Unit> = (1..=3).map(|i| own(i, cell_centre(0, 0))).collect();
+        units.push(Unit::new(Id::from_raw(4), Owner::Wild, UnitKind::Wildman, cell_centre(1, 0)));
+        units.push(own(5, cell_centre(-1, 0)));
+        let turns = run_blast(cell_centre(0, 0), BlastConfig::CAMPAIGN, &units);
+        assert!(pushed(&turns[0]).is_empty() && pushed(&turns[1]).is_empty());
+        assert_eq!(pushed(&turns[2]), [1, 2, 3, 1, 2], "the own cell's visits use up the 5, the wildman and 5 are left out");
+        assert!(turns.iter().all(|t| hit(t).is_empty()));
+    }
+
+    #[test]
+    fn the_casters_shaman_and_angels_are_never_pushed_a_ghost_shaman_is() {
+        let at = cell_centre(0, 0);
+        let mut ghost = Unit::new(Id::from_raw(3), TribeId::Blue, UnitKind::Shaman, at);
         ghost.statuses.ghost = true;
-        let units = [ghost];
-        let vehicles = Registry::default();
-        let buildings: Vec<Building> = Vec::new();
-        let terrain = flat();
-        let mut blast = SimpleBlast::default();
-        let mut turn = || blast.turn((5000, 5000), Owner::Tribe(TribeId::Blue), &units, &vehicles, &buildings, &terrain);
-        turn();
-        turn();
-        let last = turn();
-        let pushed = last.iter().any(|e| matches!(e, WorldEvent::Push { unit, .. } if *unit == Id::from_raw(1)));
-        assert!(pushed, "has no real body: the caster's-own-shaman push exemption doesn't apply (docs/plans/ghost.md)");
+        let units = [Unit::new(Id::from_raw(1), TribeId::Blue, UnitKind::Shaman, at), Unit::new(Id::from_raw(2), TribeId::Red, UnitKind::AngelOfDeath, at), ghost];
+        let turns = run_blast(at, BlastConfig::CAMPAIGN, &units);
+        assert_eq!(pushed(&turns[2]), [3, 3], "the ghost has no real body (docs/plans/ghost.md): an ordinary friend");
     }
 
     #[test]
-    fn at_most_blast_friend_affect_allies_are_pushed_on_the_last_turn() {
-        let units: Vec<Unit> = (0..BLAST_FRIEND_AFFECT as u32 + 2).map(|i| Unit::new(Id::from_raw(i as u32 + 1), TribeId::Blue, UnitKind::Brave, (5000, 5000))).collect();
-        let vehicles = Registry::default();
-        let buildings: Vec<Building> = Vec::new();
-        let terrain = flat();
-        let mut blast = SimpleBlast::default();
-        blast.turn((5000, 5000), Owner::Tribe(TribeId::Blue), &units, &vehicles, &buildings, &terrain);
-        blast.turn((5000, 5000), Owner::Tribe(TribeId::Blue), &units, &vehicles, &buildings, &terrain);
-        let last = blast.turn((5000, 5000), Owner::Tribe(TribeId::Blue), &units, &vehicles, &buildings, &terrain);
-        let pushed = last.iter().filter(|e| matches!(e, WorldEvent::Push { .. })).count();
-        assert_eq!(pushed, BLAST_FRIEND_AFFECT as usize, "capped even though every ally is in range");
+    fn the_tutorial_blast_kills_whom_it_hits_and_reaches_one_cell() {
+        let units = [Unit::new(Id::from_raw(1), TribeId::Red, UnitKind::Brave, cell_centre(0, 0))];
+        let turns = run_blast(cell_centre(0, 0), BlastConfig::TUTORIAL, &units);
+        let life = units[0].health.current();
+        assert!(turns[0].iter().any(|e| matches!(e, WorldEvent::Damage { amount, .. } if *amount == life + 1)));
+        let first_damage = turns[0].iter().position(|e| matches!(e, WorldEvent::Damage { .. })).unwrap();
+        assert_eq!(first_damage, 2, "both pushes before the lethal hit");
+        let v = push_from(&flat(), cell_centre(0, 0), (cell_centre(0, 0).0 + 512, cell_centre(0, 0).1), &BlastConfig::TUTORIAL);
+        assert_eq!(v, Velocity::ZERO, "1 cell out: nothing");
     }
 
     #[test]
@@ -362,11 +466,11 @@ mod tests {
         downhill.set(ahead_cell, 10, 0);
         uphill.set(here_cell, 10, 0);
         uphill.set(ahead_cell, 10, 1024);
-        let at = (10 * WORLD_UNITS_PER_CELL as u16, 10 * WORLD_UNITS_PER_CELL as u16);
+        let at = (10 * WORLD_UNITS_PER_CELL as u16 + 300, 10 * WORLD_UNITS_PER_CELL as u16);
         let pos = (here_cell as u16 * WORLD_UNITS_PER_CELL as u16, 10 * WORLD_UNITS_PER_CELL as u16);
-        let flat_vel = push_scaled(&flat(), at, pos, PUSH_RANGE).unwrap();
-        let down_vel = push_scaled(&downhill, at, pos, PUSH_RANGE).unwrap();
-        let up_vel = push_scaled(&uphill, at, pos, PUSH_RANGE).unwrap();
+        let flat_vel = push_from(&flat(), at, pos, &BlastConfig::CAMPAIGN);
+        let down_vel = push_from(&downhill, at, pos, &BlastConfig::CAMPAIGN);
+        let up_vel = push_from(&uphill, at, pos, &BlastConfig::CAMPAIGN);
         assert!(down_vel.x > flat_vel.x, "pushed harder where the ground falls away ahead");
         assert!(up_vel.x < flat_vel.x, "pushed less climbing a rise");
         assert_eq!(flat_vel.y, down_vel.y, "the slope rule never touches the vertical push");
@@ -374,7 +478,26 @@ mod tests {
     }
 
     #[test]
-    fn an_enemy_at_the_centre_loses_three_turns_of_damage_the_casters_and_the_shielded_none() {
+    fn a_pushed_person_stays_frozen_until_the_blast_is_over_then_is_launched() {
+        let mut map = crate::map::GameMap::sandbox_walk();
+        let s = &map.units[0];
+        let at = (s.x.wrapping_add(2048), s.z);
+        let enemy = map.spawn(TribeId::Red, UnitKind::Brave, (at.0, at.1.wrapping_add(100))).id;
+        map.add_effect(effect(TribeId::Blue, at));
+        let start = map.unit(enemy).map(|u| (u.x, u.z)).unwrap();
+        for _ in 0..TURNS {
+            map.tick();
+            assert_eq!(map.unit(enemy).map(|u| (u.x, u.z)), Some(start), "frozen while the blast lasts");
+        }
+        map.tick();
+        let u = map.unit(enemy).unwrap();
+        assert!(u.z > start.1 + 300, "launched away from the centre: {} -> {}", start.1, u.z);
+        assert!(u.motion.airborne());
+        assert_eq!(map.blast_pushes.iter().filter(|p| p.unit == enemy).count(), 6, "the blast's own cell, walked twice, on each turn: kept for the overlay");
+    }
+
+    #[test]
+    fn an_enemy_at_the_centre_loses_two_hits_a_turn_the_casters_and_the_shielded_none() {
         let mut map = crate::map::GameMap::sandbox_walk();
         let s = &map.units[0];
         let at = (s.x.wrapping_add(2048), s.z);
@@ -386,7 +509,7 @@ mod tests {
         map.run(Ticks::new(RADII.len() as u32));
         assert!(map.effects.is_empty());
         let lost = |id| { let h = map.unit(id).unwrap().health; h.max() - h.current() };
-        assert_eq!(lost(enemy), 3 * DAMAGE_PERSON);
+        assert_eq!(lost(enemy), 6 * DAMAGE_PERSON, "the blast's own cell is walked twice a turn");
         assert_eq!(lost(mine), 0, "the caster's brave is not hurt");
         assert!(map.unit(mine).unwrap().motion.airborne(), "but pushed (on the last turn, as an ally)");
         assert_eq!(lost(shielded), 0);

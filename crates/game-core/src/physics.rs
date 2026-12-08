@@ -51,12 +51,44 @@ pub fn step(pos: (u16, u16), motion: Motion, ground: impl Fn((u16, u16)) -> i32)
     (pos, Motion::flying(Velocity { y: v.y.saturating_sub(GRAVITY), ..v }, height), None)
 }
 
+/// A blast's launch turn ("Blast push and flight": two movement-and-gravity steps in one turn, measured): it
+/// moves twice its velocity after one turn's caps, drag and gravity, and leaves with two turns of gravity
+/// (pushed 196 up: rises 328, leaves at 132). Why the original runs two steps is not traced.
+pub fn launch(pos: (u16, u16), motion: Motion, ground: impl Fn((u16, u16)) -> i32) -> ((u16, u16), Motion, Option<Touchdown>) {
+    let Some(height) = motion.height else { return (pos, motion, None) };
+    let v = decay(motion.velocity);
+    let rise = v.y.saturating_sub(GRAVITY);
+    let pos = (pos.0.wrapping_add_signed(v.x.saturating_mul(2)), pos.1.wrapping_add_signed(v.z.saturating_mul(2)));
+    let height = height + 2 * rise as i32;
+    if height <= ground(pos) {
+        return (pos, Motion::STILL, Some(Touchdown { speed: rise }));
+    }
+    let after = decay(v);
+    (pos, Motion::flying(Velocity { x: after.x, y: rise.saturating_sub(GRAVITY), z: after.z }, height), None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn flat(_: (u16, u16)) -> i32 {
         100
+    }
+
+    #[test]
+    fn a_launch_moves_twice_its_velocity_and_falls_two_turns_of_gravity() {
+        let (pos, m, down) = launch((1000, 1000), Motion::flying(Velocity::new(0, 196, -200), 100), flat);
+        assert_eq!(down, None);
+        assert_eq!(m.height, Some(100 + 328), "measured: rose 328");
+        assert_eq!(m.velocity.y, 132, "measured: leaves at 132");
+        assert_eq!(pos, (1000, 1000 - 380), "capped at 192, dragged to 190, twice");
+    }
+
+    #[test]
+    fn a_weak_launch_is_only_a_slide() {
+        let (pos, m, down) = launch((1000, 1000), Motion::flying(Velocity::new(60, 20, 0), 100), flat);
+        assert!(down.is_some() && m == Motion::STILL);
+        assert_eq!(pos, (1116, 1000));
     }
 
     #[test]

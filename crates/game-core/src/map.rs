@@ -29,6 +29,26 @@ use pop3_format::{Level, LevelHeader, MAP_SIZE, WORLD_UNITS_PER_CELL};
 use crate::time::{Countdown, Tick, Ticks};
 use std::path::Path;
 
+/// One push of a simple blast (`GameMap::blast_pushes`): where the person stood, the blast's centre, the velocity
+/// added.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlastPush {
+    pub at: Tick,
+    pub unit: UnitId,
+    pub from: (u16, u16),
+    pub height: i32,
+    pub centre: (u16, u16),
+    pub vel: crate::motion::Velocity,
+}
+
+/// How long `GameMap::blast_pushes` keeps a push.
+pub const BLAST_PUSH_MEMORY: Ticks = Ticks::secs(3);
+
+/// Whether `dat` is the tutorial level, `levl2079.dat` (level 79, pop3-rev-analysis.md "The tutorial level").
+pub fn is_tutorial_level(dat: &Path) -> bool {
+    dat.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("levl2079.dat"))
+}
+
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct GameMap {
     pub name: String,
@@ -82,6 +102,12 @@ pub struct GameMap {
     /// The player is a god (level flag "shaman omni", level 25): spells starting at the caster start at the
     /// view instead (`Spell::LandBridge::from` as aimed), and casts have no range.
     pub shaman_omni: bool,
+    /// The tutorial's own rules are on (pop3-rev-analysis.md "Campaign progress and the tutorial flag"): set for
+    /// the tutorial level (79). Read here by Blast's own blast only (`blast::spell_config`).
+    pub tutorial: bool,
+    /// The simple blasts' recent pushes, for the debug overlay only: never read by the simulation, nor saved.
+    #[serde(skip)]
+    pub blast_pushes: Vec<BlastPush>,
     /// Each human tribe's explored land on a level with fog of war (`fog.rs`, level flag 0x01), None elsewhere.
     pub fog: Option<crate::fog::Fog>,
     /// Spell effects going on (`effect::Effect`), in the order they were added.
@@ -217,7 +243,7 @@ impl GameMap {
     pub(crate) fn bare(name: impl Into<String>, terrain: Heightmap, sites: Vec<ReincarnationSite>) -> Self {
         let tribes = Tribes::from_sites(&sites);
         let shading = CellShading::new(terrain.size(), SunParams::default());
-        GameMap { name: name.into(), theme: None, terrain, sites, tribes, units: Vec::new(), trees: Vec::new(), buildings: Vec::new(), granted: Vec::new(), discoveries: Vec::new(), totems: Vec::new(), triggers: Vec::new(), wood: Vec::new(), mana: per_player(ManaPool::default()), spell_books: per_player(SpellBook::demo()), build_books: per_player(BuildBook::all(BuildAvailability::Available)), campfires: Vec::new(), walls: Walls::default(), start_camera: Some(OUR_MAPS_CAMERA), markers: None, object_bank: 0, shaman_omni: false, fog: None, effects: Registry::default(), debris: Registry::default(), coordinators: Coordinators::default(), formations: Vec::new(), bolts: Registry::default(), fireballs: Registry::default(), site_shots: Registry::default(), vehicles: Registry::default(), patrol_points: Registry::default(), hidden_points: Registry::default(), ashes: Default::default(), plants: Vec::new(), shading, outcome: None, melee_wins: [0; TRIBES], melee_deaths: [0; TRIBES], fires_put_out: [0; TRIBES], kills: [[0; TRIBES]; TRIBES], now: Tick::ZERO, next_id: 1, rng: Lcg(0), multiplayer: false, tribe_scripts: Vec::new(), ai: Vec::new(), active_flyby: None, user_inputs_disabled: false, world_view: [false; TRIBES], auto_work: [true; TRIBES], auto_housing: [true; TRIBES], script_ui: Default::default(), messages: Default::default(), balance: crate::balance::Balance::ours() }
+        GameMap { name: name.into(), theme: None, terrain, sites, tribes, units: Vec::new(), trees: Vec::new(), buildings: Vec::new(), granted: Vec::new(), discoveries: Vec::new(), totems: Vec::new(), triggers: Vec::new(), wood: Vec::new(), mana: per_player(ManaPool::default()), spell_books: per_player(SpellBook::demo()), build_books: per_player(BuildBook::all(BuildAvailability::Available)), campfires: Vec::new(), walls: Walls::default(), start_camera: Some(OUR_MAPS_CAMERA), markers: None, object_bank: 0, shaman_omni: false, tutorial: false, blast_pushes: Vec::new(), fog: None, effects: Registry::default(), debris: Registry::default(), coordinators: Coordinators::default(), formations: Vec::new(), bolts: Registry::default(), fireballs: Registry::default(), site_shots: Registry::default(), vehicles: Registry::default(), patrol_points: Registry::default(), hidden_points: Registry::default(), ashes: Default::default(), plants: Vec::new(), shading, outcome: None, melee_wins: [0; TRIBES], melee_deaths: [0; TRIBES], fires_put_out: [0; TRIBES], kills: [[0; TRIBES]; TRIBES], now: Tick::ZERO, next_id: 1, rng: Lcg(0), multiplayer: false, tribe_scripts: Vec::new(), ai: Vec::new(), active_flyby: None, user_inputs_disabled: false, world_view: [false; TRIBES], auto_work: [true; TRIBES], auto_housing: [true; TRIBES], script_ui: Default::default(), messages: Default::default(), balance: crate::balance::Balance::ours() }
     }
 
     /// `bare`, with the sandboxes' spells for every player.
@@ -260,6 +286,8 @@ impl GameMap {
             markers: None,
             object_bank: 0,
             shaman_omni: false,
+            tutorial: false,
+            blast_pushes: Vec::new(),
             fog: None,
             effects: Registry::default(),
             debris: Registry::default(),
@@ -433,7 +461,8 @@ impl GameMap {
         let tribes = header.as_ref().map_or(map.tribes.clone(), |h| map.tribes.clone().with_allies(h.allies));
         let tribe_scripts = header.as_ref().map_or(Vec::new(), |h| crate::ai_script::load_tribe_scripts(dat, h.ai_scripts));
         let ai = tribe_scripts.iter().map(|ts| crate::ai::NativeAi::new(ts.owner)).collect();
-        let mut map = GameMap { spell_books, build_books, start_camera, markers, object_bank, shaman_omni, tribes, tribe_scripts, ai, ..map };
+        let tutorial = is_tutorial_level(dat);
+        let mut map = GameMap { spell_books, build_books, start_camera, markers, object_bank, shaman_omni, tutorial, tribes, tribe_scripts, ai, ..map };
         if header.as_ref().is_some_and(|h| h.flags.has(pop3_format::header::LevelFlags::FOG_OF_WAR)) {
             map.enable_fog();
             map.reveal_fog_areas(&level);
@@ -1195,7 +1224,7 @@ impl GameMap {
                     // No living shaman to fly the shot from (she died between cast and release): keep the old
                     // instant-effect behaviour rather than losing the spell.
                     None => {
-                        self.add_effect(crate::blast::effect(player, at));
+                        self.add_effect(crate::blast::effect_with(player, at, crate::blast::spell_config(self.tutorial)));
                     }
                 }
                 None
@@ -1627,6 +1656,8 @@ impl GameMap {
     /// nearest free one.
     pub fn tick(&mut self) -> Vec<DirtyRect> {
         self.now = self.now.next();
+        let now = self.now;
+        self.blast_pushes.retain(|p| now.since(p.at) as u32 <= BLAST_PUSH_MEMORY.get());
         debug_assert!(self.units.windows(2).all(|w| w[0].id < w[1].id), "units sorted by id");
         let mut dirty = Vec::new();
         // Armageddon (armageddon.rs): while a match is active, the economy and combat-seeking are suspended —
@@ -2101,6 +2132,12 @@ impl GameMap {
                     let ground = self.terrain.height_at(u.x as u32, u.z as u32, WORLD_UNITS_PER_CELL);
                     match kind {
                         crate::event::PushKind::Spell => self.units[i].fling(vel, ground),
+                        crate::event::PushKind::Blast { hold, centre } => {
+                            let u = &mut self.units[i];
+                            self.blast_pushes.push(BlastPush { at: self.now, unit, from: (u.x, u.z), height: u.motion.height.unwrap_or(ground), centre, vel });
+                            u.fling(vel, ground);
+                            u.hold_for_launch(hold);
+                        }
                         crate::event::PushKind::Melee => self.units[i].knock(vel, ground),
                     }
                 }
