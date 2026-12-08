@@ -433,6 +433,12 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   `Unit::stuck_watch` strands a walker or in-the-open attacker that makes no headway (the `Stranded` row); guards
   are left out on purpose (one settled on its orbit point legitimately stands still, and covering it starved a
   guard to death in testing).
+- A direct move order (a player's or a script's, `Unit::note_ordered`) counts as arrived on an every-4th-turn check
+  (`unit::ARRIVAL_CHECK`) once within 216 per axis of its point for a shaman, 440 for other people
+  (`unit::arrived_near`, pop3-rev-analysis.md "Walk-to-cast (person state 38) and move arrival"); it may so stop
+  short. Internal walks (work, formations, guards, Armageddon's rally) go all the way to their point (ours: the
+  original's own arrival for those is not traced).
+- A shaman walking to cast on foot plans no route (`steer`, spells.md "Range").
 - `path::nearest_reachable`: the cell a mobility reaches closest to a goal (walkers boarding a boat,
   vehicles sent where they cannot go, docs/specs/vehicles.md). It and `nearest_matching` step like the A*
   (`path::steps`: no diagonal past an impassable side cell), so the cell they find always has a route: two
@@ -467,12 +473,17 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   attacker (`UnitEvent::HardLanding`, `GameMap::damage` with `DamageKind::Fall`); ordinary falls never hurt. Thrown
   out of a whirlwind (`Unit::out_of_whirlwind`), it costs 700 per 200 of landing speed instead (`unit::fall_damage`,
   reported, not traced: spells.md "Whirlwind").
-- A thrown unit landing faster than it walks slides on (`Unit::sliding`, pop3-rev-analysis.md "Knockback and
-  landing"): from the next turn, each turn `physics::slide` takes `LAND_FRICTION` 28 off each horizontal axis
-  (`SHORE_FRICTION` 72 on a cell touching water: ours for the original's shore/sea shape classes, a guess) and
-  moves it, until `vx² + vz² <= s² + s/4` (`physics::slow_enough`, `s` its walking speed); its death with no health
-  left, or its drowning, waits for that settle (the tutorial's blasted brave: landed in the sea, slid 113 and 47,
-  dead 4 turns after the hit, as measured). Not yet: the downhill slope vector the original adds to the slide.
+- A thrown unit that lands stays blown on the ground (`Unit::sliding`) with its horizontal speed, until it settles
+  (pop3-rev-analysis.md "Blown on the ground: slope push and friction"). From the next turn, each turn
+  (`physics::blown_ground_turn`): the slope push, 3/8 of the ground's drop across a cell along x and z (none across
+  a valley crease, the slope 76 units either side pointing back in; ours reads the bilinear ground half a cell
+  either side, the original the cell's triangle); friction only on a walkable spot (`physics::walkable`: the
+  cell's corners within `WALK_ALT_DIFF2` 384, ours for the original's quarter triangle, a guess): `LAND_FRICTION`
+  28 off each axis, `SHORE_FRICTION` 72 on a cell touching water (ours for the shore/sea shape classes); the caps;
+  the move. It settles where it lands on a walkable spot slow enough (`vx² + vz² <= s² + s/4`, `s` its walking
+  speed); too steep, it slides on down without friction. Its death with no health left, or its drowning, waits for
+  that settle (the tutorial's blasted brave: landed in the sea, slid 113 and 47, dead 4 turns after the hit, as
+  measured).
 - Where it lands (`Unit::touch_down`, judged by its own mobility, so a boat's ground will be the sea), or settles
   after a slide:
   - in the sea: it drowns (`Drowning`, the same 16 turns as walking in, pop3-rev-analysis.md "Drowning"), once

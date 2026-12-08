@@ -81,11 +81,16 @@ Every book spell is aimed on the ground: `Spell::at_point(kind, at)` builds the 
 only the point (also used by the AI's own casting), and the client's `hud::spells::ground_spell` adds the three
 that need more: Land Bridge (from the caster's cell to the target cell), Flatten (the exact point) and Erode (the
 target cell). Range: `cast_range` (`SP_W_RANGE` by the caster's altitude band, `GameMap::altitude`,
-+1/3 in a finished drum tower), none on a god level. Cast beyond it (`GameMap::in_cast_range`), the shaman walks as close to the target as she can,
-reachable or not (land on another island, the sea): to the point nearest it of the cell nearest it among those she
-can walk to (`path::nearest_reachable`, `path::closest_point_in_cell`), and casts as soon as she is in range (`GameMap::walk_to_cast`, `cast_when_in_range`;
-the original's walk-to-cast state): no charge is used before, another order on the way drops the cast, and she gives
-up if she stops short; without a living shaman the spell takes effect at once; nothing is cast
++1/3 in a finished drum tower), none on a god level. Cast beyond it (`GameMap::in_cast_range`), the shaman walks to cast (`GameMap::walk_to_cast`, `cast_when_in_range`;
+pop3-rev-analysis.md "Walk-to-cast (person state 38) and move arrival"). On foot (`steer`) she plans no route: she
+heads straight at the target point at her walking speed plus up to a quarter more (drawn once), re-aimed every 4
+turns and turning at most 256/2048 a turn; a blocked step (a cell she cannot cross) waits while she is still turning,
+else takes the first free of 12 sidesteps (±170 to ±1020 off her heading, at her speed then twice it) and holds it 4
+turns (a guess for "a few"), else she stands. She checks her range every 4th turn; in range, she stops for one
+arrival turn, then casts it at the centre of the target's cell (`Spell::at_cell_centre`). She never gives up on her
+own (no timeout, no reachability test): only another order drops the cast. Aboard a vehicle it carries her and she
+casts on the first turn in range. No charge is used before; without a living shaman the spell takes effect at once;
+not yet: with no charge left the original walks 8 more turns, ours refuses the walk; nothing is cast
 while the shaman is off the ground. The range check, as the original's (pop3-rev-analysis.md "Range", measured on
 the tutorial's Blast lesson, `TUTORIAL_AT=blast`): a true square root to the target point from the caster's own
 height; the target is the hovered unit's position, else the exact ground point under the cursor. There the

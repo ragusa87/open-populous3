@@ -41,8 +41,7 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   only is a guess (`attack::go_attack`).
 - [ ] Physics ([units.md "Physics"](../specs/units.md#physics-done-game_corephysics)): spinning 26° per turn in the
   air and a scream on take-off; dust and a sound on landing at vertical speed <= -100, and the shape-class skip of
-  the fall damage; the downhill slope vector added to a blown person's ground slide (`physics::slide` has the
-  friction only), sliding down a slope over ±76 units, facing the slide (`Tumble` pose); landing on a cliff
+  the fall damage; facing the slide (`Tumble` pose); landing on a cliff
   (stands up meanwhile); bumping into buildings and cliffs in flight.
 - [ ] [spec] Physics: whether two firebolt knockbacks add up (ours: `Unit::fling` adds pushes, landing hard enough
   to hurt); a unit landing in water (ours drowns, or dies at once with no life left); whether a flung unit's task
