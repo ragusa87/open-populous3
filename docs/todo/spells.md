@@ -10,10 +10,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   1400-unit/turn shot `CAST_RELEASE` into the cast (today they take effect the instant they release), homing on a
   targeted unit for the spells that follow one, and the deflection of burn, blast, lightning, whirlwind and insect
   shots 8 cells away by a shielded enemy on the target cell.
-- [ ] Blast push ring order (pop3-rev-analysis.md "Who is pushed, how often, and the launch"): from ring 3 on, the
-  cells of a ring come in MWSEARCH.DAT's own order (distance rings); ours sorts them by angle clockwise from +z
-  (`blast::ring_walk`). Read the file from the install (keeping the computed order for `--no-original`): it decides
-  which 5 friends a crowded last tick pushes.
 - [ ] Tutorial Blast lesson (`TUTORIAL_AT=blast`; measured with `cargo run -p game-core --example cast_log --
   <levl2079.dat> <out.log>`, against pop3-rev-analysis.md "Range"): from marker 123 both are out of range (ours 7.51
   cells against 7.81). Still different: ours walks round the ridge to the shore (14.7 cells, 127 turns, casting at

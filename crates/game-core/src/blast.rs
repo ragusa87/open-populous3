@@ -108,8 +108,8 @@ pub fn spell_config(tutorial: bool) -> BlastConfig {
 /// The cell offsets of rings 0..=`last` in the order the original's distance-ring iterator gives them
 /// ("Blast push and flight"): ring k holds the offsets at distance [k, k + 1), clockwise from (0, +k) through +x;
 /// its first cell comes again when the walk moves on to the next ring (the iterator's quirk), never after the last
-/// one. Ring 1's order is MWSEARCH.DAT's exactly; from ring 3 on the file's own order may differ from a plain sort
-/// by angle (nearer first at equal angle) [guess, computed rather than read: it must work without the original].
+/// one. The original reads these rings from MWSEARCH.DAT; computed here, they are the same cells in the same order
+/// (pop3-rev-analysis.md "Blast push and flight": ring r = floor(sqrt(dx² + dz²)) == r, by angle, no ties).
 pub fn ring_walk(last: u8) -> Vec<(i32, i32)> {
     let mut walk = Vec::new();
     let r = last as i32 + 1;
@@ -386,6 +386,7 @@ mod tests {
         let walk = ring_walk(2);
         assert_eq!(walk.len(), 1 + 1 + 8 + 1 + 16, "rings of 1, 8 and 16 cells, each first cell twice but the last ring's");
         assert_eq!(&walk[2..10], &[(0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1)], "MWSEARCH.DAT's ring 1");
+        assert_eq!(&walk[11..16], &[(0, 2), (1, 2), (2, 2), (2, 1), (2, 0)], "ring 2 by angle: (1, 2) before the diagonal");
         assert_eq!(&walk[..3], &[(0, 0), (0, 0), (0, 1)]);
         assert_eq!(walk[10], (0, 1), "ring 1 done: its first cell again");
         assert_eq!(walk[11], (0, 2));
