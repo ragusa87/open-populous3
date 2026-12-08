@@ -58,6 +58,34 @@ pub enum Spell {
 }
 
 impl Spell {
+    /// Where it is aimed, world units, for the spells aimed at a point or a cell (a cell: its centre); None for a
+    /// brush (`Raise`).
+    pub fn aim_point(&self) -> Option<(u16, u16)> {
+        let centre = |(x, z): Cell| ((x * 512 + 256) as u16, (z * 512 + 256) as u16);
+        match *self {
+            Spell::Teleport { to } => Some(to),
+            Spell::LandBridge { to, .. } | Spell::Erode { at: to } => Some(centre(to)),
+            Spell::Raise { .. } => None,
+            Spell::Flatten { at }
+            | Spell::Blast { at }
+            | Spell::Lightning { at }
+            | Spell::Swamp { at }
+            | Spell::MagicalShield { at }
+            | Spell::Bloodlust { at }
+            | Spell::Invisibility { at }
+            | Spell::Convert { at }
+            | Spell::Hypnotism { at }
+            | Spell::Volcano { at }
+            | Spell::Firestorm { at }
+            | Spell::Earthquake { at }
+            | Spell::Armageddon { at }
+            | Spell::Swarm { at }
+            | Spell::Whirlwind { at }
+            | Spell::AngelOfDeath { at }
+            | Spell::GhostArmy { at } => Some(at),
+        }
+    }
+
     /// Aimed at the centre of the cell it was aimed in instead (a walk to cast's spell, pop3-rev-analysis.md
     /// "Walk-to-cast (person state 38) and move arrival"), for the spells aimed at a point; others unchanged.
     pub fn at_cell_centre(self) -> Spell {

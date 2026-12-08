@@ -1192,6 +1192,7 @@ impl Unit {
         // below instead of going through the general physics step meant for a thrown or falling person.
         let blast_pushed = std::mem::take(&mut self.blast_pushed);
         let blown_on_ground = self.sliding();
+        self.slide_if_steep(ground.terrain());
         if self.motion.airborne() && !matches!(self.action, Action::Spirit { .. } | Action::Whirled { .. }) {
             let below = |(x, z): (u16, u16)| terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
             let step = if blast_pushed { physics::launch } else { physics::step };
@@ -1579,6 +1580,11 @@ impl Unit {
     /// the two emptied `+0x9D` (pop3-rev-analysis.md "Resuming a fight cut short by a push").
     pub(crate) fn go_idle(&mut self) {
         self.action = Action::Idle;
+        if let (Some(_), Some(to)) = (self.steer, self.spell.and_then(|s| s.aim_point())) {
+            // A walk to cast cut short by a slide goes on.
+            self.action = Action::Walking { to };
+            return;
+        }
         if let Some(target) = self.resume_attack.take() {
             self.queue.insert(0, Order::Attack { target });
         }
@@ -2101,8 +2107,7 @@ impl Unit {
         let speed = slope_speed(flat_speed, self.grade_ahead((dx, dz), dist, ground.terrain()));
         let (sx, sz) = if dist <= speed { (dx, dz) } else { (dx * speed / dist, dz * speed / dist) };
         let (nx, nz) = (self.x.wrapping_add(sx as u16), self.z.wrapping_add(sz as u16));
-        let next = (cell_of(nx), cell_of(nz));
-        if next != self.cell() && !ground.passable(self.mobility(), next) {
+        if !self.may_step((self.x, self.z), (nx, nz), ground) {
             return Step::Blocked;
         }
         (self.x, self.z) = (nx, nz);
@@ -2115,7 +2120,7 @@ impl Unit {
         let Some(mut steer) = self.steer else { return };
         let (dx, dz) = (torus_delta(self.x, to.0), torus_delta(self.z, to.1));
         let left = isqrt((dx * dx + dz * dz) as u32) as i32;
-        let (here, mobility) = ((self.x, self.z), self.mobility());
+        let here = (self.x, self.z);
         // The step as taken: its flat length scaled by the slope ahead (a step checked at its flat length could
         // be refused once lengthened downhill, and she would stand there for ever).
         let sloped = |(sx, sz): (i32, i32)| {
@@ -2125,8 +2130,7 @@ impl Unit {
         };
         let free = |d: (i32, i32)| {
             let (sx, sz) = sloped(d);
-            let next = (cell_of(here.0.wrapping_add(sx as u16)), cell_of(here.1.wrapping_add(sz as u16)));
-            next == (cell_of(here.0), cell_of(here.1)) || ground.passable(mobility, next)
+            self.may_step(here, (here.0.wrapping_add(sx as u16), here.1.wrapping_add(sz as u16)), ground)
         };
         let to_target = crate::steer::heading_to(here, to);
         if let Some(d) = crate::steer::next(&mut steer, to_target, crate::steer::REAIM.fires(now, 0), left, free) {
@@ -2135,6 +2139,33 @@ impl Unit {
             self.facing = octant(sx, sz);
         }
         self.steer = Some(steer);
+    }
+
+    /// Whether a step from `from` to `to` (world units) is allowed: into a cell it can cross, and on foot never onto a
+    /// quarter too steep to stand on, its own cell's too (pop3-rev-analysis.md "Walkable slope").
+    fn may_step(&self, from: (u16, u16), to: (u16, u16), ground: &impl Ground) -> bool {
+        let next = (cell_of(to.0), cell_of(to.1));
+        if next != (cell_of(from.0), cell_of(from.1)) && !ground.passable(self.mobility(), next) {
+            return false;
+        }
+        let on_foot = self.mobility() == Mobility::Walk && self.inside.is_none();
+        !(on_foot && crate::walkable::Quarter::at(to) != crate::walkable::Quarter::at(from) && crate::walkable::steep_at(ground.terrain(), to))
+    }
+
+    /// Walking on foot onto, or stuck on, a quarter too steep to stand on (pop3-rev-analysis.md "Walkable slope"): it slides down it
+    /// as a blown person does (`physics::blown_ground_turn`, no friction there) until it settles, keeping what it
+    /// was doing (`go_idle` picks a walk to cast back up).
+    fn slide_if_steep(&mut self, terrain: &Heightmap) -> bool {
+        // Only on its way somewhere (a refused step): someone idle on steep ground stays put [ours: the original's
+        // other trigger, "when its walk flags ask for it", is not traced].
+        let standing = matches!(self.action, Action::Walking { .. } | Action::Stranded { .. });
+        let on_foot = self.mobility() == Mobility::Walk && self.inside.is_none() && self.aboard.is_none() && !self.motion.airborne();
+        if !(standing && on_foot && self.is_alive() && crate::walkable::steep_at(terrain, (self.x, self.z))) {
+            return false;
+        }
+        (self.route, self.planned_on) = (Vec::new(), None);
+        (self.motion, self.action) = (Motion::STILL, Action::Tumbling);
+        true
     }
 
     /// Slope (height per cell, positive uphill) over one flat-ground step towards `(dx, dz)`.
@@ -2382,6 +2413,41 @@ mod tests {
         assert_eq!(run(&mut u, &t, &site, BUILD_TICKS.get() as usize - 1), vec![]);
         assert_eq!(run(&mut u, &t, &site, 1), vec![UnitEvent::Built]);
         assert_eq!(u.action, Action::Idle);
+    }
+
+    /// A cell with its north-east corner raised: only its south-west quarter is gentle enough to stand on.
+    fn one_gentle_quarter() -> Heightmap {
+        let mut t = land();
+        t.set(11, 10, 600);
+        t
+    }
+
+    #[test]
+    fn a_step_onto_a_steep_quarter_is_refused_even_in_its_own_cell() {
+        let t = one_gentle_quarter();
+        let (mut u, site) = shaman_at((10, 10));
+        let start = (10 * 512 + 100, 10 * 512 + 400);
+        (u.x, u.z) = start;
+        assert!(!crate::walkable::steep_at(&t, start) && crate::walkable::steep_at(&t, (10 * 512 + 400, 10 * 512 + 100)));
+        u.start(Order::MoveTo { x: 10 * 512 + 400, z: 10 * 512 + 100 });
+        run(&mut u, &t, &site, 20);
+        assert_eq!(crate::walkable::Quarter::at((u.x, u.z)).1, crate::walkable::Quarter::SouthWest, "never onto the steep quarters");
+    }
+
+    #[test]
+    fn walking_on_a_steep_quarter_it_slides_down_then_walks_on_to_cast() {
+        let t = one_gentle_quarter();
+        let (mut u, site) = shaman_at((10, 10));
+        let start = (10 * 512 + 450, 10 * 512 + 60);
+        (u.x, u.z) = start;
+        let to = (40 * 512, 10 * 512);
+        assert!(u.walk_to_cast(Spell::Blast { at: to }, to, SHAMAN_SPEED));
+        run(&mut u, &t, &site, 1);
+        assert!(u.sliding(), "on a steep quarter: it slides, {:?}", u.action);
+        run_until(&mut u, &t, &site, |u| !u.sliding());
+        assert!(!crate::walkable::steep_at(&t, (u.x, u.z)) && (u.x, u.z) != start, "settled on gentle ground");
+        run_until(&mut u, &t, &site, |u| !matches!(u.action, Action::Settling { .. }));
+        assert_eq!((u.action, u.walking_to_cast()), (Action::Walking { to }, Some(Spell::Blast { at: to })), "the walk to cast goes on");
     }
 
     #[test]
