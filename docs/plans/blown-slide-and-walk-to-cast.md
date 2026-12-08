@@ -1,6 +1,6 @@
 # Blown slide on slopes, move arrival, walk-to-cast steering
 
-**Status (2026-12-08):** step 1 done (`physics::blown_ground_turn`); next: step 2. Spec: pop3-rev-analysis.md "Blown on the ground: slope push and friction",
+**Status (2026-12-08):** steps 1-2 done (`physics::blown_ground_turn`; `unit::arrived_near`, direct move orders only: internal walks go all the way, ours); next: step 3. Spec: pop3-rev-analysis.md "Blown on the ground: slope push and friction",
 "Walk-to-cast (person state 38) and move arrival" (in "Range"). Measuring tool: `cargo run -p game-core --example
 cast_log -- <levl2079.dat> <out.log>` (tutorial Blast lesson).
 

@@ -763,7 +763,7 @@ mod tests {
             assert!(!walled.contains(&map.units[u].cell()), "crossed the temple at {:?}", map.units[u].cell());
         }
         let at = (map.units[u].x, map.units[u].z);
-        assert_eq!(at, to);
+        assert!(crate::unit::arrived_near(at, to, UnitKind::Brave), "got there: {at:?} for {to:?}");
     }
 
     #[test]

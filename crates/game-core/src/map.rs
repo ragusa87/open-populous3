@@ -1408,6 +1408,7 @@ impl GameMap {
                     self.units[i].clear_queue();
                     self.units[i].clear_patrol();
                     self.start_order(i, order);
+                    self.units[i].note_ordered(&order);
                 }
                 None
             }
@@ -1416,6 +1417,7 @@ impl GameMap {
                     self.units[i].clear_patrol();
                     if self.units[i].is_free() && self.units[i].queued().is_empty() {
                         self.start_order(i, order);
+                        self.units[i].note_ordered(&order);
                     } else {
                         self.units[i].enqueue(order);
                     }
@@ -2355,6 +2357,7 @@ impl GameMap {
             WorldEvent::Rally { unit, to } => {
                 if let Some(u) = self.unit_mut(unit) {
                     u.order(crate::unit::Order::MoveTo { x: to.0, z: to.1 });
+                    u.ordered_move = false;
                 }
                 None
             }
@@ -2468,6 +2471,7 @@ impl GameMap {
                 let Some(order) = self.units[i].pop_queued() else { break };
                 if self.still_valid(&order) {
                     self.start_order(i, order);
+                    self.units[i].note_ordered(&order);
                 }
             }
         }
@@ -3443,7 +3447,7 @@ mod tests {
         assert!(walk(&mut m).is_some());
         order(&mut m, at(-4));
         assert!(walk(&mut m).is_some(), "goes around the lake");
-        assert_eq!((m.units[0].x, m.units[0].z), at(-4));
+        assert!(crate::unit::arrived_near((m.units[0].x, m.units[0].z), at(-4), UnitKind::Shaman));
     }
 
     #[test]
@@ -3465,7 +3469,7 @@ mod tests {
             (ticks, u)
         };
         let (fastest, u) = ticks(&[at(-17)]);
-        assert_eq!((u.x, u.z), at(-17));
+        assert!(crate::unit::arrived_near((u.x, u.z), at(-17), UnitKind::Shaman));
         let over: Vec<_> = (5..=17).map(|d| at(-d)).collect();
         let (straight, _) = ticks(&over);
         assert!(fastest < straight, "around {fastest} ticks, over the top {straight}");

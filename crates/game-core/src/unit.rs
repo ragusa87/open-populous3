@@ -648,6 +648,9 @@ pub struct Unit {
     pub out_of_whirlwind: bool,
     /// Pushed by a simple blast this turn (`blast_pushed`): this turn's move is two steps ("Blast push and flight").
     blast_pushed: bool,
+    /// Walking on a direct move order (`Unit::order`, a player's or a script's): it may count as arrived short of
+    /// its point (`arrived_near`). Internal walks (work, formations, gatherings) go all the way.
+    pub(crate) ordered_move: bool,
 }
 
 /// A unit on the ground and not tumbling: only `Unit::pickable` makes one, so whatever takes it can
@@ -688,6 +691,7 @@ impl Unit {
             hurt: Hurt::default(),
             out_of_whirlwind: false,
             blast_pushed: false,
+            ordered_move: false,
             taunted: None,
             motion: Motion::STILL,
             statuses: Statuses::default(),
@@ -897,6 +901,12 @@ impl Unit {
         true
     }
 
+    /// A direct move order with nothing to do at its end: it may count as arrived short of its point
+    /// (`arrived_near`).
+    fn plain_walk(&self) -> bool {
+        self.ordered_move && self.spell.is_none()
+    }
+
     /// In range on her walk to cast: she stops where she is, still holding the spell, to cast it on the next turn
     /// (`GameMap::cast_when_in_range`).
     pub fn halt_to_cast(&mut self) {
@@ -933,6 +943,13 @@ impl Unit {
         self.queue.clear();
         self.patrol.clear();
         self.start(order);
+        self.note_ordered(&order);
+    }
+
+    /// `order` was given to it directly (a player's or a script's): a move then may count as arrived short of its
+    /// point (`arrived_near`).
+    pub(crate) fn note_ordered(&mut self, order: &Order) {
+        self.ordered_move = matches!(order, Order::MoveTo { .. }) && matches!(self.action, Action::Walking { .. });
     }
 
     /// The tree (position) she is cutting or walking to cut, if any.
@@ -1114,6 +1131,7 @@ impl Unit {
         }
         (self.route, self.planned_on, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), None, None, None, None);
         (self.to_tree, self.to_wood, self.to_house, self.to_shrine, self.to_vehicle, self.to_graze) = (None, None, None, None, None, None);
+        self.ordered_move = false;
         self.action = match order {
             Order::MoveTo { x, z } => Action::Walking { to: (x, z) },
             Order::Campfire { fire, point } => {
@@ -1263,6 +1281,9 @@ impl Unit {
                 }
                 if let Action::Walking { .. } = self.action {
                     self.follow_route(to, ground);
+                    if self.plain_walk() && ARRIVAL_CHECK.fires(now, 0) && arrived_near((self.x, self.z), to, self.kind) {
+                        (self.route, self.planned_on, self.action) = (Vec::new(), None, Action::Idle);
+                    }
                     if self.action == Action::Idle {
                         if let Some((fire, point)) = self.to_fire.take() {
                             self.action = Action::AroundFire { fire, point };
@@ -2097,6 +2118,19 @@ enum Step {
     Blocked,
 }
 
+/// A plain move counts as arrived on these turns when near enough its point (`arrived_near`; pop3-rev-analysis.md
+/// "Walk-to-cast (person state 38) and move arrival": every 4th turn).
+pub const ARRIVAL_CHECK: Every = Every::new(4);
+/// How near its point a plain move counts as arrived, per axis (world units; the person table's byte × 32 + 56).
+pub const SHAMAN_ARRIVAL: i32 = 216;
+pub const PERSON_ARRIVAL: i32 = 440;
+
+/// Whether a walker of `kind` at `at` is near enough `to` to count as arrived, per axis.
+pub fn arrived_near(at: (u16, u16), to: (u16, u16), kind: UnitKind) -> bool {
+    let tolerance = if kind == UnitKind::Shaman { SHAMAN_ARRIVAL } else { PERSON_ARRIVAL };
+    torus_delta(at.0, to.0).abs() <= tolerance && torus_delta(at.1, to.1).abs() <= tolerance
+}
+
 /// Walking speed on a slope (height per cell, positive uphill): slower up, faster down, clamped.
 pub fn slope_speed(flat: i32, grade: i32) -> i32 {
     (flat * slope_factor(grade) / 256).max(1)
@@ -2322,11 +2356,22 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         let to = (u.x + 3 * 512, u.z);
         u.order(Order::MoveTo { x: to.0, z: to.1 });
-        run(&mut u, &t, &site, 28);
+        run(&mut u, &t, &site, 20);
         assert_eq!(u.action, Action::Walking { to });
         assert_eq!(u.facing, 2, "heading +x");
-        run(&mut u, &t, &site, 1);
-        assert_eq!((u.x, u.z, u.action), (to.0, to.1, Action::Idle));
+        run_until(&mut u, &t, &site, |u| u.action == Action::Idle);
+        assert!(arrived_near((u.x, u.z), to, u.kind) && u.x < to.0, "a move order counts as arrived within 216 on a check turn: {}", to.0 - u.x);
+        let (mut u, _) = shaman_at((10, 10));
+        u.start(Order::MoveTo { x: to.0, z: to.1 });
+        run_until(&mut u, &t, &site, |u| u.action == Action::Idle);
+        assert_eq!((u.x, u.z), to, "an internal walk goes all the way");
+    }
+
+    #[test]
+    fn arrival_is_per_axis_and_wider_for_other_people() {
+        let to = (10_000, 10_000);
+        assert!(arrived_near((10_216, 9_784), to, UnitKind::Shaman) && !arrived_near((10_217, 10_000), to, UnitKind::Shaman));
+        assert!(arrived_near((10_440, 10_440), to, UnitKind::Brave), "a corner of the square");
     }
 
     #[test]
@@ -2452,7 +2497,7 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         let to = (20 * 512 + 256, u.z);
         let ticks = walk(&mut u, &t, &site, to, 300).expect("arrives");
-        assert_eq!((u.x, u.z), to);
+        assert!(arrived_near((u.x, u.z), to, u.kind), "arrived: {:?} for {to:?}", (u.x, u.z));
         assert!(ticks > 10 * 8, "longer than straight across: {ticks}");
     }
 
@@ -2467,7 +2512,7 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         let to = (20 * 512 + 256, u.z);
         assert!(walk(&mut u, &t, &site, to, 300).is_some());
-        assert_eq!((u.x, u.z), to);
+        assert!(arrived_near((u.x, u.z), to, u.kind), "arrived: {:?} for {to:?}", (u.x, u.z));
         let (mut u, site) = shaman_at((10, 10));
         let start = (u.x, u.z);
         let top = (15 * 512 + 256, start.1);
@@ -2486,7 +2531,7 @@ mod tests {
             sea_cell(&mut t, (22, z));
         }
         assert!(walk(&mut u, &t, &site, to, 600).is_some());
-        assert_eq!((u.x, u.z), to);
+        assert!(arrived_near((u.x, u.z), to, u.kind), "arrived: {:?} for {to:?}", (u.x, u.z));
     }
 
     #[test]
