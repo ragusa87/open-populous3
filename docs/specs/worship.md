@@ -121,7 +121,7 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   128-turn wait, the rock-rise sound 0x9F every 32 turns of the rise, pop3-rev-analysis.md "A totem a trigger
   creates rises out of the ground"; ours too, `totem::Rise` (depth by look, 3 a tick, the winged death totem's
   wait, none in the level's first 2 ticks), drawn under the ground (`totems::rise_depth`), the sound every 32
-  ticks; nobody may pray at it or sees it nod till it is up [guess]. The whole model rises as one: a stone head's
+  ticks; it may be prayed at (its gauge filling) as soon as it starts rising [ours], but nods only once up [guess]. The whole model rises as one: a stone head's
   nodding head (`totems.rs` `NodPivot`) goes up with its pedestal. Seen in the tutorial: the first head (115, 20)
   rises when the script's marker trigger creates it, and praying at it raises the other three. Not done: the
   damage pass on a building standing at its place (its reach not traced)); a person, a

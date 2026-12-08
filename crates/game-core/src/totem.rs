@@ -214,8 +214,8 @@ impl Totem {
         self.occurrences > 0 && self.given >= self.occurrences
     }
 
-    /// Up and ready: not dormant, not still rising (nobody prays at it while it rises [guess: it carries a flag
-    /// it drops once up, pop3-rev-analysis.md "A totem a trigger creates rises out of the ground"]).
+    /// Up: not dormant, not still rising (it nods only once up [guess: it carries a flag it drops once up,
+    /// pop3-rev-analysis.md "A totem a trigger creates rises out of the ground"]; prayers start while it rises).
     pub fn is_up(&self) -> bool {
         !self.dormant && self.rising.is_none()
     }

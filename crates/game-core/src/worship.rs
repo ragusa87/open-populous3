@@ -47,7 +47,7 @@ impl GameMap {
     /// the shaman only for a shaman-only totem, else the followers and the shaman; none at an
     /// exhausted totem.
     pub fn totem_orders(&self, player: TribeId, units: &[UnitId], totem: usize) -> Vec<Command> {
-        let Some(t) = self.totems.get(totem).filter(|t| !t.is_exhausted() && t.is_up()) else { return Vec::new() };
+        let Some(t) = self.totems.get(totem).filter(|t| !t.is_exhausted() && !t.dormant) else { return Vec::new() };
         let at = WorshipAt::Totem { id: t.id };
         // A ghost shaman can't worship a shaman-only totem either (docs/plans/ghost.md): "has no real body".
         let may = |u: &crate::unit::Unit| if t.shaman_only { u.kind == UnitKind::Shaman && !u.statuses.ghost } else { u.kind != UnitKind::Wildman };
@@ -73,7 +73,7 @@ impl GameMap {
     fn go_pray_at_totem(&mut self, i: usize, totem: TotemId) {
         let Some(t) = self.totems.iter().find(|t| t.id == totem) else { return };
         let u = &self.units[i];
-        if !t.is_up() {
+        if t.dormant {
             return;
         }
         let allowed = if t.shaman_only { u.kind == UnitKind::Shaman && !u.statuses.ghost } else { u.kind != UnitKind::Wildman };
@@ -116,7 +116,6 @@ impl GameMap {
                 if rise.tick() {
                     totem.rising = None;
                 }
-                continue;
             }
             if totem.given > 0 {
                 totem.since_given = totem.since_given.saturating_add(1);
@@ -524,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn a_totem_woken_once_the_level_runs_rises_before_anyone_prays_at_it() {
+    fn a_totem_woken_once_the_level_runs_can_be_prayed_at_while_it_rises() {
         let mut map = GameMap::sandbox_worship();
         let k = totem_of(&map, 1, false);
         map.totems[k].dormant = true;
@@ -534,7 +533,7 @@ mod tests {
         let _ = map.give(TribeId::Blue, crate::building::Reward::WakeTotem { at: (x, z) });
         let rise = map.totems[k].rising.expect("rising");
         assert_eq!(map.totem_at((x, z)), Some(k), "seen coming up");
-        assert!(map.totem_orders(TribeId::Blue, &braves, k).is_empty(), "nobody prays at it yet");
+        assert!(!map.totem_orders(TribeId::Blue, &braves, k).is_empty(), "prayed at while it rises");
         let ticks = rise.wait.left().get() + rise.depth.div_ceil(crate::totem::RISE_PER_TICK) as u32;
         for _ in 1..ticks {
             map.tend_totems();
@@ -542,7 +541,6 @@ mod tests {
         assert!(map.totems[k].rising.is_some_and(|r| r.depth > 0));
         map.tend_totems();
         assert!(map.totems[k].is_up());
-        assert!(!map.totem_orders(TribeId::Blue, &braves, k).is_empty());
     }
 
     #[test]
