@@ -41,6 +41,10 @@ pub struct BlastPush {
     pub vel: crate::motion::Velocity,
 }
 
+/// A shaman walking to cast checks her range on every such turn (pop3-rev-analysis.md "Range": the walk-to-cast
+/// state re-checks it every 4 turns).
+pub const CAST_RANGE_CHECK: crate::time::Every = crate::time::Every::new(4);
+
 /// How long `GameMap::blast_pushes` keeps a push.
 pub const BLAST_PUSH_MEMORY: Ticks = Ticks::secs(3);
 
@@ -1166,24 +1170,32 @@ impl GameMap {
     }
 
     /// Shamans walking (or carried by their vehicle) to cast (`walk_to_cast`) stop and cast once within range; one
-    /// that stopped short gives up.
+    /// that stopped short gives up. On foot she checks the range only every `CAST_RANGE_CHECK` turns, and once in
+    /// range stops for one arrival turn before her cast (pop3-rev-analysis.md "Range": the original overshoots
+    /// into the range, 0.45 cell in the tutorial).
     fn cast_when_in_range(&mut self) -> Vec<DirtyRect> {
         let stopped = |u: &Unit| match u.aboard.and_then(|v| self.vehicle(v)) {
             Some(v) => !matches!(v.state, crate::vehicle::State::Moving { .. }),
             None => u.action == Action::Idle,
         };
-        let walking: Vec<(TribeId, Spell, bool)> = self
+        let walking: Vec<(TribeId, Spell, bool, bool)> = self
             .units
             .iter()
             .filter(|u| u.kind == UnitKind::Shaman)
-            .filter_map(|u| u.walking_to_cast().map(|spell| (u.owner.tribe().expect("a shaman is never a wildman"), spell, stopped(u))))
+            .filter_map(|u| u.walking_to_cast().map(|spell| (u.owner.tribe().expect("a shaman is never a wildman"), spell, stopped(u), u.aboard.is_some())))
             .collect();
+        let check = CAST_RANGE_CHECK.fires(self.now, 0);
         let mut dirty = Vec::new();
-        for (player, spell, stopped) in walking {
-            if self.out_of_range(player, &spell).is_none() {
+        for (player, spell, stopped, aboard) in walking {
+            let in_range = self.out_of_range(player, &spell).is_none();
+            if in_range && (stopped || aboard) {
                 self.order(player, Order::Stop);
                 dirty.extend(self.apply(&Command::Cast { player, spell }));
-            } else if stopped {
+            } else if in_range && check {
+                if let Some(u) = self.shaman_mut(player) {
+                    u.halt_to_cast();
+                }
+            } else if !in_range && stopped {
                 self.order(player, Order::Stop);
             }
         }
@@ -3551,6 +3563,26 @@ mod tests {
         m.apply(&Command::Order { player: TribeId::Blue, order: Order::Stop });
         m.run(Ticks::secs(10));
         assert!(m.effects.is_empty() && m.units[0].action == Action::Idle, "another order drops the cast");
+    }
+
+    #[test]
+    fn walking_to_cast_she_checks_her_range_every_fourth_turn_then_stops_a_turn_before_casting() {
+        let mut m = GameMap::sandbox_walk();
+        let (x, z) = (m.units[0].x, m.units[0].z);
+        let range = m.cast_range(TribeId::Blue, SpellKind::Blast).unwrap();
+        let at = (x, z.wrapping_add(range as u16 + 3 * 512));
+        m.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::Blast { at } });
+        let mut log = Vec::new();
+        while !matches!(m.units[0].action, Action::Casting { .. }) && log.len() < 400 {
+            m.tick();
+            let u = &m.units[0];
+            log.push((m.now, u.action.clone(), m.in_cast_range(TribeId::Blue, SpellKind::Blast, at)));
+        }
+        let first_in = log.iter().position(|(.., inside)| *inside).expect("comes in range");
+        let halted = log.iter().position(|(_, a, _)| *a == Action::Idle).expect("halts");
+        assert!(CAST_RANGE_CHECK.fires(log[halted].0, 0), "on a check turn");
+        assert!(halted >= first_in && halted - first_in < 4, "within 4 turns of coming in range: {first_in} {halted}");
+        assert_eq!(log.len() - 1, halted + 1, "one arrival turn, then the cast");
     }
 
     #[test]

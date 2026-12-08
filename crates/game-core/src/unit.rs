@@ -897,6 +897,15 @@ impl Unit {
         true
     }
 
+    /// In range on her walk to cast: she stops where she is, still holding the spell, to cast it on the next turn
+    /// (`GameMap::cast_when_in_range`).
+    pub fn halt_to_cast(&mut self) {
+        if matches!(self.action, Action::Walking { .. }) && self.spell.is_some() {
+            (self.route, self.planned_on) = (Vec::new(), None);
+            self.action = Action::Idle;
+        }
+    }
+
     /// The spell she is walking into range to cast, if any.
     pub fn walking_to_cast(&self) -> Option<Spell> {
         self.spell.filter(|_| !matches!(self.action, Action::Casting { .. }))
