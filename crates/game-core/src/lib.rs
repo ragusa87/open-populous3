@@ -100,6 +100,7 @@ pub mod tutorial;
 pub mod trigger;
 pub mod unit;
 pub mod vault;
+pub mod walkable;
 pub mod vehicle;
 pub mod volcano;
 pub mod wildman;
