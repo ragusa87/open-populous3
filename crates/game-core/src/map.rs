@@ -2347,7 +2347,7 @@ impl GameMap {
         }
     }
 
-    pub(crate) fn damage(&mut self, unit: UnitId, amount: u16, kind: DamageKind, from: Option<Owner>) -> bool {
+    pub fn damage(&mut self, unit: UnitId, amount: u16, kind: DamageKind, from: Option<Owner>) -> bool {
         match self.unit_index(unit).filter(|&i| crate::effect::hurts(&self.units[i], kind, from)) {
             Some(i) if self.units[i].statuses.ghost => {
                 self.destroy_ghost(unit);
@@ -2705,7 +2705,7 @@ pub const REFIND_CELLS: i32 = 8;
 pub const PICK_RADIUS: i64 = 384;
 
 /// Squared distance between two world points the short way around the torus.
-pub(crate) fn torus_dist2(a: (u16, u16), b: (u16, u16)) -> i64 {
+pub fn torus_dist2(a: (u16, u16), b: (u16, u16)) -> i64 {
     let (dx, dz) = (torus_delta(a.0, b.0) as i64, torus_delta(a.1, b.1) as i64);
     dx * dx + dz * dz
 }
