@@ -2116,19 +2116,23 @@ impl Unit {
         let (dx, dz) = (torus_delta(self.x, to.0), torus_delta(self.z, to.1));
         let left = isqrt((dx * dx + dz * dz) as u32) as i32;
         let (here, mobility) = ((self.x, self.z), self.mobility());
-        let free = |(sx, sz): (i32, i32)| {
+        // The step as taken: its flat length scaled by the slope ahead (a step checked at its flat length could
+        // be refused once lengthened downhill, and she would stand there for ever).
+        let sloped = |(sx, sz): (i32, i32)| {
+            let dist = isqrt((sx * sx + sz * sz) as u32).max(1) as i32;
+            let length = slope_speed(dist, self.grade_ahead((sx, sz), dist, ground.terrain()));
+            (sx * length / dist, sz * length / dist)
+        };
+        let free = |d: (i32, i32)| {
+            let (sx, sz) = sloped(d);
             let next = (cell_of(here.0.wrapping_add(sx as u16)), cell_of(here.1.wrapping_add(sz as u16)));
             next == (cell_of(here.0), cell_of(here.1)) || ground.passable(mobility, next)
         };
         let to_target = crate::steer::heading_to(here, to);
-        if let Some((sx, sz)) = crate::steer::next(&mut steer, to_target, crate::steer::REAIM.fires(now, 0), left, free) {
-            let dist = isqrt((sx * sx + sz * sz) as u32).max(1) as i32;
-            let length = slope_speed(dist, self.grade_ahead((sx, sz), dist, ground.terrain()));
-            let (sx, sz) = (sx * length / dist, sz * length / dist);
-            if free((sx, sz)) {
-                (self.x, self.z) = (self.x.wrapping_add(sx as u16), self.z.wrapping_add(sz as u16));
-                self.facing = octant(sx, sz);
-            }
+        if let Some(d) = crate::steer::next(&mut steer, to_target, crate::steer::REAIM.fires(now, 0), left, free) {
+            let (sx, sz) = sloped(d);
+            (self.x, self.z) = (self.x.wrapping_add(sx as u16), self.z.wrapping_add(sz as u16));
+            self.facing = octant(sx, sz);
         }
         self.steer = Some(steer);
     }
