@@ -51,7 +51,7 @@ pub fn step(pos: (u16, u16), motion: Motion, ground: impl Fn((u16, u16)) -> i32)
     (pos, Motion::flying(Velocity { y: v.y.saturating_sub(GRAVITY), ..v }, height), None)
 }
 
-/// A blast's launch turn ("Blast push and flight": two movement-and-gravity steps in one turn, measured): it
+/// The turn after a blast's push ("Blast push and flight": two movement-and-gravity steps in one turn, measured): it
 /// moves twice its velocity after one turn's caps, drag and gravity, and leaves with two turns of gravity
 /// (pushed 196 up: rises 328, leaves at 132). Why the original runs two steps is not traced.
 pub fn launch(pos: (u16, u16), motion: Motion, ground: impl Fn((u16, u16)) -> i32) -> ((u16, u16), Motion, Option<Touchdown>) {

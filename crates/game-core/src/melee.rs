@@ -636,12 +636,12 @@ mod tests {
         map.apply(&Command::OrderUnit { player: TribeId::Red, unit: attacker, order: Order::Attack { target: Target::Unit(defender) } });
         until(&mut map, 400, |m| matches!(m.unit(attacker).unwrap().action, Action::Melee { .. })).expect("in a melee");
 
-        // Beyond the attacker, away from the defender along the same line: the push (away from `blast_at`)
-        // carries the attacker further from its target, not back onto it.
+        // Just in front of the attacker, on the defender's side: the push (away from `blast_at`) carries the
+        // attacker further from its target, not back onto it.
         let blast_at = {
             let (defender, attacker) = (map.unit(defender).unwrap(), map.unit(attacker).unwrap());
             let (dx, dz) = (torus_delta(defender.x, attacker.x), torus_delta(defender.z, attacker.z));
-            (attacker.x.wrapping_add(dx as u16), attacker.z.wrapping_add(dz as u16))
+            (attacker.x.wrapping_sub((dx / 8) as u16), attacker.z.wrapping_sub((dz / 8) as u16))
         };
         map.apply(&Command::Cast { player: TribeId::Blue, spell: crate::spell::Spell::Blast { at: blast_at } });
         map.run(crate::unit::CAST_RELEASE);

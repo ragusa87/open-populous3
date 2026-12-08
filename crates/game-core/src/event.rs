@@ -132,9 +132,9 @@ pub enum WorldEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PushKind {
     Spell,
-    /// A simple blast's push (`blast::SimpleBlast`) from its centre: the person stays frozen `hold` more turns (the
-    /// blast's turns left, this one included), then is launched (`physics::launch`).
-    Blast { hold: u8, centre: (u16, u16) },
+    /// A simple blast's push (`blast::SimpleBlast`) from its centre: the person moves twice its velocity on the
+    /// next turn (`Unit::blast_pushed`, `physics::launch`).
+    Blast { centre: (u16, u16) },
     /// A fighter's shove or knock: the shield does not stop it, and it stays in its fight (combat.md).
     Melee,
 }

@@ -1,10 +1,11 @@
 //! The simple blast (pop3-rev-analysis.md "Components", "Blast push and flight"), an effect
 //! (`effect::EffectKind::SimpleBlast`): 3 turns, each walking the rings of cells around its own cell out to ring 2, 4
 //! then 5 (`BlastConfig::rings`), in the original's ring order (`ring_walk`: each ring's first cell, straight +z,
-//! comes twice). Everyone in a walked cell but the caster's own shaman and angels is pushed (`push_from`), each visit
+//! comes twice, but the last ring's). Everyone in a walked cell but the caster's own shaman and angels is pushed (`push_from`), each visit
 //! adding to its velocity: a hostile one every turn, with `DAMAGE_PERSON` each visit; a friendly one (own, allied or
-//! wild, never hurt) only on the last turn, at most `BLAST_FRIEND_AFFECT` visits. A pushed person stays frozen until
-//! the blast is over, then is launched (`PushKind::Blast`'s hold, `physics::launch`). Each turn every vehicle in
+//! wild, never hurt) only on the last turn, at most `BLAST_FRIEND_AFFECT` visits. A pushed person moves two steps
+//! of its velocity on each turn it is pushed (`Unit::blast_pushed`, `physics::launch`), so it flies on between the
+//! blast's turns and is pushed less, or not found, on the next. Each turn every vehicle in
 //! the turn's radius takes `DAMAGE_PERSON` too (`GameMap::damage_vehicle` spares the caster's tribe;
 //! pop3-rev-analysis.md "Life, damage and destruction"). Every building whose centre ever enters that radius takes
 //! `DAMAGE_BLDG` wear once (confirmed: unlike people/vehicles, not repeated every turn it stays in range), feeding
@@ -105,10 +106,10 @@ pub fn spell_config(tutorial: bool) -> BlastConfig {
 }
 
 /// The cell offsets of rings 0..=`last` in the order the original's distance-ring iterator gives them
-/// ("Blast push and flight"): ring k holds the offsets at distance [k, k + 1) and starts at (0, +k); its first cell
-/// comes again once the ring is done (the iterator's quirk), the last ring's too [guess: the trace shows it for the
-/// inner rings]. The order inside a ring past its first cell is MWSEARCH.DAT's, not traced: here clockwise from +z
-/// towards +x, nearer first at equal angle [guess].
+/// ("Blast push and flight"): ring k holds the offsets at distance [k, k + 1), clockwise from (0, +k) through +x;
+/// its first cell comes again when the walk moves on to the next ring (the iterator's quirk), never after the last
+/// one. Ring 1's order is MWSEARCH.DAT's exactly; from ring 3 on the file's own order may differ from a plain sort
+/// by angle (nearer first at equal angle) [guess, computed rather than read: it must work without the original].
 pub fn ring_walk(last: u8) -> Vec<(i32, i32)> {
     let mut walk = Vec::new();
     let r = last as i32 + 1;
@@ -117,7 +118,9 @@ pub fn ring_walk(last: u8) -> Vec<(i32, i32)> {
         ring.sort_by_key(|&(dx, dz)| (clockwise_from_z(dx, dz), dx * dx + dz * dz));
         let first = ring[0];
         walk.extend(ring);
-        walk.push(first);
+        if k < last as i32 {
+            walk.push(first);
+        }
     }
     walk
 }
@@ -233,11 +236,10 @@ impl SimpleBlast {
         let config = self.config;
         let last_ring = config.rings(self.turn);
         let last_turn = self.turn + 1 == TURNS;
-        let hold = TURNS - self.turn;
         self.turn += 1;
         let radius = (last_ring as u32 + 1) * WORLD_UNITS_PER_CELL;
         let centre = (crate::unit::cell_of(at.0), crate::unit::cell_of(at.1));
-        let near: Vec<&Unit> = units.iter().filter(|u| u.is_alive() && !u.health.is_zero() && u.in_the_open() && offset(at, (u.x, u.z)).2 <= radius + 2 * WORLD_UNITS_PER_CELL).collect();
+        let near: Vec<&Unit> = units.iter().filter(|u| u.is_alive() && u.in_the_open() && offset(at, (u.x, u.z)).2 <= radius + 2 * WORLD_UNITS_PER_CELL).collect();
         let mut pushes = Vec::new();
         let mut damage = Vec::new();
         let mut friends_pushed = 0u8;
@@ -255,7 +257,7 @@ impl SimpleBlast {
                 }
                 friends_pushed += friendly as u8;
                 let vel = push_from(terrain, at, (u.x, u.z), &config);
-                pushes.push(WorldEvent::Push { unit: u.id, vel, kind: PushKind::Blast { hold, centre: at } });
+                pushes.push(WorldEvent::Push { unit: u.id, vel, kind: PushKind::Blast { centre: at } });
                 if !friendly {
                     let amount = if config.lethal { u.health.current().saturating_add(1) } else { DAMAGE_PERSON };
                     damage.push(WorldEvent::Damage { unit: u.id, amount, kind: DamageKind::Blast, from: Some(owner) });
@@ -382,12 +384,13 @@ mod tests {
     #[test]
     fn rings_start_straight_along_z_and_repeat_their_first_cell() {
         let walk = ring_walk(2);
-        assert_eq!(walk.len(), 1 + 1 + 8 + 1 + 16 + 1, "rings of 1, 8 and 16 cells, each first cell twice");
+        assert_eq!(walk.len(), 1 + 1 + 8 + 1 + 16, "rings of 1, 8 and 16 cells, each first cell twice but the last ring's");
+        assert_eq!(&walk[2..10], &[(0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1)], "MWSEARCH.DAT's ring 1");
         assert_eq!(&walk[..3], &[(0, 0), (0, 0), (0, 1)]);
         assert_eq!(walk[10], (0, 1), "ring 1 done: its first cell again");
         assert_eq!(walk[11], (0, 2));
         assert_eq!(walk.iter().filter(|&&c| c == (1, 0)).count(), 1);
-        assert_eq!(ring_walk(5).len(), 109 + 6, "disc 5: 109 cells");
+        assert_eq!(ring_walk(5).len(), 109 + 5, "disc 5: 109 cells");
     }
 
     #[test]
@@ -478,22 +481,26 @@ mod tests {
     }
 
     #[test]
-    fn a_pushed_person_stays_frozen_until_the_blast_is_over_then_is_launched() {
+    fn a_pushed_person_moves_twice_its_velocity_on_each_turn_it_is_pushed() {
         let mut map = crate::map::GameMap::sandbox_walk();
         let s = &map.units[0];
         let at = (s.x.wrapping_add(2048), s.z);
         let enemy = map.spawn(TribeId::Red, UnitKind::Brave, (at.0, at.1.wrapping_add(100))).id;
+        let friend = map.spawn(TribeId::Blue, UnitKind::Brave, (at.0, at.1.wrapping_sub(100))).id;
         map.add_effect(effect(TribeId::Blue, at));
-        let start = map.unit(enemy).map(|u| (u.x, u.z)).unwrap();
-        for _ in 0..TURNS {
+        let z = |map: &crate::map::GameMap, id| map.unit(id).map(|u| u.z as i32).unwrap();
+        let mut steps = Vec::new();
+        let mut last = (z(&map, enemy), z(&map, friend));
+        for _ in 0..=TURNS {
             map.tick();
-            assert_eq!(map.unit(enemy).map(|u| (u.x, u.z)), Some(start), "frozen while the blast lasts");
+            let now = (z(&map, enemy), z(&map, friend));
+            steps.push((now.0 - last.0, now.1 - last.1));
+            last = now;
         }
-        map.tick();
-        let u = map.unit(enemy).unwrap();
-        assert!(u.z > start.1 + 300, "launched away from the centre: {} -> {}", start.1, u.z);
-        assert!(u.motion.airborne());
-        assert_eq!(map.blast_pushes.iter().filter(|p| p.unit == enemy).count(), 6, "the blast's own cell, walked twice, on each turn: kept for the overlay");
+        assert!(steps[0].0 >= 370, "the enemy moves two capped steps on its push turn: {steps:?}");
+        assert_eq!((steps[0].1, steps[1].1), (0, 0), "the friend is only pushed on the last turn");
+        assert!(steps[2].1 < -100, "and moves on it: {steps:?}");
+        assert!(map.blast_pushes.iter().filter(|p| p.unit == enemy).count() >= 3, "twice in the blast's own cell, then found again further out: kept for the overlay");
     }
 
     #[test]
@@ -509,7 +516,7 @@ mod tests {
         map.run(Ticks::new(RADII.len() as u32));
         assert!(map.effects.is_empty());
         let lost = |id| { let h = map.unit(id).unwrap().health; h.max() - h.current() };
-        assert_eq!(lost(enemy), 6 * DAMAGE_PERSON, "the blast's own cell is walked twice a turn");
+        assert!(lost(enemy) >= 3 * DAMAGE_PERSON, "twice in the blast's own cell, then found again as it flies out: {}", lost(enemy));
         assert_eq!(lost(mine), 0, "the caster's brave is not hurt");
         assert!(map.unit(mine).unwrap().motion.airborne(), "but pushed (on the last turn, as an ally)");
         assert_eq!(lost(shielded), 0);

@@ -2132,11 +2132,11 @@ impl GameMap {
                     let ground = self.terrain.height_at(u.x as u32, u.z as u32, WORLD_UNITS_PER_CELL);
                     match kind {
                         crate::event::PushKind::Spell => self.units[i].fling(vel, ground),
-                        crate::event::PushKind::Blast { hold, centre } => {
+                        crate::event::PushKind::Blast { centre } => {
                             let u = &mut self.units[i];
                             self.blast_pushes.push(BlastPush { at: self.now, unit, from: (u.x, u.z), height: u.motion.height.unwrap_or(ground), centre, vel });
                             u.fling(vel, ground);
-                            u.hold_for_launch(hold);
+                            u.blast_pushed();
                         }
                         crate::event::PushKind::Melee => self.units[i].knock(vel, ground),
                     }
@@ -3298,9 +3298,11 @@ mod tests {
         assert_eq!(blasts(&map), 2, "the first one's last turn to come");
         map.run(Ticks::new(2));
         assert_eq!(blasts(&map), 0, "3 turns");
-        map.run(Ticks::secs(2));
+        while map.units[i].motion.airborne() {
+            map.tick();
+        }
         let u = &map.units[i];
-        assert!(matches!(u.action, Action::Settling { .. }) && !u.motion.airborne() && u.z == start.1, "landed on its feet, settling rather than idle at once");
+        assert!(matches!(u.action, Action::Settling { .. }) && u.z == start.1, "landed on its feet, settling rather than idle at once");
         assert!(torus_delta(start.0, u.x) < -512, "away from the blast: {}", torus_delta(start.0, u.x));
         map.run(Ticks::new(124)); // past the worst case of `unit::settle_ticks`
         assert_eq!(map.units[i].action, Action::Idle, "settled");

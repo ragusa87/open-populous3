@@ -311,7 +311,8 @@ mod tests {
         assert_eq!(until(&mut map, 200, casting), None, "not cast again");
         until(&mut map, 400, |m| matches!(m.unit(shaman).unwrap().action, Action::Melee { .. })).expect("in a melee");
         let fireballs = map.fireballs.len();
-        map.apply(&Command::Cast { player: TribeId::Blue, spell: crate::spell::Spell::Blast { at } });
+        let near = map.unit(shaman).map(|u| (u.x, u.z.wrapping_add(2 * 512))).unwrap();
+        map.apply(&Command::Cast { player: TribeId::Blue, spell: crate::spell::Spell::Blast { at: near } });
         map.run(crate::unit::CAST_RELEASE);
         assert_eq!(map.fireballs.len(), fireballs + 1, "blasts in a melee too");
     }

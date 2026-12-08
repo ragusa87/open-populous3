@@ -646,9 +646,8 @@ pub struct Unit {
     pub angel: Option<crate::angel_of_death::Angel>,
     /// Thrown out of a whirlwind and not landed yet: its landing hurts by its speed (`fall_damage`).
     pub out_of_whirlwind: bool,
-    /// Pushed by a simple blast: frozen this many more turns, then launched (`physics::launch`) on the turn it
-    /// reaches 0 ("Blast push and flight": a pushed person stays still until the blast is over).
-    launch_hold: Option<u8>,
+    /// Pushed by a simple blast this turn (`blast_pushed`): this turn's move is two steps ("Blast push and flight").
+    blast_pushed: bool,
 }
 
 /// A unit on the ground and not tumbling: only `Unit::pickable` makes one, so whatever takes it can
@@ -688,7 +687,7 @@ impl Unit {
             health: Health::full(kind.max_health()),
             hurt: Hurt::default(),
             out_of_whirlwind: false,
-            launch_hold: None,
+            blast_pushed: false,
             taunted: None,
             motion: Motion::STILL,
             statuses: Statuses::default(),
@@ -1160,17 +1159,12 @@ impl Unit {
         // A climbing spirit is airborne too (`motion.height`, for the client's own existing lift-drawing) but
         // never subject to gravity or a touchdown - it has its own, simpler, ungoverned rise in its own branch
         // below instead of going through the general physics step meant for a thrown or falling person.
+        let blast_pushed = std::mem::take(&mut self.blast_pushed);
         if self.motion.airborne() && !matches!(self.action, Action::Spirit { .. } | Action::Whirled { .. }) {
             let below = |(x, z): (u16, u16)| terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
             let mut touchdown = None;
-            match self.launch_hold {
-                Some(n) if n > 0 => self.launch_hold = Some(n - 1),
-                Some(_) => {
-                    self.launch_hold = None;
-                    ((self.x, self.z), self.motion, touchdown) = physics::launch((self.x, self.z), self.motion, below);
-                }
-                None => ((self.x, self.z), self.motion, touchdown) = physics::step((self.x, self.z), self.motion, below),
-            }
+            let step = if blast_pushed { physics::launch } else { physics::step };
+            ((self.x, self.z), self.motion, touchdown) = step((self.x, self.z), self.motion, below);
             if let Some(touchdown) = touchdown
                 && let Some(event) = self.touch_down(ground, touchdown)
             {
@@ -1715,11 +1709,9 @@ impl Unit {
         self.action = Action::Tumbling;
     }
 
-    /// Frozen `turns` more turns (at least, another blast's hold may be longer) before its launch.
-    pub fn hold_for_launch(&mut self, turns: u8) {
-        if self.motion.airborne() {
-            self.launch_hold = Some(self.launch_hold.unwrap_or(0).max(turns));
-        }
+    /// Pushed by a simple blast this turn: this turn's move is two steps (`physics::launch`).
+    pub fn blast_pushed(&mut self) {
+        self.blast_pushed = self.motion.airborne();
     }
 
     /// Caught by the whirlwind `by` at `step` of its spiral: out of any building, its plans dropped, held where it is
