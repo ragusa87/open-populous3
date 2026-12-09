@@ -23,6 +23,7 @@ use crate::ui_button::Interaction;
 use bevy::render::render_resource::{AsBindGroup, Face, RenderPipelineDescriptor, SpecializedMeshPipelineError};
 use bevy::shader::ShaderRef;
 use game_core::building::{Building, BuildingId, Stage};
+use game_core::totem::TotemId;
 use game_core::unit::UnitId;
 use game_core::effect::{Effect, EffectKind};
 use game_core::id::Id;
@@ -44,14 +45,15 @@ type HoverableViews<'w, 's> = Query<'w, 's, (Option<&'static BuildingView>, Opti
 /// Every tree, building and totem view, with its entity.
 type ModelViews<'w, 's> = Query<'w, 's, (Entity, Option<&'static TreeView>, Option<&'static BuildingView>, Option<&'static crate::totems::TotemView>)>;
 
-/// The thing under the mouse that gets a halo, by its index in its `GameMap` list (a vehicle by its id).
+/// The thing under the mouse that gets a halo: a unit, vehicle, totem, building or swamp by its id, wood or a tree by
+/// its index in its `GameMap` list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HoverTarget {
     Unit(UnitId),
     Vehicle(game_core::vehicle::VehicleId),
     Wood(usize),
     Tree(usize),
-    Totem(usize),
+    Totem(TotemId),
     Building(BuildingId),
     /// No halo (`draw_halo`'s matches fall through to it): a swamp has no model, only a tooltip.
     Swamp(Id<Effect>),
@@ -170,7 +172,7 @@ impl Plugin for HoverPlugin {
 /// What gets the halo (or, for a swamp, just a tooltip) when the cursor is on each of these: a unit first, then
 /// a vehicle, a wood pile, a tree, a totem, a building, a swamp last (it is never in the way of anything else).
 #[allow(clippy::too_many_arguments)]
-pub fn pick(unit: Option<UnitId>, vehicle: Option<game_core::vehicle::VehicleId>, wood: Option<usize>, tree: Option<usize>, totem: Option<usize>, building: Option<BuildingId>, swamp: Option<Id<Effect>>) -> Option<HoverTarget> {
+pub fn pick(unit: Option<UnitId>, vehicle: Option<game_core::vehicle::VehicleId>, wood: Option<usize>, tree: Option<usize>, totem: Option<TotemId>, building: Option<BuildingId>, swamp: Option<Id<Effect>>) -> Option<HoverTarget> {
     unit.map(HoverTarget::Unit)
         .or(vehicle.map(HoverTarget::Vehicle))
         .or(wood.map(HoverTarget::Wood))
@@ -187,9 +189,9 @@ fn swamp_at(map: &GameMap, at: (u16, u16)) -> Option<Id<Effect>> {
     map.effects.entries().find(|(_, e)| matches!(e.kind, EffectKind::Swamp(_)) && game_core::swamp::cells((e.x, e.z), size).contains(&cell)).map(|&(id, _)| id)
 }
 
-/// The totem standing at world point `at` (`GameMap::totem_at`) if `hoverable` accepts it (by index).
-pub fn totem_at(map: &GameMap, at: (u16, u16), hoverable: impl Fn(usize) -> bool) -> Option<usize> {
-    map.totem_at(at).filter(|&i| hoverable(i))
+/// The totem standing at world point `at` (`GameMap::totem_at`) if `hoverable` accepts it.
+pub fn totem_at(map: &GameMap, at: (u16, u16), hoverable: impl Fn(TotemId) -> bool) -> Option<TotemId> {
+    map.totem_at(at).map(|i| map.totems[i].id).filter(|&id| hoverable(id))
 }
 
 /// A building, totem or vehicle as seen on screen: its index, the box around its model (pixels) and how far it
@@ -234,7 +236,7 @@ pub fn building_at(map: &GameMap, at: (u16, u16), hoverable: impl Fn(&Building) 
     map.buildings.iter().find(|b| b.covers(at, BUILDING_MARGIN) && hoverable(b)).map(|b| b.id)
 }
 
-/// Dev: `HOVER=unit:3` (a unit's id; or `building`, `vehicle` and an id; or `wood`, `tree`, `totem` and an index in
+/// Dev: `HOVER=unit:3` (a unit's id; or `building`, `totem`, `vehicle` and an id; or `wood`, `tree` and an index in
 /// its `GameMap` list) puts the halo there instead of under the mouse, for screenshots.
 pub fn parse_target(v: &str) -> Option<HoverTarget> {
     let (kind, index) = v.split_once(':')?;
@@ -244,7 +246,7 @@ pub fn parse_target(v: &str) -> Option<HoverTarget> {
         "wood" => HoverTarget::Wood(i),
         "tree" => HoverTarget::Tree(i),
         "building" => HoverTarget::Building(Id::from_raw(i as u32)),
-        "totem" => HoverTarget::Totem(i),
+        "totem" => HoverTarget::Totem(Id::from_raw(i as u32)),
         "vehicle" => HoverTarget::Vehicle(game_core::id::Id::from_raw(i as u32)),
         "swamp" => HoverTarget::Swamp(Id::from_raw(i as u32)),
         _ => return None,
@@ -317,12 +319,12 @@ fn detect(
             .iter()
             .filter_map(|(_, _, t, gt)| {
                 let t = t?;
-                map.0.totems.get(t.index).filter(|totem| !totem.is_gone())?;
+                let i = map.0.totem_index(t.id).filter(|&i| !map.0.totems[i].is_gone())?;
                 let (min, max) = screen_box(cam, gt, Vec2::splat(crate::totems::HALF), t.top)?;
-                Some(ModelOnScreen { index: t.index, min, max, depth: cam.1.translation().distance(gt.translation()) })
+                Some(ModelOnScreen { index: i, min, max, depth: cam.1.translation().distance(gt.translation()) })
             })
             .collect();
-        let totem = model_on_screen(c, &totems).or_else(|| ground.and_then(|at| totem_at(&map.0, at, |i| views.iter().any(|(_, _, t, _)| t.is_some_and(|t| t.index == i)))));
+        let totem = model_on_screen(c, &totems).map(|i| map.0.totems[i].id).or_else(|| ground.and_then(|at| totem_at(&map.0, at, |id| views.iter().any(|(_, _, t, _)| t.is_some_and(|t| t.id == id)))));
         let ids: Vec<game_core::vehicle::VehicleId> = vehicles.iter().map(|(of, _)| game_core::id::Id::from_raw(of.id)).collect();
         let afloat: Vec<ModelOnScreen> = vehicles
             .iter()
@@ -338,7 +340,7 @@ fn detect(
         let seen = |at: (u16, u16)| !crate::fog::hidden_world(&map.0, at);
         let wood = wood.filter(|&i| map.0.wood.get(i).is_some_and(|w| seen((w.x, w.z))));
         let tree = tree.filter(|&i| map.0.trees.get(i).is_some_and(|t| seen((t.x, t.z))));
-        let totem = totem.filter(|&i| map.0.totems.get(i).is_some_and(|t| seen((t.x, t.z))));
+        let totem = totem.filter(|&id| map.0.totem(id).is_some_and(|t| seen((t.x, t.z))));
         let building = building.filter(|&id| map.0.building(id).is_some_and(|b| seen(b.centre())));
         let vehicle = vehicle.filter(|&id| map.0.vehicle(id).is_some_and(|v| seen((v.x, v.z))));
         let swamp = swamp.filter(|_| ground.is_some_and(seen));
@@ -382,7 +384,7 @@ fn draw_halo(
     let model = match hovered.0 {
         Some(HoverTarget::Tree(i)) => models.iter().find(|(_, t, _, _)| t.is_some_and(|t| t.0 == i)).map(|(e, ..)| e),
         Some(HoverTarget::Building(id)) => models.iter().find(|(_, _, b, _)| b.is_some_and(|b| b.0 == id)).map(|(e, ..)| e),
-        Some(HoverTarget::Totem(i)) => models.iter().find(|(_, _, _, t)| t.is_some_and(|t| t.index == i)).map(|(e, ..)| e),
+        Some(HoverTarget::Totem(id)) => models.iter().find(|(_, _, _, t)| t.is_some_and(|t| t.id == id)).map(|(e, ..)| e),
         Some(HoverTarget::Vehicle(id)) => vehicles.iter().find(|(_, of)| of.id == id.raw()).map(|(e, _)| e),
         _ => None,
     };
@@ -547,11 +549,11 @@ mod tests {
     fn a_unit_wins_over_wood_trees_buildings_and_a_swamp_last_of_all() {
         let boat = Some(game_core::id::Id::from_raw(9));
         let swamp = Some(game_core::id::Id::from_raw(4));
-        assert_eq!(pick(Some(Id::from_raw(3)), boat, Some(1), Some(2), Some(5), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Unit(Id::from_raw(3))));
-        assert_eq!(pick(None, boat, Some(1), Some(2), Some(5), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Vehicle(game_core::id::Id::from_raw(9))));
-        assert_eq!(pick(None, None, Some(1), Some(2), Some(5), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Wood(1)));
-        assert_eq!(pick(None, None, None, Some(2), Some(5), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Tree(2)));
-        assert_eq!(pick(None, None, None, None, Some(5), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Totem(5)));
+        assert_eq!(pick(Some(Id::from_raw(3)), boat, Some(1), Some(2), Some(Id::from_raw(5)), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Unit(Id::from_raw(3))));
+        assert_eq!(pick(None, boat, Some(1), Some(2), Some(Id::from_raw(5)), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Vehicle(game_core::id::Id::from_raw(9))));
+        assert_eq!(pick(None, None, Some(1), Some(2), Some(Id::from_raw(5)), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Wood(1)));
+        assert_eq!(pick(None, None, None, Some(2), Some(Id::from_raw(5)), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Tree(2)));
+        assert_eq!(pick(None, None, None, None, Some(Id::from_raw(5)), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Totem(Id::from_raw(5))));
         assert_eq!(pick(None, None, None, None, None, Some(Id::from_raw(6)), swamp), Some(HoverTarget::Building(Id::from_raw(6))));
         assert_eq!(pick(None, None, None, None, None, None, swamp), Some(HoverTarget::Swamp(game_core::id::Id::from_raw(4))));
         assert_eq!(pick(None, None, None, None, None, None, None), None);
@@ -561,11 +563,13 @@ mod tests {
     fn a_totem_is_under_the_cursor_near_its_centre_across_the_seam() {
         use game_core::totem::{Totem, TotemKind};
         let mut map = GameMap::sandbox_worship();
-        map.totems = vec![Totem::new(TotemKind::StoneHead, (100, 30000)), Totem::new(TotemKind::Totem, (40000, 40000))];
-        assert_eq!(totem_at(&map, (100 + game_core::worship::TOTEM_MARGIN as u16, 30000), |_| true), Some(0));
-        assert_eq!(totem_at(&map, (65500, 30100), |_| true), Some(0), "across the map's seam");
+        map.totems.clear();
+        let head = map.add_totem(Totem::new(TotemKind::StoneHead, (100, 30000)));
+        let other = map.add_totem(Totem::new(TotemKind::Totem, (40000, 40000)));
+        assert_eq!(totem_at(&map, (100 + game_core::worship::TOTEM_MARGIN as u16, 30000), |_| true), Some(head));
+        assert_eq!(totem_at(&map, (65500, 30100), |_| true), Some(head), "across the map's seam");
         assert_eq!(totem_at(&map, (100 + game_core::worship::TOTEM_MARGIN as u16 + 1, 30000), |_| true), None);
-        assert_eq!(totem_at(&map, (40000, 40000), |i| i != 1), None, "no view to hover");
+        assert_eq!(totem_at(&map, (40000, 40000), |id| id != other), None, "no view to hover");
     }
 
     #[test]

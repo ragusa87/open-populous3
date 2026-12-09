@@ -438,7 +438,7 @@ pub(super) fn select_and_order(
 pub fn hovered_site(map: &game_core::map::GameMap, hovered: Option<crate::hover::HoverTarget>) -> Option<(u16, u16)> {
     match hovered? {
         crate::hover::HoverTarget::Building(id) => map.building(id).map(|b| b.centre()),
-        crate::hover::HoverTarget::Totem(i) => map.totems.get(i).map(|t| (t.x, t.z)),
+        crate::hover::HoverTarget::Totem(id) => map.totem(id).map(|t| (t.x, t.z)),
         _ => None,
     }
 }
@@ -779,7 +779,7 @@ mod tests {
         let id = map.buildings.iter().find(|b| b.owner == PLAYER && b.kind == game_core::building::BuildingKind::Hut { size: 1 } && b.stage() == game_core::building::Stage::Built).unwrap().id;
         assert_eq!(eject_click(&map, Some(HoverTarget::Building(id))), Some(Command::Eject { player: PLAYER, building: id }));
         assert_eq!(eject_click(&map, None), None, "nothing hovered");
-        assert_eq!(eject_click(&map, Some(HoverTarget::Totem(0))), None, "not a building");
+        assert_eq!(eject_click(&map, Some(HoverTarget::Totem(game_core::id::Id::from_raw(0)))), None, "not a building");
         let enemy = map.buildings.iter().find(|b| b.owner != PLAYER).unwrap().id;
         assert_eq!(eject_click(&map, Some(HoverTarget::Building(enemy))), None, "not the player's own");
     }
@@ -792,10 +792,10 @@ mod tests {
         let site = (40 * 512, 40 * 512);
         let totem = map.add_totem(game_core::totem::Totem::new(game_core::totem::TotemKind::StoneHead, site));
         let brave = map.units.iter().find(|u| u.owner == PLAYER && u.kind == game_core::unit::UnitKind::Brave).unwrap().id;
-        assert_eq!(hovered_site(&map, Some(HoverTarget::Totem(0))), Some(site));
-        assert_eq!(hovered_site(&map, Some(HoverTarget::Totem(1))), None);
+        assert_eq!(hovered_site(&map, Some(HoverTarget::Totem(totem))), Some(site));
+        assert_eq!(hovered_site(&map, Some(HoverTarget::Totem(game_core::id::Id::from_raw(totem.raw() + 1)))), None);
         assert_eq!(hovered_site(&map, Some(HoverTarget::Tree(0))), None);
-        let orders = building_click(&map, &[brave], hovered_site(&map, Some(HoverTarget::Totem(0))).unwrap()).unwrap();
+        let orders = building_click(&map, &[brave], hovered_site(&map, Some(HoverTarget::Totem(totem))).unwrap()).unwrap();
         assert!(matches!(orders[..], [Command::OrderUnit { order: Order::Worship { at: WorshipAt::Totem { id } }, .. }] if id == totem));
     }
 

@@ -48,10 +48,10 @@ pub const NOD_SECS: f32 = 1.6;
 /// Five nods: the nod's loop in whole ticks (`SimNow::secs_in`).
 const NODS_LOOP: game_core::time::Ticks = game_core::time::Ticks::secs(8);
 
-/// The view of the totem at this index of `GameMap::totems`, and the height of its top (cells).
+/// The view of the totem `id`, and the height of its top (cells).
 #[derive(Component)]
 pub struct TotemView {
-    pub index: usize,
+    pub id: game_core::totem::TotemId,
     pub top: f32,
 }
 
@@ -221,7 +221,7 @@ pub fn totem_layout(map: &game_core::map::GameMap) -> Vec<(game_core::totem::Tot
 
 type TotemsDrawn = (u32, bool, Option<u8>, Vec<(game_core::totem::TotemId, TotemKind, u16, u16)>);
 
-/// One view per totem, drawn again only when the totems' layout changes (`totem_layout`, a new map).
+/// One view per totem, by its id, drawn again only when the totems' layout changes (`totem_layout`, a new map).
 #[allow(clippy::too_many_arguments)]
 fn respawn_totems(
     mut commands: Commands,
@@ -254,14 +254,14 @@ fn respawn_totems(
     let bank = objects.0.as_ref().filter(|_| material.is_some());
     let stone = mats.add(StandardMaterial { base_color: PILLAR_STONE, perceptual_roughness: 0.95, ..default() });
     let cell = WORLD_UNITS_PER_CELL as f32;
-    for (index, t) in map.0.totems.iter().enumerate() {
+    for t in &map.0.totems {
         let at = Vec2::new(t.x as f32, t.z as f32) / cell;
         let parts: Vec<_> = bank.map(|bank| totem_objects(t.kind).into_iter().filter_map(|i| bank.get(i)).collect()).unwrap_or_default();
         let top = parts.iter().flat_map(|o| o.points.iter().map(|p| p[1] as f32 * o.cells_per_unit())).reduce(f32::max).unwrap_or(PILLAR.y);
         let units = |o: &&Object, p: &[i16; 3]| p.map(|c| (c as f32 * o.cells_per_unit() * cell).round() as i32);
         let outline = if parts.is_empty() { stand_in_outline(top) } else { parts.iter().flat_map(|o| o.points.iter().map(move |p| units(o, p))).collect() };
         let dust = (TotemDust { outline, rise: false, sink: false }, DustBursts::default());
-        let mut view = commands.spawn((TotemView { index, top }, dust, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery), crate::hover::Hoverable::default(), Grounded { at, half: HALF }, Transform::default(), Visibility::Hidden));
+        let mut view = commands.spawn((TotemView { id: t.id, top }, dust, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery), crate::hover::Hoverable::default(), Grounded { at, half: HALF }, Transform::default(), Visibility::Hidden));
         let mut body = Vec::new();
         let (Some(mat), false) = (material.clone(), parts.is_empty()) else {
             view.with_children(|v| {
@@ -348,7 +348,7 @@ fn animate_totems(
     let nod = nod_angle(now.secs_in(game_core::time::Tick::ZERO, NODS_LOOP));
     let frames = objects.0.as_ref().and_then(|b| b.get(TOTEM).zip(b.get(TOTEM_ANIMATED)));
     for (view, kids) in &views {
-        let Some(t) = map.0.totems.get(view.index) else { continue };
+        let Some(t) = map.0.totem(view.id) else { continue };
         let (turn, sink) = (turn_fraction(t, alpha), sink_fraction(t, alpha));
         for e in std::iter::once(kids.iter().collect::<Vec<_>>()).flatten().flat_map(|c| std::iter::once(c).chain(children.iter_descendants(c))) {
             if let Ok((mut tf, mut vis)) = bodies.get_mut(e) {
@@ -378,7 +378,7 @@ fn schedule_dust(map: Res<CurrentMap>, mut views: Query<(&TotemView, &mut TotemD
     let now = map.0.now.to_wire();
     let ago = |ticks: i64| Tick::from_wire((now as i64 - ticks) as u32);
     for (view, mut dust, mut bursts) in &mut views {
-        let Some(t) = map.0.totems.get(view.index) else { continue };
+        let Some(t) = map.0.totem(view.id) else { continue };
         let origin = (t.x as i32, t.z as i32);
         if let Some(r) = t.rising.filter(|r| r.moving() && !dust.rise) {
             dust.rise = true;

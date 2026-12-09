@@ -69,7 +69,7 @@ pub enum Icon {
 pub enum Target {
     Building(BuildingId),
     Tree(usize),
-    Totem(usize),
+    Totem(game_core::totem::TotemId),
     Vehicle(VehicleId),
     Swamp(game_core::id::Id<game_core::effect::Effect>),
 }
@@ -285,8 +285,9 @@ pub fn tree_model(map: &GameMap, i: usize) -> Option<TooltipModel> {
 
 /// A totem's tooltip: its name and its places for prayers (`Totem::prayers`, brave shapes, or the
 /// shaman's for those only she prays at), filled by those counted; never its reward.
-pub fn totem_model(map: &GameMap, i: usize, selected: &[UnitId]) -> Option<TooltipModel> {
-    let totem = map.totems.get(i)?;
+pub fn totem_model(map: &GameMap, id: game_core::totem::TotemId, selected: &[UnitId]) -> Option<TooltipModel> {
+    let i = map.totem_index(id)?;
+    let totem = &map.totems[i];
     let placeholder = if totem.shaman_only { UnitKind::Shaman } else { UnitKind::Brave };
     let rows = map.people_slots(Holder::Totem(i)).map(|p| people_row(map, &p, placeholder, selected)).into_iter().collect();
     let fill = (totem.gauges[crate::units::PLAYER as usize] as u64 * game_core::vault::FULL as u64 / totem.full().max(1) as u64) as u16;
@@ -315,7 +316,7 @@ pub fn exists(map: &GameMap, target: Target) -> bool {
     match target {
         Target::Building(id) => map.building(id).is_some(),
         Target::Tree(i) => i < map.trees.len(),
-        Target::Totem(i) => map.totems.get(i).is_some_and(|t| !t.is_gone()),
+        Target::Totem(id) => map.totem(id).is_some_and(|t| !t.is_gone()),
         Target::Vehicle(id) => map.vehicle(id).is_some(),
         Target::Swamp(id) => map.effects.contains(id),
     }
@@ -325,7 +326,7 @@ fn model_of(map: &GameMap, target: Target, selected: &[UnitId], revealed: bool) 
     match target {
         Target::Building(id) => Some(building_model(map, map.building_index(id)?, selected, revealed)),
         Target::Tree(i) => tree_model(map, i),
-        Target::Totem(i) => totem_model(map, i, selected),
+        Target::Totem(id) => totem_model(map, id, selected),
         Target::Vehicle(id) => vehicle_model(map, id, selected),
         Target::Swamp(id) => swamp_model(map, id),
     }
@@ -661,7 +662,7 @@ fn show_tooltip(
     let target = match hovered.0.filter(|_| spell.0.is_none()) {
         Some(crate::hover::HoverTarget::Building(id)) => Some(Target::Building(id)),
         Some(crate::hover::HoverTarget::Tree(i)) => Some(Target::Tree(i)),
-        Some(crate::hover::HoverTarget::Totem(i)) => Some(Target::Totem(i)),
+        Some(crate::hover::HoverTarget::Totem(id)) => Some(Target::Totem(id)),
         Some(crate::hover::HoverTarget::Vehicle(id)) => Some(Target::Vehicle(id)),
         Some(crate::hover::HoverTarget::Swamp(id)) => Some(Target::Swamp(id)),
         _ => None,
@@ -696,8 +697,8 @@ fn show_tooltip(
                 let full = children.iter().find_map(|c| tree_models.get(c).ok())?.full_height;
                 gt.translation() + Vec3::Y * size_factor(map.0.trees[i].visual_size()) * full
             }
-            Target::Totem(i) => {
-                let (view, gt) = totems.iter().find(|(v, _)| v.index == i)?;
+            Target::Totem(id) => {
+                let (view, gt) = totems.iter().find(|(v, _)| v.id == id)?;
                 gt.translation() + gt.up() * view.top
             }
             Target::Vehicle(id) => {
@@ -989,7 +990,10 @@ mod tests {
         map.buildings.pop();
         assert!(!exists(&map, Target::Building(last)));
         assert!(!exists(&map, Target::Tree(map.trees.len())));
-        assert!(!exists(&map, Target::Totem(map.totems.len())));
+        let gone = map.add_totem(game_core::totem::Totem::new(game_core::totem::TotemKind::StoneHead, (100, 100)));
+        assert!(exists(&map, Target::Totem(gone)));
+        map.totems.pop();
+        assert!(!exists(&map, Target::Totem(gone)));
     }
 
     #[test]
@@ -1153,11 +1157,11 @@ mod tests {
     #[test]
     fn a_totem_shows_its_places_for_prayers_never_its_reward() {
         let map = GameMap::sandbox_worship();
-        let eight = map.totems.iter().position(|t| t.prayers == 8).unwrap();
+        let eight = map.totems.iter().find(|t| t.prayers == 8).unwrap().id;
         let model = totem_model(&map, eight, &[]).unwrap();
         assert_eq!(model.lines.len(), 1, "its name only");
         assert_eq!(icons(&model.rows[0]), vec![Icon::Placeholder(UnitKind::Brave); 8]);
-        let shaman = map.totems.iter().position(|t| t.shaman_only).unwrap();
+        let shaman = map.totems.iter().find(|t| t.shaman_only).unwrap().id;
         assert_eq!(icons(&totem_model(&map, shaman, &[]).unwrap().rows[0]), vec![Icon::Placeholder(UnitKind::Shaman)]);
     }
 
@@ -1202,7 +1206,7 @@ mod tests {
         assert_ne!(BarKind::Growth.color(), BarKind::Birth.color(), "a house's two bars apart");
         assert_ne!(BarKind::Training.color(), crate::progress_bar::FINE, "the training bar's two fills apart");
         let map = GameMap::sandbox_worship();
-        assert_eq!(totem_model(&map, 0, &[]).unwrap().bars[0].kind, BarKind::Prayer);
+        assert_eq!(totem_model(&map, map.totems[0].id, &[]).unwrap().bars[0].kind, BarKind::Prayer);
         assert!(tree_model(&map, 0).is_none_or(|m| m.bars.is_empty()), "a tree has no bar");
     }
 

@@ -2008,6 +2008,10 @@ impl GameMap {
         self.totems.binary_search_by_key(&id, |t| t.id).ok()
     }
 
+    pub fn totem(&self, id: crate::totem::TotemId) -> Option<&Totem> {
+        self.totem_index(id).map(|i| &self.totems[i])
+    }
+
     /// Adds `e` with a fresh id, last in `effects`; its id.
     pub fn add_effect(&mut self, e: Effect) -> Id<Effect> {
         let (id, owner, swamp) = (self.new_id_of(), e.owner, matches!(e.kind, EffectKind::Swamp(_)));
