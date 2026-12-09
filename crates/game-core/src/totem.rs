@@ -114,7 +114,7 @@ pub struct Totem {
     /// times it gave.
     pub occurrences: u8,
     pub given: u8,
-    /// Each tribe's gauge, in `gauge::STEP`s.
+    /// Each tribe's gauge, `gauge::unit(prayers)` steps per `PrayTime` unit.
     pub gauges: [u32; TRIBES],
     /// The units praying at it, in the order they started: each tribe's first `prayers` count.
     pub queue: Vec<UnitId>,
@@ -206,7 +206,7 @@ impl Totem {
 
     /// Its gauge's steps when full.
     pub fn full(&self) -> u32 {
-        self.pray_time as u32 * crate::gauge::STEP
+        crate::gauge::full(self.pray_time, self.prayers)
     }
 
     /// It gave as many times as it can.

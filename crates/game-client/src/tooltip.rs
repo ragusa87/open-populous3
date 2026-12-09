@@ -1120,7 +1120,7 @@ mod tests {
         assert_eq!(model.lines[1], "Teaches: Temple");
         assert_eq!(model.rows, vec![vec![Slot { icon: Icon::Placeholder(UnitKind::Shaman), unit: None, selected: false }]]);
         assert_eq!(model.bars, vec![Bar { kind: BarKind::Prayer, fill: 0, blocked: false, fine: None }], "prayer bar, empty");
-        map.buildings[v].vault.as_mut().unwrap().phase = game_core::vault::VaultPhase::Praying { progress: 60 * game_core::gauge::STEP };
+        map.buildings[v].vault.as_mut().unwrap().phase = game_core::vault::VaultPhase::Praying { progress: 60 };
         assert_eq!(building_model(&map, v, &[], false).bars[0].fill, 600, "60 of 100");
         map.buildings[v].vault.as_mut().unwrap().grant();
         let spent = building_model(&map, v, &[], false);

@@ -368,14 +368,14 @@ mod tests {
         let s = map.units.iter().position(|u| u.id == shaman).unwrap();
         (0..600).find(|_| {
             map.tick();
-            matches!(phase(&map, vault), VaultPhase::Praying { progress } if progress == 10 * crate::gauge::STEP)
+            matches!(phase(&map, vault), VaultPhase::Praying { progress } if progress == 10)
         });
         let (x, z) = (map.units[s].x, map.units[s].z.wrapping_sub(1024));
         map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: shaman, order: Order::MoveTo { x, z } });
         for _ in 0..4 {
             map.tick();
         }
-        assert!(matches!(phase(&map, vault), VaultPhase::Praying { progress } if progress < 10 * crate::gauge::STEP), "drains once she left");
+        assert!(matches!(phase(&map, vault), VaultPhase::Praying { progress } if progress < 10), "drains once she left");
     }
 
     #[test]
@@ -466,7 +466,7 @@ mod tests {
         map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: id, order: Order::Stop });
         let held = map.totems[head].gauges[0];
         map.run(crate::time::Ticks::new(4));
-        assert_eq!(map.totems[head].gauges[0], held.saturating_sub(crate::gauge::DRAIN));
+        assert_eq!(map.totems[head].gauges[0], held.saturating_sub(crate::gauge::unit(8)));
     }
 
     #[test]

@@ -16,9 +16,10 @@ Traced in full, pop3-rev-analysis.md "The gauge" ([exe]); implemented as describ
 - The gauge fills at full speed (`TriggerCount²` an update) with `TriggerCount` people praying. Fewer pray slower,
   each missing prayer dividing the speed by `(TriggerCount − n + 1)²` with `n = min(praying, TriggerCount)` [exe].
   A totem of 8 (`PrayTime` 64): 8 praying 100 %, 7 25 %, 6 about 11 %, 5 about 6 %, 4 about 3 %, 1 about 1.6 %.
-  In integers: the gauge counts 1/256 steps per `PrayTime` unit and gains `256 / (TriggerCount − n + 1)²` an
-  update (a lone prayer on a totem of 16 still gains 1 step a update). Done: `game_core::gauge` (`gain`, `step`,
-  `STEP`, `DRAIN`, `RHYTHM`), used by both the vaults and totems.
+  In integers, the original's own units: the gauge counts `TriggerCount²` steps per `PrayTime` unit and gains
+  `TriggerCount² / (TriggerCount − n + 1)²` an update, rounded down (a lone prayer on a totem of 8 or 16 still
+  gains 1 step an update; 2 of 5 gain 1 of 25, 4 %). Done: `game_core::gauge` (`unit`, `full`, `gain`, `step`,
+  `RHYTHM`), used by both the totems and the vaults (a vault needs one shaman: 1 step per `PrayTime` unit).
 - Nobody praying: the gauge drains **linearly**, the same `TriggerCount²` an update it gains at full speed,
   whatever the totem needs or how full it is [exe].
 

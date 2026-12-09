@@ -24,7 +24,7 @@ pub const FULL: u16 = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum VaultPhase {
-    /// The gauge, in `gauge::STEP`s: full at `pray_time` units.
+    /// The gauge, in `PrayTime` units (`gauge::unit(1)`: one shaman is all it needs): full at `pray_time`.
     Praying { progress: u32 },
     /// Ticks since the reward was granted.
     Granted { ticks: u16 },
@@ -69,7 +69,7 @@ impl Vault {
 
     /// The gauge's steps when full.
     pub fn full(&self) -> u32 {
-        self.pray_time as u32 * crate::gauge::STEP
+        crate::gauge::full(self.pray_time, 1)
     }
 
     /// The gauge in thousandths of full (0 once granted).
@@ -128,10 +128,9 @@ impl Vault {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gauge::STEP;
 
     fn praying(units: u32) -> Vault {
-        Vault { phase: VaultPhase::Praying { progress: units * STEP }, ..Vault::new(None, 100) }
+        Vault { phase: VaultPhase::Praying { progress: units }, ..Vault::new(None, 100) }
     }
 
     #[test]
@@ -146,7 +145,7 @@ mod tests {
     #[test]
     fn granted_once_then_open_then_closing_with_the_top_then_spent() {
         let mut v = Vault::new(Some(Reward::Building(BuildingKind::Temple)), 100);
-        v.phase = VaultPhase::Praying { progress: 100 * STEP };
+        v.phase = VaultPhase::Praying { progress: 100 };
         assert_eq!(v.grant(), Some(Reward::Building(BuildingKind::Temple)));
         assert_eq!(v.grant(), None, "only once");
         assert!(v.is_spent(), "nobody goes in once granted");
@@ -171,9 +170,9 @@ mod tests {
         v.tick(1, true);
         assert!(v.is_full());
         v.tick(1, true);
-        assert_eq!(v.phase, VaultPhase::Praying { progress: 100 * STEP }, "no further");
+        assert_eq!(v.phase, VaultPhase::Praying { progress: 100 }, "no further");
         v.tick(0, true);
-        assert_eq!((v.phase, v.is_full()), (VaultPhase::Praying { progress: 99 * STEP }, false), "nobody: it drains linearly");
+        assert_eq!((v.phase, v.is_full()), (VaultPhase::Praying { progress: 99 }, false), "nobody: it drains linearly");
         let mut empty = praying(0);
         empty.tick(0, true);
         assert_eq!(empty.phase, VaultPhase::Praying { progress: 0 });
@@ -181,7 +180,7 @@ mod tests {
 
     #[test]
     fn a_tiny_gauge_still_opens_its_door() {
-        let v = Vault { phase: VaultPhase::Praying { progress: 5 * STEP }, ..Vault::new(None, 5) };
+        let v = Vault { phase: VaultPhase::Praying { progress: 5 }, ..Vault::new(None, 5) };
         assert_eq!(v.door_and_top(), (FULL, FULL));
         assert_eq!(Vault::new(None, 0).pray_time, 1);
     }

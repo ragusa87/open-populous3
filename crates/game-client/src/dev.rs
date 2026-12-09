@@ -510,7 +510,7 @@ pub fn parse_vault(v: &str) -> Option<game_core::vault::VaultPhase> {
     use game_core::vault::VaultPhase;
     let (name, n) = v.split_once(':').unwrap_or((v, ""));
     match name {
-        "progress" => Some(VaultPhase::Praying { progress: n.parse::<u32>().ok()? * game_core::gauge::STEP }),
+        "progress" => Some(VaultPhase::Praying { progress: n.parse::<u32>().ok()? }),
         "granted" => Some(VaultPhase::Granted { ticks: n.parse().ok()? }),
         "spent" => Some(VaultPhase::Spent),
         _ => None,
@@ -1038,7 +1038,7 @@ mod tests {
     #[test]
     fn vault_phase_from_env() {
         use game_core::vault::VaultPhase;
-        assert_eq!(parse_vault("progress:95"), Some(VaultPhase::Praying { progress: 95 * game_core::gauge::STEP }), "in PrayTime units");
+        assert_eq!(parse_vault("progress:95"), Some(VaultPhase::Praying { progress: 95 }), "in PrayTime units");
         assert_eq!(parse_discover("spell:swarm:12"), Some((game_core::building::Reward::Spell(game_core::spell_book::SpellKind::Swarm), 12)));
         assert!(matches!(parse_discover("building:temple"), Some((game_core::building::Reward::Building(_), 0))));
         assert_eq!(parse_discover("mana:5"), None);
