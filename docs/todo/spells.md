@@ -60,11 +60,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   cell (any height), step it back 8 units at a time against the sign of its x and z velocity until the cell is
   free, then reverse vel.x if the cell column changed, else vel.z. Applies to everything blown-mode physics moves
   (Blast, Lightning, Whirlwind throws, fight knock-backs).
-- [ ] Plants, wood piles and fires burning too (burn cell 7/0x05, pop3-rev-analysis.md "Ground fire, ignited trees,
-  and a burning building's flame"): only trees and the ground fire burn today.
-- [ ] A burning tree lasts 76 turns (pop3-rev-analysis.md "Spell grants: vaults, Bloodlust, hidden spells" and
-  "Ground fire, ignited trees, and a burning building's flame"): -4 wood per turn, gone below 100 (a dormant stump
-  left); ours 127 turns (`Tree::burning`).
 - [ ] Panic from blasts (pop3-rev-analysis.md "Blast panic flag and burning people"): only Firestorm's impact blast
   panics; Volcano fireballs, Blast, Lightning and the rest only push. Enemies in a blast's centre cell get a short
   bright trail (16-31 turns) without panic. Fix "Per spell" wording and `volcano.rs`'s `panicking_blast`.

@@ -152,9 +152,9 @@ pub fn explosion_effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
 /// ground fire) and the explosion burst. Still missing from this list: the plain grey smoke puff (7/0x03, 4-turn
 /// life) the chain also spawns - a generic trail/puff primitive shared with the firewarrior's own bolt and other
 /// shots, not modelled yet (docs/todo/spells.md "Shots").
-pub fn impact_events(owner: impl Into<Owner>, at: (u16, u16), trees: &[crate::tree::Tree]) -> Vec<WorldEvent> {
+pub fn impact_events(owner: impl Into<Owner>, at: (u16, u16), flammable: impl Fn((i32, i32)) -> bool) -> Vec<WorldEvent> {
     let owner = owner.into();
-    vec![crate::ground_fire::burn_cell(owner, at, trees), WorldEvent::SpawnEffect(explosion_effect(owner, at))]
+    vec![crate::ground_fire::burn_cell(owner, at, flammable), WorldEvent::SpawnEffect(explosion_effect(owner, at))]
 }
 
 pub type FireballId = crate::id::Id<Fireball>;
@@ -206,7 +206,7 @@ impl crate::map::GameMap {
             if there {
                 arrived.push(id);
                 events.push(WorldEvent::SpawnEffect(effect_with(f.owner, f.at, spell_config(self.tutorial))));
-                events.extend(impact_events(f.owner, f.at, &self.trees));
+                events.extend(impact_events(f.owner, f.at, |c| self.flammable(c)));
             }
         }
         fireballs.retain(|id, _| !arrived.contains(&id));
@@ -551,12 +551,11 @@ mod tests {
     #[test]
     fn impact_spawns_the_explosion_and_either_burns_a_tree_or_lights_a_ground_fire() {
         let at = (1024, 1024);
-        let wooded = crate::tree::Tree::new((2, 2), 0, 3);
-        let events = impact_events(TribeId::Blue, at, &[wooded]);
-        assert_eq!(events[0], WorldEvent::BurnTrees { cell: (2, 2) });
+        let events = impact_events(TribeId::Blue, at, |c| c == (2, 2));
+        assert_eq!(events[0], WorldEvent::BurnCell { cell: (2, 2) });
         assert_eq!(events[1], WorldEvent::SpawnEffect(explosion_effect(TribeId::Blue, at)));
         assert_eq!(
-            impact_events(TribeId::Blue, at, &[]),
+            impact_events(TribeId::Blue, at, |_| false),
             [WorldEvent::SpawnEffect(crate::ground_fire::effect(TribeId::Blue, at)), WorldEvent::SpawnEffect(explosion_effect(TribeId::Blue, at))],
             "no tree: a ground fire instead"
         );

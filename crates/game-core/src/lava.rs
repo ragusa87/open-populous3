@@ -253,7 +253,7 @@ impl Lava {
                 events.push(WorldEvent::SetFire { building: b.id, by: owner });
             }
             if world.trees.iter().any(|t| t.cell() == pos && t.wood() > 0) {
-                events.push(WorldEvent::BurnTrees { cell: pos });
+                events.push(WorldEvent::BurnCell { cell: pos });
             }
         }
         events.extend(self.panic_nearby(owner, world, &hot, size));

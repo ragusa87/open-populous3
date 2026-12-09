@@ -44,8 +44,8 @@ pub enum WorldEvent {
     /// (`stats[tribe][7]` [exe], `GameMap::fires_put_out`). Fire-specific: `Destroy` and other
     /// `burn_down` callers (explosions, terrain) don't raise this.
     BuildingBurnedDown { tribe: Owner },
-    /// Sets the trees of the cell on fire (`Tree::ignite`).
-    BurnTrees { cell: (i32, i32) },
+    /// Sets what burns on the cell on fire (`GameMap::burn_cell_at`): its trees, plants and wood pieces.
+    BurnCell { cell: (i32, i32) },
     /// A lava flow finished (`lava::Lava`, pop3-rev-analysis.md "Volcano lava flow"): its whole reached footprint
     /// becomes a permanent building-ash scorch mark (`GameMap::ashes`, the same as a destroyed building's own).
     Scorch { cells: Vec<(i32, i32)> },

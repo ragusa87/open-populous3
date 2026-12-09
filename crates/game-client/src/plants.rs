@@ -70,12 +70,13 @@ fn load_sprites(levels: Res<LevelList>, mut commands: Commands, mut images: ResM
     }
 }
 
-/// One view per plant, redone when a map loads.
-fn respawn_views(mut commands: Commands, map: Res<CurrentMap>, sprites: Option<Res<PlantSprites>>, existing: Query<Entity, With<PlantView>>) {
+/// One view per plant, redone when a map loads or a plant burns away (`GameMap::burn_cell_at`).
+fn respawn_views(mut commands: Commands, map: Res<CurrentMap>, sprites: Option<Res<PlantSprites>>, existing: Query<Entity, With<PlantView>>, mut shown: Local<usize>) {
     let Some(sprites) = sprites else { return };
-    if !map.is_changed() && !sprites.is_added() {
+    if !map.is_changed() && !sprites.is_added() && *shown == map.0.plants.len() {
         return;
     }
+    *shown = map.0.plants.len();
     for e in &existing {
         commands.entity(e).despawn();
     }

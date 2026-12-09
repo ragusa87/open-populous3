@@ -2213,10 +2213,8 @@ impl GameMap {
                 None
             }
             WorldEvent::Destroy { building } => self.burn_down(building).pop(),
-            WorldEvent::BurnTrees { cell } => {
-                self.trees.iter_mut().filter(|t| t.cell() == cell).for_each(|t| {
-                    t.ignite();
-                });
+            WorldEvent::BurnCell { cell } => {
+                self.burn_cell_at(cell);
                 None
             }
             WorldEvent::Scorch { cells } => self.ashes.add(cells).pop(),

@@ -40,7 +40,7 @@ impl Strike {
             .map(|unit| WorldEvent::Damage { unit, amount: u16::MAX, kind: DamageKind::Lightning, from: Some(owner) })
             .collect();
         events.extend(building.map(|building| WorldEvent::SetFire { building, by: owner }));
-        events.push(crate::ground_fire::burn_cell(owner, at, &world.trees));
+        events.push(crate::ground_fire::burn_cell(owner, at, |c| world.flammable(c)));
         events.push(WorldEvent::SpawnEffect(crate::blast::effect(owner, at)));
         events
     }
@@ -131,7 +131,7 @@ mod tests {
     fn burns_the_tree_of_its_cell_instead_of_lighting_a_fire() {
         let tree = crate::tree::Tree::new((10, 20), 0, 2);
         let events = Strike::default().turn(AT, Owner::Tribe(TribeId::Blue), &world(vec![], vec![], vec![tree.clone()]));
-        assert_eq!(events[0], WorldEvent::BurnTrees { cell: (10, 20) });
+        assert_eq!(events[0], WorldEvent::BurnCell { cell: (10, 20) });
         let bare = crate::tree::Tree::new((10, 20), 0, 0);
         assert_eq!(kinds(&Strike::default().turn(AT, Owner::Tribe(TribeId::Blue), &world(vec![], vec![], vec![bare]))), kinds(&[WorldEvent::SpawnEffect(crate::ground_fire::effect(TribeId::Blue, AT)), WorldEvent::SpawnEffect(crate::blast::effect(TribeId::Blue, AT))]), "nothing to burn");
     }
