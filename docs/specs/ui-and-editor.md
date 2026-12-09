@@ -22,9 +22,10 @@ looks: checked on level 3, where from the stone circle the player's hut stands a
 the player's reincarnation site with angle 0 (looking towards the game's +z), else a low inland cell
 (`Heightmap::lowland_cell`). Generated maps and sandboxes look north (`map::OUR_MAPS_CAMERA`, angle 1024), as they are
 laid out.
-The eye orbits the ground point at the focus, but never goes lower than the map's highest ground plus 1.5 cells
-(`eye_position`, `EYE_CLEARANCE`), like the original's fixed camera elevation: over low ground (by the sea) it
-stays up there and looks down more steeply, so cliffs between it and the focus never hide it inside the land.
+The camera pivots on the sea-level point under the focus, as the original's does (pop3-rev-analysis.md "Landscape
+projection"): the eye stays at `distance · sin(pitch)` above the sea (8.8 cells at the default view, 4.6 fully
+zoomed in, above the 4-cell highest ground), so panning across a hill never moves it up or down; the hill rises
+towards it and shows above the screen centre.
 H flies the camera to the player's reincarnation site (nothing on maps without one), Space (or a click on her
 preview) to the shaman: a quick 0.4 s flight (`CameraRig::fly_to`, eased, the short way around the torus) rather
 than a jump; pushing the camera by hand cancels it.

@@ -61,11 +61,6 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t.clamp(0.0, 1.0)
 }
 
-/// Rendered height of the focus point (used to aim the camera).
-pub fn focus_height(map: &Heightmap, focus: (f32, f32), params: &CurveParams) -> f32 {
-    map.sample(focus.0, focus.1) * params.height_scale
-}
-
 pub fn build(map: &Heightmap, focus: (f32, f32), params: &CurveParams) -> TerrainGeometry {
     let r = params.radius;
     let n = (2 * r + 1) as usize;
