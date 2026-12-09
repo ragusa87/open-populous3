@@ -8,6 +8,7 @@ use crate::original_models::{object_mesh, solid_part, to_mesh, OriginalObjects};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use crate::game_frame::GamePos;
+use game_core::building::BuildingId;
 use game_core::tribes::TribeId;
 use game_core::vault::FULL;
 use pop3_format::catalog::{KNOWLEDGE_PYRAMID, KNOWLEDGE_PYRAMID_CLOSED, KNOWLEDGE_PYRAMID_FOLDED};
@@ -60,19 +61,18 @@ impl<'a> Frames<'a> {
     }
 }
 
-/// A pyramid's model (and its flames) drawn at the door and top position `shown`, for the building
-/// at this index of `GameMap::buildings`.
+/// A pyramid's model (and its flames) drawn at the door and top position `shown`, for this building.
 #[derive(Component)]
 pub struct VaultModel {
-    pub index: usize,
+    pub building: BuildingId,
     pub tribe: TribeId,
     pub flame: Option<Entity>,
     pub shown: Option<(u16, u16)>,
 }
 
-/// The generated pyramid's door slab, for the building at this index.
+/// The generated pyramid's door slab, for this building.
 #[derive(Component)]
-pub struct VaultSlab(pub usize);
+pub struct VaultSlab(pub BuildingId);
 
 /// Where the generated door slab stands with the door `door` open (thousandths).
 pub fn slab_at(door: u16) -> Vec3 {
@@ -90,7 +90,7 @@ impl Plugin for VaultPlugin {
 fn pose_models(map: Res<CurrentMap>, objects: Res<OriginalObjects>, mut models: Query<(&mut VaultModel, &Mesh3d)>, flames: Query<&Mesh3d, Without<VaultModel>>, mut meshes: ResMut<Assets<Mesh>>) {
     let Some(frames) = Frames::from_bank(&objects) else { return };
     for (mut model, mesh) in &mut models {
-        let Some(pose) = map.0.buildings.get(model.index).and_then(|b| b.vault).map(|v| v.door_and_top()) else { continue };
+        let Some(pose) = map.0.building(model.building).and_then(|b| b.vault).map(|v| v.door_and_top()) else { continue };
         if model.shown == Some(pose) {
             continue;
         }
@@ -105,7 +105,7 @@ fn pose_models(map: Res<CurrentMap>, objects: Res<OriginalObjects>, mut models: 
 
 fn slide_slabs(map: Res<CurrentMap>, mut slabs: Query<(&VaultSlab, &mut Transform)>) {
     for (slab, mut t) in &mut slabs {
-        if let Some((door, _)) = map.0.buildings.get(slab.0).and_then(|b| b.vault).map(|v| v.door_and_top()) {
+        if let Some((door, _)) = map.0.building(slab.0).and_then(|b| b.vault).map(|v| v.door_and_top()) {
             t.translation = slab_at(door);
         }
     }

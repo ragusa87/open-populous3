@@ -437,7 +437,7 @@ pub(super) fn select_and_order(
 /// Where a click on the hovered building or totem lands (world units): its centre.
 pub fn hovered_site(map: &game_core::map::GameMap, hovered: Option<crate::hover::HoverTarget>) -> Option<(u16, u16)> {
     match hovered? {
-        crate::hover::HoverTarget::Building(i) => map.buildings.get(i).map(|b| b.centre()),
+        crate::hover::HoverTarget::Building(id) => map.building(id).map(|b| b.centre()),
         crate::hover::HoverTarget::Totem(i) => map.totems.get(i).map(|t| (t.x, t.z)),
         _ => None,
     }
@@ -508,7 +508,7 @@ pub fn patrol_click(map: &game_core::map::GameMap, selected: &[UnitId], session:
 pub fn attack_click(map: &game_core::map::GameMap, selected: &[UnitId], hovered: Option<crate::hover::HoverTarget>) -> Option<Vec<Command>> {
     let target = match hovered? {
         crate::hover::HoverTarget::Unit(id) => Target::Unit(map.unit(id)?.id),
-        crate::hover::HoverTarget::Building(i) => Target::Building(map.buildings.get(i)?.id),
+        crate::hover::HoverTarget::Building(id) => Target::Building(map.building(id)?.id),
         _ => return None,
     };
     let attackers = selected.iter().filter_map(|&id| map.unit(id)).filter(|u| map.attack_goal(u, target).is_some());
@@ -533,8 +533,8 @@ fn guard_press(map: &game_core::map::GameMap, selected: &[UnitId]) -> (Vec<Comma
 /// follower comes out"), independent of the current selection: its own lowest-id occupant is sent out
 /// (`Command::Eject`). None elsewhere, or on another player's building.
 pub fn eject_click(map: &game_core::map::GameMap, hovered: Option<crate::hover::HoverTarget>) -> Option<Command> {
-    let crate::hover::HoverTarget::Building(i) = hovered? else { return None };
-    let b = map.buildings.get(i).filter(|b| b.owner == PLAYER)?;
+    let crate::hover::HoverTarget::Building(id) = hovered? else { return None };
+    let b = map.building(id).filter(|b| b.owner == PLAYER)?;
     Some(Command::Eject { player: PLAYER, building: b.id })
 }
 
@@ -776,12 +776,11 @@ mod tests {
     fn eject_click_targets_the_hovered_building_regardless_of_the_selection() {
         use crate::hover::HoverTarget;
         let map = game_core::map::GameMap::sandbox_buildings();
-        let hut = map.buildings.iter().position(|b| b.owner == PLAYER && b.kind == game_core::building::BuildingKind::Hut { size: 1 } && b.stage() == game_core::building::Stage::Built).unwrap();
-        let id = map.buildings[hut].id;
-        assert_eq!(eject_click(&map, Some(HoverTarget::Building(hut))), Some(Command::Eject { player: PLAYER, building: id }));
+        let id = map.buildings.iter().find(|b| b.owner == PLAYER && b.kind == game_core::building::BuildingKind::Hut { size: 1 } && b.stage() == game_core::building::Stage::Built).unwrap().id;
+        assert_eq!(eject_click(&map, Some(HoverTarget::Building(id))), Some(Command::Eject { player: PLAYER, building: id }));
         assert_eq!(eject_click(&map, None), None, "nothing hovered");
         assert_eq!(eject_click(&map, Some(HoverTarget::Totem(0))), None, "not a building");
-        let enemy = map.buildings.iter().position(|b| b.owner != PLAYER).unwrap();
+        let enemy = map.buildings.iter().find(|b| b.owner != PLAYER).unwrap().id;
         assert_eq!(eject_click(&map, Some(HoverTarget::Building(enemy))), None, "not the player's own");
     }
 

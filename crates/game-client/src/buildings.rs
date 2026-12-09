@@ -94,12 +94,9 @@ pub fn facing_yaw(facing: u8) -> GameYaw {
     GameYaw(facing as f32 * std::f32::consts::FRAC_PI_4)
 }
 
-#[derive(Component)]
-pub struct BuildingView(pub usize);
-
-/// The building a view draws (`BuildingView` holds its index, which moves as buildings come and go).
+/// The building a view draws, by id.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DrawnBuilding(pub BuildingId);
+pub struct BuildingView(pub BuildingId);
 
 /// Each drawn building's model height (cells), by building id: where a lookout stands.
 #[derive(Resource, Default)]
@@ -129,7 +126,7 @@ pub fn perch(b: &Building, height: f32) -> Option<(Vec2, f32)> {
 /// The white mark of the building at this index of `GameMap::buildings`, a blueprint: redrawn
 /// over the ground every frame (it follows the planet's curve as the camera moves).
 #[derive(Component)]
-struct SiteMark(usize);
+struct SiteMark(BuildingId);
 
 /// The part of a view that shakes (the building with this id is being attacked).
 #[derive(Component)]
@@ -347,12 +344,12 @@ fn respawn_buildings(
     let cell = WORLD_UNITS_PER_CELL as f32;
     let posable_vaults = bank.is_some() && crate::vault::Frames::from_bank(&objects).is_some();
     let slab = (meshes.add(Cuboid::from_size(crate::vault::SLAB)), mats.add(StandardMaterial { base_color: SLAB_STONE, perceptual_roughness: 0.95, ..default() }));
-    for (i, b) in map.0.buildings.iter().enumerate() {
+    for b in &map.0.buildings {
         let Building { kind, owner, facing, .. } = *b;
         let stage = b.stage();
         if stage == Stage::Blueprint {
             let empty = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
-            commands.spawn((SiteMark(i), Mesh3d(meshes.add(empty)), MeshMaterial3d(mark.clone()), NotShadowCaster, Transform::default()));
+            commands.spawn((SiteMark(b.id), Mesh3d(meshes.add(empty)), MeshMaterial3d(mark.clone()), NotShadowCaster, Transform::default()));
             continue;
         }
         let (x, z) = b.centre();
@@ -393,8 +390,7 @@ fn respawn_buildings(
             (Flame { offset }, Mesh3d(meshes.add(to_mesh(flames))), MeshMaterial3d(frame), NotShadowCaster, crate::hover::NoOutline)
         });
         let mut view = commands.spawn((
-            BuildingView(i),
-            DrawnBuilding(b.id),
+            BuildingView(b.id),
             crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Buildings),
             Grounded { at, half: 0.0 },
             Tilted { half: FOOTPRINT_HALF, yaw },
@@ -431,14 +427,14 @@ fn respawn_buildings(
                 if let Some(shown) = look.shown {
                     let mut model = parts.spawn((Mesh3d(shown), MeshMaterial3d(skin)));
                     if vault_model {
-                        model.insert(crate::vault::VaultModel { index: i, tribe, flame, shown: None });
+                        model.insert(crate::vault::VaultModel { building: b.id, tribe, flame, shown: None });
                     }
                     if let Some((mesh, inner)) = inner {
                         parts.spawn((Mesh3d(mesh), MeshMaterial3d(inner)));
                     }
                 }
                 if let Some(at) = vault_slab {
-                    parts.spawn((crate::vault::VaultSlab(i), Mesh3d(slab.0.clone()), MeshMaterial3d(slab.1.clone()), Transform::from_translation(at)));
+                    parts.spawn((crate::vault::VaultSlab(b.id), Mesh3d(slab.0.clone()), MeshMaterial3d(slab.1.clone()), Transform::from_translation(at)));
                 }
             });
             if b.shaking > 0 {
@@ -481,7 +477,7 @@ fn draw_site_marks(
     let terrain = &map.0.terrain;
     let cell = WORLD_UNITS_PER_CELL as f32;
     for (mark, mesh) in &marks {
-        let Some(b) = map.0.buildings.get(mark.0) else { continue };
+        let Some(b) = map.0.building(mark.0) else { continue };
         let (cx, cz) = b.centre();
         let vertex = |at: Vec2| ((ground_point(terrain, rig.focus, &params.0, at) + Vec3::Y * MARK_LIFT).into(), [1.0, 1.0, 1.0, 0.55]);
         if let Some(mut m) = meshes.get_mut(&mesh.0) {

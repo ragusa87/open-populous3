@@ -1,6 +1,7 @@
 # Unit views keyed by id
 
-**Status (2026-12-09):** steps 1-4 done (glide, hover, unit views and shadows by id). Next: step 5 (building views).
+**Status (2026-12-09):** steps 1-4 and 5a done (glide, hover, unit views, shadows, building identity by id). Next: 5b (rebuild only
+the buildings whose look changed).
 
 Scratch (AGENTS.md "Plans"). Task: docs/todo/tick.md "World views" (units, building views and the unit glide still
 keyed by index). Background: architecture.md "Client: world visuals" (views keyed by stable id, `views::plan`).
@@ -8,7 +9,8 @@ keyed by index). Background: architecture.md "Client: world visuals" (views keye
 ## Today
 - Unit views and shadows are synced by id (`views::despawn_gone`, used by `units::sync_unit_views` and
   `shadow::sync_shadows`), the pattern to copy.
-- `buildings::BuildingView(usize)`, read by `burning_buildings.rs` and `sites.rs`, same pattern.
+- `buildings::respawn_buildings` still despawns and rebuilds every building view, site mark and label when any
+  building's look changes (`same_look` over the whole list) or the map is marked changed (any levelled cell).
 - `map.units` is sorted by id (`GameMap::unit_index` binary-searches it), so id lookups are cheap and a sorted
   zip with another id-sorted list is possible.
 
@@ -27,8 +29,11 @@ keyed by index). Background: architecture.md "Client: world visuals" (views keye
    `BodyHeight`, `HealthFill::shown`, markers' slots. Check with a `just shot` (units drawn, health bar on hover)
    and a `CONVERT=` shot (the converted wildman's bar).
 4. [x] **Shadows by id**, the same sync in `shadow.rs`.
-5. **Building views by id** (`BuildingView(BuildingId)`, `burning_buildings.rs`, `sites.rs`), same sync; check
-   that `map.buildings` stays id-sorted or use `GameMap::building(id)`.
+5. a. [x] **Building identity by id**: `BuildingView(BuildingId)` (`DrawnBuilding` folded into it), `SiteMark`,
+      `VaultModel`, `VaultSlab`, `HoverTarget::Building`, `tooltip::Target::Building`, `hover::building_at`.
+   b. **Rebuild only what changed**: per building id, despawn and respawn the view (and its mark, label, height
+      and chimney entries) only when that building's look changed (`same_look` per building) or it left; keep
+      the rest. The loop body of `respawn_buildings` becomes a function spawning one building.
 
 Not in scope: making units a full `WorldView` (their drawing is spread over `animate_views`, markers, health bars,
 hover outlines; the sync is what matters), dust as a `WorldView` (its own tick.md item).

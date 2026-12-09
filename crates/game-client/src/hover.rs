@@ -22,7 +22,7 @@ use bevy::prelude::*;
 use crate::ui_button::Interaction;
 use bevy::render::render_resource::{AsBindGroup, Face, RenderPipelineDescriptor, SpecializedMeshPipelineError};
 use bevy::shader::ShaderRef;
-use game_core::building::Stage;
+use game_core::building::{Building, BuildingId, Stage};
 use game_core::unit::UnitId;
 use game_core::effect::{Effect, EffectKind};
 use game_core::id::Id;
@@ -52,7 +52,7 @@ pub enum HoverTarget {
     Wood(usize),
     Tree(usize),
     Totem(usize),
-    Building(usize),
+    Building(BuildingId),
     /// No halo (`draw_halo`'s matches fall through to it): a swamp has no model, only a tooltip.
     Swamp(Id<Effect>),
 }
@@ -170,7 +170,7 @@ impl Plugin for HoverPlugin {
 /// What gets the halo (or, for a swamp, just a tooltip) when the cursor is on each of these: a unit first, then
 /// a vehicle, a wood pile, a tree, a totem, a building, a swamp last (it is never in the way of anything else).
 #[allow(clippy::too_many_arguments)]
-pub fn pick(unit: Option<UnitId>, vehicle: Option<game_core::vehicle::VehicleId>, wood: Option<usize>, tree: Option<usize>, totem: Option<usize>, building: Option<usize>, swamp: Option<Id<Effect>>) -> Option<HoverTarget> {
+pub fn pick(unit: Option<UnitId>, vehicle: Option<game_core::vehicle::VehicleId>, wood: Option<usize>, tree: Option<usize>, totem: Option<usize>, building: Option<BuildingId>, swamp: Option<Id<Effect>>) -> Option<HoverTarget> {
     unit.map(HoverTarget::Unit)
         .or(vehicle.map(HoverTarget::Vehicle))
         .or(wood.map(HoverTarget::Wood))
@@ -229,14 +229,13 @@ pub fn screen_box(cam: (&Camera, &GlobalTransform), gt: &GlobalTransform, half: 
     Some((min, max))
 }
 
-/// The first building whose footprint holds world point `at` and that `hoverable` accepts (by
-/// index).
-pub fn building_at(map: &GameMap, at: (u16, u16), hoverable: impl Fn(usize) -> bool) -> Option<usize> {
-    map.buildings.iter().enumerate().position(|(i, b)| b.covers(at, BUILDING_MARGIN) && hoverable(i))
+/// The first building whose footprint holds world point `at` and that `hoverable` accepts.
+pub fn building_at(map: &GameMap, at: (u16, u16), hoverable: impl Fn(&Building) -> bool) -> Option<BuildingId> {
+    map.buildings.iter().find(|b| b.covers(at, BUILDING_MARGIN) && hoverable(b)).map(|b| b.id)
 }
 
-/// Dev: `HOVER=unit:3` (a unit's id; or `wood`, `tree`, `totem`, `building` and an index in its `GameMap` list, or
-/// `vehicle` and its id) puts the halo there instead of under the mouse, for screenshots.
+/// Dev: `HOVER=unit:3` (a unit's id; or `building`, `vehicle` and an id; or `wood`, `tree`, `totem` and an index in
+/// its `GameMap` list) puts the halo there instead of under the mouse, for screenshots.
 pub fn parse_target(v: &str) -> Option<HoverTarget> {
     let (kind, index) = v.split_once(':')?;
     let i = index.trim().parse().ok()?;
@@ -244,7 +243,7 @@ pub fn parse_target(v: &str) -> Option<HoverTarget> {
         "unit" => HoverTarget::Unit(Id::from_raw(i as u32)),
         "wood" => HoverTarget::Wood(i),
         "tree" => HoverTarget::Tree(i),
-        "building" => HoverTarget::Building(i),
+        "building" => HoverTarget::Building(Id::from_raw(i as u32)),
         "totem" => HoverTarget::Totem(i),
         "vehicle" => HoverTarget::Vehicle(game_core::id::Id::from_raw(i as u32)),
         "swamp" => HoverTarget::Swamp(Id::from_raw(i as u32)),
@@ -299,12 +298,12 @@ fn detect(
         let ground = cam.0.viewport_to_world(cam.1, c).ok().and_then(|r| pick_ground(&map.0.terrain, rig.focus, &params.0, r.origin, *r.direction)).map(world_units);
         let wood = ground.and_then(|at| wood_index(&map.0, at)).filter(|&i| woods.iter().any(|w| w.0 == i));
         // Plans have no view to outline but are hovered for their tooltip.
-        let plan = |i: usize| map.0.buildings[i].owner == PLAYER && map.0.buildings[i].stage() == Stage::Blueprint;
+        let plan = |b: &Building| b.owner == PLAYER && b.stage() == Stage::Blueprint;
         let standing: Vec<ModelOnScreen> = views
             .iter()
             .filter_map(|(b, _, _, gt)| {
-                let i = b?.0;
-                let building = map.0.buildings.get(i)?;
+                let i = map.0.building_index(b?.0)?;
+                let building = &map.0.buildings[i];
                 let f = building.kind.footprint();
                 let half = Vec2::new(f.half.0 as f32, f.half.1 as f32) / 512.0;
                 let height = heights.0.get(&building.id).copied().unwrap_or(1.0);
@@ -312,7 +311,7 @@ fn detect(
                 Some(ModelOnScreen { index: i, min, max, depth: cam.1.translation().distance(gt.translation()) })
             })
             .collect();
-        let building = model_on_screen(c, &standing).or_else(|| ground.and_then(|at| building_at(&map.0, at, plan)));
+        let building = model_on_screen(c, &standing).map(|i| map.0.buildings[i].id).or_else(|| ground.and_then(|at| building_at(&map.0, at, plan)));
         let tree = tree.tree.filter(|&i| views.iter().any(|(_, t, _, _)| t.is_some_and(|t| t.0 == i)));
         let totems: Vec<ModelOnScreen> = views
             .iter()
@@ -340,7 +339,7 @@ fn detect(
         let wood = wood.filter(|&i| map.0.wood.get(i).is_some_and(|w| seen((w.x, w.z))));
         let tree = tree.filter(|&i| map.0.trees.get(i).is_some_and(|t| seen((t.x, t.z))));
         let totem = totem.filter(|&i| map.0.totems.get(i).is_some_and(|t| seen((t.x, t.z))));
-        let building = building.filter(|&i| map.0.buildings.get(i).is_some_and(|b| seen(b.centre())));
+        let building = building.filter(|&id| map.0.building(id).is_some_and(|b| seen(b.centre())));
         let vehicle = vehicle.filter(|&id| map.0.vehicle(id).is_some_and(|v| seen((v.x, v.z))));
         let swamp = swamp.filter(|_| ground.is_some_and(seen));
         pick(unit, vehicle, wood, tree, totem, building, swamp)
@@ -382,7 +381,7 @@ fn draw_halo(
     };
     let model = match hovered.0 {
         Some(HoverTarget::Tree(i)) => models.iter().find(|(_, t, _, _)| t.is_some_and(|t| t.0 == i)).map(|(e, ..)| e),
-        Some(HoverTarget::Building(i)) => models.iter().find(|(_, _, b, _)| b.is_some_and(|b| b.0 == i)).map(|(e, ..)| e),
+        Some(HoverTarget::Building(id)) => models.iter().find(|(_, _, b, _)| b.is_some_and(|b| b.0 == id)).map(|(e, ..)| e),
         Some(HoverTarget::Totem(i)) => models.iter().find(|(_, _, _, t)| t.is_some_and(|t| t.index == i)).map(|(e, ..)| e),
         Some(HoverTarget::Vehicle(id)) => vehicles.iter().find(|(_, of)| of.id == id.raw()).map(|(e, _)| e),
         _ => None,
@@ -548,12 +547,12 @@ mod tests {
     fn a_unit_wins_over_wood_trees_buildings_and_a_swamp_last_of_all() {
         let boat = Some(game_core::id::Id::from_raw(9));
         let swamp = Some(game_core::id::Id::from_raw(4));
-        assert_eq!(pick(Some(Id::from_raw(3)), boat, Some(1), Some(2), Some(5), Some(0), swamp), Some(HoverTarget::Unit(Id::from_raw(3))));
-        assert_eq!(pick(None, boat, Some(1), Some(2), Some(5), Some(0), swamp), Some(HoverTarget::Vehicle(game_core::id::Id::from_raw(9))));
-        assert_eq!(pick(None, None, Some(1), Some(2), Some(5), Some(0), swamp), Some(HoverTarget::Wood(1)));
-        assert_eq!(pick(None, None, None, Some(2), Some(5), Some(0), swamp), Some(HoverTarget::Tree(2)));
-        assert_eq!(pick(None, None, None, None, Some(5), Some(0), swamp), Some(HoverTarget::Totem(5)));
-        assert_eq!(pick(None, None, None, None, None, Some(0), swamp), Some(HoverTarget::Building(0)));
+        assert_eq!(pick(Some(Id::from_raw(3)), boat, Some(1), Some(2), Some(5), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Unit(Id::from_raw(3))));
+        assert_eq!(pick(None, boat, Some(1), Some(2), Some(5), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Vehicle(game_core::id::Id::from_raw(9))));
+        assert_eq!(pick(None, None, Some(1), Some(2), Some(5), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Wood(1)));
+        assert_eq!(pick(None, None, None, Some(2), Some(5), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Tree(2)));
+        assert_eq!(pick(None, None, None, None, Some(5), Some(Id::from_raw(6)), swamp), Some(HoverTarget::Totem(5)));
+        assert_eq!(pick(None, None, None, None, None, Some(Id::from_raw(6)), swamp), Some(HoverTarget::Building(Id::from_raw(6))));
         assert_eq!(pick(None, None, None, None, None, None, swamp), Some(HoverTarget::Swamp(game_core::id::Id::from_raw(4))));
         assert_eq!(pick(None, None, None, None, None, None, None), None);
     }
@@ -572,7 +571,7 @@ mod tests {
     #[test]
     fn dev_target_by_kind_and_index() {
         assert_eq!(parse_target("tree:4"), Some(HoverTarget::Tree(4)));
-        assert_eq!(parse_target("building: 2"), Some(HoverTarget::Building(2)));
+        assert_eq!(parse_target("building: 2"), Some(HoverTarget::Building(Id::from_raw(2))));
         assert_eq!(parse_target("vehicle:40"), Some(HoverTarget::Vehicle(game_core::id::Id::from_raw(40))));
         assert_eq!(parse_target("rock:1"), None);
         assert_eq!(parse_target("unit"), None);
@@ -581,14 +580,14 @@ mod tests {
     #[test]
     fn only_hoverable_standing_buildings_are_hovered() {
         let map = GameMap::sandbox_buildings();
-        let mine = map.buildings.iter().position(|b| b.owner == PLAYER && b.stage() == Stage::Built).unwrap();
-        let theirs = map.buildings.iter().position(|b| b.owner != PLAYER).unwrap();
-        let plan = map.buildings.iter().position(|b| b.owner == PLAYER && b.stage() == Stage::Blueprint).unwrap();
-        let players = |i: usize| map.buildings[i].owner == PLAYER;
-        assert_eq!(building_at(&map, map.buildings[mine].centre(), players), Some(mine));
-        assert_eq!(building_at(&map, map.buildings[theirs].centre(), players), None, "not hoverable");
-        assert_eq!(building_at(&map, map.buildings[theirs].centre(), |_| true), Some(theirs));
-        assert_eq!(building_at(&map, map.buildings[plan].centre(), |_| true), Some(plan), "a plan, for its tooltip");
+        let mine = map.buildings.iter().find(|b| b.owner == PLAYER && b.stage() == Stage::Built).unwrap();
+        let theirs = map.buildings.iter().find(|b| b.owner != PLAYER).unwrap();
+        let plan = map.buildings.iter().find(|b| b.owner == PLAYER && b.stage() == Stage::Blueprint).unwrap();
+        let players = |b: &Building| b.owner == PLAYER;
+        assert_eq!(building_at(&map, mine.centre(), players), Some(mine.id));
+        assert_eq!(building_at(&map, theirs.centre(), players), None, "not hoverable");
+        assert_eq!(building_at(&map, theirs.centre(), |_| true), Some(theirs.id));
+        assert_eq!(building_at(&map, plan.centre(), |_| true), Some(plan.id), "a plan, for its tooltip");
     }
 
     #[test]

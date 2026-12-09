@@ -5,7 +5,7 @@
 //! looks like whatever drew the building. Poses follow simulation time from the start tick, seeded by the
 //! building's id. In the buildings sandbox, its row of `SANDBOX_BLASTS` blows up in a loop.
 
-use crate::buildings::{DrawnBuilding, RespawnBuildings};
+use crate::buildings::{BuildingView, RespawnBuildings};
 use crate::flame::Flame;
 use crate::grounded::{Grounded, Tilted};
 use crate::original_models::{to_mesh, MeshData};
@@ -194,7 +194,7 @@ fn start_explosions(
     mut commands: Commands,
     mut exploded: MessageReader<BuildingExploded>,
     clock: Res<SimClock>,
-    views: Query<(Entity, &DrawnBuilding, &Grounded, &Tilted, &Transform, Option<&crate::object_scale::Scaled>)>,
+    views: Query<(Entity, &BuildingView, &Grounded, &Tilted, &Transform, Option<&crate::object_scale::Scaled>)>,
     children: Query<&Children>,
     parts: Query<(&Mesh3d, &MeshMaterial3d<StandardMaterial>), Without<Flame>>,
     mut meshes: ResMut<Assets<Mesh>>,

@@ -459,8 +459,8 @@ land on, and the spell is cast on a hovered building or totem's centre, like a c
 - 3D models (trees, buildings): an inverted hull, each mesh pushed out 0.03 cell along normals averaged per
   position (no cracks at hard edges), front faces culled. Smoke puffs are left out (`NoOutline`).
 - Outline meshes are made once per source mesh and kept (`OutlineCache`).
-- Dev: `HOVER=unit:3` (a unit's id; or `wood`, `tree`, `totem`, `building` and an index in its `GameMap` list) forces it
-  for a shot.
+- Dev: `HOVER=unit:3` (a unit's id, or `building` and an id; or `wood`, `tree`, `totem` and an index in its `GameMap`
+  list) forces it for a shot.
 The hovered unit also shows its health bar (units.md). A building rested on for `HOVER_SECS` shows its tooltip
 (buildings.md "Tooltip"). Every tooltip, done and planned, is in [tooltips.md](tooltips.md).
 

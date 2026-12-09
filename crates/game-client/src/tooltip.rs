@@ -67,7 +67,7 @@ pub enum Icon {
 /// What a tooltip is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
-    Building(usize),
+    Building(BuildingId),
     Tree(usize),
     Totem(usize),
     Vehicle(VehicleId),
@@ -313,7 +313,7 @@ pub fn swamp_model(map: &GameMap, id: game_core::id::Id<game_core::effect::Effec
 /// Whether the thing `target` points at is still on `map` (it may have been removed, or the map replaced).
 pub fn exists(map: &GameMap, target: Target) -> bool {
     match target {
-        Target::Building(i) => i < map.buildings.len(),
+        Target::Building(id) => map.building(id).is_some(),
         Target::Tree(i) => i < map.trees.len(),
         Target::Totem(i) => map.totems.get(i).is_some_and(|t| !t.is_gone()),
         Target::Vehicle(id) => map.vehicle(id).is_some(),
@@ -323,7 +323,7 @@ pub fn exists(map: &GameMap, target: Target) -> bool {
 
 fn model_of(map: &GameMap, target: Target, selected: &[UnitId], revealed: bool) -> Option<TooltipModel> {
     match target {
-        Target::Building(i) => Some(building_model(map, i, selected, revealed)),
+        Target::Building(id) => Some(building_model(map, map.building_index(id)?, selected, revealed)),
         Target::Tree(i) => tree_model(map, i),
         Target::Totem(i) => totem_model(map, i, selected),
         Target::Vehicle(id) => vehicle_model(map, id, selected),
@@ -659,7 +659,7 @@ fn show_tooltip(
     let Ok((entity, interaction, computed, mut node, mut vis)) = tooltip.single_mut() else { return };
     let now = time.elapsed_secs();
     let target = match hovered.0.filter(|_| spell.0.is_none()) {
-        Some(crate::hover::HoverTarget::Building(i)) => Some(Target::Building(i)),
+        Some(crate::hover::HoverTarget::Building(id)) => Some(Target::Building(id)),
         Some(crate::hover::HoverTarget::Tree(i)) => Some(Target::Tree(i)),
         Some(crate::hover::HoverTarget::Totem(i)) => Some(Target::Totem(i)),
         Some(crate::hover::HoverTarget::Vehicle(id)) => Some(Target::Vehicle(id)),
@@ -686,9 +686,9 @@ fn show_tooltip(
     let anchor = state.shown.and_then(|t| {
         let (cam, cam_t) = cams.single().ok()?;
         let top = match t {
-            Target::Building(i) => {
-                let b = &map.0.buildings[i];
-                let (_, gt) = views.iter().find(|(v, _)| v.0 == i)?;
+            Target::Building(id) => {
+                let b = map.0.building(id)?;
+                let (_, gt) = views.iter().find(|(v, _)| v.0 == id)?;
                 gt.translation() + gt.up() * heights.0.get(&b.id).copied().unwrap_or(1.0)
             }
             Target::Tree(i) => {
@@ -984,7 +984,7 @@ mod tests {
     #[test]
     fn a_removed_thing_no_longer_exists() {
         let mut map = GameMap::sandbox_buildings();
-        let last = map.buildings.len() - 1;
+        let last = map.buildings.last().unwrap().id;
         assert!(exists(&map, Target::Building(last)));
         map.buildings.pop();
         assert!(!exists(&map, Target::Building(last)));
