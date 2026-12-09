@@ -10,12 +10,6 @@ use crate::time::{Countdown, Ticks};
 use crate::unit::{Action, Target, Unit, UnitId, UnitKind};
 use crate::tribes::TribeId;
 
-/// Turns between two chances of conversion, and before the first (constant.dat value, halved for the first:
-/// "Preacher conversion" [exe]).
-pub const CONV_CHECK: u32 = 500;
-pub const CONV_FIRST_CHECK: u32 = 250;
-/// One chance in this many per check ("Preacher conversion" [exe]).
-pub const CONV_CHANCE: u32 = 5;
 /// Sitting down to listen: the sit-down animation's 6 frames, one turn each ("Combat" [exe]: one turn per frame).
 pub const SIT_TICKS: Ticks = Ticks::new(6);
 
@@ -103,8 +97,10 @@ impl GameMap {
         let at = (p.x, p.z);
         let preacher = p.id;
         let first = (self.units[listeners[0]].x, self.units[listeners[0]].z);
+        let freq = self.balance.ticks(self.balance.sermons.conv_freq);
+        let first_check = if self.tutorial { freq } else { freq / 2 };
         for &j in listeners {
-            let left = jittered(CONV_FIRST_CHECK, &mut self.rng);
+            let left = jittered(first_check, &mut self.rng);
             self.sit_down(j, preacher, left, at);
         }
         let p = &mut self.units[i];
@@ -127,7 +123,7 @@ impl GameMap {
     /// Every listener's turn ("Preacher conversion" [exe]): the preacher gone, dead or no longer enemy frees it; the
     /// preacher thrown or fighting ends its sermon and sends it straight after the preacher (`WorldEvent::StrikeBack`);
     /// no longer preaching (an order took it) frees it quietly; otherwise its clock ticks down to another conversion
-    /// roll, 1 in `CONV_CHANCE` once it reaches zero, gated on `MAX_POPULATION` unless the preacher's tribe has
+    /// roll once it reaches zero, 1 in `PREACHEE_CONV_CHANCE` (`Balance::sermons`; always in the tutorial), gated on `MAX_POPULATION` unless the preacher's tribe has
     /// `GIVE_UP_AND_SULK` on (ai-scripts.md, pop3-rev-analysis.md "Preacher conversion": its confirmed force-success
     /// switch bypasses this same cap) - a miss reschedules it.
     pub(crate) fn tend_sermons(&mut self) -> Vec<WorldEvent> {
@@ -158,14 +154,15 @@ impl GameMap {
                 self.units[i].action = Action::Listening { preacher, sitting, left, attempts };
                 continue;
             }
+            let sermons = self.balance.sermons;
             if let Some(p_owner) = p_owner.tribe()
-                && self.rng.next_u32() % CONV_CHANCE == 1
+                && (self.tutorial || self.rng.next_u32() % sermons.conv_chance == 1)
                 && (self.housing(p_owner).population < MAX_POPULATION || self.ai_give_up_and_sulk(p_owner))
             {
                 events.push(WorldEvent::ChangeOwner { unit: l, tribe: p_owner });
                 continue;
             }
-            self.units[i].action = Action::Listening { preacher, sitting, left: jittered(CONV_CHECK, &mut self.rng), attempts: attempts + 1 };
+            self.units[i].action = Action::Listening { preacher, sitting, left: jittered(self.balance.ticks(sermons.conv_freq), &mut self.rng), attempts: attempts + 1 };
         }
         events
     }
@@ -231,12 +228,21 @@ mod tests {
     }
 
     #[test]
-    fn checks_every_500_turns_give_or_take_a_sixteenth() {
+    fn checks_every_200_turns_give_or_take_a_sixteenth() {
         let mut rng = Lcg(3);
         for _ in 0..50 {
-            let left = jittered(CONV_CHECK, &mut rng).left().get();
-            assert!((CONV_CHECK - 31..=CONV_CHECK + 31).contains(&left), "{left}");
+            let left = jittered(200, &mut rng).left().get();
+            assert!((188..=212).contains(&left), "{left}");
         }
+    }
+
+    #[test]
+    fn in_the_tutorial_each_listener_converts_on_its_first_full_length_check() {
+        let (mut map, _, others) = sermon_scene(&[UnitKind::Warrior, UnitKind::Brave]);
+        map.tutorial = true;
+        until(&mut map, 4, |m| others.iter().all(|&w| listening(m, w))).expect("sat down");
+        let took = until(&mut map, 400, |m| others.iter().all(|&w| m.unit(w).is_some_and(|u| u.owner == Owner::Tribe(TribeId::Blue)))).expect("converted");
+        assert!((185..=215).contains(&took), "the full 200 give or take a sixteenth, never a miss: {took}");
     }
 
     #[test]
@@ -247,7 +253,7 @@ mod tests {
         assert_eq!(map.unit(p).unwrap().action, Action::Preaching);
         map.damage(w, 300, crate::effect::DamageKind::Melee, None);
         let took = until(&mut map, 20_000, |m| m.unit(w).is_some_and(|u| u.owner == Owner::Tribe(TribeId::Blue))).expect("converted");
-        assert!(took >= CONV_FIRST_CHECK - CONV_FIRST_CHECK / 16, "not before the first check");
+        assert!(took >= 100 - 100 / 16, "not before the first check");
         let u = map.unit(w).unwrap();
         assert_eq!((u.kind, u.action, u.health.is_full()), (UnitKind::Warrior, Action::Idle, true), "a warrior still, idle, as new");
     }

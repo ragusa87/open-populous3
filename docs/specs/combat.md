@@ -354,11 +354,10 @@ join a melee on their own attack (they still fight when challenged).
   while holding the book (`Pose::Preach`, anim 22 of its 5 identified phases, animations.md "`HSPR0-0.DAT` by
   index" [guess: the original 20-24 sequencing is not traced, one phase stands in for it]); the dev overlay draws
   a line from each preacher to each listener.
-- **Code lags this section:** `sermon.rs` still hardcodes the exe's pre-load defaults (`CONV_CHECK` 500,
-  `CONV_FIRST_CHECK` 250, `CONV_CHANCE` 5), about 4.5x slower than the shipped constant.dat numbers above
-  (200 / 100 / 3: about 42 s per conversion), and has no tutorial case yet. In the tutorial the three warriors
-  convert 16-18 s after the preacher stops, not by chance (measured live, pop3-rev-analysis.md "Preacher
-  conversion", Numbers).
+- Ours reads both through `Balance::sermons` (constant.dat with an install, the same 200 / 3 by default: a timing
+  and a chance), about 42 s per conversion; the exe's pre-load 500 / 5 are not used. `GameMap::tutorial` gives the
+  full-length first check that always converts: the tutorial's three warriors convert 16-18 s after the preacher
+  stops (measured live, pop3-rev-analysis.md "Preacher conversion", Numbers).
 - What the trace settles (pop3-rev-analysis.md "Preacher conversion", "Command groups" [exe, measured]): a failed
   roll never falls back to melee on its own; the roll-failure branch only continues the candidate's listening or
   returns it to its ordinary default behaviour. The "preaching fails, then close combat" impression is a third-party

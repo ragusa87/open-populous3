@@ -173,6 +173,16 @@ pub struct Spies {
     pub disguise_delay: Turns,
 }
 
+/// Sermons (docs/specs/combat.md "Sermon", pop3-rev-analysis.md "Preacher conversion"). A timing and a chance,
+/// so the real numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Sermons {
+    /// `PREACHEE_CONV_FREQ`: turns between two conversion rolls, half of it before the first (but the tutorial's).
+    pub conv_freq: Turns,
+    /// `PREACHEE_CONV_CHANCE`: a roll converts one time in this many.
+    pub conv_chance: u32,
+}
+
 /// Every game-balance number, grouped by topic (huts-and-training.md "Balance and game turns").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Balance {
@@ -183,6 +193,7 @@ pub struct Balance {
     pub spies: Spies,
     pub angels: Angels,
     pub detection: Detection,
+    pub sermons: Sermons,
 }
 
 impl Balance {
@@ -226,6 +237,7 @@ impl Balance {
             spies: Spies { disguise_delay: Turns::new(crate::disguise::DISGUISE_DELAY.get()) },
             angels: Angels { duration: Turns::new(2500), kill_count: 40 },
             detection: Detection { brave: 4, warrior: 7, preacher: 5, spy: 5, firewarrior: 8, shaman: 3 },
+            sermons: Sermons { conv_freq: Turns::new(200), conv_chance: 3 },
         }
     }
 
@@ -274,6 +286,12 @@ impl Balance {
         }
         if let Some(v) = raw.get("AOD_KILL_COUNT") {
             self.angels.kill_count = v.min(u8::MAX as u32) as u8;
+        }
+        if let Some(v) = raw.get("PREACHEE_CONV_FREQ").filter(|&v| v > 0) {
+            self.sermons.conv_freq = Turns::new(v);
+        }
+        if let Some(v) = raw.get("PREACHEE_CONV_CHANCE").filter(|&v| v > 0) {
+            self.sermons.conv_chance = v;
         }
         for (key, radius) in Detection::KEYS.iter().zip(self.detection.fields()) {
             if let Some(v) = raw.get(&format!("{key}_DT_RADIUS")) {
@@ -349,6 +367,14 @@ mod tests {
         balance.apply_constants(&raw);
         assert_eq!(balance.units.life(UnitKind::AngelOfDeath), 900);
         assert_eq!(balance.angels, Angels { duration: Turns::new(77), kill_count: 3 });
+    }
+
+    #[test]
+    fn apply_constants_reads_the_sermon_timing_and_chance() {
+        let mut balance = Balance::ours();
+        let raw = pop3_format::Constants::parse(b"P3CONST_PREACHEE_CONV_FREQ = 120\nP3CONST_PREACHEE_CONV_CHANCE = 0\n").unwrap();
+        balance.apply_constants(&raw);
+        assert_eq!(balance.sermons, Sermons { conv_freq: Turns::new(120), conv_chance: 3 }, "a zero chance is ignored");
     }
 
     #[test]

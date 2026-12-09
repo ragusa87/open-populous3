@@ -32,10 +32,6 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] The bolt's smoke trail (our own) and ground light; an angel's own reaction to being shot.
 
 ## Sermon
-- [ ] Sermon timing is about 4.5x too slow: `sermon.rs` hardcodes the exe's pre-load defaults (500 / 250 / 1 in
-  5); read `PREACHEE_CONV_FREQ` (200) and `PREACHEE_CONV_CHANCE` (3) from constant.dat (`Balance`), first roll at
-  half the frequency. Tutorial levels 79 and 54: the first timer is the full frequency and that roll always
-  succeeds ([combat.md "Sermon"](../specs/combat.md#sermon)).
 - [ ] Check our targeting lets a third party reach a listener mid-sermon (the original's "preaching then melee"
   impression is that, not the sermon's own exit). Model the preacher's autonomous conversion as running
   regardless of a manual preach order and able to override it, not as the manual order rolling anything.

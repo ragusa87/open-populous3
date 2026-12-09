@@ -57,7 +57,7 @@ Units:
 | Spell effects | `HYPNO/INVISIBLE/SHIELD/BLOODLUST_COUNT_X8`, `*_NUM_PEOPLE`, `LIGHTNING_NUM_KILLS`, `SWARM_PERSON_DAMAGE`, `FIRESTORM_DURATION`, `LAND_BRIDGE_*`, `AOD_*`, `BLOODLUST_*_X` multipliers, `LSME_DURATION_SECS` | shield 180 x 8 turns, 6 people |
 | Units | `LIFE_<P>`, `FIGHT_DAMAGE_<P>`, `<P>_SPEED`, `<P>_DT_RADIUS` (detection radius in a tower) | brave life 1000 speed 70, warrior life 1800 damage 360 |
 | Firewarrior | `SW_BLAST_DAMAGE`, `SW_FIRE_RATE`, `SW_*_TOWER`, `SW_BLDG_DAMAGE_DELAY` | 100, 25 |
-| Conversion | `CONV_<P>` (preacher), `CONV_<BUILDING>` (training time?), `PREACHEE_CONV_FREQ/CHANCE` | |
+| Conversion | `CONV_<P>` (preacher), `CONV_<BUILDING>` (training time?), `PREACHEE_CONV_FREQ/CHANCE` (read: `Balance::sermons`, 200 / 3 by default) | |
 | Training | `HUMAN/CP_TRAIN_MANA_<P>`, `TRAIN_MANA_BAND_*` (% of the cost by specialist count) | human warrior 3500, computer 1000 |
 | Wood | `TREE1..6_WOOD_VALUE` and `_GROW` (added every 16 frames), `WOOD_<P>` (carried), `WOOD_<BUILDING>`, `WOOD_VEHICLE_*` | tree 400, grow 2, hut 300, temple 800 |
 | Huts | `HUT1..3_SPROG_TIME`, `SPROG%_POP_BAND_*` (breeding speed by population %, 30..200), `MAX_POP_VALUE__HUT_1..3`, `NEAR_BLDG_CELLS` | 4000 / 3000 / 2000, 3 / 5 / 7 |
@@ -72,7 +72,7 @@ Units:
 
 ## Use here
 - Read it from the original install when one is present, and never ship it. Generated mode needs its own
-  defaults, written by us, not copied. Done for the spell group, units' own `life`, the huts' breeding times and bands, the training costs and top band, and the income's rhythm, human adjustment and shaman rate, the towers' detection radii (`<TYPE>_DT_RADIUS`, the type names of `<TYPE>_SPEED`) (`Balance::apply_constants`): `GameMap::load_original`
+  defaults, written by us, not copied. Done for the spell group, units' own `life`, the huts' breeding times and bands, the training costs and top band, and the income's rhythm, human adjustment and shaman rate, the towers' detection radii (`<TYPE>_DT_RADIUS`, the type names of `<TYPE>_SPEED`), the sermons' `PREACHEE_CONV_FREQ`/`_CHANCE` (`Balance::apply_constants`): `GameMap::load_original`
   loads the sibling `constant.dat` next to the level's own `.dat` (`Constants::load`, silently falling back to
   our own defaults on any failure, same as the `.hdr`'s own `.ok()` right beside it) and resolves a `Balance`
   from it (`Balance::apply_constants`) *before* calling `from_level` — every person it places

@@ -114,7 +114,7 @@ pub struct GameMap {
     /// view instead (`Spell::LandBridge::from` as aimed), and casts have no range.
     pub shaman_omni: bool,
     /// The tutorial's own rules are on (pop3-rev-analysis.md "Campaign progress and the tutorial flag"): set for
-    /// the tutorial level (79). Read here by Blast's own blast only (`blast::spell_config`).
+    /// the tutorial level (79). Read by Blast's own blast (`blast::spell_config`) and the sermons' first check.
     pub tutorial: bool,
     /// The simple blasts' recent pushes, for the debug overlay only: never read by the simulation, nor saved.
     #[serde(skip)]
