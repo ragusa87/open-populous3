@@ -13,6 +13,12 @@ undone.
   white, labels gold, titles), text and logo shadows cast from the cursor as a light (offset 1/32 of the distance
   per glyph), the spark-glow cursor, see-through boxes and sliders; no sound in the menus (ours plays 0x6A on a
   click, sound.md).
+- [ ] [spec] What the original look needs from the files (pop3-rev-analysis.md "Front-end menus" "Original look" has
+  the look, not the formats; blocks the item above): `data/fenew`'s file names per set, the background image's size
+  and encoding, the palette, 64-level brightness and 50 % blend tables' layouts; the font files per state and size
+  (idle, highlighted, label, title, shadow, small) and their format (`SpriteBank`?); the logo's and the 128x128
+  spark-glow cursor's files and frames; the box tiles' and slider's sprites; each main-menu and options widget's
+  anchor and x fraction.
 - [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)
   in the original look; ours is a plain level page.
 - [ ] Credits screen: none exists (the main menu leaves it out, ui-and-editor.md "Main menu"); at least our own
