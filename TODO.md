@@ -17,7 +17,7 @@ and buildings).
 - [The tick](docs/todo/tick.md): the order model's slots and patrol leftovers, formation leader/joining (spec), burning-building
   edge cases, fire sound and stats, the landing dust and totem smoke as world views.
 - [Units](docs/todo/units.md): settling/wildmen/spies leftovers, physics (air spin, ground
-  slide), vehicle extras, replanning on route changes only, building selection, unidentified anims, CC0 clips.
+  slide), vehicle extras, building selection, unidentified anims, CC0 clips.
 - [Spells](docs/todo/spells.md): every spell as a shot (homing, shield deflection), Lightning's struck status,
   thrown units bouncing off buildings, Angel of Death leftovers, Armageddon's client and tuning, Volcano fireballs,
   Swamp leftovers, Whirlwind leftovers, Flatten/Land Bridge looks.
