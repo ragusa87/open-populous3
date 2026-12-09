@@ -2038,9 +2038,23 @@ impl GameMap {
             return Vec::new();
         }
         let size = self.terrain.size() as i32;
+        let heated: std::collections::HashSet<(i32, i32)> = self
+            .effects
+            .iter()
+            .filter_map(|(_, e)| if let EffectKind::Lava(lava) = &e.kind { Some(lava.cells_lit()) } else { None })
+            .flatten()
+            .filter(|&(_, blend, _)| blend >= crate::swamp::HEATED_BLEND)
+            .map(|(c, _, _)| c)
+            .collect();
+        let terrain = &self.terrain;
+        for (_, e) in self.effects.iter_mut() {
+            if matches!(e.kind, EffectKind::Swamp(_)) && crate::swamp::ruined((e.x, e.z), size, |c| heated.contains(&c) || crate::unit::is_sea(terrain, c)) {
+                e.left = Countdown::with_left(e.left.total(), Ticks::ZERO);
+            }
+        }
         let mut claims: HashMap<(i32, i32), Id<Effect>> = HashMap::new();
         for (id, e) in self.effects.iter() {
-            if !matches!(e.kind, EffectKind::Swamp(_)) {
+            if !matches!(e.kind, EffectKind::Swamp(_)) || e.is_over() {
                 continue;
             }
             for cell in crate::swamp::cells((e.x, e.z), size) {

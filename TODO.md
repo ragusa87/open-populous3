@@ -21,7 +21,7 @@ and buildings).
   slide), vehicle extras, replanning on route changes only, building selection, unidentified anims, CC0 clips.
 - [Spells](docs/todo/spells.md): every spell as a shot (homing, shield deflection), Lightning's struck status,
   thrown units bouncing off buildings, Angel of Death leftovers, Armageddon's client and tuning, Volcano fireballs,
-  Swamp's end, Whirlwind leftovers, Flatten/Land Bridge looks.
+  Swamp leftovers, Whirlwind leftovers, Flatten/Land Bridge looks.
 - [Mana](docs/todo/mana.md): mostly `[spec]`: a cast's cost from incoming mana, odd mana, training stores, the
   advisor byte.
 - [Buildings](docs/todo/buildings.md): the traced construction pace and idle braves joining plans, units trapped

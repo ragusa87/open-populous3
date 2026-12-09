@@ -150,8 +150,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   all-land end cell of the fissure's long edge, growing 24 turns (not 192), then the 16-turn fade.
 
 ## Swamp
-- [ ] End a swamp once 5 or more of its 3 × 3 cells are open sea (shores are fine) or lava-heated, checked every 4
-  turns with its kill sweep, no slope test (pop3-rev-analysis.md "Per spell" 11).
 - [ ] The player's "remove my swamp" command (sets its life to 0): Shift + right button release over one of your
   own swamps (pop3-rev-analysis.md "Spell grants: vaults, Bloodlust, hidden spells").
 - [ ] A world or aerial-map mark for a swamp (aerial icon hfx 81; pop3-rev-analysis.md "Swamp: drawing, and the

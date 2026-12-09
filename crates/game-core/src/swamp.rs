@@ -8,6 +8,10 @@
 //! contested cell on the most recently cast one there (ids only grow, so the highest id is the newest). That one's
 //! own tally is the one that grows; once it reaches `SWAMP_NUM_PEOPLE` it ends there and then, short of its full
 //! `LIFETIME`. A tribe keeps at most `MAX_PER_TRIBE`: casting one more removes its oldest (`over_cap`).
+//!
+//! On the same turns it also ends once `RUINED_CELLS` of its cells are open sea (shores are fine) or lava at
+//! `HEATED_BLEND` or more, whatever their slope (`ruined`). Checked before the kills, so a ruined swamp kills no
+//! more: the order inside the original's sweep is a guess.
 
 use crate::effect::{Effect, EffectKind};
 use crate::id::Id;
@@ -25,6 +29,10 @@ pub const LIFETIME: Ticks = Ticks::new(32_000);
 pub const MAX_PER_TRIBE: usize = 30;
 /// Half the side of its 3 × 3 cells.
 pub const HALF: i32 = 1;
+/// Bad cells (open sea or heated) among its 9 that end it ("Per spell" 11).
+pub const RUINED_CELLS: usize = 5;
+/// A lava cell's blend from which it counts as heated for a swamp (0x80, "Per spell" 11).
+pub const HEATED_BLEND: u8 = 0x80;
 
 /// One swamp's own state: who it has killed so far.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -41,6 +49,11 @@ pub fn effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
 pub fn cells((x, z): (u16, u16), size: i32) -> Vec<(i32, i32)> {
     let (cx, cz) = (cell_of(x), cell_of(z));
     (-HALF..=HALF).flat_map(|dz| (-HALF..=HALF).map(move |dx| ((cx + dx).rem_euclid(size), (cz + dz).rem_euclid(size)))).collect()
+}
+
+/// Whether a swamp at `at` is over: `RUINED_CELLS` or more of its cells `bad` (open sea or heated).
+pub fn ruined(at: (u16, u16), size: i32, bad: impl Fn((i32, i32)) -> bool) -> bool {
+    cells(at, size).into_iter().filter(|&c| bad(c)).count() >= RUINED_CELLS
 }
 
 /// The swamps of `owner` among `effects` past `MAX_PER_TRIBE`, oldest first (ids only grow).
@@ -70,7 +83,13 @@ mod tests {
     const AT: (u16, u16) = (10 * 512 + 256, 20 * 512 + 256);
 
     fn bare() -> GameMap {
-        GameMap::bare("swamp-test", Heightmap::new(128), Vec::new())
+        let mut land = Heightmap::new(128);
+        for z in 0..128 {
+            for x in 0..128 {
+                land.set(x, z, 200);
+            }
+        }
+        GameMap::bare("swamp-test", land, Vec::new())
     }
 
     #[test]
@@ -113,6 +132,47 @@ mod tests {
         }
         map.run(Ticks::new(4));
         assert!(!map.effects.contains(id), "ended early, long before its 32 000-turn lifetime");
+    }
+
+    #[test]
+    fn ruined_from_five_bad_cells() {
+        let bad = |n: i32| move |(x, z): (i32, i32)| (z - 19) * 3 + (x - 9) < n;
+        assert!(!ruined(AT, 128, bad(4)));
+        assert!(ruined(AT, 128, bad(5)));
+    }
+
+    fn sea_points(map: &mut GameMap, xs: std::ops::RangeInclusive<i32>, zs: std::ops::RangeInclusive<i32>) {
+        for z in zs {
+            for x in xs.clone() {
+                map.terrain.set(x, z, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn ends_on_its_next_sweep_once_five_of_its_cells_are_open_sea_shores_aside() {
+        let mut map = bare();
+        let id = map.add_effect(effect(TribeId::Blue, AT));
+        sea_points(&mut map, 0..=11, 0..=127);
+        map.run(Ticks::new(8));
+        assert!(map.effects.contains(id), "3 open sea cells, the next column only shore");
+        sea_points(&mut map, 12..=12, 0..=22);
+        let brave = map.spawn(TribeId::Red, UnitKind::Brave, (11 * 512 + 256, 21 * 512 + 256)).id;
+        map.run(Ticks::new(4));
+        assert!(!map.effects.contains(id), "5 open sea cells");
+        assert!(map.unit(brave).unwrap().is_alive(), "a ruined swamp kills no more");
+    }
+
+    #[test]
+    fn ends_once_five_of_its_cells_are_heated_lava() {
+        let mut map = bare();
+        let id = map.add_effect(effect(TribeId::Blue, AT));
+        map.add_effect(crate::lava::effect(TribeId::Red, AT, vec![(9, 19), (10, 19), (11, 19), (9, 20)]));
+        map.run(Ticks::new(4));
+        assert!(map.effects.contains(id), "4 heated cells");
+        map.add_effect(crate::lava::effect(TribeId::Red, AT, vec![(10, 20)]));
+        map.run(Ticks::new(4));
+        assert!(!map.effects.contains(id));
     }
 
     #[test]
