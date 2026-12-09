@@ -301,6 +301,7 @@ mod tests {
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let (shaman, at) = (s.id, (s.x, s.z.wrapping_add(4 * 512)));
         let w = map.spawn(TribeId::Red, UnitKind::Warrior, (s.x.wrapping_add(512), s.z)).id;
+        map.spawn(TribeId::Blue, UnitKind::Brave, (at.0.wrapping_sub(20 * 512), at.1));
         map.apply(&Command::OrderUnit { player: TribeId::Red, unit: w, order: Order::Attack { target: Target::Unit(shaman) } });
         until(&mut map, 200, |m| role(m, shaman).is_some()).expect("challenged");
         map.apply(&Command::Cast { player: TribeId::Blue, spell: crate::spell::Spell::Blast { at } });
@@ -309,7 +310,8 @@ mod tests {
         until(&mut map, 200, |m| role(m, shaman).is_some()).expect("challenged again after it");
         let casting = |m: &GameMap| matches!(m.unit(shaman).unwrap().action, Action::Casting { .. });
         assert_eq!(until(&mut map, 200, casting), None, "not cast again");
-        until(&mut map, 400, |m| matches!(m.unit(shaman).unwrap().action, Action::Melee { .. })).expect("in a melee");
+        let reborn = crate::unit::REINCARNATION.get();
+        until(&mut map, 400 + reborn, |m| matches!(m.unit(shaman).unwrap().action, Action::Melee { .. })).expect("in a melee");
         let fireballs = map.fireballs.len();
         let near = map.unit(shaman).map(|u| (u.x, u.z.wrapping_add(2 * 512))).unwrap();
         map.apply(&Command::Cast { player: TribeId::Blue, spell: crate::spell::Spell::Blast { at: near } });

@@ -32,9 +32,11 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   generated punch badge); the throw sound (0x36).
 - [ ] Spies (pop3-rev-analysis.md "Spy discovery cadence"): the computer checks for spies every 64 turns (ours 32),
   and only with `STATE_DEFEND_BASE` on; one roll per disguised spy per run.
-- [ ] Shaman reincarnation (pop3-rev-analysis.md "Shaman reincarnation timing", measured): 467 turns (39 s) after
-  death, 332 from a drowning spot, fixed (not mana or population); the site's levelling effect starts 5 turns
-  before. Ours: `RESPAWN_TICKS` 3 s.
+- [ ] Shaman reincarnation (pop3-rev-analysis.md "Shaman reincarnation timing"): the site's levelling effect starts
+  5 turns before she appears (ours levels as she appears, or through the site's build ritual after).
+- [ ] [spec] Shaman reincarnation: one measured death only (level 1, killed on land). Measure again with a high and a
+  low mana income and population, and from a drowning spot (332 is derived from the trace, never measured); find
+  what level flag 0x20 ("no reincarnation time") does, no reader found yet.
 
 - [ ] Tutorial braves' life (pop3-rev-analysis.md "Starting and maximum life" [exe]): in the tutorial every
   new brave of tribe 0 (the player) is rolled again on twice its `LIFE_`: 1500-1999 instead of 750-999, a second

@@ -628,7 +628,7 @@ impl Env for ScriptEnv<'_> {
                         let Some(u) = self.map.unit_mut(id) else { continue };
                         if u.kind == UnitKind::Shaman {
                             // Straight to her wait for reincarnation, no fall [guess: the original's shaman case].
-                            u.action = crate::unit::Action::Dead { left: crate::time::Countdown::new(crate::unit::RESPAWN_TICKS) };
+                            u.action = crate::unit::Action::Dead { left: crate::time::Countdown::new(crate::unit::REINCARNATION) };
                         } else {
                             self.vanished.push(id);
                         }

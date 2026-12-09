@@ -84,9 +84,19 @@ pub const CAST_RELEASE: Ticks = Ticks::new(6);
 /// After a teleport she appears this high above the target (terrain height units, one cell) and falls
 /// (`physics::step`): 5 ticks to the ground.
 pub const LANDING_DROP: i32 = 256;
-/// The fall when dying, and the shaman's wait before reincarnation.
+/// The fall when dying.
 pub const DYING_TICKS: Ticks = Ticks::millis(1500);
-pub const RESPAWN_TICKS: Ticks = Ticks::secs(3);
+/// A shaman's reincarnation, counted from her death: her spirit's fixed stages, 467 turns, or 332 when she died in
+/// a drowning spot (which skips the first three, 135 turns: derived from the trace, not measured); mana and
+/// population do not change it (pop3-rev-analysis.md "Shaman reincarnation timing").
+pub const REINCARNATION: Ticks = Ticks::new(467);
+pub const REINCARNATION_DROWNED: Ticks = Ticks::new(332);
+
+/// Her wait lying dead once her fall (`DYING_TICKS`) is over.
+pub fn reincarnation_wait(drowned: bool) -> Ticks {
+    let total = if drowned { REINCARNATION_DROWNED } else { REINCARNATION };
+    Ticks::new(total.get() - DYING_TICKS.get())
+}
 /// Others' spirit rising from the body after the fall, before they are gone: two variants
 /// (pop3-rev-analysis.md "Death and the spirit rise") - a brief, stationary "calm" rise, or, for a wildman
 /// always and anyone else only if it died in a drowning-eligible spot, a longer "climbing" one with a real
@@ -1424,7 +1434,7 @@ impl Unit {
             Action::Dying { mut left, fell } => {
                 self.action = match left.tick() {
                     false => Action::Dying { left, fell },
-                    true if self.kind == UnitKind::Shaman => Action::Dead { left: Countdown::new(RESPAWN_TICKS) },
+                    true if self.kind == UnitKind::Shaman => Action::Dead { left: Countdown::new(reincarnation_wait(is_sea(terrain, self.cell()))) },
                     true => self.new_spirit(terrain),
                 };
                 // A body that fell dead into the sea already splashed landing (`touch_down`).
@@ -2811,7 +2821,9 @@ mod tests {
         assert_eq!((events, u.action), (vec![], Action::Drowning { sunk: DROWN_DEPTH - DROWN_SINK }), "full health or not");
         let events = run(&mut u, &t, &site, 1);
         assert_eq!((events, u.health.current(), u.is_alive()), (vec![UnitEvent::Died], 0, false));
-        let events = run(&mut u, &t, &site, (DYING_TICKS + RESPAWN_TICKS).get() as usize);
+        let events = run(&mut u, &t, &site, REINCARNATION_DROWNED.get() as usize - 1);
+        assert_eq!(events, vec![], "not before 332 turns from a drowning spot");
+        let events = run(&mut u, &t, &site, 1);
         assert_eq!(events, vec![UnitEvent::Reincarnated]);
         assert_eq!((u.x, u.z, u.health.current(), u.action), (site.x, site.z, SHAMAN_MAX_HEALTH, Action::Idle));
     }
@@ -2942,7 +2954,7 @@ mod tests {
         assert_eq!(u.x, x + 370 + 42, "still stays, once settled");
         run(&mut u, &t, &site, 20);
         assert_eq!(u.x, x + 370 + 42);
-        let mut dead = Unit { action: Action::Dead { left: Countdown::new(RESPAWN_TICKS) }, ..u.clone() };
+        let mut dead = Unit { action: Action::Dead { left: Countdown::new(REINCARNATION) }, ..u.clone() };
         dead.fling(Velocity::new(10, 10, 0), 100);
         assert!(matches!(dead.action, Action::Dead { .. }) && dead.motion == Motion::STILL);
     }

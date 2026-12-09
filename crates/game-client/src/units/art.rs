@@ -718,14 +718,14 @@ mod tests {
     #[test]
     fn timed_actions_play_once_in_step_with_ticks() {
         use game_core::time::{Countdown, Ticks};
-        use game_core::unit::{CAST_TICKS, DYING_TICKS, RESPAWN_TICKS};
+        use game_core::unit::{CAST_TICKS, DYING_TICKS, REINCARNATION};
         let cast = |left| Action::Casting { left: Countdown::with_left(CAST_TICKS, Ticks::new(left)) };
         assert_eq!(frame_index(Pose::Cast, 12, &cast(CAST_TICKS.get()), at(5.0), 0.0), 0);
         assert_eq!(frame_index(Pose::Cast, 12, &cast(5), at(0.0), 0.0), 6);
         assert_eq!(frame_index(Pose::Cast, 12, &cast(1), at(0.0), 0.99), 11);
         assert_eq!(frame_index(Pose::Fall, 8, &Action::Dying { left: Countdown::with_left(DYING_TICKS, Ticks::new(1)), fell: false }, at(0.0), 0.99), 6);
         assert_eq!(frame_index(Pose::Fall, 8, &Action::Dying { left: Countdown::new(DYING_TICKS), fell: true }, at(0.0), 0.0), 6, "landed dead: lying at once, no standing up to fall");
-        assert_eq!(frame_index(Pose::Fall, 8, &Action::Dead { left: Countdown::new(RESPAWN_TICKS) }, at(0.0), 0.0), 6, "lies still");
+        assert_eq!(frame_index(Pose::Fall, 8, &Action::Dead { left: Countdown::new(REINCARNATION) }, at(0.0), 0.0), 6, "lies still");
     }
 
     #[test]

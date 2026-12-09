@@ -1794,13 +1794,17 @@ impl GameMap {
         }
         let arriving: Vec<bool> = self.units.iter().map(|u| matches!(u.action, Action::Walking { .. } | Action::Landing)).collect();
         let (mut events, mut gone, mut levelling) = (Vec::new(), vanished, Vec::new());
+        let peopled: Vec<Owner> = self.units.iter().filter(|u| u.is_alive()).map(|u| u.owner).collect();
         for (i, unit) in self.units.iter_mut().enumerate() {
             // Frozen: a lone shaman's pending reincarnation never gets to matter (outcome.md "Automatic
             // elimination") — once the match has ended, Dead stays Dead instead of coming back.
             if frozen && matches!(unit.action, Action::Dead { .. }) {
                 continue;
             }
-            let site = self.sites.iter().find(|s| s.owner == unit.owner && s.enabled);
+            // A shaman comes back only to a tribe that still has people (pop3-rev-analysis.md "Shaman
+            // reincarnation timing"): with no site, her wait ends as anyone else's spirit.
+            let orphaned = matches!(unit.action, Action::Dead { .. }) && !peopled.contains(&unit.owner);
+            let site = self.sites.iter().find(|s| s.owner == unit.owner && s.enabled).filter(|_| !orphaned);
             let inside = unit.inside.map(|i| i.building).or(unit.action.breaking_into()).or_else(|| self.walls.at(unit.cell()));
             let ground = Walled { terrain: &self.terrain, walls: &self.walls, blockers: &self.blockers, inside };
             let before = (unit.x, unit.z);
@@ -3440,6 +3444,23 @@ mod tests {
         assert!(m.site_of(TribeId::Blue).is_some());
         m.restore_reincarnation(TribeId::Yellow); // a no-op, no site for that owner at all
         assert!(m.site_of(TribeId::Yellow).is_none());
+    }
+
+    #[test]
+    fn a_shaman_reincarnates_467_turns_after_her_death_only_to_a_tribe_with_people() {
+        for alone in [false, true] {
+            let mut map = GameMap::sandbox_units();
+            let shaman = map.shaman_of(TribeId::Blue).unwrap().id;
+            if alone {
+                map.units.retain(|u| u.owner != Owner::Tribe(TribeId::Blue) || u.id == shaman);
+            }
+            map.damage(shaman, u16::MAX, crate::effect::DamageKind::Lightning, None);
+            map.run(Ticks::new(crate::unit::REINCARNATION.get() - 1));
+            assert!(map.unit(shaman).is_some_and(|u| !u.is_alive()), "still waiting (alone: {alone})");
+            map.run(Ticks::new(2));
+            let back = map.unit(shaman).is_some_and(|u| u.is_alive());
+            assert_eq!(back, !alone, "back with people left, never to an empty tribe (outcome {:?})", map.outcome);
+        }
     }
 
     #[test]

@@ -458,7 +458,7 @@ mod tests {
         map.spawn(TribeId::Blue, UnitKind::Brave, (0, 0));
         map.start_armageddon(AT);
         past_gathering(&mut map);
-        map.run(crate::unit::RESPAWN_TICKS + Ticks::secs(10));
+        map.run(crate::unit::REINCARNATION + Ticks::secs(10));
         assert!(map.units.iter().all(|u| u.owner != Owner::Tribe(TribeId::Red) || !u.is_alive()), "never reincarnates");
     }
 
