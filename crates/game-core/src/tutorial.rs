@@ -48,7 +48,7 @@ impl GameMap {
             v.phase = VaultPhase::Spent;
         }
         for _ in 0..BLAST_SHOTS {
-            crate::worship::one_more_shot(&mut self.spell_books[TribeId::Blue.as_usize()], SpellKind::Blast);
+            crate::worship::one_more_shot(&mut self.tribe_state[TribeId::Blue.as_usize()].spells, SpellKind::Blast);
         }
         self.messages.clear();
         (self.user_inputs_disabled, self.active_flyby) = (false, None);
@@ -84,7 +84,7 @@ mod tests {
         map.add_building(vault);
         assert!(map.skip_tutorial_to_blast().is_some());
         assert!(map.units.iter().any(|u| u.owner == TribeId::Red && (u.x, u.z) == red), "the red brave to blast");
-        assert!(map.spell_books[0].slot(SpellKind::Blast).is_some_and(|s| s.availability != crate::spell_book::Availability::Hidden));
+        assert!(map.tribe_state[0].spells.slot(SpellKind::Blast).is_some_and(|s| s.availability != crate::spell_book::Availability::Hidden));
         assert_eq!(map.tribe_scripts[0].var(30), 6);
         let s = map.shaman_of(TribeId::Blue).unwrap();
         assert_eq!((s.x, s.z), door);

@@ -10,8 +10,7 @@ use crate::path::{Ground, Mobility, Walled, Walls};
 use crate::id::{Id, Registry};
 use crate::slots;
 use crate::spell::Spell;
-use crate::build_book::{BuildAvailability, BuildBook};
-use crate::mana::ManaPool;
+use crate::build_book::BuildBook;
 use crate::spell_book::{SpellBook, SpellKind};
 use std::collections::{BTreeSet, HashMap};
 use crate::tree::{self, scatter, Tree};
@@ -80,15 +79,8 @@ pub struct GameMap {
     pub triggers: Vec<crate::trigger::LevelTrigger>,
     /// Pieces of wood lying on the ground (none in original levels).
     pub wood: Vec<WoodPiece>,
-    /// Each player's mana, by owner (`mana::ManaPool`, ticked with its spell book).
-    pub mana: Vec<ManaPool>,
-    /// Each player's spells, by owner: an original level's (`SpellBook::from_level`, the same for every
-    /// player), `SpellBook::demo` on generated maps and levels without a header, `SpellBook::sandbox` in the
-    /// sandboxes.
-    pub spell_books: Vec<SpellBook>,
-    /// Each player's buildings, by owner: an original level's (`BuildBook::from_level`), all available
-    /// elsewhere.
-    pub build_books: Vec<BuildBook>,
+    /// Each tribe slot's mana, spells and buildings, by owner (`TRIBES` of them).
+    pub tribe_state: Vec<crate::tribes::TribeState>,
     /// Lit camp fires, in lighting order (none in original levels).
     pub campfires: Vec<Campfire>,
     /// The cells the buildings stand on, past their plan stage (`update_walls`).
@@ -254,12 +246,12 @@ impl GameMap {
     pub(crate) fn bare(name: impl Into<String>, terrain: Heightmap, sites: Vec<ReincarnationSite>) -> Self {
         let tribes = Tribes::from_sites(&sites);
         let shading = CellShading::new(terrain.size(), SunParams::default());
-        GameMap { name: name.into(), theme: None, terrain, sites, tribes, units: Vec::new(), trees: Vec::new(), buildings: Vec::new(), granted: Vec::new(), discoveries: Vec::new(), totems: Vec::new(), triggers: Vec::new(), wood: Vec::new(), mana: per_player(ManaPool::default()), spell_books: per_player(SpellBook::demo()), build_books: per_player(BuildBook::all(BuildAvailability::Available)), campfires: Vec::new(), walls: Walls::default(), blockers: Default::default(), no_access: BTreeSet::new(), start_camera: Some(OUR_MAPS_CAMERA), markers: None, object_bank: 0, shaman_omni: false, tutorial: false, blast_pushes: Vec::new(), fog: None, effects: Registry::default(), debris: Registry::default(), coordinators: Coordinators::default(), formations: Vec::new(), bolts: Registry::default(), fireballs: Registry::default(), site_shots: Registry::default(), vehicles: Registry::default(), patrol_points: Registry::default(), hidden_points: Registry::default(), ashes: Default::default(), plants: Vec::new(), shading, outcome: None, melee_wins: [0; TRIBES], melee_deaths: [0; TRIBES], fires_put_out: [0; TRIBES], kills: [[0; TRIBES]; TRIBES], now: Tick::ZERO, next_id: 1, rng: Lcg(0), multiplayer: false, tribe_scripts: Vec::new(), ai: Vec::new(), active_flyby: None, user_inputs_disabled: false, world_view: [false; TRIBES], auto_work: [true; TRIBES], auto_housing: [true; TRIBES], script_ui: Default::default(), messages: Default::default(), balance: crate::balance::Balance::ours() }
+        GameMap { name: name.into(), theme: None, terrain, sites, tribes, units: Vec::new(), trees: Vec::new(), buildings: Vec::new(), granted: Vec::new(), discoveries: Vec::new(), totems: Vec::new(), triggers: Vec::new(), wood: Vec::new(), tribe_state: per_player(crate::tribes::TribeState::demo()), campfires: Vec::new(), walls: Walls::default(), blockers: Default::default(), no_access: BTreeSet::new(), start_camera: Some(OUR_MAPS_CAMERA), markers: None, object_bank: 0, shaman_omni: false, tutorial: false, blast_pushes: Vec::new(), fog: None, effects: Registry::default(), debris: Registry::default(), coordinators: Coordinators::default(), formations: Vec::new(), bolts: Registry::default(), fireballs: Registry::default(), site_shots: Registry::default(), vehicles: Registry::default(), patrol_points: Registry::default(), hidden_points: Registry::default(), ashes: Default::default(), plants: Vec::new(), shading, outcome: None, melee_wins: [0; TRIBES], melee_deaths: [0; TRIBES], fires_put_out: [0; TRIBES], kills: [[0; TRIBES]; TRIBES], now: Tick::ZERO, next_id: 1, rng: Lcg(0), multiplayer: false, tribe_scripts: Vec::new(), ai: Vec::new(), active_flyby: None, user_inputs_disabled: false, world_view: [false; TRIBES], auto_work: [true; TRIBES], auto_housing: [true; TRIBES], script_ui: Default::default(), messages: Default::default(), balance: crate::balance::Balance::ours() }
     }
 
     /// `bare`, with the sandboxes' spells for every player.
     fn sandbox_bare(name: impl Into<String>, terrain: Heightmap, sites: Vec<ReincarnationSite>) -> Self {
-        GameMap { spell_books: per_player(SpellBook::sandbox()), ..GameMap::bare(name, terrain, sites) }
+        GameMap { tribe_state: per_player(crate::tribes::TribeState::with_spells(SpellBook::sandbox())), ..GameMap::bare(name, terrain, sites) }
     }
 
     /// An original level: its terrain, sites, trees and buildings. Buildings level their ground
@@ -288,9 +280,7 @@ impl GameMap {
             totems: Vec::new(),
             triggers: crate::trigger::triggers_from_level(level),
             wood: Vec::new(),
-            mana: per_player(ManaPool::default()),
-            spell_books: per_player(SpellBook::demo()),
-            build_books: per_player(BuildBook::all(BuildAvailability::Available)),
+            tribe_state: per_player(crate::tribes::TribeState::demo()),
             campfires: Vec::new(),
             walls: Walls::default(),
             blockers: Default::default(),
@@ -477,14 +467,13 @@ impl GameMap {
             balance.apply_constants(raw);
         }
         let map = Self::from_level(&level, name, header.as_ref().map(|h| h.theme), balance);
-        let mut spell_books = header.as_ref().map_or(map.spell_books.clone(), |h| per_player(SpellBook::from_level(h, &level)));
+        let mut tribe_state = header.as_ref().map_or(map.tribe_state.clone(), |h| per_player(crate::tribes::TribeState::new(SpellBook::from_level(h, &level), BuildBook::from_level(h, &level))));
         if let Some(raw) = &constants {
-            for book in spell_books.iter_mut() {
-                book.apply_constants(raw);
-                book.fill();
+            for t in tribe_state.iter_mut() {
+                t.spells.apply_constants(raw);
+                t.spells.fill();
             }
         }
-        let build_books = header.as_ref().map_or(map.build_books.clone(), |h| per_player(BuildBook::from_level(h, &level)));
         let start_camera = header.as_ref().and_then(StartCamera::from_header);
         let markers = header.as_ref().map(|h| std::array::from_fn(|i| h.marker_cell(i)));
         let object_bank = header.as_ref().map_or(0, |h| h.object_bank);
@@ -494,7 +483,7 @@ impl GameMap {
         let ai = tribe_scripts.iter().map(|ts| crate::ai::NativeAi::new(ts.owner)).collect();
         let tutorial = is_tutorial_level(dat);
         let no_access = level.no_access.clone();
-        let mut map = GameMap { spell_books, build_books, start_camera, markers, object_bank, shaman_omni, tutorial, tribes, tribe_scripts, ai, ..map };
+        let mut map = GameMap { tribe_state, start_camera, markers, object_bank, shaman_omni, tutorial, tribes, tribe_scripts, ai, ..map };
         map.set_no_access(&no_access);
         if header.as_ref().is_some_and(|h| h.flags.has(pop3_format::header::LevelFlags::FOG_OF_WAR)) {
             map.enable_fog();
@@ -848,8 +837,8 @@ impl GameMap {
         }
         terrain.raise((C, C - 31), 6, 420);
         let sites = vec![ReincarnationSite::at_cell(TribeId::Blue, (C, C), terrain.get(C, C))];
-        let mut map = GameMap { spell_books: per_player(SpellBook::unlimited()), ..GameMap::bare("Sandbox: spells", terrain, sites) }.with_shamans();
-        map.spell_books[TribeId::Blue.as_usize()].set(SpellKind::Armageddon, crate::spell_book::Availability::Unlimited);
+        let mut map = GameMap { tribe_state: per_player(crate::tribes::TribeState::with_spells(SpellBook::unlimited())), ..GameMap::bare("Sandbox: spells", terrain, sites) }.with_shamans();
+        map.tribe_state[TribeId::Blue.as_usize()].spells.set(SpellKind::Armageddon, crate::spell_book::Availability::Unlimited);
         map.trees = scatter(&map.terrain, 3, &[(C, C)], 40);
         let at = |dx: i32, dz: i32| ((C + dx) as u16 * 512 + 256, (C + dz) as u16 * 512 + 256);
         let corner = |dx: i32, dz: i32| ((C + dx) as u16 * 512, (C + dz) as u16 * 512);
@@ -921,7 +910,7 @@ impl GameMap {
         }
         let site_cell = (C + Self::BRIDGE_SITE_CELL_OFFSET.0, C + Self::BRIDGE_SITE_CELL_OFFSET.1);
         let sites = vec![ReincarnationSite::at_cell(TribeId::Blue, site_cell, terrain.get(site_cell.0, site_cell.1))];
-        let mut map = GameMap { theme: Some(Self::BRIDGE_THEME), spell_books: per_player(SpellBook::unlimited()), ..GameMap::bare("Sandbox: bridge", terrain, sites) }.with_shamans();
+        let mut map = GameMap { theme: Some(Self::BRIDGE_THEME), tribe_state: per_player(crate::tribes::TribeState::with_spells(SpellBook::unlimited())), ..GameMap::bare("Sandbox: bridge", terrain, sites) }.with_shamans();
         map.trees = scatter(&map.terrain, 3, &[site_cell], 20);
         map.recompute_shading_all();
         map
@@ -1040,7 +1029,7 @@ impl GameMap {
     /// Uses one cast of `kind` from the player's book; false when there is none. No kind: nothing to use.
     fn use_charge(&mut self, player: TribeId, kind: Option<SpellKind>) -> bool {
         let Some(kind) = kind else { return true };
-        self.spell_books.get_mut(player as usize).is_some_and(|b| b.cast(kind))
+        self.tribe_state.get_mut(player as usize).map(|t| &mut t.spells).is_some_and(|b| b.cast(kind))
     }
 
     /// Whether `player` can cast `spell` here and now: never while their shaman is `locked` (inside a
@@ -1081,7 +1070,7 @@ impl GameMap {
     /// `kind`'s own base range (`SpellSlot::stats`, spells.md "Original balance"), read through `player`'s
     /// own book since that's where the resolved `SpellStats` live (`SpellBook::apply_constants`).
     fn spell_base_range(&self, player: TribeId, kind: SpellKind) -> Option<u32> {
-        self.spell_books.get(player as usize)?.slot(kind)?.stats.range
+        self.tribe_state.get(player as usize).map(|t| &t.spells)?.slot(kind)?.stats.range
     }
 
     /// How far `player`'s shaman casts `kind` from where she stands (`cast_range`): None when there is no
@@ -1180,7 +1169,7 @@ impl GameMap {
     /// straight at it, no route (`steer`, at her walking speed and up to a quarter more, drawn now), and never gives
     /// up on her own; aboard a vehicle, it takes her (a balloon anywhere, a boat over the sea).
     fn walk_to_cast(&mut self, player: TribeId, spell: Spell) {
-        let charged = spell.kind().is_some_and(|k| self.spell_books.get(player as usize).and_then(|b| b.slot(k)).is_some_and(|s| s.can_cast()));
+        let charged = spell.kind().is_some_and(|k| self.tribe_state.get(player as usize).map(|t| &t.spells).and_then(|b| b.slot(k)).is_some_and(|s| s.can_cast()));
         let (Some(to), true) = (self.spell_target(&spell), charged && self.can_cast(player, &spell)) else { return };
         if let Some(vehicle) = self.shaman_of(player).and_then(|u| u.aboard) {
             if self.shaman_mut(player).is_some_and(|u| u.ride_to_cast(spell)) {
@@ -1236,13 +1225,13 @@ impl GameMap {
     /// `SHAMEN_DEAD_MANA_PCT_GAIN` of `base` through its delayed reservoir (`ManaPool::give_delayed`).
     fn shaman_died(&mut self, i: usize) {
         let Some(owner) = self.units[i].owner.tribe() else { return };
-        let Some(pool) = self.mana.get_mut(owner.as_usize()) else { return };
+        let Some(pool) = self.tribe_state.get_mut(owner.as_usize()).map(|t| &mut t.mana) else { return };
         let base = pool.bank;
         pool.bank = pool.bank.saturating_sub(crate::mana::Mana(base.0 * crate::mana::SHAMEN_DEAD_MANA_PCT_LOST / 100));
         let gain = crate::mana::Mana(base.0 * crate::mana::SHAMEN_DEAD_MANA_PCT_GAIN / 100);
         if let Some(killer) = self.units[i].last_attacker().and_then(Owner::tribe).filter(|&k| k != owner)
             && gain > crate::mana::Mana::ZERO
-            && let Some(pool) = self.mana.get_mut(killer.as_usize())
+            && let Some(pool) = self.tribe_state.get_mut(killer.as_usize()).map(|t| &mut t.mana)
         {
             pool.give_delayed(gain, crate::mana::reservoir_delay(self.multiplayer));
         }
@@ -1411,7 +1400,7 @@ impl GameMap {
                 None
             }
             Command::PauseSpell { player, kind, paused } => {
-                if let Some(book) = self.spell_books.get_mut(player as usize) {
+                if let Some(book) = self.tribe_state.get_mut(player as usize).map(|t| &mut t.spells) {
                     book.set_paused(kind, paused);
                 }
                 None
@@ -1883,12 +1872,12 @@ impl GameMap {
             }
         }
         if !frozen {
-            let incomes: Vec<crate::mana::Mana> = (0..self.mana.len()).map(|player| self.mana_income(TribeId::ALL[player])).collect();
+            let incomes: Vec<crate::mana::Mana> = (0..self.tribe_state.len()).map(|player| self.mana_income(TribeId::ALL[player])).collect();
             let update_every = self.balance.income.update_every;
             let buildings = &mut self.buildings;
-            for (player, ((pool, book), &income)) in self.mana.iter_mut().zip(&mut self.spell_books).zip(&incomes).enumerate() {
+            for (player, (t, &income)) in self.tribe_state.iter_mut().zip(&incomes).enumerate() {
                 let mut stores: Vec<&mut crate::production::Production> = buildings.iter_mut().filter(|b| b.owner == TribeId::ALL[player]).filter_map(|b| b.production.as_mut()).collect();
-                pool.tick(now, update_every, income, book, &mut stores);
+                t.mana.tick(now, update_every, income, &mut t.spells, &mut stores);
             }
         }
         self.tend_fog();
@@ -2858,12 +2847,12 @@ mod tests {
     /// Mana actually banked into a slot so far: its full charges plus the partial one in progress — unlike
     /// `charges` alone, strictly increases as soon as any mana reaches it, even short of a whole new charge.
     fn spell_progress(map: &GameMap, player: TribeId, kind: SpellKind) -> u32 {
-        let s = map.spell_books[player as usize].slot(kind).unwrap();
+        let s = map.tribe_state[player as usize].spells.slot(kind).unwrap();
         s.charges as u32 * s.stats.cost + s.recharge
     }
 
     fn charges(map: &GameMap, player: TribeId, kind: SpellKind) -> u8 {
-        map.spell_books[player as usize].slot(kind).unwrap().charges
+        map.tribe_state[player as usize].spells.slot(kind).unwrap().charges
     }
 
     /// A scratch directory under the OS temp dir, removed on drop (mirrors `pop3_format::install`'s own
@@ -2896,7 +2885,7 @@ mod tests {
         std::fs::write(&dat, blank_level_bytes()).unwrap();
         std::fs::write(dir.0.join("constant.dat"), "P3CONST_SPELL_BLAST = 12345\n").unwrap();
         let map = GameMap::load_original(&dat).unwrap();
-        assert_eq!(map.spell_books[0].slot(SpellKind::Blast).unwrap().stats.cost, 12_345, "overridden by the file");
+        assert_eq!(map.tribe_state[0].spells.slot(SpellKind::Blast).unwrap().stats.cost, 12_345, "overridden by the file");
     }
 
     #[test]
@@ -2906,7 +2895,7 @@ mod tests {
         std::fs::write(&dat, blank_level_bytes()).unwrap();
         let map = GameMap::load_original(&dat).unwrap();
         let default_cost = crate::spell_book::SpellStats::default_for(SpellKind::Blast).cost;
-        assert_eq!(map.spell_books[0].slot(SpellKind::Blast).unwrap().stats.cost, default_cost, "no file: our own default");
+        assert_eq!(map.tribe_state[0].spells.slot(SpellKind::Blast).unwrap().stats.cost, default_cost, "no file: our own default");
     }
 
     #[test]
@@ -3177,7 +3166,7 @@ mod tests {
         map.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::Blast { at } });
         assert_eq!((charges(&map, TribeId::Blue, SpellKind::Blast), charges(&map, TribeId::Red, SpellKind::Blast)), (before - 1, before));
         while charges(&map, TribeId::Blue, SpellKind::Blast) > 0 {
-            map.spell_books[0].cast(SpellKind::Blast);
+            map.tribe_state[0].spells.cast(SpellKind::Blast);
         }
         let effects = map.effects.len();
         map.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::Blast { at } });
@@ -3209,11 +3198,11 @@ mod tests {
     #[test]
     fn a_shamans_death_costs_her_tribe_a_quarter_of_its_bank() {
         let mut map = GameMap::sandbox_walk();
-        let before = map.mana[0].bank;
+        let before = map.tribe_state[0].mana.bank;
         assert!(before > crate::mana::Mana::ZERO, "test setup: something to lose");
         let i = map.unit_index(map.shaman_of(TribeId::Blue).unwrap().id).unwrap();
         map.shaman_died(i);
-        assert_eq!(map.mana[0].bank, before.saturating_sub(crate::mana::Mana(before.0 / 4)), "lost a quarter");
+        assert_eq!(map.tribe_state[0].mana.bank, before.saturating_sub(crate::mana::Mana(before.0 / 4)), "lost a quarter");
     }
 
     #[test]
@@ -3221,11 +3210,11 @@ mod tests {
         let mut map = GameMap::sandbox_walk();
         let id = map.shaman_of(TribeId::Blue).unwrap().id;
         map.damage(id, 1, DamageKind::Lightning, Some(Owner::Tribe(TribeId::Red)));
-        let base = map.mana[0].bank;
+        let base = map.tribe_state[0].mana.bank;
         let i = map.unit_index(id).unwrap();
         map.shaman_died(i);
         let expected = crate::mana::Mana(base.0 * crate::mana::SHAMEN_DEAD_MANA_PCT_GAIN / 100);
-        assert_eq!(map.mana[TribeId::Red.as_usize()].reservoir.held, expected, "the exe's 0 %");
+        assert_eq!(map.tribe_state[TribeId::Red.as_usize()].mana.reservoir.held, expected, "the exe's 0 %");
     }
 
     #[test]
@@ -3236,23 +3225,23 @@ mod tests {
         let mut map = GameMap::sandbox_walk();
         let shaman = map.shaman_of(TribeId::Blue).unwrap();
         let (owner, at) = (shaman.owner.tribe().unwrap().as_usize(), (shaman.x, shaman.z));
-        let before = map.mana[owner].bank;
+        let before = map.tribe_state[owner].mana.bank;
         map.add_effect(crate::lightning::effect(TribeId::Red, at));
         map.tick();
         assert!(map.shaman_of(TribeId::Blue).is_none_or(|s| !s.is_alive()), "test setup: the lightning killed her");
-        assert_eq!(map.mana[owner].bank, before.saturating_sub(crate::mana::Mana(before.0 / 4)), "caught within the same tick the lightning killed her");
+        assert_eq!(map.tribe_state[owner].mana.bank, before.saturating_sub(crate::mana::Mana(before.0 / 4)), "caught within the same tick the lightning killed her");
     }
 
     #[test]
     fn a_living_shaman_or_another_kinds_death_costs_the_tribe_nothing() {
         let mut map = GameMap::sandbox_units();
-        let before = map.mana[0].bank;
+        let before = map.tribe_state[0].mana.bank;
         map.tick();
-        assert_eq!(map.mana[0].bank, before, "nobody died");
+        assert_eq!(map.tribe_state[0].mana.bank, before, "nobody died");
         let brave = map.units.iter().find(|u| u.owner == Owner::Tribe(TribeId::Blue) && u.kind != UnitKind::Shaman).unwrap().id;
         map.damage(brave, u16::MAX, DamageKind::Lightning, None);
         map.tick();
-        assert_eq!(map.mana[0].bank, before, "not the shaman");
+        assert_eq!(map.tribe_state[0].mana.bank, before, "not the shaman");
     }
 
     #[test]
@@ -3308,13 +3297,13 @@ mod tests {
             map.spawn(TribeId::Red, UnitKind::Brave, land);
         }
         map.apply(&Command::PauseSpell { player: TribeId::Blue, kind: SpellKind::Swarm, paused: true });
-        let swarm = map.spell_books[0].slot(SpellKind::Swarm).unwrap().recharge;
+        let swarm = map.tribe_state[0].spells.slot(SpellKind::Swarm).unwrap().recharge;
         let convert = spell_progress(&map, TribeId::Blue, SpellKind::Convert);
         map.run(Ticks::secs(2));
-        assert_eq!(map.spell_books[0].slot(SpellKind::Swarm).unwrap().recharge, swarm, "paused");
+        assert_eq!(map.tribe_state[0].spells.slot(SpellKind::Swarm).unwrap().recharge, swarm, "paused");
         assert!(spell_progress(&map, TribeId::Blue, SpellKind::Convert) > convert, "not paused: still gains mana");
         assert!(charges(&map, TribeId::Red, SpellKind::Swarm) > charges(&map, TribeId::Blue, SpellKind::Swarm), "another player's is not paused");
-        assert!(map.mana[0].received > crate::mana::Mana::ZERO);
+        assert!(map.tribe_state[0].mana.received > crate::mana::Mana::ZERO);
     }
 
     #[test]
@@ -3573,7 +3562,7 @@ mod tests {
     /// The walk sandbox with a small island east of its own, across the water, at cells `x..x + 5`.
     fn with_island_east(x: i32) -> GameMap {
         let mut m = GameMap::sandbox_walk();
-        m.spell_books[0].fill();
+        m.tribe_state[0].spells.fill();
         for px in x..=x + 5 {
             for pz in 61..=67 {
                 m.terrain.set(px, pz, 64);
@@ -3587,7 +3576,7 @@ mod tests {
         let mut m = with_island_east(90);
         let (start, target) = (m.units[0].cell(), (92, 64));
         assert!(!crate::unit::is_sea(&m.terrain, target) && !m.in_cast_range(TribeId::Blue, SpellKind::LandBridge, m.spell_target(&Spell::LandBridge { from: start, to: target }).unwrap()));
-        let charges = |m: &GameMap| m.spell_books[0].slot(SpellKind::LandBridge).unwrap().charges;
+        let charges = |m: &GameMap| m.tribe_state[0].spells.slot(SpellKind::LandBridge).unwrap().charges;
         let before = charges(&m);
         m.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::LandBridge { from: start, to: target } });
         assert!(matches!(m.units[0].action, Action::Walking { .. }), "on her way though the island is out of reach");
@@ -3603,7 +3592,7 @@ mod tests {
     fn too_far_even_from_the_shore_she_goes_there_and_keeps_trying_casting_nothing() {
         let mut m = with_island_east(108);
         let (start, target) = (m.units[0].cell(), (110, 64));
-        let charges = |m: &GameMap| m.spell_books[0].slot(SpellKind::LandBridge).unwrap().charges;
+        let charges = |m: &GameMap| m.tribe_state[0].spells.slot(SpellKind::LandBridge).unwrap().charges;
         let before = charges(&m);
         m.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::LandBridge { from: start, to: target } });
         m.run(Ticks::secs(30));
@@ -3619,7 +3608,7 @@ mod tests {
         let (x, z) = (m.units[0].x, m.units[0].z);
         let range = m.cast_range(TribeId::Blue, SpellKind::Blast).unwrap();
         let at = (x, z.wrapping_add(range as u16 + 6 * 512));
-        let blasts = |m: &GameMap| m.spell_books[0].slot(SpellKind::Blast).unwrap().charges;
+        let blasts = |m: &GameMap| m.tribe_state[0].spells.slot(SpellKind::Blast).unwrap().charges;
         let before = blasts(&m);
         m.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::Blast { at } });
         assert!(matches!(m.units[0].action, Action::Walking { .. }) && m.effects.is_empty() && blasts(&m) == before, "walks first, no charge used");
@@ -3667,7 +3656,7 @@ mod tests {
     #[test]
     fn magical_shield_shields_the_nearest_own_followers_around_the_cast_point_once_it_releases() {
         let mut m = GameMap::sandbox_walk();
-        m.spell_books[0].set(SpellKind::MagicalShield, crate::spell_book::Availability::Unlimited);
+        m.tribe_state[0].spells.set(SpellKind::MagicalShield, crate::spell_book::Availability::Unlimited);
         let shaman = m.units[0].id;
         let at = (m.units[0].x, m.units[0].z);
         let near: Vec<UnitId> = (0..crate::status::SHIELD_NUM_PEOPLE).map(|k| m.spawn(TribeId::Blue, UnitKind::Brave, (at.0.wrapping_add(k as u16 * 20), at.1)).id).collect();
@@ -3686,7 +3675,7 @@ mod tests {
     #[test]
     fn magical_shield_shields_around_where_it_was_aimed_not_around_the_shaman() {
         let mut m = GameMap::sandbox_walk();
-        m.spell_books[0].set(SpellKind::MagicalShield, crate::spell_book::Availability::Unlimited);
+        m.tribe_state[0].spells.set(SpellKind::MagicalShield, crate::spell_book::Availability::Unlimited);
         let shaman_pos = (m.units[0].x, m.units[0].z);
         // Within cast range, but well away from the shaman herself.
         let at = (shaman_pos.0, shaman_pos.1.wrapping_add(4 * 512));
@@ -3701,7 +3690,7 @@ mod tests {
     #[test]
     fn recasting_magical_shield_reaches_fresh_followers_before_refreshing_an_already_shielded_one() {
         let mut m = GameMap::sandbox_walk();
-        m.spell_books[0].set(SpellKind::MagicalShield, crate::spell_book::Availability::Unlimited);
+        m.tribe_state[0].spells.set(SpellKind::MagicalShield, crate::spell_book::Availability::Unlimited);
         let at = (m.units[0].x, m.units[0].z);
         // The closest one already has a shield about to run out; 6 fresh ones stand a little farther, within the
         // same cast's reach.
@@ -3726,7 +3715,7 @@ mod tests {
     #[test]
     fn bloodlust_bloodlusts_the_nearest_own_followers_around_the_cast_point_once_it_releases() {
         let mut m = GameMap::sandbox_walk();
-        m.spell_books[0].set(SpellKind::Bloodlust, crate::spell_book::Availability::Unlimited);
+        m.tribe_state[0].spells.set(SpellKind::Bloodlust, crate::spell_book::Availability::Unlimited);
         let at = (m.units[0].x, m.units[0].z);
         let near: Vec<UnitId> = (0..crate::status::BLOODLUST_NUM_PEOPLE).map(|k| m.spawn(TribeId::Blue, UnitKind::Brave, (at.0.wrapping_add(k as u16 * 20), at.1)).id).collect();
         let far = m.spawn(TribeId::Blue, UnitKind::Brave, (at.0.wrapping_add(4000), at.1)).id;
@@ -3755,7 +3744,7 @@ mod tests {
     #[test]
     fn invisibility_turns_the_nearest_own_followers_invisible_once_the_cast_releases() {
         let mut m = GameMap::sandbox_walk();
-        m.spell_books[0].set(SpellKind::Invisibility, crate::spell_book::Availability::Unlimited);
+        m.tribe_state[0].spells.set(SpellKind::Invisibility, crate::spell_book::Availability::Unlimited);
         let shaman = m.units[0].id;
         let at = (m.units[0].x, m.units[0].z);
         let near: Vec<UnitId> = (0..crate::status::INVIS_NUM_PEOPLE).map(|k| m.spawn(TribeId::Blue, UnitKind::Brave, (at.0.wrapping_add(k as u16 * 20), at.1)).id).collect();
@@ -3827,8 +3816,8 @@ mod tests {
     #[test]
     fn a_flatten_levels_its_disc_after_the_cast_jump() {
         let mut m = GameMap::sandbox_walk();
-        m.spell_books[0].set(SpellKind::Flatten, crate::spell_book::Availability::Known);
-        m.spell_books[0].fill();
+        m.tribe_state[0].spells.set(SpellKind::Flatten, crate::spell_book::Availability::Known);
+        m.tribe_state[0].spells.fill();
         let shaman = m.units[0].cell();
         let at = (shaman.0, shaman.1 - 6);
         let level = m.terrain.get(at.0, at.1);
@@ -3845,7 +3834,7 @@ mod tests {
     #[test]
     fn a_land_bridge_starts_at_the_shaman_unless_the_player_is_a_god() {
         let mut m = GameMap::sandbox_walk();
-        m.spell_books[0].fill();
+        m.tribe_state[0].spells.fill();
         let shaman = ((m.units[0].x as u32 / 512) as i32, (m.units[0].z as u32 / 512) as i32);
         let (aimed_from, to) = ((shaman.0 - 20, shaman.1), (shaman.0, shaman.1 - 6));
         let mut god = m.clone();
@@ -3879,11 +3868,11 @@ mod tests {
     #[test]
     fn a_land_bridge_targets_land_only_and_raises_the_water_on_its_way() {
         let mut m = GameMap::sandbox_walk();
-        m.spell_books[0].fill();
+        m.tribe_state[0].spells.fill();
         let c = MAP_SIZE as i32 / 2;
         let (lake, past_lake) = ((c - 9, c), (c - 14, c));
         assert!(crate::unit::is_sea(&m.terrain, lake) && !crate::unit::is_sea(&m.terrain, past_lake), "the walk sandbox's lake, land west of it");
-        let charges = |m: &GameMap| m.spell_books[0].slot(SpellKind::LandBridge).unwrap().charges;
+        let charges = |m: &GameMap| m.tribe_state[0].spells.slot(SpellKind::LandBridge).unwrap().charges;
         let before = charges(&m);
         assert!(!m.can_cast(TribeId::Blue, &Spell::LandBridge { from: (c, c), to: lake }));
         m.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::LandBridge { from: (c, c), to: lake } });
@@ -4191,7 +4180,7 @@ mod tests {
     #[test]
     fn sandbox_spells_has_its_village_on_its_island_and_every_spell() {
         let m = GameMap::sandbox_spells();
-        assert!(m.spell_books[0].slot(SpellKind::Teleport).is_some_and(|s| s.can_cast()));
+        assert!(m.tribe_state[0].spells.slot(SpellKind::Teleport).is_some_and(|s| s.can_cast()));
         assert!(m.can_cast(TribeId::Blue, &crate::spell::Spell::Armageddon { at: (64 * 512, 64 * 512) }), "the player may end it all");
         assert_eq!(m.buildings.len(), 5);
         for b in &m.buildings {
@@ -4252,7 +4241,7 @@ mod tests {
     #[test]
     fn sandbox_bridge_crosses_the_sea_within_cast_range() {
         let m = GameMap::sandbox_bridge();
-        assert!(m.spell_books[0].slot(SpellKind::LandBridge).is_some_and(|s| s.can_cast()));
+        assert!(m.tribe_state[0].spells.slot(SpellKind::LandBridge).is_some_and(|s| s.can_cast()));
         assert_eq!(m.units.len(), 1, "just the one shaman");
         let shaman = m.shaman_of(TribeId::Blue).unwrap();
         assert!(!m.terrain.is_water(shaman.cell().0, shaman.cell().1), "spawns on dry land");

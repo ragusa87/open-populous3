@@ -130,13 +130,13 @@ shaman, over the supply of its built huts, 3 / 5 / 7 by size, at most 200) [ours
 ### Mana (`hud/mana.rs`) [ours]
 A strip under the population strip, on every tab: a "Mana" label (no original icon identified for it, so text
 stands in the way the population strip's own fallback does), the player's bank amount grouped by thousands, and a
-bar filling with its share of `MAX_MANA` (`GameMap::mana[PLAYER]`, spells.md "Mana": `bank`, `received`, `used` -
+bar filling with its share of `MAX_MANA` (`GameMap::tribe_state[PLAYER].mana`, spells.md "Mana": `bank`, `received`, `used` -
 only `bank` is shown; `received`/`used` are available to add to it later, e.g. as a tooltip, if that turns out to be
 wanted). No blinking at the cap (unlike the population strip): running out of room is a problem a player should
 notice, running out of mana to spend is not.
 
 ### Spells tab (`hud/spells.rs`)
-Draws the player's `game_core::spell_book::SpellBook` from the map (`player_book` = `GameMap::spell_books[PLAYER]`),
+Draws the player's `game_core::spell_book::SpellBook` from the map (`player_book` = `GameMap::tribe_state[PLAYER].spells`),
 no copy of its own. An original level brings its own loadout: the header's spells known and full, its spell
 discoveries as "?" (spells.md). Generated maps get the demo loadout (`SpellBook::demo`, every tile state); the
 sandboxes add Teleport, unlimited (`SpellBook::sandbox`). One tile per `SpellKind`, Hidden ones as empty slots,
@@ -179,7 +179,7 @@ cast goes through a command; the engine uses the charge and recharges the spells
 Next: icons (Kenney game-icons), casting on the terrain, mana from followers, tooltips, Build tab icons
 
 ### Build tab (`hud/build.rs`)
-Draws the player's `game_core::build_book::BuildBook` from the map (`player_builds` = `GameMap::build_books[PLAYER]`:
+Draws the player's `game_core::build_book::BuildBook` from the map (`player_builds` = `GameMap::tribe_state[PLAYER].buildings`:
 the level's own; generated maps and sandboxes: every kind). A 2 x 5 grid as the original's panel (`LAYOUT`): hut,
 drum tower; warrior hut, temple (preachers); spy hut, firewarrior hut; boat hut, airship hut; camp fire, an empty
 cell. A tile is the building's picture (pop3-rev-analysis.md "Build panel building buttons"; `hfx0-0.dat`,

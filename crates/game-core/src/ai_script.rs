@@ -173,7 +173,7 @@ fn blue_shapes(map: &GameMap) -> i32 {
 
 /// `GET_NUM_ONE_OFF_SPELLS`: the one-shot charges of `kind` the tribe holds (ai-scripts.md "Attacks and spells").
 fn one_shots_held(map: &GameMap, tribe: TribeId, kind: SpellKind) -> i32 {
-    match map.spell_books.get(tribe as usize).and_then(|b| b.slot(kind)).map(|s| s.availability) {
+    match map.tribe_state.get(tribe as usize).map(|t| &t.spells).and_then(|b| b.slot(kind)).map(|s| s.availability) {
         Some(Availability::Provided { shots }) => shots as i32,
         _ => 0,
     }
@@ -395,7 +395,7 @@ impl Env for ScriptEnv<'_> {
             "GIVE_MANA_TO_PLAYER" => {
                 if let (Some(Arg::Team(team)), Some(Arg::Field(n))) = (call.args.first(), call.args.get(1)) {
                     let player = team_owner(*team);
-                    if let Some(pool) = self.map.mana.get_mut(player as usize) {
+                    if let Some(pool) = self.map.tribe_state.get_mut(player as usize).map(|t| &mut t.mana) {
                         pool.add(Mana(field_i32(*n).max(0) as u32));
                     }
                 }
@@ -406,7 +406,7 @@ impl Env for ScriptEnv<'_> {
                     && let Some(kind) = spell_kind_from_model(*spell)
                 {
                     let player = team_owner(*team);
-                    if let Some(book) = self.map.spell_books.get_mut(player as usize) {
+                    if let Some(book) = self.map.tribe_state.get_mut(player as usize).map(|t| &mut t.spells) {
                         crate::worship::one_more_shot(book, kind);
                     }
                 }
@@ -417,7 +417,7 @@ impl Env for ScriptEnv<'_> {
                     && let Some(kind) = spell_kind_from_model(*spell)
                 {
                     let player = team_owner(*team);
-                    if let Some(book) = self.map.spell_books.get_mut(player as usize) {
+                    if let Some(book) = self.map.tribe_state.get_mut(player as usize).map(|t| &mut t.spells) {
                         book.set(kind, Availability::Known);
                     }
                 }
@@ -427,11 +427,11 @@ impl Env for ScriptEnv<'_> {
                 if let (Some(Arg::Team(team)), Some(Arg::Field(model))) = (call.args.first(), call.args.get(1)) {
                     let player = team_owner(*team);
                     if let Some(kind) = spell_kind_from_model(*model) {
-                        if let Some(book) = self.map.spell_books.get_mut(player as usize) {
+                        if let Some(book) = self.map.tribe_state.get_mut(player as usize).map(|t| &mut t.spells) {
                             book.set(kind, Availability::Hidden);
                         }
                     } else if let Some(kind) = building_kind_from_model(*model)
-                        && let Some(book) = self.map.build_books.get_mut(player as usize)
+                        && let Some(book) = self.map.tribe_state.get_mut(player as usize).map(|t| &mut t.buildings)
                     {
                         book.set(kind, BuildAvailability::Hidden);
                     }
@@ -1282,11 +1282,11 @@ mod tests {
             map.spawn(TribeId::Red, UnitKind::Brave, (12 * 512, 10 * 512));
         }
         map.tend_ai_scripts();
-        let before = map.spell_books[TribeId::Blue as usize].slot(SpellKind::Blast).unwrap().charges;
+        let before = map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Blast).unwrap().charges;
         for _ in 0..20 {
             map.tick();
         }
-        assert!(map.spell_books[TribeId::Blue as usize].slot(SpellKind::Blast).unwrap().charges < before, "the script's slot reached the shaman's own auto-cast");
+        assert!(map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Blast).unwrap().charges < before, "the script's slot reached the shaman's own auto-cast");
     }
 
     #[test]
@@ -1294,7 +1294,7 @@ mod tests {
         let script = turn_zero_do(Call { id: CommandId::from_name("GIVE_MANA_TO_PLAYER").unwrap(), args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Const(5000))] });
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
-        assert_eq!(map.mana[TribeId::Blue as usize].incoming, crate::mana::Mana(5000));
+        assert_eq!(map.tribe_state[TribeId::Blue as usize].mana.incoming, crate::mana::Mana(5000));
     }
 
     #[test]
@@ -1302,7 +1302,7 @@ mod tests {
         let script = turn_zero_do(Call { id: CommandId::from_name("GIVE_ONE_SHOT").unwrap(), args: vec![Arg::Field(Field::Internal(InternalVar(1186))), Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue))] }); // INT_LIGHTNING
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
-        assert_eq!(map.spell_books[TribeId::Blue as usize].slot(SpellKind::Lightning).unwrap().availability, Availability::Provided { shots: 1 });
+        assert_eq!(map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Lightning).unwrap().availability, Availability::Provided { shots: 1 });
     }
 
     #[test]
@@ -1310,16 +1310,16 @@ mod tests {
         let script = turn_zero_do(Call { id: CommandId::from_name("GIVE_PLAYER_SPELL").unwrap(), args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Internal(InternalVar(1186)))] }); // INT_LIGHTNING
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
-        assert_eq!(map.spell_books[TribeId::Blue as usize].slot(SpellKind::Lightning).unwrap().availability, Availability::Known);
+        assert_eq!(map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Lightning).unwrap().availability, Availability::Known);
     }
 
     #[test]
     fn remove_player_thing_hides_a_known_spell() {
         let script = turn_zero_do(Call { id: CommandId::from_name("REMOVE_PLAYER_THING").unwrap(), args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Internal(InternalVar(1185)))] }); // INT_BLAST, Known by demo()
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
-        assert_eq!(map.spell_books[TribeId::Blue as usize].slot(SpellKind::Blast).unwrap().availability, Availability::Known);
+        assert_eq!(map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Blast).unwrap().availability, Availability::Known);
         map.tend_ai_scripts();
-        assert_eq!(map.spell_books[TribeId::Blue as usize].slot(SpellKind::Blast).unwrap().availability, Availability::Hidden);
+        assert_eq!(map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Blast).unwrap().availability, Availability::Hidden);
     }
 
     #[test]
@@ -1849,7 +1849,7 @@ mod tests {
             args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Internal(InternalVar(1185))), Arg::VarField(pop3_ai_script::field::UserVar(0))],
         };
         assert_eq!(run_query(&mut map, TribeId::Red, query()), 0);
-        map.spell_books[TribeId::Blue as usize].set(SpellKind::Blast, Availability::Provided { shots: 2 });
+        map.tribe_state[TribeId::Blue as usize].spells.set(SpellKind::Blast, Availability::Provided { shots: 2 });
         assert_eq!(run_query(&mut map, TribeId::Red, query()), 2);
     }
 

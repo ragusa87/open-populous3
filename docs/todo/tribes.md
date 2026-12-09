@@ -8,5 +8,3 @@ what you leave undone.
 - [ ] Tribe colour into the engine: it still lives in the client (`sites::tribe_color`, taking `impl Into<Owner>`);
   `procedural::tribe_rgb` and the sprite-recolouring helpers (shapes/frames/original_anim/sheets) still take a
   plain `u8` index. Low value until something feeds them an `Owner`/`TribeId`.
-- [ ] Fold `GameMap::mana`/`spell_books`/`build_books` (separate `[T; TRIBES]` arrays) into a `Tribe` struct
-  alongside `computer`/allies.

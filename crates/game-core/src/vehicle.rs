@@ -1355,7 +1355,7 @@ mod tests {
     fn a_shaman_in_a_balloon_is_flown_into_range_then_casts() {
         let mut map = coast();
         map.sites = vec![crate::site::ReincarnationSite::at_cell(TribeId::Blue, (C - 30, C), 0)];
-        map.spell_books = vec![crate::spell_book::SpellBook::sandbox(); 4];
+        map.tribe_state.iter_mut().for_each(|t| t.spells = crate::spell_book::SpellBook::sandbox());
         let v = map.add_vehicle(Vehicle::new(VehicleKind::Balloon, TribeId::Blue, at((C - 20, C)), Angle::ZERO));
         let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, at((C - 20, C))).id;
         map.unit_mut(shaman).unwrap().aboard = Some(v);
@@ -1405,7 +1405,7 @@ mod tests {
     #[test]
     fn no_land_bridge_from_a_vehicle() {
         let mut map = coast();
-        map.spell_books = vec![crate::spell_book::SpellBook::sandbox(); 4];
+        map.tribe_state.iter_mut().for_each(|t| t.spells = crate::spell_book::SpellBook::sandbox());
         let v = boat(&mut map, (C + 2, C));
         let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, at((C - 2, C))).id;
         let bridge = crate::spell::Spell::LandBridge { from: (C - 2, C), to: (C - 10, C) };

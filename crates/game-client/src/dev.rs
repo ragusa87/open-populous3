@@ -264,7 +264,7 @@ pub fn hypnotism_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -
 pub fn invisibility_demo(map: &mut game_core::map::GameMap) -> bool {
     let Some(at) = map.units.iter().find(|u| u.owner == PLAYER && u.kind == game_core::unit::UnitKind::Shaman).map(|u| (u.x, u.z)) else { return false };
     map.spawn(PLAYER, game_core::unit::UnitKind::Brave, (at.0.wrapping_add(100), at.1));
-    map.spell_books[PLAYER as usize].set(game_core::spell_book::SpellKind::Invisibility, game_core::spell_book::Availability::Unlimited);
+    map.tribe_state[PLAYER as usize].spells.set(game_core::spell_book::SpellKind::Invisibility, game_core::spell_book::Availability::Unlimited);
     map.apply(&Command::Cast { player: PLAYER, spell: game_core::spell::Spell::Invisibility { at } });
     map.run(game_core::time::Ticks::new(20));
     true
@@ -402,7 +402,7 @@ pub fn whirlwind_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -
 pub fn armageddon_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bool {
     let Some((x, z)) = at.split_once(',').and_then(|(x, z)| Some((x.trim().parse::<f32>().ok()?, z.trim().parse::<f32>().ok()?))) else { return false };
     let at = world_units(Vec2::new(x, z));
-    map.spell_books[PLAYER as usize].set(game_core::spell_book::SpellKind::Armageddon, game_core::spell_book::Availability::Provided { shots: 1 });
+    map.tribe_state[PLAYER as usize].spells.set(game_core::spell_book::SpellKind::Armageddon, game_core::spell_book::Availability::Provided { shots: 1 });
     map.apply(&Command::Cast { player: PLAYER, spell: game_core::spell::Spell::Armageddon { at } });
     map.run(game_core::time::Ticks::new(ticks));
     true
@@ -756,7 +756,7 @@ fn screenshot(
         }
         let demo = std::env::var("SHAMAN").unwrap_or_default();
         if demo == "teleport" {
-            map.0.spell_books[PLAYER as usize].set(game_core::spell_book::SpellKind::Teleport, game_core::spell_book::Availability::Unlimited);
+            map.0.tribe_state[PLAYER as usize].spells.set(game_core::spell_book::SpellKind::Teleport, game_core::spell_book::Availability::Unlimited);
         }
         let mut cmds = map.0.shaman_of(PLAYER).map(|u| demo_commands(&demo, u)).unwrap_or_default();
         if let (Some(u), Some(vault), "worship") = (map.0.shaman_of(PLAYER), map.0.buildings.iter().position(|b| b.vault.is_some()), demo.as_str()) {

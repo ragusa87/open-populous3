@@ -237,7 +237,7 @@ fn slot_of(slots: &[SpellSlot], kind: SpellKind) -> Option<usize> {
 
 /// The player's spells on `map` (`GameMap::spell_books`).
 pub fn player_book(map: &GameMap) -> &SpellBook {
-    &map.spell_books[PLAYER as usize]
+    &map.tribe_state[PLAYER as usize].spells
 }
 
 #[derive(Component)]

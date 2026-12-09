@@ -283,7 +283,7 @@ time to train one warrior and its mana, how fast the red bar fills.
 ## Simulation (to build)
 - `Building::id` (stable, given in load order then creation order): units point at it; the view needs it too
   ([buildings backlog](../todo/buildings.md) "Site visuals").
-- Mana per player is done (`game_core::mana::ManaPool` in `GameMap::mana`, spells.md "Mana"); `mana_income(people)`
+- Mana per player is done (`game_core::mana::ManaPool` in `GameMap::tribe_state[owner].mana`, spells.md "Mana"); `mana_income(people)`
   replaces its fixed `INCOME`. Later a tribe model holds it with `human` ([tribes backlog](../todo/tribes.md)).
 - Pure functions with tests: `breed_gain(occupants)`, `breed_threshold(level, population, cap)`,
   `population_band(population, cap)`, `train_cost(kind, specialists, human)`, `train_share(cost, duration)`,

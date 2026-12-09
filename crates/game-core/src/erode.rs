@@ -157,7 +157,7 @@ mod tests {
         use crate::spell_book::{Availability, SpellKind};
 
         let mut map = GameMap::sandbox_walk();
-        map.spell_books[0].set(SpellKind::Erosion, Availability::Unlimited);
+        map.tribe_state[0].spells.set(SpellKind::Erosion, Availability::Unlimited);
         let at = (map.units[0].x, map.units[0].z);
         let cell = (crate::unit::cell_of(at.0), crate::unit::cell_of(at.1));
         map.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::Erode { at: cell } });

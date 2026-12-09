@@ -254,7 +254,7 @@ lights a bare-ground fire instead. Camp fires are not set alight. Still missing 
 ember and settling-ash objects, and one independent fire object rather than flames parented to the structure.
 
 ## Spell book (`game_core::spell_book`)
-Per player (`GameMap::spell_books`, by owner): one `SpellSlot` per `SpellKind` with `Availability` (Hidden / Discoverable / Provided { shots } /
+Per player (`GameMap::tribe_state[owner].spells`, `tribes::TribeState`): one `SpellSlot` per `SpellKind` with `Availability` (Hidden / Discoverable / Provided { shots } /
 Known / Unlimited: cast at will, used by sandbox spells), `charges` (`SpellStats::max_charges`, from `SP_1_OFF_MAX_<X>`, "Original balance"; no cost-banded guess remains)
 and `recharge` mana.
 `charge(mana)` shares mana evenly between the spells taking it (known, not full, not paused: `set_paused`), a
@@ -272,7 +272,7 @@ rewards go to their tribe's book. The one remaining terrain brush, `Raise` (`Spe
 only), uses no book. The view only reads it (ui-and-editor.md).
 
 ## Mana (`game_core::mana`)
-Per player (`GameMap::mana`, by owner): `ManaPool { bank, incoming, received, used, advisor_eta, reservoir }`, amounts as
+Per player (`GameMap::tribe_state[owner].mana`): `ManaPool { bank, incoming, received, used, advisor_eta, reservoir }`, amounts as
 `Mana`. As in the original [exe] (pop3-rev-analysis.md "Mana rules"), two entry points:
 - `add(amount)`: mana gained during the turn (a reward) only goes to `incoming`;
 - `tick(now, income, book, stores)`, once per turn from `GameMap::tick`: `income` (`GameMap::mana_income`,
@@ -354,7 +354,7 @@ becomes `Provided { shots: 1 }` (a single free use, same as Volcano's own `demo(
 `ThisLevel` both become `Known` - there is no cross-level save/progression system yet to make them differ from
 each other, so a discovery's `Known` state today never survives past the level it was found on regardless of
 which of the two it is. Given to every
-player of an original level (`GameMap::spell_books`); generated maps and levels without a header get
+player of an original level (`TribeState::spells`); generated maps and levels without a header get
 `SpellBook::demo` (every tile state), the sandboxes `SpellBook::sandbox` (plus Teleport, unlimited). Armageddon (bit 18) is special: the
 campaign's last spell, discovered in levels 17 and 18 and in the masks from level 19 on, always with Convert (17).
 Many levels also set bits 18, 20 and 21 among leftover bits (levels 1-4, 7, 13, 14, 16, 18-21, 23...); the

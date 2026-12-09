@@ -275,7 +275,7 @@ mod tests {
     #[test]
     fn casting_it_through_the_spell_book_adds_the_controller_effect() {
         let mut map = GameMap::sandbox_walk();
-        map.spell_books[0].set(SpellKind::Swarm, Availability::Unlimited);
+        map.tribe_state[0].spells.set(SpellKind::Swarm, Availability::Unlimited);
         let at = (map.units[0].x, map.units[0].z);
         map.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::Swarm { at } });
         map.run(crate::unit::CAST_RELEASE);

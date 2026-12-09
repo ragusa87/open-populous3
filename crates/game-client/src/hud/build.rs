@@ -176,7 +176,7 @@ pub fn describe_build(slot: &BuildSlot) -> String {
 
 /// The player's buildings on `map` (`GameMap::build_books`).
 pub fn player_builds(map: &GameMap) -> &BuildBook {
-    &map.build_books[crate::units::PLAYER as usize]
+    &map.tribe_state[crate::units::PLAYER as usize].buildings
 }
 
 /// Where the player's things a tile stands for are (built buildings of its kind, camp fires), world units, in id

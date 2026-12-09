@@ -214,23 +214,23 @@ impl GameMap {
         let i = owner.as_usize();
         match reward {
             Reward::Spell(kind) => {
-                if let Some(book) = self.spell_books.get_mut(i) {
+                if let Some(book) = self.tribe_state.get_mut(i).map(|t| &mut t.spells) {
                     book.learn(kind);
                 }
             }
             Reward::Building(kind) => {
-                if let Some(book) = self.build_books.get_mut(i) {
+                if let Some(book) = self.tribe_state.get_mut(i).map(|t| &mut t.buildings) {
                     book.set(kind, BuildAvailability::Available);
                 }
             }
             Reward::OneShot(kind) => {
-                if let Some(book) = self.spell_books.get_mut(i) {
+                if let Some(book) = self.tribe_state.get_mut(i).map(|t| &mut t.spells) {
                     one_more_shot(book, kind);
                 }
             }
             Reward::Mana(n) => {
                 let delay = crate::mana::reservoir_delay(self.multiplayer);
-                if let Some(pool) = self.mana.get_mut(i) {
+                if let Some(pool) = self.tribe_state.get_mut(i).map(|t| &mut t.mana) {
                     pool.give_delayed(Mana(n), delay);
                 }
             }
@@ -306,9 +306,9 @@ mod tests {
         let mut map = GameMap::sandbox_worship();
         map.give(TribeId::Red, Reward::Spell(SpellKind::Volcano));
         map.give(TribeId::Red, Reward::Mana(500));
-        let volcano = |p: usize| map.spell_books[p].slot(SpellKind::Volcano).unwrap().availability;
+        let volcano = |p: usize| map.tribe_state[p].spells.slot(SpellKind::Volcano).unwrap().availability;
         assert_eq!((volcano(0), volcano(1)), (Availability::Provided { shots: 1 }, Availability::Known));
-        assert_eq!((map.mana[0].reservoir.held, map.mana[1].reservoir.held), (Mana::ZERO, Mana(500)), "through the reservoir");
+        assert_eq!((map.tribe_state[0].mana.reservoir.held, map.tribe_state[1].mana.reservoir.held), (Mana::ZERO, Mana(500)), "through the reservoir");
     }
 
     fn sandbox() -> (GameMap, usize, UnitId) {

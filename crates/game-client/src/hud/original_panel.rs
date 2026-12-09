@@ -340,7 +340,7 @@ fn life_bar(map: Res<CurrentMap>, mut q: Query<(&mut Node, &mut BackgroundColor)
 }
 
 fn mana_bar(map: Res<CurrentMap>, mut q: Query<(&mut Node, &mut BackgroundColor), With<ManaFill>>) {
-    let view = super::mana::mana_view(&map.0.mana[PLAYER.as_usize()], PLAYER);
+    let view = super::mana::mana_view(&map.0.tribe_state[PLAYER.as_usize()].mana, PLAYER);
     for (mut node, mut bg) in &mut q {
         node.width = percent(view.share);
         bg.set_if_neq(BackgroundColor(view.fill_color));

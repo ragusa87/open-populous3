@@ -36,7 +36,7 @@ The biggest remaining system, and the one that turns this into a single-player g
 scripts invoke spells, buildings and unit actions through the same orders and coordinators, so an interpreter
 built against incomplete systems means rework. Tribes and level triggers are its direct prerequisites.
 
-- [Tribes](docs/todo/tribes.md): the tribe colour into the engine, the books folded into `Tribe`.
+- [Tribes](docs/todo/tribes.md): the tribe colour into the engine.
 - [Level triggers](docs/todo/triggers.md): the walk-in, timed and death types, level 5's countdown.
 - [Computer players](docs/todo/ai.md): default training preferences, marker guard/patrol groups, shaman orders, the
   drum-tower muster, AI repair, unread script states and commands, flyby timing, the rest of `constant.dat`.

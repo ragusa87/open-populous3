@@ -64,7 +64,7 @@ fn update_strip(
     mut text: Query<&mut Text, With<AmountText>>,
     mut fill: Query<(&mut Node, &mut BackgroundColor), With<Fill>>,
 ) {
-    let view = mana_view(&map.0.mana[PLAYER.as_usize()], PLAYER);
+    let view = mana_view(&map.0.tribe_state[PLAYER.as_usize()].mana, PLAYER);
     for mut t in &mut text {
         if t.0 != view.text {
             t.0.clone_from(&view.text);

@@ -139,6 +139,34 @@ pub struct Tribe {
     pub computer: bool,
 }
 
+/// One tribe slot's own resources, by owner whether it plays or not (`GameMap::tribe_state`): its mana (ticked with
+/// its spells), its spells (an original level's `SpellBook::from_level`, the same for every player; `demo` on
+/// generated maps and levels without a header, `sandbox` in the sandboxes) and its buildings (`BuildBook::from_level`,
+/// all available elsewhere).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TribeState {
+    pub mana: crate::mana::ManaPool,
+    pub spells: crate::spell_book::SpellBook,
+    pub buildings: crate::build_book::BuildBook,
+}
+
+impl TribeState {
+    /// No mana yet, with `spells` and `buildings`.
+    pub fn new(spells: crate::spell_book::SpellBook, buildings: crate::build_book::BuildBook) -> Self {
+        TribeState { mana: crate::mana::ManaPool::default(), spells, buildings }
+    }
+
+    /// Our own maps' default: `SpellBook::demo`, every building available.
+    pub fn demo() -> Self {
+        Self::new(crate::spell_book::SpellBook::demo(), crate::build_book::BuildBook::all(crate::build_book::BuildAvailability::Available))
+    }
+
+    /// The default's buildings with `spells`.
+    pub fn with_spells(spells: crate::spell_book::SpellBook) -> Self {
+        TribeState { spells, ..Self::demo() }
+    }
+}
+
 /// The tribes actually in this match (by owner) and their starting alliances.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Tribes {

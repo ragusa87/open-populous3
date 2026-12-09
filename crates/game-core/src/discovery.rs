@@ -85,13 +85,13 @@ mod tests {
     }
 
     fn knows(map: &GameMap, kind: SpellKind) -> bool {
-        map.spell_books[1].slots.iter().any(|s| s.kind == kind && s.availability == crate::spell_book::Availability::Known)
+        map.tribe_state[1].spells.slots.iter().any(|s| s.kind == kind && s.availability == crate::spell_book::Availability::Known)
     }
 
     #[test]
     fn a_human_tribes_spell_lands_once_its_cinematic_arrives() {
         let mut map = map(false);
-        map.spell_books[1].set(SpellKind::Swarm, crate::spell_book::Availability::Discoverable);
+        map.tribe_state[1].spells.set(SpellKind::Swarm, crate::spell_book::Availability::Discoverable);
         let _ = map.discover(TribeId::Red, Reward::Spell(SpellKind::Swarm), (100, 100));
         let lands = map.discoveries[0].lands();
         assert_eq!(lands.since(map.now), (HIDE + SPELL_FLIGHT).get() as i32);
@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn a_computer_tribe_and_mana_get_theirs_at_once() {
         let mut map = map(true);
-        map.spell_books[1].set(SpellKind::Swarm, crate::spell_book::Availability::Discoverable);
+        map.tribe_state[1].spells.set(SpellKind::Swarm, crate::spell_book::Availability::Discoverable);
         let _ = map.discover(TribeId::Red, Reward::Spell(SpellKind::Swarm), (0, 0));
         assert!(knows(&map, SpellKind::Swarm) && map.discoveries.is_empty());
         let mut map = self::map(false);

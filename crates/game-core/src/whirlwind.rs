@@ -662,7 +662,7 @@ mod tests {
         let mut map = GameMap::sandbox_spells();
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(3 * CELL), s.z);
-        map.spell_books[0].set(crate::spell_book::SpellKind::Whirlwind, crate::spell_book::Availability::Unlimited);
+        map.tribe_state[0].spells.set(crate::spell_book::SpellKind::Whirlwind, crate::spell_book::Availability::Unlimited);
         map.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::Whirlwind { at } });
         map.run(Ticks::new(30));
         assert!(map.effects.iter().any(|(_, e)| matches!(e.kind, EffectKind::Whirlwind(_)) && (e.x, e.z) == at));

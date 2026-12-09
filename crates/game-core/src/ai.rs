@@ -492,7 +492,7 @@ impl GameMap {
             if (enemies.len() as i32) < e.min_people.max(1) {
                 continue;
             }
-            if !self.spell_books.get(owner as usize).is_some_and(|b| b.slot(e.spell).is_some_and(|s| s.can_cast())) {
+            if !self.tribe_state.get(owner as usize).map(|t| &t.spells).is_some_and(|b| b.slot(e.spell).is_some_and(|s| s.can_cast())) {
                 continue;
             }
             // The nearest one in range, guaranteeing the cast point stays within range too (a centroid
@@ -952,11 +952,11 @@ mod tests {
             map.spawn(TribeId::Red, UnitKind::Brave, ((34 * 512) as u16, (32 * 512 + i * 100) as u16));
         }
         map.ai_set_spell_entry(TribeId::Blue, 0, crate::spell_book::SpellKind::Blast, 1, 2, true);
-        let before = map.spell_books[TribeId::Blue as usize].slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
+        let before = map.tribe_state[TribeId::Blue as usize].spells.slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
         for _ in 0..20 {
             map.tick();
         }
-        let after = map.spell_books[TribeId::Blue as usize].slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
+        let after = map.tribe_state[TribeId::Blue as usize].spells.slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
         assert!(after < before, "the shaman cast at the enemy concentration");
     }
 
@@ -968,11 +968,11 @@ mod tests {
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         map.spawn(TribeId::Red, UnitKind::Brave, (34 * 512, 32 * 512));
         map.ai_set_spell_entry(TribeId::Blue, 0, crate::spell_book::SpellKind::Blast, 1, 2, true);
-        let before = map.spell_books[TribeId::Blue as usize].slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
+        let before = map.tribe_state[TribeId::Blue as usize].spells.slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
         for _ in 0..20 {
             map.tick();
         }
-        let after = map.spell_books[TribeId::Blue as usize].slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
+        let after = map.tribe_state[TribeId::Blue as usize].spells.slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
         assert_eq!(after, before, "only one enemy in range, min_people 2: no cast");
     }
 
