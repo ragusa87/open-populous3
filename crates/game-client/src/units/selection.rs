@@ -453,7 +453,7 @@ pub fn hovered_site(map: &game_core::map::GameMap, hovered: Option<crate::hover:
 /// "no halo" comment): falls through to `None`, the ground under the cursor instead.
 pub fn hovered_aim_point(map: &game_core::map::GameMap, hovered: Option<crate::hover::HoverTarget>) -> Option<(u16, u16)> {
     match hovered? {
-        crate::hover::HoverTarget::Unit(i) => map.units.get(i).map(|u| (u.x, u.z)),
+        crate::hover::HoverTarget::Unit(id) => map.unit(id).map(|u| (u.x, u.z)),
         crate::hover::HoverTarget::Vehicle(id) => map.vehicle(id).map(|v| (v.x, v.z)),
         crate::hover::HoverTarget::Wood(i) => map.wood.get(i).map(|w| (w.x, w.z)),
         crate::hover::HoverTarget::Tree(i) => map.trees.get(i).map(|t| (t.x, t.z)),
@@ -491,7 +491,7 @@ pub fn patrol_click(map: &game_core::map::GameMap, selected: &[UnitId], session:
     let first = session.0.as_ref() != Some(&units);
     session.0 = Some(units.clone());
     let target = match hovered {
-        Some(crate::hover::HoverTarget::Unit(i)) => map.units.get(i).map(|u| Target::Unit(u.id)),
+        Some(crate::hover::HoverTarget::Unit(id)) => map.unit(id).map(|u| Target::Unit(u.id)),
         _ => None,
     };
     match (target, at) {
@@ -507,7 +507,7 @@ pub fn patrol_click(map: &game_core::map::GameMap, selected: &[UnitId], session:
 /// those that may attack it go for it. None when none may, or when nothing of an enemy is under the cursor.
 pub fn attack_click(map: &game_core::map::GameMap, selected: &[UnitId], hovered: Option<crate::hover::HoverTarget>) -> Option<Vec<Command>> {
     let target = match hovered? {
-        crate::hover::HoverTarget::Unit(i) => Target::Unit(map.units.get(i)?.id),
+        crate::hover::HoverTarget::Unit(id) => Target::Unit(map.unit(id)?.id),
         crate::hover::HoverTarget::Building(i) => Target::Building(map.buildings.get(i)?.id),
         _ => return None,
     };
@@ -648,14 +648,14 @@ mod tests {
         let (brave, warrior) = (mine(UnitKind::Brave), mine(UnitKind::Warrior));
         let enemy = map.units.iter().position(|u| u.owner != PLAYER && u.kind == UnitKind::Brave).unwrap();
         let target = Target::Unit(map.units[enemy].id);
-        let orders = attack_click(&map, &[brave, warrior], Some(HoverTarget::Unit(enemy))).unwrap();
+        let on_enemy = Some(HoverTarget::Unit(map.units[enemy].id));
+        let orders = attack_click(&map, &[brave, warrior], on_enemy).unwrap();
         assert_eq!(orders, [brave, warrior].map(|unit| Command::OrderUnit { player: PLAYER, unit, order: Order::Attack { target } }));
-        let own = map.units.iter().position(|u| u.id == brave).unwrap();
-        assert_eq!(attack_click(&map, &[warrior], Some(HoverTarget::Unit(own))), None, "not its own");
-        assert_eq!(attack_click(&map, &[], Some(HoverTarget::Unit(enemy))), None);
+        assert_eq!(attack_click(&map, &[warrior], Some(HoverTarget::Unit(brave))), None, "not its own");
+        assert_eq!(attack_click(&map, &[], on_enemy), None);
         map.units[enemy].kind = UnitKind::Wildman;
         assert_eq!(
-            attack_click(&map, &[brave], Some(HoverTarget::Unit(enemy))),
+            attack_click(&map, &[brave], on_enemy),
             Some(vec![Command::OrderUnit { player: PLAYER, unit: brave, order: Order::Attack { target } }]),
             "a direct click may attack a wildman, only the automatic scan excludes it (attack.rs)"
         );
@@ -702,8 +702,8 @@ mod tests {
         use game_core::unit::UnitKind;
         let map = game_core::map::GameMap::sandbox_units();
         let brave = map.units.iter().find(|u| u.owner == PLAYER && u.kind == UnitKind::Brave).unwrap().id;
-        let enemy = map.units.iter().position(|u| u.owner != PLAYER).unwrap();
-        let target = Target::Unit(map.units[enemy].id);
+        let enemy = map.units.iter().find(|u| u.owner != PLAYER).unwrap().id;
+        let target = Target::Unit(enemy);
         let mut session = PatrolSession::default();
         let commands = patrol_click(&map, &[brave], &mut session, Some(HoverTarget::Unit(enemy)), Some((1, 2)));
         assert_eq!(commands, [Command::SetPatrolTarget { player: PLAYER, units: vec![brave], target }], "a unit under the cursor wins over the ground");
@@ -806,13 +806,13 @@ mod tests {
         let mut map = game_core::map::GameMap::sandbox_units();
         map.wood.push(game_core::wood::WoodPiece::new(7000, 8000));
         let unit = &map.units[0];
-        assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Unit(0))), Some((unit.x, unit.z)));
+        assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Unit(unit.id))), Some((unit.x, unit.z)));
         let tree = &map.trees[0];
         assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Tree(0))), Some((tree.x, tree.z)));
         assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Wood(0))), Some((7000, 8000)));
         let &(vehicle, ref v) = map.vehicles.entries().next().unwrap();
         assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Vehicle(vehicle))), Some((v.x, v.z)));
-        assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Unit(9999))), None, "gone: no fallback point of its own");
+        assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Unit(game_core::id::Id::from_raw(9999)))), None, "gone: no fallback point of its own");
         assert_eq!(hovered_aim_point(&map, None), None);
     }
 

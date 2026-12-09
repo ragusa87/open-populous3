@@ -34,8 +34,8 @@ pub fn disguise_orders(map: &GameMap, player: TribeId, selected: &[UnitId], trib
 
 /// The spy under the cursor that a click would unmask: another tribe's, settled in the player's own look.
 pub fn hinted_spy(map: &GameMap, hovered: Option<HoverTarget>, player: TribeId) -> Option<UnitId> {
-    let Some(HoverTarget::Unit(i)) = hovered else { return None };
-    map.units.get(i).filter(|u| u.fools(player) && u.is_alive()).map(|u| u.id)
+    let Some(HoverTarget::Unit(id)) = hovered else { return None };
+    map.unit(id).filter(|u| u.fools(player) && u.is_alive()).map(|u| u.id)
 }
 
 /// A click over a hinted spy that gave no attack order: it is unmasked all the same.
@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn only_a_settled_enemy_disguise_gets_the_hint_and_a_click_reveals_it() {
         let (mut map, own, enemy) = map();
-        let hover = Some(HoverTarget::Unit(enemy));
+        let hover = Some(HoverTarget::Unit(map.units[enemy].id));
         assert_eq!(hinted_spy(&map, hover, TribeId::Blue), None, "undisguised");
         map.units[enemy].disguise_as(TribeId::Blue, game_core::disguise::DISGUISE_DELAY);
         assert_eq!(hinted_spy(&map, hover, TribeId::Blue), None, "still settling: an enemy for all to see");
@@ -85,11 +85,11 @@ mod tests {
         assert_eq!(reveal_click(&map, hover, TribeId::Blue), Some(Command::RevealSpy { player: TribeId::Blue, unit: id }));
         let own = map.units.iter().position(|u| u.id == own).unwrap();
         map.units[own].disguise_as(TribeId::Red, Ticks::ZERO);
-        assert_eq!(hinted_spy(&map, Some(HoverTarget::Unit(own)), TribeId::Blue), None, "its own");
+        assert_eq!(hinted_spy(&map, Some(HoverTarget::Unit(map.units[own].id)), TribeId::Blue), None, "its own");
         map.units[enemy].disguise_as(TribeId::Yellow, Ticks::ZERO);
         assert_eq!(hinted_spy(&map, hover, TribeId::Blue), None, "passing as a third tribe");
         let brave = map.units.iter().position(|u| u.owner == TribeId::Red && u.kind == UnitKind::Brave).unwrap();
-        assert_eq!(hinted_spy(&map, Some(HoverTarget::Unit(brave)), TribeId::Blue), None);
+        assert_eq!(hinted_spy(&map, Some(HoverTarget::Unit(map.units[brave].id)), TribeId::Blue), None);
     }
 
     #[test]

@@ -23,6 +23,7 @@ use crate::ui_button::Interaction;
 use bevy::render::render_resource::{AsBindGroup, Face, RenderPipelineDescriptor, SpecializedMeshPipelineError};
 use bevy::shader::ShaderRef;
 use game_core::building::Stage;
+use game_core::unit::UnitId;
 use game_core::effect::{Effect, EffectKind};
 use game_core::id::Id;
 use game_core::map::GameMap;
@@ -46,7 +47,7 @@ type ModelViews<'w, 's> = Query<'w, 's, (Entity, Option<&'static TreeView>, Opti
 /// The thing under the mouse that gets a halo, by its index in its `GameMap` list (a vehicle by its id).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HoverTarget {
-    Unit(usize),
+    Unit(UnitId),
     Vehicle(game_core::vehicle::VehicleId),
     Wood(usize),
     Tree(usize),
@@ -169,7 +170,7 @@ impl Plugin for HoverPlugin {
 /// What gets the halo (or, for a swamp, just a tooltip) when the cursor is on each of these: a unit first, then
 /// a vehicle, a wood pile, a tree, a totem, a building, a swamp last (it is never in the way of anything else).
 #[allow(clippy::too_many_arguments)]
-pub fn pick(unit: Option<usize>, vehicle: Option<game_core::vehicle::VehicleId>, wood: Option<usize>, tree: Option<usize>, totem: Option<usize>, building: Option<usize>, swamp: Option<Id<Effect>>) -> Option<HoverTarget> {
+pub fn pick(unit: Option<UnitId>, vehicle: Option<game_core::vehicle::VehicleId>, wood: Option<usize>, tree: Option<usize>, totem: Option<usize>, building: Option<usize>, swamp: Option<Id<Effect>>) -> Option<HoverTarget> {
     unit.map(HoverTarget::Unit)
         .or(vehicle.map(HoverTarget::Vehicle))
         .or(wood.map(HoverTarget::Wood))
@@ -234,13 +235,13 @@ pub fn building_at(map: &GameMap, at: (u16, u16), hoverable: impl Fn(usize) -> b
     map.buildings.iter().enumerate().position(|(i, b)| b.covers(at, BUILDING_MARGIN) && hoverable(i))
 }
 
-/// Dev: `HOVER=unit:3` (or `wood`, `tree`, `totem`, `building` and an index in its `GameMap` list, or `vehicle`
-/// and its id) puts the halo there instead of under the mouse, for screenshots.
+/// Dev: `HOVER=unit:3` (a unit's id; or `wood`, `tree`, `totem`, `building` and an index in its `GameMap` list, or
+/// `vehicle` and its id) puts the halo there instead of under the mouse, for screenshots.
 pub fn parse_target(v: &str) -> Option<HoverTarget> {
     let (kind, index) = v.split_once(':')?;
     let i = index.trim().parse().ok()?;
     Some(match kind.trim() {
-        "unit" => HoverTarget::Unit(i),
+        "unit" => HoverTarget::Unit(Id::from_raw(i as u32)),
         "wood" => HoverTarget::Wood(i),
         "tree" => HoverTarget::Tree(i),
         "building" => HoverTarget::Building(i),
@@ -294,7 +295,7 @@ fn detect(
                 Some(OnScreen::new(u, feet, head))
             })
             .collect();
-        let unit = unit_at(c, &people).and_then(|p| map.0.units.iter().position(|u| u.id == p.id()));
+        let unit = unit_at(c, &people).map(|p| p.id());
         let ground = cam.0.viewport_to_world(cam.1, c).ok().and_then(|r| pick_ground(&map.0.terrain, rig.focus, &params.0, r.origin, *r.direction)).map(world_units);
         let wood = ground.and_then(|at| wood_index(&map.0, at)).filter(|&i| woods.iter().any(|w| w.0 == i));
         // Plans have no view to outline but are hovered for their tooltip.
@@ -358,7 +359,7 @@ enum Halo {
 #[allow(clippy::too_many_arguments)]
 fn draw_halo(
     mut commands: Commands,
-    hovered: Res<Hovered>,
+    (hovered, map): (Res<Hovered>, Res<CurrentMap>),
     mut cache: ResMut<OutlineCache>,
     mut meshes: ResMut<Assets<Mesh>>,
     (mut sprite_mats, mut unit_mats): (ResMut<Assets<SpriteOutline>>, ResMut<Assets<UnitSpriteMaterial>>),
@@ -375,7 +376,7 @@ fn draw_halo(
     mut parts: Query<(Entity, &ChildOf, &mut Mesh3d, Option<&mut MeshMaterial3d<SpriteOutline>>, Option<&mut MeshMaterial3d<UnitSpriteMaterial>>), With<OutlinePart>>,
 ) {
     let sprite = match hovered.0 {
-        Some(HoverTarget::Unit(i)) => unit_sprites.iter().find(|(_, s)| s.0 == i).map(|(e, _)| e),
+        Some(HoverTarget::Unit(id)) => map.0.unit_index(id).and_then(|i| unit_sprites.iter().find(|(_, s)| s.0 == i)).map(|(e, _)| e),
         Some(HoverTarget::Wood(i)) => wood_views.iter().find(|(v, _)| v.0 == i).and_then(|(_, c)| c.iter().find(|&e| wood_bodies.contains(e))),
         _ => None,
     };
@@ -547,7 +548,7 @@ mod tests {
     fn a_unit_wins_over_wood_trees_buildings_and_a_swamp_last_of_all() {
         let boat = Some(game_core::id::Id::from_raw(9));
         let swamp = Some(game_core::id::Id::from_raw(4));
-        assert_eq!(pick(Some(3), boat, Some(1), Some(2), Some(5), Some(0), swamp), Some(HoverTarget::Unit(3)));
+        assert_eq!(pick(Some(Id::from_raw(3)), boat, Some(1), Some(2), Some(5), Some(0), swamp), Some(HoverTarget::Unit(Id::from_raw(3))));
         assert_eq!(pick(None, boat, Some(1), Some(2), Some(5), Some(0), swamp), Some(HoverTarget::Vehicle(game_core::id::Id::from_raw(9))));
         assert_eq!(pick(None, None, Some(1), Some(2), Some(5), Some(0), swamp), Some(HoverTarget::Wood(1)));
         assert_eq!(pick(None, None, None, Some(2), Some(5), Some(0), swamp), Some(HoverTarget::Tree(2)));

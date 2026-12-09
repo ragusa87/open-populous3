@@ -927,7 +927,7 @@ fn animate_views(
         let index = view.as_ref().map(|(v, ..)| v.0);
         let unit = index.and_then(|i| units.get(i));
         let health_on_hover = view.is_some_and(|(.., h)| h.health);
-        let under_mouse = health_on_hover && index.is_some_and(|i| hovered.0 == Some(crate::hover::HoverTarget::Unit(i)));
+        let under_mouse = health_on_hover && unit.is_some_and(|u| hovered.0 == Some(crate::hover::HoverTarget::Unit(u.id)));
         let shown = bars_on && unit.is_some_and(|u| u.is_alive() && (selection.contains(u.id) || under_mouse));
         *vis = if shown { Visibility::Inherited } else { Visibility::Hidden };
     }

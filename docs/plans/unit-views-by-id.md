@@ -1,6 +1,6 @@
 # Unit views keyed by id
 
-**Status (2026-12-09):** step 1 done (the glide by id). Next: step 2 (hover by id).
+**Status (2026-12-09):** steps 1-2 done (the glide and hover by id). Next: step 3 (unit views synced by id).
 
 Scratch (AGENTS.md "Plans"). Task: docs/todo/tick.md "World views" (units, building views and the unit glide still
 keyed by index). Background: architecture.md "Client: world visuals" (views keyed by stable id, `views::plan`).
@@ -9,8 +9,8 @@ keyed by index). Background: architecture.md "Client: world visuals" (views keye
 - `units::respawn_views` and `shadow::respawn_shadows` despawn and rebuild every unit view and shadow whenever
   `CurrentMap` changes (any levelled cell) or the unit count changes (a death shifts every index). Each view carries
   its list position: `UnitView(usize)`, `UnitSprite(usize)`, `HealthFill { unit: usize }`, `UnitShadow(usize)`.
-- `hover::HoverTarget::Unit(usize)` is a position too: read by `selection.rs` (aim point, attack/patrol clicks),
-  `spy.rs`, `hover.rs` (outline sprite lookup) and the health bar's hover check.
+- The halo's sprite lookup (`hover::draw_halo`) still goes from the hovered id to an index (`unit_index`) for
+  `UnitSprite`: drop that in step 3.
 - `buildings::BuildingView(usize)`, read by `burning_buildings.rs` and `sites.rs`, same pattern.
 - `map.units` is sorted by id (`GameMap::unit_index` binary-searches it), so id lookups are cheap and a sorted
   zip with another id-sorted list is possible.
@@ -20,7 +20,7 @@ keyed by index). Background: architecture.md "Client: world visuals" (views keye
    `lift(&Unit, ..)`, `held_lift(&Unit, ..)` look the unit up by id (no index argument, no `same`). Callers in
    `units/mod.rs`, `shadow.rs`, `dust.rs`, `player_shaman_cell` lose their index. Tests: a unit removed before
    another still glides from its own previous spot; a new unit is drawn where it is.
-2. **Hover by id.** `HoverTarget::Unit(UnitId)`; readers use `map.unit(id)`. Tests in `selection.rs`/`spy.rs` move
+2. [x] **Hover by id.** `HoverTarget::Unit(UnitId)`; readers use `map.unit(id)`. Tests in `selection.rs`/`spy.rs` move
    from indices to ids (`hovered_aim_point` on a gone id stays None).
 3. **Unit views by id, synced not respawned.** `UnitView(UnitId)`, `UnitSprite(UnitId)`, `HealthFill { unit:
    UnitId }` plus a `views::ViewOf` on the root; `respawn_views` becomes a sync through `views::plan`: spawn the new
