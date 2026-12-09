@@ -228,8 +228,8 @@ fn draw_ring(
     mut parts: Query<(Entity, Option<&Mesh3d>, &mut Visibility), With<RingPart>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let shaman = map.0.units.iter().position(|u| u.owner == PLAYER && u.kind == UnitKind::Shaman);
-    let centre = shaman.and_then(|i| views.iter().find(|(v, _)| v.0 == i)).map(|(_, g)| g.at);
+    let shaman = map.0.units.iter().find(|u| u.owner == PLAYER && u.kind == UnitKind::Shaman).map(|u| u.id);
+    let centre = shaman.and_then(|id| views.iter().find(|(v, _)| v.0 == id)).map(|(_, g)| g.at);
     let shown = ring.envelope.0 > 0.0 || ring.burst.0 > 0.0;
     let (Some(centre), true) = (centre, shown) else {
         parts.iter_mut().for_each(|(_, _, mut v)| *v = Visibility::Hidden);

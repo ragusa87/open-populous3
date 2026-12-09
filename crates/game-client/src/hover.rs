@@ -289,7 +289,7 @@ fn detect(
             .iter()
             .filter(|(_, _, vis)| **vis != Visibility::Hidden)
             .filter_map(|(v, gt, _)| {
-                let u = map.0.units.get(v.0).filter(|u| u.is_alive() && !selection.contains(u.id) && !crate::units::hidden_inside(&map.0, u))?.pickable()?;
+                let u = map.0.unit(v.0).filter(|u| u.is_alive() && !selection.contains(u.id) && !crate::units::hidden_inside(&map.0, u))?.pickable()?;
                 let feet = cam.0.world_to_viewport(cam.1, gt.translation()).ok()?;
                 let head = cam.0.world_to_viewport(cam.1, gt.translation() + gt.up() * UNIT_HEIGHT).ok()?;
                 Some(OnScreen::new(u, feet, head))
@@ -359,7 +359,7 @@ enum Halo {
 #[allow(clippy::too_many_arguments)]
 fn draw_halo(
     mut commands: Commands,
-    (hovered, map): (Res<Hovered>, Res<CurrentMap>),
+    hovered: Res<Hovered>,
     mut cache: ResMut<OutlineCache>,
     mut meshes: ResMut<Assets<Mesh>>,
     (mut sprite_mats, mut unit_mats): (ResMut<Assets<SpriteOutline>>, ResMut<Assets<UnitSpriteMaterial>>),
@@ -376,7 +376,7 @@ fn draw_halo(
     mut parts: Query<(Entity, &ChildOf, &mut Mesh3d, Option<&mut MeshMaterial3d<SpriteOutline>>, Option<&mut MeshMaterial3d<UnitSpriteMaterial>>), With<OutlinePart>>,
 ) {
     let sprite = match hovered.0 {
-        Some(HoverTarget::Unit(id)) => map.0.unit_index(id).and_then(|i| unit_sprites.iter().find(|(_, s)| s.0 == i)).map(|(e, _)| e),
+        Some(HoverTarget::Unit(id)) => unit_sprites.iter().find(|(_, s)| s.0 == id).map(|(e, _)| e),
         Some(HoverTarget::Wood(i)) => wood_views.iter().find(|(v, _)| v.0 == i).and_then(|(_, c)| c.iter().find(|&e| wood_bodies.contains(e))),
         _ => None,
     };

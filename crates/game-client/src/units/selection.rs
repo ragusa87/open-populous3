@@ -253,7 +253,7 @@ pub fn on_screen(
         .iter()
         .filter(|(_, _, vis)| **vis != Visibility::Hidden)
         .filter_map(|(view, gt, _)| {
-            let u = map.units.get(view.0).filter(|u| !super::hidden_inside(map, u)).and_then(selectable)?;
+            let u = map.unit(view.0).filter(|u| !super::hidden_inside(map, u)).and_then(selectable)?;
             let feet = cam.0.world_to_viewport(cam.1, gt.translation()).ok()?;
             let head = cam.0.world_to_viewport(cam.1, gt.translation() + gt.up() * UNIT_HEIGHT).ok()?;
             Some(OnScreen::new(u, feet, head))

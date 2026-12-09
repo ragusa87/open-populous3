@@ -255,7 +255,7 @@ fn animate_markers(
     let Some(art) = art else { return };
     let n = now.tick.to_wire();
     for (view, children) in &views {
-        let Some(u) = map.0.units.get(view.0) else { continue };
+        let Some(u) = map.0.unit(view.0) else { continue };
         let seen = !hidden_inside(&map.0, u);
         let height = children.iter().find_map(|c| bodies.get(c).ok()).map_or(0.0, |b| b.0);
         for child in children.iter() {

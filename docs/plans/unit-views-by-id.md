@@ -1,16 +1,14 @@
 # Unit views keyed by id
 
-**Status (2026-12-09):** steps 1-2 done (the glide and hover by id). Next: step 3 (unit views synced by id).
+**Status (2026-12-09):** steps 1-3 done (glide, hover and unit views by id). Next: step 4 (shadows).
 
 Scratch (AGENTS.md "Plans"). Task: docs/todo/tick.md "World views" (units, building views and the unit glide still
 keyed by index). Background: architecture.md "Client: world visuals" (views keyed by stable id, `views::plan`).
 
 ## Today
-- `units::respawn_views` and `shadow::respawn_shadows` despawn and rebuild every unit view and shadow whenever
-  `CurrentMap` changes (any levelled cell) or the unit count changes (a death shifts every index). Each view carries
-  its list position: `UnitView(usize)`, `UnitSprite(usize)`, `HealthFill { unit: usize }`, `UnitShadow(usize)`.
-- The halo's sprite lookup (`hover::draw_halo`) still goes from the hovered id to an index (`unit_index`) for
-  `UnitSprite`: drop that in step 3.
+- `shadow::respawn_shadows` despawns and rebuilds every shadow whenever `CurrentMap` changes (any levelled cell) or
+  the unit count changes (a death shifts every index): `UnitShadow(usize)`. Unit views do it by id now
+  (`units::sync_unit_views`), the pattern to copy.
 - `buildings::BuildingView(usize)`, read by `burning_buildings.rs` and `sites.rs`, same pattern.
 - `map.units` is sorted by id (`GameMap::unit_index` binary-searches it), so id lookups are cheap and a sorted
   zip with another id-sorted list is possible.
@@ -22,7 +20,7 @@ keyed by index). Background: architecture.md "Client: world visuals" (views keye
    another still glides from its own previous spot; a new unit is drawn where it is.
 2. [x] **Hover by id.** `HoverTarget::Unit(UnitId)`; readers use `map.unit(id)`. Tests in `selection.rs`/`spy.rs` move
    from indices to ids (`hovered_aim_point` on a gone id stays None).
-3. **Unit views by id, synced not respawned.** `UnitView(UnitId)`, `UnitSprite(UnitId)`, `HealthFill { unit:
+3. [x] **Unit views by id, synced not respawned.** `UnitView(UnitId)`, `UnitSprite(UnitId)`, `HealthFill { unit:
    UnitId }` plus a `views::ViewOf` on the root; `respawn_views` becomes a sync through `views::plan`: spawn the new
    ids, despawn the gone ones (and every view on a new game, `SimClock::game`), keep the rest. No more rebuild on
    `map.is_changed()`. Audit what is decided at spawn from the unit, now kept for its whole life:
@@ -40,6 +38,6 @@ hover outlines; the sync is what matters), dust as a `WorldView` (its own tick.m
 - architecture.md "Client: world visuals": drop "older visuals still index their models by position (units,
   building views ...)".
 - tick.md "World views": remove the units/buildings/glide part (totem smoke and dust stay).
-- performance.md backlog "Whole-world respawn": unit views, shadows and building views no longer rebuild on terrain
+- performance.md backlog "Whole-world respawn": shadows and building views (unit views done) no longer rebuild on terrain
   changes; narrow the item to what is left (trees, sites, totems).
 - Delete this plan.

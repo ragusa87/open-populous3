@@ -334,7 +334,7 @@ impl Plugin for UnitsPlugin {
                 (
                     (selection::select_and_order.in_set(UnitInput), look_at_shaman).run_if(not(crate::input_lock::input_locked)),
                     run_ticks.in_set(SimStep),
-                    respawn_views,
+                    sync_unit_views,
                     animate_views.in_set(UnitViews),
                 )
                     .chain()
@@ -694,13 +694,14 @@ fn look_at_shaman(keys: crate::keymap::Shortcuts, mut rig: ResMut<CameraRig>, ma
     }
 }
 
+/// A unit's view, by the unit's id; it lives as long as the unit is on the map (`sync_unit_views`).
 #[derive(Component)]
-pub struct UnitView(pub usize);
+pub struct UnitView(pub UnitId);
 #[derive(Component)]
-pub struct UnitSprite(pub usize);
+pub struct UnitSprite(pub UnitId);
 #[derive(Component)]
 struct HealthFill {
-    unit: usize,
+    unit: UnitId,
     /// The fraction last written to the material: skips `mats.get_mut` (which re-prepares the material for the
     /// GPU every time, whatever the docs/specs/performance.md "Health bars" perf note) on every other tick, when health hasn't
     /// changed.
@@ -709,33 +710,53 @@ struct HealthFill {
 #[derive(Component)]
 struct HealthBar;
 
-fn respawn_views(
+/// The health bar's shared back material and meshes.
+struct BarAssets {
+    back: Handle<StandardMaterial>,
+    bar: Handle<Mesh>,
+    fill: Handle<Mesh>,
+}
+
+fn flat(c: Color) -> StandardMaterial {
+    StandardMaterial { base_color: c, unlit: true, cull_mode: None, ..default() }
+}
+
+/// Gives each unit on the map one view, matched by id (`views::plan`): a view is spawned when its unit appears and
+/// despawned once it has left the map (or the game changed), never rebuilt in between.
+fn sync_unit_views(
     mut commands: Commands,
     map: Res<CurrentMap>,
-    existing: Query<Entity, With<UnitView>>,
+    clock: Res<SimClock>,
+    existing: Query<(Entity, &crate::views::ViewOf), With<UnitView>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
+    mut assets: Local<Option<BarAssets>>,
 ) {
-    // Views follow units by index: the dead leaving the map shift them all.
-    if !map.is_changed() && existing.iter().count() == map.0.units.len() {
+    let ids: Vec<u32> = map.0.units.iter().map(|u| u.id.raw()).collect();
+    let views: Vec<(Entity, crate::views::ViewOf)> = existing.iter().map(|(e, v)| (e, *v)).collect();
+    let of: Vec<_> = views.iter().map(|v| v.1).collect();
+    let sync = crate::views::plan(&of, clock.game, &ids);
+    for &v in &sync.despawn {
+        commands.entity(views[v].0).despawn();
+    }
+    if sync.spawn.is_empty() {
         return;
     }
-    for e in &existing {
-        commands.entity(e).despawn();
-    }
-    let flat = |c: Color| StandardMaterial { base_color: c, unlit: true, cull_mode: None, ..default() };
-    let back = mats.add(flat(Color::srgb(0.05, 0.05, 0.05)));
-    let bar = meshes.add(Rectangle::from_size(BAR_SIZE));
-    let fill = meshes.add(Rectangle::new(1.0, BAR_SIZE.y * 0.6));
-    for (i, u) in map.0.units.iter().enumerate() {
-        let hover = crate::hover::Hoverable { health: u.owner == PLAYER };
-        commands.spawn((UnitView(i), crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Units), hover, Grounded { at: Vec2::ZERO, half: 0.0 }, Transform::default(), Visibility::Hidden)).with_children(|v| {
-            v.spawn((UnitSprite(i), markers::BodyHeight::default(), Mesh3d::default(), MeshMaterial3d::<UnitSpriteMaterial>::default(), Transform::default()));
+    let BarAssets { back, bar, fill } = assets.get_or_insert_with(|| BarAssets {
+        back: mats.add(flat(Color::srgb(0.05, 0.05, 0.05))),
+        bar: meshes.add(Rectangle::from_size(BAR_SIZE)),
+        fill: meshes.add(Rectangle::new(1.0, BAR_SIZE.y * 0.6)),
+    });
+    for &m in &sync.spawn {
+        let id = map.0.units[m].id;
+        let of = crate::views::ViewOf { id: id.raw(), game: clock.game };
+        commands.spawn((UnitView(id), of, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Units), crate::hover::Hoverable::default(), Grounded { at: Vec2::ZERO, half: 0.0 }, Transform::default(), Visibility::Hidden)).with_children(|v| {
+            v.spawn((UnitSprite(id), markers::BodyHeight::default(), Mesh3d::default(), MeshMaterial3d::<UnitSpriteMaterial>::default(), Transform::default()));
             for slot in 0..markers::SLOTS.len() {
                 v.spawn((markers::MarkerSlot { slot, above: 0.0 }, Mesh3d::default(), MeshMaterial3d::<StandardMaterial>::default(), Transform::default(), Visibility::Hidden, bevy::light::NotShadowCaster, crate::hover::NoOutline));
             }
             v.spawn((HealthBar, Mesh3d(bar.clone()), MeshMaterial3d(back.clone()), Transform::from_xyz(0.0, BAR_HEIGHT, 0.0), Visibility::Hidden))
-                .with_child((HealthFill { unit: i, shown: 1.0 }, Mesh3d(fill.clone()), MeshMaterial3d(mats.add(flat(health_color(1.0)))), Transform::from_xyz(0.0, 0.0, 0.005)));
+                .with_child((HealthFill { unit: id, shown: 1.0 }, Mesh3d(fill.clone()), MeshMaterial3d(mats.add(flat(health_color(1.0)))), Transform::from_xyz(0.0, 0.0, 0.005)));
         });
     }
 }
@@ -877,7 +898,7 @@ fn animate_views(
     clock: Res<SimClock>,
     now: Res<SimNow>,
     sprites: Res<UnitSprites>,
-    mut views: Query<(&UnitView, &mut Grounded, &mut Transform, &crate::hover::Hoverable), (Without<UnitSprite>, Without<HealthFill>)>,
+    mut views: Query<(&UnitView, &mut Grounded, &mut Transform, &mut crate::hover::Hoverable), (Without<UnitSprite>, Without<HealthFill>)>,
     mut bodies: Query<(&UnitSprite, &mut markers::BodyHeight, &mut Mesh3d, &mut MeshMaterial3d<UnitSpriteMaterial>, &mut Visibility), (Without<HealthFill>, Without<HealthBar>)>,
     mut bars: Query<(&ChildOf, &mut Visibility), (With<HealthBar>, Without<UnitSprite>)>,
     mut fills: Query<(&mut HealthFill, &mut Transform, &MeshMaterial3d<StandardMaterial>), Without<UnitView>>,
@@ -889,19 +910,23 @@ fn animate_views(
     marker_art: Option<Res<markers::MarkerArt>>,
     params: Res<CurveParamsRes>,
 ) {
-    let units = &map.0.units;
     let bars_on = !marker_art.is_some_and(|a| a.original);
     let facing_camera = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
-    for (view, mut ground, mut t, _) in &mut views {
-        let Some(u) = units.get(view.0) else { continue };
+    for (view, mut ground, mut t, mut hover) in &mut views {
+        let Some(u) = map.0.unit(view.0) else { continue };
+        // The player's own units show their health on hover: kept up to date, a converted unit changes hands.
+        let health = u.owner == PLAYER;
+        if hover.health != health {
+            hover.health = health;
+        }
         let at = clock.cell_pos(u);
         ground.at = perched(&map.0, &heights, u).or_else(|| riding(&map.0, u, at, clock.alpha(), params.0.height_scale)).map_or(at, |p| p.0);
         t.rotation = facing_camera;
     }
     for (body, mut height, mut mesh, mut mat, mut vis) in &mut bodies {
-        let hidden = units.get(body.0).is_some_and(|u| hidden_inside(&map.0, u));
+        let unit = map.0.unit(body.0);
+        let hidden = unit.is_some_and(|u| hidden_inside(&map.0, u));
         vis.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
-        let unit = units.get(body.0);
         let frame = unit.and_then(|u| {
             let worship = worship::worship_facing(u);
             let still = !u.aboard.and_then(|v| map.0.vehicle(v)).is_some_and(crate::vehicles::under_way);
@@ -924,15 +949,14 @@ fn animate_views(
     }
     for (parent, mut vis) in &mut bars {
         let view = views.get(parent.parent()).ok();
-        let index = view.as_ref().map(|(v, ..)| v.0);
-        let unit = index.and_then(|i| units.get(i));
+        let unit = view.as_ref().and_then(|(v, ..)| map.0.unit(v.0));
         let health_on_hover = view.is_some_and(|(.., h)| h.health);
         let under_mouse = health_on_hover && unit.is_some_and(|u| hovered.0 == Some(crate::hover::HoverTarget::Unit(u.id)));
         let shown = bars_on && unit.is_some_and(|u| u.is_alive() && (selection.contains(u.id) || under_mouse));
         *vis = if shown { Visibility::Inherited } else { Visibility::Hidden };
     }
     for (mut fill, mut t, mat) in &mut fills {
-        let Some(u) = units.get(fill.unit) else { continue };
+        let Some(u) = map.0.unit(fill.unit) else { continue };
         let f = u.health.current() as f32 / u.health.max() as f32;
         t.scale.x = (BAR_SIZE.x - 0.03) * f;
         t.translation.x = -(BAR_SIZE.x - 0.03) * (1.0 - f) / 2.0;
@@ -1014,7 +1038,7 @@ fn pull_to_eye(
     let Ok(eye) = eye.single() else { return };
     for (unit, ground, view, children) in &views {
         let Some(feet) = render_pos(&map.0.terrain, ground, rig.focus, &params.0) else { continue };
-        let u = map.0.units.get(unit.0);
+        let u = map.0.unit(unit.0);
         // Up a lookout: on its platform, pulled further out of the tower's middle, seen over the drum's rim.
         let perch = u.and_then(|u| perched(&map.0, &heights, u)).map(|p| Vec3::Y * p.1 * sizes.get(ObjectGroup::Buildings));
         // Aboard: at the deck of a hull drawn at the buildings' scale, from a view drawn at the units' (its
@@ -1195,6 +1219,33 @@ mod tests {
         let late = map.spawn(TribeId::Blue, UnitKind::Brave, (2048, 0)).id;
         assert_eq!(clock.cell_pos(map.unit(second).unwrap()), Vec2::new(1.25, 0.0), "from its own spot, not the gone unit's");
         assert_eq!(clock.cell_pos(map.unit(late).unwrap()), Vec2::new(4.0, 0.0), "new: drawn where it is");
+    }
+
+    #[test]
+    fn a_unit_leaving_the_map_takes_only_its_own_view_and_a_new_game_all_of_them() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut app = App::new();
+        app.init_resource::<SimClock>()
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .insert_resource(CurrentMap(game_core::map::GameMap::sandbox_units()));
+        let views = |app: &mut App| {
+            app.world_mut().run_system_once(sync_unit_views).unwrap();
+            let world = app.world_mut();
+            world.query::<(Entity, &UnitView)>().iter(world).map(|(e, v)| (v.0, e)).collect::<std::collections::BTreeMap<_, _>>()
+        };
+        let before = views(&mut app);
+        let gone = app.world().resource::<CurrentMap>().0.units[0].id;
+        assert_eq!(before.len(), app.world().resource::<CurrentMap>().0.units.len());
+        app.world_mut().resource_mut::<CurrentMap>().0.units.remove(0);
+        let after = views(&mut app);
+        let mut kept = before.clone();
+        kept.remove(&gone);
+        assert_eq!(after, kept, "the others keep their own view");
+        app.world_mut().resource_mut::<SimClock>().new_game();
+        let fresh = views(&mut app);
+        assert_eq!(fresh.len(), after.len());
+        assert!(fresh.iter().all(|(id, e)| after[id] != *e), "a new game: every view rebuilt");
     }
 
     #[test]
