@@ -78,7 +78,8 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
   shaman walks straight down it (pop3-rev-analysis.md "Range").
 - [ ] Replanning: every walker replans on any terrain write; replan only when the change touches its route
-  (`DirtyRect`) once there are many units. Group moves could share a flow field.
+  (`DirtyRect`) once there are many units: [plan](../plans/route-aware-replanning.md). Group moves could share a
+  flow field.
 - [ ] Walk animation rate could follow the slope speed (slower steps uphill).
 - [ ] Walking trails: footprints / worn paths left on the ground where units walk, fading over time.
 
