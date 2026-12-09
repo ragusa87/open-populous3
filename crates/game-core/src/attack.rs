@@ -60,10 +60,20 @@ impl GameMap {
         }
     }
 
+    /// Whether `attacker` waits beside its target `target` rather than closing in: the target is in a challenge (a
+    /// pre-fight) and the attacker within reach of it (pop3-rev-analysis.md "Pre-fight waits, settling and juggling":
+    /// a third party never turns a pre-fight into a fight, only the pair's own second approach does). The
+    /// original's 8-turn wait timer and its rescan are not modelled: ours waits as long as the duel lasts.
+    pub(crate) fn waits_beside_duel(&self, attacker: &Unit, target: crate::unit::UnitId) -> bool {
+        self.unit(target).is_some_and(|t| matches!(self.linked(t), Some(crate::coordinator::Link::Challenge(_))) && crate::challenge::in_reach((attacker.x, attacker.z), (t.x, t.z)))
+    }
+
     /// Every attacker follows its target; one whose target is gone, dead or no longer an enemy stops. A thrower in
     /// reach stops and throws when reloaded. While the target is in the air or tumbling the attacker's stuck watch
     /// (`unit::STUCK_WINDOW`) starts afresh `[ours]`: it may be sliding where no route leads for a while (a steep
-    /// quarter, past Armageddon's rim), which is no reason to give the attacker up as stranded.
+    /// quarter, past Armageddon's rim), which is no reason to give the attacker up as stranded. One in reach of a
+    /// target already in a challenge stands beside the duel (`waits_beside_duel`) until it becomes a melee, which
+    /// `join_melees` then lets it join.
     pub(crate) fn tend_attacks(&mut self) {
         for i in 0..self.units.len() {
             let Action::Attacking { target, .. } = self.units[i].action else { continue };
@@ -87,6 +97,7 @@ impl GameMap {
                 }
             }
             match (self.attack_goal(&self.units[i], target), target) {
+                (Some(_), Target::Unit(t)) if self.waits_beside_duel(&self.units[i], t) => self.units[i].hold(),
                 (Some(to), Target::Unit(_)) => self.units[i].retarget(to),
                 (Some(_), Target::Building(_)) => {}
                 (None, _) => self.units[i].go_idle(),

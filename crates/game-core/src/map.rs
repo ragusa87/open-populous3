@@ -2108,7 +2108,6 @@ impl GameMap {
         }
         self.start_sermons();
         self.start_challenges();
-        self.escalate_challenges();
         self.join_melees();
     }
 

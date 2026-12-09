@@ -78,12 +78,12 @@ A coordinator (`challenge::Challenge`, coordinators.md) for one attacker and one
 - Started in `detect_coordinators` (`GameMap::start_challenges`): an attacker within `FIGHT_REACH` (224) of a
   target that is in no coordinator, outside and on the ground. Both join it (`Unit::join`): the attacker
   `Role::Charging` at its walking speed + a draw below a quarter of it, the target `Role::Waiting`. A target already
-  in a melee is left alone for now (joining it comes with it); a target already in a challenge instead turns that
-  challenge straight into a melee at once (`GameMap::escalate_challenges`, right after `start_challenges` in
-  `detect_coordinators`, before `join_melees` brings the new attacker and anyone else in reach into it) - guessed,
-  not traced against the original; the original has no such step: a third party waits beside the challenge and
-  joins once it has become a melee (pop3-rev-analysis.md "Pre-fight waits, settling and juggling";
-  [todo](../todo/combat.md)). A shaman in her
+  in a melee is left alone for now (joining it comes with it). A third attacker within reach of a target already in a
+  challenge stands beside the duel (`GameMap::waits_beside_duel`, `tend_attacks` holds it) and joins once the pair's
+  own pre-fight has become a melee (`join_melees`): a third party never turns a challenge into a fight
+  (pop3-rev-analysis.md "Pre-fight waits, settling and juggling"). The original's wait is an 8-turn timer followed by
+  a rescan; ours waits as long as the duel lasts. Ours used to escalate the challenge into a melee at once
+  (`escalate_challenges`, a guess, removed). A shaman in her
   cast jump until it ends: a cast during a fight takes her out of it (an order), goes off, and the attacker
   challenges her again [ours: the original's rule for casting in a fight is not traced]. Joining drops a spell she
   held (`Unit::join`).
@@ -153,7 +153,7 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   against an on-guard follower (never the shaman) throws it back after it reeled: 35 + a draw below 70 per turn,
   away from the attacker, along the ground (`Staggering` until still).
 - Fighters heal as anyone (see "Health").
-- Joining (`GameMap::join_melees`, in `detect_coordinators` after the challenges and after `escalate_challenges`): an
+- Joining (`GameMap::join_melees`, in `detect_coordinators` after the challenges): an
   attacker within `FIGHT_REACH` of a target in a melee joins it if it is of one of its two tribes and not a
   firewarrior, while there are fewer than 6; with 3 or more of its tribe there it joins only by replacing the one of
   lowest rank below its own (released). Then, both sides with 2 or more, the last of each leaves for a new
@@ -262,9 +262,10 @@ followed each turn (`GameMap::spot_enemies`).
 - Joining a fight that is only starting (pop3-rev-analysis.md "Starting a melee" [exe]): the original's candidate
   filter treats a person fighting (state 25) and one in a pre-fight/challenge (state 29) alike, neither excluded,
   and the scan runs every turn whether the looker is idle or busy. Ours still differs: a target in a melee is only
-  taken when the looker is idle (to join it), a target in a challenge is attacked directly by anyone (which then
-  escalates the challenge into a melee, "Challenge"). The original's answer means dropping the idle-only melee gate
-  rather than adding a matching hold-off for challenges.
+  taken when the looker is idle (to join it), a target in a challenge is attacked by anyone, who then waits beside the
+  duel ("Challenge"). The later trace ("Pre-fight waits, settling and juggling") refines the filter: a person linked
+  to a fight is rejected, its fight controller is the candidate for lookers able to join fights; a person in a
+  pre-fight stays a candidate.
 - A ghost's own scan is narrower (spells.md "Ghost Army", the real new combat mechanic): restricted to an enemy
   ghost or an enemy shaman, instead of the normal "any enemy" rule. Whether a ghost target is *scored* any
   differently by an ordinary (non-ghost) looker's own target selection is still open, not traced.

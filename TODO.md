@@ -13,7 +13,7 @@ What a match plays through today. Bugs and gaps here are the most visible, and t
 AI drives units through the same orders and coordinators as a human; the content tier dresses up the same spells
 and buildings).
 
-- [Combat](docs/todo/combat.md): joining a fight that is only starting, sermon timing from `constant.dat`, the
+- [Combat](docs/todo/combat.md): sermon timing from `constant.dat`, the
   no-shove option, firebolt gaps (line of fire, vehicles, the shaman's half life), hit/death anims, CC0 fight poses.
 - [The tick](docs/todo/tick.md): the order model's slots and patrol leftovers, formation guesses, burning-building
   edge cases, fire sound and stats, world views keyed by id.

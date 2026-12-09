@@ -4,12 +4,6 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Fights
-- [ ] Joining a fight already starting (pop3-rev-analysis.md "Pre-fight waits, settling and juggling"): drop
-  `GameMap::escalate_challenges`: the original never escalates a challenge from outside. An attacker whose target
-  is in a pre-fight waits beside it (up to 8 turns, then rescans) and joins once the pair's own pre-fight has
-  become a fight; people in a fight are not targets, their fight controller is (for lookers able to join fights);
-  people in a pre-fight are. The scan runs whether the looker is idle or not ([combat.md
-  "Spotting"](../specs/combat.md#spotting)).
 - [ ] Wire the level/script no-shove option (it also turns off Melee's knockback) into our level/script handling;
   nothing reads it yet ([combat.md "Challenge"](../specs/combat.md#challenge)).
 - [ ] Melee move sounds (ids in pop3-rev-analysis.md "Fight"; [combat.md "Melee"](../specs/combat.md#melee)).
