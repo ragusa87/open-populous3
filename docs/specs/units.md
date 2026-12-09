@@ -156,10 +156,14 @@ The original's state transitions have no generic "forget your plans" step: the h
 a no-op and the entry hook only runs the new state's own entry case; a fight never releases a participant's command
 group; panic (state 26) and on fire (state 31), read start to finish, never touch the unit's order/command-group
 slot (pop3-rev-analysis.md "Resuming a fight cut short by a push", addendum [exe]). So a panicking or burning
-person resumes what it was doing afterwards. **Ours diverges:** `Unit::panic` and `Unit::catch_fire` call
-`drop_plans()` (route, destination, teleport/spell targets, every pending "go do X", the order queue, the patrol
-list, the work assignment), and `Drowning` does a third, narrower reset (`teleport_to`/`spell` only); fights already
-resume (`resume_attack`, combat.md "Melee"). On fire, the original also forces the same random run as panic for the
+person resumes what it was doing afterwards. Ours: `Unit::panic`, `Unit::catch_fire` and the start of `Drowning`
+share one rule, `Unit::interrupt`: the order queue, patrol list, work assignment and "go do X" targets stay; the walk
+it was on is remembered (`resume_walk`) and taken up again, planned from where it ends up, when the panic, burn or
+drowning is over (`go_idle`, which already resumes fights: `resume_attack`, combat.md "Melee"); a cast jump in
+progress is lost, and its spell unless it was walking to cast it [ours]. A new order forgets the walk. Earlier ours
+called `drop_plans()` on panic and fire (everything forgotten) and drowning reset only `teleport_to`/`spell`.
+Burning kills ours within 32 of its 70 turns (`BURN_DIVISOR`), so only panic and a drowning cut short by land
+coming back resume in practice. On fire, the original also forces the same random run as panic for the
 whole 70-turn burn, gated by a ghost check rather than panic's blast flag; `catch_fire`'s `run_in_panic` for the
 whole burn already matches.
 

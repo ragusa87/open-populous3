@@ -625,6 +625,9 @@ pub struct Unit {
     /// The building (its corner) it was pulled out of to fight at the door (wreck.rs): it goes back in once the
     /// fight is behind it, unless it dies, changes tribe or drops its plans first.
     return_home: Option<(u16, u16)>,
+    /// Where it was walking when panic, fire or the sea cut in (`interrupt`): it walks on there once that is over
+    /// (`go_idle`), as the original never clears a unit's orders on those (units.md "Interrupted, not forgotten").
+    resume_walk: Option<(u16, u16)>,
     /// Patrol points to cycle through forever once more than one is set (units.md "Patrol orders"),
     /// independent of `queue`: a point is a shared id (`crate::patrol`), not an owned `Order`.
     patrol: crate::patrol::PatrolQueue,
@@ -727,6 +730,7 @@ impl Unit {
             arson: None,
             resume_attack: None,
             return_home: None,
+            resume_walk: None,
             patrol: crate::patrol::PatrolQueue::default(),
             idle_ticks: 0,
             stuck_watch: None,
@@ -1145,7 +1149,7 @@ impl Unit {
         }
         (self.route, self.planned_on, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), None, None, None, None);
         (self.to_tree, self.to_wood, self.to_house, self.to_shrine, self.to_vehicle, self.to_graze) = (None, None, None, None, None, None);
-        (self.ordered_move, self.steer) = (false, None);
+        (self.ordered_move, self.steer, self.resume_walk) = (false, None, None);
         self.action = match order {
             Order::MoveTo { x, z } => Action::Walking { to: (x, z) },
             Order::Campfire { fire, point } => {
@@ -1228,8 +1232,8 @@ impl Unit {
         // An Angel of Death flies its own way (`flight`, not `motion`): never subject to the ordinary
         // drowning check. Neither is its grabbed victim: carried wherever the angel goes, including over the sea.
         if self.is_alive() && self.aboard.is_none() && !self.motion.airborne() && self.action != Action::Tumbling && self.angel.is_none() && !matches!(self.action, Action::Grabbed { .. } | Action::Drowning { .. }) && is_sea(terrain, self.cell()) {
+            self.interrupt();
             self.action = Action::Drowning { sunk: 0 };
-            (self.teleport_to, self.spell) = (None, None);
         }
         match self.action {
             Action::Idle => self.stand_idle(now),
@@ -1377,7 +1381,7 @@ impl Unit {
             Action::Alighting { from, height, mut left } => self.action = if left.tick() { Action::Idle } else { Action::Alighting { from, height, left } },
             Action::Panicking { away, mut left } => {
                 if left.tick() {
-                    self.action = Action::Idle;
+                    self.go_idle();
                     return None;
                 }
                 self.action = Action::Panicking { away: self.run_in_panic(away, ground), left };
@@ -1388,7 +1392,7 @@ impl Unit {
                     return Some(UnitEvent::Died);
                 }
                 if left.tick() {
-                    self.action = Action::Idle;
+                    self.go_idle();
                     return None;
                 }
                 self.action = Action::OnFire { away: self.run_in_panic(away, ground), left };
@@ -1419,7 +1423,7 @@ impl Unit {
             }
             Action::Drowning { sunk } => {
                 if !is_sea(terrain, self.cell()) {
-                    self.action = Action::Idle;
+                    self.go_idle();
                 } else if sunk + DROWN_SINK >= DROWN_DEPTH {
                     self.health.damage(u16::MAX);
                     self.die(false);
@@ -1553,17 +1557,17 @@ impl Unit {
         self.take_damage(STRANDED_DAMAGE)
     }
 
-    /// Runs off in panic towards `away` (`panic_heading`), forgetting its plans; nothing while it takes no orders
+    /// Runs off in panic towards `away` (`panic_heading`), interrupted (`interrupt`); nothing while it takes no orders
     /// (already panicking, tumbling, drowning, dead).
     pub fn panic(&mut self, away: (i16, i16)) {
         if !self.takes_orders() {
             return;
         }
-        self.drop_plans();
+        self.interrupt();
         self.action = Action::Panicking { away, left: Countdown::new(PANIC_TICKS) };
     }
 
-    /// Catches fire (lava, pop3-rev-analysis.md "Volcano lava flow"): drops its plans and burns for a fresh
+    /// Catches fire (lava, pop3-rev-analysis.md "Volcano lava flow"): interrupted (`interrupt`), it burns for a fresh
     /// `BURN_TICKS`, regardless of what it was doing — unlike `panic`, this also re-arms an already-burning unit
     /// (it is "set on fire... every turn it stays on a hot cell"), so it is gated on `is_alive` and not already
     /// falling/dead rather than on `takes_orders` (which `OnFire` itself is excluded from).
@@ -1571,7 +1575,7 @@ impl Unit {
         if !self.is_alive() || matches!(self.action, Action::Tumbling | Action::Drowning { .. }) || self.motion.airborne() {
             return;
         }
-        self.drop_plans();
+        self.interrupt();
         self.action = Action::OnFire { away, left: Countdown::new(BURN_TICKS) };
     }
 
@@ -1592,6 +1596,10 @@ impl Unit {
         self.action = Action::Idle;
         if let (Some(_), Some(to)) = (self.steer, self.spell.and_then(|s| s.aim_point())) {
             // A walk to cast cut short by a slide goes on.
+            self.action = Action::Walking { to };
+            return;
+        }
+        if let Some(to) = self.resume_walk.take() {
             self.action = Action::Walking { to };
             return;
         }
@@ -1719,13 +1727,29 @@ impl Unit {
 
     /// Forgets where it was going, what it was to do there and its work.
     fn drop_plans(&mut self) {
-        self.steer = None;
+        (self.steer, self.resume_walk) = (None, None);
         (self.route, self.planned_on, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), None, None, None, None);
         (self.to_tree, self.to_wood, self.to_house, self.to_shrine, self.to_vehicle, self.to_graze) = (None, None, None, None, None, None);
         self.queue.clear();
         self.patrol.clear();
         self.work = None;
         self.return_home = None;
+    }
+
+    /// Cut off by panic, fire or the sea, none of which clears a unit's orders in the original (units.md
+    /// "Interrupted, not forgotten"): queue, patrol, work and targets stay; the walk it was on is kept for `go_idle`
+    /// (planned again from where it ends up), a cast jump in progress is lost, and so is a spell unless walking to
+    /// cast it. Interrupted again before it is over, the walk it first had stays.
+    fn interrupt(&mut self) {
+        match self.action {
+            Action::Walking { to } => self.resume_walk = Some(to),
+            Action::Panicking { .. } | Action::OnFire { .. } | Action::Drowning { .. } => {}
+            _ => self.resume_walk = None,
+        }
+        if self.resume_walk.is_none() {
+            self.spell = None;
+        }
+        (self.route, self.planned_on, self.steer, self.teleport_to) = (Vec::new(), None, None, None);
     }
 
     /// Back to life at `site`, whole (`life`), as a fresh reincarnation but at once (Armageddon's gathering).
@@ -2500,11 +2524,12 @@ mod tests {
     }
 
     #[test]
-    fn panics_runs_straight_at_its_speed_without_orders_then_idles() {
+    fn panics_runs_straight_at_its_speed_without_orders_then_walks_on() {
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
         let start = u.x;
-        u.order(Order::MoveTo { x: u.x, z: u.z + 2048 });
+        let to = (u.x, u.z + 2048);
+        u.order(Order::MoveTo { x: to.0, z: to.1 });
         u.panic((PANIC_REACH as i16, 0));
         u.order(Order::MoveTo { x: u.x, z: u.z + 2048 });
         run(&mut u, &t, &site, 10);
@@ -2514,7 +2539,29 @@ mod tests {
         run(&mut u, &t, &site, PANIC_TICKS.get() as usize - 11);
         assert!(matches!(u.action, Action::Panicking { .. }));
         run(&mut u, &t, &site, 1);
-        assert_eq!(u.action, Action::Idle);
+        assert_eq!(u.action, Action::Walking { to }, "the first walk, not the order given while panicking");
+    }
+
+    #[test]
+    fn panic_and_fire_keep_the_queue_and_work_and_a_new_order_drops_the_walk() {
+        let t = land();
+        let (mut u, site) = shaman_at((10, 10));
+        let to = (u.x + 2048, u.z);
+        u.order(Order::MoveTo { x: to.0, z: to.1 });
+        u.queue.push(Order::Guard);
+        u.work = Some(BuildingId::from_raw(7));
+        u.panic((0, PANIC_REACH as i16));
+        let mut burning = u.clone();
+        burning.catch_fire((PANIC_REACH as i16, 0));
+        for u in [&u, &burning] {
+            assert_eq!((u.queued(), u.work, u.resume_walk), (&[Order::Guard][..], Some(BuildingId::from_raw(7)), Some(to)));
+        }
+        run(&mut u, &t, &site, PANIC_TICKS.get() as usize);
+        assert_eq!(u.action, Action::Walking { to });
+        u.order(Order::MoveTo { x: u.x, z: u.z });
+        u.panic((0, PANIC_REACH as i16));
+        run(&mut u, &t, &site, PANIC_TICKS.get() as usize);
+        assert_ne!(u.action, Action::Walking { to }, "the walk given after it is the one resumed");
     }
 
     #[test]

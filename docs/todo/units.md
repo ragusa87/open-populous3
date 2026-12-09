@@ -5,10 +5,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Behaviour
-- [ ] `Unit::panic`/`Unit::catch_fire` call `drop_plans()`, wiping route, targets, queue, patrol and work; the
-  original never does (confirmed divergence, [units.md "Interrupted, not forgotten"](../specs/units.md#interrupted-not-forgotten)).
-  Make them interrupt the current task like a fight (`resume_attack`-style) and resume after; make `Drowning`'s
-  hand-picked partial reset (`teleport_to`/`spell` only) consistent with whichever rule they get.
 - [ ] Settling after a tumble ([units.md](../specs/units.md), the `Settling` row): relocate to a nearby clear spot
   before settling (48/216-unit thresholds, an 8-direction offset table, pop3-rev-analysis.md "Tumbling and ground
   recovery"); the original's open-ended per-32-turn reroll (ours: one round plus at most one more).

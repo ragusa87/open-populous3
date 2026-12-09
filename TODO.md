@@ -17,7 +17,7 @@ and buildings).
   no-shove option, firebolt gaps (line of fire, vehicles, the shaman's half life), hit/death anims, CC0 fight poses.
 - [The tick](docs/todo/tick.md): the order model's slots and patrol leftovers, formation guesses, burning-building
   edge cases, fire sound and stats, world views keyed by id.
-- [Units](docs/todo/units.md): panic forgetting plans, settling/wildmen/spies leftovers, physics (air spin, ground
+- [Units](docs/todo/units.md): settling/wildmen/spies leftovers, physics (air spin, ground
   slide), vehicle extras, replanning on route changes only, building selection, unidentified anims, CC0 clips.
 - [Spells](docs/todo/spells.md): every spell as a shot (homing, shield deflection), Lightning's struck status,
   thrown units bouncing off buildings, Angel of Death leftovers, Armageddon's client and tuning, Volcano fireballs,
