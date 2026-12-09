@@ -77,9 +77,9 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Steep ground (units.md "Pathfinding", pop3-rev-analysis.md "Walkable slope"): re-check the tutorial's Blast
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
   shaman walks straight down it (pop3-rev-analysis.md "Range").
-- [ ] Replanning: every walker replans on any terrain write; replan only when the change touches its route
-  (`DirtyRect`) once there are many units: [plan](../plans/route-aware-replanning.md). Group moves could share a
-  flow field.
+- [ ] Group moves could share a flow field (one search for a selection sent to one point).
+- [ ] [spec] How the original plans a move order's route, and what a walker on a planned route does when a step
+  is refused (its turn order's "failed-route cache"); ours replans from there (units.md "Pathfinding").
 - [ ] Walk animation rate could follow the slope speed (slower steps uphill).
 - [ ] Walking trails: footprints / worn paths left on the ground where units walk, fading over time.
 

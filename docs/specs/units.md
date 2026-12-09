@@ -33,7 +33,7 @@
 |---|---|---|
 | Idle | default, arrival, Stop | stands (healing: see "Health" below) |
 | Walking { to } | `Order::MoveTo` | follows a path (see Pathfinding) at 53 units/tick on flat ground (1.24 cells/s) (slope over the next step: `slope_speed`, 1/256 factor `256 - grade*k/100` with k = 192 uphill and 128 downhill, clamped to 32..384, grade = height per cell: ~78% speed up the sandbox ramp, quarter speed up the steep hill, 1.5x down it, ground height bilinear `Heightmap::height_at`); target unreachable: the shaman stays Idle, other units are Stranded |
-| Stranded { to } | target unreachable (any kind, the shaman too: pop3-rev-analysis.md "Stranded"); also a walker or an in-the-open attacker making less than `STUCK_MIN_PROGRESS` headway over `STUCK_WINDOW` (`Unit::stuck_watch`, `[ours]`; never an attacker within `WAITING_NEAR`, two cells, of its target: it waits its turn at a busy fight; a safety net - reported live as a unit standing still in the walking pose with no feedback, traced to `Action::Attacking`'s own `approach` having no fallback at all once its route comes back empty) | does not move, arms up (the shaman: standing, she has no such pose), still healing, until the terrain opens a path (walks again) or it dies. Every 8 turns at its own phase (`STRANDED_CHECK`, `GameMap::tend_stranded`) its grace timer grows by 7 until its tribe's ceiling (`unit::stranded_grace`: 32 for wildmen, 352 for a human tribe, 864 for a computer one: 40, 408 or 992 turns), then each check costs `STRANDED_DAMAGE` (56) life; leaving the state restarts the grace (pop3-rev-analysis.md "Stranded" [exe, measured]) |
+| Stranded { to } | target unreachable (any kind, the shaman too: pop3-rev-analysis.md "Stranded"); also a walker or an in-the-open attacker making less than `STUCK_MIN_PROGRESS` headway over `STUCK_WINDOW` (`Unit::stuck_watch`, `[ours]`; never an attacker within `WAITING_NEAR`, two cells, of its target: it waits its turn at a busy fight; a safety net - reported live as a unit standing still in the walking pose with no feedback, traced to `Action::Attacking`'s own `approach` having no fallback at all once its route comes back empty) | does not move, arms up (the shaman: standing, she has no such pose), still healing, until the terrain opens a path (walks again: it looks for one on each `STRANDED_CHECK`) or it dies. Every 8 turns at its own phase (`STRANDED_CHECK`, `GameMap::tend_stranded`) its grace timer grows by 7 until its tribe's ceiling (`unit::stranded_grace`: 32 for wildmen, 352 for a human tribe, 864 for a computer one: 40, 408 or 992 turns), then each check costs `STRANDED_DAMAGE` (56) life; leaving the state restarts the grace (pop3-rev-analysis.md "Stranded" [exe, measured]) |
 | Worshipping | `Order::Worship { site }` (a click on a vault of knowledge with her selected) | prays at the vault's door; see worship.md |
 | Casting { left } | `Order::Cast`, any spell cast | `CAST_TICKS` (10, the original's cast state) jump, then Idle (Teleport: then at the target, Landing); a book spell (Blast, Land Bridge) is held by her (`Unit::cast_spell`) and takes effect `CAST_RELEASE` (6) into the jump (`UnitEvent::Released`), lost if another order comes first (a fight does not cut it short: combat.md "Challenge"); without a shaman to jump it takes effect at once |
 | Landing | arriving from a teleport | appears `LANDING_DROP` (256, one cell) above the target and falls ("Physics"): no orders while in the air, Idle on touchdown, 5 ticks (0.4 s) later; drawn in the idle pose at its height; a puff of dust at touchdown (`units/dust.rs`) |
@@ -425,13 +425,19 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   cell it crosses is passable (exact grid traversal, both side cells where it passes through a corner),
   it is at most 24 cells long, and walking it (slope sampled every 64 units) is no slower than the cells
   it skips (+5%).
-- `Heightmap::revision` is bumped on every write; a walking (or stranded) unit replans on the next tick
-  when it changed (spells, editor, site levelling). A step that would still end in the sea replans cell
-  by cell through cell centres.
+- A ground change (spells, editor, site levelling, a new wall) does not make anyone replan, as in the original
+  (pop3-rev-analysis.md "Terrain changes: what reacts": a person only clears its "ground moved" flag). A walker,
+  attacker, guard or vehicle keeps its route until a step on it is refused (water, a wall, a cliff), then replans
+  from there cell by cell through cell centres (`Unit::planned`, cleared by a new order, a retarget, a queue move
+  or a refused step). A stranded unit tries again on its own `STRANDED_CHECK` (every 8 ticks, phased by id).
+  `[ours]`: the replanning after a refused step (the original's own move-order route search and its turn-order
+  "failed-route cache" are not traced). Given up: a walker under way does not take a shortcut that opens behind
+  it (a land bridge cast mid-walk), a new order does; an attacker with no way to its target waits for the target
+  to move a cell. This replaced replanning every walker on any write anywhere (one land bridge tick re-ran A*
+  for the whole map).
 - The start cell may be impassable (ground raised into a cliff under her): she can step off it.
 - Stuck walkers: `Action::Attacking`'s `approach` and `follow_route` share `Unit::route_to`, so a blocked step
-  corrects cell by cell at once instead of replanning the same straightened search again; both also replan on a
-  ground change. A search for a case where `path::leg_is_clear` approves a straightened leg that then blocks on
+  corrects cell by cell at once instead of replanning the same straightened search again. A search for a case where `path::leg_is_clear` approves a straightened leg that then blocks on
   unchanged ground found none (it walks every crossed cell, corner-pinch rule included), so that gap may not be
   reachable. A vault of knowledge's footprint is an ordinary rectangle, no pyramid-specific pathing. On top,
   `Unit::stuck_watch` strands a walker or in-the-open attacker that makes no headway (the `Stranded` row); guards

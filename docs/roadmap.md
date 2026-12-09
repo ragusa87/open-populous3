@@ -80,7 +80,7 @@ Burn (model 1) and Raise (the editor's own terrain brush) are internal mechanics
 | Area | Status | Notes |
 |---|---|---|
 | Effects (VFX) | Partial, mostly de-prioritized | Construction, vehicle and status visuals exist. Most spell and combat effects have a view (lightning, whirlwind, explosions, smoke, firebolts, fireballs, sparkles, dust), many drawn with the original's alpha sprites; the full per-effect frame mapping is still open. See [sprites.md](specs/sprites.md). |
-| Performance (60 fps) | Partial, ongoing | Dirty-rect terrain rebakes, a shared unit sprite atlas, change-only transform writes and incremental loading landed. Open: unit sprite batching, replanning on route changes only, a release-build measurement. See [todo/performance.md](todo/performance.md). |
+| Performance (60 fps) | Partial, ongoing | Dirty-rect terrain rebakes, a shared unit sprite atlas, change-only transform writes and incremental loading landed. Open: unit sprite batching, a release-build measurement. See [todo/performance.md](todo/performance.md). |
 
 ## Priority 6 — `--no-original` asset completeness (copyright safety)
 

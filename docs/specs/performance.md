@@ -96,5 +96,3 @@ Two unyielded main-thread stalls froze the loading screen near its end:
 ## Known costly patterns (open)
 - The 129 x 129 terrain mesh is rebuilt on every camera move (`world::rebuild_terrain`).
 - Every unit view carries 7 marker slots and a health bar, hidden most of the time.
-- The simulation matters only with many units: every walker replans A* on any terrain write (the
-  "Replanning" item of [todo/units.md](../todo/units.md)).

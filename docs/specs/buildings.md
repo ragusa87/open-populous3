@@ -523,7 +523,8 @@ Done (`path::Walls`, `GameMap::update_walls`, each tick): every building past it
 centre its footprint covers (`Building::walled_cells`). `path::Ground` is what movers cross: bare terrain, or
 `Walled` (terrain + walls, as one unit sees it: the building it is `inside` does not stop it). Walkers never
 cross a wall (A*, straight legs, steps, standing spots, teleport landing), boats and balloons ignore walls, plans
-and the reincarnation site are not walled. A wall change bumps the walls' revision and walkers replan. A unit
+and the reincarnation site are not walled. A wall change makes no one replan: a walker whose route a
+new wall crosses replans when its step into it is refused (units.md "Pathfinding"). A unit
 standing in a newly walled cell is inside that building (`Unit::inside`, with its door). A unit inside going
 anywhere first walks straight to the door, then plans its route; if the door is blocked it stays inside, idle, and
 keeps retrying the door, never another way out, however often it is given a new order - fine for a block that
@@ -545,8 +546,8 @@ so routes go around them, and a unit never stands inside one. Exceptions:
   it out of the mask): anywhere on a blueprint to flatten it; once it is under construction, only in and out
   through the door (Doors).
 - A boat hut's jetty side stays open to boats (`Mobility::Sail`), to check with vehicles.
-Placing a site or finishing/removing a building changes the mask: walkers whose route crosses it replan (as for a
-terrain write). A unit already standing on a new site's footprint is moved to the nearest free cell.
+Placing a site or finishing/removing a building changes the mask: walkers whose route crosses it replan once a step
+into it is refused (as for a terrain write). A unit already standing on a new site's footprint is moved to the nearest free cell.
 
 ### Cost
 From the original game (tooltips on level 10's atlantis island, see "Damage and repair", and the game's

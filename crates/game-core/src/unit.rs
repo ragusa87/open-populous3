@@ -590,8 +590,9 @@ pub struct Unit {
     pub carrying: u8,
     /// Waypoints left on the way to `Walking::to`, next one last.
     route: Vec<(u16, u16)>,
-    /// Ground revision (`Ground::revision`) the route was planned on; None = plan on the next tick.
-    planned_on: Option<(u32, u32)>,
+    /// Whether `route` was planned for the current walk; false: plan on the next tick. A ground change does not
+    /// clear it: the route is kept until a step on it is refused (docs/specs/units.md "Pathfinding").
+    planned: bool,
     /// Where the current cast jump takes her when it ends (Teleport).
     teleport_to: Option<(u16, u16)>,
     /// The spell she is walking into range to cast (`walk_to_cast`), or that her cast jump releases (`CAST_RELEASE`).
@@ -715,7 +716,7 @@ impl Unit {
             carrying: 0,
             reload: 0,
             route: Vec::new(),
-            planned_on: None,
+            planned: false,
             teleport_to: None,
             spell: None,
             to_fire: None,
@@ -929,7 +930,7 @@ impl Unit {
     /// (`GameMap::cast_when_in_range`).
     pub fn halt_to_cast(&mut self) {
         if matches!(self.action, Action::Walking { .. }) && self.spell.is_some() {
-            (self.route, self.planned_on, self.steer) = (Vec::new(), None, None);
+            (self.route, self.planned, self.steer) = (Vec::new(), false, None);
             self.action = Action::Idle;
         }
     }
@@ -1030,7 +1031,7 @@ impl Unit {
         if (dx, dz) != (0, 0) {
             self.facing = octant(dx, dz);
         }
-        (self.route, self.planned_on) = (Vec::new(), None);
+        (self.route, self.planned) = (Vec::new(), false);
         self.action = Action::Grazing { drink: walk.drink, at: walk.at, left: Countdown::new(length) };
     }
 
@@ -1147,7 +1148,7 @@ impl Unit {
         if !self.takes_orders() || matches!(order, Order::Disguise { .. }) {
             return;
         }
-        (self.route, self.planned_on, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), None, None, None, None);
+        (self.route, self.planned, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), false, None, None, None);
         (self.to_tree, self.to_wood, self.to_house, self.to_shrine, self.to_vehicle, self.to_graze) = (None, None, None, None, None, None);
         (self.ordered_move, self.steer, self.resume_walk) = (false, None, None);
         self.action = match order {
@@ -1252,7 +1253,7 @@ impl Unit {
                 self.action = Action::Walking { to };
                 match self.step_towards(door, ground, self.kind.speed()) {
                     Step::Moved => {}
-                    Step::Arrived => (self.inside, self.planned_on) = (None, None),
+                    Step::Arrived => (self.inside, self.planned) = (None, false),
                     // The door is blocked: she stays in.
                     Step::Blocked => self.action = Action::Idle,
                 }
@@ -1261,7 +1262,7 @@ impl Unit {
             Action::Guarding { to, .. } if self.in_the_open() => self.escort(to, ground),
             Action::Queuing { at, .. } => {
                 self.approach(at, ground);
-                if self.route.is_empty() && (self.x, self.z) != at && self.planned_on == Some(ground.revision()) {
+                if self.route.is_empty() && (self.x, self.z) != at && self.planned {
                     self.action = Action::Stranded { to: at };
                 }
             }
@@ -1296,13 +1297,14 @@ impl Unit {
             }
             Action::Walking { to } if self.steer.is_some() => self.steer_step(now, to, ground),
             Action::Walking { to } | Action::Stranded { to } => {
-                if self.planned_on != Some(ground.revision()) {
+                let stranded_check = matches!(self.action, Action::Stranded { .. }) && STRANDED_CHECK.fires(now, self.id.raw());
+                if !self.planned || stranded_check {
                     self.plan(to, ground, true);
                 }
                 if let Action::Walking { .. } = self.action {
                     self.follow_route(to, ground);
                     if self.plain_walk() && ARRIVAL_CHECK.fires(now, 0) && arrived_near((self.x, self.z), to, self.kind) {
-                        (self.route, self.planned_on, self.action) = (Vec::new(), None, Action::Idle);
+                        (self.route, self.planned, self.action) = (Vec::new(), false, Action::Idle);
                     }
                     if self.action == Action::Idle {
                         if let Some((fire, point)) = self.to_fire.take() {
@@ -1728,7 +1730,7 @@ impl Unit {
     /// Forgets where it was going, what it was to do there and its work.
     fn drop_plans(&mut self) {
         (self.steer, self.resume_walk) = (None, None);
-        (self.route, self.planned_on, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), None, None, None, None);
+        (self.route, self.planned, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), false, None, None, None);
         (self.to_tree, self.to_wood, self.to_house, self.to_shrine, self.to_vehicle, self.to_graze) = (None, None, None, None, None, None);
         self.queue.clear();
         self.patrol.clear();
@@ -1749,7 +1751,7 @@ impl Unit {
         if self.resume_walk.is_none() {
             self.spell = None;
         }
-        (self.route, self.planned_on, self.steer, self.teleport_to) = (Vec::new(), None, None, None);
+        (self.route, self.planned, self.steer, self.teleport_to) = (Vec::new(), false, None, None);
     }
 
     /// Back to life at `site`, whole (`life`), as a fresh reincarnation but at once (Armageddon's gathering).
@@ -1841,7 +1843,7 @@ impl Unit {
 
     /// A preacher starts preaching where it stands (sermon.rs): no more way to go.
     pub(crate) fn join_preaching(&mut self) {
-        (self.route, self.planned_on) = (Vec::new(), None);
+        (self.route, self.planned) = (Vec::new(), false);
         self.action = Action::Preaching;
     }
 
@@ -1885,7 +1887,7 @@ impl Unit {
         if let Action::Attacking { target, .. } = self.action {
             self.resume_attack = Some(target);
         }
-        (self.route, self.planned_on, self.teleport_to, self.spell) = (Vec::new(), None, None, None);
+        (self.route, self.planned, self.teleport_to, self.spell) = (Vec::new(), false, None, None);
         self.queue.clear();
         self.action = action;
     }
@@ -1900,7 +1902,7 @@ impl Unit {
             Action::Melee { melee, stance, .. } => self.action = Action::Melee { melee, place: at, stance },
             Action::Walking { to } if to != at => {
                 self.action = Action::Walking { to: at };
-                self.planned_on = None;
+                self.planned = false;
             }
             _ => {}
         }
@@ -1981,7 +1983,7 @@ impl Unit {
         if let Some(inside) = self.inside {
             match self.step_towards(inside.door, ground, PANIC_SPEED) {
                 Step::Moved => {}
-                Step::Arrived => (self.inside, self.planned_on) = (None, None),
+                Step::Arrived => (self.inside, self.planned) = (None, false),
                 Step::Blocked => {}
             }
             return away;
@@ -2020,7 +2022,7 @@ impl Unit {
             && was != at
         {
             self.action = Action::Queuing { building, at };
-            self.planned_on = None;
+            self.planned = false;
         }
     }
 
@@ -2044,11 +2046,11 @@ impl Unit {
         match self.action {
             Action::Attacking { target, to: aimed } if moved(aimed) => {
                 self.action = Action::Attacking { target, to };
-                self.planned_on = None;
+                self.planned = false;
             }
             Action::Guarding { shaman, slot, to: aimed } => {
                 if moved(aimed) {
-                    self.planned_on = None;
+                    self.planned = false;
                 }
                 self.action = Action::Guarding { shaman, slot, to };
             }
@@ -2066,7 +2068,7 @@ impl Unit {
     /// fixing a confirmed gap. `GameMap::tend_attacks`/`tend_guards` decide for themselves when to give up on
     /// a target that truly never finds a way (re-aiming, standing down); `approach` itself only ever retries.
     fn approach(&mut self, to: (u16, u16), ground: &impl Ground) {
-        if self.planned_on != Some(ground.revision()) {
+        if !self.planned {
             self.route_to(to, ground, true);
         }
         let Some(&next) = self.route.last() else { return };
@@ -2090,15 +2092,15 @@ impl Unit {
         }
     }
 
-    /// Recomputes `self.route` for a straight walk to `to` on the current terrain, `self.planned_on`
-    /// marked current either way; true when a route was found. Shared by `plan` (which also decides
+    /// Recomputes `self.route` for a straight walk to `to` on the current terrain, `self.planned`
+    /// set either way; true when a route was found. Shared by `plan` (which also decides
     /// `self.action` from whether one was found) and `approach` (which keeps its own `Action::Attacking`/
     /// `Guarding` shape, only ever retrying route-finding here, never itself deciding to give up).
     fn route_to(&mut self, to: (u16, u16), ground: &impl Ground, straighten: bool) -> bool {
         let route = path::route(ground, self.mobility(), (self.x, self.z), to, straighten);
         let found = route.is_some();
         self.route = route.map(|r| r.into_iter().rev().collect()).unwrap_or_default();
-        self.planned_on = Some(ground.revision());
+        self.planned = true;
         found
     }
 
@@ -2202,7 +2204,7 @@ impl Unit {
         if !(standing && on_foot && self.is_alive() && crate::walkable::steep_at(terrain, (self.x, self.z))) {
             return false;
         }
-        (self.route, self.planned_on) = (Vec::new(), None);
+        (self.route, self.planned) = (Vec::new(), false);
         (self.motion, self.action) = (Motion::STILL, Action::Tumbling);
         true
     }
@@ -2694,6 +2696,28 @@ mod tests {
         }
         assert!(walk(&mut u, &t, &site, to, 600).is_some());
         assert!(arrived_near((u.x, u.z), to, u.kind), "arrived: {:?} for {to:?}", (u.x, u.z));
+    }
+
+    #[test]
+    fn a_walker_keeps_its_route_when_the_ground_changes_but_does_not_block_it() {
+        let mut t = land();
+        for z in 0..20 {
+            sea_cell(&mut t, (20, z));
+        }
+        let (mut u, site) = shaman_at((10, 10));
+        let to = (30 * 512 + 256, u.z);
+        u.order(Order::MoveTo { x: to.0, z: to.1 });
+        run(&mut u, &t, &site, 3);
+        let detour = u.route.clone();
+        assert!(detour.len() > 1, "around the lake: {detour:?}");
+        for z in -1..22 {
+            for x in 19..23 {
+                t.set(x, z, 100);
+            }
+        }
+        run(&mut u, &t, &site, 1);
+        assert!(u.route == detour || u.route[..] == detour[..detour.len() - 1], "no new search for a shortcut: {:?}", u.route);
+        assert!(walk(&mut u, &t, &site, to, 600).is_some());
     }
 
     #[test]

@@ -43,9 +43,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   has) ([buildings.md "Done"](../specs/buildings.md#done-game_corework)).
 - [ ] CC0 sheets: a jump pose for flattening (`Pose::Jump` falls back on arms up) and a hammer pose (`Pose::Hammer`
   falls back on idle). Needs asset authoring.
-- [ ] Walls: replan only walkers whose route crosses a changed wall (every walker replans today,
-  [plan](../plans/route-aware-replanning.md)); a boat hut's
-  jetty side stays open to boats, to check with vehicles ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).
+- [ ] Walls: a boat hut's jetty side stays open to boats, to check with vehicles ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).
 - [ ] Units trapped behind a door sealed other than by a new placement (a level's layout, two plans placed before
   either has a door): add a recovery, e.g. move a unit whose door has had no free cell for a while to the nearest
   free cell outside; un-ignore `work::tests::a_worker_trapped_when_its_only_door_cell_gets_walled_never_gets_out`.

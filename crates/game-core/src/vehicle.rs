@@ -242,8 +242,9 @@ pub struct Vehicle {
     pub was_at: Option<u16>,
     /// Waypoints left to `State::Moving::to`, next one last.
     route: Vec<(u16, u16)>,
-    /// Ground revision the route was planned on; None: plan on its next turn.
-    planned_on: Option<(u32, u32)>,
+    /// Whether `route` was planned for the current trip; false: plan on its next turn (a refused step clears it, a
+    /// ground change does not).
+    planned: bool,
     /// World units it moves this turn (`next_speed`), 0 when not moving.
     pub speed: u16,
     /// Its driver (the first passenger) is stopped: a boat's driver throwing fire (its own speed set to 0 aboard a
@@ -255,7 +256,7 @@ impl Vehicle {
     /// A new, empty vehicle parked at `at`.
     pub fn new(kind: VehicleKind, owner: impl Into<Owner>, (x, z): (u16, u16), heading: Angle) -> Self {
         let owner = owner.into();
-        Vehicle { kind, owner, x, z, heading, health: Health::full(LIFE), state: State::Parked, passengers: Vec::new(), wait: Countdown::new(Ticks::ZERO), float: None, was_at: None, route: Vec::new(), planned_on: None, speed: 0, driver_stopped: false }
+        Vehicle { kind, owner, x, z, heading, health: Health::full(LIFE), state: State::Parked, passengers: Vec::new(), wait: Countdown::new(Ticks::ZERO), float: None, was_at: None, route: Vec::new(), planned: false, speed: 0, driver_stopped: false }
     }
 
     pub fn cell(&self) -> (i32, i32) {
@@ -309,7 +310,7 @@ impl Vehicle {
             return;
         }
         self.state = State::Moving { to };
-        (self.route, self.planned_on) = (Vec::new(), None);
+        (self.route, self.planned) = (Vec::new(), false);
     }
 
     /// Drifts to `to` (`DRIFT_SPEED`), unless destroyed or stranded.
@@ -318,7 +319,7 @@ impl Vehicle {
             return;
         }
         self.state = State::Drifting { to };
-        (self.route, self.planned_on) = (Vec::new(), None);
+        (self.route, self.planned) = (Vec::new(), false);
     }
 
     /// Stops where it is.
@@ -417,7 +418,7 @@ impl Vehicle {
     /// there.
     fn travel(&mut self, to: (u16, u16), speed: u16, ground: &impl Ground) {
         let mobility = self.kind.mobility();
-        if self.planned_on != Some(ground.revision()) {
+        if !self.planned {
             match path::route(ground, mobility, (self.x, self.z), to, true) {
                 Some(route) => self.route = route.into_iter().rev().collect(),
                 None => {
@@ -426,7 +427,7 @@ impl Vehicle {
                     return;
                 }
             }
-            self.planned_on = Some(ground.revision());
+            self.planned = true;
         }
         let Some(&next) = self.route.last() else {
             self.state = State::Parked;
@@ -442,7 +443,7 @@ impl Vehicle {
         let (nx, nz) = (self.x.wrapping_add(sx as u16), self.z.wrapping_add(sz as u16));
         let cell = ((nx as u32 / WORLD_UNITS_PER_CELL) as i32, (nz as u32 / WORLD_UNITS_PER_CELL) as i32);
         if cell != self.cell() && !ground.passable(mobility, cell) {
-            self.planned_on = None;
+            self.planned = false;
             return;
         }
         (self.x, self.z) = (nx, nz);
