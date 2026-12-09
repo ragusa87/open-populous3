@@ -12,14 +12,19 @@ that does it; add what you leave undone.
 - [ ] Patrol: the whole patrol group engaging an enemy together once one member spots it (`[ours]` design, not
   done: needs a patrol-point-aware hook in `spotting::spot_enemies`/`first_seen`, [units.md "Patrol
   orders"](../specs/units.md#patrol-orders-done-game_corepatrol-game_corehidden_point)).
-- [ ] [spec] Patrol: is there a deliberate "attack this unit" patrol slot, or only reactive engagement along move
-  points? Can an attack-type point target a building?
-- [ ] How the AI script's `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS`/`SET_MARKER_ENTRY` drive the patrol mechanism
-  for computer tribes (ai-scripts.md).
-- [ ] Formations, guessed or simplified rather than traced ([units.md "Formations"](../specs/units.md#formations-done-formationrs)):
-  the slot table and its 16-unit pitch (ours: `slots.rs`'s standing pitch), the controller's jitter rhythm,
-  whether the controller advances across the map, the "≥ 568 units off its slot with a bad heading and an
-  unreachable path" drop condition (ours: drops on `Action::Stranded`), joining together or one at a time.
+- [ ] Patrol points (pop3-rev-analysis.md "Formations, guard posts and sidestepping"): the original's 8-slot queue
+  is only for queued building plans (braves) and guard posts (kind 11 ring at a cell, never a building,
+  scan 6 x 6);
+  engagement is reactive only, and a guard-post order never completes, so units hold the first post. Revisit our
+  `units.md` "Patrol orders" (Ctrl+Alt patrol points have no counterpart found).
+- [ ] AI marker guards (same section): guard rings at each marker given through the AI template queue to the
+  selected recruits; with two markers the group holds the first (the ring never completes); one marker: preachers
+  move there, then a ring for all; "only stand at markers": enter the marker's building or move there.
+- [ ] Formations (pop3-rev-analysis.md "Formations, guard posts and sidestepping"; ours in units.md "Formations"):
+  at most 11 members, same type, created when 2+ walkers nearby share a heading (within 113/2048) and all join that
+  turn; grid 4 x 3 at 288 or wedge (units of 128), a 1/8 switch to wedge for 64 turns; it marches straight at
+  SPEED + SPEED/16; a member drops when within 568 of its own target, blown, sidestepping, off heading by 113 or
+  2048 from its slot; it dissolves at 1 member. Replace our jitter and `Action::Stranded` drop.
 
 ## Burning buildings
 - [ ] The fire sound (needs audio) and a stats tab reading `fires_put_out` (nothing surfaces it yet, like
@@ -32,10 +37,9 @@ that does it; add what you leave undone.
   up along the building from the throw-out turn on (`smoke::damage` covers the hit only).
 
 ## Panic
-- [ ] [spec] Does a panicking unit turn at an obstacle (ours: a quarter turn, `[ours]`) or just halt like an
-  ordinary walk? A live check (push a unit toward a wall or cliff) would settle it
-  ([units.md](../specs/units.md), the `Panicking` row). The panic scream (unconfirmed to exist; only an ambient
-  crackle found) waits for audio.
+- [ ] Panic at an obstacle (pop3-rev-analysis.md "Formations, guard posts and sidestepping"): it sidesteps like any
+  walker (headings ±170 .. ±1020/2048 alternating, then back to its heading), never halts; ours turns a quarter.
+  The scream exists: sound 0x51 (`v_onfire`) every turn of the panic run.
 
 ## World views
 - [ ] (architecture.md "Client: world visuals") the landing dust (`units::dust`) as a `WorldView` once touchdowns

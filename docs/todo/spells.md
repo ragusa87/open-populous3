@@ -26,29 +26,32 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Cast range rounding (pop3-rev-analysis.md "Range"): the original keeps the altitude band percents as
   percent × 256 / 100, truncated (band 4 is 119.9 %, ours 120 %), and splits each cell along its own diagonal for
   the caster's ground height (ours reads a few units higher on slopes). Both make our range very slightly longer.
-- [ ] [spec] A spell learned from a vault (worship.md "Pyramids of knowledge"): with how many charges does it land?
-  Ours: full [player, to confirm]. Also whether one already known is refilled, and whether a provided shot left
-  on it (high nibble of the charges byte, pop3-rev-analysis.md "Charges and mana") is kept.
+- [ ] A spell learned from a vault (pop3-rev-analysis.md "Spell grants: vaults, Bloodlust, hidden spells"): +1
+  charge (below the cap) and the learned bit, also when already known (no refill); a "once" reward adds +1 charge
+  and +1 gifted without learning it; the gifted nibble is otherwise kept. Ours: full.
 - [ ] Revisit the exposure decision (spells.md "Spell book": Bloodlust castable, Teleport sandbox only, Burn not
   castable) if a level or AI script is found that actually grants burn (1) or teleport (21): `from_model` drops both.
 - [ ] Permanent vs this-level spell discoveries both resolve to `Known` (spells.md "Spell book"): make them differ
   once discoveries are carried from one level to the next by our own campaign progression.
-- [ ] [spec] Bloodlust (model 20): which levels or scripts give it. Header bit 20 is only among levels 1 and 2's
-  leftover bits, so today only a discovery thing can grant it (spells.md "Original spells").
+- [ ] Bloodlust (same section): in single player only the "once" discoveries of level 16 (and levl2128) give it;
+  header bits 18/20/21 never count in single player (un-learned at load), many levels carry them as filler. A
+  discovered one gets its own panel tile and casts normally (measured on level 16); it never charges from mana.
 
 ## Panel and cursors
 - [ ] Spell icons for `--no-original` (`assets/spell-hud`, `hud::spells::generated_glyph_path`): 14 of 20 drawn;
   missing Convert, Volcano, Armageddon, Magical Shield, Teleport and Bloodlust (their names stand in). Asset
   authoring. (Building icons for `--no-original` are unstarted too.)
-- [ ] [spec] Magical Shield's and Bloodlust's original panel icons: none in `hfx0-0.dat` 1057-1074; Bloodlust's
-  looks like a crane, in no PSFB bank nor the old `.DAT`/`.TAB` pairs. Their names stand in with the original files.
-- [ ] [spec] Spell cursors: confirm 40 = Armageddon and 43 = Ghost Army (`virtual_cursor::spell_sprite`), and the
-  gold arrow's frame order and speed. (The pause menu releases the mouse, so it shows the system cursor, not the
-  gold arrow.)
+- [ ] Magical Shield's and Bloodlust's panel icons (pop3-rev-analysis.md "Poses, invisibility, cursors and spell
+  art"): `hfx0-0.dat` 408/409/410 and 411/412/413 (castable / faded / held). Use them.
+- [ ] Spell cursors (same section): 40 = Armageddon and 43 = Ghost Army confirmed (full badge list there); the gold
+  arrow plays POINT0 30-33 looping, one frame per drawn frame; a cast not allowed adds hfx 589 over the badge, out
+  of range a walking figure (POINT0 80-83). (The pause menu releases the mouse, so it shows the system cursor, not
+  the gold arrow.)
 
 ## Effects and looks (several spells)
 - [ ] Spell effects with the original's own animations: most are our own looks (spells.md table); lightning's
-  original bolt sprites are not identified ([spec] where they live).
+  bolt has no sprites: screen lines (white, alpha 200) between strand points, a spark burst at the start and the
+  flash hfx 1361 (pop3-rev-analysis.md "Poses, invisibility, cursors and spell art").
 - [ ] The plain grey smoke puff (7/0x03, 4-turn life; pop3-rev-analysis.md "Blast's own cast chain"): a generic
   trail/puff primitive shared by Blast's chain, the firewarrior's bolt, small volcano fireballs and the lightning
   victims' trail. Not modelled.
@@ -59,15 +62,19 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   (Blast, Lightning, Whirlwind throws, fight knock-backs).
 - [ ] Plants, wood piles and fires burning too (burn cell 7/0x05, pop3-rev-analysis.md "Ground fire, ignited trees,
   and a burning building's flame"): only trees and the ground fire burn today.
-- [ ] [spec] A burning tree's length to size 0 (`Tree::burning`, 127 turns, a guess): untraced, no known trigger
-  arms it explicitly (the ground fire's own 24/22-turn countdown is a different timer).
-- [ ] [spec] Do Volcano's fireballs and Blast's own direct blast set the "panicking" blast flag Firestorm's impact
-  blast sets (spells.md "Panic from spells", pop3-rev-analysis.md "Blast push and flight")? Check before relying on
-  the "panics" wording of "Per spell" rows 2 and 16.
-- [ ] [spec] A person on fire's movement (`Unit::catch_fire`, person state 31): ours reuses Panic's; the trace only
-  says it "runs about".
-- [ ] [spec] A fireball landing on water: the splash/hiss (sound 0x55, hfx 1152) is not traced in detail; ours is
-  silent and fireless. Whether Volcano's fireballs light ground fires at all was not re-examined.
+- [ ] A burning tree lasts 76 turns (pop3-rev-analysis.md "Spell grants: vaults, Bloodlust, hidden spells" and
+  "Ground fire, ignited trees, and a burning building's flame"): -4 wood per turn, gone below 100 (a dormant stump
+  left); ours 127 turns (`Tree::burning`).
+- [ ] Panic from blasts (pop3-rev-analysis.md "Blast panic flag and burning people"): only Firestorm's impact blast
+  panics; Volcano fireballs, Blast, Lightning and the rest only push. Enemies in a blast's centre cell get a short
+  bright trail (16-31 turns) without panic. Fix "Per spell" wording and `volcano.rs`'s `panicking_blast`.
+- [ ] A person on fire (person state 31, same section): its own movement, not Panic's: speed 110, a fully random
+  new heading every 8 turns, loses `LIFE / 32` per turn (halved again under bloodlust), never put out, so it dies
+  in about 32 turns (2.7 s) before its 70-turn timer; it cannot walk into water (drowns only if pushed in), scream
+  sound 0x51 and a smoke trail each turn. Ours reuses Panic's.
+- [ ] Fireballs on water (same section): a Firestorm fireball on water makes a splash (hfx 1152, 8 turns) with
+  sound 0x55 and a second sound 0x2C, no blast, no fire. Volcano fireballs have no water case (they blast and burn
+  as on land) and never make a ground fire themselves: only a tree in their landing cell catching fire brings one.
 
 ## Armageddon
 - [ ] Client (`armageddon.rs`, outcome.md "Armageddon"): a cast-confirmed screen flash, an arena atmosphere tint,
@@ -106,18 +113,21 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   after every cast, destroy buildings on uneven/flooded ground).
 
 ## Whirlwind
-- [ ] Whirlwind's remaining catches (spells.md "Whirlwind"): a vehicle's spin then explosion (only the simple
-  blast today; code not found in the whirlwind), an insect-plague bee caught (the bee's side not traced), plants
-  (not modelled).
-- [ ] Trigger the whirlwind's wood crack (a building losing a stage, also Earthquake's) and branch snap sounds:
-  `SoundCue::WoodCrack`/`BranchSnap` exist, nothing plays them.
-- [ ] [spec] Does the original colour our other alpha effects (`units/dust.rs`, `units/markers.rs`) through
-  `data/alpha.dat`'s gold, like the whirlwind (`whirlwind.rs` [client]), rather than `blend::AlphaTable`'s `al0-X`
-  cream?
-- [ ] [spec] Play reports vs the trace (spells.md "Whirlwind", ours follows the reports): what a person thrown out
-  loses on landing (reported: dies; traced: a flat 700; ours scales by speed); the funnel over the sea (reported:
-  changes colour; traced: none in Direct3D); its end (reported: shrinks on the ground with a splash on water;
-  traced: lifts 1350 up); its drawn height (reported too tall at 1440).
+- [ ] Whirlwind's remaining catches (pop3-rev-analysis.md "Whirlwind leftovers"): a vehicle only gets the simple
+  blast every active turn (50 damage a hit; the spin-then-explode state has no writer, keep ours blast-only); a
+  caught bee spirals with the funnel 16-19 turns, then hangs where released, about 1440 up; plants (not modelled).
+- [ ] Trigger the wood crack and branch snap sounds (pop3-rev-analysis.md "Guard posts (the camp fire)"): WoodCrack
+  (0x12) on a whirlwind hit on a building (25 %) and on an earthquake knocking 100 wood off one; BranchSnap (0xD4)
+  on a whirlwind hit on a tree with 100+ wood (50 %), on the falling branch. Nothing plays them in ours.
+- [ ] Alpha colours (pop3-rev-analysis.md "Alpha tables and colour classes"): every alpha effect, the whirlwind
+  included, goes through the level's `al0-X` (cream); `data/alpha.dat`'s gold is a fallback the game builds when
+  it cannot find the file (it happened in the Wine rig). Switch `whirlwind.rs` to `blend::AlphaTable` like
+  `units/dust.rs` and `units/markers.rs`; apply each draw class's default colour class and the funnel/dust
+  overrides by ground (brown over land, cyan-grey over sea).
+- [ ] Whirlwind vs the reports (pop3-rev-analysis.md "Whirlwind leftovers"): landing loss a flat 700 at 200 or
+  faster (ours scales by speed; the throw always reaches it, so spies and firewarriors die); over sea the funnel
+  turns cyan-grey (the reports are right; the rig showed gold); the end lifts 1350 up and the "splash" is the dust
+  puffs still spawned at ground level, with sound 0x2C; drawn height 1350 plus the 50-pixel sprite (not 1440).
 
 ## Ghost Army
 - [ ] The cast's tick-1 cosmetic mist burst (81 puffs) and the short (0.67 s) generic flash where a ghost dies
@@ -136,8 +146,8 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Lava's per-cell direction (spells.md "Volcano"): the original freezes it at the last height edit
   (pop3-rev-analysis.md "Volcano lava flow"); `lava::downhill` recomputes it every turn, so a channel can drift
   near ground still rising or falling.
-- [ ] [spec] Earthquake's "possibly two lava flows" (pop3-rev-analysis.md "Per spell"): not confirmed enough to
-  add a second patch.
+- [ ] Earthquake lava flows (pop3-rev-analysis.md "Earthquake lava flows"): 0, 1 or 2, each a 50 % roll at an
+  all-land end cell of the fissure's long edge, growing 24 turns (not 192), then the 16-turn fade.
 - [ ] Bug, client only: a dev var that runs many ticks at once (`VOLCANO_TICKS=139` or more, `just shot`) can leave
   the terrain mesh (`world.rs` `rebuild_terrain`) frozen on its pre-cast state while `LavaView` (reading
   `CurrentMap` live) shows the risen ground. The simulation is right; `just video` from a live start is fine. Only
@@ -148,15 +158,16 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 ## Swamp
 - [ ] End a swamp once 5 or more of its 3 × 3 cells are open sea (shores are fine) or lava-heated, checked every 4
   turns with its kill sweep, no slope test (pop3-rev-analysis.md "Per spell" 11).
-- [ ] The player's "remove my swamp" command (sets its life to 0); [spec] which input sends it is not found.
+- [ ] The player's "remove my swamp" command (sets its life to 0): Shift + right button release over one of your
+  own swamps (pop3-rev-analysis.md "Spell grants: vaults, Bloodlust, hidden spells").
 - [ ] A world or aerial-map mark for a swamp (aerial icon hfx 81; pop3-rev-analysis.md "Swamp: drawing, and the
   reedy-grass / mist ground dressing"). Client only.
 
 ## Convert
 - [ ] A tribe that "gives up and sulks" ending the effect at once (no such tribe state yet); the converted person
   gets a new id in the original (ours keeps the wildman's; also the site levelling's).
-- [ ] [spec] The conversion flash (7/0x3A, 8 turns, shared with the site levelling and a preacher): its look
-  (sprite/animation, size, where it stands) is not in the docs.
+- [ ] The conversion flash (7/0x3A, same section): an 8-frame alpha billboard (hfx 1240-1247, 100 x 100) standing
+  on the ground at the convert, 8 turns.
 
 ## Angel of Death
 - [ ] Spawn an angel from the other sources (spells.md "Angel of Death"): the totem gift's Angel of Death reward,
@@ -177,10 +188,12 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   "nearby", no radius); its roar (sound); its shadow shattering into debris as it appears; attacking buildings for
   their own sake; its reaction to being shot; a panicked vehicle driver setting its vehicle off towards its last
   destination (a balloon near it unloading the driver).
-- [ ] Our own guesses to confirm or replace: `ACCEL`, `TURN_RATE`, `CLIMB_RATE`, `CARRY_SPEED`, the throw's speed,
-  angel-vs-angel damage (a quarter of the winner's health), the wear when it pulls someone out of a building, a
-  dead angel's victim dropped alive, the area panic sparing people inside buildings, firewarriors' reaction on
-  sight of an angel.
-- [ ] [spec] Where the kill-count/duration check really lives (the unopened outer sub-states of state 28) and
-  whether a per-kill hit-point cost exists; the angel-vs-angel damage scaling; building attacks and exclusions; how
-  a dead angel leaves the game; whether the target scan ever picks a vehicle passenger (not re-read).
+- [ ] Angel constants (pop3-rev-analysis.md "Angel of Death: end, kills, rivals, buildings and flight constants"):
+  acceleration ×38/32 (min +4) up, ×30/32 down; turn 56/2048 (112 closing in); closing speeds 160/200 (not
+  standoffs); climb 8/16/48/64/12 by phase; floor = ground or building/tree top + 100, no fixed clearances;
+  throw +400 and vertical 138; angel vs angel: each loses the other's whole life (ours a quarter); a pulled-out
+  occupant costs its building one wear step; panic once per grab on 3 x 3 cells round the target; only
+  firewarriors auto-shoot an angel; a released victim goes on fire (state 31), never dropped alive.
+- [ ] Angel end rules (same section): duration/kill checks skipped mid-carry; time or kills up: 16-turn exit;
+  life <= 2: shatter + blast; tribe wiped: explode. The victim loses its life on release; the angel pays nothing.
+  Whether the target scan picks a vehicle passenger is still not re-read.

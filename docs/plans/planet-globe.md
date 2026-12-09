@@ -84,11 +84,11 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
 - The light: the spec's `shade` as written is under its floor of 20 everywhere (`projection::SHADE_SCALE`,
   `[spec]` in docs/todo/ui.md); step 4 needs a scale that puts the centre near neutral (40 would) [guess] until
   answered.
-- Arrow keys on the globe: ours until a spec session checks the original (`[spec]` in docs/todo/ui.md).
-- During the morph's flat end, does the 3D ground still show behind, or is the flat globe mesh (21 px per cell)
-  already the whole picture? The spec's flat scale suggests the latter: the ground view is replaced by the flat
-  mesh when the camera reaches its highest preset. Try it and look.
-- The mesh's finer subdivision near the rim and centre: how much (the spec says "extra", no counts) [guess].
+- Arrow keys on the globe: the original pans it north-up (no rotation), see docs/todo/ui.md.
+- During the morph's flat end only the flat globe mesh, the stars and the overlay are drawn: the 3D ground is never
+  drawn while the planet view is on (pop3-rev-analysis.md "Planet view, dialog and panel details").
+- The mesh's finer subdivision: from a 4-cell grid, triangles split down to 1 cell along 80 rim points and in a
+  10 x 10-cell patch off the centre (same section).
 - The ground material's water ripple and relief on the globe: the original's globe is smooth; turn the vertex
   displacement off there (`height_scale` 0 for the globe mesh) and keep the colours.
 - With `--no-original` the theme is ours; nothing extra needed beyond the ground material.

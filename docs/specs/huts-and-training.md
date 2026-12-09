@@ -17,7 +17,7 @@ Tags: **[files]** decoded `levels/constant.dat` (constants.md), **[community]** 
 | `MANA_F_BRAVE`, `_WARR`, `_SPY`, `_PREACH`, `_SWARR`, `_SHAMEN` | 15, 4, 4, 4, 4, 30 | mana per person; only `_SHAMEN` is read by the income [exe] |
 | `MANA_F_HOUSED`, `_WORKING`, `_TRAINING` | 100, 100, 50 % | factor by what the person is doing; not read by the income [exe] |
 | `MANA_F_HUT_LEVEL_1..3` | 100, 110, 120 % | factor for people in a hut of that size; not read by the income [exe] |
-| `MANA_UPDATE_FREQ` | 15 | mana is added every 16 turns |
+| `MANA_UPDATE_FREQ` | 15 | ours: mana every 16 turns; the original ignores it and adds mana every 4 turns |
 | `HUMAN_MANA_ADJUST`, `COMPUTER_MANA_ADJUST` | 125, 50 % | income factor by player type |
 | `HUMAN_TRAIN_MANA_WARR`, `_SPY`, `_PREACH`, `_SWARR` | 3500, 4000, 3500, 4000 | mana to train one (computer players: 1000 each) [exe] |
 | `TRAIN_MANA_BAND_00_03` .. `_21+` | 100, 125, 150, 175, 200, 250 % | cost factor by the tribe's number of that specialist (0-3, 4-7, 8-11, 12-15, 16-20, 21+) [exe] |
@@ -157,14 +157,15 @@ hut (max size) hides the red bar, it does not show it at 0.
    Wood held by size: uniform, not "+2 per size" as this entry's own earlier draft guessed to check - the
    trace's own "WOOD_HUT_2/_3 300" confirms every size costs the same 3 pieces / 300 wood
    (`BuildingKind::wood_cost`, already 3 for every hut size).
-7. **Mana** [exe] (`GameMap::mana_income`, headcount.rs; every `MANA_UPDATE_FREQ` + 1 = 16 turns), per tribe: sum over its people of busy or idle
-   mana (brave 15 / 4, warrior, spy, firewarrior and preacher 5 / 4, shaman 30 always, wildmen and angel 0), then
-   x `HUMAN_` or `COMPUTER_MANA_ADJUST` (8.8 fixed point) - ours always uses `HUMAN_` (×1.25): no AI/controller
-   type exists yet to pick `COMPUTER_` instead (same gap `training.rs`'s `train_cost` already has). "Busy" is
-   probably inside a building or working: [ours] inside a hut, working on a building or fetching wood
-   (`headcount::State::Housed`/`Working`). The income charges the spells first, the rest goes to the tribe's mana,
-   capped at `MAX_MANA` (pop3-rev-analysis.md "Mana rules"). Praying at a totem is its own gauge (worship.md),
-   not mana.
+7. **Mana** [exe] (`GameMap::mana_income`, headcount.rs; every `MANA_UPDATE_FREQ` + 1 = 16 turns; the original
+   adds it every 4 turns, its gate never reads the file's value, pop3-rev-analysis.md "Income"), per tribe: sum
+   over its people of busy or idle mana (brave 15 / 4, warrior, spy, firewarrior and preacher 5 / 4, shaman 30
+   always, wildmen and angel 0), then x `HUMAN_` or `COMPUTER_MANA_ADJUST` (8.8 fixed point) - ours always uses
+   `HUMAN_` (×1.25): no AI/controller type exists yet to pick `COMPUTER_` instead (same gap `training.rs`'s
+   `train_cost` already has). "Busy" is probably inside a building or working: [ours] inside a hut, working on a
+   building or fetching wood (`headcount::State::Housed`/`Working`). The income charges the spells first, the rest
+   goes to the tribe's mana, capped at `MAX_MANA` (pop3-rev-analysis.md "Mana rules"). Praying at a totem is its
+   own gauge (worship.md), not mana.
 8. **Auto-work** (done - `GameMap::tend_auto_work`, `enter.rs`; off while `SET_AUTO_BUILD OFF`,
    `GameMap::auto_work`) [ours]: the same genuinely-idle, `HOUSE_DELAY`
    brave as rule 3 (Auto-housing), if that one didn't claim it this tick and it is out in the open (never one

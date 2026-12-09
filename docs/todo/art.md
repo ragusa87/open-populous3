@@ -17,5 +17,7 @@ CC0 trees and unit sheets, the generated building kit and 14 of 20 spell icons a
 
 ## Original sprites and blending (sprites.md)
 - [ ] Spell effects from the alpha sprites (`hfx0-0.dat` 1090-1600, decoded by `blend::AlphaTable`, blended on the
-  GPU): map each remaining effect to its frames (sprites.md "`data/hfx0-0.dat`": many ranges are identified only by
-  eye, unconfirmed).
+  GPU): map each remaining effect to its frames: the per-effect sprite ranges are now traced
+  (pop3-rev-analysis.md "Effect sprites, animated tiles and the frame clock"), one frame per drawn frame, one-shot
+  ones ending on a blank sprite; also cycle the animated texture tiles of `data/anibl0-0.dat` (tile 92, the flame
+  boards, through 9 tiles).

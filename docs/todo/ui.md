@@ -9,14 +9,18 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
 - [ ] Game alerts: nothing in the simulation raises spell-cast, battle, worship or return-zoom messages yet
   (`game_core::message` has the kinds). Then a spell-cast alert's picture (the spell's panel icon), the battle
   variants 179/178, the tribe colour on an alert, and a Return Zoom message on a right-click zoom.
-- [ ] [spec] What triggers each alert kind in the original, and the in-world alert record's enemy-spell and
-  preaching triggers (pop3-rev-analysis.md "Notifications": open there).
-- [ ] Dialog details, untraced or ours: the font metrics (ours: an "A" of 8 x 12 lines, a guess), the box rounded up
-  to whole 16-line tiles, the info window's second edge tiles (1455, 1457, 1459, 1461: alternated or not?), the
-  shrink back into the icon on OK/Delete, the button labels (ours: English words, no text number found), an icon
-  pushing the one above it (the original passes speed up and down the stack; ours clamps).
-- [ ] [spec] The tower alert's sound (pop3-rev-analysis.md "Watchtower sentry scan and alarm": what plays it is open),
-  and the key of the "dismiss/clear all notifications" command pair ("Dismiss/clear all notifications": not found).
+- [ ] Alert kinds (pop3-rev-analysis.md "Alerts, group numbers and tower coverage"): spell cast (another tribe's
+  attack-type spell, per-spell timeout), battle (fight start), preaching (a preacher's strike on your people),
+  firebolt hit, worship (someone else prays at a head); battle kinds skip a unit near the camera look point and
+  duplicates within 12 half-cells or a recently dismissed spot. Kind 7's creator is not found.
+- [ ] Dialog details (pop3-rev-analysis.md "Planet view, dialog and panel details"): font 3 ("A" 10 x 19) at
+  640 x 480 or more, else font 4 (6 x 10); padding 1.5 glyph widths, width with 4 pads and height with 5, rounded
+  up to 16-pixel tiles; top/bottom edge tiles alternate per column, the side edges do not; OK/Delete/keyboard OK
+  shrink back into the icon when the dialog grew from one, Exit does not; button texts 227 OK, 278 Save, 279
+  Exit, 323 Delete; an icon pushing the one above it (the original passes speed along the stack; ours clamps).
+- [ ] Tower alert (same section): an enemy standing in the player's tower coverage, recorded 96 turns, sound 0x23
+  repeating every 32 turns; Space jumps to it. The "dismiss/clear all notifications" pair is really the
+  group-number display: hold `,` (scan code 0x33) to show grouped units' numbers 1-6.
 
 ## Panel
 - [ ] Encyclopaedia (ui-and-editor.md "Encyclopaedia", pop3-rev-analysis.md "Encyclopaedia"): nothing exists. F1,
@@ -31,16 +35,20 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   - the Build page's sparkle (350) of availability 3;
   - the counts' digit font (6 x 10, sprites unidentified; ours: Bevy text);
   - the mana bar's 1 px stripes;
-  - the Commandee toggle as a player command (tribe flag) and its icons 875-878 checked (ours: 877/878 [guess]);
-  - where Armageddon goes on the single-player Spells page (ours: a third top-row tile [guess]);
+  - the Commandee toggle as a player command (tribe flag): icons off 875 (876 pressed), on 877 (878 pressed),
+    pop3-rev-analysis.md "Planet view, dialog and panel details";
+  - Armageddon on the single-player Spells page: only in slot 0 (bottom-left), where a discovered hidden spell
+    goes; tiles are ordered by cost (same section; ours: a third top-row tile);
   - the tribe colour buttons' hover target for an armed action, and Shift/Alt + click alliances (multiplayer);
-  - the colour buttons' tooltip with the original's tribe names (ours: "Red"...).
+  - the colour buttons' tooltip with the original's tribe names: text 952 with "Player", "Dakini", "Chumara",
+    "Matak" in single player (ours: "Red"...).
 - [ ] Followers page, rows by the original's state rule (pop3-rev-analysis.md "Followers page") instead of
   `headcount::state_of`: an order is Busy except four no-op kinds; inside a hut, wall or gate Housed; inside any
   other building Busy; a guard post's guards and the dying / drowning / wildman-only states in no row; a
   conversion-ready preacher Idle.
-- [ ] Followers page vehicle rows: shown only when the original's flag is set (ours: always) — [spec] its setter is
-  not found; a vehicle row's click selecting vehicles (ours: their crews; our selection holds people only).
+- [ ] Followers page vehicle rows: shown while the tribe owns at least one boat (balloon) at all, occupied or not
+  (pop3-rev-analysis.md "Alerts, group numbers and tower coverage"; ours: always); a vehicle row's click selecting
+  vehicles (ours: their crews; our selection holds people only).
 
 ## Minimap and planet view
 - [ ] Minimap marks (`hud/minimap.rs`, terrain only today; placement and sizes in pop3-rev-analysis.md "Minimap and
@@ -56,18 +64,20 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   enemy towers' 2-cell disc once explored; another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
   carrying a spy; the pulsing spell range round the shaman; the plan being placed (blinking grey where it cannot go);
   effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
-- [ ] [spec] The drum tower's height bonus added to its occupant's `<TYPE>_DT_RADIUS` (pop3-rev-analysis.md
-  "Watchtower sentry scan and alarm"): its value in cells; ours is 0 (`footprints::HEIGHT_BONUS`).
-- [ ] [spec] Planet view: settle the reincarnation stones' mark (the player describes a tribe-coloured circle with a
-  cross; pop3-rev-analysis.md "What the globe shows" reads a grey disc with two tribe-colour rings) and the balloon
-  icon's colours (ui-and-editor.md "Planet view": ours a tribe-coloured envelope, a guess).
-- [ ] [spec] Planet view: settle the towers' sight mark (the player describes a solid ring without fill, ours;
-  pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity).
-- [ ] [spec] Planet view globe: what the arrow keys (and the other camera keys) do while it is open; ours turn it,
-  north-up ([plan](../plans/planet-globe.md)).
-- [ ] [spec] Planet view globe light: pop3-rev-analysis.md "Planet view"'s `shade = clamp(16 (...), 20, 63)`, 32
-  neutral, stays under 20 on the whole disc as written (the sum is 0.48..0.99, 13 at the centre): check the
-  scale (or the clamp) in the original's globe light (`projection::SHADE_SCALE`).
+- [ ] Drum tower coverage radius (same section): `R + floor(h * R / 2048)` with `h` the tower's height (0..1024);
+  ours adds 0 (`footprints::HEIGHT_BONUS`).
+- [ ] Planet view marks (pop3-rev-analysis.md "Planet view, dialog and panel details"): the reincarnation stone is
+  a
+  grey 5 x 5 disc under a tribe-coloured 5 x 5 ring and 3 x 3 ring (a coloured circle with a plus: both readings
+  agree); boat and balloon icons have their tribe colours baked in (ours a tribe-coloured envelope: right).
+- [ ] Towers' sight mark (same section): a filled translucent disc (alpha 48/255); a solid ring only when the
+  first garrison slot holds a preacher or a firewarrior (ours: a ring without fill).
+- [ ] Planet view globe keys (same section): the arrows pan the north-up globe, no rotation: about 15 cells a
+  second
+  (four times with the fast modifier), Up north, Left west (ours turn it; [plan](../plans/planet-globe.md)).
+- [ ] Planet view globe light: the scale is 64, not 16 (`shade = clamp(64 (...), 20, 63)`, 52 at the centre),
+  grey = min(8 shade, 255) plus a specular above shade 44 (pop3-rev-analysis.md "Planet view, dialog and panel
+  details"; `projection::SHADE_SCALE`).
 - [ ] Planet view globe ([plan](../plans/planet-globe.md)): the north-up stereographic globe, spin and its stop (the stars scrolling with it), the 0.75 s transition and
   Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
 

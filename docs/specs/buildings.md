@@ -203,7 +203,9 @@ Done:
 - `game_core::placement`: `blocked_at(map, point)` (Sea: drawn height < 1; Building: `Building::covers` its turned
   footprint; Site: within `SPAWN_FLAT_RADIUS` of a reincarnation site; Tree: a cell with a tree that has wood; Campfire: its cell; Totem: within
   `worship::TOTEM_MARGIN` of a totem not sunk yet, `GameMap::totem_at`),
-  `too_steep` (height points under the footprint spread more than `STEEP_SPREAD` = 200, placeholder), `shore_ok`,
+  `too_steep` (height points under the footprint spread more than `STEEP_SPREAD` = 200, placeholder; the original
+  tests each footprint cell's own corner spread against `BUILD_ALT_DIFF2` 160, pop3-rev-analysis.md "Building
+  placement: spacing, facing, footprints, styles, add-ons"), `shore_ok`,
   `door_blocked` [ours: not traced as a rule from the original's own placement code - a one-off check this
   session over every original level's own layout found none of its 598 standing buildings, over 43 levels, with
   its door already walled by another, consistent with this being how the original avoids the same stuck-worker

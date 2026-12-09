@@ -149,7 +149,10 @@ Layouts from PopResourceEditor (Toksisitee, MIT, `140e389`), checked against the
   8..15 black (darkening, shadows).
 - The table shape matches the guessed in-game lookup `al[idx * 256 + background]`; the game code itself was
   not checked. PopSpriteEditor's preview `al[idx * 256 + 0]` is the blend over black.
-- `alpha.dat` (65 536), `alavaa.dat` and `awat.dat` (131 072) also exist, not analysed.
+- `alpha.dat` (65 536), `alavaa.dat` and `awat.dat` (131 072) also exist; `alpha.dat` is the tint table the game
+  generates and writes when it cannot find the level's `al0-X` (pop3-rev-analysis.md "Alpha tables and colour
+  classes"); the other two are not analysed. `anibl0-0.dat` (500) lists the animated texture tiles ("Effect
+  sprites, animated tiles and the frame clock").
 
 ### Ghost, `ghost0-X.dat`
 `ghost[a * 256 + b]` = nearest palette colour to `pal[a] + (pal[b] - pal[a]) * 0.66` (fitted on themes 0,

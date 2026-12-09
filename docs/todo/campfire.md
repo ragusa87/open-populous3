@@ -6,7 +6,15 @@ undone.
 
 - [ ] Hover/selection of a camp fire (a tooltip with who is around it), a hover cursor when units are selected over
   one.
-- [ ] [spec] What a camp fire is for (people gathering? mana?), its burn time when left alone (`ABANDON_TICKS`, 60 s
-  guessed), the ring size, the flatness rule, and when object 12 (other logs) is used.
-- [ ] [spec] What lights the guard posts' torches (objects 190-193, blended tile 92); then draw them with `flame.rs`
-  once guard posts have an original object. The burn-damage flame mechanism is ruled out.
+- [ ] The camp fire is the original's Guard Post (pop3-rev-analysis.md "Guard posts (the camp fire)"): a marker the
+  selected followers guard in a ring (kind 11), created only for the local player (enemies never see it); own
+  unselected people on its cell are scattered (a 12-turn run); smoke and a looping sound 0xC0. Left alone it
+  burns out after 3000 turns (about 250 s; ours `ABANDON_TICKS` 60 s guessed), but guards reset its age every 256
+  turns so a guarded post never goes out. At most 64 posts (the oldest goes), smoke thinned above 12/21/32.
+  Placement: no building/plan, all land, 4 walkable quarter-cells (the 384 slope rule), no scenery but a stump.
+  Object 12 is the ground fire, never the post. Ring radius is emergent (not measured).
+- [ ] Guard-post groups (same section and "Vault order, guard-post groups and the multiplayer flag"): units hold
+  the first queued post until its cell becomes unusable (a building or plan on it, steep or wet ground), then move
+  to the next (up to 8 queued with Ctrl).
+- [ ] Torches on objects 190-193 (same section): they are the vault of knowledge mesh's own flame faces, always
+  drawn; nothing lights them. Draw them on the vault, not on guard posts.

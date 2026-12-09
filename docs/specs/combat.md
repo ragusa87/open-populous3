@@ -81,7 +81,9 @@ A coordinator (`challenge::Challenge`, coordinators.md) for one attacker and one
   in a melee is left alone for now (joining it comes with it); a target already in a challenge instead turns that
   challenge straight into a melee at once (`GameMap::escalate_challenges`, right after `start_challenges` in
   `detect_coordinators`, before `join_melees` brings the new attacker and anyone else in reach into it) - guessed,
-  not traced against the original (see "Spotting": the original's own answer points the other way; [todo](../todo/combat.md)). A shaman in her
+  not traced against the original; the original has no such step: a third party waits beside the challenge and
+  joins once it has become a melee (pop3-rev-analysis.md "Pre-fight waits, settling and juggling";
+  [todo](../todo/combat.md)). A shaman in her
   cast jump until it ends: a cast during a fight takes her out of it (an order), goes off, and the attacker
   challenges her again [ours: the original's rule for casting in a fight is not traced]. Joining drops a spell she
   held (`Unit::join`).
@@ -361,14 +363,14 @@ join a melee on their own attack (they still fight when challenged).
 - What the trace settles (pop3-rev-analysis.md "Preacher conversion", "Command groups" [exe, measured]): a failed
   roll never falls back to melee on its own; the roll-failure branch only continues the candidate's listening or
   returns it to its ordinary default behaviour. The "preaching fails, then close combat" impression is a third-party
-  attacker engaging the candidate mid-sermon (8 of 71 observed sermons). A manual preach order (kind 33) never
-  converts anyone itself: the preacher's autonomous scan self-issues a kind-32 order that out-prioritizes (without
-  destroying) it, and that autonomous path is what reaches the roll. Our own sermon end (a freed listener strikes
-  back, `WorldEvent::StrikeBack`) approximates the third-party case through the preacher's own eligibility.
-- Who can be a candidate is not settled: a static per-type table read in the trace says the conversion-roll state
-  (person state 23) is reachable only for types 4/6 (preacher/firewarrior), while `may_preach` (ordinary
-  followers, never preachers or shamans) matches observed play. The trace flags this as unresolved; `may_preach`
-  stays as is until a spec session settles it.
-- Not yet: the building variant (preaching to a building's people), what really starts a sermon, the soul flying
-  from the preacher to the converted, the halving flag of the first check, how many listen at once and from how
-  far.
+  attacker engaging the candidate mid-sermon (8 of 71 observed sermons). Kind 33 is not a preach order at all
+  (it is the shaman's vault order, pop3-rev-analysis.md "Vault order, guard-post groups and the multiplayer flag"):
+  every sermon comes from the preacher's autonomous scan, which issues kind 32 ("preach here") and reaches the
+  roll. Our own sermon end (a freed listener strikes back, `WorldEvent::StrikeBack`) approximates the third-party
+  case through the preacher's own eligibility.
+- Candidates are settled (pop3-rev-analysis.md "Sermon and wildmen timings"): brave, warrior, spy and firewarrior
+  of another, non-allied tribe; never wildmen, preachers, shamans or angels. `may_preach` matches except that the
+  original also converts firewarriors and never angels.
+- Also settled there: a preacher inside a building on its door cell preaches over 5x5 cells instead of 3x3; kind 32
+  ("preach here") starts every sermon; no soul flies (the convert is created at the listener's spot with an 8-turn
+  flash); the halving of the first check is the tutorial flag; every eligible person in the square listens at once.

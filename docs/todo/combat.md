@@ -4,10 +4,12 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Fights
-- [ ] Joining a fight already starting: drop the `Link::Melee`-only, idle-only gate in `spotting::first_seen`. The
-  original's auto-attack filter treats fight and pre-fight targets alike and scans whether the looker is idle or
-  not ([combat.md "Spotting"](../specs/combat.md#spotting)); then re-check whether `GameMap::escalate_challenges`
-  (a guess) is still needed.
+- [ ] Joining a fight already starting (pop3-rev-analysis.md "Pre-fight waits, settling and juggling"): drop
+  `GameMap::escalate_challenges`: the original never escalates a challenge from outside. An attacker whose target
+  is in a pre-fight waits beside it (up to 8 turns, then rescans) and joins once the pair's own pre-fight has
+  become a fight; people in a fight are not targets, their fight controller is (for lookers able to join fights);
+  people in a pre-fight are. The scan runs whether the looker is idle or not ([combat.md
+  "Spotting"](../specs/combat.md#spotting)).
 - [ ] Wire the level/script no-shove option (it also turns off Melee's knockback) into our level/script handling;
   nothing reads it yet ([combat.md "Challenge"](../specs/combat.md#challenge)).
 - [ ] Melee move sounds (ids in pop3-rev-analysis.md "Fight"; [combat.md "Melee"](../specs/combat.md#melee)).
@@ -20,11 +22,12 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 ## Spotting
 - [ ] The shaman's own look during some orders, and allies (who counts as an enemy) in the auto-attack scan
   ([combat.md "Spotting"](../specs/combat.md#spotting)).
-- [ ] [spec] Can a player's direct attack order hit an invisible enemy (auto-targeting already ignores one)? And is
-  there truly no tribe flag for seeing invisible people (none found): a live check with a revealed invisible unit
-  against each tribe type would settle it.
-- [ ] [spec] Does the original's explicit attack order really let a wildman through (ours does, `[ours]` guess;
-  only the auto-scan's skip is traced)?
+- [ ] Attack orders on invisible enemies and wildmen (pop3-rev-analysis.md "Order validation: invisible enemies,
+  wildmen, empty trees"): an invisible enemy cannot be hovered, so no "attack this person" order on it; standing
+  still on the pointed cell it still arms the attack-cell order (attack cursor), but that order's target check
+  skips invisible people, so the units walk there and fight nobody. No tribe sees invisible people except under
+  the free-spells cheat. A wildman arms no attack order at all: the click is a plain move with the move cursor
+  (ours lets it through). Allied people can be targeted by "attack this person" (no alliance test).
 
 ## Firebolts
 - [ ] The line of fire (a building in the way), driving a vehicle towards an out-of-reach target, the shaman inside
@@ -35,7 +38,9 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] Check our targeting lets a third party reach a listener mid-sermon (the original's "preaching then melee"
   impression is that, not the sermon's own exit). Model the preacher's autonomous conversion as running
   regardless of a manual preach order and able to override it, not as the manual order rolling anything.
-- [ ] [spec] Sermon residue: the building-target variant's meaning; the soul flying from preacher to convert; the
-  halving flag of the first check; how many listen at once and from how far; whether the 5 preach phases
-  (anims 20-24) play in order or one (`Pose::Preach` draws anim 22 only, a guess). Also the conflict on who can be
-  a conversion candidate (combat.md "Sermon", do not change `may_preach` before it is settled).
+- [ ] Sermon (pop3-rev-analysis.md "Sermon and wildmen timings"): range 3 x 3 cells, 5 x 5 when preaching from
+  inside a building on its door cell; every eligible person in the square is struck every even turn (no limit);
+  candidates are brave, warrior, spy and firewarrior (update `may_preach`); first check at half
+  `PREACHEE_CONV_FREQ` (full in the tutorial); anims 20 (raise, once), 21 (hold, up to 840 turns), 22/23
+  gestures every 16 turns at 50 %, 24 never; a convert is created at the candidate's spot with the flash riding on
+  it for 8 turns, sound 0x05 on the candidate; no soul flight.

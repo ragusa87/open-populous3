@@ -30,8 +30,9 @@ Open work on sound and music. Facts, the id table and how the client plays them:
   random one-shots' per-frame odds counted at 30 frames a second.
 - [ ] The drums' fight intensity: scaled by the player's people engaged, calm silent (`audio_drums::fight_intensity`,
   `MELEE_ARMY`); replace by the original's attacking/in-a-melee flag, or keep and tune once heard in play.
-- [ ] [spec] Sound `0xCF`: a person's low-health loop in pop3-rev-analysis.md "Statuses", but `tweets` on a
-  contented building in the id table (sound.md "Sound id table" correction); nothing plays it until settled.
+- [ ] Sound `0xCF` (pop3-rev-analysis.md "Alerts, group numbers and tower coverage"): the person low-health loop,
+  not a building sound: plays while a person's life <= max / 4 (checked every 8 turns), with the low-health
+  sparkles, stopped when it heals above; fix sound.md "Sound id table".
 
 ## Playback
 - [ ] The clips' own loop points (`fire`, `warloop`...), reverb (EAX "Plain" outdoors), drum loops chained without a

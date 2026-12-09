@@ -12,10 +12,14 @@ commit that does it; add what you leave undone.
 
 ## Land colour
 - [ ] Per-cell object shadow: `game_core::shading::CellShading`'s `ambient_nibble` is hardcoded 0, but in the original
-  it is a dynamic 0-15 shadow cast by buildings, trees and scenery on or near a cell. [spec] trace the per-object-type
-  weighting first (terrain-textures.md "Our bake", brightness column), then wire a real per-cell source in.
-- [ ] [spec] A runtime table read after `cliff0-X.dat`, indexed by the cliff output plus a fourth, unidentified
-  per-corner fixed-point attribute (in the 32-bit path too): role unknown, and whether our ground shader needs it.
+  it is a dynamic 0-15 shadow (pop3-rev-analysis.md "Terrain shading, footprints, sky and water scroll"): building
+  type term 6 (guard post 0; 6 x stage / 3 under construction except medium/large huts) plus a scenery term (trees
+  6, plants 4, wood pile 2, ...), capped 15, only on the object's own footprint cells, recomputed on placement and
+  removal. Wire a real per-cell source in.
+- [ ] The table after `cliff0-X.dat` is `fade0-X.dat` and the 4th attribute the fog explored factor (same section):
+  with fog on, unexplored land fades to black with a one-cell soft edge. Our fog shading should match.
+- [ ] Footprints (same section): each footstep leaves 4 marks that lighten the ground (`fade[32 + n]`, n <= 12 per
+  32x32 tile), up to 65 536 marks; ours has none.
 - [ ] [spec] `levl2010.dat` (theme 25): the flat plaza round the reincarnation site at cell (18,126), raw height 88,
   blend 0, reads patches of sea colours (land branch picking water-authored `bigfade` rows; terrain-textures.md "Flat
   low platforms"). Confirm the original shows the same there before changing anything; there is no
@@ -30,12 +34,14 @@ commit that does it; add what you leave undone.
 - [ ] `procedural_theme::synthetic_cliff`'s own shape (the `blend` axis) never got its pass; only the row/band half was
   recalibrated (terrain-textures.md, "Fallback" paragraph at the end).
 
-- [ ] [spec] How the original draws its sky (a backdrop scrolling with the camera?): untraced, unrelated to the sun
-  code, which stays at the flat 147 (terrain-textures.md "Our bake", brightness column).
+- [ ] Sky (same section): D3D sky = backdrop `DSky0-Xb` plus two cloud layers `X1`/`X2` through `skylens.dat` (a
+  flat cloud plane in perspective), turning at half the camera's yaw rate, scrolled by camera pan (one repeat per
+  map) plus a slow drift, drawn down to a per-preset screen row with an RGB/alpha gradient. Measured: mode 2 and
+  "Sky On" in the default game.
 
 ## Sea
 - [ ] Re-check the sea ripple and its two colours against the original files with an install (only checked against the
   procedural theme, peterderivaz/populous's description and a clean-room screenshot description).
-- [ ] [spec] The exact addressing of the `watdisp` scroll (`cell_coord x8 -+ (turn % 256) x 257`,
-  pop3-rev-analysis.md "Water rendering"): ours is a plain diagonal pixel shift that matches "(1,1) per turn" but not
-  necessarily the original's packed-word addressing.
+- [ ] `watdisp` scroll (pop3-rev-analysis.md "Water rendering"): `base = 4096 z + 16 x`, `k = (turn & 255) * 257`,
+  samples at `(base - k + 0x4C) & 0xFFFF` and `(base + k) & 0xFFFF`: cells are 16 texels apart (not 8) and the
+  first layer has a fixed +76 offset. Match ours.

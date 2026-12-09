@@ -41,8 +41,9 @@ so a live measurement may run on it with the addresses translated.
   "Order of work inside a turn".
 - **Sea is a 3 × 3 rule, not a height threshold** [exe]: a point is sea only when it and its 8 neighbours are at
   0; drawing, walking and drowning all use that same per-cell shape. See "Sea, shore and land".
-- **Mana is a per-tribe pipeline run every turn** [exe]: income every 16 turns, then spell charging first, the
-  surplus banked, a delayed reservoir for gifts. See "Mana rules".
+- **Mana is a per-tribe pipeline run every turn** [exe]: income every 4 turns (measured; `constant.dat`'s
+  `MANA_UPDATE_FREQ` never reaches the gate), then spell charging first, the surplus lost for a human tribe, a
+  delayed reservoir for gifts. See "Mana rules".
 - **Income is busy/idle per person**, from constants that `constant.dat` cannot change. It is not the
   `MANA_F_<PERSON>` × activity % model of huts-and-training.md. See "Impact on our specs".
 - **The HUD mana bar is not `bank / MAX_MANA`** [exe]: with nothing charging it is full by construction; with a
@@ -133,8 +134,9 @@ so a live measurement may run on it with the addresses translated.
   building-ash scorch. The direction field itself is a general terrain property (map-cell +0xE), frozen at the
   last height edit rather than read live, shared with ordinary terrain-shaping and level load, not lava-only.
   See "Volcano lava flow".
-- **Wildmen seek a tree first, the shore otherwise, and never respawn** [exe]: unable to take orders, they search
-  for a nearby tree/plant, walk to it (state 5) and eat beside it for 50-99 turns with the eat sound back to back
+- **Wildmen seek a tree first, the shore otherwise, and respawn only below a world cap** [exe]: unable to take
+  orders, they search for a nearby tree/plant, walk to it (state 5) and eat beside it for 50-99 turns with the eat
+  sound back to back
   (state 15, measured on level 17) and, failing that, deliberately walk to a shore cell
   to idle there instead (states 6/16, "drinking") - confirmed from the exe's own scenery-type and coastal-shape
   tables, not a random destination. No hunger/thirst/age stat exists even so, and the only way to create a
@@ -262,7 +264,68 @@ so a live measurement may run on it with the addresses translated.
   `CONFIG00.DAT` is 59 options only; `SAVGAM00.HDR` has one record per level with WON / REACHED bits, and loading
   any save copies its header over slot 0, replacing the progress. The tutorial is one level, `levl2079`, outside
   the campaign records. See "Campaign progress and the settings file" and "The tutorial level".
+- **A human cast costs a charge, never mana; surplus mana is lost, not banked** [exe]: the share is split in
+  spell id order, the remainder lost unless a spell fills; a human tribe's bank stays 0. See "Mana distribution and
+  cast cost".
+- **Walk-in versus prayer triggers is decided by `PrayTime`, and `NumOccurences` 0 is unlimited** [exe]: type 1
+  counts turns, type 2 waits 96 turns after a tribe's elimination; `InactiveTime` lengthens later prayers. See
+  "Level triggers: walk-in, timed, tribe gone, firing and re-arming".
+- **Only Firestorm's blast panics; a burning person re-rolls its heading every 8 turns and dies in ~32 turns**
+  [exe]. See "Blast panic flag and burning people".
+- **Pushes add up, an order survives a fling, and slopes over 384 per triangle are slides** [exe]. See "Knockback
+  and landing" and "Walkable slope".
+- **Invisible enemies and wildmen cannot be ordered attacked; a gather order holds a cell, not a tree** [exe]. See
+  "Order validation: invisible enemies, wildmen, empty trees".
+- **Level names come from a switch table, and "level 54" is not a map** [exe]. See "Level header tribes, level 54
+  and level names".
+- **The shaman returns 467 turns (39 s) after death, whatever the mana or population** [exe, measured]. See
+  "Shaman reincarnation timing".
+- **Footprints keep a one-cell gap and every building rotates in 4 world facings** [exe]. See "Building placement:
+  spacing, facing, footprints, styles, add-ons".
+- **Vehicle huts build from crew wood trips (600/1000), and a shaman casts anything but Land Bridge from a
+  vehicle** [exe]. See "Vehicle huts: crew and wood trips".
+- **AI attribute files are wiped at load: unset attributes are 0** [exe]. See "AI script opcodes: buckets,
+  NAV_CHECK, one-shots, head triggers, flyby end".
+- **Hidden spells never count from a single-player header; Bloodlust only from level 16's discoveries** [exe]. See
+  "Spell grants: vaults, Bloodlust, hidden spells".
+- **The tower alert is enemies in tower coverage (sound 0x23); the "dismiss" key shows group numbers** [exe]. See
+  "Alerts, group numbers and tower coverage".
+- **Campaign REACHED is set when leaving a won level, with branch rules for 16-21** [exe]. See "Campaign progress
+  and the tutorial flag".
+- **The Angel of Death kills by draining its victim, fights rivals by trading whole lives, and never dies
+  mid-carry** [exe]. See "Angel of Death: end, kills, rivals, buildings and flight constants".
+- **Formations are 11-unit grid/wedge blocks that march straight; the "patrol points" are placement queues** [exe].
+  See "Formations, guard posts and sidestepping".
+- **A sermon strikes everyone in 3 × 3 (5 × 5 from a building) and converts at the candidate's spot** [exe]. See
+  "Sermon and wildmen timings".
+- **Wildmen respawn only below a world-population cap; rising heads burn nearby trees** [exe, measured]. See
+  "Wildman respawn and hut-growth wood" and "Worship: totem re-arm, head damage, gift effects, cinematic, prison".
+- **The camp fire is the Guard Post** [exe]: an enemy-invisible marker followers circle, burning out after 3000
+  turns unless guarded; groups move to the next post only when the cell becomes unusable. See "Guard posts (the
+  camp fire)" and "Vault order, guard-post groups and the multiplayer flag".
+- **Order kind 33 is the shaman's vault order, not a preach order** [exe]. See "Vault order, guard-post groups
+  and the multiplayer flag".
+- **Computer training runs at income speed and is refunded** [exe]: half its income per hut, capped at cost/32
+  per income turn, the mana returned on completion. See "Training speed and shaman stationing".
+- **Shadows, footprints, fog edges, the sky and the sea scroll are all decoded** [exe, measured]. See "Terrain
+  shading, footprints, sky and water scroll".
+- **Poses and cursors** [exe]: stranded is plain idle, drowning the panic run, invisibility also ends in a fight;
+  cursor badges and the gold arrow are mapped. See "Poses, invisibility, cursors and spell art".
 
+- **A blast pushes enemies every tick and friends once, and repeats the first cell of each ring** [exe, measured]:
+  only people near the centre fly; own people 1.25 cells out just slide. See "Blast push and flight", "Who is
+  pushed, how often, and the launch".
+
+- **A third party waits beside a pre-fight, and a thrown carrier drops its wood as piles** [exe]: no challenge
+  escalation; no push immunity. See "Pre-fight waits, settling and juggling".
+- **Builders gather, then level a point until it is flat; a plan has 7 conditions** [exe]. See "Flattening jobs,
+  levelling and plans".
+- **A burning building lights up to 6 fires; a flooded one sinks, leans and slides for 80 turns** [exe]. See
+  "Burning, flooding, attacks and moving ground".
+- **Every alpha effect uses the level's al0 table; the gold seen in the rig is a fallback** [exe, measured]. See
+  "Alpha tables and colour classes".
+- **Camera zoom is a blend of VCONFIG0.DAT presets, including the pitch** [exe]. See "Flyby zoom presets
+  (VCONFIG0.DAT)".
 ## Turns and timing [exe]
 ```text
 step_ms = 1000 / turns_per_sec                    # 1000 / 12 = 83 (integer)
@@ -313,7 +376,7 @@ turn:
  11. melee-ring command groups re-linked to their controller
  12. per tribe with a shaman: her escort group (command-group kind 30) upkeep
  13. local-only units (cursor markers, sparkles made by the HUD/renderer): class_counter += 1, handler
- 14. tribe recount (every per-tribe list and headcount rebuilt) and mana INCOME (every 16 turns)
+ 14. tribe recount (every per-tribe list and headcount rebuilt) and mana INCOME (every 4 turns)
  15. sun-angle tick (off in normal play)
  16. deferred deletion: a deleted unit waits its own countdown, then goes back to the free pool
  17. an unidentified list upkeep                           18. tower coverage map, only when flagged
@@ -340,12 +403,16 @@ turn:
 
 ## Mana rules [exe]
 A tribe holds:
-- `bank`: the mana the player has, clamped to `0..MAX_MANA`;
+- `bank`: mana banked, clamped to `0..MAX_MANA`. Only a controller-type-1 tribe ever banks; a human tribe's bank
+  stays 0 (written only by the tribe reset and a cheat);
 - `incoming`: mana gained this turn, not yet distributed;
 - `reservoir`, `delay`, `rate`: delayed mana (gifts, shaman kills);
-- `charge[spell]`: per spell, the mana still needed for its next charge;
-- `needed`: the sum of `charge` over the available spells;
+- `poured[spell]`: per spell, the mana poured toward its next charge so far (it counts **up** from 0 to the cost);
+- `poured_total`: the sum of `poured` over the spells;
 - `last_income`.
+
+Corrected 2026-12-08: earlier text had `charge[spell]` counting down ("mana still needed") and `needed` as their
+sum; the code adds the share to the per-spell total (see "Mana distribution and cast cost").
 
 ### Every turn, per tribe
 ```text
@@ -355,8 +422,11 @@ distribute(tribe)                                      # see Distribution
 ```
 
 ### Income
-- Only on turns where `turn & MANA_UPDATE_FREQ == 0` (the file's 15: every 16 turns), and never when level flag
-  0x20 is set.
+- Only on turns where `turn & mask == 0`, and never when level flag 0x20 is set. The mask is a dword the
+  income check reads, which is **not** one of the exe's named constants: `constant.dat`'s
+  `P3CONST_MANA_UPDATE_FREQ` (15) never reaches it, and it stays at the exe's 3, so income comes **every 4 turns**
+  (3 per second). Measured 2026-12-08 on level 1: live value 3, and the player's poured spell mana grew by exactly
+  `last_income` every 4 turns (turns 301, 306, 308, 313, 316: +105 each).
 - `sum` over the tribe's people of:
 
 | Person | Busy | Idle | Constants |
@@ -378,7 +448,7 @@ distribute(tribe)                                      # see Distribution
 - `incoming += gain`, `last_income = gain`.
 
 Example: 20 busy braves, 4 idle warriors and the shaman make 300 + 16 + 30 = 346, ×1.25 for a human = 432 mana every
-16 turns (1.33 s), about 324 mana per second.
+4 turns (0.33 s), about 1296 mana per second.
 
 ### Reservoir
 - `give_mana_delayed(tribe, amount)`: `reservoir += amount`, `delay = 1000` turns, 83 s (50 turns, 4 s, in a
@@ -401,41 +471,88 @@ Example: 20 busy braves, 4 idle warriors and the shaman make 300 + 16 + 30 = 346
 | 36 000 .. 361 500 | 1500 |
 | above 361 500 | amount / 240 |
 
-### Distribution
-0. Training buildings take their share first: up to half of `incoming`, at most `cost / 32` each (see
-   "Training buildings"); those not training give their store back, 100 per turn.
-1. `incoming` charges the available spells (bitmask in the level header, per tribe): each `charge[spell]` is
-   decreased by what it receives, clamped at 0. When a charge is filled, the loop runs again. The mana is shared
-   evenly between the learned, unblocked spells that are not full (0x41AD70).
-2. The rest goes to `bank`, clamped to `0..MAX_MANA`.
-3. `incoming = 0`; `needed` = sum of `charge` over the available spells.
+### Mana distribution and cast cost [exe]
+Traced 2026-12-08. Supersedes the older "the rest goes to `bank`" reading.
 
-So spells charge first and only the surplus is banked: the bar fills spell by spell.
+Positive `incoming`:
+```text
+training buildings first: up to half of incoming, at most cost/32 each ("Training buildings");
+    buildings not training give their store back, 100 per turn
+loop:
+    restart = false
+    n = spells that are learned, allowed by kind, unblocked, charges < max
+    if n == 0: go to "nowhere to go" below
+    if n >= incoming: stop                       # needs incoming > n
+    share = incoming / n                         # integer division; the remainder stays in incoming
+    for spell in 1..21 (spell id order, same filters):
+        poured[spell] += share; incoming -= share
+        while charges < max and poured[spell] >= cost: charges += 1; poured[spell] -= cost
+        if it gained a charge and is now full: incoming += poured[spell]; poured[spell] = 0; restart = true
+    if restart: loop
+incoming = 0                                     # whatever is left is lost
+poured_total = sum of poured
+```
+- The remainder of `incoming / n` is re-split only if some spell filled up in that pass; otherwise it is thrown
+  away with the rest at the end of the turn. A spell that gains a charge without filling keeps its leftover in
+  `poured`.
+- A human (controller type 2) tribe never banks: mana no spell and no training building takes is lost.
+  `START_MANA` goes into `incoming` at the tribe reset, so it charges spells like any income.
+- Controller type 1: the leftover (or a negative `incoming`) goes into `bank`, clamped at 0.
+
+"Nowhere to go" (n == 0), local tribe only, `incoming > 0`, no training building took mana,
+and at least one learned, not-full spell is **blocked**: a global "mana wasted" flag is set (the mana bar's flash,
+"The mana bar (HUD)") and, through the advisor gate, the one-shot message text 1187 ("Shaman, you are
+wasting Mana that you could use to charge up other spells. Right-click on a spell's icon to begin charging it.",
+debounce `level_flags` bit 0x1000000). If every spell is simply full, the mana is dropped silently.
+
+Negative `incoming` (a debt: a cast cost on the AI path, the shaman death loss):
+```text
+debt = -incoming
+training buildings that are training give back first: each (debt * 128 >> 8) / n_training, capped at its store
+    loop: n = learned, kind-allowed spells with poured > 0          # blocked and full ones are NOT excluded
+    if n == 0 or n >= debt: drop the rest of the debt
+    share = debt / n
+    for spell with poured > 0: poured -= share; debt -= share
+        if poured < 0: debt += -poured; poured = 0; repeat the loop
+incoming = 0
+```
+A debt never takes back a charge, only poured mana.
+
+Cast cost:
+```text
+human cast: LMB release in spell-aim mode -> ui_cmd 0x6A (Ctrl: 0x6B)
+    cast_mode = the cast-mode check(tribe, spell); if cast_mode != 3: message 587 ("not enough Mana"), stop
+    queue tribe_cmd 0x51
+tribe_cmd 0x4F/0x50/0x51:
+    if cmd == 0x51 and human tribe and charges == 0: abort
+    cost = 0 if cmd == 0x51 else spell.cost
+    create the spell unit; its init does add_mana(tribe, -cost) unless free-spells (+0x93D bit 0x8)
+    if cmd == 0x51 and charges > 0: charges -= 1; gifted -= 1 if gifted > 0
+AI cast: cost 0 and charges -= 1 when cast_mode == 3, otherwise cost = spell.cost
+cast_mode: 0 = not learned, no charge; 1 = learned, no charge; 3 = has a charge or free-spells
+the check adds, for modes other than 3 on a non-free tribe: spell flag +0x1A bit 0 set and cost <= bank
+```
+So a human cast always pays exactly one charge and no mana; `incoming -= cost` exists but a human cast pushes 0.
 
 ### Charges
-- On a reset (two callers, see Reference), each available spell's `charge` is cleared and its charge count
+- On a reset (two callers, see Reference), each available spell's `poured` is cleared and its charge count
   set to `SP_1_OFF_MAX` (the second count with level flag 0x20).
 - A tribe of controller type 1 gets `bank = MAX_MANA` instead (probably a "full mana" mode, unverified).
 
 ### Spending and other sources
-- Casting: `incoming -= cost` through `add_mana`, so it reaches the bank at the next distribution, unless the
-  tribe's "free spells" flag is set (confirmed this session at the cast-cost site, `init_unit_type_11`, 0x4C16D6:
-  `test tribe+0x93D,8`, skips the `add_mana` call when set; a second, unread gate on the same bit sits at
-  0x4C2947 against the per-spell constant table). Costs are `SPELL_<X>` (spells.md "Original balance"). The flag
-  is set by a player command (id 0x41 in `process_tribe_cmd`, `or tribe+0x93D,8`) - presumably a cheat/debug
-  command, never cleared by any code found, not something our implementation needs.
+- Casting: a human cast costs one charge and no mana; only the AI's mana-paid cast puts `-cost` into `incoming`
+  (see "Mana distribution and cast cost"). The free-spells flag (`tribe+0x93D` bit 0x8, set by tribe_cmd 0x41, a
+  cheat) skips the cost and makes every spell castable. Costs are `SPELL_<X>` (spells.md "Original balance").
 - A tribe command adds a signed amount, and a PopScript opcode adds a script expression (ai-scripts.md).
 - Training buildings hold the mana they collect (+0x98, see "Training buildings"); 0x41AE60 sums it over the
   tribe's training buildings (used by the shaman death loss), and a controller type 1 tribe gets it back when a
   training ends.
-- The bank (+0x94D) is written in the distribution only on the controller type 1 path (0x41AD1C); the other tribes'
-  path ends with `incoming = 0` (0x41AD57) after the spells and training buildings. How their surplus reaches the
-  bank is not traced - one partial answer found: when a pass finds no training building that needed funding that
-  turn (0x41AB63), the leftover is not banked there either, just discarded with `incoming`, alongside firing the
-  one-shot advisor message "The mana bar (HUD)" describes.
+- The bank (+0x94D) is written in the distribution only on the controller type 1 path; other tribes'
+  surplus is lost (see "Mana distribution and cast cost").
 
 ### Shaman death
-- `base = bank`; for a human tribe (controller type 2), `base = needed + stored building mana`.
+- `base = bank`; for a human tribe (controller type 2), `base = poured_total + stored building mana`. The loss
+  goes through `add_mana(-loss)`, so it is drained by the negative-`incoming` path above.
 - The tribe loses `base * SHAMEN_DEAD_MANA_%_LOST`.
 - If `SHAMEN_DEAD_MANA_%_GAIN` is non-zero and the shaman's last attacker is another tribe, that tribe gets
   `base * %_GAIN` through `give_mana_delayed`, so after a 1000-turn delay.
@@ -450,7 +567,7 @@ The spell tab's one HUD mana bar (`draw_mana_bar` 0x49E8B0), between the populat
 always for the local player's own tribe. It is not `bank` against `MAX_MANA`: it shows how well last turn's
 income kept pace with an "advisor" estimate of what the currently-charging spell needs.
 ```text
-advisor_eta = tribe.advisor_eta                   # +0x961; 0 when no learned/unblocked/not-full spell is picked
+advisor_eta = tribe.advisor_eta                   # +0x961; kept from an earlier turn when nothing is picked
 if advisor_eta <= 0:
     value, scale = 256, 256                       # => always full
 else:
@@ -458,29 +575,31 @@ else:
     value = min(last_income, scale)
 fraction = value / scale
 ```
-- `advisor_eta` (0x41A850, inside the distribution turn, "Distribution") is recomputed every income turn: pick a
-  candidate spell the same way the distribution loop itself does (0x41AD70), read its `SPELL_<spell>_OPT_S`
-  constant ("Charges and mana"), scale it by a global byte (0x89D161, not identified) over one more than the
-  constant this file elsewhere guesses is `MANA_UPDATE_FREQ` (0x5AA44C, "Reference"), then by the spell's own cost
-  over the picker's returned share. Written only for the local player's tribe - the only reader found anywhere of
-  `SPELL_<X>_OPT_S`.
-- So with nothing charging, the bar is always full by construction (`fraction = 1`), not because `bank` happens to
-  be full. With a spell charging, a full bar means last turn's income kept pace with the advisor's own estimate
-  for that spell; a short bar means it fell behind - correlates with the tribe's busy/idle mix that turn ("Income"),
-  since fewer busy (or more idle) followers lower `last_income` directly.
-- Fill colour: left of the fill point, the tribe's own UI-accent colour (0x89C6F5, the same 5-byte per-tribe
-  palette record used elsewhere, "Status markers over people"); right of it, a second, tribe-independent colour
-  from a small fixed table - a plain fill/track bar, not two tracked quantities.
-- A separate draw path paints the whole bar one flat colour instead of the fill above, gated by a per-tribe flag
-  (0x89C66D bit 0, set/cleared once per tribe inside the same distribution turn) and a second byte (0x89798B)
-  being 0 - two bytes from the training bar's own documented blink flag (0x897989, "The panel's training bar"),
-  so plausibly the same blink-timer family rather than an unrelated second blink; not confirmed to be literally
-  the same flag. Suppressed entirely in the sandbox's "landscape shaping" mode.
-- A separate, confirmed mechanism in the same distribution turn (0x41AB63): when a pass finds no training
-  building that needed funding that turn, it fires a one-shot advisor message/sound (the same helper other tips
-  use, 0x499D90), debounced so it only fires once. A genuine "mana had nowhere to go this turn" detector in the
-  original, but debounced rather than a per-frame condition - not confirmed to be the same signal as the flat-
-  colour flash above.
+- `advisor_eta` (inside the distribution turn) is recomputed on each turn with `incoming > 0`, not for a
+  controller-type-1 tribe:
+  ```text
+  (n, best) = spell picker(tribe) # best = the costliest spell still charging; ties keep the lowest id
+  periods = turns_per_sec * best.OPT_S / (MANA_UPDATE_FREQ + 1) # exe default 3, so /4
+  eta = best.cost * n / periods + T  # T = (incoming * 128 >> 8) / n_training if a training building trains, else 0
+  ```
+  `turns_per_sec` is a global byte (game speed: `1000 / it` is the main-loop step, the script timer
+  multiplies seconds by it); it copies the option byte, except one site that forces 14. When
+  `n == 0`, no spell is picked or `OPT_S == 0`, `advisor_eta` is **not rewritten** and keeps its old value (the
+  earlier "0 when nothing is picked" was wrong). It is the only reader of `SPELL_<X>_OPT_S`.
+- So with `advisor_eta <= 0` the bar is full by construction. With a spell charging, a full bar means last turn's
+  income kept pace with the estimate; a short bar means it fell behind.
+- Message 605 ("Your Spell Charge Rate is too low, Shaman..."): local tribe, not in the tutorial,
+  `(eta * 38) >> 8 >= last_income`, turn `>= 1440`; once (debounce bit 0x800000).
+- Fill colour: left of the fill point, the tribe's own UI-accent colour ("Status markers over
+  people"); right of it, a second, tribe-independent colour from a small fixed table.
+- Flash: when the "mana wasted" flag is set and the blink byte is 0, the whole bar is drawn in a tribe colour
+  instead of the fill. The flag is set by the "nowhere to go" case of the distribution (see
+  "Mana distribution and cast cost") and cleared at the start of every distribution call for the local tribe, so
+  it shows for about one turn per wasted-income turn (inferred). Seven blink bytes are written
+  every frame as `(frame_counter / k) & 1` for k = 1..7: the mana bar's is `(counter / 6) & 1`, the
+  training bar's `(counter / 4) & 1`. Suppressed in the "landscape shaping" mode.
+- The same "nowhere to go" case fires message 1187 once (wasting mana, blocked spells); text in the section
+  above.
 
 ## Wood rules [exe]
 Wood is an amount, in units of 100 per load (one of our pieces). Four kinds of units hold it:
@@ -612,6 +731,52 @@ deliveries), not further static search - every call site of the two obvious cand
 been checked statically. So the moment-to-moment "brave doing construction work" duration (what would replace
 `JUMP_TICKS` 800 ms / `BUILD_TICKS` 5 s) is still not pinned to a confirmed exe number - only the wood-fetch
 concurrency throttle and the stage formula are.
+
+### Building placement: spacing, facing, footprints, styles, add-ons [exe]
+Traced 2026-12-08 (placement check and cell stamp).
+```text
+fail if the tribe's buildings + plans >= 80
+for each footprint cell of the plan (shape mask bit 0x1):
+    another object's id on the cell -> TOO CLOSE (a plan cell may be exempt, below)
+    reincarnation site -> "Reincarnation Site"; damaged land -> "Damaged Land"; unexplored (human) -> "Fog of War"
+    corner-height spread of the cell > BUILD_ALT_DIFF2 160 (boat hut BOAT_HUT_ALT_DIFF2 160) -> TOO STEEP
+        (a computer tribe tests the 3 x 3 cells around it)
+    the 3 x 3 cells around it hold another object's id -> TOO CLOSE
+        exempt: a plan (not a standing building) that is another tribe's drum tower plan
+    any of those 3 x 3 cells not all land -> Water (boat huts: their water cells have their own test)
+    ring cells (mask bit 0x4): blocking scenery -> OBSTACLE
+NEAR rule, all kinds but drum tower, wall, gate: a footprint cell must see, on the square perimeter at exactly
+    N + 1 cells, an own complete non-wall building (or a medium/large hut still building) or an own reincarnation-
+    site cell; else TOO FAR. N = NEAR_BLDG_CELLS (exe 1, file 3). The boat hut retries at N + 3.
+door point cell: building -> TOO CLOSE, blocked -> OBSTACLE, steep, coast -> Water
+```
+- So **footprints keep a one-cell gap**, diagonals included (Chebyshev distance >= 2); the ring bit is only an
+  obstacle test for scenery. A standing building stamps its id on its footprint cells only. The four
+  corner-touching buildings in the shipped levels were placed by the editor.
+- Messages: Too Close, Too Far (with the "Try building a Guard Tower" variant before level 4), Water, Too Steep,
+  Obstacle, Reincarnation Site, Damaged Land, Fog of War.
+- Facing: every kind rotates through 4 shapes (`objects/shapes.dat`, 64 records of 48 bytes: width, height, origin,
+  door point, slot points, mask). Door side by facing (angle = facing x 512): 0 -z, 1 -x, 2 +z, 3 +x for all kinds.
+  The player's facing is per kind, starts at 0, is kept for the session, and Space turns it by one (sound 0x26); it
+  is in world space. Walls and gates have no cells and walls force facing 0.
+
+| Kind | Footprint around the anchor cell |
+|---|---|
+| huts (all styles), warrior hut, vault | 3 x 3 |
+| drum tower, guard post | 1 cell |
+| spy hut | 2 x 2 |
+| temple | 3 x 4, the long side along the facing axis |
+| firewarrior hut | 4 x 4 |
+| boat hut | 7 cells inside 3 x 3 |
+| balloon hut | 17 cells inside 5 x 5 |
+
+- Villager hut style: random (`rand % 3`) at creation; the level file does not store it, so every load re-rolls
+  it; a hut that grows keeps its style.
+- General 6/9 "building add-on": the loader skips the ones in the level files; a medium or large hut creates its
+  own with chance 6/16 at creation: variant 1-3 (objects 51/52/53, a 3D mesh), placed on one of the shape's slot
+  points, the building's facing, built along with the hut (same staged renderer until completion), passed on when
+  the hut grows, deleted with it.
+- Who brings the wood for a growing hut is not traced (the bigger hut starts in state 2 with 100 wood).
 
 ### The hammering pose [exe]
 A brave building a structure is in work sub-state 2 (0x4958F0) of the generic work order (order kind 6; the
@@ -771,6 +936,44 @@ on touching the ground:
   and take object slots; neither matters for us, so they can live in the client, driven by the simulation's
   "this building broke, for this cause, at this stage" (the cause and stage pick the faces).
 
+### Flattening jobs, levelling and plans [exe]
+Traced 2026-12-08.
+```text
+gather: while the plan has no building, each arriving brave walks to a random point on a circle round the plan's
+    work point, radius = half the building type's work radius (128 huts/gate/vehicle huts, 256 temple, spy,
+    warrior, firewarrior, reconversion; 16 tower, wall), faces it and idles 8 + rand & 7 turns, then moves on
+plan controller, every 16 turns, when a worker changed task or one is idle - jobs for idle gathered workers:
+    1 wood below 100 in stock -> fetch wood (one brave a round)
+    2 a footprint point more than 1 off the plan height (never for walls) -> level, up to the type's cap
+      (huts 6/8/10, tower 8, temple 16, spy/warrior/firewarrior 11, reconversion 16, wall 1, gate 8, vehicle huts
+          8)
+    3 scenery on the footprint -> clear it (one brave, or cap / 2 for a large object)
+    4 an own non-worker on the footprint -> move it off;  5 an enemy, 6 a vehicle on it -> wait
+    7 own workers on the footprint -> step off and stand by when all are idle
+    all clear and a worker standing by -> the building is created; no workers for 50 checks 128 turns apart, or
+    the footprint becomes invalid -> the plan is cancelled
+levelling job: wait 8 turns; pick the first point off target, scanning cyclically from a random start; walk to a
+    spot 128 units from it toward the footprint; wait 3 turns (6 and a short hop for a carrier or the shaman);
+    the jump animation; then move that point toward the target by 40 (small hut) or 24 (every other type) and
+    play sound 0x02; repeat on the same point until it is level, then pick the next; none left -> gather again
+```
+- On nearly flat ground every gap is under 24, so one jump finishes a point (the measured "one jump per point").
+  No claim of a point was found, so two braves may jump on the same one (inferred).
+- Every levelling path wraps correctly at the 128-cell map edge.
+- The reincarnation site's levelling only reaches the 45 cells of distance rings 0-3 (about 3.5 cells), each cell
+  moving at most 128 a turn toward the site height (the 2560 radius never covers more); the ring iterator's
+  repeated first cells get two steps a turn.
+- An idle brave joins a plan within 16 cells (human tribe) or 48 (computer tribe); not in the landscape-shaping
+  mode.
+- Box selection never picks people housed in a building (they are off the map's cell lists) except in a drum
+  tower, whose occupant stays on the map; stored groups, the Followers page's Housed row and Shift-click on a type
+  do select housed people; a single click cannot (inferred).
+- The temple is drawn as the prayer hut (in the tribe's colour); other models: tower, spy, warrior, firewarrior,
+  boat and airship huts, vault and prison have their own; type 12 has one; the reconversion has none (probably
+  nothing drawn); wall and gate point at empty slots; the guard post is the camp fire.
+- A replaced reincarnation pillar is an ordinary full pillar; the site never moves to where a shaman died (its
+  anchor changes only at level load and in the landscape-shaping start/end).
+
 ## Huts: breeding and growth [exe]
 A hut (building types 1-3, small, medium, large) has two counters, updated by the building handler on its own
 rhythm. `inside` is the number of people in the hut.
@@ -887,7 +1090,8 @@ If the unit pool is full before all are allocated, the ones made are deleted and
 points = sum over occupants whose type != output of CONV_<type>     # person table +0x1F
 n      = points / CONV_<output> if points >= CONV_<output> else 0    # people made of the output type
 extra  = points - n * CONV_<output>                                  # braves made from the leftover points
-cost   = TRAIN_MANA[output] * n * BAND%[count[output]] / 100         # min(cost, 0xFFFF)
+cost   = TRAIN_MANA[output] * n * BAND[count[output]] >> 8           # min(cost, 0xFFFF)
+                                                                     # BAND is 8.8: the file % converted at load
 TRAIN_MANA = HUMAN_TRAIN_MANA_* if tribe controller (+0xC1F) == 2 else CP_TRAIN_MANA_*
 count[output] = the tribe's people of the output type (tribe +0xA27, rebuilt each turn)
 ```
@@ -914,6 +1118,8 @@ distribution (every turn, per tribe, 0x41A590), before the spells:
                          stored += give; incoming -= give
                          if give <= 32: +0x14 bit 0x1000 (probably "short of mana" for the panel)
     ... spells charged from incoming (see Distribution) ...
+    controller type 1 (computer): stop here, the rest goes to its bank (corrected 2026-12-08: this first pass
+        runs for every controller; only the spells and the second pass are human-only)
     if no spell needs mana: second pass, over the training buildings with stored < cost,
         share = incoming / count, give = min(share, cost / 32, cost - stored)
     if incoming < 0 (casts): training buildings give back up to -share each
@@ -986,6 +1192,42 @@ sub 4/5 (entering): inside < slots: walk in (0x404420), entering count +0xAD += 
   straight, and turns away when the next cell lacks mask bit 0x4 (the ring around the footprint). So the queue
   hugs the building, going round it from the door. What happens past one lap, and off the mask grid: not traced.
 
+### Training speed and shaman stationing [exe]
+Traced 2026-12-08.
+```text
+cost = TRAIN_MANA[out][HUMAN_ if controller == 2 else CP_] * n * BAND[count_out] >> 8
+on every turn with incoming != 0 (income every 4 turns, and reservoir drip turns):
+    k = the tribe's training buildings that are training
+    pass 1, every controller: give = min((incoming * 128 >> 8) / k, cost >> 5, cost - stored)
+    computer (controller 1): the rest goes to its bank; no spells, no pass 2
+    human: spells, then pass 2 only when no spell is charging: min(incoming / k, cost >> 5, cost - stored)
+building turn: stored >= cost -> convert; a computer tribe gets `stored` back (add_mana), stored = 0
+time ~= 4 turns * ceil(cost / mana per pass)
+```
+- A computer tribe trains at the speed of its income, not its bank, and the 1000 mana comes back when the
+  specialist comes out: training costs it time only. One warrior (CP cost 1000, cap 31 a pass) takes at least
+  33 income turns, about 132 turns. The measured level-1 times fit: 130 (half-income above the cap), 250 (red's
+  gain 32, so 16 a pass, 63 passes) and 286 (about 14 a pass, 72 passes); the +1000 refund shows in red's bank.
+- A human warrior (cost 3500, cap 109 a pass) takes at least about 132 turns on pass 1 alone and about 68 with
+  pass 2 every time; the measured 100 turns needs pass 2 on some income turns (the split is not measured).
+- `MANA_F_TRAINING` plays no part in training speed (only in a max() at load).
+
+**A computer shaman stationed by a tower** comes from the script command `STATE_SPELL_DEFENCE x z ON`, not from a
+guard task. Each turn, for a computer tribe with the flag on, a live shaman free to act, and no "get wildmen"
+task running (inferred task 2), a routine searches 9 cells (centre, then a square spiral) around the
+point, one cell per turn, for an own drum tower that is not under construction and that she can reach: she
+enters it (evicting the first occupant if it is full). If there is none, she walks to the first reachable cell
+of the same 9 and stays there. The whole search restarts every 256 turns. A damaged tower goes back to building
+state 1, so she stands beside it until the next restart after the repair, then goes back in. Level 25's red script
+puts its spell-defence point on its drum tower.
+
+**Level 2 (prediction from the script, not measured).** Only green (tribe 3) has units: 11 braves, 6 warriors, a
+shaman, a warrior hut, 3 large huts and a drum tower. The 6 warriors start placed (1 in the tower, 2 at a marker,
+3 between two markers). No `PREF_*` attribute is set, so native training never starts; the script's only training
+is "every 64 turns, if more than 10 people and fewer than 2 warriors, train 2 - warriors". So green trains nothing
+until blue has killed at least 5 of its warriors, then about 132-170 turns per warrior, probably overshooting to 2
+or more as on level 1. It also stations its shaman at (25, 65) and may build a second drum tower there.
+
 ### The panel's training bar
 The building panel (`draw_ui_panel` 0x504BC0, switch on the panel kind: training buildings are kind 5, case
 0x504FDD) shows the building's slot icons and one progress bar:
@@ -1004,7 +1246,7 @@ else: no bar
 - Blocked: the fill is drawn only on the frames where the global blink 0x897989 is set, so the bar blinks while
   the building gets 32 mana or less per pass: a cost below 1056 (any computer player, 1000), or a small income
   split between many training buildings and spells.
-- The bar jumps on income turns (every 16 turns) and stays still between them.
+- The bar jumps on income turns (every 4 turns) and stays still between them.
 
 ## Prayer at triggers [exe]
 Totems, stone heads and other prayer places are driven by the level's trigger on their cell (class 6, type 6;
@@ -1050,6 +1292,52 @@ Example, a totem needing 8 (C 8) with `PrayTime` 64 (level 3's stone head):
 
 At full count, the levels' totems (`PrayTime` 15-1000) take 5 s to 5 min 33 s, and the shaman-only triggers
 (5-35) take 1.7 s to 12 s.
+
+### Level triggers: walk-in, timed, tribe gone, firing and re-arming [exe]
+Traced 2026-12-08 (per-turn handler and loader). Trigger fields: `TriggerType`, `CellRadius`, `RandomValue`,
+`NumOccurences`, `TriggerCount`, `ThingIdxs` (10), `PrayTime`, `StartInactive`, `CreatePlayerOwned`,
+`InactiveTime` (0 is replaced by `TRIGGER_REACTIVE`, 768). The loader forces every trigger's owner to tribe 0.
+All triggers are skipped while the "landscape shaping" flag is set.
+
+```text
+types 0/3/5, every 4 turns:
+    square = (2R+1)² cells around the trigger (R = CellRadius)
+    if PrayTime == 0:   count[t] = people of tribe t on the square, not ghosts      # walk-in, no prayer needed
+    else:               the same, but only people praying there (order kind 0x1B); when a head stands on the
+                        cell, the square is moved R cells toward the head's facing
+    (types 3/5: shamans only)
+    gauge as in "The gauge"; with PrayTime 0 the cap is 0, so any person present fires on this update
+type 1, every turn: counter += 1; fire when counter >= TriggerCount
+type 2, every turn: fire when tribe TriggerCount is gone: its slot is not in play, or its defeat timer > 96
+    defeat timer (every 16 turns): set to 1 when the tribe's person count reaches 0, then +16 per run
+    -> a type-2 trigger fires about 96 turns (8 s) after the tribe is found eliminated
+```
+So walk-in versus prayer is decided by `PrayTime`, not by the trigger having no object: of the 29 triggers with no
+linked object in the shipped levels, only 2 are real walk-ins (level 9, type 0, `PrayTime` 0; level 18, type 2,
+red gone, reveals the map). The other 27 have `PrayTime` 20-222 and need praying people (probably only fired by a
+script's `TRIGGER_THING`, inferred). No level uses type 1.
+
+Firing:
+```text
+if "fire requested" (set by the script's TRIGGER_THING on that cell, or by a preacher's handler): fire
+elif RandomValue != 0: a ready trigger fires with chance 1 / RandomValue
+type 3: first a 51-turn countdown plays the head's "fired" animation; it fires 50 turns later
+after firing: gauge = 0
+    NumOccurences > 0: -= 1; at 0: delete every target no other trigger links to, then delete the trigger
+    NumOccurences == 0 (unlimited) or still > 0: re-arm
+        first time only: PrayTime += InactiveTime / 4
+        disable; re-enabled 1 turn later; the turn after that clears the request, the gauge and the counters
+    NumOccurences < 0: disabled for good (the trigger stays)
+```
+- `NumOccurences` 0 means **unlimited**, not "once".
+- `InactiveTime` is not a lock-out: it lengthens the prayer needed after the first firing by `InactiveTime / 4`
+  gauge updates (`InactiveTime` turns at full prayer). A repeating timed trigger fires every `TriggerCount + 2`
+  turns.
+- `StartInactive != 0` starts the trigger disabled and it never fires: every write of the enabled bit was
+  enumerated (the loader, the defaults of a trigger created without a level record, the re-arm and its
+  countdown), no script opcode enables a trigger, and `TRIGGER_THING` is only honoured while enabled (traced,
+  "Cheat flags"). No shipped level uses it.
+- `CreatePlayerOwned`: each clone takes the driving tribe (+0xA0) when that is set, else the target's own tribe.
 
 ### A totem a trigger creates rises out of the ground [exe, files]
 A trigger's targets are not on the map at level load. When the trigger fires, each target is copied into a new
@@ -1140,7 +1428,8 @@ for vaults specifically.
   traced which) appeared on the shaman (`+0xA7` order-kind-cache = **33**, a correction/addition to "Order kinds"
   above where 33 was only guessed as preacher's own "PREACH" banner - live, a shaman walking to and entering a
   vault of knowledge carries the same kind-cache value, so kind 33 looks like a shared "stand and perform a
-  stationary ritual at a target building" primitive, not preach-specific; not traced further) 36 turns (3 s) before
+  stationary ritual at a target building" primitive, not preach-specific; traced 2026-12-08: kind 33 is the
+  shaman's vault order, see "Vault order, guard-post groups and the multiplayer flag") 36 turns (3 s) before
   the gauge took its first step, consistent with "fills ... while she prays at the door" (worship.md) rather than
   from the moment the order was given.
 - Not measured live this session: the drain rate with nobody praying (no drain happened in this trial - she
@@ -1299,6 +1588,48 @@ settled: its aim point is still 0 when they spawn), sprite hfx 1294-1299 (one in
 of 6, each in a random tribe's colour; 10 are removed per frame, so all are gone after 20 frames. Each leaves 3
 fading trail copies (sprites 318-321, bank not identified) moving at 6/16 of its speed.
 
+### Worship: totem re-arm, head damage, gift effects, cinematic, prison [exe]
+Traced 2026-12-08.
+
+**A stone totem that fires but is not used up** (`NumOccurences` > 1 or 0): it plays its spiral (to frame 49),
+gives its gifts 50 turns later, and one turn after that, when it is re-enabled, **snaps back to its fresh pose at
+once**: no reverse animation, no smoke (the dust seen while sinking is the 7/0x33 ground dust). `NumOccurences` < 0
+leaves it disabled and twisted; on its last firing the trigger is deleted and the head sinks still twisted. Sound
+0xC1 plays for any morphing head except look 1, totem poles included. The soft curve is exactly "The gauge"
+formula.
+
+**A head rising or sinking damages 3 × 3 cells**: every 32 turns, each building cell among the 9 takes a
+quarter of its type's wear threshold (a building covering several cells is hit once per cell). When a head finishes
+**rising** (not sinking) one final pass hits each building cell with the full threshold (one 100-wood loss),
+deletes plans on the cells, and **sets every flammable tree or plant on the 9 cells on fire** (and ends ground
+fires there).
+
+**Gift effects a trigger releases:**
+
+| Effect | Level | What it does |
+|---|---|---|
+| 5 burn cell | 9 | each turn sets the flammable scenery on its cell alight; placed on the trees around the totem, so praying burns them |
+| 39 explosion 2 | 21 | cosmetic: hfx 1108 at ground height, 12 turns, sound 0xB2, a light; no damage |
+| 91 statue to AoD | 5 | claims the winged-death head on its cell and spawns an angel of the **praying** tribe 600 above it; the totem shatters 2-3 faces a turn (sound 0xC5 every 4 turns) while the angel wobbles, then the angel climbs out (24 turns, sound 0xB2) and hunts |
+| 92 fill spell one-shots | 22 | the owner's learned spells all get full charges (human tribe), or the bank is set to `MAX_MANA` (computer tribe) |
+
+**Discovery cinematic details:** the spark trails are hfx0-0.dat sprites 318-321 by age (a 4-slot ring, each drawn
+4 frames, slowing ×6/16 a frame). The burst heading points to screen pixel (0, 0), ±45° (the aim is filled in later
+the same frame, so this is a bug that is the behaviour). When the reward is off screen the start is the centre of
+the minimap. The mana and other-reward swirl (200 sparks, sound 0x71, target the shaman box): 1 frame
+spawn at speed 14-27, 3 frames slowing, 16 frames steering to the view centre with a wobble, a drift right, then up
+to 26 frames homing on the target (Spells tab, sound 0x72; sparkle at frame 4, ring burst at frame 10). Colours go
+from random tribe colours to the player's over 16 frames.
+
+**The imprisoned shaman (level 15) [measured start].** A shaman standing on a prison at load goes to person
+state 42 instead of the reincarnation-site order (measured): she is an occupant of the prison and paces inside
+it (waits 16-47 turns). Nothing else protects her. While a prison exists, **any Lightning cast by a tribe other
+than the local player kills the local
+player's shaman in state 42**, wherever it lands (the level's scripted execution). She is freed when the prison is
+removed (it can be worn down, threshold 22 000; it never burns and whirlwinds skip it): she walks to its door,
+stands 32 turns while every idle brave of her tribe around her kneels (worship, cap 200), then is released. Units
+attacking the prison are released when it goes.
+
 ## Reincarnation sites [exe, measured]
 No level file has pillars (scenery 12): the game creates them when the level loads, for each tribe that has a
 site. The site (tribe+0x911) is on a cell centre; its height is kept at tribe+0x915.
@@ -1416,7 +1747,9 @@ matching play.
 
 ### Levelling ("prepare rs land", 7/8, 0x50C840)
 Over about 21 turns (1.75 s) a disc grows by 160 world units per turn up to 2560 (5 cells), and every cell inside is
-set to the site height. Inside it, enemy braves and specialists panic and lose half their `LIFE`, wildmen are
+brought to the site height (corrected 2026-12-08: only the 45 cells of distance rings 0-3, about 3.5 cells, are
+candidates, and each moves at most 128 a turn; "Flattening jobs, levelling and plans"). Inside it, enemy braves and
+specialists panic and lose half their `LIFE`, wildmen are
 converted (when the effect's flag 1 is set), trees catch fire and swamps are removed; 32 sparkles orbit the site.
 Spawned by the build/rebuild ritual's own state 2, above.
 
@@ -1512,12 +1845,49 @@ not again when the command is executed.
   lower (half a cell down already, by 0.08 cell). A ground click within range in front of the brave also works: the
   blast hurts within 2 cells and pushes within 2.5. From inside the Guard Tower the last brave is in range by
   0.1 cell: the tutorial's hint to use the tower.
-- The same step played live (brave clicked with Blast held, from the marker, out by 0.41 cell): about 10 turns after
-  the click she starts walking straight toward the brave, is in range after 3 turns, but walks 3 more and stops
-  0.45 cell inside the range, 0.9 cell from where she stood (height 566 to 558, range ~7.4 cells all the way). Then
-  she stops for a turn and casts; the brave is blown 1.5 cells into the sea and drowns. So walk-to-cast overshoots
-  the range boundary a little rather than stopping exactly on it.
+- The same step played live (brave clicked with Blast held, from the marker, out by 0.41 cell): she walks (person
+  state 38) straight toward the brave (aimed once, re-aimed every 4 turns, "Walk-to-cast"), is in range after 3
+  turns, but state 38 re-checks
+  the range only every 4 turns (`class_counter & 3`), so she walks 3 more and stops 0.45 cell inside the range,
+  0.9 cell from where she stood (height 566 to 558, range ~7.4 cells all the way); one arrival turn (sub-state 2),
+  then person state 22 (the cast pose) for 7 turns, the spell released about 6 turns into it (inferred from the
+  generic 6-turn cast wait), the hit 12 turns after the cast pose starts. The click time was not logged: the "about
+  10 turns" from click to walk is an estimate, statically one or two turns is expected (unverified).
+- The brave dies from the blast itself, not by drowning (corrected 2026-12-08 from the per-turn log): life 891 the
+  turn before, -1 on the hit, because the tutorial flag switches Blast's blast to its lethal 1-cell branch (radius
+  512, push 140, vertical 30, damage life + 1, "Blast's own cast chain"). Thrown about 382 units a turn toward -z
+  for 3 turns on a low arc (height 174, 230, 172, 0), 2.56 cells in all; person state 17 in flight, 3 four turns
+  after the hit.
 - Clicking a unit aims at the unit's own position (its feet), never at the ground seen behind its sprite.
+
+### Walk-to-cast (person state 38) and move arrival [exe, measured]
+Traced 2026-12-08, checked against the tutorial run.
+```text
+start: speed = profile speed + rand % max(1, speed / 4) (shaman profile 56: 56-69 a turn), doubled for a fast
+    person; aimed once at the target point (a vehicle passenger gets a planned route instead)
+each turn (normal walking physics): every 4 turns re-aim at the target, turning at most 256/2048 (45 degrees) a
+    turn (every person profile); step = speed along the heading
+blocked step (building cell, steep quarter, water, flagged cell): no route planning on foot; while still turning,
+    no move; else the sidestep search (11 headings at +-170, +-340 ... +-1020, at speed then twice the speed; the
+    first legal one is taken and held for a few turns, then she re-aims); if none and the quarter is steep, a blown
+    slide; else she stands
+every 4 turns (class_counter & 3 == 0): the cast check (range, and the shaman free to cast); passes -> sub-state 2
+    no other way out: no timeout, no reachability test; standing on the point out of range she keeps re-aiming
+next turn (sub-state 2): if a charge is left: the spell is created at the target cell's centre, one charge (and a
+    gifted one, if any) is used, the shaman enters the cast pose (person state 22) for 7 turns, then her default
+    state; no charge left: she walks on 8 more turns, then her default state
+spell: a 6-turn wait from its first tick, then the shot (so 6 or 7 turns after the cast pose starts); the shaman is
+    lifted 48 as it leaves (not in a vehicle or on a door cell)
+```
+Measured in the tutorial: in range 3 turns into the walk, next check 3 turns later, sub-state 2 one turn, 7 turns
+of cast pose, the shot about 6 turns in, the hit 12 turns after the cast pose starts.
+
+A plain move order (and the script's MOVE_SHAMAN_TO_MARKER) aims at the target cell's centre, slows to land on it
+exactly, and counts as arrived when, on one of its every-4th-turn checks, the person is within a per-type
+tolerance on both axes: `tolerance = byte * 32 + 56` from the person table, 216 for a shaman, 440 for every other
+person, 312 for a vehicle (376 with one flag), 568 with a "loose arrival" unit flag. So a shaman stops on the
+centre, or anywhere within 216 per axis if a check comes first: the tutorial's (27.37, 9.36) against the centre
+(27.5, 9.5) is one such early stop.
 
 ### Selecting a spell, then casting it with a second click (HUD) [exe]
 A left-click on a spellbook icon arms that spell: a single global byte (one per local player, not per tribe)
@@ -1554,6 +1924,46 @@ change anything already working.
   +0x2E as the charge cap (5 for erosion, land bridge and flatten, 0 = not offered) and +0x22 as the range
   (7168). What starts it in normal play is not traced.
 
+### Spell grants: vaults, Bloodlust, hidden spells [exe]
+Traced 2026-12-08.
+```text
+discovery of a spell (kind 11), when its 82-turn countdown ends, spell s, tribe t:
+    hidden spell (record +0 == 2): the panel rebuilds its slot order with s first
+    "once": charges + 1 (below the cap), gifted + 1 (cap 15); the learned bit is NOT set
+    permanent / this level: learned bit set; charges + 1 (below the cap); gifted nibble untouched
+    cap = SP_1_OFF_MAX (record +0x2D, 4 for most), +0x2E in the landscape-shaping mode
+    permanent: also recorded in the per-tribe permanent-discovery table
+```
+- A vault spell already known gets **+1 charge**, not a refill.
+- Header spell bits: the header mask is copied into every tribe's learned mask, then in single player every spell
+  whose record +0 is 0 or 2 (Burn, Armageddon 18, Bloodlust 20, Teleport 21) is un-learned with both nibbles
+  cleared. Many levels set bits 18/20/21 as filler (1-4, 7, 13, 14, 16, 18-21, 23 and others): they never count.
+- Multiplayer: header byte 55 grants one hidden spell to every tribe (bit 0x2 Teleport, 0x4 Bloodlust, 0x8
+  Armageddon, 0x10 one of the three at random) and sets a global "hidden spell in play" bit. It is 0 in every
+  shipped level.
+- Bloodlust in single player comes only from "once" discoveries: level 16 (two, each behind a proximity trigger)
+  and the non-campaign levl2128. No script gives it.
+- A discovered Bloodlust works in single player [measured, level 16]: the hidden-spell gate (false for
+  a hidden spell unless that multiplayer "hidden spell in play" bit) only keeps hidden spells out of mana sharing
+  and the
+  normal panel slots; a "once" reward still gets a tile. Forcing level 16's trigger to fire gave charge byte 0x11
+  (one shot, gifted) with the learned bit clear (the level start had cleared bits 18/20/21: mask 0xFFC9F7FC); the
+  tile replaced a "?" slot, a click armed it, a click near the followers cast it (byte back to 0, tile back to "?")
+  and 3 of 7 tribe-0 people got the Bloodlust flag (+0x14 bit 0x80000).
+- Swamp removal: Shift + right button release over one of your own swamps (keymap record 183, ui_cmd 0xB3) queues
+  tribe_cmd 0x78, which sets the swamp's life to 0. Two other Shift + right release records come first in the
+  table (own building/vehicle, guard post marker).
+- A burning tree lasts **76 turns** (confirms "Ground fire, ignited trees, and a burning building's flame"): its
+  timer is 76 at ignition (every caller passes 0 extra); it loses 4 wood per turn while above 7, and is deleted
+  (leaving a dormant stump 5/0x11) when below 100 or when the timer ends; the spy's arson keeps a burnt tree.
+- Conversion flash (7/0x3A): an 8-frame alpha billboard, hfx 1240-1247 (100 x 100), on the ground at the new
+  convert, 8 turns, draw class 0x2D (renderer kind 1). The hypnotism flash 7/0x3B: hfx 1264, draw class 0x2C, 16
+  turns.
+- Shaman-less cast (omnipresence): a UI cast stores the cast cell as a point 7168 units from the camera focus at
+  the camera yaw + 0x438 or + 0x3C7 (random; 4096 at yaw + 0x400 in the shaping mode); the shot (spell row +0x26,
+  2 for most spells, 4 for Blast) starts at that cell's centre at height 0xA80, so out of the sky behind the
+  viewer (direction inferred).
+
 ### Components
 | Component | Effect | What it does |
 |---|---|---|
@@ -1574,7 +1984,7 @@ Shared person and building states:
   speed `+0x5F = 110`, a duration timer `+0x70 = 64`, and a fresh random heading (`+0x57`, the standard RNG), once
   on entry - **a real "runs at a random heading at speed 110 for 64 turns" effect does exist**, almost exactly the
   original claim, just not as a separate state from "scorched by a blast", and with no scream sound found
-  anywhere (only the ambient crackle, sound 0x51) - "screaming" remains unconfirmed. See
+  anywhere (sound 0x51, corrected 2026-12-08: it is the `v_onfire` scream, so the panic does scream). See
   `pop3-rev/docs/person_states.tsv` row 26 for the full citation. **Gating, confirmed by direct comparison between
   two spells' own blast-creation code**: a blast's push (`0x50B740`) only forces this run on a pushed person when
   that BLAST INSTANCE's own `+0x7A` bit 0x1 is set - confirmed SET by Firestorm's own impact blast (`0x511800`)
@@ -1628,8 +2038,8 @@ Shared person and building states:
 - **The visible flame itself**: entering state 4 (the class-2 ENTER dispatch, same per-state-ENTER-table
   convention already confirmed for class 1/class 10, switch at `0x4030C0` states 1-6, state 4 -> `0x408840`)
   spawns class-5/type-0xA "fire" scenery objects (live 2026-11-12: FOUR on a big hut, at distinct points
-  around the footprint - the static read below found one door-adjacent spawn, so the other three come from a
-  path not re-read; per-size counts unmeasured) (the same scenery type Firestorm's and Lightning's own
+  around the footprint - corrected 2026-12-08: up to 6 fires, one per fire point of the building's shape, "Burning,
+  flooding, attacks and moving ground") (the same scenery type Firestorm's and Lightning's own
   impact code create for their ground-fire patches, `0x511800`/`0x511AE0`) at the building's own door-adjacent
   point - computed via the same shape/offset table (`0x59DF3C`) already used for a building's door-point and a
   vehicle hut's spawn point, sampling real ground height there (`0x44E940`) before creating it. That object is
@@ -1638,14 +2048,16 @@ Shared person and building states:
   ignited trees, and a burning building's flame" below for the full mechanism, now fully decoded. Not
   independently cross-checked against `objects.md`'s own flame-board rendering for buildings-on-fire, and
   whether this same mechanism is what lights guard post/firewarrior/prayer hut torches (TODO.md "Camp fire")
-  was not checked - the entry trigger (reaching building state 4) is specific to the burn-damage path above, so
+  was not checked (2026-12-08: the "camp fire" is the guard post's own model and objects 190-193 are the vault
+  of knowledge, see "Guard posts (the camp fire)"). The entry trigger (reaching building state 4) is specific to
+  the burn-damage path above, so
   a permanent door torch, if it uses this same primitive, would need its own separate caller into `0x408840`
   (not found; only one caller exists in the whole exe, from this exact state-4 entry case). Separately, a
   distinct, not-fully-identified caller (`0x4089AC`, inside a function reached from `0x4031A3`) ALSO arms the
   BUILDING's own `+0x7c`/`+0x82`/`+0x68` fields - the exact same field layout the companion fire object itself
-  uses - directly on the building, for 135 turns (~11.25s): whether this drives a second, building-local flame
-  intensity distinct from the door-point companion object, or is bookkeeping unrelated to rendering, was not
-  resolved (open question).
+  uses - directly on the building, for 135 turns (~11.25s): answered 2026-12-08: the 135 turns are each fire
+  object's own countdown; there is no second, building-local flame ("Burning, flooding, attacks and moving
+  ground").
 ```text
 on fire:  timer +0xA7 = 127
 per turn: timer -= 1
@@ -1659,6 +2071,71 @@ per turn: timer -= 1
 ```
 
 ### Blast push and flight
+Push direction: the angle from the blast centre to the person (atan2 of centre minus person, plus half a
+turn), full `push_k` at the centre falling linearly to 0 at the radius. A person exactly on the centre gets the
+atan2 helper's (0, 0) answer, 0, so it is pushed at angle 0x400, toward -z: never straight up. Measured on the
+tutorial Blast (a near-centre hit): the brave flew almost straight toward -z.
+
+Who is pushed, how often, and the launch [exe, measured 2026-12-08: a logging stub patched over the push in the
+running game, pop3-rev blast_push_records.txt; 5 ms position sampling, blast_push_hf.log]:
+```text
+each of the blast's 3 ticks (k = 3, 2, 1 in its tick counter +0x68):
+    rings = 0 .. r, r = 2 on the first tick, then + growth (2), capped at max (5): 2, 4, 5 cells in campaign play
+            (tutorial branch: max 2, so 2, 2, 2)
+    walk those cells with the distance-ring iterator (MWSEARCH.DAT order, ring 0 = the blast's own cell, ring k
+        starting at offset (0, +k)); quirk: when a ring is exhausted the iterator returns that ring's FIRST cell
+        once more, so the cells (0,0), (0,1), (0,2) ... (straight along +z) are processed twice per tick
+    for each person in a processed cell (not the caster's shaman, not an angel, not inside something):
+        friendly to the blast's tribe (allied, own, or a wildman - the same test that spares them damage):
+            pushed only on the last tick, and only while fewer than BLAST_FRIEND_AFFECT (5) friendly pushes were
+            made this tick (duplicate visits count)
+        hostile: pushed on every tick it is found
+        push, added straight to its velocity at once (nothing is stored):
+            d = horizontal distance to the blast point, capped at R (1280; tutorial 512); f = (R - d) / R
+            sideways += push_k * f along the push angle (slope rule), capped later at 192 per axis
+            up       += vert_k * f
+        it is flagged blown even when f = 0
+every turn a person is pushed, it then gets two movement-and-gravity steps (measured: 5 ms samples show no
+    intermediate state; the brave pushed +196 rose 328 and moved 382 sideways in that one turn, ending at 132 up);
+    turns without a push run one step. So a friendly person (pushed on the last tick only) doubles once; an enemy
+    pushed on all three ticks doubles on all three (the tutorial brave moved 382 toward -z on each of its 3 turns,
+    the enemy in the patched run was 0, 382, 764 from the centre on the three ticks); a person killed in flight is
+    not doubled afterwards (measured: life set to 0 after its launch, then one step a turn). Cause not traced.
+ring order: MWSEARCH.DAT's own list - each ring starts at (0, +k) and runs clockwise through +x
+    (ring 1: (0,1) (1,1) (1,0) (1,-1) (0,-1) (-1,-1) (-1,0) (-1,1)); from ring 3 the rings are distance rings,
+    not squares, so read the file. The repeat happens only on moving to the next ring: the last ring scanned
+    in a tick is NOT walked twice (the iterator reports "done" without a cell).
+```
+
+`MWSEARCH.DAT` (`data/`, 8320 bytes) [files, checked against every ring]:
+```text
+header: 32 records of (u16 offset, u16 count), little-endian; ring r = record r
+offset: byte offset of the ring's first cell, counted from byte 128 (the end of the header); rings are contiguous
+cells:  count pairs of signed bytes (dx, dz) in cells; 3205 cells in all (rings 0-31), the rest of the file is
+    padding
+ring r  = every (dx, dz) with floor(sqrt(dx^2 + dz^2)) == r            # exact for all 32 rings
+order   = by angle clockwise from +z: atan2(dx, dz) taken in 0 .. 2*pi, increasing      # exact, no ties
+the iterator may start a ring at a rotated index (angle * count) >> 11 (angle in 2048ths); the blast passes 0
+```
+So the table can be computed with no file: integer square root for the ring, angle from +z for the order.
+So for own people (all of the level-16 and October samples): one push on the last tick, two if they stand in the
+blast's own cell or a cell straight +z of it and the friendly limit is not yet reached; with more than 5 friendly
+visits the rest are not pushed at all (October: two braves 2 cells away untouched). An enemy within 2 cells is
+pushed on all 3 ticks (3 x 98 f up, 6 on the doubled cells), between 2 and 2.5 cells on 2 ticks. Effect of two
+pushes on the centre, campaign: 196 up, rises 328 and leaves at 132 after its push turn, a curve peaking about 536
+up and landing about 4.3 cells away; one push 1.25-2 cells out (98 f - 64 < 0): a ground slide, standing next
+turn. The tutorial branch (R 512, push 140, vert 30, damage life + 1) goes through the same code: same rings rule
+with r = 2, same friendly rule, same duplicates (its brave on the centre made a 3-turn hop).
+
+| d from centre | pushes measured | vertical after the push turn: measured / pushes * 98 * f - 64 |
+|---|---|---|
+| 0 (own cell, doubled) | 2 | 132 / 132 |
+| 151 (own cell) | 2 | 108 / 109 |
+| 512, cell (0, +1) (doubled) | 2 | 52 / 54 |
+| 512, other cells | 1 | -6 / -5 |
+| 642, 836, 1012 | 1 | -48, -30, -44 (old velocity + 98 f - 64) |
+| 1024, 1145 (friendly limit reached) | 0 | unchanged |
+
 Each turn of a simple blast (0x50B740), for every person it may push in its current radius (disassembled
 this session, `0x50b9a6`-`0x50ba05`; `edi` is the blast instance, `esi` the candidate person):
 ```text
@@ -1686,8 +2163,9 @@ a plain `add`, confirming the slope rule is horizontal-only.
 
 **The fire trail, traced this session**: right before the push above, a per-instance blast flag (+0x7A bit
 0x1 - **confirmed 2026-10-29: SET by Firestorm's own impact blast (0x511800), NOT set by Lightning's own
-companion blast (0x511AE0)** - still not checked for Blast's own direct spell-cast blast or a destroyed boat's
-land explosion, both of which also share this code) puts a pushed person not already there into **state 26**
+companion blast**; 2026-12-08: Firestorm's impact is the **only** setter in the exe,
+Blast's own blast, Volcano fireballs, Whirlwind, buildings, vehicles and the Angel of Death never set it, see
+"Blast panic flag and burning people") puts a pushed person not already there into **state 26**
 ("scorched by a blast") - which, besides the trailing visual below, ALSO forces a 64-turn random-heading run at
 speed 110 on entry (`init_unit_class_1`'s own per-state ENTER dispatch, see "Panic" above - NOT purely cosmetic,
 correcting this section's own former wording) - and sets a trailing-effect counter (+0xA4) to **24**. That counter is read by a single shared function
@@ -2014,6 +2492,18 @@ the absolute cast turn, the fireball window and counts are now settled in "Volca
 probabilistically by the lava's own spread (~1/128 per hot cell per turn) and deterministically by the volcano
 controller - role not traced.
 
+### Earthquake lava flows [exe]
+Traced 2026-12-08. The fissure is a 2 x 10-cell strip, its orientation from the effect's +0x74 (0-3):
+```text
+for each strip cell:
+    open sea: skip
+    lava square 7/0x28
+    rng odd: no flow; any coast shape: no flow
+    the cell is one of the 2 ends of one long edge of the strip: lava flow 7/0x22 with growth timer / 8
+```
+So 0, 1 or 2 flows, each on a 50 % roll at an all-land end cell, each growing for **24 turns** (not 192), then the
+volcano flow's 16-turn fade.
+
 ### Firestorm fireballs [exe]
 Per-turn (state 23, per-turn 0x511640 - Ghidra's own name `process_firestorm` is correct here; init pushes
 state 23 then loads `FIRESTORM_DURATION` straight from its named address into the duration counter +0x6C, a
@@ -2320,21 +2810,21 @@ the same sound 0xB2).
 maps to 0x50B630/0x50B6F0/0x50B740" uncertainty**: 0x4E calls the PLAIN, no-parameters init (`0x50B630`, own row)
 - not the parametrized one a hand-tuned caller (e.g. the boat-destruction land explosion, already cited as
 `0x50B6F0 with 3,2,5,0x62,0x8C,1,0`) uses - then overwrites one extra byte, `+0x7D = 1`. `0x50B630` itself
-branches on a GLOBAL flag (`0x89C668` bit `0x4`, role not identified) rather than hardcoding a single default:
-flag set -> radius 1280 (2.5 cells), push_k 140, vert_k 98 (exactly this section's own "140"/"98"/"1280"
-defaults); flag clear -> radius 512 (1 cell), push_k 140, vert_k 30. **This means Blast's own push_k/vert_k/R are
-not fixed per-spell constants at all - they depend on a runtime flag this session didn't identify the meaning
-of**, which is a concrete new lead for the "Open questions" item below about the live-measured vert_k of 132 (it
-matches neither branch exactly, but confirms the value is config-dependent, not a simple trace error).
+branches on the global tutorial/special-level flag ("Starting and maximum life"),
+**corrected 2026-12-08: the jump is taken when the bit is clear**: flag clear (all campaign play) -> radius 1280
+(2.5 cells), max 5 cells, push_k 140, vert_k 98, growth 2 (this section's own "140"/"98"/"1280" defaults); flag
+set (tutorial, level 54) -> radius 512 (1 cell), max 2, push_k 140, vert_k 30, and the per-turn blast makes the
+hit lethal (damage = life + 1 instead of `BLAST_DAMAGE_PERSON`). Earlier text had the two branches swapped. So
+in campaign play Blast's own blast is the 140/98/1280 one; the live vert_k of 132 is still unexplained.
 
 **A second, previously untraced "trailing spark" path, gated on this same `+0x7D` byte** (`0x50B740`, the
 per-turn simple blast, around `0x50ba3b`): separately from the already-documented `+0x7A`-bit-1-gated forced
-64-turn panic run (fixed counter 24), when `+0x7D` is set AND the pushed person shares the BLAST'S OWN tribe
-(i.e. the caster's own people caught in their own Blast) AND that person has a valid tribe, the same trailing-
-effect counter (`+0xA4`) is instead set to a RANDOM value in `[16,31]` (the standard PRNG). Since `trail_effect_
-tick` (0x4D9200, "Blast push and flight") only shows the bright fireball-coloured trail while this counter is
-above 8, a caster's own people caught in their own Blast get a shorter, randomized version of the bright trail
-rather than the enemy-only fixed 24-turn one - cosmetic only, same as the rest of this mechanic.
+64-turn panic run (fixed counter 24), when `+0x7D` is set AND the pushed person is **hostile** to the blast's
+tribe AND stands in the blast's **own centre cell** AND has a tribe (the code compares the scanned cell with the
+centre cell; corrected 2026-12-08, earlier text said "shares the blast's tribe"), the trailing-effect counter
+(`+0xA4`) is set to a random value in `[16,31]`. Since `trail_effect_tick` ("Blast push and flight")
+only shows the bright trail while this counter is above 8, enemies at ground zero of a Blast (and of Firestorm,
+Lightning and Volcano blasts, which also set `+0x7D`) get a short bright trail without the panic run.
 
 **"Burn cell" (class 7 type 5, effect state 6) traced (2026-11-09), resolving what actually lights a tree a
 Blast hits, and where the smoke comes from**: its own init (`0x509CA3`) just enters state 6; the real body,
@@ -2353,6 +2843,54 @@ cells). `open-populous`'s own `blast::impact_events`/`ground_fire::burn_cell` (T
 already models "a tree there catches fire, or else a short ground fire" at the mechanism level - this doesn't
 change behaviour, it fills in exactly how the original decides "is there something flammable here" (a per-tick
 occupant scan, not an instant check) and confirms the smoke is two layered effects, not one.
+
+### Blast panic flag and burning people [exe]
+Traced 2026-12-08.
+
+Who panics a pushed person. The per-turn simple blast, for each person it pushes:
+```text
+if blast.panic (+0x7A bit 0x1) and target is a person not already in state 26:
+    unless it is in a building: save its state, person state 26 (64-turn panic run); trail counter = 24
+if blast.trail (+0x7D) and target is hostile and stands in the blast's centre cell and has a tribe:
+    trail counter = 16 + rand & 15
+damage, hostile only: life + 1 under the tutorial flag, else BLAST_DAMAGE_PERSON (50)
+```
+
+| Blast maker | panic (+0x7A bit 1) | trail (+0x7D) |
+|---|---|---|
+| Firestorm fireball impact | **yes, the only one** | yes |
+| Volcano fireball landing (3 turns, 2 cells growing to 5, vert 98, push 140) | no | yes |
+| Blast's own blast (7/0x4E) | no | yes |
+| Lightning companion blast | no | yes |
+| Whirlwind, building, vehicle, Angel of Death blasts | no | no |
+
+So only Firestorm panics; Volcano fireballs and Blast push without panic.
+
+Volcano fireball landing: it lands when below the ground height, with **no water branch**: a burn cell
+(7/5, tribe 0), a smoke puff (7/3 small, 7/0x42 big), the simple blast above and an explosion (7/0x3E small: hfx
+1180, 14 turns; 7/0x3F big: hfx 1194, 16 turns; both sound 0xB2 and a light). It never makes a ground fire (5/0xA)
+itself: fire only comes from the burn cell igniting a tree in its landing cell, whose ignition brings the ground
+fire ("Ground fire, ignited trees, and a burning building's flame"). No splash or 0x55 on water.
+
+Firestorm fireball on water: a splash 7/0x2B with sound 0x55; its init gives effect state 40,
+draw class 32, hfx 1152, 8 turns, speed 0, and on a water cell a second sound 0x2C. No blast, no fire.
+
+A person on fire (person state 31), entry and per turn, its own handler, not Panic's:
+```text
+enter: a ghost is deleted; speed 110; deselected; timer = 70; heading = rand & 0x7FF (heading-walk mode)
+every turn:
+    every 8 turns: new heading = rand & 0x7FF (a full re-roll, not a jitter)
+    smoke trail counter = 4; scream sound 0x51 (v_onfire)
+    life -= LIFE_<type> >> 5 (bloodlust: halved again, BLOODLUST_HEALTH_X); skipped under the "Blow Damage Off"
+        cheat
+    timer -= 1; below 0: the type's default state (10 for followers), destination = where it stands
+life step: drowning check -> person state 2; life <= 0 -> state 3
+```
+- It walks at 110 towards its heading, turning at its profile's turn rate. A walker cannot step into water (the
+  step check refuses a water point), so it never runs into the sea by itself; it drowns only if pushed in.
+- Nothing puts the fire out. At `LIFE / 32` per turn from at most full life it dies in about 32 turns (2.7 s),
+  about 64 with bloodlust, always before its 70-turn timer ends.
+- Panic (state 26) for comparison rolls one heading for its 64 turns, with no re-roll and no damage.
 
 ### Whirlwind mechanics [exe, measured]
 Re-traced in full: the whirlwind effect (class 7 type 0x14, effect state 21, `process_whirlwind`), its funnel
@@ -2467,7 +3005,9 @@ changed), so the column does not spin: its life comes from the staggered phases 
 tint 2 comes out gold, #E7B33F (`alpha.dat`, palette 155), not the cream of the level's `al0-X` tables: the funnel
 and the dust are a translucent gold, opacity strength / 15, multiplied by the segment's colour-class tint (white
 for 3/4/5; red-orange for −2, orange for −1). Expected on bright ground (from the code, not seen): gold × #DB8707 ≈
-#C65F02, gold × #FF2500 ≈ #E71A00.
+#C65F02, gold × #FF2500 ≈ #E71A00. Corrected 2026-12-08: the gold is the rig's fallback table; with the level's
+`al0-X` (the normal case) the funnel and dust are cream, brown over land and cyan-grey over sea ("Alpha tables
+and colour classes").
 
 #### What it does to the cell under the bottom segment (active phase only)
 Every unit linked in that cell's unit list, by class:
@@ -2525,6 +3065,23 @@ reached at n = 19, which is exactly where it ends.
 
 So, to the question "what can be lifted": people (not angels, not shielded), wood piles (including the ones it
 pulls out of buildings) and branches torn off trees. Trees, plants, buildings and vehicles are hit in place.
+
+### Whirlwind leftovers [exe]
+Traced 2026-12-08.
+- A person thrown out lands with the ordinary blown landing: 700 damage when falling at 200 or faster, which a
+  throw from the funnel always reaches (kills spies and firewarriors with the file values); landing in water
+  drowns it anyway.
+- Over sea the funnel and dust are tinted cyan-grey (with the level's `al0-X`, "Alpha tables and colour
+  classes"), climbing one segment per turn; the rig's all-gold look is the fallback table.
+- Its end is as traced (lifted 1350, shrinking from the top over 16 turns); the "splash" seen on water is the
+  dust puffs still spawned at ground level during the 24 dissipation turns, each with sound 0x2C.
+- Drawn height: segment anchors from the ground to 1350 (the start's 1440 loses 90 before the first segment),
+  each an 80 × 50 sprite drawn bottom-centred, so the visible top is 1350 plus 50 sprite pixels.
+- A vehicle under the funnel gets a simple blast every active turn (radius 5, push 140, up 98): 50 damage a hit
+  to another tribe's vehicle, which is wrecked at 0 life. The vehicle's spin-then-explode state 9 exists but no
+  writer was found: it looks unreachable from the whirlwind.
+- A bee caught by the funnel spirals with it for 16-19 turns (through the dissipation too), then is released and
+  hangs where it was, about 1440 up (inferred: nothing in its handler lowers it).
 
 ### Erosion passes [exe]
 Per-turn (state 24, per-turn 0x50FF30 - Ghidra's own name `process_erosion` is correct, despite sitting in the
@@ -2674,6 +3231,127 @@ fixed neutral tint - matching "probably a few are coloured" exactly, not an all-
   around a current victim once one is picked), not one big cloud sprite or a ground-level mist like Swamp's own
   (deliberately absent) rendering - with roughly 1 in 16 of those points recoloured to the caster's own tribe
   colour (the same four flag colours `0x5A89CA` gives, see above), the rest a fixed neutral tint.
+
+### Poses, invisibility, cursors and spell art [exe]
+Traced 2026-12-08.
+
+**Pose picker**: state -> action, then `[action x 9 + type]` -> object -> VSTART:
+```text
+blown: action 12 (or 2); states 1,3,12,19,25,29,39,44 -> 0 (idle); 11,14 -> 3; 24 (whirlwind) -> 12
+states 26,31,40 -> 25; 15 / 16 -> objects 2 / 3; any other state -> 1 (walk), or 0 when not moving
+carrying wood: action 0 -> 4, 1 -> 5
+```
+
+| Action | Followers | Wildman | Shaman |
+|---|---|---|---|
+| 0 idle | 6 | 1 | 53 |
+| 1 walk | 5 | 0 | 77 |
+| 2 | 37 | 31 | 73 |
+| 11 | 16 | - | 53 |
+| 12 | 19 | 31 | 61 |
+| 20 | 40 | 31 | 45 |
+| 25 / 26 | 52 | 0 | 77 |
+
+- Stranded: plain idle (VSTART 6), or 10 when carrying wood; not a special arms-up pose.
+- Drowning: action 26 = VSTART 52 for followers (the panic run), walk for wildman and shaman; the body lying with
+  the spirit rising is the spirit's climbing sub-state (VSTART 40), not the drowning pose.
+- Wildman death: the spirit's climbing sub-state, VSTART 31.
+- VSTART 16 is the pre-fight kick only; the whirlwind uses action 12 (19 / 31 / 61).
+
+**Invisibility ends** when its timer runs out, and also on spy arson, a preacher's strike, an attack order on a
+building, a firewarrior's shot, and **on entering a fight (person state 25)** - for both fighters; pre-fight does
+not. **Flicker near the end** (own tribe only), by the timer `t` (one step per 8 turns): `t >= 24` steady
+translucent; 14-23 blink with mask 4, 6-13 mask 2, 1-5 mask 1 (`frame_counter & mask` translucent, else opaque).
+
+**Cursors.** While aiming a spell the pointer is the gold arrow, POINT0 30-33 looping one frame per drawn frame,
+with the spell badge (spell record +0xC: Burn/Blast 41, Lightning 49, Whirlwind 44, Swarm 46, Invisibility 45,
+Hypnotism 47, Firestorm 54, Ghost Army 43, Erosion 50, Swamp 53, Land Bridge 48, Angel 55, Earthquake 52,
+Flatten 51, Volcano 56, Convert 42, Armageddon 40, Shield 39, Bloodlust 38, Teleport 57). A cast not allowed draws
+hfx 589 (a red "no" circle) over the badge; out of range adds a walking figure (POINT0 80-83) beside it (inferred
+"will walk"). Order cursors advance 12 steps a second of real time.
+
+**Panel icons:** Shield hfx 408/409/410 (castable/faded/held), Bloodlust 411/412/413. **Lightning's bolt** has no
+sprites: it is screen lines (white, alpha 200) between strand points, plus a spark burst at the start and the
+flash hfx 1361. **Tints** (D3D: one vertex colour per table): shield rings blue #333FCB, red #FF2500, yellow
+#DB8707, green #2FAB63; low-health sparkles, bloodlust bubbles and the hypnosis halo gold #E7B33F (computed from
+the tables, not measured). These values hold for the rig's fallback table only; with the level's `al0-X` see
+"Alpha tables and colour classes".
+
+### Effect sprites, animated tiles and the frame clock [exe]
+Traced 2026-12-08. Effect sprites (`hfx0-0.dat`) per effect type; the frame advances once per drawn frame and
+loops, except the one-shot ones, which end on a blank sprite; life counts in turns:
+
+| Effect type | Name | Sprites | Frames | Life |
+|---|---|---|---|---|
+| 0x1D | big fire | 1090-1098 | 9 | 64 |
+| 0x26 | explosion 1 | 1099-1107, one-shot | 9 | 9 |
+| 0x27 | explosion 2 | 1108-1119, one-shot | 12 | 12 |
+| 0x0A | ember trail | 1120-1123 | 4 | |
+| 0x29 | whirlwind element | 1136 | | |
+| 0x2B | whirlwind dust | 1152-1159 | 8 | 8 |
+| 0x33 | site rock debris | 1160-1179 | 20 | |
+| 0x3E | explosion 3 | 1180-1193, one-shot | 14 | 14 |
+| 0x3F | rock explosion | 1194-1209, one-shot | 16 | 16 |
+| 0x43 | smoke cloud, constant | 1210-1223 | 14 | 14 |
+| 0x42 | smoke cloud | 1224-1239 | 16 | 16 |
+| 0x3A | conversion flash | 1240-1247, one-shot | 8 | 8 |
+| 0x44 | fireball 2 | 1248-1263 | 16 | |
+| 0x3B, 0x10 | hypnosis flash, hypnotism | 1264-1279, one-shot | 16 | 16 |
+| 0x40 | lava gloop | 1280-1287 | 8 | 8 |
+| 0x3C | sparkle | 1288-1303 | 16 | 16 |
+| 0x3D | small sparkle | 1294-1299 | 6 | 6 |
+| 0x46, 0x47 | orbiter, big sparkle | 1288-1291 | 4 | 4 |
+| 0x41 | splash | 1304-1319, one-shot | 16 | 16 |
+| 0x4A / 0x4B | building smoke full / part | 1329-1344 / 1385-1400 | 16 | forever / 16 |
+| 0x4C | building damaged smoke | 1345-1360 | 16 | |
+| 0x20 | lightning flash / ghost poof | 1361-1368 / 1401-1416 | 8 / 16 | - / 15 |
+| 0x4F | firestorm smoke | 1369-1380, then 1369-1384 for 16 turns | 12, 16 | |
+| 0x55 | swamp mist | 1574-1583 | 10 | |
+| 0x39 | tumbling branch | 1584-1592 | 9 | |
+
+Smoke puffs (7/3) and building smoke (7/0x37) use 314-317 then 318-321; falling sparks 322-325; swamp reeds
+537 + rand % 12. Outside the effects: shots 1433-1440, hut breeding 1441-1448, discovery glow 1417-1430.
+
+**Animated tiles.** `data/anibl0-0.dat` (25 records of 20 bytes: original tile, up to 12 frame tiles, target tile,
+frame count, current frame) cycles texture tiles once per drawn frame: tile 92 through 92-95, 100-103, 108 (9
+frames), 88 through 88-91, 96-99, 72 through 72-75, 80-83, 232 through 232-239, 84 through 84-87. So the guard
+post's camp-fire boards and the vault's torches flicker at the frame rate.
+
+**The frame clock.** Sprite animations and the discovery cinematic advance once per drawn frame, with no frame
+cap; game turns run on real time (a turn when its due time has passed). So a cinematic's length in seconds is
+its frame count over the achieved frame rate (about 174 frames for a building reward, 178 or so for a spell).
+Object positions are extrapolated between turns from the time since the last turn.
+
+**Reveal cursor.** There is none: hovering an enemy spy disguised as one of your own gives the same pointer as any
+enemy person, with or without fighters selected.
+
+### Alpha tables and colour classes [exe, measured]
+Traced 2026-12-08; the fallback measured live. One 64 KB tint table colours every alpha effect (funnel, dust,
+smoke clouds, markers, sparkles): the level's `data/al0-X.dat`. When the game cannot find that file it builds a
+fallback (16 tints toward fixed colours: red, orange, yellow, green, blue, white...) and writes it to
+`data/alpha.dat`. The lookup takes its base folder from the first word of the command line, so an unquoted path
+with spaces makes it fail: that happens in the Wine rig (measured: `alpha.dat` rewritten at each level load), so
+every gold tint measured there is rig-only.
+```text
+pixel of an alpha sprite: tint t, strength s -> table colour of tint t, opacity s * 15ths
+drawn as alpha only when the colour class c is in -15..15 (15 counts as 0); otherwise an ordinary sprite
+colour = pixel colour x the tint of class c (row c + 2 of the table)
+default c = the draw class's own byte; spawners may override it
+```
+- Default classes: none (ordinary sprite) for most, including smoke puffs and the tumbling branch; 15 for the
+  explosion and dust classes; 0 for the funnel, smoke clouds and sparkles; 7 for building damage smoke. Overrides:
+  funnel and dust −2/−1/3/4/5 by the ground under them; 7/0x43 green (1); 7/0x41 −2.
+- Markers: low-health sparkles, bloodlust bubbles and the hypnosis halo use class 0; shield rings use the
+  tribe's own colour table.
+
+| Effect | Rig (fallback table) | Normal (level `al0-X`, theme 0) |
+|---|---|---|
+| tint 2 sprites | gold #E7B33F | cream #E5DCD6 |
+| funnel / dust over land | #E7B33F | brown #845F42 |
+| funnel / dust over sea | #E7B33F | cyan-grey #8BBCB4 |
+| sparkles | #D17D0F | #CDBDB3 |
+| bloodlust bubbles | #E71900 | #E54012 |
+| shield ring, blue tribe | near-black #2E2C32 | blue #2D36AA |
 
 ### Status markers over people [exe]
 All drawn with the person's sprite in `draw_polygons` (0x468B3F-0x4694F2), straight from the status flags: no
@@ -2897,6 +3575,9 @@ literal sequence is: invisible meteor falls trailing sparks, crosses the ground,
 outward with an impact sound, the meteor vanishes, then the creature appears. The still-untraced class-7 type
 `0x5b` ("statue to AoD" in `docs/unit_types`) is NOT part of this sequence as traced and remains unexplained.
 
+**Corrected 2026-12-08** (see "Angel of Death: end, kills, rivals, buildings and flight constants"): `effect_aod`
+uses a plain `alloc_unit(1, 8)`; `create_aod` only spawns squadron wingmen, and the shatter-plus-blast below is the
+critical-death path, not the spawn. The older reading follows for reference.
 `create_aod` places the angel and runs its hunting AI (person **state 28**, 0x4DB980) once, synchronously, the same frame it is created,
 setting its outer sub-state (`+0x2D`) to 13 (the dedicated spawn sub-state). That very first tick: optionally
 forces player selection/camera onto the angel (a one-shot flag, not confirmed to affect ongoing player control -
@@ -2923,16 +3604,17 @@ target acquisition:
 
 against a non-angel locked target (+0xA8):
   0: engagement roll (1-in-64 roar), arm alert flag; detect a tower-housed target
-     (via the target's own cell -> class-2/type-4 building link) to pick a WIDER
-     standoff (200 units) than an open target (160); wait 2 ticks
+     (via the target's own cell -> class-2/type-4 building link) to pick a faster
+     closing SPEED (200) than an open target (160; corrected 2026-12-08: speeds, not
+     standoff distances); wait 2 ticks
   1: close in and GRAB: victim.+0x72 = self.id ("who holds me", unless already
      claimed); victim -> person state 40 (held captive, below); self speed x2
   2: carry for a fixed 28 turns (self+0x70 = 0x1C, "about one kill per 28 turns/2.3s"):
      climb +800 height, slow down, curve 22/2048 a turn to one side (fixed by the
      victim's id parity) whenever 5 cells ahead are clear - "Carry turn" below
        at countdown 8: throw destination = 400 units along the VICTIM's OWN facing;
-                       arm victim.+0x2D = 1 (release); charge self a hit-point cost
-                       (gated, unresolved - "Open questions")
+                       arm victim.+0x2D = 1 (release); the VICTIM loses its life (no cost to
+                       the angel; corrected 2026-12-08, see "Angel of Death: end, kills, ...")
        at countdown 7: 180-degree wind-up turn, reposition, roar again
      release -> the victim's own state-40 handler routes it into the generic death
                 pipeline (state 31) next tick - the angel has NO dedicated kill
@@ -3045,6 +3727,58 @@ sub-state (13, above), not the universal state-1 idle hand-off every other fresh
 camera, wings moving, before hunting" is not a bespoke intro animation, but most likely just how the spawn
 sub-state's own impact-and-settle sequence (debris shatter, blast, then falling through to its first ordinary
 flight pose) reads in play before it locks onto a target and starts actively hunting.
+
+### Angel of Death: end, kills, rivals, buildings and flight constants [exe]
+Traced 2026-12-08. Corrects several statements above (marked there).
+
+Spawn: `effect_aod` drops the meteor (7/0x48, sound 0xD9) and, once it is gone, allocates the angel with
+a plain `alloc_unit(1, 8)`, so the type-8 init applies (outer sub-state 0, `AOD_DURATION` 2500). Its first live
+tick is outer sub-state 1 (36 turns): height = max(height, ground) + 100, sound 0xB2, its ground companion grows
+from scale 0 over 24 turns, 2 smoke puffs (7/3) a turn at random spots within 640; then the scripted approach
+(sub-state 9). `create_aod` only spawns squadron wingmen (slots 2-5).
+
+End: duration and kill count (`AOD_KILL_COUNT` 40) are checked in the shared tail only on ticks that state 28 flags
+(the engagement roll, the angel-vs-angel hit, target loss), so an angel never expires or explodes while closing in
+or carrying: it finishes the carry first. Endings:
+```text
+time or kills used up: 16-turn graceful exit (cruise 500, climb 12), then deleted
+critical (life <= 2): companion shatters, a simple blast (98/140), deleted at once
+its tribe wiped out: life set to 2 -> critical
+```
+State 28 is exempt from the generic life step, so the angel never goes to state 3.
+
+Release: the victim loses its whole life (half under Bloodlust, `>> BLOODLUST_HEALTH_X`), the kill is
+credited to the angel's tribe and counted (not for a ghost); the throw adds 400 along the angel's facing and sets
+vertical speed 138; at countdown 7 the angel kicks back 256 and roars 4 turns. A released (or orphaned) victim goes
+to person state **31 (on fire)**, ghosts are deleted; a normal victim already has life 0 and dies next turn, a
+Bloodlust one burns. No hit-point cost to the angel.
+
+Angel versus angel, once per engagement, hit range |dx|, |dz| < 312: each loses the **other's whole
+current life** (halved under Bloodlust); the weaker (both if equal) is flagged critical and explodes; the target is
+pushed 800 along the attacker's facing, vertical 138, and the attacker's kill counter goes up. The winner keeps its
+life minus the loser's. Not a quarter.
+
+Targets: rival angels and people are both scanned map-wide (no radius). The engaged-target refresh scans 13 × 13
+cells; a building there yields its first live occupant, which is pulled out (the building takes one wear step: one
+100-wood chunk); the building itself is never a target. Panic runs once per grab, two turns after
+commit, on the 3 × 3 cells round the **target**: enemy people (not shamans or angels) there get a heading away from
+the angel ±455/2048 and person state 26; people inside buildings are not on those cells. Only firewarriors (and
+other angels) auto-target an angel; it does not react to being shot (only a whirlwind hit: 16 turns of spin).
+
+Flight constants:
+
+| Quantity | Value |
+|---|---|
+| Acceleration | below target speed ×38/32 a turn (at least +4), above ×30/32, clamped to the target |
+| Turn rate | 56/2048 a turn, 112 while closing in |
+| Closing-in speed | 160, or 200 for a tower occupant, a still person on a door cell, or an angel; doubles on the grab |
+| Carry speed | (speed / 2) × 30/32 at the start; target half of that when clear, 0 when blocked |
+| Climb rate | appear 8, wander 16, carry 48, hit reaction 64, retire 12 |
+| Floor | terrain, or the top of the building/tree on that cell, + 100 (bare terrain + 100 while closing in or carrying); rises 64 a turn |
+| Cruise height | 600 (500 retiring) + rand 0..31, re-rolled every 8-23 turns |
+
+No fixed 400/300/250 clearance heights exist. The carry look-ahead bitmap is the walkable quarter map ("Walkable
+slope"). Each roar tick (sound 0xDC) also puffs smoke from the mouth.
 
 ### Angel of Death flight pose, wing beat and dive [exe]
 Answers the user report "wings not moving, no animation, no dive, transitions not working". Everything below is
@@ -3261,6 +3995,12 @@ screen = (x', y') · (1 << (S + 16)) / z'             # S = perspective shift, t
 - Examples: 1.1 cells of drop at 10 cells, 4.4 at 20, 33 at the 55-cell edge of the grid.
 - Heights share the horizontal scale (the matrix is a pure rotation), so the highest ground (1024) is **4 cells**
   above the sea.
+- **The camera pivots on sea level, not on the ground under the focus.** A vertex's height goes into the rotation
+  raw: only x and z are made camera-relative, and nothing subtracts the focus cell's height, before or after the
+  rotation. So the eye stays at a fixed `D · sin(pitch)` above the sea (idle: 6500 · 5709/16384 = 2265 render
+  units, 8.8 cells), however high the ground is under the focus. Panning over a hill never moves the camera up or
+  down: the hill rises towards the eye and shows above the screen centre (the centre is the sea-level point under
+  the focus). The eye still clears the highest ground (4 cells) at every zoom level: 4.6 cells when fully zoomed in.
 - **The per-axis screen scale, SOLVED a later session** (full derivation: pop3-rev `docs/functions.tsv`'s
   `0x46de00`/`coord_pnts_global_convert` row, `docs/camera.md` "The per-axis screen scale SOLVED"): past the
   `screen = (x',y')*2^(S+16)/z'` step above, each axis multiplies by a shared factor `Q` (read live off the
@@ -3680,6 +4420,30 @@ derivation: pop3-rev `docs/camera.md` "D3D axis caveat for YAW - RESOLVED for th
 Not yet done, see TODO.md "Camera flyby state": solve the raw-pitch candidate's transform to degrees, and find
 what actually drives the unidentified render parameter.
 
+### Flyby zoom presets (VCONFIG0.DAT) [exe]
+Traced 2026-12-08; checked against the earlier live captures.
+```text
+VCONFIG0.DAT: 50 records of 94 bytes = 10 resolution rows x 5 sub-records (0 normal, 2 zoomed out, 3 zoomed in,
+    4 globe); fields used: K (+0), Q (+8, the focal scale), pitch (+0x20, 2048ths), +0x2C, +0x2E
+a script zoom z (-100..100): f = |z| / 100; field = sub0 + (sub2 or sub3 - sub0) * f  (out for z < 0, in for
+    z > 0); z = 0 copies sub 0
+pitch angle in degrees = (2048 - pitch) * 360 / 2048
+```
+Row 0 (640 × 480):
+
+| Sub | K | Q | Pitch | Degrees | +0x2C | +0x2E |
+|---|---|---|---|---|---|---|
+| 0 normal | 46000 | 40786 | 1932 | 20.39 | 16 | 195 |
+| 2 out | 0 | 39250 | 1732 | 55.55 | 16 | 0 |
+| 3 in | 58800 | 79186 | 1988 | 10.55 | 126 | 343 |
+| 4 globe | 0 | 17746 | 1536 | 90 | −16 | 222 |
+
+Checks: z = 80 predicts K 56200, Q 71386, pitch 12.66° (live 56140, 71207, 12.70°); z = −100 predicts K 0 and
+55.55° (live 9, 55.37°). The smoothly changing camera field is this pitch, written only by the zoom blend and the
+preset ease. Nothing advances the preset: the zoom blend sets it. Manual zoom keys pick slots 0-3 (the planet view
+slot 4) and ease every field, Q included, so a manual zoom changes the field of view whenever the slot's Q
+differs. Other resolutions have their own rows.
+
 ### Flyby timing [exe, measured]
 A flyby's keyframe `start` and `duration` values are **tenths of a second**, not turns, and the flyby runs on
 drawn frames, not on the simulation:
@@ -3988,15 +4752,15 @@ use. Loaded (and the water buffers rebuilt) on every level load, not once at eng
 load: malloc 0x10000 bytes, read the whole file into it, keep the pointer at a fixed global (0x5D45BC) -
   a small state machine (one Ghidra-named function with 3 entry points, plus a 4th separate "load_watdisp_2")
   also allocates two much larger derived caches on the same trigger (0x80000 and 0x28000 bytes, exactly
-  65536 x 8-byte and 16384 x 10-byte entries) and fills them with an invalid sentinel - what they are actually
-  FOR was not traced this session (not read anywhere in the water-drawing code below); candidates are a
-  per-cell wave/foam lookup or a dirty-rect cache, given the first one's entry count matches watdisp.dat's own
-  byte count 1:1
+  65536 x 8-byte and 16384 x 10-byte entries) and fills them with an invalid sentinel - traced 2026-12-08:
+  they are the FOOTPRINT marks (a 65536-mark ring and a per-cell list), nothing to do with water; see "Terrain
+  shading, footprints, sky and water scroll"
 draw (main_landscape_mesh_generation, 0x46CB90's per-vertex body): a vertex whose cell is pure open sea (the
   same coastal-shape test "Parking and the shore"/"is_land_at" uses - land and shore vertices take the real
   heightmap value instead, no watdisp involved) reads watdisp.dat TWICE:
-    index  = cell_coord x8 -+ (turn % 256) x 257, wrapped to 0..65535      # cell_coord packs (x, z) into one word
-    sample1 = watdisp[index with "-"]; sample2 = watdisp[index with "+"]  # scrolling in opposite diagonals
+    base = 4096 * z + 16 * x;  k = (turn & 0xFF) * 257                     # corrected 2026-12-08: x16, +0x4C
+    index1 = (base - k + 0x4C) & 0xFFFF;  index2 = (base + k) & 0xFFFF
+    sample1 = watdisp[index1]; sample2 = watdisp[index2]                  # scrolling in opposite diagonals
     height_offset = (sample1 + sample2) / 8                                # the ripple
     light        = clamp((sample1 + sample2) / 16 + 16, 1, 32)             # the shimmer
 ```
@@ -4020,6 +4784,47 @@ would show "a fixed wave pattern moving in a fixed direction" (a visible prevail
 scrolling in opposite directions cancels that net directional drift while still producing "lots of local swirls
 and seemingly non-uniform motion" - the sea should read as animated and swirling, never as a frozen static
 surface, but never as a simple flow in one direction either.
+
+### Terrain shading, footprints, sky and water scroll [exe, measured]
+Traced 2026-12-08; sky mode and the in-view window measured on level 15.
+
+**Object shadow on a cell** (the 0-15 nibble; higher is darker, each step 16 `bigfade` columns):
+```text
+shade(cell) = min(15, building_term + sum of scenery_term over class-5 objects on the cell)
+building_term = type +0x35 (6 for types 1-19, 0 for the guard post), or 6 * stage / 3 while under construction
+                (not for the medium/large hut, whose type flag keeps the full 6)
+scenery_term  = scenery type +0x13: trees 6, plants 4, head 6, fire 4, wood pile 2, pillar 4, rock 4,
+                portal 6, island/bridge 6, types 17-19 6
+```
+Written only on the footprint cells of the object being placed or removed (buildings: their shape for their facing;
+scenery: trees, head, portal and types 18/19 only), then the area is relit. No distance falloff: a tree darkens
+only its own cell's vertex, blended into the neighbours by Gouraud shading.
+
+**The table after `cliff0-X.dat` is `data/fade0-X.dat`** (64 rows x 256 palette indices; row 32 identity, below
+darker, above brighter). Its 4th per-corner attribute is the fog explored factor (32 if the cell is explored,
+else 0): with fog on, each pixel is `fade[interpolated explored][colour]`, so unexplored land fades to black with a
+soft one-cell edge.
+
+**Footprints.** Each footstep (an animation-frame event, unless option bits turn it off) stores 4 marks (the foot
+point and 16 units -x, -z, +x) in a ring of 65 536 marks, at most 1500 per cell. Each mark adds 3 (cap 12) to a
+32x32 texel tile of the cell; the ground there is drawn with `fade[32 + n]`, so footprints lighten the ground.
+
+**Sky (D3D).** Three textures per theme: `DSky0-Xb` (128x128 backdrop), `DSky0-X1` and `DSky0-X2` (512x512 RGBA).
+Sky mode 2 uses all three (measured: mode 2 in the default game); mode 0 the backdrop only; mode 1 a texture
+built from palette entries 112-127. With "Sky On" (cheat-menu item, measured on by default), the layers are drawn
+through `skylens.dat` (26 x 81 UV pairs, a perspective map of a flat cloud plane):
+```text
+per frame: sky_angle += camera_yaw_change / 2              # the sky turns at half the camera's rate
+           scroll -= rotate(sky_angle - yaw) * camera_pan; one texture repeat per 65 536 units (the whole map)
+           scroll += rotate(...) * (17, 9) * frame_time * 64 >> 9   # a slow constant drift
+mesh: 31 points / 42 triangles over the screen rows 0..sky_rows (a per-camera-preset row, not a horizon)
+dim:  backdrop RGB 255 at the top to 191 at sky_rows; cloud layers alpha 255 -> 95
+```
+With "Sky On" off, the backdrop is a static screen quad. The fog level's sky dim rewrites palette entries 112-127
+only, and the D3D sky textures are rebuilt only at level load, so the PNG skies never dim (inferred).
+
+**Fog "in view"** (the sky dim count) is the number of explored cells under the landscape mesh drawn this frame:
+measured on level 15, the mesh window is the camera's view quadrilateral (rotated by yaw), not a disc.
 
 ## Sea, shore and land [exe]
 There is no height threshold such as "height <= N is sea". One per-vertex bit, recomputed with the terrain
@@ -4100,7 +4905,7 @@ otherwise:
 | Air drag | 2 per turn off each horizontal axis, towards 0 (falling and blown) |
 | Blown, in the air | the unit spins: its heading turns by 147 (of 2048, about 26°) per turn; a scream when it takes off (one sound for the player's shaman, another for other shamans, a third for others rising faster than 90) |
 | Blown, landing | vertical speed ≤ −100: dust (7/3) and a sound; ≤ −200: `FALL_OUT_OF_WW_DAMAGE` (700, ignoring the shield), not on terrain with flag 2 - live-confirmed exactly (-700 life, the turn after `height` reaches ground), 3 separate landings, pop3-rev/docs/cheat.md |
-| Blown, on the ground | a slope vector (gradient over ±76 units, 0x4EBC20) is added: the unit slides downhill; friction takes 28 per turn off each horizontal axis (profile +0x14), 72 on terrain with flags 0x3E (+0x16); the unit faces where it slides |
+| Blown, on the ground | a slope push (3/8 of the cell's height drop, "Blown on the ground: slope push and friction") is added, then friction takes 28 per turn off each horizontal axis (profile +0x14), 72 on shore/sea shapes (+0x16), only on a walkable quarter; the unit faces where it slides |
 | Ordinary fall | ground dropping under a person (earthquake, erosion, flatten lowering) makes it fall with gravity and drag; the fall damage above is only in the blown mode, so an ordinary fall seems harmless (unverified: the grounded path also calls a landing routine, 0x4E9950, not read) |
 
 - People do not need the terrain's "ground moved" flag: this step follows the ground every turn ("Terrain
@@ -4125,6 +4930,93 @@ otherwise:
   a wildman stays silent, everyone else plays group `9` - only when life is still above 0 after any fall damage.
   The fall-damage amount itself is read from a named tunable, `0x5AA534` (`FALL_OUT_OF_WW_DAMAGE`, matching the
   live-measured 700 exactly), applied via `0x4DA080` with no attacker (−1).
+
+### Knockback and landing [exe]
+Traced 2026-12-08.
+- **Pushes add up.** A firewarrior's bolt adds to the velocity: horizontal 64 along the thrower-to-
+  victim angle (scaled by the slope rule, at least 3) and vertical +110, with no "already blown" exemption. Two
+  bolts give twice the push; the caps (192 per horizontal axis, 512 vertical) still apply. A living warrior or
+  preacher is not flung: its vertical speed is **set** to 36 (a hop), which can cancel a fall and its damage. A
+  person inside something is not flung either.
+- **Settling** (every blown turn): once grounded, on a walkable quarter-cell ("Walkable slope"), and
+  slow enough (`vx² + vz² <= s² + s/4`, `s` = the profile's speed), the blown flag is cleared and:
+```text
+firewarrior with a target still in range: save state, person state 36 (resume throwing)
+other person: save state; clear its walk; person state = the type's default (10 for brave..shaman, 8 for a
+              wildman, 28 for an angel of death)
+```
+  State 10 re-runs the current command group, so **the order is kept** and only the state in progress is
+  replaced (an idle person then goes on to state 19 as usual). The person's state handler keeps running during the
+  flight, but it cannot walk.
+- **Landing in water**: no instant death, and no landing sound or fall damage on water (shape class bit 0x2); the
+  landing dust puff does appear, on every landing (corrected 2026-12-08).
+  The person slides with the shore/sea friction (72 per axis) until it settles, then the drowning check (escaped
+  while airborne) applies: person state 2, the same as walking in; state 3 if its life is already 0. Flat sea
+  quarters are walkable for the settle test (measured on level 1: no cell carries flag 0x4, and every open-sea
+  quarter's walkable bit is set, 65 528 of 65 536 quarters walkable), so a person thrown into the sea settles there
+  and drowns in place.
+
+### Walkable slope [exe]
+Traced 2026-12-08. Steepness is tested per **quarter-cell** (256 × 256 units), from a bitmap (rebuilt
+locally by every terrain change):
+```text
+walkable(quarter) = not (cell flags & 0x80004) and max(corners) - min(corners) <= WALK_ALT_DIFF2 (384)
+corners: the corner heights of the cell triangle the quarter lies in (diagonal split from cell bit 0x1),
+         all four for the two quarters the diagonal crosses
+```
+- Route search treats a non-walkable quarter as blocked, and a walk step into one is refused (the step check's
+  verdict 3).
+- A person standing on a non-walkable quarter (after a refused step, or every turn when its walk flags ask for
+  it) is switched to the blown slide: it slides down the slope with no friction until it reaches a walkable
+  quarter slowly enough, then settles as above. So walking down a face steeper than 384 per triangle means sliding.
+- A second bitmap with `WALK_ALT_DIFF2_SHALLOW` (210) is built too; no reader was found.
+- When it is rebuilt (traced 2026-12-08): never globally during play. At level load the whole map; then locally,
+  the same turn the ground changes: every height-changing effect (the levelling step of Flatten, plan flattening
+  and site levelling, Volcano, lava flows, Earthquake, Lightning's ground hit and the other land effects) calls
+  the shared "ground moved" area notification, which rebuilds both bitmaps over the changed square (the cell plus
+  the caller's radius); and when a cell's blocking flags change (a tree, building or other blocking object added
+  or removed), that cell is rebuilt with a radius of 1.
+- The two forbidding cell flags (traced and measured 2026-12-08): flag 0x4 is the level's **no-access** square, set
+  at load from the level file's `NoAccessSquares` section (any non-zero byte) and cleared when a level is cleared;
+  only levels 2 (40 cells) and 79, the tutorial (174 cells, the live flagged set matches the file exactly), have
+  any. Flag 0x80000 is a **blocking object** on the cell, recomputed whenever the cell's objects change: a prayer
+  head (scenery 9) standing on the map, not the inert templates a trigger clones later, or an active portal
+  (scenery 14). Checked live on levels 2, 9, 18 and 79: the flagged cells are exactly the cells of the placed
+  heads. Either flag makes all four quarters unwalkable; flag 0x4 also refuses walk steps outright and building or
+  guard-post placement.
+- The cell's diagonal (cell flag 0x1), recomputed with the cell's other terrain fields whenever its corners change
+  (and at load), verified on every cell of levels 2, 9, 18 and 79 (the no-access set matched the file on all four):
+  ```text
+  A = h(x, z), B = h(x+1, z), C = h(x, z+1), D = h(x+1, z+1); avg = (A + B + C + D) >> 2
+  m = the largest |corner - avg|
+  flag 0x1 set   if |A - avg| == m or |D - avg| == m     # ties count; a flat cell is set
+  flag 0x1 set   -> the cell is split along B-C; clear -> along A-D
+  ```
+  So the split always isolates the corner that sticks out most in a triangle of its own (when that corner is A or
+  D the fold runs B-C, otherwise A-D).
+
+### Blown on the ground: slope push and friction [exe]
+Traced 2026-12-08. Each turn a blown person starts on the ground, in this order:
+```text
+landing turn only: the landing pose and a dust puff (7/3), always, water included; sound and fall damage only
+    when vy <= -100 and not on water (damage when vy <= -200)
+slope push, at the position before the move:
+    the terrain triangle under the person (the cell split along its own diagonal); sx, sz = its height drop
+    across the cell (512 units) along x and z, downhill positive toward +axis
+    push = (floor(3 * sx / 8), 0, floor(3 * sz / 8))          # arithmetic shift: -1 stays -1
+    valley crease: if the slope 76 units to the +x side points -x and 76 to the -x side points +x, push.x = 0
+    (same along z); added on every grounded blown turn, walkable quarter or not; no cap of its own
+friction, only if the quarter under the person (before the move) is walkable:
+    d = 28 on plain land, 72 on any shore or sea shape (profile +0x14 / +0x16; the same for every person profile)
+    each horizontal axis: |v| < d -> 0, else v -= sign(v) * d             # snaps to 0, never flips the sign
+caps: 192 per horizontal axis, 512 vertical (profile +0x8 / +0xA)
+move by (vx, vy, vz); heading = the direction moved; building collision; settle check at the new position;
+height = max(height, ground)
+```
+So on a walkable quarter a sliding person keeps accelerating only where 3/8 of the height drop beats the friction
+(a drop of 78 or more per cell on land, 195 on shore or sea); elsewhere it stops. On an unwalkable (steep) quarter
+there is no friction, so it slides on down. Measured: a brave landing on land at -170 slid -142, -140, -138... (28
+of friction against about 26 of slope) until it settled.
 
 ## Idle behaviour [exe]
 A person's per-turn state dispatch (`unit_processing_class_1_person`, table at 0x4D3D18, keyed by `+0x2C − 1`,
@@ -4366,8 +5258,8 @@ recruit (0x4E0270(person, cap)), does nothing unless the person is a shaman (typ
         turn) or 8 (settling): sub-state 9, turned to face her; stop after `cap` recruits
     cap 1:   the per-person turn (0x4D333E) calls it for every person in every state, so a shaman walking,
              casting, fighting or praying still draws one more worshipper every 8 turns
-    cap 200: her state 42 sub-state 5 (the shaman standing at her reincarnation site, state set by
-             `process_tribe_1`): everyone eligible at once
+    cap 200: her state 42 sub-state 5 (corrected 2026-12-08: state 42 is the imprisoned shaman; sub-state 5 is
+             her 32 turns outside a removed prison, "Worship: totem re-arm..."): everyone eligible at once
 worshipper, sub-state 9 (0x4D7BA6):
     first turn: prayer pose (person action 3: anim 8 for types 2-6), timer = 32, prayer cycle reset
     every turn: the prayer cycle (0x4D6B10): the arms go up and down once, then hold still 4-11 turns, again
@@ -4511,7 +5403,7 @@ get. Death anim 47 ("falling down a slope", TODO.md) is the shared combat-DYING 
 preacher (the fall itself, before the spirit rises) - the spirit-rise AFTER that is where the wildman-specific
 difference actually is.
 
-### Population: fixed per level, no respawn
+### Population: fixed per level, no respawn (corrected: see "Wildman respawn and hut-growth wood")
 The only code found that creates a wildman is **`effect_place_wild_man`** (0x514330): scatters up to
 `LSME_WILDS_PER_SHOT` (exe default 5) wildmen in a circle around a point, via `alloc_unit(class 1, type 1,
 tribe 0xFF, pos)` - confirmed the only hardcoded class-1/type-1 allocation among all 188 `alloc_unit` call sites
@@ -4521,16 +5413,41 @@ caller is a level/scenario placement-marker dispatch (`init_unit_type_7`, alongs
 spell or a per-turn routine. **No periodic or per-turn creator was found anywhere**: a level's wildman population
 can only shrink (Convert, Hypnotism's temporary flip, or death), never regrow on its own.
 
-Open: state 0x22 (what "noticing" a 0x4D66E0-matched head/vehicle/enemy actually produces); the identity of
-vehicle type 3 in 0x4D66E0's accept list; which exact sub-state(8..19)/toggle in state 16 (or a different,
-not-yet-found animation system) actually selects the eat-fruit(2)/drink(4) VSTART ids; whether an explicit
-attack order on a wildman is accepted in the original (live check: `livemem.py` watch a wildman's `+0x6E` health
-and `+0x2C` state while (a) parking an idle enemy nearby for a long time - health should never move - and (b)
-issuing an explicit attack order at it); whether wildman creation can ever be re-triggered mid-level rather than
-only at load (live check: watch the unit pool's wildman count, `+0x2A==1 && +0x2B==1` over the pool at 0x8E0428,
-across a long session); live confirmation of the tree/shore targeting itself (watch a wildman's `+0x72`
-reference-unit field on entering state 5 and read the pointed object's class/type live; watch `+0x4F`'s terrain
-coast-shape byte on entering state 6).
+### Wildman respawn and hut-growth wood [exe, measured]
+Traced 2026-12-08.
+
+**Wildmen can respawn, from any non-shaman death, but only in a nearly empty world.** When the spirit of any dead
+person other than a shaman (any tribe, wildmen included) ends (spirit sub-state 5, about 467 turns after death), a
+wildman (tribe 0xFF) is created when
+```text
+wildmen now + sum over active tribes of their people  <  wildmen at level load + 6 per active tribe
+(never in the tutorial)
+```
+at a random spot: a random start cell and direction, up to 4 directions × 128 steps of 2 cells, the first fully
+walkable land cell with no building (else the spirit's own spot). Shipped levels sit far above the cap (level 16 at
+turn 3712: 34 wildmen + 134 people against 104 + 24), so it does not fire in normal play. Measured on level 16 with
+the load count poked to 500: new wildmen kept appearing over 860 turns while the AI fights killed people; at the
+real cap the count only fell.
+
+**Hut growth and repair wood.** A growing hut's own occupants bring the wood: in the last quarter of growth
+(checked every 128 turns) one occupant is sent to chop at a tree near the hut and bring it back; when the next size
+is created every occupant is given the new site's work order, and idle braves nearby may join. Repair dispatches
+nobody: idle braves (idle 256+ turns) join a damaged building's plan within 16 cells (human tribe) or 48
+(computer).
+
+Also settled: level header flag 0x20 has no reader in the exe; nothing creates message kind 7 ("return zoom" is the
+icon's own right-click flag on battle alerts, which jumps back to the view saved at creation).
+
+Open: state 0x22 (what "noticing" a matched head/vehicle/enemy actually produces); the identity of vehicle
+type 3's accept list; which exact sub-state(8..19)/toggle in state 16 (or a different, not-yet-found
+animation system) actually selects the eat-fruit(2)/drink(4) VSTART ids; whether an explicit attack order on a
+wildman is accepted in the original (live check: `livemem.py` watch a wildman's `+0x6E` health and `+0x2C` state
+while (a) parking an idle enemy nearby for a long time - health should never move - and (b) issuing an explicit
+attack order at it); whether wildman creation can ever be re-triggered mid-level rather than only at load (live
+check: watch the unit pool's wildman count, `+0x2A==1 && +0x2B==1` over the pool, across a long
+session); live confirmation of the tree/shore targeting itself (watch a wildman's `+0x72` reference-unit field on
+entering state 5 and read the pointed object's class/type live; watch `+0x4F`'s terrain coast-shape byte on
+entering state 6).
 
 ## Combat [exe]
 - Internal controller units (class 10):
@@ -4727,9 +5644,40 @@ trampoline that calls out to a separate handler; "inline" means the trampoline I
 | 29 | inline (0x432961) | **Fully traced a later session, chasing "guard between markers"**: target is a UNIT ID (not a position) - on first entry, computes a destination from that reference unit's CURRENT position ONCE (snapping to its building's door point if it's standing on one), then just waits; every other tick, checks arrival within 56 units and, on success, stops the unit and plays a per-type "arrived" pose (`0x4D4EE0`). Done once the REFERENCE unit's own `+0x7A` becomes nonzero (meaning not traced). Reads as "go to wherever unit X currently is, settle, until X signals something" - a general escort/regroup primitive, NOT a continuous follow (the destination is never re-read after the first tick) and not itself a multi-waypoint patrol. Its own issuer could not be found (checked all 38 literal `order_set` kinds, the multi-unit spell utility, and the one other dynamic-kind call site - none produce kind 29) - still open. See "Guard controller" below for why this doesn't settle guard/patrol either. |
 | 30 "alarm" | 0x43DAA0 | given to a tribe's buildings by 0x443B40; completing one has a worship-adjacent side effect in `group_release` (above) |
 | 31/32 building-visit | 0x43A4D0 | shared with 17 above; 31 is NOT the disguise command (an old mistake, corrected - "Spy disguise and infiltration") |
-| 33 preach | 0x43C7A0 | "Preacher conversion" |
+| 33 use vault | | shaman only: open a vault of knowledge, fire its trigger, sink it - "Vault order, guard-post groups and the multiplayer flag" (not a preach order) |
 
 A free slot's kind byte is 0 (kinds 0-2 never occur - below the dispatch table's range).
+
+### Order validation: invisible enemies, wildmen, empty trees [exe]
+Traced 2026-12-08. Each frame the cursor context is turned into one candidate order kind,
+validated; a click (ui_cmd 0x7E/0x7F) queues it as tribe_cmd 0x37-0x3E/0x57-0x5E with the kind, the
+target and the clicked cell. A kind is offered only when a selected unit's type is in its type mask (persons 2-7
+for move 3, attack-cell 19 and attack-person 28; braves only for gather 7). Candidate order: hovered enemy person
+-> 28, hovered wood source -> 7, an enemy person standing still on the pointed cell -> 19, default -> 3 (move).
+
+```text
+hovered person: any other tribe's person (allies included) -> attack this person (kind 28)
+                tribe 0xFF (wildman) -> no attack context
+pointed cell: each person on it with a tribe, not the player's, not counting as the player's (a disguised spy),
+              and not moving -> attack this cell (kind 19)         # no visibility test here
+nothing matched -> move (kind 3)
+```
+- **Invisible enemy**: an invisible enemy (not the player's, and the player tribe lacks the free-spells cheat bit)
+  is not drawn, and hover is only found while drawing, so it can never be hovered: no attack-person order on it.
+  Standing still on the pointed cell, it still arms the attack-cell order and the attack cursor animates, but that
+  order's target check rejects invisible people, so the units walk there and fight nobody. The only
+  per-tribe "sees invisible" flag is the free-spells cheat (`+0x93D` bit 0x8), which draws them translucent and
+  makes them hoverable. An attack-person order given while the enemy was visible has no invisibility test in its
+  path (inferred from the missing checks), so it probably keeps going.
+- **Wildman**: no attack kind can be armed on one (tribe 0xFF skipped on hover and on the cell walk), so the click
+  is a plain move with the move cursor. The target check also rejects tribe 0xFF.
+- **Allies**: the attack-person order can be armed on an allied person (no alliance test).
+- **Empty tree**: the gather order holds no tree, only the clicked cell and a tree/pile marker. An emptied tree is
+  removed or becomes a dormant stump (scenery type 0x11, not a wood source), which arms no gather order (move
+  instead). On arrival the brave searches rings 0..8 around the order cell (MWSEARCH, ring 0 = the clicked cell),
+  trees only for a tree click, piles only for a pile click, then any wood source; if its target disappears it
+  searches again around the same cell; when nothing is left it finishes. The stock is never checked; a standing
+  tree always has at least one load.
 
 ### Hidden cheat/debug clusters within `process_tribe_cmd`'s ~76 cases [exe, unconfirmed]
 A few of the "cheats, debug toggles" cases mentioned above were pinned down further this session:
@@ -4753,6 +5701,60 @@ A few of the "cheats, debug toggles" cases mentioned above were pinned down furt
 
 None of the above currently has enough identified player-facing behaviour to warrant a TODO.md entry on its own
 - flagged here in case a future session resolves what any of them actually does.
+
+### Cheat flags [exe]
+Traced 2026-12-08.
+- **"Blow Damage Off"** (cheat menu item 39, `level_flags_2` mask 0x04000000): no damage at all while set
+  - people, a burning person, buildings (combat and explicit), vehicles, the Angel of Death's fights and throws.
+  Only the cheat menu (BYRNE cheats) writes it; default 0.
+- Other menu items whose names were wrong in the command catalog: 37 "Auto Guarding Off", 45 "Local Drag Select
+  Off", 69 "Human Shaman Omnipresence", 70 "Owned Target Select".
+- Triggers: when a fired trigger's target has another trigger on its cell, the firing code meant to enable that
+  other trigger sets the firing trigger's own enabled bit instead (a bug), so no trigger ever enables
+  another; a `StartInactive` trigger never fires ("Level triggers: walk-in, timed, tribe gone, firing and
+  re-arming").
+- Selection: drag-box (tribe_cmd 0x6D replace / 0x79 add, box clamped to ±0x2800 per camera axis) and group keys
+  (Shift + n store, n select, Alt + n camera to the first member) only take the tribe's own selectable people and
+  its occupied vehicles; no fog or visibility test.
+
+### Vault order, guard-post groups and the multiplayer flag [exe]
+Traced 2026-12-08.
+
+**Order kind 33 is "use a vault of knowledge"** (handler, shaman only: kind mask 0x80). The pointer
+context gives it when a building of type 18 (vault) is under the pointer and the selection holds a shaman
+(cursor context bit 0x80000; a prison, type 19, sets 0x200000 instead); in a mixed selection only the shaman
+takes it. It is the only issuer found (no `order_set` call passes 33; the native AI was not checked).
+```text
+target = the vault; trigger = the class-6 type-6 object on the vault's cell
+1: walk to the vault's door point (no trigger left: done); on arrival: vault already open -> 4, else 2
+2: stand at the door; when the trigger's gauge is full -> 3; pushed away -> 1
+3: sound 0x9F, the vault mesh morphs open over 40 turns -> 4
+4: walk to the vault's anchor point -> 5
+5: 24 turns, then request the trigger to fire -> 6
+6: 24 turns -> 7
+7: walk back to the door point -> 8
+8: sound 0x9F, vault state 5 (sinking), mesh morphs closed over 40 turns -> 9
+9: walk 1024 units out from the door, perpendicular to the vault's facing -> done
+abort: a vault with no trigger left starts sinking; an open mesh is closed
+```
+Earlier text that called it a "preach order" is wrong.
+
+**A guard-post group (kind 11) ends when its cell becomes unusable.** The handler itself never reports done, but
+the per-turn group sweep re-checks the group's cell every turn (no building, plan or flag-0x4
+cell, all land, all four quarter-cells walkable). When the check fails, the group is marked lost, the guard post
+marker on that cell is deleted, and the units advance to their next queued slot. So with several guard posts
+queued (Ctrl to keep placing, up to 8 per tribe), units hold the first until a building or plan is put on its
+cell or its ground turns steep or wet. Nothing else ends it except a new order or death.
+
+**The global game-flags bit 0x8 is the multiplayer-game flag.** One setter (the network lobby start) and one
+clearer (leaving a game); about 100 readers, all consistent: the reservoir delay is 50 turns instead of
+1000, the cheat keys are disabled, the statue-to-AoD gift effect deletes itself (no winged-death angel from a
+totem in multiplayer). Older "cheat/debug flag" names for it are wrong.
+
+**The panel re-hide countdown byte** (set to 4 at the end of a discovery cinematic) is read only by the
+recorded-command playback: during playback it re-hides the panel 4 turns after the cinematic. In normal play it is
+never read;
+there is no "panel kept open 4 turns".
 
 ### Formations [exe]
 A group move does **not** spread its units across different points: every unit in the same command group reads
@@ -4783,6 +5785,74 @@ unreachable path (0x450450), jittering the controller's own heading periodically
 one move order are placed into the SAME new formation together, or join one at a time as each clears its own
 cooldown, is not traced (live check: give several units one move order where the flag is on, and watch whether
 `+0x76` bit 0x20 flips for all of them on the same turn).
+
+### Formations, guard posts and sidestepping [exe]
+Traced 2026-12-08. Corrects "Formations" above and the "patrol points" reading in "Command groups".
+
+**The 8-slot mechanism is placement queuing, not patrols.** Its two callers: placing a building plan while
+followers are selected (each plan fills the next slot with kind 6 "work on target", braves only, run in turn), and
+placing a guard post / camp fire (build slot 8, type 17; tribe_cmd 0x62): kind 11 at the clicked **cell** with scan
+radius 6, 6. The cell may not hold a building or plan, so a guard post never targets a building. Engagement is
+reactive only (the ring's companion scans 6 × 6 cells). Kind 11 never reports done, so with two guard posts queued
+the units hold the first.
+
+**Marker guard groups** (task 24): orders go through the AI template queue to the selected recruits (state 14 sets
+the selection bits), then every state-14 person is released to its default state. Two markers: a guard ring at each
+(slot 0, slot 1), so statically the group holds the first; one marker: preachers move there, then a guard ring for
+all; with the "only stand at markers" field: enter the building on the marker's cell, else move there.
+
+**Formations** (cheat "No Formations" off by default):
+```text
+join: not in one, cooldown 0 (every attempt sets 24), moving, not sidestepping, >= 24 turns walked
+  existing controller: same type, |dx|,|dz| < 2104, heading within 113/2048, a free slot (max 11 members),
+                       slot distance check (<= 64 difference)
+  else create: rings 0-3 around the unit, same tribe and type, state 10, same order intent, heading within 113;
+               needs >= 2; leader = closest to its own target; controller at the leader, fixed heading, speed
+               SPEED + SPEED/16; all candidates enlisted the same turn (later units join one at a time)
+slots (x16 units, rotated by the heading): grid 4 rows x 3 (rows 0/288/576/864 behind, columns centre, ±288);
+       wedge (units of 128): tip, arms (±1,-1)(±2,-2)(±3,-3), back row (0,-3)(±1,-3)(±2,-3)
+rhythm: timer 32 + rand&31; at 0, 1/8 chance -> wedge for 64 turns, then grid with timer 24 + rand&7
+drop a member: gone, blown or sidestepping, within 568 of ITS OWN order target on both axes, heading off by > 113,
+               or > 2048 units from its slot; dropped members get cooldown 24 and walk on alone
+<= 1 member: dissolve. member speed: at its slot (72) the controller's if the leader is in place, else wait;
+             away: its own SPEED x 1.5, heading snapped
+advance: when the leader is within 72 of the controller point, the point moves on along the fixed heading
+```
+So the formation advances in a straight line; the heading never jitters (the earlier "jitter" is the grid/wedge
+switch).
+
+**Sidestepping** (every walker, panicking people included): a refused step (building, flag-4 cell, steep quarter,
+water) triggers a search of headings ±170, ±340 ... ±1020/2048, alternating sides, at speed s then 2s; the first
+legal one is taken for a short timer that grows with repeated blocks, then the walker re-steers to its heading.
+With none legal it stands (or slides if on a steep quarter). A panicking person thus slides along walls and coasts.
+Sound 0x51 (`v_onfire01..03`) is a **scream**, played every turn of a panic run or a burn with no sound attached.
+
+### Guard posts (the camp fire) [exe]
+Traced 2026-12-08. **The "camp fire" is the original's Guard Post**: build slot 8, building type 17, mesh 7 = the
+camp fire model (bank-0 object 0); tooltip and encyclopaedia text "Guard Post" (texts 776, 848, 1004: no wood,
+placed anywhere, invisible to the enemy, followers circle it, Ctrl chains posts, Shift + right click removes it).
+```text
+placement (tribe_cmd 0x62): the cell must have no building or plan, all land, all 4 quarter-cells walkable
+        (the 384 slope rule), no scenery except a stump, no post already there
+    selected followers get a guard order (kind 11) at the cell
+    own unselected people standing on the cell are scattered (person state 43, a 12-turn run)
+    the marker object (class 10 type 0x10) is created only for the LOCAL player: other tribes never see it
+marker, every turn: ground light; smoke puff (7/3) at the throttle rate; looping sound 0xC0
+    age += 1; age > 3000 (about 250 s) or the cell no longer all land: deleted
+    guards on the post reset its age every 256 turns, so a guarded post never burns out
+count: smoke throttle every 2 turns (<= 12 posts), 4 (<= 21), 8 (<= 32), none above; at 64 posts the
+    oldest (else the farthest) is deleted
+```
+- Guards all aim at the post's cell centre (or the nearest usable cell), arrive within 12 units and face along
+  the ring (a quarter turn from the bearing to the post); they walk back when 6 units off their point or 2048
+  from the post. No slot table and no cap on guards; the circle's radius is emergent (not measured). A group ends
+  as "Vault order, guard-post groups and the multiplayer flag" describes.
+- Object 12 (bank 2 object 5) is the ground-fire scenery, never the guard post. The torches on objects 190-193 are
+  ordinary flame faces of the vault of knowledge mesh (type 18), always drawn; nothing lights them.
+- WoodCrack (0x12): a whirlwind hit on a building (25 %) or an earthquake knocking 100 wood off one. BranchSnap
+  (0xD4): a whirlwind hit on a tree with at least 100 wood (50 %), on the falling branch effect 7/0x39.
+- Trees are not walking obstacles (no walk code reads their cell flag 0x2); they only block building and guard post
+  placement. A tree's yaw is the level record's i16 at +0xA, copied once at load and used as the mesh yaw.
 
 ### Command groups (the shared order record) [exe]
 Selecting several units and giving one order does not copy that order into each unit: they share one **command
@@ -4824,7 +5894,9 @@ whether the click hit a unit or open ground) and assigns it into **secondary slo
 without wiping the other slots first**, for every selected unit; the counter increments afterward. So repeated
 Ctrl+Alt+clicks genuinely populate DISTINCT secondary slots (0, 1, 2, …) on the same units, and `order_advance`'s
 own already-documented round-robin scan (starting right after the cursor, wrapping at 8) is what then cycles the
-unit through all of them in sequence, wrapping back to the start once it passes slot 7 - **this is the real
+unit through all of them in sequence, wrapping back to the start once it passes slot 7. **Corrected 2026-12-08**:
+it has only two callers, both placements (queued building plans for braves, and guard posts); it is not a patrol
+or "attack this unit" system, see "Formations, guard posts and sidestepping". Older text: **this is the real
 "guard/patrol between markers" implementation**, not `guard_control_units` (whose own class-10 dispatch turned out
 to be formation-controller enemy-scanning, not movement - see the Guard controller note elsewhere in this
 section). Not yet pinned down: the exact unit-vs-ground boolean semantics, what `tribe+0x931` (a precondition this
@@ -5008,13 +6080,16 @@ and the fight's own id goes into its `+0x9D`.
 hold off a challenge target" question**: the auto-attack proximity scan's own candidate filter (`0x51EAB0`,
 checked against the per-STATE behaviour-flags table at `0x5A6F79`, 5 bytes/state) excludes a handful of specific
 states from being scanned as a target at all (dead/dying, mid-conversion, grabbed by an Angel of Death, on fire,
-lightning-carbonized, and a few others) - **states 25 (fight) and 29 (pre-fight/challenge) are both absent from
-that exclusion list, treated identically**. And the scan that feeds it (`0x4D4690`) is confirmed to run for
+lightning-carbonized, and a few others) - states 25 (fight) and 29 (pre-fight/challenge) are both absent from
+that exclusion list (corrected 2026-12-08: the filter still separates them, a person in a fight is no candidate,
+its fight controller is; see "Pre-fight waits, settling and juggling"). And the proximity scan that feeds it is
+confirmed to run for
 every person every eligible tick regardless of that person's current order - it is not gated on being idle
 either. So a third unit's self-issued auto-attack (kind 21) can pick a person who is already mid-challenge
 exactly as readily as one already in a full melee, whether the looker is itself idle or busy; `0x51A2A0` (above)
 then handles either outcome symmetrically ("target already in a fight -> join it", "target already in a
-pre-fight -> attacker sub-state 8"). No basis found for treating a challenge more cautiously than a melee.
+pre-fight -> attacker sub-state 8"). Corrected 2026-12-08: sub-state 8 is a wait beside the duel (up to 8 turns,
+then a rescan), and a challenge is never escalated by a third party ("Pre-fight waits, settling and juggling").
 
 ### Pre-fight (per turn 0x518630; person sub-state `+0x2D`, timer `+0x70`)
 ```text
@@ -5255,6 +6330,33 @@ to contain first. This resolves TODO.md's open question for Blast; the same shou
 or stuns a person without giving it an order (Lightning, Swarm, Whirlwind), since the mechanism is generic to being
 idle-with-no-order, not Blast-specific.
 
+### Pre-fight waits, settling and juggling [exe]
+Traced 2026-12-08.
+```text
+attack order on a person, checked every 4 turns:
+    target cell holds a building -> attack the building
+    not within reach (224): if within 280 on both axes and the target has a fight link -> wait (below)
+    within reach: target free -> start a pre-fight with it
+                  target in a pre-fight -> wait beside the duel
+                  target in a fight -> re-resolve the target (its fight controller)
+wait beside a duel: speed 0, a timer of 8 turns (a random look-around every 32 turns)
+    each turn: the duel is no longer a pre-fight, or the timer ran out -> rescan around itself for a target:
+    a fight controller -> walk to it and join within 224 (join fails -> give up); a person -> chase again
+a pre-fight becomes a fight only through its own second-approach step, never through a third party
+candidate filter (auto-attack scan and attack-order resolution):
+    person: rejected when linked to a fight (pre-fight links are fine), inside something, being converted, or in
+            a state flagged unscannable
+    fight controller: a candidate only for lookers in a "can join fights" state and not inside anything
+```
+So there is no "challenge escalation" step: the third party holds beside the pair and joins once their own
+pre-fight has become a fight.
+
+A person returning to its standing spot (person state 19) walks with the wood pose (walk-with-wood) when carrying
+wood and waits with the holding pose; 10 turns after arriving it drops all its wood at once: `ceil(wood / 100)`
+wood piles (scenery 0xB) at its feet, each with sound 0x0B, in the same turn. A thrown carrier reaches this through
+its type's default state after landing. Pushes have no immunity window: the blast and firebolt push code never
+tests the blown flag, so a person can be re-pushed indefinitely (only the velocity caps limit it).
+
 ### Tumbling and ground recovery (person state 19) [exe, measured]
 Traced this session, following up on "A blasted person fighting back" above: state 19's dispatch-table entry
 (`0x4D36F1`, trampoline) leads to its real body, **`0x4D73E0`** (not previously catalogued; Ghidra's own function
@@ -5367,7 +6469,8 @@ preacher_strike_scan (0x43ABF0), fn(striker, radius_byte, out_angle_ptr) -> bool
   order_building_approach (0x43A4D0) on an RNG-roll success (same substate-4 roll "Auto-attack" already documents,
   odds table 0x59DF44 by type) - and order_building_approach is NOT preacher-specific: it is the shared handler
   for order kinds 17, 31 AND 32 alike, with no attacker-type branch anywhere in it (re-verified this session)
-  kind 32 "preacher building-visit": issued only by preacher_auto_scan (0x51E7B0), which DOES check
+  kind 32 "preach here" (corrected 2026-12-08: issued at the preacher's own position, not a building visit):
+  issued only by preacher_auto_scan, which DOES check
     `self.type == 4` explicitly before considering it - this one IS preacher-exclusive
   kind 31 is NOT the disguise command - **correction, a later session**: the earlier draft of this row attributed
     its issuance to 0x4D6F90; that function is unrelated (person state 17's own on-enter handler, never calling
@@ -5444,8 +6547,10 @@ state 23 (0x4D83B0), the candidate while a roll is in progress; `+0x89` the stri
     roll succeeded:
       the striker's tribe is at its population cap (tribe +0x89DAE5 array >= 200, "Village growth") and the
         candidate's tribe does not have the bit-6 flag → nothing happens this turn, try again later
-      else → queue a trailing visual (particle list 0x892443, `[0x892443]` += 0x14 per entry) at the candidate's
-        position; spawn a person of the candidate's own type in the striker's tribe, at the candidate's position,
+      else → (corrected 2026-12-08: this push is a creation-parameter record, not a visual; see "Sermon and
+        wildmen timings") queue a trailing visual (particle list, the shared creation-parameter queue) at the
+        candidate's position; spawn a person of the candidate's own type in the striker's tribe, at the candidate's
+        position,
         with a random short-range offset and a movement-profile-scaled random speed; copy the striker's facing
         bits; play a sound (0x48A050(striker, 5, 0)); spawn a class 7 type 0x3A ("soul") effect at the striker's
         position and link it to the new person (`+0x72` = the new person's id, presumably so the effect's own
@@ -5855,6 +6960,42 @@ moments later), both inside one 83 ms turn.
     in the OTHER, seemingly-unconnected sermon mechanism (person state 5, set by the player-issued preach order
     `0x43C7A0`) have any equivalent re-engage behaviour.
 
+### Sermon and wildmen timings [exe]
+Traced 2026-12-08.
+
+Sermon (scan):
+- Range: a square of 3 × 3 cells round the preacher, **5 × 5** when it preaches from inside a building standing
+  on that building's door cell. No listener limit: every eligible person in the square is struck, every even turn.
+  With 4 or fewer listeners the preacher faces the first one; with more it sweeps (every 16 turns: a 40-turn slow
+  turn or a snap turn).
+- Kind 32 is "preach here": the auto-scan issues it at the preacher's own position when an eligible enemy is
+  within 3 × 3 cells; an enemy preacher or shaman in sight gets an attack (kind 21) instead.
+- Candidates: **brave, warrior, spy, firewarrior** (never wildman, preacher, shaman, angel) of another,
+  non-allied tribe; not in states 2, 3, 14, 20, 23-26, 28, 29, 31, 37, 39-42, 44; not in a vehicle, not disguised,
+  not inside.
+- First check after `PREACHEE_CONV_FREQ` halved (94-105 turns), not halved in the tutorial (188-212, and the roll
+  always succeeds there); after a failed roll 188-212.
+- Animations: raise the book (anim 20, once), hold it across the chest (21) for up to 840 turns, with a gesture
+  every 16 turns at 50 %: anim 22 or 23 (50/50), voice 0x33 (own tribe) or 0xBD when it has listeners. Anim 24 is
+  never used. After 840 turns: release the listeners if another order waits, else start again. A kind-32 sermon
+  ends once past 32 turns with no listener.
+- A successful roll: no soul flies. A person of the candidate's type is created in the preacher's tribe **at the
+  candidate's position** and walks to a point 1280 from the preacher (one of 64 directions) at its speed plus up to
+  a quarter; the conversion flash (7/0x3A, hfx 1240-1247) rides on the new person for 8 turns; sound 0x05 plays on
+  the candidate, which is then removed.
+
+Wildmen (state 8):
+- Tree and shore cooldowns count down every 4 turns while in state 8; a search runs every 16 turns when one is 0.
+  The shore search also runs while the tree cooldown is running. Shore cooldown on reaching the shore: 29 + rand 29
+  (116-228 turns); tree cooldown 32 + rand 32 (128-252 turns).
+- State 6 (walk to the shore): gives up after 128 turns; arrives within 56 units, then state 16.
+- State 16 (drinking): 50-99 turns, facing the sea; a prop toggle at turn 25 then every 8-19 turns; sound 0x04 or
+  0xBF; then back to state 8.
+- Idle between searches: walk a random heading 32-63 turns, then stand 64-127 turns re-facing every 32.
+
+Bored poses: `+0x82` is a shared-standing-spot slot (low nibble the slot, high nibble how many share the spot), so
+warriors and firewarriors do push-ups only when standing alone on their spot.
+
 ### Spy disguise and infiltration [exe]
 Traced from a static disassembly only (a cloud session, no `constant.dat`, no Wine, no live memory) - every
 exact number below is the exe's own compiled-in default, not confirmed against a real playthrough, and flagged
@@ -6176,6 +7317,8 @@ discovery task's cadence (that task's own rhythm is not traced).
   class-2 type-0x13 case of the unit-list switch, 0x4ECF9E): while one exists, a Lightning cast by any tribe but
   the local player also kills the local player's shaman, wherever she is, if she is in person state 42
   (probably held in that prison, not checked); never seen live.
+- Wildman respawn from a dead person's spirit. Reader of level
+  flag 0x20. Who brings wood to a growing hut. What raises alert kind 7.
 - Plans taken by idle braves ("Measured on level 1: a warrior hut built by 6 braves"): the hut-return branch
   (+0x10 bit 0x40000, 0x4D9F00/0x43B2A0) and exactly which state changes reset the idle counter +0x87; why 4 of 6
   builders were in the wood sub-state at once against the "half, rounded down" budget.
@@ -6212,6 +7355,20 @@ discovery task's cadence (that task's own rhythm is not traced).
   does it count as" and so ignores a settled spy - it is never auto-attacked, which is what lets it do its
   job. Implementation rule: manual targeting uses real tribe, automatic targeting uses the apparent tribe.
 
+### Spy discovery cadence [exe]
+Traced 2026-12-08. A computer tribe looks for spies only inside task 9, which it runs only with `STATE_DEFEND_BASE`
+ON:
+```text
+decide tick: (tribe + turn + 1) & 63 == 0 and a task slot is free -> start task 9 if DEFEND_BASE is on and no
+    task 9 runs
+task 9, one slot run per turn: one enemy tribe per run (own and allied skipped); pass 1 its persons, pass 2 its
+    buildings, then done
+    disguised spy in our settlement area: SPY_DISCOVER_CHANCE roll, else caught if it stood > ENEMY_SPY_MAX_STAND
+    other intruder, not near an existing task-8 target: stop, queue task 8 (defend)
+```
+So the check is offered every **64 turns** (not 32), each disguised spy gets at most one roll per run, and a long
+run can skip a decide tick (128).
+
 ### Attacking a building [exe]
 An attack order on an enemy building (`+0x89` the building; sub-states in `+0xA8`, 0x51A2A0):
 ```text
@@ -6235,7 +7392,7 @@ shaking (+0x9C bit 0x2, timer +0xA7 = 6, refreshed by every blow; not while burn
 every 4 turns: accumulator −1
 accumulator >= threshold (building type +0x2E: 2000; wall 16 000, prison 22 000; library 0: never):
   accumulator −= threshold;  one structural hit: −100 wood (0x4BA2C0), with:
-    a size ≥ 3 building with people inside: everyone thrown out
+    old build stage >= 3 with people inside: everyone thrown out (corrected: build stage, not size)
     a damage smoke (0x40B320) at one of the model's smoke points, lasting DME_RESTORE_TIME (6000) + rand(256)
       turns (8.3 min)
     a partial explosion (0x407860: internal 10/7 "object face" units, the model's faces flying off, and smoke 7/3)
@@ -6251,6 +7408,46 @@ accumulator >= threshold (building type +0x2E: 2000; wall 16 000, prison 22 000;
   (100 file) and blasts (`BLAST_DAMAGE_BLDG` 40) feed the same accumulator.
 - "Unusable for a while": a building destroyed this way leaves ashes on its footprint, which cannot be built on
   for about 8.7 min ("Building ashes").
+
+### Burning, flooding, attacks and moving ground [exe]
+Traced 2026-12-08.
+
+**Burning.** Entering the burning state, a building creates up to 6 fires (scenery 0xA), one per fire point of
+its footprint shape (each point gives an offset in 32-unit steps and an intensity multiplier), each with a
+135-turn countdown and no smoke puffs; the building's own people standing on a fire point's cell panic. A fire
+grows to full intensity in about 10 turns, holds, fades over its last 28 turns, with a final ember at 4 turns
+left. There is no second, building-local flame.
+
+**Flooded sinking** (the stand-in controller lives 80 turns, no splash, spawns nothing):
+```text
+lean direction: count the land cells round the footprint in 8 compass buckets; score of d = buckets d-1, d, d+1;
+    the best wins (ties: lowest), re-picked only while some footprint cell is under water; lean = d * 256
+every turn: sink rate starts at 1 and grows by 2 every 8 turns up to 20; height -= rate
+    lean angle steps toward the target by 5 a turn
+    yaw swing: speed +2 while turning toward the lean, -6 otherwise; at 0 the direction flips; speed cap 56
+    tilt += the lean sector's unit vector * 8 per axis, clamped at +-625
+    once a tilt axis passes 56: the building also slides along the lean, 2, 4 ... up to 26 units a turn
+```
+
+**Attacks.** At the door an attacker shakes the building every turn for 16 turns, then pulls out one occupant
+(who becomes its pre-fight opponent) at most once per 32-turn window. Everyone is thrown out at once only by a
+wear hit when the building's old build stage is 3 or more, or by fire. In build state 1 a building counts as
+defended while any person not of the attacker's tribe stands on its plan's cells (its builders included). A
+partial explosion throws off the faces of the stage being lost (stage 0: faces of the first stage; stages 1-3:
+that stage's and the previous stage's wood faces; finished: the finished-only faces plus the last wood faces).
+The "±2" shake is a tilt of 2/2048 of a turn, not a position jitter (inferred). The attack alert is limited to
+one per turn. Firestorm's fireball blast wears every building it reaches by 40 on its first turn.
+
+**Moving ground (level 10).** A "set" effect saves a 25 × 25-cell area's heights and up to 50 objects, flattens
+the area to 0 and deletes them. An "invoke" effect later destroys whatever stands there, re-creates the saved
+objects for its own tribe, already damaged (their wood reduced by one stage's worth: a small hut comes back at
+stage 2, medium and large huts at stage 1), raises the land by 4 a turn from 1100 below (275 turns, about 23 s)
+with sounds 0xAF and 0xB0 and a screen rumble, then puts the buildings in build state 1 needing wood, repaired as
+usual. There is no Earthquake-style shaking.
+
+**Training huts** have 5 slots; the queue head is admitted every 16 turns and a training converts every
+non-output occupant at once. The measured one-at-a-time, 100-turn spacing is not explained by the code (probably
+the computer's script sending trainees one by one; unverified).
 
 ### Building ashes ("Damaged Ground") [exe]
 The ashes are a mark on the landscape, not a sprite, a model or a unit: the destroyed building's footprint cells
@@ -6375,7 +7572,8 @@ arrival of the hitting shot: snapped onto the target, sound 0xB2, then hit (0x51
     shaman): 64 units per turn away from the thrower + 110 up (blown, "Person physics"); a living warrior or
     preacher only hops (vertical speed 36); a building or vehicle holding the person is flagged (+0xA0)
 ```
-So with the file values a firewarrior's hit costs a brave 200 (100 in the cell + 100 targeted), a warrior 104 (5 % stored as 12 / 256, so 4), and
+So with the file values a firewarrior's hit costs a brave 200 (100 in the cell + 100 targeted), a warrior 104
+(5 % stored as 12 / 256, so 4), and
 anyone else standing in the target's cell 100. The live capture of "Combat" shows those 200-life steps.
 
 Drawn:
@@ -6603,7 +7801,7 @@ movement step finds the next step blocked by the mover's own per-type climb limi
 round (any type, the shaman included). `STRANDED_DAMAGE` is not a named constant in the exe or `constant.dat`: the
 value is a literal in the state's handler (0x4D9650).
 ```text
-entry (0x4D9580): timer (+0x70) = 0, arms-up pose (0x5A6D50 row 0, row 4 when carrying wood), sub-state 0
+entry: timer (+0x70) = 0, idle pose (VSTART 6; 10 when carrying wood), sub-state 0
     option flag 0x89D17C bit 0x2: life = 0 (dies at once)
     else, a unit of the local player blocked within 2 turns of the player's move click: sound 0xE1 (the
     shaman 0xE2) and advisor message 0x25B ("no entry", "Notifications")
@@ -6658,13 +7856,34 @@ different" and is a different claim from the existing art-reference note that sp
 copy rising, drawn in post" for everyone alike (true-ish for the calm variant, not for the climbing one, which
 is a real sprite object with real upward velocity).
 
-Open: sub-states 1, 2, 4, 5 and 6 of the same dispatch (0x502A5C/0x502AEA/0x502CDB/0x502D7E/0x502E7A) were not
-read; what finally removes the spirit object (presumably one of those). `DROWN_DAMAGE` (60/turn) is **not**
+Corrected 2026-12-08: the "calm" sub-state 0 is not a 4-turn rise on its own but the start of a full chain, see
+"Shaman reincarnation timing". `DROWN_DAMAGE` (60/turn) is **not**
 what the original does - see "Drowning" above, traced this session: a fixed 16-turn/-256-depth forced kill, not
 a per-tick damage subtraction. A live check to directly observe timing:
 `livemem.py` watch a dying unit's new class-10 object's `+0x2C`/`+0x2D`/`+0x41` (altitude)/`+0x74` (copied type)
 for ~40 turns, comparing a wildman dying on dry land (expect climb+spin immediately) against a follower dying on
 dry land (expect the brief calm variant) and a follower dying in shallow water (expect climb, no spin).
+
+### Shaman reincarnation timing [exe, measured]
+Traced 2026-12-08 (spirit, class-10 state 12), and measured on level 1.
+```text
+spirit sub-states: 0: 4 turns -> 1: 128 turns on the ground -> 2: 3 turns -> 3: 32 turns climbing (+40 height
+    per turn) -> 4: 300 turns, hidden -> 5: end
+    starts at 0, or at 3 for a wildman or a person dying in a drowning spot
+5 turns before the end of 4: shaman, her tribe still has no shaman and has people -> levelling effect 7/8 at
+her reincarnation site ("Levelling") 5: shaman, tribe has no shaman -> a new shaman (type 7) at the site, sound
+0x6B for the local tribe; delete
+no spirit at all: SET_REINCARNATION OFF (tribe +0x93F bit 0x1), or the multiplayer lives counter reached 0
+    (then the site sinks, tribe +0x93D bit 0x10000)
+```
+- The delay is fixed: **467 turns (39 s)** after death, **332 (28 s)** from a drowning spot. Mana and population do
+  not change it. Measured: shaman killed at turn 18 366 (life set to 0), reborn at 18 834, 468 turns (the extra
+  turn is the death state itself).
+- A dead wood carrier's spirit drops its wood as piles (5/0xB, one per 100 carried, sound 0x0B) once 512 above the
+  ground.
+- Unverified: for a non-shaman, the end sub-state creates a wildman at a chosen spot when a world-population-below-
+  cap test passes (never in the tutorial) - this would be a wildman respawn.
+- Level flag 0x20 ("no reincarnation time") has no reader found.
 
 ## Vehicles [exe]
 Class 4: types 1, 2 boat, 3, 4 balloon (airship). Init `init_unit_class_4` 0x463370 (state entry, jump table
@@ -6716,6 +7935,26 @@ produce one vehicle is still open; the per-vehicle wood cost itself is now exact
 marker's own class-6/type-7 behaviour (visual? a simple delay object?) was not traced either - open-populous's
 "door queue" claim for building types 13-16 is a plausible read of the crew array above but not independently
 confirmed by this pass.
+
+### Vehicle huts: crew and wood trips [exe]
+Traced 2026-12-08 (hut and crew). No per-turn production increment exists: the hut's store
+(`+0xA4`) grows only when a crew member brings wood, up to 100 per trip. A boat costs 600 (6 trips), a balloon 1000
+(10 trips).
+```text
+crew capacity = building type +0x20: boat huts 4, balloon huts 6 (entering refused when full; a shaman entering
+evicts the first occupant) hut turn: n = crew inside, busy = crew on a trip
+    n >= 2 and (n + 1) / 2 > busy: send the first idle one on a trip (one per turn)
+    n == 1, idle, waited >= 80 turns: send it
+    store >= cost, an idle crew member and a free spawn spot: store = 0; create the vehicle; that member boards
+        as pilot; a computer tribe's hut then evicts every occupant (a human's crew stays)
+idle crew mill about: walk out, go to a random point at the type's radius, stand 16-47 turns, repeat
+trip: find wood near the hut -> walk -> chop / pick up 100 -> walk back -> 8-turn wait -> dump the load
+```
+- Vehicle huts have no door queue or door pull (building flag 0x20 is clear for types 13-16): crew only arrive
+  when ordered in.
+- Shaman casting from a vehicle: every spell except Land Bridge (refused, plus advisor message 0x261 in a balloon);
+  nothing while she is still climbing aboard (+0x10 bit 0x400, until the seat animation's countdown reaches 3). In
+  a vehicle she does not walk to the target, she waits for it to come in range, and skips her own cast pose.
 
 ### Drawing
 - The model is a 3D object, not a sprite: `0x4EE700(&vehicle+0x33, 2, table+0x4)` sets the object index 143
@@ -7004,11 +8243,9 @@ found → a SECOND pass over the same cells flags (a bit on +0x14) every OWN uni
   group - i.e. a rally-to-defend call, not a direct sound/icon trigger
 ```
 **No sound or notification-record write exists anywhere in this function.** Kind 19's own handler, `0x51A2A0`,
-is exactly where `0x89D167` above gets edge-set - so the tower does not play its own siren: it forces a fight to
-start, and that pre-existing generic "a fight involving you just started" alert is what actually fires, same as
-any other new fight. This **confirms `0x89D167` as the tower alert's trigger after all** - not because it is
-tower-specific, but because the tower's own response *is* "start a fight", which is the one thing `0x89D167`
-already watches for.
+is where the attack is carried out. **Corrected 2026-12-08**: the tower alert itself is a different mechanism, an
+enemy standing inside the local player's tower coverage, with its own sound 0x23 - see "Alerts, group numbers and
+tower coverage".
 
 **Correction of this session's own first pass**: `0x40BD20` is never reached from an unconditional "for every
 tower, every turn" loop - its only call path is through a small per-[tribe][type] worklist walker (`0x40BCE0`),
@@ -7113,14 +8350,45 @@ to give it from the mouse side. Clicking the shaman with a warrior selected just
 does Ctrl + click. Click one warrior then G: it went to state 10 sub 1 at once and walked to her; 8 warriors done
 one by one this way, all following her across a Land Bridge afterwards.
 
-### Dismiss/clear all notifications [exe, unconfirmed]
-Two player commands write the same 6-byte notification-state area `0x89D167`-`0x89D16D` touches: one sets all
-six bytes to 0xFF, the other zeroes them back out (`0x89D168` is a DWORD, `+4` a WORD) - a clean "mark
-everything dismissed" / "reset" pair, consistent with the reported "clear/dismiss all notifications" UI action.
-Neither this session nor an earlier one found the literal keybind or button that queues either command, nor what
-each of the 6 individual bytes tracks beyond `0x89D167` itself (the "a fight involving you just started" signal
-documented above). Worth adding as a real action once the notification system itself is built - see TODO.md
-"Notifications".
+### Alerts, group numbers and tower coverage [exe]
+Traced 2026-12-08. Every alert below is skipped while a global "alerts off" bit is set (cleared at level setup).
+
+| Kind | Raised by |
+|---|---|
+| 4, spell cast | creating a spell of another tribe whose record +0x35 is 1 (bolt, whirlwind, swarm, hypnotism, firestorm, erosion, swamp, land bridge, angel of death, earthquake, flatten, volcano); holds the spell, tribe and position; timeout = record word +0x36 (120/360/360/120/360/360/360/360/240/360/120/720 in that order); no distance check |
+| 5, battle | a fight or pre-fight starts |
+| 8, preaching | a preacher's strike hits one of your people |
+| 9, firebolt | a firewarrior's shot hits |
+| 6, worship | someone prays at a head and the last counted prayer is not the player's (debounced until nobody prays or the player is last) |
+| 3, information | scripts, advisor tips, one text 520 |
+| 7, return zoom | no creator found |
+
+Battle alerts (5, 8, 9):
+```text
+one of the two tribes is the player's
+skip if the unit is within 4096 of the camera look point (camera pos + 2048 along the yaw)
+skip if a message of the same kind is within 12 half-cells, or a recently deleted alert spot is (16-entry list,
+    200 turns, 800 with a slot flag)
+zoom target = the unit's cell; return point = the camera; colour = the other tribe
+```
+Tower alert: every 16 turns per person, an enemy (not allied, alive, not invisible) standing on a cell covered by
+one of the player's towers (a disguised spy counts only on a spy-garrisoned tower's cell) is recorded for 96 turns;
+sound **0x23** (`fgtalarm`) repeats every 32 turns, at turn % 32 in {0, 20, 24, 28} when the cell is also seen.
+Space jumps the camera to the alert cell and clears it.
+
+Tower coverage radius: `R + floor(h * R / 2048)`, `R` = `<TYPE>_DT_RADIUS` of the occupant, `h` = the building's
+height (0..1024), so at most 1.5 R (a warrior at h 1024: 10). Spell range does not use it.
+
+Group numbers (replaces the old "dismiss/clear all notifications" reading): holding the key with scan code 0x33
+(`,` on QWERTY, `;` on AZERTY; ui_cmd 0xB7 press, 0xB8 release) shows every grouped unit's group number 1-6 over
+it; pressing a group key shows that group's numbers for 6 frames. Static only: a live key test in the headless
+rig did not register.
+
+Sound 0xCF (`tweets`): every 8 turns a person with life <= max / 4 gets a low-health bit; while it is set the
+low-health sparkles (hfx 1489-1498) are drawn and 0xCF loops, stopped when the bit clears. Not a building sound.
+
+Followers page vehicle rows: rebuilt with the tribe's lists every recount; bit 0x100 when the tribe owns at least
+one boat, 0x200 for a balloon, occupied or not (the type cells count only occupied ones).
 
 ## Messages: icons and the message dialog [exe, measured]
 The level's messages (narrative, objectives, information, alerts) are icons in a column right of the side panel;
@@ -7706,7 +8974,7 @@ texture: 8 texels per cell, the terrain's own colours (heights, slope light, noi
   to about 1/4 brightness when its cell is unexplored, interpolated over the cell
 light per vertex, n = (p - centre) / R, y down:
   L = 0.8 sqrt(1.05 - |n|^2) - 0.4 n_y + 0.4 n_x
-  shade = clamp(16 (max(0.4 L, -0.2) + max(2 (|n|^2 - 0.9), 0) + 0.2 L^4 + 0.4), 20, 63), 32 neutral
+  shade = clamp(64 (max(0.4 L, -0.2) + max(2 (|n|^2 - 0.9), 0) + 0.2 L^4 + 0.4), 20, 63), 32 neutral
   -> lit from the upper right, a bright atmosphere rim, a small highlight
 stars: 1000 fixed points (seed 123456789) in 8 whites/greys/blues, 16 layers scrolling at 1/8..1/2 of the spin
 ```
@@ -7753,6 +9021,32 @@ visibility: the player's own things always; another tribe's (allies too) hidden 
 ```
 The live rig also showed a 1 px orange line from the minimap centre to the right of the frame: a Wine texel
 bleed of the frame's bottom-right corner sprite (693), not part of the game; not to reproduce.
+
+### Planet view, dialog and panel details [exe]
+Traced 2026-12-08.
+- Reincarnation stone on the globe: a light grey 5 × 5 filled disc, then a tribe-coloured 5 × 5 ring, then a
+  tribe-coloured 3 × 3 ring: a coloured circle with a plus inside.
+- Vehicle icons: boats 125-128, balloons 129-132, by tribe, colours baked in (blue, red, yellow, green envelopes).
+- A tower's sight mark is a filled translucent disc (alpha 48/255); a solid ring is added only when its first
+  garrison slot holds a preacher or a firewarrior; an enemy tower shows a 2-cell disc.
+- Arrow keys on the globe pan it (no rotation): about 15 cells a second at 20 frames per second or more (four
+  times with the fast modifier), Up = north, Left = west.
+- Globe light: the shade multiplier is 64, not 16 (`shade = clamp(64 S, 20, 63)`), grey = min(8 shade, 255),
+  plus a specular term above shade 44; at the centre shade 52.
+- The four window items the tutorial hides every frame are a leftover with no visible effect.
+- Message dialog: font 3 (glyph "A" 10 × 19) at 640 × 480 or more, else font 4 (6 × 10); padding = 1.5 glyph
+  widths; columns = ceil((max(text, buttons) + 4 pads) / 16), rows = ceil((text + buttons + 5 pads) / 16), in
+  16 × 16 tiles. Top and bottom edges alternate two tiles per column; the side edges do not alternate (they keep
+  the parity of the last top tile). OK, Delete and keyboard OK shrink the dialog back into its icon when it grew
+  from one; Exit closes it at once. Button texts: 227 OK, 278 Save, 279 Exit, 323 Delete.
+- Commandee button: off 875 (876 pressed), on 877 (878 pressed); a click plays 0x6E/0x6F and toggles it.
+- Spell tile order: slot 0 is a discovered hidden spell (else empty); then every spell with a non-zero record,
+  sorted by cost, ascending. Armageddon (cost 999 999) can only appear in slot 0; with the file costs Volcano
+  sorts past the single-player page's last slot (open, needs a live check).
+- Tribe colour tooltip: text 952 with the tribe's name: single player "Player", "Dakini", "Chumara", "Matak".
+- The planet view draws either the 3D landscape or the globe, never both: at the morph's flat end only the flat
+  globe mesh, the stars and the overlay are drawn. The globe mesh starts from a 4-cell grid and splits triangles
+  down to 1 cell along 80 rim points and in a 10 × 10-cell patch off the centre.
 
 ## Native AI: how a computer-controlled tribe actually decides what to do [exe]
 This is the ENGINE's own autonomous behaviour for a computer-controlled tribe - separate from PopScript, the
@@ -7907,7 +9201,8 @@ Chasing `ai-scripts.md`'s "Markers, guards and the base" commands inside the tas
     or tops it up - inferred from the total absence of any code path back into the gathering step for an
     already-dispatched group, not live-confirmed, so implement as the default (no auto-replace) without treating
     it as fully settled.
-  - **Open gap, not resolved this session**: the actual walk/circle order for a gathered group was not found
+  - **Resolved 2026-12-08** ("Formations, guard posts and sidestepping"): the orders go out through the AI
+    template queue as guard rings. Older note: the actual walk/circle order for a gathered group was not found
     inside the task handler itself (no call shaped like the player's own "patrol points" order-setter, units.md
     "Patrol orders", turned up there) - how the group is actually made to walk a circuit between its markers is
     still unknown. One call, `0x4f2440` in `functions.tsv`, is flagged there as the one unexplained lead.
@@ -7919,6 +9214,36 @@ This resolves the `guard_control_units` entry's own open question above about wh
 equivalent: they call into task 24's own handler, a parallel mechanism, not `0x4BA9B0` and not `guard_control_units`
 itself. See `ai-scripts.md`'s "Markers, guards and the base" for the PopScript-level command reference this
 confirms.
+
+### AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end [exe]
+Traced 2026-12-08 (opcode table, case = id - 0x404).
+- **Attributes from `cpatrNNN.dat` never reach the game**: right after reading each opponent's file, the loader
+  zeroes its 48 attribute bytes (verified in the disassembly); only the spell/building masks further on are used.
+  So every attribute a script does not set is 0, `PREF_*_PEOPLE` included, except `SPELL_DELAY` 12 and
+  `BOAT_HOUSE_BROKEN` (set to 1 at run time). Other defaults: every STATE off, bucket usage off, bucket count 1.
+- `SET_BUCKET_USAGE ON|OFF` and `SET_BUCKET_COUNT_FOR_SPELL spell n`: a per-tribe, per-spell "recent casts" bucket.
+```text
+on a cast (usage on): if fill < SP_1_OFF_MAX (computer): fill += 1; if no timer: timer = n * 64
+each turn (usage on): timer -= 1; at 0: fill -= 1 if > 0; if still > 0: timer = n * 64
+gate (usage on): the AI may cast the spell only while fill < SP_1_OFF_MAX
+```
+  Every AI cast path checks the gate (shaman auto-cast, Blast, the spell lists, ATTACK's spells, which also skip
+  invisibility and shield).
+- `SET_ATTACK_VARIABLE v`: ATTACK writes its result to user variable v (default 0): 0 queued, 1 at the attack cap,
+  2 no free task slot, 3 no target.
+- `NAV_CHECK team target_type model remember $v`: resolves the target (a building of that model, else a random
+  building; the shaman for PERSON; a marker), `$v` = -1 when none or no own unit near the source, 1 if a route
+  step towards it succeeds, else 0. With `remember` and `$v == 1`, the next ATTACK uses that target instead of
+  choosing (one use).
+- `I_HAVE_ONE_SHOT BUILDING_TYPE b $v`: 1 only while a building one-shot (from a "once" discovery, consumed when
+  placed) is held.
+- `GET_HEAD_TRIGGER_COUNT x z $v`: the trigger's `NumOccurences` left (0 also for an unlimited trigger, negative
+  for a disabled one), 0 when no trigger.
+- `PARTIAL_BUILDING_COUNT`: the next building-count read (only those) includes partly built buildings, then the
+  flag clears; it carries across turns until read.
+- `FLYBY_SET_END_TARGET x z angle zoom`: the 4th field is the zoom. Only read when the player skips a flyby
+  (allowed by `FLYBY_ALLOW_INTERRUPT`, default on): the position, angle and zoom glide to it over fps x 3 (fps <=
+  10) or fps x 2. With no end target the glide goes to zeros (untested).
 
 ### Level 1, live: when red trains, and what the bridge really triggers [measured]
 Two live runs of the campaign's level 1 (red runs `cpscr010`, ai-scripts.md "Worked example"). Run 1 played the
@@ -8012,6 +9337,14 @@ stays clear when `0x89C665` bit `0x200` is set: the level loaders (`load_level2`
 level 54 from `levlspc2.dat`, not the tutorial, see "The tutorial level"); the same bit also skips the per-turn
 tribe-loss check (`main_loop_inner` 0x4EC78B).
 
+Fogged units cannot be clicked: hover is found only for drawn sprites (`draw_polygons` tests each drawn
+sprite's screen box against the cursor) and things on unexplored cells are never drawn, so no click-select,
+right-click query or unit-targeted spell reaches them; a click lands on the ground point, so area spells still hit
+them (inferred). Drag-box and group-key selection only ever take the issuing tribe's own people and occupied
+vehicles, with no fog or visibility test, so fogged or invisible enemies cannot be selected that way ("Cheat
+flags"). Level 54 is a pseudo-level, not a map (see "Level
+header tribes, level 54 and level names").
+
 All readers were enumerated (every test of `level_flags` bit 0x4 and of the cell's bit 0x8): rendering, the
 minimap, tooltips, the reveal callers, building placement and the player's tree scans. None is in spotting,
 targeting, combat, spell casting or the AI.
@@ -8088,6 +9421,48 @@ trees: wood is found through "wood-search zones" (up to 120 records of 24 bytes 
   explored (0x494F50): the player's braves do not go for wood they have not discovered; the AI's do
 ```
 A multiplayer game (game_flags_1 bit 0x8, not a cheat flag: "Reservoir") bypasses the tree filter.
+
+## Level header tribes, level 54 and level names [exe]
+Traced 2026-12-08.
+
+**Header byte 88 (number of tribes).** `N` makes tribes 0..N-1 active, from blue with no gaps; the local player's
+tribe becomes human, the others computer. Only `N - 1` opponent scripts are loaded (`cpscr` number from header
+bytes 89.., for tribes 1..N-1), every thing owned by a tribe >= N is left out at load (neutral kept), and the win
+check loops over opponents 1..N-1. Level 1 (N = 2): yellow is not in play and its script is never loaded.
+
+**Level 54, the special level.** It is not a map: when the player leaves a finished level (the status screen's
+key, or Space in the tutorial), a single-player game queues "load level 54" (tribe_cmd 0x4A), which loads no
+header and goes straight back to the star map. While it is current, fog is off, no tribe is processed, the
+tribe-loss check is skipped and the side panel has no width. No planet leads to it and no `levl2054` exists. So
+"fog off on level 99/54" never applies to a playable map: nothing to implement.
+
+**Level names.** No base + level formula: a switch maps the level id to a language text, shown as
+`"%02d : %s"` for the campaign and `"%s"` for multiplayer maps:
+
+| Level | Text | Level | Text | Level | Text |
+|---|---|---|---|---|---|
+| 1 | 610 | 10 | 678 | 19 | 700 |
+| 2 | 640 | 11 | 683 | 20 | 706 |
+| 3 | 647 | 12 | 685 | 21 | 708 |
+| 4 | 653 | 13 | 687 | 22 | 712 |
+| 5 | 660 | 14 | 689 | 23 | 714 |
+| 6 | 663 | 15 | 691 | 24 | 716 |
+| 7 | 667 | 16 | 693 | 25 | 718 |
+| 8 | 671 | 17 | 696 | | |
+| 9 | 674 | 18 | 698 | | |
+
+Multiplayer maps: 80 -> 720, 82 -> 721, 83 -> 722, 84 -> 723, 94 -> 724, 100 -> 725, 109 -> 726, 110 -> 728,
+111 -> 727, 112 -> 729, 120 -> 730, 127 -> 732, 128 -> 733, 131 -> 731, 133 -> 734. Ids 28-30 -> 1240-1242,
+134 -> 1243. Any other id: a name buffer when one exists (not traced), else blank. The texts between two level
+names are that level's briefing and hints. The level header holds only "Level N", not the name.
+
+**Shaman omnipresence (header byte 98 bit 0x2, level 25 only).** It sets level flag 0x8000 ("Human Shaman
+Omnipresence" in the cheat menu too), which gives every human tribe the "no shaman" mode (`+0x93D` bit 0x80000):
+her site is built, then she is removed. Its effects: the cast gate always passes; a cast with no shaman starts at
+once (sub-state 0, not 4) and its shout plays as a 2D sound; spell processing continues without a shaman; the
+target check accepts any point with no range (but with a living shaman, her range still applies); Land Bridge is
+valid on any cell whose terrain class lacks bit 0x2, with no advisor refusals. Nothing else reads it. Not traced:
+where a shaman-less spell starts from.
 
 ## Low-quality sound bank codec [exe, measured]
 `soundd2low.SDT` (loaded instead of `Soundd2.sdt` when the "high quality sound" option, `0x895DA8` bit
@@ -8347,18 +9722,64 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
   rotating, text 1216) come, and every later step of that chain (the first tutorial flyby, the shaman selection
   message 61, the obelisk message 150) also waits while the player is back in the planet view. Restart Level
   goes through the same setup, so it opens in the planet view again.
-- Tutorial mode is a game-wide flag tested in about 30 places (side panel and tab buttons, keyboard handling,
-  commands, mana distribution, person init, a movement speed halving, the simple blast, the sunlight init...).
-  These are tutorial-only rule changes. Traced so far: every brave of tribe 0 (the player) is born with twice
-  the life, 1500-1999 instead of 750-999 ("Starting and maximum life"); no stranded damage ("Stranded"); a
-  different Blast push ("Blast push and flight"); the first preacher conversion roll always succeeds
-  ("Preacher conversion"). The others are not traced.
+- Tutorial mode is a game-wide flag read in 23 places (no movement-speed or sunlight reader exists; earlier
+  text said about 30 and listed both). All are listed in "Campaign progress and the tutorial flag".
 - `levels/levlspc2.dat` (924 bytes, loaded at start-up) holds the campaign table: 30 entries of 24 bytes whose
   first byte is the level number of slot i (levels 1-30 in this install), and one more "special" level number,
   54, played under the internal slot 99 (its own `cpscr099`/`cpatr099`, no `levl2054` in this install). It is
   not the tutorial.
-- The script ends the tutorial with a win (ai-scripts.md). Where the game goes after that (main menu or star
-  map) is not traced.
+- The script ends the tutorial with a win (ai-scripts.md). Space then goes straight back to the main menu (front
+  end page 0) without writing the campaign slot ("Campaign progress and the tutorial flag").
+
+### Campaign progress and the tutorial flag [exe]
+Traced 2026-12-08.
+```text
+win: record[level - 1] |= WON
+leaving a finished level (Space -> status screen -> "load level 54"; Quit Level marks it lost): L = the level
+    won: 1-15: first level in L+1..16 not WON -> REACHED; if that is 16, 16-19 all REACHED; none free: as 16
+    16-19: REACHED on 16, 17, ... up to and including the first not WON; all 4 WON: as 20
+    20-21: first not WON of 20/21 (20 needs 16 and 17 WON, 21 needs 18 and 19, else as 16); both WON: as 22
+    22-24: first not WON in L..25 -> REACHED (none: 25); 24 also plays the outro video
+    25: credits
+  lost or quit: the "mask" video (unless Quit Level), then the first not WON in 1..25 -> REACHED
+  always: 16 and 17 WON -> 20 REACHED; 18 and 19 WON -> 21 REACHED; star-map cursor there; star map
+```
+- REACHED reaches the save file at the next slot-0 write, when the next level starts.
+- Record flag 0x8: set when one of the player's people takes a fight order (melee ring, attack, auto-attack,
+  kind 25): "the player fought this level".
+- Record flags 0x200/0x400/0x800: the level's three bonus objectives (from the `levlspc2.dat` entry), tested every
+  16 turns; a met one sets its bit and grants its reward (a spell, a building or a value).
+- The 88-byte header is the player's 56-byte ability block plus the save name; in single player the level header's
+  own block overwrites it at load (inferred from call order).
+- Saves: F8 / Shift+F8 quick-load slots 9 / 10, F9 and Shift+F9 both quick-save slot 9; blocked in the tutorial.
+- `COUNT_BLUE_SHAPES`: the number of tribe 0's building plans whose building does not exist yet (any type, any
+  stage).
+
+Tutorial flag readers (23):
+
+| System | Effect in the tutorial |
+|---|---|
+| build list | the guard post cannot be built |
+| mana distribution | no message 605 |
+| level setup | preachers scan for targets every turn instead of every 2nd |
+| tab buttons | not forced enabled, so the script can grey them |
+| keyboard, message box open | Space does not skip the flyby |
+| Shift + `-`/`+` | game speed change blocked |
+| F8, Shift+F8, F9, Shift+F9 | quick load/save blocked (unless a debug bit) |
+| S | status screen blocked |
+| Space at the end | no status screen: straight to leaving the level |
+| every frame | four in-game window items hidden; red's mana held at 1 000 000 |
+| person init | the player's people get doubled life |
+| preachee timer | armed at the full `PREACHEE_CONV_FREQ` (not halved) |
+| conversion roll | always succeeds |
+| stranded | no stranded damage |
+| idle helper | a computer tribe's new convert does not walk home |
+| wildman respawn check | always false |
+| side panel | two display flags off (not identified) |
+| simple blast | radius 512, 2 cells, vertical 30, lethal hit |
+
+The tutorial setup also hides Quit Level. A save of the tutorial restores the flag only when its level reads 54
+(a leftover id). After a tutorial win, Space goes to the main menu with no slot write.
 
 ## Impact on our specs
 - spells.md "Lightning" / `game_core` `EffectKind::Lightning` ("Lightning, from cast to corpse"): ours kills the
@@ -8615,10 +10036,14 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
   exclusion (prison/pyramid/totem reported immune to attack), and whether it can pull a person out of a vehicle
   the way it can grab one in the open.
 
-- spells.md Blast and units.md "Physics" (`blast::effect`, `Unit::fling`, `physics::step`): ours flings each person
-  once; the original pushes again on each of the 3 turns while the person is within 2.5 cells (cumulative), scales
-  the horizontal push by the slope, pushes allies only on the last turn (at most 5), never pushes angels of death
-  or units inside something. Ours has no velocity caps, air drag, spin, ground sliding or friction yet (192 / 512
+- spells.md Blast and units.md "Physics" (`blast::effect`, `Unit::fling`, `physics::step`): ours pushes every
+  person within 2.5 cells on each of the blast's 3 ticks. The original ("Who is pushed, how often, and the
+  launch") scans growing cell rings (2, 4, 5 cells; tutorial 2, 2, 2), visits the first cell of each ring twice,
+  pushes enemies every tick they are found but friendly people (own, allied, wildmen) only on the last tick and
+  only for the first 5 friendly pushes, adds each push to the velocity at once, scales the horizontal push by the
+  slope, never pushes angels of death or units inside something, and moves a person twice on its push turn: own
+  people 1.25 cells or more out only slide, a person on the centre flies a 40-degree curve. Ours has no velocity
+  caps, air drag, spin, ground sliding or friction yet (192 / 512
   caps, drag 2, a 26° turn per turn in the air, friction 28 or 72 per turn, downhill slide), no dust below −100 and no fall damage. Our speeds are per
   tick (10 per second) where the original's are per turn (12 per second): the same numbers fly about 17 % slower
   and lower in time. The original does not kill a unit landing in the sea outright (no fall damage on water
@@ -8866,21 +10291,14 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
 - Reincarnation site ("Build/rebuild ritual", "Levelling"): what reads a rising pillar's `+0x6C` (256 → 0 over 8
   turns); what turns on the "remove the player's shaman" mode (level option byte 0x89B7A3 bit 0x2, only ever
   filled by block copies).
-- Fog of war ("Fog of war"): which level is the fog-exempt "level 99" (`0x89A315`); whether the player's own
-  people auto-attack enemies standing in unexplored cells (no fog check exists in the code, not tried live);
-  whether hidden units can be clicked/selected; whether the D3D sky draws from the dimmed palette entries.
-- Bored poses ("Bored poses"): what the warrior/firewarrior gate `+0x82 & 0xF0 <= 0x10` means. (The spy's juggling
-  is settled: the exe never plays it.)
+- Fog of war ("Fog of war"): whether the player's own people auto-attack enemies standing in unexplored cells
+  (no fog check exists in the code, not tried live); live check that the D3D sky really never dims (the PNG
+  skies are rebuilt only at level load). (Level 99/54, clicking and "in view" are answered.)
 - Where `MANA_F_<PERSON>`, `MANA_F_HOUSED/WORKING/TRAINING` and `MANA_F_HUT_LEVEL_1..3` are applied. Only the max
   of the three activity percentages is stored, and its readers are not traced.
 - What "busy" means (unit+0xE bit 7, unit+0xA7), and the preacher's extra check.
-- Spell order and share inside the distribution loop.
-- Mana bar (HUD): `0x89D161` (scales `advisor_eta`) is `turns_per_sec`, the setting behind the options page's
-  hidden "Turns Per Second" spinner (5..20, "Front-end menus"); still open: what tribe index `0x759E9C` is compared
-  against for the bar's flat-colour flash, and `0x89798B`'s own role versus the training bar's documented blink
-  byte `0x897989` (plausibly the same blink-timer family, two bytes apart, not confirmed); whether that flash and
-  the debounced "no training building needed funding" advisor message (0x41AB63) are the same "mana wasted" signal
-  or two independent ones.
+- Mana: a live check that a human tribe's bank stays 0 and that a cast leaves `poured` untouched ("Mana
+  distribution and cast cost").
 - Messages ("Messages: icons and the message dialog"): the exact click rules behind the unused `SET_MSG_*` RMB/LMB
   flags; the alerts' tribe-colour bar shape; which key maps Return to the dialog's OK.
 - Encyclopaedia: the button and scroll-bar sprite ids; the title font; the counter that turns the 3D pictures.
@@ -8999,28 +10417,19 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
   sprites), what game mode 3 is (no markers), and the ground light's parameters (4, 4, 0).
 - Building stages: the fixed UV set the wood faces use (global 0x87CB03, filled at run time), why medium and
   large huts have mostly unflagged-as-wood faces, whether the class-9 companion (mesh 51) is drawn.
-- Discovery cinematic: not seen live (frame rate in practice, so the seconds); the fallback start point when the
-  vault is off screen; the sparkle burst's heading; which side of the depth peak releases a face; the mana
-  path (0x4815A0 with the swirl's kinds 5-10); what sprites 318-321 are; panel flag 0x98F746 bit 0x8.
+- Discovery cinematic: it advances once per drawn frame, uncapped ("Effect sprites, animated tiles and the frame
+  clock"); still open: the frame rate in practice (so the seconds); which side of the depth peak
+  releases a face. (The panel byte set after it is command-replay only, "Vault order, guard-post groups and the
+  multiplayer flag".)
+- Round 3/4 (2026-12-08): the level-15 prison execution live (a non-local Lightning kills the imprisoned shaman);
+  the angel's velocity-limit row (+0x30); whether the native AI ever gives kind 33; the
+  guard ring's radius and angular speed live; level 2's
+  training timeline live; the human training pass-2 split behind the measured 100 turns.
 
 - Physics: what the grounded landing routine 0x4E9950 does, so whether ordinary falls ever hurt.
-- Blast: whether this spell's own `push_k`/`vert_k`/`R` instance fields (+0x74/+0x78/+0x6c, "Blast push and
-  flight") are really 140/98/1280 or something else - the live horizontal figure checks out (140 confirmed
-  to ~1.04x on flat ground) but the vertical one measured 132, not 98, twice (98/140 ARE independently
-  confirmed real values, just for a different call site - a destroyed boat's land explosion, "Vehicles").
-  **New lead ("Blast's own cast chain")**: Blast's own "spell blast" init (0x50A467) calls the plain,
-  no-parameters init (0x50B630), which itself branches on global flag `0x89C668` bit `0x4` between 140/98/1280
-  and 140/30/512 - so the value is config-dependent, not a single hardcoded constant; 132 matches neither
-  branch exactly, so this narrows but doesn't close the question. Still open: what sets that flag. And
-  the very first `BLAST_DAMAGE_PERSON` tick is still unseen. What happens to a person landing in water is now
-  answered (see "Blast push and flight": sinks at -16/turn for 16 turns, dies outright at -256, independent
-  of the ordinary fall-damage check). Four live sessions (pop3-rev/docs/cheat.md "Live memory: measuring a
-  Blast") confirmed "Person physics" exactly (gravity, drag, the 192 horizontal velocity cap, ground friction,
-  `FALL_OUT_OF_WW_DAMAGE` 700, `BLAST_DAMAGE_PERSON` 50/turn) and the push's direction (radial, 0-10° off),
-  timing (frozen through the blast's own 3 turns, committed in one jump right after), and that the slope rule
-  is horizontal-only (confirmed by disassembly, `0x50b9a6`-`0x50ba05`). Next step is simplest now: read
-  `+0x74`/`+0x78`/`+0x6c` straight off a live `kind=blast` row (`measure_blast.py` already logs them) rather
-  than inferring them from a pushed person's velocity.
+- Blast: why a pushed person gets two movement-and-gravity steps on its push turn (measured, "Who is pushed, how
+  often, and the launch"); the first `BLAST_DAMAGE_PERSON` tick. (Answered 2026-12-08: the instance fields read
+  live are 1280/140/98 in campaign play; the "vertical 132" is two pushes, 196, minus two gravity steps.)
 - Walking: whether slopes change the speed, and the speeds of wildmen, the angel of death and creatures.
 - ~~Projection: the per-axis screen scale (0xAFC2F4 + 0xCF8 / 0xCFC)~~ **SOLVED, a later session** - it's
   algebraically inert (X and Y share one real scale, the split is just internal fixed-point precision), and
@@ -9031,8 +10440,9 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
   load is now answered - "Build/rebuild ritual" above).
 - Whirlwind ("Whirlwind mechanics"): who writes the segments' `+0x6A` (256 live, no writer found); the look over
   the two bright land bands (tints −2/−1, not crossed live) and in the software renderer over sea. Also: what a
-  person flagged `+0x11` bit 0x8 is (skipped, only marked), the bee's side of being caught, `0x445750` on entering
-  state 24, a wood pile thrown onto water, where a vehicle's spin state 9 comes from.
+  person flagged `+0x11` bit 0x8 is (skipped, only marked), the deselect call on entering state 24, a wood pile
+  thrown
+  onto water. (Bees and vehicles: "Whirlwind leftovers".)
 - Spells: burning trees (scenery state 5), the partial building explosion of the earthquake, whether ghosts
   expire, what starts the landscape-shaping mode, what a person does when the ground under it floods, the
   building's second destroy reason (sub-state 2).
@@ -9042,7 +10452,7 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
   tints a person for. (Tribe +0x93D bit 0x8 is not "sees invisible people" - that guess is answered below, see
   "Tribe record" and "Spells".)
 
-- Vehicles: where the whirlwind sets state 9 (not in its vehicle branch 0x50FA1F, which only makes a blast); the
+- Vehicles: whether anything sets vehicle state 9 at all (no writer found, "Whirlwind leftovers"); the
   boarding range check and the unloading path (0x4659D0, 0x466190, 0x465C50); the 4 neighbouring points of the boat landing flag 0x1000000; cell flag 0x4;
   `+0xC` bit 0x100000 (no stranding, no destruction); the movement passes and the state-7 destination
   searches (0x464AE0, 0x4651B0); 0x466FC0; table +0x6 (838 / 839); whether a parked balloon's passengers can be
@@ -9055,9 +10465,9 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
   player attack order on a wildman is honoured in the original (only the automatic proximity scan is confirmed
   to skip them); whether wildman creation can ever retrigger mid-level rather than only at load.
 - Camera flyby state (tribe_struct, see that section): `+0x28`'s raw-to-pitch-degrees transform; `+0x30`'s
-  exact scale/offset; what actually writes `+0x2c` (confirmed NOT any of the 5 flyby channels - strongest
-  lead is a generic message/popup zoom side effect correlating with `TOOLTIP` event timing, not yet traced to
-  confirmation); whether `FLYBY_SET_EVENT_ANGLE`'s documented "shortest way" rule is really contradicted by
+  exact scale/offset (`+0x2c`'s writer is answered: it is the camera pitch copy, set by the zoom blend and
+  the preset ease, "Flyby zoom presets (VCONFIG0.DAT)"); whether `FLYBY_SET_EVENT_ANGLE`'s documented "shortest
+  way" rule is really contradicted by
   one long-way measurement, or whether that's just the `POS` channel's own confound on yaw (not yet
   separated). (`FLYBY_START`'s turn, `+0x24`'s scale, `+0x32`'s and `+0x34`'s roles are now all confirmed -
   removed from this list.)
@@ -9070,6 +10480,11 @@ pause menu in the tutorial: the short one (Continue, Options, Quit Game); Restar
 - Tutorial ("The tutorial level"): the screen shown after the tutorial is won; what the remaining tutorial-mode
   tests change (tutorial flag `0x89C665` bit 0x4000000, read as `0x89C668` bit 0x4; life, stranded, Blast push and
   conversion are traced).
+- 2026-12-08 batch: which spell sits on the single-player Spells page's last slot (Volcano sorts past it with the
+  file costs; live: dump the order array); what sets the fight-controller "joinable" bits that make a fight a
+  target for any looker; the normal-launch look with the level's `al0-X` (relaunch with a quoted path or from the
+  game folder, then screenshot the funnel and a shielded person); why the measured training admits one trainee
+  at a time 100 turns apart; whether anything ever puts a vehicle in state 9.
 
 ## Reference
 
@@ -9134,7 +10549,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x43B8E0 | "give this unit an order" helper for kind 15 (arson); all 4 call sites are the AI's own spy branch of 0x4CE2C0 - "Spy disguise and infiltration" |
 | 0x4CE2C0 | per-tribe-member AI sweep (shared with kind 17's preacher branch above); its SPY branch redisguises and tasks spies to burn a worklist of buildings - "Spy disguise and infiltration" |
 | 0x4D42A0 | a firewarrior-only `+0xB2` reload countdown decrementer (type-gated, 0x5A7090 bit 0x40) - ruled out as the spy's own disguise-countdown decrementer, which remains unfound - "Spy disguise and infiltration" |
-| 0x43C7A0 | order kind 33 (preach): approaches the target, ends by setting its state to 5 - "Preacher conversion" (a separate mechanism from the above, not reconciled) |
+| 0x43C7A0 | order kind 33, `order_use_vault` (shaman only): walk to the vault door, open it (40 turns), stand 24, fire its trigger, close and sink it - "Vault order, guard-post groups and the multiplayer flag" (earlier "preach order" naming was wrong) |
 | 0x51A2A0 | a person's attack order: reach, then join a fight or start a pre-fight |
 | 0x51C3C0 | attack target eligibility by attacker type; a preacher/non-preacher gate on order kind 0x1C specifically - a dead end for "Preacher conversion", see that section |
 | 0x51CE50 | preacher/shaman-only nearest-person scan, called from 0x51C3C0 for a preacher attacker |
@@ -9160,6 +10575,71 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x51F030 | scan helper used by 0x51E7B0 (two out-params; mode flag; not fully read) |
 | 0x4D3D18 | person per-turn state dispatch table (`unit_processing_class_1_person`, keyed by `+0x2C − 1`) |
 | 0x4D5CF0 | person state 3: universal DEATH, reached from the life-step (0x4D43A0, life <= 0), NOT preach-specific - spawns a 7/0x4D effect and a 10/0xC spirit controller at its own place, corrects this row's previous "a preachee struck" |
+| 0x41A590 | mana distribution: training share, spell split in id order, debt drain, "nowhere to go" flash and message 1187 - "Mana distribution and cast cost" |
+| 0x41A850 | `advisor_eta` and message 605 - "The mana bar (HUD)" |
+| 0x4C29A0 | `cast_mode`: 0 none, 1 learned without charge, 3 charge or free spells |
+| 0x43FBEC | tribe_cmd 0x4F/0x50/0x51 cast: 0x51 costs 0 and one charge |
+| 0x4AC172 | ui_cmd 0x6A/0x6B (spell aim, LMB release): needs `cast_mode` 3, else message 587 |
+| 0x4A4710 | per frame: blink bytes `(frame_counter / k) & 1`, k = 1..7 |
+| 0x4FB270 | trigger per turn: walk-in/prayer, timed, tribe gone, firing and re-arming - "Level triggers" |
+| 0x419480 | `tribe_gone`: slot not in play or defeat timer > 96 |
+| 0x4FBF40 | trigger fire request (script `TRIGGER_THING`, preacher) |
+| 0x486550 | loads `header[88] - 1` opponent scripts |
+| 0x4D9080 | person state 31 (on fire) per turn - "Blast panic flag and burning people" |
+| 0x5136D0 | fireball splash 7/0x2B init (hfx 1152, sound 0x2C on water) |
+| 0x4E9160 | blown settle: default state, firewarrior resumes - "Knockback and landing" |
+| 0x422A60 | walkable quarter-cell bitmaps (384 and 210) - "Walkable slope" |
+| 0x5178D0 | walk step verdict: 0 ok, 1 building, 2 flag/shore, 3 steep, 4 water |
+| 0x437750 | candidate order kind from the cursor context - "Order validation" |
+| 0x4A74E0 | wood search in rings 0..8 around the gather order's cell |
+| 0x4C3C40 | level id -> level-name text |
+| 0x41B4F0 | leave a finished level: queue pseudo-level 54 |
+| 0x5029D0 | spirit sub-states, shaman reborn at the site - "Shaman reincarnation timing" |
+| 0x406600 | vehicle hut turn: crew recruit, launch at 600/1000 - "Vehicle huts: crew and wood trips" |
+| 0x4DA5B0 | vehicle-hut crew sub-machine (mill, wood trip) |
+| 0x44F220 | too-close test: 3 x 3 around a footprint cell - "Building placement" |
+| 0x44ECA0 | too-far test: own building on the perimeter at N + 1 |
+| 0x40B170 | building model pick: random hut style |
+| 0x4FC330 | building add-on (6/9) init |
+| 0x412960 | leaving a finished level: REACHED rules - "Campaign progress and the tutorial flag" |
+| 0x4F2720 | `COUNT_BLUE_SHAPES`: tribe 0 plans without a building |
+| 0x4F2100 | AI spell bucket gate - "AI script opcodes" |
+| 0x491DB0 | `NAV_CHECK` |
+| 0x449080 | flyby skip: glide to the end target |
+| 0x431EA0 | battle alerts 5/8/9 - "Alerts, group numbers and tower coverage" |
+| 0x4DA2A0 | tower alert: enemy in tower coverage |
+| 0x4449D0 | drag-box selection: own tribe only - "Cheat flags" |
+| 0x4C2CA0 | hidden-spell gate (multiplayer bit) - "Spell grants" |
+| 0x42CA00 | level-start spell setup: hidden spells un-learned in single player |
+| 0x50D9A0 | earthquake: fissure and lava flows - "Earthquake lava flows" |
+| 0x4E0830 | angel vs angel: each loses the other's whole life - "Angel of Death: end, kills, ..." |
+| 0x4E0A30 | angel release/throw: victim loses its life, +400 push, vertical 138 |
+| 0x4DB5E0 | angel panic: once per grab, 3 × 3 cells round the target |
+| 0x4DDB30 | angel flight physics (acceleration, turn rate, floors) |
+| 0x4A9030 | rising/sinking head: 3 × 3 cell damage, final pass ignites scenery - "Worship: ..." |
+| 0x479890 | effect 91 "statue to AoD" per turn |
+| 0x4815A0 | discovery swirl cinematic (mana and other rewards) |
+| 0x4E2770 | person state 42 enter: imprisoned shaman |
+| 0x5018C0 | join or create a formation - "Formations, guard posts and sidestepping" |
+| 0x501700 | formation slot offsets (grid / wedge) |
+| 0x4E9720 | walk sidestep search |
+| 0x43ABF0 | sermon scan: strikes every eligible person in the square - "Sermon and wildmen timings" |
+| 0x4DA9E0 | wildman respawn cap test - "Wildman respawn and hut-growth wood" |
+| 0x5022D0 | random walkable spot for a respawned wildman |
+| 0x4050C0 | hut growth: occupants fetch wood, new size's work order |
+| 0x436DB0 | per-turn group sweep: a guard-post group (kind 11) whose cell fails 0x43D960 is lost and its marker deleted - "Vault order, guard-post groups and the multiplayer flag" |
+| 0x43D960 | guard cell still usable: no building/plan/flag 0x4, all land, 4 walkable quarters |
+| 0x4B3920 | `process_rddata`: recorded-command playback per turn; the only reader of 0x98F74C |
+| 0x45FF30 | `STATE_SPELL_DEFENCE` shaman stationing per computer tribe - "Training speed and shaman stationing" |
+| 0x450D50 | cell shadow nibble from buildings and scenery - "Terrain shading, footprints, sky and water scroll" |
+| 0x4BF630 | footstep: 4 footprint marks into the 65 536-mark ring |
+| 0x524A30, 0x523830 | `draw_sky`, per-frame sky angle/scroll update |
+| 0x4B60D0 | `init_sky`: loads DSky0-Xb/X1/X2, sky mode 0/1/2 |
+| 0x500C59, 0x502EB0, 0x5030C0 | guard post marker: init, per turn (smoke, sound 0xC0, 3000-turn age), recount/cap - "Guard posts (the camp fire)" |
+| 0x4D3EA0 | pose picker: state -> action - "Poses, invisibility, cursors and spell art" |
+| 0x4DA170 | `break_invisibility` (5 callers, including the fight entry 0x5184E0) |
+| 0x47A8B0, 0x524CF0 | pointer sprite per mode (gold arrow 30-33), cursor overlays (badge, no-cast, out of range) |
+| 0x46FC30 | lightning strand renderer: screen line primitive |
 | 0x4D8300 | arms a new state-23 candidate's `+0x70` timer: `PREACHEE_CONV_FREQ`, halved unless the tutorial flag `0x89C668 & 0x4`, ± FREQ/16 - "Preacher conversion" |
 | 0x4D83B0 | person state 23: the conversion roll, entered directly by preacher_strike_scan (0x43ABF0), requires the striker's own order kind to be 17/31/32 - "Preacher conversion" |
 | 0x4D8E40 | person state 24 (Whirlwind's lift, its only user): n += 1, spiral step (0x49BCF0) while n < 19 and the holder is active, else the 192 / 230 throw - "Whirlwind mechanics" |
@@ -9240,7 +10720,24 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x408840 | class-2 state-4 (burning) ENTRY: spawns the building's own door-point companion fire object |
 | 0x408CB0 | building-ignite entry: fireproof check (same `+0x4A` bit 0x1 flag as the library/prison, read as table 0x5A7272 = per-type base + 0x4A), building state -> 4, attacker's tribe into `+0xAF` |
 | 0x50A750 | effect per turn: switch on +0x2C (table 0x50AFD4); effect init by type: table 0x50A59C. Both tables are indexed `state−1`/`type−1` (`dec eax` before the bounds check and `jmp [eax*4+table]` in both dispatchers, confirmed by reading them directly, 2026-10-20) - an off-by-one trap when computing a row's address by hand, see "Insect plague" for a worked example |
-| 0x50B630, 0x50B6F0, 0x50B740 | simple blast: default init, init with parameters, per turn |
+| 0x50B630, 0x50B6F0, 0x50B740 | simple blast: default init, init with parameters, per turn (rings 0..r, friendly last tick only, at most 5; "Who is pushed, how often, and the launch") |
+| 0x49A3F0 | distance-ring iterator next cell; re-emits each ring's first cell when it moves to the next ring |
+| 0x4EBC20, 0x4EBD10 | blown-ground slope push: 3/8 of the triangle's height drop, valley-crease zeroing at ±76 |
+| 0x51A2A0, 0x4391A0 | attack order: chase, wait beside a pre-fight (8 turns), rescan; the wait tick - "Pre-fight waits, settling and juggling" |
+| 0x51EAB0, 0x51C4C0 | candidate filter: people linked to a fight rejected, fight controllers for joinable lookers |
+| 0x4D73E0 | person state 19: wood drop, ceil(wood/100) piles after 10 turns at the spot |
+| 0x4B8470, 0x4958F0, 0x497030 | plan controller (7 conditions), gather circle, levelling job - "Flattening jobs, levelling and plans" |
+| 0x408840 | burning building: up to 6 fires from the shape's fire points - "Burning, flooding, attacks and moving ground" |
+| 0x503550, 0x503E60 | flooded sinking stand-in, tilt step |
+| 0x51E300 | building "defended" test (occupants, or people on the plan cells) |
+| 0x478C60, 0x478EE0 | moving ground (level 10): save and flatten; destroy, re-create, raise |
+| 0x44FBD0, 0x42AF10 | animated texture tiles (anibl0-0.dat), loaded with the tiles - "Effect sprites, animated tiles and the frame clock" |
+| 0x4107F0, 0x5261B0 | tint table: level al0-X, else generated and written to alpha.dat; base folder from the command line - "Alpha tables and colour classes" |
+| 0x41C700, 0x47F480 | zoom blend over VCONFIG0.DAT sub-records; camera matrix (pitch) - "Flyby zoom presets (VCONFIG0.DAT)" |
+| 0x41E5B0, 0x4AE200, 0x42DF80 | globe marks, camera keys on the globe, globe light - "Planet view, dialog and panel details" |
+| 0x4E78F0 | velocity caps from the movement profile (+0x8 horizontal, +0xA vertical) |
+| 0x4DF670 | person state 38, walk-to-cast: aim once, cast check every 4 turns, spell created in sub-state 2 |
+| 0x43BB60 | move-order arrival: per axis below the person table byte * 32 + 56 |
 | 0x515E30 | nearest-N selector (invisibility, shield, bloodlust, hypnotism) |
 | 0x4DA080 | person damage (unit, tribe, amount, ignore_shield) |
 | 0x4E6D00 | person physics, every turn: follow the ground, falling (0x4E71CD), blown mode with landing and sliding (0x4E7307) |

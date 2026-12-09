@@ -140,8 +140,8 @@ right-handed: the normal is `(p1 - p0) x (p2 - p0)`); from behind it is not draw
 sides is two faces back to back with opposite windings (fences, flame boards). Seen from behind, inner faces
 show through openings: the boat huts' (121-124) inner roof and walls sample the black quarter of tile 160
 (index 184) and face inwards, so from the jetty side, drawn from both sides, they looked like a black wedge
-under the roof. Flags `3` (no `0x4`) only appear on the boat huts' inner faces, the guard posts and the winged
-death (100, 107, 181): they are not what hides those faces.
+under the roof. Flags `3` (no `0x4`) only appear on the boat huts' inner faces, the vault of knowledge (190-193)
+and the winged death (100, 107, 181): they are not what hides those faces.
 
 The client now follows this one-sided rule everywhere original objects are drawn: buildings (`buildings.rs`) and
 totems (`totems.rs`) first, trees (`nature.rs`), camp fire logs (`campfire.rs`) and the reincarnation site stones
@@ -169,7 +169,9 @@ any distance ([todo](../todo/level-data.md) "Objects").
 
 ### Blended faces (flames)
 The 144 faces with flag `0x20` all use tile 92, and only they do: the flame boards of the camp fires (0, 12),
-the prayer huts (133-136), the firewarrior training huts (137-140) and the guard posts (190-193). The flames are
+the prayer huts (133-136), the firewarrior training huts (137-140) and the vault of knowledge (190-193, the
+morph base and its key frames; earlier read as guard posts: the guard post is the camp fire, object 0, see
+pop3-rev-analysis.md "Guard posts (the camp fire)"). The flames are
 not separate objects nor sprites: they are ordinary quads of the object, drawn as boards, flagged blended and
 textured with tile 92 of the theme's `bl320` atlas (the tile is the same in every tribe's version).
 Tile 92 holds alpha pixels like the blended `hfx0-0.dat` sprites (sprites.md): `tint << 4 | strength` through the
@@ -185,7 +187,7 @@ How each object lays them out (bank 0, measured):
   crossed diagonal boards showing the whole tile (u, v 0-31), about 230 units wide, from y 432 to 691.
 - Prayer hut (133-136): 16 faces, 4 torches at its corners (x = ±475, z = ±280), the same crossed whole-tile
   boards, y 373 to 567 (370 to 534 in the yellow and green versions).
-- Guard posts (190-193): not measured, not drawn (no building uses them).
+- Vault of knowledge (190-193): not measured; always drawn with the vault (nothing lights or unlights them).
 
 Drawn (client `flame.rs`): `original_models::solid_part` leaves the blended faces out of the object, `flame_mesh`
 draws them alone, each face sampling tile 92 as its own picture (its UVs within the tile), turned into RGBA through

@@ -17,20 +17,26 @@ undone.
   in the original look; ours is a plain level page.
 - [ ] Credits screen: none exists (the main menu leaves it out, ui-and-editor.md "Main menu"); at least our own
   credits and the CC0 asset attributions.
-- [ ] [spec] Campaign progress leftovers (savegame.md "Campaign progress"): what marks level N+1 reached in the
-  original (ours: the win), the 88-byte header, the other record bytes and flag bits; then the original's own named
-  saves (`SAVGAMnn`, n > 0), if ever read.
+- [ ] Campaign progress (pop3-rev-analysis.md "Campaign progress and the tutorial flag"): REACHED is set when the
+  player leaves a won level, with branch rules for 16-21 (winning 15 reaches 16-19; 20 needs 16 and 17, 21 needs 18
+  and 19); losing reaches the first level not won. Record flag 0x8 = fought, 0x200/0x400/0x800 = bonus
+  objectives. F8/Shift+F8 load slots 9/10, F9 saves slot 9. Ours marks the next level on the win.
 
 ## Tutorial
 ui-and-editor.md "Tutorial", pop3-rev-analysis.md "The tutorial level".
 - [ ] The first-run "play the Tutorial?" prompt and the stored option that stops it.
-- [ ] [spec] The tutorial mode's own rule changes (not traced), and the original's screen after a tutorial win (ours:
-  back to the main menu, no progress change).
+- [ ] Tutorial rule changes (same section, 23 readers; no movement-speed or sunlight change): guard post not
+  buildable, game speed/quick save/status screen keys blocked, preachers scan every turn, red's mana held at
+  1 000 000, conversions always succeed, no wildman respawn, the small lethal blast and the rest of the table.
+  After the win, Space goes straight to the main menu with no progress change (ours already). The four window
+  items the tutorial hides every frame are a no-op leftover (pop3-rev-analysis.md "Planet view, dialog and panel
+  details"): nothing to implement.
 - [ ] Recheck in a game with an install that the hut steps advance now (`COUNT_BLUE_SHAPES` implemented: a plan
   placed -> message 34, then 40 / 36 / 37), and that the first stone head, woken by the totem next to it, is prayable
   by the shaman and teleports her (`GameMap::teleport_shaman`, worship.md "Gifts").
-- [ ] [spec] What the original counts as a "shape" for `COUNT_BLUE_SHAPES` (ours: blue's plans not built yet, a
-  blueprint or under construction [guess], ai-scripts.md).
+- [ ] `COUNT_BLUE_SHAPES` (pop3-rev-analysis.md "Campaign progress and the tutorial flag"): tribe 0's building
+  plans whose building object does not exist yet, any type and stage; matches ours once a plan's building is
+  created.
 
 ## Saved games
 - [ ] What is left (savegame.md "Not yet"): autosave every 64 turns (an option, as the original), scrolling past 12

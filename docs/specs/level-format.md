@@ -33,8 +33,10 @@ Everything is checked on the 41 shipped levels. Tags:
   levels reach it exactly). The editor allows up to 1792 [editor].
 - **LandBlocks and LandOrients are byte-identical to each other in all 41 levels.** Their non-zero cells are mostly
   in the sea and often on even indices, so they look like stale data. Meaning unknown: ignore them.
-- NoAccessSquares: 0/1, non-zero only in levl2002 (40 cells) and levl2079 (174 cells); probably cells nobody walks on [guess], not checked on the map nor fed to the `path`
-  blocked mask yet.
+- NoAccessSquares: 0/1, non-zero only in levl2002 (40 cells) and levl2079 (174 cells). In the original any non-zero
+  byte gives the cell its "no access" flag at load (measured: the tutorial's 174 live flagged cells are exactly
+  this section): every quarter of the cell unwalkable, walk steps refused, no building or guard post on it
+  (pop3-rev-analysis.md "Walkable slope"). Not fed to our `path` blocked mask yet.
 - Player start info is a placeholder in every level ((1,1), (2,2), (3,3), (4,4), futures 0). Access info is all
   zero.
 - Sunlight is always ShadeStart 28, ShadeRange 15, Inclination 64 (29 levels) or 32 (12); the editor doesn't use

@@ -9,17 +9,21 @@ commit that does it; add what you leave undone.
 ## Training and defaults (live traces of levels 1 and 2)
 Level 1 measured live: ai-scripts.md "Worked example: level 1's opening flyby" and pop3-rev-analysis.md "Level 1,
 live: when red trains, and what the bridge really triggers".
-- [ ] [spec] Trace level 2 the same way: when each computer tribe starts training, which trainings, at what turn,
-  how many; compare with ours.
-- [ ] `ai::default_attrs` starts every computer tribe at `PREF_WARRIOR_PEOPLE` 20, `PREF_FIREWARRIOR_PEOPLE` 10,
-  `PREF_RELIGIOUS_PEOPLE` 10, `PREF_SPY_PEOPLE` 5: the original's live values, when the script sets none, are 0 (red
-  on level 1 never trains on its own). Start them at 0 and re-check the other guessed defaults the same way (the only
-  unset non-zero value read live was `SPELL_DELAY` 12) (ai-scripts.md "Attributes").
+- [ ] Level 2 (pop3-rev-analysis.md "Training speed and shaman stationing", a prediction from the script): only
+  green plays; no `PREF_*`, so it trains only when it has more than 10 people and fewer than 2 warriors (after blue
+  kills 5), about 132-170 turns a warrior, likely overshooting; it stations its shaman at (25, 65). Confirm live,
+  compare.
+- [ ] `ai::default_attrs`: the original wipes the `cpatr` attributes at load, so every attribute a script does not
+  set is 0 (`PREF_*_PEOPLE` included), except `SPELL_DELAY` 12 and `BOAT_HOUSE_BROKEN` (pop3-rev-analysis.md "AI
+  script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). Start them at 0 and ignore the file's
+  attributes (ai-scripts.md "Attributes").
 - [ ] `TRAIN_PEOPLE_NOW`'s refill count: only a finished warrior counts, a brave on its way or inside does not, so the
   128-turn "no warrior: train 1" rule repeats and a level-1 refill gives 2 warriors (measured twice), not 1.
 - [ ] `MAX_TRAIN_AT_ONCE` 1: a second trainee waits outside until the first comes out.
-- [ ] [spec] Time inside a training hut: 100 turns (human, measured 4 times), 130-286 turns (computer); the spread
-  is unexplained.
+- [ ] Training funding (pop3-rev-analysis.md "Training speed and shaman stationing"): every controller funds its
+  training huts first with half its income per hut, capped at cost/32 per income turn; a computer tribe banks the
+  rest and gets the hut's mana back when the specialist comes out (time only); a human adds a second pass when no
+  spell charges. Explains 130/250/286 (computer) and about 100 (human). Model the refund and the CP pass in ours.
 - [ ] Killing a tribe's shaman when it has no reincarnation (level 1's red) kills every person of that tribe the same
   turn, which wins the level. Ours: she only becomes a spirit (`unit.rs`'s no-site fallback).
 - [ ] Check in a level-1 run that crossing to red's island starts no raid (needs > 2 red warriors, never reached) and
@@ -39,14 +43,15 @@ live: when red trains, and what the bridge really triggers".
   rally below (ai-scripts.md "People, buildings and orders").
 - [ ] Drum-tower rally (live on level 25: red builds its `SET_DRUM_TOWER_POS` tower, the shaman goes in, followers
   gather round): the attack muster at the site or the drum tower before marching (`ai_attack` sets off at once;
-  `INT_ATTR_DONT_GROUP_AT_DT` unread), and that spot as the idle followers' default stand (ai-scripts.md "Attacks and
-  spells").
+  `INT_ATTR_DONT_GROUP_AT_DT` unread), and that spot as the idle followers' default stand (ai-scripts.md "Attacks
+  and spells").
 - [ ] Repair by a computer tribe: `ai_next_building` only picks kinds the tribe doesn't have, so a worn but standing
   building it owns (drum tower included) is never re-noticed after `work.rs`'s `empty_building`. Add a "built but
   needs repair" check reusing `ai_construct_building`'s `build_orders`.
-- [ ] [spec] Whether the shaman stands guard beside a building under repair (seen on level 25) comes from the generic
-  AI positioning (DEFEND/guard logic): the shaman-specific "stand guard" person state is gated behind a debug option
-  off in normal play (pop3-rev-analysis.md "Native AI").
+- [ ] Shaman stationing (`STATE_SPELL_DEFENCE x z ON`, pop3-rev-analysis.md "Training speed and shaman
+  stationing"): each turn she searches 9 cells around the point for an own, finished drum tower she can reach and
+  enters it, else stands on the first reachable cell; restarts every 256 turns. A tower under repair (state 1) is
+  skipped, so she waits beside it (level 25). Not DEFEND/guard logic.
 - [ ] `ATTACK`'s `damage` threshold for a `Building` goal: `WorldEvent::Wear` carries no attacker, so a building
   sortie cannot count its damage and fights on.
 - [ ] The seven `STATE_*` bits stored but never read: `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`,
@@ -56,20 +61,24 @@ live: when red trains, and what the bridge really triggers".
   a script cannot steer which training building comes next (cpscr021's main lever).
 - [ ] Garrison and vehicle tasks (`STATE_BUILD_VEHICLE`, `VEHICLE_PATROL`, `ATTACK_BY_BOAT`/`_BALLOON`), and the
   original's worker-selection/site-search tie-breaking (ours: bounded random site search, idle braves in id order).
-- [ ] [spec] `SET_BUCKET_USAGE`/`SET_BUCKET_COUNT_FOR_SPELL` (cpscr021 rescales the 16 spells' counts by population
-  band every 90 turns): meaning unknown (wiki "?"); then implement (ai-scripts.md "Attacks and spells").
+- [ ] `SET_BUCKET_USAGE`/`SET_BUCKET_COUNT_FOR_SPELL` (pop3-rev-analysis.md "AI script opcodes: buckets, NAV_CHECK,
+  one-shots, head triggers, flyby end"): a per-spell recent-cast bucket; each cast fills one (up to the spell's
+  computer max charges), one drains every `n * 64` turns, and the AI may not cast the spell while it is full. Off
+  by default, `n` 1.
 - [ ] `GIVE_UP_AND_SULK`'s last sweep effect: tear down the tribe's own "soul convert 2" conversions, i.e. abort its
   `Action::Listening` candidates the way `sermon::tend_sermons` already does (ai-scripts.md "Other ON/OFF switches").
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
 - [ ] Queries still answering nothing: `NAV_CHECK`, `GET_SPELLS_CAST` (needs a casts counter), `IS_PRISON_ON_LEVEL`
-  (no `var_field` in its table), the remaining human-watching queries; the rest of `headcount`/`housing` as internal
-  variables.
-- [ ] [spec] What `SET_ATTACK_VARIABLE` receives, `NAV_CHECK`'s `remember`, and `I_HAVE_ONE_SHOT`'s `BUILDING_TYPE` form.
+  (no `var_field` in its table), the remaining human-watching queries; the rest of `headcount`/`housing` as
+  internal variables.
+- [ ] `SET_ATTACK_VARIABLE`, `NAV_CHECK`, `I_HAVE_ONE_SHOT` (same section): ATTACK writes 0/1/2/3 (queued, cap, no
+  slot, no target) to the chosen variable (default 0); `NAV_CHECK` gives -1/0/1 and with `remember` hands its
+  target to the next ATTACK; `BUILDING_TYPE` reads 1 only while a building one-shot is held.
 - [ ] `REMOVE_HEAD_AT_POS` (sink a head; `GameMap::head_triggers_left` exists).
-- [ ] [spec] Confirm `GET_HEAD_TRIGGER_COUNT` gives the activations left (ours, read from three levels' scripts) and
-  that `PARTIAL_BUILDING_COUNT` lasts one read (ai-scripts.md "Level events", "People, buildings and orders").
+- [ ] `GET_HEAD_TRIGGER_COUNT` is the trigger's `NumOccurences` left (0 also for unlimited, negative when
+  disabled); `PARTIAL_BUILDING_COUNT` affects only the next building-count read, then clears (same section).
 - [ ] Camera commands: `ZOOM_TO`'s angle, `TRACK_TO_MARKER`, `TRACK_SHAMAN_TO_ANGLE`, `CAMERA_ROTATION`/
   `STOP_CAMERA_ROTATION`.
 - [ ] Message commands left (unused by the shipped levels): `SET_MSG_DELETE_ON_RMB_ZOOM`,
@@ -86,17 +95,17 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   turns (`now.turns_since`): every flyby plays 17 % too fast. Keep the 0.1 s intent only (the original's frame-rate
   conversion, clamped 8..24 fps, is an artefact; pop3-rev-analysis.md "Flyby timing").
 - [ ] Draw `FLYBY_SET_EVENT_TOOLTIP` popups (parsed and resolved; x/z need the same half-cell scaling as `POS`).
-- [ ] `FLYBY_SET_END_TARGET`'s 4th field (maybe a marker to snap to): [spec] confirm on a second script, then implement.
+- [ ] `FLYBY_SET_END_TARGET x z angle zoom`: the 4th field is the zoom; used only when the player skips a flyby,
+  the camera glides to it over 2-3 s (same section). Implement on skip.
 - [ ] A test that `game_core::ai_script` starts level 1's flyby at turn 72 from the script's own gate
   (`EVERY 8`-ish block, `INT_GAME_TURN > 70`, one-shot user variable), not a hardcoded turn.
-- [ ] Zoom's bend/K blend: `terrain_mesh::CurveParams::curvature` stays fixed; tie it to zoom once the preset fields
-  are identified (and see [terrain.md](terrain.md)'s vertex-shader curvature: rebuilding the mesh per zoom step is
-  costly).
-- [ ] [spec] Camera flyby state, left open (ai-scripts.md "Flyby camera"): what moves the camera field that changes
-  smoothly during level 1's flyby, which none of the 5 channels writes (correlates with the `TOOLTIP` span); what
-  advances the current camera preset, so zoom 80..100 can be read from the preset table instead of extrapolated;
-  whether manual zoom moves the screen scale (FOV) like the flyby does; the ~50 px constant offset in the screen
-  origin X.
+- [ ] Zoom's bend/K blend: `terrain_mesh::CurveParams::curvature` stays fixed; tie it to zoom once the preset
+  fields are identified (and see [terrain.md](terrain.md)'s vertex-shader curvature: rebuilding the mesh per zoom
+  step is costly).
+- [ ] Camera zoom from `VCONFIG0.DAT` (pop3-rev-analysis.md "Flyby zoom presets (VCONFIG0.DAT)"): the smoothly
+  changing field is the camera pitch; a script zoom z blends the resolution row's sub-record 0 toward sub-record 2
+  (out, z < 0) or 3 (in, z > 0) by |z| / 100 (K, Q, pitch and two more fields), so zoom 80..100 comes from the
+  table, not extrapolation; manual zoom keys ease to slots 0-3 including Q, so they change the field of view too.
 
 ## `constant.dat`
 - [ ] The rest of `constant.dat` through `Constants`, one group at a time like `SpellStats` (constants.md "Use here"):
