@@ -10,7 +10,8 @@ use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use game_core::unit::{Action, Unit};
+use crate::views::ViewOf;
+use game_core::unit::{Action, Unit, UnitId};
 
 /// Width of the original shadow sprite (pixels) and the ellipse's depth over its width on the
 /// ground (the sprite's 21 x 4 is that ellipse seen from the original's tilted camera).
@@ -26,7 +27,7 @@ const SLOPE_HALF: f32 = 0.25;
 const TEXTURE: usize = 32;
 
 #[derive(Component)]
-struct UnitShadow(usize);
+struct UnitShadow(UnitId);
 
 #[derive(Component)]
 struct ShadowBody;
@@ -35,7 +36,7 @@ pub struct ShadowPlugin;
 
 impl Plugin for ShadowPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (respawn_shadows, follow_units).chain().after(super::run_ticks).in_set(crate::menu::Gameplay));
+        app.add_systems(Update, (sync_shadows, follow_units).chain().after(super::run_ticks).in_set(crate::menu::Gameplay));
     }
 }
 
@@ -62,20 +63,21 @@ pub fn casts_shadow(unit: &Unit) -> bool {
     !matches!(unit.action, Action::Dead { .. } | Action::Spirit { .. } | Action::Drowning { .. })
 }
 
-fn respawn_shadows(
+/// One shadow per unit on the map, matched by id like the units' own views (`sync_unit_views`).
+fn sync_shadows(
     mut commands: Commands,
     map: Res<CurrentMap>,
-    existing: Query<Entity, With<UnitShadow>>,
+    clock: Res<SimClock>,
+    existing: Query<(Entity, &ViewOf), With<UnitShadow>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut assets: Local<Option<(Handle<Mesh>, Handle<StandardMaterial>)>>,
 ) {
-    if !map.is_changed() && existing.iter().count() == map.0.units.len() {
+    let ids: Vec<u32> = map.0.units.iter().map(|u| u.id.raw()).collect();
+    let spawn = crate::views::despawn_gone(&mut commands, existing.iter().map(|(e, v)| (e, *v)), clock.game, &ids);
+    if spawn.is_empty() {
         return;
-    }
-    for e in &existing {
-        commands.entity(e).despawn();
     }
     let (mesh, material) = assets
         .get_or_insert_with(|| {
@@ -97,9 +99,10 @@ fn respawn_shadows(
             (meshes.add(Plane3d::new(Vec3::Y, size / 2.0)), mats.add(material))
         })
         .clone();
-    for i in 0..map.0.units.len() {
+    for m in spawn {
+        let id = map.0.units[m].id;
         commands
-            .spawn((UnitShadow(i), crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Units), Grounded { at: Vec2::ZERO, half: 0.0 }, Tilted { half: SLOPE_HALF, yaw: GameYaw::default() }, Transform::default(), Visibility::Hidden))
+            .spawn((UnitShadow(id), ViewOf { id: id.raw(), game: clock.game }, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Units), Grounded { at: Vec2::ZERO, half: 0.0 }, Tilted { half: SLOPE_HALF, yaw: GameYaw::default() }, Transform::default(), Visibility::Hidden))
             .with_child((ShadowBody, Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), NotShadowCaster, Transform::from_xyz(0.0, LIFT, 0.0)));
     }
 }
@@ -111,7 +114,7 @@ fn follow_units(
     mut bodies: Query<&mut Visibility, With<ShadowBody>>,
 ) {
     for (shadow, mut ground, children) in &mut shadows {
-        let unit = map.0.units.get(shadow.0);
+        let unit = map.0.unit(shadow.0);
         if let Some(u) = unit {
             ground.at = clock.cell_pos(u);
         }

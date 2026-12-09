@@ -1,14 +1,13 @@
 # Unit views keyed by id
 
-**Status (2026-12-09):** steps 1-3 done (glide, hover and unit views by id). Next: step 4 (shadows).
+**Status (2026-12-09):** steps 1-4 done (glide, hover, unit views and shadows by id). Next: step 5 (building views).
 
 Scratch (AGENTS.md "Plans"). Task: docs/todo/tick.md "World views" (units, building views and the unit glide still
 keyed by index). Background: architecture.md "Client: world visuals" (views keyed by stable id, `views::plan`).
 
 ## Today
-- `shadow::respawn_shadows` despawns and rebuilds every shadow whenever `CurrentMap` changes (any levelled cell) or
-  the unit count changes (a death shifts every index): `UnitShadow(usize)`. Unit views do it by id now
-  (`units::sync_unit_views`), the pattern to copy.
+- Unit views and shadows are synced by id (`views::despawn_gone`, used by `units::sync_unit_views` and
+  `shadow::sync_shadows`), the pattern to copy.
 - `buildings::BuildingView(usize)`, read by `burning_buildings.rs` and `sites.rs`, same pattern.
 - `map.units` is sorted by id (`GameMap::unit_index` binary-searches it), so id lookups are cheap and a sorted
   zip with another id-sorted list is possible.
@@ -27,7 +26,7 @@ keyed by index). Background: architecture.md "Client: world visuals" (views keye
    `Hoverable { health: owner == PLAYER }` (wrong after Convert: compute per frame or update in `animate_views`),
    `BodyHeight`, `HealthFill::shown`, markers' slots. Check with a `just shot` (units drawn, health bar on hover)
    and a `CONVERT=` shot (the converted wildman's bar).
-4. **Shadows by id**, the same sync in `shadow.rs`.
+4. [x] **Shadows by id**, the same sync in `shadow.rs`.
 5. **Building views by id** (`BuildingView(BuildingId)`, `burning_buildings.rs`, `sites.rs`), same sync; check
    that `map.buildings` stays id-sorted or use `GameMap::building(id)`.
 
@@ -38,6 +37,6 @@ hover outlines; the sync is what matters), dust as a `WorldView` (its own tick.m
 - architecture.md "Client: world visuals": drop "older visuals still index their models by position (units,
   building views ...)".
 - tick.md "World views": remove the units/buildings/glide part (totem smoke and dust stay).
-- performance.md backlog "Whole-world respawn": shadows and building views (unit views done) no longer rebuild on terrain
+- performance.md backlog "Whole-world respawn": building views (unit views and shadows done) no longer rebuild on terrain
   changes; narrow the item to what is left (trees, sites, totems).
 - Delete this plan.

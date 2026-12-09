@@ -67,6 +67,18 @@ pub fn plan(views: &[ViewOf], game: u32, models: &[u32]) -> ViewSync {
     sync
 }
 
+/// For views not built through `WorldView` (units, shadows): despawns those of `existing` whose model is gone from
+/// `ids` (or of another game) and returns the indices into `ids` of the models still without a view, to spawn
+/// with a `ViewOf { id, game }`.
+pub fn despawn_gone(commands: &mut Commands, existing: impl Iterator<Item = (Entity, ViewOf)>, game: u32, ids: &[u32]) -> Vec<usize> {
+    let (entities, of): (Vec<Entity>, Vec<ViewOf>) = existing.unzip();
+    let sync = plan(&of, game, ids);
+    for v in sync.despawn {
+        commands.entity(entities[v]).despawn();
+    }
+    sync.spawn
+}
+
 /// Spawns, updates and despawns the views of kind `V` to match the map's models.
 pub fn sync_views<V: WorldView>(mut commands: Commands, map: Res<CurrentMap>, now: Res<SimNow>, clock: Res<SimClock>, views: Query<(Entity, &ViewOf, &V)>, mut params: StaticSystemParam<V::Params>) {
     let models: Vec<&V::Model> = V::models(&map.0).collect();

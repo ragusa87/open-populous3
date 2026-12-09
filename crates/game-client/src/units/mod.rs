@@ -733,13 +733,8 @@ fn sync_unit_views(
     mut assets: Local<Option<BarAssets>>,
 ) {
     let ids: Vec<u32> = map.0.units.iter().map(|u| u.id.raw()).collect();
-    let views: Vec<(Entity, crate::views::ViewOf)> = existing.iter().map(|(e, v)| (e, *v)).collect();
-    let of: Vec<_> = views.iter().map(|v| v.1).collect();
-    let sync = crate::views::plan(&of, clock.game, &ids);
-    for &v in &sync.despawn {
-        commands.entity(views[v].0).despawn();
-    }
-    if sync.spawn.is_empty() {
+    let spawn = crate::views::despawn_gone(&mut commands, existing.iter().map(|(e, v)| (e, *v)), clock.game, &ids);
+    if spawn.is_empty() {
         return;
     }
     let BarAssets { back, bar, fill } = assets.get_or_insert_with(|| BarAssets {
@@ -747,7 +742,7 @@ fn sync_unit_views(
         bar: meshes.add(Rectangle::from_size(BAR_SIZE)),
         fill: meshes.add(Rectangle::new(1.0, BAR_SIZE.y * 0.6)),
     });
-    for &m in &sync.spawn {
+    for m in spawn {
         let id = map.0.units[m].id;
         let of = crate::views::ViewOf { id: id.raw(), game: clock.game };
         commands.spawn((UnitView(id), of, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Units), crate::hover::Hoverable::default(), Grounded { at: Vec2::ZERO, half: 0.0 }, Transform::default(), Visibility::Hidden)).with_children(|v| {
