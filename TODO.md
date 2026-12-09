@@ -37,7 +37,7 @@ scripts invoke spells, buildings and unit actions through the same orders and co
 built against incomplete systems means rework. Tribes and level triggers are its direct prerequisites.
 
 - [Tribes](docs/todo/tribes.md): the tribe colour into the engine.
-- [Level triggers](docs/todo/triggers.md): the walk-in, timed and death types, level 5's countdown.
+- [Level triggers](docs/todo/triggers.md): prayer triggers as traced, type 0 on totems, level 5's countdown.
 - [Computer players](docs/todo/ai.md): default training preferences, marker guard/patrol groups, shaman orders, the
   drum-tower muster, AI repair, unread script states and commands, flyby timing, the rest of `constant.dat`.
 

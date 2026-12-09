@@ -1742,6 +1742,7 @@ impl GameMap {
             self.tend_vaults();
             self.tend_discoveries();
             dirty.extend(self.tend_totems());
+            dirty.extend(self.tend_triggers());
             self.tend_queues();
             self.tend_training();
             self.tend_vehicle_huts();

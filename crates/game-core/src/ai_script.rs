@@ -1512,7 +1512,7 @@ mod tests {
         let mut map = map_with_markers(TribeId::Red, &[(70, (13, 32))]);
         let at = (20 * 512 + 256, 20 * 512 + 256);
         map.totems.push(Totem { dormant: true, ..Totem::new(TotemKind::StoneHead, at) });
-        map.triggers.push(LevelTrigger { cell: (13, 32), owner: Owner::Tribe(TribeId::Blue), gifts: vec![Reward::WakeTotem { at }], occurrences: 1, fired: 0 });
+        map.triggers.push(LevelTrigger::scripted((13, 32), Owner::Tribe(TribeId::Blue), vec![Reward::WakeTotem { at }], 1));
         map.tribe_scripts = vec![TribeScript { owner: TribeId::Red, script: script_of(vec![call("TRIGGER_THING", vec![Arg::Field(Field::Const(70))])]), interp: Interpreter::new() }];
         map.tend_ai_scripts();
         assert!(!map.totems[0].dormant);

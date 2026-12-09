@@ -143,10 +143,20 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
     grants once.
   - A script's `TRIGGER_THING marker` fires the first non-exhausted trigger on the marker's cell
     (`trigger::LevelTrigger`, ai-scripts.md "Level events"), giving its targets like a totem.
-  - Not read yet: `CellRadius`, `StartInactive`, `InactiveTime`; the 30 walk-in triggers (types 0, 1, 2 on no object)
-    never fire on their own. **Open inconsistency**: the editor names type 0 "proximity", but most of the 124 type 0
-    triggers stand on a stone head, where `totem.rs` reads them as "any unit prays"; whether type 0 means "units pray"
-    on a head and "a unit walks in" on an empty cell is unconfirmed ([todo/triggers.md](../todo/triggers.md)).
+  - Self-firing triggers (`trigger::Watch`, `GameMap::tend_triggers`, after the totems; pop3-rev-analysis.md "Level
+    triggers: walk-in, timed, tribe gone, firing and re-arming"): a walk-in (types 0/3/5 with `PrayTime` 0, not on a
+    totem or a building) fires on the 4-turn update when anyone (types 3/5: a shaman), not a ghost, stands in the
+    `(2 CellRadius + 1)²` square, the lowest such tribe driving it [ours]; a timed one (type 1) after `TriggerCount`
+    turns; a "tribe gone" one (type 2) once tribe `TriggerCount` is not in play or its defeat timer (every 16 turns:
+    1 when found with no people, then +16) is past 96. `RandomValue` N: a 1/N chance when ready (the map's `Lcg`).
+    After firing, 2 turns of re-arming with its counters cleared (a timed trigger repeats every `TriggerCount` + 2
+    turns); `NumOccurences` below 0 fires once; `StartInactive` never fires, a script's included. A trigger that is
+    another's target never fires on its own (it is not on the map until created). The driving tribe takes the
+    player-owned gifts. Of the 29 triggers on no object only 2 are walk-ins (level 9, type 0; level 18, type 2); the
+    others need praying people and fire only through a script.
+  - Type 0 means "units pray" or "a unit walks in" by `PrayTime` (0: presence), not by the object it stands on
+    ("proximity" in the editor). Ours still reads every type 0 on a totem as prayer (`totem.rs`, `PrayTime` at least
+    1) ([todo/triggers.md](../todo/triggers.md)).
 - **Level 5's winged death totem**: trigger #98, type 5, on cell (83, 65) (the start cell, marker 11), `PrayTime` 10,
   `CreatePlayerOwned` 1, targets effect 91 (statue to angel of death, same cell) and effect 88 (teleport, cell
   (106, 116)). A countdown of about 15 min must not reach 0 before the shaman prays there; the timer is not in the
