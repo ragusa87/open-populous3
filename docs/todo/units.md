@@ -78,14 +78,9 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   member after 80 turns idle; no door queue for types 13-16; a computer hut evicts its crew after each launch.
 
 ## Pathfinding
-- [ ] Steep ground (pop3-rev-analysis.md "Walkable slope"): the original tests quarter-cells (256 units), not cell
-  edges: a quarter is unwalkable when the corner-height spread of its triangle exceeds `WALK_ALT_DIFF2` (384).
-  Routes avoid unwalkable quarters, a step into one is refused, and a person standing on one slides down (blown
-  slide, no friction) until it settles on a walkable quarter. Replace ours (`MAX_CLIMB` 300 per edge). The tutorial
-  ridge (edges 400-500) may be under 384 per triangle in places, or slid down: re-check that walk once ported.
-  The original caches this as a bitmap rebuilt locally the turn the ground changes (the changed square, or a
-  cell whose blocking objects change, radius 1); computing it from the heights on demand, as `is_cliff` does
-  today, gives the same answer without a rebuild step - only a cached port needs that rebuild.
+- [ ] Steep ground (units.md "Pathfinding", pop3-rev-analysis.md "Walkable slope"): re-check the tutorial's Blast
+  lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
+  shaman walks straight down it (pop3-rev-analysis.md "Range").
 - [ ] Replanning: every walker replans on any terrain write; replan only when the change touches its route
   (`DirtyRect`) once there are many units. Group moves could share a flow field.
 - [ ] Walk animation rate could follow the slope speed (slower steps uphill).

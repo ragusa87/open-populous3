@@ -499,7 +499,7 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
 - Example: pushed up at 98 it rises 3 ticks to about 200 above where it left, and lands 8 ticks (0.67 s) later.
 
 ## Shaman on screen (client, `units/`)
-- `SimClock` runs `GameMap::tick` at a fixed 10 Hz; positions glide between the last two ticks (moves over a cell in one tick, teleport or reincarnation, are not glided).
+- `SimClock` runs `GameMap::tick` at a fixed 12 Hz (`time::TICKS_PER_SECOND`, the original's turns); positions glide between the last two ticks (moves over a cell in one tick, teleport or reincarnation, are not glided).
 - Each unit is a `Grounded` sprite quad (1 px = 1/88 cell: standing ~0.39 cell, half a site stone; feet at the
   anchor) turned to face the camera, drawn by `units::sprite_material` (`unit_sprite.wesl`): each kind's frames are
   one atlas of colour indices shared by all the tribes (`units::palette`: an index stands for a pixel's colours in
