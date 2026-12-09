@@ -80,11 +80,8 @@ const MAX_CATCH_UP: u32 = 4;
 #[derive(Resource, Default)]
 pub struct SimClock {
     acc: f32,
-    /// Unit ids, positions and heights off the ground (`Motion::height`) before the last ticks run, to glide
-    /// between them.
-    prev_ids: Vec<UnitId>,
-    prev: Vec<(u16, u16)>,
-    prev_heights: Vec<Option<i32>>,
+    /// Where each unit was before the last ticks run, to glide between them; sorted by id like `GameMap::units`.
+    before: Vec<Before>,
     /// Ticks the last step ran (the game speed then), kept while paused: the drawn moment trails the map by
     /// one step (`SimNow::drawn`).
     step: u32,
@@ -137,38 +134,53 @@ impl SimClock {
         (self.acc / TICK_SECS).clamp(0.0, 1.0)
     }
 
-    /// Drawn position of `units[i]` in cells: between its previous and current tick position.
-    pub fn cell_pos(&self, i: usize, unit: &Unit) -> Vec2 {
-        let prev = self.prev.get(i).copied().filter(|_| self.same(i, unit)).unwrap_or((unit.x, unit.z));
+    /// Notes where every unit of `map` is, before ticks run.
+    fn remember(&mut self, map: &game_core::map::GameMap) {
+        self.before = map.units.iter().map(|u| Before { id: u.id, at: (u.x, u.z), height: u.motion.height.or_else(|| held_height(map, u)) }).collect();
+    }
+
+    /// Where `unit` was before the last ticks; None for a unit new since.
+    fn before(&self, unit: &Unit) -> Option<&Before> {
+        self.before.binary_search_by_key(&unit.id, |b| b.id).ok().map(|k| &self.before[k])
+    }
+
+    /// Drawn position of `unit` in cells: between its previous and current tick position.
+    pub fn cell_pos(&self, unit: &Unit) -> Vec2 {
+        let prev = self.before(unit).map_or((unit.x, unit.z), |b| b.at);
         glide(prev, (unit.x, unit.z), self.alpha())
     }
 
-    /// `units[i]` was there before the last ticks (not shifted by a unit gone from the map).
-    fn same(&self, i: usize, unit: &Unit) -> bool {
-        self.prev_ids.get(i) == Some(&unit.id)
-    }
-
-    /// Drawn height above the ground of `units[i]`, grabbed by an Angel of Death, in render units: its captor's
+    /// Drawn height above the ground of `unit`, grabbed by an Angel of Death, in render units: its captor's
     /// flight height glided like the captor's own body (`carried`).
-    pub fn held_lift(&self, i: usize, unit: &Unit, map: &game_core::map::GameMap, height_scale: f32) -> Option<f32> {
+    pub fn held_lift(&self, unit: &Unit, map: &game_core::map::GameMap, height_scale: f32) -> Option<f32> {
         let now = held_height(map, unit)?;
         let ground = map.terrain.height_at(unit.x as u32, unit.z as u32, WORLD_UNITS_PER_CELL);
-        let prev = self.prev_heights.get(i).copied().flatten().filter(|_| self.same(i, unit)).unwrap_or(now);
+        let prev = self.before(unit).and_then(|b| b.height).unwrap_or(now);
         Some(drawn_lift(Some(prev), Some(now), ground, self.alpha(), height_scale))
     }
 
-    /// Drawn height above the ground of `units[i]` in cells (see `drawn_lift`).
-    pub fn lift(&self, i: usize, unit: &Unit, terrain: &game_core::terrain::Heightmap, height_scale: f32) -> f32 {
+    /// Drawn height above the ground of `unit` in cells (see `drawn_lift`).
+    pub fn lift(&self, unit: &Unit, terrain: &game_core::terrain::Heightmap, height_scale: f32) -> f32 {
         let ground = terrain.height_at(unit.x as u32, unit.z as u32, WORLD_UNITS_PER_CELL);
-        let jumped = !self.same(i, unit) || self.prev.get(i).is_some_and(|&p| jumped(p, (unit.x, unit.z)));
-        let prev = if jumped { unit.motion.height } else { self.prev_heights.get(i).copied().flatten() };
+        let prev = match self.before(unit) {
+            Some(b) if !jumped(b.at, (unit.x, unit.z)) => b.height,
+            _ => unit.motion.height,
+        };
         drawn_lift(prev, unit.motion.height, ground, self.alpha(), height_scale)
     }
 }
 
+/// A unit before the last ticks: its id, position and height off the ground (`Motion::height`, or its captor's).
+#[derive(Clone, Copy, Debug)]
+struct Before {
+    id: UnitId,
+    at: (u16, u16),
+    height: Option<i32>,
+}
+
 /// Where the player's shaman is drawn, in cells.
 pub fn player_shaman_cell(map: &game_core::map::GameMap, clock: &SimClock) -> Option<Vec2> {
-    map.units.iter().enumerate().find(|(_, u)| u.owner == PLAYER).map(|(i, u)| clock.cell_pos(i, u))
+    map.units.iter().enumerate().find(|(_, u)| u.owner == PLAYER).map(|(_, u)| clock.cell_pos(u))
 }
 
 /// Moved more than a cell along an axis in one tick (teleport, reincarnation): drawn there at once.
@@ -644,9 +656,7 @@ pub(crate) fn run_ticks(
     let (mut levelled, mut ran) = (Vec::new(), 0);
     if due > 0 {
         let map = &mut map.bypass_change_detection().0;
-        clock.prev_ids = map.units.iter().map(|u| u.id).collect();
-        clock.prev = map.units.iter().map(|u| (u.x, u.z)).collect();
-        clock.prev_heights = map.units.iter().map(|u| u.motion.height.or_else(|| held_height(map, u))).collect();
+        clock.remember(map);
         glide.prev = Some(map.terrain.clone());
         while ran < due {
             let now = map.now;
@@ -884,7 +894,7 @@ fn animate_views(
     let facing_camera = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
     for (view, mut ground, mut t, _) in &mut views {
         let Some(u) = units.get(view.0) else { continue };
-        let at = clock.cell_pos(view.0, u);
+        let at = clock.cell_pos(u);
         ground.at = perched(&map.0, &heights, u).or_else(|| riding(&map.0, u, at, clock.alpha(), params.0.height_scale)).map_or(at, |p| p.0);
         t.rotation = facing_camera;
     }
@@ -1009,11 +1019,11 @@ fn pull_to_eye(
         let perch = u.and_then(|u| perched(&map.0, &heights, u)).map(|p| Vec3::Y * p.1 * sizes.get(ObjectGroup::Buildings));
         // Aboard: at the deck of a hull drawn at the buildings' scale, from a view drawn at the units' (its
         // children's offsets are scaled with it).
-        let riding = u.and_then(|u| riding(&map.0, u, clock.cell_pos(unit.0, u), clock.alpha(), params.0.height_scale)).map(|p| Vec3::Y * p.1 * sizes.get(ObjectGroup::Buildings));
+        let riding = u.and_then(|u| riding(&map.0, u, clock.cell_pos(u), clock.alpha(), params.0.height_scale)).map(|p| Vec3::Y * p.1 * sizes.get(ObjectGroup::Buildings));
         // Grabbed by an Angel of Death: hanging from its mouth as drawn (`angel_of_death::Mouth`), else at its
         // glided flight height.
         let mouth = u.and_then(|u| held_by(u)).and_then(|by| mouths.iter().find(|(m, _)| m.of == by)).map(|(m, root)| root.transform_point(m.at) - Vec3::Y * HANG * sizes.get(ObjectGroup::Units) - feet);
-        let carried = mouth.or_else(|| u.and_then(|u| clock.held_lift(unit.0, u, &map.0, params.0.height_scale)).map(|h| Vec3::Y * h * sizes.get(ObjectGroup::Scenery)));
+        let carried = mouth.or_else(|| u.and_then(|u| clock.held_lift(u, &map.0, params.0.height_scale)).map(|h| Vec3::Y * h * sizes.get(ObjectGroup::Scenery)));
         let up = perch.or(riding).or(carried);
         // Aboard, not pulled at all: its hull's near side hides it as it should (seen inside, not in front).
         let pull = if perch.is_some() { PERCH_PULL } else if riding.is_some() { 0.0 } else { PULL_TO_EYE };
@@ -1030,7 +1040,7 @@ fn pull_to_eye(
         let in_sea = u.is_some_and(|u| game_core::unit::is_sea(&map.0.terrain, u.cell()));
         let sink = u.map_or(0.0, |u| drawn_sink(&u.action, in_sea, clock.alpha(), params.0.height_scale)) * in_view;
         let under = u.is_some_and(|u| submerged(&u.action, in_sea, sink));
-        let lift = u.map_or(0.0, |u| clock.lift(unit.0, u, &map.0.terrain, params.0.height_scale) + surface(u) * in_view) - sink;
+        let lift = u.map_or(0.0, |u| clock.lift(u, &map.0.terrain, params.0.height_scale) + surface(u) * in_view) - sink;
         let bounce = u.map_or(0.0, |u| victory_bounce(*now, bounce_start(&map.0, u.owner), u.id.raw()));
         let shown = in_unit_view(perch.or(riding).or(carried), sizes.get(ObjectGroup::Units));
         let local = view.rotation.inverse() * (offset + shown) + Vec3::Y * (lift + bounce) * scale;
@@ -1119,10 +1129,9 @@ mod tests {
         map.unit_mut(angel).unwrap().angel = Some(Angel { flight: Flight { height: ground + 1000, ..Flight::default() }, ..Angel::new(0, duration) });
         let victim = map.spawn(TribeId::Blue, UnitKind::Brave, at).id;
         let clock = SimClock::default();
-        let i = map.units.iter().position(|u| u.id == victim).unwrap();
-        assert_eq!(clock.held_lift(i, &map.units[i], &map, 0.5), None, "not grabbed yet");
+        assert_eq!(clock.held_lift(map.unit(victim).unwrap(), &map, 0.5), None, "not grabbed yet");
         map.unit_mut(victim).unwrap().action = Action::Grabbed { by: angel };
-        assert_eq!(clock.held_lift(i, &map.units[i], &map, 0.5), Some(500.0));
+        assert_eq!(clock.held_lift(map.unit(victim).unwrap(), &map, 0.5), Some(500.0));
     }
 
     #[test]
@@ -1174,11 +1183,18 @@ mod tests {
     }
 
     #[test]
-    fn no_glide_from_a_unit_gone_from_the_map() {
-        let unit = |id, x| Unit::new(game_core::id::Id::from_raw(id), TribeId::Blue, UnitKind::Brave, (x, 0));
-        let clock = SimClock { prev_ids: vec![game_core::id::Id::from_raw(1), game_core::id::Id::from_raw(2)], prev: vec![(0, 0), (512, 0)], acc: TICK_SECS / 2.0, ..default() };
-        assert_eq!(clock.cell_pos(1, &unit(2, 768)), Vec2::new(1.25, 0.0), "glides");
-        assert_eq!(clock.cell_pos(0, &unit(2, 768)), Vec2::new(1.5, 0.0), "unit 1 left: unit 2 moved to index 0");
+    fn each_unit_glides_from_its_own_spot_whoever_left_the_map() {
+        let mut map = game_core::map::GameMap::sandbox_units();
+        map.units.clear();
+        let first = map.spawn(TribeId::Blue, UnitKind::Brave, (0, 0)).id;
+        let second = map.spawn(TribeId::Blue, UnitKind::Brave, (512, 0)).id;
+        let mut clock = SimClock { acc: TICK_SECS / 2.0, ..default() };
+        clock.remember(&map);
+        map.units.retain(|u| u.id != first);
+        map.unit_mut(second).unwrap().x = 768;
+        let late = map.spawn(TribeId::Blue, UnitKind::Brave, (2048, 0)).id;
+        assert_eq!(clock.cell_pos(map.unit(second).unwrap()), Vec2::new(1.25, 0.0), "from its own spot, not the gone unit's");
+        assert_eq!(clock.cell_pos(map.unit(late).unwrap()), Vec2::new(4.0, 0.0), "new: drawn where it is");
     }
 
     #[test]

@@ -136,7 +136,7 @@ fn spawn_puffs(
         if !down {
             continue;
         }
-        let at = clock.cell_pos(i, &map.0.units[i]);
+        let at = clock.cell_pos(&map.0.units[i]);
         let puff = (Puff { born: map.0.now }, Grounded { at, half: 0.0 }, Transform::default(), Visibility::Hidden);
         if let Some(first) = assets.cloud.first() {
             commands.spawn(puff).with_child((Cloud, Mesh3d(first.mesh.clone()), MeshMaterial3d(first.material.clone()), Transform::default()));

@@ -1,6 +1,6 @@
 # Unit views keyed by id
 
-**Status (2026-12-09):** planned, nothing done. Next: step 1 (the glide by id).
+**Status (2026-12-09):** step 1 done (the glide by id). Next: step 2 (hover by id).
 
 Scratch (AGENTS.md "Plans"). Task: docs/todo/tick.md "World views" (units, building views and the unit glide still
 keyed by index). Background: architecture.md "Client: world visuals" (views keyed by stable id, `views::plan`).
@@ -9,8 +9,6 @@ keyed by index). Background: architecture.md "Client: world visuals" (views keye
 - `units::respawn_views` and `shadow::respawn_shadows` despawn and rebuild every unit view and shadow whenever
   `CurrentMap` changes (any levelled cell) or the unit count changes (a death shifts every index). Each view carries
   its list position: `UnitView(usize)`, `UnitSprite(usize)`, `HealthFill { unit: usize }`, `UnitShadow(usize)`.
-- `SimClock` keeps `prev_ids`/`prev`/`prev_heights` by position; `cell_pos`, `lift` and `held_lift` take the index and
-  check `prev_ids[i] == unit.id` to avoid gliding from another unit's spot.
 - `hover::HoverTarget::Unit(usize)` is a position too: read by `selection.rs` (aim point, attack/patrol clicks),
   `spy.rs`, `hover.rs` (outline sprite lookup) and the health bar's hover check.
 - `buildings::BuildingView(usize)`, read by `burning_buildings.rs` and `sites.rs`, same pattern.
@@ -18,7 +16,7 @@ keyed by index). Background: architecture.md "Client: world visuals" (views keye
   zip with another id-sorted list is possible.
 
 ## Steps (one commit each, `cargo test --workspace` green)
-1. **Glide by id.** `SimClock` keeps one id-sorted `Vec<(UnitId, (u16, u16), Option<i32>)>`; `cell_pos(&Unit)`,
+1. [x] **Glide by id.** `SimClock` keeps one id-sorted `Vec<(UnitId, (u16, u16), Option<i32>)>`; `cell_pos(&Unit)`,
    `lift(&Unit, ..)`, `held_lift(&Unit, ..)` look the unit up by id (no index argument, no `same`). Callers in
    `units/mod.rs`, `shadow.rs`, `dust.rs`, `player_shaman_cell` lose their index. Tests: a unit removed before
    another still glides from its own previous spot; a new unit is drawn where it is.

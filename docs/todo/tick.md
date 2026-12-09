@@ -44,5 +44,5 @@ that does it; add what you leave undone.
 ## World views
 - [ ] (architecture.md "Client: world visuals") the landing dust (`units::dust`) as a `WorldView` once touchdowns
   are kept in game-core (a unit's landing tick), so a rejoining client draws it too; the sinking totem's smoke
-  once totems have ids; units, building views and the unit glide (`SimClock::prev_ids`) still keyed by index
+  once totems have ids; units and building views still keyed by index
   (plan: [unit-views-by-id](../plans/unit-views-by-id.md)).

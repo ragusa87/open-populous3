@@ -113,7 +113,7 @@ fn follow_units(
     for (shadow, mut ground, children) in &mut shadows {
         let unit = map.0.units.get(shadow.0);
         if let Some(u) = unit {
-            ground.at = clock.cell_pos(shadow.0, u);
+            ground.at = clock.cell_pos(u);
         }
         let shown = unit.is_some_and(casts_shadow);
         for &child in children {
