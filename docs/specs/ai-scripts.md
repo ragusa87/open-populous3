@@ -683,7 +683,9 @@ confirmed as task 24").
 ### People, buildings and orders
 - `TRAIN_PEOPLE_NOW n model` sends `n` braves to train, e.g. `5 INT_RELIGIOUS`.
 - `PRAY_AT_HEAD n marker`: `n` followers pray at the stone head on the marker until it fires. The level needs a
-  head, a trigger linked to the effect, and a marker on the same spot.
+  head, a trigger linked to the effect, and a marker on the same spot. Ours (`GameMap::ai_pray_at_head`): the `n`
+  of the tribe's people nearest the head that may pray there and are not already praying at it; at a shaman-only
+  head that is the shaman [guess].
 - `PREACH_AT_MARKER m` sends one preacher. `CONVERT_AT_MARKER m` sends the shaman to convert wildmen.
   `SEND_ALL_PEOPLE_TO_MARKER m` sends everyone, shaman included. **Not implemented**: all three fall through
   `ScriptEnv::do_call`'s catch-all no-op ([todo/ai.md](../todo/ai.md)) - the native engine never issues the
@@ -735,7 +737,8 @@ confirmed as task 24").
   gift. Ours: `GameMap::head_triggers_left`; `REMOVE_HEAD_AT_POS` not yet.
 - `TRIGGER_LEVEL_WON` and `TRIGGER_LEVEL_LOST` end the level.
 - Timer:
-  - `SET_TIMER_GOING seconds` shows a countdown at the top right, starting one second short.
+  - `SET_TIMER_GOING seconds` shows a countdown at the top right, starting one second short. Ours: the client's
+    `script_timer.rs` draws `GameMap::script_timer_left` as `m:ss` (900 s shows 14:59).
   - `HAS_TIMER_REACHED_ZERO $v` and `REMOVE_TIMER`.
 - Messages:
   - The tags are icons in a column just right of the side panel, stacking upwards from the bottom of the screen

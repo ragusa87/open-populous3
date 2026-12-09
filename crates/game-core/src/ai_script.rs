@@ -649,6 +649,12 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "PRAY_AT_HEAD" => {
+                if let [Arg::Field(n), Arg::Field(marker)] = call.args[..] {
+                    self.map.ai_pray_at_head(self.owner, field_i32(n).max(0) as usize, field_i32(marker));
+                }
+                None
+            }
             "GET_HEAD_TRIGGER_COUNT" => {
                 if let [Arg::Field(x), Arg::Field(z), ..] = call.args[..] {
                     Some(self.map.head_triggers_left(script_point(x, z)))

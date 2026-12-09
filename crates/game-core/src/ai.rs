@@ -378,8 +378,7 @@ impl GameMap {
         }
     }
 
-    /// `SET_TIMER_GOING seconds`: not "one second short" of the UI quirk the wiki describes (not drawn
-    /// at all yet, docs/todo/ai.md) — just the plain end tick.
+    /// `SET_TIMER_GOING seconds`: the plain end tick; the screen shows it one second short (`script_timer_left`).
     pub(crate) fn ai_set_timer(&mut self, owner: TribeId, seconds: i32) {
         if let Some(i) = self.ai_index(owner) {
             self.ai[i].timer_end = Some(self.now + crate::time::Ticks::secs(seconds.max(0) as u32));
@@ -390,6 +389,12 @@ impl GameMap {
         if let Some(i) = self.ai_index(owner) {
             self.ai[i].timer_end = None;
         }
+    }
+
+    /// The turns left on a script's countdown (`SET_TIMER_GOING`), 0 once reached; the soonest of any tribe's, None
+    /// with none going. What the screen shows (ai-scripts.md "Level events").
+    pub fn script_timer_left(&self) -> Option<u32> {
+        self.ai.iter().filter_map(|ai| ai.timer_end).map(|end| end.since(self.now).max(0) as u32).min()
     }
 
     /// `HAS_TIMER_REACHED_ZERO`: 1 once `ai_set_timer`'s end tick has passed, 0 with no timer going.

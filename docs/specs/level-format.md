@@ -159,8 +159,12 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
     1) ([todo/triggers.md](../todo/triggers.md)).
 - **Level 5's winged death totem**: trigger #98, type 5, on cell (83, 65) (the start cell, marker 11), `PrayTime` 10,
   `CreatePlayerOwned` 1, targets effect 91 (statue to angel of death, same cell) and effect 88 (teleport, cell
-  (106, 116)). A countdown of about 15 min must not reach 0 before the shaman prays there; the timer is not in the
-  level things but probably in red's script cpscr058 (`SET_TIMER_GOING`, `HAS_TIMER_REACHED_ZERO`), not decoded yet.
+  (106, 116)). The countdown is red's script, cpscr058 (decoded with `pop3-ai-script`'s `ai_script_info`): a state
+  counter steps once every 64 turns past turn 30, then `SET_TIMER_GOING 900` (15 min); once `HAS_TIMER_REACHED_ZERO`
+  (and red has free command entries) it sends 1 person to pray at the head on marker 11 (`PRAY_AT_HEAD 1 11`) and
+  turns its spell defence on at (166, 134). When the head has no triggers left (`GET_HEAD_TRIGGER_COUNT` 0: blue got
+  there first) it removes the timer, turns user input and auto messages off and plays a flyby. What effect 91 does
+  when given is not in the docs.
 - **General (6), model 9** ("building add-on"): all zero. Always within about 2 cells of a medium or large hut of
   the same owner (91 of 91).
 - **Effect (7)**: rest zero, except:

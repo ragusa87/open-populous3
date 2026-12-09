@@ -54,6 +54,22 @@ impl GameMap {
         self.units.iter().filter(|u| u.owner == player && u.is_alive() && units.contains(&u.id) && may(u)).map(|u| Command::OrderUnit { player, unit: u.id, order: Order::Worship { at } }).collect()
     }
 
+    /// `PRAY_AT_HEAD n marker` (ai-scripts.md "People, buildings and orders"): `n` of `owner`'s people nearest the
+    /// head on the marker's cell, among those allowed to pray there and not already praying at it, go pray. At a
+    /// shaman-only head that is the shaman alone [guess: "followers" in the docs, but no one else could fill it].
+    pub(crate) fn ai_pray_at_head(&mut self, owner: TribeId, n: usize, marker: i32) {
+        let Some(at) = self.marker_pos(marker).map(|(x, z)| (x + 256, z + 256)) else { return };
+        let Some(totem) = self.totem_at(at) else { return };
+        let t = &self.totems[totem];
+        let (centre, praying) = ((t.x, t.z), WorshipAt::Totem { id: t.id });
+        let mut people: Vec<&crate::unit::Unit> = self.units.iter().filter(|u| u.owner == owner && u.is_alive() && u.action != Action::Worshipping { at: praying }).collect();
+        people.sort_by_key(|u| (crate::map::torus_dist2((u.x, u.z), centre), u.id));
+        let ids: Vec<UnitId> = people.iter().map(|u| u.id).collect();
+        for c in self.totem_orders(owner, &ids, totem).into_iter().take(n) {
+            self.apply(&c);
+        }
+    }
+
     /// Unit `i` takes `Order::Worship`: at a vault the living shaman walks to its door, at a totem a
     /// unit allowed to pray there walks to a free spot around it, to pray there.
     pub(crate) fn go_worship(&mut self, i: usize, at: WorshipAt) {
@@ -309,6 +325,23 @@ mod tests {
         let volcano = |p: usize| map.tribe_state[p].spells.slot(SpellKind::Volcano).unwrap().availability;
         assert_eq!((volcano(0), volcano(1)), (Availability::Provided { shots: 1 }, Availability::Known));
         assert_eq!((map.tribe_state[0].mana.reservoir.held, map.tribe_state[1].mana.reservoir.held), (Mana::ZERO, Mana(500)), "through the reservoir");
+    }
+
+    #[test]
+    fn pray_at_head_sends_the_nearest_people_allowed_there() {
+        let mut map = GameMap::sandbox_worship();
+        let pole = map.totems.iter().position(|t| !t.shaman_only).unwrap();
+        let cell = |t: &crate::totem::Totem| ((t.x / 512) as u8, (t.z / 512) as u8);
+        let mut markers = [(0u8, 0u8); pop3_format::header::MARKERS];
+        markers[11] = cell(&map.totems[pole]);
+        markers[12] = cell(map.totems.iter().find(|t| t.shaman_only).unwrap());
+        map.markers = Some(markers);
+        map.ai_pray_at_head(TribeId::Blue, 2, 11);
+        let going = |m: &GameMap| m.units.iter().filter(|u| u.owner == TribeId::Blue && matches!(u.action, Action::Walking { .. } | Action::Worshipping { .. })).count();
+        assert_eq!(going(&map), 2);
+        map.ai_pray_at_head(TribeId::Blue, 1, 12);
+        assert!(matches!(map.shaman_of(TribeId::Blue).unwrap().action, Action::Walking { .. } | Action::Worshipping { .. }), "a shaman-only head: the shaman");
+        map.ai_pray_at_head(TribeId::Blue, 1, 99);
     }
 
     fn sandbox() -> (GameMap, usize, UnitId) {
