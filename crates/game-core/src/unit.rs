@@ -1990,6 +1990,11 @@ impl Unit {
         }
     }
 
+    /// Its progress over `STUCK_WINDOW` is counted from now: standing still until then is not being stuck.
+    pub fn restart_stuck_watch(&mut self) {
+        self.stuck_watch = None;
+    }
+
     /// Stops where it stands, still attacking (a thrower in reach).
     pub fn hold(&mut self) {
         if let Action::Attacking { target, .. } = self.action {

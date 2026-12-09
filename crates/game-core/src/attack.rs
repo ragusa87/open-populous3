@@ -61,10 +61,17 @@ impl GameMap {
     }
 
     /// Every attacker follows its target; one whose target is gone, dead or no longer an enemy stops. A thrower in
-    /// reach stops and throws when reloaded.
+    /// reach stops and throws when reloaded. While the target is in the air or tumbling the attacker's stuck watch
+    /// (`unit::STUCK_WINDOW`) starts afresh `[ours]`: it may be sliding where no route leads for a while (a steep
+    /// quarter, past Armageddon's rim), which is no reason to give the attacker up as stranded.
     pub(crate) fn tend_attacks(&mut self) {
         for i in 0..self.units.len() {
             let Action::Attacking { target, .. } = self.units[i].action else { continue };
+            if let Target::Unit(t) = target
+                && self.unit(t).is_some_and(|t| t.thrown())
+            {
+                self.units[i].restart_stuck_watch();
+            }
             let u = &self.units[i];
             if u.kind.stats().throws && let Some(goal) = self.attack_goal(u, target) {
                 let reach = self.bolt_reach_of(u);
@@ -125,6 +132,22 @@ mod tests {
         assert!(matches!(map.unit(a).unwrap().action, Action::Challenge { .. }));
         let moved = map.unit(t).map(|u| crate::map::torus_dist2(start, (u.x, u.z))).unwrap();
         assert!(moved > 2 * 512 * 512, "it had walked off");
+    }
+
+    #[test]
+    fn chasing_a_target_tumbling_out_of_reach_never_strands_the_attacker() {
+        let (mut map, a, t) = duel(UnitKind::Warrior, UnitKind::Brave);
+        attack(&mut map, a, t);
+        let cell = map.unit(t).unwrap().cell();
+        map.no_access.insert(cell);
+        map.refresh_blockers();
+        for _ in 0..2 * crate::unit::STUCK_WINDOW.get() {
+            if let Some(u) = map.unit_mut(t) {
+                u.action = Action::Tumbling;
+            }
+            map.tick();
+            assert!(!matches!(map.unit(a).unwrap().action, Action::Stranded { .. }), "waiting for it to land");
+        }
     }
 
     #[test]
