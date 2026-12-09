@@ -37,8 +37,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Idle-unit work-site search (pop3-rev-analysis.md "Flattening jobs, levelling and plans"): not AI-only; the
   human tribe's idle braves join within 16 cells, a computer tribe's within 48 (ours: check the radius,
   [huts-and-training.md rule 8](../specs/huts-and-training.md#rules)).
-- [ ] Race in `work_on`: `fetch_wood` before `flatten_step` can starve a crowded site's last flatten point (seen at
-  16 workers on 8 points) ([buildings.md "Done"](../specs/buildings.md#done-game_corework)).
 - [ ] Wood claimed across sites: two sites' braves can head for the same piece; braves of another task may take
   wood a site counts on. Refine the dispatch (nearest brave per piece, gatherers vs builders).
 - [ ] A brave stands idle 8-15 turns while the plan has no building yet, as the original (ours only hammers once it

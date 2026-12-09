@@ -311,10 +311,13 @@ per point being the game's rule (to check). Hammering itself is the original's (
 pose"): anim 11, swung once every 16-31 turns with its sound (`art::hammer_turn`); the original also has a brave
 stand idle 8-15 turns while the plan has no building yet (ours only hammers once it has).
 
-Known race [ours]: `work_on` tries `fetch_wood` before `flatten_step` whenever the site still wants wood, so on a
-site crowded with workers the brave standing on the very last flatten point, freshly done with its own task, can
-lose it to a wood errand every time it goes free, and nothing finishes that point. Seen live with 16 workers on a
-training hut's 8 points, never with 5; `MAX_AUTO_WORKERS` (huts-and-training.md rule 8) only makes it rarer.
+Crowded sites [ours], resolved: on a site crowded with workers, the last flatten point could wait a long time
+(seen live with 16 workers on a training hut's points, never with 5). First blamed on `work_on` trying `fetch_wood`
+before `flatten_step`; the real cause was the claim rule: a brave walking to a point claimed it, but could not stand
+on it while another brave was there, and the brave on it kept deferring to that claim and hammered instead, walkers
+taking turns. A walker's claim now counts only when it is nearer the point than the brave asking (ties by id), so the
+brave already there jumps (`flatten_step`; test `a_crowded_site_finishes_its_last_flatten_point`: 130 turns
+instead of 326).
 
 The original's pace (pop3-rev-analysis.md "Building construction and wear" [exe]) is NOT a per-worker timer: the
 building's 0-4 visual stage follows a wood-stock counter against a per-type total cost (300/900/1100/800/200/500/1100

@@ -363,7 +363,8 @@ impl GameMap {
     }
 
     /// Brave `i` jumps on the nearest height point of plan `b` still off its level or never jumped on that no other
-    /// brave is on or going to, walking there first; with none left the plan is flat.
+    /// brave is on or going to from nearer, walking there first; with none left the plan is flat. A farther walker's
+    /// claim does not count: on a crowded site it may never reach a point another brave stands on.
     fn flatten_step(&mut self, i: usize, b: usize) -> Option<DirtyRect> {
         let building = self.buildings[b].clone();
         let site = building.id;
@@ -384,7 +385,7 @@ impl GameMap {
                 u.id != id
                     && match u.action {
                         Action::Flattening { at, .. } => at == p,
-                        Action::Walking { to } => to == world(p),
+                        Action::Walking { to } => to == world(p) && (torus_dist2((u.x, u.z), to), u.id) < (torus_dist2(me, to), id),
                         _ => false,
                     }
             })
@@ -841,6 +842,23 @@ mod tests {
             let u = map.units.iter().find(|u| u.id == id).unwrap();
             assert_eq!((u.x, u.z), far, "brave {} never reached the order's target, stuck inside {:?}", id.raw(), u.inside);
         }
+    }
+
+    #[test]
+    fn a_crowded_site_finishes_its_last_flatten_point() {
+        let mut map = sandbox();
+        for k in 0..16u16 {
+            map.spawn(TribeId::Blue, UnitKind::Brave, (corner(20, 6).0 + 120 * (k % 8), corner(20, 6).1 + 300 * (k / 8)));
+        }
+        let units: Vec<UnitId> = map.units.iter().filter(|u| u.kind == UnitKind::Brave && u.campfire().is_none()).map(|u| u.id).collect();
+        let site = place(&mut map, BuildingKind::WarriorTraining, corner(24, 0), &units);
+        let points = map.buildings[site].ground_points();
+        for (k, &(x, z)) in points.iter().enumerate() {
+            map.terrain.set(x, z, 64 + 30 * (k as u16 % 4));
+        }
+        assert!(map.workers(map.buildings[site].id).count() >= 16);
+        let flat = run_until(&mut map, 3000, |m| m.buildings[site].flat).expect("flattened");
+        assert!(flat < 200, "a brave standing on the last point jumps it, not one walking there from further: {flat}");
     }
 
     #[test]
