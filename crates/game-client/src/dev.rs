@@ -308,6 +308,12 @@ pub fn arson_demo(map: &mut game_core::map::GameMap, what: &str, ticks: u32) -> 
 
 /// `VOLCANO=x,z` (cells): the player's Volcano effect there, then `ticks` run at once (with `GAME_SPEED=0`: its
 /// rumble/rise/destruction/lava/fireball phases over the run). False when `at` does not parse.
+/// Whether a demo's bulk `GameMap::run` wrote the ground: its dirty rects are dropped, so the terrain mesh must be
+/// rebuilt whole or it stays on the pre-demo heights once the effect stops shaping it.
+fn ground_changed(revision: u32, terrain: &game_core::terrain::Heightmap) -> bool {
+    terrain.revision() != revision
+}
+
 pub fn volcano_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bool {
     let Some((x, z)) = at.split_once(',').and_then(|(x, z)| Some((x.trim().parse::<f32>().ok()?, z.trim().parse::<f32>().ok()?))) else { return false };
     let at = world_units(Vec2::new(x, z));
@@ -729,6 +735,7 @@ fn screenshot(
         rig.open_globe(true);
     }
     if *frame == 1 {
+        let revision = map.0.terrain.revision();
         if let Some(i) = std::env::var("TAB").ok().and_then(|t| tab_index(&t)) {
             tab.0 = i;
         }
@@ -876,6 +883,7 @@ fn screenshot(
             let ticks = std::env::var("BUILD_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
             dirty.0 |= build_demo(&mut map.0, &plan, ticks);
         }
+        dirty.0 |= ground_changed(revision, &map.0.terrain);
     }
     if *frame < shot {
         ShotCamera::parse(|k| std::env::var(k).ok()).apply(&mut rig);
@@ -1128,6 +1136,15 @@ mod tests {
         assert_eq!(map.totems[n].rising.map(|r| r.depth), Some(600 - 30));
         assert!(!rise_demo(&mut map, "totem:999", 0));
         assert!(!rise_demo(&mut map, "head", 0));
+    }
+
+    #[test]
+    fn a_volcano_run_past_its_shaping_asks_for_a_terrain_rebuild() {
+        let mut map = game_core::map::GameMap::sandbox_walk();
+        let revision = map.terrain.revision();
+        assert!(!ground_changed(revision, &map.terrain));
+        volcano_demo(&mut map, "10,10", game_core::volcano::SHAPING_TURNS + 10);
+        assert!(ground_changed(revision, &map.terrain));
     }
 
     #[test]

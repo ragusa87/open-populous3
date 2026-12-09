@@ -148,12 +148,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   near ground still rising or falling.
 - [ ] Earthquake lava flows (pop3-rev-analysis.md "Earthquake lava flows"): 0, 1 or 2, each a 50 % roll at an
   all-land end cell of the fissure's long edge, growing 24 turns (not 192), then the 16-turn fade.
-- [ ] Bug, client only: a dev var that runs many ticks at once (`VOLCANO_TICKS=139` or more, `just shot`) can leave
-  the terrain mesh (`world.rs` `rebuild_terrain`) frozen on its pre-cast state while `LavaView` (reading
-  `CurrentMap` live) shows the risen ground. The simulation is right; `just video` from a live start is fine. Only
-  via the bulk `map.run(N)` path with a static `FOCUS`, consistently around `volcano::SHAPING_TURNS`, not caused by
-  the lava or fireballs, persists to `SHOT_FRAME` 200. Suspects: `TerrainDirty`/`TerrainPatches` dirty tracking
-  (`TerrainPatches` is never written) or `dev.rs`'s catch-up vs the per-frame `SimClock` catch-up.
 
 ## Swamp
 - [ ] End a swamp once 5 or more of its 3 × 3 cells are open sea (shores are fine) or lava-heated, checked every 4
