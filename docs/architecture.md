@@ -161,8 +161,11 @@ Rules for a world visual:
   `sync_views::<V>` spawns a view when a model appears, updates it every frame, and despawns it once its id is
   gone (or the game changed, `SimClock::game`: ids restart on a new map). Views are keyed by id, never by list
   index. Each view type has its own plugin, so adding or removing a kind of visual is one line in `main.rs`. First
-  view: `chimney::ChimneyView` (a busy hut's smoke); `sparkles::SparkleView` draws the effects reshaping the ground. Older visuals still index their models by position (units,
-  building views, totems): they move over as their models get ids or are removed.
+  view: `chimney::ChimneyView` (a busy hut's smoke); `sparkles::SparkleView` draws the effects reshaping the ground. Units, their shadows and
+  building views are keyed by id too without being `WorldView`s (their drawing is spread over several systems):
+  `views::despawn_gone` spawns and despawns them as units come and go (`units::sync_unit_views`), and a building's
+  view is rebuilt only when its own look changes (`buildings::redraw`). Totems still index their models by position:
+  they move over once totems get ids.
 
 For later, spell effects: each will be a game-core `Effect` with its id, each kind drawn by its own view
 (`VolcanoView`, `SwarmView`...) through the same trait and `sync_views`. Timing rules stay in game-core, read by

@@ -298,6 +298,7 @@ struct BuildingExtras<'w> {
     chimneys: ResMut<'w, crate::chimney::Chimneys>,
     flame_frames: ResMut<'w, FlameFrames>,
     ripple: Res<'w, RippleAssets>,
+    clock: Res<'w, crate::units::SimClock>,
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -306,18 +307,28 @@ fn respawn_buildings(
     map: Res<CurrentMap>,
     levels: Res<LevelList>,
     objects: Res<OriginalObjects>,
-    existing: Query<Entity, Or<(With<BuildingView>, With<BuildingLabel>, With<SiteMark>)>>,
+    existing: Query<(Entity, Option<&BuildingView>, Option<&SiteMark>, Option<&BuildingLabel>), Or<(With<BuildingView>, With<BuildingLabel>, With<SiteMark>)>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut kit_skin: Local<Option<Handle<StandardMaterial>>>,
     mut kit: Local<KitMeshes>,
-    mut drawn: Local<Vec<Building>>,
+    mut drawn: Local<(Vec<Building>, u32)>,
     mut extras: BuildingExtras,
     now: Res<SimNow>,
     mut exploded: MessageWriter<BuildingExploded>,
 ) {
-    if !map.is_changed() && same_look(&drawn, &map.0.buildings) {
+    // A new game: ids start again, nothing drawn carries over.
+    let (drawn, game) = &mut *drawn;
+    if *game != extras.clock.game {
+        *game = extras.clock.game;
+        drawn.clear();
+        extras.heights.0.clear();
+        extras.chimneys.0.clear();
+        existing.iter().for_each(|(e, ..)| commands.entity(e).despawn());
+    }
+    let (gone, fresh) = redraw(drawn, &map.0.buildings);
+    if gone.is_empty() && fresh.is_empty() {
         return;
     }
     // A building just marked `Shattering` (this tick, not last): its view still exists below, so the
@@ -328,12 +339,18 @@ fn respawn_buildings(
         }
     }
     drawn.clone_from(&map.0.buildings);
-    extras.heights.0.clear();
-    extras.chimneys.0.clear();
-    for e in &existing {
-        commands.entity(e).despawn();
+    let views: Vec<Entity> = existing.iter().filter(|(_, v, ..)| v.is_some_and(|v| gone.contains(&v.0))).map(|(e, ..)| e).collect();
+    for (e, view, mark, label) in &existing {
+        let of = view.map(|v| v.0).or(mark.map(|m| m.0));
+        if of.is_some_and(|id| gone.contains(&id)) || label.is_some_and(|l| views.contains(&l.0)) {
+            commands.entity(e).despawn();
+        }
     }
-    if map.0.buildings.is_empty() {
+    for id in &gone {
+        extras.heights.0.remove(id);
+        extras.chimneys.0.remove(id);
+    }
+    if fresh.is_empty() {
         return;
     }
     let theme = map.0.theme.unwrap_or(DEFAULT_THEME);
@@ -344,7 +361,7 @@ fn respawn_buildings(
     let cell = WORLD_UNITS_PER_CELL as f32;
     let posable_vaults = bank.is_some() && crate::vault::Frames::from_bank(&objects).is_some();
     let slab = (meshes.add(Cuboid::from_size(crate::vault::SLAB)), mats.add(StandardMaterial { base_color: SLAB_STONE, perceptual_roughness: 0.95, ..default() }));
-    for b in &map.0.buildings {
+    for b in fresh.iter().map(|&i| &map.0.buildings[i]) {
         let Building { kind, owner, facing, .. } = *b;
         let stage = b.stage();
         if stage == Stage::Blueprint {
@@ -593,17 +610,29 @@ fn place_labels(
     }
 }
 
-/// Whether the views of `drawn` still show `now`: a vault's phase does not count (`vault` poses it),
+/// Whether a view of `drawn` still shows `now`: a vault's phase does not count (`vault` poses it),
 /// nor the people inside (`chimney` smokes), nor a blow shaking it (only whether), nor its wear and repair
 /// delay, nor a training unit's mana, nor a hut's breeding or growing progress (no view of its own yet), nor
 /// its fire (`burning_buildings`'s own companion fire view follows that on its own).
-pub fn same_look(drawn: &[Building], now: &[Building]) -> bool {
+pub fn same_look(drawn: &Building, now: &Building) -> bool {
     let collapse = |c: Collapse| match c {
         Collapse::Shattering => c,
         Collapse::Sinking { left } => Collapse::Sinking { left: Countdown::new(left.total()) },
     };
     let look = |b: &Building| Building { vault: None, inside: 0, production: None, shaking: (b.shaking > 0) as u16, wear: 0, repair_delay: None, burning: None, ignited_by: None, collapse: b.collapse.map(collapse), breed: 0, grow: 0, ..b.clone() };
-    drawn.len() == now.len() && drawn.iter().zip(now).all(|(a, b)| look(a) == look(b))
+    look(drawn) == look(now)
+}
+
+/// What the building views need redone, from the buildings `drawn` to those of `now` (both sorted by id, as
+/// `GameMap::buildings`): the ids whose view goes (gone, or changed look), and the indices into `now` of the
+/// buildings to draw anew (new, or changed look). The others keep their views.
+pub fn redraw(drawn: &[Building], now: &[Building]) -> (Vec<BuildingId>, Vec<usize>) {
+    fn by_id(list: &[Building], id: BuildingId) -> Option<&Building> {
+        list.binary_search_by_key(&id, |b| b.id).ok().map(|k| &list[k])
+    }
+    let gone = drawn.iter().filter(|d| !by_id(now, d.id).is_some_and(|b| same_look(d, b))).map(|d| d.id).collect();
+    let fresh = (0..now.len()).filter(|&i| !by_id(drawn, now[i].id).is_some_and(|d| same_look(d, &now[i]))).collect();
+    (gone, fresh)
 }
 
 #[cfg(test)]
@@ -617,8 +646,8 @@ mod tests {
         burning.ignite(TribeId::Blue);
         let mut later = burning.clone();
         later.burn();
-        assert!(same_look(&[burning.clone()], &[later]), "its own companion fire view follows this instead");
-        assert!(same_look(&[hut], &[burning]), "starting to burn does not change the building's own look either");
+        assert!(same_look(&burning, &later), "its own companion fire view follows this instead");
+        assert!(same_look(&hut, &burning), "starting to burn does not change the building's own look either");
     }
 
     #[test]
@@ -627,15 +656,30 @@ mod tests {
         let mut later = hut.clone();
         let Some(Collapse::Sinking { left }) = &mut later.collapse else { unreachable!() };
         left.tick();
-        assert!(same_look(std::slice::from_ref(&hut), &[later]));
-        assert!(!same_look(&[Building { collapse: None, ..hut.clone() }], &[hut]), "starting to sink does rebuild");
+        assert!(same_look(&hut, &later));
+        assert!(!same_look(&Building { collapse: None, ..hut.clone() }, &hut), "starting to sink does rebuild");
     }
 
     #[test]
     fn breeding_and_growing_progress_does_not_rebuild_the_views() {
         let hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0);
         let later = Building { breed: 40, grow: 900, ..hut.clone() };
-        assert!(same_look(&[hut], &[later]));
+        assert!(same_look(&hut, &later));
+    }
+
+    #[test]
+    fn only_the_buildings_gone_new_or_changed_are_redrawn() {
+        let map = game_core::map::GameMap::sandbox_buildings();
+        let drawn = map.buildings.clone();
+        assert_eq!(redraw(&drawn, &map.buildings), (vec![], vec![]), "nothing changed");
+        let mut now = drawn.clone();
+        let gone = now.remove(1).id;
+        now[2].owner = game_core::tribes::Owner::Tribe(TribeId::Red);
+        let changed = now[2].id;
+        let (despawn, spawn) = redraw(&drawn, &now);
+        assert_eq!(despawn, vec![gone, changed]);
+        assert_eq!(spawn, vec![2]);
+        assert_eq!(redraw(&[], &now).1.len(), now.len(), "a first draw: all of them");
     }
 
     #[test]
@@ -676,17 +720,17 @@ mod tests {
         let vault = Building::new(BuildingKind::Vault, Owner::Wild, 0, 0, 0);
         let mut praying = vault.clone();
         praying.vault.as_mut().unwrap().phase = game_core::vault::VaultPhase::Praying { progress: 40 };
-        assert!(same_look(std::slice::from_ref(&vault), &[praying]));
+        assert!(same_look(&vault, &praying));
         let hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0);
-        assert!(same_look(std::slice::from_ref(&hut), &[Building { inside: 2, ..hut.clone() }]), "people going in");
+        assert!(same_look(&hut, &Building { inside: 2, ..hut.clone() }), "people going in");
         let training = Building { production: Some(game_core::production::Production { stored: 109, cost: 3500, short: false }), ..hut.clone() };
-        assert!(same_look(std::slice::from_ref(&hut), &[training]), "mana stored");
+        assert!(same_look(&hut, &training), "mana stored");
         let hit = Building { shaking: 40, wear: 3, ..hut.clone() };
-        assert!(same_look(std::slice::from_ref(&hit), &[Building { shaking: 39, wear: 2, ..hut.clone() }]), "a shake running on");
-        assert!(!same_look(std::slice::from_ref(&hut), &[hit]), "starting to shake");
+        assert!(same_look(&hit, &Building { shaking: 39, wear: 2, ..hut.clone() }), "a shake running on");
+        assert!(!same_look(&hut, &hit), "starting to shake");
         let hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0);
-        assert!(!same_look(std::slice::from_ref(&vault), &[hut]));
-        assert!(!same_look(std::slice::from_ref(&vault), &[]));
+        assert!(!same_look(&vault, &hut));
+        assert_eq!(redraw(std::slice::from_ref(&vault), &[]).0, vec![vault.id], "gone");
     }
 
     #[test]

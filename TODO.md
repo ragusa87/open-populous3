@@ -16,7 +16,7 @@ and buildings).
 - [Combat](docs/todo/combat.md): sermon timing from `constant.dat`, the
   no-shove option, firebolt gaps (line of fire, vehicles, the shaman's half life), hit/death anims, CC0 fight poses.
 - [The tick](docs/todo/tick.md): the order model's slots and patrol leftovers, formation guesses, burning-building
-  edge cases, fire sound and stats, world views keyed by id.
+  edge cases, fire sound and stats, the landing dust and totem smoke as world views.
 - [Units](docs/todo/units.md): settling/wildmen/spies leftovers, physics (air spin, ground
   slide), vehicle extras, replanning on route changes only, building selection, unidentified anims, CC0 clips.
 - [Spells](docs/todo/spells.md): every spell as a shot (homing, shield deflection), Lightning's struck status,

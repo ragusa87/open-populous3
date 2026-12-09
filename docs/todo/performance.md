@@ -5,7 +5,7 @@ Priority tier: 5 (see [TODO.md](../../TODO.md)). Tick/remove an item in the comm
 undone.
 
 - [ ] Unit sprites, per-instance UVs: frames already share atlases and materials per kind and tribe; left: one shared
-  quad with a per-instance UV attribute (a custom instanced `Material`) instead of `animate_views`/`respawn_views`
+  quad with a per-instance UV attribute (a custom instanced `Material`) instead of `animate_views`/`sync_unit_views`
   swapping `Mesh3d`/`MeshMaterial3d` handles every frame. Judged risky for a gain not yet measurable
   (performance.md "Unit sprites: shared atlases"); needs a steadier capture than `just profile`'s video path first.
 - [ ] Find the image prepared again every frame (`prepare_assets<GpuImage>` about 3 ms, its extract 1.6 ms): the UI
@@ -15,7 +15,7 @@ undone.
   ~3 ms share).
 - [ ] Unit views carry 7 marker slots and a health bar each, hidden most of the time: spawn markers when shown.
 - [ ] Whole-world respawn on terrain changes: a levelled cell marks `CurrentMap` changed and trees (e.g.
-  `nature.rs` on `map.is_changed()`, re-reading their original meshes), sites, buildings and totems despawn and rebuild. Re-ground them on `world::TerrainPatches` instead, rebuild only on a real change of
+  `nature.rs` on `map.is_changed()`, re-reading their original meshes), reincarnation sites and totems despawn and rebuild. Re-ground them on `world::TerrainPatches` instead, rebuild only on a real change of
   their list.
 - [ ] Startup leftovers: the threads preparing unit sprites slow each other (one tribe ~0.3 s alone, ~2 s together);
   options: recolour tribes in the shader everywhere, a palette swap, or cache the result. Other loaders (markers,
