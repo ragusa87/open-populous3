@@ -259,6 +259,33 @@ fn default_allies() -> [u8; TRIBES] {
 
 /// The distinct owners among the level's shaman things, sorted, as tribes (a shaman thing's owner is
 /// never the neutral wildman sentinel, so every one resolves).
+/// The tribes a level plays with, from its header's byte 88 (`LevelHeader::tribes`, pop3-rev-analysis.md "Level
+/// header tribes, level 54 and level names"): `count` makes tribes 0..count-1 active, from blue with no gaps. Out of
+/// range (0 or more than `TRIBES`): all of them [ours].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InPlay(u8);
+
+impl InPlay {
+    pub fn from_header(count: u8) -> Self {
+        InPlay(if (1..=TRIBES as u8).contains(&count) { count } else { TRIBES as u8 })
+    }
+
+    /// Whether a level thing of `owner` is kept at load: neutral, or a tribe in play.
+    pub fn keeps(self, owner: u8) -> bool {
+        owner as usize >= TRIBES || owner < self.0
+    }
+
+    /// The header's AI script slots with only the opponents' kept (tribes 1..count-1): the others are never loaded.
+    pub fn scripts(self, ai_scripts: [u8; TRIBES]) -> [u8; TRIBES] {
+        std::array::from_fn(|i| if i >= 1 && i < self.0 as usize { ai_scripts[i] } else { 0 })
+    }
+
+    /// `level` without the things of tribes not in play.
+    pub fn level(self, level: &Level) -> Level {
+        Level { things: level.things.iter().filter(|t| self.keeps(t.owner)).cloned().collect(), ..level.clone() }
+    }
+}
+
 fn tribes_from_level(level: &Level) -> Vec<Tribe> {
     let mut ids: Vec<TribeId> = level.things.iter().filter(|t| t.is_shaman()).filter_map(|t| TribeId::from_u8(t.owner)).collect();
     ids.sort_unstable();
@@ -269,6 +296,16 @@ fn tribes_from_level(level: &Level) -> Vec<Tribe> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn header_byte_88_keeps_tribes_from_blue_with_no_gaps_and_only_their_opponents_scripts() {
+        let two = InPlay::from_header(2);
+        assert!(two.keeps(0) && two.keeps(1) && !two.keeps(2) && !two.keeps(3));
+        assert!(two.keeps(255), "neutral things stay");
+        assert_eq!(two.scripts([7, 10, 4, 5]), [0, 10, 0, 0], "level 1: yellow's stub never loaded, nor the player's");
+        assert_eq!(InPlay::from_header(0), InPlay::from_header(4));
+        assert_eq!(InPlay::from_header(9).scripts([1, 2, 3, 4]), [0, 2, 3, 4]);
+    }
 
     const BLUE: TribeId = TribeId::Blue;
     const RED: TribeId = TribeId::Red;

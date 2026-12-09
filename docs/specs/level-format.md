@@ -240,13 +240,14 @@ there, it is not a separate thing in the file).
   17-31 for buildings, bit 0 and 5-15 for vehicles. So:
   - vehicles 0xffe1 = none, 0xffe7 = both boats, 0xffeb = boat + airship 1, 0xffff = all;
   - levels with boat or airship huts allow the matching vehicles.
-- **Tribes in play** (byte 88, e.g. 2 for a 1v1): not decoded yet. Which owner slots it selects, and which tribes
-  the original instantiates from it, is open ([todo/tribes.md](../todo/tribes.md)). Ours ignores it: the roster
-  (`game_core::tribes::Tribes`, outcome.md "Tribes and alliances") and the sites (`site::sites_from_level`) take
-  every owner with a placed shaman thing. Level 1 (`levl2001`) reads 2, yet its AI script bytes (blue, red, yellow,
-  green) are `[0, 10, 4, 5]`, three non-zero (yellow's 004 is a stub), and it places shamans for blue (`#35`, owner 0)
-  and red (`#38`, owner 1, at (2304, 7424)). Red having no reincarnation site there is not this gap: its script
-  cpscr010 opens with `SET_REINCARNATION OFF` (ai-scripts.md "Worked example: level 1's opening flyby").
+- **Tribes in play** (byte 88, e.g. 2 for a 1v1; pop3-rev-analysis.md "Level header tribes, level 54 and level
+  names"): `N` makes tribes 0..N-1 active, from blue with no gaps; only the opponents' scripts (tribes 1..N-1) are
+  loaded and every thing owned by a tribe >= N is left out at load, neutral things kept. Ours: `tribes::InPlay`,
+  applied in `GameMap::load_original` before anything is built from the level (so the roster, sites, people and
+  buildings all follow it) and to the scripts it loads; a value of 0 or more than 4 keeps all tribes [ours]. Level 1
+  (`levl2001`) reads 2: its script bytes (blue, red, yellow, green) are `[0, 10, 4, 5]`, yellow's 004 a stub now never
+  loaded. Red having no reincarnation site there is not this rule: its script cpscr010 opens with
+  `SET_REINCARNATION OFF` (ai-scripts.md "Worked example: level 1's opening flyby").
   A tribe is computer-controlled when its AI script byte is non-zero (`Tribes::with_ai_scripts`).
 - **Allies**: own bit set by default. Level 14 `[1, e, e, e]` = red, yellow and green allied against blue. Level
   19 `[5, 2, 5, 8]` = blue and yellow. Multiplayer levels: all 0.
@@ -309,7 +310,7 @@ LandBlocks, LandOrients, start info and access info can be zero (the editor does
 
 Used by the game: masks (spell and build books), tribes' AI scripts and allies (`Tribes`), the fog and omni flags,
 the markers (`GameMap::markers`), the bank (trees only, objects.md "Banks"), discoveries and triggers (totems,
-vaults, `TRIGGER_THING`). Not yet: byte 88, flags 0x10/0x20, `NoAccessSquares`, the walk-in triggers
+vaults, `TRIGGER_THING`). Not yet: flags 0x10/0x20, `NoAccessSquares`, the walk-in triggers
 ([todo/level-data.md](../todo/level-data.md), [todo/triggers.md](../todo/triggers.md),
 [todo/tribes.md](../todo/tribes.md)). The start camera
 (612, 614) frames a new map (`GameMap::start_camera`): set in levels 3, 5 and 79, the angle alone in level 21, 0 in the others.

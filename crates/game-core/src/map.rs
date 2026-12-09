@@ -459,8 +459,9 @@ impl GameMap {
 
     /// Load `levlXXXX.dat`, picking the name from the sibling `.hdr` if present.
     pub fn load_original(dat: &Path) -> Result<Self, pop3_format::LevelError> {
-        let level = Level::load(dat)?;
         let header = LevelHeader::load(dat.with_extension("hdr")).ok();
+        let in_play = crate::tribes::InPlay::from_header(header.as_ref().map_or(0, |h| h.tribes));
+        let level = in_play.level(&Level::load(dat)?);
         let name = header
             .as_ref()
             .map(|h| h.name.clone())
@@ -489,7 +490,7 @@ impl GameMap {
         let object_bank = header.as_ref().map_or(0, |h| h.object_bank);
         let shaman_omni = header.as_ref().is_some_and(|h| h.flags.has(pop3_format::header::LevelFlags::SHAMAN_OMNI));
         let tribes = header.as_ref().map_or(map.tribes.clone(), |h| map.tribes.clone().with_allies(h.allies));
-        let tribe_scripts = header.as_ref().map_or(Vec::new(), |h| crate::ai_script::load_tribe_scripts(dat, h.ai_scripts));
+        let tribe_scripts = header.as_ref().map_or(Vec::new(), |h| crate::ai_script::load_tribe_scripts(dat, in_play.scripts(h.ai_scripts)));
         let ai = tribe_scripts.iter().map(|ts| crate::ai::NativeAi::new(ts.owner)).collect();
         let tutorial = is_tutorial_level(dat);
         let no_access = level.no_access.clone();
