@@ -178,8 +178,16 @@ fn load_models(levels: Res<LevelList>, objects: Res<OriginalObjects>, assets: Re
     tracked.0.extend(models.load(&assets).iter().map(|h| h.clone().untyped()));
 }
 
-/// One view per tree of a newly loaded map: the original tree object when allowed, else the
-/// open-source model.
+/// What the tree views are drawn from, besides the map's theme and object bank: each tree's place, variant and turn
+/// (its size is `grow_trees`'s).
+pub fn tree_layout(map: &game_core::map::GameMap) -> Vec<(u16, u16, u8, u16)> {
+    map.trees.iter().map(|t| (t.x, t.z, t.variant, t.angle)).collect()
+}
+
+type TreesDrawn = (u32, bool, Option<u8>, u8, Vec<(u16, u16, u8, u16)>);
+
+/// One view per tree, drawn again only when the trees' layout changes (`tree_layout`, a new map): the original
+/// tree object when allowed, else the open-source model.
 #[allow(clippy::too_many_arguments)]
 fn respawn_trees(
     mut commands: Commands,
@@ -192,8 +200,14 @@ fn respawn_trees(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
+    clock: Res<crate::units::SimClock>,
+    mut drawn: Local<Option<TreesDrawn>>,
 ) {
     if !map.is_changed() {
+        return;
+    }
+    let key = (clock.game, levels.original, map.0.theme, map.0.object_bank, tree_layout(&map.0));
+    if !crate::views::layout_changed(&mut drawn, key) {
         return;
     }
     for e in &existing {
@@ -291,6 +305,19 @@ mod tests {
         assert!(!h.clicked, "left and came back");
         h.update(None, 13.0, true);
         assert!(!h.clicked, "a right click on no tree");
+    }
+
+    #[test]
+    fn levelling_the_ground_or_growing_keeps_the_tree_layout() {
+        let mut map = game_core::map::GameMap::sandbox_walk();
+        map.trees.push(game_core::tree::Tree::new((40, 40), 1, 2));
+        let before = tree_layout(&map);
+        let (x, z) = (40, 40);
+        map.terrain.set(x, z, map.terrain.get(x, z) + 50);
+        map.trees[0].size = 0;
+        assert_eq!(tree_layout(&map), before);
+        map.trees.push(game_core::tree::Tree::new((41, 40), 0, 3));
+        assert_ne!(tree_layout(&map), before, "a tree added");
     }
 
     #[test]

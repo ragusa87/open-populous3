@@ -6,7 +6,7 @@
 //! - the stone head nods at all times (`nod_angle`), its head split from its pedestal (`split_head`).
 //!
 //! Any totem raises rock dust while it rises or sinks (`ground_dust`). The generated stand-ins do the same with
-//! blocks. Redrawn when the map changes.
+//! blocks. Redrawn when the totems' layout changes (`totem_layout`), not on every terrain change.
 
 use crate::ground_dust::{schedule, DustBursts};
 use crate::game_frame::GameYaw;
@@ -213,6 +213,15 @@ fn original_material(levels: &LevelList, theme: u8, images: &mut Assets<Image>, 
     }))
 }
 
+/// What the totem views are drawn from, besides the map's theme: each totem's id, kind and place (its rise, turn,
+/// nod and sink are `animate_totems`'s).
+pub fn totem_layout(map: &game_core::map::GameMap) -> Vec<(game_core::totem::TotemId, TotemKind, u16, u16)> {
+    map.totems.iter().map(|t| (t.id, t.kind, t.x, t.z)).collect()
+}
+
+type TotemsDrawn = (u32, bool, Option<u8>, Vec<(game_core::totem::TotemId, TotemKind, u16, u16)>);
+
+/// One view per totem, drawn again only when the totems' layout changes (`totem_layout`, a new map).
 #[allow(clippy::too_many_arguments)]
 fn respawn_totems(
     mut commands: Commands,
@@ -224,8 +233,14 @@ fn respawn_totems(
     mut images: ResMut<Assets<Image>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut flame_frames: ResMut<FlameFrames>,
+    clock: Res<SimClock>,
+    mut drawn: Local<Option<TotemsDrawn>>,
 ) {
     if !map.is_changed() {
+        return;
+    }
+    let key = (clock.game, levels.original, map.0.theme, totem_layout(&map.0));
+    if !crate::views::layout_changed(&mut drawn, key) {
         return;
     }
     for e in &existing {
@@ -381,6 +396,19 @@ fn schedule_dust(map: Res<CurrentMap>, mut views: Query<(&TotemView, &mut TotemD
 mod tests {
     use super::*;
     use pop3_format::Face;
+
+    #[test]
+    fn levelling_the_ground_keeps_the_totem_layout() {
+        let mut map = game_core::map::GameMap::sandbox_worship();
+        let before = totem_layout(&map);
+        assert!(!before.is_empty());
+        let (x, z) = ((map.totems[0].x / 512) as i32, (map.totems[0].z / 512) as i32);
+        map.terrain.set(x, z, map.terrain.get(x, z) + 50);
+        map.totems[0].given += 1;
+        assert_eq!(totem_layout(&map), before);
+        map.add_totem(Totem::new(TotemKind::StoneHead, (10, 10)));
+        assert_ne!(totem_layout(&map), before, "a totem added");
+    }
 
     #[test]
     fn every_totem_look_has_its_objects() {

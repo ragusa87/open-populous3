@@ -164,8 +164,9 @@ Rules for a world visual:
   view: `chimney::ChimneyView` (a busy hut's smoke); `sparkles::SparkleView` draws the effects reshaping the ground. Units, their shadows and
   building views are keyed by id too without being `WorldView`s (their drawing is spread over several systems):
   `views::despawn_gone` spawns and despawns them as units come and go (`units::sync_unit_views`), and a building's
-  view is rebuilt only when its own look changes (`buildings::redraw`). Totems still index their models by position:
-  they move over once totems get ids.
+  view is rebuilt only when its own look changes (`buildings::redraw`). Trees, reincarnation stones and totems are
+  still drawn as a whole, indexed by position, and redrawn only when their list's layout changes
+  (`views::layout_changed`), never for a ground change alone.
 
 For later, spell effects: each will be a game-core `Effect` with its id, each kind drawn by its own view
 (`VolcanoView`, `SwarmView`...) through the same trait and `sync_views`. Timing rules stay in game-core, read by

@@ -14,9 +14,6 @@ undone.
   real change, or move the planet curve to the vertex shader over a static grid (the mesh allocator's remaining
   ~3 ms share).
 - [ ] Unit views carry 7 marker slots and a health bar each, hidden most of the time: spawn markers when shown.
-- [ ] Whole-world respawn on terrain changes: a levelled cell marks `CurrentMap` changed and trees (e.g.
-  `nature.rs` on `map.is_changed()`, re-reading their original meshes), reincarnation sites and totems despawn and rebuild. Re-ground them on `world::TerrainPatches` instead, rebuild only on a real change of
-  their list.
 - [ ] Startup leftovers: the threads preparing unit sprites slow each other (one tribe ~0.3 s alone, ~2 s together);
   options: recolour tribes in the shader everywhere, a palette swap, or cache the result. Other loaders (markers,
   dust, wood, tooltip icons, cursor) and the map's own start work (terrain bake, tree meshes) could become boot jobs.

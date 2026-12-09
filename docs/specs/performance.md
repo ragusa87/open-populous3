@@ -85,11 +85,16 @@ Two unyielded main-thread stalls froze the loading screen near its end:
   `Visibility` uses `set_if_neq`; `units::pull_to_eye`'s per-child translation/scale the same. Exact equality is the
   right check (`Copy + PartialEq`): the inputs change only when something real does. Not re-measured.
 
+- Ground changes: when the simulation levels ground (land bridge, flatten, braves flattening a site, every few
+  ticks) `run_ticks` marks `CurrentMap` changed. Nothing is rebuilt for that alone: every view standing on the
+  ground is `Grounded` and set on the new ground every frame. Unit views and shadows come and go with their unit's
+  id, a building's view is rebuilt when its own look changes (`buildings::redraw`), and trees, reincarnation
+  stones and totems all at once when their list's layout changes (`views::layout_changed` on `nature::tree_layout`,
+  `sites::site_layout`, `totems::totem_layout`, with the theme and the game): a new map, a tree or totem added,
+  a site turned off.
+
 ## Known costly patterns (open)
 - The 129 x 129 terrain mesh is rebuilt on every camera move (`world::rebuild_terrain`).
-- When the simulation levels ground (land bridge, flatten, braves flattening a site, every few ticks) `run_ticks`
-  marks `CurrentMap` changed and trees (re-reading their original meshes), sites, buildings, unit views, shadows and
-  totems despawn and rebuild.
 - Every unit view carries 7 marker slots and a health bar, hidden most of the time.
 - The simulation matters only with many units: every walker replans A* on any terrain write (the
   "Replanning" item of [todo/units.md](../todo/units.md)).

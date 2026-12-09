@@ -79,6 +79,17 @@ pub fn despawn_gone(commands: &mut Commands, existing: impl Iterator<Item = (Ent
     sync.spawn
 }
 
+/// For views rebuilt as a whole (trees, reincarnation sites, totems): whether what they are drawn from, `key` (their
+/// list's layout, the theme, the game), differs from what they were last drawn from (`drawn`), remembered then. A
+/// terrain change alone leaves it as it is: `grounded` sets them on the new ground every frame.
+pub fn layout_changed<K: PartialEq>(drawn: &mut Option<K>, key: K) -> bool {
+    if drawn.as_ref() == Some(&key) {
+        return false;
+    }
+    *drawn = Some(key);
+    true
+}
+
 /// Spawns, updates and despawns the views of kind `V` to match the map's models.
 pub fn sync_views<V: WorldView>(mut commands: Commands, map: Res<CurrentMap>, now: Res<SimNow>, clock: Res<SimClock>, views: Query<(Entity, &ViewOf, &V)>, mut params: StaticSystemParam<V::Params>) {
     let models: Vec<&V::Model> = V::models(&map.0).collect();
@@ -120,6 +131,15 @@ mod tests {
         assert_eq!((s.keep, s.despawn), (vec![(0, 0)], vec![1]), "one view per model");
         let s = plan(&[of(4, 0)], 1, &[4]);
         assert_eq!((s.keep, s.despawn, s.spawn), (vec![], vec![0], vec![0]), "a new game: ids start again");
+    }
+
+    #[test]
+    fn a_layout_is_redrawn_only_when_it_changes() {
+        let mut drawn = None;
+        assert!(layout_changed(&mut drawn, vec![1, 2]), "a first draw");
+        assert!(!layout_changed(&mut drawn, vec![1, 2]));
+        assert!(layout_changed(&mut drawn, vec![1]));
+        assert_eq!(drawn, Some(vec![1]));
     }
 
     /// Draws the busy buildings, and counts its updates.

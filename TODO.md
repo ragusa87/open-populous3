@@ -64,7 +64,7 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 Nothing else waits on it and it pays off only once there is more to render and simulate at once.
 
 - [Performance](docs/todo/performance.md): unit sprite instancing, per-frame image prep, terrain rebuilt on camera
-  moves, marker slots, whole-world respawns, a release-build measurement.
+  moves, marker slots, a release-build measurement.
 
 ## Priority 6 — `--no-original` asset completeness (copyright safety)
 AGENTS.md's bar is that everything shippable works with `--no-original`; [assets.md](docs/specs/assets.md) has

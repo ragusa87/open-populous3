@@ -138,6 +138,15 @@ fn original_stone<'a>(levels: &LevelList, objects: &'a OriginalObjects, theme: u
     Some((stone, atlas_image(&atlas, &palette.palette)))
 }
 
+/// What the site stones are drawn from, besides the map's theme: each enabled site's tribe and place (its pillars'
+/// rise is `rise_site_pillars`'s).
+pub fn site_layout(map: &GameMap) -> Vec<(TribeId, u16, u16)> {
+    map.sites.iter().filter(|s| s.enabled).map(|s| (s.owner, s.x, s.z)).collect()
+}
+
+type SitesDrawn = (u32, bool, Option<u8>, Vec<(TribeId, u16, u16)>);
+
+/// The stones of every enabled site, drawn again only when the sites' layout changes (`site_layout`, a new map).
 #[allow(clippy::too_many_arguments)]
 fn respawn_markers(
     mut commands: Commands,
@@ -149,8 +158,14 @@ fn respawn_markers(
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    clock: Res<crate::units::SimClock>,
+    mut drawn: Local<Option<SitesDrawn>>,
 ) {
     if !map.is_changed() {
+        return;
+    }
+    let key = (clock.game, levels.original, map.0.theme, site_layout(&map.0));
+    if !crate::views::layout_changed(&mut drawn, key) {
         return;
     }
     for e in &existing {
@@ -230,6 +245,17 @@ mod tests {
         assert_eq!(player_site_cell(&map), Some(Vec2::new(64.5, 64.5)));
         map.sites.clear();
         assert_eq!(player_site_cell(&map), None, "no site: the camera stays");
+    }
+
+    #[test]
+    fn levelling_the_ground_keeps_the_site_layout() {
+        let mut map = GameMap::sandbox_walk();
+        let before = site_layout(&map);
+        assert!(!before.is_empty());
+        map.terrain.set(64, 64, map.terrain.get(64, 64) + 50);
+        assert_eq!(site_layout(&map), before);
+        map.sites[0].enabled = false;
+        assert_ne!(site_layout(&map), before, "a site turned off");
     }
 
     #[test]
