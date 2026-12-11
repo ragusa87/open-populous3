@@ -84,6 +84,9 @@ impl Plugin for PanelPlugin {
 }
 
 /// The original's panel when its sprites are there (`original_panel`), else ours.
+/// Our panel's minimap window, layout units: the original's 100 x 96.
+const MINIMAP: (f32, f32) = (super::minimap::WINDOW.0 as f32, super::minimap::WINDOW.1 as f32);
+
 fn spawn_panel(mut commands: Commands, mut icons: ResMut<crate::tooltip::IconImages>, mut images: ResMut<Assets<Image>>, mut look: ResMut<PanelLook>) {
     if icons.original() {
         *look = PanelLook::Original;
@@ -108,13 +111,21 @@ fn spawn_panel(mut commands: Commands, mut icons: ResMut<crate::tooltip::IconIma
             BorderColor::all(DARK_BROWN),
         ))
         .with_children(|panel| {
-            panel.spawn((
-                ShamanPreview,
-                crate::ui_button::button(),
-                Node { height: px(120), border: UiRect::all(px(2)), overflow: Overflow::clip(), ..default() },
-                BackgroundColor(Color::srgb(0.08, 0.16, 0.30)),
-                BorderColor::all(DARK_BROWN),
-            ));
+            // [ours] The minimap's round window (`minimap`, the same widget the original panel puts in its rock ring)
+            // beside the shaman's preview, both `MINIMAP` tall.
+            panel.spawn(Node { column_gap: px(6), height: px(MINIMAP.1), ..default() }).with_children(|row| {
+                row.spawn(Node { width: px(MINIMAP.0), height: px(MINIMAP.1), flex_shrink: 0.0, ..default() }).with_children(|window| {
+                    window.spawn(super::minimap::spawn(&mut images));
+                    window.spawn((super::minimap::MinimapWindow, super::minimap::full(), Interaction::default(), bevy::ui::RelativeCursorPosition::default()));
+                });
+                row.spawn((
+                    ShamanPreview,
+                    crate::ui_button::button(),
+                    Node { flex_grow: 1.0, border: UiRect::all(px(2)), overflow: Overflow::clip(), ..default() },
+                    BackgroundColor(Color::srgb(0.08, 0.16, 0.30)),
+                    BorderColor::all(DARK_BROWN),
+                ));
+            });
             panel.spawn((PopulationStrip, Node { column_gap: px(6), align_items: AlignItems::Center, height: px(18), ..default() }));
             panel.spawn((ManaStrip, Node { column_gap: px(6), align_items: AlignItems::Center, height: px(18), ..default() }));
             panel.spawn((DisguiseStrip, Node { column_gap: px(6), align_items: AlignItems::Center, height: px(18), display: Display::None, ..default() }));

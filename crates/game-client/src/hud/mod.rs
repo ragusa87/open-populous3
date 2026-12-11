@@ -6,6 +6,7 @@ mod disguise;
 pub mod frames;
 mod mana;
 pub mod minimap;
+pub mod minimap_marks;
 mod original_build;
 mod original_followers;
 mod original_followers_page;

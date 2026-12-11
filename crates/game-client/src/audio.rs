@@ -27,6 +27,8 @@ pub enum SoundCue {
     // The interface.
     /// A menu entry picked (`confirm`).
     Click,
+    /// The camera jumps: a click on the minimap (`bookmark_ret2`, sound.md "Sound id table").
+    CameraJump,
     /// A building plan placed, refused, turned (`bldgstmp`, `wrong`, `rotate`).
     PlanPlaced,
     PlanRefused,
@@ -190,6 +192,7 @@ impl SoundCue {
         let crowd = |n: u8, ids: [u8; 4]| ids[(n.clamp(1, 4) - 1) as usize];
         match self {
             SoundCue::Click => 0x6A,
+            SoundCue::CameraJump => 0xDE,
             SoundCue::PlanPlaced => 0x24,
             SoundCue::PlanRefused => 0x25,
             SoundCue::PlanTurned => 0x26,

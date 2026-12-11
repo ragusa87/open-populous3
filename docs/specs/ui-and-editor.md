@@ -63,8 +63,17 @@ when the widget's size changes.
   explored changes. A left click in the circle (radius min(w, h) / 2 - 2) brings the point under the pointer to
   the centre [ours: the original moves 2 x 0.83 cells per pixel and puts the pointer back]; held, the camera
   follows the pointer's moves. A right click in the circle opens the planet view, or closes it once open; while
-  the planet view is up or on its way a left click does nothing (`minimap::click`). The planet view is a separate
-  view ("Planet view" below).
+  the planet view is up or on its way a left click does nothing (`minimap::click`); a left click plays `0xDE`.
+  Outside the circle the image is see-through. On top, `minimap_marks` (pop3-rev-analysis.md "Minimap"), by the
+  original's base-image pixel (6/5 of a window unit): buildings 2 x 2 in their tribe's colour made darker
+  [guess: the original's second tribe shade is not read], people 2 x 2 in it, wildmen 1 (tan [ours: palette
+  0xBF not resolved]), the shaman a 5-pixel disc ringed near-black, the fights' swords (our planet view's,
+  `shapes::swords`) blinking 4 turns on, 4 off; nothing on cells the player has not explored under fog, nothing
+  for vehicles, trees, scenery or effects. At the centre a ring of radius w/16 + 2 in the player's colour and a
+  white needle (tip at r + 4, base on r, 0x50 of 2048 each side) pointing to the map's +z, turning with the map.
+  Ours leaves out the marks' 3-cell +z offset (a `[spec]` question: whether the base image has it too) and the
+  discoveries' 1-pixel dots. Redrawn every tick. Our own panel (`--no-original`) has the same window, 100 x 96,
+  left of a shorter shaman preview [ours]. The planet view is a separate view ("Planet view" below).
 - Behind the tabs, a closed tab's frame (740) fills the gaps their rounded tops and the last tab leave, under the
   backing (its see-through bottom rows hidden); palette colour 150 under the see-through edges between the minimap and
   the backing [ours].

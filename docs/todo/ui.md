@@ -51,13 +51,15 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   vehicles (ours: their crews; our selection holds people only).
 
 ## Minimap and planet view
-- [ ] Minimap marks (`hud/minimap.rs`, terrain only today; placement and sizes in pop3-rev-analysis.md "Minimap and
-  planet view"): persons 2 x 2 and buildings 2 x 2 in tribe colours, wildmen 1 px, the shaman a ringed disc,
-  blinking crossed swords (hfx 59) at each fight, nothing for vehicles, trees or effects; a player-colour circle and
-  a white north needle at the centre. Then units.md's spy note (real colour until the disguise settles).
-- [ ] Minimap input and look as the original: the click's measured 2 x 0.83 cells per pixel scale and pointer put
-  back (ours: the point under the pointer), its sound 0xDE; the original's per-pixel base image (ours: one colour per cell); a minimap window on our
-  own (`--no-original`) panel.
+- [ ] Minimap marks leftovers (ui-and-editor.md "Panel", pop3-rev-analysis.md "Minimap"): the tribes' second
+  shade for buildings and palette 0xBF for wildmen (ours: a darker tribe colour, a tan), the discoveries' 1-pixel
+  near-black dots, the swords as sprite 59 with an install, the shaman's smaller disc at lower detail; then
+  units.md's spy note (real colour until the disguise settles).
+- [ ] [spec] Minimap marks' 3-cell +z offset (pop3-rev-analysis.md "Minimap"): whether the base image's rows have
+  it too (ours: no offset).
+- [ ] Minimap input as the original: the click's measured 2 x 0.83 cells per pixel scale and the pointer put back
+  at the centre, repeating every frame once held 5 (ours: the point under the pointer, then a drag); the
+  original's per-pixel base image (ours: one colour per cell).
 - [ ] Planet view leftovers over the marks (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and planet
   view" "What the globe shows"): the slot-0 occupant's attack reach outlined round the player's towers' discs;
   another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
