@@ -20,13 +20,17 @@ pub mod shapes;
 pub const STARS_LAYER: usize = 5;
 /// The globe's own mesh.
 pub const GLOBE_LAYER: usize = 6;
+/// Gizmos (the debug overlay): the game camera's in the ground view only. Not layer 0, which the 2D overlay
+/// camera also sees: it drew every line again, flattened around the middle of the screen, over the globe too.
+pub const GIZMO_LAYER: usize = 7;
 
-/// What the game camera sees: the 3D world in the ground view, only the globe and the stars in the planet view.
+/// What the game camera sees: the 3D world and its gizmos in the ground view, only the globe and the stars in the
+/// planet view.
 pub fn camera_layers(planet_view: bool) -> RenderLayers {
     if planet_view {
         RenderLayers::from_layers(&[GLOBE_LAYER, STARS_LAYER])
     } else {
-        RenderLayers::default()
+        RenderLayers::from_layers(&[0, GIZMO_LAYER])
     }
 }
 
@@ -62,5 +66,8 @@ mod tests {
         assert!(!camera_layers(true).intersects(&RenderLayers::default()), "the 3D things go");
         assert!(camera_layers(false).intersects(&RenderLayers::default()));
         assert!(!camera_layers(false).intersects(&RenderLayers::layer(STARS_LAYER)), "stars only up there");
+        assert!(camera_layers(false).intersects(&RenderLayers::layer(GIZMO_LAYER)), "the debug overlay in the ground view");
+        assert!(!camera_layers(true).intersects(&RenderLayers::layer(GIZMO_LAYER)), "not over the globe");
+        assert!(!RenderLayers::default().intersects(&RenderLayers::layer(GIZMO_LAYER)), "nor seen by the 2D overlay camera");
     }
 }

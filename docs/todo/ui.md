@@ -75,11 +75,6 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
 - [ ] Original keymap (shortcuts.md, dev mode off): F1, S (level status), groups 1-6 (Shift / Alt), camera points
   Z/X/C/V (Shift stores), `\` follow, Shift+Enter, `L` commandee; Stop and CastSelf have dev keys only. Space's
   last two meanings (level status once won or lost, camera to the pending combat alert) wait for those features.
-- [ ] Debug overlay (`F4`, `debug_overlay.rs`): reported "invisible overlay across the globe", cause not found. An
-  audit of `draw()` itself found nothing (every unit-to-cell conversion and `torus_delta_cells` use checks out);
-  next suspects: `grounded::ground_point()`, `CurrentMap`/map-loading staleness, a `rig.focus`/`CurveParamsRes`
-  mesh-to-cell scale mismatch. Fix before adding the patrol-points visualization (Units, "Order model"), which
-  reuses `draw()`'s helpers.
 
 ## World editor
 ui-and-editor.md "World editor".

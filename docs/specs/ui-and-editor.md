@@ -306,6 +306,10 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   `Disc::to_map` (`globe_mesh::cell_under`).
 - While the globe is shown the game camera sees only `GLOBE_LAYER` (6: the globe, its footprints) and `STARS_LAYER`
   (5); all the 3D world stays on layer 0 and disappears (`planet_view::camera_layers`), with no change to each view.
+  Gizmos (the debug overlay, `F4`) are on `GIZMO_LAYER` (7), which the game camera sees in the ground view only.
+  They were on layer 0 until 2026-12-11. The 2D overlay camera also sees that layer, so it drew every overlay line
+  again, flattened in render units around the middle of the screen, over the ground view and the globe alike (the
+  "invisible overlay across the globe" report).
 - `planet_view::marks::marks` lists the marks (pure, tested), `planet_view::draw` puts each on the overlay camera as
   an image node where its cell lands on the globe (`globe_mesh::screen_of`, following the morph; none past the
   rim), at the original's pixel size scaled from 480 lines, shrinking from R/sqrt(2) to half at the rim
