@@ -128,8 +128,8 @@ What huts and training huts do once built: [huts-and-training.md](huts-and-train
 ### Towers
 A drum tower holds one unit (going in: `game_core::enter`), which gets a longer reach from there and nothing else
 changes: a firewarrior throws `firebolt::TOWER_CELLS` (4) cells farther, reloading in `RELOAD_IN_TOWER` turns
-("Firewarrior fire" [exe]); the shaman casts a third farther (`cast_range::range`). Not done: a preacher in it
-converting enemies around the tower.
+("Firewarrior fire" [exe]); the shaman casts a third farther (`cast_range::range`); a preacher preaches over 5 x 5
+cells round its door instead of 3 x 3 (combat.md "Sermon").
 
 ## Construction
 Only these are built and taken apart by braves: villager hut (placed at size 1, it grows later), drum tower, the

@@ -12,6 +12,15 @@ use crate::tribes::TribeId;
 
 /// Sitting down to listen: the sit-down animation's 6 frames, one turn each ("Combat" [exe]: one turn per frame).
 pub const SIT_TICKS: Ticks = Ticks::new(6);
+/// Who may listen ("Sermon and wildmen timings" [exe]): never a wildman, preacher, shaman or angel.
+pub const LISTENERS: [UnitKind; 4] = [UnitKind::Brave, UnitKind::Warrior, UnitKind::Spy, UnitKind::Firewarrior];
+/// The side of the square (cells) a preacher in a drum tower preaches over, round the tower's door cell ("Sermon and
+/// wildmen timings" [exe]: 5 x 5 from inside a building, on its door cell; 3 x 3, its look square, otherwise).
+pub const TOWER_SQUARE: u8 = 5;
+/// How far from the preacher a convert walks off to (world units), and in how many directions ("Sermon and wildmen
+/// timings" [exe]: 1280, one of 64).
+pub const WALK_OFF: i32 = 1280;
+pub const WALK_OFF_DIRECTIONS: u32 = 64;
 
 /// `base` turns, give or take a sixteenth of them ("Preacher conversion" [exe]).
 pub fn jittered(base: u32, rng: &mut Lcg) -> Countdown {
@@ -19,13 +28,12 @@ pub fn jittered(base: u32, rng: &mut Lcg) -> Countdown {
     Countdown::new(Ticks::new(base - spread + rng.next_u32() % (2 * spread + 1)))
 }
 
-/// Whether `preacher` may preach to `target` ("Preacher conversion" [exe]; who is spared [game]): an enemy that fights,
-/// alive, on the ground in the open (never aboard a vehicle), not a preacher or a shaman (those it fights), never a
-/// wildman, not already listening to a sermon, and not taken by anything else already.
+/// Whether `preacher` may preach to `target` ("Preacher conversion", "Sermon and wildmen timings" [exe]; who is spared
+/// [game]): an enemy brave, warrior, spy or firewarrior (`LISTENERS`), alive, on the ground in the open (never aboard
+/// a vehicle or inside), not already listening to a sermon, and not taken by anything else already.
 pub fn may_preach(preacher: &Unit, target: &Unit) -> bool {
     preacher.kind == UnitKind::Preacher
-        && target.kind.stats().fights
-        && !matches!(target.kind, UnitKind::Preacher | UnitKind::Shaman)
+        && LISTENERS.contains(&target.kind)
         && preacher.owner != target.owner
         && target.is_alive()
         && target.in_the_open()
@@ -37,6 +45,14 @@ pub fn may_preach(preacher: &Unit, target: &Unit) -> bool {
 /// Whether `u` stands preaching.
 fn preaching(u: &Unit) -> bool {
     u.action == Action::Preaching
+}
+
+/// Where a convert walks off to: `WALK_OFF` from the preacher at `from`, in direction `k` of `WALK_OFF_DIRECTIONS`.
+pub fn walk_off_point(from: (u16, u16), k: u32) -> (u16, u16) {
+    use crate::angle::{cos, sin, ONE, TURN};
+    let a = k % WALK_OFF_DIRECTIONS * (TURN / WALK_OFF_DIRECTIONS);
+    let (dx, dz) = (cos(a) * WALK_OFF / ONE, sin(a) * WALK_OFF / ONE);
+    (from.0.wrapping_add(dx as u16), from.1.wrapping_add(dz as u16))
 }
 
 impl GameMap {
@@ -62,7 +78,8 @@ impl GameMap {
         let size = self.terrain.size() as i32;
         for i in 0..self.units.len() {
             let p = &self.units[i];
-            if p.kind != UnitKind::Preacher || !p.is_alive() || !p.in_the_open() {
+            let tower = p.inside.filter(|_| p.aboard.is_none() && self.in_tower(p)).map(|inside| inside.door);
+            if p.kind != UnitKind::Preacher || !p.is_alive() || (!p.in_the_open() && tower.is_none()) {
                 continue;
             }
             let ordered = match p.action {
@@ -82,7 +99,10 @@ impl GameMap {
             if !free || !p.kind.stats().look_every.fires(now, 0) {
                 continue;
             }
-            let cells: Vec<(i32, i32)> = crate::spotting::square(p.cell(), p.kind.stats().sight, size).collect();
+            let cells: Vec<(i32, i32)> = match tower {
+                Some(door) => crate::spotting::square((crate::unit::cell_of(door.0), crate::unit::cell_of(door.1)), TOWER_SQUARE, size).collect(),
+                None => crate::spotting::square(p.cell(), p.kind.stats().sight, size).collect(),
+            };
             let listeners: Vec<usize> = (0..self.units.len()).filter(|&j| cells.contains(&self.units[j].cell()) && may_preach(p, &self.units[j]) && !self.units[j].fools(p.owner)).collect();
             if listeners.is_empty() {
                 continue;
@@ -97,6 +117,8 @@ impl GameMap {
         let at = (p.x, p.z);
         let preacher = p.id;
         let first = (self.units[listeners[0]].x, self.units[listeners[0]].z);
+        // A preacher in a tower preaches from its door cell: listeners face that.
+        let at = p.inside.map_or(at, |inside| inside.door);
         let freq = self.balance.ticks(self.balance.sermons.conv_freq);
         let first_check = if self.tutorial { freq } else { freq / 2 };
         for &j in listeners {
@@ -159,7 +181,11 @@ impl GameMap {
                 && (self.tutorial || self.rng.next_u32() % sermons.conv_chance == 1)
                 && (self.housing(p_owner).population < MAX_POPULATION || self.ai_give_up_and_sulk(p_owner))
             {
+                // The convert, new in the preacher's tribe, walks off from it ("Sermon and wildmen timings" [exe]).
+                let from = self.unit(preacher).map(|p| p.inside.map_or((p.x, p.z), |inside| inside.door)).expect("checked");
+                let to = walk_off_point(from, self.rng.next_u32());
                 events.push(WorldEvent::ChangeOwner { unit: l, tribe: p_owner });
+                events.push(WorldEvent::Rally { unit: l, to });
                 continue;
             }
             self.units[i].action = Action::Listening { preacher, sitting, left: jittered(self.balance.ticks(sermons.conv_freq), &mut self.rng), attempts: attempts + 1 };
@@ -184,6 +210,7 @@ impl GameMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::id::Id;
     use crate::tribes::Owner;
 
     /// A preacher of tribe 0, and `kinds` of tribe 1 one cell east of it, in a corner of the island away from the
@@ -255,7 +282,52 @@ mod tests {
         let took = until(&mut map, 20_000, |m| m.unit(w).is_some_and(|u| u.owner == Owner::Tribe(TribeId::Blue))).expect("converted");
         assert!(took >= 100 - 100 / 16, "not before the first check");
         let u = map.unit(w).unwrap();
-        assert_eq!((u.kind, u.action, u.health.is_full()), (UnitKind::Warrior, Action::Idle, true), "a warrior still, idle, as new");
+        assert_eq!((u.kind, u.health.is_full()), (UnitKind::Warrior, true), "a warrior still, as new");
+        assert!(matches!(u.action, Action::Walking { .. }), "walking off from the preacher: {:?}", u.action);
+    }
+
+    #[test]
+    fn braves_warriors_spies_and_firewarriors_listen_nobody_else() {
+        let preacher = Unit::new(Id::from_raw(1), TribeId::Blue, UnitKind::Preacher, (0, 0));
+        let listens = |kind| may_preach(&preacher, &Unit::new(Id::from_raw(2), TribeId::Red, kind, (512, 0)));
+        let all = [UnitKind::Shaman, UnitKind::Brave, UnitKind::Warrior, UnitKind::Preacher, UnitKind::Spy, UnitKind::Firewarrior, UnitKind::Wildman, UnitKind::AngelOfDeath];
+        assert_eq!(all.into_iter().filter(|&k| listens(k)).collect::<Vec<_>>(), LISTENERS);
+        assert!(!may_preach(&preacher, &Unit::new(Id::from_raw(2), TribeId::Blue, UnitKind::Brave, (512, 0))), "not its own tribe");
+    }
+
+    #[test]
+    fn a_convert_walks_off_1280_from_the_preacher_in_one_of_64_directions() {
+        let from = (10_000, 20_000);
+        let points: Vec<(u16, u16)> = (0..WALK_OFF_DIRECTIONS).map(|k| walk_off_point(from, k)).collect();
+        for &(x, z) in &points {
+            let d = (((x as i32 - from.0 as i32).pow(2) + (z as i32 - from.1 as i32).pow(2)) as f64).sqrt();
+            assert!((d - WALK_OFF as f64).abs() < 4.0, "{d}");
+        }
+        let mut distinct = points.clone();
+        distinct.sort_unstable();
+        distinct.dedup();
+        assert_eq!(distinct.len(), 64);
+        assert_eq!(walk_off_point(from, 64), points[0], "wraps");
+        assert_eq!(walk_off_point((65_000, 100), 0), (65_000u16.wrapping_add(1280), 100), "across the map's edge");
+    }
+
+    #[test]
+    fn from_a_drum_tower_it_preaches_over_5_by_5_round_its_door() {
+        let mut map = GameMap::sandbox_units().seeded(11);
+        let s = map.shaman_of(TribeId::Blue).unwrap();
+        let at = (s.x.wrapping_add(1024), s.z.wrapping_sub(15 * 512));
+        let p = map.spawn(TribeId::Blue, UnitKind::Preacher, at).id;
+        let tower = map.add_building(crate::building::Building::new(crate::building::BuildingKind::DrumTower, TribeId::Blue, at.0.wrapping_sub(256), at.1.wrapping_sub(256), 0));
+        let door = map.building(tower).unwrap().door();
+        map.unit_mut(p).unwrap().inside = Some(crate::unit::Inside { building: tower, door });
+        let centre = |c: u16| (c / 512) * 512 + 256;
+        let (dx, dz) = (centre(door.0), centre(door.1));
+        let near = map.spawn(TribeId::Red, UnitKind::Brave, (dx.wrapping_add(2 * 512), dz.wrapping_sub(2 * 512))).id;
+        let far = map.spawn(TribeId::Red, UnitKind::Brave, (dx.wrapping_add(3 * 512), dz)).id;
+        until(&mut map, 4, |m| listening(m, near)).expect("two cells from the door: sits down");
+        assert!(!listening(&map, far), "three cells off: out of the square");
+        let u = map.unit(p).unwrap();
+        assert_eq!((u.action, u.inside.is_some()), (Action::Preaching, true), "preaching, still in the tower");
     }
 
     #[test]
