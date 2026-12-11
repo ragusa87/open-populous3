@@ -344,14 +344,15 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   which only the planet view's camera sees.
 - `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
   0.3 [guess: a light tint under the white icons], one mesh over the globe (`footprints::triangles`: placed through the same projection and morph, 1 in front of
-  the globe, on `GLOBE_LAYER`; a cell or a ring segment with a point past the rim left out); in the same mesh, each of the player's finished drum
-  towers with someone inside gets a solid ring of its tribe's colour, 0.2 cells wide, its inside left clear
+  the globe, on `GLOBE_LAYER`; a cell, a disc slice or an outline segment with a point past the rim left out); in the same mesh, each of the player's finished drum
+  towers with someone inside gets a filled disc of its tribe's colour at alpha 48/255
   (`footprints::tower_discs`), its radius the first occupant's detection radius (`Balance::detection`,
   `<TYPE>_DT_RADIUS`: brave 4, warrior 7, preacher 5, spy 5, firewarrior 8, shaman 3 cells) raised by the ground
   height `h` (0..1024) under the tower's centre, `R + floor(h R / 2048)`, at most 1.5 R (`footprints::coverage_radius`,
-  pop3-rev-analysis.md "Tower coverage radius"). The ring without fill is from the player's account of the original;
-  pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity. An empty tower has no ring.
-  Another tribe's finished drum tower (not on the player's side), manned or not, gets the same ring in its own
+  pop3-rev-analysis.md "Tower coverage radius"), plus a solid outline, 0.2 cells wide [ours: the original's a
+  line], at the first occupant's attack reach when that is a preacher (2.5 cells) or a firewarrior (15: 11, + 4
+  from a tower) (`footprints::attack_reach`, pop3-rev-analysis.md "What the globe shows"). An empty tower has no disc.
+  Another tribe's finished drum tower (not on the player's side), manned or not, gets the same disc, no outline, in its own
   colour at 2 cells (`ENEMY_TOWER_RADIUS`) once the player has explored its cell; an ally's none.
 - Nothing is hovered on the globe (`hover::detect`), and the `--no-original` building stand-ins' name labels are
   hidden there (`buildings::place_labels`): both would point into the 3D world, which is not drawn.
@@ -365,8 +366,7 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   Ctrl + Enter switches at once, with no transition. The flat end is centred on the disc's centre, right of the
   panel, as the original's, while the ground view's focus is the window's centre: the picture moves sideways by
   half the panel's width during the morph.
-- Not yet (docs/todo/ui.md): the player's
-  towers' attack-reach outline, spy-tower and spy-vehicle hiding, the spell range
+- Not yet (docs/todo/ui.md): spy-tower and spy-vehicle hiding, the spell range
   outline, the plan being placed.
 
 The original (pop3-rev-analysis.md "Minimap and planet view"): Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell

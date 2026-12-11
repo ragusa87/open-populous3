@@ -1,6 +1,6 @@
 //! The planet view's building footprints (pop3-rev-analysis.md "Minimap and planet view" "What the globe shows"):
 //! every footprint cell of a building, finished or laid out, in its owner's colour, translucent, over the terrain,
-//! and each of the player's manned drum towers' sight ring. One mesh drawn over the globe (`globe_mesh`: placed
+//! and each drum tower's sight disc. One mesh drawn over the globe (`globe_mesh`: placed
 //! through the same projection, a child of the game camera just in front of the globe, on `GLOBE_LAYER`), rebuilt
 //! each frame while the globe is shown; what is past its rim is left out.
 
@@ -20,30 +20,59 @@ use game_core::building::{BuildingKind, Stage};
 use game_core::map::GameMap;
 use pop3_format::WORLD_UNITS_PER_CELL;
 use game_core::tribes::{Owner, TribeId};
+use game_core::unit::UnitKind;
 
 /// A footprint cell's opacity [guess: "translucent", the amount not measured; light, a tint under the white icons].
 const ALPHA: f32 = 0.3;
 /// In front of the globe, from the eye, so the globe does not cover it.
 const LIFT: f32 = 1.0;
-/// A tower's sight ring: solid, this wide (cells), its inside left clear [from the player's account of the
-/// original; pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity].
+/// A tower's sight disc's opacity (pop3-rev-analysis.md "What the globe shows": static 48/255).
+const DISC_ALPHA: f32 = 48.0 / 255.0;
+/// A tower's attack-reach outline: solid, this wide (cells) [ours: the original's is a 1 px line].
 const EDGE_WIDTH: f32 = 0.2;
+/// A preacher's attack reach on the globe, cells (pop3-rev-analysis.md "What the globe shows").
+const PREACHER_REACH: f32 = 2.5;
+/// A firewarrior's attack reach from a tower on the globe, cells: 11, + 4 at a tower door
+/// (pop3-rev-analysis.md "What the globe shows"; docs/specs/combat.md "Firebolts").
+const FIREWARRIOR_TOWER_REACH: f32 = 15.0;
 /// A tower's sight radius, cells, from its occupant's `R` and the ground height `h` it stands on (0..1024):
 /// `R + floor(h R / 2048)`, so at most 1.5 R (pop3-rev-analysis.md "Tower coverage radius").
 pub fn coverage_radius(r: i32, h: i32) -> i32 {
     r + h.clamp(0, 1024) * r / 2048
 }
-/// A ring's segments, enough for it to follow the globe's curve.
+/// A disc's segments, enough for it to follow the globe's curve.
 const DISC_SEGMENTS: usize = 48;
 
-/// An enemy drum tower's ring on the globe, cells (pop3-rev-analysis.md "Planet view, dialog and panel details").
+/// An enemy drum tower's disc on the globe, cells (pop3-rev-analysis.md "Planet view, dialog and panel details").
 pub const ENEMY_TOWER_RADIUS: f32 = 2.0;
 
-/// The sight ring of each finished drum tower the globe shows: its centre (cells), its radius and its tribe.
+/// A drum tower's mark on the globe: a translucent disc, and for some occupants a solid outline.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TowerDisc {
+    /// The centre, cells.
+    pub at: (f32, f32),
+    /// The filled disc's radius, cells.
+    pub radius: f32,
+    pub tribe: TribeId,
+    /// The first occupant's attack reach, cells, outlined: a preacher's or a firewarrior's only.
+    pub reach: Option<f32>,
+}
+
+/// A tower's first occupant's attack reach outlined on the globe (pop3-rev-analysis.md "What the globe shows").
+pub fn attack_reach(kind: UnitKind) -> Option<f32> {
+    match kind {
+        UnitKind::Preacher => Some(PREACHER_REACH),
+        UnitKind::Firewarrior => Some(FIREWARRIOR_TOWER_REACH),
+        _ => None,
+    }
+}
+
+/// The sight disc of each finished drum tower the globe shows.
 /// `player`'s own with someone inside: `coverage_radius` of the first occupant's `Detection` radius and the
-/// ground height under the tower's centre (empty ones show none). An enemy's (not on `player`'s side), manned or
-/// not: `ENEMY_TOWER_RADIUS`, once `player` has explored its cell under fog. An ally's: none.
-pub fn tower_discs(map: &GameMap, player: TribeId) -> Vec<((f32, f32), f32, TribeId)> {
+/// ground height under the tower's centre, and its `attack_reach` (empty ones show none). An enemy's (not on
+/// `player`'s side), manned or not: `ENEMY_TOWER_RADIUS`, no outline, once `player` has explored its cell under
+/// fog. An ally's: none.
+pub fn tower_discs(map: &GameMap, player: TribeId) -> Vec<TowerDisc> {
     let cell = WORLD_UNITS_PER_CELL as f32;
     map.buildings
         .iter()
@@ -54,12 +83,12 @@ pub fn tower_discs(map: &GameMap, player: TribeId) -> Vec<((f32, f32), f32, Trib
             let at = (x as f32 / cell, z as f32 / cell);
             if owner != player {
                 let seen = !map.fog.as_ref().is_some_and(|f| f.hides(player, (at.0 as i32, at.1 as i32)));
-                return (!map.tribes.same_team(owner, player) && seen).then_some((at, ENEMY_TOWER_RADIUS, owner));
+                return (!map.tribes.same_team(owner, player) && seen).then_some(TowerDisc { at, radius: ENEMY_TOWER_RADIUS, tribe: owner, reach: None });
             }
             let first = map.units.iter().find(|u| u.inside.as_ref().is_some_and(|i| i.building == b.id))?;
             let h = map.terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL as u32);
             let radius = coverage_radius(map.balance.detection.radius(first.kind)? as i32, h) as f32;
-            Some((at, radius, player))
+            Some(TowerDisc { at, radius, tribe: player, reach: attack_reach(first.kind) })
         })
         .collect()
 }
@@ -74,12 +103,11 @@ pub fn cells(map: &GameMap, player: TribeId) -> Vec<((i32, i32), Owner)> {
 #[derive(Component)]
 struct Footprints;
 
-/// Footprint cells and tower rings as triangles: `place` gives a map offset's point (cells from the globe
-/// centre), `None` past the rim; a cell or a ring segment with a point past it is left out.
-#[allow(clippy::type_complexity)]
+/// Footprint cells and tower discs as triangles: `place` gives a map offset's point (cells from the globe
+/// centre), `None` past the rim; a cell, a disc slice or an outline segment with a point past it is left out.
 pub fn triangles(
     cells: &[((i32, i32), Owner)],
-    discs: &[((f32, f32), f32, TribeId)],
+    discs: &[TowerDisc],
     centre: Vec2,
     place: impl Fn(Vec2) -> Option<Vec3>,
 ) -> (Vec<[f32; 3]>, Vec<[f32; 4]>, Vec<u32>) {
@@ -94,16 +122,25 @@ pub fn triangles(
         colours.extend([colour; 4]);
         idx.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
     }
-    for &((cx, cz), radius, tribe) in discs {
-        let [r, g, b] = tribe_rgb(tribe as u8);
+    for d in discs {
+        let [r, g, b] = tribe_rgb(d.tribe as u8);
         let edge = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
-        let mid = offset(Vec2::new(cx, cz), centre);
-        let rim = |d: f32, seg: usize| {
+        let fill = Color::srgb_u8(r, g, b).with_alpha(DISC_ALPHA).to_linear().to_f32_array();
+        let mid = offset(Vec2::new(d.at.0, d.at.1), centre);
+        let rim = |radius: f32, seg: usize| {
             let a = std::f32::consts::TAU * seg as f32 / DISC_SEGMENTS as f32;
-            place(mid + Vec2::new(a.cos(), a.sin()) * d)
+            place(mid + Vec2::new(a.cos(), a.sin()) * radius)
         };
         for seg in 0..DISC_SEGMENTS {
-            let quad = [rim(radius - EDGE_WIDTH, seg), rim(radius, seg), rim(radius, seg + 1), rim(radius - EDGE_WIDTH, seg + 1)];
+            let Some(points) = [place(mid), rim(d.radius, seg), rim(d.radius, seg + 1)].into_iter().collect::<Option<Vec<_>>>() else { continue };
+            let base = pos.len() as u32;
+            pos.extend(points.iter().map(|p| p.to_array()));
+            colours.extend([fill; 3]);
+            idx.extend([base, base + 1, base + 2]);
+        }
+        let Some(reach) = d.reach else { continue };
+        for seg in 0..DISC_SEGMENTS {
+            let quad = [rim(reach - EDGE_WIDTH, seg), rim(reach, seg), rim(reach, seg + 1), rim(reach - EDGE_WIDTH, seg + 1)];
             let Some(points) = quad.into_iter().collect::<Option<Vec<_>>>() else { continue };
             let base = pos.len() as u32;
             pos.extend(points.iter().map(|p| p.to_array()));
@@ -185,29 +222,30 @@ mod tests {
             ids.push((t.id, owner));
             map.buildings.push(t);
         }
-        assert!(tower_discs(&map, TribeId::Blue).iter().all(|d| d.2 != TribeId::Blue), "the player's empty towers: none");
+        assert!(tower_discs(&map, TribeId::Blue).iter().all(|d| d.tribe != TribeId::Blue), "the player's empty towers: none");
         for &(id, owner) in [ids[0], ids[2]].iter() {
             let u = map.spawn(owner, UnitKind::Warrior, (30 * 512, 30 * 512)).id;
             map.units.iter_mut().find(|x| x.id == u).unwrap().inside = Some(Inside { building: id, door: (0, 0) });
         }
-        let discs: Vec<_> = tower_discs(&map, TribeId::Blue).into_iter().filter(|d| d.2 == TribeId::Blue).collect();
+        let discs: Vec<_> = tower_discs(&map, TribeId::Blue).into_iter().filter(|d| d.tribe == TribeId::Blue).collect();
         assert_eq!(discs.len(), 1, "the player's manned one only");
         let h = map.terrain.height_at(30 * 512, 30 * 512, 512);
-        assert_eq!(discs[0].1, coverage_radius(7, h) as f32, "a warrior's radius at the tower's height");
+        assert_eq!(discs[0].radius, coverage_radius(7, h) as f32, "a warrior's radius at the tower's height");
+        assert_eq!(discs[0].reach, None, "a warrior's reach is not outlined");
     }
 
     #[test]
-    fn an_enemy_tower_shows_a_small_ring_once_explored_an_ally_s_none() {
+    fn an_enemy_tower_shows_a_small_disc_once_explored_an_ally_s_none() {
         let mut map = GameMap::sandbox_walk();
         map.buildings.clear();
         map.units.clear();
         let mut red = Building::new(BuildingKind::DrumTower, TribeId::Red, 60 * 512, 60 * 512, 0);
         red.id = map.new_id_of();
         map.buildings.push(red);
-        let reds = |map: &GameMap| tower_discs(map, TribeId::Blue).into_iter().filter(|d| d.2 == TribeId::Red).collect::<Vec<_>>();
+        let reds = |map: &GameMap| tower_discs(map, TribeId::Blue).into_iter().filter(|d| d.tribe == TribeId::Red).collect::<Vec<_>>();
         let shown = reds(&map);
         assert_eq!(shown.len(), 1, "empty, but an enemy's");
-        assert_eq!(shown[0].1, ENEMY_TOWER_RADIUS);
+        assert_eq!((shown[0].radius, shown[0].reach), (ENEMY_TOWER_RADIUS, None));
         map.fog = Some(game_core::fog::Fog::new(128, [TribeId::Blue].into_iter()));
         assert!(reds(&map).is_empty(), "unexplored");
         map.fog = None;
@@ -228,7 +266,28 @@ mod tests {
     }
 
     #[test]
-    fn cells_and_ring_segments_past_the_rim_are_left_out() {
+    fn only_preachers_and_firewarriors_reach_is_outlined() {
+        assert_eq!(attack_reach(UnitKind::Preacher), Some(2.5));
+        assert_eq!(attack_reach(UnitKind::Firewarrior), Some(15.0));
+        for kind in [UnitKind::Brave, UnitKind::Warrior, UnitKind::Spy, UnitKind::Shaman] {
+            assert_eq!(attack_reach(kind), None);
+        }
+    }
+
+    #[test]
+    fn a_disc_is_a_translucent_fan_its_outline_solid() {
+        let place = |d: Vec2| Some(d.extend(0.0));
+        let disc = TowerDisc { at: (10.0, 10.0), radius: 5.0, tribe: TribeId::Blue, reach: None };
+        let (pos, colours, idx) = triangles(&[], &[disc], Vec2::new(10.0, 10.0), place);
+        assert_eq!((pos.len(), idx.len()), (3 * DISC_SEGMENTS, 3 * DISC_SEGMENTS), "a fan, no outline");
+        assert!(colours.iter().all(|c| (c[3] - DISC_ALPHA).abs() < 1e-6));
+        let (pos, colours, _) = triangles(&[], &[TowerDisc { reach: Some(2.5), ..disc }], Vec2::new(10.0, 10.0), place);
+        assert_eq!(pos.len(), 7 * DISC_SEGMENTS, "and the outline's quads");
+        assert_eq!(colours.last().unwrap()[3], 1.0, "solid");
+    }
+
+    #[test]
+    fn cells_and_disc_segments_past_the_rim_are_left_out() {
         let place = |d: Vec2| (d.length() <= HEMISPHERE).then(|| d.extend(0.0));
         let centre = Vec2::new(126.0, 10.0);
         let near = ((2, 10), Owner::Tribe(TribeId::Blue));
@@ -236,9 +295,9 @@ mod tests {
         let (pos, colours, idx) = triangles(&[near, far], &[], centre, place);
         assert_eq!((pos.len(), colours.len(), idx.len()), (4, 4, 6), "only the near cell");
         assert_eq!(pos[0], [4.0, 0.0, 0.0], "across the map's edge, the short way");
-        let ring = ((126.0 - 36.0, 10.0), 7.0, TribeId::Blue);
+        let ring = TowerDisc { at: (126.0 - 36.0, 10.0), radius: 7.0, tribe: TribeId::Blue, reach: Some(7.0) };
         let (pos, _, _) = triangles(&[], &[ring], centre, place);
-        assert!(!pos.is_empty() && pos.len() < 4 * DISC_SEGMENTS, "the ring is cut at the rim: {}", pos.len());
+        assert!(!pos.is_empty() && pos.len() < 7 * DISC_SEGMENTS, "the disc is cut at the rim: {}", pos.len());
     }
 
     #[test]
