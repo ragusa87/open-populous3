@@ -14,11 +14,12 @@ pub const FLAT_IN: f32 = 21.0;
 /// The morph's flat end, pixels per cell, closing it.
 pub const FLAT_OUT: f32 = 18.0;
 /// The shade that leaves a colour as it is (`shade` is 20..63).
-#[allow(dead_code)] // the globe's light, docs/plans/planet-globe.md step 4
 pub const SHADE_NEUTRAL: f32 = 32.0;
-/// `light`'s scale into `shade`, as the spec gives it. As written it keeps `shade` under its floor of 20 on the
-/// whole disc (`light` stays under 1.25): a `[spec]` question in docs/todo/ui.md.
-pub const SHADE_SCALE: f32 = 16.0;
+/// `light`'s scale into `shade` (pop3-rev-analysis.md "Planet view, dialog and panel details": 64, correcting the
+/// "Planet view" formula's 16): 52 at the centre.
+pub const SHADE_SCALE: f32 = 64.0;
+/// Above this shade a specular term is added (same section; its form is not traced).
+pub const SPECULAR_FROM: f32 = 44.0;
 
 /// Where the globe is on screen: its centre and radius, in window pixels (y down).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,7 +78,6 @@ impl Disc {
     }
 
     /// `shade` at screen point `p`.
-    #[allow(dead_code)] // the globe's light, docs/plans/planet-globe.md step 4
     pub fn shade_at(&self, p: Vec2) -> f32 {
         shade((p - self.centre) / self.radius)
     }
@@ -99,6 +99,14 @@ pub fn light(n: Vec2) -> f32 {
 /// The globe's shade at a vertex: 20..63, `SHADE_NEUTRAL` leaving its colour as it is.
 pub fn shade(n: Vec2) -> f32 {
     (SHADE_SCALE * light(n)).clamp(20.0, 63.0)
+}
+
+/// A shade's effect on a colour on the palette's scale (0..1): multiplied by the first, the second added. Below
+/// `SHADE_NEUTRAL` the colour darkens (grey `min(8 shade, 255)`, as the 3D objects' faces); above `SPECULAR_FROM`
+/// a grey specular is added, continuing the same ramp, `8 (shade - 44)` out of 255 [guess: its form is not
+/// traced, only that there is one].
+pub fn tint(shade: f32) -> (f32, f32) {
+    ((8.0 * shade).min(255.0) / 255.0, 8.0 * (shade - SPECULAR_FROM).max(0.0) / 255.0)
 }
 
 /// The flat-to-sphere morph: `t` 0 is the sphere, 1 the flat end (the original's `t / 256`).
@@ -182,6 +190,17 @@ mod tests {
         for n in [Vec2::ZERO, Vec2::new(1.0, 1.0), Vec2::new(-0.7, 0.7), Vec2::new(0.6, -0.6)] {
             assert!((20.0..=63.0).contains(&shade(n)));
         }
+    }
+
+    #[test]
+    fn the_centre_is_shade_52_and_32_is_neutral() {
+        assert!((shade(Vec2::ZERO) - 52.0).abs() < 0.5, "{}", shade(Vec2::ZERO));
+        assert_eq!(tint(SHADE_NEUTRAL).1, 0.0);
+        assert!((tint(SHADE_NEUTRAL).0 - 1.0).abs() < 0.01);
+        assert!(tint(20.0).0 < 0.7, "darkened");
+        assert_eq!(tint(52.0).0, 1.0);
+        assert!(tint(52.0).1 > 0.0 && tint(63.0).1 > tint(52.0).1, "the specular grows");
+        assert!(shade(Vec2::new(-0.6, 0.6)) < shade(Vec2::new(0.6, -0.6)), "lit from the upper right");
     }
 
     #[test]

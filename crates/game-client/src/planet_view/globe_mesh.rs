@@ -2,14 +2,15 @@
 //! globe centre drawn on a disc in screen space with the ground material (its colours, fog and the no-original
 //! theme), smooth (no relief, no sea ripple), north-up. Its vertices are moved on the CPU every frame through
 //! `projection::Disc` (the sphere) and `Disc::flat` (the morph's flat end), then into the game camera's own
-//! space, in front of the stars, like the starfield.
+//! space, in front of the stars, like the starfield. Each vertex carries its light (`vertex_light`), lit from the
+//! upper right with a bright rim, as a vertex colour `ground.wesl` applies.
 //!
 //! [ours] Rings round the centre rather than the original's 4-cell square grid split finer at the rim and the
 //! centre: the rim comes out round and the cells stay small where the projection squeezes them (a ring is never
 //! more than `MAX_STEP_CELLS` deep in cells nor `MAX_STEP_SCREEN` of the radius on screen).
 
 use super::globe::Globe;
-use super::projection::{offset, Disc, HEMISPHERE};
+use super::projection::{offset, tint, Disc, HEMISPHERE, SHADE_NEUTRAL};
 use super::GLOBE_LAYER;
 use crate::camera::{CameraRig, GameCamera};
 use crate::ground_material::GroundMaterial;
@@ -178,11 +179,21 @@ fn mesh(grid: &Grid, g: &Globe, disc: &Disc, centre: Vec2, map_cells: f32, place
     let (t, flat_px) = (g.flatness(), g.flat_px_per_cell());
     let positions: Vec<[f32; 3]> = grid.offsets.iter().map(|&d| place(screen_point(disc, d, t, flat_px)).to_array()).collect();
     let uvs: Vec<[f32; 2]> = grid.offsets.iter().map(|&d| ((centre + d) / map_cells).to_array()).collect();
+    let colours: Vec<[f32; 4]> = grid.offsets.iter().map(|&d| vertex_light(disc, d, t)).collect();
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; grid.offsets.len()])
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
         .with_inserted_indices(Indices::U32(grid.indices.clone()))
+}
+
+/// A vertex's light as `ground.wesl` reads it (r multiply, g add: `projection::tint`), from where it is on the
+/// sphere, fading to neutral towards the morph's flat end (`flatness` 1).
+pub fn vertex_light(disc: &Disc, d: Vec2, flatness: f32) -> [f32; 4] {
+    let on_sphere = disc.shade_at(screen_point(disc, d, 0.0, 0.0));
+    let (mul, add) = tint(on_sphere + (SHADE_NEUTRAL - on_sphere) * flatness);
+    [mul, add, 0.0, 1.0]
 }
 
 /// The map cell (absolute, wrapped) under window point `p`, if it is on the sphere.
@@ -253,6 +264,16 @@ mod tests {
         let top_right = in_camera(Vec2::new(1280.0, 0.0), view, fov, 400.0);
         assert!((top_right.y / 400.0 - (fov / 2.0).tan()).abs() < 1e-5);
         assert!((top_right.x / top_right.y - 1280.0 / 720.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_light_is_on_the_sphere_and_fades_out_flat() {
+        let [mul, add, ..] = vertex_light(&DISC, Vec2::ZERO, 0.0);
+        assert_eq!(mul, 1.0);
+        assert!(add > 0.0, "the centre's shade 52 has a highlight");
+        let dark = vertex_light(&DISC, Vec2::new(-30.0, -30.0) / 1.5, 0.0);
+        assert!(dark[0] < 1.0, "lower left in the shadow: {dark:?}");
+        assert_eq!(vertex_light(&DISC, Vec2::new(-20.0, -20.0), 1.0), [tint(SHADE_NEUTRAL).0, 0.0, 0.0, 1.0]);
     }
 
     #[test]

@@ -1,8 +1,8 @@
 # Planet view globe
 
-**Status (2026-12-11):** steps 1-3 and 5 done (`planet_view/projection.rs`, `planet_view/globe.rs`,
-`CameraRig::globe`, `planet_view/globe_mesh.rs`, footprints and marks on the globe). Next: step 4 (the globe's
-light and rim), then step 6 (the transition). The globe is drawn with the ground's colours but unlit.
+**Status (2026-12-11):** steps 1-5 done (`planet_view/projection.rs`, `planet_view/globe.rs`,
+`CameraRig::globe`, `planet_view/globe_mesh.rs`, footprints and marks on the globe, its light). Next: step 6 (the
+transition: the morph's timing both ways, music and sound).
 
 Replace our aerial zoom-out (`CameraRig::aerial`: the ground camera pulled back to pitch 1.35, distance 115) with
 the original's globe: pop3-rev-analysis.md "Minimap and planet view" "Planet view" has the numbers (projection,
@@ -78,7 +78,10 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
    disc (`screen_of`, following the morph, hidden past 40 cells; not sized yet), and a right click picks its cell
    with `Disc::to_map` (`cell_under`). `AERIAL` keeps its meaning; no `GLOBE_T` (step 6 if the morph needs it).
    Lavapipe `just shot` with `--no-original`: about 3.5 min including the build, no slower than before.
-4. [ ] The globe's light (vertex colour + the `ground.wesl` hook) and the rim.
+4. [x] The globe's light (vertex colour + the `ground.wesl` hook) and the rim. Done: `globe_mesh::vertex_light`
+   (r multiply, g add, from `projection::tint`), applied in `ground.wesl` under `@if(VERTEX_COLORS)` (only the
+   globe mesh has colours) on the palette's scale; scale 64 as the spec's correction; the specular's form is a
+   guess (`[spec]` in docs/todo/ui.md).
 5. [x] Marks sized by `mark_scale` (placed already, step 3); footprints and tower rings drawn through the
    projection on `GLOBE_LAYER`. Done: `footprints::triangles` places each cell corner and ring point through the
    same projection and morph as the globe, 1 in front of it, leaving out a cell or ring segment with a point past
@@ -92,8 +95,5 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
    look changes; remove the globe item from docs/todo/ui.md, update TODO.md and roadmap.md; delete this plan.
 
 ## Open questions
-- The light: the spec's `shade` as written is under its floor of 20 everywhere (`projection::SHADE_SCALE`,
-  `[spec]` in docs/todo/ui.md); step 4 needs a scale that puts the centre near neutral (40 would) [guess] until
-  answered.
 - Arrow keys on the globe: the original pans it north-up (no rotation), see docs/todo/ui.md.
 - With `--no-original` the theme is ours; nothing extra needed beyond the ground material.

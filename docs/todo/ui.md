@@ -75,9 +75,8 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
 - [ ] Planet view globe keys (same section): the arrows pan the north-up globe, no rotation: about 15 cells a
   second
   (four times with the fast modifier), Up north, Left west (ours turn it; [plan](../plans/planet-globe.md)).
-- [ ] Planet view globe light: the scale is 64, not 16 (`shade = clamp(64 (...), 20, 63)`, 52 at the centre),
-  grey = min(8 shade, 255) plus a specular above shade 44 (pop3-rev-analysis.md "Planet view, dialog and panel
-  details"; `projection::SHADE_SCALE`).
+- [ ] [spec] Planet view globe specular (pop3-rev-analysis.md "Planet view, dialog and panel details"): its form
+  above shade 44, and its colour; ours adds a grey `8 (shade - 44)` out of 255 (`projection::tint`, a guess).
 - [ ] Planet view globe ([plan](../plans/planet-globe.md)): the north-up stereographic globe, spin and its stop (the stars scrolling with it), the 0.75 s transition and
   Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
 

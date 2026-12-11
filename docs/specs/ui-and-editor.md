@@ -287,7 +287,11 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   morph's flat end (`Globe::flatness`; 21 pixels a cell opening, 18 closing), then into the game camera's own
   space 400 in front of it, a child of it like the stars. It is drawn with a copy of the terrain's ground material
   (`globe_material`: the same colours, fog and theme, without the sea's vertex ripple, the dev grid or the hover
-  highlight), unlit for now (no light from the upper right, no rim yet). A right click picks its cell through
+  highlight). Each vertex carries its light (`globe_mesh::vertex_light`) as a vertex colour `ground.wesl` applies
+  on the palette's scale: the original's `shade` (`projection::shade`, the scale 64: 52 at the centre, 20..63,
+  lit from the upper right with a bright rim), darkening below 32 (grey `min(8 shade, 255)`) and adding a grey
+  specular above 44 (`8 (shade - 44)` out of 255 [guess: its form is not traced]), fading to neutral towards the
+  morph's flat end. A right click picks its cell through
   `Disc::to_map` (`globe_mesh::cell_under`).
 - While the globe is shown the game camera sees only `GLOBE_LAYER` (6: the globe, its footprints) and `STARS_LAYER`
   (5); all the 3D world stays on layer 0 and disappears (`planet_view::camera_layers`), with no change to each view.
@@ -336,7 +340,7 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   `<TYPE>_DT_RADIUS`: brave 4, warrior 7, preacher 5, spy 5, firewarrior 8, shaman 3 cells) plus a height bonus
   [guess: 0, the original's not traced]. The ring without fill is from the player's account of the original;
   pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity. An empty tower has no ring.
-- Not yet (docs/todo/ui.md): the globe's light and rim, the transition's morph timing and sound, the player's
+- Not yet (docs/todo/ui.md): the transition's morph timing and sound, the player's
   towers' attack-reach outline and the enemy towers' discs, spy-tower and spy-vehicle hiding, the spell range
   outline, the plan being placed.
 
