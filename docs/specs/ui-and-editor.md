@@ -407,6 +407,12 @@ The original's menus (the page tree, options, the in-level pause menu, keyboard/
 in pop3-rev-analysis.md "Front-end menus". Ours keeps its page tree, trimmed to what we have (no multiplayer, demo,
 credits or trailer), and its input rules; the look is our own. One navigation, pure (`menu::pages`: what each
 page lists; `menu::nav`: focus, hover, what an input does), read by the look that draws it (`menu::bevy_view`).
+Our look [ours]: behind the main menu a dusk sky (night at the top, a warm glow rising from the horizon) with 70
+stars seeded the same each run and the version in a corner; the pause menu over the dimmed game instead. The page
+sits in a rounded, gold-framed dark panel with a drop shadow: its title over a rule fading out at both ends, the
+entries as plain text, the highlighted one brighter over a gold bar fading out at both ends (`look`, tested); the
+options' tabs side by side, framed, the active one filled; the level page's levels as rounded cards, the
+highlighted one gold-framed, the locked ones faint.
 Shown before the game over the first map: New game (with original files: the level page, the campaign's levels 1-25
 and 28-30, `levlNNNN.dat` with NNNN = 2000 + N, 5 a row, those not reached locked and dimmed, opened on the first
 reached and not won, savegame.md "Campaign progress"; Left/Right move along a row too; without original files: the

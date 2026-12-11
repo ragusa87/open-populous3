@@ -1,8 +1,9 @@
 # Main menu
 
-**Status (2026-12-04):** slice 1 done, commits b2448d8 (level info in SAVGAM00.HDR, level page, tutorial =
-levl2079) and a56e8cc (navigation refactor: `menu/{pages,nav,input,bevy_view}.rs`). Next: "Later slices" below
-(original-look renderer from `data/fenew`, then our own Bevy look over the same nav).
+**Status (2026-12-11):** slice 1 done, commits b2448d8 (level info in SAVGAM00.HDR, level page, tutorial =
+levl2079) and a56e8cc (navigation refactor: `menu/{pages,nav,input,bevy_view}.rs`). Slice 2, our own Bevy look,
+done (`menu/bevy_view.rs`, ui-and-editor.md "Main menu"). Next: the original-look renderer from `data/fenew`
+(needs an install to check), see "Later slices" below.
 
 ## Slice 1 (done): campaign/tutorial level list, campaign progress, level selection
 
@@ -156,7 +157,7 @@ The Tutorial item stays hidden only when `levl2079` is missing.
 - Original renderer:
   - `pop3_format::fenew` (background, palette, fade, ghost tables, PSFB fonts via `SpriteBank`);
   - a pure CPU composer of the 640x480 indexed frame, uploaded as one Image, upscaled with a letterbox.
-- Bevy renderer: our own design, free of the original's look.
+- Bevy renderer (done, slice 2): our own design, free of the original's look.
 - Options (Sound, Game), main menu reshaped (New Game, Tutorial, Load, Sandbox, Options, Quit).
 
 ## Critical files
