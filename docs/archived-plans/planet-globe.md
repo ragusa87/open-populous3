@@ -1,8 +1,13 @@
 # Planet view globe
 
-**Status (2026-12-11):** steps 1-7 done (`planet_view/projection.rs`, `planet_view/globe.rs`,
-`CameraRig::globe`, `planet_view/globe_mesh.rs`, footprints and marks on the globe, its light, the transition, the
-minimap's clicks and the stars). Next: step 8 (docs, then delete or archive this plan).
+> **Archived 2026-12-11.** This was the `docs/plans/` working file for replacing our aerial zoom-out with the
+> original's globe. All eight steps landed (commits 3e1cedc mesh, a444a2c footprints and marks, 82044ae light,
+> da9c0f0 transition, a338526 minimap and stars, then this docs pass). Read it as history, not current state: the
+> facts are in docs/specs/ui-and-editor.md "Planet view" and shortcuts.md; what is left (globe keys' speed, the
+> specular's form, enemy towers' discs and the other leftovers over the marks) is in docs/todo/ui.md.
+> Corrections: `CameraRig::aerial` and `GLOBE_VIEW` named below are gone (`CameraRig::globe`, `camera::globe_view`);
+> the globe did not get its own orthographic camera (see step 3); the flat end's 21 / 18 px a cell are on the
+> original's 480 lines and scale with the window (step 6).
 
 Replace our aerial zoom-out (`CameraRig::aerial`: the ground camera pulled back to pitch 1.35, distance 115) with
 the original's globe: pop3-rev-analysis.md "Minimap and planet view" "Planet view" has the numbers (projection,
@@ -98,7 +103,7 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
    `minimap::click` (left clicks ignored while the globe is up or on its way; a right click in the circle opens
    or closes it); `stars::turn` from the focus alone (the yaw is 0 on the globe), its y flipped so the stars drift
    with the surface.
-8. [ ] Docs: ui-and-editor.md "Planet view" (the globe instead of the zoom-out stand-in), shortcuts.md (Enter,
+8. [x] Docs: ui-and-editor.md "Planet view" (the globe instead of the zoom-out stand-in), shortcuts.md (Enter,
    Shift+Enter, the arrows on the globe), terrain.md's "aerial zoom-out = a globe" line, assets.md row if the
    look changes; remove the globe item from docs/todo/ui.md, update TODO.md and roadmap.md; delete this plan.
 

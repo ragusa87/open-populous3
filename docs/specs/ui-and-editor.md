@@ -432,7 +432,7 @@ The main menu's Tutorial starts `levl2079`, the original's only tutorial, when t
 "The tutorial level"); `TUTORIAL_AT=blast` starts it at its Blast lesson. A tutorial win changes no campaign progress
 and goes back to the main menu [ours: the original's screen after it is not traced]. Its pause menu is the short one
 (no Save/Load game). Not yet: the first-run "play the Tutorial?" prompt and the stored option that stops it, the
-tutorial mode's own rule changes (not traced). It opens in the planet view (our aerial zoom-out, "Planet view"
+tutorial mode's own rule changes (not traced). It opens in the planet view (the globe, "Planet view"
 above), yaw 0, on the start focus, when started or restarted, not when loaded from a save (`camera::frame_new_map`,
 `camera::opens_in_world_view`), as the original, which switches to it instantly.
 
@@ -442,7 +442,7 @@ counts as a shape is not traced]), `COUNT_BLUE_WITH_BUILD_COMMAND` (nobody order
 auto-build on), `COUNT_BLUE_IN_HOUSES` (more than 4 housed -> message 119); after the plan, 2 huts -> message 40,
 fewer than 3 counting unfinished -> 36, more than 2 built -> 37. Its second step waits for the player to leave the
 planet view (`IS_PLAYER_IN_WORLD_VIEW`, read from `GameMap::world_view`, which `Command::SetWorldView` sets whenever
-our aerial zoom-out is entered or left). These queries were once no-ops (the `ai_script.rs` catch-all), which
+the globe is shown or left). These queries were once no-ops (the `ai_script.rs` catch-all), which
 stalled the hut lesson after the plan; test `count_blue_shapes_counts_blues_plans_not_built_yet`.
 Praying with the shaman at the first stone head, woken by the totem next to it, teleports her (its trigger's
 model-88 target, `Reward::Teleport`, worship.md "Gifts"): `GameMap::teleport_shaman` takes the tribe's shaman out of
