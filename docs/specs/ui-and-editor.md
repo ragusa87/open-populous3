@@ -62,7 +62,9 @@ when the widget's size changes.
   turned with its yaw (forward up), 5/6 of the map across. Redrawn when the camera, the terrain or what is
   explored changes. A left click in the circle (radius min(w, h) / 2 - 2) brings the point under the pointer to
   the centre [ours: the original moves 2 x 0.83 cells per pixel and puts the pointer back]; held, the camera
-  follows the pointer's moves. The planet view is a separate view ("Planet view" below).
+  follows the pointer's moves. A right click in the circle opens the planet view, or closes it once open; while
+  the planet view is up or on its way a left click does nothing (`minimap::click`). The planet view is a separate
+  view ("Planet view" below).
 - Behind the tabs, a closed tab's frame (740) fills the gaps their rounded tops and the last tab leave, under the
   backing (its see-through bottom rows hidden); palette colour 150 under the see-through edges between the minimap and
   the backing [ours].
@@ -328,9 +330,8 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   shows"), flat drawings of the same thing; we draw ours even with an
   install [ours], so the hut reads the same in both modes.
 - `planet_view::stars`: the sky is black with the original's starfield, 1000 fixed points from seed 123456789 in 8
-  shades of white, grey and blue [ours: the shades], 16 layers scrolling at 1/8 to 1/2 of the view's turn; ours
-  turns with the yaw and the pan (a whole yaw turn or a whole map's pan is one screen) [ours], as there is no globe
-  to spin yet. A mesh of squares one original pixel across, a child of the game camera, on `STARS_LAYER` (5),
+  shades of white, grey and blue [ours: the shades], 16 layers scrolling at 1/8 to 1/2 of the globe's spin, the way its surface moves (a whole map's
+  turn is one screen [ours: the original's scale is not traced]). A mesh of squares one original pixel across, a child of the game camera, on `STARS_LAYER` (5),
   which only the planet view's camera sees.
 - `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
   0.3 [guess: a light tint under the white icons], one mesh over the globe (`footprints::triangles`: placed through the same projection and morph, 1 in front of

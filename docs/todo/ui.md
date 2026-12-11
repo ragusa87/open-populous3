@@ -56,8 +56,7 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   blinking crossed swords (hfx 59) at each fight, nothing for vehicles, trees or effects; a player-colour circle and
   a white north needle at the centre. Then units.md's spy note (real colour until the disguise settles).
 - [ ] Minimap input and look as the original: the click's measured 2 x 0.83 cells per pixel scale and pointer put
-  back (ours: the point under the pointer), its sound 0xDE, right click opens the planet view, not clickable while
-  the planet view is open; the original's per-pixel base image (ours: one colour per cell); a minimap window on our
+  back (ours: the point under the pointer), its sound 0xDE; the original's per-pixel base image (ours: one colour per cell); a minimap window on our
   own (`--no-original`) panel.
 - [ ] Planet view leftovers over the marks (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and planet
   view" "What the globe shows"): the slot-0 occupant's attack reach outlined round the player's towers' discs, and

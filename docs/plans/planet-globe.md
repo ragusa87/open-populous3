@@ -1,8 +1,8 @@
 # Planet view globe
 
-**Status (2026-12-11):** steps 1-6 done (`planet_view/projection.rs`, `planet_view/globe.rs`,
-`CameraRig::globe`, `planet_view/globe_mesh.rs`, footprints and marks on the globe, its light, the transition).
-Next: step 7 (the minimap ignoring clicks while open, the stars scrolling with the spin), then step 8 (docs).
+**Status (2026-12-11):** steps 1-7 done (`planet_view/projection.rs`, `planet_view/globe.rs`,
+`CameraRig::globe`, `planet_view/globe_mesh.rs`, footprints and marks on the globe, its light, the transition, the
+minimap's clicks and the stars). Next: step 8 (docs, then delete or archive this plan).
 
 Replace our aerial zoom-out (`CameraRig::aerial`: the ground camera pulled back to pitch 1.35, distance 115) with
 the original's globe: pop3-rev-analysis.md "Minimap and planet view" "Planet view" has the numbers (projection,
@@ -94,7 +94,10 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
    the morph meet at the same size; `audio::hush` pauses the music and fades the effects out while
    `Globe::in_transition`. Left as is: the flat end centred on the disc (right of the panel) while the ground view
    centres the focus in the window, a sideways move of half the panel during the morph (the original's layout).
-7. [ ] The minimap ignores clicks while open; stars scroll with the spin instead of the yaw and pan.
+7. [x] The minimap ignores clicks while open; stars scroll with the spin instead of the yaw and pan. Done:
+   `minimap::click` (left clicks ignored while the globe is up or on its way; a right click in the circle opens
+   or closes it); `stars::turn` from the focus alone (the yaw is 0 on the globe), its y flipped so the stars drift
+   with the surface.
 8. [ ] Docs: ui-and-editor.md "Planet view" (the globe instead of the zoom-out stand-in), shortcuts.md (Enter,
    Shift+Enter, the arrows on the globe), terrain.md's "aerial zoom-out = a globe" line, assets.md row if the
    look changes; remove the globe item from docs/todo/ui.md, update TODO.md and roadmap.md; delete this plan.

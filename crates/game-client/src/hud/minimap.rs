@@ -1,7 +1,8 @@
 //! The minimap in the original panel's round window (pop3-rev-analysis.md "Minimap and planet view" "Minimap"):
 //! the flat map, terrain only, centred on the camera focus and turned with its yaw (forward up), 5/6 of the map
-//! across. Not the planet view (a separate full-screen globe, docs/todo/ui.md). A click jumps the camera to the cell under
-//! the pointer, a drag moves it with the pointer.
+//! across. Not the planet view (a separate full-screen globe, `planet_view`). A click jumps the camera to the cell under
+//! the pointer, a drag moves it with the pointer; a right click opens the planet view, or closes it once open. While
+//! the planet view is up (on its way too) a left click does nothing.
 
 use crate::camera::CameraRig;
 use crate::units::PLAYER;
@@ -117,11 +118,44 @@ impl Plugin for MinimapPlugin {
     }
 }
 
+/// What a click on the minimap does (pop3-rev-analysis.md "Minimap and planet view").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Click {
+    /// The left button: the camera to the point (or following a drag).
+    Move,
+    /// A right click in the circle: the planet view opens, or closes once open.
+    Globe,
+    Nothing,
+}
+
+/// The minimap's click: `globe` the planet view up or on its way, `left` the left button held, `right` a right
+/// press, `in_circle` the pointer over the round window.
+pub fn click(globe: bool, left: bool, right: bool, in_circle: bool) -> Click {
+    match (right && in_circle, left && !globe) {
+        (true, _) => Click::Globe,
+        (false, true) => Click::Move,
+        _ => Click::Nothing,
+    }
+}
+
 /// A left click in the circle brings the point under the pointer to the centre; held, the camera follows the
-/// pointer's moves.
+/// pointer's moves. A right click there opens or closes the planet view.
 fn clicks(q: Query<&RelativeCursorPosition, With<MinimapWindow>>, buttons: Res<ButtonInput<MouseButton>>, map: Res<CurrentMap>, mut rig: ResMut<CameraRig>, mut held: Local<Option<Vec2>>) {
     let Ok(cursor) = q.single() else { return };
     let at = cursor.normalized;
+    let over = cursor.cursor_over && at.is_some_and(in_circle);
+    match click(rig.globe.is_some(), buttons.pressed(MouseButton::Left), buttons.just_pressed(MouseButton::Right), over) {
+        Click::Globe => {
+            *held = None;
+            rig.toggle_globe(false);
+            return;
+        }
+        Click::Nothing => {
+            *held = None;
+            return;
+        }
+        Click::Move => {}
+    }
     if !buttons.pressed(MouseButton::Left) {
         *held = None;
         return;
@@ -164,6 +198,16 @@ fn draw(map: Res<CurrentMap>, rig: Res<CameraRig>, theme: Res<GroundTheme>, mut 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_globe_takes_right_clicks_and_ignores_left_ones() {
+        assert_eq!(click(false, true, false, true), Click::Move);
+        assert_eq!(click(true, true, false, true), Click::Nothing, "not clickable while the planet view is open");
+        assert_eq!(click(false, false, true, true), Click::Globe, "a right click opens it");
+        assert_eq!(click(true, false, true, true), Click::Globe, "and closes it");
+        assert_eq!(click(false, false, true, false), Click::Nothing, "outside the circle");
+        assert_eq!(click(false, false, false, false), Click::Nothing);
+    }
 
     fn view(yaw_quarter: bool) -> View {
         let (forward, right) = if yaw_quarter { (Vec2::X, Vec2::Y) } else { (Vec2::Y, -Vec2::X) };
