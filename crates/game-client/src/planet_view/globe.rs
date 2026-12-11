@@ -15,8 +15,9 @@ pub const MORPH_SECS: f32 = 0.2;
 pub const DRAG_CELLS: f32 = 25.0;
 /// The spin kept on release: at most 4 cells a frame, at 30 frames a second [guess, as `MORPH_SECS`].
 pub const MAX_SPIN: f32 = 120.0;
-/// Cells a second the arrow keys turn it [ours: the ground camera's pan at its default view, `KEY_SPEED` x 10].
-pub const KEY_TURN: f32 = 30.0;
+/// Cells a second the arrow keys turn it (pop3-rev-analysis.md "Planet view, dialog and panel details": about 15 at
+/// 20 frames a second or more; the fast modifier's four times is not in: which key it is is not traced).
+pub const KEY_TURN: f32 = 15.0;
 
 /// Where the planet view is in its life.
 #[derive(Clone, Copy, Debug, PartialEq)]

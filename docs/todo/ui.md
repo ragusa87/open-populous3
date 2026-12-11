@@ -59,21 +59,18 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   back (ours: the point under the pointer), its sound 0xDE; the original's per-pixel base image (ours: one colour per cell); a minimap window on our
   own (`--no-original`) panel.
 - [ ] Planet view leftovers over the marks (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and planet
-  view" "What the globe shows"): the slot-0 occupant's attack reach outlined round the player's towers' discs, and
-  enemy towers' 2-cell disc once explored; another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
+  view" "What the globe shows"): the slot-0 occupant's attack reach outlined round the player's towers' discs;
+  another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
   carrying a spy; the pulsing spell range round the shaman; the plan being placed (blinking grey where it cannot go);
   effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
-- [ ] Drum tower coverage radius (same section): `R + floor(h * R / 2048)` with `h` the tower's height (0..1024);
-  ours adds 0 (`footprints::HEIGHT_BONUS`).
 - [ ] Planet view marks (pop3-rev-analysis.md "Planet view, dialog and panel details"): the reincarnation stone is
   a
   grey 5 x 5 disc under a tribe-coloured 5 x 5 ring and 3 x 3 ring (a coloured circle with a plus: both readings
   agree); boat and balloon icons have their tribe colours baked in (ours a tribe-coloured envelope: right).
 - [ ] Towers' sight mark (same section): a filled translucent disc (alpha 48/255); a solid ring only when the
   first garrison slot holds a preacher or a firewarrior (ours: a ring without fill).
-- [ ] Planet view globe keys (same section): the arrows pan the north-up globe, no rotation: about 15 cells a
-  second
-  (four times with the fast modifier), Up north, Left west (ours: 30 cells a second, `globe::KEY_TURN`, no fast modifier).
+- [ ] [spec] Planet view globe keys (same section): the arrows pan it about 15 cells a second (ours,
+  `globe::KEY_TURN`), four times with "the fast modifier": which key that is.
 - [ ] [spec] Planet view globe specular (pop3-rev-analysis.md "Planet view, dialog and panel details"): its form
   above shade 44, and its colour; ours adds a grey `8 (shade - 44)` out of 255 (`projection::tint`, a guess).
 

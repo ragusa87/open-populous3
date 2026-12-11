@@ -28,25 +28,38 @@ const LIFT: f32 = 1.0;
 /// A tower's sight ring: solid, this wide (cells), its inside left clear [from the player's account of the
 /// original; pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity].
 const EDGE_WIDTH: f32 = 0.2;
-/// A tower's height bonus over its occupant's radius, cells [guess: the original adds a small one from the
-/// building's height, its value not traced].
-const HEIGHT_BONUS: f32 = 0.0;
+/// A tower's sight radius, cells, from its occupant's `R` and the ground height `h` it stands on (0..1024):
+/// `R + floor(h R / 2048)`, so at most 1.5 R (pop3-rev-analysis.md "Tower coverage radius").
+pub fn coverage_radius(r: i32, h: i32) -> i32 {
+    r + h.clamp(0, 1024) * r / 2048
+}
 /// A ring's segments, enough for it to follow the globe's curve.
 const DISC_SEGMENTS: usize = 48;
 
-/// The sight ring of each of `player`'s finished drum towers with someone inside: its centre (cells), its
-/// radius (cells: the first occupant's `Detection` radius plus the height bonus) and its tribe. Empty towers
-/// show none.
+/// An enemy drum tower's ring on the globe, cells (pop3-rev-analysis.md "Planet view, dialog and panel details").
+pub const ENEMY_TOWER_RADIUS: f32 = 2.0;
+
+/// The sight ring of each finished drum tower the globe shows: its centre (cells), its radius and its tribe.
+/// `player`'s own with someone inside: `coverage_radius` of the first occupant's `Detection` radius and the
+/// ground height under the tower's centre (empty ones show none). An enemy's (not on `player`'s side), manned or
+/// not: `ENEMY_TOWER_RADIUS`, once `player` has explored its cell under fog. An ally's: none.
 pub fn tower_discs(map: &GameMap, player: TribeId) -> Vec<((f32, f32), f32, TribeId)> {
     let cell = WORLD_UNITS_PER_CELL as f32;
     map.buildings
         .iter()
-        .filter(|b| b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built && b.owner == Owner::Tribe(player))
+        .filter(|b| b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built)
         .filter_map(|b| {
-            let first = map.units.iter().find(|u| u.inside.as_ref().is_some_and(|i| i.building == b.id))?;
-            let radius = map.balance.detection.radius(first.kind)? as f32 + HEIGHT_BONUS;
+            let owner = b.owner.tribe()?;
             let (x, z) = b.centre();
-            Some(((x as f32 / cell, z as f32 / cell), radius, player))
+            let at = (x as f32 / cell, z as f32 / cell);
+            if owner != player {
+                let seen = !map.fog.as_ref().is_some_and(|f| f.hides(player, (at.0 as i32, at.1 as i32)));
+                return (!map.tribes.same_team(owner, player) && seen).then_some((at, ENEMY_TOWER_RADIUS, owner));
+            }
+            let first = map.units.iter().find(|u| u.inside.as_ref().is_some_and(|i| i.building == b.id))?;
+            let h = map.terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL as u32);
+            let radius = coverage_radius(map.balance.detection.radius(first.kind)? as i32, h) as f32;
+            Some((at, radius, player))
         })
         .collect()
 }
@@ -172,14 +185,46 @@ mod tests {
             ids.push((t.id, owner));
             map.buildings.push(t);
         }
-        assert!(tower_discs(&map, TribeId::Blue).is_empty(), "empty towers: none");
+        assert!(tower_discs(&map, TribeId::Blue).iter().all(|d| d.2 != TribeId::Blue), "the player's empty towers: none");
         for &(id, owner) in [ids[0], ids[2]].iter() {
             let u = map.spawn(owner, UnitKind::Warrior, (30 * 512, 30 * 512)).id;
             map.units.iter_mut().find(|x| x.id == u).unwrap().inside = Some(Inside { building: id, door: (0, 0) });
         }
-        let discs = tower_discs(&map, TribeId::Blue);
+        let discs: Vec<_> = tower_discs(&map, TribeId::Blue).into_iter().filter(|d| d.2 == TribeId::Blue).collect();
         assert_eq!(discs.len(), 1, "the player's manned one only");
-        assert_eq!(discs[0].1, 7.0 + HEIGHT_BONUS, "a warrior's radius");
+        let h = map.terrain.height_at(30 * 512, 30 * 512, 512);
+        assert_eq!(discs[0].1, coverage_radius(7, h) as f32, "a warrior's radius at the tower's height");
+    }
+
+    #[test]
+    fn an_enemy_tower_shows_a_small_ring_once_explored_an_ally_s_none() {
+        let mut map = GameMap::sandbox_walk();
+        map.buildings.clear();
+        map.units.clear();
+        let mut red = Building::new(BuildingKind::DrumTower, TribeId::Red, 60 * 512, 60 * 512, 0);
+        red.id = map.new_id_of();
+        map.buildings.push(red);
+        let reds = |map: &GameMap| tower_discs(map, TribeId::Blue).into_iter().filter(|d| d.2 == TribeId::Red).collect::<Vec<_>>();
+        let shown = reds(&map);
+        assert_eq!(shown.len(), 1, "empty, but an enemy's");
+        assert_eq!(shown[0].1, ENEMY_TOWER_RADIUS);
+        map.fog = Some(game_core::fog::Fog::new(128, [TribeId::Blue].into_iter()));
+        assert!(reds(&map).is_empty(), "unexplored");
+        map.fog = None;
+        map.tribes = map.tribes.clone().with_allies({
+            let mut a = [0u8; TribeId::ALL.len()];
+            a[TribeId::Blue.as_usize()] = 1 << TribeId::Red.as_u8();
+            a
+        });
+        assert!(reds(&map).is_empty(), "an ally's");
+    }
+
+    #[test]
+    fn higher_towers_see_further_up_to_half_again() {
+        assert_eq!(coverage_radius(7, 0), 7);
+        assert_eq!(coverage_radius(7, 1024), 10, "the spec's example");
+        assert_eq!(coverage_radius(4, 600), 5);
+        assert_eq!(coverage_radius(8, 4000), 12, "heights past 1024 count as 1024");
     }
 
     #[test]

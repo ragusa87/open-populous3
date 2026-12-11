@@ -284,7 +284,8 @@ fn detect(
     }
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui && !blueprint.is_active());
+    // Nothing is hovered on the globe: its marks are flat pictures, the 3D world under them is not drawn.
+    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui && !blueprint.is_active() && !rig.in_globe());
     let target = on_map.zip(cams.iter().next()).and_then(|(c, cam)| {
         let people: Vec<OnScreen> = units
             .iter()
