@@ -9,9 +9,11 @@ use bevy::math::Vec2;
 pub const HEMISPHERE: f32 = 40.0;
 /// The disc's radius as a fraction of the window height.
 pub const RADIUS_OF_HEIGHT: f32 = 0.4;
-/// The morph's flat end, pixels per cell, opening the globe.
+/// The original's screen height, which `FLAT_IN` and `FLAT_OUT` are for.
+pub const ORIGINAL_LINES: f32 = 480.0;
+/// The morph's flat end, pixels per cell on `ORIGINAL_LINES`, opening the globe.
 pub const FLAT_IN: f32 = 21.0;
-/// The morph's flat end, pixels per cell, closing it.
+/// The morph's flat end, pixels per cell on `ORIGINAL_LINES`, closing it.
 pub const FLAT_OUT: f32 = 18.0;
 /// The shade that leaves a colour as it is (`shade` is 20..63).
 pub const SHADE_NEUTRAL: f32 = 32.0;
@@ -60,9 +62,10 @@ impl Disc {
         Some(Vec2::new(dir.x, -dir.y) * d)
     }
 
-    /// The morph's flat end of a map offset: `px_per_cell` (`FLAT_IN`/`FLAT_OUT`) pixels a cell, north-up.
+    /// The morph's flat end of a map offset: `px_per_cell` (`FLAT_IN`/`FLAT_OUT`) pixels a cell on the
+    /// original's 480 lines, scaled to the window as the radius is, north-up.
     pub fn flat(&self, d: Vec2, px_per_cell: f32) -> Vec2 {
-        self.centre + Vec2::new(d.x, -d.y) * px_per_cell
+        self.centre + Vec2::new(d.x, -d.y) * px_per_cell * self.radius / (RADIUS_OF_HEIGHT * ORIGINAL_LINES)
     }
 
     /// A mark's size at screen point `p`: full within R/sqrt(2) of the centre, then shrinking linearly to half at
@@ -208,7 +211,7 @@ mod tests {
         let d = Vec2::new(10.0, 5.0);
         let sphere = DISC.to_screen(d).unwrap();
         let flat = DISC.flat(d, FLAT_IN);
-        assert_eq!(flat, DISC.centre + Vec2::new(210.0, -105.0));
+        assert_eq!(flat, DISC.centre + Vec2::new(210.0, -105.0) * 1.5, "21 px on 480 lines, 31.5 on 720");
         assert_eq!(morph(sphere, flat, 0.0), sphere);
         assert_eq!(morph(sphere, flat, 1.0), flat);
         assert_eq!(morph(sphere, flat, 0.5), (sphere + flat) / 2.0);

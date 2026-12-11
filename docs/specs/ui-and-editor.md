@@ -11,9 +11,8 @@ slows down while holding still, stops when leaving the edge. The cursor is confi
 (Esc toggles). The panel does not block it, Left/Right rotate, Up/Down or WASD move (A/D strafe)
 forward/back like the mouse, middle-drag rotates and tilts, Home/End tilt, the wheel or Ctrl+PgUp/PgDn zoom
 (`WHEEL_ZOOM` per notch), Ctrl+wheel tilts, Shift+wheel or Shift+PgUp/PgDn change the field of view, Enter toggles
-the planet view, today our aerial zoom-out (`CameraRig::aerial`, pitch 1.35, distance 115), the stand-in for the
-original's north-up globe ("Planet view" below); a right click on the ground in it zooms in there, as on the
-original's globe. Leaving it restores the previous ground view (default: the original's fixed
+the planet view, the original's north-up globe ("Planet view" below); a right click on the globe turns it there
+and zooms in. Leaving it restores the previous ground view (default: the original's fixed
 tilt 20.4 deg and eye 25.4 cells behind the focus, pop3-rev-analysis.md "Landscape projection"; fov 35 deg, not
 traced, chosen to frame a view matched by eye on level 23 at 13.8 cells and 60 deg). Clear color fades from sky blue to space when zooming out. Changing level frames the
 level's start camera when its header gives one (`GameMap::start_camera`, `.hdr` start cell and angle, only levels 3,
@@ -284,7 +283,8 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   0.4 of the window's height, centred right of the panel, north-up) on a mesh of rings round the centre, each at
   most 2 cells and 1/24 of the radius deeper, 128 points round [ours: the original splits a 4-cell square grid
   finer at the rim and the centre]. Its vertices are placed on the CPU each frame, between the sphere and the
-  morph's flat end (`Globe::flatness`; 21 pixels a cell opening, 18 closing), then into the game camera's own
+  morph's flat end (`Globe::flatness`; 21 pixels a cell opening, 18 closing, on 480 lines: scaled to the window
+  as the radius is), then into the game camera's own
   space 400 in front of it, a child of it like the stars. It is drawn with a copy of the terrain's ground material
   (`globe_material`: the same colours, fog and theme, without the sea's vertex ripple, the dev grid or the hover
   highlight). Each vertex carries its light (`globe_mesh::vertex_light`) as a vertex colour `ground.wesl` applies
@@ -340,7 +340,17 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   `<TYPE>_DT_RADIUS`: brave 4, warrior 7, preacher 5, spy 5, firewarrior 8, shaman 3 cells) plus a height bonus
   [guess: 0, the original's not traced]. The ring without fill is from the player's account of the original;
   pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity. An empty tower has no ring.
-- Not yet (docs/todo/ui.md): the transition's morph timing and sound, the player's
+- The transition (`Globe::phase`, UI time): opening, the camera rises over 0.75 s, the yaw easing to 0, to look
+  straight down (the top of `PITCH_RANGE`, the original's globe preset being 90 degrees) from where the ground at
+  the focus shows 21 pixels a cell on 480 lines (`camera::globe_view`, from the field of view) [ours: so the 3D
+  view hands over to the morph's flat end at the same size]; then the morph to the sphere over 0.2 s (6 frames at
+  30 [guess]). Closing, the morph back over 0.2 s (0.375 s, N/2, after a right click's turn), then the camera
+  back to the saved view over 0.75 s. The 3D world is drawn only while the camera moves, the globe only from the
+  morph on. Music is paused and sounds fade out while it runs (`audio::hush`, `Globe::in_transition`); Shift or
+  Ctrl + Enter switches at once, with no transition. The flat end is centred on the disc's centre, right of the
+  panel, as the original's, while the ground view's focus is the window's centre: the picture moves sideways by
+  half the panel's width during the morph.
+- Not yet (docs/todo/ui.md): the player's
   towers' attack-reach outline and the enemy towers' discs, spy-tower and spy-vehicle hiding, the spell range
   outline, the plan being placed.
 

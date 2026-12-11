@@ -45,9 +45,15 @@ const DEG: f32 = std::f32::consts::PI / 180.0;
 pub const FLIGHT_SECS: f32 = 0.4;
 const SKY: Color = Color::srgb(0.45, 0.65, 0.92);
 const SPACE: Color = Color::srgb(0.02, 0.02, 0.06);
-/// The ground camera's view (pitch, distance) at the top of its rise to the globe [ours: until the globe mesh
-/// (docs/plans/planet-globe.md step 3) this aerial zoom-out is what the planet view shows].
-pub const GLOBE_VIEW: (f32, f32) = (1.35, 115.0);
+/// The ground camera's view (pitch, distance) at the top of its rise to the globe, for a vertical field of view
+/// `fov`: the original's globe preset looks straight down (pop3-rev-analysis.md "Flyby zoom presets (VCONFIG0.DAT)",
+/// sub 4: 90 degrees; ours stops at the top of `PITCH_RANGE`), from where the ground at the focus shows the
+/// morph's flat end's scale (`projection::FLAT_IN` pixels a cell on 480 lines), so the 3D view and the flat
+/// globe meet at the same size [ours: the original's distance there is its own projection's].
+pub fn globe_view(fov: f32) -> (f32, f32) {
+    use crate::planet_view::projection::{FLAT_IN, ORIGINAL_LINES};
+    (PITCH_RANGE.1, ORIGINAL_LINES / (2.0 * FLAT_IN * (fov / 2.0).tan()))
+}
 
 #[derive(Resource, Clone, Debug)]
 pub struct CameraRig {
@@ -157,7 +163,7 @@ impl CameraRig {
     /// The ground camera on its way to or from the globe.
     fn follow_globe(&mut self) {
         if let Some(g) = &self.globe {
-            (self.pitch, self.distance, self.yaw) = globe::camera_between(self.saved, GLOBE_VIEW, g.rise());
+            (self.pitch, self.distance, self.yaw) = globe::camera_between(self.saved, globe_view(self.fov), g.rise());
         }
     }
 
@@ -626,7 +632,7 @@ mod tests {
         for _ in 0..100 {
             rig.advance_globe(0.01);
         }
-        assert!(rig.in_globe() && (rig.pitch, rig.distance, rig.yaw) == (GLOBE_VIEW.0, GLOBE_VIEW.1, 0.0));
+        assert!(rig.in_globe() && (rig.pitch, rig.distance, rig.yaw) == (globe_view(rig.fov).0, globe_view(rig.fov).1, 0.0));
         rig.set_ground_yaw(0.3);
         assert_eq!(rig.yaw, 0.0, "kept for the way back");
         rig.toggle_globe(false);
@@ -766,10 +772,20 @@ mod tests {
     }
 
     #[test]
+    fn the_rise_ends_looking_down_at_the_flat_end_s_scale() {
+        let fov = 35f32.to_radians();
+        let (pitch, distance) = globe_view(fov);
+        assert_eq!(pitch, PITCH_RANGE.1);
+        let px_per_cell = crate::planet_view::projection::ORIGINAL_LINES / (2.0 * distance * (fov / 2.0).tan());
+        assert!((px_per_cell - crate::planet_view::projection::FLAT_IN).abs() < 1e-3);
+        assert!(globe_view(fov * 1.2).1 < distance, "a wider lens comes closer");
+    }
+
+    #[test]
     fn the_planet_view_at_once_restores_the_ground_view() {
         let mut rig = CameraRig { distance: 42.0, yaw: 2.0, ..default() };
         rig.toggle_globe(true);
-        assert!(rig.in_globe() && rig.distance > 100.0 && rig.yaw == 0.0);
+        assert!(rig.in_globe() && rig.distance == globe_view(rig.fov).1 && rig.yaw == 0.0);
         rig.toggle_globe(true);
         assert_eq!((rig.distance, rig.yaw), (42.0, 2.0));
     }

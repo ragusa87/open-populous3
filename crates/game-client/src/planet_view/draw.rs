@@ -13,12 +13,11 @@ use crate::tooltip::{pixel_image, IconImages};
 use crate::units::procedural::tribe_rgb;
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
+use super::projection::ORIGINAL_LINES;
 use bevy::prelude::*;
 use game_core::tribes::{Owner, TribeId};
 use std::collections::HashMap;
 
-/// The original's screen height the marks' pixel sizes are for.
-const ORIGINAL_LINES: f32 = 480.0;
 /// Under the HUD's own nodes and the cursor.
 const Z_BASE: i32 = 100;
 /// A wild owner's colour (wildmen, nobody's things).

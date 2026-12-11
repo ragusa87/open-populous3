@@ -80,6 +80,11 @@ impl Globe {
         matches!(self.phase, Phase::Morphing(_) | Phase::Open | Phase::Unmorphing { .. })
     }
 
+    /// On its way in or out (the music paused, the sounds stopped): not yet or no longer open.
+    pub fn in_transition(&self) -> bool {
+        self.phase != Phase::Open
+    }
+
     /// How far the ground camera is to the globe's view, 0 the saved ground view, 1 its highest, eased.
     pub fn rise(&self) -> f32 {
         let ease = |t: f32| {
@@ -232,6 +237,17 @@ mod tests {
         assert!(matches!(g.phase, Phase::Morphing(_)) && g.shown() && g.rise() == 1.0);
         run(&mut g, MORPH_SECS);
         assert_eq!((g.phase, g.flatness()), (Phase::Open, 0.0));
+    }
+
+    #[test]
+    fn it_is_in_transition_until_open_and_once_closing() {
+        let mut g = Globe::opening();
+        assert!(g.in_transition());
+        run(&mut g, TRANSITION_SECS + MORPH_SECS + 0.1);
+        assert!(!g.in_transition());
+        g.close(false);
+        assert!(g.in_transition());
+        assert!(!Globe::open().in_transition(), "Shift + Enter: at once");
     }
 
     #[test]

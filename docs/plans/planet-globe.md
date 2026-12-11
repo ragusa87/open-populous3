@@ -1,8 +1,8 @@
 # Planet view globe
 
-**Status (2026-12-11):** steps 1-5 done (`planet_view/projection.rs`, `planet_view/globe.rs`,
-`CameraRig::globe`, `planet_view/globe_mesh.rs`, footprints and marks on the globe, its light). Next: step 6 (the
-transition: the morph's timing both ways, music and sound).
+**Status (2026-12-11):** steps 1-6 done (`planet_view/projection.rs`, `planet_view/globe.rs`,
+`CameraRig::globe`, `planet_view/globe_mesh.rs`, footprints and marks on the globe, its light, the transition).
+Next: step 7 (the minimap ignoring clicks while open, the stars scrolling with the spin), then step 8 (docs).
 
 Replace our aerial zoom-out (`CameraRig::aerial`: the ground camera pulled back to pitch 1.35, distance 115) with
 the original's globe: pop3-rev-analysis.md "Minimap and planet view" "Planet view" has the numbers (projection,
@@ -87,8 +87,13 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
    same projection and morph as the globe, 1 in front of it, leaving out a cell or ring segment with a point past
    the rim; marks shrink by `mark_scale` on the sphere, full size on the morph's flat end (`draw::rim_scale`).
    `PLANET_LAYER` and `both_views` are gone: no camera saw them once the 3D ground was off in the planet view.
-6. [ ] The transition: (camera rise and yaw ease done in step 2) the morph both ways, N/2 after a jump, music pause and sound stop
-   (audio.rs), the instant switch.
+6. [x] The transition: (camera rise and yaw ease done in step 2) the morph both ways, N/2 after a jump, music pause and sound stop
+   (audio.rs), the instant switch. Done: the morph's timing was already in `Globe` (step 2); the flat end now
+   scales with the window (21 / 18 px a cell on 480 lines); the rise ends looking straight down at the distance
+   where the ground shows the flat end's scale (`camera::globe_view`, replacing `GLOBE_VIEW`), so the 3D view and
+   the morph meet at the same size; `audio::hush` pauses the music and fades the effects out while
+   `Globe::in_transition`. Left as is: the flat end centred on the disc (right of the panel) while the ground view
+   centres the focus in the window, a sideways move of half the panel during the morph (the original's layout).
 7. [ ] The minimap ignores clicks while open; stars scroll with the spin instead of the yaw and pan.
 8. [ ] Docs: ui-and-editor.md "Planet view" (the globe instead of the zoom-out stand-in), shortcuts.md (Enter,
    Shift+Enter, the arrows on the globe), terrain.md's "aerial zoom-out = a globe" line, assets.md row if the

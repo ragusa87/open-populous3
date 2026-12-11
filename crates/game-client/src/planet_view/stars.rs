@@ -10,6 +10,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::RenderLayers;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
+use super::projection::ORIGINAL_LINES;
 use bevy::prelude::*;
 use game_core::map::Lcg;
 
@@ -19,8 +20,6 @@ pub const SEED: u32 = 123_456_789;
 pub const LAYERS: u32 = 16;
 /// The 8 shades [ours: the original's palette entries are not used, only "whites, greys and blues"].
 const SHADES: [[u8; 3]; 8] = [[255, 255, 255], [235, 235, 235], [200, 200, 205], [160, 160, 165], [120, 120, 128], [190, 205, 255], [150, 170, 240], [110, 130, 210]];
-/// The original's screen height the star's pixel is for.
-const ORIGINAL_LINES: f32 = 480.0;
 /// From the eye, in front of the camera's far plane and behind the planet.
 const DEPTH: f32 = 800.0;
 
