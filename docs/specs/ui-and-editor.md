@@ -275,15 +275,26 @@ available (a locked link opens the "not discovered yet" page); opens on the thin
 (the panel's "?" mode at the widget's help id, 1046-1056); pauses single-player. With `--no-original` it needs our
 own texts (language.md "Our texts"). Ours: nothing.
 
-## Planet view (marks over our aerial zoom-out)
+## Planet view (marks over the globe)
 Names: the **planet view** is the in-level view of the whole world (Enter; the original's "world view", what the
 scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: the between-level level picker
-("Main menu"). Ours (`planet_view/`): Enter zooms the camera out over the same curved terrain (`CameraRig::aerial`, `AERIAL=1` for
-`just shot`) - not the original's globe yet - and draws every thing as its mark instead of its 3D model:
-- The game camera then sees only `planet_view::PLANET_LAYER`: the terrain, the sky and the light are on it, every
-  other 3D thing stays on layer 0 and disappears (`planet_view::camera_layers`), with no change to each view.
+("Main menu"). Ours (`planet_view/`): Enter raises the camera (`CameraRig::globe`, `planet_view::globe`), then shows the globe
+(`AERIAL=1` for `just shot`), and draws every thing as its mark instead of its 3D model:
+- The globe (`planet_view::globe_mesh`): the original's projection (`projection::Disc`, 40 cells to the rim, radius
+  0.4 of the window's height, centred right of the panel, north-up) on a mesh of rings round the centre, each at
+  most 2 cells and 1/24 of the radius deeper, 128 points round [ours: the original splits a 4-cell square grid
+  finer at the rim and the centre]. Its vertices are placed on the CPU each frame, between the sphere and the
+  morph's flat end (`Globe::flatness`; 21 pixels a cell opening, 18 closing), then into the game camera's own
+  space 400 in front of it, a child of it like the stars. It is drawn with a copy of the terrain's ground material
+  (`globe_material`: the same colours, fog and theme, without the sea's vertex ripple, the dev grid or the hover
+  highlight), unlit for now (no light from the upper right, no rim yet). A right click picks its cell through
+  `Disc::to_map` (`globe_mesh::cell_under`).
+- While the globe is shown the game camera sees only `GLOBE_LAYER` (6: the globe, its footprints) and `STARS_LAYER`
+  (5); all the 3D world stays on layer 0 and disappears (`planet_view::camera_layers`), with no change to each view.
 - `planet_view::marks::marks` lists the marks (pure, tested), `planet_view::draw` puts each on the overlay camera as
-  an image node where the game camera sees its ground point, at the original's pixel size scaled from 480 lines:
+  an image node where its cell lands on the globe (`globe_mesh::screen_of`, following the morph; none past the
+  rim), at the original's pixel size scaled from 480 lines, shrinking from R/sqrt(2) to half at the rim
+  (`Disc::mark_scale`, a straight line [guess]; full size on the morph's flat end):
   person shapes by kind in tribe colour with a near-black outline (`shapes::person`; the player's ghosts half
   transparent; people inside a building not drawn), finished buildings' icons (a drum tower by its last occupant [ours: the last one
   found inside]), huts as a 2D drawing in both modes (see below), camp fires, boats and
@@ -318,18 +329,16 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   to spin yet. A mesh of squares one original pixel across, a child of the game camera, on `STARS_LAYER` (5),
   which only the planet view's camera sees.
 - `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
-  0.3 [guess: a light tint under the white icons], one mesh over the terrain on `PLANET_LAYER`; in the same mesh, each of the player's finished drum
+  0.3 [guess: a light tint under the white icons], one mesh over the globe (`footprints::triangles`: placed through the same projection and morph, 1 in front of
+  the globe, on `GLOBE_LAYER`; a cell or a ring segment with a point past the rim left out); in the same mesh, each of the player's finished drum
   towers with someone inside gets a solid ring of its tribe's colour, 0.2 cells wide, its inside left clear
   (`footprints::tower_discs`), its radius the first occupant's detection radius (`Balance::detection`,
   `<TYPE>_DT_RADIUS`: brave 4, warrior 7, preacher 5, spy 5, firewarrior 8, shaman 3 cells) plus a height bonus
   [guess: 0, the original's not traced]. The ring without fill is from the player's account of the original;
   pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity. An empty tower has no ring.
-- The marks are projected through the game camera's `Transform` of this frame (a root entity, set by `apply_rig`
-  in `Update`), not its `GlobalTransform`, which is last frame's at that point: the marks trailed the ground by a
-  frame, off their footprints, while the camera moved.
-- Not yet (docs/todo/ui.md): the globe and its transition, the player's towers' attack-reach outline and the
-  enemy towers' discs, spy-tower and spy-vehicle hiding, the spell range outline, the plan being placed, sizes
-  shrinking towards the rim.
+- Not yet (docs/todo/ui.md): the globe's light and rim, the transition's morph timing and sound, the player's
+  towers' attack-reach outline and the enemy towers' discs, spy-tower and spy-vehicle hiding, the spell range
+  outline, the plan being placed.
 
 The original (pop3-rev-analysis.md "Minimap and planet view"): Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell
 hemisphere by inverse stereographic projection, always north-up, smooth, lit from the upper right, over a fixed

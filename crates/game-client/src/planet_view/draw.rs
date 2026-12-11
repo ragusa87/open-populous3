@@ -128,7 +128,7 @@ fn draw(
                         new
                     }
                 };
-                let size = size * scale;
+                let size = size * scale * rim_scale(disc.mark_scale(screen), t);
                 placed.push((place(m.kind, screen, size), size, image, layer(m.kind)));
             }
             while pool.nodes.len() < placed.len() {
@@ -161,6 +161,11 @@ fn draw(
     pool.shown = shown;
 }
 
+/// A mark's size on the globe: `Disc::mark_scale` on the sphere, full size on the morph's flat end (`t` 1).
+fn rim_scale(on_sphere: f32, t: f32) -> f32 {
+    on_sphere + (1.0 - on_sphere) * t
+}
+
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<MarkPool>().add_systems(PostUpdate, draw.before(bevy::ui::UiSystems::Prepare));
 }
@@ -174,6 +179,13 @@ mod tests {
         let size = Vec2::new(10.0, 20.0);
         assert_eq!(place(MarkKind::Fight, Vec2::new(50.0, 50.0), size), Vec2::new(45.0, 30.0));
         assert_eq!(place(MarkKind::Tree, Vec2::new(50.0, 50.0), size), Vec2::new(45.0, 40.0));
+    }
+
+    #[test]
+    fn marks_shrink_at_the_rim_only_on_the_sphere() {
+        assert_eq!(rim_scale(0.5, 0.0), 0.5);
+        assert_eq!(rim_scale(0.5, 1.0), 1.0);
+        assert_eq!(rim_scale(1.0, 0.3), 1.0);
     }
 
     #[test]

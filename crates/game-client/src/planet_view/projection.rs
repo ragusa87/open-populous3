@@ -66,7 +66,6 @@ impl Disc {
 
     /// A mark's size at screen point `p`: full within R/sqrt(2) of the centre, then shrinking linearly to half at
     /// the rim (the original's curve between the two is not traced: a straight line [guess]).
-    #[allow(dead_code)] // the marks' size, docs/plans/planet-globe.md step 5
     pub fn mark_scale(&self, p: Vec2) -> f32 {
         let inner = self.radius / std::f32::consts::SQRT_2;
         let r = (p - self.centre).length();

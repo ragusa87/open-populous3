@@ -1,8 +1,8 @@
 # Planet view globe
 
-**Status (2026-12-11):** steps 1-3 done (`planet_view/projection.rs`, `planet_view/globe.rs`, `CameraRig::globe`,
-`planet_view/globe_mesh.rs`). Next: step 4 (the globe's light and rim). The globe is drawn with the ground's
-colours but unlit; the 3D world and the footprints/tower rings are hidden while it is shown (rings back in step 5).
+**Status (2026-12-11):** steps 1-3 and 5 done (`planet_view/projection.rs`, `planet_view/globe.rs`,
+`CameraRig::globe`, `planet_view/globe_mesh.rs`, footprints and marks on the globe). Next: step 4 (the globe's
+light and rim), then step 6 (the transition). The globe is drawn with the ground's colours but unlit.
 
 Replace our aerial zoom-out (`CameraRig::aerial`: the ground camera pulled back to pitch 1.35, distance 115) with
 the original's globe: pop3-rev-analysis.md "Minimap and planet view" "Planet view" has the numbers (projection,
@@ -79,8 +79,11 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
    with `Disc::to_map` (`cell_under`). `AERIAL` keeps its meaning; no `GLOBE_T` (step 6 if the morph needs it).
    Lavapipe `just shot` with `--no-original`: about 3.5 min including the build, no slower than before.
 4. [ ] The globe's light (vertex colour + the `ground.wesl` hook) and the rim.
-5. [ ] Marks sized by `mark_scale` (placed already, step 3); footprints and tower rings drawn through the
-   projection on `GLOBE_LAYER` (hidden while the globe is shown since step 3).
+5. [x] Marks sized by `mark_scale` (placed already, step 3); footprints and tower rings drawn through the
+   projection on `GLOBE_LAYER`. Done: `footprints::triangles` places each cell corner and ring point through the
+   same projection and morph as the globe, 1 in front of it, leaving out a cell or ring segment with a point past
+   the rim; marks shrink by `mark_scale` on the sphere, full size on the morph's flat end (`draw::rim_scale`).
+   `PLANET_LAYER` and `both_views` are gone: no camera saw them once the 3D ground was off in the planet view.
 6. [ ] The transition: (camera rise and yaw ease done in step 2) the morph both ways, N/2 after a jump, music pause and sound stop
    (audio.rs), the instant switch.
 7. [ ] The minimap ignores clicks while open; stars scroll with the spin instead of the yaw and pan.

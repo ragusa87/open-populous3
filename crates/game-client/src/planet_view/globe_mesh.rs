@@ -27,7 +27,7 @@ pub const MAX_STEP_SCREEN: f32 = 1.0 / 24.0;
 /// Points round each ring: about 2 cells apart at the rim.
 pub const SEGMENTS: u32 = 128;
 /// From the eye, in front of the stars (`stars::DEPTH`, 800).
-const DEPTH: f32 = 400.0;
+pub(super) const DEPTH: f32 = 400.0;
 
 /// The distance from the centre (cells) at the screen radius `s` (a share of the disc's radius): `Disc::to_map`
 /// along a ray, up to the rim (40 cells at 1).

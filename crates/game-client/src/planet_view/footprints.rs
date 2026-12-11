@@ -1,11 +1,13 @@
 //! The planet view's building footprints (pop3-rev-analysis.md "Minimap and planet view" "What the globe shows"):
 //! every footprint cell of a building, finished or laid out, in its owner's colour, translucent, over the terrain,
-//! and each of the player's manned drum towers' sight ring. One mesh on `PLANET_LAYER`, rebuilt each frame
-//! while the planet view is on (it follows the camera focus).
+//! and each of the player's manned drum towers' sight ring. One mesh drawn over the globe (`globe_mesh`: placed
+//! through the same projection, a child of the game camera just in front of the globe, on `GLOBE_LAYER`), rebuilt
+//! each frame while the globe is shown; what is past its rim is left out.
 
-use super::PLANET_LAYER;
-use crate::camera::{CameraRig, CurveParamsRes};
-use crate::grounded::ground_point;
+use super::globe_mesh::{in_camera, screen_point, DEPTH};
+use super::projection::{offset, Disc, HEMISPHERE};
+use super::GLOBE_LAYER;
+use crate::camera::{CameraRig, GameCamera};
 use crate::units::procedural::tribe_rgb;
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
@@ -21,15 +23,15 @@ use game_core::tribes::{Owner, TribeId};
 
 /// A footprint cell's opacity [guess: "translucent", the amount not measured; light, a tint under the white icons].
 const ALPHA: f32 = 0.3;
-/// Over the ground, cells, so the terrain does not cover it.
-const LIFT: f32 = 0.03;
+/// In front of the globe, from the eye, so the globe does not cover it.
+const LIFT: f32 = 1.0;
 /// A tower's sight ring: solid, this wide (cells), its inside left clear [from the player's account of the
 /// original; pop3-rev-analysis.md "What the globe shows" reads a filled disc at about 0.16 opacity].
 const EDGE_WIDTH: f32 = 0.2;
 /// A tower's height bonus over its occupant's radius, cells [guess: the original adds a small one from the
 /// building's height, its value not traced].
 const HEIGHT_BONUS: f32 = 0.0;
-/// A ring's segments, enough for it to lie on the curved ground.
+/// A ring's segments, enough for it to follow the globe's curve.
 const DISC_SEGMENTS: usize = 48;
 
 /// The sight ring of each of `player`'s finished drum towers with someone inside: its centre (cells), its
@@ -59,51 +61,71 @@ pub fn cells(map: &GameMap, player: TribeId) -> Vec<((i32, i32), Owner)> {
 #[derive(Component)]
 struct Footprints;
 
+/// Footprint cells and tower rings as triangles: `place` gives a map offset's point (cells from the globe
+/// centre), `None` past the rim; a cell or a ring segment with a point past it is left out.
+#[allow(clippy::type_complexity)]
+pub fn triangles(
+    cells: &[((i32, i32), Owner)],
+    discs: &[((f32, f32), f32, TribeId)],
+    centre: Vec2,
+    place: impl Fn(Vec2) -> Option<Vec3>,
+) -> (Vec<[f32; 3]>, Vec<[f32; 4]>, Vec<u32>) {
+    let (mut pos, mut colours, mut idx) = (Vec::new(), Vec::new(), Vec::new());
+    for &((x, z), owner) in cells {
+        let [r, g, b] = owner.tribe().map_or([170, 140, 100], |t| tribe_rgb(t as u8));
+        let colour = Color::srgba_u8(r, g, b, 255).with_alpha(ALPHA).to_linear().to_f32_array();
+        let corner = offset(Vec2::new(x as f32, z as f32), centre);
+        let Some(points) = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(dx, dz)| place(corner + Vec2::new(dx, dz))).into_iter().collect::<Option<Vec<_>>>() else { continue };
+        let base = pos.len() as u32;
+        pos.extend(points.iter().map(|p| p.to_array()));
+        colours.extend([colour; 4]);
+        idx.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    for &((cx, cz), radius, tribe) in discs {
+        let [r, g, b] = tribe_rgb(tribe as u8);
+        let edge = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
+        let mid = offset(Vec2::new(cx, cz), centre);
+        let rim = |d: f32, seg: usize| {
+            let a = std::f32::consts::TAU * seg as f32 / DISC_SEGMENTS as f32;
+            place(mid + Vec2::new(a.cos(), a.sin()) * d)
+        };
+        for seg in 0..DISC_SEGMENTS {
+            let quad = [rim(radius - EDGE_WIDTH, seg), rim(radius, seg), rim(radius, seg + 1), rim(radius - EDGE_WIDTH, seg + 1)];
+            let Some(points) = quad.into_iter().collect::<Option<Vec<_>>>() else { continue };
+            let base = pos.len() as u32;
+            pos.extend(points.iter().map(|p| p.to_array()));
+            colours.extend([edge; 4]);
+            idx.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+    }
+    (pos, colours, idx)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw(
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
-    params: Res<CurveParamsRes>,
+    panel: Res<crate::hud::PanelWidth>,
+    cams: Query<(Entity, &Camera, &Projection), With<GameCamera>>,
     mut shown: Query<(&Mesh3d, &mut Visibility), With<Footprints>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
-    let (cells, discs) = if rig.in_globe() { (cells(&map.0, PLAYER), tower_discs(&map.0, PLAYER)) } else { (Vec::new(), Vec::new()) };
+    let globe = rig.globe.as_ref().filter(|g| g.shown());
+    let cam = cams.iter().next().and_then(|(e, c, p)| match p {
+        Projection::Perspective(p) => Some((e, c.logical_viewport_size()?, p.fov)),
+        _ => None,
+    });
+    let (Some(g), Some((cam_e, view, fov))) = (globe, cam) else { return hide(&mut shown) };
+    let (cells, discs) = (cells(&map.0, PLAYER), tower_discs(&map.0, PLAYER));
     if cells.is_empty() && discs.is_empty() {
-        for (_, mut vis) in &mut shown {
-            vis.set_if_neq(Visibility::Hidden);
-        }
-        return;
+        return hide(&mut shown);
     }
-    let (mut pos, mut colours, mut idx) = (Vec::new(), Vec::new(), Vec::new());
-    for ((x, z), owner) in cells {
-        let [r, g, b] = owner.tribe().map_or([170, 140, 100], |t| tribe_rgb(t as u8));
-        let colour = Color::srgba_u8(r, g, b, 255).with_alpha(ALPHA).to_linear().to_f32_array();
-        let base = pos.len() as u32;
-        for (dx, dz) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
-            let p = ground_point(&map.0.terrain, rig.focus, &params.0, Vec2::new((x + dx) as f32, (z + dz) as f32));
-            pos.push((p + Vec3::Y * LIFT).to_array());
-            colours.push(colour);
-        }
-        idx.extend([base, base + 1, base + 2, base, base + 2, base + 3, base, base + 2, base + 1, base, base + 3, base + 2]);
-    }
-    for ((cx, cz), radius, tribe) in discs {
-        let [r, g, b] = tribe_rgb(tribe as u8);
-        let edge = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
-        let rim = |d: f32, seg: usize| {
-            let a = std::f32::consts::TAU * seg as f32 / DISC_SEGMENTS as f32;
-            (ground_point(&map.0.terrain, rig.focus, &params.0, Vec2::new(cx + d * a.cos(), cz + d * a.sin())) + Vec3::Y * LIFT * 3.0).to_array()
-        };
-        let first = pos.len() as u32;
-        for seg in 0..DISC_SEGMENTS {
-            pos.extend([rim(radius - EDGE_WIDTH, seg), rim(radius, seg)]);
-            colours.extend([edge, edge]);
-        }
-        let e = |seg: usize, outer: u32| first + 2 * (seg % DISC_SEGMENTS) as u32 + outer;
-        for seg in 0..DISC_SEGMENTS {
-            idx.extend([e(seg, 0), e(seg, 1), e(seg + 1, 1), e(seg, 0), e(seg + 1, 1), e(seg + 1, 0)]);
-        }
-    }
+    let disc = Disc::in_window(panel.0, view.x, view.y);
+    let (t, flat_px) = (g.flatness(), g.flat_px_per_cell());
+    let place = |d: Vec2| (d.length() <= HEMISPHERE).then(|| in_camera(screen_point(&disc, d, t, flat_px), view, fov, DEPTH - LIFT));
+    let (pos, colours, idx) = triangles(&cells, &discs, rig.focus, place);
     let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
@@ -116,9 +138,15 @@ fn draw(
             vis.set_if_neq(Visibility::Inherited);
         }
         Err(_) => {
-            let material = mats.add(StandardMaterial { base_color: Color::WHITE, unlit: true, alpha_mode: AlphaMode::Blend, cull_mode: None, ..default() });
-            commands.spawn((Footprints, Mesh3d(meshes.add(mesh)), MeshMaterial3d(material), Transform::default(), NotShadowCaster, RenderLayers::layer(PLANET_LAYER)));
+            let material = mats.add(StandardMaterial { base_color: Color::WHITE, unlit: true, alpha_mode: AlphaMode::Blend, cull_mode: None, fog_enabled: false, ..default() });
+            commands.spawn((Footprints, Mesh3d(meshes.add(mesh)), MeshMaterial3d(material), Transform::default(), NotShadowCaster, RenderLayers::layer(GLOBE_LAYER), ChildOf(cam_e)));
         }
+    }
+}
+
+fn hide(shown: &mut Query<(&Mesh3d, &mut Visibility), With<Footprints>>) {
+    for (_, mut vis) in shown {
+        vis.set_if_neq(Visibility::Hidden);
     }
 }
 
@@ -152,6 +180,20 @@ mod tests {
         let discs = tower_discs(&map, TribeId::Blue);
         assert_eq!(discs.len(), 1, "the player's manned one only");
         assert_eq!(discs[0].1, 7.0 + HEIGHT_BONUS, "a warrior's radius");
+    }
+
+    #[test]
+    fn cells_and_ring_segments_past_the_rim_are_left_out() {
+        let place = |d: Vec2| (d.length() <= HEMISPHERE).then(|| d.extend(0.0));
+        let centre = Vec2::new(126.0, 10.0);
+        let near = ((2, 10), Owner::Tribe(TribeId::Blue));
+        let far = ((60, 10), Owner::Tribe(TribeId::Red));
+        let (pos, colours, idx) = triangles(&[near, far], &[], centre, place);
+        assert_eq!((pos.len(), colours.len(), idx.len()), (4, 4, 6), "only the near cell");
+        assert_eq!(pos[0], [4.0, 0.0, 0.0], "across the map's edge, the short way");
+        let ring = ((126.0 - 36.0, 10.0), 7.0, TribeId::Blue);
+        let (pos, _, _) = triangles(&[], &[ring], centre, place);
+        assert!(!pos.is_empty() && pos.len() < 4 * DISC_SEGMENTS, "the ring is cut at the rim: {}", pos.len());
     }
 
     #[test]

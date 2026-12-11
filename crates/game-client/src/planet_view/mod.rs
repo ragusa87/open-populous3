@@ -15,25 +15,18 @@ pub mod marks;
 pub mod projection;
 pub mod shapes;
 
-/// The render layer of what the planet view still draws as is. Layer 0 is everything else; 3 is the discovery
+/// What only the planet view draws: the starfield. Layer 0 is the ground view's world; 3 is the discovery
 /// cinematic's (`discovery_building::DISCOVERY_LAYER`).
-pub const PLANET_LAYER: usize = 4;
-/// What only the planet view draws: the starfield.
 pub const STARS_LAYER: usize = 5;
 /// The globe's own mesh.
 pub const GLOBE_LAYER: usize = 6;
 
-/// The layers of something drawn in both views: the terrain, the sky, the light.
-pub fn both_views() -> RenderLayers {
-    RenderLayers::from_layers(&[0, PLANET_LAYER])
-}
-
-/// What the game camera sees: everything in the ground view, only the globe and the stars in the planet view.
+/// What the game camera sees: the 3D world in the ground view, only the globe and the stars in the planet view.
 pub fn camera_layers(planet_view: bool) -> RenderLayers {
     if planet_view {
         RenderLayers::from_layers(&[GLOBE_LAYER, STARS_LAYER])
     } else {
-        both_views()
+        RenderLayers::default()
     }
 }
 
@@ -64,7 +57,6 @@ mod tests {
 
     #[test]
     fn the_planet_view_sees_only_its_layer() {
-        assert!(!camera_layers(true).intersects(&both_views()), "the globe instead of the 3D ground");
         assert!(camera_layers(true).intersects(&RenderLayers::layer(GLOBE_LAYER)));
         assert!(!camera_layers(false).intersects(&RenderLayers::layer(GLOBE_LAYER)));
         assert!(!camera_layers(true).intersects(&RenderLayers::default()), "the 3D things go");

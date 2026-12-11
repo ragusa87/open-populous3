@@ -293,7 +293,6 @@ pub(crate) fn spawn_camera(mut commands: Commands) {
         DirectionalLight { illuminance: 9000.0, ..default() },
         // The sun of the baked terrain shading (`terrain_texture::SUN`), in the game's frame.
         Transform::from_translation(GamePos(Vec3::new(40.0, 22.0, 15.0)).into()).looking_at(Vec3::ZERO, Vec3::Y),
-        crate::planet_view::both_views(),
     ));
 }
 
