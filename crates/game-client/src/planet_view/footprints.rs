@@ -7,7 +7,9 @@
 use super::globe_mesh::{in_camera, screen_point, DEPTH};
 use super::projection::{offset, Disc, HEMISPHERE};
 use super::GLOBE_LAYER;
+use crate::blueprint::{plan_cells, Blueprint, PinnedAt};
 use crate::camera::{CameraRig, GameCamera};
+use crate::hud::spells::SelectedSpell;
 use crate::units::procedural::tribe_rgb;
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
@@ -18,6 +20,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use game_core::building::{BuildingKind, Stage};
 use game_core::map::GameMap;
+use game_core::spell_book::SpellKind;
 use pop3_format::WORLD_UNITS_PER_CELL;
 use game_core::tribes::{Owner, TribeId};
 use game_core::unit::UnitKind;
@@ -86,7 +89,7 @@ pub fn tower_discs(map: &GameMap, player: TribeId) -> Vec<TowerDisc> {
                 return (!map.tribes.same_team(owner, player) && seen).then_some(TowerDisc { at, radius: ENEMY_TOWER_RADIUS, tribe: owner, reach: None });
             }
             let first = map.units.iter().find(|u| u.inside.as_ref().is_some_and(|i| i.building == b.id))?;
-            let h = map.terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL as u32);
+            let h = map.terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
             let radius = coverage_radius(map.balance.detection.radius(first.kind)? as i32, h) as f32;
             Some(TowerDisc { at, radius, tribe: player, reach: attack_reach(first.kind) })
         })
@@ -103,52 +106,119 @@ pub fn cells(map: &GameMap, player: TribeId) -> Vec<((i32, i32), Owner)> {
 #[derive(Component)]
 struct Footprints;
 
-/// Footprint cells and tower discs as triangles: `place` gives a map offset's point (cells from the globe
-/// centre), `None` past the rim; a cell, a disc slice or an outline segment with a point past it is left out.
-pub fn triangles(
-    cells: &[((i32, i32), Owner)],
-    discs: &[TowerDisc],
+
+/// A plan cell where the plan cannot go: light grey [guess: the shade not measured], shown 4 turns in 8 [guess:
+/// the blink's rhythm not measured; the fight swords' 4/4 turns].
+const REFUSED_GREY: u8 = 200;
+const REFUSED_BLINK_TURNS: u32 = 4;
+/// The spell range outline's opacity swings between these (pop3-rev-analysis.md "What the globe shows": 64-192),
+/// once every `PULSE_SECS` [guess: the rhythm not measured], white [guess: the colour not given].
+const PULSE_ALPHA: (f32, f32) = (64.0 / 255.0, 192.0 / 255.0);
+const PULSE_SECS: f32 = 1.0;
+
+/// A footprint cell's colour: its owner's at `ALPHA`, a neutral sand for wild ones.
+pub fn owner_colour(owner: Owner) -> [f32; 4] {
+    let [r, g, b] = owner.tribe().map_or([170, 140, 100], |t| tribe_rgb(t as u8));
+    Color::srgba_u8(r, g, b, 255).with_alpha(ALPHA).to_linear().to_f32_array()
+}
+
+/// The plan being placed's cells and colours, at turn `turn`: the player's colour where it can go, light grey
+/// blinking where it cannot (pop3-rev-analysis.md "What the globe shows").
+pub fn plan_colours(cells: &[((i32, i32), bool)], turn: u32) -> Vec<((i32, i32), [f32; 4])> {
+    let grey = Color::srgba_u8(REFUSED_GREY, REFUSED_GREY, REFUSED_GREY, 255).with_alpha(ALPHA).to_linear().to_f32_array();
+    let lit = turn % (2 * REFUSED_BLINK_TURNS) < REFUSED_BLINK_TURNS;
+    cells.iter().filter(|&&(_, fits)| fits || lit).map(|&(c, fits)| (c, if fits { owner_colour(Owner::Tribe(PLAYER)) } else { grey })).collect()
+}
+
+/// The spell range outline's colour `secs` into the UI clock: white, pulsing.
+pub fn pulse_colour(secs: f32) -> [f32; 4] {
+    let wave = 0.5 - 0.5 * (std::f32::consts::TAU * secs / PULSE_SECS).cos();
+    Color::WHITE.with_alpha(PULSE_ALPHA.0 + (PULSE_ALPHA.1 - PULSE_ALPHA.0) * wave).to_linear().to_f32_array()
+}
+
+/// The mesh being built: `place` gives a map offset's point (cells from the globe centre), `None` past the rim; a
+/// cell, a disc slice or an outline segment with a point past it is left out.
+pub struct Tris<P: Fn(Vec2) -> Option<Vec3>> {
     centre: Vec2,
-    place: impl Fn(Vec2) -> Option<Vec3>,
-) -> (Vec<[f32; 3]>, Vec<[f32; 4]>, Vec<u32>) {
-    let (mut pos, mut colours, mut idx) = (Vec::new(), Vec::new(), Vec::new());
-    for &((x, z), owner) in cells {
-        let [r, g, b] = owner.tribe().map_or([170, 140, 100], |t| tribe_rgb(t as u8));
-        let colour = Color::srgba_u8(r, g, b, 255).with_alpha(ALPHA).to_linear().to_f32_array();
-        let corner = offset(Vec2::new(x as f32, z as f32), centre);
-        let Some(points) = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(dx, dz)| place(corner + Vec2::new(dx, dz))).into_iter().collect::<Option<Vec<_>>>() else { continue };
-        let base = pos.len() as u32;
-        pos.extend(points.iter().map(|p| p.to_array()));
-        colours.extend([colour; 4]);
-        idx.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+    place: P,
+    pub pos: Vec<[f32; 3]>,
+    pub colours: Vec<[f32; 4]>,
+    pub idx: Vec<u32>,
+}
+
+impl<P: Fn(Vec2) -> Option<Vec3>> Tris<P> {
+    pub fn new(centre: Vec2, place: P) -> Self {
+        Tris { centre, place, pos: Vec::new(), colours: Vec::new(), idx: Vec::new() }
     }
-    for d in discs {
-        let [r, g, b] = tribe_rgb(d.tribe as u8);
-        let edge = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
-        let fill = Color::srgb_u8(r, g, b).with_alpha(DISC_ALPHA).to_linear().to_f32_array();
-        let mid = offset(Vec2::new(d.at.0, d.at.1), centre);
-        let rim = |radius: f32, seg: usize| {
-            let a = std::f32::consts::TAU * seg as f32 / DISC_SEGMENTS as f32;
-            place(mid + Vec2::new(a.cos(), a.sin()) * radius)
-        };
+
+    fn polygon(&mut self, points: &[Option<Vec3>], colour: [f32; 4]) {
+        let Some(points) = points.iter().copied().collect::<Option<Vec<_>>>() else { return };
+        let base = self.pos.len() as u32;
+        self.pos.extend(points.iter().map(|p| p.to_array()));
+        self.colours.extend(std::iter::repeat_n(colour, points.len()));
+        self.idx.extend((1..points.len() as u32 - 1).flat_map(|k| [base, base + k, base + k + 1]));
+    }
+
+    fn rim(&self, mid: Vec2, radius: f32, seg: usize) -> Option<Vec3> {
+        let a = std::f32::consts::TAU * seg as f32 / DISC_SEGMENTS as f32;
+        (self.place)(mid + Vec2::new(a.cos(), a.sin()) * radius)
+    }
+
+    /// A map cell (its corner, cells).
+    pub fn cell(&mut self, (x, z): (i32, i32), colour: [f32; 4]) {
+        let corner = offset(Vec2::new(x as f32, z as f32), self.centre);
+        let points = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(dx, dz)| (self.place)(corner + Vec2::new(dx, dz)));
+        self.polygon(&points, colour);
+    }
+
+    /// A filled disc round map position `at` (cells).
+    pub fn disc(&mut self, at: (f32, f32), radius: f32, colour: [f32; 4]) {
+        let mid = offset(Vec2::new(at.0, at.1), self.centre);
         for seg in 0..DISC_SEGMENTS {
-            let Some(points) = [place(mid), rim(d.radius, seg), rim(d.radius, seg + 1)].into_iter().collect::<Option<Vec<_>>>() else { continue };
-            let base = pos.len() as u32;
-            pos.extend(points.iter().map(|p| p.to_array()));
-            colours.extend([fill; 3]);
-            idx.extend([base, base + 1, base + 2]);
-        }
-        let Some(reach) = d.reach else { continue };
-        for seg in 0..DISC_SEGMENTS {
-            let quad = [rim(reach - EDGE_WIDTH, seg), rim(reach, seg), rim(reach, seg + 1), rim(reach - EDGE_WIDTH, seg + 1)];
-            let Some(points) = quad.into_iter().collect::<Option<Vec<_>>>() else { continue };
-            let base = pos.len() as u32;
-            pos.extend(points.iter().map(|p| p.to_array()));
-            colours.extend([edge; 4]);
-            idx.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+            let fan = [(self.place)(mid), self.rim(mid, radius, seg), self.rim(mid, radius, seg + 1)];
+            self.polygon(&fan, colour);
         }
     }
-    (pos, colours, idx)
+
+    /// An outline `EDGE_WIDTH` wide inside `radius` round map position `at` (cells).
+    pub fn ring(&mut self, at: (f32, f32), radius: f32, colour: [f32; 4]) {
+        let mid = offset(Vec2::new(at.0, at.1), self.centre);
+        for seg in 0..DISC_SEGMENTS {
+            let inner = (radius - EDGE_WIDTH).max(0.0);
+            let quad = [self.rim(mid, inner, seg), self.rim(mid, radius, seg), self.rim(mid, radius, seg + 1), self.rim(mid, inner, seg + 1)];
+            self.polygon(&quad, colour);
+        }
+    }
+
+    /// The towers' discs, with their outlines.
+    pub fn towers(&mut self, discs: &[TowerDisc]) {
+        for d in discs {
+            let [r, g, b] = tribe_rgb(d.tribe as u8);
+            self.disc(d.at, d.radius, Color::srgb_u8(r, g, b).with_alpha(DISC_ALPHA).to_linear().to_f32_array());
+            if let Some(reach) = d.reach {
+                self.ring(d.at, reach, Color::srgb_u8(r, g, b).to_linear().to_f32_array());
+            }
+        }
+    }
+}
+
+/// The spell whose range the globe outlines: the one under the pointer on the panel, else the armed one.
+fn spell_shown(map: &GameMap, tiles: &Query<(&crate::hud::spells::Tile, &crate::ui_button::Interaction)>, selected: Option<SpellKind>) -> Option<SpellKind> {
+    let book = crate::hud::spells::player_book(map);
+    let hovered = tiles.iter().find(|(_, i)| **i == crate::ui_button::Interaction::Hovered).and_then(|(t, _)| book.slots.get(t.0)).map(|s| s.kind);
+    hovered.or(selected)
+}
+
+/// What the globe's overlay reads besides the map: the held plan and the pointer, the panel's spells.
+#[derive(bevy::ecs::system::SystemParam)]
+struct Held<'w, 's> {
+    blueprint: Res<'w, Blueprint>,
+    pinned: Res<'w, PinnedAt>,
+    selected: Res<'w, SelectedSpell>,
+    tiles: Query<'w, 's, (&'static crate::hud::spells::Tile, &'static crate::ui_button::Interaction)>,
+    windows: Query<'w, 's, &'static Window>,
+    ui: Query<'w, 's, &'static crate::ui_button::Interaction>,
+    time: Res<'w, Time>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -156,6 +226,7 @@ fn draw(
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
     panel: Res<crate::hud::PanelWidth>,
+    held: Held,
     cams: Query<(Entity, &Camera, &Projection), With<GameCamera>>,
     mut shown: Query<(&Mesh3d, &mut Visibility), With<Footprints>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -168,18 +239,37 @@ fn draw(
         _ => None,
     });
     let (Some(g), Some((cam_e, view, fov))) = (globe, cam) else { return hide(&mut shown) };
-    let (cells, discs) = (cells(&map.0, PLAYER), tower_discs(&map.0, PLAYER));
-    if cells.is_empty() && discs.is_empty() {
-        return hide(&mut shown);
-    }
+    let map = &map.0;
     let disc = Disc::in_window(panel.0, view.x, view.y);
+    let size = map.terrain.size() as f32;
+    let pointer = || {
+        let c = crate::blueprint::cursor_on_map(&held.windows, &held.ui, panel.0).filter(|_| g.listens())?;
+        super::globe_mesh::cell_under(&disc, c, rig.focus, size)
+    };
+    let plan = held.blueprint.plan.and_then(|plan| Some(plan_cells(map, plan, held.blueprint.facing, held.pinned.0.or_else(pointer)?)));
+    let plan = plan.map_or_else(Vec::new, |cells| plan_colours(&cells, map.now.to_wire()));
+    let range = spell_shown(map, &held.tiles, held.selected.0).and_then(|k| map.cast_range(PLAYER, k)).zip(map.shaman_of(PLAYER));
     let (t, flat_px) = (g.flatness(), g.flat_px_per_cell());
     let place = |d: Vec2| (d.length() <= HEMISPHERE).then(|| in_camera(screen_point(&disc, d, t, flat_px), view, fov, DEPTH - LIFT));
-    let (pos, colours, idx) = triangles(&cells, &discs, rig.focus, place);
+    let mut tris = Tris::new(rig.focus, place);
+    for (c, owner) in cells(map, PLAYER) {
+        tris.cell(c, owner_colour(owner));
+    }
+    for (c, colour) in plan {
+        tris.cell(c, colour);
+    }
+    tris.towers(&tower_discs(map, PLAYER));
+    if let Some((range, shaman)) = range {
+        let cell = WORLD_UNITS_PER_CELL as f32;
+        tris.ring((shaman.x as f32 / cell, shaman.z as f32 / cell), range as f32 / cell, pulse_colour(held.time.elapsed_secs()));
+    }
+    if tris.idx.is_empty() {
+        return hide(&mut shown);
+    }
     let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
-        .with_inserted_indices(Indices::U32(idx));
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, tris.pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, tris.colours)
+        .with_inserted_indices(Indices::U32(tris.idx));
     match shown.single_mut() {
         Ok((handle, mut vis)) => {
             if let Some(mut m) = meshes.get_mut(&handle.0) {
@@ -276,28 +366,49 @@ mod tests {
 
     #[test]
     fn a_disc_is_a_translucent_fan_its_outline_solid() {
-        let place = |d: Vec2| Some(d.extend(0.0));
-        let disc = TowerDisc { at: (10.0, 10.0), radius: 5.0, tribe: TribeId::Blue, reach: None };
-        let (pos, colours, idx) = triangles(&[], &[disc], Vec2::new(10.0, 10.0), place);
-        assert_eq!((pos.len(), idx.len()), (3 * DISC_SEGMENTS, 3 * DISC_SEGMENTS), "a fan, no outline");
-        assert!(colours.iter().all(|c| (c[3] - DISC_ALPHA).abs() < 1e-6));
-        let (pos, colours, _) = triangles(&[], &[TowerDisc { reach: Some(2.5), ..disc }], Vec2::new(10.0, 10.0), place);
-        assert_eq!(pos.len(), 7 * DISC_SEGMENTS, "and the outline's quads");
-        assert_eq!(colours.last().unwrap()[3], 1.0, "solid");
+        let tower = |reach| {
+            let mut tris = Tris::new(Vec2::new(10.0, 10.0), |d: Vec2| Some(d.extend(0.0)));
+            tris.towers(&[TowerDisc { at: (10.0, 10.0), radius: 5.0, tribe: TribeId::Blue, reach }]);
+            tris
+        };
+        let t = tower(None);
+        assert_eq!((t.pos.len(), t.idx.len()), (3 * DISC_SEGMENTS, 3 * DISC_SEGMENTS), "a fan, no outline");
+        assert!(t.colours.iter().all(|c| (c[3] - DISC_ALPHA).abs() < 1e-6));
+        let t = tower(Some(2.5));
+        assert_eq!(t.pos.len(), 7 * DISC_SEGMENTS, "and the outline's quads");
+        assert_eq!(t.colours.last().unwrap()[3], 1.0, "solid");
     }
 
     #[test]
     fn cells_and_disc_segments_past_the_rim_are_left_out() {
         let place = |d: Vec2| (d.length() <= HEMISPHERE).then(|| d.extend(0.0));
         let centre = Vec2::new(126.0, 10.0);
-        let near = ((2, 10), Owner::Tribe(TribeId::Blue));
-        let far = ((60, 10), Owner::Tribe(TribeId::Red));
-        let (pos, colours, idx) = triangles(&[near, far], &[], centre, place);
-        assert_eq!((pos.len(), colours.len(), idx.len()), (4, 4, 6), "only the near cell");
-        assert_eq!(pos[0], [4.0, 0.0, 0.0], "across the map's edge, the short way");
-        let ring = TowerDisc { at: (126.0 - 36.0, 10.0), radius: 7.0, tribe: TribeId::Blue, reach: Some(7.0) };
-        let (pos, _, _) = triangles(&[], &[ring], centre, place);
-        assert!(!pos.is_empty() && pos.len() < 7 * DISC_SEGMENTS, "the disc is cut at the rim: {}", pos.len());
+        let mut tris = Tris::new(centre, place);
+        tris.cell((2, 10), owner_colour(Owner::Tribe(TribeId::Blue)));
+        tris.cell((60, 10), owner_colour(Owner::Tribe(TribeId::Red)));
+        assert_eq!((tris.pos.len(), tris.colours.len(), tris.idx.len()), (4, 4, 6), "only the near cell");
+        assert_eq!(tris.pos[0], [4.0, 0.0, 0.0], "across the map's edge, the short way");
+        let mut tris = Tris::new(centre, place);
+        tris.ring((126.0 - 36.0, 10.0), 7.0, [1.0; 4]);
+        assert!(!tris.pos.is_empty() && tris.pos.len() < 4 * DISC_SEGMENTS, "the ring is cut at the rim: {}", tris.pos.len());
+    }
+
+    #[test]
+    fn a_refused_plan_cell_blinks_grey_a_good_one_stays() {
+        let cells = [((1, 1), true), ((2, 1), false)];
+        let on = plan_colours(&cells, 0);
+        assert_eq!(on.len(), 2);
+        assert_eq!(on[0].1, owner_colour(Owner::Tribe(PLAYER)), "the player's colour");
+        assert!(on[1].1[0] == on[1].1[1] && on[1].1[1] == on[1].1[2] && on[1].1[0] > 0.5, "light grey");
+        assert_eq!((0..8).map(|t| plan_colours(&cells, t).len()).collect::<Vec<_>>(), [2, 2, 2, 2, 1, 1, 1, 1]);
+    }
+
+    #[test]
+    fn the_spell_range_pulses_between_64_and_192() {
+        let alpha = |s| pulse_colour(s)[3];
+        assert!((alpha(0.0) - 64.0 / 255.0).abs() < 1e-4);
+        assert!((alpha(PULSE_SECS / 2.0) - 192.0 / 255.0).abs() < 1e-4);
+        assert!((alpha(PULSE_SECS) - alpha(0.0)).abs() < 1e-4, "once a second");
     }
 
     #[test]

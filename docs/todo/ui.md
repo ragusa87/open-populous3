@@ -61,9 +61,7 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   at the centre, repeating every frame once held 5 (ours: the point under the pointer, then a drag); the
   original's per-pixel base image (ours: one colour per cell).
 - [ ] Planet view leftovers over the marks (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and planet
-  view" "What the globe shows"): another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
-  carrying a spy; the pulsing spell range round the shaman; the plan being placed (blinking grey where it cannot go);
-  effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
+  view" "What the globe shows"): effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
 - [ ] Planet view marks (pop3-rev-analysis.md "Planet view, dialog and panel details"): the reincarnation stone is
   a
   grey 5 x 5 disc under a tribe-coloured 5 x 5 ring and 3 x 3 ring (a coloured circle with a plus: both readings

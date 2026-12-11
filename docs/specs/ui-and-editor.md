@@ -317,7 +317,11 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   circle of its tribe's colour with a cross in it (`shapes::pillar`) [from the player's account of the original;
   correcting pop3-rev-analysis.md "What the globe shows", which reads a grey disc with two tribe-colour rings],
   prayer heads, and each fight's swords bottom-centred on its middle person, blinking 4 turns on, 4 off, through
-  fog. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on.
+  fog. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on. Another
+  tribe's people also hide inside the discs of its own drum towers with a spy inside (`marks::spy_cover`: the spy's
+  sight radius raised by the ground's height, as the player's towers' discs [guess: any garrison slot counts]),
+  and its vehicles carrying a spy hide with whoever rides them; its buildings stay [guess: the original's rule
+  names things "inside" the discs, read here as people] (pop3-rev-analysis.md "What the globe shows").
 - The icons are the original panel sprites with an install (`IconImages::sprite`, the numbers in
   `planet_view::marks`); ours otherwise (`shapes::stand_in`). Icons and trees are drawn
   front-on, as if the game were 2D seen from the side, not from above; buildings are white whatever their tribe,
@@ -354,6 +358,13 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   from a tower) (`footprints::attack_reach`, pop3-rev-analysis.md "What the globe shows"). An empty tower has no disc.
   Another tribe's finished drum tower (not on the player's side), manned or not, gets the same disc, no outline, in its own
   colour at 2 cells (`ENEMY_TOWER_RADIUS`) once the player has explored its cell; an ally's none.
+  The plan being placed (Build tab or camp fire) follows the pointer on the globe (`blueprint::ground_under_mouse`
+  reads the globe's cell under it, `globe_mesh::cell_under`, once open) and is placed there by a left click as on
+  the ground: its cells (`blueprint::plan_cells`, the ground mark's rules) in the player's colour, light grey
+  blinking 4 turns in 8 where it cannot go [guess: the grey and the rhythm not measured]
+  (`footprints::plan_colours`). The spell under the pointer on the panel, else the armed one, has its range
+  (`GameMap::cast_range`) outlined round the player's shaman, white [guess: the colour not given], its opacity
+  pulsing 64-192 of 255 once a second on the UI clock [guess: the rhythm] (`footprints::pulse_colour`).
 - Nothing is hovered on the globe (`hover::detect`), and the `--no-original` building stand-ins' name labels are
   hidden there (`buildings::place_labels`): both would point into the 3D world, which is not drawn.
 - The transition (`Globe::phase`, UI time): opening, the camera rises over 0.75 s, the yaw easing to 0, to look
@@ -366,8 +377,7 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   Ctrl + Enter switches at once, with no transition. The flat end is centred on the disc's centre, right of the
   panel, as the original's, while the ground view's focus is the window's centre: the picture moves sideways by
   half the panel's width during the morph.
-- Not yet (docs/todo/ui.md): spy-tower and spy-vehicle hiding, the spell range
-  outline, the plan being placed.
+- Not yet (docs/todo/ui.md): effects' rings, a disguised spy's colour.
 
 The original (pop3-rev-analysis.md "Minimap and planet view"): Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell
 hemisphere by inverse stereographic projection, always north-up, smooth, lit from the upper right, over a fixed

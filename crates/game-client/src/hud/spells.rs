@@ -241,7 +241,7 @@ pub fn player_book(map: &GameMap) -> &SpellBook {
 }
 
 #[derive(Component)]
-pub(super) struct Tile(pub usize);
+pub(crate) struct Tile(pub usize);
 #[derive(Component)]
 struct TileLabel(usize);
 #[derive(Component)]

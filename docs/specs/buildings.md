@@ -158,6 +158,8 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
 - Follows the cursor as a white mark drawn on the ground, the building's footprint draped over the terrain
   heights, with an arrow showing the door side (the facing).
 - Space turns it a quarter turn (facing + 2).
+- On the planet view it follows the globe's cell under the pointer instead, drawn as cells over the globe and
+  placed by a left click the same way (ui-and-editor.md "Planet view").
 - Parts of the footprint that cannot be built on are drawn red: sea, ground too steep (height spread inside the
   footprint over a threshold to tune; smaller unevenness is fine, the braves flatten it), another building or
   construction site, a tree that still has wood (size > 0). Any red part blocks placement. A boat hut is also all
