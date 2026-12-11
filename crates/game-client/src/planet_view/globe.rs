@@ -94,13 +94,20 @@ impl Globe {
     }
 
     /// The morph's place: 0 the sphere, 1 flat (`projection::morph`).
-    #[allow(dead_code)] // the globe mesh's, docs/plans/planet-globe.md step 3
     pub fn flatness(&self) -> f32 {
         match self.phase {
             Phase::Rising(_) | Phase::Settling(_) => 1.0,
             Phase::Morphing(t) => 1.0 - (t / MORPH_SECS).min(1.0),
             Phase::Open => 0.0,
             Phase::Unmorphing { elapsed, secs } => (elapsed / secs).min(1.0),
+        }
+    }
+
+    /// The morph's flat end, pixels a cell: `FLAT_IN` opening, `FLAT_OUT` closing.
+    pub fn flat_px_per_cell(&self) -> f32 {
+        match self.phase {
+            Phase::Unmorphing { .. } | Phase::Settling(_) => super::projection::FLAT_OUT,
+            _ => super::projection::FLAT_IN,
         }
     }
 

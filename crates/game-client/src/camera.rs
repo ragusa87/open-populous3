@@ -423,16 +423,16 @@ pub fn globe_input(g: &mut Globe, on_sphere: bool, (press, release): (bool, bool
     moved
 }
 
-/// A right click on the ground in the aerial view zooms in there, unless it cancels an armed spell or plan.
+/// A right click on the globe turns it there and zooms in, unless it cancels an armed spell or plan.
 #[allow(clippy::too_many_arguments)]
 fn zoom_in_at_click(
     mouse: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window>,
-    cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
+    cams: Query<&Camera, With<GameCamera>>,
     ui: Query<&crate::ui_button::Interaction>,
     panel: Res<crate::hud::PanelWidth>,
     (spell, blueprint): (Res<crate::hud::spells::SelectedSpell>, Res<crate::blueprint::Blueprint>),
-    (map, params): (Res<CurrentMap>, Res<CurveParamsRes>),
+    map: Res<CurrentMap>,
     mut rig: ResMut<CameraRig>,
 ) {
     if !rig.in_globe() || !mouse.just_pressed(MouseButton::Right) || spell.0.is_some() || blueprint.is_active() {
@@ -442,8 +442,9 @@ fn zoom_in_at_click(
     if ui.iter().any(|i| *i != crate::ui_button::Interaction::None) {
         return;
     }
-    let ray = cams.iter().next().and_then(|cam| cam.0.viewport_to_world(cam.1, c).ok());
-    if let Some(cell) = ray.and_then(|r| crate::grounded::pick_ground(&map.0.terrain, rig.focus, &params.0, r.origin, *r.direction)) {
+    let Some(view) = cams.iter().next().and_then(Camera::logical_viewport_size) else { return };
+    let disc = crate::planet_view::projection::Disc::in_window(panel.0, view.x, view.y);
+    if let Some(cell) = crate::planet_view::globe_mesh::cell_under(&disc, c, rig.focus, map.0.terrain.size() as f32) {
         rig.zoom_in_at(cell);
     }
 }

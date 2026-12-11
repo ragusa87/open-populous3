@@ -6,8 +6,9 @@ use super::marks::{marks, Mark, MarkKind, Shape, StandIn, SWORDS_SPRITE};
 #[cfg(test)]
 use super::marks::Look;
 use super::shapes::{self, Pixels};
-use crate::camera::{CameraRig, CurveParamsRes, GameCamera, OverlayCamera};
-use crate::grounded::{render_pos, Grounded};
+use super::globe_mesh::screen_of;
+use super::projection::Disc;
+use crate::camera::{CameraRig, GameCamera, OverlayCamera};
 use crate::tooltip::{pixel_image, IconImages};
 use crate::units::procedural::tribe_rgb;
 use crate::units::PLAYER;
@@ -89,8 +90,8 @@ fn made(p: Pixels, images: &mut Assets<Image>) -> (Handle<Image>, Vec2) {
 fn draw(
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
-    params: Res<CurveParamsRes>,
-    cams: Query<(&Camera, &Transform), With<GameCamera>>,
+    panel: Res<crate::hud::PanelWidth>,
+    cams: Query<&Camera, With<GameCamera>>,
     overlay: Single<Entity, With<OverlayCamera>>,
     mut icons: ResMut<IconImages>,
     mut images: ResMut<Assets<Image>>,
@@ -98,14 +99,15 @@ fn draw(
     mut nodes: Query<(&mut Node, &mut ImageNode, &mut Visibility, &mut GlobalZIndex), With<MarkNode>>,
     mut commands: Commands,
 ) {
-    let shown = match (rig.in_globe(), cams.iter().next()) {
-        (true, Some((cam, at))) => {
-            // This frame's camera (`apply_rig` set its `Transform` in `Update`; a root, so its own global one), not
-            // last frame's `GlobalTransform`: the marks would trail the ground while the camera moves.
-            let at = &GlobalTransform::from(*at);
+    let globe = rig.globe.as_ref().filter(|g| g.shown());
+    let view = cams.iter().next().and_then(Camera::logical_viewport_size);
+    let shown = match (globe, view) {
+        (Some(g), Some(view)) => {
             let map = &map.0;
-            let scale = cam.logical_viewport_size().map_or(1.0, |s| s.y / ORIGINAL_LINES);
-            let project = |m: &Mark| cam.world_to_viewport(at, render_pos(&map.terrain, &Grounded { at: Vec2::new(m.at.0, m.at.1), half: 0.0 }, rig.focus, &params.0)?).ok();
+            let scale = view.y / ORIGINAL_LINES;
+            let disc = Disc::in_window(panel.0, view.x, view.y);
+            let (t, flat_px) = (g.flatness(), g.flat_px_per_cell());
+            let project = |m: &Mark| screen_of(&disc, Vec2::new(m.at.0, m.at.1), rig.focus, t, flat_px);
             let mut placed = Vec::new();
             for m in marks(map, PLAYER, map.now.to_wire()) {
                 let Some(screen) = project(&m) else { continue };

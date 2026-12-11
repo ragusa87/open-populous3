@@ -14,6 +14,7 @@ pub const FLAT_IN: f32 = 21.0;
 /// The morph's flat end, pixels per cell, closing it.
 pub const FLAT_OUT: f32 = 18.0;
 /// The shade that leaves a colour as it is (`shade` is 20..63).
+#[allow(dead_code)] // the globe's light, docs/plans/planet-globe.md step 4
 pub const SHADE_NEUTRAL: f32 = 32.0;
 /// `light`'s scale into `shade`, as the spec gives it. As written it keeps `shade` under its floor of 20 on the
 /// whole disc (`light` stays under 1.25): a `[spec]` question in docs/todo/ui.md.
@@ -65,6 +66,7 @@ impl Disc {
 
     /// A mark's size at screen point `p`: full within R/sqrt(2) of the centre, then shrinking linearly to half at
     /// the rim (the original's curve between the two is not traced: a straight line [guess]).
+    #[allow(dead_code)] // the marks' size, docs/plans/planet-globe.md step 5
     pub fn mark_scale(&self, p: Vec2) -> f32 {
         let inner = self.radius / std::f32::consts::SQRT_2;
         let r = (p - self.centre).length();
@@ -76,6 +78,7 @@ impl Disc {
     }
 
     /// `shade` at screen point `p`.
+    #[allow(dead_code)] // the globe's light, docs/plans/planet-globe.md step 4
     pub fn shade_at(&self, p: Vec2) -> f32 {
         shade((p - self.centre) / self.radius)
     }

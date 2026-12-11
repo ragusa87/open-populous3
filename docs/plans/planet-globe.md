@@ -1,8 +1,8 @@
 # Planet view globe
 
-**Status (2026-12-05):** steps 1-2 done (`planet_view/projection.rs`, `planet_view/globe.rs`, `CameraRig::globe`).
-Next: step 3 (the globe mesh). Until then the aerial zoom-out (`camera::GLOBE_VIEW`) is what the planet view shows,
-reached by the camera's rise (step 6's camera half, done in step 2: `globe::camera_between`).
+**Status (2026-12-11):** steps 1-3 done (`planet_view/projection.rs`, `planet_view/globe.rs`, `CameraRig::globe`,
+`planet_view/globe_mesh.rs`). Next: step 4 (the globe's light and rim). The globe is drawn with the ground's
+colours but unlit; the 3D world and the footprints/tower rings are hidden while it is shown (rings back in step 5).
 
 Replace our aerial zoom-out (`CameraRig::aerial`: the ground camera pulled back to pitch 1.35, distance 115) with
 the original's globe: pop3-rev-analysis.md "Minimap and planet view" "Planet view" has the numbers (projection,
@@ -36,9 +36,8 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
   computed on the CPU each frame in screen pixels (a few hundred vertices: cheap): `projection::to_screen` for
   the sphere, `flat` (21 px per cell in, 18 out) for the morph's other end, blended by `t`. No vertex-shader
   curvature needed for this (docs/todo/terrain.md's item stays about the ground view).
-- **Its camera:** an orthographic camera in pixels on its own render layer (a new `GLOBE_LAYER`), drawn over the
-  sky clear and the stars, under the HUD; the ground camera is off while the globe is fully open, both on during
-  the morph's flat end? (open question below).
+- **Its camera:** the game camera itself, the mesh a child of it in front of the stars on `GLOBE_LAYER` (step 3);
+  the game camera sees only that layer and the stars while the globe is shown.
 - **Light:** the original's per-vertex shade (`L`, `shade` in the spec, 32 neutral) as a vertex colour the ground
   material multiplies in, fading to neutral on the way out. Needs a small `ground.wesl` hook (`@if(GLOBE)` or a
   uniform), the only shader change.
@@ -68,11 +67,20 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
    shortcut (Shift/Ctrl + Enter). The drag reads the pointer against `projection::Disc` although the stand-in
    does not draw it; the right click still picks the ground with the 3D ray (step 3: `Disc::to_map`). Left clicks
    do not select while the globe is up (`selection.rs`).
-3. [ ] The globe mesh and its camera, ground material, no light yet; `just shot` with `AERIAL=1` shows the globe.
-   Update `just shot`'s `AERIAL` doc in AGENTS.md if its meaning changes (and add `GLOBE_T=0..256` to shoot the
-   morph if useful).
+3. [x] The globe mesh and its camera, ground material, no light yet; `just shot` with `AERIAL=1` shows the globe.
+   Done: `globe_mesh.rs`. [ours] rings round the centre (each at most 2 cells and 1/24 of the radius deeper, 128
+   points round) instead of the original's split 4-cell grid: a round rim, small cells where the projection
+   squeezes them. No second camera: the mesh is a child of the game camera 400 in front of it (the stars are at
+   800), on `GLOBE_LAYER`, its window pixels put into camera space each frame (`in_camera`), as the starfield
+   does; the game camera sees only `GLOBE_LAYER` and the stars while the globe is shown (the 3D ground, sky and
+   footprints are off). Its material is a copy of the terrain's (`globe_material`: no sea ripple, no dev grid,
+   no hover highlight), refreshed when the terrain's changes. Also done here: the marks are placed through the
+   disc (`screen_of`, following the morph, hidden past 40 cells; not sized yet), and a right click picks its cell
+   with `Disc::to_map` (`cell_under`). `AERIAL` keeps its meaning; no `GLOBE_T` (step 6 if the morph needs it).
+   Lavapipe `just shot` with `--no-original`: about 3.5 min including the build, no slower than before.
 4. [ ] The globe's light (vertex colour + the `ground.wesl` hook) and the rim.
-5. [ ] Marks, footprints and tower rings through the projection, sized by `mark_scale`, hidden past the rim.
+5. [ ] Marks sized by `mark_scale` (placed already, step 3); footprints and tower rings drawn through the
+   projection on `GLOBE_LAYER` (hidden while the globe is shown since step 3).
 6. [ ] The transition: (camera rise and yaw ease done in step 2) the morph both ways, N/2 after a jump, music pause and sound stop
    (audio.rs), the instant switch.
 7. [ ] The minimap ignores clicks while open; stars scroll with the spin instead of the yaw and pan.
@@ -85,11 +93,4 @@ screen space (a 4-cell grid, smooth, the terrain's colours), so ours does the sa
   `[spec]` in docs/todo/ui.md); step 4 needs a scale that puts the centre near neutral (40 would) [guess] until
   answered.
 - Arrow keys on the globe: the original pans it north-up (no rotation), see docs/todo/ui.md.
-- During the morph's flat end only the flat globe mesh, the stars and the overlay are drawn: the 3D ground is never
-  drawn while the planet view is on (pop3-rev-analysis.md "Planet view, dialog and panel details").
-- The mesh's finer subdivision: from a 4-cell grid, triangles split down to 1 cell along 80 rim points and in a
-  10 x 10-cell patch off the centre (same section).
-- The ground material's water ripple and relief on the globe: the original's globe is smooth; turn the vertex
-  displacement off there (`height_scale` 0 for the globe mesh) and keep the colours.
 - With `--no-original` the theme is ours; nothing extra needed beyond the ground material.
-- Lavapipe shots may be slow with a second terrain-material mesh; check `just shot` time after step 3.
