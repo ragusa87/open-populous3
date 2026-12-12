@@ -5,6 +5,7 @@ use crate::camera::{CameraRig, CurveParamsRes};
 use crate::grounded::ground_point;
 use crate::keymap::{DevMode, Shortcut, Shortcuts};
 use crate::world::CurrentMap;
+use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use game_core::challenge::{FIGHT_REACH, SHOVE_REACH};
 use game_core::earthquake::SINK_RADIUS_CELLS;
@@ -58,8 +59,15 @@ pub struct DebugOverlayPlugin;
 
 impl Plugin for DebugOverlayPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(ShowOverlay(std::env::var("DEBUG_OVERLAY").is_ok_and(|v| v == "1"))).add_systems(Update, (toggle, draw).chain());
+        app.insert_resource(ShowOverlay(std::env::var("DEBUG_OVERLAY").is_ok_and(|v| v == "1")))
+            .add_systems(Startup, gizmo_layer)
+            .add_systems(Update, (toggle, draw).chain());
     }
+}
+
+/// Gizmos on their own layer, which only the game camera's ground view sees (`planet_view::GIZMO_LAYER`).
+fn gizmo_layer(mut store: ResMut<GizmoConfigStore>) {
+    store.config_mut::<DefaultGizmoConfigGroup>().0.render_layers = RenderLayers::layer(crate::planet_view::GIZMO_LAYER);
 }
 
 fn toggle(shortcuts: Shortcuts, mut show: ResMut<ShowOverlay>) {

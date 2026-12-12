@@ -12,7 +12,7 @@ right, printed to stdout too). The pause menu's Shortcuts page lists the keymap 
 `keymap::MOUSE`), so it never drifts from the bindings.
 - Dev mode: the "Ours" column below.
 - Off: the original's keys, for what we have: Up/Down and numpad 8/2 move, Ctrl+Left/Right and numpad 4/6 scroll
-  sideways, Left/Right and numpad 7/9 rotate, `+`/`-` (and the numpad's) zoom, Enter the planet view (our aerial zoom-out), `>` (the character,
+  sideways, Left/Right and numpad 7/9 rotate, `+`/`-` (and the numpad's) zoom, Enter the planet view (the globe), `>` (the character,
   any layout) to the shaman, H to the site, Space skips a flyby in progress or turns a held plan, P pause,
   Shift + `+`/`-` game speed, N releases
   a held patrol. No level switch, grid, editor, view presets, tilt keys, stop or self cast keys; the editor and the
@@ -27,7 +27,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | Shift + `+` / `-` | game speed up / down | same (x1, x2, x4, x8) |
 | `+` / `-` | zoom in / out | - (wheel, Ctrl+PgUp/PgDn) |
 | F1 | encyclopedia | - |
-| Enter | world view / normal view | toggles the planet view (our aerial zoom-out), through the camera's rise and settle (`planet_view::globe`); on it the arrows turn the globe north-up [ours] |
+| Enter | world view / normal view | toggles the planet view (the globe), through the camera's rise, the morph and back (`planet_view::globe`); on it the arrows turn the globe north-up [ours], a left drag spins it, a right click turns it there and zooms in; a right click on the minimap does the same as Enter |
 | Shift+Enter | quick toggle world / normal view | same, Ctrl+Enter too (`AerialNow`) |
 | Space | in order: turn the held plan, skip the level fly-by, level status once won or lost, camera to the combat alert ([exe] pop3-rev-analysis.md "Player input: the keymap and HUD clicks") | same, as ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by if one is playing and interruptible; the last two wait for a status screen and combat alerts); looks at the shaman otherwise, in dev mode |
 | S | level status | camera back (WASD) |

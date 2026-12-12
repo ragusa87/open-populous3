@@ -1,7 +1,6 @@
 //! The planet view's look (ui-and-editor.md "Planet view"; pop3-rev-analysis.md "Minimap and planet view" "What
-//! the globe shows"): while the camera is in it (`CameraRig::in_globe`, our aerial zoom-out standing in for the
-//! original's globe), nothing is drawn as its 3D model. Only what is on `PLANET_LAYER` (the terrain, the sky, the
-//! light) stays; every thing is drawn as its own flat mark instead.
+//! the globe shows"): while it is shown (`CameraRig::in_globe`) the game camera draws none of the 3D world, only
+//! the globe (`globe_mesh`, on `GLOBE_LAYER`) over the stars; every thing is drawn as its own flat mark instead.
 
 use crate::camera::{CameraRig, GameCamera};
 use bevy::camera::visibility::RenderLayers;
@@ -9,30 +8,29 @@ use bevy::prelude::*;
 
 mod draw;
 mod footprints;
+pub mod globe_mesh;
 pub mod stars;
 pub mod globe;
 pub mod marks;
-#[allow(dead_code)] // used from step 2 of docs/plans/planet-globe.md on
 pub mod projection;
 pub mod shapes;
 
-/// The render layer of what the planet view still draws as is. Layer 0 is everything else; 3 is the discovery
+/// What only the planet view draws: the starfield. Layer 0 is the ground view's world; 3 is the discovery
 /// cinematic's (`discovery_building::DISCOVERY_LAYER`).
-pub const PLANET_LAYER: usize = 4;
-/// What only the planet view draws: the starfield.
 pub const STARS_LAYER: usize = 5;
+/// The globe's own mesh.
+pub const GLOBE_LAYER: usize = 6;
+/// Gizmos (the debug overlay): the game camera's in the ground view only. Not layer 0, which the 2D overlay
+/// camera also sees: it drew every line again, flattened around the middle of the screen, over the globe too.
+pub const GIZMO_LAYER: usize = 7;
 
-/// The layers of something drawn in both views: the terrain, the sky, the light.
-pub fn both_views() -> RenderLayers {
-    RenderLayers::from_layers(&[0, PLANET_LAYER])
-}
-
-/// What the game camera sees: everything in the ground view, only `PLANET_LAYER` and the stars in the planet view.
+/// What the game camera sees: the 3D world and its gizmos in the ground view, only the globe and the stars in the
+/// planet view.
 pub fn camera_layers(planet_view: bool) -> RenderLayers {
     if planet_view {
-        RenderLayers::from_layers(&[PLANET_LAYER, STARS_LAYER])
+        RenderLayers::from_layers(&[GLOBE_LAYER, STARS_LAYER])
     } else {
-        both_views()
+        RenderLayers::from_layers(&[0, GIZMO_LAYER])
     }
 }
 
@@ -52,6 +50,7 @@ impl Plugin for PlanetViewPlugin {
         app.add_systems(Update, sync_camera_layers);
         draw::plugin(app);
         footprints::plugin(app);
+        globe_mesh::plugin(app);
         stars::plugin(app);
     }
 }
@@ -62,9 +61,13 @@ mod tests {
 
     #[test]
     fn the_planet_view_sees_only_its_layer() {
-        assert!(camera_layers(true).intersects(&both_views()), "the terrain stays");
+        assert!(camera_layers(true).intersects(&RenderLayers::layer(GLOBE_LAYER)));
+        assert!(!camera_layers(false).intersects(&RenderLayers::layer(GLOBE_LAYER)));
         assert!(!camera_layers(true).intersects(&RenderLayers::default()), "the 3D things go");
         assert!(camera_layers(false).intersects(&RenderLayers::default()));
         assert!(!camera_layers(false).intersects(&RenderLayers::layer(STARS_LAYER)), "stars only up there");
+        assert!(camera_layers(false).intersects(&RenderLayers::layer(GIZMO_LAYER)), "the debug overlay in the ground view");
+        assert!(!camera_layers(true).intersects(&RenderLayers::layer(GIZMO_LAYER)), "not over the globe");
+        assert!(!RenderLayers::default().intersects(&RenderLayers::layer(GIZMO_LAYER)), "nor seen by the 2D overlay camera");
     }
 }

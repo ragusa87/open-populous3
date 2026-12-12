@@ -91,7 +91,8 @@ impl GameMap {
     /// The first enemy unit `i` sees, cell by cell: a person to fight, else (when idle) one already fighting or a
     /// building. An invisible person is skipped entirely (traced, pop3-rev-analysis.md "Per spell" 6): this is
     /// auto-targeting only, a player who already has their id can still order an attack on them directly
-    /// (`attack::may_attack`, untraced either way). A wildman (0xFF tribeless) is excluded here too, confirmed
+    /// (`attack::may_attack`, untraced either way). Someone listening to a sermon is fair game for a third party
+    /// (`third_party_to_sermon`), which ends its sermon. A wildman (0xFF tribeless) is excluded here too, confirmed
     /// (pop3-rev-analysis.md "Wildmen"): `attack::may_attack` itself no longer excludes one, since an explicit
     /// player order is allowed through, so the scan must filter it out on its own. During Armageddon no shaman is
     /// auto-attacked, nor auto-attacks: the fighters settle it (armageddon.rs).
@@ -111,7 +112,7 @@ impl GameMap {
             let people = grid
                 .at(cell)
                 .filter_map(|id| self.unit(id))
-                .filter(|t| (crate::attack::may_attack(u, t) || crate::attack::may_shoot(u, t)) && t.kind != UnitKind::Wildman && !t.locked() && !t.statuses.invisible.is_on() && !t.fools(u.owner) && !self.tribes.allied(u.owner, t.owner) && !(arena && t.kind == UnitKind::Shaman) && (!u.statuses.ghost || t.statuses.ghost || t.kind == UnitKind::Shaman));
+                .filter(|t| (crate::attack::may_attack(u, t) || crate::attack::may_shoot(u, t)) && t.kind != UnitKind::Wildman && (!t.locked() || self.third_party_to_sermon(u, t)) && !t.statuses.invisible.is_on() && !t.fools(u.owner) && !self.tribes.allied(u.owner, t.owner) && !(arena && t.kind == UnitKind::Shaman) && (!u.statuses.ghost || t.statuses.ghost || t.kind == UnitKind::Shaman));
             let mut fighting = None;
             for t in people {
                 match self.linked(t) {
@@ -123,6 +124,15 @@ impl GameMap {
             }
             fighting.or_else(|| if idle { self.building_in(u, cell).map(Target::Building) } else { None })
         })
+    }
+
+    /// Whether `t` listens to a sermon whose preacher is neither `u`'s tribe nor its ally: ordinary attacks reach a
+    /// mid-sermon candidate (pop3-rev-analysis.md "Preacher conversion": 8 of 71 sermons ended so) [guess: whose
+    /// fighters those were is not traced; the preacher's own side leaving its listeners alone is ours, else its
+    /// converts and guards would undo every sermon near them].
+    fn third_party_to_sermon(&self, u: &Unit, t: &Unit) -> bool {
+        let Action::Listening { preacher, .. } = t.action else { return false };
+        self.unit(preacher).is_some_and(|p| p.owner != u.owner && !self.tribes.allied(u.owner, p.owner))
     }
 
     /// An enemy building `u` may wear down standing on `cell`.
@@ -251,23 +261,30 @@ mod tests {
     }
 
     #[test]
-    fn a_listener_sitting_down_to_a_sermon_is_not_picked_as_a_target() {
+    fn a_listener_mid_sermon_is_picked_by_a_third_tribe_not_the_preachers() {
         let mut map = GameMap::sandbox_units().seeded(11);
         let s = map.shaman_of(TribeId::Blue).unwrap();
-        let at = (s.x.wrapping_add(1024), s.z.wrapping_sub(15 * 512));
+        let centre = |c: u16| (c / 512) * 512 + 256;
+        let at = (centre(s.x.wrapping_add(1024)), centre(s.z.wrapping_sub(15 * 512)));
         map.spawn(TribeId::Blue, UnitKind::Preacher, at);
-        let l = map.spawn(TribeId::Red, UnitKind::Warrior, (at.0.wrapping_add(512), at.1)).id;
+        // At the far edge of the preacher's 3 x 3 square: someone can challenge it from outside the square.
+        let l = map.spawn(TribeId::Red, UnitKind::Warrior, (at.0.wrapping_add(740), at.1)).id;
         let listening = |m: &GameMap| matches!(m.unit(l).map(|u| u.action), Some(Action::Listening { .. }));
         (1..10).find(|_| {
             map.tick();
             listening(&map)
         })
         .expect("sat down");
-        let at_l = map.unit(l).map(|u| (u.x, u.z)).unwrap();
-        let a = map.spawn(TribeId::Blue, UnitKind::Brave, (at_l.0.wrapping_add(512), at_l.1)).id;
-        map.run(Ticks::new(10));
-        assert!(listening(&map), "still listening");
-        assert_eq!(attacking(&map, a), None, "a listener is left alone");
+        let a = map.spawn(TribeId::Yellow, UnitKind::Brave, (at.0.wrapping_add(740 + 700), at.1)).id;
+        let own = map.spawn(TribeId::Blue, UnitKind::Brave, (at.0.wrapping_add(740), at.1.wrapping_add(2 * 512))).id;
+        (1..60)
+            .find(|_| {
+                map.tick();
+                !listening(&map)
+            })
+            .expect("a third tribe's brave goes for it, which ends its sermon");
+        assert!(map.unit(a).is_some_and(|u| matches!(u.action, Action::Challenge { .. } | Action::Melee { .. })), "{:?}", map.unit(a).map(|u| u.action));
+        assert_ne!(attacking(&map, own), Some(Target::Unit(l)), "the preacher's own side leaves its listener alone");
     }
 
     #[test]

@@ -9,15 +9,19 @@ use bevy::math::Vec2;
 pub const HEMISPHERE: f32 = 40.0;
 /// The disc's radius as a fraction of the window height.
 pub const RADIUS_OF_HEIGHT: f32 = 0.4;
-/// The morph's flat end, pixels per cell, opening the globe.
+/// The original's screen height, which `FLAT_IN` and `FLAT_OUT` are for.
+pub const ORIGINAL_LINES: f32 = 480.0;
+/// The morph's flat end, pixels per cell on `ORIGINAL_LINES`, opening the globe.
 pub const FLAT_IN: f32 = 21.0;
-/// The morph's flat end, pixels per cell, closing it.
+/// The morph's flat end, pixels per cell on `ORIGINAL_LINES`, closing it.
 pub const FLAT_OUT: f32 = 18.0;
 /// The shade that leaves a colour as it is (`shade` is 20..63).
 pub const SHADE_NEUTRAL: f32 = 32.0;
-/// `light`'s scale into `shade`, as the spec gives it. As written it keeps `shade` under its floor of 20 on the
-/// whole disc (`light` stays under 1.25): a `[spec]` question in docs/todo/ui.md.
-pub const SHADE_SCALE: f32 = 16.0;
+/// `light`'s scale into `shade` (pop3-rev-analysis.md "Planet view, dialog and panel details": 64, correcting the
+/// "Planet view" formula's 16): 52 at the centre.
+pub const SHADE_SCALE: f32 = 64.0;
+/// Above this shade a specular term is added (same section; its form is not traced).
+pub const SPECULAR_FROM: f32 = 44.0;
 
 /// Where the globe is on screen: its centre and radius, in window pixels (y down).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,9 +62,10 @@ impl Disc {
         Some(Vec2::new(dir.x, -dir.y) * d)
     }
 
-    /// The morph's flat end of a map offset: `px_per_cell` (`FLAT_IN`/`FLAT_OUT`) pixels a cell, north-up.
+    /// The morph's flat end of a map offset: `px_per_cell` (`FLAT_IN`/`FLAT_OUT`) pixels a cell on the
+    /// original's 480 lines, scaled to the window as the radius is, north-up.
     pub fn flat(&self, d: Vec2, px_per_cell: f32) -> Vec2 {
-        self.centre + Vec2::new(d.x, -d.y) * px_per_cell
+        self.centre + Vec2::new(d.x, -d.y) * px_per_cell * self.radius / (RADIUS_OF_HEIGHT * ORIGINAL_LINES)
     }
 
     /// A mark's size at screen point `p`: full within R/sqrt(2) of the centre, then shrinking linearly to half at
@@ -97,6 +102,14 @@ pub fn light(n: Vec2) -> f32 {
 /// The globe's shade at a vertex: 20..63, `SHADE_NEUTRAL` leaving its colour as it is.
 pub fn shade(n: Vec2) -> f32 {
     (SHADE_SCALE * light(n)).clamp(20.0, 63.0)
+}
+
+/// A shade's effect on a colour on the palette's scale (0..1): multiplied by the first, the second added. Below
+/// `SHADE_NEUTRAL` the colour darkens (grey `min(8 shade, 255)`, as the 3D objects' faces); above `SPECULAR_FROM`
+/// a grey specular is added, continuing the same ramp, `8 (shade - 44)` out of 255 [guess: its form is not
+/// traced, only that there is one].
+pub fn tint(shade: f32) -> (f32, f32) {
+    ((8.0 * shade).min(255.0) / 255.0, 8.0 * (shade - SPECULAR_FROM).max(0.0) / 255.0)
 }
 
 /// The flat-to-sphere morph: `t` 0 is the sphere, 1 the flat end (the original's `t / 256`).
@@ -183,11 +196,22 @@ mod tests {
     }
 
     #[test]
+    fn the_centre_is_shade_52_and_32_is_neutral() {
+        assert!((shade(Vec2::ZERO) - 52.0).abs() < 0.5, "{}", shade(Vec2::ZERO));
+        assert_eq!(tint(SHADE_NEUTRAL).1, 0.0);
+        assert!((tint(SHADE_NEUTRAL).0 - 1.0).abs() < 0.01);
+        assert!(tint(20.0).0 < 0.7, "darkened");
+        assert_eq!(tint(52.0).0, 1.0);
+        assert!(tint(52.0).1 > 0.0 && tint(63.0).1 > tint(52.0).1, "the specular grows");
+        assert!(shade(Vec2::new(-0.6, 0.6)) < shade(Vec2::new(0.6, -0.6)), "lit from the upper right");
+    }
+
+    #[test]
     fn the_morph_runs_from_the_sphere_to_the_flat_end() {
         let d = Vec2::new(10.0, 5.0);
         let sphere = DISC.to_screen(d).unwrap();
         let flat = DISC.flat(d, FLAT_IN);
-        assert_eq!(flat, DISC.centre + Vec2::new(210.0, -105.0));
+        assert_eq!(flat, DISC.centre + Vec2::new(210.0, -105.0) * 1.5, "21 px on 480 lines, 31.5 on 720");
         assert_eq!(morph(sphere, flat, 0.0), sphere);
         assert_eq!(morph(sphere, flat, 1.0), flat);
         assert_eq!(morph(sphere, flat, 0.5), (sphere + flat) / 2.0);

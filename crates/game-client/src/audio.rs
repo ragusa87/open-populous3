@@ -27,6 +27,8 @@ pub enum SoundCue {
     // The interface.
     /// A menu entry picked (`confirm`).
     Click,
+    /// The camera jumps: a click on the minimap (`bookmark_ret2`, sound.md "Sound id table").
+    CameraJump,
     /// A building plan placed, refused, turned (`bldgstmp`, `wrong`, `rotate`).
     PlanPlaced,
     PlanRefused,
@@ -190,6 +192,7 @@ impl SoundCue {
         let crowd = |n: u8, ids: [u8; 4]| ids[(n.clamp(1, 4) - 1) as usize];
         match self {
             SoundCue::Click => 0x6A,
+            SoundCue::CameraJump => 0xDE,
             SoundCue::PlanPlaced => 0x24,
             SoundCue::PlanRefused => 0x25,
             SoundCue::PlanTurned => 0x26,
@@ -578,6 +581,23 @@ pub fn moment(state: Option<&State<AppState>>, speed: Option<&GameSpeed>) -> Mom
         Some(AppState::Playing | AppState::Ended) | None if speed.is_some_and(|s| s.paused) => Moment::Paused,
         Some(AppState::Playing | AppState::Ended) | None => Moment::Running,
         Some(_) => Moment::Overlay,
+    }
+}
+
+/// What the planet view's transition does to a sound (pop3-rev-analysis.md "Minimap and planet view": the music
+/// paused and the sounds stopped while it runs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hush {
+    Play,
+    Pause,
+    Stop,
+}
+
+pub fn hush(role: Role, transition: bool) -> Hush {
+    match (transition, role) {
+        (false, _) => Hush::Play,
+        (true, Role::Effect) => Hush::Stop,
+        (true, Role::Track | Role::Drum) => Hush::Pause,
     }
 }
 
@@ -1096,6 +1116,7 @@ fn fight_drums(map: Option<Res<crate::world::CurrentMap>>, state: Option<Res<Sta
 
 /// Every frame: gains from the mixer, the sound's volume and weight, the camera, and its fade-out; a positional
 /// sound out of reach fades out (a loop starts again once back in reach); effects wait while the game does.
+#[allow(clippy::too_many_arguments)]
 fn apply_voices(
     mut commands: Commands,
     mixer: Res<Mixer>,
@@ -1103,11 +1124,17 @@ fn apply_voices(
     time: Res<Time<Real>>,
     state: Option<Res<State<AppState>>>,
     speed: Option<Res<GameSpeed>>,
+    rig: Option<Res<crate::camera::CameraRig>>,
     mut voices: Query<(Entity, &Voice, Option<&mut Fading>, Option<&AudioSink>)>,
 ) {
     let moment = moment(state.as_deref(), speed.as_deref());
+    let transition = rig.is_some_and(|r| r.globe.as_ref().is_some_and(crate::planet_view::globe::Globe::in_transition));
     let dt = time.delta_secs();
     for (e, voice, fading, sink) in &mut voices {
+        let hush = hush(voice.role, transition);
+        if hush == Hush::Stop && fading.is_none() {
+            fade_out(&mut commands, e, FX_FADE);
+        }
         let placement = match voice.at.map(|at| place(&listener.0, at)) {
             Some(Err(_)) => {
                 if fading.is_none() {
@@ -1136,7 +1163,7 @@ fn apply_voices(
         };
         voice.gains.set(l, r);
         if let Some(sink) = sink {
-            let wait = voice.role == Role::Effect && waits(moment, voice.at.is_some(), &voice.info);
+            let wait = hush == Hush::Pause || voice.role == Role::Effect && waits(moment, voice.at.is_some(), &voice.info);
             if wait != sink.is_paused() {
                 if wait { sink.pause() } else { sink.play() }
             }
@@ -1280,6 +1307,14 @@ mod tests {
         assert_eq!(make_room(&playing, r(0xFF, 1, 0.6)), Ok(Some(MAX_FX - 1)), "priority outweighs a little distance");
         playing[3] = r(0x80, 8, 1.0);
         assert_eq!(make_room(&playing, r(0x80, 1, 0.9)), Ok(Some(3)), "many copies of one sound go first");
+    }
+
+    #[test]
+    fn the_globe_s_transition_pauses_the_music_and_stops_the_sounds() {
+        assert_eq!(hush(Role::Track, true), Hush::Pause);
+        assert_eq!(hush(Role::Drum, true), Hush::Pause);
+        assert_eq!(hush(Role::Effect, true), Hush::Stop);
+        assert!([Role::Track, Role::Drum, Role::Effect].into_iter().all(|r| hush(r, false) == Hush::Play));
     }
 
     #[test]

@@ -235,7 +235,8 @@ followed each turn (`GameMap::spot_enemies`).
   `attack::may_attack`, and defends itself like anyone when attacked), and firewarriors once reloaded, as far as they throw (`GameMap::looking`; any enemy person, in a melee or
   not: their own look is not traced); the preacher's sermon is its own look ("Sermon"); the shaman's look during some orders is TODO; spies and wildmen never look. On its kind's `look_every` (4 turns; preacher 2),
   phase 0.
-- Never at a spy settled in the looker's own tribe's disguise (`Unit::fools`, units.md "Spies"), nor in a sermon.
+- Never at a spy settled in the looker's own tribe's disguise (`Unit::fools`, units.md "Spies"), nor at someone
+  listening to a sermon of the looker's own side or an ally's ("Sermon": a third tribe's fighters may).
 - The preacher's own look (pop3-rev-analysis.md "Preacher conversion") only fights another preacher or a shaman;
   anyone else it finds gets preached to instead, a separate state machine on the target
   (`PREACHEE_CONV_FREQ`/`_CHANCE`, constant.dat 200 / 3: a 1 in 3 roll every 16.7 s, the first after 8.3 s) that destroys the target and recreates it, same
@@ -250,8 +251,8 @@ followed each turn (`GameMap::spot_enemies`).
   first match wins, not the nearest: an enemy person it may attack and that is not a wildman (0xFF tribeless,
   confirmed - pop3-rev-analysis.md "Wildmen"; `attack::may_attack` itself no longer excludes one on its own, an
   explicit player order is let through, so this scan filters it separately), alive, outside, on the ground, not
-  thrown and not listening to a sermon [guess: not traced, but it would undo the preacher's sit-down on its very
-  next look], and not in a melee; when idle, also someone in a melee (to join it) or an enemy building it can wear
+  thrown and not listening to a sermon of its own side's preacher or an ally's (correction 2026-12-11: this said any
+  sermon, a guess; the trace has ordinary attacks reaching mid-sermon candidates, "Sermon"), and not in a melee; when idle, also someone in a melee (to join it) or an enemy building it can wear
   down. It then attacks it (`Order::Attack`'s path) [ours: the original gives itself an "attack around this cell"
   order].
 - `UnitGrid`: the living people outside by cell, sorted, built only on a look turn.
@@ -315,9 +316,10 @@ join a melee on their own attack (they still fight when challenged).
 ## Sermon
 `crate::sermon`: a preacher sits the enemies it sees down and preaches to them; now and then one joins its tribe
 ("Preacher conversion" [exe]; [game]: the user's account of the game).
-- Who may be preached to (`may_preach`): an enemy that fights, alive, on the ground in the open, not a preacher or a
-  shaman (those the preacher fights), never a wildman [game: the trace converts them at once, the user's game never],
-  never someone aboard a balloon or a boat [game], not taken by another coordinator already.
+- Who may be preached to (`may_preach`): an enemy brave, warrior, spy or firewarrior (`sermon::LISTENERS`,
+  pop3-rev-analysis.md "Sermon and wildmen timings": never a wildman, preacher, shaman or angel), alive, on the
+  ground in the open, never someone aboard a balloon or a boat or inside [game, exe], not taken by another
+  coordinator already.
 - The start [guess: not traced]: on the preacher's look turn (every 2 turns), a preacher that is free (idle, holding
   wood, walking on any order, preaching, or ordered to attack someone it may preach to) sits down every such enemy in
   its look square (3 × 3 cells, `spotting::square`) at once; there is no walk-up, so attackers coming at it sit before
@@ -325,7 +327,11 @@ join a melee on their own attack (they still fight when challenged).
   its conversion look is a separate scan, not the melee one, so it keeps working on the way somewhere, not only once
   idle [game]. Ordered at someone further, it also checks that one target every turn rather than only on its look
   turn, so the target's own spotting cannot challenge it first while the preacher is between look turns [game]. It
-  then stands `Action::Preaching`, facing a listener, and goes idle again once it has no listener left.
+  then stands `Action::Preaching`, facing a listener, and goes idle again once it has no listener left. A preacher
+  in a built drum tower preaches too, over 5 x 5 cells round the tower's door cell instead of its own 3 x 3
+  (`sermon::TOWER_SQUARE`, "Sermon and wildmen timings" [exe]: from inside a building, standing on its door cell;
+  ours: the drum tower, the one building a preacher stays in as a lookout), its listeners facing the door; it stays
+  inside.
 - A sermon per listener, kept as state on the two units involved rather than a separate coordinator object - the
   original does the same: no backing object of any kind, just a sub-state on the preacher and a resist-timer and
   striker reference carried directly on the listener itself [exe]. `Action::Listening { preacher, sitting, left,
@@ -333,7 +339,14 @@ join a melee on their own attack (they still fight when challenged).
   (docs/specs/coordinators.md), not a coordinator. The listener sits (anim 18) and is locked [game]: no orders,
   dropped from its player's selection, until converted, freed or dead; a brave puts down the wood it carries
   [game]. It still heals and can be attacked:
-  an attacker challenges it as anyone, which takes it out of its sermon, the others listen on [game]. More listeners
+  an attacker challenges it as anyone, which takes it out of its sermon, the others listen on [game]. A third tribe's
+  fighters pick it on their own look too (`spotting`: ordinary attacks reach a mid-sermon candidate, 8 of 71 traced
+  sermons ended so, pop3-rev-analysis.md "Preacher conversion"); the preacher's own side and its allies leave it
+  alone [guess: whose fighters those were is not traced; else the preacher's converts and guards would undo every
+  sermon round them]. Coming from outside, a third party usually walks into the preacher's square first and sits
+  down to listen as well; only a listener at the square's edge can be challenged from outside it. Preachers and
+  shamans are never sat down, so they are the third parties that usually reach a listener [game], when ordered to:
+  their own look attacks only a preacher or a shaman ("Spotting"). More listeners
   on one preacher convert faster only in the aggregate, never individually: each listener's own countdown and roll
   are entirely independent of every other listener's - this is a plain property of several independent timers
   running at once, not a group bonus.
@@ -351,7 +364,10 @@ join a melee on their own attack (they still fight when challenged).
   the population cap (`headcount::MAX_POPULATION`, 200), when it waits the next check.
 - Conversion (`WorldEvent::ChangeOwner`, `Unit::change_owner`): the original destroys the person and makes one of
   the same kind in the preacher's tribe at its place [exe]; ours keeps the unit (same id and kind) and starts it
-  afresh the same way: new tribe, plans, orders, work and wood gone, full health, no status, idle.
+  afresh the same way: new tribe, plans, orders, work and wood gone, full health, no status. The convert then walks
+  off to a point `sermon::WALK_OFF` (1280) from the preacher (a tower's door), in one of 64 directions rolled on the
+  map's generator (`WorldEvent::Rally`, "Sermon and wildmen timings" [exe]; ours at its plain speed, the original's
+  plus up to a quarter).
 - Drawn: listeners sit down once (anim 18 over `SIT_TICKS`, 6 turns, the `Listening` countdown) and stay seated on
   its last frame (the generated sheets stand in with the prayer pose), the preacher gestures with its free arm
   while holding the book (`Pose::Preach`, anim 22 of its 5 identified phases, animations.md "`HSPR0-0.DAT` by
@@ -370,8 +386,8 @@ join a melee on their own attack (they still fight when challenged).
   roll. Our own sermon end (a freed listener strikes back, `WorldEvent::StrikeBack`) approximates the third-party
   case through the preacher's own eligibility.
 - Candidates are settled (pop3-rev-analysis.md "Sermon and wildmen timings"): brave, warrior, spy and firewarrior
-  of another, non-allied tribe; never wildmen, preachers, shamans or angels. `may_preach` matches except that the
-  original also converts firewarriors and never angels.
-- Also settled there: a preacher inside a building on its door cell preaches over 5x5 cells instead of 3x3; kind 32
-  ("preach here") starts every sermon; no soul flies (the convert is created at the listener's spot with an 8-turn
-  flash); the halving of the first check is the tutorial flag; every eligible person in the square listens at once.
+  of another, non-allied tribe; never wildmen, preachers, shamans or angels. `may_preach` matches (`LISTENERS`).
+- Also settled there: a preacher inside a building on its door cell preaches over 5x5 cells instead of 3x3 (ours: the
+  drum tower, above); kind 32 ("preach here") starts every sermon; no soul flies (the convert is created at the
+  listener's spot with an 8-turn flash, not drawn yet); the halving of the first check is the tutorial flag; every
+  eligible person in the square listens at once.

@@ -6,18 +6,18 @@ use super::marks::{marks, Mark, MarkKind, Shape, StandIn, SWORDS_SPRITE};
 #[cfg(test)]
 use super::marks::Look;
 use super::shapes::{self, Pixels};
-use crate::camera::{CameraRig, CurveParamsRes, GameCamera, OverlayCamera};
-use crate::grounded::{render_pos, Grounded};
+use super::globe_mesh::screen_of;
+use super::projection::Disc;
+use crate::camera::{CameraRig, GameCamera, OverlayCamera};
 use crate::tooltip::{pixel_image, IconImages};
 use crate::units::procedural::tribe_rgb;
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
+use super::projection::ORIGINAL_LINES;
 use bevy::prelude::*;
 use game_core::tribes::{Owner, TribeId};
 use std::collections::HashMap;
 
-/// The original's screen height the marks' pixel sizes are for.
-const ORIGINAL_LINES: f32 = 480.0;
 /// Under the HUD's own nodes and the cursor.
 const Z_BASE: i32 = 100;
 /// A wild owner's colour (wildmen, nobody's things).
@@ -89,8 +89,8 @@ fn made(p: Pixels, images: &mut Assets<Image>) -> (Handle<Image>, Vec2) {
 fn draw(
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
-    params: Res<CurveParamsRes>,
-    cams: Query<(&Camera, &Transform), With<GameCamera>>,
+    panel: Res<crate::hud::PanelWidth>,
+    cams: Query<&Camera, With<GameCamera>>,
     overlay: Single<Entity, With<OverlayCamera>>,
     mut icons: ResMut<IconImages>,
     mut images: ResMut<Assets<Image>>,
@@ -98,14 +98,15 @@ fn draw(
     mut nodes: Query<(&mut Node, &mut ImageNode, &mut Visibility, &mut GlobalZIndex), With<MarkNode>>,
     mut commands: Commands,
 ) {
-    let shown = match (rig.in_globe(), cams.iter().next()) {
-        (true, Some((cam, at))) => {
-            // This frame's camera (`apply_rig` set its `Transform` in `Update`; a root, so its own global one), not
-            // last frame's `GlobalTransform`: the marks would trail the ground while the camera moves.
-            let at = &GlobalTransform::from(*at);
+    let globe = rig.globe.as_ref().filter(|g| g.shown());
+    let view = cams.iter().next().and_then(Camera::logical_viewport_size);
+    let shown = match (globe, view) {
+        (Some(g), Some(view)) => {
             let map = &map.0;
-            let scale = cam.logical_viewport_size().map_or(1.0, |s| s.y / ORIGINAL_LINES);
-            let project = |m: &Mark| cam.world_to_viewport(at, render_pos(&map.terrain, &Grounded { at: Vec2::new(m.at.0, m.at.1), half: 0.0 }, rig.focus, &params.0)?).ok();
+            let scale = view.y / ORIGINAL_LINES;
+            let disc = Disc::in_window(panel.0, view.x, view.y);
+            let (t, flat_px) = (g.flatness(), g.flat_px_per_cell());
+            let project = |m: &Mark| screen_of(&disc, Vec2::new(m.at.0, m.at.1), rig.focus, t, flat_px);
             let mut placed = Vec::new();
             for m in marks(map, PLAYER, map.now.to_wire()) {
                 let Some(screen) = project(&m) else { continue };
@@ -126,7 +127,7 @@ fn draw(
                         new
                     }
                 };
-                let size = size * scale;
+                let size = size * scale * rim_scale(disc.mark_scale(screen), t);
                 placed.push((place(m.kind, screen, size), size, image, layer(m.kind)));
             }
             while pool.nodes.len() < placed.len() {
@@ -159,6 +160,11 @@ fn draw(
     pool.shown = shown;
 }
 
+/// A mark's size on the globe: `Disc::mark_scale` on the sphere, full size on the morph's flat end (`t` 1).
+fn rim_scale(on_sphere: f32, t: f32) -> f32 {
+    on_sphere + (1.0 - on_sphere) * t
+}
+
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<MarkPool>().add_systems(PostUpdate, draw.before(bevy::ui::UiSystems::Prepare));
 }
@@ -172,6 +178,13 @@ mod tests {
         let size = Vec2::new(10.0, 20.0);
         assert_eq!(place(MarkKind::Fight, Vec2::new(50.0, 50.0), size), Vec2::new(45.0, 30.0));
         assert_eq!(place(MarkKind::Tree, Vec2::new(50.0, 50.0), size), Vec2::new(45.0, 40.0));
+    }
+
+    #[test]
+    fn marks_shrink_at_the_rim_only_on_the_sphere() {
+        assert_eq!(rim_scale(0.5, 0.0), 0.5);
+        assert_eq!(rim_scale(0.5, 1.0), 1.0);
+        assert_eq!(rim_scale(1.0, 0.3), 1.0);
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! The minimap in the original panel's round window (pop3-rev-analysis.md "Minimap and planet view" "Minimap"):
 //! the flat map, terrain only, centred on the camera focus and turned with its yaw (forward up), 5/6 of the map
-//! across. Not the planet view (a separate full-screen globe, docs/todo/ui.md). A click jumps the camera to the cell under
-//! the pointer, a drag moves it with the pointer.
+//! across. Not the planet view (a separate full-screen globe, `planet_view`). A click jumps the camera to the cell under
+//! the pointer, a drag moves it with the pointer; a right click opens the planet view, or closes it once open. While
+//! the planet view is up (on its way too) a left click does nothing. Its marks are `minimap_marks`'.
 
 use crate::camera::CameraRig;
 use crate::units::PLAYER;
@@ -76,13 +77,20 @@ impl View {
         self.focus + self.right * d.x - self.forward * d.y
     }
 
+    /// The window share (as `point_at`) of map point `p`, the short way round the torus: `point_at`'s inverse.
+    pub fn window_at(&self, p: Vec2) -> Vec2 {
+        let d = crate::camera::torus_delta(self.focus, p);
+        Vec2::new(d.dot(self.right) / self.cells.x, -d.dot(self.forward) / self.cells.y)
+    }
+
     /// The camera move, (forward, right) in cells, that brings the point at `at` to the centre.
     pub fn steps(&self, at: Vec2) -> (f32, f32) {
         (-at.y * self.cells.y, at.x * self.cells.x)
     }
 }
 
-/// The window's `w` x `h` pixels as RGBA, each the nearest point's colour of `base` (a `size`-cell map).
+/// The window's `w` x `h` pixels as RGBA, each the nearest point's colour of `base` (a `size`-cell map); outside
+/// the round window see-through (the original's frame covers it; our own panel shows the circle).
 pub fn draw_view(base: &[[u8; 3]], size: usize, view: &View, (w, h): (usize, usize)) -> Vec<u8> {
     let s = size as i32;
     let mut px = Vec::with_capacity(w * h * 4);
@@ -91,7 +99,7 @@ pub fn draw_view(base: &[[u8; 3]], size: usize, view: &View, (w, h): (usize, usi
             let at = Vec2::new((i as f32 + 0.5) / w as f32 - 0.5, (j as f32 + 0.5) / h as f32 - 0.5);
             let p = (view.point_at(at) + 0.5).floor();
             let [r, g, b] = base[((p.y as i32).rem_euclid(s) * s + (p.x as i32).rem_euclid(s)) as usize];
-            px.extend_from_slice(&[r, g, b, 255]);
+            px.extend_from_slice(&[r, g, b, if in_circle(at) { 255 } else { 0 }]);
         }
     }
     px
@@ -117,11 +125,51 @@ impl Plugin for MinimapPlugin {
     }
 }
 
+/// What a click on the minimap does (pop3-rev-analysis.md "Minimap and planet view").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Click {
+    /// The left button: the camera to the point (or following a drag).
+    Move,
+    /// A right click in the circle: the planet view opens, or closes once open.
+    Globe,
+    Nothing,
+}
+
+/// The minimap's click: `globe` the planet view up or on its way, `left` the left button held, `right` a right
+/// press, `in_circle` the pointer over the round window.
+pub fn click(globe: bool, left: bool, right: bool, in_circle: bool) -> Click {
+    match (right && in_circle, left && !globe) {
+        (true, _) => Click::Globe,
+        (false, true) => Click::Move,
+        _ => Click::Nothing,
+    }
+}
+
 /// A left click in the circle brings the point under the pointer to the centre; held, the camera follows the
-/// pointer's moves.
-fn clicks(q: Query<&RelativeCursorPosition, With<MinimapWindow>>, buttons: Res<ButtonInput<MouseButton>>, map: Res<CurrentMap>, mut rig: ResMut<CameraRig>, mut held: Local<Option<Vec2>>) {
+/// pointer's moves. A right click there opens or closes the planet view.
+fn clicks(
+    q: Query<&RelativeCursorPosition, With<MinimapWindow>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    map: Res<CurrentMap>,
+    mut rig: ResMut<CameraRig>,
+    mut held: Local<Option<Vec2>>,
+    mut sound: MessageWriter<crate::audio::PlaySound>,
+) {
     let Ok(cursor) = q.single() else { return };
     let at = cursor.normalized;
+    let over = cursor.cursor_over && at.is_some_and(in_circle);
+    match click(rig.globe.is_some(), buttons.pressed(MouseButton::Left), buttons.just_pressed(MouseButton::Right), over) {
+        Click::Globe => {
+            *held = None;
+            rig.toggle_globe(false);
+            return;
+        }
+        Click::Nothing => {
+            *held = None;
+            return;
+        }
+        Click::Move => {}
+    }
     if !buttons.pressed(MouseButton::Left) {
         *held = None;
         return;
@@ -130,7 +178,10 @@ fn clicks(q: Query<&RelativeCursorPosition, With<MinimapWindow>>, buttons: Res<B
     let view = View::of(&rig, map.0.terrain.size());
     let from = match *held {
         Some(from) => from,
-        None if buttons.just_pressed(MouseButton::Left) && cursor.cursor_over && in_circle(at) => Vec2::ZERO,
+        None if buttons.just_pressed(MouseButton::Left) && cursor.cursor_over && in_circle(at) => {
+            sound.write(crate::audio::PlaySound::flat(crate::audio::SoundCue::CameraJump));
+            Vec2::ZERO
+        }
         None => return,
     };
     let (forward, right) = view.steps(at - from);
@@ -141,7 +192,8 @@ fn clicks(q: Query<&RelativeCursorPosition, With<MinimapWindow>>, buttons: Res<B
 /// What the cached colours were made from: the terrain's revision, the tick (exploring), the theme.
 type BaseKey = (u32, u32, usize);
 
-fn draw(map: Res<CurrentMap>, rig: Res<CameraRig>, theme: Res<GroundTheme>, mut cache: Local<Option<(BaseKey, Vec<[u8; 3]>)>>, mut last: Local<Option<(BaseKey, View)>>, q: Query<&ImageNode, With<Minimap>>, mut images: ResMut<Assets<Image>>) {
+/// The terrain, then the marks (`minimap_marks`), redrawn when the view, the terrain or the tick changes.
+fn draw(map: Res<CurrentMap>, rig: Res<CameraRig>, theme: Res<GroundTheme>, mut cache: Local<Option<(BaseKey, Vec<[u8; 3]>)>>, mut last: Local<Option<(BaseKey, u32, View)>>, q: Query<&ImageNode, With<Minimap>>, mut images: ResMut<Assets<Image>>) {
     let Some(t) = theme.0.as_ref() else { return };
     let Ok(node) = q.single() else { return };
     let m = &map.0;
@@ -152,18 +204,33 @@ fn draw(map: Res<CurrentMap>, rig: Res<CameraRig>, theme: Res<GroundTheme>, mut 
         *cache = Some((key, base(t, &m.terrain, &m.shading, m.fog.as_ref())));
     }
     let view = View::of(&rig, m.terrain.size());
-    if !fresh && *last == Some((key, view)) {
+    let turn = m.now.to_wire();
+    if !fresh && *last == Some((key, turn, view)) {
         return;
     }
-    *last = Some((key, view));
+    *last = Some((key, turn, view));
     let Some(mut image) = images.get_mut(&node.image) else { return };
-    let size = (image.width() as usize, image.height() as usize);
-    image.data = Some(draw_view(&cache.as_ref().unwrap().1, m.terrain.size(), &view, size));
+    let (w, h) = (image.width() as usize, image.height() as usize);
+    let mut px = draw_view(&cache.as_ref().unwrap().1, m.terrain.size(), &view, (w, h));
+    let dots = super::minimap_marks::dots(m, PLAYER, turn);
+    let mut canvas = super::minimap_marks::Canvas { px: &mut px, w, h, k: w as f32 / WINDOW.0 as f32 };
+    super::minimap_marks::paint(&mut canvas, &view, &dots, PLAYER);
+    image.data = Some(px);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_globe_takes_right_clicks_and_ignores_left_ones() {
+        assert_eq!(click(false, true, false, true), Click::Move);
+        assert_eq!(click(true, true, false, true), Click::Nothing, "not clickable while the planet view is open");
+        assert_eq!(click(false, false, true, true), Click::Globe, "a right click opens it");
+        assert_eq!(click(true, false, true, true), Click::Globe, "and closes it");
+        assert_eq!(click(false, false, true, false), Click::Nothing, "outside the circle");
+        assert_eq!(click(false, false, false, false), Click::Nothing);
+    }
 
     fn view(yaw_quarter: bool) -> View {
         let (forward, right) = if yaw_quarter { (Vec2::X, Vec2::Y) } else { (Vec2::Y, -Vec2::X) };
