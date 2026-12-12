@@ -164,8 +164,13 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
 - `Soundd2` cues through the sound id table ("Sound id table", `audio_ids.rs`): each `SoundCue` names its id
   (`SoundCue::id`), plays a random entry of that id's range with the id's volume and priority; the info-window
   click (`confirm`) plays while paused. Ids with no sample stay silent, and the spells past armageddon (shield,
-  teleport, bloodlust) have no shout. Not used: the fight bank (`POPfightnew.SDT`: its 9 ids at the same entry
-  indices, "Sound ids"), the sync frames.
+  teleport, bloodlust) have no shout. The fight bank's 9 ids play from `POPfightnew.SDT` at the same entry indices
+  (`audio_ids::FIGHT_IDS`, "Sound ids"), never from `Soundd2`. Not used: the sync frames.
+- Fights (`audio_world::move_end_cues`, pop3-rev-analysis.md "Fight", "Pre-fight"): as a challenge's shove ends, a
+  punch (`0x0D`); as a melee move ends (`Stance::Striking`, which names the one struck): a knocking or clean blow
+  punches (`0x0D`), a trading blow too (`0x0E`) unless a warrior deals it: then swords clash on a warrior (`0x27`),
+  else its sword flashes (`0x2B`) and the one struck grunts (`0x32`). The attack yells (`0x2D`-`0x30`) are loaded,
+  not played yet.
 - Interface and voices (`audio_cues.rs`): the selection's bow lines and the order answers by type and crowd size
   1/2/3/4+ (wildmen count as followers), the flyby's start (`0x6F`) and cancel (`0x6E`), a left click on the minimap (`0xDE`, the camera jump's;
   `hud/minimap.rs`), the menu click (`0x6A`;
@@ -211,7 +216,7 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   at weight/255. Seagulls when every near cell is sea (not in hell) and a wildlife call of the theme while a tree is
   near, at the original's 1 in 256 and 1 in 128 per frame counted at 30 frames a second (ours: its frame rate is
   not in the docs). No space layer (no special view here).
-- Not done yet ([../todo/sound.md](../todo/sound.md)): the fight bank and the melee moves' sounds, CC0 sounds for `--no-original`, the clips' own loop
+- Not done yet ([../todo/sound.md](../todo/sound.md)): the battle cries, CC0 sounds for `--no-original`, the clips' own loop
   points (`fire`, `warloop`...), work sounds on their sync frame, reverb, the original's fight flag for the drums, and the triggers with no client-side
   state yet (birth, a whirlwind's wood crack and branch snap, a building creaking, the fight alarm, the interface
   clicks of the panel, discoveries, the soul swirls). With `--no-original` nothing is loaded and the game is

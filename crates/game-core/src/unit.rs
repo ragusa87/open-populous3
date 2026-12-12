@@ -1963,8 +1963,8 @@ impl Unit {
                 self.step_towards(place, ground, self.kind.speed());
                 if near(self) { Stance::OnGuard } else { Stance::ToPlace }
             }
-            Stance::Striking { blow, mut left } => match left.tick() {
-                false => Stance::Striking { blow, left },
+            Stance::Striking { blow, on, mut left } => match left.tick() {
+                false => Stance::Striking { blow, on, left },
                 true => Stance::ToPlace,
             },
             Stance::Reeling { mut left, knock } => match (left.tick(), knock) {

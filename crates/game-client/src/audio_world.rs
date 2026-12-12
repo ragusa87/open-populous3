@@ -15,6 +15,9 @@ use game_core::map::GameMap;
 use game_core::spell_book::SpellKind;
 use game_core::time::Tick;
 use game_core::tribes::Owner;
+use game_core::challenge::Role;
+use game_core::combat::Blow;
+use game_core::melee::Stance;
 use game_core::unit::{Action, Unit, UnitId, UnitKind};
 use game_core::vehicle::{State as VehicleState, Vehicle, VehicleId, VehicleKind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,6 +69,10 @@ pub struct Seen {
     pub voiced: Option<Tick>,
     /// When a preacher converted it.
     pub converted: Option<Tick>,
+    /// The melee blow it is dealing, and on whom.
+    pub strike: Option<(Blow, UnitId)>,
+    /// Shoving in a challenge.
+    pub shoving: bool,
 }
 
 pub fn seen(unit: &Unit) -> Seen {
@@ -73,7 +80,12 @@ pub fn seen(unit: &Unit) -> Seen {
         Action::Preaching(pulpit) => pulpit.gesture.filter(|g| g.2).map(|g| g.1),
         _ => None,
     };
-    Seen { phase: phase(unit), kind: unit.kind, fall: unit.motion.velocity.y, invisible: unit.statuses.invisible.is_on(), voiced, converted: unit.converted }
+    let strike = match unit.action {
+        Action::Melee { stance: Stance::Striking { blow, on, .. }, .. } => Some((blow, on)),
+        _ => None,
+    };
+    let shoving = matches!(unit.action, Action::Challenge { role: Role::Shoving { .. }, .. });
+    Seen { phase: phase(unit), kind: unit.kind, fall: unit.motion.velocity.y, invisible: unit.statuses.invisible.is_on(), voiced, converted: unit.converted, strike, shoving }
 }
 
 /// Rising faster than this, a thrown person screams (sound `0xC4`).
@@ -133,6 +145,26 @@ pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> V
         cues.push(if now.invisible { SoundCue::Invisible } else { SoundCue::InvisibleOff });
     }
     cues
+}
+
+/// The sounds of a fighter's move ending (pop3-rev-analysis.md "Fight", "Pre-fight"; sound.md "Sound id table"):
+/// a challenge's shove or a melee's knocking or clean blow punches (`0x0D`); a trading blow punches too (`0x0E`), a
+/// warrior's clashes swords on a warrior (`0x27`), else flashes its sword (`0x2B`) with a grunt on the one struck
+/// (`0x32`). Each with whether it sounds on the one struck rather than the fighter.
+pub fn move_end_cues(before: &Seen, now: &Seen, on_kind: Option<UnitKind>) -> Vec<(SoundCue, bool)> {
+    if before.shoving && !now.shoving {
+        return vec![(SoundCue::Punch, false)];
+    }
+    let Some((blow, on)) = before.strike else { return Vec::new() };
+    if now.strike == Some((blow, on)) {
+        return Vec::new();
+    }
+    match blow {
+        Blow::Knock | Blow::Clean => vec![(SoundCue::Punch, false)],
+        Blow::Trade if before.kind != UnitKind::Warrior => vec![(SoundCue::PunchTrade, false)],
+        Blow::Trade if on_kind == Some(UnitKind::Warrior) => vec![(SoundCue::SwordClash, false)],
+        Blow::Trade => vec![(SoundCue::SwordFlash, false), (SoundCue::HitGrunt, true)],
+    }
 }
 
 /// Turns between two work sounds of one worker. Ours: the original plays one per animation cycle on its sync
@@ -314,6 +346,16 @@ fn unit_sounds(map: Res<CurrentMap>, mut watch: Local<UnitWatch>, mut sounds: Me
     for unit in &map.units {
         let at = cells(unit.x, unit.z);
         let now = seen(unit);
+        if let Some(before) = watch.seen.get(&unit.id) {
+            let struck = before.strike.and_then(|(_, on)| map.unit(on));
+            for (cue, on_struck) in move_end_cues(before, &now, struck.map(|u| u.kind)) {
+                let at = match (on_struck, struck) {
+                    (true, Some(t)) => cells(t.x, t.z),
+                    _ => at,
+                };
+                sounds.write(PlaySound::at(cue, at));
+            }
+        }
         for cue in person_cues(watch.seen.get(&unit.id).copied(), now, unit, own(unit.owner)) {
             // The invisibility sweep sounds once, not once per person it hides.
             if cue == SoundCue::Invisible && std::mem::replace(&mut invisible_said, true) {
@@ -483,7 +525,22 @@ mod tests {
     }
 
     fn at(phase: Phase, kind: UnitKind) -> Seen {
-        Seen { phase, kind, fall: 0, invisible: false, voiced: None, converted: None }
+        Seen { phase, kind, fall: 0, invisible: false, voiced: None, converted: None, strike: None, shoving: false }
+    }
+
+    #[test]
+    fn a_fighters_move_sounds_as_it_ends_by_blow_and_who_fights() {
+        let on = Id::from_raw(9);
+        let striking = |kind, blow| Seen { strike: Some((blow, on)), ..at(Phase::Other, kind) };
+        let end = |kind, blow, on_kind| move_end_cues(&striking(kind, blow), &at(Phase::Other, kind), on_kind);
+        assert!(move_end_cues(&striking(Brave, Blow::Knock), &striking(Brave, Blow::Knock), None).is_empty(), "not before it ends");
+        assert_eq!(end(Brave, Blow::Knock, Some(Brave)), vec![(SoundCue::Punch, false)]);
+        assert_eq!(end(Warrior, Blow::Clean, Some(Warrior)), vec![(SoundCue::Punch, false)]);
+        assert_eq!(end(Brave, Blow::Trade, Some(Warrior)), vec![(SoundCue::PunchTrade, false)]);
+        assert_eq!(end(Warrior, Blow::Trade, Some(Warrior)), vec![(SoundCue::SwordClash, false)]);
+        assert_eq!(end(Warrior, Blow::Trade, Some(Brave)), vec![(SoundCue::SwordFlash, false), (SoundCue::HitGrunt, true)]);
+        let shoving = Seen { shoving: true, ..at(Phase::Other, Brave) };
+        assert_eq!(move_end_cues(&shoving, &at(Phase::Other, Brave), None), vec![(SoundCue::Punch, false)], "a shove's end");
     }
 
     #[test]

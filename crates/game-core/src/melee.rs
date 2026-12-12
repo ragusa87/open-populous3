@@ -42,8 +42,8 @@ pub enum Stance {
     ToPlace,
     /// At its place, ready to strike or be struck.
     OnGuard,
-    /// Dealing `blow`, `left` turns to go.
-    Striking { blow: Blow, left: Countdown },
+    /// Dealing `blow` on `on`, `left` turns to go.
+    Striking { blow: Blow, on: UnitId, left: Countdown },
     /// Struck, `left` turns to go; then thrown back at `knock`, if any.
     Reeling { left: Countdown, knock: Option<Velocity> },
     /// Thrown back: walking to its place again once still.
@@ -305,7 +305,7 @@ impl GameMap {
         a.face(pt);
         if let Action::Melee { melee, place, .. } = a.action {
             let left = Countdown::new(Ticks::new(move_turns(a.kind, Move::Strike(blow))));
-            a.action = Action::Melee { melee, place, stance: Stance::Striking { blow, left } };
+            a.action = Action::Melee { melee, place, stance: Stance::Striking { blow, on: target, left } };
         }
         let t = &mut self.units[t];
         t.face(pa);

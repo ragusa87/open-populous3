@@ -7,9 +7,8 @@ Open work on sound and music. Facts, the id table and how the client plays them:
 ## Assets
 - [ ] CC0 (or our own) sounds for `--no-original`: none sourced yet; with `--no-original` the game is silent
   (assets.md "Audio").
-- [ ] The fight bank `POPfightnew.SDT` (punches, swords, yells, hit grunts): its 9 fight ids of sound-ids.tsv at the
-  same entry indices in that bank, required for them (sound.md "Sound ids"); then the melee moves' sounds and battle
-  cries.
+- [ ] The battle cries: the attack yells `0x2D`-`0x30` (fight bank, loaded) as an attack group closes on its target
+  and in Armageddon's fight (sound.md "Sound id table").
 
 ## Triggers not wired (no client-side state for them yet)
 - [ ] A hut's birth (`0x28`, local player), a whirlwind's wood crack and branch snap (`0x12`, `0xD4`), the building

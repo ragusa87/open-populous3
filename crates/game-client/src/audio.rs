@@ -90,6 +90,16 @@ pub enum SoundCue {
     OnFire,
     /// A wildman turned into a brave, a preacher's listener converted.
     Converted,
+    /// A punch: a melee knocking or clean blow, a challenge's shove (fight bank).
+    Punch,
+    /// A non-warrior's trading blow in a melee.
+    PunchTrade,
+    /// A warrior's trading blow on a warrior: the swords clash.
+    SwordClash,
+    /// A warrior's trading blow on anyone else: the sword's flash, with `HitGrunt` on them.
+    SwordFlash,
+    /// The grunt of someone a warrior's sword hits.
+    HitGrunt,
     /// The player's preacher's sermon voice, with a gesture.
     Sermon,
     /// Another tribe's preacher's sermon voice.
@@ -234,6 +244,11 @@ impl SoundCue {
             SoundCue::OnFire => 0x51,
             SoundCue::Converted => 0x05,
             SoundCue::Sermon => 0x33,
+            SoundCue::Punch => 0x0D,
+            SoundCue::PunchTrade => 0x0E,
+            SoundCue::SwordClash => 0x27,
+            SoundCue::SwordFlash => 0x2B,
+            SoundCue::HitGrunt => 0x32,
             SoundCue::EnemySermon => 0xBD,
             SoundCue::Invisible => 0x31,
             SoundCue::InvisibleOff => 0x35,

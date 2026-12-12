@@ -1,8 +1,8 @@
 //! The original's sound id table (sound.md "Sound id table"): for each id that plays something from `Soundd2`, its
 //! 0-based entry range (one variant at random per play), priority, volume and animation-sync frame. Facts about the
 //! file layout, read against the player's own `Soundd2.sdt`; nothing of the sounds themselves. Ids with no sample
-//! are left out; the fight-bank ids (punches, swords, yells, hit grunts) too, `POPfightnew.SDT` is not loaded yet
-//! (docs/todo/sound.md "Sound").
+//! are left out. The fight-bank ids (punches, swords, yells, hit grunts) are in `FIGHT_IDS`: the same entry indices
+//! in `POPfightnew.SDT` (sound.md "Sound ids").
 
 /// One id's record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,8 +21,26 @@ pub struct SoundIdRecord {
 }
 
 pub fn record(id: u8) -> Option<&'static SoundIdRecord> {
-    SOUND_IDS.iter().find(|r| r.id == id)
+    SOUND_IDS.iter().chain(FIGHT_IDS).find(|r| r.id == id)
 }
+
+/// Whether `id` plays from the fight bank.
+pub fn is_fight(id: u8) -> bool {
+    FIGHT_IDS.iter().any(|r| r.id == id)
+}
+
+/// The fight bank's ids (sound-ids.tsv, bank `fight`): their entries are in `POPfightnew.SDT`, not `Soundd2`.
+pub const FIGHT_IDS: &[SoundIdRecord] = &[
+    SoundIdRecord { id: 0x0D, first: 0, last: 7, priority: 0x80, volume: 102, sync: None },
+    SoundIdRecord { id: 0x0E, first: 0, last: 7, priority: 0x80, volume: 102, sync: None },
+    SoundIdRecord { id: 0x27, first: 15, last: 21, priority: 0x80, volume: 50, sync: None },
+    SoundIdRecord { id: 0x2B, first: 22, last: 26, priority: 0x80, volume: 70, sync: None },
+    SoundIdRecord { id: 0x2D, first: 34, last: 36, priority: 0x80, volume: 96, sync: None },
+    SoundIdRecord { id: 0x2E, first: 33, last: 34, priority: 0x80, volume: 96, sync: None },
+    SoundIdRecord { id: 0x2F, first: 29, last: 31, priority: 0x80, volume: 96, sync: None },
+    SoundIdRecord { id: 0x30, first: 28, last: 28, priority: 0x80, volume: 96, sync: None },
+    SoundIdRecord { id: 0x32, first: 8, last: 14, priority: 0x80, volume: 80, sync: None },
+];
 
 pub const SOUND_IDS: &[SoundIdRecord] = &[
     SoundIdRecord { id: 0x01, first: 15, last: 19, priority: 0x80, volume: 127, sync: Some(1) },

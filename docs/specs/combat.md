@@ -169,10 +169,9 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   target with no attack order of its own (the common case) still just goes idle.
   How long the resumed order keeps trying before giving up is ordinary attack-order behaviour, nothing special to
   this case. Fights reported live as short, units "forgetting" they were attacked, were most likely this gap.
-- Not yet: the move's sounds (a generic catch-all for two of the six per-fighter stance values, plus for Striking
-  specifically: a warrior-vs-warrior "clang", a warrior-vs-non-warrior sound, a non-warrior's own blow sound, and a
-  sound layered on the receiving opponent whenever a warrior lands a blow regardless of its own type -
-  pop3-rev-analysis.md "Fight" has the exact ids). Still genuinely open: what the original's `0x89D167` flag (set
+- The move's sounds, as a move ends (`Stance::Striking` names the one struck; client, sound.md "Fights"): a punch
+  for a knocking or clean blow, a trading blow a punch, a warrior's a sword clash on a warrior or a sword flash and
+  a grunt on anyone else. Still genuinely open: what the original's `0x89D167` flag (set
   whenever a fight/pre-fight involves the local player's own tribe) actually triggers - plausibly the fight music or
   an alert, unconfirmed. **Corrected (audio session):** it is the fight-music trigger. A continuous "in a fight
   involving you" signal, set every turn by the pre-fight and fight turns, plus an edge-triggered "a new fight

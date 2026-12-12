@@ -849,7 +849,7 @@ mod tests {
         assert_eq!(original_anim(UnitKind::Brave, Pose::Hammer, 0).0, 11, "the axe swing is the hammering");
         let melee = |stance| Action::Melee { melee: game_core::id::Id::from_raw(1), place: (0, 0), stance };
         let left = game_core::time::Countdown::new(game_core::time::Ticks::new(6));
-        assert_eq!(pose_for(&melee(game_core::melee::Stance::Striking { blow: game_core::combat::Blow::Clean, left }), false, false), Pose::Kick);
+        assert_eq!(pose_for(&melee(game_core::melee::Stance::Striking { blow: game_core::combat::Blow::Clean, on: game_core::id::Id::from_raw(2), left }), false, false), Pose::Kick);
         assert_eq!(pose_for(&melee(game_core::melee::Stance::Reeling { left, knock: None }), false, false), Pose::Reel);
         assert_eq!([Pose::Strike, Pose::Trade, Pose::Kick, Pose::Reel, Pose::Shoved].map(|p| original_anim(UnitKind::Warrior, p, 0).0), [15, 13, 25, 14, 16]);
         assert_eq!([Pose::Strike, Pose::Kick, Pose::Reel].map(|p| original_anim(UnitKind::Shaman, p, 0).0), [57, 69, 53], "staff, kick, no hit of her own");
