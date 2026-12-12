@@ -15,6 +15,5 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
   -> 0x51E7B0 only during some orders"), and what it does for her ([combat.md "Spotting"](../specs/combat.md#spotting)).
 
 ## Firebolts
-- [ ] The line of fire (a building in the way), driving a vehicle towards an out-of-reach target, the shaman inside
-  a building or vehicle losing half her life ([combat.md "Firebolts"](../specs/combat.md#firebolts)).
+- [ ] Driving a vehicle towards an out-of-reach target ([combat.md "Firebolts"](../specs/combat.md#firebolts)).
 - [ ] The bolt's smoke trail (our own) and ground light; an angel's own reaction to being shot.

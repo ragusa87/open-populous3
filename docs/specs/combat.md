@@ -284,7 +284,7 @@ join a melee on their own attack (they still fight when challenged).
 - Reach per axis (`bolt_reach`): 11 cells × the altitude band's percent (`cast_range::ALT_BAND_PERCENT`, the band
   `height / 128`), + 4 in a drum tower (not used yet), made odd, × 256 + 56 units: 9 cells low down, 11, 13, 15, up
   to 17 at the top.
-- Attacking: it walks until its target (a person, or a building's door) is in reach, then stops there
+- Attacking: it walks until its target (a person, or a building's door) is in reach with a line of fire, then stops there
   (`Unit::hold`); reloaded, it throws (`Action::Throwing`, 5 turns): two bolts start 96 units to each side at its
   height + 16, only the right one hits. Reload `RELOAD` 25 turns (36 from a tower, >> 3 bloodlusted), its last step
   only on a turn of four (`reload_step`): 25 to 28 turns between throws.
@@ -315,9 +315,14 @@ join a melee on their own attack (they still fight when challenged).
   balloon), which the boat reads as "driver stopped" and slows to a stop (`Vehicle::driver_stopped`, vehicles.md;
   pop3-rev-analysis.md "Driving: the driver is only a moving/stopped switch"). Drawn pedalling aboard while it waits, its
   throw pose while it throws.
-- Not yet: the line of fire (a building in the way), the smoke trail and
-  the ground light, the shaman inside a building or vehicle taking half her
-  life, an angel's own reaction to being shot. A ghost firewarrior's own bolt is done (spells.md "Ghost Army"): the throw animation
+- The line of fire (`GameMap::line_of_fire`): points every 384 units (`LINE_STEP`) from the thrower to its aim, ends
+  left out; [ours: the trace gives only the sampling] any of them on a building's walled cell (`GameMap::walls`), but
+  the targeted building or the one the thrower is in, blocks it: out of reach in effect, it walks on (round the
+  building, towards its target) until it has one.
+- A shaman targeted inside a building or aboard, in the bolt's cell, loses half her maximum life
+  (`SHELTERED_SHAMAN_SHARE` 128/256) instead of a bolt's damage, and is not thrown [exe]; the others inside are not
+  hit (only those in the open are).
+- Not yet: the smoke trail and the ground light, an angel's own reaction to being shot. A ghost firewarrior's own bolt is done (spells.md "Ghost Army"): the throw animation
   plays, nothing follows on arrival.
 
 ## Sermon

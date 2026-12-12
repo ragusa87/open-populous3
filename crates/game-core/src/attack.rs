@@ -84,7 +84,8 @@ impl GameMap {
             let u = &self.units[i];
             if u.kind.stats().throws && let Some(goal) = self.attack_goal(u, target) {
                 let reach = self.bolt_reach_of(u);
-                let (in_reach, open) = (crate::firebolt::in_reach((u.x, u.z), goal, reach), u.in_the_open());
+                let in_reach = crate::firebolt::in_reach((u.x, u.z), goal, reach) && self.line_of_fire(u, target);
+                let open = u.in_the_open();
                 if in_reach {
                     self.units[i].hold();
                     if self.units[i].reload == 0 {
@@ -98,7 +99,7 @@ impl GameMap {
             match (self.attack_goal(&self.units[i], target), target) {
                 (Some(_), Target::Unit(t)) if self.waits_beside_duel(&self.units[i], t) => self.units[i].hold(),
                 (Some(to), Target::Unit(_)) => self.units[i].retarget(to),
-                (Some(_), Target::Building(_)) => {}
+                (Some(to), Target::Building(_)) => self.units[i].retarget(to),
                 (None, _) => self.units[i].go_idle(),
             }
         }

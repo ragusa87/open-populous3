@@ -42,6 +42,22 @@ pub const BLOODLUST_DAMAGE: u16 = 3;
 pub const THROW_OUT: i32 = 64;
 pub const THROW_UP: i16 = 110;
 pub const HOP: i16 = 36;
+/// A shaman hit inside a building or a vehicle loses this share of her maximum life, out of 256, instead of a bolt's
+/// damage ("Firewarrior fire" [exe]).
+pub const SHELTERED_SHAMAN_SHARE: u16 = 128;
+
+/// The line of fire is checked at points this far apart ("Firewarrior fire" [exe]).
+pub const LINE_STEP: i32 = 384;
+
+/// The points every `LINE_STEP` from `from` towards `to`, both ends left out.
+pub fn line_points(from: (u16, u16), to: (u16, u16)) -> impl Iterator<Item = (u16, u16)> {
+    let (dx, dz) = (torus_delta(from.0, to.0), torus_delta(from.1, to.1));
+    let d = isqrt((dx * dx + dz * dz) as u32) as i32;
+    (1..=(d - 1).max(0) / LINE_STEP).map(move |k| {
+        let t = k * LINE_STEP;
+        (from.0.wrapping_add((dx * t / d) as u16), from.1.wrapping_add((dz * t / d) as u16))
+    })
+}
 
 /// One firebolt in flight.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -165,6 +181,21 @@ impl GameMap {
         u.action = Action::Throwing { target, left: Countdown::new(THROW_TICKS) };
     }
 
+    /// Whether `u` has a line of fire to `target`: no building stands on the way, but the target itself and the one
+    /// `u` is in. `[ours]`: the trace gives only the 384-unit sampling, not what it tests; buildings are the guess.
+    pub fn line_of_fire(&self, u: &Unit, target: Target) -> bool {
+        let Some(aim) = self.bolt_aim(target) else { return false };
+        let own = u.inside.map(|i| i.building);
+        let aimed = match target {
+            Target::Building(b) => Some(b),
+            Target::Unit(_) => None,
+        };
+        line_points((u.x, u.z), (aim.0, aim.1)).all(|p| {
+            let cell = ((p.0 as u32 / WORLD_UNITS_PER_CELL) as i32, (p.1 as u32 / WORLD_UNITS_PER_CELL) as i32);
+            self.walls.at(cell).is_none_or(|b| Some(b) == own || Some(b) == aimed)
+        })
+    }
+
     /// Whether `u` is in a finished drum tower: it throws further, harder, slower ("Firewarrior fire" [exe]).
     pub fn in_tower(&self, u: &Unit) -> bool {
         u.inside.and_then(|i| self.building(i.building)).is_some_and(|b| b.kind == crate::building::BuildingKind::DrumTower && b.stage() == crate::building::Stage::Built)
@@ -242,6 +273,12 @@ impl GameMap {
                 }
             }
             Target::Unit(id) => {
+                // A shaman inside a building or aboard, in the bolt's cell, loses half her maximum life instead
+                // ("Firewarrior fire" [exe]: 128/256); she is not thrown.
+                if let Some(s) = self.unit(id).filter(|s| s.kind == UnitKind::Shaman && s.is_alive() && !s.in_the_open() && s.owner != b.owner && s.cell() == cell) {
+                    let amount = (s.health.max() as u32 * SHELTERED_SHAMAN_SHARE as u32 / 256) as u16;
+                    events.push(WorldEvent::Damage { unit: id, amount, kind: DamageKind::Fire, from: Some(b.owner) });
+                }
                 if self.unit(id).is_some_and(fires_back) {
                     events.push(WorldEvent::StrikeBack { unit: id, at: b.thrower });
                 }
@@ -380,6 +417,52 @@ mod tests {
         })
         .expect("hit from the boat");
         assert_eq!(map.unit(crew).unwrap().aboard, Some(boat), "still aboard");
+    }
+
+    #[test]
+    fn a_shaman_hit_inside_a_building_loses_half_her_life() {
+        let (mut map, _, t) = duel(UnitKind::Shaman, 3);
+        let at = map.unit(t).map(|u| (u.x, u.z)).unwrap();
+        let hut = map.add_building(crate::building::Building::new(crate::building::BuildingKind::Hut { size: 1 }, TribeId::Red, at.0, at.1, 0));
+        let door = map.building(hut).unwrap().door();
+        let s = map.unit_mut(t).unwrap();
+        s.inside = Some(crate::unit::Inside { building: hut, door });
+        let (full, max) = (s.health.current(), s.health.max());
+        (1..60).find(|_| {
+            map.tick();
+            life(&map, t) < full
+        })
+        .expect("hit inside");
+        assert_eq!(full - life(&map, t), max / 2, "half her maximum, not a bolt's damage");
+        assert!(!map.unit(t).unwrap().motion.airborne(), "not thrown out of it");
+    }
+
+    #[test]
+    fn line_points_every_384_units_between_the_ends() {
+        let pts: Vec<_> = line_points((0, 100), (1200, 100)).collect();
+        assert_eq!(pts, vec![(384, 100), (768, 100), (1152, 100)]);
+        assert_eq!(line_points((65400, 0), (200, 0)).count(), 0, "a short hop across the edge");
+    }
+
+    #[test]
+    fn a_building_in_the_way_blocks_the_throw_until_it_has_walked_round() {
+        let (mut map, a, t) = duel(UnitKind::Brave, 6);
+        let at = map.unit(a).map(|u| (u.x, u.z)).unwrap();
+        map.unit_mut(t).unwrap().action = Action::Idle;
+        let wall = map.add_building(crate::building::Building::new(crate::building::BuildingKind::Hut { size: 3 }, TribeId::Red, at.0.wrapping_add(3 * 512 - 256), at.1.wrapping_sub(256), 0));
+        map.update_walls();
+        let u = map.unit(a).unwrap().clone();
+        assert!(!map.line_of_fire(&u, Target::Unit(t)), "the hut stands between");
+        assert!(map.walls.at(((at.0 as u32 / 512 + 3) as i32, (at.1 as u32 / 512) as i32)).is_some_and(|b| b == wall));
+        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: a, order: Order::Attack { target: Target::Unit(t) } });
+        let thrown = (1..400).find(|_| {
+            map.tick();
+            map.unit(a).unwrap().reload > 0
+        });
+        assert!(thrown.is_some(), "it threw in the end");
+        let u = map.unit(a).unwrap();
+        assert_ne!((u.x, u.z), at, "from somewhere else");
+        assert!(map.line_of_fire(u, Target::Unit(t)));
     }
 
     #[test]
