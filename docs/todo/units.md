@@ -40,7 +40,7 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   fast as the original's.
 
 ## Statuses and physics
-- [ ] Statuses (units.md, spells.md): invisible enemies hidden (sprite, shadow, hover, selection); invisibility
+- [ ] Statuses (units.md, spells.md): invisibility
   flickering faster near its end (timer >= 24 steady, then blink masks 4 / 2 / 1 at 14-23 / 6-13 / 1-5, one step
   per 8 turns); the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
   bubbles, halo gold #E7B33F); the optional health bar over own damaged people (commands 100/101); the low-health

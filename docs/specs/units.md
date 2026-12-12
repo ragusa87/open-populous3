@@ -539,8 +539,10 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   (as in the original). Own invisible and ghost people are drawn translucent (`units::ghost_material`: a cached
   alpha-blended clone of the unit's own kind+tribe+alpha-mode material at alpha 0.34, `pop3_format::ghost`'s 66%
   mix table decoded for the record but not replayed per pixel - docs/specs/sprites.md "Ghost"). `Statuses::ghost`
-  is set by the Ghost Army spell (spells.md "Ghost Army", `game_core::ghost_army`), never expiring on its own. Not
-  yet: the low-health sound, invisible flickering faster near expiry, invisible enemies hidden, and (spells.md
+  is set by the Ghost Army spell (spells.md "Ghost Army", `game_core::ghost_army`), never expiring on its own. Another tribe's invisible
+  people are not drawn at all, nor their shadow or markers, and cannot be hovered (`units::unseen`, pop3-rev-analysis.md
+  "Order validation: invisible enemies, wildmen, empty trees"). Not
+  yet: the low-health sound, invisible flickering faster near expiry, and (spells.md
   "Ghost Army") a ghost's own death cue (a sound and a short generic flash in the original, instead of the normal
   spirit-rise) and Ghost Army's own tick-1 cosmetic mist burst. Sandbox Units has each
   follower kind with each marker, then all at once.

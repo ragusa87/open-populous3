@@ -251,16 +251,22 @@ followed each turn (`GameMap::spot_enemies`).
 - What: the square of cells (sight rounded down to even, + 1) around it, row by row from a corner (`square`); the
   first match wins, not the nearest: an enemy person it may attack and that is not a wildman (0xFF tribeless,
   confirmed - pop3-rev-analysis.md "Wildmen"; `attack::may_attack` itself no longer excludes one on its own, an
-  explicit player order is let through, so this scan filters it separately), alive, outside, on the ground, not
+  filter kept here as the trace's own scan has it), alive, outside, on the ground, not
   thrown and not listening to a sermon of its own side's preacher or an ally's (correction 2026-12-11: this said any
   sermon, a guess; the trace has ordinary attacks reaching mid-sermon candidates, "Sermon"), and not in a melee; when idle, also someone in a melee (to join it) or an enemy building it can wear
   down. It then attacks it (`Order::Attack`'s path) [ours: the original gives itself an "attack around this cell"
   order].
 - `UnitGrid`: the living people outside by cell, sorted, built only on a look turn.
-- Invisible people are never picked by this scan (`spotting::first_seen`). Whether a player's direct attack order
-  can still hit one is untraced. No tribe flag for seeing invisible people was found: the tribe flag once suspected
-  turned out to be "spells are free", a cheat/debug flag (pop3-rev-analysis.md "Spending and other sources");
-  nothing in the traced exe grants it, so there may be none.
+- Invisible people are never picked by this scan (`spotting::first_seen`). No tribe flag for seeing invisible people
+  exists but the free-spells cheat ("Spending and other sources"), which ours does not have.
+- Player orders (pop3-rev-analysis.md "Order validation: invisible enemies, wildmen, empty trees"): another tribe's
+  invisible person is not drawn, so it is never hovered and no attack order is given on it (`units::unseen`); a
+  click on its cell is a plain move, which walks there and fights nobody (the original arms an "attack this cell"
+  order with the attack cursor there, whose target check skips invisible people: the same outcome, ours has no
+  attack cursor). An attack ordered while it was visible keeps going. A wildman is never a target
+  (`attack::may_attack`): a click on one is a plain move. An ally's person may be ordered attacked
+  (`GameMap::attack_goal` has no alliance test for people; never preached to); the auto-attack scan and the sermon
+  scan leave allies alone.
 - Joining a fight that is only starting (pop3-rev-analysis.md "Starting a melee" [exe]): the original's candidate
   filter treats a person fighting (state 25) and one in a pre-fight/challenge (state 29) alike, neither excluded,
   and the scan runs every turn whether the looker is idle or busy. Ours still differs: a target in a melee is only

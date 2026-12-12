@@ -158,7 +158,7 @@ impl GameMap {
             if !ordered_in_reach && !p.kind.stats().look_every.fires(now, 0) {
                 continue;
             }
-            let listeners: Vec<usize> = (0..self.units.len()).filter(|&j| cells.contains(&self.units[j].cell()) && may_preach(p, &self.units[j]) && !self.units[j].fools(p.owner)).collect();
+            let listeners: Vec<usize> = (0..self.units.len()).filter(|&j| cells.contains(&self.units[j].cell()) && may_preach(p, &self.units[j]) && !self.tribes.allied(p.owner, self.units[j].owner) && !self.units[j].fools(p.owner)).collect();
             if listeners.is_empty() {
                 continue;
             }
@@ -513,6 +513,14 @@ mod tests {
         map.vehicles.get_mut(balloon).unwrap().seat(brave, TribeId::Red);
         map.run(Ticks::new(10));
         assert!(!listening(&map, others[0]) && !listening(&map, brave));
+    }
+
+    #[test]
+    fn an_allys_people_are_never_preached_to() {
+        let (mut map, _, others) = sermon_scene(&[UnitKind::Brave]);
+        map.tribes = map.tribes.clone().with_allies([0b0011, 0b0011, 0b0100, 0b1000]);
+        map.run(Ticks::new(10));
+        assert!(!listening(&map, others[0]));
     }
 
     #[test]

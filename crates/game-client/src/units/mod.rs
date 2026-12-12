@@ -759,6 +759,19 @@ fn sync_unit_views(
 #[allow(clippy::too_many_arguments)]
 /// A unit standing in a built building is not seen (one aboard a vehicle is, in it: `riding`) (walking in or out by the door it is, in a
 /// building under construction, open, it is, and up a tower's lookout it is: `standing_in`).
+/// Whether the player cannot see `u` at all: inside a building that hides its people (`hidden_inside`), or another
+/// tribe's invisible person (pop3-rev-analysis.md "Order validation: invisible enemies, wildmen, empty trees": not
+/// drawn, so never hovered; the player's own are drawn translucent).
+pub fn unseen(map: &game_core::map::GameMap, u: &game_core::unit::Unit) -> bool {
+    hidden_inside(map, u) || invisible_to_player(u)
+}
+
+/// Another tribe's invisible person: the player never sees it (no tribe sees them but under the free-spells cheat,
+/// which ours does not have).
+pub fn invisible_to_player(u: &game_core::unit::Unit) -> bool {
+    u.statuses.invisible.is_on() && u.owner != PLAYER
+}
+
 pub fn hidden_inside(map: &game_core::map::GameMap, u: &game_core::unit::Unit) -> bool {
     standing_in(map, u).is_some_and(|b| crate::buildings::lookout(b.kind).is_none())
 }
@@ -920,7 +933,7 @@ fn animate_views(
     }
     for (body, mut height, mut mesh, mut mat, mut vis) in &mut bodies {
         let unit = map.0.unit(body.0);
-        let hidden = unit.is_some_and(|u| hidden_inside(&map.0, u));
+        let hidden = unit.is_some_and(|u| unseen(&map.0, u));
         vis.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
         let frame = unit.and_then(|u| {
             let worship = worship::worship_facing(u);
@@ -1385,6 +1398,19 @@ mod tests {
         assert_eq!((c.alpha(), c.now(Tick::ZERO), c.ran), (alpha, drawn, 0));
         assert_eq!(c.steps_due(5.0, GameSpeed::default()), MAX_CATCH_UP);
         assert_eq!(c.steps_due(TICK_SECS * 0.5, GameSpeed::default()), 0, "the backlog is gone");
+    }
+
+    #[test]
+    fn another_tribes_invisible_people_are_unseen_the_players_own_are_seen() {
+        use game_core::unit::{Unit, UnitKind};
+        let map = game_core::map::GameMap::sandbox_buildings();
+        let mut enemy = Unit::new(game_core::id::Id::from_raw(1), TribeId::Red, UnitKind::Brave, (0, 0));
+        let mut own = Unit::new(game_core::id::Id::from_raw(2), PLAYER, UnitKind::Brave, (0, 0));
+        assert!(!unseen(&map, &enemy));
+        enemy.statuses.invisible = game_core::status::Timed::steps(3);
+        own.statuses.invisible = game_core::status::Timed::steps(3);
+        assert!(unseen(&map, &enemy) && !shadow::casts_shadow(&enemy), "not drawn, no shadow, never hovered");
+        assert!(!unseen(&map, &own), "the player's own: drawn translucent");
     }
 
     #[test]

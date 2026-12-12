@@ -291,7 +291,7 @@ fn detect(
             .iter()
             .filter(|(_, _, vis)| **vis != Visibility::Hidden)
             .filter_map(|(v, gt, _)| {
-                let u = map.0.unit(v.0).filter(|u| u.is_alive() && !selection.contains(u.id) && !crate::units::hidden_inside(&map.0, u))?.pickable()?;
+                let u = map.0.unit(v.0).filter(|u| u.is_alive() && !selection.contains(u.id) && !crate::units::unseen(&map.0, u))?.pickable()?;
                 let feet = cam.0.world_to_viewport(cam.1, gt.translation()).ok()?;
                 let head = cam.0.world_to_viewport(cam.1, gt.translation() + gt.up() * UNIT_HEIGHT).ok()?;
                 Some(OnScreen::new(u, feet, head))

@@ -11,14 +11,8 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] Health, hit feedback and death animations for every unit type.
 
 ## Spotting
-- [ ] The shaman's own look during some orders, and allies (who counts as an enemy) in the auto-attack scan
-  ([combat.md "Spotting"](../specs/combat.md#spotting)).
-- [ ] Attack orders on invisible enemies and wildmen (pop3-rev-analysis.md "Order validation: invisible enemies,
-  wildmen, empty trees"): an invisible enemy cannot be hovered, so no "attack this person" order on it; standing
-  still on the pointed cell it still arms the attack-cell order (attack cursor), but that order's target check
-  skips invisible people, so the units walk there and fight nobody. No tribe sees invisible people except under
-  the free-spells cheat. A wildman arms no attack order at all: the click is a plain move with the move cursor
-  (ours lets it through). Allied people can be targeted by "attack this person" (no alliance test).
+- [ ] [spec] The shaman's own look: which orders make her run the preacher's conversion scan ("Auto-attack": "shaman
+  -> 0x51E7B0 only during some orders"), and what it does for her ([combat.md "Spotting"](../specs/combat.md#spotting)).
 
 ## Firebolts
 - [ ] The line of fire (a building in the way), driving a vehicle towards an out-of-reach target, the shaman inside
