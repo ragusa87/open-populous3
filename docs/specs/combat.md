@@ -344,7 +344,9 @@ join a melee on their own attack (they still fight when challenged).
   sermons ended so, pop3-rev-analysis.md "Preacher conversion"); the preacher's own side and its allies leave it
   alone [guess: whose fighters those were is not traced; else the preacher's converts and guards would undo every
   sermon round them]. Coming from outside, a third party usually walks into the preacher's square first and sits
-  down to listen as well; only a listener at the square's edge can be challenged from outside it. More listeners
+  down to listen as well; only a listener at the square's edge can be challenged from outside it. Preachers and
+  shamans are never sat down, so they are the third parties that usually reach a listener [game], when ordered to:
+  their own look attacks only a preacher or a shaman ("Spotting"). More listeners
   on one preacher convert faster only in the aggregate, never individually: each listener's own countdown and roll
   are entirely independent of every other listener's - this is a plain property of several independent timers
   running at once, not a group bonus.
