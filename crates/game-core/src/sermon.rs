@@ -6,7 +6,7 @@
 use crate::event::WorldEvent;
 use crate::headcount::MAX_POPULATION;
 use crate::map::{GameMap, Lcg};
-use crate::time::{Countdown, Ticks};
+use crate::time::{Countdown, Tick, Ticks};
 use crate::unit::{Action, Target, Unit, UnitId, UnitKind};
 use crate::tribes::TribeId;
 
@@ -21,6 +21,69 @@ pub const TOWER_SQUARE: u8 = 5;
 /// timings" [exe]: 1280, one of 64).
 pub const WALK_OFF: i32 = 1280;
 pub const WALK_OFF_DIRECTIONS: u32 = 64;
+
+/// A round of preaching: the book raised (anim 20) then held across the chest (21) up to this many turns; then the
+/// listeners are released if another order waits, else a new round starts ("Sermon and wildmen timings" [exe]).
+pub const ROUND: Ticks = Ticks::new(840);
+/// A preacher gestures (anim 22 or 23, 50/50) on every `GESTURE_EVERY`th turn of its round, 1 time in 2, with its
+/// voice when it has listeners ("Sermon and wildmen timings" [exe]).
+pub const GESTURE_EVERY: u32 = 16;
+/// A sermon with no listener left ends once past this many turns ("Sermon and wildmen timings" [exe]).
+pub const EMPTY_END: u8 = 32;
+/// With more listeners than this the preacher sweeps round them, every `GESTURE_EVERY` turns a slow turn or a snap
+/// turn; with this many or fewer it faces the first ("Sermon and wildmen timings" [exe]).
+pub const SWEEP_OVER: usize = 4;
+/// A slow turn takes this many turns ("Sermon and wildmen timings" [exe]), one eighth of a turn every
+/// `SLOW_STEP` (ours: the facing is an octant, at most 4 away, so 4 steps of 10).
+pub const SLOW_TURN: u32 = 40;
+pub const SLOW_STEP: u32 = SLOW_TURN / 4;
+
+/// A preacher's gesture with its free arm while it holds the book.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Gesture {
+    /// Anim 22.
+    First,
+    /// Anim 23.
+    Second,
+}
+
+/// A preaching preacher's own state (`Action::Preaching`): its round, its last gesture, its sweep. The original keeps
+/// these as the preacher's sub-state (pop3-rev-analysis.md "Sermon and wildmen timings").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Pulpit {
+    /// When the current round started: the book raised then, held after.
+    pub round: Tick,
+    /// Turns in a row with no listener.
+    pub empty: u8,
+    /// The last gesture and when it started (the client plays it out from there), and whether it was voiced (it
+    /// had listeners).
+    pub gesture: Option<(Gesture, Tick, bool)>,
+    /// The listener faced last, when sweeping (an index into its listeners by id order).
+    pub faced: u8,
+    /// A slow turn under way: the octant it turns to.
+    pub turning_to: Option<u8>,
+}
+
+impl Pulpit {
+    pub fn new(now: Tick) -> Self {
+        Pulpit { round: now, empty: 0, gesture: None, faced: 0, turning_to: None }
+    }
+
+    /// Turns since its round started.
+    pub fn into_round(&self, now: Tick) -> u32 {
+        now.since(self.round).max(0) as u32
+    }
+}
+
+/// One eighth of a turn from `facing` towards `to`, the short way.
+pub fn turn_step(facing: u8, to: u8) -> u8 {
+    let d = (to as i32 - facing as i32).rem_euclid(8);
+    match d {
+        0 => facing,
+        1..=4 => (facing + 1) % 8,
+        _ => (facing + 7) % 8,
+    }
+}
 
 /// `base` turns, give or take a sixteenth of them ("Preacher conversion" [exe]).
 pub fn jittered(base: u32, rng: &mut Lcg) -> Countdown {
@@ -44,7 +107,7 @@ pub fn may_preach(preacher: &Unit, target: &Unit) -> bool {
 
 /// Whether `u` stands preaching.
 fn preaching(u: &Unit) -> bool {
-    u.action == Action::Preaching
+    matches!(u.action, Action::Preaching(_))
 }
 
 /// Where a convert walks off to: `WALK_OFF` from the preacher at `from`, in direction `k` of `WALK_OFF_DIRECTIONS`.
@@ -63,17 +126,7 @@ impl GameMap {
     /// the look rhythm: the gap it still has to close can otherwise vanish into the target's own melee reach before
     /// the preacher's next look turn [game]. A preacher with no listener left stands idle again.
     pub(crate) fn start_sermons(&mut self) {
-        let listened: Vec<UnitId> = self
-            .units
-            .iter()
-            .filter_map(|u| match u.action {
-                Action::Listening { preacher, .. } => Some(preacher),
-                _ => None,
-            })
-            .collect();
-        for u in self.units.iter_mut().filter(|u| preaching(u) && !listened.contains(&u.id)) {
-            u.action = Action::Idle;
-        }
+        self.tend_preachers();
         let now = self.now;
         let size = self.terrain.size() as i32;
         for i in 0..self.units.len() {
@@ -82,32 +135,98 @@ impl GameMap {
             if p.kind != UnitKind::Preacher || !p.is_alive() || (!p.in_the_open() && tower.is_none()) {
                 continue;
             }
-            let ordered = match p.action {
-                Action::Attacking { target: Target::Unit(t), .. } => self.unit(t).filter(|t| may_preach(p, t)).map(|t| t.id),
-                _ => None,
-            };
-            if let Some(t) = ordered {
-                let p = &self.units[i];
-                let cells: Vec<(i32, i32)> = crate::spotting::square(p.cell(), p.kind.stats().sight, size).collect();
-                if let Some(j) = self.unit_index(t).filter(|&j| cells.contains(&self.units[j].cell())) {
-                    self.begin_sermon(i, &[j]);
-                    continue;
-                }
-            }
-            let p = &self.units[i];
-            let free = matches!(p.action, Action::Idle | Action::Holding { .. } | Action::Walking { .. }) || preaching(p) || ordered.is_some();
-            if !free || !p.kind.stats().look_every.fires(now, 0) {
+            // The scan runs whatever the preacher was told to do (idle, walking, ordered to attack anyone or
+            // anything) and takes over from it: every sermon starts from it ("Preacher conversion" [exe]: kind 32,
+            // "preach here", issued by the preacher's own scan, never by a player's order). Fighting, thrown,
+            // working or listening it does not look.
+            let free = matches!(p.action, Action::Idle | Action::Holding { .. } | Action::Walking { .. } | Action::Stranded { .. } | Action::Attacking { .. } | Action::Preaching(_));
+            if !free {
                 continue;
             }
             let cells: Vec<(i32, i32)> = match tower {
                 Some(door) => crate::spotting::square((crate::unit::cell_of(door.0), crate::unit::cell_of(door.1)), TOWER_SQUARE, size).collect(),
                 None => crate::spotting::square(p.cell(), p.kind.stats().sight, size).collect(),
             };
+            // Ordered at someone it may preach to, it looks every turn once that one is in its square, not only on
+            // its look turn: the gap can otherwise close into the target's own melee reach first [game].
+            let ordered_in_reach = match p.action {
+                Action::Attacking { target: Target::Unit(t), .. } => self.unit(t).is_some_and(|t| may_preach(p, t) && cells.contains(&t.cell())),
+                _ => false,
+            };
+            if !ordered_in_reach && !p.kind.stats().look_every.fires(now, 0) {
+                continue;
+            }
             let listeners: Vec<usize> = (0..self.units.len()).filter(|&j| cells.contains(&self.units[j].cell()) && may_preach(p, &self.units[j]) && !self.units[j].fools(p.owner)).collect();
             if listeners.is_empty() {
                 continue;
             }
             self.begin_sermon(i, &listeners);
+        }
+    }
+
+    /// Every preaching preacher's turn ("Sermon and wildmen timings" [exe]): with no listener for more than
+    /// `EMPTY_END` turns it stops; a round over (`ROUND`), it stops if another order waits (its listeners then freed,
+    /// `tend_sermons`) or starts another; every `GESTURE_EVERY`th turn of a round, a gesture 1 time in 2, and with
+    /// more than `SWEEP_OVER` listeners a turn to the next one, slow or snapped (50/50), else facing the first.
+    fn tend_preachers(&mut self) {
+        let now = self.now;
+        for i in 0..self.units.len() {
+            let Action::Preaching(mut pulpit) = self.units[i].action else { continue };
+            let id = self.units[i].id;
+            let listeners: Vec<(u16, u16)> = self
+                .units
+                .iter()
+                .filter(|u| matches!(u.action, Action::Listening { preacher, .. } if preacher == id))
+                .map(|u| (u.x, u.z))
+                .collect();
+            if listeners.is_empty() {
+                pulpit.empty = pulpit.empty.saturating_add(1);
+                if pulpit.empty > EMPTY_END {
+                    self.units[i].action = Action::Idle;
+                    continue;
+                }
+            } else {
+                pulpit.empty = 0;
+            }
+            if pulpit.into_round(now) >= ROUND.get() {
+                if !self.units[i].queued().is_empty() {
+                    self.units[i].action = Action::Idle;
+                    continue;
+                }
+                pulpit = Pulpit { round: now, gesture: None, ..pulpit };
+            }
+            let t = pulpit.into_round(now);
+            if let Some(to) = pulpit.turning_to {
+                let u = &mut self.units[i];
+                if t.is_multiple_of(SLOW_STEP) {
+                    u.facing = turn_step(u.facing, to);
+                }
+                if u.facing == to {
+                    pulpit.turning_to = None;
+                }
+            }
+            if t > 0 && t.is_multiple_of(GESTURE_EVERY) {
+                if self.rng.next_u32().is_multiple_of(2) {
+                    let gesture = if self.rng.next_u32().is_multiple_of(2) { Gesture::First } else { Gesture::Second };
+                    pulpit.gesture = Some((gesture, now, !listeners.is_empty()));
+                }
+                if listeners.len() > SWEEP_OVER {
+                    pulpit.faced = ((pulpit.faced as usize + 1) % listeners.len()) as u8;
+                    let at = listeners[pulpit.faced as usize];
+                    let u = &self.units[i];
+                    let to = crate::unit::octant(crate::unit::torus_delta(u.x, at.0), crate::unit::torus_delta(u.z, at.1));
+                    if self.rng.next_u32().is_multiple_of(2) {
+                        self.units[i].facing = to;
+                        pulpit.turning_to = None;
+                    } else {
+                        pulpit.turning_to = Some(to);
+                    }
+                } else if let Some(&first) = listeners.first() {
+                    (pulpit.faced, pulpit.turning_to) = (0, None);
+                    self.units[i].face(first);
+                }
+            }
+            self.units[i].action = Action::Preaching(pulpit);
         }
     }
 
@@ -125,9 +244,12 @@ impl GameMap {
             let left = jittered(first_check, &mut self.rng);
             self.sit_down(j, preacher, left, at);
         }
+        let now = self.now;
         let p = &mut self.units[i];
-        p.face(first);
-        p.join_preaching();
+        if !preaching(p) {
+            p.face(first);
+        }
+        p.join_preaching(now);
     }
 
     /// Unit `j` sits down to listen to `preacher` (its place): a brave puts down the wood it carries [game].
@@ -184,8 +306,10 @@ impl GameMap {
                 // The convert, new in the preacher's tribe, walks off from it ("Sermon and wildmen timings" [exe]).
                 let from = self.unit(preacher).map(|p| p.inside.map_or((p.x, p.z), |inside| inside.door)).expect("checked");
                 let to = walk_off_point(from, self.rng.next_u32());
+                let brisk = self.units[i].kind.speed() / 4;
+                let brisk = (self.rng.next_u32() % (brisk as u32 + 1)) as u8;
                 events.push(WorldEvent::ChangeOwner { unit: l, tribe: p_owner });
-                events.push(WorldEvent::Rally { unit: l, to });
+                events.push(WorldEvent::WalkOff { unit: l, to, brisk });
                 continue;
             }
             self.units[i].action = Action::Listening { preacher, sitting, left: jittered(self.balance.ticks(sermons.conv_freq), &mut self.rng), attempts: attempts + 1 };
@@ -277,7 +401,7 @@ mod tests {
         let (mut map, p, others) = sermon_scene(&[UnitKind::Warrior]);
         let w = others[0];
         until(&mut map, 4, |m| listening(m, w)).expect("sat down");
-        assert_eq!(map.unit(p).unwrap().action, Action::Preaching);
+        assert!(preaching(map.unit(p).unwrap()));
         map.damage(w, 300, crate::effect::DamageKind::Melee, None);
         let took = until(&mut map, 20_000, |m| m.unit(w).is_some_and(|u| u.owner == Owner::Tribe(TribeId::Blue))).expect("converted");
         assert!(took >= 100 - 100 / 16, "not before the first check");
@@ -327,7 +451,7 @@ mod tests {
         until(&mut map, 4, |m| listening(m, near)).expect("two cells from the door: sits down");
         assert!(!listening(&map, far), "three cells off: out of the square");
         let u = map.unit(p).unwrap();
-        assert_eq!((u.action, u.inside.is_some()), (Action::Preaching, true), "preaching, still in the tower");
+        assert_eq!((preaching(u), u.inside.is_some()), (true, true), "preaching, still in the tower");
     }
 
     #[test]
@@ -507,5 +631,126 @@ mod tests {
         let fought = |m: &GameMap| matches!(m.unit(p).unwrap().action, Action::Challenge { .. } | Action::Melee { .. });
         until(&mut map, 300, |m| listening(m, brave) || fought(m)).expect("one or the other");
         assert!(listening(&map, brave), "walked close enough to preach on a plain move order, not an attack order: the preacher must still convert it, not fight it");
+    }
+
+    fn pulpit(map: &GameMap, p: UnitId) -> Option<Pulpit> {
+        match map.unit(p)?.action {
+            Action::Preaching(pulpit) => Some(pulpit),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn with_nobody_left_to_listen_it_preaches_on_32_turns_then_stops() {
+        let (mut map, p, others) = sermon_scene(&[UnitKind::Brave]);
+        until(&mut map, 4, |m| listening(m, others[0])).expect("sat down");
+        map.units.retain(|u| u.id != others[0]);
+        let stopped = until(&mut map, 100, |m| pulpit(m, p).is_none()).expect("stops");
+        assert_eq!(stopped, EMPTY_END as u32 + 1, "past 32 turns with no listener");
+    }
+
+    #[test]
+    fn a_round_lasts_840_turns_then_starts_again_or_lets_a_waiting_order_go() {
+        let (mut map, p, others) = sermon_scene(&[UnitKind::Brave]);
+        map.balance.sermons.conv_freq = crate::balance::Turns::new(100_000);
+        until(&mut map, 4, |m| listening(m, others[0])).expect("sat down");
+        let first = pulpit(&map, p).unwrap().round;
+        map.run(ROUND);
+        let again = pulpit(&map, p).expect("nothing waits: preaches on").round;
+        assert_eq!(again.since(first), ROUND.get() as i32, "a new round");
+        let far = map.unit(p).map(|u| (u.x.wrapping_add(10 * 512), u.z)).unwrap();
+        map.unit_mut(p).unwrap().enqueue(crate::unit::Order::MoveTo { x: far.0, z: far.1 });
+        until(&mut map, ROUND.get() + 2, |m| pulpit(m, p).is_none()).expect("the round over, the waiting order goes");
+        assert_eq!(map.unit(p).unwrap().action, Action::Walking { to: far });
+        map.tick();
+        assert!(!listening(&map, others[0]), "its listener freed");
+    }
+
+    #[test]
+    fn it_gestures_now_and_then_voiced_with_listeners() {
+        let (mut map, p, others) = sermon_scene(&[UnitKind::Brave]);
+        map.balance.sermons.conv_freq = crate::balance::Turns::new(100_000);
+        until(&mut map, 4, |m| listening(m, others[0])).expect("sat down");
+        let round = pulpit(&map, p).unwrap().round;
+        let mut seen = Vec::new();
+        for _ in 0..400 {
+            map.tick();
+            if let Some((g, at, voiced)) = pulpit(&map, p).unwrap().gesture
+                && !seen.contains(&(g, at))
+            {
+                assert!(voiced);
+                assert_eq!(at.since(round) % GESTURE_EVERY as i32, 0, "on the 16-turn rhythm");
+                seen.push((g, at));
+            }
+        }
+        assert!((5..=20).contains(&seen.len()), "about one in two of 25 chances: {}", seen.len());
+        assert!(seen.iter().any(|&(g, _)| g == Gesture::First) && seen.iter().any(|&(g, _)| g == Gesture::Second));
+    }
+
+    #[test]
+    fn with_more_than_four_listeners_it_sweeps_round_them() {
+        let kinds = [UnitKind::Brave; 6];
+        let (mut map, p, others) = sermon_scene(&kinds);
+        map.balance.sermons.conv_freq = crate::balance::Turns::new(100_000);
+        for (k, &o) in others.iter().enumerate() {
+            let at = map.unit(p).map(|u| (u.x, u.z)).unwrap();
+            let (dx, dz) = [(400, 0), (-400, 0), (0, 400), (0, -400), (300, 300), (-300, -300)][k];
+            let u = map.unit_mut(o).unwrap();
+            (u.x, u.z) = (at.0.wrapping_add_signed(dx), at.1.wrapping_add_signed(dz));
+        }
+        until(&mut map, 4, |m| others.iter().all(|&o| listening(m, o))).expect("all sit down");
+        let mut facings = std::collections::BTreeSet::new();
+        for _ in 0..600 {
+            map.tick();
+            facings.insert(map.unit(p).unwrap().facing);
+        }
+        assert!(facings.len() >= 4, "turns round its listeners: {facings:?}");
+    }
+
+    #[test]
+    fn with_four_or_fewer_it_keeps_facing_the_first() {
+        let (mut map, p, others) = sermon_scene(&[UnitKind::Brave, UnitKind::Brave]);
+        map.balance.sermons.conv_freq = crate::balance::Turns::new(100_000);
+        until(&mut map, 4, |m| others.iter().all(|&o| listening(m, o))).expect("both sit down");
+        let facing = map.unit(p).unwrap().facing;
+        for _ in 0..300 {
+            map.tick();
+            assert_eq!(map.unit(p).unwrap().facing, facing);
+        }
+    }
+
+    #[test]
+    fn its_scan_takes_over_an_attack_order_on_a_building_and_the_order_waits() {
+        let (mut map, p, others) = sermon_scene(&[UnitKind::Brave]);
+        let at = map.unit(p).map(|u| (u.x.wrapping_add(20 * 512), u.z)).unwrap();
+        let hut = map.add_building(crate::building::Building::new(crate::building::BuildingKind::Hut { size: 1 }, TribeId::Red, at.0, at.1, 0));
+        map.apply(&crate::command::Command::OrderUnit { player: TribeId::Blue, unit: p, order: crate::unit::Order::Attack { target: Target::Building(hut) } });
+        until(&mut map, 4, |m| listening(m, others[0])).expect("the enemy on its way sits down");
+        assert!(pulpit(&map, p).is_some());
+        assert_eq!(map.unit(p).unwrap().queued(), &[crate::unit::Order::Attack { target: Target::Building(hut) }], "its attack waits");
+    }
+
+    #[test]
+    fn ordered_at_one_enemy_it_sits_every_enemy_round_it() {
+        let (mut map, p, others) = sermon_scene(&[UnitKind::Brave, UnitKind::Warrior]);
+        map.apply(&crate::command::Command::OrderUnit { player: TribeId::Blue, unit: p, order: crate::unit::Order::Attack { target: Target::Unit(others[0]) } });
+        map.tick();
+        assert!(others.iter().all(|&o| listening(&map, o)), "the scan, not the order, picks its listeners");
+    }
+
+    #[test]
+    fn a_convert_walks_off_up_to_a_quarter_quicker() {
+        let mut briskest = 0;
+        for seed in 0..12 {
+            let (mut map, _, others) = sermon_scene(&[UnitKind::Warrior]);
+            map.rng = Lcg(seed);
+            map.tutorial = true;
+            let w = others[0];
+            until(&mut map, 400, |m| m.unit(w).is_some_and(|u| u.owner == Owner::Tribe(TribeId::Blue))).expect("converted");
+            let u = map.unit(w).unwrap();
+            assert!(u.brisk as i32 <= UnitKind::Warrior.speed() / 4);
+            briskest = briskest.max(u.brisk);
+        }
+        assert!(briskest > 0);
     }
 }

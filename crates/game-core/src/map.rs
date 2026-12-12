@@ -2398,6 +2398,13 @@ impl GameMap {
                 }
                 None
             }
+            WorldEvent::WalkOff { unit, to, brisk } => {
+                if let Some(u) = self.unit_mut(unit) {
+                    u.order(crate::unit::Order::MoveTo { x: to.0, z: to.1 });
+                    (u.ordered_move, u.brisk) = (false, brisk);
+                }
+                None
+            }
             WorldEvent::Shield { unit, steps } => {
                 if let Some(u) = self.unit_mut(unit) {
                     u.statuses.shield = crate::status::Timed::steps(steps);

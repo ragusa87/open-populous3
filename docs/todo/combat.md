@@ -29,12 +29,5 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] The bolt's smoke trail (our own) and ground light; an angel's own reaction to being shot.
 
 ## Sermon
-- [ ] Model the preacher's autonomous conversion as running regardless of a manual preach order and able to
-  override it, not as the manual order rolling anything ([combat.md "Sermon"](../specs/combat.md#sermon)).
-- [ ] Sermon leftovers (pop3-rev-analysis.md "Sermon and wildmen timings"): with more than 4 listeners the preacher
-  sweeps (every 16 turns, a 40-turn slow turn or a snap turn), ours faces the first; the book raised (anim 20) then
-  held (21) up to 840 turns, gestures every 16 turns at 50 % (22/23), voice 0x33 or 0xBD, then listeners released if
-  another order waits, else again; a sermon ending only once past 32 turns with no listener (ours at once); the
-  convert walking off at its speed plus up to a quarter (ours its plain speed).
 - [ ] The conversion's look and sound (same section): the flash (7/0x3A, hfx 1240-1247) riding on the convert for 8
   turns, sound 0x05 on it (client; nothing drawn or played today).

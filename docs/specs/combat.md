@@ -320,18 +320,29 @@ join a melee on their own attack (they still fight when challenged).
   pop3-rev-analysis.md "Sermon and wildmen timings": never a wildman, preacher, shaman or angel), alive, on the
   ground in the open, never someone aboard a balloon or a boat or inside [game, exe], not taken by another
   coordinator already.
-- The start [guess: not traced]: on the preacher's look turn (every 2 turns), a preacher that is free (idle, holding
-  wood, walking on any order, preaching, or ordered to attack someone it may preach to) sits down every such enemy in
-  its look square (3 × 3 cells, `spotting::square`) at once; there is no walk-up, so attackers coming at it sit before
-  they reach it. Unlike anyone else's own look (`spotting::sight_now`), walking does not blind the preacher to this:
-  its conversion look is a separate scan, not the melee one, so it keeps working on the way somewhere, not only once
-  idle [game]. Ordered at someone further, it also checks that one target every turn rather than only on its look
-  turn, so the target's own spotting cannot challenge it first while the preacher is between look turns [game]. It
-  then stands `Action::Preaching`, facing a listener, and goes idle again once it has no listener left. A preacher
+- The start: the preacher's own scan starts every sermon ("Preacher conversion" [exe]: kind 32, "preach here",
+  issued by the preacher's own scan at its own position, never by a player's order; what wakes the scan is not
+  traced). On its look turn (every 2 turns), a preacher idle, holding wood, walking, stranded, preaching or ordered
+  to attack anyone or anything sits down every enemy it may preach to in its look square (3 × 3 cells,
+  `spotting::square`) at once; there is no walk-up, so attackers coming at it sit before they reach it. The scan
+  takes over from whatever order it was carrying out: a move order's walk or an attack order waits at the head of
+  its chained orders (`Unit::join_preaching`), picked up when the sermon ends. Unlike anyone else's own look
+  (`spotting::sight_now`), walking does not blind the preacher to this: its conversion look is a separate scan, not
+  the melee one [game]. Ordered at someone it may preach to, it scans every turn once that one is in its square
+  rather than only on its look turn, so the target's own spotting cannot challenge it first while the preacher is
+  between look turns [game]; the scan still sits everyone in the square, not only the target. It then stands
+  `Action::Preaching`, facing a listener. A preacher
   in a built drum tower preaches too, over 5 x 5 cells round the tower's door cell instead of its own 3 x 3
   (`sermon::TOWER_SQUARE`, "Sermon and wildmen timings" [exe]: from inside a building, standing on its door cell;
   ours: the drum tower, the one building a preacher stays in as a lookout), its listeners facing the door; it stays
   inside.
+- The preacher's turn (`sermon::Pulpit`, `GameMap::tend_preachers`, "Sermon and wildmen timings" [exe]): a round
+  of `ROUND` (840) turns, the book raised (anim 20) then held across the chest (21); a round over, it stops
+  preaching if another order waits (its listeners freed), else starts another. Every 16th turn of a round
+  (`GESTURE_EVERY`) it gestures 1 time in 2, anim 22 or 23 (50/50), voiced when it has listeners. With 4 or fewer
+  listeners (`SWEEP_OVER`) it faces the first; with more it sweeps: every 16 turns to the next one, a snap turn or a
+  40-turn slow turn (50/50; ours: one eighth of a turn every 10 turns, the facing being an octant). With no listener
+  it preaches on, and stops once past 32 turns (`EMPTY_END`), its scan still sitting anyone who comes.
 - A sermon per listener, kept as state on the two units involved rather than a separate coordinator object - the
   original does the same: no backing object of any kind, just a sub-state on the preacher and a resist-timer and
   striker reference carried directly on the listener itself [exe]. `Action::Listening { preacher, sitting, left,
@@ -366,8 +377,8 @@ join a melee on their own attack (they still fight when challenged).
   the same kind in the preacher's tribe at its place [exe]; ours keeps the unit (same id and kind) and starts it
   afresh the same way: new tribe, plans, orders, work and wood gone, full health, no status. The convert then walks
   off to a point `sermon::WALK_OFF` (1280) from the preacher (a tower's door), in one of 64 directions rolled on the
-  map's generator (`WorldEvent::Rally`, "Sermon and wildmen timings" [exe]; ours at its plain speed, the original's
-  plus up to a quarter).
+  map's generator, at its speed plus up to a quarter (`WorldEvent::WalkOff`, `Unit::brisk`, "Sermon and wildmen
+  timings" [exe]).
 - Drawn: listeners sit down once (anim 18 over `SIT_TICKS`, 6 turns, the `Listening` countdown) and stay seated on
   its last frame (the generated sheets stand in with the prayer pose), the preacher gestures with its free arm
   while holding the book (`Pose::Preach`, anim 22 of its 5 identified phases, animations.md "`HSPR0-0.DAT` by

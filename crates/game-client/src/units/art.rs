@@ -312,7 +312,7 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::Listening { .. } => Pose::Listen,
         Action::Queuing { .. } if carrying => Pose::CarryIdle,
         Action::Queuing { .. } => Pose::Idle,
-        Action::Preaching => Pose::Preach,
+        Action::Preaching(_) => Pose::Preach,
         Action::Challenge { role, .. } => challenge_pose(*role, carrying),
         Action::Melee { stance, .. } => melee_pose(*stance, airborne),
         Action::Chopping { .. } | Action::PickingUpWood { .. } => Pose::Chop,
@@ -812,7 +812,7 @@ mod tests {
         assert_eq!([Pose::Strike, Pose::Kick, Pose::Reel].map(|p| original_anim(UnitKind::Shaman, p, 0).0), [57, 69, 53], "staff, kick, no hit of her own");
         assert_eq!(original_anim(UnitKind::Warrior, Pose::Stranded, 0), (12, Some(OUTFIT_WARRIOR), Some(ARMS_UP_FRAME)));
         assert_eq!(original_anim(UnitKind::Preacher, Pose::Pray, 1), (8, Some(OUTFIT_PREACHER), None), "the monk on the tribesman body");
-        assert_eq!(pose_for(&Action::Preaching, false, false), Pose::Preach, "the monk takes its own sermon gesture, not idle");
+        assert_eq!(pose_for(&Action::Preaching(game_core::sermon::Pulpit::new(game_core::time::Tick::ZERO)), false, false), Pose::Preach, "the monk takes its own sermon gesture, not idle");
         assert_eq!(original_anim(UnitKind::Preacher, Pose::Preach, 0), (22, Some(OUTFIT_PREACHER), None));
         assert_eq!(original_anim(UnitKind::Spy, Pose::Drown, 0), (40, Some(OUTFIT_SPY), None), "lying, spirit rising");
         assert_eq!(original_anim(UnitKind::Shaman, Pose::Stranded, 1), original_anim(UnitKind::Shaman, Pose::Idle, 1));

@@ -340,8 +340,8 @@ pub enum Action {
     /// Sitting, listening to `preacher` (sermon.rs): `left` to its next conversion chance, `attempts` so far
     /// missed (debug overlay); locked until converted or the sermon ends.
     Listening { preacher: UnitId, sitting: Countdown, left: Countdown, attempts: u32 },
-    /// A preacher standing, preaching to its listeners (sermon.rs).
-    Preaching,
+    /// A preacher standing, preaching to its listeners (sermon.rs): its round, gestures and sweep.
+    Preaching(crate::sermon::Pulpit),
     /// Fighting in the melee `melee` (melee.rs): its place in the ring, its stance.
     Melee { melee: crate::melee::MeleeId, place: (u16, u16), stance: crate::melee::Stance },
     /// An Angel of Death with no target locked yet (`GameMap::tend_angels_of_death`, angel_of_death.rs).
@@ -400,7 +400,7 @@ impl Action {
             Action::Challenge { .. } | Action::Melee { .. } => "Fighting",
             Action::Listening { .. } => "Listening",
             Action::Queuing { .. } => "Queuing",
-            Action::Preaching => "Preaching",
+            Action::Preaching(_) => "Preaching",
             Action::Hacking { .. } | Action::BreakingIn { .. } | Action::Throwing { .. } => "Attacking",
             Action::Arson { .. } => "Setting fire",
             Action::Hunting | Action::Closing { .. } | Action::Fighting { .. } => "Hunting",
@@ -665,6 +665,9 @@ pub struct Unit {
     /// Walking on a direct move order (`Unit::order`, a player's or a script's): it may count as arrived short of
     /// its point (`arrived_near`). Internal walks (work, formations, gatherings) go all the way.
     pub(crate) ordered_move: bool,
+    /// Extra world units a step on its current walk (`follow_route`): a convert walking off from its preacher
+    /// ("Sermon and wildmen timings" [exe]: its speed plus up to a quarter); 0 again on any new order.
+    pub(crate) brisk: u8,
     /// Her walk to cast on foot (`steer`): straight at the target, no route.
     steer: Option<crate::steer::Steer>,
 }
@@ -708,6 +711,7 @@ impl Unit {
             out_of_whirlwind: false,
             blast_pushed: false,
             ordered_move: false,
+            brisk: 0,
             steer: None,
             taunted: None,
             motion: Motion::STILL,
@@ -968,6 +972,7 @@ impl Unit {
     /// `order` was given to it directly (a player's or a script's): a move then may count as arrived short of its
     /// point (`arrived_near`).
     pub(crate) fn note_ordered(&mut self, order: &Order) {
+        self.brisk = 0;
         self.ordered_move = matches!(order, Order::MoveTo { .. }) && matches!(self.action, Action::Walking { .. });
     }
 
@@ -1289,7 +1294,7 @@ impl Unit {
                 sitting.tick();
                 self.action = Action::Listening { preacher, sitting, left, attempts };
             }
-            Action::Preaching => {}
+            Action::Preaching(_) => {}
             Action::Entering { to } => {
                 if self.step_towards(to, ground, self.kind.speed()) != Step::Moved {
                     self.action = Action::Idle;
@@ -1841,10 +1846,23 @@ impl Unit {
         self.action = Action::Challenge { challenge, role: crate::challenge::Role::Shoved };
     }
 
-    /// A preacher starts preaching where it stands (sermon.rs): no more way to go.
-    pub(crate) fn join_preaching(&mut self) {
-        (self.route, self.planned) = (Vec::new(), false);
-        self.action = Action::Preaching;
+    /// A preacher starts preaching where it stands at `now` (sermon.rs): no more way to go. The order it was
+    /// carrying out (a move order's walk, an attack) waits at the head of its chained orders, picked up when a
+    /// round ends (`sermon::ROUND`, "Sermon and wildmen timings" [exe]: the listeners released if another order
+    /// waits).
+    pub(crate) fn join_preaching(&mut self, now: Tick) {
+        let waiting = match self.action {
+            Action::Walking { to } | Action::Stranded { to } if self.ordered_move => Some(Order::MoveTo { x: to.0, z: to.1 }),
+            Action::Attacking { target, .. } => Some(Order::Attack { target }),
+            _ => None,
+        };
+        if let Some(order) = waiting {
+            self.queue.insert(0, order);
+        }
+        (self.route, self.planned, self.ordered_move) = (Vec::new(), false, false);
+        if !matches!(self.action, Action::Preaching(_)) {
+            self.action = Action::Preaching(crate::sermon::Pulpit::new(now));
+        }
     }
 
     /// Joins `tribe`, as a new person in its place would: its plans, orders, work and wood gone, full health, no
@@ -2124,7 +2142,7 @@ impl Unit {
             self.action = Action::Idle;
             return;
         };
-        match self.step_towards(next, ground, self.kind.speed()) {
+        match self.step_towards(next, ground, self.kind.speed() + self.brisk as i32) {
             Step::Moved => {}
             Step::Arrived => {
                 self.route.pop();

@@ -108,6 +108,9 @@ pub enum WorldEvent {
     StepInland { unit: UnitId, to: (u16, u16) },
     /// Sends `unit` walking to `to` (`Order::MoveTo`): Armageddon's fighters running into the middle.
     Rally { unit: UnitId, to: (u16, u16) },
+    /// A preacher's convert walks off to `to` as a `Rally`, `brisk` world units a step quicker than its own pace
+    /// (sermon.rs, "Sermon and wildmen timings" [exe]: its speed plus up to a quarter).
+    WalkOff { unit: UnitId, to: (u16, u16), brisk: u8 },
     /// Sets `unit`'s Magical Shield to `steps` (0: none), whatever it had: Armageddon's own shield (armageddon.rs).
     Shield { unit: UnitId, steps: u8 },
     /// Declares the match's result (`GameMap::declare_outcome`), the hookable "the match ended" entry point.

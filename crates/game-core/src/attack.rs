@@ -198,13 +198,15 @@ mod tests {
     fn a_preacher_fights_preachers_and_shamans_and_preaches_to_the_rest() {
         for (target, fights) in [(UnitKind::Brave, false), (UnitKind::Warrior, false), (UnitKind::Preacher, true), (UnitKind::Shaman, true)] {
             let (mut map, a, t) = duel(UnitKind::Preacher, target);
+            // Alone with its target: the preacher's own scan would sit any other enemy it passes first.
+            map.units.retain(|u| u.owner != crate::tribes::Owner::Tribe(TribeId::Red) || u.id == t);
             attack(&mut map, a, t);
             assert!(matches!(map.unit(a).unwrap().action, Action::Attacking { .. }), "{target:?}: it sets off");
             let met = (0..300).find_map(|_| {
                 map.tick();
                 match map.unit(a).unwrap().action {
                     Action::Challenge { .. } | Action::Melee { .. } => Some(true),
-                    Action::Preaching => Some(false),
+                    Action::Preaching(_) => Some(false),
                     _ => None,
                 }
             });
