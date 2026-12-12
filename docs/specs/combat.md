@@ -380,10 +380,14 @@ join a melee on their own attack (they still fight when challenged).
   map's generator, at its speed plus up to a quarter (`WorldEvent::WalkOff`, `Unit::brisk`, "Sermon and wildmen
   timings" [exe]).
 - Drawn: listeners sit down once (anim 18 over `SIT_TICKS`, 6 turns, the `Listening` countdown) and stay seated on
-  its last frame (the generated sheets stand in with the prayer pose), the preacher gestures with its free arm
-  while holding the book (`Pose::Preach`, anim 22 of its 5 identified phases, animations.md "`HSPR0-0.DAT` by
-  index" [guess: the original 20-24 sequencing is not traced, one phase stands in for it]); the dev overlay draws
-  a line from each preacher to each listener.
+  its last frame (the generated sheets stand in with the prayer pose). The preacher follows its `Pulpit`
+  (`units::art::sermon_pose`): the book raised as a round starts (anim 20, `Pose::PreachRaise`), held across the
+  chest (21, `PreachHold`), each gesture played once from its start (22 `Preach`, 23 `PreachHigh`) [guess: one turn
+  a frame, 11 / 11 / 8 frames by eye, animations.md "`HSPR0-0.DAT` by index"]; the generated sheets show their
+  one preach clip for all four. Each voiced gesture speaks (`0x33` the player's preacher, `0xBD` another tribe's,
+  sound.md). The convert chimes (`0x05`) and carries the conversion flash for `sermon::FLASH` (8) turns from
+  `Unit::converted` (`convert_flash.rs`: `hfx0-0.dat` 1240-1247, one a turn, with an install; a gold star of ours
+  without). The dev overlay draws a line from each preacher to each listener.
 - Ours reads both through `Balance::sermons` (constant.dat with an install, the same 200 / 3 by default: a timing
   and a chance), about 42 s per conversion; the exe's pre-load 500 / 5 are not used. `GameMap::tutorial` gives the
   full-length first check that always converts: the tutorial's three warriors convert 16-18 s after the preacher

@@ -20,7 +20,7 @@ pub fn cues() -> Vec<SoundCue> {
     use SoundCue::*;
     let mut cues = vec![
         Click, CameraJump, PlanPlaced, PlanRefused, PlanTurned, FlybyStart, FlybyCancel, MessageNew, MessageBounce, DiscoverySpell, DiscoveryBuildingPop, DiscoveryBuildingPath, DiscoveryBuildingCircle, DiscoveryBuildingEnd, ShamanSelect, FollowerOk, ShamanYes, Death, ShamanDie, EnemyShamanDie, GhostDie, Drown, IntoAir, IntoWind,
-        ShamanScream, EnemyShamanScream, Land, ShamanLand, OnFire, Converted, Invisible, InvisibleOff, Mutter, Chop, ChopPickUp, Hammer, Stomp, Eat,
+        ShamanScream, EnemyShamanScream, Land, ShamanLand, OnFire, Converted, Sermon, EnemySermon, Invisible, InvisibleOff, Mutter, Chop, ChopPickUp, Hammer, Stomp, Eat,
         WildEat, Drink, WildDrink, BuildingDone, Whoosh, BlastImpact, Thunder, Splash, Wind, Swarm, Swamp, ErodeRumble, QuakeRumble, QuakeCrack,
         VolcanoRumble, VolcanoRise, Lava, GroundFire, FireCatches, BuildingFire, WoodCrack, BranchSnap, BridgeCast, BridgeCast2, HypnotismCast,
         GhostArmyCast, ConvertCast, FlattenCast, AngelCast, AngelFall, AngelLand, Throw, BoatRide, BalloonRide, BoatExplode, BalloonPop, StoneRise,

@@ -181,7 +181,9 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     and wing flaps are not wired); the drowning cry; a scream when thrown (a shaman at any speed, by tribe; the
     others only rising faster than 90) or sucked into a whirlwind; a grunt for a throw ending standing after
     falling at -100 or faster (the shaman's own; a wildman none); the casting shaman's shout by tribe (ours: as her
-    cast starts, the original's at the spell's launch); a wildman converted (`0x05`); turning invisible (once per
+    cast starts, the original's at the spell's launch); a wildman or a preacher's listener converted (`0x05`, the latter on `Unit::converted`); a preacher's
+    sermon voice with each voiced gesture (`sermon::Pulpit::gesture`: the player's `0x33`, another tribe's `0xBD`);
+    turning invisible (once per
     sweep) and visible again.
   - Per turn, owned by the person (one at a time each, so it carries on): burning (`0x51`), eating and drinking
     (each half the time one of its two ids: back to back, as the original's state 15), a wildman's mutter (1 in

@@ -21,6 +21,8 @@ pub const TOWER_SQUARE: u8 = 5;
 /// timings" [exe]: 1280, one of 64).
 pub const WALK_OFF: i32 = 1280;
 pub const WALK_OFF_DIRECTIONS: u32 = 64;
+/// The conversion's flash rides on the convert this many turns ("Sermon and wildmen timings" [exe]: 7/0x3A).
+pub const FLASH: Ticks = Ticks::new(8);
 
 /// A round of preaching: the book raised (anim 20) then held across the chest (21) up to this many turns; then the
 /// listeners are released if another order waits, else a new round starts ("Sermon and wildmen timings" [exe]).
@@ -408,6 +410,7 @@ mod tests {
         let u = map.unit(w).unwrap();
         assert_eq!((u.kind, u.health.is_full()), (UnitKind::Warrior, true), "a warrior still, as new");
         assert!(matches!(u.action, Action::Walking { .. }), "walking off from the preacher: {:?}", u.action);
+        assert_eq!(u.converted, Some(map.now), "its flash starts");
     }
 
     #[test]

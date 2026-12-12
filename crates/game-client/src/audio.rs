@@ -88,8 +88,12 @@ pub enum SoundCue {
     EnemyCastShout(game_core::spell_book::SpellKind),
     /// A person on fire screaming.
     OnFire,
-    /// A wildman turned into a brave.
+    /// A wildman turned into a brave, a preacher's listener converted.
     Converted,
+    /// The player's preacher's sermon voice, with a gesture.
+    Sermon,
+    /// Another tribe's preacher's sermon voice.
+    EnemySermon,
     /// Someone turns invisible.
     Invisible,
     /// Someone visible again.
@@ -229,6 +233,8 @@ impl SoundCue {
             SoundCue::EnemyCastShout(spell) => shout(0x8A, spell),
             SoundCue::OnFire => 0x51,
             SoundCue::Converted => 0x05,
+            SoundCue::Sermon => 0x33,
+            SoundCue::EnemySermon => 0xBD,
             SoundCue::Invisible => 0x31,
             SoundCue::InvisibleOff => 0x35,
             SoundCue::Mutter => 0x16,

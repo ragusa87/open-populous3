@@ -2399,9 +2399,10 @@ impl GameMap {
                 None
             }
             WorldEvent::WalkOff { unit, to, brisk } => {
+                let now = self.now;
                 if let Some(u) = self.unit_mut(unit) {
                     u.order(crate::unit::Order::MoveTo { x: to.0, z: to.1 });
-                    (u.ordered_move, u.brisk) = (false, brisk);
+                    (u.ordered_move, u.brisk, u.converted) = (false, brisk, Some(now));
                 }
                 None
             }

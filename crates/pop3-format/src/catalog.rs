@@ -271,10 +271,16 @@ pub enum PersonAnim {
     Pedal,
     /// Sitting down, listening to a preacher (6 frames).
     Listen,
-    /// Preaching: gestures with its free arm while holding the book open (10 frames); the preacher's own
-    /// sermon has 4 more identified phases around it (animations.md "`HSPR0-0.DAT` by index", anims 20,
-    /// 21, 23, 24) not wired up here [guess: picked as the best single standing, looping phase].
+    /// Preaching: gestures with its free arm while holding the book open (anim 22); the sermon's other phases
+    /// are `PreachRaise`, `PreachHold` and `PreachHigh` (anim 24 is never used, pop3-rev-analysis.md "Sermon and
+    /// wildmen timings").
     Preach,
+    /// A preacher raising its book as a round of its sermon starts (anim 20, once).
+    PreachRaise,
+    /// A preacher holding its book across the chest (anim 21).
+    PreachHold,
+    /// A preacher's other gesture: both arms up, the book held high (anim 23).
+    PreachHigh,
     /// Struck by lightning, carbonized (4 frames, brave only - unit-art.md): every material drawn black
     /// in post, like the magenta key.
     Carbonized,
@@ -324,6 +330,9 @@ impl PersonAnim {
             PersonAnim::Pedal => 51,
             PersonAnim::Listen => 18,
             PersonAnim::Preach => 22,
+            PersonAnim::PreachRaise => 20,
+            PersonAnim::PreachHold => 21,
+            PersonAnim::PreachHigh => 23,
             PersonAnim::Carbonized => 97,
             PersonAnim::TauntHide => 48,
             PersonAnim::TauntWave => 49,

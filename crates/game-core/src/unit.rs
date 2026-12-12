@@ -668,6 +668,9 @@ pub struct Unit {
     /// Extra world units a step on its current walk (`follow_route`): a convert walking off from its preacher
     /// ("Sermon and wildmen timings" [exe]: its speed plus up to a quarter); 0 again on any new order.
     pub(crate) brisk: u8,
+    /// When a preacher converted it (sermon.rs): the conversion's flash rides on it for `sermon::FLASH` turns from
+    /// then (client).
+    pub converted: Option<Tick>,
     /// Her walk to cast on foot (`steer`): straight at the target, no route.
     steer: Option<crate::steer::Steer>,
 }
@@ -712,6 +715,7 @@ impl Unit {
             blast_pushed: false,
             ordered_move: false,
             brisk: 0,
+            converted: None,
             steer: None,
             taunted: None,
             motion: Motion::STILL,

@@ -27,7 +27,3 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] The line of fire (a building in the way), driving a vehicle towards an out-of-reach target, the shaman inside
   a building or vehicle losing half her life ([combat.md "Firebolts"](../specs/combat.md#firebolts)).
 - [ ] The bolt's smoke trail (our own) and ground light; an angel's own reaction to being shot.
-
-## Sermon
-- [ ] The conversion's look and sound (same section): the flash (7/0x3A, hfx 1240-1247) riding on the convert for 8
-  turns, sound 0x05 on it (client; nothing drawn or played today).

@@ -62,10 +62,18 @@ pub struct Seen {
     /// Its vertical speed, while thrown.
     pub fall: i16,
     pub invisible: bool,
+    /// A preacher's last voiced gesture (`sermon::Pulpit::gesture`).
+    pub voiced: Option<Tick>,
+    /// When a preacher converted it.
+    pub converted: Option<Tick>,
 }
 
 pub fn seen(unit: &Unit) -> Seen {
-    Seen { phase: phase(unit), kind: unit.kind, fall: unit.motion.velocity.y, invisible: unit.statuses.invisible.is_on() }
+    let voiced = match unit.action {
+        Action::Preaching(pulpit) => pulpit.gesture.filter(|g| g.2).map(|g| g.1),
+        _ => None,
+    };
+    Seen { phase: phase(unit), kind: unit.kind, fall: unit.motion.velocity.y, invisible: unit.statuses.invisible.is_on(), voiced, converted: unit.converted }
 }
 
 /// Rising faster than this, a thrown person screams (sound `0xC4`).
@@ -78,7 +86,7 @@ pub const GRUNT_FALL: i16 = -100;
 /// a ghost's poof; the angel none here, its roar is not modelled); the drowning cry; a scream on being thrown (a
 /// shaman at any speed, the others rising faster than 90) or sucked into a whirlwind; a grunt landing at -100 or
 /// faster and living (not a wildman); the casting shaman's shout (ours: as her cast starts, the original's at its
-/// launch); a wildman converted; turning invisible and back.
+/// launch); a wildman or a preacher's listener converted; a preacher's sermon voice; turning invisible and back.
 pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> Vec<SoundCue> {
     let Some(before) = before else { return Vec::new() };
     let mut cues = Vec::new();
@@ -113,8 +121,13 @@ pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> V
             }
         }
     }
-    if before.kind == UnitKind::Wildman && now.kind != UnitKind::Wildman {
+    // A wildman converted, or a preacher's listener (sound.md "Sound id table": 0x05 on the candidate).
+    if (before.kind == UnitKind::Wildman && now.kind != UnitKind::Wildman) || (now.converted.is_some() && now.converted != before.converted) {
         cues.push(SoundCue::Converted);
+    }
+    // A preacher's voice with a gesture, when it has listeners: 0x33 the player's, 0xBD another tribe's.
+    if now.voiced.is_some() && now.voiced != before.voiced {
+        cues.push(if own { SoundCue::Sermon } else { SoundCue::EnemySermon });
     }
     if now.invisible != before.invisible {
         cues.push(if now.invisible { SoundCue::Invisible } else { SoundCue::InvisibleOff });
@@ -470,7 +483,19 @@ mod tests {
     }
 
     fn at(phase: Phase, kind: UnitKind) -> Seen {
-        Seen { phase, kind, fall: 0, invisible: false }
+        Seen { phase, kind, fall: 0, invisible: false, voiced: None, converted: None }
+    }
+
+    #[test]
+    fn a_listener_converted_chimes_and_a_preachers_gesture_speaks_by_tribe() {
+        let t = |n| Some(Tick::from_wire(n));
+        let converted = Seen { converted: t(40), ..at(Phase::Other, Warrior) };
+        assert_eq!(cues(at(Phase::Other, Warrior), converted, false), vec![SoundCue::Converted]);
+        assert!(cues(converted, converted, false).is_empty(), "once");
+        let voiced = Seen { voiced: t(48), ..at(Phase::Other, Preacher) };
+        assert_eq!(cues(at(Phase::Other, Preacher), voiced, true), vec![SoundCue::Sermon]);
+        assert_eq!(cues(at(Phase::Other, Preacher), voiced, false), vec![SoundCue::EnemySermon]);
+        assert!(cues(voiced, voiced, true).is_empty(), "once a gesture");
     }
 
     fn cues(before: Seen, now: Seen, own: bool) -> Vec<SoundCue> {
