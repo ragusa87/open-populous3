@@ -622,6 +622,14 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "TURN_PUSH" => {
+                // OFF: no pushing in fights, for every tribe [guess: the exe's no-kick flag is set and cleared by an
+                // OFF / ON token (pop3-rev-analysis.md "Pre-fight"), and this is the one push-named ON/OFF command].
+                if let Some(Arg::OnOff(on)) = call.args.first() {
+                    self.map.no_push = !*on;
+                }
+                None
+            }
             "KILL_TEAM_IN_AREA" => {
                 if let [Arg::Field(x), Arg::Field(z), Arg::Field(radius)] = call.args[..] {
                     for id in people_in_area(self.map, script_point(x, z), field_i32(radius)) {
@@ -1886,6 +1894,17 @@ mod tests {
         map.tribe_scripts[0].script = Script { version: 12, block: Block(vec![call("SET_AUTO_BUILD", true)]) };
         map.tend_ai_scripts();
         assert_eq!((map.auto_work[0], map.auto_housing[0]), (true, false));
+    }
+
+    #[test]
+    fn turn_push_off_stops_pushing_in_fights_on_turns_it_back_on() {
+        let call = |on: bool| Stmt::Do(Call { id: CommandId::from_name("TURN_PUSH").unwrap(), args: vec![Arg::OnOff(on)] });
+        let mut map = map_with_ai_and_script(TribeId::Red, Script { version: 12, block: Block(vec![call(false)]) });
+        map.tend_ai_scripts();
+        assert!(map.no_push);
+        map.tribe_scripts[0].script = Script { version: 12, block: Block(vec![call(true)]) };
+        map.tend_ai_scripts();
+        assert!(!map.no_push);
     }
 
     #[test]

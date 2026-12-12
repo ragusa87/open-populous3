@@ -210,7 +210,7 @@ impl Coordinator for Melee {
         if let Some(c) = fighters.iter().find(|f| Some(f.unit.id) == self.centre).filter(|c| c.place != self.at) {
             events.push(WorldEvent::Placed { unit: c.unit.id, at: self.at });
         }
-        events.extend(self.exchange(&fighters, &ring, rng));
+        events.extend(self.exchange(&fighters, &ring, world.no_push, rng));
         Step { finished: false, events }
     }
 }
@@ -218,7 +218,7 @@ impl Coordinator for Melee {
 impl Melee {
     /// This turn's blows: each fighter on guard picks its opponent and maybe a blow. Lives lost this turn count for
     /// the next blows, and someone struck is busy for the rest of the turn.
-    fn exchange(&self, fighters: &[Fighter], ring: &[Fighter], rng: &mut Lcg) -> Vec<WorldEvent> {
+    fn exchange(&self, fighters: &[Fighter], ring: &[Fighter], no_push: bool, rng: &mut Lcg) -> Vec<WorldEvent> {
         let mut events = Vec::new();
         let mut lost: Vec<(UnitId, u16)> = Vec::new();
         let mut busy: Vec<UnitId> = Vec::new();
@@ -257,7 +257,8 @@ impl Melee {
                 events.push(WorldEvent::Damage { unit: a.id, amount: back, kind: DamageKind::Melee, from: Some(t.owner) });
                 lost.push((a.id, back));
             }
-            let knock = (ready && blow == Blow::Knock && t.kind != UnitKind::Shaman).then(|| {
+            // No pushing (`GameMap::no_push`) takes the knockback away ("Pre-fight", "Fight" [exe]).
+            let knock = (ready && blow == Blow::Knock && t.kind != UnitKind::Shaman && !no_push).then(|| {
                 let speed = KNOCK_SPEED.0 + (rng.next_u32() % KNOCK_SPEED.1 as u32) as i32;
                 knock_back((a.x, a.z), (t.x, t.z), speed)
             });
@@ -465,6 +466,20 @@ mod tests {
         assert!([a, t].iter().filter_map(|&u| map.unit(u)).filter(|u| u.is_alive()).all(|u| u.action == Action::Idle));
     }
 
+    #[test]
+    fn with_no_pushing_nobody_is_knocked_back() {
+        let knocked = |no_push: bool| {
+            let (mut map, a, t) = duel(UnitKind::Brave, UnitKind::Brave);
+            map.no_push = no_push;
+            (0..3000).any(|_| {
+                map.tick();
+                [a, t].iter().any(|&u| matches!(stance(&map, u), Some(Stance::Reeling { knock: Some(_), .. }) | Some(Stance::Staggering)))
+            })
+        };
+        assert!(knocked(false), "knockbacks happen");
+        assert!(!knocked(true), "none with no pushing");
+    }
+
     /// The fight ending tallies a win for the surviving tribe and a death for the fallen one's own
     /// (combat.md "Melee" rule 2, "Fight" [exe] `stats[winner][0]`/`stats[dead's own tribe][1]`).
     #[test]
@@ -519,7 +534,7 @@ mod tests {
         let ring = vec![fighters[0]];
         for seed in 0..40 {
             let mut rng = Lcg(seed);
-            let events = melee.exchange(&fighters, &ring, &mut rng);
+            let events = melee.exchange(&fighters, &ring, false, &mut rng);
             let damaged: Vec<UnitId> = events.iter().filter_map(|e| if let WorldEvent::Damage { unit, .. } = e { Some(*unit) } else { None }).collect();
             for e in &events {
                 if let WorldEvent::Struck { attacker, target, blow, .. } = *e {

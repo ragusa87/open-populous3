@@ -186,6 +186,9 @@ pub struct GameMap {
     /// (`tend_auto_housing`); a script's `SET_AUTO_BUILD`/`SET_AUTO_HOUSE` turn them off and on for blue.
     pub auto_work: [bool; TRIBES],
     pub auto_housing: [bool; TRIBES],
+    /// No pushing in fights (a script's `TURN_PUSH OFF`, combat.md "Challenge"): a challenger reaching its target
+    /// starts the melee with no shove, and a knocking blow in a melee throws nobody back.
+    pub no_push: bool,
     /// What the scripts ask of the human's screen (script_ui.rs).
     pub script_ui: crate::script_ui::ScriptUi,
     /// The level's messages and the open dialog (message.rs); an open dialog holds the turn
@@ -246,7 +249,7 @@ impl GameMap {
     pub(crate) fn bare(name: impl Into<String>, terrain: Heightmap, sites: Vec<ReincarnationSite>) -> Self {
         let tribes = Tribes::from_sites(&sites);
         let shading = CellShading::new(terrain.size(), SunParams::default());
-        GameMap { name: name.into(), theme: None, terrain, sites, tribes, units: Vec::new(), trees: Vec::new(), buildings: Vec::new(), granted: Vec::new(), discoveries: Vec::new(), totems: Vec::new(), triggers: Vec::new(), wood: Vec::new(), tribe_state: per_player(crate::tribes::TribeState::demo()), campfires: Vec::new(), walls: Walls::default(), blockers: Default::default(), no_access: BTreeSet::new(), start_camera: Some(OUR_MAPS_CAMERA), markers: None, object_bank: 0, shaman_omni: false, tutorial: false, blast_pushes: Vec::new(), fog: None, effects: Registry::default(), debris: Registry::default(), coordinators: Coordinators::default(), formations: Vec::new(), bolts: Registry::default(), fireballs: Registry::default(), site_shots: Registry::default(), vehicles: Registry::default(), patrol_points: Registry::default(), hidden_points: Registry::default(), ashes: Default::default(), plants: Vec::new(), shading, outcome: None, melee_wins: [0; TRIBES], melee_deaths: [0; TRIBES], fires_put_out: [0; TRIBES], kills: [[0; TRIBES]; TRIBES], now: Tick::ZERO, next_id: 1, rng: Lcg(0), multiplayer: false, tribe_scripts: Vec::new(), ai: Vec::new(), active_flyby: None, user_inputs_disabled: false, world_view: [false; TRIBES], auto_work: [true; TRIBES], auto_housing: [true; TRIBES], script_ui: Default::default(), messages: Default::default(), balance: crate::balance::Balance::ours() }
+        GameMap { name: name.into(), theme: None, terrain, sites, tribes, units: Vec::new(), trees: Vec::new(), buildings: Vec::new(), granted: Vec::new(), discoveries: Vec::new(), totems: Vec::new(), triggers: Vec::new(), wood: Vec::new(), tribe_state: per_player(crate::tribes::TribeState::demo()), campfires: Vec::new(), walls: Walls::default(), blockers: Default::default(), no_access: BTreeSet::new(), start_camera: Some(OUR_MAPS_CAMERA), markers: None, object_bank: 0, shaman_omni: false, tutorial: false, blast_pushes: Vec::new(), fog: None, effects: Registry::default(), debris: Registry::default(), coordinators: Coordinators::default(), formations: Vec::new(), bolts: Registry::default(), fireballs: Registry::default(), site_shots: Registry::default(), vehicles: Registry::default(), patrol_points: Registry::default(), hidden_points: Registry::default(), ashes: Default::default(), plants: Vec::new(), shading, outcome: None, melee_wins: [0; TRIBES], melee_deaths: [0; TRIBES], fires_put_out: [0; TRIBES], kills: [[0; TRIBES]; TRIBES], now: Tick::ZERO, next_id: 1, rng: Lcg(0), multiplayer: false, tribe_scripts: Vec::new(), ai: Vec::new(), active_flyby: None, user_inputs_disabled: false, world_view: [false; TRIBES], auto_work: [true; TRIBES], auto_housing: [true; TRIBES], no_push: false, script_ui: Default::default(), messages: Default::default(), balance: crate::balance::Balance::ours() }
     }
 
     /// `bare`, with the sandboxes' spells for every player.
@@ -322,6 +325,7 @@ impl GameMap {
             world_view: [false; TRIBES],
             auto_work: [true; TRIBES],
             auto_housing: [true; TRIBES],
+            no_push: false,
             script_ui: Default::default(),
             balance,
         }

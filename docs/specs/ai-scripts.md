@@ -569,7 +569,9 @@ Other ON/OFF switches:
     used by `cpscr010`'s own threshold below) are backed too (`ScriptEnv::color_headcount`).
 - `FLYBY_ALLOW_INTERRUPT`: the player can skip flybys.
 - No meaning in the wiki: `SET_BUCKET_USAGE`, `SET_AUTO_BUILD`, `SET_AUTO_HOUSE`, `EXTRA_WOOD_COLLECTION` and
-  `TURN_PUSH`. Ours [guess, from the tutorial]: `SET_AUTO_BUILD` and `SET_AUTO_HOUSE` switch the human's idle
+  `TURN_PUSH`. Ours: `TURN_PUSH OFF` stops all pushing in fights, `ON` brings it back (`GameMap::no_push`, combat.md
+  "Challenge") [guess: the exe's no-kick flag is set by an OFF token and cleared by an ON one, pop3-rev-analysis.md
+  "Pre-fight"]. Ours [guess, from the tutorial]: `SET_AUTO_BUILD` and `SET_AUTO_HOUSE` switch the human's idle
   braves joining building sites and going into huts on their own (`GameMap::auto_work`/`auto_housing`,
   huts-and-training.md rules 3 and 8). The tutorial turns both off at its start and auto-build back on once the
   player's hut plan has stood a while with nobody working on it.

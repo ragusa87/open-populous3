@@ -4,8 +4,6 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Fights
-- [ ] Wire the level/script no-shove option (it also turns off Melee's knockback) into our level/script handling;
-  nothing reads it yet ([combat.md "Challenge"](../specs/combat.md#challenge)).
 - [ ] Melee move sounds (ids in pop3-rev-analysis.md "Fight"; [combat.md "Melee"](../specs/combat.md#melee)).
 - [ ] Fight poses in the CC0 unit sheets: strike, trade, kick, reel, shoved, and the 3 taunts (`Pose::fallback`
   stands in: idle, fall). Needs new clips authored in Blender and the baking pipeline

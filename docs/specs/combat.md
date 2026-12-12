@@ -111,8 +111,10 @@ A coordinator (`challenge::Challenge`, coordinators.md) for one attacker and one
   level script token at `0x48E3D5` - never a debug/cheat switch), and it also disables Melee's own knockback
   variant, see "Melee" below (pop3-rev-analysis.md "Pre-fight"/"Fight"). Ground sliding instead of `SHOVE_LIFT`
   is also resolved - it doesn't happen: both this shove and Melee's own knockback are genuinely airborne via the
-  same universal BLOWN push physics as a Blast knockback (pop3-rev-analysis.md, same two sections). Still open:
-  wiring the script-level no-shove option itself into our own level/script handling (nothing currently reads it).
+  same universal BLOWN push physics as a Blast knockback (pop3-rev-analysis.md, same two sections). Ours:
+  `GameMap::no_push`, set by a script's `TURN_PUSH OFF` and cleared by `TURN_PUSH ON` [guess: the trace gives the
+  flag's OFF / ON tokens, not the command's name; `TURN_PUSH` is the one push-named ON/OFF command, ai-scripts.md];
+  with it a challenger reaching its target starts the melee at once, and a knocking blow throws nobody back.
   The "third approach, a target at its building" is not a separate case: it is the same
   `Approach::PulledOut` building-occupant pull-out already described under "Attacking a building" below, just
   reached through a slower wait-then-approach-the-door lead-in instead of being thrown out immediately
