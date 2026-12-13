@@ -20,11 +20,20 @@ that does it; add what you leave undone.
 - [ ] AI marker guards (same section): guard rings at each marker given through the AI template queue to the
   selected recruits; with two markers the group holds the first (the ring never completes); one marker: preachers
   move there, then a ring for all; "only stand at markers": enter the marker's building or move there.
-- [ ] Formations (pop3-rev-analysis.md "Formations, guard posts and sidestepping"; ours in units.md "Formations"):
-  at most 11 members, same type, created when 2+ walkers nearby share a heading (within 113/2048) and all join that
-  turn; grid 4 x 3 at 288 or wedge (units of 128), a 1/8 switch to wedge for 64 turns; it marches straight at
-  SPEED + SPEED/16; a member drops when within 568 of its own target, blown, sidestepping, off heading by 113 or
+- [ ] Formations (pop3-rev-analysis.md "Formations, guard posts and sidestepping" and "Formation membership: exact
+  type match, never mixed"; ours in units.md "Formations"): at most 11 members, exactly one person kind per
+  formation (never mixed - ours doesn't split by kind at all today, so a mixed selection joins one shared
+  formation instead of one per kind), created when 2+ walkers nearby share a heading (within 113/2048) and all
+  join that turn; grid 4 x 3 at 288 or wedge (units of 128), a 1/8 switch to wedge for 64 turns; it marches
+  straight at SPEED + SPEED/16 (the leader's own kind's SPEED - never an issue since every member shares the
+  leader's kind); a member drops when within 568 of its own target, blown, sidestepping, off heading by 113 or
   2048 from its slot; it dissolves at 1 member. Replace our jitter and `Action::Stranded` drop.
+- [ ] [spec] Formation membership live check (pop3-rev-analysis.md "Formation membership: exact type match, never
+  mixed"): this session's read of the disassembly is solid but untested live (no Wine/display available) - select
+  braves and warriors together, give one move order over open ground, and record which formation controllers each
+  person joins (controller ids and member lists), to confirm the exact-type-only membership rule and settle two
+  inferred-not-traced points: whether a wildman can ever be in state 10 long enough to be a candidate at all, and
+  whether an embarked vehicle passenger is ever reachable by the ring scan.
 
 ## Burning buildings
 - [ ] The fire sound (needs audio) and a stats tab reading `fires_put_out` (nothing surfaces it yet, like

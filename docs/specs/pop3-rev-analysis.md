@@ -296,6 +296,9 @@ so a live measurement may run on it with the addresses translated.
   mid-carry** [exe]. See "Angel of Death: end, kills, rivals, buildings and flight constants".
 - **Formations are 11-unit grid/wedge blocks that march straight; the "patrol points" are placement queues** [exe].
   See "Formations, guard posts and sidestepping".
+- **A formation is always exactly one person type - brave, warrior, preacher, ... - never mixed; a "mixed" one is
+  several same-type formations marching to the same spot at once** [exe]. See "Formation membership: exact type
+  match, never mixed".
 - **A sermon strikes everyone in 3 × 3 (5 × 5 from a building) and converts at the candidate's spot** [exe]. See
   "Sermon and wildmen timings".
 - **Wildmen respawn only below a world-population cap; rising heads burn nearby trees** [exe, measured]. See
@@ -5784,7 +5787,8 @@ the controller's own position, dropping a member that strays ≥ 568 units off i
 unreachable path (0x450450), jittering the controller's own heading periodically. Whether several units given
 one move order are placed into the SAME new formation together, or join one at a time as each clears its own
 cooldown, is not traced (live check: give several units one move order where the flag is on, and watch whether
-`+0x76` bit 0x20 flips for all of them on the same turn).
+`+0x76` bit 0x20 flips for all of them on the same turn). **Resolved 2026-12-13, read from the disassembly - see
+"Formation membership: exact type match, never mixed" below: together, the same turn.**
 
 ### Formations, guard posts and sidestepping [exe]
 Traced 2026-12-08. Corrects "Formations" above and the "patrol points" reading in "Command groups".
@@ -5826,6 +5830,69 @@ water) triggers a search of headings ±170, ±340 ... ±1020/2048, alternating s
 legal one is taken for a short timer that grows with repeated blocks, then the walker re-steers to its heading.
 With none legal it stands (or slides if on a steep quarter). A panicking person thus slides along walls and coasts.
 Sound 0x51 (`v_onfire01..03`) is a **scream**, played every turn of a panic run or a burn with no sound attached.
+
+### Formation membership: exact type match, never mixed [exe]
+Traced 2026-12-13 (user question: formations looked mixed - braves, warriors, preachers together - in the original;
+settles which field "same type" means in both the join path and the create path above, before a coding session
+implements formations in `game-core`).
+
+**Both candidate scans compare the same field: the PERSON's own `+0x2B` TYPE byte** (1 wild, 2 brave, 3 warrior,
+4 preacher, 5 spy, 6 firewarrior, 7 shaman - pop3-rev's `docs/unit_types`) - never the controller's own class-level
+type (1 at creation, see below), never a broader category:
+```text
+join (find_formation_for_unit/0x501AB0): candidate's +0x2B == controller's own +0x2D - a repurposed generic
+  sub-state slot the controller does not otherwise use, seeded once from its creating leader's +0x2B
+create (formation_find_leader/0x501C00, the ring 0-3 scan - previously mis-cited as find_formation_for_unit in
+  "Open questions" below, a different function, 0x501AB0): candidate's +0x2B == the seed unit's own +0x2B,
+  read once before the ring walk
+```
+The TRIBE match is structural, not a separate runtime check inside either loop: the candidate list `find_formation_
+for_unit` walks is already single-tribe (`tribe+0x88D`, the per-tribe formation-controller list head), and the ring
+scan compares the candidate's own `+0x2F` to the seed unit's. So a disguised spy - still TYPE 5 at its own `+0x2B`
+no matter what it is disguised as, "Spy disguise and infiltration" - is matched on its REAL tribe and type here,
+never on its disguise; it can only ever join or form a formation with its own tribe's other spies.
+
+**A formation can never hold mixed person types.** A brave only ever joins or creates with other braves, a warrior
+only with other warriors, and so on. The user-remembered "mixed block marching together" is several formations -
+one per type - all seeded from the same move order, starting the same turn (below) and marching at the same fixed
+heading toward the same destination: never literally one shared controller, but visually indistinguishable from
+one when, say, braves and warriors are selected together and sent to the same spot.
+
+**Several units given one move order that end up CREATING a new controller are enlisted together on the SAME
+turn, not one at a time** (resolves the open question in "Formations" above). `add_unit_to_formation`/0x5018C0
+tries `find_formation_for_unit` (join) first; only on failure does it call `formation_find_leader`/0x501C00,
+which marks every ring-0-3 candidate matching tribe/type/state 10/heading (`+0x14` bit 0x10) and picks the one
+closest to its own order target as leader (needs >= 2 total, counting the seed unit). `add_unit_to_formation`
+then allocates the controller itself (`alloc_unit(class=10, type=1, tribe, pos)` - a controller is type 1 at
+birth, never type 6 from this path) at the LEADER's position, seeds `controller+0x2D` from the leader's own
+`+0x2B`, and immediately calls `formation_enlist_marked`/0x501E90, which re-walks the same ring and enlists every
+candidate `formation_find_leader` had marked - up to 11 members, before the triggering unit's own turn ends. A
+unit alone in its ring (no compatible candidate) just fails the attempt and retries after its 24-turn cooldown.
+
+**Controller speed is fixed at creation from the LEADER's own type, never recomputed per member.**
+`add_unit_to_formation` reads the per-movement-profile table (0x1A-byte records, SPEED at record+4) indexed by
+the LEADER's own movement-profile byte, computes `SPEED + SPEED/16` once, and stores it on the controller (already
+given in "Formations" above; this session traced WHOSE speed it is). Since every member necessarily shares the
+leader's exact TYPE by construction, every member's own movement-profile SPEED is identical to the leader's -
+"at slot: the controller's speed" and "away: its own SPEED x 1.5" can never actually disagree on which type's
+SPEED is in play, because a formation is never mixed. (The leader itself also gets a one-tick transient
+`+0x5F = controller_speed / 2` right at creation, overwritten by `process_formation_unit`'s own rule next turn -
+a creation-only easing value, not otherwise documented.)
+
+**Which person kinds can join at all**: any class-1 person currently in state 10 ("carrying out an order", the
+default ongoing state for every type except wildman and an active Angel of Death - pop3-rev's `person_states.tsv`)
+whose current order kind "wants formation" (move, kind 3, among others - "Formations" above), not already in one,
+past its own cooldown/24-turn-walked gates. Covers brave/warrior/preacher/spy (disguised or not)/firewarrior/
+shaman alike - the type match above is what keeps them apart, not eligibility. Wildmen (type 1) default to state
+8, not 10, and are not normally player-orderable before a conversion changes their type away from 1 anyway, so in
+practice a wildman is never seen in a formation as a wildman - **inferred from the state-1 per-type default table
+only, not independently traced or live-checked**. A person aboard a vehicle sits off the ordinary per-cell unit
+list the ring scan walks (the Angel of Death grab code needs its own dedicated branch just to find and pull out a
+"vehicle passenger victim" - "Angel of Death: end, kills, ..."), so an embarked crew member cannot be scanned as a
+formation candidate while aboard - **inferred, not independently traced or live-checked**. No live check was run
+this session (no Wine/display available in this environment): the live check in "Formations" above (select braves
+and warriors together, give one move order, watch `+0x76` bit 0x20 and the resulting controller ids/member lists)
+would settle the two inferred points above as well.
 
 ### Guard posts (the camp fire) [exe]
 Traced 2026-12-08. **The "camp fire" is the original's Guard Post**: build slot 8, building type 17, mesh 7 = the
@@ -10328,8 +10395,9 @@ The tutorial setup also hides Quit Level. A save of the tutorial restores the fl
   helpers at 0x43B180-0x43BB54 are confirmed, but which exact code calls them from a mouse click is not); what
   flag 0x8 on a matched unit's state actually represents is still open (it may be a loosely-reused generic state
   table, not a purpose-built "in combat" flag - "Fight"); what sets global flag 0x895DA6 bit 0x4 (gates
-  formations - "Formations") and what `find_formation_for_unit`/`0x501C00` match several units heading to the
-  same place on; whether ordinary followers (not wildmen) ever reach the idle-fidget state 5 on their own
+  formations - "Formations") is still open (resolved: what `formation_find_leader`/`0x501C00` matches several
+  units heading to the same place on - "Formation membership: exact type match, never mixed"); whether ordinary
+  followers (not wildmen) ever reach the idle-fidget state 5 on their own
   ("Idle behaviour"), what order kind (if any) leads a person into the gather-wood state autonomously, and
   `0x405B80`'s own kind-4 "doing it" handler (0x433800, not yet read, would settle what its autonomous
   assignment actually produces).
@@ -10831,7 +10899,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x514330 | `effect_place_wild_man`: one-shot level-placement scatter of up to 5 wildmen - the only wildman creator |
 | 0x43B180-0x43BA10 | eight "give one unit an order" helpers, one kind each ("Order kinds and player commands") |
 | 0x432DF0 | copies order-kind flags byte+0xA bit 0x10 ("wants formation") into person+0x76 bit 0x8 |
-| 0x5018C0, 0x501AB0, 0x501000 | join/create a formation, find a compatible one, per-turn formation controller |
+| 0x5018C0, 0x501AB0, 0x501C00, 0x501E90, 0x501000 | join or find-compatible/create a formation, find a compatible existing one, ring-0-3 leader pick, enlist the other marked candidates same turn, per-turn formation controller - "Formation membership: exact type match, never mixed" |
 | 0x443B40 | ring a tribe's buildings of one type with a kind-0x1E "alarm" order (process_tribe_cmd's one order-related case) |
 | 0x4BC500, 0x4BC660 | volcano fireball (shot 8/7 small, 8/8 big) init and per-turn (state 7): shared flight, size-specific trail/landing effects ("Volcano fireballs") |
 | 0x4BE330 | `set_texture_landscape_main`: per-quad blend/altitude-colour and bigfade row/brightness sampling and interpolation ("Building ashes", "Terrain land colour") |

@@ -172,6 +172,20 @@ The original's internal models 10/1 and 10/6 are a formation system (pop3-rev-an
 Preacher Attract. A unit joins or creates one whenever a global "formations off" switch (normally clear) is clear
 and its current order kind "wants formation": true for a plain move (kind 3), false for attack (kinds 19/21). Up to
 12 members are held at fixed per-slot offsets around a controller that jitters its heading now and then.
+
+**Membership: always exactly one person kind per formation, never mixed** (pop3-rev-analysis.md "Formation
+membership: exact type match, never mixed" [exe]). A brave only ever joins or forms up with other braves, a
+warrior only with other warriors, and so on - whether joining an existing formation or being swept into a brand
+new one, the match is always the exact same person kind (brave/warrior/preacher/spy/firewarrior/shaman), never a
+looser category, and never the leader's or controller's kind alone. A disguised spy is matched on its real kind
+and tribe, never on the tribe it is disguised as. A "mixed" block the player remembers seeing (braves and warriors
+together) is several same-kind formations seeded from the same move order, starting the same turn and marching to
+the same destination side by side - never literally one shared group. When several units given one move order end
+up forming a brand new group (no compatible existing one nearby), they are all enlisted together on that same
+turn, not one at a time as each clears its own cooldown. The whole group then marches at one fixed speed set once
+at creation from whichever member became its leader - never a real issue, since every member necessarily shares
+that leader's exact kind (and so its speed) by construction.
+
 Ours (`Command::Formation`, `GameMap::move_orders`): a plain group move (kind 3's clearest case only, not attack or
 entering a building) still gives each walker its own one-shot standing spot (`slots.rs`, never on a tree or another
 unit); with more than one walker they also join one shared formation that keeps nudging their targets towards a
@@ -181,6 +195,8 @@ standing pitch: the literal 16 would stand members on top of each other here), t
 staying at the destination (whether the original's advances is unknown), dropping a member once pathing gives up
 on its slot (`Action::Stranded`) instead of the original's "≥ 568 units off its slot with a bad heading and an
 unreachable path", and the group joining together in one `Command::Formation` alongside its `Command::OrderUnit`s.
+**[ours, not done]** `formation.rs` does not split by person kind at all today - a mixed selection (braves and
+warriors given one move order) joins a single shared formation instead of one per kind.
 
 ## Patrol orders (done: `game_core::patrol`, `game_core::hidden_point`)
 A unit, or several selected together, can be given up to **8 patrol points**
