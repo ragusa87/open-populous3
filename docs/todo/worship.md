@@ -34,7 +34,7 @@ undone.
   rewards' swirl cinematic (untraced) ([worship.md "Pyramids of knowledge"](../specs/worship.md#pyramids-of-knowledge-vaults)).
 
 ## Prisons
-- [ ] [spec] Level 15 prison: does the freed shaman build a reincarnation site later (ours: her site stays
-  disabled), and what ends the level on her death (the script, or the engine: ours has no rule for it)?
+- [ ] [spec] Level 15 prison: what ends the level on the shaman's death (the script, or the engine: ours has no rule
+  for it)?
 - [ ] Human check of level 15 with an install: break the prison before the computer's countdown ends and the
   shaman walks out; wait, and its shaman comes to cast the Lightning that loses the level.

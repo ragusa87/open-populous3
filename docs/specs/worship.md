@@ -265,8 +265,8 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   re-arm, head damage, gift effects, cinematic, prison"): levels where the shaman starts imprisoned (level 15 has
   one, the only one seen so far).
   - A shaman whose start point lies on a prison is its occupant from the start (`with_shamans`): no site ritual,
-    her site disabled [guess: none built later either], locked (units.md "Locked units"). The client keeps her in
-    sight, pacing the prison (`Action::Imprisoned`, `GameMap::tend_prisoners`): a wait of 16-47 turns
+    her site disabled, and none is built once she is freed either (known from play: the level is easy from then
+    on), locked (units.md "Locked units"). The client keeps her in sight, pacing the prison (`Action::Imprisoned`, `GameMap::tend_prisoners`): a wait of 16-47 turns
     (`worship::PACE_WAIT`), then a straight stroll to a point within `PACE_REACH` (280 [guess]) of its middle, at
     her walking speed [guess].
   - She stays in until the prison goes: the prison's hits do not throw her out, attackers do not pull her out,
