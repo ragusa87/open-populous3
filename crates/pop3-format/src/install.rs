@@ -7,7 +7,11 @@ use std::path::{Path, PathBuf};
 pub const INSTALL_ENV: &str = "POP3_INSTALL";
 
 /// Folders that contain game installs (`<base>/<game dir>/levels`) or are one (`<base>/levels`).
-pub fn default_bases(home: Option<&Path>, wine_prefix: Option<&Path>, windows: bool) -> Vec<PathBuf> {
+pub fn default_bases(
+    home: Option<&Path>,
+    wine_prefix: Option<&Path>,
+    windows: bool,
+) -> Vec<PathBuf> {
     let program_files = ["Program Files (x86)", "Program Files"];
     let mut drives: Vec<PathBuf> = Vec::new();
     if windows {
@@ -37,7 +41,12 @@ pub fn find_install_in(bases: &[PathBuf]) -> Option<PathBuf> {
         if is_install(base) {
             return Some(base.clone());
         }
-        let mut subdirs: Vec<PathBuf> = std::fs::read_dir(base).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        let mut subdirs: Vec<PathBuf> = std::fs::read_dir(base)
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
         subdirs.sort();
         subdirs.into_iter().find(|d| is_install(d))
     })
@@ -48,9 +57,15 @@ pub fn find_install() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os(INSTALL_ENV) {
         return Some(PathBuf::from(dir));
     }
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
     let prefix = std::env::var_os("WINEPREFIX").map(PathBuf::from);
-    find_install_in(&default_bases(home.as_deref(), prefix.as_deref(), cfg!(windows)))
+    find_install_in(&default_bases(
+        home.as_deref(),
+        prefix.as_deref(),
+        cfg!(windows),
+    ))
 }
 
 /// A sub-folder of the install (`levels`, `data`, `objects`), matching case-insensitively.
@@ -66,7 +81,8 @@ mod tests {
 
     impl TempTree {
         fn new(tag: &str) -> Self {
-            let root = std::env::temp_dir().join(format!("pop3-install-test-{tag}-{}", std::process::id()));
+            let root = std::env::temp_dir()
+                .join(format!("pop3-install-test-{tag}-{}", std::process::id()));
             std::fs::create_dir_all(&root).unwrap();
             TempTree(root)
         }
@@ -74,7 +90,9 @@ mod tests {
 
     impl Drop for TempTree {
         fn drop(&mut self) {
-            if self.0.starts_with(std::env::temp_dir()) && self.0.ends_with(format!("{}", std::process::id())) {
+            if self.0.starts_with(std::env::temp_dir())
+                && self.0.ends_with(format!("{}", std::process::id()))
+            {
                 let _ = std::fs::remove_dir_all(&self.0);
             }
         }
@@ -83,8 +101,13 @@ mod tests {
     #[test]
     fn unix_bases_cover_wine_prefixes() {
         let bases = default_bases(Some(Path::new("/home/u")), Some(Path::new("/p")), false);
-        assert_eq!(bases[0], PathBuf::from("/p/drive_c/Program Files (x86)/Bullfrog"));
-        assert!(bases.contains(&PathBuf::from("/home/u/.wine/drive_c/Program Files/Bullfrog")));
+        assert_eq!(
+            bases[0],
+            PathBuf::from("/p/drive_c/Program Files (x86)/Bullfrog")
+        );
+        assert!(bases.contains(&PathBuf::from(
+            "/home/u/.wine/drive_c/Program Files/Bullfrog"
+        )));
     }
 
     #[test]
@@ -101,7 +124,10 @@ mod tests {
         std::fs::create_dir_all(bullfrog.join("Other Game")).unwrap();
         std::fs::create_dir_all(bullfrog.join("Populous - The Beginning").join("LEVELS")).unwrap();
         let missing = t.0.join("missing");
-        assert_eq!(find_install_in(&[missing.clone(), bullfrog]), Some(t.0.join("Bullfrog/Populous - The Beginning")));
+        assert_eq!(
+            find_install_in(&[missing.clone(), bullfrog]),
+            Some(t.0.join("Bullfrog/Populous - The Beginning"))
+        );
         assert_eq!(find_install_in(&[missing]), None);
     }
 

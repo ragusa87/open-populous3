@@ -4,13 +4,13 @@
 //! (seen only in the planet view).
 
 use super::STARS_LAYER;
+use super::projection::ORIGINAL_LINES;
 use crate::camera::{CameraRig, GameCamera};
 use crate::world::CurrentMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::RenderLayers;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
-use super::projection::ORIGINAL_LINES;
 use bevy::prelude::*;
 use game_core::map::Lcg;
 
@@ -19,7 +19,16 @@ pub const COUNT: usize = 1000;
 pub const SEED: u32 = 123_456_789;
 pub const LAYERS: u32 = 16;
 /// The 8 shades [ours: the original's palette entries are not used, only "whites, greys and blues"].
-const SHADES: [[u8; 3]; 8] = [[255, 255, 255], [235, 235, 235], [200, 200, 205], [160, 160, 165], [120, 120, 128], [190, 205, 255], [150, 170, 240], [110, 130, 210]];
+const SHADES: [[u8; 3]; 8] = [
+    [255, 255, 255],
+    [235, 235, 235],
+    [200, 200, 205],
+    [160, 160, 165],
+    [120, 120, 128],
+    [190, 205, 255],
+    [150, 170, 240],
+    [110, 130, 210],
+];
 /// From the eye, in front of the camera's far plane and behind the planet.
 const DEPTH: f32 = 800.0;
 
@@ -53,7 +62,10 @@ pub fn speed(layer: u32) -> f32 {
 /// Where `star` is on the screen once the view has turned by `turn` (screens across and down), wrapping.
 pub fn scrolled(star: &Star, turn: Vec2) -> (f32, f32) {
     let s = speed(star.layer);
-    ((star.at.0 - turn.x * s).rem_euclid(1.0), (star.at.1 - turn.y * s).rem_euclid(1.0))
+    (
+        (star.at.0 - turn.x * s).rem_euclid(1.0),
+        (star.at.1 - turn.y * s).rem_euclid(1.0),
+    )
 }
 
 /// How far the globe has turned, in screens, the way its surface moves (north-up: the centre going north moves the
@@ -78,8 +90,12 @@ fn draw(
     if !rig.in_globe() {
         return;
     }
-    let Some((cam_e, cam, Projection::Perspective(p))) = cams.iter().next() else { return };
-    let Some(view) = cam.logical_viewport_size() else { return };
+    let Some((cam_e, cam, Projection::Perspective(p))) = cams.iter().next() else {
+        return;
+    };
+    let Some(view) = cam.logical_viewport_size() else {
+        return;
+    };
     if field_cache.is_empty() {
         *field_cache = field();
     }
@@ -87,11 +103,17 @@ fn draw(
     let w = h * view.x / view.y;
     let half = (h / view.y * (view.y / ORIGINAL_LINES).max(1.0)) / 2.0;
     let turn = turn(&rig, map.0.terrain.size() as f32);
-    let (mut pos, mut colours, mut idx) = (Vec::with_capacity(COUNT * 4), Vec::with_capacity(COUNT * 4), Vec::with_capacity(COUNT * 6));
+    let (mut pos, mut colours, mut idx) = (
+        Vec::with_capacity(COUNT * 4),
+        Vec::with_capacity(COUNT * 4),
+        Vec::with_capacity(COUNT * 6),
+    );
     for s in field_cache.iter() {
         let (u, v) = scrolled(s, turn);
         let (x, y) = ((u - 0.5) * w, (0.5 - v) * h);
-        let c = Color::srgb_u8(s.rgb[0], s.rgb[1], s.rgb[2]).to_linear().to_f32_array();
+        let c = Color::srgb_u8(s.rgb[0], s.rgb[1], s.rgb[2])
+            .to_linear()
+            .to_f32_array();
         let base = pos.len() as u32;
         for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
             pos.push([x + dx * half, y + dy * half, -DEPTH]);
@@ -99,10 +121,13 @@ fn draw(
         }
         idx.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
     }
-    let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
-        .with_inserted_indices(Indices::U32(idx));
+    let mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
+    .with_inserted_indices(Indices::U32(idx));
     match shown.single() {
         Ok(handle) => {
             if let Some(mut m) = meshes.get_mut(&handle.0) {
@@ -110,14 +135,31 @@ fn draw(
             }
         }
         Err(_) => {
-            let material = mats.add(StandardMaterial { base_color: Color::WHITE, unlit: true, fog_enabled: false, cull_mode: None, ..default() });
-            commands.spawn((Starfield, Mesh3d(meshes.add(mesh)), MeshMaterial3d(material), Transform::default(), NotShadowCaster, RenderLayers::layer(STARS_LAYER), ChildOf(cam_e)));
+            let material = mats.add(StandardMaterial {
+                base_color: Color::WHITE,
+                unlit: true,
+                fog_enabled: false,
+                cull_mode: None,
+                ..default()
+            });
+            commands.spawn((
+                Starfield,
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(material),
+                Transform::default(),
+                NotShadowCaster,
+                RenderLayers::layer(STARS_LAYER),
+                ChildOf(cam_e),
+            ));
         }
     }
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(PostUpdate, draw.before(bevy::transform::TransformSystems::Propagate));
+    app.add_systems(
+        PostUpdate,
+        draw.before(bevy::transform::TransformSystems::Propagate),
+    );
 }
 
 #[cfg(test)]
@@ -129,7 +171,9 @@ mod tests {
         let a = field();
         assert_eq!(a, field());
         assert_eq!(a.len(), COUNT);
-        assert!(a.iter().all(|s| (0.0..1.0).contains(&s.at.0) && (0.0..1.0).contains(&s.at.1) && s.layer < LAYERS));
+        assert!(a.iter().all(|s| (0.0..1.0).contains(&s.at.0)
+            && (0.0..1.0).contains(&s.at.1)
+            && s.layer < LAYERS));
         let left = a.iter().filter(|s| s.at.0 < 0.5).count();
         assert!((400..600).contains(&left), "spread: {left}");
         assert!((0..LAYERS).all(|l| a.iter().any(|s| s.layer == l)));
@@ -137,7 +181,11 @@ mod tests {
 
     #[test]
     fn the_stars_drift_with_the_globe_s_surface() {
-        let star = Star { at: (0.5, 0.5), layer: 0, rgb: [0; 3] };
+        let star = Star {
+            at: (0.5, 0.5),
+            layer: 0,
+            rgb: [0; 3],
+        };
         let rig = |focus| {
             let mut r = CameraRig::default();
             r.focus = focus;
@@ -146,17 +194,30 @@ mod tests {
         let base = turn(&rig(Vec2::new(64.0, 64.0)), 128.0);
         let east = turn(&rig(Vec2::new(65.0, 64.0)), 128.0);
         let north = turn(&rig(Vec2::new(64.0, 65.0)), 128.0);
-        assert!(scrolled(&star, east).0 < scrolled(&star, base).0, "going east, the surface and stars move left");
-        assert!(scrolled(&star, north).1 > scrolled(&star, base).1, "going north, they move down");
+        assert!(
+            scrolled(&star, east).0 < scrolled(&star, base).0,
+            "going east, the surface and stars move left"
+        );
+        assert!(
+            scrolled(&star, north).1 > scrolled(&star, base).1,
+            "going north, they move down"
+        );
     }
 
     #[test]
     fn far_layers_scroll_slower_and_wrap() {
         assert_eq!(speed(0), 0.125);
         assert_eq!(speed(LAYERS - 1), 0.5);
-        let star = |layer| Star { at: (0.1, 0.5), layer, rgb: [0; 3] };
+        let star = |layer| Star {
+            at: (0.1, 0.5),
+            layer,
+            rgb: [0; 3],
+        };
         let t = Vec2::new(0.4, 0.0);
         assert!((scrolled(&star(0), t).0 - 0.05).abs() < 1e-6);
-        assert!((scrolled(&star(LAYERS - 1), t).0 - 0.9).abs() < 1e-6, "wraps");
+        assert!(
+            (scrolled(&star(LAYERS - 1), t).0 - 0.9).abs() < 1e-6,
+            "wraps"
+        );
     }
 }

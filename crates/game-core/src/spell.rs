@@ -9,52 +9,95 @@ pub type Cell = (i32, i32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Spell {
-    LandBridge { from: Cell, to: Cell },
+    LandBridge {
+        from: Cell,
+        to: Cell,
+    },
     /// Level the ground around the point `at` (world units) to its height (`flatten`); `cast`: the editor's instant
     /// brush, on the nearest height point.
-    Flatten { at: (u16, u16) },
+    Flatten {
+        at: (u16, u16),
+    },
     /// Erode the ground around the height point `at` towards sea level over time (`erode`); `cast`: the editor's
     /// instant brush.
-    Erode { at: Cell },
+    Erode {
+        at: Cell,
+    },
     /// Editor-only instant brush (`cast`), never cast from a book.
-    Raise { at: Cell },
+    Raise {
+        at: Cell,
+    },
     /// Move the caster's shaman to `to` (world units), only onto ground she can walk.
-    Teleport { to: (u16, u16) },
+    Teleport {
+        to: (u16, u16),
+    },
     /// A blast at `at` (world units): `blast::Blast` pushes the people around (no shot flying there yet).
-    Blast { at: (u16, u16) },
+    Blast {
+        at: (u16, u16),
+    },
     /// A bolt at `at` (world units): `lightning::effect`.
-    Lightning { at: (u16, u16) },
+    Lightning {
+        at: (u16, u16),
+    },
     /// A swamp at `at` (world units): `swamp::effect`.
-    Swamp { at: (u16, u16) },
+    Swamp {
+        at: (u16, u16),
+    },
     /// Shields the `SHIELD_NUM_PEOPLE` nearest own followers in the 3 × 3 cells around `at` (world units), as they
     /// stand when it releases (`GameMap::cast_nearest_status`).
-    MagicalShield { at: (u16, u16) },
+    MagicalShield {
+        at: (u16, u16),
+    },
     /// Bloodlusts the `BLOODLUST_NUM_PEOPLE` nearest own followers around `at` (world units; see `MagicalShield`).
-    Bloodlust { at: (u16, u16) },
+    Bloodlust {
+        at: (u16, u16),
+    },
     /// Turns the `INVIS_NUM_PEOPLE` nearest own followers around `at` (world units) invisible (see `MagicalShield`).
-    Invisibility { at: (u16, u16) },
+    Invisibility {
+        at: (u16, u16),
+    },
     /// The nearest wildman within range of `at` (world units) becomes a brave of the caster, every few turns for a
     /// while: `convert::effect`.
-    Convert { at: (u16, u16) },
+    Convert {
+        at: (u16, u16),
+    },
     /// The `HYPNO_NUM_PEOPLE` nearest people of other tribes around `at` (world units) join the caster's tribe for
     /// a while: `hypnotism::effect`.
-    Hypnotism { at: (u16, u16) },
+    Hypnotism {
+        at: (u16, u16),
+    },
     /// A volcano at `at` (world units): `volcano::effect`.
-    Volcano { at: (u16, u16) },
+    Volcano {
+        at: (u16, u16),
+    },
     /// A firestorm at `at` (world units): `firestorm::effect`.
-    Firestorm { at: (u16, u16) },
+    Firestorm {
+        at: (u16, u16),
+    },
     /// An earthquake at `at` (world units): `earthquake::effect`.
-    Earthquake { at: (u16, u16) },
+    Earthquake {
+        at: (u16, u16),
+    },
     /// Stops the match and settles it (`GameMap::start_armageddon`), centred on `at` (world units).
-    Armageddon { at: (u16, u16) },
+    Armageddon {
+        at: (u16, u16),
+    },
     /// An insect plague at `at` (world units): `swarm::effect`.
-    Swarm { at: (u16, u16) },
+    Swarm {
+        at: (u16, u16),
+    },
     /// An Angel of Death at `at` (world units): `angel_of_death::cast`.
-    AngelOfDeath { at: (u16, u16) },
+    AngelOfDeath {
+        at: (u16, u16),
+    },
     /// A Ghost Army at `at` (world units): `ghost_army::cast`.
-    GhostArmy { at: (u16, u16) },
+    GhostArmy {
+        at: (u16, u16),
+    },
     /// A whirlwind at `at` (world units), drifting away from the caster later: `whirlwind::effect`.
-    Whirlwind { at: (u16, u16) },
+    Whirlwind {
+        at: (u16, u16),
+    },
 }
 
 impl Spell {
@@ -208,12 +251,24 @@ mod tests {
 
     #[test]
     fn angel_of_death_needs_only_a_point_like_blast_or_volcano() {
-        assert_eq!(Spell::at_point(SpellKind::AngelOfDeath, (5, 6)), Some(Spell::AngelOfDeath { at: (5, 6) }), "a copy-paste bug once lumped it in with the spells needing special targeting (land bridge/flatten/erosion), silently eating every cast");
-        assert_eq!(Spell::at_point(SpellKind::LandBridge, (5, 6)), None, "still needs its own second point, not a plain `at`");
+        assert_eq!(
+            Spell::at_point(SpellKind::AngelOfDeath, (5, 6)),
+            Some(Spell::AngelOfDeath { at: (5, 6) }),
+            "a copy-paste bug once lumped it in with the spells needing special targeting (land bridge/flatten/erosion), silently eating every cast"
+        );
+        assert_eq!(
+            Spell::at_point(SpellKind::LandBridge, (5, 6)),
+            None,
+            "still needs its own second point, not a plain `at`"
+        );
     }
 
     #[test]
     fn ghost_army_also_needs_only_a_point() {
-        assert_eq!(Spell::at_point(SpellKind::GhostArmy, (5, 6)), Some(Spell::GhostArmy { at: (5, 6) }), "the same copy-paste bug class as AngelOfDeath's own regression above");
+        assert_eq!(
+            Spell::at_point(SpellKind::GhostArmy, (5, 6)),
+            Some(Spell::GhostArmy { at: (5, 6) }),
+            "the same copy-paste bug class as AngelOfDeath's own regression above"
+        );
     }
 }

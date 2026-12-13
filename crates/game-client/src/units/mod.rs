@@ -12,32 +12,32 @@ pub(crate) mod dust;
 pub mod markers;
 pub mod palette;
 pub(crate) mod procedural;
+pub mod selection;
 mod shadow;
 pub mod sheets;
 pub mod sprite_material;
-pub mod selection;
 pub mod spy;
 pub mod worship;
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
-use crate::grounded::{render_pos, Grounded};
+use crate::game_speed::GameSpeed;
+use crate::grounded::{Grounded, render_pos};
+use crate::sim_time::{SimNow, TICK_SECS};
 use crate::world::{CurrentMap, LevelList, TerrainGlide, TerrainPatches};
-use art::{frame_index, Frame, Pose};
+use art::{Frame, Pose, frame_index};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use std::collections::HashMap;
-use crate::game_speed::GameSpeed;
-use crate::sim_time::{SimNow, TICK_SECS};
 use game_core::command::Command;
 use game_core::schedule::Schedule;
 use game_core::tribes::TribeId;
 use game_core::unit::{Unit, UnitId, UnitKind};
+use pop3_format::WORLD_UNITS_PER_CELL;
 use selection::Selection;
 use sprite_material::UnitSpriteMaterial;
-use pop3_format::WORLD_UNITS_PER_CELL;
+use std::collections::HashMap;
 
 /// The local player's tribe.
 pub const PLAYER: TribeId = TribeId::Blue;
@@ -121,7 +121,10 @@ impl SimClock {
 
     /// A new game: nothing to glide from, and the views of the last game go.
     pub fn new_game(&mut self) {
-        *self = SimClock { game: self.game.wrapping_add(1), ..SimClock::default() };
+        *self = SimClock {
+            game: self.game.wrapping_add(1),
+            ..SimClock::default()
+        };
     }
 
     /// The moment to draw the world at, the map being at `now`.
@@ -136,12 +139,23 @@ impl SimClock {
 
     /// Notes where every unit of `map` is, before ticks run.
     fn remember(&mut self, map: &game_core::map::GameMap) {
-        self.before = map.units.iter().map(|u| Before { id: u.id, at: (u.x, u.z), height: u.motion.height.or_else(|| held_height(map, u)) }).collect();
+        self.before = map
+            .units
+            .iter()
+            .map(|u| Before {
+                id: u.id,
+                at: (u.x, u.z),
+                height: u.motion.height.or_else(|| held_height(map, u)),
+            })
+            .collect();
     }
 
     /// Where `unit` was before the last ticks; None for a unit new since.
     fn before(&self, unit: &Unit) -> Option<&Before> {
-        self.before.binary_search_by_key(&unit.id, |b| b.id).ok().map(|k| &self.before[k])
+        self.before
+            .binary_search_by_key(&unit.id, |b| b.id)
+            .ok()
+            .map(|k| &self.before[k])
     }
 
     /// Drawn position of `unit` in cells: between its previous and current tick position.
@@ -152,15 +166,33 @@ impl SimClock {
 
     /// Drawn height above the ground of `unit`, grabbed by an Angel of Death, in render units: its captor's
     /// flight height glided like the captor's own body (`carried`).
-    pub fn held_lift(&self, unit: &Unit, map: &game_core::map::GameMap, height_scale: f32) -> Option<f32> {
+    pub fn held_lift(
+        &self,
+        unit: &Unit,
+        map: &game_core::map::GameMap,
+        height_scale: f32,
+    ) -> Option<f32> {
         let now = held_height(map, unit)?;
-        let ground = map.terrain.height_at(unit.x as u32, unit.z as u32, WORLD_UNITS_PER_CELL);
+        let ground = map
+            .terrain
+            .height_at(unit.x as u32, unit.z as u32, WORLD_UNITS_PER_CELL);
         let prev = self.before(unit).and_then(|b| b.height).unwrap_or(now);
-        Some(drawn_lift(Some(prev), Some(now), ground, self.alpha(), height_scale))
+        Some(drawn_lift(
+            Some(prev),
+            Some(now),
+            ground,
+            self.alpha(),
+            height_scale,
+        ))
     }
 
     /// Drawn height above the ground of `unit` in cells (see `drawn_lift`).
-    pub fn lift(&self, unit: &Unit, terrain: &game_core::terrain::Heightmap, height_scale: f32) -> f32 {
+    pub fn lift(
+        &self,
+        unit: &Unit,
+        terrain: &game_core::terrain::Heightmap,
+        height_scale: f32,
+    ) -> f32 {
         let ground = terrain.height_at(unit.x as u32, unit.z as u32, WORLD_UNITS_PER_CELL);
         let prev = match self.before(unit) {
             Some(b) if !jumped(b.at, (unit.x, unit.z)) => b.height,
@@ -180,12 +212,17 @@ struct Before {
 
 /// Where the player's shaman is drawn, in cells.
 pub fn player_shaman_cell(map: &game_core::map::GameMap, clock: &SimClock) -> Option<Vec2> {
-    map.units.iter().enumerate().find(|(_, u)| u.owner == PLAYER).map(|(_, u)| clock.cell_pos(u))
+    map.units
+        .iter()
+        .enumerate()
+        .find(|(_, u)| u.owner == PLAYER)
+        .map(|(_, u)| clock.cell_pos(u))
 }
 
 /// Moved more than a cell along an axis in one tick (teleport, reincarnation): drawn there at once.
 fn jumped(a: (u16, u16), b: (u16, u16)) -> bool {
-    let far = |a: u16, b: u16| game_core::unit::torus_delta(a, b).unsigned_abs() > WORLD_UNITS_PER_CELL;
+    let far =
+        |a: u16, b: u16| game_core::unit::torus_delta(a, b).unsigned_abs() > WORLD_UNITS_PER_CELL;
     far(a.0, b.0) || far(a.1, b.1)
 }
 
@@ -257,9 +294,21 @@ impl UnitSprites {
     /// no Stranded art at all (`sheets::plays`); she gets her own cast pose instead (the
     /// closest thing to "excited" she has) — forced with no `Action::Casting` under it, so `frame_index` loops it
     /// by time instead of a one-shot countdown, same as Stranded already does for everyone else.
-    pub fn frame_for(&self, unit: &Unit, worship: Option<u8>, still: bool, yaw: f32, clock: &SimClock, now: SimNow, celebrating: bool) -> Option<&UnitFrame> {
+    pub fn frame_for(
+        &self,
+        unit: &Unit,
+        worship: Option<u8>,
+        still: bool,
+        yaw: f32,
+        clock: &SimClock,
+        now: SimNow,
+        celebrating: bool,
+    ) -> Option<&UnitFrame> {
         let shown = unit.shown_kind(PLAYER);
-        let (mut pose, facing) = worship.map_or((art::pose_of(unit, shown, now.tick), unit.facing), |f| (Pose::Pray, f));
+        let (mut pose, facing) = worship
+            .map_or((art::pose_of(unit, shown, now.tick), unit.facing), |f| {
+                (Pose::Pray, f)
+            });
         if celebrating && matches!(pose, Pose::Idle | Pose::CarryIdle) {
             pose = if sheets::plays(shown, Pose::Stranded) {
                 Pose::Stranded
@@ -271,14 +320,33 @@ impl UnitSprites {
         }
         let kind = UnitKind::ALL.iter().position(|&k| k == shown)?;
         // Wildmen have no tribe (`Owner::Wild`): one look for all. A disguised spy wears the look the player sees.
-        let tribe = unit.shown_owner(now.tick).tribe().map_or(0, TribeId::as_usize);
-        let frames = self.kinds.get(kind)?.get(tribe)?.get(pose as usize)?.get(art::shown_dir(shown, &unit.action, facing, yaw))?;
-        let bored = matches!(pose, Pose::Scratch | Pose::Pushup).then(|| art::bored(shown, unit.id, now.tick)).flatten();
+        let tribe = unit
+            .shown_owner(now.tick)
+            .tribe()
+            .map_or(0, TribeId::as_usize);
+        let frames = self
+            .kinds
+            .get(kind)?
+            .get(tribe)?
+            .get(pose as usize)?
+            .get(art::shown_dir(shown, &unit.action, facing, yaw))?;
+        let bored = matches!(pose, Pose::Scratch | Pose::Pushup)
+            .then(|| art::bored(shown, unit.id, now.tick))
+            .flatten();
         let kneeling = worship.and_then(|_| worship::kneeling_for(unit, now.tick));
         let frame = match bored {
             Some(b) => b.frame(shown).min(frames.len().saturating_sub(1)),
-            None if let Some(turns) = kneeling => worship::prayer_frame(frames.len(), turns, unit.id.raw()),
-            None if let (Pose::Hammer, game_core::unit::Action::Building { left }) = (pose, unit.action) => art::hammer_frame(frames.len(), art::hammer_turn(left.done().get(), unit.id.raw())),
+            None if let Some(turns) = kneeling => {
+                worship::prayer_frame(frames.len(), turns, unit.id.raw())
+            }
+            None if let (Pose::Hammer, game_core::unit::Action::Building { left }) =
+                (pose, unit.action) =>
+            {
+                art::hammer_frame(
+                    frames.len(),
+                    art::hammer_turn(left.done().get(), unit.id.raw()),
+                )
+            }
             None if pose == Pose::Pedal && still => 0,
             None => frame_index(pose, frames.len(), &unit.action, now, clock.alpha()),
         };
@@ -293,11 +361,20 @@ pub fn sprite_quad_uv(size: Vec2, origin: Vec2, uv: [f32; 4]) -> Mesh {
     let (l, r) = (-origin.x * PIXEL, (size.x - origin.x) * PIXEL);
     let (t, b) = (origin.y * PIXEL, (origin.y - size.y) * PIXEL);
     let [u0, v0, u1, v1] = uv;
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[l, t, 0.0], [r, t, 0.0], [r, b, 0.0], [l, b, 0.0]])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; 4])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[u0, v0], [u1, v0], [u1, v1], [u0, v1]])
-        .with_inserted_indices(Indices::U32(vec![0, 2, 1, 0, 3, 2]))
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        vec![[l, t, 0.0], [r, t, 0.0], [r, b, 0.0], [l, b, 0.0]],
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; 4])
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_UV_0,
+        vec![[u0, v0], [u1, v0], [u1, v1], [u0, v1]],
+    )
+    .with_inserted_indices(Indices::U32(vec![0, 2, 1, 0, 3, 2]))
 }
 
 /// Quad in the sprite's rectangle (base pixels), feet at the local origin, facing +Z, the whole texture as UV.
@@ -328,12 +405,22 @@ impl Plugin for UnitsPlugin {
             .init_resource::<UnitSprites>()
             .init_resource::<GhostMaterials>()
             .add_plugins(sprite_material::UnitSpriteMaterialPlugin)
-            .add_plugins((selection::SelectionPlugin, spy::SpyPlugin, dust::DustPlugin, shadow::ShadowPlugin, markers::MarkersPlugin))
+            .add_plugins((
+                selection::SelectionPlugin,
+                spy::SpyPlugin,
+                dust::DustPlugin,
+                shadow::ShadowPlugin,
+                markers::MarkersPlugin,
+            ))
             .add_plugins(crate::boot::BootJobPlugin::<UnitSpritesJob>::default())
             .add_systems(
                 Update,
                 (
-                    (selection::select_and_order.in_set(UnitInput), look_at_shaman).run_if(not(crate::input_lock::input_locked)),
+                    (
+                        selection::select_and_order.in_set(UnitInput),
+                        look_at_shaman,
+                    )
+                        .run_if(not(crate::input_lock::input_locked)),
                     run_ticks.in_set(SimStep),
                     sync_unit_views,
                     animate_views.in_set(UnitViews),
@@ -341,7 +428,12 @@ impl Plugin for UnitsPlugin {
                     .chain()
                     .in_set(crate::menu::Gameplay),
             )
-            .add_systems(PostUpdate, pull_to_eye.after(crate::grounded::place_grounded).before(TransformSystems::Propagate));
+            .add_systems(
+                PostUpdate,
+                pull_to_eye
+                    .after(crate::grounded::place_grounded)
+                    .before(TransformSystems::Propagate),
+            );
     }
 }
 
@@ -365,7 +457,9 @@ impl crate::boot::BootJob for UnitSpritesJob {
 
     fn input(world: &World) -> UnitArtSource {
         let levels = world.resource::<LevelList>();
-        UnitArtSource { original: levels.original.then(|| levels.data_dir.clone()) }
+        UnitArtSource {
+            original: levels.original.then(|| levels.data_dir.clone()),
+        }
     }
 
     fn steps(_: &UnitArtSource) -> u32 {
@@ -373,16 +467,26 @@ impl crate::boot::BootJob for UnitSpritesJob {
     }
 
     fn run(source: UnitArtSource, progress: crate::boot::Progress) -> PreparedKinds {
-        let originals = source.original.and_then(|dir| art::Originals::load(&dir).map_err(|e| warn!("original unit sprites: {e}")).ok());
+        let originals = source.original.and_then(|dir| {
+            art::Originals::load(&dir)
+                .map_err(|e| warn!("original unit sprites: {e}"))
+                .ok()
+        });
         progress.step();
         let arts = UnitKind::ALL
             .iter()
             .map(|&kind| {
-                let original = originals.as_ref().and_then(|o| o.art(kind).map_err(|e| warn!("original {kind:?} sprites: {e}")).ok());
-                let tribes = original.or_else(|| sheets::sheet_art(kind)).unwrap_or_else(|| {
-                    info!("{kind:?}: generated sprites");
-                    art::generated_art(kind)
+                let original = originals.as_ref().and_then(|o| {
+                    o.art(kind)
+                        .map_err(|e| warn!("original {kind:?} sprites: {e}"))
+                        .ok()
                 });
+                let tribes = original
+                    .or_else(|| sheets::sheet_art(kind))
+                    .unwrap_or_else(|| {
+                        info!("{kind:?}: generated sprites");
+                        art::generated_art(kind)
+                    });
                 progress.step();
                 (kind, tribes)
             })
@@ -395,7 +499,10 @@ impl crate::boot::BootJob for UnitSpritesJob {
         kinds.len() as u32
     }
 
-    fn install_step(mut kinds: PreparedKinds, world: &mut World) -> crate::boot::InstallProgress<PreparedKinds> {
+    fn install_step(
+        mut kinds: PreparedKinds,
+        world: &mut World,
+    ) -> crate::boot::InstallProgress<PreparedKinds> {
         if kinds.is_empty() {
             return crate::boot::InstallProgress::Done;
         }
@@ -408,13 +515,20 @@ impl crate::boot::BootJob for UnitSpritesJob {
                 });
             });
         });
-        if kinds.is_empty() { crate::boot::InstallProgress::Done } else { crate::boot::InstallProgress::More(kinds) }
+        if kinds.is_empty() {
+            crate::boot::InstallProgress::Done
+        } else {
+            crate::boot::InstallProgress::More(kinds)
+        }
     }
 }
 
 /// Prepares every kind on its own thread: they share nothing. A `progress` step per kind done; the result keeps
 /// `arts`' order.
-fn prepare_kinds(arts: Vec<(UnitKind, Vec<art::TribeArt>)>, progress: &crate::boot::Progress) -> PreparedKinds {
+fn prepare_kinds(
+    arts: Vec<(UnitKind, Vec<art::TribeArt>)>,
+    progress: &crate::boot::Progress,
+) -> PreparedKinds {
     std::thread::scope(|s| {
         let running: Vec<_> = arts
             .into_iter()
@@ -426,7 +540,10 @@ fn prepare_kinds(arts: Vec<(UnitKind, Vec<art::TribeArt>)>, progress: &crate::bo
                 })
             })
             .collect();
-        running.into_iter().map(|t| t.join().expect("unit sprite preparation panicked")).collect()
+        running
+            .into_iter()
+            .map(|t| t.join().expect("unit sprite preparation panicked"))
+            .collect()
     })
 }
 
@@ -464,8 +581,14 @@ struct PreparedPortrait {
 }
 
 fn prepare_kind(kind: UnitKind, tribes: &[art::TribeArt]) -> PreparedKind {
-    let arts = palette::palettize(tribes).into_iter().map(prepare_art).collect();
-    let portrait = (kind == UnitKind::Shaman).then(|| tribes.get(PLAYER.as_usize())).flatten().map(prepare_portrait);
+    let arts = palette::palettize(tribes)
+        .into_iter()
+        .map(prepare_art)
+        .collect();
+    let portrait = (kind == UnitKind::Shaman)
+        .then(|| tribes.get(PLAYER.as_usize()))
+        .flatten()
+        .map(prepare_portrait);
     PreparedKind { arts, portrait }
 }
 
@@ -488,7 +611,10 @@ fn prepare_art(art: palette::IndexedArt) -> PreparedArt {
                                 uv: rect.uv(atlas.width, atlas.height),
                                 size: Vec2::new(f.width as f32, f.height as f32) / s,
                                 origin: Vec2::new(f.origin.0 as f32, f.origin.1 as f32) / s,
-                                blended: tables.iter().map(|t| sprite_material::shows_partial_alpha(&f.index, t)).collect(),
+                                blended: tables
+                                    .iter()
+                                    .map(|t| sprite_material::shows_partial_alpha(&f.index, t))
+                                    .collect(),
                             }
                         })
                         .collect()
@@ -497,37 +623,130 @@ fn prepare_art(art: palette::IndexedArt) -> PreparedArt {
         })
         .collect();
     let pixel_art = art.frames().all(|f| f.scale == 1);
-    PreparedArt { atlas, colours, rows, tribes: art.tables.iter().map(|(t, _)| *t).collect(), pixel_art, frames }
+    PreparedArt {
+        atlas,
+        colours,
+        rows,
+        tribes: art.tables.iter().map(|(t, _)| *t).collect(),
+        pixel_art,
+        frames,
+    }
 }
 
 fn prepare_portrait(art: &art::TribeArt) -> PreparedPortrait {
-    let prepared: Vec<Vec<Vec<PreparedFrame>>> = art.poses.iter().map(|dirs| dirs.iter().map(|fs| fs.iter().map(prepare_frame).collect()).collect()).collect();
-    let pixels: Vec<Frame> = prepared.iter().flatten().flatten().map(|p| p.pixels.clone()).collect();
+    let prepared: Vec<Vec<Vec<PreparedFrame>>> = art
+        .poses
+        .iter()
+        .map(|dirs| {
+            dirs.iter()
+                .map(|fs| fs.iter().map(prepare_frame).collect())
+                .collect()
+        })
+        .collect();
+    let pixels: Vec<Frame> = prepared
+        .iter()
+        .flatten()
+        .flatten()
+        .map(|p| p.pixels.clone())
+        .collect();
     let atlas = atlas::build_atlas(&pixels, 0);
     let mut rects = atlas.rects.iter();
-    let frames = prepared.iter().map(|dirs| dirs.iter().map(|fs| fs.iter().map(|p| (*rects.next().expect("a rect per frame"), p.size, p.origin)).collect()).collect()).collect();
+    let frames = prepared
+        .iter()
+        .map(|dirs| {
+            dirs.iter()
+                .map(|fs| {
+                    fs.iter()
+                        .map(|p| (*rects.next().expect("a rect per frame"), p.size, p.origin))
+                        .collect()
+                })
+                .collect()
+        })
+        .collect();
     PreparedPortrait { atlas, frames }
 }
 
 /// The main-thread half: one kind's textures, a mesh per frame and two materials per tribe (cut out, blended)
 /// sharing them, so a crowd of a kind and tribe batches. `[tribe][pose][dir][frame]`.
-fn upload_kind(kind: PreparedKind, images: &mut Assets<Image>, meshes: &mut Assets<Mesh>, mats: &mut Assets<UnitSpriteMaterial>) -> Vec<Vec<Vec<Vec<UnitFrame>>>> {
+fn upload_kind(
+    kind: PreparedKind,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    mats: &mut Assets<UnitSpriteMaterial>,
+) -> Vec<Vec<Vec<Vec<UnitFrame>>>> {
     let portraits = kind.portrait.map(|p| {
         let (width, height) = (p.atlas.width, p.atlas.height);
-        let mut image = Image::new(Extent3d { width: width as u32, height: height as u32, depth_or_array_layers: 1 }, TextureDimension::D2, p.atlas.rgba, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD);
+        let mut image = Image::new(
+            Extent3d {
+                width: width as u32,
+                height: height as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            p.atlas.rgba,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
         image.sampler = ImageSampler::linear();
         let image = images.add(image);
-        let at = |r: &atlas::AtlasRect| Rect::new(r.x as f32, r.y as f32, (r.x + r.width) as f32, (r.y + r.height) as f32);
-        p.frames.iter().map(|dirs| dirs.iter().map(|fs| fs.iter().map(|(r, size, origin)| Portrait { image: image.clone(), rect: at(r), size: *size, origin: *origin }).collect::<Vec<_>>()).collect::<Vec<_>>()).collect::<Vec<_>>()
+        let at = |r: &atlas::AtlasRect| {
+            Rect::new(
+                r.x as f32,
+                r.y as f32,
+                (r.x + r.width) as f32,
+                (r.y + r.height) as f32,
+            )
+        };
+        p.frames
+            .iter()
+            .map(|dirs| {
+                dirs.iter()
+                    .map(|fs| {
+                        fs.iter()
+                            .map(|(r, size, origin)| Portrait {
+                                image: image.clone(),
+                                rect: at(r),
+                                size: *size,
+                                origin: *origin,
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
     });
     let mut tribes: Vec<Vec<Vec<Vec<UnitFrame>>>> = Vec::new();
     for art in kind.arts {
         let index = images.add(sprite_material::index_image(art.atlas));
         let colours = images.add(sprite_material::colour_image(art.colours));
-        let quads: Vec<Vec<Vec<Handle<Mesh>>>> = art.frames.iter().map(|dirs| dirs.iter().map(|fs| fs.iter().map(|f| meshes.add(sprite_quad_uv(f.size, f.origin, f.uv))).collect()).collect()).collect();
+        let quads: Vec<Vec<Vec<Handle<Mesh>>>> = art
+            .frames
+            .iter()
+            .map(|dirs| {
+                dirs.iter()
+                    .map(|fs| {
+                        fs.iter()
+                            .map(|f| meshes.add(sprite_quad_uv(f.size, f.origin, f.uv)))
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
         for (slot, &tribe) in art.tribes.iter().enumerate() {
-            let looks = [false, true].map(|blend| mats.add(UnitSpriteMaterial::sprite(index.clone(), colours.clone(), slot * art.rows, blend, art.pixel_art)));
-            let portrait = |p: usize, d: usize, i: usize| (tribe == PLAYER.as_usize()).then(|| portraits.as_ref()?.get(p)?.get(d)?.get(i).cloned()).flatten();
+            let looks = [false, true].map(|blend| {
+                mats.add(UnitSpriteMaterial::sprite(
+                    index.clone(),
+                    colours.clone(),
+                    slot * art.rows,
+                    blend,
+                    art.pixel_art,
+                ))
+            });
+            let portrait = |p: usize, d: usize, i: usize| {
+                (tribe == PLAYER.as_usize())
+                    .then(|| portraits.as_ref()?.get(p)?.get(d)?.get(i).cloned())
+                    .flatten()
+            };
             let frames = art
                 .frames
                 .iter()
@@ -538,7 +757,12 @@ fn upload_kind(kind: PreparedKind, images: &mut Assets<Image>, meshes: &mut Asse
                         .map(|(d, fs)| {
                             fs.iter()
                                 .enumerate()
-                                .map(|(i, f)| UnitFrame { mesh: quads[p][d][i].clone(), material: looks[f.blended[slot] as usize].clone(), size: f.size, portrait: portrait(p, d, i) })
+                                .map(|(i, f)| UnitFrame {
+                                    mesh: quads[p][d][i].clone(),
+                                    material: looks[f.blended[slot] as usize].clone(),
+                                    size: f.size,
+                                    portrait: portrait(p, d, i),
+                                })
                                 .collect()
                         })
                         .collect()
@@ -570,13 +794,27 @@ pub fn prepare_frame(f: &Frame) -> PreparedFrame {
     let mut big = (0..steps).fold(f.clone(), |g, _| art::scale2x(&g));
     art::bleed_edges(&mut big);
     let s = f.scale as f32;
-    PreparedFrame { pixels: big, size: Vec2::new(f.width as f32, f.height as f32) / s, origin: Vec2::new(f.origin.0 as f32, f.origin.1 as f32) / s, blended }
+    PreparedFrame {
+        pixels: big,
+        size: Vec2::new(f.width as f32, f.height as f32) / s,
+        origin: Vec2::new(f.origin.0 as f32, f.origin.1 as f32) / s,
+        blended,
+    }
 }
 
 /// The GPU half: the image, an unlit quad anchored at the feet, cut out or blended.
-pub fn upload_prepared(p: PreparedFrame, images: &mut Assets<Image>, meshes: &mut Assets<Mesh>, mats: &mut Assets<StandardMaterial>) -> FrameAsset {
+pub fn upload_prepared(
+    p: PreparedFrame,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    mats: &mut Assets<StandardMaterial>,
+) -> FrameAsset {
     let mut image = Image::new(
-        Extent3d { width: p.pixels.width as u32, height: p.pixels.height as u32, depth_or_array_layers: 1 },
+        Extent3d {
+            width: p.pixels.width as u32,
+            height: p.pixels.height as u32,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         p.pixels.rgba,
         TextureFormat::Rgba8UnormSrgb,
@@ -586,17 +824,29 @@ pub fn upload_prepared(p: PreparedFrame, images: &mut Assets<Image>, meshes: &mu
     let image = images.add(image);
     let material = mats.add(StandardMaterial {
         base_color_texture: Some(image.clone()),
-        alpha_mode: if p.blended { AlphaMode::Blend } else { AlphaMode::Mask(0.5) },
+        alpha_mode: if p.blended {
+            AlphaMode::Blend
+        } else {
+            AlphaMode::Mask(0.5)
+        },
         unlit: true,
         cull_mode: None,
         double_sided: true,
         ..default()
     });
-    FrameAsset { mesh: meshes.add(sprite_quad(p.size, p.origin)), material }
+    FrameAsset {
+        mesh: meshes.add(sprite_quad(p.size, p.origin)),
+        material,
+    }
 }
 
 /// Prepares and uploads a frame at once (`prepare_frame`, `upload_prepared`).
-pub fn upload_frame(f: &Frame, images: &mut Assets<Image>, meshes: &mut Assets<Mesh>, mats: &mut Assets<StandardMaterial>) -> FrameAsset {
+pub fn upload_frame(
+    f: &Frame,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    mats: &mut Assets<StandardMaterial>,
+) -> FrameAsset {
     upload_prepared(prepare_frame(f), images, meshes, mats)
 }
 
@@ -605,10 +855,18 @@ pub fn upload_frame(f: &Frame, images: &mut Assets<Image>, meshes: &mut Assets<M
 /// one-off sprite set with no (pose, direction) nesting to key by (status markers, the dust cloud, the
 /// volcano rock sprite). docs/todo/performance.md "Unit sprites": "the same for markers, dust and wood" - `wood.rs`'s own
 /// single frame has nothing to batch against, so it stays on plain `upload_frame`.
-pub fn upload_frames(frames: &[Frame], images: &mut Assets<Image>, meshes: &mut Assets<Mesh>, mats: &mut Assets<StandardMaterial>) -> Vec<FrameAsset> {
+pub fn upload_frames(
+    frames: &[Frame],
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    mats: &mut Assets<StandardMaterial>,
+) -> Vec<FrameAsset> {
     let prepared: Vec<PreparedFrame> = frames.iter().map(prepare_frame).collect();
     let mut assets: Vec<Option<FrameAsset>> = (0..prepared.len()).map(|_| None).collect();
-    let (blended, opaque): (Vec<_>, Vec<_>) = prepared.into_iter().enumerate().partition(|(_, pf)| pf.blended);
+    let (blended, opaque): (Vec<_>, Vec<_>) = prepared
+        .into_iter()
+        .enumerate()
+        .partition(|(_, pf)| pf.blended);
     for (alpha_mode, group) in [(AlphaMode::Mask(0.5), opaque), (AlphaMode::Blend, blended)] {
         if group.is_empty() {
             continue;
@@ -616,7 +874,11 @@ pub fn upload_frames(frames: &[Frame], images: &mut Assets<Image>, meshes: &mut 
         let pixel_frames: Vec<Frame> = group.iter().map(|(_, pf)| pf.pixels.clone()).collect();
         let packed = atlas::build_atlas(&pixel_frames, 0);
         let mut image = Image::new(
-            Extent3d { width: packed.width as u32, height: packed.height as u32, depth_or_array_layers: 1 },
+            Extent3d {
+                width: packed.width as u32,
+                height: packed.height as u32,
+                depth_or_array_layers: 1,
+            },
             TextureDimension::D2,
             packed.rgba,
             TextureFormat::Rgba8UnormSrgb,
@@ -624,13 +886,30 @@ pub fn upload_frames(frames: &[Frame], images: &mut Assets<Image>, meshes: &mut 
         );
         image.sampler = ImageSampler::linear();
         let image = images.add(image);
-        let material = mats.add(StandardMaterial { base_color_texture: Some(image.clone()), alpha_mode, unlit: true, cull_mode: None, double_sided: true, ..default() });
+        let material = mats.add(StandardMaterial {
+            base_color_texture: Some(image.clone()),
+            alpha_mode,
+            unlit: true,
+            cull_mode: None,
+            double_sided: true,
+            ..default()
+        });
         for ((idx, pf), rect) in group.into_iter().zip(packed.rects.iter()) {
-            let mesh = meshes.add(sprite_quad_uv(pf.size, pf.origin, rect.uv(packed.width, packed.height)));
-            assets[idx] = Some(FrameAsset { mesh, material: material.clone() });
+            let mesh = meshes.add(sprite_quad_uv(
+                pf.size,
+                pf.origin,
+                rect.uv(packed.width, packed.height),
+            ));
+            assets[idx] = Some(FrameAsset {
+                mesh,
+                material: material.clone(),
+            });
         }
     }
-    assets.into_iter().map(|a| a.expect("every frame placed by its blended bucket")).collect()
+    assets
+        .into_iter()
+        .map(|a| a.expect("every frame placed by its blended bucket"))
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -647,7 +926,10 @@ pub(crate) fn run_ticks(
     // An open message holds the turn like a pause: the clock stands still too, or the units would keep gliding
     // over their last step again every tick time.
     if map.0.messages.holds_turn() {
-        for command in schedule.0.take_held(game_core::command::Command::while_held) {
+        for command in schedule
+            .0
+            .take_held(game_core::command::Command::while_held)
+        {
             map.0.apply(&command);
         }
         clock.ran = 0;
@@ -688,9 +970,19 @@ pub(crate) fn run_ticks(
 }
 
 /// Space looks at her when nothing before it applies (`keymap::space_action`: turning a plan, skipping a flyby).
-fn look_at_shaman(keys: crate::keymap::Shortcuts, mut rig: ResMut<CameraRig>, map: Res<CurrentMap>, clock: Res<SimClock>, blueprint: Res<crate::blueprint::Blueprint>) {
-    let other = crate::keymap::space_action(blueprint.is_active(), crate::flyby::skippable(&map.0)) == crate::keymap::SpaceAction::Other;
-    if keys.just_pressed(crate::keymap::Shortcut::LookAtShaman) && other && let Some(cell) = player_shaman_cell(&map.0, &clock) {
+fn look_at_shaman(
+    keys: crate::keymap::Shortcuts,
+    mut rig: ResMut<CameraRig>,
+    map: Res<CurrentMap>,
+    clock: Res<SimClock>,
+    blueprint: Res<crate::blueprint::Blueprint>,
+) {
+    let other = crate::keymap::space_action(blueprint.is_active(), crate::flyby::skippable(&map.0))
+        == crate::keymap::SpaceAction::Other;
+    if keys.just_pressed(crate::keymap::Shortcut::LookAtShaman)
+        && other
+        && let Some(cell) = player_shaman_cell(&map.0, &clock)
+    {
         rig.fly_to(cell);
     }
 }
@@ -719,7 +1011,12 @@ struct BarAssets {
 }
 
 fn flat(c: Color) -> StandardMaterial {
-    StandardMaterial { base_color: c, unlit: true, cull_mode: None, ..default() }
+    StandardMaterial {
+        base_color: c,
+        unlit: true,
+        cull_mode: None,
+        ..default()
+    }
 }
 
 /// Gives each unit on the map one view, matched by id (`views::plan`): a view is spawned when its unit appears and
@@ -734,7 +1031,12 @@ fn sync_unit_views(
     mut assets: Local<Option<BarAssets>>,
 ) {
     let ids: Vec<u32> = map.0.units.iter().map(|u| u.id.raw()).collect();
-    let spawn = crate::views::despawn_gone(&mut commands, existing.iter().map(|(e, v)| (e, *v)), clock.game, &ids);
+    let spawn = crate::views::despawn_gone(
+        &mut commands,
+        existing.iter().map(|(e, v)| (e, *v)),
+        clock.game,
+        &ids,
+    );
     if spawn.is_empty() {
         return;
     }
@@ -745,15 +1047,59 @@ fn sync_unit_views(
     });
     for m in spawn {
         let id = map.0.units[m].id;
-        let of = crate::views::ViewOf { id: id.raw(), game: clock.game };
-        commands.spawn((UnitView(id), of, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Units), crate::hover::Hoverable::default(), Grounded { at: Vec2::ZERO, half: 0.0 }, Transform::default(), Visibility::Hidden)).with_children(|v| {
-            v.spawn((UnitSprite(id), markers::BodyHeight::default(), Mesh3d::default(), MeshMaterial3d::<UnitSpriteMaterial>::default(), Transform::default()));
-            for slot in 0..markers::SLOTS.len() {
-                v.spawn((markers::MarkerSlot { slot, above: 0.0 }, Mesh3d::default(), MeshMaterial3d::<StandardMaterial>::default(), Transform::default(), Visibility::Hidden, bevy::light::NotShadowCaster, crate::hover::NoOutline));
-            }
-            v.spawn((HealthBar, Mesh3d(bar.clone()), MeshMaterial3d(back.clone()), Transform::from_xyz(0.0, BAR_HEIGHT, 0.0), Visibility::Hidden))
-                .with_child((HealthFill { unit: id, shown: 1.0 }, Mesh3d(fill.clone()), MeshMaterial3d(mats.add(flat(health_color(1.0)))), Transform::from_xyz(0.0, 0.0, 0.005)));
-        });
+        let of = crate::views::ViewOf {
+            id: id.raw(),
+            game: clock.game,
+        };
+        commands
+            .spawn((
+                UnitView(id),
+                of,
+                crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Units),
+                crate::hover::Hoverable::default(),
+                Grounded {
+                    at: Vec2::ZERO,
+                    half: 0.0,
+                },
+                Transform::default(),
+                Visibility::Hidden,
+            ))
+            .with_children(|v| {
+                v.spawn((
+                    UnitSprite(id),
+                    markers::BodyHeight::default(),
+                    Mesh3d::default(),
+                    MeshMaterial3d::<UnitSpriteMaterial>::default(),
+                    Transform::default(),
+                ));
+                for slot in 0..markers::SLOTS.len() {
+                    v.spawn((
+                        markers::MarkerSlot { slot, above: 0.0 },
+                        Mesh3d::default(),
+                        MeshMaterial3d::<StandardMaterial>::default(),
+                        Transform::default(),
+                        Visibility::Hidden,
+                        bevy::light::NotShadowCaster,
+                        crate::hover::NoOutline,
+                    ));
+                }
+                v.spawn((
+                    HealthBar,
+                    Mesh3d(bar.clone()),
+                    MeshMaterial3d(back.clone()),
+                    Transform::from_xyz(0.0, BAR_HEIGHT, 0.0),
+                    Visibility::Hidden,
+                ))
+                .with_child((
+                    HealthFill {
+                        unit: id,
+                        shown: 1.0,
+                    },
+                    Mesh3d(fill.clone()),
+                    MeshMaterial3d(mats.add(flat(health_color(1.0)))),
+                    Transform::from_xyz(0.0, 0.0, 0.005),
+                ));
+            });
     }
 }
 
@@ -778,9 +1124,15 @@ pub fn hidden_inside(map: &game_core::map::GameMap, u: &game_core::unit::Unit) -
 }
 
 /// The built building a unit stands in (not walking in or out of it).
-pub fn standing_in<'a>(map: &'a game_core::map::GameMap, u: &game_core::unit::Unit) -> Option<&'a game_core::building::Building> {
+pub fn standing_in<'a>(
+    map: &'a game_core::map::GameMap,
+    u: &game_core::unit::Unit,
+) -> Option<&'a game_core::building::Building> {
     use game_core::unit::Action;
-    if matches!(u.action, Action::Walking { .. } | Action::Stranded { .. } | Action::Entering { .. }) {
+    if matches!(
+        u.action,
+        Action::Walking { .. } | Action::Stranded { .. } | Action::Entering { .. }
+    ) {
         return None;
     }
     let b = map.building(u.inside?.building)?;
@@ -788,7 +1140,11 @@ pub fn standing_in<'a>(map: &'a game_core::map::GameMap, u: &game_core::unit::Un
 }
 
 /// Where a unit up a lookout is drawn (map position, height in cells), if it is up one.
-fn perched(map: &game_core::map::GameMap, heights: &crate::buildings::ModelHeights, u: &game_core::unit::Unit) -> Option<(Vec2, f32)> {
+fn perched(
+    map: &game_core::map::GameMap,
+    heights: &crate::buildings::ModelHeights,
+    u: &game_core::unit::Unit,
+) -> Option<(Vec2, f32)> {
     let b = standing_in(map, u)?;
     crate::buildings::perch(b, *heights.0.get(&b.id)?)
 }
@@ -807,7 +1163,9 @@ fn held_by(u: &game_core::unit::Unit) -> Option<UnitId> {
 /// The flight height of the Angel of Death holding `u` (`Action::Grabbed`), terrain height units: the simulation
 /// only copies its `x`/`z` to its captor's each tick, not its height (`game_core::angel_of_death::tend_one_angel`).
 fn held_height(map: &game_core::map::GameMap, u: &game_core::unit::Unit) -> Option<i32> {
-    let game_core::unit::Action::Grabbed { by } = u.action else { return None };
+    let game_core::unit::Action::Grabbed { by } = u.action else {
+        return None;
+    };
     Some(map.unit(by)?.angel?.flight.height)
 }
 
@@ -831,8 +1189,13 @@ fn victory_bounce(now: SimNow, start: Option<game_core::time::Tick>, id: u32) ->
 
 /// `victory_bounce`'s `start`, gated to the winning side (`GameMap::on_winning_side`): nobody on the losing side
 /// gets a happy jump.
-fn bounce_start(map: &game_core::map::GameMap, owner: impl Into<game_core::tribes::Owner>) -> Option<game_core::time::Tick> {
-    map.on_winning_side(owner).then(|| map.outcome.map(|o| o.at)).flatten()
+fn bounce_start(
+    map: &game_core::map::GameMap,
+    owner: impl Into<game_core::tribes::Owner>,
+) -> Option<game_core::time::Tick> {
+    map.on_winning_side(owner)
+        .then(|| map.outcome.map(|o| o.at))
+        .flatten()
 }
 
 /// How far through a timed jump `left` the drawn moment is, 0..1 (one tick behind, gliding with `alpha`).
@@ -853,19 +1216,33 @@ fn back_to(to: Vec2, from: (u16, u16)) -> Vec2 {
 /// the ground (render units). Aboard, on its seat (`vehicles::seat_offset`) at the vehicle's deck; boarding, on an
 /// arc from where it stood to its seat; getting off, on an arc down from the vehicle to where it stands. `at` is
 /// where the unit glides (`SimClock::cell_pos`).
-pub fn riding(map: &game_core::map::GameMap, u: &game_core::unit::Unit, at: Vec2, alpha: f32, height_scale: f32) -> Option<(Vec2, f32)> {
+pub fn riding(
+    map: &game_core::map::GameMap,
+    u: &game_core::unit::Unit,
+    at: Vec2,
+    alpha: f32,
+    height_scale: f32,
+) -> Option<(Vec2, f32)> {
     use game_core::unit::Action;
     let arc = |t: f32| HOP * 4.0 * t * (1.0 - t);
     if let Action::Alighting { from, height, left } = u.action {
         let t = jump_progress(left, alpha);
-        let ground = map.terrain.height_at(u.x as u32, u.z as u32, WORLD_UNITS_PER_CELL);
+        let ground = map
+            .terrain
+            .height_at(u.x as u32, u.z as u32, WORLD_UNITS_PER_CELL);
         let start = (height as i32 - ground).max(0) as f32 * height_scale;
-        return Some((at + back_to(at, from) * (1.0 - t), start * (1.0 - t) + arc(t)));
+        return Some((
+            at + back_to(at, from) * (1.0 - t),
+            start * (1.0 - t) + arc(t),
+        ));
     }
     let id = u.aboard?;
     let v = map.vehicle(id)?;
     let k = v.passengers.iter().position(|&p| p == u.id).unwrap_or(0);
-    let (seat, deck) = (at + crate::vehicles::seat_offset(v, k), crate::vehicles::deck(map, id, v, height_scale, alpha));
+    let (seat, deck) = (
+        at + crate::vehicles::seat_offset(v, k),
+        crate::vehicles::deck(map, id, v, height_scale, alpha),
+    );
     Some(match u.action {
         Action::Boarding { from, left } => {
             let t = jump_progress(left, alpha);
@@ -891,11 +1268,17 @@ const GHOST_ALPHA: f32 = 0.34;
 struct GhostMaterials(HashMap<AssetId<UnitSpriteMaterial>, Handle<UnitSpriteMaterial>>);
 
 /// The material to draw `base` with while translucent.
-fn ghost_material(base: &Handle<UnitSpriteMaterial>, ghosts: &mut GhostMaterials, mats: &mut Assets<UnitSpriteMaterial>) -> Handle<UnitSpriteMaterial> {
+fn ghost_material(
+    base: &Handle<UnitSpriteMaterial>,
+    ghosts: &mut GhostMaterials,
+    mats: &mut Assets<UnitSpriteMaterial>,
+) -> Handle<UnitSpriteMaterial> {
     if let Some(h) = ghosts.0.get(&base.id()) {
         return h.clone();
     }
-    let Some(ghost) = mats.get(base).map(|m| m.ghost(GHOST_ALPHA)) else { return base.clone() };
+    let Some(ghost) = mats.get(base).map(|m| m.ghost(GHOST_ALPHA)) else {
+        return base.clone();
+    };
     let handle = mats.add(ghost);
     ghosts.0.insert(base.id(), handle.clone());
     handle
@@ -910,7 +1293,8 @@ pub struct HealthBars(pub bool);
 /// of the player's damaged people, unless low on life (its sparkles show instead) or a ghost (rev/spell-art.md
 /// "Status markers over people").
 pub fn bar_shown(u: &Unit, picked: bool, generated: bool, option: bool) -> bool {
-    let damaged = u.owner == PLAYER && !u.health.is_full() && !u.health.is_low() && !u.statuses.ghost;
+    let damaged =
+        u.owner == PLAYER && !u.health.is_full() && !u.health.is_low() && !u.statuses.ghost;
     u.is_alive() && ((generated && picked) || (option && damaged))
 }
 
@@ -920,10 +1304,34 @@ fn animate_views(
     clock: Res<SimClock>,
     now: Res<SimNow>,
     sprites: Res<UnitSprites>,
-    mut views: Query<(&UnitView, &mut Grounded, &mut Transform, &mut crate::hover::Hoverable), (Without<UnitSprite>, Without<HealthFill>)>,
-    mut bodies: Query<(&UnitSprite, &mut markers::BodyHeight, &mut Mesh3d, &mut MeshMaterial3d<UnitSpriteMaterial>, &mut Visibility), (Without<HealthFill>, Without<HealthBar>)>,
+    mut views: Query<
+        (
+            &UnitView,
+            &mut Grounded,
+            &mut Transform,
+            &mut crate::hover::Hoverable,
+        ),
+        (Without<UnitSprite>, Without<HealthFill>),
+    >,
+    mut bodies: Query<
+        (
+            &UnitSprite,
+            &mut markers::BodyHeight,
+            &mut Mesh3d,
+            &mut MeshMaterial3d<UnitSpriteMaterial>,
+            &mut Visibility,
+        ),
+        (Without<HealthFill>, Without<HealthBar>),
+    >,
     mut bars: Query<(&ChildOf, &mut Visibility), (With<HealthBar>, Without<UnitSprite>)>,
-    mut fills: Query<(&mut HealthFill, &mut Transform, &MeshMaterial3d<StandardMaterial>), Without<UnitView>>,
+    mut fills: Query<
+        (
+            &mut HealthFill,
+            &mut Transform,
+            &MeshMaterial3d<StandardMaterial>,
+        ),
+        Without<UnitView>,
+    >,
     mut mats: ResMut<Assets<StandardMaterial>>,
     (mut sprite_mats, mut ghosts): (ResMut<Assets<UnitSpriteMaterial>>, ResMut<GhostMaterials>),
     selection: Res<Selection>,
@@ -935,37 +1343,64 @@ fn animate_views(
     let bars_on = !marker_art.is_some_and(|a| a.original);
     let facing_camera = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
     for (view, mut ground, mut t, mut hover) in &mut views {
-        let Some(u) = map.0.unit(view.0) else { continue };
+        let Some(u) = map.0.unit(view.0) else {
+            continue;
+        };
         // The player's own units show their health on hover: kept up to date, a converted unit changes hands.
         let health = u.owner == PLAYER;
         if hover.health != health {
             hover.health = health;
         }
         let at = clock.cell_pos(u);
-        ground.at = perched(&map.0, &heights, u).or_else(|| riding(&map.0, u, at, clock.alpha(), params.0.height_scale)).map_or(at, |p| p.0);
+        ground.at = perched(&map.0, &heights, u)
+            .or_else(|| riding(&map.0, u, at, clock.alpha(), params.0.height_scale))
+            .map_or(at, |p| p.0);
         t.rotation = facing_camera;
     }
     for (body, mut height, mut mesh, mut mat, mut vis) in &mut bodies {
         let unit = map.0.unit(body.0);
         let hidden = unit.is_some_and(|u| unseen(&map.0, u));
-        vis.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
+        vis.set_if_neq(if hidden {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
         let frame = unit.and_then(|u| {
             let worship = worship::worship_facing(u);
-            let still = !u.aboard.and_then(|v| map.0.vehicle(v)).is_some_and(crate::vehicles::under_way);
-            sprites.frame_for(u, worship, still, rig.yaw, &clock, *now, map.0.on_winning_side(u.owner))
+            let still = !u
+                .aboard
+                .and_then(|v| map.0.vehicle(v))
+                .is_some_and(crate::vehicles::under_way);
+            sprites.frame_for(
+                u,
+                worship,
+                still,
+                rig.yaw,
+                &clock,
+                *now,
+                map.0.on_winning_side(u.owner),
+            )
         });
         if let Some(f) = frame {
             height.0 = f.size.y * PIXEL;
         }
-        if let Some(f) = frame && mesh.0 != f.mesh {
+        if let Some(f) = frame
+            && mesh.0 != f.mesh
+        {
             mesh.0 = f.mesh.clone();
         }
         // Not folded into the mesh-changed check above: `upload_kind` shares one material across every
         // frame of a kind+tribe+alpha-mode, so a unit's material can need to change (invisible turning on/off)
         // on a tick whose mesh (its own small UV quad) doesn't - `set_if_neq` keeps this cheap either way.
         if let Some(f) = frame {
-            let translucent = unit.is_some_and(|u| u.owner == PLAYER && (u.statuses.invisible.is_on() || u.statuses.ghost));
-            let material = if translucent { ghost_material(&f.material, &mut ghosts, &mut sprite_mats) } else { f.material.clone() };
+            let translucent = unit.is_some_and(|u| {
+                u.owner == PLAYER && (u.statuses.invisible.is_on() || u.statuses.ghost)
+            });
+            let material = if translucent {
+                ghost_material(&f.material, &mut ghosts, &mut sprite_mats)
+            } else {
+                f.material.clone()
+            };
             mat.set_if_neq(MeshMaterial3d(material));
         }
     }
@@ -973,12 +1408,27 @@ fn animate_views(
         let view = views.get(parent.parent()).ok();
         let unit = view.as_ref().and_then(|(v, ..)| map.0.unit(v.0));
         let health_on_hover = view.is_some_and(|(.., h)| h.health);
-        let under_mouse = health_on_hover && unit.is_some_and(|u| hovered.0 == Some(crate::hover::HoverTarget::Unit(u.id)));
-        let shown = unit.is_some_and(|u| !unseen(&map.0, u) && bar_shown(u, selection.contains(u.id) || under_mouse, bars_on, option.0));
-        *vis = if shown { Visibility::Inherited } else { Visibility::Hidden };
+        let under_mouse = health_on_hover
+            && unit.is_some_and(|u| hovered.0 == Some(crate::hover::HoverTarget::Unit(u.id)));
+        let shown = unit.is_some_and(|u| {
+            !unseen(&map.0, u)
+                && bar_shown(
+                    u,
+                    selection.contains(u.id) || under_mouse,
+                    bars_on,
+                    option.0,
+                )
+        });
+        *vis = if shown {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
     }
     for (mut fill, mut t, mat) in &mut fills {
-        let Some(u) = map.0.unit(fill.unit) else { continue };
+        let Some(u) = map.0.unit(fill.unit) else {
+            continue;
+        };
         let f = u.health.current() as f32 / u.health.max() as f32;
         t.scale.x = (BAR_SIZE.x - 0.03) * f;
         t.translation.x = -(BAR_SIZE.x - 0.03) * (1.0 - f) / 2.0;
@@ -1004,7 +1454,13 @@ pub fn toward_eye(feet: Vec3, eye: Vec3, pull: f32) -> (Vec3, f32) {
 /// Height above `ground` (cells) of a unit off the ground: its absolute height (terrain height units, drawn
 /// with the terrain's `height_scale`) glided `alpha` of the way from the last tick's (`prev`, the ground when
 /// it was on it); 0 on the ground.
-pub fn drawn_lift(prev: Option<i32>, now: Option<i32>, ground: i32, alpha: f32, height_scale: f32) -> f32 {
+pub fn drawn_lift(
+    prev: Option<i32>,
+    now: Option<i32>,
+    ground: i32,
+    alpha: f32,
+    height_scale: f32,
+) -> f32 {
     let Some(now) = now else { return 0.0 };
     let from = prev.unwrap_or(ground) as f32;
     ((from + (now as f32 - from) * alpha - ground as f32) * height_scale).max(0.0)
@@ -1012,7 +1468,12 @@ pub fn drawn_lift(prev: Option<i32>, now: Option<i32>, ground: i32, alpha: f32, 
 
 /// How far under the water a drowning unit is drawn (cells): `sunk` (`Action::Drowning`, terrain height units)
 /// glided `alpha` of the way from the tick before, `DROWN_SINK` less; dying `in_sea`, at the depth it drowned at.
-pub fn drawn_sink(action: &game_core::unit::Action, in_sea: bool, alpha: f32, height_scale: f32) -> f32 {
+pub fn drawn_sink(
+    action: &game_core::unit::Action,
+    in_sea: bool,
+    alpha: f32,
+    height_scale: f32,
+) -> f32 {
     use game_core::unit::{Action, DROWN_DEPTH, DROWN_SINK};
     match *action {
         Action::Drowning { sunk } => {
@@ -1051,51 +1512,114 @@ fn pull_to_eye(
     eye: Query<&Transform, (With<GameCamera>, Without<UnitView>)>,
     views: Query<(&UnitView, &Grounded, &Transform, &Children)>,
     mouths: Query<(&crate::angel_of_death::Mouth, &Transform), Without<UnitView>>,
-    water: (Res<crate::world::TerrainMaterial>, Res<Assets<crate::ground_material::GroundMaterial>>, Res<Assets<Image>>),
-    mut parts: Query<(&mut Transform, Has<HealthBar>, Option<&markers::MarkerSlot>), (Or<(With<UnitSprite>, With<HealthBar>, With<markers::MarkerSlot>)>, Without<UnitView>, Without<GameCamera>, Without<crate::angel_of_death::Mouth>)>,
+    water: (
+        Res<crate::world::TerrainMaterial>,
+        Res<Assets<crate::ground_material::GroundMaterial>>,
+        Res<Assets<Image>>,
+    ),
+    mut parts: Query<
+        (&mut Transform, Has<HealthBar>, Option<&markers::MarkerSlot>),
+        (
+            Or<(With<UnitSprite>, With<HealthBar>, With<markers::MarkerSlot>)>,
+            Without<UnitView>,
+            Without<GameCamera>,
+            Without<crate::angel_of_death::Mouth>,
+        ),
+    >,
     heights: Res<crate::buildings::ModelHeights>,
     sizes: Res<crate::object_scale::ObjectScale>,
 ) {
     use crate::object_scale::ObjectGroup;
     let Ok(eye) = eye.single() else { return };
     for (unit, ground, view, children) in &views {
-        let Some(feet) = render_pos(&map.0.terrain, ground, rig.focus, &params.0) else { continue };
+        let Some(feet) = render_pos(&map.0.terrain, ground, rig.focus, &params.0) else {
+            continue;
+        };
         let u = map.0.unit(unit.0);
         // Up a lookout: on its platform, pulled further out of the tower's middle, seen over the drum's rim.
-        let perch = u.and_then(|u| perched(&map.0, &heights, u)).map(|p| Vec3::Y * p.1 * sizes.get(ObjectGroup::Buildings));
+        let perch = u
+            .and_then(|u| perched(&map.0, &heights, u))
+            .map(|p| Vec3::Y * p.1 * sizes.get(ObjectGroup::Buildings));
         // Aboard: at the deck of a hull drawn at the buildings' scale, from a view drawn at the units' (its
         // children's offsets are scaled with it).
-        let riding = u.and_then(|u| riding(&map.0, u, clock.cell_pos(u), clock.alpha(), params.0.height_scale)).map(|p| Vec3::Y * p.1 * sizes.get(ObjectGroup::Buildings));
+        let riding = u
+            .and_then(|u| {
+                riding(
+                    &map.0,
+                    u,
+                    clock.cell_pos(u),
+                    clock.alpha(),
+                    params.0.height_scale,
+                )
+            })
+            .map(|p| Vec3::Y * p.1 * sizes.get(ObjectGroup::Buildings));
         // Grabbed by an Angel of Death: hanging from its mouth as drawn (`angel_of_death::Mouth`), else at its
         // glided flight height.
-        let mouth = u.and_then(|u| held_by(u)).and_then(|by| mouths.iter().find(|(m, _)| m.of == by)).map(|(m, root)| root.transform_point(m.at) - Vec3::Y * HANG * sizes.get(ObjectGroup::Units) - feet);
-        let carried = mouth.or_else(|| u.and_then(|u| clock.held_lift(u, &map.0, params.0.height_scale)).map(|h| Vec3::Y * h * sizes.get(ObjectGroup::Scenery)));
+        let mouth = u
+            .and_then(|u| held_by(u))
+            .and_then(|by| mouths.iter().find(|(m, _)| m.of == by))
+            .map(|(m, root)| {
+                root.transform_point(m.at) - Vec3::Y * HANG * sizes.get(ObjectGroup::Units) - feet
+            });
+        let carried = mouth.or_else(|| {
+            u.and_then(|u| clock.held_lift(u, &map.0, params.0.height_scale))
+                .map(|h| Vec3::Y * h * sizes.get(ObjectGroup::Scenery))
+        });
         let up = perch.or(riding).or(carried);
         // Aboard, not pulled at all: its hull's near side hides it as it should (seen inside, not in front).
-        let pull = if perch.is_some() { PERCH_PULL } else if riding.is_some() { 0.0 } else { PULL_TO_EYE };
+        let pull = if perch.is_some() {
+            PERCH_PULL
+        } else if riding.is_some() {
+            0.0
+        } else {
+            PULL_TO_EYE
+        };
         let (offset, scale) = toward_eye(feet + up.unwrap_or_default(), eye.translation, pull);
         // Drowning, and its spirit rising after: from the sea's surface as drawn, not from the seabed under it.
         let surface = |u: &game_core::unit::Unit| match u.action {
-            game_core::unit::Action::Drowning { .. } | game_core::unit::Action::Spirit { climbing: true, .. } if game_core::unit::is_sea(&map.0.terrain, u.cell()) => {
-                crate::ground_material::drawn_water_lift(&water.1, &water.2, &water.0.0, &map.0.terrain, ground.at) * params.0.height_scale
+            game_core::unit::Action::Drowning { .. }
+            | game_core::unit::Action::Spirit { climbing: true, .. }
+                if game_core::unit::is_sea(&map.0.terrain, u.cell()) =>
+            {
+                crate::ground_material::drawn_water_lift(
+                    &water.1,
+                    &water.2,
+                    &water.0.0,
+                    &map.0.terrain,
+                    ground.at,
+                ) * params.0.height_scale
             }
             _ => 0.0,
         };
         // The surface and the sink are world heights: under the view's own units scale, like `riding`.
         let in_view = 1.0 / sizes.get(ObjectGroup::Units);
         let in_sea = u.is_some_and(|u| game_core::unit::is_sea(&map.0.terrain, u.cell()));
-        let sink = u.map_or(0.0, |u| drawn_sink(&u.action, in_sea, clock.alpha(), params.0.height_scale)) * in_view;
+        let sink = u.map_or(0.0, |u| {
+            drawn_sink(&u.action, in_sea, clock.alpha(), params.0.height_scale)
+        }) * in_view;
         let under = u.is_some_and(|u| submerged(&u.action, in_sea, sink));
-        let lift = u.map_or(0.0, |u| clock.lift(u, &map.0.terrain, params.0.height_scale) + surface(u) * in_view) - sink;
-        let bounce = u.map_or(0.0, |u| victory_bounce(*now, bounce_start(&map.0, u.owner), u.id.raw()));
+        let lift = u.map_or(0.0, |u| {
+            clock.lift(u, &map.0.terrain, params.0.height_scale) + surface(u) * in_view
+        }) - sink;
+        let bounce = u.map_or(0.0, |u| {
+            victory_bounce(*now, bounce_start(&map.0, u.owner), u.id.raw())
+        });
         let shown = in_unit_view(perch.or(riding).or(carried), sizes.get(ObjectGroup::Units));
         let local = view.rotation.inverse() * (offset + shown) + Vec3::Y * (lift + bounce) * scale;
         for &child in children {
             if let Ok((mut t, bar, marker)) = parts.get_mut(child) {
-                let above = if bar { BAR_HEIGHT } else { marker.map_or(0.0, |m| m.above) };
+                let above = if bar {
+                    BAR_HEIGHT
+                } else {
+                    marker.map_or(0.0, |m| m.above)
+                };
                 let translation = local + Vec3::Y * above * scale;
                 // Gone under: hidden, since a sprite pulled towards the eye is never hidden by the water itself.
-                let scale = if under { Vec3::ZERO } else { Vec3::splat(scale) };
+                let scale = if under {
+                    Vec3::ZERO
+                } else {
+                    Vec3::splat(scale)
+                };
                 if t.translation != translation {
                     t.translation = translation;
                 }
@@ -1114,15 +1638,32 @@ mod tests {
     #[test]
     fn health_bars_over_own_damaged_people_with_the_option() {
         let map = game_core::map::GameMap::sandbox_units();
-        let mut own = map.units.iter().find(|u| u.owner == PLAYER && u.kind == UnitKind::Brave).unwrap().clone();
+        let mut own = map
+            .units
+            .iter()
+            .find(|u| u.owner == PLAYER && u.kind == UnitKind::Brave)
+            .unwrap()
+            .clone();
         own.health = game_core::health::Health::full(800);
         assert!(!bar_shown(&own, false, true, true), "full: none");
-        assert!(bar_shown(&own, true, true, false), "the generated art's own, when picked");
-        assert!(!bar_shown(&own, true, false, false), "the original's arrow instead");
+        assert!(
+            bar_shown(&own, true, true, false),
+            "the generated art's own, when picked"
+        );
+        assert!(
+            !bar_shown(&own, true, false, false),
+            "the original's arrow instead"
+        );
         own.health = game_core::health::Health::new(500, 800);
-        assert!(bar_shown(&own, false, false, true) && !bar_shown(&own, false, false, false), "damaged, the option on");
+        assert!(
+            bar_shown(&own, false, false, true) && !bar_shown(&own, false, false, false),
+            "damaged, the option on"
+        );
         own.health = game_core::health::Health::new(200, 800);
-        assert!(!bar_shown(&own, false, false, true), "low: its sparkles instead");
+        assert!(
+            !bar_shown(&own, false, false, true),
+            "low: its sparkles instead"
+        );
         let mut foe = own.clone();
         foe.owner = game_core::tribes::Owner::Tribe(game_core::tribes::TribeId::Red);
         foe.health = game_core::health::Health::new(500, 800);
@@ -1134,7 +1675,10 @@ mod tests {
     #[test]
     fn a_lift_lands_at_its_world_height_under_the_units_scale() {
         let lift = Vec3::Y * 1.372;
-        assert!((in_unit_view(Some(lift), 1.5) * 1.5 - lift).length() < 1e-6, "a lookout not lifted by the units' scale");
+        assert!(
+            (in_unit_view(Some(lift), 1.5) * 1.5 - lift).length() < 1e-6,
+            "a lookout not lifted by the units' scale"
+        );
         assert_eq!(in_unit_view(None, 1.5), Vec3::ZERO);
     }
 
@@ -1142,11 +1686,29 @@ mod tests {
     fn kinds_prepared_in_parallel_keep_their_order_and_match_one_at_a_time() {
         let kinds = [UnitKind::Brave, UnitKind::Wildman];
         let progress = crate::boot::Progress::default();
-        let parallel = prepare_kinds(kinds.iter().map(|&k| (k, art::generated_art(k))).collect(), &progress);
+        let parallel = prepare_kinds(
+            kinds.iter().map(|&k| (k, art::generated_art(k))).collect(),
+            &progress,
+        );
         assert_eq!(progress.done(), kinds.len() as u32);
-        let pixels = |k: &PreparedKind| k.arts.iter().map(|a| (a.atlas.width, a.atlas.height, a.atlas.index.clone(), a.colours.clone())).collect::<Vec<_>>();
+        let pixels = |k: &PreparedKind| {
+            k.arts
+                .iter()
+                .map(|a| {
+                    (
+                        a.atlas.width,
+                        a.atlas.height,
+                        a.atlas.index.clone(),
+                        a.colours.clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
         for (kind, prepared) in kinds.iter().zip(parallel) {
-            assert_eq!(pixels(&prepare_kind(*kind, &art::generated_art(*kind))), pixels(&prepared));
+            assert_eq!(
+                pixels(&prepare_kind(*kind, &art::generated_art(*kind))),
+                pixels(&prepared)
+            );
         }
     }
 
@@ -1154,8 +1716,16 @@ mod tests {
     fn every_tribe_of_a_kind_gets_its_frames_and_only_the_player_s_shaman_a_portrait() {
         let shaman = prepare_kind(UnitKind::Shaman, &art::generated_art(UnitKind::Shaman));
         let brave = prepare_kind(UnitKind::Brave, &art::generated_art(UnitKind::Brave));
-        let tribes = |k: &PreparedKind| k.arts.iter().flat_map(|a| a.tribes.clone()).collect::<Vec<_>>();
-        assert_eq!(tribes(&brave), (0..pop3_format::catalog::TRIBES as usize).collect::<Vec<_>>());
+        let tribes = |k: &PreparedKind| {
+            k.arts
+                .iter()
+                .flat_map(|a| a.tribes.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            tribes(&brave),
+            (0..pop3_format::catalog::TRIBES as usize).collect::<Vec<_>>()
+        );
         assert!(brave.portrait.is_none());
         let portrait = shaman.portrait.expect("the shaman's portrait");
         assert_eq!(portrait.frames.len(), shaman.arts[0].frames.len());
@@ -1166,7 +1736,12 @@ mod tests {
         use game_core::vehicle::{Vehicle, VehicleKind};
         let mut map = game_core::map::GameMap::sandbox_vehicles();
         let at = (60 * 512 + 256, 60 * 512 + 256);
-        let v = map.add_vehicle(Vehicle::new(VehicleKind::Balloon, TribeId::Blue, at, game_core::angle::Angle::ZERO));
+        let v = map.add_vehicle(Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Blue,
+            at,
+            game_core::angle::Angle::ZERO,
+        ));
         let id = map.spawn(TribeId::Blue, UnitKind::Brave, at).id;
         map.unit_mut(id).unwrap().aboard = Some(v);
         map.vehicles.get_mut(v).unwrap().seat(id, TribeId::Blue);
@@ -1176,10 +1751,20 @@ mod tests {
         assert_eq!(h, deck, "on the basket's floor");
         assert!((pos - cells).length() < 0.1, "on its seat");
         let from = (58 * 512 + 256, 60 * 512 + 256);
-        map.unit_mut(id).unwrap().action = Action::Boarding { from, left: game_core::time::Countdown::new(Ticks::new(7)) };
+        map.unit_mut(id).unwrap().action = Action::Boarding {
+            from,
+            left: game_core::time::Countdown::new(Ticks::new(7)),
+        };
         let (pos, h) = riding(&map, map.unit(id).unwrap(), cells, 0.0, 0.01).unwrap();
-        assert!((pos - Vec2::new(58.5, 60.5)).length() < 0.1 && h == 0.0, "the jump starts where it stood");
-        assert_eq!(riding(&map, &map.units[0], cells, 0.0, 0.01), None, "on foot");
+        assert!(
+            (pos - Vec2::new(58.5, 60.5)).length() < 0.1 && h == 0.0,
+            "the jump starts where it stood"
+        );
+        assert_eq!(
+            riding(&map, &map.units[0], cells, 0.0, 0.01),
+            None,
+            "on foot"
+        );
     }
 
     #[test]
@@ -1190,37 +1775,73 @@ mod tests {
         let angel = map.spawn(TribeId::Red, UnitKind::AngelOfDeath, at).id;
         let ground = map.terrain.height_at(at.0 as u32, at.1 as u32, 512);
         let duration = map.balance.angels.duration;
-        map.unit_mut(angel).unwrap().angel = Some(Angel { flight: Flight { height: ground + 1000, ..Flight::default() }, ..Angel::new(0, duration) });
+        map.unit_mut(angel).unwrap().angel = Some(Angel {
+            flight: Flight {
+                height: ground + 1000,
+                ..Flight::default()
+            },
+            ..Angel::new(0, duration)
+        });
         let victim = map.spawn(TribeId::Blue, UnitKind::Brave, at).id;
         let clock = SimClock::default();
-        assert_eq!(clock.held_lift(map.unit(victim).unwrap(), &map, 0.5), None, "not grabbed yet");
+        assert_eq!(
+            clock.held_lift(map.unit(victim).unwrap(), &map, 0.5),
+            None,
+            "not grabbed yet"
+        );
         map.unit_mut(victim).unwrap().action = Action::Grabbed { by: angel };
-        assert_eq!(clock.held_lift(map.unit(victim).unwrap(), &map, 0.5), Some(500.0));
+        assert_eq!(
+            clock.held_lift(map.unit(victim).unwrap(), &map, 0.5),
+            Some(500.0)
+        );
     }
 
     #[test]
     fn a_drowning_unit_sinks_smoothly_from_the_surface() {
         let drowning = |sunk| Action::Drowning { sunk };
         assert_eq!(drawn_sink(&Action::Idle, true, 0.5, 0.01), 0.0);
-        assert_eq!(drawn_sink(&drowning(16), true, 0.0, 0.01), 0.0, "from the surface");
+        assert_eq!(
+            drawn_sink(&drowning(16), true, 0.0, 0.01),
+            0.0,
+            "from the surface"
+        );
         assert_eq!(drawn_sink(&drowning(16), true, 0.5, 0.01), 0.08);
         assert!((drawn_sink(&drowning(240), true, 1.0, 0.01) - 2.4).abs() < 1e-5);
-        let dying = Action::Dying { left: game_core::time::Countdown::new(Ticks::new(5)), fell: false };
-        assert!((drawn_sink(&dying, true, 0.0, 0.01) - 2.56).abs() < 1e-5, "dead at the bottom, not back up");
+        let dying = Action::Dying {
+            left: game_core::time::Countdown::new(Ticks::new(5)),
+            fell: false,
+        };
+        assert!(
+            (drawn_sink(&dying, true, 0.0, 0.01) - 2.56).abs() < 1e-5,
+            "dead at the bottom, not back up"
+        );
         assert_eq!(drawn_sink(&dying, false, 0.0, 0.01), 0.0, "on land");
-        assert!(!submerged(&drowning(16), true, 0.08) && submerged(&drowning(240), true, 2.56), "hidden once wholly under");
-        assert!(submerged(&dying, true, 0.0) && !submerged(&dying, false, 0.0), "dying where it drowned");
+        assert!(
+            !submerged(&drowning(16), true, 0.08) && submerged(&drowning(240), true, 2.56),
+            "hidden once wholly under"
+        );
+        assert!(
+            submerged(&dying, true, 0.0) && !submerged(&dying, false, 0.0),
+            "dying where it drowned"
+        );
     }
 
     #[test]
     fn victory_bounce_is_zero_before_the_match_ends_then_loops_within_its_arc() {
-        let at = |t: u32| SimNow { tick: Tick::from_wire(t), frac: 0.0 };
+        let at = |t: u32| SimNow {
+            tick: Tick::from_wire(t),
+            frac: 0.0,
+        };
         assert_eq!(victory_bounce(at(100), None, 1), 0.0, "no match ended yet");
         let start = Tick::from_wire(100);
         let h = victory_bounce(at(130), Some(start), 1);
         assert!((0.0..=HOP).contains(&h), "{h} within the jump's own arc");
         let period_ticks = (VICTORY_HOP_SECS / TICK_SECS).round() as u32;
-        assert_eq!(h, victory_bounce(at(130 + period_ticks), Some(start), 1), "loops every VICTORY_HOP_SECS");
+        assert_eq!(
+            h,
+            victory_bounce(at(130 + period_ticks), Some(start), 1),
+            "loops every VICTORY_HOP_SECS"
+        );
         assert_ne!(
             victory_bounce(at(100), Some(start), 1),
             victory_bounce(at(100), Some(start), 2),
@@ -1232,7 +1853,11 @@ mod tests {
     fn bounce_start_is_none_for_the_losing_side() {
         let mut map = game_core::map::GameMap::generate(1);
         map.declare_outcome(Some(TribeId::Blue), game_core::outcome::Reason::Eliminated);
-        assert_eq!(bounce_start(&map, TribeId::Blue), Some(map.outcome.unwrap().at), "the winner celebrates");
+        assert_eq!(
+            bounce_start(&map, TribeId::Blue),
+            Some(map.outcome.unwrap().at),
+            "the winner celebrates"
+        );
         assert_eq!(bounce_start(&map, TribeId::Red), None, "the loser doesn't");
     }
 
@@ -1252,13 +1877,24 @@ mod tests {
         map.units.clear();
         let first = map.spawn(TribeId::Blue, UnitKind::Brave, (0, 0)).id;
         let second = map.spawn(TribeId::Blue, UnitKind::Brave, (512, 0)).id;
-        let mut clock = SimClock { acc: TICK_SECS / 2.0, ..default() };
+        let mut clock = SimClock {
+            acc: TICK_SECS / 2.0,
+            ..default()
+        };
         clock.remember(&map);
         map.units.retain(|u| u.id != first);
         map.unit_mut(second).unwrap().x = 768;
         let late = map.spawn(TribeId::Blue, UnitKind::Brave, (2048, 0)).id;
-        assert_eq!(clock.cell_pos(map.unit(second).unwrap()), Vec2::new(1.25, 0.0), "from its own spot, not the gone unit's");
-        assert_eq!(clock.cell_pos(map.unit(late).unwrap()), Vec2::new(4.0, 0.0), "new: drawn where it is");
+        assert_eq!(
+            clock.cell_pos(map.unit(second).unwrap()),
+            Vec2::new(1.25, 0.0),
+            "from its own spot, not the gone unit's"
+        );
+        assert_eq!(
+            clock.cell_pos(map.unit(late).unwrap()),
+            Vec2::new(4.0, 0.0),
+            "new: drawn where it is"
+        );
     }
 
     #[test]
@@ -1273,12 +1909,23 @@ mod tests {
         let views = |app: &mut App| {
             app.world_mut().run_system_once(sync_unit_views).unwrap();
             let world = app.world_mut();
-            world.query::<(Entity, &UnitView)>().iter(world).map(|(e, v)| (v.0, e)).collect::<std::collections::BTreeMap<_, _>>()
+            world
+                .query::<(Entity, &UnitView)>()
+                .iter(world)
+                .map(|(e, v)| (v.0, e))
+                .collect::<std::collections::BTreeMap<_, _>>()
         };
         let before = views(&mut app);
         let gone = app.world().resource::<CurrentMap>().0.units[0].id;
-        assert_eq!(before.len(), app.world().resource::<CurrentMap>().0.units.len());
-        app.world_mut().resource_mut::<CurrentMap>().0.units.remove(0);
+        assert_eq!(
+            before.len(),
+            app.world().resource::<CurrentMap>().0.units.len()
+        );
+        app.world_mut()
+            .resource_mut::<CurrentMap>()
+            .0
+            .units
+            .remove(0);
         let after = views(&mut app);
         let mut kept = before.clone();
         kept.remove(&gone);
@@ -1286,7 +1933,10 @@ mod tests {
         app.world_mut().resource_mut::<SimClock>().new_game();
         let fresh = views(&mut app);
         assert_eq!(fresh.len(), after.len());
-        assert!(fresh.iter().all(|(id, e)| after[id] != *e), "a new game: every view rebuilt");
+        assert!(
+            fresh.iter().all(|(id, e)| after[id] != *e),
+            "a new game: every view rebuilt"
+        );
     }
 
     #[test]
@@ -1300,21 +1950,38 @@ mod tests {
             .init_resource::<GameSchedule>()
             .init_resource::<TerrainPatches>()
             .init_resource::<TerrainGlide>()
-            .insert_resource(GameSpeed { paused: true, times: 1 })
+            .insert_resource(GameSpeed {
+                paused: true,
+                times: 1,
+            })
             .insert_resource(CurrentMap(game_core::map::GameMap::sandbox_walk()));
         let tick_time = |app: &mut App| {
-            app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(TICK_SECS * 1.01));
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_secs_f32(TICK_SECS * 1.01));
             app.world_mut().run_system_once(run_ticks).unwrap();
         };
         let shaman = &app.world().resource::<CurrentMap>().0.units[0];
         let (x, z) = (shaman.x, shaman.z + 2048);
-        app.world_mut().resource_mut::<GameSchedule>().issue(Command::Order { player: PLAYER, order: Order::MoveTo { x, z } });
+        app.world_mut()
+            .resource_mut::<GameSchedule>()
+            .issue(Command::Order {
+                player: PLAYER,
+                order: Order::MoveTo { x, z },
+            });
         tick_time(&mut app);
-        assert_eq!(app.world().resource::<CurrentMap>().0.units[0].action, Action::Idle, "paused: waits");
+        assert_eq!(
+            app.world().resource::<CurrentMap>().0.units[0].action,
+            Action::Idle,
+            "paused: waits"
+        );
         app.world_mut().resource_mut::<GameSpeed>().paused = false;
         tick_time(&mut app);
         let map = &app.world().resource::<CurrentMap>().0;
-        assert_eq!((map.units[0].action, map.now.to_wire()), (Action::Walking { to: (x, z) }, 1));
+        assert_eq!(
+            (map.units[0].action, map.now.to_wire()),
+            (Action::Walking { to: (x, z) }, 1)
+        );
         assert_eq!(app.world().resource::<SimClock>().ran, 1);
     }
 
@@ -1328,25 +1995,48 @@ mod tests {
             .init_resource::<GameSchedule>()
             .init_resource::<TerrainPatches>()
             .init_resource::<TerrainGlide>()
-            .insert_resource(GameSpeed { paused: false, times: 1 })
+            .insert_resource(GameSpeed {
+                paused: false,
+                times: 1,
+            })
             .insert_resource(CurrentMap(game_core::map::GameMap::sandbox_walk()));
         let frame = |app: &mut App| {
-            app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(TICK_SECS * 0.4));
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_secs_f32(TICK_SECS * 0.4));
             app.world_mut().run_system_once(run_ticks).unwrap();
             app.world().resource::<SimClock>().alpha()
         };
         frame(&mut app);
-        app.world_mut().resource_mut::<CurrentMap>().0.messages.open_plain(game_core::message::MessageText::Script(1));
+        app.world_mut()
+            .resource_mut::<CurrentMap>()
+            .0
+            .messages
+            .open_plain(game_core::message::MessageText::Script(1));
         let held = frame(&mut app);
         let now = app.world().resource::<CurrentMap>().0.now;
         for _ in 0..5 {
-            assert_eq!(frame(&mut app), held, "units drawn where they stand, not gliding over their last step again");
+            assert_eq!(
+                frame(&mut app),
+                held,
+                "units drawn where they stand, not gliding over their last step again"
+            );
         }
-        assert_eq!(app.world().resource::<CurrentMap>().0.now, now, "no tick while it is open");
+        assert_eq!(
+            app.world().resource::<CurrentMap>().0.now,
+            now,
+            "no tick while it is open"
+        );
     }
 
     /// Frames of `dt` seconds at `speed`, the map's tick following the ticks run: the drawn moment after each.
-    fn frames(c: &mut SimClock, now: &mut Tick, dt: f32, speed: GameSpeed, n: usize) -> Vec<SimNow> {
+    fn frames(
+        c: &mut SimClock,
+        now: &mut Tick,
+        dt: f32,
+        speed: GameSpeed,
+        n: usize,
+    ) -> Vec<SimNow> {
         (0..n)
             .map(|_| {
                 *now = *now + Ticks::new(c.steps_due(dt, speed));
@@ -1359,18 +2049,44 @@ mod tests {
     fn the_drawn_moment_stops_while_paused_and_follows_the_speed() {
         let (mut c, mut now) = (SimClock::default(), Tick::ZERO);
         frames(&mut c, &mut now, TICK_SECS * 0.25, GameSpeed::default(), 5);
-        let paused = frames(&mut c, &mut now, TICK_SECS * 0.25, GameSpeed { paused: true, times: 1 }, 6);
+        let paused = frames(
+            &mut c,
+            &mut now,
+            TICK_SECS * 0.25,
+            GameSpeed {
+                paused: true,
+                times: 1,
+            },
+            6,
+        );
         assert!(paused.windows(2).all(|w| w[0] == w[1]), "frozen");
         let secs = |d: &SimNow| d.secs_since(Tick::ZERO);
         let gain = |c: &mut SimClock, now: &mut Tick, times| {
-            let d = frames(c, now, TICK_SECS * 0.5, GameSpeed { paused: false, times }, 9);
+            let d = frames(
+                c,
+                now,
+                TICK_SECS * 0.5,
+                GameSpeed {
+                    paused: false,
+                    times,
+                },
+                9,
+            );
             secs(&d[8]) - secs(&d[0])
         };
-        let (mut c1, mut n1, mut c2, mut n2) = (SimClock::default(), Tick::ZERO, SimClock::default(), Tick::ZERO);
+        let (mut c1, mut n1, mut c2, mut n2) = (
+            SimClock::default(),
+            Tick::ZERO,
+            SimClock::default(),
+            Tick::ZERO,
+        );
         gain(&mut c1, &mut n1, 1);
         gain(&mut c2, &mut n2, 2);
         let (one, two) = (gain(&mut c1, &mut n1, 1), gain(&mut c2, &mut n2, 2));
-        assert!((two - 2.0 * one).abs() < 1e-4, "x2 runs twice as far per frame: {one} {two}");
+        assert!(
+            (two - 2.0 * one).abs() < 1e-4,
+            "x2 runs twice as far per frame: {one} {two}"
+        );
     }
 
     #[test]
@@ -1378,17 +2094,40 @@ mod tests {
         let (mut stepped, mut a) = (SimClock::default(), Tick::ZERO);
         frames(&mut stepped, &mut a, TICK_SECS, GameSpeed::default(), 4);
         let (mut caught_up, mut b) = (SimClock::default(), Tick::ZERO);
-        frames(&mut caught_up, &mut b, TICK_SECS * 4.0, GameSpeed::default(), 1);
-        assert_eq!((a, stepped.now(a)), (b, caught_up.now(b)), "four ticks in one frame land where four frames do");
+        frames(
+            &mut caught_up,
+            &mut b,
+            TICK_SECS * 4.0,
+            GameSpeed::default(),
+            1,
+        );
+        assert_eq!(
+            (a, stepped.now(a)),
+            (b, caught_up.now(b)),
+            "four ticks in one frame land where four frames do"
+        );
         let walk = Action::Walking { to: (0, 0) };
-        assert_eq!(frame_index(Pose::Walk, 8, &walk, stepped.now(a), 0.0), frame_index(Pose::Walk, 8, &walk, caught_up.now(b), 0.0));
+        assert_eq!(
+            frame_index(Pose::Walk, 8, &walk, stepped.now(a), 0.0),
+            frame_index(Pose::Walk, 8, &walk, caught_up.now(b), 0.0)
+        );
         let mut played = SimClock::default();
-        frames(&mut played, &mut a, TICK_SECS * 0.7, GameSpeed::default(), 37);
+        frames(
+            &mut played,
+            &mut a,
+            TICK_SECS * 0.7,
+            GameSpeed::default(),
+            37,
+        );
         let mut resynced = SimClock::default();
         resynced.new_game();
         resynced.steps_due(TICK_SECS * (1.0 + played.alpha()), GameSpeed::default());
         let at = Tick::from_wire(500);
-        assert!((played.now(at).secs_since(Tick::ZERO) - resynced.now(at).secs_since(Tick::ZERO)).abs() < 1e-4, "a resync draws what the game drew");
+        assert!(
+            (played.now(at).secs_since(Tick::ZERO) - resynced.now(at).secs_since(Tick::ZERO)).abs()
+                < 1e-4,
+            "a resync draws what the game drew"
+        );
     }
 
     #[test]
@@ -1399,16 +2138,34 @@ mod tests {
         let before = c.now(at);
         assert_eq!(c.steps_due(TICK_SECS * 0.3, GameSpeed::default()), 1);
         c.stalled();
-        assert!(c.now(at).secs_since(Tick::ZERO) >= before.secs_since(Tick::ZERO), "never back");
-        assert_eq!(c.now(at), SimNow { tick: at, frac: 0.0 });
+        assert!(
+            c.now(at).secs_since(Tick::ZERO) >= before.secs_since(Tick::ZERO),
+            "never back"
+        );
+        assert_eq!(
+            c.now(at),
+            SimNow {
+                tick: at,
+                frac: 0.0
+            }
+        );
     }
 
     #[test]
     fn a_new_game_clears_the_clock_and_counts() {
         let mut c = SimClock::default();
-        c.steps_due(TICK_SECS * 2.5, GameSpeed { paused: false, times: 4 });
+        c.steps_due(
+            TICK_SECS * 2.5,
+            GameSpeed {
+                paused: false,
+                times: 4,
+            },
+        );
         c.new_game();
-        assert_eq!((c.game, c.alpha(), c.now(Tick::from_wire(1))), (1, 0.0, SimNow::default()));
+        assert_eq!(
+            (c.game, c.alpha(), c.now(Tick::from_wire(1))),
+            (1, 0.0, SimNow::default())
+        );
     }
 
     #[test]
@@ -1418,7 +2175,17 @@ mod tests {
         assert_eq!(c.steps_due(TICK_SECS * 0.5, normal), 0);
         assert!((c.alpha() - 0.5).abs() < 1e-4);
         assert_eq!(c.steps_due(TICK_SECS * 0.6, normal), 1);
-        assert_eq!(c.steps_due(TICK_SECS * 2.0, GameSpeed { paused: false, times: 4 }), 8, "two tick times, 4 ticks each");
+        assert_eq!(
+            c.steps_due(
+                TICK_SECS * 2.0,
+                GameSpeed {
+                    paused: false,
+                    times: 4
+                }
+            ),
+            8,
+            "two tick times, 4 ticks each"
+        );
         assert_eq!(c.ran, 8);
     }
 
@@ -1427,22 +2194,48 @@ mod tests {
         let mut c = SimClock::default();
         c.steps_due(TICK_SECS * 0.3, GameSpeed::default());
         let (alpha, drawn) = (c.alpha(), c.now(Tick::ZERO));
-        assert_eq!(c.steps_due(5.0, GameSpeed { paused: true, times: 1 }), 0);
+        assert_eq!(
+            c.steps_due(
+                5.0,
+                GameSpeed {
+                    paused: true,
+                    times: 1
+                }
+            ),
+            0
+        );
         assert_eq!((c.alpha(), c.now(Tick::ZERO), c.ran), (alpha, drawn, 0));
         assert_eq!(c.steps_due(5.0, GameSpeed::default()), MAX_CATCH_UP);
-        assert_eq!(c.steps_due(TICK_SECS * 0.5, GameSpeed::default()), 0, "the backlog is gone");
+        assert_eq!(
+            c.steps_due(TICK_SECS * 0.5, GameSpeed::default()),
+            0,
+            "the backlog is gone"
+        );
     }
 
     #[test]
     fn another_tribes_invisible_people_are_unseen_the_players_own_are_seen() {
         use game_core::unit::{Unit, UnitKind};
         let map = game_core::map::GameMap::sandbox_buildings();
-        let mut enemy = Unit::new(game_core::id::Id::from_raw(1), TribeId::Red, UnitKind::Brave, (0, 0));
-        let mut own = Unit::new(game_core::id::Id::from_raw(2), PLAYER, UnitKind::Brave, (0, 0));
+        let mut enemy = Unit::new(
+            game_core::id::Id::from_raw(1),
+            TribeId::Red,
+            UnitKind::Brave,
+            (0, 0),
+        );
+        let mut own = Unit::new(
+            game_core::id::Id::from_raw(2),
+            PLAYER,
+            UnitKind::Brave,
+            (0, 0),
+        );
         assert!(!unseen(&map, &enemy));
         enemy.statuses.invisible = game_core::status::Timed::steps(3);
         own.statuses.invisible = game_core::status::Timed::steps(3);
-        assert!(unseen(&map, &enemy) && !shadow::casts_shadow(&enemy), "not drawn, no shadow, never hovered");
+        assert!(
+            unseen(&map, &enemy) && !shadow::casts_shadow(&enemy),
+            "not drawn, no shadow, never hovered"
+        );
         assert!(!unseen(&map, &own), "the player's own: drawn translucent");
     }
 
@@ -1450,25 +2243,64 @@ mod tests {
     fn units_inside_hide_unless_walking_through_the_door() {
         use game_core::unit::{Action, Inside, Unit, UnitKind};
         let map = game_core::map::GameMap::sandbox_buildings();
-        let built = map.buildings.iter().find(|b| b.stage() == game_core::building::Stage::Built).unwrap();
-        let open = map.buildings.iter().find(|b| matches!(b.stage(), game_core::building::Stage::UnderConstruction { .. })).unwrap();
-        let mut u = Unit::new(game_core::id::Id::from_raw(1), TribeId::Blue, UnitKind::Brave, (0, 0));
+        let built = map
+            .buildings
+            .iter()
+            .find(|b| b.stage() == game_core::building::Stage::Built)
+            .unwrap();
+        let open = map
+            .buildings
+            .iter()
+            .find(|b| {
+                matches!(
+                    b.stage(),
+                    game_core::building::Stage::UnderConstruction { .. }
+                )
+            })
+            .unwrap();
+        let mut u = Unit::new(
+            game_core::id::Id::from_raw(1),
+            TribeId::Blue,
+            UnitKind::Brave,
+            (0, 0),
+        );
         assert!(!hidden_inside(&map, &u));
-        u.inside = Some(Inside { building: built.id, door: (0, 0) });
+        u.inside = Some(Inside {
+            building: built.id,
+            door: (0, 0),
+        });
         assert!(hidden_inside(&map, &u));
         u.action = Action::Entering { to: (1, 1) };
         assert!(!hidden_inside(&map, &u));
-        (u.action, u.inside) = (Action::Hammering, Some(Inside { building: open.id, door: (0, 0) }));
+        (u.action, u.inside) = (
+            Action::Hammering,
+            Some(Inside {
+                building: open.id,
+                door: (0, 0),
+            }),
+        );
         assert!(!hidden_inside(&map, &u), "seen through the open frame");
     }
 
     #[test]
     fn drawn_at_the_unit_lift_like_the_terrain() {
         assert_eq!(drawn_lift(None, None, 100, 0.5, 0.01), 0.0, "on the ground");
-        assert_eq!(drawn_lift(Some(400), Some(400), 100, 0.5, 0.01), 3.0, "as high as ground 300 above");
-        assert_eq!(drawn_lift(None, Some(300), 100, 0.5, 0.01), 1.0, "half way up from the ground");
+        assert_eq!(
+            drawn_lift(Some(400), Some(400), 100, 0.5, 0.01),
+            3.0,
+            "as high as ground 300 above"
+        );
+        assert_eq!(
+            drawn_lift(None, Some(300), 100, 0.5, 0.01),
+            1.0,
+            "half way up from the ground"
+        );
         assert_eq!(drawn_lift(Some(300), Some(500), 100, 0.25, 0.01), 2.5);
-        assert_eq!(drawn_lift(Some(150), Some(90), 100, 1.0, 0.01), 0.0, "never under the ground");
+        assert_eq!(
+            drawn_lift(Some(150), Some(90), 100, 1.0, 0.01),
+            0.0,
+            "never under the ground"
+        );
     }
 
     #[test]
@@ -1477,12 +2309,22 @@ mod tests {
         let (offset, scale) = toward_eye(feet, eye, 0.6);
         assert!((offset.length() - 0.6).abs() < 1e-5);
         let dir = (eye - feet).normalize();
-        assert!(offset.normalize().distance(dir) < 1e-5, "along the line of sight: the feet stay in place on screen");
+        assert!(
+            offset.normalize().distance(dir) < 1e-5,
+            "along the line of sight: the feet stay in place on screen"
+        );
         let head = feet + Vec3::Y * 0.4;
         let pulled_head = feet + offset + Vec3::Y * 0.4 * scale;
         let (a, b) = ((head - eye).normalize(), (pulled_head - eye).normalize());
-        assert!(a.distance(b) < 1e-5, "the head too: same picture, just closer");
-        assert_eq!(toward_eye(feet, feet + Vec3::Y, 0.6), (Vec3::ZERO, 1.0), "camera right on top: left alone");
+        assert!(
+            a.distance(b) < 1e-5,
+            "the head too: same picture, just closer"
+        );
+        assert_eq!(
+            toward_eye(feet, feet + Vec3::Y, 0.6),
+            (Vec3::ZERO, 1.0),
+            "camera right on top: left alone"
+        );
     }
 
     #[test]
@@ -1491,7 +2333,11 @@ mod tests {
         assert!(p.x.abs() < 1e-4 || (p.x - 128.0).abs() < 1e-4, "{p:?}");
         assert_eq!(p.y, 1.0);
         assert_eq!(glide((0, 0), (512, 1024), 1.0), Vec2::new(1.0, 2.0));
-        assert_eq!(glide((0, 0), (20 * 512, 0), 0.1), Vec2::new(20.0, 0.0), "teleported: no slide across the map");
+        assert_eq!(
+            glide((0, 0), (20 * 512, 0), 0.1),
+            Vec2::new(20.0, 0.0),
+            "teleported: no slide across the map"
+        );
     }
 
     #[test]
@@ -1510,8 +2356,15 @@ mod tests {
     #[test]
     fn quad_hangs_from_the_feet() {
         let m = sprite_quad(Vec2::new(30.0, 40.0), Vec2::new(15.0, 38.0));
-        let pos = m.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+        let pos = m
+            .attribute(Mesh::ATTRIBUTE_POSITION)
+            .unwrap()
+            .as_float3()
+            .unwrap();
         assert_eq!(pos[0], [-15.0 * PIXEL, 38.0 * PIXEL, 0.0]);
-        assert!((pos[2][1] + 2.0 * PIXEL).abs() < 1e-6, "2 px under the feet");
+        assert!(
+            (pos[2][1] + 2.0 * PIXEL).abs() < 1e-6,
+            "2 px under the feet"
+        );
     }
 }

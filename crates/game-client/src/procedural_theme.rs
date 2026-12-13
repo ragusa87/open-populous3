@@ -2,7 +2,10 @@
 //! (palette + bigfade + disp + water noise), so the texture bake is identical with or
 //! without the original game data.
 
-use pop3_format::theme::{Theme, BIGFADE_LAND_ROW, BIGFADE_ROWS, BIGFADE_WIDTH, CLIFF_ROWS, CLIFF_WIDTH, DISP_SIZE, FADE_ROWS, FADE_WIDTH};
+use pop3_format::theme::{
+    BIGFADE_LAND_ROW, BIGFADE_ROWS, BIGFADE_WIDTH, CLIFF_ROWS, CLIFF_WIDTH, DISP_SIZE, FADE_ROWS,
+    FADE_WIDTH, Theme,
+};
 
 /// Palette = 8 colour bands x 32 brightness levels.
 const LEVELS: usize = 32;
@@ -39,8 +42,18 @@ const HIGH_GROUND: [[u8; 3]; 4] = [
 ];
 
 fn band_colours(seed: u32) -> [[u8; 3]; 8] {
-    let high = HIGH_GROUND[(hash01(0xC0FFEE, 0, seed) * HIGH_GROUND.len() as f32) as usize % HIGH_GROUND.len()];
-    [[18, 52, 88], [36, 92, 118], [206, 186, 128], [138, 160, 72], [84, 128, 52], [60, 92, 40], [118, 104, 88], high]
+    let high = HIGH_GROUND
+        [(hash01(0xC0FFEE, 0, seed) * HIGH_GROUND.len() as f32) as usize % HIGH_GROUND.len()];
+    [
+        [18, 52, 88],
+        [36, 92, 118],
+        [206, 186, 128],
+        [138, 160, 72],
+        [84, 128, 52],
+        [60, 92, 40],
+        [118, 104, 88],
+        high,
+    ]
 }
 
 /// The open sea's two ends: what `ground.wesl`'s `water_colour` blends between, by how much a ripple faces its
@@ -54,7 +67,9 @@ const SEA_TROUGH: [u8; 3] = [4, 12, 30];
 /// Band 0's shade at `level`, linear from `SEA_CREST` to `SEA_TROUGH`.
 fn sea_ramp(level: usize) -> [u8; 3] {
     let t = level as f32 / (LEVELS - 1) as f32;
-    [0, 1, 2].map(|i| (SEA_CREST[i] as f32 + (SEA_TROUGH[i] as f32 - SEA_CREST[i] as f32) * t).round() as u8)
+    [0, 1, 2].map(|i| {
+        (SEA_CREST[i] as f32 + (SEA_TROUGH[i] as f32 - SEA_CREST[i] as f32) * t).round() as u8
+    })
 }
 
 pub fn generate(seed: u32) -> Theme {
@@ -79,7 +94,14 @@ pub fn generate(seed: u32) -> Theme {
             bigfade.push((band * LEVELS + col * LEVELS / BIGFADE_WIDTH) as u8);
         }
     }
-    Theme { palette, bigfade, disp: crater_disp(seed, DISP_AMPLITUDE), water: water_noise(seed ^ 0x5EA), cliff: synthetic_cliff(), fade: identity_fade() }
+    Theme {
+        palette,
+        bigfade,
+        disp: crater_disp(seed, DISP_AMPLITUDE),
+        water: water_noise(seed ^ 0x5EA),
+        cliff: synthetic_cliff(),
+        fade: identity_fade(),
+    }
 }
 
 /// Our own shape, not traced data (terrain-textures.md "cliff": row 0 identity, higher rows shift toward
@@ -100,14 +122,23 @@ fn synthetic_cliff() -> Vec<u8> {
 
 /// Identity: nothing reads `fade` yet (terrain-textures.md "fade", docs/todo/terrain.md "Terrain").
 fn identity_fade() -> Vec<u8> {
-    (0..FADE_ROWS * FADE_WIDTH).map(|i| (i % FADE_WIDTH) as u8).collect()
+    (0..FADE_ROWS * FADE_WIDTH)
+        .map(|i| (i % FADE_WIDTH) as u8)
+        .collect()
 }
 
 /// Band for a (jittered) row; water and land never bleed into each other.
 fn band_for(jittered: i32, row: usize) -> usize {
     let is_land = row >= BIGFADE_LAND_ROW;
-    let r = if is_land { jittered.max(BIGFADE_LAND_ROW as i32) } else { jittered.min(BIGFADE_LAND_ROW as i32 - 1) };
-    BAND_STARTS.iter().rposition(|&start| r >= start as i32).unwrap_or(0)
+    let r = if is_land {
+        jittered.max(BIGFADE_LAND_ROW as i32)
+    } else {
+        jittered.min(BIGFADE_LAND_ROW as i32 - 1)
+    };
+    BAND_STARTS
+        .iter()
+        .rposition(|&start| r >= start as i32)
+        .unwrap_or(0)
 }
 
 /// How far `disp`'s own noise swings from a *signed* zero, as a fraction of the full signed range (docs/todo/terrain.md
@@ -133,17 +164,28 @@ const DISP_AMPLITUDE: f32 = 0.35;
 fn water_noise(seed: u32) -> Vec<u8> {
     let field: Vec<f32> = (0..DISP_SIZE * DISP_SIZE)
         .map(|i| {
-            let (u, v) = ((i % DISP_SIZE) as f32 / DISP_SIZE as f32, (i / DISP_SIZE) as f32 / DISP_SIZE as f32);
-            let (wu, wv) = (fractal(u, v, 4, 3, seed ^ 0x3A11), fractal(u, v, 4, 3, seed ^ 0x7C05));
+            let (u, v) = (
+                (i % DISP_SIZE) as f32 / DISP_SIZE as f32,
+                (i / DISP_SIZE) as f32 / DISP_SIZE as f32,
+            );
+            let (wu, wv) = (
+                fractal(u, v, 4, 3, seed ^ 0x3A11),
+                fractal(u, v, 4, 3, seed ^ 0x7C05),
+            );
             let (u, v) = (u + WATER_WARP * wu, v + WATER_WARP * wv);
             let swell = fractal(u, v, 4, 5, seed);
             let ridges = 1.0 - 2.0 * fractal(u, v, 8, 3, seed ^ 0x51D6).abs();
             swell * (1.0 - WATER_RIDGES) + ridges * WATER_RIDGES * 0.5
         })
         .collect();
-    let (lo, hi) = field.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+    let (lo, hi) = field
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)));
     let (first, last) = (*WATER_RANGE.start() as f32, *WATER_RANGE.end() as f32);
-    field.iter().map(|&v| (first + (v - lo) / (hi - lo).max(1e-6) * (last - first)).round() as u8).collect()
+    field
+        .iter()
+        .map(|&v| (first + (v - lo) / (hi - lo).max(1e-6) * (last - first)).round() as u8)
+        .collect()
 }
 
 /// The original sea texture's value range (terrain-textures.md: `watdisp.dat`, unsigned 6..248).
@@ -171,7 +213,10 @@ fn fractal(u: f32, v: f32, period: u32, octaves: u32, seed: u32) -> f32 {
 fn gradient_noise(x: f32, y: f32, period: u32, seed: u32) -> f32 {
     let (fx, fy) = (x.floor(), y.floor());
     let (tx, ty) = (x - fx, y - fy);
-    let (cx, cy) = ((fx as i64).rem_euclid(period as i64) as u32, (fy as i64).rem_euclid(period as i64) as u32);
+    let (cx, cy) = (
+        (fx as i64).rem_euclid(period as i64) as u32,
+        (fy as i64).rem_euclid(period as i64) as u32,
+    );
     let corner = |dx: u32, dy: u32| {
         let a = hash01((cx + dx) % period, (cy + dy) % period, seed) * std::f32::consts::TAU;
         a.cos() * (tx - dx as f32) + a.sin() * (ty - dy as f32)
@@ -191,7 +236,10 @@ fn gradient_noise(x: f32, y: f32, period: u32, seed: u32) -> f32 {
 /// value moves a row down, and on flat land by the shore that reaches the water rows (`DISP_AMPLITUDE`): so the
 /// bowls are read as positive, up to the full range, and only the rims go negative, never past `-amplitude`.
 fn crater_disp(seed: u32, amplitude: f32) -> Vec<u8> {
-    crater_field(seed).iter().map(|&v| ((-v).max(-amplitude) * 127.0) as i32 as u8).collect()
+    crater_field(seed)
+        .iter()
+        .map(|&v| ((-v).max(-amplitude) * 127.0) as i32 as u8)
+        .collect()
 }
 
 /// How many craters of each size, their radius range (texels) and how deep for their size.
@@ -202,7 +250,9 @@ const GRAIN: f32 = 0.12;
 /// The cratered height field, `DISP_SIZE` square, wrapping: 0 the plain, the deepest bowl -1, rims above 0.
 fn crater_field(seed: u32) -> Vec<f32> {
     let n = DISP_SIZE as i32;
-    let mut h: Vec<f32> = (0..DISP_SIZE * DISP_SIZE).map(|i| GRAIN * (value_noise(i % DISP_SIZE, i / DISP_SIZE, 4, seed ^ 0x6A1) - 0.5)).collect();
+    let mut h: Vec<f32> = (0..DISP_SIZE * DISP_SIZE)
+        .map(|i| GRAIN * (value_noise(i % DISP_SIZE, i / DISP_SIZE, 4, seed ^ 0x6A1) - 0.5))
+        .collect();
     let mut k = 0u32;
     for (count, small, large) in CRATERS {
         for _ in 0..count {
@@ -215,7 +265,8 @@ fn crater_field(seed: u32) -> Vec<f32> {
             for dz in -reach..=reach {
                 for dx in -reach..=reach {
                     let (x, z) = (cx as i32 + dx, cz as i32 + dz);
-                    let d = ((x as f32 + 0.5 - cx).powi(2) + (z as f32 + 0.5 - cz).powi(2)).sqrt() / r;
+                    let d =
+                        ((x as f32 + 0.5 - cx).powi(2) + (z as f32 + 0.5 - cz).powi(2)).sqrt() / r;
                     let bowl = if d < 1.0 { -(1.0 - d * d) } else { 0.0 };
                     let rim = 0.45 * (-((d - 1.0) / 0.3).powi(2)).exp();
                     let i = (z.rem_euclid(n) * n + x.rem_euclid(n)) as usize;
@@ -231,7 +282,10 @@ fn crater_field(seed: u32) -> Vec<f32> {
 fn value_noise(x: usize, y: usize, period: usize, seed: u32) -> f32 {
     let cells = (DISP_SIZE / period) as u32;
     let (cx, cy) = ((x / period) as u32, (y / period) as u32);
-    let (fx, fy) = ((x % period) as f32 / period as f32, (y % period) as f32 / period as f32);
+    let (fx, fy) = (
+        (x % period) as f32 / period as f32,
+        (y % period) as f32 / period as f32,
+    );
     let corner = |dx: u32, dy: u32| hash01((cx + dx) % cells, (cy + dy) % cells, seed);
     let smooth = |t: f32| t * t * (3.0 - 2.0 * t);
     let (sx, sy) = (smooth(fx), smooth(fy));
@@ -241,7 +295,8 @@ fn value_noise(x: usize, y: usize, period: usize, seed: u32) -> f32 {
 }
 
 fn hash01(x: u32, y: u32, seed: u32) -> f32 {
-    let mut v = x.wrapping_mul(0x9E37_79B1) ^ y.wrapping_mul(0x85EB_CA77) ^ seed.wrapping_mul(0xC2B2_AE3D);
+    let mut v =
+        x.wrapping_mul(0x9E37_79B1) ^ y.wrapping_mul(0x85EB_CA77) ^ seed.wrapping_mul(0xC2B2_AE3D);
     v ^= v >> 15;
     v = v.wrapping_mul(0x2C1B_3C6D);
     v ^= v >> 13;
@@ -275,8 +330,12 @@ mod tests {
         // Not every seed should land on the one pure-white `HIGH_GROUND` entry (terrain-textures.md "Themes
         // seen": only one sampled theme clearly does this in the real game) - a handful of seeds should land on
         // every other entry too.
-        let distinct: std::collections::HashSet<_> = (0..40).map(|seed| band_colours(seed)[7]).collect();
-        assert!(distinct.len() > 1, "varies across seeds instead of being hardcoded");
+        let distinct: std::collections::HashSet<_> =
+            (0..40).map(|seed| band_colours(seed)[7]).collect();
+        assert!(
+            distinct.len() > 1,
+            "varies across seeds instead of being hardcoded"
+        );
     }
 
     #[test]
@@ -298,7 +357,10 @@ mod tests {
         // uncalibrated boundaries pushed it into (docs/todo/terrain.md "Terrain").
         let row = 300 + 150; // altitude_cell's own formula, blend != 0
         let band = band_for(row as i32, row);
-        assert_eq!(band, 4, "row {row} should fall in the \"grass\" band (index 4), not dark grass/rock");
+        assert_eq!(
+            band, 4,
+            "row {row} should fall in the \"grass\" band (index 4), not dark grass/rock"
+        );
     }
 
     #[test]
@@ -309,7 +371,10 @@ mod tests {
         // scattered pixels) must not land on a row that reads as deep/shallow water - band index 0 or 1.
         let row = 139 - 35; // altitude 139, a realistic jitter undershoot observed in practice
         let band = band_for(row as i32, row);
-        assert!(band >= 2, "row {row} (band {band}) should read as sand or better, not water");
+        assert!(
+            band >= 2,
+            "row {row} (band {band}) should read as sand or better, not water"
+        );
     }
 
     #[test]
@@ -327,9 +392,15 @@ mod tests {
         // The deepest bowl: somewhere round it, a rim higher than the surface's mean.
         let low = (0..f.len()).min_by(|&a, &b| f[a].total_cmp(&f[b])).unwrap() as i32;
         let (lx, lz) = (low % n, low / n);
-        let ring = (-60..=60).flat_map(|dz| (-60..=60).map(move |dx| (dx, dz))).filter(|&(dx, dz)| dx * dx + dz * dz > 25);
+        let ring = (-60..=60)
+            .flat_map(|dz| (-60..=60).map(move |dx| (dx, dz)))
+            .filter(|&(dx, dz)| dx * dx + dz * dz > 25);
         assert_eq!(f[low as usize], -1.0, "the deepest bowl");
-        assert!(ring.map(|(dx, dz)| f[((lz + dz).rem_euclid(n) * n + (lx + dx).rem_euclid(n)) as usize]).fold(f32::MIN, f32::max) > 0.1, "its raised rim");
+        assert!(
+            ring.map(|(dx, dz)| f[((lz + dz).rem_euclid(n) * n + (lx + dx).rem_euclid(n)) as usize])
+                .fold(f32::MIN, f32::max) > 0.1,
+            "its raised rim"
+        );
         assert!(f.iter().all(|v| (-1.0..=1.0).contains(v)));
     }
 
@@ -355,15 +426,28 @@ mod tests {
     fn roughness(w: &[u8], dx: usize, dy: usize) -> f32 {
         let n = DISP_SIZE;
         let at = |x: usize, y: usize| w[(y % n) * n + x % n] as f32;
-        (0..n * n).map(|i| (at(i % n, i / n) - at(i % n + dx, i / n + dy)).abs()).sum::<f32>() / (n * n) as f32
+        (0..n * n)
+            .map(|i| (at(i % n, i / n) - at(i % n + dx, i / n + dy)).abs())
+            .sum::<f32>()
+            / (n * n) as f32
     }
 
     #[test]
     fn the_sea_texture_tiles_seamlessly() {
         let w = sea(4);
         let n = DISP_SIZE;
-        let across = |x0: usize, x1: usize| (0..n).map(|y| (w[y * n + x0] as f32 - w[y * n + x1] as f32).abs()).sum::<f32>() / n as f32;
-        let down = |y0: usize, y1: usize| (0..n).map(|x| (w[y0 * n + x] as f32 - w[y1 * n + x] as f32).abs()).sum::<f32>() / n as f32;
+        let across = |x0: usize, x1: usize| {
+            (0..n)
+                .map(|y| (w[y * n + x0] as f32 - w[y * n + x1] as f32).abs())
+                .sum::<f32>()
+                / n as f32
+        };
+        let down = |y0: usize, y1: usize| {
+            (0..n)
+                .map(|x| (w[y0 * n + x] as f32 - w[y1 * n + x] as f32).abs())
+                .sum::<f32>()
+                / n as f32
+        };
         let typical = roughness(&w, 1, 0).max(roughness(&w, 0, 1));
         assert!(across(n - 1, 0) < typical * 2.0, "no seam left to right");
         assert!(down(n - 1, 0) < typical * 2.0, "no seam top to bottom");
@@ -372,9 +456,19 @@ mod tests {
     #[test]
     fn the_sea_texture_has_no_direction() {
         let w = sea(4);
-        let (h, v, d1, d2) = (roughness(&w, 3, 0), roughness(&w, 0, 3), roughness(&w, 2, 2), roughness(&w, 2, 254));
-        let (lo, hi) = [h, v, d1, d2].iter().fold((f32::MAX, f32::MIN), |(lo, hi), &r| (lo.min(r), hi.max(r)));
-        assert!(hi / lo < 1.25, "about as rough every way: {h} {v} {d1} {d2}");
+        let (h, v, d1, d2) = (
+            roughness(&w, 3, 0),
+            roughness(&w, 0, 3),
+            roughness(&w, 2, 2),
+            roughness(&w, 2, 254),
+        );
+        let (lo, hi) = [h, v, d1, d2]
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(lo, hi), &r| (lo.min(r), hi.max(r)));
+        assert!(
+            hi / lo < 1.25,
+            "about as rough every way: {h} {v} {d1} {d2}"
+        );
     }
 
     #[test]
@@ -394,8 +488,14 @@ mod tests {
         let t = generate(1);
         let lum = |c: [u8; 3]| 0.3 * c[0] as f32 + 0.59 * c[1] as f32 + 0.11 * c[2] as f32;
         let (crest, trough) = (t.shade(0, 60), t.shade(0, 200));
-        assert!(lum(crest) - lum(trough) > 50.0, "crest {crest:?} trough {trough:?}");
-        assert!(crest[2] > crest[0] && trough[2] > trough[0], "both still blue");
+        assert!(
+            lum(crest) - lum(trough) > 50.0,
+            "crest {crest:?} trough {trough:?}"
+        );
+        assert!(
+            crest[2] > crest[0] && trough[2] > trough[0],
+            "both still blue"
+        );
     }
 
     #[test]

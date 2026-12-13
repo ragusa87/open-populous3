@@ -36,7 +36,13 @@ pub fn plants_from_level(level: &Level) -> Vec<Plant> {
         .things
         .iter()
         .filter(|t| t.kind == KIND_SCENERY)
-        .filter_map(|t| PlantKind::from_model(t.model).map(|kind| Plant { kind, x: t.x, z: t.z }))
+        .filter_map(|t| {
+            PlantKind::from_model(t.model).map(|kind| Plant {
+                kind,
+                x: t.x,
+                z: t.z,
+            })
+        })
         .collect()
 }
 

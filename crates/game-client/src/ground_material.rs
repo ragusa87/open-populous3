@@ -10,15 +10,20 @@ use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerD
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat};
 use bevy::shader::ShaderRef;
-use pop3_format::theme::{BIGFADE_ROWS, BIGFADE_WIDTH, CLIFF_ROWS, CLIFF_WIDTH, DISP_SIZE};
 use pop3_format::Theme;
+use pop3_format::theme::{BIGFADE_ROWS, BIGFADE_WIDTH, CLIFF_ROWS, CLIFF_WIDTH, DISP_SIZE};
 
 /// x: map size (cells), y: grid overlay on/off (0/1), z: `PX_PER_CELL` (the shader's own `px`/`py` integer pixel
 /// coordinates per cell, `disp`/`water`'s lookup granularity) — a uniform, not a WGSL constant, so this one Rust
 /// constant is the only place it's spelled out. w: the sea's own scroll phase, `set_turn`'s own field - starts at
 /// 0 here, `world.rs::animate_water` drives it every frame after.
 pub fn params(size: usize, grid: bool) -> Vec4 {
-    Vec4::new(size as f32, if grid { 1.0 } else { 0.0 }, crate::terrain_texture::PX_PER_CELL as f32, 0.0)
+    Vec4::new(
+        size as f32,
+        if grid { 1.0 } else { 0.0 },
+        crate::terrain_texture::PX_PER_CELL as f32,
+        0.0,
+    )
 }
 
 /// `ground.wesl`'s own `WATER_FREQUENCY` and `WATER_OPENNESS_RADIUS`: the ripple's texels per cell pixel, and how
@@ -29,12 +34,23 @@ const WATER_OPENNESS_RADIUS: i32 = 3;
 /// How far over the ground the sea is drawn at its corner `(x, z)` at `turn`, height units: `ground.wesl`'s
 /// `vertex` (rev/terrain.md "Water rendering (watdisp.dat)": two counter-scrolling `water` reads, summed, / 8)
 /// times its open-water factor, 0 within a cell of land (`walkable`) rising to 1 at `WATER_OPENNESS_RADIUS`.
-pub fn water_lift_at_corner(water: &[u8], turn: u32, (x, z): (i32, i32), walkable: &impl Fn(i32, i32) -> bool) -> f32 {
+pub fn water_lift_at_corner(
+    water: &[u8],
+    turn: u32,
+    (x, z): (i32, i32),
+    walkable: &impl Fn(i32, i32) -> bool,
+) -> f32 {
     if water.len() < DISP_SIZE * DISP_SIZE {
         return 0.0;
     }
-    let (shift, step, n) = ((turn % 256) as i32, crate::terrain_texture::PX_PER_CELL as i32 * WATER_FREQUENCY, DISP_SIZE as i32);
-    let texel = |d: i32| water[((z * step + d).rem_euclid(n) * n + (x * step + d).rem_euclid(n)) as usize] as f32;
+    let (shift, step, n) = (
+        (turn % 256) as i32,
+        crate::terrain_texture::PX_PER_CELL as i32 * WATER_FREQUENCY,
+        DISP_SIZE as i32,
+    );
+    let texel = |d: i32| {
+        water[((z * step + d).rem_euclid(n) * n + (x * step + d).rem_euclid(n)) as usize] as f32
+    };
     let r = WATER_OPENNESS_RADIUS;
     let mut d2 = ((r + 1) * (r + 1)) as f32;
     for dz in -r..=r {
@@ -53,7 +69,9 @@ pub fn water_lift_at_corner(water: &[u8], turn: u32, (x, z): (i32, i32), walkabl
 /// `water_lift_at_corner`, blended across the cell.
 pub fn water_lift(water: &[u8], turn: u32, at: Vec2, walkable: &impl Fn(i32, i32) -> bool) -> f32 {
     let (c, f) = (at.floor(), at - at.floor());
-    let corner = |dx: i32, dz: i32| water_lift_at_corner(water, turn, (c.x as i32 + dx, c.y as i32 + dz), walkable);
+    let corner = |dx: i32, dz: i32| {
+        water_lift_at_corner(water, turn, (c.x as i32 + dx, c.y as i32 + dz), walkable)
+    };
     let near = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * f.x;
     let far = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * f.x;
     near + (far - near) * f.y
@@ -61,10 +79,22 @@ pub fn water_lift(water: &[u8], turn: u32, at: Vec2, walkable: &impl Fn(i32, i32
 
 /// `water_lift` against the live terrain material (its `water` texture and scroll turn) and `map`'s coast, height
 /// units; 0 before the material is filled.
-pub fn drawn_water_lift(mats: &Assets<GroundMaterial>, images: &Assets<Image>, material: &Handle<GroundMaterial>, map: &game_core::terrain::Heightmap, at: Vec2) -> f32 {
-    let Some(m) = mats.get(material) else { return 0.0 };
-    let Some(water) = images.get(&m.water).and_then(|i| i.data.as_deref()) else { return 0.0 };
-    water_lift(water, m.params.w as u32, at, &|x, z| !crate::terrain_texture::looks_like_sea(map, (x, z)))
+pub fn drawn_water_lift(
+    mats: &Assets<GroundMaterial>,
+    images: &Assets<Image>,
+    material: &Handle<GroundMaterial>,
+    map: &game_core::terrain::Heightmap,
+    at: Vec2,
+) -> f32 {
+    let Some(m) = mats.get(material) else {
+        return 0.0;
+    };
+    let Some(water) = images.get(&m.water).and_then(|i| i.data.as_deref()) else {
+        return 0.0;
+    };
+    water_lift(water, m.params.w as u32, at, &|x, z| {
+        !crate::terrain_texture::looks_like_sea(map, (x, z))
+    })
 }
 
 /// `params.w` (rev/terrain.md "Water rendering (watdisp.dat)", confirmed by peterderivaz/populous, README
@@ -175,7 +205,11 @@ fn lut_sampler() -> ImageSampler {
 
 fn image(size: (u32, u32), format: TextureFormat, data: Vec<u8>, sampler: ImageSampler) -> Image {
     let mut image = Image::new(
-        Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+        Extent3d {
+            width: size.0,
+            height: size.1,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         data,
         format,
@@ -188,37 +222,75 @@ fn image(size: (u32, u32), format: TextureFormat, data: Vec<u8>, sampler: ImageS
 /// `altitude` packed as half-float bytes (R16Float: filterable on every backend without extra device features,
 /// unlike R32Float — see docs/plans/terrain-fragment-shader.md "Open questions" in git history).
 fn altitude_bytes(altitude: &[f32]) -> Vec<u8> {
-    altitude.iter().flat_map(|&v| half::f16::from_f32(v).to_le_bytes()).collect()
+    altitude
+        .iter()
+        .flat_map(|&v| half::f16::from_f32(v).to_le_bytes())
+        .collect()
 }
 
 fn channels_image(cells: &GroundCells) -> Image {
     let side = cells.side as u32;
-    image((side, side), TextureFormat::Rgba8Unorm, cells.channels.clone(), filterable_sampler())
+    image(
+        (side, side),
+        TextureFormat::Rgba8Unorm,
+        cells.channels.clone(),
+        filterable_sampler(),
+    )
 }
 
 fn altitude_image(cells: &GroundCells) -> Image {
     let side = cells.side as u32;
-    image((side, side), TextureFormat::R16Float, altitude_bytes(&cells.altitude), filterable_sampler())
+    image(
+        (side, side),
+        TextureFormat::R16Float,
+        altitude_bytes(&cells.altitude),
+        filterable_sampler(),
+    )
 }
 
 fn palette_image(theme: &Theme) -> Image {
-    image((256, 1), TextureFormat::Rgba8UnormSrgb, crate::terrain_texture::palette_rgba(theme), lut_sampler())
+    image(
+        (256, 1),
+        TextureFormat::Rgba8UnormSrgb,
+        crate::terrain_texture::palette_rgba(theme),
+        lut_sampler(),
+    )
 }
 
 fn bigfade_image(theme: &Theme) -> Image {
-    image((BIGFADE_WIDTH as u32, BIGFADE_ROWS as u32), TextureFormat::R8Uint, theme.bigfade.clone(), lut_sampler())
+    image(
+        (BIGFADE_WIDTH as u32, BIGFADE_ROWS as u32),
+        TextureFormat::R8Uint,
+        theme.bigfade.clone(),
+        lut_sampler(),
+    )
 }
 
 fn cliff_image(theme: &Theme) -> Image {
-    image((CLIFF_WIDTH as u32, CLIFF_ROWS as u32), TextureFormat::R8Uint, theme.cliff.clone(), lut_sampler())
+    image(
+        (CLIFF_WIDTH as u32, CLIFF_ROWS as u32),
+        TextureFormat::R8Uint,
+        theme.cliff.clone(),
+        lut_sampler(),
+    )
 }
 
 fn disp_image(theme: &Theme) -> Image {
-    image((DISP_SIZE as u32, DISP_SIZE as u32), TextureFormat::R8Snorm, theme.disp.clone(), filterable_sampler())
+    image(
+        (DISP_SIZE as u32, DISP_SIZE as u32),
+        TextureFormat::R8Snorm,
+        theme.disp.clone(),
+        filterable_sampler(),
+    )
 }
 
 fn water_image(theme: &Theme) -> Image {
-    image((DISP_SIZE as u32, DISP_SIZE as u32), TextureFormat::R8Unorm, theme.water.clone(), filterable_sampler())
+    image(
+        (DISP_SIZE as u32, DISP_SIZE as u32),
+        TextureFormat::R8Unorm,
+        theme.water.clone(),
+        filterable_sampler(),
+    )
 }
 
 /// A material whose texture handles are all valid (1x1 stand-ins) so it can be attached to the terrain mesh
@@ -227,32 +299,79 @@ fn water_image(theme: &Theme) -> Image {
 pub fn placeholder(images: &mut Assets<Image>) -> GroundMaterial {
     GroundMaterial {
         params: Vec4::ZERO,
-        channels: images.add(image((1, 1), TextureFormat::Rgba8Unorm, vec![0, 0, 0, 255], lut_sampler())),
-        altitude: images.add(image((1, 1), TextureFormat::R16Float, vec![0, 0], filterable_sampler())),
-        palette: images.add(image((1, 1), TextureFormat::Rgba8UnormSrgb, vec![0, 0, 0, 255], lut_sampler())),
+        channels: images.add(image(
+            (1, 1),
+            TextureFormat::Rgba8Unorm,
+            vec![0, 0, 0, 255],
+            lut_sampler(),
+        )),
+        altitude: images.add(image(
+            (1, 1),
+            TextureFormat::R16Float,
+            vec![0, 0],
+            filterable_sampler(),
+        )),
+        palette: images.add(image(
+            (1, 1),
+            TextureFormat::Rgba8UnormSrgb,
+            vec![0, 0, 0, 255],
+            lut_sampler(),
+        )),
         bigfade: images.add(image((1, 1), TextureFormat::R8Uint, vec![0], lut_sampler())),
         cliff: images.add(image((1, 1), TextureFormat::R8Uint, vec![0], lut_sampler())),
-        disp: images.add(image((1, 1), TextureFormat::R8Snorm, vec![0], filterable_sampler())),
-        water: images.add(image((1, 1), TextureFormat::R8Unorm, vec![0], filterable_sampler())),
+        disp: images.add(image(
+            (1, 1),
+            TextureFormat::R8Snorm,
+            vec![0],
+            filterable_sampler(),
+        )),
+        water: images.add(image(
+            (1, 1),
+            TextureFormat::R8Unorm,
+            vec![0],
+            filterable_sampler(),
+        )),
         highlight: Vec4::ZERO,
         water_params: Vec4::new(crate::terrain_mesh::BASE_HEIGHT_SCALE, 0.0, 0.0, 0.0),
-        fog: images.add(fog_image(pop3_format::level::MAP_SIZE as u32, fog_bytes(None, pop3_format::level::MAP_SIZE))),
+        fog: images.add(fog_image(
+            pop3_format::level::MAP_SIZE as u32,
+            fog_bytes(None, pop3_format::level::MAP_SIZE),
+        )),
     }
 }
 
 /// One byte per cell of a `size` x `size` map, row by row: 255 where `explored` (None: no fog, everywhere), 0 elsewhere.
 pub fn fog_bytes(explored: Option<&game_core::fog::Explored>, size: usize) -> Vec<u8> {
-    (0..size * size).map(|i| if explored.is_none_or(|e| e.is_explored(((i % size) as i32, (i / size) as i32))) { 255 } else { 0 }).collect()
+    (0..size * size)
+        .map(|i| {
+            if explored.is_none_or(|e| e.is_explored(((i % size) as i32, (i / size) as i32))) {
+                255
+            } else {
+                0
+            }
+        })
+        .collect()
 }
 
 /// The fog texture of `bytes` (`fog_bytes`), `side` cells across.
 pub fn fog_image(side: u32, bytes: Vec<u8>) -> Image {
-    image((side, side), TextureFormat::R8Unorm, bytes, filterable_sampler())
+    image(
+        (side, side),
+        TextureFormat::R8Unorm,
+        bytes,
+        filterable_sampler(),
+    )
 }
 
 /// Replaces every texture (a new theme or level: `world::rebuild_terrain`'s own "no bake yet" branch) and the
 /// uniform params.
-pub fn fill(material: &mut GroundMaterial, images: &mut Assets<Image>, cells: &GroundCells, theme: &Theme, grid: bool) {
+pub fn fill(
+    material: &mut GroundMaterial,
+    images: &mut Assets<Image>,
+    cells: &GroundCells,
+    theme: &Theme,
+    grid: bool,
+) {
     material.params = params(cells.side, grid);
     material.channels = images.add(channels_image(cells));
     material.altitude = images.add(altitude_image(cells));
@@ -294,17 +413,36 @@ mod tests {
         let step = crate::terrain_texture::PX_PER_CELL * WATER_FREQUENCY as usize;
         water[(10 * step % DISP_SIZE) * DISP_SIZE + 10 * step % DISP_SIZE] = 200;
         let open = |_: i32, _: i32| false;
-        assert_eq!(water_lift_at_corner(&water, 0, (10, 10), &open), 400.0 / 8.0, "both reads on the same texel at turn 0");
-        assert_eq!(water_lift_at_corner(&water, 1, (10, 10), &open), 0.0, "scrolled off it");
+        assert_eq!(
+            water_lift_at_corner(&water, 0, (10, 10), &open),
+            400.0 / 8.0,
+            "both reads on the same texel at turn 0"
+        );
+        assert_eq!(
+            water_lift_at_corner(&water, 1, (10, 10), &open),
+            0.0,
+            "scrolled off it"
+        );
         let coast = |x: i32, _: i32| x >= 12;
-        assert_eq!(water_lift_at_corner(&water, 0, (10, 10), &coast), 0.0, "two cells from land: still flat");
-        assert_eq!(water_lift(&water, 0, Vec2::new(10.5, 10.0), &open), 25.0, "half way to a flat corner");
+        assert_eq!(
+            water_lift_at_corner(&water, 0, (10, 10), &coast),
+            0.0,
+            "two cells from land: still flat"
+        );
+        assert_eq!(
+            water_lift(&water, 0, Vec2::new(10.5, 10.0), &open),
+            25.0,
+            "half way to a flat corner"
+        );
         assert_eq!(water_lift(&[], 0, Vec2::ZERO, &open), 0.0, "no texture yet");
     }
 
     #[test]
     fn params_packs_size_grid_flag_and_px_per_cell() {
-        assert_eq!(params(128, true), Vec4::new(128.0, 1.0, crate::terrain_texture::PX_PER_CELL as f32, 0.0));
+        assert_eq!(
+            params(128, true),
+            Vec4::new(128.0, 1.0, crate::terrain_texture::PX_PER_CELL as f32, 0.0)
+        );
         assert_eq!(params(128, false).y, 0.0);
     }
 
@@ -339,7 +477,10 @@ mod tests {
     fn set_turn_wraps_every_256_and_leaves_the_rest_of_params_alone() {
         let mut material = test_material();
         set_turn(&mut material, 5);
-        assert_eq!(material.params, Vec4::new(128.0, 1.0, crate::terrain_texture::PX_PER_CELL as f32, 5.0));
+        assert_eq!(
+            material.params,
+            Vec4::new(128.0, 1.0, crate::terrain_texture::PX_PER_CELL as f32, 5.0)
+        );
         set_turn(&mut material, 5 + 256);
         assert_eq!(material.params.w, 5.0, "wraps every 256 turns");
     }
@@ -353,7 +494,10 @@ mod tests {
 
     #[test]
     fn highlight_uniform_packs_the_cell_and_an_on_off_flag() {
-        assert_eq!(highlight_uniform(Some((12, 70))), Vec4::new(12.0, 70.0, 1.0, 0.0));
+        assert_eq!(
+            highlight_uniform(Some((12, 70))),
+            Vec4::new(12.0, 70.0, 1.0, 0.0)
+        );
         assert_eq!(highlight_uniform(None), Vec4::ZERO);
     }
 
@@ -361,7 +505,14 @@ mod tests {
     fn altitude_bytes_roundtrip_through_half_precision() {
         let bytes = altitude_bytes(&[0.0, 500.0, 1022.0]);
         assert_eq!(bytes.len(), 6);
-        let back: Vec<f32> = bytes.chunks_exact(2).map(|c| half::f16::from_le_bytes([c[0], c[1]]).to_f32()).collect();
-        assert_eq!(back, vec![0.0, 500.0, 1022.0], "every altitude value is an integer well within f16's exact range");
+        let back: Vec<f32> = bytes
+            .chunks_exact(2)
+            .map(|c| half::f16::from_le_bytes([c[0], c[1]]).to_f32())
+            .collect();
+        assert_eq!(
+            back,
+            vec![0.0, 500.0, 1022.0],
+            "every altitude value is an integer well within f16's exact range"
+        );
     }
 }

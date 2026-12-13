@@ -13,7 +13,7 @@ use crate::units::PLAYER;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::building::Reward;
-use game_core::discovery::{flight, Discovery};
+use game_core::discovery::{Discovery, flight};
 use game_core::spell_book::SpellKind;
 use game_core::time::Tick;
 
@@ -56,7 +56,11 @@ struct Step {
 /// The spell flight frame by frame (`SPELL_FRAMES + 1` steps), from `start` to `middle` to `button`; `px` is one of
 /// the original's pixels in ours.
 fn spell_steps(start: Vec2, middle: Vec2, button: Vec2, px: f32) -> Vec<Step> {
-    let mut s = Step { at: start, scale: SMALL, angle: 0.0 };
+    let mut s = Step {
+        at: start,
+        scale: SMALL,
+        angle: 0.0,
+    };
     let mut steps = vec![s];
     let mut spin = 0.0;
     for _ in 0..SPELL_AIM {
@@ -64,7 +68,11 @@ fn spell_steps(start: Vec2, middle: Vec2, button: Vec2, px: f32) -> Vec<Step> {
     }
     let (dir, d) = ((middle - start).normalize_or_zero(), start.distance(middle));
     for t in 0..SPELL_TO_MIDDLE {
-        let speed = if t < 5 { d * 36.0 / 256.0 } else { (d * 36.0 / 256.0 * (11.0 - t as f32) / 7.0).max(2.0 * px) };
+        let speed = if t < 5 {
+            d * 36.0 / 256.0
+        } else {
+            (d * 36.0 / 256.0 * (11.0 - t as f32) / 7.0).max(2.0 * px)
+        };
         s.at += dir * speed;
         s.scale = SMALL + (LARGE - SMALL) * ((t + 1).min(4) as f32 / 4.0);
         if t < 8 {
@@ -82,7 +90,9 @@ fn spell_steps(start: Vec2, middle: Vec2, button: Vec2, px: f32) -> Vec<Step> {
         steps.push(s);
     }
     let from = s.at;
-    let speeds: Vec<f32> = (1..=SPELL_TO_PANEL).map(|t| (2.0 * SPEED_UP.powi(t as i32)).min(TOP_SPEED)).collect();
+    let speeds: Vec<f32> = (1..=SPELL_TO_PANEL)
+        .map(|t| (2.0 * SPEED_UP.powi(t as i32)).min(TOP_SPEED))
+        .collect();
     let whole: f32 = speeds.iter().sum();
     let mut gone = 0.0;
     for t in 1..=SPELL_TO_PANEL {
@@ -138,7 +148,12 @@ pub struct DiscoveryPlugin;
 
 impl Plugin for DiscoveryPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (start_and_end, fly_spells).chain().after(crate::units::SimStep));
+        app.add_systems(
+            Update,
+            (start_and_end, fly_spells)
+                .chain()
+                .after(crate::units::SimStep),
+        );
     }
 }
 
@@ -164,9 +179,14 @@ impl StartPoints<'_, '_> {
     pub fn of(&self, d: &Discovery) -> Option<Vec2> {
         let (cam, cam_t) = self.camera.single().ok()?;
         let size = cam.logical_viewport_size()?;
-        let at = Vec2::new(d.from.0 as f32, d.from.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32;
-        let over = ground_point(&self.map.0.terrain, self.rig.focus, &self.params.0, at) + Vec3::Y * crate::vault_icon::ICON_CELLS;
-        let seen = cam.world_to_viewport(cam_t, over).ok().filter(|p| p.x >= self.panel.0 && p.x <= size.x && p.y >= 0.0 && p.y <= size.y);
+        let at =
+            Vec2::new(d.from.0 as f32, d.from.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32;
+        let over = ground_point(&self.map.0.terrain, self.rig.focus, &self.params.0, at)
+            + Vec3::Y * crate::vault_icon::ICON_CELLS;
+        let seen = cam
+            .world_to_viewport(cam_t, over)
+            .ok()
+            .filter(|p| p.x >= self.panel.0 && p.x <= size.x && p.y >= 0.0 && p.y <= size.y);
         Some(seen.unwrap_or(Vec2::new(self.panel.0 / 2.0, size.y / 2.0)))
     }
 }
@@ -180,28 +200,53 @@ fn start_and_end(
     mut glyphs: crate::hud::spells::FlyingGlyphs,
     mut sounds: MessageWriter<crate::audio::PlaySound>,
 ) {
-    let mine: Vec<&Discovery> = map.0.discoveries.iter().filter(|d| d.owner == PLAYER && frame_of(d, *now, SPELL_FRAMES).is_some()).collect();
+    let mine: Vec<&Discovery> = map
+        .0
+        .discoveries
+        .iter()
+        .filter(|d| d.owner == PLAYER && frame_of(d, *now, SPELL_FRAMES).is_some())
+        .collect();
     for (e, f) in &flights {
-        if !mine.iter().any(|d| d.granted == f.granted && d.reward == f.reward) {
+        if !mine
+            .iter()
+            .any(|d| d.granted == f.granted && d.reward == f.reward)
+        {
             commands.entity(e).despawn();
         }
     }
     for d in mine {
-        if flights.iter().any(|(_, f)| d.granted == f.granted && d.reward == f.reward) {
+        if flights
+            .iter()
+            .any(|(_, f)| d.granted == f.granted && d.reward == f.reward)
+        {
             continue;
         }
-        let Some(kind) = spell_of(d.reward) else { continue };
+        let Some(kind) = spell_of(d.reward) else {
+            continue;
+        };
         let Some(start) = starts.of(d) else { continue };
-        let Some((image, color)) = glyphs.glyph(kind) else { continue };
+        let Some((image, color)) = glyphs.glyph(kind) else {
+            continue;
+        };
         commands.spawn((
-            Flight { granted: d.granted, reward: d.reward, start },
+            Flight {
+                granted: d.granted,
+                reward: d.reward,
+                start,
+            },
             ImageNode::new(image).with_color(color),
-            Node { position_type: PositionType::Absolute, height: px(GLYPH_HEIGHT), ..default() },
+            Node {
+                position_type: PositionType::Absolute,
+                height: px(GLYPH_HEIGHT),
+                ..default()
+            },
             UiTransform::IDENTITY,
             GlobalZIndex(50),
             Pickable::IGNORE,
         ));
-        sounds.write(crate::audio::PlaySound::flat(crate::audio::SoundCue::DiscoverySpell));
+        sounds.write(crate::audio::PlaySound::flat(
+            crate::audio::SoundCue::DiscoverySpell,
+        ));
     }
 }
 
@@ -214,20 +259,39 @@ fn fly_spells(
     mut tab: ResMut<ActiveTab>,
     panel: Res<PanelWidth>,
 ) {
-    let Some(size) = camera.single().ok().and_then(|c| c.logical_viewport_size()) else { return };
+    let Some(size) = camera.single().ok().and_then(|c| c.logical_viewport_size()) else {
+        return;
+    };
     let middle = Vec2::new((panel.0 + size.x) / 2.0, size.y / 2.0);
     for (f, mut node, mut transform) in &mut flights {
-        let Some(kind) = spell_of(f.reward) else { continue };
-        let Some(d) = map.0.discoveries.iter().find(|d| d.granted == f.granted && d.reward == f.reward) else { continue };
-        let Some(frame) = frame_of(d, *now, SPELL_FRAMES) else { continue };
+        let Some(kind) = spell_of(f.reward) else {
+            continue;
+        };
+        let Some(d) = map
+            .0
+            .discoveries
+            .iter()
+            .find(|d| d.granted == f.granted && d.reward == f.reward)
+        else {
+            continue;
+        };
+        let Some(frame) = frame_of(d, *now, SPELL_FRAMES) else {
+            continue;
+        };
         if to_the_panel(frame) {
             tab.set_if_neq(ActiveTab(0));
         }
-        let button = tiles.centre(kind).unwrap_or(Vec2::new(panel.0 / 2.0, size.y / 2.0));
+        let button = tiles
+            .centre(kind)
+            .unwrap_or(Vec2::new(panel.0 / 2.0, size.y / 2.0));
         let pose = spell_pose(frame, f.start, middle, button, size.y / ORIGINAL_HEIGHT);
         node.left = px(pose.at.x - GLYPH_HEIGHT / 2.0);
         node.top = px(pose.at.y - GLYPH_HEIGHT / 2.0);
-        *transform = UiTransform { scale: Vec2::splat(pose.scale), rotation: Rot2::radians(pose.turn), ..UiTransform::IDENTITY };
+        *transform = UiTransform {
+            scale: Vec2::splat(pose.scale),
+            rotation: Rot2::radians(pose.turn),
+            ..UiTransform::IDENTITY
+        };
     }
 }
 
@@ -247,7 +311,11 @@ mod tests {
         assert_eq!(pose(0.0).at, START);
         assert_eq!(pose(0.0).scale, 1.0);
         let middle = pose((SPELL_AIM + SPELL_TO_MIDDLE) as f32);
-        assert!(middle.at.distance(MIDDLE) < START.distance(MIDDLE) * 0.15, "about the middle, a slight overshoot: {:?}", middle.at);
+        assert!(
+            middle.at.distance(MIDDLE) < START.distance(MIDDLE) * 0.15,
+            "about the middle, a slight overshoot: {:?}",
+            middle.at
+        );
         assert!((middle.scale - LARGE / SMALL).abs() < 1e-3);
         let end = pose(SPELL_FRAMES as f32);
         assert!(end.at.distance(BUTTON) < 1e-3 && (end.scale - 1.0).abs() < 1e-3);
@@ -256,7 +324,12 @@ mod tests {
 
     #[test]
     fn it_runs_from_its_start_turn_to_its_landing() {
-        let d = Discovery { owner: TribeId::Blue, reward: Reward::Spell(SpellKind::Swarm), from: (0, 0), granted: Tick::ZERO };
+        let d = Discovery {
+            owner: TribeId::Blue,
+            reward: Reward::Spell(SpellKind::Swarm),
+            from: (0, 0),
+            granted: Tick::ZERO,
+        };
         let at = |t: Tick| frame_of(&d, SimNow { tick: t, frac: 0.0 }, SPELL_FRAMES);
         assert_eq!(at(Tick::ZERO), None, "hidden at first");
         assert_eq!(at(d.started()), Some(0.0));

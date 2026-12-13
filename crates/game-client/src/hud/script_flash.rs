@@ -1,10 +1,10 @@
 //! The panel buttons a level's script flashes (`FLASH_BUTTON`, game_core::script_ui): a blinking outline round
 //! each, in both panel looks.
 
-use super::build::{player_builds, tiles, BuildTile, Tile as BuildSlotTile};
-use super::panel::{ShamanPreview, TabButton};
-use super::spells::{player_book, Tile};
+use super::build::{BuildTile, Tile as BuildSlotTile, player_builds, tiles};
 use super::minimap::MinimapWindow;
+use super::panel::{ShamanPreview, TabButton};
+use super::spells::{Tile, player_book};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::map::GameMap;
@@ -61,7 +61,24 @@ fn flash(
     mut commands: Commands,
     map: Res<CurrentMap>,
     time: Res<Time>,
-    buttons: Query<(Entity, Option<&BuildTile>, Option<&Tile>, Option<&TabButton>, Has<ShamanPreview>, Has<MinimapWindow>, Has<Outline>), Or<(With<BuildTile>, With<Tile>, With<TabButton>, With<ShamanPreview>, With<MinimapWindow>)>>,
+    buttons: Query<
+        (
+            Entity,
+            Option<&BuildTile>,
+            Option<&Tile>,
+            Option<&TabButton>,
+            Has<ShamanPreview>,
+            Has<MinimapWindow>,
+            Has<Outline>,
+        ),
+        Or<(
+            With<BuildTile>,
+            With<Tile>,
+            With<TabButton>,
+            With<ShamanPreview>,
+            With<MinimapWindow>,
+        )>,
+    >,
 ) {
     let targets = map.0.script_ui.flash_targets();
     let on = !targets.is_empty() && lit(time.elapsed_secs());
@@ -76,7 +93,9 @@ fn flash(
         };
         let show = on && wanted(&map.0, &targets, button);
         if show && !outlined {
-            commands.entity(entity).insert(Outline::new(px(3), px(1), COLOUR));
+            commands
+                .entity(entity)
+                .insert(Outline::new(px(3), px(1), COLOUR));
         } else if !show && outlined {
             commands.entity(entity).remove::<Outline>();
         }
@@ -92,15 +111,36 @@ mod tests {
     #[test]
     fn a_flash_lights_the_hut_tile_the_shaman_and_the_tab_of_its_page() {
         let map = GameMap::sandbox_buildings();
-        let hut = tiles(player_builds(&map)).iter().position(|t| matches!(t, BuildSlotTile::Slot(s) if s.kind == BuildingKind::Hut { size: 1 })).unwrap();
-        let targets = [FlashTarget::Building(BuildingKind::Hut { size: 1 }), FlashTarget::Shaman, FlashTarget::Tab(PanelPage::Buildings)];
+        let hut = tiles(player_builds(&map))
+            .iter()
+            .position(
+                |t| matches!(t, BuildSlotTile::Slot(s) if s.kind == BuildingKind::Hut { size: 1 }),
+            )
+            .unwrap();
+        let targets = [
+            FlashTarget::Building(BuildingKind::Hut { size: 1 }),
+            FlashTarget::Shaman,
+            FlashTarget::Tab(PanelPage::Buildings),
+        ];
         assert!(wanted(&map, &targets, Button::Build(hut)));
         assert!(!wanted(&map, &targets, Button::Build(hut + 1)));
         assert!(wanted(&map, &targets, Button::Shaman));
-        assert!(wanted(&map, &targets, Button::Tab(super::super::build::BUILD_TAB)));
+        assert!(wanted(
+            &map,
+            &targets,
+            Button::Tab(super::super::build::BUILD_TAB)
+        ));
         assert!(!wanted(&map, &targets, Button::Map));
-        let blast = player_book(&map).slots.iter().position(|s| s.kind == SpellKind::Blast).unwrap();
-        assert!(wanted(&map, &[FlashTarget::Spell(SpellKind::Blast)], Button::Spell(blast)));
+        let blast = player_book(&map)
+            .slots
+            .iter()
+            .position(|s| s.kind == SpellKind::Blast)
+            .unwrap();
+        assert!(wanted(
+            &map,
+            &[FlashTarget::Spell(SpellKind::Blast)],
+            Button::Spell(blast)
+        ));
     }
 
     #[test]

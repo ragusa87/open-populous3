@@ -3,7 +3,7 @@
 //! their pixels at 4 pixels per base pixel, tribe-coloured parts in magenta, and its index (where
 //! each pose, direction and frame sits, and its feet). Each tribe swaps the magenta hue for its colour.
 
-use super::art::{Frame, Pose, TribeArt, DIRS};
+use super::art::{DIRS, Frame, Pose, TribeArt};
 use super::procedural::tribe_rgb;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, Image, ImageSampler, ImageType};
@@ -19,7 +19,10 @@ const WILD_HIDE: [u8; 3] = [150, 112, 70];
 
 macro_rules! baked {
     ($kind:literal) => {
-        (include_bytes!(concat!("../../../../assets/units/", $kind, ".png")).as_slice(), include_str!(concat!("../../../../assets/units/", $kind, ".txt")))
+        (
+            include_bytes!(concat!("../../../../assets/units/", $kind, ".png")).as_slice(),
+            include_str!(concat!("../../../../assets/units/", $kind, ".txt")),
+        )
     };
 }
 
@@ -86,40 +89,108 @@ pub fn plays(kind: UnitKind, pose: Pose) -> bool {
     match pose {
         Pose::Cast => kind == UnitKind::Shaman,
         Pose::Stranded => kind != UnitKind::Shaman,
-        Pose::Chop | Pose::CarryWalk | Pose::CarryIdle | Pose::Jump | Pose::Hammer | Pose::Flung | Pose::Tumble | Pose::Spirit | Pose::Panic | Pose::Strike | Pose::Trade | Pose::Kick | Pose::Reel | Pose::Shoved | Pose::Hack | Pose::Throw | Pose::Pedal | Pose::Listen | Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh | Pose::Carbonized | Pose::TauntHide | Pose::TauntWave | Pose::TauntPunch | Pose::Eat | Pose::Drink | Pose::Scratch | Pose::Pushup | Pose::SetFire => false,
+        Pose::Chop
+        | Pose::CarryWalk
+        | Pose::CarryIdle
+        | Pose::Jump
+        | Pose::Hammer
+        | Pose::Flung
+        | Pose::Tumble
+        | Pose::Spirit
+        | Pose::Panic
+        | Pose::Strike
+        | Pose::Trade
+        | Pose::Kick
+        | Pose::Reel
+        | Pose::Shoved
+        | Pose::Hack
+        | Pose::Throw
+        | Pose::Pedal
+        | Pose::Listen
+        | Pose::Preach
+        | Pose::PreachRaise
+        | Pose::PreachHold
+        | Pose::PreachHigh
+        | Pose::Carbonized
+        | Pose::TauntHide
+        | Pose::TauntWave
+        | Pose::TauntPunch
+        | Pose::Eat
+        | Pose::Drink
+        | Pose::Scratch
+        | Pose::Pushup
+        | Pose::SetFire => false,
         _ => true,
     }
 }
 
 /// PNG bytes to RGBA (width, height, pixels).
 pub fn decode(png: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
-    let image = Image::from_buffer(png, ImageType::Extension("png"), CompressedImageFormats::NONE, true, ImageSampler::Default, RenderAssetUsages::default()).ok()?;
+    let image = Image::from_buffer(
+        png,
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        ImageSampler::Default,
+        RenderAssetUsages::default(),
+    )
+    .ok()?;
     let rgba = image.try_into_dynamic().ok()?.to_rgba8();
-    Some((rgba.width() as usize, rgba.height() as usize, rgba.into_raw()))
+    Some((
+        rgba.width() as usize,
+        rgba.height() as usize,
+        rgba.into_raw(),
+    ))
 }
 
 /// The frame an index entry points at in an atlas `width` x `height`; None if it lies outside.
-pub fn frame_at(width: usize, height: usize, rgba: &[u8], entry: &unit_atlas::Entry) -> Option<Frame> {
+pub fn frame_at(
+    width: usize,
+    height: usize,
+    rgba: &[u8],
+    entry: &unit_atlas::Entry,
+) -> Option<Frame> {
     let [x, y, w, h] = entry.rect.map(|v| v as usize);
     if w == 0 || h == 0 || x + w > width || y + h > height {
         return None;
     }
-    let pixels = (y..y + h).flat_map(|row| &rgba[(row * width + x) * 4..(row * width + x + w) * 4]).copied().collect();
-    Some(Frame { width: w, height: h, origin: (entry.origin.0 as usize, entry.origin.1 as usize), rgba: pixels, scale: SCALE })
+    let pixels = (y..y + h)
+        .flat_map(|row| &rgba[(row * width + x) * 4..(row * width + x + w) * 4])
+        .copied()
+        .collect();
+    Some(Frame {
+        width: w,
+        height: h,
+        origin: (entry.origin.0 as usize, entry.origin.1 as usize),
+        rgba: pixels,
+        scale: SCALE,
+    })
 }
 
 /// Every pose's frame loops, `[pose][dir][frame]` in `Pose::ALL` order (empty if not baked); an error
 /// if the atlas does not decode, an entry falls outside it, or frames are missing or out of order.
 pub fn frames(png: &[u8], index: &str) -> Result<Vec<Vec<Vec<Frame>>>, String> {
     let (width, height, rgba) = decode(png).ok_or("atlas does not decode")?;
-    let mut poses: Vec<Vec<Vec<Frame>>> = Pose::ALL.iter().map(|_| vec![Vec::new(); DIRS]).collect();
+    let mut poses: Vec<Vec<Vec<Frame>>> =
+        Pose::ALL.iter().map(|_| vec![Vec::new(); DIRS]).collect();
     for e in unit_atlas::parse(index)? {
-        let pose = Pose::ALL.iter().position(|&p| pose_name(p) == e.pose).ok_or_else(|| format!("unknown pose {}", e.pose))?;
-        let loop_ = poses[pose].get_mut(e.dir).ok_or_else(|| format!("{} direction {}", e.pose, e.dir))?;
+        let pose = Pose::ALL
+            .iter()
+            .position(|&p| pose_name(p) == e.pose)
+            .ok_or_else(|| format!("unknown pose {}", e.pose))?;
+        let loop_ = poses[pose]
+            .get_mut(e.dir)
+            .ok_or_else(|| format!("{} direction {}", e.pose, e.dir))?;
         if e.frame != loop_.len() {
-            return Err(format!("{} direction {}: frame {} out of order", e.pose, e.dir, e.frame));
+            return Err(format!(
+                "{} direction {}: frame {} out of order",
+                e.pose, e.dir, e.frame
+            ));
         }
-        loop_.push(frame_at(width, height, &rgba, &e).ok_or_else(|| format!("{} {} {}: outside the atlas", e.pose, e.dir, e.frame))?);
+        loop_.push(
+            frame_at(width, height, &rgba, &e)
+                .ok_or_else(|| format!("{} {} {}: outside the atlas", e.pose, e.dir, e.frame))?,
+        );
     }
     Ok(poses)
 }
@@ -132,7 +203,11 @@ pub fn recolour(frame: &Frame, tribe: [u8; 3]) -> Frame {
         let hsva = Hsva::from(Color::srgb_u8(px[0], px[1], px[2]));
         let off = (hsva.hue - MAGENTA_HUE).abs();
         if off.min(360.0 - off) <= 30.0 && hsva.saturation > 0.3 {
-            let c = Color::from(Hsva { hue: target, ..hsva }).to_srgba();
+            let c = Color::from(Hsva {
+                hue: target,
+                ..hsva
+            })
+            .to_srgba();
             px[..3].copy_from_slice(&[c.red, c.green, c.blue].map(|v| (v * 255.0).round() as u8));
         }
     }
@@ -143,25 +218,50 @@ pub fn recolour(frame: &Frame, tribe: [u8; 3]) -> Frame {
 /// atlas is malformed). Poses it never plays show their fallback's loop (`Pose::fallback`), else its idle.
 pub fn sheet_art(kind: UnitKind) -> Option<Vec<TribeArt>> {
     let (png, index) = bundled(kind);
-    let mut poses = frames(png, index).map_err(|e| bevy::log::warn!("{kind:?} atlas: {e}")).ok()?;
+    let mut poses = frames(png, index)
+        .map_err(|e| bevy::log::warn!("{kind:?} atlas: {e}"))
+        .ok()?;
     for &pose in &Pose::ALL {
         if poses[pose as usize].iter().any(Vec::is_empty) {
             if plays(kind, pose) {
                 return None;
             }
-            let stand_in = if pose.fallback() != pose { pose.fallback() } else { Pose::Idle };
+            let stand_in = if pose.fallback() != pose {
+                pose.fallback()
+            } else {
+                Pose::Idle
+            };
             poses[pose as usize] = poses[stand_in as usize].clone();
             if pose == Pose::Spirit {
                 // The body lies still: the fall's lying frame (second to last).
-                poses[pose as usize].iter_mut().for_each(|f| *f = f.get(f.len().saturating_sub(2)).cloned().into_iter().collect());
+                poses[pose as usize].iter_mut().for_each(|f| {
+                    *f = f
+                        .get(f.len().saturating_sub(2))
+                        .cloned()
+                        .into_iter()
+                        .collect()
+                });
             }
         }
     }
     Some(
         (0..TRIBES)
             .map(|tribe| {
-                let rgb = if kind == UnitKind::Wildman { WILD_HIDE } else { tribe_rgb(tribe) };
-                TribeArt { poses: poses.iter().map(|dirs| dirs.iter().map(|frames| frames.iter().map(|f| recolour(f, rgb)).collect()).collect()).collect() }
+                let rgb = if kind == UnitKind::Wildman {
+                    WILD_HIDE
+                } else {
+                    tribe_rgb(tribe)
+                };
+                TribeArt {
+                    poses: poses
+                        .iter()
+                        .map(|dirs| {
+                            dirs.iter()
+                                .map(|frames| frames.iter().map(|f| recolour(f, rgb)).collect())
+                                .collect()
+                        })
+                        .collect(),
+                }
             })
             .collect(),
     )
@@ -185,7 +285,10 @@ mod tests {
                     assert_eq!(frames.is_empty(), !plays(kind, pose), "{kind:?} {pose:?}");
                     for f in frames {
                         assert_eq!(f.scale, SCALE);
-                        assert!(f.rgba.chunks_exact(4).all(|p| p[3] == 0 || p[3] == 255), "{kind:?} {pose:?}: hard edges");
+                        assert!(
+                            f.rgba.chunks_exact(4).all(|p| p[3] == 0 || p[3] == 255),
+                            "{kind:?} {pose:?}: hard edges"
+                        );
                     }
                 }
             }
@@ -199,9 +302,15 @@ mod tests {
             for frames in &poses[Pose::Idle as usize] {
                 let f = &frames[0];
                 let height = f.origin.1 as f32 / SCALE as f32;
-                assert!((30.0..=55.0).contains(&height), "{kind:?} standing, headgear included: {height} base px");
+                assert!(
+                    (30.0..=55.0).contains(&height),
+                    "{kind:?} standing, headgear included: {height} base px"
+                );
                 let below = f.height - f.origin.1;
-                assert!(below <= 3 * SCALE, "{kind:?}: {below} px under the feet (outline and soles only)");
+                assert!(
+                    below <= 3 * SCALE,
+                    "{kind:?}: {below} px under the feet (outline and soles only)"
+                );
                 assert!(f.origin.0 < f.width);
             }
         }
@@ -219,18 +328,48 @@ mod tests {
     #[test]
     fn frames_are_cut_from_the_index() {
         let rgba: Vec<u8> = (0..4 * 3).flat_map(|i| [i as u8, 0, 0, 255]).collect();
-        let entry = unit_atlas::Entry { pose: "idle".into(), dir: 0, frame: 0, rect: [1, 1, 2, 2], origin: (1, 1) };
+        let entry = unit_atlas::Entry {
+            pose: "idle".into(),
+            dir: 0,
+            frame: 0,
+            rect: [1, 1, 2, 2],
+            origin: (1, 1),
+        };
         let f = frame_at(4, 3, &rgba, &entry).unwrap();
         assert_eq!((f.width, f.height, f.origin), (2, 2, (1, 1)));
-        assert_eq!(f.rgba.chunks(4).map(|p| p[0]).collect::<Vec<_>>(), [5, 6, 9, 10]);
-        assert!(frame_at(4, 3, &rgba, &unit_atlas::Entry { rect: [3, 0, 2, 1], ..entry }).is_none());
+        assert_eq!(
+            f.rgba.chunks(4).map(|p| p[0]).collect::<Vec<_>>(),
+            [5, 6, 9, 10]
+        );
+        assert!(
+            frame_at(
+                4,
+                3,
+                &rgba,
+                &unit_atlas::Entry {
+                    rect: [3, 0, 2, 1],
+                    ..entry
+                }
+            )
+            .is_none()
+        );
     }
 
     #[test]
     fn recolour_swaps_only_magenta() {
-        let mut f = Frame { width: 2, height: 1, origin: (0, 0), rgba: vec![200, 0, 200, 255, 214, 150, 100, 255], scale: 1 };
+        let mut f = Frame {
+            width: 2,
+            height: 1,
+            origin: (0, 0),
+            rgba: vec![200, 0, 200, 255, 214, 150, 100, 255],
+            scale: 1,
+        };
         f = recolour(&f, tribe_rgb(1));
-        assert!(f.rgba[0] > 150 && f.rgba[1] < 40 && f.rgba[2] < 40, "magenta to red: {:?}", &f.rgba[..3]);
+        assert!(
+            f.rgba[0] > 150 && f.rgba[1] < 40 && f.rgba[2] < 40,
+            "magenta to red: {:?}",
+            &f.rgba[..3]
+        );
         assert_eq!(&f.rgba[4..8], &[214, 150, 100, 255], "skin untouched");
     }
 
@@ -239,9 +378,17 @@ mod tests {
         for kind in UnitKind::ALL {
             let art = sheet_art(kind).unwrap();
             assert_eq!(art.len(), TRIBES as usize);
-            assert!(Pose::ALL.iter().all(|&p| (0..DIRS).all(|d| !art[2].frames(p, d).is_empty())), "{kind:?}");
+            assert!(
+                Pose::ALL
+                    .iter()
+                    .all(|&p| (0..DIRS).all(|d| !art[2].frames(p, d).is_empty())),
+                "{kind:?}"
+            );
         }
         let art = sheet_art(UnitKind::Shaman).unwrap();
-        assert_ne!(art[0].frames(Pose::Idle, 0)[0].rgba, art[1].frames(Pose::Idle, 0)[0].rgba);
+        assert_ne!(
+            art[0].frames(Pose::Idle, 0)[0].rgba,
+            art[1].frames(Pose::Idle, 0)[0].rgba
+        );
     }
 }

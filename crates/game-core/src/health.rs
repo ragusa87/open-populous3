@@ -26,7 +26,10 @@ impl Health {
 
     /// `current` capped at `max`.
     pub fn new(current: u16, max: u16) -> Self {
-        Health { current: current.min(max), max }
+        Health {
+            current: current.min(max),
+            max,
+        }
     }
 
     pub fn current(self) -> u16 {
@@ -85,7 +88,11 @@ mod tests {
     fn a_new_person_s_life_is_rolled_in_the_top_quarter_unless_it_never_heals() {
         assert_eq!(Health::at_birth(1000, true, 0), Health::full(750));
         assert_eq!(Health::at_birth(1000, true, 249), Health::full(999));
-        assert_eq!(Health::at_birth(1000, true, 250), Health::full(750), "wraps");
+        assert_eq!(
+            Health::at_birth(1000, true, 250),
+            Health::full(750),
+            "wraps"
+        );
         assert_eq!(Health::at_birth(2000, true, 7), Health::full(1507));
         assert_eq!(Health::at_birth(32, false, 5), Health::full(32));
     }
@@ -113,6 +120,10 @@ mod tests {
     fn heal_past_max_can_overshoot_by_one_heal() {
         let mut h = Health::new(95, 100);
         h.heal_past_max(10);
-        assert_eq!((h.current(), h.is_full()), (105, true), "over max by up to one heal's worth");
+        assert_eq!(
+            (h.current(), h.is_full()),
+            (105, true),
+            "over max by up to one heal's worth"
+        );
     }
 }

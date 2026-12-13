@@ -5,7 +5,7 @@
 
 use crate::building::{BuildingId, BuildingKind, Stage};
 use crate::command::Command;
-use crate::map::{torus_cells, torus_dist2, GameMap};
+use crate::map::{GameMap, torus_cells, torus_dist2};
 use crate::time::Ticks;
 use crate::tribes::TribeId;
 use crate::unit::{Action, Inside, Order, Unit, UnitId, UnitKind};
@@ -36,27 +36,60 @@ impl GameMap {
     /// The player's built building with room for people (`BuildingKind::capacity`) whose footprint,
     /// grown by `ENTER_MARGIN`, holds `at`: a click there sends followers in.
     pub fn shelter_at(&self, player: TribeId, at: (u16, u16)) -> Option<usize> {
-        self.buildings.iter().position(|b| b.owner == player && b.stage() == Stage::Built && b.kind.capacity() > 0 && b.covers(at, ENTER_MARGIN))
+        self.buildings.iter().position(|b| {
+            b.owner == player
+                && b.stage() == Stage::Built
+                && b.kind.capacity() > 0
+                && b.covers(at, ENTER_MARGIN)
+        })
     }
 
     /// Orders sending the player's followers among `units` into the building `house` (index), in id
     /// order; the shaman walks to its door.
     pub fn enter_orders(&self, player: TribeId, units: &[UnitId], house: usize) -> Vec<Command> {
-        let Some(b) = self.buildings.get(house).filter(|b| b.owner == player) else { return Vec::new() };
+        let Some(b) = self.buildings.get(house).filter(|b| b.owner == player) else {
+            return Vec::new();
+        };
         let mine = |u: &&Unit| u.owner == player && u.is_alive() && units.contains(&u.id);
-        let mut going: Vec<UnitId> = self.units.iter().filter(mine).filter(|u| may_enter(u.kind, b.kind)).map(|u| u.id).collect();
+        let mut going: Vec<UnitId> = self
+            .units
+            .iter()
+            .filter(mine)
+            .filter(|u| may_enter(u.kind, b.kind))
+            .map(|u| u.id)
+            .collect();
         going.sort_unstable();
-        let others: Vec<UnitId> = units.iter().copied().filter(|id| !going.contains(id)).collect();
-        let enter = going.into_iter().map(|unit| Command::OrderUnit { player, unit, order: Order::Enter { site: (b.x, b.z) } });
-        enter.chain(if others.is_empty() { Vec::new() } else { self.dispatch(player, &others, b.door()) }).collect()
+        let others: Vec<UnitId> = units
+            .iter()
+            .copied()
+            .filter(|id| !going.contains(id))
+            .collect();
+        let enter = going.into_iter().map(|unit| Command::OrderUnit {
+            player,
+            unit,
+            order: Order::Enter { site: (b.x, b.z) },
+        });
+        enter
+            .chain(if others.is_empty() {
+                Vec::new()
+            } else {
+                self.dispatch(player, &others, b.door())
+            })
+            .collect()
     }
 
     /// Unit `i` takes `Order::Enter`: a follower of the owner walks to the built building's door
     /// (`come_in` once there).
     pub(crate) fn go_in(&mut self, i: usize, site: (u16, u16)) {
-        let Some(b) = self.building_at_corner(site).map(|b| &self.buildings[b]) else { return };
+        let Some(b) = self.building_at_corner(site).map(|b| &self.buildings[b]) else {
+            return;
+        };
         let u = &self.units[i];
-        if !may_enter(u.kind, b.kind) || u.owner != b.owner || b.stage() != Stage::Built || b.kind.capacity() == 0 {
+        if !may_enter(u.kind, b.kind)
+            || u.owner != b.owner
+            || b.stage() != Stage::Built
+            || b.kind.capacity() == 0
+        {
             return;
         }
         if crate::vehicle::VehicleKind::made_by(b.kind).is_some() {
@@ -77,7 +110,9 @@ impl GameMap {
     /// Unit `i` is at the door of the building `building`: in it goes if there is room, else it stays
     /// at the door, idle.
     pub(crate) fn come_in(&mut self, i: usize, building: BuildingId) {
-        let Some(b) = self.building(building).cloned() else { return };
+        let Some(b) = self.building(building).cloned() else {
+            return;
+        };
         if b.stage() != Stage::Built {
             return;
         }
@@ -88,11 +123,27 @@ impl GameMap {
             }
             // A shaman makes room: one occupant comes out (rev/buildings.md "A shaman entering a full building
             // pushes one occupant out"); which one is not traced, ours the lowest id.
-            let Some(out) = (self.units[i].kind == UnitKind::Shaman).then(|| self.units_inside(building).filter(|u| u.kind != UnitKind::Shaman).map(|u| u.id).min()).flatten() else { return };
+            let Some(out) = (self.units[i].kind == UnitKind::Shaman)
+                .then(|| {
+                    self.units_inside(building)
+                        .filter(|u| u.kind != UnitKind::Shaman)
+                        .map(|u| u.id)
+                        .min()
+                })
+                .flatten()
+            else {
+                return;
+            };
             self.send_out(building, b.door(), |u| u.id == out);
         }
         let id = self.units[i].id;
-        self.units[i].enter(Inside { building, door: b.door() }, work_point(&b, id));
+        self.units[i].enter(
+            Inside {
+                building,
+                door: b.door(),
+            },
+            work_point(&b, id),
+        );
     }
 
     /// Living units in the building `building`, standing or walking in (not those walking out).
@@ -105,15 +156,31 @@ impl GameMap {
     /// by the door to a free spot around it, released (`GameMap::send_out`) - a no-op without one of
     /// theirs inside. `[ours]`: which one leaves isn't traced, only that exactly one does.
     pub fn eject(&mut self, player: TribeId, building: BuildingId) {
-        let Some(b) = self.building_index(building).filter(|&b| self.buildings[b].owner == player) else { return };
+        let Some(b) = self
+            .building_index(building)
+            .filter(|&b| self.buildings[b].owner == player)
+        else {
+            return;
+        };
         let door = self.buildings[b].door();
-        let Some(id) = self.units_inside(building).filter(|u| u.owner == player).map(|u| u.id).min() else { return };
+        let Some(id) = self
+            .units_inside(building)
+            .filter(|u| u.owner == player)
+            .map(|u| u.id)
+            .min()
+        else {
+            return;
+        };
         self.send_out(building, door, |u| u.id == id);
     }
 
     /// The living units in the building `building`, standing or walking in (not those walking out).
     pub fn units_inside(&self, building: BuildingId) -> impl Iterator<Item = &Unit> {
-        self.units.iter().filter(move |u| u.is_alive() && u.inside.is_some_and(|i| i.building == building) && !matches!(u.action, Action::Walking { .. } | Action::Stranded { .. }))
+        self.units.iter().filter(move |u| {
+            u.is_alive()
+                && u.inside.is_some_and(|i| i.building == building)
+                && !matches!(u.action, Action::Walking { .. } | Action::Stranded { .. })
+        })
     }
 
     /// Counts each building's people inside (`Building::inside`: a busy hut smokes).
@@ -131,17 +198,27 @@ impl GameMap {
     pub(crate) fn tend_auto_housing(&mut self) {
         for i in 0..self.units.len() {
             let u = &self.units[i];
-            let ready = u.kind == UnitKind::Brave && u.is_alive() && u.inside.is_none() && u.idle_ticks() as u32 >= HOUSE_DELAY.get();
+            let ready = u.kind == UnitKind::Brave
+                && u.is_alive()
+                && u.inside.is_none()
+                && u.idle_ticks() as u32 >= HOUSE_DELAY.get();
             if !ready {
                 continue;
             }
-            let Some(owner) = u.owner.tribe().filter(|t| self.auto_housing[t.as_usize()]) else { continue };
+            let Some(owner) = u.owner.tribe().filter(|t| self.auto_housing[t.as_usize()]) else {
+                continue;
+            };
             let at = (u.x, u.z);
             let home = self
                 .buildings
                 .iter()
                 .enumerate()
-                .filter(|(_, b)| b.owner == owner && matches!(b.kind, BuildingKind::Hut { .. }) && b.stage() == Stage::Built && torus_cells(at, (b.x, b.z)) <= HOUSE_SEARCH_RADIUS_CELLS)
+                .filter(|(_, b)| {
+                    b.owner == owner
+                        && matches!(b.kind, BuildingKind::Hut { .. })
+                        && b.stage() == Stage::Built
+                        && torus_cells(at, (b.x, b.z)) <= HOUSE_SEARCH_RADIUS_CELLS
+                })
                 .filter(|(_, b)| self.people_inside(b.id) < b.kind.capacity() as usize)
                 .min_by_key(|(_, b)| torus_dist2(at, (b.x, b.z)))
                 .map(|(_, b)| (b.id, b.door()));
@@ -168,17 +245,30 @@ impl GameMap {
     pub(crate) fn tend_auto_work(&mut self) {
         for i in 0..self.units.len() {
             let u = &self.units[i];
-            let ready = u.kind == UnitKind::Brave && u.is_alive() && u.in_the_open() && !u.busy() && u.idle_ticks() as u32 >= HOUSE_DELAY.get();
+            let ready = u.kind == UnitKind::Brave
+                && u.is_alive()
+                && u.in_the_open()
+                && !u.busy()
+                && u.idle_ticks() as u32 >= HOUSE_DELAY.get();
             if !ready {
                 continue;
             }
-            let Some(owner) = u.owner.tribe().filter(|t| self.auto_work[t.as_usize()]) else { continue };
+            let Some(owner) = u.owner.tribe().filter(|t| self.auto_work[t.as_usize()]) else {
+                continue;
+            };
             let at = (u.x, u.z);
             let site = self
                 .buildings
                 .iter()
-                .filter(|b| b.owner == owner && b.stage() != Stage::Built && torus_cells(at, (b.x, b.z)) <= SITE_SEARCH_RADIUS_CELLS)
-                .filter(|b| self.workers(b.id).count() < (b.kind.max_braves() as usize).min(MAX_AUTO_WORKERS))
+                .filter(|b| {
+                    b.owner == owner
+                        && b.stage() != Stage::Built
+                        && torus_cells(at, (b.x, b.z)) <= SITE_SEARCH_RADIUS_CELLS
+                })
+                .filter(|b| {
+                    self.workers(b.id).count()
+                        < (b.kind.max_braves() as usize).min(MAX_AUTO_WORKERS)
+                })
                 .min_by_key(|b| torus_dist2(at, (b.x, b.z)))
                 .map(|b| (b.x, b.z));
             if let Some(corner) = site {
@@ -203,8 +293,8 @@ pub(crate) fn may_enter(unit: UnitKind, building: BuildingKind) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::Owner;
     use crate::building::{Building, BuildingKind};
+    use crate::tribes::Owner;
 
     fn corner(dx: i32, dz: i32) -> (u16, u16) {
         (((64 + dx) * 512) as u16, ((64 + dz) * 512) as u16)
@@ -224,10 +314,19 @@ mod tests {
     }
 
     fn braves(map: &GameMap, n: usize) -> Vec<UnitId> {
-        map.units.iter().filter(|u| u.kind == UnitKind::Brave && u.campfire().is_none() && u.inside.is_none()).take(n).map(|u| u.id).collect()
+        map.units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Brave && u.campfire().is_none() && u.inside.is_none())
+            .take(n)
+            .map(|u| u.id)
+            .collect()
     }
 
-    fn run_until(map: &mut GameMap, ticks: usize, done: impl Fn(&GameMap) -> bool) -> Option<usize> {
+    fn run_until(
+        map: &mut GameMap,
+        ticks: usize,
+        done: impl Fn(&GameMap) -> bool,
+    ) -> Option<usize> {
         (0..ticks).find(|_| {
             map.tick();
             done(map)
@@ -237,21 +336,52 @@ mod tests {
     #[test]
     fn followers_rest_in_a_hut_up_to_its_room() {
         let mut map = GameMap::sandbox_buildings();
-        let hut = map.buildings.iter().position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::Hut { size: 1 } && b.stage() == Stage::Built && b.inside == 0).unwrap();
+        let hut = map
+            .buildings
+            .iter()
+            .position(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && b.kind == BuildingKind::Hut { size: 1 }
+                    && b.stage() == Stage::Built
+                    && b.inside == 0
+            })
+            .unwrap();
         let id = map.buildings[hut].id;
         let units = braves(&map, 5);
         for c in map.enter_orders(TribeId::Blue, &units, hut) {
             map.apply(&c);
         }
-        run_until(&mut map, 600, |m| m.units.iter().filter(|u| units.contains(&u.id)).all(|u| u.action == Action::Idle)).expect("arrived");
+        run_until(&mut map, 600, |m| {
+            m.units
+                .iter()
+                .filter(|u| units.contains(&u.id))
+                .all(|u| u.action == Action::Idle)
+        })
+        .expect("arrived");
         assert_eq!(map.people_inside(id), 3, "a small hut holds 3");
         assert_eq!(map.buildings[hut].inside, 3);
         let walled = map.buildings[hut].walled_cells(128);
-        let outside = map.units.iter().filter(|u| units.contains(&u.id) && u.inside.is_none()).count();
+        let outside = map
+            .units
+            .iter()
+            .filter(|u| units.contains(&u.id) && u.inside.is_none())
+            .count();
         assert_eq!(outside, 2, "the others wait at the door");
-        let resting = map.units.iter().find(|u| u.inside.is_some_and(|i| i.building == id)).unwrap().id;
+        let resting = map
+            .units
+            .iter()
+            .find(|u| u.inside.is_some_and(|i| i.building == id))
+            .unwrap()
+            .id;
         assert!(walled.contains(&map.unit(resting).unwrap().cell()));
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: resting, order: Order::MoveTo { x: corner(20, 10).0, z: corner(20, 10).1 } });
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: resting,
+            order: Order::MoveTo {
+                x: corner(20, 10).0,
+                z: corner(20, 10).1,
+            },
+        });
         map.tick();
         assert_eq!(map.buildings[hut].inside, 2, "leaving");
     }
@@ -259,7 +389,16 @@ mod tests {
     #[test]
     fn eject_sends_out_the_lowest_id_occupant_and_leaves_the_rest() {
         let mut map = GameMap::sandbox_buildings();
-        let hut = map.buildings.iter().position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::Hut { size: 1 } && b.stage() == Stage::Built && b.inside == 0).unwrap();
+        let hut = map
+            .buildings
+            .iter()
+            .position(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && b.kind == BuildingKind::Hut { size: 1 }
+                    && b.stage() == Stage::Built
+                    && b.inside == 0
+            })
+            .unwrap();
         let id = map.buildings[hut].id;
         let units = braves(&map, 3);
         for c in map.enter_orders(TribeId::Blue, &units, hut) {
@@ -267,14 +406,31 @@ mod tests {
         }
         run_until(&mut map, 600, |m| m.people_inside(id) == 3).expect("all 3 in");
         let lowest = *units.iter().min().unwrap();
-        map.apply(&Command::Eject { player: TribeId::Blue, building: id });
-        assert!(matches!(map.unit(lowest).unwrap().action, Action::Walking { .. }), "sent out by the door at once");
-        run_until(&mut map, 600, |m| m.unit(lowest).unwrap().inside.is_none()).expect("out the door");
+        map.apply(&Command::Eject {
+            player: TribeId::Blue,
+            building: id,
+        });
+        assert!(
+            matches!(map.unit(lowest).unwrap().action, Action::Walking { .. }),
+            "sent out by the door at once"
+        );
+        run_until(&mut map, 600, |m| m.unit(lowest).unwrap().inside.is_none())
+            .expect("out the door");
         assert_eq!(map.people_inside(id), 2, "walked all the way out");
-        run_until(&mut map, 600, |m| m.unit(lowest).unwrap().action == Action::Idle).expect("settles outside");
+        run_until(&mut map, 600, |m| {
+            m.unit(lowest).unwrap().action == Action::Idle
+        })
+        .expect("settles outside");
         for &u in &units {
             if u != lowest {
-                assert_eq!(map.unit(u).unwrap().inside, Some(Inside { building: id, door: map.buildings[hut].door() }), "{u:?} stays");
+                assert_eq!(
+                    map.unit(u).unwrap().inside,
+                    Some(Inside {
+                        building: id,
+                        door: map.buildings[hut].door()
+                    }),
+                    "{u:?} stays"
+                );
             }
         }
     }
@@ -282,11 +438,26 @@ mod tests {
     #[test]
     fn eject_is_a_no_op_without_one_of_the_players_own_inside() {
         let mut map = GameMap::sandbox_buildings();
-        let hut = map.buildings.iter().position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::Hut { size: 1 } && b.stage() == Stage::Built && b.inside == 0).unwrap();
+        let hut = map
+            .buildings
+            .iter()
+            .position(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && b.kind == BuildingKind::Hut { size: 1 }
+                    && b.stage() == Stage::Built
+                    && b.inside == 0
+            })
+            .unwrap();
         let id = map.buildings[hut].id;
-        map.apply(&Command::Eject { player: TribeId::Blue, building: id });
+        map.apply(&Command::Eject {
+            player: TribeId::Blue,
+            building: id,
+        });
         assert_eq!(map.people_inside(id), 0, "empty: nothing to eject");
-        map.apply(&Command::Eject { player: TribeId::Red, building: id });
+        map.apply(&Command::Eject {
+            player: TribeId::Red,
+            building: id,
+        });
         assert_eq!(map.people_inside(id), 0, "not their building either way");
     }
 
@@ -296,15 +467,26 @@ mod tests {
         let hut = map
             .buildings
             .iter()
-            .position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::Hut { size: 1 } && b.stage() == Stage::Built && (b.inside as usize) < b.kind.capacity() as usize)
+            .position(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && b.kind == BuildingKind::Hut { size: 1 }
+                    && b.stage() == Stage::Built
+                    && (b.inside as usize) < b.kind.capacity() as usize
+            })
             .unwrap();
         let (id, door) = (map.buildings[hut].id, map.buildings[hut].door());
         let brave = map.spawn(TribeId::Blue, UnitKind::Brave, door).id;
         for _ in 0..(HOUSE_DELAY.get() - 1) {
             map.tick();
         }
-        assert!(map.unit(brave).unwrap().inside.is_none(), "not yet: still waiting out the delay");
-        run_until(&mut map, 600, |m| m.unit(brave).unwrap().inside == Some(Inside { building: id, door })).expect("housed itself, with no order from the player");
+        assert!(
+            map.unit(brave).unwrap().inside.is_none(),
+            "not yet: still waiting out the delay"
+        );
+        run_until(&mut map, 600, |m| {
+            m.unit(brave).unwrap().inside == Some(Inside { building: id, door })
+        })
+        .expect("housed itself, with no order from the player");
     }
 
     #[test]
@@ -313,16 +495,26 @@ mod tests {
         let hut = map
             .buildings
             .iter()
-            .position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::Hut { size: 1 } && b.stage() == Stage::Built && (b.inside as usize) < b.kind.capacity() as usize)
+            .position(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && b.kind == BuildingKind::Hut { size: 1 }
+                    && b.stage() == Stage::Built
+                    && (b.inside as usize) < b.kind.capacity() as usize
+            })
             .unwrap();
-        let brave = map.spawn(TribeId::Blue, UnitKind::Brave, map.buildings[hut].door()).id;
+        let brave = map
+            .spawn(TribeId::Blue, UnitKind::Brave, map.buildings[hut].door())
+            .id;
         map.auto_housing[TribeId::Blue.as_usize()] = false;
         map.auto_work[TribeId::Blue.as_usize()] = false;
         for _ in 0..(HOUSE_DELAY.get() as usize * 4) {
             map.tick();
         }
         let u = map.unit(brave).unwrap();
-        assert!(u.inside.is_none() && u.work.is_none(), "neither housed nor put to work on its own");
+        assert!(
+            u.inside.is_none() && u.work.is_none(),
+            "neither housed nor put to work on its own"
+        );
     }
 
     #[test]
@@ -331,11 +523,24 @@ mod tests {
         let hut = map
             .buildings
             .iter()
-            .position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::Hut { size: 1 } && b.stage() == Stage::Built && (b.inside as usize) < b.kind.capacity() as usize)
+            .position(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && b.kind == BuildingKind::Hut { size: 1 }
+                    && b.stage() == Stage::Built
+                    && (b.inside as usize) < b.kind.capacity() as usize
+            })
             .unwrap();
         let door = map.buildings[hut].door();
         let brave = map.spawn(TribeId::Blue, UnitKind::Brave, door).id;
-        let site = map.buildings.iter().find(|b| b.owner == Owner::Tribe(TribeId::Blue) && matches!(b.stage(), Stage::UnderConstruction { .. })).unwrap().id;
+        let site = map
+            .buildings
+            .iter()
+            .find(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && matches!(b.stage(), Stage::UnderConstruction { .. })
+            })
+            .unwrap()
+            .id;
         // Standing idle right now (between two steps of its own task), but still assigned: `busy()` must
         // still hold off auto-housing, not just the moment-to-moment `Action::Idle` check.
         let k = map.unit_index(brave).unwrap();
@@ -343,7 +548,10 @@ mod tests {
         for _ in 0..(HOUSE_DELAY.get() as usize * 4) {
             map.tick();
         }
-        assert!(map.unit(brave).unwrap().inside.is_none(), "still assigned to a task: never auto-houses");
+        assert!(
+            map.unit(brave).unwrap().inside.is_none(),
+            "still assigned to a task: never auto-houses"
+        );
     }
 
     #[test]
@@ -354,39 +562,85 @@ mod tests {
         for _ in 0..(HOUSE_DELAY.get() as usize * 4) {
             map.tick();
         }
-        assert!(map.unit(brave).unwrap().inside.is_none(), "nothing within HOUSE_SEARCH_RADIUS_CELLS: stays put");
+        assert!(
+            map.unit(brave).unwrap().inside.is_none(),
+            "nothing within HOUSE_SEARCH_RADIUS_CELLS: stays put"
+        );
     }
 
     #[test]
     fn an_idle_brave_near_a_fresh_plan_joins_it_and_flattens_it() {
         let mut map = bare();
-        let site = Building::site(BuildingKind::Hut { size: 1 }, TribeId::Blue, 20 * 512, 20 * 512, 0);
+        let site = Building::site(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            20 * 512,
+            20 * 512,
+            0,
+        );
         let id = map.add_building(site);
-        let brave = map.spawn(TribeId::Blue, UnitKind::Brave, (22 * 512, 20 * 512)).id;
+        let brave = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (22 * 512, 20 * 512))
+            .id;
         for _ in 0..(HOUSE_DELAY.get() - 1) {
             map.tick();
         }
-        assert_eq!(map.unit(brave).unwrap().work, None, "not yet: still waiting out the delay");
-        run_until(&mut map, 600, |m| m.unit(brave).unwrap().work == Some(id)).expect("joined the site on its own");
-        run_until(&mut map, 3000, |m| m.buildings.iter().find(|b| b.id == id).is_some_and(|b| b.flat)).expect("flattened it");
+        assert_eq!(
+            map.unit(brave).unwrap().work,
+            None,
+            "not yet: still waiting out the delay"
+        );
+        run_until(&mut map, 600, |m| m.unit(brave).unwrap().work == Some(id))
+            .expect("joined the site on its own");
+        run_until(&mut map, 3000, |m| {
+            m.buildings
+                .iter()
+                .find(|b| b.id == id)
+                .is_some_and(|b| b.flat)
+        })
+        .expect("flattened it");
     }
 
     #[test]
     fn an_idle_brave_near_a_building_being_dismantled_joins_that_work() {
         let mut map = bare();
-        let mut dismantling = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 20 * 512, 20 * 512, 0);
+        let mut dismantling = Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            20 * 512,
+            20 * 512,
+            0,
+        );
         dismantling.dismantling = true;
         let id = map.add_building(dismantling);
-        let brave = map.spawn(TribeId::Blue, UnitKind::Brave, (22 * 512, 20 * 512)).id;
-        run_until(&mut map, HOUSE_DELAY.get() as usize + 600, |m| m.unit(brave).unwrap().work == Some(id)).expect("joined the dismantling work on its own");
-        run_until(&mut map, 3000, |m| m.building(id).is_none()).expect("took it apart, piece by piece");
+        let brave = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (22 * 512, 20 * 512))
+            .id;
+        run_until(&mut map, HOUSE_DELAY.get() as usize + 600, |m| {
+            m.unit(brave).unwrap().work == Some(id)
+        })
+        .expect("joined the dismantling work on its own");
+        run_until(&mut map, 3000, |m| m.building(id).is_none())
+            .expect("took it apart, piece by piece");
     }
 
     #[test]
     fn a_brave_resting_in_a_hut_never_leaves_it_for_a_nearby_site() {
         let mut map = bare();
-        let hut = map.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 20 * 512, 20 * 512, 0));
-        let site = map.add_building(Building::site(BuildingKind::Hut { size: 1 }, TribeId::Blue, 23 * 512, 20 * 512, 0));
+        let hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            20 * 512,
+            20 * 512,
+            0,
+        ));
+        let site = map.add_building(Building::site(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            23 * 512,
+            20 * 512,
+            0,
+        ));
         let door = map.building(hut).unwrap().door();
         let brave = map.spawn(TribeId::Blue, UnitKind::Brave, door).id;
         let k = map.unit_index(brave).unwrap();
@@ -395,36 +649,71 @@ mod tests {
         for _ in 0..(HOUSE_DELAY.get() as usize * 3) {
             map.tick();
         }
-        assert_eq!(map.unit(brave).unwrap().work, None, "resting inside: never joins {site:?}");
+        assert_eq!(
+            map.unit(brave).unwrap().work,
+            None,
+            "resting inside: never joins {site:?}"
+        );
         assert_eq!(map.people_inside(hut), 1);
     }
 
     #[test]
     fn tend_auto_work_never_crowds_more_than_max_auto_workers_onto_one_site() {
         let mut map = bare();
-        let site = Building::site(BuildingKind::Hut { size: 3 }, TribeId::Blue, 20 * 512, 20 * 512, 0);
+        let site = Building::site(
+            BuildingKind::Hut { size: 3 },
+            TribeId::Blue,
+            20 * 512,
+            20 * 512,
+            0,
+        );
         let id = map.add_building(site);
         // Several idle braves, all within SITE_SEARCH_RADIUS_CELLS, more than MAX_AUTO_WORKERS.
         for k in 0..8 {
             map.spawn(TribeId::Blue, UnitKind::Brave, ((21 + k) * 512, 20 * 512));
         }
-        run_until(&mut map, HOUSE_DELAY.get() as usize + 200, |m| m.workers(id).count() > 0).expect("some joined");
+        run_until(&mut map, HOUSE_DELAY.get() as usize + 200, |m| {
+            m.workers(id).count() > 0
+        })
+        .expect("some joined");
         for _ in 0..200 {
             map.tick();
-            assert!(map.workers(id).count() <= MAX_AUTO_WORKERS, "never more than MAX_AUTO_WORKERS at once: {}", map.workers(id).count());
+            assert!(
+                map.workers(id).count() <= MAX_AUTO_WORKERS,
+                "never more than MAX_AUTO_WORKERS at once: {}",
+                map.workers(id).count()
+            );
         }
     }
 
     #[test]
     fn a_drum_tower_holds_one() {
         let mut map = GameMap::sandbox_buildings();
-        let tower = map.buildings.iter().position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built && b.inside == 0).unwrap();
+        let tower = map
+            .buildings
+            .iter()
+            .position(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && b.kind == BuildingKind::DrumTower
+                    && b.stage() == Stage::Built
+                    && b.inside == 0
+            })
+            .unwrap();
         let units = braves(&map, 2);
-        assert_eq!(map.shelter_at(TribeId::Blue, map.buildings[tower].centre()), Some(tower));
+        assert_eq!(
+            map.shelter_at(TribeId::Blue, map.buildings[tower].centre()),
+            Some(tower)
+        );
         for c in map.enter_orders(TribeId::Blue, &units, tower) {
             map.apply(&c);
         }
-        run_until(&mut map, 800, |m| m.units.iter().filter(|u| units.contains(&u.id)).all(|u| u.action == Action::Idle)).expect("arrived");
+        run_until(&mut map, 800, |m| {
+            m.units
+                .iter()
+                .filter(|u| units.contains(&u.id))
+                .all(|u| u.action == Action::Idle)
+        })
+        .expect("arrived");
         assert_eq!(map.buildings[tower].inside, 1);
     }
 
@@ -433,7 +722,15 @@ mod tests {
     }
 
     fn free_tower(map: &GameMap) -> usize {
-        map.buildings.iter().position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built && b.inside == 0).unwrap()
+        map.buildings
+            .iter()
+            .position(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && b.kind == BuildingKind::DrumTower
+                    && b.stage() == Stage::Built
+                    && b.inside == 0
+            })
+            .unwrap()
     }
 
     fn send_in(map: &mut GameMap, units: &[UnitId], building: usize) {
@@ -452,16 +749,38 @@ mod tests {
         run_until(&mut map, 800, |m| m.people_inside(id) == 1).expect("the brave is in");
         let her = shaman(&map);
         send_in(&mut map, &[her], tower);
-        run_until(&mut map, 1500, |m| m.unit(her).unwrap().inside.is_some_and(|i| i.building == id) && m.people_inside(id) == 1).expect("she is in, alone");
-        assert!(map.units_inside(id).all(|u| u.id != brave[0]), "the brave made room");
+        run_until(&mut map, 1500, |m| {
+            m.unit(her)
+                .unwrap()
+                .inside
+                .is_some_and(|i| i.building == id)
+                && m.people_inside(id) == 1
+        })
+        .expect("she is in, alone");
+        assert!(
+            map.units_inside(id).all(|u| u.id != brave[0]),
+            "the brave made room"
+        );
     }
 
     #[test]
     fn the_shaman_never_goes_into_a_training_building_nor_a_wildman_anywhere() {
-        assert!(may_enter(UnitKind::Shaman, BuildingKind::DrumTower) && may_enter(UnitKind::Shaman, BuildingKind::Hut { size: 2 }));
-        assert!(!may_enter(UnitKind::Shaman, BuildingKind::WarriorTraining) && !may_enter(UnitKind::Shaman, BuildingKind::BoatHut));
-        assert!(!may_enter(UnitKind::Wildman, BuildingKind::Hut { size: 1 }) && !may_enter(UnitKind::AngelOfDeath, BuildingKind::DrumTower));
-        assert!(may_enter(UnitKind::Warrior, BuildingKind::DrumTower) && !may_enter(UnitKind::Warrior, BuildingKind::AirshipHut));
+        assert!(
+            may_enter(UnitKind::Shaman, BuildingKind::DrumTower)
+                && may_enter(UnitKind::Shaman, BuildingKind::Hut { size: 2 })
+        );
+        assert!(
+            !may_enter(UnitKind::Shaman, BuildingKind::WarriorTraining)
+                && !may_enter(UnitKind::Shaman, BuildingKind::BoatHut)
+        );
+        assert!(
+            !may_enter(UnitKind::Wildman, BuildingKind::Hut { size: 1 })
+                && !may_enter(UnitKind::AngelOfDeath, BuildingKind::DrumTower)
+        );
+        assert!(
+            may_enter(UnitKind::Warrior, BuildingKind::DrumTower)
+                && !may_enter(UnitKind::Warrior, BuildingKind::AirshipHut)
+        );
     }
 
     #[test]
@@ -476,7 +795,10 @@ mod tests {
         let _ = map.give(TribeId::Blue, crate::building::Reward::Teleport { to: at });
         map.tick();
         assert_eq!(map.unit(her).unwrap().inside, None);
-        assert_eq!((map.people_inside(id), map.buildings[tower].inside), (0, 0), "the tower is free again");
+        assert_eq!(
+            (map.people_inside(id), map.buildings[tower].inside),
+            (0, 0),
+            "the tower is free again"
+        );
     }
 }
-

@@ -11,27 +11,31 @@
 
 use crate::blueprint::{mark_material, mark_mesh, set_mark};
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
-use crate::game_frame::GameYaw;
-use crate::construction::{beams, box_frame, built_part, chimney, construction_stage, layered_box, pushed, BEAM, INNER_GAP};
+use crate::construction::{
+    BEAM, INNER_GAP, beams, box_frame, built_part, chimney, construction_stage, layered_box, pushed,
+};
+use crate::explosion::BuildingExploded;
 use crate::flame::{self, Flame, FlameFrames};
+use crate::game_frame::GameYaw;
 use crate::generated_buildings;
-use crate::grounded::{ground_point, Grounded, Tilted};
-use crate::original_models::{atlas_image, object_mesh, solid_part, staged_object_mesh, to_mesh, MeshData, OriginalObjects};
-use crate::sim_time::{seed, SimNow};
+use crate::grounded::{Grounded, Tilted, ground_point};
+use crate::original_models::{
+    MeshData, OriginalObjects, atlas_image, object_mesh, solid_part, staged_object_mesh, to_mesh,
+};
+use crate::sim_time::{SimNow, seed};
 use crate::sites::tribe_color;
 use crate::world::{CurrentMap, LevelList};
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::SystemParam;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::PrimitiveTopology;
-use bevy::render::render_resource::{Extent3d, Face, TextureDimension, TextureFormat};
 use bevy::prelude::*;
-use crate::explosion::BuildingExploded;
+use bevy::render::render_resource::{Extent3d, Face, TextureDimension, TextureFormat};
 use game_core::building::{Building, BuildingId, BuildingKind, Stage};
 use game_core::foundation::Collapse;
 use game_core::time::{Countdown, Tick, Ticks};
 use game_core::tribes::{Owner, TribeId};
-use pop3_format::catalog::{self, villager_hut, Building as Object};
+use pop3_format::catalog::{self, Building as Object, villager_hut};
 use pop3_format::{Atlas, Theme, WORLD_UNITS_PER_CELL};
 use std::collections::HashMap;
 
@@ -85,7 +89,11 @@ pub fn building_object(kind: BuildingKind, owner: Owner) -> Option<usize> {
         BuildingKind::AirshipHut => Object::AirshipHut.object(tribe),
         BuildingKind::Vault => catalog::KNOWLEDGE_PYRAMID,
         BuildingKind::Prison => catalog::PRISON,
-        BuildingKind::Reconversion | BuildingKind::WallPiece | BuildingKind::Gate | BuildingKind::GuardPost | BuildingKind::Other(_) => return None,
+        BuildingKind::Reconversion
+        | BuildingKind::WallPiece
+        | BuildingKind::Gate
+        | BuildingKind::GuardPost
+        | BuildingKind::Other(_) => return None,
     })
 }
 
@@ -119,7 +127,8 @@ pub fn perch(b: &Building, height: f32) -> Option<(Vec2, f32)> {
     let (offset, fraction) = lookout(b.kind)?;
     let cell = WORLD_UNITS_PER_CELL as f32;
     let (cx, cz) = b.centre();
-    let at = Vec2::new(cx as f32, cz as f32) / cell + crate::blueprint::turn_local(offset, b.facing);
+    let at =
+        Vec2::new(cx as f32, cz as f32) / cell + crate::blueprint::turn_local(offset, b.facing);
     Some((at, height * fraction))
 }
 
@@ -161,7 +170,10 @@ impl Plugin for BuildingsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ModelHeights>()
             .add_systems(Startup, load_ripple_assets)
-            .add_systems(Update, (respawn_buildings.in_set(RespawnBuildings), place_labels).chain())
+            .add_systems(
+                Update,
+                (respawn_buildings.in_set(RespawnBuildings), place_labels).chain(),
+            )
             .add_systems(Update, (shake_walls, sink_and_rock, pulse_ripples))
             .add_systems(PostUpdate, draw_site_marks);
     }
@@ -180,10 +192,19 @@ fn ripple_texture(size: usize) -> Vec<u8> {
         .collect()
 }
 
-fn load_ripple_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut mats: ResMut<Assets<StandardMaterial>>) {
+fn load_ripple_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
     const TEXTURE: usize = 32;
     let texture = Image::new(
-        Extent3d { width: TEXTURE as u32, height: TEXTURE as u32, depth_or_array_layers: 1 },
+        Extent3d {
+            width: TEXTURE as u32,
+            height: TEXTURE as u32,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         ripple_texture(TEXTURE),
         TextureFormat::Rgba8UnormSrgb,
@@ -196,16 +217,31 @@ fn load_ripple_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, 
         cull_mode: None,
         ..default()
     });
-    commands.insert_resource(RippleAssets { quad: meshes.add(Rectangle::new(1.0, 1.0)), material });
+    commands.insert_resource(RippleAssets {
+        quad: meshes.add(Rectangle::new(1.0, 1.0)),
+        material,
+    });
 }
 
 /// The theme atlas as a material, None without original files.
-pub(crate) fn original_material(levels: &LevelList, theme: u8, images: &mut Assets<Image>, mats: &mut Assets<StandardMaterial>) -> Option<Handle<StandardMaterial>> {
+pub(crate) fn original_material(
+    levels: &LevelList,
+    theme: u8,
+    images: &mut Assets<Image>,
+    mats: &mut Assets<StandardMaterial>,
+) -> Option<Handle<StandardMaterial>> {
     if !levels.original {
         return None;
     }
-    let load = || -> Result<_, pop3_format::LevelError> { Ok((Atlas::load(&levels.data_dir, theme)?, Theme::load(&levels.data_dir, theme)?)) };
-    let (atlas, palette) = load().map_err(|e| warn!("building atlas for theme {theme}: {e}")).ok()?;
+    let load = || -> Result<_, pop3_format::LevelError> {
+        Ok((
+            Atlas::load(&levels.data_dir, theme)?,
+            Theme::load(&levels.data_dir, theme)?,
+        ))
+    };
+    let (atlas, palette) = load()
+        .map_err(|e| warn!("building atlas for theme {theme}: {e}"))
+        .ok()?;
     Some(mats.add(StandardMaterial {
         base_color_texture: Some(images.add(atlas_image(&atlas, &palette.palette))),
         alpha_mode: AlphaMode::Mask(0.5),
@@ -216,7 +252,10 @@ pub(crate) fn original_material(levels: &LevelList, theme: u8, images: &mut Asse
 }
 
 /// The generated kit's shared surface atlas, made once the first generated building is shown.
-fn generated_skin(images: &mut Assets<Image>, mats: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
+fn generated_skin(
+    images: &mut Assets<Image>,
+    mats: &mut Assets<StandardMaterial>,
+) -> Handle<StandardMaterial> {
     mats.add(StandardMaterial {
         base_color_texture: Some(images.add(crate::generated_buildings::surface_image())),
         perceptual_roughness: 0.9,
@@ -237,28 +276,60 @@ struct Staged {
 fn staged(full: &MeshData, pieces: Option<(u8, u8)>, meshes: &mut Assets<Mesh>) -> Staged {
     let top = chimney(full);
     let Some((used, of)) = pieces else {
-        return Staged { shown: Some(meshes.add(to_mesh(full.clone()))), inner: None, frame: None, top };
+        return Staged {
+            shown: Some(meshes.add(to_mesh(full.clone()))),
+            inner: None,
+            frame: None,
+            top,
+        };
     };
     let part = built_part(full, used, of);
     if part.indices.is_empty() {
-        return Staged { shown: None, inner: None, frame: None, top };
+        return Staged {
+            shown: None,
+            inner: None,
+            frame: None,
+            top,
+        };
     }
     let inner = meshes.add(to_mesh(pushed(&part, INNER_GAP)));
-    Staged { shown: Some(meshes.add(to_mesh(part))), inner: Some(inner), frame: None, top }
+    Staged {
+        shown: Some(meshes.add(to_mesh(part))),
+        inner: Some(inner),
+        frame: None,
+        top,
+    }
 }
 
 /// An original building's meshes (`Staged`): built, its whole model; under construction or damaged, the faces its
 /// stage shows (`staged_object_mesh`, the frame among them in plain wood) and their inner side, no beams.
-fn original_staged(solid: &pop3_format::Object, tribe: TribeId, pieces: Option<(u8, u8)>, meshes: &mut Assets<Mesh>) -> Staged {
+fn original_staged(
+    solid: &pop3_format::Object,
+    tribe: TribeId,
+    pieces: Option<(u8, u8)>,
+    meshes: &mut Assets<Mesh>,
+) -> Staged {
     let full = object_mesh(solid, tribe);
-    let Some((used, of)) = pieces else { return staged(&full, None, meshes) };
+    let Some((used, of)) = pieces else {
+        return staged(&full, None, meshes);
+    };
     let part = staged_object_mesh(solid, tribe, construction_stage(used, of));
     let top = chimney(&full);
     if part.indices.is_empty() {
-        return Staged { shown: None, inner: None, frame: None, top };
+        return Staged {
+            shown: None,
+            inner: None,
+            frame: None,
+            top,
+        };
     }
     let inner = meshes.add(to_mesh(pushed(&part, INNER_GAP)));
-    Staged { shown: Some(meshes.add(to_mesh(part))), inner: Some(inner), frame: None, top }
+    Staged {
+        shown: Some(meshes.add(to_mesh(part))),
+        inner: Some(inner),
+        frame: None,
+        top,
+    }
 }
 
 /// Kit meshes shared by every building of one kind and owner, made the first time one shows:
@@ -270,7 +341,13 @@ struct KitMeshes {
 }
 
 /// The kit's meshes of a building (see `staged`), None if the kit has no valid model for it.
-fn kit_staged(cache: &mut KitMeshes, kind: BuildingKind, owner: Owner, pieces: Option<(u8, u8)>, meshes: &mut Assets<Mesh>) -> Option<Staged> {
+fn kit_staged(
+    cache: &mut KitMeshes,
+    kind: BuildingKind,
+    owner: Owner,
+    pieces: Option<(u8, u8)>,
+    meshes: &mut Assets<Mesh>,
+) -> Option<Staged> {
     let key = (kind, owner);
     if pieces.is_none() {
         if let std::collections::hash_map::Entry::Vacant(e) = cache.built.entry(key) {
@@ -279,7 +356,12 @@ fn kit_staged(cache: &mut KitMeshes, kind: BuildingKind, owner: Owner, pieces: O
             e.insert((meshes.add(to_mesh(full)), top));
         }
         let (mesh, top) = cache.built[&key].clone();
-        return Some(Staged { shown: Some(mesh), inner: None, frame: None, top });
+        return Some(Staged {
+            shown: Some(mesh),
+            inner: None,
+            frame: None,
+            top,
+        });
     }
     let mut staged = staged(&generated_buildings::body(kind, owner)?, pieces, meshes);
     if let std::collections::hash_map::Entry::Vacant(e) = cache.frames.entry(key) {
@@ -307,7 +389,15 @@ fn respawn_buildings(
     map: Res<CurrentMap>,
     levels: Res<LevelList>,
     objects: Res<OriginalObjects>,
-    existing: Query<(Entity, Option<&BuildingView>, Option<&SiteMark>, Option<&BuildingLabel>), Or<(With<BuildingView>, With<BuildingLabel>, With<SiteMark>)>>,
+    existing: Query<
+        (
+            Entity,
+            Option<&BuildingView>,
+            Option<&SiteMark>,
+            Option<&BuildingLabel>,
+        ),
+        Or<(With<BuildingView>, With<BuildingLabel>, With<SiteMark>)>,
+    >,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
@@ -325,7 +415,9 @@ fn respawn_buildings(
         drawn.clear();
         extras.heights.0.clear();
         extras.chimneys.0.clear();
-        existing.iter().for_each(|(e, ..)| commands.entity(e).despawn());
+        existing
+            .iter()
+            .for_each(|(e, ..)| commands.entity(e).despawn());
     }
     let (gone, fresh) = redraw(drawn, &map.0.buildings);
     if gone.is_empty() && fresh.is_empty() {
@@ -333,13 +425,28 @@ fn respawn_buildings(
     }
     // A building just marked `Shattering` (this tick, not last): its view still exists below, so the
     // explosion can still copy its mesh before `respawn_buildings` despawns it.
-    for b in map.0.buildings.iter().filter(|b| b.collapse == Some(Collapse::Shattering)) {
-        if !drawn.iter().any(|d| d.id == b.id && d.collapse == Some(Collapse::Shattering)) {
-            exploded.write(BuildingExploded { building: b.id, start: now.tick });
+    for b in map
+        .0
+        .buildings
+        .iter()
+        .filter(|b| b.collapse == Some(Collapse::Shattering))
+    {
+        if !drawn
+            .iter()
+            .any(|d| d.id == b.id && d.collapse == Some(Collapse::Shattering))
+        {
+            exploded.write(BuildingExploded {
+                building: b.id,
+                start: now.tick,
+            });
         }
     }
     drawn.clone_from(&map.0.buildings);
-    let views: Vec<Entity> = existing.iter().filter(|(_, v, ..)| v.is_some_and(|v| gone.contains(&v.0))).map(|(e, ..)| e).collect();
+    let views: Vec<Entity> = existing
+        .iter()
+        .filter(|(_, v, ..)| v.is_some_and(|v| gone.contains(&v.0)))
+        .map(|(e, ..)| e)
+        .collect();
     for (e, view, mark, label) in &existing {
         let of = view.map(|v| v.0).or(mark.map(|m| m.0));
         if of.is_some_and(|id| gone.contains(&id)) || label.is_some_and(|l| views.contains(&l.0)) {
@@ -356,34 +463,70 @@ fn respawn_buildings(
     let theme = map.0.theme.unwrap_or(DEFAULT_THEME);
     let material = original_material(&levels, theme, &mut images, &mut mats);
     let bank = objects.0.as_ref().filter(|_| material.is_some());
-    let wood = mats.add(StandardMaterial { base_color: WOOD, perceptual_roughness: 0.9, ..default() });
+    let wood = mats.add(StandardMaterial {
+        base_color: WOOD,
+        perceptual_roughness: 0.9,
+        ..default()
+    });
     let mark = mats.add(mark_material());
     let cell = WORLD_UNITS_PER_CELL as f32;
     let posable_vaults = bank.is_some() && crate::vault::Frames::from_bank(&objects).is_some();
-    let slab = (meshes.add(Cuboid::from_size(crate::vault::SLAB)), mats.add(StandardMaterial { base_color: SLAB_STONE, perceptual_roughness: 0.95, ..default() }));
+    let slab = (
+        meshes.add(Cuboid::from_size(crate::vault::SLAB)),
+        mats.add(StandardMaterial {
+            base_color: SLAB_STONE,
+            perceptual_roughness: 0.95,
+            ..default()
+        }),
+    );
     for b in fresh.iter().map(|&i| &map.0.buildings[i]) {
-        let Building { kind, owner, facing, .. } = *b;
+        let Building {
+            kind,
+            owner,
+            facing,
+            ..
+        } = *b;
         let stage = b.stage();
         if stage == Stage::Blueprint {
-            let empty = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
-            commands.spawn((SiteMark(b.id), Mesh3d(meshes.add(empty)), MeshMaterial3d(mark.clone()), NotShadowCaster, Transform::default()));
+            let empty = Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::default(),
+            );
+            commands.spawn((
+                SiteMark(b.id),
+                Mesh3d(meshes.add(empty)),
+                MeshMaterial3d(mark.clone()),
+                NotShadowCaster,
+                Transform::default(),
+            ));
             continue;
         }
         let (x, z) = b.centre();
         let at = Vec2::new(x as f32 / cell, z as f32 / cell);
         let yaw = facing_yaw(facing);
         let tribe = owner.tribe().unwrap_or(TribeId::Blue);
-        let original = bank.zip(material.as_ref()).and_then(|(bank, mat)| Some((bank.get(building_object(kind, owner)?)?, mat.clone())));
+        let original = bank
+            .zip(material.as_ref())
+            .and_then(|(bank, mat)| Some((bank.get(building_object(kind, owner)?)?, mat.clone())));
         let layers = kind.wood_cost().max(1);
         let pieces = match stage {
-            Stage::UnderConstruction { used, of } | Stage::Dismantling { used, of } => Some((used, of)),
+            Stage::UnderConstruction { used, of } | Stage::Dismantling { used, of } => {
+                Some((used, of))
+            }
             _ => None,
         };
-        let generated = original.is_none().then(|| kit_staged(&mut kit, kind, owner, pieces, &mut meshes)).flatten();
+        let generated = original
+            .is_none()
+            .then(|| kit_staged(&mut kit, kind, owner, pieces, &mut meshes))
+            .flatten();
         let stand_in = original.is_none() && generated.is_none();
         let built_vault = (stage == Stage::Built).then_some(b.vault).flatten();
-        let vault_model = built_vault.filter(|_| original.is_some() && posable_vaults).is_some();
-        let vault_slab = built_vault.filter(|_| generated.is_some()).map(|v| crate::vault::slab_at(v.door_and_top().0));
+        let vault_model = built_vault
+            .filter(|_| original.is_some() && posable_vaults)
+            .is_some();
+        let vault_slab = built_vault
+            .filter(|_| generated.is_some())
+            .map(|v| crate::vault::slab_at(v.door_and_top().0));
         let is_original = original.is_some();
         let (look, skin, frame_skin, flames) = match (original, generated) {
             (Some((obj, mat)), _) => {
@@ -392,25 +535,57 @@ fn respawn_buildings(
                 (look, mat, wood.clone(), flame::flame_mesh(obj))
             }
             (_, Some(look)) => {
-                let skin = kit_skin.get_or_insert_with(|| generated_skin(&mut images, &mut mats)).clone();
-                (look, skin.clone(), skin, flame::crossed_boards_at(&generated_buildings::flame_bases(kind), BRAZIER_FLAME))
+                let skin = kit_skin
+                    .get_or_insert_with(|| generated_skin(&mut images, &mut mats))
+                    .clone();
+                (
+                    look,
+                    skin.clone(),
+                    skin,
+                    flame::crossed_boards_at(
+                        &generated_buildings::flame_bases(kind),
+                        BRAZIER_FLAME,
+                    ),
+                )
             }
             _ => {
                 let mut look = staged(&layered_box(BOX, layers), pieces, &mut meshes);
-                look.frame = pieces.map(|_| meshes.add(to_mesh(beams(&box_frame(BOX, layers), BEAM))));
-                (look, mats.add(StandardMaterial { base_color: tribe_color(owner), perceptual_roughness: 0.9, ..default() }), wood.clone(), MeshData::default())
+                look.frame =
+                    pieces.map(|_| meshes.add(to_mesh(beams(&box_frame(BOX, layers), BEAM))));
+                (
+                    look,
+                    mats.add(StandardMaterial {
+                        base_color: tribe_color(owner),
+                        perceptual_roughness: 0.9,
+                        ..default()
+                    }),
+                    wood.clone(),
+                    MeshData::default(),
+                )
             }
         };
         let flames = (stage == Stage::Built && !flames.indices.is_empty()).then(|| {
             let offset = (b.x as usize + b.z as usize) * 3 % flame::FRAMES;
-            let frame = extras.flame_frames.get(&levels, theme, &mut images, &mut mats)[offset].clone();
-            (Flame { offset }, Mesh3d(meshes.add(to_mesh(flames))), MeshMaterial3d(frame), NotShadowCaster, crate::hover::NoOutline)
+            let frame = extras
+                .flame_frames
+                .get(&levels, theme, &mut images, &mut mats)[offset]
+                .clone();
+            (
+                Flame { offset },
+                Mesh3d(meshes.add(to_mesh(flames))),
+                MeshMaterial3d(frame),
+                NotShadowCaster,
+                crate::hover::NoOutline,
+            )
         });
         let mut view = commands.spawn((
             BuildingView(b.id),
             crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Buildings),
             Grounded { at, half: 0.0 },
-            Tilted { half: FOOTPRINT_HALF, yaw },
+            Tilted {
+                half: FOOTPRINT_HALF,
+                yaw,
+            },
             Transform::from_rotation(yaw.into()),
             Visibility::Hidden,
         ));
@@ -424,12 +599,26 @@ fn respawn_buildings(
         // model's inner side in its own textures instead, its frame being see-through beams.
         let open = !matches!(stage, Stage::Built);
         let skin = match mats.get(&skin).filter(|_| open).cloned() {
-            Some(m) => mats.add(StandardMaterial { cull_mode: Some(Face::Back), double_sided: false, ..m }),
+            Some(m) => mats.add(StandardMaterial {
+                cull_mode: Some(Face::Back),
+                double_sided: false,
+                ..m
+            }),
             None => skin,
         };
         let inner_skin = match mats.get(&skin).filter(|_| is_original).cloned() {
-            Some(m) => mats.add(StandardMaterial { cull_mode: Some(Face::Front), double_sided: true, ..m }),
-            None => mats.add(StandardMaterial { base_color: tribe_color(owner), perceptual_roughness: 0.9, cull_mode: Some(Face::Front), double_sided: true, ..default() }),
+            Some(m) => mats.add(StandardMaterial {
+                cull_mode: Some(Face::Front),
+                double_sided: true,
+                ..m
+            }),
+            None => mats.add(StandardMaterial {
+                base_color: tribe_color(owner),
+                perceptual_roughness: 0.9,
+                cull_mode: Some(Face::Front),
+                double_sided: true,
+                ..default()
+            }),
         };
         let inner = look.inner.map(|mesh| (mesh, inner_skin));
         let top = look.top;
@@ -444,14 +633,24 @@ fn respawn_buildings(
                 if let Some(shown) = look.shown {
                     let mut model = parts.spawn((Mesh3d(shown), MeshMaterial3d(skin)));
                     if vault_model {
-                        model.insert(crate::vault::VaultModel { building: b.id, tribe, flame, shown: None });
+                        model.insert(crate::vault::VaultModel {
+                            building: b.id,
+                            tribe,
+                            flame,
+                            shown: None,
+                        });
                     }
                     if let Some((mesh, inner)) = inner {
                         parts.spawn((Mesh3d(mesh), MeshMaterial3d(inner)));
                     }
                 }
                 if let Some(at) = vault_slab {
-                    parts.spawn((crate::vault::VaultSlab(b.id), Mesh3d(slab.0.clone()), MeshMaterial3d(slab.1.clone()), Transform::from_translation(at)));
+                    parts.spawn((
+                        crate::vault::VaultSlab(b.id),
+                        Mesh3d(slab.0.clone()),
+                        MeshMaterial3d(slab.1.clone()),
+                        Transform::from_translation(at),
+                    ));
                 }
             });
             if b.shaking > 0 {
@@ -472,10 +671,16 @@ fn respawn_buildings(
             commands.spawn((
                 BuildingLabel(id),
                 Text::new(kind.name()),
-                TextFont { font_size: FontSize::Px(12.0), ..default() },
+                TextFont {
+                    font_size: FontSize::Px(12.0),
+                    ..default()
+                },
                 TextColor(Color::WHITE),
                 TextShadow::default(),
-                Node { position_type: PositionType::Absolute, ..default() },
+                Node {
+                    position_type: PositionType::Absolute,
+                    ..default()
+                },
                 Pickable::IGNORE,
                 Visibility::Hidden,
             ));
@@ -494,11 +699,26 @@ fn draw_site_marks(
     let terrain = &map.0.terrain;
     let cell = WORLD_UNITS_PER_CELL as f32;
     for (mark, mesh) in &marks {
-        let Some(b) = map.0.building(mark.0) else { continue };
+        let Some(b) = map.0.building(mark.0) else {
+            continue;
+        };
         let (cx, cz) = b.centre();
-        let vertex = |at: Vec2| ((ground_point(terrain, rig.focus, &params.0, at) + Vec3::Y * MARK_LIFT).into(), [1.0, 1.0, 1.0, 0.55]);
+        let vertex = |at: Vec2| {
+            (
+                (ground_point(terrain, rig.focus, &params.0, at) + Vec3::Y * MARK_LIFT).into(),
+                [1.0, 1.0, 1.0, 0.55],
+            )
+        };
         if let Some(mut m) = meshes.get_mut(&mesh.0) {
-            set_mark(&mut m, mark_mesh(b.kind, b.facing, Vec2::new(cx as f32, cz as f32) / cell, vertex));
+            set_mark(
+                &mut m,
+                mark_mesh(
+                    b.kind,
+                    b.facing,
+                    Vec2::new(cx as f32, cz as f32) / cell,
+                    vertex,
+                ),
+            );
         }
     }
 }
@@ -516,9 +736,14 @@ fn shake_walls(now: Res<SimNow>, mut bodies: Query<(&Shaking, &mut Transform)>) 
 /// a steady list reads better than the trace's own back-and-forth oscillation, buildings.md "Foundation").
 fn sink_and_rock(map: Res<CurrentMap>, mut bodies: Query<(&Sinking, &mut Transform)>) {
     for (sinking, mut tf) in &mut bodies {
-        let Some(b) = map.0.building(sinking.0) else { continue };
-        let Some(Collapse::Sinking { left }) = b.collapse else { continue };
-        let p = (left.done().get() as f32 / game_core::foundation::SINK_TICKS.get() as f32).clamp(0.0, 1.0);
+        let Some(b) = map.0.building(sinking.0) else {
+            continue;
+        };
+        let Some(Collapse::Sinking { left }) = b.collapse else {
+            continue;
+        };
+        let p = (left.done().get() as f32 / game_core::foundation::SINK_TICKS.get() as f32)
+            .clamp(0.0, 1.0);
         tf.translation.y = -SINK_DEPTH * p * p;
         tf.scale = Vec3::splat(1.0 - SINK_SHRINK * p);
         tf.rotation = sink_tilt(lean_direction(b, &map.0.terrain), p);
@@ -530,7 +755,10 @@ fn sink_and_rock(map: Res<CurrentMap>, mut bodies: Query<(&Sinking, &mut Transfo
 /// lean target (rev/spell-effects.md "Building sinking (flooded destruction)").
 fn lean_direction(b: &Building, terrain: &game_core::terrain::Heightmap) -> Vec2 {
     let (cx, cz) = b.centre();
-    let (cx, cz) = (cx as f32 / WORLD_UNITS_PER_CELL as f32, cz as f32 / WORLD_UNITS_PER_CELL as f32);
+    let (cx, cz) = (
+        cx as f32 / WORLD_UNITS_PER_CELL as f32,
+        cz as f32 / WORLD_UNITS_PER_CELL as f32,
+    );
     let mut dir = Vec2::ZERO;
     for (x, z) in b.ground_points() {
         let below = (b.level as f32 - terrain.get(x, z) as f32).max(0.0);
@@ -562,7 +790,11 @@ fn sink_tilt(lean: Vec2, p: f32) -> Quat {
 
 /// A ripple around each sinking building, pulsing outward and fading: looping on `RIPPLE_PERIOD` seconds of
 /// game time, each building its own phase.
-fn pulse_ripples(now: Res<SimNow>, mut ripples: Query<(&Ripple, &mut Transform, &MeshMaterial3d<StandardMaterial>)>, mut mats: ResMut<Assets<StandardMaterial>>) {
+fn pulse_ripples(
+    now: Res<SimNow>,
+    mut ripples: Query<(&Ripple, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
     for (ripple, mut tf, material) in &mut ripples {
         let p = (now.secs_since(Tick::ZERO) / RIPPLE_PERIOD + seed(ripple.0.raw())).fract();
         tf.scale = Vec3::splat(RIPPLE_SIZE * p);
@@ -596,10 +828,19 @@ fn place_labels(
     views: Query<(&GlobalTransform, &InheritedVisibility), With<BuildingView>>,
     mut labels: Query<(&BuildingLabel, &mut Node, &ComputedNode, &mut Visibility)>,
 ) {
-    let Some((cam, cam_t)) = cams.iter().next() else { return };
+    let Some((cam, cam_t)) = cams.iter().next() else {
+        return;
+    };
     let globe = rig.in_globe();
     for (label, mut node, size, mut vis) in &mut labels {
-        let spot = views.get(label.0).ok().filter(|(_, shown)| shown.get() && !globe).and_then(|(gt, _)| cam.world_to_viewport(cam_t, gt.translation() + Vec3::Y * (BOX.y + 0.3)).ok());
+        let spot = views
+            .get(label.0)
+            .ok()
+            .filter(|(_, shown)| shown.get() && !globe)
+            .and_then(|(gt, _)| {
+                cam.world_to_viewport(cam_t, gt.translation() + Vec3::Y * (BOX.y + 0.3))
+                    .ok()
+            });
         match spot {
             Some(p) => {
                 let half = size.size() * size.inverse_scale_factor() / 2.0;
@@ -620,9 +861,24 @@ fn place_labels(
 pub fn same_look(drawn: &Building, now: &Building) -> bool {
     let collapse = |c: Collapse| match c {
         Collapse::Shattering => c,
-        Collapse::Sinking { left } => Collapse::Sinking { left: Countdown::new(left.total()) },
+        Collapse::Sinking { left } => Collapse::Sinking {
+            left: Countdown::new(left.total()),
+        },
     };
-    let look = |b: &Building| Building { vault: None, inside: 0, production: None, shaking: (b.shaking > 0) as u16, wear: 0, repair_delay: None, burning: None, ignited_by: None, collapse: b.collapse.map(collapse), breed: 0, grow: 0, ..b.clone() };
+    let look = |b: &Building| Building {
+        vault: None,
+        inside: 0,
+        production: None,
+        shaking: (b.shaking > 0) as u16,
+        wear: 0,
+        repair_delay: None,
+        burning: None,
+        ignited_by: None,
+        collapse: b.collapse.map(collapse),
+        breed: 0,
+        grow: 0,
+        ..b.clone()
+    };
     look(drawn) == look(now)
 }
 
@@ -631,10 +887,18 @@ pub fn same_look(drawn: &Building, now: &Building) -> bool {
 /// buildings to draw anew (new, or changed look). The others keep their views.
 pub fn redraw(drawn: &[Building], now: &[Building]) -> (Vec<BuildingId>, Vec<usize>) {
     fn by_id(list: &[Building], id: BuildingId) -> Option<&Building> {
-        list.binary_search_by_key(&id, |b| b.id).ok().map(|k| &list[k])
+        list.binary_search_by_key(&id, |b| b.id)
+            .ok()
+            .map(|k| &list[k])
     }
-    let gone = drawn.iter().filter(|d| !by_id(now, d.id).is_some_and(|b| same_look(d, b))).map(|d| d.id).collect();
-    let fresh = (0..now.len()).filter(|&i| !by_id(drawn, now[i].id).is_some_and(|d| same_look(d, &now[i]))).collect();
+    let gone = drawn
+        .iter()
+        .filter(|d| !by_id(now, d.id).is_some_and(|b| same_look(d, b)))
+        .map(|d| d.id)
+        .collect();
+    let fresh = (0..now.len())
+        .filter(|&i| !by_id(drawn, now[i].id).is_some_and(|d| same_look(d, &now[i])))
+        .collect();
     (gone, fresh)
 }
 
@@ -649,24 +913,50 @@ mod tests {
         burning.ignite(TribeId::Blue);
         let mut later = burning.clone();
         later.burn();
-        assert!(same_look(&burning, &later), "its own companion fire view follows this instead");
-        assert!(same_look(&hut, &burning), "starting to burn does not change the building's own look either");
+        assert!(
+            same_look(&burning, &later),
+            "its own companion fire view follows this instead"
+        );
+        assert!(
+            same_look(&hut, &burning),
+            "starting to burn does not change the building's own look either"
+        );
     }
 
     #[test]
     fn a_sinking_countdown_ticking_down_does_not_rebuild_the_views_either() {
-        let hut = Building { collapse: Some(Collapse::Sinking { left: Countdown::new(game_core::foundation::SINK_TICKS) }), ..Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0) };
+        let hut = Building {
+            collapse: Some(Collapse::Sinking {
+                left: Countdown::new(game_core::foundation::SINK_TICKS),
+            }),
+            ..Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0)
+        };
         let mut later = hut.clone();
-        let Some(Collapse::Sinking { left }) = &mut later.collapse else { unreachable!() };
+        let Some(Collapse::Sinking { left }) = &mut later.collapse else {
+            unreachable!()
+        };
         left.tick();
         assert!(same_look(&hut, &later));
-        assert!(!same_look(&Building { collapse: None, ..hut.clone() }, &hut), "starting to sink does rebuild");
+        assert!(
+            !same_look(
+                &Building {
+                    collapse: None,
+                    ..hut.clone()
+                },
+                &hut
+            ),
+            "starting to sink does rebuild"
+        );
     }
 
     #[test]
     fn breeding_and_growing_progress_does_not_rebuild_the_views() {
         let hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0);
-        let later = Building { breed: 40, grow: 900, ..hut.clone() };
+        let later = Building {
+            breed: 40,
+            grow: 900,
+            ..hut.clone()
+        };
         assert!(same_look(&hut, &later));
     }
 
@@ -674,7 +964,11 @@ mod tests {
     fn only_the_buildings_gone_new_or_changed_are_redrawn() {
         let map = game_core::map::GameMap::sandbox_buildings();
         let drawn = map.buildings.clone();
-        assert_eq!(redraw(&drawn, &map.buildings), (vec![], vec![]), "nothing changed");
+        assert_eq!(
+            redraw(&drawn, &map.buildings),
+            (vec![], vec![]),
+            "nothing changed"
+        );
         let mut now = drawn.clone();
         let gone = now.remove(1).id;
         now[2].owner = game_core::tribes::Owner::Tribe(TribeId::Red);
@@ -682,36 +976,64 @@ mod tests {
         let (despawn, spawn) = redraw(&drawn, &now);
         assert_eq!(despawn, vec![gone, changed]);
         assert_eq!(spawn, vec![2]);
-        assert_eq!(redraw(&[], &now).1.len(), now.len(), "a first draw: all of them");
+        assert_eq!(
+            redraw(&[], &now).1.len(),
+            now.len(),
+            "a first draw: all of them"
+        );
     }
 
     #[test]
     fn sinks_lower_on_an_accelerating_curve() {
         let depth = |p: f32| SINK_DEPTH * p * p;
         assert_eq!(depth(0.0), 0.0);
-        assert!(depth(0.5) > 0.0 && depth(1.0) > 2.0 * depth(0.5), "accelerating, not linear");
+        assert!(
+            depth(0.5) > 0.0 && depth(1.0) > 2.0 * depth(0.5),
+            "accelerating, not linear"
+        );
         assert_eq!(depth(1.0), SINK_DEPTH, "fully under by the end");
     }
 
     #[test]
     fn no_lean_keeps_it_upright_a_lean_grows_steadily_towards_tilt_max() {
-        assert_eq!(sink_tilt(Vec2::ZERO, 1.0), Quat::IDENTITY, "a flat footprint never keels");
-        assert_eq!(sink_tilt(Vec2::X, 0.0), Quat::IDENTITY, "just started: no keel yet");
+        assert_eq!(
+            sink_tilt(Vec2::ZERO, 1.0),
+            Quat::IDENTITY,
+            "a flat footprint never keels"
+        );
+        assert_eq!(
+            sink_tilt(Vec2::X, 0.0),
+            Quat::IDENTITY,
+            "just started: no keel yet"
+        );
         let half = sink_tilt(Vec2::X, 0.5).to_axis_angle().1;
         let full = sink_tilt(Vec2::X, 1.0).to_axis_angle().1;
-        assert!((half - TILT_MAX / 2.0).abs() < 1e-5 && (full - TILT_MAX).abs() < 1e-5, "steady, not oscillating");
+        assert!(
+            (half - TILT_MAX / 2.0).abs() < 1e-5 && (full - TILT_MAX).abs() < 1e-5,
+            "steady, not oscillating"
+        );
     }
 
     #[test]
     fn leans_towards_the_footprints_lowest_points() {
         let mut m = game_core::map::GameMap::sandbox_walk();
-        let mut hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 40 * 512, 40 * 512, 0);
+        let mut hut = Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            40 * 512,
+            40 * 512,
+            0,
+        );
         hut.level = 100;
         for &(x, z) in &hut.ground_points() {
             m.terrain.set(x, z, 100);
         }
         // The +x side of its footprint is flooded: it should lean that way, not the opposite.
-        for &(x, z) in hut.ground_points().iter().filter(|&&(x, _)| x as f32 > hut.centre().0 as f32 / WORLD_UNITS_PER_CELL as f32) {
+        for &(x, z) in hut
+            .ground_points()
+            .iter()
+            .filter(|&&(x, _)| x as f32 > hut.centre().0 as f32 / WORLD_UNITS_PER_CELL as f32)
+        {
             m.terrain.set(x, z, 0);
         }
         let lean = lean_direction(&hut, &m.terrain);
@@ -722,52 +1044,193 @@ mod tests {
     fn a_vaults_phase_does_not_rebuild_the_views() {
         let vault = Building::new(BuildingKind::Vault, Owner::Wild, 0, 0, 0);
         let mut praying = vault.clone();
-        praying.vault.as_mut().unwrap().phase = game_core::vault::VaultPhase::Praying { progress: 40 };
+        praying.vault.as_mut().unwrap().phase =
+            game_core::vault::VaultPhase::Praying { progress: 40 };
         assert!(same_look(&vault, &praying));
         let hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0);
-        assert!(same_look(&hut, &Building { inside: 2, ..hut.clone() }), "people going in");
-        let training = Building { production: Some(game_core::production::Production { stored: 109, cost: 3500, short: false }), ..hut.clone() };
+        assert!(
+            same_look(
+                &hut,
+                &Building {
+                    inside: 2,
+                    ..hut.clone()
+                }
+            ),
+            "people going in"
+        );
+        let training = Building {
+            production: Some(game_core::production::Production {
+                stored: 109,
+                cost: 3500,
+                short: false,
+            }),
+            ..hut.clone()
+        };
         assert!(same_look(&hut, &training), "mana stored");
-        let hit = Building { shaking: 40, wear: 3, ..hut.clone() };
-        assert!(same_look(&hit, &Building { shaking: 39, wear: 2, ..hut.clone() }), "a shake running on");
+        let hit = Building {
+            shaking: 40,
+            wear: 3,
+            ..hut.clone()
+        };
+        assert!(
+            same_look(
+                &hit,
+                &Building {
+                    shaking: 39,
+                    wear: 2,
+                    ..hut.clone()
+                }
+            ),
+            "a shake running on"
+        );
         assert!(!same_look(&hut, &hit), "starting to shake");
         let hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0);
         assert!(!same_look(&vault, &hut));
-        assert_eq!(redraw(std::slice::from_ref(&vault), &[]).0, vec![vault.id], "gone");
+        assert_eq!(
+            redraw(std::slice::from_ref(&vault), &[]).0,
+            vec![vault.id],
+            "gone"
+        );
     }
 
     #[test]
     fn a_tower_lookout_is_on_its_platform() {
-        let tower = |facing| Building::new(BuildingKind::DrumTower, TribeId::Blue, 20 * 512, 20 * 512, facing);
+        let tower = |facing| {
+            Building::new(
+                BuildingKind::DrumTower,
+                TribeId::Blue,
+                20 * 512,
+                20 * 512,
+                facing,
+            )
+        };
         let (at, lift) = perch(&tower(0), 2.45).unwrap();
         assert!((at - Vec2::new(20.5, 20.5)).length() < 1e-5 && (lift - 1.372).abs() < 1e-3);
-        assert!(perch(&Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0), 2.0).is_none(), "huts hide their people");
+        assert!(
+            perch(
+                &Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0),
+                2.0
+            )
+            .is_none(),
+            "huts hide their people"
+        );
     }
 
     #[test]
     fn identified_buildings_have_their_tribes_object() {
-        assert_eq!(building_object(BuildingKind::DrumTower, Owner::Tribe(TribeId::Yellow)), Some(119));
-        assert_eq!(building_object(BuildingKind::Hut { size: 3 }, Owner::Tribe(TribeId::Red)), Some(villager_hut(0, 1, 3)));
-        assert_eq!(building_object(BuildingKind::Vault, Owner::Wild), Some(catalog::KNOWLEDGE_PYRAMID), "neutral");
-        assert_eq!(building_object(BuildingKind::BoatHut, Owner::Wild), Some(121), "neutral: the blue one");
-        assert_eq!(building_object(BuildingKind::GuardPost, Owner::Tribe(TribeId::Blue)), None, "not identified: stand-in box");
+        assert_eq!(
+            building_object(BuildingKind::DrumTower, Owner::Tribe(TribeId::Yellow)),
+            Some(119)
+        );
+        assert_eq!(
+            building_object(BuildingKind::Hut { size: 3 }, Owner::Tribe(TribeId::Red)),
+            Some(villager_hut(0, 1, 3))
+        );
+        assert_eq!(
+            building_object(BuildingKind::Vault, Owner::Wild),
+            Some(catalog::KNOWLEDGE_PYRAMID),
+            "neutral"
+        );
+        assert_eq!(
+            building_object(BuildingKind::BoatHut, Owner::Wild),
+            Some(121),
+            "neutral: the blue one"
+        );
+        assert_eq!(
+            building_object(BuildingKind::GuardPost, Owner::Tribe(TribeId::Blue)),
+            None,
+            "not identified: stand-in box"
+        );
     }
 
     #[test]
     fn kit_meshes_are_shared_per_kind_and_owner_and_made_when_shown() {
         let (mut cache, mut meshes) = (KitMeshes::default(), Assets::<Mesh>::default());
         let temple = BuildingKind::Temple;
-        let built = kit_staged(&mut cache, temple, Owner::Tribe(TribeId::Red), None, &mut meshes).unwrap();
-        assert!(built.frame.is_none() && built.inner.is_none() && cache.frames.is_empty(), "no frame painted for a built one");
-        assert_eq!(kit_staged(&mut cache, temple, Owner::Tribe(TribeId::Red), None, &mut meshes).unwrap().shown, built.shown);
-        assert_ne!(kit_staged(&mut cache, temple, Owner::Tribe(TribeId::Yellow), None, &mut meshes).unwrap().shown, built.shown, "owners differ");
-        let a = kit_staged(&mut cache, temple, Owner::Tribe(TribeId::Red), Some((1, 3)), &mut meshes).unwrap();
-        let b = kit_staged(&mut cache, temple, Owner::Tribe(TribeId::Red), Some((2, 3)), &mut meshes).unwrap();
-        assert!(a.frame.is_some() && a.frame == b.frame, "one frame per kind and owner");
-        assert!(a.inner.is_some() && a.shown != b.shown, "built parts follow the pieces");
-        assert!(kit_staged(&mut cache, temple, Owner::Tribe(TribeId::Red), Some((0, 3)), &mut meshes).unwrap().shown.is_none());
+        let built = kit_staged(
+            &mut cache,
+            temple,
+            Owner::Tribe(TribeId::Red),
+            None,
+            &mut meshes,
+        )
+        .unwrap();
+        assert!(
+            built.frame.is_none() && built.inner.is_none() && cache.frames.is_empty(),
+            "no frame painted for a built one"
+        );
+        assert_eq!(
+            kit_staged(
+                &mut cache,
+                temple,
+                Owner::Tribe(TribeId::Red),
+                None,
+                &mut meshes
+            )
+            .unwrap()
+            .shown,
+            built.shown
+        );
+        assert_ne!(
+            kit_staged(
+                &mut cache,
+                temple,
+                Owner::Tribe(TribeId::Yellow),
+                None,
+                &mut meshes
+            )
+            .unwrap()
+            .shown,
+            built.shown,
+            "owners differ"
+        );
+        let a = kit_staged(
+            &mut cache,
+            temple,
+            Owner::Tribe(TribeId::Red),
+            Some((1, 3)),
+            &mut meshes,
+        )
+        .unwrap();
+        let b = kit_staged(
+            &mut cache,
+            temple,
+            Owner::Tribe(TribeId::Red),
+            Some((2, 3)),
+            &mut meshes,
+        )
+        .unwrap();
+        assert!(
+            a.frame.is_some() && a.frame == b.frame,
+            "one frame per kind and owner"
+        );
+        assert!(
+            a.inner.is_some() && a.shown != b.shown,
+            "built parts follow the pieces"
+        );
+        assert!(
+            kit_staged(
+                &mut cache,
+                temple,
+                Owner::Tribe(TribeId::Red),
+                Some((0, 3)),
+                &mut meshes
+            )
+            .unwrap()
+            .shown
+            .is_none()
+        );
         assert_eq!(meshes.len(), 7);
-        assert!(kit_staged(&mut cache, BuildingKind::Other(12), Owner::Tribe(TribeId::Red), None, &mut meshes).is_none());
+        assert!(
+            kit_staged(
+                &mut cache,
+                BuildingKind::Other(12),
+                Owner::Tribe(TribeId::Red),
+                None,
+                &mut meshes
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -782,16 +1245,39 @@ mod tests {
         };
         assert!(size(3.06) > 0.5, "right after a blow");
         assert!(size(3.95) < 0.01, "still before the next");
-        assert_ne!(blow_tilt(3.06), blow_tilt(4.06), "another direction each blow");
+        assert_ne!(
+            blow_tilt(3.06),
+            blow_tilt(4.06),
+            "another direction each blow"
+        );
     }
 
     #[test]
     fn the_shake_follows_game_time_each_building_its_own() {
-        let at = |tick: u32, frac: f32| SimNow { tick: Tick::from_wire(tick), frac };
-        assert_eq!(shake_at(at(40, 0.25), 3), shake_at(at(40, 0.25), 3), "the same moment, the same tilt (paused)");
-        assert_eq!(shake_at(at(40, 0.25), 3), shake_at(at(40 + BLOWS_LOOP.get() * 1000, 0.25), 3), "a whole loop later");
-        assert_ne!(shake_at(at(40, 0.25), 3), shake_at(at(41, 0.25), 3), "moves");
-        assert_ne!(shake_at(at(40, 0.25), 3), shake_at(at(40, 0.25), 4), "its own rhythm");
+        let at = |tick: u32, frac: f32| SimNow {
+            tick: Tick::from_wire(tick),
+            frac,
+        };
+        assert_eq!(
+            shake_at(at(40, 0.25), 3),
+            shake_at(at(40, 0.25), 3),
+            "the same moment, the same tilt (paused)"
+        );
+        assert_eq!(
+            shake_at(at(40, 0.25), 3),
+            shake_at(at(40 + BLOWS_LOOP.get() * 1000, 0.25), 3),
+            "a whole loop later"
+        );
+        assert_ne!(
+            shake_at(at(40, 0.25), 3),
+            shake_at(at(41, 0.25), 3),
+            "moves"
+        );
+        assert_ne!(
+            shake_at(at(40, 0.25), 3),
+            shake_at(at(40, 0.25), 4),
+            "its own rhythm"
+        );
     }
 
     #[test]

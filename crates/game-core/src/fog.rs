@@ -3,12 +3,12 @@
 //! human's, for lockstep), all clear at level start and never cleared again. It hides nothing from the simulation:
 //! only building over it is refused and a human tribe's braves ignore the wood on it.
 
-use crate::angle::{rotate, Angle, TURN};
+use crate::angle::{Angle, TURN, rotate};
 use crate::map::GameMap;
 use crate::totem::TRIBES;
 use crate::tribes::TribeId;
-use pop3_format::level::{Level, ThingData, EFFECT_REVEAL_FOG, KIND_EFFECT};
 use pop3_format::WORLD_UNITS_PER_CELL;
+use pop3_format::level::{EFFECT_REVEAL_FOG, KIND_EFFECT, Level, ThingData};
 
 /// A person's, vehicle's or angel's reveal: disc 5, 109 cells ("Fog of war" `reveal` mode 2).
 pub const SIGHT: u8 = 5;
@@ -23,7 +23,9 @@ pub const AHEAD: i32 = 4;
 pub fn disc(r: u8) -> impl Iterator<Item = (i32, i32)> {
     let r = r as i32;
     let reach = (r + 1) * (r + 1);
-    (-r..=r).flat_map(move |dz| (-r..=r).map(move |dx| (dx, dz))).filter(move |&(dx, dz)| dx * dx + dz * dz < reach)
+    (-r..=r)
+        .flat_map(move |dz| (-r..=r).map(move |dx| (dx, dz)))
+        .filter(move |&(dx, dz)| dx * dx + dz * dz < reach)
 }
 
 /// The cells of `centre`'s 3x3 block, each the centre of a disc 5: effect 81 "reveal fog area" and the portal.
@@ -41,7 +43,10 @@ pub struct Explored {
 impl Explored {
     /// Nothing explored on a `size` x `size` map.
     pub fn new(size: usize) -> Self {
-        Explored { size, bits: vec![0; (size * size).div_ceil(64)] }
+        Explored {
+            size,
+            bits: vec![0; (size * size).div_ceil(64)],
+        }
     }
 
     pub fn size(&self) -> usize {
@@ -78,7 +83,10 @@ impl Explored {
 
 /// The cell of a world point.
 fn cell_at((x, z): (i32, i32)) -> (i32, i32) {
-    (x.div_euclid(WORLD_UNITS_PER_CELL as i32), z.div_euclid(WORLD_UNITS_PER_CELL as i32))
+    (
+        x.div_euclid(WORLD_UNITS_PER_CELL as i32),
+        z.div_euclid(WORLD_UNITS_PER_CELL as i32),
+    )
 }
 
 /// A person's heading in eighths (`Unit::facing`: 0 = +z, 2 = +x) as an `Angle` (from +x towards +z).
@@ -90,7 +98,8 @@ pub fn facing_angle(facing: u8) -> Angle {
 /// what makes a moving person or vehicle reveal disc `SIGHT` around its own cell.
 pub fn unexplored_ahead(explored: &Explored, at: (u16, u16), heading: Angle) -> bool {
     let (dx, dz) = rotate((WORLD_UNITS_PER_CELL as i32, 0), heading.steps());
-    (0..=AHEAD).any(|k| !explored.is_explored(cell_at((at.0 as i32 + k * dx, at.1 as i32 + k * dz))))
+    (0..=AHEAD)
+        .any(|k| !explored.is_explored(cell_at((at.0 as i32 + k * dx, at.1 as i32 + k * dz))))
 }
 
 /// Every human tribe's explored cells (`GameMap::fog`, None on a level without fog).
@@ -131,7 +140,10 @@ impl Fog {
 
     /// Reveals disc `r` around `centre` to every tribe with fog.
     pub fn reveal_all(&mut self, centre: (i32, i32), r: u8) {
-        self.tribes.iter_mut().flatten().for_each(|e| e.reveal(centre, r));
+        self.tribes
+            .iter_mut()
+            .flatten()
+            .for_each(|e| e.reveal(centre, r));
     }
 
     /// Effect 81's area around `centre`, to `tribe`: a disc `SIGHT` around each cell of its 3x3 block.
@@ -175,7 +187,11 @@ pub fn fog_areas(level: &Level, targeted: bool) -> Vec<(i32, i32)> {
     level
         .things
         .iter()
-        .filter(|t| t.kind == KIND_EFFECT && t.model == EFFECT_REVEAL_FOG && aimed.contains(&(t.slot + 1)) == targeted)
+        .filter(|t| {
+            t.kind == KIND_EFFECT
+                && t.model == EFFECT_REVEAL_FOG
+                && aimed.contains(&(t.slot + 1)) == targeted
+        })
         .map(|t| cell_at((t.x as i32, t.z as i32)))
         .collect()
 }
@@ -184,7 +200,11 @@ impl GameMap {
     /// Fog of war from now on: nothing explored for each human tribe (one without a computer script) but disc
     /// `SITE_SIGHT` around its reincarnation site.
     pub fn enable_fog(&mut self) {
-        let humans: Vec<TribeId> = self.tribes.all().filter(|t| !self.tribe_scripts.iter().any(|s| s.owner == *t)).collect();
+        let humans: Vec<TribeId> = self
+            .tribes
+            .all()
+            .filter(|t| !self.tribe_scripts.iter().any(|s| s.owner == *t))
+            .collect();
         let mut fog = Fog::new(self.terrain.size(), humans.into_iter());
         for site in &self.sites {
             fog.reveal(site.owner, site.cell(), SITE_SIGHT);
@@ -196,7 +216,10 @@ impl GameMap {
     pub(crate) fn reveal_fog_areas(&mut self, level: &Level) {
         if let Some(fog) = self.fog.as_mut() {
             for at in fog_areas(level, false) {
-                fog.humans().collect::<Vec<_>>().into_iter().for_each(|t| fog.reveal_area(t, at));
+                fog.humans()
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .for_each(|t| fog.reveal_area(t, at));
             }
         }
     }
@@ -208,9 +231,17 @@ impl GameMap {
 
     /// Each turn, after the units and vehicles moved: what the human tribes' people, angels and vehicles uncover.
     pub(crate) fn tend_fog(&mut self) {
-        let Some(mut fog) = self.fog.take() else { return };
-        for u in self.units.iter().filter(|u| u.is_alive() && u.inside.is_none()) {
-            let Some(tribe) = u.owner.tribe() else { continue };
+        let Some(mut fog) = self.fog.take() else {
+            return;
+        };
+        for u in self
+            .units
+            .iter()
+            .filter(|u| u.is_alive() && u.inside.is_none())
+        {
+            let Some(tribe) = u.owner.tribe() else {
+                continue;
+            };
             if u.angel.is_some() {
                 fog.look_down(tribe, (u.x, u.z));
             } else {
@@ -236,7 +267,10 @@ mod tests {
         assert_eq!(disc(SIGHT).count(), 109);
         assert_eq!(disc(SITE_SIGHT).count(), 697);
         let ring = |r: u8| disc(r).count() - if r == 0 { 0 } else { disc(r - 1).count() };
-        assert_eq!((0..=5).map(ring).collect::<Vec<_>>(), vec![1, 8, 16, 20, 24, 40]);
+        assert_eq!(
+            (0..=5).map(ring).collect::<Vec<_>>(),
+            vec![1, 8, 16, 20, 24, 40]
+        );
     }
 
     #[test]
@@ -262,14 +296,28 @@ mod tests {
         let at = |x: i32, z: i32| ((x * 512 + 256) as u16, (z * 512 + 256) as u16);
         let mut fog = Fog::new(128, [TribeId::Blue].into_iter());
         fog.look(TribeId::Blue, at(10, 10), facing_angle(2));
-        assert!(fog.of(TribeId::Blue).unwrap().count() == 109, "all dark: disc 5");
+        assert!(
+            fog.of(TribeId::Blue).unwrap().count() == 109,
+            "all dark: disc 5"
+        );
         fog.look(TribeId::Blue, at(11, 10), facing_angle(2));
-        assert_eq!(fog.of(TribeId::Blue).unwrap().count(), 109, "the 4 cells ahead are inside the disc already");
+        assert_eq!(
+            fog.of(TribeId::Blue).unwrap().count(),
+            109,
+            "the 4 cells ahead are inside the disc already"
+        );
         fog.look(TribeId::Blue, at(13, 10), facing_angle(2));
-        assert!(fog.of(TribeId::Blue).unwrap().count() > 109, "the 4th cell ahead is dark");
+        assert!(
+            fog.of(TribeId::Blue).unwrap().count() > 109,
+            "the 4th cell ahead is dark"
+        );
         let before = fog.of(TribeId::Blue).unwrap().count();
         fog.look(TribeId::Blue, at(10, 15), facing_angle(2));
-        assert_eq!(fog.of(TribeId::Blue).unwrap().count(), before, "walking along the edge of the dark, not into it");
+        assert_eq!(
+            fog.of(TribeId::Blue).unwrap().count(),
+            before,
+            "walking along the edge of the dark, not into it"
+        );
     }
 
     #[test]
@@ -277,7 +325,11 @@ mod tests {
         let mut fog = Fog::new(128, [TribeId::Red].into_iter());
         fog.reveal(TribeId::Red, (10, 10), SIGHT);
         fog.look_down(TribeId::Red, (15 * 512, 10 * 512));
-        assert_eq!(fog.of(TribeId::Red).unwrap().count(), 109, "own cell explored, the dark ahead ignored");
+        assert_eq!(
+            fog.of(TribeId::Red).unwrap().count(),
+            109,
+            "own cell explored, the dark ahead ignored"
+        );
         fog.look_down(TribeId::Red, (30 * 512, 10 * 512));
         assert_eq!(fog.of(TribeId::Red).unwrap().count(), 218);
     }
@@ -288,7 +340,10 @@ mod tests {
         assert!(fog.hides(TribeId::Blue, (5, 5)) && !fog.hides(TribeId::Red, (5, 5)));
         fog.reveal(TribeId::Red, (5, 5), SIGHT);
         fog.reveal_area(TribeId::Blue, (5, 5));
-        assert!(!fog.hides(TribeId::Blue, (5, 11)) && fog.hides(TribeId::Blue, (5, 13)), "a 3x3 block of disc 5: about 7 cells");
+        assert!(
+            !fog.hides(TribeId::Blue, (5, 11)) && fog.hides(TribeId::Blue, (5, 13)),
+            "a 3x3 block of disc 5: about 7 cells"
+        );
         assert_eq!(fog.humans().collect::<Vec<_>>(), vec![TribeId::Blue]);
     }
 
@@ -301,7 +356,10 @@ mod tests {
 
         fn thing(model: u8, kind: u8, (cx, cz): (u16, u16)) -> [u8; THING_SIZE] {
             let mut t = [0u8; THING_SIZE];
-            let (x, z) = ((cx * 512 + 256).to_le_bytes(), (cz * 512 + 256).to_le_bytes());
+            let (x, z) = (
+                (cx * 512 + 256).to_le_bytes(),
+                (cz * 512 + 256).to_le_bytes(),
+            );
             t[..7].copy_from_slice(&[model, kind, 0, x[0], x[1], z[0], z[1]]);
             t
         }
@@ -318,10 +376,17 @@ mod tests {
         fn effect_81s_no_trigger_aims_at_are_revealed_at_load_the_others_when_given() {
             let mut trigger = thing(6, KIND_GENERAL, (5, 5));
             trigger[13..15].copy_from_slice(&3u16.to_le_bytes());
-            let level = level_with(&[thing(EFFECT_REVEAL_FOG, KIND_EFFECT, (40, 40)), trigger, thing(EFFECT_REVEAL_FOG, KIND_EFFECT, (90, 20))]);
+            let level = level_with(&[
+                thing(EFFECT_REVEAL_FOG, KIND_EFFECT, (40, 40)),
+                trigger,
+                thing(EFFECT_REVEAL_FOG, KIND_EFFECT, (90, 20)),
+            ]);
             assert_eq!(fog_areas(&level, false), vec![(40, 40)]);
             assert_eq!(fog_areas(&level, true), vec![(90, 20)]);
-            assert_eq!(crate::totem::gift(&level.things[2], false), crate::building::Reward::RevealFog { cell: (90, 20) });
+            assert_eq!(
+                crate::totem::gift(&level.things[2], false),
+                crate::building::Reward::RevealFog { cell: (90, 20) }
+            );
         }
 
         #[test]
@@ -329,20 +394,38 @@ mod tests {
             let mut map = GameMap::sandbox_walk();
             map.enable_fog();
             let site = map.sites[0].cell();
-            assert!(!map.fogged(TribeId::Blue, site) && !map.fogged(TribeId::Blue, (site.0 + 14, site.1)));
+            assert!(
+                !map.fogged(TribeId::Blue, site)
+                    && !map.fogged(TribeId::Blue, (site.0 + 14, site.1))
+            );
             assert!(map.fogged(TribeId::Blue, (site.0 + 18, site.1)));
             let (sx, sz) = ((site.0 * 512 + 256) as u16, (site.1 * 512 + 256) as u16);
-            let brave = map.spawn(TribeId::Blue, UnitKind::Brave, (sx + 512 * 2, sz)).id;
+            let brave = map
+                .spawn(TribeId::Blue, UnitKind::Brave, (sx + 512 * 2, sz))
+                .id;
             let to = (sx + 512 * 18, sz);
-            map.step(&[Command::OrderUnit { player: TribeId::Blue, unit: brave, order: Order::MoveTo { x: to.0, z: to.1 } }]);
+            map.step(&[Command::OrderUnit {
+                player: TribeId::Blue,
+                unit: brave,
+                order: Order::MoveTo { x: to.0, z: to.1 },
+            }]);
             for _ in 0..600 {
                 map.step(&[]);
             }
-            assert!(!map.fogged(TribeId::Blue, (site.0 + 18, site.1)), "walked there");
-            assert!(map.fogged(TribeId::Blue, (site.0, site.1 + 25)), "nobody went there");
+            assert!(
+                !map.fogged(TribeId::Blue, (site.0 + 18, site.1)),
+                "walked there"
+            );
+            assert!(
+                map.fogged(TribeId::Blue, (site.0, site.1 + 25)),
+                "nobody went there"
+            );
             let mut no_fog = GameMap::sandbox_walk();
             no_fog.step(&[]);
-            assert!(!no_fog.fogged(TribeId::Blue, (site.0, site.1 + 25)), "no fog on the level");
+            assert!(
+                !no_fog.fogged(TribeId::Blue, (site.0, site.1 + 25)),
+                "no fog on the level"
+            );
         }
     }
 }

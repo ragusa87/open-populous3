@@ -143,7 +143,11 @@ pub const BLUE_TILES: [u16; 11] = [16, 24, 32, 40, 44, 104, 112, 154, 186, 194, 
 
 /// The tile to draw for `tribe` (objects are stored in blue).
 pub fn tribe_tile(tile: u16, tribe: u8) -> u16 {
-    if BLUE_TILES.contains(&tile) { tile + (tribe % TRIBES) as u16 } else { tile }
+    if BLUE_TILES.contains(&tile) {
+        tile + (tribe % TRIBES) as u16
+    } else {
+        tile
+    }
 }
 
 /// Shaman animations in `VSTART-0.ANI`, identified by eye: 4 consecutive ones per action,
@@ -349,10 +353,22 @@ impl PersonAnim {
 /// Outfits over the tribesman body: braves wear none. Firewarrior: horned skull helmet, fire in the
 /// hands. Warrior: headband, grey vest. Spy: long dark hair. Preacher (monk): grey pointed helmet,
 /// armour, pink shoulder pads.
-pub const OUTFIT_FIREWARRIOR: Outfit = Outfit { flags: 0x20, bits: 1 };
-pub const OUTFIT_WARRIOR: Outfit = Outfit { flags: 0x20, bits: 2 };
-pub const OUTFIT_SPY: Outfit = Outfit { flags: 0x20, bits: 3 };
-pub const OUTFIT_PREACHER: Outfit = Outfit { flags: 0x30, bits: 1 };
+pub const OUTFIT_FIREWARRIOR: Outfit = Outfit {
+    flags: 0x20,
+    bits: 1,
+};
+pub const OUTFIT_WARRIOR: Outfit = Outfit {
+    flags: 0x20,
+    bits: 2,
+};
+pub const OUTFIT_SPY: Outfit = Outfit {
+    flags: 0x20,
+    bits: 3,
+};
+pub const OUTFIT_PREACHER: Outfit = Outfit {
+    flags: 0x30,
+    bits: 1,
+};
 
 /// Wildmen (neutral, no layers): their own small set of animations, identified by eye.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -393,18 +409,36 @@ mod tests {
 
     #[test]
     fn tree_types_to_objects() {
-        assert_eq!((tree_object(0), tree_object(1), tree_object(5)), (13, 14, 18));
+        assert_eq!(
+            (tree_object(0), tree_object(1), tree_object(5)),
+            (13, 14, 18)
+        );
         assert_eq!((tree_object(6), tree_object(17)), (60, 71));
     }
 
     #[test]
     fn a_levels_object_bank_picks_its_trees() {
-        assert_eq!((tree_object_in_bank(6, 0), tree_object_in_bank(6, 1), tree_object_in_bank(6, 2)), (69, 70, 71));
-        assert_eq!(tree_object_in_bank(6, 5), 71, "model 6 is a copy of model 3");
+        assert_eq!(
+            (
+                tree_object_in_bank(6, 0),
+                tree_object_in_bank(6, 1),
+                tree_object_in_bank(6, 2)
+            ),
+            (69, 70, 71)
+        );
+        assert_eq!(
+            tree_object_in_bank(6, 5),
+            71,
+            "model 6 is a copy of model 3"
+        );
         assert_eq!(tree_object_in_bank(3, 3), 60);
         assert_eq!(tree_object_in_bank(2, 4), 14);
         assert_eq!(tree_object_in_bank(0, 3), 16, "bank 0 has its own pine");
-        assert_eq!(tree_object_in_bank(6, 7), tree_object(7), "generated types as before");
+        assert_eq!(
+            tree_object_in_bank(6, 7),
+            tree_object(7),
+            "generated types as before"
+        );
     }
 
     #[test]
@@ -441,9 +475,22 @@ mod tests {
 
     #[test]
     fn wildman_anims_match_the_identified_indices() {
-        assert_eq!((WildmanAnim::Walk.anim(), WildmanAnim::Stand.anim()), (0, 1));
-        assert_eq!((WildmanAnim::Eat.anim(), WildmanAnim::Sit.anim(), WildmanAnim::Drink.anim()), (2, 3, 4));
-        assert_eq!((WildmanAnim::Flung.anim(), WildmanAnim::Tumble.anim()), (31, 47));
+        assert_eq!(
+            (WildmanAnim::Walk.anim(), WildmanAnim::Stand.anim()),
+            (0, 1)
+        );
+        assert_eq!(
+            (
+                WildmanAnim::Eat.anim(),
+                WildmanAnim::Sit.anim(),
+                WildmanAnim::Drink.anim()
+            ),
+            (2, 3, 4)
+        );
+        assert_eq!(
+            (WildmanAnim::Flung.anim(), WildmanAnim::Tumble.anim()),
+            (31, 47)
+        );
     }
 
     #[test]

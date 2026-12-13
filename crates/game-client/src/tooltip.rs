@@ -9,13 +9,13 @@
 
 use crate::buildings::{BuildingView, ModelHeights};
 use crate::camera::GameCamera;
-use crate::nature::{size_factor, TreeModel, TreeView};
+use crate::nature::{TreeModel, TreeView, size_factor};
+use crate::ui_button::Interaction;
 use crate::units::selection::Selection;
 use crate::world::{CurrentMap, LevelList};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use game_core::building::{BuildingId, BuildingKind, Reward};
 use game_core::map::GameMap;
@@ -23,7 +23,10 @@ use game_core::occupancy::{Holder, People, Wood};
 use game_core::tribes::Owner;
 use game_core::unit::{UnitId, UnitKind};
 use game_core::vehicle::VehicleId;
-use pop3_format::catalog::{DISMANTLE_BUTTON, EFFECT_SPRITE_FILE, REBUILD_BUTTON, TOOLTIP_WOOD_PER_LINE, TOOLTIP_WOOD_SPRITE, UNIT_FIGURES, UNLOAD_BUTTON};
+use pop3_format::catalog::{
+    DISMANTLE_BUTTON, EFFECT_SPRITE_FILE, REBUILD_BUTTON, TOOLTIP_WOOD_PER_LINE,
+    TOOLTIP_WOOD_SPRITE, UNIT_FIGURES, UNLOAD_BUTTON,
+};
 use pop3_format::{Sprite, SpriteBank};
 use std::collections::HashMap;
 
@@ -50,7 +53,10 @@ const ARROW_H: f32 = 6.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     /// A unit of this kind, in its tribe's colour.
-    Unit { kind: UnitKind, tribe: Owner },
+    Unit {
+        kind: UnitKind,
+        tribe: Owner,
+    },
     /// An empty place for a unit of this kind (greyed).
     Placeholder(UnitKind),
     Wood,
@@ -96,7 +102,14 @@ impl TooltipModel {
     /// Whether `other` differs at most by its bars' fills and blinking, updated in place (`set_bars`)
     /// without drawing it again.
     pub fn same_layout(&self, other: &TooltipModel) -> bool {
-        self.lines == other.lines && self.rows == other.rows && self.toggle == other.toggle && self.bars.iter().map(|b| (b.kind, b.fine.is_some())).eq(other.bars.iter().map(|b| (b.kind, b.fine.is_some())))
+        self.lines == other.lines
+            && self.rows == other.rows
+            && self.toggle == other.toggle
+            && self
+                .bars
+                .iter()
+                .map(|b| (b.kind, b.fine.is_some()))
+                .eq(other.bars.iter().map(|b| (b.kind, b.fine.is_some())))
     }
 
     /// Whether `other` has the same lines, rows and slots (just possibly different icons/text/selection) and
@@ -104,7 +117,14 @@ impl TooltipModel {
     /// instead of tearing the whole tooltip down and rebuilding it - the common case while something keeps
     /// changing (people walking in and out, wood arriving) on an otherwise steady hover.
     fn same_shape(&self, other: &TooltipModel) -> bool {
-        self.lines.len() == other.lines.len() && self.toggle == other.toggle && self.rows.len() == other.rows.len() && self.rows.iter().zip(&other.rows).all(|(a, b)| a.len() == b.len())
+        self.lines.len() == other.lines.len()
+            && self.toggle == other.toggle
+            && self.rows.len() == other.rows.len()
+            && self
+                .rows
+                .iter()
+                .zip(&other.rows)
+                .all(|(a, b)| a.len() == b.len())
     }
 }
 
@@ -128,7 +148,11 @@ impl Toggle {
         use game_core::command::Command;
         let player = crate::units::PLAYER;
         match self {
-            Toggle::Dismantle { building, on } => Some(Command::Dismantle { player, building, on: !on }),
+            Toggle::Dismantle { building, on } => Some(Command::Dismantle {
+                player,
+                building,
+                on: !on,
+            }),
             Toggle::Unload { vehicle, can } => can.then_some(Command::Unload { player, vehicle }),
         }
     }
@@ -190,21 +214,61 @@ pub struct Bar {
 
 /// How many slots each line of a row of `n` holds: lines of 10, but a row of 16 as two of 8, and wood 4 to a line.
 pub fn line_lengths(n: usize, wood: bool) -> Vec<usize> {
-    let width = if wood { TOOLTIP_WOOD_PER_LINE } else if n == EIGHTS { 8 } else { LINE };
-    (0..n.div_ceil(width)).map(|k| width.min(n - k * width)).collect()
+    let width = if wood {
+        TOOLTIP_WOOD_PER_LINE
+    } else if n == EIGHTS {
+        8
+    } else {
+        LINE
+    };
+    (0..n.div_ceil(width))
+        .map(|k| width.min(n - k * width))
+        .collect()
 }
 
 /// A people row: the filled places with their unit's icon (a click selects it, marked when among
 /// `selected`), the others with `placeholder`.
-pub fn people_row(map: &GameMap, people: &People, placeholder: UnitKind, selected: &[UnitId]) -> Vec<Slot> {
-    let filled = people.filled.iter().filter_map(|id| map.units.iter().find(|u| u.id == *id)).map(|u| Slot { icon: Icon::Unit { kind: u.kind, tribe: u.owner }, unit: Some(u.id), selected: selected.contains(&u.id) });
-    let empty = std::iter::repeat_n(Slot { icon: Icon::Placeholder(placeholder), unit: None, selected: false }, people.capacity as usize - people.filled.len());
+pub fn people_row(
+    map: &GameMap,
+    people: &People,
+    placeholder: UnitKind,
+    selected: &[UnitId],
+) -> Vec<Slot> {
+    let filled = people
+        .filled
+        .iter()
+        .filter_map(|id| map.units.iter().find(|u| u.id == *id))
+        .map(|u| Slot {
+            icon: Icon::Unit {
+                kind: u.kind,
+                tribe: u.owner,
+            },
+            unit: Some(u.id),
+            selected: selected.contains(&u.id),
+        });
+    let empty = std::iter::repeat_n(
+        Slot {
+            icon: Icon::Placeholder(placeholder),
+            unit: None,
+            selected: false,
+        },
+        people.capacity as usize - people.filled.len(),
+    );
     filled.chain(empty).collect()
 }
 
 pub fn wood_row(wood: Wood) -> Vec<Slot> {
-    let slot = |icon| Slot { icon, unit: None, selected: false };
-    std::iter::repeat_n(slot(Icon::Wood), wood.filled as usize).chain(std::iter::repeat_n(slot(Icon::NoWood), (wood.capacity - wood.filled) as usize)).collect()
+    let slot = |icon| Slot {
+        icon,
+        unit: None,
+        selected: false,
+    };
+    std::iter::repeat_n(slot(Icon::Wood), wood.filled as usize)
+        .chain(std::iter::repeat_n(
+            slot(Icon::NoWood),
+            (wood.capacity - wood.filled) as usize,
+        ))
+        .collect()
 }
 
 fn reward_name(reward: Reward) -> String {
@@ -214,7 +278,9 @@ fn reward_name(reward: Reward) -> String {
         Reward::OneShot(kind) => format!("{} (one cast)", kind.name()),
         Reward::Mana(n) => format!("{n} mana"),
         Reward::RevealFog { .. } => "Unexplored land revealed".to_string(),
-        Reward::Cast(spell) => spell.kind().map_or_else(|| "A spell's effect".to_string(), |k| k.name().to_string()),
+        Reward::Cast(spell) => spell
+            .kind()
+            .map_or_else(|| "A spell's effect".to_string(), |k| k.name().to_string()),
         Reward::Teleport { .. } => "The shaman moved".to_string(),
         Reward::WakeTotem { .. } => "A totem risen".to_string(),
         Reward::Person { .. } => "A person".to_string(),
@@ -228,40 +294,99 @@ fn reward_name(reward: Reward) -> String {
 /// place; the player's buildings that take wood their people and wood rows; other tribes' buildings
 /// their name only, and a drum tower once `revealed` (clicked) who is in it, not selectable. People among
 /// `selected` are marked.
-pub fn building_model(map: &GameMap, i: usize, selected: &[UnitId], revealed: bool) -> TooltipModel {
+pub fn building_model(
+    map: &GameMap,
+    i: usize,
+    selected: &[UnitId],
+    revealed: bool,
+) -> TooltipModel {
     let b = &map.buildings[i];
-    let mut model = TooltipModel { lines: vec![b.kind.name()], ..default() };
+    let mut model = TooltipModel {
+        lines: vec![b.kind.name()],
+        ..default()
+    };
     let holder = Holder::Building(i);
     if let Some(vault) = b.vault {
         if let Some(reward) = vault.reward.filter(|_| !vault.is_spent()) {
-            model.lines.push(format!("Teaches: {}", reward_name(reward)));
+            model
+                .lines
+                .push(format!("Teaches: {}", reward_name(reward)));
         }
-        model.rows.extend(map.people_slots(holder).map(|p| people_row(map, &p, UnitKind::Shaman, selected)));
+        model.rows.extend(
+            map.people_slots(holder)
+                .map(|p| people_row(map, &p, UnitKind::Shaman, selected)),
+        );
         if let game_core::vault::VaultPhase::Praying { .. } = vault.phase {
-            model.bars.push(Bar { kind: BarKind::Prayer, fill: vault.progress_permille(), blocked: false, fine: None });
+            model.bars.push(Bar {
+                kind: BarKind::Prayer,
+                fill: vault.progress_permille(),
+                blocked: false,
+                fine: None,
+            });
         }
         return model;
     }
     if b.owner != crate::units::PLAYER {
         if revealed && b.kind == BuildingKind::DrumTower {
-            let unselectable = |row: Vec<Slot>| row.into_iter().map(|s| Slot { unit: None, selected: false, ..s }).collect();
-            model.rows.extend(map.people_slots(holder).map(|p| unselectable(people_row(map, &p, UnitKind::Brave, &[]))));
+            let unselectable = |row: Vec<Slot>| {
+                row.into_iter()
+                    .map(|s| Slot {
+                        unit: None,
+                        selected: false,
+                        ..s
+                    })
+                    .collect()
+            };
+            model.rows.extend(
+                map.people_slots(holder)
+                    .map(|p| unselectable(people_row(map, &p, UnitKind::Brave, &[]))),
+            );
         }
         return model;
     }
     if b.kind.wood_cost() == 0 {
         return model;
     }
-    model.rows.extend(map.people_slots(holder).map(|p| people_row(map, &p, UnitKind::Brave, selected)));
+    model.rows.extend(
+        map.people_slots(holder)
+            .map(|p| people_row(map, &p, UnitKind::Brave, selected)),
+    );
     model.rows.extend(map.wood_slots(holder).map(wood_row));
-    model.toggle = b.flat.then_some(Toggle::Dismantle { building: b.id, on: b.dismantling });
-    model.bars.extend(map.hut_breed_target(b).map(|target| Bar { kind: BarKind::Birth, fill: (b.breed.min(target) as u32 * game_core::vault::FULL as u32 / target.max(1) as u32) as u16, blocked: false, fine: None }));
-    model.bars.extend(map.hut_grow_target(b).map(|target| Bar { kind: BarKind::Growth, fill: (b.grow.min(target) as u32 * game_core::vault::FULL as u32 / target.max(1) as u32) as u16, blocked: false, fine: None }));
-    model.bars.extend(map.production(i).map(|p| Bar { kind: BarKind::Training, fill: (p.stored.min(p.cost) as u32 * game_core::vault::FULL as u32 / p.cost as u32) as u16, blocked: p.short, fine: Some((p.stored as u32, p.cost as u32)) }));
-    let wood_short = map.wood_slots(holder).is_some_and(|w| w.filled < w.capacity);
+    model.toggle = b.flat.then_some(Toggle::Dismantle {
+        building: b.id,
+        on: b.dismantling,
+    });
+    model.bars.extend(map.hut_breed_target(b).map(|target| Bar {
+        kind: BarKind::Birth,
+        fill: (b.breed.min(target) as u32 * game_core::vault::FULL as u32 / target.max(1) as u32)
+            as u16,
+        blocked: false,
+        fine: None,
+    }));
+    model.bars.extend(map.hut_grow_target(b).map(|target| Bar {
+        kind: BarKind::Growth,
+        fill: (b.grow.min(target) as u32 * game_core::vault::FULL as u32 / target.max(1) as u32)
+            as u16,
+        blocked: false,
+        fine: None,
+    }));
+    model.bars.extend(map.production(i).map(|p| Bar {
+        kind: BarKind::Training,
+        fill: (p.stored.min(p.cost) as u32 * game_core::vault::FULL as u32 / p.cost as u32) as u16,
+        blocked: p.short,
+        fine: Some((p.stored as u32, p.cost as u32)),
+    }));
+    let wood_short = map
+        .wood_slots(holder)
+        .is_some_and(|w| w.filled < w.capacity);
     model.bars.extend(map.launch_progress(i).map(|l| {
         let (done, of) = l.progress();
-        Bar { kind: BarKind::Training, fill: (done as u32 * game_core::vault::FULL as u32 / of.max(1) as u32) as u16, blocked: wood_short, fine: None }
+        Bar {
+            kind: BarKind::Training,
+            fill: (done as u32 * game_core::vault::FULL as u32 / of.max(1) as u32) as u16,
+            blocked: wood_short,
+            fine: None,
+        }
     }));
     model
 }
@@ -270,44 +395,103 @@ pub fn building_model(map: &GameMap, i: usize, selected: &[UnitId], revealed: bo
 /// unload button.
 pub fn vehicle_model(map: &GameMap, id: VehicleId, selected: &[UnitId]) -> Option<TooltipModel> {
     let v = map.vehicle(id)?;
-    let mut model = TooltipModel { lines: vec![v.kind.name().to_string()], ..default() };
+    let mut model = TooltipModel {
+        lines: vec![v.kind.name().to_string()],
+        ..default()
+    };
     if v.owner == crate::units::PLAYER {
-        model.rows.extend(map.people_slots(Holder::Vehicle(id)).map(|p| people_row(map, &p, UnitKind::Brave, selected)));
-        model.toggle = (!v.passengers.is_empty()).then(|| Toggle::Unload { vehicle: id, can: map.can_unload(id) });
+        model.rows.extend(
+            map.people_slots(Holder::Vehicle(id))
+                .map(|p| people_row(map, &p, UnitKind::Brave, selected)),
+        );
+        model.toggle = (!v.passengers.is_empty()).then(|| Toggle::Unload {
+            vehicle: id,
+            can: map.can_unload(id),
+        });
     }
     Some(model)
 }
 
 /// A tree's tooltip: its name and its current wood (none for a tree without wood).
 pub fn tree_model(map: &GameMap, i: usize) -> Option<TooltipModel> {
-    map.wood_slots(Holder::Tree(i)).map(|wood| TooltipModel { lines: vec!["Tree".to_string()], rows: vec![wood_row(wood)], ..default() })
+    map.wood_slots(Holder::Tree(i)).map(|wood| TooltipModel {
+        lines: vec!["Tree".to_string()],
+        rows: vec![wood_row(wood)],
+        ..default()
+    })
 }
 
 /// A totem's tooltip: its name and its places for prayers (`Totem::prayers`, brave shapes, or the
 /// shaman's for those only she prays at), filled by those counted; never its reward.
-pub fn totem_model(map: &GameMap, id: game_core::totem::TotemId, selected: &[UnitId]) -> Option<TooltipModel> {
+pub fn totem_model(
+    map: &GameMap,
+    id: game_core::totem::TotemId,
+    selected: &[UnitId],
+) -> Option<TooltipModel> {
     let i = map.totem_index(id)?;
     let totem = &map.totems[i];
-    let placeholder = if totem.shaman_only { UnitKind::Shaman } else { UnitKind::Brave };
-    let rows = map.people_slots(Holder::Totem(i)).map(|p| people_row(map, &p, placeholder, selected)).into_iter().collect();
-    let fill = (totem.gauges[crate::units::PLAYER as usize] as u64 * game_core::vault::FULL as u64 / totem.full().max(1) as u64) as u16;
-    let bars = if totem.is_exhausted() { Vec::new() } else { vec![Bar { kind: BarKind::Prayer, fill, blocked: false, fine: None }] };
-    Some(TooltipModel { lines: vec![totem.kind.name().to_string()], rows, bars, toggle: None })
+    let placeholder = if totem.shaman_only {
+        UnitKind::Shaman
+    } else {
+        UnitKind::Brave
+    };
+    let rows = map
+        .people_slots(Holder::Totem(i))
+        .map(|p| people_row(map, &p, placeholder, selected))
+        .into_iter()
+        .collect();
+    let fill = (totem.gauges[crate::units::PLAYER as usize] as u64 * game_core::vault::FULL as u64
+        / totem.full().max(1) as u64) as u16;
+    let bars = if totem.is_exhausted() {
+        Vec::new()
+    } else {
+        vec![Bar {
+            kind: BarKind::Prayer,
+            fill,
+            blocked: false,
+            fine: None,
+        }]
+    };
+    Some(TooltipModel {
+        lines: vec![totem.kind.name().to_string()],
+        rows,
+        bars,
+        toggle: None,
+    })
 }
 
 /// A swamp's tooltip, the player's own only: how many it has killed so far (`swamp::Swamp::processed`) out of
 /// its own cap (`game_core::swamp::SWAMP_NUM_PEOPLE`), a headstone per kill and a placeholder per slot still
 /// open.
-pub fn swamp_model(map: &GameMap, id: game_core::id::Id<game_core::effect::Effect>) -> Option<TooltipModel> {
+pub fn swamp_model(
+    map: &GameMap,
+    id: game_core::id::Id<game_core::effect::Effect>,
+) -> Option<TooltipModel> {
     let e = map.effects.get(id)?;
-    let game_core::effect::EffectKind::Swamp(swamp) = &e.kind else { return None };
+    let game_core::effect::EffectKind::Swamp(swamp) = &e.kind else {
+        return None;
+    };
     if e.owner != crate::units::PLAYER {
         return None;
     }
     let cap = game_core::swamp::SWAMP_NUM_PEOPLE;
     let processed = swamp.processed.min(cap);
-    let row = (0..cap).map(|k| Slot { icon: if k < processed { Icon::Tomb } else { Icon::TombPlaceholder }, unit: None, selected: false }).collect();
-    Some(TooltipModel { lines: vec![format!("Swamp: {processed}/{cap} dead")], rows: vec![row], ..default() })
+    let row = (0..cap)
+        .map(|k| Slot {
+            icon: if k < processed {
+                Icon::Tomb
+            } else {
+                Icon::TombPlaceholder
+            },
+            unit: None,
+            selected: false,
+        })
+        .collect();
+    Some(TooltipModel {
+        lines: vec![format!("Swamp: {processed}/{cap} dead")],
+        rows: vec![row],
+        ..default()
+    })
 }
 
 /// What `target` shows; None when it has nothing to show.
@@ -322,9 +506,19 @@ pub fn exists(map: &GameMap, target: Target) -> bool {
     }
 }
 
-fn model_of(map: &GameMap, target: Target, selected: &[UnitId], revealed: bool) -> Option<TooltipModel> {
+fn model_of(
+    map: &GameMap,
+    target: Target,
+    selected: &[UnitId],
+    revealed: bool,
+) -> Option<TooltipModel> {
     match target {
-        Target::Building(id) => Some(building_model(map, map.building_index(id)?, selected, revealed)),
+        Target::Building(id) => Some(building_model(
+            map,
+            map.building_index(id)?,
+            selected,
+            revealed,
+        )),
         Target::Tree(i) => tree_model(map, i),
         Target::Totem(id) => totem_model(map, id, selected),
         Target::Vehicle(id) => vehicle_model(map, id, selected),
@@ -336,7 +530,13 @@ fn model_of(map: &GameMap, target: Target, selected: &[UnitId], revealed: bool) 
 /// enough or right-clicked), whether the cursor is on the tooltip, and for how long (`lost_for`)
 /// neither has it. A shown tooltip stays while the cursor is on its thing or on it, and `GRACE_SECS`
 /// after.
-pub fn sticky<T: Copy + PartialEq>(shown: Option<T>, hovered: Option<T>, rested: bool, over_tooltip: bool, lost_for: f32) -> Option<T> {
+pub fn sticky<T: Copy + PartialEq>(
+    shown: Option<T>,
+    hovered: Option<T>,
+    rested: bool,
+    over_tooltip: bool,
+    lost_for: f32,
+) -> Option<T> {
     if over_tooltip || (shown.is_some() && hovered == shown) {
         return shown;
     }
@@ -349,7 +549,12 @@ pub fn sticky<T: Copy + PartialEq>(shown: Option<T>, hovered: Option<T>, rested:
 
 fn rgba(c: Color, alpha: u8) -> [u8; 4] {
     let s = c.to_srgba();
-    [(s.red * 255.0) as u8, (s.green * 255.0) as u8, (s.blue * 255.0) as u8, alpha]
+    [
+        (s.red * 255.0) as u8,
+        (s.green * 255.0) as u8,
+        (s.blue * 255.0) as u8,
+        alpha,
+    ]
 }
 
 /// The icon's pixels, `ICON_W` x `ICON_H` RGBA rows from the top (`WOOD_W` x `WOOD_H` for wood): a person
@@ -374,7 +579,11 @@ pub fn icon_pixels(icon: Icon) -> Vec<u8> {
         }
         Icon::Tomb | Icon::TombPlaceholder => {
             // A dead tribesperson's stone stands pale and solid; a slot still open is barely a shadow of one.
-            let stone = if icon == Icon::Tomb { [205, 205, 210, 255] } else { [90, 90, 95, 70] };
+            let stone = if icon == Icon::Tomb {
+                [205, 205, 210, 255]
+            } else {
+                [90, 90, 95, 70]
+            };
             // A small headstone: a rounded top widening into a straight-sided body, on a mound of earth.
             for y in 3..14 {
                 let half = if y < 6 { 2 + (y - 3) } else { 4 };
@@ -390,11 +599,19 @@ pub fn icon_pixels(icon: Icon) -> Vec<u8> {
             return px;
         }
         Icon::Wood | Icon::NoWood => {
-            let (bark, ring) = if icon == Icon::Wood { ([120, 74, 36, 255], [196, 150, 90, 255]) } else { (GREY, GREY) };
+            let (bark, ring) = if icon == Icon::Wood {
+                ([120, 74, 36, 255], [196, 150, 90, 255])
+            } else {
+                (GREY, GREY)
+            };
             let mut px = vec![0u8; WOOD_W * WOOD_H * 4];
             for y in 5..11 {
                 for x in 2..15 {
-                    px[(y * WOOD_W + x) * 4..][..4].copy_from_slice(&if x >= 12 { ring } else { bark });
+                    px[(y * WOOD_W + x) * 4..][..4].copy_from_slice(&if x >= 12 {
+                        ring
+                    } else {
+                        bark
+                    });
                 }
             }
             return px;
@@ -402,7 +619,11 @@ pub fn icon_pixels(icon: Icon) -> Vec<u8> {
         Icon::Unit { kind, tribe } => (kind, rgba(crate::sites::tribe_color(tribe), 255)),
         Icon::Placeholder(kind) => (kind, GREY),
     };
-    let skin = if matches!(icon, Icon::Placeholder(_)) { GREY } else { [222, 172, 128, 255] };
+    let skin = if matches!(icon, Icon::Placeholder(_)) {
+        GREY
+    } else {
+        [222, 172, 128, 255]
+    };
     for y in 1..5 {
         for x in 4..8 {
             if !((y == 1 || y == 4) && (x == 4 || x == 7)) {
@@ -422,7 +643,11 @@ pub fn icon_pixels(icon: Icon) -> Vec<u8> {
             put(x, y, body);
         }
     }
-    let legs = if matches!(kind, UnitKind::Preacher | UnitKind::Shaman) { 12..14 } else { 12..16 };
+    let legs = if matches!(kind, UnitKind::Preacher | UnitKind::Shaman) {
+        12..14
+    } else {
+        12..16
+    };
     for y in legs {
         for x in [4, 5, 7, 8] {
             put(x, y, body);
@@ -430,7 +655,15 @@ pub fn icon_pixels(icon: Icon) -> Vec<u8> {
     }
     if kind == UnitKind::Shaman {
         for y in 0..16 {
-            put(10, y, if matches!(icon, Icon::Placeholder(_)) { GREY } else { [150, 110, 60, 255] });
+            put(
+                10,
+                y,
+                if matches!(icon, Icon::Placeholder(_)) {
+                    GREY
+                } else {
+                    [150, 110, 60, 255]
+                },
+            );
         }
     }
     if kind == UnitKind::Firewarrior && !matches!(icon, Icon::Placeholder(_)) {
@@ -456,24 +689,52 @@ pub fn figure_sprite(kind: UnitKind) -> Option<usize> {
 
 /// A sprite's pixels, `w` x `h` RGBA rows, standing at the bottom centre; greyed (its lightness, half
 /// seen through) for an empty place.
-pub fn sprite_pixels(sprite: &Sprite, palette: &[[u8; 3]], greyed: bool, (w, h): (usize, usize)) -> Vec<u8> {
+pub fn sprite_pixels(
+    sprite: &Sprite,
+    palette: &[[u8; 3]],
+    greyed: bool,
+    (w, h): (usize, usize),
+) -> Vec<u8> {
     let mut px = vec![0u8; w * h * 4];
-    let (dx, dy) = (w.saturating_sub(sprite.width) / 2, h.saturating_sub(sprite.height));
+    let (dx, dy) = (
+        w.saturating_sub(sprite.width) / 2,
+        h.saturating_sub(sprite.height),
+    );
     for (i, p) in sprite.pixels.iter().enumerate() {
         let (x, y) = (i % sprite.width + dx, i / sprite.width + dy);
-        let Some(&[r, g, b]) = p.and_then(|p| palette.get(p as usize)) else { continue };
+        let Some(&[r, g, b]) = p.and_then(|p| palette.get(p as usize)) else {
+            continue;
+        };
         if x >= w || y >= h {
             continue;
         }
         let grey = ((r as u16 * 3 + g as u16 * 6 + b as u16) / 10) as u8;
-        px[(y * w + x) * 4..][..4].copy_from_slice(&if greyed { [grey, grey, grey, 150] } else { [r, g, b, 255] });
+        px[(y * w + x) * 4..][..4].copy_from_slice(&if greyed {
+            [grey, grey, grey, 150]
+        } else {
+            [r, g, b, 255]
+        });
     }
     px
 }
 
 pub(crate) fn pixel_image(w: usize, h: usize, px: Vec<u8>) -> Image {
-    let mut image = Image::new(Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 }, TextureDimension::D2, px, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default());
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor { mag_filter: ImageFilterMode::Nearest, min_filter: ImageFilterMode::Nearest, ..default() });
+    let mut image = Image::new(
+        Extent3d {
+            width: w as u32,
+            height: h as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        px,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        mag_filter: ImageFilterMode::Nearest,
+        min_filter: ImageFilterMode::Nearest,
+        ..default()
+    });
     image
 }
 
@@ -491,8 +752,15 @@ pub(crate) fn load_sprites(levels: Res<LevelList>, mut icons: ResMut<IconImages>
     if !levels.original {
         return;
     }
-    let load = || -> Result<_, pop3_format::LevelError> { Ok((SpriteBank::load(&levels.data_dir, EFFECT_SPRITE_FILE)?, pop3_format::Theme::load(&levels.data_dir, 0)?.palette)) };
-    icons.original = load().map_err(|e| warn!("original panel sprites: {e}")).ok();
+    let load = || -> Result<_, pop3_format::LevelError> {
+        Ok((
+            SpriteBank::load(&levels.data_dir, EFFECT_SPRITE_FILE)?,
+            pop3_format::Theme::load(&levels.data_dir, 0)?.palette,
+        ))
+    };
+    icons.original = load()
+        .map_err(|e| warn!("original panel sprites: {e}"))
+        .ok();
     icons.made.clear();
     icons.sprites.clear();
     icons.frames.clear();
@@ -507,7 +775,14 @@ impl IconImages {
     /// The icon's pixels and size: the original figure for a person or log for wood when loaded, else the generated icon.
     fn pixels(&self, icon: Icon) -> (usize, usize, Vec<u8>) {
         if let Icon::Wood | Icon::NoWood = icon {
-            let log = self.original.as_ref().and_then(|(bank, palette)| Some(sprite_pixels(bank.sprites.get(TOOLTIP_WOOD_SPRITE)?, palette, icon == Icon::NoWood, (WOOD_W, WOOD_H))));
+            let log = self.original.as_ref().and_then(|(bank, palette)| {
+                Some(sprite_pixels(
+                    bank.sprites.get(TOOLTIP_WOOD_SPRITE)?,
+                    palette,
+                    icon == Icon::NoWood,
+                    (WOOD_W, WOOD_H),
+                ))
+            });
             return (WOOD_W, WOOD_H, log.unwrap_or_else(|| icon_pixels(icon)));
         }
         let person = match icon {
@@ -517,9 +792,17 @@ impl IconImages {
         };
         let figure = person.and_then(|(kind, greyed)| {
             let (bank, palette) = self.original.as_ref()?;
-            Some(sprite_pixels(bank.sprites.get(figure_sprite(kind)?)?, palette, greyed, (SLOT_W, SLOT_H)))
+            Some(sprite_pixels(
+                bank.sprites.get(figure_sprite(kind)?)?,
+                palette,
+                greyed,
+                (SLOT_W, SLOT_H),
+            ))
         });
-        figure.map_or_else(|| (ICON_W, ICON_H, icon_pixels(icon)), |px| (SLOT_W, SLOT_H, px))
+        figure.map_or_else(
+            || (ICON_W, ICON_H, icon_pixels(icon)),
+            |px| (SLOT_W, SLOT_H, px),
+        )
     }
 
     pub fn get(&mut self, icon: Icon, images: &mut Assets<Image>) -> Handle<Image> {
@@ -533,7 +816,13 @@ impl IconImages {
     }
 
     /// The original panel's frame `set` composed at `w` x `h` (640x480 units), None without the original files.
-    pub fn frame(&mut self, set: crate::hud::frames::FrameSet, w: usize, h: usize, images: &mut Assets<Image>) -> Option<Handle<Image>> {
+    pub fn frame(
+        &mut self,
+        set: crate::hud::frames::FrameSet,
+        w: usize,
+        h: usize,
+        images: &mut Assets<Image>,
+    ) -> Option<Handle<Image>> {
         if let Some(h) = self.frames.get(&(set, w, h)) {
             return Some(h.clone());
         }
@@ -551,14 +840,22 @@ impl IconImages {
     }
 
     /// Original effect sprite `index` at its own size, None without the original files.
-    pub fn sprite(&mut self, index: usize, images: &mut Assets<Image>) -> Option<(Handle<Image>, Vec2)> {
+    pub fn sprite(
+        &mut self,
+        index: usize,
+        images: &mut Assets<Image>,
+    ) -> Option<(Handle<Image>, Vec2)> {
         let (bank, palette) = self.original.as_ref()?;
         let sprite = bank.sprites.get(index)?;
         let size = Vec2::new(sprite.width as f32, sprite.height as f32);
         let handle = match self.sprites.get(&index) {
             Some(h) => h.clone(),
             None => {
-                let h = images.add(pixel_image(sprite.width, sprite.height, sprite_pixels(sprite, palette, false, (sprite.width, sprite.height))));
+                let h = images.add(pixel_image(
+                    sprite.width,
+                    sprite.height,
+                    sprite_pixels(sprite, palette, false, (sprite.width, sprite.height)),
+                ));
                 self.sprites.insert(index, h.clone());
                 h
             }
@@ -608,7 +905,16 @@ impl Plugin for TooltipPlugin {
             .init_resource::<ShownBars>()
             .add_systems(PreStartup, load_sprites)
             .add_systems(Startup, spawn_tooltip)
-            .add_systems(Update, (show_tooltip.after(crate::hover::HoverSystems), select_from_slot, press_toggle, set_bars.before(crate::progress_bar::DrawBars)).in_set(crate::menu::Gameplay));
+            .add_systems(
+                Update,
+                (
+                    show_tooltip.after(crate::hover::HoverSystems),
+                    select_from_slot,
+                    press_toggle,
+                    set_bars.before(crate::progress_bar::DrawBars),
+                )
+                    .in_set(crate::menu::Gameplay),
+            );
     }
 }
 
@@ -617,7 +923,13 @@ fn spawn_tooltip(mut commands: Commands) {
         TooltipBox,
         Interaction::default(),
         BackgroundColor(Color::srgba(0.1, 0.07, 0.03, 0.85)),
-        Node { position_type: PositionType::Absolute, flex_direction: FlexDirection::Column, row_gap: px(3), padding: UiRect::axes(px(6), px(4)), ..default() },
+        Node {
+            position_type: PositionType::Absolute,
+            flex_direction: FlexDirection::Column,
+            row_gap: px(3),
+            padding: UiRect::axes(px(6), px(4)),
+            ..default()
+        },
         GlobalZIndex(i32::MAX - 1),
         Visibility::Hidden,
     ));
@@ -637,7 +949,10 @@ fn show_tooltip(
     time: Res<Time>,
     mouse: Res<ButtonInput<MouseButton>>,
     map: Res<CurrentMap>,
-    (hovered, spell): (Res<crate::hover::Hovered>, Res<crate::hud::spells::SelectedSpell>),
+    (hovered, spell): (
+        Res<crate::hover::Hovered>,
+        Res<crate::hud::spells::SelectedSpell>,
+    ),
     heights: Res<ModelHeights>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
     views: Query<(&BuildingView, &GlobalTransform)>,
@@ -654,10 +969,25 @@ fn show_tooltip(
         Query<(Entity, &TooltipIcon, &mut ImageNode, Option<&SlotUnit>), Without<TooltipArrow>>,
         Query<(Entity, &TooltipArrow, Option<&ImageNode>)>,
     ),
-    mut tooltip: Query<(Entity, &Interaction, &ComputedNode, &mut Node, &mut Visibility), With<TooltipBox>>,
-    (vehicles, curve, swamps): (Query<(&crate::views::ViewOf, &GlobalTransform), With<crate::vehicles::VehicleView>>, Res<crate::camera::CurveParamsRes>, Query<(&crate::swamp::SwampAnchor, &GlobalTransform)>),
+    mut tooltip: Query<
+        (
+            Entity,
+            &Interaction,
+            &ComputedNode,
+            &mut Node,
+            &mut Visibility,
+        ),
+        With<TooltipBox>,
+    >,
+    (vehicles, curve, swamps): (
+        Query<(&crate::views::ViewOf, &GlobalTransform), With<crate::vehicles::VehicleView>>,
+        Res<crate::camera::CurveParamsRes>,
+        Query<(&crate::swamp::SwampAnchor, &GlobalTransform)>,
+    ),
 ) {
-    let Ok((entity, interaction, computed, mut node, mut vis)) = tooltip.single_mut() else { return };
+    let Ok((entity, interaction, computed, mut node, mut vis)) = tooltip.single_mut() else {
+        return;
+    };
     let now = time.elapsed_secs();
     let target = match hovered.0.filter(|_| spell.0.is_none()) {
         Some(crate::hover::HoverTarget::Building(id)) => Some(Target::Building(id)),
@@ -673,17 +1003,26 @@ fn show_tooltip(
         state.hovered_since = (target, now, false);
     }
     let nothing_selected = selection.units.is_empty() && !selection.is_changed();
-    let clicked = target.is_some() && nothing_selected && mouse.any_just_pressed([MouseButton::Right, MouseButton::Left]);
+    let clicked = target.is_some()
+        && nothing_selected
+        && mouse.any_just_pressed([MouseButton::Right, MouseButton::Left]);
     state.hovered_since.2 |= clicked;
     let over = state.shown.is_some() && *interaction != Interaction::None;
     let holding = over || (target.is_some() && target == state.shown);
-    state.lost_at = if holding { None } else { state.lost_at.or(Some(now)) };
+    state.lost_at = if holding {
+        None
+    } else {
+        state.lost_at.or(Some(now))
+    };
     let rested = state.hovered_since.2 || now - state.hovered_since.1 >= crate::nature::HOVER_SECS;
     let lost_for = state.lost_at.map_or(0.0, |t| now - t);
     let before = state.shown;
     state.shown = sticky(state.shown, target, rested, over, lost_for);
-    state.revealed = (state.revealed && state.shown == before) || (clicked && state.shown == target);
-    let model = state.shown.and_then(|t| model_of(&map.0, t, &selection.units, state.revealed));
+    state.revealed =
+        (state.revealed && state.shown == before) || (clicked && state.shown == target);
+    let model = state
+        .shown
+        .and_then(|t| model_of(&map.0, t, &selection.units, state.revealed));
     let anchor = state.shown.and_then(|t| {
         let (cam, cam_t) = cams.single().ok()?;
         let top = match t {
@@ -694,7 +1033,10 @@ fn show_tooltip(
             }
             Target::Tree(i) => {
                 let (_, gt, children) = trees.iter().find(|(v, _, _)| v.0 == i)?;
-                let full = children.iter().find_map(|c| tree_models.get(c).ok())?.full_height;
+                let full = children
+                    .iter()
+                    .find_map(|c| tree_models.get(c).ok())?
+                    .full_height;
                 gt.translation() + Vec3::Y * size_factor(map.0.trees[i].visual_size()) * full
             }
             Target::Totem(id) => {
@@ -703,7 +1045,9 @@ fn show_tooltip(
             }
             Target::Vehicle(id) => {
                 let (_, gt) = vehicles.iter().find(|(of, _)| of.id == id.raw())?;
-                gt.translation() + gt.up() * crate::vehicles::top(&map.0, map.0.vehicle(id)?, curve.0.height_scale)
+                gt.translation()
+                    + gt.up()
+                        * crate::vehicles::top(&map.0, map.0.vehicle(id)?, curve.0.height_scale)
             }
             Target::Swamp(id) => {
                 let (_, gt) = swamps.iter().find(|(a, _)| a.0 == id.raw())?;
@@ -731,21 +1075,55 @@ fn show_tooltip(
         return;
     }
     if state.model.as_ref().is_some_and(|m| m.same_shape(&model)) {
-        update_content(&mut commands, &model, &mut icons, &mut images, &mut lines, &mut icon_slots, &mut arrows);
+        update_content(
+            &mut commands,
+            &model,
+            &mut icons,
+            &mut images,
+            &mut lines,
+            &mut icon_slots,
+            &mut arrows,
+        );
         state.model = Some(model);
         return;
     }
     vis.set_if_neq(Visibility::Hidden);
     commands.entity(entity).despawn_children();
     commands.entity(entity).with_children(|t| {
-        for (index, bar) in model.bars.iter().enumerate().filter(|(_, b)| b.kind.horizontal()) {
+        for (index, bar) in model
+            .bars
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.kind.horizontal())
+        {
             spawn_bar(t, index, *bar);
         }
-        t.spawn((Node { flex_direction: FlexDirection::Row, column_gap: px(5), ..default() }, Pickable::IGNORE)).with_children(|r| {
-            for (index, bar) in model.bars.iter().enumerate().filter(|(_, b)| !b.kind.horizontal()) {
+        t.spawn((
+            Node {
+                flex_direction: FlexDirection::Row,
+                column_gap: px(5),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|r| {
+            for (index, bar) in model
+                .bars
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| !b.kind.horizontal())
+            {
                 spawn_bar(r, index, *bar);
             }
-            r.spawn((Node { flex_direction: FlexDirection::Column, row_gap: px(3), ..default() }, Pickable::IGNORE)).with_children(|t| spawn_content(t, &model, &mut icons, &mut images));
+            r.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(3),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|t| spawn_content(t, &model, &mut icons, &mut images));
         });
     });
     state.model = Some(model);
@@ -762,16 +1140,33 @@ struct TooltipBar(usize);
 /// the right, as wide as the tooltip), its finer layer under the fill; kept up to date from `ShownBars` (`set_bars`).
 fn spawn_bar(parent: &mut ChildSpawnerCommands, index: usize, bar: Bar) {
     let (shape, track) = match bar.kind.horizontal() {
-        true => (crate::progress_bar::ProgressBar::horizontal(bar.kind.color(), bar.fine.is_some()), Node { height: px(BAR_THICKNESS), ..default() }),
-        false => (crate::progress_bar::ProgressBar::vertical(bar.kind.color()), Node { width: px(BAR_THICKNESS), ..default() }),
+        true => (
+            crate::progress_bar::ProgressBar::horizontal(bar.kind.color(), bar.fine.is_some()),
+            Node {
+                height: px(BAR_THICKNESS),
+                ..default()
+            },
+        ),
+        false => (
+            crate::progress_bar::ProgressBar::vertical(bar.kind.color()),
+            Node {
+                width: px(BAR_THICKNESS),
+                ..default()
+            },
+        ),
     };
     crate::progress_bar::spawn(parent, shape, track).insert(TooltipBar(index));
 }
 
 /// The shown tooltip's bars into their widgets.
-fn set_bars(bars: Res<ShownBars>, mut widgets: Query<(&TooltipBar, &mut crate::progress_bar::ProgressBar)>) {
+fn set_bars(
+    bars: Res<ShownBars>,
+    mut widgets: Query<(&TooltipBar, &mut crate::progress_bar::ProgressBar)>,
+) {
     for (index, mut widget) in &mut widgets {
-        let Some(bar) = bars.0.get(index.0) else { continue };
+        let Some(bar) = bars.0.get(index.0) else {
+            continue;
+        };
         let fill = bar.fill as f32 / game_core::vault::FULL as f32;
         if (widget.fill, widget.fine, widget.blocked) != (fill, bar.fine, bar.blocked) {
             (widget.fill, widget.fine, widget.blocked) = (fill, bar.fine, bar.blocked);
@@ -782,12 +1177,36 @@ fn set_bars(bars: Res<ShownBars>, mut widgets: Query<(&TooltipBar, &mut crate::p
 /// The tooltip's text lines and slot rows, each line/slot tagged (`TooltipLine`/`TooltipIcon`/`TooltipArrow`)
 /// so `update_content` can redraw them in place later without despawning anything, as long as the shape
 /// (`TooltipModel::same_shape`) stays the same.
-fn spawn_content(t: &mut ChildSpawnerCommands, model: &TooltipModel, icons: &mut IconImages, images: &mut Assets<Image>) {
+fn spawn_content(
+    t: &mut ChildSpawnerCommands,
+    model: &TooltipModel,
+    icons: &mut IconImages,
+    images: &mut Assets<Image>,
+) {
     for (k, line) in model.lines.iter().enumerate() {
-        let text = (Text::new(line.clone()), TextFont { font_size: FontSize::Px(if k == 0 { 14.0 } else { 12.0 }), ..default() }, TextColor(Color::WHITE), TextShadow::default(), Pickable::IGNORE, TooltipLine(k));
+        let text = (
+            Text::new(line.clone()),
+            TextFont {
+                font_size: FontSize::Px(if k == 0 { 14.0 } else { 12.0 }),
+                ..default()
+            },
+            TextColor(Color::WHITE),
+            TextShadow::default(),
+            Pickable::IGNORE,
+            TooltipLine(k),
+        );
         match model.toggle.filter(|_| k == 0) {
             Some(toggle) => {
-                t.spawn((Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Start, column_gap: px(8), ..default() }, Pickable::IGNORE)).with_children(|top| {
+                t.spawn((
+                    Node {
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Start,
+                        column_gap: px(8),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(|top| {
                     top.spawn(text);
                     spawn_toggle(top, toggle, icons, images);
                 });
@@ -798,25 +1217,72 @@ fn spawn_content(t: &mut ChildSpawnerCommands, model: &TooltipModel, icons: &mut
         }
     }
     for (row_index, row) in model.rows.iter().enumerate() {
-        t.spawn((Node { height: px(1), margin: UiRect::vertical(px(1)), ..default() }, BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.25)), Pickable::IGNORE));
-        let people = row.iter().any(|s| matches!(s.icon, Icon::Unit { .. } | Icon::Placeholder(_)));
-        let wood = row.iter().any(|s| matches!(s.icon, Icon::Wood | Icon::NoWood));
-        let (w, h) = if wood { (WOOD_W, WOOD_H) } else { (SLOT_W, SLOT_H) };
+        t.spawn((
+            Node {
+                height: px(1),
+                margin: UiRect::vertical(px(1)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.25)),
+            Pickable::IGNORE,
+        ));
+        let people = row
+            .iter()
+            .any(|s| matches!(s.icon, Icon::Unit { .. } | Icon::Placeholder(_)));
+        let wood = row
+            .iter()
+            .any(|s| matches!(s.icon, Icon::Wood | Icon::NoWood));
+        let (w, h) = if wood {
+            (WOOD_W, WOOD_H)
+        } else {
+            (SLOT_W, SLOT_H)
+        };
         let mut start = 0;
         for len in line_lengths(row.len(), wood) {
-            t.spawn((Node { flex_direction: FlexDirection::Row, column_gap: px(1), ..default() }, Pickable::IGNORE)).with_children(|line| {
+            t.spawn((
+                Node {
+                    flex_direction: FlexDirection::Row,
+                    column_gap: px(1),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|line| {
                 for (offset, slot) in row[start..start + len].iter().enumerate() {
                     let slot_index = start + offset;
-                    line.spawn((Node { flex_direction: FlexDirection::Column, ..default() }, Pickable::IGNORE)).with_children(|cell| {
+                    line.spawn((
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|cell| {
                         if people {
-                            let arrow = (Node { width: px(SLOT_W as f32), height: px(ARROW_H), ..default() }, Pickable::IGNORE, TooltipArrow(row_index, slot_index));
+                            let arrow = (
+                                Node {
+                                    width: px(SLOT_W as f32),
+                                    height: px(ARROW_H),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                                TooltipArrow(row_index, slot_index),
+                            );
                             if slot.selected {
                                 cell.spawn((selected_arrow_image(icons, images), arrow));
                             } else {
                                 cell.spawn(arrow);
                             }
                         }
-                        let mut icon = cell.spawn((ImageNode::new(icons.get(slot.icon, images)), Node { width: px(w as f32), height: px(h as f32), ..default() }, TooltipIcon(row_index, slot_index)));
+                        let mut icon = cell.spawn((
+                            ImageNode::new(icons.get(slot.icon, images)),
+                            Node {
+                                width: px(w as f32),
+                                height: px(h as f32),
+                                ..default()
+                            },
+                            TooltipIcon(row_index, slot_index),
+                        ));
                         if let Some(id) = slot.unit {
                             icon.insert((SlotUnit(id), Interaction::default()));
                         } else {
@@ -832,7 +1298,12 @@ fn spawn_content(t: &mut ChildSpawnerCommands, model: &TooltipModel, icons: &mut
 
 /// The arrow image over a selected slot's icon (`spawn_content`'s own literal, kept in one place).
 fn selected_arrow_image(icons: &mut IconImages, images: &mut Assets<Image>) -> ImageNode {
-    ImageNode::new(icons.get(Icon::Selected, images)).with_rect(Rect::new(0.0, 12.0, ICON_W as f32, 16.0))
+    ImageNode::new(icons.get(Icon::Selected, images)).with_rect(Rect::new(
+        0.0,
+        12.0,
+        ICON_W as f32,
+        16.0,
+    ))
 }
 
 /// Redraws an already-spawned tooltip whose shape (`TooltipModel::same_shape`) is unchanged from its last
@@ -845,7 +1316,10 @@ fn update_content(
     icons: &mut IconImages,
     images: &mut Assets<Image>,
     lines: &mut Query<(&TooltipLine, &mut Text)>,
-    icon_slots: &mut Query<(Entity, &TooltipIcon, &mut ImageNode, Option<&SlotUnit>), Without<TooltipArrow>>,
+    icon_slots: &mut Query<
+        (Entity, &TooltipIcon, &mut ImageNode, Option<&SlotUnit>),
+        Without<TooltipArrow>,
+    >,
     arrows: &mut Query<(Entity, &TooltipArrow, Option<&ImageNode>)>,
 ) {
     for (line, mut text) in lines {
@@ -854,7 +1328,9 @@ fn update_content(
         }
     }
     for (entity, icon, mut image, unit) in icon_slots {
-        let Some(slot) = model.rows.get(icon.0).and_then(|row| row.get(icon.1)) else { continue };
+        let Some(slot) = model.rows.get(icon.0).and_then(|row| row.get(icon.1)) else {
+            continue;
+        };
         let handle = icons.get(slot.icon, images);
         if image.image != handle {
             image.image = handle;
@@ -862,19 +1338,31 @@ fn update_content(
         if unit.map(|u| u.0) != slot.unit {
             match slot.unit {
                 Some(id) => {
-                    commands.entity(entity).insert((SlotUnit(id), Interaction::default())).remove::<Pickable>();
+                    commands
+                        .entity(entity)
+                        .insert((SlotUnit(id), Interaction::default()))
+                        .remove::<Pickable>();
                 }
                 None => {
-                    commands.entity(entity).remove::<(SlotUnit, Interaction)>().insert(Pickable::IGNORE);
+                    commands
+                        .entity(entity)
+                        .remove::<(SlotUnit, Interaction)>()
+                        .insert(Pickable::IGNORE);
                 }
             }
         }
     }
     for (entity, arrow, image) in arrows {
-        let selected = model.rows.get(arrow.0).and_then(|row| row.get(arrow.1)).is_some_and(|s| s.selected);
+        let selected = model
+            .rows
+            .get(arrow.0)
+            .and_then(|row| row.get(arrow.1))
+            .is_some_and(|s| s.selected);
         match (selected, image.is_some()) {
             (true, false) => {
-                commands.entity(entity).insert(selected_arrow_image(icons, images));
+                commands
+                    .entity(entity)
+                    .insert(selected_arrow_image(icons, images));
             }
             (false, true) => {
                 commands.entity(entity).remove::<ImageNode>();
@@ -891,37 +1379,98 @@ struct ToggleButton {
     images: Option<[Handle<Image>; 3]>,
 }
 
-fn spawn_toggle(parent: &mut ChildSpawnerCommands, toggle: Toggle, icons: &mut IconImages, images: &mut Assets<Image>) {
+fn spawn_toggle(
+    parent: &mut ChildSpawnerCommands,
+    toggle: Toggle,
+    icons: &mut IconImages,
+    images: &mut Assets<Image>,
+) {
     let (sprites, label) = toggle.look();
-    let made: Option<Vec<(Handle<Image>, Vec2)>> = sprites.iter().map(|&i| icons.sprite(i, images)).collect();
+    let made: Option<Vec<(Handle<Image>, Vec2)>> =
+        sprites.iter().map(|&i| icons.sprite(i, images)).collect();
     match made {
         Some(made) => {
             let size = made[0].1;
             let images = [made[0].0.clone(), made[1].0.clone(), made[2].0.clone()];
-            let tint = if toggle.enabled() { Color::WHITE } else { DISABLED };
-            parent.spawn((ImageNode::new(images[0].clone()).with_color(tint), Node { width: px(size.x), height: px(size.y), ..default() }, Interaction::default(), ToggleButton { toggle, images: Some(images) }));
+            let tint = if toggle.enabled() {
+                Color::WHITE
+            } else {
+                DISABLED
+            };
+            parent.spawn((
+                ImageNode::new(images[0].clone()).with_color(tint),
+                Node {
+                    width: px(size.x),
+                    height: px(size.y),
+                    ..default()
+                },
+                Interaction::default(),
+                ToggleButton {
+                    toggle,
+                    images: Some(images),
+                },
+            ));
         }
         None => {
             parent
-                .spawn((Node { padding: UiRect::axes(px(4), px(1)), border: UiRect::all(px(1)), ..default() }, BackgroundColor(if toggle.enabled() { BUTTON[0] } else { DISABLED }), BorderColor::all(Color::srgb(1.0, 0.84, 0.48)), Interaction::default(), ToggleButton { toggle, images: None }))
-                .with_child((Text::new(label), TextFont { font_size: FontSize::Px(11.0), ..default() }, TextColor(Color::WHITE), Pickable::IGNORE));
+                .spawn((
+                    Node {
+                        padding: UiRect::axes(px(4), px(1)),
+                        border: UiRect::all(px(1)),
+                        ..default()
+                    },
+                    BackgroundColor(if toggle.enabled() {
+                        BUTTON[0]
+                    } else {
+                        DISABLED
+                    }),
+                    BorderColor::all(Color::srgb(1.0, 0.84, 0.48)),
+                    Interaction::default(),
+                    ToggleButton {
+                        toggle,
+                        images: None,
+                    },
+                ))
+                .with_child((
+                    Text::new(label),
+                    TextFont {
+                        font_size: FontSize::Px(11.0),
+                        ..default()
+                    },
+                    TextColor(Color::WHITE),
+                    Pickable::IGNORE,
+                ));
         }
     }
 }
 
 /// The text button's colours by state (normal, hovered, pressed), and a disabled button's tint.
-const BUTTON: [Color; 3] = [Color::srgb(0.62, 0.42, 0.14), Color::srgb(0.75, 0.52, 0.18), Color::srgb(0.40, 0.25, 0.08)];
+const BUTTON: [Color; 3] = [
+    Color::srgb(0.62, 0.42, 0.14),
+    Color::srgb(0.75, 0.52, 0.18),
+    Color::srgb(0.40, 0.25, 0.08),
+];
 const DISABLED: Color = Color::srgb(0.45, 0.45, 0.45);
 
 /// The button shows its state; pressed, it sends its command. A disabled one stays greyed.
 fn press_toggle(
-    mut buttons: Query<(&Interaction, &ToggleButton, Option<&mut ImageNode>, Option<&mut BackgroundColor>), Changed<Interaction>>,
+    mut buttons: Query<
+        (
+            &Interaction,
+            &ToggleButton,
+            Option<&mut ImageNode>,
+            Option<&mut BackgroundColor>,
+        ),
+        Changed<Interaction>,
+    >,
     mut schedule: ResMut<crate::units::GameSchedule>,
     map: Res<CurrentMap>,
     mut selection: ResMut<Selection>,
 ) {
     for (interaction, button, image, bg) in &mut buttons {
-        let Some(command) = button.toggle.command() else { continue };
+        let Some(command) = button.toggle.command() else {
+            continue;
+        };
         let state = match interaction {
             Interaction::None => 0,
             Interaction::Hovered => 1,
@@ -945,12 +1494,19 @@ fn press_toggle(
 /// Who the unload button gets off, to select: everyone aboard its vehicle (a click on the ground next to it gets only
 /// those selected off). None for another button.
 pub fn unloaded(map: &GameMap, toggle: Toggle) -> Option<Vec<UnitId>> {
-    let Toggle::Unload { vehicle, .. } = toggle else { return None };
+    let Toggle::Unload { vehicle, .. } = toggle else {
+        return None;
+    };
     map.vehicle(vehicle).map(|v| v.passengers.clone())
 }
 
 /// A click on a person's slot adds that unit to the selection; with Shift, everyone in the tooltip's slots.
-fn select_from_slot(slots: Query<(&Interaction, &SlotUnit), Changed<Interaction>>, every_slot: Query<&SlotUnit>, keys: crate::keymap::Shortcuts, mut selection: ResMut<Selection>) {
+fn select_from_slot(
+    slots: Query<(&Interaction, &SlotUnit), Changed<Interaction>>,
+    every_slot: Query<&SlotUnit>,
+    keys: crate::keymap::Shortcuts,
+    mut selection: ResMut<Selection>,
+) {
     for (interaction, slot) in &slots {
         if *interaction == Interaction::Pressed {
             for id in slot_pick(slot.0, every_slot.iter().map(|s| s.0), keys.mods().shift) {
@@ -990,7 +1546,10 @@ mod tests {
         map.buildings.pop();
         assert!(!exists(&map, Target::Building(last)));
         assert!(!exists(&map, Target::Tree(map.trees.len())));
-        let gone = map.add_totem(game_core::totem::Totem::new(game_core::totem::TotemKind::StoneHead, (100, 100)));
+        let gone = map.add_totem(game_core::totem::Totem::new(
+            game_core::totem::TotemKind::StoneHead,
+            (100, 100),
+        ));
         assert!(exists(&map, Target::Totem(gone)));
         map.totems.pop();
         assert!(!exists(&map, Target::Totem(gone)));
@@ -1004,90 +1563,253 @@ mod tests {
         assert_eq!(line_lengths(16, false), vec![8, 8]);
         assert_eq!(line_lengths(20, false), vec![10, 10]);
         assert!(line_lengths(0, false).is_empty());
-        assert_eq!(line_lengths(5, true), vec![4, 1], "as the original's 5 wood");
+        assert_eq!(
+            line_lengths(5, true),
+            vec![4, 1],
+            "as the original's 5 wood"
+        );
         assert_eq!(line_lengths(11, true), vec![4, 4, 3]);
     }
 
     #[test]
     fn a_site_shows_its_braves_and_wood_as_slots() {
         let mut map = GameMap::sandbox_buildings();
-        let site = map.place_building(crate::units::PLAYER, BuildingKind::Hut { size: 1 }, (88 * 512, 64 * 512), 0).and_then(|id| map.building_index(id)).unwrap();
-        let brave = map.units.iter().find(|u| u.kind == UnitKind::Brave).unwrap().id;
-        map.apply(&game_core::command::Command::OrderUnit { player: TribeId::Blue, unit: brave, order: game_core::unit::Order::Build { site: (88 * 512, 64 * 512) } });
+        let site = map
+            .place_building(
+                crate::units::PLAYER,
+                BuildingKind::Hut { size: 1 },
+                (88 * 512, 64 * 512),
+                0,
+            )
+            .and_then(|id| map.building_index(id))
+            .unwrap();
+        let brave = map
+            .units
+            .iter()
+            .find(|u| u.kind == UnitKind::Brave)
+            .unwrap()
+            .id;
+        map.apply(&game_core::command::Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: brave,
+            order: game_core::unit::Order::Build {
+                site: (88 * 512, 64 * 512),
+            },
+        });
         (map.buildings[site].stock, map.buildings[site].used) = (1, 1);
         let model = building_model(&map, site, &[], false);
         assert_eq!(model.lines, vec!["Hut 1".to_string()]);
         let people = &model.rows[0];
         assert_eq!(people.len(), 6, "max braves");
-        assert_eq!(people[0], Slot { icon: Icon::Unit { kind: UnitKind::Brave, tribe: Owner::Tribe(TribeId::Blue) }, unit: Some(brave), selected: false }, "a click selects him");
-        assert!(building_model(&map, site, &[brave], false).rows[0][0].selected, "marked once selected");
-        assert_eq!(people[1], Slot { icon: Icon::Placeholder(UnitKind::Brave), unit: None, selected: false });
-        assert_eq!(icons(&model.rows[1]), vec![Icon::Wood, Icon::Wood, Icon::NoWood], "2 of 3 provided, nothing to select");
+        assert_eq!(
+            people[0],
+            Slot {
+                icon: Icon::Unit {
+                    kind: UnitKind::Brave,
+                    tribe: Owner::Tribe(TribeId::Blue)
+                },
+                unit: Some(brave),
+                selected: false
+            },
+            "a click selects him"
+        );
+        assert!(
+            building_model(&map, site, &[brave], false).rows[0][0].selected,
+            "marked once selected"
+        );
+        assert_eq!(
+            people[1],
+            Slot {
+                icon: Icon::Placeholder(UnitKind::Brave),
+                unit: None,
+                selected: false
+            }
+        );
+        assert_eq!(
+            icons(&model.rows[1]),
+            vec![Icon::Wood, Icon::Wood, Icon::NoWood],
+            "2 of 3 provided, nothing to select"
+        );
         assert!(model.rows[1].iter().all(|s| s.unit.is_none()));
     }
 
     #[test]
     fn a_full_hut_and_others_buildings() {
         let map = GameMap::sandbox_buildings();
-        let busy = map.buildings.iter().position(|b| b.owner == TribeId::Blue && b.kind == BuildingKind::Hut { size: 1 } && b.stage() == Stage::Built && b.inside > 0).unwrap();
+        let busy = map
+            .buildings
+            .iter()
+            .position(|b| {
+                b.owner == TribeId::Blue
+                    && b.kind == BuildingKind::Hut { size: 1 }
+                    && b.stage() == Stage::Built
+                    && b.inside > 0
+            })
+            .unwrap();
         let model = building_model(&map, busy, &[], false);
-        assert!(model.rows[0].iter().all(|s| matches!(s.icon, Icon::Unit { .. }) && s.unit.is_some()), "3 inside out of 3");
+        assert!(
+            model.rows[0]
+                .iter()
+                .all(|s| matches!(s.icon, Icon::Unit { .. }) && s.unit.is_some()),
+            "3 inside out of 3"
+        );
         assert_eq!(icons(&model.rows[1]), vec![Icon::Wood; 3], "the wood in it");
-        let red = map.buildings.iter().position(|b| b.owner == TribeId::Red).unwrap();
-        assert!(building_model(&map, red, &[], false).rows.is_empty(), "not theirs: the name only");
+        let red = map
+            .buildings
+            .iter()
+            .position(|b| b.owner == TribeId::Red)
+            .unwrap();
+        assert!(
+            building_model(&map, red, &[], false).rows.is_empty(),
+            "not theirs: the name only"
+        );
     }
 
     #[test]
     fn a_clicked_tower_of_another_tribe_shows_who_is_in_not_selectable() {
         let mut map = GameMap::sandbox_buildings();
-        let hut = map.buildings.iter().position(|b| b.owner == TribeId::Red && b.kind != BuildingKind::DrumTower && b.stage() == Stage::Built && game_core::occupancy::room(b.kind) > 0).unwrap();
-        assert!(building_model(&map, hut, &[], true).rows.is_empty(), "only a tower shows who is in");
-        let red = map.buildings.iter().position(|b| b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built).unwrap();
+        let hut = map
+            .buildings
+            .iter()
+            .position(|b| {
+                b.owner == TribeId::Red
+                    && b.kind != BuildingKind::DrumTower
+                    && b.stage() == Stage::Built
+                    && game_core::occupancy::room(b.kind) > 0
+            })
+            .unwrap();
+        assert!(
+            building_model(&map, hut, &[], true).rows.is_empty(),
+            "only a tower shows who is in"
+        );
+        let red = map
+            .buildings
+            .iter()
+            .position(|b| b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built)
+            .unwrap();
         map.buildings[red].owner = Owner::Tribe(TribeId::Red);
         let id = map.buildings[red].id;
         let model = building_model(&map, red, &[], true);
         assert_eq!(model.lines, vec![map.buildings[red].kind.name()]);
-        assert!(model.rows[0].iter().all(|s| s.icon == Icon::Placeholder(UnitKind::Brave)), "empty: its places");
-        let unit = map.units.iter().position(|u| u.kind == UnitKind::Brave && u.is_alive()).unwrap();
-        (map.units[unit].owner, map.units[unit].action) = (Owner::Tribe(TribeId::Red), game_core::unit::Action::Idle);
-        map.units[unit].inside = Some(game_core::unit::Inside { building: id, door: map.buildings[red].door() });
+        assert!(
+            model.rows[0]
+                .iter()
+                .all(|s| s.icon == Icon::Placeholder(UnitKind::Brave)),
+            "empty: its places"
+        );
+        let unit = map
+            .units
+            .iter()
+            .position(|u| u.kind == UnitKind::Brave && u.is_alive())
+            .unwrap();
+        (map.units[unit].owner, map.units[unit].action) =
+            (Owner::Tribe(TribeId::Red), game_core::unit::Action::Idle);
+        map.units[unit].inside = Some(game_core::unit::Inside {
+            building: id,
+            door: map.buildings[red].door(),
+        });
         let row = &building_model(&map, red, &[map.units[unit].id], true).rows[0];
-        assert!(matches!(row[0].icon, Icon::Unit { tribe: Owner::Tribe(TribeId::Red), .. }), "the unit inside");
-        assert!(row.iter().all(|s| s.unit.is_none() && !s.selected), "not ours to select");
+        assert!(
+            matches!(
+                row[0].icon,
+                Icon::Unit {
+                    tribe: Owner::Tribe(TribeId::Red),
+                    ..
+                }
+            ),
+            "the unit inside"
+        );
+        assert!(
+            row.iter().all(|s| s.unit.is_none() && !s.selected),
+            "not ours to select"
+        );
         assert_eq!(building_model(&map, red, &[], true).toggle, None);
     }
 
     #[test]
     fn the_players_flat_buildings_have_the_dismantle_toggle() {
         let mut map = GameMap::sandbox_buildings();
-        let hut = map.buildings.iter().position(|b| b.owner == TribeId::Blue && b.kind == BuildingKind::Hut { size: 1 } && b.stage() == Stage::Built).unwrap();
+        let hut = map
+            .buildings
+            .iter()
+            .position(|b| {
+                b.owner == TribeId::Blue
+                    && b.kind == BuildingKind::Hut { size: 1 }
+                    && b.stage() == Stage::Built
+            })
+            .unwrap();
         let building = map.buildings[hut].id;
-        let toggle = building_model(&map, hut, &[], false).toggle.expect("built: dismantle");
-        assert_eq!(toggle, Toggle::Dismantle { building, on: false });
+        let toggle = building_model(&map, hut, &[], false)
+            .toggle
+            .expect("built: dismantle");
+        assert_eq!(
+            toggle,
+            Toggle::Dismantle {
+                building,
+                on: false
+            }
+        );
         assert_eq!(toggle.look(), (DISMANTLE_BUTTON, "Dismantle"));
         map.apply(&toggle.command().unwrap());
         let toggle = building_model(&map, hut, &[], false).toggle.unwrap();
-        assert_eq!((toggle, toggle.look()), (Toggle::Dismantle { building, on: true }, (REBUILD_BUTTON, "Rebuild")));
-        let plan = map.buildings.iter().position(|b| b.owner == TribeId::Blue && b.stage() == Stage::Blueprint).unwrap();
-        assert_eq!(building_model(&map, plan, &[], false).toggle, None, "a plan is cancelled instead");
-        let red = map.buildings.iter().position(|b| b.owner == TribeId::Red).unwrap();
+        assert_eq!(
+            (toggle, toggle.look()),
+            (
+                Toggle::Dismantle { building, on: true },
+                (REBUILD_BUTTON, "Rebuild")
+            )
+        );
+        let plan = map
+            .buildings
+            .iter()
+            .position(|b| b.owner == TribeId::Blue && b.stage() == Stage::Blueprint)
+            .unwrap();
+        assert_eq!(
+            building_model(&map, plan, &[], false).toggle,
+            None,
+            "a plan is cancelled instead"
+        );
+        let red = map
+            .buildings
+            .iter()
+            .position(|b| b.owner == TribeId::Red)
+            .unwrap();
         assert_eq!(building_model(&map, red, &[], false).toggle, None);
     }
 
     #[test]
     fn a_vehicle_hut_shows_its_crew_the_vehicles_wood_and_its_work() {
         let mut map = GameMap::sandbox_buildings();
-        let hut = map.buildings.iter().position(|b| b.owner == TribeId::Blue && b.kind == BuildingKind::BoatHut && b.stage() == Stage::Built).unwrap();
+        let hut = map
+            .buildings
+            .iter()
+            .position(|b| {
+                b.owner == TribeId::Blue
+                    && b.kind == BuildingKind::BoatHut
+                    && b.stage() == Stage::Built
+            })
+            .unwrap();
         map.buildings[hut].stock = 2;
         let model = building_model(&map, hut, &[], false);
-        assert_eq!(model.rows[0].len(), game_core::vehicle::VehicleKind::Boat.crew() as usize);
-        assert_eq!(icons(&model.rows[1]), vec![Icon::Wood, Icon::Wood, Icon::NoWood, Icon::NoWood], "2 of a boat's 4");
+        assert_eq!(
+            model.rows[0].len(),
+            game_core::vehicle::VehicleKind::Boat.crew() as usize
+        );
+        assert_eq!(
+            icons(&model.rows[1]),
+            vec![Icon::Wood, Icon::Wood, Icon::NoWood, Icon::NoWood],
+            "2 of a boat's 4"
+        );
         assert!(model.bars.is_empty(), "no work yet");
         let mut launch = game_core::vehicle::Launch::default();
         launch.advance(game_core::vehicle::VehicleKind::Boat.crew());
         map.buildings[hut].launch = Some(launch);
         let bar = building_model(&map, hut, &[], false).bars[0];
-        assert_eq!((bar.kind, bar.blocked), (BarKind::Training, true), "short of wood");
+        assert_eq!(
+            (bar.kind, bar.blocked),
+            (BarKind::Training, true),
+            "short of wood"
+        );
         assert!(bar.fill > 0);
     }
 
@@ -1096,50 +1818,156 @@ mod tests {
         use game_core::vehicle::{Vehicle, VehicleKind};
         let mut map = GameMap::sandbox_buildings();
         let shore = (64 * 512 + 256, 112 * 512 + 256);
-        let boat = map.add_vehicle(Vehicle::new(VehicleKind::Boat, TribeId::Blue, shore, game_core::angle::Angle::ZERO));
-        assert_eq!(vehicle_model(&map, boat, &[]).unwrap().toggle, None, "empty: nothing to unload");
-        let brave = map.units.iter().find(|u| u.kind == UnitKind::Brave && u.inside.is_none()).unwrap().id;
+        let boat = map.add_vehicle(Vehicle::new(
+            VehicleKind::Boat,
+            TribeId::Blue,
+            shore,
+            game_core::angle::Angle::ZERO,
+        ));
+        assert_eq!(
+            vehicle_model(&map, boat, &[]).unwrap().toggle,
+            None,
+            "empty: nothing to unload"
+        );
+        let brave = map
+            .units
+            .iter()
+            .find(|u| u.kind == UnitKind::Brave && u.inside.is_none())
+            .unwrap()
+            .id;
         map.unit_mut(brave).unwrap().aboard = Some(boat);
-        map.vehicles.get_mut(boat).unwrap().seat(brave, TribeId::Blue);
+        map.vehicles
+            .get_mut(boat)
+            .unwrap()
+            .seat(brave, TribeId::Blue);
         let model = vehicle_model(&map, boat, &[]).unwrap();
         assert_eq!(model.lines, vec!["Boat".to_string()]);
-        assert_eq!(icons(&model.rows[0]), [vec![Icon::Unit { kind: UnitKind::Brave, tribe: Owner::Tribe(TribeId::Blue) }], vec![Icon::Placeholder(UnitKind::Brave); 4]].concat());
+        assert_eq!(
+            icons(&model.rows[0]),
+            [
+                vec![Icon::Unit {
+                    kind: UnitKind::Brave,
+                    tribe: Owner::Tribe(TribeId::Blue)
+                }],
+                vec![Icon::Placeholder(UnitKind::Brave); 4]
+            ]
+            .concat()
+        );
         let toggle = model.toggle.unwrap();
-        assert_eq!((toggle, toggle.look().1), (Toggle::Unload { vehicle: boat, can: true }, "Unload"));
-        assert_eq!(toggle.command(), Some(game_core::command::Command::Unload { player: TribeId::Blue, vehicle: boat }));
+        assert_eq!(
+            (toggle, toggle.look().1),
+            (
+                Toggle::Unload {
+                    vehicle: boat,
+                    can: true
+                },
+                "Unload"
+            )
+        );
+        assert_eq!(
+            toggle.command(),
+            Some(game_core::command::Command::Unload {
+                player: TribeId::Blue,
+                vehicle: boat
+            })
+        );
         map.vehicles.get_mut(boat).unwrap().x += 10 * 512;
         map.vehicles.get_mut(boat).unwrap().z += 8 * 512;
         let toggle = vehicle_model(&map, boat, &[]).unwrap().toggle.unwrap();
         assert!(!toggle.enabled(), "out at sea");
-        assert_eq!(unloaded(&map, toggle), Some(vec![brave]), "the button selects everyone aboard");
+        assert_eq!(
+            unloaded(&map, toggle),
+            Some(vec![brave]),
+            "the button selects everyone aboard"
+        );
         map.vehicles.get_mut(boat).unwrap().owner = Owner::Tribe(TribeId::Red);
-        assert!(vehicle_model(&map, boat, &[]).unwrap().rows.is_empty(), "not ours: the name only");
+        assert!(
+            vehicle_model(&map, boat, &[]).unwrap().rows.is_empty(),
+            "not ours: the name only"
+        );
     }
 
     #[test]
     fn a_pyramid_names_its_reward_until_granted_and_has_a_shaman_place() {
         let mut map = GameMap::sandbox_worship();
-        let v = map.buildings.iter().position(|b| b.kind == BuildingKind::Vault).unwrap();
+        let v = map
+            .buildings
+            .iter()
+            .position(|b| b.kind == BuildingKind::Vault)
+            .unwrap();
         let model = building_model(&map, v, &[], false);
         assert_eq!(model.lines[1], "Teaches: Temple");
-        assert_eq!(model.rows, vec![vec![Slot { icon: Icon::Placeholder(UnitKind::Shaman), unit: None, selected: false }]]);
-        assert_eq!(model.bars, vec![Bar { kind: BarKind::Prayer, fill: 0, blocked: false, fine: None }], "prayer bar, empty");
-        map.buildings[v].vault.as_mut().unwrap().phase = game_core::vault::VaultPhase::Praying { progress: 60 };
-        assert_eq!(building_model(&map, v, &[], false).bars[0].fill, 600, "60 of 100");
+        assert_eq!(
+            model.rows,
+            vec![vec![Slot {
+                icon: Icon::Placeholder(UnitKind::Shaman),
+                unit: None,
+                selected: false
+            }]]
+        );
+        assert_eq!(
+            model.bars,
+            vec![Bar {
+                kind: BarKind::Prayer,
+                fill: 0,
+                blocked: false,
+                fine: None
+            }],
+            "prayer bar, empty"
+        );
+        map.buildings[v].vault.as_mut().unwrap().phase =
+            game_core::vault::VaultPhase::Praying { progress: 60 };
+        assert_eq!(
+            building_model(&map, v, &[], false).bars[0].fill,
+            600,
+            "60 of 100"
+        );
         map.buildings[v].vault.as_mut().unwrap().grant();
         let spent = building_model(&map, v, &[], false);
-        assert_eq!((spent.lines.len(), spent.rows.len(), spent.bars.len()), (1, 0, 0), "granted: its name only");
+        assert_eq!(
+            (spent.lines.len(), spent.rows.len(), spent.bars.len()),
+            (1, 0, 0),
+            "granted: its name only"
+        );
     }
 
     #[test]
     fn the_tooltip_stays_while_its_building_or_itself_has_the_cursor() {
-        assert_eq!(sticky(None, Some(3), false, false, 0.0), None, "not rested yet");
-        assert_eq!(sticky(None, Some(3), true, false, 0.0), Some(3), "rested: shown");
-        assert_eq!(sticky(Some(3), Some(3), false, false, 0.0), Some(3), "still on it");
-        assert_eq!(sticky(Some(3), None, false, true, 5.0), Some(3), "on the tooltip");
-        assert_eq!(sticky(Some(3), None, false, false, GRACE_SECS / 2.0), Some(3), "crossing the gap");
-        assert_eq!(sticky(Some(3), None, false, false, GRACE_SECS), None, "focus lost");
-        assert_eq!(sticky(Some(3), Some(5), false, false, 0.0), None, "another building, not rested yet");
+        assert_eq!(
+            sticky(None, Some(3), false, false, 0.0),
+            None,
+            "not rested yet"
+        );
+        assert_eq!(
+            sticky(None, Some(3), true, false, 0.0),
+            Some(3),
+            "rested: shown"
+        );
+        assert_eq!(
+            sticky(Some(3), Some(3), false, false, 0.0),
+            Some(3),
+            "still on it"
+        );
+        assert_eq!(
+            sticky(Some(3), None, false, true, 5.0),
+            Some(3),
+            "on the tooltip"
+        );
+        assert_eq!(
+            sticky(Some(3), None, false, false, GRACE_SECS / 2.0),
+            Some(3),
+            "crossing the gap"
+        );
+        assert_eq!(
+            sticky(Some(3), None, false, false, GRACE_SECS),
+            None,
+            "focus lost"
+        );
+        assert_eq!(
+            sticky(Some(3), Some(5), false, false, 0.0),
+            None,
+            "another building, not rested yet"
+        );
         assert_eq!(sticky(Some(3), Some(5), true, false, 0.0), Some(5));
     }
 
@@ -1149,7 +1977,11 @@ mod tests {
         map.trees[0].size = 3;
         let model = tree_model(&map, 0).unwrap();
         assert_eq!(model.lines, vec!["Tree".to_string()]);
-        assert_eq!(icons(&model.rows[0]), vec![Icon::Wood; 3], "no placeholders: its capacity is not known");
+        assert_eq!(
+            icons(&model.rows[0]),
+            vec![Icon::Wood; 3],
+            "no placeholders: its capacity is not known"
+        );
         map.trees[0].size = 0;
         assert_eq!(tree_model(&map, 0), None, "no wood: no tooltip");
     }
@@ -1160,72 +1992,190 @@ mod tests {
         let eight = map.totems.iter().find(|t| t.prayers == 8).unwrap().id;
         let model = totem_model(&map, eight, &[]).unwrap();
         assert_eq!(model.lines.len(), 1, "its name only");
-        assert_eq!(icons(&model.rows[0]), vec![Icon::Placeholder(UnitKind::Brave); 8]);
+        assert_eq!(
+            icons(&model.rows[0]),
+            vec![Icon::Placeholder(UnitKind::Brave); 8]
+        );
         let shaman = map.totems.iter().find(|t| t.shaman_only).unwrap().id;
-        assert_eq!(icons(&totem_model(&map, shaman, &[]).unwrap().rows[0]), vec![Icon::Placeholder(UnitKind::Shaman)]);
+        assert_eq!(
+            icons(&totem_model(&map, shaman, &[]).unwrap().rows[0]),
+            vec![Icon::Placeholder(UnitKind::Shaman)]
+        );
     }
 
     #[test]
     fn a_bar_moving_keeps_the_tooltip_drawn() {
-        let bar = |fill, blocked| Bar { kind: BarKind::Training, fill, blocked, fine: Some((fill as u32, 1000)) };
-        let model = |bars| TooltipModel { lines: vec!["Warrior hut".into()], bars, ..default() };
-        assert!(model(vec![bar(100, false)]).same_layout(&model(vec![bar(400, true)])), "fills and blinking only");
-        assert!(!model(vec![bar(100, false)]).same_layout(&model(vec![])), "a bar gone");
-        assert!(!model(vec![]).same_layout(&TooltipModel { lines: vec!["Hut 1".into()], ..default() }), "another text");
+        let bar = |fill, blocked| Bar {
+            kind: BarKind::Training,
+            fill,
+            blocked,
+            fine: Some((fill as u32, 1000)),
+        };
+        let model = |bars| TooltipModel {
+            lines: vec!["Warrior hut".into()],
+            bars,
+            ..default()
+        };
+        assert!(
+            model(vec![bar(100, false)]).same_layout(&model(vec![bar(400, true)])),
+            "fills and blinking only"
+        );
+        assert!(
+            !model(vec![bar(100, false)]).same_layout(&model(vec![])),
+            "a bar gone"
+        );
+        assert!(
+            !model(vec![]).same_layout(&TooltipModel {
+                lines: vec!["Hut 1".into()],
+                ..default()
+            }),
+            "another text"
+        );
     }
 
     #[test]
     fn a_training_unit_making_someone_has_the_double_bar() {
         let mut map = GameMap::sandbox_buildings();
-        let id = map.add_building(game_core::building::Building::new(BuildingKind::WarriorTraining, crate::units::PLAYER, 40 * 512, 90 * 512, 0));
+        let id = map.add_building(game_core::building::Building::new(
+            BuildingKind::WarriorTraining,
+            crate::units::PLAYER,
+            40 * 512,
+            90 * 512,
+            0,
+        ));
         let i = map.building_index(id).unwrap();
-        assert!(building_model(&map, i, &[], false).bars.is_empty(), "making nothing: no bar");
-        map.buildings[i].production = Some(game_core::production::Production { stored: 875, cost: 3500, short: true });
+        assert!(
+            building_model(&map, i, &[], false).bars.is_empty(),
+            "making nothing: no bar"
+        );
+        map.buildings[i].production = Some(game_core::production::Production {
+            stored: 875,
+            cost: 3500,
+            short: true,
+        });
         let bars = building_model(&map, i, &[], false).bars;
-        assert_eq!(bars, vec![Bar { kind: BarKind::Training, fill: 250, blocked: true, fine: Some((875, 3500)) }]);
+        assert_eq!(
+            bars,
+            vec![Bar {
+                kind: BarKind::Training,
+                fill: 250,
+                blocked: true,
+                fine: Some((875, 3500))
+            }]
+        );
     }
 
     #[test]
     fn a_built_hut_shows_its_breed_and_grow_bars() {
         let mut map = GameMap::sandbox_buildings();
-        let id = map.add_building(game_core::building::Building::new(BuildingKind::Hut { size: 1 }, crate::units::PLAYER, 40 * 512, 90 * 512, 0));
+        let id = map.add_building(game_core::building::Building::new(
+            BuildingKind::Hut { size: 1 },
+            crate::units::PLAYER,
+            40 * 512,
+            90 * 512,
+            0,
+        ));
         let i = map.building_index(id).unwrap();
         map.buildings[i].breed = 10;
         map.buildings[i].grow = 100;
         let breed_target = map.hut_breed_target(&map.buildings[i]).unwrap() as u32;
         let grow_target = map.hut_grow_target(&map.buildings[i]).unwrap() as u32;
         let bars = building_model(&map, i, &[], false).bars;
-        assert_eq!(bars[0], Bar { kind: BarKind::Birth, fill: (10 * game_core::vault::FULL as u32 / breed_target) as u16, blocked: false, fine: None });
-        assert_eq!(bars[1], Bar { kind: BarKind::Growth, fill: (100 * game_core::vault::FULL as u32 / grow_target) as u16, blocked: false, fine: None });
+        assert_eq!(
+            bars[0],
+            Bar {
+                kind: BarKind::Birth,
+                fill: (10 * game_core::vault::FULL as u32 / breed_target) as u16,
+                blocked: false,
+                fine: None
+            }
+        );
+        assert_eq!(
+            bars[1],
+            Bar {
+                kind: BarKind::Growth,
+                fill: (100 * game_core::vault::FULL as u32 / grow_target) as u16,
+                blocked: false,
+                fine: None
+            }
+        );
     }
 
     #[test]
     fn bars_stand_vertical_on_the_left_but_training_across_the_top() {
         assert!(BarKind::Training.horizontal());
-        assert!(![BarKind::Prayer, BarKind::Growth, BarKind::Birth].iter().any(|k| k.horizontal()));
-        assert_ne!(BarKind::Growth.color(), BarKind::Birth.color(), "a house's two bars apart");
-        assert_ne!(BarKind::Training.color(), crate::progress_bar::FINE, "the training bar's two fills apart");
+        assert!(
+            ![BarKind::Prayer, BarKind::Growth, BarKind::Birth]
+                .iter()
+                .any(|k| k.horizontal())
+        );
+        assert_ne!(
+            BarKind::Growth.color(),
+            BarKind::Birth.color(),
+            "a house's two bars apart"
+        );
+        assert_ne!(
+            BarKind::Training.color(),
+            crate::progress_bar::FINE,
+            "the training bar's two fills apart"
+        );
         let map = GameMap::sandbox_worship();
-        assert_eq!(totem_model(&map, map.totems[0].id, &[]).unwrap().bars[0].kind, BarKind::Prayer);
-        assert!(tree_model(&map, 0).is_none_or(|m| m.bars.is_empty()), "a tree has no bar");
+        assert_eq!(
+            totem_model(&map, map.totems[0].id, &[]).unwrap().bars[0].kind,
+            BarKind::Prayer
+        );
+        assert!(
+            tree_model(&map, 0).is_none_or(|m| m.bars.is_empty()),
+            "a tree has no bar"
+        );
     }
 
     #[test]
     fn icons_are_drawn_filled_or_greyed() {
         let pixels = |icon| icon_pixels(icon).chunks(4).filter(|p| p[3] > 0).count();
-        let brave = Icon::Unit { kind: UnitKind::Brave, tribe: Owner::Tribe(TribeId::Blue) };
+        let brave = Icon::Unit {
+            kind: UnitKind::Brave,
+            tribe: Owner::Tribe(TribeId::Blue),
+        };
         assert!(pixels(brave) > 30);
-        assert_eq!(pixels(brave), pixels(Icon::Placeholder(UnitKind::Brave)), "same shape");
-        assert!(pixels(Icon::Unit { kind: UnitKind::Shaman, tribe: Owner::Tribe(TribeId::Blue) }) > pixels(brave), "with her staff");
-        assert_ne!(icon_pixels(brave), icon_pixels(Icon::Unit { kind: UnitKind::Brave, tribe: Owner::Tribe(TribeId::Red) }), "tribe colour");
+        assert_eq!(
+            pixels(brave),
+            pixels(Icon::Placeholder(UnitKind::Brave)),
+            "same shape"
+        );
+        assert!(
+            pixels(Icon::Unit {
+                kind: UnitKind::Shaman,
+                tribe: Owner::Tribe(TribeId::Blue)
+            }) > pixels(brave),
+            "with her staff"
+        );
+        assert_ne!(
+            icon_pixels(brave),
+            icon_pixels(Icon::Unit {
+                kind: UnitKind::Brave,
+                tribe: Owner::Tribe(TribeId::Red)
+            }),
+            "tribe colour"
+        );
         assert_eq!(icon_pixels(Icon::Wood).len(), WOOD_W * WOOD_H * 4);
         assert_eq!(pixels(Icon::Wood), pixels(Icon::NoWood), "same shape");
-        assert!(pixels(Icon::Selected) > 0 && icon_pixels(Icon::Selected)[..12 * ICON_W * 4].iter().all(|&b| b == 0), "the arrow in the bottom rows");
+        assert!(
+            pixels(Icon::Selected) > 0
+                && icon_pixels(Icon::Selected)[..12 * ICON_W * 4]
+                    .iter()
+                    .all(|&b| b == 0),
+            "the arrow in the bottom rows"
+        );
     }
 
     #[test]
     fn a_figure_stands_at_the_bottom_centre_greyed_when_empty() {
-        let sprite = Sprite { width: 2, height: 1, pixels: vec![Some(1), None] };
+        let sprite = Sprite {
+            width: 2,
+            height: 1,
+            pixels: vec![Some(1), None],
+        };
         let palette = [[0, 0, 0], [0, 200, 180]];
         let at = |px: &[u8], x: usize, y: usize| px[(y * SLOT_W + x) * 4..][..4].to_vec();
         let filled = sprite_pixels(&sprite, &palette, false, (SLOT_W, SLOT_H));
@@ -1238,7 +2188,10 @@ mod tests {
 
     #[test]
     fn every_kind_but_wildmen_has_its_own_figure() {
-        let figures: Vec<_> = UnitKind::ALL.iter().filter_map(|&k| figure_sprite(k)).collect();
+        let figures: Vec<_> = UnitKind::ALL
+            .iter()
+            .filter_map(|&k| figure_sprite(k))
+            .collect();
         assert_eq!(figures.len(), UNIT_FIGURES.count());
         assert!(figures.iter().all(|f| UNIT_FIGURES.contains(f)));
         assert_eq!(figure_sprite(UnitKind::Wildman), None);

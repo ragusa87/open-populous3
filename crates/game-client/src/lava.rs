@@ -41,7 +41,7 @@ use crate::camera::{CameraRig, CurveParamsRes};
 use crate::grounded::ground_point;
 use crate::original_models::MeshData;
 use crate::sim_time::SimNow;
-use crate::views::{sync_views, WorldView};
+use crate::views::{WorldView, sync_views};
 use crate::world::CurrentMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::SystemParamItem;
@@ -94,7 +94,12 @@ fn make_noise(seed: u32) -> Noise {
         let j = (rng.next() * (i as f32 + 1.0)) as usize;
         perm.swap(i, j.min(i));
     }
-    let grad = (0..256).map(|_| { let a = rng.next() * TAU; (a.cos(), a.sin()) }).collect();
+    let grad = (0..256)
+        .map(|_| {
+            let a = rng.next() * TAU;
+            (a.cos(), a.sin())
+        })
+        .collect();
     Noise { perm, grad }
 }
 
@@ -110,11 +115,15 @@ impl Noise {
         let (i0, i1) = (xi.rem_euclid(period), (xi + 1).rem_euclid(period));
         let (j0, j1) = (yi.rem_euclid(period), (yi + 1).rem_euclid(period));
         let grad_at = |i: i32, j: i32| self.grad[self.p(self.p(i) + j) as usize];
-        let dot = |i: i32, j: i32, ox: f32, oy: f32| { let (gx, gy) = grad_at(i, j); gx * ox + gy * oy };
+        let dot = |i: i32, j: i32, ox: f32, oy: f32| {
+            let (gx, gy) = grad_at(i, j);
+            gx * ox + gy * oy
+        };
         let fade = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
         let (u, v) = (fade(fx), fade(fy));
         let top = dot(i0, j0, fx, fy) + (dot(i1, j0, fx - 1.0, fy) - dot(i0, j0, fx, fy)) * u;
-        let bot = dot(i0, j1, fx, fy - 1.0) + (dot(i1, j1, fx - 1.0, fy - 1.0) - dot(i0, j1, fx, fy - 1.0)) * u;
+        let bot = dot(i0, j1, fx, fy - 1.0)
+            + (dot(i1, j1, fx - 1.0, fy - 1.0) - dot(i0, j1, fx, fy - 1.0)) * u;
         top + (bot - top) * v
     }
 
@@ -242,13 +251,17 @@ pub fn generate(seed: u32) -> LavaTextures {
 
     for y in 0..SIZE {
         for x in 0..SIZE {
-            let (u, v) = ((x as f32 + 0.5) / SIZE as f32, (y as f32 + 0.5) / SIZE as f32);
+            let (u, v) = (
+                (x as f32 + 0.5) / SIZE as f32,
+                (y as f32 + 0.5) / SIZE as f32,
+            );
 
             let wu = u + WARP * 0.14 * noise.fbm(u + 0.13, v + 0.71, PATTERN, 3);
             let wv = v + WARP * 0.14 * noise.fbm(u + 0.57, v + 0.29, PATTERN, 3);
 
             let n = to01(noise.fbm(wu, wv, PATTERN, 5));
-            let ridge = clamp01(1.0 - noise.fbm(wu + 0.37, wv + 0.11, PATTERN * 2, 4).abs() * 2.4).powi(3);
+            let ridge =
+                clamp01(1.0 - noise.fbm(wu + 0.37, wv + 0.11, PATTERN * 2, 4).abs() * 2.4).powi(3);
             let pn = to01(noise.fbm(u + 0.91, v + 0.43, PATTERN, 4));
             let fine = to01(noise.fbm(u + 0.2, v + 0.8, (PATTERN * 8).min(128), 2));
 
@@ -257,19 +270,30 @@ pub fn generate(seed: u32) -> LavaTextures {
 
             let heat = clamp01(0.1 + n * 0.8 + ridge * 0.45);
             let molten = ramp(heat);
-            let plate_colour = scale3(mix3(CRUST_COLOUR, ROCK, 0.2 + 0.5 * fine), 0.8 + 0.4 * smoothstep(0.0, 0.5, e));
+            let plate_colour = scale3(
+                mix3(CRUST_COLOUR, ROCK, 0.2 + 0.5 * fine),
+                0.8 + 0.4 * smoothstep(0.0, 0.5, e),
+            );
 
             let rim = 1.0 - smoothstep(CRACK, CRACK + 0.12, e);
-            let mask = smoothstep(th_lava - 0.07, th_lava + 0.07, pn) * smoothstep(CRACK, CRACK + 0.05, e);
+            let mask =
+                smoothstep(th_lava - 0.07, th_lava + 0.07, pn) * smoothstep(CRACK, CRACK + 0.05, e);
             let lava_px = mix3(molten, mix3(plate_colour, MID, rim * 0.5), mask);
 
             let rim_c = 1.0 - smoothstep(crack_c, crack_c + 0.10, e);
-            let mask_c = smoothstep(th_crust - 0.07, th_crust + 0.07, pn) * smoothstep(crack_c, crack_c + 0.05, e);
-            let crust_px = mix3(ramp(heat * 0.72), mix3(plate_colour, DARK, rim_c * 0.6), mask_c);
+            let mask_c = smoothstep(th_crust - 0.07, th_crust + 0.07, pn)
+                * smoothstep(crack_c, crack_c + 0.05, e);
+            let crust_px = mix3(
+                ramp(heat * 0.72),
+                mix3(plate_colour, DARK, rim_c * 0.6),
+                mask_c,
+            );
 
             let (b1, b2) = vesicle.sample(u, v);
             let eb = b2 - b1;
-            let mut k = 0.7 + to01(noise.fbm(u + 0.33, v + 0.66, PATTERN * 2, 4)) * 0.6 + (fine - 0.5) * 0.15;
+            let mut k = 0.7
+                + to01(noise.fbm(u + 0.33, v + 0.66, PATTERN * 2, 4)) * 0.6
+                + (fine - 0.5) * 0.15;
             if b1 < 0.13 {
                 k *= 0.55 + b1 * 3.0;
             }
@@ -278,7 +302,8 @@ pub fn generate(seed: u32) -> LavaTextures {
             }
             let basalt_px = scale3(ROCK, k);
 
-            let ash_k = 0.82 + fine * 0.3 + (grain.next() - 0.5) * 0.12 - if eb < 0.03 { 0.1 } else { 0.0 };
+            let ash_k =
+                0.82 + fine * 0.3 + (grain.next() - 0.5) * 0.12 - if eb < 0.03 { 0.1 } else { 0.0 };
             let ash_px = scale3(ash, ash_k);
 
             let i = (y * SIZE + x) * 4;
@@ -300,9 +325,17 @@ fn write(buf: &mut [u8], i: usize, c: [f32; 3]) {
 
 /// The molten `lava` texture as a repeating, unlit ground material (it reads as glowing regardless of scene
 /// light, like `flame`'s boards): no original art to trace, generated instead.
-pub fn lava_material(seed: u32, images: &mut Assets<Image>, materials: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
+pub fn lava_material(
+    seed: u32,
+    images: &mut Assets<Image>,
+    materials: &mut Assets<StandardMaterial>,
+) -> Handle<StandardMaterial> {
     let mut image = Image::new(
-        Extent3d { width: SIZE as u32, height: SIZE as u32, depth_or_array_layers: 1 },
+        Extent3d {
+            width: SIZE as u32,
+            height: SIZE as u32,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         generate(seed).lava,
         TextureFormat::Rgba8UnormSrgb,
@@ -353,9 +386,17 @@ const GLOW_TINT: [f32; 3] = [1.5, 1.2, 0.85];
 fn glow_tint(blend: u8) -> [f32; 3] {
     let t = blend as f32 / 255.0;
     if t <= GLOW_BLEND_THRESHOLD {
-        mix3(ASH_TINT, [1.0, 1.0, 1.0], smoothstep(0.0, GLOW_BLEND_THRESHOLD, t))
+        mix3(
+            ASH_TINT,
+            [1.0, 1.0, 1.0],
+            smoothstep(0.0, GLOW_BLEND_THRESHOLD, t),
+        )
     } else {
-        mix3([1.0, 1.0, 1.0], GLOW_TINT, smoothstep(GLOW_BLEND_THRESHOLD, 1.0, t))
+        mix3(
+            [1.0, 1.0, 1.0],
+            GLOW_TINT,
+            smoothstep(GLOW_BLEND_THRESHOLD, 1.0, t),
+        )
     }
 }
 
@@ -395,7 +436,10 @@ struct Vertex {
 
 impl Vertex {
     /// No lava here: fully transparent, so its own tint is never actually seen.
-    const COLD: Vertex = Vertex { alpha: 0.0, tint: ASH_TINT };
+    const COLD: Vertex = Vertex {
+        alpha: 0.0,
+        tint: ASH_TINT,
+    };
 }
 
 /// One `Vertex` per currently-lit cell (`game_core::lava::Lava::cells_lit`), keyed by its own grid position: a
@@ -406,7 +450,18 @@ fn lit_vertices(e: &Effect, now: SimNow) -> std::collections::HashMap<(i32, i32)
     match &e.kind {
         EffectKind::Lava(lava) => {
             let fade_out = fade_out_alpha(lava.fade_progress());
-            lava.cells_lit().into_iter().map(|(pos, blend, arrival)| (pos, Vertex { alpha: arrival_alpha(arrival, now) * fade_out, tint: glow_tint(blend) })).collect()
+            lava.cells_lit()
+                .into_iter()
+                .map(|(pos, blend, arrival)| {
+                    (
+                        pos,
+                        Vertex {
+                            alpha: arrival_alpha(arrival, now) * fade_out,
+                            tint: glow_tint(blend),
+                        },
+                    )
+                })
+                .collect()
         }
         _ => Default::default(),
     }
@@ -424,17 +479,33 @@ fn lit_vertices(e: &Effect, now: SimNow) -> std::collections::HashMap<(i32, i32)
 /// Each quad is split along the (1,0)-(0,1) diagonal, the same fold `terrain_mesh::build` uses for its own
 /// cells: matching all 4 corners isn't enough on a slope — the other diagonal bends the quad's interior away
 /// from the terrain's own triangle there, so it reads as sunk under the ground on one half of the cell.
-fn ground_mesh_grid(vertices: &std::collections::HashMap<(i32, i32), Vertex>, terrain: &Heightmap, focus: Vec2, params: &crate::terrain_mesh::CurveParams) -> MeshData {
+fn ground_mesh_grid(
+    vertices: &std::collections::HashMap<(i32, i32), Vertex>,
+    terrain: &Heightmap,
+    focus: Vec2,
+    params: &crate::terrain_mesh::CurveParams,
+) -> MeshData {
     let mut m = MeshData::default();
     if vertices.is_empty() {
         return m;
     }
-    let (min_x, max_x) = (vertices.keys().map(|&(x, _)| x).min().unwrap() - 1, vertices.keys().map(|&(x, _)| x).max().unwrap() + 1);
-    let (min_z, max_z) = (vertices.keys().map(|&(_, z)| z).min().unwrap() - 1, vertices.keys().map(|&(_, z)| z).max().unwrap() + 1);
+    let (min_x, max_x) = (
+        vertices.keys().map(|&(x, _)| x).min().unwrap() - 1,
+        vertices.keys().map(|&(x, _)| x).max().unwrap() + 1,
+    );
+    let (min_z, max_z) = (
+        vertices.keys().map(|&(_, z)| z).min().unwrap() - 1,
+        vertices.keys().map(|&(_, z)| z).max().unwrap() + 1,
+    );
 
     for cz in min_z..max_z {
         for cx in min_x..max_x {
-            let corners: [Vertex; 4] = CORNERS.map(|(ox, oz)| vertices.get(&(cx + ox, cz + oz)).copied().unwrap_or(Vertex::COLD));
+            let corners: [Vertex; 4] = CORNERS.map(|(ox, oz)| {
+                vertices
+                    .get(&(cx + ox, cz + oz))
+                    .copied()
+                    .unwrap_or(Vertex::COLD)
+            });
             if corners.iter().all(|c| c.alpha <= 0.0) {
                 continue;
             }
@@ -448,7 +519,8 @@ fn ground_mesh_grid(vertices: &std::collections::HashMap<(i32, i32), Vertex>, te
                 m.uvs.push([at.x, at.y]);
                 m.colors.push([v.tint[0], v.tint[1], v.tint[2], v.alpha]);
             }
-            m.indices.extend([base, base + 1, base + 3, base + 1, base + 2, base + 3]);
+            m.indices
+                .extend([base, base + 1, base + 3, base + 1, base + 2, base + 3]);
         }
     }
     m
@@ -473,17 +545,30 @@ pub struct LavaView {
 
 impl WorldView for LavaView {
     type Model = (Id<Effect>, Effect);
-    type Params = (Res<'static, CurrentMap>, Res<'static, CameraRig>, Res<'static, CurveParamsRes>, ResMut<'static, Assets<Mesh>>, ResMut<'static, Assets<StandardMaterial>>, ResMut<'static, Assets<Image>>);
+    type Params = (
+        Res<'static, CurrentMap>,
+        Res<'static, CameraRig>,
+        Res<'static, CurveParamsRes>,
+        ResMut<'static, Assets<Mesh>>,
+        ResMut<'static, Assets<StandardMaterial>>,
+        ResMut<'static, Assets<Image>>,
+    );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects.entries().filter(|(_, e)| matches!(e.kind, EffectKind::Lava(_)))
+        map.effects
+            .entries()
+            .filter(|(_, e)| matches!(e.kind, EffectKind::Lava(_)))
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
         id.raw()
     }
 
-    fn spawn((id, e): &(Id<Effect>, Effect), view: &mut EntityCommands, (map, rig, params, meshes, mats, images): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        (id, e): &(Id<Effect>, Effect),
+        view: &mut EntityCommands,
+        (map, rig, params, meshes, mats, images): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         // `spawn` only ever sees a freshly-created effect, whose cells are always the initial seed (never an
         // actual spread step yet) — so every one carries `arrival: None`, and `arrival_alpha` never reads `now`
         // on this path: a placeholder is safe here. `update` (below) passes its own real `now`.
@@ -491,18 +576,39 @@ impl WorldView for LavaView {
         if vertices.is_empty() {
             return None;
         }
-        let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
-        set_ground_mesh(&mut mesh, ground_mesh_grid(&vertices, &map.0.terrain, rig.focus, &params.0));
+        let mut mesh = Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::default(),
+        );
+        set_ground_mesh(
+            &mut mesh,
+            ground_mesh_grid(&vertices, &map.0.terrain, rig.focus, &params.0),
+        );
         let mesh = meshes.add(mesh);
         let material = lava_material(id.raw(), images, mats);
-        view.insert((Mesh3d(mesh.clone()), MeshMaterial3d(material), Transform::default(), Visibility::Visible, NotShadowCaster, crate::hover::NoOutline));
+        view.insert((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(material),
+            Transform::default(),
+            Visibility::Visible,
+            NotShadowCaster,
+            crate::hover::NoOutline,
+        ));
         Some(LavaView { mesh })
     }
 
-    fn update(&self, (_, e): &(Id<Effect>, Effect), now: SimNow, (map, rig, params, meshes, _, _): &mut SystemParamItem<Self::Params>) {
+    fn update(
+        &self,
+        (_, e): &(Id<Effect>, Effect),
+        now: SimNow,
+        (map, rig, params, meshes, _, _): &mut SystemParamItem<Self::Params>,
+    ) {
         let vertices = lit_vertices(e, now);
         if let Some(mut m) = meshes.get_mut(&self.mesh) {
-            set_ground_mesh(&mut m, ground_mesh_grid(&vertices, &map.0.terrain, rig.focus, &params.0));
+            set_ground_mesh(
+                &mut m,
+                ground_mesh_grid(&vertices, &map.0.terrain, rig.focus, &params.0),
+            );
         }
     }
 }
@@ -511,14 +617,17 @@ pub struct LavaPlugin;
 
 impl Plugin for LavaPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, sync_views::<LavaView>.after(crate::units::run_ticks));
+        app.add_systems(
+            Update,
+            sync_views::<LavaView>.after(crate::units::run_ticks),
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_core::time::{Tick, TICKS_PER_SECOND};
+    use game_core::time::{TICKS_PER_SECOND, Tick};
 
     #[test]
     fn rng_is_deterministic_and_in_range() {
@@ -533,8 +642,14 @@ mod tests {
     fn perlin_wraps_seamlessly_on_its_period() {
         let noise = make_noise(962337);
         for (x, y) in [(0.3, 0.6), (2.7, 1.1), (3.99, 0.0)] {
-            assert!((noise.perlin(x, y, 4) - noise.perlin(x + 4.0, y, 4)).abs() < 1e-5, "wraps on x");
-            assert!((noise.perlin(x, y, 4) - noise.perlin(x, y + 4.0, 4)).abs() < 1e-5, "wraps on y");
+            assert!(
+                (noise.perlin(x, y, 4) - noise.perlin(x + 4.0, y, 4)).abs() < 1e-5,
+                "wraps on x"
+            );
+            assert!(
+                (noise.perlin(x, y, 4) - noise.perlin(x, y + 4.0, 4)).abs() < 1e-5,
+                "wraps on y"
+            );
         }
     }
 
@@ -567,7 +682,11 @@ mod tests {
             assert_eq!(buf.len(), SIZE * SIZE * 4);
             assert!(buf.chunks_exact(4).all(|p| p[3] == 255), "opaque");
         }
-        assert_ne!(a.lava, generate(1).lava, "a different seed, a different flow");
+        assert_ne!(
+            a.lava,
+            generate(1).lava,
+            "a different seed, a different flow"
+        );
         assert_ne!(a.lava, a.crust, "distinct textures");
     }
 
@@ -575,7 +694,10 @@ mod tests {
         entries.iter().copied().collect()
     }
 
-    const FULL: Vertex = Vertex { alpha: 1.0, tint: [1.0, 1.0, 1.0] };
+    const FULL: Vertex = Vertex {
+        alpha: 1.0,
+        tint: [1.0, 1.0, 1.0],
+    };
 
     #[test]
     fn ground_mesh_grid_is_empty_with_no_lit_vertices() {
@@ -595,7 +717,10 @@ mod tests {
         // exactly enough to cover every quad this vertex can possibly reach (a quad any further out never touches
         // it at all, so padding beyond this would only ever add more cold, invisible geometry).
         assert_eq!(m.indices.len() / 6, 4, "exactly the 4 quads touching (5,5)");
-        assert!(m.uvs.contains(&[5.0, 5.0]), "the lit vertex's own uv is in there");
+        assert!(
+            m.uvs.contains(&[5.0, 5.0]),
+            "the lit vertex's own uv is in there"
+        );
     }
 
     #[test]
@@ -605,13 +730,28 @@ mod tests {
         // (module doc, rev/combat.md "Building ashes").
         let terrain = Heightmap::new(16);
         let params = crate::terrain_mesh::CurveParams::default();
-        let bright = Vertex { alpha: 1.0, tint: [1.0, 1.0, 1.0] };
-        let dim = Vertex { alpha: 0.3, tint: [1.0, 1.0, 1.0] };
-        let m = ground_mesh_grid(&vmap(&[((0, 0), bright), ((2, 0), dim)]), &terrain, Vec2::ZERO, &params);
+        let bright = Vertex {
+            alpha: 1.0,
+            tint: [1.0, 1.0, 1.0],
+        };
+        let dim = Vertex {
+            alpha: 0.3,
+            tint: [1.0, 1.0, 1.0],
+        };
+        let m = ground_mesh_grid(
+            &vmap(&[((0, 0), bright), ((2, 0), dim)]),
+            &terrain,
+            Vec2::ZERO,
+            &params,
+        );
         let alpha_at = |uv: [f32; 2]| m.uvs.iter().position(|&u| u == uv).map(|i| m.colors[i][3]);
         assert_eq!(alpha_at([0.0, 0.0]), Some(1.0), "cell (0,0)'s own corner");
         assert_eq!(alpha_at([2.0, 0.0]), Some(0.3), "cell (2,0)'s own corner");
-        assert_eq!(alpha_at([1.0, 0.0]), Some(0.0), "the cell between them, cold: never lit itself");
+        assert_eq!(
+            alpha_at([1.0, 0.0]),
+            Some(0.0),
+            "the cell between them, cold: never lit itself"
+        );
     }
 
     #[test]
@@ -620,8 +760,17 @@ mod tests {
         let params = crate::terrain_mesh::CurveParams::default();
         // Two lit cells far enough apart that none of the (padded) bounding box's many quads between them ever
         // touches either one: only the 4+4 quads actually touching a lit vertex should be drawn.
-        let m = ground_mesh_grid(&vmap(&[((0, 0), FULL), ((20, 20), FULL)]), &terrain, Vec2::ZERO, &params);
-        assert_eq!(m.indices.len() / 6, 8, "4 quads around each lit vertex, nothing in between");
+        let m = ground_mesh_grid(
+            &vmap(&[((0, 0), FULL), ((20, 20), FULL)]),
+            &terrain,
+            Vec2::ZERO,
+            &params,
+        );
+        assert_eq!(
+            m.indices.len() / 6,
+            8,
+            "4 quads around each lit vertex, nothing in between"
+        );
     }
 
     #[test]
@@ -637,9 +786,15 @@ mod tests {
     #[test]
     fn ground_mesh_grid_lifts_every_corner_off_flat_ground() {
         let terrain = Heightmap::new(16);
-        let params = crate::terrain_mesh::CurveParams { curvature: 0.0, ..crate::terrain_mesh::CurveParams::default() };
+        let params = crate::terrain_mesh::CurveParams {
+            curvature: 0.0,
+            ..crate::terrain_mesh::CurveParams::default()
+        };
         let m = ground_mesh_grid(&vmap(&[((0, 0), FULL)]), &terrain, Vec2::ZERO, &params);
-        assert!(m.positions.iter().all(|p| (p[1] - LIFT).abs() < 1e-4), "flat, uncurved ground: every corner at exactly LIFT");
+        assert!(
+            m.positions.iter().all(|p| (p[1] - LIFT).abs() < 1e-4),
+            "flat, uncurved ground: every corner at exactly LIFT"
+        );
     }
 
     #[test]
@@ -653,7 +808,10 @@ mod tests {
         let at_threshold = (GLOW_BLEND_THRESHOLD * 255.0).round() as u8;
         let t = glow_tint(at_threshold);
         for c in t {
-            assert!((c - 1.0).abs() < 0.02, "near [1,1,1] right at the crossover: {t:?}");
+            assert!(
+                (c - 1.0).abs() < 0.02,
+                "near [1,1,1] right at the crossover: {t:?}"
+            );
         }
     }
 
@@ -665,7 +823,10 @@ mod tests {
         for b in 1..=at_threshold {
             let t = glow_tint(b);
             for i in 0..3 {
-                assert!(t[i] >= prev[i] - 1e-6, "ash segment backtracked on channel {i} at blend {b}: {prev:?} -> {t:?}");
+                assert!(
+                    t[i] >= prev[i] - 1e-6,
+                    "ash segment backtracked on channel {i} at blend {b}: {prev:?} -> {t:?}"
+                );
             }
             prev = t;
         }
@@ -674,8 +835,15 @@ mod tests {
         for b in at_threshold..=255 {
             let t = glow_tint(b);
             for i in 0..3 {
-                let towards_glow = if GLOW_TINT[i] >= prev[i] { t[i] >= prev[i] - 1e-6 } else { t[i] <= prev[i] + 1e-6 };
-                assert!(towards_glow, "glow segment backtracked on channel {i} at blend {b}: {prev:?} -> {t:?}");
+                let towards_glow = if GLOW_TINT[i] >= prev[i] {
+                    t[i] >= prev[i] - 1e-6
+                } else {
+                    t[i] <= prev[i] + 1e-6
+                };
+                assert!(
+                    towards_glow,
+                    "glow segment backtracked on channel {i} at blend {b}: {prev:?} -> {t:?}"
+                );
             }
             prev = t;
         }
@@ -688,12 +856,26 @@ mod tests {
 
     #[test]
     fn arrival_alpha_fades_in_over_arrival_fade_secs() {
-        let arrival = CellArrival { born: Tick::from_wire(0) };
-        let at = |secs: f32| arrival_alpha(Some(arrival), SimNow { tick: Tick::from_wire((secs * TICKS_PER_SECOND as f32) as u32), frac: 0.0 });
+        let arrival = CellArrival {
+            born: Tick::from_wire(0),
+        };
+        let at = |secs: f32| {
+            arrival_alpha(
+                Some(arrival),
+                SimNow {
+                    tick: Tick::from_wire((secs * TICKS_PER_SECOND as f32) as u32),
+                    frac: 0.0,
+                },
+            )
+        };
         assert_eq!(at(0.0), 0.0, "not yet, right as it arrives");
         let mid = at(ARRIVAL_FADE_SECS / 2.0);
         assert!(mid > 0.0 && mid < 1.0, "partway through: {mid}");
-        assert_eq!(at(ARRIVAL_FADE_SECS * 2.0), 1.0, "settled, well past the fade");
+        assert_eq!(
+            at(ARRIVAL_FADE_SECS * 2.0),
+            1.0,
+            "settled, well past the fade"
+        );
     }
 
     #[test]
@@ -703,8 +885,16 @@ mod tests {
 
     #[test]
     fn fade_out_alpha_runs_from_full_strength_down_to_zero_across_the_fade() {
-        assert_eq!(fade_out_alpha(Some(0.0)), 1.0, "just started cooling: still full strength");
+        assert_eq!(
+            fade_out_alpha(Some(0.0)),
+            1.0,
+            "just started cooling: still full strength"
+        );
         assert_eq!(fade_out_alpha(Some(0.5)), 0.5, "halfway through");
-        assert_eq!(fade_out_alpha(Some(1.0)), 0.0, "the turn it becomes ash: fully faded");
+        assert_eq!(
+            fade_out_alpha(Some(1.0)),
+            0.0,
+            "the turn it becomes ash: fully faded"
+        );
     }
 }

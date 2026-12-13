@@ -7,15 +7,15 @@
 use crate::camera::CameraRig;
 use crate::game_frame::GameYaw;
 use crate::grounded::Grounded;
-use crate::original_models::{atlas_image, object_mesh, to_mesh, OriginalObjects};
+use crate::original_models::{OriginalObjects, atlas_image, object_mesh, to_mesh};
 use crate::sim_time::SimNow;
+use crate::units::PLAYER;
 use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
-use crate::units::PLAYER;
 use game_core::map::GameMap;
-pub use game_core::site::SLOTS;
 use game_core::site::ReincarnationSite;
+pub use game_core::site::SLOTS;
 use game_core::tribes::TribeId;
 use game_core::unit::Action;
 use pop3_format::catalog::REINCARNATION_STONE;
@@ -61,7 +61,14 @@ pub struct SitesPlugin;
 
 impl Plugin for SitesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (respawn_markers, rise_site_pillars.after(crate::units::run_ticks))).add_systems(Update, look_at_site.in_set(crate::menu::Gameplay));
+        app.add_systems(
+            Update,
+            (
+                respawn_markers,
+                rise_site_pillars.after(crate::units::run_ticks),
+            ),
+        )
+        .add_systems(Update, look_at_site.in_set(crate::menu::Gameplay));
     }
 }
 
@@ -73,7 +80,10 @@ pub fn player_site_cell(map: &GameMap) -> Option<Vec2> {
 /// Whether the player's own shaman is mid build/rebuild ritual (`game_core::unit::Action::BuildingSite`,
 /// rev/worship.md "Build/rebuild ritual").
 fn player_shaman_building(map: &GameMap) -> bool {
-    map.units.iter().any(|u| u.owner == game_core::tribes::Owner::Tribe(PLAYER) && matches!(u.action, Action::BuildingSite(_)))
+    map.units.iter().any(|u| {
+        u.owner == game_core::tribes::Owner::Tribe(PLAYER)
+            && matches!(u.action, Action::BuildingSite(_))
+    })
 }
 
 /// One of the four cases `input_lock::input_locked` composes for every manual-input system.
@@ -83,7 +93,9 @@ pub fn site_build_active(map: Res<CurrentMap>) -> bool {
 
 /// H flies the camera to the player's reincarnation site.
 fn look_at_site(keys: crate::keymap::Shortcuts, mut rig: ResMut<CameraRig>, map: Res<CurrentMap>) {
-    if keys.just_pressed(crate::keymap::Shortcut::LookAtSite) && let Some(cell) = player_site_cell(&map.0) {
+    if keys.just_pressed(crate::keymap::Shortcut::LookAtSite)
+        && let Some(cell) = player_site_cell(&map.0)
+    {
         rig.fly_to(cell);
     }
 }
@@ -120,28 +132,47 @@ pub fn site_parts(site: &ReincarnationSite) -> Vec<SitePart> {
         .iter()
         .map(|&(dx, dz)| {
             let (dx, dz) = (dx as f32, dz as f32);
-            SitePart { ground: Grounded { at: centre + Vec2::new(dx, dz), half: STONE_HALF }, yaw: face_centre(dx, dz) }
+            SitePart {
+                ground: Grounded {
+                    at: centre + Vec2::new(dx, dz),
+                    half: STONE_HALF,
+                },
+                yaw: face_centre(dx, dz),
+            }
         })
         .collect()
 }
 
 /// Original stone and its theme atlas, None without original files.
-fn original_stone<'a>(levels: &LevelList, objects: &'a OriginalObjects, theme: u8) -> Option<(&'a Object, Image)> {
+fn original_stone<'a>(
+    levels: &LevelList,
+    objects: &'a OriginalObjects,
+    theme: u8,
+) -> Option<(&'a Object, Image)> {
     if !levels.original {
         return None;
     }
     let stone = objects.0.as_ref()?.get(REINCARNATION_STONE)?;
     let load = || -> Result<_, pop3_format::LevelError> {
-        Ok((Atlas::load(&levels.data_dir, theme)?, Theme::load(&levels.data_dir, theme)?))
+        Ok((
+            Atlas::load(&levels.data_dir, theme)?,
+            Theme::load(&levels.data_dir, theme)?,
+        ))
     };
-    let (atlas, palette) = load().map_err(|e| warn!("object atlas for theme {theme}: {e}")).ok()?;
+    let (atlas, palette) = load()
+        .map_err(|e| warn!("object atlas for theme {theme}: {e}"))
+        .ok()?;
     Some((stone, atlas_image(&atlas, &palette.palette)))
 }
 
 /// What the site stones are drawn from, besides the map's theme: each enabled site's tribe and place (its pillars'
 /// rise is `rise_site_pillars`'s).
 pub fn site_layout(map: &GameMap) -> Vec<(TribeId, u16, u16)> {
-    map.sites.iter().filter(|s| s.enabled).map(|s| (s.owner, s.x, s.z)).collect()
+    map.sites
+        .iter()
+        .filter(|s| s.enabled)
+        .map(|s| (s.owner, s.x, s.z))
+        .collect()
 }
 
 type SitesDrawn = (u32, bool, Option<u8>, Vec<(TribeId, u16, u16)>);
@@ -164,29 +195,48 @@ fn respawn_markers(
     if !map.is_changed() {
         return;
     }
-    let key = (clock.game, levels.original, map.0.theme, site_layout(&map.0));
+    let key = (
+        clock.game,
+        levels.original,
+        map.0.theme,
+        site_layout(&map.0),
+    );
     if !crate::views::layout_changed(&mut drawn, key) {
         return;
     }
     for e in &existing {
         commands.entity(e).despawn();
     }
-    let original = original_stone(&levels, &objects, map.0.theme.unwrap_or(DEFAULT_THEME)).map(|(stone, image)| {
-        let mat = StandardMaterial {
-            base_color_texture: Some(images.add(image)),
-            perceptual_roughness: 0.95,
-            cull_mode: Some(Face::Back),
-            ..default()
-        };
-        (stone, mats.add(mat))
-    });
+    let original = original_stone(&levels, &objects, map.0.theme.unwrap_or(DEFAULT_THEME)).map(
+        |(stone, image)| {
+            let mat = StandardMaterial {
+                base_color_texture: Some(images.add(image)),
+                perceptual_roughness: 0.95,
+                cull_mode: Some(Face::Back),
+                ..default()
+            };
+            (stone, mats.add(mat))
+        },
+    );
     let block_mesh = meshes.add(Cuboid::from_size(STONE));
     for site in map.0.sites.iter().filter(|s| s.enabled) {
         let (mesh, mat, lift) = match &original {
-            Some((obj, mat)) => (meshes.add(to_mesh(object_mesh(obj, site.owner))), mat.clone(), 0.0),
+            Some((obj, mat)) => (
+                meshes.add(to_mesh(object_mesh(obj, site.owner))),
+                mat.clone(),
+                0.0,
+            ),
             None => {
                 let tint = Color::srgb(0.55, 0.52, 0.48).mix(&tribe_color(site.owner), 0.35);
-                (block_mesh.clone(), mats.add(StandardMaterial { base_color: tint, perceptual_roughness: 0.9, ..default() }), STONE.y / 2.0)
+                (
+                    block_mesh.clone(),
+                    mats.add(StandardMaterial {
+                        base_color: tint,
+                        perceptual_roughness: 0.9,
+                        ..default()
+                    }),
+                    STONE.y / 2.0,
+                )
             }
         };
         for (slot, part) in site_parts(site).into_iter().enumerate() {
@@ -206,7 +256,11 @@ fn respawn_markers(
                     Mesh3d(mesh.clone()),
                     MeshMaterial3d(mat.clone()),
                     Transform::from_xyz(0.0, y, 0.0),
-                    SitePillar { owner: site.owner, slot: slot as u8, lift },
+                    SitePillar {
+                        owner: site.owner,
+                        slot: slot as u8,
+                        lift,
+                    },
                 ));
         }
     }
@@ -222,12 +276,18 @@ fn pillar_height(site: &ReincarnationSite, slot: u8, lift: f32, now: SimNow) -> 
     }
     match site.pillar_built(slot) {
         None => lift - RISE_DEPTH,
-        Some(built) => lift - RISE_DEPTH * (1.0 - (now.secs_since(built) / RISE_SECS).clamp(0.0, 1.0)),
+        Some(built) => {
+            lift - RISE_DEPTH * (1.0 - (now.secs_since(built) / RISE_SECS).clamp(0.0, 1.0))
+        }
     }
 }
 
 /// Poses each pillar mesh at `pillar_height`, every frame.
-fn rise_site_pillars(map: Res<CurrentMap>, now: Res<SimNow>, mut pillars: Query<(&SitePillar, &mut Transform)>) {
+fn rise_site_pillars(
+    map: Res<CurrentMap>,
+    now: Res<SimNow>,
+    mut pillars: Query<(&SitePillar, &mut Transform)>,
+) {
     for (p, mut t) in &mut pillars {
         if let Some(site) = map.0.sites.iter().find(|s| s.owner == p.owner) {
             t.translation.y = pillar_height(site, p.slot, p.lift, *now);
@@ -271,34 +331,76 @@ mod tests {
         for p in &site_parts(&s) {
             let front = Quat::from_rotation_y(p.yaw.0) * Vec3::NEG_Z;
             let to_centre = (centre - p.ground.at).normalize();
-            assert!(front.xz().distance(to_centre) < 1e-5, "{front:?} vs {to_centre:?}");
+            assert!(
+                front.xz().distance(to_centre) < 1e-5,
+                "{front:?} vs {to_centre:?}"
+            );
         }
     }
 
     #[test]
     fn a_non_animated_sites_pillar_always_stands_at_its_resting_height() {
         let site = ReincarnationSite::at_cell(game_core::tribes::TribeId::Blue, (10, 10), 0);
-        let now = SimNow { tick: game_core::time::Tick::ZERO, frac: 0.0 };
+        let now = SimNow {
+            tick: game_core::time::Tick::ZERO,
+            frac: 0.0,
+        };
         assert_eq!(pillar_height(&site, 3, 0.3, now), 0.3);
     }
 
     #[test]
     fn an_animated_sites_pillar_is_buried_until_built_then_eases_up_to_its_resting_height() {
-        let mut site = ReincarnationSite { animated: true, ..ReincarnationSite::at_cell(game_core::tribes::TribeId::Blue, (10, 10), 0) };
-        let at = |n: u32| SimNow { tick: game_core::time::Tick::from_wire(n), frac: 0.0 };
-        assert_eq!(pillar_height(&site, 3, 0.3, at(0)), 0.3 - RISE_DEPTH, "not built yet: fully buried");
+        let mut site = ReincarnationSite {
+            animated: true,
+            ..ReincarnationSite::at_cell(game_core::tribes::TribeId::Blue, (10, 10), 0)
+        };
+        let at = |n: u32| SimNow {
+            tick: game_core::time::Tick::from_wire(n),
+            frac: 0.0,
+        };
+        assert_eq!(
+            pillar_height(&site, 3, 0.3, at(0)),
+            0.3 - RISE_DEPTH,
+            "not built yet: fully buried"
+        );
         site.pillars[3] = Some(game_core::time::Tick::from_wire(10));
-        assert_eq!(pillar_height(&site, 3, 0.3, at(10)), 0.3 - RISE_DEPTH, "just built: still at the bottom");
-        assert_eq!(pillar_height(&site, 3, 0.3, at(10 + (RISE_SECS * crate::sim_time::TICK_SECS.recip()) as u32)), 0.3, "fully risen after RISE_SECS");
-        assert_eq!(pillar_height(&site, 2, 0.3, at(10)), 0.3 - RISE_DEPTH, "a different slot is unaffected");
+        assert_eq!(
+            pillar_height(&site, 3, 0.3, at(10)),
+            0.3 - RISE_DEPTH,
+            "just built: still at the bottom"
+        );
+        assert_eq!(
+            pillar_height(
+                &site,
+                3,
+                0.3,
+                at(10 + (RISE_SECS * crate::sim_time::TICK_SECS.recip()) as u32)
+            ),
+            0.3,
+            "fully risen after RISE_SECS"
+        );
+        assert_eq!(
+            pillar_height(&site, 2, 0.3, at(10)),
+            0.3 - RISE_DEPTH,
+            "a different slot is unaffected"
+        );
     }
 
     #[test]
     fn player_shaman_building_tracks_only_the_players_own_shaman() {
         let mut map = GameMap::sandbox_walk();
         assert!(!player_shaman_building(&map));
-        let shaman = map.units.iter_mut().find(|u| u.owner == game_core::tribes::Owner::Tribe(PLAYER) && u.kind == game_core::unit::UnitKind::Shaman).unwrap();
-        shaman.action = Action::BuildingSite(game_core::site::SiteBuildState::Settling(game_core::time::Countdown::new(game_core::time::Ticks::new(1))));
+        let shaman = map
+            .units
+            .iter_mut()
+            .find(|u| {
+                u.owner == game_core::tribes::Owner::Tribe(PLAYER)
+                    && u.kind == game_core::unit::UnitKind::Shaman
+            })
+            .unwrap();
+        shaman.action = Action::BuildingSite(game_core::site::SiteBuildState::Settling(
+            game_core::time::Countdown::new(game_core::time::Ticks::new(1)),
+        ));
         assert!(player_shaman_building(&map));
     }
 
@@ -308,9 +410,16 @@ mod tests {
         let parts = site_parts(&s);
         assert_eq!(parts.len(), SLOTS.len());
         for (p, &(dx, dz)) in parts.iter().zip(&SLOTS) {
-            assert_eq!(p.ground.at, Vec2::new(10.5 + dx as f32, 20.5 + dz as f32), "on its cell's centre");
+            assert_eq!(
+                p.ground.at,
+                Vec2::new(10.5 + dx as f32, 20.5 + dz as f32),
+                "on its cell's centre"
+            );
             let d = p.ground.at.distance(Vec2::new(10.5, 20.5));
-            assert!(d == 3.0 || (d - 8f32.sqrt()).abs() < 1e-5, "3 cells on the axes, (2, 2) on the diagonals: {d}");
+            assert!(
+                d == 3.0 || (d - 8f32.sqrt()).abs() < 1e-5,
+                "3 cells on the axes, (2, 2) on the diagonals: {d}"
+            );
         }
     }
 }

@@ -1,13 +1,13 @@
 //! The other tribes' squares under the mana strip (docs/specs/units.md "Spies", shortcuts.md): shown while the
 //! selection holds a spy, a click disguises every selected spy as that tribe.
 
-use super::panel::{DisguiseStrip, DARK_BROWN};
+use super::panel::{DARK_BROWN, DisguiseStrip};
 use crate::sites::tribe_color;
+use crate::ui_button::Interaction;
 use crate::units::spy::{disguise_orders, has_spy, other_tribes};
-use crate::units::{selection::Selection, GameSchedule, PLAYER};
+use crate::units::{GameSchedule, PLAYER, selection::Selection};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
 use game_core::tribes::TribeId;
 
 #[derive(Component)]
@@ -17,7 +17,8 @@ pub struct DisguisePlugin;
 
 impl Plugin for DisguisePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PostStartup, spawn_squares).add_systems(Update, (show_squares, square_clicks));
+        app.add_systems(PostStartup, spawn_squares)
+            .add_systems(Update, (show_squares, square_clicks));
     }
 }
 
@@ -28,7 +29,12 @@ fn spawn_squares(mut commands: Commands, strip: Query<Entity, With<DisguiseStrip
             s.spawn((
                 TribeSquare(tribe),
                 crate::ui_button::button(),
-                Node { width: px(26), height: px(18), border: UiRect::all(px(2)), ..default() },
+                Node {
+                    width: px(26),
+                    height: px(18),
+                    border: UiRect::all(px(2)),
+                    ..default()
+                },
                 BackgroundColor(tribe_color(tribe)),
                 BorderColor::all(DARK_BROWN),
             ));
@@ -36,7 +42,12 @@ fn spawn_squares(mut commands: Commands, strip: Query<Entity, With<DisguiseStrip
     });
 }
 
-fn show_squares(map: Res<CurrentMap>, selection: Res<Selection>, mut strip: Query<&mut Node, (With<DisguiseStrip>, Without<TribeSquare>)>, mut squares: Query<(&TribeSquare, &mut Node)>) {
+fn show_squares(
+    map: Res<CurrentMap>,
+    selection: Res<Selection>,
+    mut strip: Query<&mut Node, (With<DisguiseStrip>, Without<TribeSquare>)>,
+    mut squares: Query<(&TribeSquare, &mut Node)>,
+) {
     let on = has_spy(&map.0, &selection.units);
     for mut node in &mut strip {
         let display = if on { Display::Flex } else { Display::None };
@@ -49,14 +60,23 @@ fn show_squares(map: Res<CurrentMap>, selection: Res<Selection>, mut strip: Quer
     }
     let tribes = other_tribes(&map.0, PLAYER);
     for (square, mut node) in &mut squares {
-        let display = if tribes.contains(&square.0) { Display::Flex } else { Display::None };
+        let display = if tribes.contains(&square.0) {
+            Display::Flex
+        } else {
+            Display::None
+        };
         if node.display != display {
             node.display = display;
         }
     }
 }
 
-fn square_clicks(q: Query<(&Interaction, &TribeSquare), Changed<Interaction>>, map: Res<CurrentMap>, selection: Res<Selection>, mut schedule: ResMut<GameSchedule>) {
+fn square_clicks(
+    q: Query<(&Interaction, &TribeSquare), Changed<Interaction>>,
+    map: Res<CurrentMap>,
+    selection: Res<Selection>,
+    mut schedule: ResMut<GameSchedule>,
+) {
     for (i, square) in &q {
         if *i == Interaction::Pressed {
             for c in disguise_orders(&map.0, PLAYER, &selection.units, square.0) {

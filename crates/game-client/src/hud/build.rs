@@ -5,11 +5,11 @@
 //! buildings of that kind (`GameMap::send_into`); right click looks at the player's next building of that kind, one
 //! after the other.
 
-use super::panel::{TabContent, DARK_BROWN, INK};
+use super::panel::{DARK_BROWN, INK, TabContent};
 use crate::blueprint::Plan;
+use crate::ui_button::Interaction;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
 use game_core::build_book::{BuildAvailability, BuildBook, BuildSlot};
 use game_core::building::BuildingKind;
 use game_core::map::GameMap;
@@ -29,7 +29,10 @@ pub const LAYOUT: [[Cell; 2]; 5] = {
     [
         [Cell::Building(Hut { size: 1 }), Cell::Building(DrumTower)],
         [Cell::Building(WarriorTraining), Cell::Building(Temple)],
-        [Cell::Building(SpyTraining), Cell::Building(FirewarriorTraining)],
+        [
+            Cell::Building(SpyTraining),
+            Cell::Building(FirewarriorTraining),
+        ],
         [Cell::Building(BoatHut), Cell::Building(AirshipHut)],
         [Cell::Campfire, Cell::Empty],
     ]
@@ -65,7 +68,9 @@ impl Tile {
     /// What a click on it picks, if it can be picked.
     pub fn plan(&self) -> Option<Plan> {
         match self {
-            Tile::Slot(s) if s.availability == BuildAvailability::Available => Some(Plan::Building(s.kind)),
+            Tile::Slot(s) if s.availability == BuildAvailability::Available => {
+                Some(Plan::Building(s.kind))
+            }
             Tile::Campfire => Some(Plan::Campfire),
             _ => None,
         }
@@ -84,8 +89,16 @@ impl Tile {
     pub fn view(&self) -> BuildTileView {
         match self {
             Tile::Slot(s) => build_tile_view(s),
-            Tile::Campfire => BuildTileView { label: "Camp fire", shown: true, unknown: false },
-            Tile::Empty => BuildTileView { label: "", shown: false, unknown: false },
+            Tile::Campfire => BuildTileView {
+                label: "Camp fire",
+                shown: true,
+                unknown: false,
+            },
+            Tile::Empty => BuildTileView {
+                label: "",
+                shown: false,
+                unknown: false,
+            },
         }
     }
 
@@ -97,7 +110,10 @@ impl Tile {
         }
         let k = self.picture()?;
         self.plan()?;
-        Some(TileIcon::Building { idle: PICTURES + k, hovered: HOVERED_PICTURES + k })
+        Some(TileIcon::Building {
+            idle: PICTURES + k,
+            hovered: HOVERED_PICTURES + k,
+        })
     }
 
     /// Its building's place k in the pictures' order (the cursor's: `virtual_cursor::plan_sprite`), whatever its
@@ -108,14 +124,20 @@ impl Tile {
             Tile::Campfire => Plan::Campfire,
             Tile::Empty => return None,
         };
-        Some(crate::virtual_cursor::plan_sprite(plan)? - *pop3_format::sprites::POINTER_BUILDING_ICONS.start())
+        Some(
+            crate::virtual_cursor::plan_sprite(plan)?
+                - *pop3_format::sprites::POINTER_BUILDING_ICONS.start(),
+        )
     }
 
     pub fn describe(&self) -> String {
-        const USE: &str = "Right click: look at your next one. Shift+click with people selected: send them in.";
+        const USE: &str =
+            "Right click: look at your next one. Shift+click with people selected: send them in.";
         match self {
             Tile::Slot(s) => describe_build(s),
-            Tile::Campfire => format!("Camp fire\nLit at once, no wood, on flat free ground; left alone, it goes out. {USE}"),
+            Tile::Campfire => format!(
+                "Camp fire\nLit at once, no wood, on flat free ground; left alone, it goes out. {USE}"
+            ),
             Tile::Empty => String::new(),
         }
     }
@@ -158,9 +180,21 @@ pub fn panel_name(kind: BuildingKind) -> &'static str {
 
 pub fn build_tile_view(slot: &BuildSlot) -> BuildTileView {
     match slot.availability {
-        BuildAvailability::Hidden => BuildTileView { label: "", shown: false, unknown: false },
-        BuildAvailability::Discoverable => BuildTileView { label: "?", shown: true, unknown: true },
-        BuildAvailability::Available => BuildTileView { label: panel_name(slot.kind), shown: true, unknown: false },
+        BuildAvailability::Hidden => BuildTileView {
+            label: "",
+            shown: false,
+            unknown: false,
+        },
+        BuildAvailability::Discoverable => BuildTileView {
+            label: "?",
+            shown: true,
+            unknown: true,
+        },
+        BuildAvailability::Available => BuildTileView {
+            label: panel_name(slot.kind),
+            shown: true,
+            unknown: false,
+        },
     }
 }
 
@@ -187,10 +221,19 @@ pub fn own_places(map: &GameMap, tile: &Tile) -> Vec<(u16, u16)> {
         Some(Destination::Kind(kind)) => map
             .buildings
             .iter()
-            .filter(|b| b.owner == player && b.stage() == game_core::building::Stage::Built && game_core::send_in::same_kind(b.kind, kind))
+            .filter(|b| {
+                b.owner == player
+                    && b.stage() == game_core::building::Stage::Built
+                    && game_core::send_in::same_kind(b.kind, kind)
+            })
             .map(|b| b.centre())
             .collect(),
-        Some(Destination::Campfire) => map.campfires.iter().filter(|f| f.owner == player).map(|f| f.centre()).collect(),
+        Some(Destination::Campfire) => map
+            .campfires
+            .iter()
+            .filter(|f| f.owner == player)
+            .map(|f| f.centre())
+            .collect(),
         None => Vec::new(),
     }
 }
@@ -212,7 +255,6 @@ struct BuildIcon(usize);
 #[derive(Component)]
 struct BuildInfo;
 
-
 pub struct BuildPlugin;
 
 /// The tab's index in `panel::TABS`.
@@ -221,49 +263,126 @@ pub const BUILD_TAB: usize = 1;
 /// Where each building's tile is on screen (`discovery_building`).
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct BuildTiles<'w, 's> {
-    tiles: Query<'w, 's, (&'static BuildTile, &'static UiGlobalTransform, &'static ComputedNode)>,
+    tiles: Query<
+        'w,
+        's,
+        (
+            &'static BuildTile,
+            &'static UiGlobalTransform,
+            &'static ComputedNode,
+        ),
+    >,
 }
 
 impl BuildTiles<'_, '_> {
     /// The centre of `kind`'s tile (any hut: the hut's), logical pixels, once laid out.
     pub fn centre(&self, kind: BuildingKind) -> Option<Vec2> {
-        let same = |c: &Cell| matches!((c, kind), (Cell::Building(BuildingKind::Hut { .. }), BuildingKind::Hut { .. })) || *c == Cell::Building(kind);
+        let same = |c: &Cell| {
+            matches!(
+                (c, kind),
+                (
+                    Cell::Building(BuildingKind::Hut { .. }),
+                    BuildingKind::Hut { .. }
+                )
+            ) || *c == Cell::Building(kind)
+        };
         let i = LAYOUT.iter().flatten().position(same)?;
-        let (_, at, node) = self.tiles.iter().find(|(t, _, n)| t.0 == i && n.size() != Vec2::ZERO)?;
+        let (_, at, node) = self
+            .tiles
+            .iter()
+            .find(|(t, _, n)| t.0 == i && n.size() != Vec2::ZERO)?;
         Some(at.translation * node.inverse_scale_factor())
     }
 }
 
 impl Plugin for BuildPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_tab).add_systems(Update, ((tile_clicks, look_at_next).in_set(crate::menu::Gameplay), update_tiles, update_info).chain());
+        app.add_systems(Startup, spawn_tab).add_systems(
+            Update,
+            (
+                (tile_clicks, look_at_next).in_set(crate::menu::Gameplay),
+                update_tiles,
+                update_info,
+            )
+                .chain(),
+        );
     }
 }
 
-fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, look: Res<super::PanelLook>) {
-    let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == BUILD_TAB) else { return };
+fn spawn_tab(
+    mut commands: Commands,
+    tabs: Query<(Entity, &TabContent)>,
+    look: Res<super::PanelLook>,
+) {
+    let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == BUILD_TAB) else {
+        return;
+    };
     if *look == super::PanelLook::Original {
-        commands.entity(entity).with_children(super::original_build::spawn);
+        commands
+            .entity(entity)
+            .with_children(super::original_build::spawn);
         return;
     }
     commands.entity(entity).with_children(|c| {
-        c.spawn(Node { display: Display::Grid, grid_template_columns: RepeatedGridTrack::flex(2, 1.0), row_gap: px(4), column_gap: px(4), ..default() })
-            .with_children(|grid| {
-                for i in 0..LAYOUT.len() * 2 {
-                    grid.spawn((
-                        BuildTile(i),
-                        crate::ui_button::button(),
-                        Node { height: px(58), justify_content: JustifyContent::Center, align_items: AlignItems::Center, padding: UiRect::all(px(3)), border: UiRect::all(px(2)), ..default() },
-                        BackgroundColor(Color::NONE),
-                        BorderColor::all(Color::NONE),
-                    ))
-                    .with_children(|tile| {
-                        tile.spawn((BuildIcon(i), ImageNode::default(), Node { display: Display::None, height: px(44), ..default() }));
-                        tile.spawn((BuildLabel(i), Text::new(""), TextFont { font_size: FontSize::Px(12.0), ..default() }, TextColor(INK), TextLayout::justify(Justify::Center)));
-                    });
-                }
-            });
-        c.spawn((BuildInfo, Text::new(""), TextFont { font_size: FontSize::Px(12.0), ..default() }, TextColor(INK), Node { min_height: px(48), ..default() }));
+        c.spawn(Node {
+            display: Display::Grid,
+            grid_template_columns: RepeatedGridTrack::flex(2, 1.0),
+            row_gap: px(4),
+            column_gap: px(4),
+            ..default()
+        })
+        .with_children(|grid| {
+            for i in 0..LAYOUT.len() * 2 {
+                grid.spawn((
+                    BuildTile(i),
+                    crate::ui_button::button(),
+                    Node {
+                        height: px(58),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::all(px(3)),
+                        border: UiRect::all(px(2)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::NONE),
+                    BorderColor::all(Color::NONE),
+                ))
+                .with_children(|tile| {
+                    tile.spawn((
+                        BuildIcon(i),
+                        ImageNode::default(),
+                        Node {
+                            display: Display::None,
+                            height: px(44),
+                            ..default()
+                        },
+                    ));
+                    tile.spawn((
+                        BuildLabel(i),
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(12.0),
+                            ..default()
+                        },
+                        TextColor(INK),
+                        TextLayout::justify(Justify::Center),
+                    ));
+                });
+            }
+        });
+        c.spawn((
+            BuildInfo,
+            Text::new(""),
+            TextFont {
+                font_size: FontSize::Px(12.0),
+                ..default()
+            },
+            TextColor(INK),
+            Node {
+                min_height: px(48),
+                ..default()
+            },
+        ));
     });
 }
 
@@ -280,9 +399,16 @@ fn tile_clicks(
 ) {
     let tiles = tiles(player_builds(&map.0));
     for (interaction, tile) in &q {
-        let Some(t) = tiles.get(tile.0).filter(|_| *interaction == Interaction::Pressed) else { continue };
+        let Some(t) = tiles
+            .get(tile.0)
+            .filter(|_| *interaction == Interaction::Pressed)
+        else {
+            continue;
+        };
         if keys.mods().shift && !selection.units.is_empty() {
-            for c in t.destination().map_or(Vec::new(), |to| map.0.send_into(crate::units::PLAYER, &selection.units, to)) {
+            for c in t.destination().map_or(Vec::new(), |to| {
+                map.0.send_into(crate::units::PLAYER, &selection.units, to)
+            }) {
                 schedule.issue(c);
             }
         } else if let Some(plan) = t.plan() {
@@ -304,11 +430,15 @@ fn look_at_next(
     if !mouse.just_pressed(MouseButton::Right) {
         return;
     }
-    let Some((_, tile)) = q.iter().find(|(i, _)| **i != Interaction::None) else { return };
+    let Some((_, tile)) = q.iter().find(|(i, _)| **i != Interaction::None) else {
+        return;
+    };
     let all = tiles(player_builds(&map.0));
     let Some(t) = all.get(tile.0) else { return };
     let places = own_places(&map.0, t);
-    let Some(step) = next_step(*last, tile.0, places.len()) else { return };
+    let Some(step) = next_step(*last, tile.0, places.len()) else {
+        return;
+    };
     *last = Some((tile.0, step));
     let (x, z) = places[step];
     rig.fly_to(Vec2::new(x as f32, z as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32);
@@ -318,20 +448,35 @@ fn update_tiles(
     map: Res<CurrentMap>,
     blueprint: Res<crate::blueprint::Blueprint>,
     (mut icons, mut images): (ResMut<crate::tooltip::IconImages>, ResMut<Assets<Image>>),
-    mut tiles: Query<(&BuildTile, &Interaction, &mut BackgroundColor, &mut BorderColor), Without<super::original_panel::Framed>>,
+    mut tiles: Query<
+        (
+            &BuildTile,
+            &Interaction,
+            &mut BackgroundColor,
+            &mut BorderColor,
+        ),
+        Without<super::original_panel::Framed>,
+    >,
     mut labels: Query<(&BuildLabel, &mut Text, &mut TextFont, &mut Node), Without<BuildIcon>>,
     mut pictures: Query<(&BuildIcon, &mut ImageNode, &mut Node), Without<BuildLabel>>,
 ) {
     let all = self::tiles(player_builds(&map.0));
     let views: Vec<BuildTileView> = all.iter().map(Tile::view).collect();
-    let hovered: Vec<usize> = tiles.iter().filter(|(_, i, ..)| **i != Interaction::None).map(|(t, ..)| t.0).collect();
+    let hovered: Vec<usize> = tiles
+        .iter()
+        .filter(|(_, i, ..)| **i != Interaction::None)
+        .map(|(t, ..)| t.0)
+        .collect();
     // What each tile draws, untinted: its picture (the bright one while hovered), or the "?" alone. Without the
     // original files, nothing: the label instead.
     let mut drawn: Vec<Option<Handle<Image>>> = Vec::new();
     for (i, tile) in all.iter().enumerate() {
         let mut sprite = |index: usize| icons.sprite(index, &mut images).map(|s| s.0);
         drawn.push(match tile.icon() {
-            Some(TileIcon::Building { idle, hovered: bright }) => sprite(if hovered.contains(&i) { bright } else { idle }),
+            Some(TileIcon::Building {
+                idle,
+                hovered: bright,
+            }) => sprite(if hovered.contains(&i) { bright } else { idle }),
             Some(TileIcon::Unknown) => sprite(UNKNOWN_ICON),
             None => None,
         });
@@ -344,12 +489,15 @@ fn update_tiles(
             (true, false) => (super::panel::PARCHMENT, DARK_BROWN),
         };
         bg.set_if_neq(BackgroundColor(fill));
-        let picked = blueprint.plan.is_some() && blueprint.plan == all.get(tile.0).and_then(Tile::plan);
-        border.set_if_neq(BorderColor::all(match (picked, v.shown && *interaction == Interaction::Hovered) {
-            (true, _) => Color::WHITE,
-            (_, true) if !v.unknown => Color::srgb(1.0, 0.95, 0.7),
-            _ => edge,
-        }));
+        let picked =
+            blueprint.plan.is_some() && blueprint.plan == all.get(tile.0).and_then(Tile::plan);
+        border.set_if_neq(BorderColor::all(
+            match (picked, v.shown && *interaction == Interaction::Hovered) {
+                (true, _) => Color::WHITE,
+                (_, true) if !v.unknown => Color::srgb(1.0, 0.95, 0.7),
+                _ => edge,
+            },
+        ));
     }
     let show = |node: &mut Node, shown: bool| {
         let display = if shown { Display::Flex } else { Display::None };
@@ -365,7 +513,9 @@ fn update_tiles(
         }
     }
     for (label, mut text, mut font, mut node) in &mut labels {
-        let Some(v) = views.get(label.0) else { continue };
+        let Some(v) = views.get(label.0) else {
+            continue;
+        };
         show(&mut node, drawn.get(label.0).is_none_or(|d| d.is_none()));
         if text.0 != v.label {
             text.0 = v.label.to_string();
@@ -374,10 +524,20 @@ fn update_tiles(
     }
 }
 
-fn update_info(map: Res<CurrentMap>, tiles: Query<(&BuildTile, &Interaction)>, mut info: Query<&mut Text, With<BuildInfo>>) {
+fn update_info(
+    map: Res<CurrentMap>,
+    tiles: Query<(&BuildTile, &Interaction)>,
+    mut info: Query<&mut Text, With<BuildInfo>>,
+) {
     let all = self::tiles(player_builds(&map.0));
-    let hovered = tiles.iter().find(|(_, i)| **i == Interaction::Hovered).and_then(|(t, _)| all.get(t.0));
-    let text = hovered.map(Tile::describe).filter(|s| !s.is_empty()).unwrap_or_else(|| "Hover a building to see it.".into());
+    let hovered = tiles
+        .iter()
+        .find(|(_, i)| **i == Interaction::Hovered)
+        .and_then(|(t, _)| all.get(t.0));
+    let text = hovered
+        .map(Tile::describe)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Hover a building to see it.".into());
     for mut t in &mut info {
         if t.0 != text {
             t.0.clone_from(&text);
@@ -398,29 +558,114 @@ mod tests {
         assert!(!build_tile_view(&slot(BuildingKind::Temple, BuildAvailability::Hidden)).shown);
         let unknown = build_tile_view(&slot(BuildingKind::Temple, BuildAvailability::Discoverable));
         assert_eq!((unknown.label, unknown.unknown), ("?", true));
-        assert_eq!(build_tile_view(&slot(BuildingKind::Hut { size: 1 }, BuildAvailability::Available)).label, "Hut");
-        assert!(describe_build(&slot(BuildingKind::BoatHut, BuildAvailability::Available)).starts_with("Boat hut"));
-        assert!(describe_build(&slot(BuildingKind::BoatHut, BuildAvailability::Discoverable)).is_empty(), "a \"?\" says nothing");
+        assert_eq!(
+            build_tile_view(&slot(
+                BuildingKind::Hut { size: 1 },
+                BuildAvailability::Available
+            ))
+            .label,
+            "Hut"
+        );
+        assert!(
+            describe_build(&slot(BuildingKind::BoatHut, BuildAvailability::Available))
+                .starts_with("Boat hut")
+        );
+        assert!(
+            describe_build(&slot(
+                BuildingKind::BoatHut,
+                BuildAvailability::Discoverable
+            ))
+            .is_empty(),
+            "a \"?\" says nothing"
+        );
     }
 
     #[test]
     fn the_original_grid_two_by_five() {
         let all = tiles(&BuildBook::all(BuildAvailability::Available));
         assert_eq!(all.len(), 10);
-        let kinds: Vec<Option<BuildingKind>> = all.iter().map(|t| match t { Tile::Slot(s) => Some(s.kind), _ => None }).collect();
-        assert_eq!(kinds[..8], [Some(BuildingKind::Hut { size: 1 }), Some(BuildingKind::DrumTower), Some(BuildingKind::WarriorTraining), Some(BuildingKind::Temple), Some(BuildingKind::SpyTraining), Some(BuildingKind::FirewarriorTraining), Some(BuildingKind::BoatHut), Some(BuildingKind::AirshipHut)]);
+        let kinds: Vec<Option<BuildingKind>> = all
+            .iter()
+            .map(|t| match t {
+                Tile::Slot(s) => Some(s.kind),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            kinds[..8],
+            [
+                Some(BuildingKind::Hut { size: 1 }),
+                Some(BuildingKind::DrumTower),
+                Some(BuildingKind::WarriorTraining),
+                Some(BuildingKind::Temple),
+                Some(BuildingKind::SpyTraining),
+                Some(BuildingKind::FirewarriorTraining),
+                Some(BuildingKind::BoatHut),
+                Some(BuildingKind::AirshipHut)
+            ]
+        );
         assert_eq!(all[8..], [Tile::Campfire, Tile::Empty]);
-        assert_eq!((Tile::Campfire.plan(), Tile::Empty.plan()), (Some(Plan::Campfire), None));
+        assert_eq!(
+            (Tile::Campfire.plan(), Tile::Empty.plan()),
+            (Some(Plan::Campfire), None)
+        );
         assert_eq!(Tile::Empty.destination(), None);
-        assert_eq!(Tile::Slot(slot(BuildingKind::Temple, BuildAvailability::Discoverable)).destination(), None, "a \"?\" does nothing");
-        assert_eq!(all[0].icon(), Some(TileIcon::Building { idle: 1028, hovered: 1046 }), "the hut's");
-        assert_eq!(all[3].icon(), Some(TileIcon::Building { idle: 1032, hovered: 1050 }), "the temple's, in the cursor's order");
-        assert_eq!(all[5].icon(), Some(TileIcon::Building { idle: 1031, hovered: 1049 }), "the firewarrior hut's");
-        assert_eq!(Tile::Campfire.icon(), Some(TileIcon::Building { idle: 1036, hovered: 1054 }), "the camp fire's, last");
-        assert_eq!(Tile::Slot(slot(BuildingKind::Hut { size: 3 }, BuildAvailability::Available)).icon(), all[0].icon(), "any hut");
+        assert_eq!(
+            Tile::Slot(slot(BuildingKind::Temple, BuildAvailability::Discoverable)).destination(),
+            None,
+            "a \"?\" does nothing"
+        );
+        assert_eq!(
+            all[0].icon(),
+            Some(TileIcon::Building {
+                idle: 1028,
+                hovered: 1046
+            }),
+            "the hut's"
+        );
+        assert_eq!(
+            all[3].icon(),
+            Some(TileIcon::Building {
+                idle: 1032,
+                hovered: 1050
+            }),
+            "the temple's, in the cursor's order"
+        );
+        assert_eq!(
+            all[5].icon(),
+            Some(TileIcon::Building {
+                idle: 1031,
+                hovered: 1049
+            }),
+            "the firewarrior hut's"
+        );
+        assert_eq!(
+            Tile::Campfire.icon(),
+            Some(TileIcon::Building {
+                idle: 1036,
+                hovered: 1054
+            }),
+            "the camp fire's, last"
+        );
+        assert_eq!(
+            Tile::Slot(slot(
+                BuildingKind::Hut { size: 3 },
+                BuildAvailability::Available
+            ))
+            .icon(),
+            all[0].icon(),
+            "any hut"
+        );
         assert_eq!(Tile::Empty.icon(), None);
-        assert_eq!(Tile::Slot(slot(BuildingKind::Temple, BuildAvailability::Hidden)).icon(), None);
-        assert_eq!(Tile::Slot(slot(BuildingKind::Temple, BuildAvailability::Discoverable)).icon(), Some(TileIcon::Unknown), "the \"?\" alone");
+        assert_eq!(
+            Tile::Slot(slot(BuildingKind::Temple, BuildAvailability::Hidden)).icon(),
+            None
+        );
+        assert_eq!(
+            Tile::Slot(slot(BuildingKind::Temple, BuildAvailability::Discoverable)).icon(),
+            Some(TileIcon::Unknown),
+            "the \"?\" alone"
+        );
     }
 
     #[test]
@@ -428,10 +673,20 @@ mod tests {
         assert_eq!(next_step(None, 3, 2), Some(0));
         assert_eq!(next_step(Some((3, 0)), 3, 2), Some(1));
         assert_eq!(next_step(Some((3, 1)), 3, 2), Some(0), "back to the first");
-        assert_eq!(next_step(Some((3, 1)), 4, 2), Some(0), "another tile starts over");
+        assert_eq!(
+            next_step(Some((3, 1)), 4, 2),
+            Some(0),
+            "another tile starts over"
+        );
         assert_eq!(next_step(None, 3, 0), None, "none of them");
         let map = GameMap::sandbox_buildings();
-        let huts = own_places(&map, &Tile::Slot(slot(BuildingKind::Hut { size: 1 }, BuildAvailability::Available)));
+        let huts = own_places(
+            &map,
+            &Tile::Slot(slot(
+                BuildingKind::Hut { size: 1 },
+                BuildAvailability::Available,
+            )),
+        );
         assert!(huts.len() > 1, "every hut size");
         assert_eq!(own_places(&map, &Tile::Campfire).len(), 1);
     }

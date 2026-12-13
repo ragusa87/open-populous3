@@ -8,12 +8,12 @@ use bevy::prelude::*;
 
 mod draw;
 mod footprints;
-pub mod globe_mesh;
-pub mod stars;
 pub mod globe;
+pub mod globe_mesh;
 pub mod marks;
 pub mod projection;
 pub mod shapes;
+pub mod stars;
 
 /// What only the planet view draws: the starfield. Layer 0 is the ground view's world; 3 is the discovery
 /// cinematic's (`discovery_building::DISCOVERY_LAYER`).
@@ -34,7 +34,11 @@ pub fn camera_layers(planet_view: bool) -> RenderLayers {
     }
 }
 
-fn sync_camera_layers(rig: Res<CameraRig>, mut camera: Query<(Entity, Option<&RenderLayers>), With<GameCamera>>, mut commands: Commands) {
+fn sync_camera_layers(
+    rig: Res<CameraRig>,
+    mut camera: Query<(Entity, Option<&RenderLayers>), With<GameCamera>>,
+    mut commands: Commands,
+) {
     let want = camera_layers(rig.in_globe());
     for (e, layers) in &mut camera {
         if layers != Some(&want) {
@@ -63,11 +67,26 @@ mod tests {
     fn the_planet_view_sees_only_its_layer() {
         assert!(camera_layers(true).intersects(&RenderLayers::layer(GLOBE_LAYER)));
         assert!(!camera_layers(false).intersects(&RenderLayers::layer(GLOBE_LAYER)));
-        assert!(!camera_layers(true).intersects(&RenderLayers::default()), "the 3D things go");
+        assert!(
+            !camera_layers(true).intersects(&RenderLayers::default()),
+            "the 3D things go"
+        );
         assert!(camera_layers(false).intersects(&RenderLayers::default()));
-        assert!(!camera_layers(false).intersects(&RenderLayers::layer(STARS_LAYER)), "stars only up there");
-        assert!(camera_layers(false).intersects(&RenderLayers::layer(GIZMO_LAYER)), "the debug overlay in the ground view");
-        assert!(!camera_layers(true).intersects(&RenderLayers::layer(GIZMO_LAYER)), "not over the globe");
-        assert!(!RenderLayers::default().intersects(&RenderLayers::layer(GIZMO_LAYER)), "nor seen by the 2D overlay camera");
+        assert!(
+            !camera_layers(false).intersects(&RenderLayers::layer(STARS_LAYER)),
+            "stars only up there"
+        );
+        assert!(
+            camera_layers(false).intersects(&RenderLayers::layer(GIZMO_LAYER)),
+            "the debug overlay in the ground view"
+        );
+        assert!(
+            !camera_layers(true).intersects(&RenderLayers::layer(GIZMO_LAYER)),
+            "not over the globe"
+        );
+        assert!(
+            !RenderLayers::default().intersects(&RenderLayers::layer(GIZMO_LAYER)),
+            "nor seen by the 2D overlay camera"
+        );
     }
 }

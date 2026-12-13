@@ -15,7 +15,7 @@
 //! games keep their precision. Randomness in a visual is seeded from a stable id (`seed`).
 
 use bevy::prelude::Resource;
-use game_core::time::{Countdown, Tick, Ticks, TICKS_PER_SECOND};
+use game_core::time::{Countdown, TICKS_PER_SECOND, Tick, Ticks};
 
 pub const TICK_SECS: f32 = 1.0 / TICKS_PER_SECOND as f32;
 
@@ -49,8 +49,15 @@ impl SimNow {
     pub fn drawn(now: Tick, step: u32, alpha: f32) -> SimNow {
         let ahead = alpha.clamp(0.0, 1.0) * step as f32;
         let whole = (ahead as u32).min(step);
-        let frac = if whole == step { 0.0 } else { ahead - whole as f32 };
-        SimNow { tick: Tick::from_wire(now.to_wire().wrapping_sub(step)) + Ticks::new(whole), frac }
+        let frac = if whole == step {
+            0.0
+        } else {
+            ahead - whole as f32
+        };
+        SimNow {
+            tick: Tick::from_wire(now.to_wire().wrapping_sub(step)) + Ticks::new(whole),
+            frac,
+        }
     }
 
     /// Seconds since `start`, negative before it.
@@ -86,25 +93,69 @@ mod tests {
     #[test]
     fn the_drawn_moment_is_one_step_behind_the_tick() {
         let at = |n: u32, step: u32, alpha: f32| SimNow::drawn(Tick::from_wire(n), step, alpha);
-        assert_eq!(at(10, 1, 0.0), SimNow { tick: Tick::from_wire(9), frac: 0.0 });
-        assert_eq!(at(10, 1, 0.5), SimNow { tick: Tick::from_wire(9), frac: 0.5 });
-        assert_eq!(at(10, 1, 1.0), SimNow { tick: Tick::from_wire(10), frac: 0.0 });
-        assert_eq!(at(10, 4, 0.5), SimNow { tick: Tick::from_wire(8), frac: 0.0 });
-        assert_eq!(at(10, 1, 0.3), at(10, 1, 0.3), "a function of the tick and alpha only");
+        assert_eq!(
+            at(10, 1, 0.0),
+            SimNow {
+                tick: Tick::from_wire(9),
+                frac: 0.0
+            }
+        );
+        assert_eq!(
+            at(10, 1, 0.5),
+            SimNow {
+                tick: Tick::from_wire(9),
+                frac: 0.5
+            }
+        );
+        assert_eq!(
+            at(10, 1, 1.0),
+            SimNow {
+                tick: Tick::from_wire(10),
+                frac: 0.0
+            }
+        );
+        assert_eq!(
+            at(10, 4, 0.5),
+            SimNow {
+                tick: Tick::from_wire(8),
+                frac: 0.0
+            }
+        );
+        assert_eq!(
+            at(10, 1, 0.3),
+            at(10, 1, 0.3),
+            "a function of the tick and alpha only"
+        );
         let (before, after) = (at(10, 4, 1.0), at(14, 4, 0.0));
         assert_eq!(before, after, "continuous across a step");
     }
 
     #[test]
     fn ages_and_loops_count_whole_ticks_first() {
-        let now = SimNow { tick: Tick::from_wire(30), frac: 0.5 };
+        let now = SimNow {
+            tick: Tick::from_wire(30),
+            frac: 0.5,
+        };
         assert!((now.secs_since(Tick::from_wire(18)) - 12.5 * TICK_SECS).abs() < 1e-6);
         assert!(now.secs_since(Tick::from_wire(40)) < 0.0, "not started yet");
-        assert!((now.turns_since(Tick::from_wire(18)) - 12.5).abs() < 1e-6, "turns, not seconds");
-        assert!(now.turns_since(Tick::from_wire(40)) < 0.0, "not started yet");
+        assert!(
+            (now.turns_since(Tick::from_wire(18)) - 12.5).abs() < 1e-6,
+            "turns, not seconds"
+        );
+        assert!(
+            now.turns_since(Tick::from_wire(40)) < 0.0,
+            "not started yet"
+        );
         let period = Ticks::new(24);
-        let long = SimNow { tick: Tick::from_wire(30 + 24 * 1_000_000), frac: 0.5 };
-        assert_eq!(now.secs_in(Tick::ZERO, period), long.secs_in(Tick::ZERO, period), "no precision lost in long games");
+        let long = SimNow {
+            tick: Tick::from_wire(30 + 24 * 1_000_000),
+            frac: 0.5,
+        };
+        assert_eq!(
+            now.secs_in(Tick::ZERO, period),
+            long.secs_in(Tick::ZERO, period),
+            "no precision lost in long games"
+        );
         assert!((now.secs_in(Tick::ZERO, period) - 6.5 * TICK_SECS).abs() < 1e-6);
         assert_eq!(now.secs_in(Tick::from_wire(40), period), 0.0);
     }
@@ -120,13 +171,22 @@ mod tests {
     fn progress_runs_between_ticks() {
         let total = Ticks::new(4);
         assert_eq!(progress(Countdown::new(total), 0.0), 0.0);
-        assert_eq!(progress(Countdown::with_left(total, Ticks::new(2)), 0.5), 0.625);
+        assert_eq!(
+            progress(Countdown::with_left(total, Ticks::new(2)), 0.5),
+            0.625
+        );
         assert_eq!(progress(Countdown::with_left(total, Ticks::ZERO), 0.9), 1.0);
     }
 
     #[test]
     fn seconds_left_round_up() {
-        assert_eq!(secs_left(Countdown::with_left(Ticks::secs(3), Ticks::new(13))), 2);
-        assert_eq!(secs_left(Countdown::with_left(Ticks::secs(3), Ticks::new(12))), 1);
+        assert_eq!(
+            secs_left(Countdown::with_left(Ticks::secs(3), Ticks::new(13))),
+            2
+        );
+        assert_eq!(
+            secs_left(Countdown::with_left(Ticks::secs(3), Ticks::new(12))),
+            1
+        );
     }
 }

@@ -12,7 +12,8 @@ pub struct ScriptTimerPlugin;
 
 impl Plugin for ScriptTimerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_label).add_systems(Update, update_label);
+        app.add_systems(Startup, spawn_label)
+            .add_systems(Update, update_label);
     }
 }
 
@@ -26,17 +27,32 @@ fn spawn_label(mut commands: Commands) {
     commands.spawn((
         TimerLabel,
         Text::new(""),
-        TextFont { font_size: FontSize::Px(26.0), ..default() },
+        TextFont {
+            font_size: FontSize::Px(26.0),
+            ..default()
+        },
         TextShadow::default(),
-        Node { position_type: PositionType::Absolute, top: px(12), right: px(16), ..default() },
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(12),
+            right: px(16),
+            ..default()
+        },
         Visibility::Hidden,
     ));
 }
 
-fn update_label(map: Res<CurrentMap>, mut q: Query<(&mut Text, &mut Visibility), With<TimerLabel>>) {
+fn update_label(
+    map: Res<CurrentMap>,
+    mut q: Query<(&mut Text, &mut Visibility), With<TimerLabel>>,
+) {
     let left = map.0.script_timer_left();
     for (mut text, mut vis) in &mut q {
-        vis.set_if_neq(if left.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        vis.set_if_neq(if left.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
         if let Some(left) = left {
             let shown = timer_text(left);
             if text.0 != shown {

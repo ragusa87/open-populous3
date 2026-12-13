@@ -37,9 +37,13 @@ pub fn orbit_point(centre: (u16, u16), slot: u16, now: Tick) -> (u16, u16) {
     let base = (slot % RING_SLOTS) as u32 * (angle::TURN / RING_SLOTS as u32);
     let radius = ORBIT_RADIUS + ring * RING_GAP;
     let circumference = radius as u64 * 710 / 113;
-    let spin = (now.to_wire() as u64 * ORBIT_PACE as u64 * angle::TURN as u64 / circumference % angle::TURN as u64) as u32;
+    let spin = (now.to_wire() as u64 * ORBIT_PACE as u64 * angle::TURN as u64 / circumference
+        % angle::TURN as u64) as u32;
     let (dx, dz) = angle::rotate((radius, 0), base.wrapping_add(spin));
-    (centre.0.wrapping_add(dx as u16), centre.1.wrapping_add(dz as u16))
+    (
+        centre.0.wrapping_add(dx as u16),
+        centre.1.wrapping_add(dz as u16),
+    )
 }
 
 #[cfg(test)]
@@ -51,10 +55,15 @@ mod tests {
         let centre = (10_000, 10_000);
         for t in [0u32, 1, 50, 120, 239] {
             let now = Tick::from_wire(t);
-            let points: Vec<_> = (0..RING_SLOTS).map(|s| orbit_point(centre, s, now)).collect();
+            let points: Vec<_> = (0..RING_SLOTS)
+                .map(|s| orbit_point(centre, s, now))
+                .collect();
             for i in 0..points.len() {
                 for j in i + 1..points.len() {
-                    assert_ne!(points[i], points[j], "slots {i} and {j} at tick {t}: {points:?}");
+                    assert_ne!(
+                        points[i], points[j],
+                        "slots {i} and {j} at tick {t}: {points:?}"
+                    );
                 }
             }
         }
@@ -71,17 +80,33 @@ mod tests {
         let centre = (10_000, 10_000);
         for slot in [0, RING_SLOTS, 2 * RING_SLOTS] {
             for t in [0u32, 7, 100] {
-                let (a, b) = (orbit_point(centre, slot, Tick::from_wire(t)), orbit_point(centre, slot, Tick::from_wire(t + 1)));
+                let (a, b) = (
+                    orbit_point(centre, slot, Tick::from_wire(t)),
+                    orbit_point(centre, slot, Tick::from_wire(t + 1)),
+                );
                 let (dx, dz) = (b.0 as i32 - a.0 as i32, b.1 as i32 - a.1 as i32);
                 let step = crate::unit::isqrt((dx * dx + dz * dz) as u32) as i32;
-                assert!((step - ORBIT_PACE as i32).abs() <= 3, "slot {slot}, tick {t}: {step} a tick");
+                assert!(
+                    (step - ORBIT_PACE as i32).abs() <= 3,
+                    "slot {slot}, tick {t}: {step} a tick"
+                );
             }
         }
     }
 
     #[test]
     fn the_ring_turns_slower_than_any_guard_walks() {
-        let slowest = [crate::unit::UnitKind::Brave, crate::unit::UnitKind::Warrior, crate::unit::UnitKind::Firewarrior, crate::unit::UnitKind::Preacher, crate::unit::UnitKind::Spy].map(|k| k.speed()).into_iter().min().unwrap();
+        let slowest = [
+            crate::unit::UnitKind::Brave,
+            crate::unit::UnitKind::Warrior,
+            crate::unit::UnitKind::Firewarrior,
+            crate::unit::UnitKind::Preacher,
+            crate::unit::UnitKind::Spy,
+        ]
+        .map(|k| k.speed())
+        .into_iter()
+        .min()
+        .unwrap();
         assert!((ORBIT_PACE as i32) < slowest);
     }
 

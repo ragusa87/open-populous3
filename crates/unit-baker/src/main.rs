@@ -43,7 +43,11 @@ struct Job {
 fn jobs(kind: &Kind) -> Vec<Job> {
     kind.poses
         .iter()
-        .flat_map(|&pose| (0..DIRS).flat_map(move |dir| (0..shots::shot(pose).frames).map(move |frame| Job { pose, dir, frame })))
+        .flat_map(|&pose| {
+            (0..DIRS).flat_map(move |dir| {
+                (0..shots::shot(pose).frames).map(move |frame| Job { pose, dir, frame })
+            })
+        })
         .collect()
 }
 
@@ -76,23 +80,58 @@ fn main() {
         std::process::exit(2)
     });
     let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
-    let models = assets.join("3d/characters").canonicalize().expect("assets/3d/characters");
+    let models = assets
+        .join("3d/characters")
+        .canonicalize()
+        .expect("assets/3d/characters");
     let out = assets.join("units");
     App::new()
         .add_plugins(
             DefaultPlugins
-                .set(WindowPlugin { primary_window: None, exit_condition: ExitCondition::DontExit, ..default() })
-                .set(AssetPlugin { file_path: models.to_string_lossy().into_owned(), ..default() })
+                .set(WindowPlugin {
+                    primary_window: None,
+                    exit_condition: ExitCondition::DontExit,
+                    ..default()
+                })
+                .set(AssetPlugin {
+                    file_path: models.to_string_lossy().into_owned(),
+                    ..default()
+                })
                 .disable::<WinitPlugin>(),
         )
-        .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::from_secs_f64(1.0 / 60.0)))
+        .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::from_secs_f64(
+            1.0 / 60.0,
+        )))
         .insert_resource(ClearColor(Color::NONE))
-        .insert_resource(GlobalAmbientLight { brightness: 600.0, ..default() })
-        .add_systems(Startup, move |mut commands: Commands, mut images: ResMut<Assets<Image>>| {
-            let target = images.add(Image::new_target_texture(CELL.0 as u32, CELL.1 as u32, TextureFormat::Rgba8UnormSrgb, None));
-            commands.spawn((DirectionalLight { illuminance: 6000.0, ..default() }, Transform::from_xyz(-3.0, 6.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y)));
-            commands.insert_resource(Bake { out: out.clone(), target, queue: kinds.iter().rev().copied().collect(), current: None, pending: false });
+        .insert_resource(GlobalAmbientLight {
+            brightness: 600.0,
+            ..default()
         })
+        .add_systems(
+            Startup,
+            move |mut commands: Commands, mut images: ResMut<Assets<Image>>| {
+                let target = images.add(Image::new_target_texture(
+                    CELL.0 as u32,
+                    CELL.1 as u32,
+                    TextureFormat::Rgba8UnormSrgb,
+                    None,
+                ));
+                commands.spawn((
+                    DirectionalLight {
+                        illuminance: 6000.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(-3.0, 6.0, 5.0).looking_at(Vec3::ZERO, Vec3::Y),
+                ));
+                commands.insert_resource(Bake {
+                    out: out.clone(),
+                    target,
+                    queue: kinds.iter().rev().copied().collect(),
+                    current: None,
+                    pending: false,
+                });
+            },
+        )
         .add_systems(Update, (next_kind, spawn_model, step).chain())
         .run();
 }
@@ -122,19 +161,33 @@ fn next_kind(mut bake: ResMut<Bake>, assets: Res<AssetServer>, mut exit: Message
 }
 
 /// Once the glTF is loaded: tribe materials keyed, scene and camera spawned, clips in a graph.
-fn spawn_model(mut commands: Commands, mut bake: ResMut<Bake>, gltfs: Res<Assets<Gltf>>, mut graphs: ResMut<Assets<AnimationGraph>>) {
+fn spawn_model(
+    mut commands: Commands,
+    mut bake: ResMut<Bake>,
+    gltfs: Res<Assets<Gltf>>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
+) {
     let target = bake.target.clone();
-    let Some(current) = bake.current.as_mut().filter(|c| c.entities.is_empty()) else { return };
-    let Some(gltf) = gltfs.get(&current.model) else { return };
+    let Some(current) = bake.current.as_mut().filter(|c| c.entities.is_empty()) else {
+        return;
+    };
+    let Some(gltf) = gltfs.get(&current.model) else {
+        return;
+    };
     let kind = current.kind;
     let clip = |pose: &str| {
         let name = shots::shot(pose).clip;
-        gltf.named_animations.get(name).unwrap_or_else(|| panic!("{}: no clip {name}", kind.model)).clone()
+        gltf.named_animations
+            .get(name)
+            .unwrap_or_else(|| panic!("{}: no clip {name}", kind.model))
+            .clone()
     };
     let (graph, nodes) = AnimationGraph::from_clips(kind.poses.iter().map(|p| clip(p)));
     current.nodes = nodes;
     let graph = graphs.add(graph);
-    let skin = kind.skin.map(|hex| Color::Srgba(Srgba::hex(hex).expect("skin colour")));
+    let skin = kind
+        .skin
+        .map(|hex| Color::Srgba(Srgba::hex(hex).expect("skin colour")));
     let root = commands
         .spawn(WorldAssetRoot(gltf.scenes[0].clone()))
         .observe(
@@ -146,16 +199,35 @@ fn spawn_model(mut commands: Commands, mut bake: ResMut<Bake>, gltfs: Res<Assets
                   mut commands: Commands,
                   mut bake: ResMut<Bake>| {
                 for e in children.iter_descendants(ready.entity) {
-                    let Ok((name, mat)) = meshes.get(e) else { continue };
-                    let colour = if kind.tribe.contains(&name.0.as_str()) { Some(KEY) } else if name.0 == "Skin" { skin } else { None };
-                    let keyed = colour.and_then(|c| materials.get(&mat.0).map(|m| StandardMaterial { base_color: c, ..m.clone() }));
+                    let Ok((name, mat)) = meshes.get(e) else {
+                        continue;
+                    };
+                    let colour = if kind.tribe.contains(&name.0.as_str()) {
+                        Some(KEY)
+                    } else if name.0 == "Skin" {
+                        skin
+                    } else {
+                        None
+                    };
+                    let keyed = colour.and_then(|c| {
+                        materials.get(&mat.0).map(|m| StandardMaterial {
+                            base_color: c,
+                            ..m.clone()
+                        })
+                    });
                     if let Some(keyed) = keyed {
-                        commands.entity(e).insert(MeshMaterial3d(materials.add(keyed)));
+                        commands
+                            .entity(e)
+                            .insert(MeshMaterial3d(materials.add(keyed)));
                     }
                 }
-                let player = children.iter_descendants(ready.entity).find(|e| players.contains(*e));
+                let player = children
+                    .iter_descendants(ready.entity)
+                    .find(|e| players.contains(*e));
                 if let Some(p) = player {
-                    commands.entity(p).insert(AnimationGraphHandle(graph.clone()));
+                    commands
+                        .entity(p)
+                        .insert(AnimationGraphHandle(graph.clone()));
                 }
                 if let Some(current) = bake.current.as_mut() {
                     current.player = player;
@@ -168,14 +240,21 @@ fn spawn_model(mut commands: Commands, mut bake: ResMut<Bake>, gltfs: Res<Assets
     let rot = Quat::from_rotation_x(-ELEVATION_DEG.to_radians());
     let (up, forward) = (rot * Vec3::Y, rot * -Vec3::Z);
     let centre_below_feet = (FEET.1 as f32 - CELL.1 as f32 / 2.0) / px_per_unit;
-    let look_at = up * centre_below_feet + Vec3::X * (CELL.0 as f32 / 2.0 - FEET.0 as f32) / px_per_unit;
+    let look_at =
+        up * centre_below_feet + Vec3::X * (CELL.0 as f32 / 2.0 - FEET.0 as f32) / px_per_unit;
     let camera = commands
         .spawn((
             Camera3d::default(),
-            Camera { clear_color: ClearColorConfig::Custom(Color::NONE), ..default() },
+            Camera {
+                clear_color: ClearColorConfig::Custom(Color::NONE),
+                ..default()
+            },
             RenderTarget::Image(target.into()),
             Projection::Orthographic(OrthographicProjection {
-                scaling_mode: ScalingMode::Fixed { width: CELL.0 as f32 / px_per_unit, height: CELL.1 as f32 / px_per_unit },
+                scaling_mode: ScalingMode::Fixed {
+                    width: CELL.0 as f32 / px_per_unit,
+                    height: CELL.1 as f32 / px_per_unit,
+                },
                 ..OrthographicProjection::default_3d()
             }),
             Tonemapping::None,
@@ -201,8 +280,12 @@ fn step(
     }
     let target = bake.target.clone();
     let out = bake.out.clone();
-    let Some(current) = bake.current.as_mut() else { return };
-    let (Some(player), Some(&root)) = (current.player, current.entities.first()) else { return };
+    let Some(current) = bake.current.as_mut() else {
+        return;
+    };
+    let (Some(player), Some(&root)) = (current.player, current.entities.first()) else {
+        return;
+    };
     if current.next == current.jobs.len() {
         write_atlas(&out, current);
         for &e in &current.entities {
@@ -214,15 +297,28 @@ fn step(
     let job = &current.jobs[current.next];
     let shot = shots::shot(job.pose);
     if current.wait == 0 {
-        let Some(duration) = gltfs.get(&current.model).and_then(|g| g.named_animations.get(shot.clip)).and_then(|h| clips.get(h)).map(AnimationClip::duration) else { return };
+        let Some(duration) = gltfs
+            .get(&current.model)
+            .and_then(|g| g.named_animations.get(shot.clip))
+            .and_then(|h| clips.get(h))
+            .map(AnimationClip::duration)
+        else {
+            return;
+        };
         let t = shots::frame_time(shot.timing, job.frame, shot.frames, duration, shot.pose);
-        let node = current.nodes[current.kind.poses.iter().position(|p| *p == job.pose).expect("pose")];
+        let node = current.nodes[current
+            .kind
+            .poses
+            .iter()
+            .position(|p| *p == job.pose)
+            .expect("pose")];
         if let Ok(mut p) = players.get_mut(player) {
             p.stop_all();
             p.play(node).seek_to(t).pause();
         }
         if let Ok(mut tf) = transforms.get_mut(root) {
-            *tf = Transform::from_rotation(Quat::from_rotation_y(job.dir as f32 * FRAC_PI_4)).with_translation(Vec3::Y * -shot.sink * current.kind.head);
+            *tf = Transform::from_rotation(Quat::from_rotation_y(job.dir as f32 * FRAC_PI_4))
+                .with_translation(Vec3::Y * -shot.sink * current.kind.head);
         }
     }
     current.wait += 1;
@@ -233,15 +329,23 @@ fn step(
     current.wait = 0;
     let (index, sunk) = (current.next, shot.sink > 0.0);
     bake.pending = true;
-    commands.spawn(Screenshot::image(target)).observe(move |shot: On<ScreenshotCaptured>, mut bake: ResMut<Bake>| {
-        let mut rgba = shot.image.clone().try_into_dynamic().expect("captured image").to_rgba8().into_raw();
-        finish::finish_cell(&mut rgba, sunk);
-        if let Some(current) = bake.current.as_mut() {
-            current.captured[index] = Some(finish::crop(&rgba));
-            current.next += 1;
-        }
-        bake.pending = false;
-    });
+    commands.spawn(Screenshot::image(target)).observe(
+        move |shot: On<ScreenshotCaptured>, mut bake: ResMut<Bake>| {
+            let mut rgba = shot
+                .image
+                .clone()
+                .try_into_dynamic()
+                .expect("captured image")
+                .to_rgba8()
+                .into_raw();
+            finish::finish_cell(&mut rgba, sunk);
+            if let Some(current) = bake.current.as_mut() {
+                current.captured[index] = Some(finish::crop(&rgba));
+                current.next += 1;
+            }
+            bake.pending = false;
+        },
+    );
 }
 
 fn write_atlas(out: &Path, current: &Current) {
@@ -249,13 +353,19 @@ fn write_atlas(out: &Path, current: &Current) {
         .jobs
         .iter()
         .zip(&current.captured)
-        .map(|(j, c)| atlas::Placed { pose: j.pose, dir: j.dir, frame: j.frame, image: c.as_ref().expect("every frame captured") })
+        .map(|(j, c)| atlas::Placed {
+            pose: j.pose,
+            dir: j.dir,
+            frame: j.frame,
+            image: c.as_ref().expect("every frame captured"),
+        })
         .collect();
     let (rgba, height, index) = atlas::build(&placed);
     let name = current.kind.name;
     std::fs::create_dir_all(out).expect("output folder");
     let png = out.join(format!("{name}.png"));
     std::fs::write(&png, atlas::encode_png(&rgba, atlas::WIDTH, height)).expect("atlas PNG");
-    std::fs::write(out.join(format!("{name}.txt")), unit_atlas::write(&index)).expect("atlas index");
+    std::fs::write(out.join(format!("{name}.txt")), unit_atlas::write(&index))
+        .expect("atlas index");
     info!("wrote {} ({} x {height})", png.display(), atlas::WIDTH);
 }

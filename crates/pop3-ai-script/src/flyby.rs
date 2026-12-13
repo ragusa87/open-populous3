@@ -97,9 +97,7 @@ fn fold_run(block: &mut Block) {
     let mut i = 0;
     while i < block.0.len() {
         let is_create_new = call_in(&block.0[i]).is_some_and(|c| c.id.0 == CREATE_NEW);
-        if is_create_new
-            && let Some(end) = run_end(&block.0, i)
-        {
+        if is_create_new && let Some(end) = run_end(&block.0, i) {
             let flyby = build_flyby(&block.0[i..=end]);
             block.0.splice(i..=end, std::iter::once(Stmt::Flyby(flyby)));
         }
@@ -116,7 +114,8 @@ fn run_end(stmts: &[Stmt], start: usize) -> Option<usize> {
         let id = call_in(&stmts[j])?.id.0;
         match id {
             START => return Some(j),
-            ALLOW_INTERRUPT | SET_EVENT_POS | SET_EVENT_ANGLE | SET_EVENT_ZOOM | SET_EVENT_TOOLTIP | SET_END_TARGET => {
+            ALLOW_INTERRUPT | SET_EVENT_POS | SET_EVENT_ANGLE | SET_EVENT_ZOOM
+            | SET_EVENT_TOOLTIP | SET_END_TARGET => {
                 j += 1;
             }
             _ => return None,
@@ -189,11 +188,17 @@ mod tests {
     use crate::token::CommandId;
 
     fn call(word: u16, args: Vec<Arg>) -> Stmt {
-        Stmt::Do(Call { id: CommandId::from_word(word).unwrap(), args })
+        Stmt::Do(Call {
+            id: CommandId::from_word(word).unwrap(),
+            args,
+        })
     }
 
     fn call_named(name: &str, args: Vec<Arg>) -> Stmt {
-        Stmt::Do(Call { id: CommandId::from_name(name).unwrap(), args })
+        Stmt::Do(Call {
+            id: CommandId::from_name(name).unwrap(),
+            args,
+        })
     }
 
     #[test]
@@ -204,15 +209,30 @@ mod tests {
             call(ALLOW_INTERRUPT, vec![Arg::OnOff(true)]),
             call(
                 SET_EVENT_POS,
-                vec![Arg::Field(Field::Const(8)), Arg::Field(Field::Const(28)), Arg::Field(Field::Const(4)), Arg::Field(Field::Const(80))],
+                vec![
+                    Arg::Field(Field::Const(8)),
+                    Arg::Field(Field::Const(28)),
+                    Arg::Field(Field::Const(4)),
+                    Arg::Field(Field::Const(80)),
+                ],
             ),
             call(
                 SET_EVENT_POS,
-                vec![Arg::Field(Field::Const(2)), Arg::Field(Field::Const(28)), Arg::Field(Field::Const(81)), Arg::Field(Field::Const(44))],
+                vec![
+                    Arg::Field(Field::Const(2)),
+                    Arg::Field(Field::Const(28)),
+                    Arg::Field(Field::Const(81)),
+                    Arg::Field(Field::Const(44)),
+                ],
             ),
             call(
                 SET_END_TARGET,
-                vec![Arg::Field(Field::Const(20)), Arg::Field(Field::Const(216)), Arg::Field(Field::Const(1438)), Arg::Field(Field::Const(0))],
+                vec![
+                    Arg::Field(Field::Const(20)),
+                    Arg::Field(Field::Const(216)),
+                    Arg::Field(Field::Const(1438)),
+                    Arg::Field(Field::Const(0)),
+                ],
             ),
             call(START, vec![]),
         ]);
@@ -224,13 +244,28 @@ mod tests {
                 Stmt::Flyby(Flyby {
                     allow_interrupt: true,
                     positions: vec![
-                        PosKeyframe { x: Field::Const(8), z: Field::Const(28), start: Field::Const(4), duration: Field::Const(80) },
-                        PosKeyframe { x: Field::Const(2), z: Field::Const(28), start: Field::Const(81), duration: Field::Const(44) },
+                        PosKeyframe {
+                            x: Field::Const(8),
+                            z: Field::Const(28),
+                            start: Field::Const(4),
+                            duration: Field::Const(80)
+                        },
+                        PosKeyframe {
+                            x: Field::Const(2),
+                            z: Field::Const(28),
+                            start: Field::Const(81),
+                            duration: Field::Const(44)
+                        },
                     ],
                     angles: vec![],
                     zooms: vec![],
                     tooltips: vec![],
-                    end_target: Some(EndTarget { x: Field::Const(20), z: Field::Const(216), angle: Field::Const(1438), unknown: Field::Const(0) }),
+                    end_target: Some(EndTarget {
+                        x: Field::Const(20),
+                        z: Field::Const(216),
+                        angle: Field::Const(1438),
+                        unknown: Field::Const(0)
+                    }),
                 }),
             ]
         );
@@ -238,7 +273,10 @@ mod tests {
 
     #[test]
     fn leaves_a_block_without_a_flyby_run_untouched() {
-        let mut block = Block(vec![call_named("SET_BASE_MARKER", vec![Arg::Field(Field::Const(3))])]);
+        let mut block = Block(vec![call_named(
+            "SET_BASE_MARKER",
+            vec![Arg::Field(Field::Const(3))],
+        )]);
         let before = block.clone();
         reduce_flybys(&mut block);
         assert_eq!(block, before);
@@ -253,7 +291,10 @@ mod tests {
         ]);
         let before = block.clone();
         reduce_flybys(&mut block);
-        assert_eq!(block, before, "an unrecognized call inside the run should leave it as raw Do statements");
+        assert_eq!(
+            block, before,
+            "an unrecognized call inside the run should leave it as raw Do statements"
+        );
     }
 
     #[test]

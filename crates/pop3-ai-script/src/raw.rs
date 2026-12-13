@@ -54,7 +54,10 @@ pub struct RawScript {
 impl RawScript {
     pub fn parse(data: &[u8]) -> Result<Self, RawError> {
         if data.len() != DAT_SIZE {
-            return Err(RawError::BadSize { expected: DAT_SIZE, found: data.len() });
+            return Err(RawError::BadSize {
+                expected: DAT_SIZE,
+                found: data.len(),
+            });
         }
         let code: Vec<u16> = data[CODE_OFFSET..FIELDS_OFFSET]
             .chunks_exact(2)
@@ -68,10 +71,18 @@ impl RawScript {
             })
             .collect();
         let mut user_vars = [0i32; USER_VAR_COUNT];
-        for (i, b) in data[USER_VARS_OFFSET..POINTERS_OFFSET].chunks_exact(4).enumerate() {
+        for (i, b) in data[USER_VARS_OFFSET..POINTERS_OFFSET]
+            .chunks_exact(4)
+            .enumerate()
+        {
             user_vars[i] = i32::from_le_bytes([b[0], b[1], b[2], b[3]]);
         }
-        Ok(RawScript { version: code[0], code, fields, user_vars })
+        Ok(RawScript {
+            version: code[0],
+            code,
+            fields,
+            user_vars,
+        })
     }
 }
 
@@ -106,6 +117,12 @@ mod tests {
 
     #[test]
     fn rejects_wrong_size() {
-        assert_eq!(RawScript::parse(&[0; 10]), Err(RawError::BadSize { expected: DAT_SIZE, found: 10 }));
+        assert_eq!(
+            RawScript::parse(&[0; 10]),
+            Err(RawError::BadSize {
+                expected: DAT_SIZE,
+                found: 10
+            })
+        );
     }
 }

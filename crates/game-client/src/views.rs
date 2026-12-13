@@ -24,7 +24,11 @@ pub trait WorldView: Component + Sized {
     /// The model's stable id, never given twice on a map.
     fn id(model: &Self::Model) -> u32;
     /// Builds the view on `view` (components, children); None to try again next frame (not ready yet).
-    fn spawn(model: &Self::Model, view: &mut EntityCommands, params: &mut SystemParamItem<Self::Params>) -> Option<Self>;
+    fn spawn(
+        model: &Self::Model,
+        view: &mut EntityCommands,
+        params: &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self>;
     /// Poses the view at `now`.
     fn update(&self, model: &Self::Model, now: SimNow, params: &mut SystemParamItem<Self::Params>);
 }
@@ -54,7 +58,10 @@ pub fn plan(views: &[ViewOf], game: u32, models: &[u32]) -> ViewSync {
     let mut drawn = vec![false; models.len()];
     let mut sync = ViewSync::default();
     for (v, of) in views.iter().enumerate() {
-        let found = sorted.binary_search_by_key(&of.id, |m| m.0).ok().map(|k| sorted[k].1);
+        let found = sorted
+            .binary_search_by_key(&of.id, |m| m.0)
+            .ok()
+            .map(|k| sorted[k].1);
         match found.filter(|&m| of.game == game && !drawn[m]) {
             Some(m) => {
                 drawn[m] = true;
@@ -70,7 +77,12 @@ pub fn plan(views: &[ViewOf], game: u32, models: &[u32]) -> ViewSync {
 /// For views not built through `WorldView` (units, shadows): despawns those of `existing` whose model is gone from
 /// `ids` (or of another game) and returns the indices into `ids` of the models still without a view, to spawn
 /// with a `ViewOf { id, game }`.
-pub fn despawn_gone(commands: &mut Commands, existing: impl Iterator<Item = (Entity, ViewOf)>, game: u32, ids: &[u32]) -> Vec<usize> {
+pub fn despawn_gone(
+    commands: &mut Commands,
+    existing: impl Iterator<Item = (Entity, ViewOf)>,
+    game: u32,
+    ids: &[u32],
+) -> Vec<usize> {
     let (entities, of): (Vec<Entity>, Vec<ViewOf>) = existing.unzip();
     let sync = plan(&of, game, ids);
     for v in sync.despawn {
@@ -91,7 +103,14 @@ pub fn layout_changed<K: PartialEq>(drawn: &mut Option<K>, key: K) -> bool {
 }
 
 /// Spawns, updates and despawns the views of kind `V` to match the map's models.
-pub fn sync_views<V: WorldView>(mut commands: Commands, map: Res<CurrentMap>, now: Res<SimNow>, clock: Res<SimClock>, views: Query<(Entity, &ViewOf, &V)>, mut params: StaticSystemParam<V::Params>) {
+pub fn sync_views<V: WorldView>(
+    mut commands: Commands,
+    map: Res<CurrentMap>,
+    now: Res<SimNow>,
+    clock: Res<SimClock>,
+    views: Query<(Entity, &ViewOf, &V)>,
+    mut params: StaticSystemParam<V::Params>,
+) {
     let models: Vec<&V::Model> = V::models(&map.0).collect();
     let ids: Vec<u32> = models.iter().map(|m| V::id(m)).collect();
     let views: Vec<_> = views.iter().collect();
@@ -104,7 +123,10 @@ pub fn sync_views<V: WorldView>(mut commands: Commands, map: Res<CurrentMap>, no
         views[v].2.update(models[m], *now, &mut params);
     }
     for m in sync.spawn {
-        let mut view = commands.spawn(ViewOf { id: ids[m], game: clock.game });
+        let mut view = commands.spawn(ViewOf {
+            id: ids[m],
+            game: clock.game,
+        });
         match V::spawn(models[m], &mut view, &mut params) {
             Some(v) => {
                 view.insert(v);
@@ -124,13 +146,29 @@ mod tests {
     fn views_follow_their_models_by_id() {
         let of = |id, game| ViewOf { id, game };
         let s = plan(&[], 0, &[4, 7]);
-        assert_eq!((s.keep, s.despawn, s.spawn), (vec![], vec![], vec![0, 1]), "new models get views");
+        assert_eq!(
+            (s.keep, s.despawn, s.spawn),
+            (vec![], vec![], vec![0, 1]),
+            "new models get views"
+        );
         let s = plan(&[of(4, 0), of(7, 0), of(9, 0)], 0, &[4, 9]);
-        assert_eq!((s.keep, s.despawn, s.spawn), (vec![(0, 0), (2, 1)], vec![1], vec![]), "a model gone from the middle: the others keep theirs");
+        assert_eq!(
+            (s.keep, s.despawn, s.spawn),
+            (vec![(0, 0), (2, 1)], vec![1], vec![]),
+            "a model gone from the middle: the others keep theirs"
+        );
         let s = plan(&[of(4, 0), of(4, 0)], 0, &[4]);
-        assert_eq!((s.keep, s.despawn), (vec![(0, 0)], vec![1]), "one view per model");
+        assert_eq!(
+            (s.keep, s.despawn),
+            (vec![(0, 0)], vec![1]),
+            "one view per model"
+        );
         let s = plan(&[of(4, 0)], 1, &[4]);
-        assert_eq!((s.keep, s.despawn, s.spawn), (vec![], vec![0], vec![0]), "a new game: ids start again");
+        assert_eq!(
+            (s.keep, s.despawn, s.spawn),
+            (vec![], vec![0], vec![0]),
+            "a new game: ids start again"
+        );
     }
 
     #[test]
@@ -171,7 +209,12 @@ mod tests {
     }
 
     fn viewed(app: &mut App) -> Vec<(u32, Entity)> {
-        let mut v: Vec<_> = app.world_mut().query::<(Entity, &ViewOf, &BusyView)>().iter(app.world()).map(|(e, of, _)| (of.id, e)).collect();
+        let mut v: Vec<_> = app
+            .world_mut()
+            .query::<(Entity, &ViewOf, &BusyView)>()
+            .iter(app.world())
+            .map(|(e, of, _)| (of.id, e))
+            .collect();
         v.sort();
         v
     }
@@ -179,24 +222,53 @@ mod tests {
     #[test]
     fn a_view_comes_and_goes_with_its_model() {
         let mut app = App::new();
-        app.init_resource::<SimClock>().init_resource::<SimNow>().init_resource::<Updates>().insert_resource(CurrentMap(GameMap::sandbox_buildings()));
-        let sync = |app: &mut App| app.world_mut().run_system_once(sync_views::<BusyView>).unwrap();
-        let set_busy = |app: &mut App, i: usize, n: u8| app.world_mut().resource_mut::<CurrentMap>().0.buildings[i].inside = n;
-        app.world_mut().resource_mut::<CurrentMap>().0.buildings.iter_mut().for_each(|b| b.inside = 0);
+        app.init_resource::<SimClock>()
+            .init_resource::<SimNow>()
+            .init_resource::<Updates>()
+            .insert_resource(CurrentMap(GameMap::sandbox_buildings()));
+        let sync = |app: &mut App| {
+            app.world_mut()
+                .run_system_once(sync_views::<BusyView>)
+                .unwrap()
+        };
+        let set_busy = |app: &mut App, i: usize, n: u8| {
+            app.world_mut().resource_mut::<CurrentMap>().0.buildings[i].inside = n
+        };
+        app.world_mut()
+            .resource_mut::<CurrentMap>()
+            .0
+            .buildings
+            .iter_mut()
+            .for_each(|b| b.inside = 0);
         sync(&mut app);
         assert!(viewed(&mut app).is_empty(), "nobody inside");
         for i in 0..3 {
             set_busy(&mut app, i, 1);
         }
         sync(&mut app);
-        let ids: Vec<u32> = app.world().resource::<CurrentMap>().0.buildings[..3].iter().map(|b| b.id.raw()).collect();
+        let ids: Vec<u32> = app.world().resource::<CurrentMap>().0.buildings[..3]
+            .iter()
+            .map(|b| b.id.raw())
+            .collect();
         let before = viewed(&mut app);
         assert_eq!(before.iter().map(|v| v.0).collect::<Vec<_>>(), ids);
         sync(&mut app);
-        assert_eq!(app.world().resource::<Updates>().0, ids, "updated once they exist");
-        app.world_mut().resource_mut::<CurrentMap>().0.buildings.remove(1);
+        assert_eq!(
+            app.world().resource::<Updates>().0,
+            ids,
+            "updated once they exist"
+        );
+        app.world_mut()
+            .resource_mut::<CurrentMap>()
+            .0
+            .buildings
+            .remove(1);
         sync(&mut app);
-        assert_eq!(viewed(&mut app), vec![before[0], before[2]], "the others keep their views");
+        assert_eq!(
+            viewed(&mut app),
+            vec![before[0], before[2]],
+            "the others keep their views"
+        );
         set_busy(&mut app, 0, 0);
         sync(&mut app);
         assert_eq!(viewed(&mut app), vec![before[2]], "gone when idle");

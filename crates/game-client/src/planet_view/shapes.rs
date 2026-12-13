@@ -28,7 +28,11 @@ const PLACE_GAP: usize = 1;
 
 impl Pixels {
     fn new(w: usize, h: usize) -> Self {
-        Pixels { w, h, px: vec![0; w * h * 4] }
+        Pixels {
+            w,
+            h,
+            px: vec![0; w * h * 4],
+        }
     }
 
     fn set(&mut self, x: i32, y: i32, rgb: [u8; 3], a: u8) {
@@ -43,7 +47,13 @@ impl Pixels {
     /// sides or corners, in `OUTLINE`.
     fn shape(w: usize, h: usize, rgb: [u8; 3], a: u8, inside: impl Fn(f32, f32) -> bool) -> Self {
         let mut p = Pixels::new(w, h);
-        let filled = |x: i32, y: i32| x >= 1 && y >= 1 && (x as usize) < w - 1 && (y as usize) < h - 1 && inside(x as f32 + 0.5, y as f32 + 0.5);
+        let filled = |x: i32, y: i32| {
+            x >= 1
+                && y >= 1
+                && (x as usize) < w - 1
+                && (y as usize) < h - 1
+                && inside(x as f32 + 0.5, y as f32 + 0.5)
+        };
         for y in 0..h as i32 {
             for x in 0..w as i32 {
                 if filled(x, y) {
@@ -70,11 +80,19 @@ pub fn person(shape: Shape, rgb: [u8; 3], translucent: bool) -> Pixels {
         Shape::Disc(d) => {
             let n = d as usize + 2;
             let (c, r) = (n as f32 / 2.0, d as f32 / 2.0);
-            Pixels::shape(n, n, rgb, a, |x, y| (x - c).powi(2) + (y - c).powi(2) <= r * r)
+            Pixels::shape(n, n, rgb, a, |x, y| {
+                (x - c).powi(2) + (y - c).powi(2) <= r * r
+            })
         }
-        Shape::Diamond => Pixels::shape(9, 9, rgb, a, |x, y| (x - 4.5).abs() + (y - 4.5).abs() <= 3.5),
-        Shape::Plus => Pixels::shape(9, 9, rgb, a, |x, y| (x - 4.5).abs() <= 1.5 || (y - 4.5).abs() <= 1.5),
-        Shape::Triangle => Pixels::shape(9, 9, rgb, a, |x, y| y >= 1.0 && (x - 4.5).abs() <= (y - 1.0) / 2.0),
+        Shape::Diamond => Pixels::shape(9, 9, rgb, a, |x, y| {
+            (x - 4.5).abs() + (y - 4.5).abs() <= 3.5
+        }),
+        Shape::Plus => Pixels::shape(9, 9, rgb, a, |x, y| {
+            (x - 4.5).abs() <= 1.5 || (y - 4.5).abs() <= 1.5
+        }),
+        Shape::Triangle => Pixels::shape(9, 9, rgb, a, |x, y| {
+            y >= 1.0 && (x - 4.5).abs() <= (y - 1.0) / 2.0
+        }),
         Shape::Square => Pixels::shape(11, 11, rgb, a, |_, _| true),
     }
 }
@@ -82,7 +100,9 @@ pub fn person(shape: Shape, rgb: [u8; 3], translucent: bool) -> Pixels {
 /// Trees and wood piles: a green triangle over a black one, one pixel lower.
 pub fn tree() -> Pixels {
     let mut p = Pixels::new(7, 8);
-    let tri = |x: f32, y: f32, top: f32| y >= top && (x - 3.5).abs() <= (y - top) / 2.0 + 0.5 && y <= top + 6.0;
+    let tri = |x: f32, y: f32, top: f32| {
+        y >= top && (x - 3.5).abs() <= (y - top) / 2.0 + 0.5 && y <= top + 6.0
+    };
     for y in 0..8 {
         for x in 0..7 {
             let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
@@ -119,7 +139,11 @@ pub fn swords() -> Pixels {
     let mut p = Pixels::new(11, 11);
     for pass in [OUTLINE, SWORD] {
         for i in 1..10 {
-            let o = if pass == OUTLINE { [-1, 0, 1] } else { [0, 0, 0] };
+            let o = if pass == OUTLINE {
+                [-1, 0, 1]
+            } else {
+                [0, 0, 0]
+            };
             for d in o {
                 p.set(i + d, i, pass, 255);
                 p.set(10 - i + d, i, pass, 255);
@@ -150,7 +174,14 @@ pub fn hut(places: u8, inside: u8, rgb: [u8; 3]) -> Pixels {
     let half = mid - 1.0;
     let (left, top) = (2usize, roof + 1);
     let h = top + grid + 4;
-    let mut p = Pixels::shape(w, h, WHITE, 255, |x, y| (x - mid).abs() <= if y < roof as f32 { (y - 0.5) + 0.5 } else { half });
+    let mut p = Pixels::shape(w, h, WHITE, 255, |x, y| {
+        (x - mid).abs()
+            <= if y < roof as f32 {
+                (y - 0.5) + 0.5
+            } else {
+                half
+            }
+    });
     let r = PLACE as f32 / 2.0;
     for (i, &(col, row)) in pips(places).iter().enumerate() {
         let centre = |n: usize| (n * (PLACE + PLACE_GAP)) as f32 + r;
@@ -176,7 +207,12 @@ impl Pixels {
             for tx in 0..top.w {
                 let i = (ty * top.w + tx) * 4;
                 if top.px[i + 3] > 0 {
-                    self.set(x + tx as i32, y + ty as i32, [top.px[i], top.px[i + 1], top.px[i + 2]], top.px[i + 3]);
+                    self.set(
+                        x + tx as i32,
+                        y + ty as i32,
+                        [top.px[i], top.px[i + 1], top.px[i + 2]],
+                        top.px[i + 3],
+                    );
                 }
             }
         }
@@ -188,13 +224,25 @@ impl Pixels {
 fn sign(look: Look) -> Option<Pixels> {
     let inside: Box<dyn Fn(f32, f32) -> bool> = match look {
         Look::Tower(shape) => return sign(Look::Person(shape)),
-        Look::Person(Shape::Disc(_)) => Box::new(|x, y| (x - 3.5).powi(2) + (y - 3.5).powi(2) <= 6.3),
+        Look::Person(Shape::Disc(_)) => {
+            Box::new(|x, y| (x - 3.5).powi(2) + (y - 3.5).powi(2) <= 6.3)
+        }
         Look::Person(Shape::Diamond) => Box::new(|x, y| (x - 3.5).abs() + (y - 3.5).abs() <= 3.0),
-        Look::Person(Shape::Plus) => Box::new(|x, y| (x - 3.5).abs() <= 1.0 || (y - 3.5).abs() <= 1.0),
+        Look::Person(Shape::Plus) => {
+            Box::new(|x, y| (x - 3.5).abs() <= 1.0 || (y - 3.5).abs() <= 1.0)
+        }
         Look::Person(Shape::Triangle) => Box::new(|x, y| (x - 3.5).abs() <= (y - 0.5) / 2.0 + 0.5),
-        Look::Person(Shape::Square) => Box::new(|x, y| (x - 3.5).abs() <= 2.5 && (y - 3.5).abs() <= 2.5),
-        Look::Boat => Box::new(|x, y| y >= 4.5 && (x - 3.5).abs() <= 3.5 - (y - 4.5) || (x - 3.5).abs() <= 0.5 && y < 4.5 || (x > 3.5 && y >= 0.5 && y < 4.0 && x - 3.5 <= (y - 0.5))),
-        Look::Balloon => Box::new(|x, y| (x - 3.5).powi(2) + (y - 2.5).powi(2) <= 6.3 || y >= 5.5 && (x - 3.5).abs() <= 1.0),
+        Look::Person(Shape::Square) => {
+            Box::new(|x, y| (x - 3.5).abs() <= 2.5 && (y - 3.5).abs() <= 2.5)
+        }
+        Look::Boat => Box::new(|x, y| {
+            y >= 4.5 && (x - 3.5).abs() <= 3.5 - (y - 4.5)
+                || (x - 3.5).abs() <= 0.5 && y < 4.5
+                || (x > 3.5 && y >= 0.5 && y < 4.0 && x - 3.5 <= (y - 0.5))
+        }),
+        Look::Balloon => Box::new(|x, y| {
+            (x - 3.5).powi(2) + (y - 2.5).powi(2) <= 6.3 || y >= 5.5 && (x - 3.5).abs() <= 1.0
+        }),
         Look::Prison => Box::new(|x, _| (x as i32) % 2 == 1),
         Look::Empty | Look::Vault | Look::House => return None,
     };
@@ -215,9 +263,28 @@ fn sign(look: Look) -> Option<Pixels> {
 /// (`sign`) on the wall.
 pub fn building(look: Look) -> Pixels {
     let (mut p, wall) = match look {
-        Look::Vault => (Pixels::shape(17, 13, WHITE, 255, |x, y| (x - 8.5).abs() <= 1.5 + 2.0 * ((y - 1.0) / 3.0).floor().max(0.0) && y >= 1.0), None),
-        _ if tower(look) => (Pixels::shape(11, 17, WHITE, 255, |x, y| (x - 5.5).abs() <= 3.5 && (y >= 4.0 || ((x - 1.0) as i32) % 3 != 2 && y >= 1.0)), Some((2, 7))),
-        _ => (Pixels::shape(15, 17, WHITE, 255, |x, y| if y < 7.0 { (x - 7.5).abs() <= (y - 0.5) + 0.5 } else { (x - 7.5).abs() <= 5.5 }), Some((4, 8))),
+        Look::Vault => (
+            Pixels::shape(17, 13, WHITE, 255, |x, y| {
+                (x - 8.5).abs() <= 1.5 + 2.0 * ((y - 1.0) / 3.0).floor().max(0.0) && y >= 1.0
+            }),
+            None,
+        ),
+        _ if tower(look) => (
+            Pixels::shape(11, 17, WHITE, 255, |x, y| {
+                (x - 5.5).abs() <= 3.5 && (y >= 4.0 || ((x - 1.0) as i32) % 3 != 2 && y >= 1.0)
+            }),
+            Some((2, 7)),
+        ),
+        _ => (
+            Pixels::shape(15, 17, WHITE, 255, |x, y| {
+                if y < 7.0 {
+                    (x - 7.5).abs() <= (y - 0.5) + 0.5
+                } else {
+                    (x - 7.5).abs() <= 5.5
+                }
+            }),
+            Some((4, 8)),
+        ),
     };
     if let (Some(sign), Some((x, y))) = (sign(look), wall) {
         p.stamp(&sign, x, y);
@@ -236,7 +303,11 @@ fn tower(look: Look) -> bool {
 /// analogy with the boat's].
 pub fn vehicle(look: Look, rgb: [u8; 3]) -> Pixels {
     if look == Look::Balloon {
-        let mut p = Pixels::shape(11, 15, WHITE, 255, |x, y| (x - 5.5).powi(2) + (y - 5.0).powi(2) <= 16.0 || y >= 11.0 && (x - 5.5).abs() <= 1.5 || (x - 5.5).abs() <= 0.5 && y >= 8.0);
+        let mut p = Pixels::shape(11, 15, WHITE, 255, |x, y| {
+            (x - 5.5).powi(2) + (y - 5.0).powi(2) <= 16.0
+                || y >= 11.0 && (x - 5.5).abs() <= 1.5
+                || (x - 5.5).abs() <= 0.5 && y >= 8.0
+        });
         for y in 0..15 {
             for x in 0..11 {
                 if (x as f32 + 0.5 - 5.5).powi(2) + (y as f32 + 0.5 - 5.0).powi(2) <= 12.0 {
@@ -249,7 +320,9 @@ pub fn vehicle(look: Look, rgb: [u8; 3]) -> Pixels {
     let hull = |x: f32, y: f32| y >= 10.0 && (x - 7.5).abs() <= 6.5 - (y - 10.0);
     let mast = |x: f32, y: f32| (x - 7.5).abs() <= 0.5 && y >= 1.0;
     let sail = |x: f32, y: f32| x > 8.0 && y >= 2.0 && y < 9.0 && x - 8.0 <= (y - 2.0) * 0.8 + 0.5;
-    let mut p = Pixels::shape(15, 14, WHITE, 255, |x, y| hull(x, y) || mast(x, y) || sail(x, y));
+    let mut p = Pixels::shape(15, 14, WHITE, 255, |x, y| {
+        hull(x, y) || mast(x, y) || sail(x, y)
+    });
     for y in 0..14 {
         for x in 0..15 {
             if sail(x as f32 + 0.5, y as f32 + 0.5) {
@@ -265,16 +338,24 @@ pub fn stand_in(kind: StandIn, rgb: [u8; 3]) -> Pixels {
     match kind {
         StandIn::Building(look) => building(look),
         StandIn::Vehicle(look) => vehicle(look, rgb),
-        StandIn::Head(HeadLook::Totem) => Pixels::shape(7, 11, STONE, 255, |x, y| (x - 3.5).abs() <= 1.0 && y >= 4.0 || (x - 3.5).powi(2) + (y - 3.0).powi(2) <= 3.0),
+        StandIn::Head(HeadLook::Totem) => Pixels::shape(7, 11, STONE, 255, |x, y| {
+            (x - 3.5).abs() <= 1.0 && y >= 4.0 || (x - 3.5).powi(2) + (y - 3.0).powi(2) <= 3.0
+        }),
         StandIn::Head(HeadLook::StoneHead) => {
-            let mut p = Pixels::shape(9, 11, STONE, 255, |x, y| (x - 4.5).powi(2) / 9.0 + (y - 5.0).powi(2) / 16.0 <= 1.0);
+            let mut p = Pixels::shape(9, 11, STONE, 255, |x, y| {
+                (x - 4.5).powi(2) / 9.0 + (y - 5.0).powi(2) / 16.0 <= 1.0
+            });
             for (x, y) in [(3, 4), (5, 4), (3, 7), (4, 7), (5, 7)] {
                 p.set(x, y, OUTLINE, 255);
             }
             p
         }
-        StandIn::Head(HeadLook::Pole) => Pixels::shape(9, 12, POLE, 255, |x, y| (x - 4.5).abs() <= 1.0 && y >= 1.5 || (y - 3.5).abs() <= 1.0 && (x - 4.5).abs() <= 3.5),
-        StandIn::Campfire => Pixels::shape(7, 7, FIRE, 255, |x, y| (x - 3.5).powi(2) + (y - 3.5).powi(2) <= 5.0),
+        StandIn::Head(HeadLook::Pole) => Pixels::shape(9, 12, POLE, 255, |x, y| {
+            (x - 4.5).abs() <= 1.0 && y >= 1.5 || (y - 3.5).abs() <= 1.0 && (x - 4.5).abs() <= 3.5
+        }),
+        StandIn::Campfire => Pixels::shape(7, 7, FIRE, 255, |x, y| {
+            (x - 3.5).powi(2) + (y - 3.5).powi(2) <= 5.0
+        }),
     }
 }
 
@@ -298,7 +379,14 @@ mod tests {
     #[test]
     fn the_shapes_differ() {
         let rgb = [200, 0, 0];
-        let shapes = [Shape::Disc(5), Shape::Diamond, Shape::Plus, Shape::Triangle, Shape::Square].map(|s| person(s, rgb, false));
+        let shapes = [
+            Shape::Disc(5),
+            Shape::Diamond,
+            Shape::Plus,
+            Shape::Triangle,
+            Shape::Square,
+        ]
+        .map(|s| person(s, rgb, false));
         for (i, a) in shapes.iter().enumerate() {
             for b in &shapes[i + 1..] {
                 assert_ne!(a, b);
@@ -330,7 +418,11 @@ mod tests {
         let px = |(x, y): (usize, usize)| &p.px[(y * p.w + x) * 4..(y * p.w + x) * 4 + 3];
         let centre = |(c, r): (usize, usize)| (2 + c * 6 + 2, 11 + r * 6 + 2);
         assert_eq!(px(centre((0, 0))), &rgb, "the first place is taken");
-        assert_eq!(px(centre((2, 0))), &WHITE, "the others empty, on the white wall");
+        assert_eq!(
+            px(centre((2, 0))),
+            &WHITE,
+            "the others empty, on the white wall"
+        );
         assert_eq!(px((centre((2, 0)).0, 11)), &OUTLINE, "their ring");
         assert_eq!(px(centre((1, 1))), &WHITE, "4: no middle pip");
         assert_eq!(px((1, 29)), &WHITE, "white walls");
@@ -341,17 +433,43 @@ mod tests {
     fn a_building_is_a_white_front_view_with_its_sign() {
         let temple = building(Look::Person(Shape::Plus));
         assert_eq!((temple.w, temple.h), (15, 17));
-        assert!(!temple.drawn(0, 0) && !temple.drawn(14, 0), "a pointed roof");
-        assert_eq!(&temple.px[(12 * 15 + 2) * 4..(12 * 15 + 2) * 4 + 3], &WHITE, "white walls");
-        assert!(count(&temple, OUTLINE) > count(&building(Look::House), OUTLINE), "its sign on the wall");
-        let looks = [Look::Person(Shape::Plus), Look::Person(Shape::Diamond), Look::Tower(Shape::Diamond), Look::Empty, Look::Boat, Look::Balloon, Look::Vault, Look::Prison, Look::House];
+        assert!(
+            !temple.drawn(0, 0) && !temple.drawn(14, 0),
+            "a pointed roof"
+        );
+        assert_eq!(
+            &temple.px[(12 * 15 + 2) * 4..(12 * 15 + 2) * 4 + 3],
+            &WHITE,
+            "white walls"
+        );
+        assert!(
+            count(&temple, OUTLINE) > count(&building(Look::House), OUTLINE),
+            "its sign on the wall"
+        );
+        let looks = [
+            Look::Person(Shape::Plus),
+            Look::Person(Shape::Diamond),
+            Look::Tower(Shape::Diamond),
+            Look::Empty,
+            Look::Boat,
+            Look::Balloon,
+            Look::Vault,
+            Look::Prison,
+            Look::House,
+        ];
         let all: Vec<Pixels> = looks.iter().map(|&l| building(l)).collect();
         for (i, a) in all.iter().enumerate() {
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
             }
         }
-        assert!(all.iter().all(|p| p.px.chunks(4).all(|c| c[3] == 0 || c[..3] == WHITE || c[..3] == OUTLINE)), "no tribe colour");
+        assert!(
+            all.iter().all(|p| p
+                .px
+                .chunks(4)
+                .all(|c| c[3] == 0 || c[..3] == WHITE || c[..3] == OUTLINE)),
+            "no tribe colour"
+        );
     }
 
     #[test]

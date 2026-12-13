@@ -21,10 +21,19 @@ pub fn finish_cell(rgba: &mut [u8], sunk: bool) {
         rgba[waterline * w * 4..].fill(0);
     }
     let src = rgba.to_vec();
-    let opaque = |x: i32, y: i32| x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h && src[(y as usize * w + x as usize) * 4 + 3] != 0;
+    let opaque = |x: i32, y: i32| {
+        x >= 0
+            && y >= 0
+            && (x as usize) < w
+            && (y as usize) < h
+            && src[(y as usize * w + x as usize) * 4 + 3] != 0
+    };
     for y in 0..h as i32 {
         for x in 0..w as i32 {
-            if !opaque(x, y) && (-2..=2).any(|dy| (-2..=2).any(|dx| dx * dx + dy * dy <= 5 && opaque(x + dx, y + dy))) {
+            if !opaque(x, y)
+                && (-2..=2)
+                    .any(|dy| (-2..=2).any(|dx| dx * dx + dy * dy <= 5 && opaque(x + dx, y + dy)))
+            {
                 rgba[(y as usize * w + x as usize) * 4..][..4].copy_from_slice(&OUTLINE);
             }
         }
@@ -64,7 +73,12 @@ pub fn crop(rgba: &[u8]) -> Cropped {
     for y in t..b {
         out.extend_from_slice(&rgba[(y * w + l) * 4..(y * w + r) * 4]);
     }
-    Cropped { width: r - l, height: b - t, origin: (FEET.0 - l, FEET.1 - t), rgba: out }
+    Cropped {
+        width: r - l,
+        height: b - t,
+        origin: (FEET.0 - l, FEET.1 - t),
+        rgba: out,
+    }
 }
 
 #[cfg(test)]
@@ -102,7 +116,11 @@ mod tests {
         finish_cell(&mut rgba, true);
         assert_eq!(alpha(&rgba, FEET.0, FEET.1 + 10), 0);
         assert_eq!(alpha(&rgba, FEET.0, FEET.1 - 20), 255);
-        assert_eq!(&rgba[(FEET.1 * CELL.0 + FEET.0) * 4..][..4], &WATER, "ripples");
+        assert_eq!(
+            &rgba[(FEET.1 * CELL.0 + FEET.0) * 4..][..4],
+            &WATER,
+            "ripples"
+        );
         assert!((FEET.1 + 2..CELL.1).all(|y| alpha(&rgba, FEET.0, y) == 0));
     }
 
@@ -113,6 +131,10 @@ mod tests {
         assert_eq!(f.rgba.len(), 21 * 57 * 4);
         assert_eq!(f.rgba[3], 200, "top-left pixel kept");
         let empty = crop(&cell_with(&[]));
-        assert_eq!((empty.width, empty.height, empty.origin), (1, 1, (0, 0)), "just the feet");
+        assert_eq!(
+            (empty.width, empty.height, empty.origin),
+            (1, 1, (0, 0)),
+            "just the feet"
+        );
     }
 }

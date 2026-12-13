@@ -5,14 +5,14 @@
 //! ground and on the info line); O toggles planting a tree under the mouse (left click plants one,
 //! right click or Esc cancels). See docs/specs/ui-and-editor.md "World editor".
 
-use crate::blueprint::{ground_under_mouse, mark_material, put_mark, MarkMesh};
+use crate::blueprint::{MarkMesh, ground_under_mouse, mark_material, put_mark};
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::ground_point;
-use crate::units::{world_units, GameSchedule, PLAYER};
+use crate::ui_button::Interaction;
+use crate::units::{GameSchedule, PLAYER, world_units};
 use crate::world::{CurrentMap, TerrainDirty};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
 use game_core::command::Command;
 use game_core::spell::Spell;
 use std::f32::consts::TAU;
@@ -41,7 +41,12 @@ pub struct EditorState {
 
 impl Default for EditorState {
     fn default() -> Self {
-        EditorState { active: false, mark: None, brush_radius: DEFAULT_RADIUS, placing_tree: false }
+        EditorState {
+            active: false,
+            mark: None,
+            brush_radius: DEFAULT_RADIUS,
+            placing_tree: false,
+        }
     }
 }
 
@@ -81,7 +86,13 @@ pub fn spell_for_key(key: KeyCode, at: (i32, i32), mark: Option<(i32, i32)>) -> 
 
 /// The mark's mesh, made the first time it is drawn (Bevy 0.19 logs "Use-after-free" for one without vertices).
 fn spawn_ring(mut commands: Commands, mut mats: ResMut<Assets<StandardMaterial>>) {
-    commands.spawn((BrushRing, MeshMaterial3d(mats.add(mark_material())), NotShadowCaster, Transform::default(), Visibility::Hidden));
+    commands.spawn((
+        BrushRing,
+        MeshMaterial3d(mats.add(mark_material())),
+        NotShadowCaster,
+        Transform::default(),
+        Visibility::Hidden,
+    ));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -124,8 +135,13 @@ fn editor_input(
         state.placing_tree = !state.placing_tree;
     }
     if state.placing_tree {
-        if mouse.just_pressed(MouseButton::Left) && let Some(p) = picked {
-            schedule.issue(Command::PlaceTree { player: PLAYER, at: world_units(p) });
+        if mouse.just_pressed(MouseButton::Left)
+            && let Some(p) = picked
+        {
+            schedule.issue(Command::PlaceTree {
+                player: PLAYER,
+                at: world_units(p),
+            });
         }
         if mouse.just_pressed(MouseButton::Right) || keys.just_pressed(KeyCode::Escape) {
             state.placing_tree = false;
@@ -161,8 +177,10 @@ fn ring_mesh(centre: Vec2, radius: f32, on_ground: impl Fn(Vec2) -> [f32; 3]) ->
     let mut m = MarkMesh::default();
     for k in 0..=RING_SEGMENTS {
         let dir = Vec2::from_angle(k as f32 / RING_SEGMENTS as f32 * TAU);
-        m.positions.push(on_ground(centre + dir * (radius - RING_HALF)));
-        m.positions.push(on_ground(centre + dir * (radius + RING_HALF)));
+        m.positions
+            .push(on_ground(centre + dir * (radius - RING_HALF)));
+        m.positions
+            .push(on_ground(centre + dir * (radius + RING_HALF)));
         m.colours.push(RING_COLOUR);
         m.colours.push(RING_COLOUR);
     }
@@ -188,15 +206,25 @@ fn draw_brush_ring(
     mut meshes: ResMut<Assets<Mesh>>,
     mut commands: Commands,
 ) {
-    let Ok((entity, mesh, mut vis)) = ring.single_mut() else { return };
+    let Ok((entity, mesh, mut vis)) = ring.single_mut() else {
+        return;
+    };
     let shown = state.active && !state.placing_tree;
-    let centre = shown.then(|| pinned.0.or_else(|| ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0))).flatten();
+    let centre = shown
+        .then(|| {
+            pinned
+                .0
+                .or_else(|| ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0))
+        })
+        .flatten();
     let Some(centre) = centre else {
         *vis = Visibility::Hidden;
         return;
     };
     let terrain = &map.0.terrain;
-    let on_ground = |at: Vec2| <[f32; 3]>::from(ground_point(terrain, rig.focus, &params.0, at) + Vec3::Y * RING_LIFT);
+    let on_ground = |at: Vec2| {
+        <[f32; 3]>::from(ground_point(terrain, rig.focus, &params.0, at) + Vec3::Y * RING_LIFT)
+    };
     let mark = ring_mesh(centre, state.brush_radius as f32, on_ground);
     put_mark(&mut commands, entity, mesh, &mut meshes, mark);
     *vis = Visibility::Inherited;
@@ -209,7 +237,10 @@ mod tests {
     #[test]
     fn bridge_needs_a_mark() {
         assert_eq!(spell_for_key(KeyCode::KeyB, (1, 1), None), None);
-        assert!(matches!(spell_for_key(KeyCode::KeyB, (1, 1), Some((0, 0))), Some(Spell::LandBridge { .. })));
+        assert!(matches!(
+            spell_for_key(KeyCode::KeyB, (1, 1), Some((0, 0))),
+            Some(Spell::LandBridge { .. })
+        ));
     }
 
     #[test]
@@ -227,6 +258,9 @@ mod tests {
         assert_eq!(m.indices.len(), RING_SEGMENTS * 6);
         assert!(m.indices.iter().all(|&i| (i as usize) < m.positions.len()));
         let (first, last) = (m.positions[0], m.positions[m.positions.len() - 2]);
-        assert!((first[0] - last[0]).abs() < 1e-5 && (first[2] - last[2]).abs() < 1e-5, "closes the loop");
+        assert!(
+            (first[0] - last[0]).abs() < 1e-5 && (first[2] - last[2]).abs() < 1e-5,
+            "closes the loop"
+        );
     }
 }

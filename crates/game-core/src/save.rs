@@ -37,7 +37,10 @@ impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SaveError::NotASave => write!(f, "not a saved game"),
-            SaveError::Version { found } => write!(f, "saved by another version (format {found}, this one reads {SAVE_VERSION})"),
+            SaveError::Version { found } => write!(
+                f,
+                "saved by another version (format {found}, this one reads {SAVE_VERSION})"
+            ),
             SaveError::Corrupt(why) => write!(f, "damaged save: {why}"),
         }
     }
@@ -52,7 +55,10 @@ pub fn encode<T: Serialize>(save: &T) -> Vec<u8> {
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, SaveError> {
     let (save, rest) = decode_start(bytes)?;
     if !rest.is_empty() {
-        return Err(SaveError::Corrupt(format!("{} bytes after the end", rest.len())));
+        return Err(SaveError::Corrupt(format!(
+            "{} bytes after the end",
+            rest.len()
+        )));
     }
     Ok(save)
 }
@@ -82,14 +88,28 @@ mod tests {
     use crate::unit::Order;
 
     fn snapshot(map: &GameMap) -> Snapshot {
-        Snapshot { map: map.clone(), schedule: Schedule::single(TribeId::Blue, map.now) }
+        Snapshot {
+            map: map.clone(),
+            schedule: Schedule::single(TribeId::Blue, map.now),
+        }
     }
 
     fn played(mut map: GameMap, ticks: u32) -> GameMap {
-        let brave = map.units.iter().find(|u| u.owner == TribeId::Blue).map(|u| u.id);
+        let brave = map
+            .units
+            .iter()
+            .find(|u| u.owner == TribeId::Blue)
+            .map(|u| u.id);
         for t in 0..ticks {
             let orders: Vec<Command> = match (t, brave) {
-                (5, Some(unit)) => vec![Command::OrderUnit { player: TribeId::Blue, unit, order: Order::MoveTo { x: 0x4000, z: 0x4000 } }],
+                (5, Some(unit)) => vec![Command::OrderUnit {
+                    player: TribeId::Blue,
+                    unit,
+                    order: Order::MoveTo {
+                        x: 0x4000,
+                        z: 0x4000,
+                    },
+                }],
                 _ => Vec::new(),
             };
             map.step(&orders);
@@ -99,11 +119,17 @@ mod tests {
 
     fn continues_the_same(map: GameMap) {
         let before = played(map, 120);
-        let restored = decode::<Snapshot>(&encode(&snapshot(&before))).unwrap().loaded();
+        let restored = decode::<Snapshot>(&encode(&snapshot(&before)))
+            .unwrap()
+            .loaded();
         assert_eq!(restored.map.now, before.now);
         let (straight, reloaded) = (played(before, 300), played(restored.map, 300));
         assert_eq!(reloaded.checksum(), straight.checksum());
-        assert_eq!(encode(&snapshot(&reloaded)), encode(&snapshot(&straight)), "a loaded game plays on exactly as one never saved");
+        assert_eq!(
+            encode(&snapshot(&reloaded)),
+            encode(&snapshot(&straight)),
+            "a loaded game plays on exactly as one never saved"
+        );
     }
 
     #[test]
@@ -119,8 +145,13 @@ mod tests {
     #[test]
     fn the_shading_left_out_is_rebuilt_as_it_was() {
         let map = played(GameMap::generate(5), 30);
-        let restored = decode::<Snapshot>(&encode(&snapshot(&map))).unwrap().loaded();
-        assert_eq!(format!("{:?}", restored.map.shading), format!("{:?}", map.shading));
+        let restored = decode::<Snapshot>(&encode(&snapshot(&map)))
+            .unwrap()
+            .loaded();
+        assert_eq!(
+            format!("{:?}", restored.map.shading),
+            format!("{:?}", map.shading)
+        );
     }
 
     #[test]
@@ -128,9 +159,16 @@ mod tests {
         let map = GameMap::generate(1);
         let mut save = snapshot(&map);
         let unit = map.units[0].id;
-        save.schedule.issue(Command::OrderUnit { player: TribeId::Blue, unit, order: Order::MoveTo { x: 1, z: 2 } });
+        save.schedule.issue(Command::OrderUnit {
+            player: TribeId::Blue,
+            unit,
+            order: Order::MoveTo { x: 1, z: 2 },
+        });
         let back: Snapshot = decode(&encode(&save)).unwrap();
-        assert_eq!(format!("{:?}", back.schedule), format!("{:?}", save.schedule));
+        assert_eq!(
+            format!("{:?}", back.schedule),
+            format!("{:?}", save.schedule)
+        );
         assert_eq!(back.map.now, Tick::ZERO);
     }
 
@@ -139,26 +177,46 @@ mod tests {
         #[derive(Serialize, Deserialize, PartialEq, Debug)]
         struct Head(String, u32);
         let bytes = encode(&(Head("level".into(), 7), snapshot(&GameMap::generate(1))));
-        assert_eq!(decode_first::<Head>(&bytes).unwrap(), Head("level".into(), 7));
+        assert_eq!(
+            decode_first::<Head>(&bytes).unwrap(),
+            Head("level".into(), 7)
+        );
     }
 
     #[test]
     fn what_is_not_a_save_is_refused() {
-        assert_eq!(decode::<Snapshot>(b"hello").unwrap_err(), SaveError::NotASave);
+        assert_eq!(
+            decode::<Snapshot>(b"hello").unwrap_err(),
+            SaveError::NotASave
+        );
         assert_eq!(decode::<Snapshot>(b"OPS").unwrap_err(), SaveError::NotASave);
         let mut other = encode(&snapshot(&GameMap::generate(1)));
         other[4..8].copy_from_slice(&(SAVE_VERSION + 1).to_le_bytes());
-        assert_eq!(decode::<Snapshot>(&other).unwrap_err(), SaveError::Version { found: SAVE_VERSION + 1 });
+        assert_eq!(
+            decode::<Snapshot>(&other).unwrap_err(),
+            SaveError::Version {
+                found: SAVE_VERSION + 1
+            }
+        );
     }
 
     #[test]
     fn a_cut_save_is_an_error_not_a_panic() {
         let bytes = encode(&snapshot(&GameMap::generate(1)));
         for len in [8, 9, bytes.len() / 2, bytes.len() - 1] {
-            assert!(matches!(decode::<Snapshot>(&bytes[..len]), Err(SaveError::Corrupt(_))), "cut at {len}");
+            assert!(
+                matches!(
+                    decode::<Snapshot>(&bytes[..len]),
+                    Err(SaveError::Corrupt(_))
+                ),
+                "cut at {len}"
+            );
         }
         let mut longer = bytes.clone();
         longer.push(0);
-        assert!(matches!(decode::<Snapshot>(&longer), Err(SaveError::Corrupt(_))));
+        assert!(matches!(
+            decode::<Snapshot>(&longer),
+            Err(SaveError::Corrupt(_))
+        ));
     }
 }

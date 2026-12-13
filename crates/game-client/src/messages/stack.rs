@@ -40,15 +40,23 @@ impl Stack {
     /// Follows the message list (oldest first, with each one's bounce): the gone are dropped, the new dropped in
     /// from the top at a speed drawn from its id.
     pub fn sync(&mut self, messages: &[(MessageId, u32)]) -> Vec<MessageId> {
-        self.icons.retain(|i| messages.iter().any(|(id, _)| *id == i.id));
+        self.icons
+            .retain(|i| messages.iter().any(|(id, _)| *id == i.id));
         let mut added = Vec::new();
         for &(id, k) in messages {
             if !self.icons.iter().any(|i| i.id == id) {
-                self.icons.push(Icon { id, y: 0, v: start_speed(id), k, landed: false });
+                self.icons.push(Icon {
+                    id,
+                    y: 0,
+                    v: start_speed(id),
+                    k,
+                    landed: false,
+                });
                 added.push(id);
             }
         }
-        self.icons.sort_by_key(|i| messages.iter().position(|(id, _)| *id == i.id));
+        self.icons
+            .sort_by_key(|i| messages.iter().position(|(id, _)| *id == i.id));
         added
     }
 
@@ -93,7 +101,15 @@ mod tests {
     use game_core::id::Id;
 
     fn falling(v: i32, k: u32) -> Stack {
-        Stack { icons: vec![Icon { id: Id::from_raw(1), y: 0, v, k, landed: false }] }
+        Stack {
+            icons: vec![Icon {
+                id: Id::from_raw(1),
+                y: 0,
+                v,
+                k,
+                landed: false,
+            }],
+        }
     }
 
     #[test]
@@ -126,7 +142,10 @@ mod tests {
         for _ in 0..300 {
             s.step();
         }
-        assert_eq!(s.icons.iter().map(|i| i.y).collect::<Vec<_>>(), [SCREEN - ICON_H, SCREEN - 2 * ICON_H]);
+        assert_eq!(
+            s.icons.iter().map(|i| i.y).collect::<Vec<_>>(),
+            [SCREEN - ICON_H, SCREEN - 2 * ICON_H]
+        );
     }
 
     #[test]

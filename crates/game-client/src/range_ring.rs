@@ -6,9 +6,9 @@
 //! the rest of the mouse feedback.
 
 use crate::camera::{CameraRig, CurveParamsRes};
-use crate::grounded::{ground_point, Grounded};
-use crate::hud::spells::{ground_spell, SelectedSpell};
-use crate::units::{UnitView, PLAYER};
+use crate::grounded::{Grounded, ground_point};
+use crate::hud::spells::{SelectedSpell, ground_spell};
+use crate::units::{PLAYER, UnitView};
 use crate::world::CurrentMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
@@ -89,7 +89,11 @@ impl Burst {
 
 /// The curtain's height (cells) at `angle`, `secs` in: a 3-lobe swell and a 7-lobe ripple going opposite ways.
 pub fn curtain_height(angle: f32, secs: f32, boost: f32) -> f32 {
-    LAB * RISE.max(0.1) * (1.6 + 0.8 * (3.0 * angle + 2.0 * SPEED * secs).sin() + 0.5 * (7.0 * angle - 1.7 * secs).sin()) * boost
+    LAB * RISE.max(0.1)
+        * (1.6
+            + 0.8 * (3.0 * angle + 2.0 * SPEED * secs).sin()
+            + 0.5 * (7.0 * angle - 1.7 * secs).sin())
+        * boost
 }
 
 fn colour(rgb: [u8; 3]) -> Vec3 {
@@ -133,7 +137,11 @@ pub fn curtain_mesh(base: impl Fn(f32) -> Vec3, secs: f32, boost: f32, alpha: f3
     for k in 0..=CURTAIN_SEGMENTS {
         let angle = k as f32 / CURTAIN_SEGMENTS as f32 * TAU;
         let (foot, h) = (base(angle), curtain_height(angle, secs, boost));
-        for (v, rgb, a) in [(0.0, palette_at(angle), 0.40), (0.5, pale, 0.14), (1.0, pale, 0.0)] {
+        for (v, rgb, a) in [
+            (0.0, palette_at(angle), 0.40),
+            (0.5, pale, 0.14),
+            (1.0, pale, 0.0),
+        ] {
             m.positions.push((foot + Vec3::Y * h * v).into());
             m.colours.push([rgb.x, rgb.y, rgb.z, a * alpha]);
         }
@@ -147,7 +155,13 @@ pub fn curtain_mesh(base: impl Fn(f32) -> Vec3, secs: f32, boost: f32, alpha: f3
 pub fn line_mesh(ring: impl Fn(f32, f32) -> Vec3, rgb: Vec3, alpha: f32) -> RingMesh {
     let mut m = RingMesh::default();
     let core = rgb.lerp(Vec3::ONE, 0.65);
-    let across = [(-1.0, rgb, 0.0), (-0.3, rgb, 0.15), (0.0, core, 0.9), (0.3, rgb, 0.15), (1.0, rgb, 0.0)];
+    let across = [
+        (-1.0, rgb, 0.0),
+        (-0.3, rgb, 0.15),
+        (0.0, core, 0.9),
+        (0.3, rgb, 0.15),
+        (1.0, rgb, 0.0),
+    ];
     for k in 0..=LINE_SEGMENTS {
         let angle = k as f32 / LINE_SEGMENTS as f32 * TAU;
         for (o, c, a) in across {
@@ -163,7 +177,8 @@ fn append(into: &mut RingMesh, more: RingMesh) {
     let base = into.positions.len() as u32;
     into.positions.extend(more.positions);
     into.colours.extend(more.colours);
-    into.indices.extend(more.indices.into_iter().map(|i| i + base));
+    into.indices
+        .extend(more.indices.into_iter().map(|i| i + base));
 }
 
 pub struct RangeRingPlugin;
@@ -194,19 +209,41 @@ struct RingPart;
 
 /// The curtain and the line, given their mesh the first frame they are drawn (an empty mesh logs errors).
 fn spawn_ring(mut commands: Commands, mut mats: ResMut<Assets<StandardMaterial>>) {
-    let material = mats.add(StandardMaterial { alpha_mode: AlphaMode::Add, unlit: true, cull_mode: None, ..default() });
+    let material = mats.add(StandardMaterial {
+        alpha_mode: AlphaMode::Add,
+        unlit: true,
+        cull_mode: None,
+        ..default()
+    });
     for _ in 0..2 {
-        commands.spawn((RingPart, MeshMaterial3d(material.clone()), NotShadowCaster, Transform::default(), Visibility::Hidden));
+        commands.spawn((
+            RingPart,
+            MeshMaterial3d(material.clone()),
+            NotShadowCaster,
+            Transform::default(),
+            Visibility::Hidden,
+        ));
     }
 }
 
 /// Shows the ring while a ground spell with a range is selected, starts the burst when the shaman starts casting.
-fn follow_aim(time: Res<Time>, selected: Res<SelectedSpell>, map: Res<CurrentMap>, mut ring: ResMut<Ring>) {
-    let range = selected.0.filter(|&k| ground_spell(k, (0, 0), (0, 0)).is_some()).and_then(|k| map.0.cast_range(PLAYER, k));
+fn follow_aim(
+    time: Res<Time>,
+    selected: Res<SelectedSpell>,
+    map: Res<CurrentMap>,
+    mut ring: ResMut<Ring>,
+) {
+    let range = selected
+        .0
+        .filter(|&k| ground_spell(k, (0, 0), (0, 0)).is_some())
+        .and_then(|k| map.0.cast_range(PLAYER, k));
     if let Some(r) = range {
         ring.radius = r as f32 / WORLD_UNITS_PER_CELL as f32;
     }
-    let casting = map.0.shaman_of(PLAYER).is_some_and(|u| matches!(u.action, Action::Casting { .. }));
+    let casting = map
+        .0
+        .shaman_of(PLAYER)
+        .is_some_and(|u| matches!(u.action, Action::Casting { .. }));
     if casting && !ring.was_casting && ring.envelope.0 > 0.0 {
         ring.burst = Burst(1.0);
     }
@@ -228,22 +265,56 @@ fn draw_ring(
     mut parts: Query<(Entity, Option<&Mesh3d>, &mut Visibility), With<RingPart>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let shaman = map.0.units.iter().find(|u| u.owner == PLAYER && u.kind == UnitKind::Shaman).map(|u| u.id);
-    let centre = shaman.and_then(|id| views.iter().find(|(v, _)| v.0 == id)).map(|(_, g)| g.at);
+    let shaman = map
+        .0
+        .units
+        .iter()
+        .find(|u| u.owner == PLAYER && u.kind == UnitKind::Shaman)
+        .map(|u| u.id);
+    let centre = shaman
+        .and_then(|id| views.iter().find(|(v, _)| v.0 == id))
+        .map(|(_, g)| g.at);
     let shown = ring.envelope.0 > 0.0 || ring.burst.0 > 0.0;
     let (Some(centre), true) = (centre, shown) else {
-        parts.iter_mut().for_each(|(_, _, mut v)| *v = Visibility::Hidden);
+        parts
+            .iter_mut()
+            .for_each(|(_, _, mut v)| *v = Visibility::Hidden);
         return;
     };
     let terrain = &map.0.terrain;
     let radius = ring.radius * ring.envelope.scale();
-    let on_ground = |r: f32, angle: f32| ground_point(terrain, rig.focus, &params.0, centre + Vec2::from_angle(angle - PI / 2.0) * r) + Vec3::Y * LIFT;
-    let curtain = curtain_mesh(|a| on_ground(radius, a), time.elapsed_secs(), ring.burst.boost(), ring.envelope.alpha());
-    let mut line = line_mesh(|a, o| on_ground(radius + o, a), colour(PALETTE[0]), ring.envelope.alpha());
+    let on_ground = |r: f32, angle: f32| {
+        ground_point(
+            terrain,
+            rig.focus,
+            &params.0,
+            centre + Vec2::from_angle(angle - PI / 2.0) * r,
+        ) + Vec3::Y * LIFT
+    };
+    let curtain = curtain_mesh(
+        |a| on_ground(radius, a),
+        time.elapsed_secs(),
+        ring.burst.boost(),
+        ring.envelope.alpha(),
+    );
+    let mut line = line_mesh(
+        |a, o| on_ground(radius + o, a),
+        colour(PALETTE[0]),
+        ring.envelope.alpha(),
+    );
     if ring.burst.0 > 0.0 {
-        append(&mut line, line_mesh(|a, o| on_ground((ring.burst.radius(ring.radius) + o).max(0.0), a), Vec3::ONE, ring.burst.0));
+        append(
+            &mut line,
+            line_mesh(
+                |a, o| on_ground((ring.burst.radius(ring.radius) + o).max(0.0), a),
+                Vec3::ONE,
+                ring.burst.0,
+            ),
+        );
     }
-    for (i, ((entity, mesh, mut visibility), part)) in parts.iter_mut().zip([curtain, line]).enumerate() {
+    for (i, ((entity, mesh, mut visibility), part)) in
+        parts.iter_mut().zip([curtain, line]).enumerate()
+    {
         *visibility = Visibility::Visible;
         if ring.last[i].as_ref() != Some(&part) {
             put(&mut commands, entity, mesh, &mut meshes, part.clone());
@@ -252,9 +323,18 @@ fn draw_ring(
     }
 }
 
-fn put(commands: &mut Commands, entity: Entity, mesh: Option<&Mesh3d>, meshes: &mut Assets<Mesh>, part: RingMesh) {
+fn put(
+    commands: &mut Commands,
+    entity: Entity,
+    mesh: Option<&Mesh3d>,
+    meshes: &mut Assets<Mesh>,
+    part: RingMesh,
+) {
     let fill = |m: &mut Mesh| {
-        m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; part.positions.len()]);
+        m.insert_attribute(
+            Mesh::ATTRIBUTE_NORMAL,
+            vec![[0.0, 1.0, 0.0]; part.positions.len()],
+        );
         m.insert_attribute(Mesh::ATTRIBUTE_POSITION, part.positions.clone());
         m.insert_attribute(Mesh::ATTRIBUTE_COLOR, part.colours.clone());
         m.insert_indices(Indices::U32(part.indices.clone()));
@@ -263,7 +343,10 @@ fn put(commands: &mut Commands, entity: Entity, mesh: Option<&Mesh3d>, meshes: &
         fill(&mut m);
         return;
     }
-    let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
+    let mut m = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    );
     fill(&mut m);
     commands.entity(entity).insert(Mesh3d(meshes.add(m)));
 }
@@ -275,10 +358,16 @@ mod tests {
     #[test]
     fn grows_with_an_overshoot_and_shrinks_back() {
         assert_eq!((ease_out_back(0.0), ease_out_back(1.0)), (0.0, 1.0));
-        assert!((1..10).any(|i| ease_out_back(i as f32 / 10.0) > 1.05), "overshoots");
+        assert!(
+            (1..10).any(|i| ease_out_back(i as f32 / 10.0) > 1.05),
+            "overshoots"
+        );
         let mut e = Envelope::default();
         e.step(true, 0.25);
-        assert!((e.0 - 1.0 / 3.0).abs() < 1e-6 && e.alpha() > 0.99, "opaque after a third");
+        assert!(
+            (e.0 - 1.0 / 3.0).abs() < 1e-6 && e.alpha() > 0.99,
+            "opaque after a third"
+        );
         e.step(true, 1.0);
         assert_eq!(e.0, 1.0);
         e.step(false, ENVELOPE_SECS);
@@ -299,7 +388,10 @@ mod tests {
             let h = curtain_height(k as f32 * 0.37, k as f32 * 0.11, 1.0);
             assert!((0.29 * RISE * LAB..=2.91 * RISE * LAB).contains(&h), "{h}");
         }
-        assert!(curtain_height(0.5, 0.0, 1.0) != curtain_height(0.5, 1.0, 1.0), "moves");
+        assert!(
+            curtain_height(0.5, 0.0, 1.0) != curtain_height(0.5, 1.0, 1.0),
+            "moves"
+        );
     }
 
     #[test]
@@ -307,22 +399,38 @@ mod tests {
         assert_eq!(palette_at(0.0), colour(PALETTE[0]));
         assert_eq!(palette_at(TAU / 6.0), colour(PALETTE[1]));
         assert_eq!(palette_at(TAU / 2.0), colour(PALETTE[0]));
-        assert!((palette_at(TAU) - palette_at(0.0)).length() < 1e-5, "closes");
+        assert!(
+            (palette_at(TAU) - palette_at(0.0)).length() < 1e-5,
+            "closes"
+        );
     }
 
     #[test]
     fn curtain_and_line_meshes() {
         let flat = |a: f32| Vec3::new(a.cos(), 0.0, a.sin());
         let c = curtain_mesh(flat, 0.0, 1.0, 1.0);
-        assert_eq!((c.positions.len(), c.indices.len()), ((CURTAIN_SEGMENTS + 1) * 3, CURTAIN_SEGMENTS * 2 * 6));
-        assert!(c.colours.iter().skip(2).step_by(3).all(|c| c[3] == 0.0), "clear at the top");
-        assert!(c.positions.iter().skip(2).step_by(3).all(|p| p[1] > 0.0), "standing up");
+        assert_eq!(
+            (c.positions.len(), c.indices.len()),
+            ((CURTAIN_SEGMENTS + 1) * 3, CURTAIN_SEGMENTS * 2 * 6)
+        );
+        assert!(
+            c.colours.iter().skip(2).step_by(3).all(|c| c[3] == 0.0),
+            "clear at the top"
+        );
+        assert!(
+            c.positions.iter().skip(2).step_by(3).all(|p| p[1] > 0.0),
+            "standing up"
+        );
         let l = line_mesh(|a, o| flat(a) * (1.0 + o), Vec3::ONE, 1.0);
         assert_eq!(l.positions.len(), (LINE_SEGMENTS + 1) * 5);
         assert!(l.indices.iter().all(|&i| (i as usize) < l.positions.len()));
         let mut both = RingMesh::default();
         append(&mut both, c);
         append(&mut both, l);
-        assert!(both.indices.iter().all(|&i| (i as usize) < both.positions.len()));
+        assert!(
+            both.indices
+                .iter()
+                .all(|&i| (i as usize) < both.positions.len())
+        );
     }
 }

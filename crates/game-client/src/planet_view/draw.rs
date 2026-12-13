@@ -2,18 +2,18 @@
 //! placed where the game camera sees its ground point, at the original's pixel size scaled from its 480-line
 //! screen. A pool of nodes reused by index; all hidden outside the planet view.
 
-use super::marks::{marks, Mark, MarkKind, Shape, StandIn, SWORDS_SPRITE};
+use super::globe_mesh::screen_of;
 #[cfg(test)]
 use super::marks::Look;
-use super::shapes::{self, Pixels};
-use super::globe_mesh::screen_of;
+use super::marks::{Mark, MarkKind, SWORDS_SPRITE, Shape, StandIn, marks};
 use super::projection::Disc;
-use crate::camera::{CameraRig, GameCamera, OverlayCamera};
-use crate::tooltip::{pixel_image, IconImages};
-use crate::units::procedural::tribe_rgb;
-use crate::units::PLAYER;
-use crate::world::CurrentMap;
 use super::projection::ORIGINAL_LINES;
+use super::shapes::{self, Pixels};
+use crate::camera::{CameraRig, GameCamera, OverlayCamera};
+use crate::tooltip::{IconImages, pixel_image};
+use crate::units::PLAYER;
+use crate::units::procedural::tribe_rgb;
+use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::tribes::{Owner, TribeId};
 use std::collections::HashMap;
@@ -42,12 +42,36 @@ fn rgb(owner: Owner) -> [u8; 3] {
 /// The picture of `kind`: the original sprite when there is one and it is loaded (`original`), else ours.
 fn picture(kind: MarkKind, mut original: impl FnMut(usize) -> bool) -> Picture {
     match kind {
-        MarkKind::Person { shape, owner, translucent } => Picture::Person(shape, owner, translucent),
-        MarkKind::Icon { sprite, owner, stand_in } => if original(sprite) { Picture::Sprite(sprite) } else { Picture::StandIn(stand_in, owner) },
-        MarkKind::Hut { owner, places, inside } => Picture::Hut(owner, places, inside),
+        MarkKind::Person {
+            shape,
+            owner,
+            translucent,
+        } => Picture::Person(shape, owner, translucent),
+        MarkKind::Icon {
+            sprite,
+            owner,
+            stand_in,
+        } => {
+            if original(sprite) {
+                Picture::Sprite(sprite)
+            } else {
+                Picture::StandIn(stand_in, owner)
+            }
+        }
+        MarkKind::Hut {
+            owner,
+            places,
+            inside,
+        } => Picture::Hut(owner, places, inside),
         MarkKind::Tree => Picture::Tree,
         MarkKind::Pillar(t) => Picture::Pillar(t),
-        MarkKind::Fight => if original(SWORDS_SPRITE) { Picture::Sprite(SWORDS_SPRITE) } else { Picture::Swords },
+        MarkKind::Fight => {
+            if original(SWORDS_SPRITE) {
+                Picture::Sprite(SWORDS_SPRITE)
+            } else {
+                Picture::Swords
+            }
+        }
     }
 }
 
@@ -95,7 +119,15 @@ fn draw(
     mut icons: ResMut<IconImages>,
     mut images: ResMut<Assets<Image>>,
     mut pool: ResMut<MarkPool>,
-    mut nodes: Query<(&mut Node, &mut ImageNode, &mut Visibility, &mut GlobalZIndex), With<MarkNode>>,
+    mut nodes: Query<
+        (
+            &mut Node,
+            &mut ImageNode,
+            &mut Visibility,
+            &mut GlobalZIndex,
+        ),
+        With<MarkNode>,
+    >,
     mut commands: Commands,
 ) {
     let globe = rig.globe.as_ref().filter(|g| g.shown());
@@ -106,21 +138,34 @@ fn draw(
             let scale = view.y / ORIGINAL_LINES;
             let disc = Disc::in_window(panel.0, view.x, view.y);
             let (t, flat_px) = (g.flatness(), g.flat_px_per_cell());
-            let project = |m: &Mark| screen_of(&disc, Vec2::new(m.at.0, m.at.1), rig.focus, t, flat_px);
+            let project =
+                |m: &Mark| screen_of(&disc, Vec2::new(m.at.0, m.at.1), rig.focus, t, flat_px);
             let mut placed = Vec::new();
             for m in marks(map, PLAYER, map.now.to_wire()) {
                 let Some(screen) = project(&m) else { continue };
-                let pic = picture(m.kind, |i| icons.original() && icons.sprite(i, &mut images).is_some());
+                let pic = picture(m.kind, |i| {
+                    icons.original() && icons.sprite(i, &mut images).is_some()
+                });
                 let (image, size) = match pool.pictures.get(&pic) {
                     Some(made) => made.clone(),
                     None => {
                         let new = match pic {
-                            Picture::Person(shape, owner, t) => made(shapes::person(shape, rgb(owner), t), &mut images),
-                            Picture::Sprite(i) => icons.sprite(i, &mut images).expect("checked loaded"),
-                            Picture::StandIn(kind, owner) => made(shapes::stand_in(kind, rgb(owner)), &mut images),
-                            Picture::Hut(owner, places, inside) => made(shapes::hut(places, inside, rgb(owner)), &mut images),
+                            Picture::Person(shape, owner, t) => {
+                                made(shapes::person(shape, rgb(owner), t), &mut images)
+                            }
+                            Picture::Sprite(i) => {
+                                icons.sprite(i, &mut images).expect("checked loaded")
+                            }
+                            Picture::StandIn(kind, owner) => {
+                                made(shapes::stand_in(kind, rgb(owner)), &mut images)
+                            }
+                            Picture::Hut(owner, places, inside) => {
+                                made(shapes::hut(places, inside, rgb(owner)), &mut images)
+                            }
                             Picture::Tree => made(shapes::tree(), &mut images),
-                            Picture::Pillar(t) => made(shapes::pillar(tribe_rgb(t as u8)), &mut images),
+                            Picture::Pillar(t) => {
+                                made(shapes::pillar(tribe_rgb(t as u8)), &mut images)
+                            }
                             Picture::Swords => made(shapes::swords(), &mut images),
                         };
                         pool.pictures.insert(pic, new.clone());
@@ -132,12 +177,25 @@ fn draw(
             }
             while pool.nodes.len() < placed.len() {
                 let e = commands
-                    .spawn((MarkNode, Node { position_type: PositionType::Absolute, ..default() }, ImageNode::default(), Visibility::Hidden, GlobalZIndex(Z_BASE), Pickable::IGNORE, UiTargetCamera(*overlay)))
+                    .spawn((
+                        MarkNode,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            ..default()
+                        },
+                        ImageNode::default(),
+                        Visibility::Hidden,
+                        GlobalZIndex(Z_BASE),
+                        Pickable::IGNORE,
+                        UiTargetCamera(*overlay),
+                    ))
                     .id();
                 pool.nodes.push(e);
             }
             for (&e, (corner, size, image, layer)) in pool.nodes.iter().zip(placed.iter()) {
-                let Ok((mut node, mut img, mut vis, mut z)) = nodes.get_mut(e) else { continue };
+                let Ok((mut node, mut img, mut vis, mut z)) = nodes.get_mut(e) else {
+                    continue;
+                };
                 node.left = px(corner.x);
                 node.top = px(corner.y);
                 node.width = px(size.x);
@@ -152,7 +210,12 @@ fn draw(
         }
         _ => 0,
     };
-    for &e in pool.nodes.iter().skip(shown).take(pool.shown.saturating_sub(shown)) {
+    for &e in pool
+        .nodes
+        .iter()
+        .skip(shown)
+        .take(pool.shown.saturating_sub(shown))
+    {
         if let Ok((_, _, mut vis, _)) = nodes.get_mut(e) {
             vis.set_if_neq(Visibility::Hidden);
         }
@@ -166,7 +229,8 @@ fn rim_scale(on_sphere: f32, t: f32) -> f32 {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<MarkPool>().add_systems(PostUpdate, draw.before(bevy::ui::UiSystems::Prepare));
+    app.init_resource::<MarkPool>()
+        .add_systems(PostUpdate, draw.before(bevy::ui::UiSystems::Prepare));
 }
 
 #[cfg(test)]
@@ -176,8 +240,14 @@ mod tests {
     #[test]
     fn a_fight_stands_on_its_point_the_rest_is_centred() {
         let size = Vec2::new(10.0, 20.0);
-        assert_eq!(place(MarkKind::Fight, Vec2::new(50.0, 50.0), size), Vec2::new(45.0, 30.0));
-        assert_eq!(place(MarkKind::Tree, Vec2::new(50.0, 50.0), size), Vec2::new(45.0, 40.0));
+        assert_eq!(
+            place(MarkKind::Fight, Vec2::new(50.0, 50.0), size),
+            Vec2::new(45.0, 30.0)
+        );
+        assert_eq!(
+            place(MarkKind::Tree, Vec2::new(50.0, 50.0), size),
+            Vec2::new(45.0, 40.0)
+        );
     }
 
     #[test]
@@ -189,11 +259,26 @@ mod tests {
 
     #[test]
     fn icons_fall_back_to_ours_without_the_sprites() {
-        let icon = MarkKind::Icon { sprite: 121, owner: Owner::Tribe(TribeId::Red), stand_in: StandIn::Building(Look::Vault) };
+        let icon = MarkKind::Icon {
+            sprite: 121,
+            owner: Owner::Tribe(TribeId::Red),
+            stand_in: StandIn::Building(Look::Vault),
+        };
         assert_eq!(picture(icon, |_| true), Picture::Sprite(121));
-        assert_eq!(picture(icon, |_| false), Picture::StandIn(StandIn::Building(Look::Vault), Owner::Tribe(TribeId::Red)));
+        assert_eq!(
+            picture(icon, |_| false),
+            Picture::StandIn(StandIn::Building(Look::Vault), Owner::Tribe(TribeId::Red))
+        );
         assert_eq!(picture(MarkKind::Fight, |_| false), Picture::Swords);
-        let hut = MarkKind::Hut { owner: Owner::Tribe(TribeId::Blue), places: 4, inside: 2 };
-        assert_eq!(picture(hut, |_| true), Picture::Hut(Owner::Tribe(TribeId::Blue), 4, 2), "drawn in both modes");
+        let hut = MarkKind::Hut {
+            owner: Owner::Tribe(TribeId::Blue),
+            places: 4,
+            inside: 2,
+        };
+        assert_eq!(
+            picture(hut, |_| true),
+            Picture::Hut(Owner::Tribe(TribeId::Blue), 4, 2),
+            "drawn in both modes"
+        );
     }
 }

@@ -29,15 +29,23 @@ impl Constants {
         } else if looks_like_plain_text(data) {
             std::str::from_utf8(data)
         } else {
-            return Err(LevelError::BadFormat("neither the encoded marker nor plain text".into()));
+            return Err(LevelError::BadFormat(
+                "neither the encoded marker nor plain text".into(),
+            ));
         };
         let text = text.map_err(|e| LevelError::BadFormat(format!("not valid text: {e}")))?;
         let mut values = HashMap::new();
         for line in text.lines() {
             let line = line.split('#').next().unwrap_or("").trim();
-            let Some((name, value)) = line.split_once('=') else { continue };
-            let Some(name) = name.trim().strip_prefix(PREFIX) else { continue };
-            let Ok(value) = value.trim().parse() else { continue };
+            let Some((name, value)) = line.split_once('=') else {
+                continue;
+            };
+            let Some(name) = name.trim().strip_prefix(PREFIX) else {
+                continue;
+            };
+            let Ok(value) = value.trim().parse() else {
+                continue;
+            };
             values.insert(name.to_string(), value);
         }
         Ok(Constants(values))
@@ -54,13 +62,19 @@ impl Constants {
 }
 
 fn decode(data: &[u8]) -> Vec<u8> {
-    data.iter().enumerate().map(|(i, &b)| b ^ !(1u8 << ((i + 5) % 8))).collect()
+    data.iter()
+        .enumerate()
+        .map(|(i, &b)| b ^ !(1u8 << ((i + 5) % 8)))
+        .collect()
 }
 
 /// Whether `data` already looks like the format's own plain-text form: nothing but printable ASCII, tab or
 /// CR/LF (`constants.md`: "no byte outside printable ASCII, tab and CR/LF").
 fn looks_like_plain_text(data: &[u8]) -> bool {
-    !data.is_empty() && data.iter().all(|&b| b == b'\t' || b == b'\r' || b == b'\n' || (0x20..=0x7e).contains(&b))
+    !data.is_empty()
+        && data
+            .iter()
+            .all(|&b| b == b'\t' || b == b'\r' || b == b'\n' || (0x20..=0x7e).contains(&b))
 }
 
 #[cfg(test)]
@@ -77,7 +91,9 @@ mod tests {
 
     #[test]
     fn decodes_the_xor_obfuscated_form() {
-        let data = encode("P3CONST_SPELL_BLAST\t=\t10000\t# Blast's cast cost\r\nP3CONST_SPELL_BOLT = 80000");
+        let data = encode(
+            "P3CONST_SPELL_BLAST\t=\t10000\t# Blast's cast cost\r\nP3CONST_SPELL_BOLT = 80000",
+        );
         let c = Constants::parse(&data).unwrap();
         assert_eq!(c.get("SPELL_BLAST"), Some(10_000));
         assert_eq!(c.get("SPELL_BOLT"), Some(80_000));
@@ -95,19 +111,29 @@ mod tests {
     fn a_malformed_line_is_skipped_not_fatal() {
         let text = b"P3CONST_GOOD = 1\nnot a constant line at all\nP3CONST_BAD = not_a_number\nP3CONST_OK = 2\n";
         let c = Constants::parse(text).unwrap();
-        assert_eq!((c.get("GOOD"), c.get("BAD"), c.get("OK")), (Some(1), None, Some(2)));
+        assert_eq!(
+            (c.get("GOOD"), c.get("BAD"), c.get("OK")),
+            (Some(1), None, Some(2))
+        );
     }
 
     #[test]
     fn rejects_data_that_is_neither_encoded_nor_plain() {
         let garbage: Vec<u8> = (0..32).collect();
-        assert!(matches!(Constants::parse(&garbage), Err(LevelError::BadFormat(_))));
+        assert!(matches!(
+            Constants::parse(&garbage),
+            Err(LevelError::BadFormat(_))
+        ));
     }
 
     #[test]
     fn an_unprefixed_or_commented_out_line_is_ignored() {
-        let text = b"NOT_PREFIXED = 5\n# P3CONST_COMMENTED = 6\nP3CONST_REAL = 7 # a trailing comment\n";
+        let text =
+            b"NOT_PREFIXED = 5\n# P3CONST_COMMENTED = 6\nP3CONST_REAL = 7 # a trailing comment\n";
         let c = Constants::parse(text).unwrap();
-        assert_eq!((c.get("NOT_PREFIXED"), c.get("COMMENTED"), c.get("REAL")), (None, None, Some(7)));
+        assert_eq!(
+            (c.get("NOT_PREFIXED"), c.get("COMMENTED"), c.get("REAL")),
+            (None, None, Some(7))
+        );
     }
 }

@@ -33,7 +33,10 @@ pub fn outward_push(cursor: Vec2, window: Vec2, delta: Vec2) -> Vec2 {
 }
 
 pub fn on_edge(cursor: Vec2, window: Vec2) -> bool {
-    cursor.x <= EDGE_PX || cursor.y <= EDGE_PX || cursor.x >= window.x - EDGE_PX || cursor.y >= window.y - EDGE_PX
+    cursor.x <= EDGE_PX
+        || cursor.y <= EDGE_PX
+        || cursor.x >= window.x - EDGE_PX
+        || cursor.y >= window.y - EDGE_PX
 }
 
 /// Scroll velocity driven by pushes. Returns (forward, right) in -1..1.
@@ -49,7 +52,8 @@ impl EdgePush {
         let decay = if touching { HOLD_DECAY } else { RELEASE_DECAY };
         let kept = self.velocity * (-decay * dt).exp();
         // Pushing against an axis replaces a weaker or opposite velocity on that axis.
-        let pushed = (push * PUSH_GAIN + kept * push.signum().abs()).clamp(Vec2::splat(-1.0), Vec2::splat(1.0));
+        let pushed = (push * PUSH_GAIN + kept * push.signum().abs())
+            .clamp(Vec2::splat(-1.0), Vec2::splat(1.0));
         self.velocity = Vec2::new(
             if push.x != 0.0 { pushed.x } else { kept.x },
             if push.y != 0.0 { pushed.y } else { kept.y },
@@ -69,15 +73,31 @@ mod tests {
 
     #[test]
     fn no_push_away_from_the_border() {
-        assert_eq!(outward_push(Vec2::new(400.0, 300.0), WIN, Vec2::new(50.0, 50.0)), Vec2::ZERO);
-        assert_eq!(outward_push(Vec2::new(0.0, 300.0), WIN, Vec2::new(30.0, 0.0)), Vec2::ZERO, "moving back inside");
+        assert_eq!(
+            outward_push(Vec2::new(400.0, 300.0), WIN, Vec2::new(50.0, 50.0)),
+            Vec2::ZERO
+        );
+        assert_eq!(
+            outward_push(Vec2::new(0.0, 300.0), WIN, Vec2::new(30.0, 0.0)),
+            Vec2::ZERO,
+            "moving back inside"
+        );
     }
 
     #[test]
     fn push_directions() {
-        assert_eq!(outward_push(Vec2::new(0.0, 300.0), WIN, Vec2::new(-10.0, 0.0)), Vec2::new(0.0, -10.0));
-        assert_eq!(outward_push(Vec2::new(400.0, 0.0), WIN, Vec2::new(0.0, -5.0)), Vec2::new(5.0, 0.0));
-        assert_eq!(outward_push(Vec2::new(799.0, 599.0), WIN, Vec2::new(4.0, 6.0)), Vec2::new(-6.0, 4.0));
+        assert_eq!(
+            outward_push(Vec2::new(0.0, 300.0), WIN, Vec2::new(-10.0, 0.0)),
+            Vec2::new(0.0, -10.0)
+        );
+        assert_eq!(
+            outward_push(Vec2::new(400.0, 0.0), WIN, Vec2::new(0.0, -5.0)),
+            Vec2::new(5.0, 0.0)
+        );
+        assert_eq!(
+            outward_push(Vec2::new(799.0, 599.0), WIN, Vec2::new(4.0, 6.0)),
+            Vec2::new(-6.0, 4.0)
+        );
     }
 
     #[test]

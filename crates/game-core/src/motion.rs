@@ -31,11 +31,17 @@ pub struct Motion {
 }
 
 impl Motion {
-    pub const STILL: Motion = Motion { velocity: Velocity::ZERO, height: None };
+    pub const STILL: Motion = Motion {
+        velocity: Velocity::ZERO,
+        height: None,
+    };
 
     /// Off the ground at `height`, moving at `velocity`.
     pub fn flying(velocity: Velocity, height: i32) -> Self {
-        Motion { velocity, height: Some(height) }
+        Motion {
+            velocity,
+            height: Some(height),
+        }
     }
 
     pub fn airborne(self) -> bool {
@@ -63,6 +69,12 @@ mod tests {
         assert!(Motion::default().is_still());
         let up = Motion::flying(Velocity::ZERO, 300);
         assert!(!up.is_still() && up.airborne());
-        assert!(!Motion { velocity: Velocity::new(2, 0, 0), height: None }.is_still());
+        assert!(
+            !Motion {
+                velocity: Velocity::new(2, 0, 0),
+                height: None
+            }
+            .is_still()
+        );
     }
 }

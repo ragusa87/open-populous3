@@ -6,8 +6,8 @@
 use crate::building::{BuildingKind, Reward};
 use crate::spell_book::SpellKind;
 use crate::time::Ticks;
-use pop3_format::level::{Thing, ThingData, KIND_BUILDING, KIND_SPELL};
 use pop3_format::Level;
+use pop3_format::level::{KIND_BUILDING, KIND_SPELL, Thing, ThingData};
 
 /// Trigger type of a vault's prayer.
 const TRIGGER_LIBRARY: u8 = 4;
@@ -25,9 +25,13 @@ pub const FULL: u16 = 1000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum VaultPhase {
     /// The gauge, in `PrayTime` units (`gauge::unit(1)`: one shaman is all it needs): full at `pray_time`.
-    Praying { progress: u32 },
+    Praying {
+        progress: u32,
+    },
     /// Ticks since the reward was granted.
-    Granted { ticks: u16 },
+    Granted {
+        ticks: u16,
+    },
     Spent,
 }
 
@@ -42,19 +46,35 @@ pub struct Vault {
 
 impl Vault {
     pub fn new(reward: Option<Reward>, pray_time: u16) -> Self {
-        Vault { reward, pray_time: pray_time.max(1), phase: VaultPhase::Praying { progress: 0 } }
+        Vault {
+            reward,
+            pray_time: pray_time.max(1),
+            phase: VaultPhase::Praying { progress: 0 },
+        }
     }
 
     /// The vault of `thing`, from the library trigger standing on its cell (the building record has
     /// no link of its own, docs/specs/level-format.md "Vault of knowledge").
     pub fn from_level(level: &Level, thing: &Thing) -> Self {
-        let library = crate::totem::triggers_on_cell(level, thing).into_iter().find(|t| t.trigger_type == TRIGGER_LIBRARY);
-        let Some(trigger) = library else { return Vault::new(None, DEFAULT_PRAY_TIME) };
-        let reward = trigger.targets.iter().filter_map(|&slot| level.slot(slot)).find_map(|target| match target.data() {
-            ThingData::Discovery(d) if d.kind == KIND_SPELL => SpellKind::from_model(d.model).map(Reward::Spell),
-            ThingData::Discovery(d) if d.kind == KIND_BUILDING => Some(Reward::Building(BuildingKind::from_model(d.model))),
-            _ => None,
-        });
+        let library = crate::totem::triggers_on_cell(level, thing)
+            .into_iter()
+            .find(|t| t.trigger_type == TRIGGER_LIBRARY);
+        let Some(trigger) = library else {
+            return Vault::new(None, DEFAULT_PRAY_TIME);
+        };
+        let reward = trigger
+            .targets
+            .iter()
+            .filter_map(|&slot| level.slot(slot))
+            .find_map(|target| match target.data() {
+                ThingData::Discovery(d) if d.kind == KIND_SPELL => {
+                    SpellKind::from_model(d.model).map(Reward::Spell)
+                }
+                ThingData::Discovery(d) if d.kind == KIND_BUILDING => {
+                    Some(Reward::Building(BuildingKind::from_model(d.model)))
+                }
+                _ => None,
+            });
         Vault::new(reward, trigger.pray_time.max(0) as u16)
     }
 
@@ -75,7 +95,9 @@ impl Vault {
     /// The gauge in thousandths of full (0 once granted).
     pub fn progress_permille(&self) -> u16 {
         match self.phase {
-            VaultPhase::Praying { progress } => (progress.min(self.full()) as u64 * FULL as u64 / self.full() as u64) as u16,
+            VaultPhase::Praying { progress } => {
+                (progress.min(self.full()) as u64 * FULL as u64 / self.full() as u64) as u16
+            }
             _ => 0,
         }
     }
@@ -86,9 +108,15 @@ impl Vault {
     /// whatever happens to her regardless.
     pub fn tick(&mut self, holding: u16, update: bool) {
         self.phase = match self.phase {
-            VaultPhase::Praying { progress } if update => VaultPhase::Praying { progress: crate::gauge::step(progress, holding, 1, self.full()) },
+            VaultPhase::Praying { progress } if update => VaultPhase::Praying {
+                progress: crate::gauge::step(progress, holding, 1, self.full()),
+            },
             VaultPhase::Praying { progress } => VaultPhase::Praying { progress },
-            VaultPhase::Granted { ticks } if ticks as u32 + 1 >= (OPEN_TICKS + CLOSE_TICKS).get() => VaultPhase::Spent,
+            VaultPhase::Granted { ticks }
+                if ticks as u32 + 1 >= (OPEN_TICKS + CLOSE_TICKS).get() =>
+            {
+                VaultPhase::Spent
+            }
             VaultPhase::Granted { ticks } => VaultPhase::Granted { ticks: ticks + 1 },
             VaultPhase::Spent => VaultPhase::Spent,
         };
@@ -96,7 +124,10 @@ impl Vault {
 
     /// The gauge is full: the door is open, the shaman may go in.
     pub fn is_full(&self) -> bool {
-        self.phase == VaultPhase::Praying { progress: self.full() }
+        self.phase
+            == VaultPhase::Praying {
+                progress: self.full(),
+            }
     }
 
     /// Nobody may go in any more.
@@ -116,7 +147,9 @@ impl Vault {
                 ((into as u64 * FULL as u64 / band as u64) as u16, FULL)
             }
             VaultPhase::Granted { ticks } => {
-                let closing = (ticks as u32).saturating_sub(OPEN_TICKS.get()).min(CLOSE_TICKS.get());
+                let closing = (ticks as u32)
+                    .saturating_sub(OPEN_TICKS.get())
+                    .min(CLOSE_TICKS.get());
                 let open = FULL - (closing * FULL as u32 / CLOSE_TICKS.get()) as u16;
                 (open, open)
             }
@@ -130,16 +163,27 @@ mod tests {
     use super::*;
 
     fn praying(units: u32) -> Vault {
-        Vault { phase: VaultPhase::Praying { progress: units }, ..Vault::new(None, 100) }
+        Vault {
+            phase: VaultPhase::Praying { progress: units },
+            ..Vault::new(None, 100)
+        }
     }
 
     #[test]
     fn the_door_follows_the_last_tenth_of_the_gauge_the_top_stays_open() {
-        assert_eq!(praying(0).door_and_top(), (0, FULL), "fresh: door closed, top open");
+        assert_eq!(
+            praying(0).door_and_top(),
+            (0, FULL),
+            "fresh: door closed, top open"
+        );
         assert_eq!(praying(90).door_and_top(), (0, FULL));
         assert_eq!(praying(95).door_and_top(), (500, FULL));
         assert_eq!(praying(100).door_and_top(), (FULL, FULL), "full: open");
-        assert_eq!(praying(95).door_and_top(), (500, FULL), "draining closes it again");
+        assert_eq!(
+            praying(95).door_and_top(),
+            (500, FULL),
+            "draining closes it again"
+        );
     }
 
     #[test]
@@ -172,7 +216,11 @@ mod tests {
         v.tick(1, true);
         assert_eq!(v.phase, VaultPhase::Praying { progress: 100 }, "no further");
         v.tick(0, true);
-        assert_eq!((v.phase, v.is_full()), (VaultPhase::Praying { progress: 99 }, false), "nobody: it drains linearly");
+        assert_eq!(
+            (v.phase, v.is_full()),
+            (VaultPhase::Praying { progress: 99 }, false),
+            "nobody: it drains linearly"
+        );
         let mut empty = praying(0);
         empty.tick(0, true);
         assert_eq!(empty.phase, VaultPhase::Praying { progress: 0 });
@@ -180,7 +228,10 @@ mod tests {
 
     #[test]
     fn a_tiny_gauge_still_opens_its_door() {
-        let v = Vault { phase: VaultPhase::Praying { progress: 5 }, ..Vault::new(None, 5) };
+        let v = Vault {
+            phase: VaultPhase::Praying { progress: 5 },
+            ..Vault::new(None, 5)
+        };
         assert_eq!(v.door_and_top(), (FULL, FULL));
         assert_eq!(Vault::new(None, 0).pray_time, 1);
     }

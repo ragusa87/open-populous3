@@ -55,7 +55,8 @@ fn strength_at(shake: GroundShake, centre: (i32, i32), at: Vec2) -> f32 {
 fn jitter(key: (i32, i32), elapsed_secs: f32) -> f32 {
     let k = (key.0 as u32).wrapping_mul(0x27D4_EB2F) ^ (key.1 as u32).wrapping_mul(0x9E37_79B9);
     let phase = seed(k) * TAU;
-    0.6 * (elapsed_secs * FREQ * TAU + phase).sin() + 0.4 * (elapsed_secs * FREQ * TAU * 2.13 + phase * 1.7 + 1.3).sin()
+    0.6 * (elapsed_secs * FREQ * TAU + phase).sin()
+        + 0.4 * (elapsed_secs * FREQ * TAU * 2.13 + phase * 1.7 + 1.3).sin()
 }
 
 /// The camera's own combined kick (render units, in its own right/up plane) and roll (radians, about its own
@@ -63,7 +64,10 @@ fn jitter(key: (i32, i32), elapsed_secs: f32) -> f32 {
 /// centre cell and elapsed seconds) — two simultaneous quakes shake harder together, not just two independent,
 /// overlapping trembles. Each shake's own two axes (and so two simultaneous shakes themselves) move out of phase
 /// (`jitter`'s own per-key phase, keyed by the effect's id and an axis index: no new jitter shape needed).
-pub(crate) fn shake_offset(active: &[(u32, GroundShake, (i32, i32), f32)], at: Vec2) -> (Vec2, f32) {
+pub(crate) fn shake_offset(
+    active: &[(u32, GroundShake, (i32, i32), f32)],
+    at: Vec2,
+) -> (Vec2, f32) {
     let mut kick = Vec2::ZERO;
     let mut roll = 0.0;
     for &(id, shake, centre, elapsed) in active {
@@ -71,7 +75,10 @@ pub(crate) fn shake_offset(active: &[(u32, GroundShake, (i32, i32), f32)], at: V
         if strength <= 0.0 {
             continue;
         }
-        let (jx, jy) = (jitter((id as i32, 0), elapsed), jitter((id as i32, 1), elapsed));
+        let (jx, jy) = (
+            jitter((id as i32, 0), elapsed),
+            jitter((id as i32, 1), elapsed),
+        );
         kick += Vec2::new(jx, jy) * strength;
         roll += jx * strength;
     }
@@ -92,7 +99,11 @@ fn active_shakes(map: &game_core::map::GameMap) -> Vec<(u32, GroundShake, (i32, 
 
 /// Shakes the camera itself: summed over every currently active `GroundShake` effect, on top of whatever
 /// `camera::apply_rig` just settled the `Transform` on (see the module doc for why it must run strictly after).
-pub(crate) fn camera_shake(map: Res<CurrentMap>, rig: Res<CameraRig>, mut cam: Query<&mut Transform, With<GameCamera>>) {
+pub(crate) fn camera_shake(
+    map: Res<CurrentMap>,
+    rig: Res<CameraRig>,
+    mut cam: Query<&mut Transform, With<GameCamera>>,
+) {
     let active = active_shakes(&map.0);
     if active.is_empty() {
         return;
@@ -109,7 +120,10 @@ pub(crate) fn camera_shake(map: Res<CurrentMap>, rig: Res<CameraRig>, mut cam: Q
 mod tests {
     use super::*;
 
-    const SHAKE: GroundShake = GroundShake { radius_cells: 8.0, intensity: 1.0 };
+    const SHAKE: GroundShake = GroundShake {
+        radius_cells: 8.0,
+        intensity: 1.0,
+    };
 
     #[test]
     fn strength_is_full_at_the_centre_and_gone_at_the_radius() {
@@ -121,7 +135,10 @@ mod tests {
 
     #[test]
     fn strength_scales_with_intensity() {
-        let half = GroundShake { radius_cells: 8.0, intensity: 0.5 };
+        let half = GroundShake {
+            radius_cells: 8.0,
+            intensity: 0.5,
+        };
         assert_eq!(strength_at(half, (0, 0), Vec2::ZERO), 0.5);
     }
 
@@ -131,8 +148,16 @@ mod tests {
             let j = jitter((5, 0), t);
             assert!((-1.0..=1.0).contains(&j), "out of range: {j}");
         }
-        assert_ne!(jitter((5, 0), 1.0), jitter((5, 1), 1.0), "an effect's two axes don't move in lockstep");
-        assert_ne!(jitter((5, 0), 1.0), jitter((6, 0), 1.0), "two different shakes don't move in lockstep");
+        assert_ne!(
+            jitter((5, 0), 1.0),
+            jitter((5, 1), 1.0),
+            "an effect's two axes don't move in lockstep"
+        );
+        assert_ne!(
+            jitter((5, 0), 1.0),
+            jitter((6, 0), 1.0),
+            "two different shakes don't move in lockstep"
+        );
     }
 
     #[test]
@@ -152,12 +177,18 @@ mod tests {
         let two = [(1, SHAKE, (0, 0), 1.0), (2, SHAKE, (0, 0), 1.0)];
         let (kick_one, _) = shake_offset(&one, Vec2::ZERO);
         let (kick_two, _) = shake_offset(&two, Vec2::ZERO);
-        assert!(kick_two.length() > kick_one.length(), "two quakes together shake harder: {kick_one} vs {kick_two}");
+        assert!(
+            kick_two.length() > kick_one.length(),
+            "two quakes together shake harder: {kick_one} vs {kick_two}"
+        );
     }
 
     #[test]
     fn shake_offset_is_deterministic() {
         let active = [(1, SHAKE, (0, 0), 0.7)];
-        assert_eq!(shake_offset(&active, Vec2::new(1.0, 2.0)), shake_offset(&active, Vec2::new(1.0, 2.0)));
+        assert_eq!(
+            shake_offset(&active, Vec2::new(1.0, 2.0)),
+            shake_offset(&active, Vec2::new(1.0, 2.0))
+        );
     }
 }

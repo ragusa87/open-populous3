@@ -4,9 +4,9 @@
 
 use crate::audio::{CueInfo, Family, MusicTrack, SoundClip, SoundCue, SoundLibrary};
 use crate::audio_ids::{self, SoundIdRecord};
-use game_core::spell_book::SpellKind;
 use bevy::audio::AudioSource;
 use bevy::log::{info, warn};
+use game_core::spell_book::SpellKind;
 use pop3_format::sound::{MusicBank, SoundBank};
 use std::collections::HashMap;
 use std::path::Path;
@@ -21,17 +21,107 @@ const FIGHT_FILE: &str = "POPfightnew.SDT";
 pub fn cues() -> Vec<SoundCue> {
     use SoundCue::*;
     let mut cues = vec![
-        Click, CameraJump, PlanPlaced, PlanRefused, PlanTurned, FlybyStart, FlybyCancel, MessageNew, MessageBounce, DiscoverySpell, DiscoveryBuildingPop, DiscoveryBuildingPath, DiscoveryBuildingCircle, DiscoveryBuildingEnd, ShamanSelect, FollowerOk, ShamanYes, Death, ShamanDie, EnemyShamanDie, GhostDie, Drown, IntoAir, IntoWind,
-        ShamanScream, EnemyShamanScream, Land, ShamanLand, OnFire, Converted, Sermon, EnemySermon, Punch, PunchTrade, SwordClash, SwordFlash, HitGrunt, Invisible, InvisibleOff, Mutter, Chop, ChopPickUp, Hammer, Stomp, Eat,
-        WildEat, Drink, WildDrink, BuildingDone, Whoosh, BlastImpact, Thunder, Splash, Wind, Swarm, Swamp, ErodeRumble, QuakeRumble, QuakeCrack,
-        VolcanoRumble, VolcanoRise, Lava, GroundFire, FireCatches, BuildingFire, WoodCrack, BranchSnap, BridgeCast, BridgeCast2, HypnotismCast,
-        GhostArmyCast, ConvertCast, FlattenCast, AngelCast, AngelFall, AngelLand, Throw, BoatRide, BalloonRide, BoatExplode, BalloonPop, StoneRise,
-        StoneHeadNod, BattleCrowd, ShieldHum, LowHealth,
+        Click,
+        CameraJump,
+        PlanPlaced,
+        PlanRefused,
+        PlanTurned,
+        FlybyStart,
+        FlybyCancel,
+        MessageNew,
+        MessageBounce,
+        DiscoverySpell,
+        DiscoveryBuildingPop,
+        DiscoveryBuildingPath,
+        DiscoveryBuildingCircle,
+        DiscoveryBuildingEnd,
+        ShamanSelect,
+        FollowerOk,
+        ShamanYes,
+        Death,
+        ShamanDie,
+        EnemyShamanDie,
+        GhostDie,
+        Drown,
+        IntoAir,
+        IntoWind,
+        ShamanScream,
+        EnemyShamanScream,
+        Land,
+        ShamanLand,
+        OnFire,
+        Converted,
+        Sermon,
+        EnemySermon,
+        Punch,
+        PunchTrade,
+        SwordClash,
+        SwordFlash,
+        HitGrunt,
+        Invisible,
+        InvisibleOff,
+        Mutter,
+        Chop,
+        ChopPickUp,
+        Hammer,
+        Stomp,
+        Eat,
+        WildEat,
+        Drink,
+        WildDrink,
+        BuildingDone,
+        Whoosh,
+        BlastImpact,
+        Thunder,
+        Splash,
+        Wind,
+        Swarm,
+        Swamp,
+        ErodeRumble,
+        QuakeRumble,
+        QuakeCrack,
+        VolcanoRumble,
+        VolcanoRise,
+        Lava,
+        GroundFire,
+        FireCatches,
+        BuildingFire,
+        WoodCrack,
+        BranchSnap,
+        BridgeCast,
+        BridgeCast2,
+        HypnotismCast,
+        GhostArmyCast,
+        ConvertCast,
+        FlattenCast,
+        AngelCast,
+        AngelFall,
+        AngelLand,
+        Throw,
+        BoatRide,
+        BalloonRide,
+        BoatExplode,
+        BalloonPop,
+        StoneRise,
+        StoneHeadNod,
+        BattleCrowd,
+        ShieldHum,
+        LowHealth,
     ];
     for n in 1..=4 {
-        cues.extend([FollowerBow(n), SpyBow(n), PreacherBow(n), SpyOk(n), PreacherOk(n)]);
+        cues.extend([
+            FollowerBow(n),
+            SpyBow(n),
+            PreacherBow(n),
+            SpyOk(n),
+            PreacherOk(n),
+        ]);
     }
-    cues.extend(SpellKind::ALL.iter().flat_map(|&s| [CastShout(s), EnemyCastShout(s)]));
+    cues.extend(
+        SpellKind::ALL
+            .iter()
+            .flat_map(|&s| [CastShout(s), EnemyCastShout(s)]),
+    );
     cues.extend(crate::audio_ambience::Layer::ALL.map(Bed));
     cues.extend(crate::audio_ambience::Wilds::ALL.map(Wildlife));
     cues.push(Gulls);
@@ -41,15 +131,30 @@ pub fn cues() -> Vec<SoundCue> {
 /// A cue's settings from its id's record; the info-window click plays while paused (sound.md "Sound id table":
 /// a flag of the play call, not of the record).
 pub fn cue_info(cue: SoundCue, record: &SoundIdRecord) -> CueInfo {
-    CueInfo { volume: record.volume, priority: record.priority, while_paused: cue == SoundCue::Click }
+    CueInfo {
+        volume: record.volume,
+        priority: record.priority,
+        while_paused: cue == SoundCue::Click,
+    }
 }
 
 /// The clips of an id's entry range, as WAV, numbered from 1 in range order; empty entries left out.
-pub fn id_clips(record: &SoundIdRecord, bank: &SoundBank, data: &[u8], file: &str) -> Vec<SoundClip> {
+pub fn id_clips(
+    record: &SoundIdRecord,
+    bank: &SoundBank,
+    data: &[u8],
+    file: &str,
+) -> Vec<SoundClip> {
     (record.first..=record.last)
         .filter_map(|i| bank.entries.get(i as usize).map(|e| (i, e)))
         .filter(|(_, e)| !e.is_placeholder() && !e.is_compressed())
-        .map(|(i, e)| clip((i - record.first + 1) as u8, e.wav(data), format!("{file}#{i} {} id=0x{:02X}", e.name, record.id)))
+        .map(|(i, e)| {
+            clip(
+                (i - record.first + 1) as u8,
+                e.wav(data),
+                format!("{file}#{i} {} id=0x{:02X}", e.name, record.id),
+            )
+        })
         .collect()
 }
 
@@ -68,10 +173,23 @@ fn families(bank: &SoundBank, data: &[u8], file: &str, fight: bool) -> HashMap<S
     let mut by_id: HashMap<u8, Vec<SoundClip>> = HashMap::new();
     let mut sounds = HashMap::new();
     for cue in cues() {
-        let Some(record) = audio_ids::record(cue.id()).filter(|r| audio_ids::is_fight(r.id) == fight) else { continue };
-        let clips = by_id.entry(record.id).or_insert_with(|| id_clips(record, bank, data, file)).clone();
+        let Some(record) =
+            audio_ids::record(cue.id()).filter(|r| audio_ids::is_fight(r.id) == fight)
+        else {
+            continue;
+        };
+        let clips = by_id
+            .entry(record.id)
+            .or_insert_with(|| id_clips(record, bank, data, file))
+            .clone();
         if !clips.is_empty() {
-            sounds.insert(cue, Family { info: cue_info(cue, record), clips });
+            sounds.insert(
+                cue,
+                Family {
+                    info: cue_info(cue, record),
+                    clips,
+                },
+            );
         }
     }
     sounds
@@ -79,24 +197,42 @@ fn families(bank: &SoundBank, data: &[u8], file: &str, fight: bool) -> HashMap<S
 const DRUM_BANKS: u8 = 10;
 
 fn clip(variant: u8, bytes: Vec<u8>, reference: String) -> SoundClip {
-    SoundClip { variant, source: AudioSource { bytes: Arc::from(bytes) }, reference }
+    SoundClip {
+        variant,
+        source: AudioSource {
+            bytes: Arc::from(bytes),
+        },
+        reference,
+    }
 }
 
 /// Track 1 behind the menus, tracks 2-5 in a game (sound.md "Music and drums"): each its raw Layer II stream.
 pub fn music_clips(bank: &MusicBank, data: &[u8]) -> HashMap<MusicTrack, Vec<SoundClip>> {
     let mut music: HashMap<MusicTrack, Vec<SoundClip>> = HashMap::new();
     for (i, entry) in bank.entries.iter().enumerate() {
-        let track = if i == 0 { MusicTrack::Menu } else { MusicTrack::Game };
+        let track = if i == 0 {
+            MusicTrack::Menu
+        } else {
+            MusicTrack::Game
+        };
         let clips = music.entry(track).or_default();
         let variant = clips.len() as u8 + 1;
-        clips.push(clip(variant, entry.mpeg_data(data).to_vec(), format!("{MUSIC_FILE}#{i} {}", entry.name)));
+        clips.push(clip(
+            variant,
+            entry.mpeg_data(data).to_vec(),
+            format!("{MUSIC_FILE}#{i} {}", entry.name),
+        ));
     }
     music
 }
 
 /// A drum bank's loops by entry, entry 0 (the calm loop) included (sound.md "Flags").
 pub fn drum_clips(bank: &SoundBank, data: &[u8], file: &str) -> Vec<SoundClip> {
-    bank.entries.iter().enumerate().map(|(i, e)| clip(i as u8, e.wav(data), format!("{file}#{i} {}", e.name))).collect()
+    bank.entries
+        .iter()
+        .enumerate()
+        .map(|(i, e)| clip(i as u8, e.wav(data), format!("{file}#{i} {}", e.name)))
+        .collect()
 }
 
 fn drum_file(n: u8) -> String {
@@ -125,7 +261,14 @@ pub fn load_original(sound_dir: &Path) -> SoundLibrary {
             Err(e) => warn!("drums {file} not loaded: {e}"),
         }
     }
-    info!("sound: {} music tracks, {} drum banks, {} of {} cues from {}", library.music.values().map(Vec::len).sum::<usize>(), library.drums.len(), library.sounds.len(), cues().len(), sound_dir.display());
+    info!(
+        "sound: {} music tracks, {} drum banks, {} of {} cues from {}",
+        library.music.values().map(Vec::len).sum::<usize>(),
+        library.drums.len(),
+        library.sounds.len(),
+        cues().len(),
+        sound_dir.display()
+    );
     library
 }
 
@@ -163,22 +306,36 @@ mod tests {
 
     #[test]
     fn the_first_track_is_the_menu_one_the_others_the_game_variants() {
-        let data = container(&[(b"idea11", 0x25, vec![0xff, 0xf5, 1]), (b"idea13", 0x25, vec![0xff, 0xf5, 2]), (b"idea16", 0x25, vec![0xff, 0xf5, 3])]);
+        let data = container(&[
+            (b"idea11", 0x25, vec![0xff, 0xf5, 1]),
+            (b"idea13", 0x25, vec![0xff, 0xf5, 2]),
+            (b"idea16", 0x25, vec![0xff, 0xf5, 3]),
+        ]);
         let music = music_clips(&MusicBank::parse(&data).unwrap(), &data);
         let menu = &music[&MusicTrack::Menu];
         assert_eq!(menu.len(), 1);
         assert_eq!(&*menu[0].source.bytes, &[0xff, 0xf5, 1]);
         let game = &music[&MusicTrack::Game];
-        assert_eq!(game.iter().map(|c| c.variant).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(
+            game.iter().map(|c| c.variant).collect::<Vec<_>>(),
+            vec![1, 2]
+        );
         assert_eq!(&*game[1].source.bytes, &[0xff, 0xf5, 3]);
         assert_eq!(game[0].reference, "PopDrones22.SDT#1 idea13");
     }
 
     #[test]
     fn drum_loops_keep_their_entry_index_and_play_as_wav() {
-        let data = container(&[(b"0a", 0x83, vec![0; 8]), (b"0a", 0x03, vec![1; 8]), (b"0b", 0x03, vec![2; 8])]);
+        let data = container(&[
+            (b"0a", 0x83, vec![0; 8]),
+            (b"0a", 0x03, vec![1; 8]),
+            (b"0b", 0x03, vec![2; 8]),
+        ]);
         let drums = drum_clips(&SoundBank::parse(&data).unwrap(), &data, "PopDrum022.SDT");
-        assert_eq!(drums.iter().map(|c| c.variant).collect::<Vec<_>>(), vec![0, 1, 2]);
+        assert_eq!(
+            drums.iter().map(|c| c.variant).collect::<Vec<_>>(),
+            vec![0, 1, 2]
+        );
         assert_eq!(&drums[2].source.bytes[..4], b"RIFF");
         assert_eq!(&drums[2].source.bytes[44..], &[2; 8]);
         assert_eq!(drums[1].reference, "PopDrum022.SDT#1 0a");
@@ -186,35 +343,66 @@ mod tests {
 
     #[test]
     fn a_cue_plays_its_id_s_entry_range_with_its_settings() {
-        let mut entries: Vec<(&[u8], u8, Vec<u8>)> = (0..495).map(|_| (&b"x"[..], 0x02u8, vec![0u8; 4])).collect();
+        let mut entries: Vec<(&[u8], u8, Vec<u8>)> = (0..495)
+            .map(|_| (&b"x"[..], 0x02u8, vec![0u8; 4]))
+            .collect();
         entries[16] = (b"chop2", 0x92, vec![]);
         let data = container(&entries);
         let sounds = sfx_families(&SoundBank::parse(&data).unwrap(), &data);
         let chop = &sounds[&SoundCue::Chop];
-        assert_eq!(chop.clips.iter().map(|c| c.variant).collect::<Vec<_>>(), vec![1, 3, 4, 5], "entries 15-19, the empty one left out");
+        assert_eq!(
+            chop.clips.iter().map(|c| c.variant).collect::<Vec<_>>(),
+            vec![1, 3, 4, 5],
+            "entries 15-19, the empty one left out"
+        );
         assert_eq!(chop.clips[0].reference, "Soundd2.sdt#15 x id=0x01");
-        assert_eq!(chop.info, CueInfo { volume: 127, priority: 0x80, while_paused: false });
+        assert_eq!(
+            chop.info,
+            CueInfo {
+                volume: 127,
+                priority: 0x80,
+                while_paused: false
+            }
+        );
         assert_eq!(sounds[&SoundCue::Land].info.volume, 80);
         assert!(sounds[&SoundCue::Click].info.while_paused);
-        assert!(!sounds.contains_key(&SoundCue::CastShout(SpellKind::Teleport)), "no shout of its own");
+        assert!(
+            !sounds.contains_key(&SoundCue::CastShout(SpellKind::Teleport)),
+            "no shout of its own"
+        );
     }
 
     #[test]
     fn fight_cues_play_from_the_fight_bank_only() {
-        let entries: Vec<(&[u8], u8, Vec<u8>)> = (0..40).map(|_| (&b"f"[..], 0x02u8, vec![0u8; 4])).collect();
+        let entries: Vec<(&[u8], u8, Vec<u8>)> =
+            (0..40).map(|_| (&b"f"[..], 0x02u8, vec![0u8; 4])).collect();
         let data = container(&entries);
         let bank = SoundBank::parse(&data).unwrap();
         let fight = fight_families(&bank, &data);
         assert_eq!(fight[&SoundCue::SwordClash].clips.len(), 7, "entries 15-21");
-        assert_eq!(fight[&SoundCue::SwordClash].clips[0].reference, "POPfightnew.SDT#15 f id=0x27");
+        assert_eq!(
+            fight[&SoundCue::SwordClash].clips[0].reference,
+            "POPfightnew.SDT#15 f id=0x27"
+        );
         assert!(!fight.contains_key(&SoundCue::Chop), "not a fight id");
-        assert!(!sfx_families(&bank, &data).contains_key(&SoundCue::Punch), "never from Soundd2");
+        assert!(
+            !sfx_families(&bank, &data).contains_key(&SoundCue::Punch),
+            "never from Soundd2"
+        );
     }
 
     #[test]
     fn every_cue_but_the_shoutless_spells_has_a_record() {
-        let silent: Vec<SoundCue> = cues().into_iter().filter(|c| audio_ids::record(c.id()).is_none()).collect();
-        assert!(silent.iter().all(|c| matches!(c, SoundCue::CastShout(_) | SoundCue::EnemyCastShout(_))), "{silent:?}");
+        let silent: Vec<SoundCue> = cues()
+            .into_iter()
+            .filter(|c| audio_ids::record(c.id()).is_none())
+            .collect();
+        assert!(
+            silent
+                .iter()
+                .all(|c| matches!(c, SoundCue::CastShout(_) | SoundCue::EnemyCastShout(_))),
+            "{silent:?}"
+        );
         assert_eq!(silent.len(), 6);
     }
 
@@ -226,9 +414,15 @@ mod tests {
 
     #[test]
     fn the_installed_music_decodes() {
-        let Some(install) = pop3_format::install::find_install() else { return };
+        let Some(install) = pop3_format::install::find_install() else {
+            return;
+        };
         let dir = pop3_format::install::subdir(&install, "Sound");
-        let Ok(data) = std::fs::read(pop3_format::find_file(&dir, MUSIC_FILE).unwrap_or_else(|| dir.join(MUSIC_FILE))) else { return };
+        let Ok(data) = std::fs::read(
+            pop3_format::find_file(&dir, MUSIC_FILE).unwrap_or_else(|| dir.join(MUSIC_FILE)),
+        ) else {
+            return;
+        };
         let music = music_clips(&MusicBank::parse(&data).unwrap(), &data);
         use bevy::audio::{Decodable, Source};
         let decoder = music[&MusicTrack::Menu][0].source.decoder();

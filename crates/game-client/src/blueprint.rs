@@ -13,19 +13,21 @@
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::{ground_point, pick_ground};
-use crate::units::{world_units, PLAYER};
+use crate::ui_button::Interaction;
+use crate::units::{PLAYER, world_units};
 use crate::virtual_cursor::CursorLook;
 use crate::world::CurrentMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
 use game_core::building::{Building, BuildingKind};
 use game_core::campfire;
 use game_core::command::Command;
 use game_core::map::GameMap;
-use game_core::placement::{best_facing, blocked_at, can_place, door_blocked, shore_ok, too_steep, walls_touch};
+use game_core::placement::{
+    best_facing, blocked_at, can_place, door_blocked, shore_ok, too_steep, walls_touch,
+};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Height above the ground (render units), and grid lines per cell: the mark's grid follows the
@@ -87,8 +89,16 @@ pub fn blueprint_at(kind: BuildingKind, facing: u8, cell: Vec2) -> Building {
 /// shore like its blueprint; None where it cannot stand.
 pub fn place_command(map: &GameMap, kind: BuildingKind, facing: u8, cell: Vec2) -> Option<Command> {
     let b = blueprint_at(kind, facing, cell);
-    let b = Building { facing: best_facing(map, &b, facing), ..b };
-    can_place(map, &b, None).then_some(Command::PlaceBuilding { player: PLAYER, kind, at: (b.x, b.z), facing: b.facing })
+    let b = Building {
+        facing: best_facing(map, &b, facing),
+        ..b
+    };
+    can_place(map, &b, None).then_some(Command::PlaceBuilding {
+        player: PLAYER,
+        kind,
+        at: (b.x, b.z),
+        facing: b.facing,
+    })
 }
 
 /// A point of the building's own frame (cells) turned by `facing` into map axes, the same way
@@ -117,7 +127,11 @@ pub fn door_arrow(kind: BuildingKind) -> [Vec2; 3] {
     let (min, max) = footprint_rect(kind);
     let x = (min.x + max.x) / 2.0;
     let base = min.y - ARROW.2;
-    [Vec2::new(x - ARROW.0, base), Vec2::new(x + ARROW.0, base), Vec2::new(x, base - ARROW.1)]
+    [
+        Vec2::new(x - ARROW.0, base),
+        Vec2::new(x + ARROW.0, base),
+        Vec2::new(x, base - ARROW.1),
+    ]
 }
 
 /// The map rectangle (cells) a building's footprint covers: its turns are quarter turns, so it
@@ -134,8 +148,13 @@ pub fn world_rect(kind: BuildingKind, facing: u8, centre: Vec2) -> (Vec2, Vec2) 
 pub fn grid_lines(lo: f32, hi: f32) -> Vec<f32> {
     let first = (lo * LINES_PER_CELL).floor() as i32 + 1;
     let last = (hi * LINES_PER_CELL).ceil() as i32 - 1;
-    let inner = (first..=last).map(|k| k as f32 / LINES_PER_CELL).filter(|&v| v - lo > 1e-4 && hi - v > 1e-4);
-    std::iter::once(lo).chain(inner).chain(std::iter::once(hi)).collect()
+    let inner = (first..=last)
+        .map(|k| k as f32 / LINES_PER_CELL)
+        .filter(|&v| v - lo > 1e-4 && hi - v > 1e-4);
+    std::iter::once(lo)
+        .chain(inner)
+        .chain(std::iter::once(hi))
+        .collect()
 }
 
 /// Dev only (`BLUEPRINT=kind@x,z` screenshots): the map position used instead of the mouse.
@@ -156,7 +175,12 @@ impl Plugin for BlueprintPlugin {
         app.init_resource::<Blueprint>()
             .init_resource::<PinnedAt>()
             .add_systems(Startup, spawn_mark)
-            .add_systems(Update, blueprint_input.after(crate::units::UnitInput).in_set(crate::menu::Gameplay))
+            .add_systems(
+                Update,
+                blueprint_input
+                    .after(crate::units::UnitInput)
+                    .in_set(crate::menu::Gameplay),
+            )
             .add_systems(PostUpdate, draw_blueprint)
             .add_systems(OnExit(crate::menu::AppState::Playing), hide_mark);
     }
@@ -165,11 +189,23 @@ impl Plugin for BlueprintPlugin {
 /// The mark gets its mesh when first drawn (`put_mark`): Bevy 0.19 logs a "Use-after-free" error for
 /// a mesh without vertices.
 fn spawn_mark(mut commands: Commands, mut mats: ResMut<Assets<StandardMaterial>>) {
-    commands.spawn((BlueprintMark::default(), MeshMaterial3d(mats.add(mark_material())), NotShadowCaster, Transform::default(), Visibility::Hidden));
+    commands.spawn((
+        BlueprintMark::default(),
+        MeshMaterial3d(mats.add(mark_material())),
+        NotShadowCaster,
+        Transform::default(),
+        Visibility::Hidden,
+    ));
 }
 
 /// Draws `mark` into the mark's mesh, made the first time.
-pub(crate) fn put_mark(commands: &mut Commands, mark_entity: Entity, mesh: Option<&Mesh3d>, meshes: &mut Assets<Mesh>, mark: MarkMesh) {
+pub(crate) fn put_mark(
+    commands: &mut Commands,
+    mark_entity: Entity,
+    mesh: Option<&Mesh3d>,
+    meshes: &mut Assets<Mesh>,
+    mark: MarkMesh,
+) {
     match mesh {
         Some(mesh) => {
             if let Some(mut m) = meshes.get_mut(&mesh.0) {
@@ -177,7 +213,10 @@ pub(crate) fn put_mark(commands: &mut Commands, mark_entity: Entity, mesh: Optio
             }
         }
         None => {
-            let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
+            let mut m = Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::default(),
+            );
             set_mark(&mut m, mark);
             commands.entity(mark_entity).insert(Mesh3d(meshes.add(m)));
         }
@@ -186,7 +225,14 @@ pub(crate) fn put_mark(commands: &mut Commands, mark_entity: Entity, mesh: Optio
 
 /// `put_mark`, skipped when `mark` is the same as the last one written into `last` (docs/todo/performance.md "Mesh
 /// allocator"): the GPU buffer re-upload `put_mark` triggers is the real cost, not computing `mark`.
-pub(crate) fn put_mark_if_changed(commands: &mut Commands, mark_entity: Entity, mesh: Option<&Mesh3d>, meshes: &mut Assets<Mesh>, last: &mut Option<MarkMesh>, mark: MarkMesh) {
+pub(crate) fn put_mark_if_changed(
+    commands: &mut Commands,
+    mark_entity: Entity,
+    mesh: Option<&Mesh3d>,
+    meshes: &mut Assets<Mesh>,
+    last: &mut Option<MarkMesh>,
+    mark: MarkMesh,
+) {
     if last.as_ref() == Some(&mark) {
         return;
     }
@@ -195,9 +241,17 @@ pub(crate) fn put_mark_if_changed(commands: &mut Commands, mark_entity: Entity, 
 }
 
 /// The mouse over the map (not the panel or a button), if any.
-pub(crate) fn cursor_on_map(windows: &Query<&Window>, ui: &Query<&Interaction>, panel: f32) -> Option<Vec2> {
+pub(crate) fn cursor_on_map(
+    windows: &Query<&Window>,
+    ui: &Query<&Interaction>,
+    panel: f32,
+) -> Option<Vec2> {
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    windows.iter().next().and_then(Window::cursor_position).filter(|c| c.x > panel && !over_ui)
+    windows
+        .iter()
+        .next()
+        .and_then(Window::cursor_position)
+        .filter(|c| c.x > panel && !over_ui)
 }
 
 /// The cells a plan held over map position `at` (cells) takes, each with whether it can go there: a camp fire's
@@ -213,13 +267,22 @@ pub fn plan_cells(map: &GameMap, plan: Plan, facing: u8, at: Vec2) -> Vec<((i32,
         Plan::Building(kind) => kind,
     };
     let b = blueprint_at(kind, facing, at);
-    let b = Building { facing: best_facing(map, &b, facing), ..b };
-    let all_red = too_steep(map, &b) || !shore_ok(map, &b) || door_blocked(map, &b, None) || walls_touch(map, &b, None);
+    let b = Building {
+        facing: best_facing(map, &b, facing),
+        ..b
+    };
+    let all_red = too_steep(map, &b)
+        || !shore_ok(map, &b)
+        || door_blocked(map, &b, None)
+        || walls_touch(map, &b, None);
     let fits = |(x, z): (i32, i32)| {
         let mid = world_units(Vec2::new(x as f32 + 0.5, z as f32 + 0.5));
         !all_red && blocked_at(map, mid, None).is_none() && !crate::fog::hidden_world(map, mid)
     };
-    b.walled_cells(map.terrain.size() as i32).into_iter().map(|c| (c, fits(c))).collect()
+    b.walled_cells(map.terrain.size() as i32)
+        .into_iter()
+        .map(|c| (c, fits(c)))
+        .collect()
 }
 
 /// The map position (cells) under the mouse, if it is over the map: on the planet view, the globe's cell under it
@@ -238,10 +301,21 @@ pub(crate) fn ground_under_mouse(
     if let Some(g) = &rig.globe {
         let view = cam.logical_viewport_size().filter(|_| g.listens())?;
         let disc = crate::planet_view::projection::Disc::in_window(panel, view.x, view.y);
-        return crate::planet_view::globe_mesh::cell_under(&disc, c, rig.focus, map.0.terrain.size() as f32);
+        return crate::planet_view::globe_mesh::cell_under(
+            &disc,
+            c,
+            rig.focus,
+            map.0.terrain.size() as f32,
+        );
     }
     let ray = cam.viewport_to_world(at, c).ok()?;
-    pick_ground(&map.0.terrain, rig.focus, &params.0, ray.origin, *ray.direction)
+    pick_ground(
+        &map.0.terrain,
+        rig.focus,
+        &params.0,
+        ray.origin,
+        *ray.direction,
+    )
 }
 
 /// Whether a building plan is still held after placing one (rev/ui.md "Holding a building plan" [exe]):
@@ -274,29 +348,51 @@ fn blueprint_input(
     }
     if keys.just_pressed(crate::keymap::Shortcut::TurnPlan) {
         blueprint.turn();
-        sounds.write(crate::audio::PlaySound::flat(crate::audio::SoundCue::PlanTurned));
+        sounds.write(crate::audio::PlaySound::flat(
+            crate::audio::SoundCue::PlanTurned,
+        ));
     }
-    if (mouse.just_pressed(MouseButton::Right) && cursor_on_map(&windows, &ui, panel.0).is_some()) || codes.just_pressed(KeyCode::Escape) {
+    if (mouse.just_pressed(MouseButton::Right) && cursor_on_map(&windows, &ui, panel.0).is_some())
+        || codes.just_pressed(KeyCode::Escape)
+    {
         blueprint.put_away();
         return;
     }
-    if let (Some(Plan::Building(kind)), true) = (blueprint.plan, mouse.just_pressed(MouseButton::Left)) {
-        let Some(cell) = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0) else { return };
+    if let (Some(Plan::Building(kind)), true) =
+        (blueprint.plan, mouse.just_pressed(MouseButton::Left))
+    {
+        let Some(cell) = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0)
+        else {
+            return;
+        };
         let Some(place) = place_command(&map.0, kind, blueprint.facing, cell) else {
-            sounds.write(crate::audio::PlaySound::flat(crate::audio::SoundCue::PlanRefused));
+            sounds.write(crate::audio::PlaySound::flat(
+                crate::audio::SoundCue::PlanRefused,
+            ));
             return;
         };
         let orders = map.0.place_orders(&place, &selection.units);
         schedule.issue(place);
         orders.into_iter().for_each(|c| schedule.issue(c));
-        sounds.write(crate::audio::PlaySound::flat(crate::audio::SoundCue::PlanPlaced));
-        let modifier = codes.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::AltLeft, KeyCode::AltRight]);
+        sounds.write(crate::audio::PlaySound::flat(
+            crate::audio::SoundCue::PlanPlaced,
+        ));
+        let modifier = codes.any_pressed([
+            KeyCode::ControlLeft,
+            KeyCode::ControlRight,
+            KeyCode::AltLeft,
+            KeyCode::AltRight,
+        ]);
         if !keeps_holding(kind, modifier) {
             blueprint.put_away();
         }
     }
     if blueprint.plan == Some(Plan::Campfire) && mouse.just_pressed(MouseButton::Left) {
-        let Some(cell) = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0).map(campfire_cell) else { return };
+        let Some(cell) = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0)
+            .map(campfire_cell)
+        else {
+            return;
+        };
         if campfire::can_place(&map.0, cell) {
             let at = world_units(Vec2::new(cell.0 as f32 + 0.5, cell.1 as f32 + 0.5));
             schedule.issue(Command::PlaceCampfire { player: PLAYER, at });
@@ -330,10 +426,15 @@ fn draw_blueprint(
     mut look: ResMut<CursorLook>,
     mut commands: Commands,
 ) {
-    let Ok((mark_entity, mesh, mut vis, mut cache)) = mark.single_mut() else { return };
+    let Ok((mark_entity, mesh, mut vis, mut cache)) = mark.single_mut() else {
+        return;
+    };
     let playing = *state.get() == crate::menu::AppState::Playing;
     let under_mouse = || ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0);
-    let ground = blueprint.plan.filter(|_| playing).and_then(|plan| Some((plan, pinned.0.or_else(under_mouse)?)));
+    let ground = blueprint
+        .plan
+        .filter(|_| playing)
+        .and_then(|plan| Some((plan, pinned.0.or_else(under_mouse)?)));
     let Some((plan, cell)) = ground else {
         *vis = Visibility::Hidden;
         if matches!(*look, CursorLook::Building { .. }) {
@@ -343,38 +444,87 @@ fn draw_blueprint(
     };
     let terrain = &map.0.terrain;
     // A map position (cells) -> render position on the ground.
-    let on_ground = |at: Vec2| <[f32; 3]>::from(ground_point(terrain, rig.focus, &params.0, at) + Vec3::Y * LIFT);
+    let on_ground = |at: Vec2| {
+        <[f32; 3]>::from(ground_point(terrain, rig.focus, &params.0, at) + Vec3::Y * LIFT)
+    };
     let kind = match plan {
         Plan::Building(kind) => kind,
         Plan::Campfire => {
             let fire = campfire_cell(cell);
-            let colour = if campfire::can_place(&map.0, fire) { WHITE } else { RED };
+            let colour = if campfire::can_place(&map.0, fire) {
+                WHITE
+            } else {
+                RED
+            };
             let lo = Vec2::new(fire.0 as f32, fire.1 as f32);
             let mark = grid_mark(lo, lo + Vec2::ONE, |at| (on_ground(at), colour));
-            look.set_if_neq(CursorLook::Building { plan, valid: colour == WHITE });
-            put_mark_if_changed(&mut commands, mark_entity, mesh, &mut meshes, &mut cache.last, mark);
+            look.set_if_neq(CursorLook::Building {
+                plan,
+                valid: colour == WHITE,
+            });
+            put_mark_if_changed(
+                &mut commands,
+                mark_entity,
+                mesh,
+                &mut meshes,
+                &mut cache.last,
+                mark,
+            );
             *vis = Visibility::Inherited;
             return;
         }
     };
     let b = blueprint_at(kind, blueprint.facing, cell);
-    let b = Building { facing: best_facing(&map.0, &b, blueprint.facing), ..b };
+    let b = Building {
+        facing: best_facing(&map.0, &b, blueprint.facing),
+        ..b
+    };
     let unit = WORLD_UNITS_PER_CELL as f32;
     let (cx, cz) = b.centre();
     let centre = Vec2::new(cx as f32, cz as f32) / unit;
-    let all_red = too_steep(&map.0, &b) || !shore_ok(&map.0, &b) || door_blocked(&map.0, &b, None) || walls_touch(&map.0, &b, None);
+    let all_red = too_steep(&map.0, &b)
+        || !shore_ok(&map.0, &b)
+        || door_blocked(&map.0, &b, None)
+        || walls_touch(&map.0, &b, None);
     // A map position (cells) -> render position and colour.
-    let vertex = |at: Vec2| (on_ground(at), if all_red || blocked_at(&map.0, world_units(at), None).is_some() || crate::fog::hidden_world(&map.0, world_units(at)) { RED } else { WHITE });
+    let vertex = |at: Vec2| {
+        (
+            on_ground(at),
+            if all_red
+                || blocked_at(&map.0, world_units(at), None).is_some()
+                || crate::fog::hidden_world(&map.0, world_units(at))
+            {
+                RED
+            } else {
+                WHITE
+            },
+        )
+    };
     let mark = mark_mesh(kind, b.facing, centre, vertex);
-    look.set_if_neq(CursorLook::Building { plan, valid: !mark.colours.contains(&RED) });
-    put_mark_if_changed(&mut commands, mark_entity, mesh, &mut meshes, &mut cache.last, mark);
+    look.set_if_neq(CursorLook::Building {
+        plan,
+        valid: !mark.colours.contains(&RED),
+    });
+    put_mark_if_changed(
+        &mut commands,
+        mark_entity,
+        mesh,
+        &mut meshes,
+        &mut cache.last,
+        mark,
+    );
     *vis = Visibility::Inherited;
 }
 
 /// A footprint mark's triangles: the footprint as a grid through the terrain's cell lines (each
 /// grid quad split like the terrain's cells) plus the door arrow, red when any vertex is. `vertex`
 /// turns a map position (cells) into a render position and colour.
-pub fn mark_mesh(kind: BuildingKind, facing: u8, centre: Vec2, vertex: impl Fn(Vec2) -> ([f32; 3], [f32; 4])) -> MarkMesh {
+pub fn mark_mesh(
+    kind: BuildingKind,
+    facing: u8,
+    centre: Vec2,
+    vertex: impl Fn(Vec2) -> ([f32; 3], [f32; 4]),
+) -> MarkMesh {
     let (lo, hi) = world_rect(kind, facing, centre);
     let mut m = grid_mark(lo, hi, &vertex);
     let first = m.positions.len() as u32;
@@ -405,7 +555,8 @@ pub fn grid_mark(lo: Vec2, hi: Vec2, vertex: impl Fn(Vec2) -> ([f32; 3], [f32; 4
         for i in 0..row - 1 {
             // Split along (i + 1, j)-(i, j + 1), like the terrain's cells.
             let a = j * row + i;
-            m.indices.extend([a, a + row, a + 1, a + 1, a + row, a + row + 1]);
+            m.indices
+                .extend([a, a + row, a + 1, a + 1, a + row, a + row + 1]);
         }
     }
     m
@@ -428,7 +579,13 @@ pub fn set_mark(m: &mut Mesh, mark: MarkMesh) {
 
 /// The mark's material: vertex colours, see-through, drawn over the ground.
 pub fn mark_material() -> StandardMaterial {
-    StandardMaterial { alpha_mode: AlphaMode::Blend, unlit: true, cull_mode: None, depth_bias: 20.0, ..default() }
+    StandardMaterial {
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        cull_mode: None,
+        depth_bias: 20.0,
+        ..default()
+    }
 }
 
 #[cfg(test)]
@@ -438,8 +595,15 @@ mod tests {
     #[test]
     fn snaps_to_the_nearest_corner_and_wraps() {
         let b = blueprint_at(BuildingKind::Hut { size: 1 }, 2, Vec2::new(10.4, 20.6));
-        assert_eq!((b.x, b.z, b.facing, b.owner), (10 * 512, 21 * 512, 2, PLAYER.into()));
-        assert_eq!(blueprint_at(BuildingKind::Temple, 0, Vec2::new(127.7, 0.2)).x, 0, "past the edge");
+        assert_eq!(
+            (b.x, b.z, b.facing, b.owner),
+            (10 * 512, 21 * 512, 2, PLAYER.into())
+        );
+        assert_eq!(
+            blueprint_at(BuildingKind::Temple, 0, Vec2::new(127.7, 0.2)).x,
+            0,
+            "past the edge"
+        );
     }
 
     #[test]
@@ -449,23 +613,52 @@ mod tests {
         map.trees.clear();
         let plan = Plan::Building(BuildingKind::Hut { size: 1 });
         let fits = |cells: &[((i32, i32), bool)]| cells.iter().filter(|c| c.1).count();
-        let at = (0..128).step_by(4).flat_map(|x| (0..128).step_by(4).map(move |z| Vec2::new(x as f32, z as f32))).find(|&at| plan_cells(&map, plan, 0, at).iter().all(|c| c.1)).unwrap();
+        let at = (0..128)
+            .step_by(4)
+            .flat_map(|x| {
+                (0..128)
+                    .step_by(4)
+                    .map(move |z| Vec2::new(x as f32, z as f32))
+            })
+            .find(|&at| plan_cells(&map, plan, 0, at).iter().all(|c| c.1))
+            .unwrap();
         let free = plan_cells(&map, plan, 0, at);
-        let footprint = blueprint_at(BuildingKind::Hut { size: 1 }, 0, at).walled_cells(map.terrain.size() as i32);
+        let footprint = blueprint_at(BuildingKind::Hut { size: 1 }, 0, at)
+            .walled_cells(map.terrain.size() as i32);
         assert_eq!(free.iter().map(|c| c.0).collect::<Vec<_>>(), footprint);
         let stone = world_units(at);
-        map.add_building(Building::new(BuildingKind::GuardPost, PLAYER, stone.0, stone.1, 0));
+        map.add_building(Building::new(
+            BuildingKind::GuardPost,
+            PLAYER,
+            stone.0,
+            stone.1,
+            0,
+        ));
         map.update_walls();
-        assert!(fits(&plan_cells(&map, plan, 0, at)) < fits(&free), "another building in the way");
-        assert_eq!(plan_cells(&map, Plan::Campfire, 0, Vec2::new(10.5, 10.5)).len(), 1, "a camp fire's one cell");
+        assert!(
+            fits(&plan_cells(&map, plan, 0, at)) < fits(&free),
+            "another building in the way"
+        );
+        assert_eq!(
+            plan_cells(&map, Plan::Campfire, 0, Vec2::new(10.5, 10.5)).len(),
+            1,
+            "a camp fire's one cell"
+        );
     }
 
     #[test]
     fn turns_like_the_building_view() {
         assert_eq!(turn_local(Vec2::new(1.0, 2.0), 0), Vec2::new(1.0, 2.0));
-        assert_eq!(turn_local(Vec2::new(0.0, 1.0), 2), Vec2::new(1.0, 0.0), "door side +z faces +x after a quarter turn");
+        assert_eq!(
+            turn_local(Vec2::new(0.0, 1.0), 2),
+            Vec2::new(1.0, 0.0),
+            "door side +z faces +x after a quarter turn"
+        );
         let q = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Vec3::Z;
-        assert!((q.x - 1.0).abs() < 1e-6 && q.z.abs() < 1e-6, "same as facing_yaw(2)");
+        assert!(
+            (q.x - 1.0).abs() < 1e-6 && q.z.abs() < 1e-6,
+            "same as facing_yaw(2)"
+        );
         assert_eq!(turn_local(Vec2::new(1.0, 2.0), 4), Vec2::new(-1.0, -2.0));
         assert_eq!(turn_local(Vec2::new(1.0, 2.0), 8), Vec2::new(1.0, 2.0));
     }
@@ -475,7 +668,10 @@ mod tests {
         let (min, max) = footprint_rect(BuildingKind::Hut { size: 1 });
         assert!((max.x - 600.0 / 512.0).abs() < 1e-6 && (min.x + max.x).abs() < 1e-6);
         let arrow = door_arrow(BuildingKind::Hut { size: 1 });
-        assert!(arrow.iter().all(|p| p.y < min.y), "outside the door side (-z)");
+        assert!(
+            arrow.iter().all(|p| p.y < min.y),
+            "outside the door side (-z)"
+        );
         assert!(arrow[2].y < arrow[0].y, "points away");
     }
 
@@ -483,7 +679,9 @@ mod tests {
     fn a_camp_fire_takes_the_cell_under_the_mouse() {
         assert_eq!(campfire_cell(Vec2::new(10.9, 20.1)), (10, 20));
         assert_eq!(campfire_cell(Vec2::new(127.99, 0.0)), (127, 0));
-        let m = grid_mark(Vec2::new(3.0, 4.0), Vec2::new(4.0, 5.0), |at| ([at.x, 0.0, at.y], WHITE));
+        let m = grid_mark(Vec2::new(3.0, 4.0), Vec2::new(4.0, 5.0), |at| {
+            ([at.x, 0.0, at.y], WHITE)
+        });
         assert_eq!(m.positions.len(), 25, "a 4 x 4 grid over the cell");
         assert_eq!(m.indices.len(), 16 * 6);
     }
@@ -493,9 +691,25 @@ mod tests {
         let map = GameMap::sandbox_buildings();
         let free = Vec2::new(88.0, 64.0);
         let hut = BuildingKind::Hut { size: 1 };
-        assert_eq!(place_command(&map, hut, 2, free), Some(Command::PlaceBuilding { player: PLAYER, kind: hut, at: (88 * 512, 64 * 512), facing: 2 }));
-        assert_eq!(place_command(&map, hut, 0, Vec2::new(64.0, 64.0)), None, "on the site");
-        assert_eq!(place_command(&map, hut, 0, Vec2::new(120.0, 64.0)), None, "sea");
+        assert_eq!(
+            place_command(&map, hut, 2, free),
+            Some(Command::PlaceBuilding {
+                player: PLAYER,
+                kind: hut,
+                at: (88 * 512, 64 * 512),
+                facing: 2
+            })
+        );
+        assert_eq!(
+            place_command(&map, hut, 0, Vec2::new(64.0, 64.0)),
+            None,
+            "on the site"
+        );
+        assert_eq!(
+            place_command(&map, hut, 0, Vec2::new(120.0, 64.0)),
+            None,
+            "sea"
+        );
     }
 
     #[test]
@@ -511,15 +725,26 @@ mod tests {
         // The hut's door opens two cells south of its own corner (facing 0, local -z): a second one placed
         // right there would wall it shut.
         let blocking = blueprint_at(hut, 0, Vec2::new(40.0, 37.0));
-        assert!(door_blocked(&map, &blocking, None), "test setup: this spot really does block the door");
-        assert_eq!(place_command(&map, hut, 0, Vec2::new(40.0, 37.0)), None, "refused, not just visually red");
+        assert!(
+            door_blocked(&map, &blocking, None),
+            "test setup: this spot really does block the door"
+        );
+        assert_eq!(
+            place_command(&map, hut, 0, Vec2::new(40.0, 37.0)),
+            None,
+            "refused, not just visually red"
+        );
     }
 
     #[test]
     fn grid_follows_the_cell_lines() {
         let lines = grid_lines(9.3, 10.6);
         assert_eq!(lines, vec![9.3, 9.5, 9.75, 10.0, 10.25, 10.5, 10.6]);
-        assert_eq!(grid_lines(2.0, 2.5), vec![2.0, 2.25, 2.5], "ends on lines are not doubled");
+        assert_eq!(
+            grid_lines(2.0, 2.5),
+            vec![2.0, 2.25, 2.5],
+            "ends on lines are not doubled"
+        );
     }
 
     #[test]
@@ -527,7 +752,11 @@ mod tests {
         let centre = Vec2::new(10.5, 20.5);
         let (lo, hi) = world_rect(BuildingKind::Temple, 0, centre);
         let (lo2, hi2) = world_rect(BuildingKind::Temple, 2, centre);
-        assert!(((hi - lo).x - (hi2 - lo2).y).abs() < 1e-5 && ((hi - lo).y - (hi2 - lo2).x).abs() < 1e-5, "a quarter turn swaps the sides");
+        assert!(
+            ((hi - lo).x - (hi2 - lo2).y).abs() < 1e-5
+                && ((hi - lo).y - (hi2 - lo2).x).abs() < 1e-5,
+            "a quarter turn swaps the sides"
+        );
         assert!(lo.x < hi.x && lo2.y < hi2.y);
     }
 
@@ -540,7 +769,10 @@ mod tests {
         b.turn();
         b.turn();
         b.turn();
-        assert_eq!((b.plan, b.facing), (Some(Plan::Building(BuildingKind::Temple)), 0));
+        assert_eq!(
+            (b.plan, b.facing),
+            (Some(Plan::Building(BuildingKind::Temple)), 0)
+        );
         b.turn();
         b.pick(Plan::Campfire);
         assert_eq!(b.facing, 2, "the turn is kept");

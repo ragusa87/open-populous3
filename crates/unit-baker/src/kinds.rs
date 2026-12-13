@@ -21,22 +21,68 @@ const FOLLOWER_POSES: &[&str] = &["idle", "walk", "pray", "fall", "drown", "stra
 const SKIN: Option<&str> = Some("d29a6e");
 
 pub const KINDS: &[Kind] = &[
-    Kind { name: "shaman", model: "witch.gltf", head: 3.1, tribe: &["Clothes", "Hat"], skin: SKIN, poses: SHAMAN_POSES },
-    Kind { name: "brave", model: "worker_male.gltf", head: 3.1, tribe: &["Shirt"], skin: SKIN, poses: FOLLOWER_POSES },
-    Kind { name: "warrior", model: "soldier_female.gltf", head: 3.1, tribe: &["Main"], skin: SKIN, poses: FOLLOWER_POSES },
-    Kind { name: "preacher", model: "wizard.gltf", head: 3.1, tribe: &["Clothes"], skin: SKIN, poses: FOLLOWER_POSES },
-    Kind { name: "spy", model: "ninja_male_hair.gltf", head: 3.1, tribe: &["Details"], skin: SKIN, poses: FOLLOWER_POSES },
-    Kind { name: "firewarrior", model: "cowboy_male.gltf", head: 3.1, tribe: &["Jacket"], skin: SKIN, poses: FOLLOWER_POSES },
+    Kind {
+        name: "shaman",
+        model: "witch.gltf",
+        head: 3.1,
+        tribe: &["Clothes", "Hat"],
+        skin: SKIN,
+        poses: SHAMAN_POSES,
+    },
+    Kind {
+        name: "brave",
+        model: "worker_male.gltf",
+        head: 3.1,
+        tribe: &["Shirt"],
+        skin: SKIN,
+        poses: FOLLOWER_POSES,
+    },
+    Kind {
+        name: "warrior",
+        model: "soldier_female.gltf",
+        head: 3.1,
+        tribe: &["Main"],
+        skin: SKIN,
+        poses: FOLLOWER_POSES,
+    },
+    Kind {
+        name: "preacher",
+        model: "wizard.gltf",
+        head: 3.1,
+        tribe: &["Clothes"],
+        skin: SKIN,
+        poses: FOLLOWER_POSES,
+    },
+    Kind {
+        name: "spy",
+        model: "ninja_male_hair.gltf",
+        head: 3.1,
+        tribe: &["Details"],
+        skin: SKIN,
+        poses: FOLLOWER_POSES,
+    },
+    Kind {
+        name: "firewarrior",
+        model: "cowboy_male.gltf",
+        head: 3.1,
+        tribe: &["Jacket"],
+        skin: SKIN,
+        poses: FOLLOWER_POSES,
+    },
 ];
 
 /// The kinds to bake: all, or the one named.
 pub fn select(name: Option<&str>) -> Result<Vec<&'static Kind>, String> {
     match name {
         None => Ok(KINDS.iter().collect()),
-        Some(n) => KINDS.iter().find(|k| k.name == n).map(|k| vec![k]).ok_or_else(|| {
-            let names: Vec<_> = KINDS.iter().map(|k| k.name).collect();
-            format!("unknown kind `{n}` (one of {})", names.join(", "))
-        }),
+        Some(n) => KINDS
+            .iter()
+            .find(|k| k.name == n)
+            .map(|k| vec![k])
+            .ok_or_else(|| {
+                let names: Vec<_> = KINDS.iter().map(|k| k.name).collect();
+                format!("unknown kind `{n}` (one of {})", names.join(", "))
+            }),
     }
 }
 
@@ -47,18 +93,29 @@ mod tests {
 
     #[test]
     fn every_kind_has_a_model_and_known_poses() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/3d/characters");
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/3d/characters");
         for k in KINDS {
             assert!(dir.join(k.model).is_file(), "{}: {}", k.name, k.model);
-            assert!(k.poses.iter().all(|p| SHOTS.iter().any(|s| s.pose == *p)), "{}", k.name);
-            assert!(k.skin.is_none_or(|s| s.len() == 6 && u32::from_str_radix(s, 16).is_ok()));
+            assert!(
+                k.poses.iter().all(|p| SHOTS.iter().any(|s| s.pose == *p)),
+                "{}",
+                k.name
+            );
+            assert!(
+                k.skin
+                    .is_none_or(|s| s.len() == 6 && u32::from_str_radix(s, 16).is_ok())
+            );
         }
     }
 
     #[test]
     fn select_one_or_all() {
         assert_eq!(select(None).unwrap().len(), KINDS.len());
-        assert_eq!(select(Some("spy")).unwrap()[0].model, "ninja_male_hair.gltf");
+        assert_eq!(
+            select(Some("spy")).unwrap()[0].model,
+            "ninja_male_hair.gltf"
+        );
         assert!(select(Some("wizard")).is_err());
     }
 }

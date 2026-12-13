@@ -4,9 +4,9 @@
 //! `TRIGGER_LEVEL_LOST` (`ai_script.rs`) the third.
 
 use crate::map::GameMap;
-use crate::tribes::{Owner, TribeId};
-use crate::status::{Timed, SHIELD_STEPS};
+use crate::status::{SHIELD_STEPS, Timed};
 use crate::time::Tick;
+use crate::tribes::{Owner, TribeId};
 use crate::unit::Action;
 
 /// Why the match ended.
@@ -37,9 +37,16 @@ impl GameMap {
         if self.outcome.is_some() {
             return false;
         }
-        self.outcome = Some(Outcome { winner, reason, at: self.now });
+        self.outcome = Some(Outcome {
+            winner,
+            reason,
+            at: self.now,
+        });
         for u in self.units.iter_mut() {
-            if !matches!(u.action, Action::Dying { .. } | Action::Dead { .. } | Action::Spirit { .. }) {
+            if !matches!(
+                u.action,
+                Action::Dying { .. } | Action::Dead { .. } | Action::Spirit { .. }
+            ) {
                 u.action = Action::Idle;
             }
         }
@@ -71,7 +78,9 @@ impl GameMap {
     /// for nobody. The one place a client-side "victory lap" effect (the happy jump, the celebrating pose) should
     /// read to decide who gets to celebrate.
     pub fn on_winning_side(&self, tribe: impl Into<Owner>) -> bool {
-        self.outcome.and_then(|o| o.winner).is_some_and(|winner| self.tribes.same_team(tribe.into(), winner))
+        self.outcome
+            .and_then(|o| o.winner)
+            .is_some_and(|winner| self.tribes.same_team(tribe.into(), winner))
     }
 
     /// Once the match has ended, nothing can hurt the winning side's units any more: every one of theirs still alive
@@ -80,9 +89,15 @@ impl GameMap {
     /// refreshed, the same trick a real Armageddon shield will need (`docs/plans/spells.md` "Armageddon"), not a
     /// new status kind.
     pub(crate) fn shield_everyone_once_ended(&mut self) {
-        let Some(winner) = self.outcome.and_then(|o| o.winner) else { return };
+        let Some(winner) = self.outcome.and_then(|o| o.winner) else {
+            return;
+        };
         let tribes = &self.tribes;
-        for u in self.units.iter_mut().filter(|u| u.is_alive() && tribes.same_team(u.owner, winner)) {
+        for u in self
+            .units
+            .iter_mut()
+            .filter(|u| u.is_alive() && tribes.same_team(u.owner, winner))
+        {
             u.statuses.shield = Timed::steps(SHIELD_STEPS);
         }
     }
@@ -129,10 +144,17 @@ mod tests {
         let mut map = two_tribes();
         map.spawn(TribeId::Yellow, UnitKind::Brave, (0, 0));
         map.tribes = Tribes::from_owners([TribeId::Blue, TribeId::Red, TribeId::Yellow]);
-        map.unit_mut(map.shaman_of(TribeId::Red).unwrap().id).unwrap().take_damage(u16::MAX);
+        map.unit_mut(map.shaman_of(TribeId::Red).unwrap().id)
+            .unwrap()
+            .take_damage(u16::MAX);
         map.tick();
         assert!(map.outcome.is_none(), "tribe 2 still alive");
-        let brave2 = map.units.iter().find(|u| u.owner == TribeId::Yellow).unwrap().id;
+        let brave2 = map
+            .units
+            .iter()
+            .find(|u| u.owner == TribeId::Yellow)
+            .unwrap()
+            .id;
         map.unit_mut(brave2).unwrap().take_damage(u16::MAX);
         map.tick();
         assert_eq!(map.outcome.unwrap().winner, Some(TribeId::Blue));
@@ -168,10 +190,27 @@ mod tests {
         let mut map = two_tribes();
         map.declare_outcome(Some(TribeId::Blue), super::Reason::Eliminated);
         map.run(crate::time::Ticks::new(1));
-        assert!(map.units.iter().filter(|u| u.owner == TribeId::Blue && u.is_alive()).all(|u| u.statuses.shield.is_on()));
-        assert!(map.units.iter().filter(|u| u.owner == TribeId::Red && u.is_alive()).all(|u| !u.statuses.shield.is_on()), "the losing side gets no victory shield");
+        assert!(
+            map.units
+                .iter()
+                .filter(|u| u.owner == TribeId::Blue && u.is_alive())
+                .all(|u| u.statuses.shield.is_on())
+        );
+        assert!(
+            map.units
+                .iter()
+                .filter(|u| u.owner == TribeId::Red && u.is_alive())
+                .all(|u| !u.statuses.shield.is_on()),
+            "the losing side gets no victory shield"
+        );
         map.run(crate::time::Ticks::secs(130)); // longer than SHIELD_STEPS' own duration
-        assert!(map.units.iter().filter(|u| u.owner == TribeId::Blue && u.is_alive()).all(|u| u.statuses.shield.is_on()), "continuously refreshed, not a one-shot");
+        assert!(
+            map.units
+                .iter()
+                .filter(|u| u.owner == TribeId::Blue && u.is_alive())
+                .all(|u| u.statuses.shield.is_on()),
+            "continuously refreshed, not a one-shot"
+        );
     }
 
     #[test]
@@ -179,23 +218,37 @@ mod tests {
         let mut map = two_tribes();
         map.declare_outcome(None, super::Reason::Eliminated);
         map.run(crate::time::Ticks::new(1));
-        assert!(map.units.iter().all(|u| !u.statuses.shield.is_on()), "a draw is a win for nobody");
+        assert!(
+            map.units.iter().all(|u| !u.statuses.shield.is_on()),
+            "a draw is a win for nobody"
+        );
     }
 
     #[test]
     fn an_allys_units_are_shielded_too() {
         let mut map = two_tribes();
-        map.tribes = Tribes::from_owners([TribeId::Blue, TribeId::Red]).with_allies([0b11, 0b11, 0, 0]);
+        map.tribes =
+            Tribes::from_owners([TribeId::Blue, TribeId::Red]).with_allies([0b11, 0b11, 0, 0]);
         map.declare_outcome(Some(TribeId::Blue), super::Reason::Eliminated);
         map.run(crate::time::Ticks::new(1));
-        assert!(map.units.iter().filter(|u| u.is_alive()).all(|u| u.statuses.shield.is_on()), "tribe 1 is allied with the winner");
+        assert!(
+            map.units
+                .iter()
+                .filter(|u| u.is_alive())
+                .all(|u| u.statuses.shield.is_on()),
+            "tribe 1 is allied with the winner"
+        );
     }
 
     #[test]
     fn declaring_the_outcome_stands_every_acting_unit_down_to_idle() {
         let mut map = two_tribes();
-        let brave = map.spawn(TribeId::Blue, UnitKind::Brave, (10_000, 10_000)).id;
-        map.unit_mut(brave).unwrap().action = Action::Walking { to: (20_000, 20_000) };
+        let brave = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (10_000, 10_000))
+            .id;
+        map.unit_mut(brave).unwrap().action = Action::Walking {
+            to: (20_000, 20_000),
+        };
         map.declare_outcome(Some(TribeId::Blue), super::Reason::Eliminated);
         assert_eq!(map.unit(brave).unwrap().action, Action::Idle);
     }
@@ -206,9 +259,16 @@ mod tests {
         let shaman = map.shaman_of(TribeId::Red).unwrap().id;
         map.unit_mut(shaman).unwrap().take_damage(u16::MAX);
         map.tick();
-        assert_eq!(map.outcome.unwrap().winner, Some(TribeId::Blue), "tribe 1 had no other unit left");
+        assert_eq!(
+            map.outcome.unwrap().winner,
+            Some(TribeId::Blue),
+            "tribe 1 had no other unit left"
+        );
         map.run(crate::time::Ticks::secs(10)); // well past her dying + respawn countdowns
-        assert!(matches!(map.unit(shaman).unwrap().action, Action::Dead { .. }), "no last-stand comeback once the match is over");
+        assert!(
+            matches!(map.unit(shaman).unwrap().action, Action::Dead { .. }),
+            "no last-stand comeback once the match is over"
+        );
     }
 
     #[test]
@@ -216,7 +276,10 @@ mod tests {
         let mut map = two_tribes();
         let before = map.units.clone();
         map.declare_outcome(Some(TribeId::Blue), super::Reason::Eliminated);
-        map.apply(&crate::command::Command::Order { player: TribeId::Blue, order: crate::unit::Order::Stop });
+        map.apply(&crate::command::Command::Order {
+            player: TribeId::Blue,
+            order: crate::unit::Order::Stop,
+        });
         assert_eq!(map.units, before);
     }
 }

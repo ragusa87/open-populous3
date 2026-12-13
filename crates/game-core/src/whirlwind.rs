@@ -13,7 +13,7 @@ use crate::map::{GameMap, Lcg};
 use crate::motion::{Motion, Velocity};
 use crate::time::{Countdown, Ticks};
 use crate::tribes::Owner;
-use crate::unit::{cell_of, torus_delta, Action, UnitKind};
+use crate::unit::{Action, UnitKind, cell_of, torus_delta};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Turns it acts [exe].
@@ -110,19 +110,53 @@ fn jitter(rng: &mut Lcg) -> i32 {
 }
 
 /// Cast by tribe `owner` at `at` (world units), the caster standing at `origin`; `ground`: the height under `at`.
-pub fn effect(owner: impl Into<Owner>, at: (u16, u16), origin: (u16, u16), ground: i32, rng: &mut Lcg) -> Effect {
+pub fn effect(
+    owner: impl Into<Owner>,
+    at: (u16, u16),
+    origin: (u16, u16),
+    ground: i32,
+    rng: &mut Lcg,
+) -> Effect {
     let steer = (rng.next_u32() & HOME_STEER) as i32;
     let heading = Angle::new(rng.next_u32() % angle::TURN);
     let phase = (rng.next_u32() & 15) as u8;
-    let mut w = Whirlwind { x: at.0, z: at.1, origin, heading, steer, turn: 0, segments: Vec::with_capacity(SEGMENTS), bottom: at };
-    w.segments = (0..SEGMENTS as u8).map(|i| Segment { x: at.0, z: at.1, height: 0, frame: phase.wrapping_sub(i) & 15, index: i, tint: Tint::Gold }).collect();
+    let mut w = Whirlwind {
+        x: at.0,
+        z: at.1,
+        origin,
+        heading,
+        steer,
+        turn: 0,
+        segments: Vec::with_capacity(SEGMENTS),
+        bottom: at,
+    };
+    w.segments = (0..SEGMENTS as u8)
+        .map(|i| Segment {
+            x: at.0,
+            z: at.1,
+            height: 0,
+            frame: phase.wrapping_sub(i) & 15,
+            index: i,
+            tint: Tint::Gold,
+        })
+        .collect();
     w.place(ground, rng);
-    Effect::new(owner, at, Countdown::new(Ticks::new(ACTIVE + DISSIPATE)), EffectKind::Whirlwind(w))
+    Effect::new(
+        owner,
+        at,
+        Countdown::new(Ticks::new(ACTIVE + DISSIPATE)),
+        EffectKind::Whirlwind(w),
+    )
 }
 
 /// A dust puff dropped at `at`, tinted `tint`.
 pub fn dust(owner: Owner, at: (u16, u16), tint: Tint) -> Effect {
-    Effect::new(owner, at, Countdown::new(DUST_TICKS), EffectKind::WhirlwindDust(tint))
+    Effect::new(
+        owner,
+        at,
+        Countdown::new(DUST_TICKS),
+        EffectKind::WhirlwindDust(tint),
+    )
 }
 
 /// The bottom segment's tint over ground of blend byte `blend` (sea: `None`).
@@ -146,13 +180,25 @@ pub fn dust_tint(blend: Option<u8>) -> Tint {
 }
 
 /// Where a carried thing is on step `n` of its spiral around `centre` (ground `ground`), never lower than `was`.
-pub fn spiral(centre: (u16, u16), ground: i32, n: u8, was: Option<i32>, rng: &mut Lcg) -> ((u16, u16), i32) {
+pub fn spiral(
+    centre: (u16, u16),
+    ground: i32,
+    n: u8,
+    was: Option<i32>,
+    rng: &mut Lcg,
+) -> ((u16, u16), i32) {
     let rise = RISE_256 * n as i32 / 256;
     let noise = (rng.next_u32() % RISE_256 as u32) as i32 / 256 - 37;
     let height = (ground + rise + noise).max(was.unwrap_or(i32::MIN));
     let radius = RADIUS_256 * rise / TOP;
     let (dx, dz) = angle::rotate((radius, 0), (SPIRAL_TURN * n as u32) % angle::TURN);
-    ((centre.0.wrapping_add(dx as u16), centre.1.wrapping_add(dz as u16)), height)
+    (
+        (
+            centre.0.wrapping_add(dx as u16),
+            centre.1.wrapping_add(dz as u16),
+        ),
+        height,
+    )
 }
 
 /// The throw out of the spiral: `THROW_PUSH` at a random heading, `THROW_LIFT` up.
@@ -178,24 +224,50 @@ impl Whirlwind {
     }
 
     /// One turn, `id` its own effect id, `home` its target, cast by `owner`.
-    pub fn turn(&mut self, id: Id<Effect>, home: (u16, u16), owner: Owner, world: &GameMap, rng: &mut Lcg) -> Vec<WorldEvent> {
+    pub fn turn(
+        &mut self,
+        id: Id<Effect>,
+        home: (u16, u16),
+        owner: Owner,
+        world: &GameMap,
+        rng: &mut Lcg,
+    ) -> Vec<WorldEvent> {
         self.turn += 1;
         let active = self.turn <= ACTIVE;
         let (mx, mz) = angle::rotate((SPEED, 0), self.heading.steps());
-        (self.x, self.z) = (self.x.wrapping_add(mx as u16), self.z.wrapping_add(mz as u16));
-        let ground = world.terrain.height_at(self.x as u32, self.z as u32, WORLD_UNITS_PER_CELL);
+        (self.x, self.z) = (
+            self.x.wrapping_add(mx as u16),
+            self.z.wrapping_add(mz as u16),
+        );
+        let ground = world
+            .terrain
+            .height_at(self.x as u32, self.z as u32, WORLD_UNITS_PER_CELL);
         self.place(ground, rng);
         let blend = blend_under(world, self.bottom);
         for i in 0..self.segments.len() {
-            self.segments[i].tint = self.segments.get(i + 1).map_or(funnel_tint(blend), |below| below.tint);
+            self.segments[i].tint = self
+                .segments
+                .get(i + 1)
+                .map_or(funnel_tint(blend), |below| below.tint);
         }
-        let mut events = if active { self.act(id, owner, world, rng) } else { Vec::new() };
+        let mut events = if active {
+            self.act(id, owner, world, rng)
+        } else {
+            Vec::new()
+        };
         if !active && !self.segments.is_empty() {
             self.segments.remove(0);
         }
-        events.push(WorldEvent::SpawnEffect(dust(owner, self.bottom, dust_tint(blend))));
+        events.push(WorldEvent::SpawnEffect(dust(
+            owner,
+            self.bottom,
+            dust_tint(blend),
+        )));
         if blend.is_none() && self.turn % SPLASH_EVERY == 0 {
-            events.push(WorldEvent::SpawnEffect(crate::splash::effect(owner, self.bottom)));
+            events.push(WorldEvent::SpawnEffect(crate::splash::effect(
+                owner,
+                self.bottom,
+            )));
         }
         self.steer(home, rng);
         events
@@ -219,7 +291,11 @@ impl Whirlwind {
             return;
         }
         let homing = self.turn < WANDER;
-        let (mask, noise, (fx, fz), (tx, tz)) = if homing { (HOME_STEER, HOME_NOISE, (self.x, self.z), home) } else { (DRIFT_STEER, DRIFT_NOISE, self.origin, (self.x, self.z)) };
+        let (mask, noise, (fx, fz), (tx, tz)) = if homing {
+            (HOME_STEER, HOME_NOISE, (self.x, self.z), home)
+        } else {
+            (DRIFT_STEER, DRIFT_NOISE, self.origin, (self.x, self.z))
+        };
         self.steer = (rng.next_u32() & mask) as i32;
         let toward = angle::atan2(torus_delta(fz, tz), torus_delta(fx, tx));
         self.heading = toward.turned((rng.next_u32() % noise) as i32 - (noise / 2) as i32);
@@ -230,22 +306,45 @@ impl Whirlwind {
         let cell = (cell_of(self.bottom.0), cell_of(self.bottom.1));
         let in_cell = |p: (u16, u16)| (cell_of(p.0), cell_of(p.1)) == cell;
         let mut events = Vec::new();
-        for u in world.units.iter().filter(|u| in_cell((u.x, u.z)) && catchable(u)) {
-            events.push(WorldEvent::Whirl { unit: u.id, by: id, step: (rng.next_u32() & 7) as u8 });
+        for u in world
+            .units
+            .iter()
+            .filter(|u| in_cell((u.x, u.z)) && catchable(u))
+        {
+            events.push(WorldEvent::Whirl {
+                unit: u.id,
+                by: id,
+                step: (rng.next_u32() & 7) as u8,
+            });
         }
-        for b in world.buildings.iter().filter(|b| in_cell(b.centre()) && !b.kind.fireproof()) {
+        for b in world
+            .buildings
+            .iter()
+            .filter(|b| in_cell(b.centre()) && !b.kind.fireproof())
+        {
             if rng.next_u32() % 8 < BUILDING_CHANCE {
                 events.push(WorldEvent::StripWood { building: b.id });
             }
         }
-        if world.trees.iter().any(|t| t.is_visible() && t.cell() == cell) && rng.next_u32() % 8 < TREE_CHANCE {
+        if world
+            .trees
+            .iter()
+            .any(|t| t.is_visible() && t.cell() == cell)
+            && rng.next_u32() % 8 < TREE_CHANCE
+        {
             events.push(WorldEvent::TearTree { cell, by: id });
         }
         for w in world.wood.iter().filter(|w| in_cell((w.x, w.z))) {
-            events.push(WorldEvent::LiftWood { at: (w.x, w.z), by: id });
+            events.push(WorldEvent::LiftWood {
+                at: (w.x, w.z),
+                by: id,
+            });
         }
         for (_, v) in world.vehicles.iter().filter(|(_, v)| in_cell((v.x, v.z))) {
-            events.push(WorldEvent::SpawnEffect(crate::blast::effect(owner, (v.x, v.z))));
+            events.push(WorldEvent::SpawnEffect(crate::blast::effect(
+                owner,
+                (v.x, v.z),
+            )));
         }
         events
     }
@@ -253,7 +352,11 @@ impl Whirlwind {
 
 /// Whether a whirlwind lifts `u`: any tribe, not one already at 0 life (its death held off), not an angel of death, shielded, already lifted or held by an angel.
 pub fn catchable(u: &crate::unit::Unit) -> bool {
-    u.is_alive() && !u.health.is_zero() && u.kind != UnitKind::AngelOfDeath && !u.statuses.shield.is_on() && !matches!(u.action, Action::Whirled { .. } | Action::Grabbed { .. })
+    u.is_alive()
+        && !u.health.is_zero()
+        && u.kind != UnitKind::AngelOfDeath
+        && !u.statuses.shield.is_on()
+        && !matches!(u.action, Action::Whirled { .. } | Action::Grabbed { .. })
 }
 
 /// The ground blend byte under `at`, None over the sea.
@@ -286,16 +389,30 @@ pub enum DebrisKind {
 pub enum Landed {
     Flying,
     /// On the ground at this point: gone, leaving a wood piece if `wood`.
-    At { at: (u16, u16), wood: bool },
+    At {
+        at: (u16, u16),
+        wood: bool,
+    },
 }
 
 impl Debris {
     pub fn new(kind: DebrisKind, at: (u16, u16), height: i32, by: Id<Effect>) -> Self {
-        Debris { kind, x: at.0, z: at.1, motion: Motion::flying(Velocity::ZERO, height), held: Some((by, 0)) }
+        Debris {
+            kind,
+            x: at.0,
+            z: at.1,
+            motion: Motion::flying(Velocity::ZERO, height),
+            held: Some((by, 0)),
+        }
     }
 
     /// One turn: on its holder's spiral (`holder`: its centre and ground, if it still exists), else thrown and flying.
-    pub fn tick(&mut self, holder: Option<((u16, u16), i32)>, terrain: &crate::terrain::Heightmap, rng: &mut Lcg) -> Landed {
+    pub fn tick(
+        &mut self,
+        holder: Option<((u16, u16), i32)>,
+        terrain: &crate::terrain::Heightmap,
+        rng: &mut Lcg,
+    ) -> Landed {
         if let Some((by, n)) = self.held {
             let n = n + 1;
             match holder {
@@ -312,12 +429,17 @@ impl Debris {
                 }
             }
         }
-        let below = |(x, z): (u16, u16)| terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
+        let below =
+            |(x, z): (u16, u16)| terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
         let ((x, z), motion, down) = crate::physics::step((self.x, self.z), self.motion, below);
         (self.x, self.z, self.motion) = (x, z, motion);
         match down {
             None => Landed::Flying,
-            Some(_) => Landed::At { at: (x, z), wood: self.kind == DebrisKind::Wood && !crate::unit::is_sea(terrain, (cell_of(x), cell_of(z))) },
+            Some(_) => Landed::At {
+                at: (x, z),
+                wood: self.kind == DebrisKind::Wood
+                    && !crate::unit::is_sea(terrain, (cell_of(x), cell_of(z))),
+            },
         }
     }
 }
@@ -326,12 +448,18 @@ impl GameMap {
     /// The whirlwind effect `id`'s centre and the ground under it, if it still exists; `active`: only while it still
     /// catches.
     pub(crate) fn whirlwind_at(&self, id: Id<Effect>, active: bool) -> Option<((u16, u16), i32)> {
-        let EffectKind::Whirlwind(w) = &self.effects.get(id)?.kind else { return None };
+        let EffectKind::Whirlwind(w) = &self.effects.get(id)?.kind else {
+            return None;
+        };
         if active && !w.active() {
             return None;
         }
         let at = w.pos();
-        Some((at, self.terrain.height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL)))
+        Some((
+            at,
+            self.terrain
+                .height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL),
+        ))
     }
 
     /// Right after the effects: everyone lifted takes its next spiral step, or is thrown once at `CARRY_STEPS` or as
@@ -339,7 +467,9 @@ impl GameMap {
     pub(crate) fn tend_whirled(&mut self) {
         let mut rng = self.rng;
         for i in 0..self.units.len() {
-            let Action::Whirled { by, step } = self.units[i].action else { continue };
+            let Action::Whirled { by, step } = self.units[i].action else {
+                continue;
+            };
             let n = step + 1;
             let holder = self.whirlwind_at(by, true);
             let owner = self.effects.get(by).map(|e| e.owner);
@@ -378,14 +508,25 @@ impl GameMap {
         if let Some(vehicle) = self.unit(unit).and_then(|u| u.aboard) {
             self.evict(vehicle, &[unit]);
         }
-        let Some(i) = self.unit_index(unit) else { return };
-        let ground = self.terrain.height_at(self.units[i].x as u32, self.units[i].z as u32, WORLD_UNITS_PER_CELL);
+        let Some(i) = self.unit_index(unit) else {
+            return;
+        };
+        let ground = self.terrain.height_at(
+            self.units[i].x as u32,
+            self.units[i].z as u32,
+            WORLD_UNITS_PER_CELL,
+        );
         self.units[i].whirled(by, step, ground);
     }
 
     /// The building loses one load of wood, dropped as a wood piece at it; destroyed with none left.
-    pub(crate) fn strip_wood(&mut self, building: crate::building::BuildingId) -> (Option<crate::terrain::DirtyRect>, Vec<WorldEvent>) {
-        let Some(i) = self.building_index(building) else { return (None, Vec::new()) };
+    pub(crate) fn strip_wood(
+        &mut self,
+        building: crate::building::BuildingId,
+    ) -> (Option<crate::terrain::DirtyRect>, Vec<WorldEvent>) {
+        let Some(i) = self.building_index(building) else {
+            return (None, Vec::new());
+        };
         let destroyed = self.buildings[i].lose_a_piece();
         let at = self.buildings[i].centre();
         self.wood.push(crate::wood::WoodPiece::new(at.0, at.1));
@@ -398,21 +539,35 @@ impl GameMap {
 
     /// A tree of `cell` loses one size; a branch flies off it, carried by the whirlwind `by`.
     pub(crate) fn tear_tree(&mut self, cell: (i32, i32), by: Id<Effect>) {
-        let Some(t) = self.trees.iter_mut().find(|t| t.is_visible() && t.cell() == cell) else { return };
+        let Some(t) = self
+            .trees
+            .iter_mut()
+            .find(|t| t.is_visible() && t.cell() == cell)
+        else {
+            return;
+        };
         let at = (t.x, t.z);
         t.size -= 1;
-        let ground = self.terrain.height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL);
+        let ground = self
+            .terrain
+            .height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL);
         let id = self.new_id_of();
-        self.debris.insert(id, Debris::new(DebrisKind::Branch, at, ground, by));
+        self.debris
+            .insert(id, Debris::new(DebrisKind::Branch, at, ground, by));
     }
 
     /// The wood piece at `at` is carried off by the whirlwind `by`.
     pub(crate) fn lift_wood(&mut self, at: (u16, u16), by: Id<Effect>) {
-        let Some(k) = self.wood.iter().position(|w| (w.x, w.z) == at) else { return };
+        let Some(k) = self.wood.iter().position(|w| (w.x, w.z) == at) else {
+            return;
+        };
         self.wood.remove(k);
-        let ground = self.terrain.height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL);
+        let ground = self
+            .terrain
+            .height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL);
         let id = self.new_id_of();
-        self.debris.insert(id, Debris::new(DebrisKind::Wood, at, ground, by));
+        self.debris
+            .insert(id, Debris::new(DebrisKind::Wood, at, ground, by));
     }
 }
 
@@ -440,7 +595,16 @@ mod tests {
     }
 
     fn whirlwind_of(map: &GameMap) -> (Id<Effect>, &Whirlwind) {
-        map.effects.iter().find_map(|(id, e)| if let EffectKind::Whirlwind(w) = &e.kind { Some((id, w)) } else { None }).expect("a whirlwind")
+        map.effects
+            .iter()
+            .find_map(|(id, e)| {
+                if let EffectKind::Whirlwind(w) = &e.kind {
+                    Some((id, w))
+                } else {
+                    None
+                }
+            })
+            .expect("a whirlwind")
     }
 
     fn cast(map: &mut GameMap, origin: (u16, u16)) -> Id<Effect> {
@@ -452,18 +616,34 @@ mod tests {
     fn jitter_is_never_zero_and_stays_within_20() {
         let mut rng = Lcg(1);
         let steps: Vec<i32> = (0..1000).map(|_| jitter(&mut rng)).collect();
-        assert!(steps.iter().all(|&j| (-20..=-13).contains(&j) || (12..=19).contains(&j)));
+        assert!(
+            steps
+                .iter()
+                .all(|&j| (-20..=-13).contains(&j) || (12..=19).contains(&j))
+        );
     }
 
     #[test]
     fn a_fresh_funnel_stands_16_segments_from_1350_down_to_the_ground() {
         let map = land();
         let mut rng = Lcg(3);
-        let Effect { kind: EffectKind::Whirlwind(w), left, .. } = effect(TribeId::Blue, AT, AT, 300, &mut rng) else { unreachable!() };
+        let Effect {
+            kind: EffectKind::Whirlwind(w),
+            left,
+            ..
+        } = effect(TribeId::Blue, AT, AT, 300, &mut rng)
+        else {
+            unreachable!()
+        };
         assert_eq!(left.left(), Ticks::new(224));
         let heights: Vec<i32> = w.segments().iter().map(|s| s.height - 300).collect();
         assert_eq!(heights, (0..16).map(|i| 1350 - 90 * i).collect::<Vec<_>>());
-        assert!(w.segments().windows(2).all(|p| p[1].frame == p[0].frame.wrapping_sub(1) & 15), "staggered frames");
+        assert!(
+            w.segments()
+                .windows(2)
+                .all(|p| p[1].frame == p[0].frame.wrapping_sub(1) & 15),
+            "staggered frames"
+        );
         let _ = map;
     }
 
@@ -484,7 +664,10 @@ mod tests {
         assert!(far < 3 * CELL as i32, "circles around its target: {far}");
         let before = dist(&map, origin);
         map.run(Ticks::new(ACTIVE - WANDER));
-        assert!(dist(&map, origin) > before + 4 * CELL as i32, "drifted away from the caster");
+        assert!(
+            dist(&map, origin) > before + 4 * CELL as i32,
+            "drifted away from the caster"
+        );
     }
 
     #[test]
@@ -497,13 +680,20 @@ mod tests {
         assert_eq!(w.segments().len(), 15);
         let bottom = w.segments().last().unwrap();
         assert_eq!(bottom.index, 15);
-        let ground = map.terrain.height_at(w.pos().0 as u32, w.pos().1 as u32, WORLD_UNITS_PER_CELL);
+        let ground =
+            map.terrain
+                .height_at(w.pos().0 as u32, w.pos().1 as u32, WORLD_UNITS_PER_CELL);
         assert_eq!(bottom.height - ground, 0, "the bottom stays on the ground");
         assert_eq!(w.segments()[0].height - ground, 1260, "the top one gone");
         map.run(Ticks::new(15));
         assert!(whirlwind_of(&map).1.segments().is_empty());
         map.run(Ticks::new(DISSIPATE - 16));
-        assert!(!map.effects.iter().any(|(_, e)| matches!(e.kind, EffectKind::Whirlwind(_))), "gone");
+        assert!(
+            !map.effects
+                .iter()
+                .any(|(_, e)| matches!(e.kind, EffectKind::Whirlwind(_))),
+            "gone"
+        );
     }
 
     #[test]
@@ -511,18 +701,41 @@ mod tests {
         let mut map = land();
         cast(&mut map, AT);
         map.run(Ticks::new(20));
-        let dust = map.effects.iter().filter(|(_, e)| matches!(e.kind, EffectKind::WhirlwindDust(_))).count();
+        let dust = map
+            .effects
+            .iter()
+            .filter(|(_, e)| matches!(e.kind, EffectKind::WhirlwindDust(_)))
+            .count();
         assert_eq!(dust as u32, DUST_TICKS.get());
     }
 
     #[test]
     fn the_ground_tint_climbs_one_segment_a_turn() {
         let mut rng = Lcg(1);
-        let Effect { kind: EffectKind::Whirlwind(mut w), .. } = effect(TribeId::Blue, AT, AT, 300, &mut rng) else { unreachable!() };
+        let Effect {
+            kind: EffectKind::Whirlwind(mut w),
+            ..
+        } = effect(TribeId::Blue, AT, AT, 300, &mut rng)
+        else {
+            unreachable!()
+        };
         for turn in 1..=3 {
-            let below: Vec<Tint> = w.segments.iter().skip(1).map(|s| s.tint).chain([Tint::RedOrange]).collect();
-            w.segments.iter_mut().zip(below).for_each(|(s, t)| s.tint = t);
-            let red = w.segments.iter().filter(|s| s.tint == Tint::RedOrange).count();
+            let below: Vec<Tint> = w
+                .segments
+                .iter()
+                .skip(1)
+                .map(|s| s.tint)
+                .chain([Tint::RedOrange])
+                .collect();
+            w.segments
+                .iter_mut()
+                .zip(below)
+                .for_each(|(s, t)| s.tint = t);
+            let red = w
+                .segments
+                .iter()
+                .filter(|s| s.tint == Tint::RedOrange)
+                .count();
             assert_eq!(red, turn);
             assert_eq!(w.segments.last().unwrap().tint, Tint::RedOrange);
         }
@@ -531,7 +744,11 @@ mod tests {
         assert_eq!(funnel_tint(Some(0x90)), Tint::RedOrange);
         assert_eq!(funnel_tint(Some(0xD0)), Tint::Gold);
         assert_eq!(funnel_tint(Some(0xE0)), Tint::Orange);
-        assert_eq!(dust_tint(Some(0xE0)), Tint::RedOrange, "dust: only red-orange or none");
+        assert_eq!(
+            dust_tint(Some(0xE0)),
+            Tint::RedOrange,
+            "dust: only red-orange or none"
+        );
     }
 
     #[test]
@@ -542,7 +759,12 @@ mod tests {
         assert!((300 + 75 - 37..=300 + 75 + 38).contains(&h1));
         assert!((300 + 1364 - 37..=300 + 1364 + 38).contains(&h18));
         let r = |p: (u16, u16)| crate::unit::isqrt(crate::map::torus_dist2(p, AT) as u32);
-        assert!(r(p1) < 20 && (235..=245).contains(&r(p18)), "{} {}", r(p1), r(p18));
+        assert!(
+            r(p1) < 20 && (235..=245).contains(&r(p18)),
+            "{} {}",
+            r(p1),
+            r(p18)
+        );
         let (_, kept) = spiral(AT, 300, 1, Some(2000), &mut rng);
         assert_eq!(kept, 2000);
     }
@@ -555,7 +777,10 @@ mod tests {
         let id = cast(&mut map, AT);
         map.whirl(brave, id, 0);
         map.whirl(warrior, id, 0);
-        assert!(matches!(map.unit(brave).unwrap().action, Action::Whirled { by, .. } if by == id), "caught");
+        assert!(
+            matches!(map.unit(brave).unwrap().action, Action::Whirled { by, .. } if by == id),
+            "caught"
+        );
         let (mut highest, mut brave_died) = (0, false);
         for _ in 0..ACTIVE + DISSIPATE + 60 {
             map.tick();
@@ -565,7 +790,11 @@ mod tests {
         }
         assert!(highest > 300 + 1000, "carried high: {highest}");
         assert!(brave_died, "a brave does not survive the fall");
-        assert_eq!(map.kills[TribeId::Blue.as_usize()][TribeId::Red.as_usize()], 1, "the whirlwind's kill");
+        assert_eq!(
+            map.kills[TribeId::Blue.as_usize()][TribeId::Red.as_usize()],
+            1,
+            "the whirlwind's kill"
+        );
         let w = map.unit(warrior).expect("a warrior survives");
         assert!(w.is_alive() && w.health.current() < w.health.max());
     }
@@ -577,16 +806,28 @@ mod tests {
             let mut thrown_high = std::collections::BTreeSet::new();
             for _ in 0..ACTIVE + DISSIPATE + 60 {
                 map.tick();
-                for u in map.units.iter().filter(|u| u.kind == UnitKind::Brave && u.out_of_whirlwind) {
-                    let ground = map.terrain.height_at(u.x as u32, u.z as u32, WORLD_UNITS_PER_CELL);
+                for u in map
+                    .units
+                    .iter()
+                    .filter(|u| u.kind == UnitKind::Brave && u.out_of_whirlwind)
+                {
+                    let ground =
+                        map.terrain
+                            .height_at(u.x as u32, u.z as u32, WORLD_UNITS_PER_CELL);
                     if u.motion.height.is_some_and(|h| h - ground > 1300) {
                         thrown_high.insert(u.id);
                     }
                 }
             }
             assert!(!thrown_high.is_empty());
-            let alive: Vec<_> = thrown_high.iter().filter(|&&id| map.unit(id).is_some_and(|u| u.is_alive())).collect();
-            assert!(alive.is_empty(), "seed {seed}: {alive:?} survived (a heal turn between the landing and its held-off death)");
+            let alive: Vec<_> = thrown_high
+                .iter()
+                .filter(|&&id| map.unit(id).is_some_and(|u| u.is_alive()))
+                .collect();
+            assert!(
+                alive.is_empty(),
+                "seed {seed}: {alive:?} survived (a heal turn between the landing and its held-off death)"
+            );
         }
     }
 
@@ -595,15 +836,27 @@ mod tests {
         let mut map = land();
         let mut rng = Lcg(5);
         let mut e = effect(TribeId::Blue, AT, AT, 300, &mut rng);
-        let EffectKind::Whirlwind(ref w) = e.kind else { unreachable!() };
+        let EffectKind::Whirlwind(ref w) = e.kind else {
+            unreachable!()
+        };
         let (mx, mz) = angle::rotate((SPEED, 0), w.heading.steps());
-        let bottom_next = w.segments.iter().fold((w.x.wrapping_add(mx as u16), w.z.wrapping_add(mz as u16)), |p, _| p);
+        let bottom_next = w.segments.iter().fold(
+            (w.x.wrapping_add(mx as u16), w.z.wrapping_add(mz as u16)),
+            |p, _| p,
+        );
         let brave = map.spawn(TribeId::Blue, UnitKind::Brave, bottom_next).id;
         let events = e.tick(Id::from_raw(7), map.now, &map, &mut rng);
-        let EffectKind::Whirlwind(ref w) = e.kind else { unreachable!() };
-        let caught = events.iter().any(|ev| matches!(ev, WorldEvent::Whirl { unit, .. } if *unit == brave));
+        let EffectKind::Whirlwind(ref w) = e.kind else {
+            unreachable!()
+        };
+        let caught = events
+            .iter()
+            .any(|ev| matches!(ev, WorldEvent::Whirl { unit, .. } if *unit == brave));
         let under = (cell_of(w.bottom.0), cell_of(w.bottom.1)) == map.unit(brave).unwrap().cell();
-        assert_eq!(caught, under, "its own tribe too, when under the bottom segment");
+        assert_eq!(
+            caught, under,
+            "its own tribe too, when under the bottom segment"
+        );
     }
 
     #[test]
@@ -611,18 +864,31 @@ mod tests {
         let mut map = land();
         let angel = map.spawn(TribeId::Red, UnitKind::AngelOfDeath, AT).id;
         let shielded = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
-        map.unit_mut(shielded).unwrap().statuses.shield = crate::status::Timed::steps(crate::status::SHIELD_STEPS);
+        map.unit_mut(shielded).unwrap().statuses.shield =
+            crate::status::Timed::steps(crate::status::SHIELD_STEPS);
         let id = cast(&mut map, AT);
         map.whirl(angel, id, 0);
         map.whirl(shielded, id, 0);
-        assert!(!matches!(map.unit(angel).unwrap().action, Action::Whirled { .. }));
-        assert!(!matches!(map.unit(shielded).unwrap().action, Action::Whirled { .. }));
+        assert!(!matches!(
+            map.unit(angel).unwrap().action,
+            Action::Whirled { .. }
+        ));
+        assert!(!matches!(
+            map.unit(shielded).unwrap().action,
+            Action::Whirled { .. }
+        ));
     }
 
     #[test]
     fn a_building_sheds_wood_pieces_until_it_is_destroyed() {
         let mut map = land();
-        let b = map.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Red, 60 * CELL, 60 * CELL, 0));
+        let b = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            60 * CELL,
+            60 * CELL,
+            0,
+        ));
         let pieces = map.building(b).unwrap().used;
         for k in 1..=pieces {
             map.strip_wood(b);
@@ -662,10 +928,20 @@ mod tests {
         let mut map = GameMap::sandbox_spells();
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(3 * CELL), s.z);
-        map.tribe_state[0].spells.set(crate::spell_book::SpellKind::Whirlwind, crate::spell_book::Availability::Unlimited);
-        map.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::Whirlwind { at } });
+        map.tribe_state[0].spells.set(
+            crate::spell_book::SpellKind::Whirlwind,
+            crate::spell_book::Availability::Unlimited,
+        );
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: Spell::Whirlwind { at },
+        });
         map.run(Ticks::new(30));
-        assert!(map.effects.iter().any(|(_, e)| matches!(e.kind, EffectKind::Whirlwind(_)) && (e.x, e.z) == at));
+        assert!(
+            map.effects
+                .iter()
+                .any(|(_, e)| matches!(e.kind, EffectKind::Whirlwind(_)) && (e.x, e.z) == at)
+        );
     }
 
     #[test]
@@ -673,7 +949,11 @@ mod tests {
         let run = || {
             let mut map = land();
             for k in 0..6 {
-                map.spawn(TribeId::Red, UnitKind::Brave, (AT.0.wrapping_add(k * 40), AT.1));
+                map.spawn(
+                    TribeId::Red,
+                    UnitKind::Brave,
+                    (AT.0.wrapping_add(k * 40), AT.1),
+                );
             }
             cast(&mut map, AT);
             map.run(Ticks::new(240));
@@ -682,4 +962,3 @@ mod tests {
         assert_eq!(run(), run());
     }
 }
-

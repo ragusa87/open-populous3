@@ -14,7 +14,7 @@ use crate::map::GameMap;
 use crate::terrain::Heightmap;
 use crate::time::{Countdown, Ticks};
 use crate::tribes::Owner;
-use crate::unit::{cell_of, torus_delta, Unit, UnitId, UnitKind};
+use crate::unit::{Unit, UnitId, UnitKind, cell_of, torus_delta};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// A conversion try every 8 turns ("Convert wild": the effect's own turn counter & 7).
@@ -50,8 +50,21 @@ pub struct Convert {
 /// Cast by tribe `owner` at `at` (world units); `computer`: a computer-controlled caster's longer first life and
 /// wider square.
 pub fn effect(owner: impl Into<Owner>, at: (u16, u16), computer: bool) -> Effect {
-    let (life, reach) = if computer { (COMPUTER_LIFE, COMPUTER_REACH_CELLS) } else { (LIFE, REACH_CELLS) };
-    Effect::new(owner, at, Countdown::new(life), EffectKind::Convert(Convert { next: Countdown::new(FIRST_TRY), reach, age: 0 }))
+    let (life, reach) = if computer {
+        (COMPUTER_LIFE, COMPUTER_REACH_CELLS)
+    } else {
+        (LIFE, REACH_CELLS)
+    };
+    Effect::new(
+        owner,
+        at,
+        Countdown::new(life),
+        EffectKind::Convert(Convert {
+            next: Countdown::new(FIRST_TRY),
+            reach,
+            age: 0,
+        }),
+    )
 }
 
 impl Convert {
@@ -66,24 +79,39 @@ impl Convert {
     }
 
     /// One turn at `at`, cast by `owner`: its events, and whether it converted someone (its life starts over).
-    pub fn turn(&mut self, at: (u16, u16), owner: Owner, world: &GameMap) -> (Vec<WorldEvent>, bool) {
+    pub fn turn(
+        &mut self,
+        at: (u16, u16),
+        owner: Owner,
+        world: &GameMap,
+    ) -> (Vec<WorldEvent>, bool) {
         self.age += 1;
         if !self.next.tick() {
             return (Vec::new(), false);
         }
         self.next = Countdown::new(CHECK_EVERY);
-        let Some(tribe) = owner.tribe() else { return (Vec::new(), false) };
+        let Some(tribe) = owner.tribe() else {
+            return (Vec::new(), false);
+        };
         if world.housing(tribe).population >= MAX_POPULATION {
             return (Vec::new(), false);
         }
         let found = scan(at, self.reach, &world.units, &world.terrain);
-        let mut events: Vec<WorldEvent> = found.ashore.iter().filter_map(|&unit| {
-            let u = world.unit(unit)?;
-            let to = inland_of(&world.terrain, (u.x, u.z))?;
-            Some(WorldEvent::StepInland { unit, to })
-        }).collect();
+        let mut events: Vec<WorldEvent> = found
+            .ashore
+            .iter()
+            .filter_map(|&unit| {
+                let u = world.unit(unit)?;
+                let to = inland_of(&world.terrain, (u.x, u.z))?;
+                Some(WorldEvent::StepInland { unit, to })
+            })
+            .collect();
         let converted = found.nearest.is_some();
-        events.extend(found.nearest.map(|unit| WorldEvent::ChangeOwner { unit, tribe }));
+        events.extend(
+            found
+                .nearest
+                .map(|unit| WorldEvent::ChangeOwner { unit, tribe }),
+        );
         (events, converted)
     }
 }
@@ -99,7 +127,9 @@ pub struct Scan {
 
 /// Every cell corner above sea level: no coast, no sea.
 pub fn all_land(terrain: &Heightmap, (x, z): (i32, i32)) -> bool {
-    [(0, 0), (1, 0), (0, 1), (1, 1)].iter().all(|&(dx, dz)| !terrain.is_water(x + dx, z + dz))
+    [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .iter()
+        .all(|&(dx, dz)| !terrain.is_water(x + dx, z + dz))
 }
 
 /// The living wildmen in the whole cells within `reach` of the cast cell (a square, wrapping).
@@ -112,7 +142,10 @@ pub fn scan(at: (u16, u16), reach: i32, units: &[Unit], terrain: &Heightmap) -> 
     };
     let mut found = Scan::default();
     let mut best: Option<(i64, UnitId)> = None;
-    for u in units.iter().filter(|u| u.kind == UnitKind::Wildman && u.is_alive() && u.inside.is_none()) {
+    for u in units
+        .iter()
+        .filter(|u| u.kind == UnitKind::Wildman && u.is_alive() && u.inside.is_none())
+    {
         let cell = (cell_of(u.x), cell_of(u.z));
         if off(centre.0, cell.0) > reach || off(centre.1, cell.1) > reach {
             continue;
@@ -149,7 +182,10 @@ pub fn inland_of(terrain: &Heightmap, from: (u16, u16)) -> Option<(u16, u16)> {
         .filter(|&c| all_land(terrain, c))
         .map(|c| (inside(from.0, c.0), inside(from.1, c.1)))
         .min_by_key(|&p| {
-            let (dx, dz) = (torus_delta(from.0, p.0) as i64, torus_delta(from.1, p.1) as i64);
+            let (dx, dz) = (
+                torus_delta(from.0, p.0) as i64,
+                torus_delta(from.1, p.1) as i64,
+            );
             (dx * dx + dz * dz, p)
         })
 }
@@ -173,36 +209,68 @@ mod tests {
     }
 
     fn cells_off(dx: i32, dz: i32) -> (u16, u16) {
-        (AT.0.wrapping_add_signed((dx * CELL as i32) as i16), AT.1.wrapping_add_signed((dz * CELL as i32) as i16))
+        (
+            AT.0.wrapping_add_signed((dx * CELL as i32) as i16),
+            AT.1.wrapping_add_signed((dz * CELL as i32) as i16),
+        )
     }
 
     #[test]
     fn first_tries_2_turns_after_the_cast_then_every_8_the_nearest_first() {
         let mut map = land();
         map.add_effect(effect(TribeId::Blue, AT, false));
-        let near = map.spawn(Owner::Wild, UnitKind::Wildman, cells_off(1, 0)).id;
-        let next = map.spawn(Owner::Wild, UnitKind::Wildman, cells_off(-2, 2)).id;
+        let near = map
+            .spawn(Owner::Wild, UnitKind::Wildman, cells_off(1, 0))
+            .id;
+        let next = map
+            .spawn(Owner::Wild, UnitKind::Wildman, cells_off(-2, 2))
+            .id;
         map.run(Ticks::new(1));
         assert_eq!(map.unit(near).unwrap().owner, Owner::Wild, "not yet");
         map.tick();
-        assert_eq!(map.unit(near).unwrap().owner, Owner::Tribe(TribeId::Blue), "the nearest, on turn 2");
+        assert_eq!(
+            map.unit(near).unwrap().owner,
+            Owner::Tribe(TribeId::Blue),
+            "the nearest, on turn 2"
+        );
         assert_eq!(map.unit(near).unwrap().kind, UnitKind::Brave);
         assert_eq!(map.unit(next).unwrap().owner, Owner::Wild, "one a try");
         map.run(Ticks::new(7));
         assert_eq!(map.unit(next).unwrap().owner, Owner::Wild);
         map.tick();
-        assert_eq!(map.unit(next).unwrap().owner, Owner::Tribe(TribeId::Blue), "8 turns later, the square's corner");
+        assert_eq!(
+            map.unit(next).unwrap().owner,
+            Owner::Tribe(TribeId::Blue),
+            "8 turns later, the square's corner"
+        );
     }
 
     #[test]
     fn its_square_is_5_by_5_cells_7_by_7_for_a_computer() {
-        let mut units = vec![Unit::new(crate::id::Id::from_raw(1), Owner::Wild, UnitKind::Wildman, cells_off(3, 0))];
+        let mut units = vec![Unit::new(
+            crate::id::Id::from_raw(1),
+            Owner::Wild,
+            UnitKind::Wildman,
+            cells_off(3, 0),
+        )];
         let terrain = land().terrain;
-        assert_eq!(scan(AT, REACH_CELLS, &units, &terrain).nearest, None, "3 cells out: outside 5 x 5");
-        assert!(scan(AT, COMPUTER_REACH_CELLS, &units, &terrain).nearest.is_some(), "inside 7 x 7");
+        assert_eq!(
+            scan(AT, REACH_CELLS, &units, &terrain).nearest,
+            None,
+            "3 cells out: outside 5 x 5"
+        );
+        assert!(
+            scan(AT, COMPUTER_REACH_CELLS, &units, &terrain)
+                .nearest
+                .is_some(),
+            "inside 7 x 7"
+        );
         units[0].x = cells_off(2, 0).0;
         units[0].z = cells_off(0, -2).1;
-        assert!(scan(AT, REACH_CELLS, &units, &terrain).nearest.is_some(), "the corner of 5 x 5");
+        assert!(
+            scan(AT, REACH_CELLS, &units, &terrain).nearest.is_some(),
+            "the corner of 5 x 5"
+        );
     }
 
     #[test]
@@ -212,14 +280,20 @@ mod tests {
         map.spawn(Owner::Wild, UnitKind::Wildman, cells_off(1, 1));
         map.run(FIRST_TRY);
         map.run(Ticks::new(LIFE.get() - 1));
-        assert!(map.effects.contains(id), "17 turns after the conversion, still there");
+        assert!(
+            map.effects.contains(id),
+            "17 turns after the conversion, still there"
+        );
         map.tick();
         assert!(!map.effects.contains(id), "18 turns after it, gone");
         let lone = map.add_effect(effect(TribeId::Blue, AT, true));
         map.run(Ticks::new(COMPUTER_LIFE.get() - 1));
         assert!(map.effects.contains(lone));
         map.tick();
-        assert!(!map.effects.contains(lone), "nobody to convert: its first life");
+        assert!(
+            !map.effects.contains(lone),
+            "nobody to convert: its first life"
+        );
     }
 
     #[test]
@@ -231,13 +305,26 @@ mod tests {
             }
         }
         map.add_effect(effect(TribeId::Blue, AT, false));
-        let w = map.spawn(Owner::Wild, UnitKind::Wildman, cells_off(1, 0)).id;
-        assert!(!all_land(&map.terrain, (41, 40)), "test setup: on the coast");
+        let w = map
+            .spawn(Owner::Wild, UnitKind::Wildman, cells_off(1, 0))
+            .id;
+        assert!(
+            !all_land(&map.terrain, (41, 40)),
+            "test setup: on the coast"
+        );
         map.run(FIRST_TRY);
-        assert_eq!(map.unit(w).unwrap().owner, Owner::Wild, "not converted on the coast");
+        assert_eq!(
+            map.unit(w).unwrap().owner,
+            Owner::Wild,
+            "not converted on the coast"
+        );
         map.run(CHECK_EVERY * 2);
         let u = map.unit(w).unwrap();
-        assert_eq!(u.owner, Owner::Tribe(TribeId::Blue), "converted once inland");
+        assert_eq!(
+            u.owner,
+            Owner::Tribe(TribeId::Blue),
+            "converted once inland"
+        );
         assert!(all_land(&map.terrain, (cell_of(u.x), cell_of(u.z))));
     }
 
@@ -250,7 +337,11 @@ mod tests {
             }
         }
         let from = (41 * CELL + 400, 40 * CELL + 100);
-        assert_eq!(inland_of(&terrain, from), Some((41 * CELL - 1 - INLAND_STEP_IN as u16, 40 * CELL + 100)), "the cell west, at its east edge");
+        assert_eq!(
+            inland_of(&terrain, from),
+            Some((41 * CELL - 1 - INLAND_STEP_IN as u16, 40 * CELL + 100)),
+            "the cell west, at its east edge"
+        );
     }
 
     #[test]
@@ -260,7 +351,9 @@ mod tests {
         for n in 0..MAX_POPULATION {
             map.spawn(TribeId::Blue, UnitKind::Brave, (0, n));
         }
-        let wildman = map.spawn(Owner::Wild, UnitKind::Wildman, cells_off(0, 1)).id;
+        let wildman = map
+            .spawn(Owner::Wild, UnitKind::Wildman, cells_off(0, 1))
+            .id;
         map.run(CHECK_EVERY);
         assert_eq!(map.unit(wildman).unwrap().owner, Owner::Wild, "no room");
     }
@@ -268,8 +361,18 @@ mod tests {
     #[test]
     fn scan_ignores_the_dead_and_other_kinds() {
         let terrain = land().terrain;
-        let mut units = vec![Unit::new(crate::id::Id::from_raw(1), Owner::Wild, UnitKind::Brave, AT), Unit::new(crate::id::Id::from_raw(2), Owner::Wild, UnitKind::Wildman, AT)];
-        units[1].action = crate::unit::Action::Dead { left: Countdown::new(Ticks::new(3)) };
+        let mut units = vec![
+            Unit::new(crate::id::Id::from_raw(1), Owner::Wild, UnitKind::Brave, AT),
+            Unit::new(
+                crate::id::Id::from_raw(2),
+                Owner::Wild,
+                UnitKind::Wildman,
+                AT,
+            ),
+        ];
+        units[1].action = crate::unit::Action::Dead {
+            left: Countdown::new(Ticks::new(3)),
+        };
         assert_eq!(scan(AT, REACH_CELLS, &units, &terrain), Scan::default());
     }
 }

@@ -2,8 +2,8 @@
 //! mouse hover are kept apart: keys move the focus and leave mouse mode, the mouse hovers without moving the focus,
 //! the highlight follows whichever mode is on. Each page remembers its focused entry between visits.
 
-use super::pages::{entries, Action, Context, Page};
 use super::Start;
+use super::pages::{Action, Context, Page, entries};
 use crate::audio_mix::{Level, Slot};
 use std::collections::BTreeMap;
 
@@ -17,7 +17,9 @@ pub enum Outcome {
     ToggleDev,
     ToggleHealthBars,
     /// The game speed one step on, or back.
-    CycleSpeed { back: bool },
+    CycleSpeed {
+        back: bool,
+    },
     CycleVolume(Slot),
     /// A volume up or down by this many percent.
     StepVolume(Slot, i32),
@@ -78,7 +80,15 @@ impl MenuNav {
 
     /// Pages open, root first.
     pub fn with_stack(stack: Vec<Page>) -> Self {
-        MenuNav { stack, focus: BTreeMap::new(), hover: None, mouse: false, ctx: Context::default(), level_focus: 0, note: None }
+        MenuNav {
+            stack,
+            focus: BTreeMap::new(),
+            hover: None,
+            mouse: false,
+            ctx: Context::default(),
+            level_focus: 0,
+            note: None,
+        }
     }
 
     pub fn page(&self) -> Page {
@@ -286,7 +296,15 @@ mod tests {
     }
 
     fn levels(available: &[bool]) -> Vec<LevelEntry> {
-        available.iter().enumerate().map(|(i, &a)| LevelEntry { number: i as u8 + 1, index: i + 10, available: a }).collect()
+        available
+            .iter()
+            .enumerate()
+            .map(|(i, &a)| LevelEntry {
+                number: i as u8 + 1,
+                index: i + 10,
+                available: a,
+            })
+            .collect()
     }
 
     use NavInput::*;
@@ -301,7 +319,11 @@ mod tests {
         press(&mut nav, &[Activate, Down]);
         assert_eq!((nav.page(), nav.focus()), (Page::Sandbox, 1));
         press(&mut nav, &[Back]);
-        assert_eq!((nav.page(), nav.focus()), (Page::Main, 2), "the entry that opened it stays focused");
+        assert_eq!(
+            (nav.page(), nav.focus()),
+            (Page::Main, 2),
+            "the entry that opened it stays focused"
+        );
         press(&mut nav, &[Activate]);
         assert_eq!(nav.focus(), 1, "the sandbox page kept its own focus");
         nav.back();
@@ -319,12 +341,20 @@ mod tests {
         assert_eq!(nav.highlighted(), None, "mouse mode, over nothing");
         nav.open(Page::OptionsSound);
         nav.input(Hover(Some(4)));
-        assert_eq!(nav.highlighted(), None, "the active tab's label does not light up");
+        assert_eq!(
+            nav.highlighted(),
+            None,
+            "the active tab's label does not light up"
+        );
         nav.back();
         nav.input(Down);
         assert_eq!(nav.highlighted(), Some(2), "a key leaves mouse mode");
         assert_eq!(nav.input(Click(4)), None);
-        assert_eq!(nav.page(), Page::ConfirmQuit, "a click acts on what it is over");
+        assert_eq!(
+            nav.page(),
+            Page::ConfirmQuit,
+            "a click acts on what it is over"
+        );
     }
 
     #[test]
@@ -349,14 +379,21 @@ mod tests {
         assert_eq!(nav.input(Activate), None);
         assert_eq!((nav.page(), nav.focus()), (Page::Levels, 1));
         assert_eq!(nav.input(Activate), Some(Outcome::PlayLevel(11)));
-        assert_eq!(MenuNav::default().input(Activate), Some(Outcome::Start(Start::NewGame)), "no campaign: the current level");
+        assert_eq!(
+            MenuNav::default().input(Activate),
+            Some(Outcome::Start(Start::NewGame)),
+            "no campaign: the current level"
+        );
     }
 
     #[test]
     fn the_tutorial_starts_its_level() {
         let mut nav = MenuNav::default();
         nav.ctx.tutorial = Some(7);
-        assert_eq!(press(&mut nav, &[Down, Activate]), Some(Outcome::PlayLevel(7)));
+        assert_eq!(
+            press(&mut nav, &[Down, Activate]),
+            Some(Outcome::PlayLevel(7))
+        );
     }
 
     #[test]
@@ -367,7 +404,11 @@ mod tests {
         assert_eq!(nav.input(Activate), Some(Outcome::CycleVolume(music)));
         assert_eq!(nav.input(Left), Some(Outcome::StepVolume(music, -10)));
         assert_eq!(nav.input(Right), Some(Outcome::StepVolume(music, 10)));
-        assert_eq!(nav.input(RightClick(1)), Some(Outcome::StepVolume(music, -10)), "right click steps back");
+        assert_eq!(
+            nav.input(RightClick(1)),
+            Some(Outcome::StepVolume(music, -10)),
+            "right click steps back"
+        );
         assert_eq!(nav.input(RightClick(3)), Some(Outcome::ToggleMuteAll));
         assert_eq!(nav.input(RightClick(6)), None, "Back has no value");
     }
@@ -378,13 +419,24 @@ mod tests {
         press(&mut nav, &[Up, Up, Activate]);
         assert_eq!(nav.page(), Page::OptionsSound);
         press(&mut nav, &[Up, Up]);
-        assert_eq!(nav.entries()[nav.focus()].1, Action::Switch(Page::OptionsGame), "the active tab is skipped");
+        assert_eq!(
+            nav.entries()[nav.focus()].1,
+            Action::Switch(Page::OptionsGame),
+            "the active tab is skipped"
+        );
         nav.input(Activate);
         assert_eq!(nav.page(), Page::OptionsGame);
-        assert_eq!(nav.input(Activate), Some(Outcome::CycleSpeed { back: false }));
+        assert_eq!(
+            nav.input(Activate),
+            Some(Outcome::CycleSpeed { back: false })
+        );
         assert_eq!(nav.input(Left), Some(Outcome::CycleSpeed { back: true }));
         nav.input(Back);
-        assert_eq!(nav.page(), Page::Main, "Back leaves the options, whatever the tab");
+        assert_eq!(
+            nav.page(),
+            Page::Main,
+            "Back leaves the options, whatever the tab"
+        );
     }
 
     #[test]
@@ -394,20 +446,38 @@ mod tests {
         assert_eq!(nav.page(), Page::ConfirmQuit);
         assert_eq!(press(&mut nav, &[Down, Activate]), None, "No goes back");
         assert_eq!(nav.page(), Page::Main);
-        assert_eq!(press(&mut nav, &[Activate, Up, Activate]), Some(Outcome::Quit), "the page kept No focused");
+        assert_eq!(
+            press(&mut nav, &[Activate, Up, Activate]),
+            Some(Outcome::Quit),
+            "the page kept No focused"
+        );
 
         let mut paused = MenuNav::at(Page::Paused);
         paused.ctx.pause = super::super::pages::pause_kind(Some(Start::SandboxWalk), false);
-        assert_eq!(paused.input(Activate), Some(Outcome::Resume), "Resume is first");
-        assert_eq!(press(&mut paused, &[Down, Activate, Activate]), Some(Outcome::Restart));
-        assert_eq!(press(&mut paused, &[Back, Up, Up, Activate, Activate]), Some(Outcome::Leave));
+        assert_eq!(
+            paused.input(Activate),
+            Some(Outcome::Resume),
+            "Resume is first"
+        );
+        assert_eq!(
+            press(&mut paused, &[Down, Activate, Activate]),
+            Some(Outcome::Restart)
+        );
+        assert_eq!(
+            press(&mut paused, &[Back, Up, Up, Activate, Activate]),
+            Some(Outcome::Leave)
+        );
     }
 
     #[test]
     fn y_and_n_answer_a_confirmation_only() {
         let mut nav = MenuNav::at(Page::ConfirmQuickLoad);
         assert_eq!(nav.input(Answer(true)), Some(Outcome::QuickLoad));
-        assert_eq!(nav.input(Answer(false)), Some(Outcome::Resume), "No goes back to the game");
+        assert_eq!(
+            nav.input(Answer(false)),
+            Some(Outcome::Resume),
+            "No goes back to the game"
+        );
         assert_eq!(nav.input(Back), Some(Outcome::Resume));
         let mut main = MenuNav::default();
         assert_eq!(main.input(Answer(true)), None);
@@ -419,7 +489,11 @@ mod tests {
     #[test]
     fn escape_resumes_a_paused_game_only() {
         assert_eq!(MenuNav::at(Page::Paused).input(Back), Some(Outcome::Resume));
-        assert_eq!(MenuNav::default().input(Back), None, "left to free the mouse");
+        assert_eq!(
+            MenuNav::default().input(Back),
+            None,
+            "left to free the mouse"
+        );
         let mut nav = MenuNav::with_stack(vec![Page::Paused, Page::Shortcuts]);
         assert_eq!(nav.input(Back), None);
         assert_eq!(nav.page(), Page::Paused);

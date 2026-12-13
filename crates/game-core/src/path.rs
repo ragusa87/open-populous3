@@ -5,7 +5,7 @@
 
 use crate::building::BuildingId;
 use crate::terrain::Heightmap;
-use crate::unit::{is_sea, isqrt, slope_factor, SLOPE_FACTOR_RANGE};
+use crate::unit::{SLOPE_FACTOR_RANGE, is_sea, isqrt, slope_factor};
 use pop3_format::WORLD_UNITS_PER_CELL;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, VecDeque};
@@ -19,17 +19,32 @@ const LEG_SAMPLE: i32 = 64;
 /// Longest straightened leg, in cells: well under half the map, so the shortest way around the
 /// torus between two waypoints is the leg that was checked.
 const MAX_LEG_CELLS: i32 = 24;
-const NEIGHBOURS: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
+const NEIGHBOURS: [(i32, i32); 8] = [
+    (1, 0),
+    (-1, 0),
+    (0, 1),
+    (0, -1),
+    (1, 1),
+    (1, -1),
+    (-1, 1),
+    (-1, -1),
+];
 
 /// The neighbours of `cell` a mover steps to, each with whether the step is diagonal: passable (`ok`), and a
 /// diagonal only when both cells beside it are too (no cutting a corner past an impassable cell). Every search
 /// here steps the same way, so a cell one finds reachable the others reach too.
-fn steps(cell: (i32, i32), size: i32, ok: impl Fn((i32, i32)) -> bool) -> impl Iterator<Item = ((i32, i32), bool)> {
+fn steps(
+    cell: (i32, i32),
+    size: i32,
+    ok: impl Fn((i32, i32)) -> bool,
+) -> impl Iterator<Item = ((i32, i32), bool)> {
     let wrap = move |(x, z): (i32, i32)| (x.rem_euclid(size), z.rem_euclid(size));
     NEIGHBOURS.into_iter().filter_map(move |(dx, dz)| {
         let next = wrap((cell.0 + dx, cell.1 + dz));
         let diagonal = dx != 0 && dz != 0;
-        (ok(next) && (!diagonal || ok(wrap((cell.0 + dx, cell.1))) && ok(wrap((cell.0, cell.1 + dz))))).then_some((next, diagonal))
+        (ok(next)
+            && (!diagonal || ok(wrap((cell.0 + dx, cell.1))) && ok(wrap((cell.0, cell.1 + dz)))))
+        .then_some((next, diagonal))
     })
 }
 
@@ -57,7 +72,9 @@ impl Mobility {
     /// that unit: walkers follow `slope_speed`, vehicles ignore slopes.
     fn time(self, dist: i64, rise: i64, cell: i64) -> i64 {
         match self {
-            Mobility::Walk if dist > 0 => dist * 256 / slope_factor((rise * cell / dist) as i32) as i64,
+            Mobility::Walk if dist > 0 => {
+                dist * 256 / slope_factor((rise * cell / dist) as i32) as i64
+            }
             _ => dist,
         }
     }
@@ -83,7 +100,8 @@ pub trait Ground {
     }
 
     fn passable(&self, mob: Mobility, cell: (i32, i32)) -> bool {
-        mob.passable(self.terrain(), cell) && !(mob == Mobility::Walk && (self.walled(cell) || self.blocked(cell).is_some()))
+        mob.passable(self.terrain(), cell)
+            && !(mob == Mobility::Walk && (self.walled(cell) || self.blocked(cell).is_some()))
     }
 }
 
@@ -170,16 +188,22 @@ impl Ground for Walled<'_> {
 
     fn walled(&self, cell: (i32, i32)) -> bool {
         let size = self.terrain.size() as i32;
-        self.walls.at((cell.0.rem_euclid(size), cell.1.rem_euclid(size))).is_some_and(|b| Some(b) != self.inside)
+        self.walls
+            .at((cell.0.rem_euclid(size), cell.1.rem_euclid(size)))
+            .is_some_and(|b| Some(b) != self.inside)
     }
 
     fn blocked(&self, cell: (i32, i32)) -> Option<Blocker> {
         let size = self.terrain.size() as i32;
-        self.blockers.at((cell.0.rem_euclid(size), cell.1.rem_euclid(size)))
+        self.blockers
+            .at((cell.0.rem_euclid(size), cell.1.rem_euclid(size)))
     }
 
     fn revision(&self) -> (u32, u32) {
-        (self.terrain.revision(), self.walls.revision.wrapping_add(self.blockers.revision))
+        (
+            self.terrain.revision(),
+            self.walls.revision.wrapping_add(self.blockers.revision),
+        )
     }
 }
 
@@ -187,7 +211,13 @@ impl Ground for Walled<'_> {
 /// `to`; None when `to` cannot be reached. `straighten` merges cells into straight legs; without it
 /// the route goes through every cell centre, starting with the centre of the current cell
 /// (always safe, used when a straight leg was blocked).
-pub fn route(ground: &impl Ground, mob: Mobility, from: (u16, u16), to: (u16, u16), straighten: bool) -> Option<Vec<(u16, u16)>> {
+pub fn route(
+    ground: &impl Ground,
+    mob: Mobility,
+    from: (u16, u16),
+    to: (u16, u16),
+    straighten: bool,
+) -> Option<Vec<(u16, u16)>> {
     let cells = timed_cell_path(ground, mob, cell_of(from), cell_of(to))?;
     let size = ground.terrain().size() as i32;
     let step = |a: i32, b: i32| (b - a + size / 2).rem_euclid(size) - size / 2;
@@ -197,26 +227,57 @@ pub fn route(ground: &impl Ground, mob: Mobility, from: (u16, u16), to: (u16, u1
     let mut cell = (start.0.div_euclid(CELL), start.1.div_euclid(CELL));
     let mut points = vec![(start, 0), (centre(cell), 0)];
     for w in cells.windows(2) {
-        cell = (cell.0 + step(w[0].0 .0, w[1].0 .0), cell.1 + step(w[0].0 .1, w[1].0 .1));
+        cell = (
+            cell.0 + step(w[0].0.0, w[1].0.0),
+            cell.1 + step(w[0].0.1, w[1].0.1),
+        );
         points.push((centre(cell), w[1].1));
     }
-    let end = (cell.0 * CELL + to.0 as i32 % CELL, cell.1 * CELL + to.1 as i32 % CELL);
+    let end = (
+        cell.0 * CELL + to.0 as i32 % CELL,
+        cell.1 * CELL + to.1 as i32 % CELL,
+    );
     points.push((end, points[points.len() - 1].1));
     points.dedup_by_key(|p| p.0);
-    let points = if straighten { straighten_legs(ground, mob, &points) } else { points.into_iter().map(|p| p.0).collect() };
-    Some(points.into_iter().skip(1).map(|(x, z)| (x as u16, z as u16)).collect())
+    let points = if straighten {
+        straighten_legs(ground, mob, &points)
+    } else {
+        points.into_iter().map(|p| p.0).collect()
+    };
+    Some(
+        points
+            .into_iter()
+            .skip(1)
+            .map(|(x, z)| (x as u16, z as u16))
+            .collect(),
+    )
 }
 
 /// Cells from `from` to `to` (both included), 8-connected without cutting a corner past an
 /// impassable cell, fastest for `mob` (see `step_time`). None if `to` is impassable or out of
 /// reach. The start cell may be impassable (ground raised into a cliff under her): she can step
 /// off it.
-pub fn cell_path(ground: &impl Ground, mob: Mobility, from: (i32, i32), to: (i32, i32)) -> Option<Vec<(i32, i32)>> {
-    Some(timed_cell_path(ground, mob, from, to)?.into_iter().map(|(c, _)| c).collect())
+pub fn cell_path(
+    ground: &impl Ground,
+    mob: Mobility,
+    from: (i32, i32),
+    to: (i32, i32),
+) -> Option<Vec<(i32, i32)>> {
+    Some(
+        timed_cell_path(ground, mob, from, to)?
+            .into_iter()
+            .map(|(c, _)| c)
+            .collect(),
+    )
 }
 
 /// `cell_path` with the time to reach each cell.
-fn timed_cell_path(ground: &impl Ground, mob: Mobility, from: (i32, i32), to: (i32, i32)) -> Option<Vec<((i32, i32), u32)>> {
+fn timed_cell_path(
+    ground: &impl Ground,
+    mob: Mobility,
+    from: (i32, i32),
+    to: (i32, i32),
+) -> Option<Vec<((i32, i32), u32)>> {
     let terrain = ground.terrain();
     let size = terrain.size() as i32;
     let wrap = |(x, z): (i32, i32)| (x.rem_euclid(size), z.rem_euclid(size));
@@ -230,7 +291,8 @@ fn timed_cell_path(ground: &impl Ground, mob: Mobility, from: (i32, i32), to: (i
         let d = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size)) as u32;
         let (dx, dz) = (d(x, to.0), d(z, to.1));
         // Never more than the real time: as if all downhill at the top speed.
-        (STRAIGHT * dx.max(dz) + (DIAGONAL - STRAIGHT) * dx.min(dz)) * 256 / SLOPE_FACTOR_RANGE.1 as u32
+        (STRAIGHT * dx.max(dz) + (DIAGONAL - STRAIGHT) * dx.min(dz)) * 256
+            / SLOPE_FACTOR_RANGE.1 as u32
     };
     let n = (size * size) as usize;
     let mut cost = vec![u32::MAX; n];
@@ -251,7 +313,14 @@ fn timed_cell_path(ground: &impl Ground, mob: Mobility, from: (i32, i32), to: (i
             return Some(path);
         }
         for (next, diagonal) in steps(cell, size, ok) {
-            let c = cost[i] + step_time(terrain, mob, cell, next, if diagonal { DIAGONAL } else { STRAIGHT });
+            let c = cost[i]
+                + step_time(
+                    terrain,
+                    mob,
+                    cell,
+                    next,
+                    if diagonal { DIAGONAL } else { STRAIGHT },
+                );
             let j = index(next);
             if c < cost[j] {
                 cost[j] = c;
@@ -267,7 +336,12 @@ fn timed_cell_path(ground: &impl Ground, mob: Mobility, from: (i32, i32), to: (i
 /// around the torus, first found on ties): where to go to get next to something on ground it
 /// cannot reach, such as a walker boarding a boat on the water, or a boat unloading at a shore.
 /// The start cell counts even if impassable.
-pub fn nearest_reachable(ground: &impl Ground, mob: Mobility, from: (i32, i32), goal: (i32, i32)) -> (i32, i32) {
+pub fn nearest_reachable(
+    ground: &impl Ground,
+    mob: Mobility,
+    from: (i32, i32),
+    goal: (i32, i32),
+) -> (i32, i32) {
     let size = ground.terrain().size() as i32;
     let wrap = |(x, z): (i32, i32)| (x.rem_euclid(size), z.rem_euclid(size));
     let from = wrap(from);
@@ -296,7 +370,12 @@ pub fn nearest_reachable(ground: &impl Ground, mob: Mobility, from: (i32, i32), 
 
 /// The nearest cell (in steps of 8 neighbours, first found on ties) reachable by `mob` from `from` that `wanted`
 /// accepts, `from` itself included; None when none is.
-pub fn nearest_matching(ground: &impl Ground, mob: Mobility, from: (i32, i32), wanted: impl Fn((i32, i32)) -> bool) -> Option<(i32, i32)> {
+pub fn nearest_matching(
+    ground: &impl Ground,
+    mob: Mobility,
+    from: (i32, i32),
+    wanted: impl Fn((i32, i32)) -> bool,
+) -> Option<(i32, i32)> {
     let size = ground.terrain().size() as i32;
     let wrap = |(x, z): (i32, i32)| (x.rem_euclid(size), z.rem_euclid(size));
     let from = wrap(from);
@@ -327,40 +406,67 @@ pub fn closest_point_in_cell(cell: (i32, i32), target: (u16, u16)) -> (u16, u16)
     let half = WORLD_UNITS_PER_CELL as i32 / 2;
     let along = |c: i32, t: u16| {
         let centre = (c as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16;
-        let reach = crate::unit::torus_delta(centre, t).clamp(-(half - CELL_INSET), half - CELL_INSET);
-        if crate::unit::torus_delta(centre, t).abs() < half { t } else { centre.wrapping_add(reach as u16) }
+        let reach =
+            crate::unit::torus_delta(centre, t).clamp(-(half - CELL_INSET), half - CELL_INSET);
+        if crate::unit::torus_delta(centre, t).abs() < half {
+            t
+        } else {
+            centre.wrapping_add(reach as u16)
+        }
     };
     (along(cell.0, target.0), along(cell.1, target.1))
 }
 
 /// Time to step between two neighbour cells, `flat` on level ground, from their centre heights.
 fn step_time(terrain: &Heightmap, mob: Mobility, a: (i32, i32), b: (i32, i32), flat: u32) -> u32 {
-    let h = |(x, z): (i32, i32)| (0..4).map(|k| terrain.get(x + k % 2, z + k / 2) as i64).sum::<i64>() / 4;
+    let h = |(x, z): (i32, i32)| {
+        (0..4)
+            .map(|k| terrain.get(x + k % 2, z + k / 2) as i64)
+            .sum::<i64>()
+            / 4
+    };
     mob.time(flat as i64, h(b) - h(a), STRAIGHT as i64) as u32
 }
 
 /// Time to walk a straight leg (unwrapped world units), its slope sampled every `LEG_SAMPLE`.
 fn leg_time(terrain: &Heightmap, mob: Mobility, a: (i32, i32), b: (i32, i32)) -> u32 {
     let world = terrain.size() as i32 * CELL;
-    let h = |(x, z): (i32, i32)| terrain.height_at(x.rem_euclid(world) as u32, z.rem_euclid(world) as u32, CELL as u32) as i64;
+    let h = |(x, z): (i32, i32)| {
+        terrain.height_at(
+            x.rem_euclid(world) as u32,
+            z.rem_euclid(world) as u32,
+            CELL as u32,
+        ) as i64
+    };
     let (dx, dz) = (b.0 - a.0, b.1 - a.1);
     let len = isqrt((dx * dx + dz * dz) as u32) as i32;
     let n = (len / LEG_SAMPLE).max(1);
     let point = |k: i32| (a.0 + dx * k / n, a.1 + dz * k / n);
-    let time: i64 = (0..n).map(|k| mob.time((len / n) as i64, h(point(k + 1)) - h(point(k)), CELL as i64)).sum();
+    let time: i64 = (0..n)
+        .map(|k| mob.time((len / n) as i64, h(point(k + 1)) - h(point(k)), CELL as i64))
+        .sum();
     (time * STRAIGHT as i64 / CELL as i64) as u32
 }
 
 /// Keep only the turning points: from each kept point, jump to the farthest next point that a
 /// straight leg reaches over passable cells, no slower than the cells it skips (with a little
 /// slack: the cell path zigzags, its heights are cell averages).
-fn straighten_legs(ground: &impl Ground, mob: Mobility, points: &[((i32, i32), u32)]) -> Vec<(i32, i32)> {
-    let no_slower = |a: &((i32, i32), u32), b: &((i32, i32), u32)| leg_time(ground.terrain(), mob, a.0, b.0) <= (b.1 - a.1) * 105 / 100 + STRAIGHT / 10;
+fn straighten_legs(
+    ground: &impl Ground,
+    mob: Mobility,
+    points: &[((i32, i32), u32)],
+) -> Vec<(i32, i32)> {
+    let no_slower = |a: &((i32, i32), u32), b: &((i32, i32), u32)| {
+        leg_time(ground.terrain(), mob, a.0, b.0) <= (b.1 - a.1) * 105 / 100 + STRAIGHT / 10
+    };
     let mut out = vec![points[0].0];
     let mut at = 0;
     while at + 1 < points.len() {
         let mut next = at + 1;
-        while next + 1 < points.len() && leg_is_clear(ground, mob, points[at].0, points[next + 1].0) && no_slower(&points[at], &points[next + 1]) {
+        while next + 1 < points.len()
+            && leg_is_clear(ground, mob, points[at].0, points[next + 1].0)
+            && no_slower(&points[at], &points[next + 1])
+        {
             next += 1;
         }
         out.push(points[next].0);
@@ -381,7 +487,13 @@ pub fn leg_is_clear(ground: &impl Ground, mob: Mobility, a: (i32, i32), b: (i32,
     let end = (b.0.div_euclid(CELL), b.1.div_euclid(CELL));
     let (sx, sz) = (dx.signum() as i32, dz.signum() as i32);
     // Distance along each axis to the next cell border, compared as fractions of the leg.
-    let border = |p: i32, c: i32, s: i32| if s > 0 { ((c + 1) * CELL - p) as i64 } else { (p - c * CELL) as i64 };
+    let border = |p: i32, c: i32, s: i32| {
+        if s > 0 {
+            ((c + 1) * CELL - p) as i64
+        } else {
+            (p - c * CELL) as i64
+        }
+    };
     let (mut nx, mut nz) = (border(a.0, cx, sx), border(a.1, cz, sz));
     let ok = |c: (i32, i32)| ground.passable(mob, c);
     let max_steps = (end.0 - cx).abs() + (end.1 - cz).abs() + 2;
@@ -441,7 +553,9 @@ mod tests {
                 let (x, z) = (x as i32, z as i32);
                 match c {
                     '#' => sea(&mut t, (x, z)),
-                    '^' => [(0, 0), (1, 0), (0, 1), (1, 1)].iter().for_each(|(dx, dz)| t.set(x + dx, z + dz, 500)),
+                    '^' => [(0, 0), (1, 0), (0, 1), (1, 1)]
+                        .iter()
+                        .for_each(|(dx, dz)| t.set(x + dx, z + dz, 500)),
                     _ => {}
                 }
             }
@@ -466,8 +580,21 @@ mod tests {
     #[test]
     fn open_ground_is_one_straight_leg() {
         let t = map(&[]);
-        assert_eq!(route(&t, Mobility::Walk, at((2, 2)), (9 * 512 + 3, 5 * 512 + 7), true), Some(vec![(9 * 512 + 3, 5 * 512 + 7)]));
-        assert_eq!(route(&t, Mobility::Walk, at((2, 2)), at((2, 2)), true), Some(vec![]), "already there");
+        assert_eq!(
+            route(
+                &t,
+                Mobility::Walk,
+                at((2, 2)),
+                (9 * 512 + 3, 5 * 512 + 7),
+                true
+            ),
+            Some(vec![(9 * 512 + 3, 5 * 512 + 7)])
+        );
+        assert_eq!(
+            route(&t, Mobility::Walk, at((2, 2)), at((2, 2)), true),
+            Some(vec![]),
+            "already there"
+        );
     }
 
     #[test]
@@ -483,18 +610,43 @@ mod tests {
         for &(x, z) in &legs {
             let (dx, dz) = offset((prev.0 as u16, prev.1 as u16), (x, z));
             let next = (prev.0 + dx, prev.1 + dz);
-            assert!(leg_is_clear(&t, Mobility::Walk, prev, next), "leg {prev:?} -> {next:?}");
+            assert!(
+                leg_is_clear(&t, Mobility::Walk, prev, next),
+                "leg {prev:?} -> {next:?}"
+            );
             prev = next;
         }
     }
 
     #[test]
     fn unreachable_targets() {
-        let ring = ["", "", "  ########", "  ########", "  ##....##", "  ##....##", "  ##....##", "  ##....##", "  ########", "  ########"];
+        let ring = [
+            "",
+            "",
+            "  ########",
+            "  ########",
+            "  ##....##",
+            "  ##....##",
+            "  ##....##",
+            "  ##....##",
+            "  ########",
+            "  ########",
+        ];
         let t = map(&ring);
-        assert_eq!(route(&t, Mobility::Walk, at((0, 0)), at((5, 5)), true), None, "walled-off island");
-        assert_eq!(route(&t, Mobility::Walk, at((0, 0)), at((2, 2)), true), None, "sea");
-        assert!(route(&t, Mobility::Walk, at((5, 5)), at((5, 6)), true).is_some(), "inside the island");
+        assert_eq!(
+            route(&t, Mobility::Walk, at((0, 0)), at((5, 5)), true),
+            None,
+            "walled-off island"
+        );
+        assert_eq!(
+            route(&t, Mobility::Walk, at((0, 0)), at((2, 2)), true),
+            None,
+            "sea"
+        );
+        assert!(
+            route(&t, Mobility::Walk, at((5, 5)), at((5, 6)), true).is_some(),
+            "inside the island"
+        );
     }
 
     #[test]
@@ -502,7 +654,12 @@ mod tests {
         let t = map(&["", " #", "  #"]);
         let path = cell_path(&t, Mobility::Walk, (1, 2), (2, 1)).unwrap();
         assert!(path.len() > 3, "diagonal blocked, goes around: {path:?}");
-        assert!(!leg_is_clear(&t, Mobility::Walk, centre((1, 2)), centre((2, 1))));
+        assert!(!leg_is_clear(
+            &t,
+            Mobility::Walk,
+            centre((1, 2)),
+            centre((2, 1))
+        ));
     }
 
     #[test]
@@ -523,23 +680,53 @@ mod tests {
         let from = (2 * 512 + 10, 2 * 512 + 500);
         let legs = route(&t, Mobility::Walk, from, at((4, 2)), false).unwrap();
         assert_eq!(legs, vec![at((2, 2)), at((3, 2)), at((4, 2))]);
-        assert_eq!(route(&t, Mobility::Walk, from, (2 * 512 + 300, 2 * 512 + 300), false).unwrap(), vec![at((2, 2)), (2 * 512 + 300, 2 * 512 + 300)]);
+        assert_eq!(
+            route(
+                &t,
+                Mobility::Walk,
+                from,
+                (2 * 512 + 300, 2 * 512 + 300),
+                false
+            )
+            .unwrap(),
+            vec![at((2, 2)), (2 * 512 + 300, 2 * 512 + 300)]
+        );
     }
 
     #[test]
     fn cliffs_block_walkers_not_slopes() {
         let mut t = map(&["", "", "  ^^^^", "  ^^^^", "  ^^^^"]);
         let cliff = |t: &Heightmap, cell| !crate::walkable::any_gentle(t, cell);
-        assert!(cliff(&t, (1, 3)) && !cliff(&t, (3, 3)), "the ring around the plateau (400 up), not its top");
-        assert_eq!(cell_path(&t, Mobility::Walk, (0, 3), (3, 3)), None, "up the cliff");
-        assert!(cell_path(&t, Mobility::Walk, (3, 3), (3, 2)).is_some(), "on top");
-        assert!(cell_path(&t, Mobility::Walk, (1, 3), (0, 3)).is_some(), "steps off a cliff cell she stands on");
+        assert!(
+            cliff(&t, (1, 3)) && !cliff(&t, (3, 3)),
+            "the ring around the plateau (400 up), not its top"
+        );
+        assert_eq!(
+            cell_path(&t, Mobility::Walk, (0, 3), (3, 3)),
+            None,
+            "up the cliff"
+        );
+        assert!(
+            cell_path(&t, Mobility::Walk, (3, 3), (3, 2)).is_some(),
+            "on top"
+        );
+        assert!(
+            cell_path(&t, Mobility::Walk, (1, 3), (0, 3)).is_some(),
+            "steps off a cliff cell she stands on"
+        );
         for x in 10..20 {
             for z in 0..128 {
-                t.set(x, z, 100 + (x as u16 - 10) * crate::walkable::WALK_ALT_DIFF2 / 4);
+                t.set(
+                    x,
+                    z,
+                    100 + (x as u16 - 10) * crate::walkable::WALK_ALT_DIFF2 / 4,
+                );
             }
         }
-        assert!(cell_path(&t, Mobility::Walk, (8, 3), (21, 3)).is_some(), "steep but climbable ramp: 96 a cell");
+        assert!(
+            cell_path(&t, Mobility::Walk, (8, 3), (21, 3)).is_some(),
+            "steep but climbable ramp: 96 a cell"
+        );
     }
 
     #[test]
@@ -548,16 +735,28 @@ mod tests {
         t.raise((20, 20), 7, 700);
         let height = |(x, z): (i32, i32)| t.get(x, z);
         let cells = cell_path(&t, Mobility::Walk, (10, 20), (30, 20)).unwrap();
-        assert!(cells.iter().all(|&c| height(c) < 400), "skirts the top: {cells:?}");
+        assert!(
+            cells.iter().all(|&c| height(c) < 400),
+            "skirts the top: {cells:?}"
+        );
         let flying = cell_path(&t, Mobility::Fly, (10, 20), (30, 20)).unwrap();
-        assert!(flying.iter().any(|&c| height(c) > 600), "a balloon flies over");
+        assert!(
+            flying.iter().any(|&c| height(c) > 600),
+            "a balloon flies over"
+        );
         let legs = route(&t, Mobility::Walk, at((10, 20)), at((30, 20)), true).unwrap();
         let mut prev = centre((10, 20));
         for &(x, z) in &legs {
             let next = (x as i32, z as i32);
             for k in 0..=16 {
-                let p = (prev.0 + (next.0 - prev.0) * k / 16, prev.1 + (next.1 - prev.1) * k / 16);
-                assert!(t.height_at(p.0 as u32, p.1 as u32, 512) < 450, "leg {prev:?} -> {next:?} cuts over the top");
+                let p = (
+                    prev.0 + (next.0 - prev.0) * k / 16,
+                    prev.1 + (next.1 - prev.1) * k / 16,
+                );
+                assert!(
+                    t.height_at(p.0 as u32, p.1 as u32, 512) < 450,
+                    "leg {prev:?} -> {next:?} cuts over the top"
+                );
             }
             prev = next;
         }
@@ -567,52 +766,104 @@ mod tests {
     fn a_gentle_rise_is_still_crossed_straight() {
         let mut t = map(&[]);
         t.raise((20, 20), 7, 60);
-        assert_eq!(route(&t, Mobility::Walk, at((10, 20)), at((30, 20)), true), Some(vec![at((30, 20))]));
+        assert_eq!(
+            route(&t, Mobility::Walk, at((10, 20)), at((30, 20)), true),
+            Some(vec![at((30, 20))])
+        );
     }
 
     #[test]
     fn boats_sail_the_water_cells_only() {
         let t = map(&["", "", "", "    ####", "    ####", "    ####", "    ####"]);
         assert!(cell_path(&t, Mobility::Sail, (4, 3), (7, 6)).is_some());
-        assert_eq!(cell_path(&t, Mobility::Sail, (4, 3), (8, 4)), None, "the coast is land for a boat");
+        assert_eq!(
+            cell_path(&t, Mobility::Sail, (4, 3), (8, 4)),
+            None,
+            "the coast is land for a boat"
+        );
         assert_eq!(cell_path(&t, Mobility::Sail, (4, 3), (10, 3)), None, "land");
-        assert_eq!(nearest_reachable(&t, Mobility::Sail, (5, 4), (12, 4)), (7, 4), "the water by the east shore");
+        assert_eq!(
+            nearest_reachable(&t, Mobility::Sail, (5, 4), (12, 4)),
+            (7, 4),
+            "the water by the east shore"
+        );
     }
 
     #[test]
     fn the_nearest_cell_wanted_within_reach() {
         let t = map(&["", "", "", "    ####", "    ####", "    ####", "    ####"]);
-        assert_eq!(nearest_matching(&t, Mobility::Sail, (5, 4), |c| c.1 == 6), Some((5, 6)), "the south row, two steps straight down");
-        assert_eq!(nearest_matching(&t, Mobility::Sail, (5, 4), |c| c == (20, 20)), None, "inland");
-        assert_eq!(nearest_matching(&t, Mobility::Walk, (20, 20), |c| c == (20, 20)), Some((20, 20)));
+        assert_eq!(
+            nearest_matching(&t, Mobility::Sail, (5, 4), |c| c.1 == 6),
+            Some((5, 6)),
+            "the south row, two steps straight down"
+        );
+        assert_eq!(
+            nearest_matching(&t, Mobility::Sail, (5, 4), |c| c == (20, 20)),
+            None,
+            "inland"
+        );
+        assert_eq!(
+            nearest_matching(&t, Mobility::Walk, (20, 20), |c| c == (20, 20)),
+            Some((20, 20))
+        );
     }
 
     #[test]
     fn balloons_fly_straight_over_everything() {
         let t = map(&["", "", "  ^^^^", "  ^^^^", "  #####"]);
-        assert_eq!(route(&t, Mobility::Fly, at((0, 3)), at((9, 3)), true), Some(vec![at((9, 3))]));
+        assert_eq!(
+            route(&t, Mobility::Fly, at((0, 3)), at((9, 3)), true),
+            Some(vec![at((9, 3))])
+        );
     }
 
     #[test]
     fn a_balloon_reaches_any_target_cell() {
         let mut t = Heightmap::new(16);
         t.set(12, 4, 300);
-        assert_eq!(nearest_reachable(&t, Mobility::Fly, (2, 2), (12, 4)), (12, 4), "over the sea");
-        assert_ne!(nearest_reachable(&t, Mobility::Walk, (2, 2), (12, 4)), (12, 4), "on foot from the sea it cannot");
+        assert_eq!(
+            nearest_reachable(&t, Mobility::Fly, (2, 2), (12, 4)),
+            (12, 4),
+            "over the sea"
+        );
+        assert_ne!(
+            nearest_reachable(&t, Mobility::Walk, (2, 2), (12, 4)),
+            (12, 4),
+            "on foot from the sea it cannot"
+        );
     }
 
     #[test]
     fn the_closest_point_of_a_cell_to_a_target() {
-        assert_eq!(closest_point_in_cell((2, 3), (2 * 512 + 100, 3 * 512 + 400)), (2 * 512 + 100, 3 * 512 + 400), "inside: the target");
-        assert_eq!(closest_point_in_cell((2, 3), (9 * 512, 3 * 512 + 10)), (3 * 512 - CELL_INSET as u16, 3 * 512 + 10), "east: its east side");
-        assert_eq!(closest_point_in_cell((2, 3), (0, 0)), (2 * 512 + CELL_INSET as u16, 3 * 512 + CELL_INSET as u16), "north-west corner");
-        assert_eq!(closest_point_in_cell((127, 0), (100, 200)), ((65536 - CELL_INSET) as u16, 200), "across the map's edge");
+        assert_eq!(
+            closest_point_in_cell((2, 3), (2 * 512 + 100, 3 * 512 + 400)),
+            (2 * 512 + 100, 3 * 512 + 400),
+            "inside: the target"
+        );
+        assert_eq!(
+            closest_point_in_cell((2, 3), (9 * 512, 3 * 512 + 10)),
+            (3 * 512 - CELL_INSET as u16, 3 * 512 + 10),
+            "east: its east side"
+        );
+        assert_eq!(
+            closest_point_in_cell((2, 3), (0, 0)),
+            (2 * 512 + CELL_INSET as u16, 3 * 512 + CELL_INSET as u16),
+            "north-west corner"
+        );
+        assert_eq!(
+            closest_point_in_cell((127, 0), (100, 200)),
+            ((65536 - CELL_INSET) as u16, 200),
+            "across the map's edge"
+        );
     }
 
     #[test]
     fn nearest_reachable_cell_to_something_on_the_water() {
         let t = map(&["", "", "", "    ####", "    ####", "    ####", "    ####"]);
-        assert_eq!(nearest_reachable(&t, Mobility::Walk, (0, 0), (6, 4)), (6, 2));
+        assert_eq!(
+            nearest_reachable(&t, Mobility::Walk, (0, 0), (6, 4)),
+            (6, 2)
+        );
     }
 
     /// Bare land with a diamond of walled cells 5 steps from (20, 20): only diagonal neighbours touch along its
@@ -632,10 +883,19 @@ mod tests {
     #[test]
     fn nearest_reachable_does_not_slip_between_two_diagonal_cells() {
         let ground = DiagonalWall(map(&[]));
-        assert!(cell_path(&ground, Mobility::Walk, (2, 2), (20, 20)).is_none(), "no route into the diamond");
+        assert!(
+            cell_path(&ground, Mobility::Walk, (2, 2), (20, 20)).is_none(),
+            "no route into the diamond"
+        );
         let near = nearest_reachable(&ground, Mobility::Walk, (2, 2), (20, 20));
-        assert!(cell_path(&ground, Mobility::Walk, (2, 2), near).is_some(), "{near:?} is outside");
+        assert!(
+            cell_path(&ground, Mobility::Walk, (2, 2), near).is_some(),
+            "{near:?} is outside"
+        );
         assert_eq!((near.0 - 20).abs() + (near.1 - 20).abs(), 6);
-        assert_eq!(nearest_matching(&ground, Mobility::Walk, (2, 2), |c| c == (20, 20)), None);
+        assert_eq!(
+            nearest_matching(&ground, Mobility::Walk, (2, 2), |c| c == (20, 20)),
+            None
+        );
     }
 }

@@ -57,10 +57,40 @@ impl Shortcut {
     pub const ALL: [Shortcut; 34] = {
         use Shortcut::*;
         [
-            Forward, Back, StrafeLeft, StrafeRight, RotateLeft, RotateRight, TiltUp, TiltDown, ZoomIn, ZoomOut, FovWider,
-            FovNarrower, Aerial, AerialNow, LookAtShaman, LookAtSite, TurnPlan, Stop, CastSelf, NextLevel, PreviousLevel, Grid,
-            DebugOverlay, Editor, ViewPresets, CameraReadout, Pause, Faster, Slower, ReleasePatrol, CancelFlyby, Guard,
-            QuickSave, QuickLoad,
+            Forward,
+            Back,
+            StrafeLeft,
+            StrafeRight,
+            RotateLeft,
+            RotateRight,
+            TiltUp,
+            TiltDown,
+            ZoomIn,
+            ZoomOut,
+            FovWider,
+            FovNarrower,
+            Aerial,
+            AerialNow,
+            LookAtShaman,
+            LookAtSite,
+            TurnPlan,
+            Stop,
+            CastSelf,
+            NextLevel,
+            PreviousLevel,
+            Grid,
+            DebugOverlay,
+            Editor,
+            ViewPresets,
+            CameraReadout,
+            Pause,
+            Faster,
+            Slower,
+            ReleasePatrol,
+            CancelFlyby,
+            Guard,
+            QuickSave,
+            QuickLoad,
         ]
     };
 
@@ -110,7 +140,10 @@ impl Shortcut {
 pub const MOUSE: [(&str, &str); 12] = [
     ("Select a unit", "Left click (Ctrl: add)"),
     ("Select in a box", "Left drag"),
-    ("Order the selection", "Left click: ground, tree, building, vehicle, enemy"),
+    (
+        "Order the selection",
+        "Left click: ground, tree, building, vehicle, enemy",
+    ),
     ("Deselect", "Right click"),
     ("Put out a camp fire, cancel a plan", "Shift + right click"),
     ("Scroll", "Mouse against a window edge"),
@@ -123,8 +156,10 @@ pub const MOUSE: [(&str, &str); 12] = [
 ];
 
 /// Dev mode only, in the world editor (`editor.rs`).
-pub const EDITOR_KEYS: (&str, &str) =
-    ("Editor brushes", "R raise, F lower, T flatten, M mark, B bridge, [ ] radius, O plant a tree (click; right click/Esc cancels)");
+pub const EDITOR_KEYS: (&str, &str) = (
+    "Editor brushes",
+    "R raise, F lower, T flatten, M mark, B bridge, [ ] radius, O plant a tree (click; right click/Esc cancels)",
+);
 
 /// A key's name as printed on the shortcuts page.
 pub fn key_name(code: KeyCode) -> String {
@@ -165,10 +200,17 @@ pub fn binding_name(b: &Binding) -> String {
 pub fn shortcut_lines(dev: bool) -> Vec<(&'static str, String)> {
     let keys = Shortcut::ALL.iter().filter_map(|&s| {
         let b = bindings(dev, s);
-        (!b.is_empty()).then(|| (s.describe(), b.iter().map(binding_name).collect::<Vec<_>>().join(" / ")))
+        (!b.is_empty()).then(|| {
+            (
+                s.describe(),
+                b.iter().map(binding_name).collect::<Vec<_>>().join(" / "),
+            )
+        })
     });
     let editor = dev.then(|| (EDITOR_KEYS.0, EDITOR_KEYS.1.to_string()));
-    keys.chain(editor).chain(MOUSE.iter().map(|&(what, how)| (what, how.to_string()))).collect()
+    keys.chain(editor)
+        .chain(MOUSE.iter().map(|&(what, how)| (what, how.to_string())))
+        .collect()
 }
 
 /// A key on the keyboard, or a character wherever the layout puts it (`>`).
@@ -187,9 +229,21 @@ pub struct Mods {
     pub alt: bool,
 }
 
-const NONE: Mods = Mods { ctrl: false, shift: false, alt: false };
-const CTRL: Mods = Mods { ctrl: true, shift: false, alt: false };
-const SHIFT: Mods = Mods { ctrl: false, shift: true, alt: false };
+const NONE: Mods = Mods {
+    ctrl: false,
+    shift: false,
+    alt: false,
+};
+const CTRL: Mods = Mods {
+    ctrl: true,
+    shift: false,
+    alt: false,
+};
+const SHIFT: Mods = Mods {
+    ctrl: false,
+    shift: true,
+    alt: false,
+};
 
 /// An input with exactly these modifiers; a `Char` ignores Shift, which the layout may need to type it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,7 +254,10 @@ pub struct Binding {
 
 macro_rules! key {
     ($code:ident, $mods:ident) => {
-        Binding { input: Input::Code(KeyCode::$code), mods: $mods }
+        Binding {
+            input: Input::Code(KeyCode::$code),
+            mods: $mods,
+        }
     };
 }
 
@@ -218,7 +275,11 @@ impl Binding {
 
 /// The bindings of `shortcut` in the dev or the original keymap.
 pub fn bindings(dev: bool, shortcut: Shortcut) -> &'static [Binding] {
-    if dev { dev_bindings(shortcut) } else { original_bindings(shortcut) }
+    if dev {
+        dev_bindings(shortcut)
+    } else {
+        original_bindings(shortcut)
+    }
 }
 
 fn original_bindings(shortcut: Shortcut) -> &'static [Binding] {
@@ -233,8 +294,16 @@ fn original_bindings(shortcut: Shortcut) -> &'static [Binding] {
         ZoomIn => &[key!(Equal, NONE), key!(NumpadAdd, NONE)],
         ZoomOut => &[key!(Minus, NONE), key!(NumpadSubtract, NONE)],
         Aerial => &[key!(Enter, NONE), key!(NumpadEnter, NONE)],
-        AerialNow => &[key!(Enter, SHIFT), key!(Enter, CTRL), key!(NumpadEnter, SHIFT), key!(NumpadEnter, CTRL)],
-        LookAtShaman => &[Binding { input: Input::Char(">"), mods: NONE }],
+        AerialNow => &[
+            key!(Enter, SHIFT),
+            key!(Enter, CTRL),
+            key!(NumpadEnter, SHIFT),
+            key!(NumpadEnter, CTRL),
+        ],
+        LookAtShaman => &[Binding {
+            input: Input::Char(">"),
+            mods: NONE,
+        }],
         LookAtSite => &[key!(KeyH, NONE)],
         TurnPlan => &[key!(Space, NONE)],
         CancelFlyby => &[key!(Space, NONE)],
@@ -246,8 +315,8 @@ fn original_bindings(shortcut: Shortcut) -> &'static [Binding] {
         Guard => &[key!(KeyG, NONE)],
         QuickSave => &[key!(F9, NONE)],
         QuickLoad => &[key!(F8, NONE)],
-        TiltUp | TiltDown | FovWider | FovNarrower | Stop | CastSelf | NextLevel | PreviousLevel | Grid | DebugOverlay | Editor
-        | ViewPresets | CameraReadout => &[],
+        TiltUp | TiltDown | FovWider | FovNarrower | Stop | CastSelf | NextLevel
+        | PreviousLevel | Grid | DebugOverlay | Editor | ViewPresets | CameraReadout => &[],
     }
 }
 
@@ -267,7 +336,12 @@ fn dev_bindings(shortcut: Shortcut) -> &'static [Binding] {
         FovWider => &[key!(PageUp, SHIFT)],
         FovNarrower => &[key!(PageDown, SHIFT)],
         Aerial => &[key!(Enter, NONE), key!(NumpadEnter, NONE)],
-        AerialNow => &[key!(Enter, SHIFT), key!(Enter, CTRL), key!(NumpadEnter, SHIFT), key!(NumpadEnter, CTRL)],
+        AerialNow => &[
+            key!(Enter, SHIFT),
+            key!(Enter, CTRL),
+            key!(NumpadEnter, SHIFT),
+            key!(NumpadEnter, CTRL),
+        ],
         LookAtShaman => &[key!(Space, NONE)],
         LookAtSite => &[key!(KeyH, NONE)],
         TurnPlan => &[key!(Space, NONE)],
@@ -307,9 +381,15 @@ impl Shortcuts<'_> {
 
     pub fn mods(&self) -> Mods {
         Mods {
-            ctrl: self.codes.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]),
-            shift: self.codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]),
-            alt: self.codes.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]),
+            ctrl: self
+                .codes
+                .any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]),
+            shift: self
+                .codes
+                .any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]),
+            alt: self
+                .codes
+                .any_pressed([KeyCode::AltLeft, KeyCode::AltRight]),
         }
     }
 
@@ -334,7 +414,9 @@ impl Shortcuts<'_> {
 
     fn active(&self, shortcut: Shortcut, down: impl Fn(Input) -> bool) -> bool {
         let mods = self.mods();
-        bindings(self.dev.0, shortcut).iter().any(|b| b.matches(&down, mods))
+        bindings(self.dev.0, shortcut)
+            .iter()
+            .any(|b| b.matches(&down, mods))
     }
 }
 
@@ -374,14 +456,19 @@ mod tests {
     const ALL: [Shortcut; 34] = Shortcut::ALL;
 
     fn fires(dev: bool, shortcut: Shortcut, input: Input, mods: Mods) -> bool {
-        bindings(dev, shortcut).iter().any(|b| b.matches(|i| i == input, mods))
+        bindings(dev, shortcut)
+            .iter()
+            .any(|b| b.matches(|i| i == input, mods))
     }
 
     #[test]
     fn modifiers_must_match_exactly() {
         let left = Input::Code(KeyCode::ArrowLeft);
         assert!(fires(false, Shortcut::RotateLeft, left, NONE));
-        assert!(!fires(false, Shortcut::RotateLeft, left, CTRL), "Ctrl+Left scrolls in the original");
+        assert!(
+            !fires(false, Shortcut::RotateLeft, left, CTRL),
+            "Ctrl+Left scrolls in the original"
+        );
         assert!(fires(false, Shortcut::StrafeLeft, left, CTRL));
         let page_up = Input::Code(KeyCode::PageUp);
         assert!(fires(true, Shortcut::PreviousLevel, page_up, NONE));
@@ -391,33 +478,78 @@ mod tests {
 
     #[test]
     fn level_switching_is_dev_mode_only() {
-        for (shortcut, key) in [(Shortcut::PreviousLevel, KeyCode::PageUp), (Shortcut::NextLevel, KeyCode::PageDown)] {
+        for (shortcut, key) in [
+            (Shortcut::PreviousLevel, KeyCode::PageUp),
+            (Shortcut::NextLevel, KeyCode::PageDown),
+        ] {
             assert!(fires(true, shortcut, Input::Code(key), NONE));
-            assert!(bindings(false, shortcut).is_empty(), "{shortcut:?} unbound with dev mode off");
+            assert!(
+                bindings(false, shortcut).is_empty(),
+                "{shortcut:?} unbound with dev mode off"
+            );
         }
     }
 
     #[test]
     fn shift_plus_minus_set_the_speed_plain_ones_zoom() {
         let plus = Input::Code(KeyCode::Equal);
-        assert!(fires(false, Shortcut::ZoomIn, plus, NONE) && !fires(false, Shortcut::Faster, plus, NONE));
-        assert!(fires(false, Shortcut::Faster, plus, SHIFT) && !fires(false, Shortcut::ZoomIn, plus, SHIFT));
-        assert!(fires(true, Shortcut::Pause, Input::Code(KeyCode::KeyP), NONE), "in both keymaps");
+        assert!(
+            fires(false, Shortcut::ZoomIn, plus, NONE)
+                && !fires(false, Shortcut::Faster, plus, NONE)
+        );
+        assert!(
+            fires(false, Shortcut::Faster, plus, SHIFT)
+                && !fires(false, Shortcut::ZoomIn, plus, SHIFT)
+        );
+        assert!(
+            fires(true, Shortcut::Pause, Input::Code(KeyCode::KeyP), NONE),
+            "in both keymaps"
+        );
     }
 
     #[test]
     fn a_character_ignores_the_shift_typing_it() {
-        assert!(fires(false, Shortcut::LookAtShaman, Input::Char(">"), SHIFT));
-        assert!(!fires(false, Shortcut::LookAtShaman, Input::Char(">"), CTRL));
+        assert!(fires(
+            false,
+            Shortcut::LookAtShaman,
+            Input::Char(">"),
+            SHIFT
+        ));
+        assert!(!fires(
+            false,
+            Shortcut::LookAtShaman,
+            Input::Char(">"),
+            CTRL
+        ));
     }
 
     #[test]
     fn original_keymap_has_no_dev_tools() {
         use Shortcut::*;
-        for s in [Stop, CastSelf, NextLevel, PreviousLevel, Grid, DebugOverlay, Editor, ViewPresets, CameraReadout, TiltUp, FovWider] {
+        for s in [
+            Stop,
+            CastSelf,
+            NextLevel,
+            PreviousLevel,
+            Grid,
+            DebugOverlay,
+            Editor,
+            ViewPresets,
+            CameraReadout,
+            TiltUp,
+            FovWider,
+        ] {
             assert!(bindings(false, s).is_empty(), "{s:?}");
         }
-        assert!(!fires(false, Shortcut::LookAtShaman, Input::Code(KeyCode::Space), NONE), "Space skips the fly-by there");
+        assert!(
+            !fires(
+                false,
+                Shortcut::LookAtShaman,
+                Input::Code(KeyCode::Space),
+                NONE
+            ),
+            "Space skips the fly-by there"
+        );
     }
 
     #[test]
@@ -439,7 +571,10 @@ mod tests {
                         continue;
                     }
                     for x in bindings(dev, a) {
-                        assert!(!bindings(dev, b).contains(x), "{a:?} and {b:?} share {x:?} (dev {dev})");
+                        assert!(
+                            !bindings(dev, b).contains(x),
+                            "{a:?} and {b:?} share {x:?} (dev {dev})"
+                        );
                     }
                 }
             }
@@ -452,15 +587,38 @@ mod tests {
         assert_eq!(binding_name(&key!(Equal, SHIFT)), "Shift++");
         assert_eq!(binding_name(&key!(KeyW, NONE)), "W");
         assert_eq!(binding_name(&key!(Numpad8, NONE)), "Numpad 8");
-        assert_eq!(binding_name(&Binding { input: Input::Char(">"), mods: NONE }), ">");
-        let line = |dev: bool, what: &str| shortcut_lines(dev).into_iter().find(|l| l.0 == what).map(|l| l.1);
+        assert_eq!(
+            binding_name(&Binding {
+                input: Input::Char(">"),
+                mods: NONE
+            }),
+            ">"
+        );
+        let line = |dev: bool, what: &str| {
+            shortcut_lines(dev)
+                .into_iter()
+                .find(|l| l.0 == what)
+                .map(|l| l.1)
+        };
         assert_eq!(line(true, "Look at the shaman"), Some("Space".into()));
         assert_eq!(line(false, "Look at the shaman"), Some(">".into()));
-        assert_eq!(line(false, "World editor"), None, "not in the original's keymap");
+        assert_eq!(
+            line(false, "World editor"),
+            None,
+            "not in the original's keymap"
+        );
         assert_eq!(line(false, "Editor brushes"), None);
         assert!(line(true, "Editor brushes").is_some());
-        assert_eq!(line(false, "Deselect"), Some("Right click".into()), "the mouse in both");
-        assert_eq!(shortcut_lines(true).len(), Shortcut::ALL.len() + 1 + MOUSE.len(), "every dev shortcut has a key");
+        assert_eq!(
+            line(false, "Deselect"),
+            Some("Right click".into()),
+            "the mouse in both"
+        );
+        assert_eq!(
+            shortcut_lines(true).len(),
+            Shortcut::ALL.len() + 1 + MOUSE.len(),
+            "every dev shortcut has a key"
+        );
     }
 
     #[test]

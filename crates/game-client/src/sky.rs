@@ -3,15 +3,15 @@
 //! (`dome_uv`): no pinch overhead, denser towards the horizon. Maps without an original theme keep
 //! the plain sky colour.
 
-use crate::camera::{space_fade, CameraRig, GameCamera};
+use crate::camera::{CameraRig, GameCamera, space_fade};
 use crate::world::{CurrentMap, LevelList};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use pop3_format::theme::Sky;
 use pop3_format::Theme;
+use pop3_format::theme::Sky;
 
 /// Dome radius (render units): past the drawn terrain, inside the camera's far plane.
 const RADIUS: f32 = 600.0;
@@ -27,7 +27,8 @@ pub struct SkyPlugin;
 
 impl Plugin for SkyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, respawn_dome).add_systems(PostUpdate, follow_eye.before(TransformSystems::Propagate));
+        app.add_systems(Update, respawn_dome)
+            .add_systems(PostUpdate, follow_eye.before(TransformSystems::Propagate));
     }
 }
 
@@ -45,7 +46,11 @@ fn dome_mesh() -> Mesh {
     let uvs: Option<Vec<[f32; 2]>> = mesh
         .attribute(Mesh::ATTRIBUTE_POSITION)
         .and_then(|p| p.as_float3())
-        .map(|p| p.iter().map(|&v| dome_uv(Vec3::from(v).normalize_or(Vec3::Y))).collect());
+        .map(|p| {
+            p.iter()
+                .map(|&v| dome_uv(Vec3::from(v).normalize_or(Vec3::Y)))
+                .collect()
+        });
     if let Some(uvs) = uvs {
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
     }
@@ -54,12 +59,20 @@ fn dome_mesh() -> Mesh {
 
 /// RGBA8 pixels of a sky, opaque.
 pub fn sky_pixels(sky: &Sky) -> Vec<u8> {
-    sky.rgb.iter().flat_map(|&[r, g, b]| [r, g, b, 255]).collect()
+    sky.rgb
+        .iter()
+        .flat_map(|&[r, g, b]| [r, g, b, 255])
+        .collect()
 }
 
 fn load_sky(levels: &LevelList, theme: u8) -> Option<Sky> {
-    let palette = Theme::load(&levels.data_dir, theme).map_err(|e| warn!("sky theme {theme}: {e}")).ok()?.palette;
-    Sky::load(&levels.data_dir, theme, &palette).map_err(|e| warn!("sky {theme}: {e}")).ok()
+    let palette = Theme::load(&levels.data_dir, theme)
+        .map_err(|e| warn!("sky theme {theme}: {e}"))
+        .ok()?
+        .palette;
+    Sky::load(&levels.data_dir, theme, &palette)
+        .map_err(|e| warn!("sky {theme}: {e}"))
+        .ok()
 }
 
 fn respawn_dome(
@@ -79,9 +92,20 @@ fn respawn_dome(
     for e in &existing {
         commands.entity(e).despawn();
     }
-    let Some(sky) = map.0.theme.filter(|_| levels.original).and_then(|t| load_sky(&levels, t)) else { return };
+    let Some(sky) = map
+        .0
+        .theme
+        .filter(|_| levels.original)
+        .and_then(|t| load_sky(&levels, t))
+    else {
+        return;
+    };
     let mut image = Image::new(
-        Extent3d { width: sky.width as u32, height: sky.height as u32, depth_or_array_layers: 1 },
+        Extent3d {
+            width: sky.width as u32,
+            height: sky.height as u32,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         sky_pixels(&sky),
         TextureFormat::Rgba8UnormSrgb,
@@ -103,7 +127,13 @@ fn respawn_dome(
         fog_enabled: false,
         ..default()
     };
-    commands.spawn((SkyDome, Mesh3d(meshes.add(dome_mesh())), MeshMaterial3d(mats.add(material)), NotShadowCaster, Transform::default()));
+    commands.spawn((
+        SkyDome,
+        Mesh3d(meshes.add(dome_mesh())),
+        MeshMaterial3d(mats.add(material)),
+        NotShadowCaster,
+        Transform::default(),
+    ));
 }
 
 /// Centred on the eye, opaque near the ground and gone when looking at the planet from space, dimmed over unexplored
@@ -111,7 +141,14 @@ fn respawn_dome(
 fn follow_eye(
     rig: Res<CameraRig>,
     eye: Query<&Transform, (With<GameCamera>, Without<SkyDome>)>,
-    mut dome: Query<(&mut Transform, &mut Visibility, &MeshMaterial3d<StandardMaterial>), With<SkyDome>>,
+    mut dome: Query<
+        (
+            &mut Transform,
+            &mut Visibility,
+            &MeshMaterial3d<StandardMaterial>,
+        ),
+        With<SkyDome>,
+    >,
     mut mats: ResMut<Assets<StandardMaterial>>,
     dim: Res<crate::fog::SkyDim>,
 ) {
@@ -120,8 +157,14 @@ fn follow_eye(
     let colour = dim.apply(Color::WHITE.with_alpha(alpha));
     for (mut t, mut vis, material) in &mut dome {
         t.translation = eye.translation;
-        *vis = if alpha > 0.0 { Visibility::Inherited } else { Visibility::Hidden };
-        if let Some(mut m) = mats.get_mut(&material.0) && m.base_color != colour {
+        *vis = if alpha > 0.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if let Some(mut m) = mats.get_mut(&material.0)
+            && m.base_color != colour
+        {
             m.base_color = colour;
         }
     }
@@ -137,14 +180,21 @@ mod tests {
         let near = dome_uv(Vec3::new(0.3, 0.95, 0.0).normalize());
         let low = dome_uv(Vec3::new(0.95, 0.3, 0.0).normalize());
         assert!(low[0] > near[0] * 3.0, "denser towards the horizon");
-        let (above, below) = (dome_uv(Vec3::new(1.0, 0.01, 0.0).normalize()), dome_uv(Vec3::new(1.0, -0.01, 0.0).normalize()));
+        let (above, below) = (
+            dome_uv(Vec3::new(1.0, 0.01, 0.0).normalize()),
+            dome_uv(Vec3::new(1.0, -0.01, 0.0).normalize()),
+        );
         assert!((above[0] - below[0]).abs() < 1e-4, "no seam at the horizon");
         assert!(dome_uv(Vec3::X)[0].is_finite());
     }
 
     #[test]
     fn sky_pixels_are_opaque_rgba() {
-        let sky = Sky { width: 2, height: 1, rgb: vec![[1, 2, 3], [4, 5, 6]] };
+        let sky = Sky {
+            width: 2,
+            height: 1,
+            rgb: vec![[1, 2, 3], [4, 5, 6]],
+        };
         assert_eq!(sky_pixels(&sky), vec![1, 2, 3, 255, 4, 5, 6, 255]);
     }
 }

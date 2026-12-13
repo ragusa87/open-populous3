@@ -13,10 +13,10 @@
 
 use crate::angle;
 use crate::event::WorldEvent;
-use crate::map::{torus_dist2, GameMap, Lcg};
+use crate::map::{GameMap, Lcg, torus_dist2};
 use crate::time::{Countdown, Ticks};
 use crate::tribes::TribeId;
-use crate::unit::{torus_delta, Action, Unit, UnitId, UnitKind};
+use crate::unit::{Action, Unit, UnitId, UnitKind, torus_delta};
 
 /// The most members one formation holds ("Formations, guard posts and sidestepping" [exe]).
 pub const MAX_MEMBERS: usize = 11;
@@ -61,7 +61,20 @@ const GRID: [(i32, i32); 12] = {
     g
 };
 /// Wedge: the tip, its two arms, then the back row, in `WEDGE_UNIT`s.
-const WEDGE: [(i32, i32); 12] = [(0, 0), (-1, -1), (1, -1), (-2, -2), (2, -2), (-3, -3), (3, -3), (0, -3), (-1, -3), (1, -3), (-2, -3), (2, -3)];
+const WEDGE: [(i32, i32); 12] = [
+    (0, 0),
+    (-1, -1),
+    (1, -1),
+    (-2, -2),
+    (2, -2),
+    (-3, -3),
+    (3, -3),
+    (0, -3),
+    (-1, -3),
+    (1, -3),
+    (-2, -3),
+    (2, -3),
+];
 
 /// The formation's layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -105,7 +118,9 @@ pub struct Formation {
 
 /// A walker's heading towards its own target, if it is walking.
 pub fn heading_of(u: &Unit) -> Option<u32> {
-    let Action::Walking { to } = u.action else { return None };
+    let Action::Walking { to } = u.action else {
+        return None;
+    };
     let (dx, dz) = (torus_delta(u.x, to.0), torus_delta(u.z, to.1));
     ((dx, dz) != (0, 0)).then(|| angle::atan2(dz, dx).steps())
 }
@@ -140,14 +155,33 @@ fn within(a: (u16, u16), b: (u16, u16), r: i32) -> bool {
 
 /// The timer of a new grid spell: `SHAPE_TIMER` + rand & `SHAPE_TIMER_RAND`.
 fn grid_timer(rng: &mut Lcg) -> Countdown {
-    Countdown::new(Ticks::new(SHAPE_TIMER + (rng.next_u32() & SHAPE_TIMER_RAND)))
+    Countdown::new(Ticks::new(
+        SHAPE_TIMER + (rng.next_u32() & SHAPE_TIMER_RAND),
+    ))
 }
 
 impl Formation {
     /// A new formation of `kind` led by `leader` from where it stands, `heading` fixed; no members yet besides it.
-    pub(crate) fn new(owner: TribeId, kind: UnitKind, leader: UnitId, at: (u16, u16), heading: u32, rng: &mut Lcg) -> Self {
+    pub(crate) fn new(
+        owner: TribeId,
+        kind: UnitKind,
+        leader: UnitId,
+        at: (u16, u16),
+        heading: u32,
+        rng: &mut Lcg,
+    ) -> Self {
         let speed = kind.speed() + kind.speed() / 16;
-        Formation { owner, kind, leader, at, heading, speed, shape: Shape::Grid, shape_left: grid_timer(rng), members: vec![(leader, 0)] }
+        Formation {
+            owner,
+            kind,
+            leader,
+            at,
+            heading,
+            speed,
+            shape: Shape::Grid,
+            shape_left: grid_timer(rng),
+            members: vec![(leader, 0)],
+        }
     }
 
     /// Where slot `k` stands now: its offset in the current shape, turned to the heading, from `at`. Public for the
@@ -161,7 +195,10 @@ impl Formation {
             }
         };
         let (dx, dz) = angle::rotate((along, across), self.heading);
-        (self.at.0.wrapping_add(dx as u16), self.at.1.wrapping_add(dz as u16))
+        (
+            self.at.0.wrapping_add(dx as u16),
+            self.at.1.wrapping_add(dz as u16),
+        )
     }
 
     /// Whether `id` is a member.
@@ -180,7 +217,9 @@ impl Formation {
             return false;
         }
         let free = (1..GRID.len()).filter(|k| self.members.iter().all(|&(_, s)| s != *k));
-        let Some(k) = free.min_by_key(|&k| torus_dist2(self.slot(k), pos)) else { return false };
+        let Some(k) = free.min_by_key(|&k| torus_dist2(self.slot(k), pos)) else {
+            return false;
+        };
         self.members.push((id, k));
         true
     }
@@ -188,7 +227,12 @@ impl Formation {
     /// Whether a walker of `kind` heading `heading` from `pos` may join this one.
     pub fn welcomes(&self, owner: TribeId, kind: UnitKind, pos: (u16, u16), heading: u32) -> bool {
         let (dx, dz) = delta(self.at, pos);
-        self.owner == owner && self.kind == kind && dx.abs() < JOIN_REACH && dz.abs() < JOIN_REACH && same_heading(self.heading, heading) && !self.is_full()
+        self.owner == owner
+            && self.kind == kind
+            && dx.abs() < JOIN_REACH
+            && dz.abs() < JOIN_REACH
+            && same_heading(self.heading, heading)
+            && !self.is_full()
     }
 
     /// Why a member leaves this turn, if it does: gone or no longer on its walk (arrived, a new order, blown,
@@ -199,7 +243,9 @@ impl Formation {
         if !may_march(u) || u.lead_refused() {
             return true;
         }
-        let Action::Walking { to } = u.action else { return true };
+        let Action::Walking { to } = u.action else {
+            return true;
+        };
         let (dx, dz) = delta((u.x, u.z), to);
         if dx.abs() <= NEAR_TARGET && dz.abs() <= NEAR_TARGET {
             return true;
@@ -219,21 +265,33 @@ impl Formation {
         let before = std::mem::take(&mut self.members);
         for (id, slot) in before {
             if self.leaves(world.unit(id), slot) {
-                events.push(WorldEvent::Led { unit: id, lead: Lead::Left });
+                events.push(WorldEvent::Led {
+                    unit: id,
+                    lead: Lead::Left,
+                });
             } else {
                 self.members.push((id, slot));
             }
         }
         if self.members.len() <= 1 {
-            events.extend(self.members.drain(..).map(|(unit, _)| WorldEvent::Led { unit, lead: Lead::Left }));
+            events.extend(self.members.drain(..).map(|(unit, _)| WorldEvent::Led {
+                unit,
+                lead: Lead::Left,
+            }));
             return (true, events);
         }
         if !self.has(self.leader) {
-            let left_to_go = |id: UnitId| world.unit(id).map_or(i64::MAX, |u| match u.action {
-                Action::Walking { to } => torus_dist2((u.x, u.z), to),
-                _ => i64::MAX,
-            });
-            let &(next, _) = self.members.iter().min_by_key(|&&(id, _)| (left_to_go(id), id)).expect("two members or more");
+            let left_to_go = |id: UnitId| {
+                world.unit(id).map_or(i64::MAX, |u| match u.action {
+                    Action::Walking { to } => torus_dist2((u.x, u.z), to),
+                    _ => i64::MAX,
+                })
+            };
+            let &(next, _) = self
+                .members
+                .iter()
+                .min_by_key(|&&(id, _)| (left_to_go(id), id))
+                .expect("two members or more");
             self.leader = next;
             for m in &mut self.members {
                 if m.0 == next {
@@ -243,16 +301,29 @@ impl Formation {
         }
         let pos = |id: UnitId| world.unit(id).map(|u| (u.x, u.z));
         let leader_in_place = pos(self.leader).is_some_and(|p| within(p, self.at, IN_PLACE));
-        let in_place: Vec<bool> = self.members.iter().map(|&(id, k)| pos(id).is_some_and(|p| within(p, self.slot(k), IN_PLACE))).collect();
+        let in_place: Vec<bool> = self
+            .members
+            .iter()
+            .map(|&(id, k)| pos(id).is_some_and(|p| within(p, self.slot(k), IN_PLACE)))
+            .collect();
         if leader_in_place {
             let (dx, dz) = angle::rotate((self.speed, 0), self.heading);
-            self.at = (self.at.0.wrapping_add(dx as u16), self.at.1.wrapping_add(dz as u16));
+            self.at = (
+                self.at.0.wrapping_add(dx as u16),
+                self.at.1.wrapping_add(dz as u16),
+            );
         }
         for (&(id, k), &here) in self.members.iter().zip(&in_place) {
             let lead = match (here, leader_in_place) {
-                (true, true) => Lead::Go { to: self.slot(k), speed: self.speed },
+                (true, true) => Lead::Go {
+                    to: self.slot(k),
+                    speed: self.speed,
+                },
                 (true, false) => Lead::Wait,
-                (false, _) => Lead::Go { to: self.slot(k), speed: self.kind.speed() * 3 / 2 },
+                (false, _) => Lead::Go {
+                    to: self.slot(k),
+                    speed: self.kind.speed() * 3 / 2,
+                },
             };
             events.push(WorldEvent::Led { unit: id, lead });
         }
@@ -267,9 +338,16 @@ impl Formation {
             return;
         }
         (self.shape, self.shape_left) = match self.shape {
-            Shape::Grid if rng.next_u32() % WEDGE_ODDS == 0 => (Shape::Wedge, Countdown::new(Ticks::new(WEDGE_TURNS))),
+            Shape::Grid if rng.next_u32() % WEDGE_ODDS == 0 => {
+                (Shape::Wedge, Countdown::new(Ticks::new(WEDGE_TURNS)))
+            }
             Shape::Grid => (Shape::Grid, grid_timer(rng)),
-            Shape::Wedge => (Shape::Grid, Countdown::new(Ticks::new(GRID_AFTER_WEDGE + (rng.next_u32() & GRID_AFTER_WEDGE_RAND)))),
+            Shape::Wedge => (
+                Shape::Grid,
+                Countdown::new(Ticks::new(
+                    GRID_AFTER_WEDGE + (rng.next_u32() & GRID_AFTER_WEDGE_RAND),
+                )),
+            ),
         };
     }
 }
@@ -291,8 +369,12 @@ mod tests {
         let to = cell_centre(to);
         let ids = (0..n as i32)
             .map(|k| {
-                let id = map.spawn(TribeId::Blue, UnitKind::Brave, cell_centre((x, C + k))).id;
-                map.unit_mut(id).unwrap().order(Order::MoveTo { x: to.0, z: to.1 });
+                let id = map
+                    .spawn(TribeId::Blue, UnitKind::Brave, cell_centre((x, C + k)))
+                    .id;
+                map.unit_mut(id)
+                    .unwrap()
+                    .order(Order::MoveTo { x: to.0, z: to.1 });
                 id
             })
             .collect();
@@ -302,7 +384,14 @@ mod tests {
     /// A formation of `ids` led by the first, heading `+x`, at its leader.
     fn formation(map: &GameMap, ids: &[UnitId]) -> Formation {
         let l = map.unit(ids[0]).unwrap();
-        let mut f = Formation::new(TribeId::Blue, UnitKind::Brave, ids[0], (l.x, l.z), 0, &mut Lcg(1));
+        let mut f = Formation::new(
+            TribeId::Blue,
+            UnitKind::Brave,
+            ids[0],
+            (l.x, l.z),
+            0,
+            &mut Lcg(1),
+        );
         for &id in &ids[1..] {
             let u = map.unit(id).unwrap();
             assert!(f.enlist(id, (u.x, u.z)));
@@ -312,17 +401,44 @@ mod tests {
 
     #[test]
     fn slot_0_is_the_point_and_the_grid_rows_stand_behind_it() {
-        let mut f = Formation::new(TribeId::Blue, UnitKind::Brave, UnitId::from_raw(1), (1000, 1000), 0, &mut Lcg(0));
+        let mut f = Formation::new(
+            TribeId::Blue,
+            UnitKind::Brave,
+            UnitId::from_raw(1),
+            (1000, 1000),
+            0,
+            &mut Lcg(0),
+        );
         assert_eq!(f.slot(0), (1000, 1000));
-        assert_eq!(f.slot(1), (1000, 1000 - GRID_PITCH as u16), "the first row's left");
+        assert_eq!(
+            f.slot(1),
+            (1000, 1000 - GRID_PITCH as u16),
+            "the first row's left"
+        );
         assert_eq!(f.slot(2), (1000, 1000 + GRID_PITCH as u16), "and right");
-        assert_eq!(f.slot(3), (1000 - GRID_PITCH as u16, 1000), "the second row behind, heading +x");
-        assert_eq!(f.slot(9), (1000 - 3 * GRID_PITCH as u16, 1000), "the fourth row");
+        assert_eq!(
+            f.slot(3),
+            (1000 - GRID_PITCH as u16, 1000),
+            "the second row behind, heading +x"
+        );
+        assert_eq!(
+            f.slot(9),
+            (1000 - 3 * GRID_PITCH as u16, 1000),
+            "the fourth row"
+        );
         f.shape = Shape::Wedge;
         assert_eq!(f.slot(0), (1000, 1000), "the wedge's tip");
-        assert_eq!(f.slot(5), (1000 - 3 * WEDGE_UNIT as u16, 1000 - 3 * WEDGE_UNIT as u16), "its left arm's end");
+        assert_eq!(
+            f.slot(5),
+            (1000 - 3 * WEDGE_UNIT as u16, 1000 - 3 * WEDGE_UNIT as u16),
+            "its left arm's end"
+        );
         f.heading = angle::TURN / 4;
-        assert_eq!(f.slot(3), (1000 + 2 * WEDGE_UNIT as u16, 1000 - 2 * WEDGE_UNIT as u16), "the wedge's slot 3 turned to +z: behind is -z");
+        assert_eq!(
+            f.slot(3),
+            (1000 + 2 * WEDGE_UNIT as u16, 1000 - 2 * WEDGE_UNIT as u16),
+            "the wedge's slot 3 turned to +z: behind is -z"
+        );
     }
 
     #[test]
@@ -351,10 +467,26 @@ mod tests {
         let at = f.at;
         let (finished, events) = f.tick(&map, &mut Lcg(1));
         assert!(!finished);
-        assert_eq!(f.at, (at.0 + f.speed as u16, at.1), "on along +x by its speed");
-        assert_eq!(events[0], WorldEvent::Led { unit: ids[0], lead: Lead::Go { to: f.slot(0), speed: f.speed } });
+        assert_eq!(
+            f.at,
+            (at.0 + f.speed as u16, at.1),
+            "on along +x by its speed"
+        );
+        assert_eq!(
+            events[0],
+            WorldEvent::Led {
+                unit: ids[0],
+                lead: Lead::Go {
+                    to: f.slot(0),
+                    speed: f.speed
+                }
+            }
+        );
         let away = |e: &WorldEvent| matches!(e, WorldEvent::Led { lead: Lead::Go { speed, .. }, .. } if *speed == UnitKind::Brave.speed() * 3 / 2);
-        assert!(events[1..].iter().all(away), "the others hurry to their slots: {events:?}");
+        assert!(
+            events[1..].iter().all(away),
+            "the others hurry to their slots: {events:?}"
+        );
     }
 
     #[test]
@@ -368,7 +500,13 @@ mod tests {
         let at = f.at;
         let (_, events) = f.tick(&map, &mut Lcg(1));
         assert_eq!(f.at, at, "the point holds");
-        assert!(events.contains(&WorldEvent::Led { unit: m, lead: Lead::Wait }), "{events:?}");
+        assert!(
+            events.contains(&WorldEvent::Led {
+                unit: m,
+                lead: Lead::Wait
+            }),
+            "{events:?}"
+        );
     }
 
     #[test]
@@ -376,14 +514,26 @@ mod tests {
         let (mut map, ids) = walkers(3, C - 10, (C + 14, C));
         let mut f = formation(&map, &ids);
         let near = cell_centre((C - 9, C + 2));
-        map.unit_mut(ids[2]).unwrap().order(Order::MoveTo { x: near.0, z: near.1 });
+        map.unit_mut(ids[2]).unwrap().order(Order::MoveTo {
+            x: near.0,
+            z: near.1,
+        });
         let (finished, events) = f.tick(&map, &mut Lcg(1));
         assert!(!finished && !f.has(ids[2]));
-        assert!(events.contains(&WorldEvent::Led { unit: ids[2], lead: Lead::Left }));
+        assert!(events.contains(&WorldEvent::Led {
+            unit: ids[2],
+            lead: Lead::Left
+        }));
         map.unit_mut(ids[1]).unwrap().action = Action::Idle;
         let (finished, events) = f.tick(&map, &mut Lcg(1));
         assert!(finished && f.members.is_empty(), "one left: dissolved");
-        assert!(events.contains(&WorldEvent::Led { unit: ids[0], lead: Lead::Left }), "the last one let go too: {events:?}");
+        assert!(
+            events.contains(&WorldEvent::Led {
+                unit: ids[0],
+                lead: Lead::Left
+            }),
+            "the last one let go too: {events:?}"
+        );
     }
 
     #[test]
@@ -391,10 +541,16 @@ mod tests {
         let (mut map, ids) = walkers(4, C - 10, (C + 14, C));
         let mut f = formation(&map, &ids);
         let off = cell_centre((C - 10, C + 20));
-        map.unit_mut(ids[2]).unwrap().order(Order::MoveTo { x: off.0, z: off.1 });
+        map.unit_mut(ids[2])
+            .unwrap()
+            .order(Order::MoveTo { x: off.0, z: off.1 });
         map.unit_mut(ids[3]).unwrap().x -= 2 * STRAYED as u16;
         f.tick(&map, &mut Lcg(1));
-        assert_eq!(f.members.iter().map(|&(id, _)| id).collect::<Vec<_>>(), ids[..2], "heading off and strayed: gone");
+        assert_eq!(
+            f.members.iter().map(|&(id, _)| id).collect::<Vec<_>>(),
+            ids[..2],
+            "heading off and strayed: gone"
+        );
     }
 
     #[test]
@@ -410,7 +566,14 @@ mod tests {
 
     #[test]
     fn a_wedge_lasts_its_turns_then_the_grid_comes_back() {
-        let mut f = Formation::new(TribeId::Blue, UnitKind::Brave, UnitId::from_raw(1), (0, 0), 0, &mut Lcg(0));
+        let mut f = Formation::new(
+            TribeId::Blue,
+            UnitKind::Brave,
+            UnitId::from_raw(1),
+            (0, 0),
+            0,
+            &mut Lcg(0),
+        );
         let mut rng = Lcg(7);
         let shapes: Vec<Shape> = (0..4000)
             .map(|_| {
@@ -418,9 +581,21 @@ mod tests {
                 f.shape
             })
             .collect();
-        let runs: Vec<(Shape, usize)> = shapes.chunk_by(|a, b| a == b).map(|r| (r[0], r.len())).collect();
-        let wedges: Vec<usize> = runs.iter().filter(|r| r.0 == Shape::Wedge).map(|r| r.1).collect();
+        let runs: Vec<(Shape, usize)> = shapes
+            .chunk_by(|a, b| a == b)
+            .map(|r| (r[0], r.len()))
+            .collect();
+        let wedges: Vec<usize> = runs
+            .iter()
+            .filter(|r| r.0 == Shape::Wedge)
+            .map(|r| r.1)
+            .collect();
         assert!(wedges.len() > 3, "now and then: {runs:?}");
-        assert!(wedges[..wedges.len() - 1].iter().all(|&n| n == WEDGE_TURNS as usize), "{wedges:?}");
+        assert!(
+            wedges[..wedges.len() - 1]
+                .iter()
+                .all(|&n| n == WEDGE_TURNS as usize),
+            "{wedges:?}"
+        );
     }
 }

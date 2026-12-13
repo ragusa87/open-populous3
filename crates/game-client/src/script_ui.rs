@@ -15,7 +15,10 @@ pub struct ScriptUiPlugin;
 
 impl Plugin for ScriptUiPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (zoom, panel, deselect).in_set(crate::menu::Gameplay));
+        app.add_systems(
+            Update,
+            (zoom, panel, deselect).in_set(crate::menu::Gameplay),
+        );
     }
 }
 
@@ -33,13 +36,21 @@ fn zoom_focus(zoom: MessageZoom) -> Vec2 {
     Vec2::new(zoom.at.0 as f32, zoom.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32
 }
 
-fn zoom(map: Res<CurrentMap>, mut rig: ResMut<CameraRig>, mut seen: Local<Option<Stamped<MessageZoom>>>) {
+fn zoom(
+    map: Res<CurrentMap>,
+    mut rig: ResMut<CameraRig>,
+    mut seen: Local<Option<Stamped<MessageZoom>>>,
+) {
     if let Some(z) = fresh(map.0.script_ui.zoom, &mut seen) {
         rig.fly_to(zoom_focus(z.value));
     }
 }
 
-fn panel(map: Res<CurrentMap>, mut tab: ResMut<ActiveTab>, mut seen: Local<Option<Stamped<PanelPage>>>) {
+fn panel(
+    map: Res<CurrentMap>,
+    mut tab: ResMut<ActiveTab>,
+    mut seen: Local<Option<Stamped<PanelPage>>>,
+) {
     if let Some(p) = fresh(map.0.script_ui.panel, &mut seen) {
         tab.set_if_neq(ActiveTab(crate::hud::script_flash::page_tab(p.value)));
     }
@@ -66,6 +77,12 @@ mod tests {
 
     #[test]
     fn a_zoom_flies_to_its_point_in_cells() {
-        assert_eq!(zoom_focus(MessageZoom { at: (41 * 256, 81 * 256), angle: 0 }), Vec2::new(20.5, 40.5));
+        assert_eq!(
+            zoom_focus(MessageZoom {
+                at: (41 * 256, 81 * 256),
+                angle: 0
+            }),
+            Vec2::new(20.5, 40.5)
+        );
     }
 }

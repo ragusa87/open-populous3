@@ -23,7 +23,15 @@ pub enum MessageKind {
 }
 
 impl MessageKind {
-    pub const ALL: [MessageKind; 7] = [Self::Narrative, Self::Objective, Self::Information, Self::SpellCastAlert, Self::BattleAlert, Self::WorshipAlert, Self::ReturnZoom];
+    pub const ALL: [MessageKind; 7] = [
+        Self::Narrative,
+        Self::Objective,
+        Self::Information,
+        Self::SpellCastAlert,
+        Self::BattleAlert,
+        Self::WorshipAlert,
+        Self::ReturnZoom,
+    ];
 
     /// How long it stays by default; None: until deleted.
     pub fn timeout(self) -> Option<Ticks> {
@@ -166,7 +174,21 @@ impl Messages {
         self.next += 1;
         let id = Id::from_raw(self.next);
         let expiry = kind.timeout().map(Countdown::new);
-        self.list.push(Message { id, kind, text, zoom: None, created: now, expiry, delete_on_ok: false, auto_open: false, seen: false, ok_save_exit: false, return_on_ok: false, rmb_opens: false, lmb_zooms: false });
+        self.list.push(Message {
+            id,
+            kind,
+            text,
+            zoom: None,
+            created: now,
+            expiry,
+            delete_on_ok: false,
+            auto_open: false,
+            seen: false,
+            ok_save_exit: false,
+            return_on_ok: false,
+            rmb_opens: false,
+            lmb_zooms: false,
+        });
         id
     }
 
@@ -206,7 +228,13 @@ impl Messages {
         if self.open.is_some() {
             return false;
         }
-        let Some(m) = self.list.iter_mut().find(|m| m.id == id && m.text.is_some()) else { return false };
+        let Some(m) = self
+            .list
+            .iter_mut()
+            .find(|m| m.id == id && m.text.is_some())
+        else {
+            return false;
+        };
         m.seen = true;
         self.open = Some(Dialog::Message(id));
         true
@@ -269,7 +297,12 @@ impl Messages {
     }
 
     fn open_next_auto(&mut self) {
-        if let Some(id) = self.list.iter().find(|m| m.auto_open && !m.seen && m.text.is_some()).map(|m| m.id) {
+        if let Some(id) = self
+            .list
+            .iter()
+            .find(|m| m.auto_open && !m.seen && m.text.is_some())
+            .map(|m| m.id)
+        {
             self.open(id);
         }
     }
@@ -288,7 +321,10 @@ mod tests {
         m.add(MessageKind::Information, T, Tick::ZERO);
         let second = m.add(MessageKind::Narrative, T, Tick::ZERO);
         assert!(m.get(first).is_none());
-        assert_eq!(m.list().iter().map(|x| x.kind).collect::<Vec<_>>(), [MessageKind::Information, MessageKind::Narrative]);
+        assert_eq!(
+            m.list().iter().map(|x| x.kind).collect::<Vec<_>>(),
+            [MessageKind::Information, MessageKind::Narrative]
+        );
         assert_eq!(m.list()[1].id, second);
     }
 
@@ -313,7 +349,10 @@ mod tests {
         }
         assert_eq!(m.list().len(), 2);
         m.tick();
-        assert_eq!(m.list().iter().map(|x| x.kind).collect::<Vec<_>>(), [MessageKind::Information]);
+        assert_eq!(
+            m.list().iter().map(|x| x.kind).collect::<Vec<_>>(),
+            [MessageKind::Information]
+        );
     }
 
     #[test]
@@ -325,7 +364,10 @@ mod tests {
         m.set_timeout(0);
         m.tick();
         m.tick();
-        assert_eq!(m.list().iter().map(|x| x.kind).collect::<Vec<_>>(), [MessageKind::SpellCastAlert]);
+        assert_eq!(
+            m.list().iter().map(|x| x.kind).collect::<Vec<_>>(),
+            [MessageKind::SpellCastAlert]
+        );
     }
 
     #[test]
@@ -398,10 +440,16 @@ mod tests {
     #[test]
     fn a_zoom_message_carries_its_flags() {
         let mut m = Messages::default();
-        let zoom = MessageZoom { at: (768, 1280), angle: 52 };
+        let zoom = MessageZoom {
+            at: (768, 1280),
+            angle: 52,
+        };
         let id = m.add_zoom(MessageText::Script(38), zoom, Tick::ZERO);
         let msg = m.get(id).unwrap();
-        assert_eq!((msg.kind, msg.zoom, msg.buttons()), (MessageKind::Information, Some(zoom), Buttons::Ok));
+        assert_eq!(
+            (msg.kind, msg.zoom, msg.buttons()),
+            (MessageKind::Information, Some(zoom), Buttons::Ok)
+        );
         assert_eq!(msg.expiry.map(|c| c.total().get()), Some(3000));
         assert!(msg.return_on_ok && msg.rmb_opens && msg.lmb_zooms);
     }

@@ -7,7 +7,7 @@
 use crate::camera::GameCamera;
 use crate::discovery::frame_of;
 use crate::hud::{ActiveTab, PanelWidth};
-use crate::original_models::{object_mesh, solid_part, to_mesh, MeshData, OriginalObjects};
+use crate::original_models::{MeshData, OriginalObjects, object_mesh, solid_part, to_mesh};
 use crate::sim_time::SimNow;
 use crate::units::PLAYER;
 use crate::world::{CurrentMap, LevelList};
@@ -76,25 +76,53 @@ impl Piece {
         let mut rng = Lcg(seed ^ index.wrapping_mul(0x9E37_79B9));
         let out = Vec2::new(first.x, first.z).normalize_or(Vec2::X);
         let tumble = [0; 3].map(|_| (rng.next_u32() % 2048) as f32);
-        Piece { centre, out, tumble, yaw_rate: (rng.next_u32() % 34) as f32, index }
+        Piece {
+            centre,
+            out,
+            tumble,
+            yaw_rate: (rng.next_u32() % 34) as f32,
+            index,
+        }
     }
 
     /// Where the piece is (cells, model frame, around the model's origin) and how it is turned about its own middle,
     /// `frame` frames in, until the building is whole.
     pub fn place(&self, frame: f32) -> (Vec3, Quat) {
         let i = self.index as i32;
-        let steps = [2 * i.rem_euclid(16) + 2, 2 * (i - 7).rem_euclid(16) + 2, (i + 5).rem_euclid(16) + 1].map(|s| s as f32);
+        let steps = [
+            2 * i.rem_euclid(16) + 2,
+            2 * (i - 7).rem_euclid(16) + 2,
+            (i + 5).rem_euclid(16) + 1,
+        ]
+        .map(|s| s as f32);
         let (radius, yaw, tumble) = if frame < OUT as f32 {
             let u = frame / OUT as f32;
-            (SPREAD * u, self.yaw_rate * frame, [0, 1, 2].map(|k| self.tumble[k] + steps[k] * frame))
+            (
+                SPREAD * u,
+                self.yaw_rate * frame,
+                [0, 1, 2].map(|k| self.tumble[k] + steps[k] * frame),
+            )
         } else {
-            let out = [0, 1, 2].map(|k| (self.tumble[k] + steps[k] * OUT as f32).rem_euclid(2048.0));
+            let out =
+                [0, 1, 2].map(|k| (self.tumble[k] + steps[k] * OUT as f32).rem_euclid(2048.0));
             let u = ((frame - OUT as f32) / ASSEMBLE as f32).min(1.0);
-            (SPREAD * (1.0 - u), self.yaw_rate * OUT as f32 * (1.0 - u), [0, 1, 2].map(|k| out[k] + (2048.0 - out[k]) * u))
+            (
+                SPREAD * (1.0 - u),
+                self.yaw_rate * OUT as f32 * (1.0 - u),
+                [0, 1, 2].map(|k| out[k] + (2048.0 - out[k]) * u),
+            )
         };
         let dir = Vec2::from_angle(angle(yaw)).rotate(self.out);
         let at = self.centre + Vec3::new(dir.x, 0.0, dir.y) * radius / 512.0;
-        (at, Quat::from_euler(EulerRot::YXZ, angle(tumble[0]), angle(tumble[1]), angle(tumble[2])))
+        (
+            at,
+            Quat::from_euler(
+                EulerRot::YXZ,
+                angle(tumble[0]),
+                angle(tumble[1]),
+                angle(tumble[2]),
+            ),
+        )
     }
 }
 
@@ -126,7 +154,11 @@ pub fn spin(frame: f32) -> f32 {
 pub fn view(frame: f32, start: Vec2, middle: Vec2, px: f32) -> (Vec2, f32, f32) {
     let u = (frame / OUT as f32).clamp(0.0, 1.0);
     let scale = SCALE_FROM + (SCALE_TO - SCALE_FROM) * u;
-    (start.lerp(middle, u), 512.0 * scale / 256.0 * px, angle(2048.0 - (TILT_FROM + (TILT_TO - TILT_FROM) * u)))
+    (
+        start.lerp(middle, u),
+        512.0 * scale / 256.0 * px,
+        angle(2048.0 - (TILT_FROM + (TILT_TO - TILT_FROM) * u)),
+    )
 }
 
 /// The model's turn: tilted towards the camera, spun about its upright axis.
@@ -137,7 +169,8 @@ pub fn turn(tilt: f32, spin_units: f32) -> Quat {
 /// The frame (into the whole cinematic) piece `rank` of `n` leaves for the panel, in the order the turn brings them
 /// past the front (ours: spread evenly).
 pub fn release(rank: usize, n: usize) -> f32 {
-    (OUT + ASSEMBLE + SHOW + PEEL_FROM) as f32 + (PEEL_END - PEEL_FROM) as f32 * rank as f32 / n.max(1) as f32
+    (OUT + ASSEMBLE + SHOW + PEEL_FROM) as f32
+        + (PEEL_END - PEEL_FROM) as f32 * rank as f32 / n.max(1) as f32
 }
 
 /// The order pieces leave in: by how far the stage-4 turn (backwards) has to carry each past the front from where
@@ -146,7 +179,11 @@ pub fn release_ranks(pieces: &[Piece]) -> Vec<usize> {
     let at = angle(spin((OUT + ASSEMBLE + SHOW + PEEL_FROM) as f32));
     let ahead = |p: &Piece| {
         let a = Vec2::new(p.centre.x, p.centre.z);
-        if a == Vec2::ZERO { 0.0 } else { (a.y.atan2(a.x) + at - TAU / 4.0).rem_euclid(TAU) }
+        if a == Vec2::ZERO {
+            0.0
+        } else {
+            (a.y.atan2(a.x) + at - TAU / 4.0).rem_euclid(TAU)
+        }
     };
     let mut order: Vec<usize> = (0..pieces.len()).collect();
     order.sort_by(|&a, &b| ahead(&pieces[a]).total_cmp(&ahead(&pieces[b])));
@@ -167,13 +204,26 @@ pub struct Drawn {
 }
 
 /// Piece `p` (leaving at `leaves`) `frame` frames in, from `start` to `middle` and onto `button`.
-pub fn draw_piece(p: &Piece, leaves: f32, frame: f32, start: Vec2, middle: Vec2, button: Vec2, px: f32) -> Drawn {
+pub fn draw_piece(
+    p: &Piece,
+    leaves: f32,
+    frame: f32,
+    start: Vec2,
+    middle: Vec2,
+    button: Vec2,
+    px: f32,
+) -> Drawn {
     let on_model = |f: f32| {
         let (centre, scale, tilt) = view(f, start, middle, px);
         let model = turn(tilt, spin(f));
         let (at, tumble) = p.place(f);
         let r = model * at * scale;
-        Drawn { at: centre + Vec2::new(r.x, -r.y), depth: r.z, turn: model * tumble, scale }
+        Drawn {
+            at: centre + Vec2::new(r.x, -r.y),
+            depth: r.z,
+            turn: model * tumble,
+            scale,
+        }
     };
     if frame < leaves {
         return on_model(frame);
@@ -181,7 +231,12 @@ pub fn draw_piece(p: &Piece, leaves: f32, frame: f32, start: Vec2, middle: Vec2,
     let from = on_model(leaves);
     let u = ((frame - leaves) / FACE_FLIGHT as f32).min(1.0);
     let faster = Quat::from_rotation_z(u * TAU * 0.75) * Quat::from_rotation_x(u * TAU * 0.5);
-    Drawn { at: from.at.lerp(button, u), depth: from.depth, turn: faster * from.turn, scale: from.scale * (1.0 - u) }
+    Drawn {
+        at: from.at.lerp(button, u),
+        depth: from.depth,
+        turn: faster * from.turn,
+        scale: from.scale * (1.0 - u),
+    }
 }
 
 /// `mesh` cut into pieces of `sizes` triangles each, in order: each piece's mesh around its own middle, its middle,
@@ -196,12 +251,21 @@ pub fn cut(mesh: &MeshData, sizes: &[usize]) -> Vec<(MeshData, Vec3, Vec3)> {
         if range.is_empty() {
             continue;
         }
-        let corners: Vec<usize> = range.flat_map(|t| (0..3).map(move |k| t * 3 + k)).map(|i| mesh.indices[i] as usize).collect();
-        let centre = corners.iter().map(|&i| Vec3::from(mesh.positions[i])).sum::<Vec3>() / corners.len() as f32;
+        let corners: Vec<usize> = range
+            .flat_map(|t| (0..3).map(move |k| t * 3 + k))
+            .map(|i| mesh.indices[i] as usize)
+            .collect();
+        let centre = corners
+            .iter()
+            .map(|&i| Vec3::from(mesh.positions[i]))
+            .sum::<Vec3>()
+            / corners.len() as f32;
         let mut piece = MeshData::default();
         for &i in &corners {
             piece.indices.push(piece.positions.len() as u32);
-            piece.positions.push((Vec3::from(mesh.positions[i]) - centre).into());
+            piece
+                .positions
+                .push((Vec3::from(mesh.positions[i]) - centre).into());
             piece.normals.push(mesh.normals[i]);
             piece.uvs.push(mesh.uvs[i]);
             if !mesh.colors.is_empty() {
@@ -228,8 +292,18 @@ pub fn spawn_camera(commands: &mut Commands) {
     commands.spawn((
         DiscoveryCamera,
         Camera3d::default(),
-        Camera { order: 1, clear_color: ClearColorConfig::None, is_active: false, ..default() },
-        Projection::Orthographic(OrthographicProjection { scaling_mode: ScalingMode::WindowSize, near: -4000.0, far: 4000.0, ..OrthographicProjection::default_3d() }),
+        Camera {
+            order: 1,
+            clear_color: ClearColorConfig::None,
+            is_active: false,
+            ..default()
+        },
+        Projection::Orthographic(OrthographicProjection {
+            scaling_mode: ScalingMode::WindowSize,
+            near: -4000.0,
+            far: 4000.0,
+            ..OrthographicProjection::default_3d()
+        }),
         Transform::default(),
         RenderLayers::layer(DISCOVERY_LAYER),
     ));
@@ -251,7 +325,12 @@ pub struct DiscoveryBuildingPlugin;
 
 impl Plugin for DiscoveryBuildingPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (start_and_end, fly, wake_camera).chain().after(crate::units::SimStep));
+        app.add_systems(
+            Update,
+            (start_and_end, fly, wake_camera)
+                .chain()
+                .after(crate::units::SimStep),
+        );
     }
 }
 
@@ -267,20 +346,51 @@ fn building_of(reward: Reward) -> Option<BuildingKind> {
 /// the raw model, not the building drawn 1.25 times bigger).
 type Model = (Vec<(MeshData, Vec3, Vec3)>, Handle<StandardMaterial>, f32);
 
-fn model(kind: BuildingKind, levels: &LevelList, objects: &OriginalObjects, theme: u8, images: &mut Assets<Image>, mats: &mut Assets<StandardMaterial>) -> Option<Model> {
+fn model(
+    kind: BuildingKind,
+    levels: &LevelList,
+    objects: &OriginalObjects,
+    theme: u8,
+    images: &mut Assets<Image>,
+    mats: &mut Assets<StandardMaterial>,
+) -> Option<Model> {
     let owner = Owner::Tribe(PLAYER);
-    let unlit = |texture: Handle<Image>, alpha| StandardMaterial { base_color_texture: Some(texture), unlit: true, cull_mode: None, alpha_mode: alpha, ..default() };
+    let unlit = |texture: Handle<Image>, alpha| StandardMaterial {
+        base_color_texture: Some(texture),
+        unlit: true,
+        cull_mode: None,
+        alpha_mode: alpha,
+        ..default()
+    };
     if let Some(original) = crate::buildings::original_material(levels, theme, images, mats)
-        && let Some(obj) = objects.0.as_ref().and_then(|bank| bank.get(crate::buildings::building_object(kind, owner)?))
+        && let Some(obj) = objects
+            .0
+            .as_ref()
+            .and_then(|bank| bank.get(crate::buildings::building_object(kind, owner)?))
     {
         let solid = solid_part(obj);
-        let sizes: Vec<usize> = solid.faces.iter().map(|f| f.points.len().saturating_sub(2)).collect();
+        let sizes: Vec<usize> = solid
+            .faces
+            .iter()
+            .map(|f| f.points.len().saturating_sub(2))
+            .collect();
         let texture = mats.get(&original)?.base_color_texture.clone()?;
-        return Some((cut(&object_mesh(&solid, PLAYER), &sizes), mats.add(unlit(texture, AlphaMode::Mask(0.5))), obj.cells_per_unit() * 512.0));
+        return Some((
+            cut(&object_mesh(&solid, PLAYER), &sizes),
+            mats.add(unlit(texture, AlphaMode::Mask(0.5))),
+            obj.cells_per_unit() * 512.0,
+        ));
     }
     let body = crate::generated_buildings::body(kind, owner)?;
     let sizes = even_sizes(body.indices.len() / 3);
-    Some((cut(&body, &sizes), mats.add(unlit(images.add(crate::generated_buildings::surface_image()), AlphaMode::Opaque)), 1.0))
+    Some((
+        cut(&body, &sizes),
+        mats.add(unlit(
+            images.add(crate::generated_buildings::surface_image()),
+            AlphaMode::Opaque,
+        )),
+        1.0,
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -291,11 +401,23 @@ fn start_and_end(
     flights: Query<(Entity, &BuildingFlight)>,
     starts: crate::discovery::StartPoints,
     (levels, objects): (Res<LevelList>, Res<OriginalObjects>),
-    (mut meshes, mut images, mut mats): (ResMut<Assets<Mesh>>, ResMut<Assets<Image>>, ResMut<Assets<StandardMaterial>>),
+    (mut meshes, mut images, mut mats): (
+        ResMut<Assets<Mesh>>,
+        ResMut<Assets<Image>>,
+        ResMut<Assets<StandardMaterial>>,
+    ),
 ) {
-    let mine: Vec<&Discovery> = map.0.discoveries.iter().filter(|d| d.owner == PLAYER && frame_of(d, *now, BUILDING_FRAMES).is_some()).collect();
+    let mine: Vec<&Discovery> = map
+        .0
+        .discoveries
+        .iter()
+        .filter(|d| d.owner == PLAYER && frame_of(d, *now, BUILDING_FRAMES).is_some())
+        .collect();
     for (e, f) in &flights {
-        if !mine.iter().any(|d| d.granted == f.granted && d.reward == f.reward) {
+        if !mine
+            .iter()
+            .any(|d| d.granted == f.granted && d.reward == f.reward)
+        {
             for &(piece, ..) in &f.pieces {
                 commands.entity(piece).despawn();
             }
@@ -303,27 +425,62 @@ fn start_and_end(
         }
     }
     for d in mine {
-        if flights.iter().any(|(_, f)| d.granted == f.granted && d.reward == f.reward) {
+        if flights
+            .iter()
+            .any(|(_, f)| d.granted == f.granted && d.reward == f.reward)
+        {
             continue;
         }
-        let Some(kind) = building_of(d.reward) else { continue };
+        let Some(kind) = building_of(d.reward) else {
+            continue;
+        };
         let Some(start) = starts.of(d) else { continue };
         let theme = map.0.theme.unwrap_or(crate::buildings::DEFAULT_THEME);
-        let Some((parts, material, unit)) = model(kind, &levels, &objects, theme, &mut images, &mut mats) else { continue };
+        let Some((parts, material, unit)) =
+            model(kind, &levels, &objects, theme, &mut images, &mut mats)
+        else {
+            continue;
+        };
         let seed = d.granted.to_wire();
-        let pieces: Vec<Piece> = parts.iter().enumerate().map(|(i, (_, centre, first))| Piece::new(*centre, *first, i as u32, seed)).collect();
+        let pieces: Vec<Piece> = parts
+            .iter()
+            .enumerate()
+            .map(|(i, (_, centre, first))| Piece::new(*centre, *first, i as u32, seed))
+            .collect();
         let ranks = release_ranks(&pieces);
         let n = pieces.len();
-        let entities: Vec<(Entity, Piece, f32)> = parts.into_iter().zip(pieces).zip(ranks).map(|(((part, ..), piece), rank)| {
-            let e = commands.spawn((Mesh3d(meshes.add(to_mesh(part))), MeshMaterial3d(material.clone()), Transform::from_scale(Vec3::ZERO), RenderLayers::layer(DISCOVERY_LAYER))).id();
-            (e, piece, release(rank, n))
-        }).collect();
-        commands.spawn(BuildingFlight { granted: d.granted, reward: d.reward, start, unit, pieces: entities, cued: 0 });
+        let entities: Vec<(Entity, Piece, f32)> = parts
+            .into_iter()
+            .zip(pieces)
+            .zip(ranks)
+            .map(|(((part, ..), piece), rank)| {
+                let e = commands
+                    .spawn((
+                        Mesh3d(meshes.add(to_mesh(part))),
+                        MeshMaterial3d(material.clone()),
+                        Transform::from_scale(Vec3::ZERO),
+                        RenderLayers::layer(DISCOVERY_LAYER),
+                    ))
+                    .id();
+                (e, piece, release(rank, n))
+            })
+            .collect();
+        commands.spawn(BuildingFlight {
+            granted: d.granted,
+            reward: d.reward,
+            start,
+            unit,
+            pieces: entities,
+            cued: 0,
+        });
     }
 }
 
 /// The camera draws only while a building flies (an idle one still costs its passes and slows the first frames).
-fn wake_camera(flights: Query<(), With<BuildingFlight>>, mut camera: Query<&mut Camera, With<DiscoveryCamera>>) {
+fn wake_camera(
+    flights: Query<(), With<BuildingFlight>>,
+    mut camera: Query<&mut Camera, With<DiscoveryCamera>>,
+) {
     let active = !flights.is_empty();
     for mut c in &mut camera {
         if c.is_active != active {
@@ -355,14 +512,32 @@ fn fly(
     panel: Res<PanelWidth>,
 ) {
     use crate::audio::{PlaySound, SoundCue};
-    let Some(size) = camera.single().ok().and_then(|c| c.logical_viewport_size()) else { return };
+    let Some(size) = camera.single().ok().and_then(|c| c.logical_viewport_size()) else {
+        return;
+    };
     let middle = Vec2::new((panel.0 + size.x) / 2.0, size.y / 2.0);
     for mut f in &mut flights {
-        let Some(kind) = building_of(f.reward) else { continue };
-        let Some(d) = map.0.discoveries.iter().find(|d| d.granted == f.granted && d.reward == f.reward) else { continue };
-        let Some(frame) = frame_of(d, *now, BUILDING_FRAMES) else { continue };
+        let Some(kind) = building_of(f.reward) else {
+            continue;
+        };
+        let Some(d) = map
+            .0
+            .discoveries
+            .iter()
+            .find(|d| d.granted == f.granted && d.reward == f.reward)
+        else {
+            continue;
+        };
+        let Some(frame) = frame_of(d, *now, BUILDING_FRAMES) else {
+            continue;
+        };
         let fired = cues(frame) & !f.cued;
-        for (bit, cue) in [(0b001, SoundCue::DiscoveryBuildingPop), (0b001, SoundCue::DiscoveryBuildingPath), (0b001, SoundCue::DiscoveryBuildingCircle), (0b100, SoundCue::DiscoveryBuildingEnd)] {
+        for (bit, cue) in [
+            (0b001, SoundCue::DiscoveryBuildingPop),
+            (0b001, SoundCue::DiscoveryBuildingPath),
+            (0b001, SoundCue::DiscoveryBuildingCircle),
+            (0b100, SoundCue::DiscoveryBuildingEnd),
+        ] {
             if fired & bit != 0 {
                 sounds.write(PlaySound::flat(cue));
             }
@@ -371,12 +546,20 @@ fn fly(
         if frame >= (OUT + ASSEMBLE + SHOW) as f32 {
             tab.set_if_neq(ActiveTab(1));
         }
-        let button = tiles.centre(kind).unwrap_or(Vec2::new(panel.0 / 2.0, size.y / 2.0));
+        let button = tiles
+            .centre(kind)
+            .unwrap_or(Vec2::new(panel.0 / 2.0, size.y / 2.0));
         let px = size.y / ORIGINAL_HEIGHT / f.unit.max(0.01);
         for &(e, piece, leaves) in &f.pieces {
-            let Ok(mut t) = pieces.get_mut(e) else { continue };
+            let Ok(mut t) = pieces.get_mut(e) else {
+                continue;
+            };
             let d = draw_piece(&piece, leaves, frame, f.start, middle, button, px);
-            *t = Transform { translation: Vec3::new(d.at.x - size.x / 2.0, size.y / 2.0 - d.at.y, d.depth), rotation: d.turn, scale: Vec3::splat(d.scale) };
+            *t = Transform {
+                translation: Vec3::new(d.at.x - size.x / 2.0, size.y / 2.0 - d.at.y, d.depth),
+                rotation: d.turn,
+                scale: Vec3::splat(d.scale),
+            };
         }
     }
 }
@@ -400,7 +583,10 @@ mod tests {
         assert!((at - p.centre).length() > 1.3, "spread out 700 units");
         let (at, tumble) = p.place((OUT + ASSEMBLE) as f32);
         assert!((at - p.centre).length() < 1e-4);
-        assert!(tumble.angle_between(Quat::IDENTITY) < 1e-3, "every tumble back to a whole turn");
+        assert!(
+            tumble.angle_between(Quat::IDENTITY) < 1e-3,
+            "every tumble back to a whole turn"
+        );
     }
 
     #[test]
@@ -418,14 +604,26 @@ mod tests {
         let shown = (OUT + ASSEMBLE) as f32;
         assert_eq!(spin(shown), SPIN_OUT * shown);
         let peak = shown + 23.0;
-        assert!(spin(peak) > spin(shown) && spin(peak) > spin(shown + SHOW as f32), "speed 182 down to -66 a frame");
+        assert!(
+            spin(peak) > spin(shown) && spin(peak) > spin(shown + SHOW as f32),
+            "speed 182 down to -66 a frame"
+        );
         assert!(spin(BUILDING_FRAMES as f32) < spin((OUT + ASSEMBLE + SHOW) as f32));
         assert!((spin(10.5) - (spin(10.0) + spin(11.0)) / 2.0).abs() < 1e-3);
     }
 
     #[test]
     fn every_face_leaves_in_time_to_reach_the_tile_and_shrinks_to_nothing() {
-        let pieces: Vec<Piece> = (0..40).map(|i| Piece::new(Vec3::new((i as f32).cos(), 0.2, (i as f32).sin()), Vec3::X, i, 1)).collect();
+        let pieces: Vec<Piece> = (0..40)
+            .map(|i| {
+                Piece::new(
+                    Vec3::new((i as f32).cos(), 0.2, (i as f32).sin()),
+                    Vec3::X,
+                    i,
+                    1,
+                )
+            })
+            .collect();
         let ranks = release_ranks(&pieces);
         let mut sorted = ranks.clone();
         sorted.sort();
@@ -433,7 +631,15 @@ mod tests {
         for (p, &rank) in pieces.iter().zip(&ranks) {
             let leaves = release(rank, pieces.len());
             assert!(leaves + FACE_FLIGHT as f32 <= BUILDING_FRAMES as f32);
-            let end = draw_piece(p, leaves, BUILDING_FRAMES as f32, START, MIDDLE, BUTTON, 1.5);
+            let end = draw_piece(
+                p,
+                leaves,
+                BUILDING_FRAMES as f32,
+                START,
+                MIDDLE,
+                BUTTON,
+                1.5,
+            );
             assert!(end.at.distance(BUTTON) < 1e-3 && end.scale == 0.0);
         }
     }
@@ -449,7 +655,11 @@ mod tests {
         }
         let parts = cut(&m, &[2, 1]);
         assert_eq!(parts.len(), 2);
-        assert_eq!((parts[0].0.indices.len(), parts[1].0.indices.len()), (6, 3), "a quad, a triangle");
+        assert_eq!(
+            (parts[0].0.indices.len(), parts[1].0.indices.len()),
+            (6, 3),
+            "a quad, a triangle"
+        );
         assert_eq!(parts[0].1, Vec3::new(2.5, 0.0, 0.0));
         assert_eq!(parts[0].2, Vec3::ZERO, "its first corner");
         assert_eq!(even_sizes(1000).len(), 200);

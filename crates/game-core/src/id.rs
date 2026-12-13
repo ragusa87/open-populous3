@@ -94,7 +94,10 @@ impl<T> Default for Registry<T> {
 impl<T> Registry<T> {
     /// Adds `value` under `id`, which must be newer than every id in it (fresh from `GameMap::new_id_of`).
     pub fn insert(&mut self, id: Id<T>, value: T) {
-        assert!(self.items.last().is_none_or(|(last, _)| *last < id), "ids only grow");
+        assert!(
+            self.items.last().is_none_or(|(last, _)| *last < id),
+            "ids only grow"
+        );
         self.items.push((id, value));
     }
 
@@ -157,10 +160,16 @@ mod tests {
         }
         r.retain(|id, _| id.raw() != 7);
         assert_eq!(r.ids().map(Id::raw).collect::<Vec<_>>(), [3, 9]);
-        assert_eq!((r.get(Id::from_raw(9)), r.get(Id::from_raw(7))), (Some(&90), None));
+        assert_eq!(
+            (r.get(Id::from_raw(9)), r.get(Id::from_raw(7))),
+            (Some(&90), None)
+        );
         *r.get_mut(Id::from_raw(3)).unwrap() += 1;
         let copy = r.clone();
-        assert_eq!(copy.iter().collect::<Vec<_>>(), r.iter().collect::<Vec<_>>());
+        assert_eq!(
+            copy.iter().collect::<Vec<_>>(),
+            r.iter().collect::<Vec<_>>()
+        );
         assert_eq!(copy, r);
     }
 

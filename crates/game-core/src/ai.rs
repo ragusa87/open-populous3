@@ -25,7 +25,7 @@
 use crate::building::{BuildingKind, Stage};
 use crate::command::Command;
 use crate::headcount::State as HeadcountState;
-use crate::map::{torus_dist2, GameMap};
+use crate::map::{GameMap, torus_dist2};
 use crate::send_in::Destination;
 use crate::spell::Spell;
 use crate::spell_book::SpellKind;
@@ -212,7 +212,9 @@ impl NativeAi {
 }
 
 fn attr_index(var: InternalVar) -> Option<usize> {
-    InternalVar::ATTR_RANGE.contains(&var.0).then(|| (var.0 - InternalVar::ATTR_RANGE.start) as usize)
+    InternalVar::ATTR_RANGE
+        .contains(&var.0)
+        .then(|| (var.0 - InternalVar::ATTR_RANGE.start) as usize)
 }
 
 /// Our own guessed starting shares (AGENTS.md: "a code-level default... written by us, not copied from
@@ -289,7 +291,8 @@ impl GameMap {
 
     /// `GIVE_UP_AND_SULK`'s force-success flag, read by `sermon::tend_sermons`.
     pub(crate) fn ai_give_up_and_sulk(&self, owner: TribeId) -> bool {
-        self.ai_index(owner).is_some_and(|i| self.ai[i].give_up_and_sulk)
+        self.ai_index(owner)
+            .is_some_and(|i| self.ai[i].give_up_and_sulk)
     }
 
     pub(crate) fn ai_set_give_up_and_sulk(&mut self, owner: TribeId, on: bool) {
@@ -310,16 +313,24 @@ impl GameMap {
         self.ai_cripple_angels_of_death(tribe);
         self.ai_shorten_hypnotism(tribe);
         self.ai_delete_ghosts(tribe);
-        self.units.iter_mut().filter(|u| u.owner == tribe).for_each(|u| {
-            u.reveal();
-        });
+        self.units
+            .iter_mut()
+            .filter(|u| u.owner == tribe)
+            .for_each(|u| {
+                u.reveal();
+            });
     }
 
     /// `GIVE_UP_AND_SULK`'s own ghost-unit deletion (docs/plans/ghost.md): tears down every one of the tribe's
     /// own Ghost Army copies, the same `destroy_ghost` any other ghost destruction goes through (no corpse, no
     /// spirit rise).
     fn ai_delete_ghosts(&mut self, tribe: TribeId) {
-        let ghosts: Vec<UnitId> = self.units.iter().filter(|u| u.owner == tribe && u.is_alive() && u.statuses.ghost).map(|u| u.id).collect();
+        let ghosts: Vec<UnitId> = self
+            .units
+            .iter()
+            .filter(|u| u.owner == tribe && u.is_alive() && u.statuses.ghost)
+            .map(|u| u.id)
+            .collect();
         for id in ghosts {
             self.destroy_ghost(id);
         }
@@ -352,12 +363,17 @@ impl GameMap {
     /// `SET_DEFENCE_RADIUS`) of one of its buildings' cells, across the map's edge. The original stamps it on the
     /// cells every 128 turns, standable ground only; ours reads it live `[ours]`.
     pub(crate) fn in_settlement(&self, owner: TribeId, cell: (i32, i32)) -> bool {
-        let r = self.ai_index(owner).map_or(SETTLEMENT_RADIUS, |i| self.ai[i].defence_radius);
+        let r = self
+            .ai_index(owner)
+            .map_or(SETTLEMENT_RADIUS, |i| self.ai[i].defence_radius);
         let size = self.terrain.size() as i32;
         let d = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size));
         self.buildings.iter().filter(|b| b.owner == owner).any(|b| {
             let (bx, bz) = b.centre();
-            let (dx, dz) = (d(cell.0, crate::unit::cell_of(bx)), d(cell.1, crate::unit::cell_of(bz)));
+            let (dx, dz) = (
+                d(cell.0, crate::unit::cell_of(bx)),
+                d(cell.1, crate::unit::cell_of(bz)),
+            );
             dx * dx + dz * dz <= r * r
         })
     }
@@ -370,11 +386,24 @@ impl GameMap {
 
     /// `SET_SPELL_ENTRY`: stores slot `entry` (clamped to `MAX_SPELL_ENTRIES`), silently dropped past
     /// that (our own guessed cap, see its doc).
-    pub(crate) fn ai_set_spell_entry(&mut self, owner: TribeId, entry: usize, spell: SpellKind, frequency: i32, min_people: i32, base: bool) {
+    pub(crate) fn ai_set_spell_entry(
+        &mut self,
+        owner: TribeId,
+        entry: usize,
+        spell: SpellKind,
+        frequency: i32,
+        min_people: i32,
+        base: bool,
+    ) {
         if let Some(i) = self.ai_index(owner)
             && let Some(slot) = self.ai[i].spell_entries.get_mut(entry)
         {
-            *slot = Some(SpellEntry { spell, frequency, min_people, base });
+            *slot = Some(SpellEntry {
+                spell,
+                frequency,
+                min_people,
+                base,
+            });
         }
     }
 
@@ -394,21 +423,42 @@ impl GameMap {
     /// The turns left on a script's countdown (`SET_TIMER_GOING`), 0 once reached; the soonest of any tribe's, None
     /// with none going. What the screen shows (ai-scripts.md "Level events").
     pub fn script_timer_left(&self) -> Option<u32> {
-        self.ai.iter().filter_map(|ai| ai.timer_end).map(|end| end.since(self.now).max(0) as u32).min()
+        self.ai
+            .iter()
+            .filter_map(|ai| ai.timer_end)
+            .map(|end| end.since(self.now).max(0) as u32)
+            .min()
     }
 
     /// `HAS_TIMER_REACHED_ZERO`: 1 once `ai_set_timer`'s end tick has passed, 0 with no timer going.
     pub(crate) fn ai_timer_reached_zero(&self, owner: TribeId) -> bool {
-        self.ai_index(owner).is_some_and(|i| self.ai[i].timer_end.is_some_and(|end| self.now.since(end) >= 0))
+        self.ai_index(owner).is_some_and(|i| {
+            self.ai[i]
+                .timer_end
+                .is_some_and(|end| self.now.since(end) >= 0)
+        })
     }
 
     /// `BUILD_DRUM_TOWER x z` (and any other direct scripted placement, same shape): places `kind`
     /// exactly at `at`, if it can stand there, and sets idle braves to building it right away — unlike
     /// `ai_construct_building`'s own randomized site search, the script already chose the spot.
-    pub(crate) fn ai_build_at(&mut self, owner: TribeId, kind: BuildingKind, at: (u16, u16)) -> bool {
-        let Some(id) = self.place_building(owner, kind, at, 0) else { return false };
-        let Some(site) = self.building_index(id) else { return false };
-        let workers: Vec<UnitId> = self.idle_braves(owner).into_iter().take(kind.max_braves() as usize).collect();
+    pub(crate) fn ai_build_at(
+        &mut self,
+        owner: TribeId,
+        kind: BuildingKind,
+        at: (u16, u16),
+    ) -> bool {
+        let Some(id) = self.place_building(owner, kind, at, 0) else {
+            return false;
+        };
+        let Some(site) = self.building_index(id) else {
+            return false;
+        };
+        let workers: Vec<UnitId> = self
+            .idle_braves(owner)
+            .into_iter()
+            .take(kind.max_braves() as usize)
+            .collect();
         if !workers.is_empty() {
             for c in self.build_orders(owner, &workers, site) {
                 self.apply(&c);
@@ -420,7 +470,9 @@ impl GameMap {
     /// `TRAIN_PEOPLE_NOW n model`: sends up to `n` idle braves into a built training building for
     /// `kind` right away, overriding the sweep's own `INT_ATTR_PREF_*_PEOPLE` pacing for this one call.
     pub(crate) fn ai_train_now(&mut self, owner: TribeId, kind: UnitKind, n: usize) {
-        let Some(building_kind) = training_building_for(kind) else { return };
+        let Some(building_kind) = training_building_for(kind) else {
+            return;
+        };
         let workers: Vec<UnitId> = self.idle_braves(owner).into_iter().take(n).collect();
         if workers.is_empty() {
             return;
@@ -436,7 +488,14 @@ impl GameMap {
     /// ran) — `construct_building`/`post_defender` simply do nothing that sweep.
     pub(crate) fn ai_base(&self, owner: TribeId) -> Option<(u16, u16)> {
         let drum_tower = self.ai_index(owner).and_then(|i| self.ai[i].drum_tower_pos);
-        drum_tower.or_else(|| self.site_of(owner).map(|s| (s.x, s.z))).or_else(|| self.buildings.iter().find(|b| b.owner == owner).map(|b| (b.x, b.z)))
+        drum_tower
+            .or_else(|| self.site_of(owner).map(|s| (s.x, s.z)))
+            .or_else(|| {
+                self.buildings
+                    .iter()
+                    .find(|b| b.owner == owner)
+                    .map(|b| (b.x, b.z))
+            })
     }
 
     /// Every computer tribe's priority sweep, one line in `GameMap::tick` next to `tend_ai_scripts`
@@ -477,34 +536,69 @@ impl GameMap {
     }
 
     fn ai_cast_if_ready(&mut self, owner: TribeId) {
-        let Some(i) = self.ai_index(owner) else { return };
-        let Some(shaman) = self.shaman_of(owner) else { return };
+        let Some(i) = self.ai_index(owner) else {
+            return;
+        };
+        let Some(shaman) = self.shaman_of(owner) else {
+            return;
+        };
         if !shaman.is_alive() || self.shaman_locked(owner) {
             return;
         }
         let shaman_pos = (shaman.x, shaman.z);
-        let near_base = self.ai_base(owner).is_some_and(|base| torus_dist2(base, shaman_pos) <= (AI_BASE_RADIUS_GUESS as i64).pow(2));
+        let near_base = self.ai_base(owner).is_some_and(|base| {
+            torus_dist2(base, shaman_pos) <= (AI_BASE_RADIUS_GUESS as i64).pow(2)
+        });
         for entry in 0..MAX_SPELL_ENTRIES {
-            let Some(e) = self.ai[i].spell_entries[entry] else { continue };
+            let Some(e) = self.ai[i].spell_entries[entry] else {
+                continue;
+            };
             if e.base != near_base {
                 continue;
             }
-            if self.ai[i].spell_entry_last_cast[entry].is_some_and(|t| self.now.since(t) < e.frequency.max(1)) {
+            if self.ai[i].spell_entry_last_cast[entry]
+                .is_some_and(|t| self.now.since(t) < e.frequency.max(1))
+            {
                 continue;
             }
-            let Some(range) = self.cast_range(owner, e.spell) else { continue };
-            let enemies: Vec<(u16, u16)> = self.units.iter().filter(|u| u.is_alive() && !self.tribes.same_team(u.owner, owner) && !u.fools(owner) && crate::cast_range::within(shaman_pos, (u.x, u.z), range)).map(|u| (u.x, u.z)).collect();
+            let Some(range) = self.cast_range(owner, e.spell) else {
+                continue;
+            };
+            let enemies: Vec<(u16, u16)> = self
+                .units
+                .iter()
+                .filter(|u| {
+                    u.is_alive()
+                        && !self.tribes.same_team(u.owner, owner)
+                        && !u.fools(owner)
+                        && crate::cast_range::within(shaman_pos, (u.x, u.z), range)
+                })
+                .map(|u| (u.x, u.z))
+                .collect();
             if (enemies.len() as i32) < e.min_people.max(1) {
                 continue;
             }
-            if !self.tribe_state.get(owner as usize).map(|t| &t.spells).is_some_and(|b| b.slot(e.spell).is_some_and(|s| s.can_cast())) {
+            if !self
+                .tribe_state
+                .get(owner as usize)
+                .map(|t| &t.spells)
+                .is_some_and(|b| b.slot(e.spell).is_some_and(|s| s.can_cast()))
+            {
                 continue;
             }
             // The nearest one in range, guaranteeing the cast point stays within range too (a centroid
             // of several, on a torus, is not guaranteed to).
-            let at = *enemies.iter().min_by_key(|&&p| torus_dist2(shaman_pos, p)).unwrap();
-            let Some(spell) = Spell::at_point(e.spell, at) else { continue };
-            self.apply(&Command::Cast { player: owner, spell });
+            let at = *enemies
+                .iter()
+                .min_by_key(|&&p| torus_dist2(shaman_pos, p))
+                .unwrap();
+            let Some(spell) = Spell::at_point(e.spell, at) else {
+                continue;
+            };
+            self.apply(&Command::Cast {
+                player: owner,
+                spell,
+            });
             if let Some(i) = self.ai_index(owner) {
                 self.ai[i].spell_entry_last_cast[entry] = Some(self.now);
             }
@@ -532,11 +626,18 @@ impl GameMap {
         if !self.ai_state(owner, state::DEFEND) && !self.ai_state(owner, state::DEFEND_BASE) {
             return false;
         }
-        let Some(base) = self.ai_base(owner) else { return false };
+        let Some(base) = self.ai_base(owner) else {
+            return false;
+        };
         let Some(intruder) = self
             .units
             .iter()
-            .filter(|u| u.is_alive() && !self.tribes.same_team(u.owner, owner) && !u.fools(owner) && torus_dist2(base, (u.x, u.z)) <= (AI_BASE_RADIUS_GUESS as i64).pow(2))
+            .filter(|u| {
+                u.is_alive()
+                    && !self.tribes.same_team(u.owner, owner)
+                    && !u.fools(owner)
+                    && torus_dist2(base, (u.x, u.z)) <= (AI_BASE_RADIUS_GUESS as i64).pow(2)
+            })
             .min_by_key(|u| torus_dist2(base, (u.x, u.z)))
             .map(|u| u.id)
         else {
@@ -545,12 +646,27 @@ impl GameMap {
         let Some(defender) = self
             .units
             .iter()
-            .find(|u| u.owner == owner && u.is_alive() && u.kind.stats().fights && u.is_free() && u.work.is_none() && u.aboard.is_none() && u.queued_patrol().is_empty() && !matches!(u.action, crate::unit::Action::Attacking { .. }))
+            .find(|u| {
+                u.owner == owner
+                    && u.is_alive()
+                    && u.kind.stats().fights
+                    && u.is_free()
+                    && u.work.is_none()
+                    && u.aboard.is_none()
+                    && u.queued_patrol().is_empty()
+                    && !matches!(u.action, crate::unit::Action::Attacking { .. })
+            })
             .map(|u| u.id)
         else {
             return false;
         };
-        self.apply(&Command::OrderUnit { player: owner, unit: defender, order: Order::Attack { target: Target::Unit(intruder) } });
+        self.apply(&Command::OrderUnit {
+            player: owner,
+            unit: defender,
+            order: Order::Attack {
+                target: Target::Unit(intruder),
+            },
+        });
         true
     }
 
@@ -558,7 +674,19 @@ impl GameMap {
     /// draws from (rev/ai.md "one shared 'find N eligible idle workers' search", our own
     /// simplified version of it: no "borrow from a building with some to spare" case yet).
     fn idle_braves(&self, owner: TribeId) -> Vec<UnitId> {
-        self.units.iter().filter(|u| u.owner == owner && u.kind == UnitKind::Brave && u.is_alive() && u.is_free() && u.work.is_none() && u.aboard.is_none() && u.queued_patrol().is_empty()).map(|u| u.id).collect()
+        self.units
+            .iter()
+            .filter(|u| {
+                u.owner == owner
+                    && u.kind == UnitKind::Brave
+                    && u.is_alive()
+                    && u.is_free()
+                    && u.work.is_none()
+                    && u.aboard.is_none()
+                    && u.queued_patrol().is_empty()
+            })
+            .map(|u| u.id)
+            .collect()
     }
 
     /// Task 0, "construct essential buildings" (rev/ai.md): the next building this tribe's
@@ -569,13 +697,23 @@ impl GameMap {
         if !self.ai_state(owner, state::CONSTRUCT_BUILDING) {
             return false;
         }
-        let Some(kind) = self.ai_next_building(owner) else { return false };
-        let site = match self.buildings.iter().position(|b| b.owner == owner && b.kind == kind && b.stage() != Stage::Built) {
+        let Some(kind) = self.ai_next_building(owner) else {
+            return false;
+        };
+        let site = match self
+            .buildings
+            .iter()
+            .position(|b| b.owner == owner && b.kind == kind && b.stage() != Stage::Built)
+        {
             Some(site) => Some(site),
             None => self.ai_place_building(owner, kind),
         };
         let Some(site) = site else { return false };
-        let workers: Vec<UnitId> = self.idle_braves(owner).into_iter().take(kind.max_braves() as usize).collect();
+        let workers: Vec<UnitId> = self
+            .idle_braves(owner)
+            .into_iter()
+            .take(kind.max_braves() as usize)
+            .collect();
         if !workers.is_empty() {
             for c in self.build_orders(owner, &workers, site) {
                 self.apply(&c);
@@ -588,19 +726,34 @@ impl GameMap {
     /// kind this tribe doesn't have yet, gated by a population floor so a brand new tribe builds a drum
     /// tower before a temple (AGENTS.md: "our own economy" defaults, not the real numbers).
     fn ai_next_building(&self, owner: TribeId) -> Option<BuildingKind> {
-        let has = |k: BuildingKind| self.buildings.iter().any(|b| b.owner == owner && b.kind == k);
-        let delayed_drum_tower = self.ai_index(owner).is_some_and(|i| self.ai[i].delay_main_drum_tower);
+        let has = |k: BuildingKind| {
+            self.buildings
+                .iter()
+                .any(|b| b.owner == owner && b.kind == k)
+        };
+        let delayed_drum_tower = self
+            .ai_index(owner)
+            .is_some_and(|i| self.ai[i].delay_main_drum_tower);
         if !delayed_drum_tower && !has(BuildingKind::DrumTower) {
             // Always the very first building, matching "position 0... confirms building construction
             // really is the AI's standing top priority" (rev/ai.md "Native AI").
             return Some(BuildingKind::DrumTower);
         }
         let housing = self.housing(owner);
-        if housing.population + 2 >= housing.room() && housing.room() < crate::headcount::MAX_POPULATION {
+        if housing.population + 2 >= housing.room()
+            && housing.room() < crate::headcount::MAX_POPULATION
+        {
             return Some(BuildingKind::Hut { size: 1 });
         }
-        let wants: [(u16, BuildingKind); 3] = [(8, BuildingKind::WarriorTraining), (10, BuildingKind::Temple), (14, BuildingKind::FirewarriorTraining)];
-        wants.into_iter().find(|&(min_population, kind)| housing.population >= min_population && !has(kind)).map(|(_, kind)| kind)
+        let wants: [(u16, BuildingKind); 3] = [
+            (8, BuildingKind::WarriorTraining),
+            (10, BuildingKind::Temple),
+            (14, BuildingKind::FirewarriorTraining),
+        ];
+        wants
+            .into_iter()
+            .find(|&(min_population, kind)| housing.population >= min_population && !has(kind))
+            .map(|(_, kind)| kind)
     }
 
     /// A bounded number of randomized nearby spots around this tribe's base (rev/ai.md: "a
@@ -612,7 +765,10 @@ impl GameMap {
         for _ in 0..24 {
             let dx = (self.rng.next_u32() % 17) as i32 - 8;
             let dz = (self.rng.next_u32() % 17) as i32 - 8;
-            let cell = ((base.0 as i32 / 512 + dx).rem_euclid(size), (base.1 as i32 / 512 + dz).rem_euclid(size));
+            let cell = (
+                (base.0 as i32 / 512 + dx).rem_euclid(size),
+                (base.1 as i32 / 512 + dz).rem_euclid(size),
+            );
             let at = ((cell.0 * 512) as u16, (cell.1 * 512) as u16);
             if let Some(id) = self.place_building(owner, kind, at, 0) {
                 return self.building_index(id);
@@ -628,8 +784,12 @@ impl GameMap {
         if !self.ai_state(owner, state::TRAIN_PEOPLE) {
             return false;
         }
-        let Some(kind) = self.ai_next_trainee(owner) else { return false };
-        let Some(building_kind) = training_building_for(kind) else { return false };
+        let Some(kind) = self.ai_next_trainee(owner) else {
+            return false;
+        };
+        let Some(building_kind) = training_building_for(kind) else {
+            return false;
+        };
         let workers: Vec<UnitId> = self.idle_braves(owner).into_iter().take(2).collect();
         if workers.is_empty() {
             return false;
@@ -645,17 +805,29 @@ impl GameMap {
     }
 
     fn ai_next_trainee(&self, owner: TribeId) -> Option<UnitKind> {
-        let Some(i) = self.ai_index(owner) else { return None };
+        let Some(i) = self.ai_index(owner) else {
+            return None;
+        };
         let headcount = self.headcount(owner);
         let population = headcount.total().max(1) as i32;
-        let count = |k: UnitKind| HeadcountState::ALL.iter().map(|&s| headcount.get(s, k) as i32).sum::<i32>();
+        let count = |k: UnitKind| {
+            HeadcountState::ALL
+                .iter()
+                .map(|&s| headcount.get(s, k) as i32)
+                .sum::<i32>()
+        };
         let wants = [
-            (InternalVar(1007), UnitKind::Warrior),       // INT_ATTR_PREF_WARRIOR_PEOPLE
-            (InternalVar(1008), UnitKind::Firewarrior),   // INT_ATTR_PREF_FIREWARRIOR_PEOPLE
-            (InternalVar(1006), UnitKind::Preacher),      // INT_ATTR_PREF_RELIGIOUS_PEOPLE
-            (InternalVar(1005), UnitKind::Spy),           // INT_ATTR_PREF_SPY_PEOPLE
+            (InternalVar(1007), UnitKind::Warrior), // INT_ATTR_PREF_WARRIOR_PEOPLE
+            (InternalVar(1008), UnitKind::Firewarrior), // INT_ATTR_PREF_FIREWARRIOR_PEOPLE
+            (InternalVar(1006), UnitKind::Preacher), // INT_ATTR_PREF_RELIGIOUS_PEOPLE
+            (InternalVar(1005), UnitKind::Spy),     // INT_ATTR_PREF_SPY_PEOPLE
         ];
-        wants.into_iter().find(|&(var, kind)| count(kind) * 100 < self.ai[i].attr(var).clamp(0, 100) * population).map(|(_, kind)| kind)
+        wants
+            .into_iter()
+            .find(|&(var, kind)| {
+                count(kind) * 100 < self.ai[i].attr(var).clamp(0, 100) * population
+            })
+            .map(|(_, kind)| kind)
     }
 
     /// Task 15, "post a spare defender, gated by a defender quota" (rev/ai.md): below quota
@@ -666,20 +838,44 @@ impl GameMap {
         if !self.ai_state(owner, state::DEFEND_BASE) {
             return false;
         }
-        let Some(i) = self.ai_index(owner) else { return false };
+        let Some(i) = self.ai_index(owner) else {
+            return false;
+        };
         let quota = self.ai[i].attr(InternalVar(1015)).max(0) as usize;
-        let posted = self.units.iter().filter(|u| u.owner == owner && u.is_alive() && !u.queued_patrol().is_empty()).count();
+        let posted = self
+            .units
+            .iter()
+            .filter(|u| u.owner == owner && u.is_alive() && !u.queued_patrol().is_empty())
+            .count();
         if posted >= quota {
             return false;
         }
-        let Some(base) = self.ai_base(owner) else { return false };
-        let Some(defender) = self.units.iter().find(|u| u.owner == owner && u.is_alive() && matches!(u.kind, UnitKind::Warrior | UnitKind::Firewarrior) && u.is_free() && u.work.is_none() && u.aboard.is_none() && u.queued_patrol().is_empty()).map(|u| u.id) else {
+        let Some(base) = self.ai_base(owner) else {
+            return false;
+        };
+        let Some(defender) = self
+            .units
+            .iter()
+            .find(|u| {
+                u.owner == owner
+                    && u.is_alive()
+                    && matches!(u.kind, UnitKind::Warrior | UnitKind::Firewarrior)
+                    && u.is_free()
+                    && u.work.is_none()
+                    && u.aboard.is_none()
+                    && u.queued_patrol().is_empty()
+            })
+            .map(|u| u.id)
+        else {
             return false;
         };
         let size = self.terrain.size() as i32;
         let dx = (self.rng.next_u32() % 5) as i32 - 2;
         let dz = (self.rng.next_u32() % 5) as i32 - 2;
-        let cell = ((base.0 as i32 / 512 + dx).rem_euclid(size), (base.1 as i32 / 512 + dz).rem_euclid(size));
+        let cell = (
+            (base.0 as i32 / 512 + dx).rem_euclid(size),
+            (base.1 as i32 / 512 + dz).rem_euclid(size),
+        );
         let at = ((cell.0 * 512) as u16, (cell.1 * 512) as u16);
         let point = self.add_hidden_point(at.0, at.1);
         self.set_patrol(owner, &[defender], crate::patrol::PatrolAction::GoTo(point));
@@ -692,26 +888,53 @@ impl GameMap {
     /// their target right away instead of gathering at the drum tower first (docs/todo/ai.md). `damage` (0..999,
     /// "how much damage to deal before withdrawing") only has an effect against a `Shaman` goal
     /// (`Sortie`'s own doc).
-    pub(crate) fn ai_attack(&mut self, owner: TribeId, target_team: TribeId, count: i32, goal: AttackGoal, damage: i32) {
-        if !self.ai_state(owner, state::AUTO_ATTACK) || self.ai_attr(owner, InternalVar(1025)) <= 0 {
+    pub(crate) fn ai_attack(
+        &mut self,
+        owner: TribeId,
+        target_team: TribeId,
+        count: i32,
+        goal: AttackGoal,
+        damage: i32,
+    ) {
+        if !self.ai_state(owner, state::AUTO_ATTACK) || self.ai_attr(owner, InternalVar(1025)) <= 0
+        {
             return; // STATE_AUTO_ATTACK off, or INT_ATTR_MAX_ATTACKS 0 ("0 ignores every attack")
         }
-        let Some(target) = self.ai_attack_target(owner, target_team, goal) else { return };
+        let Some(target) = self.ai_attack_target(owner, target_team, goal) else {
+            return;
+        };
         let fighters: Vec<UnitId> = self
             .units
             .iter()
-            .filter(|u| u.owner == owner && u.is_alive() && u.kind.stats().fights && u.is_free() && u.work.is_none() && u.aboard.is_none() && u.queued_patrol().is_empty())
+            .filter(|u| {
+                u.owner == owner
+                    && u.is_alive()
+                    && u.kind.stats().fights
+                    && u.is_free()
+                    && u.work.is_none()
+                    && u.aboard.is_none()
+                    && u.queued_patrol().is_empty()
+            })
             .take(count.max(0) as usize)
             .map(|u| u.id)
             .collect();
         for &unit in &fighters {
-            self.apply(&Command::OrderUnit { player: owner, unit, order: Order::Attack { target } });
+            self.apply(&Command::OrderUnit {
+                player: owner,
+                unit,
+                order: Order::Attack { target },
+            });
         }
         if let Target::Unit(target) = target
             && damage < 999
             && let Some(i) = self.ai_index(owner)
         {
-            self.ai[i].sorties.push(Sortie { target, fighters, threshold: damage, dealt: 0 });
+            self.ai[i].sorties.push(Sortie {
+                target,
+                fighters,
+                threshold: damage,
+                dealt: 0,
+            });
         }
     }
 
@@ -735,14 +958,31 @@ impl GameMap {
             let base = self.ai_base(owner);
             let mut sorties = std::mem::take(&mut self.ai[i].sorties);
             sorties.retain(|sortie| {
-                let target_alive = self.unit(sortie.target).is_some_and(crate::unit::Unit::is_alive);
+                let target_alive = self
+                    .unit(sortie.target)
+                    .is_some_and(crate::unit::Unit::is_alive);
                 let withdraw = !target_alive || sortie.dealt >= sortie.threshold;
-                let survivors: Vec<UnitId> = sortie.fighters.iter().copied().filter(|&u| self.unit(u).is_some_and(crate::unit::Unit::is_alive)).collect();
+                let survivors: Vec<UnitId> = sortie
+                    .fighters
+                    .iter()
+                    .copied()
+                    .filter(|&u| self.unit(u).is_some_and(crate::unit::Unit::is_alive))
+                    .collect();
                 if withdraw {
                     if let Some(base) = base {
                         for unit in &survivors {
-                            if matches!(self.unit(*unit).map(|u| &u.action), Some(crate::unit::Action::Attacking { .. })) {
-                                self.apply(&Command::OrderUnit { player: owner, unit: *unit, order: Order::MoveTo { x: base.0, z: base.1 } });
+                            if matches!(
+                                self.unit(*unit).map(|u| &u.action),
+                                Some(crate::unit::Action::Attacking { .. })
+                            ) {
+                                self.apply(&Command::OrderUnit {
+                                    player: owner,
+                                    unit: *unit,
+                                    order: Order::MoveTo {
+                                        x: base.0,
+                                        z: base.1,
+                                    },
+                                });
                             }
                         }
                     }
@@ -755,22 +995,42 @@ impl GameMap {
         }
     }
 
-    fn ai_attack_target(&self, owner: TribeId, target_team: TribeId, goal: AttackGoal) -> Option<Target> {
+    fn ai_attack_target(
+        &self,
+        owner: TribeId,
+        target_team: TribeId,
+        goal: AttackGoal,
+    ) -> Option<Target> {
         match goal {
             // Never a Ghost Army copy (docs/plans/ghost.md): a scripted "attack the enemy shaman" goal means the real one.
-            AttackGoal::Shaman => self.units.iter().find(|u| u.owner == target_team && u.kind == UnitKind::Shaman && !u.statuses.ghost && u.is_alive()).map(|u| Target::Unit(u.id)),
+            AttackGoal::Shaman => self
+                .units
+                .iter()
+                .find(|u| {
+                    u.owner == target_team
+                        && u.kind == UnitKind::Shaman
+                        && !u.statuses.ghost
+                        && u.is_alive()
+                })
+                .map(|u| Target::Unit(u.id)),
             AttackGoal::Building(kind) => {
                 let base = self.ai_base(owner).unwrap_or((0, 0));
                 self.buildings
                     .iter()
-                    .filter(|b| b.owner == target_team && crate::wreck::wear_limit(b.kind).is_some())
+                    .filter(|b| {
+                        b.owner == target_team && crate::wreck::wear_limit(b.kind).is_some()
+                    })
                     .filter(|b| kind.is_none_or(|k| b.kind == k))
                     .min_by_key(|b| torus_dist2(base, (b.x, b.z)))
                     .map(|b| Target::Building(b.id))
             }
             AttackGoal::Marker(index) => {
                 let at = self.marker_pos(index as i32)?;
-                self.units.iter().filter(|u| u.owner == target_team && u.is_alive() && !u.fools(owner)).min_by_key(|u| torus_dist2(at, (u.x, u.z))).map(|u| Target::Unit(u.id))
+                self.units
+                    .iter()
+                    .filter(|u| u.owner == target_team && u.is_alive() && !u.fools(owner))
+                    .min_by_key(|u| torus_dist2(at, (u.x, u.z)))
+                    .map(|u| Target::Unit(u.id))
             }
         }
     }
@@ -798,7 +1058,15 @@ mod tests {
                 terrain.set(32 + dx, 32 + dz, 100);
             }
         }
-        let mut map = GameMap::bare("ai-test", terrain, vec![crate::site::ReincarnationSite::at_cell(owner, (32, 32), 100)]);
+        let mut map = GameMap::bare(
+            "ai-test",
+            terrain,
+            vec![crate::site::ReincarnationSite::at_cell(
+                owner,
+                (32, 32),
+                100,
+            )],
+        );
         map.ai.push(NativeAi::new(owner));
         map.ai_set_state(owner, state::CONSTRUCT_BUILDING, true);
         map.ai_set_state(owner, state::TRAIN_PEOPLE, true);
@@ -811,15 +1079,25 @@ mod tests {
     #[test]
     fn give_up_and_sulk_runs_its_own_cleanup_sweep() {
         let mut map = map_with_ai(TribeId::Blue).seeded(1);
-        let angel = map.spawn(TribeId::Blue, UnitKind::AngelOfDeath, (32 * 512, 32 * 512)).id;
+        let angel = map
+            .spawn(TribeId::Blue, UnitKind::AngelOfDeath, (32 * 512, 32 * 512))
+            .id;
         let full = map.unit(angel).unwrap().health.max();
-        let ghost = map.spawn(TribeId::Blue, UnitKind::Brave, (32 * 512, 32 * 512)).id;
+        let ghost = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (32 * 512, 32 * 512))
+            .id;
         map.unit_mut(ghost).unwrap().statuses.ghost = true;
         map.ai_set_give_up_and_sulk(TribeId::Blue, true);
         let crippled = map.unit(angel).unwrap().health.current();
-        assert!((32..=95).contains(&crippled), "the sweep reached the Angel of Death: {crippled} out of range");
+        assert!(
+            (32..=95).contains(&crippled),
+            "the sweep reached the Angel of Death: {crippled} out of range"
+        );
         assert_ne!(crippled, full);
-        assert!(map.unit(ghost).is_none(), "the sweep also tears down the tribe's own ghosts (docs/plans/ghost.md)");
+        assert!(
+            map.unit(ghost).is_none(),
+            "the sweep also tears down the tribe's own ghosts (docs/plans/ghost.md)"
+        );
     }
 
     #[test]
@@ -830,7 +1108,11 @@ mod tests {
         for _ in 0..200 {
             map.tick();
         }
-        assert_eq!(map.buildings.len(), before, "construction never starts with the state off");
+        assert_eq!(
+            map.buildings.len(),
+            before,
+            "construction never starts with the state off"
+        );
     }
 
     #[test]
@@ -842,9 +1124,15 @@ mod tests {
         for _ in 0..SWEEP_EVERY.period() as usize + 5 {
             map.tick();
         }
-        let tower = map.buildings.iter().find(|b| b.owner == TribeId::Blue && b.kind == BuildingKind::DrumTower);
+        let tower = map
+            .buildings
+            .iter()
+            .find(|b| b.owner == TribeId::Blue && b.kind == BuildingKind::DrumTower);
         assert!(tower.is_some(), "a drum tower plan appears");
-        assert!(map.workers(tower.unwrap().id).count() > 0, "idle braves were put to work on it");
+        assert!(
+            map.workers(tower.unwrap().id).count() > 0,
+            "idle braves were put to work on it"
+        );
     }
 
     #[test]
@@ -852,7 +1140,14 @@ mod tests {
         let mut map = map_with_ai(TribeId::Blue);
         map.ai_set_state(TribeId::Blue, state::CONSTRUCT_BUILDING, false); // isolate training from the construction category
         map.terrain.set(40, 32, 100);
-        let tower = map.place_building(TribeId::Blue, BuildingKind::WarriorTraining, (40 * 512, 32 * 512), 0).unwrap();
+        let tower = map
+            .place_building(
+                TribeId::Blue,
+                BuildingKind::WarriorTraining,
+                (40 * 512, 32 * 512),
+                0,
+            )
+            .unwrap();
         let b = map.building_index(tower).unwrap();
         map.buildings[b].flat = true;
         map.buildings[b].used = map.buildings[b].kind.wood_cost();
@@ -862,7 +1157,12 @@ mod tests {
         for _ in 0..SWEEP_EVERY.period() as usize + 400 {
             map.tick();
         }
-        assert!(map.units.iter().any(|u| u.owner == TribeId::Blue && u.inside.is_some_and(|i| i.building == tower)), "a brave went in to train");
+        assert!(
+            map.units
+                .iter()
+                .any(|u| u.owner == TribeId::Blue && u.inside.is_some_and(|i| i.building == tower)),
+            "a brave went in to train"
+        );
     }
 
     #[test]
@@ -876,7 +1176,11 @@ mod tests {
         for _ in 0..SWEEP_EVERY.period() as usize * 2 {
             map.tick();
         }
-        let posted = map.units.iter().filter(|u| u.owner == TribeId::Blue && !u.queued_patrol().is_empty()).count();
+        let posted = map
+            .units
+            .iter()
+            .filter(|u| u.owner == TribeId::Blue && !u.queued_patrol().is_empty())
+            .count();
         assert_eq!(posted, 1, "exactly the quota, not every warrior");
     }
 
@@ -887,29 +1191,57 @@ mod tests {
         terrain.set(32, 32, 100);
         terrain.set(40, 32, 100);
         map.terrain = terrain;
-        map.sites.push(crate::site::ReincarnationSite::at_cell(TribeId::Red, (40, 32), 100));
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (40, 32),
+            100,
+        ));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
-        let enemy_shaman = map.spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512)).id;
+        let enemy_shaman = map
+            .spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512))
+            .id;
         map.spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512));
         map.ai_attack(TribeId::Blue, TribeId::Red, 1, AttackGoal::Shaman, 999);
-        let attacker = map.units.iter().find(|u| u.owner == TribeId::Blue && u.kind == UnitKind::Warrior).unwrap();
-        assert!(matches!(attacker.action, crate::unit::Action::Attacking { target: Target::Unit(id), .. } if id == enemy_shaman), "{:?}", attacker.action);
+        let attacker = map
+            .units
+            .iter()
+            .find(|u| u.owner == TribeId::Blue && u.kind == UnitKind::Warrior)
+            .unwrap();
+        assert!(
+            matches!(attacker.action, crate::unit::Action::Attacking { target: Target::Unit(id), .. } if id == enemy_shaman),
+            "{:?}",
+            attacker.action
+        );
     }
 
     #[test]
     fn ai_attack_does_nothing_without_auto_attack_or_max_attacks() {
         let mut map = map_with_ai(TribeId::Blue);
-        map.sites.push(crate::site::ReincarnationSite::at_cell(TribeId::Red, (40, 32), 100));
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (40, 32),
+            100,
+        ));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         map.spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512));
         map.spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512));
         map.ai_set_state(TribeId::Blue, state::AUTO_ATTACK, false);
         map.ai_attack(TribeId::Blue, TribeId::Red, 5, AttackGoal::Shaman, 999);
-        assert!(map.units.iter().all(|u| !matches!(u.action, crate::unit::Action::Attacking { .. })), "state off: nothing happens");
+        assert!(
+            map.units
+                .iter()
+                .all(|u| !matches!(u.action, crate::unit::Action::Attacking { .. })),
+            "state off: nothing happens"
+        );
         map.ai_set_state(TribeId::Blue, state::AUTO_ATTACK, true);
         map.ai_set_attr(TribeId::Blue, InternalVar(1025), 0);
         map.ai_attack(TribeId::Blue, TribeId::Red, 5, AttackGoal::Shaman, 999);
-        assert!(map.units.iter().all(|u| !matches!(u.action, crate::unit::Action::Attacking { .. })), "MAX_ATTACKS 0: nothing happens");
+        assert!(
+            map.units
+                .iter()
+                .all(|u| !matches!(u.action, crate::unit::Action::Attacking { .. })),
+            "MAX_ATTACKS 0: nothing happens"
+        );
     }
 
     #[test]
@@ -919,15 +1251,40 @@ mod tests {
         terrain.set(32, 32, 100);
         terrain.set(40, 32, 100);
         map.terrain = terrain;
-        map.sites.push(crate::site::ReincarnationSite::at_cell(TribeId::Red, (40, 32), 100));
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (40, 32),
+            100,
+        ));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
-        let enemy_shaman = map.spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512)).id;
-        let attacker = map.spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512)).id;
+        let enemy_shaman = map
+            .spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512))
+            .id;
+        let attacker = map
+            .spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512))
+            .id;
         map.ai_attack(TribeId::Blue, TribeId::Red, 1, AttackGoal::Shaman, 20);
-        assert!(matches!(map.unit(attacker).unwrap().action, crate::unit::Action::Attacking { .. }), "sortie launched");
-        map.apply_events(vec![crate::event::WorldEvent::Damage { unit: enemy_shaman, amount: 25, kind: crate::effect::DamageKind::Melee, from: Some(crate::tribes::Owner::Tribe(TribeId::Blue)) }]);
+        assert!(
+            matches!(
+                map.unit(attacker).unwrap().action,
+                crate::unit::Action::Attacking { .. }
+            ),
+            "sortie launched"
+        );
+        map.apply_events(vec![crate::event::WorldEvent::Damage {
+            unit: enemy_shaman,
+            amount: 25,
+            kind: crate::effect::DamageKind::Melee,
+            from: Some(crate::tribes::Owner::Tribe(TribeId::Blue)),
+        }]);
         map.tend_ai_sorties();
-        assert!(!matches!(map.unit(attacker).unwrap().action, crate::unit::Action::Attacking { .. }), "25 >= the 20 threshold: called home");
+        assert!(
+            !matches!(
+                map.unit(attacker).unwrap().action,
+                crate::unit::Action::Attacking { .. }
+            ),
+            "25 >= the 20 threshold: called home"
+        );
     }
 
     #[test]
@@ -937,31 +1294,73 @@ mod tests {
         terrain.set(32, 32, 100);
         terrain.set(40, 32, 100);
         map.terrain = terrain;
-        map.sites.push(crate::site::ReincarnationSite::at_cell(TribeId::Red, (40, 32), 100));
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (40, 32),
+            100,
+        ));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
-        let enemy_shaman = map.spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512)).id;
-        let attacker = map.spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512)).id;
+        let enemy_shaman = map
+            .spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512))
+            .id;
+        let attacker = map
+            .spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512))
+            .id;
         map.ai_attack(TribeId::Blue, TribeId::Red, 1, AttackGoal::Shaman, 999);
-        map.apply_events(vec![crate::event::WorldEvent::Damage { unit: enemy_shaman, amount: 900, kind: crate::effect::DamageKind::Melee, from: Some(crate::tribes::Owner::Tribe(TribeId::Blue)) }]);
+        map.apply_events(vec![crate::event::WorldEvent::Damage {
+            unit: enemy_shaman,
+            amount: 900,
+            kind: crate::effect::DamageKind::Melee,
+            from: Some(crate::tribes::Owner::Tribe(TribeId::Blue)),
+        }]);
         map.tend_ai_sorties();
-        assert!(matches!(map.unit(attacker).unwrap().action, crate::unit::Action::Attacking { .. }), "999 never withdraws");
+        assert!(
+            matches!(
+                map.unit(attacker).unwrap().action,
+                crate::unit::Action::Attacking { .. }
+            ),
+            "999 never withdraws"
+        );
     }
 
     #[test]
     fn spell_entry_casts_once_enough_enemies_are_in_the_shamans_cast_range() {
         let mut map = map_with_ai(TribeId::Blue);
         map.spawn(TribeId::Blue, UnitKind::Shaman, (32 * 512, 32 * 512));
-        map.sites.push(crate::site::ReincarnationSite::at_cell(TribeId::Red, (34, 32), 100));
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (34, 32),
+            100,
+        ));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         for i in 0..3 {
-            map.spawn(TribeId::Red, UnitKind::Brave, ((34 * 512) as u16, (32 * 512 + i * 100) as u16));
+            map.spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                ((34 * 512) as u16, (32 * 512 + i * 100) as u16),
+            );
         }
-        map.ai_set_spell_entry(TribeId::Blue, 0, crate::spell_book::SpellKind::Blast, 1, 2, true);
-        let before = map.tribe_state[TribeId::Blue as usize].spells.slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
+        map.ai_set_spell_entry(
+            TribeId::Blue,
+            0,
+            crate::spell_book::SpellKind::Blast,
+            1,
+            2,
+            true,
+        );
+        let before = map.tribe_state[TribeId::Blue as usize]
+            .spells
+            .slot(crate::spell_book::SpellKind::Blast)
+            .unwrap()
+            .charges;
         for _ in 0..20 {
             map.tick();
         }
-        let after = map.tribe_state[TribeId::Blue as usize].spells.slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
+        let after = map.tribe_state[TribeId::Blue as usize]
+            .spells
+            .slot(crate::spell_book::SpellKind::Blast)
+            .unwrap()
+            .charges;
         assert!(after < before, "the shaman cast at the enemy concentration");
     }
 
@@ -969,16 +1368,38 @@ mod tests {
     fn spell_entry_does_nothing_below_its_min_people() {
         let mut map = map_with_ai(TribeId::Blue);
         map.spawn(TribeId::Blue, UnitKind::Shaman, (32 * 512, 32 * 512));
-        map.sites.push(crate::site::ReincarnationSite::at_cell(TribeId::Red, (34, 32), 100));
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (34, 32),
+            100,
+        ));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         map.spawn(TribeId::Red, UnitKind::Brave, (34 * 512, 32 * 512));
-        map.ai_set_spell_entry(TribeId::Blue, 0, crate::spell_book::SpellKind::Blast, 1, 2, true);
-        let before = map.tribe_state[TribeId::Blue as usize].spells.slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
+        map.ai_set_spell_entry(
+            TribeId::Blue,
+            0,
+            crate::spell_book::SpellKind::Blast,
+            1,
+            2,
+            true,
+        );
+        let before = map.tribe_state[TribeId::Blue as usize]
+            .spells
+            .slot(crate::spell_book::SpellKind::Blast)
+            .unwrap()
+            .charges;
         for _ in 0..20 {
             map.tick();
         }
-        let after = map.tribe_state[TribeId::Blue as usize].spells.slot(crate::spell_book::SpellKind::Blast).unwrap().charges;
-        assert_eq!(after, before, "only one enemy in range, min_people 2: no cast");
+        let after = map.tribe_state[TribeId::Blue as usize]
+            .spells
+            .slot(crate::spell_book::SpellKind::Blast)
+            .unwrap()
+            .charges;
+        assert_eq!(
+            after, before,
+            "only one enemy in range, min_people 2: no cast"
+        );
     }
 
     #[test]
@@ -991,13 +1412,25 @@ mod tests {
             }
         }
         map.terrain = terrain;
-        map.sites.push(crate::site::ReincarnationSite::at_cell(TribeId::Red, (36, 32), 100));
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (36, 32),
+            100,
+        ));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
-        let intruder = map.spawn(TribeId::Red, UnitKind::Warrior, (36 * 512, 32 * 512)).id;
-        let defender = map.spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512)).id;
+        let intruder = map
+            .spawn(TribeId::Red, UnitKind::Warrior, (36 * 512, 32 * 512))
+            .id;
+        let defender = map
+            .spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512))
+            .id;
         for _ in 0..20 {
             map.tick();
         }
-        assert!(matches!(map.unit(defender).unwrap().action, crate::unit::Action::Attacking { target: Target::Unit(id), .. } if id == intruder), "{:?}", map.unit(defender).unwrap().action);
+        assert!(
+            matches!(map.unit(defender).unwrap().action, crate::unit::Action::Attacking { target: Target::Unit(id), .. } if id == intruder),
+            "{:?}",
+            map.unit(defender).unwrap().action
+        );
     }
 }

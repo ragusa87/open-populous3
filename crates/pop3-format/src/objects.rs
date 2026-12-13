@@ -69,7 +69,11 @@ impl Object {
 
     /// Cells per point unit, on every axis.
     pub fn cells_per_unit(&self) -> f32 {
-        let scale = if self.scale == 0 { PLAIN_SCALE } else { self.scale };
+        let scale = if self.scale == 0 {
+            PLAIN_SCALE
+        } else {
+            self.scale
+        };
         scale as f32 / 65536.0
     }
 }
@@ -97,7 +101,9 @@ fn parse_face(r: &[u8]) -> Option<Face> {
         tile: (tile != NO_TILE).then_some(tile),
         colour: r[0],
         points: (0..n).map(|k| u16_at(r, 40 + k * 2)).collect(),
-        uv: (0..n).map(|k| (i32_at(r, 8 + k * 8), i32_at(r, 12 + k * 8))).collect(),
+        uv: (0..n)
+            .map(|k| (i32_at(r, 8 + k * 8), i32_at(r, 12 + k * 8)))
+            .collect(),
         flags: r[7],
         stages: r[59],
     })
@@ -128,7 +134,11 @@ impl ObjectBank {
                             .filter_map(|r| parse_face(r))
                             .filter(|f| f.points.iter().all(|&i| (i as usize) < points.len()))
                             .collect();
-                        Object { points, faces, scale: u32::from_le_bytes([r[12], r[13], r[14], r[15]]) }
+                        Object {
+                            points,
+                            faces,
+                            scale: u32::from_le_bytes([r[12], r[13], r[14], r[15]]),
+                        }
                     }
                     _ => Object::default(),
                 }
@@ -141,7 +151,9 @@ impl ObjectBank {
     pub fn load(objects_dir: &Path, bank: u8) -> Result<Self, LevelError> {
         let read = |p: &str| -> Result<Vec<u8>, LevelError> {
             let name = format!("{p}0-{bank}.dat");
-            Ok(std::fs::read(find_file(objects_dir, &name).unwrap_or_else(|| objects_dir.join(&name)))?)
+            Ok(std::fs::read(
+                find_file(objects_dir, &name).unwrap_or_else(|| objects_dir.join(&name)),
+            )?)
         };
         Ok(Self::parse(&read("objs")?, &read("pnts")?, &read("facs")?))
     }
@@ -161,19 +173,29 @@ impl Atlas {
     pub fn parse(data: &[u8]) -> Result<Self, LevelError> {
         let n = ATLAS_WIDTH * ATLAS_HEIGHT;
         if data.len() < n {
-            return Err(LevelError::BadSize { expected: n, got: data.len() });
+            return Err(LevelError::BadSize {
+                expected: n,
+                got: data.len(),
+            });
         }
-        Ok(Atlas { pixels: data[..n].to_vec() })
+        Ok(Atlas {
+            pixels: data[..n].to_vec(),
+        })
     }
 
     pub fn load(data_dir: &Path, theme: u8) -> Result<Self, LevelError> {
         let name = format!("bl320-{}.dat", crate::theme_char(theme));
-        Self::parse(&std::fs::read(find_file(data_dir, &name).unwrap_or_else(|| data_dir.join(&name)))?)
+        Self::parse(&std::fs::read(
+            find_file(data_dir, &name).unwrap_or_else(|| data_dir.join(&name)),
+        )?)
     }
 
     /// Top-left pixel of an atlas tile.
     pub fn tile_origin(tile: u16) -> (usize, usize) {
-        ((tile as usize % TILES_PER_ROW) * TILE, (tile as usize / TILES_PER_ROW) * TILE)
+        (
+            (tile as usize % TILES_PER_ROW) * TILE,
+            (tile as usize / TILES_PER_ROW) * TILE,
+        )
     }
 }
 
@@ -183,7 +205,10 @@ pub fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
         .ok()?
         .flatten()
         .map(|e| e.path())
-        .find(|p| p.file_name().is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name)))
+        .find(|p| {
+            p.file_name()
+                .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name))
+        })
 }
 
 #[cfg(test)]
@@ -212,14 +237,21 @@ mod tests {
 
     #[test]
     fn the_drawing_scale_is_read_and_a_missing_one_is_512_units_a_cell() {
-        let pnts: Vec<u8> = [[0i16, 0, 0], [1, 2, 3], [4, 5, 6]].iter().flat_map(|p| p.iter().flat_map(|v| v.to_le_bytes())).collect();
+        let pnts: Vec<u8> = [[0i16, 0, 0], [1, 2, 3], [4, 5, 6]]
+            .iter()
+            .flat_map(|p| p.iter().flat_map(|v| v.to_le_bytes()))
+            .collect();
         let facs = face_rec(17, &[0, 1, 2]);
         let mut rec = object_rec((1, 2), (1, 4));
         rec[12..16].copy_from_slice(&150u32.to_le_bytes());
         let bank = ObjectBank::parse(&rec, &pnts, &facs);
         let o = bank.get(0).unwrap();
         assert_eq!(o.scale, 150);
-        assert_eq!(o.cells_per_unit(), 150.0 / 65536.0, "the pyramid's: 437 units a cell");
+        assert_eq!(
+            o.cells_per_unit(),
+            150.0 / 65536.0,
+            "the pyramid's: 437 units a cell"
+        );
         assert_eq!(Object::default().cells_per_unit(), 1.0 / 512.0);
     }
 
@@ -229,7 +261,12 @@ mod tests {
             .iter()
             .flat_map(|p| p.iter().flat_map(|v| v.to_le_bytes()))
             .collect();
-        let facs = [face_rec(0, &[0, 0, 0]), face_rec(17, &[0, 1, 2]), face_rec(NO_TILE, &[2, 1, 0, 1])].concat();
+        let facs = [
+            face_rec(0, &[0, 0, 0]),
+            face_rec(17, &[0, 1, 2]),
+            face_rec(NO_TILE, &[2, 1, 0, 1]),
+        ]
+        .concat();
         let objs = [object_rec((2, 4), (2, 5)), object_rec((0, 0), (0, 0))].concat();
         let bank = ObjectBank::parse(&objs, &pnts, &facs);
         let o = bank.get(0).unwrap();
@@ -237,7 +274,10 @@ mod tests {
         assert_eq!(o.faces.len(), 2);
         assert_eq!(o.faces[0].tile, Some(17));
         assert_eq!(o.faces[0].uv[2], (2 << 16, 0));
-        assert_eq!((o.faces[1].tile, o.faces[1].colour, o.faces[1].points.len()), (None, 9, 4));
+        assert_eq!(
+            (o.faces[1].tile, o.faces[1].colour, o.faces[1].points.len()),
+            (None, 9, 4)
+        );
         assert!(bank.get(1).is_none(), "empty slot");
     }
 
@@ -249,7 +289,11 @@ mod tests {
             parse_face(&r).unwrap()
         };
         let frame = face(0x3F);
-        assert_eq!((0..4).map(|s| frame.at_stage(s)).collect::<Vec<_>>(), [Some(true), Some(true), Some(false), Some(false)], "wood, then finished");
+        assert_eq!(
+            (0..4).map(|s| frame.at_stage(s)).collect::<Vec<_>>(),
+            [Some(true), Some(true), Some(false), Some(false)],
+            "wood, then finished"
+        );
         assert_eq!(face(0x88).at_stage(3), Some(true));
         assert_eq!(face(0x88).at_stage(0), None);
         assert_eq!(face(0).at_stage(2), None, "only once built");
@@ -269,20 +313,40 @@ mod tests {
         let mut flame = face_rec(92, &[0, 1, 2]);
         flame[7] = FACE_ALPHA;
         let facs = [face_rec(1, &[0, 1, 2]), flame].concat();
-        let o = ObjectBank::parse(&object_rec((1, 3), (1, 4)), &pnts, &facs).objects.remove(0);
-        assert_eq!(o.faces.iter().map(Face::is_alpha).collect::<Vec<_>>(), [false, true]);
+        let o = ObjectBank::parse(&object_rec((1, 3), (1, 4)), &pnts, &facs)
+            .objects
+            .remove(0);
+        assert_eq!(
+            o.faces.iter().map(Face::is_alpha).collect::<Vec<_>>(),
+            [false, true]
+        );
     }
 
     /// The camp fire's flame boards are its only blended faces (skipped without an install).
     #[test]
     fn the_camp_fire_flame_is_blended() {
-        let Some(dir) = crate::install::find_install().map(|i| crate::install::subdir(&i, "objects")) else { return };
-        let Ok(bank) = ObjectBank::load(&dir, 0) else { return };
+        let Some(dir) =
+            crate::install::find_install().map(|i| crate::install::subdir(&i, "objects"))
+        else {
+            return;
+        };
+        let Ok(bank) = ObjectBank::load(&dir, 0) else {
+            return;
+        };
         let fire = bank.get(crate::catalog::CAMP_FIRE).unwrap();
         let flame: Vec<_> = fire.faces.iter().filter(|f| f.is_alpha()).collect();
         assert_eq!(flame.len(), 8, "two crossed boards, two halves, both sides");
-        assert!(flame.iter().all(|f| f.tile == Some(crate::catalog::FLAME_TILE)));
-        assert!(fire.faces.iter().filter(|f| f.tile == Some(crate::catalog::FLAME_TILE)).all(Face::is_alpha));
+        assert!(
+            flame
+                .iter()
+                .all(|f| f.tile == Some(crate::catalog::FLAME_TILE))
+        );
+        assert!(
+            fire.faces
+                .iter()
+                .filter(|f| f.tile == Some(crate::catalog::FLAME_TILE))
+                .all(Face::is_alpha)
+        );
     }
 
     #[test]

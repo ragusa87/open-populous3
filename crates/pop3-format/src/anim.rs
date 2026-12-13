@@ -38,7 +38,11 @@ pub fn element_shown(flags: u16, tribe: u8, outfit: Option<Outfit>) -> bool {
     if flags & FLAG_SHADOW != 0 {
         false
     } else if flags & FLAG_OUTFIT != 0 {
-        outfit == Some(Outfit { flags: flags & (FLAG_TRIBE_LAYER | FLAG_OUTFIT), bits })
+        outfit
+            == Some(Outfit {
+                flags: flags & (FLAG_TRIBE_LAYER | FLAG_OUTFIT),
+                bits,
+            })
     } else if flags & FLAG_TRIBE_LAYER != 0 {
         bits == tribe as u16
     } else {
@@ -95,9 +99,20 @@ impl AnimBank {
     pub fn parse(start: &[u8], frames: &[u8], elements: &[u8]) -> Result<Self, LevelError> {
         let starts = start
             .chunks_exact(4 * DIRECTIONS)
-            .map(|a| std::array::from_fn(|d| Start { frame: u16_at(a, d * 4), mirrored: u16_at(a, d * 4 + 2) != 0 }))
+            .map(|a| {
+                std::array::from_fn(|d| Start {
+                    frame: u16_at(a, d * 4),
+                    mirrored: u16_at(a, d * 4 + 2) != 0,
+                })
+            })
             .collect();
-        let frames = frames.chunks_exact(8).map(|f| Frame { first_element: u16_at(f, 0), next: u16_at(f, 6) }).collect();
+        let frames = frames
+            .chunks_exact(8)
+            .map(|f| Frame {
+                first_element: u16_at(f, 0),
+                next: u16_at(f, 6),
+            })
+            .collect();
         let elements = elements
             .chunks_exact(10)
             .map(|e| Element {
@@ -108,15 +123,24 @@ impl AnimBank {
                 next: u16_at(e, 8),
             })
             .collect();
-        let bank = AnimBank { starts, frames, elements };
+        let bank = AnimBank {
+            starts,
+            frames,
+            elements,
+        };
         if bank.starts.is_empty() || bank.frames.is_empty() {
-            return Err(LevelError::BadSize { expected: 4 * DIRECTIONS, got: start.len() });
+            return Err(LevelError::BadSize {
+                expected: 4 * DIRECTIONS,
+                got: start.len(),
+            });
         }
         Ok(bank)
     }
 
     pub fn load(data_dir: &Path) -> Result<Self, LevelError> {
-        let read = |n: &str| std::fs::read(crate::find_file(data_dir, n).unwrap_or_else(|| data_dir.join(n)));
+        let read = |n: &str| {
+            std::fs::read(crate::find_file(data_dir, n).unwrap_or_else(|| data_dir.join(n)))
+        };
         Self::parse(&read(START_FILE)?, &read(FRAME_FILE)?, &read(ELEMENT_FILE)?)
     }
 
@@ -126,7 +150,9 @@ impl AnimBank {
 
     /// Frame indices of one loop, following `next` until it comes back (or breaks).
     pub fn frame_loop(&self, anim: usize, dir: usize) -> Vec<u16> {
-        let Some(first) = self.start(anim, dir).map(|s| s.frame).filter(|&f| f != 0) else { return Vec::new() };
+        let Some(first) = self.start(anim, dir).map(|s| s.frame).filter(|&f| f != 0) else {
+            return Vec::new();
+        };
         let mut out = vec![first];
         let mut f = first;
         while let Some(next) = self.frames.get(f as usize).map(|fr| fr.next) {
@@ -142,8 +168,15 @@ impl AnimBank {
     /// Elements drawn for a frame, back to front.
     pub fn frame_elements(&self, frame: u16) -> Vec<Element> {
         let mut out = Vec::new();
-        let mut e = self.frames.get(frame as usize).map_or(0, |f| f.first_element);
-        while let Some(&el) = self.elements.get(e as usize).filter(|_| e != 0 && out.len() < MAX_FRAMES) {
+        let mut e = self
+            .frames
+            .get(frame as usize)
+            .map_or(0, |f| f.first_element);
+        while let Some(&el) = self
+            .elements
+            .get(e as usize)
+            .filter(|_| e != 0 && out.len() < MAX_FRAMES)
+        {
             out.push(el);
             e = el.next;
         }
@@ -156,7 +189,14 @@ impl AnimBank {
     }
 
     /// The person as a unit of `tribe` wearing `outfit` (see `element_shown`), mirrored if asked.
-    pub fn compose_as(&self, sprites: &SpriteBank, frame: u16, mirrored: bool, tribe: u8, outfit: Option<Outfit>) -> Picture {
+    pub fn compose_as(
+        &self,
+        sprites: &SpriteBank,
+        frame: u16,
+        mirrored: bool,
+        tribe: u8,
+        outfit: Option<Outfit>,
+    ) -> Picture {
         let parts: Vec<(Element, &Sprite)> = self
             .frame_elements(frame)
             .into_iter()
@@ -181,8 +221,14 @@ fn compose_parts(parts: &[(Element, &Sprite)], mirrored: bool) -> Picture {
         let flip = e.flags & FLAG_FLIP != 0;
         for sy in 0..s.height {
             for sx in 0..s.width {
-                let Some(c) = s.pixels[sy * s.width + if flip { s.width - 1 - sx } else { sx }] else { continue };
-                let (px, py) = ((e.x as i32 + sx as i32 - x0) as usize, (e.y as i32 + sy as i32 - y0) as usize);
+                let Some(c) = s.pixels[sy * s.width + if flip { s.width - 1 - sx } else { sx }]
+                else {
+                    continue;
+                };
+                let (px, py) = (
+                    (e.x as i32 + sx as i32 - x0) as usize,
+                    (e.y as i32 + sy as i32 - y0) as usize,
+                );
                 pixels[py * w + px] = Some(c);
             }
         }
@@ -194,7 +240,14 @@ fn compose_parts(parts: &[(Element, &Sprite)], mirrored: bool) -> Picture {
         }
         origin.0 = w - origin.0;
     }
-    Picture { sprite: Sprite { width: w, height: h, pixels }, origin }
+    Picture {
+        sprite: Sprite {
+            width: w,
+            height: h,
+            pixels,
+        },
+        origin,
+    }
 }
 
 #[cfg(test)]
@@ -203,13 +256,31 @@ mod tests {
 
     #[test]
     fn layers_shown_per_tribe_and_outfit() {
-        let fire = Outfit { flags: 0x20, bits: 1 };
-        let monk = Outfit { flags: 0x30, bits: 1 };
+        let fire = Outfit {
+            flags: 0x20,
+            bits: 1,
+        };
+        let monk = Outfit {
+            flags: 0x30,
+            bits: 1,
+        };
         assert!(element_shown(0x0000, 2, None), "the body");
         assert!(!element_shown(0x0204, 1, None), "shadow");
-        assert!(element_shown(0x0410, 2, None) && !element_shown(0x0410, 1, None) && !element_shown(0x0410, 0, None), "yellow loincloth for tribe 2 only");
-        assert!(element_shown(0x0220, 0, Some(fire)) && !element_shown(0x0220, 0, Some(monk)) && !element_shown(0x0220, 0, None));
-        assert!(element_shown(0x0230, 3, Some(monk)) && !element_shown(0x0230, 1, Some(fire)), "monk helmet whatever the tribe");
+        assert!(
+            element_shown(0x0410, 2, None)
+                && !element_shown(0x0410, 1, None)
+                && !element_shown(0x0410, 0, None),
+            "yellow loincloth for tribe 2 only"
+        );
+        assert!(
+            element_shown(0x0220, 0, Some(fire))
+                && !element_shown(0x0220, 0, Some(monk))
+                && !element_shown(0x0220, 0, None)
+        );
+        assert!(
+            element_shown(0x0230, 3, Some(monk)) && !element_shown(0x0230, 1, Some(fire)),
+            "monk helmet whatever the tribe"
+        );
     }
 
     fn le(v: &[u16]) -> Vec<u8> {
@@ -223,21 +294,68 @@ mod tests {
         start[10] = 2;
         start[11] = 3;
         let frames = le(&[0, 0, 0, 0, 1, 0x1515, 0, 2, 3, 0x1515, 0, 1]);
-        let elements = le(&[0, 0, 0, 0, 0, 12, (-1i16) as u16, (-2i16) as u16, 0, 2, 18, 0, 0, FLAG_SHADOW, 0, 12, 0, 0, FLAG_FLIP, 0]);
+        let elements = le(&[
+            0,
+            0,
+            0,
+            0,
+            0,
+            12,
+            (-1i16) as u16,
+            (-2i16) as u16,
+            0,
+            2,
+            18,
+            0,
+            0,
+            FLAG_SHADOW,
+            0,
+            12,
+            0,
+            0,
+            FLAG_FLIP,
+            0,
+        ]);
         AnimBank::parse(&le(&start), &frames, &elements).unwrap()
     }
 
     fn sprites() -> SpriteBank {
-        let s = |w, h, p: Vec<Option<u8>>| Sprite { width: w, height: h, pixels: p };
-        SpriteBank { sprites: vec![s(1, 1, vec![None]), s(2, 1, vec![Some(1), Some(2)]), s(1, 1, vec![Some(9)])] }
+        let s = |w, h, p: Vec<Option<u8>>| Sprite {
+            width: w,
+            height: h,
+            pixels: p,
+        };
+        SpriteBank {
+            sprites: vec![
+                s(1, 1, vec![None]),
+                s(2, 1, vec![Some(1), Some(2)]),
+                s(1, 1, vec![Some(9)]),
+            ],
+        }
     }
 
     #[test]
     fn parses_starts_and_mirrors() {
         let b = bank();
-        assert_eq!(b.start(0, 0), Some(Start { frame: 1, mirrored: false }));
-        assert_eq!(b.start(0, 5), Some(Start { frame: 2, mirrored: true }));
-        assert_eq!(b.elements[1].sprite, Some(1), "sprite field is (index + 1) x 6");
+        assert_eq!(
+            b.start(0, 0),
+            Some(Start {
+                frame: 1,
+                mirrored: false
+            })
+        );
+        assert_eq!(
+            b.start(0, 5),
+            Some(Start {
+                frame: 2,
+                mirrored: true
+            })
+        );
+        assert_eq!(
+            b.elements[1].sprite,
+            Some(1),
+            "sprite field is (index + 1) x 6"
+        );
         assert_eq!(b.elements[0].sprite, None);
         assert_eq!((b.elements[1].x, b.elements[1].y), (-1, -2));
     }
@@ -263,8 +381,14 @@ mod tests {
     fn element_flip_and_frame_mirror() {
         let b = bank();
         let p = b.compose(&sprites(), 2, false);
-        assert_eq!((p.sprite.pixels.clone(), p.origin), (vec![Some(2), Some(1)], (0, 0)));
+        assert_eq!(
+            (p.sprite.pixels.clone(), p.origin),
+            (vec![Some(2), Some(1)], (0, 0))
+        );
         let m = b.compose(&sprites(), 2, true);
-        assert_eq!((m.sprite.pixels, m.origin), (vec![Some(1), Some(2)], (2, 0)));
+        assert_eq!(
+            (m.sprite.pixels, m.origin),
+            (vec![Some(1), Some(2)], (2, 0))
+        );
     }
 }

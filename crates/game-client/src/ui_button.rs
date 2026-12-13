@@ -2,8 +2,8 @@
 //! states, driven by picking's `Hovered` and the left mouse button, with the old rules: a press starts only over
 //! the node and holds until the button is released, wherever the pointer goes.
 
-use bevy::picking::hover::Hovered;
 use bevy::picking::PickingSystems;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -19,7 +19,12 @@ pub fn button() -> impl Bundle {
     Interaction::None
 }
 
-pub fn next(current: Interaction, hovered: bool, just_pressed: bool, just_released: bool) -> Interaction {
+pub fn next(
+    current: Interaction,
+    hovered: bool,
+    just_pressed: bool,
+    just_released: bool,
+) -> Interaction {
     let held = current == Interaction::Pressed && !just_released;
     match (hovered, just_pressed, held) {
         (true, true, _) | (_, _, true) => Interaction::Pressed,
@@ -37,7 +42,10 @@ impl Plugin for UiButtonPlugin {
 }
 
 fn update(mouse: Res<ButtonInput<MouseButton>>, mut nodes: Query<(&Hovered, &mut Interaction)>) {
-    let (pressed, released) = (mouse.just_pressed(MouseButton::Left), mouse.just_released(MouseButton::Left));
+    let (pressed, released) = (
+        mouse.just_pressed(MouseButton::Left),
+        mouse.just_released(MouseButton::Left),
+    );
     for (hovered, mut interaction) in &mut nodes {
         let state = next(*interaction, hovered.get(), pressed, released);
         interaction.set_if_neq(state);
@@ -46,8 +54,8 @@ fn update(mouse: Res<ButtonInput<MouseButton>>, mut nodes: Query<(&Hovered, &mut
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::Interaction as I;
+    use super::*;
 
     #[test]
     fn hover_follows_the_pointer() {

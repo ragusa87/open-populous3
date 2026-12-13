@@ -9,10 +9,10 @@ pub mod screen;
 
 use crate::menu::{AppState, Start};
 use bevy::prelude::*;
-use bevy::tasks::{block_on, poll_once, AsyncComputeTaskPool, Task};
+use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use std::marker::PhantomData;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Work done once at boot: `run` on a worker thread (CPU only, no ECS access), its output then installed in the world
 /// on the main thread (GPU uploads, resources) one chunk per frame (`install_step`), so a job with a lot to install
@@ -96,7 +96,10 @@ impl BootStatus {
         }
         let job = |j: &JobStatus| match j.phase {
             JobPhase::Done => 1.0,
-            JobPhase::Installing => 0.9 + 0.1 * (j.install_progress.done() as f32 / j.install_total.max(1) as f32).min(1.0),
+            JobPhase::Installing => {
+                0.9 + 0.1
+                    * (j.install_progress.done() as f32 / j.install_total.max(1) as f32).min(1.0)
+            }
             JobPhase::Running => (j.progress.done() as f32 / j.total.max(1) as f32).min(0.9),
         };
         self.0.iter().map(job).sum::<f32>() / self.0.len() as f32
@@ -155,7 +158,12 @@ impl<J: BootJob> Plugin for BootJobPlugin<J> {
         app.init_resource::<BootStatus>()
             .insert_resource(JobSlot::<J>::Pending)
             .add_systems(OnEnter(AppState::Loading), start_job::<J>)
-            .add_systems(Update, poll_job::<J>.run_if(in_state(AppState::Loading)).before(LoadingSystems));
+            .add_systems(
+                Update,
+                poll_job::<J>
+                    .run_if(in_state(AppState::Loading))
+                    .before(LoadingSystems),
+            );
     }
 }
 
@@ -187,7 +195,9 @@ fn poll_job<J: BootJob>(world: &mut World) {
             *world.resource_mut::<JobSlot<J>>() = match block_on(poll_once(&mut task)) {
                 Some(output) => {
                     let total = J::install_steps(&output);
-                    world.resource_mut::<BootStatus>().begin_install(J::LABEL, total);
+                    world
+                        .resource_mut::<BootStatus>()
+                        .begin_install(J::LABEL, total);
                     JobSlot::Installing(output)
                 }
                 None => JobSlot::Running(task),
@@ -204,8 +214,13 @@ fn poll_job<J: BootJob>(world: &mut World) {
                     *world.resource_mut::<JobSlot<J>>() = JobSlot::Installing(next);
                 }
                 InstallProgress::Done => {
-                    info!("boot: {} finished installing (last chunk {ms:.0} ms)", J::LABEL);
-                    world.resource_mut::<BootStatus>().set_phase(J::LABEL, JobPhase::Done);
+                    info!(
+                        "boot: {} finished installing (last chunk {ms:.0} ms)",
+                        J::LABEL
+                    );
+                    world
+                        .resource_mut::<BootStatus>()
+                        .set_phase(J::LABEL, JobPhase::Done);
                     *world.resource_mut::<JobSlot<J>>() = JobSlot::Done;
                 }
             }
@@ -221,7 +236,13 @@ pub struct TrackedAssets(pub Vec<UntypedHandle>);
 impl TrackedAssets {
     /// How many are loaded (or failed: a missing asset never blocks the boot), out of how many.
     pub fn count(&self, server: &AssetServer) -> (usize, usize) {
-        let settled = |h: &&UntypedHandle| server.is_loaded_with_dependencies(h.id()) || matches!(server.get_load_state(h.id()), Some(bevy::asset::LoadState::Failed(_)));
+        let settled = |h: &&UntypedHandle| {
+            server.is_loaded_with_dependencies(h.id())
+                || matches!(
+                    server.get_load_state(h.id()),
+                    Some(bevy::asset::LoadState::Failed(_))
+                )
+        };
         (self.0.iter().filter(settled).count(), self.0.len())
     }
 }
@@ -249,7 +270,12 @@ pub const SHOW_FRAMES: u8 = 2;
 
 impl LoadTarget {
     pub fn game(start: Start) -> Self {
-        LoadTarget::Game { start, step: GameStep::Show { frames: SHOW_FRAMES } }
+        LoadTarget::Game {
+            start,
+            step: GameStep::Show {
+                frames: SHOW_FRAMES,
+            },
+        }
     }
 }
 
@@ -291,13 +317,28 @@ pub fn next(target: LoadTarget, jobs_done: bool, assets_done: bool) -> Next {
         LoadTarget::Boot { .. } if !jobs_done || !assets_done => Next::Wait,
         LoadTarget::Boot { then: Some(start) } => Next::Load(start),
         LoadTarget::Boot { then: None } => Next::Finish(AppState::Menu),
-        LoadTarget::Game { start, step: GameStep::Show { frames: 0 } } => Next::Begin(start),
-        LoadTarget::Game { step: GameStep::Show { .. }, .. } => Next::Wait,
+        LoadTarget::Game {
+            start,
+            step: GameStep::Show { frames: 0 },
+        } => Next::Begin(start),
+        LoadTarget::Game {
+            step: GameStep::Show { .. },
+            ..
+        } => Next::Wait,
         // Building -> Built is driven by `menu::poll_new_game_build` once its task finishes, not by this pure
         // function (it has no way to poll a `Task`): it just keeps waiting meanwhile, same as `Show`.
-        LoadTarget::Game { step: GameStep::Building, .. } => Next::Wait,
-        LoadTarget::Game { step: GameStep::Built, .. } if !assets_done => Next::Wait,
-        LoadTarget::Game { step: GameStep::Built, .. } => Next::Finish(AppState::Playing),
+        LoadTarget::Game {
+            step: GameStep::Building,
+            ..
+        } => Next::Wait,
+        LoadTarget::Game {
+            step: GameStep::Built,
+            ..
+        } if !assets_done => Next::Wait,
+        LoadTarget::Game {
+            step: GameStep::Built,
+            ..
+        } => Next::Finish(AppState::Playing),
     }
 }
 
@@ -310,7 +351,12 @@ impl Plugin for BootPlugin {
             .add_message::<Loaded>()
             .add_message::<BeginGame>()
             .add_plugins(screen::LoadingScreenPlugin)
-            .add_systems(Update, advance.in_set(LoadingSystems).run_if(in_state(AppState::Loading)));
+            .add_systems(
+                Update,
+                advance
+                    .in_set(LoadingSystems)
+                    .run_if(in_state(AppState::Loading)),
+            );
     }
 }
 
@@ -328,13 +374,20 @@ fn advance(
     let (done, total) = tracked.count(&server);
     match next(*target, status.is_done(), done == total) {
         Next::Wait => {
-            if let LoadTarget::Game { step: GameStep::Show { frames }, .. } = &mut *target {
+            if let LoadTarget::Game {
+                step: GameStep::Show { frames },
+                ..
+            } = &mut *target
+            {
                 *frames = frames.saturating_sub(1);
             }
         }
         Next::Begin(start) => {
             begin.write(BeginGame(start));
-            *target = LoadTarget::Game { start, step: GameStep::Building };
+            *target = LoadTarget::Game {
+                start,
+                step: GameStep::Building,
+            };
         }
         Next::Load(start) => *target = LoadTarget::game(start),
         Next::Finish(to) => {
@@ -350,8 +403,14 @@ fn advance(
 pub fn stage(target: LoadTarget, status: &BootStatus, assets: (usize, usize)) -> Stage {
     match target {
         LoadTarget::Boot { .. } if !status.is_done() => Stage::Boot,
-        _ if assets.0 < assets.1 => Stage::Assets { loaded: assets.0, total: assets.1 },
-        LoadTarget::Boot { .. } => Stage::Assets { loaded: assets.0, total: assets.1 },
+        _ if assets.0 < assets.1 => Stage::Assets {
+            loaded: assets.0,
+            total: assets.1,
+        },
+        LoadTarget::Boot { .. } => Stage::Assets {
+            loaded: assets.0,
+            total: assets.1,
+        },
         LoadTarget::Game { .. } => Stage::Map,
     }
 }
@@ -363,18 +422,31 @@ mod tests {
     fn job(label: &'static str, done: u32, total: u32, phase: JobPhase) -> JobStatus {
         let progress = Progress::default();
         (0..done).for_each(|_| progress.step());
-        JobStatus { label, progress, total, phase, install_progress: Progress::default(), install_total: 1 }
+        JobStatus {
+            label,
+            progress,
+            total,
+            phase,
+            install_progress: Progress::default(),
+            install_total: 1,
+        }
     }
 
     #[test]
     fn boot_fraction_weighs_jobs_alike_and_ends_only_when_all_are_installed() {
         assert_eq!(BootStatus::default().fraction(), 1.0, "nothing to load");
-        let s = BootStatus(vec![job("a", 5, 10, JobPhase::Running), job("b", 0, 3, JobPhase::Done)]);
+        let s = BootStatus(vec![
+            job("a", 5, 10, JobPhase::Running),
+            job("b", 0, 3, JobPhase::Done),
+        ]);
         assert!((s.fraction() - 0.75).abs() < 1e-6);
         assert!(!s.is_done());
         assert_eq!(s.current().map(|j| j.label), Some("a"));
         let installing = BootStatus(vec![job("a", 10, 10, JobPhase::Installing)]);
-        assert!(installing.fraction() < 1.0 && !installing.is_done(), "every step run, not installed yet");
+        assert!(
+            installing.fraction() < 1.0 && !installing.is_done(),
+            "every step run, not installed yet"
+        );
         assert!(BootStatus(vec![job("a", 10, 10, JobPhase::Done)]).is_done());
     }
 
@@ -382,24 +454,65 @@ mod tests {
     fn a_boot_goes_to_the_menu_or_loads_its_game_a_game_is_built_once_shown() {
         let boot = |then| LoadTarget::Boot { then };
         assert_eq!(next(boot(None), false, true), Next::Wait);
-        assert_eq!(next(boot(None), true, false), Next::Wait, "models still loading");
+        assert_eq!(
+            next(boot(None), true, false),
+            Next::Wait,
+            "models still loading"
+        );
         assert_eq!(next(boot(None), true, true), Next::Finish(AppState::Menu));
-        assert_eq!(next(boot(Some(Start::SandboxUnits)), true, true), Next::Load(Start::SandboxUnits));
-        let game = |step| LoadTarget::Game { start: Start::NewGame, step };
-        assert_eq!(next(game(GameStep::Show { frames: 1 }), true, true), Next::Wait, "the screen drawn first");
-        assert_eq!(next(game(GameStep::Show { frames: 0 }), true, true), Next::Begin(Start::NewGame), "shown: now build the map");
-        assert_eq!(next(game(GameStep::Building), true, true), Next::Wait, "building on a worker thread, not installed yet");
-        assert_eq!(next(game(GameStep::Built), true, false), Next::Wait, "models still loading");
-        assert_eq!(next(game(GameStep::Built), true, true), Next::Finish(AppState::Playing));
+        assert_eq!(
+            next(boot(Some(Start::SandboxUnits)), true, true),
+            Next::Load(Start::SandboxUnits)
+        );
+        let game = |step| LoadTarget::Game {
+            start: Start::NewGame,
+            step,
+        };
+        assert_eq!(
+            next(game(GameStep::Show { frames: 1 }), true, true),
+            Next::Wait,
+            "the screen drawn first"
+        );
+        assert_eq!(
+            next(game(GameStep::Show { frames: 0 }), true, true),
+            Next::Begin(Start::NewGame),
+            "shown: now build the map"
+        );
+        assert_eq!(
+            next(game(GameStep::Building), true, true),
+            Next::Wait,
+            "building on a worker thread, not installed yet"
+        );
+        assert_eq!(
+            next(game(GameStep::Built), true, false),
+            Next::Wait,
+            "models still loading"
+        );
+        assert_eq!(
+            next(game(GameStep::Built), true, true),
+            Next::Finish(AppState::Playing)
+        );
     }
 
     #[test]
     fn the_screen_says_boot_then_models_then_map() {
         let busy = BootStatus(vec![job("a", 1, 2, JobPhase::Running)]);
         let done = BootStatus(vec![job("a", 2, 2, JobPhase::Done)]);
-        assert_eq!(stage(LoadTarget::Boot { then: None }, &busy, (0, 2)), Stage::Boot);
-        assert_eq!(stage(LoadTarget::Boot { then: None }, &done, (1, 2)), Stage::Assets { loaded: 1, total: 2 });
-        assert_eq!(stage(LoadTarget::game(Start::NewGame), &done, (2, 2)), Stage::Map);
+        assert_eq!(
+            stage(LoadTarget::Boot { then: None }, &busy, (0, 2)),
+            Stage::Boot
+        );
+        assert_eq!(
+            stage(LoadTarget::Boot { then: None }, &done, (1, 2)),
+            Stage::Assets {
+                loaded: 1,
+                total: 2
+            }
+        );
+        assert_eq!(
+            stage(LoadTarget::game(Start::NewGame), &done, (2, 2)),
+            Stage::Map
+        );
     }
 
     /// Adds 1 to 3 numbers off-thread, installs their sum.
@@ -419,10 +532,13 @@ mod tests {
             input.len() as u32
         }
         fn run(input: Vec<u32>, progress: Progress) -> u32 {
-            input.iter().map(|n| {
-                progress.step();
-                n + 1
-            }).sum()
+            input
+                .iter()
+                .map(|n| {
+                    progress.step();
+                    n + 1
+                })
+                .sum()
         }
         fn install_step(output: u32, world: &mut World) -> InstallProgress<u32> {
             world.insert_resource(Total(output));
@@ -433,15 +549,24 @@ mod tests {
     #[test]
     fn a_job_runs_off_thread_is_installed_and_the_boot_ends_in_the_menu() {
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin, AssetPlugin::default()))
-            .init_state::<AppState>()
-            .insert_resource(LoadTarget::Boot { then: None })
-            .init_resource::<BootStatus>()
-            .init_resource::<TrackedAssets>()
-            .add_message::<Loaded>()
-            .add_message::<BeginGame>()
-            .add_plugins(BootJobPlugin::<Sum>::default())
-            .add_systems(Update, advance.in_set(LoadingSystems).run_if(in_state(AppState::Loading)));
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::state::app::StatesPlugin,
+            AssetPlugin::default(),
+        ))
+        .init_state::<AppState>()
+        .insert_resource(LoadTarget::Boot { then: None })
+        .init_resource::<BootStatus>()
+        .init_resource::<TrackedAssets>()
+        .add_message::<Loaded>()
+        .add_message::<BeginGame>()
+        .add_plugins(BootJobPlugin::<Sum>::default())
+        .add_systems(
+            Update,
+            advance
+                .in_set(LoadingSystems)
+                .run_if(in_state(AppState::Loading)),
+        );
         for _ in 0..200 {
             app.update();
             if *app.world().resource::<State<AppState>>().get() == AppState::Menu {
@@ -450,9 +575,19 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         assert_eq!(app.world().get_resource::<Total>(), Some(&Total(9)));
-        assert_eq!(*app.world().resource::<State<AppState>>().get(), AppState::Menu);
+        assert_eq!(
+            *app.world().resource::<State<AppState>>().get(),
+            AppState::Menu
+        );
         let status = app.world().resource::<BootStatus>();
-        assert_eq!((status.0.len(), status.0[0].progress.done(), status.is_done()), (1, 3, true));
+        assert_eq!(
+            (
+                status.0.len(),
+                status.0[0].progress.done(),
+                status.is_done()
+            ),
+            (1, 3, true)
+        );
     }
 
     /// Installs a `Vec<u32>` one number per frame, appending each to `Installed` - so a test can watch an
@@ -482,40 +617,76 @@ mod tests {
         fn install_step(mut output: Vec<u32>, world: &mut World) -> InstallProgress<Vec<u32>> {
             let n = output.remove(0);
             world.resource_mut::<Installed>().0.push(n);
-            if output.is_empty() { InstallProgress::Done } else { InstallProgress::More(output) }
+            if output.is_empty() {
+                InstallProgress::Done
+            } else {
+                InstallProgress::More(output)
+            }
         }
     }
 
     #[test]
     fn a_chunked_install_lands_one_piece_per_frame_and_the_bar_climbs_through_it() {
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin, AssetPlugin::default()))
-            .init_state::<AppState>()
-            .insert_resource(LoadTarget::Boot { then: None })
-            .init_resource::<BootStatus>()
-            .init_resource::<TrackedAssets>()
-            .init_resource::<Installed>()
-            .add_message::<Loaded>()
-            .add_message::<BeginGame>()
-            .add_plugins(BootJobPlugin::<Chunks>::default());
+        app.add_plugins((
+            MinimalPlugins,
+            bevy::state::app::StatesPlugin,
+            AssetPlugin::default(),
+        ))
+        .init_state::<AppState>()
+        .insert_resource(LoadTarget::Boot { then: None })
+        .init_resource::<BootStatus>()
+        .init_resource::<TrackedAssets>()
+        .init_resource::<Installed>()
+        .add_message::<Loaded>()
+        .add_message::<BeginGame>()
+        .add_plugins(BootJobPlugin::<Chunks>::default());
         // Let the off-thread `run` finish, then one chunk should land per update from here on.
         for _ in 0..50 {
             app.update();
-            if matches!(*app.world().resource::<JobSlot<Chunks>>(), JobSlot::Installing(_)) {
+            if matches!(
+                *app.world().resource::<JobSlot<Chunks>>(),
+                JobSlot::Installing(_)
+            ) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        assert!(matches!(*app.world().resource::<JobSlot<Chunks>>(), JobSlot::Installing(_)), "run finished, installing now");
-        assert_eq!(app.world().resource::<Installed>().0, Vec::<u32>::new(), "not chunked in yet");
+        assert!(
+            matches!(
+                *app.world().resource::<JobSlot<Chunks>>(),
+                JobSlot::Installing(_)
+            ),
+            "run finished, installing now"
+        );
+        assert_eq!(
+            app.world().resource::<Installed>().0,
+            Vec::<u32>::new(),
+            "not chunked in yet"
+        );
         app.update();
-        assert_eq!(app.world().resource::<Installed>().0, vec![10], "one piece this frame");
+        assert_eq!(
+            app.world().resource::<Installed>().0,
+            vec![10],
+            "one piece this frame"
+        );
         let mid = app.world().resource::<BootStatus>().fraction();
-        assert!(mid > 0.9 && mid < 1.0, "installing: past the run cap, not done yet: {mid}");
+        assert!(
+            mid > 0.9 && mid < 1.0,
+            "installing: past the run cap, not done yet: {mid}"
+        );
         app.update();
-        assert_eq!(app.world().resource::<Installed>().0, vec![10, 20], "one more");
+        assert_eq!(
+            app.world().resource::<Installed>().0,
+            vec![10, 20],
+            "one more"
+        );
         app.update();
-        assert_eq!(app.world().resource::<Installed>().0, vec![10, 20, 30], "the last piece");
+        assert_eq!(
+            app.world().resource::<Installed>().0,
+            vec![10, 20, 30],
+            "the last piece"
+        );
         assert!(app.world().resource::<BootStatus>().is_done());
     }
 }

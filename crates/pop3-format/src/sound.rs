@@ -8,21 +8,39 @@ use std::path::Path;
 const HEADER_SIZE: usize = 40;
 
 fn u32_at(data: &[u8], at: usize) -> Result<u32, LevelError> {
-    data.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().expect("4 bytes"))).ok_or(LevelError::BadSize { expected: at + 4, got: data.len() })
+    data.get(at..at + 4)
+        .map(|b| u32::from_le_bytes(b.try_into().expect("4 bytes")))
+        .ok_or(LevelError::BadSize {
+            expected: at + 4,
+            got: data.len(),
+        })
 }
 
 fn u16_at(data: &[u8], at: usize) -> Result<u16, LevelError> {
-    data.get(at..at + 2).map(|b| u16::from_le_bytes(b.try_into().expect("2 bytes"))).ok_or(LevelError::BadSize { expected: at + 2, got: data.len() })
+    data.get(at..at + 2)
+        .map(|b| u16::from_le_bytes(b.try_into().expect("2 bytes")))
+        .ok_or(LevelError::BadSize {
+            expected: at + 2,
+            got: data.len(),
+        })
 }
 
 fn u8_at(data: &[u8], at: usize) -> Result<u8, LevelError> {
-    data.get(at).copied().ok_or(LevelError::BadSize { expected: at + 1, got: data.len() })
+    data.get(at).copied().ok_or(LevelError::BadSize {
+        expected: at + 1,
+        got: data.len(),
+    })
 }
 
 /// NUL-padded ASCII name, trimmed (sound.md "Entry header": 16 bytes for SFX, 8 for music).
 fn name_at(data: &[u8], at: usize, len: usize) -> Result<String, LevelError> {
-    let bytes = data.get(at..at + len).ok_or(LevelError::BadSize { expected: at + len, got: data.len() })?;
-    Ok(String::from_utf8_lossy(bytes).trim_end_matches('\0').to_string())
+    let bytes = data.get(at..at + len).ok_or(LevelError::BadSize {
+        expected: at + len,
+        got: data.len(),
+    })?;
+    Ok(String::from_utf8_lossy(bytes)
+        .trim_end_matches('\0')
+        .to_string())
 }
 
 /// One SFX/voice/drum entry: a 40-byte header (sound.md "Entry header") followed by `data_size` bytes of
@@ -68,7 +86,10 @@ impl Entry {
     /// `is_stereo()` to de-interleave with, and most consumers (a WAV header, a Bevy `AudioSource`) want
     /// the interleaved form back anyway.
     pub fn pcm(&self, bank_data: &[u8]) -> Vec<i16> {
-        bank_data[self.data.clone()].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect()
+        bank_data[self.data.clone()]
+            .chunks_exact(2)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]))
+            .collect()
     }
 
     /// The entry as a WAV file (sound.md "Sample data"): its PCM as is, at its rate and channel count.
@@ -98,7 +119,9 @@ impl Entry {
 fn parse_entry(data: &[u8], offset: usize) -> Result<Entry, LevelError> {
     let header_size = u32_at(data, offset)? as usize;
     if header_size != HEADER_SIZE {
-        return Err(LevelError::BadFormat(format!("sound entry at {offset}: header size {header_size}, expected {HEADER_SIZE}")));
+        return Err(LevelError::BadFormat(format!(
+            "sound entry at {offset}: header size {header_size}, expected {HEADER_SIZE}"
+        )));
     }
     let data_size = u32_at(data, offset + 4)? as usize;
     let name = name_at(data, offset + 8, 16)?;
@@ -108,12 +131,29 @@ fn parse_entry(data: &[u8], offset: usize) -> Result<Entry, LevelError> {
     let loop_start = u32_at(data, offset + 32)?;
     let loop_end = u32_at(data, offset + 36)?;
     let start = offset + HEADER_SIZE;
-    let end = start.checked_add(data_size).ok_or(LevelError::BadSize { expected: data_size, got: data.len() })?;
+    let end = start.checked_add(data_size).ok_or(LevelError::BadSize {
+        expected: data_size,
+        got: data.len(),
+    })?;
     if end > data.len() {
-        return Err(LevelError::BadSize { expected: end, got: data.len() });
+        return Err(LevelError::BadSize {
+            expected: end,
+            got: data.len(),
+        });
     }
-    let loop_range = if loop_start == 0 && loop_end == 0 { None } else { Some((loop_start, loop_end)) };
-    Ok(Entry { name, sample_rate, bits, flags, data: start..end, loop_range })
+    let loop_range = if loop_start == 0 && loop_end == 0 {
+        None
+    } else {
+        Some((loop_start, loop_end))
+    };
+    Ok(Entry {
+        name,
+        sample_rate,
+        bits,
+        flags,
+        data: start..end,
+        loop_range,
+    })
 }
 
 /// `n x u32` offset table, then each entry at its own table-given offset (sound.md "Container") - not
@@ -166,7 +206,9 @@ impl MusicEntry {
 fn parse_music_entry(data: &[u8], offset: usize) -> Result<MusicEntry, LevelError> {
     let header_size = u32_at(data, offset)? as usize;
     if header_size != HEADER_SIZE {
-        return Err(LevelError::BadFormat(format!("music entry at {offset}: header size {header_size}, expected {HEADER_SIZE}")));
+        return Err(LevelError::BadFormat(format!(
+            "music entry at {offset}: header size {header_size}, expected {HEADER_SIZE}"
+        )));
     }
     let data_size = u32_at(data, offset + 4)? as usize;
     let name = name_at(data, offset + 8, 8)?;
@@ -174,11 +216,23 @@ fn parse_music_entry(data: &[u8], offset: usize) -> Result<MusicEntry, LevelErro
     let flags = u8_at(data, offset + 27)?;
     let decoded_size = u32_at(data, offset + 32)?;
     let start = offset + HEADER_SIZE;
-    let end = start.checked_add(data_size).ok_or(LevelError::BadSize { expected: data_size, got: data.len() })?;
+    let end = start.checked_add(data_size).ok_or(LevelError::BadSize {
+        expected: data_size,
+        got: data.len(),
+    })?;
     if end > data.len() {
-        return Err(LevelError::BadSize { expected: end, got: data.len() });
+        return Err(LevelError::BadSize {
+            expected: end,
+            got: data.len(),
+        });
     }
-    Ok(MusicEntry { name, sample_rate, flags, decoded_size, data: start..end })
+    Ok(MusicEntry {
+        name,
+        sample_rate,
+        flags,
+        decoded_size,
+        data: start..end,
+    })
 }
 
 /// `PopDrones22.SDT`'s own container: same offset table as `SoundBank`, `MusicEntry` headers.
@@ -208,7 +262,16 @@ impl MusicBank {
 mod tests {
     use super::*;
 
-    fn header(name: &[u8], name_len: usize, data_size: u32, sample_rate: u16, bits: u8, flags: u8, field32: u32, field36: u32) -> Vec<u8> {
+    fn header(
+        name: &[u8],
+        name_len: usize,
+        data_size: u32,
+        sample_rate: u16,
+        bits: u8,
+        flags: u8,
+        field32: u32,
+        field36: u32,
+    ) -> Vec<u8> {
         let mut h = vec![0u8; HEADER_SIZE];
         h[0..4].copy_from_slice(&(HEADER_SIZE as u32).to_le_bytes());
         h[4..8].copy_from_slice(&data_size.to_le_bytes());
@@ -246,9 +309,36 @@ mod tests {
         let fire_pcm: Vec<u8> = (0..8i16).flat_map(i16::to_le_bytes).collect();
         let ambience_pcm: Vec<u8> = vec![0u8; 16]; // 4 stereo frames
         let entries = vec![
-            (header(b"fire", 16, fire_pcm.len() as u32, 22050, 16, 0x02, 24058, 70386), fire_pcm.clone()),
-            (header(b"amb_sea1", 16, ambience_pcm.len() as u32, 22050, 16, 0x03, 0, 0), ambience_pcm.clone()),
-            (header(b"placeholder", 16, 0, 11025, 16, 0x92, 0, 0), Vec::new()),
+            (
+                header(
+                    b"fire",
+                    16,
+                    fire_pcm.len() as u32,
+                    22050,
+                    16,
+                    0x02,
+                    24058,
+                    70386,
+                ),
+                fire_pcm.clone(),
+            ),
+            (
+                header(
+                    b"amb_sea1",
+                    16,
+                    ambience_pcm.len() as u32,
+                    22050,
+                    16,
+                    0x03,
+                    0,
+                    0,
+                ),
+                ambience_pcm.clone(),
+            ),
+            (
+                header(b"placeholder", 16, 0, 11025, 16, 0x92, 0, 0),
+                Vec::new(),
+            ),
         ];
         let bank_data = container(&entries);
         let bank = SoundBank::parse(&bank_data).unwrap();
@@ -257,7 +347,11 @@ mod tests {
         let fire = &bank.entries[0];
         assert_eq!(fire.name, "fire");
         assert!(!fire.is_stereo() && !fire.is_placeholder() && !fire.is_compressed());
-        assert_eq!(fire.loop_range, Some((24058, 70386)), "sound.md's own fire loop points, in bytes");
+        assert_eq!(
+            fire.loop_range,
+            Some((24058, 70386)),
+            "sound.md's own fire loop points, in bytes"
+        );
         assert_eq!(fire.pcm(&bank_data), (0..8i16).collect::<Vec<_>>());
 
         let amb = &bank.entries[1];
@@ -293,14 +387,28 @@ mod tests {
         assert_eq!(bank.entries.len(), 2);
         assert!(bank.entries[0].is_placeholder());
         assert!(!bank.entries[1].is_placeholder());
-        assert_eq!(bank.entries[0].data.len(), HEADER_SIZE + real_data.len(), "entry 0's declared data spans entry 1's own header+data");
-        assert_eq!(bank.entries[1].pcm(&bank_data).len(), real_data.len() / 2, "entry 1 still parses its own real data correctly");
+        assert_eq!(
+            bank.entries[0].data.len(),
+            HEADER_SIZE + real_data.len(),
+            "entry 0's declared data spans entry 1's own header+data"
+        );
+        assert_eq!(
+            bank.entries[1].pcm(&bank_data).len(),
+            real_data.len() / 2,
+            "entry 1 still parses its own real data correctly"
+        );
     }
 
     #[test]
     fn wav_wraps_the_pcm_with_its_rate_and_channels() {
         let pcm: Vec<u8> = (0..6i16).flat_map(i16::to_le_bytes).collect();
-        let bank_data = container(&[(header(b"amb", 16, pcm.len() as u32, 22050, 16, 0x03, 0, 0), pcm.clone()), (header(b"odd", 16, 3, 44100, 16, 0x02, 0, 0), vec![1, 2, 3])]);
+        let bank_data = container(&[
+            (
+                header(b"amb", 16, pcm.len() as u32, 22050, 16, 0x03, 0, 0),
+                pcm.clone(),
+            ),
+            (header(b"odd", 16, 3, 44100, 16, 0x02, 0, 0), vec![1, 2, 3]),
+        ]);
         let bank = SoundBank::parse(&bank_data).unwrap();
         let wav = bank.entries[0].wav(&bank_data);
         let u16_at = |at: usize| u16::from_le_bytes([wav[at], wav[at + 1]]);
@@ -308,7 +416,17 @@ mod tests {
         assert_eq!(&wav[0..4], b"RIFF");
         assert_eq!(u32_at(4) as usize, wav.len() - 8);
         assert_eq!(&wav[8..16], b"WAVEfmt ");
-        assert_eq!((u16_at(20), u16_at(22), u32_at(24), u32_at(28), u16_at(32), u16_at(34)), (1, 2, 22050, 22050 * 4, 4, 16));
+        assert_eq!(
+            (
+                u16_at(20),
+                u16_at(22),
+                u32_at(24),
+                u32_at(28),
+                u16_at(32),
+                u16_at(34)
+            ),
+            (1, 2, 22050, 22050 * 4, 4, 16)
+        );
         assert_eq!(&wav[36..40], b"data");
         assert_eq!(u32_at(40) as usize, pcm.len());
         assert_eq!(&wav[44..], pcm.as_slice());
@@ -320,14 +438,26 @@ mod tests {
 
     #[test]
     fn rejects_a_truncated_bank() {
-        assert!(SoundBank::parse(&[1, 0, 0, 0]).is_err(), "claims one entry but the offset table is missing");
+        assert!(
+            SoundBank::parse(&[1, 0, 0, 0]).is_err(),
+            "claims one entry but the offset table is missing"
+        );
         assert!(SoundBank::parse(&[]).is_err());
     }
 
     #[test]
     fn parses_a_music_entry_with_its_shorter_header() {
         let mpeg: Vec<u8> = vec![0xff, 0xf5, 0xb0, 0x54, 0, 0, 0, 0];
-        let h = header(b"idea11", 8, mpeg.len() as u32, 22050, 16, 0x25, 20321278, 0);
+        let h = header(
+            b"idea11",
+            8,
+            mpeg.len() as u32,
+            22050,
+            16,
+            0x25,
+            20321278,
+            0,
+        );
         let bank_data = container(&[(h, mpeg.clone())]);
         let bank = MusicBank::parse(&bank_data).unwrap();
         assert_eq!(bank.entries.len(), 1);

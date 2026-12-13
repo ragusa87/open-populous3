@@ -17,7 +17,8 @@ const WOOD_GROW: u16 = 2;
 /// Wood in one size: `TREE<N>_WOOD_VALUE` 400 over `MAX_SIZE` pieces, a load of `WOOD_BRAVE` 100.
 pub const WOOD_PER_SIZE: u16 = 100;
 /// To grow one size: 800 turns.
-pub const GROW_TICKS: Ticks = Ticks::new(WOOD_PER_SIZE as u32 / WOOD_GROW as u32 * GROW_EVERY.period());
+pub const GROW_TICKS: Ticks =
+    Ticks::new(WOOD_PER_SIZE as u32 / WOOD_GROW as u32 * GROW_EVERY.period());
 /// Tree types: 0-5 are the levels' scenery trees (models 1-6), 6-17 the other original tree objects
 /// (`pop3_format::catalog::tree_object`); the client maps a variant to a model.
 pub const VARIANTS: u8 = pop3_format::catalog::TREE_TYPES;
@@ -50,17 +51,34 @@ pub struct Tree {
 
 impl Tree {
     pub fn new((cx, cz): (i32, i32), variant: u8, size: u8) -> Self {
-        let centre = |c: i32| (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16;
+        let centre = |c: i32| {
+            (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16
+        };
         let (x, z) = (centre(cx), centre(cz));
-        Tree { x, z, variant: variant % VARIANTS, size: size.min(MAX_SIZE), angle: scattered_angle(x, z), growth: 0, burning: None, burn_stock: 0 }
+        Tree {
+            x,
+            z,
+            variant: variant % VARIANTS,
+            size: size.min(MAX_SIZE),
+            angle: scattered_angle(x, z),
+            growth: 0,
+            burning: None,
+            burn_stock: 0,
+        }
     }
 
     pub fn with_angle(self, angle: u16) -> Self {
-        Tree { angle: angle % pop3_format::level::FULL_TURN, ..self }
+        Tree {
+            angle: angle % pop3_format::level::FULL_TURN,
+            ..self
+        }
     }
 
     pub fn cell(&self) -> (i32, i32) {
-        ((self.x as u32 / WORLD_UNITS_PER_CELL) as i32, (self.z as u32 / WORLD_UNITS_PER_CELL) as i32)
+        (
+            (self.x as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (self.z as u32 / WORLD_UNITS_PER_CELL) as i32,
+        )
     }
 
     pub fn is_visible(&self) -> bool {
@@ -98,7 +116,8 @@ impl Tree {
 
     /// The tick its fire was lit, the map being at `now`; None when it does not burn.
     pub fn lit_at(&self, now: Tick) -> Option<Tick> {
-        self.burning.map(|c| Tick::from_wire(now.to_wire().wrapping_sub(c.done().get())))
+        self.burning
+            .map(|c| Tick::from_wire(now.to_wire().wrapping_sub(c.done().get())))
     }
 
     /// One turn: its fire burns on, burning it to nothing when out; else, if its cell has become open sea (a land
@@ -107,7 +126,11 @@ impl Tree {
     pub fn tick(&mut self, now: Tick, submerged: bool) {
         if let Some(fire) = self.burning.as_mut() {
             self.burn_stock = self.burn_stock.saturating_sub(BURN_DRAIN);
-            self.size = if self.burn_stock <= WOOD_PER_SIZE { 0 } else { (self.burn_stock / WOOD_PER_SIZE) as u8 };
+            self.size = if self.burn_stock <= WOOD_PER_SIZE {
+                0
+            } else {
+                (self.burn_stock / WOOD_PER_SIZE) as u8
+            };
             if fire.tick() {
                 (self.burning, self.size, self.growth, self.burn_stock) = (None, 0, 0, 0);
             }
@@ -156,16 +179,32 @@ pub fn scatter(terrain: &Heightmap, seed: u32, sites: &[(i32, i32)], groves: usi
         let d = (a - b).rem_euclid(size);
         d.min(size - d)
     };
-    let clear = |c: (i32, i32)| sites.iter().all(|s| torus(c.0, s.0).max(torus(c.1, s.1)) > SITE_CLEARANCE);
+    let clear = |c: (i32, i32)| {
+        sites
+            .iter()
+            .all(|s| torus(c.0, s.0).max(torus(c.1, s.1)) > SITE_CLEARANCE)
+    };
     let mut trees: Vec<Tree> = Vec::new();
     for _ in 0..groves {
-        let centre = ((rng.next_u32() % size as u32) as i32, (rng.next_u32() % size as u32) as i32);
+        let centre = (
+            (rng.next_u32() % size as u32) as i32,
+            (rng.next_u32() % size as u32) as i32,
+        );
         let count = 3 + rng.next_u32() % 6;
         for _ in 0..count {
-            let cell = (centre.0 + (rng.next_u32() % 7) as i32 - 3, centre.1 + (rng.next_u32() % 7) as i32 - 3);
+            let cell = (
+                centre.0 + (rng.next_u32() % 7) as i32 - 3,
+                centre.1 + (rng.next_u32() % 7) as i32 - 3,
+            );
             let cell = (cell.0.rem_euclid(size), cell.1.rem_euclid(size));
-            let (variant, tree_size) = ((rng.next_u32() % VARIANTS as u32) as u8, 1 + (rng.next_u32() % MAX_SIZE as u32) as u8);
-            if Mobility::Walk.passable(terrain, cell) && clear(cell) && trees.iter().all(|t| t.cell() != cell) {
+            let (variant, tree_size) = (
+                (rng.next_u32() % VARIANTS as u32) as u8,
+                1 + (rng.next_u32() % MAX_SIZE as u32) as u8,
+            );
+            if Mobility::Walk.passable(terrain, cell)
+                && clear(cell)
+                && trees.iter().all(|t| t.cell() != cell)
+            {
                 trees.push(Tree::new(cell, variant, tree_size));
             }
         }
@@ -196,7 +235,11 @@ mod tests {
     #[test]
     fn angle_from_the_level_or_scattered() {
         let t = Tree::new((5, 5), 0, 4);
-        assert_eq!(t.angle, Tree::new((5, 5), 1, 2).angle, "same cell, same turn");
+        assert_eq!(
+            t.angle,
+            Tree::new((5, 5), 1, 2).angle,
+            "same cell, same turn"
+        );
         assert_ne!(t.angle, Tree::new((6, 5), 0, 4).angle);
         assert!(t.angle < 2048);
         assert_eq!(t.with_angle(2048 + 512).angle, 512);
@@ -225,7 +268,10 @@ mod tests {
 
     #[test]
     fn cell_at_matches_the_cell_a_tree_there_would_report() {
-        let p = (3 * pop3_format::WORLD_UNITS_PER_CELL as u16 + 9, 70 * pop3_format::WORLD_UNITS_PER_CELL as u16);
+        let p = (
+            3 * pop3_format::WORLD_UNITS_PER_CELL as u16 + 9,
+            70 * pop3_format::WORLD_UNITS_PER_CELL as u16,
+        );
         assert_eq!(cell_at(p), (3, 70));
         assert_eq!(Tree::new(cell_at(p), 0, MAX_SIZE).cell(), (3, 70));
     }
@@ -247,11 +293,18 @@ mod tests {
     fn a_submerged_tree_drops_to_size_0_at_once_and_does_not_regrow_while_wet() {
         let mut t = Tree::new((5, 5), 0, MAX_SIZE);
         t.tick(Tick::from_wire(1), true);
-        assert_eq!((t.size, t.growth, t.cell()), (0, 0, (5, 5)), "dormant at once, same spot");
+        assert_eq!(
+            (t.size, t.growth, t.cell()),
+            (0, 0, (5, 5)),
+            "dormant at once, same spot"
+        );
         for n in 2..=800 {
             t.tick(Tick::from_wire(n), true);
         }
-        assert_eq!(t.size, 0, "would have grown back by now if it weren't still wet");
+        assert_eq!(
+            t.size, 0,
+            "would have grown back by now if it weren't still wet"
+        );
         run(&mut t, 801..=2600);
         assert!(t.size >= 1, "grows normally again once dry");
     }
@@ -280,10 +333,21 @@ mod tests {
         run(&mut t, 2..=49);
         assert_eq!(t.size, 1, "still shrinking");
         run(&mut t, 50..=50);
-        assert_eq!((t.size, t.burning.is_some()), (0, true), "gone well before its own fire ends");
-        assert_eq!(t.lit_at(Tick::from_wire(500)), Some(Tick::from_wire(500 - 50)));
+        assert_eq!(
+            (t.size, t.burning.is_some()),
+            (0, true),
+            "gone well before its own fire ends"
+        );
+        assert_eq!(
+            t.lit_at(Tick::from_wire(500)),
+            Some(Tick::from_wire(500 - 50))
+        );
         run(&mut t, 51..=BURN_TICKS.get() - 1);
-        assert_eq!((t.size, t.burning.is_some()), (0, true), "flame still out until the fixed length ends");
+        assert_eq!(
+            (t.size, t.burning.is_some()),
+            (0, true),
+            "flame still out until the fixed length ends"
+        );
         run(&mut t, BURN_TICKS.get()..=BURN_TICKS.get());
         assert_eq!((t.size, t.burning), (0, None), "burnt");
         assert!(!t.ignite(), "nothing left to burn");
@@ -294,7 +358,11 @@ mod tests {
     #[test]
     fn visual_size_shrinks_every_tick_while_a_whole_tree_s_size_jumps_at_once_then_holds() {
         let mut t = Tree::new((5, 5), 0, 3);
-        assert_eq!(t.visual_size(), 3.0, "matches size before it ever catches fire");
+        assert_eq!(
+            t.visual_size(),
+            3.0,
+            "matches size before it ever catches fire"
+        );
         assert!(t.ignite());
         let sizes: Vec<f32> = (1..=10u32)
             .map(|k| {
@@ -302,8 +370,14 @@ mod tests {
                 t.visual_size()
             })
             .collect();
-        assert!(sizes.windows(2).all(|w| w[1] < w[0]), "strictly shrinks every single tick: {sizes:?}");
-        assert_eq!(t.size, 2, "meanwhile the whole-piece size jumped once (tick 1) then holds for many turns - the bug this fixes, read directly for the draw scale instead");
+        assert!(
+            sizes.windows(2).all(|w| w[1] < w[0]),
+            "strictly shrinks every single tick: {sizes:?}"
+        );
+        assert_eq!(
+            t.size, 2,
+            "meanwhile the whole-piece size jumped once (tick 1) then holds for many turns - the bug this fixes, read directly for the draw scale instead"
+        );
     }
 
     #[test]

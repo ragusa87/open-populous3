@@ -33,7 +33,10 @@ pub struct Disc {
 impl Disc {
     /// The original's disc: centred in the part of the window right of the panel, radius 0.4 of its height.
     pub fn in_window(panel_width: f32, width: f32, height: f32) -> Self {
-        Disc { centre: Vec2::new((panel_width + width) / 2.0, height / 2.0), radius: RADIUS_OF_HEIGHT * height }
+        Disc {
+            centre: Vec2::new((panel_width + width) / 2.0, height / 2.0),
+            radius: RADIUS_OF_HEIGHT * height,
+        }
     }
 
     /// Screen point of a map offset `d` (cells, from `offset`), or `None` past the hemisphere's 40 cells.
@@ -65,7 +68,8 @@ impl Disc {
     /// The morph's flat end of a map offset: `px_per_cell` (`FLAT_IN`/`FLAT_OUT`) pixels a cell on the
     /// original's 480 lines, scaled to the window as the radius is, north-up.
     pub fn flat(&self, d: Vec2, px_per_cell: f32) -> Vec2 {
-        self.centre + Vec2::new(d.x, -d.y) * px_per_cell * self.radius / (RADIUS_OF_HEIGHT * ORIGINAL_LINES)
+        self.centre
+            + Vec2::new(d.x, -d.y) * px_per_cell * self.radius / (RADIUS_OF_HEIGHT * ORIGINAL_LINES)
     }
 
     /// A mark's size at screen point `p`: full within R/sqrt(2) of the centre, then shrinking linearly to half at
@@ -109,7 +113,10 @@ pub fn shade(n: Vec2) -> f32 {
 /// a grey specular is added, continuing the same ramp, `8 (shade - 44)` out of 255 [guess: its form is not
 /// traced, only that there is one].
 pub fn tint(shade: f32) -> (f32, f32) {
-    ((8.0 * shade).min(255.0) / 255.0, 8.0 * (shade - SPECULAR_FROM).max(0.0) / 255.0)
+    (
+        (8.0 * shade).min(255.0) / 255.0,
+        8.0 * (shade - SPECULAR_FROM).max(0.0) / 255.0,
+    )
 }
 
 /// The flat-to-sphere morph: `t` 0 is the sphere, 1 the flat end (the original's `t / 256`).
@@ -121,7 +128,10 @@ pub fn morph(sphere: Vec2, flat: Vec2, t: f32) -> Vec2 {
 mod tests {
     use super::*;
 
-    const DISC: Disc = Disc { centre: Vec2::new(740.0, 360.0), radius: 288.0 };
+    const DISC: Disc = Disc {
+        centre: Vec2::new(740.0, 360.0),
+        radius: 288.0,
+    };
 
     #[test]
     fn the_disc_sits_right_of_the_panel() {
@@ -156,7 +166,12 @@ mod tests {
 
     #[test]
     fn to_map_undoes_to_screen() {
-        for d in [Vec2::new(0.5, 0.0), Vec2::new(-12.0, 7.0), Vec2::new(25.0, -25.0), Vec2::new(0.0, -39.0)] {
+        for d in [
+            Vec2::new(0.5, 0.0),
+            Vec2::new(-12.0, 7.0),
+            Vec2::new(25.0, -25.0),
+            Vec2::new(0.0, -39.0),
+        ] {
             let back = DISC.to_map(DISC.to_screen(d).unwrap()).unwrap();
             assert!((back - d).length() < 1e-3, "{d} came back as {back}");
         }
@@ -165,22 +180,39 @@ mod tests {
 
     #[test]
     fn off_the_sphere_is_no_cell() {
-        assert_eq!(DISC.to_map(DISC.centre + Vec2::new(DISC.radius + 1.0, 0.0)), None);
-        let rim = DISC.to_map(DISC.centre + Vec2::new(0.0, -DISC.radius)).unwrap();
+        assert_eq!(
+            DISC.to_map(DISC.centre + Vec2::new(DISC.radius + 1.0, 0.0)),
+            None
+        );
+        let rim = DISC
+            .to_map(DISC.centre + Vec2::new(0.0, -DISC.radius))
+            .unwrap();
         assert!((rim - Vec2::new(0.0, 40.0)).length() < 1e-3);
     }
 
     #[test]
     fn offsets_wrap_the_short_way() {
-        assert_eq!(offset(Vec2::new(2.0, 10.0), Vec2::new(254.0, 10.0)), Vec2::new(4.0, 0.0));
-        assert_eq!(offset(Vec2::new(250.0, 3.0), Vec2::new(4.0, 253.0)), Vec2::new(-10.0, 6.0));
+        assert_eq!(
+            offset(Vec2::new(2.0, 10.0), Vec2::new(254.0, 10.0)),
+            Vec2::new(4.0, 0.0)
+        );
+        assert_eq!(
+            offset(Vec2::new(250.0, 3.0), Vec2::new(4.0, 253.0)),
+            Vec2::new(-10.0, 6.0)
+        );
     }
 
     #[test]
     fn marks_shrink_to_half_at_the_rim() {
         assert_eq!(DISC.mark_scale(DISC.centre), 1.0);
-        assert_eq!(DISC.mark_scale(DISC.centre + Vec2::new(DISC.radius * 0.7, 0.0)), 1.0);
-        assert_eq!(DISC.mark_scale(DISC.centre + Vec2::new(0.0, DISC.radius)), 0.5);
+        assert_eq!(
+            DISC.mark_scale(DISC.centre + Vec2::new(DISC.radius * 0.7, 0.0)),
+            1.0
+        );
+        assert_eq!(
+            DISC.mark_scale(DISC.centre + Vec2::new(0.0, DISC.radius)),
+            0.5
+        );
         let mid = DISC.mark_scale(DISC.centre + Vec2::new(DISC.radius * 0.85, 0.0));
         assert!(mid > 0.5 && mid < 1.0);
     }
@@ -189,21 +221,39 @@ mod tests {
     fn the_light_comes_from_the_upper_right_with_a_bright_rim() {
         assert!(light(Vec2::new(0.4, -0.4)) > light(Vec2::ZERO));
         assert!(light(Vec2::ZERO) > light(Vec2::new(-0.4, 0.4)));
-        assert!(light(Vec2::new(-0.99, 0.0)) > light(Vec2::new(-0.8, 0.0)), "the rim brightens");
-        for n in [Vec2::ZERO, Vec2::new(1.0, 1.0), Vec2::new(-0.7, 0.7), Vec2::new(0.6, -0.6)] {
+        assert!(
+            light(Vec2::new(-0.99, 0.0)) > light(Vec2::new(-0.8, 0.0)),
+            "the rim brightens"
+        );
+        for n in [
+            Vec2::ZERO,
+            Vec2::new(1.0, 1.0),
+            Vec2::new(-0.7, 0.7),
+            Vec2::new(0.6, -0.6),
+        ] {
             assert!((20.0..=63.0).contains(&shade(n)));
         }
     }
 
     #[test]
     fn the_centre_is_shade_52_and_32_is_neutral() {
-        assert!((shade(Vec2::ZERO) - 52.0).abs() < 0.5, "{}", shade(Vec2::ZERO));
+        assert!(
+            (shade(Vec2::ZERO) - 52.0).abs() < 0.5,
+            "{}",
+            shade(Vec2::ZERO)
+        );
         assert_eq!(tint(SHADE_NEUTRAL).1, 0.0);
         assert!((tint(SHADE_NEUTRAL).0 - 1.0).abs() < 0.01);
         assert!(tint(20.0).0 < 0.7, "darkened");
         assert_eq!(tint(52.0).0, 1.0);
-        assert!(tint(52.0).1 > 0.0 && tint(63.0).1 > tint(52.0).1, "the specular grows");
-        assert!(shade(Vec2::new(-0.6, 0.6)) < shade(Vec2::new(0.6, -0.6)), "lit from the upper right");
+        assert!(
+            tint(52.0).1 > 0.0 && tint(63.0).1 > tint(52.0).1,
+            "the specular grows"
+        );
+        assert!(
+            shade(Vec2::new(-0.6, 0.6)) < shade(Vec2::new(0.6, -0.6)),
+            "lit from the upper right"
+        );
     }
 
     #[test]
@@ -211,7 +261,11 @@ mod tests {
         let d = Vec2::new(10.0, 5.0);
         let sphere = DISC.to_screen(d).unwrap();
         let flat = DISC.flat(d, FLAT_IN);
-        assert_eq!(flat, DISC.centre + Vec2::new(210.0, -105.0) * 1.5, "21 px on 480 lines, 31.5 on 720");
+        assert_eq!(
+            flat,
+            DISC.centre + Vec2::new(210.0, -105.0) * 1.5,
+            "21 px on 480 lines, 31.5 on 720"
+        );
         assert_eq!(morph(sphere, flat, 0.0), sphere);
         assert_eq!(morph(sphere, flat, 1.0), flat);
         assert_eq!(morph(sphere, flat, 0.5), (sphere + flat) / 2.0);

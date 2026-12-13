@@ -12,7 +12,18 @@ use crate::spell_book::{SpellBook, SpellSlot};
 use crate::time::{Countdown, Every, Tick, Ticks};
 
 /// An amount of mana.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub struct Mana(pub u32);
 
 impl Mana {
@@ -70,7 +81,11 @@ pub const RESERVOIR_DELAY_MULTIPLAYER: Ticks = Ticks::new(50);
 
 /// The reservoir's wait in a game that is (or is not) a multiplayer one.
 pub fn reservoir_delay(multiplayer: bool) -> Ticks {
-    if multiplayer { RESERVOIR_DELAY_MULTIPLAYER } else { RESERVOIR_DELAY }
+    if multiplayer {
+        RESERVOIR_DELAY_MULTIPLAYER
+    } else {
+        RESERVOIR_DELAY
+    }
 }
 
 /// Delayed mana (rev/economy.md "Reservoir"): `held` waits `delay` (`reservoir_delay`) after the last gift, then
@@ -121,7 +136,14 @@ pub fn release_rate(left: Mana) -> Mana {
 
 impl Default for ManaPool {
     fn default() -> Self {
-        ManaPool { bank: START_MANA, incoming: Mana::ZERO, received: Mana::ZERO, used: Mana::ZERO, advisor_eta: Mana::ZERO, reservoir: Reservoir::default() }
+        ManaPool {
+            bank: START_MANA,
+            incoming: Mana::ZERO,
+            received: Mana::ZERO,
+            used: Mana::ZERO,
+            advisor_eta: Mana::ZERO,
+            reservoir: Reservoir::default(),
+        }
     }
 }
 
@@ -139,7 +161,14 @@ impl ManaPool {
     /// The turn's update ("Every turn, per tribe"): `income` (`GameMap::mana_income`, huts-and-training.md
     /// rule 7) on `update_every`'s turns (`balance::Income::update_every`), the reservoir's release, then
     /// `distribute`.
-    pub fn tick(&mut self, now: Tick, update_every: Every, income: Mana, book: &mut SpellBook, stores: &mut [&mut Production]) {
+    pub fn tick(
+        &mut self,
+        now: Tick,
+        update_every: Every,
+        income: Mana,
+        book: &mut SpellBook,
+        stores: &mut [&mut Production],
+    ) {
         if update_every.fires(now, 0) {
             self.received = income;
             self.used = Mana::ZERO;
@@ -186,7 +215,9 @@ impl ManaPool {
 /// rev/economy.md "The mana bar (HUD)"). Lacking it, this reads `SpellStats::advisor_seconds` as "the
 /// candidate should be full in about this long" and spreads its own cost over that many income periods.
 fn advisor_eta(book: &SpellBook, update_every: Every) -> Mana {
-    let Some(stats) = book.charging_candidate() else { return Mana::ZERO };
+    let Some(stats) = book.charging_candidate() else {
+        return Mana::ZERO;
+    };
     let periods = (Ticks::secs(stats.advisor_seconds).get() / update_every.period()).max(1);
     Mana(stats.cost / periods)
 }
@@ -212,28 +243,59 @@ mod tests {
     #[test]
     fn spells_charge_first_and_the_rest_is_banked() {
         let mut b = book(&[SpellKind::Blast]);
-        let mut pool = ManaPool { bank: Mana::ZERO, ..ManaPool::default() };
+        let mut pool = ManaPool {
+            bank: Mana::ZERO,
+            ..ManaPool::default()
+        };
         pool.add(Mana(1000));
         pool.distribute(&mut b, &mut []);
-        assert_eq!(b.slot(SpellKind::Blast).unwrap().charges, 4, "4 charges of 40");
-        assert_eq!((pool.used, pool.bank, pool.incoming), (Mana(160), Mana(840), Mana::ZERO));
+        assert_eq!(
+            b.slot(SpellKind::Blast).unwrap().charges,
+            4,
+            "4 charges of 40"
+        );
+        assert_eq!(
+            (pool.used, pool.bank, pool.incoming),
+            (Mana(160), Mana(840), Mana::ZERO)
+        );
     }
 
     #[test]
     fn training_units_take_their_share_before_the_spells() {
         let mut b = book(&[SpellKind::Swarm]);
-        let mut pool = ManaPool { bank: Mana::ZERO, ..ManaPool::default() };
-        let mut warrior = Production { stored: 0, cost: 3500, short: false };
+        let mut pool = ManaPool {
+            bank: Mana::ZERO,
+            ..ManaPool::default()
+        };
+        let mut warrior = Production {
+            stored: 0,
+            cost: 3500,
+            short: false,
+        };
         pool.add(Mana(560));
         pool.distribute(&mut b, &mut [&mut warrior]);
-        assert_eq!(warrior.stored, 109, "a 32nd of its cost, out of half of 560");
-        assert_eq!((pool.used, pool.bank), (Mana(451), Mana::ZERO), "the rest charges the spell, still not full");
+        assert_eq!(
+            warrior.stored, 109,
+            "a 32nd of its cost, out of half of 560"
+        );
+        assert_eq!(
+            (pool.used, pool.bank),
+            (Mana(451), Mana::ZERO),
+            "the rest charges the spell, still not full"
+        );
     }
 
     #[test]
     fn with_every_spell_full_the_store_takes_a_second_share() {
-        let mut pool = ManaPool { bank: Mana::ZERO, ..ManaPool::default() };
-        let mut warrior = Production { stored: 0, cost: 3500, short: false };
+        let mut pool = ManaPool {
+            bank: Mana::ZERO,
+            ..ManaPool::default()
+        };
+        let mut warrior = Production {
+            stored: 0,
+            cost: 3500,
+            short: false,
+        };
         pool.add(Mana(560));
         pool.distribute(&mut SpellBook::new(), &mut [&mut warrior]);
         assert_eq!((warrior.stored, pool.bank), (218, Mana(342)));
@@ -241,15 +303,25 @@ mod tests {
 
     #[test]
     fn a_store_making_nothing_goes_back_to_the_bank() {
-        let mut pool = ManaPool { bank: Mana::ZERO, ..ManaPool::default() };
-        let mut done = Production { stored: 150, cost: 0, short: false };
+        let mut pool = ManaPool {
+            bank: Mana::ZERO,
+            ..ManaPool::default()
+        };
+        let mut done = Production {
+            stored: 150,
+            cost: 0,
+            short: false,
+        };
         pool.distribute(&mut SpellBook::new(), &mut [&mut done]);
         assert_eq!((done.stored, pool.bank), (50, Mana(100)));
     }
 
     #[test]
     fn the_bank_is_capped() {
-        let mut pool = ManaPool { bank: Mana(999_990), ..ManaPool::default() };
+        let mut pool = ManaPool {
+            bank: Mana(999_990),
+            ..ManaPool::default()
+        };
         pool.add(Mana(100));
         pool.distribute(&mut SpellBook::new(), &mut []);
         assert_eq!(pool.bank, MAX_MANA);
@@ -261,29 +333,58 @@ mod tests {
         let mut pool = ManaPool::default();
         pool.add(Mana(40));
         assert_eq!(b.slot(SpellKind::Blast).unwrap().charges, 0);
-        pool.tick(Tick::ZERO.next(), UPDATE_EVERY, TEST_INCOME, &mut b, &mut []);
-        assert_eq!(b.slot(SpellKind::Blast).unwrap().charges, 1, "tick 1 is not an income turn: just the added 40");
+        pool.tick(
+            Tick::ZERO.next(),
+            UPDATE_EVERY,
+            TEST_INCOME,
+            &mut b,
+            &mut [],
+        );
+        assert_eq!(
+            b.slot(SpellKind::Blast).unwrap().charges,
+            1,
+            "tick 1 is not an income turn: just the added 40"
+        );
     }
 
     #[test]
     fn income_comes_every_16_turns() {
         let mut b = SpellBook::new();
-        let mut pool = ManaPool { bank: Mana::ZERO, ..ManaPool::default() };
+        let mut pool = ManaPool {
+            bank: Mana::ZERO,
+            ..ManaPool::default()
+        };
         let mut now = Tick::ZERO;
         for _ in 0..32 {
             now = now.next();
             pool.tick(now, UPDATE_EVERY, TEST_INCOME, &mut b, &mut []);
         }
-        assert_eq!((pool.bank, pool.received), (Mana(2 * TEST_INCOME.0), TEST_INCOME));
+        assert_eq!(
+            (pool.bank, pool.received),
+            (Mana(2 * TEST_INCOME.0), TEST_INCOME)
+        );
     }
 
     #[test]
     fn used_counts_since_the_last_income() {
         let mut b = book(&[SpellKind::Swarm]);
-        let mut pool = ManaPool { bank: Mana::ZERO, ..ManaPool::default() };
+        let mut pool = ManaPool {
+            bank: Mana::ZERO,
+            ..ManaPool::default()
+        };
         pool.tick(Tick::ZERO, UPDATE_EVERY, TEST_INCOME, &mut b, &mut []);
-        assert_eq!((pool.used, pool.bank), (Mana(480), Mana(80)), "4 swarm charges of 120");
-        pool.tick(Tick::ZERO.next(), UPDATE_EVERY, TEST_INCOME, &mut b, &mut []);
+        assert_eq!(
+            (pool.used, pool.bank),
+            (Mana(480), Mana(80)),
+            "4 swarm charges of 120"
+        );
+        pool.tick(
+            Tick::ZERO.next(),
+            UPDATE_EVERY,
+            TEST_INCOME,
+            &mut b,
+            &mut [],
+        );
         assert_eq!(pool.used, Mana(480), "kept between incomes");
     }
 
@@ -294,16 +395,33 @@ mod tests {
 
     #[test]
     fn advisor_fraction_reflects_how_income_kept_pace() {
-        let short = ManaPool { advisor_eta: Mana(100), received: Mana(50), ..ManaPool::default() };
-        assert!((short.advisor_fraction() - 50.0 / 178.0).abs() < 0.001, "scale = 100 * 456 / 256 = 178");
-        let caught_up = ManaPool { advisor_eta: Mana(100), received: Mana(1000), ..ManaPool::default() };
+        let short = ManaPool {
+            advisor_eta: Mana(100),
+            received: Mana(50),
+            ..ManaPool::default()
+        };
+        assert!(
+            (short.advisor_fraction() - 50.0 / 178.0).abs() < 0.001,
+            "scale = 100 * 456 / 256 = 178"
+        );
+        let caught_up = ManaPool {
+            advisor_eta: Mana(100),
+            received: Mana(1000),
+            ..ManaPool::default()
+        };
         assert_eq!(caught_up.advisor_fraction(), 1.0, "never past a full bar");
     }
 
     #[test]
     fn advisor_eta_is_zero_with_no_charging_spell() {
         let mut pool = ManaPool::default();
-        pool.tick(Tick::ZERO, UPDATE_EVERY, TEST_INCOME, &mut SpellBook::new(), &mut []);
+        pool.tick(
+            Tick::ZERO,
+            UPDATE_EVERY,
+            TEST_INCOME,
+            &mut SpellBook::new(),
+            &mut [],
+        );
         assert_eq!(pool.advisor_eta, Mana::ZERO);
     }
 
@@ -312,7 +430,11 @@ mod tests {
         let mut b = book(&[SpellKind::Blast]);
         let mut pool = ManaPool::default();
         pool.tick(Tick::ZERO, UPDATE_EVERY, TEST_INCOME, &mut b, &mut []);
-        assert_eq!(pool.advisor_eta, Mana(1), "blast: cost 40 over 30s / 16 turns = 22 periods");
+        assert_eq!(
+            pool.advisor_eta,
+            Mana(1),
+            "blast: cost 40 over 30s / 16 turns = 22 periods"
+        );
     }
 
     #[test]
@@ -332,7 +454,11 @@ mod tests {
             assert_eq!(r.release(), Mana::ZERO);
         }
         assert_eq!(r.release(), Mana(100), "the 1000th turn: 2400 / 24");
-        assert_eq!(r.release(), Mana(100), "the rate stays while the amount shrinks");
+        assert_eq!(
+            r.release(),
+            Mana(100),
+            "the rate stays while the amount shrinks"
+        );
         let rest: u32 = (0..30).map(|_| r.release().0).sum();
         assert_eq!((rest, r.held), (2200, Mana::ZERO));
     }
@@ -354,18 +480,35 @@ mod tests {
             r.release();
         }
         r.give(Mana(100), RESERVOIR_DELAY);
-        assert_eq!((r.release(), r.held), (Mana::ZERO, Mana(2400)), "held again, 100 of the first already out");
+        assert_eq!(
+            (r.release(), r.held),
+            (Mana::ZERO, Mana(2400)),
+            "held again, 100 of the first already out"
+        );
     }
 
     #[test]
     fn released_mana_is_distributed_like_any_other() {
-        let mut pool = ManaPool { bank: Mana::ZERO, ..ManaPool::default() };
+        let mut pool = ManaPool {
+            bank: Mana::ZERO,
+            ..ManaPool::default()
+        };
         pool.give_delayed(Mana(240), RESERVOIR_DELAY);
         let mut now = Tick::ZERO;
         for _ in 0..RESERVOIR_DELAY.get() {
             now = now.next();
-            pool.tick(now, UPDATE_EVERY, Mana::ZERO, &mut SpellBook::new(), &mut []);
+            pool.tick(
+                now,
+                UPDATE_EVERY,
+                Mana::ZERO,
+                &mut SpellBook::new(),
+                &mut [],
+            );
         }
-        assert_eq!(pool.bank, Mana(10), "240 / 24 banked on the last turn of the wait");
+        assert_eq!(
+            pool.bank,
+            Mana(10),
+            "240 / 24 banked on the last turn of the wait"
+        );
     }
 }

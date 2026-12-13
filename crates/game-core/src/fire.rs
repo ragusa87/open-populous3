@@ -9,8 +9,8 @@ use crate::event::WorldEvent;
 use crate::map::GameMap;
 use crate::terrain::DirtyRect;
 use crate::time::{Countdown, Tick, Ticks};
-use crate::unit::{Order, UnitId};
 use crate::tribes::Owner;
+use crate::unit::{Order, UnitId};
 
 /// 127 turns (10.6 s), the original's burning building (rev/fire.md "Burning building").
 pub const BURN_TICKS: Ticks = Ticks::new(127);
@@ -26,7 +26,9 @@ pub enum FireTurn {
     Nothing,
     ThrowOut,
     /// One piece of wood lost; `destroyed` when it was its last.
-    Hit { destroyed: bool },
+    Hit {
+        destroyed: bool,
+    },
 }
 
 impl Building {
@@ -45,12 +47,15 @@ impl Building {
 
     /// The tick its fire was lit, the map being at `now`; None when it does not burn.
     pub fn lit_at(&self, now: Tick) -> Option<Tick> {
-        self.burning.map(|c| Tick::from_wire(now.to_wire().wrapping_sub(c.done().get())))
+        self.burning
+            .map(|c| Tick::from_wire(now.to_wire().wrapping_sub(c.done().get())))
     }
 
     /// One turn of its fire, out when it has burnt `BURN_TICKS`.
     pub fn burn(&mut self) -> FireTurn {
-        let Some(fire) = self.burning.as_mut() else { return FireTurn::Nothing };
+        let Some(fire) = self.burning.as_mut() else {
+            return FireTurn::Nothing;
+        };
         let out = fire.tick();
         let done = fire.done();
         if out {
@@ -58,7 +63,9 @@ impl Building {
         }
         match done {
             THROW_OUT_AT => FireTurn::ThrowOut,
-            HIT_AT => FireTurn::Hit { destroyed: self.lose_a_piece() },
+            HIT_AT => FireTurn::Hit {
+                destroyed: self.lose_a_piece(),
+            },
             _ => FireTurn::Nothing,
         }
     }
@@ -84,11 +91,20 @@ impl GameMap {
 
     /// Throws everyone inside `building` out by its door; their panics, to apply next.
     pub(crate) fn throw_out(&mut self, building: BuildingId) -> Vec<WorldEvent> {
-        let Some(i) = self.building_index(building) else { return Vec::new() };
-        let out: Vec<UnitId> = self.units.iter().filter(|u| u.is_alive() && u.inside.is_some_and(|i| i.building == building)).map(|u| u.id).collect();
+        let Some(i) = self.building_index(building) else {
+            return Vec::new();
+        };
+        let out: Vec<UnitId> = self
+            .units
+            .iter()
+            .filter(|u| u.is_alive() && u.inside.is_some_and(|i| i.building == building))
+            .map(|u| u.id)
+            .collect();
         let door = self.buildings[i].door();
         self.empty_building(building, door);
-        out.into_iter().map(|unit| WorldEvent::Panic { unit }).collect()
+        out.into_iter()
+            .map(|unit| WorldEvent::Panic { unit })
+            .collect()
     }
 
     /// Removes the building at `i`: its braves stop working on it.
@@ -103,15 +119,25 @@ impl GameMap {
     /// Each burning building's fire burns on: its people thrown out and panicking, its wood lost with damage smoke,
     /// a building with none left removed (anyone still inside put out first).
     pub(crate) fn tend_fires(&mut self) -> Vec<DirtyRect> {
-        let turns: Vec<(BuildingId, FireTurn)> = self.buildings.iter_mut().map(|b| (b.id, b.burn())).filter(|t| t.1 != FireTurn::Nothing).collect();
+        let turns: Vec<(BuildingId, FireTurn)> = self
+            .buildings
+            .iter_mut()
+            .map(|b| (b.id, b.burn()))
+            .filter(|t| t.1 != FireTurn::Nothing)
+            .collect();
         let (mut events, mut dirty) = (Vec::new(), Vec::new());
         for (id, turn) in turns {
             match turn {
                 FireTurn::ThrowOut => events.extend(self.throw_out(id)),
                 FireTurn::Hit { destroyed } => {
-                    let Some(i) = self.building_index(id) else { continue };
+                    let Some(i) = self.building_index(id) else {
+                        continue;
+                    };
                     let b = &self.buildings[i];
-                    events.push(WorldEvent::SpawnEffect(crate::smoke::damage(b.owner, b.centre())));
+                    events.push(WorldEvent::SpawnEffect(crate::smoke::damage(
+                        b.owner,
+                        b.centre(),
+                    )));
                     if destroyed {
                         if let Some(tribe) = b.ignited_by {
                             events.push(WorldEvent::BuildingBurnedDown { tribe });
@@ -131,13 +157,16 @@ impl GameMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::building::BuildingKind;
+    use crate::tribes::TribeId;
     use crate::unit::Action;
 
     /// The turns (1-based) of a fire on which something happens, and what.
     fn timeline(b: &mut Building) -> Vec<(u32, FireTurn)> {
-        (1..=BURN_TICKS.get() + 5).map(|n| (n, b.burn())).filter(|t| t.1 != FireTurn::Nothing).collect()
+        (1..=BURN_TICKS.get() + 5)
+            .map(|n| (n, b.burn()))
+            .filter(|t| t.1 != FireTurn::Nothing)
+            .collect()
     }
 
     #[test]
@@ -148,38 +177,90 @@ mod tests {
         assert_eq!(hut.stage(), Stage::Built, "nothing lost yet");
         (1..BURN_TICKS.get()).for_each(|n| {
             hut.burn();
-            assert_eq!(hut.lit_at(Tick::from_wire(200)), Some(Tick::from_wire(200 - n)));
+            assert_eq!(
+                hut.lit_at(Tick::from_wire(200)),
+                Some(Tick::from_wire(200 - n))
+            );
         });
         hut.burn();
-        assert_eq!((hut.burning, hut.lit_at(Tick::from_wire(200))), (None, None));
+        assert_eq!(
+            (hut.burning, hut.lit_at(Tick::from_wire(200))),
+            (None, None)
+        );
         let mut hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0);
         hut.ignite(TribeId::Blue);
-        assert_eq!(timeline(&mut hut), [(8, FireTurn::ThrowOut), (48, FireTurn::Hit { destroyed: false })]);
-        assert_eq!(hut.stage(), Stage::UnderConstruction { used: 2, of: 3 }, "repaired like a construction");
+        assert_eq!(
+            timeline(&mut hut),
+            [
+                (8, FireTurn::ThrowOut),
+                (48, FireTurn::Hit { destroyed: false })
+            ]
+        );
+        assert_eq!(
+            hut.stage(),
+            Stage::UnderConstruction { used: 2, of: 3 },
+            "repaired like a construction"
+        );
         hut.used = 1;
         hut.ignite(TribeId::Blue);
-        assert_eq!(timeline(&mut hut)[1], (48, FireTurn::Hit { destroyed: true }), "no wood left");
+        assert_eq!(
+            timeline(&mut hut)[1],
+            (48, FireTurn::Hit { destroyed: true }),
+            "no wood left"
+        );
     }
 
     #[test]
     fn the_library_the_prison_and_plans_never_burn() {
         assert!(!Building::new(BuildingKind::Vault, TribeId::Blue, 0, 0, 0).ignite(TribeId::Blue));
         assert!(!Building::new(BuildingKind::Prison, TribeId::Blue, 0, 0, 0).ignite(TribeId::Blue));
-        assert!(!Building::site(BuildingKind::Temple, TribeId::Blue, 0, 0, 0).ignite(TribeId::Blue));
+        assert!(
+            !Building::site(BuildingKind::Temple, TribeId::Blue, 0, 0, 0).ignite(TribeId::Blue)
+        );
         let mut post = Building::new(BuildingKind::GuardPost, TribeId::Blue, 0, 0, 0);
         assert!(post.ignite(TribeId::Blue));
-        assert_eq!(timeline(&mut post)[1], (48, FireTurn::Hit { destroyed: false }), "its wood unknown: stands");
-        let mut frame = Building { used: 0, ..Building::new(BuildingKind::Temple, TribeId::Blue, 0, 0, 0) };
+        assert_eq!(
+            timeline(&mut post)[1],
+            (48, FireTurn::Hit { destroyed: false }),
+            "its wood unknown: stands"
+        );
+        let mut frame = Building {
+            used: 0,
+            ..Building::new(BuildingKind::Temple, TribeId::Blue, 0, 0, 0)
+        };
         assert!(frame.ignite(TribeId::Blue));
-        assert_eq!(timeline(&mut frame)[1], (48, FireTurn::Hit { destroyed: true }), "a bare frame burns down");
+        assert_eq!(
+            timeline(&mut frame)[1],
+            (48, FireTurn::Hit { destroyed: true }),
+            "a bare frame burns down"
+        );
     }
 
     fn sandbox_hut(map: &GameMap) -> usize {
-        map.buildings.iter().position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::Hut { size: 1 } && b.stage() == Stage::Built && b.inside == 0).unwrap()
+        map.buildings
+            .iter()
+            .position(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && b.kind == BuildingKind::Hut { size: 1 }
+                    && b.stage() == Stage::Built
+                    && b.inside == 0
+            })
+            .unwrap()
     }
 
     fn rest_inside(map: &mut GameMap, hut: usize, n: usize) -> Vec<UnitId> {
-        let units: Vec<UnitId> = map.units.iter().filter(|u| u.owner == Owner::Tribe(TribeId::Blue) && u.kind == crate::unit::UnitKind::Brave && u.inside.is_none() && u.campfire().is_none()).take(n).map(|u| u.id).collect();
+        let units: Vec<UnitId> = map
+            .units
+            .iter()
+            .filter(|u| {
+                u.owner == Owner::Tribe(TribeId::Blue)
+                    && u.kind == crate::unit::UnitKind::Brave
+                    && u.inside.is_none()
+                    && u.campfire().is_none()
+            })
+            .take(n)
+            .map(|u| u.id)
+            .collect();
         for c in map.enter_orders(TribeId::Blue, &units, hut) {
             map.apply(&c);
         }
@@ -193,7 +274,10 @@ mod tests {
     }
 
     fn panicking(map: &GameMap, people: &[UnitId]) -> usize {
-        map.units.iter().filter(|u| people.contains(&u.id) && matches!(u.action, Action::Panicking { .. })).count()
+        map.units
+            .iter()
+            .filter(|u| people.contains(&u.id) && matches!(u.action, Action::Panicking { .. }))
+            .count()
     }
 
     #[test]
@@ -202,21 +286,38 @@ mod tests {
         let hut = sandbox_hut(&map);
         let id = map.buildings[hut].id;
         let people = rest_inside(&mut map, hut, 2);
-        map.apply_events(vec![WorldEvent::SetFire { building: id, by: Owner::Tribe(TribeId::Blue) }]);
+        map.apply_events(vec![WorldEvent::SetFire {
+            building: id,
+            by: Owner::Tribe(TribeId::Blue),
+        }]);
         for _ in 1..THROW_OUT_AT.get() {
             map.tick();
         }
-        assert_eq!((map.people_inside(id), panicking(&map, &people)), (2, 0), "still inside on turn 7");
+        assert_eq!(
+            (map.people_inside(id), panicking(&map, &people)),
+            (2, 0),
+            "still inside on turn 7"
+        );
         map.tick();
-        assert_eq!(panicking(&map, &people), people.len(), "thrown out, panicking");
-        assert!((0..40).any(|_| {
-            map.tick();
-            map.people_inside(id) == 0
-        }), "out by the door");
+        assert_eq!(
+            panicking(&map, &people),
+            people.len(),
+            "thrown out, panicking"
+        );
+        assert!(
+            (0..40).any(|_| {
+                map.tick();
+                map.people_inside(id) == 0
+            }),
+            "out by the door"
+        );
         while map.buildings[hut].burning.is_some() {
             map.tick();
         }
-        assert_eq!(map.buildings[hut].stage(), Stage::UnderConstruction { used: 2, of: 3 });
+        assert_eq!(
+            map.buildings[hut].stage(),
+            Stage::UnderConstruction { used: 2, of: 3 }
+        );
         assert_eq!(panicking(&map, &people), 0, "calm again");
         for c in map.build_orders(TribeId::Blue, &people, hut) {
             map.apply(&c);
@@ -234,12 +335,20 @@ mod tests {
         let hut = sandbox_hut(&map);
         let id = map.buildings[hut].id;
         let people = rest_inside(&mut map, hut, 2);
-        map.add_effect(crate::lightning::effect(TribeId::Red, map.buildings[hut].centre()));
+        map.add_effect(crate::lightning::effect(
+            TribeId::Red,
+            map.buildings[hut].centre(),
+        ));
         for _ in 0..THROW_OUT_AT.get() {
             map.tick();
         }
         assert!(map.buildings[hut].burning.is_some());
-        assert!(people.iter().all(|&p| map.unit(p).is_some_and(|u| u.is_alive())), "not struck");
+        assert!(
+            people
+                .iter()
+                .all(|&p| map.unit(p).is_some_and(|u| u.is_alive())),
+            "not struck"
+        );
         assert_eq!(panicking(&map, &people), people.len());
         assert_eq!(map.building(id).map(|b| b.used), Some(3));
     }
@@ -250,12 +359,21 @@ mod tests {
         let hut = sandbox_hut(&map);
         let id = map.buildings[hut].id;
         map.buildings[hut].used = 1;
-        map.apply_events(vec![WorldEvent::SetFire { building: id, by: Owner::Tribe(TribeId::Blue) }]);
+        map.apply_events(vec![WorldEvent::SetFire {
+            building: id,
+            by: Owner::Tribe(TribeId::Blue),
+        }]);
         for _ in 1..HIT_AT.get() {
             map.tick();
         }
         assert!(map.building(id).is_some());
-        let smokes = |map: &GameMap| map.effects.iter().filter(|(_, e)| e.kind == crate::effect::EffectKind::Smoke).map(|(_, e)| (e.x, e.z)).collect::<Vec<_>>();
+        let smokes = |map: &GameMap| {
+            map.effects
+                .iter()
+                .filter(|(_, e)| e.kind == crate::effect::EffectKind::Smoke)
+                .map(|(_, e)| (e.x, e.z))
+                .collect::<Vec<_>>()
+        };
         assert!(smokes(&map).is_empty());
         let at = map.buildings[hut].centre();
         map.tick();
@@ -272,13 +390,19 @@ mod tests {
         let hut = sandbox_hut(&map);
         let id = map.buildings[hut].id;
         map.buildings[hut].used = 1;
-        map.apply_events(vec![WorldEvent::SetFire { building: id, by: Owner::Tribe(TribeId::Yellow) }]);
+        map.apply_events(vec![WorldEvent::SetFire {
+            building: id,
+            by: Owner::Tribe(TribeId::Yellow),
+        }]);
         for _ in 0..HIT_AT.get() {
             map.tick();
         }
         assert!(map.building(id).is_none(), "burnt down");
         let mut expected = [0; TRIBES];
         expected[2] = 1;
-        assert_eq!(map.fires_put_out, expected, "tallied to the tribe that lit it, not the owner");
+        assert_eq!(
+            map.fires_put_out, expected,
+            "tallied to the tribe that lit it, not the owner"
+        );
     }
 }

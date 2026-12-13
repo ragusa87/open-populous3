@@ -23,7 +23,9 @@ pub enum Blow {
 pub enum Move {
     Strike(Blow),
     /// Struck; `knocked`: cut short by a knock back.
-    Reel { knocked: bool },
+    Reel {
+        knocked: bool,
+    },
     /// The challenger's shove before a melee.
     Shove,
 }
@@ -32,7 +34,11 @@ pub enum Move {
 pub fn strength(kind: UnitKind, life: u16, max: u16, bloodlusted: bool) -> u16 {
     let scaled = kind.stats().fight_damage as u32 * life as u32 / max.max(1) as u32;
     let base = (scaled as u16).max(MIN_STRENGTH);
-    if bloodlusted { base.saturating_mul(BLOODLUST_STRENGTH) } else { base }
+    if bloodlusted {
+        base.saturating_mul(BLOODLUST_STRENGTH)
+    } else {
+        base
+    }
 }
 
 /// Turns `kind` spends on `mv` ("Combat" [exe, measured]): the shaman is quicker, the firewarrior twice as slow.
@@ -64,9 +70,25 @@ mod tests {
 
     #[test]
     fn move_lengths() {
-        let all = [Move::Strike(Blow::Knock), Move::Strike(Blow::Trade), Move::Strike(Blow::Clean), Move::Reel { knocked: false }, Move::Reel { knocked: true }, Move::Shove];
-        assert_eq!(all.map(|m| move_turns(UnitKind::Brave, m)), [6, 7, 7, 7, 4, 6]);
-        assert_eq!(all.map(|m| move_turns(UnitKind::Shaman, m)), [4, 4, 5, 7, 4, 4]);
-        assert_eq!(move_turns(UnitKind::Firewarrior, Move::Strike(Blow::Trade)), 14);
+        let all = [
+            Move::Strike(Blow::Knock),
+            Move::Strike(Blow::Trade),
+            Move::Strike(Blow::Clean),
+            Move::Reel { knocked: false },
+            Move::Reel { knocked: true },
+            Move::Shove,
+        ];
+        assert_eq!(
+            all.map(|m| move_turns(UnitKind::Brave, m)),
+            [6, 7, 7, 7, 4, 6]
+        );
+        assert_eq!(
+            all.map(|m| move_turns(UnitKind::Shaman, m)),
+            [4, 4, 5, 7, 4, 4]
+        );
+        assert_eq!(
+            move_turns(UnitKind::Firewarrior, Move::Strike(Blow::Trade)),
+            14
+        );
     }
 }

@@ -4,15 +4,15 @@
 //! tabs underlined, the level page's levels as cards [ours: free of the original's look].
 
 use super::nav::MenuNav;
-use super::pages::{device_note, label, title, Action, Page, Shown};
-use super::{AppState, MenuSystems, DIM, HIGHLIGHT, ITEM, TEXT};
-use bevy::ui::{RadialGradientShape, UiPosition};
+use super::pages::{Action, Page, Shown, device_note, label, title};
+use super::{AppState, DIM, HIGHLIGHT, ITEM, MenuSystems, TEXT};
 use crate::audio::{AudioOut, DeviceMuted};
 use crate::audio_mix::Mixer;
 use crate::camera::OverlayCamera;
 use crate::game_speed::GameSpeed;
 use crate::savegame::SaveNameField;
 use bevy::prelude::*;
+use bevy::ui::{RadialGradientShape, UiPosition};
 
 #[derive(Component)]
 pub(super) struct MenuRoot;
@@ -63,7 +63,11 @@ impl Plugin for BevyMenuView {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_menu).add_systems(
             Update,
-            (show_sky, rebuild_items, item_visuals).chain().after(super::input::menu_input).in_set(MenuSystems).run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))),
+            (show_sky, rebuild_items, item_visuals)
+                .chain()
+                .after(super::input::menu_input)
+                .in_set(MenuSystems)
+                .run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))),
         );
     }
 }
@@ -90,21 +94,42 @@ fn spawn_menu(mut commands: Commands, overlay: Single<Entity, With<OverlayCamera
         .with_children(|root| {
             root.spawn((
                 MenuSky,
-                Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
                 BackgroundGradient(vec![sky().into(), horizon_glow().into()]),
             ))
             .with_children(|sky| {
                 for star in stars(STARS, STAR_SEED) {
                     sky.spawn((
-                        Node { position_type: PositionType::Absolute, left: percent(star.x), top: percent(star.y), width: px(star.size), height: px(star.size), border_radius: BorderRadius::MAX, ..default() },
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: percent(star.x),
+                            top: percent(star.y),
+                            width: px(star.size),
+                            height: px(star.size),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
                         BackgroundColor(Color::srgba(1.0, 0.97, 0.9, star.alpha)),
                     ));
                 }
                 sky.spawn((
                     Text::new(concat!("v", env!("CARGO_PKG_VERSION"))),
-                    TextFont { font_size: FontSize::Px(12.0), ..default() },
+                    TextFont {
+                        font_size: FontSize::Px(12.0),
+                        ..default()
+                    },
                     TextColor(TEXT.with_alpha(0.35)),
-                    Node { position_type: PositionType::Absolute, right: px(14), bottom: px(10), ..default() },
+                    Node {
+                        position_type: PositionType::Absolute,
+                        right: px(14),
+                        bottom: px(10),
+                        ..default()
+                    },
                 ));
             });
             root.spawn((
@@ -118,21 +143,55 @@ fn spawn_menu(mut commands: Commands, overlay: Single<Entity, With<OverlayCamera
                 },
                 BackgroundColor(PANEL),
                 BorderColor::all(FRAME),
-                BoxShadow::new(Color::srgba(0.0, 0.0, 0.0, 0.6), px(0), px(8), px(4), px(28)),
+                BoxShadow::new(
+                    Color::srgba(0.0, 0.0, 0.0, 0.6),
+                    px(0),
+                    px(8),
+                    px(4),
+                    px(28),
+                ),
             ))
             .with_children(|panel| {
-                panel.spawn((MenuTitle, Text::new(""), TextFont { font_size: FontSize::Px(40.0), ..default() }, TextColor(TEXT)));
                 panel.spawn((
-                    Node { width: px(240), height: px(2), margin: UiRect::vertical(px(10)), ..default() },
+                    MenuTitle,
+                    Text::new(""),
+                    TextFont {
+                        font_size: FontSize::Px(40.0),
+                        ..default()
+                    },
+                    TextColor(TEXT),
+                ));
+                panel.spawn((
+                    Node {
+                        width: px(240),
+                        height: px(2),
+                        margin: UiRect::vertical(px(10)),
+                        ..default()
+                    },
                     BackgroundGradient::from(fading_bar(HIGHLIGHT.with_alpha(0.8))),
                 ));
-                panel.spawn((MenuList, Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: px(6), margin: UiRect::top(px(8)), ..default() }));
+                panel.spawn((
+                    MenuList,
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: px(6),
+                        margin: UiRect::top(px(8)),
+                        ..default()
+                    },
+                ));
             });
             root.spawn((
                 Text::new("Up/Down: move   Enter: select   Left/Right: change   Esc: back"),
-                TextFont { font_size: FontSize::Px(13.0), ..default() },
+                TextFont {
+                    font_size: FontSize::Px(13.0),
+                    ..default()
+                },
                 TextColor(TEXT.with_alpha(0.55)),
-                Node { margin: UiRect::top(px(14)), ..default() },
+                Node {
+                    margin: UiRect::top(px(14)),
+                    ..default()
+                },
             ));
         });
 }
@@ -152,7 +211,10 @@ fn horizon_glow() -> RadialGradient {
     RadialGradient::new(
         UiPosition::BOTTOM,
         RadialGradientShape::Ellipse(percent(70), percent(55)),
-        vec![ColorStop::percent(Color::srgba(1.0, 0.62, 0.25, 0.35), 0), ColorStop::percent(Color::srgba(1.0, 0.62, 0.25, 0.0), 100)],
+        vec![
+            ColorStop::percent(Color::srgba(1.0, 0.62, 0.25, 0.35), 0),
+            ColorStop::percent(Color::srgba(1.0, 0.62, 0.25, 0.0), 100),
+        ],
     )
 }
 
@@ -187,14 +249,23 @@ fn stars(n: usize, seed: u32) -> Vec<Star> {
             let (x, depth) = (next() * 100.0, next());
             let y = depth * depth * 66.0;
             let size = if next() < 0.15 { 2.5 } else { 1.5 };
-            Star { x, y, size, alpha: (0.25 + 0.6 * next()) * (1.0 - depth * 0.6) }
+            Star {
+                x,
+                y,
+                size,
+                alpha: (0.25 + 0.6 * next()) * (1.0 - depth * 0.6),
+            }
         })
         .collect()
 }
 
 /// The sky only behind the main menu: over a paused game the menu shows the game, dimmed.
 fn show_sky(state: Res<State<AppState>>, mut sky: Query<&mut Visibility, With<MenuSky>>) {
-    let want = if *state.get() == AppState::Menu { Visibility::Inherited } else { Visibility::Hidden };
+    let want = if *state.get() == AppState::Menu {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
     for mut v in &mut sky {
         v.set_if_neq(want);
     }
@@ -216,7 +287,12 @@ fn rebuild_items(
     mut titles: Query<(&mut Text, &mut TextFont), With<MenuTitle>>,
 ) {
     let page = nav.page();
-    let shown = Shown { dev: dev.0, health_bars: health_bars.0, speed: *speed, mixer: *mixer };
+    let shown = Shown {
+        dev: dev.0,
+        health_bars: health_bars.0,
+        speed: *speed,
+        mixer: *mixer,
+    };
     let entries = nav.entries();
     let now = (page, shown, entries.clone(), nav.note.clone());
     if last.as_ref() == Some(&now) {
@@ -226,7 +302,11 @@ fn rebuild_items(
     for (mut t, mut font) in &mut titles {
         font.font_size = FontSize::Px(if page == Page::Main { 52.0 } else { 34.0 });
         t.0 = match page {
-            Page::Shortcuts => format!("{} ({})", title(page), if dev.0 { "dev mode" } else { "original keys" }),
+            Page::Shortcuts => format!(
+                "{} ({})",
+                title(page),
+                if dev.0 { "dev mode" } else { "original keys" }
+            ),
             _ => title(page).to_string(),
         };
     }
@@ -235,11 +315,27 @@ fn rebuild_items(
             if page == Page::Shortcuts {
                 spawn_shortcuts(l, dev.0);
             }
-            if let Some(note) = device_note(device.is_some(), muted_by_flag.0).filter(|_| page == Page::OptionsSound) {
-                l.spawn((Text::new(note), TextFont { font_size: FontSize::Px(14.0), ..default() }, TextColor(TEXT.with_alpha(0.6))));
+            if let Some(note) = device_note(device.is_some(), muted_by_flag.0)
+                .filter(|_| page == Page::OptionsSound)
+            {
+                l.spawn((
+                    Text::new(note),
+                    TextFont {
+                        font_size: FontSize::Px(14.0),
+                        ..default()
+                    },
+                    TextColor(TEXT.with_alpha(0.6)),
+                ));
             }
             if let Some(note) = &nav.note {
-                l.spawn((Text::new(note.clone()), TextFont { font_size: FontSize::Px(16.0), ..default() }, TextColor(HIGHLIGHT)));
+                l.spawn((
+                    Text::new(note.clone()),
+                    TextFont {
+                        font_size: FontSize::Px(16.0),
+                        ..default()
+                    },
+                    TextColor(HIGHLIGHT),
+                ));
             }
             if page == Page::NameSave {
                 spawn_name_field(l, &map.0.name);
@@ -250,9 +346,23 @@ fn rebuild_items(
 }
 
 /// The entries in a column; the level page's levels in a grid and the options' tabs in a row.
-fn spawn_entries(l: &mut ChildSpawnerCommands, page: Page, entries: &[(String, Action)], shown: &Shown) {
-    let (width, font) = if page.lists_saves() { (560, 16.0) } else { (260, 20.0) };
-    let row = |l: &mut ChildSpawnerCommands, width: i32, items: &[(usize, &(String, Action))], item_width: i32, font: f32, shape: Shape| {
+fn spawn_entries(
+    l: &mut ChildSpawnerCommands,
+    page: Page,
+    entries: &[(String, Action)],
+    shown: &Shown,
+) {
+    let (width, font) = if page.lists_saves() {
+        (560, 16.0)
+    } else {
+        (260, 20.0)
+    };
+    let row = |l: &mut ChildSpawnerCommands,
+               width: i32,
+               items: &[(usize, &(String, Action))],
+               item_width: i32,
+               font: f32,
+               shape: Shape| {
         l.spawn(Node {
             flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::Wrap,
@@ -269,7 +379,11 @@ fn spawn_entries(l: &mut ChildSpawnerCommands, page: Page, entries: &[(String, A
             }
         });
     };
-    let grouped: Vec<(usize, &(String, Action))> = entries.iter().enumerate().filter(|(_, e)| grid_entry(page, e.1)).collect();
+    let grouped: Vec<(usize, &(String, Action))> = entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| grid_entry(page, e.1))
+        .collect();
     let mut grouped_done = false;
     for (i, entry) in entries.iter().enumerate() {
         if grid_entry(page, entry.1) {
@@ -294,10 +408,25 @@ fn grid_entry(page: Page, action: Action) -> bool {
 }
 
 /// One entry; an inert one (a locked level, "No saved games") dimmed, the active tab drawn as a title.
-fn spawn_entry(parent: &mut ChildSpawnerCommands, i: usize, (text, action): &(String, Action), shown: &Shown, width: i32, font: f32, shape: Shape) {
-    let style = ItemStyle { shape, inert: *action == Action::Inert };
+fn spawn_entry(
+    parent: &mut ChildSpawnerCommands,
+    i: usize,
+    (text, action): &(String, Action),
+    shown: &Shown,
+    width: i32,
+    font: f32,
+    shape: Shape,
+) {
+    let style = ItemStyle {
+        shape,
+        inert: *action == Action::Inert,
+    };
     let look = look(style, *action == Action::Label, false);
-    let padding = if shape == Shape::Card { UiRect::axes(px(12), px(14)) } else { UiRect::axes(px(16), px(7)) };
+    let padding = if shape == Shape::Card {
+        UiRect::axes(px(12), px(14))
+    } else {
+        UiRect::axes(px(16), px(7))
+    };
     parent
         .spawn((
             MenuItem(i),
@@ -307,7 +436,11 @@ fn spawn_entry(parent: &mut ChildSpawnerCommands, i: usize, (text, action): &(St
                 width: px(width),
                 padding,
                 justify_content: JustifyContent::Center,
-                border: if shape == Shape::Line { UiRect::ZERO } else { UiRect::all(px(1)) },
+                border: if shape == Shape::Line {
+                    UiRect::ZERO
+                } else {
+                    UiRect::all(px(1))
+                },
                 border_radius: BorderRadius::all(px(if shape == Shape::Card { 10 } else { 6 })),
                 ..default()
             },
@@ -315,7 +448,15 @@ fn spawn_entry(parent: &mut ChildSpawnerCommands, i: usize, (text, action): &(St
             BackgroundGradient::default(),
             BorderColor::all(look.frame),
         ))
-        .with_child((ItemText(i), Text::new(label((text, *action), shown)), TextFont { font_size: FontSize::Px(font), ..default() }, TextColor(look.text)));
+        .with_child((
+            ItemText(i),
+            Text::new(label((text, *action), shown)),
+            TextFont {
+                font_size: FontSize::Px(font),
+                ..default()
+            },
+            TextColor(look.text),
+        ));
 }
 
 /// How an entry looks: its text, fill, frame and whether a gold bar lies under it.
@@ -339,11 +480,26 @@ fn look(style: ItemStyle, active_tab: bool, lit: bool) -> Look {
     let (fill, frame) = match style.shape {
         Shape::Line => (Color::NONE, Color::NONE),
         Shape::Tab if active_tab => (ITEM.with_alpha(0.55), HIGHLIGHT),
-        Shape::Tab => (Color::NONE, if lit { HIGHLIGHT } else { FRAME.with_alpha(0.2) }),
+        Shape::Tab => (
+            Color::NONE,
+            if lit {
+                HIGHLIGHT
+            } else {
+                FRAME.with_alpha(0.2)
+            },
+        ),
         Shape::Card if style.inert => (ITEM.with_alpha(0.15), FRAME.with_alpha(0.12)),
-        Shape::Card => (ITEM.with_alpha(if lit { 0.9 } else { 0.5 }), if lit { HIGHLIGHT } else { FRAME }),
+        Shape::Card => (
+            ITEM.with_alpha(if lit { 0.9 } else { 0.5 }),
+            if lit { HIGHLIGHT } else { FRAME },
+        ),
     };
-    Look { text, fill, frame, bar: lit && style.shape == Shape::Line }
+    Look {
+        text,
+        fill,
+        frame,
+        bar: lit && style.shape == Shape::Line,
+    }
 }
 
 /// The new save's name: a text field, focused, holding only what a file name may (`savegame::allowed_char`).
@@ -351,14 +507,27 @@ fn spawn_name_field(list: &mut ChildSpawnerCommands, level: &str) {
     list.spawn((
         SaveNameField,
         bevy::ui_widgets::TextInput,
-        bevy::text::EditableText { max_characters: Some(crate::savegame::NAME_MAX), allow_newlines: false, ..bevy::text::EditableText::new(crate::savegame::clean_name(level).unwrap_or_default()) },
+        bevy::text::EditableText {
+            max_characters: Some(crate::savegame::NAME_MAX),
+            allow_newlines: false,
+            ..bevy::text::EditableText::new(crate::savegame::clean_name(level).unwrap_or_default())
+        },
         bevy::text::EditableTextFilter::new(crate::savegame::allowed_char),
         bevy::input_focus::AutoFocus,
         bevy::text::TextCursorStyle::default(),
         TextLayout::no_wrap(),
-        TextFont { font_size: FontSize::Px(20.0), ..default() },
+        TextFont {
+            font_size: FontSize::Px(20.0),
+            ..default()
+        },
         TextColor(TEXT),
-        Node { width: px(420), padding: UiRect::axes(px(12), px(8)), border: UiRect::all(px(2)), margin: UiRect::bottom(px(6)), ..default() },
+        Node {
+            width: px(420),
+            padding: UiRect::axes(px(12), px(8)),
+            border: UiRect::all(px(2)),
+            margin: UiRect::bottom(px(6)),
+            ..default()
+        },
         BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
         BorderColor::all(HIGHLIGHT),
     ));
@@ -366,11 +535,19 @@ fn spawn_name_field(list: &mut ChildSpawnerCommands, level: &str) {
 
 /// The shortcuts page's table: what each does and its keys, in two pairs of columns.
 fn spawn_shortcuts(list: &mut ChildSpawnerCommands, dev: bool) {
-    let font = |size: f32| TextFont { font_size: FontSize::Px(size), ..default() };
+    let font = |size: f32| TextFont {
+        font_size: FontSize::Px(size),
+        ..default()
+    };
     list.spawn((
         Node {
             display: Display::Grid,
-            grid_template_columns: vec![RepeatedGridTrack::fr(1, 1.2), RepeatedGridTrack::fr(1, 1.0), RepeatedGridTrack::fr(1, 1.2), RepeatedGridTrack::fr(1, 1.0)],
+            grid_template_columns: vec![
+                RepeatedGridTrack::fr(1, 1.2),
+                RepeatedGridTrack::fr(1, 1.0),
+                RepeatedGridTrack::fr(1, 1.2),
+                RepeatedGridTrack::fr(1, 1.0),
+            ],
             width: Val::Vw(90.0),
             max_width: px(1100),
             column_gap: px(14),
@@ -383,7 +560,11 @@ fn spawn_shortcuts(list: &mut ChildSpawnerCommands, dev: bool) {
     ))
     .with_children(|grid| {
         for (what, keys) in crate::keymap::shortcut_lines(dev) {
-            grid.spawn((Text::new(what), font(12.0), TextColor(TEXT.with_alpha(0.75))));
+            grid.spawn((
+                Text::new(what),
+                font(12.0),
+                TextColor(TEXT.with_alpha(0.75)),
+            ));
             grid.spawn((Text::new(keys), font(12.0), TextColor(TEXT)));
         }
     });
@@ -391,18 +572,34 @@ fn spawn_shortcuts(list: &mut ChildSpawnerCommands, dev: bool) {
 
 fn item_visuals(
     nav: Res<MenuNav>,
-    mut items: Query<(&MenuItem, &ItemStyle, &mut BackgroundColor, &mut BackgroundGradient, &mut BorderColor)>,
+    mut items: Query<(
+        &MenuItem,
+        &ItemStyle,
+        &mut BackgroundColor,
+        &mut BackgroundGradient,
+        &mut BorderColor,
+    )>,
     mut texts: Query<(&ItemText, &mut TextColor)>,
 ) {
     let lit = nav.highlighted();
     let entries = nav.entries();
-    let look_of = |i: usize, style: ItemStyle| look(style, entries.get(i).is_some_and(|e| e.1 == Action::Label), Some(i) == lit);
+    let look_of = |i: usize, style: ItemStyle| {
+        look(
+            style,
+            entries.get(i).is_some_and(|e| e.1 == Action::Label),
+            Some(i) == lit,
+        )
+    };
     let mut styles = Vec::new();
     for (item, &style, mut fill, mut gradient, mut frame) in &mut items {
         let l = look_of(item.0, style);
         fill.set_if_neq(BackgroundColor(l.fill));
         frame.set_if_neq(BorderColor::all(l.frame));
-        let want = if l.bar { BackgroundGradient::from(fading_bar(HIGHLIGHT.with_alpha(0.45))) } else { BackgroundGradient::default() };
+        let want = if l.bar {
+            BackgroundGradient::from(fading_bar(HIGHLIGHT.with_alpha(0.45)))
+        } else {
+            BackgroundGradient::default()
+        };
         gradient.set_if_neq(want);
         styles.push((item.0, style));
     }
@@ -422,24 +619,58 @@ mod tests {
         let s = stars(STARS, STAR_SEED);
         assert_eq!(s, stars(STARS, STAR_SEED));
         assert_eq!(s.len(), STARS);
-        assert!(s.iter().all(|s| (0.0..100.0).contains(&s.x) && (0.0..=66.0).contains(&s.y) && s.alpha > 0.0 && s.alpha <= 1.0));
+        assert!(s.iter().all(|s| (0.0..100.0).contains(&s.x)
+            && (0.0..=66.0).contains(&s.y)
+            && s.alpha > 0.0
+            && s.alpha <= 1.0));
         assert_ne!(s, stars(STARS, STAR_SEED + 1));
     }
 
     #[test]
     fn only_a_highlighted_line_gets_the_bar() {
-        let line = ItemStyle { shape: Shape::Line, inert: false };
+        let line = ItemStyle {
+            shape: Shape::Line,
+            inert: false,
+        };
         assert!(look(line, false, true).bar);
         assert!(!look(line, false, false).bar);
-        assert!(!look(ItemStyle { shape: Shape::Card, inert: false }, false, true).bar, "a card shows it by its frame");
-        assert_eq!(look(ItemStyle { shape: Shape::Card, inert: false }, false, true).frame, HIGHLIGHT);
+        assert!(
+            !look(
+                ItemStyle {
+                    shape: Shape::Card,
+                    inert: false
+                },
+                false,
+                true
+            )
+            .bar,
+            "a card shows it by its frame"
+        );
+        assert_eq!(
+            look(
+                ItemStyle {
+                    shape: Shape::Card,
+                    inert: false
+                },
+                false,
+                true
+            )
+            .frame,
+            HIGHLIGHT
+        );
     }
 
     #[test]
     fn inert_entries_stay_dim_and_the_active_tab_reads_lit() {
-        let locked = ItemStyle { shape: Shape::Card, inert: true };
+        let locked = ItemStyle {
+            shape: Shape::Card,
+            inert: true,
+        };
         assert_eq!(look(locked, false, false).text, TEXT.with_alpha(0.3));
-        let tab = ItemStyle { shape: Shape::Tab, inert: false };
+        let tab = ItemStyle {
+            shape: Shape::Tab,
+            inert: false,
+        };
         assert_eq!(look(tab, true, false).text, TEXT_LIT);
         assert_eq!(look(tab, true, false).frame, HIGHLIGHT);
         assert_ne!(look(tab, false, false).text, TEXT_LIT);

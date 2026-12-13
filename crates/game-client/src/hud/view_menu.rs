@@ -1,14 +1,14 @@
 //! F2 view menu: pick a camera/terrain preset (distance, tilt, relief, curvature), and tune the relief and the
 //! object scales step by step, applied live.
 
-use super::panel::{RightOfPanel, DARK_BROWN, INK, PANEL_WIDTH, PARCHMENT};
+use super::panel::{DARK_BROWN, INK, PANEL_WIDTH, PARCHMENT, RightOfPanel};
 use crate::camera::{CameraRig, CurveParamsRes};
 use crate::camera::{GROUND_DISTANCE, GROUND_PITCH_DEG};
-use crate::terrain_mesh::{CurveParams, DEFAULT_CURVATURE, DEFAULT_RELIEF};
 use crate::object_scale::{ObjectGroup, ObjectScale};
+use crate::terrain_mesh::{CurveParams, DEFAULT_CURVATURE, DEFAULT_RELIEF};
+use crate::ui_button::Interaction;
 use crate::world::TerrainDirty;
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ViewPreset {
@@ -22,21 +22,84 @@ pub struct ViewPreset {
 
 /// First entry is the default view; the others vary one or two settings around it.
 pub const PRESETS: [ViewPreset; 10] = [
-    ViewPreset { name: "Default (the original's)", relief: DEFAULT_RELIEF, curvature: DEFAULT_CURVATURE, distance: GROUND_DISTANCE, pitch_deg: GROUND_PITCH_DEG },
-    ViewPreset { name: "Previous default (tilt 6, distance 14)", relief: 1.0, curvature: 0.008, distance: 14.0, pitch_deg: 6.0 },
-    ViewPreset { name: "Dramatic relief x2", relief: 2.0, curvature: DEFAULT_CURVATURE, distance: GROUND_DISTANCE, pitch_deg: GROUND_PITCH_DEG },
-    ViewPreset { name: "Older default (relief x1.33)", relief: 1.33, curvature: 0.012, distance: 20.0, pitch_deg: 3.0 },
-    ViewPreset { name: "Closer", relief: 1.33, curvature: 0.012, distance: 14.0, pitch_deg: 3.0 },
-    ViewPreset { name: "Close, ground level", relief: 1.33, curvature: 0.012, distance: 10.0, pitch_deg: 3.0 },
-    ViewPreset { name: "Close, flatter planet", relief: 1.33, curvature: 0.006, distance: 10.0, pitch_deg: 3.0 },
-    ViewPreset { name: "3/4 view", relief: 1.33, curvature: 0.008, distance: 14.0, pitch_deg: 15.0 },
-    ViewPreset { name: "High 3/4 view", relief: 1.33, curvature: 0.012, distance: 22.0, pitch_deg: 28.0 },
-    ViewPreset { name: "Gentle relief, far", relief: 1.0, curvature: 0.012, distance: 20.0, pitch_deg: 3.0 },
+    ViewPreset {
+        name: "Default (the original's)",
+        relief: DEFAULT_RELIEF,
+        curvature: DEFAULT_CURVATURE,
+        distance: GROUND_DISTANCE,
+        pitch_deg: GROUND_PITCH_DEG,
+    },
+    ViewPreset {
+        name: "Previous default (tilt 6, distance 14)",
+        relief: 1.0,
+        curvature: 0.008,
+        distance: 14.0,
+        pitch_deg: 6.0,
+    },
+    ViewPreset {
+        name: "Dramatic relief x2",
+        relief: 2.0,
+        curvature: DEFAULT_CURVATURE,
+        distance: GROUND_DISTANCE,
+        pitch_deg: GROUND_PITCH_DEG,
+    },
+    ViewPreset {
+        name: "Older default (relief x1.33)",
+        relief: 1.33,
+        curvature: 0.012,
+        distance: 20.0,
+        pitch_deg: 3.0,
+    },
+    ViewPreset {
+        name: "Closer",
+        relief: 1.33,
+        curvature: 0.012,
+        distance: 14.0,
+        pitch_deg: 3.0,
+    },
+    ViewPreset {
+        name: "Close, ground level",
+        relief: 1.33,
+        curvature: 0.012,
+        distance: 10.0,
+        pitch_deg: 3.0,
+    },
+    ViewPreset {
+        name: "Close, flatter planet",
+        relief: 1.33,
+        curvature: 0.006,
+        distance: 10.0,
+        pitch_deg: 3.0,
+    },
+    ViewPreset {
+        name: "3/4 view",
+        relief: 1.33,
+        curvature: 0.008,
+        distance: 14.0,
+        pitch_deg: 15.0,
+    },
+    ViewPreset {
+        name: "High 3/4 view",
+        relief: 1.33,
+        curvature: 0.012,
+        distance: 22.0,
+        pitch_deg: 28.0,
+    },
+    ViewPreset {
+        name: "Gentle relief, far",
+        relief: 1.0,
+        curvature: 0.012,
+        distance: 20.0,
+        pitch_deg: 3.0,
+    },
 ];
 
 impl ViewPreset {
     pub fn curve(&self, base: CurveParams) -> CurveParams {
-        CurveParams { curvature: self.curvature, ..base.with_relief(self.relief) }
+        CurveParams {
+            curvature: self.curvature,
+            ..base.with_relief(self.relief)
+        }
     }
 
     /// One line describing the preset values, for the menu and to report a choice.
@@ -137,13 +200,32 @@ impl Plugin for ViewMenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ViewMenu>()
             .add_systems(Startup, spawn_menu)
-            .add_systems(Update, (toggle_menu, preset_clicks, knob_clicks, menu_visuals).chain().in_set(crate::menu::Gameplay))
-            .add_systems(Update, close_on_escape.before(crate::menu::pause_on_escape).in_set(crate::menu::Gameplay));
+            .add_systems(
+                Update,
+                (toggle_menu, preset_clicks, knob_clicks, menu_visuals)
+                    .chain()
+                    .in_set(crate::menu::Gameplay),
+            )
+            .add_systems(
+                Update,
+                close_on_escape
+                    .before(crate::menu::pause_on_escape)
+                    .in_set(crate::menu::Gameplay),
+            );
     }
 }
 
 fn spawn_menu(mut commands: Commands) {
-    let text = |s: &str, size: f32| (Text::new(s), TextFont { font_size: FontSize::Px(size), ..default() }, TextColor(INK));
+    let text = |s: &str, size: f32| {
+        (
+            Text::new(s),
+            TextFont {
+                font_size: FontSize::Px(size),
+                ..default()
+            },
+            TextColor(INK),
+        )
+    };
     commands
         .spawn((
             MenuRoot,
@@ -169,7 +251,12 @@ fn spawn_menu(mut commands: Commands) {
                 menu.spawn((
                     PresetButton(i),
                     crate::ui_button::button(),
-                    Node { flex_direction: FlexDirection::Column, padding: UiRect::axes(px(8), px(4)), border: UiRect::all(px(2)), ..default() },
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        padding: UiRect::axes(px(8), px(4)),
+                        border: UiRect::all(px(2)),
+                        ..default()
+                    },
                     BackgroundColor(PARCHMENT),
                     BorderColor::all(DARK_BROWN),
                 ))
@@ -181,19 +268,42 @@ fn spawn_menu(mut commands: Commands) {
             menu.spawn((CurrentLine, text("", 12.0)));
             menu.spawn(text("Tuning", 15.0));
             for knob in KNOBS {
-                menu.spawn(Node { column_gap: px(6), align_items: AlignItems::Center, ..default() }).with_children(|row| {
-                    row.spawn((Node { width: px(90), ..default() }, children![text(knob.name(), 13.0)]));
+                menu.spawn(Node {
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn((
+                        Node {
+                            width: px(90),
+                            ..default()
+                        },
+                        children![text(knob.name(), 13.0)],
+                    ));
                     for (label, delta) in [("-", -1.0), ("+", 1.0)] {
                         row.spawn((
                             KnobButton { knob, delta },
                             crate::ui_button::button(),
-                            Node { width: px(24), justify_content: JustifyContent::Center, border: UiRect::all(px(2)), ..default() },
+                            Node {
+                                width: px(24),
+                                justify_content: JustifyContent::Center,
+                                border: UiRect::all(px(2)),
+                                ..default()
+                            },
                             BackgroundColor(PARCHMENT),
                             BorderColor::all(DARK_BROWN),
                             children![text(label, 14.0)],
                         ));
                         if delta < 0.0 {
-                            row.spawn((KnobValue(knob), Node { width: px(44), ..default() }, text("", 13.0)));
+                            row.spawn((
+                                KnobValue(knob),
+                                Node {
+                                    width: px(44),
+                                    ..default()
+                                },
+                                text("", 13.0),
+                            ));
                         }
                     }
                 });
@@ -250,7 +360,11 @@ fn knob_clicks(
         if button.knob.step(button.delta, &mut params.0, &mut scale) {
             dirty.0 = true;
         }
-        info!("view tuning: relief x{:.2}  {}", params.0.relief(), scale.describe());
+        info!(
+            "view tuning: relief x{:.2}  {}",
+            params.0.relief(),
+            scale.describe()
+        );
     }
 }
 
@@ -263,11 +377,18 @@ fn menu_visuals(
     mut buttons: Query<(&PresetButton, &Interaction, &mut BackgroundColor)>,
     mut current: Query<&mut Text, (With<CurrentLine>, Without<KnobValue>)>,
     scale: Res<ObjectScale>,
-    mut knob_buttons: Query<(&Interaction, &mut BackgroundColor), (With<KnobButton>, Without<PresetButton>)>,
+    mut knob_buttons: Query<
+        (&Interaction, &mut BackgroundColor),
+        (With<KnobButton>, Without<PresetButton>),
+    >,
     mut values: Query<(&KnobValue, &mut Text), Without<CurrentLine>>,
 ) {
     for mut node in &mut root {
-        node.display = if menu.open { Display::Flex } else { Display::None };
+        node.display = if menu.open {
+            Display::Flex
+        } else {
+            Display::None
+        };
     }
     if !menu.open {
         return;
@@ -280,7 +401,11 @@ fn menu_visuals(
         };
     }
     for (interaction, mut bg) in &mut knob_buttons {
-        bg.0 = if *interaction == Interaction::None { PARCHMENT } else { Color::srgb(0.95, 0.72, 0.32) };
+        bg.0 = if *interaction == Interaction::None {
+            PARCHMENT
+        } else {
+            Color::srgb(0.95, 0.72, 0.32)
+        };
     }
     for (v, mut t) in &mut values {
         let line = format!("x{:.2}", v.0.value(&params.0, &scale));
@@ -311,14 +436,20 @@ mod tests {
     fn first_preset_is_the_default_view() {
         let base = CurveParams::default();
         let d = PRESETS[0].curve(base);
-        assert_eq!((d.height_scale, d.curvature), (base.height_scale, base.curvature));
+        assert_eq!(
+            (d.height_scale, d.curvature),
+            (base.height_scale, base.curvature)
+        );
         assert!((PRESETS[0].pitch_deg.to_radians() - crate::camera::GROUND_VIEW.0).abs() < 1e-6);
         assert_eq!(PRESETS[0].distance, crate::camera::GROUND_VIEW.1);
     }
 
     #[test]
     fn presets_keep_the_draw_radius_and_set_relief() {
-        let base = CurveParams { radius: 7, ..CurveParams::default() };
+        let base = CurveParams {
+            radius: 7,
+            ..CurveParams::default()
+        };
         let p = PRESETS[9].curve(base);
         assert_eq!((p.radius, p.relief()), (7, 1.0));
     }
@@ -326,34 +457,63 @@ mod tests {
     #[test]
     fn knobs_step_relief_and_object_scales() {
         let (mut params, mut scale) = (CurveParams::default(), ObjectScale::from_env(|_| None));
-        assert!(Knob::Relief.step(-1.0, &mut params, &mut scale), "relief rebuilds the terrain");
+        assert!(
+            Knob::Relief.step(-1.0, &mut params, &mut scale),
+            "relief rebuilds the terrain"
+        );
         assert!((params.relief() - (DEFAULT_RELIEF - KNOB_STEP)).abs() < 1e-5);
         assert!(!Knob::Group(ObjectGroup::Trees).step(5.0, &mut params, &mut scale));
         assert!((scale.get(ObjectGroup::Trees) - 1.5).abs() < 1e-5);
         assert_eq!(scale.get(ObjectGroup::Units), UNITS_SCALE, "one group only");
         Knob::Objects.step(1.0, &mut params, &mut scale);
         for g in ObjectGroup::ALL {
-            assert!((scale.get(g) - 1.6).abs() < 1e-5, "all follow the trees' value");
+            assert!(
+                (scale.get(g) - 1.6).abs() < 1e-5,
+                "all follow the trees' value"
+            );
         }
         for _ in 0..100 {
             Knob::Relief.step(-1.0, &mut params, &mut scale);
         }
         assert_eq!(params.relief(), RELIEF_RANGE.0);
-        assert!((stepped(1.49, 1.0) - 1.6).abs() < 1e-5, "back on the step grid");
+        assert!(
+            (stepped(1.49, 1.0) - 1.6).abs() < 1e-5,
+            "back on the step grid"
+        );
     }
 
     #[test]
     fn escape_closes_an_open_menu_and_is_consumed() {
         let mut app = App::new();
-        app.init_resource::<ButtonInput<KeyCode>>().insert_resource(ViewMenu { open: true, active: None });
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(ViewMenu {
+                open: true,
+                active: None,
+            });
         app.add_systems(Update, close_on_escape);
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::Escape);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
         app.update();
         assert!(!app.world().resource::<ViewMenu>().open);
-        assert!(!app.world().resource::<ButtonInput<KeyCode>>().just_pressed(KeyCode::Escape), "consumed");
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(KeyCode::Escape);
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::Escape);
+        assert!(
+            !app.world()
+                .resource::<ButtonInput<KeyCode>>()
+                .just_pressed(KeyCode::Escape),
+            "consumed"
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Escape);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Escape);
         app.update();
-        assert!(app.world().resource::<ButtonInput<KeyCode>>().just_pressed(KeyCode::Escape), "closed menu leaves Esc alone");
+        assert!(
+            app.world()
+                .resource::<ButtonInput<KeyCode>>()
+                .just_pressed(KeyCode::Escape),
+            "closed menu leaves Esc alone"
+        );
     }
 }

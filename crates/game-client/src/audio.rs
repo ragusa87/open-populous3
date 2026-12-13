@@ -10,7 +10,7 @@
 use crate::audio_drums::{DrumState, Intensity};
 use crate::audio_mix::{Channel, Mixer};
 use crate::audio_source::{Gains, PannedSound};
-use crate::audio_space::{equal_power, place, Listener, OutOfReach, Placement};
+use crate::audio_space::{Listener, OutOfReach, Placement, equal_power, place};
 use crate::camera::CameraRig;
 use crate::game_speed::GameSpeed;
 use crate::menu::AppState;
@@ -357,20 +357,35 @@ pub struct Sound {
 }
 
 impl Sound {
-    #[allow(dead_code, reason = "API for the sound callers to come (docs/todo/sound.md)")]
+    #[allow(
+        dead_code,
+        reason = "API for the sound callers to come (docs/todo/sound.md)"
+    )]
     pub fn any(cue: SoundCue) -> Self {
-        Sound { cue, pick: Pick::Any }
+        Sound {
+            cue,
+            pick: Pick::Any,
+        }
     }
 
-    #[allow(dead_code, reason = "API for the sound callers to come (docs/todo/sound.md)")]
+    #[allow(
+        dead_code,
+        reason = "API for the sound callers to come (docs/todo/sound.md)"
+    )]
     pub fn variant(cue: SoundCue, n: u8) -> Self {
-        Sound { cue, pick: Pick::Variant(n) }
+        Sound {
+            cue,
+            pick: Pick::Variant(n),
+        }
     }
 }
 
 impl From<SoundCue> for Sound {
     fn from(cue: SoundCue) -> Self {
-        Sound { cue, pick: Pick::Any }
+        Sound {
+            cue,
+            pick: Pick::Any,
+        }
     }
 }
 
@@ -390,17 +405,34 @@ pub struct PlaySound {
 
 impl PlaySound {
     pub fn flat(sound: impl Into<Sound>) -> Self {
-        PlaySound { sound: sound.into(), at: None, owner: None }
+        PlaySound {
+            sound: sound.into(),
+            at: None,
+            owner: None,
+        }
     }
 
-    #[allow(dead_code, reason = "API for the sound callers to come (docs/todo/sound.md)")]
+    #[allow(
+        dead_code,
+        reason = "API for the sound callers to come (docs/todo/sound.md)"
+    )]
     pub fn at(sound: impl Into<Sound>, at: Vec2) -> Self {
-        PlaySound { sound: sound.into(), at: Some(at), owner: None }
+        PlaySound {
+            sound: sound.into(),
+            at: Some(at),
+            owner: None,
+        }
     }
 
-    #[allow(dead_code, reason = "API for the sound callers to come (docs/todo/sound.md)")]
+    #[allow(
+        dead_code,
+        reason = "API for the sound callers to come (docs/todo/sound.md)"
+    )]
     pub fn owned_by(self, owner: SoundOwner) -> Self {
-        PlaySound { owner: Some(owner), ..self }
+        PlaySound {
+            owner: Some(owner),
+            ..self
+        }
     }
 }
 
@@ -409,7 +441,10 @@ impl PlaySound {
 pub struct LoopKey(pub u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code, reason = "API for the sound callers to come (docs/todo/sound.md)")]
+#[allow(
+    dead_code,
+    reason = "API for the sound callers to come (docs/todo/sound.md)"
+)]
 pub enum LoopKind {
     /// The same clip over and over (battle crowd, shield hum, rumbles).
     Repeat,
@@ -464,7 +499,11 @@ pub struct CueInfo {
 
 impl Default for CueInfo {
     fn default() -> Self {
-        CueInfo { volume: 127, priority: 0, while_paused: false }
+        CueInfo {
+            volume: 127,
+            priority: 0,
+            while_paused: false,
+        }
     }
 }
 
@@ -512,7 +551,10 @@ fn pick_from(clips: &[SoundClip], pick: Pick, seed: u64) -> Result<&SoundClip, S
     }
     match pick {
         Pick::Any => Ok(&clips[(seed % clips.len() as u64) as usize]),
-        Pick::Variant(n) => clips.iter().find(|c| c.variant == n).ok_or(Skip::NoVariant(n)),
+        Pick::Variant(n) => clips
+            .iter()
+            .find(|c| c.variant == n)
+            .ok_or(Skip::NoVariant(n)),
     }
 }
 
@@ -524,7 +566,11 @@ impl SoundLibrary {
     }
 
     pub fn pick_music(&self, track: MusicTrack, seed: u64) -> Result<&SoundClip, Skip> {
-        pick_from(self.music.get(&track).map_or(&[][..], |c| c.as_slice()), Pick::Any, seed)
+        pick_from(
+            self.music.get(&track).map_or(&[][..], |c| c.as_slice()),
+            Pick::Any,
+            seed,
+        )
     }
 }
 
@@ -550,24 +596,66 @@ pub fn voice_gains(volume: f32, placement: Option<Placement>) -> (f32, f32) {
 }
 
 /// What a sound request plays, or why not; `weight` scales it (a loop's volume).
-pub fn resolve_sound(sound: Sound, at: Option<Vec2>, weight: f32, library: &SoundLibrary, listener: &Listener, mixer: &Mixer, device: bool, seed: u64) -> Result<Played, Skip> {
+pub fn resolve_sound(
+    sound: Sound,
+    at: Option<Vec2>,
+    weight: f32,
+    library: &SoundLibrary,
+    listener: &Listener,
+    mixer: &Mixer,
+    device: bool,
+    seed: u64,
+) -> Result<Played, Skip> {
     let (clip, info) = library.pick(sound, seed)?;
-    let placement = at.map(|at| place(listener, at)).transpose().map_err(Skip::OutOfReach)?;
-    played(clip, info, placement, mixer.gain(Channel::Fx) * weight, mixer, device)
+    let placement = at
+        .map(|at| place(listener, at))
+        .transpose()
+        .map_err(Skip::OutOfReach)?;
+    played(
+        clip,
+        info,
+        placement,
+        mixer.gain(Channel::Fx) * weight,
+        mixer,
+        device,
+    )
 }
 
-pub fn resolve_music(clip: Result<&SoundClip, Skip>, mixer: &Mixer, device: bool) -> Result<Played, Skip> {
-    played(clip?, CueInfo::default(), None, mixer.gain(Channel::Music), mixer, device)
+pub fn resolve_music(
+    clip: Result<&SoundClip, Skip>,
+    mixer: &Mixer,
+    device: bool,
+) -> Result<Played, Skip> {
+    played(
+        clip?,
+        CueInfo::default(),
+        None,
+        mixer.gain(Channel::Music),
+        mixer,
+        device,
+    )
 }
 
-fn played(clip: &SoundClip, info: CueInfo, placement: Option<Placement>, gain: f32, mixer: &Mixer, device: bool) -> Result<Played, Skip> {
+fn played(
+    clip: &SoundClip,
+    info: CueInfo,
+    placement: Option<Placement>,
+    gain: f32,
+    mixer: &Mixer,
+    device: bool,
+) -> Result<Played, Skip> {
     if mixer.mute_all {
         return Err(Skip::MuteAll);
     }
     if !device {
         return Err(Skip::DeviceOff);
     }
-    Ok(Played { gains: voice_gains(gain * info.gain(), placement), clip: clip.clone(), info, placement })
+    Ok(Played {
+        gains: voice_gains(gain * info.gain(), placement),
+        clip: clip.clone(),
+        info,
+        placement,
+    })
 }
 
 /// The same sound never restarts within this (sound.md "Mixing").
@@ -583,7 +671,11 @@ pub const MUSIC_FADE: f32 = 1.5;
 /// the same sound from different places (a site's stones landing a turn apart) is not held back. A unit's own
 /// sound (eating, burning, work) by its id alone, as the original: a crowd of eaters does not chew all at once.
 pub fn repeat_key(cue: SoundCue, at: Option<Vec2>, owned: bool) -> (SoundCue, Option<(i32, i32)>) {
-    (cue, at.filter(|_| !owned).map(|p| (p.x.floor() as i32, p.y.floor() as i32)))
+    (
+        cue,
+        at.filter(|_| !owned)
+            .map(|p| (p.x.floor() as i32, p.y.floor() as i32)),
+    )
 }
 
 pub fn too_soon(last: Option<Duration>, now: Duration) -> bool {
@@ -602,7 +694,9 @@ pub enum Moment {
 
 pub fn moment(state: Option<&State<AppState>>, speed: Option<&GameSpeed>) -> Moment {
     match state.map(|s| *s.get()) {
-        Some(AppState::Playing | AppState::Ended) | None if speed.is_some_and(|s| s.paused) => Moment::Paused,
+        Some(AppState::Playing | AppState::Ended) | None if speed.is_some_and(|s| s.paused) => {
+            Moment::Paused
+        }
         Some(AppState::Playing | AppState::Ended) | None => Moment::Running,
         Some(_) => Moment::Overlay,
     }
@@ -670,7 +764,11 @@ pub fn make_room(playing: &[Rank], new: Rank) -> Result<Option<usize>, Skip> {
 
 /// A stopping sound's gain factor, from 1 down to 0 over its fade.
 pub fn fade_factor(left: f32, total: f32) -> f32 {
-    if total <= 0.0 { 0.0 } else { (left / total).clamp(0.0, 1.0) }
+    if total <= 0.0 {
+        0.0
+    } else {
+        (left / total).clamp(0.0, 1.0)
+    }
 }
 
 fn skip_reason(skip: &Skip) -> String {
@@ -688,7 +786,12 @@ fn skip_reason(skip: &Skip) -> String {
 }
 
 /// The `--debug-audio` line for an effect: `what` is `fx` or `fx loop=K start`.
-pub fn describe_fx(what: &str, sound: Sound, at: Option<Vec2>, result: &Result<Played, Skip>) -> String {
+pub fn describe_fx(
+    what: &str,
+    sound: Sound,
+    at: Option<Vec2>,
+    result: &Result<Played, Skip>,
+) -> String {
     let asked = match sound.pick {
         Pick::Any => "any".to_string(),
         Pick::Variant(n) => n.to_string(),
@@ -697,17 +800,28 @@ pub fn describe_fx(what: &str, sound: Sound, at: Option<Vec2>, result: &Result<P
     let cue = format!("{:?}", sound.cue);
     match result {
         Ok(p) => {
-            let place = p.placement.map_or(String::new(), |pl| format!(" dist={:.1} pan={:.2}", pl.distance, pl.pan));
-            format!("audio {what} cue={cue}#{} (asked {asked}) ref={} at={at}{place} gain={:.2}/{:.2}", p.clip.variant, p.clip.reference, p.gains.0, p.gains.1)
+            let place = p.placement.map_or(String::new(), |pl| {
+                format!(" dist={:.1} pan={:.2}", pl.distance, pl.pan)
+            });
+            format!(
+                "audio {what} cue={cue}#{} (asked {asked}) ref={} at={at}{place} gain={:.2}/{:.2}",
+                p.clip.variant, p.clip.reference, p.gains.0, p.gains.1
+            )
         }
-        Err(skip) => format!("audio {what} cue={cue} (asked {asked}) at={at} skipped: {}", skip_reason(skip)),
+        Err(skip) => format!(
+            "audio {what} cue={cue} (asked {asked}) at={at} skipped: {}",
+            skip_reason(skip)
+        ),
     }
 }
 
 /// The `--debug-audio` line for music: `what` is `track=Game` or `drums bank=3 entry=1`.
 pub fn describe_music(what: &str, result: &Result<Played, Skip>) -> String {
     match result {
-        Ok(p) => format!("audio music {what} ref={} gain={:.2}", p.clip.reference, p.gains.0),
+        Ok(p) => format!(
+            "audio music {what} ref={} gain={:.2}",
+            p.clip.reference, p.gains.0
+        ),
         Err(skip) => format!("audio music {what} skipped: {}", skip_reason(skip)),
     }
 }
@@ -804,7 +918,16 @@ pub struct Voice {
 
 impl Voice {
     fn new(role: Role) -> Self {
-        Voice { role, cue: None, info: CueInfo::default(), at: None, loop_key: None, owner: None, weight: 1.0, gains: Arc::default() }
+        Voice {
+            role,
+            cue: None,
+            info: CueInfo::default(),
+            at: None,
+            loop_key: None,
+            owner: None,
+            weight: 1.0,
+            gains: Arc::default(),
+        }
     }
 
     fn channel(&self) -> Channel {
@@ -839,11 +962,17 @@ pub struct SoundPlugin {
 impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
         if app.is_plugin_added::<bevy::audio::AudioPlugin>() {
-            app.insert_resource(AudioOut).add_audio_source::<PannedSound>();
+            app.insert_resource(AudioOut)
+                .add_audio_source::<PannedSound>();
         }
         app.insert_resource(AudioDebug(self.debug))
             .insert_resource(DeviceMuted(self.device_muted))
-            .insert_resource(self.original_dir.as_deref().map(crate::audio_load::load_original).unwrap_or_default())
+            .insert_resource(
+                self.original_dir
+                    .as_deref()
+                    .map(crate::audio_load::load_original)
+                    .unwrap_or_default(),
+            )
             .init_resource::<ListenerState>()
             .init_resource::<CurrentMusic>()
             .init_resource::<Drums>()
@@ -856,7 +985,21 @@ impl Plugin for SoundPlugin {
             .add_message::<StopLoop>()
             .add_message::<PlayMusic>()
             .add_message::<SetIntensity>()
-            .add_systems(Update, (track_listener, music_for_state, fight_drums, play_sounds, run_loops, play_music, run_drums, apply_voices, reap_sinkless).chain());
+            .add_systems(
+                Update,
+                (
+                    track_listener,
+                    music_for_state,
+                    fight_drums,
+                    play_sounds,
+                    run_loops,
+                    play_music,
+                    run_drums,
+                    apply_voices,
+                    reap_sinkless,
+                )
+                    .chain(),
+            );
     }
 }
 
@@ -874,11 +1017,28 @@ impl Output<'_, '_> {
         self.device.is_some() && self.assets.is_some()
     }
 
-    fn spawn(&mut self, played: &Played, voice: Voice, settings: PlaybackSettings) -> Option<Entity> {
+    fn spawn(
+        &mut self,
+        played: &Played,
+        voice: Voice,
+        settings: PlaybackSettings,
+    ) -> Option<Entity> {
         let assets = self.assets.as_mut()?;
         let gains = Gains::new(played.gains.0, played.gains.1);
-        let handle = assets.add(PannedSound { source: played.clip.source.clone(), gains: gains.clone() });
-        Some(self.commands.spawn((AudioPlayer(handle), settings, Voice { gains, ..voice }, Unsunk::default())).id())
+        let handle = assets.add(PannedSound {
+            source: played.clip.source.clone(),
+            gains: gains.clone(),
+        });
+        Some(
+            self.commands
+                .spawn((
+                    AudioPlayer(handle),
+                    settings,
+                    Voice { gains, ..voice },
+                    Unsunk::default(),
+                ))
+                .id(),
+        )
     }
 
     fn log(&self, line: impl FnOnce() -> String) {
@@ -890,18 +1050,31 @@ impl Output<'_, '_> {
 
 /// Starts a sound's fade-out (kept if already fading).
 fn fade_out(commands: &mut Commands, e: Entity, secs: f32) {
-    commands.entity(e).insert_if_new(Fading { left: secs, total: secs });
+    commands.entity(e).insert_if_new(Fading {
+        left: secs,
+        total: secs,
+    });
 }
 
 fn track_listener(rig: Option<Res<CameraRig>>, mut listener: ResMut<ListenerState>) {
     if let Some(rig) = rig {
-        listener.0 = Listener { focus: rig.focus, forward: rig.forward(), right: rig.right() };
+        listener.0 = Listener {
+            focus: rig.focus,
+            forward: rig.forward(),
+            right: rig.right(),
+        };
     }
 }
 
 /// The menu's music behind the menus, the game's in a game.
-fn music_for_state(state: Option<Res<State<AppState>>>, current: Res<CurrentMusic>, mut music: MessageWriter<PlayMusic>) {
-    let Some(state) = state.filter(|s| s.is_changed()) else { return };
+fn music_for_state(
+    state: Option<Res<State<AppState>>>,
+    current: Res<CurrentMusic>,
+    mut music: MessageWriter<PlayMusic>,
+) {
+    let Some(state) = state.filter(|s| s.is_changed()) else {
+        return;
+    };
     let track = match state.get() {
         AppState::Menu => MusicTrack::Menu,
         AppState::Playing => MusicTrack::Game,
@@ -916,24 +1089,49 @@ type Playing<'w, 's> = Query<'w, 's, (Entity, &'static Voice), Without<Fading>>;
 
 /// The playing effects (not those fading out), ranked.
 fn ranks(voices: &Playing, listener: &Listener) -> Vec<(Entity, Rank)> {
-    let fx: Vec<(Entity, &Voice)> = voices.iter().filter(|(_, v)| v.role == Role::Effect).collect();
+    let fx: Vec<(Entity, &Voice)> = voices
+        .iter()
+        .filter(|(_, v)| v.role == Role::Effect)
+        .collect();
     fx.iter()
         .map(|(e, v)| {
             let copies = fx.iter().filter(|(_, o)| o.cue == v.cue).count();
-            let closeness = v.at.map_or(1.0, |at| place(listener, at).map_or(0.0, |p| p.gain));
-            (*e, Rank { priority: v.info.priority, copies, closeness, looped: v.loop_key.is_some() })
+            let closeness =
+                v.at.map_or(1.0, |at| place(listener, at).map_or(0.0, |p| p.gain));
+            (
+                *e,
+                Rank {
+                    priority: v.info.priority,
+                    copies,
+                    closeness,
+                    looped: v.loop_key.is_some(),
+                },
+            )
         })
         .collect()
 }
 
 /// Makes room for a new effect: fades out the lowest-ranked one if the new one outranks it and `may_cut`.
-fn admit(played: &Played, cue: SoundCue, looped: bool, may_cut: bool, voices: &Playing, listener: &Listener, commands: &mut Commands) -> Result<(), Skip> {
+fn admit(
+    played: &Played,
+    cue: SoundCue,
+    looped: bool,
+    may_cut: bool,
+    voices: &Playing,
+    listener: &Listener,
+    commands: &mut Commands,
+) -> Result<(), Skip> {
     let ranked = ranks(voices, listener);
     if !may_cut && ranked.len() >= MAX_FX {
         return Err(Skip::Busy);
     }
     let copies = voices.iter().filter(|(_, v)| v.cue == Some(cue)).count() + 1;
-    let new = Rank { priority: played.info.priority, copies, closeness: played.placement.map_or(1.0, |p| p.gain), looped };
+    let new = Rank {
+        priority: played.info.priority,
+        copies,
+        closeness: played.placement.map_or(1.0, |p| p.gain),
+        looped,
+    };
     let list: Vec<Rank> = ranked.iter().map(|r| r.1).collect();
     if let Some(i) = make_room(&list, new)? {
         fade_out(commands, ranked[i].0, FX_FADE);
@@ -958,22 +1156,54 @@ fn play_sounds(
     let moment = moment(state.as_deref(), speed.as_deref());
     for request in requests.read() {
         let cue = request.sound.cue;
-        let mut result = resolve_sound(request.sound, request.at, 1.0, &library, &listener.0, &mixer, out.on(), draws.next());
+        let mut result = resolve_sound(
+            request.sound,
+            request.at,
+            1.0,
+            &library,
+            &listener.0,
+            &mixer,
+            out.on(),
+            draws.next(),
+        );
         if let Ok(played) = &result {
             if waits(moment, request.at.is_some(), &played.info) {
                 result = Err(Skip::Held);
-            } else if request.owner.is_some_and(|o| voices.iter().any(|(_, v)| v.owner == Some(o))) {
+            } else if request
+                .owner
+                .is_some_and(|o| voices.iter().any(|(_, v)| v.owner == Some(o)))
+            {
                 result = Err(Skip::OwnerBusy);
-            } else if too_soon(last.0.get(&repeat_key(cue, request.at, request.owner.is_some())).copied(), now) {
+            } else if too_soon(
+                last.0
+                    .get(&repeat_key(cue, request.at, request.owner.is_some()))
+                    .copied(),
+                now,
+            ) {
                 result = Err(Skip::TooSoon);
-            } else if let Err(skip) = admit(played, cue, false, true, &voices, &listener.0, &mut out.commands) {
+            } else if let Err(skip) = admit(
+                played,
+                cue,
+                false,
+                true,
+                &voices,
+                &listener.0,
+                &mut out.commands,
+            ) {
                 result = Err(skip);
             }
         }
         out.log(|| describe_fx("fx", request.sound, request.at, &result));
         let Ok(played) = result else { continue };
-        last.0.insert(repeat_key(cue, request.at, request.owner.is_some()), now);
-        let voice = Voice { cue: Some(cue), info: played.info, at: request.at, owner: request.owner, ..Voice::new(Role::Effect) };
+        last.0
+            .insert(repeat_key(cue, request.at, request.owner.is_some()), now);
+        let voice = Voice {
+            cue: Some(cue),
+            info: played.info,
+            at: request.at,
+            owner: request.owner,
+            ..Voice::new(Role::Effect)
+        };
         out.spawn(&played, voice, PlaybackSettings::DESPAWN);
     }
 }
@@ -1003,7 +1233,15 @@ fn run_loops(
     mut voices: ParamSet<(Playing, Query<&mut Voice, Without<Fading>>)>,
 ) {
     for request in starts.read() {
-        let fresh = LoopState { sound: request.sound, kind: request.kind, at: request.at, volume: request.volume, stopping: false, started: false, skipped: None };
+        let fresh = LoopState {
+            sound: request.sound,
+            kind: request.kind,
+            at: request.at,
+            volume: request.volume,
+            stopping: false,
+            started: false,
+            skipped: None,
+        };
         let entry = loops.0.entry(request.key).or_insert(fresh);
         entry.at = request.at;
         entry.volume = request.volume;
@@ -1016,7 +1254,9 @@ fn run_loops(
         }
     }
     for StopLoop(key) in stops.read() {
-        let Some(state) = loops.0.get_mut(key) else { continue };
+        let Some(state) = loops.0.get_mut(key) else {
+            continue;
+        };
         match state.kind {
             LoopKind::Repeat => {
                 loops.0.remove(key);
@@ -1032,24 +1272,53 @@ fn run_loops(
     }
     let moment = moment(state.as_deref(), speed.as_deref());
     let playing: Vec<LoopKey> = voices.p0().iter().filter_map(|(_, v)| v.loop_key).collect();
-    let idle: Vec<LoopKey> = loops.0.keys().copied().filter(|k| !playing.contains(k)).collect();
+    let idle: Vec<LoopKey> = loops
+        .0
+        .keys()
+        .copied()
+        .filter(|k| !playing.contains(k))
+        .collect();
     for key in idle {
         let state = loops.0[&key];
         if state.stopping {
             loops.0.remove(&key);
             continue;
         }
-        let mut result = resolve_sound(state.sound, state.at, state.volume, &library, &listener.0, &mixer, out.on(), draws.next());
+        let mut result = resolve_sound(
+            state.sound,
+            state.at,
+            state.volume,
+            &library,
+            &listener.0,
+            &mixer,
+            out.on(),
+            draws.next(),
+        );
         if let Ok(played) = &result {
             if waits(moment, state.at.is_some(), &played.info) {
                 result = Err(Skip::Held);
-            } else if let Err(skip) = admit(played, state.sound.cue, true, !state.started, &voices.p0(), &listener.0, &mut out.commands) {
+            } else if let Err(skip) = admit(
+                played,
+                state.sound.cue,
+                true,
+                !state.started,
+                &voices.p0(),
+                &listener.0,
+                &mut out.commands,
+            ) {
                 result = Err(skip);
             }
         }
         let skipped = result.as_ref().err().copied();
         if news(skipped, state.skipped) {
-            out.log(|| describe_fx(&format!("fx loop={} start", key.0), state.sound, state.at, &result));
+            out.log(|| {
+                describe_fx(
+                    &format!("fx loop={} start", key.0),
+                    state.sound,
+                    state.at,
+                    &result,
+                )
+            });
         }
         let entry = loops.0.get_mut(&key).expect("listed above");
         entry.skipped = skipped;
@@ -1059,7 +1328,14 @@ fn run_loops(
             LoopKind::Repeat => PlaybackSettings::LOOP,
             LoopKind::Variety => PlaybackSettings::DESPAWN,
         };
-        let voice = Voice { cue: Some(state.sound.cue), info: played.info, at: state.at, loop_key: Some(key), weight: state.volume, ..Voice::new(Role::Effect) };
+        let voice = Voice {
+            cue: Some(state.sound.cue),
+            info: played.info,
+            at: state.at,
+            loop_key: Some(key),
+            weight: state.volume,
+            ..Voice::new(Role::Effect)
+        };
         out.spawn(&played, voice, settings);
     }
 }
@@ -1087,13 +1363,21 @@ fn play_music(
             }
         }
         let Some(track) = request.0 else {
-            *drums = Drums { intensity: drums.intensity, ..Drums::default() };
+            *drums = Drums {
+                intensity: drums.intensity,
+                ..Drums::default()
+            };
             out.log(|| "audio music stop".to_string());
             continue;
         };
         let seed = draws.next();
-        let bank = (track == MusicTrack::Game && !library.drums.is_empty()).then(|| (draws.next() % library.drums.len() as u64) as usize);
-        *drums = Drums { bank, intensity: drums.intensity, ..Drums::default() };
+        let bank = (track == MusicTrack::Game && !library.drums.is_empty())
+            .then(|| (draws.next() % library.drums.len() as u64) as usize);
+        *drums = Drums {
+            bank,
+            intensity: drums.intensity,
+            ..Drums::default()
+        };
         let result = resolve_music(library.pick_music(track, seed), &mixer, out.on());
         out.log(|| describe_music(&format!("track={track:?}"), &result));
         if let Ok(played) = result {
@@ -1103,7 +1387,14 @@ fn play_music(
 }
 
 /// Chains the drum loops: when one ends, the next from the fight intensity.
-fn run_drums(mut out: Output, mut intensities: MessageReader<SetIntensity>, mut drums: ResMut<Drums>, library: Res<SoundLibrary>, mixer: Res<Mixer>, voices: Playing) {
+fn run_drums(
+    mut out: Output,
+    mut intensities: MessageReader<SetIntensity>,
+    mut drums: ResMut<Drums>,
+    library: Res<SoundLibrary>,
+    mixer: Res<Mixer>,
+    voices: Playing,
+) {
     if let Some(SetIntensity(i)) = intensities.read().last() {
         drums.intensity = *i;
     }
@@ -1113,11 +1404,18 @@ fn run_drums(mut out: Output, mut intensities: MessageReader<SetIntensity>, mut 
     }
     let loops = library.drums.get(bank).map_or(&[][..], |b| b.as_slice());
     let intensity = drums.intensity;
-    let Some(entry) = drums.state.next(intensity, loops.len()) else { return };
+    let Some(entry) = drums.state.next(intensity, loops.len()) else {
+        return;
+    };
     let result = resolve_music(loops.get(entry).ok_or(Skip::NoClip), &mixer, out.on());
     let skipped = result.as_ref().err().copied();
     if skipped.is_none() || skipped != drums.skipped {
-        out.log(|| describe_music(&format!("drums bank={bank} entry={entry} ({intensity:?})"), &result));
+        out.log(|| {
+            describe_music(
+                &format!("drums bank={bank} entry={entry} ({intensity:?})"),
+                &result,
+            )
+        });
     }
     drums.skipped = skipped;
     if let Ok(played) = result {
@@ -1126,11 +1424,19 @@ fn run_drums(mut out: Output, mut intensities: MessageReader<SetIntensity>, mut 
 }
 
 /// The drums' intensity from the player's people fighting, sent when it changes.
-fn fight_drums(map: Option<Res<crate::world::CurrentMap>>, state: Option<Res<State<AppState>>>, drums: Res<Drums>, mut out: MessageWriter<SetIntensity>) {
+fn fight_drums(
+    map: Option<Res<crate::world::CurrentMap>>,
+    state: Option<Res<State<AppState>>>,
+    drums: Res<Drums>,
+    mut out: MessageWriter<SetIntensity>,
+) {
     let Some(state) = state else { return };
     let playing = *state.get() == AppState::Playing;
     let intensity = match map {
-        Some(map) if playing => crate::audio_drums::fight_intensity(&map.0.units, game_core::tribes::Owner::Tribe(crate::units::PLAYER)),
+        Some(map) if playing => crate::audio_drums::fight_intensity(
+            &map.0.units,
+            game_core::tribes::Owner::Tribe(crate::units::PLAYER),
+        ),
         _ => Intensity::Calm,
     };
     if intensity != drums.intensity {
@@ -1152,7 +1458,11 @@ fn apply_voices(
     mut voices: Query<(Entity, &Voice, Option<&mut Fading>, Option<&AudioSink>)>,
 ) {
     let moment = moment(state.as_deref(), speed.as_deref());
-    let transition = rig.is_some_and(|r| r.globe.as_ref().is_some_and(crate::planet_view::globe::Globe::in_transition));
+    let transition = rig.is_some_and(|r| {
+        r.globe
+            .as_ref()
+            .is_some_and(crate::planet_view::globe::Globe::in_transition)
+    });
     let dt = time.delta_secs();
     for (e, voice, fading, sink) in &mut voices {
         let hush = hush(voice.role, transition);
@@ -1187,7 +1497,8 @@ fn apply_voices(
         };
         voice.gains.set(l, r);
         if let Some(sink) = sink {
-            let wait = hush == Hush::Pause || voice.role == Role::Effect && waits(moment, voice.at.is_some(), &voice.info);
+            let wait = hush == Hush::Pause
+                || voice.role == Role::Effect && waits(moment, voice.at.is_some(), &voice.info);
             if wait != sink.is_paused() {
                 if wait { sink.pause() } else { sink.play() }
             }
@@ -1211,7 +1522,9 @@ fn reap_sinkless(
         if wait.0 >= SINK_WAIT {
             commands.entity(e).despawn();
             if debug.0 && !std::mem::replace(&mut *told, true) {
-                info!("audio: no sink after {SINK_WAIT} frames, no audio device? dropping such sounds");
+                info!(
+                    "audio: no sink after {SINK_WAIT} frames, no audio device? dropping such sounds"
+                );
             }
         }
     }
@@ -1225,20 +1538,38 @@ mod tests {
     use bevy::audio::PlaybackMode;
 
     fn clip(variant: u8) -> SoundClip {
-        SoundClip { variant, source: AudioSource { bytes: Arc::from(Vec::new()) }, reference: format!("test#{variant}") }
+        SoundClip {
+            variant,
+            source: AudioSource {
+                bytes: Arc::from(Vec::new()),
+            },
+            reference: format!("test#{variant}"),
+        }
     }
 
     fn library(variants: &[u8]) -> SoundLibrary {
         let mut lib = SoundLibrary::default();
-        lib.sounds.insert(SoundCue::Click, Family { info: CueInfo::default(), clips: variants.iter().map(|&v| clip(v)).collect() });
+        lib.sounds.insert(
+            SoundCue::Click,
+            Family {
+                info: CueInfo::default(),
+                clips: variants.iter().map(|&v| clip(v)).collect(),
+            },
+        );
         lib.music.insert(MusicTrack::Menu, vec![clip(1)]);
-        lib.music.insert(MusicTrack::Game, vec![clip(2), clip(3), clip(4), clip(5)]);
+        lib.music
+            .insert(MusicTrack::Game, vec![clip(2), clip(3), clip(4), clip(5)]);
         lib.drums = vec![(0..4).map(|e| clip(10 + e)).collect()];
         lib
     }
 
     fn full_mixer() -> Mixer {
-        Mixer { master: Level::new(100), music: Level::new(100), fx: Level::new(100), mute_all: false }
+        Mixer {
+            master: Level::new(100),
+            music: Level::new(100),
+            fx: Level::new(100),
+            mute_all: false,
+        }
     }
 
     /// A point `d` cells to the right of the default listener's ear.
@@ -1251,25 +1582,66 @@ mod tests {
     }
 
     fn click_loop(key: u64, kind: LoopKind, at: Option<Vec2>) -> PlayLoop {
-        PlayLoop { key: LoopKey(key), sound: SoundCue::Click.into(), kind, at, volume: 1.0 }
+        PlayLoop {
+            key: LoopKey(key),
+            sound: SoundCue::Click.into(),
+            kind,
+            at,
+            volume: 1.0,
+        }
     }
 
     #[test]
     fn a_variant_is_exactly_that_one_and_any_draws_from_the_family() {
         let lib = library(&[3, 1, 4, 5]);
-        assert_eq!(lib.pick(Sound::variant(SoundCue::Click, 4), 0).unwrap().0.variant, 4);
-        assert_eq!(lib.pick(Sound::variant(SoundCue::Click, 2), 0).unwrap_err(), Skip::NoVariant(2), "no fallback to a neighbour");
+        assert_eq!(
+            lib.pick(Sound::variant(SoundCue::Click, 4), 0)
+                .unwrap()
+                .0
+                .variant,
+            4
+        );
+        assert_eq!(
+            lib.pick(Sound::variant(SoundCue::Click, 2), 0).unwrap_err(),
+            Skip::NoVariant(2),
+            "no fallback to a neighbour"
+        );
         let mut draws = Draws::default();
-        let mut seen: Vec<u8> = (0..64).map(|_| lib.pick(Sound::any(SoundCue::Click), draws.next()).unwrap().0.variant).collect();
+        let mut seen: Vec<u8> = (0..64)
+            .map(|_| {
+                lib.pick(Sound::any(SoundCue::Click), draws.next())
+                    .unwrap()
+                    .0
+                    .variant
+            })
+            .collect();
         seen.sort_unstable();
         seen.dedup();
         assert_eq!(seen, vec![1, 3, 4, 5]);
         let single = library(&[1]);
         assert_eq!(single.pick(SoundCue::Click.into(), 7).unwrap().0.variant, 1);
-        assert_eq!(single.pick(Sound::variant(SoundCue::Click, 1), 7).unwrap().0.variant, 1);
-        assert_eq!(SoundLibrary::default().pick(SoundCue::Click.into(), 0).unwrap_err(), Skip::NoClip);
-        let games: Vec<u8> = (0..4).map(|s| lib.pick_music(MusicTrack::Game, s).unwrap().variant).collect();
-        assert_eq!(games, vec![2, 3, 4, 5], "a game's track is one of its variants");
+        assert_eq!(
+            single
+                .pick(Sound::variant(SoundCue::Click, 1), 7)
+                .unwrap()
+                .0
+                .variant,
+            1
+        );
+        assert_eq!(
+            SoundLibrary::default()
+                .pick(SoundCue::Click.into(), 0)
+                .unwrap_err(),
+            Skip::NoClip
+        );
+        let games: Vec<u8> = (0..4)
+            .map(|s| lib.pick_music(MusicTrack::Game, s).unwrap().variant)
+            .collect();
+        assert_eq!(
+            games,
+            vec![2, 3, 4, 5],
+            "a game's track is one of its variants"
+        );
     }
 
     #[test]
@@ -1277,25 +1649,78 @@ mod tests {
         let lib = library(&[1, 2]);
         let l = Listener::default();
         let sound = Sound::variant(SoundCue::Click, 2);
-        let played = resolve_sound(sound, Some(right_of_ear(0.0)), 1.0, &lib, &l, &full_mixer(), true, 0).unwrap();
+        let played = resolve_sound(
+            sound,
+            Some(right_of_ear(0.0)),
+            1.0,
+            &lib,
+            &l,
+            &full_mixer(),
+            true,
+            0,
+        )
+        .unwrap();
         assert_eq!(played.clip.variant, 2);
         assert!(near(played.gains.0, played.gains.1), "centred");
         let flat = resolve_sound(sound, None, 1.0, &lib, &l, &full_mixer(), true, 0).unwrap();
-        assert_eq!(flat.gains, (1.0, 1.0), "flat sounds play full on both sides");
-        assert_eq!(resolve_sound(sound, None, 0.25, &lib, &l, &full_mixer(), true, 0).unwrap().gains, (0.25, 0.25), "a loop's weight");
-        let far = resolve_sound(sound, Some(right_of_ear(CUTOFF)), 1.0, &lib, &l, &full_mixer(), true, 0);
+        assert_eq!(
+            flat.gains,
+            (1.0, 1.0),
+            "flat sounds play full on both sides"
+        );
+        assert_eq!(
+            resolve_sound(sound, None, 0.25, &lib, &l, &full_mixer(), true, 0)
+                .unwrap()
+                .gains,
+            (0.25, 0.25),
+            "a loop's weight"
+        );
+        let far = resolve_sound(
+            sound,
+            Some(right_of_ear(CUTOFF)),
+            1.0,
+            &lib,
+            &l,
+            &full_mixer(),
+            true,
+            0,
+        );
         assert!(matches!(far, Err(Skip::OutOfReach(_))));
-        let muted = Mixer { mute_all: true, ..full_mixer() };
-        assert_eq!(resolve_sound(sound, None, 1.0, &lib, &l, &muted, true, 0).unwrap_err(), Skip::MuteAll);
-        assert_eq!(resolve_sound(sound, None, 1.0, &lib, &l, &full_mixer(), false, 0).unwrap_err(), Skip::DeviceOff);
-        assert_eq!(resolve_music(SoundLibrary::default().pick_music(MusicTrack::Menu, 0), &full_mixer(), true).unwrap_err(), Skip::NoClip);
+        let muted = Mixer {
+            mute_all: true,
+            ..full_mixer()
+        };
+        assert_eq!(
+            resolve_sound(sound, None, 1.0, &lib, &l, &muted, true, 0).unwrap_err(),
+            Skip::MuteAll
+        );
+        assert_eq!(
+            resolve_sound(sound, None, 1.0, &lib, &l, &full_mixer(), false, 0).unwrap_err(),
+            Skip::DeviceOff
+        );
+        assert_eq!(
+            resolve_music(
+                SoundLibrary::default().pick_music(MusicTrack::Menu, 0),
+                &full_mixer(),
+                true
+            )
+            .unwrap_err(),
+            Skip::NoClip
+        );
     }
 
     #[test]
     fn gains_take_the_sounds_own_volume_falloff_and_balance() {
-        let half = CueInfo { volume: 64, ..CueInfo::default() };
+        let half = CueInfo {
+            volume: 64,
+            ..CueInfo::default()
+        };
         assert!((half.gain() - 0.5).abs() < 0.01);
-        let right = Placement { gain: 0.5, pan: 1.0, distance: 10.0 };
+        let right = Placement {
+            gain: 0.5,
+            pan: 1.0,
+            distance: 10.0,
+        };
         let (l, r) = voice_gains(0.8, Some(right));
         assert!(near(l, 0.0) && near(r, 0.4));
         assert_eq!(voice_gains(0.8, None), (0.8, 0.8));
@@ -1308,29 +1733,81 @@ mod tests {
         assert!(too_soon(Some(ms(1000)), ms(1249)));
         assert!(!too_soon(Some(ms(1000)), ms(1250)));
         let stone = SoundCue::StoneRise;
-        assert_eq!(repeat_key(stone, Some(Vec2::new(6.5, 109.5)), false), repeat_key(stone, Some(Vec2::new(6.9, 109.1)), false), "same cell");
-        assert_ne!(repeat_key(stone, Some(Vec2::new(6.5, 109.5)), false), repeat_key(stone, Some(Vec2::new(10.5, 109.5)), false), "another stone");
-        assert_ne!(repeat_key(stone, None, false), repeat_key(stone, Some(Vec2::ZERO), false));
+        assert_eq!(
+            repeat_key(stone, Some(Vec2::new(6.5, 109.5)), false),
+            repeat_key(stone, Some(Vec2::new(6.9, 109.1)), false),
+            "same cell"
+        );
+        assert_ne!(
+            repeat_key(stone, Some(Vec2::new(6.5, 109.5)), false),
+            repeat_key(stone, Some(Vec2::new(10.5, 109.5)), false),
+            "another stone"
+        );
+        assert_ne!(
+            repeat_key(stone, None, false),
+            repeat_key(stone, Some(Vec2::ZERO), false)
+        );
         let eat = SoundCue::WildEat;
-        assert_eq!(repeat_key(eat, Some(Vec2::new(6.5, 109.5)), true), repeat_key(eat, Some(Vec2::new(40.5, 9.5)), true), "another eater");
+        assert_eq!(
+            repeat_key(eat, Some(Vec2::new(6.5, 109.5)), true),
+            repeat_key(eat, Some(Vec2::new(40.5, 9.5)), true),
+            "another eater"
+        );
     }
 
     #[test]
     fn a_full_mix_cuts_the_lowest_scored_for_one_scoring_as_much() {
-        let r = |priority, copies, closeness| Rank { priority, copies, closeness, looped: false };
+        let r = |priority, copies, closeness| Rank {
+            priority,
+            copies,
+            closeness,
+            looped: false,
+        };
         assert_eq!(r(0x80, 1, 1.0).score(), 0x80 * 256 * 1024);
-        assert_eq!(r(0x80, 1, 0.0).score(), (0x80 * 256 >> 7) * 1024, "127 steps away: halved 7 times");
-        assert_eq!(r(0x80, 3, 1.0).score(), 0x80 * 256 * 1024 / 4, "two other copies");
-        assert_eq!(Rank { looped: true, ..r(0x80, 2, 1.0) }.score(), 0x80 * 256 * 1024 / 4, "a loop's copy counts twice");
+        assert_eq!(
+            r(0x80, 1, 0.0).score(),
+            (0x80 * 256 >> 7) * 1024,
+            "127 steps away: halved 7 times"
+        );
+        assert_eq!(
+            r(0x80, 3, 1.0).score(),
+            0x80 * 256 * 1024 / 4,
+            "two other copies"
+        );
+        assert_eq!(
+            Rank {
+                looped: true,
+                ..r(0x80, 2, 1.0)
+            }
+            .score(),
+            0x80 * 256 * 1024 / 4,
+            "a loop's copy counts twice"
+        );
         let mut playing = vec![r(0x80, 1, 0.9); MAX_FX - 1];
         assert_eq!(make_room(&playing, r(0, 1, 0.1)), Ok(None), "room left");
         playing.push(r(0x80, 1, 0.2));
-        assert_eq!(make_room(&playing, r(0x80, 1, 0.5)), Ok(Some(MAX_FX - 1)), "the farthest of equal priority");
-        assert_eq!(make_room(&playing, r(0x80, 1, 0.2)), Ok(Some(MAX_FX - 1)), "as much is enough");
+        assert_eq!(
+            make_room(&playing, r(0x80, 1, 0.5)),
+            Ok(Some(MAX_FX - 1)),
+            "the farthest of equal priority"
+        );
+        assert_eq!(
+            make_room(&playing, r(0x80, 1, 0.2)),
+            Ok(Some(MAX_FX - 1)),
+            "as much is enough"
+        );
         assert_eq!(make_room(&playing, r(0x80, 1, 0.0)), Err(Skip::Busy));
-        assert_eq!(make_room(&playing, r(0xFF, 1, 0.6)), Ok(Some(MAX_FX - 1)), "priority outweighs a little distance");
+        assert_eq!(
+            make_room(&playing, r(0xFF, 1, 0.6)),
+            Ok(Some(MAX_FX - 1)),
+            "priority outweighs a little distance"
+        );
         playing[3] = r(0x80, 8, 1.0);
-        assert_eq!(make_room(&playing, r(0x80, 1, 0.9)), Ok(Some(3)), "many copies of one sound go first");
+        assert_eq!(
+            make_room(&playing, r(0x80, 1, 0.9)),
+            Ok(Some(3)),
+            "many copies of one sound go first"
+        );
     }
 
     #[test]
@@ -1338,23 +1815,54 @@ mod tests {
         assert_eq!(hush(Role::Track, true), Hush::Pause);
         assert_eq!(hush(Role::Drum, true), Hush::Pause);
         assert_eq!(hush(Role::Effect, true), Hush::Stop);
-        assert!([Role::Track, Role::Drum, Role::Effect].into_iter().all(|r| hush(r, false) == Hush::Play));
+        assert!(
+            [Role::Track, Role::Drum, Role::Effect]
+                .into_iter()
+                .all(|r| hush(r, false) == Hush::Play)
+        );
     }
 
     #[test]
     fn what_plays_while_paused_or_behind_a_menu() {
         let plain = CueInfo::default();
-        let flagged = CueInfo { while_paused: true, ..plain };
-        let paused = GameSpeed { paused: true, times: 1 };
+        let flagged = CueInfo {
+            while_paused: true,
+            ..plain
+        };
+        let paused = GameSpeed {
+            paused: true,
+            times: 1,
+        };
         assert_eq!(moment(None, None), Moment::Running);
-        assert_eq!(moment(Some(&State::new(AppState::Playing)), Some(&paused)), Moment::Paused);
-        assert_eq!(moment(Some(&State::new(AppState::Paused)), None), Moment::Overlay);
-        assert_eq!(moment(Some(&State::new(AppState::Menu)), Some(&paused)), Moment::Overlay);
-        assert_eq!(moment(Some(&State::new(AppState::Ended)), None), Moment::Running);
+        assert_eq!(
+            moment(Some(&State::new(AppState::Playing)), Some(&paused)),
+            Moment::Paused
+        );
+        assert_eq!(
+            moment(Some(&State::new(AppState::Paused)), None),
+            Moment::Overlay
+        );
+        assert_eq!(
+            moment(Some(&State::new(AppState::Menu)), Some(&paused)),
+            Moment::Overlay
+        );
+        assert_eq!(
+            moment(Some(&State::new(AppState::Ended)), None),
+            Moment::Running
+        );
         assert!(!waits(Moment::Running, true, &plain));
-        assert!(waits(Moment::Paused, false, &plain), "paused: even interface sounds wait");
-        assert!(!waits(Moment::Paused, true, &flagged), "unless flagged for it");
-        assert!(waits(Moment::Overlay, true, &flagged), "a menu: only interface sounds");
+        assert!(
+            waits(Moment::Paused, false, &plain),
+            "paused: even interface sounds wait"
+        );
+        assert!(
+            !waits(Moment::Paused, true, &flagged),
+            "unless flagged for it"
+        );
+        assert!(
+            waits(Moment::Overlay, true, &flagged),
+            "a menu: only interface sounds"
+        );
         assert!(!waits(Moment::Overlay, false, &plain));
     }
 
@@ -1373,24 +1881,61 @@ mod tests {
         let sound = Sound::variant(SoundCue::Click, 4);
         let at = Some(right_of_ear(24.0));
         let ok = resolve_sound(sound, at, 1.0, &lib, &l, &full_mixer(), true, 0);
-        assert_eq!(describe_fx("fx", sound, at, &ok), "audio fx cue=Click#4 (asked 4) ref=test#4 at=(24.0,16.0) dist=24.0 pan=1.00 gain=0.00/0.75");
-        let ui = resolve_sound(SoundCue::Click.into(), None, 1.0, &lib, &l, &full_mixer(), true, 0);
-        assert_eq!(describe_fx("fx", SoundCue::Click.into(), None, &ui), "audio fx cue=Click#4 (asked any) ref=test#4 at=none gain=1.00/1.00");
         assert_eq!(
-            describe_fx("fx loop=7 start", Sound::variant(SoundCue::Click, 9), None, &Err(Skip::NoVariant(9))),
+            describe_fx("fx", sound, at, &ok),
+            "audio fx cue=Click#4 (asked 4) ref=test#4 at=(24.0,16.0) dist=24.0 pan=1.00 gain=0.00/0.75"
+        );
+        let ui = resolve_sound(
+            SoundCue::Click.into(),
+            None,
+            1.0,
+            &lib,
+            &l,
+            &full_mixer(),
+            true,
+            0,
+        );
+        assert_eq!(
+            describe_fx("fx", SoundCue::Click.into(), None, &ui),
+            "audio fx cue=Click#4 (asked any) ref=test#4 at=none gain=1.00/1.00"
+        );
+        assert_eq!(
+            describe_fx(
+                "fx loop=7 start",
+                Sound::variant(SoundCue::Click, 9),
+                None,
+                &Err(Skip::NoVariant(9))
+            ),
             "audio fx loop=7 start cue=Click (asked 9) at=none skipped: no variant 9"
         );
         let far = Err(Skip::OutOfReach(OutOfReach { distance: 51.0 }));
-        assert_eq!(describe_fx("fx", sound, at, &far), "audio fx cue=Click (asked 4) at=(24.0,16.0) skipped: out of range (dist=51.0)");
+        assert_eq!(
+            describe_fx("fx", sound, at, &far),
+            "audio fx cue=Click (asked 4) at=(24.0,16.0) skipped: out of range (dist=51.0)"
+        );
         let music = resolve_music(lib.pick_music(MusicTrack::Menu, 0), &full_mixer(), true);
-        assert_eq!(describe_music("track=Menu", &music), "audio music track=Menu ref=test#1 gain=1.00");
-        assert_eq!(describe_music("drums bank=0 entry=2 (Melee)", &Err(Skip::DeviceOff)), "audio music drums bank=0 entry=2 (Melee) skipped: audio device off");
-        assert_eq!(describe_fx("fx", sound, None, &Err(Skip::OwnerBusy)), "audio fx cue=Click (asked 4) at=none skipped: its owner has a sound playing");
+        assert_eq!(
+            describe_music("track=Menu", &music),
+            "audio music track=Menu ref=test#1 gain=1.00"
+        );
+        assert_eq!(
+            describe_music("drums bank=0 entry=2 (Melee)", &Err(Skip::DeviceOff)),
+            "audio music drums bank=0 entry=2 (Melee) skipped: audio device off"
+        );
+        assert_eq!(
+            describe_fx("fx", sound, None, &Err(Skip::OwnerBusy)),
+            "audio fx cue=Click (asked 4) at=none skipped: its owner has a sound playing"
+        );
     }
 
     fn app(device: bool, lib: SoundLibrary) -> App {
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default())).add_plugins(SoundPlugin { debug: false, device_muted: false, original_dir: None });
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .add_plugins(SoundPlugin {
+                debug: false,
+                device_muted: false,
+                original_dir: None,
+            });
         if device {
             app.insert_resource(AudioOut).init_asset::<PannedSound>();
         }
@@ -1400,8 +1945,12 @@ mod tests {
 
     /// The voices playing, not those fading out.
     fn voices(app: &mut App) -> Vec<(Entity, Voice, PlaybackSettings)> {
-        let mut q = app.world_mut().query_filtered::<(Entity, &Voice, &PlaybackSettings), Without<Fading>>();
-        q.iter(app.world()).map(|(e, v, s)| (e, v.clone(), *s)).collect()
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Voice, &PlaybackSettings), Without<Fading>>();
+        q.iter(app.world())
+            .map(|(e, v, s)| (e, v.clone(), *s))
+            .collect()
     }
 
     fn fading(app: &mut App) -> usize {
@@ -1409,7 +1958,10 @@ mod tests {
     }
 
     fn effects(app: &mut App) -> Vec<(Entity, Voice, PlaybackSettings)> {
-        voices(app).into_iter().filter(|v| v.1.role == Role::Effect).collect()
+        voices(app)
+            .into_iter()
+            .filter(|v| v.1.role == Role::Effect)
+            .collect()
     }
 
     fn send<M: Message>(app: &mut App, m: M) {
@@ -1421,11 +1973,18 @@ mod tests {
         let mut app = app(true, library(&[1]));
         send(&mut app, PlaySound::at(SoundCue::Click, right_of_ear(3.0)));
         send(&mut app, PlaySound::at(SoundCue::Click, right_of_ear(60.0)));
-        send(&mut app, PlaySound::flat(Sound::variant(SoundCue::Click, 7)));
+        send(
+            &mut app,
+            PlaySound::flat(Sound::variant(SoundCue::Click, 7)),
+        );
         send(&mut app, PlaySound::at(SoundCue::Click, right_of_ear(3.0)));
         app.update();
         let spawned = effects(&mut app);
-        assert_eq!(spawned.len(), 1, "far, unknown variant, and the same sound from the same place within 250 ms");
+        assert_eq!(
+            spawned.len(),
+            1,
+            "far, unknown variant, and the same sound from the same place within 250 ms"
+        );
         let (_, voice, settings) = &spawned[0];
         assert_eq!(voice.at, Some(right_of_ear(3.0)));
         assert!(matches!(settings.mode, PlaybackMode::Despawn));
@@ -1437,21 +1996,41 @@ mod tests {
     fn an_owner_gets_one_sound_at_a_time() {
         let mut app = app(true, library(&[1]));
         let owner = SoundOwner(42);
-        send(&mut app, PlaySound::at(SoundCue::Click, right_of_ear(1.0)).owned_by(owner));
+        send(
+            &mut app,
+            PlaySound::at(SoundCue::Click, right_of_ear(1.0)).owned_by(owner),
+        );
         app.update();
         app.world_mut().resource_mut::<LastStarts>().0.clear();
-        send(&mut app, PlaySound::at(SoundCue::Click, right_of_ear(1.0)).owned_by(owner));
-        send(&mut app, PlaySound::at(SoundCue::Click, right_of_ear(1.0)).owned_by(SoundOwner(7)));
+        send(
+            &mut app,
+            PlaySound::at(SoundCue::Click, right_of_ear(1.0)).owned_by(owner),
+        );
+        send(
+            &mut app,
+            PlaySound::at(SoundCue::Click, right_of_ear(1.0)).owned_by(SoundOwner(7)),
+        );
         app.update();
-        assert_eq!(effects(&mut app).len(), 2, "the second sound of 42 waits for the first to end");
+        assert_eq!(
+            effects(&mut app).len(),
+            2,
+            "the second sound of 42 waits for the first to end"
+        );
     }
 
     #[test]
     fn a_paused_game_starts_no_effects_but_lets_flagged_ones_through() {
         let mut lib = library(&[1]);
-        lib.sounds.get_mut(&SoundCue::Click).unwrap().info.while_paused = true;
+        lib.sounds
+            .get_mut(&SoundCue::Click)
+            .unwrap()
+            .info
+            .while_paused = true;
         let mut app = app(true, library(&[1]));
-        app.insert_resource(GameSpeed { paused: true, times: 1 });
+        app.insert_resource(GameSpeed {
+            paused: true,
+            times: 1,
+        });
         send(&mut app, PlaySound::flat(SoundCue::Click));
         app.update();
         assert!(effects(&mut app).is_empty());
@@ -1465,7 +2044,14 @@ mod tests {
     fn a_sound_out_of_reach_fades_out_and_a_loop_comes_back_with_the_camera() {
         let mut app = app(true, library(&[1]));
         let at = Some(right_of_ear(3.0));
-        send(&mut app, PlaySound { sound: SoundCue::Click.into(), at, owner: None });
+        send(
+            &mut app,
+            PlaySound {
+                sound: SoundCue::Click.into(),
+                at,
+                owner: None,
+            },
+        );
         send(&mut app, click_loop(1, LoopKind::Repeat, at));
         app.update();
         assert_eq!(effects(&mut app).len(), 2);
@@ -1478,15 +2064,28 @@ mod tests {
             app.update();
         }
         let back = effects(&mut app);
-        assert!(back.iter().all(|v| v.1.loop_key == Some(LoopKey(1))), "the loop, not the one-shot");
+        assert!(
+            back.iter().all(|v| v.1.loop_key == Some(LoopKey(1))),
+            "the loop, not the one-shot"
+        );
     }
 
     #[test]
     fn a_repeat_loop_follows_its_owner_and_fades_when_stopped() {
         let mut app = app(true, library(&[1]));
-        send(&mut app, click_loop(9, LoopKind::Repeat, Some(right_of_ear(1.0))));
+        send(
+            &mut app,
+            click_loop(9, LoopKind::Repeat, Some(right_of_ear(1.0))),
+        );
         app.update();
-        send(&mut app, PlayLoop { at: Some(right_of_ear(-2.0)), volume: 0.5, ..click_loop(9, LoopKind::Repeat, None) });
+        send(
+            &mut app,
+            PlayLoop {
+                at: Some(right_of_ear(-2.0)),
+                volume: 0.5,
+                ..click_loop(9, LoopKind::Repeat, None)
+            },
+        );
         app.update();
         let v = effects(&mut app);
         assert_eq!(v.len(), 1, "moved, not started again");
@@ -1514,7 +2113,11 @@ mod tests {
         send(&mut app, StopLoop(LoopKey(2)));
         app.update();
         let last = effects(&mut app);
-        assert_eq!((last.len(), fading(&mut app)), (1, 0), "the current variant finishes, no fade");
+        assert_eq!(
+            (last.len(), fading(&mut app)),
+            (1, 0),
+            "the current variant finishes, no fade"
+        );
         app.world_mut().despawn(last[0].0);
         app.update();
         app.update();
@@ -1525,7 +2128,14 @@ mod tests {
     fn a_full_mix_lets_a_better_sound_in() {
         let mut app = app(true, library(&[1]));
         for i in 0..MAX_FX {
-            send(&mut app, click_loop(i as u64, LoopKind::Repeat, Some(right_of_ear(10.0 + i as f32))));
+            send(
+                &mut app,
+                click_loop(
+                    i as u64,
+                    LoopKind::Repeat,
+                    Some(right_of_ear(10.0 + i as f32)),
+                ),
+            );
         }
         app.update();
         assert_eq!(effects(&mut app).len(), MAX_FX);
@@ -1535,20 +2145,34 @@ mod tests {
         send(&mut app, PlaySound::flat(SoundCue::Click));
         app.update();
         let v = effects(&mut app);
-        assert_eq!((v.len(), fading(&mut app)), (MAX_FX, 1), "one fades out for it");
+        assert_eq!(
+            (v.len(), fading(&mut app)),
+            (MAX_FX, 1),
+            "one fades out for it"
+        );
         assert!(v.iter().any(|(_, voice, _)| voice.loop_key.is_none()));
         for _ in 0..3 {
             app.update();
         }
-        let loops = effects(&mut app).iter().filter(|v| v.1.loop_key.is_some()).count();
-        assert_eq!(loops, MAX_FX - 1, "the cut loop waits for a free slot instead of cutting another");
+        let loops = effects(&mut app)
+            .iter()
+            .filter(|v| v.1.loop_key.is_some())
+            .count();
+        assert_eq!(
+            loops,
+            MAX_FX - 1,
+            "the cut loop waits for a free slot instead of cutting another"
+        );
     }
 
     #[test]
     fn music_plays_its_track_and_chains_drums_from_the_fighting() {
         let mut app = app(true, library(&[1]));
         let roles = |app: &mut App| {
-            let mut r: Vec<String> = voices(app).iter().map(|v| format!("{:?}", v.1.role)).collect();
+            let mut r: Vec<String> = voices(app)
+                .iter()
+                .map(|v| format!("{:?}", v.1.role))
+                .collect();
             r.sort();
             r
         };
@@ -1561,9 +2185,19 @@ mod tests {
         assert_eq!(fading(&mut app), 1, "the menu track fades out");
         send(&mut app, SetIntensity(Intensity::Attacking));
         app.update();
-        assert_eq!(roles(&mut app), vec!["Drum", "Track"], "a fight starts the drums");
-        let drum = voices(&mut app).into_iter().find(|v| v.1.role == Role::Drum).unwrap();
-        assert!(matches!(drum.2.mode, PlaybackMode::Despawn), "each drum loop ends, the next is chosen");
+        assert_eq!(
+            roles(&mut app),
+            vec!["Drum", "Track"],
+            "a fight starts the drums"
+        );
+        let drum = voices(&mut app)
+            .into_iter()
+            .find(|v| v.1.role == Role::Drum)
+            .unwrap();
+        assert!(
+            matches!(drum.2.mode, PlaybackMode::Despawn),
+            "each drum loop ends, the next is chosen"
+        );
         send(&mut app, SetIntensity(Intensity::Melee));
         app.world_mut().despawn(drum.0);
         app.update();
@@ -1586,7 +2220,11 @@ mod tests {
         send(&mut app, PlayMusic(Some(MusicTrack::Menu)));
         app.update();
         assert!(voices(&mut app).is_empty());
-        assert_eq!(app.world().resource::<CurrentMusic>().0, Some(MusicTrack::Menu), "still knows what should play");
+        assert_eq!(
+            app.world().resource::<CurrentMusic>().0,
+            Some(MusicTrack::Menu),
+            "still knows what should play"
+        );
     }
 
     #[test]

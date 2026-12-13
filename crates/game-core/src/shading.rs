@@ -26,14 +26,27 @@ impl Default for SunParams {
     /// on-disk `Inclination`) - the two paths that could move it off 147 are both gated behind a flag measured OFF
     /// this session.
     fn default() -> Self {
-        SunParams { x: 147, z: 147, base: 147 }
+        SunParams {
+            x: 147,
+            z: 147,
+            base: 147,
+        }
     }
 }
 
 /// For the cell and its 8 neighbours, compass order N, E, S, W, NE, SE, SW, NW (rev/fire.md "Volcano
 /// lava flow": "the engine's standard +-2-unit 3x3 walk"). `-z` is north, matching `map::OUR_MAPS_CAMERA`'s own
 /// "looking north (towards -z)".
-const COMPASS: [(i32, i32); 8] = [(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1)];
+const COMPASS: [(i32, i32); 8] = [
+    (0, -1),
+    (1, 0),
+    (0, 1),
+    (-1, 0),
+    (1, -1),
+    (1, 1),
+    (-1, 1),
+    (-1, -1),
+];
 
 /// The original's own general slope measure (rev/combat.md "Building ashes" "Drawn"): `clamp((max -
 /// min) / 8, 1, 127)` over the cell and its 8 immediate neighbours, 0 only when all 9 share the same height
@@ -41,9 +54,15 @@ const COMPASS: [(i32, i32); 8] = [(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1,
 /// (`GameMap::recompute_shading`'s priority resolution): the original's own recompute "skips flagged cells"
 /// (rev/combat.md "Building ashes" "Drawn").
 fn general_slope_blend(terrain: &Heightmap, x: i32, z: i32) -> u8 {
-    let heights = std::iter::once((0, 0)).chain(COMPASS).map(|(dx, dz)| terrain.get(x + dx, z + dz));
+    let heights = std::iter::once((0, 0))
+        .chain(COMPASS)
+        .map(|(dx, dz)| terrain.get(x + dx, z + dz));
     let (min, max) = heights.fold((u16::MAX, 0u16), |(min, max), h| (min.min(h), max.max(h)));
-    if max == min { 0 } else { (((max - min) / 8) as u8).clamp(1, 127) }
+    if max == min {
+        0
+    } else {
+        (((max - min) / 8) as u8).clamp(1, 127)
+    }
 }
 
 /// The cell's own downhill compass direction, 1-8 (`COMPASS`'s order), 0 flat: the running minimum starts at the
@@ -98,7 +117,13 @@ pub struct CellShading {
 
 impl CellShading {
     pub fn new(size: usize, sun: SunParams) -> Self {
-        CellShading { size, blend: vec![0; size * size], light: vec![0; size * size], downhill: vec![0; size * size], sun }
+        CellShading {
+            size,
+            blend: vec![0; size * size],
+            light: vec![0; size * size],
+            downhill: vec![0; size * size],
+            sun,
+        }
     }
 
     /// The same size and sun, every cell zero: a loaded save's shading (its cells are not saved) before its
@@ -131,7 +156,13 @@ impl CellShading {
     /// original's own recompute gives its blend-flagged cells (rev/combat.md "Building ashes" "Drawn":
     /// "skips flagged cells"). Called from the two places `GameMap` assembles its own `DirtyRect` output
     /// (`apply`, `tick`), never left to an individual caller to remember.
-    pub fn recompute(&mut self, terrain: &Heightmap, ashes: &Ashes, lava_blend: &HashMap<(i32, i32), u8>, dirty: &[DirtyRect]) {
+    pub fn recompute(
+        &mut self,
+        terrain: &Heightmap,
+        ashes: &Ashes,
+        lava_blend: &HashMap<(i32, i32), u8>,
+        dirty: &[DirtyRect],
+    ) {
         const MARGIN: i32 = 2;
         let s = self.size as i32;
         for rect in dirty {
@@ -139,7 +170,11 @@ impl CellShading {
                 for x in rect.min.0 - MARGIN..rect.max.0 + MARGIN {
                     let (cx, cz) = (x.rem_euclid(s), z.rem_euclid(s));
                     let i = (cz * s + cx) as usize;
-                    self.blend[i] = lava_blend.get(&(cx, cz)).copied().or_else(|| ashes.darkness((cx, cz))).unwrap_or_else(|| general_slope_blend(terrain, cx, cz));
+                    self.blend[i] = lava_blend
+                        .get(&(cx, cz))
+                        .copied()
+                        .or_else(|| ashes.darkness((cx, cz)))
+                        .unwrap_or_else(|| general_slope_blend(terrain, cx, cz));
                     let ambient = self.downhill[i] & 0xF;
                     self.downhill[i] = (downhill_of(terrain, cx, cz) << 4) | ambient;
                     self.light[i] = cell_light(terrain, &self.sun, ambient, cx, cz);
@@ -164,7 +199,10 @@ mod tests {
     }
 
     fn recompute_all(shading: &mut CellShading, terrain: &Heightmap) {
-        let whole = DirtyRect { min: (0, 0), max: (terrain.size() as i32, terrain.size() as i32) };
+        let whole = DirtyRect {
+            min: (0, 0),
+            max: (terrain.size() as i32, terrain.size() as i32),
+        };
         shading.recompute(terrain, &Ashes::default(), &HashMap::new(), &[whole]);
     }
 
@@ -188,8 +226,16 @@ mod tests {
         let mut shading = CellShading::new(8, SunParams::default());
         recompute_all(&mut shading, &terrain);
         assert_eq!(shading.blend(4, 4), 16);
-        assert_eq!(shading.blend(4, 3), 16, "a neighbour reads the same slope between it and the peak");
-        assert_eq!(shading.downhill_dir(4, 4), 1, "every neighbour is lower: north wins the tie");
+        assert_eq!(
+            shading.blend(4, 3),
+            16,
+            "a neighbour reads the same slope between it and the peak"
+        );
+        assert_eq!(
+            shading.downhill_dir(4, 4),
+            1,
+            "every neighbour is lower: north wins the tie"
+        );
     }
 
     #[test]
@@ -209,7 +255,11 @@ mod tests {
         terrain.set(5, 4, 50); // east of (4,4)
         let mut shading = CellShading::new(8, SunParams::default());
         recompute_all(&mut shading, &terrain);
-        assert_eq!(shading.downhill_dir(4, 4), 1, "north (index 0 + 1) wins the tie over east");
+        assert_eq!(
+            shading.downhill_dir(4, 4),
+            1,
+            "north (index 0 + 1) wins the tie over east"
+        );
     }
 
     #[test]
@@ -223,8 +273,16 @@ mod tests {
     #[test]
     fn light_clamps_at_both_ends() {
         let terrain = flat(8, 100);
-        let bright = SunParams { x: 0, z: 0, base: 1_000_000 };
-        let dark = SunParams { x: 0, z: 0, base: -1_000_000 };
+        let bright = SunParams {
+            x: 0,
+            z: 0,
+            base: 1_000_000,
+        };
+        let dark = SunParams {
+            x: 0,
+            z: 0,
+            base: -1_000_000,
+        };
         assert_eq!(cell_light(&terrain, &bright, 0, 4, 4), 255);
         assert_eq!(cell_light(&terrain, &dark, 0, 4, 4), 0);
     }
@@ -233,7 +291,11 @@ mod tests {
     fn light_reacts_to_a_slope_along_each_axis() {
         let mut terrain = flat(8, 100);
         terrain.set(5, 4, 900); // steep rise 1 cell to the east of (4,4): dx = 100 - 900 = -800 (negative)
-        let sun = SunParams { x: 100, z: 100, base: 0 };
+        let sun = SunParams {
+            x: 100,
+            z: 100,
+            base: 0,
+        };
         let flat_light = cell_light(&terrain, &sun, 0, 1, 1);
         let sloped_light = cell_light(&terrain, &sun, 0, 4, 4);
         assert_ne!(flat_light, sloped_light);
@@ -246,7 +308,10 @@ mod tests {
         let mut incremental = CellShading::new(16, SunParams::default());
         recompute_all(&mut incremental, &terrain); // seed it on the old terrain
         terrain.set(5, 5, 900);
-        let dirty = DirtyRect { min: (5, 5), max: (6, 6) };
+        let dirty = DirtyRect {
+            min: (5, 5),
+            max: (6, 6),
+        };
         incremental.recompute(&terrain, &Ashes::default(), &HashMap::new(), &[dirty]);
         let mut from_scratch = CellShading::new(16, SunParams::default());
         recompute_all(&mut from_scratch, &terrain);
@@ -260,9 +325,16 @@ mod tests {
         let terrain = flat(8, 100);
         let mut shading = CellShading::new(8, SunParams::default());
         let lava = HashMap::from([((4, 4), 200u8)]);
-        let whole = DirtyRect { min: (0, 0), max: (8, 8) };
+        let whole = DirtyRect {
+            min: (0, 0),
+            max: (8, 8),
+        };
         shading.recompute(&terrain, &Ashes::default(), &lava, &[whole]);
-        assert_eq!(shading.blend(4, 4), 200, "flat ground would otherwise read blend 0");
+        assert_eq!(
+            shading.blend(4, 4),
+            200,
+            "flat ground would otherwise read blend 0"
+        );
     }
 
     #[test]
@@ -271,7 +343,10 @@ mod tests {
         let mut ashes = Ashes::default();
         ashes.add(vec![(4, 4)]);
         let mut shading = CellShading::new(8, SunParams::default());
-        let whole = DirtyRect { min: (0, 0), max: (8, 8) };
+        let whole = DirtyRect {
+            min: (0, 0),
+            max: (8, 8),
+        };
         shading.recompute(&terrain, &ashes, &HashMap::new(), &[whole]);
         assert_eq!(shading.blend(4, 4), crate::ashes::DARK);
     }

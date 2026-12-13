@@ -70,7 +70,11 @@ fn decode(data: &[u8], width: usize, height: usize, mut p: usize) -> Result<Spri
             }
         }
     }
-    Ok(Sprite { width, height, pixels })
+    Ok(Sprite {
+        width,
+        height,
+        pixels,
+    })
 }
 
 impl SpriteBank {
@@ -79,11 +83,16 @@ impl SpriteBank {
             return Err(bad(8, data.len()));
         }
         let count = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as usize;
-        let table = data.get(8..8 + count * 8).ok_or_else(|| bad(8 + count * 8, data.len()))?;
+        let table = data
+            .get(8..8 + count * 8)
+            .ok_or_else(|| bad(8 + count * 8, data.len()))?;
         let sprites = table
             .chunks_exact(8)
             .map(|e| {
-                let (w, h) = (u16::from_le_bytes([e[0], e[1]]), u16::from_le_bytes([e[2], e[3]]));
+                let (w, h) = (
+                    u16::from_le_bytes([e[0], e[1]]),
+                    u16::from_le_bytes([e[2], e[3]]),
+                );
                 let off = u32::from_le_bytes([e[4], e[5], e[6], e[7]]) as usize;
                 decode(data, w as usize, h as usize, off)
             })
@@ -130,7 +139,10 @@ mod tests {
     #[test]
     fn rejects_bad_files() {
         assert!(SpriteBank::parse(b"NOPE\0\0\0\0").is_err());
-        assert!(SpriteBank::parse(&bank(&[(2, 1, &[2, 1])])).is_err(), "truncated run");
+        assert!(
+            SpriteBank::parse(&bank(&[(2, 1, &[2, 1])])).is_err(),
+            "truncated run"
+        );
     }
 
     #[test]
@@ -140,7 +152,14 @@ mod tests {
         let first = d[12..16].to_vec();
         d[20..24].copy_from_slice(&first);
         let b = SpriteBank::parse(&d).unwrap();
-        assert_eq!(b.sprites[1], Sprite { width: 0, height: 0, pixels: Vec::new() });
+        assert_eq!(
+            b.sprites[1],
+            Sprite {
+                width: 0,
+                height: 0,
+                pixels: Vec::new()
+            }
+        );
         assert_eq!(b.sprites[1].tip(), None);
     }
 
@@ -148,6 +167,12 @@ mod tests {
     fn the_trailing_7f_after_each_sprite_is_never_read() {
         let (a, b) = ([1, 5, 0, 0x7f], [1, 6, 0, 0x7f]);
         let bank = SpriteBank::parse(&bank(&[(1, 1, &a), (1, 1, &b)])).unwrap();
-        assert_eq!(bank.sprites.iter().map(|s| s.pixels.clone()).collect::<Vec<_>>(), vec![vec![Some(5)], vec![Some(6)]]);
+        assert_eq!(
+            bank.sprites
+                .iter()
+                .map(|s| s.pixels.clone())
+                .collect::<Vec<_>>(),
+            vec![vec![Some(5)], vec![Some(6)]]
+        );
     }
 }

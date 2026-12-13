@@ -13,10 +13,10 @@
 //! Drowning at the shore needs no code here: it already falls out of the generic per-turn drowning check once a
 //! wildman stands on a wet spot (`Unit::tick`'s own drowning branch, kind-independent).
 
-use crate::map::{torus_cells, torus_dist2, GameMap};
+use crate::map::{GameMap, torus_cells, torus_dist2};
 use crate::path::{Ground, Mobility};
 use crate::time::{Every, Tick, Ticks};
-use crate::unit::{cell_of, is_sea, Action, UnitKind};
+use crate::unit::{Action, UnitKind, cell_of, is_sea};
 
 /// A tree or plant within this many cells is eaten beside: the same radius byte as the shore search
 /// ("Eating at a tree" [exe]).
@@ -72,7 +72,13 @@ pub fn walk_turn(walk: GrazeWalk, from: (u16, u16), now: Tick, still_there: bool
 }
 
 fn draw(id: crate::unit::UnitId, now: Tick, salt: u32) -> u32 {
-    crate::map::Lcg(id.raw().wrapping_mul(2_654_435_761).wrapping_add(now.to_wire()) ^ salt).next_u32()
+    crate::map::Lcg(
+        id.raw()
+            .wrapping_mul(2_654_435_761)
+            .wrapping_add(now.to_wire())
+            ^ salt,
+    )
+    .next_u32()
 }
 
 /// How long a wildman arriving at its tree at `now` eats there.
@@ -96,13 +102,20 @@ impl GameMap {
                 continue;
             }
             if let Some(walk) = u.graze_walk() {
-                let there = if walk.drink { self.is_shore_cell((cell_of(walk.at.0), cell_of(walk.at.1))) } else { self.tree_at(walk.at) };
+                let there = if walk.drink {
+                    self.is_shore_cell((cell_of(walk.at.0), cell_of(walk.at.1)))
+                } else {
+                    self.tree_at(walk.at)
+                };
                 match walk_turn(walk, (u.x, u.z), now, there) {
                     WalkTurn::GiveUp => self.units[i].stop_grazing(),
                     WalkTurn::Arrived => self.units[i].start_grazing(now),
                     WalkTurn::KeepGoing => {}
                 }
-            } else if let Action::Grazing { drink: false, at, .. } = u.action {
+            } else if let Action::Grazing {
+                drink: false, at, ..
+            } = u.action
+            {
                 if !self.tree_at(at) {
                     self.units[i].stop_grazing();
                 }
@@ -111,22 +124,35 @@ impl GameMap {
         let seeking: Vec<usize> = (0..self.units.len())
             .filter(|&i| {
                 let u = &self.units[i];
-                u.kind == UnitKind::Wildman && u.action == Action::Idle && SEEK_EVERY.fires(now, u.id.raw()) && now.since(u.tree_rest_until) >= 0
+                u.kind == UnitKind::Wildman
+                    && u.action == Action::Idle
+                    && SEEK_EVERY.fires(now, u.id.raw())
+                    && now.since(u.tree_rest_until) >= 0
             })
             .collect();
         for i in seeking {
             let at = (self.units[i].x, self.units[i].z);
             if let Some(tree) = self.nearest_tree(at) {
-                self.units[i].go_graze(GrazeWalk { drink: false, at: tree, give_up: Some(now + TREE_WALK_TICKS) });
+                self.units[i].go_graze(GrazeWalk {
+                    drink: false,
+                    at: tree,
+                    give_up: Some(now + TREE_WALK_TICKS),
+                });
             } else if let Some(shore) = self.nearest_shore_cell(at) {
-                self.units[i].go_graze(GrazeWalk { drink: true, at: shore, give_up: None });
+                self.units[i].go_graze(GrazeWalk {
+                    drink: true,
+                    at: shore,
+                    give_up: None,
+                });
             }
         }
     }
 
     /// Whether a standing tree is still at `at`.
     fn tree_at(&self, at: (u16, u16)) -> bool {
-        self.trees.iter().any(|t| t.is_visible() && (t.x, t.z) == at)
+        self.trees
+            .iter()
+            .any(|t| t.is_visible() && (t.x, t.z) == at)
     }
 
     /// The nearest visible tree within `TREE_SEARCH_RADIUS_CELLS` of `at`, if any.
@@ -145,7 +171,9 @@ impl GameMap {
         let wrap = |c: (i32, i32)| (c.0.rem_euclid(size), c.1.rem_euclid(size));
         !is_sea(&self.terrain, cell)
             && self.ground().passable(Mobility::Walk, cell)
-            && [(-1, 0), (1, 0), (0, -1), (0, 1)].iter().any(|&(dx, dz)| is_sea(&self.terrain, wrap((cell.0 + dx, cell.1 + dz))))
+            && [(-1, 0), (1, 0), (0, -1), (0, 1)]
+                .iter()
+                .any(|&(dx, dz)| is_sea(&self.terrain, wrap((cell.0 + dx, cell.1 + dz))))
     }
 
     /// The nearest shore cell's centre within `SHORE_SEARCH_RADIUS_CELLS` of `at`, if any.
@@ -165,9 +193,9 @@ impl GameMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::Owner;
     use crate::terrain::Heightmap;
     use crate::time::Ticks as T;
+    use crate::tribes::Owner;
 
     fn map_with(land: u16) -> GameMap {
         let mut terrain = Heightmap::new(64);
@@ -190,11 +218,20 @@ mod tests {
         map.run(T::new(SEEK_EVERY.period()));
         let arrived = (0..300).find(|_| {
             map.run(T::new(1));
-            matches!(map.unit(w).unwrap().action, Action::Grazing { drink: false, .. })
+            matches!(
+                map.unit(w).unwrap().action,
+                Action::Grazing { drink: false, .. }
+            )
         });
         assert!(arrived.is_some(), "eating beside the tree");
-        let (dx, dz) = (crate::unit::torus_delta(map.unit(w).unwrap().x, tree_pos.0), crate::unit::torus_delta(map.unit(w).unwrap().z, tree_pos.1));
-        assert!((dx.pow(2) + dz.pow(2)) < (3 * 512i32).pow(2), "stood close to the tree it is eating beside");
+        let (dx, dz) = (
+            crate::unit::torus_delta(map.unit(w).unwrap().x, tree_pos.0),
+            crate::unit::torus_delta(map.unit(w).unwrap().z, tree_pos.1),
+        );
+        assert!(
+            (dx.pow(2) + dz.pow(2)) < (3 * 512i32).pow(2),
+            "stood close to the tree it is eating beside"
+        );
     }
 
     #[test]
@@ -209,26 +246,46 @@ mod tests {
         map.run(T::new(SEEK_EVERY.period()));
         let arrived = (0..400).find(|_| {
             map.run(T::new(1));
-            matches!(map.unit(w).unwrap().action, Action::Grazing { drink: true, .. })
+            matches!(
+                map.unit(w).unwrap().action,
+                Action::Grazing { drink: true, .. }
+            )
         });
         assert!(arrived.is_some(), "drinking at the shore");
         let u = map.unit(w).unwrap();
-        assert!(map.is_shore_cell((cell_of(u.x), cell_of(u.z))), "standing on the shore it drinks at");
+        assert!(
+            map.is_shore_cell((cell_of(u.x), cell_of(u.z))),
+            "standing on the shore it drinks at"
+        );
     }
 
     #[test]
     fn it_wanders_off_again_after_grazing_a_while() {
         let mut map = map_with(64);
         let w = eating_wildman(&mut map);
-        assert!(matches!(map.unit(w).unwrap().action, Action::Grazing { .. }), "test setup: it is grazing");
+        assert!(
+            matches!(map.unit(w).unwrap().action, Action::Grazing { .. }),
+            "test setup: it is grazing"
+        );
         map.run(T::new(MEAL_MIN + MEAL_SPAN));
-        assert_eq!(map.unit(w).unwrap().action, Action::Idle, "left on its own after its meal");
+        assert_eq!(
+            map.unit(w).unwrap().action,
+            Action::Idle,
+            "left on its own after its meal"
+        );
         map.run(T::new(SEEK_EVERY.period() * 2));
-        assert_eq!(map.unit(w).unwrap().action, Action::Idle, "resting before the next tree");
+        assert_eq!(
+            map.unit(w).unwrap().action,
+            Action::Idle,
+            "resting before the next tree"
+        );
         map.run(T::new(REST_STEP * (REST_MIN + REST_SPAN)));
         let back = (0..300).any(|_| {
             map.run(T::new(1));
-            matches!(map.unit(w).unwrap().action, Action::Grazing { drink: false, .. })
+            matches!(
+                map.unit(w).unwrap().action,
+                Action::Grazing { drink: false, .. }
+            )
         });
         assert!(back, "eats again once rested");
     }
@@ -241,22 +298,53 @@ mod tests {
             let meal = meal_ticks(id(n), now).get();
             let rest = tree_rest(id(n), now).get();
             assert!((MEAL_MIN..MEAL_MIN + MEAL_SPAN).contains(&meal));
-            assert!((REST_STEP * REST_MIN..REST_STEP * (REST_MIN + REST_SPAN)).contains(&rest) && rest % REST_STEP == 0);
+            assert!(
+                (REST_STEP * REST_MIN..REST_STEP * (REST_MIN + REST_SPAN)).contains(&rest)
+                    && rest % REST_STEP == 0
+            );
             assert!(meal < rest, "the meal ends inside the rest");
         }
     }
 
     #[test]
     fn a_walk_to_a_tree_arrives_near_it_and_gives_up_when_it_is_gone_or_too_long() {
-        let tree = GrazeWalk { drink: false, at: (1000, 1000), give_up: Some(Tick::from_wire(128)) };
+        let tree = GrazeWalk {
+            drink: false,
+            at: (1000, 1000),
+            give_up: Some(Tick::from_wire(128)),
+        };
         let now = Tick::from_wire(10);
-        assert_eq!(walk_turn(tree, (900, 1100), now, true), WalkTurn::Arrived, "within 120 on both axes");
+        assert_eq!(
+            walk_turn(tree, (900, 1100), now, true),
+            WalkTurn::Arrived,
+            "within 120 on both axes"
+        );
         assert_eq!(walk_turn(tree, (879, 1000), now, true), WalkTurn::KeepGoing);
-        assert_eq!(walk_turn(tree, (900, 1000), now, false), WalkTurn::GiveUp, "the tree is gone");
-        assert_eq!(walk_turn(tree, (0, 0), Tick::from_wire(128), true), WalkTurn::GiveUp, "out of time");
-        let shore = GrazeWalk { drink: true, at: (1000, 1000), give_up: None };
-        assert_eq!(walk_turn(shore, (1000, 1000), Tick::from_wire(9999), true), WalkTurn::KeepGoing, "the walk's own end");
-        assert_eq!(walk_turn(shore, (0, 0), now, false), WalkTurn::GiveUp, "no longer shore");
+        assert_eq!(
+            walk_turn(tree, (900, 1000), now, false),
+            WalkTurn::GiveUp,
+            "the tree is gone"
+        );
+        assert_eq!(
+            walk_turn(tree, (0, 0), Tick::from_wire(128), true),
+            WalkTurn::GiveUp,
+            "out of time"
+        );
+        let shore = GrazeWalk {
+            drink: true,
+            at: (1000, 1000),
+            give_up: None,
+        };
+        assert_eq!(
+            walk_turn(shore, (1000, 1000), Tick::from_wire(9999), true),
+            WalkTurn::KeepGoing,
+            "the walk's own end"
+        );
+        assert_eq!(
+            walk_turn(shore, (0, 0), now, false),
+            WalkTurn::GiveUp,
+            "no longer shore"
+        );
     }
 
     fn eating_wildman(map: &mut GameMap) -> crate::unit::UnitId {
@@ -275,9 +363,17 @@ mod tests {
         let mut map = map_with(64);
         let w = eating_wildman(&mut map);
         let u = map.unit(w).unwrap();
-        let Action::Grazing { drink: false, at, .. } = u.action else { panic!("eating: {:?}", u.action) };
+        let Action::Grazing {
+            drink: false, at, ..
+        } = u.action
+        else {
+            panic!("eating: {:?}", u.action)
+        };
         assert_eq!(at, (map.trees[0].x, map.trees[0].z));
-        let (dx, dz) = (crate::unit::torus_delta(u.x, at.0), crate::unit::torus_delta(u.z, at.1));
+        let (dx, dz) = (
+            crate::unit::torus_delta(u.x, at.0),
+            crate::unit::torus_delta(u.z, at.1),
+        );
         assert!(dx.abs() <= TREE_REACH && dz.abs() <= TREE_REACH);
         assert_eq!(u.facing, crate::unit::octant(dx, dz));
         map.trees.clear();
@@ -291,7 +387,10 @@ mod tests {
         let w = map.spawn(Owner::Wild, UnitKind::Wildman, AT).id;
         map.trees = vec![crate::tree::Tree::new((40, 32), 0, 3)];
         map.run(T::new(SEEK_EVERY.period()));
-        assert!(map.unit(w).unwrap().graze_walk().is_some(), "test setup: on its way");
+        assert!(
+            map.unit(w).unwrap().graze_walk().is_some(),
+            "test setup: on its way"
+        );
         map.trees.clear();
         map.run(T::new(1));
         assert_eq!(map.unit(w).unwrap().action, Action::Idle);
@@ -306,8 +405,17 @@ mod tests {
                 map.terrain.set(x, z, 0);
             }
         }
-        assert!(!map.is_shore_cell((31, 30)), "wet itself: not shore, that's open sea");
-        assert!(map.is_shore_cell((30, 30)), "dry, right next to that sea cell");
-        assert!(!map.is_shore_cell((10, 10)), "far from any sea: just inland");
+        assert!(
+            !map.is_shore_cell((31, 30)),
+            "wet itself: not shore, that's open sea"
+        );
+        assert!(
+            map.is_shore_cell((30, 30)),
+            "dry, right next to that sea cell"
+        );
+        assert!(
+            !map.is_shore_cell((10, 10)),
+            "far from any sea: just inland"
+        );
     }
 }

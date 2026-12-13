@@ -9,9 +9,9 @@
 //! centre: the rim comes out round and the cells stay small where the projection squeezes them (a ring is never
 //! more than `MAX_STEP_CELLS` deep in cells nor `MAX_STEP_SCREEN` of the radius on screen).
 
-use super::globe::Globe;
-use super::projection::{offset, tint, Disc, HEMISPHERE, SHADE_NEUTRAL};
 use super::GLOBE_LAYER;
+use super::globe::Globe;
+use super::projection::{Disc, HEMISPHERE, SHADE_NEUTRAL, offset, tint};
 use crate::camera::{CameraRig, GameCamera};
 use crate::ground_material::GroundMaterial;
 use crate::world::{CurrentMap, TerrainMaterial};
@@ -50,7 +50,9 @@ pub fn rings() -> Vec<f32> {
     let mut out = vec![0.0];
     let mut d: f32 = 0.0;
     while d < HEMISPHERE {
-        d = (d + MAX_STEP_CELLS).min(cells_at(screen_at(d) + MAX_STEP_SCREEN)).min(HEMISPHERE);
+        d = (d + MAX_STEP_CELLS)
+            .min(cells_at(screen_at(d) + MAX_STEP_SCREEN))
+            .min(HEMISPHERE);
         out.push(d);
     }
     out
@@ -69,9 +71,19 @@ impl Grid {
         let rings = rings();
         let mut offsets = vec![Vec2::ZERO];
         for &d in &rings[1..] {
-            offsets.extend((0..SEGMENTS).map(|i| Vec2::from_angle(i as f32 * std::f32::consts::TAU / SEGMENTS as f32) * d));
+            offsets.extend(
+                (0..SEGMENTS).map(|i| {
+                    Vec2::from_angle(i as f32 * std::f32::consts::TAU / SEGMENTS as f32) * d
+                }),
+            );
         }
-        let at = |ring: usize, i: u32| if ring == 0 { 0 } else { 1 + (ring as u32 - 1) * SEGMENTS + i % SEGMENTS };
+        let at = |ring: usize, i: u32| {
+            if ring == 0 {
+                0
+            } else {
+                1 + (ring as u32 - 1) * SEGMENTS + i % SEGMENTS
+            }
+        };
         let mut indices = Vec::new();
         for ring in 1..rings.len() {
             for i in 0..SEGMENTS {
@@ -90,7 +102,9 @@ impl Grid {
 
 /// A vertex's window point (pixels, y down): on the sphere at `flatness` 0, on the flat end at 1.
 pub fn screen_point(disc: &Disc, d: Vec2, flatness: f32, flat_px: f32) -> Vec2 {
-    let sphere = disc.centre + Vec2::new(d.x, -d.y) * (screen_at(d.length()) * disc.radius / d.length().max(f32::EPSILON));
+    let sphere = disc.centre
+        + Vec2::new(d.x, -d.y)
+            * (screen_at(d.length()) * disc.radius / d.length().max(f32::EPSILON));
     super::projection::morph(sphere, disc.flat(d, flat_px), flatness)
 }
 
@@ -125,8 +139,12 @@ fn sync_material(
     mut mats: ResMut<Assets<GroundMaterial>>,
     mut commands: Commands,
 ) {
-    let changed = events.read().any(|e| e.is_added(&terrain.0) || e.is_modified(&terrain.0));
-    let Some(source) = mats.get(&terrain.0).map(globe_material) else { return };
+    let changed = events
+        .read()
+        .any(|e| e.is_added(&terrain.0) || e.is_modified(&terrain.0));
+    let Some(source) = mats.get(&terrain.0).map(globe_material) else {
+        return;
+    };
     match globe {
         None => commands.insert_resource(GlobeMaterial(mats.add(source))),
         Some(g) if changed => {
@@ -157,10 +175,21 @@ fn draw(
         }
         return;
     };
-    let Some((cam_e, cam, Projection::Perspective(p))) = cams.iter().next() else { return };
-    let Some(view) = cam.logical_viewport_size() else { return };
+    let Some((cam_e, cam, Projection::Perspective(p))) = cams.iter().next() else {
+        return;
+    };
+    let Some(view) = cam.logical_viewport_size() else {
+        return;
+    };
     let grid = grid.get_or_insert_with(Grid::new);
-    let mesh = mesh(grid, g, &Disc::in_window(panel.0, view.x, view.y), rig.focus, map.0.terrain.size() as f32, |q| in_camera(q, view, p.fov, DEPTH));
+    let mesh = mesh(
+        grid,
+        g,
+        &Disc::in_window(panel.0, view.x, view.y),
+        rig.focus,
+        map.0.terrain.size() as f32,
+        |q| in_camera(q, view, p.fov, DEPTH),
+    );
     match shown.single_mut() {
         Ok((handle, mut vis)) => {
             if let Some(mut m) = meshes.get_mut(&handle.0) {
@@ -169,23 +198,56 @@ fn draw(
             vis.set_if_neq(Visibility::Inherited);
         }
         Err(_) => {
-            commands.spawn((GlobeMesh, Mesh3d(meshes.add(mesh)), MeshMaterial3d(material.0.clone()), Transform::default(), NotShadowCaster, RenderLayers::layer(GLOBE_LAYER), ChildOf(cam_e)));
+            commands.spawn((
+                GlobeMesh,
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(material.0.clone()),
+                Transform::default(),
+                NotShadowCaster,
+                RenderLayers::layer(GLOBE_LAYER),
+                ChildOf(cam_e),
+            ));
         }
     }
 }
 
 /// This frame's globe: its grid round `centre` (cells), placed by `place` from window pixels.
-fn mesh(grid: &Grid, g: &Globe, disc: &Disc, centre: Vec2, map_cells: f32, place: impl Fn(Vec2) -> Vec3) -> Mesh {
+fn mesh(
+    grid: &Grid,
+    g: &Globe,
+    disc: &Disc,
+    centre: Vec2,
+    map_cells: f32,
+    place: impl Fn(Vec2) -> Vec3,
+) -> Mesh {
     let (t, flat_px) = (g.flatness(), g.flat_px_per_cell());
-    let positions: Vec<[f32; 3]> = grid.offsets.iter().map(|&d| place(screen_point(disc, d, t, flat_px)).to_array()).collect();
-    let uvs: Vec<[f32; 2]> = grid.offsets.iter().map(|&d| ((centre + d) / map_cells).to_array()).collect();
-    let colours: Vec<[f32; 4]> = grid.offsets.iter().map(|&d| vertex_light(disc, d, t)).collect();
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; grid.offsets.len()])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_indices(Indices::U32(grid.indices.clone()))
+    let positions: Vec<[f32; 3]> = grid
+        .offsets
+        .iter()
+        .map(|&d| place(screen_point(disc, d, t, flat_px)).to_array())
+        .collect();
+    let uvs: Vec<[f32; 2]> = grid
+        .offsets
+        .iter()
+        .map(|&d| ((centre + d) / map_cells).to_array())
+        .collect();
+    let colours: Vec<[f32; 4]> = grid
+        .offsets
+        .iter()
+        .map(|&d| vertex_light(disc, d, t))
+        .collect();
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_NORMAL,
+        vec![[0.0, 0.0, 1.0]; grid.offsets.len()],
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_indices(Indices::U32(grid.indices.clone()))
 }
 
 /// A vertex's light as `ground.wesl` reads it (r multiply, g add: `projection::tint`), from where it is on the
@@ -198,24 +260,40 @@ pub fn vertex_light(disc: &Disc, d: Vec2, flatness: f32) -> [f32; 4] {
 
 /// The map cell (absolute, wrapped) under window point `p`, if it is on the sphere.
 pub fn cell_under(disc: &Disc, p: Vec2, centre: Vec2, map_cells: f32) -> Option<Vec2> {
-    disc.to_map(p).map(|d| (centre + d).rem_euclid(Vec2::splat(map_cells)))
+    disc.to_map(p)
+        .map(|d| (centre + d).rem_euclid(Vec2::splat(map_cells)))
 }
 
 /// Where a map cell lands on the globe (`flatness` and `flat_px` as `screen_point`), if on the near side.
-pub fn screen_of(disc: &Disc, cell: Vec2, centre: Vec2, flatness: f32, flat_px: f32) -> Option<Vec2> {
+pub fn screen_of(
+    disc: &Disc,
+    cell: Vec2,
+    centre: Vec2,
+    flatness: f32,
+    flat_px: f32,
+) -> Option<Vec2> {
     let d = offset(cell, centre);
-    disc.to_screen(d).map(|sphere| super::projection::morph(sphere, disc.flat(d, flat_px), flatness))
+    disc.to_screen(d)
+        .map(|sphere| super::projection::morph(sphere, disc.flat(d, flat_px), flatness))
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(PostUpdate, (sync_material, draw).chain().before(bevy::transform::TransformSystems::Propagate));
+    app.add_systems(
+        PostUpdate,
+        (sync_material, draw)
+            .chain()
+            .before(bevy::transform::TransformSystems::Propagate),
+    );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const DISC: Disc = Disc { centre: Vec2::new(740.0, 360.0), radius: 288.0 };
+    const DISC: Disc = Disc {
+        centre: Vec2::new(740.0, 360.0),
+        radius: 288.0,
+    };
 
     #[test]
     fn rings_run_from_the_centre_to_the_rim_in_small_steps() {
@@ -224,7 +302,10 @@ mod tests {
         for w in r.windows(2) {
             assert!(w[1] > w[0]);
             assert!(w[1] - w[0] <= MAX_STEP_CELLS + 1e-4, "{w:?}");
-            assert!(screen_at(w[1]) - screen_at(w[0]) <= MAX_STEP_SCREEN + 1e-4, "{w:?}");
+            assert!(
+                screen_at(w[1]) - screen_at(w[0]) <= MAX_STEP_SCREEN + 1e-4,
+                "{w:?}"
+            );
         }
         assert!(r.len() < 60, "{} rings", r.len());
     }
@@ -240,9 +321,15 @@ mod tests {
     #[test]
     fn the_grid_closes_every_ring() {
         let g = Grid::new();
-        assert_eq!(g.offsets.len() as u32, 1 + (rings().len() as u32 - 1) * SEGMENTS);
+        assert_eq!(
+            g.offsets.len() as u32,
+            1 + (rings().len() as u32 - 1) * SEGMENTS
+        );
         assert!(g.indices.iter().all(|&i| (i as usize) < g.offsets.len()));
-        assert_eq!(g.indices.len() as u32, 3 * SEGMENTS * (2 * (rings().len() as u32 - 1) - 1));
+        assert_eq!(
+            g.indices.len() as u32,
+            3 * SEGMENTS * (2 * (rings().len() as u32 - 1) - 1)
+        );
         let rim = g.offsets.last().unwrap().length();
         assert!((rim - HEMISPHERE).abs() < 1e-3);
     }
@@ -252,7 +339,10 @@ mod tests {
         let d = Vec2::new(12.0, -7.0);
         assert!((screen_point(&DISC, d, 0.0, 21.0) - DISC.to_screen(d).unwrap()).length() < 1e-3);
         let rim = screen_point(&DISC, Vec2::new(0.0, HEMISPHERE), 0.0, 21.0);
-        assert!((rim - (DISC.centre - Vec2::new(0.0, DISC.radius))).length() < 1e-3, "north on top: {rim}");
+        assert!(
+            (rim - (DISC.centre - Vec2::new(0.0, DISC.radius))).length() < 1e-3,
+            "north on top: {rim}"
+        );
         assert_eq!(screen_point(&DISC, Vec2::ZERO, 0.0, 21.0), DISC.centre);
         assert_eq!(screen_point(&DISC, d, 1.0, 21.0), DISC.flat(d, 21.0));
     }
@@ -260,7 +350,10 @@ mod tests {
     #[test]
     fn window_points_land_in_front_of_the_camera_where_the_lens_sees_them() {
         let (view, fov) = (Vec2::new(1280.0, 720.0), 0.8);
-        assert_eq!(in_camera(view / 2.0, view, fov, 400.0), Vec3::new(0.0, 0.0, -400.0));
+        assert_eq!(
+            in_camera(view / 2.0, view, fov, 400.0),
+            Vec3::new(0.0, 0.0, -400.0)
+        );
         let top_right = in_camera(Vec2::new(1280.0, 0.0), view, fov, 400.0);
         assert!((top_right.y / 400.0 - (fov / 2.0).tan()).abs() < 1e-5);
         assert!((top_right.x / top_right.y - 1280.0 / 720.0).abs() < 1e-4);
@@ -273,7 +366,10 @@ mod tests {
         assert!(add > 0.0, "the centre's shade 52 has a highlight");
         let dark = vertex_light(&DISC, Vec2::new(-30.0, -30.0) / 1.5, 0.0);
         assert!(dark[0] < 1.0, "lower left in the shadow: {dark:?}");
-        assert_eq!(vertex_light(&DISC, Vec2::new(-20.0, -20.0), 1.0), [tint(SHADE_NEUTRAL).0, 0.0, 0.0, 1.0]);
+        assert_eq!(
+            vertex_light(&DISC, Vec2::new(-20.0, -20.0), 1.0),
+            [tint(SHADE_NEUTRAL).0, 0.0, 0.0, 1.0]
+        );
     }
 
     #[test]
@@ -281,9 +377,32 @@ mod tests {
         let east = DISC.to_screen(Vec2::new(10.0, 0.0)).unwrap();
         let cell = cell_under(&DISC, east, Vec2::new(250.0, 5.0), 256.0).unwrap();
         assert!((cell - Vec2::new(4.0, 5.0)).length() < 1e-3, "{cell}");
-        assert_eq!(cell_under(&DISC, DISC.centre + Vec2::new(DISC.radius + 2.0, 0.0), Vec2::ZERO, 256.0), None);
-        assert!((screen_of(&DISC, Vec2::new(4.0, 5.0), Vec2::new(250.0, 5.0), 0.0, 21.0).unwrap() - east).length() < 1e-3);
-        assert_eq!(screen_of(&DISC, Vec2::new(50.0, 5.0), Vec2::new(250.0, 5.0), 0.0, 21.0), None, "the far side");
+        assert_eq!(
+            cell_under(
+                &DISC,
+                DISC.centre + Vec2::new(DISC.radius + 2.0, 0.0),
+                Vec2::ZERO,
+                256.0
+            ),
+            None
+        );
+        assert!(
+            (screen_of(&DISC, Vec2::new(4.0, 5.0), Vec2::new(250.0, 5.0), 0.0, 21.0).unwrap()
+                - east)
+                .length()
+                < 1e-3
+        );
+        assert_eq!(
+            screen_of(
+                &DISC,
+                Vec2::new(50.0, 5.0),
+                Vec2::new(250.0, 5.0),
+                0.0,
+                21.0
+            ),
+            None,
+            "the far side"
+        );
     }
 
     #[test]
@@ -293,7 +412,10 @@ mod tests {
         terrain.params = Vec4::new(256.0, 1.0, 8.0, 17.0);
         terrain.highlight = Vec4::new(3.0, 4.0, 1.0, 0.0);
         let m = globe_material(&terrain);
-        assert_eq!((m.params, m.highlight, m.water_params.x), (Vec4::new(256.0, 0.0, 8.0, 17.0), Vec4::ZERO, 0.0));
+        assert_eq!(
+            (m.params, m.highlight, m.water_params.x),
+            (Vec4::new(256.0, 0.0, 8.0, 17.0), Vec4::ZERO, 0.0)
+        );
         assert_eq!(m.channels, terrain.channels);
     }
 }

@@ -24,7 +24,14 @@ pub const MELEE_ARMY: usize = 5;
 pub fn fight_intensity<'a>(units: impl IntoIterator<Item = &'a Unit>, player: Owner) -> Intensity {
     let engaged = units
         .into_iter()
-        .filter(|u| u.owner == player && u.is_alive() && matches!(u.action, Action::Attacking { .. } | Action::Challenge { .. } | Action::Melee { .. }))
+        .filter(|u| {
+            u.owner == player
+                && u.is_alive()
+                && matches!(
+                    u.action,
+                    Action::Attacking { .. } | Action::Challenge { .. } | Action::Melee { .. }
+                )
+        })
         .count();
     match engaged {
         0 => Intensity::Calm,
@@ -49,7 +56,11 @@ impl DrumState {
             Intensity::Attacking => Some(1),
             Intensity::Melee => {
                 self.melee_loops += 1;
-                Some(if self.melee_loops.is_multiple_of(4) && entries > 3 { 3 } else { 2 })
+                Some(if self.melee_loops.is_multiple_of(4) && entries > 3 {
+                    3
+                } else {
+                    2
+                })
             }
         };
         if now != Intensity::Melee {
@@ -78,8 +89,16 @@ mod tests {
     fn a_melee_plays_its_loop_and_every_fourth_the_extra_one() {
         let m = |v: &[usize]| v.iter().map(|&e| Some(e)).collect::<Vec<_>>();
         assert_eq!(run(&[Melee; 8], 4), m(&[2, 2, 2, 3, 2, 2, 2, 3]));
-        assert_eq!(run(&[Melee; 4], 3), m(&[2, 2, 2, 2]), "a bank without a fourth loop");
-        assert_eq!(run(&[Melee, Melee, Attacking, Melee, Melee, Melee, Melee], 4), m(&[2, 2, 1, 2, 2, 2, 3]), "the count restarts");
+        assert_eq!(
+            run(&[Melee; 4], 3),
+            m(&[2, 2, 2, 2]),
+            "a bank without a fourth loop"
+        );
+        assert_eq!(
+            run(&[Melee, Melee, Attacking, Melee, Melee, Melee, Melee], 4),
+            m(&[2, 2, 1, 2, 2, 2, 3]),
+            "the count restarts"
+        );
     }
 
     #[test]
@@ -96,16 +115,27 @@ mod tests {
         let unit = |id: u32, owner: TribeId, attacking: bool| {
             let mut u = Unit::new(Id::from_raw(id), owner, UnitKind::Brave, (100, 100));
             if attacking {
-                u.action = Action::Attacking { target: Target::Unit(Id::from_raw(999)), to: (0, 0) };
+                u.action = Action::Attacking {
+                    target: Target::Unit(Id::from_raw(999)),
+                    to: (0, 0),
+                };
             }
             u
         };
         let blue = Owner::Tribe(TribeId::Blue);
         let enemies: Vec<Unit> = (0..9).map(|i| unit(i, TribeId::Red, true)).collect();
-        assert_eq!(fight_intensity(&enemies, blue), Calm, "only the player's people count");
-        let few: Vec<Unit> = (0..MELEE_ARMY as u32).map(|i| unit(i, TribeId::Blue, i > 0)).collect();
+        assert_eq!(
+            fight_intensity(&enemies, blue),
+            Calm,
+            "only the player's people count"
+        );
+        let few: Vec<Unit> = (0..MELEE_ARMY as u32)
+            .map(|i| unit(i, TribeId::Blue, i > 0))
+            .collect();
         assert_eq!(fight_intensity(&few, blue), Attacking);
-        let army: Vec<Unit> = (0..MELEE_ARMY as u32).map(|i| unit(i, TribeId::Blue, true)).collect();
+        let army: Vec<Unit> = (0..MELEE_ARMY as u32)
+            .map(|i| unit(i, TribeId::Blue, true))
+            .collect();
         assert_eq!(fight_intensity(&army, blue), Melee);
     }
 }

@@ -9,18 +9,20 @@
 //! gold icon on its right, while a blueprint is out the arrow carries the building's icon; the icon
 //! (else a generated gold ring) is grayed out where the spell or building cannot apply.
 
-use crate::world::LevelList;
 use crate::blueprint::Plan;
-use game_core::building::BuildingKind;
-use game_core::spell_book::SpellKind;
-use pop3_format::sprites::POINTER_GOLD_ARROW;
-use std::collections::HashMap;
+use crate::world::LevelList;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use bevy::window::{CursorGrabMode, CursorMoved, CursorOptions, PrimaryWindow, WindowEvent, WindowFocused};
+use bevy::window::{
+    CursorGrabMode, CursorMoved, CursorOptions, PrimaryWindow, WindowEvent, WindowFocused,
+};
+use game_core::building::BuildingKind;
+use game_core::spell_book::SpellKind;
+use pop3_format::sprites::POINTER_GOLD_ARROW;
+use std::collections::HashMap;
 
 /// Multiplier on raw mouse motion (raw motion is unaccelerated); `POP3_CURSOR_SPEED` overrides.
 pub const DEFAULT_SPEED: f32 = 1.5;
@@ -78,8 +80,16 @@ pub struct VirtualCursor {
 
 impl Default for VirtualCursor {
     fn default() -> Self {
-        let speed = std::env::var("POP3_CURSOR_SPEED").ok().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_SPEED);
-        VirtualCursor { captured: true, request: None, position: None, speed }
+        let speed = std::env::var("POP3_CURSOR_SPEED")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(DEFAULT_SPEED);
+        VirtualCursor {
+            captured: true,
+            request: None,
+            position: None,
+            speed,
+        }
     }
 }
 
@@ -101,7 +111,11 @@ impl VirtualCursor {
 
 /// Grab mode and system cursor visibility for a capture state.
 pub fn cursor_options(captured: bool) -> (CursorGrabMode, bool) {
-    if captured { (CursorGrabMode::Locked, false) } else { (CursorGrabMode::None, true) }
+    if captured {
+        (CursorGrabMode::Locked, false)
+    } else {
+        (CursorGrabMode::None, true)
+    }
 }
 
 /// RGBA image of a pointer and the pixel that is the click point.
@@ -123,7 +137,12 @@ pub fn sprite_pointer(sprite: &pop3_format::Sprite, palette: &[[u8; 3]]) -> Poin
             None => [0, 0, 0, 0],
         })
         .collect();
-    PointerImage { width: sprite.width, height: sprite.height, rgba, tip: sprite.tip().unwrap_or((0, 0)) }
+    PointerImage {
+        width: sprite.width,
+        height: sprite.height,
+        rgba,
+        tip: sprite.tip().unwrap_or((0, 0)),
+    }
 }
 
 /// Generated black-and-white arrow (no original data).
@@ -138,7 +157,12 @@ pub fn fallback_pointer() -> PointerImage {
             _ => [0, 0, 0, 0],
         })
         .collect();
-    PointerImage { width, height: ARROW.len(), rgba, tip: (0, 0) }
+    PointerImage {
+        width,
+        height: ARROW.len(),
+        rgba,
+        tip: (0, 0),
+    }
 }
 
 /// Our own punch badge for the spy reveal cursor (the original's own sprite is not identified): `#` outline, `.`
@@ -167,7 +191,12 @@ pub fn fist() -> PointerImage {
             _ => [0, 0, 0, 0],
         })
         .collect();
-    PointerImage { width, height: FIST.len(), rgba, tip: (width / 2, FIST.len() / 2) }
+    PointerImage {
+        width,
+        height: FIST.len(),
+        rgba,
+        tip: (width / 2, FIST.len() / 2),
+    }
 }
 
 /// Generated spell cursor (no original data): a gold ring with a dark outline around a cross,
@@ -188,7 +217,12 @@ pub fn fallback_spell_pointer() -> PointerImage {
             }
         })
         .collect();
-    PointerImage { width: SIZE, height: SIZE, rgba, tip: (c as usize, c as usize) }
+    PointerImage {
+        width: SIZE,
+        height: SIZE,
+        rgba,
+        tip: (c as usize, c as usize),
+    }
 }
 
 /// Grayed-out, see-through copy: the action cannot apply here.
@@ -197,8 +231,13 @@ pub fn dimmed(p: &PointerImage) -> PointerImage {
         .rgba
         .chunks(4)
         .flat_map(|px| {
-            let grey = ((px[0] as u32 * 3 + px[1] as u32 * 6 + px[2] as u32) / 10 * 3 / 5 + 40) as u8;
-            if px[3] == 0 { [0; 4] } else { [grey, grey, grey, 150] }
+            let grey =
+                ((px[0] as u32 * 3 + px[1] as u32 * 6 + px[2] as u32) / 10 * 3 / 5 + 40) as u8;
+            if px[3] == 0 {
+                [0; 4]
+            } else {
+                [grey, grey, grey, 150]
+            }
         })
         .collect();
     PointerImage { rgba, ..*p }
@@ -234,7 +273,10 @@ pub fn spell_sprite(kind: SpellKind) -> usize {
 /// The pointer with `badge` beside it on the right, vertically centred on it: the click point stays
 /// the pointer's tip.
 pub fn with_badge(pointer: &PointerImage, badge: &PointerImage) -> PointerImage {
-    let (bx, by) = (pointer.width, pointer.height.saturating_sub(badge.height) / 2);
+    let (bx, by) = (
+        pointer.width,
+        pointer.height.saturating_sub(badge.height) / 2,
+    );
     let shift = badge.height.saturating_sub(pointer.height) / 2;
     let (width, height) = (bx + badge.width, pointer.height.max(badge.height));
     let mut rgba = vec![0; width * height * 4];
@@ -250,7 +292,12 @@ pub fn with_badge(pointer: &PointerImage, badge: &PointerImage) -> PointerImage 
     };
     paint(pointer, 0, shift);
     paint(badge, bx, by);
-    PointerImage { width, height, rgba, tip: (pointer.tip.0, pointer.tip.1 + shift) }
+    PointerImage {
+        width,
+        height,
+        rgba,
+        tip: (pointer.tip.0, pointer.tip.1 + shift),
+    }
 }
 
 /// Original teal icon shown while placing a blueprint (`POINT0-0.DAT` 58-66, sprites.md): the
@@ -287,7 +334,10 @@ impl PointerSource {
             return PointerSource(None);
         }
         let load = || -> Result<_, pop3_format::LevelError> {
-            let bank = pop3_format::SpriteBank::load(&levels.data_dir, pop3_format::sprites::POINTER_FILE)?;
+            let bank = pop3_format::SpriteBank::load(
+                &levels.data_dir,
+                pop3_format::sprites::POINTER_FILE,
+            )?;
             Ok((bank, pop3_format::Theme::load(&levels.data_dir, 0)?.palette))
         };
         PointerSource(load().map_err(|e| warn!("original pointer: {e}")).ok())
@@ -304,22 +354,33 @@ impl PointerSource {
 
     /// Frame `frame` of the animated gold arrow, the plain arrow without the original files.
     fn gold(&self, frame: usize) -> PointerImage {
-        self.sprite(POINTER_GOLD_ARROW[frame % POINTER_GOLD_ARROW.len()], false).unwrap_or_else(fallback_pointer)
+        self.sprite(POINTER_GOLD_ARROW[frame % POINTER_GOLD_ARROW.len()], false)
+            .unwrap_or_else(fallback_pointer)
     }
 
     /// An icon cursor, centred, grey and see-through when `valid` is false.
     fn icon(&self, sprite: Option<usize>, valid: bool) -> PointerImage {
-        let p = sprite.and_then(|s| self.sprite(s, true)).unwrap_or_else(fallback_spell_pointer);
+        let p = sprite
+            .and_then(|s| self.sprite(s, true))
+            .unwrap_or_else(fallback_spell_pointer);
         if valid { p } else { dimmed(&p) }
     }
 
     fn image(&self, look: CursorLook, frame: usize) -> PointerImage {
-        let arrow = || self.sprite(pop3_format::sprites::POINTER_ARROW, false).unwrap_or_else(fallback_pointer);
+        let arrow = || {
+            self.sprite(pop3_format::sprites::POINTER_ARROW, false)
+                .unwrap_or_else(fallback_pointer)
+        };
         match look {
             CursorLook::Arrow => arrow(),
             CursorLook::Menu => self.gold(frame),
-            CursorLook::Spell { kind, valid } => with_badge(&self.gold(frame), &self.icon(Some(spell_sprite(kind)), valid)),
-            CursorLook::Building { plan, valid } => with_badge(&arrow(), &self.icon(plan_sprite(plan), valid)),
+            CursorLook::Spell { kind, valid } => with_badge(
+                &self.gold(frame),
+                &self.icon(Some(spell_sprite(kind)), valid),
+            ),
+            CursorLook::Building { plan, valid } => {
+                with_badge(&arrow(), &self.icon(plan_sprite(plan), valid))
+            }
             CursorLook::RevealSpy => with_badge(&arrow(), &fist()),
         }
     }
@@ -346,7 +407,11 @@ fn upload(images: &mut Assets<Image>, pointer: PointerImage) -> (Handle<Image>, 
     let size = Vec2::new(pointer.width as f32, pointer.height as f32) * SCALE;
     let tip = Vec2::new(pointer.tip.0 as f32, pointer.tip.1 as f32) * SCALE;
     let mut image = Image::new(
-        Extent3d { width: pointer.width as u32, height: pointer.height as u32, depth_or_array_layers: 1 },
+        Extent3d {
+            width: pointer.width as u32,
+            height: pointer.height as u32,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         pointer.rgba,
         TextureFormat::Rgba8UnormSrgb,
@@ -372,7 +437,10 @@ impl Plugin for VirtualCursorPlugin {
             .init_resource::<CursorLook>()
             .init_resource::<PointerImages>()
             .add_systems(Startup, spawn_sprite)
-            .add_systems(Update, (menu_cursor, toggle_capture, move_cursor, draw_sprite).chain());
+            .add_systems(
+                Update,
+                (menu_cursor, toggle_capture, move_cursor, draw_sprite).chain(),
+            );
     }
 }
 
@@ -386,9 +454,18 @@ fn spawn_sprite(
     let (image, size, tip) = upload(&mut images, source.image(CursorLook::Arrow, 0));
     commands.insert_resource(source);
     commands.spawn((
-        CursorSprite { look: CursorLook::Arrow, frame: 0, tip },
+        CursorSprite {
+            look: CursorLook::Arrow,
+            frame: 0,
+            tip,
+        },
         ImageNode::new(image),
-        Node { position_type: PositionType::Absolute, width: Val::Px(size.x), height: Val::Px(size.y), ..default() },
+        Node {
+            position_type: PositionType::Absolute,
+            width: Val::Px(size.x),
+            height: Val::Px(size.y),
+            ..default()
+        },
         GlobalZIndex(i32::MAX - 1),
         UiTargetCamera(*overlay),
         Pickable::IGNORE,
@@ -424,7 +501,9 @@ pub(crate) fn toggle_capture(
     if !escape && !refocused && request.is_none() && *started {
         return;
     }
-    let Ok((window, mut options)) = windows.single_mut() else { return };
+    let Ok((window, mut options)) = windows.single_mut() else {
+        return;
+    };
     *started = true;
     let was = cursor.captured;
     cursor.captured = next_captured(was, escape, refocused, request);
@@ -443,7 +522,9 @@ fn move_cursor(
     mut windows: Query<(Entity, &mut Window), With<PrimaryWindow>>,
     mut events: MessageWriter<WindowEvent>,
 ) {
-    let Ok((entity, mut window)) = windows.single_mut() else { return };
+    let Ok((entity, mut window)) = windows.single_mut() else {
+        return;
+    };
     if !cursor.captured || !window.focused {
         return;
     }
@@ -451,7 +532,11 @@ fn move_cursor(
     let after = cursor.apply(motion.delta, window.size());
     if before != Some(after) {
         let delta = before.map(|b| after - b);
-        events.write(WindowEvent::CursorMoved(CursorMoved { window: entity, position: after, delta }));
+        events.write(WindowEvent::CursorMoved(CursorMoved {
+            window: entity,
+            position: after,
+            delta,
+        }));
     }
     // UI picking reads the window's cursor position, frozen while the system cursor is
     // locked (and reset by winit on enter/focus): keep it on ours.
@@ -477,15 +562,30 @@ fn draw_sprite(
     source: Option<Res<PointerSource>>,
     mut uploaded: ResMut<PointerImages>,
     mut images: ResMut<Assets<Image>>,
-    mut q: Query<(&mut CursorSprite, &mut ImageNode, &mut Node, &mut Visibility)>,
+    mut q: Query<(
+        &mut CursorSprite,
+        &mut ImageNode,
+        &mut Node,
+        &mut Visibility,
+    )>,
 ) {
     for (mut sprite, mut image, mut node, mut vis) in &mut q {
         let frame = frame_at(time.elapsed_secs(), look_frames(*look));
-        if (sprite.look, sprite.frame) != (*look, frame) && let Some(source) = source.as_deref() {
-            let (handle, size, tip) = uploaded.0.entry((*look, frame)).or_insert_with(|| upload(&mut images, source.image(*look, frame))).clone();
+        if (sprite.look, sprite.frame) != (*look, frame)
+            && let Some(source) = source.as_deref()
+        {
+            let (handle, size, tip) = uploaded
+                .0
+                .entry((*look, frame))
+                .or_insert_with(|| upload(&mut images, source.image(*look, frame)))
+                .clone();
             image.image = handle;
             (node.width, node.height) = (Val::Px(size.x), Val::Px(size.y));
-            *sprite = CursorSprite { look: *look, frame, tip };
+            *sprite = CursorSprite {
+                look: *look,
+                frame,
+                tip,
+            };
         }
         match cursor.position.filter(|_| cursor.captured) {
             Some(p) => {
@@ -503,29 +603,50 @@ mod tests {
     use super::*;
 
     fn cursor() -> VirtualCursor {
-        VirtualCursor { captured: true, request: None, position: None, speed: 1.0 }
+        VirtualCursor {
+            captured: true,
+            request: None,
+            position: None,
+            speed: 1.0,
+        }
     }
 
     #[test]
     fn starts_centred_and_follows_motion() {
         let mut c = cursor();
-        assert_eq!(c.apply(Vec2::new(10.0, -5.0), Vec2::new(800.0, 600.0)), Vec2::new(410.0, 295.0));
+        assert_eq!(
+            c.apply(Vec2::new(10.0, -5.0), Vec2::new(800.0, 600.0)),
+            Vec2::new(410.0, 295.0)
+        );
     }
 
     #[test]
     fn stops_at_the_border_and_keeps_touching_it() {
-        let mut c = VirtualCursor { position: Some(Vec2::new(5.0, 300.0)), ..cursor() };
+        let mut c = VirtualCursor {
+            position: Some(Vec2::new(5.0, 300.0)),
+            ..cursor()
+        };
         let win = Vec2::new(800.0, 600.0);
         assert_eq!(c.apply(Vec2::new(-50.0, 0.0), win), Vec2::new(0.0, 300.0));
         assert_eq!(c.apply(Vec2::new(-50.0, 0.0), win), Vec2::new(0.0, 300.0));
         assert!(crate::edge_push::on_edge(c.position.unwrap(), win));
-        assert_eq!(c.apply(Vec2::new(5000.0, 5000.0), win), Vec2::new(799.0, 599.0));
+        assert_eq!(
+            c.apply(Vec2::new(5000.0, 5000.0), win),
+            Vec2::new(799.0, 599.0)
+        );
     }
 
     #[test]
     fn speed_scales_motion() {
-        let mut c = VirtualCursor { position: Some(Vec2::new(100.0, 100.0)), speed: 2.0, ..cursor() };
-        assert_eq!(c.apply(Vec2::new(10.0, 0.0), Vec2::new(800.0, 600.0)), Vec2::new(120.0, 100.0));
+        let mut c = VirtualCursor {
+            position: Some(Vec2::new(100.0, 100.0)),
+            speed: 2.0,
+            ..cursor()
+        };
+        assert_eq!(
+            c.apply(Vec2::new(10.0, 0.0), Vec2::new(800.0, 600.0)),
+            Vec2::new(120.0, 100.0)
+        );
     }
 
     #[test]
@@ -544,29 +665,56 @@ mod tests {
         assert_eq!(p.rgba[(8 * 17 + 8) * 4 + 3], 255, "centre is opaque");
         let d = dimmed(&p);
         let centre = &d.rgba[(8 * 17 + 8) * 4..][..4];
-        assert!(centre[0] == centre[1] && centre[1] == centre[2] && centre[3] < 255, "grey, see-through: {centre:?}");
+        assert!(
+            centre[0] == centre[1] && centre[1] == centre[2] && centre[3] < 255,
+            "grey, see-through: {centre:?}"
+        );
         assert_eq!(d.rgba[3], 0, "transparent stays transparent");
     }
 
     #[test]
     fn every_spell_has_its_own_icon() {
-        let icons: std::collections::BTreeSet<usize> = SpellKind::ALL.iter().map(|&k| spell_sprite(k)).collect();
+        let icons: std::collections::BTreeSet<usize> =
+            SpellKind::ALL.iter().map(|&k| spell_sprite(k)).collect();
         assert_eq!(icons.len(), SpellKind::ALL.len());
-        assert!(icons.iter().all(|i| pop3_format::sprites::POINTER_SPELL_ICONS.contains(i)));
+        assert!(
+            icons
+                .iter()
+                .all(|i| pop3_format::sprites::POINTER_SPELL_ICONS.contains(i))
+        );
         assert_eq!(spell_sprite(SpellKind::Bloodlust), 38, "the skull");
-        assert_eq!((spell_sprite(SpellKind::Teleport), spell_sprite(SpellKind::Hypnotism)), (57, 47));
+        assert_eq!(
+            (
+                spell_sprite(SpellKind::Teleport),
+                spell_sprite(SpellKind::Hypnotism)
+            ),
+            (57, 47)
+        );
     }
 
     fn solid(width: usize, height: usize, c: [u8; 4], tip: (usize, usize)) -> PointerImage {
-        PointerImage { width, height, rgba: c.repeat(width * height), tip }
+        PointerImage {
+            width,
+            height,
+            rgba: c.repeat(width * height),
+            tip,
+        }
     }
 
     #[test]
     fn gold_arrow_loops_through_its_frames() {
         assert_eq!(look_frames(CursorLook::Menu), 4);
-        assert_eq!(look_frames(CursorLook::Spell { kind: SpellKind::Blast, valid: true }), 4);
+        assert_eq!(
+            look_frames(CursorLook::Spell {
+                kind: SpellKind::Blast,
+                valid: true
+            }),
+            4
+        );
         assert_eq!(look_frames(CursorLook::Arrow), 1);
-        let frames: Vec<usize> = (0..10).map(|k| frame_at(k as f32 * GOLD_FRAME + 0.01, 4)).collect();
+        let frames: Vec<usize> = (0..10)
+            .map(|k| frame_at(k as f32 * GOLD_FRAME + 0.01, 4))
+            .collect();
         assert_eq!(frames, [0, 1, 2, 3, 0, 1, 2, 3, 0, 1]);
         assert_eq!(frame_at(123.4, 1), 0);
     }
@@ -578,27 +726,50 @@ mod tests {
         let c = with_badge(&arrow, &badge);
         let px = |x: usize, y: usize| &c.rgba[(y * c.width + x) * 4..][..4];
         assert_eq!((c.width, c.height, c.tip), (18, 16, (0, 0)));
-        assert_eq!(px(0, 0), &[255, 255, 255, 255], "the arrow at the click point");
+        assert_eq!(
+            px(0, 0),
+            &[255, 255, 255, 255],
+            "the arrow at the click point"
+        );
         assert_eq!(px(10, 4), &[0, 0, 255, 255], "badge right of it, centred");
         assert_eq!(px(10, 3)[3], 0);
         let tall = with_badge(&solid(4, 4, [255; 4], (1, 1)), &badge);
-        assert_eq!((tall.height, tall.tip), (8, (1, 3)), "a taller badge centres the arrow");
+        assert_eq!(
+            (tall.height, tall.tip),
+            (8, (1, 3)),
+            "a taller badge centres the arrow"
+        );
     }
 
     #[test]
     fn every_buildable_kind_has_its_own_icon() {
-        let icons: std::collections::BTreeSet<usize> = game_core::build_book::BUILDABLE.iter().filter_map(|&k| building_sprite(k)).collect();
+        let icons: std::collections::BTreeSet<usize> = game_core::build_book::BUILDABLE
+            .iter()
+            .filter_map(|&k| building_sprite(k))
+            .collect();
         assert_eq!(icons.len(), game_core::build_book::BUILDABLE.len());
-        assert!(icons.iter().all(|i| pop3_format::sprites::POINTER_BUILDING_ICONS.contains(i)));
+        assert!(
+            icons
+                .iter()
+                .all(|i| pop3_format::sprites::POINTER_BUILDING_ICONS.contains(i))
+        );
         assert_eq!(building_sprite(BuildingKind::Hut { size: 3 }), Some(58));
         assert_eq!(building_sprite(BuildingKind::Vault), None);
-        assert_eq!(plan_sprite(Plan::Campfire), Some(66), "after the buildings' icons");
+        assert_eq!(
+            plan_sprite(Plan::Campfire),
+            Some(66),
+            "after the buildings' icons"
+        );
         assert!(!icons.contains(&66));
     }
 
     #[test]
     fn sprite_pointer_uses_palette_and_transparency() {
-        let sprite = pop3_format::Sprite { width: 2, height: 1, pixels: vec![None, Some(1)] };
+        let sprite = pop3_format::Sprite {
+            width: 2,
+            height: 1,
+            pixels: vec![None, Some(1)],
+        };
         let p = sprite_pointer(&sprite, &[[0; 3], [10, 20, 30]]);
         assert_eq!(p.rgba, vec![0, 0, 0, 0, 10, 20, 30, 255]);
         assert_eq!(p.tip, (1, 0));
@@ -607,18 +778,40 @@ mod tests {
     #[test]
     fn focus_recaptures_after_escape() {
         assert!(!next_captured(true, true, false, None), "Esc releases");
-        assert!(next_captured(false, true, false, None), "Esc again captures");
-        assert!(next_captured(false, false, true, None), "regaining focus captures");
-        assert!(next_captured(false, true, true, None), "focus wins over a same-frame Esc");
+        assert!(
+            next_captured(false, true, false, None),
+            "Esc again captures"
+        );
+        assert!(
+            next_captured(false, false, true, None),
+            "regaining focus captures"
+        );
+        assert!(
+            next_captured(false, true, true, None),
+            "focus wins over a same-frame Esc"
+        );
         assert!(!next_captured(false, false, false, None));
-        assert!(!next_captured(true, true, false, Some(false)), "pausing releases whatever Esc says");
-        assert!(next_captured(false, false, false, Some(true)), "resuming captures");
+        assert!(
+            !next_captured(true, true, false, Some(false)),
+            "pausing releases whatever Esc says"
+        );
+        assert!(
+            next_captured(false, false, false, Some(true)),
+            "resuming captures"
+        );
     }
 
     #[test]
     fn released_uses_the_system_cursor() {
-        let c = VirtualCursor { captured: false, position: Some(Vec2::ONE), ..cursor() };
-        assert_eq!(c.effective(Some(Vec2::new(3.0, 4.0))), Some(Vec2::new(3.0, 4.0)));
+        let c = VirtualCursor {
+            captured: false,
+            position: Some(Vec2::ONE),
+            ..cursor()
+        };
+        assert_eq!(
+            c.effective(Some(Vec2::new(3.0, 4.0))),
+            Some(Vec2::new(3.0, 4.0))
+        );
         assert_eq!(cursor_options(false), (CursorGrabMode::None, true));
         assert_eq!(cursor_options(true), (CursorGrabMode::Locked, false));
     }

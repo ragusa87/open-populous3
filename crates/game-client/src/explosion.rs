@@ -8,15 +8,15 @@
 use crate::buildings::{BuildingView, RespawnBuildings};
 use crate::flame::Flame;
 use crate::grounded::{Grounded, Tilted};
-use crate::original_models::{to_mesh, MeshData};
+use crate::original_models::{MeshData, to_mesh};
 use crate::sim_time::SimNow;
 use crate::units::SimClock;
+use crate::world::CurrentMap;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::mesh::{Indices, VertexAttributeValues};
 use bevy::prelude::*;
-use crate::world::CurrentMap;
 use game_core::building::{Building, BuildingId};
-use game_core::map::{sandbox_blast_corner, GameMap, SANDBOX_BLASTS, SANDBOX_BUILDINGS};
+use game_core::map::{GameMap, SANDBOX_BLASTS, SANDBOX_BUILDINGS, sandbox_blast_corner};
 use game_core::time::{Tick, Ticks};
 
 /// Seconds from the blast until the explosion is let go: every polygon has landed by then.
@@ -66,7 +66,10 @@ pub struct ExplosionPlugin;
 impl Plugin for ExplosionPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<BuildingExploded>()
-            .add_systems(Update, (sandbox_loop, start_explosions.before(RespawnBuildings)).chain())
+            .add_systems(
+                Update,
+                (sandbox_loop, start_explosions.before(RespawnBuildings)).chain(),
+            )
             .add_systems(Update, fly);
     }
 }
@@ -108,7 +111,12 @@ pub fn shatter(mesh: &MeshData) -> Vec<Shard> {
                     let i = i as usize;
                     let uv = mesh.uvs.get(i).copied().unwrap_or_default();
                     let colour = mesh.colors.get(i).copied().unwrap_or([1.0; 4]);
-                    (Vec3::from(mesh.positions[i]) - middle, Vec3::from(mesh.normals.get(i).copied().unwrap_or([0.0, 1.0, 0.0])), uv, colour)
+                    (
+                        Vec3::from(mesh.positions[i]) - middle,
+                        Vec3::from(mesh.normals.get(i).copied().unwrap_or([0.0, 1.0, 0.0])),
+                        uv,
+                        colour,
+                    )
                 })
                 .collect();
             Shard { middle, corners }
@@ -136,14 +144,29 @@ fn between((low, span): (f32, f32), r: f32) -> f32 {
 pub fn pose(middle: Vec3, seed: u32, k: usize, t: f32) -> (Vec3, Quat, f32) {
     let t = t.max(0.0);
     let flat = Vec2::new(middle.x, middle.z);
-    let out = if flat.length() > 1e-3 { flat.normalize() } else { Vec2::from_angle(draw(seed, k, 0) * std::f32::consts::TAU) };
-    let out = Vec2::from_angle((draw(seed, k, 1) - 0.5) * 0.8).rotate(out) * between(OUT_SPEED, draw(seed, k, 2));
+    let out = if flat.length() > 1e-3 {
+        flat.normalize()
+    } else {
+        Vec2::from_angle(draw(seed, k, 0) * std::f32::consts::TAU)
+    };
+    let out = Vec2::from_angle((draw(seed, k, 1) - 0.5) * 0.8).rotate(out)
+        * between(OUT_SPEED, draw(seed, k, 2));
     let up = between(UP_SPEED, draw(seed, k, 3));
     let height = middle.y.max(0.0);
     let landing = (up + (up * up + 2.0 * GRAVITY * height).sqrt()) / GRAVITY;
     let flying = t.min(landing);
-    let at = middle + Vec3::new(out.x * flying, up * flying - 0.5 * GRAVITY * flying * flying, out.y * flying);
-    let axis = Vec3::new(draw(seed, k, 4) - 0.5, draw(seed, k, 5) - 0.5, draw(seed, k, 6) - 0.5).normalize_or(Vec3::X);
+    let at = middle
+        + Vec3::new(
+            out.x * flying,
+            up * flying - 0.5 * GRAVITY * flying * flying,
+            out.y * flying,
+        );
+    let axis = Vec3::new(
+        draw(seed, k, 4) - 0.5,
+        draw(seed, k, 5) - 0.5,
+        draw(seed, k, 6) - 0.5,
+    )
+    .normalize_or(Vec3::X);
     let turn = Quat::from_axis_angle(axis, between(SPIN, draw(seed, k, 7)) * flying);
     let scale = if t < landing { 1.0 } else { 0.0 };
     (at, turn, scale)
@@ -167,7 +190,10 @@ pub fn blown(shards: &[Shard], seed: u32, t: f32) -> MeshData {
 
 /// The mesh asset's triangles, None without positions or indices.
 fn mesh_data(mesh: &Mesh) -> Option<MeshData> {
-    let VertexAttributeValues::Float32x3(positions) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)? else { return None };
+    let VertexAttributeValues::Float32x3(positions) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)?
+    else {
+        return None;
+    };
     let normals = match mesh.attribute(Mesh::ATTRIBUTE_NORMAL) {
         Some(VertexAttributeValues::Float32x3(n)) => n.clone(),
         _ => Vec::new(),
@@ -184,7 +210,13 @@ fn mesh_data(mesh: &Mesh) -> Option<MeshData> {
         Indices::U32(i) => i.clone(),
         Indices::U16(i) => i.iter().map(|&i| i as u32).collect(),
     };
-    (!indices.is_empty()).then(|| MeshData { positions: positions.clone(), normals, uvs, indices, colors })
+    (!indices.is_empty()).then(|| MeshData {
+        positions: positions.clone(),
+        normals,
+        uvs,
+        indices,
+        colors,
+    })
 }
 
 /// Each exploded building's view copied into an explosion: its place, and its model's parts shattered, seen from
@@ -194,28 +226,65 @@ fn start_explosions(
     mut commands: Commands,
     mut exploded: MessageReader<BuildingExploded>,
     clock: Res<SimClock>,
-    views: Query<(Entity, &BuildingView, &Grounded, &Tilted, &Transform, Option<&crate::object_scale::Scaled>)>,
+    views: Query<(
+        Entity,
+        &BuildingView,
+        &Grounded,
+        &Tilted,
+        &Transform,
+        Option<&crate::object_scale::Scaled>,
+    )>,
     children: Query<&Children>,
     parts: Query<(&Mesh3d, &MeshMaterial3d<StandardMaterial>), Without<Flame>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
     for e in exploded.read() {
-        let Some((view, _, grounded, tilted, transform, scaled)) = views.iter().find(|v| v.1 .0 == e.building) else { continue };
+        let Some((view, _, grounded, tilted, transform, scaled)) =
+            views.iter().find(|v| v.1.0 == e.building)
+        else {
+            continue;
+        };
         let mut pieces = Vec::new();
         for part in children.iter_descendants(view) {
-            let Ok((mesh, mat)) = parts.get(part) else { continue };
-            let Some(data) = meshes.get(&mesh.0).and_then(mesh_data) else { continue };
+            let Ok((mesh, mat)) = parts.get(part) else {
+                continue;
+            };
+            let Some(data) = meshes.get(&mesh.0).and_then(mesh_data) else {
+                continue;
+            };
             let shards = shatter(&data);
             if shards.is_empty() {
                 continue;
             }
-            let both_sides = mats.get(&mat.0).cloned().map(|m| StandardMaterial { cull_mode: None, double_sided: true, ..m });
+            let both_sides = mats.get(&mat.0).cloned().map(|m| StandardMaterial {
+                cull_mode: None,
+                double_sided: true,
+                ..m
+            });
             let mat = both_sides.map_or(mat.0.clone(), |m| mats.add(m));
             let mesh = meshes.add(to_mesh(blown(&shards, e.building.raw(), 0.0)));
-            pieces.push((Pieces { shards, mesh: mesh.clone() }, Mesh3d(mesh), MeshMaterial3d(mat), NoFrustumCulling));
+            pieces.push((
+                Pieces {
+                    shards,
+                    mesh: mesh.clone(),
+                },
+                Mesh3d(mesh),
+                MeshMaterial3d(mat),
+                NoFrustumCulling,
+            ));
         }
-        let mut root = commands.spawn((Explosion { start: e.start, seed: e.building.raw(), game: clock.game }, *grounded, *tilted, *transform, Visibility::Inherited));
+        let mut root = commands.spawn((
+            Explosion {
+                start: e.start,
+                seed: e.building.raw(),
+                game: clock.game,
+            },
+            *grounded,
+            *tilted,
+            *transform,
+            Visibility::Inherited,
+        ));
         if let Some(scaled) = scaled {
             root.insert(*scaled);
         }
@@ -257,8 +326,19 @@ pub fn blast_row(map: &GameMap) -> Vec<usize> {
     if map.name != SANDBOX_BUILDINGS {
         return Vec::new();
     }
-    let spots: Vec<_> = SANDBOX_BLASTS.iter().enumerate().map(|(i, &kind)| (kind, sandbox_blast_corner(i))).collect();
-    (0..map.buildings.len()).filter(|&i| spots.contains(&(map.buildings[i].kind, (map.buildings[i].x, map.buildings[i].z)))).collect()
+    let spots: Vec<_> = SANDBOX_BLASTS
+        .iter()
+        .enumerate()
+        .map(|(i, &kind)| (kind, sandbox_blast_corner(i)))
+        .collect();
+    (0..map.buildings.len())
+        .filter(|&i| {
+            spots.contains(&(
+                map.buildings[i].kind,
+                (map.buildings[i].x, map.buildings[i].z),
+            ))
+        })
+        .collect()
 }
 
 /// The sandbox loop: the row blown up (removed, its explosion drawn) once it has stood `STANDING`, built again
@@ -271,9 +351,18 @@ struct Round {
     since: Tick,
 }
 
-fn sandbox_loop(mut map: ResMut<CurrentMap>, now: Res<SimNow>, clock: Res<SimClock>, mut round: Local<Round>, mut exploded: MessageWriter<BuildingExploded>) {
+fn sandbox_loop(
+    mut map: ResMut<CurrentMap>,
+    now: Res<SimNow>,
+    clock: Res<SimClock>,
+    mut round: Local<Round>,
+    mut exploded: MessageWriter<BuildingExploded>,
+) {
     if round.game != clock.game {
-        *round = Round { game: clock.game, ..default() };
+        *round = Round {
+            game: clock.game,
+            ..default()
+        };
     }
     if round.blown.is_empty() {
         let next = *round.next.get_or_insert(now.tick + STANDING);
@@ -284,7 +373,10 @@ fn sandbox_loop(mut map: ResMut<CurrentMap>, now: Res<SimNow>, clock: Res<SimClo
         round.blown = row.iter().map(|&i| map.0.buildings[i].clone()).collect();
         round.since = now.tick;
         for b in &round.blown {
-            exploded.write(BuildingExploded { building: b.id, start: now.tick });
+            exploded.write(BuildingExploded {
+                building: b.id,
+                start: now.tick,
+            });
         }
         let gone: Vec<BuildingId> = round.blown.iter().map(|b| b.id).collect();
         map.0.buildings.retain(|b| !gone.contains(&b.id));
@@ -301,16 +393,38 @@ mod tests {
     use super::*;
 
     fn quad_and_triangle() -> MeshData {
-        let positions = vec![[0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [1.0, 2.0, 0.0], [0.0, 2.0, 0.0], [3.0, 0.0, 0.0], [4.0, 0.0, 0.0], [3.0, 0.0, 1.0]];
-        MeshData { normals: vec![[0.0, 0.0, 1.0]; 7], uvs: vec![[0.0; 2]; 7], indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6], positions, colors: Vec::new() }
+        let positions = vec![
+            [0.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [1.0, 2.0, 0.0],
+            [0.0, 2.0, 0.0],
+            [3.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [3.0, 0.0, 1.0],
+        ];
+        MeshData {
+            normals: vec![[0.0, 0.0, 1.0]; 7],
+            uvs: vec![[0.0; 2]; 7],
+            indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6],
+            positions,
+            colors: Vec::new(),
+        }
     }
 
     #[test]
     fn the_sandbox_row_is_found_on_the_sandbox_only() {
         let map = GameMap::sandbox_buildings();
         let row = blast_row(&map);
-        assert_eq!(row.iter().map(|&i| map.buildings[i].kind).collect::<Vec<_>>(), SANDBOX_BLASTS);
-        assert!(row.iter().all(|&i| map.buildings[i].stage() == game_core::building::Stage::Built));
+        assert_eq!(
+            row.iter()
+                .map(|&i| map.buildings[i].kind)
+                .collect::<Vec<_>>(),
+            SANDBOX_BLASTS
+        );
+        assert!(
+            row.iter()
+                .all(|&i| map.buildings[i].stage() == game_core::building::Stage::Built)
+        );
         assert!(blast_row(&GameMap::sandbox_units()).is_empty());
     }
 
@@ -328,10 +442,18 @@ mod tests {
         let data = quad_and_triangle();
         let shards = shatter(&data);
         let whole = blown(&shards, 7, 0.0);
-        let mut corners: Vec<[i32; 3]> = whole.positions.iter().map(|p| p.map(|c| (c * 1000.0).round() as i32)).collect();
+        let mut corners: Vec<[i32; 3]> = whole
+            .positions
+            .iter()
+            .map(|p| p.map(|c| (c * 1000.0).round() as i32))
+            .collect();
         corners.sort_unstable();
         corners.dedup();
-        let mut expected: Vec<[i32; 3]> = data.positions.iter().map(|p| p.map(|c| (c * 1000.0).round() as i32)).collect();
+        let mut expected: Vec<[i32; 3]> = data
+            .positions
+            .iter()
+            .map(|p| p.map(|c| (c * 1000.0).round() as i32))
+            .collect();
         expected.sort_unstable();
         assert_eq!(corners, expected);
     }
@@ -340,17 +462,34 @@ mod tests {
     fn polygons_fly_out_and_up_and_are_gone_once_they_land() {
         let middle = Vec3::new(1.0, 1.0, 0.0);
         let (early, _, scale) = pose(middle, 3, 0, 0.1);
-        assert!(early.x > middle.x && early.y > middle.y && scale == 1.0, "out and up: {early}");
+        assert!(
+            early.x > middle.x && early.y > middle.y && scale == 1.0,
+            "out and up: {early}"
+        );
         let (landed, _, scale) = pose(middle, 3, 0, 2.0);
-        assert!(landed.y.abs() < 1e-3 && scale == 0.0, "landed and gone: {landed}");
-        let falling = (1..200).map(|k| k as f32 / 100.0).take_while(|&t| pose(middle, 3, 0, t).2 > 0.0).last().unwrap();
-        assert!(pose(middle, 3, 0, falling).0.y > 0.0, "drawn only while in the air");
+        assert!(
+            landed.y.abs() < 1e-3 && scale == 0.0,
+            "landed and gone: {landed}"
+        );
+        let falling = (1..200)
+            .map(|k| k as f32 / 100.0)
+            .take_while(|&t| pose(middle, 3, 0, t).2 > 0.0)
+            .last()
+            .unwrap();
+        assert!(
+            pose(middle, 3, 0, falling).0.y > 0.0,
+            "drawn only while in the air"
+        );
     }
 
     #[test]
     fn each_building_and_polygon_its_own_throw() {
         let middle = Vec3::new(1.0, 1.0, 1.0);
-        assert_eq!(pose(middle, 5, 2, 0.3), pose(middle, 5, 2, 0.3), "same seed, same pose");
+        assert_eq!(
+            pose(middle, 5, 2, 0.3),
+            pose(middle, 5, 2, 0.3),
+            "same seed, same pose"
+        );
         assert_ne!(pose(middle, 5, 2, 0.3).0, pose(middle, 6, 2, 0.3).0);
         assert_ne!(pose(middle, 5, 2, 0.3).0, pose(middle, 5, 3, 0.3).0);
     }

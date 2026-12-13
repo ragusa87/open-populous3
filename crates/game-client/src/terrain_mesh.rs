@@ -5,7 +5,7 @@
 //! we sample the wrapping heightmap around the focus and bend vertices down with
 //! `y = height - k * (dx² + dz²)`, which makes the flat torus look like a small planet.
 
-use crate::game_frame::{mirrored, GamePos};
+use crate::game_frame::{GamePos, mirrored};
 use bevy::math::Vec3;
 use game_core::terrain::{DirtyRect, Heightmap};
 
@@ -27,7 +27,11 @@ pub const DEFAULT_CURVATURE: f32 = 0.011;
 
 impl Default for CurveParams {
     fn default() -> Self {
-        CurveParams { radius: 64, height_scale: BASE_HEIGHT_SCALE * DEFAULT_RELIEF, curvature: DEFAULT_CURVATURE }
+        CurveParams {
+            radius: 64,
+            height_scale: BASE_HEIGHT_SCALE * DEFAULT_RELIEF,
+            curvature: DEFAULT_CURVATURE,
+        }
     }
 }
 
@@ -38,7 +42,10 @@ impl CurveParams {
     }
 
     pub fn with_relief(self, relief: f32) -> Self {
-        CurveParams { height_scale: BASE_HEIGHT_SCALE * relief, ..self }
+        CurveParams {
+            height_scale: BASE_HEIGHT_SCALE * relief,
+            ..self
+        }
     }
 }
 
@@ -75,7 +82,8 @@ pub fn build(map: &Heightmap, focus: (f32, f32), params: &CurveParams) -> Terrai
             let (dx, dz) = (i as f32 - fx, j as f32 - fz);
             let h = map.get(bx + i, bz + j);
             let y = h as f32 * params.height_scale - drop_at(params, dx, dz);
-            g.positions.push(Vec3::from(GamePos::ground(dx, y, dz)).into());
+            g.positions
+                .push(Vec3::from(GamePos::ground(dx, y, dz)).into());
             let size = map.size() as f32;
             g.uvs.push([(bx + i) as f32 / size, (bz + j) as f32 / size]);
         }
@@ -89,7 +97,8 @@ pub fn build(map: &Heightmap, focus: (f32, f32), params: &CurveParams) -> Terrai
             }
             let a = (j * n + i) as u32;
             let (b, c, d) = (a + 1, a + n as u32, a + n as u32 + 1);
-            g.indices.extend(mirrored([a, c, b]).into_iter().chain(mirrored([b, c, d])));
+            g.indices
+                .extend(mirrored([a, c, b]).into_iter().chain(mirrored([b, c, d])));
         }
     }
     g
@@ -114,7 +123,11 @@ fn vertex_normal(p: &[[f32; 3]], n: usize, i: usize, j: usize) -> [f32; 3] {
     let ex = [r[0] - l[0], r[1] - l[1], r[2] - l[2]];
     let ez = [u[0] - d[0], u[1] - d[1], u[2] - d[2]];
     // Rows run along the game's z, drawn towards -z: ex x ez points up.
-    let c = [ex[1] * ez[2] - ex[2] * ez[1], ex[2] * ez[0] - ex[0] * ez[2], ex[0] * ez[1] - ex[1] * ez[0]];
+    let c = [
+        ex[1] * ez[2] - ex[2] * ez[1],
+        ex[2] * ez[0] - ex[0] * ez[2],
+        ex[0] * ez[1] - ex[1] * ez[0],
+    ];
     let len = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt().max(1e-6);
     [c[0] / len, c[1] / len, c[2] / len]
 }
@@ -123,7 +136,9 @@ fn vertex_normal(p: &[[f32; 3]], n: usize, i: usize, j: usize) -> [f32; 3] {
 /// (the disc's own radius never spans more than one map width).
 fn offsets_in_range(c: i32, anchor: i32, radius: i32, size: i32) -> impl Iterator<Item = i32> {
     let base = c - anchor;
-    (-1..=1).map(move |k| base + k * size).filter(move |i| i.abs() <= radius)
+    (-1..=1)
+        .map(move |k| base + k * size)
+        .filter(move |i| i.abs() <= radius)
 }
 
 /// Recomputes just the vertices `dirty` touches, in place: `build`'s own grid, without walking the whole disc
@@ -141,7 +156,14 @@ fn offsets_in_range(c: i32, anchor: i32, radius: i32, size: i32) -> impl Iterato
 /// a fast multi-cell change (Volcano's rise) would otherwise jump straight to its new height once every ~5
 /// frames instead of rising smoothly. `alpha = 1.0` reproduces the plain `glide = None` result exactly. `None` is
 /// `build`'s own case too: a camera move or a forced rebuild is an instantaneous snap, never gliding.
-pub fn patch(g: &mut TerrainGeometry, map: &Heightmap, focus: (f32, f32), params: &CurveParams, dirty: &[DirtyRect], glide: Option<(&Heightmap, f32)>) -> bool {
+pub fn patch(
+    g: &mut TerrainGeometry,
+    map: &Heightmap,
+    focus: (f32, f32),
+    params: &CurveParams,
+    dirty: &[DirtyRect],
+    glide: Option<(&Heightmap, f32)>,
+) -> bool {
     let r = params.radius;
     let n = (2 * r + 1) as usize;
     let size = map.size() as i32;
@@ -171,15 +193,21 @@ pub fn patch(g: &mut TerrainGeometry, map: &Heightmap, focus: (f32, f32), params
         let y = match glide {
             Some((prev_map, alpha)) => {
                 let prev_h = prev_map.get(bx + i, bz + j);
-                lerp(prev_h as f32 * params.height_scale - drop_at(params, dx, dz), now_y, alpha)
+                lerp(
+                    prev_h as f32 * params.height_scale - drop_at(params, dx, dz),
+                    now_y,
+                    alpha,
+                )
             }
             None => now_y,
         };
-        g.positions[(j + r) as usize * n + (i + r) as usize] = Vec3::from(GamePos::ground(dx, y, dz)).into();
+        g.positions[(j + r) as usize * n + (i + r) as usize] =
+            Vec3::from(GamePos::ground(dx, y, dz)).into();
     }
 
     // A vertex's normal also depends on its 4 neighbours: recompute every touched vertex's own and theirs.
-    let mut dirty_normals: std::collections::BTreeSet<(usize, usize)> = std::collections::BTreeSet::new();
+    let mut dirty_normals: std::collections::BTreeSet<(usize, usize)> =
+        std::collections::BTreeSet::new();
     for &(i, j) in &touched {
         let (gi, gj) = (i + r, j + r);
         for (di, dj) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
@@ -202,7 +230,11 @@ mod tests {
     #[test]
     fn grid_is_centred_and_curves_down() {
         let map = Heightmap::new(128);
-        let p = CurveParams { radius: 4, curvature: 0.012, ..Default::default() };
+        let p = CurveParams {
+            radius: 4,
+            curvature: 0.012,
+            ..Default::default()
+        };
         let g = build(&map, (10.0, 10.0), &p);
         assert_eq!(g.positions.len(), 81);
         assert!(g.indices.len() < 8 * 8 * 6, "clipped to a disc");
@@ -215,21 +247,36 @@ mod tests {
     fn wraps_across_map_edge() {
         let mut map = Heightmap::new(128);
         map.set(0, 0, 768);
-        let p = CurveParams { radius: 1, curvature: 0.0, ..Default::default() }.with_relief(1.0);
+        let p = CurveParams {
+            radius: 1,
+            curvature: 0.0,
+            ..Default::default()
+        }
+        .with_relief(1.0);
         let g = build(&map, (127.0, 127.0), &p);
-        assert_eq!(g.positions[8][1], 3.0, "cell (128,128) is cell (0,0): 768 = 3 cells");
+        assert_eq!(
+            g.positions[8][1], 3.0,
+            "cell (128,128) is cell (0,0): 768 = 3 cells"
+        );
     }
 
     #[test]
     fn default_relief_is_twice_the_original_ratio() {
         assert_eq!(CurveParams::default().relief(), DEFAULT_RELIEF);
-        assert_eq!(CurveParams::default().with_relief(1.0).height_scale, BASE_HEIGHT_SCALE);
+        assert_eq!(
+            CurveParams::default().with_relief(1.0).height_scale,
+            BASE_HEIGHT_SCALE
+        );
     }
 
     #[test]
     fn flat_ground_normals_point_up() {
         let map = Heightmap::new(16);
-        let p = CurveParams { radius: 2, curvature: 0.0, ..Default::default() };
+        let p = CurveParams {
+            radius: 2,
+            curvature: 0.0,
+            ..Default::default()
+        };
         let g = build(&map, (3.0, 3.0), &p);
         assert!(g.normals.iter().all(|n| (n[1] - 1.0).abs() < 1e-5));
     }
@@ -242,19 +289,38 @@ mod tests {
                 map.set(x, z, (z * 10) as u16);
             }
         }
-        let p = CurveParams { radius: 2, curvature: 0.0, height_scale: 0.01 };
+        let p = CurveParams {
+            radius: 2,
+            curvature: 0.0,
+            height_scale: 0.01,
+        };
         let g = build(&map, (3.0, 3.0), &p);
         let n = g.normals[12];
-        assert!(n[2] > 0.05, "rising along the game's z, drawn towards -z: leans to +z {n:?}");
+        assert!(
+            n[2] > 0.05,
+            "rising along the game's z, drawn towards -z: leans to +z {n:?}"
+        );
         let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(g.positions[g.indices[k] as usize]));
         assert!((b - a).cross(c - a).y > 0.0, "front faces up");
     }
 
     #[test]
     fn offsets_in_range_wraps_at_most_once_either_way() {
-        assert_eq!(offsets_in_range(5, 10, 4, 128).collect::<Vec<_>>(), Vec::<i32>::new(), "out of range, no wrap needed");
-        assert_eq!(offsets_in_range(127, 2, 4, 128).collect::<Vec<_>>(), [-3], "wraps backward across the edge");
-        assert_eq!(offsets_in_range(0, 126, 4, 128).collect::<Vec<_>>(), [2], "wraps forward across the edge");
+        assert_eq!(
+            offsets_in_range(5, 10, 4, 128).collect::<Vec<_>>(),
+            Vec::<i32>::new(),
+            "out of range, no wrap needed"
+        );
+        assert_eq!(
+            offsets_in_range(127, 2, 4, 128).collect::<Vec<_>>(),
+            [-3],
+            "wraps backward across the edge"
+        );
+        assert_eq!(
+            offsets_in_range(0, 126, 4, 128).collect::<Vec<_>>(),
+            [2],
+            "wraps forward across the edge"
+        );
         assert_eq!(offsets_in_range(10, 10, 4, 128).collect::<Vec<_>>(), [0]);
     }
 
@@ -266,12 +332,22 @@ mod tests {
                 map.set(x, z, 200);
             }
         }
-        let p = CurveParams { radius: 6, curvature: 0.01, ..Default::default() };
+        let p = CurveParams {
+            radius: 6,
+            curvature: 0.01,
+            ..Default::default()
+        };
         let focus = (16.0, 16.0);
         let mut g = build(&map, focus, &p);
         map.set(17, 15, 900);
-        let dirty = [DirtyRect { min: (17, 15), max: (17, 15) }];
-        assert!(patch(&mut g, &map, focus, &p, &dirty, None), "the edit lands inside the drawn disc");
+        let dirty = [DirtyRect {
+            min: (17, 15),
+            max: (17, 15),
+        }];
+        assert!(
+            patch(&mut g, &map, focus, &p, &dirty, None),
+            "the edit lands inside the drawn disc"
+        );
         let rebuilt = build(&map, focus, &p);
         assert_eq!(g.positions, rebuilt.positions);
         assert_eq!(g.normals, rebuilt.normals);
@@ -282,26 +358,46 @@ mod tests {
     #[test]
     fn patch_does_nothing_for_a_dirty_rect_outside_the_drawn_disc() {
         let map = Heightmap::new(128);
-        let p = CurveParams { radius: 4, ..Default::default() };
+        let p = CurveParams {
+            radius: 4,
+            ..Default::default()
+        };
         let focus = (64.0, 64.0);
         let mut g = build(&map, focus, &p);
         let before = (g.positions.clone(), g.normals.clone());
-        let dirty = [DirtyRect { min: (0, 0), max: (0, 0) }];
-        assert!(!patch(&mut g, &map, focus, &p, &dirty, None), "far outside the radius-4 disc");
+        let dirty = [DirtyRect {
+            min: (0, 0),
+            max: (0, 0),
+        }];
+        assert!(
+            !patch(&mut g, &map, focus, &p, &dirty, None),
+            "far outside the radius-4 disc"
+        );
         assert_eq!((g.positions, g.normals), before, "left untouched");
     }
 
     #[test]
     fn patch_wraps_the_same_way_build_does() {
         let mut map = Heightmap::new(16);
-        let p = CurveParams { radius: 2, curvature: 0.0, ..Default::default() }.with_relief(1.0);
+        let p = CurveParams {
+            radius: 2,
+            curvature: 0.0,
+            ..Default::default()
+        }
+        .with_relief(1.0);
         let focus = (15.0, 8.0);
         let mut g = build(&map, focus, &p);
         map.set(0, 8, 300); // cell (16, 8) from the focus's own side: wraps to (0, 8)
-        let dirty = [DirtyRect { min: (0, 8), max: (0, 8) }];
+        let dirty = [DirtyRect {
+            min: (0, 8),
+            max: (0, 8),
+        }];
         assert!(patch(&mut g, &map, focus, &p, &dirty, None));
         let rebuilt = build(&map, focus, &p);
-        assert_eq!(g.positions, rebuilt.positions, "matches a full rebuild across the wrap");
+        assert_eq!(
+            g.positions, rebuilt.positions,
+            "matches a full rebuild across the wrap"
+        );
         assert_eq!(g.normals, rebuilt.normals);
     }
 
@@ -320,13 +416,20 @@ mod tests {
                 map.set(x, z, 200);
             }
         }
-        let p = CurveParams { radius: 6, curvature: 0.01, ..Default::default() };
+        let p = CurveParams {
+            radius: 6,
+            curvature: 0.01,
+            ..Default::default()
+        };
         let focus = (16.0, 16.0);
         let prev = map.clone();
         let mut g = build(&map, focus, &p);
         let untouched_before = g.positions[0];
         map.set(17, 15, 900);
-        let dirty = [DirtyRect { min: (17, 15), max: (17, 15) }];
+        let dirty = [DirtyRect {
+            min: (17, 15),
+            max: (17, 15),
+        }];
         assert!(patch(&mut g, &map, focus, &p, &dirty, Some((&prev, 0.5))));
 
         let (dx, dz) = (17.0 - 16.0, 15.0 - 16.0);
@@ -336,8 +439,14 @@ mod tests {
         let r = p.radius;
         let n = (2 * r + 1) as usize;
         let idx = ((dz as i32 + r) as usize) * n + (dx as i32 + r) as usize;
-        assert!((g.positions[idx][1] - expected).abs() < 1e-5, "touched vertex sits at the midpoint");
-        assert_eq!(g.positions[0], untouched_before, "untouched vertex ignores alpha");
+        assert!(
+            (g.positions[idx][1] - expected).abs() < 1e-5,
+            "touched vertex sits at the midpoint"
+        );
+        assert_eq!(
+            g.positions[0], untouched_before,
+            "untouched vertex ignores alpha"
+        );
     }
 
     #[test]
@@ -348,12 +457,19 @@ mod tests {
                 map.set(x, z, 200);
             }
         }
-        let p = CurveParams { radius: 6, curvature: 0.01, ..Default::default() };
+        let p = CurveParams {
+            radius: 6,
+            curvature: 0.01,
+            ..Default::default()
+        };
         let focus = (16.0, 16.0);
         let prev = map.clone();
         let mut g = build(&map, focus, &p);
         map.set(17, 15, 900);
-        let dirty = [DirtyRect { min: (17, 15), max: (17, 15) }];
+        let dirty = [DirtyRect {
+            min: (17, 15),
+            max: (17, 15),
+        }];
         assert!(patch(&mut g, &map, focus, &p, &dirty, Some((&prev, 1.0))));
         let rebuilt = build(&map, focus, &p);
         assert_eq!(g.positions, rebuilt.positions);
@@ -363,15 +479,26 @@ mod tests {
     #[test]
     fn patch_glide_wraps_the_same_way_as_patch() {
         let mut map = Heightmap::new(16);
-        let p = CurveParams { radius: 2, curvature: 0.0, ..Default::default() }.with_relief(1.0);
+        let p = CurveParams {
+            radius: 2,
+            curvature: 0.0,
+            ..Default::default()
+        }
+        .with_relief(1.0);
         let focus = (15.0, 8.0);
         let prev = map.clone();
         let mut g = build(&map, focus, &p);
         map.set(0, 8, 300); // cell (16, 8) from the focus's own side: wraps to (0, 8)
-        let dirty = [DirtyRect { min: (0, 8), max: (0, 8) }];
+        let dirty = [DirtyRect {
+            min: (0, 8),
+            max: (0, 8),
+        }];
         assert!(patch(&mut g, &map, focus, &p, &dirty, Some((&prev, 1.0))));
         let rebuilt = build(&map, focus, &p);
-        assert_eq!(g.positions, rebuilt.positions, "matches a full rebuild across the wrap, snapshot wraps the same way");
+        assert_eq!(
+            g.positions, rebuilt.positions,
+            "matches a full rebuild across the wrap, snapshot wraps the same way"
+        );
         assert_eq!(g.normals, rebuilt.normals);
     }
 }

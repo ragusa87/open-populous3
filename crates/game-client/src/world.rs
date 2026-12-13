@@ -89,9 +89,13 @@ impl LevelList {
     /// `C:\` locations). Nothing found: fully generated, like `--no-original`.
     pub fn discover(arg: Option<&str>) -> Self {
         let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
-        let fallback_dir = env("POP3_LEVELS").or_else(|| pop3_format::install::find_install().map(|i| pop3_format::install::subdir(&i, "levels")));
+        let fallback_dir = env("POP3_LEVELS").or_else(|| {
+            pop3_format::install::find_install().map(|i| pop3_format::install::subdir(&i, "levels"))
+        });
         let path = match arg {
-            Some(a) => Some(resolve_arg_path(a, fallback_dir.as_deref(), &|p| p.exists())),
+            Some(a) => Some(resolve_arg_path(a, fallback_dir.as_deref(), &|p| {
+                p.exists()
+            })),
             None => fallback_dir,
         };
         let Some(path) = path else {
@@ -99,21 +103,35 @@ impl LevelList {
             return LevelList::generated_only();
         };
         let (dir, selected) = if path.is_file() {
-            (path.parent().map(Path::to_path_buf).unwrap_or_default(), Some(path.clone()))
+            (
+                path.parent().map(Path::to_path_buf).unwrap_or_default(),
+                Some(path.clone()),
+            )
         } else {
             (path, None)
         };
         let files = list_levels(&dir);
         if files.is_empty() {
-            warn!("no level files found in {} - falling back to generated maps/art", dir.display());
+            warn!(
+                "no level files found in {} - falling back to generated maps/art",
+                dir.display()
+            );
         } else {
             info!("original levels: {} ({} found)", dir.display(), files.len());
         }
-        let index = selected.and_then(|s| files.iter().position(|f| *f == s)).unwrap_or(0);
+        let index = selected
+            .and_then(|s| files.iter().position(|f| *f == s))
+            .unwrap_or(0);
         let (data_sibling, objects_sibling) = sibling_dirs(&dir);
         let data_dir = env("POP3_DATA").unwrap_or(data_sibling);
         let objects_dir = env("POP3_OBJECTS").unwrap_or(objects_sibling);
-        LevelList { data_dir, objects_dir, original: true, files, index }
+        LevelList {
+            data_dir,
+            objects_dir,
+            original: true,
+            files,
+            index,
+        }
     }
 
     /// The current level, as a new game (`new_game`): always logs plainly which one happened, so a silent
@@ -133,7 +151,11 @@ impl LevelList {
                 }
             },
             None => {
-                warn!("no original level at index {} ({} found) - falling back to a generated map", self.index, self.files.len());
+                warn!(
+                    "no original level at index {} ({} found) - falling back to a generated map",
+                    self.index,
+                    self.files.len()
+                );
                 GameMap::generate(self.index as u32 + 1)
             }
         };
@@ -149,7 +171,11 @@ impl LevelList {
 /// (nonexistent) directory and fell all the way through to a fully generated map, with nothing in `discover`
 /// itself to say so (`load_current`'s own logging now covers that half; this is the other half, resolving the
 /// path correctly in the first place). `exists` abstracts the filesystem check so this stays pure/testable.
-fn resolve_arg_path(arg: &str, fallback_dir: Option<&Path>, exists: &dyn Fn(&Path) -> bool) -> PathBuf {
+fn resolve_arg_path(
+    arg: &str,
+    fallback_dir: Option<&Path>,
+    exists: &dyn Fn(&Path) -> bool,
+) -> PathBuf {
     let p = PathBuf::from(arg);
     if exists(&p) {
         return p;
@@ -180,7 +206,10 @@ impl MapInstall<'_> {
     /// `map` in play from its own tick: the old game's views, selection, aimed spell, plan and pending commands
     /// dropped, the terrain rebuilt. A glide in flight would otherwise keep blending from the old heightmap.
     pub fn install(&mut self, map: GameMap) {
-        *self.schedule = crate::units::GameSchedule(game_core::schedule::Schedule::single(crate::units::PLAYER, map.now));
+        *self.schedule = crate::units::GameSchedule(game_core::schedule::Schedule::single(
+            crate::units::PLAYER,
+            map.now,
+        ));
         self.map.0 = map;
         self.clock.new_game();
         self.selection.clear();
@@ -199,7 +228,10 @@ impl MapInstall<'_> {
 /// `map` as a new game, with its own seed: `GAME_SEED` if set (to replay a game), else drawn from the clock; `FOG=1`
 /// turns fog of war on (`fog::forced`).
 pub fn new_game(map: GameMap) -> GameMap {
-    let seed = std::env::var("GAME_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or_else(clock_seed);
+    let seed = std::env::var("GAME_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(clock_seed);
     let mut map = map.seeded(seed);
     if map.fog.is_none() && crate::fog::forced() {
         map.enable_fog();
@@ -208,14 +240,19 @@ pub fn new_game(map: GameMap) -> GameMap {
 }
 
 fn clock_seed() -> u32 {
-    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
     ((t.as_nanos() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32) as u32
 }
 
 /// `data/` and `objects/` next to a levels directory (any case).
 pub fn sibling_dirs(levels_dir: &Path) -> (PathBuf, PathBuf) {
     let install = levels_dir.parent().unwrap_or(levels_dir);
-    (pop3_format::install::subdir(install, "data"), pop3_format::install::subdir(install, "objects"))
+    (
+        pop3_format::install::subdir(install, "data"),
+        pop3_format::install::subdir(install, "objects"),
+    )
 }
 
 /// The original level files in a directory, in level order (`sort_levels`).
@@ -226,8 +263,14 @@ pub fn list_levels(dir: &Path) -> Vec<PathBuf> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
-            let name = p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-            name.starts_with("levl") && name.ends_with(".dat") && name[4..name.len() - 4].chars().all(|c| c.is_ascii_digit())
+            let name = p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_lowercase();
+            name.starts_with("levl")
+                && name.ends_with(".dat")
+                && name[4..name.len() - 4].chars().all(|c| c.is_ascii_digit())
         })
         .collect();
     sort_levels(files)
@@ -237,8 +280,16 @@ pub fn list_levels(dir: &Path) -> Vec<PathBuf> {
 /// case: by the number in `levlNNNN.dat`, then by lower-case name.
 pub fn sort_levels(mut files: Vec<PathBuf>) -> Vec<PathBuf> {
     let key = |p: &PathBuf| {
-        let name = p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-        let number = name.trim_start_matches("levl").trim_end_matches(".dat").parse::<u32>().unwrap_or(u32::MAX);
+        let name = p
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase();
+        let number = name
+            .trim_start_matches("levl")
+            .trim_end_matches(".dat")
+            .parse::<u32>()
+            .unwrap_or(u32::MAX);
         (number, name)
     };
     files.sort_by_cached_key(key);
@@ -274,19 +325,43 @@ impl Plugin for WorldPlugin {
             .init_resource::<ShowGrid>()
             .init_resource::<CurveParamsRes>()
             .add_systems(Startup, spawn_terrain)
-            .add_systems(Update, ((switch_level, toggle_grid).in_set(crate::menu::Gameplay), rebuild_terrain.after(crate::units::SimStep)).chain())
+            .add_systems(
+                Update,
+                (
+                    (switch_level, toggle_grid).in_set(crate::menu::Gameplay),
+                    rebuild_terrain.after(crate::units::SimStep),
+                )
+                    .chain(),
+            )
             .add_systems(Update, animate_water.in_set(crate::menu::Gameplay));
     }
 }
 
-fn spawn_terrain(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<GroundMaterial>>, mut images: ResMut<Assets<Image>>) {
-    let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
+fn spawn_terrain(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<GroundMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    );
     let material = mats.add(crate::ground_material::placeholder(&mut images));
     commands.insert_resource(TerrainMaterial(material.clone()));
-    commands.spawn((TerrainMesh, Mesh3d(meshes.add(mesh)), MeshMaterial3d(material), Transform::default()));
+    commands.spawn((
+        TerrainMesh,
+        Mesh3d(meshes.add(mesh)),
+        MeshMaterial3d(material),
+        Transform::default(),
+    ));
 }
 
-fn switch_level(keys: crate::keymap::Shortcuts, mut levels: ResMut<LevelList>, mut install: MapInstall) {
+fn switch_level(
+    keys: crate::keymap::Shortcuts,
+    mut levels: ResMut<LevelList>,
+    mut install: MapInstall,
+) {
     use crate::keymap::Shortcut;
     let forward = if keys.just_pressed(Shortcut::NextLevel) {
         true
@@ -299,7 +374,11 @@ fn switch_level(keys: crate::keymap::Shortcuts, mut levels: ResMut<LevelList>, m
     install.install(levels.load_current());
 }
 
-fn toggle_grid(keys: crate::keymap::Shortcuts, mut grid: ResMut<ShowGrid>, mut dirty: ResMut<TerrainDirty>) {
+fn toggle_grid(
+    keys: crate::keymap::Shortcuts,
+    mut grid: ResMut<ShowGrid>,
+    mut dirty: ResMut<TerrainDirty>,
+) {
     if keys.just_pressed(crate::keymap::Shortcut::Grid) {
         grid.0 = !grid.0;
         dirty.0 = true;
@@ -324,7 +403,12 @@ pub fn original_theme(theme: Option<u8>, original: bool) -> Option<u8> {
 /// Whether `rebuild_terrain` has anything to do this frame: a forced rebuild (`dirty`), new patches
 /// (`!changed_is_empty`), the focus moved, or a still-in-flight glide (`gliding`) that needs re-drawing towards
 /// its target even though nothing landed this frame.
-fn terrain_needs_rebuild(dirty: bool, changed_is_empty: bool, focus_moved: bool, gliding: bool) -> bool {
+fn terrain_needs_rebuild(
+    dirty: bool,
+    changed_is_empty: bool,
+    focus_moved: bool,
+    gliding: bool,
+) -> bool {
     dirty || !changed_is_empty || focus_moved || gliding
 }
 
@@ -349,7 +433,12 @@ fn rebuild_terrain(
 ) {
     let changed = std::mem::take(&mut patches.0);
     let gliding = glide.prev.is_some() && !glide.rects.is_empty();
-    if !terrain_needs_rebuild(dirty.0, changed.is_empty(), *last_focus != Some(rig.focus), gliding) {
+    if !terrain_needs_rebuild(
+        dirty.0,
+        changed.is_empty(),
+        *last_focus != Some(rig.focus),
+        gliding,
+    ) {
         return;
     }
     // Merged once, shared below: an ongoing effect (Volcano's rise, its lava flow) can dirty a few hundred
@@ -360,8 +449,16 @@ fn rebuild_terrain(
     // branch here needs to merge again. While nothing landed this frame, the last tick's rects keep getting
     // re-touched towards the same target as `clock.alpha()` climbs, until the glide catches up — shared by the
     // texture bake below and the geometry patch further down.
-    let touch_set: &[DirtyRect] = if !changed.is_empty() { &changed } else { &glide.rects };
-    let glide_src = glide.prev.as_ref().filter(|_| gliding).map(|prev| (prev, clock.alpha()));
+    let touch_set: &[DirtyRect] = if !changed.is_empty() {
+        &changed
+    } else {
+        &glide.rects
+    };
+    let glide_src = glide
+        .prev
+        .as_ref()
+        .filter(|_| gliding)
+        .map(|prev| (prev, clock.alpha()));
     match baked.as_mut().filter(|_| !dirty.0) {
         Some((_, cells)) => {
             // Dirty-rect limited (`rewalkable_cells`), not a whole-map scan: refreshed only on a real tick,
@@ -372,7 +469,16 @@ fn rebuild_terrain(
             }
             if !changed.is_empty() || gliding {
                 for &rect in touch_set {
-                    crate::terrain_texture::rebake_cells(&map.0.terrain, &map.0.shading, &map.0.ashes, &walkable_cache, rect, &mut cells.channels, &mut cells.altitude, glide_src);
+                    crate::terrain_texture::rebake_cells(
+                        &map.0.terrain,
+                        &map.0.shading,
+                        &map.0.ashes,
+                        &walkable_cache,
+                        rect,
+                        &mut cells.channels,
+                        &mut cells.altitude,
+                        glide_src,
+                    );
                 }
                 if let Some(m) = assets.mats.get(&material.0) {
                     crate::ground_material::sync(m, &mut assets.images, cells);
@@ -381,11 +487,19 @@ fn rebuild_terrain(
         }
         None => {
             let original = original_theme(map.0.theme, levels.original).and_then(|t| {
-                Theme::load(&levels.data_dir, t).map_err(|e| warn!("theme {t}: {e}")).ok()
+                Theme::load(&levels.data_dir, t)
+                    .map_err(|e| warn!("theme {t}: {e}"))
+                    .ok()
             });
-            let theme = original.unwrap_or_else(|| crate::procedural_theme::generate(levels.index as u32 + 1));
+            let theme = original
+                .unwrap_or_else(|| crate::procedural_theme::generate(levels.index as u32 + 1));
             *walkable_cache = crate::terrain_texture::walkable_cells(&map.0.terrain);
-            let cells = crate::terrain_texture::bake_cells(&map.0.terrain, &map.0.shading, &map.0.ashes, &walkable_cache);
+            let cells = crate::terrain_texture::bake_cells(
+                &map.0.terrain,
+                &map.0.shading,
+                &map.0.ashes,
+                &walkable_cache,
+            );
             if let Some(mut m) = assets.mats.get_mut(&material.0) {
                 crate::ground_material::fill(&mut m, &mut assets.images, &cells, &theme, grid.0);
             }
@@ -405,7 +519,14 @@ fn rebuild_terrain(
         *geometry = Some(terrain_mesh::build(&map.0.terrain, focus, &params.0));
         true
     } else {
-        terrain_mesh::patch(geometry.as_mut().unwrap(), &map.0.terrain, focus, &params.0, touch_set, glide_src)
+        terrain_mesh::patch(
+            geometry.as_mut().unwrap(),
+            &map.0.terrain,
+            focus,
+            &params.0,
+            touch_set,
+            glide_src,
+        )
     };
     if gliding && clock.alpha() >= 1.0 {
         glide.prev = None;
@@ -430,7 +551,12 @@ fn rebuild_terrain(
 /// Drives the sea's own ripple (`ground_material::set_turn`/`set_height_scale`, `ground.wesl`'s vertex/fragment
 /// stages) every frame, independently of `rebuild_terrain`: that system skips most frames outright (nothing else
 /// changed), but the sea must keep rippling regardless.
-fn animate_water(map: Res<CurrentMap>, curve: Res<CurveParamsRes>, material: Res<TerrainMaterial>, mut mats: ResMut<Assets<GroundMaterial>>) {
+fn animate_water(
+    map: Res<CurrentMap>,
+    curve: Res<CurveParamsRes>,
+    material: Res<TerrainMaterial>,
+    mut mats: ResMut<Assets<GroundMaterial>>,
+) {
     if let Some(mut m) = mats.get_mut(&material.0) {
         crate::ground_material::set_turn(&mut m, map.0.now.to_wire());
         crate::ground_material::set_height_scale(&mut m, curve.0.height_scale);
@@ -450,20 +576,53 @@ mod tests {
 
     #[test]
     fn terrain_rebuild_gate() {
-        assert!(!terrain_needs_rebuild(false, true, false, false), "nothing changed, nothing to do");
-        assert!(terrain_needs_rebuild(true, true, false, false), "forced dirty");
-        assert!(terrain_needs_rebuild(false, false, false, false), "new patches");
-        assert!(terrain_needs_rebuild(false, true, true, false), "focus moved");
-        assert!(terrain_needs_rebuild(false, true, false, true), "still gliding");
+        assert!(
+            !terrain_needs_rebuild(false, true, false, false),
+            "nothing changed, nothing to do"
+        );
+        assert!(
+            terrain_needs_rebuild(true, true, false, false),
+            "forced dirty"
+        );
+        assert!(
+            terrain_needs_rebuild(false, false, false, false),
+            "new patches"
+        );
+        assert!(
+            terrain_needs_rebuild(false, true, true, false),
+            "focus moved"
+        );
+        assert!(
+            terrain_needs_rebuild(false, true, false, true),
+            "still gliding"
+        );
     }
 
     #[test]
     fn levels_in_number_order_whatever_the_listing_and_case() {
-        let files = ["levels/levl2080.dat", "levels/LEVL2002.DAT", "levels/levl2001.dat", "levels/Levl2025.dat"].map(PathBuf::from).to_vec();
+        let files = [
+            "levels/levl2080.dat",
+            "levels/LEVL2002.DAT",
+            "levels/levl2001.dat",
+            "levels/Levl2025.dat",
+        ]
+        .map(PathBuf::from)
+        .to_vec();
         let sorted = sort_levels(files.iter().rev().cloned().collect());
         assert_eq!(sorted, sort_levels(files));
-        let names: Vec<_> = sorted.iter().map(|p| p.file_name().unwrap().to_string_lossy().to_lowercase()).collect();
-        assert_eq!(names, ["levl2001.dat", "levl2002.dat", "levl2025.dat", "levl2080.dat"]);
+        let names: Vec<_> = sorted
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().to_lowercase())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "levl2001.dat",
+                "levl2002.dat",
+                "levl2025.dat",
+                "levl2080.dat"
+            ]
+        );
     }
 
     #[test]
@@ -477,7 +636,13 @@ mod tests {
     #[test]
     fn data_and_objects_sit_next_to_levels() {
         let (data, objects) = sibling_dirs(Path::new("/nowhere/Populous/levels"));
-        assert_eq!((data, objects), (PathBuf::from("/nowhere/Populous/data"), PathBuf::from("/nowhere/Populous/objects")));
+        assert_eq!(
+            (data, objects),
+            (
+                PathBuf::from("/nowhere/Populous/data"),
+                PathBuf::from("/nowhere/Populous/objects")
+            )
+        );
     }
 
     #[test]
@@ -489,21 +654,39 @@ mod tests {
     #[test]
     fn resolve_arg_path_uses_the_arg_as_given_when_it_already_exists() {
         let exists = |p: &Path| p == Path::new("/cwd/levl2001.dat");
-        let p = resolve_arg_path("/cwd/levl2001.dat", Some(Path::new("/install/levels")), &exists);
-        assert_eq!(p, PathBuf::from("/cwd/levl2001.dat"), "found as given: never even looks at the fallback dir");
+        let p = resolve_arg_path(
+            "/cwd/levl2001.dat",
+            Some(Path::new("/install/levels")),
+            &exists,
+        );
+        assert_eq!(
+            p,
+            PathBuf::from("/cwd/levl2001.dat"),
+            "found as given: never even looks at the fallback dir"
+        );
     }
 
     #[test]
     fn resolve_arg_path_finds_a_bare_filename_inside_the_fallback_dir() {
         let exists = |p: &Path| p == Path::new("/install/levels/levl2001.dat");
         let p = resolve_arg_path("levl2001.dat", Some(Path::new("/install/levels")), &exists);
-        assert_eq!(p, PathBuf::from("/install/levels/levl2001.dat"), "not found in cwd, found by filename in the install's levels dir");
+        assert_eq!(
+            p,
+            PathBuf::from("/install/levels/levl2001.dat"),
+            "not found in cwd, found by filename in the install's levels dir"
+        );
     }
 
     #[test]
     fn resolve_arg_path_falls_back_to_the_bare_arg_when_nothing_resolves() {
-        let p = resolve_arg_path("levl2001.dat", Some(Path::new("/install/levels")), &|_| false);
-        assert_eq!(p, PathBuf::from("levl2001.dat"), "same degrade-to-empty-listing behaviour as before this fix, not a crash");
+        let p = resolve_arg_path("levl2001.dat", Some(Path::new("/install/levels")), &|_| {
+            false
+        });
+        assert_eq!(
+            p,
+            PathBuf::from("levl2001.dat"),
+            "same degrade-to-empty-listing behaviour as before this fix, not a crash"
+        );
     }
 
     #[test]

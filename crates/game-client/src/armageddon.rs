@@ -24,7 +24,12 @@ impl Plugin for ArmageddonPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ArmageddonWatch>()
             .add_systems(Update, track_armageddon.in_set(crate::menu::Gameplay))
-            .add_systems(Update, auto_camera_armageddon.in_set(crate::menu::Gameplay).run_if(armageddon_active));
+            .add_systems(
+                Update,
+                auto_camera_armageddon
+                    .in_set(crate::menu::Gameplay)
+                    .run_if(armageddon_active),
+            );
     }
 }
 
@@ -45,11 +50,21 @@ pub fn input_locked(watch: Res<ArmageddonWatch>, state: Res<State<AppState>>) ->
     armageddon_active(watch) || *state.get() == AppState::Ended
 }
 
-fn track_armageddon(map: Res<CurrentMap>, clock: Res<SimClock>, mut watch: ResMut<ArmageddonWatch>) {
+fn track_armageddon(
+    map: Res<CurrentMap>,
+    clock: Res<SimClock>,
+    mut watch: ResMut<ArmageddonWatch>,
+) {
     if watch.game != clock.game {
-        *watch = ArmageddonWatch { game: clock.game, at: None };
+        *watch = ArmageddonWatch {
+            game: clock.game,
+            at: None,
+        };
     }
-    watch.at = map.0.armageddon().map(|(x, z)| Vec2::new(x as f32, z as f32) / WORLD_UNITS_PER_CELL as f32);
+    watch.at = map
+        .0
+        .armageddon()
+        .map(|(x, z)| Vec2::new(x as f32, z as f32) / WORLD_UNITS_PER_CELL as f32);
 }
 
 /// The camera's turn around the arena, radians a second (`[ours]`): a full turn in about 40 s.
@@ -64,7 +79,12 @@ pub fn orbit_yaw(yaw: f32, dt: f32) -> f32 {
 }
 
 /// Flies the camera to the match's arena, framing it whole, then turns around it for as long as the match lasts.
-fn auto_camera_armageddon(time: Res<Time>, watch: Res<ArmageddonWatch>, mut rig: ResMut<CameraRig>, mut at: Local<Option<Vec2>>) {
+fn auto_camera_armageddon(
+    time: Res<Time>,
+    watch: Res<ArmageddonWatch>,
+    mut rig: ResMut<CameraRig>,
+    mut at: Local<Option<Vec2>>,
+) {
     if *at != watch.at {
         *at = watch.at;
         if let Some(to) = watch.at {
@@ -82,6 +102,9 @@ mod tests {
     #[test]
     fn the_orbit_turns_steadily_and_wraps() {
         assert!((orbit_yaw(0.0, 10.0) - ORBIT_SPEED * 10.0).abs() < 1e-5);
-        assert!(orbit_yaw(std::f32::consts::TAU - 0.01, 1.0) < 1.0, "wrapped");
+        assert!(
+            orbit_yaw(std::f32::consts::TAU - 0.01, 1.0) < 1.0,
+            "wrapped"
+        );
     }
 }

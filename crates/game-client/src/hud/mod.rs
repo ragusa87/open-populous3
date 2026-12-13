@@ -26,7 +26,7 @@ use crate::keymap::DevMode;
 use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
 
-pub use panel::{ActiveTab, PanelLook, PanelWidth, RightOfPanel, PANEL_WIDTH, TABS};
+pub use panel::{ActiveTab, PANEL_WIDTH, PanelLook, PanelWidth, RightOfPanel, TABS};
 
 #[derive(Component)]
 struct InfoText;
@@ -35,9 +35,29 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(((panel::PanelPlugin, original_panel::OriginalPanelPlugin, original_spells::OriginalSpellsPlugin, original_build::OriginalBuildPlugin, original_followers::OriginalFollowersPlugin), panel_tooltip::PanelTooltipPlugin, shaman::ShamanPreviewPlugin, spells::SpellsPlugin, build::BuildPlugin, view_menu::ViewMenuPlugin, population::PopulationPlugin, mana::ManaPlugin, stats::StatsPlugin, disguise::DisguisePlugin, minimap::MinimapPlugin, original_followers_page::OriginalFollowersPagePlugin, script_flash::ScriptFlashPlugin))
-            .add_systems(Startup, spawn_info)
-            .add_systems(Update, update_info);
+        app.add_plugins((
+            (
+                panel::PanelPlugin,
+                original_panel::OriginalPanelPlugin,
+                original_spells::OriginalSpellsPlugin,
+                original_build::OriginalBuildPlugin,
+                original_followers::OriginalFollowersPlugin,
+            ),
+            panel_tooltip::PanelTooltipPlugin,
+            shaman::ShamanPreviewPlugin,
+            spells::SpellsPlugin,
+            build::BuildPlugin,
+            view_menu::ViewMenuPlugin,
+            population::PopulationPlugin,
+            mana::ManaPlugin,
+            stats::StatsPlugin,
+            disguise::DisguisePlugin,
+            minimap::MinimapPlugin,
+            original_followers_page::OriginalFollowersPagePlugin,
+            script_flash::ScriptFlashPlugin,
+        ))
+        .add_systems(Startup, spawn_info)
+        .add_systems(Update, update_info);
     }
 }
 
@@ -46,8 +66,17 @@ fn spawn_info(mut commands: Commands) {
         InfoText,
         RightOfPanel(10.0),
         Text::new(""),
-        TextFont { font_size: FontSize::Px(14.0), ..default() },
-        Node { position_type: PositionType::Absolute, top: px(8), left: px(PANEL_WIDTH + 10.0), right: px(10), ..default() },
+        TextFont {
+            font_size: FontSize::Px(14.0),
+            ..default()
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(8),
+            left: px(PANEL_WIDTH + 10.0),
+            right: px(10),
+            ..default()
+        },
     ));
 }
 
@@ -67,10 +96,21 @@ fn update_info(
     dev: Res<DevMode>,
     mut q: Query<(&mut Text, &mut Visibility), With<InfoText>>,
 ) {
-    let shown = if dev.0 { Visibility::Inherited } else { Visibility::Hidden };
+    let shown = if dev.0 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
     let level = level_label(&map.0.name, levels.files.len(), levels.index);
     let mode = editor.active.then(|| {
-        let brush = if editor.placing_tree { "O: click to plant a tree (right click/Esc cancels)".to_string() } else { format!("R raise  F lower  T flatten  M mark  B bridge  [ ] radius ({})  O tree", editor.brush_radius) };
+        let brush = if editor.placing_tree {
+            "O: click to plant a tree (right click/Esc cancels)".to_string()
+        } else {
+            format!(
+                "R raise  F lower  T flatten  M mark  B bridge  [ ] radius ({})  O tree",
+                editor.brush_radius
+            )
+        };
         format!("EDITOR  {brush}")
     });
     let name = match level {

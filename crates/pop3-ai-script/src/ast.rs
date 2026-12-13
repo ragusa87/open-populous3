@@ -5,8 +5,8 @@ use crate::field::{Field, FieldError};
 use crate::flyby::{self, Flyby};
 use crate::raw::RawScript;
 use crate::token::{
-    word, Arg, AttackType, CmpOp, CommandId, GuardType, OneShotType, ParamKind, TargetType, Team, TeamColor, TeamWild,
-    Token, VehicleType,
+    Arg, AttackType, CmpOp, CommandId, GuardType, OneShotType, ParamKind, TargetType, Team,
+    TeamColor, TeamWild, Token, VehicleType, word,
 };
 use std::fmt;
 
@@ -43,10 +43,27 @@ pub enum Stmt {
     Do(Call),
     /// `EVERY period [offset] { ... }`. The file stores `period - 1` and `offset - 1` (a bit mask
     /// for the power-of-two period); these are the real (already `+1`-corrected) values.
-    Every { period: i32, offset: Option<i32>, block: Block },
-    Assign { op: AssignOp, dest: Field, src: Field },
-    AssignBinary { op: BinOp, dest: Field, a: Field, b: Field },
-    If { cond: Cond, then_: Block, else_: Option<Block> },
+    Every {
+        period: i32,
+        offset: Option<i32>,
+        block: Block,
+    },
+    Assign {
+        op: AssignOp,
+        dest: Field,
+        src: Field,
+    },
+    AssignBinary {
+        op: BinOp,
+        dest: Field,
+        a: Field,
+        b: Field,
+    },
+    If {
+        cond: Cond,
+        then_: Block,
+        else_: Option<Block>,
+    },
     /// A recognized `FLYBY_CREATE_NEW .. FLYBY_START` run, folded by `flyby::reduce_flybys`.
     Flyby(Flyby),
 }
@@ -61,12 +78,18 @@ pub enum Cond {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum AstError {
     Truncated,
-    UnexpectedWord { at: usize, word: u16 },
+    UnexpectedWord {
+        at: usize,
+        word: u16,
+    },
     BadVersion(u16),
     BadDestination(Field),
     /// `EVERY`'s period/offset must be constants (spec: "Both operands must be constants").
     NonConstantEvery,
-    BadArg { command: CommandId, index: usize },
+    BadArg {
+        command: CommandId,
+        index: usize,
+    },
     TrailingData,
     Field(FieldError),
 }
@@ -83,9 +106,13 @@ impl fmt::Display for AstError {
             AstError::Truncated => write!(f, "code stream ended early"),
             AstError::UnexpectedWord { at, word } => write!(f, "unexpected word {word} at {at}"),
             AstError::BadVersion(v) => write!(f, "expected version 12, found {v}"),
-            AstError::BadDestination(field) => write!(f, "{field:?} is not a valid assignment destination"),
+            AstError::BadDestination(field) => {
+                write!(f, "{field:?} is not a valid assignment destination")
+            }
             AstError::NonConstantEvery => write!(f, "EVERY's period/offset must be constants"),
-            AstError::BadArg { command, index } => write!(f, "bad argument {index} for {}", command.name()),
+            AstError::BadArg { command, index } => {
+                write!(f, "bad argument {index} for {}", command.name())
+            }
             AstError::TrailingData => write!(f, "nonzero word after SCRIPT_END"),
             AstError::Field(e) => write!(f, "{e}"),
         }
@@ -106,7 +133,11 @@ impl<'a> Parser<'a> {
     }
 
     fn next(&mut self) -> Result<u16, AstError> {
-        let w = self.words.get(self.pos).copied().ok_or(AstError::Truncated)?;
+        let w = self
+            .words
+            .get(self.pos)
+            .copied()
+            .ok_or(AstError::Truncated)?;
         self.pos += 1;
         Ok(w)
     }
@@ -127,7 +158,10 @@ impl<'a> Parser<'a> {
         if word >= word::TOKEN_BASE {
             return Err(AstError::UnexpectedWord { at, word });
         }
-        let raw = *self.fields.get(word as usize).ok_or(AstError::UnexpectedWord { at, word })?;
+        let raw = *self
+            .fields
+            .get(word as usize)
+            .ok_or(AstError::UnexpectedWord { at, word })?;
         Ok(Field::decode(raw)?)
     }
 
@@ -177,9 +211,17 @@ impl<'a> Parser<'a> {
             Some(Token::Do) => Ok(Stmt::Do(self.parse_call()?)),
             Some(Token::Every) => {
                 let period = self.const_operand()?;
-                let offset = if self.peek() == Some(word::BEGIN) { None } else { Some(self.const_operand()?) };
+                let offset = if self.peek() == Some(word::BEGIN) {
+                    None
+                } else {
+                    Some(self.const_operand()?)
+                };
                 let block = self.parse_block()?;
-                Ok(Stmt::Every { period: period + 1, offset: offset.map(|o| o + 1), block })
+                Ok(Stmt::Every {
+                    period: period + 1,
+                    offset: offset.map(|o| o + 1),
+                    block,
+                })
             }
             Some(op @ (Token::Set | Token::Increment | Token::Decrement)) => {
                 let dest = self.fdest()?;
@@ -196,7 +238,11 @@ impl<'a> Parser<'a> {
                 let dest = self.fdest()?;
                 let a = self.operand()?;
                 let b = self.operand()?;
-                let op = if op == Token::Multiply { BinOp::Multiply } else { BinOp::Divide };
+                let op = if op == Token::Multiply {
+                    BinOp::Multiply
+                } else {
+                    BinOp::Divide
+                };
                 Ok(Stmt::AssignBinary { op, dest, a, b })
             }
             Some(Token::If) => {
@@ -219,8 +265,14 @@ impl<'a> Parser<'a> {
         let at = self.pos;
         let word = self.next()?;
         match Token::from_word(word) {
-            Some(Token::And) => Ok(Cond::And(Box::new(self.parse_cond()?), Box::new(self.parse_cond()?))),
-            Some(Token::Or) => Ok(Cond::Or(Box::new(self.parse_cond()?), Box::new(self.parse_cond()?))),
+            Some(Token::And) => Ok(Cond::And(
+                Box::new(self.parse_cond()?),
+                Box::new(self.parse_cond()?),
+            )),
+            Some(Token::Or) => Ok(Cond::Or(
+                Box::new(self.parse_cond()?),
+                Box::new(self.parse_cond()?),
+            )),
             Some(Token::Cmp(op)) => {
                 let a = self.operand()?;
                 let b = self.operand()?;
@@ -241,7 +293,12 @@ impl<'a> Parser<'a> {
         Ok(Call { id, args })
     }
 
-    fn parse_arg(&mut self, command: CommandId, index: usize, kind: ParamKind) -> Result<Arg, AstError> {
+    fn parse_arg(
+        &mut self,
+        command: CommandId,
+        index: usize,
+        kind: ParamKind,
+    ) -> Result<Arg, AstError> {
         let bad = || AstError::BadArg { command, index };
         Ok(match kind {
             ParamKind::Field => Arg::Field(self.operand()?),
@@ -303,7 +360,11 @@ impl<'a> Parser<'a> {
 }
 
 pub fn parse(raw: &RawScript) -> Result<Script, AstError> {
-    let mut parser = Parser { words: &raw.code, fields: &raw.fields, pos: 0 };
+    let mut parser = Parser {
+        words: &raw.code,
+        fields: &raw.fields,
+        pos: 0,
+    };
     let mut script = parser.parse_script()?;
     flyby::reduce_flybys(&mut script.block);
     Ok(script)
@@ -316,13 +377,21 @@ mod tests {
     use crate::raw::RawField;
 
     fn fields(pairs: &[(u32, i32)]) -> Vec<RawField> {
-        pairs.iter().map(|&(ty, value)| RawField { ty, value }).collect()
+        pairs
+            .iter()
+            .map(|&(ty, value)| RawField { ty, value })
+            .collect()
     }
 
     fn script_of(code: &[u16], fields: Vec<RawField>) -> RawScript {
         let mut words = vec![0u16; crate::raw::CODE_WORDS];
         words[..code.len()].copy_from_slice(code);
-        RawScript { version: words[0], code: words, fields, user_vars: [0; crate::raw::USER_VAR_COUNT] }
+        RawScript {
+            version: words[0],
+            code: words,
+            fields,
+            user_vars: [0; crate::raw::USER_VAR_COUNT],
+        }
     }
 
     #[test]
@@ -358,11 +427,25 @@ mod tests {
         assert_eq!(
             script.block,
             Block(vec![Stmt::If {
-                cond: Cond::Cmp { op: CmpOp::Eq, a: Field::Internal(InternalVar(0)), b: Field::Const(0) },
+                cond: Cond::Cmp {
+                    op: CmpOp::Eq,
+                    a: Field::Internal(InternalVar(0)),
+                    b: Field::Const(0)
+                },
                 then_: Block(vec![
-                    Stmt::Do(Call { id: set_reincarnation, args: vec![Arg::OnOff(false)] }),
-                    Stmt::Do(Call { id: delay_main_drum_tower, args: vec![] }),
-                    Stmt::Assign { op: AssignOp::Set, dest: Field::UserVar(UserVar(0)), src: Field::Const(0) },
+                    Stmt::Do(Call {
+                        id: set_reincarnation,
+                        args: vec![Arg::OnOff(false)]
+                    }),
+                    Stmt::Do(Call {
+                        id: delay_main_drum_tower,
+                        args: vec![]
+                    }),
+                    Stmt::Assign {
+                        op: AssignOp::Set,
+                        dest: Field::UserVar(UserVar(0)),
+                        src: Field::Const(0)
+                    },
                 ]),
                 else_: None,
             }])
@@ -373,39 +456,104 @@ mod tests {
     fn every_decodes_period_and_offset_minus_one_storage() {
         // EVERY 256 12 { }  ->  stored period 255, stored offset 11.
         let fields = fields(&[(0, 255), (0, 11)]);
-        let code = [12, word::BEGIN, word::EVERY, 0, 1, word::BEGIN, word::END, word::END, word::SCRIPT_END];
+        let code = [
+            12,
+            word::BEGIN,
+            word::EVERY,
+            0,
+            1,
+            word::BEGIN,
+            word::END,
+            word::END,
+            word::SCRIPT_END,
+        ];
         let script = parse(&script_of(&code, fields)).unwrap();
-        assert_eq!(script.block.0[0], Stmt::Every { period: 256, offset: Some(12), block: Block(vec![]) });
+        assert_eq!(
+            script.block.0[0],
+            Stmt::Every {
+                period: 256,
+                offset: Some(12),
+                block: Block(vec![])
+            }
+        );
     }
 
     #[test]
     fn every_without_offset_goes_straight_to_the_block() {
         let fields = fields(&[(0, 255)]);
-        let code = [12, word::BEGIN, word::EVERY, 0, word::BEGIN, word::END, word::END, word::SCRIPT_END];
+        let code = [
+            12,
+            word::BEGIN,
+            word::EVERY,
+            0,
+            word::BEGIN,
+            word::END,
+            word::END,
+            word::SCRIPT_END,
+        ];
         let script = parse(&script_of(&code, fields)).unwrap();
-        assert_eq!(script.block.0[0], Stmt::Every { period: 256, offset: None, block: Block(vec![]) });
+        assert_eq!(
+            script.block.0[0],
+            Stmt::Every {
+                period: 256,
+                offset: None,
+                block: Block(vec![])
+            }
+        );
     }
 
     #[test]
     fn and_or_chains_are_left_nested() {
         // OR AND c1 c2 c3  ->  (c1 && c2) || c3, three comparisons against the same two fields.
         let fields = fields(&[(0, 1), (0, 2)]);
-        let code = [word::OR, word::AND, word::EQ, 0, 1, word::EQ, 0, 1, word::EQ, 0, 1];
-        let mut parser = Parser { words: &code, fields: &fields, pos: 0 };
+        let code = [
+            word::OR,
+            word::AND,
+            word::EQ,
+            0,
+            1,
+            word::EQ,
+            0,
+            1,
+            word::EQ,
+            0,
+            1,
+        ];
+        let mut parser = Parser {
+            words: &code,
+            fields: &fields,
+            pos: 0,
+        };
         let cond = parser.parse_cond().unwrap();
-        let cmp = Cond::Cmp { op: CmpOp::Eq, a: Field::Const(1), b: Field::Const(2) };
-        assert_eq!(cond, Cond::Or(Box::new(Cond::And(Box::new(cmp.clone()), Box::new(cmp.clone()))), Box::new(cmp)));
+        let cmp = Cond::Cmp {
+            op: CmpOp::Eq,
+            a: Field::Const(1),
+            b: Field::Const(2),
+        };
+        assert_eq!(
+            cond,
+            Cond::Or(
+                Box::new(Cond::And(Box::new(cmp.clone()), Box::new(cmp.clone()))),
+                Box::new(cmp)
+            )
+        );
     }
 
     #[test]
     fn rejects_trailing_data_after_script_end() {
         let code = [12, word::BEGIN, word::END, word::SCRIPT_END, 7];
-        assert_eq!(parse(&script_of(&code, vec![])), Err(AstError::TrailingData));
+        assert_eq!(
+            parse(&script_of(&code, vec![])),
+            Err(AstError::TrailingData)
+        );
     }
 
     #[test]
     fn rejects_wrong_version() {
         let code = [13, word::BEGIN, word::END, word::SCRIPT_END];
-        assert_eq!(parse(&script_of(&code, vec![])), Err(AstError::BadVersion(13)));
+        assert_eq!(
+            parse(&script_of(&code, vec![])),
+            Err(AstError::BadVersion(13))
+        );
     }
 }

@@ -9,11 +9,11 @@ use crate::camera::GameCamera;
 use crate::game_frame::GameYaw;
 use crate::grounded::Grounded;
 use crate::hud::PanelWidth;
-use crate::original_models::{atlas_image, object_mesh, to_mesh, OriginalObjects};
+use crate::original_models::{OriginalObjects, atlas_image, object_mesh, to_mesh};
+use crate::ui_button::Interaction;
 use crate::world::{CurrentMap, LevelList};
 use bevy::gltf::GltfAssetLabel;
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
 use bevy::render::render_resource::Face;
 use bevy::world_serialization::{WorldAsset, WorldAssetRoot};
 use game_core::tree::{MAX_SIZE, VARIANTS};
@@ -22,8 +22,18 @@ use pop3_format::catalog::tree_object_in_bank;
 use pop3_format::{Atlas, Theme, WORLD_UNITS_PER_CELL};
 
 /// Open-source models (`assets/3d/nature/<name>.gltf`), by variant modulo their count.
-const MODELS: [&str; 10] =
-    ["CommonTree_1", "CommonTree_2", "CommonTree_3", "CommonTree_4", "CommonTree_5", "Pine_1", "Pine_2", "Pine_3", "Pine_4", "Pine_5"];
+const MODELS: [&str; 10] = [
+    "CommonTree_1",
+    "CommonTree_2",
+    "CommonTree_3",
+    "CommonTree_4",
+    "CommonTree_5",
+    "Pine_1",
+    "Pine_2",
+    "Pine_3",
+    "Pine_4",
+    "Pine_5",
+];
 /// Theme whose atlas textures the original trees on maps without one (generated, sandboxes).
 const DEFAULT_THEME: u8 = 0;
 /// The models are about this many units tall; a full-size tree stands `FULL_HEIGHT` cells.
@@ -42,7 +52,11 @@ const HIT_HALF_WIDTH: f32 = 0.3;
 /// tree shrinks smoothly turn by turn instead of jumping once per whole piece lost.
 pub fn size_factor(size: f32) -> f32 {
     let size = size.min(MAX_SIZE as f32);
-    if size <= 0.0 { 0.0 } else { 0.4 + 0.6 * (size - 1.0) / (MAX_SIZE - 1) as f32 }
+    if size <= 0.0 {
+        0.0
+    } else {
+        0.4 + 0.6 * (size - 1.0) / (MAX_SIZE - 1) as f32
+    }
 }
 
 /// Open-source model scale for a tree's size (a full-size tree stands `FULL_HEIGHT` cells).
@@ -71,7 +85,8 @@ pub fn tree_at(cursor: Vec2, trees: &[TreeOnScreen]) -> Option<usize> {
         .filter(|t| {
             let height = t.base.distance(t.top);
             let (lo, hi) = (t.top.y.min(t.base.y), t.top.y.max(t.base.y));
-            (lo..=hi).contains(&cursor.y) && (cursor.x - (t.base.x + t.top.x) / 2.0).abs() <= height * HIT_HALF_WIDTH
+            (lo..=hi).contains(&cursor.y)
+                && (cursor.x - (t.base.x + t.top.x) / 2.0).abs() <= height * HIT_HALF_WIDTH
         })
         .max_by(|a, b| a.base.y.total_cmp(&b.base.y))
         .map(|t| t.index)
@@ -84,7 +99,12 @@ struct TreeModels(Vec<Handle<WorldAsset>>);
 impl TreeModels {
     fn load(&mut self, assets: &AssetServer) -> &[Handle<WorldAsset>] {
         if self.0.is_empty() {
-            self.0 = MODELS.iter().map(|m| assets.load(GltfAssetLabel::Scene(0).from_asset(format!("3d/nature/{m}.gltf")))).collect();
+            self.0 = MODELS
+                .iter()
+                .map(|m| {
+                    assets.load(GltfAssetLabel::Scene(0).from_asset(format!("3d/nature/{m}.gltf")))
+                })
+                .collect();
         }
         &self.0
     }
@@ -117,12 +137,20 @@ fn original_trees(
         return None;
     }
     let bank = objects.0.as_ref()?;
-    let load = || -> Result<_, pop3_format::LevelError> { Ok((Atlas::load(&levels.data_dir, theme)?, Theme::load(&levels.data_dir, theme)?)) };
-    let (atlas, palette) = load().map_err(|e| warn!("tree atlas for theme {theme}: {e}")).ok()?;
+    let load = || -> Result<_, pop3_format::LevelError> {
+        Ok((
+            Atlas::load(&levels.data_dir, theme)?,
+            Theme::load(&levels.data_dir, theme)?,
+        ))
+    };
+    let (atlas, palette) = load()
+        .map_err(|e| warn!("tree atlas for theme {theme}: {e}"))
+        .ok()?;
     let trees = (0..VARIANTS as usize)
         .map(|v| {
             let obj = bank.get(tree_object_in_bank(object_bank, v as u8))?;
-            let height = obj.points.iter().map(|p| p[1]).max().unwrap_or(0) as f32 * obj.cells_per_unit();
+            let height =
+                obj.points.iter().map(|p| p[1]).max().unwrap_or(0) as f32 * obj.cells_per_unit();
             Some((meshes.add(to_mesh(object_mesh(obj, TribeId::Blue))), height))
         })
         .collect::<Option<Vec<_>>>()?;
@@ -150,11 +178,14 @@ impl HoveredTree {
     /// The cursor is on `tree` at `now`: a new tree restarts the wait and forgets the click.
     pub fn update(&mut self, tree: Option<usize>, now: f32, right_click: bool) {
         if tree != self.tree {
-            *self = HoveredTree { tree, since: now, clicked: false };
+            *self = HoveredTree {
+                tree,
+                since: now,
+                clicked: false,
+            };
         }
         self.clicked |= right_click && tree.is_some();
     }
-
 }
 
 pub struct NaturePlugin;
@@ -165,23 +196,39 @@ impl Plugin for NaturePlugin {
             .add_systems(Startup, load_models)
             .add_systems(Update, (respawn_trees, grow_trees).chain())
             .init_resource::<HoveredTree>()
-            .add_systems(Update, hover_tree.before(crate::units::UnitInput).in_set(crate::menu::Gameplay));
+            .add_systems(
+                Update,
+                hover_tree
+                    .before(crate::units::UnitInput)
+                    .in_set(crate::menu::Gameplay),
+            );
     }
 }
 
 /// The open-source models at boot, behind the loading screen, unless the original trees will stand in for them
 /// (a theme whose original trees fail to load still gets them later, from `respawn_trees`).
-fn load_models(levels: Res<LevelList>, objects: Res<OriginalObjects>, assets: Res<AssetServer>, mut models: ResMut<TreeModels>, mut tracked: ResMut<crate::boot::TrackedAssets>) {
+fn load_models(
+    levels: Res<LevelList>,
+    objects: Res<OriginalObjects>,
+    assets: Res<AssetServer>,
+    mut models: ResMut<TreeModels>,
+    mut tracked: ResMut<crate::boot::TrackedAssets>,
+) {
     if levels.original && objects.0.is_some() {
         return;
     }
-    tracked.0.extend(models.load(&assets).iter().map(|h| h.clone().untyped()));
+    tracked
+        .0
+        .extend(models.load(&assets).iter().map(|h| h.clone().untyped()));
 }
 
 /// What the tree views are drawn from, besides the map's theme and object bank: each tree's place, variant and turn
 /// (its size is `grow_trees`'s).
 pub fn tree_layout(map: &game_core::map::GameMap) -> Vec<(u16, u16, u8, u16)> {
-    map.trees.iter().map(|t| (t.x, t.z, t.variant, t.angle)).collect()
+    map.trees
+        .iter()
+        .map(|t| (t.x, t.z, t.variant, t.angle))
+        .collect()
 }
 
 type TreesDrawn = (u32, bool, Option<u8>, u8, Vec<(u16, u16, u8, u16)>);
@@ -206,7 +253,13 @@ fn respawn_trees(
     if !map.is_changed() {
         return;
     }
-    let key = (clock.game, levels.original, map.0.theme, map.0.object_bank, tree_layout(&map.0));
+    let key = (
+        clock.game,
+        levels.original,
+        map.0.theme,
+        map.0.object_bank,
+        tree_layout(&map.0),
+    );
     if !crate::views::layout_changed(&mut drawn, key) {
         return;
     }
@@ -214,34 +267,80 @@ fn respawn_trees(
         commands.entity(e).despawn();
     }
     let theme = map.0.theme.unwrap_or(DEFAULT_THEME);
-    let original = original_trees(&levels, &objects, theme, map.0.object_bank, &mut meshes, &mut images, &mut mats);
+    let original = original_trees(
+        &levels,
+        &objects,
+        theme,
+        map.0.object_bank,
+        &mut meshes,
+        &mut images,
+        &mut mats,
+    );
     let cell = WORLD_UNITS_PER_CELL as f32;
     for (i, tree) in map.0.trees.iter().enumerate() {
         let at = Vec2::new(tree.x as f32 / cell, tree.z as f32 / cell);
-        let mut view = commands.spawn((TreeView(i), crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Trees), crate::hover::Hoverable::default(), Grounded { at, half: TRUNK_HALF }, Transform::from_rotation(angle_yaw(tree.angle).into()), Visibility::Hidden));
+        let mut view = commands.spawn((
+            TreeView(i),
+            crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Trees),
+            crate::hover::Hoverable::default(),
+            Grounded {
+                at,
+                half: TRUNK_HALF,
+            },
+            Transform::from_rotation(angle_yaw(tree.angle).into()),
+            Visibility::Hidden,
+        ));
         match &original {
             Some((trees, material)) => {
                 let (mesh, height) = &trees[tree.variant as usize % trees.len()];
-                let model = TreeModel { index: i, full_scale: 1.0, full_height: *height };
-                view.with_child((model, Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), Transform::from_scale(Vec3::splat(size_factor(tree.visual_size())))));
+                let model = TreeModel {
+                    index: i,
+                    full_scale: 1.0,
+                    full_height: *height,
+                };
+                view.with_child((
+                    model,
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    Transform::from_scale(Vec3::splat(size_factor(tree.visual_size()))),
+                ));
             }
             None => {
-                let model = TreeModel { index: i, full_scale: FULL_HEIGHT / MODEL_HEIGHT, full_height: FULL_HEIGHT };
-                view.with_child((model, WorldAssetRoot(models.load(&assets)[tree.variant as usize % MODELS.len()].clone()), Transform::from_scale(Vec3::splat(tree_scale(tree.visual_size())))));
+                let model = TreeModel {
+                    index: i,
+                    full_scale: FULL_HEIGHT / MODEL_HEIGHT,
+                    full_height: FULL_HEIGHT,
+                };
+                view.with_child((
+                    model,
+                    WorldAssetRoot(
+                        models.load(&assets)[tree.variant as usize % MODELS.len()].clone(),
+                    ),
+                    Transform::from_scale(Vec3::splat(tree_scale(tree.visual_size()))),
+                ));
             }
         }
     }
 }
 
 /// Size changes (growth, cutting): scale, and hidden at size 0.
-fn grow_trees(map: Res<CurrentMap>, mut models: Query<(&TreeModel, &mut Transform, &mut Visibility)>) {
+fn grow_trees(
+    map: Res<CurrentMap>,
+    mut models: Query<(&TreeModel, &mut Transform, &mut Visibility)>,
+) {
     for (model, mut t, mut vis) in &mut models {
-        let Some(tree) = map.0.trees.get(model.index) else { continue };
+        let Some(tree) = map.0.trees.get(model.index) else {
+            continue;
+        };
         let scale = size_factor(tree.visual_size()) * model.full_scale;
         if t.scale.x != scale {
             t.scale = Vec3::splat(scale);
         }
-        vis.set_if_neq(if tree.is_visible() { Visibility::Inherited } else { Visibility::Hidden });
+        vis.set_if_neq(if tree.is_visible() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 
@@ -263,21 +362,39 @@ fn hover_tree(
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
     let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui);
-    let tree = on_map.zip(cams.iter().next()).and_then(|(c, (cam, cam_t))| {
-        let on_screen: Vec<TreeOnScreen> = views
-            .iter()
-            .filter(|(v, _, vis, _)| **vis != Visibility::Hidden && map.0.trees.get(v.0).is_some_and(|t| t.is_visible()))
-            .filter_map(|(v, gt, _, children)| {
-                let full = children.iter().find_map(|c| models.get(c).ok())?.full_height;
-                let height = size_factor(map.0.trees[v.0].visual_size()) * full;
-                let base = cam.world_to_viewport(cam_t, gt.translation()).ok()?;
-                let top = cam.world_to_viewport(cam_t, gt.translation() + Vec3::Y * height).ok()?;
-                Some(TreeOnScreen { index: v.0, base, top })
-            })
-            .collect();
-        tree_at(c, &on_screen)
-    });
-    hover.update(tree, time.elapsed_secs(), mouse.just_pressed(MouseButton::Right));
+    let tree = on_map
+        .zip(cams.iter().next())
+        .and_then(|(c, (cam, cam_t))| {
+            let on_screen: Vec<TreeOnScreen> = views
+                .iter()
+                .filter(|(v, _, vis, _)| {
+                    **vis != Visibility::Hidden
+                        && map.0.trees.get(v.0).is_some_and(|t| t.is_visible())
+                })
+                .filter_map(|(v, gt, _, children)| {
+                    let full = children
+                        .iter()
+                        .find_map(|c| models.get(c).ok())?
+                        .full_height;
+                    let height = size_factor(map.0.trees[v.0].visual_size()) * full;
+                    let base = cam.world_to_viewport(cam_t, gt.translation()).ok()?;
+                    let top = cam
+                        .world_to_viewport(cam_t, gt.translation() + Vec3::Y * height)
+                        .ok()?;
+                    Some(TreeOnScreen {
+                        index: v.0,
+                        base,
+                        top,
+                    })
+                })
+                .collect();
+            tree_at(c, &on_screen)
+        });
+    hover.update(
+        tree,
+        time.elapsed_secs(),
+        mouse.just_pressed(MouseButton::Right),
+    );
 }
 
 #[cfg(test)]
@@ -286,10 +403,26 @@ mod tests {
 
     #[test]
     fn cursor_on_a_tree_picks_the_nearest_one() {
-        let far = TreeOnScreen { index: 1, base: Vec2::new(100.0, 200.0), top: Vec2::new(100.0, 100.0) };
-        let near = TreeOnScreen { index: 2, base: Vec2::new(110.0, 260.0), top: Vec2::new(110.0, 120.0) };
-        assert_eq!(tree_at(Vec2::new(105.0, 150.0), &[far, near]), Some(2), "overlapping: the one in front");
-        assert_eq!(tree_at(Vec2::new(100.0, 110.0), &[far, near]), Some(1), "only the far crown there");
+        let far = TreeOnScreen {
+            index: 1,
+            base: Vec2::new(100.0, 200.0),
+            top: Vec2::new(100.0, 100.0),
+        };
+        let near = TreeOnScreen {
+            index: 2,
+            base: Vec2::new(110.0, 260.0),
+            top: Vec2::new(110.0, 120.0),
+        };
+        assert_eq!(
+            tree_at(Vec2::new(105.0, 150.0), &[far, near]),
+            Some(2),
+            "overlapping: the one in front"
+        );
+        assert_eq!(
+            tree_at(Vec2::new(100.0, 110.0), &[far, near]),
+            Some(1),
+            "only the far crown there"
+        );
         assert_eq!(tree_at(Vec2::new(140.0, 150.0), &[far]), None, "beside it");
         assert_eq!(tree_at(Vec2::new(100.0, 90.0), &[far]), None, "above it");
     }
@@ -322,10 +455,16 @@ mod tests {
 
     #[test]
     fn bigger_with_size_hidden_at_zero() {
-        assert_eq!((size_factor(0.0), size_factor(1.0), size_factor(4.0)), (0.0, 0.4, 1.0));
+        assert_eq!(
+            (size_factor(0.0), size_factor(1.0), size_factor(4.0)),
+            (0.0, 0.4, 1.0)
+        );
         assert_eq!(tree_scale(0.0), 0.0);
         assert!(tree_scale(1.0) < tree_scale(2.0) && tree_scale(3.0) < tree_scale(4.0));
-        assert!((tree_scale(4.0) * MODEL_HEIGHT - FULL_HEIGHT).abs() < 1e-5, "full size is {FULL_HEIGHT} cells");
+        assert!(
+            (tree_scale(4.0) * MODEL_HEIGHT - FULL_HEIGHT).abs() < 1e-5,
+            "full size is {FULL_HEIGHT} cells"
+        );
         assert_eq!(tree_scale(9.0), tree_scale(4.0));
     }
 
@@ -348,7 +487,10 @@ mod tests {
     #[test]
     fn every_variant_has_a_bundled_model() {
         for m in MODELS {
-            let path = format!("{}/../../assets/3d/nature/{m}.gltf", env!("CARGO_MANIFEST_DIR"));
+            let path = format!(
+                "{}/../../assets/3d/nature/{m}.gltf",
+                env!("CARGO_MANIFEST_DIR")
+            );
             assert!(std::path::Path::new(&path).exists(), "{path}");
         }
     }

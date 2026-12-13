@@ -12,7 +12,7 @@ use bevy::ui::RelativeCursorPosition;
 use game_core::fog::Fog;
 use game_core::shading::CellShading;
 use game_core::terrain::{Heightmap, SEA_LEVEL};
-use pop3_format::theme::{Theme, BIGFADE_ROWS};
+use pop3_format::theme::{BIGFADE_ROWS, Theme};
 
 /// The image's pixels per layout unit of the window: 2, so a cell is about two pixels wide.
 const SUPERSAMPLE: usize = 2;
@@ -40,20 +40,45 @@ pub fn in_circle(at: Vec2) -> bool {
 }
 
 /// `(x, z)`'s colour: a sea point flat sea, land by height and slope light, near-black when `hidden`.
-pub fn cell_colour(theme: &Theme, terrain: &Heightmap, shading: &CellShading, hidden: bool, (x, z): (i32, i32)) -> [u8; 3] {
+pub fn cell_colour(
+    theme: &Theme,
+    terrain: &Heightmap,
+    shading: &CellShading,
+    hidden: bool,
+    (x, z): (i32, i32),
+) -> [u8; 3] {
     if hidden {
         return HIDDEN;
     }
     match terrain.get(x, z) {
         SEA_LEVEL => theme.shade(120, SEA_COLUMN),
-        h => theme.shade((h as usize + 140).min(BIGFADE_ROWS - 1), shading.light(x, z)),
+        h => theme.shade(
+            (h as usize + 140).min(BIGFADE_ROWS - 1),
+            shading.light(x, z),
+        ),
     }
 }
 
 /// Every cell's colour, row by row (rebuilt when the terrain or what is explored changes).
-pub fn base(theme: &Theme, terrain: &Heightmap, shading: &CellShading, fog: Option<&Fog>) -> Vec<[u8; 3]> {
+pub fn base(
+    theme: &Theme,
+    terrain: &Heightmap,
+    shading: &CellShading,
+    fog: Option<&Fog>,
+) -> Vec<[u8; 3]> {
     let s = terrain.size() as i32;
-    (0..s * s).map(|i| (i % s, i / s)).map(|c| cell_colour(theme, terrain, shading, fog.is_some_and(|f| f.hides(PLAYER, c)), c)).collect()
+    (0..s * s)
+        .map(|i| (i % s, i / s))
+        .map(|c| {
+            cell_colour(
+                theme,
+                terrain,
+                shading,
+                fog.is_some_and(|f| f.hides(PLAYER, c)),
+                c,
+            )
+        })
+        .collect()
 }
 
 /// What the window shows: centred on `focus`, `forward` up, `right` right, `cells` across it (x, y).
@@ -68,7 +93,12 @@ pub struct View {
 impl View {
     /// `size`-cell map seen from `rig`: 5/6 of the map across both ways, as the original.
     pub fn of(rig: &CameraRig, size: usize) -> Self {
-        View { focus: rig.focus, forward: rig.forward(), right: rig.right(), cells: Vec2::splat(size as f32 * 5.0 / 6.0) }
+        View {
+            focus: rig.focus,
+            forward: rig.forward(),
+            right: rig.right(),
+            cells: Vec2::splat(size as f32 * 5.0 / 6.0),
+        }
     }
 
     /// The map point at `at` in the window, (-0.5, -0.5) its top left corner, (0.5, 0.5) its bottom right.
@@ -80,7 +110,10 @@ impl View {
     /// The window share (as `point_at`) of map point `p`, the short way round the torus: `point_at`'s inverse.
     pub fn window_at(&self, p: Vec2) -> Vec2 {
         let d = crate::camera::torus_delta(self.focus, p);
-        Vec2::new(d.dot(self.right) / self.cells.x, -d.dot(self.forward) / self.cells.y)
+        Vec2::new(
+            d.dot(self.right) / self.cells.x,
+            -d.dot(self.forward) / self.cells.y,
+        )
     }
 
     /// The camera move, (forward, right) in cells, that brings the point at `at` to the centre.
@@ -96,9 +129,13 @@ pub fn draw_view(base: &[[u8; 3]], size: usize, view: &View, (w, h): (usize, usi
     let mut px = Vec::with_capacity(w * h * 4);
     for j in 0..h {
         for i in 0..w {
-            let at = Vec2::new((i as f32 + 0.5) / w as f32 - 0.5, (j as f32 + 0.5) / h as f32 - 0.5);
+            let at = Vec2::new(
+                (i as f32 + 0.5) / w as f32 - 0.5,
+                (j as f32 + 0.5) / h as f32 - 0.5,
+            );
             let p = (view.point_at(at) + 0.5).floor();
-            let [r, g, b] = base[((p.y as i32).rem_euclid(s) * s + (p.x as i32).rem_euclid(s)) as usize];
+            let [r, g, b] =
+                base[((p.y as i32).rem_euclid(s) * s + (p.x as i32).rem_euclid(s)) as usize];
             px.extend_from_slice(&[r, g, b, if in_circle(at) { 255 } else { 0 }]);
         }
     }
@@ -107,21 +144,40 @@ pub fn draw_view(base: &[[u8; 3]], size: usize, view: &View, (w, h): (usize, usi
 
 /// A node filling its parent.
 pub fn full() -> Node {
-    Node { position_type: PositionType::Absolute, left: px(0), top: px(0), width: percent(100), height: percent(100), ..default() }
+    Node {
+        position_type: PositionType::Absolute,
+        left: px(0),
+        top: px(0),
+        width: percent(100),
+        height: percent(100),
+        ..default()
+    }
 }
 
 /// The image node for the window, filling its parent (the globe, `WINDOW` in proportion).
 pub fn spawn(images: &mut Assets<Image>) -> impl Bundle {
     let (pw, ph) = (WINDOW.0 * SUPERSAMPLE, WINDOW.1 * SUPERSAMPLE);
     let image = images.add(crate::tooltip::pixel_image(pw, ph, vec![0; pw * ph * 4]));
-    (Minimap, super::original_panel::stretched(image), full(), Pickable::IGNORE)
+    (
+        Minimap,
+        super::original_panel::stretched(image),
+        full(),
+        Pickable::IGNORE,
+    )
 }
 
 pub struct MinimapPlugin;
 
 impl Plugin for MinimapPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (clicks.in_set(crate::menu::Gameplay), draw.after(crate::units::SimStep)).chain());
+        app.add_systems(
+            Update,
+            (
+                clicks.in_set(crate::menu::Gameplay),
+                draw.after(crate::units::SimStep),
+            )
+                .chain(),
+        );
     }
 }
 
@@ -158,7 +214,12 @@ fn clicks(
     let Ok(cursor) = q.single() else { return };
     let at = cursor.normalized;
     let over = cursor.cursor_over && at.is_some_and(in_circle);
-    match click(rig.globe.is_some(), buttons.pressed(MouseButton::Left), buttons.just_pressed(MouseButton::Right), over) {
+    match click(
+        rig.globe.is_some(),
+        buttons.pressed(MouseButton::Left),
+        buttons.just_pressed(MouseButton::Right),
+        over,
+    ) {
         Click::Globe => {
             *held = None;
             rig.toggle_globe(false);
@@ -179,7 +240,9 @@ fn clicks(
     let from = match *held {
         Some(from) => from,
         None if buttons.just_pressed(MouseButton::Left) && cursor.cursor_over && in_circle(at) => {
-            sound.write(crate::audio::PlaySound::flat(crate::audio::SoundCue::CameraJump));
+            sound.write(crate::audio::PlaySound::flat(
+                crate::audio::SoundCue::CameraJump,
+            ));
             Vec2::ZERO
         }
         None => return,
@@ -193,7 +256,15 @@ fn clicks(
 type BaseKey = (u32, u32, usize);
 
 /// The terrain, then the marks (`minimap_marks`), redrawn when the view, the terrain or the tick changes.
-fn draw(map: Res<CurrentMap>, rig: Res<CameraRig>, theme: Res<GroundTheme>, mut cache: Local<Option<(BaseKey, Vec<[u8; 3]>)>>, mut last: Local<Option<(BaseKey, u32, View)>>, q: Query<&ImageNode, With<Minimap>>, mut images: ResMut<Assets<Image>>) {
+fn draw(
+    map: Res<CurrentMap>,
+    rig: Res<CameraRig>,
+    theme: Res<GroundTheme>,
+    mut cache: Local<Option<(BaseKey, Vec<[u8; 3]>)>>,
+    mut last: Local<Option<(BaseKey, u32, View)>>,
+    q: Query<&ImageNode, With<Minimap>>,
+    mut images: ResMut<Assets<Image>>,
+) {
     let Some(t) = theme.0.as_ref() else { return };
     let Ok(node) = q.single() else { return };
     let m = &map.0;
@@ -209,11 +280,18 @@ fn draw(map: Res<CurrentMap>, rig: Res<CameraRig>, theme: Res<GroundTheme>, mut 
         return;
     }
     *last = Some((key, turn, view));
-    let Some(mut image) = images.get_mut(&node.image) else { return };
+    let Some(mut image) = images.get_mut(&node.image) else {
+        return;
+    };
     let (w, h) = (image.width() as usize, image.height() as usize);
     let mut px = draw_view(&cache.as_ref().unwrap().1, m.terrain.size(), &view, (w, h));
     let dots = super::minimap_marks::dots(m, PLAYER, turn);
-    let mut canvas = super::minimap_marks::Canvas { px: &mut px, w, h, k: w as f32 / WINDOW.0 as f32 };
+    let mut canvas = super::minimap_marks::Canvas {
+        px: &mut px,
+        w,
+        h,
+        k: w as f32 / WINDOW.0 as f32,
+    };
     super::minimap_marks::paint(&mut canvas, &view, &dots, PLAYER);
     image.data = Some(px);
 }
@@ -225,25 +303,62 @@ mod tests {
     #[test]
     fn the_globe_takes_right_clicks_and_ignores_left_ones() {
         assert_eq!(click(false, true, false, true), Click::Move);
-        assert_eq!(click(true, true, false, true), Click::Nothing, "not clickable while the planet view is open");
-        assert_eq!(click(false, false, true, true), Click::Globe, "a right click opens it");
-        assert_eq!(click(true, false, true, true), Click::Globe, "and closes it");
-        assert_eq!(click(false, false, true, false), Click::Nothing, "outside the circle");
+        assert_eq!(
+            click(true, true, false, true),
+            Click::Nothing,
+            "not clickable while the planet view is open"
+        );
+        assert_eq!(
+            click(false, false, true, true),
+            Click::Globe,
+            "a right click opens it"
+        );
+        assert_eq!(
+            click(true, false, true, true),
+            Click::Globe,
+            "and closes it"
+        );
+        assert_eq!(
+            click(false, false, true, false),
+            Click::Nothing,
+            "outside the circle"
+        );
         assert_eq!(click(false, false, false, false), Click::Nothing);
     }
 
     fn view(yaw_quarter: bool) -> View {
-        let (forward, right) = if yaw_quarter { (Vec2::X, Vec2::Y) } else { (Vec2::Y, -Vec2::X) };
-        View { focus: Vec2::new(10.0, 20.0), forward, right, cells: Vec2::splat(100.0) }
+        let (forward, right) = if yaw_quarter {
+            (Vec2::X, Vec2::Y)
+        } else {
+            (Vec2::Y, -Vec2::X)
+        };
+        View {
+            focus: Vec2::new(10.0, 20.0),
+            forward,
+            right,
+            cells: Vec2::splat(100.0),
+        }
     }
 
     #[test]
     fn the_centre_is_the_focus_and_up_is_forward() {
         let v = view(false);
         assert_eq!(v.point_at(Vec2::ZERO), v.focus);
-        assert_eq!(v.point_at(Vec2::new(0.0, -0.5)), v.focus + Vec2::Y * 50.0, "top: 50 cells ahead");
-        assert_eq!(v.point_at(Vec2::new(0.5, 0.0)), v.focus - Vec2::X * 50.0, "right: the camera's right");
-        assert_eq!(view(true).point_at(Vec2::new(0.0, -0.5)), Vec2::new(60.0, 20.0), "turned: still forward");
+        assert_eq!(
+            v.point_at(Vec2::new(0.0, -0.5)),
+            v.focus + Vec2::Y * 50.0,
+            "top: 50 cells ahead"
+        );
+        assert_eq!(
+            v.point_at(Vec2::new(0.5, 0.0)),
+            v.focus - Vec2::X * 50.0,
+            "right: the camera's right"
+        );
+        assert_eq!(
+            view(true).point_at(Vec2::new(0.0, -0.5)),
+            Vec2::new(60.0, 20.0),
+            "turned: still forward"
+        );
     }
 
     #[test]
@@ -251,7 +366,10 @@ mod tests {
         let v = view(true);
         let at = Vec2::new(0.1, -0.2);
         let (forward, right) = v.steps(at);
-        assert_eq!(v.focus + v.forward * forward + v.right * right, v.point_at(at));
+        assert_eq!(
+            v.focus + v.forward * forward + v.right * right,
+            v.point_at(at)
+        );
     }
 
     #[test]
@@ -270,10 +388,19 @@ mod tests {
     fn pixels_wrap_round_the_map() {
         let size = 4;
         let base: Vec<[u8; 3]> = (0..16).map(|i| [i as u8, 0, 0]).collect();
-        let v = View { focus: Vec2::ZERO, forward: -Vec2::Y, right: Vec2::X, cells: Vec2::splat(4.0) };
+        let v = View {
+            focus: Vec2::ZERO,
+            forward: -Vec2::Y,
+            right: Vec2::X,
+            cells: Vec2::splat(4.0),
+        };
         let px = draw_view(&base, size, &v, (4, 4));
         let reds: Vec<u8> = px.chunks(4).map(|p| p[0]).collect();
-        assert_eq!(&reds[..4], &[15, 12, 13, 14], "top row: z -1.5 -> -1 (3), x -1.5.. -> 3, 0, 1, 2");
+        assert_eq!(
+            &reds[..4],
+            &[15, 12, 13, 14],
+            "top row: z -1.5 -> -1 (3), x -1.5.. -> 3, 0, 1, 2"
+        );
     }
 
     #[test]
@@ -282,8 +409,17 @@ mod tests {
         let mut terrain = Heightmap::new(4);
         terrain.set(1, 0, 300);
         let shading = CellShading::new(4, Default::default());
-        assert_eq!(cell_colour(&theme, &terrain, &shading, false, (0, 0)), theme.shade(120, SEA_COLUMN));
-        assert_eq!(cell_colour(&theme, &terrain, &shading, false, (1, 0)), theme.shade(440, shading.light(1, 0)));
-        assert_eq!(cell_colour(&theme, &terrain, &shading, true, (1, 0)), HIDDEN);
+        assert_eq!(
+            cell_colour(&theme, &terrain, &shading, false, (0, 0)),
+            theme.shade(120, SEA_COLUMN)
+        );
+        assert_eq!(
+            cell_colour(&theme, &terrain, &shading, false, (1, 0)),
+            theme.shade(440, shading.light(1, 0))
+        );
+        assert_eq!(
+            cell_colour(&theme, &terrain, &shading, true, (1, 0)),
+            HIDDEN
+        );
     }
 }

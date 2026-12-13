@@ -51,11 +51,28 @@ pub struct Video {
 impl Video {
     fn start(width: u32, height: u32) -> std::io::Result<(Child, ChildStdin)> {
         let mut child = Command::new("ffmpeg")
-            .args(["-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{width}x{height}"), "-r", &FPS.to_string(), "-i", "-"])
+            .args([
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgba",
+                "-s",
+                &format!("{width}x{height}"),
+                "-r",
+                &FPS.to_string(),
+                "-i",
+                "-",
+            ])
             .args(["-pix_fmt", "yuv420p", VIDEO_TMP_PATH])
             .stdin(Stdio::piped())
             .spawn()?;
-        let stdin = child.stdin.take().ok_or_else(|| std::io::Error::other("no stdin"))?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| std::io::Error::other("no stdin"))?;
         Ok((child, stdin))
     }
 
@@ -74,7 +91,9 @@ impl Video {
                 }
             }
         }
-        let Some((_, stdin)) = self.ffmpeg.as_mut() else { return };
+        let Some((_, stdin)) = self.ffmpeg.as_mut() else {
+            return;
+        };
         for frame in self.order.push(n, image.data.clone().unwrap_or_default()) {
             if let Err(e) = stdin.write_all(&frame) {
                 error!("video: {e}");
@@ -89,7 +108,8 @@ impl Video {
         if let Some((mut child, stdin)) = self.ffmpeg.take() {
             drop(stdin);
             match child.wait() {
-                Ok(status) if status.success() => match std::fs::rename(VIDEO_TMP_PATH, VIDEO_PATH) {
+                Ok(status) if status.success() => match std::fs::rename(VIDEO_TMP_PATH, VIDEO_PATH)
+                {
                     Ok(()) => info!("video saved to {VIDEO_PATH}"),
                     Err(e) => error!("video: cannot move {VIDEO_TMP_PATH} to {VIDEO_PATH}: {e}"),
                 },

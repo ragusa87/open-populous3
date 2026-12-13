@@ -17,11 +17,11 @@
 //! step of both, so it genuinely falls and rolls over the land's own shape, not a flat plane.
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
-use crate::grounded::{mesh_height, render_pos, Grounded};
-use crate::sim_time::{seed, SimNow};
+use crate::grounded::{Grounded, mesh_height, render_pos};
+use crate::sim_time::{SimNow, seed};
 use crate::units::art::Frame;
-use crate::units::{toward_eye, upload_frames, FrameAsset};
-use crate::views::{sync_views, WorldView};
+use crate::units::{FrameAsset, toward_eye, upload_frames};
+use crate::views::{WorldView, sync_views};
 use crate::world::{CurrentMap, LevelList};
 use bevy::ecs::system::SystemParamItem;
 use bevy::prelude::*;
@@ -29,7 +29,7 @@ use game_core::effect::{Effect, EffectKind};
 use game_core::id::Id;
 use game_core::map::GameMap;
 use game_core::terrain::Heightmap;
-use game_core::time::{Tick, TICKS_PER_SECOND};
+use game_core::time::{TICKS_PER_SECOND, Tick};
 use pop3_format::catalog::{EFFECT_SPRITE_FILE, VOLCANO_ROCK_SPRITES};
 use pop3_format::{Picture, SpriteBank, Theme, WORLD_UNITS_PER_CELL};
 use std::f32::consts::TAU;
@@ -85,7 +85,10 @@ pub struct Rock {
 fn downhill_at(terrain: &Heightmap, at: Vec2) -> (Vec2, f32) {
     const H: f32 = 0.5;
     let y = |ox: f32, oz: f32| mesh_height(terrain, at.x + ox, at.y + oz);
-    let grad = Vec2::new((y(H, 0.0) - y(-H, 0.0)) / (2.0 * H), (y(0.0, H) - y(0.0, -H)) / (2.0 * H));
+    let grad = Vec2::new(
+        (y(H, 0.0) - y(-H, 0.0)) / (2.0 * H),
+        (y(0.0, H) - y(0.0, -H)) / (2.0 * H),
+    );
     let mag = grad.length();
     if mag < 1e-3 {
         (Vec2::ZERO, 0.0)
@@ -113,28 +116,47 @@ impl WorldView for VolcanoRocks {
     type Params = (Res<'static, CurrentMap>, Res<'static, RockAssets>);
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects.entries().filter(|(_, e)| matches!(e.kind, EffectKind::Volcano(_)))
+        map.effects
+            .entries()
+            .filter(|(_, e)| matches!(e.kind, EffectKind::Volcano(_)))
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
         id.raw()
     }
 
-    fn spawn((id, e): &(Id<Effect>, Effect), view: &mut EntityCommands, (map, assets): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        (id, e): &(Id<Effect>, Effect),
+        view: &mut EntityCommands,
+        (map, assets): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let raw = id.raw();
         let centre = Vec2::new(e.x as f32, e.z as f32) / WORLD_UNITS_PER_CELL as f32;
-        let (min_dist, max_dist) = (MIN_DIST / WORLD_UNITS_PER_CELL as f32, MAX_DIST / WORLD_UNITS_PER_CELL as f32);
+        let (min_dist, max_dist) = (
+            MIN_DIST / WORLD_UNITS_PER_CELL as f32,
+            MAX_DIST / WORLD_UNITS_PER_CELL as f32,
+        );
         view.insert((Transform::default(), Visibility::Hidden));
         view.with_children(|v| {
             for i in 0..COUNT {
-                let s = |salt: u32| seed(raw.wrapping_mul(71).wrapping_add(i.wrapping_mul(151)).wrapping_add(salt));
+                let s = |salt: u32| {
+                    seed(
+                        raw.wrapping_mul(71)
+                            .wrapping_add(i.wrapping_mul(151))
+                            .wrapping_add(salt),
+                    )
+                };
                 let angle = s(1) * TAU;
                 let dist = (MIN_DIST + s(2) * (MAX_DIST - MIN_DIST)) / WORLD_UNITS_PER_CELL as f32;
                 let dir = Vec2::new(angle.cos(), angle.sin());
                 let at = centre + dir * dist;
                 let thrown = ((dist - min_dist) / (max_dist - min_dist)).clamp(0.0, 1.0);
                 let (downhill, slope) = downhill_at(&map.0.terrain, at);
-                let roll_dir = if downhill == Vec2::ZERO { Vec2::from_angle(s(4) * TAU) } else { downhill };
+                let roll_dir = if downhill == Vec2::ZERO {
+                    Vec2::from_angle(s(4) * TAU)
+                } else {
+                    downhill
+                };
                 let rock = Rock {
                     effect: *id,
                     born: (FIRST_TURN + i) as f32 / TICKS_PER_SECOND as f32,
@@ -142,11 +164,27 @@ impl WorldView for VolcanoRocks {
                     at,
                     peak: FLIGHT_PEAK_MIN + (FLIGHT_PEAK_MAX - FLIGHT_PEAK_MIN) * thrown,
                     roll_dir,
-                    roll_dist: ROLL_DIST_MIN + (ROLL_DIST_MAX - ROLL_DIST_MIN) * (slope / SLOPE_REF).min(1.0),
+                    roll_dist: ROLL_DIST_MIN
+                        + (ROLL_DIST_MAX - ROLL_DIST_MIN) * (slope / SLOPE_REF).min(1.0),
                 };
                 let frame = &assets.frames[0];
-                v.spawn((rock, Grounded { at: rock.at, half: 0.0 }, Transform::default(), Visibility::Hidden, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery), crate::hover::NoOutline))
-                    .with_child((RockBody, Mesh3d(frame.mesh.clone()), MeshMaterial3d(frame.material.clone()), Transform::default()));
+                v.spawn((
+                    rock,
+                    Grounded {
+                        at: rock.at,
+                        half: 0.0,
+                    },
+                    Transform::default(),
+                    Visibility::Hidden,
+                    crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery),
+                    crate::hover::NoOutline,
+                ))
+                .with_child((
+                    RockBody,
+                    Mesh3d(frame.mesh.clone()),
+                    MeshMaterial3d(frame.material.clone()),
+                    Transform::default(),
+                ));
             }
         });
         Some(VolcanoRocks)
@@ -155,7 +193,13 @@ impl WorldView for VolcanoRocks {
     /// Nothing to do here: `pose_rocks` (`PostUpdate`, after the ground is placed) does all the per-frame motion,
     /// reading `Rock`/`Grounded` directly — it needs the camera and the effect's own current state, neither of
     /// which this trait's `Params` carries alongside a `Query` on the children in the same pass.
-    fn update(&self, _model: &(Id<Effect>, Effect), _now: SimNow, _params: &mut SystemParamItem<Self::Params>) {}
+    fn update(
+        &self,
+        _model: &(Id<Effect>, Effect),
+        _now: SimNow,
+        _params: &mut SystemParamItem<Self::Params>,
+    ) {
+    }
 }
 
 /// The original's rolling rock, feet at its bottom centre, one `Frame` per `VOLCANO_ROCK_SPRITES` frame.
@@ -165,11 +209,22 @@ fn original_frames(data_dir: &Path) -> Result<[Frame; 4], String> {
     let palette = Theme::load(data_dir, 0).map_err(err)?.palette;
     let mut frames = Vec::with_capacity(4);
     for i in VOLCANO_ROCK_SPRITES {
-        let sprite = bank.sprites.get(i).ok_or(format!("no sprite {i} in {EFFECT_SPRITE_FILE}"))?;
+        let sprite = bank
+            .sprites
+            .get(i)
+            .ok_or(format!("no sprite {i} in {EFFECT_SPRITE_FILE}"))?;
         let origin = (sprite.width / 2, sprite.height.saturating_sub(1));
-        frames.push(crate::units::art::picture_frame(&Picture { sprite: sprite.clone(), origin }, &palette));
+        frames.push(crate::units::art::picture_frame(
+            &Picture {
+                sprite: sprite.clone(),
+                origin,
+            },
+            &palette,
+        ));
     }
-    frames.try_into().map_err(|_| "wrong frame count".to_string())
+    frames
+        .try_into()
+        .map_err(|_| "wrong frame count".to_string())
 }
 
 /// Our own small stand-in, 4 seeded variants for the same "rolling" look: a rough grey-brown blob, no original
@@ -194,20 +249,46 @@ fn generated_frame(variant: u32) -> Frame {
             if dx * dx + dy * dy > r * r {
                 continue;
             }
-            let shade = (0.55 - 0.25 * (dx / base_r).clamp(-1.0, 1.0) + 0.1 * (dy / base_r)).clamp(0.25, 0.85);
-            let (cr, cg, cb) = (shade * 110.0 + 30.0, shade * 96.0 + 26.0, shade * 88.0 + 24.0);
+            let shade = (0.55 - 0.25 * (dx / base_r).clamp(-1.0, 1.0) + 0.1 * (dy / base_r))
+                .clamp(0.25, 0.85);
+            let (cr, cg, cb) = (
+                shade * 110.0 + 30.0,
+                shade * 96.0 + 26.0,
+                shade * 88.0 + 24.0,
+            );
             let i = (y * GEN_SIZE + x) * 4;
             rgba[i..i + 4].copy_from_slice(&[cr as u8, cg as u8, cb as u8, 255]);
         }
     }
-    Frame { width: GEN_SIZE, height: GEN_SIZE, origin: (GEN_SIZE / 2, GEN_SIZE - 1), rgba, scale: 1 }
+    Frame {
+        width: GEN_SIZE,
+        height: GEN_SIZE,
+        origin: (GEN_SIZE / 2, GEN_SIZE - 1),
+        rgba,
+        scale: 1,
+    }
 }
 
-fn load_assets(levels: Res<LevelList>, mut commands: Commands, mut images: ResMut<Assets<Image>>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>) {
-    let original = levels.original.then(|| original_frames(&levels.data_dir).map_err(|e| warn!("original volcano rock sprite: {e}")).ok()).flatten();
+fn load_assets(
+    levels: Res<LevelList>,
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let original = levels
+        .original
+        .then(|| {
+            original_frames(&levels.data_dir)
+                .map_err(|e| warn!("original volcano rock sprite: {e}"))
+                .ok()
+        })
+        .flatten();
     let frames = original.unwrap_or_else(generated_frames);
     let uploaded: Vec<FrameAsset> = upload_frames(&frames, &mut images, &mut meshes, &mut mats);
-    let Ok(frames) = uploaded.try_into() else { return };
+    let Ok(frames) = uploaded.try_into() else {
+        return;
+    };
     commands.insert_resource(RockAssets { frames });
 }
 
@@ -228,8 +309,24 @@ fn pose_rocks(
     params: Res<CurveParamsRes>,
     assets: Res<RockAssets>,
     eye: Query<&Transform, (With<GameCamera>, Without<Rock>, Without<RockBody>)>,
-    mut rocks: Query<(&Rock, &mut Grounded, &mut Transform, &mut Visibility, &Children), Without<RockBody>>,
-    mut bodies: Query<(&mut Transform, &mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>), With<RockBody>>,
+    mut rocks: Query<
+        (
+            &Rock,
+            &mut Grounded,
+            &mut Transform,
+            &mut Visibility,
+            &Children,
+        ),
+        Without<RockBody>,
+    >,
+    mut bodies: Query<
+        (
+            &mut Transform,
+            &mut Mesh3d,
+            &mut MeshMaterial3d<StandardMaterial>,
+        ),
+        With<RockBody>,
+    >,
 ) {
     let Ok(eye) = eye.single() else { return };
     let facing = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
@@ -284,8 +381,16 @@ pub struct VolcanoRocksPlugin;
 impl Plugin for VolcanoRocksPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load_assets)
-            .add_systems(Update, sync_views::<VolcanoRocks>.after(crate::units::run_ticks))
-            .add_systems(PostUpdate, pose_rocks.after(crate::grounded::place_grounded).before(TransformSystems::Propagate));
+            .add_systems(
+                Update,
+                sync_views::<VolcanoRocks>.after(crate::units::run_ticks),
+            )
+            .add_systems(
+                PostUpdate,
+                pose_rocks
+                    .after(crate::grounded::place_grounded)
+                    .before(TransformSystems::Propagate),
+            );
     }
 }
 
@@ -298,8 +403,14 @@ mod tests {
         for f in generated_frames() {
             assert_eq!((f.width, f.height, f.scale), (GEN_SIZE, GEN_SIZE, 1));
             assert_eq!(f.origin, (GEN_SIZE / 2, GEN_SIZE - 1));
-            assert!(f.rgba.chunks_exact(4).any(|px| px[3] == 255), "something drawn");
-            assert!(f.rgba.chunks_exact(4).all(|px| px[3] == 0 || px[3] == 255), "opaque, like the original");
+            assert!(
+                f.rgba.chunks_exact(4).any(|px| px[3] == 255),
+                "something drawn"
+            );
+            assert!(
+                f.rgba.chunks_exact(4).all(|px| px[3] == 0 || px[3] == 255),
+                "opaque, like the original"
+            );
         }
     }
 
@@ -322,7 +433,10 @@ mod tests {
         let heights: Vec<u16> = (0..size * size).map(|i| (i % size) as u16 * 100).collect();
         let terrain = Heightmap::from_heights(size, heights);
         let (dir, slope) = downhill_at(&terrain, Vec2::new(4.0, 4.0));
-        assert!(dir.x < 0.0, "rolls towards lower x, where the ground is lower: {dir}");
+        assert!(
+            dir.x < 0.0,
+            "rolls towards lower x, where the ground is lower: {dir}"
+        );
         assert!(slope > 0.0);
     }
 

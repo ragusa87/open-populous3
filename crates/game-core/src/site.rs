@@ -8,7 +8,7 @@ use crate::event::WorldEvent;
 use crate::terrain::{DirtyRect, Heightmap};
 use crate::time::{Countdown, Tick, Ticks};
 use crate::tribes::TribeId;
-use crate::unit::{isqrt, torus_delta, UnitId, UnitKind};
+use crate::unit::{UnitId, UnitKind, isqrt, torus_delta};
 use pop3_format::{Level, WORLD_UNITS_PER_CELL};
 
 /// Cells (around the site's own, either axis) whose wildmen join the tribe when its shaman appears.
@@ -49,12 +49,31 @@ pub struct ReincarnationSite {
 /// The 8 pillar slots, cells from the site's cell, in slot order (rev/worship.md "Reincarnation
 /// site"): an octagon, 3 cells out on the axes, (2, 2) on the diagonals. The build/rebuild ritual fires
 /// its shots in reverse of this order (slot 7 first, slot 0 last).
-pub const SLOTS: [(i32, i32); 8] = [(0, 3), (2, 2), (3, 0), (2, -2), (0, -3), (-2, -2), (-3, 0), (-2, 2)];
+pub const SLOTS: [(i32, i32); 8] = [
+    (0, 3),
+    (2, 2),
+    (3, 0),
+    (2, -2),
+    (0, -3),
+    (-2, -2),
+    (-3, 0),
+    (-2, 2),
+];
 
 impl ReincarnationSite {
     pub fn at_cell(owner: TribeId, (x, z): (i32, i32), height: u16) -> Self {
-        let unit = |c: i32| (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16;
-        ReincarnationSite { owner, x: unit(x), z: unit(z), height, enabled: true, animated: false, pillars: [None; 8] }
+        let unit = |c: i32| {
+            (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16
+        };
+        ReincarnationSite {
+            owner,
+            x: unit(x),
+            z: unit(z),
+            height,
+            enabled: true,
+            animated: false,
+            pillars: [None; 8],
+        }
     }
 
     /// World-unit centre of pillar slot `slot` (`SLOTS`), the shaman's own standard shots aim at during the
@@ -62,7 +81,9 @@ impl ReincarnationSite {
     pub fn slot_target(&self, slot: u8) -> (u16, u16) {
         let (cx, cz) = self.cell();
         let (dx, dz) = SLOTS[slot as usize];
-        let unit = |c: i32| (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16;
+        let unit = |c: i32| {
+            (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16
+        };
         (unit(cx + dx), unit(cz + dz))
     }
 
@@ -89,7 +110,10 @@ impl ReincarnationSite {
     }
 
     pub fn cell(&self) -> (i32, i32) {
-        ((self.x as u32 / WORLD_UNITS_PER_CELL) as i32, (self.z as u32 / WORLD_UNITS_PER_CELL) as i32)
+        (
+            (self.x as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (self.z as u32 / WORLD_UNITS_PER_CELL) as i32,
+        )
     }
 
     /// Where the shaman appears, at game start and after each death.
@@ -125,17 +149,24 @@ impl ReincarnationSite {
     fn corners_within(&self, radius: i32) -> impl Iterator<Item = ((i32, i32), i32)> {
         let (cx, cz) = self.cell();
         let r = radius + 1;
-        (-r..=r + 1).flat_map(move |dz| (-r..=r + 1).map(move |dx| (dx, dz))).filter_map(move |(dx, dz)| {
-            let d2 = (2 * dx - 1).pow(2) + (2 * dz - 1).pow(2);
-            (d2 <= (2 * radius).pow(2)).then_some(((cx + dx, cz + dz), d2))
-        })
+        (-r..=r + 1)
+            .flat_map(move |dz| (-r..=r + 1).map(move |dx| (dx, dz)))
+            .filter_map(move |(dx, dz)| {
+                let d2 = (2 * dx - 1).pow(2) + (2 * dz - 1).pow(2);
+                (d2 <= (2 * radius).pow(2)).then_some(((cx + dx, cz + dz), d2))
+            })
     }
 
     /// Level the ground for a spawning shaman: the inner disc takes the site's own fixed `height` (at least
     /// `MIN_SPAWN_HEIGHT`, a last-resort floor, not the everyday target - a site placed on a sea cell), the ring
     /// around is blended halfway.
     pub fn flatten_for_spawn(&self, terrain: &mut Heightmap) -> DirtyRect {
-        terrain.level_around_to(self.spawn_point(), SPAWN_FLAT_RADIUS, SPAWN_BLEND_RADIUS, self.height.max(MIN_SPAWN_HEIGHT))
+        terrain.level_around_to(
+            self.spawn_point(),
+            SPAWN_FLAT_RADIUS,
+            SPAWN_BLEND_RADIUS,
+            self.height.max(MIN_SPAWN_HEIGHT),
+        )
     }
 
     /// The build/rebuild ritual's own ground levelling (`SiteBuildState::Levelling`), `done` ticks into its
@@ -147,7 +178,12 @@ impl ReincarnationSite {
         let scale = |r: i32| r * done.get() as i32 / total.get().max(1) as i32;
         let flat = scale(SPAWN_FLAT_RADIUS);
         let blend = scale(SPAWN_BLEND_RADIUS).max(flat);
-        terrain.level_around_to(self.spawn_point(), flat, blend, self.height.max(MIN_SPAWN_HEIGHT))
+        terrain.level_around_to(
+            self.spawn_point(),
+            flat,
+            blend,
+            self.height.max(MIN_SPAWN_HEIGHT),
+        )
     }
 }
 
@@ -167,7 +203,10 @@ impl ReincarnationSite {
     /// round disc is ours (the trace says "within the radius").
     pub fn levelling_reaches(&self, cell: (i32, i32), r: u32) -> bool {
         let corner = |c: i32| (c * WORLD_UNITS_PER_CELL as i32) as u16;
-        let (dx, dz) = (torus_delta(self.x, corner(cell.0)) as i64, torus_delta(self.z, corner(cell.1)) as i64);
+        let (dx, dz) = (
+            torus_delta(self.x, corner(cell.0)) as i64,
+            torus_delta(self.z, corner(cell.1)) as i64,
+        );
         dx * dx + dz * dz <= (r as i64).pow(2)
     }
 }
@@ -176,12 +215,19 @@ impl crate::map::GameMap {
     /// The levelling of `owner`'s site, `done` turns in: every wildman on a cell its disc reaches becomes a brave
     /// of `owner` (rev/worship.md "Levelling": "Wildmen into braves", the effect's flag 1, ours always set).
     pub(crate) fn convert_in_levelling(&mut self, owner: TribeId, done: Ticks) {
-        let Some(site) = self.sites.iter().find(|s| s.owner == owner && s.enabled) else { return };
+        let Some(site) = self.sites.iter().find(|s| s.owner == owner && s.enabled) else {
+            return;
+        };
         let r = level_radius(done);
         let reached: Vec<UnitId> = self
             .units
             .iter()
-            .filter(|u| u.kind == UnitKind::Wildman && u.is_alive() && u.inside.is_none() && site.levelling_reaches(u.cell(), r))
+            .filter(|u| {
+                u.kind == UnitKind::Wildman
+                    && u.is_alive()
+                    && u.inside.is_none()
+                    && site.levelling_reaches(u.cell(), r)
+            })
             .map(|u| u.id)
             .collect();
         for unit in reached {
@@ -220,13 +266,38 @@ impl crate::map::GameMap {
     /// Unit `i`, a shaman firing pillar `slot` of her own `Action::BuildingSite` (state 3): a standard shot
     /// from where she stands to the slot's own target cell.
     pub(crate) fn fire_site_pillar(&mut self, i: usize, slot: u8) {
-        let Some(owner) = self.units[i].owner.tribe() else { return };
-        let Some(site) = self.sites.iter().find(|s| s.owner == owner && s.enabled && s.animated) else { return };
+        let Some(owner) = self.units[i].owner.tribe() else {
+            return;
+        };
+        let Some(site) = self
+            .sites
+            .iter()
+            .find(|s| s.owner == owner && s.enabled && s.animated)
+        else {
+            return;
+        };
         let target = site.slot_target(slot);
-        let aim = (target.0, target.1, self.terrain.height_at(target.0 as u32, target.1 as u32, WORLD_UNITS_PER_CELL));
-        let (at, height) = ((self.units[i].x, self.units[i].z), self.altitude(&self.units[i]) as i32);
+        let aim = (
+            target.0,
+            target.1,
+            self.terrain
+                .height_at(target.0 as u32, target.1 as u32, WORLD_UNITS_PER_CELL),
+        );
+        let (at, height) = (
+            (self.units[i].x, self.units[i].z),
+            self.altitude(&self.units[i]) as i32,
+        );
         let id = self.new_id_of();
-        self.site_shots.insert(id, SiteShot { owner, slot, at, height, aim });
+        self.site_shots.insert(
+            id,
+            SiteShot {
+                owner,
+                slot,
+                at,
+                height,
+                aim,
+            },
+        );
     }
 
     /// Every site shot flies a turn towards its slot; on arrival any pillar already standing there is
@@ -242,12 +313,22 @@ impl crate::map::GameMap {
             (s.at, s.height) = (at, height);
             if there {
                 arrived.push(id);
-                let replacing = self.sites.iter().any(|site| site.owner == s.owner && site.pillars[s.slot as usize].is_some());
+                let replacing = self
+                    .sites
+                    .iter()
+                    .any(|site| site.owner == s.owner && site.pillars[s.slot as usize].is_some());
                 if replacing {
-                    events.push(WorldEvent::SpawnEffect(crate::blast::explosion_effect(s.owner, s.at)));
+                    events.push(WorldEvent::SpawnEffect(crate::blast::explosion_effect(
+                        s.owner, s.at,
+                    )));
                 }
-                events.push(WorldEvent::SitePillarBuilt { owner: s.owner, slot: s.slot });
-                events.push(WorldEvent::SpawnEffect(crate::blast::explosion_effect(s.owner, s.at)));
+                events.push(WorldEvent::SitePillarBuilt {
+                    owner: s.owner,
+                    slot: s.slot,
+                });
+                events.push(WorldEvent::SpawnEffect(crate::blast::explosion_effect(
+                    s.owner, s.at,
+                )));
             }
         }
         shots.retain(|id, _| !arrived.contains(&id));
@@ -271,14 +352,25 @@ pub struct SiteShot {
 /// The step a site shot at `at`/`h` makes towards `aim`: its next place, and whether it got there (same
 /// shape as `blast::fly`, at the standard shot's own speed instead of a fireball's).
 fn fly(at: (u16, u16), h: i32, aim: (u16, u16, i32)) -> ((u16, u16), i32, bool) {
-    let (dx, dz, dy) = (torus_delta(at.0, aim.0), torus_delta(at.1, aim.1), aim.2 - h);
+    let (dx, dz, dy) = (
+        torus_delta(at.0, aim.0),
+        torus_delta(at.1, aim.1),
+        aim.2 - h,
+    );
     let d2 = (dx as i64).pow(2) + (dz as i64).pow(2) + (dy as i64).pow(2);
     if d2 <= (STANDARD_SHOT_SPEED as i64).pow(2) {
         return ((aim.0, aim.1), aim.2, true);
     }
     let d = isqrt(d2.min(u32::MAX as i64) as u32).max(1) as i32;
     let step = |v: i32| v * STANDARD_SHOT_SPEED / d;
-    ((at.0.wrapping_add(step(dx) as u16), at.1.wrapping_add(step(dz) as u16)), h + step(dy), false)
+    (
+        (
+            at.0.wrapping_add(step(dx) as u16),
+            at.1.wrapping_add(step(dz) as u16),
+        ),
+        h + step(dy),
+        false,
+    )
 }
 
 /// One site per tribe, at its shaman's start position; first shaman wins, sorted by owner. `height` is
@@ -287,10 +379,23 @@ fn fly(at: (u16, u16), h: i32, aim: (u16, u16, i32)) -> ((u16, u16), i32, bool) 
 pub fn sites_from_level(level: &Level, terrain: &Heightmap) -> Vec<ReincarnationSite> {
     let mut sites: Vec<ReincarnationSite> = Vec::new();
     for t in level.things.iter().filter(|t| t.is_shaman()) {
-        let Some(owner) = TribeId::from_u8(t.owner) else { continue };
+        let Some(owner) = TribeId::from_u8(t.owner) else {
+            continue;
+        };
         if !sites.iter().any(|s| s.owner == owner) {
-            let height = terrain.get((t.x as u32 / WORLD_UNITS_PER_CELL) as i32, (t.z as u32 / WORLD_UNITS_PER_CELL) as i32);
-            sites.push(ReincarnationSite { owner, x: t.x, z: t.z, height, enabled: true, animated: true, pillars: [None; 8] });
+            let height = terrain.get(
+                (t.x as u32 / WORLD_UNITS_PER_CELL) as i32,
+                (t.z as u32 / WORLD_UNITS_PER_CELL) as i32,
+            );
+            sites.push(ReincarnationSite {
+                owner,
+                x: t.x,
+                z: t.z,
+                height,
+                enabled: true,
+                animated: true,
+                pillars: [None; 8],
+            });
         }
     }
     sites.sort_by_key(|s| s.owner);
@@ -309,9 +414,22 @@ pub fn generated_sites(terrain: &Heightmap) -> Vec<ReincarnationSite> {
     let second = (0..s * s)
         .map(|i| (i % s, i / s))
         .filter(|&(x, z)| !terrain.is_water(x, z))
-        .max_by_key(|&(x, z)| (torus(x, first.0).pow(2) + torus(z, first.1).pow(2), -(z * s + x)));
-    let mut sites = vec![ReincarnationSite::at_cell(TribeId::Blue, first, terrain.get(first.0, first.1))];
-    sites.extend(second.filter(|&c| c != first).map(|c| ReincarnationSite::at_cell(TribeId::Red, c, terrain.get(c.0, c.1))));
+        .max_by_key(|&(x, z)| {
+            (
+                torus(x, first.0).pow(2) + torus(z, first.1).pow(2),
+                -(z * s + x),
+            )
+        });
+    let mut sites = vec![ReincarnationSite::at_cell(
+        TribeId::Blue,
+        first,
+        terrain.get(first.0, first.1),
+    )];
+    sites.extend(
+        second
+            .filter(|&c| c != first)
+            .map(|c| ReincarnationSite::at_cell(TribeId::Red, c, terrain.get(c.0, c.1))),
+    );
     sites
 }
 
@@ -325,12 +443,20 @@ mod tests {
         assert_eq!(level_radius(Ticks::new(3)), 480);
         assert_eq!(level_radius(Ticks::new(21)), 2560);
         let site = ReincarnationSite::at_cell(TribeId::Blue, (40, 40), 64);
-        let first = |cell| (1..=21).find(|&t| site.levelling_reaches(cell, level_radius(Ticks::new(t))));
-        assert_eq!(first((40, 40)), Some(3), "its own cell's corner is half a cell away on both axes: 362");
+        let first =
+            |cell| (1..=21).find(|&t| site.levelling_reaches(cell, level_radius(Ticks::new(t))));
+        assert_eq!(
+            first((40, 40)),
+            Some(3),
+            "its own cell's corner is half a cell away on both axes: 362"
+        );
         assert!(first((41, 40)) < first((39, 40)), "+ side first");
         assert_eq!(first((47, 40)), None, "past 5 cells");
         let edge = ReincarnationSite::at_cell(TribeId::Blue, (0, 0), 64);
-        assert!(edge.levelling_reaches((127, 0), level_radius(Ticks::new(6))), "across the map's edge: 1.5 cells and half a cell out");
+        assert!(
+            edge.levelling_reaches((127, 0), level_radius(Ticks::new(6))),
+            "across the map's edge: 1.5 cells and half a cell out"
+        );
     }
 
     #[test]
@@ -363,8 +489,24 @@ mod tests {
         assert_eq!(
             sites,
             vec![
-                ReincarnationSite { owner: TribeId::Blue, x: 0x1100, z: 0xd700, height: 0, enabled: true, animated: true, pillars: [None; 8] },
-                ReincarnationSite { owner: TribeId::Red, x: 0x0900, z: 0x1d00, height: 0, enabled: true, animated: true, pillars: [None; 8] },
+                ReincarnationSite {
+                    owner: TribeId::Blue,
+                    x: 0x1100,
+                    z: 0xd700,
+                    height: 0,
+                    enabled: true,
+                    animated: true,
+                    pillars: [None; 8]
+                },
+                ReincarnationSite {
+                    owner: TribeId::Red,
+                    x: 0x0900,
+                    z: 0x1d00,
+                    height: 0,
+                    enabled: true,
+                    animated: true,
+                    pillars: [None; 8]
+                },
             ]
         );
         assert_eq!(sites[0].cell(), (8, 107));
@@ -396,9 +538,18 @@ mod tests {
         t.raise((10, 10), 6, 400); // the surrounding ground is quite different from the site's own height
         let before = t.clone();
         site.flatten_for_spawn(&mut t);
-        let inner: Vec<_> = site.corners_within(SPAWN_FLAT_RADIUS).map(|(c, _)| c).collect();
-        assert!(inner.iter().all(|&(x, z)| t.get(x, z) == 200), "inner disc is flat, at the site's own height");
-        assert!(inner.contains(&(8, 10)) && inner.contains(&(12, 12)), "covers the stone ring");
+        let inner: Vec<_> = site
+            .corners_within(SPAWN_FLAT_RADIUS)
+            .map(|(c, _)| c)
+            .collect();
+        assert!(
+            inner.iter().all(|&(x, z)| t.get(x, z) == 200),
+            "inner disc is flat, at the site's own height"
+        );
+        assert!(
+            inner.contains(&(8, 10)) && inner.contains(&(12, 12)),
+            "covers the stone ring"
+        );
         assert!(!inner.contains(&(7, 10)));
         let edge = before.get(7, 10);
         assert_eq!(t.get(7, 10), (edge + 200) / 2, "blend ring");
@@ -427,7 +578,10 @@ mod tests {
             assert!(!t.is_water(s.cell().0, s.cell().1));
         }
         let (a, b) = (sites[0].cell(), sites[1].cell());
-        assert!((a.0 - b.0).abs() > 40 && (a.1 - b.1).abs() > 40, "{a:?} {b:?}");
+        assert!(
+            (a.0 - b.0).abs() > 40 && (a.1 - b.1).abs() > 40,
+            "{a:?} {b:?}"
+        );
     }
 
     #[test]
@@ -435,7 +589,11 @@ mod tests {
         let site = ReincarnationSite::at_cell(TribeId::Blue, (10, 20), 0);
         let centre = (10, 20);
         for (slot, &(dx, dz)) in SLOTS.iter().enumerate() {
-            assert_eq!(site.slot_target(slot as u8), ReincarnationSite::at_cell(TribeId::Blue, (centre.0 + dx, centre.1 + dz), 0).spawn_point());
+            assert_eq!(
+                site.slot_target(slot as u8),
+                ReincarnationSite::at_cell(TribeId::Blue, (centre.0 + dx, centre.1 + dz), 0)
+                    .spawn_point()
+            );
         }
     }
 
@@ -443,7 +601,10 @@ mod tests {
     fn pillar_built_is_always_up_without_animation_only_tracked_with_it() {
         let plain = ReincarnationSite::at_cell(TribeId::Blue, (10, 10), 0);
         assert_eq!(plain.pillar_built(3), Some(Tick::ZERO));
-        let mut animated = ReincarnationSite { animated: true, ..plain };
+        let mut animated = ReincarnationSite {
+            animated: true,
+            ..plain
+        };
         assert_eq!(animated.pillar_built(3), None, "not built yet");
         animated.pillars[3] = Some(Tick::from_wire(50));
         assert_eq!(animated.pillar_built(3), Some(Tick::from_wire(50)));
@@ -457,6 +618,9 @@ mod tests {
     #[test]
     fn a_site_shot_steps_at_its_own_speed_towards_a_far_aim() {
         let (at, height, there) = fly((0, 0), 0, (10_000, 0, 0));
-        assert_eq!((at, height, there), ((STANDARD_SHOT_SPEED as u16, 0), 0, false));
+        assert_eq!(
+            (at, height, there),
+            ((STANDARD_SHOT_SPEED as u16, 0), 0, false)
+        );
     }
 }

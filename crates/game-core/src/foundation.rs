@@ -78,7 +78,12 @@ impl crate::map::GameMap {
         let mut dirty = Vec::new();
         let mut events = Vec::new();
 
-        let shattered: Vec<BuildingId> = self.buildings.iter().filter(|b| b.collapse == Some(Collapse::Shattering)).map(|b| b.id).collect();
+        let shattered: Vec<BuildingId> = self
+            .buildings
+            .iter()
+            .filter(|b| b.collapse == Some(Collapse::Shattering))
+            .map(|b| b.id)
+            .collect();
         let mut sunk = Vec::new();
         for b in &mut self.buildings {
             if let Some(Collapse::Sinking { left }) = &mut b.collapse
@@ -88,7 +93,9 @@ impl crate::map::GameMap {
             }
         }
         for id in shattered.into_iter().chain(sunk) {
-            let Some(i) = self.building_index(id) else { continue };
+            let Some(i) = self.building_index(id) else {
+                continue;
+            };
             events.extend(self.throw_out(id));
             self.remove_building(i);
         }
@@ -100,20 +107,37 @@ impl crate::map::GameMap {
                 continue;
             }
             let water = self.buildings[i].kind.is_water_sited();
-            if !(if water { CHECK_EVERY_WATER } else { CHECK_EVERY }).fires(now, 0) {
+            if !(if water {
+                CHECK_EVERY_WATER
+            } else {
+                CHECK_EVERY
+            })
+            .fires(now, 0)
+            {
                 continue;
             }
             if !water {
                 let cells = self.buildings[i].walled_cells(size);
-                let flooded = cells.iter().filter(|&&(x, z)| self.terrain.get(x, z) == SEA_LEVEL).count();
+                let flooded = cells
+                    .iter()
+                    .filter(|&&(x, z)| self.terrain.get(x, z) == SEA_LEVEL)
+                    .count();
                 if flooded as u32 * FLOOD_FRACTION.1 > cells.len() as u32 * FLOOD_FRACTION.0 {
-                    self.buildings[i].collapse = Some(Collapse::Sinking { left: Countdown::new(SINK_TICKS) });
+                    self.buildings[i].collapse = Some(Collapse::Sinking {
+                        left: Countdown::new(SINK_TICKS),
+                    });
                     continue;
                 }
             }
             let points = self.buildings[i].ground_points();
-            let heights: Vec<i32> = points.iter().map(|&(x, z)| self.terrain.get(x, z) as i32).collect();
-            if !water && heights.iter().max().unwrap_or(&0) - heights.iter().min().unwrap_or(&0) > PULL_RANGE {
+            let heights: Vec<i32> = points
+                .iter()
+                .map(|&(x, z)| self.terrain.get(x, z) as i32)
+                .collect();
+            if !water
+                && heights.iter().max().unwrap_or(&0) - heights.iter().min().unwrap_or(&0)
+                    > PULL_RANGE
+            {
                 self.buildings[i].collapse = Some(Collapse::Shattering);
                 continue;
             }
@@ -128,7 +152,8 @@ impl crate::map::GameMap {
                 let h = self.terrain.get(x, z) as i32;
                 let diff = target - h;
                 if diff != 0 {
-                    self.terrain.set(x, z, (h + diff.signum() * diff.abs().min(PULL_RATE)) as u16);
+                    self.terrain
+                        .set(x, z, (h + diff.signum() * diff.abs().min(PULL_RATE)) as u16);
                     touched.push((x, z));
                 }
             }
@@ -145,8 +170,8 @@ impl crate::map::GameMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::map::GameMap;
+    use crate::tribes::TribeId;
 
     #[test]
     fn is_water_sited_is_the_boat_hut_only() {
@@ -159,14 +184,32 @@ mod tests {
     fn pull_target_is_its_base_or_sea_level_for_a_water_siteds_own_water() {
         let mut m = GameMap::sandbox_walk();
         m.terrain.set(20, 20, 150);
-        let mut hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 20 * 512, 20 * 512, 0);
+        let mut hut = Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            20 * 512,
+            20 * 512,
+            0,
+        );
         hut.level = 100;
-        assert_eq!(hut.pull_target(&m.terrain, (20, 20)), 100, "an ordinary building always targets its base");
+        assert_eq!(
+            hut.pull_target(&m.terrain, (20, 20)),
+            100,
+            "an ordinary building always targets its base"
+        );
         let mut boat = Building::new(BuildingKind::BoatHut, TribeId::Blue, 20 * 512, 20 * 512, 0);
         boat.level = 100;
-        assert_eq!(boat.pull_target(&m.terrain, (20, 20)), 100, "its land side still targets its base");
+        assert_eq!(
+            boat.pull_target(&m.terrain, (20, 20)),
+            100,
+            "its land side still targets its base"
+        );
         m.terrain.set(20, 20, 0);
-        assert_eq!(boat.pull_target(&m.terrain, (20, 20)), 0, "its own water side targets sea level instead");
+        assert_eq!(
+            boat.pull_target(&m.terrain, (20, 20)),
+            0,
+            "its own water side targets sea level instead"
+        );
     }
 
     fn run(m: &mut GameMap, ticks: u32) {
@@ -190,13 +233,22 @@ mod tests {
     fn a_terrain_change_away_from_its_footprint_leaves_a_building_alone() {
         // "Hill, tower downhill. A flatten spell on the top edge: the building should resist."
         let mut m = GameMap::sandbox_walk();
-        let tower = m.add_building(Building::new(BuildingKind::DrumTower, TribeId::Blue, 40 * 512, 40 * 512, 0));
+        let tower = m.add_building(Building::new(
+            BuildingKind::DrumTower,
+            TribeId::Blue,
+            40 * 512,
+            40 * 512,
+            0,
+        ));
         for &(x, z) in &m.building(tower).unwrap().ground_points() {
             m.terrain.set(x, z, 100);
         }
         m.terrain.set(60, 60, 900); // the hill's top edge, well clear of the tower's own footprint
         run(&mut m, 40);
-        assert!(m.building(tower).is_some_and(|b| b.collapse.is_none()), "untouched footprint: stands");
+        assert!(
+            m.building(tower).is_some_and(|b| b.collapse.is_none()),
+            "untouched footprint: stands"
+        );
     }
 
     #[test]
@@ -206,13 +258,23 @@ mod tests {
         for kind in [BuildingKind::DrumTower, BuildingKind::Hut { size: 1 }] {
             let mut m = GameMap::sandbox_walk();
             let id = m.add_building(Building::new(kind, TribeId::Blue, 40 * 512, 40 * 512, 0));
-            let cell = m.building(id).unwrap().walled_cells(m.terrain.size() as i32)[0];
+            let cell = m
+                .building(id)
+                .unwrap()
+                .walled_cells(m.terrain.size() as i32)[0];
             spike_one_corner(&mut m, id, 100, 900);
             run(&mut m, 4);
-            assert!(m.building(id).is_some_and(|b| b.collapse == Some(Collapse::Shattering)), "{kind:?}: marked to shatter at once");
+            assert!(
+                m.building(id)
+                    .is_some_and(|b| b.collapse == Some(Collapse::Shattering)),
+                "{kind:?}: marked to shatter at once"
+            );
             run(&mut m, 1);
             assert!(m.building(id).is_none(), "{kind:?}: gone the tick after");
-            assert!(m.ashes.buildable(cell), "{kind:?}: no ashes, unlike wear or fire destruction");
+            assert!(
+                m.ashes.buildable(cell),
+                "{kind:?}: no ashes, unlike wear or fire destruction"
+            );
         }
     }
 
@@ -223,9 +285,20 @@ mod tests {
         // enough other points near 128): still too uneven, caught by the footprint-wide spread, not a
         // per-point deviation from that average.
         let mut m = GameMap::sandbox_walk();
-        let id = m.add_building(Building::new(BuildingKind::Temple, TribeId::Blue, 95 * 512, 60 * 512, 0));
+        let id = m.add_building(Building::new(
+            BuildingKind::Temple,
+            TribeId::Blue,
+            95 * 512,
+            60 * 512,
+            0,
+        ));
         let points = m.building(id).unwrap().ground_points();
-        assert!([(95, 60), (94, 61), (94, 59)].iter().all(|p| points.contains(p)), "{points:?}");
+        assert!(
+            [(95, 60), (94, 61), (94, 59)]
+                .iter()
+                .all(|p| points.contains(p)),
+            "{points:?}"
+        );
         for &(x, z) in &points {
             m.terrain.set(x, z, 128);
         }
@@ -240,7 +313,13 @@ mod tests {
         // "A bridge crossing half the house from a bit higher terrain: the house should survive and flatten
         // with time."
         let mut m = GameMap::sandbox_walk();
-        let hut = m.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 40 * 512, 40 * 512, 0));
+        let hut = m.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            40 * 512,
+            40 * 512,
+            0,
+        ));
         let points = m.building(hut).unwrap().ground_points();
         for (i, &(x, z)) in points.iter().enumerate() {
             m.terrain.set(x, z, if i % 2 == 0 { 100 } else { 150 });
@@ -250,15 +329,27 @@ mod tests {
         let heights: Vec<u16> = points.iter().map(|&(x, z)| m.terrain.get(x, z)).collect();
         assert!(heights.iter().any(|&h| h != heights[0]), "not flat yet");
         run(&mut m, 300);
-        assert!(m.building(hut).is_some_and(|b| b.collapse.is_none()), "never collapsed");
+        assert!(
+            m.building(hut).is_some_and(|b| b.collapse.is_none()),
+            "never collapsed"
+        );
         let flat: Vec<u16> = points.iter().map(|&(x, z)| m.terrain.get(x, z)).collect();
-        assert!(flat.iter().all(|&h| h == flat[0]), "flattened with time: {flat:?}");
+        assert!(
+            flat.iter().all(|&h| h == flat[0]),
+            "flattened with time: {flat:?}"
+        );
     }
 
     #[test]
     fn flooding_sinks_an_ordinary_building_over_80_turns_no_ashes() {
         let mut m = GameMap::sandbox_walk();
-        let hut = m.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 40 * 512, 40 * 512, 0));
+        let hut = m.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            40 * 512,
+            40 * 512,
+            0,
+        ));
         let size = m.terrain.size() as i32;
         let cells = m.building(hut).unwrap().walled_cells(size);
         let flooded = cells.len() * FLOOD_FRACTION.0 as usize / FLOOD_FRACTION.1 as usize + 1;
@@ -269,25 +360,50 @@ mod tests {
             m.terrain.set(x, z, 100);
         }
         run(&mut m, 4);
-        assert!(matches!(m.building(hut).unwrap().collapse, Some(Collapse::Sinking { .. })), "flooded: sinks");
+        assert!(
+            matches!(
+                m.building(hut).unwrap().collapse,
+                Some(Collapse::Sinking { .. })
+            ),
+            "flooded: sinks"
+        );
         run(&mut m, SINK_TICKS.get() - 1);
         assert!(m.building(hut).is_some(), "still sinking");
         run(&mut m, 1);
         assert!(m.building(hut).is_none(), "gone after 80 turns");
-        assert!(m.ashes.buildable((cells[0].0, cells[0].1)), "no ashes, unlike wear or fire destruction");
+        assert!(
+            m.ashes.buildable((cells[0].0, cells[0].1)),
+            "no ashes, unlike wear or fire destruction"
+        );
     }
 
     #[test]
     fn a_water_sited_building_is_immune_to_flooding_and_uneven_ground() {
         let mut m = GameMap::sandbox_walk();
-        let hut = m.add_building(Building::new(BuildingKind::BoatHut, TribeId::Blue, 40 * 512, 40 * 512, 0));
-        for &(x, z) in &m.building(hut).unwrap().walled_cells(m.terrain.size() as i32) {
+        let hut = m.add_building(Building::new(
+            BuildingKind::BoatHut,
+            TribeId::Blue,
+            40 * 512,
+            40 * 512,
+            0,
+        ));
+        for &(x, z) in &m
+            .building(hut)
+            .unwrap()
+            .walled_cells(m.terrain.size() as i32)
+        {
             m.terrain.set(x, z, SEA_LEVEL);
         }
         spike_one_corner(&mut m, hut, 0, 900);
         run(&mut m, 40);
         let b = m.building(hut).unwrap();
-        assert!(b.collapse.is_none(), "never destroyed: no single target height to diverge from");
-        assert!(b.level >= WATER_BASE_MIN, "its base only ever clamped up, never averaged");
+        assert!(
+            b.collapse.is_none(),
+            "never destroyed: no single target height to diverge from"
+        );
+        assert!(
+            b.level >= WATER_BASE_MIN,
+            "its base only ever clamped up, never averaged"
+        );
     }
 }

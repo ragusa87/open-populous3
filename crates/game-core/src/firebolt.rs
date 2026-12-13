@@ -5,12 +5,12 @@
 use crate::cast_range::{ALT_BAND_PERCENT, BAND_HEIGHT};
 use crate::effect::DamageKind;
 use crate::event::{PushKind, WorldEvent};
-use crate::tribes::Owner;
 use crate::id::Id;
 use crate::map::GameMap;
 use crate::motion::Velocity;
 use crate::time::{Countdown, Tick, Ticks};
-use crate::unit::{isqrt, torus_delta, Action, Target, Unit, UnitId, UnitKind};
+use crate::tribes::Owner;
+use crate::unit::{Action, Target, Unit, UnitId, UnitKind, isqrt, torus_delta};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 pub type FireboltId = Id<Firebolt>;
@@ -55,7 +55,10 @@ pub fn line_points(from: (u16, u16), to: (u16, u16)) -> impl Iterator<Item = (u1
     let d = isqrt((dx * dx + dz * dz) as u32) as i32;
     (1..=(d - 1).max(0) / LINE_STEP).map(move |k| {
         let t = k * LINE_STEP;
-        (from.0.wrapping_add((dx * t / d) as u16), from.1.wrapping_add((dz * t / d) as u16))
+        (
+            from.0.wrapping_add((dx * t / d) as u16),
+            from.1.wrapping_add((dz * t / d) as u16),
+        )
     })
 }
 
@@ -80,7 +83,8 @@ pub struct Firebolt {
 /// a drum tower's more, made odd ("Firewarrior fire" [exe]).
 pub fn bolt_reach(height: u16, in_tower: bool) -> i32 {
     let band = (height as u32 / BAND_HEIGHT).min(7) as usize;
-    let cells = (REACH_CELLS * ALT_BAND_PERCENT[band] / 100 + if in_tower { TOWER_CELLS } else { 0 }) | 1;
+    let cells =
+        (REACH_CELLS * ALT_BAND_PERCENT[band] / 100 + if in_tower { TOWER_CELLS } else { 0 }) | 1;
     (cells * WORLD_UNITS_PER_CELL / 2 + 56) as i32
 }
 
@@ -97,7 +101,11 @@ pub fn in_reach(from: (u16, u16), to: (u16, u16), reach: i32) -> bool {
 /// A thrower's turns to reload: shorter bloodlusted, longer from a tower.
 pub fn reload(bloodlusted: bool, in_tower: bool) -> u8 {
     let base = if in_tower { RELOAD_IN_TOWER } else { RELOAD };
-    if bloodlusted { base >> BLOODLUST_RELOAD_SHIFT } else { base }
+    if bloodlusted {
+        base >> BLOODLUST_RELOAD_SHIFT
+    } else {
+        base
+    }
 }
 
 /// One turn of a reload at `now`: down by one, its last step only on a turn of four ("Firewarrior fire" [exe]).
@@ -137,22 +145,42 @@ pub fn fires_back(u: &Unit) -> bool {
 
 /// The step a bolt at `at` (height `h`) makes towards `aim`: its next place, and whether it got there.
 pub fn fly(at: (u16, u16), h: i32, aim: (u16, u16, i32)) -> ((u16, u16), i32, bool) {
-    let (dx, dz, dy) = (torus_delta(at.0, aim.0), torus_delta(at.1, aim.1), aim.2 - h);
+    let (dx, dz, dy) = (
+        torus_delta(at.0, aim.0),
+        torus_delta(at.1, aim.1),
+        aim.2 - h,
+    );
     let d2 = (dx as i64).pow(2) + (dz as i64).pow(2) + (dy as i64).pow(2);
     if d2 <= (BOLT_SPEED as i64).pow(2) {
         return ((aim.0, aim.1), aim.2, true);
     }
     let d = isqrt(d2.min(u32::MAX as i64) as u32).max(1) as i32;
     let step = |v: i32| v * BOLT_SPEED / d;
-    ((at.0.wrapping_add(step(dx) as u16), at.1.wrapping_add(step(dz) as u16)), h + step(dy), false)
+    (
+        (
+            at.0.wrapping_add(step(dx) as u16),
+            at.1.wrapping_add(step(dz) as u16),
+        ),
+        h + step(dy),
+        false,
+    )
 }
 
 impl GameMap {
     /// Where a bolt aimed at `target` goes: the person's middle, a building's door on the ground.
     fn bolt_aim(&self, target: Target) -> Option<(u16, u16, i32)> {
-        let ground = |p: (u16, u16)| self.terrain.height_at(p.0 as u32, p.1 as u32, WORLD_UNITS_PER_CELL);
+        let ground = |p: (u16, u16)| {
+            self.terrain
+                .height_at(p.0 as u32, p.1 as u32, WORLD_UNITS_PER_CELL)
+        };
         match target {
-            Target::Unit(id) => self.unit(id).map(|u| (u.x, u.z, u.motion.height.unwrap_or_else(|| ground((u.x, u.z))) + BOLT_RISE)),
+            Target::Unit(id) => self.unit(id).map(|u| {
+                (
+                    u.x,
+                    u.z,
+                    u.motion.height.unwrap_or_else(|| ground((u.x, u.z))) + BOLT_RISE,
+                )
+            }),
             Target::Building(id) => self.building(id).map(|b| {
                 let door = b.door();
                 (door.0, door.1, ground(door))
@@ -162,7 +190,9 @@ impl GameMap {
 
     /// Unit `i`, a firewarrior in reach of `target`, throws: two bolts, the right one hitting; then it reloads.
     pub(crate) fn throw_fire(&mut self, i: usize, target: Target) {
-        let Some(aim) = self.bolt_aim(target) else { return };
+        let Some(aim) = self.bolt_aim(target) else {
+            return;
+        };
         let u = &self.units[i];
         let (dx, dz) = (torus_delta(u.x, aim.0), torus_delta(u.z, aim.1));
         let d = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
@@ -171,34 +201,65 @@ impl GameMap {
         let (bloodlusted, from_tower) = (u.statuses.bloodlust.is_on(), self.in_tower(u));
         let (owner, thrower, at) = (u.owner, u.id, (u.x, u.z));
         for (sign, hits) in [(1, false), (-1, true)] {
-            let start = (at.0.wrapping_add((sign * side.0) as u16), at.1.wrapping_add((sign * side.1) as u16));
+            let start = (
+                at.0.wrapping_add((sign * side.0) as u16),
+                at.1.wrapping_add((sign * side.1) as u16),
+            );
             let id = self.new_id_of();
-            self.bolts.insert(id, Firebolt { owner, thrower, target, at: start, height, aim, hits, bloodlusted, from_tower });
+            self.bolts.insert(
+                id,
+                Firebolt {
+                    owner,
+                    thrower,
+                    target,
+                    at: start,
+                    height,
+                    aim,
+                    hits,
+                    bloodlusted,
+                    from_tower,
+                },
+            );
         }
         let u = &mut self.units[i];
         u.face((aim.0, aim.1));
         u.reload = reload(bloodlusted, from_tower);
-        u.action = Action::Throwing { target, left: Countdown::new(THROW_TICKS) };
+        u.action = Action::Throwing {
+            target,
+            left: Countdown::new(THROW_TICKS),
+        };
     }
 
     /// Whether `u` has a line of fire to `target`: no building stands on the way, but the target itself and the one
     /// `u` is in. `[ours]`: the trace gives only the 384-unit sampling, not what it tests; buildings are the guess.
     pub fn line_of_fire(&self, u: &Unit, target: Target) -> bool {
-        let Some(aim) = self.bolt_aim(target) else { return false };
+        let Some(aim) = self.bolt_aim(target) else {
+            return false;
+        };
         let own = u.inside.map(|i| i.building);
         let aimed = match target {
             Target::Building(b) => Some(b),
             Target::Unit(_) => None,
         };
         line_points((u.x, u.z), (aim.0, aim.1)).all(|p| {
-            let cell = ((p.0 as u32 / WORLD_UNITS_PER_CELL) as i32, (p.1 as u32 / WORLD_UNITS_PER_CELL) as i32);
-            self.walls.at(cell).is_none_or(|b| Some(b) == own || Some(b) == aimed)
+            let cell = (
+                (p.0 as u32 / WORLD_UNITS_PER_CELL) as i32,
+                (p.1 as u32 / WORLD_UNITS_PER_CELL) as i32,
+            );
+            self.walls
+                .at(cell)
+                .is_none_or(|b| Some(b) == own || Some(b) == aimed)
         })
     }
 
     /// Whether `u` is in a finished drum tower: it throws further, harder, slower ("Firewarrior fire" [exe]).
     pub fn in_tower(&self, u: &Unit) -> bool {
-        u.inside.and_then(|i| self.building(i.building)).is_some_and(|b| b.kind == crate::building::BuildingKind::DrumTower && b.stage() == crate::building::Stage::Built)
+        u.inside
+            .and_then(|i| self.building(i.building))
+            .is_some_and(|b| {
+                b.kind == crate::building::BuildingKind::DrumTower
+                    && b.stage() == crate::building::Stage::Built
+            })
     }
 
     /// How far `u` throws on each axis from where it is: its altitude (aboard: its vehicle's), a drum tower's more.
@@ -220,7 +281,11 @@ impl GameMap {
                 arrived.push(id);
             }
         }
-        let hits: Vec<Firebolt> = bolts.iter().filter(|(id, b)| arrived.contains(id) && b.hits).map(|(_, b)| b.clone()).collect();
+        let hits: Vec<Firebolt> = bolts
+            .iter()
+            .filter(|(id, b)| arrived.contains(id) && b.hits)
+            .map(|(_, b)| b.clone())
+            .collect();
         bolts.retain(|id, _| !arrived.contains(&id));
         self.bolts = bolts;
         hits.iter().flat_map(|b| self.bolt_hit(b)).collect()
@@ -233,54 +298,113 @@ impl GameMap {
         if self.unit(b.thrower).is_some_and(|t| t.statuses.ghost) {
             return Vec::new();
         }
-        let cell = ((b.at.0 as u32 / WORLD_UNITS_PER_CELL) as i32, (b.at.1 as u32 / WORLD_UNITS_PER_CELL) as i32);
+        let cell = (
+            (b.at.0 as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (b.at.1 as u32 / WORLD_UNITS_PER_CELL) as i32,
+        );
         let thrower = self.unit(b.thrower).map_or(b.at, |t| (t.x, t.z));
         let boost = if b.bloodlusted { BLOODLUST_DAMAGE } else { 1 };
         let mut events = vec![WorldEvent::BurnCell { cell }];
-        let vehicles = self.vehicles.iter().filter(|(_, v)| v.owner != b.owner && v.cell() == cell);
-        events.extend(vehicles.map(|(vehicle, _)| WorldEvent::DamageVehicle { vehicle, amount: CELL_DAMAGE, from: b.owner }));
-        let hit: Vec<&Unit> = self.units.iter().filter(|u| u.is_alive() && u.in_the_open() && u.owner != b.owner && u.cell() == cell).collect();
+        let vehicles = self
+            .vehicles
+            .iter()
+            .filter(|(_, v)| v.owner != b.owner && v.cell() == cell);
+        events.extend(vehicles.map(|(vehicle, _)| WorldEvent::DamageVehicle {
+            vehicle,
+            amount: CELL_DAMAGE,
+            from: b.owner,
+        }));
+        let hit: Vec<&Unit> = self
+            .units
+            .iter()
+            .filter(|u| u.is_alive() && u.in_the_open() && u.owner != b.owner && u.cell() == cell)
+            .collect();
         for u in hit {
             // An Angel of Death flies above the cell: only a bolt aimed at it reaches it, for its share alone, and it
             // is never thrown (`[ours]`: the trace gives only the share, "about a tenth" of a bolt's damage).
             if u.kind == UnitKind::AngelOfDeath {
                 if b.target == Target::Unit(u.id) {
                     let amount = (TARGET_DAMAGE as u32 * bolt_share(u.kind) as u32 / 256) as u16;
-                    events.push(WorldEvent::Damage { unit: u.id, amount, kind: DamageKind::Fire, from: Some(b.owner) });
+                    events.push(WorldEvent::Damage {
+                        unit: u.id,
+                        amount,
+                        kind: DamageKind::Fire,
+                        from: Some(b.owner),
+                    });
                 }
                 continue;
             }
             let mut amount = CELL_DAMAGE.saturating_mul(boost);
             if b.target == Target::Unit(u.id) {
-                let full = if b.from_tower { TARGET_DAMAGE_FROM_TOWER } else { TARGET_DAMAGE };
-                amount = amount.saturating_add((full as u32 * bolt_share(u.kind) as u32 / 256) as u16);
+                let full = if b.from_tower {
+                    TARGET_DAMAGE_FROM_TOWER
+                } else {
+                    TARGET_DAMAGE
+                };
+                amount =
+                    amount.saturating_add((full as u32 * bolt_share(u.kind) as u32 / 256) as u16);
             }
-            events.push(WorldEvent::Damage { unit: u.id, amount, kind: DamageKind::Fire, from: Some(b.owner) });
+            events.push(WorldEvent::Damage {
+                unit: u.id,
+                amount,
+                kind: DamageKind::Fire,
+                from: Some(b.owner),
+            });
             let vel = if steady(u.kind) && amount < u.health.current() {
                 Velocity::new(0, HOP, 0)
             } else {
                 let (dx, dz) = (torus_delta(thrower.0, u.x), torus_delta(thrower.1, u.z));
                 let d = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
-                Velocity::new((dx * THROW_OUT / d) as i16, THROW_UP, (dz * THROW_OUT / d) as i16)
+                Velocity::new(
+                    (dx * THROW_OUT / d) as i16,
+                    THROW_UP,
+                    (dz * THROW_OUT / d) as i16,
+                )
             };
-            events.push(WorldEvent::Push { unit: u.id, vel, kind: PushKind::Spell });
+            events.push(WorldEvent::Push {
+                unit: u.id,
+                vel,
+                kind: PushKind::Spell,
+            });
         }
         match b.target {
             Target::Building(id) => {
                 if let Some(building) = self.building_index(id) {
-                    self.buildings[building].wear_down(if b.from_tower { TARGET_DAMAGE_FROM_TOWER } else { TARGET_DAMAGE });
-                    events.push(WorldEvent::SetFire { building: id, by: b.owner });
+                    self.buildings[building].wear_down(if b.from_tower {
+                        TARGET_DAMAGE_FROM_TOWER
+                    } else {
+                        TARGET_DAMAGE
+                    });
+                    events.push(WorldEvent::SetFire {
+                        building: id,
+                        by: b.owner,
+                    });
                 }
             }
             Target::Unit(id) => {
                 // A shaman inside a building or aboard, in the bolt's cell, loses half her maximum life instead
                 // ("Firewarrior fire" [exe]: 128/256); she is not thrown.
-                if let Some(s) = self.unit(id).filter(|s| s.kind == UnitKind::Shaman && s.is_alive() && !s.in_the_open() && s.owner != b.owner && s.cell() == cell) {
-                    let amount = (s.health.max() as u32 * SHELTERED_SHAMAN_SHARE as u32 / 256) as u16;
-                    events.push(WorldEvent::Damage { unit: id, amount, kind: DamageKind::Fire, from: Some(b.owner) });
+                if let Some(s) = self.unit(id).filter(|s| {
+                    s.kind == UnitKind::Shaman
+                        && s.is_alive()
+                        && !s.in_the_open()
+                        && s.owner != b.owner
+                        && s.cell() == cell
+                }) {
+                    let amount =
+                        (s.health.max() as u32 * SHELTERED_SHAMAN_SHARE as u32 / 256) as u16;
+                    events.push(WorldEvent::Damage {
+                        unit: id,
+                        amount,
+                        kind: DamageKind::Fire,
+                        from: Some(b.owner),
+                    });
                 }
                 if self.unit(id).is_some_and(fires_back) {
-                    events.push(WorldEvent::StrikeBack { unit: id, at: b.thrower });
+                    events.push(WorldEvent::StrikeBack {
+                        unit: id,
+                        at: b.thrower,
+                    });
                 }
             }
         }
@@ -290,36 +414,53 @@ impl GameMap {
     /// Every thrower's reload goes on.
     pub(crate) fn tend_reloads(&mut self) {
         let now = self.now;
-        self.units.iter_mut().filter(|u| u.reload > 0).for_each(|u| u.reload = reload_step(u.reload, now));
+        self.units
+            .iter_mut()
+            .filter(|u| u.reload > 0)
+            .for_each(|u| u.reload = reload_step(u.reload, now));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::command::Command;
+    use crate::tribes::TribeId;
     use crate::unit::Order;
 
     #[test]
     fn reach_by_altitude_band() {
         let cells: Vec<u8> = (0..8).map(|b| reach_cells(b * 128, false)).collect();
         assert_eq!(cells, [9, 9, 11, 13, 13, 15, 15, 17]);
-        assert_eq!((bolt_reach(0, false), bolt_reach(7 * 128, false)), (2360, 4408), "cells × 256 + 56");
-        assert_eq!(reach_cells(0, true), 13, "a drum tower adds 4 before the odd step");
+        assert_eq!(
+            (bolt_reach(0, false), bolt_reach(7 * 128, false)),
+            (2360, 4408),
+            "cells × 256 + 56"
+        );
+        assert_eq!(
+            reach_cells(0, true),
+            13,
+            "a drum tower adds 4 before the odd step"
+        );
     }
 
     #[test]
     fn a_reload_takes_25_to_28_turns() {
         let length = |start: u32| {
             let mut left = RELOAD;
-            (start..).take_while(|&t| {
-                left = reload_step(left, Tick::from_wire(t));
-                left > 0
-            }).count() + 1
+            (start..)
+                .take_while(|&t| {
+                    left = reload_step(left, Tick::from_wire(t));
+                    left > 0
+                })
+                .count()
+                + 1
         };
         let lengths: Vec<usize> = (0..4).map(length).collect();
-        assert!(lengths.iter().all(|&n| (25..=28).contains(&n)), "{lengths:?}");
+        assert!(
+            lengths.iter().all(|&n| (25..=28).contains(&n)),
+            "{lengths:?}"
+        );
         assert_eq!(reload(true, false), 3, "bloodlusted");
     }
 
@@ -327,7 +468,10 @@ mod tests {
     fn a_bolt_homes_in_one_cell_a_turn() {
         let (at, h, there) = fly((0, 0), 0, (2048, 0, 0));
         assert_eq!((at, h, there), ((512, 0), 0, false));
-        assert!(fly((65500, 0), 0, (100, 0, 30)).2, "across the edge, within a turn");
+        assert!(
+            fly((65500, 0), 0, (100, 0, 30)).2,
+            "across the edge, within a turn"
+        );
     }
 
     /// A firewarrior of tribe 0 and a `kind` of tribe 1 `gap` cells east, away from the sandbox's people.
@@ -336,8 +480,20 @@ mod tests {
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(1024), s.z.wrapping_sub(15 * 512));
         let a = map.spawn(TribeId::Blue, UnitKind::Firewarrior, at).id;
-        let t = map.spawn(TribeId::Red, kind, (at.0.wrapping_add((gap * 512) as u16), at.1)).id;
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: a, order: Order::Attack { target: Target::Unit(t) } });
+        let t = map
+            .spawn(
+                TribeId::Red,
+                kind,
+                (at.0.wrapping_add((gap * 512) as u16), at.1),
+            )
+            .id;
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: a,
+            order: Order::Attack {
+                target: Target::Unit(t),
+            },
+        });
         (map, a, t)
     }
 
@@ -363,11 +519,19 @@ mod tests {
     #[test]
     fn a_shielded_target_takes_no_damage_and_is_not_thrown() {
         let (mut map, _, t) = duel(UnitKind::Brave, 3);
-        map.unit_mut(t).unwrap().statuses.shield = crate::status::Timed::steps(crate::status::SHIELD_STEPS);
+        map.unit_mut(t).unwrap().statuses.shield =
+            crate::status::Timed::steps(crate::status::SHIELD_STEPS);
         let full = life(&map, t);
         map.run(Ticks::new(60));
-        assert_eq!(life(&map, t), full, "a magical ranged attack, stopped like a spell");
-        assert!(!map.unit(t).unwrap().motion.airborne(), "its knockback is stopped too");
+        assert_eq!(
+            life(&map, t),
+            full,
+            "a magical ranged attack, stopped like a spell"
+        );
+        assert!(
+            !map.unit(t).unwrap().motion.airborne(),
+            "its knockback is stopped too"
+        );
     }
 
     #[test]
@@ -377,45 +541,92 @@ mod tests {
         let full = life(&map, t);
         map.run(Ticks::new(60));
         assert_eq!(life(&map, t), full, "no damage follows a ghost's own throw");
-        assert!(!map.unit(t).unwrap().motion.airborne(), "no knockback either");
+        assert!(
+            !map.unit(t).unwrap().motion.airborne(),
+            "no knockback either"
+        );
     }
 
     #[test]
     fn from_a_drum_tower_it_throws_further_harder_and_slower() {
         let (mut map, a, t) = duel(UnitKind::Brave, 6);
         let at = map.unit(a).map(|u| (u.x, u.z)).unwrap();
-        let tower = map.add_building(crate::building::Building::new(crate::building::BuildingKind::DrumTower, TribeId::Blue, at.0.wrapping_sub(256), at.1.wrapping_sub(256), 0));
+        let tower = map.add_building(crate::building::Building::new(
+            crate::building::BuildingKind::DrumTower,
+            TribeId::Blue,
+            at.0.wrapping_sub(256),
+            at.1.wrapping_sub(256),
+            0,
+        ));
         let door = map.building(tower).unwrap().door();
-        map.unit_mut(a).unwrap().inside = Some(crate::unit::Inside { building: tower, door });
+        map.unit_mut(a).unwrap().inside = Some(crate::unit::Inside {
+            building: tower,
+            door,
+        });
         let u = map.unit(a).unwrap().clone();
         assert!(map.in_tower(&u));
-        assert_eq!(map.bolt_reach_of(&u), bolt_reach(map.altitude(&u), false) + 4 * 256, "4 cells more across");
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: a, order: Order::Attack { target: Target::Unit(t) } });
+        assert_eq!(
+            map.bolt_reach_of(&u),
+            bolt_reach(map.altitude(&u), false) + 4 * 256,
+            "4 cells more across"
+        );
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: a,
+            order: Order::Attack {
+                target: Target::Unit(t),
+            },
+        });
         let full = life(&map, t);
-        (1..60).find(|_| {
-            map.tick();
-            life(&map, t) < full
-        })
-        .expect("hit from the tower, 6 cells away");
+        (1..60)
+            .find(|_| {
+                map.tick();
+                life(&map, t) < full
+            })
+            .expect("hit from the tower, 6 cells away");
         assert_eq!(full - life(&map, t), CELL_DAMAGE + TARGET_DAMAGE_FROM_TOWER);
-        assert!(map.unit(a).unwrap().inside.is_some(), "it never left the tower");
-        assert!(map.unit(a).unwrap().reload > RELOAD, "a tower's slower reload");
+        assert!(
+            map.unit(a).unwrap().inside.is_some(),
+            "it never left the tower"
+        );
+        assert!(
+            map.unit(a).unwrap().reload > RELOAD,
+            "a tower's slower reload"
+        );
     }
 
     #[test]
     fn from_a_boat_it_throws_at_the_shore() {
         let mut map = GameMap::sandbox_vehicles();
-        let (boat, at) = map.vehicles.iter().find(|(_, v)| v.kind == crate::vehicle::VehicleKind::Boat && !v.passengers.is_empty()).map(|(id, v)| (id, (v.x, v.z))).unwrap();
+        let (boat, at) = map
+            .vehicles
+            .iter()
+            .find(|(_, v)| v.kind == crate::vehicle::VehicleKind::Boat && !v.passengers.is_empty())
+            .map(|(id, v)| (id, (v.x, v.z)))
+            .unwrap();
         let crew = map.vehicle(boat).unwrap().passengers[0];
         map.unit_mut(crew).unwrap().kind = UnitKind::Firewarrior;
-        let foe = map.spawn(TribeId::Red, UnitKind::Brave, (at.0, at.1.wrapping_sub(2 * 512))).id;
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: crew, order: Order::Attack { target: Target::Unit(foe) } });
+        let foe = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (at.0, at.1.wrapping_sub(2 * 512)),
+            )
+            .id;
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: crew,
+            order: Order::Attack {
+                target: Target::Unit(foe),
+            },
+        });
         let full = life(&map, foe);
-        (1..60).find(|_| {
-            map.tick();
-            life(&map, foe) < full
-        })
-        .expect("hit from the boat");
+        (1..60)
+            .find(|_| {
+                map.tick();
+                life(&map, foe) < full
+            })
+            .expect("hit from the boat");
         assert_eq!(map.unit(crew).unwrap().aboard, Some(boat), "still aboard");
     }
 
@@ -423,25 +634,46 @@ mod tests {
     fn a_shaman_hit_inside_a_building_loses_half_her_life() {
         let (mut map, _, t) = duel(UnitKind::Shaman, 3);
         let at = map.unit(t).map(|u| (u.x, u.z)).unwrap();
-        let hut = map.add_building(crate::building::Building::new(crate::building::BuildingKind::Hut { size: 1 }, TribeId::Red, at.0, at.1, 0));
+        let hut = map.add_building(crate::building::Building::new(
+            crate::building::BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            at.0,
+            at.1,
+            0,
+        ));
         let door = map.building(hut).unwrap().door();
         let s = map.unit_mut(t).unwrap();
-        s.inside = Some(crate::unit::Inside { building: hut, door });
+        s.inside = Some(crate::unit::Inside {
+            building: hut,
+            door,
+        });
         let (full, max) = (s.health.current(), s.health.max());
-        (1..60).find(|_| {
-            map.tick();
-            life(&map, t) < full
-        })
-        .expect("hit inside");
-        assert_eq!(full - life(&map, t), max / 2, "half her maximum, not a bolt's damage");
-        assert!(!map.unit(t).unwrap().motion.airborne(), "not thrown out of it");
+        (1..60)
+            .find(|_| {
+                map.tick();
+                life(&map, t) < full
+            })
+            .expect("hit inside");
+        assert_eq!(
+            full - life(&map, t),
+            max / 2,
+            "half her maximum, not a bolt's damage"
+        );
+        assert!(
+            !map.unit(t).unwrap().motion.airborne(),
+            "not thrown out of it"
+        );
     }
 
     #[test]
     fn line_points_every_384_units_between_the_ends() {
         let pts: Vec<_> = line_points((0, 100), (1200, 100)).collect();
         assert_eq!(pts, vec![(384, 100), (768, 100), (1152, 100)]);
-        assert_eq!(line_points((65400, 0), (200, 0)).count(), 0, "a short hop across the edge");
+        assert_eq!(
+            line_points((65400, 0), (200, 0)).count(),
+            0,
+            "a short hop across the edge"
+        );
     }
 
     #[test]
@@ -449,12 +681,31 @@ mod tests {
         let (mut map, a, t) = duel(UnitKind::Brave, 6);
         let at = map.unit(a).map(|u| (u.x, u.z)).unwrap();
         map.unit_mut(t).unwrap().action = Action::Idle;
-        let wall = map.add_building(crate::building::Building::new(crate::building::BuildingKind::Hut { size: 3 }, TribeId::Red, at.0.wrapping_add(3 * 512 - 256), at.1.wrapping_sub(256), 0));
+        let wall = map.add_building(crate::building::Building::new(
+            crate::building::BuildingKind::Hut { size: 3 },
+            TribeId::Red,
+            at.0.wrapping_add(3 * 512 - 256),
+            at.1.wrapping_sub(256),
+            0,
+        ));
         map.update_walls();
         let u = map.unit(a).unwrap().clone();
-        assert!(!map.line_of_fire(&u, Target::Unit(t)), "the hut stands between");
-        assert!(map.walls.at(((at.0 as u32 / 512 + 3) as i32, (at.1 as u32 / 512) as i32)).is_some_and(|b| b == wall));
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: a, order: Order::Attack { target: Target::Unit(t) } });
+        assert!(
+            !map.line_of_fire(&u, Target::Unit(t)),
+            "the hut stands between"
+        );
+        assert!(
+            map.walls
+                .at(((at.0 as u32 / 512 + 3) as i32, (at.1 as u32 / 512) as i32))
+                .is_some_and(|b| b == wall)
+        );
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: a,
+            order: Order::Attack {
+                target: Target::Unit(t),
+            },
+        });
         let thrown = (1..400).find(|_| {
             map.tick();
             map.unit(a).unwrap().reload > 0
@@ -468,29 +719,70 @@ mod tests {
     #[test]
     fn a_driving_firewarrior_steers_its_balloon_towards_a_target_out_of_reach() {
         let mut map = GameMap::sandbox_vehicles();
-        let (balloon, at) = map.vehicles.iter().find(|(_, v)| v.kind == crate::vehicle::VehicleKind::Balloon && v.passengers.is_empty()).map(|(id, v)| (id, (v.x, v.z))).unwrap();
+        let (balloon, at) = map
+            .vehicles
+            .iter()
+            .find(|(_, v)| {
+                v.kind == crate::vehicle::VehicleKind::Balloon && v.passengers.is_empty()
+            })
+            .map(|(id, v)| (id, (v.x, v.z)))
+            .unwrap();
         let driver = map.spawn(TribeId::Blue, UnitKind::Firewarrior, at).id;
         map.board(map.unit_index(driver).unwrap(), balloon);
         map.run(Ticks::new(40));
-        assert_eq!(map.vehicle(balloon).unwrap().state, crate::vehicle::State::Parked);
-        let foe = map.spawn(TribeId::Red, UnitKind::Brave, (at.0, at.1.wrapping_sub(14 * 512))).id;
+        assert_eq!(
+            map.vehicle(balloon).unwrap().state,
+            crate::vehicle::State::Parked
+        );
+        let foe = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (at.0, at.1.wrapping_sub(14 * 512)),
+            )
+            .id;
         map.unit_mut(foe).unwrap().action = Action::Idle;
-        let gap = |map: &GameMap| map.vehicle(balloon).map(|v| torus_delta(v.z, at.1.wrapping_sub(14 * 512)).abs()).unwrap();
+        let gap = |map: &GameMap| {
+            map.vehicle(balloon)
+                .map(|v| torus_delta(v.z, at.1.wrapping_sub(14 * 512)).abs())
+                .unwrap()
+        };
         let before = gap(&map);
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: driver, order: Order::Attack { target: Target::Unit(foe) } });
-        assert!(map.vehicle(balloon).unwrap().chasing.is_none(), "{:?}", map.vehicle(balloon).unwrap().state);
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: driver,
+            order: Order::Attack {
+                target: Target::Unit(foe),
+            },
+        });
+        assert!(
+            map.vehicle(balloon).unwrap().chasing.is_none(),
+            "{:?}",
+            map.vehicle(balloon).unwrap().state
+        );
         let full = life(&map, foe);
         map.run(Ticks::new(1));
-        assert!(map.vehicle(balloon).unwrap().chasing.is_some(), "out of reach: it drives");
-        (1..300).find(|n| {
-            map.tick();
-            life(&map, foe) < full
-        })
-        .expect("in reach in the end");
+        assert!(
+            map.vehicle(balloon).unwrap().chasing.is_some(),
+            "out of reach: it drives"
+        );
+        (1..300)
+            .find(|n| {
+                map.tick();
+                life(&map, foe) < full
+            })
+            .expect("in reach in the end");
         assert!(gap(&map) < before, "the balloon came closer");
-        assert_eq!(map.unit(driver).unwrap().aboard, Some(balloon), "still aboard");
+        assert_eq!(
+            map.unit(driver).unwrap().aboard,
+            Some(balloon),
+            "still aboard"
+        );
         map.run(Ticks::new(2));
-        assert!(map.vehicle(balloon).unwrap().chasing.is_none(), "in reach: the chase is over");
+        assert!(
+            map.vehicle(balloon).unwrap().chasing.is_none(),
+            "in reach: the chase is over"
+        );
     }
 
     #[test]
@@ -498,10 +790,26 @@ mod tests {
         let (mut map, a, t) = duel(UnitKind::Brave, 3);
         let at = map.unit(a).map(|u| (u.x, u.z.wrapping_add(200))).unwrap();
         let b = map.spawn(TribeId::Blue, UnitKind::Firewarrior, at).id;
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: b, order: Order::Attack { target: Target::Unit(t) } });
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: b,
+            order: Order::Attack {
+                target: Target::Unit(t),
+            },
+        });
         let full = life(&map, t);
-        let taken = (0..20).map(|_| { map.tick(); full - life(&map, t) }).take_while(|&lost| lost <= 400).last();
-        assert_eq!(taken, Some(400), "both bolts' damage; their stacked knockbacks then land it hard");
+        let taken = (0..20)
+            .map(|_| {
+                map.tick();
+                full - life(&map, t)
+            })
+            .take_while(|&lost| lost <= 400)
+            .last();
+        assert_eq!(
+            taken,
+            Some(400),
+            "both bolts' damage; their stacked knockbacks then land it hard"
+        );
     }
 
     #[test]
@@ -526,15 +834,32 @@ mod tests {
         for walking in [false, true] {
             let (mut map, a, t) = duel(UnitKind::Firewarrior, 5);
             if walking {
-                let to = map.unit(t).map(|u| (u.x, u.z.wrapping_add(8 * 512))).unwrap();
-                map.apply(&Command::OrderUnit { player: TribeId::Red, unit: t, order: Order::MoveTo { x: to.0, z: to.1 } });
+                let to = map
+                    .unit(t)
+                    .map(|u| (u.x, u.z.wrapping_add(8 * 512)))
+                    .unwrap();
+                map.apply(&Command::OrderUnit {
+                    player: TribeId::Red,
+                    unit: t,
+                    order: Order::MoveTo { x: to.0, z: to.1 },
+                });
             }
             let full = life(&map, t);
-            assert!((0..100).any(|_| { map.tick(); map.unit(t).unwrap().thrown() }), "hit and thrown");
+            assert!(
+                (0..100).any(|_| {
+                    map.tick();
+                    map.unit(t).unwrap().thrown()
+                }),
+                "hit and thrown"
+            );
             // One hit only: `a`'s own reload (~27-28 turns) can otherwise land again while `t` is still in its own
             // ground-recovery grace period (`unit::settle_ticks`) and knock it right back down - a real possibility
             // this fix introduces, not a bug, but not what this test is about (retaliation triggering at all).
-            map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: a, order: Order::Stop });
+            map.apply(&Command::OrderUnit {
+                player: TribeId::Blue,
+                unit: a,
+                order: Order::Stop,
+            });
             let fired_back = (0..200).any(|_| {
                 map.tick();
                 life(&map, t) < full && matches!(map.unit(t).map(|u| u.action), Some(Action::Attacking { target: Target::Unit(x), .. } | Action::Throwing { target: Target::Unit(x), .. }) if x == a)

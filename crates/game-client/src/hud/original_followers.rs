@@ -6,17 +6,17 @@
 //! in the 3D view (`InView`).
 
 use super::frames::FrameSet;
+use super::original_panel::{Commandee, Framed, SMALL_BUTTON, rect, stretched, uy};
 use super::panel_tooltip::{HelpArg, HelpText};
-use super::original_panel::{rect, stretched, uy, Commandee, Framed, SMALL_BUTTON};
-use super::stats::{Pick, PICK_MANY};
+use super::stats::{PICK_MANY, Pick};
 use crate::camera::CameraRig;
-use crate::grounded::{render_pos, Grounded};
+use crate::grounded::{Grounded, render_pos};
 use crate::tooltip::IconImages;
-use crate::units::selection::{selectable, Selection};
+use crate::ui_button::Interaction;
 use crate::units::PLAYER;
+use crate::units::selection::{Selection, selectable};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
 use game_core::headcount::KINDS;
 use game_core::map::GameMap;
 use game_core::tribes::TribeId;
@@ -60,8 +60,16 @@ pub struct InView {
 
 /// The ids of `things` (an id and where it stands, in cells) whose ground `project` puts inside `view` (screen
 /// pixels); `project` None: behind the camera or off the drawn world.
-pub fn shown<K: Ord>(things: impl IntoIterator<Item = (K, Vec2)>, project: impl Fn(Vec2) -> Option<Vec2>, view: Rect) -> BTreeSet<K> {
-    things.into_iter().filter(|&(_, at)| project(at).is_some_and(|p| view.contains(p))).map(|(k, _)| k).collect()
+pub fn shown<K: Ord>(
+    things: impl IntoIterator<Item = (K, Vec2)>,
+    project: impl Fn(Vec2) -> Option<Vec2>,
+    view: Rect,
+) -> BTreeSet<K> {
+    things
+        .into_iter()
+        .filter(|&(_, at)| project(at).is_some_and(|p| view.contains(p)))
+        .map(|(k, _)| k)
+        .collect()
 }
 
 /// Where `(x, z)` (world units) stands, in cells.
@@ -72,7 +80,11 @@ fn in_cells(x: impl Into<f32>, z: impl Into<f32>) -> Vec2 {
 /// Whether `u` is one of `tribe`'s followers the row counts (`KINDS`, alive, not a Ghost Army copy), and within
 /// `reach` when the Commandee toggle asks for it.
 pub fn counted(u: &Unit, tribe: TribeId, reach: Option<&InView>) -> bool {
-    u.owner == tribe && u.is_alive() && !u.statuses.ghost && KINDS.contains(&u.kind) && reach.is_none_or(|r| r.units.contains(&u.id))
+    u.owner == tribe
+        && u.is_alive()
+        && !u.statuses.ghost
+        && KINDS.contains(&u.kind)
+        && reach.is_none_or(|r| r.units.contains(&u.id))
 }
 
 /// The Commandee toggle's reach when it is on, else None (everywhere).
@@ -94,12 +106,24 @@ pub fn follower_counts(map: &GameMap, tribe: TribeId, reach: Option<&InView>) ->
 /// The followers a click on `kind`'s cell (None: the "all" cell) adds to `selected`: the selectable ones not selected
 /// yet, nearest the camera's cell `camera` first (lowest id on a tie), one, `PICK_MANY` or all; only those within
 /// `reach` when given.
-pub fn pick_followers(map: &GameMap, kind: Option<UnitKind>, selected: &[UnitId], how: Pick, camera: (i32, i32), reach: Option<&InView>) -> Vec<UnitId> {
+pub fn pick_followers(
+    map: &GameMap,
+    kind: Option<UnitKind>,
+    selected: &[UnitId],
+    how: Pick,
+    camera: (i32, i32),
+    reach: Option<&InView>,
+) -> Vec<UnitId> {
     let size = map.terrain.size() as i32;
     let mut units: Vec<&Unit> = map
         .units
         .iter()
-        .filter(|u| counted(u, PLAYER, reach) && kind.is_none_or(|k| u.kind == k) && !selected.contains(&u.id) && selectable(u).is_some())
+        .filter(|u| {
+            counted(u, PLAYER, reach)
+                && kind.is_none_or(|k| u.kind == k)
+                && !selected.contains(&u.id)
+                && selectable(u).is_some()
+        })
         .collect();
     units.sort_by_key(|u| (wrapped_d2(u.cell(), camera, size), u.id));
     let count = match how {
@@ -114,13 +138,23 @@ pub fn pick_followers(map: &GameMap, kind: Option<UnitKind>, selected: &[UnitId]
 fn help_of(kind: Option<UnitKind>, population: u16, room: u16) -> (usize, Vec<HelpArg>) {
     match kind.and_then(|k| KINDS.iter().position(|&x| x == k)) {
         Some(i) => (762 + i, Vec::new()),
-        None => (761, vec![HelpArg::Number(population.into()), HelpArg::Number(room.into())]),
+        None => (
+            761,
+            vec![
+                HelpArg::Number(population.into()),
+                HelpArg::Number(room.into()),
+            ],
+        ),
     }
 }
 
 /// A count as the original prints it: two digits under 100, else three.
 pub fn count_text(n: u16) -> String {
-    if n < 100 { format!("{n:02}") } else { format!("{n:03}") }
+    if n < 100 {
+        format!("{n:02}")
+    } else {
+        format!("{n:03}")
+    }
 }
 
 /// A cell of the row: a type, or None for "all".
@@ -137,34 +171,91 @@ pub struct OriginalFollowersPlugin;
 
 impl Plugin for OriginalFollowersPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<InView>().add_systems(Update, (track_in_view, (cell_clicks.in_set(crate::menu::Gameplay), update_row.before(super::original_panel::DrawFrames))).chain());
+        app.init_resource::<InView>().add_systems(
+            Update,
+            (
+                track_in_view,
+                (
+                    cell_clicks.in_set(crate::menu::Gameplay),
+                    update_row.before(super::original_panel::DrawFrames),
+                ),
+            )
+                .chain(),
+        );
     }
 }
 
 /// Spawns the row in the panel `p`.
 pub fn spawn(p: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mut Assets<Image>) {
-    let framed = Framed::new(CELL.0 as usize, CELL.1 as usize, FrameSet::nine(SMALL_BUTTON[0]), FrameSet::nine(SMALL_BUTTON[1]), FrameSet::nine(SMALL_BUTTON[2]));
+    let framed = Framed::new(
+        CELL.0 as usize,
+        CELL.1 as usize,
+        FrameSet::nine(SMALL_BUTTON[0]),
+        FrameSet::nine(SMALL_BUTTON[1]),
+        FrameSet::nine(SMALL_BUTTON[2]),
+    );
     let kinds = std::iter::once(None).chain(KINDS.map(Some));
     for (n, kind) in kinds.enumerate() {
         let x = FIRST_X + STEP * n as f32;
-        p.spawn((FollowerCell(kind), crate::ui_button::button(), HelpText::default(), framed, stretched(Handle::default()), rect(x, ROW_Y, CELL.0, CELL.1))).with_children(|c| {
+        p.spawn((
+            FollowerCell(kind),
+            crate::ui_button::button(),
+            HelpText::default(),
+            framed,
+            stretched(Handle::default()),
+            rect(x, ROW_Y, CELL.0, CELL.1),
+        ))
+        .with_children(|c| {
             match kind {
                 Some(k) => {
                     let figure = FIGURES[KINDS.iter().position(|&x| x == k).unwrap_or(0)];
-                    c.spawn((CellFigure(figure), super::original_panel::sprite(icons, images, figure, (1.0, 2.0, 13.0, 23.0))));
+                    c.spawn((
+                        CellFigure(figure),
+                        super::original_panel::sprite(
+                            icons,
+                            images,
+                            figure,
+                            (1.0, 2.0, 13.0, 23.0),
+                        ),
+                    ));
                 }
                 None => {
-                    c.spawn((rect(10.0, 3.0, 3.0, 22.0), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)), Pickable::IGNORE))
-                        .with_child((HousingFill, Node { position_type: PositionType::Absolute, left: px(0), right: px(0), bottom: px(0), height: percent(0), ..default() }, BackgroundColor(ROOM_LEFT)));
+                    c.spawn((
+                        rect(10.0, 3.0, 3.0, 22.0),
+                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+                        Pickable::IGNORE,
+                    ))
+                    .with_child((
+                        HousingFill,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(0),
+                            right: px(0),
+                            bottom: px(0),
+                            height: percent(0),
+                            ..default()
+                        },
+                        BackgroundColor(ROOM_LEFT),
+                    ));
                 }
             }
             c.spawn((
                 CellCount(kind),
                 Text::new(""),
-                TextFont { font_size: FontSize::Vh(10.0 * 100.0 / 480.0), ..default() },
+                TextFont {
+                    font_size: FontSize::Vh(10.0 * 100.0 / 480.0),
+                    ..default()
+                },
                 TextColor(COUNT),
                 TextLayout::justify(Justify::Center),
-                Node { position_type: PositionType::Absolute, left: px(0), right: px(0), bottom: uy(1.0), justify_content: JustifyContent::Center, ..default() },
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    bottom: uy(1.0),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
                 Pickable::IGNORE,
             ));
         });
@@ -192,19 +283,47 @@ fn track_in_view(
         }
         return;
     };
-    let Some(size) = cam.logical_viewport_size() else { return };
+    let Some(size) = cam.logical_viewport_size() else {
+        return;
+    };
     let map = &map.0;
-    let project = |c: Vec2| cam.world_to_viewport(at, render_pos(&map.terrain, &Grounded { at: c, half: 0.0 }, rig.focus, &params.0)?).ok();
+    let project = |c: Vec2| {
+        cam.world_to_viewport(
+            at,
+            render_pos(
+                &map.terrain,
+                &Grounded { at: c, half: 0.0 },
+                rig.focus,
+                &params.0,
+            )?,
+        )
+        .ok()
+    };
     let view = Rect::new(panel.0, 0.0, size.x, size.y);
-    let people = map.units.iter().filter(|u| counted(u, PLAYER, None)).map(|u| (u.id, in_cells(u.x, u.z)));
+    let people = map
+        .units
+        .iter()
+        .filter(|u| counted(u, PLAYER, None))
+        .map(|u| (u.id, in_cells(u.x, u.z)));
     let vehicles = map.vehicles.iter().map(|(id, v)| (id, in_cells(v.x, v.z)));
-    let now = InView { units: shown(people, project, view), vehicles: shown(vehicles, project, view) };
+    let now = InView {
+        units: shown(people, project, view),
+        vehicles: shown(vehicles, project, view),
+    };
     if *in_view != now {
         *in_view = now;
     }
 }
 
-fn cell_clicks(q: Query<(&Interaction, &FollowerCell), Changed<Interaction>>, keys: Res<ButtonInput<KeyCode>>, map: Res<CurrentMap>, rig: Res<CameraRig>, commandee: Res<Commandee>, in_view: Res<InView>, mut selection: ResMut<Selection>) {
+fn cell_clicks(
+    q: Query<(&Interaction, &FollowerCell), Changed<Interaction>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    map: Res<CurrentMap>,
+    rig: Res<CameraRig>,
+    commandee: Res<Commandee>,
+    in_view: Res<InView>,
+    mut selection: ResMut<Selection>,
+) {
     let how = if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
         Pick::All
     } else if keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]) {
@@ -214,7 +333,14 @@ fn cell_clicks(q: Query<(&Interaction, &FollowerCell), Changed<Interaction>>, ke
     };
     for (interaction, cell) in &q {
         if *interaction == Interaction::Pressed {
-            for id in pick_followers(&map.0, cell.0, &selection.units, how, camera_cell(&rig), reach(&commandee, &in_view)) {
+            for id in pick_followers(
+                &map.0,
+                cell.0,
+                &selection.units,
+                how,
+                camera_cell(&rig),
+                reach(&commandee, &in_view),
+            ) {
                 selection.add(id);
             }
         }
@@ -227,27 +353,52 @@ fn update_row(
     map: Res<CurrentMap>,
     commandee: Res<Commandee>,
     in_view: Res<InView>,
-    mut cells: Query<(&FollowerCell, &Interaction, &mut ImageNode, &Children, &mut HelpText), Without<CellFigure>>,
+    mut cells: Query<
+        (
+            &FollowerCell,
+            &Interaction,
+            &mut ImageNode,
+            &Children,
+            &mut HelpText,
+        ),
+        Without<CellFigure>,
+    >,
     mut figures: Query<(&CellFigure, &mut ImageNode, &mut Visibility), Without<FollowerCell>>,
-    mut counts: Query<(&CellCount, &mut Text, &mut TextColor, &mut Visibility), Without<CellFigure>>,
+    mut counts: Query<
+        (&CellCount, &mut Text, &mut TextColor, &mut Visibility),
+        Without<CellFigure>,
+    >,
     mut fill: Query<(&mut Node, &mut BackgroundColor), With<HousingFill>>,
     (mut icons, mut images): (ResMut<IconImages>, ResMut<Assets<Image>>),
 ) {
     let row = follower_counts(&map.0, PLAYER, reach(&commandee, &in_view));
-    let of = |kind: Option<UnitKind>| kind.map_or(row.iter().sum(), |k| KINDS.iter().position(|&x| x == k).map_or(0, |i| row[i]));
+    let of = |kind: Option<UnitKind>| {
+        kind.map_or(row.iter().sum(), |k| {
+            KINDS.iter().position(|&x| x == k).map_or(0, |i| row[i])
+        })
+    };
     let housing = map.0.housing(PLAYER);
     for (cell, interaction, mut image, children, mut help) in &mut cells {
         let n = of(cell.0);
-        help.set_if_neq(HelpText((n > 0).then(|| help_of(cell.0, housing.population, housing.room()))));
+        help.set_if_neq(HelpText(
+            (n > 0).then(|| help_of(cell.0, housing.population, housing.room())),
+        ));
         let alpha = if n == 0 { DISABLED_ALPHA } else { 1.0 };
         if image.color.alpha() != alpha {
             image.color = Color::WHITE.with_alpha(alpha);
         }
         for &child in children {
             if let Ok((figure, mut node, mut vis)) = figures.get_mut(child) {
-                vis.set_if_neq(if n == 0 { Visibility::Hidden } else { Visibility::Inherited });
+                vis.set_if_neq(if n == 0 {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Inherited
+                });
                 let index = figure.0 + usize::from(*interaction == Interaction::Pressed);
-                if let Some((h, _)) = icons.sprite(index, &mut images).filter(|(h, _)| node.image != *h) {
+                if let Some((h, _)) = icons
+                    .sprite(index, &mut images)
+                    .filter(|(h, _)| node.image != *h)
+                {
                     node.image = h;
                 }
             }
@@ -256,7 +407,11 @@ fn update_row(
     let colour = if commandee.0 { COMMANDEE } else { COUNT };
     for (count, mut text, mut tint, mut vis) in &mut counts {
         let n = of(count.0);
-        vis.set_if_neq(if n == 0 { Visibility::Hidden } else { Visibility::Inherited });
+        vis.set_if_neq(if n == 0 {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
         let s = count_text(n);
         if text.0 != s {
             text.0 = s;
@@ -284,29 +439,58 @@ mod tests {
         let mut map = GameMap::sandbox_units();
         map.units.clear();
         for (n, &(kind, (x, z))) in people.iter().enumerate() {
-            map.units.push(Unit::new(Id::from_raw(n as u32 + 1), PLAYER, kind, (x * 512 + 256, z * 512 + 256)));
+            map.units.push(Unit::new(
+                Id::from_raw(n as u32 + 1),
+                PLAYER,
+                kind,
+                (x * 512 + 256, z * 512 + 256),
+            ));
         }
         map
     }
 
     fn reach_of(units: &[u32]) -> InView {
-        InView { units: units.iter().map(|&n| Id::from_raw(n)).collect(), ..default() }
+        InView {
+            units: units.iter().map(|&n| Id::from_raw(n)).collect(),
+            ..default()
+        }
     }
 
     #[test]
     fn counts_go_by_type_and_the_commandee_keeps_to_its_reach() {
-        let map = map_with(&[(UnitKind::Brave, (10, 10)), (UnitKind::Brave, (100, 100)), (UnitKind::Spy, (12, 10)), (UnitKind::Shaman, (10, 10))]);
+        let map = map_with(&[
+            (UnitKind::Brave, (10, 10)),
+            (UnitKind::Brave, (100, 100)),
+            (UnitKind::Spy, (12, 10)),
+            (UnitKind::Shaman, (10, 10)),
+        ]);
         assert_eq!(follower_counts(&map, PLAYER, None), [2, 0, 0, 0, 1]);
-        assert_eq!(follower_counts(&map, PLAYER, Some(&reach_of(&[1, 3, 4]))), [1, 0, 0, 0, 1]);
-        assert_eq!(follower_counts(&map, PLAYER, Some(&reach_of(&[2]))), [1, 0, 0, 0, 0]);
+        assert_eq!(
+            follower_counts(&map, PLAYER, Some(&reach_of(&[1, 3, 4]))),
+            [1, 0, 0, 0, 1]
+        );
+        assert_eq!(
+            follower_counts(&map, PLAYER, Some(&reach_of(&[2]))),
+            [1, 0, 0, 0, 0]
+        );
     }
 
     #[test]
     fn in_view_keeps_what_is_projected_inside_the_view() {
         let project = |at: Vec2| (at.x >= 0.0).then_some(at * 10.0);
-        let things = [(1, Vec2::new(5.0, 5.0)), (2, Vec2::new(30.0, 5.0)), (3, Vec2::new(-1.0, 5.0)), (4, Vec2::new(25.5, 5.0)), (5, Vec2::new(3.9, 5.0))];
+        let things = [
+            (1, Vec2::new(5.0, 5.0)),
+            (2, Vec2::new(30.0, 5.0)),
+            (3, Vec2::new(-1.0, 5.0)),
+            (4, Vec2::new(25.5, 5.0)),
+            (5, Vec2::new(3.9, 5.0)),
+        ];
         let ids = shown(things, project, Rect::new(40.0, 0.0, 260.0, 100.0));
-        assert_eq!(ids, [1, 4].into(), "left of the panel's edge, past the right and unprojected: out");
+        assert_eq!(
+            ids,
+            [1, 4].into(),
+            "left of the panel's edge, past the right and unprojected: out"
+        );
         let view = reach_of(&[1]);
         assert_eq!(reach(&Commandee(false), &view), None);
         assert_eq!(reach(&Commandee(true), &view), Some(&view));
@@ -314,16 +498,49 @@ mod tests {
 
     #[test]
     fn a_click_adds_the_nearest_ctrl_five_shift_all_never_the_shaman() {
-        let map = map_with(&[(UnitKind::Brave, (30, 30)), (UnitKind::Brave, (11, 10)), (UnitKind::Warrior, (10, 10)), (UnitKind::Shaman, (10, 10))]);
-        assert_eq!(pick_followers(&map, Some(UnitKind::Brave), &[], Pick::One, (10, 10), None), [Id::from_raw(2)]);
-        assert_eq!(pick_followers(&map, Some(UnitKind::Brave), &[Id::from_raw(2)], Pick::One, (10, 10), None), [Id::from_raw(1)]);
-        assert_eq!(pick_followers(&map, None, &[], Pick::All, (10, 10), None), [3, 2, 1].map(Id::from_raw));
+        let map = map_with(&[
+            (UnitKind::Brave, (30, 30)),
+            (UnitKind::Brave, (11, 10)),
+            (UnitKind::Warrior, (10, 10)),
+            (UnitKind::Shaman, (10, 10)),
+        ]);
+        assert_eq!(
+            pick_followers(&map, Some(UnitKind::Brave), &[], Pick::One, (10, 10), None),
+            [Id::from_raw(2)]
+        );
+        assert_eq!(
+            pick_followers(
+                &map,
+                Some(UnitKind::Brave),
+                &[Id::from_raw(2)],
+                Pick::One,
+                (10, 10),
+                None
+            ),
+            [Id::from_raw(1)]
+        );
+        assert_eq!(
+            pick_followers(&map, None, &[], Pick::All, (10, 10), None),
+            [3, 2, 1].map(Id::from_raw)
+        );
         let shown = reach_of(&[2, 3]);
-        assert_eq!(pick_followers(&map, None, &[], Pick::All, (10, 10), Some(&shown)), [3, 2].map(Id::from_raw), "the brave out of view");
+        assert_eq!(
+            pick_followers(&map, None, &[], Pick::All, (10, 10), Some(&shown)),
+            [3, 2].map(Id::from_raw),
+            "the brave out of view"
+        );
     }
 
     #[test]
     fn counts_print_two_digits_or_three() {
-        assert_eq!((count_text(0), count_text(7), count_text(99), count_text(120)), ("00".into(), "07".into(), "99".into(), "120".into()));
+        assert_eq!(
+            (
+                count_text(0),
+                count_text(7),
+                count_text(99),
+                count_text(120)
+            ),
+            ("00".into(), "07".into(), "99".into(), "120".into())
+        );
     }
 }

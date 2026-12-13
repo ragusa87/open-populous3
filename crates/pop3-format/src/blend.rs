@@ -26,13 +26,20 @@ pub struct AlphaTable {
 
 impl AlphaTable {
     pub fn parse(data: &[u8]) -> Result<Self, LevelError> {
-        let table = data.get(..TABLE_SIZE).ok_or(LevelError::BadSize { expected: TABLE_SIZE, got: data.len() })?;
-        Ok(AlphaTable { table: table.to_vec() })
+        let table = data.get(..TABLE_SIZE).ok_or(LevelError::BadSize {
+            expected: TABLE_SIZE,
+            got: data.len(),
+        })?;
+        Ok(AlphaTable {
+            table: table.to_vec(),
+        })
     }
 
     pub fn load(data_dir: &Path, theme: u8) -> Result<Self, LevelError> {
         let name = format!("al0-{}.dat", theme_char(theme));
-        Self::parse(&std::fs::read(crate::find_file(data_dir, &name).unwrap_or_else(|| data_dir.join(name)))?)
+        Self::parse(&std::fs::read(
+            crate::find_file(data_dir, &name).unwrap_or_else(|| data_dir.join(name)),
+        )?)
     }
 
     /// Palette index of `pixel` drawn over the palette index `background`.
@@ -46,7 +53,10 @@ impl AlphaTable {
             let row = (tint * STRENGTHS + STRENGTHS - 1) as u8;
             let mut sum = [0u32; 3];
             for bg in 0..=255u8 {
-                let c = palette.get(self.blend(row, bg) as usize).copied().unwrap_or_default();
+                let c = palette
+                    .get(self.blend(row, bg) as usize)
+                    .copied()
+                    .unwrap_or_default();
                 (0..3).for_each(|k| sum[k] += c[k] as u32);
             }
             sum.map(|s| (s / 256) as u8)
@@ -77,7 +87,13 @@ mod tests {
         for pixel in 0..256 {
             for bg in 0..256 {
                 let full = pixel % 16 == 15;
-                table[pixel * 256 + bg] = if !full { bg as u8 } else if pixel / 16 == 1 { 1 } else { 0 };
+                table[pixel * 256 + bg] = if !full {
+                    bg as u8
+                } else if pixel / 16 == 1 {
+                    1
+                } else {
+                    0
+                };
             }
         }
         (AlphaTable::parse(&table).unwrap(), palette)

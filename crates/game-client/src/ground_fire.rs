@@ -5,8 +5,8 @@
 use crate::flame::{self, Flame, FlameFrames};
 use crate::grounded::Grounded;
 use crate::original_models::to_mesh;
-use crate::sim_time::{seed, SimNow, TICK_SECS};
-use crate::views::{sync_views, WorldView};
+use crate::sim_time::{SimNow, TICK_SECS, seed};
+use crate::views::{WorldView, sync_views};
 use crate::world::{CurrentMap, LevelList};
 use bevy::ecs::system::SystemParamItem;
 use bevy::light::NotShadowCaster;
@@ -53,28 +53,60 @@ impl WorldView for GroundFireView {
     );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects.entries().filter(|(_, e)| e.kind == EffectKind::GroundFire)
+        map.effects
+            .entries()
+            .filter(|(_, e)| e.kind == EffectKind::GroundFire)
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
         id.raw()
     }
 
-    fn spawn((id, e): &(Id<Effect>, Effect), view: &mut EntityCommands, (map, levels, boards, frames, images, mats, _): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        (id, e): &(Id<Effect>, Effect),
+        view: &mut EntityCommands,
+        (map, levels, boards, frames, images, mats, _): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let offset = (seed(id.raw()) * flame::FRAMES as f32) as usize % flame::FRAMES;
-        let frame = frames.get(levels, map.0.theme.unwrap_or(DEFAULT_THEME), images, mats).get(offset)?.clone();
+        let frame = frames
+            .get(levels, map.0.theme.unwrap_or(DEFAULT_THEME), images, mats)
+            .get(offset)?
+            .clone();
         let cell = WORLD_UNITS_PER_CELL as f32;
         let turn = Quat::from_rotation_y(seed(id.raw().wrapping_add(1)) * std::f32::consts::TAU);
-        view.insert((Grounded { at: Vec2::new(e.x as f32, e.z as f32) / cell, half: 0.0 }, Transform::from_rotation(turn), Visibility::Visible));
+        view.insert((
+            Grounded {
+                at: Vec2::new(e.x as f32, e.z as f32) / cell,
+                half: 0.0,
+            },
+            Transform::from_rotation(turn),
+            Visibility::Visible,
+        ));
         let mut flames = Entity::PLACEHOLDER;
         view.with_children(|v| {
-            flames = v.spawn((Flame { offset }, Mesh3d(boards.0.clone()), MeshMaterial3d(frame), NotShadowCaster, crate::hover::NoOutline, Transform::default())).id();
+            flames = v
+                .spawn((
+                    Flame { offset },
+                    Mesh3d(boards.0.clone()),
+                    MeshMaterial3d(frame),
+                    NotShadowCaster,
+                    crate::hover::NoOutline,
+                    Transform::default(),
+                ))
+                .id();
         });
         Some(GroundFireView { flames })
     }
 
-    fn update(&self, (_, e): &(Id<Effect>, Effect), now: SimNow, (map, .., flames): &mut SystemParamItem<Self::Params>) {
-        let since = now.secs_since(game_core::time::Tick::from_wire(map.0.now.to_wire().wrapping_sub(e.left.done().get())));
+    fn update(
+        &self,
+        (_, e): &(Id<Effect>, Effect),
+        now: SimNow,
+        (map, .., flames): &mut SystemParamItem<Self::Params>,
+    ) {
+        let since = now.secs_since(game_core::time::Tick::from_wire(
+            map.0.now.to_wire().wrapping_sub(e.left.done().get()),
+        ));
         let left = e.left.total().get() as f32 * TICK_SECS - since;
         if let Ok(mut t) = flames.get_mut(self.flames) {
             t.scale.y = height(left).max(0.01);
@@ -86,12 +118,17 @@ pub struct GroundFirePlugin;
 
 impl Plugin for GroundFirePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_boards).add_systems(Update, sync_views::<GroundFireView>.after(crate::units::run_ticks));
+        app.add_systems(Startup, load_boards).add_systems(
+            Update,
+            sync_views::<GroundFireView>.after(crate::units::run_ticks),
+        );
     }
 }
 
 fn load_boards(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
-    commands.insert_resource(FireBoards(meshes.add(to_mesh(flame::crossed_boards_at(&BASES, SIZE)))));
+    commands.insert_resource(FireBoards(
+        meshes.add(to_mesh(flame::crossed_boards_at(&BASES, SIZE))),
+    ));
 }
 
 #[cfg(test)]

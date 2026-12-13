@@ -8,9 +8,14 @@
 //! composes `in_block` into its own `pred` (never built into `nearest_n`/`nearest_n_fresh_first` themselves, since
 //! `convert::nearest_wildman` uses the plain `nearest_n` with its own, differently-sized range instead).
 
-use crate::unit::{cell_of, torus_delta, Unit, UnitId};
+use crate::unit::{Unit, UnitId, cell_of, torus_delta};
 
-pub fn nearest_n(units: &[Unit], at: (u16, u16), n: usize, pred: impl Fn(&Unit) -> bool) -> Vec<UnitId> {
+pub fn nearest_n(
+    units: &[Unit],
+    at: (u16, u16),
+    n: usize,
+    pred: impl Fn(&Unit) -> bool,
+) -> Vec<UnitId> {
     nearest_n_fresh_first(units, at, n, pred, |_| true)
 }
 
@@ -32,8 +37,18 @@ pub fn in_block(at: (u16, u16), pos: (u16, u16), size: i32) -> bool {
 /// invisible or hypnotised) sorts before one that already has it, regardless of distance: a recast reaches new
 /// targets first, and only re-touches (refreshing its timer to full) one that already has it once there is
 /// nobody fresh left within the nearest `n` (confirmed, docs/specs/spells.md "Magical Shield").
-pub fn nearest_n_fresh_first(units: &[Unit], at: (u16, u16), n: usize, pred: impl Fn(&Unit) -> bool, fresh: impl Fn(&Unit) -> bool) -> Vec<UnitId> {
-    let mut found: Vec<(bool, u32, UnitId)> = units.iter().filter(|u| pred(u)).map(|u| (!fresh(u), distance_sq(at, (u.x, u.z)), u.id)).collect();
+pub fn nearest_n_fresh_first(
+    units: &[Unit],
+    at: (u16, u16),
+    n: usize,
+    pred: impl Fn(&Unit) -> bool,
+    fresh: impl Fn(&Unit) -> bool,
+) -> Vec<UnitId> {
+    let mut found: Vec<(bool, u32, UnitId)> = units
+        .iter()
+        .filter(|u| pred(u))
+        .map(|u| (!fresh(u), distance_sq(at, (u.x, u.z)), u.id))
+        .collect();
     found.sort_by_key(|&(stale, d, id)| (stale, d, id));
     found.truncate(n);
     found.into_iter().map(|(_, _, id)| id).collect()
@@ -47,8 +62,8 @@ fn distance_sq(a: (u16, u16), b: (u16, u16)) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::id::Id;
+    use crate::tribes::TribeId;
     use crate::unit::UnitKind;
 
     fn person(id: u32, at: (u16, u16)) -> Unit {
@@ -57,26 +72,43 @@ mod tests {
 
     #[test]
     fn picks_the_n_nearest_in_order() {
-        let units = [person(1, (0, 1000)), person(2, (0, 10)), person(3, (0, 500))];
-        assert_eq!(nearest_n(&units, (0, 0), 2, |_| true), [Id::from_raw(2), Id::from_raw(3)]);
+        let units = [
+            person(1, (0, 1000)),
+            person(2, (0, 10)),
+            person(3, (0, 500)),
+        ];
+        assert_eq!(
+            nearest_n(&units, (0, 0), 2, |_| true),
+            [Id::from_raw(2), Id::from_raw(3)]
+        );
     }
 
     #[test]
     fn filters_by_the_predicate() {
         let units = [person(1, (0, 10)), person(2, (0, 20))];
-        assert_eq!(nearest_n(&units, (0, 0), 5, |u| u.id != Id::from_raw(1)), [Id::from_raw(2)]);
+        assert_eq!(
+            nearest_n(&units, (0, 0), 5, |u| u.id != Id::from_raw(1)),
+            [Id::from_raw(2)]
+        );
     }
 
     #[test]
     fn ties_break_on_the_lowest_id() {
         let units = [person(5, (0, 10)), person(2, (0, 10))];
-        assert_eq!(nearest_n(&units, (0, 0), 5, |_| true), [Id::from_raw(2), Id::from_raw(5)]);
+        assert_eq!(
+            nearest_n(&units, (0, 0), 5, |_| true),
+            [Id::from_raw(2), Id::from_raw(5)]
+        );
     }
 
     #[test]
     fn wraps_across_the_torus_edge() {
         let units = [person(1, (65530, 0))];
-        assert_eq!(nearest_n(&units, (10, 0), 1, |_| true), [Id::from_raw(1)], "close the other way round");
+        assert_eq!(
+            nearest_n(&units, (10, 0), 1, |_| true),
+            [Id::from_raw(1)],
+            "close the other way round"
+        );
     }
 
     #[test]
@@ -84,16 +116,25 @@ mod tests {
         let units = [person(1, (0, 10)), person(2, (0, 20)), person(3, (0, 30))];
         let fresh_except_1 = |u: &Unit| u.id != Id::from_raw(1);
         // #1 is closest but already has it; #2 and #3 are fresh and farther: still picked first.
-        assert_eq!(nearest_n_fresh_first(&units, (0, 0), 2, |_| true, fresh_except_1), [Id::from_raw(2), Id::from_raw(3)]);
+        assert_eq!(
+            nearest_n_fresh_first(&units, (0, 0), 2, |_| true, fresh_except_1),
+            [Id::from_raw(2), Id::from_raw(3)]
+        );
         // Not enough fresh ones to fill 2 slots: the closest already-touched one fills the rest.
         let fresh_only_3 = |u: &Unit| u.id == Id::from_raw(3);
-        assert_eq!(nearest_n_fresh_first(&units, (0, 0), 2, |_| true, fresh_only_3), [Id::from_raw(3), Id::from_raw(1)]);
+        assert_eq!(
+            nearest_n_fresh_first(&units, (0, 0), 2, |_| true, fresh_only_3),
+            [Id::from_raw(3), Id::from_raw(1)]
+        );
     }
 
     #[test]
     fn in_block_covers_only_its_own_cell_and_the_ring_around_it() {
         assert!(in_block((0, 0), (0, 0), 128), "its own cell");
-        assert!(in_block((0, 0), (600, 600), 128), "one cell over in both axes");
+        assert!(
+            in_block((0, 0), (600, 600), 128),
+            "one cell over in both axes"
+        );
         assert!(!in_block((0, 0), (1200, 0), 128), "two cells over: outside");
     }
 

@@ -3,9 +3,9 @@
 //! turning nor moving. Only with the original files: our own maps have no plants.
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
-use crate::grounded::{render_pos, Grounded};
-use crate::units::art::{picture_frame, Frame};
-use crate::units::{toward_eye, upload_frame, FrameAsset};
+use crate::grounded::{Grounded, render_pos};
+use crate::units::art::{Frame, picture_frame};
+use crate::units::{FrameAsset, toward_eye, upload_frame};
 use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
 use game_core::plant::PlantKind;
@@ -50,20 +50,39 @@ fn sprite_index(kind: PlantKind) -> usize {
 fn original_frame(data_dir: &Path, sprite: usize) -> Result<Frame, String> {
     let err = |e: pop3_format::LevelError| e.to_string();
     let bank = SpriteBank::load(data_dir, EFFECT_SPRITE_FILE).map_err(err)?;
-    let s = bank.sprites.get(sprite).ok_or(format!("no sprite {sprite} in {EFFECT_SPRITE_FILE}"))?;
+    let s = bank
+        .sprites
+        .get(sprite)
+        .ok_or(format!("no sprite {sprite} in {EFFECT_SPRITE_FILE}"))?;
     let palette = Theme::load(data_dir, 0).map_err(err)?.palette;
     let origin = (s.width / 2, s.height.saturating_sub(1));
-    Ok(picture_frame(&Picture { sprite: s.clone(), origin }, &palette))
+    Ok(picture_frame(
+        &Picture {
+            sprite: s.clone(),
+            origin,
+        },
+        &palette,
+    ))
 }
 
-fn load_sprites(levels: Res<LevelList>, mut commands: Commands, mut images: ResMut<Assets<Image>>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>) {
+fn load_sprites(
+    levels: Res<LevelList>,
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
     if !levels.original {
         return;
     }
-    let frames: Result<Vec<Frame>, String> = PLANT_SPRITES.iter().map(|&s| original_frame(&levels.data_dir, s)).collect();
+    let frames: Result<Vec<Frame>, String> = PLANT_SPRITES
+        .iter()
+        .map(|&s| original_frame(&levels.data_dir, s))
+        .collect();
     match frames {
         Ok(f) => {
-            let [a, b] = [&f[0], &f[1]].map(|f| upload_frame(f, &mut images, &mut meshes, &mut mats));
+            let [a, b] =
+                [&f[0], &f[1]].map(|f| upload_frame(f, &mut images, &mut meshes, &mut mats));
             commands.insert_resource(PlantSprites([a, b]));
         }
         Err(e) => warn!("plant sprites: {e}"),
@@ -71,7 +90,13 @@ fn load_sprites(levels: Res<LevelList>, mut commands: Commands, mut images: ResM
 }
 
 /// One view per plant, redone when a map loads or a plant burns away (`GameMap::burn_cell_at`).
-fn respawn_views(mut commands: Commands, map: Res<CurrentMap>, sprites: Option<Res<PlantSprites>>, existing: Query<Entity, With<PlantView>>, mut shown: Local<usize>) {
+fn respawn_views(
+    mut commands: Commands,
+    map: Res<CurrentMap>,
+    sprites: Option<Res<PlantSprites>>,
+    existing: Query<Entity, With<PlantView>>,
+    mut shown: Local<usize>,
+) {
     let Some(sprites) = sprites else { return };
     if !map.is_changed() && !sprites.is_added() && *shown == map.0.plants.len() {
         return;
@@ -85,8 +110,19 @@ fn respawn_views(mut commands: Commands, map: Res<CurrentMap>, sprites: Option<R
         let sprite = &sprites.0[sprite_index(p.kind)];
         let at = Vec2::new(p.x as f32, p.z as f32) / cell;
         commands
-            .spawn((PlantView, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery), Grounded { at, half: HALF }, Transform::default(), Visibility::Hidden))
-            .with_child((PlantBody, Mesh3d(sprite.mesh.clone()), MeshMaterial3d(sprite.material.clone()), Transform::default()));
+            .spawn((
+                PlantView,
+                crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery),
+                Grounded { at, half: HALF },
+                Transform::default(),
+                Visibility::Hidden,
+            ))
+            .with_child((
+                PlantBody,
+                Mesh3d(sprite.mesh.clone()),
+                MeshMaterial3d(sprite.material.clone()),
+                Transform::default(),
+            ));
     }
 }
 
@@ -109,7 +145,9 @@ fn pull_to_eye(
 ) {
     let Ok(eye) = eye.single() else { return };
     for (ground, view, children) in &views {
-        let Some(feet) = render_pos(&map.0.terrain, ground, rig.focus, &params.0) else { continue };
+        let Some(feet) = render_pos(&map.0.terrain, ground, rig.focus, &params.0) else {
+            continue;
+        };
         let (offset, scale) = toward_eye(feet, eye.translation, PULL_TO_EYE);
         for &child in children {
             if let Ok(mut t) = bodies.get_mut(child) {
@@ -126,6 +164,9 @@ mod tests {
 
     #[test]
     fn each_plant_has_its_own_sprite() {
-        assert_ne!(sprite_index(PlantKind::Reeds), sprite_index(PlantKind::Bulrushes));
+        assert_ne!(
+            sprite_index(PlantKind::Reeds),
+            sprite_index(PlantKind::Bulrushes)
+        );
     }
 }

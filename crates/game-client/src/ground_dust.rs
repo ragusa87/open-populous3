@@ -7,10 +7,10 @@
 //! turns); without them, our own soft brown cloud growing and fading (`[ours]`).
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
-use crate::grounded::{render_pos, Grounded};
+use crate::grounded::{Grounded, render_pos};
 use crate::sim_time::{SimNow, TICK_SECS};
-use crate::units::art::{alpha_picture_frame, Frame};
-use crate::units::{toward_eye, upload_frames, FrameAsset, PULL_TO_EYE};
+use crate::units::art::{Frame, alpha_picture_frame};
+use crate::units::{FrameAsset, PULL_TO_EYE, toward_eye, upload_frames};
 use crate::world::{CurrentMap, LevelList};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
@@ -43,7 +43,10 @@ pub struct Burst {
 
 impl Burst {
     fn square(&self) -> (i32, i32) {
-        (self.x.rem_euclid(MAP_UNITS) / SQUARE, self.z.rem_euclid(MAP_UNITS) / SQUARE)
+        (
+            self.x.rem_euclid(MAP_UNITS) / SQUARE,
+            self.z.rem_euclid(MAP_UNITS) / SQUARE,
+        )
     }
 }
 
@@ -51,7 +54,11 @@ impl Burst {
 /// `depths[m]` world units at motion tick `m` (its `points` are world units from its origin, y up): each tick, of
 /// every second point (odd or even in turn), those within `UNDER` under the ground line, up to `PER_TICK`, none in a
 /// square where a burst still stands (rev/worship.md "Dust while rising and sinking").
-pub fn schedule(origin: (i32, i32), points: &[[i32; 3]], depths: impl IntoIterator<Item = i32>) -> Vec<Burst> {
+pub fn schedule(
+    origin: (i32, i32),
+    points: &[[i32; 3]],
+    depths: impl IntoIterator<Item = i32>,
+) -> Vec<Burst> {
     let mut bursts: Vec<Burst> = Vec::new();
     for (m, depth) in depths.into_iter().enumerate() {
         let m = m as u32;
@@ -63,8 +70,17 @@ pub fn schedule(origin: (i32, i32), points: &[[i32; 3]], depths: impl IntoIterat
             if !(depth - UNDER < p[1] && p[1] <= depth) {
                 continue;
             }
-            let b = Burst { tick: m, x: (origin.0 + p[0]).rem_euclid(MAP_UNITS), z: (origin.1 + p[2]).rem_euclid(MAP_UNITS) };
-            if bursts.iter().rev().take_while(|o| m - o.tick < LIFE.get()).any(|o| o.square() == b.square()) {
+            let b = Burst {
+                tick: m,
+                x: (origin.0 + p[0]).rem_euclid(MAP_UNITS),
+                z: (origin.1 + p[2]).rem_euclid(MAP_UNITS),
+            };
+            if bursts
+                .iter()
+                .rev()
+                .take_while(|o| m - o.tick < LIFE.get())
+                .any(|o| o.square() == b.square())
+            {
                 continue;
             }
             bursts.push(b);
@@ -81,7 +97,13 @@ pub struct DustBursts(pub Vec<(Tick, i32, i32)>);
 impl DustBursts {
     /// Adds `bursts`, their motion started at `start`.
     pub fn add(&mut self, start: Tick, bursts: &[Burst]) {
-        self.0.extend(bursts.iter().map(|b| (Tick::from_wire(start.to_wire().wrapping_add(b.tick)), b.x, b.z)));
+        self.0.extend(bursts.iter().map(|b| {
+            (
+                Tick::from_wire(start.to_wire().wrapping_add(b.tick)),
+                b.x,
+                b.z,
+            )
+        }));
     }
 }
 
@@ -123,46 +145,92 @@ pub struct GroundDustPlugin;
 
 impl Plugin for GroundDustPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Pool>().add_systems(Startup, load_assets).add_systems(PostUpdate, draw_dust.before(TransformSystems::Propagate));
+        app.init_resource::<Pool>()
+            .add_systems(Startup, load_assets)
+            .add_systems(PostUpdate, draw_dust.before(TransformSystems::Propagate));
     }
 }
 
 fn original_frames(data_dir: &Path) -> Result<Vec<Frame>, String> {
     let err = |e: pop3_format::LevelError| e.to_string();
     let bank = SpriteBank::load(data_dir, EFFECT_SPRITE_FILE).map_err(err)?;
-    let rgba = AlphaTable::load(data_dir, 0).map_err(err)?.rgba(&Theme::load(data_dir, 0).map_err(err)?.palette);
+    let rgba = AlphaTable::load(data_dir, 0)
+        .map_err(err)?
+        .rgba(&Theme::load(data_dir, 0).map_err(err)?.palette);
     GROUND_DUST_SPRITES
         .map(|i| {
-            let sprite = bank.sprites.get(i).ok_or(format!("no sprite {i} in {EFFECT_SPRITE_FILE}"))?;
-            Ok(alpha_picture_frame(&Picture { sprite: sprite.clone(), origin: (sprite.width / 2, sprite.height / 2) }, &rgba))
+            let sprite = bank
+                .sprites
+                .get(i)
+                .ok_or(format!("no sprite {i} in {EFFECT_SPRITE_FILE}"))?;
+            Ok(alpha_picture_frame(
+                &Picture {
+                    sprite: sprite.clone(),
+                    origin: (sprite.width / 2, sprite.height / 2),
+                },
+                &rgba,
+            ))
         })
         .collect()
 }
 
-fn load_assets(levels: Res<LevelList>, mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut mats: ResMut<Assets<StandardMaterial>>) {
-    let frames = levels.original.then(|| original_frames(&levels.data_dir).map_err(|e| warn!("original ground dust: {e}")).ok()).flatten().unwrap_or_default();
+fn load_assets(
+    levels: Res<LevelList>,
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let frames = levels
+        .original
+        .then(|| {
+            original_frames(&levels.data_dir)
+                .map_err(|e| warn!("original ground dust: {e}"))
+                .ok()
+        })
+        .flatten()
+        .unwrap_or_default();
     let original = upload_frames(&frames, &mut images, &mut meshes, &mut mats);
     let texture = Image::new(
-        bevy::render::render_resource::Extent3d { width: TEXTURE as u32, height: TEXTURE as u32, depth_or_array_layers: 1 },
+        bevy::render::render_resource::Extent3d {
+            width: TEXTURE as u32,
+            height: TEXTURE as u32,
+            depth_or_array_layers: 1,
+        },
         bevy::render::render_resource::TextureDimension::D2,
         crate::units::dust::dust_texture(TEXTURE),
         bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
         bevy::asset::RenderAssetUsages::default(),
     );
-    commands.insert_resource(DustAssets { original, quad: meshes.add(Rectangle::new(1.0, 1.0)), texture: images.add(texture) });
+    commands.insert_resource(DustAssets {
+        original,
+        quad: meshes.add(Rectangle::new(1.0, 1.0)),
+        texture: images.add(texture),
+    });
 }
 
 /// The live bursts of every source and of the reincarnation pillars rising (one each, the tick it was built [exe]).
-fn live_bursts<'a>(sources: impl Iterator<Item = &'a DustBursts>, map: &game_core::map::GameMap, now: SimNow) -> Vec<(Vec2, f32)> {
+fn live_bursts<'a>(
+    sources: impl Iterator<Item = &'a DustBursts>,
+    map: &game_core::map::GameMap,
+    now: SimNow,
+) -> Vec<(Vec2, f32)> {
     let cell = WORLD_UNITS_PER_CELL as f32;
-    let pillars = map.sites.iter().filter(|s| s.enabled && s.animated).flat_map(|s| {
-        (0..game_core::site::SLOTS.len() as u8).filter_map(move |slot| s.pillar_built(slot).map(|t| (t, s.slot_target(slot))))
-    });
+    let pillars = map
+        .sites
+        .iter()
+        .filter(|s| s.enabled && s.animated)
+        .flat_map(|s| {
+            (0..game_core::site::SLOTS.len() as u8)
+                .filter_map(move |slot| s.pillar_built(slot).map(|t| (t, s.slot_target(slot))))
+        });
     let pillars = pillars.map(|(t, (x, z))| (t, x as i32, z as i32));
     sources
         .flat_map(|s| s.0.iter().copied())
         .chain(pillars)
-        .filter_map(|(born, x, z)| age(born, now).map(|a| (Vec2::new(x as f32, z as f32) / cell, a)))
+        .filter_map(|(born, x, z)| {
+            age(born, now).map(|a| (Vec2::new(x as f32, z as f32) / cell, a))
+        })
         .collect()
 }
 
@@ -177,20 +245,52 @@ fn draw_dust(
     sources: Query<&DustBursts>,
     eye: Query<&Transform, (With<GameCamera>, Without<DustSprite>)>,
     mut pool: ResMut<Pool>,
-    mut sprites: Query<(&DustSprite, &mut Transform, &mut Visibility, &mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>)>,
+    mut sprites: Query<(
+        &DustSprite,
+        &mut Transform,
+        &mut Visibility,
+        &mut Mesh3d,
+        &mut MeshMaterial3d<StandardMaterial>,
+    )>,
     mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
     let live = live_bursts(sources.iter(), &map.0, *now);
     while pool.0.len() < live.len() {
-        let material = mats.add(StandardMaterial { base_color_texture: Some(assets.texture.clone()), alpha_mode: AlphaMode::Blend, unlit: true, cull_mode: None, ..default() });
-        let e = commands.spawn((DustSprite(material.clone()), Mesh3d(assets.quad.clone()), MeshMaterial3d(material), NotShadowCaster, crate::hover::NoOutline, Transform::default(), Visibility::Hidden));
+        let material = mats.add(StandardMaterial {
+            base_color_texture: Some(assets.texture.clone()),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        });
+        let e = commands.spawn((
+            DustSprite(material.clone()),
+            Mesh3d(assets.quad.clone()),
+            MeshMaterial3d(material),
+            NotShadowCaster,
+            crate::hover::NoOutline,
+            Transform::default(),
+            Visibility::Hidden,
+        ));
         pool.0.push(e.id());
     }
     let facing = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
     let eye = eye.single().ok().map(|e| e.translation);
     for (k, &e) in pool.0.iter().enumerate() {
-        let Ok((sprite, mut t, mut vis, mut mesh, mut material)) = sprites.get_mut(e) else { continue };
-        let feet = live.get(k).and_then(|&(at, age)| Some((render_pos(&map.0.terrain, &Grounded { at, half: 0.0 }, rig.focus, &params.0)?, age)));
+        let Ok((sprite, mut t, mut vis, mut mesh, mut material)) = sprites.get_mut(e) else {
+            continue;
+        };
+        let feet = live.get(k).and_then(|&(at, age)| {
+            Some((
+                render_pos(
+                    &map.0.terrain,
+                    &Grounded { at, half: 0.0 },
+                    rig.focus,
+                    &params.0,
+                )?,
+                age,
+            ))
+        });
         let Some((feet, age)) = feet else {
             vis.set_if_neq(Visibility::Hidden);
             continue;
@@ -223,8 +323,19 @@ mod tests {
     fn only_points_just_under_the_ground_line_raise_dust() {
         let points = [[0, 100, 0], [0, 100, 0], [1000, 500, 0], [1000, 500, 0]];
         let b = schedule((0, 0), &points, [200]);
-        assert_eq!(b, vec![Burst { tick: 0, x: 0, z: 0 }], "100 is 100 under a 200-deep ground line; 500 is still above it");
-        assert!(schedule((0, 0), &points, [450]).is_empty(), "100 is 350 under: too deep; 500 still above");
+        assert_eq!(
+            b,
+            vec![Burst {
+                tick: 0,
+                x: 0,
+                z: 0
+            }],
+            "100 is 100 under a 200-deep ground line; 500 is still above it"
+        );
+        assert!(
+            schedule((0, 0), &points, [450]).is_empty(),
+            "100 is 350 under: too deep; 500 still above"
+        );
         assert_eq!(schedule((0, 0), &points, [500])[0].x, 1000);
     }
 
@@ -233,19 +344,44 @@ mod tests {
         let points: Vec<[i32; 3]> = (0..10).map(|k| [k * 300, 0, 0]).collect();
         let b = schedule((0, 0), &points, [0; 25]);
         assert_eq!(b.iter().filter(|b| b.tick == 0).count(), 2);
-        let mut squares: Vec<_> = b.iter().filter(|b| b.tick < LIFE.get()).map(|b| b.square()).collect();
+        let mut squares: Vec<_> = b
+            .iter()
+            .filter(|b| b.tick < LIFE.get())
+            .map(|b| b.square())
+            .collect();
         let n = squares.len();
         squares.dedup();
-        assert_eq!(squares.len(), n, "no square twice while a burst stands there");
+        assert_eq!(
+            squares.len(),
+            n,
+            "no square twice while a burst stands there"
+        );
         assert_eq!(n, 10, "every point's square once");
-        assert!(b.iter().any(|b| b.tick == LIFE.get()), "a square frees once its burst is over");
+        assert!(
+            b.iter().any(|b| b.tick == LIFE.get()),
+            "a square frees once its burst is over"
+        );
     }
 
     #[test]
     fn every_second_point_in_turn() {
         let points = [[0, 0, 0], [512, 0, 0]];
         let b = schedule((0, 0), &points, [0, 0]);
-        assert_eq!(b, vec![Burst { tick: 0, x: 0, z: 0 }, Burst { tick: 1, x: 512, z: 0 }]);
+        assert_eq!(
+            b,
+            vec![
+                Burst {
+                    tick: 0,
+                    x: 0,
+                    z: 0
+                },
+                Burst {
+                    tick: 1,
+                    x: 512,
+                    z: 0
+                }
+            ]
+        );
     }
 
     #[test]
@@ -257,9 +393,19 @@ mod tests {
     #[test]
     fn a_burst_plays_its_frames_over_its_life() {
         let mut d = DustBursts::default();
-        d.add(Tick::from_wire(100), &[Burst { tick: 5, x: 1, z: 2 }]);
+        d.add(
+            Tick::from_wire(100),
+            &[Burst {
+                tick: 5,
+                x: 1,
+                z: 2,
+            }],
+        );
         assert_eq!(d.0, vec![(Tick::from_wire(105), 1, 2)]);
-        let at = |tick: u32, frac: f32| SimNow { tick: Tick::from_wire(tick), frac };
+        let at = |tick: u32, frac: f32| SimNow {
+            tick: Tick::from_wire(tick),
+            frac,
+        };
         assert_eq!(age(Tick::from_wire(105), at(104, 0.5)), None, "not yet");
         assert_eq!(age(Tick::from_wire(105), at(115, 0.0)), Some(0.5));
         assert_eq!(age(Tick::from_wire(105), at(125, 0.0)), None, "over");

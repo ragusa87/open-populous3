@@ -17,7 +17,12 @@ impl AtlasRect {
     /// This rect's `[u_min, v_min, u_max, v_max]` within an atlas of `atlas_width` x `atlas_height`.
     pub fn uv(&self, atlas_width: usize, atlas_height: usize) -> [f32; 4] {
         let (w, h) = (atlas_width as f32, atlas_height as f32);
-        [self.x as f32 / w, self.y as f32 / h, (self.x + self.width) as f32 / w, (self.y + self.height) as f32 / h]
+        [
+            self.x as f32 / w,
+            self.y as f32 / h,
+            (self.x + self.width) as f32 / w,
+            (self.y + self.height) as f32 / h,
+        ]
     }
 }
 
@@ -51,7 +56,12 @@ pub fn pack(sizes: &[(usize, usize)], pad: usize) -> (usize, usize, Vec<AtlasRec
             y += row_height;
             row_height = 0;
         }
-        rects.push(AtlasRect { x: x + pad, y: y + pad, width: w, height: h });
+        rects.push(AtlasRect {
+            x: x + pad,
+            y: y + pad,
+            width: w,
+            height: h,
+        });
         x += sw;
         width = width.max(x);
         row_height = row_height.max(sh);
@@ -60,7 +70,13 @@ pub fn pack(sizes: &[(usize, usize)], pad: usize) -> (usize, usize, Vec<AtlasRec
 }
 
 /// Copies `src` (`rect.width` x `rect.height` pixels of `channels` values each) into `dst`, `atlas_width` pixels wide.
-pub fn blit<T: Copy>(dst: &mut [T], atlas_width: usize, channels: usize, src: &[T], rect: &AtlasRect) {
+pub fn blit<T: Copy>(
+    dst: &mut [T],
+    atlas_width: usize,
+    channels: usize,
+    src: &[T],
+    rect: &AtlasRect,
+) {
     let row = rect.width * channels;
     for y in 0..rect.height {
         let at = ((rect.y + y) * atlas_width + rect.x) * channels;
@@ -76,7 +92,12 @@ pub fn build_atlas(frames: &[Frame], pad: usize) -> Atlas {
     for (f, r) in frames.iter().zip(&rects) {
         blit(&mut rgba, width, 4, &f.rgba, r);
     }
-    Atlas { width, height, rgba, rects }
+    Atlas {
+        width,
+        height,
+        rgba,
+        rects,
+    }
 }
 
 #[cfg(test)]
@@ -84,26 +105,49 @@ mod tests {
     use super::*;
 
     fn solid(width: usize, height: usize, colour: [u8; 4]) -> Frame {
-        Frame { width, height, origin: (width / 2, height), rgba: colour.repeat(width * height), scale: 1 }
+        Frame {
+            width,
+            height,
+            origin: (width / 2, height),
+            rgba: colour.repeat(width * height),
+            scale: 1,
+        }
     }
 
     #[test]
     fn every_input_frame_gets_a_rect_and_none_overlap() {
-        let frames = vec![solid(4, 6, [255, 0, 0, 255]), solid(8, 3, [0, 255, 0, 255]), solid(2, 2, [0, 0, 255, 255]), solid(5, 9, [1, 2, 3, 255])];
+        let frames = vec![
+            solid(4, 6, [255, 0, 0, 255]),
+            solid(8, 3, [0, 255, 0, 255]),
+            solid(2, 2, [0, 0, 255, 255]),
+            solid(5, 9, [1, 2, 3, 255]),
+        ];
         let atlas = build_atlas(&frames, 0);
         assert_eq!(atlas.rects.len(), frames.len());
         for (i, a) in atlas.rects.iter().enumerate() {
             for (j, b) in atlas.rects.iter().enumerate().skip(i + 1) {
-                let disjoint = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+                let disjoint = a.x + a.width <= b.x
+                    || b.x + b.width <= a.x
+                    || a.y + a.height <= b.y
+                    || b.y + b.height <= a.y;
                 assert!(disjoint, "rects {i} and {j} overlap: {a:?} vs {b:?}");
             }
-            assert!(a.x + a.width <= atlas.width && a.y + a.height <= atlas.height, "rect {i} {a:?} falls outside the {}x{} atlas", atlas.width, atlas.height);
+            assert!(
+                a.x + a.width <= atlas.width && a.y + a.height <= atlas.height,
+                "rect {i} {a:?} falls outside the {}x{} atlas",
+                atlas.width,
+                atlas.height
+            );
         }
     }
 
     #[test]
     fn packed_pixels_match_the_source_frame() {
-        let frames = vec![solid(3, 2, [10, 20, 30, 255]), solid(5, 4, [40, 50, 60, 255]), solid(6, 1, [70, 80, 90, 200])];
+        let frames = vec![
+            solid(3, 2, [10, 20, 30, 255]),
+            solid(5, 4, [40, 50, 60, 255]),
+            solid(6, 1, [70, 80, 90, 200]),
+        ];
         let atlas = build_atlas(&frames, 0);
         for (f, r) in frames.iter().zip(&atlas.rects) {
             for row in 0..f.height {
@@ -118,14 +162,25 @@ mod tests {
 
     #[test]
     fn a_padded_frame_keeps_an_empty_border_all_round() {
-        let frames = vec![solid(3, 2, [9, 9, 9, 255]), solid(2, 4, [8, 8, 8, 255]), solid(5, 1, [7, 7, 7, 255])];
+        let frames = vec![
+            solid(3, 2, [9, 9, 9, 255]),
+            solid(2, 4, [8, 8, 8, 255]),
+            solid(5, 1, [7, 7, 7, 255]),
+        ];
         let atlas = build_atlas(&frames, 2);
         let opaque = |x: usize, y: usize| atlas.rgba[(y * atlas.width + x) * 4 + 3] != 0;
         for r in &atlas.rects {
-            assert!(r.x >= 2 && r.y >= 2 && r.x + r.width + 2 <= atlas.width && r.y + r.height + 2 <= atlas.height, "{r:?}");
+            assert!(
+                r.x >= 2
+                    && r.y >= 2
+                    && r.x + r.width + 2 <= atlas.width
+                    && r.y + r.height + 2 <= atlas.height,
+                "{r:?}"
+            );
             for y in r.y - 2..r.y + r.height + 2 {
                 for x in r.x - 2..r.x + r.width + 2 {
-                    let inside = (r.x..r.x + r.width).contains(&x) && (r.y..r.y + r.height).contains(&y);
+                    let inside =
+                        (r.x..r.x + r.width).contains(&x) && (r.y..r.y + r.height).contains(&y);
                     assert_eq!(opaque(x, y), inside, "({x}, {y}) around {r:?}");
                 }
             }
@@ -134,7 +189,12 @@ mod tests {
 
     #[test]
     fn uv_rect_is_normalized_to_the_atlas_size() {
-        let r = AtlasRect { x: 10, y: 5, width: 20, height: 10 };
+        let r = AtlasRect {
+            x: 10,
+            y: 5,
+            width: 20,
+            height: 10,
+        };
         assert_eq!(r.uv(100, 50), [0.1, 0.1, 0.3, 0.3]);
     }
 

@@ -1,8 +1,8 @@
 //! Left panel frame: shaman preview box (filled by `shaman.rs`), the population strip (`population.rs`), the mana
 //! strip (`mana.rs`), the disguise squares (`disguise.rs`), tab buttons, one content node per tab.
 
-use bevy::prelude::*;
 use crate::ui_button::Interaction;
+use bevy::prelude::*;
 
 /// Our panel's width (`--no-original`), logical pixels.
 pub const PANEL_WIDTH: f32 = 204.0;
@@ -79,15 +79,26 @@ impl Plugin for PanelPlugin {
             .init_resource::<PanelWidth>()
             .add_systems(PreStartup, spawn_panel.after(crate::tooltip::load_sprites))
             .add_systems(PreUpdate, (track_width, place_right_of_panel).chain())
-            .add_systems(Update, (spells_for_the_shaman, tab_clicks, tab_visuals).chain());
+            .add_systems(
+                Update,
+                (spells_for_the_shaman, tab_clicks, tab_visuals).chain(),
+            );
     }
 }
 
 /// The original's panel when its sprites are there (`original_panel`), else ours.
 /// Our panel's minimap window, layout units: the original's 100 x 96.
-const MINIMAP: (f32, f32) = (super::minimap::WINDOW.0 as f32, super::minimap::WINDOW.1 as f32);
+const MINIMAP: (f32, f32) = (
+    super::minimap::WINDOW.0 as f32,
+    super::minimap::WINDOW.1 as f32,
+);
 
-fn spawn_panel(mut commands: Commands, mut icons: ResMut<crate::tooltip::IconImages>, mut images: ResMut<Assets<Image>>, mut look: ResMut<PanelLook>) {
+fn spawn_panel(
+    mut commands: Commands,
+    mut icons: ResMut<crate::tooltip::IconImages>,
+    mut images: ResMut<Assets<Image>>,
+    mut look: ResMut<PanelLook>,
+) {
     if icons.original() {
         *look = PanelLook::Original;
         super::original_panel::spawn(&mut commands, &mut icons, &mut images);
@@ -113,43 +124,109 @@ fn spawn_panel(mut commands: Commands, mut icons: ResMut<crate::tooltip::IconIma
         .with_children(|panel| {
             // [ours] The minimap's round window (`minimap`, the same widget the original panel puts in its rock ring)
             // beside the shaman's preview, both `MINIMAP` tall.
-            panel.spawn(Node { column_gap: px(6), height: px(MINIMAP.1), ..default() }).with_children(|row| {
-                row.spawn(Node { width: px(MINIMAP.0), height: px(MINIMAP.1), flex_shrink: 0.0, ..default() }).with_children(|window| {
-                    window.spawn(super::minimap::spawn(&mut images));
-                    window.spawn((super::minimap::MinimapWindow, super::minimap::full(), Interaction::default(), bevy::ui::RelativeCursorPosition::default()));
-                });
-                row.spawn((
-                    ShamanPreview,
-                    crate::ui_button::button(),
-                    Node { flex_grow: 1.0, border: UiRect::all(px(2)), overflow: Overflow::clip(), ..default() },
-                    BackgroundColor(Color::srgb(0.08, 0.16, 0.30)),
-                    BorderColor::all(DARK_BROWN),
-                ));
-            });
-            panel.spawn((PopulationStrip, Node { column_gap: px(6), align_items: AlignItems::Center, height: px(18), ..default() }));
-            panel.spawn((ManaStrip, Node { column_gap: px(6), align_items: AlignItems::Center, height: px(18), ..default() }));
-            panel.spawn((DisguiseStrip, Node { column_gap: px(6), align_items: AlignItems::Center, height: px(18), display: Display::None, ..default() }));
-            panel.spawn(Node { column_gap: px(4), ..default() }).with_children(|row| {
-                for (i, label) in TABS.iter().enumerate() {
+            panel
+                .spawn(Node {
+                    column_gap: px(6),
+                    height: px(MINIMAP.1),
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn(Node {
+                        width: px(MINIMAP.0),
+                        height: px(MINIMAP.1),
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
+                    .with_children(|window| {
+                        window.spawn(super::minimap::spawn(&mut images));
+                        window.spawn((
+                            super::minimap::MinimapWindow,
+                            super::minimap::full(),
+                            Interaction::default(),
+                            bevy::ui::RelativeCursorPosition::default(),
+                        ));
+                    });
                     row.spawn((
-                        TabButton(i),
+                        ShamanPreview,
                         crate::ui_button::button(),
                         Node {
                             flex_grow: 1.0,
-                            height: px(28),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
                             border: UiRect::all(px(2)),
+                            overflow: Overflow::clip(),
                             ..default()
                         },
-                        BackgroundColor(PARCHMENT),
+                        BackgroundColor(Color::srgb(0.08, 0.16, 0.30)),
                         BorderColor::all(DARK_BROWN),
-                    ))
-                    .with_child((Text::new(*label), TextFont { font_size: FontSize::Px(13.0), ..default() }, TextColor(INK)));
-                }
-            });
+                    ));
+                });
+            panel.spawn((
+                PopulationStrip,
+                Node {
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    height: px(18),
+                    ..default()
+                },
+            ));
+            panel.spawn((
+                ManaStrip,
+                Node {
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    height: px(18),
+                    ..default()
+                },
+            ));
+            panel.spawn((
+                DisguiseStrip,
+                Node {
+                    column_gap: px(6),
+                    align_items: AlignItems::Center,
+                    height: px(18),
+                    display: Display::None,
+                    ..default()
+                },
+            ));
+            panel
+                .spawn(Node {
+                    column_gap: px(4),
+                    ..default()
+                })
+                .with_children(|row| {
+                    for (i, label) in TABS.iter().enumerate() {
+                        row.spawn((
+                            TabButton(i),
+                            crate::ui_button::button(),
+                            Node {
+                                flex_grow: 1.0,
+                                height: px(28),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                border: UiRect::all(px(2)),
+                                ..default()
+                            },
+                            BackgroundColor(PARCHMENT),
+                            BorderColor::all(DARK_BROWN),
+                        ))
+                        .with_child((
+                            Text::new(*label),
+                            TextFont {
+                                font_size: FontSize::Px(13.0),
+                                ..default()
+                            },
+                            TextColor(INK),
+                        ));
+                    }
+                });
             for i in 0..TABS.len() {
-                panel.spawn((TabContent(i), Node { flex_direction: FlexDirection::Column, row_gap: px(6), ..default() }));
+                panel.spawn((
+                    TabContent(i),
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(6),
+                        ..default()
+                    },
+                ));
             }
         });
 }
@@ -174,12 +251,21 @@ pub const SPELLS_TAB: usize = 0;
 
 /// The tab to open when the selection goes from `before` to `now`: the Spells tab when it changed and the player's
 /// `shaman` is in it; None otherwise (the tab stays as the player left it).
-pub fn tab_for_selection(before: &[game_core::unit::UnitId], now: &[game_core::unit::UnitId], shaman: Option<game_core::unit::UnitId>) -> Option<usize> {
+pub fn tab_for_selection(
+    before: &[game_core::unit::UnitId],
+    now: &[game_core::unit::UnitId],
+    shaman: Option<game_core::unit::UnitId>,
+) -> Option<usize> {
     (before != now && shaman.is_some_and(|s| now.contains(&s))).then_some(SPELLS_TAB)
 }
 
 /// A new selection holding the shaman opens the Spells tab.
-fn spells_for_the_shaman(selection: Res<crate::units::selection::Selection>, map: Res<crate::world::CurrentMap>, mut before: Local<Vec<game_core::unit::UnitId>>, mut active: ResMut<ActiveTab>) {
+fn spells_for_the_shaman(
+    selection: Res<crate::units::selection::Selection>,
+    map: Res<crate::world::CurrentMap>,
+    mut before: Local<Vec<game_core::unit::UnitId>>,
+    mut active: ResMut<ActiveTab>,
+) {
     if *before == selection.units {
         return;
     }
@@ -190,7 +276,10 @@ fn spells_for_the_shaman(selection: Res<crate::units::selection::Selection>, map
     before.clone_from(&selection.units);
 }
 
-fn tab_clicks(q: Query<(&Interaction, &TabButton), Changed<Interaction>>, mut active: ResMut<ActiveTab>) {
+fn tab_clicks(
+    q: Query<(&Interaction, &TabButton), Changed<Interaction>>,
+    mut active: ResMut<ActiveTab>,
+) {
     for (i, tab) in &q {
         if *i == Interaction::Pressed {
             active.0 = tab.0;
@@ -204,10 +293,18 @@ fn tab_visuals(
     mut contents: Query<(&TabContent, &mut Node)>,
 ) {
     for (tab, mut bg) in &mut buttons {
-        bg.0 = if tab.0 == active.0 { Color::srgb(1.0, 0.82, 0.40) } else { Color::srgb(0.62, 0.42, 0.14) };
+        bg.0 = if tab.0 == active.0 {
+            Color::srgb(1.0, 0.82, 0.40)
+        } else {
+            Color::srgb(0.62, 0.42, 0.14)
+        };
     }
     for (content, mut node) in &mut contents {
-        node.display = if content.0 == active.0 { Display::Flex } else { Display::None };
+        node.display = if content.0 == active.0 {
+            Display::Flex
+        } else {
+            Display::None
+        };
     }
 }
 
@@ -226,10 +323,26 @@ mod tests {
     #[test]
     fn a_selection_with_the_shaman_opens_the_spells_tab() {
         let (shaman, brave) = (Id::from_raw(1), Id::from_raw(2));
-        assert_eq!(tab_for_selection(&[], &[shaman], Some(shaman)), Some(SPELLS_TAB), "she is selected");
-        assert_eq!(tab_for_selection(&[shaman], &[shaman, brave], Some(shaman)), Some(SPELLS_TAB), "a brave added to her");
-        assert_eq!(tab_for_selection(&[shaman], &[shaman], Some(shaman)), None, "unchanged: the tab stays as left");
-        assert_eq!(tab_for_selection(&[], &[brave], Some(shaman)), None, "without her");
+        assert_eq!(
+            tab_for_selection(&[], &[shaman], Some(shaman)),
+            Some(SPELLS_TAB),
+            "she is selected"
+        );
+        assert_eq!(
+            tab_for_selection(&[shaman], &[shaman, brave], Some(shaman)),
+            Some(SPELLS_TAB),
+            "a brave added to her"
+        );
+        assert_eq!(
+            tab_for_selection(&[shaman], &[shaman], Some(shaman)),
+            None,
+            "unchanged: the tab stays as left"
+        );
+        assert_eq!(
+            tab_for_selection(&[], &[brave], Some(shaman)),
+            None,
+            "without her"
+        );
         assert_eq!(tab_for_selection(&[], &[brave], None), None, "no shaman");
     }
 }

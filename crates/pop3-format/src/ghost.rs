@@ -19,13 +19,20 @@ pub struct GhostTable {
 
 impl GhostTable {
     pub fn parse(data: &[u8]) -> Result<Self, LevelError> {
-        let table = data.get(..TABLE_SIZE).ok_or(LevelError::BadSize { expected: TABLE_SIZE, got: data.len() })?;
-        Ok(GhostTable { table: table.to_vec() })
+        let table = data.get(..TABLE_SIZE).ok_or(LevelError::BadSize {
+            expected: TABLE_SIZE,
+            got: data.len(),
+        })?;
+        Ok(GhostTable {
+            table: table.to_vec(),
+        })
     }
 
     pub fn load(data_dir: &Path, theme: u8) -> Result<Self, LevelError> {
         let name = format!("ghost0-{}.dat", theme_char(theme));
-        Self::parse(&std::fs::read(crate::find_file(data_dir, &name).unwrap_or_else(|| data_dir.join(name)))?)
+        Self::parse(&std::fs::read(
+            crate::find_file(data_dir, &name).unwrap_or_else(|| data_dir.join(name)),
+        )?)
     }
 
     /// The palette index of `a` blended with `b` (`a * MIX` away from `a`, towards `b`).
@@ -38,10 +45,16 @@ impl GhostTable {
 /// how `ghost0-X.dat` itself is built (sprites.md "Ghost"), used here only to derive a test fixture from the
 /// formula rather than hand-picking table bytes.
 pub fn nearest_mix(pal: &[[u8; 3]], a: u8, b: u8, mix: f64) -> u8 {
-    let mixed = std::array::from_fn::<f64, 3, _>(|k| pal[a as usize][k] as f64 + (pal[b as usize][k] as f64 - pal[a as usize][k] as f64) * mix);
+    let mixed = std::array::from_fn::<f64, 3, _>(|k| {
+        pal[a as usize][k] as f64 + (pal[b as usize][k] as f64 - pal[a as usize][k] as f64) * mix
+    });
     (0..256)
         .min_by(|&x, &y| {
-            let dist = |i: usize| (0..3).map(|k| (pal[i][k] as f64 - mixed[k]).powi(2)).sum::<f64>();
+            let dist = |i: usize| {
+                (0..3)
+                    .map(|k| (pal[i][k] as f64 - mixed[k]).powi(2))
+                    .sum::<f64>()
+            };
             dist(x).partial_cmp(&dist(y)).unwrap()
         })
         .unwrap() as u8
@@ -54,7 +67,9 @@ mod tests {
     /// A synthetic palette (black, white, a few greys) and a table built straight from `nearest_mix`, same
     /// shape as `blend.rs`'s own hand-built fixture - no real game file involved.
     fn fixture() -> (GhostTable, Vec<[u8; 3]>) {
-        let palette: Vec<[u8; 3]> = (0..256).map(|i| [i as u8, (255 - i) as u8, i as u8 / 2]).collect();
+        let palette: Vec<[u8; 3]> = (0..256)
+            .map(|i| [i as u8, (255 - i) as u8, i as u8 / 2])
+            .collect();
         let mut table = vec![0u8; TABLE_SIZE];
         for a in 0..256usize {
             for b in 0..256usize {
@@ -68,7 +83,11 @@ mod tests {
     fn diagonal_is_identity() {
         let (ghost, _) = fixture();
         for a in 0..=255u8 {
-            assert_eq!(ghost.blend(a, a), a, "a colour blended with itself is itself");
+            assert_eq!(
+                ghost.blend(a, a),
+                a,
+                "a colour blended with itself is itself"
+            );
         }
     }
 

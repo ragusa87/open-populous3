@@ -4,7 +4,7 @@
 //! colour), so nothing is assumed: an index stands for a pixel's colours in all the tribes at once.
 
 use super::art::{Frame, TribeArt};
-use super::atlas::{blit, pack, AtlasRect};
+use super::atlas::{AtlasRect, blit, pack};
 
 /// A colour index; `TRANSPARENT` in every tribe's table.
 pub type ColourIndex = u16;
@@ -50,7 +50,12 @@ pub fn build_index_atlas(art: &IndexedArt, pad: usize) -> IndexAtlas {
     for (f, r) in art.frames().zip(&rects) {
         blit(&mut index, width, 1, &f.index, r);
     }
-    IndexAtlas { width, height, index, rects }
+    IndexAtlas {
+        width,
+        height,
+        index,
+        rects,
+    }
 }
 
 /// Indices one set of frames can use: far above every source today (the sheets need about 31k).
@@ -63,15 +68,26 @@ fn colour(f: &Frame, i: usize) -> [u8; 4] {
 
 /// The colour of `f` at `(x, y)` of a box whose feet are at `origin`: `f` drawn with its own feet there.
 fn colour_at(f: &Frame, origin: (usize, usize), x: usize, y: usize) -> [u8; 4] {
-    let (fx, fy) = ((x + f.origin.0).wrapping_sub(origin.0), (y + f.origin.1).wrapping_sub(origin.1));
-    if fx < f.width && fy < f.height { colour(f, fy * f.width + fx) } else { RGBA_NONE }
+    let (fx, fy) = (
+        (x + f.origin.0).wrapping_sub(origin.0),
+        (y + f.origin.1).wrapping_sub(origin.1),
+    );
+    if fx < f.width && fy < f.height {
+        colour(f, fy * f.width + fx)
+    } else {
+        RGBA_NONE
+    }
 }
 
 /// The smallest box holding every one of `frames` drawn with their feet on the same spot: `(width, height, origin)`.
 fn union_box(frames: &[&Frame]) -> (usize, usize, (usize, usize)) {
     let max = |g: &dyn Fn(&Frame) -> usize| frames.iter().map(|f| g(f)).max().unwrap_or(0);
     let (left, top) = (max(&|f| f.origin.0), max(&|f| f.origin.1));
-    (left + max(&|f| f.width - f.origin.0), top + max(&|f| f.height - f.origin.1), (left, top))
+    (
+        left + max(&|f| f.width - f.origin.0),
+        top + max(&|f| f.height - f.origin.1),
+        (left, top),
+    )
 }
 
 /// Every `[pose][dir][frame]` of `tribes` side by side, or None when their poses, directions, frame counts or
@@ -81,7 +97,11 @@ fn aligned<'a>(tribes: &[&'a TribeArt]) -> Option<Vec<Vec<Vec<Vec<&'a Frame>>>>>
     let lines_up = |t: &&TribeArt| {
         t.poses.len() == first.poses.len()
             && t.poses.iter().zip(&first.poses).all(|(dirs, first_dirs)| {
-                dirs.len() == first_dirs.len() && dirs.iter().zip(first_dirs).all(|(fs, first_fs)| fs.len() == first_fs.len() && fs.iter().zip(first_fs).all(|(f, g)| f.scale == g.scale))
+                dirs.len() == first_dirs.len()
+                    && dirs.iter().zip(first_dirs).all(|(fs, first_fs)| {
+                        fs.len() == first_fs.len()
+                            && fs.iter().zip(first_fs).all(|(f, g)| f.scale == g.scale)
+                    })
             })
     };
     if !tribes.iter().all(lines_up) {
@@ -91,7 +111,16 @@ fn aligned<'a>(tribes: &[&'a TribeArt]) -> Option<Vec<Vec<Vec<Vec<&'a Frame>>>>>
         .poses
         .iter()
         .enumerate()
-        .map(|(p, dirs)| dirs.iter().enumerate().map(|(d, fs)| (0..fs.len()).map(|i| tribes.iter().map(|t| &t.poses[p][d][i]).collect()).collect()).collect())
+        .map(|(p, dirs)| {
+            dirs.iter()
+                .enumerate()
+                .map(|(d, fs)| {
+                    (0..fs.len())
+                        .map(|i| tribes.iter().map(|t| &t.poses[p][d][i]).collect())
+                        .collect()
+                })
+                .collect()
+        })
         .collect();
     Some(slots)
 }
@@ -104,7 +133,9 @@ fn index_together(tribes: &[(usize, &TribeArt)]) -> Option<IndexedArt> {
     let slots = aligned(&arts)?;
     let mut keys: Vec<u128> = vec![0];
     let mut lookup = std::collections::HashMap::from([(0u128, TRANSPARENT)]);
-    let pack = |cs: &mut dyn Iterator<Item = [u8; 4]>| cs.fold(0u128, |k, c| k << 32 | u32::from_le_bytes(c) as u128);
+    let pack = |cs: &mut dyn Iterator<Item = [u8; 4]>| {
+        cs.fold(0u128, |k, c| k << 32 | u32::from_le_bytes(c) as u128)
+    };
     let mut poses = Vec::with_capacity(slots.len());
     for dirs in &slots {
         let mut out_dirs = Vec::with_capacity(dirs.len());
@@ -127,7 +158,13 @@ fn index_together(tribes: &[(usize, &TribeArt)]) -> Option<IndexedArt> {
                         index.push(k);
                     }
                 }
-                out.push(IndexedFrame { width, height, origin, scale: same[0].scale, index });
+                out.push(IndexedFrame {
+                    width,
+                    height,
+                    origin,
+                    scale: same[0].scale,
+                    index,
+                });
             }
             out_dirs.push(out);
         }
@@ -137,7 +174,14 @@ fn index_together(tribes: &[(usize, &TribeArt)]) -> Option<IndexedArt> {
     let tables = tribes
         .iter()
         .enumerate()
-        .map(|(slot, &(tribe, _))| (tribe, keys.iter().map(|&k| ((k >> (32 * (n - 1 - slot))) as u32).to_le_bytes()).collect()))
+        .map(|(slot, &(tribe, _))| {
+            (
+                tribe,
+                keys.iter()
+                    .map(|&k| ((k >> (32 * (n - 1 - slot))) as u32).to_le_bytes())
+                    .collect(),
+            )
+        })
         .collect();
     Some(IndexedArt { poses, tables })
 }
@@ -151,13 +195,15 @@ pub fn palettize(tribes: &[TribeArt]) -> Vec<IndexedArt> {
     {
         return vec![art];
     }
-    all.iter().map(|&one| index_together(&[one]).expect("one tribe always lines up with itself")).collect()
+    all.iter()
+        .map(|&one| index_together(&[one]).expect("one tribe always lines up with itself"))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::art::{generated_art, Pose, DIRS};
+    use crate::units::art::{DIRS, Pose, generated_art};
     use game_core::unit::UnitKind;
 
     fn expand(f: &IndexedFrame, table: &[[u8; 4]]) -> Vec<u8> {
@@ -165,15 +211,32 @@ mod tests {
     }
 
     fn see_through_as_zero(f: &Frame) -> Vec<u8> {
-        f.rgba.chunks_exact(4).flat_map(|p| if p[3] == 0 { RGBA_NONE } else { p.try_into().unwrap() }).collect()
+        f.rgba
+            .chunks_exact(4)
+            .flat_map(|p| {
+                if p[3] == 0 {
+                    RGBA_NONE
+                } else {
+                    p.try_into().unwrap()
+                }
+            })
+            .collect()
     }
 
     fn art(frames: Vec<Frame>) -> TribeArt {
-        TribeArt { poses: vec![vec![frames]] }
+        TribeArt {
+            poses: vec![vec![frames]],
+        }
     }
 
     fn frame(rgba: &[[u8; 4]]) -> Frame {
-        Frame { width: rgba.len(), height: 1, origin: (0, 1), rgba: rgba.concat(), scale: 1 }
+        Frame {
+            width: rgba.len(),
+            height: 1,
+            origin: (0, 1),
+            rgba: rgba.concat(),
+            scale: 1,
+        }
     }
 
     #[test]
@@ -188,8 +251,15 @@ mod tests {
                 assert_eq!(table[TRANSPARENT as usize], RGBA_NONE);
                 for &pose in &Pose::ALL {
                     for dir in 0..DIRS {
-                        for (ix, f) in shared.poses[pose as usize][dir].iter().zip(tribes[*tribe].frames(pose, dir)) {
-                            assert_eq!(expand(ix, table), see_through_as_zero(f), "{kind:?} tribe {tribe} {pose:?} {dir}");
+                        for (ix, f) in shared.poses[pose as usize][dir]
+                            .iter()
+                            .zip(tribes[*tribe].frames(pose, dir))
+                        {
+                            assert_eq!(
+                                expand(ix, table),
+                                see_through_as_zero(f),
+                                "{kind:?} tribe {tribe} {pose:?} {dir}"
+                            );
                         }
                     }
                 }
@@ -199,33 +269,77 @@ mod tests {
 
     #[test]
     fn tribes_drawn_differently_still_share_frames_aligned_on_their_feet() {
-        let (grey, red, blue, skin) = ([90, 90, 90, 255], [200, 0, 0, 255], [0, 0, 200, 255], [210, 160, 120, 255]);
-        let wider = Frame { width: 3, height: 1, origin: (1, 1), rgba: [red, blue, skin].concat(), scale: 1 };
-        let tribes = [art(vec![frame(&[grey, grey])]), art(vec![frame(&[red, blue])]), art(vec![wider])];
+        let (grey, red, blue, skin) = (
+            [90, 90, 90, 255],
+            [200, 0, 0, 255],
+            [0, 0, 200, 255],
+            [210, 160, 120, 255],
+        );
+        let wider = Frame {
+            width: 3,
+            height: 1,
+            origin: (1, 1),
+            rgba: [red, blue, skin].concat(),
+            scale: 1,
+        };
+        let tribes = [
+            art(vec![frame(&[grey, grey])]),
+            art(vec![frame(&[red, blue])]),
+            art(vec![wider]),
+        ];
         let indexed = palettize(&tribes);
         assert_eq!(indexed.len(), 1);
         let f = &indexed[0].poses[0][0][0];
         assert_eq!((f.width, f.origin), (3, (1, 1)));
-        let drawn: Vec<Vec<u8>> = indexed[0].tables.iter().map(|(_, t)| expand(f, t)).collect();
-        assert_eq!(drawn, vec![[RGBA_NONE, grey, grey].concat(), [RGBA_NONE, red, blue].concat(), [red, blue, skin].concat()]);
+        let drawn: Vec<Vec<u8>> = indexed[0]
+            .tables
+            .iter()
+            .map(|(_, t)| expand(f, t))
+            .collect();
+        assert_eq!(
+            drawn,
+            vec![
+                [RGBA_NONE, grey, grey].concat(),
+                [RGBA_NONE, red, blue].concat(),
+                [red, blue, skin].concat()
+            ]
+        );
     }
 
     #[test]
     fn tribes_with_other_frame_counts_get_frames_of_their_own() {
         let (red, blue) = ([200, 0, 0, 255], [0, 0, 200, 255]);
-        let tribes = [art(vec![frame(&[blue])]), art(vec![frame(&[red]), frame(&[red])])];
+        let tribes = [
+            art(vec![frame(&[blue])]),
+            art(vec![frame(&[red]), frame(&[red])]),
+        ];
         let indexed = palettize(&tribes);
-        assert_eq!(indexed.iter().map(|a| a.tables.iter().map(|t| t.0).collect::<Vec<_>>()).collect::<Vec<_>>(), vec![vec![0], vec![1]]);
-        assert_eq!(expand(&indexed[1].poses[0][0][1], &indexed[1].tables[0].1), red.to_vec());
+        assert_eq!(
+            indexed
+                .iter()
+                .map(|a| a.tables.iter().map(|t| t.0).collect::<Vec<_>>())
+                .collect::<Vec<_>>(),
+            vec![vec![0], vec![1]]
+        );
+        assert_eq!(
+            expand(&indexed[1].poses[0][0][1], &indexed[1].tables[0].1),
+            red.to_vec()
+        );
     }
 
     #[test]
     fn see_through_colours_and_partial_alpha_keep_their_alpha() {
         let glow = [250, 200, 40, 128];
-        let tribes = [art(vec![frame(&[[1, 2, 3, 0], glow])]), art(vec![frame(&[[9, 9, 9, 0], glow])])];
+        let tribes = [
+            art(vec![frame(&[[1, 2, 3, 0], glow])]),
+            art(vec![frame(&[[9, 9, 9, 0], glow])]),
+        ];
         let indexed = palettize(&tribes);
         let f = &indexed[0].poses[0][0][0];
-        assert_eq!(f.index[0], TRANSPARENT, "an invisible pixel's colour doesn't matter");
+        assert_eq!(
+            f.index[0], TRANSPARENT,
+            "an invisible pixel's colour doesn't matter"
+        );
         assert_eq!(indexed[0].tables[1].1[f.index[1] as usize], glow);
         assert_eq!(indexed[0].tables[1].1[TRANSPARENT as usize], RGBA_NONE);
     }
@@ -238,7 +352,10 @@ mod tests {
         assert_eq!(atlas.rects.len(), indexed[0].frames().count());
         for (f, r) in indexed[0].frames().zip(&atlas.rects) {
             for y in 0..f.height {
-                assert_eq!(&atlas.index[(r.y + y) * atlas.width + r.x..][..f.width], &f.index[y * f.width..][..f.width]);
+                assert_eq!(
+                    &atlas.index[(r.y + y) * atlas.width + r.x..][..f.width],
+                    &f.index[y * f.width..][..f.width]
+                );
             }
         }
     }
@@ -247,17 +364,30 @@ mod tests {
     #[test]
     #[ignore]
     fn originals_index_atlas_bytes_per_kind() {
-        let Some(install) = pop3_format::install::find_install() else { return };
-        let originals = crate::units::art::Originals::load(&pop3_format::install::subdir(&install, "data")).unwrap();
+        let Some(install) = pop3_format::install::find_install() else {
+            return;
+        };
+        let originals =
+            crate::units::art::Originals::load(&pop3_format::install::subdir(&install, "data"))
+                .unwrap();
         let mut total = 0;
         for kind in UnitKind::ALL {
-            let Ok(tribes) = originals.art(kind) else { continue };
+            let Ok(tribes) = originals.art(kind) else {
+                continue;
+            };
             for art in palettize(&tribes) {
                 let atlas = build_index_atlas(&art, 3);
                 let colours = art.tables[0].1.len();
-                let bytes = atlas.width * atlas.height * 2 + colours.div_ceil(256) * 256 * 4 * art.tables.len();
+                let bytes = atlas.width * atlas.height * 2
+                    + colours.div_ceil(256) * 256 * 4 * art.tables.len();
                 total += bytes;
-                println!("{kind:?} tribes {:?}: {}x{}, {colours} colours, {} KB", art.tables.iter().map(|t| t.0).collect::<Vec<_>>(), atlas.width, atlas.height, bytes / 1024);
+                println!(
+                    "{kind:?} tribes {:?}: {}x{}, {colours} colours, {} KB",
+                    art.tables.iter().map(|t| t.0).collect::<Vec<_>>(),
+                    atlas.width,
+                    atlas.height,
+                    bytes / 1024
+                );
             }
         }
         println!("total {} MB", total / (1024 * 1024));
@@ -266,13 +396,18 @@ mod tests {
     #[test]
     fn the_open_source_sheets_fit_their_tables() {
         for kind in UnitKind::ALL {
-            let Some(tribes) = crate::units::sheets::sheet_art(kind) else { continue };
+            let Some(tribes) = crate::units::sheets::sheet_art(kind) else {
+                continue;
+            };
             for art in palettize(&tribes) {
                 for (_, table) in &art.tables {
-                    assert!(table.len() < MAX_COLOURS, "{kind:?}: {} colours", table.len());
+                    assert!(
+                        table.len() < MAX_COLOURS,
+                        "{kind:?}: {} colours",
+                        table.len()
+                    );
                 }
             }
         }
     }
 }
-

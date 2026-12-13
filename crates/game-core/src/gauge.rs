@@ -73,13 +73,19 @@ mod tests {
         assert_eq!(step(990, 8, 8, 1000), 1000, "capped");
         assert_eq!(step(1000, 0, 8, 1000), 1000 - 64);
         assert_eq!(step(50, 0, 8, 1000), 0);
-        assert_eq!(step(500, 0, 1, 1000), 499, "a unit a update, as fast as a full group fills it");
+        assert_eq!(
+            step(500, 0, 1, 1000),
+            499,
+            "a unit a update, as fast as a full group fills it"
+        );
     }
 
     #[test]
     fn the_rhythm_fires_every_4_turns() {
         use crate::time::Tick;
-        let fired = (0..12u32).filter(|&t| RHYTHM.fires(Tick::from_wire(t), 0)).collect::<Vec<_>>();
+        let fired = (0..12u32)
+            .filter(|&t| RHYTHM.fires(Tick::from_wire(t), 0))
+            .collect::<Vec<_>>();
         assert_eq!(fired, [0, 4, 8]);
     }
 }

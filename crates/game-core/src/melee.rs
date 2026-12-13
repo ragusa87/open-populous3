@@ -3,7 +3,7 @@
 //! and their stance, it picks who strikes whom and how.
 
 use crate::angle;
-use crate::combat::{move_turns, strength, Blow, Move};
+use crate::combat::{Blow, Move, move_turns, strength};
 use crate::coordinator::{Coordinator, Link, Step};
 use crate::effect::DamageKind;
 use crate::event::WorldEvent;
@@ -13,8 +13,8 @@ use crate::motion::Velocity;
 use crate::path::{Ground, Mobility};
 use crate::slots;
 use crate::time::{Countdown, Every, Tick, Ticks};
-use crate::unit::{cell_of, isqrt, torus_delta, Action, Unit, UnitId, UnitKind};
 use crate::tribes::Owner;
+use crate::unit::{Action, Unit, UnitId, UnitKind, cell_of, isqrt, torus_delta};
 
 pub type MeleeId = Id<Melee>;
 
@@ -43,9 +43,16 @@ pub enum Stance {
     /// At its place, ready to strike or be struck.
     OnGuard,
     /// Dealing `blow` on `on`, `left` turns to go.
-    Striking { blow: Blow, on: UnitId, left: Countdown },
+    Striking {
+        blow: Blow,
+        on: UnitId,
+        left: Countdown,
+    },
     /// Struck, `left` turns to go; then thrown back at `knock`, if any.
-    Reeling { left: Countdown, knock: Option<Velocity> },
+    Reeling {
+        left: Countdown,
+        knock: Option<Velocity>,
+    },
     /// Thrown back: walking to its place again once still.
     Staggering,
 }
@@ -70,7 +77,11 @@ struct Fighter<'a> {
 
 fn fighter(u: &Unit) -> Option<Fighter<'_>> {
     match u.action {
-        Action::Melee { place, stance, .. } => Some(Fighter { unit: u, place, stance }),
+        Action::Melee { place, stance, .. } => Some(Fighter {
+            unit: u,
+            place,
+            stance,
+        }),
         _ => None,
     }
 }
@@ -88,7 +99,9 @@ pub fn ring_place(at: (u16, u16), angle: u32, count: usize, k: usize) -> (u16, u
         3 => &[0, angle::TURN / 4],
         _ => &[0, angle::TURN / 3, 2 * angle::TURN / 3],
     };
-    let Some(offset) = offsets.get(k) else { return at };
+    let Some(offset) = offsets.get(k) else {
+        return at;
+    };
     let (x, z) = angle::rotate((RING_RADIUS, 0), angle + offset);
     (at.0.wrapping_add(x as u16), at.1.wrapping_add(z as u16))
 }
@@ -117,14 +130,29 @@ pub fn blow_on_busy(r: u32, crowded: bool) -> Option<Blow> {
 impl Melee {
     /// A new melee where `target` stands, `attacker` against it.
     pub fn new(attacker: &Unit, target: &Unit, angle: u32) -> Self {
-        Melee { tribes: (attacker.owner, target.owner), at: (target.x, target.z), angle, centre: Some(target.id) }
+        Melee {
+            tribes: (attacker.owner, target.owner),
+            at: (target.x, target.z),
+            angle,
+            centre: Some(target.id),
+        }
     }
 
     /// The fighter alone on its side, the last centre first.
     fn find_centre(&self, fighters: &[Fighter]) -> Option<UnitId> {
-        let alone = |f: &&Fighter| fighters.iter().filter(|o| o.unit.owner == f.unit.owner).count() == 1;
+        let alone = |f: &&Fighter| {
+            fighters
+                .iter()
+                .filter(|o| o.unit.owner == f.unit.owner)
+                .count()
+                == 1
+        };
         let candidates: Vec<&Fighter> = fighters.iter().filter(alone).collect();
-        candidates.iter().find(|f| Some(f.unit.id) == self.centre).or(candidates.first()).map(|f| f.unit.id)
+        candidates
+            .iter()
+            .find(|f| Some(f.unit.id) == self.centre)
+            .or(candidates.first())
+            .map(|f| f.unit.id)
     }
 
     /// Moves the fight off unsuitable ground - water, a cliff, or inside a building's walls ("Fight" [exe]: the
@@ -137,7 +165,12 @@ impl Melee {
         if ground.passable(Mobility::Walk, cell) {
             return;
         }
-        if let Some(to) = world.walls.at(cell).and_then(|id| world.building(id)).map(|b| b.door()) {
+        if let Some(to) = world
+            .walls
+            .at(cell)
+            .and_then(|id| world.building(id))
+            .map(|b| b.door())
+        {
             self.at = to;
         } else if let Some(c) = nearest_passable(&ground, cell, world.terrain.size() as i32) {
             self.at = slots::cell_centre(c);
@@ -148,7 +181,9 @@ impl Melee {
 /// The nearest cell to `from` passable to a walker, rings outward up to `max_radius` cells (standing in for the
 /// exe's own spiral search, `0x49A2F0`); `from` itself may be returned at radius 0.
 fn nearest_passable(ground: &impl Ground, from: (i32, i32), max_radius: i32) -> Option<(i32, i32)> {
-    (0..=max_radius).flat_map(|r| ring(from, r)).find(|&c| ground.passable(Mobility::Walk, c))
+    (0..=max_radius)
+        .flat_map(|r| ring(from, r))
+        .find(|&c| ground.passable(Mobility::Walk, c))
 }
 
 /// Every cell exactly `r` rings from `at` (`r == 0`: just `at`).
@@ -168,24 +203,45 @@ impl Coordinator for Melee {
         }
     }
 
-    fn tick(&mut self, id: Id<Self>, members: &[UnitId], now: Tick, world: &GameMap, rng: &mut Lcg) -> Step {
+    fn tick(
+        &mut self,
+        id: Id<Self>,
+        members: &[UnitId],
+        now: Tick,
+        world: &GameMap,
+        rng: &mut Lcg,
+    ) -> Step {
         let mut events = Vec::new();
         let mut fighters = Vec::new();
         for &m in members {
-            let Some(f) = world.unit(m).and_then(fighter) else { continue };
+            let Some(f) = world.unit(m).and_then(fighter) else {
+                continue;
+            };
             if distance((f.unit.x, f.unit.z), self.at) > MELEE_LEASH {
-                events.push(WorldEvent::Release { unit: m, from: Link::Melee(id) });
+                events.push(WorldEvent::Release {
+                    unit: m,
+                    from: Link::Melee(id),
+                });
             } else {
                 fighters.push(f);
             }
         }
-        let sides = fighters.iter().filter(|f| f.unit.owner != fighters[0].unit.owner).count();
+        let sides = fighters
+            .iter()
+            .filter(|f| f.unit.owner != fighters[0].unit.owner)
+            .count();
         if fighters.len() < 2 || sides == 0 {
-            events.extend(fighters.iter().map(|f| WorldEvent::Release { unit: f.unit.id, from: Link::Melee(id) }));
+            events.extend(fighters.iter().map(|f| WorldEvent::Release {
+                unit: f.unit.id,
+                from: Link::Melee(id),
+            }));
             if let Some(winner) = fighters.first().map(|f| f.unit.owner) {
                 events.push(WorldEvent::FightWon { tribe: winner });
             }
-            return Step { finished: true, events };
+            return Step {
+                finished: true,
+                events,
+            };
         }
         self.centre = self.find_centre(&fighters);
         if let Some(c) = self.centre.and_then(|c| world.unit(c)) {
@@ -196,33 +252,64 @@ impl Coordinator for Melee {
             self.angle += angle::TURN / 2;
             if rng.next_u32().is_multiple_of(2) {
                 let extra = RING_EXTRA.0 + rng.next_u32() % RING_EXTRA.1;
-                self.angle = if rng.next_u32().is_multiple_of(2) { self.angle + extra } else { self.angle + angle::TURN - extra };
+                self.angle = if rng.next_u32().is_multiple_of(2) {
+                    self.angle + extra
+                } else {
+                    self.angle + angle::TURN - extra
+                };
             }
             self.angle %= angle::TURN;
         }
-        let ring: Vec<Fighter> = fighters.iter().copied().filter(|f| Some(f.unit.id) != self.centre).collect();
+        let ring: Vec<Fighter> = fighters
+            .iter()
+            .copied()
+            .filter(|f| Some(f.unit.id) != self.centre)
+            .collect();
         for (k, f) in ring.iter().enumerate() {
             let place = ring_place(self.at, self.angle, fighters.len(), k);
             if place != f.place {
-                events.push(WorldEvent::Placed { unit: f.unit.id, at: place });
+                events.push(WorldEvent::Placed {
+                    unit: f.unit.id,
+                    at: place,
+                });
             }
         }
-        if let Some(c) = fighters.iter().find(|f| Some(f.unit.id) == self.centre).filter(|c| c.place != self.at) {
-            events.push(WorldEvent::Placed { unit: c.unit.id, at: self.at });
+        if let Some(c) = fighters
+            .iter()
+            .find(|f| Some(f.unit.id) == self.centre)
+            .filter(|c| c.place != self.at)
+        {
+            events.push(WorldEvent::Placed {
+                unit: c.unit.id,
+                at: self.at,
+            });
         }
         events.extend(self.exchange(&fighters, &ring, world.no_push, rng));
-        Step { finished: false, events }
+        Step {
+            finished: false,
+            events,
+        }
     }
 }
 
 impl Melee {
     /// This turn's blows: each fighter on guard picks its opponent and maybe a blow. Lives lost this turn count for
     /// the next blows, and someone struck is busy for the rest of the turn.
-    fn exchange(&self, fighters: &[Fighter], ring: &[Fighter], no_push: bool, rng: &mut Lcg) -> Vec<WorldEvent> {
+    fn exchange(
+        &self,
+        fighters: &[Fighter],
+        ring: &[Fighter],
+        no_push: bool,
+        rng: &mut Lcg,
+    ) -> Vec<WorldEvent> {
         let mut events = Vec::new();
         let mut lost: Vec<(UnitId, u16)> = Vec::new();
         let mut busy: Vec<UnitId> = Vec::new();
-        let life = |u: &Unit, lost: &[(UnitId, u16)]| u.health.current().saturating_sub(lost.iter().filter(|l| l.0 == u.id).map(|l| l.1).sum());
+        let life = |u: &Unit, lost: &[(UnitId, u16)]| {
+            u.health
+                .current()
+                .saturating_sub(lost.iter().filter(|l| l.0 == u.id).map(|l| l.1).sum())
+        };
         for f in fighters {
             if f.stance != Stance::OnGuard || busy.contains(&f.unit.id) {
                 continue;
@@ -250,19 +337,35 @@ impl Melee {
             let (a, t) = (f.unit, opponent.unit);
             let (a_life, t_life) = (life(a, &lost), life(t, &lost));
             let hit = strength(a.kind, a_life, a.health.max(), a.statuses.bloodlust.is_on());
-            events.push(WorldEvent::Damage { unit: t.id, amount: hit, kind: DamageKind::Melee, from: Some(a.owner) });
+            events.push(WorldEvent::Damage {
+                unit: t.id,
+                amount: hit,
+                kind: DamageKind::Melee,
+                from: Some(a.owner),
+            });
             lost.push((t.id, hit));
             if blow != Blow::Clean {
                 let back = strength(t.kind, t_life, t.health.max(), t.statuses.bloodlust.is_on());
-                events.push(WorldEvent::Damage { unit: a.id, amount: back, kind: DamageKind::Melee, from: Some(t.owner) });
+                events.push(WorldEvent::Damage {
+                    unit: a.id,
+                    amount: back,
+                    kind: DamageKind::Melee,
+                    from: Some(t.owner),
+                });
                 lost.push((a.id, back));
             }
             // No pushing (`GameMap::no_push`) takes the knockback away ("Pre-fight", "Fight" [exe]).
-            let knock = (ready && blow == Blow::Knock && t.kind != UnitKind::Shaman && !no_push).then(|| {
-                let speed = KNOCK_SPEED.0 + (rng.next_u32() % KNOCK_SPEED.1 as u32) as i32;
-                knock_back((a.x, a.z), (t.x, t.z), speed)
+            let knock = (ready && blow == Blow::Knock && t.kind != UnitKind::Shaman && !no_push)
+                .then(|| {
+                    let speed = KNOCK_SPEED.0 + (rng.next_u32() % KNOCK_SPEED.1 as u32) as i32;
+                    knock_back((a.x, a.z), (t.x, t.z), speed)
+                });
+            events.push(WorldEvent::Struck {
+                attacker: a.id,
+                target: t.id,
+                blow,
+                knock,
             });
-            events.push(WorldEvent::Struck { attacker: a.id, target: t.id, blow, knock });
             busy.extend([a.id, t.id]);
         }
         events
@@ -271,7 +374,10 @@ impl Melee {
 
 /// A knock back at `speed` per turn from `target`, straight away from `attacker`, along the ground.
 pub fn knock_back(attacker: (u16, u16), target: (u16, u16), speed: i32) -> Velocity {
-    let (dx, dz) = (torus_delta(attacker.0, target.0), torus_delta(attacker.1, target.1));
+    let (dx, dz) = (
+        torus_delta(attacker.0, target.0),
+        torus_delta(attacker.1, target.1),
+    );
     let d = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
     Velocity::new((dx * speed / d) as i16, 0, (dz * speed / d) as i16)
 }
@@ -280,7 +386,9 @@ impl GameMap {
     /// A challenge won its second charge: a melee at the target's place, both in it.
     pub(crate) fn start_melee(&mut self, attacker: UnitId, target: UnitId) {
         let angle = self.rng.next_u32() % angle::TURN;
-        let (Some(a), Some(t)) = (self.unit(attacker), self.unit(target)) else { return };
+        let (Some(a), Some(t)) = (self.unit(attacker), self.unit(target)) else {
+            return;
+        };
         if !(a.is_alive() && t.is_alive()) {
             return;
         }
@@ -292,26 +400,63 @@ impl GameMap {
         self.coordinators.melees.insert(id, melee);
         for (unit, place) in [(attacker, ring), (target, at)] {
             if let Some(u) = self.unit_mut(unit) {
-                u.join(Action::Melee { melee: id, place, stance: Stance::ToPlace });
+                u.join(Action::Melee {
+                    melee: id,
+                    place,
+                    stance: Stance::ToPlace,
+                });
             }
         }
     }
 
     /// A blow dealt (`WorldEvent::Struck`): the attacker strikes, a target on guard reels, both face each other.
-    pub(crate) fn struck(&mut self, attacker: UnitId, target: UnitId, blow: Blow, knock: Option<Velocity>) {
-        let (Some(a), Some(t)) = (self.unit_index(attacker), self.unit_index(target)) else { return };
-        let (pa, pt) = ((self.units[a].x, self.units[a].z), (self.units[t].x, self.units[t].z));
+    pub(crate) fn struck(
+        &mut self,
+        attacker: UnitId,
+        target: UnitId,
+        blow: Blow,
+        knock: Option<Velocity>,
+    ) {
+        let (Some(a), Some(t)) = (self.unit_index(attacker), self.unit_index(target)) else {
+            return;
+        };
+        let (pa, pt) = (
+            (self.units[a].x, self.units[a].z),
+            (self.units[t].x, self.units[t].z),
+        );
         let a = &mut self.units[a];
         a.face(pt);
         if let Action::Melee { melee, place, .. } = a.action {
             let left = Countdown::new(Ticks::new(move_turns(a.kind, Move::Strike(blow))));
-            a.action = Action::Melee { melee, place, stance: Stance::Striking { blow, on: target, left } };
+            a.action = Action::Melee {
+                melee,
+                place,
+                stance: Stance::Striking {
+                    blow,
+                    on: target,
+                    left,
+                },
+            };
         }
         let t = &mut self.units[t];
         t.face(pa);
-        if let Action::Melee { melee, place, stance: Stance::OnGuard } = t.action {
-            let left = Countdown::new(Ticks::new(move_turns(t.kind, Move::Reel { knocked: knock.is_some() })));
-            t.action = Action::Melee { melee, place, stance: Stance::Reeling { left, knock } };
+        if let Action::Melee {
+            melee,
+            place,
+            stance: Stance::OnGuard,
+        } = t.action
+        {
+            let left = Countdown::new(Ticks::new(move_turns(
+                t.kind,
+                Move::Reel {
+                    knocked: knock.is_some(),
+                },
+            )));
+            t.action = Action::Melee {
+                melee,
+                place,
+                stance: Stance::Reeling { left, knock },
+            };
         }
     }
 }
@@ -323,18 +468,39 @@ impl GameMap {
     pub(crate) fn join_melees(&mut self) {
         for i in 0..self.units.len() {
             let a = &self.units[i];
-            let Action::Attacking { target: crate::unit::Target::Unit(target), .. } = a.action else { continue };
+            let Action::Attacking {
+                target: crate::unit::Target::Unit(target),
+                ..
+            } = a.action
+            else {
+                continue;
+            };
             let Some(t) = self.unit(target) else { continue };
-            let Some(Link::Melee(id)) = self.linked(t) else { continue };
-            let Some(melee) = self.coordinators.melees.get(id) else { continue };
-            if !a.kind.stats().joins_melees || ![melee.tribes.0, melee.tribes.1].contains(&a.owner) || !crate::challenge::in_reach((a.x, a.z), (t.x, t.z)) {
+            let Some(Link::Melee(id)) = self.linked(t) else {
+                continue;
+            };
+            let Some(melee) = self.coordinators.melees.get(id) else {
+                continue;
+            };
+            if !a.kind.stats().joins_melees
+                || ![melee.tribes.0, melee.tribes.1].contains(&a.owner)
+                || !crate::challenge::in_reach((a.x, a.z), (t.x, t.z))
+            {
                 continue;
             }
-            let members: Vec<&Unit> = self.units.iter().filter(|u| <Melee as Coordinator>::link_of(u) == Some(id)).collect();
+            let members: Vec<&Unit> = self
+                .units
+                .iter()
+                .filter(|u| <Melee as Coordinator>::link_of(u) == Some(id))
+                .collect();
             let own: Vec<&&Unit> = members.iter().filter(|u| u.owner == a.owner).collect();
             let rank = a.kind.stats().rank;
             let leaving = if own.len() >= 3 {
-                match own.iter().filter(|u| u.kind.stats().rank < rank).min_by_key(|u| (u.kind.stats().rank, u.id)) {
+                match own
+                    .iter()
+                    .filter(|u| u.kind.stats().rank < rank)
+                    .min_by_key(|u| (u.kind.stats().rank, u.id))
+                {
                     Some(u) => Some(u.id),
                     None => continue,
                 }
@@ -348,7 +514,11 @@ impl GameMap {
             }
             let a = &mut self.units[i];
             let place = (a.x, a.z);
-            a.join(Action::Melee { melee: id, place, stance: Stance::ToPlace });
+            a.join(Action::Melee {
+                melee: id,
+                place,
+                stance: Stance::ToPlace,
+            });
             self.split(id);
         }
     }
@@ -356,9 +526,17 @@ impl GameMap {
     /// Both sides of the melee `id` with 2 or more: the last of each leaves for a new one-to-one melee at the same
     /// place ("Fight" [exe]).
     fn split(&mut self, id: MeleeId) {
-        let Some(melee) = self.coordinators.melees.get(id) else { return };
+        let Some(melee) = self.coordinators.melees.get(id) else {
+            return;
+        };
         let (tribes, at) = (melee.tribes, melee.at);
-        let side = |tribe: Owner| self.units.iter().filter(|u| u.owner == tribe && <Melee as Coordinator>::link_of(u) == Some(id)).map(|u| u.id).collect::<Vec<_>>();
+        let side = |tribe: Owner| {
+            self.units
+                .iter()
+                .filter(|u| u.owner == tribe && <Melee as Coordinator>::link_of(u) == Some(id))
+                .map(|u| u.id)
+                .collect::<Vec<_>>()
+        };
         let (first, second) = (side(tribes.0), side(tribes.1));
         if first.len() < 2 || second.len() < 2 {
             return;
@@ -366,11 +544,23 @@ impl GameMap {
         let pair = [*first.last().unwrap(), *second.last().unwrap()];
         let angle = self.rng.next_u32() % angle::TURN;
         let new = self.new_id_of();
-        self.coordinators.melees.insert(new, Melee { tribes, at, angle, centre: None });
+        self.coordinators.melees.insert(
+            new,
+            Melee {
+                tribes,
+                at,
+                angle,
+                centre: None,
+            },
+        );
         for u in pair {
             if let Some(u) = self.unit_mut(u) {
                 let place = (u.x, u.z);
-                u.join(Action::Melee { melee: new, place, stance: Stance::ToPlace });
+                u.join(Action::Melee {
+                    melee: new,
+                    place,
+                    stance: Stance::ToPlace,
+                });
             }
         }
     }
@@ -379,8 +569,8 @@ impl GameMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::command::Command;
+    use crate::tribes::TribeId;
     use crate::unit::{Order, Target};
 
     fn until(map: &mut GameMap, turns: u32, done: impl Fn(&GameMap) -> bool) -> Option<u32> {
@@ -396,7 +586,9 @@ mod tests {
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(1024), s.z.wrapping_add(2048));
         let a = map.spawn(TribeId::Blue, attacker, at).id;
-        let t = map.spawn(TribeId::Red, target, (at.0.wrapping_add(200), at.1)).id;
+        let t = map
+            .spawn(TribeId::Red, target, (at.0.wrapping_add(200), at.1))
+            .id;
         map.start_melee(a, t);
         (map, a, t)
     }
@@ -416,8 +608,14 @@ mod tests {
     fn a_warrior_beats_a_shaman_in_a_fair_fight() {
         let (mut map, warrior, shaman) = duel(UnitKind::Warrior, UnitKind::Shaman);
         until(&mut map, 300, |m| m.coordinators.melees.is_empty()).expect("the fight ends");
-        assert!(map.unit(warrior).is_some_and(Unit::is_alive), "the warrior's far harder blow should win before she can out-heal it");
-        assert!(!map.unit(shaman).is_some_and(Unit::is_alive), "the shaman should fall");
+        assert!(
+            map.unit(warrior).is_some_and(Unit::is_alive),
+            "the warrior's far harder blow should win before she can out-heal it"
+        );
+        assert!(
+            !map.unit(shaman).is_some_and(Unit::is_alive),
+            "the shaman should fall"
+        );
     }
 
     #[test]
@@ -425,17 +623,30 @@ mod tests {
         let at = (1000, 1000);
         assert_eq!(ring_place(at, 0, 2, 0), (1180, 1000));
         assert_eq!(ring_place(at, 0, 3, 1), (1000, 1180));
-        assert_eq!(ring_place(at, 0, 6, 3), at, "the 5th and 6th stand in the middle");
+        assert_eq!(
+            ring_place(at, 0, 6, 3),
+            at,
+            "the 5th and 6th stand in the middle"
+        );
         for k in 0..3 {
-            assert!((RING_RADIUS - 1..=RING_RADIUS).contains(&distance(ring_place(at, 300, 4, k), at)), "integer turns round down");
+            assert!(
+                (RING_RADIUS - 1..=RING_RADIUS).contains(&distance(ring_place(at, 300, 4, k), at)),
+                "integer turns round down"
+            );
         }
     }
 
     #[test]
     fn the_odds_of_the_blows() {
         let count = |kind, blow| (0..16).filter(|&r| blow_on_guard(kind, r) == blow).count();
-        assert_eq!([Blow::Knock, Blow::Clean, Blow::Trade].map(|b| count(UnitKind::Brave, b)), [5, 9, 2]);
-        assert_eq!([Blow::Knock, Blow::Clean, Blow::Trade].map(|b| count(UnitKind::Shaman, b)), [7, 9, 0]);
+        assert_eq!(
+            [Blow::Knock, Blow::Clean, Blow::Trade].map(|b| count(UnitKind::Brave, b)),
+            [5, 9, 2]
+        );
+        assert_eq!(
+            [Blow::Knock, Blow::Clean, Blow::Trade].map(|b| count(UnitKind::Shaman, b)),
+            [7, 9, 0]
+        );
         assert_eq!((0..16).filter_map(|r| blow_on_busy(r, false)).count(), 4);
     }
 
@@ -452,7 +663,9 @@ mod tests {
         let mut struck = 0;
         for _ in 0..3000 {
             map.tick();
-            if matches!(stance(&map, a), Some(Stance::Striking { .. })) || matches!(stance(&map, t), Some(Stance::Striking { .. })) {
+            if matches!(stance(&map, a), Some(Stance::Striking { .. }))
+                || matches!(stance(&map, t), Some(Stance::Striking { .. }))
+            {
                 struck += 1;
             }
             if map.coordinators.melees.is_empty() {
@@ -461,9 +674,18 @@ mod tests {
         }
         assert!(struck > 0, "blows were dealt");
         assert!(map.coordinators.melees.is_empty(), "over");
-        let alive = [a, t].iter().filter(|&&u| map.unit(u).is_some_and(Unit::is_alive)).count();
+        let alive = [a, t]
+            .iter()
+            .filter(|&&u| map.unit(u).is_some_and(Unit::is_alive))
+            .count();
         assert_eq!(alive, 1, "one fell");
-        assert!([a, t].iter().filter_map(|&u| map.unit(u)).filter(|u| u.is_alive()).all(|u| u.action == Action::Idle));
+        assert!(
+            [a, t]
+                .iter()
+                .filter_map(|&u| map.unit(u))
+                .filter(|u| u.is_alive())
+                .all(|u| u.action == Action::Idle)
+        );
     }
 
     #[test]
@@ -473,7 +695,12 @@ mod tests {
             map.no_push = no_push;
             (0..3000).any(|_| {
                 map.tick();
-                [a, t].iter().any(|&u| matches!(stance(&map, u), Some(Stance::Reeling { knock: Some(_), .. }) | Some(Stance::Staggering)))
+                [a, t].iter().any(|&u| {
+                    matches!(
+                        stance(&map, u),
+                        Some(Stance::Reeling { knock: Some(_), .. }) | Some(Stance::Staggering)
+                    )
+                })
             })
         };
         assert!(knocked(false), "knockbacks happen");
@@ -487,11 +714,31 @@ mod tests {
         let (mut map, a, t) = duel(UnitKind::Brave, UnitKind::Brave);
         let (owner_a, owner_t) = (map.unit(a).unwrap().owner, map.unit(t).unwrap().owner);
         until(&mut map, 3000, |m| m.coordinators.melees.is_empty()).expect("over");
-        let winner = (if map.unit(a).is_some_and(Unit::is_alive) { owner_a } else { owner_t }).tribe().unwrap();
-        let loser = (if Owner::Tribe(winner) == owner_a { owner_t } else { owner_a }).tribe().unwrap();
-        assert_eq!(map.melee_wins[winner.as_usize()], 1, "the winner's tribe is tallied once");
+        let winner = (if map.unit(a).is_some_and(Unit::is_alive) {
+            owner_a
+        } else {
+            owner_t
+        })
+        .tribe()
+        .unwrap();
+        let loser = (if Owner::Tribe(winner) == owner_a {
+            owner_t
+        } else {
+            owner_a
+        })
+        .tribe()
+        .unwrap();
+        assert_eq!(
+            map.melee_wins[winner.as_usize()],
+            1,
+            "the winner's tribe is tallied once"
+        );
         assert_eq!(map.melee_wins[loser.as_usize()], 0);
-        assert_eq!(map.melee_deaths[loser.as_usize()], 1, "the loser's tribe took the death");
+        assert_eq!(
+            map.melee_deaths[loser.as_usize()],
+            1,
+            "the loser's tribe took the death"
+        );
         assert_eq!(map.melee_deaths[winner.as_usize()], 0);
     }
 
@@ -508,11 +755,19 @@ mod tests {
                 map.terrain.set(cx, cz, 0);
             }
         }
-        let mut melee = Melee { tribes: (Owner::Tribe(TribeId::Blue), Owner::Tribe(TribeId::Red)), at, angle: 0, centre: None };
+        let mut melee = Melee {
+            tribes: (Owner::Tribe(TribeId::Blue), Owner::Tribe(TribeId::Red)),
+            at,
+            angle: 0,
+            centre: None,
+        };
         melee.relocate(&map);
         assert_ne!(melee.at, at, "moved off the flooded cell");
         let moved_cell = (cell_of(melee.at.0), cell_of(melee.at.1));
-        assert!(map.ground().passable(Mobility::Walk, moved_cell), "onto walkable ground");
+        assert!(
+            map.ground().passable(Mobility::Walk, moved_cell),
+            "onto walkable ground"
+        );
     }
 
     /// Ground still suitable: `relocate` leaves the fight where it is.
@@ -521,7 +776,12 @@ mod tests {
         let map = GameMap::sandbox_units().seeded(1);
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(2048), s.z.wrapping_add(2048));
-        let mut melee = Melee { tribes: (Owner::Tribe(TribeId::Blue), Owner::Tribe(TribeId::Red)), at, angle: 0, centre: None };
+        let mut melee = Melee {
+            tribes: (Owner::Tribe(TribeId::Blue), Owner::Tribe(TribeId::Red)),
+            at,
+            angle: 0,
+            centre: None,
+        };
         melee.relocate(&map);
         assert_eq!(melee.at, at);
     }
@@ -530,14 +790,35 @@ mod tests {
     fn a_clean_blow_hurts_only_the_one_struck() {
         let (map, a, t) = duel(UnitKind::Warrior, UnitKind::Brave);
         let melee = map.coordinators.melees.iter().next().unwrap().1.clone();
-        let fighters: Vec<Fighter> = [a, t].iter().map(|&u| Fighter { stance: Stance::OnGuard, ..fighter(map.unit(u).unwrap()).unwrap() }).collect();
+        let fighters: Vec<Fighter> = [a, t]
+            .iter()
+            .map(|&u| Fighter {
+                stance: Stance::OnGuard,
+                ..fighter(map.unit(u).unwrap()).unwrap()
+            })
+            .collect();
         let ring = vec![fighters[0]];
         for seed in 0..40 {
             let mut rng = Lcg(seed);
             let events = melee.exchange(&fighters, &ring, false, &mut rng);
-            let damaged: Vec<UnitId> = events.iter().filter_map(|e| if let WorldEvent::Damage { unit, .. } = e { Some(*unit) } else { None }).collect();
+            let damaged: Vec<UnitId> = events
+                .iter()
+                .filter_map(|e| {
+                    if let WorldEvent::Damage { unit, .. } = e {
+                        Some(*unit)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
             for e in &events {
-                if let WorldEvent::Struck { attacker, target, blow, .. } = *e {
+                if let WorldEvent::Struck {
+                    attacker,
+                    target,
+                    blow,
+                    ..
+                } = *e
+                {
                     let hurt_back = damaged.contains(&attacker);
                     assert_eq!(hurt_back, blow != Blow::Clean, "{blow:?}");
                     assert!(damaged.contains(&target));
@@ -547,12 +828,24 @@ mod tests {
     }
 
     /// `attacker` and `target` already locked in a challenge, `target`'s place.
-    fn challenging(map: &mut GameMap, attacker: UnitId, target: UnitId) -> crate::challenge::ChallengeId {
+    fn challenging(
+        map: &mut GameMap,
+        attacker: UnitId,
+        target: UnitId,
+    ) -> crate::challenge::ChallengeId {
         let id = map.new_id_of();
-        map.coordinators.challenges.insert(id, crate::challenge::Challenge::new(attacker, target));
+        map.coordinators
+            .challenges
+            .insert(id, crate::challenge::Challenge::new(attacker, target));
         let to = map.unit(target).map(|u| (u.x, u.z)).unwrap();
-        map.unit_mut(attacker).unwrap().action = Action::Challenge { challenge: id, role: crate::challenge::Role::Charging { to, speed: 100 } };
-        map.unit_mut(target).unwrap().action = Action::Challenge { challenge: id, role: crate::challenge::Role::Waiting };
+        map.unit_mut(attacker).unwrap().action = Action::Challenge {
+            challenge: id,
+            role: crate::challenge::Role::Charging { to, speed: 100 },
+        };
+        map.unit_mut(target).unwrap().action = Action::Challenge {
+            challenge: id,
+            role: crate::challenge::Role::Waiting,
+        };
         id
     }
 
@@ -562,17 +855,32 @@ mod tests {
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(1024), s.z.wrapping_add(2048));
         let a = map.spawn(TribeId::Blue, UnitKind::Brave, at).id;
-        let t = map.spawn(TribeId::Red, UnitKind::Brave, (at.0.wrapping_add(100), at.1)).id;
+        let t = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (at.0.wrapping_add(100), at.1),
+            )
+            .id;
         let id = challenging(&mut map, a, t);
         let b = attacker(&mut map, TribeId::Blue, UnitKind::Brave, t);
         map.tick();
-        assert!(map.coordinators.challenges.contains(id), "a third party never escalates it");
-        assert!(matches!(map.unit(b).unwrap().action, Action::Attacking { .. }), "waiting beside it");
+        assert!(
+            map.coordinators.challenges.contains(id),
+            "a third party never escalates it"
+        );
+        assert!(
+            matches!(map.unit(b).unwrap().action, Action::Attacking { .. }),
+            "waiting beside it"
+        );
         let fought = (0..400).find(|_| {
             map.tick();
             matches!(map.unit(b).unwrap().action, Action::Melee { .. })
         });
-        assert!(fought.is_some(), "joined once the pair's own pre-fight became a melee");
+        assert!(
+            fought.is_some(),
+            "joined once the pair's own pre-fight became a melee"
+        );
         assert_eq!(melee_of(&map, b), melee_of(&map, t));
     }
 
@@ -582,17 +890,51 @@ mod tests {
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(1024), s.z.wrapping_add(2048));
         let a = map.spawn(TribeId::Blue, UnitKind::Brave, at).id;
-        let t = map.spawn(TribeId::Red, UnitKind::Brave, (at.0.wrapping_add(100), at.1)).id;
+        let t = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (at.0.wrapping_add(100), at.1),
+            )
+            .id;
         challenging(&mut map, a, t);
-        let near = map.spawn(TribeId::Blue, UnitKind::Brave, (at.0, at.1.wrapping_add(150))).id;
-        map.unit_mut(near).unwrap().action = Action::Attacking { target: crate::unit::Target::Unit(t), to: at };
-        let far = map.spawn(TribeId::Blue, UnitKind::Brave, (at.0.wrapping_add(20 * 512), at.1)).id;
-        map.unit_mut(far).unwrap().action = Action::Attacking { target: crate::unit::Target::Unit(t), to: at };
+        let near = map
+            .spawn(
+                TribeId::Blue,
+                UnitKind::Brave,
+                (at.0, at.1.wrapping_add(150)),
+            )
+            .id;
+        map.unit_mut(near).unwrap().action = Action::Attacking {
+            target: crate::unit::Target::Unit(t),
+            to: at,
+        };
+        let far = map
+            .spawn(
+                TribeId::Blue,
+                UnitKind::Brave,
+                (at.0.wrapping_add(20 * 512), at.1),
+            )
+            .id;
+        map.unit_mut(far).unwrap().action = Action::Attacking {
+            target: crate::unit::Target::Unit(t),
+            to: at,
+        };
         assert!(map.waits_beside_duel(map.unit(near).unwrap(), t));
-        assert!(!map.waits_beside_duel(map.unit(far).unwrap(), t), "out of reach: it closes in");
+        assert!(
+            !map.waits_beside_duel(map.unit(far).unwrap(), t),
+            "out of reach: it closes in"
+        );
         map.tend_attacks();
         let near = map.unit(near).unwrap();
-        assert_eq!(near.action, Action::Attacking { target: crate::unit::Target::Unit(t), to: (near.x, near.z) }, "stands where it is");
+        assert_eq!(
+            near.action,
+            Action::Attacking {
+                target: crate::unit::Target::Unit(t),
+                to: (near.x, near.z)
+            },
+            "stands where it is"
+        );
     }
 
     #[test]
@@ -603,7 +945,10 @@ mod tests {
         assert!(map.coordinators.melees.is_empty());
         assert_eq!(map.unit(t).unwrap().action, Action::Idle);
         let (map, a, t) = duel(UnitKind::Firewarrior, UnitKind::Brave);
-        assert!([a, t].iter().all(|&u| map.unit(u).unwrap().heals()), "fighting, they heal"); 
+        assert!(
+            [a, t].iter().all(|&u| map.unit(u).unwrap().heals()),
+            "fighting, they heal"
+        );
     }
 
     #[test]
@@ -611,7 +956,10 @@ mod tests {
         let (mut map, _, t) = duel(UnitKind::Brave, UnitKind::Brave);
         let b = attacker(&mut map, TribeId::Blue, UnitKind::Brave, t);
         map.join_melees();
-        assert!(melee_of(&map, b).is_some(), "joined the melee from its own attack order");
+        assert!(
+            melee_of(&map, b).is_some(),
+            "joined the melee from its own attack order"
+        );
         map.unit_mut(b).unwrap().x = map.unit(b).unwrap().x.wrapping_add(10 * 512);
         map.tick();
         assert_eq!(melee_of(&map, b), None, "farther than MELEE_LEASH: left");
@@ -630,27 +978,78 @@ mod tests {
     #[test]
     fn a_warrior_blasted_out_of_sight_resumes_its_attack_order() {
         let mut map = GameMap::sandbox_walk().seeded(1);
-        let defender = map.spawn(TribeId::Blue, UnitKind::Brave, (map.shaman_of(TribeId::Blue).unwrap().x.wrapping_add(1024), map.shaman_of(TribeId::Blue).unwrap().z)).id;
-        let attacker = map.spawn(TribeId::Red, UnitKind::Warrior, (map.unit(defender).unwrap().x.wrapping_add(512), map.unit(defender).unwrap().z)).id;
-        map.apply(&Command::OrderUnit { player: TribeId::Red, unit: attacker, order: Order::Attack { target: Target::Unit(defender) } });
-        until(&mut map, 400, |m| matches!(m.unit(attacker).unwrap().action, Action::Melee { .. })).expect("in a melee");
+        let defender = map
+            .spawn(
+                TribeId::Blue,
+                UnitKind::Brave,
+                (
+                    map.shaman_of(TribeId::Blue).unwrap().x.wrapping_add(1024),
+                    map.shaman_of(TribeId::Blue).unwrap().z,
+                ),
+            )
+            .id;
+        let attacker = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Warrior,
+                (
+                    map.unit(defender).unwrap().x.wrapping_add(512),
+                    map.unit(defender).unwrap().z,
+                ),
+            )
+            .id;
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Red,
+            unit: attacker,
+            order: Order::Attack {
+                target: Target::Unit(defender),
+            },
+        });
+        until(&mut map, 400, |m| {
+            matches!(m.unit(attacker).unwrap().action, Action::Melee { .. })
+        })
+        .expect("in a melee");
 
         // Just in front of the attacker, on the defender's side: the push (away from `blast_at`) carries the
         // attacker further from its target, not back onto it.
         let blast_at = {
             let (defender, attacker) = (map.unit(defender).unwrap(), map.unit(attacker).unwrap());
-            let (dx, dz) = (torus_delta(defender.x, attacker.x), torus_delta(defender.z, attacker.z));
-            (attacker.x.wrapping_sub((dx / 8) as u16), attacker.z.wrapping_sub((dz / 8) as u16))
+            let (dx, dz) = (
+                torus_delta(defender.x, attacker.x),
+                torus_delta(defender.z, attacker.z),
+            );
+            (
+                attacker.x.wrapping_sub((dx / 8) as u16),
+                attacker.z.wrapping_sub((dz / 8) as u16),
+            )
         };
-        map.apply(&Command::Cast { player: TribeId::Blue, spell: crate::spell::Spell::Blast { at: blast_at } });
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: crate::spell::Spell::Blast { at: blast_at },
+        });
         map.run(crate::unit::CAST_RELEASE);
-        until(&mut map, 300, |m| !matches!(m.unit(attacker).unwrap().action, Action::Tumbling | Action::Settling { .. } | Action::Melee { .. } | Action::Challenge { .. }))
-            .expect("back on its feet");
+        until(&mut map, 300, |m| {
+            !matches!(
+                m.unit(attacker).unwrap().action,
+                Action::Tumbling
+                    | Action::Settling { .. }
+                    | Action::Melee { .. }
+                    | Action::Challenge { .. }
+            )
+        })
+        .expect("back on its feet");
 
-        let (attacker_cell, defender_cell) = (map.unit(attacker).unwrap().cell(), map.unit(defender).unwrap().cell());
+        let (attacker_cell, defender_cell) = (
+            map.unit(attacker).unwrap().cell(),
+            map.unit(defender).unwrap().cell(),
+        );
         let size = map.terrain.size() as i32;
-        let seen = crate::spotting::square(attacker_cell, UnitKind::Warrior.stats().sight, size).any(|c| c == defender_cell);
-        assert!(!seen, "blasted past its own auto-scan square: attacker {attacker_cell:?}, defender {defender_cell:?}");
+        let seen = crate::spotting::square(attacker_cell, UnitKind::Warrior.stats().sight, size)
+            .any(|c| c == defender_cell);
+        assert!(
+            !seen,
+            "blasted past its own auto-scan square: attacker {attacker_cell:?}, defender {defender_cell:?}"
+        );
         assert!(
             matches!(map.unit(attacker).unwrap().action, Action::Attacking { target: Target::Unit(id), .. } if id == defender),
             "the attack order survived the fight and resumed on its own, not idle: {:?}",
@@ -669,20 +1068,50 @@ mod tests {
         // nearby enemy shaman on its own before the blast ever reaches it (which would give it a real order to
         // legitimately resume, defeating the point of this test).
         let sight = UnitKind::Warrior.stats().sight as u32 * 512;
-        let range = map.cast_range(TribeId::Blue, crate::spell_book::SpellKind::Blast).unwrap();
-        assert!(range > sight, "test assumes Blast reaches farther than a warrior's own sight");
+        let range = map
+            .cast_range(TribeId::Blue, crate::spell_book::SpellKind::Blast)
+            .unwrap();
+        assert!(
+            range > sight,
+            "test assumes Blast reaches farther than a warrior's own sight"
+        );
         let offset = ((sight + range) / 2) as u16;
-        let w = map.spawn(TribeId::Red, UnitKind::Warrior, (s.x.wrapping_add(offset), s.z)).id;
+        let w = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Warrior,
+                (s.x.wrapping_add(offset), s.z),
+            )
+            .id;
         // Right on the warrior itself: still within the shaman's cast range (`offset < range` above), and no
         // nearer the shaman than that, which would shrink the sight/range gap this test relies on.
-        let blast_at = { let u = map.unit(w).unwrap(); (u.x, u.z) };
-        map.apply(&Command::Cast { player: TribeId::Blue, spell: crate::spell::Spell::Blast { at: blast_at } });
+        let blast_at = {
+            let u = map.unit(w).unwrap();
+            (u.x, u.z)
+        };
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: crate::spell::Spell::Blast { at: blast_at },
+        });
         map.run(crate::unit::CAST_RELEASE);
         // The fireball still has to fly in (blast.rs "From cast to effect") before it throws her: wait for that
         // first, so this doesn't race a pre-blast auto-scan into an unrelated `Action::Attacking`.
-        until(&mut map, 300, |m| matches!(m.unit(w).unwrap().action, Action::Tumbling)).expect("thrown by the blast");
-        until(&mut map, 300, |m| !matches!(m.unit(w).unwrap().action, Action::Tumbling | Action::Settling { .. })).expect("back on its feet");
-        assert_eq!(map.unit(w).unwrap().action, Action::Idle, "nothing to resume: stays idle, not Attacking anyone");
+        until(&mut map, 300, |m| {
+            matches!(m.unit(w).unwrap().action, Action::Tumbling)
+        })
+        .expect("thrown by the blast");
+        until(&mut map, 300, |m| {
+            !matches!(
+                m.unit(w).unwrap().action,
+                Action::Tumbling | Action::Settling { .. }
+            )
+        })
+        .expect("back on its feet");
+        assert_eq!(
+            map.unit(w).unwrap().action,
+            Action::Idle,
+            "nothing to resume: stays idle, not Attacking anyone"
+        );
     }
 
     /// `kind` of `tribe` going for `target`, standing next to it.
@@ -690,7 +1119,10 @@ mod tests {
         let t = map.unit(target).unwrap();
         let at = (t.x.wrapping_add(100), t.z.wrapping_add(50));
         let u = map.spawn(tribe, kind, at);
-        u.action = Action::Attacking { target: crate::unit::Target::Unit(target), to: at };
+        u.action = Action::Attacking {
+            target: crate::unit::Target::Unit(target),
+            to: at,
+        };
         u.id
     }
 
@@ -706,7 +1138,11 @@ mod tests {
         let brave = attacker(&mut map, TribeId::Blue, UnitKind::Brave, t);
         map.join_melees();
         assert_eq!(melee_of(&map, fire), None, "a firewarrior never joins");
-        assert_eq!((melee_of(&map, brave), melee_of(&map, a)), (ring, ring), "1 against 2");
+        assert_eq!(
+            (melee_of(&map, brave), melee_of(&map, a)),
+            (ring, ring),
+            "1 against 2"
+        );
     }
 
     #[test]
@@ -717,7 +1153,17 @@ mod tests {
         let c = attacker(&mut map, TribeId::Red, UnitKind::Brave, a);
         map.join_melees();
         assert_eq!(map.coordinators.melees.len(), 2);
-        let per: Vec<usize> = map.coordinators.melees.ids().map(|id| [a, t, b, c].iter().filter(|&&u| melee_of(&map, u) == Some(id)).count()).collect();
+        let per: Vec<usize> = map
+            .coordinators
+            .melees
+            .ids()
+            .map(|id| {
+                [a, t, b, c]
+                    .iter()
+                    .filter(|&&u| melee_of(&map, u) == Some(id))
+                    .count()
+            })
+            .collect();
         assert_eq!(per, [2, 2]);
     }
 
@@ -729,14 +1175,27 @@ mod tests {
             attacker(&mut map, TribeId::Blue, UnitKind::Brave, t);
             map.join_melees();
         }
-        let in_ring = |map: &GameMap| map.units.iter().filter(|u| melee_of(map, u.id) == ring).count();
+        let in_ring = |map: &GameMap| {
+            map.units
+                .iter()
+                .filter(|u| melee_of(map, u.id) == ring)
+                .count()
+        };
         assert_eq!(in_ring(&map), 4, "3 braves against 1");
         let brave = attacker(&mut map, TribeId::Blue, UnitKind::Brave, t);
         map.join_melees();
-        assert_eq!(melee_of(&map, brave), None, "no one of lower rank to replace");
+        assert_eq!(
+            melee_of(&map, brave),
+            None,
+            "no one of lower rank to replace"
+        );
         let warrior = attacker(&mut map, TribeId::Blue, UnitKind::Warrior, t);
         map.join_melees();
-        assert_eq!((melee_of(&map, warrior), in_ring(&map)), (ring, 4), "a brave gave way");
+        assert_eq!(
+            (melee_of(&map, warrior), in_ring(&map)),
+            (ring, 4),
+            "a brave gave way"
+        );
     }
 
     #[test]
@@ -751,7 +1210,10 @@ mod tests {
 
     #[test]
     fn a_firewarrior_strikes_twice_as_long() {
-        assert_eq!(move_turns(UnitKind::Firewarrior, Move::Strike(Blow::Knock)), 2 * move_turns(UnitKind::Brave, Move::Strike(Blow::Knock)));
+        assert_eq!(
+            move_turns(UnitKind::Firewarrior, Move::Strike(Blow::Knock)),
+            2 * move_turns(UnitKind::Brave, Move::Strike(Blow::Knock))
+        );
     }
 
     #[test]

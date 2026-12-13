@@ -156,10 +156,18 @@ pub struct LevelVersion {
 impl LevelVersion {
     pub fn parse(data: &[u8]) -> Result<Self, LevelError> {
         if data.len() < VER_SIZE {
-            return Err(LevelError::BadSize { expected: VER_SIZE, got: data.len() });
+            return Err(LevelError::BadSize {
+                expected: VER_SIZE,
+                got: data.len(),
+            });
         }
         let i32_at = |o: usize| i32::from_le_bytes(data[o..o + 4].try_into().unwrap());
-        Ok(LevelVersion { version: i32_at(0), created_by: c_string(&data[4..36]), created_on: c_string(&data[36..64]), checksum: i32_at(64) })
+        Ok(LevelVersion {
+            version: i32_at(0),
+            created_by: c_string(&data[4..36]),
+            created_on: c_string(&data[36..64]),
+            checksum: i32_at(64),
+        })
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<Self, LevelError> {
@@ -192,8 +200,13 @@ mod tests {
     #[test]
     fn name_theme_bank_flags() {
         let hdr = LevelHeader::parse(&header());
-        assert_eq!((hdr.name.as_str(), hdr.theme, hdr.object_bank, hdr.tribes), ("Level 1", 12, 6, 4));
-        assert!(hdr.flags.has(LevelFlags::FOG_OF_WAR) && hdr.flags.has(LevelFlags::NO_GUEST_SPELLS));
+        assert_eq!(
+            (hdr.name.as_str(), hdr.theme, hdr.object_bank, hdr.tribes),
+            ("Level 1", 12, 6, 4)
+        );
+        assert!(
+            hdr.flags.has(LevelFlags::FOG_OF_WAR) && hdr.flags.has(LevelFlags::NO_GUEST_SPELLS)
+        );
         assert!(!hdr.flags.has(LevelFlags::SHAMAN_OMNI));
     }
 
@@ -208,7 +221,11 @@ mod tests {
     #[test]
     fn ai_scripts_in_owner_order_and_allies() {
         let hdr = LevelHeader::parse(&header());
-        assert_eq!(hdr.ai_scripts, [0, 10, 12, 13], "blue at 99, then red, yellow, green");
+        assert_eq!(
+            hdr.ai_scripts,
+            [0, 10, 12, 13],
+            "blue at 99, then red, yellow, green"
+        );
         assert!(hdr.allied(1, 2) && hdr.allied(0, 0) && !hdr.allied(0, 1) && !hdr.allied(3, 0));
     }
 
@@ -233,7 +250,15 @@ mod tests {
         v[4..11].copy_from_slice(b"acullum");
         v[36..56].copy_from_slice(b"Sep 21 1998 17:09:26");
         let ver = LevelVersion::parse(&v).unwrap();
-        assert_eq!((ver.version, ver.created_by.as_str(), ver.created_on.as_str(), ver.checksum), (11, "acullum", "Sep 21 1998 17:09:26", 0));
+        assert_eq!(
+            (
+                ver.version,
+                ver.created_by.as_str(),
+                ver.created_on.as_str(),
+                ver.checksum
+            ),
+            (11, "acullum", "Sep 21 1998 17:09:26", 0)
+        );
         assert!(LevelVersion::parse(&v[..10]).is_err());
     }
 }

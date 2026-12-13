@@ -22,17 +22,62 @@ pub enum Timing {
 }
 
 pub const SHOTS: &[PoseShot] = &[
-    PoseShot { pose: "idle", clip: "Idle", frames: 8, timing: Timing::Loop, sink: 0.0 },
-    PoseShot { pose: "walk", clip: "Walk", frames: 12, timing: Timing::Loop, sink: 0.0 },
-    PoseShot { pose: "pray", clip: "SitDown", frames: 1, timing: Timing::End, sink: 0.0 },
-    PoseShot { pose: "cast", clip: "Jump", frames: 12, timing: Timing::Once, sink: 0.0 },
-    PoseShot { pose: "fall", clip: "Death", frames: 8, timing: Timing::Once, sink: 0.0 },
-    PoseShot { pose: "drown", clip: "RecieveHit", frames: 4, timing: Timing::Loop, sink: 0.45 },
-    PoseShot { pose: "stranded", clip: "Victory", frames: 4, timing: Timing::Span(0.45, 0.8), sink: 0.0 },
+    PoseShot {
+        pose: "idle",
+        clip: "Idle",
+        frames: 8,
+        timing: Timing::Loop,
+        sink: 0.0,
+    },
+    PoseShot {
+        pose: "walk",
+        clip: "Walk",
+        frames: 12,
+        timing: Timing::Loop,
+        sink: 0.0,
+    },
+    PoseShot {
+        pose: "pray",
+        clip: "SitDown",
+        frames: 1,
+        timing: Timing::End,
+        sink: 0.0,
+    },
+    PoseShot {
+        pose: "cast",
+        clip: "Jump",
+        frames: 12,
+        timing: Timing::Once,
+        sink: 0.0,
+    },
+    PoseShot {
+        pose: "fall",
+        clip: "Death",
+        frames: 8,
+        timing: Timing::Once,
+        sink: 0.0,
+    },
+    PoseShot {
+        pose: "drown",
+        clip: "RecieveHit",
+        frames: 4,
+        timing: Timing::Loop,
+        sink: 0.45,
+    },
+    PoseShot {
+        pose: "stranded",
+        clip: "Victory",
+        frames: 4,
+        timing: Timing::Span(0.45, 0.8),
+        sink: 0.0,
+    },
 ];
 
 pub fn shot(pose: &str) -> &'static PoseShot {
-    SHOTS.iter().find(|s| s.pose == pose).unwrap_or_else(|| panic!("no shot for pose {pose}"))
+    SHOTS
+        .iter()
+        .find(|s| s.pose == pose)
+        .unwrap_or_else(|| panic!("no shot for pose {pose}"))
 }
 
 /// Time of frame `k` of `n` in a clip lasting `duration`.
@@ -52,7 +97,9 @@ mod tests {
 
     #[test]
     fn loops_never_reach_the_end() {
-        let times: Vec<f32> = (0..4).map(|k| frame_time(Timing::Loop, k, 4, 2.0, "drown")).collect();
+        let times: Vec<f32> = (0..4)
+            .map(|k| frame_time(Timing::Loop, k, 4, 2.0, "drown"))
+            .collect();
         assert_eq!(times, [0.0, 0.5, 1.0, 1.5]);
     }
 
@@ -72,7 +119,9 @@ mod tests {
 
     #[test]
     fn span_loops_inside_its_window() {
-        let t: Vec<f32> = (0..4).map(|k| frame_time(Timing::Span(0.5, 1.0), k, 4, 2.0, "stranded")).collect();
+        let t: Vec<f32> = (0..4)
+            .map(|k| frame_time(Timing::Span(0.5, 1.0), k, 4, 2.0, "stranded"))
+            .collect();
         assert_eq!(t, [1.0, 1.25, 1.5, 1.75]);
     }
 }

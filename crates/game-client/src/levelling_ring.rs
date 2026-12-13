@@ -5,10 +5,10 @@
 //! the levelling's star sprite (`sparkles.rs`). Their height over the ground is ours.
 
 use crate::camera::{CameraRig, CurveParamsRes};
-use crate::grounded::{render_pos, Grounded};
+use crate::grounded::{Grounded, render_pos};
 use crate::sim_time::SimNow;
-use crate::sparkles::{mix, twinkle_at, SparkleAssets, LIFT, SIZE};
-use crate::views::{sync_views, WorldView};
+use crate::sparkles::{LIFT, SIZE, SparkleAssets, mix, twinkle_at};
+use crate::views::{WorldView, sync_views};
 use crate::world::CurrentMap;
 use bevy::ecs::system::SystemParamItem;
 use bevy::light::NotShadowCaster;
@@ -83,40 +83,91 @@ impl WorldView for LevellingRingView {
         unit.id.raw()
     }
 
-    fn spawn(unit: &Unit, view: &mut EntityCommands, (commands, _, _, _, assets, _, _): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        unit: &Unit,
+        view: &mut EntityCommands,
+        (commands, _, _, _, assets, _, _): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         view.insert((Transform::default(), Visibility::Visible));
         let entity = view.id();
         for _ in 0..SPARKLES * (1 + SMALL_LIFE) {
-            commands.spawn((LevellingStar, Mesh3d(assets.quad.clone()), MeshMaterial3d(assets.material.clone()), Transform::from_scale(Vec3::ZERO), NotShadowCaster, crate::hover::NoOutline, ChildOf(entity)));
+            commands.spawn((
+                LevellingStar,
+                Mesh3d(assets.quad.clone()),
+                MeshMaterial3d(assets.material.clone()),
+                Transform::from_scale(Vec3::ZERO),
+                NotShadowCaster,
+                crate::hover::NoOutline,
+                ChildOf(entity),
+            ));
         }
-        Some(LevellingRingView { id: unit.id.raw(), entity })
+        Some(LevellingRingView {
+            id: unit.id.raw(),
+            entity,
+        })
     }
 
-    fn update(&self, unit: &Unit, now: SimNow, (_, map, rig, params, _, children, stars): &mut SystemParamItem<Self::Params>) {
+    fn update(
+        &self,
+        unit: &Unit,
+        now: SimNow,
+        (_, map, rig, params, _, children, stars): &mut SystemParamItem<Self::Params>,
+    ) {
         let Some(done) = levelling(unit) else { return };
-        let Some(site) = map.0.sites.iter().find(|s| unit.owner.tribe() == Some(s.owner)) else { return };
+        let Some(site) = map
+            .0
+            .sites
+            .iter()
+            .find(|s| unit.owner.tribe() == Some(s.owner))
+        else {
+            return;
+        };
         let terrain = &map.0.terrain;
         let centre = Vec2::new(site.x as f32, site.z as f32) / 512.0;
         let step = done as f32 + now.frac;
         let place = |k: u32, at_step: f32| {
             let (angle, r) = ring_point(k, at_step);
-            render_pos(terrain, &Grounded { at: centre + Vec2::from_angle(angle) * r, half: 0.0 }, rig.focus, &params.0)
+            render_pos(
+                terrain,
+                &Grounded {
+                    at: centre + Vec2::from_angle(angle) * r,
+                    half: 0.0,
+                },
+                rig.focus,
+                &params.0,
+            )
         };
         let mut poses: Vec<(Vec3, f32)> = Vec::new();
         for k in 0..SPARKLES {
-            let size = twinkle_at(mix(self.id ^ mix(k)), TWINKLE, now).size.max(SIZE * 0.35);
+            let size = twinkle_at(mix(self.id ^ mix(k)), TWINKLE, now)
+                .size
+                .max(SIZE * 0.35);
             poses.extend(place(k, step).map(|p| (p + Vec3::Y * (LIFT + HEIGHT), size)));
             for back in 0..SMALL_LIFE.min(done + 1) {
                 let dropped = done - back;
-                poses.extend(place(k, dropped as f32).map(|p| (p + Vec3::Y * (LIFT + HEIGHT), small_size(back as f32 + now.frac))));
+                poses.extend(place(k, dropped as f32).map(|p| {
+                    (
+                        p + Vec3::Y * (LIFT + HEIGHT),
+                        small_size(back as f32 + now.frac),
+                    )
+                }));
             }
         }
         let facing = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
-        let have = children.get(self.entity).map(|c| c.to_vec()).unwrap_or_default();
+        let have = children
+            .get(self.entity)
+            .map(|c| c.to_vec())
+            .unwrap_or_default();
         for (k, &star) in have.iter().enumerate() {
-            let Ok(mut t) = stars.get_mut(star) else { continue };
+            let Ok(mut t) = stars.get_mut(star) else {
+                continue;
+            };
             *t = match poses.get(k) {
-                Some(&(at, size)) => Transform { translation: at, rotation: facing, scale: Vec3::splat(size) },
+                Some(&(at, size)) => Transform {
+                    translation: at,
+                    rotation: facing,
+                    scale: Vec3::splat(size),
+                },
                 None => Transform::from_scale(Vec3::ZERO),
             };
         }
@@ -127,7 +178,10 @@ pub struct LevellingRingPlugin;
 
 impl Plugin for LevellingRingPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, sync_views::<LevellingRingView>.after(crate::units::run_ticks));
+        app.add_systems(
+            Update,
+            sync_views::<LevellingRingView>.after(crate::units::run_ticks),
+        );
     }
 }
 
@@ -140,11 +194,17 @@ mod tests {
         let (a0, r0) = ring_point(0, 0.0);
         let (a1, r1) = ring_point(0, 1.0);
         assert_eq!((a0, r0), (0.0, 320.0 / 512.0));
-        assert!(((a1 - a0).to_degrees() - 91.0 * 360.0 / 2048.0).abs() < 1e-3, "16 degrees");
+        assert!(
+            ((a1 - a0).to_degrees() - 91.0 * 360.0 / 2048.0).abs() < 1e-3,
+            "16 degrees"
+        );
         assert_eq!(r1, 480.0 / 512.0);
         assert_eq!(ring_point(0, 20.0).1, 4.0, "capped at 2048");
         let (b, _) = ring_point(1, 0.0);
-        assert!((b.to_degrees() - 360.0 / 32.0).abs() < 1e-3, "32 evenly round");
+        assert!(
+            (b.to_degrees() - 360.0 / 32.0).abs() < 1e-3,
+            "32 evenly round"
+        );
     }
 
     #[test]

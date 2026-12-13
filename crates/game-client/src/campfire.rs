@@ -5,7 +5,9 @@
 
 use crate::flame::{self, Flame, FlameFrames};
 use crate::grounded::Grounded;
-use crate::original_models::{atlas_image, object_mesh, solid_part, to_mesh, MeshData, OriginalObjects};
+use crate::original_models::{
+    MeshData, OriginalObjects, atlas_image, object_mesh, solid_part, to_mesh,
+};
 use crate::world::{CurrentMap, LevelList};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
@@ -51,21 +53,34 @@ impl Plugin for CampfirePlugin {
 /// Four logs in a cross, leaning in a little: the generated fire's wood.
 fn generated_logs() -> MeshData {
     let (r, top) = (SIZE / 2.0, LOG);
-    let ends = [Vec3::X, Vec3::Z, -Vec3::X, -Vec3::Z].map(|d| (d * r + Vec3::Y * LOG / 2.0, d * r * 0.1 + Vec3::Y * top));
+    let ends = [Vec3::X, Vec3::Z, -Vec3::X, -Vec3::Z]
+        .map(|d| (d * r + Vec3::Y * LOG / 2.0, d * r * 0.1 + Vec3::Y * top));
     crate::construction::beams(&ends, LOG)
 }
 
 /// The original fire for `theme`: object 0's logs and flame mesh, and its atlas. None without the
 /// original files.
-fn original_art(levels: &LevelList, objects: &OriginalObjects, theme: u8, meshes: &mut Assets<Mesh>, images: &mut Assets<Image>, mats: &mut Assets<StandardMaterial>) -> Option<FireArt> {
+fn original_art(
+    levels: &LevelList,
+    objects: &OriginalObjects,
+    theme: u8,
+    meshes: &mut Assets<Mesh>,
+    images: &mut Assets<Image>,
+    mats: &mut Assets<StandardMaterial>,
+) -> Option<FireArt> {
     if !levels.original {
         return None;
     }
     let obj = objects.0.as_ref()?.get(CAMP_FIRE)?;
     let load = || -> Result<_, pop3_format::LevelError> {
-        Ok((Atlas::load(&levels.data_dir, theme)?, Theme::load(&levels.data_dir, theme)?))
+        Ok((
+            Atlas::load(&levels.data_dir, theme)?,
+            Theme::load(&levels.data_dir, theme)?,
+        ))
     };
-    let (atlas, palette) = load().map_err(|e| warn!("camp fire art for theme {theme}: {e}")).ok()?;
+    let (atlas, palette) = load()
+        .map_err(|e| warn!("camp fire art for theme {theme}: {e}"))
+        .ok()?;
     let logs_material = mats.add(StandardMaterial {
         base_color_texture: Some(images.add(atlas_image(&atlas, &palette.palette))),
         perceptual_roughness: 0.95,
@@ -80,19 +95,36 @@ fn original_art(levels: &LevelList, objects: &OriginalObjects, theme: u8, meshes
     })
 }
 
-fn generated_art(theme: u8, meshes: &mut Assets<Mesh>, mats: &mut Assets<StandardMaterial>) -> FireArt {
+fn generated_art(
+    theme: u8,
+    meshes: &mut Assets<Mesh>,
+    mats: &mut Assets<StandardMaterial>,
+) -> FireArt {
     FireArt {
         theme,
         logs: meshes.add(to_mesh(generated_logs())),
-        logs_material: mats.add(StandardMaterial { base_color: LOG_COLOUR, perceptual_roughness: 0.95, ..default() }),
+        logs_material: mats.add(StandardMaterial {
+            base_color: LOG_COLOUR,
+            perceptual_roughness: 0.95,
+            ..default()
+        }),
         flame: meshes.add(to_mesh(flame::crossed_boards(SIZE))),
     }
 }
 
 /// Which fires need a view and which views have no fire left, by id.
 pub fn view_changes(fires: &[Campfire], shown: &[u32]) -> (Vec<usize>, Vec<u32>) {
-    let new = fires.iter().enumerate().filter(|(_, f)| !shown.contains(&f.id)).map(|(i, _)| i).collect();
-    let gone = shown.iter().copied().filter(|id| !fires.iter().any(|f| f.id == *id)).collect();
+    let new = fires
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| !shown.contains(&f.id))
+        .map(|(i, _)| i)
+        .collect();
+    let gone = shown
+        .iter()
+        .copied()
+        .filter(|id| !fires.iter().any(|f| f.id == *id))
+        .collect();
     (new, gone)
 }
 
@@ -123,7 +155,15 @@ fn sync_views(
     }
     let Some(art) = art else {
         if !map.0.campfires.is_empty() {
-            let made = original_art(&levels, &objects, theme, &mut meshes, &mut images, &mut mats).unwrap_or_else(|| generated_art(theme, &mut meshes, &mut mats));
+            let made = original_art(
+                &levels,
+                &objects,
+                theme,
+                &mut meshes,
+                &mut images,
+                &mut mats,
+            )
+            .unwrap_or_else(|| generated_art(theme, &mut meshes, &mut mats));
             commands.insert_resource(made);
         }
         return;
@@ -134,16 +174,36 @@ fn sync_views(
             commands.entity(e).despawn();
         }
     }
-    let frames = if new.is_empty() { &[][..] } else { flames.get(&levels, theme, &mut images, &mut mats) };
+    let frames = if new.is_empty() {
+        &[][..]
+    } else {
+        flames.get(&levels, theme, &mut images, &mut mats)
+    };
     let cell = WORLD_UNITS_PER_CELL as f32;
     for i in new {
         let fire = &map.0.campfires[i];
         let at = Vec2::new(fire.x as f32, fire.z as f32) / cell;
-        commands.spawn((FireView(fire.id), crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery), Grounded { at, half: HALF }, Transform::default(), Visibility::Hidden)).with_children(|v| {
-            v.spawn((Mesh3d(art.logs.clone()), MeshMaterial3d(art.logs_material.clone())));
-            let offset = fire.id as usize * 3 % flame::FRAMES;
-            v.spawn((Flame { offset }, Mesh3d(art.flame.clone()), MeshMaterial3d(frames[offset].clone()), NotShadowCaster));
-        });
+        commands
+            .spawn((
+                FireView(fire.id),
+                crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery),
+                Grounded { at, half: HALF },
+                Transform::default(),
+                Visibility::Hidden,
+            ))
+            .with_children(|v| {
+                v.spawn((
+                    Mesh3d(art.logs.clone()),
+                    MeshMaterial3d(art.logs_material.clone()),
+                ));
+                let offset = fire.id as usize * 3 % flame::FRAMES;
+                v.spawn((
+                    Flame { offset },
+                    Mesh3d(art.flame.clone()),
+                    MeshMaterial3d(frames[offset].clone()),
+                    NotShadowCaster,
+                ));
+            });
     }
 }
 
@@ -153,10 +213,17 @@ mod tests {
 
     #[test]
     fn views_follow_the_fires_by_id() {
-        let fires = [Campfire::new(1, TribeId::Blue, (1, 1)), Campfire::new(4, TribeId::Blue, (2, 2))];
+        let fires = [
+            Campfire::new(1, TribeId::Blue, (1, 1)),
+            Campfire::new(4, TribeId::Blue, (2, 2)),
+        ];
         assert_eq!(view_changes(&fires, &[]), (vec![0, 1], vec![]));
         assert_eq!(view_changes(&fires, &[1, 4]), (vec![], vec![]));
-        assert_eq!(view_changes(&fires[1..], &[1, 4]), (vec![], vec![1]), "fire 1 went out");
+        assert_eq!(
+            view_changes(&fires[1..], &[1, 4]),
+            (vec![], vec![1]),
+            "fire 1 went out"
+        );
         assert_eq!(view_changes(&fires, &[4]), (vec![0], vec![]));
     }
 
@@ -164,6 +231,9 @@ mod tests {
     fn generated_logs_lie_within_the_fire() {
         let m = generated_logs();
         assert!(!m.indices.is_empty());
-        assert!(m.positions.iter().all(|p| p[0].abs() <= SIZE / 2.0 + LOG && p[2].abs() <= SIZE / 2.0 + LOG && p[1] >= -LOG && p[1] <= 2.0 * LOG));
+        assert!(m.positions.iter().all(|p| p[0].abs() <= SIZE / 2.0 + LOG
+            && p[2].abs() <= SIZE / 2.0 + LOG
+            && p[1] >= -LOG
+            && p[1] <= 2.0 * LOG));
     }
 }

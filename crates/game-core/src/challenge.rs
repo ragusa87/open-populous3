@@ -3,14 +3,14 @@
 //! (docs/specs/coordinators.md): both link to it, it ticks before them.
 
 use crate::angle;
-use crate::combat::{move_turns, Move};
+use crate::combat::{Move, move_turns};
 use crate::coordinator::{Coordinator, Link, Step};
 use crate::event::{PushKind, WorldEvent};
 use crate::id::Id;
 use crate::map::{GameMap, Lcg};
 use crate::motion::Velocity;
 use crate::time::{Countdown, Tick, Ticks};
-use crate::unit::{isqrt, torus_delta, Action, Unit, UnitId};
+use crate::unit::{Action, Unit, UnitId, isqrt, torus_delta};
 
 pub type ChallengeId = Id<Challenge>;
 
@@ -58,7 +58,9 @@ pub enum Approach {
     /// The attacker reached its target in the open.
     Open,
     /// The target was pulled out of its `building` by its attacker (`crate::wreck`).
-    PulledOut { building: crate::building::BuildingId },
+    PulledOut {
+        building: crate::building::BuildingId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -86,12 +88,32 @@ pub fn taunts(r: u32) -> bool {
 
 impl Challenge {
     pub fn new(attacker: UnitId, target: UnitId) -> Self {
-        Challenge { attacker, target, approach: Approach::Open, phase: Phase::Charge { left: Countdown::new(CHARGE_TICKS) }, taunted: None }
+        Challenge {
+            attacker,
+            target,
+            approach: Approach::Open,
+            phase: Phase::Charge {
+                left: Countdown::new(CHARGE_TICKS),
+            },
+            taunted: None,
+        }
     }
 
     fn end(&self, id: ChallengeId) -> Step {
         let from = Link::Challenge(id);
-        Step { finished: true, events: vec![WorldEvent::Release { unit: self.attacker, from }, WorldEvent::Release { unit: self.target, from }] }
+        Step {
+            finished: true,
+            events: vec![
+                WorldEvent::Release {
+                    unit: self.attacker,
+                    from,
+                },
+                WorldEvent::Release {
+                    unit: self.target,
+                    from,
+                },
+            ],
+        }
     }
 }
 
@@ -116,7 +138,10 @@ pub fn in_reach(a: (u16, u16), t: (u16, u16)) -> bool {
 
 /// The throw of a shove: `speed` per turn from `target`, its heading turned by `turn` from the way to `attacker`.
 pub fn shove_throw(attacker: (u16, u16), target: (u16, u16), speed: i32, turn: u32) -> Velocity {
-    let (dx, dz) = (torus_delta(target.0, attacker.0), torus_delta(target.1, attacker.1));
+    let (dx, dz) = (
+        torus_delta(target.0, attacker.0),
+        torus_delta(target.1, attacker.1),
+    );
     let d = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
     let (x, z) = angle::rotate((dx * speed / d, dz * speed / d), turn);
     Velocity::new(x as i16, SHOVE_LIFT, z as i16)
@@ -130,21 +155,39 @@ impl Coordinator for Challenge {
         }
     }
 
-    fn tick(&mut self, id: Id<Self>, members: &[UnitId], now: Tick, world: &GameMap, rng: &mut Lcg) -> Step {
-        let (Some(a), Some(t)) = (world.unit(self.attacker), world.unit(self.target)) else { return self.end(id) };
+    fn tick(
+        &mut self,
+        id: Id<Self>,
+        members: &[UnitId],
+        now: Tick,
+        world: &GameMap,
+        rng: &mut Lcg,
+    ) -> Step {
+        let (Some(a), Some(t)) = (world.unit(self.attacker), world.unit(self.target)) else {
+            return self.end(id);
+        };
         let linked = members.contains(&a.id) && members.contains(&t.id);
         if !linked || !a.is_alive() || !t.is_alive() || a.owner == t.owner {
             return self.end(id);
         }
-        let (Some(charger), Some(waiting)) = (role_of(a), role_of(t)) else { return self.end(id) };
+        let (Some(charger), Some(waiting)) = (role_of(a), role_of(t)) else {
+            return self.end(id);
+        };
         let mut events = Vec::new();
         let target_at = (t.x, t.z);
         if waiting == Role::Waiting {
-            events.push(WorldEvent::Face { unit: t.id, at: (a.x, a.z) });
+            events.push(WorldEvent::Face {
+                unit: t.id,
+                at: (a.x, a.z),
+            });
             if taunts(rng.next_u32()) {
                 let variant = (rng.next_u32() % TAUNT_VARIANTS) as u8;
                 self.taunted = Some((now, variant));
-                events.push(WorldEvent::Taunted { unit: t.id, at: now, variant });
+                events.push(WorldEvent::Taunted {
+                    unit: t.id,
+                    at: now,
+                    variant,
+                });
             }
         }
         match self.phase {
@@ -152,12 +195,21 @@ impl Coordinator for Challenge {
                 if let Role::Charging { to, .. } = charger
                     && to != target_at
                 {
-                    events.push(WorldEvent::Placed { unit: a.id, at: target_at });
+                    events.push(WorldEvent::Placed {
+                        unit: a.id,
+                        at: target_at,
+                    });
                 }
                 if reached((a.x, a.z), target_at) && waiting == Role::Waiting {
                     // No pushing (`GameMap::no_push`): reaching the target starts the fight ("Pre-fight" [exe]).
                     if matches!(self.phase, Phase::Recharge { .. }) || world.no_push {
-                        return Step { finished: true, events: vec![WorldEvent::StartMelee { attacker: a.id, target: t.id }] };
+                        return Step {
+                            finished: true,
+                            events: vec![WorldEvent::StartMelee {
+                                attacker: a.id,
+                                target: t.id,
+                            }],
+                        };
                     }
                     events.push(WorldEvent::Shove { attacker: a.id });
                     self.phase = Phase::Shove;
@@ -170,13 +222,24 @@ impl Coordinator for Challenge {
                     let speed = SHOVE_SPEED.0 + (rng.next_u32() % SHOVE_SPEED.1 as u32) as i32;
                     let turn = SHOVE_TURN.0 + rng.next_u32() % SHOVE_TURN.1;
                     let vel = shove_throw((a.x, a.z), target_at, speed, turn);
-                    events.push(WorldEvent::Push { unit: t.id, vel, kind: PushKind::Melee });
+                    events.push(WorldEvent::Push {
+                        unit: t.id,
+                        vel,
+                        kind: PushKind::Melee,
+                    });
                 }
-                Role::Charging { .. } => self.phase = Phase::Recharge { left: Countdown::new(CHARGE_TICKS) },
+                Role::Charging { .. } => {
+                    self.phase = Phase::Recharge {
+                        left: Countdown::new(CHARGE_TICKS),
+                    }
+                }
                 _ => {}
             },
         }
-        Step { finished: false, events }
+        Step {
+            finished: false,
+            events,
+        }
     }
 }
 
@@ -187,32 +250,63 @@ impl GameMap {
     pub(crate) fn start_challenges(&mut self) {
         for i in 0..self.units.len() {
             let a = &self.units[i];
-            let Action::Attacking { target: crate::unit::Target::Unit(target), .. } = a.action else { continue };
+            let Action::Attacking {
+                target: crate::unit::Target::Unit(target),
+                ..
+            } = a.action
+            else {
+                continue;
+            };
             if a.kind.stats().throws {
                 continue;
             }
-            let Some(j) = self.unit_index(target) else { continue };
+            let Some(j) = self.unit_index(target) else {
+                continue;
+            };
             let t = &self.units[j];
             let free = self.linked(t).is_none();
-            if !free || t.thrown() || !crate::attack::may_attack(a, t) || matches!(t.action, Action::Casting { .. }) || !t.in_the_open() || !in_reach((a.x, a.z), (t.x, t.z)) {
+            if !free
+                || t.thrown()
+                || !crate::attack::may_attack(a, t)
+                || matches!(t.action, Action::Casting { .. })
+                || !t.in_the_open()
+                || !in_reach((a.x, a.z), (t.x, t.z))
+            {
                 continue;
             }
             let base = a.kind.speed();
             let speed = base + (self.rng.next_u32() % (base as u32 / 4).max(1)) as i32;
             let to = (t.x, t.z);
             let id = self.new_id_of();
-            self.coordinators.challenges.insert(id, Challenge::new(self.units[i].id, target));
-            self.units[i].join(Action::Challenge { challenge: id, role: Role::Charging { to, speed } });
-            self.units[j].join(Action::Challenge { challenge: id, role: Role::Waiting });
+            self.coordinators
+                .challenges
+                .insert(id, Challenge::new(self.units[i].id, target));
+            self.units[i].join(Action::Challenge {
+                challenge: id,
+                role: Role::Charging { to, speed },
+            });
+            self.units[j].join(Action::Challenge {
+                challenge: id,
+                role: Role::Waiting,
+            });
         }
     }
 
     /// The attacker in a challenge starts its shove.
     pub(crate) fn shove(&mut self, attacker: UnitId) {
-        let Some(u) = self.unit_mut(attacker) else { return };
-        if let Action::Challenge { challenge, role: Role::Charging { speed, .. } } = u.action {
+        let Some(u) = self.unit_mut(attacker) else {
+            return;
+        };
+        if let Action::Challenge {
+            challenge,
+            role: Role::Charging { speed, .. },
+        } = u.action
+        {
             let left = Countdown::new(Ticks::new(move_turns(u.kind, Move::Shove)));
-            u.action = Action::Challenge { challenge, role: Role::Shoving { left, speed } };
+            u.action = Action::Challenge {
+                challenge,
+                role: Role::Shoving { left, speed },
+            };
         }
     }
 }
@@ -220,10 +314,10 @@ impl GameMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::command::Command;
     use crate::effect::DamageKind;
-    use crate::unit::{octant, Order, Target, UnitKind};
+    use crate::tribes::TribeId;
+    use crate::unit::{Order, Target, UnitKind, octant};
 
     /// A brave of tribe 0 and one of tribe 1 `gap` cells east of it, both near the player's shaman.
     fn pair(gap: i32) -> (GameMap, UnitId, UnitId) {
@@ -231,8 +325,20 @@ mod tests {
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(1024), s.z.wrapping_add(2048));
         let a = map.spawn(TribeId::Blue, UnitKind::Brave, at).id;
-        let t = map.spawn(TribeId::Red, UnitKind::Brave, (at.0.wrapping_add((gap * 512) as u16), at.1)).id;
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: a, order: Order::Attack { target: Target::Unit(t) } });
+        let t = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (at.0.wrapping_add((gap * 512) as u16), at.1),
+            )
+            .id;
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: a,
+            order: Order::Attack {
+                target: Target::Unit(t),
+            },
+        });
         (map, a, t)
     }
 
@@ -251,7 +357,13 @@ mod tests {
     fn an_attacker_in_reach_challenges_charges_and_shoves() {
         let (mut map, a, t) = pair(3);
         until(&mut map, 200, |m| role(m, t).is_some()).expect("challenged");
-        assert!(matches!(role(&map, a), Some(Role::Charging { .. } | Role::Shoving { .. })), "already in reach: it may shove at once");
+        assert!(
+            matches!(
+                role(&map, a),
+                Some(Role::Charging { .. } | Role::Shoving { .. })
+            ),
+            "already in reach: it may shove at once"
+        );
         assert_eq!(role(&map, t), Some(Role::Waiting));
         let life = map.unit(t).unwrap().health;
         until(&mut map, 60, |m| role(m, t) == Some(Role::Shoved)).expect("shoved");
@@ -264,9 +376,16 @@ mod tests {
     fn with_no_pushing_reaching_the_target_starts_the_fight() {
         let (mut map, a, t) = pair(3);
         map.no_push = true;
-        until(&mut map, 200, |m| !m.coordinators.melees.is_empty() || role(m, t) == Some(Role::Shoved)).expect("one or the other");
+        until(&mut map, 200, |m| {
+            !m.coordinators.melees.is_empty() || role(m, t) == Some(Role::Shoved)
+        })
+        .expect("one or the other");
         assert!(role(&map, t) != Some(Role::Shoved), "never shoved");
-        assert!([a, t].iter().all(|&u| matches!(map.unit(u).unwrap().action, Action::Melee { .. })));
+        assert!(
+            [a, t]
+                .iter()
+                .all(|&u| matches!(map.unit(u).unwrap().action, Action::Melee { .. }))
+        );
     }
 
     #[test]
@@ -275,17 +394,29 @@ mod tests {
         until(&mut map, 200, |m| role(m, t) == Some(Role::Shoved)).expect("shoved");
         until(&mut map, 200, |m| m.coordinators.challenges.is_empty()).expect("over");
         assert_eq!(map.coordinators.melees.len(), 1);
-        assert!([a, t].iter().all(|&u| matches!(map.unit(u).unwrap().action, Action::Melee { .. })));
+        assert!(
+            [a, t]
+                .iter()
+                .all(|&u| matches!(map.unit(u).unwrap().action, Action::Melee { .. }))
+        );
     }
 
     #[test]
     fn the_throw_goes_away_from_the_attacker() {
-        for turn in [SHOVE_TURN.0, SHOVE_TURN.0 + SHOVE_TURN.1 / 2, SHOVE_TURN.0 + SHOVE_TURN.1 - 1] {
+        for turn in [
+            SHOVE_TURN.0,
+            SHOVE_TURN.0 + SHOVE_TURN.1 / 2,
+            SHOVE_TURN.0 + SHOVE_TURN.1 - 1,
+        ] {
             let v = shove_throw((1000, 1000), (1300, 1000), 150, turn);
             assert!(v.x > 0, "away on x at {turn}: {v:?}");
             assert!(v.x as i32 * v.x as i32 + v.z as i32 * v.z as i32 > 140 * 140);
         }
-        assert_eq!(shove_throw((1000, 1000), (1300, 1000), 150, 1024), Velocity::new(150, SHOVE_LIFT, 0), "straight away");
+        assert_eq!(
+            shove_throw((1000, 1000), (1300, 1000), 150, 1024),
+            Velocity::new(150, SHOVE_LIFT, 0),
+            "straight away"
+        );
     }
 
     #[test]
@@ -298,9 +429,13 @@ mod tests {
         assert_eq!(map.unit(t).unwrap().action, Action::Idle);
         let (mut map, a, t) = pair(3);
         until(&mut map, 200, |m| role(m, t).is_some()).expect("challenged");
-        let far = map.unit(t).map(|u| (u.x.wrapping_add(20 * 512), u.z)).unwrap();
+        let far = map
+            .unit(t)
+            .map(|u| (u.x.wrapping_add(20 * 512), u.z))
+            .unwrap();
         map.unit_mut(t).unwrap().x = far.0;
-        let left = until(&mut map, 100, |m| m.coordinators.challenges.is_empty()).expect("given up");
+        let left =
+            until(&mut map, 100, |m| m.coordinators.challenges.is_empty()).expect("given up");
         assert!(left <= CHARGE_TICKS.get() + 1);
         assert!(role(&map, a).is_none());
     }
@@ -310,21 +445,54 @@ mod tests {
         let mut map = GameMap::sandbox_walk();
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let (shaman, at) = (s.id, (s.x, s.z.wrapping_add(4 * 512)));
-        let w = map.spawn(TribeId::Red, UnitKind::Warrior, (s.x.wrapping_add(512), s.z)).id;
-        map.spawn(TribeId::Blue, UnitKind::Brave, (at.0.wrapping_sub(20 * 512), at.1));
-        map.apply(&Command::OrderUnit { player: TribeId::Red, unit: w, order: Order::Attack { target: Target::Unit(shaman) } });
+        let w = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Warrior,
+                (s.x.wrapping_add(512), s.z),
+            )
+            .id;
+        map.spawn(
+            TribeId::Blue,
+            UnitKind::Brave,
+            (at.0.wrapping_sub(20 * 512), at.1),
+        );
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Red,
+            unit: w,
+            order: Order::Attack {
+                target: Target::Unit(shaman),
+            },
+        });
         until(&mut map, 200, |m| role(m, shaman).is_some()).expect("challenged");
-        map.apply(&Command::Cast { player: TribeId::Blue, spell: crate::spell::Spell::Blast { at } });
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: crate::spell::Spell::Blast { at },
+        });
         map.run(crate::unit::CAST_RELEASE);
-        assert_eq!(map.fireballs.len(), 1, "her jump not cut short: the shot flew");
+        assert_eq!(
+            map.fireballs.len(),
+            1,
+            "her jump not cut short: the shot flew"
+        );
         until(&mut map, 200, |m| role(m, shaman).is_some()).expect("challenged again after it");
-        let casting = |m: &GameMap| matches!(m.unit(shaman).unwrap().action, Action::Casting { .. });
+        let casting =
+            |m: &GameMap| matches!(m.unit(shaman).unwrap().action, Action::Casting { .. });
         assert_eq!(until(&mut map, 200, casting), None, "not cast again");
         let reborn = crate::unit::REINCARNATION.get();
-        until(&mut map, 400 + reborn, |m| matches!(m.unit(shaman).unwrap().action, Action::Melee { .. })).expect("in a melee");
+        until(&mut map, 400 + reborn, |m| {
+            matches!(m.unit(shaman).unwrap().action, Action::Melee { .. })
+        })
+        .expect("in a melee");
         let fireballs = map.fireballs.len();
-        let near = map.unit(shaman).map(|u| (u.x, u.z.wrapping_add(2 * 512))).unwrap();
-        map.apply(&Command::Cast { player: TribeId::Blue, spell: crate::spell::Spell::Blast { at: near } });
+        let near = map
+            .unit(shaman)
+            .map(|u| (u.x, u.z.wrapping_add(2 * 512)))
+            .unwrap();
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: crate::spell::Spell::Blast { at: near },
+        });
         map.run(crate::unit::CAST_RELEASE);
         assert_eq!(map.fireballs.len(), fireballs + 1, "blasts in a melee too");
     }
@@ -357,6 +525,9 @@ mod tests {
             return; // shoved at once: already in reach, nothing left to check this turn
         }
         let (tu, au) = (map.unit(t).unwrap(), map.unit(a).unwrap());
-        assert_eq!(tu.facing, octant(torus_delta(tu.x, au.x), torus_delta(tu.z, au.z)));
+        assert_eq!(
+            tu.facing,
+            octant(torus_delta(tu.x, au.x), torus_delta(tu.z, au.z))
+        );
     }
 }

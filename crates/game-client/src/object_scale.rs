@@ -12,7 +12,12 @@ pub enum ObjectGroup {
 }
 
 impl ObjectGroup {
-    pub const ALL: [ObjectGroup; 4] = [ObjectGroup::Trees, ObjectGroup::Units, ObjectGroup::Buildings, ObjectGroup::Scenery];
+    pub const ALL: [ObjectGroup; 4] = [
+        ObjectGroup::Trees,
+        ObjectGroup::Units,
+        ObjectGroup::Buildings,
+        ObjectGroup::Scenery,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -74,7 +79,11 @@ impl ObjectScale {
 
     /// One line for the log and the menu.
     pub fn describe(&self) -> String {
-        ObjectGroup::ALL.iter().map(|&g| format!("{} x{:.2}", g.name().to_lowercase(), self.get(g))).collect::<Vec<_>>().join("  ")
+        ObjectGroup::ALL
+            .iter()
+            .map(|&g| format!("{} x{:.2}", g.name().to_lowercase(), self.get(g)))
+            .collect::<Vec<_>>()
+            .join("  ")
     }
 }
 
@@ -82,7 +91,8 @@ pub struct ObjectScalePlugin;
 
 impl Plugin for ObjectScalePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<ObjectScale>().add_systems(PostUpdate, apply_scale.before(TransformSystems::Propagate));
+        app.init_resource::<ObjectScale>()
+            .add_systems(PostUpdate, apply_scale.before(TransformSystems::Propagate));
     }
 }
 
@@ -112,18 +122,33 @@ mod tests {
         assert_eq!(s.get(ObjectGroup::Units), UNITS_SCALE, "bad value ignored");
         assert_eq!(s.get(ObjectGroup::Buildings), SCALE_RANGE.1, "clamped");
         assert_eq!(s.get(ObjectGroup::Scenery), 1.0);
-        assert_eq!(ObjectScale::from_env(|_| None).describe(), "trees x1.00  units x1.50  buildings x1.00  scenery x1.00");
+        assert_eq!(
+            ObjectScale::from_env(|_| None).describe(),
+            "trees x1.00  units x1.50  buildings x1.00  scenery x1.00"
+        );
     }
 
     #[test]
     fn a_scaled_root_follows_its_group() {
         let mut app = App::new();
-        app.insert_resource(ObjectScale::from_env(|_| None)).add_systems(Update, apply_scale);
-        let tree = app.world_mut().spawn((Scaled(ObjectGroup::Trees), Transform::default())).id();
-        let hut = app.world_mut().spawn((Scaled(ObjectGroup::Buildings), Transform::default())).id();
-        app.world_mut().resource_mut::<ObjectScale>().set(ObjectGroup::Trees, 2.0);
+        app.insert_resource(ObjectScale::from_env(|_| None))
+            .add_systems(Update, apply_scale);
+        let tree = app
+            .world_mut()
+            .spawn((Scaled(ObjectGroup::Trees), Transform::default()))
+            .id();
+        let hut = app
+            .world_mut()
+            .spawn((Scaled(ObjectGroup::Buildings), Transform::default()))
+            .id();
+        app.world_mut()
+            .resource_mut::<ObjectScale>()
+            .set(ObjectGroup::Trees, 2.0);
         app.update();
-        assert_eq!(app.world().get::<Transform>(tree).unwrap().scale, Vec3::splat(2.0));
+        assert_eq!(
+            app.world().get::<Transform>(tree).unwrap().scale,
+            Vec3::splat(2.0)
+        );
         assert_eq!(app.world().get::<Transform>(hut).unwrap().scale, Vec3::ONE);
     }
 }

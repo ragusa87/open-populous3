@@ -128,28 +128,42 @@ impl Token {
 
 /// A `DO` command id (the spec's "DO commands" table, values 1028..1223). A thin newtype over the
 /// token value, like `InternalVar`: looked up in a sorted table rather than a 90-variant enum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct CommandId(pub u16);
 
 impl CommandId {
     pub fn from_word(word: u16) -> Option<CommandId> {
-        COMMANDS.binary_search_by_key(&word, |c| c.0).ok().map(|_| CommandId(word))
+        COMMANDS
+            .binary_search_by_key(&word, |c| c.0)
+            .ok()
+            .map(|_| CommandId(word))
     }
 
     /// The editor's script spelling, e.g. `ATTACK`, `STATE_AUTO_ATTACK`.
     pub fn name(self) -> &'static str {
-        COMMANDS[COMMANDS.binary_search_by_key(&self.0, |c| c.0).expect("CommandId always valid")].1
+        COMMANDS[COMMANDS
+            .binary_search_by_key(&self.0, |c| c.0)
+            .expect("CommandId always valid")]
+        .1
     }
 
     /// Looks a command up by its editor spelling, so callers (tests, a future decompiler) never
     /// have to spell out its raw word.
     pub fn from_name(name: &str) -> Option<CommandId> {
-        COMMANDS.iter().find(|c| c.1 == name).map(|c| CommandId(c.0))
+        COMMANDS
+            .iter()
+            .find(|c| c.1 == name)
+            .map(|c| CommandId(c.0))
     }
 
     /// Fixed parameter list for this command, in order.
     pub fn params(self) -> &'static [ParamKind] {
-        COMMANDS[COMMANDS.binary_search_by_key(&self.0, |c| c.0).expect("CommandId always valid")].2
+        COMMANDS[COMMANDS
+            .binary_search_by_key(&self.0, |c| c.0)
+            .expect("CommandId always valid")]
+        .2
     }
 }
 
@@ -487,15 +501,23 @@ mod tests {
 
     #[test]
     fn commands_are_sorted_and_unique() {
-        assert!(COMMANDS.windows(2).all(|w| w[0].0 < w[1].0), "COMMANDS must be sorted by id for binary_search");
+        assert!(
+            COMMANDS.windows(2).all(|w| w[0].0 < w[1].0),
+            "COMMANDS must be sorted by id for binary_search"
+        );
     }
 
     #[test]
     fn commands_are_in_range_and_never_defined_unused_ones() {
-        const NEVER_USED: &[u16] = &[1049, 1052, 1053, 1054, 1055, 1056, 1057, 1060, 1061, 1062, 1063];
+        const NEVER_USED: &[u16] = &[
+            1049, 1052, 1053, 1054, 1055, 1056, 1057, 1060, 1061, 1062, 1063,
+        ];
         for &(id, _, _) in COMMANDS {
             assert!((1028..=1223).contains(&id), "{id} out of DO command range");
-            assert!(!NEVER_USED.contains(&id), "{id} is defined but never used by the compiler");
+            assert!(
+                !NEVER_USED.contains(&id),
+                "{id} is defined but never used by the compiler"
+            );
         }
     }
 
@@ -503,20 +525,38 @@ mod tests {
     fn looks_up_attack_and_its_thirteen_params() {
         let attack = CommandId::from_name("ATTACK").unwrap();
         assert_eq!(attack.params().len(), 13);
-        assert_eq!(CommandId::from_word(attack.0), Some(attack), "from_word and from_name agree");
+        assert_eq!(
+            CommandId::from_word(attack.0),
+            Some(attack),
+            "from_word and from_name agree"
+        );
     }
 
     #[test]
     fn rejects_an_unknown_word_and_a_keyword_slot() {
-        assert_eq!(CommandId::from_word(word::COUNT_WILD), None, "COUNT_WILD is a parameter keyword, not a command");
-        assert_eq!(CommandId::from_word(9999), None, "9999 is not a word used by the format at all");
+        assert_eq!(
+            CommandId::from_word(word::COUNT_WILD),
+            None,
+            "COUNT_WILD is a parameter keyword, not a command"
+        );
+        assert_eq!(
+            CommandId::from_word(9999),
+            None,
+            "9999 is not a word used by the format at all"
+        );
     }
 
     #[test]
     fn decodes_token_and_keyword_words() {
         assert_eq!(Token::from_word(word::EQ), Some(Token::Cmp(CmpOp::Eq)));
         assert_eq!(TeamColor::from_word(word::BLUE), Some(TeamColor::Blue));
-        assert_eq!(AttackType::from_word(word::ATTACK_BY_BALLOON), Some(AttackType::ByBalloon));
-        assert_eq!(TargetType::from_word(word::ATTACK_BUILDING), Some(TargetType::Building));
+        assert_eq!(
+            AttackType::from_word(word::ATTACK_BY_BALLOON),
+            Some(AttackType::ByBalloon)
+        );
+        assert_eq!(
+            TargetType::from_word(word::ATTACK_BUILDING),
+            Some(TargetType::Building)
+        );
     }
 }

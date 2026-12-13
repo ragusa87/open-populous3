@@ -17,16 +17,16 @@ pub use nav::{MenuNav, Outcome};
 pub use pages::Page;
 
 use crate::audio_mix::Mixer;
-use crate::camera::{GameCamera, OverlayCamera};
-use crate::user_settings::SaveSettings;
-use crate::game_speed::GameSpeed;
-use crate::virtual_cursor::VirtualCursor;
 use crate::boot::{BeginGame, GameStep, LoadTarget};
+use crate::camera::{GameCamera, OverlayCamera};
+use crate::game_speed::GameSpeed;
 use crate::savegame::{LoadGameFrom, SaveFile, SaveGameTo, SaveNameField, SaveToLoad};
-use crate::world::{new_game, LevelList};
+use crate::user_settings::SaveSettings;
+use crate::virtual_cursor::VirtualCursor;
+use crate::world::{LevelList, new_game};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use bevy::tasks::{block_on, poll_once, AsyncComputeTaskPool, Task};
+use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use game_core::map::GameMap;
 
 pub(crate) const BACKDROP: Color = Color::srgb(0.06, 0.04, 0.02);
@@ -98,20 +98,56 @@ pub struct MenuPlugin;
 
 impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
-        let saved = std::env::var_os("POP3_LOAD").filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
-        let start = if saved.is_some() { Some(Start::Saved) } else { start_from_env(std::env::var("POP3_START").ok().as_deref(), crate::dev::Capture::from_env(|k| std::env::var(k).ok()).is_some()) };
+        let saved = std::env::var_os("POP3_LOAD")
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from);
+        let start = if saved.is_some() {
+            Some(Start::Saved)
+        } else {
+            start_from_env(
+                std::env::var("POP3_START").ok().as_deref(),
+                crate::dev::Capture::from_env(|k| std::env::var(k).ok()).is_some(),
+            )
+        };
         app.insert_resource(SaveToLoad(saved))
             .insert_state(AppState::Loading)
             .insert_resource(crate::boot::LoadTarget::Boot { then: start })
             .init_resource::<MenuNav>()
             .init_resource::<NewGameBuild>()
-            .configure_sets(Update, Gameplay.run_if(in_state(AppState::Playing).or_else(in_state(AppState::Ended))))
+            .configure_sets(
+                Update,
+                Gameplay.run_if(in_state(AppState::Playing).or_else(in_state(AppState::Ended))),
+            )
             .add_plugins((bevy_view::BevyMenuView, input::MenuInputPlugin))
             .add_systems(Update, begin_game.after(crate::boot::LoadingSystems))
-            .add_systems(Update, poll_new_game_build.in_set(GameBuilt).before(crate::boot::LoadingSystems).run_if(in_state(AppState::Loading)))
-            .add_systems(Update, pause_on_escape.before(crate::virtual_cursor::toggle_capture).in_set(Gameplay).run_if(not(in_state(AppState::Ended))))
-            .add_systems(Update, menu_from_env.in_set(Gameplay).run_if(not(in_state(AppState::Ended))))
-            .add_systems(Update, (refresh_context, refresh_saves).chain().before(input::menu_input).in_set(MenuSystems).run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))))
+            .add_systems(
+                Update,
+                poll_new_game_build
+                    .in_set(GameBuilt)
+                    .before(crate::boot::LoadingSystems)
+                    .run_if(in_state(AppState::Loading)),
+            )
+            .add_systems(
+                Update,
+                pause_on_escape
+                    .before(crate::virtual_cursor::toggle_capture)
+                    .in_set(Gameplay)
+                    .run_if(not(in_state(AppState::Ended))),
+            )
+            .add_systems(
+                Update,
+                menu_from_env
+                    .in_set(Gameplay)
+                    .run_if(not(in_state(AppState::Ended))),
+            )
+            .add_systems(
+                Update,
+                (refresh_context, refresh_saves)
+                    .chain()
+                    .before(input::menu_input)
+                    .in_set(MenuSystems)
+                    .run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))),
+            )
             .add_systems(Update, save_on_leaving_options)
             .add_systems(Update, show_state.run_if(state_changed::<AppState>));
     }
@@ -130,12 +166,32 @@ pub struct View {
 
 pub fn view(state: AppState) -> View {
     match state {
-        AppState::Loading => View { game: false, clear: Some(BACKDROP), menu: None },
-        AppState::Menu => View { game: false, clear: Some(BACKDROP), menu: Some(Color::NONE) },
-        AppState::Playing => View { game: true, clear: None, menu: None },
-        AppState::Paused => View { game: true, clear: None, menu: Some(DIM) },
+        AppState::Loading => View {
+            game: false,
+            clear: Some(BACKDROP),
+            menu: None,
+        },
+        AppState::Menu => View {
+            game: false,
+            clear: Some(BACKDROP),
+            menu: Some(Color::NONE),
+        },
+        AppState::Playing => View {
+            game: true,
+            clear: None,
+            menu: None,
+        },
+        AppState::Paused => View {
+            game: true,
+            clear: None,
+            menu: Some(DIM),
+        },
         // No menu overlay here: game_end.rs draws its own root, over the frozen game, like Paused's.
-        AppState::Ended => View { game: true, clear: None, menu: None },
+        AppState::Ended => View {
+            game: true,
+            clear: None,
+            menu: None,
+        },
     }
 }
 
@@ -150,10 +206,16 @@ fn show_state(
         cam.is_active = v.game;
     }
     for mut cam in &mut overlay {
-        cam.clear_color = v.clear.map_or(ClearColorConfig::None, ClearColorConfig::Custom);
+        cam.clear_color = v
+            .clear
+            .map_or(ClearColorConfig::None, ClearColorConfig::Custom);
     }
     for (mut vis, mut bg) in &mut menu {
-        *vis = if v.menu.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        *vis = if v.menu.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
         bg.0 = v.menu.unwrap_or(Color::NONE);
     }
 }
@@ -174,7 +236,13 @@ enum Built {
 
 /// Starts building the map of a game the loading pass wants (`boot::BeginGame`), on a worker thread so the
 /// loading screen keeps rendering frames while it runs (`poll_new_game_build` picks up the result).
-fn begin_game(mut begins: MessageReader<BeginGame>, mut build: ResMut<NewGameBuild>, levels: Res<LevelList>, saved: Res<SaveToLoad>, mut cursor: ResMut<VirtualCursor>) {
+fn begin_game(
+    mut begins: MessageReader<BeginGame>,
+    mut build: ResMut<NewGameBuild>,
+    levels: Res<LevelList>,
+    saved: Res<SaveToLoad>,
+    mut cursor: ResMut<VirtualCursor>,
+) {
     for BeginGame(start) in begins.read() {
         build.0 = Some(spawn_game_build(*start, levels.clone(), saved.0.clone()));
         cursor.request = Some(true);
@@ -182,7 +250,11 @@ fn begin_game(mut begins: MessageReader<BeginGame>, mut build: ResMut<NewGameBui
 }
 
 /// The actual per-`Start` map construction (`GameSetup::begin`'s old match arm), off the main thread.
-fn spawn_game_build(start: Start, levels: LevelList, saved: Option<std::path::PathBuf>) -> Task<Result<Built, String>> {
+fn spawn_game_build(
+    start: Start,
+    levels: LevelList,
+    saved: Option<std::path::PathBuf>,
+) -> Task<Result<Built, String>> {
     AsyncComputeTaskPool::get().spawn(async move {
         let map = match start {
             Start::Saved => {
@@ -212,12 +284,20 @@ fn poll_new_game_build(
     mut nav: ResMut<MenuNav>,
     mut state: ResMut<NextState<AppState>>,
 ) {
-    let Some(mut task) = build.0.take() else { return };
+    let Some(mut task) = build.0.take() else {
+        return;
+    };
     let Some(built) = block_on(poll_once(&mut task)) else {
         build.0 = Some(task);
         return;
     };
-    let LoadTarget::Game { start, step: GameStep::Building } = *game.target else { return };
+    let LoadTarget::Game {
+        start,
+        step: GameStep::Building,
+    } = *game.target
+    else {
+        return;
+    };
     match built {
         Ok(Built::Map(map)) => game.finish_begin(start, *map),
         Ok(Built::Saved(file)) => loaded.0 = Some(file),
@@ -230,7 +310,10 @@ fn poll_new_game_build(
             return;
         }
     }
-    *game.target = LoadTarget::Game { start, step: GameStep::Built };
+    *game.target = LoadTarget::Game {
+        start,
+        step: GameStep::Built,
+    };
 }
 
 /// What starting, pausing and leaving a game touch.
@@ -249,7 +332,11 @@ pub(crate) struct GameSetup<'w> {
 
 /// Leaves the current game for the main menu (the pause menu's "Main menu", and `game_end.rs`'s dismiss): resets
 /// navigation, clears the selection, switches state. The one implementation both share.
-pub(crate) fn leave_to_menu(game: &mut GameSetup, nav: &mut MenuNav, state: &mut NextState<AppState>) {
+pub(crate) fn leave_to_menu(
+    game: &mut GameSetup,
+    nav: &mut MenuNav,
+    state: &mut NextState<AppState>,
+) {
     *nav = MenuNav::default();
     game.install.clear_selection();
     state.set(AppState::Menu);
@@ -285,11 +372,17 @@ pub(crate) fn pause_on_escape(
 
 /// Dev: `MENU=shortcuts|options|audio|save|load|name|quickload` pauses the game on that page once it runs, `MENU=levels`
 /// opens the main menu's level page, for shots.
-fn menu_from_env(mut done: Local<bool>, mut nav: ResMut<MenuNav>, mut state: ResMut<NextState<AppState>>) {
+fn menu_from_env(
+    mut done: Local<bool>,
+    mut nav: ResMut<MenuNav>,
+    mut state: ResMut<NextState<AppState>>,
+) {
     if std::mem::replace(&mut *done, true) {
         return;
     }
-    let Some((stack, paused)) = std::env::var("MENU").ok().as_deref().and_then(env_stack) else { return };
+    let Some((stack, paused)) = std::env::var("MENU").ok().as_deref().and_then(env_stack) else {
+        return;
+    };
     let levels = stack.last() == Some(&Page::Levels);
     let mut fresh = MenuNav::with_stack(stack[..stack.len() - usize::from(levels)].to_vec());
     (fresh.ctx, fresh.level_focus) = (nav.ctx.clone(), nav.level_focus);
@@ -297,7 +390,11 @@ fn menu_from_env(mut done: Local<bool>, mut nav: ResMut<MenuNav>, mut state: Res
     if levels {
         nav.open_levels();
     }
-    state.set(if paused { AppState::Paused } else { AppState::Menu });
+    state.set(if paused {
+        AppState::Paused
+    } else {
+        AppState::Menu
+    });
 }
 
 /// `MENU=` to the pages open, and whether over a paused game.
@@ -316,7 +413,11 @@ fn env_stack(value: &str) -> Option<(Vec<Page>, bool)> {
 }
 
 /// Leaving the options (whichever way) keeps their settings.
-fn save_on_leaving_options(nav: Res<MenuNav>, mut was_open: Local<bool>, mut save: MessageWriter<SaveSettings>) {
+fn save_on_leaving_options(
+    nav: Res<MenuNav>,
+    mut was_open: Local<bool>,
+    mut save: MessageWriter<SaveSettings>,
+) {
     let open = nav.page().is_options() || nav.page() == Page::Shortcuts;
     if std::mem::replace(&mut *was_open, open) && !open {
         save.write(SaveSettings);
@@ -333,11 +434,19 @@ pub(crate) struct MenuOut<'w, 's> {
     name: Query<'w, 's, &'static bevy::text::EditableText, With<SaveNameField>>,
 }
 
-fn apply(outcome: Option<Outcome>, game: &mut GameSetup, nav: &mut MenuNav, state: &mut NextState<AppState>, out: &mut MenuOut) {
+fn apply(
+    outcome: Option<Outcome>,
+    game: &mut GameSetup,
+    nav: &mut MenuNav,
+    state: &mut NextState<AppState>,
+    out: &mut MenuOut,
+) {
     let saves_dir = crate::savegame::saves_dir;
     match outcome {
         Some(Outcome::Load(i)) => {
-            let Some(path) = nav.ctx.saves.get(i).map(|s| s.path.clone()) else { return };
+            let Some(path) = nav.ctx.saves.get(i).map(|s| s.path.clone()) else {
+                return;
+            };
             if nav.root() == Page::Main {
                 out.to_load.0 = Some(path);
                 *game.target = crate::boot::LoadTarget::game(Start::Saved);
@@ -359,13 +468,21 @@ fn apply(outcome: Option<Outcome>, game: &mut GameSetup, nav: &mut MenuNav, stat
             }
         }
         Some(Outcome::SaveTyped) => {
-            let typed = out.name.iter().next().map(|t| t.value().to_string()).unwrap_or_default();
+            let typed = out
+                .name
+                .iter()
+                .next()
+                .map(|t| t.value().to_string())
+                .unwrap_or_default();
             match (crate::savegame::clean_name(&typed), saves_dir()) {
                 (Some(name), Some(dir)) => {
-                    out.save.write(SaveGameTo(crate::savegame::file_in(&dir, &name)));
+                    out.save
+                        .write(SaveGameTo(crate::savegame::file_in(&dir, &name)));
                     nav.back_to_root();
                 }
-                (None, _) => nav.note = Some("Type a name (letters, digits, space, - or _)".to_string()),
+                (None, _) => {
+                    nav.note = Some("Type a name (letters, digits, space, - or _)".to_string())
+                }
                 (_, None) => nav.note = Some("No place to save to".to_string()),
             }
         }
@@ -424,7 +541,9 @@ fn refresh_saves(mut nav: ResMut<MenuNav>, mut last: Local<Option<Page>>) {
         return;
     }
     if page.lists_saves() {
-        nav.ctx.saves = crate::savegame::saves_dir().map(|d| crate::savegame::list(&d)).unwrap_or_default();
+        nav.ctx.saves = crate::savegame::saves_dir()
+            .map(|d| crate::savegame::list(&d))
+            .unwrap_or_default();
     }
     if before.is_some() && page != Page::NameSave {
         nav.note = None;
@@ -432,13 +551,19 @@ fn refresh_saves(mut nav: ResMut<MenuNav>, mut last: Local<Option<Page>>) {
 }
 
 /// What the pages list follows the level list, the campaign's progress and the game in play.
-pub(crate) fn refresh_context(mut nav: ResMut<MenuNav>, levels: Res<LevelList>, progress: Res<crate::levels::Progress>, target: Res<LoadTarget>) {
+pub(crate) fn refresh_context(
+    mut nav: ResMut<MenuNav>,
+    levels: Res<LevelList>,
+    progress: Res<crate::levels::Progress>,
+    target: Res<LoadTarget>,
+) {
     let tutorial = crate::levels::tutorial(&levels.files);
     let start = match *target {
         LoadTarget::Game { start, .. } => Some(start),
         LoadTarget::Boot { .. } => None,
     };
-    let in_tutorial = start == Some(Start::NewGame) && tutorial.is_some() && tutorial == Some(levels.index);
+    let in_tutorial =
+        start == Some(Start::NewGame) && tutorial.is_some() && tutorial == Some(levels.index);
     let pause = pages::pause_kind(start, in_tutorial);
     if nav.ctx.tutorial != tutorial || nav.ctx.pause != pause {
         nav.ctx.tutorial = tutorial;
@@ -461,31 +586,88 @@ mod tests {
 
     #[test]
     fn menu_draws_no_game_pause_draws_over_it() {
-        assert_eq!(view(AppState::Menu), View { game: false, clear: Some(BACKDROP), menu: Some(Color::NONE) });
-        assert_eq!(view(AppState::Playing), View { game: true, clear: None, menu: None }, "the overlay does not clear the game");
-        assert_eq!(view(AppState::Paused), View { game: true, clear: None, menu: Some(DIM) }, "frozen game under a dimmed menu");
+        assert_eq!(
+            view(AppState::Menu),
+            View {
+                game: false,
+                clear: Some(BACKDROP),
+                menu: Some(Color::NONE)
+            }
+        );
+        assert_eq!(
+            view(AppState::Playing),
+            View {
+                game: true,
+                clear: None,
+                menu: None
+            },
+            "the overlay does not clear the game"
+        );
+        assert_eq!(
+            view(AppState::Paused),
+            View {
+                game: true,
+                clear: None,
+                menu: Some(DIM)
+            },
+            "frozen game under a dimmed menu"
+        );
     }
 
     #[test]
     fn menu_env_opens_pages_for_shots() {
-        assert_eq!(env_stack("shortcuts"), Some((vec![Page::Paused, Page::OptionsGame, Page::Shortcuts], true)));
+        assert_eq!(
+            env_stack("shortcuts"),
+            Some((vec![Page::Paused, Page::OptionsGame, Page::Shortcuts], true))
+        );
         assert_eq!(env_stack("audio"), env_stack("options"));
-        assert_eq!(env_stack("levels"), Some((vec![Page::Main, Page::Levels], false)));
+        assert_eq!(
+            env_stack("levels"),
+            Some((vec![Page::Main, Page::Levels], false))
+        );
         assert_eq!(env_stack("nope"), None);
     }
 
     #[test]
     fn start_picked_from_env() {
         assert_eq!(start_from_env(None, false), None);
-        assert_eq!(start_from_env(None, true), Some(Start::NewGame), "screenshots skip the menu");
+        assert_eq!(
+            start_from_env(None, true),
+            Some(Start::NewGame),
+            "screenshots skip the menu"
+        );
         assert_eq!(start_from_env(Some("menu"), true), None);
-        assert_eq!(start_from_env(Some("sandbox-walk"), false), Some(Start::SandboxWalk));
-        assert_eq!(start_from_env(Some("sandbox-units"), false), Some(Start::SandboxUnits));
-        assert_eq!(start_from_env(Some("sandbox-buildings"), false), Some(Start::SandboxBuildings));
-        assert_eq!(start_from_env(Some("sandbox-worship"), false), Some(Start::SandboxWorship));
-        assert_eq!(start_from_env(Some("sandbox-spells"), false), Some(Start::SandboxSpells));
-        assert_eq!(start_from_env(Some("sandbox-vehicles"), false), Some(Start::SandboxVehicles));
-        assert_eq!(start_from_env(Some("sandbox-bridge"), false), Some(Start::SandboxBridge));
-        assert_eq!(start_from_env(Some("sandbox-whirlwind"), false), Some(Start::SandboxWhirlwind));
+        assert_eq!(
+            start_from_env(Some("sandbox-walk"), false),
+            Some(Start::SandboxWalk)
+        );
+        assert_eq!(
+            start_from_env(Some("sandbox-units"), false),
+            Some(Start::SandboxUnits)
+        );
+        assert_eq!(
+            start_from_env(Some("sandbox-buildings"), false),
+            Some(Start::SandboxBuildings)
+        );
+        assert_eq!(
+            start_from_env(Some("sandbox-worship"), false),
+            Some(Start::SandboxWorship)
+        );
+        assert_eq!(
+            start_from_env(Some("sandbox-spells"), false),
+            Some(Start::SandboxSpells)
+        );
+        assert_eq!(
+            start_from_env(Some("sandbox-vehicles"), false),
+            Some(Start::SandboxVehicles)
+        );
+        assert_eq!(
+            start_from_env(Some("sandbox-bridge"), false),
+            Some(Start::SandboxBridge)
+        );
+        assert_eq!(
+            start_from_env(Some("sandbox-whirlwind"), false),
+            Some(Start::SandboxWhirlwind)
+        );
     }
 }

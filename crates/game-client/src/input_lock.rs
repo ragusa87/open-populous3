@@ -12,6 +12,14 @@ use crate::sites;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 
-pub fn input_locked(watch: Res<ArmageddonWatch>, state: Res<State<AppState>>, map: Res<CurrentMap>) -> bool {
-    armageddon::input_locked(watch, state) || flyby::flyby_active(Res::clone(&map)) || sites::site_build_active(Res::clone(&map)) || map.0.user_inputs_disabled || map.0.messages.holds_turn()
+pub fn input_locked(
+    watch: Res<ArmageddonWatch>,
+    state: Res<State<AppState>>,
+    map: Res<CurrentMap>,
+) -> bool {
+    armageddon::input_locked(watch, state)
+        || flyby::flyby_active(Res::clone(&map))
+        || sites::site_build_active(Res::clone(&map))
+        || map.0.user_inputs_disabled
+        || map.0.messages.holds_turn()
 }

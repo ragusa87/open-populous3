@@ -2,7 +2,7 @@
 //! Construction itself comes later (docs/specs/buildings.md).
 
 use crate::building::BuildingKind;
-use pop3_format::level::{ThingData, KIND_BUILDING};
+use pop3_format::level::{KIND_BUILDING, ThingData};
 use pop3_format::{Level, LevelHeader};
 
 /// The original panel's buildings, in its order: hut (placed at size 1), drum tower, temple, spy,
@@ -65,7 +65,12 @@ fn header_model(kind: BuildingKind) -> u8 {
 impl BuildBook {
     /// Every panel building, all with the same availability.
     pub fn all(availability: BuildAvailability) -> Self {
-        BuildBook { slots: BUILDABLE.iter().map(|&kind| BuildSlot { kind, availability }).collect() }
+        BuildBook {
+            slots: BUILDABLE
+                .iter()
+                .map(|&kind| BuildSlot { kind, availability })
+                .collect(),
+        }
     }
 
     /// An original level's: the header's `BuildingsAvailable` kinds (bit N = model N) are
@@ -99,7 +104,10 @@ impl BuildBook {
 
     /// The plans are found: "?" becomes available.
     pub fn discover(&mut self, kind: BuildingKind) {
-        if self.slot(kind).is_some_and(|s| s.availability == BuildAvailability::Discoverable) {
+        if self
+            .slot(kind)
+            .is_some_and(|s| s.availability == BuildAvailability::Discoverable)
+        {
             self.set(kind, BuildAvailability::Available);
         }
     }
@@ -129,27 +137,65 @@ mod tests {
 
     #[test]
     fn level_1_huts_and_the_warrior_hut_to_discover() {
-        let book = BuildBook::from_level(&header(&[1, 2, 3, 18, 19]), &level(&[(KIND_BUILDING, 7), (KIND_SPELL, 7)]));
+        let book = BuildBook::from_level(
+            &header(&[1, 2, 3, 18, 19]),
+            &level(&[(KIND_BUILDING, 7), (KIND_SPELL, 7)]),
+        );
         let avail = |k| book.slot(k).unwrap().availability;
-        assert_eq!(avail(BuildingKind::Hut { size: 1 }), BuildAvailability::Available);
-        assert_eq!(avail(BuildingKind::WarriorTraining), BuildAvailability::Discoverable);
-        assert_eq!(avail(BuildingKind::Temple), BuildAvailability::Hidden, "a spell discovery of model 7 is not a building");
-        assert_eq!(book.slots.len(), BUILDABLE.len(), "vault and prison are never built");
+        assert_eq!(
+            avail(BuildingKind::Hut { size: 1 }),
+            BuildAvailability::Available
+        );
+        assert_eq!(
+            avail(BuildingKind::WarriorTraining),
+            BuildAvailability::Discoverable
+        );
+        assert_eq!(
+            avail(BuildingKind::Temple),
+            BuildAvailability::Hidden,
+            "a spell discovery of model 7 is not a building"
+        );
+        assert_eq!(
+            book.slots.len(),
+            BUILDABLE.len(),
+            "vault and prison are never built"
+        );
     }
 
     #[test]
     fn boat_and_airship_huts_from_their_first_model() {
         let book = BuildBook::from_level(&header(&[13, 16]), &level(&[(KIND_BUILDING, 15)]));
-        assert_eq!(book.slot(BuildingKind::BoatHut).unwrap().availability, BuildAvailability::Available);
-        assert_eq!(book.slot(BuildingKind::AirshipHut).unwrap().availability, BuildAvailability::Discoverable);
+        assert_eq!(
+            book.slot(BuildingKind::BoatHut).unwrap().availability,
+            BuildAvailability::Available
+        );
+        assert_eq!(
+            book.slot(BuildingKind::AirshipHut).unwrap().availability,
+            BuildAvailability::Discoverable
+        );
     }
 
     #[test]
     fn available_wins_over_a_discovery_and_discover_unlocks() {
-        let mut book = BuildBook::from_level(&header(&[4]), &level(&[(KIND_BUILDING, 4), (KIND_BUILDING, 3), (KIND_BUILDING, 6)]));
-        assert_eq!(book.slot(BuildingKind::DrumTower).unwrap().availability, BuildAvailability::Available);
-        assert_eq!(book.slot(BuildingKind::Hut { size: 1 }).unwrap().availability, BuildAvailability::Discoverable, "any hut size");
+        let mut book = BuildBook::from_level(
+            &header(&[4]),
+            &level(&[(KIND_BUILDING, 4), (KIND_BUILDING, 3), (KIND_BUILDING, 6)]),
+        );
+        assert_eq!(
+            book.slot(BuildingKind::DrumTower).unwrap().availability,
+            BuildAvailability::Available
+        );
+        assert_eq!(
+            book.slot(BuildingKind::Hut { size: 1 })
+                .unwrap()
+                .availability,
+            BuildAvailability::Discoverable,
+            "any hut size"
+        );
         book.discover(BuildingKind::SpyTraining);
-        assert_eq!(book.slot(BuildingKind::SpyTraining).unwrap().availability, BuildAvailability::Available);
+        assert_eq!(
+            book.slot(BuildingKind::SpyTraining).unwrap().availability,
+            BuildAvailability::Available
+        );
     }
 }

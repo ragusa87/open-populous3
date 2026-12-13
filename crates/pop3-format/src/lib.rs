@@ -19,11 +19,14 @@ pub mod sound;
 pub mod sprites;
 pub mod theme;
 
-pub use level::{Level, LevelError, LevelHeader, LevelVersion, Thing, ThingData, MAP_CELLS, MAP_SIZE, WORLD_UNITS_PER_CELL};
 pub use anim::{AnimBank, Picture};
 pub use constants::Constants;
-pub use morph::{Morph, MorphFrame, Morphs};
-pub use objects::{find_file, Atlas, Face, Object, ObjectBank};
-pub use sprites::{Sprite, SpriteBank};
 pub use language::Language;
-pub use theme::{theme_char, Theme};
+pub use level::{
+    Level, LevelError, LevelHeader, LevelVersion, MAP_CELLS, MAP_SIZE, Thing, ThingData,
+    WORLD_UNITS_PER_CELL,
+};
+pub use morph::{Morph, MorphFrame, Morphs};
+pub use objects::{Atlas, Face, Object, ObjectBank, find_file};
+pub use sprites::{Sprite, SpriteBank};
+pub use theme::{Theme, theme_char};

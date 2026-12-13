@@ -116,7 +116,9 @@ pub struct Interpreter {
 
 impl Default for Interpreter {
     fn default() -> Self {
-        Interpreter { user_vars: [0; USER_VAR_COUNT] }
+        Interpreter {
+            user_vars: [0; USER_VAR_COUNT],
+        }
     }
 }
 
@@ -157,7 +159,11 @@ impl Interpreter {
                 let resolved = self.resolve_flyby(env, flyby);
                 env.on_flyby(&resolved);
             }
-            Stmt::Every { period, offset, block } => {
+            Stmt::Every {
+                period,
+                offset,
+                block,
+            } => {
                 if every_fires(turn, tribe, *period, *offset) {
                     self.exec_block(block, turn, tribe, env);
                 }
@@ -223,7 +229,9 @@ impl Interpreter {
         match dest {
             Field::UserVar(UserVar(i)) => self.user_vars[i as usize] = value,
             Field::Internal(var) => env.write_attr(var, value),
-            Field::Const(_) => unreachable!("the parser only ever produces a user var or INT_ATTR_* destination"),
+            Field::Const(_) => {
+                unreachable!("the parser only ever produces a user var or INT_ATTR_* destination")
+            }
         }
     }
 
@@ -232,14 +240,23 @@ impl Interpreter {
     /// `Arg::VarField` is left alone: it names where a query command's result goes, not a value to
     /// read.
     fn resolve_call(&self, env: &impl Env, call: &Call) -> Call {
-        Call { id: call.id, args: call.args.iter().map(|&a| self.resolve_arg(env, a)).collect() }
+        Call {
+            id: call.id,
+            args: call
+                .args
+                .iter()
+                .map(|&a| self.resolve_arg(env, a))
+                .collect(),
+        }
     }
 
     fn resolve_arg(&self, env: &impl Env, arg: Arg) -> Arg {
         match arg {
             Arg::Field(f) => Arg::Field(Field::Const(self.resolve(env, f))),
             Arg::Team(Team::Field(f)) => Arg::Team(Team::Field(Field::Const(self.resolve(env, f)))),
-            Arg::TeamWild(TeamWild::Team(Team::Field(f))) => Arg::TeamWild(TeamWild::Team(Team::Field(Field::Const(self.resolve(env, f))))),
+            Arg::TeamWild(TeamWild::Team(Team::Field(f))) => Arg::TeamWild(TeamWild::Team(
+                Team::Field(Field::Const(self.resolve(env, f))),
+            )),
             other => other,
         }
     }
@@ -250,17 +267,30 @@ impl Interpreter {
             positions: flyby
                 .positions
                 .iter()
-                .map(|k| ResolvedPos { x: self.resolve(env, k.x), z: self.resolve(env, k.z), start: self.resolve(env, k.start), duration: self.resolve(env, k.duration) })
+                .map(|k| ResolvedPos {
+                    x: self.resolve(env, k.x),
+                    z: self.resolve(env, k.z),
+                    start: self.resolve(env, k.start),
+                    duration: self.resolve(env, k.duration),
+                })
                 .collect(),
             angles: flyby
                 .angles
                 .iter()
-                .map(|k| ResolvedAngle { angle: self.resolve(env, k.angle), start: self.resolve(env, k.start), duration: self.resolve(env, k.duration) })
+                .map(|k| ResolvedAngle {
+                    angle: self.resolve(env, k.angle),
+                    start: self.resolve(env, k.start),
+                    duration: self.resolve(env, k.duration),
+                })
                 .collect(),
             zooms: flyby
                 .zooms
                 .iter()
-                .map(|k| ResolvedZoom { zoom: self.resolve(env, k.zoom), start: self.resolve(env, k.start), duration: self.resolve(env, k.duration) })
+                .map(|k| ResolvedZoom {
+                    zoom: self.resolve(env, k.zoom),
+                    start: self.resolve(env, k.start),
+                    duration: self.resolve(env, k.duration),
+                })
                 .collect(),
             tooltips: flyby
                 .tooltips
@@ -273,7 +303,12 @@ impl Interpreter {
                     duration: self.resolve(env, k.duration),
                 })
                 .collect(),
-            end_target: flyby.end_target.as_ref().map(|e| ResolvedEndTarget { x: self.resolve(env, e.x), z: self.resolve(env, e.z), angle: self.resolve(env, e.angle), unknown: self.resolve(env, e.unknown) }),
+            end_target: flyby.end_target.as_ref().map(|e| ResolvedEndTarget {
+                x: self.resolve(env, e.x),
+                z: self.resolve(env, e.z),
+                angle: self.resolve(env, e.angle),
+                unknown: self.resolve(env, e.unknown),
+            }),
         }
     }
 }
@@ -309,7 +344,11 @@ mod tests {
 
     impl Env for MockEnv {
         fn int_var(&self, var: InternalVar) -> i32 {
-            if var == InternalVar(0) { self.game_turn } else { 0 }
+            if var == InternalVar(0) {
+                self.game_turn
+            } else {
+                0
+            }
         }
         fn write_attr(&mut self, _var: InternalVar, _value: i32) {}
         fn random_100(&mut self) -> i32 {
@@ -327,7 +366,10 @@ mod tests {
     }
 
     fn do_named(name: &str) -> Stmt {
-        Stmt::Do(Call { id: CommandId::from_name(name).unwrap(), args: vec![] })
+        Stmt::Do(Call {
+            id: CommandId::from_name(name).unwrap(),
+            args: vec![],
+        })
     }
 
     /// The shape every real script has (ai-scripts.md "How a script runs"): `IF (INT_GAME_TURN ==
@@ -336,7 +378,11 @@ mod tests {
         Script {
             version: 12,
             block: Block(vec![Stmt::If {
-                cond: Cond::Cmp { op: CmpOp::Eq, a: Field::Internal(InternalVar(0)), b: Field::Const(0) },
+                cond: Cond::Cmp {
+                    op: CmpOp::Eq,
+                    a: Field::Internal(InternalVar(0)),
+                    b: Field::Const(0),
+                },
                 then_: Block(vec![do_named("SET_REINCARNATION")]),
                 else_: Some(Block(vec![Stmt::Every {
                     period: 256,
@@ -350,10 +396,16 @@ mod tests {
     #[test]
     fn turn_zero_runs_the_setup_branch_only() {
         let script = turn_zero_script();
-        let mut env = MockEnv { game_turn: 0, ..Default::default() };
+        let mut env = MockEnv {
+            game_turn: 0,
+            ..Default::default()
+        };
         let mut interp = Interpreter::new();
         interp.run_turn(0, 0, &script, &mut env);
-        assert_eq!(env.calls, vec![CommandId::from_name("SET_REINCARNATION").unwrap()]);
+        assert_eq!(
+            env.calls,
+            vec![CommandId::from_name("SET_REINCARNATION").unwrap()]
+        );
     }
 
     #[test]
@@ -362,13 +414,22 @@ mod tests {
         let mut interp = Interpreter::new();
 
         // One turn early: the ELSE branch runs, but EVERY doesn't fire yet.
-        let mut env = MockEnv { game_turn: 243, ..Default::default() };
+        let mut env = MockEnv {
+            game_turn: 243,
+            ..Default::default()
+        };
         interp.run_turn(243, 0, &script, &mut env);
         assert_eq!(env.calls, vec![]);
 
-        let mut env = MockEnv { game_turn: 244, ..Default::default() };
+        let mut env = MockEnv {
+            game_turn: 244,
+            ..Default::default()
+        };
         interp.run_turn(244, 0, &script, &mut env);
-        assert_eq!(env.calls, vec![CommandId::from_name("DELAY_MAIN_DRUM_TOWER").unwrap()]);
+        assert_eq!(
+            env.calls,
+            vec![CommandId::from_name("DELAY_MAIN_DRUM_TOWER").unwrap()]
+        );
     }
 
     #[test]
@@ -381,17 +442,38 @@ mod tests {
         let mut blue = Interpreter::new();
         let mut red = Interpreter::new();
 
-        let mut env = MockEnv { game_turn: 244, ..Default::default() };
+        let mut env = MockEnv {
+            game_turn: 244,
+            ..Default::default()
+        };
         blue.run_turn(244, 0, &script, &mut env);
-        assert_eq!(env.calls, vec![CommandId::from_name("DELAY_MAIN_DRUM_TOWER").unwrap()], "blue (tribe 0): unchanged from the wiki example");
+        assert_eq!(
+            env.calls,
+            vec![CommandId::from_name("DELAY_MAIN_DRUM_TOWER").unwrap()],
+            "blue (tribe 0): unchanged from the wiki example"
+        );
 
-        let mut env = MockEnv { game_turn: 243, ..Default::default() };
+        let mut env = MockEnv {
+            game_turn: 243,
+            ..Default::default()
+        };
         red.run_turn(243, 1, &script, &mut env);
-        assert_eq!(env.calls, vec![CommandId::from_name("DELAY_MAIN_DRUM_TOWER").unwrap()], "red (tribe 1): fires one turn earlier than blue");
+        assert_eq!(
+            env.calls,
+            vec![CommandId::from_name("DELAY_MAIN_DRUM_TOWER").unwrap()],
+            "red (tribe 1): fires one turn earlier than blue"
+        );
 
-        let mut env = MockEnv { game_turn: 244, ..Default::default() };
+        let mut env = MockEnv {
+            game_turn: 244,
+            ..Default::default()
+        };
         red.run_turn(244, 1, &script, &mut env);
-        assert_eq!(env.calls, vec![], "red (tribe 1): already fired at 243, not again at 244");
+        assert_eq!(
+            env.calls,
+            vec![],
+            "red (tribe 1): already fired at 243, not again at 244"
+        );
     }
 
     #[test]
@@ -429,7 +511,10 @@ mod tests {
 
     #[test]
     fn a_flyby_reaches_the_env_hook() {
-        let script = Script { version: 12, block: Block(vec![Stmt::Flyby(Flyby::default())]) };
+        let script = Script {
+            version: 12,
+            block: Block(vec![Stmt::Flyby(Flyby::default())]),
+        };
         let mut interp = Interpreter::new();
         let mut env = MockEnv::default();
         interp.run_turn(1, 0, &script, &mut env);
@@ -442,36 +527,79 @@ mod tests {
             version: 12,
             block: Block(vec![Stmt::Do(Call {
                 id: CommandId::from_name("TRAIN_PEOPLE_NOW").unwrap(),
-                args: vec![Arg::Field(Field::UserVar(UserVar(0))), Arg::Field(Field::Internal(InternalVar(1201)))],
+                args: vec![
+                    Arg::Field(Field::UserVar(UserVar(0))),
+                    Arg::Field(Field::Internal(InternalVar(1201))),
+                ],
             })]),
         };
         let mut interp = Interpreter::new();
         interp.user_vars[0] = 5;
-        let mut env = MockEnv { game_turn: 0, ..Default::default() };
+        let mut env = MockEnv {
+            game_turn: 0,
+            ..Default::default()
+        };
         interp.run_turn(0, 0, &script, &mut env);
-        assert_eq!(env.last_call_args, vec![Arg::Field(Field::Const(5)), Arg::Field(Field::Const(0))], "a user var and an internal var both resolved to plain constants");
+        assert_eq!(
+            env.last_call_args,
+            vec![Arg::Field(Field::Const(5)), Arg::Field(Field::Const(0))],
+            "a user var and an internal var both resolved to plain constants"
+        );
     }
 
     #[test]
     fn a_flybys_fields_are_resolved_not_handed_over_raw() {
         use crate::flyby::{Flyby, PosKeyframe};
         let flyby = Flyby {
-            positions: vec![PosKeyframe { x: Field::UserVar(UserVar(0)), z: Field::Const(5), start: Field::Const(1), duration: Field::Const(2) }],
+            positions: vec![PosKeyframe {
+                x: Field::UserVar(UserVar(0)),
+                z: Field::Const(5),
+                start: Field::Const(1),
+                duration: Field::Const(2),
+            }],
             ..Flyby::default()
         };
-        let script = Script { version: 12, block: Block(vec![Stmt::Flyby(flyby)]) };
+        let script = Script {
+            version: 12,
+            block: Block(vec![Stmt::Flyby(flyby)]),
+        };
         let mut interp = Interpreter::new();
         interp.user_vars[0] = 42;
         let mut env = MockEnv::default();
         interp.run_turn(1, 0, &script, &mut env);
-        assert_eq!(env.last_flyby.unwrap().positions, vec![ResolvedPos { x: 42, z: 5, start: 1, duration: 2 }]);
+        assert_eq!(
+            env.last_flyby.unwrap().positions,
+            vec![ResolvedPos {
+                x: 42,
+                z: 5,
+                start: 1,
+                duration: 2
+            }]
+        );
     }
 
     #[test]
     fn total_turns_is_the_latest_start_plus_duration_across_every_channel() {
         let flyby = ResolvedFlyby {
-            positions: vec![ResolvedPos { x: 0, z: 0, start: 4, duration: 80 }, ResolvedPos { x: 0, z: 0, start: 81, duration: 44 }],
-            angles: vec![ResolvedAngle { angle: 0, start: 219, duration: 45 }],
+            positions: vec![
+                ResolvedPos {
+                    x: 0,
+                    z: 0,
+                    start: 4,
+                    duration: 80,
+                },
+                ResolvedPos {
+                    x: 0,
+                    z: 0,
+                    start: 81,
+                    duration: 44,
+                },
+            ],
+            angles: vec![ResolvedAngle {
+                angle: 0,
+                start: 219,
+                duration: 45,
+            }],
             ..ResolvedFlyby::default()
         };
         assert_eq!(flyby.total_turns(), 264);

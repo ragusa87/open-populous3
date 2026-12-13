@@ -9,7 +9,7 @@
 
 use crate::grounded::Grounded;
 use crate::sim_time::SimNow;
-use crate::views::{sync_views, WorldView};
+use crate::views::{WorldView, sync_views};
 use crate::world::CurrentMap;
 use bevy::ecs::system::SystemParamItem;
 use bevy::light::NotShadowCaster;
@@ -53,7 +53,10 @@ const SMOKE_COLOUR: Color = Color::srgb(0.25, 0.22, 0.2);
 pub fn ball(secs: f32) -> Option<(f32, f32)> {
     (0.0..FALL_SECS).contains(&secs).then(|| {
         let p = secs / FALL_SECS;
-        (FALL_HEIGHT * (1.0 - p * p), BALL_SIZE.0 + (BALL_SIZE.1 - BALL_SIZE.0) * p)
+        (
+            FALL_HEIGHT * (1.0 - p * p),
+            BALL_SIZE.0 + (BALL_SIZE.1 - BALL_SIZE.0) * p,
+        )
     })
 }
 
@@ -62,7 +65,10 @@ pub fn burst(secs: f32) -> Option<(f32, f32)> {
     let t = secs - FALL_SECS;
     (0.0..BURST_SECS).contains(&t).then(|| {
         let p = t / BURST_SECS;
-        (BURST_SIZE.0 + (BURST_SIZE.1 - BURST_SIZE.0) * p.sqrt(), (1.0 - p).powi(2))
+        (
+            BURST_SIZE.0 + (BURST_SIZE.1 - BURST_SIZE.0) * p.sqrt(),
+            (1.0 - p).powi(2),
+        )
     })
 }
 
@@ -92,48 +98,122 @@ impl WorldView for FireballShotView {
         Res<'static, CurrentMap>,
         Res<'static, FireballAssets>,
         ResMut<'static, Assets<StandardMaterial>>,
-        Query<'static, 'static, (&'static mut Transform, &'static mut Visibility), With<FireballPart>>,
+        Query<
+            'static,
+            'static,
+            (&'static mut Transform, &'static mut Visibility),
+            With<FireballPart>,
+        >,
     );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects.entries().filter(|(_, e)| matches!(e.kind, EffectKind::PanickingBlast(_)))
+        map.effects
+            .entries()
+            .filter(|(_, e)| matches!(e.kind, EffectKind::PanickingBlast(_)))
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
         id.raw()
     }
 
-    fn spawn((_, e): &(Id<Effect>, Effect), view: &mut EntityCommands, (_, assets, mats, _): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        (_, e): &(Id<Effect>, Effect),
+        view: &mut EntityCommands,
+        (_, assets, mats, _): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let cell = WORLD_UNITS_PER_CELL as f32;
-        view.insert((Grounded { at: Vec2::new(e.x as f32, e.z as f32) / cell, half: 0.0 }, Transform::default(), Visibility::Visible));
-        let (mut ball, mut trail, mut burst) = (Entity::PLACEHOLDER, [Entity::PLACEHOLDER; TRAIL], Entity::PLACEHOLDER);
-        let burst_material = mats.add(StandardMaterial { base_color: FLASH_COLOUR, alpha_mode: AlphaMode::Blend, unlit: true, cull_mode: None, ..default() });
+        view.insert((
+            Grounded {
+                at: Vec2::new(e.x as f32, e.z as f32) / cell,
+                half: 0.0,
+            },
+            Transform::default(),
+            Visibility::Visible,
+        ));
+        let (mut ball, mut trail, mut burst) = (
+            Entity::PLACEHOLDER,
+            [Entity::PLACEHOLDER; TRAIL],
+            Entity::PLACEHOLDER,
+        );
+        let burst_material = mats.add(StandardMaterial {
+            base_color: FLASH_COLOUR,
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        });
         view.with_children(|v| {
-            ball = v.spawn((FireballPart, Mesh3d(assets.sphere.clone()), MeshMaterial3d(assets.ball_material.clone()), NotShadowCaster, crate::hover::NoOutline, Transform::default(), Visibility::Hidden)).id();
+            ball = v
+                .spawn((
+                    FireballPart,
+                    Mesh3d(assets.sphere.clone()),
+                    MeshMaterial3d(assets.ball_material.clone()),
+                    NotShadowCaster,
+                    crate::hover::NoOutline,
+                    Transform::default(),
+                    Visibility::Hidden,
+                ))
+                .id();
             for t in &mut trail {
                 *t = v
-                    .spawn((FireballPart, Mesh3d(assets.sphere.clone()), MeshMaterial3d(assets.trail_material.clone()), NotShadowCaster, crate::hover::NoOutline, Transform::default(), Visibility::Hidden))
+                    .spawn((
+                        FireballPart,
+                        Mesh3d(assets.sphere.clone()),
+                        MeshMaterial3d(assets.trail_material.clone()),
+                        NotShadowCaster,
+                        crate::hover::NoOutline,
+                        Transform::default(),
+                        Visibility::Hidden,
+                    ))
                     .id();
             }
-            burst = v.spawn((FireballPart, Mesh3d(assets.sphere.clone()), MeshMaterial3d(burst_material.clone()), NotShadowCaster, crate::hover::NoOutline, Transform::default(), Visibility::Hidden)).id();
+            burst = v
+                .spawn((
+                    FireballPart,
+                    Mesh3d(assets.sphere.clone()),
+                    MeshMaterial3d(burst_material.clone()),
+                    NotShadowCaster,
+                    crate::hover::NoOutline,
+                    Transform::default(),
+                    Visibility::Hidden,
+                ))
+                .id();
         });
-        Some(FireballShotView { ball, trail, burst, burst_material })
+        Some(FireballShotView {
+            ball,
+            trail,
+            burst,
+            burst_material,
+        })
     }
 
-    fn update(&self, (_, e): &(Id<Effect>, Effect), now: SimNow, (map, _, mats, parts): &mut SystemParamItem<Self::Params>) {
+    fn update(
+        &self,
+        (_, e): &(Id<Effect>, Effect),
+        now: SimNow,
+        (map, _, mats, parts): &mut SystemParamItem<Self::Params>,
+    ) {
         let start = Tick::from_wire(map.0.now.to_wire().wrapping_sub(e.left.done().get()));
         let secs = now.secs_since(start);
-        for (k, &part) in std::iter::once(&self.ball).chain(self.trail.iter()).enumerate() {
-            let Ok((mut t, mut vis)) = parts.get_mut(part) else { continue };
+        for (k, &part) in std::iter::once(&self.ball)
+            .chain(self.trail.iter())
+            .enumerate()
+        {
+            let Ok((mut t, mut vis)) = parts.get_mut(part) else {
+                continue;
+            };
             match ball(secs - k as f32 * TRAIL_GAP) {
                 Some((height, size)) => {
                     let scale = if k == 0 { size } else { size * TRAIL_SCALE };
-                    (t.translation, t.scale, *vis) = (Vec3::Y * height, Vec3::splat(scale), Visibility::Inherited);
+                    (t.translation, t.scale, *vis) =
+                        (Vec3::Y * height, Vec3::splat(scale), Visibility::Inherited);
                 }
                 None => *vis = Visibility::Hidden,
             }
         }
-        let Ok((mut t, mut vis)) = parts.get_mut(self.burst) else { return };
+        let Ok((mut t, mut vis)) = parts.get_mut(self.burst) else {
+            return;
+        };
         match burst(secs) {
             Some((size, opacity)) => {
                 (t.scale, *vis) = (Vec3::splat(size), Visibility::Inherited);
@@ -151,12 +231,24 @@ pub struct FireballShotPlugin;
 
 impl Plugin for FireballShotPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_assets).add_systems(Update, sync_views::<FireballShotView>.after(crate::units::run_ticks));
+        app.add_systems(Startup, load_assets).add_systems(
+            Update,
+            sync_views::<FireballShotView>.after(crate::units::run_ticks),
+        );
     }
 }
 
-fn load_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>) {
-    let ball_material = mats.add(StandardMaterial { base_color: BALL_COLOUR, emissive: LinearRgba::from(BALL_COLOUR) * BALL_GLOW, unlit: true, ..default() });
+fn load_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let ball_material = mats.add(StandardMaterial {
+        base_color: BALL_COLOUR,
+        emissive: LinearRgba::from(BALL_COLOUR) * BALL_GLOW,
+        unlit: true,
+        ..default()
+    });
     let trail_material = mats.add(StandardMaterial {
         base_color: EMBER_COLOUR.with_alpha(TRAIL_OPACITY),
         emissive: LinearRgba::from(EMBER_COLOUR) * EMBER_GLOW,
@@ -165,7 +257,11 @@ fn load_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mat
         cull_mode: None,
         ..default()
     });
-    commands.insert_resource(FireballAssets { sphere: meshes.add(Sphere::new(1.0).mesh().ico(1).unwrap()), ball_material, trail_material });
+    commands.insert_resource(FireballAssets {
+        sphere: meshes.add(Sphere::new(1.0).mesh().ico(1).unwrap()),
+        ball_material,
+        trail_material,
+    });
 }
 
 #[cfg(test)]
@@ -179,7 +275,10 @@ mod tests {
         assert_eq!((high, big), (FALL_HEIGHT, BALL_SIZE.0));
         let (mid, _) = ball(FALL_SECS * 0.5).unwrap();
         assert!(mid > 0.0 && mid < FALL_HEIGHT, "still falling: {mid}");
-        assert!(ball(FALL_SECS - 0.001).unwrap().0 < mid, "faster near the ground: {mid}");
+        assert!(
+            ball(FALL_SECS - 0.001).unwrap().0 < mid,
+            "faster near the ground: {mid}"
+        );
         assert_eq!(ball(FALL_SECS), None, "landed");
     }
 

@@ -3,11 +3,11 @@
 //! comes out as `WorldEvent`s, which `GameMap::tend_effects` applies in order (architecture.md "The tick").
 
 use crate::event::{PushKind, WorldEvent};
-use crate::tribes::Owner;
 use crate::map::{GameMap, Lcg};
 use crate::spell::Cell;
 use crate::terrain::Heightmap;
 use crate::time::{Countdown, Tick};
+use crate::tribes::Owner;
 use crate::unit::Unit;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -40,7 +40,9 @@ pub enum EffectKind {
     /// Only seen (`splash`): where someone went into the sea; gone at once on land.
     Splash,
     /// Only seen (`arson`): a spy's firebrand left burning on the wall at `to`, thrown from where the effect stands.
-    Firebrand { to: (u16, u16) },
+    Firebrand {
+        to: (u16, u16),
+    },
     /// Its own kill tally (`swamp`); the killing itself is `GameMap::tend_swamps`, not its own turn: unlike every
     /// other effect it must see every other swamp at once, to settle whose claim an overlapping cell counts for.
     Swamp(crate::swamp::Swamp),
@@ -111,32 +113,84 @@ pub enum DamageKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TerrainChange {
-    Raise { at: Cell, radius: i32, by: i32 },
+    Raise {
+        at: Cell,
+        radius: i32,
+        by: i32,
+    },
     /// One turn of a flatten (`flatten::apply`).
-    Flatten { at: (u16, u16), height: u16, turn: u32, radius: u32 },
+    Flatten {
+        at: (u16, u16),
+        height: u16,
+        turn: u32,
+        radius: u32,
+    },
     /// One turn of a land bridge (`land_bridge::apply`).
-    Bridge { from: Cell, to: Cell, heights: (u16, u16), turn: u32 },
+    Bridge {
+        from: Cell,
+        to: Cell,
+        heights: (u16, u16),
+        turn: u32,
+    },
     /// One turn of a volcano's cone rising (`volcano::apply`): `ground`, the centre's own height when cast.
-    Volcano { at: Cell, ground: u16, turn: u32 },
+    Volcano {
+        at: Cell,
+        ground: u16,
+        turn: u32,
+    },
     /// One jittered pass of an erosion (`erode::apply`): a flat per-pass amount, no `turn` to ease towards a target.
-    Erode { at: Cell },
+    Erode {
+        at: Cell,
+    },
     /// One tick of the Angel of Death's own ground shockwave (`angel_of_death::apply_shockwave`): the ring at
     /// `turn` cells out rises, the one at `turn - 1` settles back down.
-    AngelOfDeathShockwave { at: Cell, turn: u32 },
+    AngelOfDeathShockwave {
+        at: Cell,
+        turn: u32,
+    },
 }
 
 impl Effect {
-    pub fn new(owner: impl Into<Owner>, (x, z): (u16, u16), left: Countdown, kind: EffectKind) -> Self {
-        Effect { owner: owner.into(), x, z, left, kind }
+    pub fn new(
+        owner: impl Into<Owner>,
+        (x, z): (u16, u16),
+        left: Countdown,
+        kind: EffectKind,
+    ) -> Self {
+        Effect {
+            owner: owner.into(),
+            x,
+            z,
+            left,
+            kind,
+        }
     }
 
     /// One turn at `now` of effect `id`: its work on its own rhythm, then one turn less to go.
-    pub fn tick(&mut self, id: crate::id::Id<Effect>, now: Tick, world: &GameMap, rng: &mut Lcg) -> Vec<WorldEvent> {
+    pub fn tick(
+        &mut self,
+        id: crate::id::Id<Effect>,
+        now: Tick,
+        world: &GameMap,
+        rng: &mut Lcg,
+    ) -> Vec<WorldEvent> {
         let events = match self.kind {
-            EffectKind::SimpleBlast(ref mut blast) => blast.turn((self.x, self.z), self.owner, &world.units, &world.vehicles, &world.buildings, &world.terrain, &world.tribes),
-            EffectKind::PanickingBlast(ref mut blast) => blast.turn((self.x, self.z), self.owner, &world.units, &world.vehicles),
+            EffectKind::SimpleBlast(ref mut blast) => blast.turn(
+                (self.x, self.z),
+                self.owner,
+                &world.units,
+                &world.vehicles,
+                &world.buildings,
+                &world.terrain,
+                &world.tribes,
+            ),
+            EffectKind::PanickingBlast(ref mut blast) => {
+                blast.turn((self.x, self.z), self.owner, &world.units, &world.vehicles)
+            }
             EffectKind::LandBridge(ref mut bridge) => bridge.turn(),
-            EffectKind::Lightning(ref mut strike) => strike.turn((self.x, self.z), self.owner, world),
+            EffectKind::Lightning(ref mut strike) => {
+                strike.turn((self.x, self.z), self.owner, world)
+            }
             EffectKind::Flatten(ref mut flatten) => flatten.turn(),
             EffectKind::Erode(ref mut erode) => erode.turn(world.terrain.size() as i32, rng),
             EffectKind::Convert(ref mut convert) => {
@@ -147,26 +201,48 @@ impl Effect {
                 }
                 return events;
             }
-            EffectKind::Hypnotism(ref mut hypnotism) => hypnotism.turn((self.x, self.z), self.owner, world),
+            EffectKind::Hypnotism(ref mut hypnotism) => {
+                hypnotism.turn((self.x, self.z), self.owner, world)
+            }
             EffectKind::Lava(ref mut lava) => lava.turn(now, self.owner, world),
-            EffectKind::Volcano(ref mut volcano) => volcano.turn((self.x, self.z), self.owner, world, rng),
-            EffectKind::Firestorm(ref mut firestorm) => firestorm.turn((self.x, self.z), self.owner, world, rng),
-            EffectKind::Earthquake(ref mut earthquake) => earthquake.turn((self.x, self.z), self.owner, world, rng),
-            EffectKind::Swarm(ref mut swarm) => swarm.turn((self.x, self.z), self.owner, world, rng),
+            EffectKind::Volcano(ref mut volcano) => {
+                volcano.turn((self.x, self.z), self.owner, world, rng)
+            }
+            EffectKind::Firestorm(ref mut firestorm) => {
+                firestorm.turn((self.x, self.z), self.owner, world, rng)
+            }
+            EffectKind::Earthquake(ref mut earthquake) => {
+                earthquake.turn((self.x, self.z), self.owner, world, rng)
+            }
+            EffectKind::Swarm(ref mut swarm) => {
+                swarm.turn((self.x, self.z), self.owner, world, rng)
+            }
             EffectKind::AngelOfDeath(ref mut cast) => cast.turn((self.x, self.z), self.owner),
             EffectKind::AngelOfDeathShockwave(ref mut wave) => wave.turn((self.x, self.z)),
             EffectKind::GhostArmy(ref mut cast) => cast.turn((self.x, self.z), self.owner, world),
-            EffectKind::Whirlwind(ref mut whirlwind) => whirlwind.turn(id, (self.x, self.z), self.owner, world, rng),
+            EffectKind::Whirlwind(ref mut whirlwind) => {
+                whirlwind.turn(id, (self.x, self.z), self.owner, world, rng)
+            }
             EffectKind::Splash => {
-                if !crate::unit::is_sea(&world.terrain, (crate::unit::cell_of(self.x), crate::unit::cell_of(self.z))) {
+                if !crate::unit::is_sea(
+                    &world.terrain,
+                    (crate::unit::cell_of(self.x), crate::unit::cell_of(self.z)),
+                ) {
                     self.left = Countdown::new(crate::time::Ticks::ZERO);
                     return Vec::new();
                 }
                 Vec::new()
             }
-            EffectKind::Smoke | EffectKind::GroundFire | EffectKind::Explosion | EffectKind::Firebrand { .. } | EffectKind::Swamp(_) | EffectKind::WhirlwindDust(_) => Vec::new(),
+            EffectKind::Smoke
+            | EffectKind::GroundFire
+            | EffectKind::Explosion
+            | EffectKind::Firebrand { .. }
+            | EffectKind::Swamp(_)
+            | EffectKind::WhirlwindDust(_) => Vec::new(),
             #[cfg(test)]
-            EffectKind::Probe(ref mut probe) => probe.turn(now, (self.x, self.z), self.owner, world),
+            EffectKind::Probe(ref mut probe) => {
+                probe.turn(now, (self.x, self.z), self.owner, world)
+            }
         };
         self.left.tick();
         events
@@ -236,14 +312,30 @@ pub struct GroundShake {
 /// about a ghost's own death looking different, not about being spared — she "has no real body", so the usual
 /// reason to spare the real shaman doesn't carry over); a swamp spares no one, not even its own caster.
 pub fn hurts(u: &Unit, kind: DamageKind, from: Option<Owner>) -> bool {
-    if !u.is_alive() || (u.statuses.shield.is_on() && !matches!(kind, DamageKind::Melee | DamageKind::Swamp | DamageKind::Lava | DamageKind::Fall)) {
+    if !u.is_alive()
+        || (u.statuses.shield.is_on()
+            && !matches!(
+                kind,
+                DamageKind::Melee | DamageKind::Swamp | DamageKind::Lava | DamageKind::Fall
+            ))
+    {
         return false;
     }
     match kind {
-        DamageKind::Melee | DamageKind::Fire | DamageKind::Swamp | DamageKind::AngelOfDeath | DamageKind::Fall => true,
+        DamageKind::Melee
+        | DamageKind::Fire
+        | DamageKind::Swamp
+        | DamageKind::AngelOfDeath
+        | DamageKind::Fall => true,
         DamageKind::Blast => from != Some(u.owner),
-        DamageKind::Lightning | DamageKind::Lava => !(from == Some(u.owner) && u.kind == crate::unit::UnitKind::Shaman && !u.statuses.ghost),
-        DamageKind::Swarm => from != Some(u.owner) && u.kind != crate::unit::UnitKind::AngelOfDeath && !(u.kind == crate::unit::UnitKind::Shaman && !u.statuses.ghost),
+        DamageKind::Lightning | DamageKind::Lava => {
+            !(from == Some(u.owner) && u.kind == crate::unit::UnitKind::Shaman && !u.statuses.ghost)
+        }
+        DamageKind::Swarm => {
+            from != Some(u.owner)
+                && u.kind != crate::unit::UnitKind::AngelOfDeath
+                && !(u.kind == crate::unit::UnitKind::Shaman && !u.statuses.ghost)
+        }
     }
 }
 
@@ -255,11 +347,11 @@ pub fn pushes(u: &Unit, kind: PushKind) -> bool {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::tribes::TribeId;
+    use crate::id::Id;
     use crate::motion::Velocity;
     use crate::time::{Every, Ticks};
-    use crate::id::Id;
-    use crate::unit::{torus_delta, UnitId, UnitKind};
+    use crate::tribes::TribeId;
+    use crate::unit::{UnitId, UnitKind, torus_delta};
 
     /// A test effect: on its rhythm, pushes up and hurts by 1 every unit within a cell; on its first turn it may
     /// spawn a copy of itself (that does not spawn).
@@ -270,17 +362,45 @@ pub(crate) mod tests {
     }
 
     impl Probe {
-        pub(super) fn turn(&mut self, now: Tick, at: (u16, u16), owner: Owner, world: &GameMap) -> Vec<WorldEvent> {
+        pub(super) fn turn(
+            &mut self,
+            now: Tick,
+            at: (u16, u16),
+            owner: Owner,
+            world: &GameMap,
+        ) -> Vec<WorldEvent> {
             let mut events = Vec::new();
             if std::mem::take(&mut self.spawn) {
-                let copy = Probe { every: self.every, spawn: false };
-                events.push(WorldEvent::SpawnEffect(Effect::new(owner, at, Countdown::new(Ticks::new(5)), EffectKind::Probe(copy))));
+                let copy = Probe {
+                    every: self.every,
+                    spawn: false,
+                };
+                events.push(WorldEvent::SpawnEffect(Effect::new(
+                    owner,
+                    at,
+                    Countdown::new(Ticks::new(5)),
+                    EffectKind::Probe(copy),
+                )));
             }
             if self.every.fires(now, 0) {
-                let near = |u: &&Unit| torus_delta(at.0, u.x).abs().max(torus_delta(at.1, u.z).abs()) <= 512;
+                let near = |u: &&Unit| {
+                    torus_delta(at.0, u.x)
+                        .abs()
+                        .max(torus_delta(at.1, u.z).abs())
+                        <= 512
+                };
                 for u in world.units.iter().filter(near) {
-                    events.push(WorldEvent::Push { unit: u.id, vel: Velocity::new(0, 60, 0), kind: PushKind::Spell });
-                    events.push(WorldEvent::Damage { unit: u.id, amount: 1, kind: DamageKind::Blast, from: Some(owner) });
+                    events.push(WorldEvent::Push {
+                        unit: u.id,
+                        vel: Velocity::new(0, 60, 0),
+                        kind: PushKind::Spell,
+                    });
+                    events.push(WorldEvent::Damage {
+                        unit: u.id,
+                        amount: 1,
+                        kind: DamageKind::Blast,
+                        from: Some(owner),
+                    });
                 }
             }
             events
@@ -288,7 +408,15 @@ pub(crate) mod tests {
     }
 
     fn probe(owner: TribeId, at: (u16, u16), every: u32, turns: u32) -> Effect {
-        Effect::new(owner, at, Countdown::new(Ticks::new(turns)), EffectKind::Probe(Probe { every: Every::new(every), spawn: false }))
+        Effect::new(
+            owner,
+            at,
+            Countdown::new(Ticks::new(turns)),
+            EffectKind::Probe(Probe {
+                every: Every::new(every),
+                spawn: false,
+            }),
+        )
     }
 
     /// The walk sandbox with an enemy brave next to the shaman; the brave's id and position.
@@ -305,7 +433,12 @@ pub(crate) mod tests {
         let (map, _, at) = with_enemy();
         let mut e = probe(TribeId::Blue, at, 4, 10);
         let mut rng = map.rng;
-        let fired: Vec<u32> = (1..=10).filter(|&n| !e.tick(Id::from_raw(1), Tick::from_wire(n), &map, &mut rng).is_empty()).collect();
+        let fired: Vec<u32> = (1..=10)
+            .filter(|&n| {
+                !e.tick(Id::from_raw(1), Tick::from_wire(n), &map, &mut rng)
+                    .is_empty()
+            })
+            .collect();
         assert_eq!(fired, [4, 8]);
         assert!(e.is_over());
     }
@@ -318,7 +451,10 @@ pub(crate) mod tests {
         let other = map.add_effect(probe(TribeId::Blue, (0, 0), 1, 2));
         let max = map.unit(enemy).unwrap().health.max();
         map.tick();
-        assert!(map.unit(enemy).unwrap().motion.airborne(), "pushed, then its own tick flew it");
+        assert!(
+            map.unit(enemy).unwrap().motion.airborne(),
+            "pushed, then its own tick flew it"
+        );
         assert_eq!(map.unit(enemy).unwrap().health.current(), max - 1);
         assert_eq!(map.effects.ids().collect::<Vec<_>>(), [long, other]);
         map.tick();
@@ -335,15 +471,28 @@ pub(crate) mod tests {
         assert!(map.effects.is_empty());
         let second = map.add_effect(probe(TribeId::Blue, at, 1, 1));
         let other: crate::id::Id<Unit> = map.new_id_of();
-        assert!(first < second && second.raw() < other.raw(), "one counter for every kind");
+        assert!(
+            first < second && second.raw() < other.raw(),
+            "one counter for every kind"
+        );
     }
 
     #[test]
     fn a_spawned_effect_ticks_from_the_next_turn() {
         let (mut map, _, at) = with_enemy();
-        let parent = map.add_effect(Effect { kind: EffectKind::Probe(Probe { every: Every::new(1), spawn: true }), ..probe(TribeId::Blue, at, 1, 3) });
+        let parent = map.add_effect(Effect {
+            kind: EffectKind::Probe(Probe {
+                every: Every::new(1),
+                spawn: true,
+            }),
+            ..probe(TribeId::Blue, at, 1, 3)
+        });
         map.tick();
-        let (child, effect) = map.effects.iter().find(|(id, _)| *id != parent).expect("spawned");
+        let (child, effect) = map
+            .effects
+            .iter()
+            .find(|(id, _)| *id != parent)
+            .expect("spawned");
         assert!(child > parent);
         assert_eq!(effect.left.left(), Ticks::new(5), "not ticked yet");
         map.tick();
@@ -355,9 +504,20 @@ pub(crate) mod tests {
         let (mut map, _, _) = with_enemy();
         let before = map.units.clone();
         for event in [
-            WorldEvent::Damage { unit: Id::from_raw(9999), amount: 50, kind: DamageKind::Blast, from: Some(Owner::Tribe(TribeId::Red)) },
-            WorldEvent::Push { unit: Id::from_raw(9999), vel: Velocity::new(0, 60, 0), kind: PushKind::Spell },
-            WorldEvent::Raid { building: Id::from_raw(9999) },
+            WorldEvent::Damage {
+                unit: Id::from_raw(9999),
+                amount: 50,
+                kind: DamageKind::Blast,
+                from: Some(Owner::Tribe(TribeId::Red)),
+            },
+            WorldEvent::Push {
+                unit: Id::from_raw(9999),
+                vel: Velocity::new(0, 60, 0),
+                kind: PushKind::Spell,
+            },
+            WorldEvent::Raid {
+                building: Id::from_raw(9999),
+            },
         ] {
             assert_eq!(map.apply_event(event), (None, Vec::new()));
         }
@@ -369,46 +529,94 @@ pub(crate) mod tests {
         let (mut map, enemy, _) = with_enemy();
         let shaman = map.units[0].id;
         let max = map.unit(enemy).unwrap().health.max();
-        map.damage(shaman, 50, DamageKind::Blast, Some(Owner::Tribe(TribeId::Blue)));
+        map.damage(
+            shaman,
+            50,
+            DamageKind::Blast,
+            Some(Owner::Tribe(TribeId::Blue)),
+        );
         assert!(map.unit(shaman).unwrap().health.is_full(), "own tribe");
-        map.unit_mut(enemy).unwrap().statuses.shield = crate::status::Timed::steps(crate::status::SHIELD_STEPS);
-        map.damage(enemy, 50, DamageKind::Blast, Some(Owner::Tribe(TribeId::Blue)));
+        map.unit_mut(enemy).unwrap().statuses.shield =
+            crate::status::Timed::steps(crate::status::SHIELD_STEPS);
+        map.damage(
+            enemy,
+            50,
+            DamageKind::Blast,
+            Some(Owner::Tribe(TribeId::Blue)),
+        );
         assert_eq!(map.unit(enemy).unwrap().health.current(), max, "shielded");
         map.unit_mut(enemy).unwrap().statuses.shield = crate::status::Timed::default();
-        map.damage(enemy, 50, DamageKind::Blast, Some(Owner::Tribe(TribeId::Blue)));
+        map.damage(
+            enemy,
+            50,
+            DamageKind::Blast,
+            Some(Owner::Tribe(TribeId::Blue)),
+        );
         assert_eq!(map.unit(enemy).unwrap().health.current(), max - 50);
-        map.damage(enemy, max, DamageKind::Blast, Some(Owner::Tribe(TribeId::Blue)));
+        map.damage(
+            enemy,
+            max,
+            DamageKind::Blast,
+            Some(Owner::Tribe(TribeId::Blue)),
+        );
         assert!(!map.unit(enemy).unwrap().is_alive(), "dies at 0");
     }
 
     #[test]
     fn a_shield_stops_a_firewarriors_bolt() {
         let (mut map, enemy, _) = with_enemy();
-        map.unit_mut(enemy).unwrap().statuses.shield = crate::status::Timed::steps(crate::status::SHIELD_STEPS);
+        map.unit_mut(enemy).unwrap().statuses.shield =
+            crate::status::Timed::steps(crate::status::SHIELD_STEPS);
         let max = map.unit(enemy).unwrap().health.max();
-        map.damage(enemy, 50, DamageKind::Fire, Some(Owner::Tribe(TribeId::Blue)));
-        assert_eq!(map.unit(enemy).unwrap().health.current(), max, "a magical ranged attack, stopped like a spell");
+        map.damage(
+            enemy,
+            50,
+            DamageKind::Fire,
+            Some(Owner::Tribe(TribeId::Blue)),
+        );
+        assert_eq!(
+            map.unit(enemy).unwrap().health.current(),
+            max,
+            "a magical ranged attack, stopped like a spell"
+        );
     }
 
     #[test]
     fn a_hard_landing_hurts_through_a_shield_and_counts_for_the_last_attacker() {
         let (mut map, enemy, _) = with_enemy();
         let max = map.unit(enemy).unwrap().health.max();
-        map.damage(enemy, 1, DamageKind::Blast, Some(Owner::Tribe(TribeId::Blue)));
-        map.unit_mut(enemy).unwrap().statuses.shield = crate::status::Timed::steps(crate::status::SHIELD_STEPS);
-        map.unit_mut(enemy).unwrap().fling(Velocity::new(0, 230, 0), 0);
+        map.damage(
+            enemy,
+            1,
+            DamageKind::Blast,
+            Some(Owner::Tribe(TribeId::Blue)),
+        );
+        map.unit_mut(enemy).unwrap().statuses.shield =
+            crate::status::Timed::steps(crate::status::SHIELD_STEPS);
+        map.unit_mut(enemy)
+            .unwrap()
+            .fling(Velocity::new(0, 230, 0), 0);
         map.run(Ticks::new(20));
         let u = map.unit(enemy).unwrap();
-        assert_eq!(u.health.current(), max - 1 - crate::unit::FALL_DAMAGE.min(max - 1));
+        assert_eq!(
+            u.health.current(),
+            max - 1 - crate::unit::FALL_DAMAGE.min(max - 1)
+        );
         assert_eq!(u.last_attacker(), Some(Owner::Tribe(TribeId::Blue)));
     }
 
     #[test]
     fn a_shield_does_not_stop_a_blow() {
         let (mut map, enemy, _) = with_enemy();
-        map.unit_mut(enemy).unwrap().statuses.shield = crate::status::Timed::steps(crate::status::SHIELD_STEPS);
+        map.unit_mut(enemy).unwrap().statuses.shield =
+            crate::status::Timed::steps(crate::status::SHIELD_STEPS);
         let max = map.unit(enemy).unwrap().health.max();
-        map.damage(enemy, 60, DamageKind::Melee, Some(Owner::Tribe(TribeId::Blue)));
+        map.damage(
+            enemy,
+            60,
+            DamageKind::Melee,
+            Some(Owner::Tribe(TribeId::Blue)),
+        );
         assert_eq!(map.unit(enemy).unwrap().health.current(), max - 60);
     }
 

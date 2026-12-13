@@ -41,9 +41,15 @@ impl DirtyRect {
             max = (max.0.max(x), max.1.max(z));
         }
         if !any {
-            return DirtyRect { min: (0, 0), max: (0, 0) };
+            return DirtyRect {
+                min: (0, 0),
+                max: (0, 0),
+            };
         }
-        DirtyRect { min, max: (max.0 + 1, max.1 + 1) }
+        DirtyRect {
+            min,
+            max: (max.0 + 1, max.1 + 1),
+        }
     }
 }
 
@@ -73,12 +79,20 @@ pub fn to_world((lx, lz): (i32, i32), quarter_turns: u8) -> (i32, i32) {
 
 impl Heightmap {
     pub fn new(size: usize) -> Self {
-        Heightmap { size, heights: vec![SEA_LEVEL; size * size], revision: 0 }
+        Heightmap {
+            size,
+            heights: vec![SEA_LEVEL; size * size],
+            revision: 0,
+        }
     }
 
     pub fn from_heights(size: usize, heights: Vec<u16>) -> Self {
         assert_eq!(heights.len(), size * size, "heightmap must be size*size");
-        Heightmap { size, heights, revision: 0 }
+        Heightmap {
+            size,
+            heights,
+            revision: 0,
+        }
     }
 
     pub fn size(&self) -> usize {
@@ -116,7 +130,10 @@ impl Heightmap {
         let (fx, fz) = ((x % unit) as i64, (z % unit) as i64);
         let u = unit as i64;
         let h = |dx, dz| self.get(cx + dx, cz + dz) as i64;
-        let sum = h(0, 0) * (u - fx) * (u - fz) + h(1, 0) * fx * (u - fz) + h(0, 1) * (u - fx) * fz + h(1, 1) * fx * fz;
+        let sum = h(0, 0) * (u - fx) * (u - fz)
+            + h(1, 0) * fx * (u - fz)
+            + h(0, 1) * (u - fx) * fz
+            + h(1, 1) * fx * fz;
         (sum / (u * u)) as i32
     }
 
@@ -135,7 +152,9 @@ impl Heightmap {
     pub fn lowland_cell(&self) -> (i32, i32) {
         let peak = self.heights.iter().copied().max().unwrap_or(0);
         let cell = |i: usize| ((i % self.size) as i32, (i / self.size) as i32);
-        let inland = |(x, z): (i32, i32)| (-2..=2).all(|dz| (-2..=2).all(|dx| !self.is_water(x + dx, z + dz)));
+        let inland = |(x, z): (i32, i32)| {
+            (-2..=2).all(|dz| (-2..=2).all(|dx| !self.is_water(x + dx, z + dz)))
+        };
         (0..self.heights.len())
             .find(|&i| self.heights[i] <= peak / 3 && inland(cell(i)))
             .or_else(|| self.heights.iter().position(|&h| h == peak))
@@ -195,9 +214,19 @@ impl Heightmap {
     /// Level the ground around `centre` (world units, 512 per cell): height points within `flat`
     /// cells take their average height (at least `min`, so never sea), those out to `blend` cells
     /// are pulled halfway towards it, so the platform has no cliff. Integer, deterministic.
-    pub fn level_around(&mut self, centre: (u16, u16), flat: i32, blend: i32, min: u16) -> DirtyRect {
+    pub fn level_around(
+        &mut self,
+        centre: (u16, u16),
+        flat: i32,
+        blend: i32,
+        min: u16,
+    ) -> DirtyRect {
         let (corners, within_flat, rect) = Self::disc_corners(centre, flat, blend);
-        let inner: Vec<_> = corners.iter().filter(|c| c.1 <= within_flat).map(|c| c.0).collect();
+        let inner: Vec<_> = corners
+            .iter()
+            .filter(|c| c.1 <= within_flat)
+            .map(|c| c.0)
+            .collect();
         let sum: u32 = inner.iter().map(|&(x, z)| self.get(x, z) as u32).sum();
         let target = ((sum / inner.len().max(1) as u32) as u16).max(min);
         self.level_corners(&corners, within_flat, target);
@@ -210,7 +239,13 @@ impl Heightmap {
     /// levelled to the same height every time its shaman spawns or respawns (`ReincarnationSite::height`,
     /// rev/worship.md "Reincarnation sites") - not recomputed from whatever the ground happens to be at
     /// each respawn, the bug `level_around`'s own live average had for this one caller.
-    pub fn level_around_to(&mut self, centre: (u16, u16), flat: i32, blend: i32, target: u16) -> DirtyRect {
+    pub fn level_around_to(
+        &mut self,
+        centre: (u16, u16),
+        flat: i32,
+        blend: i32,
+        target: u16,
+    ) -> DirtyRect {
         let (corners, within_flat, rect) = Self::disc_corners(centre, flat, blend);
         self.level_corners(&corners, within_flat, target);
         rect
@@ -219,20 +254,33 @@ impl Heightmap {
     /// Shared geometry for `level_around`/`level_around_to`: every corner within `blend` cells of `centre`
     /// (world units, 512 per cell) with its own squared distance, the squared-distance threshold marking the
     /// "inner" (`flat`) disc among them, and the `DirtyRect` the touched footprint needs.
-    fn disc_corners(centre: (u16, u16), flat: i32, blend: i32) -> (Vec<((i32, i32), i64)>, i64, DirtyRect) {
+    fn disc_corners(
+        centre: (u16, u16),
+        flat: i32,
+        blend: i32,
+    ) -> (Vec<((i32, i32), i64)>, i64, DirtyRect) {
         const UNIT: i64 = 512;
-        let (cx, cz) = ((centre.0 as i64 / UNIT) as i32, (centre.1 as i64 / UNIT) as i32);
+        let (cx, cz) = (
+            (centre.0 as i64 / UNIT) as i32,
+            (centre.1 as i64 / UNIT) as i32,
+        );
         let r = blend + 1;
         let corners: Vec<((i32, i32), i64)> = (-r..=r + 1)
             .flat_map(|dz| (-r..=r + 1).map(move |dx| (cx + dx, cz + dz)))
             .map(|(x, z)| {
-                let (dx, dz) = (x as i64 * UNIT - centre.0 as i64, z as i64 * UNIT - centre.1 as i64);
+                let (dx, dz) = (
+                    x as i64 * UNIT - centre.0 as i64,
+                    z as i64 * UNIT - centre.1 as i64,
+                );
                 ((x, z), dx * dx + dz * dz)
             })
             .filter(|&(_, d2)| d2 <= (blend as i64 * UNIT).pow(2))
             .collect();
         let within_flat = (flat as i64 * UNIT).pow(2);
-        let rect = DirtyRect { min: (cx - r, cz - r), max: (cx + r + 1, cz + r + 1) };
+        let rect = DirtyRect {
+            min: (cx - r, cz - r),
+            max: (cx + r + 1, cz + r + 1),
+        };
         (corners, within_flat, rect)
     }
 
@@ -240,23 +288,37 @@ impl Heightmap {
     /// towards it from its own current height.
     fn level_corners(&mut self, corners: &[((i32, i32), i64)], within_flat: i64, target: u16) {
         for &((x, z), d2) in corners {
-            let h = if d2 <= within_flat { target } else { ((self.get(x, z) as u32 + target as u32) / 2) as u16 };
+            let h = if d2 <= within_flat {
+                target
+            } else {
+                ((self.get(x, z) as u32 + target as u32) / 2) as u16
+            };
             self.set(x, z, h);
         }
     }
 
     /// The height points of a building's footprint (see `level_rect`), unwrapped cell coordinates:
     /// those inside it, and those within a cell around it.
-    pub fn rect_points(centre: (u16, u16), half: (i32, i32), offset: (i32, i32), quarter_turns: u8) -> (Points, Points) {
+    pub fn rect_points(
+        centre: (u16, u16),
+        half: (i32, i32),
+        offset: (i32, i32),
+        quarter_turns: u8,
+    ) -> (Points, Points) {
         const UNIT: i32 = 512;
         let (cx, cz) = (centre.0 as i32 / UNIT, centre.1 as i32 / UNIT);
         let r = (half.0.abs() + offset.0.abs()).max(half.1.abs() + offset.1.abs()) / UNIT + 2;
-        let inside = |(lx, lz): (i32, i32), margin: i32| (lx - offset.0).abs() <= half.0 + margin && (lz - offset.1).abs() <= half.1 + margin;
+        let inside = |(lx, lz): (i32, i32), margin: i32| {
+            (lx - offset.0).abs() <= half.0 + margin && (lz - offset.1).abs() <= half.1 + margin
+        };
         let mut flat = Vec::new();
         let mut ring = Vec::new();
         for z in cz - r..=cz + r + 1 {
             for x in cx - r..=cx + r + 1 {
-                let l = to_local((x * UNIT - centre.0 as i32, z * UNIT - centre.1 as i32), quarter_turns);
+                let l = to_local(
+                    (x * UNIT - centre.0 as i32, z * UNIT - centre.1 as i32),
+                    quarter_turns,
+                );
                 if inside(l, 0) {
                     flat.push((x, z));
                 } else if inside(l, UNIT) {
@@ -272,7 +334,14 @@ impl Heightmap {
     /// `quarter_turns` like the building (a turn takes its +z towards +x). Height points inside take
     /// their average height (at least `min`); those within a cell around it are pulled halfway, except
     /// sea, which stays sea (a boat hut's jetty keeps its water). Integer, deterministic.
-    pub fn level_rect(&mut self, centre: (u16, u16), half: (i32, i32), offset: (i32, i32), quarter_turns: u8, min: u16) -> DirtyRect {
+    pub fn level_rect(
+        &mut self,
+        centre: (u16, u16),
+        half: (i32, i32),
+        offset: (i32, i32),
+        quarter_turns: u8,
+        min: u16,
+    ) -> DirtyRect {
         let (flat, ring) = Self::rect_points(centre, half, offset, quarter_turns);
         let sum: u32 = flat.iter().map(|&(x, z)| self.get(x, z) as u32).sum();
         let target = ((sum / flat.len().max(1) as u32) as u16).max(min);
@@ -287,7 +356,10 @@ impl Heightmap {
         }
         let (cx, cz) = (centre.0 as i32 / 512, centre.1 as i32 / 512);
         let r = (half.0.abs() + offset.0.abs()).max(half.1.abs() + offset.1.abs()) / 512 + 2;
-        DirtyRect { min: (cx - r, cz - r), max: (cx + r + 1, cz + r + 1) }
+        DirtyRect {
+            min: (cx - r, cz - r),
+            max: (cx + r + 1, cz + r + 1),
+        }
     }
 
     /// Raise a walkable strip between two cells, interpolating heights (Land Bridge).
@@ -321,8 +393,20 @@ mod tests {
     #[test]
     fn bounding_covers_every_cell_in_one_rect() {
         let rect = DirtyRect::bounding([(3, 4), (9, 4), (3, 11)]);
-        assert_eq!(rect, DirtyRect { min: (3, 4), max: (10, 12) });
-        assert_eq!(DirtyRect::bounding(std::iter::empty()), DirtyRect { min: (0, 0), max: (0, 0) });
+        assert_eq!(
+            rect,
+            DirtyRect {
+                min: (3, 4),
+                max: (10, 12)
+            }
+        );
+        assert_eq!(
+            DirtyRect::bounding(std::iter::empty()),
+            DirtyRect {
+                min: (0, 0),
+                max: (0, 0)
+            }
+        );
     }
 
     #[test]
@@ -333,7 +417,11 @@ mod tests {
         assert_eq!(m.height_at(0, 0, 512), 0);
         assert_eq!(m.height_at(256, 100, 512), 50, "halfway along x");
         assert_eq!(m.height_at(512, 0, 512), 100);
-        assert_eq!(m.height_at(3 * 512 + 256, 0, 512), 0, "wraps: the last cell blends into cell 0");
+        assert_eq!(
+            m.height_at(3 * 512 + 256, 0, 512),
+            0,
+            "wraps: the last cell blends into cell 0"
+        );
     }
 
     #[test]
@@ -400,10 +488,20 @@ mod tests {
         let mut m = Heightmap::new(32);
         m.set(10, 10, 300);
         m.level_around((10 * 512, 10 * 512), 2, 3, 32);
-        assert!(!m.is_water(10, 10) && !m.is_water(8, 10) && !m.is_water(12, 10), "flat disc out of the water");
+        assert!(
+            !m.is_water(10, 10) && !m.is_water(8, 10) && !m.is_water(12, 10),
+            "flat disc out of the water"
+        );
         assert_eq!(m.get(9, 10), m.get(11, 11), "flat");
-        assert_eq!(m.get(10, 7), m.get(10, 10) / 2, "ring: halfway from the sea");
-        assert!(m.get(10, 6) == 0 && m.is_water(10, 5), "beyond: untouched, the sea from the point past the ring's neighbour");
+        assert_eq!(
+            m.get(10, 7),
+            m.get(10, 10) / 2,
+            "ring: halfway from the sea"
+        );
+        assert!(
+            m.get(10, 6) == 0 && m.is_water(10, 5),
+            "beyond: untouched, the sea from the point past the ring's neighbour"
+        );
     }
 
     #[test]
@@ -418,8 +516,17 @@ mod tests {
         // along world x (own -z = world -x), so it covers height points x 7..11, z 9..11.
         m.level_rect((10 * 512, 10 * 512), (512, 1024), (0, -512), 1, 64);
         let flat = m.get(10, 10);
-        assert_eq!(flat, (3 * 200) / 5, "average of the block (3 land, 2 sea points a row)");
-        assert!([(7, 9), (11, 11), (9, 10)].iter().all(|&(x, z)| m.get(x, z) == flat), "flat block");
+        assert_eq!(
+            flat,
+            (3 * 200) / 5,
+            "average of the block (3 land, 2 sea points a row)"
+        );
+        assert!(
+            [(7, 9), (11, 11), (9, 10)]
+                .iter()
+                .all(|&(x, z)| m.get(x, z) == flat),
+            "flat block"
+        );
         assert_eq!(m.get(6, 10), (200 + flat) / 2, "land ring blended halfway");
         assert_eq!(m.get(12, 10), 0, "the sea beside it stays at sea level");
         assert_eq!(m.get(10, 13), 0, "beyond the ring: untouched");

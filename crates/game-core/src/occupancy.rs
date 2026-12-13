@@ -47,16 +47,33 @@ impl GameMap {
             Holder::Building(i) => {
                 let b = self.buildings.get(i)?;
                 let site = (b.x, b.z);
-                let vehicle_kind = (b.stage() == Stage::Built).then(|| crate::vehicle::VehicleKind::made_by(b.kind)).flatten();
+                let vehicle_kind = (b.stage() == Stage::Built)
+                    .then(|| crate::vehicle::VehicleKind::made_by(b.kind))
+                    .flatten();
                 let (capacity, mut filled): (u16, Vec<UnitId>) = if let Some(vk) = vehicle_kind {
                     (vk.crew() as u16, self.workers(b.id).map(|u| u.id).collect())
                 } else if b.stage() == Stage::Built {
-                    let room = if b.vault.is_some_and(|v| v.is_spent()) { 0 } else { room(b.kind) };
+                    let room = if b.vault.is_some_and(|v| v.is_spent()) {
+                        0
+                    } else {
+                        room(b.kind)
+                    };
                     let at = crate::unit::WorshipAt::Vault { corner: site };
-                    let praying = self.units.iter().filter(|u| u.is_alive() && u.action == crate::unit::Action::Worshipping { at });
-                    (room, self.units_inside(b.id).chain(praying).map(|u| u.id).collect())
+                    let praying = self.units.iter().filter(|u| {
+                        u.is_alive() && u.action == crate::unit::Action::Worshipping { at }
+                    });
+                    (
+                        room,
+                        self.units_inside(b.id)
+                            .chain(praying)
+                            .map(|u| u.id)
+                            .collect(),
+                    )
                 } else if b.kind.wood_cost() > 0 {
-                    (b.kind.max_braves() as u16, self.workers(b.id).map(|u| u.id).collect())
+                    (
+                        b.kind.max_braves() as u16,
+                        self.workers(b.id).map(|u| u.id).collect(),
+                    )
                 } else {
                     (0, Vec::new())
                 };
@@ -64,9 +81,15 @@ impl GameMap {
                 filled.truncate(capacity as usize);
                 (capacity > 0).then_some(People { capacity, filled })
             }
-            Holder::Totem(i) => self.totems.get(i).map(|t| People { capacity: t.prayers, filled: t.queue.iter().take(t.prayers as usize).copied().collect() }),
+            Holder::Totem(i) => self.totems.get(i).map(|t| People {
+                capacity: t.prayers,
+                filled: t.queue.iter().take(t.prayers as usize).copied().collect(),
+            }),
             Holder::Tree(_) => None,
-            Holder::Vehicle(id) => self.vehicle(id).map(|v| People { capacity: v.kind.seats() as u16, filled: v.passengers.clone() }),
+            Holder::Vehicle(id) => self.vehicle(id).map(|v| People {
+                capacity: v.kind.seats() as u16,
+                filled: v.passengers.clone(),
+            }),
         }
     }
 
@@ -76,7 +99,10 @@ impl GameMap {
     pub fn wood_slots(&self, holder: Holder) -> Option<Wood> {
         match holder {
             Holder::Building(i) => self.buildings.get(i).and_then(building_wood),
-            Holder::Tree(i) => self.trees.get(i).filter(|t| t.size > 0).map(|t| Wood { capacity: t.size as u16, filled: t.size as u16 }),
+            Holder::Tree(i) => self.trees.get(i).filter(|t| t.size > 0).map(|t| Wood {
+                capacity: t.size as u16,
+                filled: t.size as u16,
+            }),
             Holder::Totem(_) | Holder::Vehicle(_) => None,
         }
     }
@@ -87,19 +113,30 @@ fn building_wood(b: &Building) -> Option<Wood> {
     if cost == 0 {
         return None;
     }
-    Some(match (b.stage(), crate::vehicle::VehicleKind::made_by(b.kind)) {
-        (Stage::Built, Some(vehicle)) => Wood { capacity: vehicle.wood_cost() as u16, filled: (b.stock as u16).min(vehicle.wood_cost() as u16) },
-        (Stage::Built, None) => Wood { capacity: b.used as u16, filled: b.used as u16 },
-        (_, _) => Wood { capacity: cost, filled: (b.delivered() as u16).min(cost) },
-    })
+    Some(
+        match (b.stage(), crate::vehicle::VehicleKind::made_by(b.kind)) {
+            (Stage::Built, Some(vehicle)) => Wood {
+                capacity: vehicle.wood_cost() as u16,
+                filled: (b.stock as u16).min(vehicle.wood_cost() as u16),
+            },
+            (Stage::Built, None) => Wood {
+                capacity: b.used as u16,
+                filled: b.used as u16,
+            },
+            (_, _) => Wood {
+                capacity: cost,
+                filled: (b.delivered() as u16).min(cost),
+            },
+        },
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::{Owner, TribeId};
     use crate::building::Building;
     use crate::totem::{Totem, TotemKind};
+    use crate::tribes::{Owner, TribeId};
     use crate::unit::Order;
 
     fn sandbox() -> GameMap {
@@ -107,35 +144,75 @@ mod tests {
     }
 
     fn find(map: &GameMap, kind: BuildingKind, stage: impl Fn(Stage) -> bool) -> usize {
-        map.buildings.iter().position(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == kind && stage(b.stage()) && b.inside == 0).unwrap()
+        map.buildings
+            .iter()
+            .position(|b| {
+                b.owner == Owner::Tribe(TribeId::Blue)
+                    && b.kind == kind
+                    && stage(b.stage())
+                    && b.inside == 0
+            })
+            .unwrap()
     }
 
     #[test]
     fn a_built_hut_holds_its_room_filled_by_the_people_inside() {
         let mut map = sandbox();
         let hut = find(&map, BuildingKind::Hut { size: 1 }, |s| s == Stage::Built);
-        assert_eq!(map.people_slots(Holder::Building(hut)), Some(People { capacity: 3, filled: Vec::new() }));
-        let braves: Vec<UnitId> = map.units.iter().filter(|u| u.kind == crate::unit::UnitKind::Brave && u.inside.is_none() && u.work.is_none()).take(2).map(|u| u.id).collect();
+        assert_eq!(
+            map.people_slots(Holder::Building(hut)),
+            Some(People {
+                capacity: 3,
+                filled: Vec::new()
+            })
+        );
+        let braves: Vec<UnitId> = map
+            .units
+            .iter()
+            .filter(|u| {
+                u.kind == crate::unit::UnitKind::Brave && u.inside.is_none() && u.work.is_none()
+            })
+            .take(2)
+            .map(|u| u.id)
+            .collect();
         for c in map.enter_orders(TribeId::Blue, &braves, hut) {
             map.apply(&c);
         }
         (0..600).find(|_| {
             map.tick();
-            map.people_slots(Holder::Building(hut)).is_some_and(|p| p.filled.len() == 2)
+            map.people_slots(Holder::Building(hut))
+                .is_some_and(|p| p.filled.len() == 2)
         });
         let mut sorted = braves.clone();
         sorted.sort_unstable();
-        assert_eq!(map.people_slots(Holder::Building(hut)).unwrap().filled, sorted, "in id order");
+        assert_eq!(
+            map.people_slots(Holder::Building(hut)).unwrap().filled,
+            sorted,
+            "in id order"
+        );
     }
 
     #[test]
     fn a_site_holds_its_builders_and_its_wood() {
         let map = sandbox();
-        let i = map.buildings.iter().position(|b| matches!(b.stage(), Stage::UnderConstruction { .. }) && b.owner == Owner::Tribe(TribeId::Blue)).unwrap();
+        let i = map
+            .buildings
+            .iter()
+            .position(|b| {
+                matches!(b.stage(), Stage::UnderConstruction { .. })
+                    && b.owner == Owner::Tribe(TribeId::Blue)
+            })
+            .unwrap();
         let b = &map.buildings[i];
         let people = map.people_slots(Holder::Building(i)).unwrap();
         assert_eq!(people.capacity, b.kind.max_braves() as u16);
-        assert_eq!(map.wood_slots(Holder::Building(i)), Some(Wood { capacity: b.kind.wood_cost() as u16, filled: b.delivered().min(b.kind.wood_cost()) as u16 }));
+        assert_eq!(
+            map.wood_slots(Holder::Building(i)),
+            Some(Wood {
+                capacity: b.kind.wood_cost() as u16,
+                filled: b.delivered().min(b.kind.wood_cost()) as u16
+            })
+        );
     }
 
     #[test]
@@ -143,28 +220,64 @@ mod tests {
         // hut_growth.rs rule 6, exe-confirmed: growth seeds the hut with 1 of the new size's wood_cost pieces
         // and lets the ordinary site machinery fetch the rest - not "the old wood it had, plus however many
         // pieces the bigger size still needs" (tooltips.md's older, now-superseded guess).
-        let grown = Building { used: 1, ..Building::new(BuildingKind::Hut { size: 2 }, TribeId::Blue, 0, 0, 0) };
+        let grown = Building {
+            used: 1,
+            ..Building::new(BuildingKind::Hut { size: 2 }, TribeId::Blue, 0, 0, 0)
+        };
         assert_eq!(grown.stage(), Stage::UnderConstruction { used: 1, of: 3 });
-        assert_eq!(building_wood(&grown), Some(Wood { capacity: 3, filled: 1 }), "same shape as any fresh site: cost over what's in so far");
+        assert_eq!(
+            building_wood(&grown),
+            Some(Wood {
+                capacity: 3,
+                filled: 1
+            }),
+            "same shape as any fresh site: cost over what's in so far"
+        );
     }
 
     #[test]
     fn built_wood_is_all_there_and_buildings_without_wood_show_none() {
         let built = Building::new(BuildingKind::DrumTower, TribeId::Blue, 0, 0, 0);
         let cost = BuildingKind::DrumTower.wood_cost() as u16;
-        assert_eq!(building_wood(&built), Some(Wood { capacity: cost, filled: cost }));
-        assert_eq!(building_wood(&Building::new(BuildingKind::Vault, Owner::Wild, 0, 0, 0)), None, "never built");
+        assert_eq!(
+            building_wood(&built),
+            Some(Wood {
+                capacity: cost,
+                filled: cost
+            })
+        );
+        assert_eq!(
+            building_wood(&Building::new(BuildingKind::Vault, Owner::Wild, 0, 0, 0)),
+            None,
+            "never built"
+        );
     }
 
     #[test]
     fn a_vault_holds_one_shaman_until_spent_and_a_totem_its_prayers() {
         let mut map = GameMap::sandbox_worship();
-        let v = map.buildings.iter().position(|b| b.kind == BuildingKind::Vault).unwrap();
-        assert_eq!(map.people_slots(Holder::Building(v)).map(|p| p.capacity), Some(1));
+        let v = map
+            .buildings
+            .iter()
+            .position(|b| b.kind == BuildingKind::Vault)
+            .unwrap();
+        assert_eq!(
+            map.people_slots(Holder::Building(v)).map(|p| p.capacity),
+            Some(1)
+        );
         map.buildings[v].vault.as_mut().unwrap().phase = crate::vault::VaultPhase::Spent;
         assert_eq!(map.people_slots(Holder::Building(v)), None, "spent: nobody");
-        map.totems = vec![Totem { prayers: 8, ..Totem::new(TotemKind::StoneHead, (0, 0)) }];
-        assert_eq!(map.people_slots(Holder::Totem(0)), Some(People { capacity: 8, filled: Vec::new() }));
+        map.totems = vec![Totem {
+            prayers: 8,
+            ..Totem::new(TotemKind::StoneHead, (0, 0))
+        }];
+        assert_eq!(
+            map.people_slots(Holder::Totem(0)),
+            Some(People {
+                capacity: 8,
+                filled: Vec::new()
+            })
+        );
         assert_eq!(map.wood_slots(Holder::Totem(0)), None);
     }
 
@@ -174,7 +287,13 @@ mod tests {
         let (mut full, mut bare) = (map.trees[0].clone(), map.trees[0].clone());
         (full.size, bare.size) = (3, 0);
         map.trees = vec![full, bare];
-        assert_eq!(map.wood_slots(Holder::Tree(0)), Some(Wood { capacity: 3, filled: 3 }));
+        assert_eq!(
+            map.wood_slots(Holder::Tree(0)),
+            Some(Wood {
+                capacity: 3,
+                filled: 3
+            })
+        );
         assert_eq!(map.wood_slots(Holder::Tree(1)), None, "no wood: no tooltip");
         assert_eq!(map.people_slots(Holder::Tree(0)), None);
     }
@@ -184,10 +303,21 @@ mod tests {
         let mut map = sandbox();
         let hut = find(&map, BuildingKind::Hut { size: 1 }, |s| s == Stage::Built);
         let (building, door) = (map.buildings[hut].id, map.buildings[hut].door());
-        for u in map.units.iter_mut().filter(|u| u.kind == crate::unit::UnitKind::Brave).take(5) {
+        for u in map
+            .units
+            .iter_mut()
+            .filter(|u| u.kind == crate::unit::UnitKind::Brave)
+            .take(5)
+        {
             u.inside = Some(crate::unit::Inside { building, door });
             u.start(Order::Stop);
         }
-        assert_eq!(map.people_slots(Holder::Building(hut)).unwrap().filled.len(), 3);
+        assert_eq!(
+            map.people_slots(Holder::Building(hut))
+                .unwrap()
+                .filled
+                .len(),
+            3
+        );
     }
 }

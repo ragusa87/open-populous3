@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use game_core::message::{MessageKind, MessageText};
-use pop3_format::language::{script_message_text, Language};
+use pop3_format::language::{Language, script_message_text};
 
 #[derive(Resource, Default)]
 pub struct MessageBook {
@@ -26,7 +26,10 @@ impl MessageBook {
 
     /// What its icon's tooltip says.
     pub fn tooltip(&self, kind: MessageKind) -> String {
-        self.language.as_ref().and_then(|l| l.get(kind.tooltip_text())).map_or_else(|| ours(kind).to_string(), clean)
+        self.language
+            .as_ref()
+            .and_then(|l| l.get(kind.tooltip_text()))
+            .map_or_else(|| ours(kind).to_string(), clean)
     }
 }
 
@@ -50,9 +53,15 @@ pub(super) fn load(levels: Res<crate::world::LevelList>, mut book: ResMut<Messag
     if !levels.original {
         return;
     }
-    let Some(install) = levels.data_dir.parent() else { return };
+    let Some(install) = levels.data_dir.parent() else {
+        return;
+    };
     let dir = pop3_format::install::subdir(install, "language");
-    *book = MessageBook::new(Language::load(&dir, 0).map_err(|e| warn!("message texts: {e}")).ok());
+    *book = MessageBook::new(
+        Language::load(&dir, 0)
+            .map_err(|e| warn!("message texts: {e}"))
+            .ok(),
+    );
 }
 
 #[cfg(test)]
@@ -69,18 +78,33 @@ mod tests {
     #[test]
     fn a_script_message_reads_its_text_through_the_table() {
         let book = MessageBook::new(Some(language()));
-        assert_eq!(book.get_message(MessageText::Script(17)), "first lesson\nsecond line");
+        assert_eq!(
+            book.get_message(MessageText::Script(17)),
+            "first lesson\nsecond line"
+        );
     }
 
     #[test]
     fn without_the_files_or_past_the_table_our_words() {
-        assert_eq!(MessageBook::default().get_message(MessageText::Script(17)), "Message 17");
-        assert_eq!(MessageBook::new(Some(language())).get_message(MessageText::Script(400)), "Message 400");
+        assert_eq!(
+            MessageBook::default().get_message(MessageText::Script(17)),
+            "Message 17"
+        );
+        assert_eq!(
+            MessageBook::new(Some(language())).get_message(MessageText::Script(400)),
+            "Message 400"
+        );
     }
 
     #[test]
     fn tooltips_from_the_file_else_ours() {
-        assert_eq!(MessageBook::new(Some(language())).tooltip(MessageKind::SpellCastAlert), "info tip");
-        assert_eq!(MessageBook::default().tooltip(MessageKind::Objective), "Objective");
+        assert_eq!(
+            MessageBook::new(Some(language())).tooltip(MessageKind::SpellCastAlert),
+            "info tip"
+        );
+        assert_eq!(
+            MessageBook::default().tooltip(MessageKind::Objective),
+            "Objective"
+        );
     }
 }

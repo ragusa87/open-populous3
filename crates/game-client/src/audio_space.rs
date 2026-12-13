@@ -24,7 +24,11 @@ pub struct Listener {
 
 impl Default for Listener {
     fn default() -> Self {
-        Listener { focus: Vec2::ZERO, forward: Vec2::Y, right: Vec2::X }
+        Listener {
+            focus: Vec2::ZERO,
+            forward: Vec2::Y,
+            right: Vec2::X,
+        }
     }
 }
 
@@ -77,7 +81,11 @@ pub fn place(listener: &Listener, at: Vec2) -> Result<Placement, OutOfReach> {
     if distance >= CUTOFF {
         return Err(OutOfReach { distance });
     }
-    Ok(Placement { gain: falloff(distance), pan: pan(delta, listener.forward, listener.right), distance })
+    Ok(Placement {
+        gain: falloff(distance),
+        pan: pan(delta, listener.forward, listener.right),
+        distance,
+    })
 }
 
 #[cfg(test)]
@@ -92,17 +100,28 @@ mod tests {
 
     #[test]
     fn the_listener_stands_ahead_of_the_look_at_point() {
-        let l = Listener { focus: Vec2::new(10.0, 10.0), forward: Vec2::new(0.0, 2.0), right: Vec2::X };
+        let l = Listener {
+            focus: Vec2::new(10.0, 10.0),
+            forward: Vec2::new(0.0, 2.0),
+            right: Vec2::X,
+        };
         assert_eq!(l.ear(), Vec2::new(10.0, 10.0 + LISTENER_AHEAD));
         assert_eq!(place(&l, l.ear()).unwrap().gain, 1.0);
     }
 
     #[test]
     fn distance_wraps_around_the_map() {
-        let l = Listener { focus: Vec2::new(MAP - 1.0, 10.0 - LISTENER_AHEAD), ..Listener::default() };
+        let l = Listener {
+            focus: Vec2::new(MAP - 1.0, 10.0 - LISTENER_AHEAD),
+            ..Listener::default()
+        };
         let p = place(&l, Vec2::new(1.0, 10.0)).unwrap();
         assert!(near(p.distance, 2.0), "{}", p.distance);
-        assert!(near(p.pan, 1.0), "across the seam it is to the right: {}", p.pan);
+        assert!(
+            near(p.pan, 1.0),
+            "across the seam it is to the right: {}",
+            p.pan
+        );
     }
 
     #[test]
@@ -111,7 +130,10 @@ mod tests {
         assert!(near(falloff(CUTOFF / 2.0), 0.75));
         assert_eq!(falloff(CUTOFF), 0.0);
         let l = Listener::default();
-        assert_eq!(place(&l, l.ear() + Vec2::new(CUTOFF, 0.0)), Err(OutOfReach { distance: CUTOFF }));
+        assert_eq!(
+            place(&l, l.ear() + Vec2::new(CUTOFF, 0.0)),
+            Err(OutOfReach { distance: CUTOFF })
+        );
         assert!(place(&l, l.ear() + Vec2::new(CUTOFF - 0.5, 0.0)).is_ok());
     }
 
@@ -122,8 +144,16 @@ mod tests {
         assert_eq!(pan(Vec2::new(-5.0, 0.0), f, r), -1.0);
         assert_eq!(pan(Vec2::new(0.0, 5.0), f, r), 0.0);
         assert!(near(pan(Vec2::new(5.0, 5.0), f, r), 0.5), "45° right");
-        assert_eq!(pan(Vec2::new(5.0, -5.0), f, r), pan(Vec2::new(5.0, 5.0), f, r), "behind folds onto in front");
-        assert_eq!(pan(Vec2::new(5.0, 0.0), -f, -r), -1.0, "camera turned round");
+        assert_eq!(
+            pan(Vec2::new(5.0, -5.0), f, r),
+            pan(Vec2::new(5.0, 5.0), f, r),
+            "behind folds onto in front"
+        );
+        assert_eq!(
+            pan(Vec2::new(5.0, 0.0), -f, -r),
+            -1.0,
+            "camera turned round"
+        );
         assert_eq!(pan(Vec2::ZERO, f, r), 0.0);
     }
 

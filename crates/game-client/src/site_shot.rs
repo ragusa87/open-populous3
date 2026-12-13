@@ -7,12 +7,12 @@
 //! (`twinkle_at`/`star_texture`/`mix`) rather than inventing a second small-sparkle look.
 
 use crate::camera::{CameraRig, CurveParamsRes};
-use crate::grounded::{render_pos, Grounded};
-use crate::sim_time::{seed, SimNow};
+use crate::grounded::{Grounded, render_pos};
+use crate::sim_time::{SimNow, seed};
 use crate::sites::tribe_color;
 use crate::sparkles::{mix, star_texture, twinkle_at};
 use crate::terrain_mesh::CurveParams;
-use crate::views::{sync_views, WorldView};
+use crate::views::{WorldView, sync_views};
 use crate::world::CurrentMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::SystemParamItem;
@@ -56,13 +56,23 @@ fn cells_at(s: &SiteShot) -> Vec2 {
 /// How high over the ground under it something at `(x, z)`/`height` flies, in render units (`firebolts::lift`'s
 /// own shape).
 fn lift(map: &GameMap, (x, z): (u16, u16), height: i32, height_scale: f32) -> f32 {
-    let ground = map.terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
+    let ground = map
+        .terrain
+        .height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
     (height - ground).max(0) as f32 * height_scale
 }
 
 /// The shot's own render-space position (ground plus its own lift), `None` outside the drawn disc.
 fn shot_pos(map: &GameMap, s: &SiteShot, rig: &CameraRig, params: &CurveParams) -> Option<Vec3> {
-    let ground = render_pos(&map.terrain, &Grounded { at: cells_at(s), half: 0.0 }, rig.focus, params)?;
+    let ground = render_pos(
+        &map.terrain,
+        &Grounded {
+            at: cells_at(s),
+            half: 0.0,
+        },
+        rig.focus,
+        params,
+    )?;
     Some(ground + Vec3::Y * lift(map, s.at, s.height, params.height_scale))
 }
 
@@ -76,7 +86,14 @@ pub fn firefly_jitter(id: u32, slot: usize, tick: u32) -> Vec3 {
 
 impl WorldView for SiteShotView {
     type Model = (Id<SiteShot>, SiteShot);
-    type Params = (Res<'static, CurrentMap>, Res<'static, CameraRig>, Res<'static, CurveParamsRes>, Res<'static, SiteShotAssets>, ResMut<'static, Assets<StandardMaterial>>, Query<'static, 'static, (&'static mut Transform, &'static mut Visibility)>);
+    type Params = (
+        Res<'static, CurrentMap>,
+        Res<'static, CameraRig>,
+        Res<'static, CurveParamsRes>,
+        Res<'static, SiteShotAssets>,
+        ResMut<'static, Assets<StandardMaterial>>,
+        Query<'static, 'static, (&'static mut Transform, &'static mut Visibility)>,
+    );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<SiteShot>, SiteShot)> {
         map.site_shots.entries()
@@ -86,30 +103,61 @@ impl WorldView for SiteShotView {
         id.raw()
     }
 
-    fn spawn((_, s): &(Id<SiteShot>, SiteShot), view: &mut EntityCommands, (.., assets, mats, _): &mut SystemParamItem<Self::Params>) -> Option<Self> {
-        let material = StandardMaterial { base_color: tribe_color(s.owner), base_color_texture: Some(assets.texture.clone()), alpha_mode: AlphaMode::Add, unlit: true, cull_mode: None, ..default() };
+    fn spawn(
+        (_, s): &(Id<SiteShot>, SiteShot),
+        view: &mut EntityCommands,
+        (.., assets, mats, _): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
+        let material = StandardMaterial {
+            base_color: tribe_color(s.owner),
+            base_color_texture: Some(assets.texture.clone()),
+            alpha_mode: AlphaMode::Add,
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        };
         view.insert((Transform::default(), Visibility::Visible));
         let mut fireflies = [Entity::PLACEHOLDER; FIREFLIES];
         view.with_children(|v| {
             for firefly in &mut fireflies {
-                *firefly = v.spawn((Mesh3d(assets.quad.clone()), MeshMaterial3d(mats.add(material.clone())), Transform::from_scale(Vec3::ZERO), Visibility::Hidden, NotShadowCaster, crate::hover::NoOutline)).id();
+                *firefly = v
+                    .spawn((
+                        Mesh3d(assets.quad.clone()),
+                        MeshMaterial3d(mats.add(material.clone())),
+                        Transform::from_scale(Vec3::ZERO),
+                        Visibility::Hidden,
+                        NotShadowCaster,
+                        crate::hover::NoOutline,
+                    ))
+                    .id();
             }
         });
         Some(SiteShotView { fireflies })
     }
 
-    fn update(&self, (id, s): &(Id<SiteShot>, SiteShot), now: SimNow, (map, rig, params, _, _, parts): &mut SystemParamItem<Self::Params>) {
+    fn update(
+        &self,
+        (id, s): &(Id<SiteShot>, SiteShot),
+        now: SimNow,
+        (map, rig, params, _, _, parts): &mut SystemParamItem<Self::Params>,
+    ) {
         let at = shot_pos(&map.0, s, rig, &params.0);
         let facing = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
         let tick = map.0.now.to_wire();
         for (slot, &entity) in self.fireflies.iter().enumerate() {
-            let Ok((mut t, mut vis)) = parts.get_mut(entity) else { continue };
+            let Ok((mut t, mut vis)) = parts.get_mut(entity) else {
+                continue;
+            };
             let Some(at) = at else {
                 vis.set_if_neq(Visibility::Hidden);
                 continue;
             };
             let tw = twinkle_at(mix(id.raw() ^ mix(slot as u32)), PERIOD, now);
-            *t = Transform { translation: at + firefly_jitter(id.raw(), slot, tick) + Vec3::Y * tw.rise, rotation: facing, scale: Vec3::splat(tw.size) };
+            *t = Transform {
+                translation: at + firefly_jitter(id.raw(), slot, tick) + Vec3::Y * tw.rise,
+                rotation: facing,
+                scale: Vec3::splat(tw.size),
+            };
             vis.set_if_neq(Visibility::Inherited);
         }
     }
@@ -119,13 +167,24 @@ pub struct SiteShotPlugin;
 
 impl Plugin for SiteShotPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_assets).add_systems(Update, sync_views::<SiteShotView>.after(crate::units::run_ticks));
+        app.add_systems(Startup, load_assets).add_systems(
+            Update,
+            sync_views::<SiteShotView>.after(crate::units::run_ticks),
+        );
     }
 }
 
-fn load_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>) {
+fn load_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+) {
     let texture = Image::new(
-        Extent3d { width: TEXTURE as u32, height: TEXTURE as u32, depth_or_array_layers: 1 },
+        Extent3d {
+            width: TEXTURE as u32,
+            height: TEXTURE as u32,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         star_texture(TEXTURE),
         TextureFormat::Rgba8UnormSrgb,
@@ -133,7 +192,10 @@ fn load_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut ima
     );
     // A unit quad: `update`'s own `Transform.scale` (`twinkle_at`'s `size`, up to `SIZE`) sizes it, the same
     // split `sparkles.rs`'s own `SparkleAssets.quad` uses - building it pre-scaled here would double-shrink it.
-    commands.insert_resource(SiteShotAssets { quad: meshes.add(Rectangle::new(1.0, 1.0)), texture: images.add(texture) });
+    commands.insert_resource(SiteShotAssets {
+        quad: meshes.add(Rectangle::new(1.0, 1.0)),
+        texture: images.add(texture),
+    });
 }
 
 #[cfg(test)]
@@ -145,7 +207,11 @@ mod tests {
         let j0 = firefly_jitter(7, 0, 0);
         let j1 = firefly_jitter(7, 0, 1);
         assert_ne!(j0, j1, "a fresh jitter every tick");
-        assert_ne!(firefly_jitter(7, 0, 0), firefly_jitter(7, 1, 0), "slots drift independently");
+        assert_ne!(
+            firefly_jitter(7, 0, 0),
+            firefly_jitter(7, 1, 0),
+            "slots drift independently"
+        );
         assert!(j0.x.abs() <= JITTER && j0.y.abs() <= JITTER && j0.z.abs() <= JITTER);
     }
 

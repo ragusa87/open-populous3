@@ -69,7 +69,17 @@ pub struct LevelTrigger {
 impl LevelTrigger {
     /// Fired only by a script, `occurrences` times at most.
     pub fn scripted(cell: (u16, u16), owner: Owner, gifts: Vec<Reward>, occurrences: u8) -> Self {
-        LevelTrigger { cell, owner, gifts, occurrences, fired: 0, watch: Watch::Script, chance: 0, enabled: true, state: WatchState::default() }
+        LevelTrigger {
+            cell,
+            owner,
+            gifts,
+            occurrences,
+            fired: 0,
+            watch: Watch::Script,
+            chance: 0,
+            enabled: true,
+            state: WatchState::default(),
+        }
     }
 
     pub fn is_exhausted(&self) -> bool {
@@ -80,9 +90,16 @@ impl LevelTrigger {
 /// What makes `trigger` fire on its own; `on_object`: a totem or a vault stands on its cell and handles it.
 pub fn watch_of(trigger: &pop3_format::level::Trigger, on_object: bool) -> Watch {
     match trigger.trigger_type {
-        0 | 3 | 5 if trigger.pray_time == 0 && !on_object => Watch::Presence { radius: trigger.cell_radius, shamans: trigger.trigger_type != 0 },
-        1 => Watch::Timed { turns: trigger.count },
-        2 => Watch::TribeGone { tribe: u8::try_from(trigger.count).ok().and_then(TribeId::from_u8) },
+        0 | 3 | 5 if trigger.pray_time == 0 && !on_object => Watch::Presence {
+            radius: trigger.cell_radius,
+            shamans: trigger.trigger_type != 0,
+        },
+        1 => Watch::Timed {
+            turns: trigger.count,
+        },
+        2 => Watch::TribeGone {
+            tribe: u8::try_from(trigger.count).ok().and_then(TribeId::from_u8),
+        },
         _ => Watch::Script,
     }
 }
@@ -91,11 +108,19 @@ pub fn watch_of(trigger: &pop3_format::level::Trigger, on_object: bool) -> Watch
 /// A trigger that is another one's target is not on the map until that one fires: it never fires on its own.
 pub fn triggers_from_level(level: &Level) -> Vec<LevelTrigger> {
     let targeted = crate::totem::targeted(level);
-    let cell = |t: &pop3_format::Thing| ((t.x as u32 / WORLD_UNITS_PER_CELL) as u16, (t.z as u32 / WORLD_UNITS_PER_CELL) as u16);
+    let cell = |t: &pop3_format::Thing| {
+        (
+            (t.x as u32 / WORLD_UNITS_PER_CELL) as u16,
+            (t.z as u32 / WORLD_UNITS_PER_CELL) as u16,
+        )
+    };
     let objects: Vec<(u16, u16)> = level
         .things
         .iter()
-        .filter(|t| (t.kind == pop3_format::level::KIND_SCENERY && t.model == crate::totem::SCENERY_TOTEM) || t.kind == pop3_format::level::KIND_BUILDING)
+        .filter(|t| {
+            (t.kind == pop3_format::level::KIND_SCENERY && t.model == crate::totem::SCENERY_TOTEM)
+                || t.kind == pop3_format::level::KIND_BUILDING
+        })
         .map(cell)
         .collect();
     level
@@ -105,10 +130,23 @@ pub fn triggers_from_level(level: &Level) -> Vec<LevelTrigger> {
             ThingData::Trigger(trigger) => Some(LevelTrigger {
                 cell: cell(t),
                 owner: Owner::from_u8(t.owner),
-                gifts: trigger.targets.iter().filter_map(|&slot| level.slot(slot)).map(|target| crate::totem::gift(target, trigger.create_player_owned != 0)).collect(),
-                occurrences: if trigger.occurrences < 0 { 1 } else { trigger.occurrences as u8 },
+                gifts: trigger
+                    .targets
+                    .iter()
+                    .filter_map(|&slot| level.slot(slot))
+                    .map(|target| crate::totem::gift(target, trigger.create_player_owned != 0))
+                    .collect(),
+                occurrences: if trigger.occurrences < 0 {
+                    1
+                } else {
+                    trigger.occurrences as u8
+                },
                 fired: 0,
-                watch: if targeted.contains(&t.slot) { Watch::Script } else { watch_of(&trigger, objects.contains(&cell(t))) },
+                watch: if targeted.contains(&t.slot) {
+                    Watch::Script
+                } else {
+                    watch_of(&trigger, objects.contains(&cell(t)))
+                },
                 chance: trigger.random_value,
                 enabled: trigger.start_inactive == 0,
                 state: WatchState::default(),
@@ -128,10 +166,19 @@ impl GameMap {
     /// one [ours]). The ground they reshaped.
     pub(crate) fn fire_trigger_at(&mut self, cell: (u8, u8), by: TribeId) -> Vec<DirtyRect> {
         let cell = (cell.0 as u16, cell.1 as u16);
-        let Some(t) = self.triggers.iter_mut().find(|t| t.cell == cell && !t.is_exhausted()) else { return Vec::new() };
+        let Some(t) = self
+            .triggers
+            .iter_mut()
+            .find(|t| t.cell == cell && !t.is_exhausted())
+        else {
+            return Vec::new();
+        };
         t.fired = t.fired.saturating_add(1);
         let (owner, gifts) = (t.owner.tribe().unwrap_or(by), t.gifts.clone());
-        gifts.into_iter().filter_map(|g| self.give(owner, g)).collect()
+        gifts
+            .into_iter()
+            .filter_map(|g| self.give(owner, g))
+            .collect()
     }
 
     /// Every self-firing trigger's turn (`Watch`); the ground their gifts reshaped.
@@ -144,10 +191,19 @@ impl GameMap {
             }
             if let Some(mut rearm) = t.state.rearm {
                 let done = rearm.tick();
-                self.triggers[i].state = if done { WatchState::default() } else { WatchState { rearm: Some(rearm), ..t.state } };
+                self.triggers[i].state = if done {
+                    WatchState::default()
+                } else {
+                    WatchState {
+                        rearm: Some(rearm),
+                        ..t.state
+                    }
+                };
                 continue;
             }
-            let Some(driver) = self.trigger_ready(i) else { continue };
+            let Some(driver) = self.trigger_ready(i) else {
+                continue;
+            };
             if !fires(self.triggers[i].chance, self.rng.next_u32()) {
                 continue;
             }
@@ -167,11 +223,20 @@ impl GameMap {
                 if !PRESENCE_EVERY.fires(now, 0) {
                     return None;
                 }
-                let (r, size, c) = (radius as i32, self.terrain.size() as i32, (t.cell.0 as i32, t.cell.1 as i32));
-                let near = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size)) <= r;
+                let (r, size, c) = (
+                    radius as i32,
+                    self.terrain.size() as i32,
+                    (t.cell.0 as i32, t.cell.1 as i32),
+                );
+                let near =
+                    |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size)) <= r;
                 self.units
                     .iter()
-                    .filter(|u| u.is_alive() && !u.statuses.ghost && (!shamans || u.kind == crate::unit::UnitKind::Shaman))
+                    .filter(|u| {
+                        u.is_alive()
+                            && !u.statuses.ghost
+                            && (!shamans || u.kind == crate::unit::UnitKind::Shaman)
+                    })
                     .filter(|u| near(u.cell().0, c.0) && near(u.cell().1, c.1))
                     .filter_map(|u| u.owner.tribe())
                     .min()
@@ -182,7 +247,10 @@ impl GameMap {
                 (counter >= turns).then_some(owner)
             }
             Watch::TribeGone { tribe } => {
-                let Some(tribe) = tribe.filter(|&tribe| self.tribes.all().any(|t| t == tribe)) else { return Some(owner) };
+                let Some(tribe) = tribe.filter(|&tribe| self.tribes.all().any(|t| t == tribe))
+                else {
+                    return Some(owner);
+                };
                 if DEFEAT_EVERY.fires(now, 0) {
                     let gone = !self.units.iter().any(|u| u.owner == tribe && u.is_alive());
                     let timer = &mut self.triggers[i].state.counter;
@@ -202,9 +270,15 @@ impl GameMap {
     fn fire_trigger(&mut self, i: usize, driver: TribeId) -> Vec<DirtyRect> {
         let t = &mut self.triggers[i];
         t.fired = t.fired.saturating_add(1);
-        t.state = WatchState { counter: 0, rearm: Some(Countdown::new(REARM_TURNS)) };
+        t.state = WatchState {
+            counter: 0,
+            rearm: Some(Countdown::new(REARM_TURNS)),
+        };
         let gifts = t.gifts.clone();
-        gifts.into_iter().filter_map(|g| self.give(driver, g)).collect()
+        gifts
+            .into_iter()
+            .filter_map(|g| self.give(driver, g))
+            .collect()
     }
 }
 
@@ -224,7 +298,10 @@ mod tests {
 
     fn thing(model: u8, kind: u8, owner: u8, (cx, cz): (u16, u16)) -> [u8; 55] {
         let mut t = [0u8; 55];
-        let (x, z) = ((cx * 512 + 256).to_le_bytes(), (cz * 512 + 256).to_le_bytes());
+        let (x, z) = (
+            (cx * 512 + 256).to_le_bytes(),
+            (cz * 512 + 256).to_le_bytes(),
+        );
         t[..7].copy_from_slice(&[model, kind, owner, x[0], x[1], z[0], z[1]]);
         t
     }
@@ -251,7 +328,10 @@ mod tests {
     }
 
     fn warriors(m: &GameMap) -> usize {
-        m.units.iter().filter(|u| u.kind == crate::unit::UnitKind::Warrior).count()
+        m.units
+            .iter()
+            .filter(|u| u.kind == crate::unit::UnitKind::Warrior)
+            .count()
     }
 
     fn map_of(things: &[[u8; 55]]) -> GameMap {
@@ -262,14 +342,37 @@ mod tests {
 
     #[test]
     fn a_walk_in_fires_once_someone_stands_in_its_square_and_re_arms() {
-        let mut map = map_of(&[watching(0, (20, 20), 2, 0, 0), thing(3, KIND_PERSON, 1, (60, 60))]);
-        assert!(matches!(map.triggers[0].watch, Watch::Presence { radius: 2, shamans: false }));
+        let mut map = map_of(&[
+            watching(0, (20, 20), 2, 0, 0),
+            thing(3, KIND_PERSON, 1, (60, 60)),
+        ]);
+        assert!(matches!(
+            map.triggers[0].watch,
+            Watch::Presence {
+                radius: 2,
+                shamans: false
+            }
+        ));
         map.run(Ticks::new(8));
         assert_eq!(warriors(&map), 0, "nobody there");
-        let brave = map.spawn(TribeId::Yellow, crate::unit::UnitKind::Brave, (22 * 512 + 100, 18 * 512 + 100)).id;
+        let brave = map
+            .spawn(
+                TribeId::Yellow,
+                crate::unit::UnitKind::Brave,
+                (22 * 512 + 100, 18 * 512 + 100),
+            )
+            .id;
         map.run(Ticks::new(4));
         assert_eq!(warriors(&map), 1);
-        assert_eq!(map.units.iter().find(|u| u.kind == crate::unit::UnitKind::Warrior).unwrap().owner, Owner::Tribe(TribeId::Red), "not player-owned: its own tribe, not the walker's");
+        assert_eq!(
+            map.units
+                .iter()
+                .find(|u| u.kind == crate::unit::UnitKind::Warrior)
+                .unwrap()
+                .owner,
+            Owner::Tribe(TribeId::Red),
+            "not player-owned: its own tribe, not the walker's"
+        );
         map.unit_mut(brave).unwrap().x = 30 * 512;
         map.run(Ticks::new(16));
         assert_eq!(warriors(&map), 1, "left the square");
@@ -277,7 +380,10 @@ mod tests {
 
     #[test]
     fn a_timed_trigger_repeats_every_count_plus_two_turns() {
-        let mut map = map_of(&[watching(1, (20, 20), 0, 10, 0), thing(3, KIND_PERSON, 1, (60, 60))]);
+        let mut map = map_of(&[
+            watching(1, (20, 20), 0, 10, 0),
+            thing(3, KIND_PERSON, 1, (60, 60)),
+        ]);
         map.run(Ticks::new(9));
         assert_eq!(warriors(&map), 0);
         map.run(Ticks::new(1));
@@ -290,11 +396,29 @@ mod tests {
 
     #[test]
     fn a_tribe_gone_trigger_fires_about_96_turns_after_and_at_once_for_a_tribe_not_in_play() {
-        let mut map = map_of(&[watching(2, (20, 20), 0, 1, 1), thing(3, KIND_PERSON, 1, (60, 60))]);
-        map.tribes = crate::tribes::Tribes::from_owners([TribeId::Blue, TribeId::Red, TribeId::Yellow]);
-        map.spawn(TribeId::Blue, crate::unit::UnitKind::Brave, (80 * 512, 80 * 512));
-        map.spawn(TribeId::Yellow, crate::unit::UnitKind::Brave, (90 * 512, 90 * 512));
-        let red = map.spawn(TribeId::Red, crate::unit::UnitKind::Brave, (40 * 512, 40 * 512)).id;
+        let mut map = map_of(&[
+            watching(2, (20, 20), 0, 1, 1),
+            thing(3, KIND_PERSON, 1, (60, 60)),
+        ]);
+        map.tribes =
+            crate::tribes::Tribes::from_owners([TribeId::Blue, TribeId::Red, TribeId::Yellow]);
+        map.spawn(
+            TribeId::Blue,
+            crate::unit::UnitKind::Brave,
+            (80 * 512, 80 * 512),
+        );
+        map.spawn(
+            TribeId::Yellow,
+            crate::unit::UnitKind::Brave,
+            (90 * 512, 90 * 512),
+        );
+        let red = map
+            .spawn(
+                TribeId::Red,
+                crate::unit::UnitKind::Brave,
+                (40 * 512, 40 * 512),
+            )
+            .id;
         map.run(Ticks::new(200));
         assert_eq!(warriors(&map), 0, "red still has people");
         map.units.retain(|u| u.id != red);
@@ -303,17 +427,32 @@ mod tests {
         map.run(Ticks::new(32));
         assert_eq!(warriors(&map), 1);
         assert!(map.triggers[0].is_exhausted());
-        let mut away = map_of(&[watching(2, (20, 20), 0, 3, 1), thing(3, KIND_PERSON, 1, (60, 60))]);
+        let mut away = map_of(&[
+            watching(2, (20, 20), 0, 3, 1),
+            thing(3, KIND_PERSON, 1, (60, 60)),
+        ]);
         away.tribes = crate::tribes::Tribes::from_owners([TribeId::Blue, TribeId::Red]);
-        away.spawn(TribeId::Blue, crate::unit::UnitKind::Brave, (80 * 512, 80 * 512));
-        away.spawn(TribeId::Red, crate::unit::UnitKind::Brave, (90 * 512, 90 * 512));
+        away.spawn(
+            TribeId::Blue,
+            crate::unit::UnitKind::Brave,
+            (80 * 512, 80 * 512),
+        );
+        away.spawn(
+            TribeId::Red,
+            crate::unit::UnitKind::Brave,
+            (90 * 512, 90 * 512),
+        );
         away.tick();
         assert_eq!(warriors(&away), 1, "green is not in play");
     }
 
     #[test]
-    fn negative_occurrences_fire_once_start_inactive_never_and_a_target_trigger_waits_for_its_own_firing() {
-        let mut map = map_of(&[watching(1, (20, 20), 0, 1, -1), thing(3, KIND_PERSON, 1, (60, 60))]);
+    fn negative_occurrences_fire_once_start_inactive_never_and_a_target_trigger_waits_for_its_own_firing()
+     {
+        let mut map = map_of(&[
+            watching(1, (20, 20), 0, 1, -1),
+            thing(3, KIND_PERSON, 1, (60, 60)),
+        ]);
         map.run(Ticks::new(20));
         assert_eq!(warriors(&map), 1);
         let mut inactive = watching(1, (20, 20), 0, 1, 0);
@@ -338,11 +477,21 @@ mod tests {
 
     #[test]
     fn a_level_trigger_keeps_its_cell_owner_and_gifts() {
-        let level = level_with(&[trigger((5, 6), 1, &[2, 3]), totem_at((9, 9)), thing(3, KIND_PERSON, 1, (9, 10))]);
+        let level = level_with(&[
+            trigger((5, 6), 1, &[2, 3]),
+            totem_at((9, 9)),
+            thing(3, KIND_PERSON, 1, (9, 10)),
+        ]);
         let t = triggers_from_level(&level);
         assert_eq!(t.len(), 1);
-        assert_eq!((t[0].cell, t[0].owner, t[0].occurrences), ((5, 6), Owner::Tribe(TribeId::Blue), 1));
-        assert!(matches!(t[0].gifts[..], [Reward::WakeTotem { .. }, Reward::Person { .. }]));
+        assert_eq!(
+            (t[0].cell, t[0].owner, t[0].occurrences),
+            ((5, 6), Owner::Tribe(TribeId::Blue), 1)
+        );
+        assert!(matches!(
+            t[0].gifts[..],
+            [Reward::WakeTotem { .. }, Reward::Person { .. }]
+        ));
     }
 
     fn totem_at(cell: (u16, u16)) -> [u8; 55] {
@@ -353,7 +502,10 @@ mod tests {
     fn firing_wakes_the_head_it_targets_once() {
         let level = level_with(&[trigger((5, 6), 1, &[2]), totem_at((9, 9))]);
         let mut map = GameMap::from_level(&level, "test", None, crate::balance::Balance::ours());
-        assert!(map.totems[0].dormant, "a targeted head waits for its trigger");
+        assert!(
+            map.totems[0].dormant,
+            "a targeted head waits for its trigger"
+        );
         map.fire_trigger_at((9, 9), TribeId::Red);
         assert!(map.totems[0].dormant, "nothing on that cell");
         map.fire_trigger_at((5, 6), TribeId::Red);
@@ -365,7 +517,12 @@ mod tests {
     fn a_trigger_without_a_limit_brings_its_people_each_time() {
         let level = level_with(&[trigger((5, 6), 0, &[2]), thing(3, KIND_PERSON, 1, (9, 10))]);
         let mut map = GameMap::from_level(&level, "test", None, crate::balance::Balance::ours());
-        let warriors = |m: &GameMap| m.units.iter().filter(|u| u.kind == crate::unit::UnitKind::Warrior).count();
+        let warriors = |m: &GameMap| {
+            m.units
+                .iter()
+                .filter(|u| u.kind == crate::unit::UnitKind::Warrior)
+                .count()
+        };
         assert_eq!(warriors(&map), 0, "not placed at load");
         map.fire_trigger_at((5, 6), TribeId::Red);
         map.fire_trigger_at((5, 6), TribeId::Red);

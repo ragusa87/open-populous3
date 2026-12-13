@@ -83,7 +83,10 @@ impl GameMap {
     /// The order a patrol point resolves to, if it (and what it targets) still exists.
     fn patrol_order(&self, point: PatrolPointId) -> Option<Order> {
         match self.patrol_points.get(point)?.action {
-            PatrolAction::GoTo(hp) => self.hidden_points.get(hp).map(|p| Order::MoveTo { x: p.x, z: p.z }),
+            PatrolAction::GoTo(hp) => self
+                .hidden_points
+                .get(hp)
+                .map(|p| Order::MoveTo { x: p.x, z: p.z }),
             PatrolAction::Attack(target) => Some(Order::Attack { target }),
         }
     }
@@ -94,7 +97,11 @@ impl GameMap {
     pub(crate) fn set_patrol(&mut self, player: TribeId, units: &[UnitId], action: PatrolAction) {
         let point = self.new_patrol_point(action);
         for &id in units {
-            let Some(i) = self.unit_index(id).filter(|&i| self.units[i].owner == player && !self.locked(i) && self.units[i].aboard.is_none()) else { continue };
+            let Some(i) = self.unit_index(id).filter(|&i| {
+                self.units[i].owner == player && !self.locked(i) && self.units[i].aboard.is_none()
+            }) else {
+                continue;
+            };
             self.units[i].clear_queue();
             self.units[i].clear_patrol();
             if self.units[i].add_patrol_point(point)
@@ -107,10 +114,17 @@ impl GameMap {
 
     /// `AddPatrolPoint`/`AddPatrolTargetPoint` (every point after the first): a fresh shared point
     /// appended to each eligible unit's existing patrol (a no-op per unit already at `PATROL_CAPACITY`).
-    pub(crate) fn add_patrol_point_to(&mut self, player: TribeId, units: &[UnitId], action: PatrolAction) {
+    pub(crate) fn add_patrol_point_to(
+        &mut self,
+        player: TribeId,
+        units: &[UnitId],
+        action: PatrolAction,
+    ) {
         let point = self.new_patrol_point(action);
         for &id in units {
-            if let Some(i) = self.unit_index(id).filter(|&i| self.units[i].owner == player && !self.locked(i) && self.units[i].aboard.is_none()) {
+            if let Some(i) = self.unit_index(id).filter(|&i| {
+                self.units[i].owner == player && !self.locked(i) && self.units[i].aboard.is_none()
+            }) {
                 self.units[i].add_patrol_point(point);
             }
         }
@@ -119,7 +133,10 @@ impl GameMap {
     /// `ReleasePatrol` (`N`): every one of the player's own `units` drops its whole patrol.
     pub(crate) fn release_patrol(&mut self, player: TribeId, units: &[UnitId]) {
         for &id in units {
-            if let Some(i) = self.unit_index(id).filter(|&i| self.units[i].owner == player) {
+            if let Some(i) = self
+                .unit_index(id)
+                .filter(|&i| self.units[i].owner == player)
+            {
                 self.units[i].clear_patrol();
             }
         }
@@ -133,8 +150,12 @@ impl GameMap {
             if !self.units[i].is_free() || self.units[i].queued_patrol().is_empty() {
                 continue;
             }
-            let Some(point) = self.units[i].patrol_advance() else { continue };
-            let Some(order) = self.patrol_order(point) else { continue };
+            let Some(point) = self.units[i].patrol_advance() else {
+                continue;
+            };
+            let Some(order) = self.patrol_order(point) else {
+                continue;
+            };
             if let Order::MoveTo { x, z } = order
                 && (x, z) == (self.units[i].x, self.units[i].z)
             {
@@ -147,7 +168,12 @@ impl GameMap {
     /// Patrol points no longer referenced by any alive unit's own patrol are pruned (`GameMap::tick`,
     /// next to `release_orphans`, before `prune_hidden_points`: its result feeds that one).
     pub(crate) fn prune_patrol_points(&mut self) {
-        let referenced: BTreeSet<PatrolPointId> = self.units.iter().filter(|u| u.is_alive()).flat_map(|u| u.queued_patrol().iter()).collect();
+        let referenced: BTreeSet<PatrolPointId> = self
+            .units
+            .iter()
+            .filter(|u| u.is_alive())
+            .flat_map(|u| u.queued_patrol().iter())
+            .collect();
         self.patrol_points.retain(|id, _| referenced.contains(&id));
     }
 }

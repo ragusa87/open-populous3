@@ -54,7 +54,10 @@ pub const SCENERY_TREES: std::ops::RangeInclusive<u8> = 1..=6;
 #[derive(Debug)]
 pub enum LevelError {
     Io(std::io::Error),
-    BadSize { expected: usize, got: usize },
+    BadSize {
+        expected: usize,
+        got: usize,
+    },
     /// A file that doesn't parse as its own format at all (`constants.rs`'s `constant.dat`: neither the
     /// expected encoded marker nor plain text).
     BadFormat(String),
@@ -143,7 +146,10 @@ pub enum ThingData {
     Discovery(Discovery),
     Trigger(Trigger),
     /// Land bridge / lightning bolt target, world units.
-    EffectTarget { x: u16, z: u16 },
+    EffectTarget {
+        x: u16,
+        z: u16,
+    },
     None,
 }
 
@@ -200,7 +206,9 @@ impl Thing {
     pub fn angle(&self) -> Option<u16> {
         match self.kind {
             KIND_BUILDING => Some(self.i32_at(7).rem_euclid(FULL_TURN as i32) as u16),
-            KIND_SCENERY => Some((self.u16_at(10) as i16 as i32).rem_euclid(FULL_TURN as i32) as u16),
+            KIND_SCENERY => {
+                Some((self.u16_at(10) as i16 as i32).rem_euclid(FULL_TURN as i32) as u16)
+            }
             _ => None,
         }
     }
@@ -233,7 +241,10 @@ impl Thing {
                 create_player_owned: self.u8_at(36),
                 inactive_time: self.u16_at(37) as i16,
             }),
-            (KIND_EFFECT, EFFECT_LIGHTNING_BOLT | EFFECT_LAND_BRIDGE) => ThingData::EffectTarget { x: self.i32_at(7) as u16, z: self.i32_at(11) as u16 },
+            (KIND_EFFECT, EFFECT_LIGHTNING_BOLT | EFFECT_LAND_BRIDGE) => ThingData::EffectTarget {
+                x: self.i32_at(7) as u16,
+                z: self.i32_at(11) as u16,
+            },
             _ => ThingData::None,
         }
     }
@@ -255,7 +266,11 @@ pub struct StartInfo {
 impl StartInfo {
     fn parse(b: &[u8]) -> Self {
         let i32_at = |o: usize| i32::from_le_bytes(b[o..o + 4].try_into().unwrap());
-        StartInfo { x: i16::from_le_bytes([b[0], b[1]]), z: i16::from_le_bytes([b[2], b[3]]), future: [i32_at(4), i32_at(8), i32_at(12)] }
+        StartInfo {
+            x: i16::from_le_bytes([b[0], b[1]]),
+            z: i16::from_le_bytes([b[2], b[3]]),
+            future: [i32_at(4), i32_at(8), i32_at(12)],
+        }
     }
 }
 
@@ -270,7 +285,11 @@ pub struct Sunlight {
 impl Sunlight {
     /// The exe's own global default (rev/terrain.md "Terrain land colour": 0x1C/0xF/0x20), for
     /// generated maps and sandboxes, which have no level header of their own.
-    pub const EXE_DEFAULT: Sunlight = Sunlight { shade_start: 28, shade_range: 15, inclination: 32 };
+    pub const EXE_DEFAULT: Sunlight = Sunlight {
+        shade_start: 28,
+        shade_range: 15,
+        inclination: 32,
+    };
 }
 
 /// Access rights entry (all zero in the shipped levels).
@@ -304,7 +323,10 @@ pub struct Level {
 impl Level {
     pub fn parse(data: &[u8]) -> Result<Self, LevelError> {
         if data.len() < DAT_SIZE {
-            return Err(LevelError::BadSize { expected: DAT_SIZE, got: data.len() });
+            return Err(LevelError::BadSize {
+                expected: DAT_SIZE,
+                got: data.len(),
+            });
         }
         let heights = data[HEIGHTS_OFFSET..LAYER2_OFFSET]
             .chunks_exact(2)
@@ -321,10 +343,25 @@ impl Level {
             layer2: data[LAYER2_OFFSET..LAYER3_OFFSET].to_vec(),
             layer3: data[LAYER3_OFFSET..LAYER4_OFFSET].to_vec(),
             no_access: data[LAYER4_OFFSET..START_INFO_OFFSET].to_vec(),
-            start_info: std::array::from_fn(|i| StartInfo::parse(&data[START_INFO_OFFSET + i * START_INFO_SIZE..][..START_INFO_SIZE])),
-            sunlight: Sunlight { shade_start: data[SUNLIGHT_OFFSET], shade_range: data[SUNLIGHT_OFFSET + 1], inclination: data[SUNLIGHT_OFFSET + 2] },
+            start_info: std::array::from_fn(|i| {
+                StartInfo::parse(
+                    &data[START_INFO_OFFSET + i * START_INFO_SIZE..][..START_INFO_SIZE],
+                )
+            }),
+            sunlight: Sunlight {
+                shade_start: data[SUNLIGHT_OFFSET],
+                shade_range: data[SUNLIGHT_OFFSET + 1],
+                inclination: data[SUNLIGHT_OFFSET + 2],
+            },
             things,
-            access: data[ACCESS_OFFSET..ACCESS_OFFSET + ACCESS_ENTRIES * 3].chunks_exact(3).map(|c| AccessInfo { model: c[0], kind: c[1], rights: c[2] }).collect(),
+            access: data[ACCESS_OFFSET..ACCESS_OFFSET + ACCESS_ENTRIES * 3]
+                .chunks_exact(3)
+                .map(|c| AccessInfo {
+                    model: c[0],
+                    kind: c[1],
+                    rights: c[2],
+                })
+                .collect(),
         })
     }
 
@@ -335,7 +372,10 @@ impl Level {
     /// The thing a trigger target points at (1-based slot index), if that slot is not empty.
     pub fn slot(&self, one_based: u16) -> Option<&Thing> {
         let slot = one_based.checked_sub(1)?;
-        self.things.binary_search_by_key(&slot, |t| t.slot).ok().map(|i| &self.things[i])
+        self.things
+            .binary_search_by_key(&slot, |t| t.slot)
+            .ok()
+            .map(|i| &self.things[i])
     }
 
     pub fn height(&self, x: usize, z: usize) -> u16 {
@@ -386,12 +426,24 @@ mod tests {
         }
         let lvl = Level::parse(&d).unwrap();
         let types: Vec<_> = lvl.things.iter().map(Thing::tree_type).collect();
-        assert_eq!(types, vec![None, Some(0), Some(5), None], "the building first, then trees, then a plant");
+        assert_eq!(
+            types,
+            vec![None, Some(0), Some(5), None],
+            "the building first, then trees, then a plant"
+        );
     }
 
     #[test]
     fn layout_matches_the_spec() {
-        assert_eq!((START_INFO_OFFSET, SUNLIGHT_OFFSET, THINGS_OFFSET, ACCESS_OFFSET), (81_920, 81_984, 81_987, 191_987));
+        assert_eq!(
+            (
+                START_INFO_OFFSET,
+                SUNLIGHT_OFFSET,
+                THINGS_OFFSET,
+                ACCESS_OFFSET
+            ),
+            (81_920, 81_984, 81_987, 191_987)
+        );
         assert_eq!(ACCESS_OFFSET + ACCESS_ENTRIES * 3, DAT_SIZE);
     }
 
@@ -403,10 +455,31 @@ mod tests {
         d[SUNLIGHT_OFFSET..SUNLIGHT_OFFSET + 3].copy_from_slice(&[28, 15, 64]);
         d[ACCESS_OFFSET + 3..ACCESS_OFFSET + 6].copy_from_slice(&[4, 2, 1]);
         let lvl = Level::parse(&d).unwrap();
-        assert_eq!((lvl.things[0].model, lvl.things[0].kind), (2, KIND_BUILDING), "slot 0 is kept");
+        assert_eq!(
+            (lvl.things[0].model, lvl.things[0].kind),
+            (2, KIND_BUILDING),
+            "slot 0 is kept"
+        );
         assert_eq!((lvl.start_info[1].x, lvl.start_info[1].z), (2, 3));
-        assert_eq!(lvl.sunlight, Sunlight { shade_start: 28, shade_range: 15, inclination: 64 });
-        assert_eq!((lvl.access.len(), lvl.access[1]), (ACCESS_ENTRIES, AccessInfo { model: 4, kind: 2, rights: 1 }));
+        assert_eq!(
+            lvl.sunlight,
+            Sunlight {
+                shade_start: 28,
+                shade_range: 15,
+                inclination: 64
+            }
+        );
+        assert_eq!(
+            (lvl.access.len(), lvl.access[1]),
+            (
+                ACCESS_ENTRIES,
+                AccessInfo {
+                    model: 4,
+                    kind: 2,
+                    rights: 1
+                }
+            )
+        );
     }
 
     fn with_thing(slot: usize, bytes: &[(usize, u8)]) -> Thing {
@@ -415,29 +488,61 @@ mod tests {
         for &(o, b) in bytes {
             d[t + o] = b;
         }
-        Level::parse(&d).unwrap().things.into_iter().find(|t| t.slot as usize == slot).unwrap()
+        Level::parse(&d)
+            .unwrap()
+            .things
+            .into_iter()
+            .find(|t| t.slot as usize == slot)
+            .unwrap()
     }
 
     #[test]
     fn building_and_scenery_angles() {
         let hut = with_thing(0, &[(0, 2), (1, KIND_BUILDING), (8, 0x06)]);
         assert_eq!((hut.angle(), hut.facing()), (Some(1536), 6));
-        let tree = with_thing(0, &[(0, 1), (1, KIND_SCENERY), (8, 0x06), (10, 0x00), (11, 0x02)]);
-        assert_eq!((tree.angle(), tree.facing()), (Some(512), 2), "scenery angle is i16@10, not byte 8");
+        let tree = with_thing(
+            0,
+            &[(0, 1), (1, KIND_SCENERY), (8, 0x06), (10, 0x00), (11, 0x02)],
+        );
+        assert_eq!(
+            (tree.angle(), tree.facing()),
+            (Some(512), 2),
+            "scenery angle is i16@10, not byte 8"
+        );
         let person = with_thing(0, &[(0, 2), (1, KIND_PERSON), (8, 0x06)]);
         assert_eq!((person.angle(), person.facing()), (None, 0));
     }
 
     #[test]
     fn angle_rounds_to_the_nearest_eighth() {
-        assert_eq!([0, 127, 128, 1024, 1900, 2047].map(angle_to_eighths), [0, 0, 1, 4, 7, 0]);
+        assert_eq!(
+            [0, 127, 128, 1024, 1900, 2047].map(angle_to_eighths),
+            [0, 0, 1, 4, 7, 0]
+        );
     }
 
     #[test]
     fn discovery_union() {
-        let t = with_thing(3, &[(0, GENERAL_DISCOVERY), (1, KIND_GENERAL), (7, 6), (8, 3), (9, 2), (10, 1), (11, 0x50), (12, 0xc3)]);
-        let ThingData::Discovery(d) = t.data() else { panic!("{:?}", t.data()) };
-        assert_eq!((d.kind, d.model, d.availability, d.trigger_type, d.mana), (6, 3, Availability::ThisLevel, 1, 50_000));
+        let t = with_thing(
+            3,
+            &[
+                (0, GENERAL_DISCOVERY),
+                (1, KIND_GENERAL),
+                (7, 6),
+                (8, 3),
+                (9, 2),
+                (10, 1),
+                (11, 0x50),
+                (12, 0xc3),
+            ],
+        );
+        let ThingData::Discovery(d) = t.data() else {
+            panic!("{:?}", t.data())
+        };
+        assert_eq!(
+            (d.kind, d.model, d.availability, d.trigger_type, d.mana),
+            (6, 3, Availability::ThisLevel, 1, 50_000)
+        );
     }
 
     #[test]
@@ -449,26 +554,84 @@ mod tests {
             }
         };
         put(&mut d, 0, &[(0, GENERAL_DISCOVERY), (1, KIND_GENERAL)]);
-        put(&mut d, 2, &[(0, GENERAL_TRIGGER), (1, KIND_GENERAL), (7, 3), (8, 1), (10, 0xff), (11, 2), (13, 1), (15, 3), (33, 0xe8), (34, 0x03), (37, 0x00), (38, 0x03)]);
+        put(
+            &mut d,
+            2,
+            &[
+                (0, GENERAL_TRIGGER),
+                (1, KIND_GENERAL),
+                (7, 3),
+                (8, 1),
+                (10, 0xff),
+                (11, 2),
+                (13, 1),
+                (15, 3),
+                (33, 0xe8),
+                (34, 0x03),
+                (37, 0x00),
+                (38, 0x03),
+            ],
+        );
         let lvl = Level::parse(&d).unwrap();
         let trigger = lvl.slot(3).unwrap();
-        let ThingData::Trigger(t) = trigger.data() else { panic!() };
-        assert_eq!((t.trigger_type, t.cell_radius, t.occurrences, t.count, t.pray_time, t.inactive_time), (3, 1, -1, 2, 1000, 768));
-        let targets: Vec<_> = t.target_slots().map(|s| lvl.slot(s).map(|t| t.kind)).collect();
-        assert_eq!(targets, vec![Some(KIND_GENERAL), Some(KIND_GENERAL)], "slot 1 is the discovery, slot 3 the trigger itself");
+        let ThingData::Trigger(t) = trigger.data() else {
+            panic!()
+        };
+        assert_eq!(
+            (
+                t.trigger_type,
+                t.cell_radius,
+                t.occurrences,
+                t.count,
+                t.pray_time,
+                t.inactive_time
+            ),
+            (3, 1, -1, 2, 1000, 768)
+        );
+        let targets: Vec<_> = t
+            .target_slots()
+            .map(|s| lvl.slot(s).map(|t| t.kind))
+            .collect();
+        assert_eq!(
+            targets,
+            vec![Some(KIND_GENERAL), Some(KIND_GENERAL)],
+            "slot 1 is the discovery, slot 3 the trigger itself"
+        );
         assert_eq!(lvl.slot(2), None, "empty slot");
         assert_eq!(lvl.slot(0), None, "0 = no target");
     }
 
     #[test]
     fn effect_target() {
-        let t = with_thing(0, &[(0, EFFECT_LAND_BRIDGE), (1, KIND_EFFECT), (8, 0xcb), (9, 0xff), (10, 0xff), (12, 0x04)]);
-        assert_eq!(t.data(), ThingData::EffectTarget { x: 0xcb00, z: 0x0400 });
-        assert_eq!(with_thing(0, &[(0, 1), (1, KIND_EFFECT)]).data(), ThingData::None);
+        let t = with_thing(
+            0,
+            &[
+                (0, EFFECT_LAND_BRIDGE),
+                (1, KIND_EFFECT),
+                (8, 0xcb),
+                (9, 0xff),
+                (10, 0xff),
+                (12, 0x04),
+            ],
+        );
+        assert_eq!(
+            t.data(),
+            ThingData::EffectTarget {
+                x: 0xcb00,
+                z: 0x0400
+            }
+        );
+        assert_eq!(
+            with_thing(0, &[(0, 1), (1, KIND_EFFECT)]).data(),
+            ThingData::None
+        );
     }
 
     #[test]
     fn rejects_short_file() {
-        assert!(matches!(Level::parse(&[0; 10]), Err(LevelError::BadSize { .. })));
+        assert!(matches!(
+            Level::parse(&[0; 10]),
+            Err(LevelError::BadSize { .. })
+        ));
     }
 }

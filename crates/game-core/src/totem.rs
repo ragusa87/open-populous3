@@ -8,7 +8,7 @@ use crate::id::Id;
 use crate::spell_book::SpellKind;
 use crate::time::{Countdown, Every, Ticks};
 use crate::unit::UnitId;
-use pop3_format::level::{Availability, Thing, Trigger, KIND_BUILDING, KIND_SCENERY, KIND_SPELL};
+use pop3_format::level::{Availability, KIND_BUILDING, KIND_SCENERY, KIND_SPELL, Thing, Trigger};
 use pop3_format::{Level, ThingData, WORLD_UNITS_PER_CELL};
 
 /// Effect 88, "teleport": its trigger's tribe's shaman teleports to it.
@@ -76,7 +76,15 @@ pub enum TotemKind {
 }
 
 impl TotemKind {
-    pub const ALL: [TotemKind; 7] = [TotemKind::Totem, TotemKind::WingedDeath, TotemKind::Prayer, TotemKind::StoneHead, TotemKind::Pole(0), TotemKind::Pole(1), TotemKind::Pole(2)];
+    pub const ALL: [TotemKind; 7] = [
+        TotemKind::Totem,
+        TotemKind::WingedDeath,
+        TotemKind::Prayer,
+        TotemKind::StoneHead,
+        TotemKind::Pole(0),
+        TotemKind::Pole(1),
+        TotemKind::Pole(2),
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -155,8 +163,16 @@ impl Rise {
             TotemKind::StoneHead => 600,
             _ => 550,
         };
-        let wait = if kind == TotemKind::WingedDeath { WINGED_DEATH_WAIT } else { Ticks::new(0) };
-        Rise { wait: Countdown::new(wait), depth, from: depth }
+        let wait = if kind == TotemKind::WingedDeath {
+            WINGED_DEATH_WAIT
+        } else {
+            Ticks::new(0)
+        };
+        Rise {
+            wait: Countdown::new(wait),
+            depth,
+            from: depth,
+        }
     }
 
     /// One tick: waits, else comes up. True once up.
@@ -183,7 +199,24 @@ impl Rise {
 impl Totem {
     /// A totem any one unit fills in `DEFAULT_PRAY_TIME`.
     pub fn new(kind: TotemKind, (x, z): (u16, u16)) -> Self {
-        Totem { id: Id::from_raw(0), kind, x, z, prayers: 1, shaman_only: false, summons_angel: false, pray_time: DEFAULT_PRAY_TIME, gifts: Vec::new(), occurrences: 0, given: 0, gauges: [0; TRIBES], queue: Vec::new(), since_given: 0, dormant: false, rising: None }
+        Totem {
+            id: Id::from_raw(0),
+            kind,
+            x,
+            z,
+            prayers: 1,
+            shaman_only: false,
+            summons_angel: false,
+            pray_time: DEFAULT_PRAY_TIME,
+            gifts: Vec::new(),
+            occurrences: 0,
+            given: 0,
+            gauges: [0; TRIBES],
+            queue: Vec::new(),
+            since_given: 0,
+            dormant: false,
+            rising: None,
+        }
     }
 
     /// The totem of `thing` with what `trigger` asks for and gives (its targets in `level`); the
@@ -198,7 +231,12 @@ impl Totem {
             shaman_only: matches!(t.trigger_type, TRIGGER_SHAMAN | TRIGGER_SHAMAN_ANGEL),
             summons_angel: t.trigger_type == TRIGGER_SHAMAN_ANGEL,
             pray_time: t.pray_time.max(1) as u16,
-            gifts: t.targets.iter().filter_map(|&slot| level.slot(slot)).map(|target| gift(target, t.create_player_owned != 0)).collect(),
+            gifts: t
+                .targets
+                .iter()
+                .filter_map(|&slot| level.slot(slot))
+                .map(|target| gift(target, t.create_player_owned != 0))
+                .collect(),
             occurrences: t.occurrences.max(0) as u8,
             ..totem
         }
@@ -222,7 +260,9 @@ impl Totem {
 
     /// Not risen yet, or exhausted and sunk under the ground: nothing to see, hover or pray at.
     pub fn is_gone(&self) -> bool {
-        self.dormant || self.is_exhausted() && self.since_given as u32 >= (TURN_TICKS + HOLD_TICKS + SINK_TICKS).get()
+        self.dormant
+            || self.is_exhausted()
+                && self.since_given as u32 >= (TURN_TICKS + HOLD_TICKS + SINK_TICKS).get()
     }
 }
 
@@ -232,8 +272,18 @@ pub fn gift(target: &Thing, player_owned: bool) -> Reward {
     use crate::spell::Spell;
     use pop3_format::level::{KIND_EFFECT, KIND_PERSON, KIND_VEHICLE};
     let at = (target.x, target.z);
-    let point = |(x, z): (u16, u16)| (((x as u32 + WORLD_UNITS_PER_CELL / 2) / WORLD_UNITS_PER_CELL) as i32, ((z as u32 + WORLD_UNITS_PER_CELL / 2) / WORLD_UNITS_PER_CELL) as i32);
-    let cell = |(x, z): (u16, u16)| ((x as u32 / WORLD_UNITS_PER_CELL) as i32, (z as u32 / WORLD_UNITS_PER_CELL) as i32);
+    let point = |(x, z): (u16, u16)| {
+        (
+            ((x as u32 + WORLD_UNITS_PER_CELL / 2) / WORLD_UNITS_PER_CELL) as i32,
+            ((z as u32 + WORLD_UNITS_PER_CELL / 2) / WORLD_UNITS_PER_CELL) as i32,
+        )
+    };
+    let cell = |(x, z): (u16, u16)| {
+        (
+            (x as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (z as u32 / WORLD_UNITS_PER_CELL) as i32,
+        )
+    };
     let owner = (!player_owned).then(|| crate::tribes::Owner::from_u8(target.owner));
     let aimed = match target.data() {
         ThingData::EffectTarget { x, z } => (x, z),
@@ -252,7 +302,10 @@ pub fn gift(target: &Thing, player_owned: bool) -> Reward {
             21 => Some(Spell::Swarm { at }),
             22 => Some(Spell::Firestorm { at }),
             23 => Some(Spell::Erode { at: point(at) }),
-            pop3_format::level::EFFECT_LAND_BRIDGE => Some(Spell::LandBridge { from: cell(at), to: cell(aimed) }),
+            pop3_format::level::EFFECT_LAND_BRIDGE => Some(Spell::LandBridge {
+                from: cell(at),
+                to: cell(aimed),
+            }),
             26 => Some(Spell::Earthquake { at }),
             30 => Some(Spell::Lightning { at }),
             31 => Some(Spell::Flatten { at }),
@@ -273,9 +326,28 @@ pub fn gift(target: &Thing, player_owned: bool) -> Reward {
                 return Reward::Person { kind, owner, at };
             }
         }
-        (KIND_BUILDING, model) => return Reward::PlaceBuilding { kind: BuildingKind::from_model(model), owner, at, facing: target.facing() },
-        (KIND_VEHICLE, 1 | 2) => return Reward::Vehicle { kind: crate::vehicle::VehicleKind::Boat, owner, at },
-        (KIND_VEHICLE, 3 | 4) => return Reward::Vehicle { kind: crate::vehicle::VehicleKind::Balloon, owner, at },
+        (KIND_BUILDING, model) => {
+            return Reward::PlaceBuilding {
+                kind: BuildingKind::from_model(model),
+                owner,
+                at,
+                facing: target.facing(),
+            };
+        }
+        (KIND_VEHICLE, 1 | 2) => {
+            return Reward::Vehicle {
+                kind: crate::vehicle::VehicleKind::Boat,
+                owner,
+                at,
+            };
+        }
+        (KIND_VEHICLE, 3 | 4) => {
+            return Reward::Vehicle {
+                kind: crate::vehicle::VehicleKind::Balloon,
+                owner,
+                at,
+            };
+        }
         (KIND_SCENERY, SCENERY_TOTEM) => return Reward::WakeTotem { at },
         _ => {}
     }
@@ -286,20 +358,40 @@ pub fn gift(target: &Thing, player_owned: bool) -> Reward {
         ThingData::Discovery(d) if d.kind == KIND_SPELL => match SpellKind::from_model(d.model) {
             Some(kind) if d.availability == Availability::Once => Reward::OneShot(kind),
             Some(kind) => Reward::Spell(kind),
-            None => Reward::Unhandled { kind: d.kind, model: d.model },
+            None => Reward::Unhandled {
+                kind: d.kind,
+                model: d.model,
+            },
         },
-        ThingData::Discovery(d) if d.kind == KIND_BUILDING => Reward::Building(BuildingKind::from_model(d.model)),
-        ThingData::Discovery(d) if d.kind == DISCOVERY_MANA => Reward::Mana(d.mana.max(0) as u32),
-        _ if target.kind == pop3_format::level::KIND_EFFECT && target.model == pop3_format::level::EFFECT_REVEAL_FOG => {
-            Reward::RevealFog { cell: ((target.x as u32 / WORLD_UNITS_PER_CELL) as i32, (target.z as u32 / WORLD_UNITS_PER_CELL) as i32) }
+        ThingData::Discovery(d) if d.kind == KIND_BUILDING => {
+            Reward::Building(BuildingKind::from_model(d.model))
         }
-        _ => Reward::Unhandled { kind: target.kind, model: target.model },
+        ThingData::Discovery(d) if d.kind == DISCOVERY_MANA => Reward::Mana(d.mana.max(0) as u32),
+        _ if target.kind == pop3_format::level::KIND_EFFECT
+            && target.model == pop3_format::level::EFFECT_REVEAL_FOG =>
+        {
+            Reward::RevealFog {
+                cell: (
+                    (target.x as u32 / WORLD_UNITS_PER_CELL) as i32,
+                    (target.z as u32 / WORLD_UNITS_PER_CELL) as i32,
+                ),
+            }
+        }
+        _ => Reward::Unhandled {
+            kind: target.kind,
+            model: target.model,
+        },
     }
 }
 
 /// The triggers standing on `thing`'s cell, in slot order.
 pub fn triggers_on_cell(level: &Level, thing: &Thing) -> Vec<Trigger> {
-    let cell = |t: &Thing| (t.x as u32 / WORLD_UNITS_PER_CELL, t.z as u32 / WORLD_UNITS_PER_CELL);
+    let cell = |t: &Thing| {
+        (
+            t.x as u32 / WORLD_UNITS_PER_CELL,
+            t.z as u32 / WORLD_UNITS_PER_CELL,
+        )
+    };
     level
         .things
         .iter()
@@ -321,11 +413,29 @@ pub fn totems_from_level(level: &Level) -> Vec<Totem> {
         .iter()
         .enumerate()
         .map(|(i, t)| {
-            let before = totems[..i].iter().filter(|o| (o.x / 512, o.z / 512) == (t.x / 512, t.z / 512)).count();
-            let prayer = triggers_on_cell(level, t).into_iter().filter(|tr| matches!(tr.trigger_type, TRIGGER_UNITS | TRIGGER_SHAMAN | TRIGGER_SHAMAN_ANGEL)).nth(before);
+            let before = totems[..i]
+                .iter()
+                .filter(|o| (o.x / 512, o.z / 512) == (t.x / 512, t.z / 512))
+                .count();
+            let prayer = triggers_on_cell(level, t)
+                .into_iter()
+                .filter(|tr| {
+                    matches!(
+                        tr.trigger_type,
+                        TRIGGER_UNITS | TRIGGER_SHAMAN | TRIGGER_SHAMAN_ANGEL
+                    )
+                })
+                .nth(before);
             let cell = |o: &Thing| (o.x / 512, o.z / 512);
-            let its_trigger_waits = level.things.iter().any(|o| cell(o) == cell(t) && matches!(o.data(), ThingData::Trigger(_)) && targeted.contains(&o.slot));
-            Totem { dormant: targeted.contains(&t.slot) || its_trigger_waits, ..Totem::from_trigger(level, t, prayer.as_ref()) }
+            let its_trigger_waits = level.things.iter().any(|o| {
+                cell(o) == cell(t)
+                    && matches!(o.data(), ThingData::Trigger(_))
+                    && targeted.contains(&o.slot)
+            });
+            Totem {
+                dormant: targeted.contains(&t.slot) || its_trigger_waits,
+                ..Totem::from_trigger(level, t, prayer.as_ref())
+            }
         })
         .collect()
 }
@@ -345,7 +455,10 @@ mod tests {
 
     fn thing(model: u8, kind: u8, (cx, cz): (u16, u16), extra: &[u8]) -> [u8; 55] {
         let mut t = [0u8; 55];
-        let (x, z) = ((cx * 512 + 256).to_le_bytes(), (cz * 512 + 256).to_le_bytes());
+        let (x, z) = (
+            (cx * 512 + 256).to_le_bytes(),
+            (cz * 512 + 256).to_le_bytes(),
+        );
         t[..7].copy_from_slice(&[model, kind, 0, x[0], x[1], z[0], z[1]]);
         t[7..7 + extra.len()].copy_from_slice(extra);
         t
@@ -376,19 +489,55 @@ mod tests {
             thing(5, KIND_EFFECT, (30, 40), &[]),
         ]);
         let g: Vec<Reward> = level.things.iter().map(|t| gift(t, false)).collect();
-        assert_eq!(g[0], Reward::Cast(Spell::Erode { at: (31, 41) }), "erosion on the nearest height point");
+        assert_eq!(
+            g[0],
+            Reward::Cast(Spell::Erode { at: (31, 41) }),
+            "erosion on the nearest height point"
+        );
         assert_eq!(g[1], Reward::Cast(Spell::Volcano { at }));
         assert_eq!(g[2], Reward::Teleport { to: at });
-        assert_eq!(g[3], Reward::Person { kind: crate::unit::UnitKind::Warrior, owner: Some(crate::tribes::Owner::from_u8(0)), at });
-        assert_eq!(g[4], Reward::Vehicle { kind: crate::vehicle::VehicleKind::Boat, owner: Some(crate::tribes::Owner::from_u8(0)), at });
+        assert_eq!(
+            g[3],
+            Reward::Person {
+                kind: crate::unit::UnitKind::Warrior,
+                owner: Some(crate::tribes::Owner::from_u8(0)),
+                at
+            }
+        );
+        assert_eq!(
+            g[4],
+            Reward::Vehicle {
+                kind: crate::vehicle::VehicleKind::Boat,
+                owner: Some(crate::tribes::Owner::from_u8(0)),
+                at
+            }
+        );
         assert_eq!(g[5], Reward::WakeTotem { at });
-        assert_eq!(g[6], Reward::Unhandled { kind: KIND_EFFECT, model: 5 }, "meaning not in the docs");
-        assert_eq!(gift(&level.things[3], true), Reward::Person { kind: crate::unit::UnitKind::Warrior, owner: None, at }, "CreatePlayerOwned");
+        assert_eq!(
+            g[6],
+            Reward::Unhandled {
+                kind: KIND_EFFECT,
+                model: 5
+            },
+            "meaning not in the docs"
+        );
+        assert_eq!(
+            gift(&level.things[3], true),
+            Reward::Person {
+                kind: crate::unit::UnitKind::Warrior,
+                owner: None,
+                at
+            },
+            "CreatePlayerOwned"
+        );
     }
 
     #[test]
     fn a_rising_totem_starts_deeper_by_look_and_comes_up_three_a_tick() {
-        assert_eq!([TotemKind::Totem, TotemKind::StoneHead, TotemKind::Pole(1)].map(|k| Rise::of(k).depth), [700, 600, 550]);
+        assert_eq!(
+            [TotemKind::Totem, TotemKind::StoneHead, TotemKind::Pole(1)].map(|k| Rise::of(k).depth),
+            [700, 600, 550]
+        );
         let mut head = Rise::of(TotemKind::StoneHead);
         let ticks = (1..).find(|_| head.tick()).unwrap();
         assert_eq!((ticks, head.ticks_risen()), (200, 200), "16.7 s");
@@ -407,46 +556,120 @@ mod tests {
         let once = thing(2, KIND_GENERAL, (0, 0), &[DISCOVERY_MANA, 3, 3, 1]);
         let mut gives_once = trigger((5, 5), 0, 1, 10);
         gives_once[13..15].copy_from_slice(&3u16.to_le_bytes());
-        let level = level_with(&[totem((5, 5)), gives_once, once, totem((9, 9)), trigger((9, 9), 0, 1, 10), totem((12, 12)), trigger((12, 12), 3, 1, 10), totem((15, 15)), trigger((15, 15), 5, 1, 10), totem((20, 20))]);
+        let level = level_with(&[
+            totem((5, 5)),
+            gives_once,
+            once,
+            totem((9, 9)),
+            trigger((9, 9), 0, 1, 10),
+            totem((12, 12)),
+            trigger((12, 12), 3, 1, 10),
+            totem((15, 15)),
+            trigger((15, 15), 5, 1, 10),
+            totem((20, 20)),
+        ]);
         let kinds: Vec<TotemKind> = totems_from_level(&level).iter().map(|t| t.kind).collect();
-        assert_eq!(kinds, [TotemKind::StoneHead, TotemKind::Pole(0), TotemKind::Totem, TotemKind::WingedDeath, TotemKind::StoneHead]);
+        assert_eq!(
+            kinds,
+            [
+                TotemKind::StoneHead,
+                TotemKind::Pole(0),
+                TotemKind::Totem,
+                TotemKind::WingedDeath,
+                TotemKind::StoneHead
+            ]
+        );
     }
 
     #[test]
     fn a_head_a_trigger_creates_starts_dormant() {
         let mut fire = trigger((5, 5), 0, 1, 10);
         fire[13..15].copy_from_slice(&3u16.to_le_bytes());
-        let level = level_with(&[totem((5, 5)), fire, totem((20, 20)), trigger((20, 20), 0, 1, 10)]);
+        let level = level_with(&[
+            totem((5, 5)),
+            fire,
+            totem((20, 20)),
+            trigger((20, 20), 0, 1, 10),
+        ]);
         let t = totems_from_level(&level);
         assert!(!t[0].dormant);
         assert!(t[1].dormant, "slot 3 (1-based) is the second head");
-        assert_eq!(t[0].gifts, vec![Reward::WakeTotem { at: (20 * 512 + 256, 20 * 512 + 256) }]);
+        assert_eq!(
+            t[0].gifts,
+            vec![Reward::WakeTotem {
+                at: (20 * 512 + 256, 20 * 512 + 256)
+            }]
+        );
     }
 
     #[test]
     fn a_land_bridge_effect_gives_a_bridge_from_its_cell_to_its_target() {
-        let (x, z) = ((101 * 512 + 256u16).to_le_bytes(), (48 * 512 + 256u16).to_le_bytes());
-        let level = level_with(&[thing(pop3_format::level::EFFECT_LAND_BRIDGE, pop3_format::level::KIND_EFFECT, (93, 48), &[x[0], x[1], 0, 0, z[0], z[1], 0, 0])]);
-        assert_eq!(gift(&level.things[0], false), Reward::Cast(crate::spell::Spell::LandBridge { from: (93, 48), to: (101, 48) }));
+        let (x, z) = (
+            (101 * 512 + 256u16).to_le_bytes(),
+            (48 * 512 + 256u16).to_le_bytes(),
+        );
+        let level = level_with(&[thing(
+            pop3_format::level::EFFECT_LAND_BRIDGE,
+            pop3_format::level::KIND_EFFECT,
+            (93, 48),
+            &[x[0], x[1], 0, 0, z[0], z[1], 0, 0],
+        )]);
+        assert_eq!(
+            gift(&level.things[0], false),
+            Reward::Cast(crate::spell::Spell::LandBridge {
+                from: (93, 48),
+                to: (101, 48)
+            })
+        );
     }
 
     #[test]
     fn a_totem_takes_who_how_many_and_how_long_from_its_trigger() {
-        let level = level_with(&[totem((9, 123)), trigger((9, 123), 0, 6, 420), totem((51, 9)), trigger((51, 9), 3, 1, 32), totem((83, 65)), trigger((83, 65), 5, 1, 10)]);
+        let level = level_with(&[
+            totem((9, 123)),
+            trigger((9, 123), 0, 6, 420),
+            totem((51, 9)),
+            trigger((51, 9), 3, 1, 32),
+            totem((83, 65)),
+            trigger((83, 65), 5, 1, 10),
+        ]);
         let t = totems_from_level(&level);
-        assert_eq!((t[0].prayers, t[0].shaman_only, t[0].pray_time), (6, false, 420), "any 6 units");
-        assert_eq!((t[1].prayers, t[1].shaman_only, t[1].summons_angel), (1, true, false), "the shaman only");
-        assert_eq!((t[2].shaman_only, t[2].summons_angel), (true, true), "the shaman, then an Angel of Death");
+        assert_eq!(
+            (t[0].prayers, t[0].shaman_only, t[0].pray_time),
+            (6, false, 420),
+            "any 6 units"
+        );
+        assert_eq!(
+            (t[1].prayers, t[1].shaman_only, t[1].summons_angel),
+            (1, true, false),
+            "the shaman only"
+        );
+        assert_eq!(
+            (t[2].shaman_only, t[2].summons_angel),
+            (true, true),
+            "the shaman, then an Angel of Death"
+        );
         assert_eq!((t[0].x, t[0].z), (9 * 512 + 256, 123 * 512 + 256));
     }
 
     #[test]
     fn totems_on_one_cell_take_its_triggers_in_order_and_a_lone_one_the_defaults() {
-        let level = level_with(&[totem((30, 84)), trigger((30, 84), 0, 6, 1000), totem((30, 84)), trigger((30, 84), 0, 1, 100), totem((5, 5)), trigger((5, 6), 0, 4, 50)]);
+        let level = level_with(&[
+            totem((30, 84)),
+            trigger((30, 84), 0, 6, 1000),
+            totem((30, 84)),
+            trigger((30, 84), 0, 1, 100),
+            totem((5, 5)),
+            trigger((5, 6), 0, 4, 50),
+        ]);
         let t = totems_from_level(&level);
         assert_eq!((t[0].prayers, t[0].pray_time), (6, 1000));
         assert_eq!((t[1].prayers, t[1].pray_time), (1, 100));
-        assert_eq!((t[2].prayers, t[2].pray_time), (1, DEFAULT_PRAY_TIME), "its trigger is on the next cell");
+        assert_eq!(
+            (t[2].prayers, t[2].pray_time),
+            (1, DEFAULT_PRAY_TIME),
+            "its trigger is on the next cell"
+        );
     }
 
     #[test]
@@ -454,13 +677,25 @@ mod tests {
         let mut trig = trigger((9, 9), 0, 4, 50);
         trig[13..19].copy_from_slice(&[3, 0, 4, 0, 5, 0]);
         trig[10] = 2;
-        let once = thing(2, KIND_GENERAL, (0, 0), &[KIND_SPELL, SpellKind::Swarm.model(), 3, 1]);
+        let once = thing(
+            2,
+            KIND_GENERAL,
+            (0, 0),
+            &[KIND_SPELL, SpellKind::Swarm.model(), 3, 1],
+        );
         let mut mana = thing(2, KIND_GENERAL, (0, 0), &[DISCOVERY_MANA, 3, 3, 1]);
         mana[11..15].copy_from_slice(&50_000i32.to_le_bytes());
         let effect = thing(91, 7, (0, 0), &[]);
         let level = level_with(&[totem((9, 9)), trig, once, mana, effect]);
         let t = &totems_from_level(&level)[0];
-        assert_eq!(t.gifts, vec![Reward::OneShot(SpellKind::Swarm), Reward::Mana(50_000), Reward::Unhandled { kind: 7, model: 91 }]);
+        assert_eq!(
+            t.gifts,
+            vec![
+                Reward::OneShot(SpellKind::Swarm),
+                Reward::Mana(50_000),
+                Reward::Unhandled { kind: 7, model: 91 }
+            ]
+        );
         assert_eq!(t.occurrences, 2);
     }
 

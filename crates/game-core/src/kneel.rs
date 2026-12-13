@@ -49,7 +49,8 @@ pub fn around(centre: (i32, i32), c: (i32, i32), size: i32) -> bool {
 
 /// Whether `at` is within `STAY_REACH` of `shaman` on both axes.
 pub fn in_reach(at: (u16, u16), shaman: (u16, u16)) -> bool {
-    torus_delta(at.0, shaman.0).abs() <= STAY_REACH && torus_delta(at.1, shaman.1).abs() <= STAY_REACH
+    torus_delta(at.0, shaman.0).abs() <= STAY_REACH
+        && torus_delta(at.1, shaman.1).abs() <= STAY_REACH
 }
 
 /// A shaman recruiting this turn: her tribe, where she stands, and how many she may take.
@@ -68,22 +69,56 @@ impl GameMap {
         let shamans: Vec<Recruiter> = self
             .units
             .iter()
-            .filter(|u| u.kind == UnitKind::Shaman && u.is_alive() && !u.statuses.ghost && RECRUIT.fires(now, u.id.raw()))
+            .filter(|u| {
+                u.kind == UnitKind::Shaman
+                    && u.is_alive()
+                    && !u.statuses.ghost
+                    && RECRUIT.fires(now, u.id.raw())
+            })
             .filter_map(|u| {
                 let tribe = u.owner.tribe()?;
-                let at_site = u.action == Action::Idle && self.sites.iter().any(|s| s.owner == tribe && s.enabled && u.cell() == (crate::unit::cell_of(s.x), crate::unit::cell_of(s.z)));
-                Some(Recruiter { owner: Owner::Tribe(tribe), at: (u.x, u.z), cell: u.cell(), cap: if at_site { RECRUIT_CAP_AT_SITE } else { RECRUIT_CAP } })
+                let at_site = u.action == Action::Idle
+                    && self.sites.iter().any(|s| {
+                        s.owner == tribe
+                            && s.enabled
+                            && u.cell() == (crate::unit::cell_of(s.x), crate::unit::cell_of(s.z))
+                    });
+                Some(Recruiter {
+                    owner: Owner::Tribe(tribe),
+                    at: (u.x, u.z),
+                    cell: u.cell(),
+                    cap: if at_site {
+                        RECRUIT_CAP_AT_SITE
+                    } else {
+                        RECRUIT_CAP
+                    },
+                })
             })
             .collect();
         for r in shamans {
-            for u in self.units.iter_mut().filter(|u| recruitable(u, r.owner) && around(r.cell, u.cell(), size)).take(r.cap) {
-                u.kneel(Kneel { since: now, stay: Countdown::new(STAY) });
+            for u in self
+                .units
+                .iter_mut()
+                .filter(|u| recruitable(u, r.owner) && around(r.cell, u.cell(), size))
+                .take(r.cap)
+            {
+                u.kneel(Kneel {
+                    since: now,
+                    stay: Countdown::new(STAY),
+                });
                 u.face(r.at);
             }
         }
         for i in 0..self.units.len() {
-            let Some(mut k) = self.units[i].kneeling() else { continue };
-            let shaman = self.units[i].owner.tribe().and_then(|t| self.shaman_of(t)).filter(|s| s.is_alive()).map(|s| (s.x, s.z));
+            let Some(mut k) = self.units[i].kneeling() else {
+                continue;
+            };
+            let shaman = self.units[i]
+                .owner
+                .tribe()
+                .and_then(|t| self.shaman_of(t))
+                .filter(|s| s.is_alive())
+                .map(|s| (s.x, s.z));
             let u = &mut self.units[i];
             if let Some(at) = shaman
                 && FACE.fires(now, u.id.raw())
@@ -114,15 +149,25 @@ mod tests {
 
     fn scene() -> (GameMap, Vec<crate::unit::UnitId>) {
         let mut map = GameMap::sandbox_walk();
-        map.units.retain(|u| u.kind == UnitKind::Shaman && u.owner == TribeId::Blue);
+        map.units
+            .retain(|u| u.kind == UnitKind::Shaman && u.owner == TribeId::Blue);
         let her = map.units[0].cell();
         map.units[0].action = Action::Walking { to: (0, 0) };
-        let braves = [(1, 0), (-1, 1), (0, -1), (2, 0)].map(|(dx, dz)| map.spawn(TribeId::Blue, UnitKind::Brave, cell_centre((her.0 + dx, her.1 + dz))).id);
+        let braves = [(1, 0), (-1, 1), (0, -1), (2, 0)].map(|(dx, dz)| {
+            map.spawn(
+                TribeId::Blue,
+                UnitKind::Brave,
+                cell_centre((her.0 + dx, her.1 + dz)),
+            )
+            .id
+        });
         (map, braves.to_vec())
     }
 
     fn kneeling(map: &GameMap, ids: &[crate::unit::UnitId]) -> usize {
-        ids.iter().filter(|&&id| map.unit(id).unwrap().kneeling().is_some()).count()
+        ids.iter()
+            .filter(|&&id| map.unit(id).unwrap().kneeling().is_some())
+            .count()
     }
 
     #[test]
@@ -135,9 +180,17 @@ mod tests {
     fn one_recruit_every_8_turns_from_her_3x3_cells_whatever_she_does() {
         let (mut map, braves) = scene();
         let her = map.units[0].id;
-        let first = (1..=8).find(|_| { map.tick_kneeling_only(); kneeling(&map, &braves) > 0 }).unwrap();
+        let first = (1..=8)
+            .find(|_| {
+                map.tick_kneeling_only();
+                kneeling(&map, &braves) > 0
+            })
+            .unwrap();
         assert_eq!(kneeling(&map, &braves), 1);
-        assert!(RECRUIT.fires(map.now, her.raw()), "on her phase: turn {first}");
+        assert!(
+            RECRUIT.fires(map.now, her.raw()),
+            "on her phase: turn {first}"
+        );
         for _ in 0..8 {
             map.tick_kneeling_only();
         }
@@ -147,23 +200,48 @@ mod tests {
         }
         assert_eq!(kneeling(&map, &braves), 3, "the one two cells off never");
         let k = map.unit(braves[0]).unwrap();
-        assert_eq!(k.facing, octant(torus_delta(k.x, map.units[0].x), torus_delta(k.z, map.units[0].z)), "facing her");
+        assert_eq!(
+            k.facing,
+            octant(
+                torus_delta(k.x, map.units[0].x),
+                torus_delta(k.z, map.units[0].z)
+            ),
+            "facing her"
+        );
     }
 
     #[test]
     fn it_stays_while_she_is_near_and_an_order_ends_it() {
         let (mut map, braves) = scene();
         (0..40).for_each(|_| map.tick_kneeling_only());
-        let b = braves.iter().copied().find(|&id| map.unit(id).unwrap().kneeling().is_some()).unwrap();
+        let b = braves
+            .iter()
+            .copied()
+            .find(|&id| map.unit(id).unwrap().kneeling().is_some())
+            .unwrap();
         let (x, z) = (map.units[0].x, map.units[0].z);
         (map.units[0].x, map.units[0].z) = (x.wrapping_add(4 * 512), z);
         (0..STAY.get()).for_each(|_| map.tick_kneeling_only());
-        assert!(map.unit(b).unwrap().kneeling().is_some(), "4 cells: still in reach");
+        assert!(
+            map.unit(b).unwrap().kneeling().is_some(),
+            "4 cells: still in reach"
+        );
         (map.units[0].x, map.units[0].z) = (x.wrapping_add(10 * 512), z);
         (0..STAY.get()).for_each(|_| map.tick_kneeling_only());
-        assert!(map.unit(b).unwrap().kneeling().is_none(), "gone too far: back to standing");
-        let mut u = Unit::new(crate::unit::UnitId::from_raw(99), TribeId::Blue, UnitKind::Brave, (0, 0));
-        u.kneel(Kneel { since: Tick::ZERO, stay: Countdown::new(STAY) });
+        assert!(
+            map.unit(b).unwrap().kneeling().is_none(),
+            "gone too far: back to standing"
+        );
+        let mut u = Unit::new(
+            crate::unit::UnitId::from_raw(99),
+            TribeId::Blue,
+            UnitKind::Brave,
+            (0, 0),
+        );
+        u.kneel(Kneel {
+            since: Tick::ZERO,
+            stay: Countdown::new(STAY),
+        });
         u.order(crate::unit::Order::MoveTo { x: 2000, z: 0 });
         assert!(u.kneeling().is_none(), "an order ends it");
     }
@@ -171,7 +249,12 @@ mod tests {
     #[test]
     fn at_her_site_everyone_at_once() {
         let (mut map, braves) = scene();
-        let site = map.sites.iter().find(|s| s.owner == TribeId::Blue).map(|s| (s.x, s.z)).unwrap();
+        let site = map
+            .sites
+            .iter()
+            .find(|s| s.owner == TribeId::Blue)
+            .map(|s| (s.x, s.z))
+            .unwrap();
         let her = crate::unit::cell_of(site.0);
         let her = (her, crate::unit::cell_of(site.1));
         (map.units[0].x, map.units[0].z, map.units[0].action) = (site.0, site.1, Action::Idle);

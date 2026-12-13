@@ -6,7 +6,7 @@
 //! Sizes are the original's base-image pixels, each 6/5 of a window pixel (its quad shows 5/6 of the image
 //! across), times the image's pixels per window unit.
 
-use super::minimap::{in_circle, View};
+use super::minimap::{View, in_circle};
 use crate::planet_view::marks::FIGHT_BLINK_TURNS;
 use crate::planet_view::shapes::{self, OUTLINE};
 use crate::units::procedural::tribe_rgb;
@@ -52,7 +52,11 @@ fn cells((x, z): (u16, u16)) -> Vec2 {
 /// whoever's; nothing for people inside a building, vehicles, trees, scenery or effects. Buildings first, then
 /// people, then the fights' swords on top (blinking 4 turns on, 4 off).
 pub fn dots(map: &GameMap, player: TribeId, turn: u32) -> Vec<(Vec2, Dot)> {
-    let hidden = |at: Vec2| map.fog.as_ref().is_some_and(|f| f.hides(player, (at.x as i32, at.y as i32)));
+    let hidden = |at: Vec2| {
+        map.fog
+            .as_ref()
+            .is_some_and(|f| f.hides(player, (at.x as i32, at.y as i32)))
+    };
     let mut out = Vec::new();
     for b in &map.buildings {
         let at = cells(b.centre());
@@ -60,7 +64,11 @@ pub fn dots(map: &GameMap, player: TribeId, turn: u32) -> Vec<(Vec2, Dot)> {
             out.push((at, Dot::Building(t)));
         }
     }
-    for u in map.units.iter().filter(|u| u.inside.is_none() && u.is_alive()) {
+    for u in map
+        .units
+        .iter()
+        .filter(|u| u.inside.is_none() && u.is_alive())
+    {
         let at = cells((u.x, u.z));
         if hidden(at) {
             continue;
@@ -74,7 +82,10 @@ pub fn dots(map: &GameMap, player: TribeId, turn: u32) -> Vec<(Vec2, Dot)> {
     }
     if turn % (2 * FIGHT_BLINK_TURNS) < FIGHT_BLINK_TURNS {
         for (_, m) in map.coordinators.melees.iter() {
-            let at = m.centre.and_then(|id| map.units.iter().find(|u| u.id == id)).map_or(m.at, |u| (u.x, u.z));
+            let at = m
+                .centre
+                .and_then(|id| map.units.iter().find(|u| u.id == id))
+                .map_or(m.at, |u| (u.x, u.z));
             out.push((cells(at), Dot::Fight));
         }
     }
@@ -95,7 +106,10 @@ impl Canvas<'_> {
         if x < 0 || y < 0 || x as usize >= self.w || y as usize >= self.h {
             return;
         }
-        let at = Vec2::new((x as f32 + 0.5) / self.w as f32 - 0.5, (y as f32 + 0.5) / self.h as f32 - 0.5);
+        let at = Vec2::new(
+            (x as f32 + 0.5) / self.w as f32 - 0.5,
+            (y as f32 + 0.5) / self.h as f32 - 0.5,
+        );
         if !in_circle(at) {
             return;
         }
@@ -111,7 +125,10 @@ impl Canvas<'_> {
     /// A square `side` image pixels wide centred on `p`.
     fn square(&mut self, p: Vec2, side: f32, rgb: [u8; 3]) {
         let n = side.round().max(1.0) as i32;
-        let (x0, y0) = ((p.x - n as f32 / 2.0).round() as i32, (p.y - n as f32 / 2.0).round() as i32);
+        let (x0, y0) = (
+            (p.x - n as f32 / 2.0).round() as i32,
+            (p.y - n as f32 / 2.0).round() as i32,
+        );
         for y in y0..y0 + n {
             for x in x0..x0 + n {
                 self.set(x, y, rgb);
@@ -158,7 +175,10 @@ impl Canvas<'_> {
 
     /// `pic` centred on `p`, each of its pixels `scale` image pixels, its see-through pixels left out.
     fn picture(&mut self, p: Vec2, pic: &shapes::Pixels, scale: i32) {
-        let (x0, y0) = ((p.x - (pic.w as i32 * scale) as f32 / 2.0).round() as i32, (p.y - (pic.h as i32 * scale) as f32 / 2.0).round() as i32);
+        let (x0, y0) = (
+            (p.x - (pic.w as i32 * scale) as f32 / 2.0).round() as i32,
+            (p.y - (pic.h as i32 * scale) as f32 / 2.0).round() as i32,
+        );
         for j in 0..pic.h {
             for i in 0..pic.w {
                 let q = &pic.px[(j * pic.w + i) * 4..][..4];
@@ -167,7 +187,11 @@ impl Canvas<'_> {
                 }
                 for y in 0..scale {
                     for x in 0..scale {
-                        self.set(x0 + i as i32 * scale + x, y0 + j as i32 * scale + y, [q[0], q[1], q[2]]);
+                        self.set(
+                            x0 + i as i32 * scale + x,
+                            y0 + j as i32 * scale + y,
+                            [q[0], q[1], q[2]],
+                        );
                     }
                 }
             }
@@ -190,17 +214,34 @@ pub fn paint(canvas: &mut Canvas, view: &View, dots: &[(Vec2, Dot)], player: Tri
             Dot::Wildman => canvas.square(p, base, WILD),
             Dot::Person(t) => canvas.square(p, 2.0 * base, tribe_rgb(t as u8)),
             Dot::Building(t) => canvas.square(p, 2.0 * base, building_rgb(t)),
-            Dot::Shaman(t) => canvas.disc(p, SHAMAN_SIZE * base / 2.0, Some(tribe_rgb(t as u8)), Some((OUTLINE, base.max(1.0)))),
+            Dot::Shaman(t) => canvas.disc(
+                p,
+                SHAMAN_SIZE * base / 2.0,
+                Some(tribe_rgb(t as u8)),
+                Some((OUTLINE, base.max(1.0))),
+            ),
             Dot::Fight => canvas.picture(p, &swords, canvas.k.round().max(1.0) as i32),
         }
     }
     let centre = canvas.point(Vec2::ZERO);
     let r = (super::minimap::WINDOW.0 as f32 / 16.0 + 2.0) * canvas.k;
-    canvas.disc(centre, r, None, Some((tribe_rgb(player as u8), canvas.k.max(1.0))));
+    canvas.disc(
+        centre,
+        r,
+        None,
+        Some((tribe_rgb(player as u8), canvas.k.max(1.0))),
+    );
     let north = canvas.point(view.window_at(view.focus + Vec2::Y)) - centre;
     let a = north.y.atan2(north.x);
     let towards = |angle: f32, len: f32| centre + Vec2::from_angle(angle) * len;
-    canvas.triangle([towards(a, r + 4.0 * canvas.k), towards(a - NEEDLE_HALF, r), towards(a + NEEDLE_HALF, r)], NEEDLE);
+    canvas.triangle(
+        [
+            towards(a, r + 4.0 * canvas.k),
+            towards(a - NEEDLE_HALF, r),
+            towards(a + NEEDLE_HALF, r),
+        ],
+        NEEDLE,
+    );
 }
 
 #[cfg(test)]
@@ -209,7 +250,12 @@ mod tests {
     use game_core::building::{Building, BuildingKind};
 
     fn view() -> View {
-        View { focus: Vec2::new(64.0, 64.0), forward: Vec2::Y, right: Vec2::X, cells: Vec2::splat(128.0 * 5.0 / 6.0) }
+        View {
+            focus: Vec2::new(64.0, 64.0),
+            forward: Vec2::Y,
+            right: Vec2::X,
+            cells: Vec2::splat(128.0 * 5.0 / 6.0),
+        }
     }
 
     #[test]
@@ -225,30 +271,60 @@ mod tests {
     fn people_buildings_and_the_shaman_get_their_dots_fog_hides_them() {
         let mut map = GameMap::sandbox_walk();
         map.buildings.clear();
-        map.buildings.push(Building::new(BuildingKind::Temple, TribeId::Red, 60 * 512, 60 * 512, 0));
+        map.buildings.push(Building::new(
+            BuildingKind::Temple,
+            TribeId::Red,
+            60 * 512,
+            60 * 512,
+            0,
+        ));
         let d = dots(&map, TribeId::Blue, 0);
         assert!(d.iter().any(|(_, k)| *k == Dot::Building(TribeId::Red)));
-        assert!(d.iter().any(|(_, k)| *k == Dot::Shaman(TribeId::Blue)), "the sandbox's shaman");
+        assert!(
+            d.iter().any(|(_, k)| *k == Dot::Shaman(TribeId::Blue)),
+            "the sandbox's shaman"
+        );
         assert!(d.iter().all(|(_, k)| *k != Dot::Fight));
         map.fog = Some(game_core::fog::Fog::new(128, [TribeId::Blue].into_iter()));
-        assert!(dots(&map, TribeId::Blue, 0).is_empty(), "nothing on unexplored cells");
+        assert!(
+            dots(&map, TribeId::Blue, 0).is_empty(),
+            "nothing on unexplored cells"
+        );
     }
 
     #[test]
     fn a_person_is_a_square_in_its_colour_and_the_needle_points_north() {
         let (w, h) = (200, 192);
         let mut px = vec![0u8; w * h * 4];
-        let mut canvas = Canvas { px: &mut px, w, h, k: 2.0 };
+        let mut canvas = Canvas {
+            px: &mut px,
+            w,
+            h,
+            k: 2.0,
+        };
         let v = view();
-        paint(&mut canvas, &v, &[(Vec2::new(84.0, 64.0), Dot::Person(TribeId::Red))], TribeId::Blue);
+        paint(
+            &mut canvas,
+            &v,
+            &[(Vec2::new(84.0, 64.0), Dot::Person(TribeId::Red))],
+            TribeId::Blue,
+        );
         let at = |x: usize, y: usize| &px[(y * w + x) * 4..][..3];
         let east = Vec2::new(20.0 / v.cells.x + 0.5, 0.5) * Vec2::new(w as f32, h as f32);
-        assert_eq!(at(east.x as usize, east.y as usize), tribe_rgb(TribeId::Red as u8), "20 cells east, right of the centre");
+        assert_eq!(
+            at(east.x as usize, east.y as usize),
+            tribe_rgb(TribeId::Red as u8),
+            "20 cells east, right of the centre"
+        );
         let (cx, cy) = (w / 2, h / 2);
         let r = ((100.0 / 16.0 + 2.0) * 2.0) as usize;
         assert_eq!(at(cx, cy - r - 3), NEEDLE, "north is up at yaw 0");
         assert_ne!(at(cx, cy + r + 3), NEEDLE, "not south");
-        assert_eq!(at(cx + r - 1, cy), tribe_rgb(TribeId::Blue as u8), "the player's circle");
+        assert_eq!(
+            at(cx + r - 1, cy),
+            tribe_rgb(TribeId::Blue as u8),
+            "the player's circle"
+        );
         assert_eq!(at(cx, cy), [0, 0, 0], "its inside left clear");
     }
 }

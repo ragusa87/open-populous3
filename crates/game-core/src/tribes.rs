@@ -16,13 +16,15 @@
 //! it always did.
 
 use crate::site::ReincarnationSite;
-use pop3_format::header::TRIBES;
 use pop3_format::Level;
+use pop3_format::header::TRIBES;
 use std::fmt;
 
 /// One of the four tribes a match can have (`pop3_format::header::TRIBES`): blue is always the human
 /// player in the original campaign (ai-scripts.md "Each computer tribe... Blue is the human player").
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum TribeId {
     Blue,
     Red,
@@ -31,7 +33,8 @@ pub enum TribeId {
 }
 
 impl TribeId {
-    pub const ALL: [TribeId; TRIBES] = [TribeId::Blue, TribeId::Red, TribeId::Yellow, TribeId::Green];
+    pub const ALL: [TribeId; TRIBES] =
+        [TribeId::Blue, TribeId::Red, TribeId::Yellow, TribeId::Green];
 
     pub const fn as_u8(self) -> u8 {
         match self {
@@ -152,18 +155,31 @@ pub struct TribeState {
 
 impl TribeState {
     /// No mana yet, with `spells` and `buildings`.
-    pub fn new(spells: crate::spell_book::SpellBook, buildings: crate::build_book::BuildBook) -> Self {
-        TribeState { mana: crate::mana::ManaPool::default(), spells, buildings }
+    pub fn new(
+        spells: crate::spell_book::SpellBook,
+        buildings: crate::build_book::BuildBook,
+    ) -> Self {
+        TribeState {
+            mana: crate::mana::ManaPool::default(),
+            spells,
+            buildings,
+        }
     }
 
     /// Our own maps' default: `SpellBook::demo`, every building available.
     pub fn demo() -> Self {
-        Self::new(crate::spell_book::SpellBook::demo(), crate::build_book::BuildBook::all(crate::build_book::BuildAvailability::Available))
+        Self::new(
+            crate::spell_book::SpellBook::demo(),
+            crate::build_book::BuildBook::all(crate::build_book::BuildAvailability::Available),
+        )
     }
 
     /// The default's buildings with `spells`.
     pub fn with_spells(spells: crate::spell_book::SpellBook) -> Self {
-        TribeState { spells, ..Self::demo() }
+        TribeState {
+            spells,
+            ..Self::demo()
+        }
     }
 }
 
@@ -180,7 +196,10 @@ impl Tribes {
     /// alone, whether or not a site also exists for it), with the header's own default allies (own bit only) — a
     /// real header's allies overwrite this later (`with_allies`), and none computer-controlled yet (`with_ai_scripts`).
     pub fn from_level(level: &Level) -> Self {
-        Tribes { present: tribes_from_level(level), allies: default_allies() }
+        Tribes {
+            present: tribes_from_level(level),
+            allies: default_allies(),
+        }
     }
 
     /// For generated maps and sandboxes: the distinct owners among `sites` (one per tribe there, 1:1).
@@ -194,7 +213,16 @@ impl Tribes {
         let mut ids: Vec<TribeId> = owners.into_iter().collect();
         ids.sort_unstable();
         ids.dedup();
-        Tribes { present: ids.into_iter().map(|id| Tribe { id, computer: false }).collect(), allies: default_allies() }
+        Tribes {
+            present: ids
+                .into_iter()
+                .map(|id| Tribe {
+                    id,
+                    computer: false,
+                })
+                .collect(),
+            allies: default_allies(),
+        }
     }
 
     /// Overrides the allies bitmask with an original level's real header, keeping the same roster.
@@ -237,7 +265,9 @@ impl Tribes {
     /// Whether `a` considers `b` an ally (the raw bitmask need not be symmetric — see `same_team`).
     /// `false` whenever either side isn't a tribe at all (a neutral wild person is never anyone's ally).
     pub fn allied(&self, a: impl Into<Owner>, b: impl Into<Owner>) -> bool {
-        let (Some(a), Some(b)) = (a.into().tribe(), b.into().tribe()) else { return false };
+        let (Some(a), Some(b)) = (a.into().tribe(), b.into().tribe()) else {
+            return false;
+        };
         self.allies[a.as_usize()] & (1 << b.as_u8()) != 0
     }
 
@@ -255,7 +285,10 @@ impl Tribes {
             let mut merged = false;
             'outer: for i in 0..groups.len() {
                 for j in (i + 1)..groups.len() {
-                    if groups[i].iter().any(|&a| groups[j].iter().any(|&b| self.same_team(a, b))) {
+                    if groups[i]
+                        .iter()
+                        .any(|&a| groups[j].iter().any(|&b| self.same_team(a, b)))
+                    {
                         let extra = groups.remove(j);
                         groups[i].extend(extra);
                         merged = true;
@@ -272,7 +305,10 @@ impl Tribes {
 
     /// One representative tribe per side that still has at least one living tribe.
     pub fn alive_sides(&self, wiped_out: impl Fn(TribeId) -> bool) -> Vec<TribeId> {
-        self.teams().into_iter().filter_map(|team| team.into_iter().find(|&t| !wiped_out(t))).collect()
+        self.teams()
+            .into_iter()
+            .filter_map(|team| team.into_iter().find(|&t| !wiped_out(t)))
+            .collect()
     }
 }
 
@@ -295,7 +331,11 @@ pub struct InPlay(u8);
 
 impl InPlay {
     pub fn from_header(count: u8) -> Self {
-        InPlay(if (1..=TRIBES as u8).contains(&count) { count } else { TRIBES as u8 })
+        InPlay(if (1..=TRIBES as u8).contains(&count) {
+            count
+        } else {
+            TRIBES as u8
+        })
     }
 
     /// Whether a level thing of `owner` is kept at load: neutral, or a tribe in play.
@@ -305,20 +345,44 @@ impl InPlay {
 
     /// The header's AI script slots with only the opponents' kept (tribes 1..count-1): the others are never loaded.
     pub fn scripts(self, ai_scripts: [u8; TRIBES]) -> [u8; TRIBES] {
-        std::array::from_fn(|i| if i >= 1 && i < self.0 as usize { ai_scripts[i] } else { 0 })
+        std::array::from_fn(|i| {
+            if i >= 1 && i < self.0 as usize {
+                ai_scripts[i]
+            } else {
+                0
+            }
+        })
     }
 
     /// `level` without the things of tribes not in play.
     pub fn level(self, level: &Level) -> Level {
-        Level { things: level.things.iter().filter(|t| self.keeps(t.owner)).cloned().collect(), ..level.clone() }
+        Level {
+            things: level
+                .things
+                .iter()
+                .filter(|t| self.keeps(t.owner))
+                .cloned()
+                .collect(),
+            ..level.clone()
+        }
     }
 }
 
 fn tribes_from_level(level: &Level) -> Vec<Tribe> {
-    let mut ids: Vec<TribeId> = level.things.iter().filter(|t| t.is_shaman()).filter_map(|t| TribeId::from_u8(t.owner)).collect();
+    let mut ids: Vec<TribeId> = level
+        .things
+        .iter()
+        .filter(|t| t.is_shaman())
+        .filter_map(|t| TribeId::from_u8(t.owner))
+        .collect();
     ids.sort_unstable();
     ids.dedup();
-    ids.into_iter().map(|id| Tribe { id, computer: false }).collect()
+    ids.into_iter()
+        .map(|id| Tribe {
+            id,
+            computer: false,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -330,7 +394,11 @@ mod tests {
         let two = InPlay::from_header(2);
         assert!(two.keeps(0) && two.keeps(1) && !two.keeps(2) && !two.keeps(3));
         assert!(two.keeps(255), "neutral things stay");
-        assert_eq!(two.scripts([7, 10, 4, 5]), [0, 10, 0, 0], "level 1: yellow's stub never loaded, nor the player's");
+        assert_eq!(
+            two.scripts([7, 10, 4, 5]),
+            [0, 10, 0, 0],
+            "level 1: yellow's stub never loaded, nor the player's"
+        );
         assert_eq!(InPlay::from_header(0), InPlay::from_header(4));
         assert_eq!(InPlay::from_header(9).scripts([1, 2, 3, 4]), [0, 2, 3, 4]);
     }
@@ -341,18 +409,29 @@ mod tests {
     const GREEN: TribeId = TribeId::Green;
 
     fn roster(ids: &[TribeId]) -> Vec<Tribe> {
-        ids.iter().map(|&id| Tribe { id, computer: false }).collect()
+        ids.iter()
+            .map(|&id| Tribe {
+                id,
+                computer: false,
+            })
+            .collect()
     }
 
     /// Level 14's shape (`docs/specs/level-format.md` "Default allies"): `[1, e, e, e]` = red(1), yellow(2) and green(3) allied
     /// together against blue(0).
     fn level_14() -> Tribes {
-        Tribes { present: roster(&[BLUE, RED, YELLOW, GREEN]), allies: [0b0001, 0b1110, 0b1110, 0b1110] }
+        Tribes {
+            present: roster(&[BLUE, RED, YELLOW, GREEN]),
+            allies: [0b0001, 0b1110, 0b1110, 0b1110],
+        }
     }
 
     #[test]
     fn allies_default_to_their_own_tribe_only() {
-        let t = Tribes::from_sites(&[ReincarnationSite::at_cell(BLUE, (0, 0), 0), ReincarnationSite::at_cell(RED, (1, 1), 0)]);
+        let t = Tribes::from_sites(&[
+            ReincarnationSite::at_cell(BLUE, (0, 0), 0),
+            ReincarnationSite::at_cell(RED, (1, 1), 0),
+        ]);
         assert!(t.allied(BLUE, BLUE) && t.allied(RED, RED));
         assert!(!t.allied(BLUE, RED) && !t.allied(RED, BLUE));
         assert_eq!(t.count(), 2);
@@ -362,9 +441,15 @@ mod tests {
     #[test]
     fn a_wild_owner_is_never_allied_or_on_anyones_team() {
         let t = Tribes::from_owners([BLUE]);
-        assert!(!t.allied(Owner::Wild, Owner::Tribe(BLUE)) && !t.allied(Owner::Tribe(BLUE), Owner::Wild));
+        assert!(
+            !t.allied(Owner::Wild, Owner::Tribe(BLUE))
+                && !t.allied(Owner::Tribe(BLUE), Owner::Wild)
+        );
         assert!(!t.same_team(Owner::Wild, Owner::Tribe(BLUE)));
-        assert!(t.same_team(Owner::Wild, Owner::Wild), "a wild person is its own team of one, same owner");
+        assert!(
+            t.same_team(Owner::Wild, Owner::Wild),
+            "a wild person is its own team of one, same owner"
+        );
     }
 
     #[test]
@@ -386,7 +471,10 @@ mod tests {
     #[test]
     fn same_team_is_symmetric_even_when_the_raw_bitmask_is_not() {
         // Only tribe 0 declares tribe 1 an ally (bit 1 set); tribe 1's own row says nothing back.
-        let t = Tribes { present: roster(&[BLUE, RED]), allies: [0b0010, 0, 0, 0] };
+        let t = Tribes {
+            present: roster(&[BLUE, RED]),
+            allies: [0b0010, 0, 0, 0],
+        };
         assert!(t.allied(BLUE, RED) && !t.allied(RED, BLUE));
         assert!(t.same_team(BLUE, RED) && t.same_team(RED, BLUE));
     }
@@ -407,7 +495,11 @@ mod tests {
         // each tribe wiped except one ally still leaves that team alive via its survivor.
         let wiped = |tribe: TribeId| tribe == RED || tribe == YELLOW; // green still alive, allied with red and yellow
         let sides = t.alive_sides(wiped);
-        assert_eq!(sides, vec![BLUE, GREEN], "blue alone, and green representing its still-alive team");
+        assert_eq!(
+            sides,
+            vec![BLUE, GREEN],
+            "blue alone, and green representing its still-alive team"
+        );
     }
 
     #[test]
@@ -415,7 +507,10 @@ mod tests {
         // tribes_from_level derives the roster from shaman things, independent of `GameMap::sites` — exercised at
         // the `GameMap` level in map.rs's own tests; here just confirm a hand-built roster with no site info at
         // all is a perfectly normal `Tribes`.
-        let t = Tribes { present: roster(&[BLUE, RED]), allies: default_allies() };
+        let t = Tribes {
+            present: roster(&[BLUE, RED]),
+            allies: default_allies(),
+        };
         assert_eq!(t.count(), 2);
     }
 }

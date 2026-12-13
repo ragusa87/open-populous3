@@ -5,12 +5,16 @@ use crate::raw::RawField;
 use std::fmt;
 
 /// A user variable (`$name` in the source language), numbered 0..64 by first use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct UserVar(pub u8);
 
 /// An internal variable or `INT_ATTR_*` attribute index (field type 2): 0..14 game/tribe state,
 /// 1000..1047 the 48 writable attributes, 1048..1246 read-only game state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct InternalVar(pub u16);
 
 impl InternalVar {
@@ -25,7 +29,10 @@ impl InternalVar {
     /// The editor's name for this index, e.g. `INT_GAME_TURN`, `INT_ATTR_BLAST`. `None` for an
     /// index never seen in the 58 original files (the table only covers those).
     pub fn name(self) -> Option<&'static str> {
-        INTERNAL_VAR_NAMES.binary_search_by_key(&self.0, |&(i, _)| i).ok().map(|idx| INTERNAL_VAR_NAMES[idx].1)
+        INTERNAL_VAR_NAMES
+            .binary_search_by_key(&self.0, |&(i, _)| i)
+            .ok()
+            .map(|idx| INTERNAL_VAR_NAMES[idx].1)
     }
 }
 
@@ -47,7 +54,9 @@ pub enum FieldError {
 impl fmt::Display for FieldError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            FieldError::UnknownType(ty) => write!(f, "unknown field type {ty} (padding or corrupt data?)"),
+            FieldError::UnknownType(ty) => {
+                write!(f, "unknown field type {ty} (padding or corrupt data?)")
+            }
         }
     }
 }
@@ -339,9 +348,18 @@ mod tests {
 
     #[test]
     fn decodes_all_three_field_types() {
-        assert_eq!(Field::decode(RawField { ty: 0, value: -5 }).unwrap(), Field::Const(-5));
-        assert_eq!(Field::decode(RawField { ty: 1, value: 3 }).unwrap(), Field::UserVar(UserVar(3)));
-        assert_eq!(Field::decode(RawField { ty: 2, value: 0 }).unwrap(), Field::Internal(InternalVar(0)));
+        assert_eq!(
+            Field::decode(RawField { ty: 0, value: -5 }).unwrap(),
+            Field::Const(-5)
+        );
+        assert_eq!(
+            Field::decode(RawField { ty: 1, value: 3 }).unwrap(),
+            Field::UserVar(UserVar(3))
+        );
+        assert_eq!(
+            Field::decode(RawField { ty: 2, value: 0 }).unwrap(),
+            Field::Internal(InternalVar(0))
+        );
     }
 
     #[test]
@@ -349,8 +367,14 @@ mod tests {
         // "Unused fields are filled with 0x03 bytes" (ai-scripts.md "cpscr layout"), so both the
         // type and value words decode to this repeated byte.
         const PADDING_BYTE: u32 = 0x03030303;
-        let padding = RawField { ty: PADDING_BYTE, value: PADDING_BYTE as i32 };
-        assert_eq!(Field::decode(padding), Err(FieldError::UnknownType(PADDING_BYTE)));
+        let padding = RawField {
+            ty: PADDING_BYTE,
+            value: PADDING_BYTE as i32,
+        };
+        assert_eq!(
+            Field::decode(padding),
+            Err(FieldError::UnknownType(PADDING_BYTE))
+        );
     }
 
     #[test]

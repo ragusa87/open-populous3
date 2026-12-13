@@ -50,7 +50,9 @@ impl FlashTarget {
     /// map.
     pub fn from_index(i: u8) -> Option<FlashTarget> {
         match i {
-            0..=7 => Some(FlashTarget::Building(crate::build_book::BUILDABLE[i as usize])),
+            0..=7 => Some(FlashTarget::Building(
+                crate::build_book::BUILDABLE[i as usize],
+            )),
             13 => Some(FlashTarget::Tab(PanelPage::Spells)),
             14 => Some(FlashTarget::Tab(PanelPage::Buildings)),
             15 => Some(FlashTarget::Tab(PanelPage::Followers)),
@@ -74,13 +76,22 @@ pub struct ScriptUi {
 impl ScriptUi {
     pub fn flash(&mut self, button: i32, on: bool) {
         let Ok(i) = u32::try_from(button) else { return };
-        let Some(bit) = 1u64.checked_shl(i) else { return };
-        if on { self.flashing |= bit } else { self.flashing &= !bit }
+        let Some(bit) = 1u64.checked_shl(i) else {
+            return;
+        };
+        if on {
+            self.flashing |= bit
+        } else {
+            self.flashing &= !bit
+        }
     }
 
     /// The buttons flashing now that this panel has.
     pub fn flash_targets(&self) -> Vec<FlashTarget> {
-        (0..64u8).filter(|&i| self.flashing & (1 << i) != 0).filter_map(FlashTarget::from_index).collect()
+        (0..64u8)
+            .filter(|&i| self.flashing & (1 << i) != 0)
+            .filter_map(FlashTarget::from_index)
+            .collect()
     }
 }
 
@@ -90,13 +101,28 @@ mod tests {
 
     #[test]
     fn flash_indexes_name_the_panels_buttons() {
-        assert_eq!(FlashTarget::from_index(0), Some(FlashTarget::Building(BuildingKind::Hut { size: 1 })));
-        assert_eq!(FlashTarget::from_index(7), Some(FlashTarget::Building(BuildingKind::AirshipHut)));
+        assert_eq!(
+            FlashTarget::from_index(0),
+            Some(FlashTarget::Building(BuildingKind::Hut { size: 1 }))
+        );
+        assert_eq!(
+            FlashTarget::from_index(7),
+            Some(FlashTarget::Building(BuildingKind::AirshipHut))
+        );
         assert_eq!(FlashTarget::from_index(8), None, "the guard post");
-        assert_eq!(FlashTarget::from_index(15), Some(FlashTarget::Tab(PanelPage::Followers)));
+        assert_eq!(
+            FlashTarget::from_index(15),
+            Some(FlashTarget::Tab(PanelPage::Followers))
+        );
         assert_eq!(FlashTarget::from_index(16), Some(FlashTarget::Shaman));
-        assert_eq!(FlashTarget::from_index(18), Some(FlashTarget::Spell(SpellKind::Blast)));
-        assert_eq!(FlashTarget::from_index(19), Some(FlashTarget::Spell(SpellKind::Lightning)));
+        assert_eq!(
+            FlashTarget::from_index(18),
+            Some(FlashTarget::Spell(SpellKind::Blast))
+        );
+        assert_eq!(
+            FlashTarget::from_index(19),
+            Some(FlashTarget::Spell(SpellKind::Lightning))
+        );
         assert_eq!(FlashTarget::from_index(38), Some(FlashTarget::Map));
     }
 
@@ -107,7 +133,13 @@ mod tests {
         ui.flash(16, true);
         ui.flash(99, true);
         ui.flash(-1, true);
-        assert_eq!(ui.flash_targets(), vec![FlashTarget::Building(BuildingKind::Hut { size: 1 }), FlashTarget::Shaman]);
+        assert_eq!(
+            ui.flash_targets(),
+            vec![
+                FlashTarget::Building(BuildingKind::Hut { size: 1 }),
+                FlashTarget::Shaman
+            ]
+        );
         ui.flash(0, false);
         assert_eq!(ui.flash_targets(), vec![FlashTarget::Shaman]);
     }

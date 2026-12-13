@@ -41,7 +41,12 @@ impl Morph {
         let mut t = f % len;
         for (i, &steps) in self.steps.iter().enumerate() {
             if t <= steps {
-                return Some(MorphFrame { from: self.keys[i], to: self.keys[(i + 1) % self.keys.len()], num: t, den: steps + 1 });
+                return Some(MorphFrame {
+                    from: self.keys[i],
+                    to: self.keys[(i + 1) % self.keys.len()],
+                    num: t,
+                    den: steps + 1,
+                });
             }
             t -= steps + 1;
         }
@@ -52,7 +57,12 @@ impl Morph {
 /// Points `num / den` of the way from `from` to `to`, integer arithmetic truncating toward zero.
 pub fn morph_points(from: &[[i16; 3]], to: &[[i16; 3]], num: u32, den: u32) -> Vec<[i16; 3]> {
     let den = den.max(1) as i32;
-    from.iter().zip(to).map(|(a, b)| std::array::from_fn(|k| a[k] + ((b[k] as i32 - a[k] as i32) * num as i32 / den) as i16)).collect()
+    from.iter()
+        .zip(to)
+        .map(|(a, b)| {
+            std::array::from_fn(|k| a[k] + ((b[k] as i32 - a[k] as i32) * num as i32 / den) as i16)
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug, Default)]
@@ -80,7 +90,11 @@ impl Morphs {
                 if keys.iter().chain(&steps).any(|&v| v < 0) {
                     return None;
                 }
-                Some(Morph { base: base as usize, keys: keys.into_iter().map(|k| k as usize).collect(), steps: steps.into_iter().map(|s| s as u32).collect() })
+                Some(Morph {
+                    base: base as usize,
+                    keys: keys.into_iter().map(|k| k as usize).collect(),
+                    steps: steps.into_iter().map(|s| s as u32).collect(),
+                })
             })
             .collect();
         Morphs { records }
@@ -89,7 +103,9 @@ impl Morphs {
     /// `morph0-N.dat` of bank `bank` (file name matched case-insensitively).
     pub fn load(objects_dir: &Path, bank: u8) -> Result<Self, LevelError> {
         let name = format!("morph0-{bank}.dat");
-        Ok(Self::parse(&std::fs::read(find_file(objects_dir, &name).unwrap_or_else(|| objects_dir.join(&name)))?))
+        Ok(Self::parse(&std::fs::read(
+            find_file(objects_dir, &name).unwrap_or_else(|| objects_dir.join(&name)),
+        )?))
     }
 
     /// The morph whose base object is `base`.
@@ -120,28 +136,88 @@ mod tests {
         data.extend(record(1, &[2, 3, 4], &[8, 8, 8]));
         let m = Morphs::parse(&data);
         assert_eq!(m.records.len(), 2);
-        assert_eq!(m.for_base(100).unwrap().keys, vec![101, 102, 103, 104, 105, 106]);
+        assert_eq!(
+            m.for_base(100).unwrap().keys,
+            vec![101, 102, 103, 104, 105, 106]
+        );
         assert_eq!(m.for_base(1).unwrap().steps, vec![8, 8, 8]);
         assert!(m.for_base(7).is_none());
     }
 
     #[test]
     fn six_keys_of_one_step_loop_over_twelve_frames_key_then_half_way() {
-        let m = Morph { base: 100, keys: vec![101, 102, 103, 104, 105, 106], steps: vec![1; 6] };
+        let m = Morph {
+            base: 100,
+            keys: vec![101, 102, 103, 104, 105, 106],
+            steps: vec![1; 6],
+        };
         assert_eq!(m.cycle_len(), 12);
-        assert_eq!(m.frame(0), Some(MorphFrame { from: 101, to: 102, num: 0, den: 2 }));
-        assert_eq!(m.frame(1), Some(MorphFrame { from: 101, to: 102, num: 1, den: 2 }));
-        assert_eq!(m.frame(2), Some(MorphFrame { from: 102, to: 103, num: 0, den: 2 }));
-        assert_eq!(m.frame(11), Some(MorphFrame { from: 106, to: 101, num: 1, den: 2 }), "the last loops to the first");
+        assert_eq!(
+            m.frame(0),
+            Some(MorphFrame {
+                from: 101,
+                to: 102,
+                num: 0,
+                den: 2
+            })
+        );
+        assert_eq!(
+            m.frame(1),
+            Some(MorphFrame {
+                from: 101,
+                to: 102,
+                num: 1,
+                den: 2
+            })
+        );
+        assert_eq!(
+            m.frame(2),
+            Some(MorphFrame {
+                from: 102,
+                to: 103,
+                num: 0,
+                den: 2
+            })
+        );
+        assert_eq!(
+            m.frame(11),
+            Some(MorphFrame {
+                from: 106,
+                to: 101,
+                num: 1,
+                den: 2
+            }),
+            "the last loops to the first"
+        );
         assert_eq!(m.frame(12), m.frame(0), "wraps");
     }
 
     #[test]
     fn uneven_steps_give_segments_of_their_own_length() {
-        let m = Morph { base: 7, keys: vec![8, 9, 10, 11], steps: vec![1, 1, 1, 6] };
+        let m = Morph {
+            base: 7,
+            keys: vec![8, 9, 10, 11],
+            steps: vec![1, 1, 1, 6],
+        };
         assert_eq!(m.cycle_len(), 13);
-        assert_eq!(m.frame(6), Some(MorphFrame { from: 11, to: 8, num: 0, den: 7 }));
-        assert_eq!(m.frame(12), Some(MorphFrame { from: 11, to: 8, num: 6, den: 7 }));
+        assert_eq!(
+            m.frame(6),
+            Some(MorphFrame {
+                from: 11,
+                to: 8,
+                num: 0,
+                den: 7
+            })
+        );
+        assert_eq!(
+            m.frame(12),
+            Some(MorphFrame {
+                from: 11,
+                to: 8,
+                num: 6,
+                den: 7
+            })
+        );
     }
 
     #[test]

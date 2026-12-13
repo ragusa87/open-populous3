@@ -14,9 +14,9 @@
 use crate::camera::CurveParamsRes;
 use crate::game_frame::GameYaw;
 use crate::grounded::Grounded;
-use crate::original_models::{atlas_image, object_mesh, solid_part, to_mesh, OriginalObjects};
+use crate::original_models::{OriginalObjects, atlas_image, object_mesh, solid_part, to_mesh};
 use crate::sim_time::SimNow;
-use crate::views::{sync_views, WorldView};
+use crate::views::{WorldView, sync_views};
 use crate::world::{CurrentMap, LevelList};
 use bevy::ecs::system::SystemParamItem;
 use bevy::prelude::*;
@@ -26,9 +26,9 @@ use game_core::angle::{Angle, TURN};
 use game_core::map::GameMap;
 use game_core::time::{Tick, Ticks};
 use game_core::tribes::{Owner, TribeId};
-use game_core::unit::{torus_delta, Action, Unit, UnitId, UnitKind};
-use pop3_format::morph::{morph_points, MorphFrame};
-use pop3_format::{catalog, Atlas, Morph, Morphs, Object, ObjectBank, Theme, WORLD_UNITS_PER_CELL};
+use game_core::unit::{Action, Unit, UnitId, UnitKind, torus_delta};
+use pop3_format::morph::{MorphFrame, morph_points};
+use pop3_format::{Atlas, Morph, Morphs, Object, ObjectBank, Theme, WORLD_UNITS_PER_CELL, catalog};
 
 /// Turns of the original a second, and its loop frames a second (`[ours]`: one a drawn frame in the original, its
 /// draw rate not measured): one clock for both.
@@ -106,7 +106,14 @@ pub struct Wings {
 impl Wings {
     /// Gliding, set at once.
     pub fn new(clock: f32) -> Self {
-        Wings { drawn: Pose::Gliding, counter: GLIDING_END, turns: clock.floor() as i64, cycle_start: clock.floor(), current: catalog::WINGED_DEATH_GLIDING + 1, one_shot: None }
+        Wings {
+            drawn: Pose::Gliding,
+            counter: GLIDING_END,
+            turns: clock.floor() as i64,
+            cycle_start: clock.floor(),
+            current: catalog::WINGED_DEATH_GLIDING + 1,
+            one_shot: None,
+        }
     }
 
     /// One turn at `clock` asking for `request`.
@@ -118,9 +125,17 @@ impl Wings {
             }
             return;
         }
-        self.counter = if end > self.counter { self.counter + 1 } else { self.counter - 1 };
+        self.counter = if end > self.counter {
+            self.counter + 1
+        } else {
+            self.counter - 1
+        };
         let to = catalog::WINGED_DEATH_TRANSITION[self.counter as usize / 2];
-        self.one_shot = Some(OneShot { from: self.current, to, start: clock });
+        self.one_shot = Some(OneShot {
+            from: self.current,
+            to,
+            start: clock,
+        });
     }
 
     /// Every turn from the last one stepped up to `clock`, asking for `request` (at most a second's worth).
@@ -137,7 +152,12 @@ impl Wings {
     pub fn shown(&mut self, morph: &Morph, clock: f32) -> Option<MorphFrame> {
         if let Some(o) = self.one_shot {
             let t = ((clock - o.start).max(0.0) as u32).min(ONE_SHOT_STEPS);
-            return Some(MorphFrame { from: o.from, to: o.to, num: t, den: ONE_SHOT_STEPS });
+            return Some(MorphFrame {
+                from: o.from,
+                to: o.to,
+                num: t,
+                den: ONE_SHOT_STEPS,
+            });
         }
         let frame = morph.frame((clock - self.cycle_start).max(0.0) as u32)?;
         self.current = frame.from;
@@ -146,7 +166,8 @@ impl Wings {
 
     /// The loop frame (0..`len`) at `clock`, None during a one-shot.
     pub fn loop_frame(&self, clock: f32, len: u32) -> Option<u32> {
-        (self.one_shot.is_none() && len > 0).then(|| (clock - self.cycle_start).max(0.0) as u32 % len)
+        (self.one_shot.is_none() && len > 0)
+            .then(|| (clock - self.cycle_start).max(0.0) as u32 % len)
     }
 
     /// How far into gliding (1) from beating (0) it is: the counter's share.
@@ -157,17 +178,27 @@ impl Wings {
 
 /// `frame` of the bank's objects as a whole object: the base's faces, the points morphed.
 pub fn posed(bank: &ObjectBank, base: usize, frame: MorphFrame) -> Option<Object> {
-    let (base, from, to) = (bank.get(base)?, bank.objects.get(frame.from)?, bank.objects.get(frame.to)?);
+    let (base, from, to) = (
+        bank.get(base)?,
+        bank.objects.get(frame.from)?,
+        bank.objects.get(frame.to)?,
+    );
     if from.points.len() != base.points.len() || to.points.len() != base.points.len() {
         return None;
     }
-    Some(Object { points: morph_points(&from.points, &to.points, frame.num, frame.den), faces: base.faces.clone(), scale: base.scale })
+    Some(Object {
+        points: morph_points(&from.points, &to.points, frame.num, frame.den),
+        faces: base.faces.clone(),
+        scale: base.scale,
+    })
 }
 
 /// The stand-in's wing angles (flap up, sweep back), radians: flapping with the loop while beating, swept back by
 /// how far it is into gliding.
 pub fn stand_in_wings(loop_frame: Option<u32>, swept: f32) -> (f32, f32) {
-    let flap = loop_frame.map_or(0.0, |f| (f as f32 / CLOCK_RATE * std::f32::consts::TAU).sin() * FLAP * (1.0 - swept));
+    let flap = loop_frame.map_or(0.0, |f| {
+        (f as f32 / CLOCK_RATE * std::f32::consts::TAU).sin() * FLAP * (1.0 - swept)
+    });
     (flap, SWEEP * swept)
 }
 
@@ -180,7 +211,10 @@ pub struct Snap {
 
 impl Snap {
     fn of(u: &Unit) -> Snap {
-        Snap { at: (u.x, u.z), flight: u.angel.map_or(Flight::default(), |a| a.flight) }
+        Snap {
+            at: (u.x, u.z),
+            flight: u.angel.map_or(Flight::default(), |a| a.flight),
+        }
     }
 }
 
@@ -194,7 +228,11 @@ pub struct Track {
 
 impl Track {
     fn new(s: Snap, at: Tick) -> Self {
-        Track { prev: s, cur: s, at }
+        Track {
+            prev: s,
+            cur: s,
+            at,
+        }
     }
 
     /// Takes the map's state at tick `now`, shifting the last one back once a tick.
@@ -217,27 +255,45 @@ impl Track {
 pub fn glide_snap(a: Snap, b: Snap, t: f32) -> (Vec2, Flight, f32) {
     let at = crate::units::glide(a.at, b.at, t);
     let lerp = |x: i32, y: i32| (x as f32 + (y - x) as f32 * t).round() as i32;
-    let heading = a.flight.heading.signed() as f32 + Angle::new(b.flight.heading.steps().wrapping_sub(a.flight.heading.steps()) % TURN).signed() as f32 * t;
-    let flight = Flight { height: lerp(a.flight.height, b.flight.height), pitch: lerp(a.flight.pitch, b.flight.pitch), bank: lerp(a.flight.bank, b.flight.bank), ..b.flight };
+    let heading = a.flight.heading.signed() as f32
+        + Angle::new(
+            b.flight
+                .heading
+                .steps()
+                .wrapping_sub(a.flight.heading.steps())
+                % TURN,
+        )
+        .signed() as f32
+            * t;
+    let flight = Flight {
+        height: lerp(a.flight.height, b.flight.height),
+        pitch: lerp(a.flight.pitch, b.flight.pitch),
+        bank: lerp(a.flight.bank, b.flight.bank),
+        ..b.flight
+    };
     (at, flight, heading)
 }
 
 /// Whether two places are more than a cell apart along an axis.
 fn far(a: (u16, u16), b: (u16, u16)) -> bool {
-    torus_delta(a.0, b.0).unsigned_abs() > WORLD_UNITS_PER_CELL || torus_delta(a.1, b.1).unsigned_abs() > WORLD_UNITS_PER_CELL
+    torus_delta(a.0, b.0).unsigned_abs() > WORLD_UNITS_PER_CELL
+        || torus_delta(a.1, b.1).unsigned_abs() > WORLD_UNITS_PER_CELL
 }
 
 /// How high its body is drawn over the ground at `at` (cells), render units.
 fn lift(map: &GameMap, at: Vec2, height: i32, height_scale: f32) -> f32 {
     let w = |c: f32| (c * WORLD_UNITS_PER_CELL as f32).rem_euclid(65536.0) as u32;
-    let ground = map.terrain.height_at(w(at.x), w(at.y), WORLD_UNITS_PER_CELL);
+    let ground = map
+        .terrain
+        .height_at(w(at.x), w(at.y), WORLD_UNITS_PER_CELL);
     (height - ground).max(0) as f32 * height_scale
 }
 
 /// Its body's own turn: yaw from its `heading` (steps, fractional), nose up by `pitch`, leaning by `bank` towards a
 /// growing heading. Its nose is the mesh's −z.
 pub fn body_rotation(heading: f32, pitch: i32, bank: i32) -> Quat {
-    let yaw: Quat = GameYaw(std::f32::consts::FRAC_PI_2 - heading * std::f32::consts::TAU / TURN as f32).into();
+    let yaw: Quat =
+        GameYaw(std::f32::consts::FRAC_PI_2 - heading * std::f32::consts::TAU / TURN as f32).into();
     yaw * Quat::from_rotation_x(radians(pitch)) * Quat::from_rotation_z(radians(bank))
 }
 
@@ -259,7 +315,16 @@ impl AngelLook {
             self.materials.clear();
         }
         if self.morphs.is_none() {
-            self.morphs = Some(levels.original.then(|| Morphs::load(&levels.objects_dir, 0).map_err(|e| warn!("angel of death morphs: {e}")).ok()).flatten());
+            self.morphs = Some(
+                levels
+                    .original
+                    .then(|| {
+                        Morphs::load(&levels.objects_dir, 0)
+                            .map_err(|e| warn!("angel of death morphs: {e}"))
+                            .ok()
+                    })
+                    .flatten(),
+            );
         }
     }
 
@@ -268,13 +333,27 @@ impl AngelLook {
     }
 
     /// The material of `owner`: the theme's atlas (tribe colour baked into the mesh's own UVs) or a flat tint.
-    fn material(&mut self, owner: Owner, mats: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
+    fn material(
+        &mut self,
+        owner: Owner,
+        mats: &mut Assets<StandardMaterial>,
+    ) -> Handle<StandardMaterial> {
         if let Some((_, m)) = self.materials.iter().find(|(o, _)| *o == owner) {
             return m.clone();
         }
         let m = mats.add(match &self.atlas {
-            Some(tex) => StandardMaterial { base_color_texture: Some(tex.clone()), perceptual_roughness: 0.95, cull_mode: Some(Face::Back), ..default() },
-            None => StandardMaterial { base_color: crate::sites::tribe_color(owner), perceptual_roughness: 0.8, cull_mode: None, ..default() },
+            Some(tex) => StandardMaterial {
+                base_color_texture: Some(tex.clone()),
+                perceptual_roughness: 0.95,
+                cull_mode: Some(Face::Back),
+                ..default()
+            },
+            None => StandardMaterial {
+                base_color: crate::sites::tribe_color(owner),
+                perceptual_roughness: 0.8,
+                cull_mode: None,
+                ..default()
+            },
         });
         self.materials.push((owner, m.clone()));
         m
@@ -286,8 +365,15 @@ fn angel_atlas(levels: &LevelList, theme: u8, images: &mut Assets<Image>) -> Opt
     if !levels.original {
         return None;
     }
-    let load = || -> Result<_, pop3_format::LevelError> { Ok((Atlas::load(&levels.data_dir, theme)?, Theme::load(&levels.data_dir, theme)?)) };
-    let (atlas, palette) = load().map_err(|e| warn!("angel of death atlas for theme {theme}: {e}")).ok()?;
+    let load = || -> Result<_, pop3_format::LevelError> {
+        Ok((
+            Atlas::load(&levels.data_dir, theme)?,
+            Theme::load(&levels.data_dir, theme)?,
+        ))
+    };
+    let (atlas, palette) = load()
+        .map_err(|e| warn!("angel of death atlas for theme {theme}: {e}"))
+        .ok()?;
     Some(images.add(atlas_image(&atlas, &palette.palette)))
 }
 
@@ -311,7 +397,12 @@ pub struct Mouth {
 /// wing tip swept forward.
 pub fn head_tip(positions: &[[f32; 3]]) -> Vec3 {
     let span = positions.iter().map(|p| p[0].abs()).fold(0.0, f32::max);
-    positions.iter().filter(|p| p[0].abs() <= span * 0.15).map(|&p| Vec3::from(p)).min_by(|a, b| a.z.total_cmp(&b.z)).unwrap_or(Vec3::ZERO)
+    positions
+        .iter()
+        .filter(|p| p[0].abs() <= span * 0.15)
+        .map(|&p| Vec3::from(p))
+        .min_by(|a, b| a.z.total_cmp(&b.z))
+        .unwrap_or(Vec3::ZERO)
 }
 
 /// What its body is drawn with: the original's morphed mesh, or the stand-in's two wing pivots.
@@ -339,36 +430,80 @@ impl AngelOfDeathView {
 fn first_mesh(objects: &OriginalObjects, look: &AngelLook, tribe: TribeId) -> Option<Mesh> {
     let bank = objects.0.as_ref()?;
     let frame = look.morph(Pose::Gliding)?.frame(0)?;
-    Some(to_mesh(object_mesh(&solid_part(&posed(bank, Pose::Gliding.base(), frame)?), tribe)))
+    Some(to_mesh(object_mesh(
+        &solid_part(&posed(bank, Pose::Gliding.base(), frame)?),
+        tribe,
+    )))
 }
 
 impl WorldView for AngelOfDeathView {
     type Model = Unit;
     type Params = (
-        (Res<'static, CurrentMap>, Res<'static, CurveParamsRes>, Res<'static, LevelList>, Res<'static, OriginalObjects>),
+        (
+            Res<'static, CurrentMap>,
+            Res<'static, CurveParamsRes>,
+            Res<'static, LevelList>,
+            Res<'static, OriginalObjects>,
+        ),
         ResMut<'static, AngelLook>,
         Assets3d<'static>,
-        Query<'static, 'static, (&'static mut Grounded, &'static mut Track, &'static mut Wings, &'static mut Mouth)>,
+        Query<
+            'static,
+            'static,
+            (
+                &'static mut Grounded,
+                &'static mut Track,
+                &'static mut Wings,
+                &'static mut Mouth,
+            ),
+        >,
         Query<'static, 'static, &'static mut Transform, Without<Grounded>>,
     );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &Unit> {
-        map.units.iter().filter(|u| u.kind == UnitKind::AngelOfDeath)
+        map.units
+            .iter()
+            .filter(|u| u.kind == UnitKind::AngelOfDeath)
     }
 
     fn id(u: &Unit) -> u32 {
         u.id.raw()
     }
 
-    fn spawn(u: &Unit, view: &mut EntityCommands, ((map, params, levels, objects), look, assets, ..): &mut SystemParamItem<Self::Params>) -> Option<Self> {
-        look.prepare(map.0.theme.unwrap_or(DEFAULT_THEME), levels, &mut assets.images);
+    fn spawn(
+        u: &Unit,
+        view: &mut EntityCommands,
+        ((map, params, levels, objects), look, assets, ..): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
+        look.prepare(
+            map.0.theme.unwrap_or(DEFAULT_THEME),
+            levels,
+            &mut assets.images,
+        );
         let tribe = u.owner.tribe().unwrap_or(TribeId::Blue);
         let material = look.material(u.owner, &mut assets.materials);
         let snap = Snap::of(u);
         let me = view.id();
         let at = Vec2::new(u.x as f32, u.z as f32) / WORLD_UNITS_PER_CELL as f32;
-        let pose = Transform::from_xyz(0.0, lift(&map.0, at, snap.flight.height, params.0.height_scale), 0.0).with_rotation(body_rotation(snap.flight.heading.signed() as f32, 0, 0));
-        view.insert((Grounded { at, half: 0.0 }, Track::new(snap, map.0.now), Wings::new(0.0), Mouth { of: u.id, at: pose.transform_point(Vec3::new(0.0, 0.0, -LENGTH / 2.0)) }, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery), crate::hover::Hoverable::default(), Transform::default(), Visibility::Hidden));
+        let pose = Transform::from_xyz(
+            0.0,
+            lift(&map.0, at, snap.flight.height, params.0.height_scale),
+            0.0,
+        )
+        .with_rotation(body_rotation(snap.flight.heading.signed() as f32, 0, 0));
+        view.insert((
+            Grounded { at, half: 0.0 },
+            Track::new(snap, map.0.now),
+            Wings::new(0.0),
+            Mouth {
+                of: u.id,
+                at: pose.transform_point(Vec3::new(0.0, 0.0, -LENGTH / 2.0)),
+            },
+            crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery),
+            crate::hover::Hoverable::default(),
+            Transform::default(),
+            Visibility::Hidden,
+        ));
         let original = first_mesh(objects, look, tribe).map(|m| assets.meshes.add(m));
         let (mut hull, mut wings) = (Entity::PLACEHOLDER, [Entity::PLACEHOLDER; 2]);
         view.with_children(|c| {
@@ -380,14 +515,26 @@ impl WorldView for AngelOfDeathView {
                     });
                 }
                 None => {
-                    let (body, wing) = (assets.meshes.add(Cuboid::new(WING * 0.4, DEPTH, LENGTH)), assets.meshes.add(Cuboid::new(WING, DEPTH * 0.5, LENGTH * 0.6)));
+                    let (body, wing) = (
+                        assets.meshes.add(Cuboid::new(WING * 0.4, DEPTH, LENGTH)),
+                        assets
+                            .meshes
+                            .add(Cuboid::new(WING, DEPTH * 0.5, LENGTH * 0.6)),
+                    );
                     h.with_children(|h| {
                         h.spawn((Mesh3d(body), MeshMaterial3d(material.clone())));
                         for (k, side) in [-1.0f32, 1.0].into_iter().enumerate() {
                             wings[k] = h
-                                .spawn((Transform::from_xyz(side * WING * 0.2, 0.0, 0.0), Visibility::Inherited))
+                                .spawn((
+                                    Transform::from_xyz(side * WING * 0.2, 0.0, 0.0),
+                                    Visibility::Inherited,
+                                ))
                                 .with_children(|p| {
-                                    p.spawn((Mesh3d(wing.clone()), MeshMaterial3d(material.clone()), Transform::from_xyz(side * WING * 0.5, 0.0, 0.0)));
+                                    p.spawn((
+                                        Mesh3d(wing.clone()),
+                                        MeshMaterial3d(material.clone()),
+                                        Transform::from_xyz(side * WING * 0.5, 0.0, 0.0),
+                                    ));
                                 })
                                 .id();
                         }
@@ -400,11 +547,25 @@ impl WorldView for AngelOfDeathView {
             Some(mesh) => Body::Original { mesh, tribe },
             None => Body::StandIn { wings },
         };
-        Some(AngelOfDeathView { me, hull, body, born: map.0.now })
+        Some(AngelOfDeathView {
+            me,
+            hull,
+            body,
+            born: map.0.now,
+        })
     }
 
-    fn update(&self, u: &Unit, now: SimNow, ((map, params, _, objects), look, assets, tracked, transforms): &mut SystemParamItem<Self::Params>) {
-        let Ok((mut g, mut track, mut wings, mut mouth)) = tracked.get_mut(self.me) else { return };
+    fn update(
+        &self,
+        u: &Unit,
+        now: SimNow,
+        ((map, params, _, objects), look, assets, tracked, transforms): &mut SystemParamItem<
+            Self::Params,
+        >,
+    ) {
+        let Ok((mut g, mut track, mut wings, mut mouth)) = tracked.get_mut(self.me) else {
+            return;
+        };
         let snap = Snap::of(u);
         if far(track.cur.at, snap.at) {
             *track = Track::new(snap, map.0.now);
@@ -417,7 +578,12 @@ impl WorldView for AngelOfDeathView {
         let mut tip = Vec3::new(0.0, 0.0, -LENGTH / 2.0);
         if let Body::Original { mesh, tribe } = &self.body {
             let frame = look.morph(wings.drawn).and_then(|m| wings.shown(m, clock));
-            if let Some(obj) = objects.0.as_ref().zip(frame).and_then(|(bank, frame)| posed(bank, wings.drawn.base(), frame)) {
+            if let Some(obj) = objects
+                .0
+                .as_ref()
+                .zip(frame)
+                .and_then(|(bank, frame)| posed(bank, wings.drawn.base(), frame))
+            {
                 let data = object_mesh(&solid_part(&obj), *tribe);
                 tip = head_tip(&data.positions);
                 assets.meshes.insert(mesh, to_mesh(data)).ok();
@@ -431,10 +597,12 @@ impl WorldView for AngelOfDeathView {
         match &self.body {
             Body::Original { .. } => {}
             Body::StandIn { wings: pivots } => {
-                let (flap, sweep) = stand_in_wings(wings.loop_frame(clock, CLOCK_RATE as u32), wings.swept());
+                let (flap, sweep) =
+                    stand_in_wings(wings.loop_frame(clock, CLOCK_RATE as u32), wings.swept());
                 for (k, side) in [-1.0f32, 1.0].into_iter().enumerate() {
                     if let Ok(mut t) = transforms.get_mut(pivots[k]) {
-                        t.rotation = Quat::from_rotation_y(side * sweep) * Quat::from_rotation_z(side * flap);
+                        t.rotation = Quat::from_rotation_y(side * sweep)
+                            * Quat::from_rotation_z(side * flap);
                     }
                 }
             }
@@ -446,7 +614,10 @@ pub struct AngelOfDeathPlugin;
 
 impl Plugin for AngelOfDeathPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<AngelLook>().add_systems(Update, sync_views::<AngelOfDeathView>.after(crate::units::run_ticks));
+        app.init_resource::<AngelLook>().add_systems(
+            Update,
+            sync_views::<AngelOfDeathView>.after(crate::units::run_ticks),
+        );
     }
 }
 
@@ -456,7 +627,13 @@ mod tests {
 
     #[test]
     fn the_head_tip_is_the_frontmost_point_on_its_centre_line_not_a_forward_wing_tip() {
-        let points = [[0.0, 0.0, 0.3], [0.05, 0.1, -0.4], [-1.0, 0.0, -0.6], [1.0, 0.2, 0.1], [0.0, -0.1, -0.2]];
+        let points = [
+            [0.0, 0.0, 0.3],
+            [0.05, 0.1, -0.4],
+            [-1.0, 0.0, -0.6],
+            [1.0, 0.2, 0.1],
+            [0.0, -0.1, -0.2],
+        ];
         assert_eq!(head_tip(&points), Vec3::new(0.05, 0.1, -0.4));
         assert_eq!(head_tip(&[]), Vec3::ZERO);
     }
@@ -464,20 +641,47 @@ mod tests {
     use game_core::unit::UnitId;
 
     fn obj(points: Vec<[i16; 3]>) -> Object {
-        Object { points, faces: Vec::new(), scale: 0 }
+        Object {
+            points,
+            faces: Vec::new(),
+            scale: 0,
+        }
     }
 
     fn angel_morph() -> Morph {
-        Morph { base: 100, keys: (101..=106).collect(), steps: vec![1; 6] }
+        Morph {
+            base: 100,
+            keys: (101..=106).collect(),
+            steps: vec![1; 6],
+        }
     }
 
     #[test]
     fn it_beats_its_wings_from_the_moment_it_commits_until_it_lets_go() {
         let target = UnitId::from_raw(1);
         assert_eq!(Pose::of(&Action::Hunting), Pose::Gliding);
-        assert_eq!(Pose::of(&Action::Closing { target, wait: Countdown::new(Ticks::new(2)) }), Pose::Gliding, "the standoff still glides");
-        assert_eq!(Pose::of(&Action::Closing { target, wait: Countdown::new(Ticks::ZERO) }), Pose::Beating);
-        assert_eq!(Pose::of(&Action::Carrying { victim: target, left: Countdown::new(Ticks::new(28)) }), Pose::Beating);
+        assert_eq!(
+            Pose::of(&Action::Closing {
+                target,
+                wait: Countdown::new(Ticks::new(2))
+            }),
+            Pose::Gliding,
+            "the standoff still glides"
+        );
+        assert_eq!(
+            Pose::of(&Action::Closing {
+                target,
+                wait: Countdown::new(Ticks::ZERO)
+            }),
+            Pose::Beating
+        );
+        assert_eq!(
+            Pose::of(&Action::Carrying {
+                victim: target,
+                left: Countdown::new(Ticks::new(28))
+            }),
+            Pose::Beating
+        );
     }
 
     #[test]
@@ -488,9 +692,21 @@ mod tests {
             w.step(Pose::Beating, turn as f32);
             seen.push(w.one_shot.map(|o| o.to));
         }
-        assert_eq!(seen, vec![Some(114), Some(115), Some(115), Some(116), Some(116), None]);
+        assert_eq!(
+            seen,
+            vec![Some(114), Some(115), Some(115), Some(116), Some(116), None]
+        );
         assert_eq!(w.drawn, Pose::Beating, "switched on the 6th turn");
-        assert_eq!(w.shown(&angel_morph(), 6.0), Some(MorphFrame { from: 101, to: 102, num: 0, den: 2 }), "its loop from frame 0");
+        assert_eq!(
+            w.shown(&angel_morph(), 6.0),
+            Some(MorphFrame {
+                from: 101,
+                to: 102,
+                num: 0,
+                den: 2
+            }),
+            "its loop from frame 0"
+        );
     }
 
     #[test]
@@ -503,21 +719,40 @@ mod tests {
                 w.one_shot.map(|o| o.to)
             })
             .collect();
-        assert_eq!(back, vec![Some(116), Some(115), Some(115), Some(114), Some(114), None]);
+        assert_eq!(
+            back,
+            vec![Some(116), Some(115), Some(115), Some(114), Some(114), None]
+        );
         assert_eq!(w.drawn, Pose::Gliding);
         let mut w = Wings::new(0.0);
         (1..=3).for_each(|t| w.step(Pose::Beating, t as f32));
         w.step(Pose::Gliding, 4.0);
-        assert_eq!((w.counter, w.drawn), (2, Pose::Gliding), "walked back a step, never having switched");
+        assert_eq!(
+            (w.counter, w.drawn),
+            (2, Pose::Gliding),
+            "walked back a step, never having switched"
+        );
     }
 
     #[test]
     fn a_one_shot_lands_in_two_frames_from_the_frozen_loop_frame_and_holds() {
         let mut w = Wings::new(0.0);
         let m = angel_morph();
-        assert_eq!(w.shown(&m, 3.0).unwrap().from, 102, "loop frame 3: from key 102");
+        assert_eq!(
+            w.shown(&m, 3.0).unwrap().from,
+            102,
+            "loop frame 3: from key 102"
+        );
         w.step(Pose::Beating, 3.0);
-        assert_eq!(w.shown(&m, 3.0), Some(MorphFrame { from: 102, to: 114, num: 0, den: 2 }));
+        assert_eq!(
+            w.shown(&m, 3.0),
+            Some(MorphFrame {
+                from: 102,
+                to: 114,
+                num: 0,
+                den: 2
+            })
+        );
         assert_eq!(w.shown(&m, 4.5).unwrap().num, 1);
         assert_eq!(w.shown(&m, 9.0).unwrap().num, 2, "held");
     }
@@ -543,12 +778,35 @@ mod tests {
 
     #[test]
     fn a_posed_frame_has_the_base_faces_and_points_between_two_keys() {
-        let mut bank = ObjectBank { objects: vec![Object::default(); 117] };
-        let face = pop3_format::Face { tile: Some(1), colour: 0, points: vec![0, 1, 2], uv: vec![(0, 0); 3], flags: 0, stages: 0 };
-        bank.objects[100] = Object { points: vec![[0; 3]; 3], faces: vec![face.clone()], scale: 0 };
+        let mut bank = ObjectBank {
+            objects: vec![Object::default(); 117],
+        };
+        let face = pop3_format::Face {
+            tile: Some(1),
+            colour: 0,
+            points: vec![0, 1, 2],
+            uv: vec![(0, 0); 3],
+            flags: 0,
+            stages: 0,
+        };
+        bank.objects[100] = Object {
+            points: vec![[0; 3]; 3],
+            faces: vec![face.clone()],
+            scale: 0,
+        };
         bank.objects[101] = obj(vec![[0, 0, 0], [10, 0, 0], [0, 10, 0]]);
         bank.objects[102] = obj(vec![[0, 0, 0], [20, 0, 0], [0, 30, 0]]);
-        let p = posed(&bank, 100, MorphFrame { from: 101, to: 102, num: 1, den: 2 }).unwrap();
+        let p = posed(
+            &bank,
+            100,
+            MorphFrame {
+                from: 101,
+                to: 102,
+                num: 1,
+                den: 2,
+            },
+        )
+        .unwrap();
         assert_eq!(p.points, vec![[0, 0, 0], [15, 0, 0], [0, 20, 0]]);
         assert_eq!(p.faces, vec![face]);
     }
@@ -556,29 +814,49 @@ mod tests {
     #[test]
     fn the_stand_in_flaps_while_beating_and_sweeps_back_gliding() {
         assert_eq!(stand_in_wings(Some(0), 0.0), (0.0, 0.0));
-        assert!((stand_in_wings(Some(3), 0.0).0 - FLAP).abs() < 1e-5, "a quarter loop: wings up");
+        assert!(
+            (stand_in_wings(Some(3), 0.0).0 - FLAP).abs() < 1e-5,
+            "a quarter loop: wings up"
+        );
         assert_eq!(stand_in_wings(None, 1.0), (0.0, SWEEP));
     }
 
     fn snap(at: (u16, u16), heading: u32, height: i32) -> Snap {
-        Snap { at, flight: Flight { heading: Angle::new(heading), height, ..Flight::default() } }
+        Snap {
+            at,
+            flight: Flight {
+                heading: Angle::new(heading),
+                height,
+                ..Flight::default()
+            },
+        }
     }
 
     #[test]
     fn it_glides_between_ticks_the_short_way_round() {
-        let (at, f, heading) = glide_snap(snap((512, 512), 2000, 100), snap((1024, 512), 40, 300), 0.5);
+        let (at, f, heading) =
+            glide_snap(snap((512, 512), 2000, 100), snap((1024, 512), 40, 300), 0.5);
         assert_eq!(at, Vec2::new(1.5, 1.0));
         assert_eq!(f.height, 200);
-        assert!((heading - -4.0).abs() < 1e-3, "across 0, not round the long way: {heading}");
+        assert!(
+            (heading - -4.0).abs() < 1e-3,
+            "across 0, not round the long way: {heading}"
+        );
     }
 
     #[test]
     fn a_track_glides_over_the_tick_before_its_newer_snap() {
         let mut t = Track::new(snap((0, 0), 0, 0), Tick::from_wire(10));
         t.see(snap((100, 0), 0, 0), Tick::from_wire(11));
-        let (at, ..) = t.glide(SimNow { tick: Tick::from_wire(10), frac: 0.5 });
+        let (at, ..) = t.glide(SimNow {
+            tick: Tick::from_wire(10),
+            frac: 0.5,
+        });
         assert_eq!(at.x, 50.0 / WORLD_UNITS_PER_CELL as f32);
-        let (at, ..) = t.glide(SimNow { tick: Tick::from_wire(11), frac: 0.0 });
+        let (at, ..) = t.glide(SimNow {
+            tick: Tick::from_wire(11),
+            frac: 0.0,
+        });
         assert_eq!(at.x, 100.0 / WORLD_UNITS_PER_CELL as f32);
     }
 
@@ -599,10 +877,17 @@ mod tests {
     fn the_body_turns_with_its_heading_and_tilts_nose_up_and_into_the_turn() {
         let nose = |h: f32, pitch: i32| game(body_rotation(h, pitch, 0) * Vec3::NEG_Z);
         assert!((nose(0.0, 0) - Vec3::X).length() < 1e-5, "heading 0 is +x");
-        assert!((nose(512.0, 0) - Vec3::Z).length() < 1e-5, "a quarter turn is +z");
+        assert!(
+            (nose(512.0, 0) - Vec3::Z).length() < 1e-5,
+            "a quarter turn is +z"
+        );
         assert!(nose(0.0, 256).y > 0.5, "pitch: nose up");
         let toward_turn = |bank: i32| game(body_rotation(0.0, 0, bank) * body_side());
-        assert!(toward_turn(256).y < -0.5, "the wing on the side it turns to dips: {}", toward_turn(256));
+        assert!(
+            toward_turn(256).y < -0.5,
+            "the wing on the side it turns to dips: {}",
+            toward_turn(256)
+        );
     }
 
     /// The local direction that points to game +z (where a growing heading turns) at heading 0.

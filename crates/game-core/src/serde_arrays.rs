@@ -3,15 +3,21 @@
 pub mod option {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    pub fn serialize<S: Serializer, T: Serialize, const N: usize>(v: &Option<[T; N]>, s: S) -> Result<S::Ok, S::Error> {
+    pub fn serialize<S: Serializer, T: Serialize, const N: usize>(
+        v: &Option<[T; N]>,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
         v.as_ref().map(|a| a.as_slice()).serialize(s)
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>, T: Deserialize<'de>, const N: usize>(d: D) -> Result<Option<[T; N]>, D::Error> {
+    pub fn deserialize<'de, D: Deserializer<'de>, T: Deserialize<'de>, const N: usize>(
+        d: D,
+    ) -> Result<Option<[T; N]>, D::Error> {
         let v: Option<Vec<T>> = Option::deserialize(d)?;
         v.map(|v| {
             let len = v.len();
-            v.try_into().map_err(|_| serde::de::Error::invalid_length(len, &"an array of the saved length"))
+            v.try_into()
+                .map_err(|_| serde::de::Error::invalid_length(len, &"an array of the saved length"))
         })
         .transpose()
     }

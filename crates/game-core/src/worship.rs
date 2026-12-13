@@ -7,16 +7,16 @@
 //! count and drains linearly (`gauge::step`); full, its gifts go to the tribe, as many times as the
 //! totem allows. A vault is keyed by its stored corner, a totem by its centre: never the same point.
 
-use crate::building::{BuildingKind, Reward};
 use crate::build_book::BuildAvailability;
+use crate::building::{BuildingKind, Reward};
 use crate::command::Command;
-use crate::map::GameMap;
 use crate::mana::Mana;
+use crate::map::GameMap;
 use crate::spell_book::{Availability, SpellBook, SpellKind};
-use crate::totem::{TotemId, TRIBES};
-use crate::unit::{torus_delta, Action, Inside, Order, UnitId, UnitKind, WorshipAt};
 use crate::terrain::DirtyRect;
+use crate::totem::{TRIBES, TotemId};
 use crate::tribes::{Owner, TribeId};
+use crate::unit::{Action, Inside, Order, UnitId, UnitKind, WorshipAt, torus_delta};
 
 /// Within this many world units of the vault's middle she has reached it.
 const MIDDLE: i32 = 64;
@@ -27,42 +27,92 @@ impl GameMap {
     /// The vault of knowledge whose footprint (grown by `enter::ENTER_MARGIN`) holds `at`, if it still
     /// teaches (not spent).
     pub fn vault_at(&self, at: (u16, u16)) -> Option<usize> {
-        self.buildings.iter().position(|b| b.vault.is_some_and(|v| !v.is_spent()) && b.covers(at, crate::enter::ENTER_MARGIN))
+        self.buildings.iter().position(|b| {
+            b.vault.is_some_and(|v| !v.is_spent()) && b.covers(at, crate::enter::ENTER_MARGIN)
+        })
     }
 
     /// The order sending the player's shaman among `units` to pray at the vault `vault` (index), if
     /// she is among them.
     pub fn worship_orders(&self, player: TribeId, units: &[UnitId], vault: usize) -> Vec<Command> {
-        let Some(b) = self.buildings.get(vault).filter(|b| b.kind == BuildingKind::Vault) else { return Vec::new() };
+        let Some(b) = self
+            .buildings
+            .get(vault)
+            .filter(|b| b.kind == BuildingKind::Vault)
+        else {
+            return Vec::new();
+        };
         let at = WorshipAt::Vault { corner: (b.x, b.z) };
-        self.units.iter().filter(|u| u.owner == player && u.kind == UnitKind::Shaman && units.contains(&u.id)).map(|u| Command::OrderUnit { player, unit: u.id, order: Order::Worship { at } }).collect()
+        self.units
+            .iter()
+            .filter(|u| u.owner == player && u.kind == UnitKind::Shaman && units.contains(&u.id))
+            .map(|u| Command::OrderUnit {
+                player,
+                unit: u.id,
+                order: Order::Worship { at },
+            })
+            .collect()
     }
 
     /// The totem within `TOTEM_MARGIN` of world point `at` (on the torus).
     pub fn totem_at(&self, at: (u16, u16)) -> Option<usize> {
-        self.totems.iter().position(|t| !t.is_gone() && torus_delta(t.x, at.0).abs() <= TOTEM_MARGIN && torus_delta(t.z, at.1).abs() <= TOTEM_MARGIN)
+        self.totems.iter().position(|t| {
+            !t.is_gone()
+                && torus_delta(t.x, at.0).abs() <= TOTEM_MARGIN
+                && torus_delta(t.z, at.1).abs() <= TOTEM_MARGIN
+        })
     }
 
     /// Orders sending the player's units among `units` that may pray at totem `totem` (index) there:
     /// the shaman only for a shaman-only totem, else the followers and the shaman; none at an
     /// exhausted totem.
     pub fn totem_orders(&self, player: TribeId, units: &[UnitId], totem: usize) -> Vec<Command> {
-        let Some(t) = self.totems.get(totem).filter(|t| !t.is_exhausted() && !t.dormant) else { return Vec::new() };
+        let Some(t) = self
+            .totems
+            .get(totem)
+            .filter(|t| !t.is_exhausted() && !t.dormant)
+        else {
+            return Vec::new();
+        };
         let at = WorshipAt::Totem { id: t.id };
         // A ghost shaman can't worship a shaman-only totem either (docs/plans/ghost.md): "has no real body".
-        let may = |u: &crate::unit::Unit| if t.shaman_only { u.kind == UnitKind::Shaman && !u.statuses.ghost } else { u.kind != UnitKind::Wildman };
-        self.units.iter().filter(|u| u.owner == player && u.is_alive() && units.contains(&u.id) && may(u)).map(|u| Command::OrderUnit { player, unit: u.id, order: Order::Worship { at } }).collect()
+        let may = |u: &crate::unit::Unit| {
+            if t.shaman_only {
+                u.kind == UnitKind::Shaman && !u.statuses.ghost
+            } else {
+                u.kind != UnitKind::Wildman
+            }
+        };
+        self.units
+            .iter()
+            .filter(|u| u.owner == player && u.is_alive() && units.contains(&u.id) && may(u))
+            .map(|u| Command::OrderUnit {
+                player,
+                unit: u.id,
+                order: Order::Worship { at },
+            })
+            .collect()
     }
 
     /// `PRAY_AT_HEAD n marker` (ai-scripts.md "People, buildings and orders"): `n` of `owner`'s people nearest the
     /// head on the marker's cell, among those allowed to pray there and not already praying at it, go pray. At a
     /// shaman-only head that is the shaman alone [guess: "followers" in the docs, but no one else could fill it].
     pub(crate) fn ai_pray_at_head(&mut self, owner: TribeId, n: usize, marker: i32) {
-        let Some(at) = self.marker_pos(marker).map(|(x, z)| (x + 256, z + 256)) else { return };
-        let Some(totem) = self.totem_at(at) else { return };
+        let Some(at) = self.marker_pos(marker).map(|(x, z)| (x + 256, z + 256)) else {
+            return;
+        };
+        let Some(totem) = self.totem_at(at) else {
+            return;
+        };
         let t = &self.totems[totem];
         let (centre, praying) = ((t.x, t.z), WorshipAt::Totem { id: t.id });
-        let mut people: Vec<&crate::unit::Unit> = self.units.iter().filter(|u| u.owner == owner && u.is_alive() && u.action != Action::Worshipping { at: praying }).collect();
+        let mut people: Vec<&crate::unit::Unit> = self
+            .units
+            .iter()
+            .filter(|u| {
+                u.owner == owner && u.is_alive() && u.action != Action::Worshipping { at: praying }
+            })
+            .collect();
         people.sort_by_key(|u| (crate::map::torus_dist2((u.x, u.z), centre), u.id));
         let ids: Vec<UnitId> = people.iter().map(|u| u.id).collect();
         for c in self.totem_orders(owner, &ids, totem).into_iter().take(n) {
@@ -76,8 +126,13 @@ impl GameMap {
         match at {
             WorshipAt::Totem { id } => self.go_pray_at_totem(i, id),
             WorshipAt::Vault { corner } => {
-                let Some(b) = self.building_at_corner(corner).map(|k| &self.buildings[k]) else { return };
-                if self.units[i].kind != UnitKind::Shaman || self.units[i].statuses.ghost || b.vault.is_none_or(|v| v.is_spent()) {
+                let Some(b) = self.building_at_corner(corner).map(|k| &self.buildings[k]) else {
+                    return;
+                };
+                if self.units[i].kind != UnitKind::Shaman
+                    || self.units[i].statuses.ghost
+                    || b.vault.is_none_or(|v| v.is_spent())
+                {
                     return;
                 }
                 let door = b.door();
@@ -87,20 +142,36 @@ impl GameMap {
     }
 
     fn go_pray_at_totem(&mut self, i: usize, totem: TotemId) {
-        let Some(t) = self.totems.iter().find(|t| t.id == totem) else { return };
+        let Some(t) = self.totems.iter().find(|t| t.id == totem) else {
+            return;
+        };
         let u = &self.units[i];
         if t.dormant {
             return;
         }
-        let allowed = if t.shaman_only { u.kind == UnitKind::Shaman && !u.statuses.ghost } else { u.kind != UnitKind::Wildman };
+        let allowed = if t.shaman_only {
+            u.kind == UnitKind::Shaman && !u.statuses.ghost
+        } else {
+            u.kind != UnitKind::Wildman
+        };
         if !allowed || !u.is_alive() || t.is_exhausted() {
             return;
         }
         let site = (t.x, t.z);
         let (id, me) = (u.id, (u.x, u.z));
         let taken = self.taken_spots(&[id]);
-        let spots = crate::slots::free_spots_near(&self.ground(), crate::slots::spot_of(site), &taken, t.prayers as usize + 8);
-        if let Some(stand) = spots.iter().map(|&s| crate::slots::spot_centre(s)).filter(|&p| p != site).min_by_key(|&p| crate::map::torus_dist2(me, p)) {
+        let spots = crate::slots::free_spots_near(
+            &self.ground(),
+            crate::slots::spot_of(site),
+            &taken,
+            t.prayers as usize + 8,
+        );
+        if let Some(stand) = spots
+            .iter()
+            .map(|&s| crate::slots::spot_centre(s))
+            .filter(|&p| p != site)
+            .min_by_key(|&p| crate::map::torus_dist2(me, p))
+        {
             self.units[i].go_worship(WorshipAt::Totem { id: totem }, stand);
         }
     }
@@ -113,8 +184,13 @@ impl GameMap {
         if let Some(t) = self.totems.iter().find(|t| cell((t.x, t.z)) == cell(at)) {
             return t.occurrences.saturating_sub(t.given) as i32;
         }
-        let vault = self.buildings.iter().find_map(|b| b.vault.filter(|_| b.covers(at, 0)));
-        vault.map_or(0, |v| matches!(v.phase, crate::vault::VaultPhase::Praying { .. }) as i32)
+        let vault = self
+            .buildings
+            .iter()
+            .find_map(|b| b.vault.filter(|_| b.covers(at, 0)));
+        vault.map_or(0, |v| {
+            matches!(v.phase, crate::vault::VaultPhase::Praying { .. }) as i32
+        })
     }
 
     /// Each tick, each totem: its queue keeps the units praying at it in the order they started; on
@@ -125,8 +201,15 @@ impl GameMap {
         let mut dirty = Vec::new();
         let update = crate::gauge::RHYTHM.fires(self.now, 0);
         for k in 0..self.totems.len() {
-            let at = WorshipAt::Totem { id: self.totems[k].id };
-            let praying: Vec<UnitId> = self.units.iter().filter(|u| u.is_alive() && u.action == Action::Worshipping { at }).map(|u| u.id).collect();
+            let at = WorshipAt::Totem {
+                id: self.totems[k].id,
+            };
+            let praying: Vec<UnitId> = self
+                .units
+                .iter()
+                .filter(|u| u.is_alive() && u.action == Action::Worshipping { at })
+                .map(|u| u.id)
+                .collect();
             let totem = &mut self.totems[k];
             if let Some(rise) = totem.rising.as_mut() {
                 if rise.tick() {
@@ -144,9 +227,18 @@ impl GameMap {
             }
             let mut full = Vec::new();
             for tribe in 0..TRIBES {
-                let count = totem.queue.iter().filter(|id| self.units.iter().any(|u| u.id == **id && u.owner == TribeId::ALL[tribe])).count() as u16;
+                let count = totem
+                    .queue
+                    .iter()
+                    .filter(|id| {
+                        self.units
+                            .iter()
+                            .any(|u| u.id == **id && u.owner == TribeId::ALL[tribe])
+                    })
+                    .count() as u16;
                 if update {
-                    totem.gauges[tribe] = crate::gauge::step(totem.gauges[tribe], count, totem.prayers, totem.full());
+                    totem.gauges[tribe] =
+                        crate::gauge::step(totem.gauges[tribe], count, totem.prayers, totem.full());
                 }
                 if count > 0 && totem.gauges[tribe] == totem.full() {
                     full.push(TribeId::ALL[tribe]);
@@ -182,14 +274,20 @@ impl GameMap {
         if self.units[i].locked() {
             return true;
         }
-        let Some(inside) = self.units[i].inside else { return false };
-        self.building(inside.building).is_some_and(|b| b.vault.is_some())
+        let Some(inside) = self.units[i].inside else {
+            return false;
+        };
+        self.building(inside.building)
+            .is_some_and(|b| b.vault.is_some())
     }
 
     /// `player`'s shaman is `locked`: inside a vault, tumbling or lifted. Never a Ghost Army copy
     /// (docs/plans/ghost.md).
     pub fn shaman_locked(&self, player: TribeId) -> bool {
-        self.units.iter().position(|u| u.owner == player && u.kind == UnitKind::Shaman && !u.statuses.ghost).is_some_and(|i| self.locked(i))
+        self.units
+            .iter()
+            .position(|u| u.owner == player && u.kind == UnitKind::Shaman && !u.statuses.ghost)
+            .is_some_and(|i| self.locked(i))
     }
 
     /// Each tick, each vault: on `gauge::RHYTHM`'s ticks its gauge rises while its shaman prays at the
@@ -198,24 +296,40 @@ impl GameMap {
     pub(crate) fn tend_vaults(&mut self) {
         let update = crate::gauge::RHYTHM.fires(self.now, 0);
         for k in 0..self.buildings.len() {
-            let Some(vault) = self.buildings[k].vault else { continue };
+            let Some(vault) = self.buildings[k].vault else {
+                continue;
+            };
             let b = &self.buildings[k];
             let (site, id, door) = ((b.x, b.z), b.id, b.door());
             let at = WorshipAt::Vault { corner: site };
             let middle = b.centre();
-            let praying = self.units.iter().position(|u| u.is_alive() && u.action == Action::Worshipping { at });
-            let inside = self.units.iter().position(|u| u.is_alive() && u.inside.is_some_and(|ins| ins.building == id));
+            let praying = self
+                .units
+                .iter()
+                .position(|u| u.is_alive() && u.action == Action::Worshipping { at });
+            let inside = self
+                .units
+                .iter()
+                .position(|u| u.is_alive() && u.inside.is_some_and(|ins| ins.building == id));
             let mut vault = vault;
             vault.tick((praying.is_some() || inside.is_some()) as u16, update);
             match (praying, inside) {
-                (Some(i), None) if vault.is_full() => self.units[i].enter(Inside { building: id, door }, middle),
-                (_, Some(i)) if self.units[i].action == Action::Idle && near(self.units[i].x, self.units[i].z, middle) => {
+                (Some(i), None) if vault.is_full() => {
+                    self.units[i].enter(Inside { building: id, door }, middle)
+                }
+                (_, Some(i))
+                    if self.units[i].action == Action::Idle
+                        && near(self.units[i].x, self.units[i].z, middle) =>
+                {
                     if let Some(reward) = vault.grant()
                         && let Some(owner) = self.units[i].owner.tribe()
                     {
                         let _ = self.discover(owner, reward, middle);
                     }
-                    self.units[i].start(Order::MoveTo { x: door.0, z: door.1 });
+                    self.units[i].start(Order::MoveTo {
+                        x: door.0,
+                        z: door.1,
+                    });
                 }
                 _ => {}
             }
@@ -260,20 +374,48 @@ impl GameMap {
             Reward::WakeTotem { at } => {
                 let cell = |p: (u16, u16)| (p.0 / 512, p.1 / 512);
                 let rises = self.now.to_wire() >= crate::totem::RISE_FROM_TICK;
-                for t in self.totems.iter_mut().filter(|t| t.dormant && cell((t.x, t.z)) == cell(at)) {
+                for t in self
+                    .totems
+                    .iter_mut()
+                    .filter(|t| t.dormant && cell((t.x, t.z)) == cell(at))
+                {
                     t.dormant = false;
                     t.rising = rises.then(|| crate::totem::Rise::of(t.kind));
                 }
             }
-            Reward::Person { kind, owner: of, at } => {
+            Reward::Person {
+                kind,
+                owner: of,
+                at,
+            } => {
                 self.spawn(of.unwrap_or(Owner::Tribe(owner)), kind, at);
             }
-            Reward::PlaceBuilding { kind, owner: of, at, facing } => {
-                self.add_building(crate::building::Building::new(kind, of.unwrap_or(Owner::Tribe(owner)), at.0, at.1, facing));
+            Reward::PlaceBuilding {
+                kind,
+                owner: of,
+                at,
+                facing,
+            } => {
+                self.add_building(crate::building::Building::new(
+                    kind,
+                    of.unwrap_or(Owner::Tribe(owner)),
+                    at.0,
+                    at.1,
+                    facing,
+                ));
                 self.update_walls();
             }
-            Reward::Vehicle { kind, owner: of, at } => {
-                self.add_vehicle(crate::vehicle::Vehicle::new(kind, of.unwrap_or(Owner::Tribe(owner)), at, crate::angle::Angle::ZERO));
+            Reward::Vehicle {
+                kind,
+                owner: of,
+                at,
+            } => {
+                self.add_vehicle(crate::vehicle::Vehicle::new(
+                    kind,
+                    of.unwrap_or(Owner::Tribe(owner)),
+                    at,
+                    crate::angle::Angle::ZERO,
+                ));
             }
             Reward::Unhandled { .. } => {}
         }
@@ -283,7 +425,12 @@ impl GameMap {
 
 /// One more cast of `kind` in `book`, unless it is known already.
 pub fn one_more_shot(book: &mut SpellBook, kind: SpellKind) {
-    let shots = match book.slots.iter().find(|s| s.kind == kind).map(|s| s.availability) {
+    let shots = match book
+        .slots
+        .iter()
+        .find(|s| s.kind == kind)
+        .map(|s| s.availability)
+    {
         Some(Availability::Known | Availability::Unlimited) => return,
         Some(Availability::Provided { shots }) => shots.saturating_add(1),
         _ => 1,
@@ -295,7 +442,9 @@ impl GameMap {
     /// A totem's teleport (worship.md "Gifts"): the tribe's shaman leaves any vehicle and is at `to` at once; no cast
     /// jump an order could cancel.
     pub(crate) fn teleport_shaman(&mut self, owner: TribeId, to: (u16, u16)) {
-        let Some(shaman) = self.shaman_of(owner).map(|u| u.id) else { return };
+        let Some(shaman) = self.shaman_of(owner).map(|u| u.id) else {
+            return;
+        };
         let vehicle = self.unit(shaman).and_then(|u| u.aboard);
         if let Some(v) = vehicle.and_then(|v| self.vehicles.get_mut(v)) {
             v.passengers.retain(|&p| p != shaman);
@@ -315,16 +464,32 @@ fn near(x: u16, z: u16, to: (u16, u16)) -> bool {
 mod tests {
     use super::*;
     use crate::tribes::Owner;
-    use crate::vault::{VaultPhase, CLOSE_TICKS, OPEN_TICKS};
+    use crate::vault::{CLOSE_TICKS, OPEN_TICKS, VaultPhase};
 
     #[test]
     fn a_reward_goes_to_its_tribe_only() {
         let mut map = GameMap::sandbox_worship();
         map.give(TribeId::Red, Reward::Spell(SpellKind::Volcano));
         map.give(TribeId::Red, Reward::Mana(500));
-        let volcano = |p: usize| map.tribe_state[p].spells.slot(SpellKind::Volcano).unwrap().availability;
-        assert_eq!((volcano(0), volcano(1)), (Availability::Provided { shots: 1 }, Availability::Known));
-        assert_eq!((map.tribe_state[0].mana.reservoir.held, map.tribe_state[1].mana.reservoir.held), (Mana::ZERO, Mana(500)), "through the reservoir");
+        let volcano = |p: usize| {
+            map.tribe_state[p]
+                .spells
+                .slot(SpellKind::Volcano)
+                .unwrap()
+                .availability
+        };
+        assert_eq!(
+            (volcano(0), volcano(1)),
+            (Availability::Provided { shots: 1 }, Availability::Known)
+        );
+        assert_eq!(
+            (
+                map.tribe_state[0].mana.reservoir.held,
+                map.tribe_state[1].mana.reservoir.held
+            ),
+            (Mana::ZERO, Mana(500)),
+            "through the reservoir"
+        );
     }
 
     #[test]
@@ -337,16 +502,37 @@ mod tests {
         markers[12] = cell(map.totems.iter().find(|t| t.shaman_only).unwrap());
         map.markers = Some(markers);
         map.ai_pray_at_head(TribeId::Blue, 2, 11);
-        let going = |m: &GameMap| m.units.iter().filter(|u| u.owner == TribeId::Blue && matches!(u.action, Action::Walking { .. } | Action::Worshipping { .. })).count();
+        let going = |m: &GameMap| {
+            m.units
+                .iter()
+                .filter(|u| {
+                    u.owner == TribeId::Blue
+                        && matches!(
+                            u.action,
+                            Action::Walking { .. } | Action::Worshipping { .. }
+                        )
+                })
+                .count()
+        };
         assert_eq!(going(&map), 2);
         map.ai_pray_at_head(TribeId::Blue, 1, 12);
-        assert!(matches!(map.shaman_of(TribeId::Blue).unwrap().action, Action::Walking { .. } | Action::Worshipping { .. }), "a shaman-only head: the shaman");
+        assert!(
+            matches!(
+                map.shaman_of(TribeId::Blue).unwrap().action,
+                Action::Walking { .. } | Action::Worshipping { .. }
+            ),
+            "a shaman-only head: the shaman"
+        );
         map.ai_pray_at_head(TribeId::Blue, 1, 99);
     }
 
     fn sandbox() -> (GameMap, usize, UnitId) {
         let map = GameMap::sandbox_worship();
-        let vault = map.buildings.iter().position(|b| b.kind == BuildingKind::Vault).unwrap();
+        let vault = map
+            .buildings
+            .iter()
+            .position(|b| b.kind == BuildingKind::Vault)
+            .unwrap();
         let shaman = map.shaman_of(TribeId::Blue).unwrap().id;
         (map, vault, shaman)
     }
@@ -371,19 +557,31 @@ mod tests {
             matches!(map.units[s].action, Action::Worshipping { .. })
         });
         assert!(praying.is_some(), "at the door, praying");
-        let slot = map.people_slots(crate::occupancy::Holder::Building(vault)).unwrap();
-        assert_eq!(slot.filled, vec![shaman], "her place in the tooltip while she prays");
+        let slot = map
+            .people_slots(crate::occupancy::Holder::Building(vault))
+            .unwrap();
+        assert_eq!(
+            slot.filled,
+            vec![shaman],
+            "her place in the tooltip while she prays"
+        );
         let granted = (0..1000).find(|_| {
             map.tick();
             !map.granted.is_empty()
         });
         assert!(granted.is_some(), "the gauge filled, she walked in");
-        assert_eq!(map.granted, vec![(TribeId::Blue, Reward::Building(BuildingKind::Temple))]);
+        assert_eq!(
+            map.granted,
+            vec![(TribeId::Blue, Reward::Building(BuildingKind::Temple))]
+        );
         let out = (0..(OPEN_TICKS + CLOSE_TICKS).get() as usize).find(|_| {
             map.tick();
             map.units[s].inside.is_none()
         });
-        assert!(out.is_some_and(|t| t < OPEN_TICKS.get() as usize), "out by the door before it starts closing: {out:?}");
+        assert!(
+            out.is_some_and(|t| t < OPEN_TICKS.get() as usize),
+            "out by the door before it starts closing: {out:?}"
+        );
         (0..(OPEN_TICKS + CLOSE_TICKS).get() as usize).for_each(|_| {
             map.tick();
         });
@@ -391,7 +589,10 @@ mod tests {
         assert_eq!(map.granted.len(), 1, "once");
         send(&mut map, shaman, vault);
         map.tick();
-        assert!(!matches!(map.units[s].action, Action::Walking { .. }), "spent: she does not go back");
+        assert!(
+            !matches!(map.units[s].action, Action::Walking { .. }),
+            "spent: she does not go back"
+        );
     }
 
     #[test]
@@ -404,11 +605,18 @@ mod tests {
             matches!(phase(&map, vault), VaultPhase::Praying { progress } if progress == 10)
         });
         let (x, z) = (map.units[s].x, map.units[s].z.wrapping_sub(1024));
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: shaman, order: Order::MoveTo { x, z } });
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: shaman,
+            order: Order::MoveTo { x, z },
+        });
         for _ in 0..4 {
             map.tick();
         }
-        assert!(matches!(phase(&map, vault), VaultPhase::Praying { progress } if progress < 10), "drains once she left");
+        assert!(
+            matches!(phase(&map, vault), VaultPhase::Praying { progress } if progress < 10),
+            "drains once she left"
+        );
     }
 
     #[test]
@@ -422,13 +630,25 @@ mod tests {
         });
         assert!(map.locked(s), "walking in");
         let before = map.units[s].action;
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: shaman, order: Order::Stop });
-        map.apply(&Command::Order { player: TribeId::Blue, order: Order::Cast });
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: shaman,
+            order: Order::Stop,
+        });
+        map.apply(&Command::Order {
+            player: TribeId::Blue,
+            order: Order::Cast,
+        });
         assert_eq!(map.units[s].action, before, "ignored");
     }
 
     fn braves(map: &GameMap, n: usize) -> Vec<UnitId> {
-        map.units.iter().filter(|u| u.kind == UnitKind::Brave && u.owner == Owner::Tribe(TribeId::Blue)).take(n).map(|u| u.id).collect()
+        map.units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Brave && u.owner == Owner::Tribe(TribeId::Blue))
+            .take(n)
+            .map(|u| u.id)
+            .collect()
     }
 
     fn pray_at(map: &mut GameMap, units: &[UnitId], totem: usize) {
@@ -438,7 +658,10 @@ mod tests {
     }
 
     fn totem_of(map: &GameMap, prayers: u16, shaman_only: bool) -> usize {
-        map.totems.iter().position(|t| t.prayers == prayers && t.shaman_only == shaman_only).unwrap()
+        map.totems
+            .iter()
+            .position(|t| t.prayers == prayers && t.shaman_only == shaman_only)
+            .unwrap()
     }
 
     #[test]
@@ -453,9 +676,19 @@ mod tests {
             map.totems[head].given > 0
         });
         assert!(done.is_some(), "filled");
-        assert_eq!((map.totems[head].given, map.totems[head].gauges[0]), (1, 0), "given once, its gauge starts again");
-        (0..80).for_each(|_| { map.tick(); });
-        assert_eq!(map.granted, vec![(TribeId::Blue, gift)], "landed once its cinematic arrived");
+        assert_eq!(
+            (map.totems[head].given, map.totems[head].gauges[0]),
+            (1, 0),
+            "given once, its gauge starts again"
+        );
+        (0..80).for_each(|_| {
+            map.tick();
+        });
+        assert_eq!(
+            map.granted,
+            vec![(TribeId::Blue, gift)],
+            "landed once its cinematic arrived"
+        );
     }
 
     #[test]
@@ -468,15 +701,29 @@ mod tests {
             map.tick();
             map.totems[pole].queue.len() == 5
         });
-        let counted = map.people_slots(crate::occupancy::Holder::Totem(pole)).unwrap().filled;
+        let counted = map
+            .people_slots(crate::occupancy::Holder::Totem(pole))
+            .unwrap()
+            .filled;
         assert_eq!(counted.len(), 2, "two of five count");
-        assert_eq!(counted, map.totems[pole].queue[..2].to_vec(), "the first to start");
+        assert_eq!(
+            counted,
+            map.totems[pole].queue[..2].to_vec(),
+            "the first to start"
+        );
         let leaver = counted[0];
         let u = map.units.iter().find(|u| u.id == leaver).unwrap();
         let (x, z) = (u.x, u.z.wrapping_add(2048));
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: leaver, order: Order::MoveTo { x, z } });
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: leaver,
+            order: Order::MoveTo { x, z },
+        });
         map.tick();
-        let now = map.people_slots(crate::occupancy::Holder::Totem(pole)).unwrap().filled;
+        let now = map
+            .people_slots(crate::occupancy::Holder::Totem(pole))
+            .unwrap()
+            .filled;
         assert_eq!(now.len(), 2, "still two counted");
         assert!(!now.contains(&leaver));
     }
@@ -494,12 +741,23 @@ mod tests {
         let before = map.totems[head].gauges[0];
         // The gauge only moves on `gauge::RHYTHM`'s ticks (every 4): any 4 consecutive ticks cross exactly one.
         map.run(crate::time::Ticks::new(4));
-        assert_eq!(map.totems[head].gauges[0] - before, crate::gauge::gain(1, 8), "1 of 8: the soft curve");
+        assert_eq!(
+            map.totems[head].gauges[0] - before,
+            crate::gauge::gain(1, 8),
+            "1 of 8: the soft curve"
+        );
         let id = map.totems[head].queue[0];
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: id, order: Order::Stop });
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: id,
+            order: Order::Stop,
+        });
         let held = map.totems[head].gauges[0];
         map.run(crate::time::Ticks::new(4));
-        assert_eq!(map.totems[head].gauges[0], held.saturating_sub(crate::gauge::unit(8)));
+        assert_eq!(
+            map.totems[head].gauges[0],
+            held.saturating_sub(crate::gauge::unit(8))
+        );
     }
 
     #[test]
@@ -507,9 +765,15 @@ mod tests {
         let map = GameMap::sandbox_worship();
         let pole = totem_of(&map, 1, true);
         let shaman = map.shaman_of(TribeId::Blue).unwrap().id;
-        assert!(map.totem_orders(TribeId::Blue, &braves(&map, 3), pole).is_empty());
+        assert!(
+            map.totem_orders(TribeId::Blue, &braves(&map, 3), pole)
+                .is_empty()
+        );
         assert_eq!(map.totem_orders(TribeId::Blue, &[shaman], pole).len(), 1);
-        assert_eq!(map.totem_at((map.totems[pole].x + 100, map.totems[pole].z)), Some(pole));
+        assert_eq!(
+            map.totem_at((map.totems[pole].x + 100, map.totems[pole].z)),
+            Some(pole)
+        );
     }
 
     #[test]
@@ -518,12 +782,18 @@ mod tests {
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let from = ((s.x / 512) as i32, (s.z / 512) as i32);
         let to = (from.0 + 6, from.1);
-        let _ = map.give(TribeId::Blue, crate::building::Reward::Cast(crate::spell::Spell::LandBridge { from, to }));
+        let _ = map.give(
+            TribeId::Blue,
+            crate::building::Reward::Cast(crate::spell::Spell::LandBridge { from, to }),
+        );
         let bridge = map.effects.iter().find_map(|(_, e)| match e.kind {
             crate::effect::EffectKind::LandBridge(ref b) => Some((e.owner, b.from, b.to)),
             _ => None,
         });
-        assert_eq!(bridge, Some((crate::tribes::Owner::Tribe(TribeId::Blue), from, to)));
+        assert_eq!(
+            bridge,
+            Some((crate::tribes::Owner::Tribe(TribeId::Blue), from, to))
+        );
     }
 
     #[test]
@@ -538,7 +808,11 @@ mod tests {
         assert_eq!(map.head_triggers_left(door), 1, "a vault not granted yet");
         map.buildings[vault].vault.as_mut().unwrap().phase = VaultPhase::Spent;
         assert_eq!(map.head_triggers_left(door), 0);
-        assert_eq!(map.head_triggers_left((door.0.wrapping_add(20_000), door.1)), 0, "nothing there");
+        assert_eq!(
+            map.head_triggers_left((door.0.wrapping_add(20_000), door.1)),
+            0,
+            "nothing there"
+        );
     }
 
     #[test]
@@ -549,8 +823,16 @@ mod tests {
         let (x, z) = (map.totems[k].x, map.totems[k].z);
         let braves = braves(&map, 1);
         assert_eq!(map.totem_at((x, z)), None, "nothing to see");
-        assert!(map.totem_orders(TribeId::Blue, &braves, k).is_empty(), "nothing to pray at");
-        let _ = map.give(TribeId::Blue, crate::building::Reward::WakeTotem { at: (x + 100, z + 100) });
+        assert!(
+            map.totem_orders(TribeId::Blue, &braves, k).is_empty(),
+            "nothing to pray at"
+        );
+        let _ = map.give(
+            TribeId::Blue,
+            crate::building::Reward::WakeTotem {
+                at: (x + 100, z + 100),
+            },
+        );
         assert_eq!(map.totem_at((x, z)), Some(k), "risen");
         assert!(!map.totem_orders(TribeId::Blue, &braves, k).is_empty());
     }
@@ -563,11 +845,18 @@ mod tests {
         map.now = crate::time::Tick::from_wire(crate::totem::RISE_FROM_TICK);
         let (x, z) = (map.totems[k].x, map.totems[k].z);
         let braves = braves(&map, 1);
-        let _ = map.give(TribeId::Blue, crate::building::Reward::WakeTotem { at: (x, z) });
+        let _ = map.give(
+            TribeId::Blue,
+            crate::building::Reward::WakeTotem { at: (x, z) },
+        );
         let rise = map.totems[k].rising.expect("rising");
         assert_eq!(map.totem_at((x, z)), Some(k), "seen coming up");
-        assert!(!map.totem_orders(TribeId::Blue, &braves, k).is_empty(), "prayed at while it rises");
-        let ticks = rise.wait.left().get() + rise.depth.div_ceil(crate::totem::RISE_PER_TICK) as u32;
+        assert!(
+            !map.totem_orders(TribeId::Blue, &braves, k).is_empty(),
+            "prayed at while it rises"
+        );
+        let ticks =
+            rise.wait.left().get() + rise.depth.div_ceil(crate::totem::RISE_PER_TICK) as u32;
         for _ in 1..ticks {
             map.tend_totems();
         }
@@ -581,14 +870,55 @@ mod tests {
         let mut map = GameMap::sandbox_worship();
         let s = map.shaman_of(TribeId::Blue).map(|s| (s.x, s.z)).unwrap();
         let at = (s.0 + 2048, s.1);
-        let (units, vehicles, buildings) = (map.units.len(), map.vehicles.iter().count(), map.buildings.len());
-        let _ = map.give(TribeId::Blue, crate::building::Reward::Person { kind: UnitKind::Warrior, owner: None, at });
-        let _ = map.give(TribeId::Blue, crate::building::Reward::Person { kind: UnitKind::Wildman, owner: Some(Owner::Wild), at });
-        let _ = map.give(TribeId::Blue, crate::building::Reward::Vehicle { kind: crate::vehicle::VehicleKind::Boat, owner: None, at });
-        let _ = map.give(TribeId::Blue, crate::building::Reward::PlaceBuilding { kind: crate::building::BuildingKind::DrumTower, owner: None, at: (s.0, s.1 + 4096), facing: 0 });
+        let (units, vehicles, buildings) = (
+            map.units.len(),
+            map.vehicles.iter().count(),
+            map.buildings.len(),
+        );
+        let _ = map.give(
+            TribeId::Blue,
+            crate::building::Reward::Person {
+                kind: UnitKind::Warrior,
+                owner: None,
+                at,
+            },
+        );
+        let _ = map.give(
+            TribeId::Blue,
+            crate::building::Reward::Person {
+                kind: UnitKind::Wildman,
+                owner: Some(Owner::Wild),
+                at,
+            },
+        );
+        let _ = map.give(
+            TribeId::Blue,
+            crate::building::Reward::Vehicle {
+                kind: crate::vehicle::VehicleKind::Boat,
+                owner: None,
+                at,
+            },
+        );
+        let _ = map.give(
+            TribeId::Blue,
+            crate::building::Reward::PlaceBuilding {
+                kind: crate::building::BuildingKind::DrumTower,
+                owner: None,
+                at: (s.0, s.1 + 4096),
+                facing: 0,
+            },
+        );
         assert_eq!(map.units.len(), units + 2);
-        assert!(map.units.iter().any(|u| u.kind == UnitKind::Warrior && u.owner == TribeId::Blue && (u.x, u.z) == at));
-        assert!(map.units.iter().any(|u| u.kind == UnitKind::Wildman && u.owner == Owner::Wild));
+        assert!(
+            map.units.iter().any(|u| u.kind == UnitKind::Warrior
+                && u.owner == TribeId::Blue
+                && (u.x, u.z) == at)
+        );
+        assert!(
+            map.units
+                .iter()
+                .any(|u| u.kind == UnitKind::Wildman && u.owner == Owner::Wild)
+        );
         assert_eq!(map.vehicles.iter().count(), vehicles + 1);
         assert_eq!(map.buildings.len(), buildings + 1);
     }
@@ -601,16 +931,30 @@ mod tests {
         let _ = map.give(TribeId::Blue, crate::building::Reward::Teleport { to });
         map.run(crate::time::Ticks::secs(3));
         let s = map.shaman_of(TribeId::Blue).unwrap();
-        assert!(crate::unit::torus_delta(s.x, to.0).abs() < 512 && crate::unit::torus_delta(s.z, to.1).abs() < 512, "she is there");
+        assert!(
+            crate::unit::torus_delta(s.x, to.0).abs() < 512
+                && crate::unit::torus_delta(s.z, to.1).abs() < 512,
+            "she is there"
+        );
     }
 
     #[test]
     fn a_teleport_gift_is_not_undone_by_an_order_given_right_after() {
         let mut map = GameMap::sandbox_worship();
-        let s = map.shaman_of(TribeId::Blue).map(|s| (s.x, s.z, s.id)).unwrap();
+        let s = map
+            .shaman_of(TribeId::Blue)
+            .map(|s| (s.x, s.z, s.id))
+            .unwrap();
         let to = (s.0 + 3 * 512, s.1);
         let _ = map.give(TribeId::Blue, crate::building::Reward::Teleport { to });
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: s.2, order: Order::MoveTo { x: s.0, z: s.1 + 512 } });
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: s.2,
+            order: Order::MoveTo {
+                x: s.0,
+                z: s.1 + 512,
+            },
+        });
         let u = map.unit(s.2).unwrap();
         assert_eq!((u.x, u.z), to, "already there");
     }
@@ -618,15 +962,26 @@ mod tests {
     #[test]
     fn a_teleport_gift_takes_the_shaman_off_her_vehicle() {
         let mut map = GameMap::sandbox_worship();
-        let s = map.shaman_of(TribeId::Blue).map(|s| (s.x, s.z, s.id)).unwrap();
-        let v = map.add_vehicle(crate::vehicle::Vehicle::new(crate::vehicle::VehicleKind::Balloon, TribeId::Blue, (s.0, s.1), crate::angle::Angle::ZERO));
+        let s = map
+            .shaman_of(TribeId::Blue)
+            .map(|s| (s.x, s.z, s.id))
+            .unwrap();
+        let v = map.add_vehicle(crate::vehicle::Vehicle::new(
+            crate::vehicle::VehicleKind::Balloon,
+            TribeId::Blue,
+            (s.0, s.1),
+            crate::angle::Angle::ZERO,
+        ));
         map.vehicles.get_mut(v).unwrap().seat(s.2, TribeId::Blue);
         map.unit_mut(s.2).unwrap().aboard = Some(v);
         let to = (s.0 + 3 * 512, s.1);
         let _ = map.give(TribeId::Blue, crate::building::Reward::Teleport { to });
         let u = map.unit(s.2).unwrap();
         assert_eq!(((u.x, u.z), u.aboard), (to, None));
-        assert!(!map.vehicle(v).unwrap().passengers.contains(&s.2), "her seat is free");
+        assert!(
+            !map.vehicle(v).unwrap().passengers.contains(&s.2),
+            "her seat is free"
+        );
     }
 
     #[test]
@@ -643,13 +998,28 @@ mod tests {
         });
         assert!(map.totems[first].is_exhausted());
         map.tick();
-        assert!(map.units.iter().filter(|u| units.contains(&u.id)).all(|u| !matches!(u.action, Action::Worshipping { .. })));
-        assert!(map.totem_orders(TribeId::Blue, &units, first).is_empty(), "no more");
+        assert!(
+            map.units
+                .iter()
+                .filter(|u| units.contains(&u.id))
+                .all(|u| !matches!(u.action, Action::Worshipping { .. }))
+        );
+        assert!(
+            map.totem_orders(TribeId::Blue, &units, first).is_empty(),
+            "no more"
+        );
         let (x, z) = (map.totems[first].x, map.totems[first].z);
-        assert_eq!(map.totem_at((x, z)), Some(first), "still there while it turns and sinks");
+        assert_eq!(
+            map.totem_at((x, z)),
+            Some(first),
+            "still there while it turns and sinks"
+        );
         map.run(crate::totem::TURN_TICKS + crate::totem::HOLD_TICKS + crate::totem::SINK_TICKS);
         assert_eq!(map.totem_at((x, z)), None, "sunk: gone");
-        assert!(map.totems[first].id == gone_id && map.totems[first].is_gone(), "kept, flagged `is_gone`: the totems' indices stay put");
+        assert!(
+            map.totems[first].id == gone_id && map.totems[first].is_gone(),
+            "kept, flagged `is_gone`: the totems' indices stay put"
+        );
         map.run(crate::time::Ticks::secs(60));
         assert!(map.totems[first].is_gone(), "sunk for good");
     }
@@ -664,8 +1034,14 @@ mod tests {
     fn two_totems_sharing_one_point_are_each_reachable_by_their_own_id() {
         let mut map = GameMap::sandbox_worship();
         let point = map.shaman_of(TribeId::Blue).map(|s| (s.x, s.z)).unwrap();
-        map.add_totem(crate::totem::Totem { shaman_only: true, ..crate::totem::Totem::new(crate::totem::TotemKind::Totem, point) });
-        let open = map.add_totem(crate::totem::Totem { shaman_only: false, ..crate::totem::Totem::new(crate::totem::TotemKind::StoneHead, point) });
+        map.add_totem(crate::totem::Totem {
+            shaman_only: true,
+            ..crate::totem::Totem::new(crate::totem::TotemKind::Totem, point)
+        });
+        let open = map.add_totem(crate::totem::Totem {
+            shaman_only: false,
+            ..crate::totem::Totem::new(crate::totem::TotemKind::StoneHead, point)
+        });
         let open_index = map.totems.iter().position(|t| t.id == open).unwrap();
         let brave = braves(&map, 1)[0];
         let cmds = map.totem_orders(TribeId::Blue, &[brave], open_index);
@@ -677,19 +1053,28 @@ mod tests {
             map.tick();
             matches!(map.units.iter().find(|u| u.id == brave).unwrap().action, Action::Worshipping { at: WorshipAt::Totem { id } } if id == open)
         });
-        assert!(started, "resolved to the totem it was actually ordered to, not whichever totem shares its point");
+        assert!(
+            started,
+            "resolved to the totem it was actually ordered to, not whichever totem shares its point"
+        );
     }
 
     /// docs/todo/worship.md "Praying": a shared-across-tribes `NumOccurences` with each tribe keeping its own gauge otherwise
     /// (`Totem::gauges`, `Totem::given`/`is_exhausted`) - confirmed already correct by this test, no fix needed.
     #[test]
-    fn two_tribes_contest_a_totem_the_first_to_fill_wins_the_gift_and_both_are_swept_once_exhausted() {
+    fn two_tribes_contest_a_totem_the_first_to_fill_wins_the_gift_and_both_are_swept_once_exhausted()
+     {
         let mut map = GameMap::sandbox_worship();
         // Allied so the two tribes standing shoulder to shoulder at the same totem don't just fight instead - this
         // test is about the contested gauge/gift, not combat. A third, harmless, unallied tribe keeps `tribes.
         // count()` at a real multi-side match (`check_elimination` is a no-op below 2) without 0 and 1 merging
         // into the game's only side and declaring an instant win the moment they're both placed in `self.tribes`.
-        map.tribes = crate::tribes::Tribes::from_owners([crate::tribes::TribeId::Blue, crate::tribes::TribeId::Red, crate::tribes::TribeId::Yellow]).with_allies([0b011, 0b011, 0b100, 0]);
+        map.tribes = crate::tribes::Tribes::from_owners([
+            crate::tribes::TribeId::Blue,
+            crate::tribes::TribeId::Red,
+            crate::tribes::TribeId::Yellow,
+        ])
+        .with_allies([0b011, 0b011, 0b100, 0]);
         let safe = map.shaman_of(TribeId::Blue).map(|s| (s.x, s.z)).unwrap();
         // A wildman: never fights and nobody auto-attacks one (units.md), so it just sits there as a harmless
         // third side, on dry land (the shaman's own spot) so it never drowns either.
@@ -703,20 +1088,35 @@ mod tests {
         // there is the head start that makes tribe 0's gauge unambiguously the first to reach full, rather than
         // racing two totems started at the exact same tick to the same result. Not placed right next to the
         // totem either: a stationary rival that close blocks tribe 0's own approach to it.
-        let rival = map.spawn(TribeId::Red, UnitKind::Brave, (tx.wrapping_add(8000), tz)).id;
+        let rival = map
+            .spawn(TribeId::Red, UnitKind::Brave, (tx.wrapping_add(8000), tz))
+            .id;
         pray_at(&mut map, &mine, first);
         for c in map.totem_orders(TribeId::Red, &[rival], first) {
             map.apply(&c);
         }
-        assert!((0..1500).any(|_| {
-            map.tick();
-            !map.granted.is_empty()
-        }), "tribe 0 fills its own gauge first");
-        assert_eq!(map.granted, vec![(TribeId::Blue, gift)], "only the tribe that filled first gets the one shared gift");
-        assert!(map.totems[first].is_exhausted(), "the one gift is spent for every tribe now, not just tribe 0's own count");
+        assert!(
+            (0..1500).any(|_| {
+                map.tick();
+                !map.granted.is_empty()
+            }),
+            "tribe 0 fills its own gauge first"
+        );
+        assert_eq!(
+            map.granted,
+            vec![(TribeId::Blue, gift)],
+            "only the tribe that filled first gets the one shared gift"
+        );
+        assert!(
+            map.totems[first].is_exhausted(),
+            "the one gift is spent for every tribe now, not just tribe 0's own count"
+        );
         map.tick();
         assert!(
-            map.units.iter().filter(|u| mine.contains(&u.id) || u.id == rival).all(|u| !matches!(u.action, Action::Worshipping { .. })),
+            map.units
+                .iter()
+                .filter(|u| mine.contains(&u.id) || u.id == rival)
+                .all(|u| !matches!(u.action, Action::Worshipping { .. })),
             "every tribe's prayers sent away once exhausted, including tribe 1's, which never filled its own gauge"
         );
     }
@@ -726,17 +1126,39 @@ mod tests {
         let mut book = SpellBook::new();
         one_more_shot(&mut book, SpellKind::Swarm);
         one_more_shot(&mut book, SpellKind::Swarm);
-        assert_eq!(book.slots.iter().find(|s| s.kind == SpellKind::Swarm).unwrap().availability, Availability::Provided { shots: 2 });
+        assert_eq!(
+            book.slots
+                .iter()
+                .find(|s| s.kind == SpellKind::Swarm)
+                .unwrap()
+                .availability,
+            Availability::Provided { shots: 2 }
+        );
         book.set(SpellKind::Blast, Availability::Known);
         one_more_shot(&mut book, SpellKind::Blast);
-        assert_eq!(book.slots.iter().find(|s| s.kind == SpellKind::Blast).unwrap().availability, Availability::Known);
+        assert_eq!(
+            book.slots
+                .iter()
+                .find(|s| s.kind == SpellKind::Blast)
+                .unwrap()
+                .availability,
+            Availability::Known
+        );
     }
 
     #[test]
     fn only_the_shaman_worships() {
         let (map, vault, _) = sandbox();
-        let brave = map.units.iter().find(|u| u.kind == UnitKind::Brave).unwrap().id;
-        assert!(map.worship_orders(TribeId::Blue, &[brave], vault).is_empty());
+        let brave = map
+            .units
+            .iter()
+            .find(|u| u.kind == UnitKind::Brave)
+            .unwrap()
+            .id;
+        assert!(
+            map.worship_orders(TribeId::Blue, &[brave], vault)
+                .is_empty()
+        );
         assert_eq!(map.vault_at(map.buildings[vault].centre()), Some(vault));
     }
 }

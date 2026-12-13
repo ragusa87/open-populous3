@@ -8,11 +8,11 @@
 //! Ours: the glow's sprite per moment (one round of its 16 sprites every `GLOW_LOOP`), no ground light.
 
 use crate::camera::{CameraRig, CurveParamsRes};
-use crate::grounded::{render_pos, Grounded};
+use crate::grounded::{Grounded, render_pos};
 use crate::sim_time::SimNow;
-use crate::units::art::{alpha_picture_frame, picture_frame, Frame};
-use crate::units::{upload_frames, FrameAsset};
-use crate::views::{sync_views, WorldView};
+use crate::units::art::{Frame, alpha_picture_frame, picture_frame};
+use crate::units::{FrameAsset, upload_frames};
+use crate::views::{WorldView, sync_views};
 use crate::world::{CurrentMap, LevelList};
 use bevy::ecs::system::SystemParamItem;
 use bevy::light::NotShadowCaster;
@@ -71,13 +71,20 @@ pub fn icon_sprite(reward: Reward) -> Option<usize> {
 pub fn head_centre(pyramid: Option<&pop3_format::Object>) -> (f32, f32) {
     let Some(o) = pyramid else { return (0.0, 0.0) };
     let top = o.points.iter().map(|p| p[1]).max().unwrap_or(0) as f32;
-    let head: Vec<_> = o.points.iter().filter(|p| p[1] as f32 >= top * 0.75).collect();
+    let head: Vec<_> = o
+        .points
+        .iter()
+        .filter(|p| p[1] as f32 >= top * 0.75)
+        .collect();
     if head.is_empty() {
         return (0.0, 0.0);
     }
     let n = head.len() as f32;
     let unit = o.cells_per_unit();
-    (head.iter().map(|p| p[0] as f32).sum::<f32>() / n * unit, head.iter().map(|p| p[2] as f32).sum::<f32>() / n * unit)
+    (
+        head.iter().map(|p| p[0] as f32).sum::<f32>() / n * unit,
+        head.iter().map(|p| p[2] as f32).sum::<f32>() / n * unit,
+    )
 }
 
 /// Every sprite `icon_sprite` may name.
@@ -87,7 +94,9 @@ fn icon_sprites() -> impl Iterator<Item = usize> {
 
 /// The icon is up: the vault has something to teach and its top has not started closing over it.
 pub fn shows_icon(vault: &Vault) -> bool {
-    vault.reward.is_some() && vault.phase != VaultPhase::Spent && vault.door_and_top().1 == game_core::vault::FULL
+    vault.reward.is_some()
+        && vault.phase != VaultPhase::Spent
+        && vault.door_and_top().1 == game_core::vault::FULL
 }
 
 /// Which glow sprite shows `secs` into the game.
@@ -109,24 +118,66 @@ fn original_frames(data_dir: &Path) -> Result<(Vec<(usize, Frame)>, Vec<Frame>),
     let bank = SpriteBank::load(data_dir, EFFECT_SPRITE_FILE).map_err(err)?;
     let palette = Theme::load(data_dir, 0).map_err(err)?.palette;
     let lut = AlphaTable::load(data_dir, 0).map_err(err)?.rgba(&palette);
-    let sprite = |i: usize| bank.sprites.get(i).ok_or(format!("no sprite {i} in {EFFECT_SPRITE_FILE}"));
-    let centred = |s: &pop3_format::Sprite| Picture { sprite: s.clone(), origin: (s.width / 2, s.height / 2) };
-    let icons = icon_sprites().map(|i| Ok((i, picture_frame(&centred(sprite(i)?), &palette)))).collect::<Result<_, String>>()?;
-    let glow = GLOW_SPRITES.map(|i| Ok(alpha_picture_frame(&centred(sprite(i)?), &lut))).collect::<Result<_, String>>()?;
+    let sprite = |i: usize| {
+        bank.sprites
+            .get(i)
+            .ok_or(format!("no sprite {i} in {EFFECT_SPRITE_FILE}"))
+    };
+    let centred = |s: &pop3_format::Sprite| Picture {
+        sprite: s.clone(),
+        origin: (s.width / 2, s.height / 2),
+    };
+    let icons = icon_sprites()
+        .map(|i| Ok((i, picture_frame(&centred(sprite(i)?), &palette))))
+        .collect::<Result<_, String>>()?;
+    let glow = GLOW_SPRITES
+        .map(|i| Ok(alpha_picture_frame(&centred(sprite(i)?), &lut)))
+        .collect::<Result<_, String>>()?;
     Ok((icons, glow))
 }
 
-fn load_assets(levels: Res<LevelList>, server: Res<AssetServer>, mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut mats: ResMut<Assets<StandardMaterial>>) {
-    let mut assets = VaultIconAssets { quad: meshes.add(Rectangle::new(GENERATED_SIZE, GENERATED_SIZE)), ..default() };
-    if let Some((icons, glow)) = levels.original.then(|| original_frames(&levels.data_dir).map_err(|e| warn!("original vault icons: {e}")).ok()).flatten() {
+fn load_assets(
+    levels: Res<LevelList>,
+    server: Res<AssetServer>,
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let mut assets = VaultIconAssets {
+        quad: meshes.add(Rectangle::new(GENERATED_SIZE, GENERATED_SIZE)),
+        ..default()
+    };
+    if let Some((icons, glow)) = levels
+        .original
+        .then(|| {
+            original_frames(&levels.data_dir)
+                .map_err(|e| warn!("original vault icons: {e}"))
+                .ok()
+        })
+        .flatten()
+    {
         let frames: Vec<Frame> = icons.iter().map(|(_, f)| f.clone()).collect();
-        assets.icons = icons.iter().map(|(i, _)| *i).zip(upload_frames(&frames, &mut images, &mut meshes, &mut mats)).collect();
+        assets.icons = icons
+            .iter()
+            .map(|(i, _)| *i)
+            .zip(upload_frames(&frames, &mut images, &mut meshes, &mut mats))
+            .collect();
         assets.glow = upload_frames(&glow, &mut images, &mut meshes, &mut mats);
     } else {
         for &kind in SpellKind::ALL.iter() {
             if let Some(path) = crate::hud::spells::generated_glyph_path(kind) {
                 let texture = server.load(format!("spell-hud/{path}.png"));
-                assets.generated.insert(kind, mats.add(StandardMaterial { base_color_texture: Some(texture), alpha_mode: AlphaMode::Blend, unlit: true, cull_mode: None, ..default() }));
+                assets.generated.insert(
+                    kind,
+                    mats.add(StandardMaterial {
+                        base_color_texture: Some(texture),
+                        alpha_mode: AlphaMode::Blend,
+                        unlit: true,
+                        cull_mode: None,
+                        ..default()
+                    }),
+                );
             }
         }
     }
@@ -148,53 +199,127 @@ impl WorldView for VaultIconView {
         Res<'static, VaultIconAssets>,
         Res<'static, crate::object_scale::ObjectScale>,
         Res<'static, crate::original_models::OriginalObjects>,
-        Query<'static, 'static, (&'static mut Transform, &'static mut Visibility, &'static mut Mesh3d, &'static mut MeshMaterial3d<StandardMaterial>)>,
+        Query<
+            'static,
+            'static,
+            (
+                &'static mut Transform,
+                &'static mut Visibility,
+                &'static mut Mesh3d,
+                &'static mut MeshMaterial3d<StandardMaterial>,
+            ),
+        >,
     );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &Building> {
-        map.buildings.iter().filter(|b| b.vault.as_ref().is_some_and(shows_icon))
+        map.buildings
+            .iter()
+            .filter(|b| b.vault.as_ref().is_some_and(shows_icon))
     }
 
     fn id(b: &Building) -> u32 {
         b.id.raw()
     }
 
-    fn spawn(b: &Building, view: &mut EntityCommands, (_, _, _, assets, _, _, _): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        b: &Building,
+        view: &mut EntityCommands,
+        (_, _, _, assets, _, _, _): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let reward = b.vault?.reward?;
         let (icon_mesh, icon_mat) = match icon_sprite(reward).and_then(|i| assets.icons.get(&i)) {
             Some(f) => (f.mesh.clone(), f.material.clone()),
             None => {
-                let Reward::Spell(kind) = reward else { return None };
+                let Reward::Spell(kind) = reward else {
+                    return None;
+                };
                 (assets.quad.clone(), assets.generated.get(&kind)?.clone())
             }
         };
-        let glow = assets.glow.first().map(|f| (f.mesh.clone(), f.material.clone())).unwrap_or((assets.quad.clone(), icon_mat.clone()));
+        let glow = assets
+            .glow
+            .first()
+            .map(|f| (f.mesh.clone(), f.material.clone()))
+            .unwrap_or((assets.quad.clone(), icon_mat.clone()));
         view.insert((Transform::default(), Visibility::Visible));
         let (mut icon, mut glow_e) = (Entity::PLACEHOLDER, Entity::PLACEHOLDER);
         view.with_children(|v| {
-            glow_e = v.spawn((Mesh3d(glow.0), MeshMaterial3d(glow.1), NotShadowCaster, crate::hover::NoOutline, Transform::default(), Visibility::Hidden)).id();
-            icon = v.spawn((Mesh3d(icon_mesh), MeshMaterial3d(icon_mat), NotShadowCaster, crate::hover::NoOutline, Transform::default(), Visibility::Hidden)).id();
+            glow_e = v
+                .spawn((
+                    Mesh3d(glow.0),
+                    MeshMaterial3d(glow.1),
+                    NotShadowCaster,
+                    crate::hover::NoOutline,
+                    Transform::default(),
+                    Visibility::Hidden,
+                ))
+                .id();
+            icon = v
+                .spawn((
+                    Mesh3d(icon_mesh),
+                    MeshMaterial3d(icon_mat),
+                    NotShadowCaster,
+                    crate::hover::NoOutline,
+                    Transform::default(),
+                    Visibility::Hidden,
+                ))
+                .id();
         });
         Some(VaultIconView { icon, glow: glow_e })
     }
 
-    fn update(&self, b: &Building, now: SimNow, (map, rig, params, assets, objects, models, parts): &mut SystemParamItem<Self::Params>) {
+    fn update(
+        &self,
+        b: &Building,
+        now: SimNow,
+        (map, rig, params, assets, objects, models, parts): &mut SystemParamItem<Self::Params>,
+    ) {
         let cell = WORLD_UNITS_PER_CELL as f32;
         let (x, z) = b.centre();
         let at = Vec2::new(x as f32, z as f32) / cell;
-        let ground = render_pos(&map.0.terrain, &Grounded { at, half: 0.0 }, rig.focus, &params.0);
-        let lean = crate::grounded::tilt_rotation(&map.0.terrain, rig.focus, &params.0, at, crate::buildings::FOOTPRINT_HALF, crate::buildings::facing_yaw(b.facing));
+        let ground = render_pos(
+            &map.0.terrain,
+            &Grounded { at, half: 0.0 },
+            rig.focus,
+            &params.0,
+        );
+        let lean = crate::grounded::tilt_rotation(
+            &map.0.terrain,
+            rig.focus,
+            &params.0,
+            at,
+            crate::buildings::FOOTPRINT_HALF,
+            crate::buildings::facing_yaw(b.facing),
+        );
         let facing = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
         let group = objects.get(crate::object_scale::ObjectGroup::Buildings);
-        let glow = (!assets.glow.is_empty()).then(|| &assets.glow[glow_frame(now.secs_since(game_core::time::Tick::ZERO), assets.glow.len())]);
-        let pyramid = models.0.as_ref().and_then(|bank| bank.get(pop3_format::catalog::KNOWLEDGE_PYRAMID));
+        let glow = (!assets.glow.is_empty()).then(|| {
+            &assets.glow[glow_frame(
+                now.secs_since(game_core::time::Tick::ZERO),
+                assets.glow.len(),
+            )]
+        });
+        let pyramid = models
+            .0
+            .as_ref()
+            .and_then(|bank| bank.get(pop3_format::catalog::KNOWLEDGE_PYRAMID));
         let (hx, hz) = head_centre(pyramid);
-        let over = |lift: f32| lean * Vec3::from(crate::game_frame::GamePos(Vec3::new(hx, lift / HEIGHT_UNITS_PER_CELL, hz) * group));
-        for (part, lift, frame) in [(self.icon, ICON_HEIGHT, None), (self.glow, ICON_HEIGHT - GLOW_BELOW, glow)] {
-            let Ok((mut t, mut vis, mut mesh, mut mat)) = parts.get_mut(part) else { continue };
+        let over = |lift: f32| {
+            lean * Vec3::from(crate::game_frame::GamePos(
+                Vec3::new(hx, lift / HEIGHT_UNITS_PER_CELL, hz) * group,
+            ))
+        };
+        for (part, lift, frame) in [
+            (self.icon, ICON_HEIGHT, None),
+            (self.glow, ICON_HEIGHT - GLOW_BELOW, glow),
+        ] {
+            let Ok((mut t, mut vis, mut mesh, mut mat)) = parts.get_mut(part) else {
+                continue;
+            };
             match ground {
                 Some(g) if part == self.icon || frame.is_some() => {
-                    (t.translation, t.rotation, *vis) = (g + over(lift), facing, Visibility::Inherited);
+                    (t.translation, t.rotation, *vis) =
+                        (g + over(lift), facing, Visibility::Inherited);
                     if let Some(f) = frame {
                         (mesh.0, mat.0) = (f.mesh.clone(), f.material.clone());
                     }
@@ -209,7 +334,10 @@ pub struct VaultIconPlugin;
 
 impl Plugin for VaultIconPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_assets).add_systems(Update, sync_views::<VaultIconView>.after(crate::units::run_ticks));
+        app.add_systems(Startup, load_assets).add_systems(
+            Update,
+            sync_views::<VaultIconView>.after(crate::units::run_ticks),
+        );
     }
 }
 
@@ -221,11 +349,27 @@ mod tests {
     fn the_icon_is_the_rewards_panel_glyph() {
         assert_eq!(icon_sprite(Reward::Spell(SpellKind::Blast)), Some(1058));
         assert_eq!(icon_sprite(Reward::Spell(SpellKind::Convert)), Some(1073));
-        assert_eq!(icon_sprite(Reward::Building(BuildingKind::WarriorTraining)), Some(1077), "level 1's vault");
-        assert_eq!(icon_sprite(Reward::Building(BuildingKind::Hut { size: 2 })), Some(1075));
-        assert_eq!(icon_sprite(Reward::Building(BuildingKind::Prison)), Some(1075), "others as a hut");
+        assert_eq!(
+            icon_sprite(Reward::Building(BuildingKind::WarriorTraining)),
+            Some(1077),
+            "level 1's vault"
+        );
+        assert_eq!(
+            icon_sprite(Reward::Building(BuildingKind::Hut { size: 2 })),
+            Some(1075)
+        );
+        assert_eq!(
+            icon_sprite(Reward::Building(BuildingKind::Prison)),
+            Some(1075),
+            "others as a hut"
+        );
         assert_eq!(icon_sprite(Reward::Mana(5)), None);
-        assert!(SpellKind::ALL.iter().filter_map(|&k| icon_sprite(Reward::Spell(k))).all(|i| icon_sprites().any(|j| j == i)));
+        assert!(
+            SpellKind::ALL
+                .iter()
+                .filter_map(|&k| icon_sprite(Reward::Spell(k)))
+                .all(|i| icon_sprites().any(|j| j == i))
+        );
     }
 
     #[test]
@@ -247,16 +391,33 @@ mod tests {
 
     #[test]
     fn the_head_centre_is_the_middle_of_the_top_points() {
-        let points = vec![[-100, 0, -100], [100, 0, 100], [40, 1000, 60], [60, 1000, 100], [50, 800, 80]];
-        let o = pop3_format::Object { points, ..Default::default() };
-        assert_eq!(head_centre(Some(&o)), (50.0 / 512.0, 80.0 / 512.0), "the base points left out, in cells");
+        let points = vec![
+            [-100, 0, -100],
+            [100, 0, 100],
+            [40, 1000, 60],
+            [60, 1000, 100],
+            [50, 800, 80],
+        ];
+        let o = pop3_format::Object {
+            points,
+            ..Default::default()
+        };
+        assert_eq!(
+            head_centre(Some(&o)),
+            (50.0 / 512.0, 80.0 / 512.0),
+            "the base points left out, in cells"
+        );
         assert_eq!(head_centre(None), (0.0, 0.0));
     }
 
     #[test]
     fn the_glow_loops_through_its_sprites() {
         let frames: Vec<usize> = (0..40).map(|k| glow_frame(k as f32 * 0.02, 16)).collect();
-        assert!(frames.windows(2).all(|w| w[1] == w[0] || w[1] == (w[0] + 1) % 16));
+        assert!(
+            frames
+                .windows(2)
+                .all(|w| w[1] == w[0] || w[1] == (w[0] + 1) % 16)
+        );
         assert!(frames.contains(&0) && frames.contains(&15));
     }
 }

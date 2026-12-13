@@ -59,14 +59,26 @@ pub fn disp_sensitivity(row: usize) -> i32 {
 impl Theme {
     pub fn parse(pal: &[u8], bigfade: &[u8], disp: &[u8]) -> Result<Self, LevelError> {
         let check = |d: &[u8], n: usize| {
-            if d.len() < n { Err(LevelError::BadSize { expected: n, got: d.len() }) } else { Ok(()) }
+            if d.len() < n {
+                Err(LevelError::BadSize {
+                    expected: n,
+                    got: d.len(),
+                })
+            } else {
+                Ok(())
+            }
         };
         check(pal, 1024)?;
         check(bigfade, BIGFADE_WIDTH * BIGFADE_ROWS)?;
         check(disp, DISP_SIZE * DISP_SIZE)?;
-        let identity = |width: usize, rows: usize| (0..rows * width).map(|i| (i % width) as u8).collect();
+        let identity =
+            |width: usize, rows: usize| (0..rows * width).map(|i| (i % width) as u8).collect();
         Ok(Theme {
-            palette: pal.chunks_exact(4).take(256).map(|c| [c[0], c[1], c[2]]).collect(),
+            palette: pal
+                .chunks_exact(4)
+                .take(256)
+                .map(|c| [c[0], c[1], c[2]])
+                .collect(),
             bigfade: bigfade[..BIGFADE_WIDTH * BIGFADE_ROWS].to_vec(),
             disp: disp[..DISP_SIZE * DISP_SIZE].to_vec(),
             water: disp[..DISP_SIZE * DISP_SIZE].to_vec(),
@@ -77,20 +89,44 @@ impl Theme {
 
     /// Uses `watdisp` as the sea noise.
     pub fn with_water(self, watdisp: &[u8]) -> Result<Self, LevelError> {
-        let water = watdisp.get(..DISP_SIZE * DISP_SIZE).ok_or(LevelError::BadSize { expected: DISP_SIZE * DISP_SIZE, got: watdisp.len() })?;
-        Ok(Theme { water: water.to_vec(), ..self })
+        let water = watdisp
+            .get(..DISP_SIZE * DISP_SIZE)
+            .ok_or(LevelError::BadSize {
+                expected: DISP_SIZE * DISP_SIZE,
+                got: watdisp.len(),
+            })?;
+        Ok(Theme {
+            water: water.to_vec(),
+            ..self
+        })
     }
 
     /// Uses `cliff0-X.dat` for the cliff/lava/ash remap (terrain-textures.md "cliff").
     pub fn with_cliff(self, data: &[u8]) -> Result<Self, LevelError> {
-        let cliff = data.get(..CLIFF_WIDTH * CLIFF_ROWS).ok_or(LevelError::BadSize { expected: CLIFF_WIDTH * CLIFF_ROWS, got: data.len() })?;
-        Ok(Theme { cliff: cliff.to_vec(), ..self })
+        let cliff = data
+            .get(..CLIFF_WIDTH * CLIFF_ROWS)
+            .ok_or(LevelError::BadSize {
+                expected: CLIFF_WIDTH * CLIFF_ROWS,
+                got: data.len(),
+            })?;
+        Ok(Theme {
+            cliff: cliff.to_vec(),
+            ..self
+        })
     }
 
     /// Uses `fade0-X.dat` (terrain-textures.md "fade"), loaded but not consumed yet.
     pub fn with_fade(self, data: &[u8]) -> Result<Self, LevelError> {
-        let fade = data.get(..FADE_WIDTH * FADE_ROWS).ok_or(LevelError::BadSize { expected: FADE_WIDTH * FADE_ROWS, got: data.len() })?;
-        Ok(Theme { fade: fade.to_vec(), ..self })
+        let fade = data
+            .get(..FADE_WIDTH * FADE_ROWS)
+            .ok_or(LevelError::BadSize {
+                expected: FADE_WIDTH * FADE_ROWS,
+                got: data.len(),
+            })?;
+        Ok(Theme {
+            fade: fade.to_vec(),
+            ..self
+        })
     }
 
     pub fn load(data_dir: &Path, index: u8) -> Result<Self, LevelError> {
@@ -173,7 +209,12 @@ impl Theme {
     /// `disp`.
     pub fn water_shimmer(&self, x: i32, y: i32, turn: u32) -> (i32, i32) {
         let shift = (turn % 256) as i32;
-        let at = |x: i32, y: i32| self.water(x.rem_euclid(DISP_SIZE as i32) as usize, y.rem_euclid(DISP_SIZE as i32) as usize) as i32;
+        let at = |x: i32, y: i32| {
+            self.water(
+                x.rem_euclid(DISP_SIZE as i32) as usize,
+                y.rem_euclid(DISP_SIZE as i32) as usize,
+            ) as i32
+        };
         let sum = at(x - shift, y - shift) + at(x + shift, y + shift);
         (sum / 8, (sum / 16 + 16).clamp(1, 32))
     }
@@ -195,15 +236,36 @@ impl Sky {
         let (width, height, base) = match data.len() {
             n if n == SKY_SIZE * SKY_SIZE => (SKY_SIZE, SKY_SIZE, SKY_PALETTE),
             n if n == OLD_SKY.0 * OLD_SKY.1 => (OLD_SKY.0, OLD_SKY.1, 0),
-            n => return Err(LevelError::BadSize { expected: SKY_SIZE * SKY_SIZE, got: n }),
+            n => {
+                return Err(LevelError::BadSize {
+                    expected: SKY_SIZE * SKY_SIZE,
+                    got: n,
+                });
+            }
         };
-        let rgb = data.iter().map(|&v| colour(base + if base == 0 { v as usize } else { v as usize & 15 })).collect();
+        let rgb = data
+            .iter()
+            .map(|&v| {
+                colour(
+                    base + if base == 0 {
+                        v as usize
+                    } else {
+                        v as usize & 15
+                    },
+                )
+            })
+            .collect();
         Ok(Sky { width, height, rgb })
     }
 
     pub fn load(data_dir: &Path, index: u8, palette: &[[u8; 3]]) -> Result<Self, LevelError> {
         let name = format!("sky0-{}.dat", theme_char(index));
-        Self::parse(&std::fs::read(crate::find_file(data_dir, &name).unwrap_or_else(|| data_dir.join(name)))?, palette)
+        Self::parse(
+            &std::fs::read(
+                crate::find_file(data_dir, &name).unwrap_or_else(|| data_dir.join(name)),
+            )?,
+            palette,
+        )
     }
 }
 
@@ -235,9 +297,16 @@ mod tests {
         let mut data = vec![0u8; SKY_SIZE * SKY_SIZE];
         data[1] = 4;
         let sky = Sky::parse(&data, &palette).unwrap();
-        assert_eq!((sky.width, sky.height, sky.rgb[1]), (512, 512, [10, 20, 30]));
+        assert_eq!(
+            (sky.width, sky.height, sky.rgb[1]),
+            (512, 512, [10, 20, 30])
+        );
         let old = Sky::parse(&vec![4u8; 640 * 480], &palette).unwrap();
-        assert_eq!((old.width, old.rgb[0]), (640, [99, 99, 99]), "theme 0: raw indices");
+        assert_eq!(
+            (old.width, old.rgb[0]),
+            (640, [99, 99, 99]),
+            "theme 0: raw indices"
+        );
         assert!(Sky::parse(&[0; 100], &palette).is_err());
     }
 
@@ -254,33 +323,72 @@ mod tests {
         let mut wat = vec![0u8; DISP_SIZE * DISP_SIZE];
         wat[4 * DISP_SIZE + 3] = 200;
         let t = t.with_water(&wat).unwrap();
-        assert_eq!((t.water(3, 4), t.water(3 + DISP_SIZE, 4), t.disp(3, 4)), (200, 200, 0));
+        assert_eq!(
+            (t.water(3, 4), t.water(3 + DISP_SIZE, 4), t.disp(3, 4)),
+            (200, 200, 0)
+        );
         assert!(t.with_water(&[1, 2]).is_err());
     }
 
     #[test]
     fn cliff_is_identity_until_a_real_file_is_loaded() {
-        let t = Theme::parse(&[0; 1024], &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS], &[0; DISP_SIZE * DISP_SIZE]).unwrap();
-        assert_eq!((t.cliff(0, 5), t.cliff(63, 5)), (5, 5), "identity row, every row the same");
-        assert_eq!(t.cliff(0, 200), 200, "not a land colour (>= CLIFF_WIDTH): passed through");
+        let t = Theme::parse(
+            &[0; 1024],
+            &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS],
+            &[0; DISP_SIZE * DISP_SIZE],
+        )
+        .unwrap();
+        assert_eq!(
+            (t.cliff(0, 5), t.cliff(63, 5)),
+            (5, 5),
+            "identity row, every row the same"
+        );
+        assert_eq!(
+            t.cliff(0, 200),
+            200,
+            "not a land colour (>= CLIFF_WIDTH): passed through"
+        );
     }
 
     #[test]
     fn with_cliff_loads_the_real_table_rows_clamp_and_sizes_are_checked() {
-        let t = Theme::parse(&[0; 1024], &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS], &[0; DISP_SIZE * DISP_SIZE]).unwrap();
+        let t = Theme::parse(
+            &[0; 1024],
+            &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS],
+            &[0; DISP_SIZE * DISP_SIZE],
+        )
+        .unwrap();
         let mut data = vec![0u8; CLIFF_WIDTH * CLIFF_ROWS];
         data[5 * CLIFF_WIDTH + 7] = 99;
         data[(CLIFF_ROWS - 1) * CLIFF_WIDTH + 7] = 42;
         let t = t.with_cliff(&data).unwrap();
         assert_eq!(t.cliff(5, 7), 99);
         assert_eq!(t.cliff(500, 7), 42, "row clamps to the last one");
-        assert!(Theme::parse(&[0; 1024], &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS], &[0; DISP_SIZE * DISP_SIZE]).unwrap().with_cliff(&[1, 2]).is_err());
+        assert!(
+            Theme::parse(
+                &[0; 1024],
+                &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS],
+                &[0; DISP_SIZE * DISP_SIZE]
+            )
+            .unwrap()
+            .with_cliff(&[1, 2])
+            .is_err()
+        );
     }
 
     #[test]
     fn with_fade_checks_its_size_but_nothing_reads_it_yet() {
-        let t = Theme::parse(&[0; 1024], &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS], &[0; DISP_SIZE * DISP_SIZE]).unwrap();
-        assert!(t.clone().with_fade(&vec![0; FADE_WIDTH * FADE_ROWS]).is_ok());
+        let t = Theme::parse(
+            &[0; 1024],
+            &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS],
+            &[0; DISP_SIZE * DISP_SIZE],
+        )
+        .unwrap();
+        assert!(
+            t.clone()
+                .with_fade(&vec![0; FADE_WIDTH * FADE_ROWS])
+                .is_ok()
+        );
         assert!(t.with_fade(&[1, 2]).is_err());
     }
 
@@ -292,7 +400,11 @@ mod tests {
         let t = Theme::parse(&[0; 1024], &big, &[0; DISP_SIZE * DISP_SIZE]).unwrap();
         assert_eq!(t.bigfade_flat(300), 9);
         assert_eq!(t.bigfade_flat(-5), t.bigfade_flat(0), "clamps below zero");
-        assert_eq!(t.bigfade_flat(1_000_000), 77, "clamps past the end, a large jitter rolls no further");
+        assert_eq!(
+            t.bigfade_flat(1_000_000),
+            77,
+            "clamps past the end, a large jitter rolls no further"
+        );
     }
 
     #[test]
@@ -301,8 +413,14 @@ mod tests {
         big[0] = 0;
         let mut wat = vec![0u8; DISP_SIZE * DISP_SIZE];
         wat[4 * DISP_SIZE + 3] = 200;
-        let t = Theme::parse(&[0; 1024], &big, &[0; DISP_SIZE * DISP_SIZE]).unwrap().with_water(&wat).unwrap();
-        assert_eq!(t.water_shimmer(3, 4, 0), (200 * 2 / 8, (200 * 2 / 16 + 16i32).clamp(1, 32)));
+        let t = Theme::parse(&[0; 1024], &big, &[0; DISP_SIZE * DISP_SIZE])
+            .unwrap()
+            .with_water(&wat)
+            .unwrap();
+        assert_eq!(
+            t.water_shimmer(3, 4, 0),
+            (200 * 2 / 8, (200 * 2 / 16 + 16i32).clamp(1, 32))
+        );
     }
 
     #[test]
@@ -310,25 +428,57 @@ mod tests {
         let mut wat = vec![0u8; DISP_SIZE * DISP_SIZE];
         wat[4 * DISP_SIZE + 3] = 10; // (x=3, y=4)
         wat[6 * DISP_SIZE + 5] = 20; // (x=5, y=6): one turn's shift away from (4,5) on the diagonal
-        let t = Theme::parse(&[0; 1024], &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS], &[0; DISP_SIZE * DISP_SIZE]).unwrap().with_water(&wat).unwrap();
+        let t = Theme::parse(
+            &[0; 1024],
+            &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS],
+            &[0; DISP_SIZE * DISP_SIZE],
+        )
+        .unwrap()
+        .with_water(&wat)
+        .unwrap();
         // At (4, 5), turn 1: sample "-" reads (3, 4) (= 10), sample "+" reads (5, 6) (= 20).
-        assert_eq!(t.water_shimmer(4, 5, 1), ((10 + 20) / 8, ((10 + 20) / 16 + 16i32).clamp(1, 32)));
+        assert_eq!(
+            t.water_shimmer(4, 5, 1),
+            ((10 + 20) / 8, ((10 + 20) / 16 + 16i32).clamp(1, 32))
+        );
     }
 
     #[test]
     fn water_shimmer_wraps_every_256_turns() {
         let mut wat = vec![0u8; DISP_SIZE * DISP_SIZE];
         wat[7 * DISP_SIZE + 7] = 55;
-        let t = Theme::parse(&[0; 1024], &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS], &[0; DISP_SIZE * DISP_SIZE]).unwrap().with_water(&wat).unwrap();
-        assert_eq!(t.water_shimmer(10, 10, 5), t.water_shimmer(10, 10, 5 + 256), "turn % 256 repeats");
+        let t = Theme::parse(
+            &[0; 1024],
+            &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS],
+            &[0; DISP_SIZE * DISP_SIZE],
+        )
+        .unwrap()
+        .with_water(&wat)
+        .unwrap();
+        assert_eq!(
+            t.water_shimmer(10, 10, 5),
+            t.water_shimmer(10, 10, 5 + 256),
+            "turn % 256 repeats"
+        );
     }
 
     #[test]
     fn water_shimmer_light_is_16_at_its_lowest_and_clamps_at_32() {
         // Both reads unsigned (terrain-textures.md "watdisp.dat": unsigned), so `sum` never goes negative and
         // the formula's own lower clamp (1) is never actually reached - 16 (sum == 0) is the real floor.
-        let t = Theme::parse(&[0; 1024], &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS], &vec![0; DISP_SIZE * DISP_SIZE]).unwrap().with_water(&vec![0; DISP_SIZE * DISP_SIZE]).unwrap();
-        assert_eq!(t.water_shimmer(0, 0, 0), (0, 16), "sum 0: height_offset 0, light at its own floor");
+        let t = Theme::parse(
+            &[0; 1024],
+            &vec![0; BIGFADE_WIDTH * BIGFADE_ROWS],
+            &vec![0; DISP_SIZE * DISP_SIZE],
+        )
+        .unwrap()
+        .with_water(&vec![0; DISP_SIZE * DISP_SIZE])
+        .unwrap();
+        assert_eq!(
+            t.water_shimmer(0, 0, 0),
+            (0, 16),
+            "sum 0: height_offset 0, light at its own floor"
+        );
         let t = t.with_water(&vec![255; DISP_SIZE * DISP_SIZE]).unwrap();
         assert_eq!(t.water_shimmer(0, 0, 0).1, 32, "sum 510: light ceils at 32");
     }

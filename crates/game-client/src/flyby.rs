@@ -41,14 +41,18 @@ pub struct FlybyPlugin;
 
 impl Plugin for FlybyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_banner).add_systems(Update, (banner, cancel_input).in_set(crate::menu::Gameplay));
+        app.add_systems(Startup, spawn_banner)
+            .add_systems(Update, (banner, cancel_input).in_set(crate::menu::Gameplay));
     }
 }
 
 /// `true` while a flyby is playing and hasn't been interrupted — one of the four cases
 /// `input_lock::input_locked` composes.
 pub fn flyby_active(map: Res<CurrentMap>) -> bool {
-    map.0.active_flyby.as_ref().is_some_and(|f| f.interrupted_at.is_none())
+    map.0
+        .active_flyby
+        .as_ref()
+        .is_some_and(|f| f.interrupted_at.is_none())
 }
 
 /// What's remembered across frames while a flyby plays: the camera as it was the moment the flyby
@@ -64,29 +68,67 @@ pub(crate) struct Playback {
 /// `FLYBY_CANCEL_GRACE_TICKS`. Forgets everything the moment the flyby disappears
 /// (`GameMap::tend_flyby`): by then the camera has already eased to (finished on its own) or towards
 /// (cancelled) that same last position, so there's nothing left to restore.
-pub fn drive_camera(map: Res<CurrentMap>, now: Res<SimNow>, mut rig: ResMut<CameraRig>, mut state: Local<Option<Playback>>) {
+pub fn drive_camera(
+    map: Res<CurrentMap>,
+    now: Res<SimNow>,
+    mut rig: ResMut<CameraRig>,
+    mut state: Local<Option<Playback>>,
+) {
     let Some(active) = &map.0.active_flyby else {
         *state = None;
         return;
     };
-    let playback = state.get_or_insert_with(|| Playback { start: rig.clone(), cancel_from: None });
+    let playback = state.get_or_insert_with(|| Playback {
+        start: rig.clone(),
+        cancel_from: None,
+    });
     let map_size = pop3_format::MAP_SIZE as f32;
     match active.interrupted_at {
         None => {
             let t = now.turns_since(active.start);
-            let xs: Vec<(f32, i32, i32)> = active.flyby.positions.iter().map(|k| (half_cell(k.x), k.start, k.duration)).collect();
-            let zs: Vec<(f32, i32, i32)> = active.flyby.positions.iter().map(|k| (half_cell(k.z), k.start, k.duration)).collect();
-            let angles: Vec<(f32, i32, i32)> = active.flyby.angles.iter().map(|k| (render_yaw(k.angle), k.start, k.duration)).collect();
-            let zooms: Vec<(f32, i32, i32)> = active.flyby.zooms.iter().map(|k| (zoom_to_pitch(k.zoom as f32), k.start, k.duration)).collect();
-            let fovs: Vec<(f32, i32, i32)> = active.flyby.zooms.iter().map(|k| (zoom_to_fov(k.zoom as f32), k.start, k.duration)).collect();
-            rig.focus.x = channel_value(playback.start.focus.x, &xs, t, Some(map_size)).rem_euclid(map_size);
-            rig.focus.y = channel_value(playback.start.focus.y, &zs, t, Some(map_size)).rem_euclid(map_size);
+            let xs: Vec<(f32, i32, i32)> = active
+                .flyby
+                .positions
+                .iter()
+                .map(|k| (half_cell(k.x), k.start, k.duration))
+                .collect();
+            let zs: Vec<(f32, i32, i32)> = active
+                .flyby
+                .positions
+                .iter()
+                .map(|k| (half_cell(k.z), k.start, k.duration))
+                .collect();
+            let angles: Vec<(f32, i32, i32)> = active
+                .flyby
+                .angles
+                .iter()
+                .map(|k| (render_yaw(k.angle), k.start, k.duration))
+                .collect();
+            let zooms: Vec<(f32, i32, i32)> = active
+                .flyby
+                .zooms
+                .iter()
+                .map(|k| (zoom_to_pitch(k.zoom as f32), k.start, k.duration))
+                .collect();
+            let fovs: Vec<(f32, i32, i32)> = active
+                .flyby
+                .zooms
+                .iter()
+                .map(|k| (zoom_to_fov(k.zoom as f32), k.start, k.duration))
+                .collect();
+            rig.focus.x =
+                channel_value(playback.start.focus.x, &xs, t, Some(map_size)).rem_euclid(map_size);
+            rig.focus.y =
+                channel_value(playback.start.focus.y, &zs, t, Some(map_size)).rem_euclid(map_size);
             rig.yaw = channel_value(playback.start.yaw, &angles, t, Some(TAU));
             rig.pitch = channel_value(playback.start.pitch, &zooms, t, None);
             rig.fov = channel_value(playback.start.fov, &fovs, t, None);
         }
         Some(at) => {
-            let from = playback.cancel_from.get_or_insert_with(|| rig.clone()).clone();
+            let from = playback
+                .cancel_from
+                .get_or_insert_with(|| rig.clone())
+                .clone();
             let (tx, tz, tyaw, tpitch, tfov) = final_pose(&active.flyby, &playback.start);
             let p = now.turns_since(at) / FLYBY_CANCEL_GRACE_TICKS.get() as f32;
             rig.focus.x = ease_to(from.focus.x, tx, p, Some(map_size)).rem_euclid(map_size);
@@ -101,7 +143,11 @@ pub fn drive_camera(map: Res<CurrentMap>, now: Res<SimNow>, mut rig: ResMut<Came
 /// One piecewise-linear fit, in degrees, over `knots` sorted by zoom; `z` clamped to the knots' own span.
 fn piecewise_deg(knots: &[(f32, f32)], z: f32) -> f32 {
     let z = z.clamp(knots[0].0, knots[knots.len() - 1].0);
-    let i = knots.iter().rposition(|&(k, _)| k <= z).unwrap_or(0).min(knots.len() - 2);
+    let i = knots
+        .iter()
+        .rposition(|&(k, _)| k <= z)
+        .unwrap_or(0)
+        .min(knots.len() - 2);
     let ((z0, d0), (z1, d1)) = (knots[i], knots[i + 1]);
     let p = (z - z0) / (z1 - z0);
     d0 + (d1 - d0) * p
@@ -113,7 +159,13 @@ fn piecewise_deg(knots: &[(f32, f32)], z: f32) -> f32 {
 /// that trace; the last (100, `PITCH_RANGE.0`) extends the same slope the 10..80 trace already has out to
 /// full zoom-in - unconfirmed past 80, but it lands within half a degree of a straight extrapolation, so
 /// likely close. Distance is left alone, same as manual zoom (`camera::adjust_view`).
-const PITCH_KNOTS: [(f32, f32); 5] = [(-100.0, 55.37), (0.0, 20.56), (10.0, 19.51), (80.0, 12.70), (100.0, 10.5)];
+const PITCH_KNOTS: [(f32, f32); 5] = [
+    (-100.0, 55.37),
+    (0.0, 20.56),
+    (10.0, 19.51),
+    (80.0, 12.70),
+    (100.0, 10.5),
+];
 
 fn zoom_to_pitch(z: f32) -> f32 {
     piecewise_deg(&PITCH_KNOTS, z).to_radians()
@@ -150,13 +202,28 @@ fn final_pose(flyby: &ResolvedFlyby, start: &CameraRig) -> (f32, f32, f32, f32, 
     let (x, z, yaw) = match &flyby.end_target {
         Some(end) => (half_cell(end.x), half_cell(end.z), render_yaw(end.angle)),
         None => (
-            flyby.positions.last().map_or(start.focus.x, |k| half_cell(k.x)),
-            flyby.positions.last().map_or(start.focus.y, |k| half_cell(k.z)),
-            flyby.angles.last().map_or(start.yaw, |k| render_yaw(k.angle)),
+            flyby
+                .positions
+                .last()
+                .map_or(start.focus.x, |k| half_cell(k.x)),
+            flyby
+                .positions
+                .last()
+                .map_or(start.focus.y, |k| half_cell(k.z)),
+            flyby
+                .angles
+                .last()
+                .map_or(start.yaw, |k| render_yaw(k.angle)),
         ),
     };
-    let pitch = flyby.zooms.last().map_or(start.pitch, |k| zoom_to_pitch(k.zoom as f32));
-    let fov = flyby.zooms.last().map_or(start.fov, |k| zoom_to_fov(k.zoom as f32));
+    let pitch = flyby
+        .zooms
+        .last()
+        .map_or(start.pitch, |k| zoom_to_pitch(k.zoom as f32));
+    let fov = flyby
+        .zooms
+        .last()
+        .map_or(start.fov, |k| zoom_to_fov(k.zoom as f32));
     (x, z, yaw, pitch, fov)
 }
 
@@ -166,10 +233,19 @@ fn final_pose(flyby: &ResolvedFlyby, start: &CameraRig) -> (f32, f32, f32, f32, 
 /// wraps the eased delta the short way round (map cells for position, a turn for angle), like
 /// `camera::flight_point`'s own wrap; `None` for a plain (unwrapped) value like zoom/distance.
 fn channel_value(prev: f32, keyframes: &[(f32, i32, i32)], t: f32, period: Option<f32>) -> f32 {
-    let Some(i) = keyframes.iter().rposition(|&(_, start, _)| start as f32 <= t) else { return prev };
+    let Some(i) = keyframes
+        .iter()
+        .rposition(|&(_, start, _)| start as f32 <= t)
+    else {
+        return prev;
+    };
     let (value, start, duration) = keyframes[i];
     let from = if i == 0 { prev } else { keyframes[i - 1].0 };
-    let p = if duration <= 0 { 1.0 } else { (t - start as f32) / duration as f32 };
+    let p = if duration <= 0 {
+        1.0
+    } else {
+        (t - start as f32) / duration as f32
+    };
     ease_to(from, value, p, period)
 }
 
@@ -195,11 +271,19 @@ fn spawn_banner(mut commands: Commands) {
     commands.spawn((
         FlybyBanner,
         Text::new(""),
-        TextFont { font_size: FontSize::Px(16.0), ..default() },
+        TextFont {
+            font_size: FontSize::Px(16.0),
+            ..default()
+        },
         TextLayout::justify(Justify::Right),
         // `camera_debug`'s own readout sits right below (bottom: px(8)), up to 4 lines tall in dev
         // mode (on by default) - clear of it, not stacked on top of it.
-        Node { position_type: PositionType::Absolute, bottom: px(100), right: px(10), ..default() },
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(100),
+            right: px(10),
+            ..default()
+        },
         Visibility::Hidden,
     ));
 }
@@ -207,8 +291,14 @@ fn spawn_banner(mut commands: Commands) {
 /// "Flyby" blinking while playing, steady "Cancelled flyby" while interrupted (its grace period,
 /// `FLYBY_CANCEL_GRACE_TICKS`), hidden otherwise. Real time (`Res<Time>`), like every other blink in
 /// the client (`progress_bar::blink_bars`): it should keep blinking even while the game itself pauses.
-fn banner(map: Res<CurrentMap>, time: Res<Time>, mut q: Query<(&mut Text, &mut Visibility), With<FlybyBanner>>) {
-    let Ok((mut text, mut vis)) = q.single_mut() else { return };
+fn banner(
+    map: Res<CurrentMap>,
+    time: Res<Time>,
+    mut q: Query<(&mut Text, &mut Visibility), With<FlybyBanner>>,
+) {
+    let Ok((mut text, mut vis)) = q.single_mut() else {
+        return;
+    };
     match &map.0.active_flyby {
         None => {
             vis.set_if_neq(Visibility::Hidden);
@@ -224,19 +314,30 @@ fn banner(map: Res<CurrentMap>, time: Res<Time>, mut q: Query<(&mut Text, &mut V
                 text.0 = "Flyby".to_string();
             }
             let on = (time.elapsed_secs() * BLINK_HZ).fract() < 0.5;
-            vis.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
+            vis.set_if_neq(if on {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            });
         }
     }
 }
 
 /// Whether the playing flyby can be skipped now.
 pub fn skippable(map: &game_core::map::GameMap) -> bool {
-    map.active_flyby.as_ref().is_some_and(|a| a.flyby.allow_interrupt && a.interrupted_at.is_none())
+    map.active_flyby
+        .as_ref()
+        .is_some_and(|a| a.flyby.allow_interrupt && a.interrupted_at.is_none())
 }
 
 /// Space, while a flyby is playing and interruptible and no plan is held (`keymap::space_action`): issues
 /// `Command::CancelFlyby` (`units::select_and_order`'s pattern for turning player input into a command).
-fn cancel_input(keys: Shortcuts, map: Res<CurrentMap>, blueprint: Res<crate::blueprint::Blueprint>, mut schedule: ResMut<GameSchedule>) {
+fn cancel_input(
+    keys: Shortcuts,
+    map: Res<CurrentMap>,
+    blueprint: Res<crate::blueprint::Blueprint>,
+    mut schedule: ResMut<GameSchedule>,
+) {
     let action = crate::keymap::space_action(blueprint.is_active(), skippable(&map.0));
     if keys.just_pressed(Shortcut::CancelFlyby) && action == crate::keymap::SpaceAction::SkipFlyby {
         schedule.issue(Command::CancelFlyby { player: PLAYER });
@@ -257,13 +358,19 @@ mod tests {
     fn zoom_is_calibrated_against_real_flyby_pitch_traces() {
         for &(z, expected_deg) in &[(-100.0, 55.37), (10.0, 19.51), (80.0, 12.70), (0.0, 20.56)] {
             let got_deg = zoom_to_pitch(z).to_degrees();
-            assert!((got_deg - expected_deg).abs() < 6.0, "zoom {z}: got {got_deg}°, expected ~{expected_deg}°");
+            assert!(
+                (got_deg - expected_deg).abs() < 6.0,
+                "zoom {z}: got {got_deg}°, expected ~{expected_deg}°"
+            );
         }
     }
 
     #[test]
     fn full_zoom_in_still_reaches_the_confirmed_pitch_range_floor() {
-        assert!((zoom_to_pitch(100.0) - PITCH_RANGE.0).abs() < 1e-6, "unconfirmed past zoom 80, but lands here by construction");
+        assert!(
+            (zoom_to_pitch(100.0) - PITCH_RANGE.0).abs() < 1e-6,
+            "unconfirmed past zoom 80, but lands here by construction"
+        );
     }
 
     /// rev/camera.md "Zoom changes effective FOV too": live-measured vertical FOV at the same
@@ -273,28 +380,54 @@ mod tests {
     fn zoom_is_calibrated_against_real_flyby_fov_traces() {
         for &(z, expected_deg) in &[(-100.0, 21.6), (0.0, 21.3), (80.0, 12.3)] {
             let got_deg = zoom_to_fov(z).to_degrees();
-            assert!((got_deg - expected_deg).abs() < 1.0, "zoom {z}: got {got_deg}°, expected ~{expected_deg}°");
+            assert!(
+                (got_deg - expected_deg).abs() < 1.0,
+                "zoom {z}: got {got_deg}°, expected ~{expected_deg}°"
+            );
         }
     }
 
     #[test]
     fn zooming_in_narrows_the_fov_not_widens_it() {
-        assert!(zoom_to_fov(80.0) < zoom_to_fov(0.0), "a telephoto effect, confirmed live");
+        assert!(
+            zoom_to_fov(80.0) < zoom_to_fov(0.0),
+            "a telephoto effect, confirmed live"
+        );
     }
 
     #[test]
     fn channel_holds_before_the_first_keyframe_and_after_the_last() {
         let keyframes = [(10.0, 4, 80), (20.0, 100, 10)];
-        assert_eq!(channel_value(5.0, &keyframes, 0.0, None), 5.0, "nothing has started yet");
-        assert_eq!(channel_value(5.0, &keyframes, 200.0, None), 20.0, "holds at the last value");
+        assert_eq!(
+            channel_value(5.0, &keyframes, 0.0, None),
+            5.0,
+            "nothing has started yet"
+        );
+        assert_eq!(
+            channel_value(5.0, &keyframes, 200.0, None),
+            20.0,
+            "holds at the last value"
+        );
     }
 
     #[test]
     fn channel_eases_from_the_previous_keyframe_smoothly() {
         let keyframes = [(10.0, 0, 10), (20.0, 10, 10)];
-        assert_eq!(channel_value(0.0, &keyframes, 0.0, None), 0.0, "p=0 starts at prev");
-        assert_eq!(channel_value(0.0, &keyframes, 10.0, None), 10.0, "p=1 reaches the keyframe");
-        assert_eq!(channel_value(0.0, &keyframes, 20.0, None), 20.0, "second keyframe reached in turn");
+        assert_eq!(
+            channel_value(0.0, &keyframes, 0.0, None),
+            0.0,
+            "p=0 starts at prev"
+        );
+        assert_eq!(
+            channel_value(0.0, &keyframes, 10.0, None),
+            10.0,
+            "p=1 reaches the keyframe"
+        );
+        assert_eq!(
+            channel_value(0.0, &keyframes, 20.0, None),
+            20.0,
+            "second keyframe reached in turn"
+        );
         let mid = channel_value(0.0, &keyframes, 5.0, None);
         assert!(mid > 0.0 && mid < 10.0, "eases in between, {mid}");
     }
@@ -304,7 +437,10 @@ mod tests {
         // From 10 to 350 on a 0..360 wrap: the short way is backward through 0, not forward through 180.
         let keyframes = [(350.0, 0, 10)];
         let eased = channel_value(10.0, &keyframes, 5.0, Some(360.0));
-        assert!((0.0..10.0).contains(&eased.rem_euclid(360.0)) || eased.rem_euclid(360.0) > 350.0, "{eased}");
+        assert!(
+            (0.0..10.0).contains(&eased.rem_euclid(360.0)) || eased.rem_euclid(360.0) > 350.0,
+            "{eased}"
+        );
     }
 
     #[test]
@@ -330,32 +466,76 @@ mod tests {
             let got_deg = render_yaw(raw).to_degrees().rem_euclid(360.0);
             let diff = (got_deg - expected_deg).rem_euclid(360.0);
             let diff = diff.min(360.0 - diff);
-            assert!(diff < 5.0, "raw {raw}: got {got_deg}°, expected ~{expected_deg}°");
+            assert!(
+                diff < 5.0,
+                "raw {raw}: got {got_deg}°, expected ~{expected_deg}°"
+            );
         }
     }
 
     #[test]
     fn final_pose_prefers_end_target_over_the_last_keyframe() {
         let flyby = ResolvedFlyby {
-            positions: vec![ResolvedPos { x: 1, z: 1, start: 0, duration: 1 }],
-            end_target: Some(ResolvedEndTarget { x: 20, z: 22, angle: 0, unknown: 0 }),
+            positions: vec![ResolvedPos {
+                x: 1,
+                z: 1,
+                start: 0,
+                duration: 1,
+            }],
+            end_target: Some(ResolvedEndTarget {
+                x: 20,
+                z: 22,
+                angle: 0,
+                unknown: 0,
+            }),
             ..ResolvedFlyby::default()
         };
         let (x, z, _, _, _) = final_pose(&flyby, &CameraRig::default());
-        assert_eq!((x, z), (10.0, 11.0), "half-cell resolution, not a literal cell index");
+        assert_eq!(
+            (x, z),
+            (10.0, 11.0),
+            "half-cell resolution, not a literal cell index"
+        );
     }
 
     #[test]
     fn final_pose_falls_back_to_the_last_keyframe_without_an_end_target() {
         let flyby = ResolvedFlyby {
-            positions: vec![ResolvedPos { x: 1, z: 1, start: 0, duration: 1 }, ResolvedPos { x: 9, z: 8, start: 10, duration: 1 }],
-            zooms: vec![ResolvedZoom { zoom: 100, start: 0, duration: 1 }],
+            positions: vec![
+                ResolvedPos {
+                    x: 1,
+                    z: 1,
+                    start: 0,
+                    duration: 1,
+                },
+                ResolvedPos {
+                    x: 9,
+                    z: 8,
+                    start: 10,
+                    duration: 1,
+                },
+            ],
+            zooms: vec![ResolvedZoom {
+                zoom: 100,
+                start: 0,
+                duration: 1,
+            }],
             ..ResolvedFlyby::default()
         };
         let (x, z, _, pitch, fov) = final_pose(&flyby, &CameraRig::default());
-        assert_eq!((x, z), (4.5, 4.0), "the last position keyframe, not the first, halved");
-        assert!((pitch - PITCH_RANGE.0).abs() < 1e-6, "the last zoom keyframe");
-        assert!((fov - zoom_to_fov(100.0)).abs() < 1e-6, "the last zoom keyframe, for fov too");
+        assert_eq!(
+            (x, z),
+            (4.5, 4.0),
+            "the last position keyframe, not the first, halved"
+        );
+        assert!(
+            (pitch - PITCH_RANGE.0).abs() < 1e-6,
+            "the last zoom keyframe"
+        );
+        assert!(
+            (fov - zoom_to_fov(100.0)).abs() < 1e-6,
+            "the last zoom keyframe, for fov too"
+        );
     }
 
     #[test]
@@ -364,6 +544,9 @@ mod tests {
         start.focus = Vec2::new(5.0, 6.0);
         start.yaw = 1.0;
         start.pitch = 0.9;
-        assert_eq!(final_pose(&ResolvedFlyby::default(), &start), (5.0, 6.0, 1.0, 0.9, start.fov));
+        assert_eq!(
+            final_pose(&ResolvedFlyby::default(), &start),
+            (5.0, 6.0, 1.0, 0.9, start.fov)
+        );
     }
 }

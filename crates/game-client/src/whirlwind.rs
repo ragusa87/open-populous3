@@ -7,11 +7,11 @@
 //! twigs (`[ours]`).
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
-use crate::grounded::{render_pos, Grounded};
-use crate::sim_time::{seed, SimNow, TICK_SECS};
-use crate::units::art::{alpha_picture_frame, Frame};
-use crate::units::{toward_eye, upload_frames, FrameAsset, PULL_TO_EYE};
-use crate::views::{sync_views, WorldView};
+use crate::grounded::{Grounded, render_pos};
+use crate::sim_time::{SimNow, TICK_SECS, seed};
+use crate::units::art::{Frame, alpha_picture_frame};
+use crate::units::{FrameAsset, PULL_TO_EYE, toward_eye, upload_frames};
+use crate::views::{WorldView, sync_views};
 use crate::world::{CurrentMap, LevelList};
 use bevy::ecs::system::SystemParamItem;
 use bevy::light::NotShadowCaster;
@@ -20,9 +20,12 @@ use game_core::effect::{Effect, EffectKind};
 use game_core::id::Id;
 use game_core::map::GameMap;
 use game_core::time::Tick;
-use game_core::whirlwind::{Debris, Tint, SEGMENTS};
+use game_core::whirlwind::{Debris, SEGMENTS, Tint};
 use pop3_format::blend::{AlphaTable, STRENGTHS};
-use pop3_format::catalog::{EFFECT_SPRITE_FILE, WHIRLWIND_BRANCH_SPRITES, WHIRLWIND_DUST_SPRITES, WHIRLWIND_FUNNEL_SPRITES, WHIRLWIND_GOLD, WHIRLWIND_ORANGE, WHIRLWIND_RED};
+use pop3_format::catalog::{
+    EFFECT_SPRITE_FILE, WHIRLWIND_BRANCH_SPRITES, WHIRLWIND_DUST_SPRITES, WHIRLWIND_FUNNEL_SPRITES,
+    WHIRLWIND_GOLD, WHIRLWIND_ORANGE, WHIRLWIND_RED,
+};
 use pop3_format::{Picture, SpriteBank, Theme, WORLD_UNITS_PER_CELL};
 use std::f32::consts::TAU;
 use std::path::Path;
@@ -55,7 +58,10 @@ pub fn dust_frame(secs: f32, frames: usize) -> usize {
 
 /// `AlphaTable::rgba`, with tint 2 in `gold` instead of the level's own cream.
 fn gold_lut(mut rgba: [[u8; 4]; 256], gold: [u8; 3]) -> [[u8; 4]; 256] {
-    for (s, px) in rgba[GOLD_TINT * STRENGTHS..(GOLD_TINT + 1) * STRENGTHS].iter_mut().enumerate() {
+    for (s, px) in rgba[GOLD_TINT * STRENGTHS..(GOLD_TINT + 1) * STRENGTHS]
+        .iter_mut()
+        .enumerate()
+    {
         *px = [gold[0], gold[1], gold[2], (s * 255 / (STRENGTHS - 1)) as u8];
     }
     rgba
@@ -75,30 +81,72 @@ fn original_frames(data_dir: &Path) -> Result<Looks, String> {
     let err = |e: pop3_format::LevelError| e.to_string();
     let bank = SpriteBank::load(data_dir, EFFECT_SPRITE_FILE).map_err(err)?;
     let palette = Theme::load(data_dir, 0).map_err(err)?.palette;
-    let colour = |i: usize| palette.get(i).copied().ok_or(format!("no palette entry {i}"));
+    let colour = |i: usize| {
+        palette
+            .get(i)
+            .copied()
+            .ok_or(format!("no palette entry {i}"))
+    };
     let rgba = AlphaTable::load(data_dir, 0).map_err(err)?.rgba(&palette);
-    let (gold, water) = (gold_lut(rgba, colour(WHIRLWIND_GOLD)?), gold_lut(rgba, WATER));
+    let (gold, water) = (
+        gold_lut(rgba, colour(WHIRLWIND_GOLD)?),
+        gold_lut(rgba, WATER),
+    );
     let frames = |range: std::ops::RangeInclusive<usize>, centred: bool, lut: &[[u8; 4]; 256]| {
         range
             .map(|i| {
-                let sprite = bank.sprites.get(i).ok_or(format!("no sprite {i} in {EFFECT_SPRITE_FILE}"))?;
-                let origin = (sprite.width / 2, if centred { sprite.height / 2 } else { sprite.height.saturating_sub(1) });
-                Ok(alpha_picture_frame(&Picture { sprite: sprite.clone(), origin }, lut))
+                let sprite = bank
+                    .sprites
+                    .get(i)
+                    .ok_or(format!("no sprite {i} in {EFFECT_SPRITE_FILE}"))?;
+                let origin = (
+                    sprite.width / 2,
+                    if centred {
+                        sprite.height / 2
+                    } else {
+                        sprite.height.saturating_sub(1)
+                    },
+                );
+                Ok(alpha_picture_frame(
+                    &Picture {
+                        sprite: sprite.clone(),
+                        origin,
+                    },
+                    lut,
+                ))
             })
             .collect::<Result<Vec<_>, String>>()
     };
     let tint = |i: usize| colour(i).map(|[r, g, b]| Color::srgb_u8(r, g, b));
     Ok(Looks {
-        funnel: [frames(WHIRLWIND_FUNNEL_SPRITES, false, &gold)?, frames(WHIRLWIND_FUNNEL_SPRITES, false, &water)?],
-        dust: [frames(WHIRLWIND_DUST_SPRITES, false, &gold)?, frames(WHIRLWIND_DUST_SPRITES, false, &water)?],
+        funnel: [
+            frames(WHIRLWIND_FUNNEL_SPRITES, false, &gold)?,
+            frames(WHIRLWIND_FUNNEL_SPRITES, false, &water)?,
+        ],
+        dust: [
+            frames(WHIRLWIND_DUST_SPRITES, false, &gold)?,
+            frames(WHIRLWIND_DUST_SPRITES, false, &water)?,
+        ],
         branch: frames(WHIRLWIND_BRANCH_SPRITES, true, &gold)?,
         tints: [tint(WHIRLWIND_RED)?, tint(WHIRLWIND_ORANGE)?],
     })
 }
 
-fn frame_of((w, h): (usize, usize), origin: (usize, usize), pixel: impl Fn(f32, f32) -> Option<[u8; 4]>) -> Frame {
-    let rgba = (0..w * h).flat_map(|i| pixel((i % w) as f32 + 0.5, (i / w) as f32 + 0.5).unwrap_or([0, 0, 0, 0])).collect();
-    Frame { width: w, height: h, origin, rgba, scale: 1 }
+fn frame_of(
+    (w, h): (usize, usize),
+    origin: (usize, usize),
+    pixel: impl Fn(f32, f32) -> Option<[u8; 4]>,
+) -> Frame {
+    let rgba = (0..w * h)
+        .flat_map(|i| pixel((i % w) as f32 + 0.5, (i / w) as f32 + 0.5).unwrap_or([0, 0, 0, 0]))
+        .collect();
+    Frame {
+        width: w,
+        height: h,
+        origin,
+        rgba,
+        scale: 1,
+    }
 }
 
 /// Our funnel ring at `phase` (0..16): a thin swirling ellipse, brighter where the swirl's streaks pass.
@@ -119,7 +167,11 @@ pub fn our_ring(phase: usize, colour: [u8; 3]) -> Frame {
 pub fn our_puff(k: usize, colour: [u8; 3]) -> Frame {
     let (w, h) = PUFF;
     let t = k as f32 / (DUST_FRAMES - 1) as f32;
-    let (cx, cy, r) = (w as f32 / 2.0, h as f32 * 0.7, (0.25 + 0.7 * t) * h as f32 / 2.0);
+    let (cx, cy, r) = (
+        w as f32 / 2.0,
+        h as f32 * 0.7,
+        (0.25 + 0.7 * t) * h as f32 / 2.0,
+    );
     frame_of(PUFF, (w / 2, h - 1), |x, y| {
         let d = (((x - cx) / 1.6).powi(2) + (y - cy).powi(2)).sqrt() / r;
         let a = (1.0 - d).max(0.0) * (1.0 - t * 0.8);
@@ -140,7 +192,8 @@ pub fn our_twig(k: usize) -> Frame {
     let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
     let at = |u: f32, v: f32| (cx + u * c - v * s, cy + u * s + v * c);
     frame_of(TWIG, (w / 2, h / 2), |x, y| {
-        let d = segment((x, y), at(-22.0, 0.0), at(22.0, 0.0)).min(segment((x, y), at(6.0, 0.0), at(18.0, -10.0)) + 0.6);
+        let d = segment((x, y), at(-22.0, 0.0), at(22.0, 0.0))
+            .min(segment((x, y), at(6.0, 0.0), at(18.0, -10.0)) + 0.6);
         (d < 1.8).then_some([62, 40, 22, 255])
     })
 }
@@ -148,7 +201,12 @@ pub fn our_twig(k: usize) -> Frame {
 fn our_frames() -> Looks {
     let ring = |c| (0..SEGMENTS).map(|k| our_ring(k, c)).collect();
     let puff = |c| (0..DUST_FRAMES).map(|k| our_puff(k, c)).collect();
-    Looks { funnel: [ring(OUR_GOLD), ring(WATER)], dust: [puff(OUR_GOLD), puff(WATER)], branch: (0..BRANCH_FRAMES).map(our_twig).collect(), tints: [OUR_RED, OUR_ORANGE] }
+    Looks {
+        funnel: [ring(OUR_GOLD), ring(WATER)],
+        dust: [puff(OUR_GOLD), puff(WATER)],
+        branch: (0..BRANCH_FRAMES).map(our_twig).collect(),
+        tints: [OUR_RED, OUR_ORANGE],
+    }
 }
 
 #[derive(Resource)]
@@ -164,13 +222,37 @@ pub struct WhirlwindAssets {
     wood: Option<FrameAsset>,
 }
 
-fn tinted(mats: &mut Assets<StandardMaterial>, base: &Handle<StandardMaterial>, tint: Color) -> Handle<StandardMaterial> {
-    let material = mats.get(base).cloned().map(|m| StandardMaterial { base_color: tint, ..m }).unwrap_or_default();
+fn tinted(
+    mats: &mut Assets<StandardMaterial>,
+    base: &Handle<StandardMaterial>,
+    tint: Color,
+) -> Handle<StandardMaterial> {
+    let material = mats
+        .get(base)
+        .cloned()
+        .map(|m| StandardMaterial {
+            base_color: tint,
+            ..m
+        })
+        .unwrap_or_default();
     mats.add(material)
 }
 
-fn load_assets(levels: Res<LevelList>, mut commands: Commands, mut images: ResMut<Assets<Image>>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>) {
-    let original = levels.original.then(|| original_frames(&levels.data_dir).map_err(|e| warn!("original whirlwind sprites: {e}")).ok()).flatten();
+fn load_assets(
+    levels: Res<LevelList>,
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let original = levels
+        .original
+        .then(|| {
+            original_frames(&levels.data_dir)
+                .map_err(|e| warn!("original whirlwind sprites: {e}"))
+                .ok()
+        })
+        .flatten();
     let looks = original.unwrap_or_else(our_frames);
     let [red, orange] = looks.tints;
     let mut upload = |frames: &[Frame]| upload_frames(frames, &mut images, &mut meshes, &mut mats);
@@ -178,10 +260,26 @@ fn load_assets(levels: Res<LevelList>, mut commands: Commands, mut images: ResMu
     let dust = looks.dust.each_ref().map(|d| upload(d));
     let branch = upload(&looks.branch);
     let wood = crate::wood::wood_frame(&levels).and_then(|f| upload(&[f]).pop());
-    let (Some(f), Some(d)) = (funnel[0].first().map(|f| f.material.clone()), dust[0].first().map(|d| d.material.clone())) else { return };
-    let funnel_tints = [f.clone(), tinted(&mut mats, &f, red), tinted(&mut mats, &f, orange)];
+    let (Some(f), Some(d)) = (
+        funnel[0].first().map(|f| f.material.clone()),
+        dust[0].first().map(|d| d.material.clone()),
+    ) else {
+        return;
+    };
+    let funnel_tints = [
+        f.clone(),
+        tinted(&mut mats, &f, red),
+        tinted(&mut mats, &f, orange),
+    ];
     let dust_red = tinted(&mut mats, &d, red);
-    commands.insert_resource(WhirlwindAssets { funnel, funnel_tints, dust, dust_red, branch, wood });
+    commands.insert_resource(WhirlwindAssets {
+        funnel,
+        funnel_tints,
+        dust,
+        dust_red,
+        branch,
+        wood,
+    });
 }
 
 /// Which frames (0 gold, 1 water) a tint draws with, and which of the gold funnel's tinted materials, if any.
@@ -194,25 +292,64 @@ pub fn look(t: Tint) -> (usize, Option<usize>) {
     }
 }
 
-type Parts<'w, 's> = Query<'w, 's, (&'static mut Transform, &'static mut Visibility, &'static mut Mesh3d, &'static mut MeshMaterial3d<StandardMaterial>), Without<GameCamera>>;
+type Parts<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Transform,
+        &'static mut Visibility,
+        &'static mut Mesh3d,
+        &'static mut MeshMaterial3d<StandardMaterial>,
+    ),
+    Without<GameCamera>,
+>;
 type Eye = Query<'static, 'static, &'static Transform, With<GameCamera>>;
 
 /// A sprite at `at` (world units), `lift` terrain units above the ground there: camera-facing, pulled towards the eye
 /// like the units, `width` times as wide; None off the drawn planet.
-fn place(map: &GameMap, at: (u16, u16), lift: f32, width: f32, rig: &CameraRig, curve: &CurveParamsRes, eye: &Transform) -> Option<Transform> {
+fn place(
+    map: &GameMap,
+    at: (u16, u16),
+    lift: f32,
+    width: f32,
+    rig: &CameraRig,
+    curve: &CurveParamsRes,
+    eye: &Transform,
+) -> Option<Transform> {
     let cells = Vec2::new(at.0 as f32, at.1 as f32) / WORLD_UNITS_PER_CELL as f32;
-    let feet = render_pos(&map.terrain, &Grounded { at: cells, half: 0.0 }, rig.focus, &curve.0)? + Vec3::Y * lift * curve.0.height_scale;
+    let feet = render_pos(
+        &map.terrain,
+        &Grounded {
+            at: cells,
+            half: 0.0,
+        },
+        rig.focus,
+        &curve.0,
+    )? + Vec3::Y * lift * curve.0.height_scale;
     let (pull, scale) = toward_eye(feet, eye.translation, PULL_TO_EYE);
     let facing = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
-    Some(Transform { translation: feet + pull, rotation: facing, scale: Vec3::new(width * scale, scale, scale) })
+    Some(Transform {
+        translation: feet + pull,
+        rotation: facing,
+        scale: Vec3::new(width * scale, scale, scale),
+    })
 }
 
 fn ground(map: &GameMap, at: (u16, u16)) -> f32 {
-    map.terrain.height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL) as f32
+    map.terrain
+        .height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL) as f32
 }
 
-fn show(parts: &mut Parts<'_, '_>, part: Entity, pose: Option<Transform>, frame: &FrameAsset, material: &Handle<StandardMaterial>) {
-    let Ok((mut t, mut vis, mut mesh, mut mat)) = parts.get_mut(part) else { return };
+fn show(
+    parts: &mut Parts<'_, '_>,
+    part: Entity,
+    pose: Option<Transform>,
+    frame: &FrameAsset,
+    material: &Handle<StandardMaterial>,
+) {
+    let Ok((mut t, mut vis, mut mesh, mut mat)) = parts.get_mut(part) else {
+        return;
+    };
     let Some(pose) = pose else {
         *vis = Visibility::Hidden;
         return;
@@ -229,11 +366,22 @@ fn show(parts: &mut Parts<'_, '_>, part: Entity, pose: Option<Transform>, frame:
 fn spawn_parts(view: &mut EntityCommands, frames: &[FrameAsset], n: usize) -> Option<Vec<Entity>> {
     let first = frames.first()?;
     let mut parts = Vec::with_capacity(n);
-    view.insert((Transform::default(), Visibility::Visible)).with_children(|v| {
-        for _ in 0..n {
-            parts.push(v.spawn((Mesh3d(first.mesh.clone()), MeshMaterial3d(first.material.clone()), NotShadowCaster, crate::hover::NoOutline, Transform::default(), Visibility::Hidden)).id());
-        }
-    });
+    view.insert((Transform::default(), Visibility::Visible))
+        .with_children(|v| {
+            for _ in 0..n {
+                parts.push(
+                    v.spawn((
+                        Mesh3d(first.mesh.clone()),
+                        MeshMaterial3d(first.material.clone()),
+                        NotShadowCaster,
+                        crate::hover::NoOutline,
+                        Transform::default(),
+                        Visibility::Hidden,
+                    ))
+                    .id(),
+                );
+            }
+        });
     Some(parts)
 }
 
@@ -245,27 +393,61 @@ pub struct FunnelView {
 
 impl WorldView for FunnelView {
     type Model = (Id<Effect>, Effect);
-    type Params = (Res<'static, CurrentMap>, Option<Res<'static, WhirlwindAssets>>, Parts<'static, 'static>, Eye, Res<'static, CameraRig>, Res<'static, CurveParamsRes>);
+    type Params = (
+        Res<'static, CurrentMap>,
+        Option<Res<'static, WhirlwindAssets>>,
+        Parts<'static, 'static>,
+        Eye,
+        Res<'static, CameraRig>,
+        Res<'static, CurveParamsRes>,
+    );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects.entries().filter(|(_, e)| matches!(e.kind, EffectKind::Whirlwind(_)))
+        map.effects
+            .entries()
+            .filter(|(_, e)| matches!(e.kind, EffectKind::Whirlwind(_)))
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
         id.raw()
     }
 
-    fn spawn(_: &(Id<Effect>, Effect), view: &mut EntityCommands, (_, assets, ..): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        _: &(Id<Effect>, Effect),
+        view: &mut EntityCommands,
+        (_, assets, ..): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let assets = assets.as_ref()?;
-        Some(FunnelView { parts: spawn_parts(view, &assets.funnel[0], SEGMENTS)? })
+        Some(FunnelView {
+            parts: spawn_parts(view, &assets.funnel[0], SEGMENTS)?,
+        })
     }
 
-    fn update(&self, (_, e): &(Id<Effect>, Effect), _: SimNow, (map, assets, parts, eye, rig, curve): &mut SystemParamItem<Self::Params>) {
-        let (Some(assets), Ok(eye), EffectKind::Whirlwind(w)) = (assets.as_ref(), eye.single(), &e.kind) else { return };
+    fn update(
+        &self,
+        (_, e): &(Id<Effect>, Effect),
+        _: SimNow,
+        (map, assets, parts, eye, rig, curve): &mut SystemParamItem<Self::Params>,
+    ) {
+        let (Some(assets), Ok(eye), EffectKind::Whirlwind(w)) =
+            (assets.as_ref(), eye.single(), &e.kind)
+        else {
+            return;
+        };
         let eye = *eye;
         for (index, &part) in self.parts.iter().enumerate() {
             let segment = w.segments().iter().find(|s| s.index as usize == index);
-            let pose = segment.and_then(|s| place(&map.0, (s.x, s.z), s.height as f32 - ground(&map.0, (s.x, s.z)), width_scale(s.index), rig, curve, &eye));
+            let pose = segment.and_then(|s| {
+                place(
+                    &map.0,
+                    (s.x, s.z),
+                    s.height as f32 - ground(&map.0, (s.x, s.z)),
+                    width_scale(s.index),
+                    rig,
+                    curve,
+                    &eye,
+                )
+            });
             let (set, tinted) = look(segment.map_or(Tint::Gold, |s| s.tint));
             let frames = &assets.funnel[set];
             let frame = &frames[segment.map_or(0, |s| s.frame as usize % frames.len())];
@@ -283,29 +465,59 @@ pub struct DustView {
 
 impl WorldView for DustView {
     type Model = (Id<Effect>, Effect);
-    type Params = (Res<'static, CurrentMap>, Option<Res<'static, WhirlwindAssets>>, Parts<'static, 'static>, Eye, Res<'static, CameraRig>, Res<'static, CurveParamsRes>);
+    type Params = (
+        Res<'static, CurrentMap>,
+        Option<Res<'static, WhirlwindAssets>>,
+        Parts<'static, 'static>,
+        Eye,
+        Res<'static, CameraRig>,
+        Res<'static, CurveParamsRes>,
+    );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects.entries().filter(|(_, e)| matches!(e.kind, EffectKind::WhirlwindDust(_)))
+        map.effects
+            .entries()
+            .filter(|(_, e)| matches!(e.kind, EffectKind::WhirlwindDust(_)))
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
         id.raw()
     }
 
-    fn spawn(_: &(Id<Effect>, Effect), view: &mut EntityCommands, (_, assets, ..): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        _: &(Id<Effect>, Effect),
+        view: &mut EntityCommands,
+        (_, assets, ..): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let assets = assets.as_ref()?;
-        Some(DustView { part: spawn_parts(view, &assets.dust[0], 1)?[0] })
+        Some(DustView {
+            part: spawn_parts(view, &assets.dust[0], 1)?[0],
+        })
     }
 
-    fn update(&self, (_, e): &(Id<Effect>, Effect), now: SimNow, (map, assets, parts, eye, rig, curve): &mut SystemParamItem<Self::Params>) {
-        let (Some(assets), Ok(eye), EffectKind::WhirlwindDust(tint)) = (assets.as_ref(), eye.single(), &e.kind) else { return };
+    fn update(
+        &self,
+        (_, e): &(Id<Effect>, Effect),
+        now: SimNow,
+        (map, assets, parts, eye, rig, curve): &mut SystemParamItem<Self::Params>,
+    ) {
+        let (Some(assets), Ok(eye), EffectKind::WhirlwindDust(tint)) =
+            (assets.as_ref(), eye.single(), &e.kind)
+        else {
+            return;
+        };
         let start = Tick::from_wire(map.0.now.to_wire().wrapping_sub(e.left.done().get()));
         let secs = now.secs_since(start);
-        let pose = (secs >= 0.0).then(|| place(&map.0, (e.x, e.z), 0.0, 1.0, rig, curve, eye)).flatten();
+        let pose = (secs >= 0.0)
+            .then(|| place(&map.0, (e.x, e.z), 0.0, 1.0, rig, curve, eye))
+            .flatten();
         let frames = &assets.dust[look(*tint).0];
         let frame = &frames[dust_frame(secs, frames.len())];
-        let material = if *tint == Tint::RedOrange { assets.dust_red.clone() } else { frame.material.clone() };
+        let material = if *tint == Tint::RedOrange {
+            assets.dust_red.clone()
+        } else {
+            frame.material.clone()
+        };
         show(parts, self.part, pose, frame, &material);
     }
 }
@@ -318,7 +530,14 @@ pub struct DebrisView {
 
 impl WorldView for DebrisView {
     type Model = (Id<Debris>, Debris);
-    type Params = (Res<'static, CurrentMap>, Option<Res<'static, WhirlwindAssets>>, Parts<'static, 'static>, Eye, Res<'static, CameraRig>, Res<'static, CurveParamsRes>);
+    type Params = (
+        Res<'static, CurrentMap>,
+        Option<Res<'static, WhirlwindAssets>>,
+        Parts<'static, 'static>,
+        Eye,
+        Res<'static, CameraRig>,
+        Res<'static, CurveParamsRes>,
+    );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Debris>, Debris)> {
         map.debris.entries()
@@ -328,16 +547,33 @@ impl WorldView for DebrisView {
         id.raw()
     }
 
-    fn spawn(_: &(Id<Debris>, Debris), view: &mut EntityCommands, (_, assets, ..): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        _: &(Id<Debris>, Debris),
+        view: &mut EntityCommands,
+        (_, assets, ..): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let assets = assets.as_ref()?;
-        Some(DebrisView { part: spawn_parts(view, &assets.branch, 1)?[0] })
+        Some(DebrisView {
+            part: spawn_parts(view, &assets.branch, 1)?[0],
+        })
     }
 
-    fn update(&self, (id, d): &(Id<Debris>, Debris), now: SimNow, (map, assets, parts, eye, rig, curve): &mut SystemParamItem<Self::Params>) {
-        let (Some(assets), Ok(eye)) = (assets.as_ref(), eye.single()) else { return };
-        let lift = d.motion.height.map_or(0.0, |h| h as f32 - ground(&map.0, (d.x, d.z)));
+    fn update(
+        &self,
+        (id, d): &(Id<Debris>, Debris),
+        now: SimNow,
+        (map, assets, parts, eye, rig, curve): &mut SystemParamItem<Self::Params>,
+    ) {
+        let (Some(assets), Ok(eye)) = (assets.as_ref(), eye.single()) else {
+            return;
+        };
+        let lift = d
+            .motion
+            .height
+            .map_or(0.0, |h| h as f32 - ground(&map.0, (d.x, d.z)));
         let pose = place(&map.0, (d.x, d.z), lift.max(0.0), 1.0, rig, curve, eye);
-        let k = (now.tick.to_wire() as usize + (seed(id.raw()) * 9.0) as usize) % assets.branch.len();
+        let k =
+            (now.tick.to_wire() as usize + (seed(id.raw()) * 9.0) as usize) % assets.branch.len();
         let frame = match (d.kind, &assets.wood) {
             (game_core::whirlwind::DebrisKind::Wood, Some(wood)) => wood,
             _ => &assets.branch[k],
@@ -352,7 +588,13 @@ impl Plugin for WhirlwindPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load_assets).add_systems(
             Update,
-            (sync_views::<FunnelView>, sync_views::<DustView>, sync_views::<DebrisView>).chain().after(crate::units::run_ticks),
+            (
+                sync_views::<FunnelView>,
+                sync_views::<DustView>,
+                sync_views::<DebrisView>,
+            )
+                .chain()
+                .after(crate::units::run_ticks),
         );
     }
 }
@@ -388,13 +630,31 @@ mod tests {
     #[test]
     fn our_sprites_have_the_originals_sizes_and_something_drawn() {
         let looks = our_frames();
-        for f in looks.funnel.iter().chain(&looks.dust).flatten().chain(&looks.branch) {
+        for f in looks
+            .funnel
+            .iter()
+            .chain(&looks.dust)
+            .flatten()
+            .chain(&looks.branch)
+        {
             assert!(f.rgba.chunks_exact(4).any(|px| px[3] > 0));
         }
         let ring = our_ring(0, OUR_GOLD);
-        assert_eq!((ring.width, ring.height, ring.origin), (80, 50, (40, 49)), "bottom-centred");
-        assert_ne!(our_ring(0, OUR_GOLD).rgba, our_ring(4, OUR_GOLD).rgba, "the phases differ");
-        assert_ne!(our_ring(0, OUR_GOLD).rgba, our_ring(0, WATER).rgba, "water-coloured over the sea");
+        assert_eq!(
+            (ring.width, ring.height, ring.origin),
+            (80, 50, (40, 49)),
+            "bottom-centred"
+        );
+        assert_ne!(
+            our_ring(0, OUR_GOLD).rgba,
+            our_ring(4, OUR_GOLD).rgba,
+            "the phases differ"
+        );
+        assert_ne!(
+            our_ring(0, OUR_GOLD).rgba,
+            our_ring(0, WATER).rgba,
+            "water-coloured over the sea"
+        );
     }
 
     #[test]

@@ -4,19 +4,19 @@
 //! falls apart after `LIFE` turns. Destroyed, a boat on the water sinks and one on land explodes; a balloon rises,
 //! then explodes. A boat whose cell turns to land is stranded: emptied, it keels over and explodes later.
 
-use crate::angle::{atan2, Angle};
+use crate::angle::{Angle, atan2};
 use crate::building::BuildingKind;
 use crate::command::Command;
-use crate::tribes::{Owner, TribeId};
 use crate::health::Health;
 use crate::id::Id;
 use crate::map::{GameMap, Lcg};
 use crate::motion::{Motion, Velocity};
 use crate::path::{self, Ground, Mobility, Walled};
-use crate::unit::is_sea;
 use crate::terrain::Heightmap;
 use crate::time::{Countdown, Every, Tick, Ticks};
-use crate::unit::{isqrt, torus_delta, Action, Order, Unit, UnitId, UnitKind};
+use crate::tribes::{Owner, TribeId};
+use crate::unit::is_sea;
+use crate::unit::{Action, Order, Unit, UnitId, UnitKind, isqrt, torus_delta};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 pub type VehicleId = Id<Vehicle>;
@@ -155,7 +155,10 @@ pub struct Launch {
 
 impl Default for Launch {
     fn default() -> Self {
-        Launch { done: 0, of: LAUNCH_WORK }
+        Launch {
+            done: 0,
+            of: LAUNCH_WORK,
+        }
     }
 }
 
@@ -196,15 +199,27 @@ impl Side {
 pub enum State {
     Parked,
     /// On its way to `to`.
-    Moving { to: (u16, u16) },
+    Moving {
+        to: (u16, u16),
+    },
     /// Empty, slowly on its way to a resting place at `to` (`DRIFT_SPEED`).
-    Drifting { to: (u16, u16) },
+    Drifting {
+        to: (u16, u16),
+    },
     /// A destroyed boat going down, `depth` under where it floated, its bow up by `pitch`.
-    Sinking { depth: u16, pitch: Angle },
+    Sinking {
+        depth: u16,
+        pitch: Angle,
+    },
     /// A destroyed balloon going up, `climbed` over its hover height.
-    Rising { climbed: u16 },
+    Rising {
+        climbed: u16,
+    },
     /// A boat on land, keeled over to `side` by `roll`.
-    Stranded { side: Side, roll: Angle },
+    Stranded {
+        side: Side,
+        roll: Angle,
+    },
 }
 
 /// What a vehicle's turn does to others: the map applies it (`GameMap::tend_vehicles`).
@@ -257,13 +272,38 @@ pub struct Vehicle {
 
 impl Vehicle {
     /// A new, empty vehicle parked at `at`.
-    pub fn new(kind: VehicleKind, owner: impl Into<Owner>, (x, z): (u16, u16), heading: Angle) -> Self {
+    pub fn new(
+        kind: VehicleKind,
+        owner: impl Into<Owner>,
+        (x, z): (u16, u16),
+        heading: Angle,
+    ) -> Self {
         let owner = owner.into();
-        Vehicle { kind, owner, x, z, heading, health: Health::full(LIFE), state: State::Parked, passengers: Vec::new(), wait: Countdown::new(Ticks::ZERO), float: None, was_at: None, route: Vec::new(), planned: false, speed: 0, driver_stopped: false, chasing: None }
+        Vehicle {
+            kind,
+            owner,
+            x,
+            z,
+            heading,
+            health: Health::full(LIFE),
+            state: State::Parked,
+            passengers: Vec::new(),
+            wait: Countdown::new(Ticks::ZERO),
+            float: None,
+            was_at: None,
+            route: Vec::new(),
+            planned: false,
+            speed: 0,
+            driver_stopped: false,
+            chasing: None,
+        }
     }
 
     pub fn cell(&self) -> (i32, i32) {
-        ((self.x as u32 / WORLD_UNITS_PER_CELL) as i32, (self.z as u32 / WORLD_UNITS_PER_CELL) as i32)
+        (
+            (self.x as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (self.z as u32 / WORLD_UNITS_PER_CELL) as i32,
+        )
     }
 
     /// Sinking or rising: past saving, nobody gets on.
@@ -273,7 +313,9 @@ impl Vehicle {
 
     /// Seats nobody sits in.
     pub fn free_seats(&self) -> u8 {
-        self.kind.seats().saturating_sub(self.passengers.len() as u8)
+        self.kind
+            .seats()
+            .saturating_sub(self.passengers.len() as u8)
     }
 
     /// The height its people are at: the ground (the sea's surface) under a boat, a sinking one's depth left out (drawn
@@ -298,13 +340,26 @@ impl Vehicle {
             speed => LOOK_AHEAD
                 .iter()
                 .map(|&k| {
-                    let (dx, dz) = crate::angle::rotate((k * speed as i32, 0), self.heading.steps());
-                    (self.x.wrapping_add(dx as u16), self.z.wrapping_add(dz as u16))
+                    let (dx, dz) =
+                        crate::angle::rotate((k * speed as i32, 0), self.heading.steps());
+                    (
+                        self.x.wrapping_add(dx as u16),
+                        self.z.wrapping_add(dz as u16),
+                    )
                 })
                 .collect(),
         };
-        let cell = |p: (u16, u16)| ((p.0 as u32 / WORLD_UNITS_PER_CELL) as i32, (p.1 as u32 / WORLD_UNITS_PER_CELL) as i32);
-        points.into_iter().map(|p| ground_at(terrain, p).saturating_add(hover(cell(p)))).max().unwrap_or(HOVER)
+        let cell = |p: (u16, u16)| {
+            (
+                (p.0 as u32 / WORLD_UNITS_PER_CELL) as i32,
+                (p.1 as u32 / WORLD_UNITS_PER_CELL) as i32,
+            )
+        };
+        points
+            .into_iter()
+            .map(|p| ground_at(terrain, p).saturating_add(hover(cell(p))))
+            .max()
+            .unwrap_or(HOVER)
     }
 
     /// Sets off to `to` (world units), planning its way on its next turn; nothing once destroyed or stranded.
@@ -336,7 +391,10 @@ impl Vehicle {
     /// Whether a person of tribe `owner` may get on now: a free seat, not wrecked nor stranded, and empty or already
     /// that tribe's (an empty enemy vehicle becomes the boarder's).
     pub fn welcomes(&self, owner: impl Into<Owner>) -> bool {
-        !self.is_destroyed() && !matches!(self.state, State::Stranded { .. }) && self.free_seats() > 0 && (self.passengers.is_empty() || self.owner == owner.into())
+        !self.is_destroyed()
+            && !matches!(self.state, State::Stranded { .. })
+            && self.free_seats() > 0
+            && (self.passengers.is_empty() || self.owner == owner.into())
     }
 
     /// `unit` of tribe `owner` takes a seat: the vehicle is that tribe's now and waits `BOARD_WAIT` before moving.
@@ -348,45 +406,80 @@ impl Vehicle {
 
     /// One turn: a destroyed one sinks or rises; a boat on land strands; health goes down, full again while it moves
     /// or carries anyone; then it moves on.
-    pub fn tick(&mut self, now: Tick, ground: &impl Ground, hover: impl Fn((i32, i32)) -> u16, rng: &mut Lcg) -> Option<VehicleEvent> {
+    pub fn tick(
+        &mut self,
+        now: Tick,
+        ground: &impl Ground,
+        hover: impl Fn((i32, i32)) -> u16,
+        rng: &mut Lcg,
+    ) -> Option<VehicleEvent> {
         let terrain = ground.terrain();
         self.was_at = Some(self.altitude(terrain));
         match self.state {
             State::Sinking { depth, pitch } => {
                 let depth = depth.saturating_add(SINK_STEP);
-                self.state = State::Sinking { depth, pitch: pitch.turned(SINK_TILT).min(SINK_TILT_MAX) };
+                self.state = State::Sinking {
+                    depth,
+                    pitch: pitch.turned(SINK_TILT).min(SINK_TILT_MAX),
+                };
                 return (depth >= SUNK_DEPTH).then_some(VehicleEvent::Sunk);
             }
             State::Rising { climbed } => {
-                self.state = State::Rising { climbed: climbed.saturating_add(RISE_STEP) };
-                return (self.altitude(terrain) >= BURST_ALTITUDE).then_some(VehicleEvent::Exploded);
+                self.state = State::Rising {
+                    climbed: climbed.saturating_add(RISE_STEP),
+                };
+                return (self.altitude(terrain) >= BURST_ALTITUDE)
+                    .then_some(VehicleEvent::Exploded);
             }
             _ => {}
         }
         let on_land = !is_sea(terrain, self.cell());
         if let State::Stranded { side, roll } = self.state {
             self.state = match on_land {
-                true => State::Stranded { side, roll: keel(roll, side) },
+                true => State::Stranded {
+                    side,
+                    roll: keel(roll, side),
+                },
                 false => State::Parked,
             };
         } else if self.kind == VehicleKind::Boat && on_land && STRAND_EVERY.fires(now, 0) {
-            let side = if rng.next_u32() & 1 == 0 { Side::Port } else { Side::Starboard };
-            self.health = Health::new(STRANDED_LIFE + (rng.next_u32() % STRANDED_SPREAD) as u16, LIFE);
-            self.state = State::Stranded { side, roll: Angle::ZERO };
+            let side = if rng.next_u32() & 1 == 0 {
+                Side::Port
+            } else {
+                Side::Starboard
+            };
+            self.health = Health::new(
+                STRANDED_LIFE + (rng.next_u32() % STRANDED_SPREAD) as u16,
+                LIFE,
+            );
+            self.state = State::Stranded {
+                side,
+                roll: Angle::ZERO,
+            };
             self.route.clear();
             return Some(VehicleEvent::PutOut);
         }
         if self.health.damage(1) {
             return Some(self.destroyed(terrain));
         }
-        if matches!(self.state, State::Moving { .. } | State::Drifting { .. }) || !self.passengers.is_empty() {
+        if matches!(self.state, State::Moving { .. } | State::Drifting { .. })
+            || !self.passengers.is_empty()
+        {
             self.health.heal(LIFE);
         }
         match self.state {
             State::Moving { to } if self.wait.tick() => {
-                let off = crate::angle::atan2(torus_delta(self.z, to.1), torus_delta(self.x, to.0)).steps().wrapping_sub(self.heading.steps()) % crate::angle::TURN;
-                let off_course = self.kind == VehicleKind::Balloon && off.min(crate::angle::TURN - off) >= OFF_COURSE;
-                let cruise = if off_course { self.kind.speed() / 4 } else { self.kind.speed() };
+                let off = crate::angle::atan2(torus_delta(self.z, to.1), torus_delta(self.x, to.0))
+                    .steps()
+                    .wrapping_sub(self.heading.steps())
+                    % crate::angle::TURN;
+                let off_course = self.kind == VehicleKind::Balloon
+                    && off.min(crate::angle::TURN - off) >= OFF_COURSE;
+                let cruise = if off_course {
+                    self.kind.speed() / 4
+                } else {
+                    self.kind.speed()
+                };
                 self.speed = next_speed(self.speed, !self.driver_stopped, cruise);
                 if !self.driver_stopped || self.speed > 1 {
                     self.travel(to, self.speed, ground);
@@ -410,7 +503,12 @@ impl Vehicle {
     fn destroyed(&mut self, terrain: &Heightmap) -> VehicleEvent {
         self.route.clear();
         match self.kind {
-            VehicleKind::Boat if is_sea(terrain, self.cell()) => self.state = State::Sinking { depth: 0, pitch: Angle::ZERO },
+            VehicleKind::Boat if is_sea(terrain, self.cell()) => {
+                self.state = State::Sinking {
+                    depth: 0,
+                    pitch: Angle::ZERO,
+                }
+            }
             VehicleKind::Boat => return VehicleEvent::Exploded,
             VehicleKind::Balloon => self.state = State::Rising { climbed: 0 },
         }
@@ -442,9 +540,19 @@ impl Vehicle {
         }
         let dist = isqrt((dx * dx + dz * dz) as u32) as i32;
         let speed = speed as i32;
-        let (sx, sz) = if dist <= speed { (dx, dz) } else { (dx * speed / dist, dz * speed / dist) };
-        let (nx, nz) = (self.x.wrapping_add(sx as u16), self.z.wrapping_add(sz as u16));
-        let cell = ((nx as u32 / WORLD_UNITS_PER_CELL) as i32, (nz as u32 / WORLD_UNITS_PER_CELL) as i32);
+        let (sx, sz) = if dist <= speed {
+            (dx, dz)
+        } else {
+            (dx * speed / dist, dz * speed / dist)
+        };
+        let (nx, nz) = (
+            self.x.wrapping_add(sx as u16),
+            self.z.wrapping_add(sz as u16),
+        );
+        let cell = (
+            (nx as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (nz as u32 / WORLD_UNITS_PER_CELL) as i32,
+        );
         if cell != self.cell() && !ground.passable(mobility, cell) {
             self.planned = false;
             return;
@@ -474,21 +582,34 @@ pub fn next_speed(speed: u16, driving: bool, cruise: u16) -> u16 {
 /// Where vehicle hut `b` puts its new vehicle, and its heading: out past its jetty side (local +z), facing away
 /// from the hut. A boat on the open sea nearest that point within `LAUNCH_SEARCH` cells (None without); a balloon
 /// just past that side.
-pub fn launch_point(b: &crate::building::Building, kind: VehicleKind, terrain: &Heightmap) -> Option<((u16, u16), Angle)> {
+pub fn launch_point(
+    b: &crate::building::Building,
+    kind: VehicleKind,
+    terrain: &Heightmap,
+) -> Option<((u16, u16), Angle)> {
     let f = b.kind.footprint();
-    let out = b.local_point((f.offset.0, f.offset.1 + f.half.1 + WORLD_UNITS_PER_CELL as i32 / 2));
+    let out = b.local_point((
+        f.offset.0,
+        f.offset.1 + f.half.1 + WORLD_UNITS_PER_CELL as i32 / 2,
+    ));
     let centre = b.centre();
     let heading = atan2(torus_delta(centre.1, out.1), torus_delta(centre.0, out.0));
     if kind == VehicleKind::Balloon {
         return Some((out, heading));
     }
-    let (cx, cz) = ((out.0 as u32 / WORLD_UNITS_PER_CELL) as i32, (out.1 as u32 / WORLD_UNITS_PER_CELL) as i32);
+    let (cx, cz) = (
+        (out.0 as u32 / WORLD_UNITS_PER_CELL) as i32,
+        (out.1 as u32 / WORLD_UNITS_PER_CELL) as i32,
+    );
     let sea = (-LAUNCH_SEARCH..=LAUNCH_SEARCH)
         .flat_map(|dz| (-LAUNCH_SEARCH..=LAUNCH_SEARCH).map(move |dx| (cx + dx, cz + dz)))
         .filter(|&c| crate::unit::is_sea(terrain, c))
         .min_by_key(|&(x, z)| ((x - cx).pow(2) + (z - cz).pow(2), z, x))?;
     let size = terrain.size() as i32;
-    Some((crate::slots::cell_centre((sea.0.rem_euclid(size), sea.1.rem_euclid(size))), heading))
+    Some((
+        crate::slots::cell_centre((sea.0.rem_euclid(size), sea.1.rem_euclid(size))),
+        heading,
+    ))
 }
 
 /// Where an empty vehicle may rest [ours, after "Parking and the shore"]: a boat on a water cell next to land (by
@@ -503,13 +624,27 @@ pub fn resting(kind: VehicleKind, terrain: &Heightmap, cell: (i32, i32)) -> bool
 
 /// Whether one of the 8 cells around `cell` can be walked on: a boat there is at the shore.
 pub fn by_the_shore(terrain: &Heightmap, (x, z): (i32, i32)) -> bool {
-    (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).filter(|&d| d != (0, 0)).any(|(dx, dz)| Mobility::Walk.passable(terrain, (x + dx, z + dz)))
+    (-1..=1)
+        .flat_map(|dz| (-1..=1).map(move |dx| (dx, dz)))
+        .filter(|&d| d != (0, 0))
+        .any(|(dx, dz)| Mobility::Walk.passable(terrain, (x + dx, z + dz)))
 }
 
 /// How high a balloon floats over `cell` (`Vehicle::float_target`): over a building's walls, a visible tree or a totem
 /// standing there, higher than over bare ground.
-pub fn hover_over(walls: &path::Walls, trees: &[crate::tree::Tree], totems: &[crate::totem::Totem], sites: &[crate::site::ReincarnationSite], cell: (i32, i32)) -> u16 {
-    let at = |x: u16, z: u16| ((x as u32 / WORLD_UNITS_PER_CELL) as i32, (z as u32 / WORLD_UNITS_PER_CELL) as i32);
+pub fn hover_over(
+    walls: &path::Walls,
+    trees: &[crate::tree::Tree],
+    totems: &[crate::totem::Totem],
+    sites: &[crate::site::ReincarnationSite],
+    cell: (i32, i32),
+) -> u16 {
+    let at = |x: u16, z: u16| {
+        (
+            (x as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (z as u32 / WORLD_UNITS_PER_CELL) as i32,
+        )
+    };
     let tall = walls.at(cell).is_some()
         || trees.iter().any(|t| t.is_visible() && t.cell() == cell)
         || totems.iter().any(|t| !t.is_gone() && at(t.x, t.z) == cell)
@@ -520,17 +655,24 @@ pub fn hover_over(walls: &path::Walls, trees: &[crate::tree::Tree], totems: &[cr
 /// One turn of a balloon's height from `now` towards `target`: at most `CLIMB_RATE` up or `SINK_RATE` down, landing
 /// exactly on it [exe].
 pub fn climb(now: u16, target: u16) -> u16 {
-    if target > now { now + (target - now).min(CLIMB_RATE) } else { now - (now - target).min(SINK_RATE) }
+    if target > now {
+        now + (target - now).min(CLIMB_RATE)
+    } else {
+        now - (now - target).min(SINK_RATE)
+    }
 }
 
 /// The ground's height at world point `p`, the sea at 0.
 fn ground_at(terrain: &Heightmap, p: (u16, u16)) -> u16 {
-    terrain.height_at(p.0 as u32, p.1 as u32, WORLD_UNITS_PER_CELL).max(0) as u16
+    terrain
+        .height_at(p.0 as u32, p.1 as u32, WORLD_UNITS_PER_CELL)
+        .max(0) as u16
 }
 
 /// Whether `a` is within `reach` of `b` on both axes, the short way around the torus.
 fn within(a: (u16, u16), b: (u16, u16), reach: u16) -> bool {
-    torus_delta(a.0, b.0).unsigned_abs() <= reach as u32 && torus_delta(a.1, b.1).unsigned_abs() <= reach as u32
+    torus_delta(a.0, b.0).unsigned_abs() <= reach as u32
+        && torus_delta(a.1, b.1).unsigned_abs() <= reach as u32
 }
 
 /// `roll` one `KEEL_STEP` further over to `side`, at most `KEEL_MAX`.
@@ -559,11 +701,20 @@ impl GameMap {
             self.drift_to_rest();
         }
         let (now, mut rng) = (self.now, self.rng);
-        let ground = Walled { terrain: &self.terrain, walls: &self.walls, blockers: &self.blockers, inside: None };
+        let ground = Walled {
+            terrain: &self.terrain,
+            walls: &self.walls,
+            blockers: &self.blockers,
+            inside: None,
+        };
         let (trees, totems) = (&self.trees, &self.totems);
         let sites = &self.sites;
         let hover = |cell: (i32, i32)| hover_over(&self.walls, trees, totems, sites, cell);
-        let events: Vec<(VehicleId, VehicleEvent)> = self.vehicles.iter_mut().filter_map(|(id, v)| v.tick(now, &ground, hover, &mut rng).map(|e| (id, e))).collect();
+        let events: Vec<(VehicleId, VehicleEvent)> = self
+            .vehicles
+            .iter_mut()
+            .filter_map(|(id, v)| v.tick(now, &ground, hover, &mut rng).map(|e| (id, e)))
+            .collect();
         self.rng = rng;
         for (id, event) in events {
             match event {
@@ -585,15 +736,24 @@ impl GameMap {
     /// Unit `i` sent into the vehicle hut whose stored corner is `site`: a brave joins its crew (`work`) while it has
     /// room (`VehicleKind::crew`), anyone else walks to its door.
     pub(crate) fn join_crew(&mut self, i: usize, site: (u16, u16)) {
-        let Some(b) = self.building_at_corner(site).map(|b| &self.buildings[b]) else { return };
+        let Some(b) = self.building_at_corner(site).map(|b| &self.buildings[b]) else {
+            return;
+        };
         let (id, door, kind) = (b.id, b.door(), b.kind);
         let cap = VehicleKind::made_by(kind).map_or(0, VehicleKind::crew);
-        let room = self.workers(id).filter(|u| u.id != self.units[i].id).count() < cap as usize;
+        let room = self
+            .workers(id)
+            .filter(|u| u.id != self.units[i].id)
+            .count()
+            < cap as usize;
         if self.units[i].kind == UnitKind::Brave && room {
             self.units[i].start(Order::Stop);
             self.units[i].work = Some(id);
         } else {
-            self.units[i].start(Order::MoveTo { x: door.0, z: door.1 });
+            self.units[i].start(Order::MoveTo {
+                x: door.0,
+                z: door.1,
+            });
         }
     }
 
@@ -603,16 +763,30 @@ impl GameMap {
     pub(crate) fn tend_vehicle_huts(&mut self) {
         for k in 0..self.buildings.len() {
             let b = &self.buildings[k];
-            let Some(kind) = VehicleKind::made_by(b.kind).filter(|_| b.stage() == crate::building::Stage::Built) else { continue };
+            let Some(kind) =
+                VehicleKind::made_by(b.kind).filter(|_| b.stage() == crate::building::Stage::Built)
+            else {
+                continue;
+            };
             let id = b.id;
-            let crew: Vec<UnitId> = self.units_inside(id).filter(|u| u.work == Some(id)).map(|u| u.id).collect();
+            let crew: Vec<UnitId> = self
+                .units_inside(id)
+                .filter(|u| u.work == Some(id))
+                .map(|u| u.id)
+                .collect();
             if b.stock < kind.wood_cost() || crew.is_empty() {
                 continue;
             }
-            if !self.buildings[k].launch.get_or_insert_default().advance(crew.len().min(kind.crew() as usize) as u8) {
+            if !self.buildings[k]
+                .launch
+                .get_or_insert_default()
+                .advance(crew.len().min(kind.crew() as usize) as u8)
+            {
                 continue;
             }
-            let Some((at, heading)) = launch_point(&self.buildings[k], kind, &self.terrain) else { continue };
+            let Some((at, heading)) = launch_point(&self.buildings[k], kind, &self.terrain) else {
+                continue;
+            };
             let b = &mut self.buildings[k];
             (b.launch, b.stock) = (None, b.stock - kind.wood_cost());
             let owner = b.owner;
@@ -636,7 +810,9 @@ impl GameMap {
     /// there, `board`), if it may get on.
     pub(crate) fn go_board(&mut self, i: usize, vehicle: VehicleId) {
         let u = &self.units[i];
-        let Some(v) = self.vehicle(vehicle).filter(|v| v.welcomes(u.owner)) else { return };
+        let Some(v) = self.vehicle(vehicle).filter(|v| v.welcomes(u.owner)) else {
+            return;
+        };
         if u.kind == UnitKind::Wildman || u.aboard.is_some() {
             return;
         }
@@ -649,7 +825,12 @@ impl GameMap {
     /// where it is. A piece of wood it carries is put down where it stood.
     pub(crate) fn board(&mut self, i: usize, vehicle: VehicleId) {
         let u = &self.units[i];
-        let Some(v) = self.vehicle(vehicle).filter(|v| v.welcomes(u.owner) && within((u.x, u.z), (v.x, v.z), BOARD_REACH)) else { return };
+        let Some(v) = self
+            .vehicle(vehicle)
+            .filter(|v| v.welcomes(u.owner) && within((u.x, u.z), (v.x, v.z), BOARD_REACH))
+        else {
+            return;
+        };
         let (at, id, owner) = ((v.x, v.z), u.id, u.owner);
         let u = &mut self.units[i];
         let from = (u.x, u.z);
@@ -660,7 +841,10 @@ impl GameMap {
         let u = &mut self.units[i];
         u.start(Order::Stop);
         (u.inside, u.aboard, (u.x, u.z)) = (None, Some(vehicle), at);
-        u.action = Action::Boarding { from, left: Countdown::new(BOARD_JUMP) };
+        u.action = Action::Boarding {
+            from,
+            left: Countdown::new(BOARD_JUMP),
+        };
         self.vehicles.get_mut(vehicle).unwrap().seat(id, owner);
     }
 
@@ -668,12 +852,21 @@ impl GameMap {
     /// inland); another vehicle there or going there: to the nearest free cell (one vehicle a cell).
     pub fn move_vehicle(&mut self, id: VehicleId, to: (u16, u16)) {
         let Some(v) = self.vehicle(id) else { return };
-        let goal = ((to.0 as u32 / WORLD_UNITS_PER_CELL) as i32, (to.1 as u32 / WORLD_UNITS_PER_CELL) as i32);
+        let goal = (
+            (to.0 as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (to.1 as u32 / WORLD_UNITS_PER_CELL) as i32,
+        );
         let ground = self.ground();
         let cell = path::nearest_reachable(&ground, v.kind.mobility(), v.cell(), goal);
         let taken = self.berths_taken(id);
-        let free = path::nearest_matching(&ground, v.kind.mobility(), cell, |c| !taken.contains(&c)).unwrap_or(cell);
-        let to = if free == cell { path::closest_point_in_cell(cell, to) } else { crate::slots::cell_centre(free) };
+        let free =
+            path::nearest_matching(&ground, v.kind.mobility(), cell, |c| !taken.contains(&c))
+                .unwrap_or(cell);
+        let to = if free == cell {
+            path::closest_point_in_cell(cell, to)
+        } else {
+            crate::slots::cell_centre(free)
+        };
         let v = self.vehicles.get_mut(id).unwrap();
         v.go(to);
         v.chasing = None;
@@ -688,7 +881,10 @@ impl GameMap {
             self.end_chase(id);
             return;
         }
-        let far = |c: (u16, u16)| crate::unit::torus_delta(c.0, goal.0).abs() >= WORLD_UNITS_PER_CELL as i32 || crate::unit::torus_delta(c.1, goal.1).abs() >= WORLD_UNITS_PER_CELL as i32;
+        let far = |c: (u16, u16)| {
+            crate::unit::torus_delta(c.0, goal.0).abs() >= WORLD_UNITS_PER_CELL as i32
+                || crate::unit::torus_delta(c.1, goal.1).abs() >= WORLD_UNITS_PER_CELL as i32
+        };
         let free = v.state == State::Parked || v.chasing.is_some();
         if free && v.chasing.is_none_or(far) {
             self.move_vehicle(id, goal);
@@ -706,13 +902,18 @@ impl GameMap {
 
     /// Whether `u` drives the vehicle it is aboard (its first passenger).
     pub fn drives(&self, u: &Unit) -> Option<VehicleId> {
-        u.aboard.filter(|&v| self.vehicle(v).is_some_and(|v| v.passengers.first() == Some(&u.id)))
+        u.aboard.filter(|&v| {
+            self.vehicle(v)
+                .is_some_and(|v| v.passengers.first() == Some(&u.id))
+        })
     }
 
     /// An order to unit `i`, aboard a vehicle: a move takes its vehicle there, a stop stops it, `GetOff` gets it off;
     /// it takes no other order before getting off.
     pub(crate) fn order_aboard(&mut self, i: usize, order: Order) {
-        let Some(vehicle) = self.units[i].aboard else { return };
+        let Some(vehicle) = self.units[i].aboard else {
+            return;
+        };
         match order {
             Order::MoveTo { x, z } => self.move_vehicle(vehicle, (x, z)),
             Order::Stop => {
@@ -724,7 +925,9 @@ impl GameMap {
                 let unit = self.units[i].id;
                 self.get_off(vehicle, &[unit]);
             }
-            Order::Attack { target } if self.units[i].kind.stats().throws => self.go_attack(i, target),
+            Order::Attack { target } if self.units[i].kind.stats().throws => {
+                self.go_attack(i, target)
+            }
             _ => {}
         }
     }
@@ -737,24 +940,52 @@ impl GameMap {
         let mut vehicles: Vec<VehicleId> = Vec::new();
         let (mut walkers, mut getting_off) = (Vec::new(), Vec::new());
         for &id in units {
-            match self.unit(id).filter(|u| u.owner == player && u.is_alive()).map(|u| u.aboard) {
-                Some(Some(v)) if self.gets_off_at(v, to) => getting_off.push(Command::OrderUnit { player, unit: id, order: Order::GetOff }),
+            match self
+                .unit(id)
+                .filter(|u| u.owner == player && u.is_alive())
+                .map(|u| u.aboard)
+            {
+                Some(Some(v)) if self.gets_off_at(v, to) => getting_off.push(Command::OrderUnit {
+                    player,
+                    unit: id,
+                    order: Order::GetOff,
+                }),
                 Some(Some(v)) if !vehicles.contains(&v) => vehicles.push(v),
                 Some(Some(_)) => {}
                 _ => walkers.push(id),
             }
         }
-        let moves = vehicles.into_iter().map(|vehicle| Command::MoveVehicle { player, vehicle, to });
-        let dispatched = if walkers.is_empty() { Vec::new() } else { self.dispatch(player, &walkers, to) };
-        getting_off.into_iter().chain(moves).chain(dispatched).collect()
+        let moves = vehicles.into_iter().map(|vehicle| Command::MoveVehicle {
+            player,
+            vehicle,
+            to,
+        });
+        let dispatched = if walkers.is_empty() {
+            Vec::new()
+        } else {
+            self.dispatch(player, &walkers, to)
+        };
+        getting_off
+            .into_iter()
+            .chain(moves)
+            .chain(dispatched)
+            .collect()
     }
 
     /// Whether a click at `to` gets the people aboard `id` off rather than moving it: it is stopped (parked: a boat by
     /// the shore), `to` is walkable ground within `UNLOAD_REACH` of it, and they can get off there (`can_unload`).
     pub fn gets_off_at(&self, id: VehicleId, to: (u16, u16)) -> bool {
-        let Some(v) = self.vehicle(id) else { return false };
-        let cell = ((to.0 as u32 / WORLD_UNITS_PER_CELL) as i32, (to.1 as u32 / WORLD_UNITS_PER_CELL) as i32);
-        v.state == State::Parked && within(to, (v.x, v.z), UNLOAD_REACH) && self.ground().passable(Mobility::Walk, cell) && self.can_unload(id)
+        let Some(v) = self.vehicle(id) else {
+            return false;
+        };
+        let cell = (
+            (to.0 as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (to.1 as u32 / WORLD_UNITS_PER_CELL) as i32,
+        );
+        v.state == State::Parked
+            && within(to, (v.x, v.z), UNLOAD_REACH)
+            && self.ground().passable(Mobility::Walk, cell)
+            && self.can_unload(id)
     }
 
     /// Where the people aboard `id` get off, in seat order: free spots on the walkable ground nearest the vehicle,
@@ -766,7 +997,12 @@ impl GameMap {
 
     /// `n` free spots to get off `id` onto (see `unload_spots`).
     fn spots_off(&self, id: VehicleId, n: usize) -> Vec<(u16, u16)> {
-        let Some(v) = self.vehicle(id).filter(|v| !v.passengers.is_empty() && n > 0) else { return Vec::new() };
+        let Some(v) = self
+            .vehicle(id)
+            .filter(|v| !v.passengers.is_empty() && n > 0)
+        else {
+            return Vec::new();
+        };
         let ground = self.ground();
         let reach = (UNLOAD_REACH as u32 / WORLD_UNITS_PER_CELL) as i32;
         let (cx, cz) = v.cell();
@@ -774,7 +1010,9 @@ impl GameMap {
             .flat_map(|dz| (-reach..=reach).map(move |dx| (dx, dz)))
             .filter(|&(dx, dz)| ground.passable(Mobility::Walk, (cx + dx, cz + dz)))
             .min_by_key(|&(dx, dz)| (dx * dx + dz * dz, dz, dx));
-        let Some((dx, dz)) = near else { return Vec::new() };
+        let Some((dx, dz)) = near else {
+            return Vec::new();
+        };
         let taken = self.taken_spots(&v.passengers);
         let from = crate::slots::spot_of(crate::slots::cell_centre((cx + dx, cz + dz)));
         crate::slots::free_spots_near(&ground, from, &taken, n)
@@ -791,17 +1029,29 @@ impl GameMap {
 
     /// Everyone aboard `id` gets off (`get_off`).
     pub fn unload(&mut self, id: VehicleId) {
-        let all = self.vehicle(id).map_or(Vec::new(), |v| v.passengers.clone());
+        let all = self
+            .vehicle(id)
+            .map_or(Vec::new(), |v| v.passengers.clone());
         self.get_off(id, &all);
     }
 
     /// Those of `units` aboard `id` get off, each onto its own spot (`spots_off`), jumping down to it
     /// (`Action::Alighting`); those left without one stay aboard, as do the others.
     pub fn get_off(&mut self, id: VehicleId, units: &[UnitId]) {
-        let leaving: Vec<UnitId> = self.vehicle(id).map_or(Vec::new(), |v| v.passengers.iter().copied().filter(|p| units.contains(p)).collect());
+        let leaving: Vec<UnitId> = self.vehicle(id).map_or(Vec::new(), |v| {
+            v.passengers
+                .iter()
+                .copied()
+                .filter(|p| units.contains(p))
+                .collect()
+        });
         let spots = self.spots_off(id, leaving.len());
-        let Some(height) = self.vehicle(id).map(|v| v.altitude(&self.terrain)) else { return };
-        let Some(v) = self.vehicles.get_mut(id) else { return };
+        let Some(height) = self.vehicle(id).map(|v| v.altitude(&self.terrain)) else {
+            return;
+        };
+        let Some(v) = self.vehicles.get_mut(id) else {
+            return;
+        };
         let from = (v.x, v.z);
         let off: Vec<UnitId> = leaving.into_iter().take(spots.len()).collect();
         v.passengers.retain(|p| !off.contains(p));
@@ -809,7 +1059,11 @@ impl GameMap {
             if let Some(u) = self.unit_mut(unit) {
                 u.aboard = None;
                 (u.x, u.z) = at;
-                u.action = Action::Alighting { from, height, left: Countdown::new(BOARD_JUMP) };
+                u.action = Action::Alighting {
+                    from,
+                    height,
+                    left: Countdown::new(BOARD_JUMP),
+                };
             }
         }
     }
@@ -824,21 +1078,40 @@ impl GameMap {
 
     /// Empty parked vehicles away from a resting place (`resting`) drift to the nearest free one they reach.
     fn drift_to_rest(&mut self) {
-        let adrift: Vec<VehicleId> = self.vehicles.iter().filter(|(_, v)| v.state == State::Parked && v.passengers.is_empty() && !resting(v.kind, &self.terrain, v.cell())).map(|(id, _)| id).collect();
+        let adrift: Vec<VehicleId> = self
+            .vehicles
+            .iter()
+            .filter(|(_, v)| {
+                v.state == State::Parked
+                    && v.passengers.is_empty()
+                    && !resting(v.kind, &self.terrain, v.cell())
+            })
+            .map(|(id, _)| id)
+            .collect();
         for id in adrift {
             let v = &self.vehicles.get(id).unwrap();
             let taken = self.berths_taken(id);
             let ground = self.ground();
-            let berth = path::nearest_matching(&ground, v.kind.mobility(), v.cell(), |c| resting(v.kind, &self.terrain, c) && !taken.contains(&c));
+            let berth = path::nearest_matching(&ground, v.kind.mobility(), v.cell(), |c| {
+                resting(v.kind, &self.terrain, c) && !taken.contains(&c)
+            });
             if let Some(cell) = berth {
-                self.vehicles.get_mut(id).unwrap().drift(crate::slots::cell_centre(cell));
+                self.vehicles
+                    .get_mut(id)
+                    .unwrap()
+                    .drift(crate::slots::cell_centre(cell));
             }
         }
     }
 
     /// The cells other vehicles than `except` stand in or are going to: one vehicle a cell.
     fn berths_taken(&self, except: VehicleId) -> Vec<(i32, i32)> {
-        let cell = |p: (u16, u16)| ((p.0 as u32 / WORLD_UNITS_PER_CELL) as i32, (p.1 as u32 / WORLD_UNITS_PER_CELL) as i32);
+        let cell = |p: (u16, u16)| {
+            (
+                (p.0 as u32 / WORLD_UNITS_PER_CELL) as i32,
+                (p.1 as u32 / WORLD_UNITS_PER_CELL) as i32,
+            )
+        };
         self.vehicles
             .iter()
             .filter(|&(id, _)| id != except)
@@ -853,15 +1126,29 @@ impl GameMap {
     /// hold them are aboard nothing.
     fn sync_passengers(&mut self) {
         let units = &self.units;
-        let aboard = |id: VehicleId, p: UnitId| units.binary_search_by_key(&p, |u| u.id).ok().is_some_and(|i| units[i].is_alive() && units[i].aboard == Some(id));
-        let throwing = |p: UnitId| units.binary_search_by_key(&p, |u| u.id).ok().is_some_and(|i| matches!(units[i].action, crate::unit::Action::Throwing { .. }));
+        let aboard = |id: VehicleId, p: UnitId| {
+            units
+                .binary_search_by_key(&p, |u| u.id)
+                .ok()
+                .is_some_and(|i| units[i].is_alive() && units[i].aboard == Some(id))
+        };
+        let throwing = |p: UnitId| {
+            units
+                .binary_search_by_key(&p, |u| u.id)
+                .ok()
+                .is_some_and(|i| matches!(units[i].action, crate::unit::Action::Throwing { .. }))
+        };
         for (id, v) in self.vehicles.iter_mut() {
             v.passengers.retain(|&p| aboard(id, p));
-            v.driver_stopped = v.kind == VehicleKind::Boat && v.passengers.first().is_some_and(|&p| throwing(p));
+            v.driver_stopped =
+                v.kind == VehicleKind::Boat && v.passengers.first().is_some_and(|&p| throwing(p));
         }
         let vehicles = &self.vehicles;
         for u in self.units.iter_mut().filter(|u| u.aboard.is_some()) {
-            let seated = u.aboard.and_then(|id| vehicles.get(id)).is_some_and(|v| v.passengers.contains(&u.id));
+            let seated = u
+                .aboard
+                .and_then(|id| vehicles.get(id))
+                .is_some_and(|v| v.passengers.contains(&u.id));
             if !seated {
                 u.aboard = None;
             }
@@ -871,9 +1158,16 @@ impl GameMap {
     /// Everyone aboard `id` gets out where it is: falling from a balloon, in the water off a boat at sea (where they
     /// drown, `Unit::tick`).
     pub(crate) fn put_out(&mut self, id: VehicleId) {
-        let Some(v) = self.vehicles.get_mut(id) else { return };
+        let Some(v) = self.vehicles.get_mut(id) else {
+            return;
+        };
         let out = std::mem::take(&mut v.passengers);
-        let (at, altitude, ground) = ((v.x, v.z), v.altitude(&self.terrain) as i32, self.terrain.height_at(v.x as u32, v.z as u32, WORLD_UNITS_PER_CELL));
+        let (at, altitude, ground) = (
+            (v.x, v.z),
+            v.altitude(&self.terrain) as i32,
+            self.terrain
+                .height_at(v.x as u32, v.z as u32, WORLD_UNITS_PER_CELL),
+        );
         for unit in out {
             if let Some(u) = self.unit_mut(unit) {
                 u.aboard = None;
@@ -888,9 +1182,16 @@ impl GameMap {
     /// Passengers in `units` get out where `id` is, same consequence as `put_out` (falling/drowning if
     /// there's nothing beneath) — unlike `put_out`, everyone else aboard stays seated.
     pub(crate) fn evict(&mut self, id: VehicleId, units: &[UnitId]) {
-        let Some(v) = self.vehicles.get_mut(id) else { return };
+        let Some(v) = self.vehicles.get_mut(id) else {
+            return;
+        };
         v.passengers.retain(|p| !units.contains(p));
-        let (at, altitude, ground) = ((v.x, v.z), v.altitude(&self.terrain) as i32, self.terrain.height_at(v.x as u32, v.z as u32, WORLD_UNITS_PER_CELL));
+        let (at, altitude, ground) = (
+            (v.x, v.z),
+            v.altitude(&self.terrain) as i32,
+            self.terrain
+                .height_at(v.x as u32, v.z as u32, WORLD_UNITS_PER_CELL),
+        );
         for &unit in units {
             if let Some(u) = self.unit_mut(unit) {
                 u.aboard = None;
@@ -905,10 +1206,19 @@ impl GameMap {
     /// `GIVE_UP_AND_SULK`'s sweep (`0x41CA10`): every non-shaman follower of `tribe`'s own vehicles is
     /// forced off (ai-scripts.md "Other ON/OFF switches", confirmed) — a shaman aboard stays seated.
     pub(crate) fn ai_force_off_vehicles(&mut self, tribe: TribeId) {
-        let ids: Vec<VehicleId> = self.vehicles.iter().filter(|(_, v)| v.owner == tribe).map(|(id, _)| id).collect();
+        let ids: Vec<VehicleId> = self
+            .vehicles
+            .iter()
+            .filter(|(_, v)| v.owner == tribe)
+            .map(|(id, _)| id)
+            .collect();
         for id in ids {
             let non_shaman: Vec<UnitId> = self.vehicles.get(id).map_or(Vec::new(), |v| {
-                v.passengers.iter().copied().filter(|&p| self.unit(p).is_some_and(|u| u.kind != UnitKind::Shaman)).collect()
+                v.passengers
+                    .iter()
+                    .copied()
+                    .filter(|&p| self.unit(p).is_some_and(|u| u.kind != UnitKind::Shaman))
+                    .collect()
             });
             if !non_shaman.is_empty() {
                 self.evict(id, &non_shaman);
@@ -956,11 +1266,19 @@ mod tests {
     }
 
     fn boat(map: &mut GameMap, cell: (i32, i32)) -> VehicleId {
-        map.add_vehicle(Vehicle::new(VehicleKind::Boat, TribeId::Blue, at(cell), Angle::ZERO))
+        map.add_vehicle(Vehicle::new(
+            VehicleKind::Boat,
+            TribeId::Blue,
+            at(cell),
+            Angle::ZERO,
+        ))
     }
 
     fn aboard(map: &mut GameMap, v: VehicleId, n: usize) -> Vec<UnitId> {
-        let at = { let v = map.vehicle(v).unwrap(); (v.x, v.z) };
+        let at = {
+            let v = map.vehicle(v).unwrap();
+            (v.x, v.z)
+        };
         (0..n)
             .map(|_| {
                 let u = map.spawn(TribeId::Blue, UnitKind::Brave, at);
@@ -980,17 +1298,30 @@ mod tests {
     fn give_up_and_sulk_forces_off_non_shaman_followers_leaving_the_shaman_aboard() {
         let mut map = coast();
         let v = boat(&mut map, (C - 10, C)); // on dry land: no falling/drowning to muddy the assertion
-        let on = { let veh = map.vehicle(v).unwrap(); (veh.x, veh.z) };
+        let on = {
+            let veh = map.vehicle(v).unwrap();
+            (veh.x, veh.z)
+        };
         let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, on);
         shaman.aboard = Some(v);
         let shaman_id = shaman.id;
-        map.vehicles.get_mut(v).unwrap().seat(shaman_id, TribeId::Blue);
+        map.vehicles
+            .get_mut(v)
+            .unwrap()
+            .seat(shaman_id, TribeId::Blue);
         let brave = map.spawn(TribeId::Blue, UnitKind::Brave, on);
         brave.aboard = Some(v);
         let brave_id = brave.id;
-        map.vehicles.get_mut(v).unwrap().seat(brave_id, TribeId::Blue);
+        map.vehicles
+            .get_mut(v)
+            .unwrap()
+            .seat(brave_id, TribeId::Blue);
         map.ai_force_off_vehicles(TribeId::Blue);
-        assert_eq!(map.unit(shaman_id).unwrap().aboard, Some(v), "the shaman stays seated");
+        assert_eq!(
+            map.unit(shaman_id).unwrap().aboard,
+            Some(v),
+            "the shaman stays seated"
+        );
         assert_eq!(map.unit(brave_id).unwrap().aboard, None, "forced off");
         let passengers = &map.vehicle(v).unwrap().passengers;
         assert!(passengers.contains(&shaman_id) && !passengers.contains(&brave_id));
@@ -1004,9 +1335,16 @@ mod tests {
         aboard(&mut map, manned, 1);
         run(&mut map, LIFE as u32 - 1);
         assert_eq!(map.vehicle(empty).unwrap().health.current(), 1);
-        assert_eq!(map.vehicle(manned).unwrap().health.current(), LIFE, "refilled every turn");
+        assert_eq!(
+            map.vehicle(manned).unwrap().health.current(),
+            LIFE,
+            "refilled every turn"
+        );
         run(&mut map, 1);
-        assert!(matches!(map.vehicle(empty).unwrap().state, State::Sinking { .. }), "on the coast's water it sinks");
+        assert!(
+            matches!(map.vehicle(empty).unwrap().state, State::Sinking { .. }),
+            "on the coast's water it sinks"
+        );
         run(&mut map, (SUNK_DEPTH / SINK_STEP) as u32);
         assert!(map.vehicle(empty).is_none(), "gone under");
         assert!(map.vehicle(manned).is_some());
@@ -1018,8 +1356,13 @@ mod tests {
         let v = boat(&mut map, (C + 5, C));
         map.vehicles.get_mut(v).unwrap().health = Health::new(1, LIFE);
         run(&mut map, 1 + 20);
-        let State::Sinking { depth, pitch } = map.vehicle(v).unwrap().state else { panic!("sinking") };
-        assert_eq!((depth, pitch), (20 * SINK_STEP, Angle::new(20 * SINK_TILT as u32)));
+        let State::Sinking { depth, pitch } = map.vehicle(v).unwrap().state else {
+            panic!("sinking")
+        };
+        assert_eq!(
+            (depth, pitch),
+            (20 * SINK_STEP, Angle::new(20 * SINK_TILT as u32))
+        );
     }
 
     #[test]
@@ -1029,10 +1372,14 @@ mod tests {
         let people = aboard(&mut map, v, 2);
         map.vehicles.get_mut(v).unwrap().health = Health::new(1, LIFE);
         run(&mut map, 1);
-        assert!(matches!(map.vehicle(v).unwrap().state, State::Sinking { .. }), "manned, but out of health");
+        assert!(
+            matches!(map.vehicle(v).unwrap().state, State::Sinking { .. }),
+            "manned, but out of health"
+        );
         assert!(map.vehicle(v).unwrap().passengers.is_empty());
         run(&mut map, 1);
-        assert!(people.iter().all(|&p| map.unit(p).unwrap().aboard.is_none() && matches!(map.unit(p).unwrap().action, Action::Drowning { .. })));
+        assert!(people.iter().all(|&p| map.unit(p).unwrap().aboard.is_none()
+            && matches!(map.unit(p).unwrap().action, Action::Drowning { .. })));
     }
 
     #[test]
@@ -1048,12 +1395,25 @@ mod tests {
     #[test]
     fn a_destroyed_balloon_rises_drops_its_people_and_bursts() {
         let mut map = coast();
-        let v = map.add_vehicle(Vehicle::new(VehicleKind::Balloon, TribeId::Blue, at((C - 10, C)), Angle::ZERO));
+        let v = map.add_vehicle(Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Blue,
+            at((C - 10, C)),
+            Angle::ZERO,
+        ));
         let people = aboard(&mut map, v, 2);
         map.vehicles.get_mut(v).unwrap().health = Health::new(1, LIFE);
         run(&mut map, 1);
-        assert!(people.iter().all(|&p| map.unit(p).unwrap().motion.airborne()), "they fall");
-        assert!(matches!(map.vehicle(v).unwrap().state, State::Rising { .. }));
+        assert!(
+            people
+                .iter()
+                .all(|&p| map.unit(p).unwrap().motion.airborne()),
+            "they fall"
+        );
+        assert!(matches!(
+            map.vehicle(v).unwrap().state,
+            State::Rising { .. }
+        ));
         let turns = (BURST_ALTITUDE - 100 - HOVER).div_ceil(RISE_STEP) as u32;
         run(&mut map, turns - 1);
         assert!(map.vehicle(v).is_some());
@@ -1074,10 +1434,19 @@ mod tests {
         let state = map.vehicle(v).unwrap().state;
         assert!(matches!(state, State::Stranded { .. }), "{state:?}");
         assert!(map.vehicle(v).unwrap().passengers.is_empty());
-        assert!(people.iter().all(|&p| map.unit(p).unwrap().aboard.is_none()));
-        assert!((STRANDED_LIFE..STRANDED_LIFE + STRANDED_SPREAD as u16).contains(&map.vehicle(v).unwrap().health.current()));
+        assert!(
+            people
+                .iter()
+                .all(|&p| map.unit(p).unwrap().aboard.is_none())
+        );
+        assert!(
+            (STRANDED_LIFE..STRANDED_LIFE + STRANDED_SPREAD as u16)
+                .contains(&map.vehicle(v).unwrap().health.current())
+        );
         run(&mut map, 100);
-        let State::Stranded { roll, .. } = map.vehicle(v).unwrap().state else { panic!("stranded") };
+        let State::Stranded { roll, .. } = map.vehicle(v).unwrap().state else {
+            panic!("stranded")
+        };
         assert_eq!(roll.signed().abs(), KEEL_MAX.signed(), "on its side");
         for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             map.terrain.set(C + 5 + dx, C + dz, 0);
@@ -1108,36 +1477,60 @@ mod tests {
         let people = aboard(&mut map, v, 2);
         let to = at((C + 23, C));
         map.vehicles.get_mut(v).unwrap().go(to);
-        (0..400).find(|_| {
-            map.tick();
-            map.vehicle(v).unwrap().state == State::Parked
-        })
-        .expect("arrived");
+        (0..400)
+            .find(|_| {
+                map.tick();
+                map.vehicle(v).unwrap().state == State::Parked
+            })
+            .expect("arrived");
         let b = map.vehicle(v).unwrap();
         assert_eq!((b.x, b.z), to);
-        assert!(is_sea(&map.terrain, b.cell()) && by_the_shore(&map.terrain, b.cell()), "on the water by the island");
-        assert!(people.iter().all(|&p| map.unit(p).is_some_and(|u| (u.x, u.z) == to && u.action == Action::Idle)));
+        assert!(
+            is_sea(&map.terrain, b.cell()) && by_the_shore(&map.terrain, b.cell()),
+            "on the water by the island"
+        );
+        assert!(people.iter().all(|&p| {
+            map.unit(p)
+                .is_some_and(|u| (u.x, u.z) == to && u.action == Action::Idle)
+        }));
     }
 
     #[test]
     fn it_speeds_up_to_its_cruise_and_slows_to_a_stop_when_its_driver_stops() {
-        let up: Vec<u16> = std::iter::successors(Some(0), |&s| Some(next_speed(s, true, CRUISE))).take(7).collect();
+        let up: Vec<u16> = std::iter::successors(Some(0), |&s| Some(next_speed(s, true, CRUISE)))
+            .take(7)
+            .collect();
         assert_eq!(up, [0, 17, 29, 50, 87, 110, 110]);
-        let down: Vec<u16> = std::iter::successors(Some(CRUISE), |&s| Some(next_speed(s, false, CRUISE))).take(9).collect();
+        let down: Vec<u16> =
+            std::iter::successors(Some(CRUISE), |&s| Some(next_speed(s, false, CRUISE)))
+                .take(9)
+                .collect();
         assert_eq!(down, [110, 75, 51, 35, 24, 16, 11, 7, 4]);
-        assert_eq!((next_speed(4, false, CRUISE), next_speed(1, false, CRUISE), next_speed(0, false, CRUISE)), (1, 1, 0));
+        assert_eq!(
+            (
+                next_speed(4, false, CRUISE),
+                next_speed(1, false, CRUISE),
+                next_speed(0, false, CRUISE)
+            ),
+            (1, 1, 0)
+        );
     }
 
     /// Sends `v` far along the coast and runs it to its cruise speed, `driver` throwing fire from the turn it is up to speed.
     fn throws_aboard(map: &mut GameMap, v: VehicleId, driver: UnitId, turns: u32) -> Vec<u16> {
         map.vehicles.get_mut(v).unwrap().go(at((C + 10, C + 40)));
         let target = map.spawn(TribeId::Red, UnitKind::Brave, at((C - 20, C))).id;
-        (0..BOARD_WAIT.get() + 6).for_each(|_| { map.tick(); });
+        (0..BOARD_WAIT.get() + 6).for_each(|_| {
+            map.tick();
+        });
         assert_eq!(map.vehicle(v).unwrap().speed, CRUISE);
         (0..turns)
             .map(|_| {
                 let i = map.units.binary_search_by_key(&driver, |u| u.id).unwrap();
-                map.units[i].action = Action::Throwing { target: crate::unit::Target::Unit(target), left: Countdown::new(Ticks::new(100)) };
+                map.units[i].action = Action::Throwing {
+                    target: crate::unit::Target::Unit(target),
+                    left: Countdown::new(Ticks::new(100)),
+                };
                 map.tick();
                 map.vehicle(v).unwrap().speed
             })
@@ -1149,21 +1542,40 @@ mod tests {
         let mut map = coast();
         let v = boat(&mut map, (C + 10, C + 10));
         let people = aboard(&mut map, v, 2);
-        assert_eq!(throws_aboard(&mut map, v, people[1], 10), [CRUISE; 10], "a passenger's throw changes nothing");
+        assert_eq!(
+            throws_aboard(&mut map, v, people[1], 10),
+            [CRUISE; 10],
+            "a passenger's throw changes nothing"
+        );
         let mut map = coast();
         let v = boat(&mut map, (C + 10, C + 10));
         let people = aboard(&mut map, v, 2);
         let speeds = throws_aboard(&mut map, v, people[0], 12);
         assert_eq!(speeds[..3], [75, 51, 35]);
-        let (x, z) = { let b = map.vehicle(v).unwrap(); (b.x, b.z) };
+        let (x, z) = {
+            let b = map.vehicle(v).unwrap();
+            (b.x, b.z)
+        };
         map.tick();
-        assert_eq!({ let b = map.vehicle(v).unwrap(); (b.x, b.z) }, (x, z), "stopped once at 1");
+        assert_eq!(
+            {
+                let b = map.vehicle(v).unwrap();
+                (b.x, b.z)
+            },
+            (x, z),
+            "stopped once at 1"
+        );
     }
 
     #[test]
     fn a_balloon_whose_driver_throws_keeps_its_speed() {
         let mut map = coast();
-        let v = map.add_vehicle(Vehicle::new(VehicleKind::Balloon, TribeId::Blue, at((C + 10, C + 10)), Angle::ZERO));
+        let v = map.add_vehicle(Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Blue,
+            at((C + 10, C + 10)),
+            Angle::ZERO,
+        ));
         let people = aboard(&mut map, v, 1);
         assert_eq!(throws_aboard(&mut map, v, people[0], 10), [CRUISE; 10]);
     }
@@ -1180,7 +1592,11 @@ mod tests {
         assert_eq!(pos(&map), start, "still waiting");
         run(&mut map, 2);
         assert_ne!(pos(&map), start);
-        assert_eq!(map.vehicle(v).unwrap().heading, Angle::new(512), "towards +z");
+        assert_eq!(
+            map.vehicle(v).unwrap().heading,
+            Angle::new(512),
+            "towards +z"
+        );
     }
 
     #[test]
@@ -1193,12 +1609,18 @@ mod tests {
     }
 
     fn braves(map: &mut GameMap, owner: TribeId, n: i32) -> Vec<UnitId> {
-        (0..n).map(|k| map.spawn(owner, UnitKind::Brave, at((C - 4, C - 3 + k))).id).collect()
+        (0..n)
+            .map(|k| map.spawn(owner, UnitKind::Brave, at((C - 4, C - 3 + k))).id)
+            .collect()
     }
 
     fn order(map: &mut GameMap, player: TribeId, units: &[UnitId], order: crate::unit::Order) {
         for &unit in units {
-            map.apply(&Command::OrderUnit { player, unit, order });
+            map.apply(&Command::OrderUnit {
+                player,
+                unit,
+                order,
+            });
         }
     }
 
@@ -1214,15 +1636,33 @@ mod tests {
         let mut map = coast();
         let v = boat(&mut map, (C, C));
         let people = braves(&mut map, TribeId::Blue, 6);
-        order(&mut map, TribeId::Blue, &people, Order::Board { vehicle: v });
-        let all_still = |m: &GameMap| people.iter().all(|&p| m.unit(p).unwrap().action == Action::Idle);
+        order(
+            &mut map,
+            TribeId::Blue,
+            &people,
+            Order::Board { vehicle: v },
+        );
+        let all_still = |m: &GameMap| {
+            people
+                .iter()
+                .all(|&p| m.unit(p).unwrap().action == Action::Idle)
+        };
         assert!(until(&mut map, 300, all_still));
         let b = map.vehicle(v).unwrap();
         assert_eq!(b.passengers.len(), 5, "a hard limit");
-        let seated: Vec<UnitId> = people.iter().copied().filter(|&p| map.unit(p).unwrap().aboard == Some(v)).collect();
+        let seated: Vec<UnitId> = people
+            .iter()
+            .copied()
+            .filter(|&p| map.unit(p).unwrap().aboard == Some(v))
+            .collect();
         assert_eq!(seated.len(), 5, "in the order they came");
-        assert!(seated.iter().all(|&p| b.passengers.contains(&p) && (map.unit(p).unwrap().x, map.unit(p).unwrap().z) == (b.x, b.z)));
-        assert_eq!(map.headcount(TribeId::Blue).get(crate::headcount::State::InBoat, UnitKind::Brave), 5);
+        assert!(seated.iter().all(|&p| b.passengers.contains(&p)
+            && (map.unit(p).unwrap().x, map.unit(p).unwrap().z) == (b.x, b.z)));
+        assert_eq!(
+            map.headcount(TribeId::Blue)
+                .get(crate::headcount::State::InBoat, UnitKind::Brave),
+            5
+        );
     }
 
     #[test]
@@ -1232,8 +1672,15 @@ mod tests {
         map.vehicles.get_mut(v).unwrap().owner = Owner::Tribe(TribeId::Red);
         let mine = braves(&mut map, TribeId::Blue, 1);
         order(&mut map, TribeId::Blue, &mine, Order::Board { vehicle: v });
-        assert!(until(&mut map, 300, |m| m.unit(mine[0]).unwrap().aboard.is_some()));
-        assert!(matches!(map.unit(mine[0]).unwrap().action, Action::Boarding { .. }), "jumping in");
+        assert!(until(&mut map, 300, |m| m
+            .unit(mine[0])
+            .unwrap()
+            .aboard
+            .is_some()));
+        assert!(
+            matches!(map.unit(mine[0]).unwrap().action, Action::Boarding { .. }),
+            "jumping in"
+        );
         assert_eq!(map.vehicle(v).unwrap().owner, Owner::Tribe(TribeId::Blue));
         let theirs = braves(&mut map, TribeId::Red, 1);
         order(&mut map, TribeId::Red, &theirs, Order::Board { vehicle: v });
@@ -1252,20 +1699,37 @@ mod tests {
         for c in map.move_orders(TribeId::Blue, &people, island) {
             map.apply(&c);
         }
-        assert!(until(&mut map, 600, |m| m.vehicle(v).unwrap().state == State::Parked));
+        assert!(until(&mut map, 600, |m| m.vehicle(v).unwrap().state
+            == State::Parked));
         assert!(map.can_unload(v));
-        map.apply(&Command::Unload { player: TribeId::Blue, vehicle: v });
+        map.apply(&Command::Unload {
+            player: TribeId::Blue,
+            vehicle: v,
+        });
         assert!(map.vehicle(v).unwrap().passengers.is_empty());
         let b = map.vehicle(v).unwrap();
         for &p in &people {
             let u = map.unit(p).unwrap();
             assert_eq!(u.aboard, None);
-            assert!(map.ground().passable(Mobility::Walk, u.cell()), "on the island");
+            assert!(
+                map.ground().passable(Mobility::Walk, u.cell()),
+                "on the island"
+            );
             assert!(within((u.x, u.z), (b.x, b.z), UNLOAD_REACH));
         }
-        assert!(people.iter().all(|&p| matches!(map.unit(p).unwrap().action, Action::Alighting { .. })), "jumping down");
+        assert!(
+            people
+                .iter()
+                .all(|&p| matches!(map.unit(p).unwrap().action, Action::Alighting { .. })),
+            "jumping down"
+        );
         run(&mut map, BOARD_JUMP.get());
-        assert!(people.iter().all(|&p| map.unit(p).unwrap().action == Action::Idle), "standing, not drowning");
+        assert!(
+            people
+                .iter()
+                .all(|&p| map.unit(p).unwrap().action == Action::Idle),
+            "standing, not drowning"
+        );
     }
 
     #[test]
@@ -1273,32 +1737,73 @@ mod tests {
         let mut map = coast();
         let v = boat(&mut map, (C + 10, C));
         let people = aboard(&mut map, v, 1);
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: people[0], order: Order::MoveTo { x: at((C + 10, C + 20)).0, z: at((C + 10, C + 20)).1 } });
-        assert!(matches!(map.vehicle(v).unwrap().state, State::Moving { .. }));
-        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: people[0], order: Order::FetchWood });
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: people[0],
+            order: Order::MoveTo {
+                x: at((C + 10, C + 20)).0,
+                z: at((C + 10, C + 20)).1,
+            },
+        });
+        assert!(matches!(
+            map.vehicle(v).unwrap().state,
+            State::Moving { .. }
+        ));
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: people[0],
+            order: Order::FetchWood,
+        });
         assert_eq!(map.unit(people[0]).unwrap().aboard, Some(v));
-        map.apply(&Command::MoveVehicle { player: TribeId::Red, vehicle: v, to: at((C + 30, C)) });
-        assert_eq!(map.vehicle(v).unwrap().state, State::Moving { to: at((C + 10, C + 20)) }, "not theirs");
+        map.apply(&Command::MoveVehicle {
+            player: TribeId::Red,
+            vehicle: v,
+            to: at((C + 30, C)),
+        });
+        assert_eq!(
+            map.vehicle(v).unwrap().state,
+            State::Moving {
+                to: at((C + 10, C + 20))
+            },
+            "not theirs"
+        );
     }
 
     #[test]
     fn people_in_a_balloon_stand_at_its_height_out_of_a_blasts_reach() {
         let mut map = coast();
-        let v = map.add_vehicle(Vehicle::new(VehicleKind::Balloon, TribeId::Blue, at((C - 10, C)), Angle::ZERO));
+        let v = map.add_vehicle(Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Blue,
+            at((C - 10, C)),
+            Angle::ZERO,
+        ));
         let people = aboard(&mut map, v, 2);
         let u = map.unit(people[0]).unwrap();
         assert_eq!(map.altitude(u), 100 + HOVER);
         map.add_effect(crate::blast::effect(TribeId::Red, at((C - 10, C))));
         run(&mut map, 3);
-        assert!(people.iter().all(|&p| map.unit(p).unwrap().health.is_full() && map.unit(p).unwrap().aboard == Some(v)));
+        assert!(
+            people.iter().all(|&p| map.unit(p).unwrap().health.is_full()
+                && map.unit(p).unwrap().aboard == Some(v))
+        );
     }
 
     /// A built hut of `kind` on the coast, its jetty side to the sea (+x), with `wood` pieces lying inland.
     fn shipyard(kind: BuildingKind, wood: u16) -> (GameMap, usize) {
         let mut map = coast();
-        map.add_building(crate::building::Building::new(kind, TribeId::Blue, ((C - 2) * 512) as u16, (C * 512) as u16, 2));
+        map.add_building(crate::building::Building::new(
+            kind,
+            TribeId::Blue,
+            ((C - 2) * 512) as u16,
+            (C * 512) as u16,
+            2,
+        ));
         for k in 0..wood {
-            map.wood.push(crate::wood::WoodPiece::new(at((C - 7, C - 2)).0 + 90 * k, at((C - 7, C - 2)).1));
+            map.wood.push(crate::wood::WoodPiece::new(
+                at((C - 7, C - 2)).0 + 90 * k,
+                at((C - 7, C - 2)).1,
+            ));
         }
         map.update_walls();
         (map, 0)
@@ -1320,14 +1825,24 @@ mod tests {
         assert_eq!(map.workers(id).count(), 3);
         assert!(until(&mut map, 6000, |m| !m.vehicles.is_empty()), "a boat");
         let (_, boat) = map.vehicles.entries().next().unwrap();
-        assert_eq!((boat.kind, boat.owner), (VehicleKind::Boat, Owner::Tribe(TribeId::Blue)));
-        assert!(crate::unit::is_sea(&map.terrain, boat.cell()), "on the open sea");
+        assert_eq!(
+            (boat.kind, boat.owner),
+            (VehicleKind::Boat, Owner::Tribe(TribeId::Blue))
+        );
+        assert!(
+            crate::unit::is_sea(&map.terrain, boat.cell()),
+            "on the open sea"
+        );
         assert_eq!(boat.passengers.len(), 1);
         let driver = boat.passengers[0];
         assert!(people.contains(&driver));
         assert_eq!(map.unit(driver).unwrap().work, None, "out of the crew");
         assert_eq!(map.workers(id).count(), 2, "the others go on");
-        assert_eq!(map.buildings[hut].stock + map.wood.len() as u8, 2, "4 pieces spent");
+        assert_eq!(
+            map.buildings[hut].stock + map.wood.len() as u8,
+            2,
+            "4 pieces spent"
+        );
         assert_eq!(map.buildings[hut].launch, None);
     }
 
@@ -1338,7 +1853,10 @@ mod tests {
         run(&mut map, 50);
         assert_eq!(map.launch_progress(hut), None, "nobody inside");
         crew(&mut map, hut, 4);
-        assert!(until(&mut map, 300, |m| m.units_inside(m.buildings[hut].id).count() == 4));
+        assert!(until(&mut map, 300, |m| m
+            .units_inside(m.buildings[hut].id)
+            .count()
+            == 4));
         let before = map.launch_progress(hut).map_or(0, |l| l.progress().0);
         run(&mut map, 10);
         assert_eq!(map.launch_progress(hut).unwrap().progress().0, before + 40);
@@ -1348,10 +1866,18 @@ mod tests {
     fn an_airship_hut_makes_a_balloon_by_the_hut() {
         let (mut map, hut) = shipyard(BuildingKind::AirshipHut, 0);
         map.buildings[hut].stock = VehicleKind::Balloon.wood_cost();
-        map.buildings[hut].launch = Some(Launch { done: LAUNCH_WORK - 1, of: LAUNCH_WORK });
+        map.buildings[hut].launch = Some(Launch {
+            done: LAUNCH_WORK - 1,
+            of: LAUNCH_WORK,
+        });
         let people = crew(&mut map, hut, 1);
         assert!(until(&mut map, 300, |m| !m.vehicles.is_empty()));
-        let (vid, balloon) = map.vehicles.entries().next().map(|(id, v)| (*id, v.clone())).unwrap();
+        let (vid, balloon) = map
+            .vehicles
+            .entries()
+            .next()
+            .map(|(id, v)| (*id, v.clone()))
+            .unwrap();
         assert_eq!(balloon.kind, VehicleKind::Balloon);
         assert_eq!(map.unit(people[0]).unwrap().aboard, Some(vid));
         assert_eq!(map.buildings[hut].stock, 0);
@@ -1361,19 +1887,28 @@ mod tests {
     fn only_braves_crew_and_only_four() {
         let (mut map, hut) = shipyard(BuildingKind::BoatHut, 0);
         let people = crew(&mut map, hut, 5);
-        let warrior = map.spawn(TribeId::Blue, UnitKind::Warrior, at((C - 6, C + 3))).id;
+        let warrior = map
+            .spawn(TribeId::Blue, UnitKind::Warrior, at((C - 6, C + 3)))
+            .id;
         for c in map.enter_orders(TribeId::Blue, &[warrior], hut) {
             map.apply(&c);
         }
         let id = map.buildings[hut].id;
-        assert_eq!(map.workers(id).map(|u| u.id).collect::<Vec<_>>(), people[..4]);
+        assert_eq!(
+            map.workers(id).map(|u| u.id).collect::<Vec<_>>(),
+            people[..4]
+        );
         assert_eq!(map.unit(warrior).unwrap().work, None);
     }
 
     #[test]
     fn a_blast_sinks_a_worn_empty_enemy_boat_a_manned_or_own_one_holds() {
         let mut map = coast();
-        let (empty, manned, own) = (boat(&mut map, (C + 6, C)), boat(&mut map, (C + 6, C + 1)), boat(&mut map, (C + 7, C)));
+        let (empty, manned, own) = (
+            boat(&mut map, (C + 6, C)),
+            boat(&mut map, (C + 6, C + 1)),
+            boat(&mut map, (C + 7, C)),
+        );
         aboard(&mut map, manned, 1);
         map.vehicles.get_mut(own).unwrap().owner = Owner::Tribe(TribeId::Red);
         for v in [empty, manned, own] {
@@ -1381,26 +1916,62 @@ mod tests {
         }
         map.add_effect(crate::blast::effect(TribeId::Red, at((C + 6, C))));
         run(&mut map, 3);
-        assert!(matches!(map.vehicle(empty).unwrap().state, State::Sinking { .. }), "3 × 50 wore it out");
-        assert_eq!(map.vehicle(manned).unwrap().state, State::Parked, "whole again every turn");
-        assert_eq!(map.vehicle(own).unwrap().health.current(), 140 - 3, "its own tribe's blast: only time");
+        assert!(
+            matches!(map.vehicle(empty).unwrap().state, State::Sinking { .. }),
+            "3 × 50 wore it out"
+        );
+        assert_eq!(
+            map.vehicle(manned).unwrap().state,
+            State::Parked,
+            "whole again every turn"
+        );
+        assert_eq!(
+            map.vehicle(own).unwrap().health.current(),
+            140 - 3,
+            "its own tribe's blast: only time"
+        );
     }
 
     #[test]
     fn a_shaman_in_a_balloon_is_flown_into_range_then_casts() {
         let mut map = coast();
-        map.sites = vec![crate::site::ReincarnationSite::at_cell(TribeId::Blue, (C - 30, C), 0)];
-        map.tribe_state.iter_mut().for_each(|t| t.spells = crate::spell_book::SpellBook::sandbox());
-        let v = map.add_vehicle(Vehicle::new(VehicleKind::Balloon, TribeId::Blue, at((C - 20, C)), Angle::ZERO));
-        let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, at((C - 20, C))).id;
+        map.sites = vec![crate::site::ReincarnationSite::at_cell(
+            TribeId::Blue,
+            (C - 30, C),
+            0,
+        )];
+        map.tribe_state
+            .iter_mut()
+            .for_each(|t| t.spells = crate::spell_book::SpellBook::sandbox());
+        let v = map.add_vehicle(Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Blue,
+            at((C - 20, C)),
+            Angle::ZERO,
+        ));
+        let shaman = map
+            .spawn(TribeId::Blue, UnitKind::Shaman, at((C - 20, C)))
+            .id;
         map.unit_mut(shaman).unwrap().aboard = Some(v);
         map.vehicles.get_mut(v).unwrap().seat(shaman, TribeId::Blue);
         let target = at((C + 20, C + 2));
-        map.apply(&Command::Cast { player: TribeId::Blue, spell: crate::spell::Spell::Blast { at: target } });
-        assert!(matches!(map.vehicle(v).unwrap().state, State::Moving { .. }), "the balloon sets off");
-        assert!(until(&mut map, 600, |m| !m.effects.is_empty()), "cast once in range");
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: crate::spell::Spell::Blast { at: target },
+        });
+        assert!(
+            matches!(map.vehicle(v).unwrap().state, State::Moving { .. }),
+            "the balloon sets off"
+        );
+        assert!(
+            until(&mut map, 600, |m| !m.effects.is_empty()),
+            "cast once in range"
+        );
         let b = map.vehicle(v).unwrap();
-        assert!(torus_delta(b.x, target.0).abs() > 1024, "from afar, not over the target");
+        assert!(
+            torus_delta(b.x, target.0).abs() > 1024,
+            "from afar, not over the target"
+        );
         assert_eq!(map.unit(shaman).unwrap().aboard, Some(v));
     }
 
@@ -1409,16 +1980,36 @@ mod tests {
         let mut map = coast();
         let v = boat(&mut map, (C + 4, C));
         let berth = boat(&mut map, (C, C));
-        assert!(resting(VehicleKind::Boat, &map.terrain, (C, C)) && !resting(VehicleKind::Boat, &map.terrain, (C + 4, C)));
-        assert!(!resting(VehicleKind::Boat, &map.terrain, (C - 1, C)), "the coast is land for a boat");
+        assert!(
+            resting(VehicleKind::Boat, &map.terrain, (C, C))
+                && !resting(VehicleKind::Boat, &map.terrain, (C + 4, C))
+        );
+        assert!(
+            !resting(VehicleKind::Boat, &map.terrain, (C - 1, C)),
+            "the coast is land for a boat"
+        );
         run(&mut map, DRIFT_EVERY.period());
-        let State::Drifting { to } = map.vehicle(v).unwrap().state else { panic!("drifting") };
+        let State::Drifting { to } = map.vehicle(v).unwrap().state else {
+            panic!("drifting")
+        };
         let cell = ((to.0 / 512) as i32, (to.1 / 512) as i32);
-        assert!(resting(VehicleKind::Boat, &map.terrain, cell) && cell != (C, C), "a free water cell by the shore: {cell:?}");
-        assert_eq!(map.vehicle(berth).unwrap().state, State::Parked, "already resting");
-        assert!(until(&mut map, 600, |m| m.vehicle(v).unwrap().state == State::Parked));
+        assert!(
+            resting(VehicleKind::Boat, &map.terrain, cell) && cell != (C, C),
+            "a free water cell by the shore: {cell:?}"
+        );
+        assert_eq!(
+            map.vehicle(berth).unwrap().state,
+            State::Parked,
+            "already resting"
+        );
+        assert!(until(&mut map, 600, |m| m.vehicle(v).unwrap().state
+            == State::Parked));
         assert_eq!(map.vehicle(v).unwrap().cell(), cell);
-        assert_eq!(map.vehicle(v).unwrap().health.current(), LIFE, "whole while it drifted");
+        assert_eq!(
+            map.vehicle(v).unwrap().health.current(),
+            LIFE,
+            "whole while it drifted"
+        );
     }
 
     #[test]
@@ -1430,37 +2021,60 @@ mod tests {
         let to = at((C + 10, C + 10));
         map.move_vehicle(a, to);
         map.move_vehicle(b, to);
-        assert!(until(&mut map, 300, |m| m.vehicle(a).unwrap().state == State::Parked && m.vehicle(b).unwrap().state == State::Parked));
+        assert!(until(&mut map, 300, |m| m.vehicle(a).unwrap().state
+            == State::Parked
+            && m.vehicle(b).unwrap().state == State::Parked));
         assert_eq!(map.vehicle(a).unwrap().cell(), (C + 10, C + 10));
         assert_ne!(map.vehicle(b).unwrap().cell(), (C + 10, C + 10));
         run(&mut map, DRIFT_EVERY.period());
-        assert_eq!(map.vehicle(a).unwrap().state, State::Parked, "at sea but manned");
+        assert_eq!(
+            map.vehicle(a).unwrap().state,
+            State::Parked,
+            "at sea but manned"
+        );
     }
 
     #[test]
     fn no_land_bridge_from_a_vehicle() {
         let mut map = coast();
-        map.tribe_state.iter_mut().for_each(|t| t.spells = crate::spell_book::SpellBook::sandbox());
+        map.tribe_state
+            .iter_mut()
+            .for_each(|t| t.spells = crate::spell_book::SpellBook::sandbox());
         let v = boat(&mut map, (C + 2, C));
-        let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, at((C - 2, C))).id;
-        let bridge = crate::spell::Spell::LandBridge { from: (C - 2, C), to: (C - 10, C) };
+        let shaman = map
+            .spawn(TribeId::Blue, UnitKind::Shaman, at((C - 2, C)))
+            .id;
+        let bridge = crate::spell::Spell::LandBridge {
+            from: (C - 2, C),
+            to: (C - 10, C),
+        };
         assert!(map.can_cast(TribeId::Blue, &bridge));
         map.unit_mut(shaman).unwrap().aboard = Some(v);
         map.vehicles.get_mut(v).unwrap().seat(shaman, TribeId::Blue);
         assert!(!map.can_cast(TribeId::Blue, &bridge), "aboard");
         map.shaman_omni = true;
-        assert!(map.can_cast(TribeId::Blue, &bridge), "a god bridges from the view");
+        assert!(
+            map.can_cast(TribeId::Blue, &bridge),
+            "a god bridges from the view"
+        );
     }
 
     #[test]
     fn a_balloon_climbs_before_a_hill_and_comes_down_after() {
         let mut map = coast();
         map.terrain.raise((C - 20, C), 2, 400);
-        let v = map.add_vehicle(Vehicle::new(VehicleKind::Balloon, TribeId::Blue, at((C - 30, C)), Angle::ZERO));
+        let v = map.add_vehicle(Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Blue,
+            at((C - 30, C)),
+            Angle::ZERO,
+        ));
         aboard(&mut map, v, 1);
         map.vehicles.get_mut(v).unwrap().go(at((C - 10, C)));
         let (mut highest, mut before_hill) = (0, 0);
-        let parked = until(&mut map, 600, |m| m.vehicle(v).unwrap().state == State::Parked);
+        let parked = until(&mut map, 600, |m| {
+            m.vehicle(v).unwrap().state == State::Parked
+        });
         assert!(parked);
         map.vehicles.get_mut(v).unwrap().go(at((C - 30, C)));
         for _ in 0..600 {
@@ -1481,16 +2095,35 @@ mod tests {
         assert!(highest >= peak + HOVER / 2, "over the hill: {highest}");
         assert!(before_hill > 100 + HOVER, "climbing before it");
         run(&mut map, 40);
-        assert_eq!(map.vehicle(v).unwrap().altitude(&map.terrain), 100 + HOVER, "down again");
+        assert_eq!(
+            map.vehicle(v).unwrap().altitude(&map.terrain),
+            100 + HOVER,
+            "down again"
+        );
     }
 
     #[test]
     fn a_balloon_floats_over_a_building_and_a_tree_without_bumping_into_them() {
         let mut map = coast();
-        map.add_building(crate::building::Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, ((C - 20) * 512) as u16, (C * 512) as u16, 0));
-        map.trees.push(crate::tree::Tree::new((C - 27, C), 0, crate::tree::MAX_SIZE));
+        map.add_building(crate::building::Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            ((C - 20) * 512) as u16,
+            (C * 512) as u16,
+            0,
+        ));
+        map.trees.push(crate::tree::Tree::new(
+            (C - 27, C),
+            0,
+            crate::tree::MAX_SIZE,
+        ));
         map.update_walls();
-        let v = map.add_vehicle(Vehicle::new(VehicleKind::Balloon, TribeId::Blue, at((C - 40, C)), Angle::ZERO));
+        let v = map.add_vehicle(Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Blue,
+            at((C - 40, C)),
+            Angle::ZERO,
+        ));
         aboard(&mut map, v, 1);
         map.vehicles.get_mut(v).unwrap().go(at((C - 10, C)));
         let (mut over_hut, mut over_tree, mut highest_over_hut) = (false, false, 0);
@@ -1500,12 +2133,18 @@ mod tests {
             let (cell, altitude) = (b.cell(), b.altitude(&map.terrain));
             let ground = ground_at(&map.terrain, (b.x, b.z));
             if map.walls.at(cell).is_some() {
-                assert!(altitude > ground + HOVER, "climbing over the hut at {altitude}");
+                assert!(
+                    altitude > ground + HOVER,
+                    "climbing over the hut at {altitude}"
+                );
                 highest_over_hut = highest_over_hut.max(altitude - ground);
                 over_hut = true;
             }
             if cell == (C - 27, C) {
-                assert!(altitude > ground + HOVER, "climbing over the tree at {altitude}: a linear climb lags a lone cell");
+                assert!(
+                    altitude > ground + HOVER,
+                    "climbing over the tree at {altitude}: a linear climb lags a lone cell"
+                );
                 over_tree = true;
             }
             if b.state == State::Parked {
@@ -1513,9 +2152,16 @@ mod tests {
             }
         }
         assert!(over_hut && over_tree);
-        assert_eq!(highest_over_hut, HOVER_OVER_TALL, "at its height over the hut once it got there");
+        assert_eq!(
+            highest_over_hut, HOVER_OVER_TALL,
+            "at its height over the hut once it got there"
+        );
         run(&mut map, 40);
-        assert_eq!(map.vehicle(v).unwrap().altitude(&map.terrain), 100 + HOVER, "down again past them");
+        assert_eq!(
+            map.vehicle(v).unwrap().altitude(&map.terrain),
+            100 + HOVER,
+            "down again past them"
+        );
     }
 
     #[test]
@@ -1530,12 +2176,37 @@ mod tests {
     #[test]
     fn moving_it_looks_ahead_at_2_4_and_6_times_its_speed_never_under_itself() {
         let t = Heightmap::new(128);
-        let mut b = Vehicle::new(VehicleKind::Balloon, TribeId::Blue, (10 * 512 + 500, 10 * 512 + 256), Angle::ZERO);
-        let under = |c: (i32, i32)| if c == (10, 10) { HOVER_OVER_TALL } else { HOVER };
-        assert_eq!(b.float_target(&t, under), HOVER_OVER_TALL, "still: under itself");
+        let mut b = Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Blue,
+            (10 * 512 + 500, 10 * 512 + 256),
+            Angle::ZERO,
+        );
+        let under = |c: (i32, i32)| {
+            if c == (10, 10) {
+                HOVER_OVER_TALL
+            } else {
+                HOVER
+            }
+        };
+        assert_eq!(
+            b.float_target(&t, under),
+            HOVER_OVER_TALL,
+            "still: under itself"
+        );
         b.speed = CRUISE;
-        assert_eq!(b.float_target(&t, under), HOVER, "moving: never under itself");
-        let far = |c: (i32, i32)| if c == (12, 10) { HOVER_OVER_TALL } else { HOVER };
+        assert_eq!(
+            b.float_target(&t, under),
+            HOVER,
+            "moving: never under itself"
+        );
+        let far = |c: (i32, i32)| {
+            if c == (12, 10) {
+                HOVER_OVER_TALL
+            } else {
+                HOVER
+            }
+        };
         assert_eq!(b.float_target(&t, far), HOVER_OVER_TALL, "a tree 660 ahead");
     }
 
@@ -1545,18 +2216,63 @@ mod tests {
         let v = boat(&mut map, (C, C));
         let people = aboard(&mut map, v, 2);
         let shore = at((C - 1, C));
-        let off = |units: &[UnitId]| units.iter().map(|&unit| Command::OrderUnit { player: TribeId::Blue, unit, order: Order::GetOff }).collect::<Vec<_>>();
-        assert_eq!(map.move_orders(TribeId::Blue, &people, shore), off(&people), "parked by the shore: those selected get off");
+        let off = |units: &[UnitId]| {
+            units
+                .iter()
+                .map(|&unit| Command::OrderUnit {
+                    player: TribeId::Blue,
+                    unit,
+                    order: Order::GetOff,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            map.move_orders(TribeId::Blue, &people, shore),
+            off(&people),
+            "parked by the shore: those selected get off"
+        );
         for c in map.move_orders(TribeId::Blue, &people[..1], shore) {
             map.apply(&c);
         }
-        assert_eq!(map.unit(people[0]).unwrap().aboard, None, "the one selected is off");
-        assert_eq!(map.vehicle(v).unwrap().passengers, people[1..], "the other stays aboard");
+        assert_eq!(
+            map.unit(people[0]).unwrap().aboard,
+            None,
+            "the one selected is off"
+        );
+        assert_eq!(
+            map.vehicle(v).unwrap().passengers,
+            people[1..],
+            "the other stays aboard"
+        );
         let aboard = &people[1..];
-        assert_eq!(map.move_orders(TribeId::Blue, aboard, at((C - 5, C))), vec![Command::MoveVehicle { player: TribeId::Blue, vehicle: v, to: at((C - 5, C)) }], "too far: it goes");
-        assert_eq!(map.move_orders(TribeId::Blue, aboard, at((C + 1, C))), vec![Command::MoveVehicle { player: TribeId::Blue, vehicle: v, to: at((C + 1, C)) }], "on the water: it goes");
+        assert_eq!(
+            map.move_orders(TribeId::Blue, aboard, at((C - 5, C))),
+            vec![Command::MoveVehicle {
+                player: TribeId::Blue,
+                vehicle: v,
+                to: at((C - 5, C))
+            }],
+            "too far: it goes"
+        );
+        assert_eq!(
+            map.move_orders(TribeId::Blue, aboard, at((C + 1, C))),
+            vec![Command::MoveVehicle {
+                player: TribeId::Blue,
+                vehicle: v,
+                to: at((C + 1, C))
+            }],
+            "on the water: it goes"
+        );
         map.vehicles.get_mut(v).unwrap().go(at((C, C + 10)));
-        assert_eq!(map.move_orders(TribeId::Blue, aboard, shore), vec![Command::MoveVehicle { player: TribeId::Blue, vehicle: v, to: shore }], "moving: it turns back");
+        assert_eq!(
+            map.move_orders(TribeId::Blue, aboard, shore),
+            vec![Command::MoveVehicle {
+                player: TribeId::Blue,
+                vehicle: v,
+                to: shore
+            }],
+            "moving: it turns back"
+        );
     }
 
     #[test]
@@ -1565,11 +2281,23 @@ mod tests {
         let v = boat(&mut map, (C, C));
         let brave = braves(&mut map, TribeId::Blue, 1)[0];
         map.unit_mut(brave).unwrap().carrying = 1;
-        order(&mut map, TribeId::Blue, &[brave], Order::Board { vehicle: v });
-        assert!(until(&mut map, 300, |m| m.unit(brave).unwrap().aboard.is_some()));
+        order(
+            &mut map,
+            TribeId::Blue,
+            &[brave],
+            Order::Board { vehicle: v },
+        );
+        assert!(until(&mut map, 300, |m| m
+            .unit(brave)
+            .unwrap()
+            .aboard
+            .is_some()));
         assert_eq!(map.unit(brave).unwrap().carrying, 0);
         let piece = map.wood.last().expect("left on the shore");
-        assert!(map.ground().passable(Mobility::Walk, ((piece.x / 512) as i32, (piece.z / 512) as i32)));
+        assert!(map.ground().passable(
+            Mobility::Walk,
+            ((piece.x / 512) as i32, (piece.z / 512) as i32)
+        ));
     }
 
     #[test]

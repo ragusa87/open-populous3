@@ -6,8 +6,8 @@
 
 use crate::camera::CameraRig;
 use crate::grounded::Grounded;
-use crate::sim_time::{seed, SimNow, TICK_SECS};
-use crate::views::{sync_views, WorldView};
+use crate::sim_time::{SimNow, TICK_SECS, seed};
+use crate::views::{WorldView, sync_views};
 use crate::world::CurrentMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::SystemParamItem;
@@ -51,7 +51,11 @@ pub fn zigzag(id: u32, k: usize) -> Vec<Vec2> {
         .map(|i| {
             let y = SKY * (1.0 - i as f32 / SEGMENTS as f32);
             let ends = i == 0 || i == SEGMENTS;
-            let x = if ends { 0.0 } else { (seed(id.wrapping_mul(31).wrapping_add((k * 64 + i) as u32)) * 2.0 - 1.0) * STRAY };
+            let x = if ends {
+                0.0
+            } else {
+                (seed(id.wrapping_mul(31).wrapping_add((k * 64 + i) as u32)) * 2.0 - 1.0) * STRAY
+            };
             Vec2::new(x, y)
         })
         .collect()
@@ -65,7 +69,13 @@ pub fn pose(secs: f32, total: f32) -> Option<(usize, f32)> {
     }
     let tick = (secs / TICK_SECS) as u32;
     let shape = (tick / SHAPE_TICKS) as usize % SHAPES;
-    let fade = if secs < FULL_SECS { 1.0 } else { (1.0 - (secs - FULL_SECS) / (total - FULL_SECS)).max(0.0).powi(2) };
+    let fade = if secs < FULL_SECS {
+        1.0
+    } else {
+        (1.0 - (secs - FULL_SECS) / (total - FULL_SECS))
+            .max(0.0)
+            .powi(2)
+    };
     let flicker = if shape % 2 == 0 { 1.0 } else { 0.5 };
     Some((shape, fade * flicker))
 }
@@ -82,18 +92,26 @@ pub(crate) fn ribbon(points: &[Vec2], thickness: f32) -> Mesh {
     for w in points.windows(2) {
         let side = (w[1] - w[0]).perp().normalize_or_zero() * thickness / 2.0;
         let base = positions.len() as u32;
-        for (p, u) in [(w[0] - side, 0.0), (w[0] + side, 1.0), (w[1] + side, 1.0), (w[1] - side, 0.0)] {
+        for (p, u) in [
+            (w[0] - side, 0.0),
+            (w[0] + side, 1.0),
+            (w[1] + side, 1.0),
+            (w[1] - side, 0.0),
+        ] {
             positions.push([p.x, p.y, 0.0]);
             uvs.push([u, 0.5]);
         }
         indices.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
     }
     let n = positions.len();
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; n])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_indices(Indices::U32(indices))
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; n])
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_indices(Indices::U32(indices))
 }
 
 /// Across a ribbon: opaque on its centre line, clear at its edges (RGBA, `size` x 1). Shared with
@@ -113,7 +131,12 @@ pub(crate) fn glow_texture(size: usize) -> Vec<u8> {
     (0..size * size)
         .flat_map(|i| {
             let r = (((i % size) as f32 - c).powi(2) + ((i / size) as f32 - c).powi(2)).sqrt() / c;
-            [255, 255, 255, ((1.0 - r).clamp(0.0, 1.0).powi(2) * 255.0) as u8]
+            [
+                255,
+                255,
+                255,
+                ((1.0 - r).clamp(0.0, 1.0).powi(2) * 255.0) as u8,
+            ]
         })
         .collect()
 }
@@ -149,61 +172,168 @@ impl WorldView for LightningView {
         Res<'static, LightningAssets>,
         ResMut<'static, Assets<Mesh>>,
         ResMut<'static, Assets<StandardMaterial>>,
-        Query<'static, 'static, (&'static mut Mesh3d, &'static mut Transform, &'static mut Visibility), With<BoltPart>>,
+        Query<
+            'static,
+            'static,
+            (
+                &'static mut Mesh3d,
+                &'static mut Transform,
+                &'static mut Visibility,
+            ),
+            With<BoltPart>,
+        >,
     );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects.entries().filter(|(_, e)| matches!(e.kind, EffectKind::Lightning(_)))
+        map.effects
+            .entries()
+            .filter(|(_, e)| matches!(e.kind, EffectKind::Lightning(_)))
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
         id.raw()
     }
 
-    fn spawn((id, e): &(Id<Effect>, Effect), view: &mut EntityCommands, (_, _, assets, meshes, mats, _): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        (id, e): &(Id<Effect>, Effect),
+        view: &mut EntityCommands,
+        (_, _, assets, meshes, mats, _): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let id = id.raw();
-        let shapes: Vec<(Handle<Mesh>, Handle<Mesh>)> = (0..SHAPES).map(|k| zigzag(id, k)).map(|z| (meshes.add(ribbon(&z, THICKNESS)), meshes.add(ribbon(&z, HALO_THICKNESS)))).collect();
-        let blended = || StandardMaterial { base_color: COLOUR, base_color_texture: Some(assets.cross_texture.clone()), alpha_mode: AlphaMode::Blend, unlit: true, cull_mode: None, ..default() };
+        let shapes: Vec<(Handle<Mesh>, Handle<Mesh>)> = (0..SHAPES)
+            .map(|k| zigzag(id, k))
+            .map(|z| {
+                (
+                    meshes.add(ribbon(&z, THICKNESS)),
+                    meshes.add(ribbon(&z, HALO_THICKNESS)),
+                )
+            })
+            .collect();
+        let blended = || StandardMaterial {
+            base_color: COLOUR,
+            base_color_texture: Some(assets.cross_texture.clone()),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        };
         let (bolt_material, halo_material) = (mats.add(blended()), mats.add(blended()));
-        let glow_material = mats.add(StandardMaterial { base_color_texture: Some(assets.glow_texture.clone()), alpha_mode: AlphaMode::Add, unlit: true, cull_mode: None, ..default() });
-        let cell = WORLD_UNITS_PER_CELL as f32;
-        view.insert((Grounded { at: Vec2::new(e.x as f32, e.z as f32) / cell, half: 0.0 }, Transform::default(), Visibility::Visible));
-        let (mut bolt, mut halo, mut glow) = (Entity::PLACEHOLDER, Entity::PLACEHOLDER, Entity::PLACEHOLDER);
-        view.with_children(|v| {
-            halo = v.spawn((BoltPart, Mesh3d(shapes[0].1.clone()), MeshMaterial3d(halo_material.clone()), Transform::default(), Visibility::Hidden, NotShadowCaster, crate::hover::NoOutline)).id();
-            bolt = v.spawn((BoltPart, Mesh3d(shapes[0].0.clone()), MeshMaterial3d(bolt_material.clone()), Transform::default(), Visibility::Hidden, NotShadowCaster, crate::hover::NoOutline)).id();
-            glow = v.spawn((BoltPart, Mesh3d(assets.glow_quad.clone()), MeshMaterial3d(glow_material.clone()), Transform::default(), Visibility::Hidden, NotShadowCaster, crate::hover::NoOutline)).id();
+        let glow_material = mats.add(StandardMaterial {
+            base_color_texture: Some(assets.glow_texture.clone()),
+            alpha_mode: AlphaMode::Add,
+            unlit: true,
+            cull_mode: None,
+            ..default()
         });
-        Some(LightningView { shapes, bolt, halo, glow, bolt_material, halo_material, glow_material })
+        let cell = WORLD_UNITS_PER_CELL as f32;
+        view.insert((
+            Grounded {
+                at: Vec2::new(e.x as f32, e.z as f32) / cell,
+                half: 0.0,
+            },
+            Transform::default(),
+            Visibility::Visible,
+        ));
+        let (mut bolt, mut halo, mut glow) = (
+            Entity::PLACEHOLDER,
+            Entity::PLACEHOLDER,
+            Entity::PLACEHOLDER,
+        );
+        view.with_children(|v| {
+            halo = v
+                .spawn((
+                    BoltPart,
+                    Mesh3d(shapes[0].1.clone()),
+                    MeshMaterial3d(halo_material.clone()),
+                    Transform::default(),
+                    Visibility::Hidden,
+                    NotShadowCaster,
+                    crate::hover::NoOutline,
+                ))
+                .id();
+            bolt = v
+                .spawn((
+                    BoltPart,
+                    Mesh3d(shapes[0].0.clone()),
+                    MeshMaterial3d(bolt_material.clone()),
+                    Transform::default(),
+                    Visibility::Hidden,
+                    NotShadowCaster,
+                    crate::hover::NoOutline,
+                ))
+                .id();
+            glow = v
+                .spawn((
+                    BoltPart,
+                    Mesh3d(assets.glow_quad.clone()),
+                    MeshMaterial3d(glow_material.clone()),
+                    Transform::default(),
+                    Visibility::Hidden,
+                    NotShadowCaster,
+                    crate::hover::NoOutline,
+                ))
+                .id();
+        });
+        Some(LightningView {
+            shapes,
+            bolt,
+            halo,
+            glow,
+            bolt_material,
+            halo_material,
+            glow_material,
+        })
     }
 
-    fn update(&self, (_, e): &(Id<Effect>, Effect), now: SimNow, (map, rig, _, _, mats, parts): &mut SystemParamItem<Self::Params>) {
+    fn update(
+        &self,
+        (_, e): &(Id<Effect>, Effect),
+        now: SimNow,
+        (map, rig, _, _, mats, parts): &mut SystemParamItem<Self::Params>,
+    ) {
         let start = Tick::from_wire(map.0.now.to_wire().wrapping_sub(e.left.done().get()));
         let total = e.left.total().get() as f32 * TICK_SECS;
         let secs = now.secs_since(start);
         let facing = Quat::from_rotation_y(rig.yaw);
         let shown = pose(secs, total);
         for (part, halo) in [(self.bolt, false), (self.halo, true)] {
-            let Ok((mut mesh, mut t, mut vis)) = parts.get_mut(part) else { continue };
+            let Ok((mut mesh, mut t, mut vis)) = parts.get_mut(part) else {
+                continue;
+            };
             let Some((shape, alpha)) = shown else {
                 vis.set_if_neq(Visibility::Hidden);
                 continue;
             };
-            let wanted = if halo { &self.shapes[shape].1 } else { &self.shapes[shape].0 };
+            let wanted = if halo {
+                &self.shapes[shape].1
+            } else {
+                &self.shapes[shape].0
+            };
             if mesh.0 != *wanted {
                 mesh.0 = wanted.clone();
             }
             t.rotation = facing;
             vis.set_if_neq(Visibility::Inherited);
-            let material = if halo { &self.halo_material } else { &self.bolt_material };
+            let material = if halo {
+                &self.halo_material
+            } else {
+                &self.bolt_material
+            };
             if let Some(mut m) = mats.get_mut(material) {
                 m.base_color = COLOUR.with_alpha(if halo { alpha * HALO_ALPHA } else { alpha });
             }
         }
         if let Ok((_, mut t, mut vis)) = parts.get_mut(self.glow) {
             let a = if secs >= 0.0 { glow(secs) } else { 0.0 };
-            vis.set_if_neq(if a > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
-            *t = Transform::from_rotation(Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch)).with_translation(Vec3::Y * 0.2);
+            vis.set_if_neq(if a > 0.0 {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            });
+            *t = Transform::from_rotation(
+                Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch),
+            )
+            .with_translation(Vec3::Y * 0.2);
             if let Some(mut m) = mats.get_mut(&self.glow_material) {
                 m.base_color = Color::WHITE.with_alpha(a);
             }
@@ -215,26 +345,45 @@ pub struct LightningPlugin;
 
 impl Plugin for LightningPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_assets).add_systems(Update, sync_views::<LightningView>.after(crate::units::run_ticks));
+        app.add_systems(Startup, load_assets).add_systems(
+            Update,
+            sync_views::<LightningView>.after(crate::units::run_ticks),
+        );
     }
 }
 
-fn load_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>) {
+fn load_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+) {
     let texture = Image::new(
-        Extent3d { width: TEXTURE as u32, height: TEXTURE as u32, depth_or_array_layers: 1 },
+        Extent3d {
+            width: TEXTURE as u32,
+            height: TEXTURE as u32,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         glow_texture(TEXTURE),
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     );
     let cross = Image::new(
-        Extent3d { width: TEXTURE as u32, height: 1, depth_or_array_layers: 1 },
+        Extent3d {
+            width: TEXTURE as u32,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         cross_texture(TEXTURE),
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     );
-    commands.insert_resource(LightningAssets { glow_quad: meshes.add(Rectangle::new(GLOW_SIZE, GLOW_SIZE)), glow_texture: images.add(texture), cross_texture: images.add(cross) });
+    commands.insert_resource(LightningAssets {
+        glow_quad: meshes.add(Rectangle::new(GLOW_SIZE, GLOW_SIZE)),
+        glow_texture: images.add(texture),
+        cross_texture: images.add(cross),
+    });
 }
 
 #[cfg(test)]
@@ -244,8 +393,14 @@ mod tests {
     #[test]
     fn a_zigzag_falls_from_the_sky_to_the_target_within_its_stray() {
         let z = zigzag(7, 1);
-        assert_eq!((z.len(), z[0], *z.last().unwrap()), (SEGMENTS + 1, Vec2::new(0.0, SKY), Vec2::ZERO));
-        assert!(z.iter().all(|p| p.x.abs() <= STRAY) && z.windows(2).all(|w| w[1].y < w[0].y), "always going down");
+        assert_eq!(
+            (z.len(), z[0], *z.last().unwrap()),
+            (SEGMENTS + 1, Vec2::new(0.0, SKY), Vec2::ZERO)
+        );
+        assert!(
+            z.iter().all(|p| p.x.abs() <= STRAY) && z.windows(2).all(|w| w[1].y < w[0].y),
+            "always going down"
+        );
         assert_eq!(zigzag(7, 1), z, "the same strike looks the same");
         assert_ne!(zigzag(7, 2), z, "its shapes differ");
         assert_ne!(zigzag(8, 1), z, "so do strikes");
@@ -264,7 +419,10 @@ mod tests {
         assert_eq!(pose(-0.01, total), None, "not struck yet");
         assert_eq!(pose(0.0, total), Some((0, 1.0)), "full at first");
         let (shape, alpha) = pose(2.0 * TICK_SECS + 0.001, total).unwrap();
-        assert!(shape == 1 && alpha <= 0.5 && alpha > 0.4, "another shape, dimmer: {shape} {alpha}");
+        assert!(
+            shape == 1 && alpha <= 0.5 && alpha > 0.4,
+            "another shape, dimmer: {shape} {alpha}"
+        );
         let late = pose(0.9, total).unwrap().1;
         assert!(late < 0.05, "nearly gone: {late}");
         assert_eq!(pose(total, total), None);

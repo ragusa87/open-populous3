@@ -5,8 +5,8 @@
 use crate::building::{BuildingKind, Stage};
 use crate::mana::Mana;
 use crate::map::GameMap;
-use crate::unit::{Action, Unit, UnitId, UnitKind};
 use crate::tribes::TribeId;
+use crate::unit::{Action, Unit, UnitId, UnitKind};
 
 /// What a unit is doing, as the Stats tab rows group it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -19,7 +19,13 @@ pub enum State {
 }
 
 impl State {
-    pub const ALL: [State; 5] = [State::Idle, State::Housed, State::Working, State::InBoat, State::InBalloon];
+    pub const ALL: [State; 5] = [
+        State::Idle,
+        State::Housed,
+        State::Working,
+        State::InBoat,
+        State::InBalloon,
+    ];
 
     fn index(self) -> usize {
         State::ALL.iter().position(|&s| s == self).unwrap_or(0)
@@ -27,7 +33,13 @@ impl State {
 }
 
 /// The counted kinds, in column order (not the shaman, not wildmen).
-pub const KINDS: [UnitKind; 5] = [UnitKind::Brave, UnitKind::Warrior, UnitKind::Firewarrior, UnitKind::Preacher, UnitKind::Spy];
+pub const KINDS: [UnitKind; 5] = [
+    UnitKind::Brave,
+    UnitKind::Warrior,
+    UnitKind::Firewarrior,
+    UnitKind::Preacher,
+    UnitKind::Spy,
+];
 
 fn kind_index(kind: UnitKind) -> Option<usize> {
     KINDS.iter().position(|&k| k == kind)
@@ -93,7 +105,14 @@ pub struct Housing {
 impl Housing {
     /// The room the huts give plus `BASE_POPULATION`, at most `MAX_POPULATION`.
     pub fn room(&self) -> u16 {
-        (BASE_POPULATION + self.huts.iter().zip(SUPPLY).map(|(&n, s)| n * s).sum::<u16>()).min(MAX_POPULATION)
+        (BASE_POPULATION
+            + self
+                .huts
+                .iter()
+                .zip(SUPPLY)
+                .map(|(&n, s)| n * s)
+                .sum::<u16>())
+        .min(MAX_POPULATION)
     }
 
     /// No room left: breeding stops.
@@ -114,28 +133,84 @@ pub fn state_of(map: &GameMap, unit: &Unit) -> Option<State> {
             crate::vehicle::VehicleKind::Balloon => State::InBalloon,
         });
     }
-    let leaving = matches!(unit.action, Action::Walking { .. } | Action::Stranded { .. } | Action::Panicking { .. } | Action::OnFire { .. });
+    let leaving = matches!(
+        unit.action,
+        Action::Walking { .. }
+            | Action::Stranded { .. }
+            | Action::Panicking { .. }
+            | Action::OnFire { .. }
+    );
     if let Some(inside) = unit.inside.filter(|_| !leaving) {
-        let hut = map.building(inside.building).is_some_and(|b| matches!(b.kind, BuildingKind::Hut { .. }) && b.stage() == Stage::Built);
+        let hut = map.building(inside.building).is_some_and(|b| {
+            matches!(b.kind, BuildingKind::Hut { .. }) && b.stage() == Stage::Built
+        });
         return Some(if hut { State::Housed } else { State::Working });
     }
     let working = match unit.action {
-        Action::Chopping { .. } | Action::PickingUpWood { .. } | Action::Holding { .. } | Action::Flattening { .. } | Action::Building { .. } | Action::Entering { .. } | Action::Hammering | Action::Worshipping { .. } | Action::AroundFire { .. } | Action::Attacking { .. } | Action::Challenge { .. } | Action::Melee { .. } | Action::Hacking { .. } | Action::BreakingIn { .. } | Action::Arson { .. } | Action::Throwing { .. } | Action::Preaching(_) | Action::Queuing { .. } | Action::Grazing { .. } => true,
+        Action::Chopping { .. }
+        | Action::PickingUpWood { .. }
+        | Action::Holding { .. }
+        | Action::Flattening { .. }
+        | Action::Building { .. }
+        | Action::Entering { .. }
+        | Action::Hammering
+        | Action::Worshipping { .. }
+        | Action::AroundFire { .. }
+        | Action::Attacking { .. }
+        | Action::Challenge { .. }
+        | Action::Melee { .. }
+        | Action::Hacking { .. }
+        | Action::BreakingIn { .. }
+        | Action::Arson { .. }
+        | Action::Throwing { .. }
+        | Action::Preaching(_)
+        | Action::Queuing { .. }
+        | Action::Grazing { .. } => true,
         // `Action::BuildingSite` is the shaman's own: `kind_index` already returned None for her above.
-        Action::Idle | Action::Listening { .. } | Action::Walking { .. } | Action::Stranded { .. } | Action::Casting { .. } | Action::Landing | Action::Boarding { .. } | Action::Alighting { .. } | Action::Drowning { .. } | Action::Tumbling | Action::Settling { .. } | Action::Panicking { .. } | Action::OnFire { .. } | Action::Dying { .. } | Action::Dead { .. } | Action::BuildingSite(_) | Action::Spirit { .. } | Action::Guarding { .. } => false,
+        Action::Idle
+        | Action::Listening { .. }
+        | Action::Walking { .. }
+        | Action::Stranded { .. }
+        | Action::Casting { .. }
+        | Action::Landing
+        | Action::Boarding { .. }
+        | Action::Alighting { .. }
+        | Action::Drowning { .. }
+        | Action::Tumbling
+        | Action::Settling { .. }
+        | Action::Panicking { .. }
+        | Action::OnFire { .. }
+        | Action::Dying { .. }
+        | Action::Dead { .. }
+        | Action::BuildingSite(_)
+        | Action::Spirit { .. }
+        | Action::Guarding { .. } => false,
         // Never reached for an Angel of Death itself (`kind_index` already returns None for it above); a grabbed
         // victim isn't working either.
-        Action::Hunting | Action::Closing { .. } | Action::Carrying { .. } | Action::Fighting { .. } | Action::Grabbed { .. } | Action::Whirled { .. } => false,
+        Action::Hunting
+        | Action::Closing { .. }
+        | Action::Carrying { .. }
+        | Action::Fighting { .. }
+        | Action::Grabbed { .. }
+        | Action::Whirled { .. } => false,
         #[cfg(test)]
         Action::Gathered { .. } => true,
     };
-    Some(if working || unit.busy() { State::Working } else { State::Idle })
+    Some(if working || unit.busy() {
+        State::Working
+    } else {
+        State::Idle
+    })
 }
 
 /// The kinds among the living units `ids` (the selection; an AI's group), unknown ids ignored.
 pub fn kinds_of(map: &GameMap, ids: &[UnitId]) -> Counts {
     let mut counts = Counts::default();
-    for u in map.units.iter().filter(|u| u.is_alive() && ids.contains(&u.id)) {
+    for u in map
+        .units
+        .iter()
+        .filter(|u| u.is_alive() && ids.contains(&u.id))
+    {
         counts.add(u.kind);
     }
     counts
@@ -153,8 +228,21 @@ impl GameMap {
     }
 
     /// The tribe's units doing `state`, of `kind` (any counted kind when None), in id order.
-    pub fn units_in(&self, tribe: TribeId, state: State, kind: Option<UnitKind>) -> impl Iterator<Item = &Unit> {
-        let mut units: Vec<&Unit> = self.units.iter().filter(|u| u.owner == tribe && kind.is_none_or(|k| u.kind == k) && state_of(self, u) == Some(state)).collect();
+    pub fn units_in(
+        &self,
+        tribe: TribeId,
+        state: State,
+        kind: Option<UnitKind>,
+    ) -> impl Iterator<Item = &Unit> {
+        let mut units: Vec<&Unit> = self
+            .units
+            .iter()
+            .filter(|u| {
+                u.owner == tribe
+                    && kind.is_none_or(|k| u.kind == k)
+                    && state_of(self, u) == Some(state)
+            })
+            .collect();
         units.sort_by_key(|u| u.id);
         units.into_iter()
     }
@@ -162,21 +250,50 @@ impl GameMap {
     /// The unit a pick adds (rev/ui.md "Followers panel icons" [exe]): of the tribe's followers doing
     /// `state` not in `taken`, of `kind` or of any (never the shaman), the one nearest the camera's cell `near`
     /// across the map's edge, the lowest id on a tie.
-    pub fn next_unit(&self, tribe: TribeId, state: State, kind: Option<UnitKind>, taken: &[UnitId], near: (i32, i32)) -> Option<UnitId> {
+    pub fn next_unit(
+        &self,
+        tribe: TribeId,
+        state: State,
+        kind: Option<UnitKind>,
+        taken: &[UnitId],
+        near: (i32, i32),
+    ) -> Option<UnitId> {
         let size = self.terrain.size() as i32;
-        let d = |a: i32, b: i32| { let d = (a - b).rem_euclid(size); d.min(size - d) as i64 };
+        let d = |a: i32, b: i32| {
+            let d = (a - b).rem_euclid(size);
+            d.min(size - d) as i64
+        };
         self.units_in(tribe, state, kind)
             .filter(|u| KINDS.contains(&u.kind) && !taken.contains(&u.id))
-            .min_by_key(|u| { let c = u.cell(); (d(c.0, near.0).pow(2) + d(c.1, near.1).pow(2), u.id) })
+            .min_by_key(|u| {
+                let c = u.cell();
+                (d(c.0, near.0).pow(2) + d(c.1, near.1).pow(2), u.id)
+            })
             .map(|u| u.id)
     }
 
     /// The tribe's population (living units but the shaman, wildmen and any Ghost Army copy) and its built huts
     /// per size.
     pub fn housing(&self, tribe: TribeId) -> Housing {
-        let population = self.units.iter().filter(|u| u.owner == tribe && u.is_alive() && !u.statuses.ghost && kind_index(u.kind).is_some()).count() as u16;
-        let mut housing = Housing { huts: [0; 3], population };
-        for b in self.buildings.iter().filter(|b| b.owner == tribe && b.stage() == Stage::Built) {
+        let population = self
+            .units
+            .iter()
+            .filter(|u| {
+                u.owner == tribe
+                    && u.is_alive()
+                    && !u.statuses.ghost
+                    && kind_index(u.kind).is_some()
+            })
+            .count() as u16;
+        let mut housing = Housing {
+            huts: [0; 3],
+            population,
+        };
+        for b in self
+            .buildings
+            .iter()
+            .filter(|b| b.owner == tribe && b.stage() == Stage::Built)
+        {
             if let BuildingKind::Hut { size } = b.kind {
                 housing.huts[size.clamp(1, 3) as usize - 1] += 1;
             }
@@ -200,7 +317,14 @@ impl GameMap {
                 _ if u.statuses.ghost => 0,
                 UnitKind::Wildman | UnitKind::AngelOfDeath => 0,
                 UnitKind::Shaman => mana_rate(income, UnitKind::Shaman, true),
-                _ => mana_rate(income, u.kind, matches!(state_of(self, u), Some(State::Housed) | Some(State::Working))),
+                _ => mana_rate(
+                    income,
+                    u.kind,
+                    matches!(
+                        state_of(self, u),
+                        Some(State::Housed) | Some(State::Working)
+                    ),
+                ),
             })
             .sum();
         Mana(sum * income.human_adjust_num / income.human_adjust_den)
@@ -268,12 +392,25 @@ mod tests {
         add(&mut map, TribeId::Blue, UnitKind::Shaman);
         add(&mut map, TribeId::Blue, UnitKind::Wildman);
         let dead = add(&mut map, TribeId::Blue, UnitKind::Brave);
-        map.units[dead].action = Action::Dying { left: crate::time::Countdown::new(crate::time::Ticks::new(3)), fell: false };
+        map.units[dead].action = Action::Dying {
+            left: crate::time::Countdown::new(crate::time::Ticks::new(3)),
+            fell: false,
+        };
         add(&mut map, TribeId::Red, UnitKind::Warrior);
         assert_eq!(map.headcount(TribeId::Blue), Headcount::default());
         assert_eq!(map.housing(TribeId::Blue).population, 0);
-        assert_eq!(map.headcount(TribeId::Red).get(State::Idle, UnitKind::Warrior), 1);
-        assert_eq!((map.headcount(TribeId::Blue).total(), map.headcount(TribeId::Red).total()), (0, 1));
+        assert_eq!(
+            map.headcount(TribeId::Red)
+                .get(State::Idle, UnitKind::Warrior),
+            1
+        );
+        assert_eq!(
+            (
+                map.headcount(TribeId::Blue).total(),
+                map.headcount(TribeId::Red).total()
+            ),
+            (0, 1)
+        );
     }
 
     #[test]
@@ -283,39 +420,81 @@ mod tests {
         map.units[ghost_brave].statuses.ghost = true;
         let ghost_shaman = add(&mut map, TribeId::Blue, UnitKind::Shaman);
         map.units[ghost_shaman].statuses.ghost = true;
-        assert_eq!(map.headcount(TribeId::Blue), Headcount::default(), "no ghost in any state/kind row");
+        assert_eq!(
+            map.headcount(TribeId::Blue),
+            Headcount::default(),
+            "no ghost in any state/kind row"
+        );
         assert_eq!(map.housing(TribeId::Blue).population, 0);
-        assert_eq!(map.mana_income(TribeId::Blue), Mana(0), "a ghost shaman included: no income at all");
+        assert_eq!(
+            map.mana_income(TribeId::Blue),
+            Mana(0),
+            "a ghost shaman included: no income at all"
+        );
     }
 
     #[test]
     fn each_brave_in_its_row() {
         let mut map = empty();
         let site = hut(&mut map, TribeId::Blue, 1, 10 * 512);
-        let site_build = map.add_building(Building { used: 0, ..Building::new(BuildingKind::DrumTower, TribeId::Blue, 20 * 512, 20 * 512, 0) });
+        let site_build = map.add_building(Building {
+            used: 0,
+            ..Building::new(
+                BuildingKind::DrumTower,
+                TribeId::Blue,
+                20 * 512,
+                20 * 512,
+                0,
+            )
+        });
         add(&mut map, TribeId::Blue, UnitKind::Brave);
         let housed = add(&mut map, TribeId::Blue, UnitKind::Brave);
-        map.units[housed].inside = Some(Inside { building: site, door: (0, 0) });
+        map.units[housed].inside = Some(Inside {
+            building: site,
+            door: (0, 0),
+        });
         let builder = add(&mut map, TribeId::Blue, UnitKind::Brave);
-        map.units[builder].inside = Some(Inside { building: site_build, door: (0, 0) });
+        map.units[builder].inside = Some(Inside {
+            building: site_build,
+            door: (0, 0),
+        });
         map.units[builder].action = Action::Hammering;
         let chopping = add(&mut map, TribeId::Blue, UnitKind::Brave);
-        map.units[chopping].action = Action::Chopping { tree: (0, 0), left: crate::time::Countdown::new(crate::time::Ticks::new(5)) };
+        map.units[chopping].action = Action::Chopping {
+            tree: (0, 0),
+            left: crate::time::Countdown::new(crate::time::Ticks::new(5)),
+        };
         let carrying = add(&mut map, TribeId::Blue, UnitKind::Brave);
         map.units[carrying].carrying = 1;
         map.units[carrying].action = Action::Walking { to: (0, 0) };
         let praying = add(&mut map, TribeId::Blue, UnitKind::Brave);
-        map.units[praying].action = Action::Worshipping { at: crate::unit::WorshipAt::Vault { corner: (0, 0) } };
+        map.units[praying].action = Action::Worshipping {
+            at: crate::unit::WorshipAt::Vault { corner: (0, 0) },
+        };
         let walking = add(&mut map, TribeId::Blue, UnitKind::Brave);
         map.units[walking].action = Action::Walking { to: (0, 0) };
         let leaving = add(&mut map, TribeId::Blue, UnitKind::Brave);
-        map.units[leaving].inside = Some(Inside { building: site, door: (0, 0) });
+        map.units[leaving].inside = Some(Inside {
+            building: site,
+            door: (0, 0),
+        });
         map.units[leaving].action = Action::Walking { to: (0, 0) };
         let count = map.headcount(TribeId::Blue);
-        assert_eq!(count.get(State::Idle, UnitKind::Brave), 3, "standing, walking on a plain move, leaving the hut");
+        assert_eq!(
+            count.get(State::Idle, UnitKind::Brave),
+            3,
+            "standing, walking on a plain move, leaving the hut"
+        );
         assert_eq!(count.get(State::Housed, UnitKind::Brave), 1);
-        assert_eq!(count.get(State::Working, UnitKind::Brave), 4, "builder inside a site, chopping, carrying, praying");
-        assert_eq!(count.row(State::InBoat).total() + count.row(State::InBalloon).total(), 0);
+        assert_eq!(
+            count.get(State::Working, UnitKind::Brave),
+            4,
+            "builder inside a site, chopping, carrying, praying"
+        );
+        assert_eq!(
+            count.row(State::InBoat).total() + count.row(State::InBalloon).total(),
+            0
+        );
         let all: u16 = State::ALL.iter().map(|&s| count.row(s).total()).sum();
         assert_eq!(all, map.housing(TribeId::Blue).population);
     }
@@ -325,8 +504,14 @@ mod tests {
         let mut map = empty();
         let totem = map.add_totem(Totem::new(TotemKind::StoneHead, (0, 0)));
         let u = add(&mut map, TribeId::Blue, UnitKind::Preacher);
-        map.units[u].action = Action::Worshipping { at: crate::unit::WorshipAt::Totem { id: totem } };
-        assert_eq!(map.headcount(TribeId::Blue).get(State::Working, UnitKind::Preacher), 1);
+        map.units[u].action = Action::Worshipping {
+            at: crate::unit::WorshipAt::Totem { id: totem },
+        };
+        assert_eq!(
+            map.headcount(TribeId::Blue)
+                .get(State::Working, UnitKind::Preacher),
+            1
+        );
     }
 
     #[test]
@@ -338,13 +523,51 @@ mod tests {
         (map.units[b].x, map.units[warrior].x) = (70 * 512, 120 * 512);
         let (w, a, b) = (map.units[warrior].id, map.units[a].id, map.units[b].id);
         let near = (71, 64);
-        assert_eq!(map.next_unit(TribeId::Blue, State::Idle, Some(UnitKind::Brave), &[], near), Some(b), "nearest the camera");
-        assert_eq!(map.next_unit(TribeId::Blue, State::Idle, Some(UnitKind::Brave), &[b], near), Some(a));
-        assert_eq!(map.next_unit(TribeId::Blue, State::Idle, Some(UnitKind::Brave), &[a, b], near), None);
-        assert_eq!(map.next_unit(TribeId::Blue, State::Idle, None, &[a, b], (120, 64)), Some(w), "any kind");
-        assert_eq!(map.next_unit(TribeId::Blue, State::Idle, None, &[], (0, 64)), Some(w), "across the map's edge");
-        assert_eq!(map.next_unit(TribeId::Blue, State::Housed, None, &[], near), None);
-        assert_eq!(map.units_in(TribeId::Blue, State::Idle, None).map(|u| u.id).collect::<Vec<_>>(), vec![w, a, b]);
+        assert_eq!(
+            map.next_unit(TribeId::Blue, State::Idle, Some(UnitKind::Brave), &[], near),
+            Some(b),
+            "nearest the camera"
+        );
+        assert_eq!(
+            map.next_unit(
+                TribeId::Blue,
+                State::Idle,
+                Some(UnitKind::Brave),
+                &[b],
+                near
+            ),
+            Some(a)
+        );
+        assert_eq!(
+            map.next_unit(
+                TribeId::Blue,
+                State::Idle,
+                Some(UnitKind::Brave),
+                &[a, b],
+                near
+            ),
+            None
+        );
+        assert_eq!(
+            map.next_unit(TribeId::Blue, State::Idle, None, &[a, b], (120, 64)),
+            Some(w),
+            "any kind"
+        );
+        assert_eq!(
+            map.next_unit(TribeId::Blue, State::Idle, None, &[], (0, 64)),
+            Some(w),
+            "across the map's edge"
+        );
+        assert_eq!(
+            map.next_unit(TribeId::Blue, State::Housed, None, &[], near),
+            None
+        );
+        assert_eq!(
+            map.units_in(TribeId::Blue, State::Idle, None)
+                .map(|u| u.id)
+                .collect::<Vec<_>>(),
+            vec![w, a, b]
+        );
     }
 
     #[test]
@@ -352,8 +575,14 @@ mod tests {
         let mut map = empty();
         let a = add(&mut map, TribeId::Blue, UnitKind::Spy);
         let dead = add(&mut map, TribeId::Blue, UnitKind::Spy);
-        map.units[dead].action = Action::Dead { left: crate::time::Countdown::new(crate::time::Ticks::new(3)) };
-        let ids = [map.units[a].id, map.units[dead].id, crate::id::Id::from_raw(999)];
+        map.units[dead].action = Action::Dead {
+            left: crate::time::Countdown::new(crate::time::Ticks::new(3)),
+        };
+        let ids = [
+            map.units[a].id,
+            map.units[dead].id,
+            crate::id::Id::from_raw(999),
+        ];
         assert_eq!(kinds_of(&map, &ids).get(UnitKind::Spy), 1);
         assert_eq!(kinds_of(&map, &ids).total(), 1);
     }
@@ -361,13 +590,25 @@ mod tests {
     #[test]
     fn housing_counts_built_huts_by_size_up_to_two_hundred() {
         let mut map = empty();
-        assert!(!map.housing(TribeId::Blue).full(), "the flat base of 6 gives room even with no hut");
+        assert!(
+            !map.housing(TribeId::Blue).full(),
+            "the flat base of 6 gives room even with no hut"
+        );
         assert_eq!(map.housing(TribeId::Blue).room(), BASE_POPULATION);
         hut(&mut map, TribeId::Blue, 1, 512);
         hut(&mut map, TribeId::Blue, 1, 2 * 512);
         hut(&mut map, TribeId::Blue, 3, 3 * 512);
         hut(&mut map, TribeId::Red, 2, 4 * 512);
-        map.add_building(Building { used: 0, ..Building::new(BuildingKind::Hut { size: 2 }, TribeId::Blue, 5 * 512, 5 * 512, 0) });
+        map.add_building(Building {
+            used: 0,
+            ..Building::new(
+                BuildingKind::Hut { size: 2 },
+                TribeId::Blue,
+                5 * 512,
+                5 * 512,
+                0,
+            )
+        });
         for _ in 0..18 {
             add(&mut map, TribeId::Blue, UnitKind::Brave);
         }
@@ -378,7 +619,14 @@ mod tests {
         assert!(!housing.full());
         add(&mut map, TribeId::Blue, UnitKind::Warrior);
         assert!(map.housing(TribeId::Blue).full(), "at the room");
-        assert_eq!(Housing { huts: [0, 0, 29], population: 0 }.room(), MAX_POPULATION);
+        assert_eq!(
+            Housing {
+                huts: [0, 0, 29],
+                population: 0
+            }
+            .room(),
+            MAX_POPULATION
+        );
     }
 
     #[test]
@@ -391,17 +639,32 @@ mod tests {
     fn the_shaman_alone_still_gives_her_own_flat_rate() {
         let mut map = empty();
         add(&mut map, TribeId::Blue, UnitKind::Shaman);
-        assert_eq!(map.mana_income(TribeId::Blue), Mana(37), "30 shaman mana x1.25 human adjust, truncated");
+        assert_eq!(
+            map.mana_income(TribeId::Blue),
+            Mana(37),
+            "30 shaman mana x1.25 human adjust, truncated"
+        );
     }
 
     #[test]
     fn a_busy_follower_gives_more_than_an_idle_one() {
         let mut map = empty();
         let idle = add(&mut map, TribeId::Blue, UnitKind::Brave);
-        assert_eq!(map.mana_income(TribeId::Blue), Mana(5), "4 idle brave mana x1.25");
+        assert_eq!(
+            map.mana_income(TribeId::Blue),
+            Mana(5),
+            "4 idle brave mana x1.25"
+        );
         let site = hut(&mut map, TribeId::Blue, 1, 10 * 512);
-        map.units[idle].inside = Some(Inside { building: site, door: (0, 0) });
-        assert_eq!(map.mana_income(TribeId::Blue), Mana(18), "15 busy (housed) brave mana x1.25");
+        map.units[idle].inside = Some(Inside {
+            building: site,
+            door: (0, 0),
+        });
+        assert_eq!(
+            map.mana_income(TribeId::Blue),
+            Mana(18),
+            "15 busy (housed) brave mana x1.25"
+        );
     }
 
     #[test]

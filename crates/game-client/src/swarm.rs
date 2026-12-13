@@ -10,18 +10,18 @@
 //! a reasoned simplification, not a re-trace, since tracking 60 individually-timed dots buys nothing here).
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
-use crate::grounded::{render_pos, Grounded};
-use crate::sim_time::{seed, SimNow};
+use crate::grounded::{Grounded, render_pos};
+use crate::sim_time::{SimNow, seed};
 use crate::sites::tribe_color;
 use crate::units::toward_eye;
-use crate::views::{sync_views, WorldView};
+use crate::views::{WorldView, sync_views};
 use crate::world::CurrentMap;
 use bevy::ecs::system::SystemParamItem;
 use bevy::prelude::*;
 use game_core::effect::{Effect, EffectKind};
 use game_core::id::Id;
 use game_core::map::GameMap;
-use game_core::time::{Tick, TICKS_PER_SECOND};
+use game_core::time::{TICKS_PER_SECOND, Tick};
 use game_core::tribes::{Owner, TribeId};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
@@ -76,7 +76,10 @@ fn buzz(age: f32, seed: f32, heading: f32) -> (Vec2, f32) {
     let angle = age * BUZZ_SPEED + phase;
     let local = Vec2::new(angle.cos() * major, angle.sin() * minor);
     let (sin_h, cos_h) = heading.sin_cos();
-    let offset = Vec2::new(local.x * cos_h - local.y * sin_h, local.x * sin_h + local.y * cos_h);
+    let offset = Vec2::new(
+        local.x * cos_h - local.y * sin_h,
+        local.x * sin_h + local.y * cos_h,
+    );
     let bob = HOVER_HEIGHT + (age * BOB_SPEED + phase * 2.0).sin() * BOB_HEIGHT;
     (offset, bob)
 }
@@ -119,29 +122,59 @@ impl WorldView for SwarmView {
     type Params = (Res<'static, CurrentMap>, Res<'static, SwarmAssets>);
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects.entries().filter(|(_, e)| matches!(e.kind, EffectKind::Swarm(_)))
+        map.effects
+            .entries()
+            .filter(|(_, e)| matches!(e.kind, EffectKind::Swarm(_)))
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
         id.raw()
     }
 
-    fn spawn((id, e): &(Id<Effect>, Effect), view: &mut EntityCommands, (_, assets): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        (id, e): &(Id<Effect>, Effect),
+        view: &mut EntityCommands,
+        (_, assets): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let raw = id.raw();
         let tribe_material = tribe_material(assets, e.owner);
         view.insert((Transform::default(), Visibility::Hidden));
         view.with_children(|v| {
             for k in 0..BEE_COUNT {
-                let s = |salt: u32| seed(raw.wrapping_mul(97).wrapping_add(k.wrapping_mul(181)).wrapping_add(salt));
-                let material = if s(1) < TRIBE_CHANCE { tribe_material.clone() } else { assets.neutral.clone() };
+                let s = |salt: u32| {
+                    seed(
+                        raw.wrapping_mul(97)
+                            .wrapping_add(k.wrapping_mul(181))
+                            .wrapping_add(salt),
+                    )
+                };
+                let material = if s(1) < TRIBE_CHANCE {
+                    tribe_material.clone()
+                } else {
+                    assets.neutral.clone()
+                };
                 let bee = Bee {
                     effect: *id,
                     born: (s(2) * SPAWN_SPREAD_TICKS as f32) / TICKS_PER_SECOND as f32,
                     seed: s(3),
                     heading: s(4) * std::f32::consts::TAU,
                 };
-                v.spawn((bee, Grounded { at: Vec2::new(e.x as f32, e.z as f32) / WORLD_UNITS_PER_CELL as f32, half: 0.0 }, Transform::default(), Visibility::Hidden, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery), crate::hover::NoOutline))
-                    .with_child((Mesh3d(assets.quad.clone()), MeshMaterial3d(material), Transform::default()));
+                v.spawn((
+                    bee,
+                    Grounded {
+                        at: Vec2::new(e.x as f32, e.z as f32) / WORLD_UNITS_PER_CELL as f32,
+                        half: 0.0,
+                    },
+                    Transform::default(),
+                    Visibility::Hidden,
+                    crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery),
+                    crate::hover::NoOutline,
+                ))
+                .with_child((
+                    Mesh3d(assets.quad.clone()),
+                    MeshMaterial3d(material),
+                    Transform::default(),
+                ));
             }
         });
         Some(SwarmView)
@@ -150,14 +183,29 @@ impl WorldView for SwarmView {
     /// `pose_bees` (`PostUpdate`, after the ground is placed) does the per-frame motion: it needs the
     /// camera together with a `Query` on the bees in the same pass, which this trait's `Params` does not
     /// give it alongside the view's children (`volcano_rocks.rs`'s own `update` is the same no-op).
-    fn update(&self, _model: &(Id<Effect>, Effect), _now: SimNow, _params: &mut SystemParamItem<Self::Params>) {}
+    fn update(
+        &self,
+        _model: &(Id<Effect>, Effect),
+        _now: SimNow,
+        _params: &mut SystemParamItem<Self::Params>,
+    ) {
+    }
 }
 
-fn load_assets(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>) {
+fn load_assets(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
     use bevy::asset::RenderAssetUsages;
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     let image = Image::new(
-        Extent3d { width: TEXTURE as u32, height: TEXTURE as u32, depth_or_array_layers: 1 },
+        Extent3d {
+            width: TEXTURE as u32,
+            height: TEXTURE as u32,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         bee_texture(TEXTURE),
         TextureFormat::Rgba8UnormSrgb,
@@ -165,12 +213,23 @@ fn load_assets(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut me
     );
     let texture = images.add(image);
     let mut material = |base_color: Color| {
-        mats.add(StandardMaterial { base_color_texture: Some(texture.clone()), base_color, alpha_mode: AlphaMode::Blend, unlit: true, cull_mode: None, ..default() })
+        mats.add(StandardMaterial {
+            base_color_texture: Some(texture.clone()),
+            base_color,
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        })
     };
     commands.insert_resource(SwarmAssets {
         quad: meshes.add(Rectangle::new(DOT_SIZE, DOT_SIZE)),
         neutral: material(NEUTRAL),
-        tribes: std::array::from_fn(|i| material(tribe_color(TribeId::from_u8(i as u8).map_or(Owner::Wild, Owner::Tribe)))),
+        tribes: std::array::from_fn(|i| {
+            material(tribe_color(
+                TribeId::from_u8(i as u8).map_or(Owner::Wild, Owner::Tribe),
+            ))
+        }),
     });
 }
 
@@ -182,7 +241,13 @@ fn pose_bees(
     rig: Res<CameraRig>,
     params: Res<CurveParamsRes>,
     eye: Query<&Transform, (With<GameCamera>, Without<Bee>)>,
-    mut bees: Query<(&Bee, &mut Grounded, &mut Transform, &mut Visibility, &Children)>,
+    mut bees: Query<(
+        &Bee,
+        &mut Grounded,
+        &mut Transform,
+        &mut Visibility,
+        &Children,
+    )>,
     mut bodies: Query<&mut Transform, (Without<Bee>, Without<GameCamera>)>,
 ) {
     let Ok(eye) = eye.single() else { return };
@@ -228,8 +293,16 @@ pub struct SwarmPlugin;
 impl Plugin for SwarmPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load_assets)
-            .add_systems(Update, sync_views::<SwarmView>.after(crate::units::run_ticks))
-            .add_systems(PostUpdate, pose_bees.after(crate::grounded::place_grounded).before(TransformSystems::Propagate));
+            .add_systems(
+                Update,
+                sync_views::<SwarmView>.after(crate::units::run_ticks),
+            )
+            .add_systems(
+                PostUpdate,
+                pose_bees
+                    .after(crate::grounded::place_grounded)
+                    .before(TransformSystems::Propagate),
+            );
     }
 }
 
@@ -241,8 +314,13 @@ mod tests {
     fn bee_dot_is_soft_and_white() {
         let tex = bee_texture(16);
         let alpha = |x: usize, y: usize| tex[(y * 16 + x) * 4 + 3];
-        assert!(alpha(8, 8) > 200 && alpha(0, 0) == 0 && alpha(8, 8) > alpha(12, 8) && alpha(12, 8) > 0);
-        assert_eq!(&tex[(8 * 16 + 8) * 4..(8 * 16 + 8) * 4 + 3], &[255, 255, 255]);
+        assert!(
+            alpha(8, 8) > 200 && alpha(0, 0) == 0 && alpha(8, 8) > alpha(12, 8) && alpha(12, 8) > 0
+        );
+        assert_eq!(
+            &tex[(8 * 16 + 8) * 4..(8 * 16 + 8) * 4 + 3],
+            &[255, 255, 255]
+        );
     }
 
     #[test]
@@ -257,14 +335,26 @@ mod tests {
         assert_eq!(buzz(1.5, 0.3, 1.0), buzz(1.5, 0.3, 1.0));
         assert_ne!(buzz(1.5, 0.3, 1.0), buzz(1.5, 0.7, 1.0), "differs by seed");
         assert_ne!(buzz(1.5, 0.3, 1.0), buzz(2.0, 0.3, 1.0), "differs by age");
-        assert_ne!(buzz(1.5, 0.3, 1.0), buzz(1.5, 0.3, 2.0), "differs by heading");
+        assert_ne!(
+            buzz(1.5, 0.3, 1.0),
+            buzz(1.5, 0.3, 2.0),
+            "differs by heading"
+        );
     }
 
     #[test]
     fn buzz_traces_an_oval_not_a_perfect_circle() {
-        let radii: Vec<f32> = (0..20).map(|i| buzz(i as f32 * 0.3, 0.4, 0.0).0.length()).collect();
-        let (min, max) = (radii.iter().cloned().fold(f32::MAX, f32::min), radii.iter().cloned().fold(f32::MIN, f32::max));
-        assert!(max - min > 0.05, "a circle would keep a constant radius, an oval does not: {min}..{max}");
+        let radii: Vec<f32> = (0..20)
+            .map(|i| buzz(i as f32 * 0.3, 0.4, 0.0).0.length())
+            .collect();
+        let (min, max) = (
+            radii.iter().cloned().fold(f32::MAX, f32::min),
+            radii.iter().cloned().fold(f32::MIN, f32::max),
+        );
+        assert!(
+            max - min > 0.05,
+            "a circle would keep a constant radius, an oval does not: {min}..{max}"
+        );
     }
 
     #[test]
@@ -277,8 +367,19 @@ mod tests {
 
     #[test]
     fn tribe_colour_roll_lands_around_its_own_chance() {
-        let hits = (0..4096u32).filter(|&raw| seed(raw.wrapping_mul(97).wrapping_add(3u32.wrapping_mul(181)).wrapping_add(1)) < TRIBE_CHANCE).count();
+        let hits = (0..4096u32)
+            .filter(|&raw| {
+                seed(
+                    raw.wrapping_mul(97)
+                        .wrapping_add(3u32.wrapping_mul(181))
+                        .wrapping_add(1),
+                ) < TRIBE_CHANCE
+            })
+            .count();
         let rate = hits as f32 / 4096.0;
-        assert!((rate - TRIBE_CHANCE).abs() < 0.03, "rate {rate} should be close to {TRIBE_CHANCE}");
+        assert!(
+            (rate - TRIBE_CHANCE).abs() < 0.03,
+            "rate {rate} should be close to {TRIBE_CHANCE}"
+        );
     }
 }

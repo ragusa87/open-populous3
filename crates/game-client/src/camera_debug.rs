@@ -14,7 +14,10 @@ pub struct CameraDebugPlugin;
 
 impl Plugin for CameraDebugPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_readout).add_systems(Update, (toggle_readout, update_readout, log_settled).chain());
+        app.add_systems(Startup, spawn_readout).add_systems(
+            Update,
+            (toggle_readout, update_readout, log_settled).chain(),
+        );
     }
 }
 
@@ -113,17 +116,33 @@ fn spawn_readout(mut commands: Commands) {
     commands.spawn((
         CameraReadout,
         Text::new(""),
-        TextFont { font_size: FontSize::Px(13.0), ..default() },
+        TextFont {
+            font_size: FontSize::Px(13.0),
+            ..default()
+        },
         TextLayout::justify(Justify::Right),
-        Node { position_type: PositionType::Absolute, bottom: px(8), right: px(10), ..default() },
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(8),
+            right: px(10),
+            ..default()
+        },
     ));
 }
 
-fn toggle_readout(keys: Shortcuts, mut hidden: Local<bool>, mut q: Query<&mut Visibility, With<CameraReadout>>) {
+fn toggle_readout(
+    keys: Shortcuts,
+    mut hidden: Local<bool>,
+    mut q: Query<&mut Visibility, With<CameraReadout>>,
+) {
     if keys.just_pressed(Shortcut::CameraReadout) {
         *hidden = !*hidden;
     }
-    let shown = if keys.dev() && !*hidden { Visibility::Inherited } else { Visibility::Hidden };
+    let shown = if keys.dev() && !*hidden {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
     for mut v in &mut q {
         v.set_if_neq(shown);
     }
@@ -145,7 +164,13 @@ fn update_readout(
     }
 }
 
-fn log_settled(time: Res<Time>, dev: Res<DevMode>, rig: Res<CameraRig>, cam: Query<&Transform, With<GameCamera>>, mut log: Local<SettledLog>) {
+fn log_settled(
+    time: Res<Time>,
+    dev: Res<DevMode>,
+    rig: Res<CameraRig>,
+    cam: Query<&Transform, With<GameCamera>>,
+    mut log: Local<SettledLog>,
+) {
     let Ok(eye) = cam.single() else { return };
     if !dev.0 {
         return;
@@ -164,11 +189,19 @@ mod tests {
         let mut log = SettledLog::default();
         assert_eq!(log.update("a\nb", 0.0), None, "just changed");
         assert_eq!(log.update("a\nb", 0.2), None, "not settled yet");
-        assert_eq!(log.update("a\nb", 0.5).as_deref(), Some("a  |  b"), "settled: one line");
+        assert_eq!(
+            log.update("a\nb", 0.5).as_deref(),
+            Some("a  |  b"),
+            "settled: one line"
+        );
         assert_eq!(log.update("a\nb", 2.0), None, "already printed");
         assert_eq!(log.update("c", 2.1), None, "moving again");
         assert_eq!(log.update("d", 2.3), None);
-        assert_eq!(log.update("d", 2.8).as_deref(), Some("d"), "only where it stopped");
+        assert_eq!(
+            log.update("d", 2.8).as_deref(),
+            Some("d"),
+            "only where it stopped"
+        );
     }
 
     #[test]
@@ -177,15 +210,24 @@ mod tests {
         let at = |ms: u64| start + std::time::Duration::from_millis(ms);
         let mut r = FrameRate::default();
         assert_eq!(r.frame(at(0)), None, "one frame: nothing to measure");
-        assert!((r.frame(at(20)).unwrap() - 50.0).abs() < 1e-6, "the first interval as is");
+        assert!(
+            (r.frame(at(20)).unwrap() - 50.0).abs() < 1e-6,
+            "the first interval as is"
+        );
         let fps = r.frame(at(30)).unwrap();
-        assert!(fps > 50.0 && fps < 100.0, "a fast frame moves the average part of the way: {fps}");
+        assert!(
+            fps > 50.0 && fps < 100.0,
+            "a fast frame moves the average part of the way: {fps}"
+        );
     }
 
     #[test]
     fn fps_with_its_frame_time_once_measured() {
         assert_eq!(fps_line(Some(59.6)), "fps 60  frame 16.8 ms");
-        assert_eq!((fps_line(None), fps_line(Some(0.0))), ("fps --".to_string(), "fps --".to_string()));
+        assert_eq!(
+            (fps_line(None), fps_line(Some(0.0))),
+            ("fps --".to_string(), "fps --".to_string())
+        );
     }
 
     #[test]
@@ -203,7 +245,10 @@ mod tests {
         let text = readout(&rig, Vec3::new(0.0, 3.0, 14.0));
         assert!(text.contains("focus 64.0, 70.5"), "{text}");
         assert!(text.contains("angle 0"), "{text}");
-        assert!(text.contains("eye 64.0, 3.0, 56.5"), "behind the focus, game frame z: {text}");
+        assert!(
+            text.contains("eye 64.0, 3.0, 56.5"),
+            "behind the focus, game frame z: {text}"
+        );
         assert!(text.contains("FOCUS=64.0,70.5 DISTANCE="), "{text}");
     }
 }

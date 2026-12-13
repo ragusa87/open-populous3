@@ -40,13 +40,23 @@ impl Default for AudioSettings {
 
 impl From<&Mixer> for AudioSettings {
     fn from(m: &Mixer) -> Self {
-        AudioSettings { master: m.master.percent().into(), music: m.music.percent().into(), fx: m.fx.percent().into(), mute_all: m.mute_all }
+        AudioSettings {
+            master: m.master.percent().into(),
+            music: m.music.percent().into(),
+            fx: m.fx.percent().into(),
+            mute_all: m.mute_all,
+        }
     }
 }
 
 impl AudioSettings {
     pub fn mixer(&self) -> Mixer {
-        Mixer { master: Level::new(self.master), music: Level::new(self.music), fx: Level::new(self.fx), mute_all: self.mute_all }
+        Mixer {
+            master: Level::new(self.master),
+            music: Level::new(self.music),
+            fx: Level::new(self.fx),
+            mute_all: self.mute_all,
+        }
     }
 }
 
@@ -60,7 +70,10 @@ pub fn to_json(settings: &UserSettings) -> String {
 }
 
 /// `override_dir/settings.json` if given, else `<config>/open-populous/settings.json`.
-pub fn settings_path_from(override_dir: Option<PathBuf>, config_dir: Option<PathBuf>) -> Option<PathBuf> {
+pub fn settings_path_from(
+    override_dir: Option<PathBuf>,
+    config_dir: Option<PathBuf>,
+) -> Option<PathBuf> {
     match override_dir {
         Some(dir) => Some(dir.join(FILE)),
         None => config_dir.map(|c| c.join(APP_DIR).join(FILE)),
@@ -68,18 +81,29 @@ pub fn settings_path_from(override_dir: Option<PathBuf>, config_dir: Option<Path
 }
 
 pub fn settings_path() -> Option<PathBuf> {
-    settings_path_from(std::env::var_os("POP3_CONFIG_DIR").filter(|v| !v.is_empty()).map(PathBuf::from), dirs::config_dir())
+    settings_path_from(
+        std::env::var_os("POP3_CONFIG_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from),
+        dirs::config_dir(),
+    )
 }
 
 pub fn load(path: &Path) -> UserSettings {
     match std::fs::read_to_string(path) {
         Ok(text) => parse(&text).unwrap_or_else(|e| {
-            warn!("settings: {} is not valid ({e}), using the defaults", path.display());
+            warn!(
+                "settings: {} is not valid ({e}), using the defaults",
+                path.display()
+            );
             UserSettings::default()
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => UserSettings::default(),
         Err(e) => {
-            warn!("settings: cannot read {} ({e}), using the defaults", path.display());
+            warn!(
+                "settings: cannot read {} ({e}), using the defaults",
+                path.display()
+            );
             UserSettings::default()
         }
     }
@@ -127,12 +151,22 @@ impl Plugin for UserSettingsPlugin {
     }
 }
 
-fn save_on_request(mut requests: MessageReader<SaveSettings>, file: Res<SettingsFile>, mixer: Res<Mixer>, progress: Res<crate::levels::Progress>, bars: Res<crate::units::HealthBars>) {
+fn save_on_request(
+    mut requests: MessageReader<SaveSettings>,
+    file: Res<SettingsFile>,
+    mixer: Res<Mixer>,
+    progress: Res<crate::levels::Progress>,
+    bars: Res<crate::units::HealthBars>,
+) {
     if requests.read().count() == 0 {
         return;
     }
     let Some(path) = &file.0 else { return };
-    let settings = UserSettings { audio: AudioSettings::from(&*mixer), campaign: Some(*progress), health_bars: bars.0 };
+    let settings = UserSettings {
+        audio: AudioSettings::from(&*mixer),
+        campaign: Some(*progress),
+        health_bars: bars.0,
+    };
     match save(path, &settings) {
         Ok(()) => info!("settings: saved to {}", path.display()),
         Err(e) => warn!("settings: cannot write {} ({e})", path.display()),
@@ -144,36 +178,73 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("open-populous-settings-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "open-populous-settings-{}-{name}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     #[test]
     fn round_trips_through_json() {
-        let s = UserSettings { audio: AudioSettings { master: 30, music: 0, fx: 100, mute_all: true }, campaign: Some(crate::levels::Progress { won: 0b11, reached: 0b100 }), health_bars: true };
+        let s = UserSettings {
+            audio: AudioSettings {
+                master: 30,
+                music: 0,
+                fx: 100,
+                mute_all: true,
+            },
+            campaign: Some(crate::levels::Progress {
+                won: 0b11,
+                reached: 0b100,
+            }),
+            health_bars: true,
+        };
         assert_eq!(parse(&to_json(&s)).unwrap(), s);
     }
 
     #[test]
     fn missing_fields_keep_their_defaults() {
         let s = parse(r#"{"audio": {"music": 10}}"#).unwrap();
-        assert_eq!(s.audio, AudioSettings { music: 10, ..AudioSettings::default() });
+        assert_eq!(
+            s.audio,
+            AudioSettings {
+                music: 10,
+                ..AudioSettings::default()
+            }
+        );
         assert_eq!(parse("{}").unwrap(), UserSettings::default());
-        assert_eq!(parse(r#"{"audio": {"fx": 50}, "later": 1}"#).unwrap().audio.fx, 50, "unknown keys from a newer version are skipped");
+        assert_eq!(
+            parse(r#"{"audio": {"fx": 50}, "later": 1}"#)
+                .unwrap()
+                .audio
+                .fx,
+            50,
+            "unknown keys from a newer version are skipped"
+        );
         assert!(parse("not json").is_err());
     }
 
     #[test]
     fn volumes_past_100_are_clamped() {
-        let m = parse(r#"{"audio": {"master": 900}}"#).unwrap().audio.mixer();
+        let m = parse(r#"{"audio": {"master": 900}}"#)
+            .unwrap()
+            .audio
+            .mixer();
         assert_eq!(m.master, Level::new(100));
     }
 
     #[test]
     fn path_is_the_override_or_the_config_dir() {
-        assert_eq!(settings_path_from(Some("/x".into()), Some("/c".into())), Some(PathBuf::from("/x/settings.json")));
-        assert_eq!(settings_path_from(None, Some("/c".into())), Some(PathBuf::from("/c/open-populous/settings.json")));
+        assert_eq!(
+            settings_path_from(Some("/x".into()), Some("/c".into())),
+            Some(PathBuf::from("/x/settings.json"))
+        );
+        assert_eq!(
+            settings_path_from(None, Some("/c".into())),
+            Some(PathBuf::from("/c/open-populous/settings.json"))
+        );
         assert_eq!(settings_path_from(None, None), None);
     }
 
@@ -181,7 +252,16 @@ mod tests {
     fn saved_settings_load_back_and_bad_files_give_defaults() {
         let dir = scratch("save");
         let path = dir.join("sub").join(FILE);
-        let s = UserSettings { audio: AudioSettings { master: 20, music: 40, fx: 60, mute_all: true }, campaign: None, health_bars: false };
+        let s = UserSettings {
+            audio: AudioSettings {
+                master: 20,
+                music: 40,
+                fx: 60,
+                mute_all: true,
+            },
+            campaign: None,
+            health_bars: false,
+        };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
         std::fs::write(&path, "{ broken").unwrap();

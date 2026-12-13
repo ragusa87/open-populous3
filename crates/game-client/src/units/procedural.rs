@@ -59,7 +59,29 @@ pub fn tribe_rgb(tribe: u8) -> [u8; 3] {
 
 pub fn frame_count(pose: Pose) -> usize {
     match pose {
-        Pose::Idle | Pose::Pray | Pose::Drown | Pose::Stranded | Pose::Chop | Pose::CarryIdle | Pose::Hammer | Pose::Flung | Pose::Tumble | Pose::Spirit | Pose::Strike | Pose::Trade | Pose::Kick | Pose::Reel | Pose::Shoved | Pose::Hack | Pose::Throw | Pose::Pedal | Pose::Listen | Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh => 4,
+        Pose::Idle
+        | Pose::Pray
+        | Pose::Drown
+        | Pose::Stranded
+        | Pose::Chop
+        | Pose::CarryIdle
+        | Pose::Hammer
+        | Pose::Flung
+        | Pose::Tumble
+        | Pose::Spirit
+        | Pose::Strike
+        | Pose::Trade
+        | Pose::Kick
+        | Pose::Reel
+        | Pose::Shoved
+        | Pose::Hack
+        | Pose::Throw
+        | Pose::Pedal
+        | Pose::Listen
+        | Pose::Preach
+        | Pose::PreachRaise
+        | Pose::PreachHold
+        | Pose::PreachHigh => 4,
         Pose::Walk | Pose::Fall | Pose::CarryWalk | Pose::Panic => 8,
         Pose::Cast | Pose::Jump => 12,
         // No CC0 clip authored yet (unit-art.md "Planned poses"): the fallback pose's own frame count.
@@ -95,7 +117,11 @@ fn body(pose: Pose, view: View, f: usize) -> Body {
         hip: 12.0,
         shoulder: 21.0,
         head: (0.0, 25.5),
-        hands: if side { [(2.0, 12.0), (2.0, 12.0)] } else { [(-6.0, 13.0), (6.0, 13.0)] },
+        hands: if side {
+            [(2.0, 12.0), (2.0, 12.0)]
+        } else {
+            [(-6.0, 13.0), (6.0, 13.0)]
+        },
         lift: 0.0,
         tilt: 0.0,
         sparks: false,
@@ -103,7 +129,11 @@ fn body(pose: Pose, view: View, f: usize) -> Body {
     match pose {
         Pose::Idle | Pose::Chop | Pose::CarryIdle | Pose::Hammer => {
             let breath = (f % 2) as f32 * 0.5;
-            Body { shoulder: 21.0 + breath, head: (0.0, 25.5 + breath), ..base }
+            Body {
+                shoulder: 21.0 + breath,
+                head: (0.0, 25.5 + breath),
+                ..base
+            }
         }
         Pose::Walk | Pose::CarryWalk | Pose::Panic => {
             let s = phase.sin();
@@ -117,16 +147,35 @@ fn body(pose: Pose, view: View, f: usize) -> Body {
                 (_, true) => [(3.0 * s, 12.0), (-3.0 * s, 12.0)],
                 (_, false) => base.hands,
             };
-            Body { feet, hands, lift: s.abs(), ..base }
+            Body {
+                feet,
+                hands,
+                lift: s.abs(),
+                ..base
+            }
         }
-        Pose::Pray | Pose::Pedal | Pose::Listen | Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh => {
+        Pose::Pray
+        | Pose::Pedal
+        | Pose::Listen
+        | Pose::Preach
+        | Pose::PreachRaise
+        | Pose::PreachHold
+        | Pose::PreachHigh => {
             let bow = [0.0, 1.0, 2.0, 1.0][f % 4];
             Body {
-                feet: if side { [(-5.0, 0.0), (-4.0, 0.0)] } else { [(-5.0, 0.0), (5.0, 0.0)] },
+                feet: if side {
+                    [(-5.0, 0.0), (-4.0, 0.0)]
+                } else {
+                    [(-5.0, 0.0), (5.0, 0.0)]
+                },
                 hip: 4.0,
                 shoulder: 13.0 - bow,
                 head: (if side { bow } else { 0.0 }, 17.0 - bow),
-                hands: if side { [(7.0, 14.0 - bow), (7.0, 14.0 - bow)] } else { [(-10.0, 15.0 - bow), (10.0, 15.0 - bow)] },
+                hands: if side {
+                    [(7.0, 14.0 - bow), (7.0, 14.0 - bow)]
+                } else {
+                    [(-10.0, 15.0 - bow), (10.0, 15.0 - bow)]
+                },
                 ..base
             }
         }
@@ -134,7 +183,11 @@ fn body(pose: Pose, view: View, f: usize) -> Body {
             let t = f as f32 / (n - 1) as f32;
             let up = (t * PI).sin();
             Body {
-                hands: if side { [(5.0, 28.0), (6.0, 30.0)] } else { [(-7.0, 30.0), (7.0, 30.0)] },
+                hands: if side {
+                    [(5.0, 28.0), (6.0, 30.0)]
+                } else {
+                    [(-7.0, 30.0), (7.0, 30.0)]
+                },
                 feet: [(-1.5, 2.0 * up), (1.5, 2.0 * up)],
                 lift: 12.0 * up,
                 sparks: f > 1 && f < n - 1,
@@ -143,32 +196,85 @@ fn body(pose: Pose, view: View, f: usize) -> Body {
         }
         Pose::Stranded => {
             let up = 29.0 + (f % 2) as f32;
-            Body { hands: if side { [(1.0, up), (2.0, up)] } else { [(-5.0, up), (5.0, up)] }, ..base }
+            Body {
+                hands: if side {
+                    [(1.0, up), (2.0, up)]
+                } else {
+                    [(-5.0, up), (5.0, up)]
+                },
+                ..base
+            }
         }
         Pose::Fall => {
             let t = (f as f32 / (n - 2) as f32).min(1.0);
-            Body { tilt: t * FRAC_PI_2, hands: [(-8.0, 20.0), (8.0, 20.0)], ..base }
+            Body {
+                tilt: t * FRAC_PI_2,
+                hands: [(-8.0, 20.0), (8.0, 20.0)],
+                ..base
+            }
         }
         Pose::Flung => {
             let k = (f % 2) as f32;
-            Body { hands: [(-10.0, 22.0 + k), (10.0, 23.0 - k)], feet: [(-4.0, 0.0), (4.0, 0.0)], lift: 10.0, tilt: FRAC_PI_2 - 0.2 * k, ..base }
+            Body {
+                hands: [(-10.0, 22.0 + k), (10.0, 23.0 - k)],
+                feet: [(-4.0, 0.0), (4.0, 0.0)],
+                lift: 10.0,
+                tilt: FRAC_PI_2 - 0.2 * k,
+                ..base
+            }
         }
-        Pose::Tumble => Body { hands: [(-7.0, 18.0), (7.0, 18.0)], lift: 8.0, tilt: phase, ..base },
+        Pose::Tumble => Body {
+            hands: [(-7.0, 18.0), (7.0, 18.0)],
+            lift: 8.0,
+            tilt: phase,
+            ..base
+        },
         Pose::SetFire => body(Pose::Pray, view, f),
         Pose::Strike | Pose::Trade | Pose::Hack | Pose::Throw => {
             let swing = [24.0, 20.0, 14.0, 12.0][f % 4];
-            Body { hands: if side { [(8.0, swing), (6.0, swing - 2.0)] } else { [(-6.0, swing), (6.0, swing)] }, ..base }
+            Body {
+                hands: if side {
+                    [(8.0, swing), (6.0, swing - 2.0)]
+                } else {
+                    [(-6.0, swing), (6.0, swing)]
+                },
+                ..base
+            }
         }
         Pose::Kick => {
             let out = [2.0, 6.0, 8.0, 4.0][f % 4];
-            Body { feet: if side { [(-2.0, 0.0), (out, 4.0)] } else { [(-2.0, 0.0), (2.0, out)] }, ..base }
+            Body {
+                feet: if side {
+                    [(-2.0, 0.0), (out, 4.0)]
+                } else {
+                    [(-2.0, 0.0), (2.0, out)]
+                },
+                ..base
+            }
         }
-        Pose::Reel => Body { tilt: -0.2, hands: [(-8.0, 18.0), (8.0, 18.0)], ..base },
-        Pose::Shoved => Body { tilt: -0.5, hands: [(-9.0, 22.0), (9.0, 22.0)], ..base },
-        Pose::Spirit => Body { tilt: FRAC_PI_2, hands: [(-8.0, 20.0), (8.0, 20.0)], lift: -2.0 * f as f32, ..base },
+        Pose::Reel => Body {
+            tilt: -0.2,
+            hands: [(-8.0, 18.0), (8.0, 18.0)],
+            ..base
+        },
+        Pose::Shoved => Body {
+            tilt: -0.5,
+            hands: [(-9.0, 22.0), (9.0, 22.0)],
+            ..base
+        },
+        Pose::Spirit => Body {
+            tilt: FRAC_PI_2,
+            hands: [(-8.0, 20.0), (8.0, 20.0)],
+            lift: -2.0 * f as f32,
+            ..base
+        },
         Pose::Drown => {
             let k = (f % 2) as f32 * 3.0;
-            Body { hands: [(-8.0, 26.0 + k), (8.0, 29.0 - k)], lift: -8.0 - (f % 2) as f32, ..base }
+            Body {
+                hands: [(-8.0, 26.0 + k), (8.0, 29.0 - k)],
+                lift: -8.0 - (f % 2) as f32,
+                ..base
+            }
         }
         // No CC0 clip authored yet (unit-art.md "Planned poses"): the fallback pose's own figure.
         Pose::Carbonized => body(Pose::Fall, view, f),
@@ -232,14 +338,27 @@ fn shapes(b: &Body, view: View, tribe: u8, kind: UnitKind) -> Vec<Shape> {
         UnitKind::Wildman => HIDE,
         _ => tribe_col,
     };
-    let dark = if kind == UnitKind::Wildman { HIDE.map(|c| (c as u16 * 3 / 5) as u8) } else { tribe_col.map(|c| (c as u16 * 3 / 5) as u8) };
-    let torso = if matches!(kind, UnitKind::Brave | UnitKind::Wildman) { SKIN } else { robe };
+    let dark = if kind == UnitKind::Wildman {
+        HIDE.map(|c| (c as u16 * 3 / 5) as u8)
+    } else {
+        tribe_col.map(|c| (c as u16 * 3 / 5) as u8)
+    };
+    let torso = if matches!(kind, UnitKind::Brave | UnitKind::Wildman) {
+        SKIN
+    } else {
+        robe
+    };
     let side = view == View::Side;
     let mut s = Vec::new();
     let hand = b.hands[1];
     let holding = |s: &mut Vec<Shape>| match held {
         Held::Staff => {
-            s.push(Shape::Line((hand.0, hand.1 - 11.0), (hand.0, hand.1 + 15.0), 1.0, STAFF));
+            s.push(Shape::Line(
+                (hand.0, hand.1 - 11.0),
+                (hand.0, hand.1 + 15.0),
+                1.0,
+                STAFF,
+            ));
             s.push(Shape::Disc((hand.0, hand.1 + 16.0), 1.5, robe));
         }
         Held::Nothing => {}
@@ -247,8 +366,18 @@ fn shapes(b: &Body, view: View, tribe: u8, kind: UnitKind) -> Vec<Shape> {
             s.push(Shape::Line(hand, (hand.0 + 2.0, hand.1 + 8.0), 2.0, STAFF));
             s.push(Shape::Disc((hand.0 + 2.0, hand.1 + 9.0), 2.0, STAFF));
         }
-        Held::Book => s.push(Shape::Line((hand.0 - 1.0, hand.1 + 1.0), (hand.0 + 1.0, hand.1 + 1.0), 3.0, PAGE)),
-        Held::Dagger => s.push(Shape::Line((hand.0, hand.1 + 1.0), (hand.0 + 1.0, hand.1 + 6.0), 1.0, STEEL)),
+        Held::Book => s.push(Shape::Line(
+            (hand.0 - 1.0, hand.1 + 1.0),
+            (hand.0 + 1.0, hand.1 + 1.0),
+            3.0,
+            PAGE,
+        )),
+        Held::Dagger => s.push(Shape::Line(
+            (hand.0, hand.1 + 1.0),
+            (hand.0 + 1.0, hand.1 + 6.0),
+            1.0,
+            STEEL,
+        )),
         Held::Flame => {
             s.push(Shape::Disc((hand.0, hand.1 + 2.5), 2.2, FIRE));
             s.push(Shape::Dot((hand.0, hand.1 + 3.0), FIRE_CORE));
@@ -258,7 +387,12 @@ fn shapes(b: &Body, view: View, tribe: u8, kind: UnitKind) -> Vec<Shape> {
         for k in 0..7 {
             let a = PI * (0.15 + 0.7 * k as f32 / 6.0);
             let tip = (b.head.0 + a.cos() * 8.0, b.head.1 + a.sin() * 8.0);
-            s.push(Shape::Line(b.head, tip, 1.5, if k % 2 == 0 { FEATHER } else { robe }));
+            s.push(Shape::Line(
+                b.head,
+                tip,
+                1.5,
+                if k % 2 == 0 { FEATHER } else { robe },
+            ));
         }
     };
     if view == View::Back && head == Head::Feathers {
@@ -268,18 +402,41 @@ fn shapes(b: &Body, view: View, tribe: u8, kind: UnitKind) -> Vec<Shape> {
         holding(&mut s);
     }
     for foot in b.feet {
-        let kneeling = if b.hip < 8.0 { foot.0.signum() * 2.0 } else { 0.0 };
+        let kneeling = if b.hip < 8.0 {
+            foot.0.signum() * 2.0
+        } else {
+            0.0
+        };
         let knee = (foot.0 + kneeling, (b.hip + foot.1) / 2.0 + 1.0);
         s.push(Shape::Line((foot.0.signum() * 1.5, b.hip), knee, 2.0, SKIN));
         s.push(Shape::Line(knee, foot, 2.0, SKIN));
     }
     if kind == UnitKind::Preacher {
         // Long robe down to the ankles.
-        s.push(Shape::Line((0.0, b.hip), ((b.feet[0].0 + b.feet[1].0) / 2.0, b.hip / 3.0), if side { 6.0 } else { 9.0 }, robe));
+        s.push(Shape::Line(
+            (0.0, b.hip),
+            ((b.feet[0].0 + b.feet[1].0) / 2.0, b.hip / 3.0),
+            if side { 6.0 } else { 9.0 },
+            robe,
+        ));
     }
-    s.push(Shape::Line((0.0, b.hip), (0.0, b.shoulder), if side { 5.0 } else { 7.0 }, torso));
-    s.push(Shape::Line((0.0, b.hip + 1.0), (0.0, b.hip - 1.0), if side { 6.0 } else { 8.0 }, dark));
-    let shoulders: [(f32, f32); 2] = if side { [(0.5, b.shoulder), (0.5, b.shoulder)] } else { [(-3.5, b.shoulder), (3.5, b.shoulder)] };
+    s.push(Shape::Line(
+        (0.0, b.hip),
+        (0.0, b.shoulder),
+        if side { 5.0 } else { 7.0 },
+        torso,
+    ));
+    s.push(Shape::Line(
+        (0.0, b.hip + 1.0),
+        (0.0, b.hip - 1.0),
+        if side { 6.0 } else { 8.0 },
+        dark,
+    ));
+    let shoulders: [(f32, f32); 2] = if side {
+        [(0.5, b.shoulder), (0.5, b.shoulder)]
+    } else {
+        [(-3.5, b.shoulder), (3.5, b.shoulder)]
+    };
     for (sh, hand) in shoulders.iter().zip(b.hands) {
         s.push(Shape::Line(*sh, hand, 2.0, SKIN));
     }
@@ -291,7 +448,15 @@ fn shapes(b: &Body, view: View, tribe: u8, kind: UnitKind) -> Vec<Shape> {
         // Behind the face: a ring of cloth around it.
         s.push(Shape::Disc(b.head, 4.0, robe));
     }
-    let face = if view == View::Back { if matches!(head, Head::Hood | Head::Cowl) { robe } else { HAIR } } else { SKIN };
+    let face = if view == View::Back {
+        if matches!(head, Head::Hood | Head::Cowl) {
+            robe
+        } else {
+            HAIR
+        }
+    } else {
+        SKIN
+    };
     s.push(Shape::Disc(b.head, 3.2, face));
     match view {
         View::Front => {
@@ -310,27 +475,67 @@ fn shapes(b: &Body, view: View, tribe: u8, kind: UnitKind) -> Vec<Shape> {
             for k in 0..4 {
                 let a = PI * (0.5 + 0.12 * k as f32);
                 let tip = (hx - 1.0 + a.cos() * 8.0, hy + a.sin() * 8.0);
-                s.push(Shape::Line((hx - 1.0, hy), tip, 1.5, if k % 2 == 0 { FEATHER } else { robe }));
+                s.push(Shape::Line(
+                    (hx - 1.0, hy),
+                    tip,
+                    1.5,
+                    if k % 2 == 0 { FEATHER } else { robe },
+                ));
             }
         }
         Head::Feathers => {}
-        Head::Tuft => s.push(Shape::Line((hx - 2.5, hy + 2.0), (hx + 2.0, hy + 2.5), 2.0, HAIR)),
+        Head::Tuft => s.push(Shape::Line(
+            (hx - 2.5, hy + 2.0),
+            (hx + 2.0, hy + 2.5),
+            2.0,
+            HAIR,
+        )),
         Head::Mane => {
-            s.push(Shape::Line((hx - 3.0, hy + 2.5), (hx + 3.0, hy + 2.5), 2.5, HAIR));
+            s.push(Shape::Line(
+                (hx - 3.0, hy + 2.5),
+                (hx + 3.0, hy + 2.5),
+                2.5,
+                HAIR,
+            ));
             for side_x in [-1.0, 1.0] {
-                s.push(Shape::Line((hx + 3.0 * side_x, hy + 2.0), (hx + 3.5 * side_x, hy - 5.0), 1.5, HAIR));
+                s.push(Shape::Line(
+                    (hx + 3.0 * side_x, hy + 2.0),
+                    (hx + 3.5 * side_x, hy - 5.0),
+                    1.5,
+                    HAIR,
+                ));
             }
         }
         Head::Horns => {
-            s.push(Shape::Line((hx - 3.0, hy + 1.5), (hx + 3.0, hy + 1.5), 2.5, STEEL));
+            s.push(Shape::Line(
+                (hx - 3.0, hy + 1.5),
+                (hx + 3.0, hy + 1.5),
+                2.5,
+                STEEL,
+            ));
             for side_x in [-1.0, 1.0] {
-                s.push(Shape::Line((hx + 3.0 * side_x, hy + 2.0), (hx + 6.0 * side_x, hy + 6.0), 1.5, HORN));
+                s.push(Shape::Line(
+                    (hx + 3.0 * side_x, hy + 2.0),
+                    (hx + 6.0 * side_x, hy + 6.0),
+                    1.5,
+                    HORN,
+                ));
             }
         }
         Head::Hood => s.push(Shape::Line((hx, hy + 3.0), (hx, hy + 7.0), 3.0, robe)),
-        Head::Cowl => s.push(Shape::Line((hx - 3.0, hy + 0.5), (hx + 3.0, hy + 0.5), 1.0, OUTLINE)),
+        Head::Cowl => s.push(Shape::Line(
+            (hx - 3.0, hy + 0.5),
+            (hx + 3.0, hy + 0.5),
+            1.0,
+            OUTLINE,
+        )),
         Head::FireHat => {
-            s.push(Shape::Line((hx - 3.0, hy + 2.0), (hx + 3.0, hy + 2.0), 2.0, FIRE_HAT));
+            s.push(Shape::Line(
+                (hx - 3.0, hy + 2.0),
+                (hx + 3.0, hy + 2.0),
+                2.0,
+                FIRE_HAT,
+            ));
             s.push(Shape::Line((hx, hy + 2.5), (hx, hy + 8.0), 2.5, FIRE_HAT));
         }
     }
@@ -338,7 +543,10 @@ fn shapes(b: &Body, view: View, tribe: u8, kind: UnitKind) -> Vec<Shape> {
         for (i, hand) in b.hands.iter().enumerate() {
             for k in 0..5 {
                 let a = (k as f32 * 1.3 + i as f32 * 2.0 + b.lift) % TAU;
-                s.push(Shape::Dot((hand.0 + a.cos() * 3.0, hand.1 + 1.0 + a.sin() * 3.0), SPARK));
+                s.push(Shape::Dot(
+                    (hand.0 + a.cos() * 3.0, hand.1 + 1.0 + a.sin() * 3.0),
+                    SPARK,
+                ));
             }
         }
     }
@@ -365,7 +573,10 @@ fn to_pixel(b: &Body, (x, y): (f32, f32)) -> Option<(i32, i32)> {
     if b.lift < 0.0 && ry < 0.0 {
         return None;
     }
-    Some(((ORIGIN.0 as f32 + rx).floor() as i32, (ORIGIN.1 as f32 - ry).ceil() as i32 - 1))
+    Some((
+        (ORIGIN.0 as f32 + rx).floor() as i32,
+        (ORIGIN.1 as f32 - ry).ceil() as i32 - 1,
+    ))
 }
 
 fn rasterise(c: &mut Canvas, b: &Body, shape: &Shape, grow: f32, colour: Option<[u8; 3]>) {
@@ -375,7 +586,9 @@ fn rasterise(c: &mut Canvas, b: &Body, shape: &Shape, grow: f32, colour: Option<
         for dy in -steps..=steps {
             for dx in -steps..=steps {
                 let p = (centre.0 + dx as f32, centre.1 + dy as f32);
-                if (dx * dx + dy * dy) as f32 <= r * r + 0.5 && let Some((px, py)) = to_pixel(b, p) {
+                if (dx * dx + dy * dy) as f32 <= r * r + 0.5
+                    && let Some((px, py)) = to_pixel(b, p)
+                {
                     c.plot(px, py, colour.unwrap_or(col));
                 }
             }
@@ -387,7 +600,11 @@ fn rasterise(c: &mut Canvas, b: &Body, shape: &Shape, grow: f32, colour: Option<
             let n = (len * 2.0).ceil().max(1.0) as i32;
             for i in 0..=n {
                 let t = i as f32 / n as f32;
-                fill((a.0 + (e.0 - a.0) * t, a.1 + (e.1 - a.1) * t), (th - 1.0) / 2.0, col);
+                fill(
+                    (a.0 + (e.0 - a.0) * t, a.1 + (e.1 - a.1) * t),
+                    (th - 1.0) / 2.0,
+                    col,
+                );
             }
         }
         Shape::Disc(p, r, col) => fill(p, r - 0.5, col),
@@ -417,7 +634,13 @@ fn cropped(rgba: &[u8], mirrored: bool) -> Frame {
         }
     }
     let ox = ORIGIN.0 - x0;
-    Frame { width: w, height: h, origin: (if mirrored { w - ox } else { ox }, ORIGIN.1 - y0), rgba: out, scale: 1 }
+    Frame {
+        width: w,
+        height: h,
+        origin: (if mirrored { w - ox } else { ox }, ORIGIN.1 - y0),
+        rgba: out,
+        scale: 1,
+    }
 }
 
 /// The frame loop of a unit kind's pose seen from `dir`, in the tribe's colour.
@@ -427,7 +650,9 @@ pub fn frames(kind: UnitKind, tribe: u8, pose: Pose, dir: usize) -> Vec<Frame> {
         .map(|f| {
             let b = body(pose, view, f);
             let list = shapes(&b, view, tribe, kind);
-            let mut c = Canvas { rgba: vec![0; W * H * 4] };
+            let mut c = Canvas {
+                rgba: vec![0; W * H * 4],
+            };
             for s in &list {
                 rasterise(&mut c, &b, s, 1.0, Some(OUTLINE));
             }
@@ -436,7 +661,11 @@ pub fn frames(kind: UnitKind, tribe: u8, pose: Pose, dir: usize) -> Vec<Frame> {
             }
             if pose == Pose::Drown {
                 for x in -9..=9 {
-                    c.plot(ORIGIN.0 as i32 + x, ORIGIN.1 as i32 - (x + f as i32).rem_euclid(3).min(1), WATER);
+                    c.plot(
+                        ORIGIN.0 as i32 + x,
+                        ORIGIN.1 as i32 - (x + f as i32).rem_euclid(3).min(1),
+                        WATER,
+                    );
                 }
             }
             cropped(&c.rgba, mirrored)
@@ -449,13 +678,19 @@ mod tests {
     use super::*;
 
     fn opaque_rows(f: &Frame) -> usize {
-        (0..f.height).filter(|y| (0..f.width).any(|x| f.rgba[(y * f.width + x) * 4 + 3] != 0)).count()
+        (0..f.height)
+            .filter(|y| (0..f.width).any(|x| f.rgba[(y * f.width + x) * 4 + 3] != 0))
+            .count()
     }
 
     #[test]
     fn standing_figure_is_about_original_height() {
         let f = &frames(UnitKind::Shaman, 0, Pose::Idle, 0)[0];
-        assert!((30..=40).contains(&f.origin.1), "feet at the bottom, {} px tall", f.origin.1);
+        assert!(
+            (30..=40).contains(&f.origin.1),
+            "feet at the bottom, {} px tall",
+            f.origin.1
+        );
         assert_eq!(f.height, f.origin.1 + 1, "outline row under the feet");
         assert!(opaque_rows(f) > 30);
     }
@@ -467,24 +702,44 @@ mod tests {
         assert!(top > 8, "mid-jump is higher: {top}");
         let fall = frames(UnitKind::Shaman, 1, Pose::Fall, 0);
         let lying = &fall[6];
-        assert!(lying.width > lying.height, "{}x{}", lying.width, lying.height);
+        assert!(
+            lying.width > lying.height,
+            "{}x{}",
+            lying.width,
+            lying.height
+        );
     }
 
     #[test]
     fn left_views_mirror_right_views() {
-        let (r, l) = (&frames(UnitKind::Shaman, 2, Pose::Walk, 2)[3], &frames(UnitKind::Shaman, 2, Pose::Walk, 6)[3]);
+        let (r, l) = (
+            &frames(UnitKind::Shaman, 2, Pose::Walk, 2)[3],
+            &frames(UnitKind::Shaman, 2, Pose::Walk, 6)[3],
+        );
         assert_eq!((r.width, r.height), (l.width, l.height));
         assert_eq!(r.origin.0, l.width - l.origin.0);
         let row = |f: &Frame, y: usize| f.rgba[y * f.width * 4..(y + 1) * f.width * 4].to_vec();
-        let flipped: Vec<u8> = row(r, 10).chunks_exact(4).rev().flatten().copied().collect();
+        let flipped: Vec<u8> = row(r, 10)
+            .chunks_exact(4)
+            .rev()
+            .flatten()
+            .copied()
+            .collect();
         assert_eq!(row(l, 10), flipped);
     }
 
     #[test]
     fn every_kind_looks_different() {
-        let idle: Vec<Frame> = UnitKind::ALL.iter().map(|&k| frames(k, 0, Pose::Idle, 0)[0].clone()).collect();
+        let idle: Vec<Frame> = UnitKind::ALL
+            .iter()
+            .map(|&k| frames(k, 0, Pose::Idle, 0)[0].clone())
+            .collect();
         for (i, a) in idle.iter().enumerate() {
-            assert!((25..=45).contains(&a.origin.1), "{:?} about a shaman tall", UnitKind::ALL[i]);
+            assert!(
+                (25..=45).contains(&a.origin.1),
+                "{:?} about a shaman tall",
+                UnitKind::ALL[i]
+            );
             for b in &idle[i + 1..] {
                 assert_ne!(a.rgba, b.rgba);
             }
@@ -494,7 +749,9 @@ mod tests {
     /// Pixels between the feet and the lowest robe pixel.
     fn robe_height(f: &Frame) -> usize {
         let robe = tribe_rgb(0);
-        let lowest = (0..f.height).rev().find(|y| (0..f.width).any(|x| f.rgba[(y * f.width + x) * 4..][..3] == robe));
+        let lowest = (0..f.height)
+            .rev()
+            .find(|y| (0..f.width).any(|x| f.rgba[(y * f.width + x) * 4..][..3] == robe));
         f.origin.1 - lowest.unwrap()
     }
 
@@ -502,6 +759,9 @@ mod tests {
     fn drowning_sinks_below_the_water_line() {
         let idle = robe_height(&frames(UnitKind::Shaman, 0, Pose::Idle, 0)[0]);
         let drown = robe_height(&frames(UnitKind::Shaman, 0, Pose::Drown, 0)[0]);
-        assert!(drown + 6 < idle, "robe {drown} px above water vs {idle} standing");
+        assert!(
+            drown + 6 < idle,
+            "robe {drown} px above water vs {idle} standing"
+        );
     }
 }

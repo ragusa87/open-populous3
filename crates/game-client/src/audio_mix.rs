@@ -42,7 +42,11 @@ impl Level {
 
     /// Up one step; past 100 back to 0 (a menu entry picked again and again goes round).
     pub fn cycle_up(self) -> Self {
-        if self.0 >= 100 { Level(0) } else { self.step(Self::STEP) }
+        if self.0 >= 100 {
+            Level(0)
+        } else {
+            self.step(Self::STEP)
+        }
     }
 }
 
@@ -56,7 +60,12 @@ pub struct Mixer {
 
 impl Default for Mixer {
     fn default() -> Self {
-        Mixer { master: Level(80), music: Level(60), fx: Level(80), mute_all: false }
+        Mixer {
+            master: Level(80),
+            music: Level(60),
+            fx: Level(80),
+            mute_all: false,
+        }
     }
 }
 
@@ -93,7 +102,11 @@ mod tests {
     use super::*;
 
     fn mixer(master: u32, fx: u32) -> Mixer {
-        Mixer { master: Level::new(master), fx: Level::new(fx), ..Mixer::default() }
+        Mixer {
+            master: Level::new(master),
+            fx: Level::new(fx),
+            ..Mixer::default()
+        }
     }
 
     #[test]
@@ -101,17 +114,27 @@ mod tests {
         assert_eq!(mixer(0, 100).gain(Channel::Fx), 0.0);
         assert_eq!(mixer(100, 0).gain(Channel::Fx), 0.0);
         assert_eq!(mixer(100, 100).gain(Channel::Fx), 1.0);
-        let muted = Mixer { mute_all: true, ..mixer(100, 100) };
+        let muted = Mixer {
+            mute_all: true,
+            ..mixer(100, 100)
+        };
         assert_eq!(muted.gain(Channel::Fx), 0.0);
         assert_eq!(muted.gain(Channel::Music), 0.0);
     }
 
     #[test]
     fn gain_rises_with_each_volume_and_channels_are_apart() {
-        let gains: Vec<f32> = (0..=10).map(|i| mixer(100, i * 10).gain(Channel::Fx)).collect();
+        let gains: Vec<f32> = (0..=10)
+            .map(|i| mixer(100, i * 10).gain(Channel::Fx))
+            .collect();
         assert!(gains.windows(2).all(|w| w[0] < w[1]));
         assert!(mixer(50, 100).gain(Channel::Fx) < mixer(60, 100).gain(Channel::Fx));
-        let m = Mixer { master: Level::new(100), music: Level::new(0), fx: Level::new(100), mute_all: false };
+        let m = Mixer {
+            master: Level::new(100),
+            music: Level::new(0),
+            fx: Level::new(100),
+            mute_all: false,
+        };
         assert_eq!((m.gain(Channel::Music), m.gain(Channel::Fx)), (0.0, 1.0));
     }
 
@@ -130,7 +153,10 @@ mod tests {
         let mut m = Mixer::default();
         *m.level_mut(Slot::Channel(Channel::Music)) = Level::new(30);
         *m.level_mut(Slot::Master) = Level::new(40);
-        assert_eq!((m.music, m.master, m.fx), (Level::new(30), Level::new(40), Mixer::default().fx));
+        assert_eq!(
+            (m.music, m.master, m.fx),
+            (Level::new(30), Level::new(40), Mixer::default().fx)
+        );
         assert_eq!(m.level(Slot::Channel(Channel::Music)), Level::new(30));
     }
 }

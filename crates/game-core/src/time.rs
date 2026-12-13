@@ -8,11 +8,25 @@ use std::ops::{Add, Mul, Sub};
 pub const TICKS_PER_SECOND: u32 = 12;
 
 /// A moment: the simulation's tick counter.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct Tick(u32);
 
 /// A length of time, in ticks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub struct Ticks(u32);
 
 impl Tick {
@@ -102,7 +116,10 @@ impl Countdown {
 
     /// Part way through: `left` of `total` to go.
     pub fn with_left(total: Ticks, left: Ticks) -> Countdown {
-        Countdown { left: left.min(total), total }
+        Countdown {
+            left: left.min(total),
+            total,
+        }
     }
 
     /// One tick; true on the tick it ends (the `total`-th call), and on every call after.
@@ -161,12 +178,18 @@ mod tests {
     fn a_countdown_ends_on_its_last_tick() {
         let mut c = Countdown::new(Ticks::new(3));
         assert!(!c.tick());
-        assert_eq!((c.done(), c.left(), c.total()), (Ticks::new(1), Ticks::new(2), Ticks::new(3)));
+        assert_eq!(
+            (c.done(), c.left(), c.total()),
+            (Ticks::new(1), Ticks::new(2), Ticks::new(3))
+        );
         assert!(!c.tick());
         assert!(c.tick());
         assert!(c.tick(), "stays ended");
         assert_eq!(c.done(), Ticks::new(3));
-        assert_eq!(Countdown::with_left(Ticks::new(3), Ticks::new(1)).done(), Ticks::new(2));
+        assert_eq!(
+            Countdown::with_left(Ticks::new(3), Ticks::new(1)).done(),
+            Ticks::new(2)
+        );
     }
 
     #[test]
@@ -187,7 +210,10 @@ mod tests {
         assert_eq!(Tick(u32::MAX).next(), Tick::ZERO);
         assert_eq!((after.since(before), before.since(after)), (5, -5));
         let every = Every::new(16);
-        let fired = (0..64u32).map(|i| Tick(u32::MAX - 31).0.wrapping_add(i)).filter(|&t| every.fires(Tick(t), 0)).count();
+        let fired = (0..64u32)
+            .map(|i| Tick(u32::MAX - 31).0.wrapping_add(i))
+            .filter(|&t| every.fires(Tick(t), 0))
+            .count();
         assert_eq!(fired, 4, "the rhythm runs on across the wrap");
     }
 }

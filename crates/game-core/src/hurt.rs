@@ -62,9 +62,16 @@ mod tests {
         let mut hurt = Hurt::default();
         assert_eq!(hurt.attacker(), None);
         hurt.hit(Some(Owner::Tribe(crate::tribes::TribeId::Red)));
-        assert_eq!(hurt.attacker(), Some(Owner::Tribe(crate::tribes::TribeId::Red)));
+        assert_eq!(
+            hurt.attacker(),
+            Some(Owner::Tribe(crate::tribes::TribeId::Red))
+        );
         hurt.hit(Some(Owner::Tribe(crate::tribes::TribeId::Blue)));
-        assert_eq!(hurt.attacker(), Some(Owner::Tribe(crate::tribes::TribeId::Blue)), "the latest attacker, not the first");
+        assert_eq!(
+            hurt.attacker(),
+            Some(Owner::Tribe(crate::tribes::TribeId::Blue)),
+            "the latest attacker, not the first"
+        );
         hurt.healed();
         assert_eq!(hurt.attacker(), None);
     }

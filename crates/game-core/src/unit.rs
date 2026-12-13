@@ -94,7 +94,11 @@ pub const REINCARNATION_DROWNED: Ticks = Ticks::new(332);
 
 /// Her wait lying dead once her fall (`DYING_TICKS`) is over.
 pub fn reincarnation_wait(drowned: bool) -> Ticks {
-    let total = if drowned { REINCARNATION_DROWNED } else { REINCARNATION };
+    let total = if drowned {
+        REINCARNATION_DROWNED
+    } else {
+        REINCARNATION
+    };
     Ticks::new(total.get() - DYING_TICKS.get())
 }
 /// Others' spirit rising from the body after the fall, before they are gone: two variants
@@ -141,7 +145,8 @@ pub fn fall_damage(speed: i16, out_of_whirlwind: bool) -> u16 {
     if !out_of_whirlwind {
         return FALL_DAMAGE;
     }
-    (FALL_DAMAGE as i32 * speed as i32 / HARD_LANDING as i32).clamp(FALL_DAMAGE as i32, u16::MAX as i32) as u16
+    (FALL_DAMAGE as i32 * speed as i32 / HARD_LANDING as i32)
+        .clamp(FALL_DAMAGE as i32, u16::MAX as i32) as u16
 }
 
 /// Ground recovery (`Action::Settling`, rev/combat.md "Tumbling and ground recovery"): each wait round is
@@ -179,10 +184,23 @@ pub enum UnitKind {
 }
 
 impl UnitKind {
-    pub const ALL: [UnitKind; 7] =
-        [UnitKind::Shaman, UnitKind::Brave, UnitKind::Warrior, UnitKind::Preacher, UnitKind::Spy, UnitKind::Firewarrior, UnitKind::Wildman];
+    pub const ALL: [UnitKind; 7] = [
+        UnitKind::Shaman,
+        UnitKind::Brave,
+        UnitKind::Warrior,
+        UnitKind::Preacher,
+        UnitKind::Spy,
+        UnitKind::Firewarrior,
+        UnitKind::Wildman,
+    ];
     /// The kinds a tribe trains (not the shaman, not wildmen).
-    pub const FOLLOWERS: [UnitKind; 5] = [UnitKind::Brave, UnitKind::Warrior, UnitKind::Preacher, UnitKind::Spy, UnitKind::Firewarrior];
+    pub const FOLLOWERS: [UnitKind; 5] = [
+        UnitKind::Brave,
+        UnitKind::Warrior,
+        UnitKind::Preacher,
+        UnitKind::Spy,
+        UnitKind::Firewarrior,
+    ];
 
     /// The kind of a level's person thing (model 1-7), None for others.
     pub fn from_person_model(model: u8) -> Option<Self> {
@@ -242,17 +260,25 @@ pub enum WorshipAt {
 pub enum Action {
     Idle,
     /// Following a path to `to` (replanned whenever the terrain changes).
-    Walking { to: (u16, u16) },
+    Walking {
+        to: (u16, u16),
+    },
     /// `to` cannot be reached (never the shaman, she stays idle): arms up, loses health until a
     /// path opens or the unit dies.
-    Stranded { to: (u16, u16) },
+    Stranded {
+        to: (u16, u16),
+    },
     /// Jumping with the spell in her hands, `left` ticks to go.
-    Casting { left: Countdown },
+    Casting {
+        left: Countdown,
+    },
     /// Just teleported: falling onto the ground (`Unit::motion`), Idle on touchdown.
     Landing,
     /// The ground under her is sea: sinking `DROWN_SINK` a tick, `sunk` so far, dead at `DROWN_DEPTH` unless the
     /// land comes back.
-    Drowning { sunk: u16 },
+    Drowning {
+        sunk: u16,
+    },
     /// Flung through the air or rolling on the ground by a spell, moved by `Unit::velocity` at
     /// `Unit::lift`: no orders until still on the ground again.
     Tumbling,
@@ -262,19 +288,32 @@ pub enum Action {
     /// once, picking a nearby resting spot and rerolling several more short waits along the way - our own
     /// simplification keeps the duration's randomness but not the relocation or the per-round reroll loop
     /// (collapsed into one upfront draw, `settle_ticks`): see docs/todo/units.md "Units".
-    Settling { left: Countdown },
+    Settling {
+        left: Countdown,
+    },
     /// Running in panic towards `away` (a heading, `panic_heading`) at `PANIC_SPEED`, out by the door first when
     /// inside: no orders until `left` runs out.
-    Panicking { away: (i16, i16), left: Countdown },
+    Panicking {
+        away: (i16, i16),
+        left: Countdown,
+    },
     /// On fire (rev/fire.md "Volcano lava flow", person state 31): losing `BURN_DIVISOR` of its own max
     /// health a turn for up to `BURN_TICKS`, almost always dead well before then. Moves like `Panicking` towards
     /// `away` while it burns — the trace only says "runs about", no numbers of its own, so this reuses Panic's own
     /// movement as a guess, tagged here rather than traced.
-    OnFire { away: (i16, i16), left: Countdown },
+    OnFire {
+        away: (i16, i16),
+        left: Countdown,
+    },
     /// Falling down dead; `fell`: it died landing from the air, already down, so it lies there rather than falls.
-    Dying { left: Countdown, fell: bool },
+    Dying {
+        left: Countdown,
+        fell: bool,
+    },
     /// The shaman, lying dead: waiting to reincarnate at her site.
-    Dead { left: Countdown },
+    Dead {
+        left: Countdown,
+    },
     /// The shaman carrying out her site's build/rebuild ritual (`site::SiteBuildState`,
     /// rev/worship.md "Build/rebuild ritual"): settles, triggers the ground levelling, then fires
     /// one shot per pillar slot. No orders reach her until she's done (`Unit::locked`) - only ever
@@ -283,86 +322,172 @@ pub enum Action {
     BuildingSite(crate::site::SiteBuildState),
     /// Anyone else after the fall: its spirit rises from the body, then the unit is gone from the map. `climbing`:
     /// a real sustained rise (`motion.height`, `SPIRIT_CLIMB_RATE`) rather than the brief stationary "calm" one.
-    Spirit { left: Countdown, climbing: bool },
+    Spirit {
+        left: Countdown,
+        climbing: bool,
+    },
     /// Going round the camp fire at `fire` (its centre), last at its ring point `point`
     /// (`campfire::ring_point`), at `AROUND_FIRE_PACE` of her walking speed.
-    AroundFire { fire: (u16, u16), point: u8 },
+    AroundFire {
+        fire: (u16, u16),
+        point: u8,
+    },
     /// A wildman eating beside a tree, or (`drink`) drinking at the shore (rev/people.md "Wildmen"), `left`
     /// ticks before it wanders off again.
-    Grazing { drink: bool, at: (u16, u16), left: Countdown },
+    Grazing {
+        drink: bool,
+        at: (u16, u16),
+        left: Countdown,
+    },
     /// A brave cutting one piece of wood off the tree at `tree` (its position), `left` ticks to go.
-    Chopping { tree: (u16, u16), left: Countdown },
+    Chopping {
+        tree: (u16, u16),
+        left: Countdown,
+    },
     /// A brave picking up the piece of wood at `at` (its position), `left` ticks to go: the original's same
     /// gather state as chopping, shorter.
-    PickingUpWood { at: (u16, u16), left: Countdown },
+    PickingUpWood {
+        at: (u16, u16),
+        left: Countdown,
+    },
     /// Standing with a piece of wood and nothing more to do: puts it down when `left` runs out.
-    Holding { left: Countdown },
+    Holding {
+        left: Countdown,
+    },
     /// A brave jumping on the height point `at` (cells) of the site it works on, to flatten it.
-    Flattening { at: (i32, i32), left: Countdown },
+    Flattening {
+        at: (i32, i32),
+        left: Countdown,
+    },
     /// A brave building one piece of wood from the pile into the building it works on.
-    Building { left: Countdown },
+    Building {
+        left: Countdown,
+    },
     /// Just seated in its vehicle (`Unit::aboard`): jumping in from `from` (where it stood), `left` turns to go
     /// (`vehicle::BOARD_JUMP`). Drawn only: it is aboard all along.
-    Boarding { from: (u16, u16), left: Countdown },
+    Boarding {
+        from: (u16, u16),
+        left: Countdown,
+    },
     /// Just off its vehicle: jumping down from `from` at height `height` (where the vehicle was) to where it stands,
     /// `left` turns to go. Drawn only: it is on the ground all along.
-    Alighting { from: (u16, u16), height: u16, left: Countdown },
+    Alighting {
+        from: (u16, u16),
+        height: u16,
+        left: Countdown,
+    },
     /// Walking in by the door, straight to `to` inside the building (`Unit::inside`).
-    Entering { to: (u16, u16) },
+    Entering {
+        to: (u16, u16),
+    },
     /// A brave inside a building under construction with nothing to build yet, hammering away until
     /// wood comes or it is built.
     Hammering,
     /// Praying at a vault of knowledge (`GameMap::tend_vaults`) or a totem (`GameMap::tend_totems`),
     /// `at` the one its `WorshipAt` addresses.
-    Worshipping { at: WorshipAt },
+    Worshipping {
+        at: WorshipAt,
+    },
     /// On its way to attack `target`, whose place it last aimed at is `to` (`GameMap::tend_attacks` keeps it up to date).
-    Attacking { target: Target, to: (u16, u16) },
+    Attacking {
+        target: Target,
+        to: (u16, u16),
+    },
     /// Escorting the tribe's shaman (`G` key, rev/ui.md "Guard the shaman"): orbits her at
     /// `crate::guard::ORBIT_RADIUS`, `slot` its own fixed position on the ring (`crate::guard::orbit_point`,
     /// assigned once at `GameMap::go_guard`, never reshuffled while it keeps guarding - same principle as a
     /// formation's own member slots, formation.rs); last aimed at `to` (`GameMap::tend_guards` keeps it up to
     /// date every tick, same shape as `Attacking`, walking her down within `GUARD_RANGE` of her current
     /// position if she strays, else circling); never reports itself done on its own while she lives.
-    Guarding { shaman: UnitId, slot: u16, to: (u16, u16) },
+    Guarding {
+        shaman: UnitId,
+        slot: u16,
+        to: (u16, u16),
+    },
     /// Its `role` in the challenge `challenge` (challenge.rs).
-    Challenge { challenge: crate::challenge::ChallengeId, role: crate::challenge::Role },
+    Challenge {
+        challenge: crate::challenge::ChallengeId,
+        role: crate::challenge::Role,
+    },
     /// A firewarrior throwing fire at `target` (firebolt.rs), `left` turns to go; then back to its attack.
-    Throwing { target: Target, left: Countdown },
+    Throwing {
+        target: Target,
+        left: Countdown,
+    },
     /// A spy at the wall of `building`, setting it on fire (arson.rs): `left` turns of `stage` to go.
-    Arson { building: crate::building::BuildingId, stage: crate::arson::Stage, left: Countdown },
+    Arson {
+        building: crate::building::BuildingId,
+        stage: crate::arson::Stage,
+        left: Countdown,
+    },
     /// Hacking at the building `building` (wreck.rs), `left` turns to go; first at its door.
-    Hacking { building: crate::building::BuildingId, left: Countdown, at_door: bool },
+    Hacking {
+        building: crate::building::BuildingId,
+        left: Countdown,
+        at_door: bool,
+    },
     /// An attacker walking in by the door of the enemy `building`, or round inside it, straight to the spot `to` it
     /// hacks at next (wreck.rs): its walls do not stop it, and it is not one of its people.
-    BreakingIn { building: crate::building::BuildingId, to: (u16, u16) },
+    BreakingIn {
+        building: crate::building::BuildingId,
+        to: (u16, u16),
+    },
     /// Waiting in the queue of the training unit `building` (training.rs), standing at or walking to its spot `at`.
-    Queuing { building: crate::building::BuildingId, at: (u16, u16) },
+    Queuing {
+        building: crate::building::BuildingId,
+        at: (u16, u16),
+    },
     /// Sitting, listening to `preacher` (sermon.rs): `left` to its next conversion chance, `attempts` so far
     /// missed (debug overlay); locked until converted or the sermon ends.
-    Listening { preacher: UnitId, sitting: Countdown, left: Countdown, attempts: u32 },
+    Listening {
+        preacher: UnitId,
+        sitting: Countdown,
+        left: Countdown,
+        attempts: u32,
+    },
     /// A preacher standing, preaching to its listeners (sermon.rs): its round, gestures and sweep.
     Preaching(crate::sermon::Pulpit),
     /// Fighting in the melee `melee` (melee.rs): its place in the ring, its stance.
-    Melee { melee: crate::melee::MeleeId, place: (u16, u16), stance: crate::melee::Stance },
+    Melee {
+        melee: crate::melee::MeleeId,
+        place: (u16, u16),
+        stance: crate::melee::Stance,
+    },
     /// An Angel of Death with no target locked yet (`GameMap::tend_angels_of_death`, angel_of_death.rs).
     Hunting,
     /// An Angel of Death flying towards `target`, a rival angel or a victim to grab, locked until it is close
     /// enough, dead, or no longer eligible; `wait` ticks before it sets off (angel_of_death::ENGAGE_WAIT).
-    Closing { target: UnitId, wait: Countdown },
+    Closing {
+        target: UnitId,
+        wait: Countdown,
+    },
     /// An Angel of Death carrying `victim` (`Action::Grabbed`), `left` ticks before it releases it
     /// (`angel_of_death::CARRY_TICKS`).
-    Carrying { victim: UnitId, left: Countdown },
+    Carrying {
+        victim: UnitId,
+        left: Countdown,
+    },
     /// An Angel of Death trading blows with the rival angel `rival` by health alone (angel_of_death.rs): closes in
     /// and clashes once in range, unless still reeling from losing the last clash (`stagger`).
-    Fighting { rival: UnitId, stagger: Countdown },
+    Fighting {
+        rival: UnitId,
+        stagger: Countdown,
+    },
     /// Grabbed by the Angel of Death `by`: no orders, no movement of its own, until released to die.
-    Grabbed { by: UnitId },
+    Grabbed {
+        by: UnitId,
+    },
     /// Lifted by the whirlwind `by`, at `step` of its spiral (`whirlwind`, `GameMap::tend_whirled` moves it): no
     /// orders, until thrown.
-    Whirled { by: crate::id::Id<crate::effect::Effect>, step: u8 },
+    Whirled {
+        by: crate::id::Id<crate::effect::Effect>,
+        step: u8,
+    },
     /// Held by the test-only coordinator `gathering` (coordinator.rs).
     #[cfg(test)]
-    Gathered { gathering: crate::id::Id<crate::coordinator::tests::Gathering> },
+    Gathered {
+        gathering: crate::id::Id<crate::coordinator::tests::Gathering>,
+    },
 }
 
 impl Action {
@@ -401,7 +526,9 @@ impl Action {
             Action::Listening { .. } => "Listening",
             Action::Queuing { .. } => "Queuing",
             Action::Preaching(_) => "Preaching",
-            Action::Hacking { .. } | Action::BreakingIn { .. } | Action::Throwing { .. } => "Attacking",
+            Action::Hacking { .. } | Action::BreakingIn { .. } | Action::Throwing { .. } => {
+                "Attacking"
+            }
             Action::Arson { .. } => "Setting fire",
             Action::Hunting | Action::Closing { .. } | Action::Fighting { .. } => "Hunting",
             Action::Carrying { .. } => "Carrying",
@@ -416,7 +543,9 @@ impl Action {
     /// backed by no coordinator (sermon.rs), so it never links.
     pub fn link(&self) -> Option<crate::coordinator::Link> {
         match *self {
-            Action::Challenge { challenge, .. } => return Some(crate::coordinator::Link::Challenge(challenge)),
+            Action::Challenge { challenge, .. } => {
+                return Some(crate::coordinator::Link::Challenge(challenge));
+            }
             Action::Melee { melee, .. } => return Some(crate::coordinator::Link::Melee(melee)),
             _ => {}
         }
@@ -430,7 +559,9 @@ impl Action {
     /// The enemy building it is hacking at or walking into, whose walls it walks through.
     pub fn breaking_into(&self) -> Option<crate::building::BuildingId> {
         match *self {
-            Action::Hacking { building, .. } | Action::BreakingIn { building, .. } => Some(building),
+            Action::Hacking { building, .. } | Action::BreakingIn { building, .. } => {
+                Some(building)
+            }
             _ => None,
         }
     }
@@ -453,8 +584,16 @@ impl Action {
             | Action::Boarding { left, .. }
             | Action::Alighting { left, .. }
             | Action::Listening { sitting: left, .. } => Some(left),
-            Action::Challenge { role: crate::challenge::Role::Shoving { left, .. }, .. } => Some(left),
-            Action::Melee { stance: crate::melee::Stance::Striking { left, .. } | crate::melee::Stance::Reeling { left, .. }, .. } => Some(left),
+            Action::Challenge {
+                role: crate::challenge::Role::Shoving { left, .. },
+                ..
+            } => Some(left),
+            Action::Melee {
+                stance:
+                    crate::melee::Stance::Striking { left, .. }
+                    | crate::melee::Stance::Reeling { left, .. },
+                ..
+            } => Some(left),
             _ => None,
         }
     }
@@ -486,39 +625,63 @@ impl Action {
 /// What a player tells their shaman to do (carried by `Command::Order`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Order {
-    MoveTo { x: u16, z: u16 },
+    MoveTo {
+        x: u16,
+        z: u16,
+    },
     /// Walk to point `point` of the ring of the camp fire at `fire` (its centre), then go round it.
-    Campfire { fire: (u16, u16), point: u8 },
+    Campfire {
+        fire: (u16, u16),
+        point: u8,
+    },
     Cast,
     Stop,
     /// Braves: cut one piece of wood off the tree at `tree` (its position), or the nearest tree with
     /// wood to spare if that one has none (`GameMap::start_order`).
-    CutTree { tree: (u16, u16) },
+    CutTree {
+        tree: (u16, u16),
+    },
     /// Braves: get one piece of wood from the nearest wood, a piece on the floor or a tree.
     FetchWood,
     /// Braves: pick up the piece of wood nearest to `at` (a pile clicked on), within `PICK_RADIUS`.
-    PickUp { at: (u16, u16) },
+    PickUp {
+        at: (u16, u16),
+    },
     /// Braves: work on the building whose stored corner is `site` (`Building::x`, `z`) until it is
     /// built: flatten, fetch wood, build (`GameMap::work`).
-    Build { site: (u16, u16) },
+    Build {
+        site: (u16, u16),
+    },
     /// Followers: walk in by the door of the hut whose stored corner is `site` and rest inside, if it
     /// has room (`GameMap::start_order`).
-    Enter { site: (u16, u16) },
+    Enter {
+        site: (u16, u16),
+    },
     /// Walk to pray at the vault of knowledge or totem `at` addresses, until it lets the shaman in
     /// (a vault) or it is exhausted (a totem) (`GameMap::go_worship`).
-    Worship { at: WorshipAt },
+    Worship {
+        at: WorshipAt,
+    },
     /// Fighters: attack an enemy person or building (`GameMap::go_attack`, combat.md).
-    Attack { target: Target },
+    Attack {
+        target: Target,
+    },
     /// Walk next to the vehicle `vehicle` and get on, if it has a free seat (`GameMap::go_board`, vehicles.md).
-    Board { vehicle: crate::vehicle::VehicleId },
+    Board {
+        vehicle: crate::vehicle::VehicleId,
+    },
     /// Aboard a vehicle: get off it, if there is ground to get off on (`GameMap::get_off`, vehicles.md).
     GetOff,
     /// Followers (not the shaman): escort her continuously (`G`, `GameMap::go_guard`).
     Guard,
     /// Spies: set the building `building` on fire (`GameMap::go_arson`); only the computer gives it.
-    Arson { building: BuildingId },
+    Arson {
+        building: BuildingId,
+    },
     /// Spies: take on `tribe`'s look (`Unit::disguise_as`), whatever they are doing: it never interrupts them.
-    Disguise { tribe: crate::tribes::TribeId },
+    Disguise {
+        tribe: crate::tribes::TribeId,
+    },
 }
 
 /// What an attack is aimed at.
@@ -541,27 +704,46 @@ pub enum UnitEvent {
     /// Done holding a piece of wood: the caller puts it down where she stands.
     PutDown,
     /// Done chopping the tree at `tree`: the caller cuts it and gives the piece.
-    Chopped { tree: (u16, u16) },
+    Chopped {
+        tree: (u16, u16),
+    },
     /// Done picking up the piece of wood at `at`: the caller gives it.
-    PickedUp { at: (u16, u16) },
+    PickedUp {
+        at: (u16, u16),
+    },
     /// Landed from a jump on the height point `at` (cells): the caller flattens it a step.
-    Jumped { at: (i32, i32) },
+    Jumped {
+        at: (i32, i32),
+    },
     /// Done building a piece of wood in: the caller counts it.
     Built,
     /// At the door of the building `building` (id): the caller lets her in if there is room.
-    AtDoor { building: BuildingId },
+    AtDoor {
+        building: BuildingId,
+    },
     /// Her cast jump let `spell` go: the caller makes it take effect.
-    Released { spell: Spell },
+    Released {
+        spell: Spell,
+    },
     /// Next to the vehicle `vehicle` (id): the caller seats her if she may get on.
-    AtVehicle { vehicle: crate::vehicle::VehicleId },
+    AtVehicle {
+        vehicle: crate::vehicle::VehicleId,
+    },
     /// The build/rebuild ritual's ground levelling ticks: the caller widens its site's flattened
     /// footprint a little more (`ReincarnationSite::level_growing`), `done` of `total` (`LEVEL_TICKS`).
-    SiteLevelling { done: Ticks, total: Ticks },
+    SiteLevelling {
+        done: Ticks,
+        total: Ticks,
+    },
     /// The build/rebuild ritual is firing pillar slot `slot`: the caller sends a standard shot there
     /// (`GameMap::fire_site_pillar`).
-    FireSitePillar { slot: u8 },
+    FireSitePillar {
+        slot: u8,
+    },
     /// Thrown, it hit the ground hard (`HARD_LANDING`): the caller hurts it `damage` (`fall_damage`).
-    HardLanding { damage: u16 },
+    HardLanding {
+        damage: u16,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -777,7 +959,14 @@ impl Unit {
     /// On a task: building, carrying wood, or on the way to a tree, wood, a door, a place to pray, a
     /// camp fire or a vehicle.
     pub fn busy(&self) -> bool {
-        self.work.is_some() || self.carrying > 0 || self.to_tree.is_some() || self.to_wood.is_some() || self.to_house.is_some() || self.to_shrine.is_some() || self.to_fire.is_some() || self.to_vehicle.is_some()
+        self.work.is_some()
+            || self.carrying > 0
+            || self.to_tree.is_some()
+            || self.to_wood.is_some()
+            || self.to_house.is_some()
+            || self.to_shrine.is_some()
+            || self.to_fire.is_some()
+            || self.to_vehicle.is_some()
     }
 
     /// Kneeling to its shaman (`crate::kneel`): only while it stands idle.
@@ -802,7 +991,12 @@ impl Unit {
     /// shuffle, turning ±135° on the spot and holding still; anything else to do drops the shuffle.
     fn stand_idle(&mut self, now: Tick) {
         let follower = !matches!(self.kind, UnitKind::Wildman | UnitKind::AngelOfDeath);
-        if !(follower && self.truly_idle() && self.in_the_open() && !self.motion.airborne() && self.is_alive()) {
+        if !(follower
+            && self.truly_idle()
+            && self.in_the_open()
+            && !self.motion.airborne()
+            && self.is_alive())
+        {
             self.shuffle = None;
             return;
         }
@@ -811,7 +1005,8 @@ impl Unit {
         }
         if let Some(mut left) = self.shuffle {
             self.shuffle = (!left.tick()).then_some(left);
-        } else if let Some(crate::idle::Fidget::Shuffle { hold }) = crate::idle::roll(self.id, now) {
+        } else if let Some(crate::idle::Fidget::Shuffle { hold }) = crate::idle::roll(self.id, now)
+        {
             self.facing = crate::idle::turned(self.facing, hold);
             self.shuffle = Some(Countdown::new(hold));
         }
@@ -820,7 +1015,10 @@ impl Unit {
     /// Genuinely idle, with nothing at all lined up: not just `Action::Idle`, but no task, nothing
     /// chained and no patrol either - the gate `idle_ticks` counts against.
     fn truly_idle(&self) -> bool {
-        self.action == Action::Idle && !self.busy() && self.queue.is_empty() && self.patrol.is_empty()
+        self.action == Action::Idle
+            && !self.busy()
+            && self.queue.is_empty()
+            && self.patrol.is_empty()
     }
 
     /// Consecutive ticks spent genuinely idle (`truly_idle`); 0 the instant that stops being true.
@@ -834,7 +1032,10 @@ impl Unit {
     }
 
     pub fn is_alive(&self) -> bool {
-        !matches!(self.action, Action::Dying { .. } | Action::Dead { .. } | Action::Spirit { .. })
+        !matches!(
+            self.action,
+            Action::Dying { .. } | Action::Dead { .. } | Action::Spirit { .. }
+        )
     }
 
     /// The tribe that last hit it through `GameMap::damage`, if any and not healed away since.
@@ -865,7 +1066,11 @@ impl Unit {
     /// Thrown, settling after a tumble, or listening to a preacher: no order reaches it and its player cannot
     /// select it.
     pub fn locked(&self) -> bool {
-        self.thrown() || matches!(self.action, Action::Listening { .. } | Action::Settling { .. } | Action::BuildingSite(_))
+        self.thrown()
+            || matches!(
+                self.action,
+                Action::Listening { .. } | Action::Settling { .. } | Action::BuildingSite(_)
+            )
     }
 
     /// Orders change what it does: not while drowning, tumbling, dying or dead, nor off the ground.
@@ -960,7 +1165,8 @@ impl Unit {
 
     /// The spell she is walking into range to cast, if any.
     pub fn walking_to_cast(&self) -> Option<Spell> {
-        self.spell.filter(|_| !matches!(self.action, Action::Casting { .. }))
+        self.spell
+            .filter(|_| !matches!(self.action, Action::Casting { .. }))
     }
 
     /// Where the current cast jump takes her, if anywhere.
@@ -992,7 +1198,8 @@ impl Unit {
     /// point (`arrived_near`).
     pub(crate) fn note_ordered(&mut self, order: &Order) {
         self.brisk = 0;
-        self.ordered_move = matches!(order, Order::MoveTo { .. }) && matches!(self.action, Action::Walking { .. });
+        self.ordered_move =
+            matches!(order, Order::MoveTo { .. }) && matches!(self.action, Action::Walking { .. });
     }
 
     /// The tree (position) she is cutting or walking to cut, if any.
@@ -1015,7 +1222,10 @@ impl Unit {
 
     /// Walks to `stand`, then cuts the tree at `tree`.
     pub fn go_cut(&mut self, tree: (u16, u16), stand: (u16, u16)) {
-        self.start(Order::MoveTo { x: stand.0, z: stand.1 });
+        self.start(Order::MoveTo {
+            x: stand.0,
+            z: stand.1,
+        });
         if self.action.can_take_orders() {
             self.to_tree = Some(tree);
         }
@@ -1024,7 +1234,10 @@ impl Unit {
     /// A wildman's own walk to `at`, then eats (`drink` false) or drinks (`drink` true) there
     /// (`wildman::tend_wildmen`).
     pub fn go_graze(&mut self, walk: crate::wildman::GrazeWalk) {
-        self.start(Order::MoveTo { x: walk.at.0, z: walk.at.1 });
+        self.start(Order::MoveTo {
+            x: walk.at.0,
+            z: walk.at.1,
+        });
         if self.action.can_take_orders() {
             self.to_graze = Some(walk);
         }
@@ -1040,23 +1253,41 @@ impl Unit {
 
     /// The walk to eat or drink it is on, if any.
     pub(crate) fn graze_walk(&self) -> Option<crate::wildman::GrazeWalk> {
-        self.to_graze.filter(|_| matches!(self.action, Action::Walking { .. } | Action::Stranded { .. }))
+        self.to_graze.filter(|_| {
+            matches!(
+                self.action,
+                Action::Walking { .. } | Action::Stranded { .. }
+            )
+        })
     }
 
     /// Ends its walk to eat or drink there: it starts on the meal (`wildman::meal_ticks`, the tree rest from now)
     /// or the drink, facing what it eats.
     pub(crate) fn start_grazing(&mut self, now: Tick) {
-        let Some(walk) = self.to_graze.take() else { return };
-        let length = if walk.drink { crate::wildman::GRAZE_TICKS } else { crate::wildman::meal_ticks(self.id, now) };
+        let Some(walk) = self.to_graze.take() else {
+            return;
+        };
+        let length = if walk.drink {
+            crate::wildman::GRAZE_TICKS
+        } else {
+            crate::wildman::meal_ticks(self.id, now)
+        };
         if !walk.drink {
             self.tree_rest_until = now + crate::wildman::tree_rest(self.id, now);
         }
-        let (dx, dz) = (torus_delta(self.x, walk.at.0), torus_delta(self.z, walk.at.1));
+        let (dx, dz) = (
+            torus_delta(self.x, walk.at.0),
+            torus_delta(self.z, walk.at.1),
+        );
         if (dx, dz) != (0, 0) {
             self.facing = octant(dx, dz);
         }
         (self.route, self.planned) = (Vec::new(), false);
-        self.action = Action::Grazing { drink: walk.drink, at: walk.at, left: Countdown::new(length) };
+        self.action = Action::Grazing {
+            drink: walk.drink,
+            at: walk.at,
+            left: Countdown::new(length),
+        };
     }
 
     /// Gives up its walk to eat or drink, or its meal.
@@ -1067,7 +1298,10 @@ impl Unit {
 
     /// Walks to `door`, then goes into the building `building` (id, `UnitEvent::AtDoor`).
     pub fn go_enter(&mut self, building: BuildingId, door: (u16, u16)) {
-        self.start(Order::MoveTo { x: door.0, z: door.1 });
+        self.start(Order::MoveTo {
+            x: door.0,
+            z: door.1,
+        });
         if self.action.can_take_orders() {
             self.to_house = Some(building);
         }
@@ -1076,7 +1310,10 @@ impl Unit {
     /// Walks to `stand` (a vault's door, or a free spot around a totem), then prays `at` it once there
     /// (`Action::Worshipping`).
     pub fn go_worship(&mut self, at: WorshipAt, stand: (u16, u16)) {
-        self.start(Order::MoveTo { x: stand.0, z: stand.1 });
+        self.start(Order::MoveTo {
+            x: stand.0,
+            z: stand.1,
+        });
         if self.action.can_take_orders() {
             self.to_shrine = Some(at);
         }
@@ -1084,7 +1321,10 @@ impl Unit {
 
     /// Walks to `stand`, then gets on the vehicle `vehicle` (`UnitEvent::AtVehicle`).
     pub fn go_board(&mut self, vehicle: crate::vehicle::VehicleId, stand: (u16, u16)) {
-        self.start(Order::MoveTo { x: stand.0, z: stand.1 });
+        self.start(Order::MoveTo {
+            x: stand.0,
+            z: stand.1,
+        });
         if self.action.can_take_orders() {
             self.to_vehicle = Some(vehicle);
         }
@@ -1109,7 +1349,10 @@ impl Unit {
 
     /// Idle, or only holding a piece of wood before putting it down: free for the next order.
     pub fn is_free(&self) -> bool {
-        matches!(self.action, Action::Idle | Action::Holding { .. } | Action::Hammering)
+        matches!(
+            self.action,
+            Action::Idle | Action::Holding { .. } | Action::Hammering
+        )
     }
 
     /// Forgets the chained orders (a direct order replaces them).
@@ -1172,18 +1415,46 @@ impl Unit {
         if !self.takes_orders() || matches!(order, Order::Disguise { .. }) {
             return;
         }
-        (self.route, self.planned, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), false, None, None, None);
-        (self.to_tree, self.to_wood, self.to_house, self.to_shrine, self.to_vehicle, self.to_graze) = (None, None, None, None, None, None);
+        (
+            self.route,
+            self.planned,
+            self.teleport_to,
+            self.spell,
+            self.to_fire,
+        ) = (Vec::new(), false, None, None, None);
+        (
+            self.to_tree,
+            self.to_wood,
+            self.to_house,
+            self.to_shrine,
+            self.to_vehicle,
+            self.to_graze,
+        ) = (None, None, None, None, None, None);
         (self.ordered_move, self.steer, self.resume_walk) = (false, None, None);
         (self.walked, self.lead_refused) = (0, false);
         self.action = match order {
             Order::MoveTo { x, z } => Action::Walking { to: (x, z) },
             Order::Campfire { fire, point } => {
                 self.to_fire = Some((fire, point));
-                Action::Walking { to: campfire::ring_point(fire, point) }
+                Action::Walking {
+                    to: campfire::ring_point(fire, point),
+                }
             }
-            Order::Cast => Action::Casting { left: Countdown::new(CAST_TICKS) },
-            Order::Stop | Order::FetchWood | Order::PickUp { .. } | Order::Build { .. } | Order::Enter { .. } | Order::Worship { .. } | Order::Attack { .. } | Order::Board { .. } | Order::GetOff | Order::Guard | Order::Disguise { .. } | Order::Arson { .. } => Action::Idle,
+            Order::Cast => Action::Casting {
+                left: Countdown::new(CAST_TICKS),
+            },
+            Order::Stop
+            | Order::FetchWood
+            | Order::PickUp { .. }
+            | Order::Build { .. }
+            | Order::Enter { .. }
+            | Order::Worship { .. }
+            | Order::Attack { .. }
+            | Order::Board { .. }
+            | Order::GetOff
+            | Order::Guard
+            | Order::Disguise { .. }
+            | Order::Arson { .. } => Action::Idle,
             Order::CutTree { tree } => {
                 self.to_tree = Some(tree);
                 Action::Walking { to: tree }
@@ -1192,11 +1463,27 @@ impl Unit {
     }
 
     /// One simulation step. `site` is where the unit reincarnates.
-    pub fn tick(&mut self, now: Tick, ground: &impl Ground, site: Option<&ReincarnationSite>) -> Option<UnitEvent> {
-        let lead = self.lead.take().filter(|l| *l != crate::formation::Lead::Left);
-        self.walked = if matches!(self.action, Action::Walking { .. }) { self.walked.saturating_add(1) } else { 0 };
+    pub fn tick(
+        &mut self,
+        now: Tick,
+        ground: &impl Ground,
+        site: Option<&ReincarnationSite>,
+    ) -> Option<UnitEvent> {
+        let lead = self
+            .lead
+            .take()
+            .filter(|l| *l != crate::formation::Lead::Left);
+        self.walked = if matches!(self.action, Action::Walking { .. }) {
+            self.walked.saturating_add(1)
+        } else {
+            0
+        };
         self.formation_cooldown = self.formation_cooldown.saturating_sub(1);
-        self.idle_ticks = if self.truly_idle() { self.idle_ticks.saturating_add(1) } else { 0 };
+        self.idle_ticks = if self.truly_idle() {
+            self.idle_ticks.saturating_add(1)
+        } else {
+            0
+        };
         if !matches!(self.action, Action::Stranded { .. }) {
             self.stranded_for = 0;
         }
@@ -1215,7 +1502,13 @@ impl Unit {
         // A formation member waiting for its leader stands still on purpose.
         let stuck_to = match self.action {
             Action::Walking { to } if self.kind != UnitKind::Shaman && lead.is_none() => Some(to),
-            Action::Attacking { to, .. } if self.kind != UnitKind::Shaman && self.in_the_open() && crate::map::torus_dist2(to, (self.x, self.z)) > WAITING_NEAR.pow(2) => Some(to),
+            Action::Attacking { to, .. }
+                if self.kind != UnitKind::Shaman
+                    && self.in_the_open()
+                    && crate::map::torus_dist2(to, (self.x, self.z)) > WAITING_NEAR.pow(2) =>
+            {
+                Some(to)
+            }
             _ => None,
         };
         match stuck_to {
@@ -1223,7 +1516,9 @@ impl Unit {
                 let (since, mark) = *self.stuck_watch.get_or_insert((now, (self.x, self.z)));
                 if now.since(since) as u32 >= STUCK_WINDOW.get() {
                     self.stuck_watch = None;
-                    if crate::map::torus_dist2(mark, (self.x, self.z)) < (STUCK_MIN_PROGRESS as i64).pow(2) {
+                    if crate::map::torus_dist2(mark, (self.x, self.z))
+                        < (STUCK_MIN_PROGRESS as i64).pow(2)
+                    {
                         self.action = Action::Stranded { to };
                     }
                 }
@@ -1237,9 +1532,16 @@ impl Unit {
         let blast_pushed = std::mem::take(&mut self.blast_pushed);
         let blown_on_ground = self.sliding();
         self.slide_if_steep(ground.terrain());
-        if self.motion.airborne() && !matches!(self.action, Action::Spirit { .. } | Action::Whirled { .. }) {
-            let below = |(x, z): (u16, u16)| terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
-            let step = if blast_pushed { physics::launch } else { physics::step };
+        if self.motion.airborne()
+            && !matches!(self.action, Action::Spirit { .. } | Action::Whirled { .. })
+        {
+            let below =
+                |(x, z): (u16, u16)| terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
+            let step = if blast_pushed {
+                physics::launch
+            } else {
+                physics::step
+            };
             let touchdown;
             ((self.x, self.z), self.motion, touchdown) = step((self.x, self.z), self.motion, below);
             if let Some(touchdown) = touchdown
@@ -1251,17 +1553,41 @@ impl Unit {
         let mut settled = false;
         if blown_on_ground && self.sliding() {
             let at;
-            (at, self.motion.velocity, settled) = physics::blown_ground_turn(terrain, (self.x, self.z), self.motion.velocity, self.kind.speed());
+            (at, self.motion.velocity, settled) = physics::blown_ground_turn(
+                terrain,
+                (self.x, self.z),
+                self.motion.velocity,
+                self.kind.speed(),
+            );
             (self.x, self.z) = at;
         }
-        if self.aboard.is_some() && self.is_alive() && !matches!(self.action, Action::Casting { .. } | Action::Boarding { .. } | Action::Attacking { .. } | Action::Throwing { .. }) {
+        if self.aboard.is_some()
+            && self.is_alive()
+            && !matches!(
+                self.action,
+                Action::Casting { .. }
+                    | Action::Boarding { .. }
+                    | Action::Attacking { .. }
+                    | Action::Throwing { .. }
+            )
+        {
             // Carried: only a cast, the jump in, or a firewarrior's attack goes on aboard.
             self.action = Action::Idle;
             return None;
         }
         // An Angel of Death flies its own way (`flight`, not `motion`): never subject to the ordinary
         // drowning check. Neither is its grabbed victim: carried wherever the angel goes, including over the sea.
-        if self.is_alive() && self.aboard.is_none() && !self.motion.airborne() && self.action != Action::Tumbling && self.angel.is_none() && !matches!(self.action, Action::Grabbed { .. } | Action::Drowning { .. }) && is_sea(terrain, self.cell()) {
+        if self.is_alive()
+            && self.aboard.is_none()
+            && !self.motion.airborne()
+            && self.action != Action::Tumbling
+            && self.angel.is_none()
+            && !matches!(
+                self.action,
+                Action::Grabbed { .. } | Action::Drowning { .. }
+            )
+            && is_sea(terrain, self.cell())
+        {
             self.interrupt();
             self.action = Action::Drowning { sunk: 0 };
         }
@@ -1272,7 +1598,8 @@ impl Unit {
                 let next = (point + 1) % campfire::RING_POINTS;
                 let pace = self.kind.speed() * AROUND_FIRE_PACE.0 / AROUND_FIRE_PACE.1;
                 // Blocked (the sea or a cliff across the ring): aim for the point after.
-                if self.step_towards(campfire::ring_point(fire, next), ground, pace) != Step::Moved {
+                if self.step_towards(campfire::ring_point(fire, next), ground, pace) != Step::Moved
+                {
                     self.action = Action::AroundFire { fire, point: next };
                 }
             }
@@ -1300,23 +1627,59 @@ impl Unit {
             Action::Hacking { .. } => {}
             Action::BreakingIn { building, to } => {
                 if self.step_towards(to, ground, self.kind.speed()) == Step::Blocked {
-                    self.action = Action::BreakingIn { building, to: (self.x, self.z) };
+                    self.action = Action::BreakingIn {
+                        building,
+                        to: (self.x, self.z),
+                    };
                 }
             }
             Action::Arson { .. } => {}
             // All driven by `GameMap::tend_angels_of_death`, same shape as `Attacking`/`tend_attacks`.
-            Action::Hunting | Action::Closing { .. } | Action::Carrying { .. } | Action::Fighting { .. } | Action::Grabbed { .. } | Action::Whirled { .. } => {}
+            Action::Hunting
+            | Action::Closing { .. }
+            | Action::Carrying { .. }
+            | Action::Fighting { .. }
+            | Action::Grabbed { .. }
+            | Action::Whirled { .. } => {}
             Action::Throwing { target, mut left } => {
                 self.action = match left.tick() {
                     false => Action::Throwing { target, left },
-                    true => Action::Attacking { target, to: (self.x, self.z) },
+                    true => Action::Attacking {
+                        target,
+                        to: (self.x, self.z),
+                    },
                 };
             }
-            Action::Challenge { challenge, role } => self.action = Action::Challenge { challenge, role: self.play(role, ground) },
-            Action::Melee { melee, place, stance } => self.action = Action::Melee { melee, place, stance: self.fight(place, stance, ground) },
-            Action::Listening { preacher, mut sitting, left, attempts } => {
+            Action::Challenge { challenge, role } => {
+                self.action = Action::Challenge {
+                    challenge,
+                    role: self.play(role, ground),
+                }
+            }
+            Action::Melee {
+                melee,
+                place,
+                stance,
+            } => {
+                self.action = Action::Melee {
+                    melee,
+                    place,
+                    stance: self.fight(place, stance, ground),
+                }
+            }
+            Action::Listening {
+                preacher,
+                mut sitting,
+                left,
+                attempts,
+            } => {
                 sitting.tick();
-                self.action = Action::Listening { preacher, sitting, left, attempts };
+                self.action = Action::Listening {
+                    preacher,
+                    sitting,
+                    left,
+                    attempts,
+                };
             }
             Action::Preaching(_) => {}
             Action::Entering { to } => {
@@ -1327,26 +1690,37 @@ impl Unit {
             Action::Walking { to } if self.steer.is_some() => self.steer_step(now, to, ground),
             Action::Walking { .. } if let Some(lead) = lead => self.follow_lead(lead, ground),
             Action::Walking { to } | Action::Stranded { to } => {
-                let stranded_check = matches!(self.action, Action::Stranded { .. }) && STRANDED_CHECK.fires(now, self.id.raw());
+                let stranded_check = matches!(self.action, Action::Stranded { .. })
+                    && STRANDED_CHECK.fires(now, self.id.raw());
                 if !self.planned || stranded_check {
                     self.plan(to, ground, true);
                 }
                 if let Action::Walking { .. } = self.action {
                     self.follow_route(to, ground);
-                    if self.plain_walk() && ARRIVAL_CHECK.fires(now, 0) && arrived_near((self.x, self.z), to, self.kind) {
+                    if self.plain_walk()
+                        && ARRIVAL_CHECK.fires(now, 0)
+                        && arrived_near((self.x, self.z), to, self.kind)
+                    {
                         (self.route, self.planned, self.action) = (Vec::new(), false, Action::Idle);
                     }
                     if self.action == Action::Idle {
                         if let Some((fire, point)) = self.to_fire.take() {
                             self.action = Action::AroundFire { fire, point };
                         } else if let Some(tree) = self.to_tree.take() {
-                            let (dx, dz) = (torus_delta(self.x, tree.0), torus_delta(self.z, tree.1));
+                            let (dx, dz) =
+                                (torus_delta(self.x, tree.0), torus_delta(self.z, tree.1));
                             if (dx, dz) != (0, 0) {
                                 self.facing = octant(dx, dz);
                             }
-                            self.action = Action::Chopping { tree, left: Countdown::new(CHOP_TICKS) };
+                            self.action = Action::Chopping {
+                                tree,
+                                left: Countdown::new(CHOP_TICKS),
+                            };
                         } else if let Some(at) = self.to_wood.take() {
-                            self.action = Action::PickingUpWood { at, left: Countdown::new(PICK_TICKS) };
+                            self.action = Action::PickingUpWood {
+                                at,
+                                left: Countdown::new(PICK_TICKS),
+                            };
                         } else if let Some(building) = self.to_house.take() {
                             return Some(UnitEvent::AtDoor { building });
                         } else if let Some(at) = self.to_shrine.take() {
@@ -1359,8 +1733,16 @@ impl Unit {
                     }
                 }
             }
-            Action::Grazing { drink, at, mut left } => {
-                self.action = if left.tick() { Action::Idle } else { Action::Grazing { drink, at, left } };
+            Action::Grazing {
+                drink,
+                at,
+                mut left,
+            } => {
+                self.action = if left.tick() {
+                    Action::Idle
+                } else {
+                    Action::Grazing { drink, at, left }
+                };
             }
             Action::Holding { mut left } => {
                 if left.tick() {
@@ -1400,23 +1782,48 @@ impl Unit {
             Action::Casting { mut left } => {
                 if !left.tick() {
                     self.action = Action::Casting { left };
-                    let release = (left.done() == CAST_RELEASE).then(|| self.spell.take()).flatten();
+                    let release = (left.done() == CAST_RELEASE)
+                        .then(|| self.spell.take())
+                        .flatten();
                     return release.map(|spell| UnitEvent::Released { spell });
                 }
                 self.action = Action::Idle;
-                if let Some(to) = self.teleport_to.take().filter(|&to| ground.passable(self.mobility(), (cell_of(to.0), cell_of(to.1)))) {
+                if let Some(to) = self
+                    .teleport_to
+                    .take()
+                    .filter(|&to| ground.passable(self.mobility(), (cell_of(to.0), cell_of(to.1))))
+                {
                     self.land_at(to, terrain);
                 }
             }
             Action::Landing => {}
-            Action::Boarding { from, mut left } => self.action = if left.tick() { Action::Idle } else { Action::Boarding { from, left } },
-            Action::Alighting { from, height, mut left } => self.action = if left.tick() { Action::Idle } else { Action::Alighting { from, height, left } },
+            Action::Boarding { from, mut left } => {
+                self.action = if left.tick() {
+                    Action::Idle
+                } else {
+                    Action::Boarding { from, left }
+                }
+            }
+            Action::Alighting {
+                from,
+                height,
+                mut left,
+            } => {
+                self.action = if left.tick() {
+                    Action::Idle
+                } else {
+                    Action::Alighting { from, height, left }
+                }
+            }
             Action::Panicking { away, mut left } => {
                 if left.tick() {
                     self.go_idle();
                     return None;
                 }
-                self.action = Action::Panicking { away: self.run_in_panic(away, ground), left };
+                self.action = Action::Panicking {
+                    away: self.run_in_panic(away, ground),
+                    left,
+                };
             }
             Action::OnFire { away, mut left } => {
                 if self.health.damage(self.health.max() / BURN_DIVISOR) {
@@ -1427,7 +1834,10 @@ impl Unit {
                     self.go_idle();
                     return None;
                 }
-                self.action = Action::OnFire { away: self.run_in_panic(away, ground), left };
+                self.action = Action::OnFire {
+                    away: self.run_in_panic(away, ground),
+                    left,
+                };
             }
             #[cfg(test)]
             Action::Gathered { .. } => {}
@@ -1438,7 +1848,11 @@ impl Unit {
                     // that the hold-off itself is ending, instead of settling back to Idle at zero health.
                     if self.health.is_zero() {
                         self.die(true);
-                        return Some(if is_sea(terrain, self.cell()) { UnitEvent::Splashed } else { UnitEvent::Died });
+                        return Some(if is_sea(terrain, self.cell()) {
+                            UnitEvent::Splashed
+                        } else {
+                            UnitEvent::Died
+                        });
                     }
                     return self.settle(now);
                 }
@@ -1461,7 +1875,9 @@ impl Unit {
                     self.die(false);
                     return Some(UnitEvent::Died);
                 } else {
-                    self.action = Action::Drowning { sunk: sunk + DROWN_SINK };
+                    self.action = Action::Drowning {
+                        sunk: sunk + DROWN_SINK,
+                    };
                     if sunk == 0 {
                         return Some(UnitEvent::Splashed);
                     }
@@ -1470,11 +1886,16 @@ impl Unit {
             Action::Dying { mut left, fell } => {
                 self.action = match left.tick() {
                     false => Action::Dying { left, fell },
-                    true if self.kind == UnitKind::Shaman => Action::Dead { left: Countdown::new(reincarnation_wait(is_sea(terrain, self.cell()))) },
+                    true if self.kind == UnitKind::Shaman => Action::Dead {
+                        left: Countdown::new(reincarnation_wait(is_sea(terrain, self.cell()))),
+                    },
                     true => self.new_spirit(terrain),
                 };
                 // A body that fell dead into the sea already splashed landing (`touch_down`).
-                if !fell && matches!(self.action, Action::Spirit { climbing: true, .. }) && is_sea(terrain, self.cell()) {
+                if !fell
+                    && matches!(self.action, Action::Spirit { climbing: true, .. })
+                    && is_sea(terrain, self.cell())
+                {
                     return Some(UnitEvent::Splashed);
                 }
             }
@@ -1498,7 +1919,9 @@ impl Unit {
                 match state {
                     crate::site::SiteBuildState::Settling(mut left) => {
                         self.action = Action::BuildingSite(if left.tick() {
-                            crate::site::SiteBuildState::Levelling(Countdown::new(crate::site::LEVEL_TICKS))
+                            crate::site::SiteBuildState::Levelling(Countdown::new(
+                                crate::site::LEVEL_TICKS,
+                            ))
                         } else {
                             crate::site::SiteBuildState::Settling(left)
                         });
@@ -1521,7 +1944,10 @@ impl Unit {
                             // about to cut (`go_cut`'s own `octant` call).
                             let (dx, dz) = crate::site::SLOTS[slot as usize];
                             self.facing = octant(dx, dz);
-                            self.action = Action::BuildingSite(crate::site::SiteBuildState::Firing { fired: fired + 1 });
+                            self.action =
+                                Action::BuildingSite(crate::site::SiteBuildState::Firing {
+                                    fired: fired + 1,
+                                });
                             return Some(UnitEvent::FireSitePillar { slot });
                         }
                         self.go_idle();
@@ -1535,9 +1961,15 @@ impl Unit {
                 }
                 match site {
                     Some(site) => {
-                        *self = Unit { facing: self.facing, ..Unit::shaman(self.id, site) };
+                        *self = Unit {
+                            facing: self.facing,
+                            ..Unit::shaman(self.id, site)
+                        };
                         if site.animated {
-                            self.action = Action::BuildingSite(crate::site::SiteBuildState::Settling(Countdown::new(crate::site::SETTLE_TICKS)));
+                            self.action =
+                                Action::BuildingSite(crate::site::SiteBuildState::Settling(
+                                    Countdown::new(crate::site::SETTLE_TICKS),
+                                ));
                         }
                         return Some(UnitEvent::Reincarnated);
                     }
@@ -1558,7 +1990,14 @@ impl Unit {
             && self.is_alive()
             && !self.health.is_zero()
             && !self.motion.airborne()
-            && !matches!(self.action, Action::Drowning { .. } | Action::OnFire { .. } | Action::Grabbed { .. } | Action::Tumbling | Action::Whirled { .. })
+            && !matches!(
+                self.action,
+                Action::Drowning { .. }
+                    | Action::OnFire { .. }
+                    | Action::Grabbed { .. }
+                    | Action::Tumbling
+                    | Action::Whirled { .. }
+            )
             && !self.statuses.struck_by_lightning.is_on()
     }
 
@@ -1596,7 +2035,10 @@ impl Unit {
             return;
         }
         self.interrupt();
-        self.action = Action::Panicking { away, left: Countdown::new(PANIC_TICKS) };
+        self.action = Action::Panicking {
+            away,
+            left: Countdown::new(PANIC_TICKS),
+        };
     }
 
     /// Catches fire (lava, rev/fire.md "Volcano lava flow"): interrupted (`interrupt`), it burns for a fresh
@@ -1604,11 +2046,17 @@ impl Unit {
     /// (it is "set on fire... every turn it stays on a hot cell"), so it is gated on `is_alive` and not already
     /// falling/dead rather than on `takes_orders` (which `OnFire` itself is excluded from).
     pub fn catch_fire(&mut self, away: (i16, i16)) {
-        if !self.is_alive() || matches!(self.action, Action::Tumbling | Action::Drowning { .. }) || self.motion.airborne() {
+        if !self.is_alive()
+            || matches!(self.action, Action::Tumbling | Action::Drowning { .. })
+            || self.motion.airborne()
+        {
             return;
         }
         self.interrupt();
-        self.action = Action::OnFire { away, left: Countdown::new(BURN_TICKS) };
+        self.action = Action::OnFire {
+            away,
+            left: Countdown::new(BURN_TICKS),
+        };
     }
 
     /// Leaves its coordinator, if it is in one: back to Idle (`WorldEvent::Release`, or its coordinator gone),
@@ -1682,7 +2130,8 @@ impl Unit {
             // "Health and healing": state 44 ("struck by lightning") blocks the life step like dying does; a
             // survivor's exact duration isn't traced (every current lightning hit kills outright, docs/todo/spells.md
             // "Combat"), so this is a tagged guess kept short, reusing the status step rhythm.
-            self.statuses.struck_by_lightning = crate::status::Timed::steps(crate::status::LIGHTNING_STRUCK_STEPS);
+            self.statuses.struck_by_lightning =
+                crate::status::Timed::steps(crate::status::LIGHTNING_STRUCK_STEPS);
         }
         dead
     }
@@ -1694,10 +2143,17 @@ impl Unit {
     /// stationary "calm" one.
     fn new_spirit(&mut self, terrain: &Heightmap) -> Action {
         let climbing = self.kind == UnitKind::Wildman || is_sea(terrain, self.cell());
-        let left = Countdown::new(if climbing { SPIRIT_CLIMB_TICKS } else { SPIRIT_CALM_TICKS });
+        let left = Countdown::new(if climbing {
+            SPIRIT_CLIMB_TICKS
+        } else {
+            SPIRIT_CALM_TICKS
+        });
         if climbing {
             let (cx, cz) = self.cell();
-            self.motion = Motion::flying(Velocity::new(0, SPIRIT_CLIMB_RATE as i16, 0), terrain.get(cx, cz) as i32);
+            self.motion = Motion::flying(
+                Velocity::new(0, SPIRIT_CLIMB_RATE as i16, 0),
+                terrain.get(cx, cz) as i32,
+            );
         }
         Action::Spirit { left, climbing }
     }
@@ -1706,14 +2162,21 @@ impl Unit {
     fn die(&mut self, fell: bool) {
         self.drop_plans();
         self.resume_attack = None;
-        self.action = Action::Dying { left: Countdown::new(DYING_TICKS), fell };
+        self.action = Action::Dying {
+            left: Countdown::new(DYING_TICKS),
+            fell,
+        };
     }
 
     /// Back on the ground after flying (`physics::Touchdown`). On ground it can stand on (by its mobility: a boat's
     /// is the sea) it stands up, or dies with no health left; in the sea it dies whatever its health. Anywhere
     /// else (a cliff, a building) it stands up for now. Landing dead in the sea splashes there and then, in place
     /// of `Died` (rev/people.md "Drowning splash": the landing routine's splash on water).
-    fn touch_down(&mut self, ground: &impl Ground, touchdown: physics::Touchdown) -> Option<UnitEvent> {
+    fn touch_down(
+        &mut self,
+        ground: &impl Ground,
+        touchdown: physics::Touchdown,
+    ) -> Option<UnitEvent> {
         if !self.is_alive() {
             return None;
         }
@@ -1724,15 +2187,25 @@ impl Unit {
         if self.action == Action::Tumbling {
             self.motion.velocity = Velocity::new(touchdown.slide.0, 0, touchdown.slide.1);
         }
-        if self.action == Action::Tumbling && touchdown.speed <= HARD_LANDING && !self.health.is_zero() && !is_sea(ground.terrain(), cell) {
-            return Some(UnitEvent::HardLanding { damage: fall_damage(touchdown.speed, whirled) });
+        if self.action == Action::Tumbling
+            && touchdown.speed <= HARD_LANDING
+            && !self.health.is_zero()
+            && !is_sea(ground.terrain(), cell)
+        {
+            return Some(UnitEvent::HardLanding {
+                damage: fall_damage(touchdown.speed, whirled),
+            });
         }
         if self.sliding() {
             return None;
         }
         if self.health.is_zero() {
             self.die(true);
-            return Some(if is_sea(ground.terrain(), cell) { UnitEvent::Splashed } else { UnitEvent::Died });
+            return Some(if is_sea(ground.terrain(), cell) {
+                UnitEvent::Splashed
+            } else {
+                UnitEvent::Died
+            });
         }
         if is_sea(ground.terrain(), cell) {
             self.drop_plans();
@@ -1753,15 +2226,30 @@ impl Unit {
     /// the debris puff itself, and the holding-wood pose while it's still carried, are left out: no such visual
     /// exists yet, and this detail isn't confirmed live either way, docs/todo/units.md "Units").
     fn settle(&mut self, now: Tick) -> Option<UnitEvent> {
-        self.action = Action::Settling { left: Countdown::new(settle_ticks(self.id, now)) };
+        self.action = Action::Settling {
+            left: Countdown::new(settle_ticks(self.id, now)),
+        };
         (self.carrying > 0).then_some(UnitEvent::PutDown)
     }
 
     /// Forgets where it was going, what it was to do there and its work.
     fn drop_plans(&mut self) {
         (self.steer, self.resume_walk) = (None, None);
-        (self.route, self.planned, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), false, None, None, None);
-        (self.to_tree, self.to_wood, self.to_house, self.to_shrine, self.to_vehicle, self.to_graze) = (None, None, None, None, None, None);
+        (
+            self.route,
+            self.planned,
+            self.teleport_to,
+            self.spell,
+            self.to_fire,
+        ) = (Vec::new(), false, None, None, None);
+        (
+            self.to_tree,
+            self.to_wood,
+            self.to_house,
+            self.to_shrine,
+            self.to_vehicle,
+            self.to_graze,
+        ) = (None, None, None, None, None, None);
         self.queue.clear();
         self.patrol.clear();
         self.work = None;
@@ -1786,7 +2274,11 @@ impl Unit {
 
     /// Back to life at `site`, whole (`life`), as a fresh reincarnation but at once (Armageddon's gathering).
     pub(crate) fn revive_at(&mut self, site: &ReincarnationSite, life: Health) {
-        *self = Unit { facing: self.facing, health: life, ..Unit::shaman(self.id, site) };
+        *self = Unit {
+            facing: self.facing,
+            health: life,
+            ..Unit::shaman(self.id, site)
+        };
     }
 
     /// It has not moved for `STILL_TICKS` turns: an attacker waiting at a busy fight, a thrower in reach, a guard on
@@ -1797,7 +2289,11 @@ impl Unit {
 
     /// One turn's movement: from `before` to where it is now.
     pub(crate) fn note_move(&mut self, before: (u16, u16)) {
-        self.still_ticks = if before == (self.x, self.z) { self.still_ticks.saturating_add(1) } else { 0 };
+        self.still_ticks = if before == (self.x, self.z) {
+            self.still_ticks.saturating_add(1)
+        } else {
+            0
+        };
     }
 
     /// Teleported to `at` (ground height `below`), out of any building or vehicle and with no plans: it lands there
@@ -1827,7 +2323,11 @@ impl Unit {
         }
         self.drop_plans();
         let v = self.motion.velocity;
-        let velocity = Velocity::new(v.x.saturating_add(push.x), v.y.saturating_add(push.y), v.z.saturating_add(push.z));
+        let velocity = Velocity::new(
+            v.x.saturating_add(push.x),
+            v.y.saturating_add(push.y),
+            v.z.saturating_add(push.z),
+        );
         self.motion = Motion::flying(velocity, self.motion.height.unwrap_or(ground));
         self.action = Action::Tumbling;
     }
@@ -1844,7 +2344,12 @@ impl Unit {
 
     /// Caught by the whirlwind `by` at `step` of its spiral: out of any building, its plans dropped, held where it is
     /// (`ground`: the height under it, when on the ground).
-    pub(crate) fn whirled(&mut self, by: crate::id::Id<crate::effect::Effect>, step: u8, ground: i32) {
+    pub(crate) fn whirled(
+        &mut self,
+        by: crate::id::Id<crate::effect::Effect>,
+        step: u8,
+        ground: i32,
+    ) {
         self.drop_plans();
         self.inside = None;
         self.motion = Motion::flying(Velocity::ZERO, self.motion.height.unwrap_or(ground));
@@ -1861,14 +2366,23 @@ impl Unit {
 
     /// Thrown in a fight: like `fling`, but it stays in its fight (a challenge's target `Shoved`).
     pub fn knock(&mut self, push: Velocity, ground: i32) {
-        let Action::Challenge { challenge, .. } = self.action else { return self.fling(push, ground) };
+        let Action::Challenge { challenge, .. } = self.action else {
+            return self.fling(push, ground);
+        };
         if !self.is_alive() {
             return;
         }
         let v = self.motion.velocity;
-        let velocity = Velocity::new(v.x.saturating_add(push.x), v.y.saturating_add(push.y), v.z.saturating_add(push.z));
+        let velocity = Velocity::new(
+            v.x.saturating_add(push.x),
+            v.y.saturating_add(push.y),
+            v.z.saturating_add(push.z),
+        );
         self.motion = Motion::flying(velocity, self.motion.height.unwrap_or(ground));
-        self.action = Action::Challenge { challenge, role: crate::challenge::Role::Shoved };
+        self.action = Action::Challenge {
+            challenge,
+            role: crate::challenge::Role::Shoved,
+        };
     }
 
     /// A preacher starts preaching where it stands at `now` (sermon.rs): no more way to go. The order it was
@@ -1877,7 +2391,9 @@ impl Unit {
     /// waits).
     pub(crate) fn join_preaching(&mut self, now: Tick) {
         let waiting = match self.action {
-            Action::Walking { to } | Action::Stranded { to } if self.ordered_move => Some(Order::MoveTo { x: to.0, z: to.1 }),
+            Action::Walking { to } | Action::Stranded { to } if self.ordered_move => {
+                Some(Order::MoveTo { x: to.0, z: to.1 })
+            }
             Action::Attacking { target, .. } => Some(Order::Attack { target }),
             _ => None,
         };
@@ -1905,7 +2421,8 @@ impl Unit {
         }
         self.health = Health::full(self.kind.max_health());
         self.hurt = Hurt::default();
-        (self.statuses, self.motion, self.carrying, self.reload) = (Statuses::default(), Motion::STILL, 0, 0);
+        (self.statuses, self.motion, self.carrying, self.reload) =
+            (Statuses::default(), Motion::STILL, 0, 0);
         self.action = Action::Idle;
     }
 
@@ -1939,10 +2456,22 @@ impl Unit {
     /// (not a coordinator: formation.rs) a walker's own slot in its formation.
     pub fn placed(&mut self, at: (u16, u16)) {
         match self.action {
-            Action::Challenge { challenge, role: crate::challenge::Role::Charging { speed, .. } } => {
-                self.action = Action::Challenge { challenge, role: crate::challenge::Role::Charging { to: at, speed } };
+            Action::Challenge {
+                challenge,
+                role: crate::challenge::Role::Charging { speed, .. },
+            } => {
+                self.action = Action::Challenge {
+                    challenge,
+                    role: crate::challenge::Role::Charging { to: at, speed },
+                };
             }
-            Action::Melee { melee, stance, .. } => self.action = Action::Melee { melee, place: at, stance },
+            Action::Melee { melee, stance, .. } => {
+                self.action = Action::Melee {
+                    melee,
+                    place: at,
+                    stance,
+                }
+            }
             Action::Walking { to } if to != at => {
                 self.action = Action::Walking { to: at };
                 self.planned = false;
@@ -1962,7 +2491,10 @@ impl Unit {
     /// The book spell her cast jump releases, while she casts (read by the client for the cast shout, sound.md
     /// "Voices").
     pub fn casting(&self) -> Option<crate::spell_book::SpellKind> {
-        matches!(self.action, Action::Casting { .. }).then_some(self.spell).flatten().and_then(|s| s.kind())
+        matches!(self.action, Action::Casting { .. })
+            .then_some(self.spell)
+            .flatten()
+            .and_then(|s| s.kind())
     }
 
     /// One of the 3 taunts (combat.md "Challenge"), the turn it started.
@@ -1975,14 +2507,26 @@ impl Unit {
     }
 
     /// One turn of its stance in a melee: to its place, on guard, striking, reeling then thrown back.
-    fn fight(&mut self, place: (u16, u16), stance: crate::melee::Stance, ground: &impl Ground) -> crate::melee::Stance {
-        use crate::melee::{Stance, PLACE_REACH};
-        let near = |u: &Self| torus_delta(u.x, place.0).abs() <= PLACE_REACH && torus_delta(u.z, place.1).abs() <= PLACE_REACH;
+    fn fight(
+        &mut self,
+        place: (u16, u16),
+        stance: crate::melee::Stance,
+        ground: &impl Ground,
+    ) -> crate::melee::Stance {
+        use crate::melee::{PLACE_REACH, Stance};
+        let near = |u: &Self| {
+            torus_delta(u.x, place.0).abs() <= PLACE_REACH
+                && torus_delta(u.z, place.1).abs() <= PLACE_REACH
+        };
         match stance {
             Stance::ToPlace | Stance::OnGuard if near(self) => Stance::OnGuard,
             Stance::ToPlace | Stance::OnGuard => {
                 self.step_towards(place, ground, self.kind.speed());
-                if near(self) { Stance::OnGuard } else { Stance::ToPlace }
+                if near(self) {
+                    Stance::OnGuard
+                } else {
+                    Stance::ToPlace
+                }
             }
             Stance::Striking { blow, on, mut left } => match left.tick() {
                 false => Stance::Striking { blow, on, left },
@@ -1992,7 +2536,11 @@ impl Unit {
                 (false, _) => Stance::Reeling { left, knock },
                 (true, None) => Stance::ToPlace,
                 (true, Some(push)) => {
-                    let below = ground.terrain().height_at(self.x as u32, self.z as u32, WORLD_UNITS_PER_CELL);
+                    let below = ground.terrain().height_at(
+                        self.x as u32,
+                        self.z as u32,
+                        WORLD_UNITS_PER_CELL,
+                    );
                     self.motion = Motion::flying(push, below);
                     Stance::Staggering
                 }
@@ -2003,7 +2551,11 @@ impl Unit {
     }
 
     /// One turn of its part in a challenge: running straight at the target, shoving, standing up again once still.
-    fn play(&mut self, role: crate::challenge::Role, ground: &impl Ground) -> crate::challenge::Role {
+    fn play(
+        &mut self,
+        role: crate::challenge::Role,
+        ground: &impl Ground,
+    ) -> crate::challenge::Role {
         use crate::challenge::Role;
         match role {
             Role::Waiting => Role::Waiting,
@@ -2013,7 +2565,10 @@ impl Unit {
             }
             Role::Shoving { mut left, speed } => match left.tick() {
                 false => Role::Shoving { left, speed },
-                true => Role::Charging { to: (self.x, self.z), speed },
+                true => Role::Charging {
+                    to: (self.x, self.z),
+                    speed,
+                },
             },
             Role::Shoved if self.motion.is_still() => Role::Waiting,
             Role::Shoved => Role::Shoved,
@@ -2031,7 +2586,10 @@ impl Unit {
             }
             return away;
         }
-        let to = (self.x.wrapping_add(away.0 as u16), self.z.wrapping_add(away.1 as u16));
+        let to = (
+            self.x.wrapping_add(away.0 as u16),
+            self.z.wrapping_add(away.1 as u16),
+        );
         match self.step_towards(to, ground, PANIC_SPEED) {
             Step::Blocked => (-away.1, away.0),
             Step::Moved | Step::Arrived => away,
@@ -2048,14 +2606,22 @@ impl Unit {
 
     /// The building it is walking to the door of, to go in.
     pub fn heading_into(&self) -> Option<crate::building::BuildingId> {
-        self.to_house.filter(|_| matches!(self.action, Action::Walking { .. } | Action::Stranded { .. }))
+        self.to_house.filter(|_| {
+            matches!(
+                self.action,
+                Action::Walking { .. } | Action::Stranded { .. }
+            )
+        })
     }
 
     /// Joins the queue of the training unit `building`, standing where it is until given its spot (`queue_at`).
     pub(crate) fn queue_up(&mut self, building: crate::building::BuildingId) {
         self.start(Order::Stop);
         if self.action.can_take_orders() {
-            self.action = Action::Queuing { building, at: (self.x, self.z) };
+            self.action = Action::Queuing {
+                building,
+                at: (self.x, self.z),
+            };
         }
     }
 
@@ -2077,7 +2643,10 @@ impl Unit {
     /// Stops where it stands, still attacking (a thrower in reach).
     pub fn hold(&mut self) {
         if let Action::Attacking { target, .. } = self.action {
-            self.action = Action::Attacking { target, to: (self.x, self.z) };
+            self.action = Action::Attacking {
+                target,
+                to: (self.x, self.z),
+            };
             self.route.clear();
         }
     }
@@ -2085,13 +2654,20 @@ impl Unit {
     /// The target of its attack moved to `to`: aims there, planning again once it is a cell away from where it
     /// aimed. A guard always aims at the latest point (`escort` steers straight at it), planning again likewise.
     pub fn retarget(&mut self, to: (u16, u16)) {
-        let moved = |aimed: (u16, u16)| torus_delta(aimed.0, to.0).abs() >= WORLD_UNITS_PER_CELL as i32 || torus_delta(aimed.1, to.1).abs() >= WORLD_UNITS_PER_CELL as i32;
+        let moved = |aimed: (u16, u16)| {
+            torus_delta(aimed.0, to.0).abs() >= WORLD_UNITS_PER_CELL as i32
+                || torus_delta(aimed.1, to.1).abs() >= WORLD_UNITS_PER_CELL as i32
+        };
         match self.action {
             Action::Attacking { target, to: aimed } if moved(aimed) => {
                 self.action = Action::Attacking { target, to };
                 self.planned = false;
             }
-            Action::Guarding { shaman, slot, to: aimed } => {
+            Action::Guarding {
+                shaman,
+                slot,
+                to: aimed,
+            } => {
                 if moved(aimed) {
                     self.planned = false;
                 }
@@ -2114,7 +2690,9 @@ impl Unit {
         if !self.planned {
             self.route_to(to, ground, true);
         }
-        let Some(&next) = self.route.last() else { return };
+        let Some(&next) = self.route.last() else {
+            return;
+        };
         match self.step_towards(next, ground, self.kind.speed()) {
             Step::Moved => {}
             Step::Arrived => _ = self.route.pop(),
@@ -2126,7 +2704,8 @@ impl Unit {
     /// path, so it follows the turning ring smoothly; a path round what blocks it (a building's corner, a cliff),
     /// followed to its end, else when it is further away.
     fn escort(&mut self, to: (u16, u16), ground: &impl Ground) {
-        let near = torus_delta(self.x, to.0).abs() <= crate::guard::GUARD_RANGE && torus_delta(self.z, to.1).abs() <= crate::guard::GUARD_RANGE;
+        let near = torus_delta(self.x, to.0).abs() <= crate::guard::GUARD_RANGE
+            && torus_delta(self.z, to.1).abs() <= crate::guard::GUARD_RANGE;
         if !near || !self.route.is_empty() {
             return self.approach(to, ground);
         }
@@ -2142,7 +2721,9 @@ impl Unit {
     fn route_to(&mut self, to: (u16, u16), ground: &impl Ground, straighten: bool) -> bool {
         let route = path::route(ground, self.mobility(), (self.x, self.z), to, straighten);
         let found = route.is_some();
-        self.route = route.map(|r| r.into_iter().rev().collect()).unwrap_or_default();
+        self.route = route
+            .map(|r| r.into_iter().rev().collect())
+            .unwrap_or_default();
         self.planned = true;
         found
     }
@@ -2188,14 +2769,28 @@ impl Unit {
         }
         self.facing = octant(dx, dz);
         let dist = isqrt((dx * dx + dz * dz) as u32) as i32;
-        let speed = slope_speed(flat_speed, self.grade_ahead((dx, dz), dist, ground.terrain()));
-        let (sx, sz) = if dist <= speed { (dx, dz) } else { (dx * speed / dist, dz * speed / dist) };
-        let (nx, nz) = (self.x.wrapping_add(sx as u16), self.z.wrapping_add(sz as u16));
+        let speed = slope_speed(
+            flat_speed,
+            self.grade_ahead((dx, dz), dist, ground.terrain()),
+        );
+        let (sx, sz) = if dist <= speed {
+            (dx, dz)
+        } else {
+            (dx * speed / dist, dz * speed / dist)
+        };
+        let (nx, nz) = (
+            self.x.wrapping_add(sx as u16),
+            self.z.wrapping_add(sz as u16),
+        );
         if !self.may_step((self.x, self.z), (nx, nz), ground) {
             return Step::Blocked;
         }
         (self.x, self.z) = (nx, nz);
-        if (nx, nz) == to { Step::Arrived } else { Step::Moved }
+        if (nx, nz) == to {
+            Step::Arrived
+        } else {
+            Step::Moved
+        }
     }
 
     /// One turn led by its formation (formation.rs) instead of its route: it stands, or steps straight at its slot;
@@ -2222,7 +2817,9 @@ impl Unit {
     /// join another.
     pub(crate) fn led(&mut self, lead: crate::formation::Lead) {
         match lead {
-            crate::formation::Lead::Left => (self.formation_cooldown, self.lead_refused) = (crate::formation::COOLDOWN, false),
+            crate::formation::Lead::Left => {
+                (self.formation_cooldown, self.lead_refused) = (crate::formation::COOLDOWN, false)
+            }
             lead => self.lead = Some(lead),
         }
     }
@@ -2243,12 +2840,28 @@ impl Unit {
         };
         let free = |d: (i32, i32)| {
             let (sx, sz) = sloped(d);
-            self.may_step(here, (here.0.wrapping_add(sx as u16), here.1.wrapping_add(sz as u16)), ground)
+            self.may_step(
+                here,
+                (
+                    here.0.wrapping_add(sx as u16),
+                    here.1.wrapping_add(sz as u16),
+                ),
+                ground,
+            )
         };
         let to_target = crate::steer::heading_to(here, to);
-        if let Some(d) = crate::steer::next(&mut steer, to_target, crate::steer::REAIM.fires(now, 0), left, free) {
+        if let Some(d) = crate::steer::next(
+            &mut steer,
+            to_target,
+            crate::steer::REAIM.fires(now, 0),
+            left,
+            free,
+        ) {
             let (sx, sz) = sloped(d);
-            (self.x, self.z) = (self.x.wrapping_add(sx as u16), self.z.wrapping_add(sz as u16));
+            (self.x, self.z) = (
+                self.x.wrapping_add(sx as u16),
+                self.z.wrapping_add(sz as u16),
+            );
             self.facing = octant(sx, sz);
         }
         self.steer = Some(steer);
@@ -2262,7 +2875,9 @@ impl Unit {
             return false;
         }
         let on_foot = self.mobility() == Mobility::Walk && self.inside.is_none();
-        !(on_foot && crate::walkable::Quarter::at(to) != crate::walkable::Quarter::at(from) && crate::walkable::steep_at(ground.terrain(), to))
+        !(on_foot
+            && crate::walkable::Quarter::at(to) != crate::walkable::Quarter::at(from)
+            && crate::walkable::steep_at(ground.terrain(), to))
     }
 
     /// Walking on foot onto, or stuck on, a quarter too steep to stand on (rev/people.md "Walkable slope"): it slides down it
@@ -2271,9 +2886,19 @@ impl Unit {
     fn slide_if_steep(&mut self, terrain: &Heightmap) -> bool {
         // Only on its way somewhere (a refused step): someone idle on steep ground stays put [ours: the original's
         // other trigger, "when its walk flags ask for it", is not traced].
-        let standing = matches!(self.action, Action::Walking { .. } | Action::Stranded { .. });
-        let on_foot = self.mobility() == Mobility::Walk && self.inside.is_none() && self.aboard.is_none() && !self.motion.airborne();
-        if !(standing && on_foot && self.is_alive() && crate::walkable::steep_at(terrain, (self.x, self.z))) {
+        let standing = matches!(
+            self.action,
+            Action::Walking { .. } | Action::Stranded { .. }
+        );
+        let on_foot = self.mobility() == Mobility::Walk
+            && self.inside.is_none()
+            && self.aboard.is_none()
+            && !self.motion.airborne();
+        if !(standing
+            && on_foot
+            && self.is_alive()
+            && crate::walkable::steep_at(terrain, (self.x, self.z)))
+        {
             return false;
         }
         (self.route, self.planned) = (Vec::new(), false);
@@ -2283,7 +2908,10 @@ impl Unit {
 
     /// Slope (height per cell, positive uphill) over one flat-ground step towards `(dx, dz)`.
     fn grade_ahead(&self, (dx, dz): (i32, i32), dist: i32, terrain: &Heightmap) -> i32 {
-        let (px, pz) = (self.x.wrapping_add((dx * SHAMAN_SPEED / dist) as u16), self.z.wrapping_add((dz * SHAMAN_SPEED / dist) as u16));
+        let (px, pz) = (
+            self.x.wrapping_add((dx * SHAMAN_SPEED / dist) as u16),
+            self.z.wrapping_add((dz * SHAMAN_SPEED / dist) as u16),
+        );
         let h = |x: u16, z: u16| terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
         (h(px, pz) - h(self.x, self.z)) * WORLD_UNITS_PER_CELL as i32 / SHAMAN_SPEED
     }
@@ -2305,7 +2933,11 @@ pub const PERSON_ARRIVAL: i32 = 440;
 
 /// Whether a walker of `kind` at `at` is near enough `to` to count as arrived, per axis.
 pub fn arrived_near(at: (u16, u16), to: (u16, u16), kind: UnitKind) -> bool {
-    let tolerance = if kind == UnitKind::Shaman { SHAMAN_ARRIVAL } else { PERSON_ARRIVAL };
+    let tolerance = if kind == UnitKind::Shaman {
+        SHAMAN_ARRIVAL
+    } else {
+        PERSON_ARRIVAL
+    };
     torus_delta(at.0, to.0).abs() <= tolerance && torus_delta(at.1, to.1).abs() <= tolerance
 }
 
@@ -2316,7 +2948,11 @@ pub fn slope_speed(flat: i32, grade: i32) -> i32 {
 
 /// Walking speed factor in 1/256 on a slope (see `slope_speed`).
 pub fn slope_factor(grade: i32) -> i32 {
-    let per_100 = if grade > 0 { SLOPE_SLOWDOWN_UP } else { SLOPE_SPEEDUP_DOWN };
+    let per_100 = if grade > 0 {
+        SLOPE_SLOWDOWN_UP
+    } else {
+        SLOPE_SPEEDUP_DOWN
+    };
     (256 - grade * per_100 / 100).clamp(SLOPE_FACTOR_RANGE.0, SLOPE_FACTOR_RANGE.1)
 }
 
@@ -2326,7 +2962,9 @@ pub(crate) fn cell_of(v: u16) -> i32 {
 
 /// Open sea: all four corners of the cell are at sea level (shore cells are still walkable).
 pub fn is_sea(terrain: &Heightmap, (x, z): (i32, i32)) -> bool {
-    [(0, 0), (1, 0), (0, 1), (1, 1)].iter().all(|&(dx, dz)| terrain.is_water(x + dx, z + dz))
+    [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .iter()
+        .all(|&(dx, dz)| terrain.is_water(x + dx, z + dz))
 }
 
 /// Signed shortest offset from `a` to `b` on the 65536-wide torus.
@@ -2341,7 +2979,10 @@ pub fn panic_heading(a: u32, b: u32) -> (i16, i16) {
     if len == 0 {
         return (PANIC_REACH as i16, 0);
     }
-    ((dx * PANIC_REACH / len) as i16, (dz * PANIC_REACH / len) as i16)
+    (
+        (dx * PANIC_REACH / len) as i16,
+        (dz * PANIC_REACH / len) as i16,
+    )
 }
 
 /// How long a tumbled unit settles before it's responsive again (`Action::Settling`): one `SETTLE_WAIT_MIN..=31`
@@ -2351,8 +2992,13 @@ pub fn panic_heading(a: u32, b: u32) -> (i16, i16) {
 /// through every caller and test in the crate for this purely cosmetic timing detail. Still a pure function of
 /// simulation state (no wall-clock, no iteration order), so still deterministic and lockstep-safe.
 fn settle_ticks(id: UnitId, now: Tick) -> Ticks {
-    let mut rng = crate::map::Lcg(id.raw().wrapping_mul(2_654_435_761).wrapping_add(now.to_wire()));
-    let wait = |rng: &mut crate::map::Lcg| Ticks::new(SETTLE_WAIT_MIN + rng.next_u32() % SETTLE_WAIT_SPAN);
+    let mut rng = crate::map::Lcg(
+        id.raw()
+            .wrapping_mul(2_654_435_761)
+            .wrapping_add(now.to_wire()),
+    );
+    let wait =
+        |rng: &mut crate::map::Lcg| Ticks::new(SETTLE_WAIT_MIN + rng.next_u32() % SETTLE_WAIT_SPAN);
     let mut total = wait(&mut rng);
     for _ in 0..SETTLE_MAX_EXTRA_ROUNDS {
         if rng.next_u32() % 64 >= SETTLE_CONTINUE_ODDS {
@@ -2402,11 +3048,22 @@ mod tests {
     fn change_owner_keeps_a_kind_but_turns_a_wildman_into_a_brave() {
         let mut warrior = Unit::new(Id::from_raw(1), Owner::Wild, UnitKind::Warrior, (0, 0));
         warrior.change_owner(TribeId::Blue);
-        assert_eq!((warrior.owner, warrior.kind), (Owner::Tribe(TribeId::Blue), UnitKind::Warrior), "keeps its kind");
+        assert_eq!(
+            (warrior.owner, warrior.kind),
+            (Owner::Tribe(TribeId::Blue), UnitKind::Warrior),
+            "keeps its kind"
+        );
         let mut wildman = Unit::new(Id::from_raw(2), Owner::Wild, UnitKind::Wildman, (0, 0));
         wildman.change_owner(TribeId::Red);
-        assert_eq!((wildman.owner, wildman.kind), (Owner::Tribe(TribeId::Red), UnitKind::Brave), "a wildman has no tribe of its own: becomes a brave");
-        assert!(wildman.health.is_full() && wildman.health.max() == UnitKind::Brave.max_health(), "health set from its new kind");
+        assert_eq!(
+            (wildman.owner, wildman.kind),
+            (Owner::Tribe(TribeId::Red), UnitKind::Brave),
+            "a wildman has no tribe of its own: becomes a brave"
+        );
+        assert!(
+            wildman.health.is_full() && wildman.health.max() == UnitKind::Brave.max_health(),
+            "health set from its new kind"
+        );
     }
 
     /// Bare terrain plus a set of walled cells (a stand-in building footprint), for exercising `approach`
@@ -2439,14 +3096,23 @@ mod tests {
         for dz in 0..5 {
             walls.insert((15, 10 + dz));
         }
-        let g = WalledGround { terrain: land(), walls };
+        let g = WalledGround {
+            terrain: land(),
+            walls,
+        };
         let (u, site) = shaman_at((10, 10));
         let to = (20 * 512 + 256, 10 * 512 + 256);
-        let mut u = Unit { kind: UnitKind::Brave, ..u };
+        let mut u = Unit {
+            kind: UnitKind::Brave,
+            ..u
+        };
         u.attack(Target::Unit(Id::from_raw(2)), to);
         for k in 1..400u32 {
             u.tick(Tick::from_wire(k), &g, Some(&site));
-            assert!(!matches!(u.action, Action::Stranded { .. }), "tick {k}: a wall in the way, not an unreachable target");
+            assert!(
+                !matches!(u.action, Action::Stranded { .. }),
+                "tick {k}: a wall in the way, not an unreachable target"
+            );
             if (u.x, u.z) == to {
                 return;
             }
@@ -2470,14 +3136,23 @@ mod tests {
     }
 
     fn run(u: &mut Unit, t: &Heightmap, site: &ReincarnationSite, ticks: usize) -> Vec<UnitEvent> {
-        (1..=ticks).filter_map(|k| u.tick(Tick::from_wire(k as u32), t, Some(site))).collect()
+        (1..=ticks)
+            .filter_map(|k| u.tick(Tick::from_wire(k as u32), t, Some(site)))
+            .collect()
     }
 
-    fn run_until(u: &mut Unit, t: &Heightmap, site: &ReincarnationSite, done: impl Fn(&Unit) -> bool) -> usize {
-        (1..500).find(|_| {
-            u.tick(Tick::ZERO, t, Some(site));
-            done(u)
-        }).unwrap()
+    fn run_until(
+        u: &mut Unit,
+        t: &Heightmap,
+        site: &ReincarnationSite,
+        done: impl Fn(&Unit) -> bool,
+    ) -> usize {
+        (1..500)
+            .find(|_| {
+                u.tick(Tick::ZERO, t, Some(site));
+                done(u)
+            })
+            .unwrap()
     }
 
     #[test]
@@ -2494,23 +3169,54 @@ mod tests {
             seen
         };
         let brave = stand(UnitKind::Brave);
-        assert!(brave.iter().all(|&(at, _, _, a)| at == start && a == Action::Idle), "never steps");
-        assert!(brave.iter().any(|&(.., holding, _)| holding) && brave.iter().any(|&(.., holding, _)| !holding));
-        let turns: Vec<u8> = brave.windows(2).filter(|w| w[0].1 != w[1].1).map(|w| (w[1].1 + 8 - w[0].1) % 8).collect();
-        assert!(!turns.is_empty() && turns.iter().all(|&d| d == 3 || d == 5), "±135°: {turns:?}");
-        assert!(brave.windows(2).all(|w| w[0].1 == w[1].1 || !w[0].2), "turns only when a hold starts");
-        assert!(stand(UnitKind::Wildman).iter().all(|&(at, f, holding, _)| at == start && f == 0 && !holding));
+        assert!(
+            brave
+                .iter()
+                .all(|&(at, _, _, a)| at == start && a == Action::Idle),
+            "never steps"
+        );
+        assert!(
+            brave.iter().any(|&(.., holding, _)| holding)
+                && brave.iter().any(|&(.., holding, _)| !holding)
+        );
+        let turns: Vec<u8> = brave
+            .windows(2)
+            .filter(|w| w[0].1 != w[1].1)
+            .map(|w| (w[1].1 + 8 - w[0].1) % 8)
+            .collect();
+        assert!(
+            !turns.is_empty() && turns.iter().all(|&d| d == 3 || d == 5),
+            "±135°: {turns:?}"
+        );
+        assert!(
+            brave.windows(2).all(|w| w[0].1 == w[1].1 || !w[0].2),
+            "turns only when a hold starts"
+        );
+        assert!(
+            stand(UnitKind::Wildman)
+                .iter()
+                .all(|&(at, f, holding, _)| at == start && f == 0 && !holding)
+        );
     }
 
     #[test]
     fn walking_off_drops_the_spot() {
         let t = land();
-        let mut u = Unit::new(Id::from_raw(7), TribeId::Blue, UnitKind::Brave, crate::slots::cell_centre((10, 10)));
-        let k = (1..32 * 64).find(|&k| {
-            u.tick(Tick::from_wire(k), &t, None);
-            u.shuffling()
-        }).unwrap();
-        u.action = Action::Walking { to: crate::slots::cell_centre((14, 10)) };
+        let mut u = Unit::new(
+            Id::from_raw(7),
+            TribeId::Blue,
+            UnitKind::Brave,
+            crate::slots::cell_centre((10, 10)),
+        );
+        let k = (1..32 * 64)
+            .find(|&k| {
+                u.tick(Tick::from_wire(k), &t, None);
+                u.shuffling()
+            })
+            .unwrap();
+        u.action = Action::Walking {
+            to: crate::slots::cell_centre((14, 10)),
+        };
         u.tick(Tick::from_wire(k + 1), &t, None);
         assert_eq!(u.shuffle, None);
     }
@@ -2519,11 +3225,22 @@ mod tests {
     fn jumps_and_builds_then_tells_the_caller() {
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
-        u.action = Action::Flattening { at: (10, 11), left: Countdown::new(JUMP_TICKS) };
+        u.action = Action::Flattening {
+            at: (10, 11),
+            left: Countdown::new(JUMP_TICKS),
+        };
         assert_eq!(u.action.countdown().map(Countdown::done), Some(Ticks::ZERO));
-        assert_eq!(run(&mut u, &t, &site, JUMP_TICKS.get() as usize), vec![UnitEvent::Jumped { at: (10, 11) }]);
-        u.action = Action::Building { left: Countdown::new(BUILD_TICKS) };
-        assert_eq!(run(&mut u, &t, &site, BUILD_TICKS.get() as usize - 1), vec![]);
+        assert_eq!(
+            run(&mut u, &t, &site, JUMP_TICKS.get() as usize),
+            vec![UnitEvent::Jumped { at: (10, 11) }]
+        );
+        u.action = Action::Building {
+            left: Countdown::new(BUILD_TICKS),
+        };
+        assert_eq!(
+            run(&mut u, &t, &site, BUILD_TICKS.get() as usize - 1),
+            vec![]
+        );
         assert_eq!(run(&mut u, &t, &site, 1), vec![UnitEvent::Built]);
         assert_eq!(u.action, Action::Idle);
     }
@@ -2541,10 +3258,20 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         let start = (10 * 512 + 100, 10 * 512 + 400);
         (u.x, u.z) = start;
-        assert!(!crate::walkable::steep_at(&t, start) && crate::walkable::steep_at(&t, (10 * 512 + 400, 10 * 512 + 100)));
-        u.start(Order::MoveTo { x: 10 * 512 + 400, z: 10 * 512 + 100 });
+        assert!(
+            !crate::walkable::steep_at(&t, start)
+                && crate::walkable::steep_at(&t, (10 * 512 + 400, 10 * 512 + 100))
+        );
+        u.start(Order::MoveTo {
+            x: 10 * 512 + 400,
+            z: 10 * 512 + 100,
+        });
         run(&mut u, &t, &site, 20);
-        assert_eq!(crate::walkable::Quarter::at((u.x, u.z)).1, crate::walkable::Quarter::SouthWest, "never onto the steep quarters");
+        assert_eq!(
+            crate::walkable::Quarter::at((u.x, u.z)).1,
+            crate::walkable::Quarter::SouthWest,
+            "never onto the steep quarters"
+        );
     }
 
     #[test]
@@ -2558,9 +3285,18 @@ mod tests {
         run(&mut u, &t, &site, 1);
         assert!(u.sliding(), "on a steep quarter: it slides, {:?}", u.action);
         run_until(&mut u, &t, &site, |u| !u.sliding());
-        assert!(!crate::walkable::steep_at(&t, (u.x, u.z)) && (u.x, u.z) != start, "settled on gentle ground");
-        run_until(&mut u, &t, &site, |u| !matches!(u.action, Action::Settling { .. }));
-        assert_eq!((u.action, u.walking_to_cast()), (Action::Walking { to }, Some(Spell::Blast { at: to })), "the walk to cast goes on");
+        assert!(
+            !crate::walkable::steep_at(&t, (u.x, u.z)) && (u.x, u.z) != start,
+            "settled on gentle ground"
+        );
+        run_until(&mut u, &t, &site, |u| {
+            !matches!(u.action, Action::Settling { .. })
+        });
+        assert_eq!(
+            (u.action, u.walking_to_cast()),
+            (Action::Walking { to }, Some(Spell::Blast { at: to })),
+            "the walk to cast goes on"
+        );
     }
 
     #[test]
@@ -2573,7 +3309,11 @@ mod tests {
         assert_eq!(u.action, Action::Walking { to });
         assert_eq!(u.facing, 2, "heading +x");
         run_until(&mut u, &t, &site, |u| u.action == Action::Idle);
-        assert!(arrived_near((u.x, u.z), to, u.kind) && u.x < to.0, "a move order counts as arrived within 216 on a check turn: {}", to.0 - u.x);
+        assert!(
+            arrived_near((u.x, u.z), to, u.kind) && u.x < to.0,
+            "a move order counts as arrived within 216 on a check turn: {}",
+            to.0 - u.x
+        );
         let (mut u, _) = shaman_at((10, 10));
         u.start(Order::MoveTo { x: to.0, z: to.1 });
         run_until(&mut u, &t, &site, |u| u.action == Action::Idle);
@@ -2583,8 +3323,14 @@ mod tests {
     #[test]
     fn arrival_is_per_axis_and_wider_for_other_people() {
         let to = (10_000, 10_000);
-        assert!(arrived_near((10_216, 9_784), to, UnitKind::Shaman) && !arrived_near((10_217, 10_000), to, UnitKind::Shaman));
-        assert!(arrived_near((10_440, 10_440), to, UnitKind::Brave), "a corner of the square");
+        assert!(
+            arrived_near((10_216, 9_784), to, UnitKind::Shaman)
+                && !arrived_near((10_217, 10_000), to, UnitKind::Shaman)
+        );
+        assert!(
+            arrived_near((10_440, 10_440), to, UnitKind::Brave),
+            "a corner of the square"
+        );
     }
 
     #[test]
@@ -2592,9 +3338,16 @@ mod tests {
         for (a, b) in [(0, 0), (2048, 1024), (1024, 1024), (7, 1500), (u32::MAX, 3)] {
             let (dx, dz) = panic_heading(a, b);
             let len = isqrt((dx as i32 * dx as i32 + dz as i32 * dz as i32) as u32) as i32;
-            assert!((PANIC_REACH - 2..=PANIC_REACH).contains(&len), "{a},{b}: {len}");
+            assert!(
+                (PANIC_REACH - 2..=PANIC_REACH).contains(&len),
+                "{a},{b}: {len}"
+            );
         }
-        assert_eq!(panic_heading(1024, 1024), (PANIC_REACH as i16, 0), "no direction: +x");
+        assert_eq!(
+            panic_heading(1024, 1024),
+            (PANIC_REACH as i16, 0),
+            "no direction: +x"
+        );
     }
 
     #[test]
@@ -2605,15 +3358,26 @@ mod tests {
         let to = (u.x, u.z + 2048);
         u.order(Order::MoveTo { x: to.0, z: to.1 });
         u.panic((PANIC_REACH as i16, 0));
-        u.order(Order::MoveTo { x: u.x, z: u.z + 2048 });
+        u.order(Order::MoveTo {
+            x: u.x,
+            z: u.z + 2048,
+        });
         run(&mut u, &t, &site, 10);
-        assert_eq!((u.x - start, u.facing), (10 * PANIC_SPEED as u16, 2), "ignores orders, runs +x");
+        assert_eq!(
+            (u.x - start, u.facing),
+            (10 * PANIC_SPEED as u16, 2),
+            "ignores orders, runs +x"
+        );
         u.panic((0, PANIC_REACH as i16));
         assert_eq!(u.facing, 2, "panicking already: no new run");
         run(&mut u, &t, &site, PANIC_TICKS.get() as usize - 11);
         assert!(matches!(u.action, Action::Panicking { .. }));
         run(&mut u, &t, &site, 1);
-        assert_eq!(u.action, Action::Walking { to }, "the first walk, not the order given while panicking");
+        assert_eq!(
+            u.action,
+            Action::Walking { to },
+            "the first walk, not the order given while panicking"
+        );
     }
 
     #[test]
@@ -2628,14 +3392,21 @@ mod tests {
         let mut burning = u.clone();
         burning.catch_fire((PANIC_REACH as i16, 0));
         for u in [&u, &burning] {
-            assert_eq!((u.queued(), u.work, u.resume_walk), (&[Order::Guard][..], Some(BuildingId::from_raw(7)), Some(to)));
+            assert_eq!(
+                (u.queued(), u.work, u.resume_walk),
+                (&[Order::Guard][..], Some(BuildingId::from_raw(7)), Some(to))
+            );
         }
         run(&mut u, &t, &site, PANIC_TICKS.get() as usize);
         assert_eq!(u.action, Action::Walking { to });
         u.order(Order::MoveTo { x: u.x, z: u.z });
         u.panic((0, PANIC_REACH as i16));
         run(&mut u, &t, &site, PANIC_TICKS.get() as usize);
-        assert_ne!(u.action, Action::Walking { to }, "the walk given after it is the one resumed");
+        assert_ne!(
+            u.action,
+            Action::Walking { to },
+            "the walk given after it is the one resumed"
+        );
     }
 
     #[test]
@@ -2650,10 +3421,17 @@ mod tests {
         let t = land();
         let (mut u, _) = shaman_at((10, 10));
         let door = (u.x, u.z - 1024);
-        u.inside = Some(Inside { building: Id::from_raw(7), door });
+        u.inside = Some(Inside {
+            building: Id::from_raw(7),
+            door,
+        });
         u.panic((PANIC_REACH as i16, 0));
         run(&mut u, &t, &site, 10);
-        assert_eq!((u.inside, u.x), (None, door.0), "out by the door, then the run");
+        assert_eq!(
+            (u.inside, u.x),
+            (None, door.0),
+            "out by the door, then the run"
+        );
         u.tick(Tick::ZERO, &t, Some(&site));
         assert_eq!(u.x, door.0 + PANIC_SPEED as u16);
     }
@@ -2671,11 +3449,31 @@ mod tests {
     #[test]
     fn slower_uphill_faster_downhill() {
         assert_eq!(slope_speed(SHAMAN_SPEED, 0), SHAMAN_SPEED);
-        assert_eq!(slope_speed(SHAMAN_SPEED, 100), SHAMAN_SPEED / 4, "steep hill: quarter speed");
-        assert_eq!(slope_speed(SHAMAN_SPEED, 30), 41, "gentle ramp: ~22% slower");
-        assert_eq!(slope_speed(SHAMAN_SPEED, -100), SHAMAN_SPEED * 3 / 2, "steep descent: 1.5x");
-        assert!(slope_speed(SHAMAN_SPEED, 30) < SHAMAN_SPEED && slope_speed(SHAMAN_SPEED, -30) > SHAMAN_SPEED, "gentle ramp");
-        assert_eq!(slope_speed(SHAMAN_SPEED, 1000), SHAMAN_SPEED / 8, "cliffs: clamped, never stuck");
+        assert_eq!(
+            slope_speed(SHAMAN_SPEED, 100),
+            SHAMAN_SPEED / 4,
+            "steep hill: quarter speed"
+        );
+        assert_eq!(
+            slope_speed(SHAMAN_SPEED, 30),
+            41,
+            "gentle ramp: ~22% slower"
+        );
+        assert_eq!(
+            slope_speed(SHAMAN_SPEED, -100),
+            SHAMAN_SPEED * 3 / 2,
+            "steep descent: 1.5x"
+        );
+        assert!(
+            slope_speed(SHAMAN_SPEED, 30) < SHAMAN_SPEED
+                && slope_speed(SHAMAN_SPEED, -30) > SHAMAN_SPEED,
+            "gentle ramp"
+        );
+        assert_eq!(
+            slope_speed(SHAMAN_SPEED, 1000),
+            SHAMAN_SPEED / 8,
+            "cliffs: clamped, never stuck"
+        );
         assert_eq!(slope_speed(SHAMAN_SPEED, -1000), SHAMAN_SPEED * 3 / 2);
     }
 
@@ -2699,8 +3497,15 @@ mod tests {
                 u.action == Action::Idle
             })
         };
-        let (up, down, flat) = (ticks_to((10, 5), 20).unwrap(), ticks_to((20, 5), 10).unwrap(), ticks_to((40, 5), 50).unwrap());
-        assert!(down < flat && flat < up, "down {down} < flat {flat} < up {up}");
+        let (up, down, flat) = (
+            ticks_to((10, 5), 20).unwrap(),
+            ticks_to((20, 5), 10).unwrap(),
+            ticks_to((40, 5), 50).unwrap(),
+        );
+        assert!(
+            down < flat && flat < up,
+            "down {down} < flat {flat} < up {up}"
+        );
     }
 
     /// Makes the cell open sea: its corners and their neighbours at sea level (a sea point's 3 × 3 rule).
@@ -2713,7 +3518,13 @@ mod tests {
     }
 
     /// Ticks until idle at `to` (None if not within `max`), asserting she never stands in the sea.
-    fn walk(u: &mut Unit, t: &Heightmap, site: &ReincarnationSite, to: (u16, u16), max: usize) -> Option<usize> {
+    fn walk(
+        u: &mut Unit,
+        t: &Heightmap,
+        site: &ReincarnationSite,
+        to: (u16, u16),
+        max: usize,
+    ) -> Option<usize> {
         u.order(Order::MoveTo { x: to.0, z: to.1 });
         (1..=max).find(|_| {
             u.tick(Tick::ZERO, t, Some(site));
@@ -2733,7 +3544,11 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         let to = (20 * 512 + 256, u.z);
         let ticks = walk(&mut u, &t, &site, to, 300).expect("arrives");
-        assert!(arrived_near((u.x, u.z), to, u.kind), "arrived: {:?} for {to:?}", (u.x, u.z));
+        assert!(
+            arrived_near((u.x, u.z), to, u.kind),
+            "arrived: {:?} for {to:?}",
+            (u.x, u.z)
+        );
         assert!(ticks > 10 * 8, "longer than straight across: {ticks}");
     }
 
@@ -2748,12 +3563,20 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         let to = (20 * 512 + 256, u.z);
         assert!(walk(&mut u, &t, &site, to, 300).is_some());
-        assert!(arrived_near((u.x, u.z), to, u.kind), "arrived: {:?} for {to:?}", (u.x, u.z));
+        assert!(
+            arrived_near((u.x, u.z), to, u.kind),
+            "arrived: {:?} for {to:?}",
+            (u.x, u.z)
+        );
         let (mut u, site) = shaman_at((10, 10));
         let start = (u.x, u.z);
         let top = (15 * 512 + 256, start.1);
         walk(&mut u, &t, &site, top, 10);
-        assert_eq!((u.action, u.x, u.z), (Action::Stranded { to: top }, start.0, start.1), "top of the cliff: unreachable");
+        assert_eq!(
+            (u.action, u.x, u.z),
+            (Action::Stranded { to: top }, start.0, start.1),
+            "top of the cliff: unreachable"
+        );
     }
 
     #[test]
@@ -2767,7 +3590,11 @@ mod tests {
             sea_cell(&mut t, (22, z));
         }
         assert!(walk(&mut u, &t, &site, to, 600).is_some());
-        assert!(arrived_near((u.x, u.z), to, u.kind), "arrived: {:?} for {to:?}", (u.x, u.z));
+        assert!(
+            arrived_near((u.x, u.z), to, u.kind),
+            "arrived: {:?} for {to:?}",
+            (u.x, u.z)
+        );
     }
 
     #[test]
@@ -2788,7 +3615,11 @@ mod tests {
             }
         }
         run(&mut u, &t, &site, 1);
-        assert!(u.route == detour || u.route[..] == detour[..detour.len() - 1], "no new search for a shortcut: {:?}", u.route);
+        assert!(
+            u.route == detour || u.route[..] == detour[..detour.len() - 1],
+            "no new search for a shortcut: {:?}",
+            u.route
+        );
         assert!(walk(&mut u, &t, &site, to, 600).is_some());
     }
 
@@ -2800,18 +3631,28 @@ mod tests {
             sea_cell(&mut t, (5, z));
         }
         let (u, site) = shaman_at((10, 10));
-        let mut u = Unit { kind: UnitKind::Brave, ..u };
+        let mut u = Unit {
+            kind: UnitKind::Brave,
+            ..u
+        };
         let start = (u.x, u.z);
         let to = (20 * 512 + 256, u.z);
         u.order(Order::MoveTo { x: to.0, z: to.1 });
         run(&mut u, &t, &site, 3 * STRANDED_CHECK.period() as usize);
-        assert_eq!((u.action, u.x, u.z), (Action::Stranded { to }, start.0, start.1), "arms up, not moving");
+        assert_eq!(
+            (u.action, u.x, u.z),
+            (Action::Stranded { to }, start.0, start.1),
+            "arms up, not moving"
+        );
         for z in 0..128 {
             for x in 15..17 {
                 t.set(x, z, 100);
             }
         }
-        assert!(walk(&mut u, &t, &site, to, 200).is_some(), "bridge built: walks over");
+        assert!(
+            walk(&mut u, &t, &site, to, 200).is_some(),
+            "bridge built: walks over"
+        );
     }
 
     #[test]
@@ -2826,7 +3667,10 @@ mod tests {
             sea_cell(&mut t, (5, z));
         }
         let (u, site) = shaman_at((10, 10));
-        let mut u = Unit { kind: UnitKind::Brave, ..u };
+        let mut u = Unit {
+            kind: UnitKind::Brave,
+            ..u
+        };
         let start = (u.x, u.z);
         let to = (20 * 512 + 256, u.z);
         u.attack(Target::Unit(Id::from_raw(2)), to);
@@ -2836,22 +3680,47 @@ mod tests {
         for k in 1..STUCK_WINDOW.get() {
             u.tick(Tick::from_wire(k), &t, Some(&site));
         }
-        assert_eq!((u.action, u.x, u.z), (Action::Attacking { target: Target::Unit(Id::from_raw(2)), to }, start.0, start.1), "not yet: still within the window");
+        assert_eq!(
+            (u.action, u.x, u.z),
+            (
+                Action::Attacking {
+                    target: Target::Unit(Id::from_raw(2)),
+                    to
+                },
+                start.0,
+                start.1
+            ),
+            "not yet: still within the window"
+        );
         u.tick(Tick::from_wire(STUCK_WINDOW.get()), &t, Some(&site));
         u.tick(Tick::from_wire(STUCK_WINDOW.get() + 1), &t, Some(&site));
-        assert_eq!((u.action, u.x, u.z), (Action::Stranded { to }, start.0, start.1), "stuck the whole window: arms up instead of frozen forever");
+        assert_eq!(
+            (u.action, u.x, u.z),
+            (Action::Stranded { to }, start.0, start.1),
+            "stuck the whole window: arms up instead of frozen forever"
+        );
     }
 
     #[test]
     fn a_genuinely_moving_attacker_is_never_mistaken_for_stuck() {
         let t = land();
         let (u, site) = shaman_at((10, 10));
-        let mut u = Unit { kind: UnitKind::Brave, ..u };
+        let mut u = Unit {
+            kind: UnitKind::Brave,
+            ..u
+        };
         let to = (40 * 512 + 256, u.z);
         u.attack(Target::Unit(Id::from_raw(2)), to);
         run(&mut u, &t, &site, STUCK_WINDOW.get() as usize * 3);
-        assert!(matches!(u.action, Action::Attacking { .. }), "clear open ground the whole way: never flagged stuck");
-        assert_ne!((u.x, u.z), (10 * 512 + 256, u.z), "and it actually did walk");
+        assert!(
+            matches!(u.action, Action::Attacking { .. }),
+            "clear open ground the whole way: never flagged stuck"
+        );
+        assert_ne!(
+            (u.x, u.z),
+            (10 * 512 + 256, u.z),
+            "and it actually did walk"
+        );
     }
 
     #[test]
@@ -2859,21 +3728,51 @@ mod tests {
         let mut t = land();
         sea_cell(&mut t, (20, 10));
         let (u, site) = shaman_at((10, 10));
-        let mut u = Unit { kind: UnitKind::Brave, health: Health::full(1000), ..u };
-        u.order(Order::MoveTo { x: 20 * 512 + 256, z: u.z });
+        let mut u = Unit {
+            kind: UnitKind::Brave,
+            health: Health::full(1000),
+            ..u
+        };
+        u.order(Order::MoveTo {
+            x: 20 * 512 + 256,
+            z: u.z,
+        });
         run(&mut u, &t, &site, 1);
-        let checks_free = (1..).find(|_| u.stranded_check(STRANDED_GRACE_HUMAN) || u.health.current() < 1000).unwrap();
-        assert_eq!(checks_free, 52, "51 checks of grace (408 turns), the 52nd hurts");
+        let checks_free = (1..)
+            .find(|_| u.stranded_check(STRANDED_GRACE_HUMAN) || u.health.current() < 1000)
+            .unwrap();
+        assert_eq!(
+            checks_free, 52,
+            "51 checks of grace (408 turns), the 52nd hurts"
+        );
         assert_eq!(u.health.current(), 1000 - STRANDED_DAMAGE);
         u.order(Order::Stop);
         run(&mut u, &t, &site, 1);
         assert_eq!(u.stranded_for, 0, "leaving restarts the grace");
-        u.order(Order::MoveTo { x: 20 * 512 + 256, z: u.z });
+        u.order(Order::MoveTo {
+            x: 20 * 512 + 256,
+            z: u.z,
+        });
         run(&mut u, &t, &site, 1);
-        assert!((0..51).all(|_| !u.stranded_check(STRANDED_GRACE_HUMAN)) && u.health.current() == 1000 - STRANDED_DAMAGE);
-        let kills = (0..20).position(|_| u.stranded_check(STRANDED_GRACE_HUMAN)).unwrap();
-        assert_eq!((kills, u.is_alive()), (16, false), "17 more hits: 1000 = 18 × 56 - 8");
-        assert_eq!((stranded_grace(Owner::Wild, false), stranded_grace(Owner::Tribe(TribeId::Red), true)), (STRANDED_GRACE_WILD, STRANDED_GRACE_COMPUTER));
+        assert!(
+            (0..51).all(|_| !u.stranded_check(STRANDED_GRACE_HUMAN))
+                && u.health.current() == 1000 - STRANDED_DAMAGE
+        );
+        let kills = (0..20)
+            .position(|_| u.stranded_check(STRANDED_GRACE_HUMAN))
+            .unwrap();
+        assert_eq!(
+            (kills, u.is_alive()),
+            (16, false),
+            "17 more hits: 1000 = 18 × 56 - 8"
+        );
+        assert_eq!(
+            (
+                stranded_grace(Owner::Wild, false),
+                stranded_grace(Owner::Tribe(TribeId::Red), true)
+            ),
+            (STRANDED_GRACE_WILD, STRANDED_GRACE_COMPUTER)
+        );
     }
 
     #[test]
@@ -2885,7 +3784,10 @@ mod tests {
         let to = (20 * 512 + 256, u.z);
         u.order(Order::MoveTo { x: to.0, z: to.1 });
         run(&mut u, &t, &site, 10);
-        assert_eq!((u.action, u.x, u.z), (Action::Stranded { to }, start.0, start.1));
+        assert_eq!(
+            (u.action, u.x, u.z),
+            (Action::Stranded { to }, start.0, start.1)
+        );
     }
 
     #[test]
@@ -2906,8 +3808,14 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         let spell = Spell::Blast { at: (100, 100) };
         assert!(u.cast_spell(spell));
-        let events: Vec<_> = (1..=CAST_TICKS.get()).map(|n| (n, u.tick(Tick::ZERO, &t, Some(&site)))).filter(|e| e.1.is_some()).collect();
-        assert_eq!(events, [(CAST_RELEASE.get(), Some(UnitEvent::Released { spell }))]);
+        let events: Vec<_> = (1..=CAST_TICKS.get())
+            .map(|n| (n, u.tick(Tick::ZERO, &t, Some(&site))))
+            .filter(|e| e.1.is_some())
+            .collect();
+        assert_eq!(
+            events,
+            [(CAST_RELEASE.get(), Some(UnitEvent::Released { spell }))]
+        );
         assert!(u.cast_spell(spell));
         u.order(Order::Stop);
         run(&mut u, &t, &site, CAST_TICKS.get() as usize);
@@ -2918,7 +3826,11 @@ mod tests {
     fn pulled_into_a_fight_she_drops_the_spell_she_held() {
         let (mut u, _) = shaman_at((10, 10));
         assert!(u.cast_spell(Spell::Blast { at: (100, 100) }));
-        u.join(Action::Melee { melee: crate::id::Id::from_raw(1), place: (u.x, u.z), stance: crate::melee::Stance::ToPlace });
+        u.join(Action::Melee {
+            melee: crate::id::Id::from_raw(1),
+            place: (u.x, u.z),
+            stance: crate::melee::Stance::ToPlace,
+        });
         assert_eq!(u.walking_to_cast(), None, "not cast again once out of it");
     }
 
@@ -2932,13 +3844,25 @@ mod tests {
         assert_eq!((u.x, u.z), start, "still jumping where she was");
         assert!(matches!(u.action, Action::Casting { left } if left.left() == Ticks::new(1)));
         run(&mut u, &t, &site, 1);
-        assert_eq!((u.x, u.z, u.action), (to.0, to.1, Action::Landing), "at the target, up in the air");
+        assert_eq!(
+            (u.x, u.z, u.action),
+            (to.0, to.1, Action::Landing),
+            "at the target, up in the air"
+        );
         assert_eq!(u.motion, Motion::flying(Velocity::ZERO, 100 + LANDING_DROP));
         u.order(Order::Stop);
         run(&mut u, &t, &site, 4);
-        assert_eq!((u.action, u.motion.height), (Action::Landing, Some(100 + LANDING_DROP - 192)), "falling, no orders");
+        assert_eq!(
+            (u.action, u.motion.height),
+            (Action::Landing, Some(100 + LANDING_DROP - 192)),
+            "falling, no orders"
+        );
         run(&mut u, &t, &site, 1);
-        assert_eq!((u.action, u.motion), (Action::Idle, Motion::STILL), "landed");
+        assert_eq!(
+            (u.action, u.motion),
+            (Action::Idle, Motion::STILL),
+            "landed"
+        );
         sea_cell(&mut t, (5, 5));
         u.cast_teleport((5 * 512, 5 * 512));
         run(&mut u, &t, &site, CAST_TICKS.get() as usize);
@@ -2957,32 +3881,68 @@ mod tests {
         u.x += 20 * 512;
         sea_cell(&mut t, u.cell());
         u.tick(Tick::ZERO, &t, Some(&site));
-        assert_eq!((u.action, u.health.current()), (Action::Drowning { sunk: DROWN_SINK }, SHAMAN_MAX_HEALTH), "sinking, its health untouched");
+        assert_eq!(
+            (u.action, u.health.current()),
+            (Action::Drowning { sunk: DROWN_SINK }, SHAMAN_MAX_HEALTH),
+            "sinking, its health untouched"
+        );
         u.order(Order::MoveTo { x: 0, z: 0 });
-        assert!(matches!(u.action, Action::Drowning { .. }), "no orders while drowning");
+        assert!(
+            matches!(u.action, Action::Drowning { .. }),
+            "no orders while drowning"
+        );
         let events = run(&mut u, &t, &site, (DROWN_DEPTH / DROWN_SINK - 2) as usize);
-        assert_eq!((events, u.action), (vec![], Action::Drowning { sunk: DROWN_DEPTH - DROWN_SINK }), "full health or not");
+        assert_eq!(
+            (events, u.action),
+            (
+                vec![],
+                Action::Drowning {
+                    sunk: DROWN_DEPTH - DROWN_SINK
+                }
+            ),
+            "full health or not"
+        );
         let events = run(&mut u, &t, &site, 1);
-        assert_eq!((events, u.health.current(), u.is_alive()), (vec![UnitEvent::Died], 0, false));
+        assert_eq!(
+            (events, u.health.current(), u.is_alive()),
+            (vec![UnitEvent::Died], 0, false)
+        );
         let events = run(&mut u, &t, &site, REINCARNATION_DROWNED.get() as usize - 1);
         assert_eq!(events, vec![], "not before 332 turns from a drowning spot");
         let events = run(&mut u, &t, &site, 1);
         assert_eq!(events, vec![UnitEvent::Reincarnated]);
-        assert_eq!((u.x, u.z, u.health.current(), u.action), (site.x, site.z, SHAMAN_MAX_HEALTH, Action::Idle));
+        assert_eq!(
+            (u.x, u.z, u.health.current(), u.action),
+            (site.x, site.z, SHAMAN_MAX_HEALTH, Action::Idle)
+        );
     }
 
     #[test]
     fn only_the_shaman_reincarnates() {
         let mut t = land();
         let (shaman, site) = shaman_at((10, 10));
-        let mut brave = Unit::new(Id::from_raw(7), TribeId::Blue, UnitKind::Brave, (shaman.x + 20 * 512, shaman.z));
+        let mut brave = Unit::new(
+            Id::from_raw(7),
+            TribeId::Blue,
+            UnitKind::Brave,
+            (shaman.x + 20 * 512, shaman.z),
+        );
         assert_eq!(brave.health, Health::full(UnitKind::Brave.max_health()));
         sea_cell(&mut t, brave.cell());
         let ticks = run_until(&mut brave, &t, &site, |u| !u.is_alive());
-        assert!(matches!(brave.action, Action::Dying { fell: false, .. }), "drowned standing: falls down as usual");
+        assert!(
+            matches!(brave.action, Action::Dying { fell: false, .. }),
+            "drowned standing: falls down as usual"
+        );
         run(&mut brave, &t, &site, DYING_TICKS.get() as usize);
-        assert!(matches!(brave.action, Action::Spirit { climbing: true, .. }), "its spirit rises (climbing: died on a sea cell), no reincarnation");
-        assert_eq!(run(&mut brave, &t, &site, SPIRIT_CLIMB_TICKS.get() as usize), [UnitEvent::Gone]);
+        assert!(
+            matches!(brave.action, Action::Spirit { climbing: true, .. }),
+            "its spirit rises (climbing: died on a sea cell), no reincarnation"
+        );
+        assert_eq!(
+            run(&mut brave, &t, &site, SPIRIT_CLIMB_TICKS.get() as usize),
+            [UnitEvent::Gone]
+        );
         assert!(ticks > 1 && brave.kind == UnitKind::Brave);
     }
 
@@ -2991,10 +3951,24 @@ mod tests {
         // `DO SET_REINCARNATION OFF` (ai-scripts.md) reaches exactly this: no site for this owner.
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
-        u.action = Action::Dead { left: Countdown::new(Ticks::new(1)) };
+        u.action = Action::Dead {
+            left: Countdown::new(Ticks::new(1)),
+        };
         assert_eq!(u.tick(Tick::ZERO, &t, None), None);
-        assert!(matches!(u.action, Action::Spirit { climbing: false, .. }), "falls through to Spirit (calm: on dry land), not stuck in Dead");
-        assert_eq!(run(&mut u, &t, &site, SPIRIT_CALM_TICKS.get() as usize), [UnitEvent::Gone]);
+        assert!(
+            matches!(
+                u.action,
+                Action::Spirit {
+                    climbing: false,
+                    ..
+                }
+            ),
+            "falls through to Spirit (calm: on dry land), not stuck in Dead"
+        );
+        assert_eq!(
+            run(&mut u, &t, &site, SPIRIT_CALM_TICKS.get() as usize),
+            [UnitEvent::Gone]
+        );
     }
 
     #[test]
@@ -3004,7 +3978,10 @@ mod tests {
         u.kind = UnitKind::Wildman;
         u.die(false);
         run(&mut u, &t, &site, DYING_TICKS.get() as usize);
-        assert!(matches!(u.action, Action::Spirit { climbing: true, .. }), "a wildman always climbs, whatever killed it or where");
+        assert!(
+            matches!(u.action, Action::Spirit { climbing: true, .. }),
+            "a wildman always climbs, whatever killed it or where"
+        );
     }
 
     #[test]
@@ -3014,7 +3991,13 @@ mod tests {
         u.kind = UnitKind::Brave;
         u.die(false);
         run(&mut u, &t, &site, DYING_TICKS.get() as usize);
-        assert!(matches!(u.action, Action::Spirit { climbing: false, .. }));
+        assert!(matches!(
+            u.action,
+            Action::Spirit {
+                climbing: false,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -3024,14 +4007,24 @@ mod tests {
         u.kind = UnitKind::Wildman;
         u.die(false);
         run(&mut u, &t, &site, DYING_TICKS.get() as usize);
-        let ground = u.motion.height.expect("already rising, set at its own ground height");
+        let ground = u
+            .motion
+            .height
+            .expect("already rising, set at its own ground height");
         run(&mut u, &t, &site, 5);
-        assert_eq!(u.motion.height, Some(ground + 5 * SPIRIT_CLIMB_RATE), "steady rate, no gravity to slow it");
+        assert_eq!(
+            u.motion.height,
+            Some(ground + 5 * SPIRIT_CLIMB_RATE),
+            "steady rate, no gravity to slow it"
+        );
 
         u.kind = UnitKind::Brave;
         u.die(false);
         run(&mut u, &t, &site, DYING_TICKS.get() as usize + 3);
-        assert_eq!(u.motion.height, None, "the calm variant never leaves the ground");
+        assert_eq!(
+            u.motion.height, None,
+            "the calm variant never leaves the ground"
+        );
     }
 
     #[test]
@@ -3042,7 +4035,10 @@ mod tests {
             let mut u = Unit::new(Id::from_raw(2), TribeId::Blue, kind, (s.x, s.z));
             walk(&mut u, &t, &site, (s.x + 10 * 512, s.z), 500).unwrap()
         };
-        assert!(ticks(UnitKind::Spy) < ticks(UnitKind::Brave) && ticks(UnitKind::Brave) < ticks(UnitKind::Warrior));
+        assert!(
+            ticks(UnitKind::Spy) < ticks(UnitKind::Brave)
+                && ticks(UnitKind::Brave) < ticks(UnitKind::Warrior)
+        );
     }
 
     #[test]
@@ -3054,17 +4050,42 @@ mod tests {
         u.motion = Motion::flying(Velocity::new(10, 40, 0), 100);
         u.order(Order::MoveTo { x: 0, z: 0 });
         run(&mut u, &t, &site, 2);
-        assert_eq!((u.action, u.motion.height, u.x), (Action::Tumbling, Some(148), x + 14), "no orders, flying, air drag slowing the horizontal speed each tick");
+        assert_eq!(
+            (u.action, u.motion.height, u.x),
+            (Action::Tumbling, Some(148), x + 14),
+            "no orders, flying, air drag slowing the horizontal speed each tick"
+        );
         run(&mut u, &t, &site, 3);
-        assert_eq!((u.motion, (u.x, u.z)), (Motion::STILL, (x + 20, z)), "landed, no longer moving");
-        let Action::Settling { left } = u.action else { panic!("settling, not idle at once: {:?}", u.action) };
-        assert!(u.locked() && u.pickable().is_some(), "locked (no orders) but still an ordinary, hoverable person");
+        assert_eq!(
+            (u.motion, (u.x, u.z)),
+            (Motion::STILL, (x + 20, z)),
+            "landed, no longer moving"
+        );
+        let Action::Settling { left } = u.action else {
+            panic!("settling, not idle at once: {:?}", u.action)
+        };
+        assert!(
+            u.locked() && u.pickable().is_some(),
+            "locked (no orders) but still an ordinary, hoverable person"
+        );
         run(&mut u, &t, &site, left.left().get() as usize);
-        assert_eq!((u.action, u.x), (Action::Idle, x + 20), "settled: responsive again");
+        assert_eq!(
+            (u.action, u.x),
+            (Action::Idle, x + 20),
+            "settled: responsive again"
+        );
         (u.action, u.motion.velocity) = (Action::Tumbling, Velocity::new(5, 0, 0));
         run(&mut u, &t, &site, 1);
-        assert_eq!(u.x, x + 20, "rolling on the ground: friction stops it at once");
-        assert!(matches!(u.action, Action::Settling { .. }), "then it settles: {:?}", u.action);
+        assert_eq!(
+            u.x,
+            x + 20,
+            "rolling on the ground: friction stops it at once"
+        );
+        assert!(
+            matches!(u.action, Action::Settling { .. }),
+            "then it settles: {:?}",
+            u.action
+        );
     }
 
     #[test]
@@ -3074,30 +4095,63 @@ mod tests {
         u.motion.height = Some(1000);
         assert!(u.locked() && u.pickable().is_none(), "lifted");
         (u.motion.height, u.action) = (None, Action::Tumbling);
-        assert!(u.locked() && u.pickable().is_none(), "rolling on the ground");
+        assert!(
+            u.locked() && u.pickable().is_none(),
+            "rolling on the ground"
+        );
     }
 
     #[test]
     fn flung_it_forgets_its_plans_and_flies() {
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
-        u.order(Order::MoveTo { x: u.x + 5 * 512, z: u.z });
+        u.order(Order::MoveTo {
+            x: u.x + 5 * 512,
+            z: u.z,
+        });
         u.fling(Velocity::new(70, 49, 0), 100);
-        assert_eq!((u.action, u.motion), (Action::Tumbling, Motion::flying(Velocity::new(70, 49, 0), 100)));
+        assert_eq!(
+            (u.action, u.motion),
+            (
+                Action::Tumbling,
+                Motion::flying(Velocity::new(70, 49, 0), 100)
+            )
+        );
         u.fling(Velocity::new(10, 10, 0), 0);
-        assert_eq!(u.motion, Motion::flying(Velocity::new(80, 59, 0), 100), "pushes add up, the height is kept");
+        assert_eq!(
+            u.motion,
+            Motion::flying(Velocity::new(80, 59, 0), 100),
+            "pushes add up, the height is kept"
+        );
         let x = u.x;
         let ticks = run_until(&mut u, &t, &site, |u| !u.motion.airborne());
-        assert_eq!((ticks, u.x), (5, x + 370), "flew, landed, then settles there: the walk is forgotten (370, not 5 * 80: air drag)");
+        assert_eq!(
+            (ticks, u.x),
+            (5, x + 370),
+            "flew, landed, then settles there: the walk is forgotten (370, not 5 * 80: air drag)"
+        );
         assert_eq!(u.motion.velocity.x, 70, "landed sliding at its speed then");
         run_until(&mut u, &t, &site, |u| !u.sliding());
-        assert_eq!(u.x, x + 370 + 42, "slid on: 70 - 28 = 42, then 14 is slow enough");
-        assert!(matches!(u.action, Action::Settling { .. }), "settling rather than idle at once: {:?}", u.action);
+        assert_eq!(
+            u.x,
+            x + 370 + 42,
+            "slid on: 70 - 28 = 42, then 14 is slow enough"
+        );
+        assert!(
+            matches!(u.action, Action::Settling { .. }),
+            "settling rather than idle at once: {:?}",
+            u.action
+        );
         run_until(&mut u, &t, &site, |u| u.action == Action::Idle);
         assert_eq!(u.x, x + 370 + 42, "still stays, once settled");
         run(&mut u, &t, &site, 20);
         assert_eq!(u.x, x + 370 + 42);
-        let mut dead = Unit { action: Action::Dead { left: Countdown::new(REINCARNATION) }, ..u.clone() };
+        let mut dead = Unit {
+            action: Action::Dead {
+                left: Countdown::new(REINCARNATION),
+            },
+            ..u.clone()
+        };
         dead.fling(Velocity::new(10, 10, 0), 100);
         assert!(matches!(dead.action, Action::Dead { .. }) && dead.motion == Motion::STILL);
     }
@@ -3114,19 +4168,40 @@ mod tests {
         u.fling(Velocity::new(120, 60, 0), 100);
         let mut events = Vec::new();
         while !matches!(u.action, Action::Drowning { .. }) {
-            assert!(u.motion.airborne() || u.sliding() || matches!(u.action, Action::Settling { .. }), "flies, slides on the sea, settles: {:?}", u.action);
+            assert!(
+                u.motion.airborne() || u.sliding() || matches!(u.action, Action::Settling { .. }),
+                "flies, slides on the sea, settles: {:?}",
+                u.action
+            );
             events.extend(u.tick(Tick::ZERO, &t, Some(&site)));
         }
-        assert_eq!((is_sea(&t, u.cell()), events, u.action), (true, vec![UnitEvent::Splashed], Action::Drowning { sunk: DROWN_SINK }), "then the same drowning as walking in, with its splash");
+        assert_eq!(
+            (is_sea(&t, u.cell()), events, u.action),
+            (
+                true,
+                vec![UnitEvent::Splashed],
+                Action::Drowning { sunk: DROWN_SINK }
+            ),
+            "then the same drowning as walking in, with its splash"
+        );
         let events = run(&mut u, &t, &site, (DROWN_DEPTH / DROWN_SINK - 1) as usize);
-        assert_eq!(events, vec![UnitEvent::Died], "16 turns later, whatever its health");
+        assert_eq!(
+            events,
+            vec![UnitEvent::Died],
+            "16 turns later, whatever its health"
+        );
     }
 
     #[test]
     fn landing_dead_in_the_sea_splashes_on_landing_not_when_its_spirit_rises() {
         let mut t = land();
         let (_, site) = shaman_at((10, 10));
-        let mut u = Unit::new(Id::from_raw(7), TribeId::Blue, UnitKind::Brave, (10 * 512 + 256, 10 * 512 + 256));
+        let mut u = Unit::new(
+            Id::from_raw(7),
+            TribeId::Blue,
+            UnitKind::Brave,
+            (10 * 512 + 256, 10 * 512 + 256),
+        );
         sea_cell(&mut t, u.cell());
         u.health = Health::new(0, u.health.max());
         u.fling(Velocity::new(0, 40, 0), 100);
@@ -3134,9 +4209,16 @@ mod tests {
         while u.motion.airborne() || u.sliding() {
             events.extend(u.tick(Tick::ZERO, &t, Some(&site)));
         }
-        assert_eq!((events, matches!(u.action, Action::Dying { fell: true, .. })), (vec![UnitEvent::Splashed], true), "its splash the turn it settles");
+        assert_eq!(
+            (events, matches!(u.action, Action::Dying { fell: true, .. })),
+            (vec![UnitEvent::Splashed], true),
+            "its splash the turn it settles"
+        );
         let events = run(&mut u, &t, &site, DYING_TICKS.get() as usize);
-        assert!(matches!(u.action, Action::Spirit { climbing: true, .. }) && events.is_empty(), "no second splash as its spirit rises: {events:?}");
+        assert!(
+            matches!(u.action, Action::Spirit { climbing: true, .. }) && events.is_empty(),
+            "no second splash as its spirit rises: {events:?}"
+        );
     }
 
     #[test]
@@ -3145,26 +4227,45 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         u.fling(Velocity::new(0, 40, 0), 100);
         assert_eq!(run_until(&mut u, &t, &site, |u| !u.motion.airborne()), 4);
-        assert!(u.sliding(), "landed, still blown for its turn on the ground");
+        assert!(
+            u.sliding(),
+            "landed, still blown for its turn on the ground"
+        );
         run(&mut u, &t, &site, 1);
-        assert!(matches!(u.action, Action::Settling { .. }), "then stands up, settling rather than idle at once");
+        assert!(
+            matches!(u.action, Action::Settling { .. }),
+            "then stands up, settling rather than idle at once"
+        );
         u.health = Health::new(0, SHAMAN_MAX_HEALTH);
         u.fling(Velocity::new(0, 40, 0), 100);
         assert_eq!(run(&mut u, &t, &site, 5), [UnitEvent::Died]);
-        assert!(matches!(u.action, Action::Dying { fell: true, .. }), "already down: lies there rather than falls");
+        assert!(
+            matches!(u.action, Action::Dying { fell: true, .. }),
+            "already down: lies there rather than falls"
+        );
         let (mut u, _) = shaman_at((20, 20));
         t.set(u.cell().0 + 1, u.cell().1, 1000);
         u.fling(Velocity::new(0, 40, 0), 100);
         run_until(&mut u, &t, &site, |u| !u.sliding() && !u.motion.airborne());
-        assert!(matches!(u.action, Action::Settling { .. }), "on a cliff: slides off it, then stands up");
+        assert!(
+            matches!(u.action, Action::Settling { .. }),
+            "on a cliff: slides off it, then stands up"
+        );
         assert!(physics::walkable(&t, (u.x, u.z)));
     }
 
     #[test]
     fn a_unit_whose_death_is_held_off_on_landing_does_not_heal_back_to_life() {
-        let mut u = Unit { motion: Motion::STILL, action: Action::Tumbling, ..shaman_at((10, 10)).0 };
+        let mut u = Unit {
+            motion: Motion::STILL,
+            action: Action::Tumbling,
+            ..shaman_at((10, 10)).0
+        };
         u.health = Health::new(0, SHAMAN_MAX_HEALTH);
-        assert!(!u.heals(), "no life left: dies at its next turn, whatever the heal turn");
+        assert!(
+            !u.heals(),
+            "no life left: dies at its next turn, whatever the heal turn"
+        );
         u.health = Health::new(10, SHAMAN_MAX_HEALTH);
         assert!(!u.heals(), "still tumbling");
     }
@@ -3173,7 +4274,10 @@ mod tests {
     fn out_of_a_whirlwind_the_fall_hurts_by_its_speed_killing_a_brave_from_the_top() {
         assert_eq!(fall_damage(-376, false), FALL_DAMAGE);
         assert_eq!(fall_damage(-200, true), FALL_DAMAGE);
-        assert!(fall_damage(-376, true) >= 1000 && fall_damage(-376, true) < 1800, "a brave dies, a warrior lives");
+        assert!(
+            fall_damage(-376, true) >= 1000 && fall_damage(-376, true) < 1800,
+            "a brave dies, a warrior lives"
+        );
     }
 
     #[test]
@@ -3182,15 +4286,31 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         u.fling(Velocity::new(0, 230, 0), 100);
         let events = run(&mut u, &t, &site, 20);
-        assert!(matches!(events[..], [UnitEvent::HardLanding { damage: FALL_DAMAGE }]), "thrown up 230: lands at about -230, flat");
-        assert!(matches!(u.action, Action::Settling { .. }), "then settles as usual");
+        assert!(
+            matches!(
+                events[..],
+                [UnitEvent::HardLanding {
+                    damage: FALL_DAMAGE
+                }]
+            ),
+            "thrown up 230: lands at about -230, flat"
+        );
+        assert!(
+            matches!(u.action, Action::Settling { .. }),
+            "then settles as usual"
+        );
         let (mut u, _) = shaman_at((10, 10));
         u.fling(Velocity::new(0, 120, 0), 100);
         assert!(run(&mut u, &t, &site, 20).is_empty(), "too slow to hurt");
         let (mut u, _) = shaman_at((30, 30));
         sea_cell(&mut t, u.cell());
         u.fling(Velocity::new(0, 230, 0), 100);
-        assert!(!run(&mut u, &t, &site, 20).iter().any(|e| matches!(e, UnitEvent::HardLanding { .. })), "never on the sea");
+        assert!(
+            !run(&mut u, &t, &site, 20)
+                .iter()
+                .any(|e| matches!(e, UnitEvent::HardLanding { .. })),
+            "never on the sea"
+        );
     }
 
     #[test]
@@ -3204,7 +4324,10 @@ mod tests {
         u.health = Health::new(0, SHAMAN_MAX_HEALTH);
         u.fling(Velocity::new(0, 40, 0), 100);
         run_until(&mut u, &t, &site, |u| !u.sliding() && !u.motion.airborne());
-        assert!(matches!(u.action, Action::Dying { fell: true, .. }), "slides off the cliff, then dies where it settles");
+        assert!(
+            matches!(u.action, Action::Dying { fell: true, .. }),
+            "slides off the cliff, then dies where it settles"
+        );
     }
 
     #[test]
@@ -3217,7 +4340,10 @@ mod tests {
         assert_eq!((u.action, u.health.is_full()), (Action::Tumbling, true));
         u.motion = Motion::STILL;
         run(&mut u, &t, &site, 1);
-        assert!(matches!(u.action, Action::Settling { .. }), "settles first (\"Knockback and landing\")");
+        assert!(
+            matches!(u.action, Action::Settling { .. }),
+            "settles first (\"Knockback and landing\")"
+        );
         run(&mut u, &t, &site, 1);
         assert!(matches!(u.action, Action::Drowning { .. }));
     }
@@ -3226,7 +4352,11 @@ mod tests {
     fn each_kind_heals_its_own_amount() {
         let (s, _) = shaman_at((10, 10));
         let healed = |kind: UnitKind| {
-            let mut u = Unit { kind, health: Health::new(10, kind.max_health()), ..s.clone() };
+            let mut u = Unit {
+                kind,
+                health: Health::new(10, kind.max_health()),
+                ..s.clone()
+            };
             u.heal();
             u.health.current() - 10
         };
@@ -3239,22 +4369,43 @@ mod tests {
     #[test]
     fn healing_can_overshoot_full_by_one_heal() {
         let (s, _) = shaman_at((10, 10));
-        let mut u = Unit { health: Health::new(SHAMAN_MAX_HEALTH - 1, SHAMAN_MAX_HEALTH), ..s };
+        let mut u = Unit {
+            health: Health::new(SHAMAN_MAX_HEALTH - 1, SHAMAN_MAX_HEALTH),
+            ..s
+        };
         u.heal();
-        assert_eq!(u.health.current(), SHAMAN_MAX_HEALTH + 31, "one heal's worth over max, like the original");
+        assert_eq!(
+            u.health.current(),
+            SHAMAN_MAX_HEALTH + 31,
+            "one heal's worth over max, like the original"
+        );
         u.heal();
-        assert_eq!(u.health.current(), SHAMAN_MAX_HEALTH + 31, "already full-and-over: heals no further");
+        assert_eq!(
+            u.health.current(),
+            SHAMAN_MAX_HEALTH + 31,
+            "already full-and-over: heals no further"
+        );
     }
 
     #[test]
     fn surviving_a_lightning_hit_blocks_healing_for_a_while() {
         let (s, _) = shaman_at((10, 10));
-        let mut u = Unit { health: Health::new(SHAMAN_MAX_HEALTH - 100, SHAMAN_MAX_HEALTH), ..s };
+        let mut u = Unit {
+            health: Health::new(SHAMAN_MAX_HEALTH - 100, SHAMAN_MAX_HEALTH),
+            ..s
+        };
         assert!(u.heals());
-        assert!(!u.take_hit(10, DamageKind::Lightning, Some(Owner::Tribe(TribeId::Red))), "hurt, not killed");
+        assert!(
+            !u.take_hit(10, DamageKind::Lightning, Some(Owner::Tribe(TribeId::Red))),
+            "hurt, not killed"
+        );
         assert!(!u.heals(), "struck: no healing for a while");
         u.heal();
-        assert_eq!(u.health.current(), SHAMAN_MAX_HEALTH - 110, "the hit's own damage, no heal added");
+        assert_eq!(
+            u.health.current(),
+            SHAMAN_MAX_HEALTH - 110,
+            "the hit's own damage, no heal added"
+        );
         let last = 8 * u32::from(crate::status::LIGHTNING_STRUCK_STEPS);
         (0..last).for_each(|n| u.statuses.tick(crate::time::Tick::from_wire(n), 0));
         assert!(u.heals(), "worn off");
@@ -3276,26 +4427,65 @@ mod tests {
     #[test]
     fn healing_back_to_full_forgets_the_last_attacker() {
         let (s, _) = shaman_at((10, 10));
-        let mut u = Unit { health: Health::new(SHAMAN_MAX_HEALTH - 1, SHAMAN_MAX_HEALTH), ..s };
+        let mut u = Unit {
+            health: Health::new(SHAMAN_MAX_HEALTH - 1, SHAMAN_MAX_HEALTH),
+            ..s
+        };
         u.take_hit(0, DamageKind::Melee, Some(Owner::Tribe(TribeId::Red)));
         assert_eq!(u.last_attacker(), Some(Owner::Tribe(TribeId::Red)));
         u.heal();
         assert!(u.health.is_full(), "one heal step was enough to top it up");
-        assert_eq!(u.last_attacker(), Some(Owner::Tribe(TribeId::Red)), "still remembered: it only just became full");
+        assert_eq!(
+            u.last_attacker(),
+            Some(Owner::Tribe(TribeId::Red)),
+            "still remembered: it only just became full"
+        );
         u.heal();
-        assert_eq!(u.last_attacker(), None, "already full: the next heal step forgets the attacker");
+        assert_eq!(
+            u.last_attacker(),
+            None,
+            "already full: the next heal step forgets the attacker"
+        );
     }
 
     #[test]
     fn no_healing_in_the_air_drowning_or_dead_but_stranded_yes() {
         let (s, _) = shaman_at((10, 10));
-        let hurt = Unit { health: Health::new(100, SHAMAN_MAX_HEALTH), ..s };
-        let flung = Unit { motion: Motion::flying(Velocity::ZERO, 50), action: Action::Tumbling, ..hurt.clone() };
-        let drowning = Unit { action: Action::Drowning { sunk: 0 }, ..hurt.clone() };
-        let stranded = Unit { action: Action::Stranded { to: (0, 0) }, ..hurt.clone() };
-        let dying = Unit { action: Action::Dying { left: Countdown::new(DYING_TICKS), fell: false }, ..hurt.clone() };
-        let burning = Unit { action: Action::OnFire { away: (0, 0), left: Countdown::new(BURN_TICKS) }, ..hurt.clone() };
-        assert!(hurt.heals() && stranded.heals(), "the life step runs while stranded [exe]");
+        let hurt = Unit {
+            health: Health::new(100, SHAMAN_MAX_HEALTH),
+            ..s
+        };
+        let flung = Unit {
+            motion: Motion::flying(Velocity::ZERO, 50),
+            action: Action::Tumbling,
+            ..hurt.clone()
+        };
+        let drowning = Unit {
+            action: Action::Drowning { sunk: 0 },
+            ..hurt.clone()
+        };
+        let stranded = Unit {
+            action: Action::Stranded { to: (0, 0) },
+            ..hurt.clone()
+        };
+        let dying = Unit {
+            action: Action::Dying {
+                left: Countdown::new(DYING_TICKS),
+                fell: false,
+            },
+            ..hurt.clone()
+        };
+        let burning = Unit {
+            action: Action::OnFire {
+                away: (0, 0),
+                left: Countdown::new(BURN_TICKS),
+            },
+            ..hurt.clone()
+        };
+        assert!(
+            hurt.heals() && stranded.heals(),
+            "the life step runs while stranded [exe]"
+        );
         assert!([flung, drowning, dying, burning].iter().all(|u| !u.heals()));
     }
 
@@ -3304,12 +4494,26 @@ mod tests {
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
         u.catch_fire((PANIC_REACH as i16, 0));
-        assert_eq!(u.action, Action::OnFire { away: (PANIC_REACH as i16, 0), left: Countdown::new(BURN_TICKS) });
+        assert_eq!(
+            u.action,
+            Action::OnFire {
+                away: (PANIC_REACH as i16, 0),
+                left: Countdown::new(BURN_TICKS)
+            }
+        );
         u.order(Order::MoveTo { x: 0, z: 0 });
         run(&mut u, &t, &site, 1);
-        assert_eq!(u.health.current(), SHAMAN_MAX_HEALTH - SHAMAN_MAX_HEALTH / BURN_DIVISOR, "no orders while burning");
+        assert_eq!(
+            u.health.current(),
+            SHAMAN_MAX_HEALTH - SHAMAN_MAX_HEALTH / BURN_DIVISOR,
+            "no orders while burning"
+        );
         let events = run(&mut u, &t, &site, BURN_TICKS.get() as usize);
-        assert_eq!((events, u.health.current(), u.is_alive()), (vec![UnitEvent::Died], 0, false), "dead well before the 70 turns run out");
+        assert_eq!(
+            (events, u.health.current(), u.is_alive()),
+            (vec![UnitEvent::Died], 0, false),
+            "dead well before the 70 turns run out"
+        );
     }
 
     #[test]
@@ -3330,11 +4534,23 @@ mod tests {
     fn re_ignites_an_already_burning_unit_instead_of_being_ignored() {
         let (mut u, _) = shaman_at((10, 10));
         u.catch_fire((PANIC_REACH as i16, 0));
-        let Action::OnFire { mut left, .. } = u.action else { unreachable!() };
+        let Action::OnFire { mut left, .. } = u.action else {
+            unreachable!()
+        };
         left.tick();
-        u.action = Action::OnFire { away: (PANIC_REACH as i16, 0), left };
+        u.action = Action::OnFire {
+            away: (PANIC_REACH as i16, 0),
+            left,
+        };
         u.catch_fire((0, PANIC_REACH as i16));
-        assert_eq!(u.action, Action::OnFire { away: (0, PANIC_REACH as i16), left: Countdown::new(BURN_TICKS) }, "re-armed, not left alone");
+        assert_eq!(
+            u.action,
+            Action::OnFire {
+                away: (0, PANIC_REACH as i16),
+                left: Countdown::new(BURN_TICKS)
+            },
+            "re-armed, not left alone"
+        );
     }
 
     #[test]
@@ -3346,7 +4562,10 @@ mod tests {
         assert!(u.take_damage(SHAMAN_MAX_HEALTH), "a deadly blow");
         assert_eq!(u.action, Action::Tumbling, "still flying");
         let fall = run_until(&mut u, &t, &site, |u| !u.is_alive());
-        assert!(fall > 1 && !u.motion.airborne(), "dead once landed, after {fall} ticks");
+        assert!(
+            fall > 1 && !u.motion.airborne(),
+            "dead once landed, after {fall} ticks"
+        );
     }
 
     #[test]
@@ -3357,7 +4576,11 @@ mod tests {
         u.motion = Motion::STILL;
         u.action = Action::Tumbling;
         assert!(u.take_damage(SHAMAN_MAX_HEALTH), "a fatal hit");
-        assert_eq!((u.action, u.health.is_zero()), (Action::Tumbling, true), "still tumbling, dying held off");
+        assert_eq!(
+            (u.action, u.health.is_zero()),
+            (Action::Tumbling, true),
+            "still tumbling, dying held off"
+        );
     }
 
     #[test]
@@ -3366,28 +4589,67 @@ mod tests {
         let (mut u, site) = shaman_at((10, 10));
         u.motion = Motion::STILL;
         u.action = Action::Tumbling;
-        assert!(u.take_damage(SHAMAN_MAX_HEALTH), "a fatal hit, held off while tumbling");
+        assert!(
+            u.take_damage(SHAMAN_MAX_HEALTH),
+            "a fatal hit, held off while tumbling"
+        );
         let events = run(&mut u, &t, &site, 1);
-        assert_eq!(events, [UnitEvent::Died], "caught up now that it has actually settled, not silently dropped");
-        assert!(matches!(u.action, Action::Dying { fell: true, .. }), "not left idle at zero health");
+        assert_eq!(
+            events,
+            [UnitEvent::Died],
+            "caught up now that it has actually settled, not silently dropped"
+        );
+        assert!(
+            matches!(u.action, Action::Dying { fell: true, .. }),
+            "not left idle at zero health"
+        );
     }
 
     #[test]
     fn take_hit_remembers_the_attacker_and_only_the_cause_that_kills() {
         let (mut u, _) = shaman_at((10, 10));
         assert_eq!((u.last_attacker(), u.death_cause()), (None, None));
-        assert!(!u.take_hit(10, DamageKind::Melee, Some(Owner::Tribe(TribeId::Red))), "hurt, not killed");
-        assert_eq!((u.last_attacker(), u.death_cause()), (Some(Owner::Tribe(TribeId::Red)), None), "no cause recorded: it survived");
-        assert!(u.take_hit(u16::MAX, DamageKind::Lightning, Some(Owner::Tribe(TribeId::Blue))), "the kill");
-        assert_eq!((u.last_attacker(), u.death_cause()), (Some(Owner::Tribe(TribeId::Blue)), Some(DamageKind::Lightning)));
+        assert!(
+            !u.take_hit(10, DamageKind::Melee, Some(Owner::Tribe(TribeId::Red))),
+            "hurt, not killed"
+        );
+        assert_eq!(
+            (u.last_attacker(), u.death_cause()),
+            (Some(Owner::Tribe(TribeId::Red)), None),
+            "no cause recorded: it survived"
+        );
+        assert!(
+            u.take_hit(
+                u16::MAX,
+                DamageKind::Lightning,
+                Some(Owner::Tribe(TribeId::Blue))
+            ),
+            "the kill"
+        );
+        assert_eq!(
+            (u.last_attacker(), u.death_cause()),
+            (
+                Some(Owner::Tribe(TribeId::Blue)),
+                Some(DamageKind::Lightning)
+            )
+        );
     }
 
     #[test]
     fn octants_and_sqrt() {
-        assert_eq!([octant(0, 5), octant(5, 5), octant(5, 0), octant(5, -5)], [0, 1, 2, 3]);
-        assert_eq!([octant(0, -5), octant(-5, -5), octant(-5, 0), octant(-5, 5)], [4, 5, 6, 7]);
+        assert_eq!(
+            [octant(0, 5), octant(5, 5), octant(5, 0), octant(5, -5)],
+            [0, 1, 2, 3]
+        );
+        assert_eq!(
+            [octant(0, -5), octant(-5, -5), octant(-5, 0), octant(-5, 5)],
+            [4, 5, 6, 7]
+        );
         assert_eq!(octant(10, 3), 2);
-        assert_eq!((isqrt(0), isqrt(15), isqrt(16), isqrt(u32::MAX)), (0, 3, 4, 65535));
+        assert_eq!(
+            (isqrt(0), isqrt(15), isqrt(16), isqrt(u32::MAX)),
+            (0, 3, 4, 65535)
+        );
         assert_eq!(torus_delta(65000, 100), 636);
     }
 }

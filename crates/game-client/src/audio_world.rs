@@ -4,20 +4,22 @@
 //! nothing of sound: each system compares what it sees with what it saw last frame (nothing sounds for what is
 //! there when a map loads). Pure choices, thin systems.
 
-use crate::audio::{ListenerState, LoopKey, LoopKind, PlayLoop, PlaySound, Sound, SoundCue, SoundOwner, StopLoop};
-use crate::audio_space::{place, Listener};
+use crate::audio::{
+    ListenerState, LoopKey, LoopKind, PlayLoop, PlaySound, Sound, SoundCue, SoundOwner, StopLoop,
+};
+use crate::audio_space::{Listener, place};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::building::{BuildingId, Stage};
+use game_core::challenge::Role;
+use game_core::combat::Blow;
 use game_core::effect::{Effect, EffectKind};
 use game_core::id::Id;
 use game_core::map::GameMap;
+use game_core::melee::Stance;
 use game_core::spell_book::SpellKind;
 use game_core::time::Tick;
 use game_core::tribes::Owner;
-use game_core::challenge::Role;
-use game_core::combat::Blow;
-use game_core::melee::Stance;
 use game_core::unit::{Action, Unit, UnitId, UnitKind};
 use game_core::vehicle::{State as VehicleState, Vehicle, VehicleId, VehicleKind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -81,11 +83,29 @@ pub fn seen(unit: &Unit) -> Seen {
         _ => None,
     };
     let strike = match unit.action {
-        Action::Melee { stance: Stance::Striking { blow, on, .. }, .. } => Some((blow, on)),
+        Action::Melee {
+            stance: Stance::Striking { blow, on, .. },
+            ..
+        } => Some((blow, on)),
         _ => None,
     };
-    let shoving = matches!(unit.action, Action::Challenge { role: Role::Shoving { .. }, .. });
-    Seen { phase: phase(unit), kind: unit.kind, fall: unit.motion.velocity.y, invisible: unit.statuses.invisible.is_on(), voiced, converted: unit.converted, strike, shoving }
+    let shoving = matches!(
+        unit.action,
+        Action::Challenge {
+            role: Role::Shoving { .. },
+            ..
+        }
+    );
+    Seen {
+        phase: phase(unit),
+        kind: unit.kind,
+        fall: unit.motion.velocity.y,
+        invisible: unit.statuses.invisible.is_on(),
+        voiced,
+        converted: unit.converted,
+        strike,
+        shoving,
+    }
 }
 
 /// Rising faster than this, a thrown person screams (sound `0xC4`).
@@ -100,10 +120,16 @@ pub const GRUNT_FALL: i16 = -100;
 /// faster and living (not a wildman); the casting shaman's shout (ours: as her cast starts, the original's at its
 /// launch); a wildman or a preacher's listener converted; a preacher's sermon voice; turning invisible and back.
 pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> Vec<SoundCue> {
-    let Some(before) = before else { return Vec::new() };
+    let Some(before) = before else {
+        return Vec::new();
+    };
     let mut cues = Vec::new();
     let shaman = now.kind == UnitKind::Shaman;
-    let scream = if own { SoundCue::ShamanScream } else { SoundCue::EnemyShamanScream };
+    let scream = if own {
+        SoundCue::ShamanScream
+    } else {
+        SoundCue::EnemyShamanScream
+    };
     if before.phase != now.phase {
         match now.phase {
             Phase::Dying => cues.extend(match now.kind {
@@ -122,10 +148,17 @@ pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> V
                 }
             }
             Phase::Whirled => cues.push(if shaman { scream } else { SoundCue::IntoWind }),
-            Phase::Casting(Some(spell)) if shaman => cues.push(if own { SoundCue::CastShout(spell) } else { SoundCue::EnemyCastShout(spell) }),
+            Phase::Casting(Some(spell)) if shaman => cues.push(if own {
+                SoundCue::CastShout(spell)
+            } else {
+                SoundCue::EnemyCastShout(spell)
+            }),
             _ => {}
         }
-        if before.phase == Phase::Tumbling && matches!(now.phase, Phase::Other | Phase::Casting(_)) && before.fall <= GRUNT_FALL {
+        if before.phase == Phase::Tumbling
+            && matches!(now.phase, Phase::Other | Phase::Casting(_))
+            && before.fall <= GRUNT_FALL
+        {
             match now.kind {
                 UnitKind::Shaman => cues.push(SoundCue::ShamanLand),
                 UnitKind::Wildman | UnitKind::AngelOfDeath => {}
@@ -134,15 +167,25 @@ pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> V
         }
     }
     // A wildman converted, or a preacher's listener (sound.md "Sound id table": 0x05 on the candidate).
-    if (before.kind == UnitKind::Wildman && now.kind != UnitKind::Wildman) || (now.converted.is_some() && now.converted != before.converted) {
+    if (before.kind == UnitKind::Wildman && now.kind != UnitKind::Wildman)
+        || (now.converted.is_some() && now.converted != before.converted)
+    {
         cues.push(SoundCue::Converted);
     }
     // A preacher's voice with a gesture, when it has listeners: 0x33 the player's, 0xBD another tribe's.
     if now.voiced.is_some() && now.voiced != before.voiced {
-        cues.push(if own { SoundCue::Sermon } else { SoundCue::EnemySermon });
+        cues.push(if own {
+            SoundCue::Sermon
+        } else {
+            SoundCue::EnemySermon
+        });
     }
     if now.invisible != before.invisible {
-        cues.push(if now.invisible { SoundCue::Invisible } else { SoundCue::InvisibleOff });
+        cues.push(if now.invisible {
+            SoundCue::Invisible
+        } else {
+            SoundCue::InvisibleOff
+        });
     }
     cues
 }
@@ -151,11 +194,17 @@ pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> V
 /// a challenge's shove or a melee's knocking or clean blow punches (`0x0D`); a trading blow punches too (`0x0E`), a
 /// warrior's clashes swords on a warrior (`0x27`), else flashes its sword (`0x2B`) with a grunt on the one struck
 /// (`0x32`). Each with whether it sounds on the one struck rather than the fighter.
-pub fn move_end_cues(before: &Seen, now: &Seen, on_kind: Option<UnitKind>) -> Vec<(SoundCue, bool)> {
+pub fn move_end_cues(
+    before: &Seen,
+    now: &Seen,
+    on_kind: Option<UnitKind>,
+) -> Vec<(SoundCue, bool)> {
     if before.shoving && !now.shoving {
         return vec![(SoundCue::Punch, false)];
     }
-    let Some((blow, on)) = before.strike else { return Vec::new() };
+    let Some((blow, on)) = before.strike else {
+        return Vec::new();
+    };
     if now.strike == Some((blow, on)) {
         return Vec::new();
     }
@@ -186,10 +235,16 @@ pub fn turn_cue(unit: &Unit, now: Tick, draw: u64) -> Option<SoundCue> {
             (true, true) => SoundCue::Drink,
             (true, false) => SoundCue::WildDrink,
         }),
-        Action::Idle if unit.kind == UnitKind::Wildman => (draw % MUTTER_ODDS == 0).then_some(SoundCue::Mutter),
+        Action::Idle if unit.kind == UnitKind::Wildman => {
+            (draw % MUTTER_ODDS == 0).then_some(SoundCue::Mutter)
+        }
         Action::Chopping { .. } | Action::Hacking { .. } if beat => Some(SoundCue::Chop),
         Action::PickingUpWood { .. } if beat => Some(SoundCue::ChopPickUp),
-        Action::Building { left } if crate::units::art::hammer_turn(left.done().get(), unit.id.raw()) == 1 => Some(SoundCue::Hammer),
+        Action::Building { left }
+            if crate::units::art::hammer_turn(left.done().get(), unit.id.raw()) == 1 =>
+        {
+            Some(SoundCue::Hammer)
+        }
         Action::Hammering if beat => Some(SoundCue::Hammer),
         Action::Flattening { .. } if beat => Some(SoundCue::Stomp),
         _ => None,
@@ -257,11 +312,18 @@ pub fn vehicle_loop(kind: VehicleKind, state: &VehicleState) -> Option<SoundCue>
 }
 
 fn wrecked(state: &VehicleState) -> bool {
-    matches!(state, VehicleState::Sinking { .. } | VehicleState::Rising { .. })
+    matches!(
+        state,
+        VehicleState::Sinking { .. } | VehicleState::Rising { .. }
+    )
 }
 
 /// A vehicle destroyed: going down or up, or gone without either (blown up).
-pub fn vehicle_end(kind: VehicleKind, before: &VehicleState, now: Option<&VehicleState>) -> Option<SoundCue> {
+pub fn vehicle_end(
+    kind: VehicleKind,
+    before: &VehicleState,
+    now: Option<&VehicleState>,
+) -> Option<SoundCue> {
     let ends = match now {
         Some(now) => wrecked(now) && !wrecked(before),
         None => !wrecked(before),
@@ -301,7 +363,12 @@ const LOW_HEALTH_LOOPS: usize = 3;
 pub struct Kept(BTreeSet<LoopKey>);
 
 impl Kept {
-    pub fn update(&mut self, wanted: Vec<PlayLoop>, plays: &mut MessageWriter<PlayLoop>, stops: &mut MessageWriter<StopLoop>) {
+    pub fn update(
+        &mut self,
+        wanted: Vec<PlayLoop>,
+        plays: &mut MessageWriter<PlayLoop>,
+        stops: &mut MessageWriter<StopLoop>,
+    ) {
         let now: BTreeSet<LoopKey> = wanted.iter().map(|l| l.key).collect();
         stops.write_batch(self.0.difference(&now).map(|&k| StopLoop(k)));
         plays.write_batch(wanted);
@@ -309,8 +376,20 @@ impl Kept {
     }
 }
 
-pub fn looping(key: LoopKey, cue: SoundCue, kind: LoopKind, at: Option<Vec2>, volume: f32) -> PlayLoop {
-    PlayLoop { key, sound: Sound::from(cue), kind, at, volume }
+pub fn looping(
+    key: LoopKey,
+    cue: SoundCue,
+    kind: LoopKind,
+    at: Option<Vec2>,
+    volume: f32,
+) -> PlayLoop {
+    PlayLoop {
+        key,
+        sound: Sound::from(cue),
+        kind,
+        at,
+        volume,
+    }
 }
 
 /// The turn last seen: a turn going back is a new map, what was seen before is forgotten.
@@ -337,7 +416,11 @@ struct UnitWatch {
     seen: BTreeMap<UnitId, Seen>,
 }
 
-fn unit_sounds(map: Res<CurrentMap>, mut watch: Local<UnitWatch>, mut sounds: MessageWriter<PlaySound>) {
+fn unit_sounds(
+    map: Res<CurrentMap>,
+    mut watch: Local<UnitWatch>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
     let map = &map.0;
     let watch = &mut *watch;
     let (ticked, renewed) = watch.turn.advance(map);
@@ -359,7 +442,12 @@ fn unit_sounds(map: Res<CurrentMap>, mut watch: Local<UnitWatch>, mut sounds: Me
                 sounds.write(PlaySound::at(cue, at));
             }
         }
-        for cue in person_cues(watch.seen.get(&unit.id).copied(), now, unit, own(unit.owner)) {
+        for cue in person_cues(
+            watch.seen.get(&unit.id).copied(),
+            now,
+            unit,
+            own(unit.owner),
+        ) {
             // The invisibility sweep sounds once, not once per person it hides.
             if cue == SoundCue::Invisible && std::mem::replace(&mut invisible_said, true) {
                 continue;
@@ -368,7 +456,11 @@ fn unit_sounds(map: Res<CurrentMap>, mut watch: Local<UnitWatch>, mut sounds: Me
         }
         seen_now.insert(unit.id, now);
         if ticked && unit.inside.is_none() {
-            if let Some(cue) = turn_cue(unit, map.now, roll(unit.id.raw() as u64, map.now.to_wire() as u64)) {
+            if let Some(cue) = turn_cue(
+                unit,
+                map.now,
+                roll(unit.id.raw() as u64, map.now.to_wire() as u64),
+            ) {
                 sounds.write(PlaySound::at(cue, at).owned_by(SoundOwner(unit.id.raw() as u64)));
             }
         }
@@ -384,7 +476,13 @@ struct EffectWatch {
     loops: Kept,
 }
 
-fn effect_sounds(map: Res<CurrentMap>, mut watch: Local<EffectWatch>, mut sounds: MessageWriter<PlaySound>, mut plays: MessageWriter<PlayLoop>, mut stops: MessageWriter<StopLoop>) {
+fn effect_sounds(
+    map: Res<CurrentMap>,
+    mut watch: Local<EffectWatch>,
+    mut sounds: MessageWriter<PlaySound>,
+    mut plays: MessageWriter<PlayLoop>,
+    mut stops: MessageWriter<StopLoop>,
+) {
     let map = &map.0;
     let watch = &mut *watch;
     let first = watch.turn.0.is_none();
@@ -398,10 +496,17 @@ fn effect_sounds(map: Res<CurrentMap>, mut watch: Local<EffectWatch>, mut sounds
         let left = effect.left.left().get();
         match watch.left.get(&id) {
             None if !first => {
-                sounds.write_batch(effect_cues(&effect.kind).into_iter().map(|cue| PlaySound::at(cue, at)));
+                sounds.write_batch(
+                    effect_cues(&effect.kind)
+                        .into_iter()
+                        .map(|cue| PlaySound::at(cue, at)),
+                );
             }
             Some(&before) => {
-                sounds.write_batch(effect_moment(&effect.kind, effect.left.total().get(), before, left).map(|cue| PlaySound::at(cue, at)));
+                sounds.write_batch(
+                    effect_moment(&effect.kind, effect.left.total().get(), before, left)
+                        .map(|cue| PlaySound::at(cue, at)),
+                );
             }
             None => {}
         }
@@ -421,16 +526,33 @@ struct ShotWatch {
 }
 
 /// A shot launched whooshes (`0xA1`): Blast's fireball, a firewarrior's bolt.
-fn shot_sounds(map: Res<CurrentMap>, mut watch: Local<ShotWatch>, mut sounds: MessageWriter<PlaySound>) {
+fn shot_sounds(
+    map: Res<CurrentMap>,
+    mut watch: Local<ShotWatch>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
     let map = &map.0;
     let first = watch.turn.0.is_none();
     if watch.turn.advance(map).1 {
         watch.shots.clear();
     }
-    let shots: Vec<((u8, u32), Vec2)> =
-        map.fireballs.iter().map(|(id, f)| ((0, id.raw()), cells(f.at.0, f.at.1))).chain(map.bolts.iter().map(|(id, b)| ((1, id.raw()), cells(b.at.0, b.at.1)))).collect();
+    let shots: Vec<((u8, u32), Vec2)> = map
+        .fireballs
+        .iter()
+        .map(|(id, f)| ((0, id.raw()), cells(f.at.0, f.at.1)))
+        .chain(
+            map.bolts
+                .iter()
+                .map(|(id, b)| ((1, id.raw()), cells(b.at.0, b.at.1))),
+        )
+        .collect();
     if !first {
-        sounds.write_batch(shots.iter().filter(|(k, _)| !watch.shots.contains(k)).map(|(_, at)| PlaySound::at(SoundCue::Whoosh, *at)));
+        sounds.write_batch(
+            shots
+                .iter()
+                .filter(|(k, _)| !watch.shots.contains(k))
+                .map(|(_, at)| PlaySound::at(SoundCue::Whoosh, *at)),
+        );
     }
     watch.shots = shots.into_iter().map(|(k, _)| k).collect();
 }
@@ -442,20 +564,43 @@ struct VehicleWatch {
     loops: Kept,
 }
 
-fn vehicle_sounds(map: Res<CurrentMap>, mut watch: Local<VehicleWatch>, mut sounds: MessageWriter<PlaySound>, mut plays: MessageWriter<PlayLoop>, mut stops: MessageWriter<StopLoop>) {
+fn vehicle_sounds(
+    map: Res<CurrentMap>,
+    mut watch: Local<VehicleWatch>,
+    mut sounds: MessageWriter<PlaySound>,
+    mut plays: MessageWriter<PlayLoop>,
+    mut stops: MessageWriter<StopLoop>,
+) {
     let map = &map.0;
     let watch = &mut *watch;
     if watch.turn.advance(map).1 {
         watch.seen.clear();
     }
-    let now: BTreeMap<VehicleId, (VehicleKind, VehicleState, Vec2)> = map.vehicles.iter().map(|(id, v): (VehicleId, &Vehicle)| (id, (v.kind, v.state.clone(), cells(v.x, v.z)))).collect();
+    let now: BTreeMap<VehicleId, (VehicleKind, VehicleState, Vec2)> = map
+        .vehicles
+        .iter()
+        .map(|(id, v): (VehicleId, &Vehicle)| (id, (v.kind, v.state.clone(), cells(v.x, v.z))))
+        .collect();
     for (id, (kind, before, at)) in &watch.seen {
         let state = now.get(id).map(|(_, s, _)| s);
         if let Some(cue) = vehicle_end(*kind, before, state) {
             sounds.write(PlaySound::at(cue, now.get(id).map_or(*at, |v| v.2)));
         }
     }
-    let loops = now.iter().filter_map(|(id, (kind, state, at))| vehicle_loop(*kind, state).map(|cue| looping(key(KEY_VEHICLE, id.raw()), cue, LoopKind::Variety, Some(*at), 1.0))).collect();
+    let loops = now
+        .iter()
+        .filter_map(|(id, (kind, state, at))| {
+            vehicle_loop(*kind, state).map(|cue| {
+                looping(
+                    key(KEY_VEHICLE, id.raw()),
+                    cue,
+                    LoopKind::Variety,
+                    Some(*at),
+                    1.0,
+                )
+            })
+        })
+        .collect();
     watch.seen = now;
     watch.loops.update(loops, &mut plays, &mut stops);
 }
@@ -468,7 +613,13 @@ struct BuildingWatch {
 }
 
 /// A building's fire crackling for its first turns, and the bell when one is finished.
-fn building_sounds(map: Res<CurrentMap>, mut watch: Local<BuildingWatch>, mut sounds: MessageWriter<PlaySound>, mut plays: MessageWriter<PlayLoop>, mut stops: MessageWriter<StopLoop>) {
+fn building_sounds(
+    map: Res<CurrentMap>,
+    mut watch: Local<BuildingWatch>,
+    mut sounds: MessageWriter<PlaySound>,
+    mut plays: MessageWriter<PlayLoop>,
+    mut stops: MessageWriter<StopLoop>,
+) {
     let map = &map.0;
     let watch = &mut *watch;
     if watch.turn.advance(map).1 {
@@ -479,11 +630,22 @@ fn building_sounds(map: Res<CurrentMap>, mut watch: Local<BuildingWatch>, mut so
     for b in &map.buildings {
         let at = cells(b.x, b.z);
         let stage = b.stage();
-        if stage == Stage::Built && matches!(watch.stages.get(&b.id), Some(Stage::UnderConstruction { .. })) {
+        if stage == Stage::Built
+            && matches!(
+                watch.stages.get(&b.id),
+                Some(Stage::UnderConstruction { .. })
+            )
+        {
             sounds.write(PlaySound::at(SoundCue::BuildingDone, at));
         }
         if b.burning.is_some_and(|c| c.left().get() > CRACKLE_ABOVE) {
-            loops.push(looping(key(KEY_BUILDING, b.id.raw()), SoundCue::BuildingFire, LoopKind::Variety, Some(at), 1.0));
+            loops.push(looping(
+                key(KEY_BUILDING, b.id.raw()),
+                SoundCue::BuildingFire,
+                LoopKind::Variety,
+                Some(at),
+                1.0,
+            ));
         }
         stages.insert(b.id, stage);
     }
@@ -492,43 +654,104 @@ fn building_sounds(map: Res<CurrentMap>, mut watch: Local<BuildingWatch>, mut so
 }
 
 /// The battle crowd, flat, over the fights in reach.
-fn crowd_sound(map: Res<CurrentMap>, listener: Res<ListenerState>, mut kept: Local<Kept>, mut plays: MessageWriter<PlayLoop>, mut stops: MessageWriter<StopLoop>) {
-    let closeness: Vec<f32> = map.0.coordinators.melees.iter().map(|(_, m)| place(&listener.0, cells(m.at.0, m.at.1)).map_or(0.0, |p| p.gain)).collect();
+fn crowd_sound(
+    map: Res<CurrentMap>,
+    listener: Res<ListenerState>,
+    mut kept: Local<Kept>,
+    mut plays: MessageWriter<PlayLoop>,
+    mut stops: MessageWriter<StopLoop>,
+) {
+    let closeness: Vec<f32> = map
+        .0
+        .coordinators
+        .melees
+        .iter()
+        .map(|(_, m)| place(&listener.0, cells(m.at.0, m.at.1)).map_or(0.0, |p| p.gain))
+        .collect();
     let volume = crowd_volume(&closeness);
-    let loops = if volume > 0.0 { vec![looping(KEY_CROWD, SoundCue::BattleCrowd, LoopKind::Repeat, None, volume)] } else { Vec::new() };
+    let loops = if volume > 0.0 {
+        vec![looping(
+            KEY_CROWD,
+            SoundCue::BattleCrowd,
+            LoopKind::Repeat,
+            None,
+            volume,
+        )]
+    } else {
+        Vec::new()
+    };
     kept.update(loops, &mut plays, &mut stops);
 }
 
 /// A shielded person alive within reach of the listener (ours for the original's "drawn near the camera").
 pub fn shield_in_reach<'a>(units: impl IntoIterator<Item = &'a Unit>, listener: &Listener) -> bool {
-    units.into_iter().any(|u| u.is_alive() && u.statuses.shield.is_on() && place(listener, cells(u.x, u.z)).is_ok())
+    units.into_iter().any(|u| {
+        u.is_alive() && u.statuses.shield.is_on() && place(listener, cells(u.x, u.z)).is_ok()
+    })
 }
 
 /// The shield's hum, flat, while a shielded person is near.
-fn shield_sound(map: Res<CurrentMap>, listener: Res<ListenerState>, mut kept: Local<Kept>, mut plays: MessageWriter<PlayLoop>, mut stops: MessageWriter<StopLoop>) {
-    let loops = shield_in_reach(&map.0.units, &listener.0).then(|| looping(KEY_SHIELD, SoundCue::ShieldHum, LoopKind::Repeat, None, 1.0)).into_iter().collect();
+fn shield_sound(
+    map: Res<CurrentMap>,
+    listener: Res<ListenerState>,
+    mut kept: Local<Kept>,
+    mut plays: MessageWriter<PlayLoop>,
+    mut stops: MessageWriter<StopLoop>,
+) {
+    let loops = shield_in_reach(&map.0.units, &listener.0)
+        .then(|| looping(KEY_SHIELD, SoundCue::ShieldHum, LoopKind::Repeat, None, 1.0))
+        .into_iter()
+        .collect();
     kept.update(loops, &mut plays, &mut stops);
 }
 
 /// The living people low on life within reach of the listener, nearest first, at most `LOW_HEALTH_LOOPS`: each
 /// loops sound 0xCF over it (rev/spell-art.md "Status markers over people", rev/ui.md "Alerts, group numbers and tower
 /// coverage"; ours checks every frame, not every 8 turns).
-pub fn low_health_in_reach<'a>(units: impl IntoIterator<Item = &'a Unit>, listener: &Listener) -> Vec<(UnitId, Vec2)> {
+pub fn low_health_in_reach<'a>(
+    units: impl IntoIterator<Item = &'a Unit>,
+    listener: &Listener,
+) -> Vec<(UnitId, Vec2)> {
     let mut near: Vec<(f32, UnitId, Vec2)> = units
         .into_iter()
-        .filter(|u| u.is_alive() && u.health.is_low() && u.kind != UnitKind::AngelOfDeath && !crate::units::invisible_to_player(u))
+        .filter(|u| {
+            u.is_alive()
+                && u.health.is_low()
+                && u.kind != UnitKind::AngelOfDeath
+                && !crate::units::invisible_to_player(u)
+        })
         .filter_map(|u| {
             let at = cells(u.x, u.z);
             place(listener, at).ok().map(|p| (p.distance, u.id, at))
         })
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    near.into_iter().take(LOW_HEALTH_LOOPS).map(|(_, id, at)| (id, at)).collect()
+    near.into_iter()
+        .take(LOW_HEALTH_LOOPS)
+        .map(|(_, id, at)| (id, at))
+        .collect()
 }
 
 /// The low-health loop over each of the nearest people low on life.
-fn low_health_sound(map: Res<CurrentMap>, listener: Res<ListenerState>, mut kept: Local<Kept>, mut plays: MessageWriter<PlayLoop>, mut stops: MessageWriter<StopLoop>) {
-    let loops = low_health_in_reach(&map.0.units, &listener.0).into_iter().map(|(id, at)| looping(key(KEY_LOW_HEALTH, id.raw()), SoundCue::LowHealth, LoopKind::Repeat, Some(at), 1.0)).collect();
+fn low_health_sound(
+    map: Res<CurrentMap>,
+    listener: Res<ListenerState>,
+    mut kept: Local<Kept>,
+    mut plays: MessageWriter<PlayLoop>,
+    mut stops: MessageWriter<StopLoop>,
+) {
+    let loops = low_health_in_reach(&map.0.units, &listener.0)
+        .into_iter()
+        .map(|(id, at)| {
+            looping(
+                key(KEY_LOW_HEALTH, id.raw()),
+                SoundCue::LowHealth,
+                LoopKind::Repeat,
+                Some(at),
+                1.0,
+            )
+        })
+        .collect();
     kept.update(loops, &mut plays, &mut stops);
 }
 
@@ -536,7 +759,20 @@ pub struct AudioWorldPlugin;
 
 impl Plugin for AudioWorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (unit_sounds, effect_sounds, shot_sounds, vehicle_sounds, building_sounds, crowd_sound, shield_sound, low_health_sound).in_set(crate::menu::Gameplay));
+        app.add_systems(
+            Update,
+            (
+                unit_sounds,
+                effect_sounds,
+                shot_sounds,
+                vehicle_sounds,
+                building_sounds,
+                crowd_sound,
+                shield_sound,
+                low_health_sound,
+            )
+                .in_set(crate::menu::Gameplay),
+        );
     }
 }
 
@@ -547,53 +783,131 @@ mod tests {
     #[test]
     fn the_nearest_three_people_low_on_life_loop_their_sound() {
         let mut map = GameMap::sandbox_units();
-        map.units.iter_mut().for_each(|u| u.health = game_core::health::Health::full(u.health.max()));
-        let listener = Listener { focus: cells(map.units[0].x, map.units[0].z), ..Listener::default() };
-        assert!(low_health_in_reach(&map.units, &listener).is_empty(), "everyone well");
+        map.units
+            .iter_mut()
+            .for_each(|u| u.health = game_core::health::Health::full(u.health.max()));
+        let listener = Listener {
+            focus: cells(map.units[0].x, map.units[0].z),
+            ..Listener::default()
+        };
+        assert!(
+            low_health_in_reach(&map.units, &listener).is_empty(),
+            "everyone well"
+        );
         for u in map.units.iter_mut().take(5) {
             u.health = game_core::health::Health::new(u.health.max() / 4, u.health.max());
         }
         let low = low_health_in_reach(&map.units, &listener);
         assert_eq!(low.len(), 3, "the nearest three only");
         let gap = |at: Vec2| place(&listener, at).unwrap().distance;
-        assert!(low.windows(2).all(|w| gap(w[0].1) <= gap(w[1].1)), "nearest first");
+        assert!(
+            low.windows(2).all(|w| gap(w[0].1) <= gap(w[1].1)),
+            "nearest first"
+        );
         let ids: Vec<UnitId> = low.iter().map(|l| l.0).collect();
-        assert!(ids.iter().all(|id| map.units.iter().take(5).any(|u| u.id == *id)));
+        assert!(
+            ids.iter()
+                .all(|id| map.units.iter().take(5).any(|u| u.id == *id))
+        );
     }
     use UnitKind::*;
 
     fn person(kind: UnitKind) -> Unit {
-        Unit::new(Id::from_raw(1), Owner::Tribe(crate::units::PLAYER), kind, (0, 0))
+        Unit::new(
+            Id::from_raw(1),
+            Owner::Tribe(crate::units::PLAYER),
+            kind,
+            (0, 0),
+        )
     }
 
     fn at(phase: Phase, kind: UnitKind) -> Seen {
-        Seen { phase, kind, fall: 0, invisible: false, voiced: None, converted: None, strike: None, shoving: false }
+        Seen {
+            phase,
+            kind,
+            fall: 0,
+            invisible: false,
+            voiced: None,
+            converted: None,
+            strike: None,
+            shoving: false,
+        }
     }
 
     #[test]
     fn a_fighters_move_sounds_as_it_ends_by_blow_and_who_fights() {
         let on = Id::from_raw(9);
-        let striking = |kind, blow| Seen { strike: Some((blow, on)), ..at(Phase::Other, kind) };
-        let end = |kind, blow, on_kind| move_end_cues(&striking(kind, blow), &at(Phase::Other, kind), on_kind);
-        assert!(move_end_cues(&striking(Brave, Blow::Knock), &striking(Brave, Blow::Knock), None).is_empty(), "not before it ends");
-        assert_eq!(end(Brave, Blow::Knock, Some(Brave)), vec![(SoundCue::Punch, false)]);
-        assert_eq!(end(Warrior, Blow::Clean, Some(Warrior)), vec![(SoundCue::Punch, false)]);
-        assert_eq!(end(Brave, Blow::Trade, Some(Warrior)), vec![(SoundCue::PunchTrade, false)]);
-        assert_eq!(end(Warrior, Blow::Trade, Some(Warrior)), vec![(SoundCue::SwordClash, false)]);
-        assert_eq!(end(Warrior, Blow::Trade, Some(Brave)), vec![(SoundCue::SwordFlash, false), (SoundCue::HitGrunt, true)]);
-        let shoving = Seen { shoving: true, ..at(Phase::Other, Brave) };
-        assert_eq!(move_end_cues(&shoving, &at(Phase::Other, Brave), None), vec![(SoundCue::Punch, false)], "a shove's end");
+        let striking = |kind, blow| Seen {
+            strike: Some((blow, on)),
+            ..at(Phase::Other, kind)
+        };
+        let end = |kind, blow, on_kind| {
+            move_end_cues(&striking(kind, blow), &at(Phase::Other, kind), on_kind)
+        };
+        assert!(
+            move_end_cues(
+                &striking(Brave, Blow::Knock),
+                &striking(Brave, Blow::Knock),
+                None
+            )
+            .is_empty(),
+            "not before it ends"
+        );
+        assert_eq!(
+            end(Brave, Blow::Knock, Some(Brave)),
+            vec![(SoundCue::Punch, false)]
+        );
+        assert_eq!(
+            end(Warrior, Blow::Clean, Some(Warrior)),
+            vec![(SoundCue::Punch, false)]
+        );
+        assert_eq!(
+            end(Brave, Blow::Trade, Some(Warrior)),
+            vec![(SoundCue::PunchTrade, false)]
+        );
+        assert_eq!(
+            end(Warrior, Blow::Trade, Some(Warrior)),
+            vec![(SoundCue::SwordClash, false)]
+        );
+        assert_eq!(
+            end(Warrior, Blow::Trade, Some(Brave)),
+            vec![(SoundCue::SwordFlash, false), (SoundCue::HitGrunt, true)]
+        );
+        let shoving = Seen {
+            shoving: true,
+            ..at(Phase::Other, Brave)
+        };
+        assert_eq!(
+            move_end_cues(&shoving, &at(Phase::Other, Brave), None),
+            vec![(SoundCue::Punch, false)],
+            "a shove's end"
+        );
     }
 
     #[test]
     fn a_listener_converted_chimes_and_a_preachers_gesture_speaks_by_tribe() {
         let t = |n| Some(Tick::from_wire(n));
-        let converted = Seen { converted: t(40), ..at(Phase::Other, Warrior) };
-        assert_eq!(cues(at(Phase::Other, Warrior), converted, false), vec![SoundCue::Converted]);
+        let converted = Seen {
+            converted: t(40),
+            ..at(Phase::Other, Warrior)
+        };
+        assert_eq!(
+            cues(at(Phase::Other, Warrior), converted, false),
+            vec![SoundCue::Converted]
+        );
         assert!(cues(converted, converted, false).is_empty(), "once");
-        let voiced = Seen { voiced: t(48), ..at(Phase::Other, Preacher) };
-        assert_eq!(cues(at(Phase::Other, Preacher), voiced, true), vec![SoundCue::Sermon]);
-        assert_eq!(cues(at(Phase::Other, Preacher), voiced, false), vec![SoundCue::EnemySermon]);
+        let voiced = Seen {
+            voiced: t(48),
+            ..at(Phase::Other, Preacher)
+        };
+        assert_eq!(
+            cues(at(Phase::Other, Preacher), voiced, true),
+            vec![SoundCue::Sermon]
+        );
+        assert_eq!(
+            cues(at(Phase::Other, Preacher), voiced, false),
+            vec![SoundCue::EnemySermon]
+        );
         assert!(cues(voiced, voiced, true).is_empty(), "once a gesture");
     }
 
@@ -608,84 +922,209 @@ mod tests {
 
     #[test]
     fn a_death_cries_once_the_shaman_with_her_own_line() {
-        assert_eq!(cues(at(Phase::Other, Brave), at(Phase::Dying, Brave), true), vec![SoundCue::Death]);
-        assert_eq!(cues(at(Phase::Other, Shaman), at(Phase::Dying, Shaman), true), vec![SoundCue::ShamanDie]);
-        assert_eq!(cues(at(Phase::Other, Shaman), at(Phase::Dying, Shaman), false), vec![SoundCue::EnemyShamanDie]);
+        assert_eq!(
+            cues(at(Phase::Other, Brave), at(Phase::Dying, Brave), true),
+            vec![SoundCue::Death]
+        );
+        assert_eq!(
+            cues(at(Phase::Other, Shaman), at(Phase::Dying, Shaman), true),
+            vec![SoundCue::ShamanDie]
+        );
+        assert_eq!(
+            cues(at(Phase::Other, Shaman), at(Phase::Dying, Shaman), false),
+            vec![SoundCue::EnemyShamanDie]
+        );
         assert!(cues(at(Phase::Dying, Brave), at(Phase::Dying, Brave), true).is_empty());
-        assert!(cues(at(Phase::Other, AngelOfDeath), at(Phase::Dying, AngelOfDeath), false).is_empty());
+        assert!(
+            cues(
+                at(Phase::Other, AngelOfDeath),
+                at(Phase::Dying, AngelOfDeath),
+                false
+            )
+            .is_empty()
+        );
     }
 
     #[test]
     fn a_ghost_poofs_instead_of_crying() {
         let mut ghost = person(Warrior);
         ghost.statuses.ghost = true;
-        assert_eq!(person_cues(Some(at(Phase::Other, Warrior)), at(Phase::Dying, Warrior), &ghost, true), vec![SoundCue::GhostDie]);
+        assert_eq!(
+            person_cues(
+                Some(at(Phase::Other, Warrior)),
+                at(Phase::Dying, Warrior),
+                &ghost,
+                true
+            ),
+            vec![SoundCue::GhostDie]
+        );
     }
 
     #[test]
     fn only_a_fast_throw_screams_but_a_shaman_always_does() {
-        let rising = |kind, fall| Seen { fall, ..at(Phase::Tumbling, kind) };
-        assert_eq!(cues(at(Phase::Other, Warrior), rising(Warrior, 91), false), vec![SoundCue::IntoAir]);
+        let rising = |kind, fall| Seen {
+            fall,
+            ..at(Phase::Tumbling, kind)
+        };
+        assert_eq!(
+            cues(at(Phase::Other, Warrior), rising(Warrior, 91), false),
+            vec![SoundCue::IntoAir]
+        );
         assert!(cues(at(Phase::Other, Warrior), rising(Warrior, 90), false).is_empty());
-        assert_eq!(cues(at(Phase::Other, Shaman), rising(Shaman, 0), true), vec![SoundCue::ShamanScream]);
-        assert_eq!(cues(at(Phase::Other, Shaman), rising(Shaman, 0), false), vec![SoundCue::EnemyShamanScream]);
-        assert_eq!(cues(at(Phase::Other, Brave), at(Phase::Whirled, Brave), true), vec![SoundCue::IntoWind]);
-        assert!(cues(at(Phase::Whirled, Brave), rising(Brave, 200), true).is_empty(), "thrown out of the whirlwind: already screamed");
+        assert_eq!(
+            cues(at(Phase::Other, Shaman), rising(Shaman, 0), true),
+            vec![SoundCue::ShamanScream]
+        );
+        assert_eq!(
+            cues(at(Phase::Other, Shaman), rising(Shaman, 0), false),
+            vec![SoundCue::EnemyShamanScream]
+        );
+        assert_eq!(
+            cues(at(Phase::Other, Brave), at(Phase::Whirled, Brave), true),
+            vec![SoundCue::IntoWind]
+        );
+        assert!(
+            cues(at(Phase::Whirled, Brave), rising(Brave, 200), true).is_empty(),
+            "thrown out of the whirlwind: already screamed"
+        );
     }
 
     #[test]
     fn a_hard_landing_grunts_unless_it_kills_or_drowns() {
-        let falling = |kind| Seen { fall: -100, ..at(Phase::Tumbling, kind) };
-        assert_eq!(cues(falling(Warrior), at(Phase::Other, Warrior), false), vec![SoundCue::Land]);
-        assert_eq!(cues(falling(Shaman), at(Phase::Other, Shaman), false), vec![SoundCue::ShamanLand]);
+        let falling = |kind| Seen {
+            fall: -100,
+            ..at(Phase::Tumbling, kind)
+        };
+        assert_eq!(
+            cues(falling(Warrior), at(Phase::Other, Warrior), false),
+            vec![SoundCue::Land]
+        );
+        assert_eq!(
+            cues(falling(Shaman), at(Phase::Other, Shaman), false),
+            vec![SoundCue::ShamanLand]
+        );
         assert!(cues(falling(Wildman), at(Phase::Other, Wildman), false).is_empty());
-        assert!(cues(Seen { fall: -99, ..falling(Warrior) }, at(Phase::Other, Warrior), false).is_empty(), "soft");
-        assert_eq!(cues(falling(Warrior), at(Phase::Dying, Warrior), false), vec![SoundCue::Death]);
-        assert_eq!(cues(falling(Warrior), at(Phase::Drowning, Warrior), false), vec![SoundCue::Drown]);
+        assert!(
+            cues(
+                Seen {
+                    fall: -99,
+                    ..falling(Warrior)
+                },
+                at(Phase::Other, Warrior),
+                false
+            )
+            .is_empty(),
+            "soft"
+        );
+        assert_eq!(
+            cues(falling(Warrior), at(Phase::Dying, Warrior), false),
+            vec![SoundCue::Death]
+        );
+        assert_eq!(
+            cues(falling(Warrior), at(Phase::Drowning, Warrior), false),
+            vec![SoundCue::Drown]
+        );
     }
 
     #[test]
     fn a_casting_shaman_shouts_her_spell_by_tribe() {
         let cast = Phase::Casting(Some(SpellKind::Blast));
-        assert_eq!(cues(at(Phase::Other, Shaman), at(cast, Shaman), true), vec![SoundCue::CastShout(SpellKind::Blast)]);
-        assert_eq!(cues(at(Phase::Other, Shaman), at(cast, Shaman), false), vec![SoundCue::EnemyCastShout(SpellKind::Blast)]);
-        assert!(cues(at(Phase::Other, Shaman), at(Phase::Casting(None), Shaman), true).is_empty());
+        assert_eq!(
+            cues(at(Phase::Other, Shaman), at(cast, Shaman), true),
+            vec![SoundCue::CastShout(SpellKind::Blast)]
+        );
+        assert_eq!(
+            cues(at(Phase::Other, Shaman), at(cast, Shaman), false),
+            vec![SoundCue::EnemyCastShout(SpellKind::Blast)]
+        );
+        assert!(
+            cues(
+                at(Phase::Other, Shaman),
+                at(Phase::Casting(None), Shaman),
+                true
+            )
+            .is_empty()
+        );
     }
 
     #[test]
     fn a_converted_wildman_chimes_and_invisibility_sounds_both_ways() {
-        assert_eq!(cues(at(Phase::Other, Wildman), at(Phase::Other, Brave), false), vec![SoundCue::Converted]);
-        let hidden = Seen { invisible: true, ..at(Phase::Other, Brave) };
-        assert_eq!(cues(at(Phase::Other, Brave), hidden, true), vec![SoundCue::Invisible]);
-        assert_eq!(cues(hidden, at(Phase::Other, Brave), true), vec![SoundCue::InvisibleOff]);
+        assert_eq!(
+            cues(at(Phase::Other, Wildman), at(Phase::Other, Brave), false),
+            vec![SoundCue::Converted]
+        );
+        let hidden = Seen {
+            invisible: true,
+            ..at(Phase::Other, Brave)
+        };
+        assert_eq!(
+            cues(at(Phase::Other, Brave), hidden, true),
+            vec![SoundCue::Invisible]
+        );
+        assert_eq!(
+            cues(hidden, at(Phase::Other, Brave), true),
+            vec![SoundCue::InvisibleOff]
+        );
     }
 
     #[test]
     fn the_crowd_hears_only_fights_after_the_sixth() {
         assert_eq!(crowd_volume(&[1.0; 6]), 0.0);
         assert_eq!(crowd_volume(&[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.25]), 0.25);
-        assert_eq!(crowd_volume(&[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.75]), 1.0, "capped");
+        assert_eq!(
+            crowd_volume(&[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.75]),
+            1.0,
+            "capped"
+        );
     }
 
     #[test]
     fn vehicles_sound_under_way_and_when_destroyed() {
         let moving = VehicleState::Moving { to: (0, 0) };
-        assert_eq!(vehicle_loop(VehicleKind::Boat, &moving), Some(SoundCue::BoatRide));
-        assert_eq!(vehicle_loop(VehicleKind::Balloon, &moving), Some(SoundCue::BalloonRide));
+        assert_eq!(
+            vehicle_loop(VehicleKind::Boat, &moving),
+            Some(SoundCue::BoatRide)
+        );
+        assert_eq!(
+            vehicle_loop(VehicleKind::Balloon, &moving),
+            Some(SoundCue::BalloonRide)
+        );
         assert_eq!(vehicle_loop(VehicleKind::Boat, &VehicleState::Parked), None);
-        let sinking = VehicleState::Sinking { depth: 0, pitch: Default::default() };
-        assert_eq!(vehicle_end(VehicleKind::Boat, &moving, Some(&sinking)), Some(SoundCue::BoatExplode));
-        assert_eq!(vehicle_end(VehicleKind::Boat, &sinking, None), None, "gone under after sinking");
-        assert_eq!(vehicle_end(VehicleKind::Balloon, &moving, None), Some(SoundCue::BalloonPop));
-        assert_eq!(vehicle_end(VehicleKind::Balloon, &moving, Some(&moving)), None);
+        let sinking = VehicleState::Sinking {
+            depth: 0,
+            pitch: Default::default(),
+        };
+        assert_eq!(
+            vehicle_end(VehicleKind::Boat, &moving, Some(&sinking)),
+            Some(SoundCue::BoatExplode)
+        );
+        assert_eq!(
+            vehicle_end(VehicleKind::Boat, &sinking, None),
+            None,
+            "gone under after sinking"
+        );
+        assert_eq!(
+            vehicle_end(VehicleKind::Balloon, &moving, None),
+            Some(SoundCue::BalloonPop)
+        );
+        assert_eq!(
+            vehicle_end(VehicleKind::Balloon, &moving, Some(&moving)),
+            None
+        );
     }
 
     #[test]
     fn effects_sound_by_kind() {
         assert_eq!(effect_cues(&EffectKind::Splash), vec![SoundCue::Splash]);
-        assert_eq!(effect_cues(&EffectKind::Explosion), vec![SoundCue::BlastImpact]);
+        assert_eq!(
+            effect_cues(&EffectKind::Explosion),
+            vec![SoundCue::BlastImpact]
+        );
         assert!(effect_cues(&EffectKind::Smoke).is_empty());
-        assert_eq!(effect_loop(&EffectKind::GroundFire, 5), Some((SoundCue::GroundFire, LoopKind::Variety)));
+        assert_eq!(
+            effect_loop(&EffectKind::GroundFire, 5),
+            Some((SoundCue::GroundFire, LoopKind::Variety))
+        );
         assert_eq!(effect_loop(&EffectKind::Splash, 5), None);
     }
 
@@ -693,11 +1132,23 @@ mod tests {
     fn work_sounds_on_their_beat_eating_and_burning_every_turn() {
         let mut u = person(Brave);
         u.action = Action::Hammering;
-        let beats = (0..WORK_EVERY * 2).filter(|&t| turn_cue(&u, Tick::from_wire(t), 0).is_some()).count();
+        let beats = (0..WORK_EVERY * 2)
+            .filter(|&t| turn_cue(&u, Tick::from_wire(t), 0).is_some())
+            .count();
         assert_eq!(beats, 2);
-        u.action = Action::Grazing { drink: false, at: (0, 0), left: game_core::time::Countdown::new(game_core::time::Ticks::new(99)) };
-        assert!((0..4).all(|t| turn_cue(&u, Tick::from_wire(t), 0).is_some()), "eating back to back");
-        u.action = Action::OnFire { away: (0, 0), left: game_core::time::Countdown::new(game_core::time::Ticks::new(5)) };
+        u.action = Action::Grazing {
+            drink: false,
+            at: (0, 0),
+            left: game_core::time::Countdown::new(game_core::time::Ticks::new(99)),
+        };
+        assert!(
+            (0..4).all(|t| turn_cue(&u, Tick::from_wire(t), 0).is_some()),
+            "eating back to back"
+        );
+        u.action = Action::OnFire {
+            away: (0, 0),
+            left: game_core::time::Countdown::new(game_core::time::Ticks::new(5)),
+        };
         assert!((0..4).all(|t| turn_cue(&u, Tick::from_wire(t), 0) == Some(SoundCue::OnFire)));
     }
 

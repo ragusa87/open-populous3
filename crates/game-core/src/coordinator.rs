@@ -27,7 +27,14 @@ pub trait Coordinator: Sized {
     /// The coordinator of this kind `u` links to, if any.
     fn link_of(u: &Unit) -> Option<Id<Self>>;
     /// Its turn; `members`: the living units linked to it, in unit order.
-    fn tick(&mut self, id: Id<Self>, members: &[UnitId], now: Tick, world: &GameMap, rng: &mut Lcg) -> Step;
+    fn tick(
+        &mut self,
+        id: Id<Self>,
+        members: &[UnitId],
+        now: Tick,
+        world: &GameMap,
+        rng: &mut Lcg,
+    ) -> Step;
 }
 
 /// A unit's link to its coordinator (`Action::link`), one variant per kind.
@@ -76,11 +83,23 @@ impl Coordinators {
 
 /// The turn of every coordinator of one kind, in id order, its members found once for all; the finished ones are
 /// removed.
-pub fn tick_kind<C: Coordinator>(list: &mut Registry<C>, now: Tick, world: &GameMap, rng: &mut Lcg, events: &mut Vec<WorldEvent>) {
+pub fn tick_kind<C: Coordinator>(
+    list: &mut Registry<C>,
+    now: Tick,
+    world: &GameMap,
+    rng: &mut Lcg,
+    events: &mut Vec<WorldEvent>,
+) {
     let members = participants(&world.units, C::link_of);
     let mut finished = Vec::new();
     for (id, c) in list.iter_mut() {
-        let step = c.tick(id, members.get(&id).map_or(&[], Vec::as_slice), now, world, rng);
+        let step = c.tick(
+            id,
+            members.get(&id).map_or(&[], Vec::as_slice),
+            now,
+            world,
+            rng,
+        );
         events.extend(step.events);
         if step.finished {
             finished.push(id);
@@ -90,7 +109,10 @@ pub fn tick_kind<C: Coordinator>(list: &mut Registry<C>, now: Tick, world: &Game
 }
 
 /// The reverse of the units' links: the living units (ids, in unit order) linked to each coordinator of one kind.
-pub fn participants<C>(units: &[Unit], link_of: impl Fn(&Unit) -> Option<Id<C>>) -> BTreeMap<Id<C>, Vec<UnitId>> {
+pub fn participants<C>(
+    units: &[Unit],
+    link_of: impl Fn(&Unit) -> Option<Id<C>>,
+) -> BTreeMap<Id<C>, Vec<UnitId>> {
     let mut by = BTreeMap::<Id<C>, Vec<UnitId>>::new();
     for u in units.iter().filter(|u| u.is_alive()) {
         if let Some(id) = link_of(u) {
@@ -103,9 +125,9 @@ pub fn participants<C>(units: &[Unit], link_of: impl Fn(&Unit) -> Option<Id<C>>)
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::effect::DamageKind;
     use crate::time::{Countdown, Ticks};
+    use crate::tribes::TribeId;
     use crate::unit::{Action, UnitKind};
 
     /// A test coordinator: holds its units for `left` turns, hurting each by 1-3 (drawn) every turn when `hurt`, then
@@ -129,23 +151,51 @@ pub(crate) mod tests {
             }
         }
 
-        fn tick(&mut self, id: Id<Self>, units: &[UnitId], _now: Tick, _world: &GameMap, rng: &mut Lcg) -> Step {
+        fn tick(
+            &mut self,
+            id: Id<Self>,
+            units: &[UnitId],
+            _now: Tick,
+            _world: &GameMap,
+            rng: &mut Lcg,
+        ) -> Step {
             let mut events = Vec::new();
             if self.hurt {
-                events.extend(units.iter().map(|&unit| WorldEvent::Damage { unit, amount: 1 + (rng.next_u32() % 3) as u16, kind: DamageKind::Blast, from: None }));
+                events.extend(units.iter().map(|&unit| WorldEvent::Damage {
+                    unit,
+                    amount: 1 + (rng.next_u32() % 3) as u16,
+                    kind: DamageKind::Blast,
+                    from: None,
+                }));
             }
             let finished = self.left.tick();
             if finished && self.release {
-                events.extend(units.iter().map(|&unit| WorldEvent::Release { unit, from: Link::Gathering(id) }));
+                events.extend(units.iter().map(|&unit| WorldEvent::Release {
+                    unit,
+                    from: Link::Gathering(id),
+                }));
             }
             Step { finished, events }
         }
     }
 
     /// `units` gathered for `turns` turns.
-    fn gather(map: &mut GameMap, units: &[UnitId], turns: u32, hurt: bool, release: bool) -> Id<Gathering> {
+    fn gather(
+        map: &mut GameMap,
+        units: &[UnitId],
+        turns: u32,
+        hurt: bool,
+        release: bool,
+    ) -> Id<Gathering> {
         let id = map.new_id_of();
-        map.coordinators.gatherings.insert(id, Gathering { left: Countdown::new(Ticks::new(turns)), hurt, release });
+        map.coordinators.gatherings.insert(
+            id,
+            Gathering {
+                left: Countdown::new(Ticks::new(turns)),
+                hurt,
+                release,
+            },
+        );
         for &u in units {
             map.unit_mut(u).unwrap().action = Action::Gathered { gathering: id };
         }
@@ -156,7 +206,16 @@ pub(crate) mod tests {
     fn braves(map: &mut GameMap, n: usize) -> Vec<UnitId> {
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(1024), s.z);
-        (0..n).map(|k| map.spawn(TribeId::Blue, UnitKind::Brave, (at.0, at.1.wrapping_add(300 * k as u16))).id).collect()
+        (0..n)
+            .map(|k| {
+                map.spawn(
+                    TribeId::Blue,
+                    UnitKind::Brave,
+                    (at.0, at.1.wrapping_add(300 * k as u16)),
+                )
+                .id
+            })
+            .collect()
     }
 
     fn action(map: &GameMap, id: UnitId) -> Action {
@@ -173,10 +232,17 @@ pub(crate) mod tests {
         let g = gather(&mut map, &units, 2, false, true);
         map.tick();
         assert!(map.coordinators.gatherings.contains(g));
-        assert!(units.iter().all(|&u| action(&map, u) == Action::Gathered { gathering: g }));
+        assert!(
+            units
+                .iter()
+                .all(|&u| action(&map, u) == Action::Gathered { gathering: g })
+        );
         map.tick();
         assert!(!map.coordinators.gatherings.contains(g));
-        assert!(units.iter().all(|&u| action(&map, u) == Action::Idle), "released by its events, the same turn");
+        assert!(
+            units.iter().all(|&u| action(&map, u) == Action::Idle),
+            "released by its events, the same turn"
+        );
     }
 
     #[test]
@@ -201,8 +267,15 @@ pub(crate) mod tests {
         let ends = gather(&mut map, &units[..1], 1, false, false);
         let removed = gather(&mut map, &units[1..], 50, false, false);
         map.coordinators.gatherings.retain(|id, _| id != removed);
-        assert_eq!(map.linked(map.unit(units[1]).unwrap()), None, "linked to nothing any more");
-        assert_eq!(map.linked(map.unit(units[0]).unwrap()), Some(Link::Gathering(ends)));
+        assert_eq!(
+            map.linked(map.unit(units[1]).unwrap()),
+            None,
+            "linked to nothing any more"
+        );
+        assert_eq!(
+            map.linked(map.unit(units[0]).unwrap()),
+            Some(Link::Gathering(ends))
+        );
         map.tick();
         assert!(units.iter().all(|&u| action(&map, u) == Action::Idle));
     }
@@ -214,7 +287,10 @@ pub(crate) mod tests {
         let a = gather(&mut map, &units[..2], 5, false, false);
         let b = gather(&mut map, &units[3..], 5, false, false);
         let by = participants(&map.units, link_of);
-        assert_eq!(by, BTreeMap::from([(a, units[..2].to_vec()), (b, vec![units[3]])]));
+        assert_eq!(
+            by,
+            BTreeMap::from([(a, units[..2].to_vec()), (b, vec![units[3]])])
+        );
     }
 
     #[test]
@@ -223,7 +299,13 @@ pub(crate) mod tests {
         let free = braves(&mut map, 1)[0];
         let before = map.units.clone();
         let from = Link::Gathering(Id::from_raw(1));
-        map.apply_events(vec![WorldEvent::Release { unit: free, from }, WorldEvent::Release { unit: Id::from_raw(99_999), from }]);
+        map.apply_events(vec![
+            WorldEvent::Release { unit: free, from },
+            WorldEvent::Release {
+                unit: Id::from_raw(99_999),
+                from,
+            },
+        ]);
         assert_eq!(map.units, before);
     }
 
@@ -231,10 +313,14 @@ pub(crate) mod tests {
     fn its_damage_takes_the_one_hurt_path() {
         let mut map = GameMap::sandbox_units();
         let units = braves(&mut map, 2);
-        map.unit_mut(units[1]).unwrap().statuses.shield = crate::status::Timed::steps(crate::status::SHIELD_STEPS);
+        map.unit_mut(units[1]).unwrap().statuses.shield =
+            crate::status::Timed::steps(crate::status::SHIELD_STEPS);
         gather(&mut map, &units, 5, true, false);
         map.tick();
-        let hurt = |i: usize| { let h = map.unit(units[i]).unwrap().health; h.current() < h.max() };
+        let hurt = |i: usize| {
+            let h = map.unit(units[i]).unwrap().health;
+            h.current() < h.max()
+        };
         assert!(hurt(0));
         assert!(!hurt(1), "shielded");
     }

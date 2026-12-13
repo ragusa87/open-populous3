@@ -18,7 +18,10 @@ impl Plugin for CursorDebugPlugin {
 
 /// "Wayland" / "Xlib" / "Xcb" from the raw display handle's debug output.
 pub fn backend_name(display_handle_debug: &str) -> &str {
-    display_handle_debug.split(['(', ' ', '{']).next().unwrap_or(display_handle_debug)
+    display_handle_debug
+        .split(['(', ' ', '{'])
+        .next()
+        .unwrap_or(display_handle_debug)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -35,12 +38,20 @@ fn log_cursor(
     mut last_edge_log: Local<f32>,
 ) {
     if !*backend_logged && let Some(h) = handles.iter().next() {
-        info!("cursor-debug: display backend {}", backend_name(&format!("{:?}", h.get_display_handle())));
+        info!(
+            "cursor-debug: display backend {}",
+            backend_name(&format!("{:?}", h.get_display_handle()))
+        );
         *backend_logged = true;
     }
-    let Some((window, options)) = windows.iter().next() else { return };
+    let Some((window, options)) = windows.iter().next() else {
+        return;
+    };
     if options.is_changed() {
-        info!("cursor-debug: grab mode requested {:?}, visible {}", options.grab_mode, options.visible);
+        info!(
+            "cursor-debug: grab mode requested {:?}, visible {}",
+            options.grab_mode, options.visible
+        );
     }
     for f in focus.read() {
         info!("cursor-debug: focused {}", f.focused);
@@ -49,13 +60,22 @@ fn log_cursor(
         info!("cursor-debug: cursor entered window");
     }
     for _ in left.read() {
-        warn!("cursor-debug: system cursor LEFT the window (grab {:?}, focused {})", options.grab_mode, window.focused);
+        warn!(
+            "cursor-debug: system cursor LEFT the window (grab {:?}, focused {})",
+            options.grab_mode, window.focused
+        );
     }
     let now = time.elapsed_secs();
     if let Some(c) = cursor.effective(window.cursor_position()) {
         let size = window.size();
-        if crate::edge_push::on_edge(c, size) && motion.delta != Vec2::ZERO && now - *last_edge_log > 0.5 {
-            info!("cursor-debug: on edge at {c:?} of {size:?}, pushing {:?}", motion.delta);
+        if crate::edge_push::on_edge(c, size)
+            && motion.delta != Vec2::ZERO
+            && now - *last_edge_log > 0.5
+        {
+            info!(
+                "cursor-debug: on edge at {c:?} of {size:?}, pushing {:?}",
+                motion.delta
+            );
             *last_edge_log = now;
         }
     }
@@ -67,7 +87,10 @@ mod tests {
 
     #[test]
     fn backend_names() {
-        assert_eq!(backend_name("Wayland(WaylandDisplayHandle { display: 0x1 })"), "Wayland");
+        assert_eq!(
+            backend_name("Wayland(WaylandDisplayHandle { display: 0x1 })"),
+            "Wayland"
+        );
         assert_eq!(backend_name("Xlib(XlibDisplayHandle { .. })"), "Xlib");
     }
 }

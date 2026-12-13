@@ -30,7 +30,9 @@ pub fn prayer_frame(frames: usize, turns: u32, id: u32) -> usize {
             return (left / TURNS_PER_FRAME) as usize;
         }
         left -= cycle;
-        let hold = HOLD_MIN + Lcg(id.wrapping_mul(2_654_435_761) ^ n.wrapping_mul(0x9E37_79B9)).next_u32() % HOLD_SPAN;
+        let hold = HOLD_MIN
+            + Lcg(id.wrapping_mul(2_654_435_761) ^ n.wrapping_mul(0x9E37_79B9)).next_u32()
+                % HOLD_SPAN;
         if left < hold {
             return 0;
         }
@@ -53,8 +55,14 @@ mod tests {
         let frames = 4;
         let cycle: Vec<usize> = (0..12).map(|t| prayer_frame(frames, t, 7)).collect();
         assert_eq!(cycle, [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]);
-        let held = (12..40).take_while(|&t| prayer_frame(frames, t, 7) == 0).count() as u32 - TURNS_PER_FRAME;
-        assert!((HOLD_MIN..HOLD_MIN + HOLD_SPAN).contains(&held), "held {held} turns, then the next cycle's first frame");
+        let held = (12..40)
+            .take_while(|&t| prayer_frame(frames, t, 7) == 0)
+            .count() as u32
+            - TURNS_PER_FRAME;
+        assert!(
+            (HOLD_MIN..HOLD_MIN + HOLD_SPAN).contains(&held),
+            "held {held} turns, then the next cycle's first frame"
+        );
         assert_eq!(prayer_frame(frames, 12 + held + 3, 7), 1, "the next cycle");
         assert_eq!(prayer_frame(0, 5, 7), 0);
     }

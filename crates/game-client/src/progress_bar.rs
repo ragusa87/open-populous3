@@ -25,11 +25,23 @@ pub struct ProgressBar {
 impl ProgressBar {
     /// An empty horizontal bar in `color`, with or without the finer layer.
     pub fn horizontal(color: Color, fine: bool) -> Self {
-        ProgressBar { fill: 0.0, fine: fine.then_some((0, 0)), blocked: false, horizontal: true, color }
+        ProgressBar {
+            fill: 0.0,
+            fine: fine.then_some((0, 0)),
+            blocked: false,
+            horizontal: true,
+            color,
+        }
     }
 
     pub fn vertical(color: Color) -> Self {
-        ProgressBar { fill: 0.0, fine: None, blocked: false, horizontal: false, color }
+        ProgressBar {
+            fill: 0.0,
+            fine: None,
+            blocked: false,
+            horizontal: false,
+            color,
+        }
     }
 }
 
@@ -49,35 +61,85 @@ pub fn fine_fill(value: u32, max: u32, width: u32) -> f32 {
 }
 
 /// Spawns `bar` as a track sized by `track` (its thickness, length...), with its parts.
-pub fn spawn<'a>(parent: &'a mut ChildSpawnerCommands, bar: ProgressBar, track: Node) -> EntityCommands<'a> {
+pub fn spawn<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    bar: ProgressBar,
+    track: Node,
+) -> EntityCommands<'a> {
     let fill = if bar.horizontal {
-        Node { position_type: PositionType::Absolute, left: px(0), top: px(0), bottom: px(0), width: px(0), ..default() }
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            top: px(0),
+            bottom: px(0),
+            width: px(0),
+            ..default()
+        }
     } else {
-        Node { position_type: PositionType::Absolute, left: px(0), right: px(0), bottom: px(0), height: px(0), ..default() }
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            right: px(0),
+            bottom: px(0),
+            height: px(0),
+            ..default()
+        }
     };
-    let mut entity = parent.spawn((track, bar, BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Pickable::IGNORE));
+    let mut entity = parent.spawn((
+        track,
+        bar,
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
+        Pickable::IGNORE,
+    ));
     entity.with_children(|t| {
         if bar.fine.is_some() {
-            t.spawn((fill.clone(), BackgroundColor(FINE), Part { fine: true }, Pickable::IGNORE));
+            t.spawn((
+                fill.clone(),
+                BackgroundColor(FINE),
+                Part { fine: true },
+                Pickable::IGNORE,
+            ));
         }
-        t.spawn((fill, BackgroundColor(bar.color), Part { fine: false }, Pickable::IGNORE));
+        t.spawn((
+            fill,
+            BackgroundColor(bar.color),
+            Part { fine: false },
+            Pickable::IGNORE,
+        ));
     });
     entity
 }
 
 /// Each bar's parts sized from its `ProgressBar`: the fill its share of the track, the finer layer its share of the
 /// track's laid-out length (whole pixels, as the original's).
-fn size_bars(bars: Query<(&ProgressBar, &ComputedNode)>, mut parts: Query<(&Part, &ChildOf, &mut Node)>) {
+fn size_bars(
+    bars: Query<(&ProgressBar, &ComputedNode)>,
+    mut parts: Query<(&Part, &ChildOf, &mut Node)>,
+) {
     for (part, parent, mut node) in &mut parts {
-        let Ok((bar, track)) = bars.get(parent.parent()) else { continue };
+        let Ok((bar, track)) = bars.get(parent.parent()) else {
+            continue;
+        };
         let share = match (part.fine, bar.fine) {
             (true, Some((value, max))) => {
-                let length = if bar.horizontal { track.size().x } else { track.size().y };
-                fine_fill(value, max, (length * track.inverse_scale_factor()).round() as u32) * 100.0
+                let length = if bar.horizontal {
+                    track.size().x
+                } else {
+                    track.size().y
+                };
+                fine_fill(
+                    value,
+                    max,
+                    (length * track.inverse_scale_factor()).round() as u32,
+                ) * 100.0
             }
             _ => bar.fill.clamp(0.0, 1.0) * 100.0,
         };
-        let size = if bar.horizontal { &mut node.width } else { &mut node.height };
+        let size = if bar.horizontal {
+            &mut node.width
+        } else {
+            &mut node.height
+        };
         if *size != percent(share) {
             *size = percent(share);
         }
@@ -85,12 +147,22 @@ fn size_bars(bars: Query<(&ProgressBar, &ComputedNode)>, mut parts: Query<(&Part
 }
 
 /// Blocked bars blink: their parts fade out and back in.
-fn blink_bars(time: Res<Time>, bars: Query<&ProgressBar>, mut parts: Query<(&Part, &ChildOf, &mut BackgroundColor)>) {
+fn blink_bars(
+    time: Res<Time>,
+    bars: Query<&ProgressBar>,
+    mut parts: Query<(&Part, &ChildOf, &mut BackgroundColor)>,
+) {
     let on = (time.elapsed_secs() * BLINK_HZ).fract() < 0.5;
     for (part, parent, mut color) in &mut parts {
-        let Ok(bar) = bars.get(parent.parent()) else { continue };
+        let Ok(bar) = bars.get(parent.parent()) else {
+            continue;
+        };
         let base = if part.fine { FINE } else { bar.color };
-        let shown = if bar.blocked && !on { base.with_alpha(0.2) } else { base };
+        let shown = if bar.blocked && !on {
+            base.with_alpha(0.2)
+        } else {
+            base
+        };
         color.set_if_neq(BackgroundColor(shown));
     }
 }
@@ -117,7 +189,10 @@ mod tests {
         assert!((fine_fill(52, 3500, 100) - 0.4857).abs() < 1e-3);
         assert_eq!(fine_fill(0, 3500, 100), 0.0);
         assert_eq!(fine_fill(10, 0, 100), 0.0, "nothing to make");
-        assert!(fine_fill(u16::MAX as u32, u16::MAX as u32 - 1, u32::MAX) < 1.0, "no overflow");
+        assert!(
+            fine_fill(u16::MAX as u32, u16::MAX as u32 - 1, u32::MAX) < 1.0,
+            "no overflow"
+        );
     }
 
     #[test]

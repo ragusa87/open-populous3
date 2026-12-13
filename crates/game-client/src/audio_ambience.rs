@@ -3,7 +3,7 @@
 //! wildlife where trees are. Pure choices, thin systems.
 
 use crate::audio::{LoopKey, LoopKind, PlayLoop, PlaySound, SoundCue, StopLoop};
-use crate::audio_world::{cells, looping, roll, Kept};
+use crate::audio_world::{Kept, cells, looping, roll};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::terrain::Heightmap;
@@ -24,7 +24,17 @@ pub enum Layer {
 }
 
 impl Layer {
-    pub const ALL: [Layer; 9] = [Layer::LowLand, Layer::Shore, Layer::HighLand, Layer::Sea, Layer::SeaWind, Layer::HellLowLand, Layer::HellShore, Layer::HellHighLand, Layer::HellSea];
+    pub const ALL: [Layer; 9] = [
+        Layer::LowLand,
+        Layer::Shore,
+        Layer::HighLand,
+        Layer::Sea,
+        Layer::SeaWind,
+        Layer::HellLowLand,
+        Layer::HellShore,
+        Layer::HellHighLand,
+        Layer::HellSea,
+    ];
 
     pub fn id(self) -> u8 {
         match self {
@@ -77,8 +87,18 @@ const SEA_WIND: u8 = 16;
 /// The four layers of a theme: low land, shore, high land, sea.
 pub fn layers(theme: Option<u8>) -> [Layer; 4] {
     match theme {
-        Some(HELL) => [Layer::HellLowLand, Layer::HellShore, Layer::HellHighLand, Layer::HellSea],
-        Some(SEA_WIND) => [Layer::LowLand, Layer::Shore, Layer::HighLand, Layer::SeaWind],
+        Some(HELL) => [
+            Layer::HellLowLand,
+            Layer::HellShore,
+            Layer::HellHighLand,
+            Layer::HellSea,
+        ],
+        Some(SEA_WIND) => [
+            Layer::LowLand,
+            Layer::Shore,
+            Layer::HighLand,
+            Layer::SeaWind,
+        ],
         _ => [Layer::LowLand, Layer::Shore, Layer::HighLand, Layer::Sea],
     }
 }
@@ -126,7 +146,12 @@ pub fn weights(g: Ground, theme: Option<u8>) -> [(Layer, u32); 4] {
     let near = g.near().max(1);
     let share = |n: u32| (n * 256 / near).min(255);
     let [low, shore, high, sea] = layers(theme);
-    [(low, share(g.low)), (shore, share(2 * g.low.min(g.water))), (high, share(g.high)), (sea, share(g.water))]
+    [
+        (low, share(g.low)),
+        (shore, share(2 * g.low.min(g.water))),
+        (high, share(g.high)),
+        (sea, share(g.water)),
+    ]
 }
 
 /// The bed: the three heaviest layers with any weight, heaviest first.
@@ -154,11 +179,31 @@ fn key(layer: Layer) -> LoopKey {
     LoopKey(7 << 32 | layer.id() as u64)
 }
 
-fn ambience(map: Res<CurrentMap>, listener: Res<crate::audio::ListenerState>, time: Res<Time>, mut kept: Local<Kept>, mut draws: Local<u64>, mut plays: MessageWriter<PlayLoop>, mut stops: MessageWriter<StopLoop>, mut sounds: MessageWriter<PlaySound>) {
+fn ambience(
+    map: Res<CurrentMap>,
+    listener: Res<crate::audio::ListenerState>,
+    time: Res<Time>,
+    mut kept: Local<Kept>,
+    mut draws: Local<u64>,
+    mut plays: MessageWriter<PlayLoop>,
+    mut stops: MessageWriter<StopLoop>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
     let map = &map.0;
     let focus = listener.0.focus;
     let g = ground(&map.terrain, focus);
-    let loops: Vec<PlayLoop> = bed(weights(g, map.theme)).into_iter().map(|(layer, w)| looping(key(layer), SoundCue::Bed(layer), LoopKind::Variety, None, w as f32 / 255.0)).collect();
+    let loops: Vec<PlayLoop> = bed(weights(g, map.theme))
+        .into_iter()
+        .map(|(layer, w)| {
+            looping(
+                key(layer),
+                SoundCue::Bed(layer),
+                LoopKind::Variety,
+                None,
+                w as f32 / 255.0,
+            )
+        })
+        .collect();
     kept.update(loops, &mut plays, &mut stops);
     let secs = time.delta_secs();
     let mut draw = || {
@@ -196,7 +241,15 @@ mod tests {
         assert_eq!(layers(None)[3], Layer::Sea);
         assert_eq!(layers(Some(16))[3], Layer::SeaWind);
         assert_eq!(layers(Some(16))[0], Layer::LowLand);
-        assert_eq!(layers(Some(30)), [Layer::HellLowLand, Layer::HellShore, Layer::HellHighLand, Layer::HellSea]);
+        assert_eq!(
+            layers(Some(30)),
+            [
+                Layer::HellLowLand,
+                Layer::HellShore,
+                Layer::HellHighLand,
+                Layer::HellSea
+            ]
+        );
         assert_eq!(Wilds::of(Some(22)).id(), 0xC2);
         assert_eq!(Wilds::of(Some(3)).id(), 0x1C);
     }
@@ -207,22 +260,61 @@ mod tests {
         terrain.set(0, 0, 100);
         terrain.set(63, 0, 900);
         let g = ground(&terrain, Vec2::new(0.5, 0.5));
-        assert_eq!(g, Ground { low: 1, high: 1, water: 25 * 25 - 2 });
+        assert_eq!(
+            g,
+            Ground {
+                low: 1,
+                high: 1,
+                water: 25 * 25 - 2
+            }
+        );
     }
 
     #[test]
     fn the_bed_is_the_three_heaviest_layers() {
-        let g = Ground { low: 50, high: 10, water: 40 };
+        let g = Ground {
+            low: 50,
+            high: 10,
+            water: 40,
+        };
         let w = weights(g, None);
-        assert_eq!(w, [(Layer::LowLand, 128), (Layer::Shore, 204), (Layer::HighLand, 25), (Layer::Sea, 102)]);
-        assert_eq!(bed(w), vec![(Layer::Shore, 204), (Layer::LowLand, 128), (Layer::Sea, 102)]);
-        let open_sea = weights(Ground { low: 0, high: 0, water: 9 }, None);
-        assert_eq!(bed(open_sea), vec![(Layer::Sea, 255)], "no weight, no layer");
+        assert_eq!(
+            w,
+            [
+                (Layer::LowLand, 128),
+                (Layer::Shore, 204),
+                (Layer::HighLand, 25),
+                (Layer::Sea, 102)
+            ]
+        );
+        assert_eq!(
+            bed(w),
+            vec![
+                (Layer::Shore, 204),
+                (Layer::LowLand, 128),
+                (Layer::Sea, 102)
+            ]
+        );
+        let open_sea = weights(
+            Ground {
+                low: 0,
+                high: 0,
+                water: 9,
+            },
+            None,
+        );
+        assert_eq!(
+            bed(open_sea),
+            vec![(Layer::Sea, 255)],
+            "no weight, no layer"
+        );
     }
 
     #[test]
     fn a_roll_comes_up_at_its_odds() {
-        let hits = (0..100_000u64).filter(|&i| rolled(128, 1.0 / ORIGINAL_FPS, roll(i, 1))).count();
+        let hits = (0..100_000u64)
+            .filter(|&i| rolled(128, 1.0 / ORIGINAL_FPS, roll(i, 1)))
+            .count();
         assert!((600..960).contains(&hits), "{hits} in 100000, about 781");
         assert!(!rolled(128, 0.0, 0));
     }

@@ -15,19 +15,31 @@ use std::io::{self, Read, Write};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Message {
-    Hello { player: TribeId },
+    Hello {
+        player: TribeId,
+    },
     /// From the host before the first turn: the game's seed (`GameMap::seeded`), the same for every peer.
-    Start { seed: u32 },
+    Start {
+        seed: u32,
+    },
     /// All commands a player issues for one simulation tick (possibly none): its turn.
-    Tick { tick: Tick, commands: Vec<Command> },
+    Tick {
+        tick: Tick,
+        commands: Vec<Command>,
+    },
     /// A peer's own resolved spell constants (`game_core::spell_book::SpellBook::constants_hash`), exchanged
     /// at game start so a mismatch (different installs, or one with and one without `constant.dat`) is caught
     /// before it silently desyncs mid-match instead of after (spells.md "Mana"). Not yet sent/checked by any
     /// driver (docs/todo/multiplayer.md "Network driver"): the codec exists so that plan can send it without inventing a tag.
-    Handshake { constants_hash: u64 },
+    Handshake {
+        constants_hash: u64,
+    },
     /// A peer's `GameMap::checksum` after running `tick`: a different one from another peer for the same tick is
     /// a desync (multiplayer.md "Schedule").
-    Checksum { tick: Tick, hash: u64 },
+    Checksum {
+        tick: Tick,
+        hash: u64,
+    },
 }
 
 /// Whether two peers' `Message::Handshake` hashes agree: `false` is a fatal "cannot join: constants mismatch",
@@ -173,7 +185,11 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
             b.extend([1, player.as_u8()]);
             encode_order(b, order);
         }
-        Command::OrderUnit { player, unit, order } => {
+        Command::OrderUnit {
+            player,
+            unit,
+            order,
+        } => {
             b.extend([2, player.as_u8()]);
             put_id(b, *unit);
             encode_order(b, order);
@@ -188,12 +204,21 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
             b.extend(at.0.to_le_bytes());
             b.extend(at.1.to_le_bytes());
         }
-        Command::QueueOrder { player, unit, order } => {
+        Command::QueueOrder {
+            player,
+            unit,
+            order,
+        } => {
             b.extend([5, player.as_u8()]);
             put_id(b, *unit);
             encode_order(b, order);
         }
-        Command::PlaceBuilding { player, kind, at, facing } => {
+        Command::PlaceBuilding {
+            player,
+            kind,
+            at,
+            facing,
+        } => {
             b.extend([6, player.as_u8(), kind.model()]);
             b.extend(at.0.to_le_bytes());
             b.extend(at.1.to_le_bytes());
@@ -204,14 +229,26 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
             b.extend(at.0.to_le_bytes());
             b.extend(at.1.to_le_bytes());
         }
-        Command::Dismantle { player, building, on } => {
+        Command::Dismantle {
+            player,
+            building,
+            on,
+        } => {
             b.extend([8, player.as_u8()]);
             put_id(b, *building);
             b.push(*on as u8);
         }
         Command::CastSelf { player, kind } => b.extend([9, player.as_u8(), spell_index(*kind)]),
-        Command::PauseSpell { player, kind, paused } => b.extend([10, player.as_u8(), spell_index(*kind), *paused as u8]),
-        Command::MoveVehicle { player, vehicle, to } => {
+        Command::PauseSpell {
+            player,
+            kind,
+            paused,
+        } => b.extend([10, player.as_u8(), spell_index(*kind), *paused as u8]),
+        Command::MoveVehicle {
+            player,
+            vehicle,
+            to,
+        } => {
             b.extend([11, player.as_u8()]);
             put_id(b, *vehicle);
             b.extend(to.0.to_le_bytes());
@@ -231,7 +268,11 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
             b.extend(at.0.to_le_bytes());
             b.extend(at.1.to_le_bytes());
         }
-        Command::SetPatrolTarget { player, units, target } => {
+        Command::SetPatrolTarget {
+            player,
+            units,
+            target,
+        } => {
             b.extend([15, player.as_u8()]);
             put_units(b, units);
             put_target(b, *target);
@@ -242,7 +283,11 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
             b.extend(at.0.to_le_bytes());
             b.extend(at.1.to_le_bytes());
         }
-        Command::AddPatrolTargetPoint { player, units, target } => {
+        Command::AddPatrolTargetPoint {
+            player,
+            units,
+            target,
+        } => {
             b.extend([17, player.as_u8()]);
             put_units(b, units);
             put_target(b, *target);
@@ -374,11 +419,15 @@ fn encode_order(b: &mut Vec<u8>, order: &Order) {
             b.push(10);
             put_worship_at(b, *at);
         }
-        Order::Attack { target: Target::Unit(id) } => {
+        Order::Attack {
+            target: Target::Unit(id),
+        } => {
             b.push(11);
             put_id(b, *id);
         }
-        Order::Attack { target: Target::Building(id) } => {
+        Order::Attack {
+            target: Target::Building(id),
+        } => {
             b.push(12);
             put_id(b, *id);
         }
@@ -401,58 +450,183 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
     match kind {
         0 => {
             let spell = match c.u8()? {
-                0 => Spell::LandBridge { from: c.cell()?, to: c.cell()? },
-                1 => Spell::Flatten { at: (c.u16()?, c.u16()?) },
+                0 => Spell::LandBridge {
+                    from: c.cell()?,
+                    to: c.cell()?,
+                },
+                1 => Spell::Flatten {
+                    at: (c.u16()?, c.u16()?),
+                },
                 2 => Spell::Erode { at: c.cell()? },
                 3 => Spell::Raise { at: c.cell()? },
-                4 => Spell::Teleport { to: (c.u16()?, c.u16()?) },
-                5 => Spell::Blast { at: (c.u16()?, c.u16()?) },
-                6 => Spell::Lightning { at: (c.u16()?, c.u16()?) },
-                7 => Spell::Armageddon { at: (c.u16()?, c.u16()?) },
-                8 => Spell::Swamp { at: (c.u16()?, c.u16()?) },
-                9 => Spell::Convert { at: (c.u16()?, c.u16()?) },
-                10 => Spell::Hypnotism { at: (c.u16()?, c.u16()?) },
-                11 => Spell::Volcano { at: (c.u16()?, c.u16()?) },
-                12 => Spell::Firestorm { at: (c.u16()?, c.u16()?) },
-                13 => Spell::Earthquake { at: (c.u16()?, c.u16()?) },
-                14 => Spell::MagicalShield { at: (c.u16()?, c.u16()?) },
-                15 => Spell::Bloodlust { at: (c.u16()?, c.u16()?) },
-                16 => Spell::Invisibility { at: (c.u16()?, c.u16()?) },
-                17 => Spell::Swarm { at: (c.u16()?, c.u16()?) },
-                18 => Spell::AngelOfDeath { at: (c.u16()?, c.u16()?) },
-                19 => Spell::GhostArmy { at: (c.u16()?, c.u16()?) },
-                20 => Spell::Whirlwind { at: (c.u16()?, c.u16()?) },
+                4 => Spell::Teleport {
+                    to: (c.u16()?, c.u16()?),
+                },
+                5 => Spell::Blast {
+                    at: (c.u16()?, c.u16()?),
+                },
+                6 => Spell::Lightning {
+                    at: (c.u16()?, c.u16()?),
+                },
+                7 => Spell::Armageddon {
+                    at: (c.u16()?, c.u16()?),
+                },
+                8 => Spell::Swamp {
+                    at: (c.u16()?, c.u16()?),
+                },
+                9 => Spell::Convert {
+                    at: (c.u16()?, c.u16()?),
+                },
+                10 => Spell::Hypnotism {
+                    at: (c.u16()?, c.u16()?),
+                },
+                11 => Spell::Volcano {
+                    at: (c.u16()?, c.u16()?),
+                },
+                12 => Spell::Firestorm {
+                    at: (c.u16()?, c.u16()?),
+                },
+                13 => Spell::Earthquake {
+                    at: (c.u16()?, c.u16()?),
+                },
+                14 => Spell::MagicalShield {
+                    at: (c.u16()?, c.u16()?),
+                },
+                15 => Spell::Bloodlust {
+                    at: (c.u16()?, c.u16()?),
+                },
+                16 => Spell::Invisibility {
+                    at: (c.u16()?, c.u16()?),
+                },
+                17 => Spell::Swarm {
+                    at: (c.u16()?, c.u16()?),
+                },
+                18 => Spell::AngelOfDeath {
+                    at: (c.u16()?, c.u16()?),
+                },
+                19 => Spell::GhostArmy {
+                    at: (c.u16()?, c.u16()?),
+                },
+                20 => Spell::Whirlwind {
+                    at: (c.u16()?, c.u16()?),
+                },
                 _ => return None,
             };
             Some(Command::Cast { player, spell })
         }
-        1 => Some(Command::Order { player, order: decode_order(c)? }),
-        2 => Some(Command::OrderUnit { player, unit: c.id()?, order: decode_order(c)? }),
-        3 => Some(Command::PlaceCampfire { player, at: (c.u16()?, c.u16()?) }),
-        4 => Some(Command::RemoveCampfire { player, at: (c.u16()?, c.u16()?) }),
-        5 => Some(Command::QueueOrder { player, unit: c.id()?, order: decode_order(c)? }),
-        6 => Some(Command::PlaceBuilding { player, kind: BuildingKind::from_model(c.u8()?), at: (c.u16()?, c.u16()?), facing: c.u8()? }),
-        7 => Some(Command::CancelBuilding { player, at: (c.u16()?, c.u16()?) }),
-        8 => Some(Command::Dismantle { player, building: c.id()?, on: c.u8()? != 0 }),
-        9 => Some(Command::CastSelf { player, kind: *SpellKind::ALL.get(c.u8()? as usize)? }),
-        10 => Some(Command::PauseSpell { player, kind: *SpellKind::ALL.get(c.u8()? as usize)?, paused: c.u8()? != 0 }),
-        11 => Some(Command::MoveVehicle { player, vehicle: c.id()?, to: (c.u16()?, c.u16()?) }),
-        12 => Some(Command::Unload { player, vehicle: c.id()? }),
-        13 => Some(Command::ClearSwamp { player, swamp: c.id()? }),
-        14 => Some(Command::SetPatrol { player, units: get_units(c)?, at: (c.u16()?, c.u16()?) }),
-        15 => Some(Command::SetPatrolTarget { player, units: get_units(c)?, target: get_target(c)? }),
-        16 => Some(Command::AddPatrolPoint { player, units: get_units(c)?, at: (c.u16()?, c.u16()?) }),
-        17 => Some(Command::AddPatrolTargetPoint { player, units: get_units(c)?, target: get_target(c)? }),
-        18 => Some(Command::ReleasePatrol { player, units: get_units(c)? }),
+        1 => Some(Command::Order {
+            player,
+            order: decode_order(c)?,
+        }),
+        2 => Some(Command::OrderUnit {
+            player,
+            unit: c.id()?,
+            order: decode_order(c)?,
+        }),
+        3 => Some(Command::PlaceCampfire {
+            player,
+            at: (c.u16()?, c.u16()?),
+        }),
+        4 => Some(Command::RemoveCampfire {
+            player,
+            at: (c.u16()?, c.u16()?),
+        }),
+        5 => Some(Command::QueueOrder {
+            player,
+            unit: c.id()?,
+            order: decode_order(c)?,
+        }),
+        6 => Some(Command::PlaceBuilding {
+            player,
+            kind: BuildingKind::from_model(c.u8()?),
+            at: (c.u16()?, c.u16()?),
+            facing: c.u8()?,
+        }),
+        7 => Some(Command::CancelBuilding {
+            player,
+            at: (c.u16()?, c.u16()?),
+        }),
+        8 => Some(Command::Dismantle {
+            player,
+            building: c.id()?,
+            on: c.u8()? != 0,
+        }),
+        9 => Some(Command::CastSelf {
+            player,
+            kind: *SpellKind::ALL.get(c.u8()? as usize)?,
+        }),
+        10 => Some(Command::PauseSpell {
+            player,
+            kind: *SpellKind::ALL.get(c.u8()? as usize)?,
+            paused: c.u8()? != 0,
+        }),
+        11 => Some(Command::MoveVehicle {
+            player,
+            vehicle: c.id()?,
+            to: (c.u16()?, c.u16()?),
+        }),
+        12 => Some(Command::Unload {
+            player,
+            vehicle: c.id()?,
+        }),
+        13 => Some(Command::ClearSwamp {
+            player,
+            swamp: c.id()?,
+        }),
+        14 => Some(Command::SetPatrol {
+            player,
+            units: get_units(c)?,
+            at: (c.u16()?, c.u16()?),
+        }),
+        15 => Some(Command::SetPatrolTarget {
+            player,
+            units: get_units(c)?,
+            target: get_target(c)?,
+        }),
+        16 => Some(Command::AddPatrolPoint {
+            player,
+            units: get_units(c)?,
+            at: (c.u16()?, c.u16()?),
+        }),
+        17 => Some(Command::AddPatrolTargetPoint {
+            player,
+            units: get_units(c)?,
+            target: get_target(c)?,
+        }),
+        18 => Some(Command::ReleasePatrol {
+            player,
+            units: get_units(c)?,
+        }),
         20 => Some(Command::CancelFlyby { player }),
         21 => Some(Command::CancelGuard { player }),
-        22 => Some(Command::PlaceTree { player, at: (c.u16()?, c.u16()?) }),
-        23 => Some(Command::Eject { player, building: c.id()? }),
-        24 => Some(Command::RevealSpy { player, unit: c.id()? }),
-        25 => Some(Command::OpenMessage { player, message: c.id()? }),
-        26 => Some(Command::CloseMessage { player, delete: c.u8()? != 0 }),
-        27 => Some(Command::DeleteMessage { player, message: c.id()? }),
-        28 => Some(Command::SetWorldView { player, on: c.u8()? != 0 }),
+        22 => Some(Command::PlaceTree {
+            player,
+            at: (c.u16()?, c.u16()?),
+        }),
+        23 => Some(Command::Eject {
+            player,
+            building: c.id()?,
+        }),
+        24 => Some(Command::RevealSpy {
+            player,
+            unit: c.id()?,
+        }),
+        25 => Some(Command::OpenMessage {
+            player,
+            message: c.id()?,
+        }),
+        26 => Some(Command::CloseMessage {
+            player,
+            delete: c.u8()? != 0,
+        }),
+        27 => Some(Command::DeleteMessage {
+            player,
+            message: c.id()?,
+        }),
+        28 => Some(Command::SetWorldView {
+            player,
+            on: c.u8()? != 0,
+        }),
         _ => None,
     }
 }
@@ -475,7 +649,9 @@ fn get_target(c: &mut Cursor) -> Option<Target> {
 /// Where `Order::Worship` prays, from the wire: tag `u8` (0 a vault's stored corner, 1 a totem's id).
 fn get_worship_at(c: &mut Cursor) -> Option<WorshipAt> {
     match c.u8()? {
-        0 => Some(WorshipAt::Vault { corner: (c.u16()?, c.u16()?) }),
+        0 => Some(WorshipAt::Vault {
+            corner: (c.u16()?, c.u16()?),
+        }),
         1 => Some(WorshipAt::Totem { id: c.id()? }),
         _ => None,
     }
@@ -483,22 +659,44 @@ fn get_worship_at(c: &mut Cursor) -> Option<WorshipAt> {
 
 fn decode_order(c: &mut Cursor) -> Option<Order> {
     Some(match c.u8()? {
-        0 => Order::MoveTo { x: c.u16()?, z: c.u16()? },
+        0 => Order::MoveTo {
+            x: c.u16()?,
+            z: c.u16()?,
+        },
         2 => Order::Cast,
         3 => Order::Stop,
-        4 => Order::Campfire { fire: (c.u16()?, c.u16()?), point: c.u8()? },
-        5 => Order::CutTree { tree: (c.u16()?, c.u16()?) },
+        4 => Order::Campfire {
+            fire: (c.u16()?, c.u16()?),
+            point: c.u8()?,
+        },
+        5 => Order::CutTree {
+            tree: (c.u16()?, c.u16()?),
+        },
         6 => Order::FetchWood,
-        7 => Order::PickUp { at: (c.u16()?, c.u16()?) },
-        8 => Order::Build { site: (c.u16()?, c.u16()?) },
-        9 => Order::Enter { site: (c.u16()?, c.u16()?) },
-        10 => Order::Worship { at: get_worship_at(c)? },
-        11 => Order::Attack { target: Target::Unit(c.id()?) },
-        12 => Order::Attack { target: Target::Building(c.id()?) },
+        7 => Order::PickUp {
+            at: (c.u16()?, c.u16()?),
+        },
+        8 => Order::Build {
+            site: (c.u16()?, c.u16()?),
+        },
+        9 => Order::Enter {
+            site: (c.u16()?, c.u16()?),
+        },
+        10 => Order::Worship {
+            at: get_worship_at(c)?,
+        },
+        11 => Order::Attack {
+            target: Target::Unit(c.id()?),
+        },
+        12 => Order::Attack {
+            target: Target::Building(c.id()?),
+        },
         13 => Order::Board { vehicle: c.id()? },
         14 => Order::GetOff,
         15 => Order::Guard,
-        16 => Order::Disguise { tribe: TribeId::from_u8(c.u8()?)? },
+        16 => Order::Disguise {
+            tribe: TribeId::from_u8(c.u8()?)?,
+        },
         17 => Order::Arson { building: c.id()? },
         _ => return None,
     })
@@ -507,7 +705,9 @@ fn decode_order(c: &mut Cursor) -> Option<Order> {
 pub fn decode(b: &[u8]) -> Option<Message> {
     let mut c = Cursor(b);
     match c.u8()? {
-        0 => Some(Message::Hello { player: TribeId::from_u8(c.u8()?)? }),
+        0 => Some(Message::Hello {
+            player: TribeId::from_u8(c.u8()?)?,
+        }),
         2 => Some(Message::Start { seed: c.u32()? }),
         1 => {
             let tick = Tick::from_wire(u32::from_le_bytes(c.take(4)?.try_into().ok()?));
@@ -518,8 +718,13 @@ pub fn decode(b: &[u8]) -> Option<Message> {
             }
             Some(Message::Tick { tick, commands })
         }
-        3 => Some(Message::Handshake { constants_hash: c.u64()? }),
-        4 => Some(Message::Checksum { tick: Tick::from_wire(c.u32()?), hash: c.u64()? }),
+        3 => Some(Message::Handshake {
+            constants_hash: c.u64()?,
+        }),
+        4 => Some(Message::Checksum {
+            tick: Tick::from_wire(c.u32()?),
+            hash: c.u64()?,
+        }),
         _ => None,
     }
 }
@@ -551,7 +756,8 @@ impl<'a> Cursor<'a> {
         self.take(2).map(|b| u16::from_le_bytes([b[0], b[1]]))
     }
     fn i16(&mut self) -> Option<i32> {
-        self.take(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as i32)
+        self.take(2)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]) as i32)
     }
     fn cell(&mut self) -> Option<(i32, i32)> {
         Some((self.i16()?, self.i16()?))
@@ -567,68 +773,307 @@ mod tests {
         Message::Tick {
             tick: Tick::from_wire(7),
             commands: vec![
-                Command::Cast { player: TribeId::Red, spell: Spell::LandBridge { from: (1, 2), to: (120, -3) } },
-                Command::Cast { player: TribeId::Blue, spell: Spell::Flatten { at: (5 * 512 + 3, 65535) } },
-                Command::Cast { player: TribeId::Blue, spell: Spell::Teleport { to: (65535, 7) } },
-                Command::Cast { player: TribeId::Green, spell: Spell::Blast { at: (9, 65535) } },
-                Command::Cast { player: TribeId::Yellow, spell: Spell::Lightning { at: (512, 7) } },
-                Command::Cast { player: TribeId::Green, spell: Spell::Armageddon { at: (1, 65535) } },
-                Command::Cast { player: TribeId::Red, spell: Spell::Convert { at: (100, 65500) } },
-                Command::Cast { player: TribeId::Yellow, spell: Spell::Hypnotism { at: (65500, 300) } },
-                Command::Cast { player: TribeId::Red, spell: Spell::Volcano { at: (12, 34) } },
-                Command::Cast { player: TribeId::Yellow, spell: Spell::Firestorm { at: (56, 78) } },
-                Command::Cast { player: TribeId::Green, spell: Spell::Earthquake { at: (90, 11) } },
-                Command::Cast { player: TribeId::Blue, spell: Spell::MagicalShield { at: (23, 45) } },
-                Command::Cast { player: TribeId::Red, spell: Spell::Bloodlust { at: (65, 87) } },
-                Command::Cast { player: TribeId::Yellow, spell: Spell::Invisibility { at: (109, 131) } },
-                Command::Cast { player: TribeId::Blue, spell: Spell::AngelOfDeath { at: (321, 654) } },
-                Command::Order { player: TribeId::Yellow, order: Order::MoveTo { x: 65535, z: 300 } },
-                Command::Order { player: TribeId::Blue, order: Order::Cast },
-                Command::Order { player: TribeId::Red, order: Order::Stop },
-                Command::OrderUnit { player: TribeId::Red, unit: Id::from_raw(70_000), order: Order::MoveTo { x: 3, z: 4 } },
-                Command::OrderUnit { player: TribeId::Blue, unit: Id::from_raw(9), order: Order::Campfire { fire: (65535, 256), point: 15 } },
-                Command::PlaceCampfire { player: TribeId::Green, at: (40_000, 7) },
-                Command::RemoveCampfire { player: TribeId::Red, at: (8, 65535) },
-                Command::QueueOrder { player: TribeId::Yellow, unit: Id::from_raw(12), order: Order::Stop },
-                Command::OrderUnit { player: TribeId::Blue, unit: Id::from_raw(3), order: Order::CutTree { tree: (65535, 1) } },
-                Command::QueueOrder { player: TribeId::Red, unit: Id::from_raw(4), order: Order::FetchWood },
-                Command::OrderUnit { player: TribeId::Yellow, unit: Id::from_raw(5), order: Order::PickUp { at: (7, 65535) } },
-                Command::PlaceBuilding { player: TribeId::Red, kind: BuildingKind::AirshipHut, at: (512, 65024), facing: 6 },
-                Command::PlaceBuilding { player: TribeId::Blue, kind: BuildingKind::Hut { size: 1 }, at: (0, 1024), facing: 0 },
-                Command::OrderUnit { player: TribeId::Red, unit: Id::from_raw(9), order: Order::Build { site: (512, 65024) } },
-                Command::CancelBuilding { player: TribeId::Green, at: (1, 2) },
-                Command::Dismantle { player: TribeId::Yellow, building: Id::from_raw(u32::MAX), on: true },
-                Command::Dismantle { player: TribeId::Blue, building: Id::from_raw(7), on: false },
-                Command::QueueOrder { player: TribeId::Blue, unit: Id::from_raw(3), order: Order::Enter { site: (1024, 2048) } },
-                Command::OrderUnit { player: TribeId::Blue, unit: Id::from_raw(1), order: Order::Worship { at: WorshipAt::Vault { corner: (32768, 36864) } } },
-                Command::QueueOrder { player: TribeId::Red, unit: Id::from_raw(2), order: Order::Worship { at: WorshipAt::Totem { id: Id::from_raw(42) } } },
-                Command::OrderUnit { player: TribeId::Blue, unit: Id::from_raw(1), order: Order::Attack { target: Target::Unit(Id::from_raw(70_000)) } },
-                Command::QueueOrder { player: TribeId::Blue, unit: Id::from_raw(2), order: Order::Attack { target: Target::Building(Id::from_raw(9)) } },
-                Command::CastSelf { player: TribeId::Red, kind: SpellKind::Teleport },
-                Command::PauseSpell { player: TribeId::Green, kind: SpellKind::Armageddon, paused: true },
-                Command::OrderUnit { player: TribeId::Red, unit: Id::from_raw(4), order: Order::Board { vehicle: Id::from_raw(70_001) } },
-                Command::MoveVehicle { player: TribeId::Yellow, vehicle: Id::from_raw(8), to: (65535, 3) },
-                Command::Unload { player: TribeId::Blue, vehicle: Id::from_raw(u32::MAX) },
-                Command::OrderUnit { player: TribeId::Green, unit: Id::from_raw(6), order: Order::GetOff },
-                Command::SetPatrol { player: TribeId::Blue, units: vec![Id::from_raw(1), Id::from_raw(2), Id::from_raw(3)], at: (65535, 7) },
-                Command::SetPatrolTarget { player: TribeId::Red, units: vec![Id::from_raw(4)], target: Target::Unit(Id::from_raw(70_000)) },
-                Command::AddPatrolPoint { player: TribeId::Yellow, units: Vec::new(), at: (0, 65535) },
-                Command::AddPatrolTargetPoint { player: TribeId::Green, units: vec![Id::from_raw(5), Id::from_raw(6)], target: Target::Building(Id::from_raw(9)) },
-                Command::ReleasePatrol { player: TribeId::Red, units: vec![Id::from_raw(1), Id::from_raw(2), Id::from_raw(3)] },
-                Command::CancelFlyby { player: TribeId::Yellow },
-                Command::OrderUnit { player: TribeId::Blue, unit: Id::from_raw(1), order: Order::Guard },
-                Command::OrderUnit { player: TribeId::Red, unit: Id::from_raw(2), order: Order::Disguise { tribe: TribeId::Green } },
-                Command::CancelGuard { player: TribeId::Red },
-                Command::PlaceTree { player: TribeId::Blue, at: (40_000, 7) },
-                Command::Eject { player: TribeId::Green, building: Id::from_raw(u32::MAX) },
-                Command::RevealSpy { player: TribeId::Yellow, unit: Id::from_raw(7) },
-                Command::OrderUnit { player: TribeId::Green, unit: Id::from_raw(8), order: Order::Arson { building: Id::from_raw(9) } },
-                Command::OpenMessage { player: TribeId::Blue, message: Id::from_raw(3) },
-                Command::CloseMessage { player: TribeId::Blue, delete: true },
-                Command::CloseMessage { player: TribeId::Red, delete: false },
-                Command::DeleteMessage { player: TribeId::Blue, message: Id::from_raw(u32::MAX) },
-                Command::SetWorldView { player: TribeId::Green, on: true },
-                Command::SetWorldView { player: TribeId::Blue, on: false },
+                Command::Cast {
+                    player: TribeId::Red,
+                    spell: Spell::LandBridge {
+                        from: (1, 2),
+                        to: (120, -3),
+                    },
+                },
+                Command::Cast {
+                    player: TribeId::Blue,
+                    spell: Spell::Flatten {
+                        at: (5 * 512 + 3, 65535),
+                    },
+                },
+                Command::Cast {
+                    player: TribeId::Blue,
+                    spell: Spell::Teleport { to: (65535, 7) },
+                },
+                Command::Cast {
+                    player: TribeId::Green,
+                    spell: Spell::Blast { at: (9, 65535) },
+                },
+                Command::Cast {
+                    player: TribeId::Yellow,
+                    spell: Spell::Lightning { at: (512, 7) },
+                },
+                Command::Cast {
+                    player: TribeId::Green,
+                    spell: Spell::Armageddon { at: (1, 65535) },
+                },
+                Command::Cast {
+                    player: TribeId::Red,
+                    spell: Spell::Convert { at: (100, 65500) },
+                },
+                Command::Cast {
+                    player: TribeId::Yellow,
+                    spell: Spell::Hypnotism { at: (65500, 300) },
+                },
+                Command::Cast {
+                    player: TribeId::Red,
+                    spell: Spell::Volcano { at: (12, 34) },
+                },
+                Command::Cast {
+                    player: TribeId::Yellow,
+                    spell: Spell::Firestorm { at: (56, 78) },
+                },
+                Command::Cast {
+                    player: TribeId::Green,
+                    spell: Spell::Earthquake { at: (90, 11) },
+                },
+                Command::Cast {
+                    player: TribeId::Blue,
+                    spell: Spell::MagicalShield { at: (23, 45) },
+                },
+                Command::Cast {
+                    player: TribeId::Red,
+                    spell: Spell::Bloodlust { at: (65, 87) },
+                },
+                Command::Cast {
+                    player: TribeId::Yellow,
+                    spell: Spell::Invisibility { at: (109, 131) },
+                },
+                Command::Cast {
+                    player: TribeId::Blue,
+                    spell: Spell::AngelOfDeath { at: (321, 654) },
+                },
+                Command::Order {
+                    player: TribeId::Yellow,
+                    order: Order::MoveTo { x: 65535, z: 300 },
+                },
+                Command::Order {
+                    player: TribeId::Blue,
+                    order: Order::Cast,
+                },
+                Command::Order {
+                    player: TribeId::Red,
+                    order: Order::Stop,
+                },
+                Command::OrderUnit {
+                    player: TribeId::Red,
+                    unit: Id::from_raw(70_000),
+                    order: Order::MoveTo { x: 3, z: 4 },
+                },
+                Command::OrderUnit {
+                    player: TribeId::Blue,
+                    unit: Id::from_raw(9),
+                    order: Order::Campfire {
+                        fire: (65535, 256),
+                        point: 15,
+                    },
+                },
+                Command::PlaceCampfire {
+                    player: TribeId::Green,
+                    at: (40_000, 7),
+                },
+                Command::RemoveCampfire {
+                    player: TribeId::Red,
+                    at: (8, 65535),
+                },
+                Command::QueueOrder {
+                    player: TribeId::Yellow,
+                    unit: Id::from_raw(12),
+                    order: Order::Stop,
+                },
+                Command::OrderUnit {
+                    player: TribeId::Blue,
+                    unit: Id::from_raw(3),
+                    order: Order::CutTree { tree: (65535, 1) },
+                },
+                Command::QueueOrder {
+                    player: TribeId::Red,
+                    unit: Id::from_raw(4),
+                    order: Order::FetchWood,
+                },
+                Command::OrderUnit {
+                    player: TribeId::Yellow,
+                    unit: Id::from_raw(5),
+                    order: Order::PickUp { at: (7, 65535) },
+                },
+                Command::PlaceBuilding {
+                    player: TribeId::Red,
+                    kind: BuildingKind::AirshipHut,
+                    at: (512, 65024),
+                    facing: 6,
+                },
+                Command::PlaceBuilding {
+                    player: TribeId::Blue,
+                    kind: BuildingKind::Hut { size: 1 },
+                    at: (0, 1024),
+                    facing: 0,
+                },
+                Command::OrderUnit {
+                    player: TribeId::Red,
+                    unit: Id::from_raw(9),
+                    order: Order::Build { site: (512, 65024) },
+                },
+                Command::CancelBuilding {
+                    player: TribeId::Green,
+                    at: (1, 2),
+                },
+                Command::Dismantle {
+                    player: TribeId::Yellow,
+                    building: Id::from_raw(u32::MAX),
+                    on: true,
+                },
+                Command::Dismantle {
+                    player: TribeId::Blue,
+                    building: Id::from_raw(7),
+                    on: false,
+                },
+                Command::QueueOrder {
+                    player: TribeId::Blue,
+                    unit: Id::from_raw(3),
+                    order: Order::Enter { site: (1024, 2048) },
+                },
+                Command::OrderUnit {
+                    player: TribeId::Blue,
+                    unit: Id::from_raw(1),
+                    order: Order::Worship {
+                        at: WorshipAt::Vault {
+                            corner: (32768, 36864),
+                        },
+                    },
+                },
+                Command::QueueOrder {
+                    player: TribeId::Red,
+                    unit: Id::from_raw(2),
+                    order: Order::Worship {
+                        at: WorshipAt::Totem {
+                            id: Id::from_raw(42),
+                        },
+                    },
+                },
+                Command::OrderUnit {
+                    player: TribeId::Blue,
+                    unit: Id::from_raw(1),
+                    order: Order::Attack {
+                        target: Target::Unit(Id::from_raw(70_000)),
+                    },
+                },
+                Command::QueueOrder {
+                    player: TribeId::Blue,
+                    unit: Id::from_raw(2),
+                    order: Order::Attack {
+                        target: Target::Building(Id::from_raw(9)),
+                    },
+                },
+                Command::CastSelf {
+                    player: TribeId::Red,
+                    kind: SpellKind::Teleport,
+                },
+                Command::PauseSpell {
+                    player: TribeId::Green,
+                    kind: SpellKind::Armageddon,
+                    paused: true,
+                },
+                Command::OrderUnit {
+                    player: TribeId::Red,
+                    unit: Id::from_raw(4),
+                    order: Order::Board {
+                        vehicle: Id::from_raw(70_001),
+                    },
+                },
+                Command::MoveVehicle {
+                    player: TribeId::Yellow,
+                    vehicle: Id::from_raw(8),
+                    to: (65535, 3),
+                },
+                Command::Unload {
+                    player: TribeId::Blue,
+                    vehicle: Id::from_raw(u32::MAX),
+                },
+                Command::OrderUnit {
+                    player: TribeId::Green,
+                    unit: Id::from_raw(6),
+                    order: Order::GetOff,
+                },
+                Command::SetPatrol {
+                    player: TribeId::Blue,
+                    units: vec![Id::from_raw(1), Id::from_raw(2), Id::from_raw(3)],
+                    at: (65535, 7),
+                },
+                Command::SetPatrolTarget {
+                    player: TribeId::Red,
+                    units: vec![Id::from_raw(4)],
+                    target: Target::Unit(Id::from_raw(70_000)),
+                },
+                Command::AddPatrolPoint {
+                    player: TribeId::Yellow,
+                    units: Vec::new(),
+                    at: (0, 65535),
+                },
+                Command::AddPatrolTargetPoint {
+                    player: TribeId::Green,
+                    units: vec![Id::from_raw(5), Id::from_raw(6)],
+                    target: Target::Building(Id::from_raw(9)),
+                },
+                Command::ReleasePatrol {
+                    player: TribeId::Red,
+                    units: vec![Id::from_raw(1), Id::from_raw(2), Id::from_raw(3)],
+                },
+                Command::CancelFlyby {
+                    player: TribeId::Yellow,
+                },
+                Command::OrderUnit {
+                    player: TribeId::Blue,
+                    unit: Id::from_raw(1),
+                    order: Order::Guard,
+                },
+                Command::OrderUnit {
+                    player: TribeId::Red,
+                    unit: Id::from_raw(2),
+                    order: Order::Disguise {
+                        tribe: TribeId::Green,
+                    },
+                },
+                Command::CancelGuard {
+                    player: TribeId::Red,
+                },
+                Command::PlaceTree {
+                    player: TribeId::Blue,
+                    at: (40_000, 7),
+                },
+                Command::Eject {
+                    player: TribeId::Green,
+                    building: Id::from_raw(u32::MAX),
+                },
+                Command::RevealSpy {
+                    player: TribeId::Yellow,
+                    unit: Id::from_raw(7),
+                },
+                Command::OrderUnit {
+                    player: TribeId::Green,
+                    unit: Id::from_raw(8),
+                    order: Order::Arson {
+                        building: Id::from_raw(9),
+                    },
+                },
+                Command::OpenMessage {
+                    player: TribeId::Blue,
+                    message: Id::from_raw(3),
+                },
+                Command::CloseMessage {
+                    player: TribeId::Blue,
+                    delete: true,
+                },
+                Command::CloseMessage {
+                    player: TribeId::Red,
+                    delete: false,
+                },
+                Command::DeleteMessage {
+                    player: TribeId::Blue,
+                    message: Id::from_raw(u32::MAX),
+                },
+                Command::SetWorldView {
+                    player: TribeId::Green,
+                    on: true,
+                },
+                Command::SetWorldView {
+                    player: TribeId::Blue,
+                    on: false,
+                },
             ],
         }
     }
@@ -640,9 +1085,14 @@ mod tests {
         assert_eq!(decode(&[9]), None);
         let start = Message::Start { seed: 0xDEAD_BEEF };
         assert_eq!(decode(&encode(&start)), Some(start));
-        let handshake = Message::Handshake { constants_hash: 0x1234_5678_9ABC_DEF0 };
+        let handshake = Message::Handshake {
+            constants_hash: 0x1234_5678_9ABC_DEF0,
+        };
         assert_eq!(decode(&encode(&handshake)), Some(handshake));
-        let checksum = Message::Checksum { tick: Tick::from_wire(96), hash: 0x0FED_CBA9_8765_4321 };
+        let checksum = Message::Checksum {
+            tick: Tick::from_wire(96),
+            hash: 0x0FED_CBA9_8765_4321,
+        };
         assert_eq!(decode(&encode(&checksum)), Some(checksum));
     }
 
@@ -658,11 +1108,22 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let client = std::thread::spawn(move || {
             let mut s = TcpStream::connect(addr).unwrap();
-            send(&mut s, &Message::Hello { player: TribeId::Red }).unwrap();
+            send(
+                &mut s,
+                &Message::Hello {
+                    player: TribeId::Red,
+                },
+            )
+            .unwrap();
             send(&mut s, &sample_turn()).unwrap();
         });
         let (mut s, _) = listener.accept().unwrap();
-        assert_eq!(recv(&mut s).unwrap(), Message::Hello { player: TribeId::Red });
+        assert_eq!(
+            recv(&mut s).unwrap(),
+            Message::Hello {
+                player: TribeId::Red
+            }
+        );
         assert_eq!(recv(&mut s).unwrap(), sample_turn());
         client.join().unwrap();
     }

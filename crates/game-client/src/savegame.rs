@@ -62,12 +62,25 @@ impl SavedView {
     /// The ground view, the one kept for the way back when the planet view is open (`aerial`).
     pub fn of(rig: &CameraRig) -> Self {
         let (pitch, distance, yaw) = rig.ground_view();
-        SavedView { focus: (rig.focus.x, rig.focus.y), yaw, pitch, distance, fov: rig.fov, aerial: rig.globe.is_some() }
+        SavedView {
+            focus: (rig.focus.x, rig.focus.y),
+            yaw,
+            pitch,
+            distance,
+            fov: rig.fov,
+            aerial: rig.globe.is_some(),
+        }
     }
 
     pub fn apply(self, rig: &mut CameraRig) {
         rig.close_globe(true);
-        (rig.focus, rig.yaw, rig.pitch, rig.distance, rig.fov) = (Vec2::from(self.focus), self.yaw, self.pitch, self.distance, self.fov);
+        (rig.focus, rig.yaw, rig.pitch, rig.distance, rig.fov) = (
+            Vec2::from(self.focus),
+            self.yaw,
+            self.pitch,
+            self.distance,
+            self.fov,
+        );
         if self.aerial {
             rig.open_globe(true);
         }
@@ -80,7 +93,12 @@ pub fn saves_dir_from(override_dir: Option<PathBuf>, data_dir: Option<PathBuf>) 
 }
 
 pub fn saves_dir() -> Option<PathBuf> {
-    saves_dir_from(std::env::var_os("POP3_SAVE_DIR").filter(|v| !v.is_empty()).map(PathBuf::from), dirs::data_dir())
+    saves_dir_from(
+        std::env::var_os("POP3_SAVE_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from),
+        dirs::data_dir(),
+    )
 }
 
 pub fn file_in(dir: &Path, name: &str) -> PathBuf {
@@ -98,7 +116,11 @@ pub fn allowed_char(c: char) -> bool {
 
 /// A typed name as a file name: trimmed, only `allowed_char`s, at most `NAME_MAX`; None if nothing is left.
 pub fn clean_name(typed: &str) -> Option<String> {
-    let name: String = typed.chars().filter(|&c| allowed_char(c)).take(NAME_MAX).collect();
+    let name: String = typed
+        .chars()
+        .filter(|&c| allowed_char(c))
+        .take(NAME_MAX)
+        .collect();
     let name = name.trim();
     (!name.is_empty()).then(|| name.to_string())
 }
@@ -118,7 +140,11 @@ impl Listed {
 
     /// Its line in the menus: the name, then the level and when, or why it cannot be loaded.
     pub fn line(&self) -> String {
-        let name = if self.name == QUICK { "Quick save" } else { &self.name };
+        let name = if self.name == QUICK {
+            "Quick save"
+        } else {
+            &self.name
+        };
         match &self.header {
             Ok(h) => format!("{name}  -  {}, {}", h.level, utc_time(h.saved_at_secs)),
             Err(why) => format!("{name}  ({why})"),
@@ -128,13 +154,15 @@ impl Listed {
 
 /// The save's header if this version can load it, else why not.
 pub fn header_of(path: &Path) -> Result<Header, String> {
-    std::fs::read(path).map_err(|_| "unreadable".to_string()).and_then(|b| {
-        save::decode_first::<Header>(&b).map_err(|e| match e {
-            SaveError::Version { .. } => "other version".to_string(),
-            SaveError::NotASave => "not a save".to_string(),
-            SaveError::Corrupt(_) => "damaged".to_string(),
+    std::fs::read(path)
+        .map_err(|_| "unreadable".to_string())
+        .and_then(|b| {
+            save::decode_first::<Header>(&b).map_err(|e| match e {
+                SaveError::Version { .. } => "other version".to_string(),
+                SaveError::NotASave => "not a save".to_string(),
+                SaveError::Corrupt(_) => "damaged".to_string(),
+            })
         })
-    })
 }
 
 /// Our saves in `dir` (`*.opsave` only), the loadable ones newest first, then the others by name.
@@ -146,13 +174,20 @@ pub fn list(dir: &Path) -> Vec<Listed> {
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e == EXTENSION) && p.is_file())
         .map(|path| {
-            let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let name = path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
             let header = header_of(&path);
             Listed { name, path, header }
         })
         .collect();
     saves.sort_by(|a, b| match (&a.header, &b.header) {
-        (Ok(x), Ok(y)) => y.saved_at_secs.cmp(&x.saved_at_secs).then_with(|| a.name.cmp(&b.name)),
+        (Ok(x), Ok(y)) => y
+            .saved_at_secs
+            .cmp(&x.saved_at_secs)
+            .then_with(|| a.name.cmp(&b.name)),
         (Ok(_), Err(_)) => std::cmp::Ordering::Less,
         (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
         (Err(_), Err(_)) => a.name.cmp(&b.name),
@@ -172,11 +207,21 @@ pub fn utc_time(secs: u64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02} {:02}:{:02}", rest / 3600, rest % 3600 / 60)
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}",
+        rest / 3600,
+        rest % 3600 / 60
+    )
 }
 
 pub fn read(path: &Path) -> Result<SaveFile, String> {
-    let bytes = std::fs::read(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "No saved game".to_string() } else { format!("Cannot read the save: {e}") })?;
+    let bytes = std::fs::read(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "No saved game".to_string()
+        } else {
+            format!("Cannot read the save: {e}")
+        }
+    })?;
     save::decode(&bytes).map_err(|e: SaveError| format!("Cannot load: {e}"))
 }
 
@@ -229,8 +274,24 @@ impl Plugin for SaveGamePlugin {
             .add_message::<QuickSave>()
             .add_message::<LoadGameFrom>()
             .add_systems(Startup, spawn_message)
-            .add_systems(Update, ((save_at_frame, quick_keys).chain().in_set(crate::menu::Gameplay), show_message))
-            .add_systems(Update, (put_pending_in_play.after(crate::menu::GameBuilt).before(crate::boot::LoadingSystems), menu_requests.after(crate::menu::MenuSystems)));
+            .add_systems(
+                Update,
+                (
+                    (save_at_frame, quick_keys)
+                        .chain()
+                        .in_set(crate::menu::Gameplay),
+                    show_message,
+                ),
+            )
+            .add_systems(
+                Update,
+                (
+                    put_pending_in_play
+                        .after(crate::menu::GameBuilt)
+                        .before(crate::boot::LoadingSystems),
+                    menu_requests.after(crate::menu::MenuSystems),
+                ),
+            );
     }
 }
 
@@ -251,11 +312,28 @@ struct Game<'w> {
 impl Game<'_> {
     fn save_file(&self) -> SaveFile {
         let map = &self.install.map.0;
-        let level_file = self.levels.files.get(self.levels.index).filter(|_| !self.levels.files.is_empty()).cloned();
-        let saved_at_secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let level_file = self
+            .levels
+            .files
+            .get(self.levels.index)
+            .filter(|_| !self.levels.files.is_empty())
+            .cloned();
+        let saved_at_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
         SaveFile {
-            header: Header { level: map.name.clone(), level_file, tick: map.now.to_wire(), saved_at_secs, checksum: map.checksum(), progress: *self.progress },
-            game: Snapshot { map: map.clone(), schedule: self.install.schedule.0.clone() },
+            header: Header {
+                level: map.name.clone(),
+                level_file,
+                tick: map.now.to_wire(),
+                saved_at_secs,
+                checksum: map.checksum(),
+                progress: *self.progress,
+            },
+            game: Snapshot {
+                map: map.clone(),
+                schedule: self.install.schedule.0.clone(),
+            },
             client: ClientState {
                 view: SavedView::of(&self.rig),
                 speed: (self.speed.paused, self.speed.times),
@@ -274,24 +352,39 @@ impl Game<'_> {
     }
 
     fn save_to(&self, path: &Path) -> Result<String, String> {
-        crate::user_settings::write_atomic(path, &save::encode(&self.save_file())).map_err(|e| format!("Cannot save: {e}"))?;
+        crate::user_settings::write_atomic(path, &save::encode(&self.save_file()))
+            .map_err(|e| format!("Cannot save: {e}"))?;
         info!("saved: {}", path.display());
         Ok("Game saved".to_string())
     }
 
     fn load(&mut self, path: &Path) -> Result<(), String> {
         let result = read(path).map(|file| {
-            info!("loaded: {} ({}, tick {})", path.display(), file.header.level, file.header.tick);
+            info!(
+                "loaded: {} ({}, tick {})",
+                path.display(),
+                file.header.level,
+                file.header.tick
+            );
             self.apply(file);
         });
-        self.say(result.as_ref().map_or_else(|e| e.clone(), |()| "Game loaded".to_string()));
+        self.say(
+            result
+                .as_ref()
+                .map_or_else(|e| e.clone(), |()| "Game loaded".to_string()),
+        );
         result
     }
 
     fn apply(&mut self, file: SaveFile) {
         let Snapshot { mut map, schedule } = file.game.loaded();
         // Not saved: the level's no-access squares, read back from its own file.
-        if let Some(level) = file.header.level_file.as_deref().and_then(|p| pop3_format::Level::load(p).ok()) {
+        if let Some(level) = file
+            .header
+            .level_file
+            .as_deref()
+            .and_then(|p| pop3_format::Level::load(p).ok())
+        {
             map.set_no_access(&level.no_access);
         }
         self.install.install(map);
@@ -313,13 +406,22 @@ impl Game<'_> {
     }
 
     fn say(&mut self, text: String) {
-        *self.message = Message { text, since: Some(self.time.elapsed_secs()) };
+        *self.message = Message {
+            text,
+            since: Some(self.time.elapsed_secs()),
+        };
     }
 }
 
 /// F9 saves at once; F8 asks first while playing (the game paused under the question), loads at once once the match ended;
 /// a quick save this version cannot load is ignored.
-fn quick_keys(keys: Shortcuts, mut asked: MessageReader<QuickSave>, mut game: Game, mut nav: ResMut<crate::menu::MenuNav>, mut cursor: ResMut<crate::virtual_cursor::VirtualCursor>) {
+fn quick_keys(
+    keys: Shortcuts,
+    mut asked: MessageReader<QuickSave>,
+    mut game: Game,
+    mut nav: ResMut<crate::menu::MenuNav>,
+    mut cursor: ResMut<crate::virtual_cursor::VirtualCursor>,
+) {
     if keys.just_pressed(Shortcut::QuickSave) || asked.read().count() > 0 {
         game.quick_save();
     } else if keys.just_pressed(Shortcut::QuickLoad) {
@@ -369,7 +471,12 @@ fn menu_requests(
 }
 
 fn save_at_frame(mut frames: Local<u32>, mut game: Game) {
-    let Some(at) = std::env::var("SAVE_AT").ok().and_then(|v| v.parse::<u32>().ok()) else { return };
+    let Some(at) = std::env::var("SAVE_AT")
+        .ok()
+        .and_then(|v| v.parse::<u32>().ok())
+    else {
+        return;
+    };
     *frames += 1;
     if *frames == at {
         game.quick_save();
@@ -378,21 +485,43 @@ fn save_at_frame(mut frames: Local<u32>, mut game: Game) {
 
 fn spawn_message(mut commands: Commands) {
     commands
-        .spawn((crate::hud::RightOfPanel(0.0), Node {
-            position_type: PositionType::Absolute,
-            top: px(72),
-            left: px(crate::hud::PANEL_WIDTH),
-            right: px(0),
-            justify_content: JustifyContent::Center,
-            ..default()
-        }))
-        .with_child((SaveMessage, Text::new(""), TextFont { font_size: FontSize::Px(20.0), ..default() }, TextShadow::default(), Visibility::Hidden));
+        .spawn((
+            crate::hud::RightOfPanel(0.0),
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(72),
+                left: px(crate::hud::PANEL_WIDTH),
+                right: px(0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        ))
+        .with_child((
+            SaveMessage,
+            Text::new(""),
+            TextFont {
+                font_size: FontSize::Px(20.0),
+                ..default()
+            },
+            TextShadow::default(),
+            Visibility::Hidden,
+        ));
 }
 
-fn show_message(time: Res<Time>, message: Res<Message>, mut q: Query<(&mut Text, &mut Visibility), With<SaveMessage>>) {
-    let shown = message.since.is_some_and(|t| time.elapsed_secs() - t < MESSAGE_SECS);
+fn show_message(
+    time: Res<Time>,
+    message: Res<Message>,
+    mut q: Query<(&mut Text, &mut Visibility), With<SaveMessage>>,
+) {
+    let shown = message
+        .since
+        .is_some_and(|t| time.elapsed_secs() - t < MESSAGE_SECS);
     for (mut text, mut vis) in &mut q {
-        vis.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+        vis.set_if_neq(if shown {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
         if text.0 != message.text {
             text.0.clone_from(&message.text);
         }
@@ -406,22 +535,41 @@ mod tests {
 
     #[test]
     fn saves_go_to_the_override_else_the_data_dir() {
-        assert_eq!(saves_dir_from(Some("/tmp/s".into()), Some("/home/u/.local/share".into())), Some(PathBuf::from("/tmp/s")));
-        assert_eq!(saves_dir_from(None, Some("/d".into())), Some(PathBuf::from("/d/open-populous/saves")));
+        assert_eq!(
+            saves_dir_from(Some("/tmp/s".into()), Some("/home/u/.local/share".into())),
+            Some(PathBuf::from("/tmp/s"))
+        );
+        assert_eq!(
+            saves_dir_from(None, Some("/d".into())),
+            Some(PathBuf::from("/d/open-populous/saves"))
+        );
         assert_eq!(saves_dir_from(None, None), None);
     }
 
     #[test]
     fn the_saved_level_is_found_again_in_the_list() {
-        let files: Vec<PathBuf> = ["a/levl2001.dat", "a/levl2002.dat"].iter().map(PathBuf::from).collect();
-        assert_eq!(level_index(&files, Some(Path::new("a/levl2002.dat"))), Some(1));
+        let files: Vec<PathBuf> = ["a/levl2001.dat", "a/levl2002.dat"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(
+            level_index(&files, Some(Path::new("a/levl2002.dat"))),
+            Some(1)
+        );
         assert_eq!(level_index(&files, Some(Path::new("b/levl2002.dat"))), None);
         assert_eq!(level_index(&files, None), None);
     }
 
     #[test]
     fn a_view_round_trips_through_the_rig() {
-        let view = SavedView { focus: (12.5, 90.0), yaw: 1.2, pitch: 0.4, distance: 30.0, fov: 0.6, aerial: false };
+        let view = SavedView {
+            focus: (12.5, 90.0),
+            yaw: 1.2,
+            pitch: 0.4,
+            distance: 30.0,
+            fov: 0.6,
+            aerial: false,
+        };
         let mut rig = CameraRig::default();
         view.apply(&mut rig);
         assert_eq!(SavedView::of(&rig), view);
@@ -431,9 +579,31 @@ mod tests {
     fn a_save_file_round_trips() {
         let map = GameMap::generate(4);
         let file = SaveFile {
-            header: Header { level: map.name.clone(), level_file: None, tick: map.now.to_wire(), saved_at_secs: 1, checksum: map.checksum(), progress: crate::levels::Progress::default() },
-            game: Snapshot { schedule: game_core::schedule::Schedule::single(crate::units::PLAYER, map.now), map },
-            client: ClientState { view: SavedView { focus: (1.0, 2.0), yaw: 0.0, pitch: 0.3, distance: 25.0, fov: 0.6, aerial: true }, speed: (true, 2), selection: Vec::new(), tab: 1 },
+            header: Header {
+                level: map.name.clone(),
+                level_file: None,
+                tick: map.now.to_wire(),
+                saved_at_secs: 1,
+                checksum: map.checksum(),
+                progress: crate::levels::Progress::default(),
+            },
+            game: Snapshot {
+                schedule: game_core::schedule::Schedule::single(crate::units::PLAYER, map.now),
+                map,
+            },
+            client: ClientState {
+                view: SavedView {
+                    focus: (1.0, 2.0),
+                    yaw: 0.0,
+                    pitch: 0.3,
+                    distance: 25.0,
+                    fov: 0.6,
+                    aerial: true,
+                },
+                speed: (true, 2),
+                selection: Vec::new(),
+                tab: 1,
+            },
         };
         let back: SaveFile = save::decode(&save::encode(&file)).unwrap();
         assert_eq!(back.header, file.header);
@@ -464,9 +634,31 @@ mod tests {
         let file = |secs| {
             let map = GameMap::generate(2);
             SaveFile {
-                header: Header { level: "Generated".into(), level_file: None, tick: 0, saved_at_secs: secs, checksum: 0, progress: crate::levels::Progress::default() },
-                game: Snapshot { schedule: game_core::schedule::Schedule::single(crate::units::PLAYER, map.now), map },
-                client: ClientState { view: SavedView { focus: (0.0, 0.0), yaw: 0.0, pitch: 0.0, distance: 1.0, fov: 0.5, aerial: false }, speed: (false, 1), selection: Vec::new(), tab: 0 },
+                header: Header {
+                    level: "Generated".into(),
+                    level_file: None,
+                    tick: 0,
+                    saved_at_secs: secs,
+                    checksum: 0,
+                    progress: crate::levels::Progress::default(),
+                },
+                game: Snapshot {
+                    schedule: game_core::schedule::Schedule::single(crate::units::PLAYER, map.now),
+                    map,
+                },
+                client: ClientState {
+                    view: SavedView {
+                        focus: (0.0, 0.0),
+                        yaw: 0.0,
+                        pitch: 0.0,
+                        distance: 1.0,
+                        fov: 0.5,
+                        aerial: false,
+                    },
+                    speed: (false, 1),
+                    selection: Vec::new(),
+                    tab: 0,
+                },
             }
         };
         std::fs::write(file_in(&dir, "old"), save::encode(&file(100))).unwrap();
@@ -490,7 +682,14 @@ mod tests {
     fn a_save_of_another_version_has_no_header() {
         let dir = std::env::temp_dir().join(format!("pop3-header-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut other = save::encode(&Header { level: "x".into(), level_file: None, tick: 0, saved_at_secs: 0, checksum: 0, progress: crate::levels::Progress::default() });
+        let mut other = save::encode(&Header {
+            level: "x".into(),
+            level_file: None,
+            tick: 0,
+            saved_at_secs: 0,
+            checksum: 0,
+            progress: crate::levels::Progress::default(),
+        });
         other[4..8].copy_from_slice(&(save::SAVE_VERSION + 1).to_le_bytes());
         let path = file_in(&dir, QUICK);
         std::fs::write(&path, other).unwrap();
@@ -500,7 +699,12 @@ mod tests {
 
     #[test]
     fn a_missing_save_says_so() {
-        assert_eq!(read(Path::new("/nonexistent/quick.opsave")).err().as_deref(), Some("No saved game"));
+        assert_eq!(
+            read(Path::new("/nonexistent/quick.opsave"))
+                .err()
+                .as_deref(),
+            Some("No saved game")
+        );
     }
 
     #[test]

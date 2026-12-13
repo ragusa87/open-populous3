@@ -28,7 +28,10 @@ pub enum Phase {
     Morphing(f32),
     Open,
     /// Sphere back to flat over `secs`; seconds gone.
-    Unmorphing { elapsed: f32, secs: f32 },
+    Unmorphing {
+        elapsed: f32,
+        secs: f32,
+    },
     /// The ground camera back to the saved view; seconds gone.
     Settling(f32),
 }
@@ -63,12 +66,20 @@ pub struct Globe {
 impl Globe {
     /// Opening, from the camera's rise.
     pub fn opening() -> Self {
-        Globe { phase: Phase::Rising(0.0), spin: Vec2::ZERO, grab: None, turn: None }
+        Globe {
+            phase: Phase::Rising(0.0),
+            spin: Vec2::ZERO,
+            grab: None,
+            turn: None,
+        }
     }
 
     /// Already open (Shift or Ctrl + Enter, a save, a script).
     pub fn open() -> Self {
-        Globe { phase: Phase::Open, ..Globe::opening() }
+        Globe {
+            phase: Phase::Open,
+            ..Globe::opening()
+        }
     }
 
     /// Takes input: open, and not turning to a right click.
@@ -78,7 +89,10 @@ impl Globe {
 
     /// The globe is what is drawn (between the camera's rise and settle).
     pub fn shown(&self) -> bool {
-        matches!(self.phase, Phase::Morphing(_) | Phase::Open | Phase::Unmorphing { .. })
+        matches!(
+            self.phase,
+            Phase::Morphing(_) | Phase::Open | Phase::Unmorphing { .. }
+        )
     }
 
     /// On its way in or out (the music paused, the sounds stopped): not yet or no longer open.
@@ -121,7 +135,11 @@ impl Globe {
     /// (`jump`) unmorphs over N/2 instead of the morph's 6 frames.
     pub fn close(&mut self, jump: bool) {
         if self.phase == Phase::Open {
-            let secs = if jump { TRANSITION_SECS / 2.0 } else { MORPH_SECS };
+            let secs = if jump {
+                TRANSITION_SECS / 2.0
+            } else {
+                MORPH_SECS
+            };
             self.phase = Phase::Unmorphing { elapsed: 0.0, secs };
             (self.spin, self.grab, self.turn) = (Vec2::ZERO, None, None);
         }
@@ -143,7 +161,9 @@ impl Globe {
     /// The pointer moved `px` pixels (y down) while grabbed, over `dt` seconds, on a disc of `radius` pixels: the
     /// sphere follows it, so the centre moves the other way, north-up.
     pub fn drag(&mut self, px: Vec2, radius: f32, dt: f32) -> Vec2 {
-        let Some(grab) = self.grab.as_mut() else { return Vec2::ZERO };
+        let Some(grab) = self.grab.as_mut() else {
+            return Vec2::ZERO;
+        };
         let moved = Vec2::new(-px.x, px.y) * DRAG_CELLS / radius;
         *grab = if dt > 0.0 { moved / dt } else { Vec2::ZERO };
         moved
@@ -158,7 +178,11 @@ impl Globe {
 
     /// The arrow keys (x east, y north, -1..1) held for `dt` seconds [ours].
     pub fn keys(&self, dir: Vec2, dt: f32) -> Vec2 {
-        if self.listens() { dir * KEY_TURN * dt } else { Vec2::ZERO }
+        if self.listens() {
+            dir * KEY_TURN * dt
+        } else {
+            Vec2::ZERO
+        }
     }
 
     /// A right click on the sphere at map cell `to`, the centre at `from`: turns the short way there over N, then
@@ -167,13 +191,19 @@ impl Globe {
         if self.listens() {
             self.release();
             self.spin = Vec2::ZERO;
-            self.turn = Some(Turn { way: torus_delta(from, to), elapsed: 0.0 });
+            self.turn = Some(Turn {
+                way: torus_delta(from, to),
+                elapsed: 0.0,
+            });
         }
     }
 
     /// Moves `dt` seconds on: the phases, the spin, a right click's turn.
     pub fn advance(&mut self, dt: f32) -> Step {
-        let mut step = Step { moved: Vec2::ZERO, closed: false };
+        let mut step = Step {
+            moved: Vec2::ZERO,
+            closed: false,
+        };
         self.phase = match self.phase {
             Phase::Rising(t) if t + dt >= TRANSITION_SECS => Phase::Morphing(0.0),
             Phase::Rising(t) => Phase::Rising(t + dt),
@@ -181,7 +211,10 @@ impl Globe {
             Phase::Morphing(t) => Phase::Morphing(t + dt),
             Phase::Open => Phase::Open,
             Phase::Unmorphing { elapsed, secs } if elapsed + dt >= secs => Phase::Settling(0.0),
-            Phase::Unmorphing { elapsed, secs } => Phase::Unmorphing { elapsed: elapsed + dt, secs },
+            Phase::Unmorphing { elapsed, secs } => Phase::Unmorphing {
+                elapsed: elapsed + dt,
+                secs,
+            },
             Phase::Settling(t) => {
                 step.closed = t + dt >= TRANSITION_SECS;
                 Phase::Settling(t + dt)
@@ -211,7 +244,11 @@ impl Globe {
 pub fn camera_between(saved: (f32, f32, f32), top: (f32, f32), rise: f32) -> (f32, f32, f32) {
     use std::f32::consts::{PI, TAU};
     let yaw = (saved.2 + PI).rem_euclid(TAU) - PI;
-    (saved.0 + (top.0 - saved.0) * rise, saved.1 + (top.1 - saved.1) * rise, yaw * (1.0 - rise))
+    (
+        saved.0 + (top.0 - saved.0) * rise,
+        saved.1 + (top.1 - saved.1) * rise,
+        yaw * (1.0 - rise),
+    )
 }
 
 #[cfg(test)]
@@ -219,7 +256,10 @@ mod tests {
     use super::*;
 
     fn run(g: &mut Globe, secs: f32) -> Step {
-        let mut total = Step { moved: Vec2::ZERO, closed: false };
+        let mut total = Step {
+            moved: Vec2::ZERO,
+            closed: false,
+        };
         for _ in 0..(secs * 100.0).round() as i32 {
             let s = g.advance(0.01);
             total.moved += s.moved;
@@ -274,12 +314,19 @@ mod tests {
         let mut g = Globe::open();
         g.grab();
         let moved = g.drag(Vec2::new(10.0, -4.0), 250.0, 0.02);
-        assert_eq!(moved, Vec2::new(-1.0, -0.4), "pulled right and up: the centre goes west and south");
+        assert_eq!(
+            moved,
+            Vec2::new(-1.0, -0.4),
+            "pulled right and up: the centre goes west and south"
+        );
         assert_eq!(g.advance(0.02).moved, Vec2::ZERO, "held: no spin");
         g.release();
         assert_eq!(g.spin, Vec2::new(-50.0, -20.0));
         let s = run(&mut g, 1.0);
-        assert!((s.moved - Vec2::new(-50.0, -20.0)).length() < 1e-3, "no friction");
+        assert!(
+            (s.moved - Vec2::new(-50.0, -20.0)).length() < 1e-3,
+            "no friction"
+        );
         g.grab();
         g.release();
         assert_eq!(g.spin, Vec2::ZERO, "a plain click stops it");
@@ -301,7 +348,10 @@ mod tests {
 
     #[test]
     fn arrows_turn_it_north_up_only_once_open() {
-        assert_eq!(Globe::open().keys(Vec2::new(0.0, 1.0), 0.5), Vec2::new(0.0, KEY_TURN / 2.0));
+        assert_eq!(
+            Globe::open().keys(Vec2::new(0.0, 1.0), 0.5),
+            Vec2::new(0.0, KEY_TURN / 2.0)
+        );
         assert_eq!(Globe::opening().keys(Vec2::X, 0.5), Vec2::ZERO);
     }
 
@@ -312,8 +362,16 @@ mod tests {
         g.turn_to(Vec2::new(250.0, 10.0), Vec2::new(6.0, 4.0));
         assert!(!g.listens());
         let s = run(&mut g, TRANSITION_SECS + 0.01);
-        assert!((s.moved - Vec2::new(12.0, -6.0)).length() < 1e-3, "across the edge, the spin dropped: {}", s.moved);
-        assert!(matches!(g.phase, Phase::Unmorphing { secs, .. } if secs == TRANSITION_SECS / 2.0), "{:?}", g.phase);
+        assert!(
+            (s.moved - Vec2::new(12.0, -6.0)).length() < 1e-3,
+            "across the edge, the spin dropped: {}",
+            s.moved
+        );
+        assert!(
+            matches!(g.phase, Phase::Unmorphing { secs, .. } if secs == TRANSITION_SECS / 2.0),
+            "{:?}",
+            g.phase
+        );
         assert!(!run(&mut g, TRANSITION_SECS / 2.0).closed);
         assert!(run(&mut g, TRANSITION_SECS + 0.02).closed);
     }
@@ -321,9 +379,15 @@ mod tests {
     #[test]
     fn the_camera_rises_with_the_yaw_easing_to_zero() {
         let saved = (0.35, 25.4, 3.0 * std::f32::consts::FRAC_PI_2);
-        assert_eq!(camera_between(saved, (1.35, 115.0), 1.0), (1.35, 115.0, 0.0));
+        assert_eq!(
+            camera_between(saved, (1.35, 115.0), 1.0),
+            (1.35, 115.0, 0.0)
+        );
         let (p, d, yaw) = camera_between(saved, (1.35, 115.0), 0.0);
-        assert!((p, d) == (0.35, 25.4) && (yaw + std::f32::consts::FRAC_PI_2).abs() < 1e-5, "the same view, the short way");
+        assert!(
+            (p, d) == (0.35, 25.4) && (yaw + std::f32::consts::FRAC_PI_2).abs() < 1e-5,
+            "the same view, the short way"
+        );
         let half = camera_between(saved, (1.35, 115.0), 0.5);
         assert!((half.2 + std::f32::consts::FRAC_PI_4).abs() < 1e-5);
     }

@@ -20,7 +20,10 @@ pub struct Disguise {
 impl Disguise {
     /// Disguising as `apparent`: a fresh countdown of `delay`, whatever disguise came before.
     pub fn new(apparent: TribeId, delay: Ticks) -> Disguise {
-        Disguise { apparent, settling: Countdown::new(delay.min(MAX_DELAY)) }
+        Disguise {
+            apparent,
+            settling: Countdown::new(delay.min(MAX_DELAY)),
+        }
     }
 
     pub fn settled(self) -> bool {
@@ -36,7 +39,10 @@ impl Unit {
     /// Whether it currently passes as one of `tribe`'s own people: only a spy with a settled disguise as `tribe`.
     /// While settling it still counts as its real tribe, which is never a disguise.
     pub fn counts_as(&self, tribe: TribeId) -> bool {
-        self.kind == UnitKind::Spy && self.statuses.disguise.is_some_and(|d| d.settled() && d.apparent == tribe && Owner::Tribe(tribe) != self.owner)
+        self.kind == UnitKind::Spy
+            && self.statuses.disguise.is_some_and(|d| {
+                d.settled() && d.apparent == tribe && Owner::Tribe(tribe) != self.owner
+            })
     }
 
     /// Whether it passes as one of `viewer`'s own people: every automatic look for an enemy (spotting, a preacher's
@@ -48,14 +54,18 @@ impl Unit {
 
     /// Whether it is a spy whose disguise has settled (`counts_as` some other tribe).
     pub fn disguised(&self) -> bool {
-        self.statuses.disguise.is_some_and(|d| d.settled() && Owner::Tribe(d.apparent) != self.owner)
+        self.statuses
+            .disguise
+            .is_some_and(|d| d.settled() && Owner::Tribe(d.apparent) != self.owner)
     }
 
     /// The colour it is drawn in at `now` in the 3D view, to every viewer alike: blinking between its real and
     /// apparent tribe every 2 turns while settling, then the disguise ("Spy disguise and infiltration" [exe]; the
     /// original's minimap alone shows other tribes its real colour until it settles).
     pub fn shown_owner(&self, now: Tick) -> Owner {
-        let Some(d) = self.statuses.disguise else { return self.owner };
+        let Some(d) = self.statuses.disguise else {
+            return self.owner;
+        };
         if d.settled() || now.to_wire() & 2 != 0 {
             Owner::Tribe(d.apparent)
         } else {
@@ -66,7 +76,11 @@ impl Unit {
     /// The kind `viewer` sees it as: a spy is always a plain brave to every tribe but its own, disguised or not,
     /// settling or not ("Spy disguise and infiltration", "Look" [exe]); its owner sees its spy.
     pub fn shown_kind(&self, viewer: TribeId) -> UnitKind {
-        if self.kind == UnitKind::Spy && self.owner != Owner::Tribe(viewer) { UnitKind::Brave } else { self.kind }
+        if self.kind == UnitKind::Spy && self.owner != Owner::Tribe(viewer) {
+            UnitKind::Brave
+        } else {
+            self.kind
+        }
     }
 
     /// Takes on `tribe`'s look: re-arms the full settling countdown, even switching from another disguise.
@@ -75,7 +89,8 @@ impl Unit {
         if self.kind != UnitKind::Spy {
             return;
         }
-        self.statuses.disguise = (self.owner != Owner::Tribe(tribe)).then(|| Disguise::new(tribe, delay));
+        self.statuses.disguise =
+            (self.owner != Owner::Tribe(tribe)).then(|| Disguise::new(tribe, delay));
     }
 
     /// Back to its own look at once. Whether it had a disguise to lose.
@@ -90,7 +105,11 @@ pub const MEETING_EVERY: Every = Every::new(4);
 /// Spies (id, real owner, cell) unmasked by meeting: every one sharing its cell with a spy of another real tribe,
 /// allies or not.
 pub fn unmasked_by_meeting(spies: &[(UnitId, Owner, (i32, i32))]) -> Vec<UnitId> {
-    spies.iter().filter(|&&(_, owner, cell)| spies.iter().any(|&(_, o, c)| c == cell && o != owner)).map(|&(id, _, _)| id).collect()
+    spies
+        .iter()
+        .filter(|&&(_, owner, cell)| spies.iter().any(|&(_, o, c)| c == cell && o != owner))
+        .map(|&(id, _, _)| id)
+        .collect()
 }
 
 impl GameMap {
@@ -99,7 +118,12 @@ impl GameMap {
         if !MEETING_EVERY.fires(self.now, 0) {
             return;
         }
-        let spies: Vec<_> = self.units.iter().filter(|u| u.kind == UnitKind::Spy && u.is_alive() && u.in_the_open()).map(|u| (u.id, u.owner, u.cell())).collect();
+        let spies: Vec<_> = self
+            .units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Spy && u.is_alive() && u.in_the_open())
+            .map(|u| (u.id, u.owner, u.cell()))
+            .collect();
         for id in unmasked_by_meeting(&spies) {
             if let Some(u) = self.unit_mut(id) {
                 u.reveal();
@@ -110,7 +134,9 @@ impl GameMap {
     /// A unit an attack is aimed at loses its disguise the turn the attack starts, long before contact (an attack
     /// spotted on its own too). Other orders aimed at it do not reveal it.
     pub(crate) fn reveal_targeted(&mut self, target: Target) {
-        if let Target::Unit(id) = target && let Some(u) = self.unit_mut(id) {
+        if let Target::Unit(id) = target
+            && let Some(u) = self.unit_mut(id)
+        {
             u.reveal();
         }
     }
@@ -159,7 +185,10 @@ mod tests {
         u.disguise_as(TribeId::Red, DISGUISE_DELAY);
         settle(&mut u);
         u.disguise_as(TribeId::Green, DISGUISE_DELAY);
-        assert!(!u.counts_as(TribeId::Red) && !u.counts_as(TribeId::Green), "its real tribe again");
+        assert!(
+            !u.counts_as(TribeId::Red) && !u.counts_as(TribeId::Green),
+            "its real tribe again"
+        );
         assert_eq!(u.shown_owner(Tick::ZERO), Owner::Tribe(TribeId::Blue));
         settle(&mut u);
         assert!(u.counts_as(TribeId::Green) && !u.counts_as(TribeId::Red));
@@ -179,7 +208,11 @@ mod tests {
     #[test]
     fn it_blinks_while_settling_then_shows_the_disguise() {
         let mut u = spy();
-        let seen = |u: &Unit| (0..4).map(|n| u.shown_owner(Tick::from_wire(n))).collect::<Vec<_>>();
+        let seen = |u: &Unit| {
+            (0..4)
+                .map(|n| u.shown_owner(Tick::from_wire(n)))
+                .collect::<Vec<_>>()
+        };
         let (blue, red) = (Owner::Tribe(TribeId::Blue), Owner::Tribe(TribeId::Red));
         assert_eq!(seen(&u), [blue; 4], "undisguised");
         u.disguise_as(TribeId::Red, DISGUISE_DELAY);
@@ -191,18 +224,35 @@ mod tests {
     #[test]
     fn a_spy_always_looks_like_a_brave_to_all_but_its_owner() {
         let mut u = spy();
-        assert_eq!((u.shown_kind(TribeId::Blue), u.shown_kind(TribeId::Red)), (UnitKind::Spy, UnitKind::Brave), "undisguised");
+        assert_eq!(
+            (u.shown_kind(TribeId::Blue), u.shown_kind(TribeId::Red)),
+            (UnitKind::Spy, UnitKind::Brave),
+            "undisguised"
+        );
         u.disguise_as(TribeId::Red, DISGUISE_DELAY);
         assert_eq!(u.shown_kind(TribeId::Green), UnitKind::Brave, "settling");
         settle(&mut u);
-        assert_eq!((u.shown_kind(TribeId::Blue), u.shown_kind(TribeId::Red)), (UnitKind::Spy, UnitKind::Brave));
-        let warrior = Unit::new(UnitId::from_raw(3), TribeId::Blue, UnitKind::Warrior, (0, 0));
+        assert_eq!(
+            (u.shown_kind(TribeId::Blue), u.shown_kind(TribeId::Red)),
+            (UnitKind::Spy, UnitKind::Brave)
+        );
+        let warrior = Unit::new(
+            UnitId::from_raw(3),
+            TribeId::Blue,
+            UnitKind::Warrior,
+            (0, 0),
+        );
         assert_eq!(warrior.shown_kind(TribeId::Red), UnitKind::Warrior);
     }
 
     #[test]
     fn a_longer_delay_is_clamped_to_6_bits() {
-        assert_eq!(Disguise::new(TribeId::Red, Ticks::new(500)).settling.total(), Ticks::new(63));
+        assert_eq!(
+            Disguise::new(TribeId::Red, Ticks::new(500))
+                .settling
+                .total(),
+            Ticks::new(63)
+        );
     }
 
     #[test]
@@ -224,9 +274,9 @@ mod tests {
 
     mod on_the_map {
         use crate::command::Command;
+        use crate::effect::DamageKind;
         use crate::map::GameMap;
         use crate::tribes::TribeId;
-        use crate::effect::DamageKind;
         use crate::unit::{Action, Order, Target, UnitId, UnitKind};
 
         pub(crate) fn bare() -> GameMap {
@@ -237,21 +287,37 @@ mod tests {
             map
         }
 
-        pub(crate) fn add(map: &mut GameMap, owner: TribeId, kind: UnitKind, at: (u16, u16)) -> UnitId {
+        pub(crate) fn add(
+            map: &mut GameMap,
+            owner: TribeId,
+            kind: UnitKind,
+            at: (u16, u16),
+        ) -> UnitId {
             map.spawn(owner, kind, at).id
         }
 
         fn disguise(map: &mut GameMap, unit: UnitId, tribe: TribeId) {
-            map.step(&[Command::OrderUnit { player: TribeId::Blue, unit, order: Order::Disguise { tribe } }]);
+            map.step(&[Command::OrderUnit {
+                player: TribeId::Blue,
+                unit,
+                order: Order::Disguise { tribe },
+            }]);
         }
 
         #[test]
         fn the_order_disguises_a_spy_without_stopping_it_and_settles_on_the_map() {
             let mut map = bare();
             let spy = add(&mut map, TribeId::Blue, UnitKind::Spy, (33024, 34048));
-            map.step(&[Command::OrderUnit { player: TribeId::Blue, unit: spy, order: Order::MoveTo { x: 37000, z: 34048 } }]);
+            map.step(&[Command::OrderUnit {
+                player: TribeId::Blue,
+                unit: spy,
+                order: Order::MoveTo { x: 37000, z: 34048 },
+            }]);
             disguise(&mut map, spy, TribeId::Red);
-            assert!(matches!(map.unit(spy).unwrap().action, Action::Walking { .. }), "still on its way");
+            assert!(
+                matches!(map.unit(spy).unwrap().action, Action::Walking { .. }),
+                "still on its way"
+            );
             map.run(crate::time::Ticks::new(61));
             assert!(!map.unit(spy).unwrap().counts_as(TribeId::Red));
             map.run(crate::time::Ticks::new(1));
@@ -270,9 +336,23 @@ mod tests {
         fn a_queued_disguise_waits_its_turn() {
             let mut map = bare();
             let spy = add(&mut map, TribeId::Blue, UnitKind::Spy, (33024, 34048));
-            map.step(&[Command::OrderUnit { player: TribeId::Blue, unit: spy, order: Order::MoveTo { x: 33600, z: 34048 } }]);
-            map.step(&[Command::QueueOrder { player: TribeId::Blue, unit: spy, order: Order::Disguise { tribe: TribeId::Red } }]);
-            assert_eq!(map.unit(spy).unwrap().statuses.disguise, None, "still walking");
+            map.step(&[Command::OrderUnit {
+                player: TribeId::Blue,
+                unit: spy,
+                order: Order::MoveTo { x: 33600, z: 34048 },
+            }]);
+            map.step(&[Command::QueueOrder {
+                player: TribeId::Blue,
+                unit: spy,
+                order: Order::Disguise {
+                    tribe: TribeId::Red,
+                },
+            }]);
+            assert_eq!(
+                map.unit(spy).unwrap().statuses.disguise,
+                None,
+                "still walking"
+            );
             for _ in 0..400 {
                 map.step(&[]);
                 if map.unit(spy).unwrap().statuses.disguise.is_some() {
@@ -281,10 +361,14 @@ mod tests {
             }
             panic!("never disguised once there");
         }
-    
+
         fn spy_disguised(map: &mut GameMap, as_tribe: TribeId, settled: bool) -> UnitId {
             let spy = add(map, TribeId::Blue, UnitKind::Spy, (33024, 34048));
-            let delay = if settled { crate::time::Ticks::ZERO } else { super::DISGUISE_DELAY };
+            let delay = if settled {
+                crate::time::Ticks::ZERO
+            } else {
+                super::DISGUISE_DELAY
+            };
             map.unit_mut(spy).unwrap().disguise_as(as_tribe, delay);
             spy
         }
@@ -301,8 +385,14 @@ mod tests {
         #[test]
         fn a_settled_spy_is_left_alone_by_the_tribe_it_passes_as() {
             assert!(left_alone_by(UnitKind::Warrior, TribeId::Red, true));
-            assert!(!left_alone_by(UnitKind::Warrior, TribeId::Red, false), "still settling: an enemy");
-            assert!(!left_alone_by(UnitKind::Warrior, TribeId::Green, true), "passing as another tribe");
+            assert!(
+                !left_alone_by(UnitKind::Warrior, TribeId::Red, false),
+                "still settling: an enemy"
+            );
+            assert!(
+                !left_alone_by(UnitKind::Warrior, TribeId::Green, true),
+                "passing as another tribe"
+            );
         }
 
         #[test]
@@ -311,7 +401,7 @@ mod tests {
             assert!(!left_alone_by(UnitKind::Preacher, TribeId::Red, false));
             assert!(!left_alone_by(UnitKind::Preacher, TribeId::Green, true));
         }
-    
+
         fn settled_spy(map: &mut GameMap) -> UnitId {
             spy_disguised(map, TribeId::Red, true)
         }
@@ -320,14 +410,42 @@ mod tests {
         fn an_attack_aimed_at_a_spy_reveals_it_at_once_other_orders_do_not() {
             let mut map = bare();
             let spy = settled_spy(&mut map);
-            let warrior = add(&mut map, TribeId::Red, UnitKind::Warrior, (33024 + 4000, 34048));
-            map.step(&[Command::OrderUnit { player: TribeId::Red, unit: warrior, order: Order::Attack { target: Target::Unit(spy) } }]);
-            assert!(!map.unit(spy).unwrap().disguised(), "the turn it starts, far from contact");
+            let warrior = add(
+                &mut map,
+                TribeId::Red,
+                UnitKind::Warrior,
+                (33024 + 4000, 34048),
+            );
+            map.step(&[Command::OrderUnit {
+                player: TribeId::Red,
+                unit: warrior,
+                order: Order::Attack {
+                    target: Target::Unit(spy),
+                },
+            }]);
+            assert!(
+                !map.unit(spy).unwrap().disguised(),
+                "the turn it starts, far from contact"
+            );
             let mut map = bare();
             let spy = settled_spy(&mut map);
-            let own = add(&mut map, TribeId::Blue, UnitKind::Warrior, (33024 + 4000, 34048));
-            map.step(&[Command::OrderUnit { player: TribeId::Blue, unit: own, order: Order::Attack { target: Target::Unit(spy) } }]);
-            assert!(map.unit(spy).unwrap().disguised(), "its own side cannot attack it");
+            let own = add(
+                &mut map,
+                TribeId::Blue,
+                UnitKind::Warrior,
+                (33024 + 4000, 34048),
+            );
+            map.step(&[Command::OrderUnit {
+                player: TribeId::Blue,
+                unit: own,
+                order: Order::Attack {
+                    target: Target::Unit(spy),
+                },
+            }]);
+            assert!(
+                map.unit(spy).unwrap().disguised(),
+                "its own side cannot attack it"
+            );
         }
 
         #[test]
@@ -342,10 +460,25 @@ mod tests {
 
         #[test]
         fn spies_of_two_tribes_on_one_cell_unmask_each_other() {
-            let (a, b, c) = (UnitId::from_raw(1), UnitId::from_raw(2), UnitId::from_raw(3));
+            let (a, b, c) = (
+                UnitId::from_raw(1),
+                UnitId::from_raw(2),
+                UnitId::from_raw(3),
+            );
             let (blue, red) = (TribeId::Blue.into(), TribeId::Red.into());
-            assert_eq!(super::super::unmasked_by_meeting(&[(a, blue, (1, 1)), (b, red, (1, 1)), (c, red, (2, 1))]), [a, b]);
-            assert!(super::super::unmasked_by_meeting(&[(a, blue, (1, 1)), (b, blue, (1, 1))]).is_empty(), "same tribe");
+            assert_eq!(
+                super::super::unmasked_by_meeting(&[
+                    (a, blue, (1, 1)),
+                    (b, red, (1, 1)),
+                    (c, red, (2, 1))
+                ]),
+                [a, b]
+            );
+            assert!(
+                super::super::unmasked_by_meeting(&[(a, blue, (1, 1)), (b, blue, (1, 1))])
+                    .is_empty(),
+                "same tribe"
+            );
             let mut map = bare();
             let spy = settled_spy(&mut map);
             add(&mut map, TribeId::Green, UnitKind::Spy, (33024 + 10, 34048));
@@ -357,15 +490,35 @@ mod tests {
         fn a_click_reveals_a_spy_passing_as_the_clickers_own_people_only() {
             let mut map = bare();
             let spy = settled_spy(&mut map);
-            map.step(&[Command::RevealSpy { player: TribeId::Green, unit: spy }]);
-            assert!(map.unit(spy).unwrap().disguised(), "passing as red, not green");
-            map.step(&[Command::RevealSpy { player: TribeId::Blue, unit: spy }]);
+            map.step(&[Command::RevealSpy {
+                player: TribeId::Green,
+                unit: spy,
+            }]);
+            assert!(
+                map.unit(spy).unwrap().disguised(),
+                "passing as red, not green"
+            );
+            map.step(&[Command::RevealSpy {
+                player: TribeId::Blue,
+                unit: spy,
+            }]);
             assert!(map.unit(spy).unwrap().disguised(), "not by its own side");
-            map.step(&[Command::RevealSpy { player: TribeId::Red, unit: spy }]);
+            map.step(&[Command::RevealSpy {
+                player: TribeId::Red,
+                unit: spy,
+            }]);
             assert!(!map.unit(spy).unwrap().disguised());
-            map.unit_mut(spy).unwrap().disguise_as(TribeId::Red, super::super::DISGUISE_DELAY);
-            map.step(&[Command::RevealSpy { player: TribeId::Red, unit: spy }]);
-            assert!(map.unit(spy).unwrap().statuses.disguise.is_some(), "still settling: an ordinary enemy");
+            map.unit_mut(spy)
+                .unwrap()
+                .disguise_as(TribeId::Red, super::super::DISGUISE_DELAY);
+            map.step(&[Command::RevealSpy {
+                player: TribeId::Red,
+                unit: spy,
+            }]);
+            assert!(
+                map.unit(spy).unwrap().statuses.disguise.is_some(),
+                "still settling: an ordinary enemy"
+            );
         }
 
         #[test]
@@ -388,7 +541,11 @@ mod tests {
         fn walking_and_time_never_reveal() {
             let mut map = bare();
             let spy = settled_spy(&mut map);
-            map.step(&[Command::OrderUnit { player: TribeId::Blue, unit: spy, order: Order::MoveTo { x: 35000, z: 34048 } }]);
+            map.step(&[Command::OrderUnit {
+                player: TribeId::Blue,
+                unit: spy,
+                order: Order::MoveTo { x: 35000, z: 34048 },
+            }]);
             map.run(crate::time::Ticks::new(300));
             assert!(map.unit(spy).unwrap().disguised());
         }

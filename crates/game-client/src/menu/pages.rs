@@ -41,7 +41,10 @@ impl Page {
 
     /// A Yes/No page: Y and N answer it.
     pub fn is_confirm(self) -> bool {
-        matches!(self, Page::ConfirmLeave | Page::ConfirmRestart | Page::ConfirmQuit | Page::ConfirmQuickLoad)
+        matches!(
+            self,
+            Page::ConfirmLeave | Page::ConfirmRestart | Page::ConfirmQuit | Page::ConfirmQuickLoad
+        )
     }
 
     pub fn lists_saves(self) -> bool {
@@ -105,14 +108,20 @@ pub struct PauseKind {
 
 impl Default for PauseKind {
     fn default() -> Self {
-        PauseKind { restart: false, saves: true }
+        PauseKind {
+            restart: false,
+            saves: true,
+        }
     }
 }
 
 pub fn pause_kind(start: Option<Start>, tutorial: bool) -> PauseKind {
     match start {
         Some(Start::Saved) | None => PauseKind::default(),
-        Some(_) => PauseKind { restart: true, saves: !tutorial },
+        Some(_) => PauseKind {
+            restart: true,
+            saves: !tutorial,
+        },
     }
 }
 
@@ -152,8 +161,20 @@ fn line(text: &str, action: Action) -> (String, Action) {
 }
 
 fn tabs(active: Page) -> [(String, Action); 2] {
-    let tab = |text, page| line(text, if page == active { Action::Label } else { Action::Switch(page) });
-    [tab("Sound", Page::OptionsSound), tab("Game", Page::OptionsGame)]
+    let tab = |text, page| {
+        line(
+            text,
+            if page == active {
+                Action::Label
+            } else {
+                Action::Switch(page)
+            },
+        )
+    };
+    [
+        tab("Sound", Page::OptionsSound),
+        tab("Game", Page::OptionsGame),
+    ]
 }
 
 fn confirm(yes: Action) -> Vec<(String, Action)> {
@@ -167,11 +188,29 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
         Page::Main => {
             let mut out = vec![line("New game", Action::NewGame)];
             out.extend(ctx.tutorial.map(|_| line("Tutorial", Action::Tutorial)));
-            out.extend([line("Load game", Action::Open(Page::LoadGame)), line("Sandbox", Action::Open(Page::Sandbox)), line("Options", Action::Open(Page::OptionsSound)), line("Quit", Action::Open(Page::ConfirmQuit))]);
+            out.extend([
+                line("Load game", Action::Open(Page::LoadGame)),
+                line("Sandbox", Action::Open(Page::Sandbox)),
+                line("Options", Action::Open(Page::OptionsSound)),
+                line("Quit", Action::Open(Page::ConfirmQuit)),
+            ]);
             out
         }
         Page::Levels => {
-            let mut out: Vec<_> = ctx.levels.iter().map(|l| (format!("Level {}", l.number), if l.available { Action::PlayLevel(l.index) } else { Action::Inert })).collect();
+            let mut out: Vec<_> = ctx
+                .levels
+                .iter()
+                .map(|l| {
+                    (
+                        format!("Level {}", l.number),
+                        if l.available {
+                            Action::PlayLevel(l.index)
+                        } else {
+                            Action::Inert
+                        },
+                    )
+                })
+                .collect();
             out.push(back);
             out
         }
@@ -186,7 +225,10 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
                 ("Bridge", Start::SandboxBridge),
                 ("Whirlwind", Start::SandboxWhirlwind),
             ];
-            let mut out: Vec<_> = sandboxes.iter().map(|&(text, start)| line(text, Action::Start(start))).collect();
+            let mut out: Vec<_> = sandboxes
+                .iter()
+                .map(|&(text, start)| line(text, Action::Start(start)))
+                .collect();
             out.push(back);
             out
         }
@@ -196,9 +238,15 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
                 out.push(line("Restart", Action::Open(Page::ConfirmRestart)));
             }
             if ctx.pause.saves {
-                out.extend([line("Save game", Action::Open(Page::SaveGame)), line("Load game", Action::Open(Page::LoadGame))]);
+                out.extend([
+                    line("Save game", Action::Open(Page::SaveGame)),
+                    line("Load game", Action::Open(Page::LoadGame)),
+                ]);
             }
-            out.extend([line("Options", Action::Open(Page::OptionsSound)), line("Main menu", Action::Open(Page::ConfirmLeave))]);
+            out.extend([
+                line("Options", Action::Open(Page::OptionsSound)),
+                line("Main menu", Action::Open(Page::ConfirmLeave)),
+            ]);
             out
         }
         Page::OptionsSound => {
@@ -213,7 +261,12 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
             out
         }
         Page::OptionsGame => {
-            let mut out = vec![line("Game speed", Action::Speed), line("Dev mode", Action::ToggleDev), line("Health bars", Action::ToggleHealthBars), line("Shortcuts", Action::Open(Page::Shortcuts))];
+            let mut out = vec![
+                line("Game speed", Action::Speed),
+                line("Dev mode", Action::ToggleDev),
+                line("Health bars", Action::ToggleHealthBars),
+                line("Shortcuts", Action::Open(Page::Shortcuts)),
+            ];
             out.extend(tabs(page));
             out.push(back);
             out
@@ -224,8 +277,23 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
         Page::ConfirmQuit => confirm(Action::Quit),
         Page::ConfirmQuickLoad => vec![line("Yes", Action::QuickLoad), line("No", Action::Resume)],
         Page::LoadGame if ctx.saves.is_empty() => vec![line("No saved games", Action::Inert), back],
-        Page::LoadGame => saves.map(|(i, s)| (s.line(), if s.loadable() { Action::Load(i) } else { Action::Inert })).chain([back]).collect(),
-        Page::SaveGame => std::iter::once(line("New save...", Action::Open(Page::NameSave))).chain(saves.map(|(i, s)| (format!("Over {}", s.line()), Action::Overwrite(i)))).chain([back]).collect(),
+        Page::LoadGame => saves
+            .map(|(i, s)| {
+                (
+                    s.line(),
+                    if s.loadable() {
+                        Action::Load(i)
+                    } else {
+                        Action::Inert
+                    },
+                )
+            })
+            .chain([back])
+            .collect(),
+        Page::SaveGame => std::iter::once(line("New save...", Action::Open(Page::NameSave)))
+            .chain(saves.map(|(i, s)| (format!("Over {}", s.line()), Action::Overwrite(i))))
+            .chain([back])
+            .collect(),
         Page::NameSave => vec![line("Save", Action::SaveTyped), back],
     }
 }
@@ -240,11 +308,7 @@ pub struct Shown {
 }
 
 fn on_off(on: bool) -> &'static str {
-    if on {
-        "on"
-    } else {
-        "off"
-    }
+    if on { "on" } else { "off" }
 }
 
 /// An entry's text; a setting reads "Name: value".
@@ -279,65 +343,197 @@ mod tests {
 
     #[test]
     fn the_main_menu_follows_the_original_without_multiplayer() {
-        assert_eq!(names(Page::Main, &Context::default()), ["New game", "Load game", "Sandbox", "Options", "Quit"]);
-        let ctx = Context { tutorial: Some(3), ..Context::default() };
-        assert_eq!(names(Page::Main, &ctx)[1], "Tutorial", "only when the install has it");
+        assert_eq!(
+            names(Page::Main, &Context::default()),
+            ["New game", "Load game", "Sandbox", "Options", "Quit"]
+        );
+        let ctx = Context {
+            tutorial: Some(3),
+            ..Context::default()
+        };
+        assert_eq!(
+            names(Page::Main, &ctx)[1],
+            "Tutorial",
+            "only when the install has it"
+        );
     }
 
     #[test]
     fn the_pause_menu_follows_the_game() {
-        let pause = |start, tutorial| names(Page::Paused, &Context { pause: pause_kind(start, tutorial), ..Context::default() });
-        assert_eq!(pause(Some(Start::NewGame), false), ["Resume", "Restart", "Save game", "Load game", "Options", "Main menu"]);
-        assert_eq!(pause(Some(Start::NewGame), true), ["Resume", "Restart", "Options", "Main menu"], "the tutorial's short menu");
-        assert_eq!(pause(Some(Start::Saved), false), ["Resume", "Save game", "Load game", "Options", "Main menu"]);
+        let pause = |start, tutorial| {
+            names(
+                Page::Paused,
+                &Context {
+                    pause: pause_kind(start, tutorial),
+                    ..Context::default()
+                },
+            )
+        };
+        assert_eq!(
+            pause(Some(Start::NewGame), false),
+            [
+                "Resume",
+                "Restart",
+                "Save game",
+                "Load game",
+                "Options",
+                "Main menu"
+            ]
+        );
+        assert_eq!(
+            pause(Some(Start::NewGame), true),
+            ["Resume", "Restart", "Options", "Main menu"],
+            "the tutorial's short menu"
+        );
+        assert_eq!(
+            pause(Some(Start::Saved), false),
+            ["Resume", "Save game", "Load game", "Options", "Main menu"]
+        );
         assert_eq!(pause(Some(Start::SandboxWalk), false)[1], "Restart");
     }
 
     #[test]
     fn options_tabs_show_the_active_one_as_a_label() {
         let sound = entries(Page::OptionsSound, &Context::default());
-        assert_eq!(sound.iter().filter(|e| e.1.is_tab()).map(|e| e.1).collect::<Vec<_>>(), [Action::Label, Action::Switch(Page::OptionsGame)]);
+        assert_eq!(
+            sound
+                .iter()
+                .filter(|e| e.1.is_tab())
+                .map(|e| e.1)
+                .collect::<Vec<_>>(),
+            [Action::Label, Action::Switch(Page::OptionsGame)]
+        );
         let game = entries(Page::OptionsGame, &Context::default());
-        assert_eq!(game.iter().filter(|e| e.1.is_tab()).map(|e| e.1).collect::<Vec<_>>(), [Action::Switch(Page::OptionsSound), Action::Label]);
-        assert!(!Action::Label.focusable() && !Action::Inert.focusable() && Action::Back.focusable());
+        assert_eq!(
+            game.iter()
+                .filter(|e| e.1.is_tab())
+                .map(|e| e.1)
+                .collect::<Vec<_>>(),
+            [Action::Switch(Page::OptionsSound), Action::Label]
+        );
+        assert!(
+            !Action::Label.focusable() && !Action::Inert.focusable() && Action::Back.focusable()
+        );
     }
 
     #[test]
     fn settings_read_name_and_value() {
-        let mixer = Mixer { music: Level::new(60), mute_all: true, ..Mixer::default() };
-        let shown = Shown { dev: true, health_bars: false, speed: GameSpeed { paused: false, times: 4 }, mixer };
-        assert_eq!(label(("Dev mode", Action::ToggleDev), &shown), "Dev mode: on");
-        assert_eq!(label(("Health bars", Action::ToggleHealthBars), &shown), "Health bars: off");
-        assert_eq!(label(("Game speed", Action::Speed), &shown), "Game speed: x4");
-        assert_eq!(label(("Music", Action::Volume(Slot::Channel(Channel::Music))), &shown), "Music: 60%");
-        assert_eq!(label(("Mute all", Action::ToggleMuteAll), &shown), "Mute all: on");
+        let mixer = Mixer {
+            music: Level::new(60),
+            mute_all: true,
+            ..Mixer::default()
+        };
+        let shown = Shown {
+            dev: true,
+            health_bars: false,
+            speed: GameSpeed {
+                paused: false,
+                times: 4,
+            },
+            mixer,
+        };
+        assert_eq!(
+            label(("Dev mode", Action::ToggleDev), &shown),
+            "Dev mode: on"
+        );
+        assert_eq!(
+            label(("Health bars", Action::ToggleHealthBars), &shown),
+            "Health bars: off"
+        );
+        assert_eq!(
+            label(("Game speed", Action::Speed), &shown),
+            "Game speed: x4"
+        );
+        assert_eq!(
+            label(
+                ("Music", Action::Volume(Slot::Channel(Channel::Music))),
+                &shown
+            ),
+            "Music: 60%"
+        );
+        assert_eq!(
+            label(("Mute all", Action::ToggleMuteAll), &shown),
+            "Mute all: on"
+        );
         assert_eq!(label(("Resume", Action::Resume), &shown), "Resume");
         assert_eq!(device_note(true, false), None);
         assert_eq!(device_note(false, true), Some("Audio device off (--mute)"));
     }
 
     fn listed(name: &str, loadable: bool) -> Listed {
-        let header = crate::savegame::Header { level: "Level 2".into(), level_file: None, tick: 5, saved_at_secs: 0, checksum: 0, progress: crate::levels::Progress::default() };
-        Listed { name: name.into(), path: format!("/s/{name}.opsave").into(), header: if loadable { Ok(header) } else { Err("other version".into()) } }
+        let header = crate::savegame::Header {
+            level: "Level 2".into(),
+            level_file: None,
+            tick: 5,
+            saved_at_secs: 0,
+            checksum: 0,
+            progress: crate::levels::Progress::default(),
+        };
+        Listed {
+            name: name.into(),
+            path: format!("/s/{name}.opsave").into(),
+            header: if loadable {
+                Ok(header)
+            } else {
+                Err("other version".into())
+            },
+        }
     }
 
     #[test]
     fn save_pages_list_the_saves_the_unloadable_ones_inert() {
-        assert_eq!(entries(Page::LoadGame, &Context::default()), vec![line("No saved games", Action::Inert), line("Back", Action::Back)]);
-        let ctx = Context { saves: vec![listed("mine", true), listed("old", false)], ..Context::default() };
-        assert_eq!(names(Page::LoadGame, &ctx), ["mine  -  Level 2, 1970-01-01 00:00", "old  (other version)", "Back"]);
+        assert_eq!(
+            entries(Page::LoadGame, &Context::default()),
+            vec![
+                line("No saved games", Action::Inert),
+                line("Back", Action::Back)
+            ]
+        );
+        let ctx = Context {
+            saves: vec![listed("mine", true), listed("old", false)],
+            ..Context::default()
+        };
+        assert_eq!(
+            names(Page::LoadGame, &ctx),
+            [
+                "mine  -  Level 2, 1970-01-01 00:00",
+                "old  (other version)",
+                "Back"
+            ]
+        );
         assert_eq!(entries(Page::LoadGame, &ctx)[1].1, Action::Inert);
-        assert_eq!(entries(Page::SaveGame, &ctx)[1], line("Over mine  -  Level 2, 1970-01-01 00:00", Action::Overwrite(0)));
-        let many = Context { saves: (0..30).map(|i| listed(&format!("s{i}"), true)).collect(), ..Context::default() };
+        assert_eq!(
+            entries(Page::SaveGame, &ctx)[1],
+            line(
+                "Over mine  -  Level 2, 1970-01-01 00:00",
+                Action::Overwrite(0)
+            )
+        );
+        let many = Context {
+            saves: (0..30).map(|i| listed(&format!("s{i}"), true)).collect(),
+            ..Context::default()
+        };
         assert_eq!(entries(Page::LoadGame, &many).len(), SAVES_SHOWN + 1);
         assert_eq!(entries(Page::SaveGame, &many).len(), SAVES_SHOWN + 2);
     }
 
     #[test]
     fn confirmations_say_yes_then_no() {
-        assert_eq!(entries(Page::ConfirmQuit, &Context::default()), vec![line("Yes", Action::Quit), line("No", Action::Back)]);
-        assert_eq!(entries(Page::ConfirmRestart, &Context::default())[0].1, Action::Restart);
-        assert_eq!(entries(Page::ConfirmLeave, &Context::default())[0].1, Action::Leave);
-        assert_eq!(entries(Page::ConfirmQuickLoad, &Context::default()), vec![line("Yes", Action::QuickLoad), line("No", Action::Resume)]);
+        assert_eq!(
+            entries(Page::ConfirmQuit, &Context::default()),
+            vec![line("Yes", Action::Quit), line("No", Action::Back)]
+        );
+        assert_eq!(
+            entries(Page::ConfirmRestart, &Context::default())[0].1,
+            Action::Restart
+        );
+        assert_eq!(
+            entries(Page::ConfirmLeave, &Context::default())[0].1,
+            Action::Leave
+        );
+        assert_eq!(
+            entries(Page::ConfirmQuickLoad, &Context::default()),
+            vec![line("Yes", Action::QuickLoad), line("No", Action::Resume)]
+        );
     }
 }

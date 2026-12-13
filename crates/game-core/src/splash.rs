@@ -28,16 +28,31 @@ mod tests {
         let mut terrain = Heightmap::new(128);
         for z in 0..128 {
             for x in 0..128 {
-                terrain.set(x, z, if (60..=60 + width).contains(&x) { 0 } else { 300 });
+                terrain.set(
+                    x,
+                    z,
+                    if (60..=60 + width).contains(&x) {
+                        0
+                    } else {
+                        300
+                    },
+                );
             }
         }
         GameMap::bare("splash-test", terrain, Vec::new())
     }
 
-    const SEA: (u16, u16) = (61 * WORLD_UNITS_PER_CELL as u16 + 256, 64 * WORLD_UNITS_PER_CELL as u16 + 256);
+    const SEA: (u16, u16) = (
+        61 * WORLD_UNITS_PER_CELL as u16 + 256,
+        64 * WORLD_UNITS_PER_CELL as u16 + 256,
+    );
 
     fn splashes(map: &GameMap) -> Vec<(u16, u16)> {
-        map.effects.entries().filter(|(_, e)| e.kind == EffectKind::Splash).map(|(_, e)| (e.x, e.z)).collect()
+        map.effects
+            .entries()
+            .filter(|(_, e)| e.kind == EffectKind::Splash)
+            .map(|(_, e)| (e.x, e.z))
+            .collect()
     }
 
     #[test]
@@ -47,9 +62,16 @@ mod tests {
         map.tick();
         assert_eq!(splashes(&map), vec![SEA], "where it went in");
         map.run(Ticks::new(TICKS.get() - 1));
-        assert_eq!(splashes(&map), vec![SEA], "once, not repeated while it sinks");
+        assert_eq!(
+            splashes(&map),
+            vec![SEA],
+            "once, not repeated while it sinks"
+        );
         map.tick();
-        assert!(splashes(&map).is_empty(), "gone after {TICKS:?}, as the drowning ends");
+        assert!(
+            splashes(&map).is_empty(),
+            "gone after {TICKS:?}, as the drowning ends"
+        );
     }
 
     #[test]
@@ -59,14 +81,23 @@ mod tests {
         map.tick();
         map.unit_mut(u).unwrap().x = 50 * WORLD_UNITS_PER_CELL as u16;
         map.tick();
-        assert!(!matches!(map.unit(u).unwrap().action, Action::Drowning { .. }), "back on land");
+        assert!(
+            !matches!(map.unit(u).unwrap().action, Action::Drowning { .. }),
+            "back on land"
+        );
         assert_eq!(splashes(&map).len(), 1, "still splashing on its own");
     }
 
     #[test]
     fn on_land_it_is_gone_at_once() {
         let mut map = coast(4);
-        map.add_effect(effect(TribeId::Blue, (30 * WORLD_UNITS_PER_CELL as u16, 30 * WORLD_UNITS_PER_CELL as u16)));
+        map.add_effect(effect(
+            TribeId::Blue,
+            (
+                30 * WORLD_UNITS_PER_CELL as u16,
+                30 * WORLD_UNITS_PER_CELL as u16,
+            ),
+        ));
         map.tick();
         assert!(splashes(&map).is_empty());
     }

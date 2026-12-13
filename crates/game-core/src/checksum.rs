@@ -31,14 +31,18 @@ impl GameMap {
     /// This tick's desync checksum (module doc).
     pub fn checksum(&self) -> u64 {
         let mut h = Fnv::default();
-        h.bytes(&self.now.to_wire().to_le_bytes()).bytes(&self.rng.0.to_le_bytes());
+        h.bytes(&self.now.to_wire().to_le_bytes())
+            .bytes(&self.rng.0.to_le_bytes());
         for &height in self.terrain.heights() {
             h.bytes(&height.to_le_bytes());
         }
         for u in &self.units {
             let owner = u.owner.tribe().map_or(u8::MAX, |t| t.as_usize() as u8);
-            h.bytes(&u.id.raw().to_le_bytes()).bytes(&[owner, u.kind as u8, u.facing]);
-            h.bytes(&u.x.to_le_bytes()).bytes(&u.z.to_le_bytes()).bytes(&u.health.current().to_le_bytes());
+            h.bytes(&u.id.raw().to_le_bytes())
+                .bytes(&[owner, u.kind as u8, u.facing]);
+            h.bytes(&u.x.to_le_bytes())
+                .bytes(&u.z.to_le_bytes())
+                .bytes(&u.health.current().to_le_bytes());
             h.bytes(u.action.name().as_bytes());
         }
         h.finish()
@@ -58,7 +62,10 @@ mod tests {
 
     #[test]
     fn the_same_game_gives_the_same_checksum_tick_after_tick() {
-        let (mut a, mut b) = (GameMap::sandbox_units().seeded(7), GameMap::sandbox_units().seeded(7));
+        let (mut a, mut b) = (
+            GameMap::sandbox_units().seeded(7),
+            GameMap::sandbox_units().seeded(7),
+        );
         for _ in 0..20 {
             a.run(Ticks::new(1));
             b.run(Ticks::new(1));

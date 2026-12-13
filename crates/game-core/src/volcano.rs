@@ -35,9 +35,9 @@ use crate::map::{GameMap, Lcg};
 use crate::spell::Cell;
 use crate::terrain::{DirtyRect, Heightmap, MAX_HEIGHT};
 use crate::time::{Countdown, Ticks};
+use crate::tribes::Owner;
 use crate::unit::cell_of;
 use pop3_format::WORLD_UNITS_PER_CELL;
-use crate::tribes::Owner;
 
 pub const RUMBLE_TURNS: u32 = 80;
 pub const RISE_TURNS: u32 = 59;
@@ -57,7 +57,10 @@ pub const FIREBALLS: u32 = 22 + 6;
 /// rocks' own 105-130 window (`volcano_rocks.rs` [client]).
 pub const FIREBALL_START: u32 = 115;
 pub const FIREBALL_END: u32 = 150;
-const _: () = assert!(FIREBALL_START < SHAPING_TURNS, "fireballs begin while the cone is still rising");
+const _: () = assert!(
+    FIREBALL_START < SHAPING_TURNS,
+    "fireballs begin while the cone is still rising"
+);
 /// How far the pre-eruption rumble (`ground_shake`) is felt (a guess, untraced: roughly twice `DESTROY_AREA_CELLS`).
 pub const SHAKE_RADIUS_CELLS: f32 = 6.0;
 /// How many turns into the rise `reshaping`'s own sparkle keeps twinkling (`sparkles::SparkleView`), on top of the
@@ -84,26 +87,48 @@ pub struct Volcano {
 pub fn effect(owner: impl Into<Owner>, at: (u16, u16), terrain: &Heightmap) -> Effect {
     let cell = (cell_of(at.0), cell_of(at.1));
     let ground = terrain.get(cell.0, cell.1);
-    let volcano = Volcano { ground, turn: 0, destroyed: false, fireballs: 0 };
-    Effect::new(owner, at, Countdown::new(Ticks::new(TOTAL_TURNS)), EffectKind::Volcano(volcano))
+    let volcano = Volcano {
+        ground,
+        turn: 0,
+        destroyed: false,
+        fireballs: 0,
+    };
+    Effect::new(
+        owner,
+        at,
+        Countdown::new(Ticks::new(TOTAL_TURNS)),
+        EffectKind::Volcano(volcano),
+    )
 }
 
 impl Volcano {
     /// One turn at `at`, cast by `owner`.
-    pub fn turn(&mut self, at: (u16, u16), owner: Owner, world: &GameMap, rng: &mut Lcg) -> Vec<WorldEvent> {
+    pub fn turn(
+        &mut self,
+        at: (u16, u16),
+        owner: Owner,
+        world: &GameMap,
+        rng: &mut Lcg,
+    ) -> Vec<WorldEvent> {
         let cell = (cell_of(at.0), cell_of(at.1));
         let size = world.terrain.size() as i32;
         let mut events = Vec::new();
 
         if (RUMBLE_TURNS..SHAPING_TURNS).contains(&self.turn) {
-            events.push(WorldEvent::Terrain(TerrainChange::Volcano { at: cell, ground: self.ground, turn: self.turn - RUMBLE_TURNS }));
+            events.push(WorldEvent::Terrain(TerrainChange::Volcano {
+                at: cell,
+                ground: self.ground,
+                turn: self.turn - RUMBLE_TURNS,
+            }));
         }
         if self.turn == DESTROY_AT && !self.destroyed {
             self.destroyed = true;
             events.extend(destroy_and_ignite(cell, owner, world, size));
         }
         if self.turn == SHAPING_TURNS {
-            events.push(WorldEvent::SpawnEffect(crate::lava::flowing(owner, at, size)));
+            events.push(WorldEvent::SpawnEffect(crate::lava::flowing(
+                owner, at, size,
+            )));
         }
         if (FIREBALL_START..=FIREBALL_END).contains(&self.turn) {
             let ticks_left = (FIREBALL_END - self.turn + 1).max(1);
@@ -111,7 +136,9 @@ impl Volcano {
             let now = remaining.div_ceil(ticks_left).min(remaining);
             for _ in 0..now {
                 let landing = random_point_in_area(cell, DESTROY_AREA_CELLS, size, rng);
-                events.push(WorldEvent::SpawnEffect(crate::panicking_blast::effect(owner, landing)));
+                events.push(WorldEvent::SpawnEffect(crate::panicking_blast::effect(
+                    owner, landing,
+                )));
                 self.fireballs += 1;
             }
         }
@@ -132,7 +159,12 @@ impl Volcano {
         let r = SLOPE_RADIUS_CELLS.ceil() as i32;
         (-r..=r)
             .flat_map(|dz| (-r..=r).map(move |dx| (dx, dz)))
-            .map(|(dx, dz)| (((dx * dx + dz * dz) as f32).sqrt(), (cell.0 + dx, cell.1 + dz)))
+            .map(|(dx, dz)| {
+                (
+                    ((dx * dx + dz * dz) as f32).sqrt(),
+                    (cell.0 + dx, cell.1 + dz),
+                )
+            })
             .filter(|&(d, _)| d <= SLOPE_RADIUS_CELLS)
             .filter(|&(d, (x, z))| terrain.get(x, z) != target_height(d, self.ground))
             .map(|(_, p)| p)
@@ -144,10 +176,12 @@ impl Volcano {
     pub fn ground_shake(&self) -> Option<crate::effect::GroundShake> {
         (self.turn < RUMBLE_TURNS).then(|| {
             let p = self.turn as f32 / RUMBLE_TURNS as f32;
-            crate::effect::GroundShake { radius_cells: SHAKE_RADIUS_CELLS, intensity: p.powf(1.6) }
+            crate::effect::GroundShake {
+                radius_cells: SHAKE_RADIUS_CELLS,
+                intensity: p.powf(1.6),
+            }
         })
     }
-
 }
 
 /// Everyone in the `DESTROY_AREA_CELLS` square around `cell` (open or inside) catches fire, but the caster's own
@@ -156,10 +190,16 @@ impl Volcano {
 fn destroy_and_ignite(cell: Cell, owner: Owner, world: &GameMap, size: i32) -> Vec<WorldEvent> {
     let area: Vec<Cell> = square(cell, DESTROY_AREA_CELLS, size).collect();
     let mut events = Vec::new();
-    for u in world.units.iter().filter(|u| area.contains(&u.cell()) && crate::effect::hurts(u, DamageKind::Lava, Some(owner))) {
+    for u in world.units.iter().filter(|u| {
+        area.contains(&u.cell()) && crate::effect::hurts(u, DamageKind::Lava, Some(owner))
+    }) {
         events.push(WorldEvent::Ignite { unit: u.id });
     }
-    for b in world.buildings.iter().filter(|b| area.iter().any(|&c| b.covers(cell_centre(c, size), 0))) {
+    for b in world
+        .buildings
+        .iter()
+        .filter(|b| area.iter().any(|&c| b.covers(cell_centre(c, size), 0)))
+    {
         events.push(WorldEvent::Destroy { building: b.id });
     }
     events
@@ -167,22 +207,43 @@ fn destroy_and_ignite(cell: Cell, owner: Owner, world: &GameMap, size: i32) -> V
 
 /// A random world point in a random cell of the `radius_cells` square around `cell` (wrapped). Shared with
 /// Firestorm (`crate::firestorm`), whose fireballs land the same way over its own target area.
-pub(crate) fn random_point_in_area(cell: Cell, radius_cells: i32, size: i32, rng: &mut Lcg) -> (u16, u16) {
+pub(crate) fn random_point_in_area(
+    cell: Cell,
+    radius_cells: i32,
+    size: i32,
+    rng: &mut Lcg,
+) -> (u16, u16) {
     let side = (2 * radius_cells) as u32;
-    let (dx, dz) = ((rng.next_u32() % side) as i32 - radius_cells, (rng.next_u32() % side) as i32 - radius_cells);
-    let (x, z) = ((cell.0 + dx).rem_euclid(size), (cell.1 + dz).rem_euclid(size));
-    let in_cell = |c: i32, r: u32| (c as u32 * WORLD_UNITS_PER_CELL + r % WORLD_UNITS_PER_CELL) as u16;
+    let (dx, dz) = (
+        (rng.next_u32() % side) as i32 - radius_cells,
+        (rng.next_u32() % side) as i32 - radius_cells,
+    );
+    let (x, z) = (
+        (cell.0 + dx).rem_euclid(size),
+        (cell.1 + dz).rem_euclid(size),
+    );
+    let in_cell =
+        |c: i32, r: u32| (c as u32 * WORLD_UNITS_PER_CELL + r % WORLD_UNITS_PER_CELL) as u16;
     (in_cell(x, rng.next_u32()), in_cell(z, rng.next_u32()))
 }
 
 /// The `2 * radius` × `2 * radius` cells around `centre` (wrapped), `radius` either side.
 fn square(centre: Cell, radius: i32, size: i32) -> impl Iterator<Item = Cell> {
-    (-radius..radius).flat_map(move |dz| (-radius..radius).map(move |dx| ((centre.0 + dx).rem_euclid(size), (centre.1 + dz).rem_euclid(size))))
+    (-radius..radius).flat_map(move |dz| {
+        (-radius..radius).map(move |dx| {
+            (
+                (centre.0 + dx).rem_euclid(size),
+                (centre.1 + dz).rem_euclid(size),
+            )
+        })
+    })
 }
 
 /// The world-unit centre of cell `(x, z)`.
 fn cell_centre((x, z): Cell, size: i32) -> (u16, u16) {
-    let at = |c: i32| (c.rem_euclid(size) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16;
+    let at = |c: i32| {
+        (c.rem_euclid(size) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16
+    };
     (at(x), at(z))
 }
 
@@ -221,19 +282,22 @@ pub fn apply(terrain: &mut Heightmap, at: Cell, ground: u16, turn: u32) -> Dirty
             terrain.set(x, z, step(h, ground, d, turn));
         }
     }
-    DirtyRect { min: (at.0 - r, at.1 - r), max: (at.0 + r, at.1 + r) }
+    DirtyRect {
+        min: (at.0 - r, at.1 - r),
+        max: (at.0 + r, at.1 + r),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::building::{Building, BuildingKind};
     use crate::command::Command;
     use crate::spell::Spell;
     use crate::spell_book::{Availability, SpellKind};
-    use crate::status::{Timed, SHIELD_STEPS};
+    use crate::status::{SHIELD_STEPS, Timed};
     use crate::terrain::Heightmap;
+    use crate::tribes::TribeId;
     use crate::unit::UnitKind;
 
     #[test]
@@ -241,7 +305,11 @@ mod tests {
         assert_eq!(target_height(0.0, 500), CRATER_FLOOR);
         assert_eq!(target_height(RIM_RADIUS_CELLS, 500), MAX_HEIGHT);
         assert_eq!(target_height(SLOPE_RADIUS_CELLS, 500), 500);
-        assert_eq!(target_height(SLOPE_RADIUS_CELLS + 1.0, 500), 500, "flat beyond the slope");
+        assert_eq!(
+            target_height(SLOPE_RADIUS_CELLS + 1.0, 500),
+            500,
+            "flat beyond the slope"
+        );
     }
 
     #[test]
@@ -255,11 +323,23 @@ mod tests {
         for turn in 0..RISE_TURNS {
             apply(&mut t, (16, 16), 500, turn);
         }
-        assert_eq!(t.get(16, 16), CRATER_FLOOR, "the centre reaches the crater floor");
+        assert_eq!(
+            t.get(16, 16),
+            CRATER_FLOOR,
+            "the centre reaches the crater floor"
+        );
         // No grid cell sits exactly on the rim's own 2.5-cell radius; (2, 0) is the closest integer point still
         // inside it, so it should land exactly on what `target_height` predicts there (already close to the peak).
-        assert_eq!(t.get(18, 16), target_height(2.0, 500), "rising towards the rim's own peak");
-        assert_eq!(t.get(16 + 5, 16), 500, "back to the original ground by the slope radius");
+        assert_eq!(
+            t.get(18, 16),
+            target_height(2.0, 500),
+            "rising towards the rim's own peak"
+        );
+        assert_eq!(
+            t.get(16 + 5, 16),
+            500,
+            "back to the original ground by the slope radius"
+        );
     }
 
     fn bare() -> GameMap {
@@ -272,35 +352,69 @@ mod tests {
         GameMap::bare("volcano-test", terrain, Vec::new())
     }
 
-    const AT: (u16, u16) = (64 * WORLD_UNITS_PER_CELL as u16 + 256, 64 * WORLD_UNITS_PER_CELL as u16 + 256);
+    const AT: (u16, u16) = (
+        64 * WORLD_UNITS_PER_CELL as u16 + 256,
+        64 * WORLD_UNITS_PER_CELL as u16 + 256,
+    );
 
     #[test]
     fn ground_shake_builds_during_the_rumble_then_stops_once_the_rise_starts() {
-        let mut volcano = Volcano { ground: 500, turn: 0, destroyed: false, fireballs: 0 };
+        let mut volcano = Volcano {
+            ground: 500,
+            turn: 0,
+            destroyed: false,
+            fireballs: 0,
+        };
         let first = volcano.ground_shake().unwrap().intensity;
         volcano.turn = RUMBLE_TURNS - 1;
         let last = volcano.ground_shake().unwrap().intensity;
         assert!(last > first, "builds towards the rise");
         volcano.turn = RUMBLE_TURNS;
-        assert!(volcano.ground_shake().is_none(), "no more rumble once it starts rising");
+        assert!(
+            volcano.ground_shake().is_none(),
+            "no more rumble once it starts rising"
+        );
     }
 
     #[test]
     fn reshaping_sparkles_from_the_moment_its_cast_through_the_first_sparkle_turns_of_the_rise() {
         let map = bare();
-        let mut volcano = Volcano { ground: 500, turn: 0, destroyed: false, fireballs: 0 };
+        let mut volcano = Volcano {
+            ground: 500,
+            turn: 0,
+            destroyed: false,
+            fireballs: 0,
+        };
         let terrain = map.terrain.clone();
-        assert!(!volcano.reshaping(AT, &terrain).is_empty(), "sparkles right away, even while still rumbling");
+        assert!(
+            !volcano.reshaping(AT, &terrain).is_empty(),
+            "sparkles right away, even while still rumbling"
+        );
         volcano.turn = RUMBLE_TURNS - 1;
-        assert!(!volcano.reshaping(AT, &terrain).is_empty(), "still rumbling, still sparkling");
+        assert!(
+            !volcano.reshaping(AT, &terrain).is_empty(),
+            "still rumbling, still sparkling"
+        );
         volcano.turn = RUMBLE_TURNS;
-        assert!(!volcano.reshaping(AT, &terrain).is_empty(), "the rise just started");
+        assert!(
+            !volcano.reshaping(AT, &terrain).is_empty(),
+            "the rise just started"
+        );
         volcano.turn = RUMBLE_TURNS + SPARKLE_TURNS - 1;
-        assert!(!volcano.reshaping(AT, &terrain).is_empty(), "still within the sparkle window");
+        assert!(
+            !volcano.reshaping(AT, &terrain).is_empty(),
+            "still within the sparkle window"
+        );
         volcano.turn = RUMBLE_TURNS + SPARKLE_TURNS;
-        assert!(volcano.reshaping(AT, &terrain).is_empty(), "past it: visibly growing on its own by now");
+        assert!(
+            volcano.reshaping(AT, &terrain).is_empty(),
+            "past it: visibly growing on its own by now"
+        );
         volcano.turn = SHAPING_TURNS - 1;
-        assert!(volcano.reshaping(AT, &terrain).is_empty(), "still gone this late in the rise");
+        assert!(
+            volcano.reshaping(AT, &terrain).is_empty(),
+            "still gone this late in the rise"
+        );
     }
 
     #[test]
@@ -308,28 +422,58 @@ mod tests {
         let mut map = bare();
         map.add_effect(effect(TribeId::Blue, AT, &map.terrain.clone()));
         map.run(Ticks::new(RUMBLE_TURNS));
-        assert_eq!(map.terrain.get(64, 64), 500, "no change yet: still rumbling");
+        assert_eq!(
+            map.terrain.get(64, 64),
+            500,
+            "no change yet: still rumbling"
+        );
         map.run(Ticks::new(RISE_TURNS));
-        assert_eq!(map.terrain.get(64, 64), CRATER_FLOOR, "the cone has fully risen");
+        assert_eq!(
+            map.terrain.get(64, 64),
+            CRATER_FLOOR,
+            "the cone has fully risen"
+        );
     }
 
     #[test]
-    fn destroys_every_building_and_ignites_everyone_in_the_6x6_area_at_turn_110_but_spares_the_casters_shaman() {
+    fn destroys_every_building_and_ignites_everyone_in_the_6x6_area_at_turn_110_but_spares_the_casters_shaman()
+     {
         let mut map = bare();
         map.add_effect(effect(TribeId::Blue, AT, &map.terrain.clone()));
-        let hut = map.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Red, AT.0, AT.1, 0));
+        let hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            AT.0,
+            AT.1,
+            0,
+        ));
         let victim = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
         let shielded = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
         map.unit_mut(shielded).unwrap().statuses.shield = Timed::steps(SHIELD_STEPS);
         let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, AT).id;
         let inside = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
-        map.unit_mut(inside).unwrap().inside = Some(crate::unit::Inside { building: hut, door: AT });
+        map.unit_mut(inside).unwrap().inside = Some(crate::unit::Inside {
+            building: hut,
+            door: AT,
+        });
         map.run(Ticks::new(DESTROY_AT + 1));
         assert!(map.building(hut).is_none(), "destroyed outright");
         for id in [victim, shielded, inside] {
-            assert!(matches!(map.unit(id).unwrap().action, crate::unit::Action::OnFire { .. }), "caught fire, not killed outright: {id:?}");
+            assert!(
+                matches!(
+                    map.unit(id).unwrap().action,
+                    crate::unit::Action::OnFire { .. }
+                ),
+                "caught fire, not killed outright: {id:?}"
+            );
         }
-        assert!(!matches!(map.unit(shaman).unwrap().action, crate::unit::Action::OnFire { .. }), "the caster's own shaman is spared");
+        assert!(
+            !matches!(
+                map.unit(shaman).unwrap().action,
+                crate::unit::Action::OnFire { .. }
+            ),
+            "the caster's own shaman is spared"
+        );
     }
 
     #[test]
@@ -337,7 +481,12 @@ mod tests {
         let mut map = bare();
         map.add_effect(effect(TribeId::Blue, AT, &map.terrain.clone()));
         map.run(Ticks::new(SHAPING_TURNS + 1));
-        assert!(map.effects.entries().any(|(_, e)| matches!(e.kind, EffectKind::Lava(_))), "lava spawned once shaping ends");
+        assert!(
+            map.effects
+                .entries()
+                .any(|(_, e)| matches!(e.kind, EffectKind::Lava(_))),
+            "lava spawned once shaping ends"
+        );
     }
 
     #[test]
@@ -345,7 +494,12 @@ mod tests {
         // Each fireball is its own short-lived `PanickingBlast` (3 turns), so counting what's still alive in
         // `map.effects` at one moment undercounts them; drive the controller directly and sum every spawn instead.
         let map = bare();
-        let mut volcano = Volcano { ground: 500, turn: FIREBALL_START, destroyed: true, fireballs: 0 };
+        let mut volcano = Volcano {
+            ground: 500,
+            turn: FIREBALL_START,
+            destroyed: true,
+            fireballs: 0,
+        };
         let mut rng = map.rng;
         let mut spawned = 0;
         for _ in FIREBALL_START..=FIREBALL_END {
@@ -358,7 +512,12 @@ mod tests {
     #[test]
     fn fireballs_start_before_shaping_ends_overlapping_but_not_matching_the_rocks_window() {
         let map = bare();
-        let mut volcano = Volcano { ground: 500, turn: FIREBALL_START, destroyed: true, fireballs: 0 };
+        let mut volcano = Volcano {
+            ground: 500,
+            turn: FIREBALL_START,
+            destroyed: true,
+            fireballs: 0,
+        };
         let mut rng = map.rng;
         let events = volcano.turn(AT, Owner::Tribe(TribeId::Blue), &map, &mut rng);
         assert!(events.iter().any(|e| matches!(e, WorldEvent::SpawnEffect(eff) if matches!(eff.kind, EffectKind::PanickingBlast(_)))), "the first fireball lands right at FIREBALL_START");
@@ -367,10 +526,19 @@ mod tests {
     #[test]
     fn casting_it_through_the_spell_book_adds_the_controller_effect() {
         let mut map = GameMap::sandbox_walk();
-        map.tribe_state[0].spells.set(SpellKind::Volcano, Availability::Unlimited);
+        map.tribe_state[0]
+            .spells
+            .set(SpellKind::Volcano, Availability::Unlimited);
         let at = (map.units[0].x, map.units[0].z);
-        map.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::Volcano { at } });
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: Spell::Volcano { at },
+        });
         map.run(crate::unit::CAST_RELEASE);
-        assert!(map.effects.entries().any(|(_, e)| matches!(e.kind, EffectKind::Volcano(_))));
+        assert!(
+            map.effects
+                .entries()
+                .any(|(_, e)| matches!(e.kind, EffectKind::Volcano(_)))
+        );
     }
 }

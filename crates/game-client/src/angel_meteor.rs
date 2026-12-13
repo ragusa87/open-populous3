@@ -9,10 +9,10 @@
 //! burst.
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
-use crate::grounded::{render_pos, Grounded};
-use crate::sim_time::{seed, SimNow};
+use crate::grounded::{Grounded, render_pos};
+use crate::sim_time::{SimNow, seed};
 use crate::units::toward_eye;
-use crate::views::{sync_views, WorldView};
+use crate::views::{WorldView, sync_views};
 use crate::world::CurrentMap;
 use bevy::ecs::system::SystemParamItem;
 use bevy::prelude::*;
@@ -20,7 +20,7 @@ use game_core::angel_of_death::FALL_TICKS;
 use game_core::effect::{Effect, EffectKind};
 use game_core::id::Id;
 use game_core::map::GameMap;
-use game_core::time::{Tick, TICKS_PER_SECOND};
+use game_core::time::{TICKS_PER_SECOND, Tick};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// How many sparks trail the fall (rev/angel-of-death.md: "36 real, visible orbiter spark particles").
@@ -68,7 +68,11 @@ pub fn spark_pose(age: f32, total: f32, seed: f32, heading: f32) -> Option<(Vec3
     let height = FALL_HEIGHT * (1.0 - born / total).max(0.0);
     let radius = SCATTER * (0.4 + 0.6 * p);
     let (sin, cos) = heading.sin_cos();
-    let offset = Vec3::new(cos * radius, height / WORLD_UNITS_PER_CELL as f32, sin * radius);
+    let offset = Vec3::new(
+        cos * radius,
+        height / WORLD_UNITS_PER_CELL as f32,
+        sin * radius,
+    );
     let opacity = (1.0 - (p * 2.0 - 1.0).powi(2)).max(0.0);
     Some((offset, opacity))
 }
@@ -87,7 +91,10 @@ pub struct MeteorAssets {
 }
 
 /// One spark's own material (not shared: each fades on its own, `pose_sparks` animates its opacity alone).
-fn spark_material(assets: &MeteorAssets, mats: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
+fn spark_material(
+    assets: &MeteorAssets,
+    mats: &mut Assets<StandardMaterial>,
+) -> Handle<StandardMaterial> {
     mats.add(StandardMaterial {
         base_color_texture: Some(assets.texture.clone()),
         base_color: COLOUR,
@@ -104,25 +111,59 @@ pub struct AngelMeteorView;
 
 impl WorldView for AngelMeteorView {
     type Model = (Id<Effect>, Effect);
-    type Params = (Res<'static, CurrentMap>, Res<'static, MeteorAssets>, ResMut<'static, Assets<StandardMaterial>>);
+    type Params = (
+        Res<'static, CurrentMap>,
+        Res<'static, MeteorAssets>,
+        ResMut<'static, Assets<StandardMaterial>>,
+    );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects.entries().filter(|(_, e)| matches!(e.kind, EffectKind::AngelOfDeath(_)))
+        map.effects
+            .entries()
+            .filter(|(_, e)| matches!(e.kind, EffectKind::AngelOfDeath(_)))
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
         id.raw()
     }
 
-    fn spawn((id, e): &(Id<Effect>, Effect), view: &mut EntityCommands, (_, assets, mats): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        (id, e): &(Id<Effect>, Effect),
+        view: &mut EntityCommands,
+        (_, assets, mats): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let raw = id.raw();
         view.insert((Transform::default(), Visibility::Hidden));
         view.with_children(|v| {
             for k in 0..SPARK_COUNT {
-                let s = |salt: u32| seed(raw.wrapping_mul(131).wrapping_add(k.wrapping_mul(197)).wrapping_add(salt));
-                let spark = Spark { effect: *id, seed: s(1), heading: s(2) * std::f32::consts::TAU };
-                v.spawn((spark, Grounded { at: Vec2::new(e.x as f32, e.z as f32) / WORLD_UNITS_PER_CELL as f32, half: 0.0 }, Transform::default(), Visibility::Hidden, crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery), crate::hover::NoOutline))
-                    .with_child((Mesh3d(assets.quad.clone()), MeshMaterial3d(spark_material(assets, mats)), Transform::default()));
+                let s = |salt: u32| {
+                    seed(
+                        raw.wrapping_mul(131)
+                            .wrapping_add(k.wrapping_mul(197))
+                            .wrapping_add(salt),
+                    )
+                };
+                let spark = Spark {
+                    effect: *id,
+                    seed: s(1),
+                    heading: s(2) * std::f32::consts::TAU,
+                };
+                v.spawn((
+                    spark,
+                    Grounded {
+                        at: Vec2::new(e.x as f32, e.z as f32) / WORLD_UNITS_PER_CELL as f32,
+                        half: 0.0,
+                    },
+                    Transform::default(),
+                    Visibility::Hidden,
+                    crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery),
+                    crate::hover::NoOutline,
+                ))
+                .with_child((
+                    Mesh3d(assets.quad.clone()),
+                    MeshMaterial3d(spark_material(assets, mats)),
+                    Transform::default(),
+                ));
             }
         });
         Some(AngelMeteorView)
@@ -130,20 +171,37 @@ impl WorldView for AngelMeteorView {
 
     /// `pose_sparks` (`PostUpdate`, after the ground is placed) does the per-frame motion, same reason as
     /// `swarm.rs`'s own no-op `update`: it needs the camera alongside a `Query` on the sparks' own children.
-    fn update(&self, _model: &(Id<Effect>, Effect), _now: SimNow, _params: &mut SystemParamItem<Self::Params>) {}
+    fn update(
+        &self,
+        _model: &(Id<Effect>, Effect),
+        _now: SimNow,
+        _params: &mut SystemParamItem<Self::Params>,
+    ) {
+    }
 }
 
-fn load_assets(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut meshes: ResMut<Assets<Mesh>>) {
+fn load_assets(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
     use bevy::asset::RenderAssetUsages;
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     let image = Image::new(
-        Extent3d { width: TEXTURE as u32, height: TEXTURE as u32, depth_or_array_layers: 1 },
+        Extent3d {
+            width: TEXTURE as u32,
+            height: TEXTURE as u32,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         spark_texture(TEXTURE),
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     );
-    commands.insert_resource(MeteorAssets { quad: meshes.add(Rectangle::new(DOT_SIZE, DOT_SIZE)), texture: images.add(image) });
+    commands.insert_resource(MeteorAssets {
+        quad: meshes.add(Rectangle::new(DOT_SIZE, DOT_SIZE)),
+        texture: images.add(image),
+    });
 }
 
 /// Every spark's own drift and fade around its meteor's fall line, facing the camera; hidden before it is
@@ -154,8 +212,17 @@ fn pose_sparks(
     rig: Res<CameraRig>,
     params: Res<CurveParamsRes>,
     eye: Query<&Transform, (With<GameCamera>, Without<Spark>)>,
-    mut sparks: Query<(&Spark, &mut Grounded, &mut Transform, &mut Visibility, &Children)>,
-    mut bodies: Query<(&mut Transform, &mut MeshMaterial3d<StandardMaterial>), (Without<Spark>, Without<GameCamera>)>,
+    mut sparks: Query<(
+        &Spark,
+        &mut Grounded,
+        &mut Transform,
+        &mut Visibility,
+        &Children,
+    )>,
+    mut bodies: Query<
+        (&mut Transform, &mut MeshMaterial3d<StandardMaterial>),
+        (Without<Spark>, Without<GameCamera>),
+    >,
     mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
     let Ok(eye) = eye.single() else { return };
@@ -185,7 +252,10 @@ fn pose_sparks(
                 t.translation = facing.inverse() * pull;
                 t.rotation = facing;
                 t.scale = Vec3::splat(scale);
-                if let Some(mut m) = mats.get_mut(&mat.0).filter(|m| (m.base_color.alpha() - opacity).abs() > 1e-3) {
+                if let Some(mut m) = mats
+                    .get_mut(&mat.0)
+                    .filter(|m| (m.base_color.alpha() - opacity).abs() > 1e-3)
+                {
                     m.base_color = COLOUR.with_alpha(opacity);
                 }
             }
@@ -198,8 +268,16 @@ pub struct AngelMeteorPlugin;
 impl Plugin for AngelMeteorPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load_assets)
-            .add_systems(Update, sync_views::<AngelMeteorView>.after(crate::units::run_ticks))
-            .add_systems(PostUpdate, pose_sparks.after(crate::grounded::place_grounded).before(TransformSystems::Propagate));
+            .add_systems(
+                Update,
+                sync_views::<AngelMeteorView>.after(crate::units::run_ticks),
+            )
+            .add_systems(
+                PostUpdate,
+                pose_sparks
+                    .after(crate::grounded::place_grounded)
+                    .before(TransformSystems::Propagate),
+            );
     }
 }
 
@@ -210,11 +288,20 @@ mod tests {
     #[test]
     fn a_spark_is_born_along_the_fall_and_fades_in_then_out_over_its_own_short_life() {
         let total = fall_secs();
-        assert!(spark_pose(-0.01, total, 0.5, 0.0).is_none(), "before it's born");
-        assert!(spark_pose(total * 0.5 + SPARK_LIFE + 0.01, total, 0.5, 0.0).is_none(), "well after its own life ended");
+        assert!(
+            spark_pose(-0.01, total, 0.5, 0.0).is_none(),
+            "before it's born"
+        );
+        assert!(
+            spark_pose(total * 0.5 + SPARK_LIFE + 0.01, total, 0.5, 0.0).is_none(),
+            "well after its own life ended"
+        );
         let (_, mid_opacity) = spark_pose(total * 0.5 + SPARK_LIFE / 2.0, total, 0.5, 0.0).unwrap();
         let (_, start_opacity) = spark_pose(total * 0.5, total, 0.5, 0.0).unwrap();
-        assert!(mid_opacity > start_opacity, "brightest in the middle of its life: {mid_opacity} vs {start_opacity}");
+        assert!(
+            mid_opacity > start_opacity,
+            "brightest in the middle of its life: {mid_opacity} vs {start_opacity}"
+        );
     }
 
     #[test]
@@ -222,7 +309,10 @@ mod tests {
         let total = fall_secs();
         let (early, _) = spark_pose(0.0, total, 0.0, 0.0).unwrap();
         let (late, _) = spark_pose(total * 0.9, total, 0.9, 0.0).unwrap();
-        assert!(late.y < early.y, "born later: the meteor had already fallen further, {late:?} vs {early:?}");
+        assert!(
+            late.y < early.y,
+            "born later: the meteor had already fallen further, {late:?} vs {early:?}"
+        );
     }
 
     #[test]

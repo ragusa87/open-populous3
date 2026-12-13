@@ -51,20 +51,29 @@ fn flags_at(slot: usize) -> usize {
 impl Campaign {
     pub fn parse(data: &[u8]) -> Result<Self, LevelError> {
         if data.len() != FILE_SIZE {
-            return Err(LevelError::BadSize { expected: FILE_SIZE, got: data.len() });
+            return Err(LevelError::BadSize {
+                expected: FILE_SIZE,
+                got: data.len(),
+            });
         }
         let mut flags = [LevelFlags::default(); SLOTS];
         for (slot, f) in flags.iter_mut().enumerate() {
             let at = flags_at(slot);
             *f = LevelFlags(u16::from_le_bytes([data[at], data[at + 1]]));
         }
-        Ok(Campaign { flags, current: data[CURRENT] })
+        Ok(Campaign {
+            flags,
+            current: data[CURRENT],
+        })
     }
 
     /// Writes the flags words and the current slot into an existing file's bytes, every other byte left as is.
     pub fn patch(&self, data: &mut [u8]) -> Result<(), LevelError> {
         if data.len() != FILE_SIZE {
-            return Err(LevelError::BadSize { expected: FILE_SIZE, got: data.len() });
+            return Err(LevelError::BadSize {
+                expected: FILE_SIZE,
+                got: data.len(),
+            });
         }
         for (slot, f) in self.flags.iter().enumerate() {
             let at = flags_at(slot);
@@ -119,8 +128,12 @@ mod tests {
         c.patch(&mut d).unwrap();
         assert_eq!(Campaign::parse(&d).unwrap(), c);
         let changed: Vec<usize> = (0..FILE_SIZE).filter(|&i| d[i] != original[i]).collect();
-        let allowed = |i: usize| i == CURRENT || (0..SLOTS).any(|s| i == flags_at(s) || i == flags_at(s) + 1);
-        assert!(!changed.is_empty() && changed.iter().all(|&i| allowed(i)), "{changed:?}");
+        let allowed =
+            |i: usize| i == CURRENT || (0..SLOTS).any(|s| i == flags_at(s) || i == flags_at(s) + 1);
+        assert!(
+            !changed.is_empty() && changed.iter().all(|&i| allowed(i)),
+            "{changed:?}"
+        );
     }
 
     #[test]

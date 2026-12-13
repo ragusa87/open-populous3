@@ -2,12 +2,14 @@
 //! Deterministic integer state, ticked by the simulation.
 
 use crate::mana::Mana;
-use pop3_format::level::{ThingData, KIND_SPELL};
+use pop3_format::level::{KIND_SPELL, ThingData};
 use pop3_format::{Constants, Level, LevelHeader};
 
 pub const MAX_CHARGES: u8 = 4;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum SpellKind {
     Blast,
     Convert,
@@ -88,7 +90,10 @@ impl SpellKind {
     /// The player's spell for an original model (2-20). Burn (1) and teleport (21) are not on the original
     /// panel: None, like unknown models.
     pub fn from_model(model: u8) -> Option<SpellKind> {
-        SpellKind::ALL.iter().copied().find(|k| k.model() == model && *k != SpellKind::Teleport)
+        SpellKind::ALL
+            .iter()
+            .copied()
+            .find(|k| k.model() == model && *k != SpellKind::Teleport)
     }
 
     pub fn name(self) -> &'static str {
@@ -173,7 +178,12 @@ pub struct SpellStats {
 impl SpellStats {
     /// Our own numbers, used until (or unless) a real `constant.dat` overrides them.
     pub fn default_for(kind: SpellKind) -> SpellStats {
-        SpellStats { cost: default_cost(kind), max_charges: default_max_charges(kind), advisor_seconds: default_advisor_seconds(kind), range: default_range(kind) }
+        SpellStats {
+            cost: default_cost(kind),
+            max_charges: default_max_charges(kind),
+            advisor_seconds: default_advisor_seconds(kind),
+            range: default_range(kind),
+        }
     }
 
     /// `default_for(kind)`, with each field replaced by `raw`'s own value where `kind`'s constant.dat key is
@@ -182,7 +192,11 @@ impl SpellStats {
     pub fn from_constants(kind: SpellKind, raw: &Constants) -> SpellStats {
         let mut stats = SpellStats::default_for(kind);
         let suffix = kind.file_suffix();
-        let cost_suffix = if kind == SpellKind::Convert { "CONVERT_WILD" } else { suffix };
+        let cost_suffix = if kind == SpellKind::Convert {
+            "CONVERT_WILD"
+        } else {
+            suffix
+        };
         if let Some(v) = raw.get(&format!("SPELL_{cost_suffix}")) {
             stats.cost = v;
         }
@@ -204,9 +218,14 @@ fn default_cost(kind: SpellKind) -> u32 {
     match kind {
         SpellKind::Teleport => 1,
         SpellKind::Blast | SpellKind::Convert => 40,
-        SpellKind::Swarm | SpellKind::Invisibility | SpellKind::LandBridge | SpellKind::GhostArmy => 120,
+        SpellKind::Swarm
+        | SpellKind::Invisibility
+        | SpellKind::LandBridge
+        | SpellKind::GhostArmy => 120,
         SpellKind::MagicalShield | SpellKind::Bloodlust => 200,
-        SpellKind::Hypnotism | SpellKind::Whirlwind | SpellKind::Lightning | SpellKind::Flatten => 200,
+        SpellKind::Hypnotism | SpellKind::Whirlwind | SpellKind::Lightning | SpellKind::Flatten => {
+            200
+        }
         SpellKind::Erosion | SpellKind::Swamp => 300,
         SpellKind::Earthquake | SpellKind::Firestorm => 500,
         SpellKind::AngelOfDeath | SpellKind::Volcano => 800,
@@ -240,9 +259,18 @@ fn default_advisor_seconds(kind: SpellKind) -> u32 {
         SpellKind::Blast => 30,
         SpellKind::GhostArmy | SpellKind::Armageddon => 60,
         SpellKind::Swarm => 45,
-        SpellKind::Invisibility | SpellKind::MagicalShield | SpellKind::Bloodlust | SpellKind::Teleport => 120,
-        SpellKind::Lightning | SpellKind::Whirlwind | SpellKind::Firestorm | SpellKind::Swamp | SpellKind::LandBridge => 180,
-        SpellKind::Hypnotism | SpellKind::Erosion | SpellKind::Earthquake | SpellKind::Flatten => 240,
+        SpellKind::Invisibility
+        | SpellKind::MagicalShield
+        | SpellKind::Bloodlust
+        | SpellKind::Teleport => 120,
+        SpellKind::Lightning
+        | SpellKind::Whirlwind
+        | SpellKind::Firestorm
+        | SpellKind::Swamp
+        | SpellKind::LandBridge => 180,
+        SpellKind::Hypnotism | SpellKind::Erosion | SpellKind::Earthquake | SpellKind::Flatten => {
+            240
+        }
         SpellKind::AngelOfDeath | SpellKind::Volcano | SpellKind::Convert => 300,
     }
 }
@@ -352,7 +380,9 @@ impl SpellSlot {
 pub fn known_in_header(header: &LevelHeader, kind: SpellKind) -> bool {
     let set = |k: SpellKind| header.spell_available(k.model());
     // Bit 20 is among the leftovers of levels 1 and 2 too: bloodlust only comes from discoveries (to check).
-    kind != SpellKind::Bloodlust && set(kind) && (kind != SpellKind::Armageddon || set(SpellKind::Convert))
+    kind != SpellKind::Bloodlust
+        && set(kind)
+        && (kind != SpellKind::Armageddon || set(SpellKind::Convert))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -363,7 +393,12 @@ pub struct SpellBook {
 impl SpellBook {
     /// Every spell, all hidden: the level then reveals some.
     pub fn new() -> Self {
-        SpellBook { slots: SpellKind::ALL.iter().map(|&k| SpellSlot::new(k, Availability::Hidden)).collect() }
+        SpellBook {
+            slots: SpellKind::ALL
+                .iter()
+                .map(|&k| SpellSlot::new(k, Availability::Hidden))
+                .collect(),
+        }
     }
 
     /// An original level's loadout: the header's `SpellsAvailable` spells are known (`known_in_header`),
@@ -373,23 +408,28 @@ impl SpellBook {
         let mut book = SpellBook::new();
         // Keyed by `SpellKind`, not file order: a level with two discovery things for the same spell (not seen
         // in the campaign) would otherwise depend on which one `things` lists first.
-        let discoveries: std::collections::HashMap<SpellKind, pop3_format::level::Availability> = level
-            .things
-            .iter()
-            .filter_map(|t| match t.data() {
-                ThingData::Discovery(d) if d.kind == KIND_SPELL => {
-                    SpellKind::from_model(d.model).map(|k| (k, d.availability))
-                }
-                _ => None,
-            })
-            .collect();
+        let discoveries: std::collections::HashMap<SpellKind, pop3_format::level::Availability> =
+            level
+                .things
+                .iter()
+                .filter_map(|t| match t.data() {
+                    ThingData::Discovery(d) if d.kind == KIND_SPELL => {
+                        SpellKind::from_model(d.model).map(|k| (k, d.availability))
+                    }
+                    _ => None,
+                })
+                .collect();
         for (&kind, &availability) in &discoveries {
             book.set(kind, Availability::Discoverable);
             if let Some(s) = book.slots.iter_mut().find(|s| s.kind == kind) {
                 s.discovery_availability = Some(availability);
             }
         }
-        for kind in SpellKind::ALL.iter().copied().filter(|k| SpellKind::from_model(k.model()) == Some(*k)) {
+        for kind in SpellKind::ALL
+            .iter()
+            .copied()
+            .filter(|k| SpellKind::from_model(k.model()) == Some(*k))
+        {
             if known_in_header(header, kind) {
                 book.set(kind, Availability::Known);
             }
@@ -401,7 +441,13 @@ impl SpellBook {
     /// Loadout showing every tile state, for maps without one of their own.
     pub fn demo() -> Self {
         let mut b = SpellBook::new();
-        for k in [SpellKind::Blast, SpellKind::Convert, SpellKind::Swarm, SpellKind::LandBridge, SpellKind::Erosion] {
+        for k in [
+            SpellKind::Blast,
+            SpellKind::Convert,
+            SpellKind::Swarm,
+            SpellKind::LandBridge,
+            SpellKind::Erosion,
+        ] {
             b.set(k, Availability::Known);
         }
         b.set(SpellKind::Invisibility, Availability::Provided { shots: 3 });
@@ -415,7 +461,11 @@ impl SpellBook {
     /// The sandboxes': the demo loadout plus Teleport, Flatten and Lightning, free.
     pub fn sandbox() -> Self {
         let mut b = SpellBook::demo();
-        for k in [SpellKind::Teleport, SpellKind::Flatten, SpellKind::Lightning] {
+        for k in [
+            SpellKind::Teleport,
+            SpellKind::Flatten,
+            SpellKind::Lightning,
+        ] {
             b.set(k, Availability::Unlimited);
         }
         b
@@ -426,7 +476,10 @@ impl SpellBook {
     /// game (`outcome.rs`): a sandbox that wants it adds it itself (`GameMap::sandbox_spells`).
     pub fn unlimited() -> Self {
         let mut b = SpellBook::new();
-        for k in SpellKind::ALL.into_iter().filter(|&k| !matches!(k, SpellKind::Bloodlust | SpellKind::Armageddon)) {
+        for k in SpellKind::ALL
+            .into_iter()
+            .filter(|&k| !matches!(k, SpellKind::Bloodlust | SpellKind::Armageddon))
+        {
             b.set(k, Availability::Unlimited);
         }
         b
@@ -435,7 +488,9 @@ impl SpellBook {
     /// `kind` learned (a vault's reward): Known at full charges [player, to confirm: worship.md "Pyramids of
     /// knowledge"]; one already Known keeps its charges.
     pub fn learn(&mut self, kind: SpellKind) {
-        let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind) else { return };
+        let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind) else {
+            return;
+        };
         if s.availability != Availability::Known {
             (s.availability, s.charges, s.recharge) = (Availability::Known, s.stats.max_charges, 0);
         }
@@ -443,7 +498,11 @@ impl SpellBook {
 
     /// Every known spell at full charges.
     pub fn fill(&mut self) {
-        for s in self.slots.iter_mut().filter(|s| s.availability == Availability::Known) {
+        for s in self
+            .slots
+            .iter_mut()
+            .filter(|s| s.availability == Availability::Known)
+        {
             s.charges = s.stats.max_charges;
             s.recharge = 0;
         }
@@ -474,7 +533,9 @@ impl SpellBook {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         for kind in SpellKind::ALL {
-            let stats = self.slot(kind).map_or_else(|| SpellStats::default_for(kind), |s| s.stats);
+            let stats = self
+                .slot(kind)
+                .map_or_else(|| SpellStats::default_for(kind), |s| s.stats);
             stats.cost.hash(&mut hasher);
             stats.max_charges.hash(&mut hasher);
         }
@@ -493,7 +554,11 @@ impl SpellBook {
 
     /// Stops or resumes a known spell's recharge (`Command::PauseSpell`).
     pub fn set_paused(&mut self, kind: SpellKind, paused: bool) {
-        if let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind && s.availability == Availability::Known) {
+        if let Some(s) = self
+            .slots
+            .iter_mut()
+            .find(|s| s.kind == kind && s.availability == Availability::Known)
+        {
             s.paused = paused;
         }
     }
@@ -503,7 +568,9 @@ impl SpellBook {
     /// `sandbox()`, ...) all give `Known` — Permanent and ThisLevel are indistinguishable today, with no
     /// cross-level save/progression system to tell them apart.
     pub fn discover(&mut self, kind: SpellKind) {
-        let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind) else { return };
+        let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind) else {
+            return;
+        };
         if s.availability != Availability::Discoverable {
             return;
         }
@@ -529,7 +596,9 @@ impl SpellBook {
     pub fn charge(&mut self, mana: Mana) -> Mana {
         let mut left = mana.0;
         loop {
-            let takers: Vec<usize> = (0..self.slots.len()).filter(|&i| self.slots[i].takes_mana()).collect();
+            let takers: Vec<usize> = (0..self.slots.len())
+                .filter(|&i| self.slots[i].takes_mana())
+                .collect();
             if left == 0 || takers.is_empty() {
                 return Mana(left);
             }
@@ -543,11 +612,17 @@ impl SpellBook {
 
     /// Consume one use. Returns false if the spell cannot be cast right now.
     pub fn cast(&mut self, kind: SpellKind) -> bool {
-        let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind) else { return false };
+        let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind) else {
+            return false;
+        };
         match s.availability {
             Availability::Known if s.charges > 0 => s.charges -= 1,
             Availability::Provided { shots } if shots > 0 => {
-                s.availability = if shots == 1 { Availability::Hidden } else { Availability::Provided { shots: shots - 1 } };
+                s.availability = if shots == 1 {
+                    Availability::Hidden
+                } else {
+                    Availability::Provided { shots: shots - 1 }
+                };
             }
             Availability::Unlimited => {}
             _ => return false,
@@ -588,9 +663,17 @@ mod tests {
         assert_eq!(SpellKind::from_model(2), Some(SpellKind::Blast));
         assert_eq!(SpellKind::from_model(17), Some(SpellKind::Convert));
         assert_eq!(SpellKind::from_model(19), Some(SpellKind::MagicalShield));
-        assert_eq!(SpellKind::from_model(20), Some(SpellKind::Bloodlust), "a level's discovery may give it");
+        assert_eq!(
+            SpellKind::from_model(20),
+            Some(SpellKind::Bloodlust),
+            "a level's discovery may give it"
+        );
         for model in [0, 1, 21, 22] {
-            assert_eq!(SpellKind::from_model(model), None, "model {model} is not a panel spell");
+            assert_eq!(
+                SpellKind::from_model(model),
+                None,
+                "model {model} is not a panel spell"
+            );
         }
         for k in SpellKind::ALL.iter().filter(|&&k| k != SpellKind::Teleport) {
             assert_eq!(SpellKind::from_model(k.model()), Some(*k));
@@ -606,7 +689,10 @@ mod tests {
         let mut dat = vec![0u8; pop3_format::level::DAT_SIZE];
         let thing = |dat: &mut Vec<u8>, slot: usize, kind: u8, model: u8, availability_byte: u8| {
             let t = 81_987 + slot * 55;
-            dat[t..t + 2].copy_from_slice(&[pop3_format::level::GENERAL_DISCOVERY, pop3_format::level::KIND_GENERAL]);
+            dat[t..t + 2].copy_from_slice(&[
+                pop3_format::level::GENERAL_DISCOVERY,
+                pop3_format::level::KIND_GENERAL,
+            ]);
             dat[t + 7..t + 10].copy_from_slice(&[kind, model, availability_byte]);
         };
         thing(&mut dat, 0, KIND_SPELL, 17, 3);
@@ -615,18 +701,43 @@ mod tests {
         let book = SpellBook::from_level(&header, &Level::parse(&dat).unwrap());
         let avail = |k| book.slot(k).unwrap().availability;
         assert_eq!(avail(SpellKind::Blast), Availability::Known);
-        assert_eq!(book.slot(SpellKind::Blast).unwrap().charges, MAX_CHARGES, "starts charged");
-        assert_eq!(avail(SpellKind::Swarm), Availability::Known, "known wins over its discovery");
+        assert_eq!(
+            book.slot(SpellKind::Blast).unwrap().charges,
+            MAX_CHARGES,
+            "starts charged"
+        );
+        assert_eq!(
+            avail(SpellKind::Swarm),
+            Availability::Known,
+            "known wins over its discovery"
+        );
         assert_eq!(avail(SpellKind::Convert), Availability::Discoverable);
         assert_eq!(
-            book.slot(SpellKind::Convert).unwrap().discovery_availability,
+            book.slot(SpellKind::Convert)
+                .unwrap()
+                .discovery_availability,
             Some(pop3_format::level::Availability::Once),
             "availability byte 3, carried through even though the slot is still Discoverable"
         );
-        assert_eq!(avail(SpellKind::Whirlwind), Availability::Hidden, "a building discovery");
-        assert_eq!(avail(SpellKind::Teleport), Availability::Hidden, "model 21 is not the sandbox teleport");
-        let known = book.slots.iter().filter(|s| s.availability == Availability::Known).count();
-        assert_eq!(known, 2, "the always-set mask bits and bloodlust give nothing");
+        assert_eq!(
+            avail(SpellKind::Whirlwind),
+            Availability::Hidden,
+            "a building discovery"
+        );
+        assert_eq!(
+            avail(SpellKind::Teleport),
+            Availability::Hidden,
+            "model 21 is not the sandbox teleport"
+        );
+        let known = book
+            .slots
+            .iter()
+            .filter(|s| s.availability == Availability::Known)
+            .count();
+        assert_eq!(
+            known, 2,
+            "the always-set mask bits and bloodlust give nothing"
+        );
     }
 
     #[test]
@@ -639,7 +750,10 @@ mod tests {
         };
         let level_1 = header(&[1, 2, 18, 20, 21]);
         assert!(known_in_header(&level_1, SpellKind::Blast));
-        assert!(!known_in_header(&level_1, SpellKind::Armageddon), "leftover bit on level 1");
+        assert!(
+            !known_in_header(&level_1, SpellKind::Armageddon),
+            "leftover bit on level 1"
+        );
         let level_19 = header(&[2, 17, 18]);
         assert!(known_in_header(&level_19, SpellKind::Armageddon));
     }
@@ -656,10 +770,17 @@ mod tests {
         assert!(b.cast(SpellKind::Blast), "a paused spell can still be cast");
         b.set_paused(SpellKind::Blast, false);
         b.charge(Mana(40));
-        assert_eq!(b.slot(SpellKind::Blast).unwrap().charges, 1, "recharging again");
+        assert_eq!(
+            b.slot(SpellKind::Blast).unwrap().charges,
+            1,
+            "recharging again"
+        );
         b.set(SpellKind::Volcano, Availability::Provided { shots: 1 });
         b.set_paused(SpellKind::Volcano, true);
-        assert!(!b.slot(SpellKind::Volcano).unwrap().paused, "only known spells recharge");
+        assert!(
+            !b.slot(SpellKind::Volcano).unwrap().paused,
+            "only known spells recharge"
+        );
     }
 
     #[test]
@@ -668,13 +789,23 @@ mod tests {
         let raw = Constants::parse(b"P3CONST_SPELL_BLAST = 55555\n").unwrap();
         b.apply_constants(&raw);
         assert_eq!(b.slot(SpellKind::Blast).unwrap().stats.cost, 55_555);
-        assert_eq!(b.slot(SpellKind::Swamp).unwrap().stats, SpellStats::default_for(SpellKind::Swamp), "no key for it: default kept");
+        assert_eq!(
+            b.slot(SpellKind::Swamp).unwrap().stats,
+            SpellStats::default_for(SpellKind::Swamp),
+            "no key for it: default kept"
+        );
     }
 
     #[test]
     fn constants_hash_agrees_for_two_books_built_the_same_way() {
-        assert_eq!(SpellBook::new().constants_hash(), SpellBook::new().constants_hash());
-        assert_eq!(SpellBook::demo().constants_hash(), SpellBook::demo().constants_hash());
+        assert_eq!(
+            SpellBook::new().constants_hash(),
+            SpellBook::new().constants_hash()
+        );
+        assert_eq!(
+            SpellBook::demo().constants_hash(),
+            SpellBook::demo().constants_hash()
+        );
     }
 
     #[test]
@@ -682,24 +813,44 @@ mod tests {
         let base = SpellBook::new().constants_hash();
         let mut cost_changed = SpellBook::new();
         cost_changed.apply_constants(&Constants::parse(b"P3CONST_SPELL_BLAST = 55555\n").unwrap());
-        assert_ne!(cost_changed.constants_hash(), base, "a changed cost must be caught");
+        assert_ne!(
+            cost_changed.constants_hash(),
+            base,
+            "a changed cost must be caught"
+        );
 
         let mut charges_changed = SpellBook::new();
-        charges_changed.apply_constants(&Constants::parse(b"P3CONST_SP_1_OFF_MAX_BLAST = 1\n").unwrap());
-        assert_ne!(charges_changed.constants_hash(), base, "a changed charge count must be caught");
+        charges_changed
+            .apply_constants(&Constants::parse(b"P3CONST_SP_1_OFF_MAX_BLAST = 1\n").unwrap());
+        assert_ne!(
+            charges_changed.constants_hash(),
+            base,
+            "a changed charge count must be caught"
+        );
 
         let mut advisor_changed = SpellBook::new();
-        advisor_changed.apply_constants(&Constants::parse(b"P3CONST_SPELL_BLAST_OPT_S = 1\n").unwrap());
-        assert_eq!(advisor_changed.constants_hash(), base, "advisor pacing alone can't desync, left out of the hash");
+        advisor_changed
+            .apply_constants(&Constants::parse(b"P3CONST_SPELL_BLAST_OPT_S = 1\n").unwrap());
+        assert_eq!(
+            advisor_changed.constants_hash(),
+            base,
+            "advisor pacing alone can't desync, left out of the hash"
+        );
 
         let mut range_changed = SpellBook::new();
-        range_changed.apply_constants(&Constants::parse(b"P3CONST_SP_W_RANGE_BLAST = 1\n").unwrap());
-        assert_eq!(range_changed.constants_hash(), base, "cast range alone can't desync, left out of the hash");
+        range_changed
+            .apply_constants(&Constants::parse(b"P3CONST_SP_W_RANGE_BLAST = 1\n").unwrap());
+        assert_eq!(
+            range_changed.constants_hash(),
+            base,
+            "cast range alone can't desync, left out of the hash"
+        );
     }
 
     #[test]
     fn constants_hash_does_not_depend_on_the_order_apply_constants_is_called_in() {
-        let raw = Constants::parse(b"P3CONST_SPELL_BLAST = 55555\nP3CONST_SPELL_SWARM = 1\n").unwrap();
+        let raw =
+            Constants::parse(b"P3CONST_SPELL_BLAST = 55555\nP3CONST_SPELL_SWARM = 1\n").unwrap();
         let mut a = SpellBook::new();
         a.apply_constants(&raw);
         // A book with the same resolved stats, reached by a different path (two separate corrections instead
@@ -716,9 +867,20 @@ mod tests {
         b.set(SpellKind::Blast, Availability::Known);
         b.set(SpellKind::Swarm, Availability::Known);
         assert_eq!(b.charge(Mana(81)), Mana::ZERO);
-        let (blast, swarm) = (b.slot(SpellKind::Blast).unwrap(), b.slot(SpellKind::Swarm).unwrap());
-        assert_eq!((blast.charges, blast.recharge, swarm.recharge), (1, 1, 40), "41 and 40, the odd one to the first");
-        assert_eq!(b.charge(Mana(1000)), Mana(1000 - 119 - 440), "both full: 4 x 40 and 4 x 120");
+        let (blast, swarm) = (
+            b.slot(SpellKind::Blast).unwrap(),
+            b.slot(SpellKind::Swarm).unwrap(),
+        );
+        assert_eq!(
+            (blast.charges, blast.recharge, swarm.recharge),
+            (1, 1, 40),
+            "41 and 40, the odd one to the first"
+        );
+        assert_eq!(
+            b.charge(Mana(1000)),
+            Mana(1000 - 119 - 440),
+            "both full: 4 x 40 and 4 x 120"
+        );
         assert!(b.slots.iter().all(|s| s.recharge == 0));
     }
 
@@ -726,28 +888,51 @@ mod tests {
     fn big_spells_hold_fewer_charges() {
         let max_charges = |k| SpellStats::default_for(k).max_charges;
         assert_eq!(max_charges(SpellKind::Armageddon), 1);
-        assert_eq!(max_charges(SpellKind::Swamp), 3, "SP_1_OFF_MAX_SWAMP, not the old cost-banded guess of 2");
+        assert_eq!(
+            max_charges(SpellKind::Swamp),
+            3,
+            "SP_1_OFF_MAX_SWAMP, not the old cost-banded guess of 2"
+        );
     }
 
     #[test]
     fn from_constants_overrides_only_the_keys_a_file_actually_has() {
-        let raw = Constants::parse(b"P3CONST_SPELL_BLAST = 99999\nP3CONST_SP_1_OFF_MAX_BLAST = 2\n").unwrap();
+        let raw =
+            Constants::parse(b"P3CONST_SPELL_BLAST = 99999\nP3CONST_SP_1_OFF_MAX_BLAST = 2\n")
+                .unwrap();
         let stats = SpellStats::from_constants(SpellKind::Blast, &raw);
         let default = SpellStats::default_for(SpellKind::Blast);
-        assert_eq!((stats.cost, stats.max_charges), (99_999, 2), "both keys present, both overridden");
-        assert_eq!((stats.advisor_seconds, stats.range), (default.advisor_seconds, default.range), "no key: kept default");
+        assert_eq!(
+            (stats.cost, stats.max_charges),
+            (99_999, 2),
+            "both keys present, both overridden"
+        );
+        assert_eq!(
+            (stats.advisor_seconds, stats.range),
+            (default.advisor_seconds, default.range),
+            "no key: kept default"
+        );
     }
 
     #[test]
     fn convert_reads_its_cost_under_its_own_wild_suffix() {
-        let raw = Constants::parse(b"P3CONST_SPELL_CONVERT_WILD = 42\nP3CONST_SPELL_CONVERT = 7777\n").unwrap();
-        assert_eq!(SpellStats::from_constants(SpellKind::Convert, &raw).cost, 42, "SPELL_CONVERT_WILD, not SPELL_CONVERT");
+        let raw =
+            Constants::parse(b"P3CONST_SPELL_CONVERT_WILD = 42\nP3CONST_SPELL_CONVERT = 7777\n")
+                .unwrap();
+        assert_eq!(
+            SpellStats::from_constants(SpellKind::Convert, &raw).cost,
+            42,
+            "SPELL_CONVERT_WILD, not SPELL_CONVERT"
+        );
     }
 
     #[test]
     fn a_spell_absent_from_the_file_keeps_every_default() {
         let raw = Constants::parse(b"P3CONST_SPELL_BLAST = 1\n").unwrap();
-        assert_eq!(SpellStats::from_constants(SpellKind::Armageddon, &raw), SpellStats::default_for(SpellKind::Armageddon));
+        assert_eq!(
+            SpellStats::from_constants(SpellKind::Armageddon, &raw),
+            SpellStats::default_for(SpellKind::Armageddon)
+        );
     }
 
     #[test]
@@ -757,7 +942,10 @@ mod tests {
         b.charge(Mana(10_000));
         assert!(b.cast(SpellKind::Volcano));
         assert!(b.cast(SpellKind::Volcano));
-        assert_eq!(b.slot(SpellKind::Volcano).unwrap().availability, Availability::Hidden);
+        assert_eq!(
+            b.slot(SpellKind::Volcano).unwrap().availability,
+            Availability::Hidden
+        );
         assert!(!b.cast(SpellKind::Volcano));
     }
 
@@ -778,10 +966,16 @@ mod tests {
         b.set(SpellKind::Blast, Availability::Provided { shots: 2 });
         b.learn(SpellKind::Blast);
         let blast = b.slot(SpellKind::Blast).unwrap().clone();
-        assert_eq!((blast.availability, blast.charges), (Availability::Known, blast.stats.max_charges));
+        assert_eq!(
+            (blast.availability, blast.charges),
+            (Availability::Known, blast.stats.max_charges)
+        );
         assert!(b.cast(SpellKind::Blast));
         b.learn(SpellKind::Blast);
-        assert_eq!(b.slot(SpellKind::Blast).unwrap().charges, blast.stats.max_charges - 1);
+        assert_eq!(
+            b.slot(SpellKind::Blast).unwrap().charges,
+            blast.stats.max_charges - 1
+        );
     }
 
     #[test]
@@ -789,18 +983,37 @@ mod tests {
         let discoverable_with = |kind, availability| {
             let mut b = SpellBook::new();
             b.set(kind, Availability::Discoverable);
-            b.slots.iter_mut().find(|s| s.kind == kind).unwrap().discovery_availability = availability;
+            b.slots
+                .iter_mut()
+                .find(|s| s.kind == kind)
+                .unwrap()
+                .discovery_availability = availability;
             b
         };
-        let mut once = discoverable_with(SpellKind::Flatten, Some(pop3_format::level::Availability::Once));
+        let mut once = discoverable_with(
+            SpellKind::Flatten,
+            Some(pop3_format::level::Availability::Once),
+        );
         once.discover(SpellKind::Flatten);
-        assert_eq!(once.slot(SpellKind::Flatten).unwrap().availability, Availability::Provided { shots: 1 });
+        assert_eq!(
+            once.slot(SpellKind::Flatten).unwrap().availability,
+            Availability::Provided { shots: 1 }
+        );
 
-        let mut permanent = discoverable_with(SpellKind::Lightning, Some(pop3_format::level::Availability::Permanent));
+        let mut permanent = discoverable_with(
+            SpellKind::Lightning,
+            Some(pop3_format::level::Availability::Permanent),
+        );
         permanent.discover(SpellKind::Lightning);
-        assert_eq!(permanent.slot(SpellKind::Lightning).unwrap().availability, Availability::Known);
+        assert_eq!(
+            permanent.slot(SpellKind::Lightning).unwrap().availability,
+            Availability::Known
+        );
 
-        let mut this_level = discoverable_with(SpellKind::Swarm, Some(pop3_format::level::Availability::ThisLevel));
+        let mut this_level = discoverable_with(
+            SpellKind::Swarm,
+            Some(pop3_format::level::Availability::ThisLevel),
+        );
         this_level.discover(SpellKind::Swarm);
         assert_eq!(
             this_level.slot(SpellKind::Swarm).unwrap().availability,
@@ -811,9 +1024,18 @@ mod tests {
 
     #[test]
     fn teleport_is_free_in_the_sandboxes_only() {
-        let teleport = SpellBook::sandbox().slot(SpellKind::Teleport).cloned().unwrap();
+        let teleport = SpellBook::sandbox()
+            .slot(SpellKind::Teleport)
+            .cloned()
+            .unwrap();
         assert!(teleport.can_cast() && teleport.availability == Availability::Unlimited);
-        assert_eq!(SpellBook::demo().slot(SpellKind::Teleport).unwrap().availability, Availability::Hidden);
+        assert_eq!(
+            SpellBook::demo()
+                .slot(SpellKind::Teleport)
+                .unwrap()
+                .availability,
+            Availability::Hidden
+        );
     }
 
     #[test]
@@ -838,10 +1060,19 @@ mod tests {
     #[test]
     fn unlimited_casts_every_spell_at_will() {
         let mut b = SpellBook::unlimited();
-        for k in SpellKind::ALL.into_iter().filter(|&k| !matches!(k, SpellKind::Bloodlust | SpellKind::Armageddon)) {
+        for k in SpellKind::ALL
+            .into_iter()
+            .filter(|&k| !matches!(k, SpellKind::Bloodlust | SpellKind::Armageddon))
+        {
             assert!(b.cast(k) && b.cast(k), "{k:?}");
         }
-        assert!(!b.cast(SpellKind::Bloodlust), "left out: it would hide Ghost Army's tile");
-        assert!(!b.cast(SpellKind::Armageddon), "left out: it would strand the sandbox behind GameMap::outcome");
+        assert!(
+            !b.cast(SpellKind::Bloodlust),
+            "left out: it would hide Ghost Army's tile"
+        );
+        assert!(
+            !b.cast(SpellKind::Armageddon),
+            "left out: it would strand the sandbox behind GameMap::outcome"
+        );
     }
 }

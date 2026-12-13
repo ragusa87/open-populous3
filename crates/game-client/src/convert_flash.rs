@@ -5,11 +5,11 @@
 //! and fades over the body. Facing the camera, at the convert's drawn place.
 
 use crate::camera::{CameraRig, CurveParamsRes};
-use crate::grounded::{render_pos, Grounded};
+use crate::grounded::{Grounded, render_pos};
 use crate::sim_time::SimNow;
 use crate::sparkles::SparkleAssets;
-use crate::units::{upload_frames, FrameAsset, SimClock};
-use crate::views::{sync_views, WorldView};
+use crate::units::{FrameAsset, SimClock, upload_frames};
+use crate::views::{WorldView, sync_views};
 use crate::world::{CurrentMap, LevelList};
 use bevy::ecs::system::SystemParamItem;
 use bevy::light::NotShadowCaster;
@@ -50,12 +50,23 @@ pub fn star_size(progress: f32) -> f32 {
 fn original_flash(data_dir: &Path) -> Result<Vec<crate::units::art::Frame>, String> {
     let err = |e: pop3_format::LevelError| e.to_string();
     let bank = SpriteBank::load(data_dir, EFFECT_SPRITE_FILE).map_err(err)?;
-    let rgba = AlphaTable::load(data_dir, 0).map_err(err)?.rgba(&Theme::load(data_dir, 0).map_err(err)?.palette);
+    let rgba = AlphaTable::load(data_dir, 0)
+        .map_err(err)?
+        .rgba(&Theme::load(data_dir, 0).map_err(err)?.palette);
     ORIGINAL_FLASH
         .map(|i| {
-            let sprite = bank.sprites.get(i).ok_or(format!("no sprite {i} in {EFFECT_SPRITE_FILE}"))?;
+            let sprite = bank
+                .sprites
+                .get(i)
+                .ok_or(format!("no sprite {i} in {EFFECT_SPRITE_FILE}"))?;
             let origin = (sprite.width / 2, sprite.height / 2);
-            Ok(crate::units::art::alpha_picture_frame(&Picture { sprite: sprite.clone(), origin }, &rgba))
+            Ok(crate::units::art::alpha_picture_frame(
+                &Picture {
+                    sprite: sprite.clone(),
+                    origin,
+                },
+                &rgba,
+            ))
         })
         .collect()
 }
@@ -64,9 +75,28 @@ fn original_flash(data_dir: &Path) -> Result<Vec<crate::units::art::Frame>, Stri
 #[derive(Resource, Default)]
 pub struct FlashFrames(Vec<FrameAsset>);
 
-fn load_frames(levels: Res<LevelList>, mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut mats: ResMut<Assets<StandardMaterial>>) {
-    let frames = levels.original.then(|| original_flash(&levels.data_dir).map_err(|e| warn!("original conversion flash: {e}")).ok()).flatten().unwrap_or_default();
-    commands.insert_resource(FlashFrames(upload_frames(&frames, &mut images, &mut meshes, &mut mats)));
+fn load_frames(
+    levels: Res<LevelList>,
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
+    let frames = levels
+        .original
+        .then(|| {
+            original_flash(&levels.data_dir)
+                .map_err(|e| warn!("original conversion flash: {e}"))
+                .ok()
+        })
+        .flatten()
+        .unwrap_or_default();
+    commands.insert_resource(FlashFrames(upload_frames(
+        &frames,
+        &mut images,
+        &mut meshes,
+        &mut mats,
+    )));
 }
 
 #[derive(Component)]
@@ -84,34 +114,76 @@ impl WorldView for ConvertFlashView {
         Res<'static, CurveParamsRes>,
         Res<'static, SparkleAssets>,
         Res<'static, FlashFrames>,
-        Query<'static, 'static, (&'static mut Transform, &'static mut Mesh3d, &'static mut MeshMaterial3d<StandardMaterial>)>,
+        Query<
+            'static,
+            'static,
+            (
+                &'static mut Transform,
+                &'static mut Mesh3d,
+                &'static mut MeshMaterial3d<StandardMaterial>,
+            ),
+        >,
     );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &Unit> {
         let now = map.now;
-        map.units.iter().filter(move |u| u.converted.is_some_and(|at| (0..=FLASH.get() as i32).contains(&now.since(at))))
+        map.units.iter().filter(move |u| {
+            u.converted
+                .is_some_and(|at| (0..=FLASH.get() as i32).contains(&now.since(at)))
+        })
     }
 
     fn id(unit: &Unit) -> u32 {
         unit.id.raw()
     }
 
-    fn spawn(_: &Unit, view: &mut EntityCommands, (commands, _, _, _, _, star, frames, _): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        _: &Unit,
+        view: &mut EntityCommands,
+        (commands, _, _, _, _, star, frames, _): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         view.insert((Transform::default(), Visibility::Visible));
         let (mesh, material) = match frames.0.first() {
             Some(f) => (f.mesh.clone(), f.material.clone()),
             None => (star.quad.clone(), star.material.clone()),
         };
-        let sprite = commands.spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::from_scale(Vec3::ZERO), NotShadowCaster, crate::hover::NoOutline, ChildOf(view.id()))).id();
+        let sprite = commands
+            .spawn((
+                Mesh3d(mesh),
+                MeshMaterial3d(material),
+                Transform::from_scale(Vec3::ZERO),
+                NotShadowCaster,
+                crate::hover::NoOutline,
+                ChildOf(view.id()),
+            ))
+            .id();
         Some(ConvertFlashView { sprite })
     }
 
-    fn update(&self, unit: &Unit, now: SimNow, (_, map, clock, rig, params, _, frames, sprites): &mut SystemParamItem<Self::Params>) {
-        let Ok((mut t, mut mesh, mut material)) = sprites.get_mut(self.sprite) else { return };
-        let shown = unit.converted.and_then(|at| progress(at, now)).and_then(|p| {
-            let feet = render_pos(&map.0.terrain, &Grounded { at: clock.cell_pos(unit), half: 0.0 }, rig.focus, &params.0)?;
-            Some((p, feet + Vec3::Y * LIFT))
-        });
+    fn update(
+        &self,
+        unit: &Unit,
+        now: SimNow,
+        (_, map, clock, rig, params, _, frames, sprites): &mut SystemParamItem<Self::Params>,
+    ) {
+        let Ok((mut t, mut mesh, mut material)) = sprites.get_mut(self.sprite) else {
+            return;
+        };
+        let shown = unit
+            .converted
+            .and_then(|at| progress(at, now))
+            .and_then(|p| {
+                let feet = render_pos(
+                    &map.0.terrain,
+                    &Grounded {
+                        at: clock.cell_pos(unit),
+                        half: 0.0,
+                    },
+                    rig.focus,
+                    &params.0,
+                )?;
+                Some((p, feet + Vec3::Y * LIFT))
+            });
         let Some((p, at)) = shown else {
             *t = Transform::from_scale(Vec3::ZERO);
             return;
@@ -124,7 +196,11 @@ impl WorldView for ConvertFlashView {
             }
             None => star_size(p),
         };
-        *t = Transform { translation: at, rotation, scale: Vec3::splat(scale) };
+        *t = Transform {
+            translation: at,
+            rotation,
+            scale: Vec3::splat(scale),
+        };
     }
 }
 
@@ -132,7 +208,12 @@ pub struct ConvertFlashPlugin;
 
 impl Plugin for ConvertFlashPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<FlashFrames>().add_systems(Startup, load_frames).add_systems(Update, sync_views::<ConvertFlashView>.after(crate::units::run_ticks));
+        app.init_resource::<FlashFrames>()
+            .add_systems(Startup, load_frames)
+            .add_systems(
+                Update,
+                sync_views::<ConvertFlashView>.after(crate::units::run_ticks),
+            );
     }
 }
 
@@ -141,7 +222,10 @@ mod tests {
     use super::*;
 
     fn at(tick: u32, frac: f32) -> SimNow {
-        SimNow { tick: Tick::from_wire(tick), frac }
+        SimNow {
+            tick: Tick::from_wire(tick),
+            frac,
+        }
     }
 
     #[test]
@@ -151,7 +235,10 @@ mod tests {
         assert_eq!(progress(born, at(100, 0.0)), Some(0.0));
         assert_eq!(progress(born, at(108, 0.0)), None, "8 turns");
         let frame = |tick| flash_frame(progress(born, at(tick, 0.0)).unwrap(), 8);
-        assert_eq!((0..8).map(|n| frame(100 + n)).collect::<Vec<_>>(), (0..8).collect::<Vec<_>>());
+        assert_eq!(
+            (0..8).map(|n| frame(100 + n)).collect::<Vec<_>>(),
+            (0..8).collect::<Vec<_>>()
+        );
     }
 
     #[test]

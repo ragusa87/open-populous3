@@ -28,21 +28,21 @@
 //! never available there to match by name).
 
 use crate::ai::AttackGoal;
-use crate::tribes::TribeId;
 use crate::build_book::BuildAvailability;
 use crate::building::BuildingKind;
-use crate::map::GameMap;
 use crate::mana::Mana;
+use crate::map::GameMap;
 use crate::outcome::Reason;
+use crate::script_ui::{PanelPage, Stamped};
 use crate::spell_book::{Availability, SpellKind};
 use crate::time::Tick;
-use crate::script_ui::{PanelPage, Stamped};
+use crate::tribes::TribeId;
 use crate::unit::UnitKind;
 use pop3_ai_script::ast::{self, Call, Script};
 use pop3_ai_script::field::InternalVar;
 use pop3_ai_script::interp::{Env, Interpreter, ResolvedFlyby};
 use pop3_ai_script::raw::RawScript;
-use pop3_ai_script::token::{Arg, OneShotType, Team, TargetType};
+use pop3_ai_script::token::{Arg, OneShotType, TargetType, Team};
 use pop3_format::header::TRIBES;
 use std::path::Path;
 
@@ -108,13 +108,22 @@ fn kill_count(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> {
 /// The tribe an `INT_<c>_BUILDING_*` / `INT_<c>_PERSON_*` block names: 0 this player, then blue, red, yellow,
 /// green (ai-scripts.md "Internal variables").
 fn counted_tribe(block: u16, owner: TribeId) -> Option<TribeId> {
-    if block == 0 { Some(owner) } else { TribeId::from_u8(block as u8 - 1) }
+    if block == 0 {
+        Some(owner)
+    } else {
+        TribeId::from_u8(block as u8 - 1)
+    }
 }
 
 /// `INT_<c>_BUILDING_<type>` (1066..1145, 16 types per tribe block): the tribe's buildings of that type, built
 /// ones only unless a `PARTIAL_BUILDING_COUNT` came just before (it lasts one read [guess: every script reads
 /// after its own]). The current object-editor slot and the second boat/airship huts count 0.
-fn building_count(map: &GameMap, owner: TribeId, var: InternalVar, partial: &std::cell::Cell<bool>) -> Option<i32> {
+fn building_count(
+    map: &GameMap,
+    owner: TribeId,
+    var: InternalVar,
+    partial: &std::cell::Cell<bool>,
+) -> Option<i32> {
     use crate::building::Stage;
     let i = var.0.checked_sub(1066).filter(|i| *i < 80)?;
     let tribe = counted_tribe(i / 16, owner)?;
@@ -135,7 +144,14 @@ fn building_count(map: &GameMap, owner: TribeId, var: InternalVar, partial: &std
         _ => return Some(0),
     };
     let partial = partial.replace(false);
-    Some(map.buildings.iter().filter(|b| b.owner == tribe && b.kind == kind && (partial || b.stage() == Stage::Built)).count() as i32)
+    Some(
+        map.buildings
+            .iter()
+            .filter(|b| {
+                b.owner == tribe && b.kind == kind && (partial || b.stage() == Stage::Built)
+            })
+            .count() as i32,
+    )
 }
 
 /// `INT_<c>_PERSON_<type>` (1146..1175, 6 types per tribe block: brave, warrior, preacher, spy, firewarrior,
@@ -143,14 +159,27 @@ fn building_count(map: &GameMap, owner: TribeId, var: InternalVar, partial: &std
 fn person_count(map: &GameMap, owner: TribeId, var: InternalVar) -> Option<i32> {
     let i = var.0.checked_sub(1146).filter(|i| *i < 30)?;
     let tribe = counted_tribe(i / 6, owner)?;
-    let kind = [UnitKind::Brave, UnitKind::Warrior, UnitKind::Preacher, UnitKind::Spy, UnitKind::Firewarrior, UnitKind::Shaman][(i % 6) as usize];
-    Some(map.units.iter().filter(|u| u.owner == tribe && u.kind == kind && u.is_alive() && !u.statuses.ghost).count() as i32)
+    let kind = [
+        UnitKind::Brave,
+        UnitKind::Warrior,
+        UnitKind::Preacher,
+        UnitKind::Spy,
+        UnitKind::Firewarrior,
+        UnitKind::Shaman,
+    ][(i % 6) as usize];
+    Some(
+        map.units
+            .iter()
+            .filter(|u| u.owner == tribe && u.kind == kind && u.is_alive() && !u.statuses.ghost)
+            .count() as i32,
+    )
 }
 
 /// `COUNT_BLUE_IN_HOUSES`: the human's followers resting in a built hut (`headcount::State::Housed`, the Stats
 /// tab's row).
 fn blue_in_houses(map: &GameMap) -> i32 {
-    map.units_in(TribeId::Blue, crate::headcount::State::Housed, None).count() as i32
+    map.units_in(TribeId::Blue, crate::headcount::State::Housed, None)
+        .count() as i32
 }
 
 /// `COUNT_BLUE_WITH_BUILD_COMMAND`: the human's people assigned to a building still to build or being taken
@@ -160,7 +189,11 @@ fn blue_with_build_command(map: &GameMap) -> i32 {
     map.units
         .iter()
         .filter(|u| u.owner == TribeId::Blue && u.is_alive())
-        .filter(|u| u.work.and_then(|b| map.building(b)).is_some_and(|b| b.stage() != crate::building::Stage::Built))
+        .filter(|u| {
+            u.work
+                .and_then(|b| map.building(b))
+                .is_some_and(|b| b.stage() != crate::building::Stage::Built)
+        })
         .count() as i32
 }
 
@@ -168,12 +201,27 @@ fn blue_with_build_command(map: &GameMap) -> i32 {
 /// original counts as a "shape" is not traced; not one being taken apart].
 fn blue_shapes(map: &GameMap) -> i32 {
     use crate::building::Stage;
-    map.buildings.iter().filter(|b| b.owner == TribeId::Blue && matches!(b.stage(), Stage::Blueprint | Stage::UnderConstruction { .. })).count() as i32
+    map.buildings
+        .iter()
+        .filter(|b| {
+            b.owner == TribeId::Blue
+                && matches!(
+                    b.stage(),
+                    Stage::Blueprint | Stage::UnderConstruction { .. }
+                )
+        })
+        .count() as i32
 }
 
 /// `GET_NUM_ONE_OFF_SPELLS`: the one-shot charges of `kind` the tribe holds (ai-scripts.md "Attacks and spells").
 fn one_shots_held(map: &GameMap, tribe: TribeId, kind: SpellKind) -> i32 {
-    match map.tribe_state.get(tribe as usize).map(|t| &t.spells).and_then(|b| b.slot(kind)).map(|s| s.availability) {
+    match map
+        .tribe_state
+        .get(tribe as usize)
+        .map(|t| &t.spells)
+        .and_then(|b| b.slot(kind))
+        .map(|s| s.availability)
+    {
         Some(Availability::Provided { shots }) => shots as i32,
         _ => 0,
     }
@@ -220,7 +268,14 @@ impl TribeScript {
 
     #[cfg(test)]
     pub(crate) fn empty(owner: TribeId) -> Self {
-        TribeScript { owner, script: Script { version: 12, block: ast::Block(Vec::new()) }, interp: Interpreter::new() }
+        TribeScript {
+            owner,
+            script: Script {
+                version: 12,
+                block: ast::Block(Vec::new()),
+            },
+            interp: Interpreter::new(),
+        }
     }
 }
 
@@ -250,7 +305,11 @@ pub(crate) fn load_tribe_scripts(dat: &Path, ai_scripts: [u8; TRIBES]) -> Vec<Tr
             let data = std::fs::read(path).ok()?;
             let raw = RawScript::parse(&data).ok()?;
             let script = ast::parse(&raw).ok()?;
-            Some(TribeScript { owner: TribeId::from_u8(owner as u8)?, script, interp: Interpreter::new() })
+            Some(TribeScript {
+                owner: TribeId::from_u8(owner as u8)?,
+                script,
+                interp: Interpreter::new(),
+            })
         })
         .collect()
 }
@@ -309,7 +368,11 @@ impl Env for ScriptEnv<'_> {
         match name {
             "SET_REINCARNATION" => {
                 if let Some(Arg::OnOff(on)) = call.args.first() {
-                    let event = if *on { crate::event::WorldEvent::RestoreSite { tribe: self.owner } } else { crate::event::WorldEvent::RemoveSite { tribe: self.owner } };
+                    let event = if *on {
+                        crate::event::WorldEvent::RestoreSite { tribe: self.owner }
+                    } else {
+                        crate::event::WorldEvent::RemoveSite { tribe: self.owner }
+                    };
                     self.map.apply_events(vec![event]);
                 }
                 None
@@ -331,7 +394,10 @@ impl Env for ScriptEnv<'_> {
                 // blue (owner 0) regardless of which computer tribe's script calls it (ai-scripts.md
                 // "this AI gets a reincarnation site at the start. SET_NO_BLUE_REINC is the human
                 // equivalent").
-                self.map.apply_events(vec![crate::event::WorldEvent::RemoveSite { tribe: TribeId::Blue }]);
+                self.map
+                    .apply_events(vec![crate::event::WorldEvent::RemoveSite {
+                        tribe: TribeId::Blue,
+                    }]);
                 None
             }
             "SET_DRUM_TOWER_POS" => {
@@ -342,7 +408,8 @@ impl Env for ScriptEnv<'_> {
             }
             "BUILD_DRUM_TOWER" => {
                 if let [Arg::Field(x), Arg::Field(z)] = call.args[..] {
-                    self.map.ai_build_at(self.owner, BuildingKind::DrumTower, field_pos(x, z));
+                    self.map
+                        .ai_build_at(self.owner, BuildingKind::DrumTower, field_pos(x, z));
                 }
                 None
             }
@@ -364,74 +431,139 @@ impl Env for ScriptEnv<'_> {
                 if let [Arg::Field(n), Arg::Field(model)] = call.args[..]
                     && let Some(kind) = unit_kind_from_model(model)
                 {
-                    self.map.ai_train_now(self.owner, kind, field_i32(n).max(0) as usize);
+                    self.map
+                        .ai_train_now(self.owner, kind, field_i32(n).max(0) as usize);
                 }
                 None
             }
             "ATTACK" => {
-                if let (Some(Arg::Team(team)), Some(Arg::Field(count)), Some(Arg::TargetType(target_type)), Some(Arg::Field(model)), Some(Arg::Field(damage))) =
-                    (call.args.first(), call.args.get(1), call.args.get(2), call.args.get(3), call.args.get(4))
-                {
+                if let (
+                    Some(Arg::Team(team)),
+                    Some(Arg::Field(count)),
+                    Some(Arg::TargetType(target_type)),
+                    Some(Arg::Field(model)),
+                    Some(Arg::Field(damage)),
+                ) = (
+                    call.args.first(),
+                    call.args.get(1),
+                    call.args.get(2),
+                    call.args.get(3),
+                    call.args.get(4),
+                ) {
                     let goal = match target_type {
                         TargetType::Person => Some(AttackGoal::Shaman),
-                        TargetType::Building => Some(AttackGoal::Building(building_kind_from_model(*model))),
-                        TargetType::Marker => Some(AttackGoal::Marker(field_i32(*model).max(0) as usize)),
+                        TargetType::Building => {
+                            Some(AttackGoal::Building(building_kind_from_model(*model)))
+                        }
+                        TargetType::Marker => {
+                            Some(AttackGoal::Marker(field_i32(*model).max(0) as usize))
+                        }
                     };
                     if let Some(goal) = goal {
                         let target_team = team_owner(*team);
-                        self.map.ai_attack(self.owner, target_team, field_i32(*count), goal, field_i32(*damage));
+                        self.map.ai_attack(
+                            self.owner,
+                            target_team,
+                            field_i32(*count),
+                            goal,
+                            field_i32(*damage),
+                        );
                     }
                 }
                 None
             }
             "SET_SPELL_ENTRY" => {
-                if let [Arg::Field(entry), Arg::Field(spell), Arg::Field(_mana), Arg::Field(frequency), Arg::Field(min_people), Arg::Field(base)] = call.args[..]
+                if let [
+                    Arg::Field(entry),
+                    Arg::Field(spell),
+                    Arg::Field(_mana),
+                    Arg::Field(frequency),
+                    Arg::Field(min_people),
+                    Arg::Field(base),
+                ] = call.args[..]
                     && let Some(kind) = spell_kind_from_model(spell)
                 {
-                    self.map.ai_set_spell_entry(self.owner, field_i32(entry).max(0) as usize, kind, field_i32(frequency), field_i32(min_people), field_i32(base) != 0);
+                    self.map.ai_set_spell_entry(
+                        self.owner,
+                        field_i32(entry).max(0) as usize,
+                        kind,
+                        field_i32(frequency),
+                        field_i32(min_people),
+                        field_i32(base) != 0,
+                    );
                 }
                 None
             }
             "GIVE_MANA_TO_PLAYER" => {
-                if let (Some(Arg::Team(team)), Some(Arg::Field(n))) = (call.args.first(), call.args.get(1)) {
+                if let (Some(Arg::Team(team)), Some(Arg::Field(n))) =
+                    (call.args.first(), call.args.get(1))
+                {
                     let player = team_owner(*team);
-                    if let Some(pool) = self.map.tribe_state.get_mut(player as usize).map(|t| &mut t.mana) {
+                    if let Some(pool) = self
+                        .map
+                        .tribe_state
+                        .get_mut(player as usize)
+                        .map(|t| &mut t.mana)
+                    {
                         pool.add(Mana(field_i32(*n).max(0) as u32));
                     }
                 }
                 None
             }
             "GIVE_ONE_SHOT" => {
-                if let (Some(Arg::Field(spell)), Some(Arg::Team(team))) = (call.args.first(), call.args.get(1))
+                if let (Some(Arg::Field(spell)), Some(Arg::Team(team))) =
+                    (call.args.first(), call.args.get(1))
                     && let Some(kind) = spell_kind_from_model(*spell)
                 {
                     let player = team_owner(*team);
-                    if let Some(book) = self.map.tribe_state.get_mut(player as usize).map(|t| &mut t.spells) {
+                    if let Some(book) = self
+                        .map
+                        .tribe_state
+                        .get_mut(player as usize)
+                        .map(|t| &mut t.spells)
+                    {
                         crate::worship::one_more_shot(book, kind);
                     }
                 }
                 None
             }
             "GIVE_PLAYER_SPELL" => {
-                if let (Some(Arg::Team(team)), Some(Arg::Field(spell))) = (call.args.first(), call.args.get(1))
+                if let (Some(Arg::Team(team)), Some(Arg::Field(spell))) =
+                    (call.args.first(), call.args.get(1))
                     && let Some(kind) = spell_kind_from_model(*spell)
                 {
                     let player = team_owner(*team);
-                    if let Some(book) = self.map.tribe_state.get_mut(player as usize).map(|t| &mut t.spells) {
+                    if let Some(book) = self
+                        .map
+                        .tribe_state
+                        .get_mut(player as usize)
+                        .map(|t| &mut t.spells)
+                    {
                         book.set(kind, Availability::Known);
                     }
                 }
                 None
             }
             "REMOVE_PLAYER_THING" => {
-                if let (Some(Arg::Team(team)), Some(Arg::Field(model))) = (call.args.first(), call.args.get(1)) {
+                if let (Some(Arg::Team(team)), Some(Arg::Field(model))) =
+                    (call.args.first(), call.args.get(1))
+                {
                     let player = team_owner(*team);
                     if let Some(kind) = spell_kind_from_model(*model) {
-                        if let Some(book) = self.map.tribe_state.get_mut(player as usize).map(|t| &mut t.spells) {
+                        if let Some(book) = self
+                            .map
+                            .tribe_state
+                            .get_mut(player as usize)
+                            .map(|t| &mut t.spells)
+                        {
                             book.set(kind, Availability::Hidden);
                         }
                     } else if let Some(kind) = building_kind_from_model(*model)
-                        && let Some(book) = self.map.tribe_state.get_mut(player as usize).map(|t| &mut t.buildings)
+                        && let Some(book) = self
+                            .map
+                            .tribe_state
+                            .get_mut(player as usize)
+                            .map(|t| &mut t.buildings)
                     {
                         book.set(kind, BuildAvailability::Hidden);
                     }
@@ -442,7 +574,8 @@ impl Env for ScriptEnv<'_> {
                 // The level's campaign outcome, not an elimination: the human player wins
                 // (ai-scripts.md "Level events"). Our own reading of "ends the level" as "declares it",
                 // not traced against the exe.
-                self.map.declare_outcome(Some(TribeId::Blue), Reason::Scripted);
+                self.map
+                    .declare_outcome(Some(TribeId::Blue), Reason::Scripted);
                 None
             }
             "TRIGGER_LEVEL_LOST" => {
@@ -477,12 +610,31 @@ impl Env for ScriptEnv<'_> {
                 _ => Some(0),
             },
             "IS_SHAMAN_AVAILABLE_FOR_ATTACK" => {
-                let available = self.map.shaman_of(self.owner).is_some_and(crate::unit::Unit::is_alive) && !self.map.shaman_locked(self.owner);
+                let available = self
+                    .map
+                    .shaman_of(self.owner)
+                    .is_some_and(crate::unit::Unit::is_alive)
+                    && !self.map.shaman_locked(self.owner);
                 Some(available as i32)
             }
             "COUNT_ANGELS" => {
-                let team = call.args.first().and_then(|a| if let Arg::Team(t) = a { Some(team_owner(*t)) } else { None });
-                let count = self.map.units.iter().filter(|u| u.kind == UnitKind::AngelOfDeath && u.is_alive() && team.is_none_or(|t| u.owner == t)).count();
+                let team = call.args.first().and_then(|a| {
+                    if let Arg::Team(t) = a {
+                        Some(team_owner(*t))
+                    } else {
+                        None
+                    }
+                });
+                let count = self
+                    .map
+                    .units
+                    .iter()
+                    .filter(|u| {
+                        u.kind == UnitKind::AngelOfDeath
+                            && u.is_alive()
+                            && team.is_none_or(|t| u.owner == t)
+                    })
+                    .count();
                 Some(count as i32)
             }
             "IS_PLAYER_IN_WORLD_VIEW" => Some(self.map.world_view[TribeId::Blue as usize] as i32),
@@ -490,7 +642,8 @@ impl Env for ScriptEnv<'_> {
             "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),
             "COUNT_BLUE_SHAPES" => Some(blue_shapes(self.map)),
             "GET_NUM_ONE_OFF_SPELLS" => {
-                let held = if let (Some(Arg::Team(team)), Some(Arg::Field(spell))) = (call.args.first(), call.args.get(1))
+                let held = if let (Some(Arg::Team(team)), Some(Arg::Field(spell))) =
+                    (call.args.first(), call.args.get(1))
                     && let Some(kind) = spell_kind_from_model(*spell)
                 {
                     one_shots_held(self.map, team_owner(*team), kind)
@@ -503,16 +656,33 @@ impl Env for ScriptEnv<'_> {
                 let height = match call.args.first() {
                     // An unresolved marker (out-of-range index, or a headerless generated map/sandbox)
                     // reads as sea level - our own guess at a safe default (ai-scripts.md doesn't say).
-                    Some(Arg::Field(marker)) => self.map.marker_cell(field_i32(*marker)).map_or(0, |(x, z)| self.map.terrain.get(x as i32, z as i32) as i32),
+                    Some(Arg::Field(marker)) => self
+                        .map
+                        .marker_cell(field_i32(*marker))
+                        .map_or(0, |(x, z)| self.map.terrain.get(x as i32, z as i32) as i32),
                     _ => 0,
                 };
                 Some(height)
             }
             "COUNT_PEOPLE_IN_MARKER" => {
-                if let (Some(Arg::TeamWild(team_wild)), Some(Arg::Field(marker)), Some(Arg::Field(radius))) = (call.args.first(), call.args.get(1), call.args.get(2)) {
+                if let (
+                    Some(Arg::TeamWild(team_wild)),
+                    Some(Arg::Field(marker)),
+                    Some(Arg::Field(radius)),
+                ) = (call.args.first(), call.args.get(1), call.args.get(2))
+                {
                     let count = self.map.marker_pos(field_i32(*marker)).map_or(0, |at| {
-                        let r = (field_i32(*radius).max(0) as i64) * pop3_format::WORLD_UNITS_PER_CELL as i64;
-                        self.map.units.iter().filter(|u| u.is_alive() && matches_team_wild(*team_wild, u) && crate::map::torus_dist2(at, (u.x, u.z)) <= r * r).count()
+                        let r = (field_i32(*radius).max(0) as i64)
+                            * pop3_format::WORLD_UNITS_PER_CELL as i64;
+                        self.map
+                            .units
+                            .iter()
+                            .filter(|u| {
+                                u.is_alive()
+                                    && matches_team_wild(*team_wild, u)
+                                    && crate::map::torus_dist2(at, (u.x, u.z)) <= r * r
+                            })
+                            .count()
                     });
                     Some(count as i32)
                 } else {
@@ -520,12 +690,21 @@ impl Env for ScriptEnv<'_> {
                 }
             }
             "IS_SHAMAN_IN_AREA" => {
-                if let (Some(Arg::Team(team)), Some(Arg::Field(marker)), Some(Arg::Field(radius))) = (call.args.first(), call.args.get(1), call.args.get(2)) {
+                if let (Some(Arg::Team(team)), Some(Arg::Field(marker)), Some(Arg::Field(radius))) =
+                    (call.args.first(), call.args.get(1), call.args.get(2))
+                {
                     let team = team_owner(*team);
                     let found = self.map.marker_pos(field_i32(*marker)).is_some_and(|at| {
-                        let r = (field_i32(*radius).max(0) as i64) * pop3_format::WORLD_UNITS_PER_CELL as i64;
+                        let r = (field_i32(*radius).max(0) as i64)
+                            * pop3_format::WORLD_UNITS_PER_CELL as i64;
                         // Never a Ghost Army copy (docs/plans/ghost.md): never cached as "the tribe's shaman" either.
-                        self.map.units.iter().any(|u| u.is_alive() && u.owner == team && u.kind == UnitKind::Shaman && !u.statuses.ghost && crate::map::torus_dist2(at, (u.x, u.z)) <= r * r)
+                        self.map.units.iter().any(|u| {
+                            u.is_alive()
+                                && u.owner == team
+                                && u.kind == UnitKind::Shaman
+                                && !u.statuses.ghost
+                                && crate::map::torus_dist2(at, (u.x, u.z)) <= r * r
+                        })
                     });
                     Some(found as i32)
                 } else {
@@ -533,14 +712,29 @@ impl Env for ScriptEnv<'_> {
                 }
             }
             "IS_BUILDING_NEAR" => {
-                if let (Some(Arg::Field(model)), Some(Arg::Field(x)), Some(Arg::Field(z)), Some(Arg::Team(team)), Some(Arg::Field(radius))) =
-                    (call.args.first(), call.args.get(1), call.args.get(2), call.args.get(3), call.args.get(4))
-                {
+                if let (
+                    Some(Arg::Field(model)),
+                    Some(Arg::Field(x)),
+                    Some(Arg::Field(z)),
+                    Some(Arg::Team(team)),
+                    Some(Arg::Field(radius)),
+                ) = (
+                    call.args.first(),
+                    call.args.get(1),
+                    call.args.get(2),
+                    call.args.get(3),
+                    call.args.get(4),
+                ) {
                     let kind = building_kind_from_model(*model);
                     let team = team_owner(*team);
                     let at = field_pos(*x, *z);
-                    let r = (field_i32(*radius).max(0) as i64) * pop3_format::WORLD_UNITS_PER_CELL as i64;
-                    let near = self.map.buildings.iter().any(|b| b.owner == team && kind.is_none_or(|k| b.kind == k) && crate::map::torus_dist2(at, (b.x, b.z)) <= r * r);
+                    let r = (field_i32(*radius).max(0) as i64)
+                        * pop3_format::WORLD_UNITS_PER_CELL as i64;
+                    let near = self.map.buildings.iter().any(|b| {
+                        b.owner == team
+                            && kind.is_none_or(|k| b.kind == k)
+                            && crate::map::torus_dist2(at, (b.x, b.z)) <= r * r
+                    });
                     Some(near as i32)
                 } else {
                     Some(0)
@@ -562,17 +756,27 @@ impl Env for ScriptEnv<'_> {
                 None
             }
             "CREATE_MSG_INFORMATION_ZOOM" => {
-                if let [Arg::Field(n), Arg::Field(x), Arg::Field(z), Arg::Field(angle)] = call.args[..]
+                if let [
+                    Arg::Field(n),
+                    Arg::Field(x),
+                    Arg::Field(z),
+                    Arg::Field(angle),
+                ] = call.args[..]
                     && !self.map.messages.script_off
                 {
                     let now = self.map.now;
-                    self.map.messages.add_zoom(message_text(n), message_zoom(x, z, angle), now);
+                    self.map
+                        .messages
+                        .add_zoom(message_text(n), message_zoom(x, z, angle), now);
                 }
                 None
             }
             "ZOOM_TO" => {
                 if let [Arg::Field(x), Arg::Field(z), Arg::Field(angle)] = call.args[..] {
-                    self.map.script_ui.zoom = Some(Stamped { at: self.map.now, value: message_zoom(x, z, angle) });
+                    self.map.script_ui.zoom = Some(Stamped {
+                        at: self.map.now,
+                        value: message_zoom(x, z, angle),
+                    });
                 }
                 None
             }
@@ -580,7 +784,10 @@ impl Env for ScriptEnv<'_> {
                 if let Some(Arg::Field(n)) = call.args.first()
                     && let Some(page) = PanelPage::from_script(field_i32(*n))
                 {
-                    self.map.script_ui.panel = Some(Stamped { at: self.map.now, value: page });
+                    self.map.script_ui.panel = Some(Stamped {
+                        at: self.map.now,
+                        value: page,
+                    });
                 }
                 None
             }
@@ -600,8 +807,15 @@ impl Env for ScriptEnv<'_> {
                     && let Some(shaman) = self.map.shaman_of(TribeId::Blue).map(|u| u.id)
                 {
                     let half = pop3_format::WORLD_UNITS_PER_CELL as u16 / 2;
-                    let order = crate::unit::Order::MoveTo { x: x + half, z: z + half };
-                    self.map.apply(&crate::command::Command::OrderUnit { player: TribeId::Blue, unit: shaman, order });
+                    let order = crate::unit::Order::MoveTo {
+                        x: x + half,
+                        z: z + half,
+                    };
+                    self.map.apply(&crate::command::Command::OrderUnit {
+                        player: TribeId::Blue,
+                        unit: shaman,
+                        order,
+                    });
                 }
                 None
             }
@@ -609,7 +823,8 @@ impl Env for ScriptEnv<'_> {
                 if let [Arg::Field(model), Arg::Field(x), Arg::Field(z)] = call.args[..]
                     && let Some(kind) = unit_kind_from_model(model)
                 {
-                    self.map.put_person_in_tower(self.owner, kind, field_pos(x, z));
+                    self.map
+                        .put_person_in_tower(self.owner, kind, field_pos(x, z));
                 }
                 None
             }
@@ -617,7 +832,11 @@ impl Env for ScriptEnv<'_> {
                 // Blue's, the human's [guess: no meaning in the wiki; the tutorial turns both off at its start and
                 // auto-build on once the player's hut plan has stood unworked a while].
                 if let Some(Arg::OnOff(on)) = call.args.first() {
-                    let flags = if name == "SET_AUTO_BUILD" { &mut self.map.auto_work } else { &mut self.map.auto_housing };
+                    let flags = if name == "SET_AUTO_BUILD" {
+                        &mut self.map.auto_work
+                    } else {
+                        &mut self.map.auto_housing
+                    };
                     flags[TribeId::Blue.as_usize()] = *on;
                 }
                 None
@@ -633,10 +852,14 @@ impl Env for ScriptEnv<'_> {
             "KILL_TEAM_IN_AREA" => {
                 if let [Arg::Field(x), Arg::Field(z), Arg::Field(radius)] = call.args[..] {
                     for id in people_in_area(self.map, script_point(x, z), field_i32(radius)) {
-                        let Some(u) = self.map.unit_mut(id) else { continue };
+                        let Some(u) = self.map.unit_mut(id) else {
+                            continue;
+                        };
                         if u.kind == UnitKind::Shaman {
                             // Straight to her wait for reincarnation, no fall [guess: the original's shaman case].
-                            u.action = crate::unit::Action::Dead { left: crate::time::Countdown::new(crate::unit::REINCARNATION) };
+                            u.action = crate::unit::Action::Dead {
+                                left: crate::time::Countdown::new(crate::unit::REINCARNATION),
+                            };
                         } else {
                             self.vanished.push(id);
                         }
@@ -659,7 +882,11 @@ impl Env for ScriptEnv<'_> {
             }
             "PRAY_AT_HEAD" => {
                 if let [Arg::Field(n), Arg::Field(marker)] = call.args[..] {
-                    self.map.ai_pray_at_head(self.owner, field_i32(n).max(0) as usize, field_i32(marker));
+                    self.map.ai_pray_at_head(
+                        self.owner,
+                        field_i32(n).max(0) as usize,
+                        field_i32(marker),
+                    );
                 }
                 None
             }
@@ -684,7 +911,9 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
-            "SET_MSG_RETURN_ON_OK" | "SET_MSG_OPEN_DLG_ON_RMB_ZOOM" | "SET_MSG_ZOOM_ON_LMB_OPEN_DLG" => {
+            "SET_MSG_RETURN_ON_OK"
+            | "SET_MSG_OPEN_DLG_ON_RMB_ZOOM"
+            | "SET_MSG_ZOOM_ON_LMB_OPEN_DLG" => {
                 if let Some(m) = self.map.messages.last_mut() {
                     match name {
                         "SET_MSG_RETURN_ON_OK" => m.return_on_ok = true,
@@ -696,7 +925,9 @@ impl Env for ScriptEnv<'_> {
             }
             "SET_MSG_TIMEOUT" => {
                 if let Some(Arg::Field(turns)) = call.args.first() {
-                    self.map.messages.set_timeout(field_i32(*turns).max(0) as u32);
+                    self.map
+                        .messages
+                        .set_timeout(field_i32(*turns).max(0) as u32);
                 }
                 None
             }
@@ -733,7 +964,8 @@ impl Env for ScriptEnv<'_> {
     }
 
     fn on_flyby(&mut self, flyby: &ResolvedFlyby) {
-        self.map.apply_events(vec![crate::event::WorldEvent::StartFlyby(flyby.clone())]);
+        self.map
+            .apply_events(vec![crate::event::WorldEvent::StartFlyby(flyby.clone())]);
     }
 }
 
@@ -756,19 +988,30 @@ fn message_text(n: pop3_ai_script::field::Field) -> crate::message::MessageText 
 /// A script point `x z` as the original reads it for messages and heads: the centre of its cell, rounded down to
 /// even, + 1, x 256 world units (rev/ui.md "Messages: icons and the message dialog").
 fn script_point(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field) -> (u16, u16) {
-    let centre = |v: pop3_ai_script::field::Field| (((field_i32(v) & !1) + 1) * 256).clamp(0, u16::MAX as i32) as u16;
+    let centre = |v: pop3_ai_script::field::Field| {
+        (((field_i32(v) & !1) + 1) * 256).clamp(0, u16::MAX as i32) as u16
+    };
     (centre(x), centre(z))
 }
 
 /// A message's zoom: `script_point`, the angle as given.
-fn message_zoom(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field, angle: pop3_ai_script::field::Field) -> crate::message::MessageZoom {
-    crate::message::MessageZoom { at: script_point(x, z), angle: field_i32(angle).rem_euclid(2048) as u16 }
+fn message_zoom(
+    x: pop3_ai_script::field::Field,
+    z: pop3_ai_script::field::Field,
+    angle: pop3_ai_script::field::Field,
+) -> crate::message::MessageZoom {
+    crate::message::MessageZoom {
+        at: script_point(x, z),
+        angle: field_i32(angle).rem_euclid(2048) as u16,
+    }
 }
 
 /// `x z` fields are half cells 0..255 (ai-scripts.md "Shared conventions"), like `script_point` and a flyby's
 /// positions: the corner of cell `x / 2`, in world units.
 fn field_pos(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field) -> (u16, u16) {
-    let corner = |v: pop3_ai_script::field::Field| (field_i32(v).rem_euclid(256) / 2 * pop3_format::WORLD_UNITS_PER_CELL as i32) as u16;
+    let corner = |v: pop3_ai_script::field::Field| {
+        (field_i32(v).rem_euclid(256) / 2 * pop3_format::WORLD_UNITS_PER_CELL as i32) as u16
+    };
     (corner(x), corner(z))
 }
 
@@ -831,7 +1074,7 @@ fn spell_kind_from_model(model: pop3_ai_script::field::Field) -> Option<SpellKin
         1197 => SpellKind::Earthquake,
         1198 => SpellKind::Flatten,
         1199 => SpellKind::Volcano,
-        1200 => SpellKind::Armageddon, // INT_WRATH_OF_GOD
+        1200 => SpellKind::Armageddon,    // INT_WRATH_OF_GOD
         1243 => SpellKind::MagicalShield, // INT_SHIELD
         1244 => SpellKind::Convert,
         1245 => SpellKind::Teleport,
@@ -875,25 +1118,37 @@ impl GameMap {
         let Some(tower) = self
             .buildings
             .iter()
-            .filter(|b| b.owner == owner && b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built)
+            .filter(|b| {
+                b.owner == owner && b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built
+            })
             .filter(|b| crate::map::torus_dist2(at, (b.x, b.z)) <= reach * reach)
             .min_by_key(|b| crate::map::torus_dist2(at, (b.x, b.z)))
         else {
             return;
         };
         let (id, site) = (tower.id, (tower.x, tower.z));
-        let coming = self.units.iter().filter(|u| u.heading_into() == Some(id)).count();
+        let coming = self
+            .units
+            .iter()
+            .filter(|u| u.heading_into() == Some(id))
+            .count();
         if self.people_inside(id) + coming >= tower.kind.capacity() as usize {
             return;
         }
         let person = self
             .units
             .iter()
-            .filter(|u| u.owner == owner && u.kind == kind && u.is_alive() && u.in_the_open() && !u.busy())
+            .filter(|u| {
+                u.owner == owner && u.kind == kind && u.is_alive() && u.in_the_open() && !u.busy()
+            })
             .min_by_key(|u| crate::map::torus_dist2(site, (u.x, u.z)))
             .map(|u| u.id);
         if let Some(unit) = person {
-            self.apply(&crate::command::Command::OrderUnit { player: owner, unit, order: crate::unit::Order::Enter { site } });
+            self.apply(&crate::command::Command::OrderUnit {
+                player: owner,
+                unit,
+                order: crate::unit::Order::Enter { site },
+            });
         }
     }
 
@@ -906,8 +1161,15 @@ impl GameMap {
         let turn = self.now.to_wire();
         let (mut dirty, mut vanished) = (Vec::new(), Vec::new());
         for ts in tribe_scripts.iter_mut() {
-            let mut env = ScriptEnv { map: self, owner: ts.owner, partial: std::cell::Cell::new(false), dirty: Vec::new(), vanished: Vec::new() };
-            ts.interp.run_turn(turn, ts.owner.as_u8() as u32, &ts.script, &mut env);
+            let mut env = ScriptEnv {
+                map: self,
+                owner: ts.owner,
+                partial: std::cell::Cell::new(false),
+                dirty: Vec::new(),
+                vanished: Vec::new(),
+            };
+            ts.interp
+                .run_turn(turn, ts.owner.as_u8() as u32, &ts.script, &mut env);
             dirty.append(&mut env.dirty);
             vanished.append(&mut env.vanished);
         }
@@ -931,7 +1193,9 @@ impl GameMap {
     /// then eased to that same last keyframe) — the client takes `active_flyby` disappearing as
     /// "give control back", nothing left to restore either way.
     pub(crate) fn tend_flyby(&mut self) {
-        let Some(active) = &self.active_flyby else { return };
+        let Some(active) = &self.active_flyby else {
+            return;
+        };
         let done = match active.interrupted_at {
             Some(at) => self.now.since(at) >= FLYBY_CANCEL_GRACE_TICKS.get() as i32,
             None => self.now.since(active.start) >= active.flyby.total_turns(),
@@ -950,9 +1214,9 @@ pub const FLYBY_CANCEL_GRACE_TICKS: crate::time::Ticks = crate::time::Ticks::sec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::Owner;
     use crate::site::ReincarnationSite;
     use crate::terrain::Heightmap;
+    use crate::tribes::Owner;
     use pop3_ai_script::ast::{Block, Cond, Stmt};
     use pop3_ai_script::field::Field;
     use pop3_ai_script::token::CommandId;
@@ -963,7 +1227,11 @@ mod tests {
         Script {
             version: 12,
             block: Block(vec![Stmt::If {
-                cond: Cond::Cmp { op: pop3_ai_script::token::CmpOp::Eq, a: Field::Internal(INT_GAME_TURN), b: Field::Const(0) },
+                cond: Cond::Cmp {
+                    op: pop3_ai_script::token::CmpOp::Eq,
+                    a: Field::Internal(INT_GAME_TURN),
+                    b: Field::Const(0),
+                },
                 then_: Block(vec![Stmt::Do(Call {
                     id: CommandId::from_name("SET_REINCARNATION").unwrap(),
                     args: vec![Arg::OnOff(on)],
@@ -978,11 +1246,19 @@ mod tests {
     fn map_with_a_site(height: u16) -> GameMap {
         let mut terrain = Heightmap::new(32);
         terrain.set(10, 10, height);
-        GameMap::bare("t", terrain, vec![ReincarnationSite::at_cell(TribeId::Blue, (10, 10), height)])
+        GameMap::bare(
+            "t",
+            terrain,
+            vec![ReincarnationSite::at_cell(TribeId::Blue, (10, 10), height)],
+        )
     }
 
     fn run_once(map: &mut GameMap, on: bool) {
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Blue, script: set_reincarnation(on), interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Blue,
+            script: set_reincarnation(on),
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
     }
 
@@ -997,7 +1273,10 @@ mod tests {
     fn turn_zero_on_is_a_no_op_restore_with_nothing_removed() {
         let mut map = map_with_a_site(100);
         run_once(&mut map, true);
-        assert!(map.site_of(TribeId::Blue).is_some(), "ON with nothing disabled changes nothing");
+        assert!(
+            map.site_of(TribeId::Blue).is_some(),
+            "ON with nothing disabled changes nothing"
+        );
     }
 
     #[test]
@@ -1011,7 +1290,10 @@ mod tests {
         run_once(&mut map, true);
         let restored = map.site_of(TribeId::Blue).unwrap();
         assert_eq!(restored.cell(), (10, 10), "same position");
-        assert_eq!(restored.height, 150, "re-reads the live terrain, not the pre-disable height");
+        assert_eq!(
+            restored.height, 150,
+            "re-reads the live terrain, not the pre-disable height"
+        );
     }
 
     #[test]
@@ -1030,7 +1312,10 @@ mod tests {
         let mut map = map_with_a_site(100);
         map.tribe_scripts = vec![TribeScript {
             owner: TribeId::Red,
-            script: turn_zero_do(Call { id: CommandId::from_name("DISABLE_USER_INPUTS").unwrap(), args: vec![] }),
+            script: turn_zero_do(Call {
+                id: CommandId::from_name("DISABLE_USER_INPUTS").unwrap(),
+                args: vec![],
+            }),
             interp: Interpreter::new(),
         }];
         assert!(!map.user_inputs_disabled);
@@ -1038,7 +1323,10 @@ mod tests {
         assert!(map.user_inputs_disabled);
         map.tribe_scripts = vec![TribeScript {
             owner: TribeId::Red,
-            script: turn_zero_do(Call { id: CommandId::from_name("ENABLE_USER_INPUTS").unwrap(), args: vec![] }),
+            script: turn_zero_do(Call {
+                id: CommandId::from_name("ENABLE_USER_INPUTS").unwrap(),
+                args: vec![],
+            }),
             interp: Interpreter::new(),
         }];
         map.tend_ai_scripts();
@@ -1052,13 +1340,24 @@ mod tests {
         let script = Script {
             version: 12,
             block: Block(vec![Stmt::If {
-                cond: Cond::Cmp { op: pop3_ai_script::token::CmpOp::Eq, a: Field::Internal(INT_GAME_TURN), b: Field::Const(0) },
-                then_: Block(vec![Stmt::Do(Call { id: CommandId::from_name("SET_NO_BLUE_REINC").unwrap(), args: vec![] })]),
+                cond: Cond::Cmp {
+                    op: pop3_ai_script::token::CmpOp::Eq,
+                    a: Field::Internal(INT_GAME_TURN),
+                    b: Field::Const(0),
+                },
+                then_: Block(vec![Stmt::Do(Call {
+                    id: CommandId::from_name("SET_NO_BLUE_REINC").unwrap(),
+                    args: vec![],
+                })]),
                 else_: None,
             }]),
         };
         let mut map = map_with_a_site(100);
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Yellow, script, interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Yellow,
+            script,
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
         assert!(map.site_of(TribeId::Blue).is_none());
     }
@@ -1068,11 +1367,21 @@ mod tests {
         let mut map = map_with_a_site(100);
         let script = Script {
             version: 12,
-            block: Block(vec![Stmt::Do(Call { id: CommandId::from_name("DELAY_MAIN_DRUM_TOWER").unwrap(), args: vec![] })]),
+            block: Block(vec![Stmt::Do(Call {
+                id: CommandId::from_name("DELAY_MAIN_DRUM_TOWER").unwrap(),
+                args: vec![],
+            })]),
         };
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Blue, script, interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Blue,
+            script,
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
-        assert!(map.site_of(TribeId::Blue).is_some(), "an unimplemented DO command leaves the site untouched");
+        assert!(
+            map.site_of(TribeId::Blue).is_some(),
+            "an unimplemented DO command leaves the site untouched"
+        );
     }
 
     #[test]
@@ -1080,32 +1389,65 @@ mod tests {
         use pop3_ai_script::flyby::{Flyby, PosKeyframe};
         let flyby = Flyby {
             allow_interrupt: true,
-            positions: vec![PosKeyframe { x: Field::Const(8), z: Field::Const(28), start: Field::Const(4), duration: Field::Const(80) }],
+            positions: vec![PosKeyframe {
+                x: Field::Const(8),
+                z: Field::Const(28),
+                start: Field::Const(4),
+                duration: Field::Const(80),
+            }],
             ..Flyby::default()
         };
         let script = Script {
             version: 12,
             block: Block(vec![Stmt::If {
-                cond: Cond::Cmp { op: pop3_ai_script::token::CmpOp::Eq, a: Field::Internal(INT_GAME_TURN), b: Field::Const(0) },
+                cond: Cond::Cmp {
+                    op: pop3_ai_script::token::CmpOp::Eq,
+                    a: Field::Internal(INT_GAME_TURN),
+                    b: Field::Const(0),
+                },
                 then_: Block(vec![Stmt::Flyby(flyby)]),
                 else_: None,
             }]),
         };
         let mut map = map_with_a_site(100);
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Red, script, interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Red,
+            script,
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
         let active = map.active_flyby.as_ref().unwrap();
         assert!(active.flyby.allow_interrupt);
-        assert_eq!(active.flyby.positions, vec![pop3_ai_script::interp::ResolvedPos { x: 8, z: 28, start: 4, duration: 80 }]);
+        assert_eq!(
+            active.flyby.positions,
+            vec![pop3_ai_script::interp::ResolvedPos {
+                x: 8,
+                z: 28,
+                start: 4,
+                duration: 80
+            }]
+        );
         assert_eq!((active.start, active.interrupted_at), (map.now, None));
     }
 
     #[test]
     fn tend_flyby_clears_once_finished_not_before() {
         use pop3_ai_script::interp::{ResolvedFlyby, ResolvedPos};
-        let flyby = ResolvedFlyby { positions: vec![ResolvedPos { x: 0, z: 0, start: 0, duration: 10 }], ..ResolvedFlyby::default() };
+        let flyby = ResolvedFlyby {
+            positions: vec![ResolvedPos {
+                x: 0,
+                z: 0,
+                start: 0,
+                duration: 10,
+            }],
+            ..ResolvedFlyby::default()
+        };
         let mut map = map_with_a_site(100);
-        map.active_flyby = Some(ActiveFlyby { flyby, start: Tick::from_wire(5), interrupted_at: None });
+        map.active_flyby = Some(ActiveFlyby {
+            flyby,
+            start: Tick::from_wire(5),
+            interrupted_at: None,
+        });
         map.now = Tick::from_wire(14); // 9 turns elapsed, total_turns is 10
         map.tend_flyby();
         assert!(map.active_flyby.is_some(), "not finished yet");
@@ -1117,9 +1459,16 @@ mod tests {
     #[test]
     fn tend_flyby_clears_after_the_cancel_grace_period_not_before() {
         use pop3_ai_script::interp::ResolvedFlyby;
-        let flyby = ResolvedFlyby { allow_interrupt: true, ..ResolvedFlyby::default() };
+        let flyby = ResolvedFlyby {
+            allow_interrupt: true,
+            ..ResolvedFlyby::default()
+        };
         let mut map = map_with_a_site(100);
-        map.active_flyby = Some(ActiveFlyby { flyby, start: Tick::from_wire(0), interrupted_at: Some(Tick::from_wire(5)) });
+        map.active_flyby = Some(ActiveFlyby {
+            flyby,
+            start: Tick::from_wire(0),
+            interrupted_at: Some(Tick::from_wire(5)),
+        });
         map.now = Tick::from_wire(5 + FLYBY_CANCEL_GRACE_TICKS.get() - 1);
         map.tend_flyby();
         assert!(map.active_flyby.is_some(), "grace period not over yet");
@@ -1134,9 +1483,20 @@ mod tests {
         let mut map = map_with_a_site(100);
         map.cancel_flyby(); // nothing active
         assert!(map.active_flyby.is_none());
-        map.active_flyby = Some(ActiveFlyby { flyby: ResolvedFlyby { allow_interrupt: false, ..ResolvedFlyby::default() }, start: Tick::ZERO, interrupted_at: None });
+        map.active_flyby = Some(ActiveFlyby {
+            flyby: ResolvedFlyby {
+                allow_interrupt: false,
+                ..ResolvedFlyby::default()
+            },
+            start: Tick::ZERO,
+            interrupted_at: None,
+        });
         map.cancel_flyby();
-        assert_eq!(map.active_flyby.as_ref().unwrap().interrupted_at, None, "not interruptible");
+        assert_eq!(
+            map.active_flyby.as_ref().unwrap().interrupted_at,
+            None,
+            "not interruptible"
+        );
     }
 
     /// `IF (INT_GAME_TURN == 0) { DO <call> }`, the same one-off setup shape `set_reincarnation` uses,
@@ -1145,7 +1505,11 @@ mod tests {
         Script {
             version: 12,
             block: Block(vec![Stmt::If {
-                cond: Cond::Cmp { op: pop3_ai_script::token::CmpOp::Eq, a: Field::Internal(INT_GAME_TURN), b: Field::Const(0) },
+                cond: Cond::Cmp {
+                    op: pop3_ai_script::token::CmpOp::Eq,
+                    a: Field::Internal(INT_GAME_TURN),
+                    b: Field::Const(0),
+                },
                 then_: Block(vec![Stmt::Do(call)]),
                 else_: None,
             }]),
@@ -1157,13 +1521,20 @@ mod tests {
     fn map_with_ai_and_script(owner: TribeId, script: Script) -> GameMap {
         let mut map = map_with_a_site(100);
         map.ai.push(crate::ai::NativeAi::new(owner));
-        map.tribe_scripts = vec![TribeScript { owner, script, interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner,
+            script,
+            interp: Interpreter::new(),
+        }];
         map
     }
 
     #[test]
     fn a_state_toggle_command_flips_the_matching_native_ai_bit() {
-        let on = turn_zero_do(Call { id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(), args: vec![Arg::OnOff(true)] });
+        let on = turn_zero_do(Call {
+            id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(),
+            args: vec![Arg::OnOff(true)],
+        });
         let mut map = map_with_ai_and_script(TribeId::Blue, on);
         assert!(!map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK));
         map.tend_ai_scripts();
@@ -1179,22 +1550,46 @@ mod tests {
         // `every_adds_a_per_tribe_phase_so_two_tribes_sharing_a_script_fire_on_different_turns`).
         let every_auto_attack_on = Script {
             version: 12,
-            block: Block(vec![Stmt::Every { period: 4, offset: Some(1), block: Block(vec![Stmt::Do(Call { id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(), args: vec![Arg::OnOff(true)] })]) }]),
+            block: Block(vec![Stmt::Every {
+                period: 4,
+                offset: Some(1),
+                block: Block(vec![Stmt::Do(Call {
+                    id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(),
+                    args: vec![Arg::OnOff(true)],
+                })]),
+            }]),
         };
         let mut map = map_with_a_site(100);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
         map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
         map.tribe_scripts = vec![
-            TribeScript { owner: TribeId::Blue, script: every_auto_attack_on.clone(), interp: Interpreter::new() },
-            TribeScript { owner: TribeId::Red, script: every_auto_attack_on, interp: Interpreter::new() },
+            TribeScript {
+                owner: TribeId::Blue,
+                script: every_auto_attack_on.clone(),
+                interp: Interpreter::new(),
+            },
+            TribeScript {
+                owner: TribeId::Red,
+                script: every_auto_attack_on,
+                interp: Interpreter::new(),
+            },
         ];
         map.now = Tick::from_wire(2);
         map.tend_ai_scripts();
-        assert!(map.ai_state(TribeId::Red, crate::ai::state::AUTO_ATTACK), "red (tribe 1): (2+1+1)%4==0, fires at turn 2");
-        assert!(!map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK), "blue (tribe 0): (2+0+1)%4!=0, not yet");
+        assert!(
+            map.ai_state(TribeId::Red, crate::ai::state::AUTO_ATTACK),
+            "red (tribe 1): (2+1+1)%4==0, fires at turn 2"
+        );
+        assert!(
+            !map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK),
+            "blue (tribe 0): (2+0+1)%4!=0, not yet"
+        );
         map.now = Tick::from_wire(3);
         map.tend_ai_scripts();
-        assert!(map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK), "blue (tribe 0): (3+0+1)%4==0, fires at turn 3");
+        assert!(
+            map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK),
+            "blue (tribe 0): (3+0+1)%4==0, fires at turn 3"
+        );
     }
 
     #[test]
@@ -1202,13 +1597,25 @@ mod tests {
         let script = Script {
             version: 12,
             block: Block(vec![
-                Stmt::Assign { op: pop3_ai_script::ast::AssignOp::Set, dest: Field::Internal(InternalVar(1025)), src: Field::Const(3) },
-                Stmt::Assign { op: pop3_ai_script::ast::AssignOp::Increment, dest: Field::Internal(InternalVar(1025)), src: Field::Const(4) },
+                Stmt::Assign {
+                    op: pop3_ai_script::ast::AssignOp::Set,
+                    dest: Field::Internal(InternalVar(1025)),
+                    src: Field::Const(3),
+                },
+                Stmt::Assign {
+                    op: pop3_ai_script::ast::AssignOp::Increment,
+                    dest: Field::Internal(InternalVar(1025)),
+                    src: Field::Const(4),
+                },
             ]),
         };
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
-        assert_eq!(map.ai_attr(TribeId::Blue, InternalVar(1025)), 7, "INT_ATTR_MAX_ATTACKS set then incremented");
+        assert_eq!(
+            map.ai_attr(TribeId::Blue, InternalVar(1025)),
+            7,
+            "INT_ATTR_MAX_ATTACKS set then incremented"
+        );
     }
 
     /// A fully flat, dry 32x32 map (unlike `map_with_a_site`, which only levels the one site cell):
@@ -1220,7 +1627,11 @@ mod tests {
                 terrain.set(x, z, 100);
             }
         }
-        GameMap::bare("t", terrain, vec![ReincarnationSite::at_cell(owner, (10, 10), 100)])
+        GameMap::bare(
+            "t",
+            terrain,
+            vec![ReincarnationSite::at_cell(owner, (10, 10), 100)],
+        )
     }
 
     #[test]
@@ -1228,33 +1639,67 @@ mod tests {
         let mut map = flat_map(TribeId::Blue);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
         map.spawn(TribeId::Blue, UnitKind::Brave, (20 * 512, 20 * 512));
-        let script = turn_zero_do(Call { id: CommandId::from_name("BUILD_DRUM_TOWER").unwrap(), args: vec![Arg::Field(Field::Const(40)), Arg::Field(Field::Const(40))] });
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Blue, script, interp: Interpreter::new() }];
+        let script = turn_zero_do(Call {
+            id: CommandId::from_name("BUILD_DRUM_TOWER").unwrap(),
+            args: vec![Arg::Field(Field::Const(40)), Arg::Field(Field::Const(40))],
+        });
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Blue,
+            script,
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
-        let tower = map.buildings.iter().find(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::DrumTower).expect("a drum tower plan");
+        let tower = map
+            .buildings
+            .iter()
+            .find(|b| b.owner == Owner::Tribe(TribeId::Blue) && b.kind == BuildingKind::DrumTower)
+            .expect("a drum tower plan");
         assert_eq!((tower.x, tower.z), (20 * 512, 20 * 512));
-        assert!(map.workers(tower.id).count() > 0, "the idle brave was put to work");
+        assert!(
+            map.workers(tower.id).count() > 0,
+            "the idle brave was put to work"
+        );
     }
 
     #[test]
     fn train_people_now_sends_idle_braves_into_a_built_training_building() {
         let mut map = flat_map(TribeId::Blue);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
-        let tower = map.place_building(TribeId::Blue, BuildingKind::WarriorTraining, (20 * 512, 20 * 512), 0).unwrap();
+        let tower = map
+            .place_building(
+                TribeId::Blue,
+                BuildingKind::WarriorTraining,
+                (20 * 512, 20 * 512),
+                0,
+            )
+            .unwrap();
         let b = map.building_index(tower).unwrap();
         map.buildings[b].flat = true;
         map.buildings[b].used = map.buildings[b].kind.wood_cost();
         map.spawn(TribeId::Blue, UnitKind::Brave, (20 * 512 - 512, 20 * 512));
         let script = turn_zero_do(Call {
             id: CommandId::from_name("TRAIN_PEOPLE_NOW").unwrap(),
-            args: vec![Arg::Field(Field::Const(1)), Arg::Field(Field::Internal(InternalVar(1202)))], // 1 INT_WARRIOR
+            args: vec![
+                Arg::Field(Field::Const(1)),
+                Arg::Field(Field::Internal(InternalVar(1202))),
+            ], // 1 INT_WARRIOR
         });
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Blue, script, interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Blue,
+            script,
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
         for _ in 0..400 {
             map.tick();
         }
-        assert!(map.units.iter().any(|u| u.owner == Owner::Tribe(TribeId::Blue) && u.inside.is_some_and(|i| i.building == tower)), "the brave was sent to train");
+        assert!(
+            map.units
+                .iter()
+                .any(|u| u.owner == Owner::Tribe(TribeId::Blue)
+                    && u.inside.is_some_and(|i| i.building == tower)),
+            "the brave was sent to train"
+        );
     }
 
     #[test]
@@ -1262,83 +1707,190 @@ mod tests {
         let mut terrain = Heightmap::new(32);
         terrain.set(10, 10, 100);
         terrain.set(20, 10, 100);
-        let mut map = GameMap::bare("t", terrain, vec![ReincarnationSite::at_cell(TribeId::Blue, (10, 10), 100), ReincarnationSite::at_cell(TribeId::Red, (20, 10), 100)]);
+        let mut map = GameMap::bare(
+            "t",
+            terrain,
+            vec![
+                ReincarnationSite::at_cell(TribeId::Blue, (10, 10), 100),
+                ReincarnationSite::at_cell(TribeId::Red, (20, 10), 100),
+            ],
+        );
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
-        let enemy_shaman = map.spawn(TribeId::Red, UnitKind::Shaman, (20 * 512, 10 * 512)).id;
+        let enemy_shaman = map
+            .spawn(TribeId::Red, UnitKind::Shaman, (20 * 512, 10 * 512))
+            .id;
         map.spawn(TribeId::Blue, UnitKind::Warrior, (10 * 512, 10 * 512));
         let script = turn_zero_do(Call {
             id: CommandId::from_name("ATTACK").unwrap(),
-            args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Red)), Arg::Field(Field::Const(5)), Arg::TargetType(TargetType::Person), Arg::Field(Field::Internal(InternalVar(1225))), Arg::Field(Field::Const(999))],
+            args: vec![
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Red)),
+                Arg::Field(Field::Const(5)),
+                Arg::TargetType(TargetType::Person),
+                Arg::Field(Field::Internal(InternalVar(1225))),
+                Arg::Field(Field::Const(999)),
+            ],
         });
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Blue, script, interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Blue,
+            script,
+            interp: Interpreter::new(),
+        }];
         // STATE_AUTO_ATTACK off and INT_ATTR_MAX_ATTACKS 0 by default: the attack does nothing yet.
         map.tend_ai_scripts();
-        assert!(map.units.iter().all(|u| !matches!(u.action, crate::unit::Action::Attacking { .. })));
+        assert!(
+            map.units
+                .iter()
+                .all(|u| !matches!(u.action, crate::unit::Action::Attacking { .. }))
+        );
         map.ai_set_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK, true);
         map.ai_set_attr(TribeId::Blue, InternalVar(1025), 999);
         map.tend_ai_scripts();
-        let attacker = map.units.iter().find(|u| u.owner == Owner::Tribe(TribeId::Blue)).unwrap();
-        assert!(matches!(attacker.action, crate::unit::Action::Attacking { target: crate::unit::Target::Unit(id), .. } if id == enemy_shaman));
+        let attacker = map
+            .units
+            .iter()
+            .find(|u| u.owner == Owner::Tribe(TribeId::Blue))
+            .unwrap();
+        assert!(
+            matches!(attacker.action, crate::unit::Action::Attacking { target: crate::unit::Target::Unit(id), .. } if id == enemy_shaman)
+        );
     }
 
     #[test]
     fn set_spell_entry_reaches_the_native_ai() {
         let script = turn_zero_do(Call {
             id: CommandId::from_name("SET_SPELL_ENTRY").unwrap(),
-            args: vec![Arg::Field(Field::Const(0)), Arg::Field(Field::Internal(InternalVar(1185))), Arg::Field(Field::Const(0)), Arg::Field(Field::Const(8)), Arg::Field(Field::Const(2)), Arg::Field(Field::Const(1))],
+            args: vec![
+                Arg::Field(Field::Const(0)),
+                Arg::Field(Field::Internal(InternalVar(1185))),
+                Arg::Field(Field::Const(0)),
+                Arg::Field(Field::Const(8)),
+                Arg::Field(Field::Const(2)),
+                Arg::Field(Field::Const(1)),
+            ],
         });
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.spawn(TribeId::Blue, UnitKind::Shaman, (10 * 512, 10 * 512));
-        map.sites.push(ReincarnationSite::at_cell(TribeId::Red, (12, 10), 100));
+        map.sites
+            .push(ReincarnationSite::at_cell(TribeId::Red, (12, 10), 100));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         for _ in 0..2 {
             map.spawn(TribeId::Red, UnitKind::Brave, (12 * 512, 10 * 512));
         }
         map.tend_ai_scripts();
-        let before = map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Blast).unwrap().charges;
+        let before = map.tribe_state[TribeId::Blue as usize]
+            .spells
+            .slot(SpellKind::Blast)
+            .unwrap()
+            .charges;
         for _ in 0..20 {
             map.tick();
         }
-        assert!(map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Blast).unwrap().charges < before, "the script's slot reached the shaman's own auto-cast");
+        assert!(
+            map.tribe_state[TribeId::Blue as usize]
+                .spells
+                .slot(SpellKind::Blast)
+                .unwrap()
+                .charges
+                < before,
+            "the script's slot reached the shaman's own auto-cast"
+        );
     }
 
     #[test]
     fn give_mana_to_player_adds_to_the_named_players_mana_pool() {
-        let script = turn_zero_do(Call { id: CommandId::from_name("GIVE_MANA_TO_PLAYER").unwrap(), args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Const(5000))] });
+        let script = turn_zero_do(Call {
+            id: CommandId::from_name("GIVE_MANA_TO_PLAYER").unwrap(),
+            args: vec![
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)),
+                Arg::Field(Field::Const(5000)),
+            ],
+        });
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
-        assert_eq!(map.tribe_state[TribeId::Blue as usize].mana.incoming, crate::mana::Mana(5000));
+        assert_eq!(
+            map.tribe_state[TribeId::Blue as usize].mana.incoming,
+            crate::mana::Mana(5000)
+        );
     }
 
     #[test]
     fn give_one_shot_grants_a_free_cast_of_a_spell_not_already_known() {
-        let script = turn_zero_do(Call { id: CommandId::from_name("GIVE_ONE_SHOT").unwrap(), args: vec![Arg::Field(Field::Internal(InternalVar(1186))), Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue))] }); // INT_LIGHTNING
+        let script = turn_zero_do(Call {
+            id: CommandId::from_name("GIVE_ONE_SHOT").unwrap(),
+            args: vec![
+                Arg::Field(Field::Internal(InternalVar(1186))),
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)),
+            ],
+        }); // INT_LIGHTNING
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
-        assert_eq!(map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Lightning).unwrap().availability, Availability::Provided { shots: 1 });
+        assert_eq!(
+            map.tribe_state[TribeId::Blue as usize]
+                .spells
+                .slot(SpellKind::Lightning)
+                .unwrap()
+                .availability,
+            Availability::Provided { shots: 1 }
+        );
     }
 
     #[test]
     fn give_player_spell_makes_it_known() {
-        let script = turn_zero_do(Call { id: CommandId::from_name("GIVE_PLAYER_SPELL").unwrap(), args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Internal(InternalVar(1186)))] }); // INT_LIGHTNING
+        let script = turn_zero_do(Call {
+            id: CommandId::from_name("GIVE_PLAYER_SPELL").unwrap(),
+            args: vec![
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)),
+                Arg::Field(Field::Internal(InternalVar(1186))),
+            ],
+        }); // INT_LIGHTNING
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
-        assert_eq!(map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Lightning).unwrap().availability, Availability::Known);
+        assert_eq!(
+            map.tribe_state[TribeId::Blue as usize]
+                .spells
+                .slot(SpellKind::Lightning)
+                .unwrap()
+                .availability,
+            Availability::Known
+        );
     }
 
     #[test]
     fn remove_player_thing_hides_a_known_spell() {
-        let script = turn_zero_do(Call { id: CommandId::from_name("REMOVE_PLAYER_THING").unwrap(), args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Internal(InternalVar(1185)))] }); // INT_BLAST, Known by demo()
+        let script = turn_zero_do(Call {
+            id: CommandId::from_name("REMOVE_PLAYER_THING").unwrap(),
+            args: vec![
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)),
+                Arg::Field(Field::Internal(InternalVar(1185))),
+            ],
+        }); // INT_BLAST, Known by demo()
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
-        assert_eq!(map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Blast).unwrap().availability, Availability::Known);
+        assert_eq!(
+            map.tribe_state[TribeId::Blue as usize]
+                .spells
+                .slot(SpellKind::Blast)
+                .unwrap()
+                .availability,
+            Availability::Known
+        );
         map.tend_ai_scripts();
-        assert_eq!(map.tribe_state[TribeId::Blue as usize].spells.slot(SpellKind::Blast).unwrap().availability, Availability::Hidden);
+        assert_eq!(
+            map.tribe_state[TribeId::Blue as usize]
+                .spells
+                .slot(SpellKind::Blast)
+                .unwrap()
+                .availability,
+            Availability::Hidden
+        );
     }
 
     #[test]
     fn trigger_level_won_declares_blue_the_winner() {
-        let script = turn_zero_do(Call { id: CommandId::from_name("TRIGGER_LEVEL_WON").unwrap(), args: vec![] });
+        let script = turn_zero_do(Call {
+            id: CommandId::from_name("TRIGGER_LEVEL_WON").unwrap(),
+            args: vec![],
+        });
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
         assert_eq!(map.outcome.map(|o| o.winner), Some(Some(TribeId::Blue)));
@@ -1346,18 +1898,27 @@ mod tests {
 
     #[test]
     fn trigger_level_lost_declares_the_scripts_own_tribe_the_winner() {
-        let script = turn_zero_do(Call { id: CommandId::from_name("TRIGGER_LEVEL_LOST").unwrap(), args: vec![] });
+        let script = turn_zero_do(Call {
+            id: CommandId::from_name("TRIGGER_LEVEL_LOST").unwrap(),
+            args: vec![],
+        });
         let mut map = map_with_ai_and_script(TribeId::Red, script);
         map.tend_ai_scripts();
         assert_eq!(map.outcome.map(|o| o.winner), Some(Some(TribeId::Red)));
     }
 
     fn script_of(calls: Vec<Call>) -> Script {
-        Script { version: 12, block: Block(calls.into_iter().map(Stmt::Do).collect()) }
+        Script {
+            version: 12,
+            block: Block(calls.into_iter().map(Stmt::Do).collect()),
+        }
     }
 
     fn call(name: &str, args: Vec<Arg>) -> Call {
-        Call { id: CommandId::from_name(name).unwrap(), args }
+        Call {
+            id: CommandId::from_name(name).unwrap(),
+            args,
+        }
     }
 
     #[test]
@@ -1371,10 +1932,20 @@ mod tests {
         let mut map = map_with_ai_and_script(TribeId::Red, script);
         map.tend_ai_scripts();
         let m = &map.messages.list()[0];
-        assert_eq!((m.kind, m.text, m.buttons()), (MessageKind::Information, Some(MessageText::Script(78)), Buttons::Ok));
+        assert_eq!(
+            (m.kind, m.text, m.buttons()),
+            (
+                MessageKind::Information,
+                Some(MessageText::Script(78)),
+                Buttons::Ok
+            )
+        );
         assert_eq!(map.messages.dialog(), Some(Dialog::Message(m.id)));
         assert!(map.messages.holds_turn());
-        map.apply(&crate::command::Command::CloseMessage { player: TribeId::Blue, delete: false });
+        map.apply(&crate::command::Command::CloseMessage {
+            player: TribeId::Blue,
+            delete: false,
+        });
         assert!(map.messages.list().is_empty() && !map.messages.holds_turn());
     }
 
@@ -1382,13 +1953,31 @@ mod tests {
     fn zoom_timeout_and_clear_act_on_the_last_message() {
         use crate::message::MessageZoom;
         let script = script_of(vec![
-            call("CREATE_MSG_INFORMATION_ZOOM", vec![Arg::Field(Field::Const(38)), Arg::Field(Field::Const(10)), Arg::Field(Field::Const(20)), Arg::Field(Field::Const(2100))]),
+            call(
+                "CREATE_MSG_INFORMATION_ZOOM",
+                vec![
+                    Arg::Field(Field::Const(38)),
+                    Arg::Field(Field::Const(10)),
+                    Arg::Field(Field::Const(20)),
+                    Arg::Field(Field::Const(2100)),
+                ],
+            ),
             call("SET_MSG_TIMEOUT", vec![Arg::Field(Field::Const(3))]),
         ]);
         let mut map = map_with_ai_and_script(TribeId::Red, script);
         map.tend_ai_scripts();
-        assert_eq!(map.messages.list()[0].zoom, Some(MessageZoom { at: (11 * 256, 21 * 256), angle: 52 }));
-        assert_eq!(map.messages.list()[0].expiry.map(|c| c.total().get()), Some(3), "SET_MSG_TIMEOUT after the zoom's 3000");
+        assert_eq!(
+            map.messages.list()[0].zoom,
+            Some(MessageZoom {
+                at: (11 * 256, 21 * 256),
+                angle: 52
+            })
+        );
+        assert_eq!(
+            map.messages.list()[0].expiry.map(|c| c.total().get()),
+            Some(3),
+            "SET_MSG_TIMEOUT after the zoom's 3000"
+        );
         let clear = script_of(vec![call("CLEAR_ALL_MSG", vec![])]);
         let mut env_map = map_with_ai_and_script(TribeId::Red, clear);
         env_map.messages = map.messages.clone();
@@ -1401,21 +1990,73 @@ mod tests {
         use crate::building::Building;
         use pop3_ai_script::interp::Env;
         let mut map = map_with_ai_and_script(TribeId::Red, script_of(vec![]));
-        map.buildings.push(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 1024, 1024, 0));
-        map.buildings.push(Building::site(BuildingKind::Hut { size: 1 }, TribeId::Blue, 4096, 4096, 0));
-        map.buildings.push(Building::new(BuildingKind::WarriorTraining, TribeId::Red, 8192, 8192, 0));
-        let count = |map: &GameMap, kind| map.units.iter().filter(|u| u.owner == TribeId::Red && u.kind == kind && u.is_alive()).count() as i32;
+        map.buildings.push(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            1024,
+            1024,
+            0,
+        ));
+        map.buildings.push(Building::site(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            4096,
+            4096,
+            0,
+        ));
+        map.buildings.push(Building::new(
+            BuildingKind::WarriorTraining,
+            TribeId::Red,
+            8192,
+            8192,
+            0,
+        ));
+        let count = |map: &GameMap, kind| {
+            map.units
+                .iter()
+                .filter(|u| u.owner == TribeId::Red && u.kind == kind && u.is_alive())
+                .count() as i32
+        };
         map.spawn(TribeId::Red, UnitKind::Warrior, (2048, 2048));
-        let (warriors, shamans) = (count(&map, UnitKind::Warrior), count(&map, UnitKind::Shaman));
-        let mut env = ScriptEnv { map: &mut map, owner: TribeId::Red, partial: std::cell::Cell::new(false), dirty: Vec::new(), vanished: Vec::new() };
-        assert_eq!(env.int_var(InternalVar(1082)), 1, "INT_B_BUILDING_SMALL_HUT: built only");
+        let (warriors, shamans) = (
+            count(&map, UnitKind::Warrior),
+            count(&map, UnitKind::Shaman),
+        );
+        let mut env = ScriptEnv {
+            map: &mut map,
+            owner: TribeId::Red,
+            partial: std::cell::Cell::new(false),
+            dirty: Vec::new(),
+            vanished: Vec::new(),
+        };
+        assert_eq!(
+            env.int_var(InternalVar(1082)),
+            1,
+            "INT_B_BUILDING_SMALL_HUT: built only"
+        );
         env.do_call(&call("PARTIAL_BUILDING_COUNT", vec![]));
         assert_eq!(env.int_var(InternalVar(1082)), 2, "with the site");
         assert_eq!(env.int_var(InternalVar(1082)), 1, "for one read");
-        assert_eq!(env.int_var(InternalVar(1072)), 1, "INT_M_BUILDING_WARRIOR_TRAIN: the script's own tribe");
-        assert_eq!(env.int_var(InternalVar(1088)), 0, "INT_B_BUILDING_WARRIOR_TRAIN");
-        assert_eq!(env.int_var(InternalVar(1147)), warriors, "INT_M_PERSON_WARRIOR");
-        assert_eq!(env.int_var(InternalVar(1151)), shamans, "INT_M_PERSON_SHAMAN");
+        assert_eq!(
+            env.int_var(InternalVar(1072)),
+            1,
+            "INT_M_BUILDING_WARRIOR_TRAIN: the script's own tribe"
+        );
+        assert_eq!(
+            env.int_var(InternalVar(1088)),
+            0,
+            "INT_B_BUILDING_WARRIOR_TRAIN"
+        );
+        assert_eq!(
+            env.int_var(InternalVar(1147)),
+            warriors,
+            "INT_M_PERSON_WARRIOR"
+        );
+        assert_eq!(
+            env.int_var(InternalVar(1151)),
+            shamans,
+            "INT_M_PERSON_SHAMAN"
+        );
         assert_eq!(env.int_var(InternalVar(1170)), 0, "INT_G_PERSON_WARRIOR");
     }
 
@@ -1435,7 +2076,10 @@ mod tests {
 
     #[test]
     fn set_timer_going_and_has_timer_reached_zero_round_trip() {
-        let script = turn_zero_do(Call { id: CommandId::from_name("SET_TIMER_GOING").unwrap(), args: vec![Arg::Field(Field::Const(1))] });
+        let script = turn_zero_do(Call {
+            id: CommandId::from_name("SET_TIMER_GOING").unwrap(),
+            args: vec![Arg::Field(Field::Const(1))],
+        });
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
         assert!(!map.ai_timer_reached_zero(TribeId::Blue), "not yet");
@@ -1447,10 +2091,24 @@ mod tests {
 
     #[test]
     fn i_have_one_shot_reports_a_provided_spell_through_its_var_field() {
-        let query = Call { id: CommandId::from_name("I_HAVE_ONE_SHOT").unwrap(), args: vec![Arg::OneShotType(OneShotType::Spell), Arg::Field(Field::Internal(InternalVar(1199))), Arg::VarField(pop3_ai_script::field::UserVar(0))] }; // INT_VOLCANO, Provided{shots:1} in demo()
+        let query = Call {
+            id: CommandId::from_name("I_HAVE_ONE_SHOT").unwrap(),
+            args: vec![
+                Arg::OneShotType(OneShotType::Spell),
+                Arg::Field(Field::Internal(InternalVar(1199))),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
+        }; // INT_VOLCANO, Provided{shots:1} in demo()
         let script = Script {
             version: 12,
-            block: Block(vec![Stmt::Do(query), Stmt::Assign { op: pop3_ai_script::ast::AssignOp::Set, dest: Field::Internal(InternalVar(1025)), src: Field::UserVar(pop3_ai_script::field::UserVar(0)) }]),
+            block: Block(vec![
+                Stmt::Do(query),
+                Stmt::Assign {
+                    op: pop3_ai_script::ast::AssignOp::Set,
+                    dest: Field::Internal(InternalVar(1025)),
+                    src: Field::UserVar(pop3_ai_script::field::UserVar(0)),
+                },
+            ]),
         };
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
@@ -1459,10 +2117,20 @@ mod tests {
 
     #[test]
     fn is_shaman_available_for_attack_true_when_alive_and_not_locked() {
-        let query = Call { id: CommandId::from_name("IS_SHAMAN_AVAILABLE_FOR_ATTACK").unwrap(), args: vec![Arg::VarField(pop3_ai_script::field::UserVar(0))] };
+        let query = Call {
+            id: CommandId::from_name("IS_SHAMAN_AVAILABLE_FOR_ATTACK").unwrap(),
+            args: vec![Arg::VarField(pop3_ai_script::field::UserVar(0))],
+        };
         let script = Script {
             version: 12,
-            block: Block(vec![Stmt::Do(query), Stmt::Assign { op: pop3_ai_script::ast::AssignOp::Set, dest: Field::Internal(InternalVar(1025)), src: Field::UserVar(pop3_ai_script::field::UserVar(0)) }]),
+            block: Block(vec![
+                Stmt::Do(query),
+                Stmt::Assign {
+                    op: pop3_ai_script::ast::AssignOp::Set,
+                    dest: Field::Internal(InternalVar(1025)),
+                    src: Field::UserVar(pop3_ai_script::field::UserVar(0)),
+                },
+            ]),
         };
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.spawn(TribeId::Blue, UnitKind::Shaman, (10 * 512, 10 * 512));
@@ -1472,10 +2140,23 @@ mod tests {
 
     #[test]
     fn count_angels_counts_only_the_named_tribes_own_living_angels() {
-        let query = Call { id: CommandId::from_name("COUNT_ANGELS").unwrap(), args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Red)), Arg::VarField(pop3_ai_script::field::UserVar(0))] };
+        let query = Call {
+            id: CommandId::from_name("COUNT_ANGELS").unwrap(),
+            args: vec![
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Red)),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
+        };
         let script = Script {
             version: 12,
-            block: Block(vec![Stmt::Do(query), Stmt::Assign { op: pop3_ai_script::ast::AssignOp::Set, dest: Field::Internal(InternalVar(1025)), src: Field::UserVar(pop3_ai_script::field::UserVar(0)) }]),
+            block: Block(vec![
+                Stmt::Do(query),
+                Stmt::Assign {
+                    op: pop3_ai_script::ast::AssignOp::Set,
+                    dest: Field::Internal(InternalVar(1025)),
+                    src: Field::UserVar(pop3_ai_script::field::UserVar(0)),
+                },
+            ]),
         };
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.spawn(TribeId::Red, UnitKind::AngelOfDeath, (10 * 512, 10 * 512));
@@ -1489,17 +2170,43 @@ mod tests {
         let mut map = flat_map(TribeId::Blue);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
         // Away from the site at (10, 10): `SPAWN_FLAT_RADIUS` (3 cells) around it refuses any placement.
-        let placed = map.place_building(TribeId::Blue, BuildingKind::DrumTower, (21 * 512, 20 * 512), 0);
-        assert!(placed.is_some(), "test setup: the drum tower must actually get placed");
+        let placed = map.place_building(
+            TribeId::Blue,
+            BuildingKind::DrumTower,
+            (21 * 512, 20 * 512),
+            0,
+        );
+        assert!(
+            placed.is_some(),
+            "test setup: the drum tower must actually get placed"
+        );
         let query = Call {
             id: CommandId::from_name("IS_BUILDING_NEAR").unwrap(),
-            args: vec![Arg::Field(Field::Internal(InternalVar(1210))), Arg::Field(Field::Const(40)), Arg::Field(Field::Const(40)), Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Const(2)), Arg::VarField(pop3_ai_script::field::UserVar(0))],
+            args: vec![
+                Arg::Field(Field::Internal(InternalVar(1210))),
+                Arg::Field(Field::Const(40)),
+                Arg::Field(Field::Const(40)),
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)),
+                Arg::Field(Field::Const(2)),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
         }; // INT_DRUM_TOWER near half cells (40, 40) = cell (20, 20), radius 2 cells
         let script = Script {
             version: 12,
-            block: Block(vec![Stmt::Do(query), Stmt::Assign { op: pop3_ai_script::ast::AssignOp::Set, dest: Field::Internal(InternalVar(1025)), src: Field::UserVar(pop3_ai_script::field::UserVar(0)) }]),
+            block: Block(vec![
+                Stmt::Do(query),
+                Stmt::Assign {
+                    op: pop3_ai_script::ast::AssignOp::Set,
+                    dest: Field::Internal(InternalVar(1025)),
+                    src: Field::UserVar(pop3_ai_script::field::UserVar(0)),
+                },
+            ]),
         };
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Blue, script, interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Blue,
+            script,
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
         assert_eq!(map.ai_attr(TribeId::Blue, InternalVar(1025)), 1);
     }
@@ -1521,13 +2228,28 @@ mod tests {
     fn trigger_thing_fires_the_trigger_on_its_markers_cell() {
         use crate::building::Reward;
         use crate::totem::{Totem, TotemKind};
-        use crate::trigger::LevelTrigger;
         use crate::tribes::Owner;
+        use crate::trigger::LevelTrigger;
         let mut map = map_with_markers(TribeId::Red, &[(70, (13, 32))]);
         let at = (20 * 512 + 256, 20 * 512 + 256);
-        map.totems.push(Totem { dormant: true, ..Totem::new(TotemKind::StoneHead, at) });
-        map.triggers.push(LevelTrigger::scripted((13, 32), Owner::Tribe(TribeId::Blue), vec![Reward::WakeTotem { at }], 1));
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Red, script: script_of(vec![call("TRIGGER_THING", vec![Arg::Field(Field::Const(70))])]), interp: Interpreter::new() }];
+        map.totems.push(Totem {
+            dormant: true,
+            ..Totem::new(TotemKind::StoneHead, at)
+        });
+        map.triggers.push(LevelTrigger::scripted(
+            (13, 32),
+            Owner::Tribe(TribeId::Blue),
+            vec![Reward::WakeTotem { at }],
+            1,
+        ));
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Red,
+            script: script_of(vec![call(
+                "TRIGGER_THING",
+                vec![Arg::Field(Field::Const(70))],
+            )]),
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
         assert!(!map.totems[0].dormant);
         assert_eq!(map.triggers[0].fired, 1);
@@ -1539,9 +2261,20 @@ mod tests {
         let out = pop3_ai_script::field::UserVar(0);
         let script = Script {
             version: 12,
-            block: Block(vec![Stmt::Do(query), Stmt::Assign { op: pop3_ai_script::ast::AssignOp::Set, dest: Field::Internal(InternalVar(1025)), src: Field::UserVar(out) }]),
+            block: Block(vec![
+                Stmt::Do(query),
+                Stmt::Assign {
+                    op: pop3_ai_script::ast::AssignOp::Set,
+                    dest: Field::Internal(InternalVar(1025)),
+                    src: Field::UserVar(out),
+                },
+            ]),
         };
-        map.tribe_scripts = vec![TribeScript { owner, script, interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner,
+            script,
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
         map.ai_attr(owner, InternalVar(1025))
     }
@@ -1550,7 +2283,13 @@ mod tests {
     fn get_height_at_pos_reads_the_terrain_at_the_markers_cell() {
         let mut map = map_with_markers(TribeId::Blue, &[(3, (7, 9))]);
         map.terrain.set(7, 9, 42);
-        let query = Call { id: CommandId::from_name("GET_HEIGHT_AT_POS").unwrap(), args: vec![Arg::Field(Field::Const(3)), Arg::VarField(pop3_ai_script::field::UserVar(0))] };
+        let query = Call {
+            id: CommandId::from_name("GET_HEIGHT_AT_POS").unwrap(),
+            args: vec![
+                Arg::Field(Field::Const(3)),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
+        };
         assert_eq!(run_query(&mut map, TribeId::Blue, query), 42);
     }
 
@@ -1558,25 +2297,48 @@ mod tests {
     fn get_height_at_pos_is_zero_without_a_marker_table_or_out_of_range() {
         let mut map = flat_map(TribeId::Blue); // no header at all: map.markers is None
         map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
-        let query = Call { id: CommandId::from_name("GET_HEIGHT_AT_POS").unwrap(), args: vec![Arg::Field(Field::Const(3)), Arg::VarField(pop3_ai_script::field::UserVar(0))] };
-        assert_eq!(run_query(&mut map, TribeId::Blue, query), 0, "headerless map: the safe default");
+        let query = Call {
+            id: CommandId::from_name("GET_HEIGHT_AT_POS").unwrap(),
+            args: vec![
+                Arg::Field(Field::Const(3)),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
+        };
+        assert_eq!(
+            run_query(&mut map, TribeId::Blue, query),
+            0,
+            "headerless map: the safe default"
+        );
 
         let mut map = map_with_markers(TribeId::Blue, &[]);
-        let query = Call { id: CommandId::from_name("GET_HEIGHT_AT_POS").unwrap(), args: vec![Arg::Field(Field::Const(9999)), Arg::VarField(pop3_ai_script::field::UserVar(0))] };
-        assert_eq!(run_query(&mut map, TribeId::Blue, query), 0, "out-of-range index: the safe default");
+        let query = Call {
+            id: CommandId::from_name("GET_HEIGHT_AT_POS").unwrap(),
+            args: vec![
+                Arg::Field(Field::Const(9999)),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
+        };
+        assert_eq!(
+            run_query(&mut map, TribeId::Blue, query),
+            0,
+            "out-of-range index: the safe default"
+        );
     }
 
     #[test]
     fn count_people_in_marker_counts_the_named_teams_units_within_radius() {
         let mut map = map_with_markers(TribeId::Blue, &[(3, (20, 20))]);
-        map.sites.push(ReincarnationSite::at_cell(TribeId::Red, (25, 20), 100));
+        map.sites
+            .push(ReincarnationSite::at_cell(TribeId::Red, (25, 20), 100));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         map.spawn(TribeId::Red, UnitKind::Warrior, (21 * 512, 20 * 512)); // within 2 cells of the marker
         map.spawn(TribeId::Red, UnitKind::Warrior, (28 * 512, 20 * 512)); // outside the radius
         let query = Call {
             id: CommandId::from_name("COUNT_PEOPLE_IN_MARKER").unwrap(),
             args: vec![
-                Arg::TeamWild(pop3_ai_script::token::TeamWild::Team(Team::Color(pop3_ai_script::token::TeamColor::Red))),
+                Arg::TeamWild(pop3_ai_script::token::TeamWild::Team(Team::Color(
+                    pop3_ai_script::token::TeamColor::Red,
+                ))),
                 Arg::Field(Field::Const(3)),
                 Arg::Field(Field::Const(2)),
                 Arg::VarField(pop3_ai_script::field::UserVar(0)),
@@ -1586,7 +2348,10 @@ mod tests {
     }
 
     fn blue_query(name: &str) -> Call {
-        Call { id: CommandId::from_name(name).unwrap(), args: vec![Arg::VarField(pop3_ai_script::field::UserVar(0))] }
+        Call {
+            id: CommandId::from_name(name).unwrap(),
+            args: vec![Arg::VarField(pop3_ai_script::field::UserVar(0))],
+        }
     }
 
     #[test]
@@ -1594,13 +2359,51 @@ mod tests {
         use crate::command::Command;
         let mut map = flat_map(TribeId::Red);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
-        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("IS_PLAYER_IN_WORLD_VIEW")), 0);
-        map.apply(&Command::SetWorldView { player: TribeId::Red, on: true });
-        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("IS_PLAYER_IN_WORLD_VIEW")), 0, "another tribe's view");
-        map.apply(&Command::SetWorldView { player: TribeId::Blue, on: true });
-        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("IS_PLAYER_IN_WORLD_VIEW")), 1);
-        map.apply(&Command::SetWorldView { player: TribeId::Blue, on: false });
-        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("IS_PLAYER_IN_WORLD_VIEW")), 0);
+        assert_eq!(
+            run_query(
+                &mut map,
+                TribeId::Red,
+                blue_query("IS_PLAYER_IN_WORLD_VIEW")
+            ),
+            0
+        );
+        map.apply(&Command::SetWorldView {
+            player: TribeId::Red,
+            on: true,
+        });
+        assert_eq!(
+            run_query(
+                &mut map,
+                TribeId::Red,
+                blue_query("IS_PLAYER_IN_WORLD_VIEW")
+            ),
+            0,
+            "another tribe's view"
+        );
+        map.apply(&Command::SetWorldView {
+            player: TribeId::Blue,
+            on: true,
+        });
+        assert_eq!(
+            run_query(
+                &mut map,
+                TribeId::Red,
+                blue_query("IS_PLAYER_IN_WORLD_VIEW")
+            ),
+            1
+        );
+        map.apply(&Command::SetWorldView {
+            player: TribeId::Blue,
+            on: false,
+        });
+        assert_eq!(
+            run_query(
+                &mut map,
+                TribeId::Red,
+                blue_query("IS_PLAYER_IN_WORLD_VIEW")
+            ),
+            0
+        );
     }
 
     #[test]
@@ -1608,14 +2411,47 @@ mod tests {
         use crate::building::Building;
         let mut map = flat_map(TribeId::Red);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
-        let hut = map.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 20 * 512, 20 * 512, 0));
-        let plan = map.add_building(Building { used: 0, ..Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 25 * 512, 20 * 512, 0) });
-        let red_hut = map.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Red, 20 * 512, 25 * 512, 0));
-        for (owner, building) in [(TribeId::Blue, hut), (TribeId::Blue, hut), (TribeId::Blue, plan), (TribeId::Red, red_hut)] {
-            map.spawn(owner, UnitKind::Brave, (20 * 512, 20 * 512)).inside = Some(crate::unit::Inside { building, door: (0, 0) });
+        let hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            20 * 512,
+            20 * 512,
+            0,
+        ));
+        let plan = map.add_building(Building {
+            used: 0,
+            ..Building::new(
+                BuildingKind::Hut { size: 1 },
+                TribeId::Blue,
+                25 * 512,
+                20 * 512,
+                0,
+            )
+        });
+        let red_hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            20 * 512,
+            25 * 512,
+            0,
+        ));
+        for (owner, building) in [
+            (TribeId::Blue, hut),
+            (TribeId::Blue, hut),
+            (TribeId::Blue, plan),
+            (TribeId::Red, red_hut),
+        ] {
+            map.spawn(owner, UnitKind::Brave, (20 * 512, 20 * 512))
+                .inside = Some(crate::unit::Inside {
+                building,
+                door: (0, 0),
+            });
         }
         map.spawn(TribeId::Blue, UnitKind::Brave, (20 * 512, 20 * 512));
-        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_IN_HOUSES")), 2);
+        assert_eq!(
+            run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_IN_HOUSES")),
+            2
+        );
     }
 
     #[test]
@@ -1623,13 +2459,47 @@ mod tests {
         use crate::building::Building;
         let mut map = flat_map(TribeId::Red);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
-        let plan = map.add_building(Building { used: 0, ..Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 20 * 512, 20 * 512, 0) });
-        let built = map.add_building(Building::new(BuildingKind::BoatHut, TribeId::Blue, 25 * 512, 20 * 512, 0));
-        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_WITH_BUILD_COMMAND")), 0);
-        for (owner, building) in [(TribeId::Blue, Some(plan)), (TribeId::Blue, Some(built)), (TribeId::Blue, None), (TribeId::Red, Some(plan))] {
+        let plan = map.add_building(Building {
+            used: 0,
+            ..Building::new(
+                BuildingKind::Hut { size: 1 },
+                TribeId::Blue,
+                20 * 512,
+                20 * 512,
+                0,
+            )
+        });
+        let built = map.add_building(Building::new(
+            BuildingKind::BoatHut,
+            TribeId::Blue,
+            25 * 512,
+            20 * 512,
+            0,
+        ));
+        assert_eq!(
+            run_query(
+                &mut map,
+                TribeId::Red,
+                blue_query("COUNT_BLUE_WITH_BUILD_COMMAND")
+            ),
+            0
+        );
+        for (owner, building) in [
+            (TribeId::Blue, Some(plan)),
+            (TribeId::Blue, Some(built)),
+            (TribeId::Blue, None),
+            (TribeId::Red, Some(plan)),
+        ] {
             map.spawn(owner, UnitKind::Brave, (20 * 512, 20 * 512)).work = building;
         }
-        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_WITH_BUILD_COMMAND")), 1);
+        assert_eq!(
+            run_query(
+                &mut map,
+                TribeId::Red,
+                blue_query("COUNT_BLUE_WITH_BUILD_COMMAND")
+            ),
+            1
+        );
     }
 
     #[test]
@@ -1639,7 +2509,12 @@ mod tests {
         map.spawn(TribeId::Blue, UnitKind::Brave, (20 * 512, 20 * 512)); // not a wildman: not counted
         let query = Call {
             id: CommandId::from_name("COUNT_PEOPLE_IN_MARKER").unwrap(),
-            args: vec![Arg::TeamWild(pop3_ai_script::token::TeamWild::Wild), Arg::Field(Field::Const(3)), Arg::Field(Field::Const(1)), Arg::VarField(pop3_ai_script::field::UserVar(0))],
+            args: vec![
+                Arg::TeamWild(pop3_ai_script::token::TeamWild::Wild),
+                Arg::Field(Field::Const(3)),
+                Arg::Field(Field::Const(1)),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
         };
         assert_eq!(run_query(&mut map, TribeId::Blue, query), 1);
     }
@@ -1647,14 +2522,24 @@ mod tests {
     #[test]
     fn is_shaman_in_area_true_only_for_the_named_teams_shaman_in_range() {
         let mut map = map_with_markers(TribeId::Blue, &[(3, (20, 20))]);
-        map.sites.push(ReincarnationSite::at_cell(TribeId::Red, (25, 20), 100));
+        map.sites
+            .push(ReincarnationSite::at_cell(TribeId::Red, (25, 20), 100));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         map.spawn(TribeId::Red, UnitKind::Warrior, (20 * 512, 20 * 512)); // in range, but not the shaman
         let query = Call {
             id: CommandId::from_name("IS_SHAMAN_IN_AREA").unwrap(),
-            args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Red)), Arg::Field(Field::Const(3)), Arg::Field(Field::Const(2)), Arg::VarField(pop3_ai_script::field::UserVar(0))],
+            args: vec![
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Red)),
+                Arg::Field(Field::Const(3)),
+                Arg::Field(Field::Const(2)),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
         };
-        assert_eq!(run_query(&mut map, TribeId::Blue, query.clone()), 0, "no shaman in range yet");
+        assert_eq!(
+            run_query(&mut map, TribeId::Blue, query.clone()),
+            0,
+            "no shaman in range yet"
+        );
         map.spawn(TribeId::Red, UnitKind::Shaman, (21 * 512, 20 * 512));
         assert_eq!(run_query(&mut map, TribeId::Blue, query), 1);
     }
@@ -1662,20 +2547,39 @@ mod tests {
     #[test]
     fn attack_marker_sends_fighters_at_the_named_teams_unit_nearest_the_marker() {
         let mut map = map_with_markers(TribeId::Blue, &[(3, (25, 20))]);
-        map.sites.push(ReincarnationSite::at_cell(TribeId::Red, (10, 10), 100));
+        map.sites
+            .push(ReincarnationSite::at_cell(TribeId::Red, (10, 10), 100));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
-        let far = map.spawn(TribeId::Red, UnitKind::Warrior, (10 * 512, 10 * 512)).id;
-        let near = map.spawn(TribeId::Red, UnitKind::Warrior, (26 * 512, 20 * 512)).id;
+        let far = map
+            .spawn(TribeId::Red, UnitKind::Warrior, (10 * 512, 10 * 512))
+            .id;
+        let near = map
+            .spawn(TribeId::Red, UnitKind::Warrior, (26 * 512, 20 * 512))
+            .id;
         map.spawn(TribeId::Blue, UnitKind::Warrior, (20 * 512, 20 * 512));
         map.ai_set_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK, true);
         map.ai_set_attr(TribeId::Blue, InternalVar(1025), 999); // INT_ATTR_MAX_ATTACKS
         let script = turn_zero_do(Call {
             id: CommandId::from_name("ATTACK").unwrap(),
-            args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Red)), Arg::Field(Field::Const(5)), Arg::TargetType(TargetType::Marker), Arg::Field(Field::Const(3)), Arg::Field(Field::Const(999))],
+            args: vec![
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Red)),
+                Arg::Field(Field::Const(5)),
+                Arg::TargetType(TargetType::Marker),
+                Arg::Field(Field::Const(3)),
+                Arg::Field(Field::Const(999)),
+            ],
         });
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Blue, script, interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Blue,
+            script,
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
-        let attacker = map.units.iter().find(|u| u.owner == Owner::Tribe(TribeId::Blue)).unwrap();
+        let attacker = map
+            .units
+            .iter()
+            .find(|u| u.owner == Owner::Tribe(TribeId::Blue))
+            .unwrap();
         assert!(
             matches!(attacker.action, crate::unit::Action::Attacking { target: crate::unit::Target::Unit(id), .. } if id == near),
             "goes for the enemy nearest the marker, not {far:?}"
@@ -1696,7 +2600,14 @@ mod tests {
         }
         terrain.set(5, 5, 0); // the strip's two marker cells start underwater...
         terrain.set(6, 5, 0);
-        let mut map = GameMap::bare("t", terrain, vec![ReincarnationSite::at_cell(TribeId::Blue, (10, 10), 100), ReincarnationSite::at_cell(TribeId::Red, (20, 10), 100)]);
+        let mut map = GameMap::bare(
+            "t",
+            terrain,
+            vec![
+                ReincarnationSite::at_cell(TribeId::Blue, (10, 10), 100),
+                ReincarnationSite::at_cell(TribeId::Red, (20, 10), 100),
+            ],
+        );
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
         let mut markers = [(0u8, 0u8); pop3_format::header::MARKERS];
@@ -1704,20 +2615,49 @@ mod tests {
         markers[25] = (5, 5); // the submerged strip's two marker clusters
         markers[35] = (6, 5);
         map.markers = Some(markers);
-        let blue = map.spawn(TribeId::Blue, UnitKind::Warrior, (26 * 512, 20 * 512)).id;
+        let blue = map
+            .spawn(TribeId::Blue, UnitKind::Warrior, (26 * 512, 20 * 512))
+            .id;
         map.spawn(TribeId::Red, UnitKind::Warrior, (20 * 512, 20 * 512));
 
         let user_var = |i: u8| Field::UserVar(pop3_ai_script::field::UserVar(i));
-        let gt = |a: Field, b: Field| Cond::Cmp { op: pop3_ai_script::token::CmpOp::Gt, a, b };
-        let set = |dest: Field, src: Field| Stmt::Assign { op: pop3_ai_script::ast::AssignOp::Set, dest, src };
-        let increment = |dest: Field, src: Field| Stmt::Assign { op: pop3_ai_script::ast::AssignOp::Increment, dest, src };
-        let height_at = |marker: i32| Stmt::Do(Call { id: CommandId::from_name("GET_HEIGHT_AT_POS").unwrap(), args: vec![Arg::Field(Field::Const(marker)), Arg::VarField(pop3_ai_script::field::UserVar(1))] });
+        let gt = |a: Field, b: Field| Cond::Cmp {
+            op: pop3_ai_script::token::CmpOp::Gt,
+            a,
+            b,
+        };
+        let set = |dest: Field, src: Field| Stmt::Assign {
+            op: pop3_ai_script::ast::AssignOp::Set,
+            dest,
+            src,
+        };
+        let increment = |dest: Field, src: Field| Stmt::Assign {
+            op: pop3_ai_script::ast::AssignOp::Increment,
+            dest,
+            src,
+        };
+        let height_at = |marker: i32| {
+            Stmt::Do(Call {
+                id: CommandId::from_name("GET_HEIGHT_AT_POS").unwrap(),
+                args: vec![
+                    Arg::Field(Field::Const(marker)),
+                    Arg::VarField(pop3_ai_script::field::UserVar(1)),
+                ],
+            })
+        };
         let script = Script {
             version: 12,
             block: Block(vec![Stmt::If {
-                cond: Cond::Cmp { op: pop3_ai_script::token::CmpOp::Eq, a: Field::Internal(INT_GAME_TURN), b: Field::Const(0) },
+                cond: Cond::Cmp {
+                    op: pop3_ai_script::token::CmpOp::Eq,
+                    a: Field::Internal(INT_GAME_TURN),
+                    b: Field::Const(0),
+                },
                 then_: Block(vec![
-                    Stmt::Do(Call { id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(), args: vec![Arg::OnOff(true)] }),
+                    Stmt::Do(Call {
+                        id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(),
+                        args: vec![Arg::OnOff(true)],
+                    }),
                     set(Field::Internal(InternalVar(1025)), Field::Const(999)), // INT_ATTR_MAX_ATTACKS
                 ]),
                 else_: Some(Block(vec![Stmt::Every {
@@ -1734,14 +2674,23 @@ mod tests {
                             then_: Block(vec![
                                 Stmt::Do(Call {
                                     id: CommandId::from_name("COUNT_PEOPLE_IN_MARKER").unwrap(),
-                                    args: vec![Arg::TeamWild(pop3_ai_script::token::TeamWild::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue))), Arg::Field(Field::Const(3)), Arg::Field(Field::Const(7)), Arg::VarField(pop3_ai_script::field::UserVar(2))],
+                                    args: vec![
+                                        Arg::TeamWild(pop3_ai_script::token::TeamWild::Team(
+                                            Team::Color(pop3_ai_script::token::TeamColor::Blue),
+                                        )),
+                                        Arg::Field(Field::Const(3)),
+                                        Arg::Field(Field::Const(7)),
+                                        Arg::VarField(pop3_ai_script::field::UserVar(2)),
+                                    ],
                                 }),
                                 Stmt::If {
                                     cond: gt(user_var(2), Field::Const(0)),
                                     then_: Block(vec![Stmt::Do(Call {
                                         id: CommandId::from_name("ATTACK").unwrap(),
                                         args: vec![
-                                            Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)),
+                                            Arg::Team(Team::Color(
+                                                pop3_ai_script::token::TeamColor::Blue,
+                                            )),
                                             Arg::Field(Field::Const(3)),
                                             Arg::TargetType(TargetType::Marker),
                                             Arg::Field(Field::Const(3)),
@@ -1757,15 +2706,27 @@ mod tests {
                 }])),
             }]),
         };
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Red, script, interp: Interpreter::new() }];
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Red,
+            script,
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts(); // turn 0's setup block
 
-        let red_attacking = |map: &GameMap| map.units.iter().any(|u| u.owner == Owner::Tribe(TribeId::Red) && matches!(u.action, crate::unit::Action::Attacking { .. }));
+        let red_attacking = |map: &GameMap| {
+            map.units.iter().any(|u| {
+                u.owner == Owner::Tribe(TribeId::Red)
+                    && matches!(u.action, crate::unit::Action::Attacking { .. })
+            })
+        };
         for _ in 0..5 {
             map.now = map.now.next();
             map.tend_ai_scripts();
         }
-        assert!(!red_attacking(&map), "still submerged: red stays passive, like level 1's own gate");
+        assert!(
+            !red_attacking(&map),
+            "still submerged: red stays passive, like level 1's own gate"
+        );
 
         map.terrain.set(5, 5, 100); // the human bridges across
         map.terrain.set(6, 5, 100);
@@ -1773,30 +2734,67 @@ mod tests {
             map.now = map.now.next();
             map.tend_ai_scripts();
         }
-        let attacker = map.units.iter().find(|u| u.owner == Owner::Tribe(TribeId::Red)).unwrap();
-        assert!(matches!(attacker.action, crate::unit::Action::Attacking { target: crate::unit::Target::Unit(id), .. } if id == blue), "land-bridged: the raid fires at the marker's own target");
+        let attacker = map
+            .units
+            .iter()
+            .find(|u| u.owner == Owner::Tribe(TribeId::Red))
+            .unwrap();
+        assert!(
+            matches!(attacker.action, crate::unit::Action::Attacking { target: crate::unit::Target::Unit(id), .. } if id == blue),
+            "land-bridged: the raid fires at the marker's own target"
+        );
     }
 
     /// `IF (<cond>) { DO <call> }`, unconditioned on `INT_GAME_TURN` (unlike `turn_zero_do`) since these
     /// tests call `GameMap::tend_ai_scripts` directly, not through `map.tick()`.
     fn do_if(cond: Cond, call: Call) -> Script {
-        Script { version: 12, block: Block(vec![Stmt::If { cond, then_: Block(vec![Stmt::Do(call)]), else_: None }]) }
+        Script {
+            version: 12,
+            block: Block(vec![Stmt::If {
+                cond,
+                then_: Block(vec![Stmt::Do(call)]),
+                else_: None,
+            }]),
+        }
     }
 
     fn gt_zero(var: u16) -> Cond {
-        Cond::Cmp { op: pop3_ai_script::token::CmpOp::Gt, a: Field::Internal(InternalVar(var)), b: Field::Const(0) }
+        Cond::Cmp {
+            op: pop3_ai_script::token::CmpOp::Gt,
+            a: Field::Internal(InternalVar(var)),
+            b: Field::Const(0),
+        }
     }
 
     #[test]
     fn int_red_killed_by_me_reflects_the_kill_matrix() {
-        let script = do_if(gt_zero(1177), Call { id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(), args: vec![Arg::OnOff(true)] }); // INT_RED_KILLED_BY_ME
+        let script = do_if(
+            gt_zero(1177),
+            Call {
+                id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(),
+                args: vec![Arg::OnOff(true)],
+            },
+        ); // INT_RED_KILLED_BY_ME
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
-        let victim = map.spawn(TribeId::Red, UnitKind::Brave, (10 * 512, 10 * 512)).id;
+        let victim = map
+            .spawn(TribeId::Red, UnitKind::Brave, (10 * 512, 10 * 512))
+            .id;
         map.tend_ai_scripts();
-        assert!(!map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK), "no kill yet");
-        map.apply_events(vec![crate::event::WorldEvent::Damage { unit: victim, amount: u16::MAX, kind: crate::effect::DamageKind::Lightning, from: Some(Owner::Tribe(TribeId::Blue)) }]);
+        assert!(
+            !map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK),
+            "no kill yet"
+        );
+        map.apply_events(vec![crate::event::WorldEvent::Damage {
+            unit: victim,
+            amount: u16::MAX,
+            kind: crate::effect::DamageKind::Lightning,
+            from: Some(Owner::Tribe(TribeId::Blue)),
+        }]);
         map.tend_ai_scripts();
-        assert!(map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK), "the kill now shows up");
+        assert!(
+            map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK),
+            "the kill now shows up"
+        );
     }
 
     #[test]
@@ -1804,40 +2802,95 @@ mod tests {
         let script = Script {
             version: 12,
             block: Block(vec![
-                Stmt::If { cond: gt_zero(6), then_: Block(vec![Stmt::Do(Call { id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(), args: vec![Arg::OnOff(true)] })]), else_: None }, // INT_MY_NUM_KILLED_BY_HUMAN
-                Stmt::If { cond: gt_zero(1180), then_: Block(vec![Stmt::Do(Call { id: CommandId::from_name("STATE_DEFEND").unwrap(), args: vec![Arg::OnOff(true)] })]), else_: None }, // INT_MY_NUM_KILLED_BY_BLUE
+                Stmt::If {
+                    cond: gt_zero(6),
+                    then_: Block(vec![Stmt::Do(Call {
+                        id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(),
+                        args: vec![Arg::OnOff(true)],
+                    })]),
+                    else_: None,
+                }, // INT_MY_NUM_KILLED_BY_HUMAN
+                Stmt::If {
+                    cond: gt_zero(1180),
+                    then_: Block(vec![Stmt::Do(Call {
+                        id: CommandId::from_name("STATE_DEFEND").unwrap(),
+                        args: vec![Arg::OnOff(true)],
+                    })]),
+                    else_: None,
+                }, // INT_MY_NUM_KILLED_BY_BLUE
             ]),
         };
         let mut map = map_with_ai_and_script(TribeId::Red, script);
-        let victim = map.spawn(TribeId::Red, UnitKind::Brave, (10 * 512, 10 * 512)).id;
+        let victim = map
+            .spawn(TribeId::Red, UnitKind::Brave, (10 * 512, 10 * 512))
+            .id;
         map.tend_ai_scripts();
         assert!(!map.ai_state(TribeId::Red, crate::ai::state::AUTO_ATTACK));
         assert!(!map.ai_state(TribeId::Red, crate::ai::state::DEFEND));
-        map.apply_events(vec![crate::event::WorldEvent::Damage { unit: victim, amount: u16::MAX, kind: crate::effect::DamageKind::Lightning, from: Some(Owner::Tribe(TribeId::Blue)) }]);
+        map.apply_events(vec![crate::event::WorldEvent::Damage {
+            unit: victim,
+            amount: u16::MAX,
+            kind: crate::effect::DamageKind::Lightning,
+            from: Some(Owner::Tribe(TribeId::Blue)),
+        }]);
         map.tend_ai_scripts();
-        assert!(map.ai_state(TribeId::Red, crate::ai::state::AUTO_ATTACK), "INT_MY_NUM_KILLED_BY_HUMAN sees blue's kill");
-        assert!(map.ai_state(TribeId::Red, crate::ai::state::DEFEND), "INT_MY_NUM_KILLED_BY_BLUE sees the same kill");
+        assert!(
+            map.ai_state(TribeId::Red, crate::ai::state::AUTO_ATTACK),
+            "INT_MY_NUM_KILLED_BY_HUMAN sees blue's kill"
+        );
+        assert!(
+            map.ai_state(TribeId::Red, crate::ai::state::DEFEND),
+            "INT_MY_NUM_KILLED_BY_BLUE sees the same kill"
+        );
     }
 
     #[test]
     fn an_unrelated_tribes_kill_does_not_flip_int_my_num_killed_by_blue() {
-        let script = do_if(gt_zero(1180), Call { id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(), args: vec![Arg::OnOff(true)] }); // INT_MY_NUM_KILLED_BY_BLUE
+        let script = do_if(
+            gt_zero(1180),
+            Call {
+                id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(),
+                args: vec![Arg::OnOff(true)],
+            },
+        ); // INT_MY_NUM_KILLED_BY_BLUE
         let mut map = map_with_ai_and_script(TribeId::Red, script);
-        let victim = map.spawn(TribeId::Yellow, UnitKind::Brave, (10 * 512, 10 * 512)).id;
-        map.apply_events(vec![crate::event::WorldEvent::Damage { unit: victim, amount: u16::MAX, kind: crate::effect::DamageKind::Lightning, from: Some(Owner::Tribe(TribeId::Blue)) }]);
+        let victim = map
+            .spawn(TribeId::Yellow, UnitKind::Brave, (10 * 512, 10 * 512))
+            .id;
+        map.apply_events(vec![crate::event::WorldEvent::Damage {
+            unit: victim,
+            amount: u16::MAX,
+            kind: crate::effect::DamageKind::Lightning,
+            from: Some(Owner::Tribe(TribeId::Blue)),
+        }]);
         map.tend_ai_scripts();
-        assert!(!map.ai_state(TribeId::Red, crate::ai::state::AUTO_ATTACK), "blue killed yellow's unit, not red's");
+        assert!(
+            !map.ai_state(TribeId::Red, crate::ai::state::AUTO_ATTACK),
+            "blue killed yellow's unit, not red's"
+        );
     }
 
     #[test]
     fn color_headcounts_read_a_specific_tribe_not_the_scripts_own_owner() {
-        let script = do_if(gt_zero(3), Call { id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(), args: vec![Arg::OnOff(true)] }); // INT_RED_PEOPLE
+        let script = do_if(
+            gt_zero(3),
+            Call {
+                id: CommandId::from_name("STATE_AUTO_ATTACK").unwrap(),
+                args: vec![Arg::OnOff(true)],
+            },
+        ); // INT_RED_PEOPLE
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
-        assert!(!map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK), "no red people yet");
+        assert!(
+            !map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK),
+            "no red people yet"
+        );
         map.spawn(TribeId::Red, UnitKind::Brave, (10 * 512, 10 * 512));
         map.tend_ai_scripts();
-        assert!(map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK), "blue's own script can read red's headcount");
+        assert!(
+            map.ai_state(TribeId::Blue, crate::ai::state::AUTO_ATTACK),
+            "blue's own script can read red's headcount"
+        );
     }
 
     #[test]
@@ -1845,13 +2898,29 @@ mod tests {
         use crate::building::Building;
         let mut map = flat_map(TribeId::Red);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
-        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_SHAPES")), 0);
+        assert_eq!(
+            run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_SHAPES")),
+            0
+        );
         let hut = BuildingKind::Hut { size: 1 };
-        map.add_building(Building { flat: false, used: 0, ..Building::new(hut, TribeId::Blue, 20 * 512, 20 * 512, 0) });
-        map.add_building(Building { used: 0, ..Building::new(hut, TribeId::Blue, 25 * 512, 20 * 512, 0) });
+        map.add_building(Building {
+            flat: false,
+            used: 0,
+            ..Building::new(hut, TribeId::Blue, 20 * 512, 20 * 512, 0)
+        });
+        map.add_building(Building {
+            used: 0,
+            ..Building::new(hut, TribeId::Blue, 25 * 512, 20 * 512, 0)
+        });
         map.add_building(Building::new(hut, TribeId::Blue, 30 * 512, 20 * 512, 0));
-        map.add_building(Building { used: 0, ..Building::new(hut, TribeId::Red, 20 * 512, 25 * 512, 0) });
-        assert_eq!(run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_SHAPES")), 2);
+        map.add_building(Building {
+            used: 0,
+            ..Building::new(hut, TribeId::Red, 20 * 512, 25 * 512, 0)
+        });
+        assert_eq!(
+            run_query(&mut map, TribeId::Red, blue_query("COUNT_BLUE_SHAPES")),
+            2
+        );
     }
 
     #[test]
@@ -1860,10 +2929,16 @@ mod tests {
         map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
         let query = || Call {
             id: CommandId::from_name("GET_NUM_ONE_OFF_SPELLS").unwrap(),
-            args: vec![Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)), Arg::Field(Field::Internal(InternalVar(1185))), Arg::VarField(pop3_ai_script::field::UserVar(0))],
+            args: vec![
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)),
+                Arg::Field(Field::Internal(InternalVar(1185))),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
         };
         assert_eq!(run_query(&mut map, TribeId::Red, query()), 0);
-        map.tribe_state[TribeId::Blue as usize].spells.set(SpellKind::Blast, Availability::Provided { shots: 2 });
+        map.tribe_state[TribeId::Blue as usize]
+            .spells
+            .set(SpellKind::Blast, Availability::Provided { shots: 2 });
         assert_eq!(run_query(&mut map, TribeId::Red, query()), 2);
     }
 
@@ -1871,48 +2946,135 @@ mod tests {
     fn kill_team_in_area_takes_everyones_people_off_the_map_and_sends_a_shaman_to_reincarnate() {
         let call = Call {
             id: CommandId::from_name("KILL_TEAM_IN_AREA").unwrap(),
-            args: vec![Arg::Field(Field::Const(40)), Arg::Field(Field::Const(40)), Arg::Field(Field::Const(2))],
+            args: vec![
+                Arg::Field(Field::Const(40)),
+                Arg::Field(Field::Const(40)),
+                Arg::Field(Field::Const(2)),
+            ],
         }; // half cells (40, 40): cell (20, 20)
-        let mut map = map_with_ai_and_script(TribeId::Red, Script { version: 12, block: Block(vec![Stmt::Do(call)]) });
-        let blue = map.spawn(TribeId::Blue, UnitKind::Warrior, (20 * 512 + 256, 20 * 512 + 256)).id;
-        let red = map.spawn(TribeId::Red, UnitKind::Brave, (21 * 512, 20 * 512)).id;
-        let far = map.spawn(TribeId::Blue, UnitKind::Brave, (30 * 512, 20 * 512)).id;
-        let wild = map.spawn(crate::tribes::Owner::Wild, UnitKind::Wildman, (20 * 512, 20 * 512)).id;
-        let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, (20 * 512, 21 * 512)).id;
+        let mut map = map_with_ai_and_script(
+            TribeId::Red,
+            Script {
+                version: 12,
+                block: Block(vec![Stmt::Do(call)]),
+            },
+        );
+        let blue = map
+            .spawn(
+                TribeId::Blue,
+                UnitKind::Warrior,
+                (20 * 512 + 256, 20 * 512 + 256),
+            )
+            .id;
+        let red = map
+            .spawn(TribeId::Red, UnitKind::Brave, (21 * 512, 20 * 512))
+            .id;
+        let far = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (30 * 512, 20 * 512))
+            .id;
+        let wild = map
+            .spawn(
+                crate::tribes::Owner::Wild,
+                UnitKind::Wildman,
+                (20 * 512, 20 * 512),
+            )
+            .id;
+        let shaman = map
+            .spawn(TribeId::Blue, UnitKind::Shaman, (20 * 512, 21 * 512))
+            .id;
         map.tick();
-        assert!(map.unit(blue).is_none() && map.unit(red).is_none(), "both tribes' people in the area are gone");
-        assert!(map.unit(far).is_some() && map.unit(wild).is_some(), "out of the area or a wildman: stays");
-        assert!(matches!(map.unit(shaman).unwrap().action, crate::unit::Action::Dead { .. }), "the shaman waits to reincarnate");
+        assert!(
+            map.unit(blue).is_none() && map.unit(red).is_none(),
+            "both tribes' people in the area are gone"
+        );
+        assert!(
+            map.unit(far).is_some() && map.unit(wild).is_some(),
+            "out of the area or a wildman: stays"
+        );
+        assert!(
+            matches!(
+                map.unit(shaman).unwrap().action,
+                crate::unit::Action::Dead { .. }
+            ),
+            "the shaman waits to reincarnate"
+        );
     }
 
     #[test]
     fn set_auto_build_and_set_auto_house_switch_blues_idle_braves_habits() {
-        let call = |name: &str, on: bool| Stmt::Do(Call { id: CommandId::from_name(name).unwrap(), args: vec![Arg::OnOff(on)] });
-        let mut map = map_with_ai_and_script(TribeId::Red, Script { version: 12, block: Block(vec![call("SET_AUTO_BUILD", false), call("SET_AUTO_HOUSE", false)]) });
+        let call = |name: &str, on: bool| {
+            Stmt::Do(Call {
+                id: CommandId::from_name(name).unwrap(),
+                args: vec![Arg::OnOff(on)],
+            })
+        };
+        let mut map = map_with_ai_and_script(
+            TribeId::Red,
+            Script {
+                version: 12,
+                block: Block(vec![
+                    call("SET_AUTO_BUILD", false),
+                    call("SET_AUTO_HOUSE", false),
+                ]),
+            },
+        );
         map.tend_ai_scripts();
-        assert_eq!((map.auto_work, map.auto_housing), ([false, true, true, true], [false, true, true, true]), "blue's only");
-        map.tribe_scripts[0].script = Script { version: 12, block: Block(vec![call("SET_AUTO_BUILD", true)]) };
+        assert_eq!(
+            (map.auto_work, map.auto_housing),
+            ([false, true, true, true], [false, true, true, true]),
+            "blue's only"
+        );
+        map.tribe_scripts[0].script = Script {
+            version: 12,
+            block: Block(vec![call("SET_AUTO_BUILD", true)]),
+        };
         map.tend_ai_scripts();
         assert_eq!((map.auto_work[0], map.auto_housing[0]), (true, false));
     }
 
     #[test]
     fn turn_push_off_stops_pushing_in_fights_on_turns_it_back_on() {
-        let call = |on: bool| Stmt::Do(Call { id: CommandId::from_name("TURN_PUSH").unwrap(), args: vec![Arg::OnOff(on)] });
-        let mut map = map_with_ai_and_script(TribeId::Red, Script { version: 12, block: Block(vec![call(false)]) });
+        let call = |on: bool| {
+            Stmt::Do(Call {
+                id: CommandId::from_name("TURN_PUSH").unwrap(),
+                args: vec![Arg::OnOff(on)],
+            })
+        };
+        let mut map = map_with_ai_and_script(
+            TribeId::Red,
+            Script {
+                version: 12,
+                block: Block(vec![call(false)]),
+            },
+        );
         map.tend_ai_scripts();
         assert!(map.no_push);
-        map.tribe_scripts[0].script = Script { version: 12, block: Block(vec![call(true)]) };
+        map.tribe_scripts[0].script = Script {
+            version: 12,
+            block: Block(vec![call(true)]),
+        };
         map.tend_ai_scripts();
         assert!(!map.no_push);
     }
 
     #[test]
     fn move_shaman_to_marker_walks_blues_shaman_there() {
-        let call = Call { id: CommandId::from_name("MOVE_SHAMAN_TO_MARKER").unwrap(), args: vec![Arg::Field(Field::Const(3))] };
+        let call = Call {
+            id: CommandId::from_name("MOVE_SHAMAN_TO_MARKER").unwrap(),
+            args: vec![Arg::Field(Field::Const(3))],
+        };
         let mut map = map_with_markers(TribeId::Red, &[(3, (30, 20))]);
-        let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, (20 * 512, 20 * 512)).id;
-        map.tribe_scripts = vec![TribeScript { owner: TribeId::Red, script: Script { version: 12, block: Block(vec![Stmt::Do(call)]) }, interp: Interpreter::new() }];
+        let shaman = map
+            .spawn(TribeId::Blue, UnitKind::Shaman, (20 * 512, 20 * 512))
+            .id;
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Red,
+            script: Script {
+                version: 12,
+                block: Block(vec![Stmt::Do(call)]),
+            },
+            interp: Interpreter::new(),
+        }];
         map.tend_ai_scripts();
         for _ in 0..400 {
             map.tick();
@@ -1926,36 +3088,85 @@ mod tests {
         use crate::building::Building;
         let mut map = flat_map(TribeId::Red);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
-        let tower = map.add_building(Building::new(BuildingKind::DrumTower, TribeId::Red, 20 * 512, 20 * 512, 0));
-        let preacher = map.spawn(TribeId::Red, UnitKind::Preacher, (24 * 512, 20 * 512)).id;
-        let other = map.spawn(TribeId::Red, UnitKind::Preacher, (28 * 512, 20 * 512)).id;
+        let tower = map.add_building(Building::new(
+            BuildingKind::DrumTower,
+            TribeId::Red,
+            20 * 512,
+            20 * 512,
+            0,
+        ));
+        let preacher = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (24 * 512, 20 * 512))
+            .id;
+        let other = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (28 * 512, 20 * 512))
+            .id;
         map.spawn(TribeId::Red, UnitKind::Brave, (21 * 512, 20 * 512));
         map.put_person_in_tower(TribeId::Red, UnitKind::Preacher, (20 * 512, 20 * 512));
-        assert_eq!(map.unit(preacher).unwrap().heading_into(), Some(tower), "the nearest preacher goes");
-        assert_eq!(map.unit(other).unwrap().heading_into(), None, "one per call");
+        assert_eq!(
+            map.unit(preacher).unwrap().heading_into(),
+            Some(tower),
+            "the nearest preacher goes"
+        );
+        assert_eq!(
+            map.unit(other).unwrap().heading_into(),
+            None,
+            "one per call"
+        );
         map.put_person_in_tower(TribeId::Red, UnitKind::Preacher, (30 * 512, 30 * 512));
-        assert_eq!(map.unit(other).unwrap().heading_into(), None, "no tower near that point");
+        assert_eq!(
+            map.unit(other).unwrap().heading_into(),
+            None,
+            "no tower near that point"
+        );
     }
 
     #[test]
     fn the_tutorial_ui_commands_leave_their_requests_for_the_client() {
-        let call = |name: &str, args: Vec<Arg>| Stmt::Do(Call { id: CommandId::from_name(name).unwrap(), args });
+        let call = |name: &str, args: Vec<Arg>| {
+            Stmt::Do(Call {
+                id: CommandId::from_name(name).unwrap(),
+                args,
+            })
+        };
         let script = Script {
             version: 12,
             block: Block(vec![
-                call("ZOOM_TO", vec![Arg::Field(Field::Const(40)), Arg::Field(Field::Const(41)), Arg::Field(Field::Const(500))]),
+                call(
+                    "ZOOM_TO",
+                    vec![
+                        Arg::Field(Field::Const(40)),
+                        Arg::Field(Field::Const(41)),
+                        Arg::Field(Field::Const(500)),
+                    ],
+                ),
                 call("TURN_PANEL_ON", vec![Arg::Field(Field::Const(2))]),
-                call("FLASH_BUTTON", vec![Arg::Field(Field::Const(16)), Arg::OnOff(true)]),
+                call(
+                    "FLASH_BUTTON",
+                    vec![Arg::Field(Field::Const(16)), Arg::OnOff(true)],
+                ),
                 call("DESELECT_ALL_BLUE_PEOPLE", vec![]),
             ]),
         };
         let mut map = map_with_ai_and_script(TribeId::Red, script);
         map.tend_ai_scripts();
         let ui = &map.script_ui;
-        assert_eq!(ui.zoom, Some(Stamped { at: map.now, value: crate::message::MessageZoom { at: (41 * 256, 41 * 256), angle: 500 } }), "a script point, like a message's zoom");
+        assert_eq!(
+            ui.zoom,
+            Some(Stamped {
+                at: map.now,
+                value: crate::message::MessageZoom {
+                    at: (41 * 256, 41 * 256),
+                    angle: 500
+                }
+            }),
+            "a script point, like a message's zoom"
+        );
         assert_eq!(ui.panel.map(|p| p.value), Some(PanelPage::Buildings));
-        assert_eq!(ui.flash_targets(), vec![crate::script_ui::FlashTarget::Shaman]);
+        assert_eq!(
+            ui.flash_targets(),
+            vec![crate::script_ui::FlashTarget::Shaman]
+        );
         assert_eq!(ui.deselect, Some(map.now));
     }
 }
-

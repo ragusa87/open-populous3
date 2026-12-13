@@ -2,8 +2,8 @@
 //! stored mana (rev/buildings.md "Training buildings"): the mana it has taken so far towards the cost
 //! of what it makes now. Filled by the mana distribution (TODO "Mana"); the tooltip's bar reads it.
 
-use crate::map::GameMap;
 use crate::mana::Mana;
+use crate::map::GameMap;
 
 /// A building's share of an income is at most its cost / `MAX_SHARE_DIV` ("Distribution").
 pub const MAX_SHARE_DIV: u16 = 32;
@@ -38,7 +38,10 @@ impl Production {
     /// Takes what it can of `share` (at most `cost / MAX_SHARE_DIV` and what it still needs); returns
     /// the rest.
     pub fn give(&mut self, share: Mana) -> Mana {
-        let taken = share.0.min((self.cost / MAX_SHARE_DIV) as u32).min((self.cost - self.stored.min(self.cost)) as u32);
+        let taken = share
+            .0
+            .min((self.cost / MAX_SHARE_DIV) as u32)
+            .min((self.cost - self.stored.min(self.cost)) as u32);
         self.stored += taken as u16;
         Mana(share.0 - taken)
     }
@@ -89,18 +92,25 @@ fn share(stores: &mut [&mut Production], mana: Mana, mark_short: bool) -> Mana {
 impl GameMap {
     /// Building `i`'s production, None while it makes nothing.
     pub fn production(&self, i: usize) -> Option<Production> {
-        self.buildings.get(i)?.production.filter(Production::is_active)
+        self.buildings
+            .get(i)?
+            .production
+            .filter(Production::is_active)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::building::{Building, BuildingKind};
+    use crate::tribes::TribeId;
 
     fn warrior(stored: u16) -> Production {
-        Production { stored, cost: 3500, short: false }
+        Production {
+            stored,
+            cost: 3500,
+            short: false,
+        }
     }
 
     #[test]
@@ -116,7 +126,11 @@ mod tests {
     fn stores_share_evenly_and_pass_on_what_they_cannot_take() {
         let (mut a, mut b, mut idle) = (warrior(0), warrior(3490), Production::default());
         let left = charge(&mut [&mut a, &mut b, &mut idle], Mana(201));
-        assert_eq!((a.stored, b.stored, idle.stored), (100, 3500, 0), "100 each, the full one took 10");
+        assert_eq!(
+            (a.stored, b.stored, idle.stored),
+            (100, 3500, 0),
+            "100 each, the full one took 10"
+        );
         assert_eq!(left, Mana(91), "90 not taken and the odd one");
         assert_eq!(charge(&mut [&mut idle], Mana(50)), Mana(50), "nobody takes");
     }
@@ -138,20 +152,41 @@ mod tests {
 
     #[test]
     fn a_store_making_nothing_gives_back_100_a_turn() {
-        let mut p = Production { stored: 250, cost: 0, short: false };
-        assert_eq!((p.refund(), p.refund(), p.refund(), p.refund()), (Mana(100), Mana(100), Mana(50), Mana::ZERO));
+        let mut p = Production {
+            stored: 250,
+            cost: 0,
+            short: false,
+        };
+        assert_eq!(
+            (p.refund(), p.refund(), p.refund(), p.refund()),
+            (Mana(100), Mana(100), Mana(50), Mana::ZERO)
+        );
         assert_eq!(warrior(250).refund(), Mana::ZERO, "making something: kept");
     }
 
     #[test]
     fn only_a_building_making_something_has_a_production() {
         let mut map = GameMap::sandbox_buildings();
-        let id = map.add_building(Building::new(BuildingKind::WarriorTraining, TribeId::Blue, 0, 0, 0));
+        let id = map.add_building(Building::new(
+            BuildingKind::WarriorTraining,
+            TribeId::Blue,
+            0,
+            0,
+            0,
+        ));
         let i = map.building_index(id).unwrap();
         assert_eq!(map.production(i), None);
-        map.buildings[i].production = Some(Production { stored: 0, cost: 0, short: false });
+        map.buildings[i].production = Some(Production {
+            stored: 0,
+            cost: 0,
+            short: false,
+        });
         assert_eq!(map.production(i), None, "nothing to make");
-        let making = Production { stored: 100, cost: 3500, short: true };
+        let making = Production {
+            stored: 100,
+            cost: 3500,
+            short: true,
+        };
         map.buildings[i].production = Some(making);
         assert_eq!(map.production(i), Some(making));
     }

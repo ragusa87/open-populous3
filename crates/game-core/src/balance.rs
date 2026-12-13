@@ -116,10 +116,24 @@ impl Detection {
     }
 
     /// The `constant.dat` key of each field, by the type names its `<TYPE>_SPEED` keys use.
-    const KEYS: [&'static str; 6] = ["BRAVE", "WARRIOR", "RELIGIOUS", "SPY", "SUPER_WARRIOR", "MEDICINE_MAN"];
+    const KEYS: [&'static str; 6] = [
+        "BRAVE",
+        "WARRIOR",
+        "RELIGIOUS",
+        "SPY",
+        "SUPER_WARRIOR",
+        "MEDICINE_MAN",
+    ];
 
     fn fields(&mut self) -> [&mut u8; 6] {
-        [&mut self.brave, &mut self.warrior, &mut self.preacher, &mut self.spy, &mut self.firewarrior, &mut self.shaman]
+        [
+            &mut self.brave,
+            &mut self.warrior,
+            &mut self.preacher,
+            &mut self.spy,
+            &mut self.firewarrior,
+            &mut self.shaman,
+        ]
     }
 }
 
@@ -209,7 +223,10 @@ impl Balance {
                 grow_step: 8,
                 grow_target: 2400,
                 sprog_time: [4000, 3000, 2000],
-                sprog_pct: [30, 35, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 195, 200],
+                sprog_pct: [
+                    30, 35, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180,
+                    190, 195, 200,
+                ],
                 fresh_breed_head_start: 54,
             },
             training: Training {
@@ -233,11 +250,34 @@ impl Balance {
                 specialist_idle: 4,
                 shaman: 30,
             },
-            units: Units { shaman: 2000, brave: 1000, warrior: 1800, preacher: 1100, spy: 600, firewarrior: 700, angel: 10_000 },
-            spies: Spies { disguise_delay: Turns::new(crate::disguise::DISGUISE_DELAY.get()) },
-            angels: Angels { duration: Turns::new(2500), kill_count: 40 },
-            detection: Detection { brave: 4, warrior: 7, preacher: 5, spy: 5, firewarrior: 8, shaman: 3 },
-            sermons: Sermons { conv_freq: Turns::new(200), conv_chance: 3 },
+            units: Units {
+                shaman: 2000,
+                brave: 1000,
+                warrior: 1800,
+                preacher: 1100,
+                spy: 600,
+                firewarrior: 700,
+                angel: 10_000,
+            },
+            spies: Spies {
+                disguise_delay: Turns::new(crate::disguise::DISGUISE_DELAY.get()),
+            },
+            angels: Angels {
+                duration: Turns::new(2500),
+                kill_count: 40,
+            },
+            detection: Detection {
+                brave: 4,
+                warrior: 7,
+                preacher: 5,
+                spy: 5,
+                firewarrior: 8,
+                shaman: 3,
+            },
+            sermons: Sermons {
+                conv_freq: Turns::new(200),
+                conv_chance: 3,
+            },
         }
     }
 
@@ -314,7 +354,12 @@ impl Balance {
             }
         }
         let t = &mut self.training;
-        for (key, mana) in [("WARR", &mut t.warrior_mana), ("PREACH", &mut t.preacher_mana), ("SPY", &mut t.spy_mana), ("SWARR", &mut t.firewarrior_mana)] {
+        for (key, mana) in [
+            ("WARR", &mut t.warrior_mana),
+            ("PREACH", &mut t.preacher_mana),
+            ("SPY", &mut t.spy_mana),
+            ("SWARR", &mut t.firewarrior_mana),
+        ] {
             if let Some(v) = raw.get(&format!("HUMAN_TRAIN_MANA_{key}")) {
                 *mana = v;
             }
@@ -323,7 +368,11 @@ impl Balance {
             t.top_band = v;
         }
         let i = &mut self.income;
-        if let Some(period) = raw.get("MANA_UPDATE_FREQ").map(|v| v.saturating_add(1)).filter(|p| p.is_power_of_two()) {
+        if let Some(period) = raw
+            .get("MANA_UPDATE_FREQ")
+            .map(|v| v.saturating_add(1))
+            .filter(|p| p.is_power_of_two())
+        {
             i.update_every = Every::new(period);
         }
         if let Some(v) = raw.get("HUMAN_MANA_ADJUST") {
@@ -357,24 +406,46 @@ mod tests {
 
     #[test]
     fn the_angels_own_life_defaults_to_its_kind_stats() {
-        assert_eq!(Balance::ours().units.life(UnitKind::AngelOfDeath), UnitKind::AngelOfDeath.stats().life);
+        assert_eq!(
+            Balance::ours().units.life(UnitKind::AngelOfDeath),
+            UnitKind::AngelOfDeath.stats().life
+        );
     }
 
     #[test]
     fn apply_constants_reads_the_angels_own_life_lifetime_and_kill_count() {
         let mut balance = Balance::ours();
-        let raw = pop3_format::Constants::parse(b"P3CONST_LIFE_AOD = 900\nP3CONST_AOD_DURATION = 77\nP3CONST_AOD_KILL_COUNT = 3\n").unwrap();
+        let raw = pop3_format::Constants::parse(
+            b"P3CONST_LIFE_AOD = 900\nP3CONST_AOD_DURATION = 77\nP3CONST_AOD_KILL_COUNT = 3\n",
+        )
+        .unwrap();
         balance.apply_constants(&raw);
         assert_eq!(balance.units.life(UnitKind::AngelOfDeath), 900);
-        assert_eq!(balance.angels, Angels { duration: Turns::new(77), kill_count: 3 });
+        assert_eq!(
+            balance.angels,
+            Angels {
+                duration: Turns::new(77),
+                kill_count: 3
+            }
+        );
     }
 
     #[test]
     fn apply_constants_reads_the_sermon_timing_and_chance() {
         let mut balance = Balance::ours();
-        let raw = pop3_format::Constants::parse(b"P3CONST_PREACHEE_CONV_FREQ = 120\nP3CONST_PREACHEE_CONV_CHANCE = 0\n").unwrap();
+        let raw = pop3_format::Constants::parse(
+            b"P3CONST_PREACHEE_CONV_FREQ = 120\nP3CONST_PREACHEE_CONV_CHANCE = 0\n",
+        )
+        .unwrap();
         balance.apply_constants(&raw);
-        assert_eq!(balance.sermons, Sermons { conv_freq: Turns::new(120), conv_chance: 3 }, "a zero chance is ignored");
+        assert_eq!(
+            balance.sermons,
+            Sermons {
+                conv_freq: Turns::new(120),
+                conv_chance: 3
+            },
+            "a zero chance is ignored"
+        );
     }
 
     #[test]
@@ -383,21 +454,36 @@ mod tests {
         let raw = pop3_format::Constants::parse(b"P3CONST_LIFE_BRAVE = 4242\n").unwrap();
         balance.apply_constants(&raw);
         assert_eq!(balance.units.brave, 4242, "overridden by the file");
-        assert_eq!(balance.units.warrior, Balance::ours().units.warrior, "no LIFE_WARRIOR key: default kept");
-        assert_eq!(balance.units.life(UnitKind::Wildman), 32, "no file line names it");
+        assert_eq!(
+            balance.units.warrior,
+            Balance::ours().units.warrior,
+            "no LIFE_WARRIOR key: default kept"
+        );
+        assert_eq!(
+            balance.units.life(UnitKind::Wildman),
+            32,
+            "no file line names it"
+        );
     }
 
     #[test]
     fn apply_constants_reads_the_towers_detection_radii() {
         let mut balance = Balance::ours();
         assert_eq!(balance.detection.radius(UnitKind::Firewarrior), Some(8));
-        let raw = pop3_format::Constants::parse(b"P3CONST_RELIGIOUS_DT_RADIUS = 9
+        let raw = pop3_format::Constants::parse(
+            b"P3CONST_RELIGIOUS_DT_RADIUS = 9
 P3CONST_SUPER_WARRIOR_DT_RADIUS = 2
-").unwrap();
+",
+        )
+        .unwrap();
         balance.apply_constants(&raw);
         assert_eq!(balance.detection.radius(UnitKind::Preacher), Some(9));
         assert_eq!(balance.detection.radius(UnitKind::Firewarrior), Some(2));
-        assert_eq!(balance.detection.radius(UnitKind::Warrior), Some(7), "no key: default kept");
+        assert_eq!(
+            balance.detection.radius(UnitKind::Warrior),
+            Some(7),
+            "no key: default kept"
+        );
         assert_eq!(balance.detection.radius(UnitKind::Wildman), None);
     }
 
@@ -417,17 +503,42 @@ P3CONST_SUPER_WARRIOR_DT_RADIUS = 2
         balance.apply_constants(&raw);
         let ours = Balance::ours();
         assert_eq!(balance.huts.sprog_time, [4000, 2500, 2000]);
-        assert_eq!((balance.huts.sprog_pct[2], balance.huts.sprog_pct[3]), (44, ours.huts.sprog_pct[3]));
+        assert_eq!(
+            (balance.huts.sprog_pct[2], balance.huts.sprog_pct[3]),
+            (44, ours.huts.sprog_pct[3])
+        );
         let t = balance.training;
-        assert_eq!((t.warrior_mana, t.preacher_mana, t.spy_mana, t.firewarrior_mana, t.top_band), (3500, 3300, 4000, 4100, 260));
+        assert_eq!(
+            (
+                t.warrior_mana,
+                t.preacher_mana,
+                t.spy_mana,
+                t.firewarrior_mana,
+                t.top_band
+            ),
+            (3500, 3300, 4000, 4100, 260)
+        );
         let i = balance.income;
-        assert_eq!((i.update_every, i.human_adjust_num, i.human_adjust_den, i.shaman), (Every::new(32), 150, 100, 33));
+        assert_eq!(
+            (
+                i.update_every,
+                i.human_adjust_num,
+                i.human_adjust_den,
+                i.shaman
+            ),
+            (Every::new(32), 150, 100, 33)
+        );
     }
 
     #[test]
     fn a_mana_update_freq_that_is_not_a_mask_is_ignored() {
         let mut balance = Balance::ours();
-        balance.apply_constants(&pop3_format::Constants::parse(b"P3CONST_MANA_UPDATE_FREQ = 20\n").unwrap());
-        assert_eq!(balance.income.update_every, Balance::ours().income.update_every);
+        balance.apply_constants(
+            &pop3_format::Constants::parse(b"P3CONST_MANA_UPDATE_FREQ = 20\n").unwrap(),
+        );
+        assert_eq!(
+            balance.income.update_every,
+            Balance::ours().income.update_every
+        );
     }
 }

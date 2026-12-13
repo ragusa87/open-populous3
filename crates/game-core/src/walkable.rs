@@ -25,7 +25,12 @@ pub struct Corners {
 
 impl Corners {
     pub fn of(terrain: &Heightmap, (x, z): (i32, i32)) -> Self {
-        Corners { nw: terrain.get(x, z), ne: terrain.get(x + 1, z), sw: terrain.get(x, z + 1), se: terrain.get(x + 1, z + 1) }
+        Corners {
+            nw: terrain.get(x, z),
+            ne: terrain.get(x + 1, z),
+            sw: terrain.get(x, z + 1),
+            se: terrain.get(x + 1, z + 1),
+        }
     }
 }
 
@@ -46,7 +51,11 @@ impl Diagonal {
         let avg = (c.nw as i32 + c.ne as i32 + c.sw as i32 + c.se as i32) >> 2;
         let off = |h: u16| (h as i32 - avg).abs();
         let most = off(c.nw).max(off(c.ne)).max(off(c.sw)).max(off(c.se));
-        if off(c.nw) == most || off(c.se) == most { Diagonal::NorthEastSouthWest } else { Diagonal::NorthWestSouthEast }
+        if off(c.nw) == most || off(c.se) == most {
+            Diagonal::NorthEastSouthWest
+        } else {
+            Diagonal::NorthWestSouthEast
+        }
     }
 }
 
@@ -60,11 +69,19 @@ pub enum Quarter {
 }
 
 impl Quarter {
-    pub const ALL: [Quarter; 4] = [Quarter::NorthWest, Quarter::NorthEast, Quarter::SouthWest, Quarter::SouthEast];
+    pub const ALL: [Quarter; 4] = [
+        Quarter::NorthWest,
+        Quarter::NorthEast,
+        Quarter::SouthWest,
+        Quarter::SouthEast,
+    ];
 
     /// The cell and quarter a position (world units) lies in.
     pub fn at(pos: (u16, u16)) -> ((i32, i32), Quarter) {
-        let cell = ((pos.0 as u32 / WORLD_UNITS_PER_CELL) as i32, (pos.1 as u32 / WORLD_UNITS_PER_CELL) as i32);
+        let cell = (
+            (pos.0 as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (pos.1 as u32 / WORLD_UNITS_PER_CELL) as i32,
+        );
         let west = (pos.0 as u32 % WORLD_UNITS_PER_CELL) < QUARTER_SIZE;
         let north = (pos.1 as u32 % WORLD_UNITS_PER_CELL) < QUARTER_SIZE;
         let quarter = match (north, west) {
@@ -117,11 +134,30 @@ mod tests {
 
     #[test]
     fn the_fold_isolates_the_corner_that_sticks_out_most() {
-        assert_eq!(Diagonal::of(&corners(400, 0, 0, 0)), Diagonal::NorthEastSouthWest, "the north-west corner alone");
-        assert_eq!(Diagonal::of(&corners(0, 400, 0, 0)), Diagonal::NorthWestSouthEast, "the north-east one");
-        assert_eq!(Diagonal::of(&corners(0, 0, 0, 400)), Diagonal::NorthEastSouthWest);
-        assert_eq!(Diagonal::of(&corners(100, 100, 100, 100)), Diagonal::NorthEastSouthWest, "flat: a tie, set");
-        assert_eq!(Diagonal::of(&corners(0, 100, 100, 0)), Diagonal::NorthEastSouthWest, "a tie with nw counts");
+        assert_eq!(
+            Diagonal::of(&corners(400, 0, 0, 0)),
+            Diagonal::NorthEastSouthWest,
+            "the north-west corner alone"
+        );
+        assert_eq!(
+            Diagonal::of(&corners(0, 400, 0, 0)),
+            Diagonal::NorthWestSouthEast,
+            "the north-east one"
+        );
+        assert_eq!(
+            Diagonal::of(&corners(0, 0, 0, 400)),
+            Diagonal::NorthEastSouthWest
+        );
+        assert_eq!(
+            Diagonal::of(&corners(100, 100, 100, 100)),
+            Diagonal::NorthEastSouthWest,
+            "flat: a tie, set"
+        );
+        assert_eq!(
+            Diagonal::of(&corners(0, 100, 100, 0)),
+            Diagonal::NorthEastSouthWest,
+            "a tie with nw counts"
+        );
     }
 
     #[test]
@@ -130,14 +166,20 @@ mod tests {
         assert_eq!(Diagonal::of(&c), Diagonal::NorthEastSouthWest);
         assert!(steep(&c, Quarter::NorthWest), "500 to 100 in its triangle");
         assert!(!steep(&c, Quarter::SouthEast), "100, 100, 0");
-        assert!(steep(&c, Quarter::NorthEast) && steep(&c, Quarter::SouthWest), "the fold crosses them: all four corners");
+        assert!(
+            steep(&c, Quarter::NorthEast) && steep(&c, Quarter::SouthWest),
+            "the fold crosses them: all four corners"
+        );
     }
 
     #[test]
     fn the_quarter_of_a_position() {
         assert_eq!(Quarter::at((10, 10)), ((0, 0), Quarter::NorthWest));
         assert_eq!(Quarter::at((512 + 300, 100)), ((1, 0), Quarter::NorthEast));
-        assert_eq!(Quarter::at((100, 3 * 512 + 256)), ((0, 3), Quarter::SouthWest));
+        assert_eq!(
+            Quarter::at((100, 3 * 512 + 256)),
+            ((0, 3), Quarter::SouthWest)
+        );
         assert_eq!(Quarter::at((511, 511)), ((0, 0), Quarter::SouthEast));
     }
 

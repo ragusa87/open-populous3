@@ -29,10 +29,10 @@ use crate::effect::{DamageKind, Effect, EffectKind, TerrainChange};
 use crate::event::WorldEvent;
 use crate::map::GameMap;
 use crate::time::{Countdown, Tick, Ticks};
-use crate::unit::{cell_of, UnitKind};
+use crate::tribes::Owner;
+use crate::unit::{UnitKind, cell_of};
 use pop3_format::WORLD_UNITS_PER_CELL;
 use std::collections::HashSet;
-use crate::tribes::Owner;
 
 /// A cell's starting intensity ("its own 0xC4 starting value"), and the threshold a flowing cell must reach to
 /// spread further itself.
@@ -89,8 +89,13 @@ struct FlowCell {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Phase {
-    Growing { accumulator: i32, left: Countdown },
-    Fading { left: Countdown },
+    Growing {
+        accumulator: i32,
+        left: Countdown,
+    },
+    Fading {
+        left: Countdown,
+    },
     /// Already turned to ash: nothing left to do until the effect's own outer lifetime ends it.
     Done,
 }
@@ -110,21 +115,56 @@ pub struct Lava {
 /// Earthquake's own fissure, lit by tribe `owner` at `at` (world units, its nominal position for the map/effect
 /// list only), covering `cells` ("lava square", several approximated as one shared-blend patch: see module doc).
 pub fn effect(owner: impl Into<Owner>, at: (u16, u16), cells: Vec<(i32, i32)>) -> Effect {
-    let cells = cells.into_iter().map(|pos| FlowCell { pos, blend: MATURE_BLEND, arrival: None }).collect();
-    Effect::new(owner, at, Countdown::new(Ticks::new(STATIC_LIFETIME_TURNS)), EffectKind::Lava(Lava { cells, mode: Mode::Static }))
+    let cells = cells
+        .into_iter()
+        .map(|pos| FlowCell {
+            pos,
+            blend: MATURE_BLEND,
+            arrival: None,
+        })
+        .collect();
+    Effect::new(
+        owner,
+        at,
+        Countdown::new(Ticks::new(STATIC_LIFETIME_TURNS)),
+        EffectKind::Lava(Lava {
+            cells,
+            mode: Mode::Static,
+        }),
+    )
 }
 
 /// Volcano's own flow, lit by tribe `owner` once the cone finishes rising, seeded over `INITIAL_RADIUS_CELLS`
 /// around `at` (world units) on a `size`-cell torus.
 pub fn flowing(owner: impl Into<Owner>, at: (u16, u16), size: i32) -> Effect {
-    let cells = disc(at, INITIAL_RADIUS_CELLS, size).into_iter().map(|pos| FlowCell { pos, blend: MATURE_BLEND, arrival: None }).collect();
-    let phase = Phase::Growing { accumulator: 0, left: Countdown::new(Ticks::new(GROWTH_TURNS)) };
-    Effect::new(owner, at, Countdown::new(Ticks::new(TOTAL_FLOW_TURNS)), EffectKind::Lava(Lava { cells, mode: Mode::Flowing(phase) }))
+    let cells = disc(at, INITIAL_RADIUS_CELLS, size)
+        .into_iter()
+        .map(|pos| FlowCell {
+            pos,
+            blend: MATURE_BLEND,
+            arrival: None,
+        })
+        .collect();
+    let phase = Phase::Growing {
+        accumulator: 0,
+        left: Countdown::new(Ticks::new(GROWTH_TURNS)),
+    };
+    Effect::new(
+        owner,
+        at,
+        Countdown::new(Ticks::new(TOTAL_FLOW_TURNS)),
+        EffectKind::Lava(Lava {
+            cells,
+            mode: Mode::Flowing(phase),
+        }),
+    )
 }
 
 /// The world-unit centre of cell `(x, z)`, wrapped to `size` cells.
 fn cell_centre((x, z): (i32, i32), size: i32) -> (u16, u16) {
-    let at = |c: i32| (c.rem_euclid(size) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16;
+    let at = |c: i32| {
+        (c.rem_euclid(size) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16
+    };
     (at(x), at(z))
 }
 
@@ -152,7 +192,10 @@ impl Lava {
     /// flourish — a freshly seeded or cooling edge cell is dimmer than an established one, for `LavaView`'s own
     /// alpha fade, no more popping a cell to full strength the instant it's added).
     pub fn cells_lit(&self) -> Vec<((i32, i32), u8, Option<CellArrival>)> {
-        self.cells.iter().map(|c| (c.pos, c.blend, c.arrival)).collect()
+        self.cells
+            .iter()
+            .map(|c| (c.pos, c.blend, c.arrival))
+            .collect()
     }
 
     /// How far through its own fixed-length cooling fade the whole patch is right now, `0.0` the turn it starts to
@@ -166,7 +209,9 @@ impl Lava {
     /// `Phase::Fading` begins, module doc), so fading this alpha out reveals it rather than bare ground.
     pub fn fade_progress(&self) -> Option<f32> {
         match &self.mode {
-            Mode::Flowing(Phase::Fading { left }) => Some(1.0 - left.left().get() as f32 / FADE_TURNS as f32),
+            Mode::Flowing(Phase::Fading { left }) => {
+                Some(1.0 - left.left().get() as f32 / FADE_TURNS as f32)
+            }
             _ => None,
         }
     }
@@ -180,17 +225,30 @@ impl Lava {
                 for c in &mut self.cells {
                     c.blend = c.blend.saturating_sub(STATIC_DECAY);
                 }
-                let gone: Vec<(i32, i32)> = self.cells.iter().filter(|c| c.blend < GONE_BLEND).map(|c| c.pos).collect();
+                let gone: Vec<(i32, i32)> = self
+                    .cells
+                    .iter()
+                    .filter(|c| c.blend < GONE_BLEND)
+                    .map(|c| c.pos)
+                    .collect();
                 self.cells.retain(|c| c.blend >= GONE_BLEND);
-                if gone.is_empty() { Vec::new() } else { vec![WorldEvent::Scorch { cells: gone }] }
+                if gone.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![WorldEvent::Scorch { cells: gone }]
+                }
             }
             Mode::Flowing(Phase::Growing { accumulator, left }) => {
                 if left.tick() || *accumulator >= ACCUMULATOR_CAP {
-                    self.mode = Mode::Flowing(Phase::Fading { left: Countdown::new(Ticks::new(FADE_TURNS)) });
+                    self.mode = Mode::Flowing(Phase::Fading {
+                        left: Countdown::new(Ticks::new(FADE_TURNS)),
+                    });
                     // The footprint is fixed from here on (no more spreading), so the permanent ash mark can
                     // exist from the moment cooling starts rather than waiting for it to finish: see this
                     // function's own module-doc note on why.
-                    vec![WorldEvent::Scorch { cells: self.cells.iter().map(|c| c.pos).collect() }]
+                    vec![WorldEvent::Scorch {
+                        cells: self.cells.iter().map(|c| c.pos).collect(),
+                    }]
                 } else {
                     self.grow(now, world, size)
                 }
@@ -215,20 +273,41 @@ impl Lava {
     fn grow(&mut self, now: Tick, world: &GameMap, size: i32) -> Vec<WorldEvent> {
         let mut events = Vec::new();
         let (mut gained, mut spent) = (0i32, 0i32);
-        let mature: Vec<(i32, i32)> = self.cells.iter().filter(|c| c.blend >= MATURE_BLEND).map(|c| c.pos).collect();
+        let mature: Vec<(i32, i32)> = self
+            .cells
+            .iter()
+            .filter(|c| c.blend >= MATURE_BLEND)
+            .map(|c| c.pos)
+            .collect();
         for pos in mature {
             match downhill(world, pos, size) {
                 Some(target) => {
-                    events.push(WorldEvent::Terrain(TerrainChange::Raise { at: pos, radius: 0, by: -SPREAD_SOURCE_DROP }));
-                    events.push(WorldEvent::Terrain(TerrainChange::Raise { at: target, radius: 0, by: SPREAD_TARGET_RISE }));
+                    events.push(WorldEvent::Terrain(TerrainChange::Raise {
+                        at: pos,
+                        radius: 0,
+                        by: -SPREAD_SOURCE_DROP,
+                    }));
+                    events.push(WorldEvent::Terrain(TerrainChange::Raise {
+                        at: target,
+                        radius: 0,
+                        by: SPREAD_TARGET_RISE,
+                    }));
                     match self.cells.iter_mut().find(|c| c.pos == target) {
                         Some(c) => c.blend = c.blend.saturating_add(BLEND_GAIN),
-                        None => self.cells.push(FlowCell { pos: target, blend: BLEND_GAIN, arrival: Some(CellArrival { born: now }) }),
+                        None => self.cells.push(FlowCell {
+                            pos: target,
+                            blend: BLEND_GAIN,
+                            arrival: Some(CellArrival { born: now }),
+                        }),
                     }
                     gained += ACC_SPREAD;
                 }
                 None => {
-                    events.push(WorldEvent::Terrain(TerrainChange::Raise { at: pos, radius: 0, by: SELF_DEEPEN }));
+                    events.push(WorldEvent::Terrain(TerrainChange::Raise {
+                        at: pos,
+                        radius: 0,
+                        by: SELF_DEEPEN,
+                    }));
                     spent += ACC_FLAT;
                 }
             }
@@ -243,14 +322,28 @@ impl Lava {
     /// within `PANIC_RADIUS_CELLS` of it too.
     fn ignite(&self, owner: Owner, world: &GameMap, size: i32) -> Vec<WorldEvent> {
         let mut events = Vec::new();
-        let hot: Vec<(i32, i32)> = self.cells.iter().filter(|c| c.blend > IGNITE_BLEND).map(|c| c.pos).collect();
+        let hot: Vec<(i32, i32)> = self
+            .cells
+            .iter()
+            .filter(|c| c.blend > IGNITE_BLEND)
+            .map(|c| c.pos)
+            .collect();
         for &pos in &hot {
-            for u in world.units.iter().filter(|u| u.cell() == pos && crate::effect::hurts(u, DamageKind::Lava, Some(owner))) {
+            for u in world.units.iter().filter(|u| {
+                u.cell() == pos && crate::effect::hurts(u, DamageKind::Lava, Some(owner))
+            }) {
                 events.push(WorldEvent::Ignite { unit: u.id });
             }
             let at = cell_centre(pos, size);
-            if let Some(b) = world.buildings.iter().find(|b| b.covers(at, 0) && b.burning.is_none()) {
-                events.push(WorldEvent::SetFire { building: b.id, by: owner });
+            if let Some(b) = world
+                .buildings
+                .iter()
+                .find(|b| b.covers(at, 0) && b.burning.is_none())
+            {
+                events.push(WorldEvent::SetFire {
+                    building: b.id,
+                    by: owner,
+                });
             }
             if world.trees.iter().any(|t| t.cell() == pos && t.wood() > 0) {
                 events.push(WorldEvent::BurnCell { cell: pos });
@@ -266,13 +359,26 @@ impl Lava {
     /// themselves) but that's harmless: `Unit::panic` backs off whenever `takes_orders` is false, which `OnFire`
     /// already excludes, so it never overrides the burn. A unit that panics *out of* range and wanders back onto a
     /// hot cell catches fire there the normal way, next turn's `ignite` pass.
-    fn panic_nearby(&self, owner: Owner, world: &GameMap, hot: &[(i32, i32)], size: i32) -> Vec<WorldEvent> {
-        let halo: HashSet<(i32, i32)> = hot.iter().flat_map(|&pos| disc_cells(pos, PANIC_RADIUS_CELLS, size)).collect();
+    fn panic_nearby(
+        &self,
+        owner: Owner,
+        world: &GameMap,
+        hot: &[(i32, i32)],
+        size: i32,
+    ) -> Vec<WorldEvent> {
+        let halo: HashSet<(i32, i32)> = hot
+            .iter()
+            .flat_map(|&pos| disc_cells(pos, PANIC_RADIUS_CELLS, size))
+            .collect();
         world
             .units
             .iter()
             // A *ghost* shaman is never exempt either (docs/plans/ghost.md: "has no real body").
-            .filter(|u| u.is_alive() && u.in_the_open() && !(u.owner == owner && u.kind == UnitKind::Shaman && !u.statuses.ghost))
+            .filter(|u| {
+                u.is_alive()
+                    && u.in_the_open()
+                    && !(u.owner == owner && u.kind == UnitKind::Shaman && !u.statuses.ghost)
+            })
             .filter(|u| halo.contains(&u.cell()))
             .map(|u| WorldEvent::Panic { unit: u.id })
             .collect()
@@ -299,16 +405,19 @@ pub fn disc(at: (u16, u16), radius_cells: f32, size: i32) -> Vec<(i32, i32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::building::{Building, BuildingKind};
     use crate::id::Id;
-    use crate::status::{Timed, SHIELD_STEPS};
+    use crate::status::{SHIELD_STEPS, Timed};
     use crate::terrain::Heightmap;
     use crate::time::Ticks;
     use crate::tree::Tree;
+    use crate::tribes::TribeId;
     use crate::unit::{Action, UnitKind};
 
-    const AT: (u16, u16) = (10 * WORLD_UNITS_PER_CELL as u16 + 256, 20 * WORLD_UNITS_PER_CELL as u16 + 256);
+    const AT: (u16, u16) = (
+        10 * WORLD_UNITS_PER_CELL as u16 + 256,
+        20 * WORLD_UNITS_PER_CELL as u16 + 256,
+    );
 
     fn bare() -> GameMap {
         // Dry land, not the default all-zero (sea) heightmap: a unit standing on sea is forced into Drowning every
@@ -331,7 +440,8 @@ mod tests {
     }
 
     #[test]
-    fn ignites_everyone_on_its_cells_any_tribe_shielded_or_inside_a_building_but_spares_the_casters_shaman() {
+    fn ignites_everyone_on_its_cells_any_tribe_shielded_or_inside_a_building_but_spares_the_casters_shaman()
+     {
         let mut map = bare();
         map.add_effect(effect(TribeId::Blue, AT, vec![(10, 20)]));
         let own = map.spawn(TribeId::Blue, UnitKind::Brave, AT).id;
@@ -339,29 +449,54 @@ mod tests {
         let shielded = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
         map.unit_mut(shielded).unwrap().statuses.shield = Timed::steps(SHIELD_STEPS);
         let inside = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
-        map.unit_mut(inside).unwrap().inside = Some(crate::unit::Inside { building: Id::from_raw(999), door: AT });
+        map.unit_mut(inside).unwrap().inside = Some(crate::unit::Inside {
+            building: Id::from_raw(999),
+            door: AT,
+        });
         let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, AT).id;
         map.tick();
         for id in [own, foe, shielded, inside] {
-            assert!(matches!(map.unit(id).unwrap().action, Action::OnFire { .. }), "none spared, caught fire not killed outright: {id:?}");
+            assert!(
+                matches!(map.unit(id).unwrap().action, Action::OnFire { .. }),
+                "none spared, caught fire not killed outright: {id:?}"
+            );
         }
-        assert!(!matches!(map.unit(shaman).unwrap().action, Action::OnFire { .. }), "the caster's own shaman is spared");
+        assert!(
+            !matches!(map.unit(shaman).unwrap().action, Action::OnFire { .. }),
+            "the caster's own shaman is spared"
+        );
     }
 
     fn cell_pos(cell: (i32, i32)) -> (u16, u16) {
-        (cell.0 as u16 * WORLD_UNITS_PER_CELL as u16 + 256, cell.1 as u16 * WORLD_UNITS_PER_CELL as u16 + 256)
+        (
+            cell.0 as u16 * WORLD_UNITS_PER_CELL as u16 + 256,
+            cell.1 as u16 * WORLD_UNITS_PER_CELL as u16 + 256,
+        )
     }
 
     #[test]
     fn panics_anyone_within_panic_radius_cells_of_a_hot_cell_not_only_whoever_stands_on_it() {
         let mut map = bare();
         map.add_effect(effect(TribeId::Blue, AT, vec![(10, 20)]));
-        let near = map.spawn(TribeId::Red, UnitKind::Brave, cell_pos((11, 20))).id;
-        let far = map.spawn(TribeId::Red, UnitKind::Brave, cell_pos((14, 20))).id;
+        let near = map
+            .spawn(TribeId::Red, UnitKind::Brave, cell_pos((11, 20)))
+            .id;
+        let far = map
+            .spawn(TribeId::Red, UnitKind::Brave, cell_pos((14, 20)))
+            .id;
         map.tick();
-        assert!(matches!(map.unit(near).unwrap().action, Action::Panicking { .. }), "scared by the heat alone, one cell away");
-        assert!(!matches!(map.unit(near).unwrap().action, Action::OnFire { .. }), "scared, not burned: never stood on the hot cell");
-        assert!(!matches!(map.unit(far).unwrap().action, Action::Panicking { .. }), "too far to be scared");
+        assert!(
+            matches!(map.unit(near).unwrap().action, Action::Panicking { .. }),
+            "scared by the heat alone, one cell away"
+        );
+        assert!(
+            !matches!(map.unit(near).unwrap().action, Action::OnFire { .. }),
+            "scared, not burned: never stood on the hot cell"
+        );
+        assert!(
+            !matches!(map.unit(far).unwrap().action, Action::Panicking { .. }),
+            "too far to be scared"
+        );
     }
 
     #[test]
@@ -373,8 +508,14 @@ mod tests {
         map.unit_mut(shielded).unwrap().statuses.shield = Timed::steps(SHIELD_STEPS);
         let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, near).id;
         map.tick();
-        assert!(matches!(map.unit(shielded).unwrap().action, Action::Panicking { .. }), "a shield doesn't block it, like lava's own ignite");
-        assert!(!matches!(map.unit(shaman).unwrap().action, Action::Panicking { .. }), "the caster's own shaman is spared");
+        assert!(
+            matches!(map.unit(shielded).unwrap().action, Action::Panicking { .. }),
+            "a shield doesn't block it, like lava's own ignite"
+        );
+        assert!(
+            !matches!(map.unit(shaman).unwrap().action, Action::Panicking { .. }),
+            "the caster's own shaman is spared"
+        );
     }
 
     #[test]
@@ -383,11 +524,25 @@ mod tests {
         map.add_effect(effect(TribeId::Blue, AT, vec![(10, 20)]));
         let ghost_on_cell = map.spawn(TribeId::Blue, UnitKind::Shaman, AT).id;
         map.unit_mut(ghost_on_cell).unwrap().statuses.ghost = true;
-        let ghost_in_halo = map.spawn(TribeId::Blue, UnitKind::Shaman, cell_pos((11, 20))).id;
+        let ghost_in_halo = map
+            .spawn(TribeId::Blue, UnitKind::Shaman, cell_pos((11, 20)))
+            .id;
         map.unit_mut(ghost_in_halo).unwrap().statuses.ghost = true;
         map.tick();
-        assert!(matches!(map.unit(ghost_on_cell).unwrap().action, Action::OnFire { .. }), "has no real body (docs/plans/ghost.md): caught fire, not spared");
-        assert!(matches!(map.unit(ghost_in_halo).unwrap().action, Action::Panicking { .. }), "not spared from the panic halo either");
+        assert!(
+            matches!(
+                map.unit(ghost_on_cell).unwrap().action,
+                Action::OnFire { .. }
+            ),
+            "has no real body (docs/plans/ghost.md): caught fire, not spared"
+        );
+        assert!(
+            matches!(
+                map.unit(ghost_in_halo).unwrap().action,
+                Action::Panicking { .. }
+            ),
+            "not spared from the panic halo either"
+        );
     }
 
     #[test]
@@ -396,18 +551,34 @@ mod tests {
         map.add_effect(effect(TribeId::Blue, AT, vec![(10, 20)]));
         let unit = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
         map.tick();
-        assert!(map.unit(unit).unwrap().is_alive(), "set alight, not struck dead");
+        assert!(
+            map.unit(unit).unwrap().is_alive(),
+            "set alight, not struck dead"
+        );
     }
 
     #[test]
     fn sets_a_building_and_a_tree_on_its_cells_alight() {
         let mut map = bare();
-        let hut = map.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Red, AT.0 - 256, AT.1 - 256, 0));
+        let hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            AT.0 - 256,
+            AT.1 - 256,
+            0,
+        ));
         map.trees.push(Tree::new((10, 20), 1, 2));
         map.add_effect(effect(TribeId::Blue, AT, vec![(10, 20)]));
         map.tick();
-        assert!(map.building(hut).unwrap().burning.is_some(), "the building catches fire");
-        assert_eq!(map.trees[0].wood(), 0, "the tree is burning: no wood while it does");
+        assert!(
+            map.building(hut).unwrap().burning.is_some(),
+            "the building catches fire"
+        );
+        assert_eq!(
+            map.trees[0].wood(),
+            0,
+            "the tree is burning: no wood while it does"
+        );
     }
 
     #[test]
@@ -425,14 +596,22 @@ mod tests {
         map.add_effect(effect(TribeId::Blue, AT, vec![cell]));
         let turns_to_cool = (MATURE_BLEND - GONE_BLEND) as u32 / STATIC_DECAY as u32 + 1;
         map.run(Ticks::new(turns_to_cool));
-        assert!(!map.ashes.buildable(cell), "ash left behind, same as a flowing patch's own");
+        assert!(
+            !map.ashes.buildable(cell),
+            "ash left behind, same as a flowing patch's own"
+        );
     }
 
     #[test]
     fn cells_lit_reports_each_cell_s_own_blend_starting_at_mature_with_no_arrival() {
         let mut map = bare();
         let id = map.add_effect(effect(TribeId::Blue, AT, vec![(10, 20)]));
-        let lit = { let EffectKind::Lava(lava) = &map.effects.get(id).unwrap().kind else { panic!("not lava") }; lava.cells_lit() };
+        let lit = {
+            let EffectKind::Lava(lava) = &map.effects.get(id).unwrap().kind else {
+                panic!("not lava")
+            };
+            lava.cells_lit()
+        };
         assert_eq!(lit, vec![((10, 20), MATURE_BLEND, None)]);
     }
 
@@ -440,9 +619,17 @@ mod tests {
     fn the_initial_seed_disc_carries_no_arrival_data() {
         let mut map = bare();
         let id = map.add_effect(flowing(TribeId::Blue, AT, 128));
-        let lit = { let EffectKind::Lava(lava) = &map.effects.get(id).unwrap().kind else { panic!("not lava") }; lava.cells_lit() };
+        let lit = {
+            let EffectKind::Lava(lava) = &map.effects.get(id).unwrap().kind else {
+                panic!("not lava")
+            };
+            lava.cells_lit()
+        };
         assert!(!lit.is_empty());
-        assert!(lit.iter().all(|&(_, _, arrival)| arrival.is_none()), "nothing to pour from yet: the seed disc itself");
+        assert!(
+            lit.iter().all(|&(_, _, arrival)| arrival.is_none()),
+            "nothing to pour from yet: the seed disc itself"
+        );
     }
 
     #[test]
@@ -455,9 +642,21 @@ mod tests {
         map.terrain.set(cx + 2, cz + 2, 300);
         let id = map.add_effect(flowing(TribeId::Blue, AT, 128));
         map.tick();
-        let lit = { let EffectKind::Lava(lava) = &map.effects.get(id).unwrap().kind else { panic!("not lava") }; lava.cells_lit() };
-        let (_, _, arrival) = lit.iter().find(|&&(pos, ..)| pos == (cx + 2, cz + 2)).expect("spread there");
-        assert_eq!(*arrival, Some(CellArrival { born: map.now }), "the tick it was pushed into");
+        let lit = {
+            let EffectKind::Lava(lava) = &map.effects.get(id).unwrap().kind else {
+                panic!("not lava")
+            };
+            lava.cells_lit()
+        };
+        let (_, _, arrival) = lit
+            .iter()
+            .find(|&&(pos, ..)| pos == (cx + 2, cz + 2))
+            .expect("spread there");
+        assert_eq!(
+            *arrival,
+            Some(CellArrival { born: map.now }),
+            "the tick it was pushed into"
+        );
     }
 
     #[test]
@@ -468,7 +667,11 @@ mod tests {
         map.run(Ticks::new(turns_to_cool));
         let unit = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
         map.tick();
-        assert_eq!(map.unit(unit).unwrap().action, Action::Idle, "too cool to ignite by now");
+        assert_eq!(
+            map.unit(unit).unwrap().action,
+            Action::Idle,
+            "too cool to ignite by now"
+        );
     }
 
     #[test]
@@ -482,13 +685,18 @@ mod tests {
         let id = map.add_effect(flowing(TribeId::Blue, AT, 128));
         map.tick();
         let cells = lava_cells(&map, id);
-        assert!(cells.contains(&(cx + 2, cz)), "spread downhill, from the seed's own edge");
+        assert!(
+            cells.contains(&(cx + 2, cz)),
+            "spread downhill, from the seed's own edge"
+        );
         assert!(!cells.contains(&(cx - 2, cz)), "never spread uphill");
         assert!(map.terrain.get(cx + 2, cz) > 300, "the target rose");
     }
 
     fn lava_cells(map: &GameMap, id: crate::id::Id<Effect>) -> Vec<(i32, i32)> {
-        let EffectKind::Lava(lava) = &map.effects.get(id).unwrap().kind else { panic!("not lava") };
+        let EffectKind::Lava(lava) = &map.effects.get(id).unwrap().kind else {
+            panic!("not lava")
+        };
         lava.cells()
     }
 
@@ -501,7 +709,10 @@ mod tests {
         let id = map.add_effect(flowing(TribeId::Blue, AT, 128));
         let seeded = lava_cells(&map, id).len();
         map.run(Ticks::new(10));
-        assert!(lava_cells(&map, id).len() > seeded, "grew past its own seed");
+        assert!(
+            lava_cells(&map, id).len() > seeded,
+            "grew past its own seed"
+        );
     }
 
     #[test]
@@ -510,11 +721,16 @@ mod tests {
         map.add_effect(flowing(TribeId::Blue, AT, 128));
         let cell = (cell_of(AT.0), cell_of(AT.1));
         map.run(Ticks::new(TOTAL_FLOW_TURNS));
-        assert!(!map.ashes.buildable(cell), "ash left behind, nothing builds there");
+        assert!(
+            !map.ashes.buildable(cell),
+            "ash left behind, nothing builds there"
+        );
     }
 
     fn lava_fade_progress(map: &GameMap, id: crate::id::Id<Effect>) -> Option<f32> {
-        let EffectKind::Lava(lava) = &map.effects.get(id).unwrap().kind else { panic!("not lava") };
+        let EffectKind::Lava(lava) = &map.effects.get(id).unwrap().kind else {
+            panic!("not lava")
+        };
         lava.fade_progress()
     }
 
@@ -531,8 +747,15 @@ mod tests {
             }
             map.tick();
         }
-        assert_eq!(lava_fade_progress(&map, id), Some(0.0), "fading just started");
-        assert!(!map.ashes.buildable(cell), "the ash mark is already there, well before fading finishes");
+        assert_eq!(
+            lava_fade_progress(&map, id),
+            Some(0.0),
+            "fading just started"
+        );
+        assert!(
+            !map.ashes.buildable(cell),
+            "the ash mark is already there, well before fading finishes"
+        );
     }
 
     #[test]
@@ -542,7 +765,11 @@ mod tests {
         assert_eq!(lava_fade_progress(&map, flow), None, "still growing");
         let fissure = map.add_effect(effect(TribeId::Blue, AT, vec![(10, 20)]));
         map.tick();
-        assert_eq!(lava_fade_progress(&map, fissure), None, "static mode never uses this at all");
+        assert_eq!(
+            lava_fade_progress(&map, fissure),
+            None,
+            "static mode never uses this at all"
+        );
     }
 
     #[test]
@@ -563,6 +790,10 @@ mod tests {
         let late = lava_fade_progress(&map, id).unwrap();
         assert!(late > 0.9 && late < 1.0, "almost done fading: {late}");
         map.tick();
-        assert_eq!(lava_fade_progress(&map, id), None, "turned to ash: done, not fading any more");
+        assert_eq!(
+            lava_fade_progress(&map, id),
+            None,
+            "turned to ash: done, not fading any more"
+        );
     }
 }

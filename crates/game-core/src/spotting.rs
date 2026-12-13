@@ -14,14 +14,51 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
     }
     let stats = u.kind.stats();
     match u.action {
-        Action::Idle | Action::Holding { .. } | Action::Hacking { .. } | Action::Preaching(_) => Some(stats.sight),
-        Action::Walking { .. } | Action::Stranded { .. } | Action::Attacking { .. } | Action::BreakingIn { .. } | Action::Guarding { .. } => Some(0),
-        Action::Queuing { .. } | Action::Chopping { .. } | Action::PickingUpWood { .. } | Action::Flattening { .. } | Action::Building { .. } | Action::Hammering | Action::AroundFire { .. } | Action::Worshipping { .. } | Action::Grazing { .. } | Action::Arson { .. } => Some(stats.sight_at_work),
-        Action::Challenge { .. } | Action::Melee { .. } | Action::Listening { .. } | Action::Panicking { .. } | Action::OnFire { .. } | Action::Tumbling | Action::Settling { .. } | Action::Casting { .. } | Action::Landing | Action::Drowning { .. } | Action::Entering { .. } | Action::Boarding { .. } | Action::Alighting { .. } | Action::Throwing { .. } | Action::Dying { .. } | Action::Dead { .. } | Action::BuildingSite(_) | Action::Spirit { .. } => None,
+        Action::Idle | Action::Holding { .. } | Action::Hacking { .. } | Action::Preaching(_) => {
+            Some(stats.sight)
+        }
+        Action::Walking { .. }
+        | Action::Stranded { .. }
+        | Action::Attacking { .. }
+        | Action::BreakingIn { .. }
+        | Action::Guarding { .. } => Some(0),
+        Action::Queuing { .. }
+        | Action::Chopping { .. }
+        | Action::PickingUpWood { .. }
+        | Action::Flattening { .. }
+        | Action::Building { .. }
+        | Action::Hammering
+        | Action::AroundFire { .. }
+        | Action::Worshipping { .. }
+        | Action::Grazing { .. }
+        | Action::Arson { .. } => Some(stats.sight_at_work),
+        Action::Challenge { .. }
+        | Action::Melee { .. }
+        | Action::Listening { .. }
+        | Action::Panicking { .. }
+        | Action::OnFire { .. }
+        | Action::Tumbling
+        | Action::Settling { .. }
+        | Action::Casting { .. }
+        | Action::Landing
+        | Action::Drowning { .. }
+        | Action::Entering { .. }
+        | Action::Boarding { .. }
+        | Action::Alighting { .. }
+        | Action::Throwing { .. }
+        | Action::Dying { .. }
+        | Action::Dead { .. }
+        | Action::BuildingSite(_)
+        | Action::Spirit { .. } => None,
         // An Angel of Death never auto-attacks or is auto-attacked (`kind_stats::ANGEL_OF_DEATH.fights` is
         // false, already keeping it off `sight_now`'s own callers' target lists either way); a grabbed victim
         // doesn't look for anyone either.
-        Action::Hunting | Action::Closing { .. } | Action::Carrying { .. } | Action::Fighting { .. } | Action::Grabbed { .. } | Action::Whirled { .. } => None,
+        Action::Hunting
+        | Action::Closing { .. }
+        | Action::Carrying { .. }
+        | Action::Fighting { .. }
+        | Action::Grabbed { .. }
+        | Action::Whirled { .. } => None,
         #[cfg(test)]
         Action::Gathered { .. } => None,
     }
@@ -30,7 +67,10 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
 /// Kinds that look for a melee to start: the preacher only for a preacher or a shaman (`attack::may_attack`), the
 /// firewarrior throws fire instead, the shaman only looks during some orders, spies and wildmen never look.
 pub fn looks_for_melee(kind: UnitKind) -> bool {
-    matches!(kind, UnitKind::Brave | UnitKind::Warrior | UnitKind::Preacher)
+    matches!(
+        kind,
+        UnitKind::Brave | UnitKind::Warrior | UnitKind::Preacher
+    )
 }
 
 impl GameMap {
@@ -39,7 +79,8 @@ impl GameMap {
     pub fn looking(&self, u: &Unit) -> Option<u8> {
         let sight = sight_now(u)?;
         if u.kind.stats().throws {
-            (u.reload == 0 && sight > 0).then(|| crate::firebolt::reach_cells(self.altitude(u), self.in_tower(u)))
+            (u.reload == 0 && sight > 0)
+                .then(|| crate::firebolt::reach_cells(self.altitude(u), self.in_tower(u)))
         } else {
             looks_for_melee(u.kind).then_some(sight)
         }
@@ -50,7 +91,14 @@ impl GameMap {
 /// one ("Auto-attack" [exe]).
 pub fn square(centre: (i32, i32), sight: u8, size: i32) -> impl Iterator<Item = (i32, i32)> {
     let r = (sight / 2) as i32;
-    (-r..=r).flat_map(move |dz| (-r..=r).map(move |dx| ((centre.0 + dx).rem_euclid(size), (centre.1 + dz).rem_euclid(size))))
+    (-r..=r).flat_map(move |dz| {
+        (-r..=r).map(move |dx| {
+            (
+                (centre.0 + dx).rem_euclid(size),
+                (centre.1 + dz).rem_euclid(size),
+            )
+        })
+    })
 }
 
 /// The living people outside, by cell: built once for a turn of looking.
@@ -58,7 +106,11 @@ pub struct UnitGrid(Vec<((i32, i32), UnitId)>);
 
 impl UnitGrid {
     pub fn new(units: &[Unit]) -> Self {
-        let mut cells: Vec<((i32, i32), UnitId)> = units.iter().filter(|u| u.is_alive() && u.in_the_open()).map(|u| (u.cell(), u.id)).collect();
+        let mut cells: Vec<((i32, i32), UnitId)> = units
+            .iter()
+            .filter(|u| u.is_alive() && u.in_the_open())
+            .map(|u| (u.cell(), u.id))
+            .collect();
         cells.sort_by_key(|&(cell, id)| (cell.1, cell.0, id));
         UnitGrid(cells)
     }
@@ -67,7 +119,10 @@ impl UnitGrid {
     pub fn at(&self, cell: (i32, i32)) -> impl Iterator<Item = UnitId> + '_ {
         let key = (cell.1, cell.0);
         let start = self.0.partition_point(|&(c, _)| (c.1, c.0) < key);
-        self.0[start..].iter().take_while(move |&&(c, _)| c == cell).map(|&(_, id)| id)
+        self.0[start..]
+            .iter()
+            .take_while(move |&&(c, _)| c == cell)
+            .map(|&(_, id)| id)
     }
 }
 
@@ -75,8 +130,12 @@ impl GameMap {
     /// On the looking rhythm, fighters that are not busy attack the first enemy they see.
     pub(crate) fn spot_enemies(&mut self) {
         let now = self.now;
-        let looks = |u: &Unit| u.kind.stats().look_every.fires(now, 0) && self.looking(u).is_some_and(|s| s > 0);
-        let lookers: Vec<usize> = (0..self.units.len()).filter(|&i| looks(&self.units[i])).collect();
+        let looks = |u: &Unit| {
+            u.kind.stats().look_every.fires(now, 0) && self.looking(u).is_some_and(|s| s > 0)
+        };
+        let lookers: Vec<usize> = (0..self.units.len())
+            .filter(|&i| looks(&self.units[i]))
+            .collect();
         if lookers.is_empty() {
             return;
         }
@@ -109,20 +168,34 @@ impl GameMap {
         square(u.cell(), sight, size).find_map(|cell| {
             // A ghost's own auto-target scan is restricted to enemy ghosts and enemy shamans only
             // (docs/plans/ghost.md, rev/spell-effects.md: "the real new combat mechanic").
-            let people = grid
-                .at(cell)
-                .filter_map(|id| self.unit(id))
-                .filter(|t| (crate::attack::may_attack(u, t) || crate::attack::may_shoot(u, t)) && t.kind != UnitKind::Wildman && (!t.locked() || self.third_party_to_sermon(u, t)) && !t.statuses.invisible.is_on() && !t.fools(u.owner) && !self.tribes.allied(u.owner, t.owner) && !(arena && t.kind == UnitKind::Shaman) && (!u.statuses.ghost || t.statuses.ghost || t.kind == UnitKind::Shaman));
+            let people = grid.at(cell).filter_map(|id| self.unit(id)).filter(|t| {
+                (crate::attack::may_attack(u, t) || crate::attack::may_shoot(u, t))
+                    && t.kind != UnitKind::Wildman
+                    && (!t.locked() || self.third_party_to_sermon(u, t))
+                    && !t.statuses.invisible.is_on()
+                    && !t.fools(u.owner)
+                    && !self.tribes.allied(u.owner, t.owner)
+                    && !(arena && t.kind == UnitKind::Shaman)
+                    && (!u.statuses.ghost || t.statuses.ghost || t.kind == UnitKind::Shaman)
+            });
             let mut fighting = None;
             for t in people {
                 match self.linked(t) {
                     _ if throws => return Some(Target::Unit(t.id)),
-                    Some(Link::Melee(_)) if idle && fighting.is_none() => fighting = Some(Target::Unit(t.id)),
+                    Some(Link::Melee(_)) if idle && fighting.is_none() => {
+                        fighting = Some(Target::Unit(t.id))
+                    }
                     Some(Link::Melee(_)) => {}
                     _ => return Some(Target::Unit(t.id)),
                 }
             }
-            fighting.or_else(|| if idle { self.building_in(u, cell).map(Target::Building) } else { None })
+            fighting.or_else(|| {
+                if idle {
+                    self.building_in(u, cell).map(Target::Building)
+                } else {
+                    None
+                }
+            })
         })
     }
 
@@ -131,8 +204,11 @@ impl GameMap {
     /// fighters those were is not traced; the preacher's own side leaving its listeners alone is ours, else its
     /// converts and guards would undo every sermon near them].
     fn third_party_to_sermon(&self, u: &Unit, t: &Unit) -> bool {
-        let Action::Listening { preacher, .. } = t.action else { return false };
-        self.unit(preacher).is_some_and(|p| p.owner != u.owner && !self.tribes.allied(u.owner, p.owner))
+        let Action::Listening { preacher, .. } = t.action else {
+            return false;
+        };
+        self.unit(preacher)
+            .is_some_and(|p| p.owner != u.owner && !self.tribes.allied(u.owner, p.owner))
     }
 
     /// An enemy building `u` may wear down standing on `cell`.
@@ -148,8 +224,8 @@ impl GameMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::{Owner, TribeId};
     use crate::time::Ticks;
+    use crate::tribes::{Owner, TribeId};
 
     /// A brave of tribe 0 standing idle, and one of tribe 1 `gap` cells east of it.
     fn watch(gap: i32) -> (GameMap, UnitId, UnitId) {
@@ -157,7 +233,13 @@ mod tests {
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(1024), s.z.wrapping_add(3 * 512));
         let a = map.spawn(TribeId::Blue, UnitKind::Brave, at).id;
-        let t = map.spawn(TribeId::Red, UnitKind::Brave, (at.0.wrapping_add((gap * 512) as u16), at.1)).id;
+        let t = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (at.0.wrapping_add((gap * 512) as u16), at.1),
+            )
+            .id;
         (map, a, t)
     }
 
@@ -172,7 +254,10 @@ mod tests {
     fn a_brave_sees_two_cells_away_not_three() {
         let (mut map, a, _) = watch(2);
         map.run(Ticks::new(4));
-        assert!(map.unit(a).is_some_and(|u| u.action != Action::Idle), "it went for the enemy");
+        assert!(
+            map.unit(a).is_some_and(|u| u.action != Action::Idle),
+            "it went for the enemy"
+        );
         let (mut map, a, _) = watch(3);
         map.run(Ticks::new(4));
         assert_eq!(attacking(&map, a), None);
@@ -183,7 +268,11 @@ mod tests {
         let (mut map, a, t) = watch(1);
         map.unit_mut(t).unwrap().kind = UnitKind::Wildman;
         map.run(Ticks::new(4));
-        assert_eq!(attacking(&map, a), None, "the scan skips it, unlike an explicit order (attack.rs)");
+        assert_eq!(
+            attacking(&map, a),
+            None,
+            "the scan skips it, unlike an explicit order (attack.rs)"
+        );
     }
 
     #[test]
@@ -191,19 +280,31 @@ mod tests {
         let (mut map, a, _) = watch(1);
         map.unit_mut(a).unwrap().statuses.ghost = true;
         map.run(Ticks::new(4));
-        assert_eq!(attacking(&map, a), None, "an ordinary enemy brave: not a valid target for a ghost's own scan");
+        assert_eq!(
+            attacking(&map, a),
+            None,
+            "an ordinary enemy brave: not a valid target for a ghost's own scan"
+        );
 
         let (mut map, a, t) = watch(1);
         map.unit_mut(a).unwrap().statuses.ghost = true;
         map.unit_mut(t).unwrap().statuses.ghost = true;
         map.run(Ticks::new(4));
-        assert_eq!(attacking(&map, a), Some(Target::Unit(t)), "an enemy ghost: a valid target");
+        assert_eq!(
+            attacking(&map, a),
+            Some(Target::Unit(t)),
+            "an enemy ghost: a valid target"
+        );
 
         let (mut map, a, t) = watch(1);
         map.unit_mut(a).unwrap().statuses.ghost = true;
         map.unit_mut(t).unwrap().kind = UnitKind::Shaman;
         map.run(Ticks::new(4));
-        assert_eq!(attacking(&map, a), Some(Target::Unit(t)), "an enemy shaman: a valid target even un-ghosted");
+        assert_eq!(
+            attacking(&map, a),
+            Some(Target::Unit(t)),
+            "an enemy shaman: a valid target even un-ghosted"
+        );
     }
 
     #[test]
@@ -211,12 +312,19 @@ mod tests {
         let (mut map, a, t) = watch(1);
         map.unit_mut(a).unwrap().kind = UnitKind::Preacher;
         map.run(Ticks::new(4));
-        assert_ne!(attacking(&map, a), Some(Target::Unit(t)), "a brave is no fight for a preacher");
+        assert_ne!(
+            attacking(&map, a),
+            Some(Target::Unit(t)),
+            "a brave is no fight for a preacher"
+        );
         let (mut map, a, t) = watch(1);
         map.unit_mut(a).unwrap().kind = UnitKind::Preacher;
         map.unit_mut(t).unwrap().kind = UnitKind::Preacher;
         map.run(Ticks::new(4));
-        assert!(map.linked(map.unit(t).unwrap()).is_some() || attacking(&map, a) == Some(Target::Unit(t)));
+        assert!(
+            map.linked(map.unit(t).unwrap()).is_some()
+                || attacking(&map, a) == Some(Target::Unit(t))
+        );
     }
 
     #[test]
@@ -224,8 +332,15 @@ mod tests {
         let cells: Vec<_> = square((10, 10), 3, 128).collect();
         assert_eq!(cells.len(), 9, "3 rounds down to 2: a 3 × 3 square");
         assert_eq!((cells[0], cells[1], cells[8]), ((9, 9), (10, 9), (11, 11)));
-        assert_eq!(square((0, 0), 1, 128).collect::<Vec<_>>(), [(0, 0)], "its own cell only");
-        assert!(square((0, 0), 5, 128).any(|c| c == (126, 126)), "across the map's edge");
+        assert_eq!(
+            square((0, 0), 1, 128).collect::<Vec<_>>(),
+            [(0, 0)],
+            "its own cell only"
+        );
+        assert!(
+            square((0, 0), 5, 128).any(|c| c == (126, 126)),
+            "across the map's edge"
+        );
     }
 
     #[test]
@@ -237,9 +352,17 @@ mod tests {
         assert_eq!(sight_now(&u), Some(0), "walking on an order");
         u.action = Action::Hammering;
         assert_eq!(sight_now(&u), Some(1), "working: its own cell");
-        u.action = Action::Panicking { away: (1, 0), left: crate::time::Countdown::new(Ticks::new(3)) };
+        u.action = Action::Panicking {
+            away: (1, 0),
+            left: crate::time::Countdown::new(Ticks::new(3)),
+        };
         assert_eq!(sight_now(&u), None, "busy");
-        assert!(!looks_for_melee(UnitKind::Spy) && !looks_for_melee(UnitKind::Wildman) && looks_for_melee(UnitKind::Warrior) && looks_for_melee(UnitKind::Preacher));
+        assert!(
+            !looks_for_melee(UnitKind::Spy)
+                && !looks_for_melee(UnitKind::Wildman)
+                && looks_for_melee(UnitKind::Warrior)
+                && looks_for_melee(UnitKind::Preacher)
+        );
     }
 
     #[test]
@@ -247,17 +370,29 @@ mod tests {
         let (mut map, a, _) = watch(4);
         map.unit_mut(a).unwrap().kind = UnitKind::Firewarrior;
         let u = map.unit(a).unwrap().clone();
-        assert_eq!(map.looking(&u), Some(crate::firebolt::reach_cells(map.altitude(&u), false)));
+        assert_eq!(
+            map.looking(&u),
+            Some(crate::firebolt::reach_cells(map.altitude(&u), false))
+        );
         map.unit_mut(a).unwrap().reload = 3;
         assert_eq!(map.looking(map.unit(a).unwrap()), None, "reloading");
         map.unit_mut(a).unwrap().reload = 0;
         map.run(Ticks::new(4));
         let thrown_at = match map.unit(a).unwrap().action {
-            Action::Throwing { target: Target::Unit(x), .. } | Action::Attacking { target: Target::Unit(x), .. } => map.unit(x),
+            Action::Throwing {
+                target: Target::Unit(x),
+                ..
+            }
+            | Action::Attacking {
+                target: Target::Unit(x),
+                ..
+            } => map.unit(x),
             _ => None,
         };
-        assert!(thrown_at.is_some_and(|x| x.owner != Owner::Tribe(TribeId::Blue)), "throws at the first enemy it sees");
-
+        assert!(
+            thrown_at.is_some_and(|x| x.owner != Owner::Tribe(TribeId::Blue)),
+            "throws at the first enemy it sees"
+        );
     }
 
     #[test]
@@ -265,26 +400,60 @@ mod tests {
         let mut map = GameMap::sandbox_units().seeded(11);
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let centre = |c: u16| (c / 512) * 512 + 256;
-        let at = (centre(s.x.wrapping_add(1024)), centre(s.z.wrapping_sub(15 * 512)));
+        let at = (
+            centre(s.x.wrapping_add(1024)),
+            centre(s.z.wrapping_sub(15 * 512)),
+        );
         map.spawn(TribeId::Blue, UnitKind::Preacher, at);
         // At the far edge of the preacher's 3 x 3 square: someone can challenge it from outside the square.
-        let l = map.spawn(TribeId::Red, UnitKind::Warrior, (at.0.wrapping_add(740), at.1)).id;
-        let listening = |m: &GameMap| matches!(m.unit(l).map(|u| u.action), Some(Action::Listening { .. }));
-        (1..10).find(|_| {
-            map.tick();
-            listening(&map)
-        })
-        .expect("sat down");
-        let a = map.spawn(TribeId::Yellow, UnitKind::Brave, (at.0.wrapping_add(740 + 700), at.1)).id;
-        let own = map.spawn(TribeId::Blue, UnitKind::Brave, (at.0.wrapping_add(740), at.1.wrapping_add(2 * 512))).id;
+        let l = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Warrior,
+                (at.0.wrapping_add(740), at.1),
+            )
+            .id;
+        let listening =
+            |m: &GameMap| matches!(m.unit(l).map(|u| u.action), Some(Action::Listening { .. }));
+        (1..10)
+            .find(|_| {
+                map.tick();
+                listening(&map)
+            })
+            .expect("sat down");
+        let a = map
+            .spawn(
+                TribeId::Yellow,
+                UnitKind::Brave,
+                (at.0.wrapping_add(740 + 700), at.1),
+            )
+            .id;
+        let own = map
+            .spawn(
+                TribeId::Blue,
+                UnitKind::Brave,
+                (at.0.wrapping_add(740), at.1.wrapping_add(2 * 512)),
+            )
+            .id;
         (1..60)
             .find(|_| {
                 map.tick();
                 !listening(&map)
             })
             .expect("a third tribe's brave goes for it, which ends its sermon");
-        assert!(map.unit(a).is_some_and(|u| matches!(u.action, Action::Challenge { .. } | Action::Melee { .. })), "{:?}", map.unit(a).map(|u| u.action));
-        assert_ne!(attacking(&map, own), Some(Target::Unit(l)), "the preacher's own side leaves its listener alone");
+        assert!(
+            map.unit(a).is_some_and(|u| matches!(
+                u.action,
+                Action::Challenge { .. } | Action::Melee { .. }
+            )),
+            "{:?}",
+            map.unit(a).map(|u| u.action)
+        );
+        assert_ne!(
+            attacking(&map, own),
+            Some(Target::Unit(l)),
+            "the preacher's own side leaves its listener alone"
+        );
     }
 
     #[test]

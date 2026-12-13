@@ -3,7 +3,7 @@
 //! hovered (`hover.rs`), and the sky dimmed while little explored land is in view (`SkyDim`).
 
 use crate::camera::CameraRig;
-use crate::ground_material::{fog_bytes, fog_image, GroundMaterial};
+use crate::ground_material::{GroundMaterial, fog_bytes, fog_image};
 use crate::units::PLAYER;
 use crate::world::{CurrentMap, TerrainMaterial};
 use bevy::prelude::*;
@@ -44,7 +44,10 @@ pub fn sky_sixteenths(explored: usize) -> u8 {
 pub fn explored_in_view(explored: &Explored, focus: Vec2) -> usize {
     let (fx, fz) = (focus.x.floor() as i32, focus.y.floor() as i32);
     let r = VIEW_CELLS;
-    (-r..=r).flat_map(|dz| (-r..=r).map(move |dx| (dx, dz))).filter(|&(dx, dz)| dx * dx + dz * dz <= r * r && explored.is_explored((fx + dx, fz + dz))).count()
+    (-r..=r)
+        .flat_map(|dz| (-r..=r).map(move |dx| (dx, dz)))
+        .filter(|&(dx, dz)| dx * dx + dz * dz <= r * r && explored.is_explored((fx + dx, fz + dz)))
+        .count()
 }
 
 /// Whether the local player has not explored the cell under `at` (cells, any value: wraps).
@@ -54,7 +57,13 @@ pub fn hidden_at(map: &GameMap, at: Vec2) -> bool {
 
 /// Whether the local player has not explored the cell holding world point `at`.
 pub fn hidden_world(map: &GameMap, at: (u16, u16)) -> bool {
-    map.fogged(PLAYER, ((at.0 as u32 / pop3_format::WORLD_UNITS_PER_CELL) as i32, (at.1 as u32 / pop3_format::WORLD_UNITS_PER_CELL) as i32))
+    map.fogged(
+        PLAYER,
+        (
+            (at.0 as u32 / pop3_format::WORLD_UNITS_PER_CELL) as i32,
+            (at.1 as u32 / pop3_format::WORLD_UNITS_PER_CELL) as i32,
+        ),
+    )
 }
 
 /// `FOG=1`: fog of war on any map, for checking it (`world::new_game`).
@@ -66,20 +75,33 @@ pub struct FogPlugin;
 
 impl Plugin for FogPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<SkyDim>().add_systems(Update, (sync_ground_fog, dim_sky).after(crate::units::SimStep));
+        app.init_resource::<SkyDim>().add_systems(
+            Update,
+            (sync_ground_fog, dim_sky).after(crate::units::SimStep),
+        );
     }
 }
 
 /// Uploads the player's explored cells to the ground material when they changed.
-fn sync_ground_fog(map: Res<CurrentMap>, material: Res<TerrainMaterial>, mut mats: ResMut<Assets<GroundMaterial>>, mut images: ResMut<Assets<Image>>, mut shown: Local<Vec<u8>>) {
+fn sync_ground_fog(
+    map: Res<CurrentMap>,
+    material: Res<TerrainMaterial>,
+    mut mats: ResMut<Assets<GroundMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut shown: Local<Vec<u8>>,
+) {
     let size = map.0.terrain.size();
     let bytes = fog_bytes(map.0.fog.as_ref().and_then(|f| f.of(PLAYER)), size);
     if *shown == bytes {
         return;
     }
     let side = size as u32;
-    let Some(mut m) = mats.get_mut(&material.0) else { return };
-    let fits = images.get(&m.fog).is_some_and(|image| image.width() == side);
+    let Some(mut m) = mats.get_mut(&material.0) else {
+        return;
+    };
+    let fits = images
+        .get(&m.fog)
+        .is_some_and(|image| image.width() == side);
     if fits && let Some(mut image) = images.get_mut(&m.fog) {
         image.data = Some(bytes.clone());
     } else {
@@ -89,7 +111,12 @@ fn sync_ground_fog(map: Res<CurrentMap>, material: Res<TerrainMaterial>, mut mat
 }
 
 fn dim_sky(map: Res<CurrentMap>, rig: Res<CameraRig>, mut dim: ResMut<SkyDim>) {
-    let k = map.0.fog.as_ref().and_then(|f| f.of(PLAYER)).map_or(16, |e| sky_sixteenths(explored_in_view(e, rig.focus)));
+    let k = map
+        .0
+        .fog
+        .as_ref()
+        .and_then(|f| f.of(PLAYER))
+        .map_or(16, |e| sky_sixteenths(explored_in_view(e, rig.focus)));
     dim.set_if_neq(SkyDim(k));
 }
 
@@ -104,14 +131,20 @@ mod tests {
         assert_eq!(sky_sixteenths(49), 15);
         assert_eq!(sky_sixteenths(50), 16);
         assert_eq!(sky_sixteenths(500), 16);
-        assert_eq!(SkyDim(8).apply(Color::srgba(1.0, 0.5, 0.0, 0.25)), Color::srgba(0.5, 0.25, 0.0, 0.25));
+        assert_eq!(
+            SkyDim(8).apply(Color::srgba(1.0, 0.5, 0.0, 0.25)),
+            Color::srgba(0.5, 0.25, 0.0, 0.25)
+        );
     }
 
     #[test]
     fn explored_land_in_view_counts_round_the_focus_across_the_seam() {
         let mut e = Explored::new(128);
         e.reveal((0, 0), 2);
-        assert_eq!(explored_in_view(&e, Vec2::new(127.5, 0.5)), game_core::fog::disc(2).count());
+        assert_eq!(
+            explored_in_view(&e, Vec2::new(127.5, 0.5)),
+            game_core::fog::disc(2).count()
+        );
         assert_eq!(explored_in_view(&e, Vec2::new(64.0, 64.0)), 0);
     }
 
@@ -123,6 +156,9 @@ mod tests {
         map.enable_fog();
         assert!(hidden_at(&map, far) && hidden_world(&map, (10 * 512, 10 * 512)));
         let site = map.sites[0].cell();
-        assert!(!hidden_at(&map, Vec2::new(site.0 as f32 + 0.5, site.1 as f32 + 0.5)));
+        assert!(!hidden_at(
+            &map,
+            Vec2::new(site.0 as f32 + 0.5, site.1 as f32 + 0.5)
+        ));
     }
 }

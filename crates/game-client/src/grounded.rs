@@ -4,7 +4,7 @@
 
 use crate::camera::{CameraRig, CurveParamsRes};
 use crate::game_frame::{GamePos, GameYaw};
-use crate::terrain_mesh::{drop_at, CurveParams};
+use crate::terrain_mesh::{CurveParams, drop_at};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::terrain::Heightmap;
@@ -31,7 +31,12 @@ pub struct GroundedPlugin;
 
 impl Plugin for GroundedPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PostUpdate, (place_grounded, tilt_grounded).chain().before(TransformSystems::Propagate));
+        app.add_systems(
+            PostUpdate,
+            (place_grounded, tilt_grounded)
+                .chain()
+                .before(TransformSystems::Propagate),
+        );
     }
 }
 
@@ -51,7 +56,12 @@ pub fn mesh_height(map: &Heightmap, x: f32, z: f32) -> f32 {
 
 /// Render-space position of a grounded part around the camera focus, taking the shortest way
 /// around the torus. None when outside the drawn disc.
-pub fn render_pos(map: &Heightmap, g: &Grounded, focus: Vec2, params: &CurveParams) -> Option<Vec3> {
+pub fn render_pos(
+    map: &Heightmap,
+    g: &Grounded,
+    focus: Vec2,
+    params: &CurveParams,
+) -> Option<Vec3> {
     let size = map.size() as f32;
     let wrap = |d: f32| (d + size / 2.0).rem_euclid(size) - size / 2.0;
     let (dx, dz) = (wrap(g.at.x - focus.x), wrap(g.at.y - focus.y));
@@ -59,12 +69,19 @@ pub fn render_pos(map: &Heightmap, g: &Grounded, focus: Vec2, params: &CurvePara
     if dx * dx + dz * dz > r * r {
         return None;
     }
-    let corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (0.0, 0.0)];
+    let corners = [
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (-1.0, 1.0),
+        (1.0, 1.0),
+        (0.0, 0.0),
+    ];
     let y = corners
         .iter()
         .map(|&(cx, cz)| {
             let (ox, oz) = (cx * g.half, cz * g.half);
-            mesh_height(map, g.at.x + ox, g.at.y + oz) * params.height_scale - drop_at(params, dx + ox, dz + oz)
+            mesh_height(map, g.at.x + ox, g.at.y + oz) * params.height_scale
+                - drop_at(params, dx + ox, dz + oz)
         })
         .fold(f32::INFINITY, f32::min);
     Some(GamePos::ground(dx, y, dz).into())
@@ -75,7 +92,11 @@ pub fn render_pos(map: &Heightmap, g: &Grounded, focus: Vec2, params: &CurvePara
 pub fn ground_point(map: &Heightmap, focus: Vec2, params: &CurveParams, at: Vec2) -> Vec3 {
     let size = map.size() as f32;
     let wrap = |d: f32| (d + size / 2.0).rem_euclid(size) - size / 2.0;
-    let r = Vec3::from(GamePos::ground(wrap(at.x - focus.x), 0.0, wrap(at.y - focus.y)));
+    let r = Vec3::from(GamePos::ground(
+        wrap(at.x - focus.x),
+        0.0,
+        wrap(at.y - focus.y),
+    ));
     Vec3::new(r.x, ground_y(map, focus, params, r.x, r.z), r.z)
 }
 
@@ -87,7 +108,13 @@ pub fn ground_y(map: &Heightmap, focus: Vec2, params: &CurveParams, dx: f32, dz:
 
 /// Map position (cells, wrapped) of the first ground point hit by a render-space ray, None if it
 /// leaves the drawn disc first. Marches in small steps, then bisects the crossing.
-pub fn pick_ground(map: &Heightmap, focus: Vec2, params: &CurveParams, origin: Vec3, dir: Vec3) -> Option<Vec2> {
+pub fn pick_ground(
+    map: &Heightmap,
+    focus: Vec2,
+    params: &CurveParams,
+    origin: Vec3,
+    dir: Vec3,
+) -> Option<Vec2> {
     const STEP: f32 = 0.05;
     const MAX_T: f32 = 600.0;
     let r = params.radius as f32 - 1.0;
@@ -117,7 +144,14 @@ pub fn pick_ground(map: &Heightmap, focus: Vec2, params: &CurveParams, origin: V
 
 /// Ground normal (render space) at offset `(dx, dz)` from the focus, from the drawn heights `half`
 /// cells either side along x and z.
-pub fn ground_normal(map: &Heightmap, focus: Vec2, params: &CurveParams, dx: f32, dz: f32, half: f32) -> Vec3 {
+pub fn ground_normal(
+    map: &Heightmap,
+    focus: Vec2,
+    params: &CurveParams,
+    dx: f32,
+    dz: f32,
+    half: f32,
+) -> Vec3 {
     let y = |ox: f32, oz: f32| ground_y(map, focus, params, dx + ox, dz + oz);
     let slope_x = (y(half, 0.0) - y(-half, 0.0)) / (2.0 * half);
     let slope_z = (y(0.0, half) - y(0.0, -half)) / (2.0 * half);
@@ -126,10 +160,21 @@ pub fn ground_normal(map: &Heightmap, focus: Vec2, params: &CurveParams, dx: f32
 
 /// How a part standing at map position `at` (cells) leans with the ground `half` cells either side, turned by
 /// `yaw` (`Tilted`).
-pub fn tilt_rotation(map: &Heightmap, focus: Vec2, params: &CurveParams, at: Vec2, half: f32, yaw: GameYaw) -> Quat {
+pub fn tilt_rotation(
+    map: &Heightmap,
+    focus: Vec2,
+    params: &CurveParams,
+    at: Vec2,
+    half: f32,
+    yaw: GameYaw,
+) -> Quat {
     let size = map.size() as f32;
     let wrap = |d: f32| (d + size / 2.0).rem_euclid(size) - size / 2.0;
-    let r = Vec3::from(GamePos::ground(wrap(at.x - focus.x), 0.0, wrap(at.y - focus.y)));
+    let r = Vec3::from(GamePos::ground(
+        wrap(at.x - focus.x),
+        0.0,
+        wrap(at.y - focus.y),
+    ));
     let normal = ground_normal(map, focus, params, r.x, r.z, half);
     Quat::from_rotation_arc(Vec3::Y, normal) * Quat::from(yaw)
 }
@@ -142,7 +187,14 @@ fn tilt_grounded(
     mut q: Query<(&Grounded, &Tilted, &mut Transform)>,
 ) {
     for (g, tilt, mut t) in &mut q {
-        let rotation = tilt_rotation(&map.0.terrain, rig.focus, &params.0, g.at, tilt.half, tilt.yaw);
+        let rotation = tilt_rotation(
+            &map.0.terrain,
+            rig.focus,
+            &params.0,
+            g.at,
+            tilt.half,
+            tilt.yaw,
+        );
         if t.rotation != rotation {
             t.rotation = rotation;
         }
@@ -156,7 +208,9 @@ pub(crate) fn place_grounded(
     mut q: Query<(&Grounded, &mut Transform, &mut Visibility)>,
 ) {
     for (g, mut t, mut vis) in &mut q {
-        match render_pos(&map.0.terrain, g, rig.focus, &params.0).filter(|_| !crate::fog::hidden_at(&map.0, g.at)) {
+        match render_pos(&map.0.terrain, g, rig.focus, &params.0)
+            .filter(|_| !crate::fog::hidden_at(&map.0, g.at))
+        {
             Some(p) => {
                 if t.translation != p {
                     t.translation = p;
@@ -176,12 +230,25 @@ mod tests {
 
     #[test]
     fn ground_normal_follows_slopes_and_the_planet_curve() {
-        let flat = CurveParams { radius: 10, curvature: 0.0, height_scale: 1.0 };
+        let flat = CurveParams {
+            radius: 10,
+            curvature: 0.0,
+            height_scale: 1.0,
+        };
         let level = Heightmap::new(32);
-        assert!(ground_normal(&level, Vec2::splat(16.0), &flat, 3.0, 0.0, 1.0).distance(Vec3::Y) < 1e-6, "flat ground: up");
-        let curved = CurveParams { curvature: 0.01, ..flat };
+        assert!(
+            ground_normal(&level, Vec2::splat(16.0), &flat, 3.0, 0.0, 1.0).distance(Vec3::Y) < 1e-6,
+            "flat ground: up"
+        );
+        let curved = CurveParams {
+            curvature: 0.01,
+            ..flat
+        };
         let n = ground_normal(&level, Vec2::splat(16.0), &curved, 5.0, 0.0, 1.0);
-        assert!(n.x > 0.05 && n.z.abs() < 1e-6, "away from the focus the ground bends down: leans outward {n:?}");
+        assert!(
+            n.x > 0.05 && n.z.abs() < 1e-6,
+            "away from the focus the ground bends down: leans outward {n:?}"
+        );
         let mut ramp = Heightmap::new(32);
         for z in 0..32 {
             for x in 0..32 {
@@ -193,7 +260,11 @@ mod tests {
     }
 
     fn flat_params() -> CurveParams {
-        CurveParams { radius: 10, curvature: 0.0, height_scale: 1.0 }
+        CurveParams {
+            radius: 10,
+            curvature: 0.0,
+            height_scale: 1.0,
+        }
     }
 
     fn point(at: Vec2) -> Grounded {
@@ -204,7 +275,11 @@ mod tests {
     fn mesh_height_matches_triangle_split() {
         let mut map = Heightmap::new(8);
         map.set(1, 1, 100);
-        assert_eq!(mesh_height(&map, 0.5, 0.5), 0.0, "on the diagonal, (1,1) does not count");
+        assert_eq!(
+            mesh_height(&map, 0.5, 0.5),
+            0.0,
+            "on the diagonal, (1,1) does not count"
+        );
         assert_eq!(mesh_height(&map, 0.75, 0.75), 50.0);
         assert_eq!(mesh_height(&map, 1.0, 1.0), 100.0);
         assert_eq!(mesh_height(&map, -7.0, -7.0), 100.0, "wraps");
@@ -213,7 +288,13 @@ mod tests {
     #[test]
     fn render_pos_wraps_around_the_torus() {
         let map = Heightmap::new(128);
-        let pos = render_pos(&map, &point(Vec2::new(1.0, 1.0)), Vec2::new(126.0, 127.0), &flat_params()).unwrap();
+        let pos = render_pos(
+            &map,
+            &point(Vec2::new(1.0, 1.0)),
+            Vec2::new(126.0, 127.0),
+            &flat_params(),
+        )
+        .unwrap();
         assert_eq!((pos.x, pos.z), (3.0, -2.0), "the game's z drawn mirrored");
     }
 
@@ -222,14 +303,29 @@ mod tests {
         let map = Heightmap::new(128);
         let (at, focus) = (Vec2::new(12.0, 7.0), Vec2::new(10.0, 10.0));
         let drawn = render_pos(&map, &point(at), focus, &flat_params()).unwrap();
-        let hit = pick_ground(&map, focus, &flat_params(), drawn + Vec3::Y * 5.0, Vec3::NEG_Y).unwrap();
+        let hit = pick_ground(
+            &map,
+            focus,
+            &flat_params(),
+            drawn + Vec3::Y * 5.0,
+            Vec3::NEG_Y,
+        )
+        .unwrap();
         assert!(hit.distance(at) < 0.01, "{hit:?}");
     }
 
     #[test]
     fn hidden_outside_the_disc() {
         let map = Heightmap::new(128);
-        assert!(render_pos(&map, &point(Vec2::new(40.0, 40.0)), Vec2::ZERO, &flat_params()).is_none());
+        assert!(
+            render_pos(
+                &map,
+                &point(Vec2::new(40.0, 40.0)),
+                Vec2::ZERO,
+                &flat_params()
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -252,18 +348,43 @@ mod tests {
         let mut map = Heightmap::new(128);
         map.set(3, 0, 10);
         let p = flat_params();
-        let hit = pick_ground(&map, Vec2::new(126.0, 1.0), &p, Vec3::new(-2.0, 10.0, 0.0), Vec3::NEG_Y).unwrap();
+        let hit = pick_ground(
+            &map,
+            Vec2::new(126.0, 1.0),
+            &p,
+            Vec3::new(-2.0, 10.0, 0.0),
+            Vec3::NEG_Y,
+        )
+        .unwrap();
         assert!((hit - Vec2::new(124.0, 1.0)).length() < 1e-3, "{hit:?}");
-        let slanted = pick_ground(&map, Vec2::ZERO, &p, Vec3::new(0.0, 5.0, 0.0), Vec3::new(1.0, -1.0, 0.0).normalize()).unwrap();
-        assert!((slanted.x - 25.0 / 11.0).abs() < 1e-3 && slanted.y.abs() < 1e-3, "hits the slope up to (3,0): {slanted:?}");
-        assert!(pick_ground(&map, Vec2::ZERO, &p, Vec3::new(0.0, 5.0, 0.0), Vec3::Y).is_none(), "looking at the sky");
+        let slanted = pick_ground(
+            &map,
+            Vec2::ZERO,
+            &p,
+            Vec3::new(0.0, 5.0, 0.0),
+            Vec3::new(1.0, -1.0, 0.0).normalize(),
+        )
+        .unwrap();
+        assert!(
+            (slanted.x - 25.0 / 11.0).abs() < 1e-3 && slanted.y.abs() < 1e-3,
+            "hits the slope up to (3,0): {slanted:?}"
+        );
+        assert!(
+            pick_ground(&map, Vec2::ZERO, &p, Vec3::new(0.0, 5.0, 0.0), Vec3::Y).is_none(),
+            "looking at the sky"
+        );
     }
 
     #[test]
     fn follows_the_planet_curve() {
         let map = Heightmap::new(128);
-        let p = CurveParams { curvature: 0.01, ..flat_params() };
-        let y = render_pos(&map, &point(Vec2::new(5.0, 0.0)), Vec2::ZERO, &p).unwrap().y;
+        let p = CurveParams {
+            curvature: 0.01,
+            ..flat_params()
+        };
+        let y = render_pos(&map, &point(Vec2::new(5.0, 0.0)), Vec2::ZERO, &p)
+            .unwrap()
+            .y;
         assert!((y + 0.25).abs() < 1e-6);
     }
 }

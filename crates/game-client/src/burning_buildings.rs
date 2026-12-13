@@ -9,8 +9,8 @@ use crate::effects::Puff;
 use crate::fire_flame::{CompanionFire, CompanionFireAssets};
 use crate::flame::{self, Flame, FlameFrames};
 use crate::grounded::Grounded;
-use crate::sim_time::{seed, ticks_f32, SimNow, TICK_SECS};
-use crate::views::{sync_views, WorldView};
+use crate::sim_time::{SimNow, TICK_SECS, seed, ticks_f32};
+use crate::views::{WorldView, sync_views};
 use crate::world::{CurrentMap, LevelList};
 use bevy::ecs::system::SystemParamItem;
 use bevy::prelude::*;
@@ -46,20 +46,53 @@ impl WorldView for BurningBuildingView {
         b.id.raw()
     }
 
-    fn spawn(b: &Building, view: &mut EntityCommands, (map, levels, frames, assets, images, mats, ..): &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        b: &Building,
+        view: &mut EntityCommands,
+        (map, levels, frames, assets, images, mats, ..): &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         let id = b.id.raw();
         let offset = (seed(id) * flame::FRAMES as f32) as usize % flame::FRAMES;
-        let frame = frames.get(levels, map.0.theme.unwrap_or(DEFAULT_THEME), images, mats).get(offset)?.clone();
+        let frame = frames
+            .get(levels, map.0.theme.unwrap_or(DEFAULT_THEME), images, mats)
+            .get(offset)?
+            .clone();
         let (x, z) = b.centre();
         let cell = WORLD_UNITS_PER_CELL as f32;
         let turn = Quat::from_rotation_y(seed(id.wrapping_add(1)) * std::f32::consts::TAU);
-        view.insert((Grounded { at: Vec2::new(x as f32, z as f32) / cell, half: 0.0 }, Transform::from_rotation(turn), Visibility::Visible));
-        Some(BurningBuildingView(CompanionFire::spawn(view, assets, frame, offset, levels.original, ticks_f32(BURN_TICKS) * TICK_SECS)))
+        view.insert((
+            Grounded {
+                at: Vec2::new(x as f32, z as f32) / cell,
+                half: 0.0,
+            },
+            Transform::from_rotation(turn),
+            Visibility::Visible,
+        ));
+        Some(BurningBuildingView(CompanionFire::spawn(
+            view,
+            assets,
+            frame,
+            offset,
+            levels.original,
+            ticks_f32(BURN_TICKS) * TICK_SECS,
+        )))
     }
 
-    fn update(&self, b: &Building, now: SimNow, (map, .., flames, puffs): &mut SystemParamItem<Self::Params>) {
-        let Some(lit) = b.lit_at(map.0.now) else { return };
-        self.0.update(now.secs_since(lit), ticks_f32(BURN_TICKS) * TICK_SECS, flames, puffs);
+    fn update(
+        &self,
+        b: &Building,
+        now: SimNow,
+        (map, .., flames, puffs): &mut SystemParamItem<Self::Params>,
+    ) {
+        let Some(lit) = b.lit_at(map.0.now) else {
+            return;
+        };
+        self.0.update(
+            now.secs_since(lit),
+            ticks_f32(BURN_TICKS) * TICK_SECS,
+            flames,
+            puffs,
+        );
     }
 }
 
@@ -67,6 +100,9 @@ pub struct BurningBuildingsPlugin;
 
 impl Plugin for BurningBuildingsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, sync_views::<BurningBuildingView>.after(crate::buildings::RespawnBuildings));
+        app.add_systems(
+            Update,
+            sync_views::<BurningBuildingView>.after(crate::buildings::RespawnBuildings),
+        );
     }
 }

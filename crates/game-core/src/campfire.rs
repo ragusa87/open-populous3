@@ -5,8 +5,8 @@
 
 use crate::map::GameMap;
 use crate::placement::blocked_at;
-use crate::tribes::Owner;
 use crate::time::Ticks;
+use crate::tribes::Owner;
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Ticks a camp fire burns with nobody around before it goes out (placeholder to tune).
@@ -54,8 +54,16 @@ impl Campfire {
     /// A camp fire at the centre of `cell`.
     pub fn new(id: u32, owner: impl Into<Owner>, (cx, cz): (i32, i32)) -> Self {
         let owner = owner.into();
-        let centre = |c: i32| (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16;
-        Campfire { id, owner, x: centre(cx), z: centre(cz), unattended: 0 }
+        let centre = |c: i32| {
+            (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16
+        };
+        Campfire {
+            id,
+            owner,
+            x: centre(cx),
+            z: centre(cz),
+            unattended: 0,
+        }
     }
 
     pub fn cell(&self) -> (i32, i32) {
@@ -73,23 +81,33 @@ impl Campfire {
 }
 
 fn cell_of((x, z): (u16, u16)) -> (i32, i32) {
-    ((x as u32 / WORLD_UNITS_PER_CELL) as i32, (z as u32 / WORLD_UNITS_PER_CELL) as i32)
+    (
+        (x as u32 / WORLD_UNITS_PER_CELL) as i32,
+        (z as u32 / WORLD_UNITS_PER_CELL) as i32,
+    )
 }
 
 /// Point `k` (any value, taken modulo `RING_POINTS`) of the ring around `centre`.
 pub fn ring_point(centre: (u16, u16), k: u8) -> (u16, u16) {
     let (dx, dz) = RING_DIRS[(k % RING_POINTS) as usize];
-    (centre.0.wrapping_add((dx * RING / 1024) as u16), centre.1.wrapping_add((dz * RING / 1024) as u16))
+    (
+        centre.0.wrapping_add((dx * RING / 1024) as u16),
+        centre.1.wrapping_add((dz * RING / 1024) as u16),
+    )
 }
 
 /// The ring point of `centre` closest to `from` (shortest way around the torus).
 pub fn nearest_point(centre: (u16, u16), from: (u16, u16)) -> u8 {
-    let (dx, dz) = (crate::unit::torus_delta(centre.0, from.0) as i64, crate::unit::torus_delta(centre.1, from.1) as i64);
-    (0..RING_POINTS).max_by_key(|&k| {
-        let (cx, cz) = RING_DIRS[k as usize];
-        cx as i64 * dx + cz as i64 * dz
-    })
-    .unwrap_or(0)
+    let (dx, dz) = (
+        crate::unit::torus_delta(centre.0, from.0) as i64,
+        crate::unit::torus_delta(centre.1, from.1) as i64,
+    );
+    (0..RING_POINTS)
+        .max_by_key(|&k| {
+            let (cx, cz) = RING_DIRS[k as usize];
+            cx as i64 * dx + cz as i64 * dz
+        })
+        .unwrap_or(0)
 }
 
 /// The cell a camp fire lit at world point `p` takes.
@@ -103,14 +121,30 @@ pub fn cell_at(p: (u16, u16)) -> (i32, i32) {
 pub fn can_place(map: &GameMap, (cx, cz): (i32, i32)) -> bool {
     let corners = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dz)| (cx + dx, cz + dz));
     let heights = corners.map(|(x, z)| map.terrain.get(x, z));
-    let (lo, hi) = (heights.iter().min().copied().unwrap_or(0), heights.iter().max().copied().unwrap_or(0));
+    let (lo, hi) = (
+        heights.iter().min().copied().unwrap_or(0),
+        heights.iter().max().copied().unwrap_or(0),
+    );
     if corners.iter().any(|&(x, z)| map.terrain.is_water(x, z)) || hi - lo > FLAT_SPREAD {
         return false;
     }
     let unit = WORLD_UNITS_PER_CELL as i32;
-    let at = |fx: i32, fz: i32| (((cx * unit + fx).rem_euclid(128 * unit)) as u16, ((cz * unit + fz).rem_euclid(128 * unit)) as u16);
+    let at = |fx: i32, fz: i32| {
+        (
+            ((cx * unit + fx).rem_euclid(128 * unit)) as u16,
+            ((cz * unit + fz).rem_euclid(128 * unit)) as u16,
+        )
+    };
     let q = unit / 4;
-    [at(unit / 2, unit / 2), at(q, q), at(unit - q, q), at(q, unit - q), at(unit - q, unit - q)].into_iter().all(|p| blocked_at(map, p, None).is_none())
+    [
+        at(unit / 2, unit / 2),
+        at(q, q),
+        at(unit - q, q),
+        at(q, unit - q),
+        at(unit - q, unit - q),
+    ]
+    .into_iter()
+    .all(|p| blocked_at(map, p, None).is_none())
 }
 
 #[cfg(test)]
@@ -144,7 +178,11 @@ mod tests {
         assert_eq!(ring_point(c, 0), (1000 + RING as u16, 1000));
         assert_eq!(ring_point(c, 4), (1000, 1000 + RING as u16));
         assert_eq!(ring_point(c, 20), ring_point(c, 4), "wraps around the ring");
-        assert_eq!(ring_point((10, 10), 8).0, 10u16.wrapping_sub(RING as u16), "wraps around the map");
+        assert_eq!(
+            ring_point((10, 10), 8).0,
+            10u16.wrapping_sub(RING as u16),
+            "wraps around the map"
+        );
     }
 
     #[test]
@@ -158,8 +196,15 @@ mod tests {
     #[test]
     fn lit_at_a_cell_centre() {
         let f = Campfire::new(1, TribeId::Blue, (30, 40));
-        assert_eq!((f.x, f.z, f.cell()), (30 * 512 + 256, 40 * 512 + 256, (30, 40)));
-        assert_eq!(Campfire::new(1, TribeId::Blue, (-1, 128)).cell(), (127, 0), "wraps");
+        assert_eq!(
+            (f.x, f.z, f.cell()),
+            (30 * 512 + 256, 40 * 512 + 256, (30, 40))
+        );
+        assert_eq!(
+            Campfire::new(1, TribeId::Blue, (-1, 128)).cell(),
+            (127, 0),
+            "wraps"
+        );
         assert_eq!(cell_at((30 * 512 + 511, 40 * 512)), (30, 40));
     }
 
@@ -174,7 +219,13 @@ mod tests {
         assert!(can_place(&m, (42, 32)), "away from it");
         m.trees.push(Tree::new((50, 50), 0, 3));
         assert!(!can_place(&m, (50, 50)), "a tree");
-        m.add_building(Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 60 * 512, 60 * 512, 0));
+        m.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            60 * 512,
+            60 * 512,
+            0,
+        ));
         assert!(!can_place(&m, (60, 60)), "a building");
         let (sx, sz) = (m.sites[0].x / 512, m.sites[0].z / 512);
         assert!(!can_place(&m, (sx as i32, sz as i32)), "the site");

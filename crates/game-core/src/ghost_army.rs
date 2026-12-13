@@ -41,13 +41,22 @@ pub struct Cast {
 
 /// Cast by tribe `owner` at `at` (world units).
 pub fn cast(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
-    Effect::new(owner, at, Countdown::new(CAST_TICKS), EffectKind::GhostArmy(Cast::default()))
+    Effect::new(
+        owner,
+        at,
+        Countdown::new(CAST_TICKS),
+        EffectKind::GhostArmy(Cast::default()),
+    )
 }
 
 impl Cast {
     /// One turn of the cast; on the last one, the priority scan, spawn and cap-cull all happen at once.
     pub fn turn(&mut self, at: (u16, u16), owner: Owner, world: &GameMap) -> Vec<WorldEvent> {
-        let events = if self.turn + 1 == CAST_TICKS.get() { resolve(at, owner, world) } else { Vec::new() };
+        let events = if self.turn + 1 == CAST_TICKS.get() {
+            resolve(at, owner, world)
+        } else {
+            Vec::new()
+        };
         self.turn += 1;
         events
     }
@@ -58,7 +67,11 @@ impl Cast {
 fn best_copy(at: (u16, u16), owner: Owner, world: &GameMap) -> (UnitKind, u8) {
     let size = world.terrain.size() as i32;
     let mut present: Vec<UnitKind> = Vec::new();
-    for u in world.units.iter().filter(|u| u.owner == owner && u.is_alive() && in_block(at, (u.x, u.z), size)) {
+    for u in world
+        .units
+        .iter()
+        .filter(|u| u.owner == owner && u.is_alive() && in_block(at, (u.x, u.z), size))
+    {
         if !present.contains(&u.kind) {
             present.push(u.kind);
         }
@@ -67,12 +80,22 @@ fn best_copy(at: (u16, u16), owner: Owner, world: &GameMap) -> (UnitKind, u8) {
         .into_iter()
         .filter_map(|k| k.stats().ghost_cast.map(|gc| (gc, k)))
         .min_by_key(|(gc, _)| gc.priority)
-        .map_or((UnitKind::Brave, UnitKind::Brave.stats().ghost_cast.unwrap().count), |(gc, k)| (k, gc.count))
+        .map_or(
+            (
+                UnitKind::Brave,
+                UnitKind::Brave.stats().ghost_cast.unwrap().count,
+            ),
+            |(gc, k)| (k, gc.count),
+        )
 }
 
 /// The tribe's living ghosts right now, all kinds together.
 fn ghost_count(owner: Owner, world: &GameMap) -> u32 {
-    world.units.iter().filter(|u| u.owner == owner && u.is_alive() && u.statuses.ghost).count() as u32
+    world
+        .units
+        .iter()
+        .filter(|u| u.owner == owner && u.is_alive() && u.statuses.ghost)
+        .count() as u32
 }
 
 /// The lowest-id living ghost of `owner`'s own tribe in the same count-tier as `count` (brave/shaman/specialist),
@@ -81,7 +104,15 @@ fn cull_target(owner: Owner, count: u8, world: &GameMap) -> Option<UnitId> {
     world
         .units
         .iter()
-        .filter(|u| u.owner == owner && u.is_alive() && u.statuses.ghost && u.kind.stats().ghost_cast.is_some_and(|gc| gc.count == count))
+        .filter(|u| {
+            u.owner == owner
+                && u.is_alive()
+                && u.statuses.ghost
+                && u.kind
+                    .stats()
+                    .ghost_cast
+                    .is_some_and(|gc| gc.count == count)
+        })
         .min_by_key(|u| u.id)
         .map(|u| u.id)
 }
@@ -94,7 +125,12 @@ fn resolve(at: (u16, u16), owner: Owner, world: &GameMap) -> Vec<WorldEvent> {
     {
         events.push(WorldEvent::DestroyGhost { unit });
     }
-    events.push(WorldEvent::SpawnGhosts { owner, kind, count, at });
+    events.push(WorldEvent::SpawnGhosts {
+        owner,
+        kind,
+        count,
+        at,
+    });
     events
 }
 
@@ -120,7 +156,10 @@ mod tests {
         map.spawn(TribeId::Blue, UnitKind::Brave, AT);
         map.spawn(TribeId::Blue, UnitKind::Firewarrior, AT);
         map.spawn(TribeId::Blue, UnitKind::Shaman, AT);
-        assert_eq!(best_copy(AT, Owner::Tribe(TribeId::Blue), &map), (UnitKind::Shaman, 1));
+        assert_eq!(
+            best_copy(AT, Owner::Tribe(TribeId::Blue), &map),
+            (UnitKind::Shaman, 1)
+        );
     }
 
     #[test]
@@ -135,7 +174,10 @@ mod tests {
     #[test]
     fn nothing_present_falls_back_to_brave() {
         let map = empty();
-        assert_eq!(best_copy(AT, Owner::Tribe(TribeId::Blue), &map), (UnitKind::Brave, 6));
+        assert_eq!(
+            best_copy(AT, Owner::Tribe(TribeId::Blue), &map),
+            (UnitKind::Brave, 6)
+        );
     }
 
     #[test]
@@ -143,15 +185,26 @@ mod tests {
         let mut map = empty();
         let ghost = map.spawn(TribeId::Blue, UnitKind::Shaman, AT).id;
         map.unit_mut(ghost).unwrap().statuses.ghost = true;
-        assert_eq!(best_copy(AT, Owner::Tribe(TribeId::Blue), &map), (UnitKind::Shaman, 1), "a ghost shaman is still the caster's best candidate, not excluded");
+        assert_eq!(
+            best_copy(AT, Owner::Tribe(TribeId::Blue), &map),
+            (UnitKind::Shaman, 1),
+            "a ghost shaman is still the caster's best candidate, not excluded"
+        );
     }
 
     #[test]
     fn only_the_casters_own_tribe_and_the_3x3_block_count() {
         let mut map = empty();
         map.spawn(TribeId::Red, UnitKind::Shaman, AT); // another tribe: never copied
-        map.spawn(TribeId::Blue, UnitKind::Shaman, (AT.0.wrapping_add(2000), AT.1)); // outside the block
-        assert_eq!(best_copy(AT, Owner::Tribe(TribeId::Blue), &map), (UnitKind::Brave, 6));
+        map.spawn(
+            TribeId::Blue,
+            UnitKind::Shaman,
+            (AT.0.wrapping_add(2000), AT.1),
+        ); // outside the block
+        assert_eq!(
+            best_copy(AT, Owner::Tribe(TribeId::Blue), &map),
+            (UnitKind::Brave, 6)
+        );
     }
 
     #[test]
@@ -161,13 +214,26 @@ mod tests {
         use crate::spell_book::{Availability, SpellKind};
 
         let mut map = GameMap::sandbox_walk();
-        map.tribe_state[0].spells.set(SpellKind::GhostArmy, Availability::Unlimited);
+        map.tribe_state[0]
+            .spells
+            .set(SpellKind::GhostArmy, Availability::Unlimited);
         let at = (map.units[0].x, map.units[0].z);
-        map.apply(&Command::Cast { player: TribeId::Blue, spell: Spell::GhostArmy { at } });
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: Spell::GhostArmy { at },
+        });
         map.run(crate::unit::CAST_RELEASE);
-        assert!(map.effects.entries().any(|(_, e)| matches!(e.kind, EffectKind::GhostArmy(_))), "the controller effect was added");
+        assert!(
+            map.effects
+                .entries()
+                .any(|(_, e)| matches!(e.kind, EffectKind::GhostArmy(_))),
+            "the controller effect was added"
+        );
         map.run(CAST_TICKS);
-        assert!(map.units.iter().any(|u| u.statuses.ghost), "and it resolved into ghosts");
+        assert!(
+            map.units.iter().any(|u| u.statuses.ghost),
+            "and it resolved into ghosts"
+        );
     }
 
     #[test]
@@ -179,7 +245,10 @@ mod tests {
         let ghosts: Vec<_> = map.units.iter().filter(|u| u.statuses.ghost).collect();
         assert_eq!(ghosts.len(), 6, "a brave's own count");
         for g in &ghosts {
-            assert!(torus_delta(AT.0, g.x).abs() <= SCATTER && torus_delta(AT.1, g.z).abs() <= SCATTER, "{g:?} too far from the cast point");
+            assert!(
+                torus_delta(AT.0, g.x).abs() <= SCATTER && torus_delta(AT.1, g.z).abs() <= SCATTER,
+                "{g:?} too far from the cast point"
+            );
             assert_eq!(g.kind, UnitKind::Brave);
         }
     }
@@ -190,23 +259,48 @@ mod tests {
         map.spawn(TribeId::Blue, UnitKind::Brave, AT);
         let existing: Vec<_> = (0..GHOST_ARMY_MAX)
             .map(|k| {
-                let id = map.spawn(TribeId::Blue, UnitKind::Brave, (AT.0.wrapping_add(k as u16 * 8), AT.1)).id;
+                let id = map
+                    .spawn(
+                        TribeId::Blue,
+                        UnitKind::Brave,
+                        (AT.0.wrapping_add(k as u16 * 8), AT.1),
+                    )
+                    .id;
                 map.unit_mut(id).unwrap().statuses.ghost = true;
                 id
             })
             .collect();
         // Well outside the 3 × 3 scan block, so it never wins the priority scan over the nearby braves (it would
         // otherwise, being a lower-priority shaman) — only relevant here to the cap/cull bucket-matching itself.
-        let shaman_ghost = map.spawn(TribeId::Blue, UnitKind::Shaman, (AT.0.wrapping_add(4000), AT.1)).id;
+        let shaman_ghost = map
+            .spawn(
+                TribeId::Blue,
+                UnitKind::Shaman,
+                (AT.0.wrapping_add(4000), AT.1),
+            )
+            .id;
         map.unit_mut(shaman_ghost).unwrap().statuses.ghost = true;
         map.add_effect(cast(TribeId::Blue, AT));
         map.run(CAST_TICKS);
-        assert!(map.unit(existing[0]).is_none(), "the lowest-id brave-tier ghost was culled to make room");
+        assert!(
+            map.unit(existing[0]).is_none(),
+            "the lowest-id brave-tier ghost was culled to make room"
+        );
         for &id in &existing[1..] {
-            assert!(map.unit(id).is_some(), "every other existing brave ghost survives");
+            assert!(
+                map.unit(id).is_some(),
+                "every other existing brave ghost survives"
+            );
         }
-        assert!(map.unit(shaman_ghost).is_some(), "a different count-tier: never touched by a brave-tier cull");
+        assert!(
+            map.unit(shaman_ghost).is_some(),
+            "a different count-tier: never touched by a brave-tier cull"
+        );
         let total_ghosts = map.units.iter().filter(|u| u.statuses.ghost).count();
-        assert_eq!(total_ghosts, GHOST_ARMY_MAX as usize - 1 + 6 + 1, "one brave-tier culled, the full new batch of 6 still spawned, the shaman ghost untouched");
+        assert_eq!(
+            total_ghosts,
+            GHOST_ARMY_MAX as usize - 1 + 6 + 1,
+            "one brave-tier culled, the full new batch of 6 still spawned, the shaman ghost untouched"
+        );
     }
 }

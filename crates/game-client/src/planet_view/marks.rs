@@ -93,12 +93,24 @@ pub fn head_look(kind: TotemKind) -> HeadLook {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MarkKind {
     /// `translucent`: the player's ghost army.
-    Person { shape: Shape, owner: Owner, translucent: bool },
+    Person {
+        shape: Shape,
+        owner: Owner,
+        translucent: bool,
+    },
     /// An original panel sprite (`hfx0-0.dat`), `stand_in` without it.
-    Icon { sprite: usize, owner: Owner, stand_in: StandIn },
+    Icon {
+        sprite: usize,
+        owner: Owner,
+        stand_in: StandIn,
+    },
     /// A hut, drawn in both modes: a white house with a ring per place on its wall, filled in its owner's colour for
     /// each person inside.
-    Hut { owner: Owner, places: u8, inside: u8 },
+    Hut {
+        owner: Owner,
+        places: u8,
+        inside: u8,
+    },
     /// Trees and wood piles: a green triangle over a black one.
     Tree,
     /// A reincarnation site's stone: a small circle of its tribe's colour with a cross in it.
@@ -187,7 +199,10 @@ fn cells((x, z): (u16, u16)) -> (f32, f32) {
 }
 
 fn cell_of((x, z): (u16, u16)) -> (i32, i32) {
-    ((x as u32 / WORLD_UNITS_PER_CELL) as i32, (z as u32 / WORLD_UNITS_PER_CELL) as i32)
+    (
+        (x as u32 / WORLD_UNITS_PER_CELL) as i32,
+        (z as u32 / WORLD_UNITS_PER_CELL) as i32,
+    )
 }
 
 /// Where another tribe's spies hide its people from `player` (rev/ui.md "What the globe shows"): each
@@ -195,15 +210,31 @@ fn cell_of((x, z): (u16, u16)) -> (i32, i32) {
 /// raised by the ground's height there (`footprints::coverage_radius`) [guess: any garrison slot; the radius the
 /// same as the player's own towers' discs].
 pub fn spy_cover(map: &GameMap, player: TribeId) -> Vec<(Owner, (f32, f32), f32)> {
-    let Some(r) = map.balance.detection.radius(UnitKind::Spy) else { return Vec::new() };
+    let Some(r) = map.balance.detection.radius(UnitKind::Spy) else {
+        return Vec::new();
+    };
     map.buildings
         .iter()
-        .filter(|b| b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built && b.owner != Owner::Tribe(player))
-        .filter(|b| map.units.iter().any(|u| u.kind == UnitKind::Spy && u.inside.as_ref().is_some_and(|i| i.building == b.id)))
+        .filter(|b| {
+            b.kind == BuildingKind::DrumTower
+                && b.stage() == Stage::Built
+                && b.owner != Owner::Tribe(player)
+        })
+        .filter(|b| {
+            map.units.iter().any(|u| {
+                u.kind == UnitKind::Spy && u.inside.as_ref().is_some_and(|i| i.building == b.id)
+            })
+        })
         .map(|b| {
             let (x, z) = b.centre();
-            let h = map.terrain.height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
-            (b.owner, cells((x, z)), super::footprints::coverage_radius(r as i32, h) as f32)
+            let h = map
+                .terrain
+                .height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL);
+            (
+                b.owner,
+                cells((x, z)),
+                super::footprints::coverage_radius(r as i32, h) as f32,
+            )
         })
         .collect()
 }
@@ -214,7 +245,13 @@ pub fn spy_cover(map: &GameMap, player: TribeId) -> Vec<(Owner, (f32, f32), f32)
 /// buildings stay]; the player's own always show; fights show through it. Never shown: discoveries, shots, spells,
 /// people inside a building.
 pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
-    let hidden = |owner: Owner, at: (u16, u16)| owner != Owner::Tribe(player) && map.fog.as_ref().is_some_and(|f| f.hides(player, cell_of(at)));
+    let hidden = |owner: Owner, at: (u16, u16)| {
+        owner != Owner::Tribe(player)
+            && map
+                .fog
+                .as_ref()
+                .is_some_and(|f| f.hides(player, cell_of(at)))
+    };
     let cover = spy_cover(map, player);
     let size = map.terrain.size() as f32;
     let covered = |owner: Owner, at: (u16, u16)| {
@@ -225,70 +262,164 @@ pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
         })
     };
     let spy_aboard = |v: &game_core::vehicle::Vehicle| {
-        v.owner != Owner::Tribe(player) && v.passengers.iter().any(|&id| map.units.iter().any(|u| u.id == id && u.kind == UnitKind::Spy))
+        v.owner != Owner::Tribe(player)
+            && v.passengers.iter().any(|&id| {
+                map.units
+                    .iter()
+                    .any(|u| u.id == id && u.kind == UnitKind::Spy)
+            })
     };
     let mut out = Vec::new();
     for b in &map.buildings {
         if b.stage() != Stage::Built || hidden(b.owner, b.centre()) {
             continue;
         }
-        let inside = || map.units.iter().filter(|u| u.inside.as_ref().is_some_and(|i| i.building == b.id));
+        let inside = || {
+            map.units
+                .iter()
+                .filter(|u| u.inside.as_ref().is_some_and(|i| i.building == b.id))
+        };
         let kind = match b.kind {
             BuildingKind::Hut { .. } => {
-                let shown = if b.owner == Owner::Tribe(player) { inside().count() } else { 0 };
+                let shown = if b.owner == Owner::Tribe(player) {
+                    inside().count()
+                } else {
+                    0
+                };
                 let places = b.kind.capacity();
-                MarkKind::Hut { owner: b.owner, places, inside: shown.min(places as usize) as u8 }
+                MarkKind::Hut {
+                    owner: b.owner,
+                    places,
+                    inside: shown.min(places as usize) as u8,
+                }
             }
             BuildingKind::WallPiece | BuildingKind::Gate => continue,
             BuildingKind::DrumTower => {
                 let last = inside().next_back().map(|u| u.kind);
-                MarkKind::Icon { sprite: tower_icon(last), owner: b.owner, stand_in: StandIn::Building(look(b.kind, last)) }
+                MarkKind::Icon {
+                    sprite: tower_icon(last),
+                    owner: b.owner,
+                    stand_in: StandIn::Building(look(b.kind, last)),
+                }
             }
-            kind => MarkKind::Icon { sprite: building_icon(kind), owner: b.owner, stand_in: StandIn::Building(look(kind, None)) },
+            kind => MarkKind::Icon {
+                sprite: building_icon(kind),
+                owner: b.owner,
+                stand_in: StandIn::Building(look(kind, None)),
+            },
         };
-        out.push(Mark { at: cells(b.centre()), kind });
+        out.push(Mark {
+            at: cells(b.centre()),
+            kind,
+        });
     }
     for c in &map.campfires {
         if !hidden(c.owner, (c.x, c.z)) {
-            out.push(Mark { at: cells((c.x, c.z)), kind: MarkKind::Icon { sprite: CAMPFIRE_ICON, owner: c.owner, stand_in: StandIn::Campfire } });
+            out.push(Mark {
+                at: cells((c.x, c.z)),
+                kind: MarkKind::Icon {
+                    sprite: CAMPFIRE_ICON,
+                    owner: c.owner,
+                    stand_in: StandIn::Campfire,
+                },
+            });
         }
     }
     for (_, v) in map.vehicles.iter() {
         if !hidden(v.owner, (v.x, v.z)) && !spy_aboard(v) {
-            let stand_in = StandIn::Vehicle(if v.kind == VehicleKind::Boat { Look::Boat } else { Look::Balloon });
-            out.push(Mark { at: cells((v.x, v.z)), kind: MarkKind::Icon { sprite: vehicle_icon(v.kind, v.owner), owner: v.owner, stand_in } });
+            let stand_in = StandIn::Vehicle(if v.kind == VehicleKind::Boat {
+                Look::Boat
+            } else {
+                Look::Balloon
+            });
+            out.push(Mark {
+                at: cells((v.x, v.z)),
+                kind: MarkKind::Icon {
+                    sprite: vehicle_icon(v.kind, v.owner),
+                    owner: v.owner,
+                    stand_in,
+                },
+            });
         }
     }
-    let scenery = |at: (u16, u16)| map.fog.as_ref().is_some_and(|f| f.hides(player, cell_of(at)));
-    for t in map.trees.iter().filter(|t| t.size > 0 && !scenery((t.x, t.z))) {
-        out.push(Mark { at: cells((t.x, t.z)), kind: MarkKind::Tree });
+    let scenery = |at: (u16, u16)| {
+        map.fog
+            .as_ref()
+            .is_some_and(|f| f.hides(player, cell_of(at)))
+    };
+    for t in map
+        .trees
+        .iter()
+        .filter(|t| t.size > 0 && !scenery((t.x, t.z)))
+    {
+        out.push(Mark {
+            at: cells((t.x, t.z)),
+            kind: MarkKind::Tree,
+        });
     }
     for w in map.wood.iter().filter(|w| !scenery((w.x, w.z))) {
-        out.push(Mark { at: cells((w.x, w.z)), kind: MarkKind::Tree });
+        out.push(Mark {
+            at: cells((w.x, w.z)),
+            kind: MarkKind::Tree,
+        });
     }
     for s in &map.sites {
         for slot in 0..8u8 {
             let at = s.slot_target(slot);
             if s.pillar_built(slot).is_some() && !hidden(Owner::Tribe(s.owner), at) {
-                out.push(Mark { at: cells(at), kind: MarkKind::Pillar(s.owner) });
+                out.push(Mark {
+                    at: cells(at),
+                    kind: MarkKind::Pillar(s.owner),
+                });
             }
         }
     }
-    for t in map.totems.iter().filter(|t| !t.is_gone() && !scenery((t.x, t.z))) {
-        out.push(Mark { at: cells((t.x, t.z)), kind: MarkKind::Icon { sprite: head_icon(t.kind), owner: Owner::Wild, stand_in: StandIn::Head(head_look(t.kind)) } });
+    for t in map
+        .totems
+        .iter()
+        .filter(|t| !t.is_gone() && !scenery((t.x, t.z)))
+    {
+        out.push(Mark {
+            at: cells((t.x, t.z)),
+            kind: MarkKind::Icon {
+                sprite: head_icon(t.kind),
+                owner: Owner::Wild,
+                stand_in: StandIn::Head(head_look(t.kind)),
+            },
+        });
     }
     for u in &map.units {
-        let in_spy_vehicle = u.aboard.and_then(|id| map.vehicles.get(id)).is_some_and(spy_aboard);
-        if u.inside.is_some() || hidden(u.owner, (u.x, u.z)) || covered(u.owner, (u.x, u.z)) || in_spy_vehicle {
+        let in_spy_vehicle = u
+            .aboard
+            .and_then(|id| map.vehicles.get(id))
+            .is_some_and(spy_aboard);
+        if u.inside.is_some()
+            || hidden(u.owner, (u.x, u.z))
+            || covered(u.owner, (u.x, u.z))
+            || in_spy_vehicle
+        {
             continue;
         }
         let translucent = u.statuses.ghost && u.owner == Owner::Tribe(player);
-        out.push(Mark { at: cells((u.x, u.z)), kind: MarkKind::Person { shape: shape(u.kind), owner: u.owner, translucent } });
+        out.push(Mark {
+            at: cells((u.x, u.z)),
+            kind: MarkKind::Person {
+                shape: shape(u.kind),
+                owner: u.owner,
+                translucent,
+            },
+        });
     }
     if turn % (2 * FIGHT_BLINK_TURNS) < FIGHT_BLINK_TURNS {
         for (_, m) in map.coordinators.melees.iter() {
-            let at = m.centre.and_then(|id| map.units.iter().find(|u| u.id == id)).map_or(m.at, |u| (u.x, u.z));
-            out.push(Mark { at: cells(at), kind: MarkKind::Fight });
+            let at = m
+                .centre
+                .and_then(|id| map.units.iter().find(|u| u.id == id))
+                .map_or(m.at, |u| (u.x, u.z));
+            out.push(Mark {
+                at: cells(at),
+                kind: MarkKind::Fight,
+            });
         }
     }
     out
@@ -312,15 +443,24 @@ mod tests {
         map
     }
 
-    fn unit_at(map: &mut GameMap, kind: UnitKind, owner: TribeId, cell: (u16, u16)) -> game_core::unit::UnitId {
-        map.spawn(owner, kind, (cell.0 * 512 + 256, cell.1 * 512 + 256)).id
+    fn unit_at(
+        map: &mut GameMap,
+        kind: UnitKind,
+        owner: TribeId,
+        cell: (u16, u16),
+    ) -> game_core::unit::UnitId {
+        map.spawn(owner, kind, (cell.0 * 512 + 256, cell.1 * 512 + 256))
+            .id
     }
 
     fn people(marks: &[Mark]) -> Vec<Shape> {
-        marks.iter().filter_map(|m| match m.kind {
-            MarkKind::Person { shape, .. } => Some(shape),
-            _ => None,
-        }).collect()
+        marks
+            .iter()
+            .filter_map(|m| match m.kind {
+                MarkKind::Person { shape, .. } => Some(shape),
+                _ => None,
+            })
+            .collect()
     }
 
     #[test]
@@ -336,7 +476,10 @@ mod tests {
         assert_eq!(look(BuildingKind::Temple, None), Look::Person(Shape::Plus));
         assert_eq!(look(BuildingKind::AirshipHut, None), Look::Balloon);
         assert_eq!(look(BuildingKind::DrumTower, None), Look::Empty);
-        assert_eq!(look(BuildingKind::DrumTower, Some(UnitKind::Spy)), Look::Tower(Shape::Triangle));
+        assert_eq!(
+            look(BuildingKind::DrumTower, Some(UnitKind::Spy)),
+            Look::Tower(Shape::Triangle)
+        );
         assert_eq!(look(BuildingKind::GuardPost, None), Look::House);
     }
 
@@ -345,9 +488,15 @@ mod tests {
         let mut map = blank();
         unit_at(&mut map, UnitKind::Brave, TribeId::Blue, (10, 10));
         let w = unit_at(&mut map, UnitKind::Warrior, TribeId::Blue, (12, 10));
-        assert_eq!(people(&marks(&map, TribeId::Blue, 0)), vec![Shape::Disc(5), Shape::Diamond]);
+        assert_eq!(
+            people(&marks(&map, TribeId::Blue, 0)),
+            vec![Shape::Disc(5), Shape::Diamond]
+        );
         let b = map.new_id_of();
-        map.units.iter_mut().find(|u| u.id == w).unwrap().inside = Some(game_core::unit::Inside { building: b, door: (0, 0) });
+        map.units.iter_mut().find(|u| u.id == w).unwrap().inside = Some(game_core::unit::Inside {
+            building: b,
+            door: (0, 0),
+        });
         assert_eq!(people(&marks(&map, TribeId::Blue, 0)), vec![Shape::Disc(5)]);
     }
 
@@ -355,17 +504,25 @@ mod tests {
     fn a_hut_s_occupants_show_on_the_player_s_own_only() {
         let mut map = blank();
         for owner in [TribeId::Blue, TribeId::Red] {
-            let mut hut = Building::new(BuildingKind::Hut { size: 1 }, owner, 20 * 512, 20 * 512, 0);
+            let mut hut =
+                Building::new(BuildingKind::Hut { size: 1 }, owner, 20 * 512, 20 * 512, 0);
             hut.id = map.new_id_of();
             let id = hut.id;
             map.buildings.push(hut);
             let u = unit_at(&mut map, UnitKind::Brave, owner, (20, 20));
-            map.units.iter_mut().find(|x| x.id == u).unwrap().inside = Some(game_core::unit::Inside { building: id, door: (0, 0) });
+            map.units.iter_mut().find(|x| x.id == u).unwrap().inside =
+                Some(game_core::unit::Inside {
+                    building: id,
+                    door: (0, 0),
+                });
         }
-        let huts: Vec<(u8, u8)> = marks(&map, TribeId::Blue, 0).iter().filter_map(|m| match m.kind {
-            MarkKind::Hut { places, inside, .. } => Some((places, inside)),
-            _ => None,
-        }).collect();
+        let huts: Vec<(u8, u8)> = marks(&map, TribeId::Blue, 0)
+            .iter()
+            .filter_map(|m| match m.kind {
+                MarkKind::Hut { places, inside, .. } => Some((places, inside)),
+                _ => None,
+            })
+            .collect();
         assert_eq!(huts, vec![(3, 1), (3, 0)]);
     }
 
@@ -377,7 +534,10 @@ mod tests {
         unit_at(&mut map, UnitKind::Spy, TribeId::Red, (60, 60));
         assert_eq!(people(&marks(&map, TribeId::Blue, 0)), vec![Shape::Disc(5)]);
         map.fog.as_mut().unwrap().reveal(TribeId::Blue, (60, 60), 2);
-        assert_eq!(people(&marks(&map, TribeId::Blue, 0)), vec![Shape::Disc(5), Shape::Triangle]);
+        assert_eq!(
+            people(&marks(&map, TribeId::Blue, 0)),
+            vec![Shape::Disc(5), Shape::Triangle]
+        );
     }
 
     #[test]
@@ -390,37 +550,99 @@ mod tests {
         unit_at(&mut map, UnitKind::Warrior, TribeId::Red, (52, 50));
         unit_at(&mut map, UnitKind::Brave, TribeId::Red, (70, 50));
         unit_at(&mut map, UnitKind::Firewarrior, TribeId::Green, (51, 50));
-        assert_eq!(people(&marks(&map, TribeId::Blue, 0)).len(), 3, "no spy yet");
+        assert_eq!(
+            people(&marks(&map, TribeId::Blue, 0)).len(),
+            3,
+            "no spy yet"
+        );
         let spy = unit_at(&mut map, UnitKind::Spy, TribeId::Red, (50, 50));
-        map.units.iter_mut().find(|u| u.id == spy).unwrap().inside = Some(game_core::unit::Inside { building: id, door: (0, 0) });
-        assert_eq!(people(&marks(&map, TribeId::Blue, 0)), vec![Shape::Disc(5), Shape::Square], "the near red warrior hidden");
-        assert_eq!(people(&marks(&map, TribeId::Red, 0)).len(), 3, "never from its own tribe");
+        map.units.iter_mut().find(|u| u.id == spy).unwrap().inside =
+            Some(game_core::unit::Inside {
+                building: id,
+                door: (0, 0),
+            });
+        assert_eq!(
+            people(&marks(&map, TribeId::Blue, 0)),
+            vec![Shape::Disc(5), Shape::Square],
+            "the near red warrior hidden"
+        );
+        assert_eq!(
+            people(&marks(&map, TribeId::Red, 0)).len(),
+            3,
+            "never from its own tribe"
+        );
     }
 
     #[test]
     fn a_vehicle_carrying_a_spy_is_hidden_with_its_riders() {
         let mut map = blank();
-        let vehicle = |map: &GameMap| marks(map, TribeId::Blue, 0).iter().filter(|m| matches!(m.kind, MarkKind::Icon { stand_in: StandIn::Vehicle(_), .. })).count();
-        let boat = map.add_vehicle(game_core::vehicle::Vehicle::new(VehicleKind::Boat, TribeId::Red, (30 * 512, 30 * 512), game_core::angle::Angle::ZERO));
+        let vehicle = |map: &GameMap| {
+            marks(map, TribeId::Blue, 0)
+                .iter()
+                .filter(|m| {
+                    matches!(
+                        m.kind,
+                        MarkKind::Icon {
+                            stand_in: StandIn::Vehicle(_),
+                            ..
+                        }
+                    )
+                })
+                .count()
+        };
+        let boat = map.add_vehicle(game_core::vehicle::Vehicle::new(
+            VehicleKind::Boat,
+            TribeId::Red,
+            (30 * 512, 30 * 512),
+            game_core::angle::Angle::ZERO,
+        ));
         assert_eq!(vehicle(&map), 1);
         let spy = unit_at(&mut map, UnitKind::Spy, TribeId::Red, (30, 30));
         map.units.iter_mut().find(|u| u.id == spy).unwrap().aboard = Some(boat);
         map.vehicles.get_mut(boat).unwrap().passengers.push(spy);
         assert_eq!(vehicle(&map), 0);
         assert!(people(&marks(&map, TribeId::Blue, 0)).is_empty());
-        assert_eq!(vehicle(&{ let mut m = map.clone(); m.vehicles.get_mut(boat).unwrap().owner = Owner::Tribe(TribeId::Blue); m }), 1, "the player's own shows");
+        assert_eq!(
+            vehicle(&{
+                let mut m = map.clone();
+                m.vehicles.get_mut(boat).unwrap().owner = Owner::Tribe(TribeId::Blue);
+                m
+            }),
+            1,
+            "the player's own shows"
+        );
     }
 
     #[test]
     fn a_fight_shows_its_swords_4_turns_in_8_for_everyone() {
         let mut map = blank();
-        let (a, b) = (unit_at(&mut map, UnitKind::Warrior, TribeId::Red, (30, 30)), unit_at(&mut map, UnitKind::Warrior, TribeId::Green, (31, 30)));
-        let (a, b) = (map.units.iter().find(|u| u.id == a).unwrap().clone(), map.units.iter().find(|u| u.id == b).unwrap().clone());
+        let (a, b) = (
+            unit_at(&mut map, UnitKind::Warrior, TribeId::Red, (30, 30)),
+            unit_at(&mut map, UnitKind::Warrior, TribeId::Green, (31, 30)),
+        );
+        let (a, b) = (
+            map.units.iter().find(|u| u.id == a).unwrap().clone(),
+            map.units.iter().find(|u| u.id == b).unwrap().clone(),
+        );
         let id = map.new_id_of();
-        map.coordinators.melees.insert(id, game_core::melee::Melee::new(&a, &b, 0));
+        map.coordinators
+            .melees
+            .insert(id, game_core::melee::Melee::new(&a, &b, 0));
         map.fog = Some(game_core::fog::Fog::new(128, [TribeId::Blue].into_iter()));
-        let fights = |turn| marks(&map, TribeId::Blue, turn).iter().filter(|m| m.kind == MarkKind::Fight).count();
-        assert_eq!((0..8).map(fights).collect::<Vec<_>>(), [1, 1, 1, 1, 0, 0, 0, 0], "through the fog");
-        assert!(people(&marks(&map, TribeId::Blue, 0)).is_empty(), "its fighters stay hidden");
+        let fights = |turn| {
+            marks(&map, TribeId::Blue, turn)
+                .iter()
+                .filter(|m| m.kind == MarkKind::Fight)
+                .count()
+        };
+        assert_eq!(
+            (0..8).map(fights).collect::<Vec<_>>(),
+            [1, 1, 1, 1, 0, 0, 0, 0],
+            "through the fog"
+        );
+        assert!(
+            people(&marks(&map, TribeId::Blue, 0)).is_empty(),
+            "its fighters stay hidden"
+        );
     }
 }

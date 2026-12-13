@@ -25,12 +25,25 @@ impl GameMap {
     /// are gone, the shaman stands by the vault and the camera starts there. The level runs first until she takes
     /// orders. None when this map is not the tutorial (no such pole or vault), else the ground reshaped.
     pub fn skip_tutorial_to_blast(&mut self) -> Option<Vec<DirtyRect>> {
-        let pole = self.totems.iter().position(|t| t.gifts.iter().any(|g| matches!(g, Reward::Cast(Spell::LandBridge { .. }))))?;
-        let vault = self.buildings.iter().position(|b| b.vault.is_some_and(|v| v.reward == Some(Reward::Spell(SpellKind::Blast))))?;
-        let script = self.tribe_scripts.iter().position(|s| s.owner != TribeId::Blue)?;
+        let pole = self.totems.iter().position(|t| {
+            t.gifts
+                .iter()
+                .any(|g| matches!(g, Reward::Cast(Spell::LandBridge { .. })))
+        })?;
+        let vault = self.buildings.iter().position(|b| {
+            b.vault
+                .is_some_and(|v| v.reward == Some(Reward::Spell(SpellKind::Blast)))
+        })?;
+        let script = self
+            .tribe_scripts
+            .iter()
+            .position(|s| s.owner != TribeId::Blue)?;
         let mut dirty = Vec::new();
         for _ in 0..MAX_WAIT_TICKS {
-            if self.shaman_of(TribeId::Blue).is_none_or(crate::unit::Unit::takes_orders) {
+            if self
+                .shaman_of(TribeId::Blue)
+                .is_none_or(crate::unit::Unit::takes_orders)
+            {
                 break;
             }
             dirty.extend(self.tick());
@@ -48,14 +61,20 @@ impl GameMap {
             v.phase = VaultPhase::Spent;
         }
         for _ in 0..BLAST_SHOTS {
-            crate::worship::one_more_shot(&mut self.tribe_state[TribeId::Blue.as_usize()].spells, SpellKind::Blast);
+            crate::worship::one_more_shot(
+                &mut self.tribe_state[TribeId::Blue.as_usize()].spells,
+                SpellKind::Blast,
+            );
         }
         self.messages.clear();
         (self.user_inputs_disabled, self.active_flyby) = (false, None);
         let door = self.buildings[vault].door();
         self.teleport_shaman(TribeId::Blue, door);
         let cell = |v: u16| (v as u32 / pop3_format::WORLD_UNITS_PER_CELL) as i32;
-        self.start_camera = Some(crate::map::StartCamera { cell: Some((cell(door.0), cell(door.1))), angle: 0 });
+        self.start_camera = Some(crate::map::StartCamera {
+            cell: Some((cell(door.0), cell(door.1))),
+            angle: 0,
+        });
         Some(dirty)
     }
 }
@@ -76,15 +95,38 @@ mod tests {
         let red = (44 * 512, 40 * 512);
         let mut pole = Totem::new(TotemKind::Pole(0), at);
         pole.dormant = true;
-        pole.gifts = vec![Reward::Cast(Spell::LandBridge { from: (40, 41), to: (40, 50) }), Reward::Person { kind: UnitKind::Brave, owner: Some(Owner::Tribe(TribeId::Red)), at: red }];
+        pole.gifts = vec![
+            Reward::Cast(Spell::LandBridge {
+                from: (40, 41),
+                to: (40, 50),
+            }),
+            Reward::Person {
+                kind: UnitKind::Brave,
+                owner: Some(Owner::Tribe(TribeId::Red)),
+                at: red,
+            },
+        ];
         map.totems.push(pole);
         let mut vault = Building::new(BuildingKind::Vault, Owner::Wild, 30 * 512, 30 * 512, 0);
-        vault.vault = Some(crate::vault::Vault::new(Some(Reward::Spell(SpellKind::Blast)), 10));
+        vault.vault = Some(crate::vault::Vault::new(
+            Some(Reward::Spell(SpellKind::Blast)),
+            10,
+        ));
         let door = vault.door();
         map.add_building(vault);
         assert!(map.skip_tutorial_to_blast().is_some());
-        assert!(map.units.iter().any(|u| u.owner == TribeId::Red && (u.x, u.z) == red), "the red brave to blast");
-        assert!(map.tribe_state[0].spells.slot(SpellKind::Blast).is_some_and(|s| s.availability != crate::spell_book::Availability::Hidden));
+        assert!(
+            map.units
+                .iter()
+                .any(|u| u.owner == TribeId::Red && (u.x, u.z) == red),
+            "the red brave to blast"
+        );
+        assert!(
+            map.tribe_state[0]
+                .spells
+                .slot(SpellKind::Blast)
+                .is_some_and(|s| s.availability != crate::spell_book::Availability::Hidden)
+        );
         assert_eq!(map.tribe_scripts[0].var(30), 6);
         let s = map.shaman_of(TribeId::Blue).unwrap();
         assert_eq!((s.x, s.z), door);

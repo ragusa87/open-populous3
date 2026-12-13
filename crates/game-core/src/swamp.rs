@@ -16,8 +16,8 @@
 use crate::effect::{Effect, EffectKind};
 use crate::id::Id;
 use crate::time::{Countdown, Every, Ticks};
-use crate::unit::cell_of;
 use crate::tribes::Owner;
+use crate::unit::cell_of;
 
 /// `SWAMP_NUM_PEOPLE` (exe 10): a swamp's own kills, after which it ends early.
 pub const SWAMP_NUM_PEOPLE: u32 = 10;
@@ -42,13 +42,22 @@ pub struct Swamp {
 
 /// A swamp cast by tribe `owner` at `at` (world units).
 pub fn effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
-    Effect::new(owner, at, Countdown::new(LIFETIME), EffectKind::Swamp(Swamp::default()))
+    Effect::new(
+        owner,
+        at,
+        Countdown::new(LIFETIME),
+        EffectKind::Swamp(Swamp::default()),
+    )
 }
 
 /// The cells (wrapped, a `size`-cell-wide torus) a swamp at `at` covers: its own cell and the ring around it.
 pub fn cells((x, z): (u16, u16), size: i32) -> Vec<(i32, i32)> {
     let (cx, cz) = (cell_of(x), cell_of(z));
-    (-HALF..=HALF).flat_map(|dz| (-HALF..=HALF).map(move |dx| ((cx + dx).rem_euclid(size), (cz + dz).rem_euclid(size)))).collect()
+    (-HALF..=HALF)
+        .flat_map(|dz| {
+            (-HALF..=HALF).map(move |dx| ((cx + dx).rem_euclid(size), (cz + dz).rem_euclid(size)))
+        })
+        .collect()
 }
 
 /// Whether a swamp at `at` is over: `RUINED_CELLS` or more of its cells `bad` (open sea or heated).
@@ -57,8 +66,14 @@ pub fn ruined(at: (u16, u16), size: i32, bad: impl Fn((i32, i32)) -> bool) -> bo
 }
 
 /// The swamps of `owner` among `effects` past `MAX_PER_TRIBE`, oldest first (ids only grow).
-pub fn over_cap<'a>(effects: impl Iterator<Item = (Id<Effect>, &'a Effect)>, owner: Owner) -> Vec<Id<Effect>> {
-    let mut own: Vec<Id<Effect>> = effects.filter(|(_, e)| e.owner == owner && matches!(e.kind, EffectKind::Swamp(_))).map(|(id, _)| id).collect();
+pub fn over_cap<'a>(
+    effects: impl Iterator<Item = (Id<Effect>, &'a Effect)>,
+    owner: Owner,
+) -> Vec<Id<Effect>> {
+    let mut own: Vec<Id<Effect>> = effects
+        .filter(|(_, e)| e.owner == owner && matches!(e.kind, EffectKind::Swamp(_)))
+        .map(|(id, _)| id)
+        .collect();
     own.sort();
     own.truncate(own.len().saturating_sub(MAX_PER_TRIBE));
     own
@@ -67,17 +82,20 @@ pub fn over_cap<'a>(effects: impl Iterator<Item = (Id<Effect>, &'a Effect)>, own
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::map::GameMap;
-    use crate::status::{Timed, SHIELD_STEPS};
+    use crate::status::{SHIELD_STEPS, Timed};
     use crate::terrain::Heightmap;
+    use crate::tribes::TribeId;
     use crate::unit::UnitKind;
 
     #[test]
     fn covers_its_cell_and_the_ring_around_it_wrapped_at_the_edge() {
         let at = cells((0, 0), 128);
         assert_eq!(at.len(), 9);
-        assert!(at.contains(&(0, 0)) && at.contains(&(1, 1)) && at.contains(&(127, 127)), "wraps past the map's edge");
+        assert!(
+            at.contains(&(0, 0)) && at.contains(&(1, 1)) && at.contains(&(127, 127)),
+            "wraps past the map's edge"
+        );
     }
 
     const AT: (u16, u16) = (10 * 512 + 256, 20 * 512 + 256);
@@ -101,12 +119,21 @@ mod tests {
         let shielded = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
         map.unit_mut(shielded).unwrap().statuses.shield = Timed::steps(SHIELD_STEPS);
         let inside = map.spawn(TribeId::Red, UnitKind::Brave, AT).id;
-        map.unit_mut(inside).unwrap().inside = Some(crate::unit::Inside { building: crate::id::Id::from_raw(50), door: AT });
+        map.unit_mut(inside).unwrap().inside = Some(crate::unit::Inside {
+            building: crate::id::Id::from_raw(50),
+            door: AT,
+        });
         let all = [own, foe, shielded, inside];
         map.run(Ticks::new(3));
-        assert!(all.iter().all(|&u| map.unit(u).unwrap().is_alive()), "not yet its turn");
+        assert!(
+            all.iter().all(|&u| map.unit(u).unwrap().is_alive()),
+            "not yet its turn"
+        );
         map.tick();
-        assert!(all.iter().all(|&u| !map.unit(u).unwrap().is_alive()), "its own tribe, a shielded enemy, and one hidden inside a building: none spared");
+        assert!(
+            all.iter().all(|&u| !map.unit(u).unwrap().is_alive()),
+            "its own tribe, a shielded enemy, and one hidden inside a building: none spared"
+        );
     }
 
     #[test]
@@ -120,7 +147,11 @@ mod tests {
             Some(EffectKind::Swamp(s)) => s.processed,
             _ => panic!("gone or not a swamp"),
         };
-        assert_eq!((processed(&map, first), processed(&map, second)), (0, 1), "the later one claims the overlap, not the earlier");
+        assert_eq!(
+            (processed(&map, first), processed(&map, second)),
+            (0, 1),
+            "the later one claims the overlap, not the earlier"
+        );
     }
 
     #[test]
@@ -128,10 +159,17 @@ mod tests {
         let mut map = bare();
         let id = map.add_effect(effect(TribeId::Blue, AT));
         for n in 0..SWAMP_NUM_PEOPLE {
-            map.spawn(TribeId::Red, UnitKind::Brave, (AT.0.wrapping_add(n as u16), AT.1));
+            map.spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (AT.0.wrapping_add(n as u16), AT.1),
+            );
         }
         map.run(Ticks::new(4));
-        assert!(!map.effects.contains(id), "ended early, long before its 32 000-turn lifetime");
+        assert!(
+            !map.effects.contains(id),
+            "ended early, long before its 32 000-turn lifetime"
+        );
     }
 
     #[test]
@@ -141,7 +179,11 @@ mod tests {
         assert!(ruined(AT, 128, bad(5)));
     }
 
-    fn sea_points(map: &mut GameMap, xs: std::ops::RangeInclusive<i32>, zs: std::ops::RangeInclusive<i32>) {
+    fn sea_points(
+        map: &mut GameMap,
+        xs: std::ops::RangeInclusive<i32>,
+        zs: std::ops::RangeInclusive<i32>,
+    ) {
         for z in zs {
             for x in xs.clone() {
                 map.terrain.set(x, z, 0);
@@ -155,19 +197,35 @@ mod tests {
         let id = map.add_effect(effect(TribeId::Blue, AT));
         sea_points(&mut map, 0..=11, 0..=127);
         map.run(Ticks::new(8));
-        assert!(map.effects.contains(id), "3 open sea cells, the next column only shore");
+        assert!(
+            map.effects.contains(id),
+            "3 open sea cells, the next column only shore"
+        );
         sea_points(&mut map, 12..=12, 0..=22);
-        let brave = map.spawn(TribeId::Red, UnitKind::Brave, (11 * 512 + 256, 21 * 512 + 256)).id;
+        let brave = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (11 * 512 + 256, 21 * 512 + 256),
+            )
+            .id;
         map.run(Ticks::new(4));
         assert!(!map.effects.contains(id), "5 open sea cells");
-        assert!(map.unit(brave).unwrap().is_alive(), "a ruined swamp kills no more");
+        assert!(
+            map.unit(brave).unwrap().is_alive(),
+            "a ruined swamp kills no more"
+        );
     }
 
     #[test]
     fn ends_once_five_of_its_cells_are_heated_lava() {
         let mut map = bare();
         let id = map.add_effect(effect(TribeId::Blue, AT));
-        map.add_effect(crate::lava::effect(TribeId::Red, AT, vec![(9, 19), (10, 19), (11, 19), (9, 20)]));
+        map.add_effect(crate::lava::effect(
+            TribeId::Red,
+            AT,
+            vec![(9, 19), (10, 19), (11, 19), (9, 20)],
+        ));
         map.run(Ticks::new(4));
         assert!(map.effects.contains(id), "4 heated cells");
         map.add_effect(crate::lava::effect(TribeId::Red, AT, vec![(10, 20)]));
@@ -179,9 +237,17 @@ mod tests {
     fn a_tribes_31st_swamp_removes_its_oldest_only() {
         let mut map = bare();
         let foe = map.add_effect(effect(TribeId::Red, AT));
-        let ids: Vec<_> = (0..=MAX_PER_TRIBE).map(|_| map.add_effect(effect(TribeId::Blue, AT))).collect();
+        let ids: Vec<_> = (0..=MAX_PER_TRIBE)
+            .map(|_| map.add_effect(effect(TribeId::Blue, AT)))
+            .collect();
         assert!(!map.effects.contains(ids[0]), "the oldest went");
-        assert!(ids[1..].iter().all(|&id| map.effects.contains(id)), "the 30 newest stay");
-        assert!(map.effects.contains(foe), "another tribe's own count is its own");
+        assert!(
+            ids[1..].iter().all(|&id| map.effects.contains(id)),
+            "the 30 newest stay"
+        );
+        assert!(
+            map.effects.contains(foe),
+            "another tribe's own count is its own"
+        );
     }
 }

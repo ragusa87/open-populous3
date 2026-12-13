@@ -11,20 +11,20 @@
 //! wherever it stood the moment the cast landed. The other spells are cast with C (demo: uses a
 //! charge, the shaman jumps).
 
-use super::panel::{TabContent, DARK_BROWN, INK, PANEL_WIDTH};
+use super::panel::{DARK_BROWN, INK, PANEL_WIDTH, TabContent};
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::pick_ground;
-use crate::units::{world_units, PLAYER};
+use crate::ui_button::Interaction;
+use crate::units::{PLAYER, world_units};
 use crate::virtual_cursor::CursorLook;
 use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
-use std::collections::HashMap;
 use game_core::command::Command;
 use game_core::map::GameMap;
 use game_core::spell::Spell;
-use game_core::spell_book::{Availability, SpellBook, SpellKind, SpellSlot, MAX_CHARGES};
+use game_core::spell_book::{Availability, MAX_CHARGES, SpellBook, SpellKind, SpellSlot};
 use pop3_format::WORLD_UNITS_PER_CELL;
+use std::collections::HashMap;
 
 #[derive(Resource, Default)]
 pub struct SelectedSpell(pub Option<SpellKind>);
@@ -67,23 +67,48 @@ pub struct TileView {
 /// `loaded` of `room` dots filled with `dot`, the rest hollow (at most `MAX_CHARGES` in all).
 fn dots(dot: Dot, loaded: u8, room: u8) -> Vec<Dot> {
     let room = room.max(loaded).min(MAX_CHARGES);
-    (0..room).map(|n| if n < loaded { dot } else { Dot::Empty }).collect()
+    (0..room)
+        .map(|n| if n < loaded { dot } else { Dot::Empty })
+        .collect()
 }
 
 pub fn tile_view(slot: &SpellSlot) -> TileView {
     let label = short_label(slot.kind);
     let room = slot.stats.max_charges;
-    let base = TileView { style: TileStyle::Empty, label: "", dots: Vec::new(), progress: None, badge: None };
+    let base = TileView {
+        style: TileStyle::Empty,
+        label: "",
+        dots: Vec::new(),
+        progress: None,
+        badge: None,
+    };
     match slot.availability {
         Availability::Hidden => base,
-        Availability::Discoverable => TileView { style: TileStyle::Unknown, label: "?", ..base },
-        Availability::Provided { shots } => TileView { style: TileStyle::Gift, label, dots: dots(Dot::Gift, shots, room), ..base },
-        Availability::Unlimited => TileView { style: TileStyle::Own, label, dots: dots(Dot::Loaded, room, room), badge: Some("free".into()), ..base },
+        Availability::Discoverable => TileView {
+            style: TileStyle::Unknown,
+            label: "?",
+            ..base
+        },
+        Availability::Provided { shots } => TileView {
+            style: TileStyle::Gift,
+            label,
+            dots: dots(Dot::Gift, shots, room),
+            ..base
+        },
+        Availability::Unlimited => TileView {
+            style: TileStyle::Own,
+            label,
+            dots: dots(Dot::Loaded, room, room),
+            badge: Some("free".into()),
+            ..base
+        },
         Availability::Known => TileView {
             style: TileStyle::Own,
             label,
             dots: dots(Dot::Loaded, slot.charges, room),
-            progress: slot.is_recharging().then_some((slot.recharge, slot.stats.cost)),
+            progress: slot
+                .is_recharging()
+                .then_some((slot.recharge, slot.stats.cost)),
             badge: slot.paused.then(|| "paused".into()),
         },
     }
@@ -94,9 +119,14 @@ pub fn describe(slot: &SpellSlot) -> String {
     let name = slot.kind.name();
     match slot.availability {
         Availability::Hidden => String::new(),
-        Availability::Discoverable => "Unknown spell\nDiscover it (worship a totem) to use it.".into(),
+        Availability::Discoverable => {
+            "Unknown spell\nDiscover it (worship a totem) to use it.".into()
+        }
         Availability::Provided { shots } => {
-            format!("{name}\nProvided: {shots} use{} left, no recharge.", if shots == 1 { "" } else { "s" })
+            format!(
+                "{name}\nProvided: {shots} use{} left, no recharge.",
+                if shots == 1 { "" } else { "s" }
+            )
         }
         Availability::Unlimited => format!("{name}\nUnlimited uses."),
         Availability::Known => {
@@ -107,7 +137,10 @@ pub fn describe(slot: &SpellSlot) -> String {
                 (false, true) => format!("recharging {percent:.0}% (right click to pause)"),
                 (false, false) => "full".into(),
             };
-            format!("{name}\n{}/{max} charges, {state}. Cost {} mana.", slot.charges, slot.stats.cost)
+            format!(
+                "{name}\n{}/{max} charges, {state}. Cost {} mana.",
+                slot.charges, slot.stats.cost
+            )
         }
     }
 }
@@ -143,9 +176,17 @@ pub fn ground_spell(kind: SpellKind, at: (u16, u16), origin: (u16, u16)) -> Opti
     if let Some(spell) = Spell::at_point(kind, at) {
         return Some(spell);
     }
-    let cell = |(x, z): (u16, u16)| ((x as u32 / WORLD_UNITS_PER_CELL) as i32, (z as u32 / WORLD_UNITS_PER_CELL) as i32);
+    let cell = |(x, z): (u16, u16)| {
+        (
+            (x as u32 / WORLD_UNITS_PER_CELL) as i32,
+            (z as u32 / WORLD_UNITS_PER_CELL) as i32,
+        )
+    };
     match kind {
-        SpellKind::LandBridge => Some(Spell::LandBridge { from: cell(origin), to: cell(at) }),
+        SpellKind::LandBridge => Some(Spell::LandBridge {
+            from: cell(origin),
+            to: cell(at),
+        }),
         SpellKind::Flatten => Some(Spell::Flatten { at }),
         SpellKind::Erosion => Some(Spell::Erode { at: cell(at) }),
         _ => None,
@@ -211,7 +252,12 @@ pub fn generated_glyph_path(kind: SpellKind) -> Option<&'static str> {
         SpellKind::AngelOfDeath => "angel-of-death",
         SpellKind::Earthquake => "earthquake",
         SpellKind::Flatten => "flatten",
-        SpellKind::Convert | SpellKind::Volcano | SpellKind::Armageddon | SpellKind::MagicalShield | SpellKind::Teleport | SpellKind::Bloodlust => return None,
+        SpellKind::Convert
+        | SpellKind::Volcano
+        | SpellKind::Armageddon
+        | SpellKind::MagicalShield
+        | SpellKind::Teleport
+        | SpellKind::Bloodlust => return None,
     };
     Some(name)
 }
@@ -261,11 +307,18 @@ struct SpellInfo;
 #[derive(Resource, Default)]
 struct GeneratedSpellIcons(HashMap<SpellKind, Handle<Image>>);
 
-fn load_generated_icons(levels: Res<LevelList>, assets: Res<AssetServer>, mut icons: ResMut<GeneratedSpellIcons>) {
+fn load_generated_icons(
+    levels: Res<LevelList>,
+    assets: Res<AssetServer>,
+    mut icons: ResMut<GeneratedSpellIcons>,
+) {
     if levels.original {
         return;
     }
-    icons.0 = SpellKind::ALL.iter().filter_map(|&k| Some((k, assets.load(generated_glyph_asset(k)?)))).collect();
+    icons.0 = SpellKind::ALL
+        .iter()
+        .filter_map(|&k| Some((k, assets.load(generated_glyph_asset(k)?))))
+        .collect();
 }
 
 /// A spell's glyph to fly to the panel (`discovery`): the original's in dark ink, else the generated one.
@@ -278,8 +331,15 @@ pub struct FlyingGlyphs<'w> {
 
 impl FlyingGlyphs<'_> {
     pub fn glyph(&mut self, kind: SpellKind) -> Option<(Handle<Image>, Color)> {
-        let original = panel_glyph(kind).and_then(|index| self.icons.sprite(index, &mut self.images)).map(|g| (g.0, INK));
-        original.or_else(|| self.generated.0.get(&kind).map(|h| (h.clone(), Color::WHITE)))
+        let original = panel_glyph(kind)
+            .and_then(|index| self.icons.sprite(index, &mut self.images))
+            .map(|g| (g.0, INK));
+        original.or_else(|| {
+            self.generated
+                .0
+                .get(&kind)
+                .map(|h| (h.clone(), Color::WHITE))
+        })
     }
 }
 
@@ -287,14 +347,25 @@ impl FlyingGlyphs<'_> {
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct SpellTiles<'w, 's> {
     map: Res<'w, CurrentMap>,
-    tiles: Query<'w, 's, (&'static Tile, &'static UiGlobalTransform, &'static ComputedNode)>,
+    tiles: Query<
+        'w,
+        's,
+        (
+            &'static Tile,
+            &'static UiGlobalTransform,
+            &'static ComputedNode,
+        ),
+    >,
 }
 
 impl SpellTiles<'_, '_> {
     /// The centre of `kind`'s tile, logical pixels, once laid out.
     pub fn centre(&self, kind: SpellKind) -> Option<Vec2> {
         let slot = slot_of(&player_book(&self.map.0).slots, kind)?;
-        let (_, at, node) = self.tiles.iter().find(|(t, _, n)| t.0 == slot && n.size() != Vec2::ZERO)?;
+        let (_, at, node) = self
+            .tiles
+            .iter()
+            .find(|(t, _, n)| t.0 == slot && n.size() != Vec2::ZERO)?;
         Some(at.translation * node.inverse_scale_factor())
     }
 }
@@ -309,11 +380,21 @@ impl Plugin for SpellsPlugin {
             .add_systems(
                 Update,
                 (
-                    (tile_clicks.after(crate::units::SimStep), pause_clicks, cast_selected, aim_and_cast.after(crate::units::UnitInput).after(crate::hover::HoverSystems))
+                    (
+                        tile_clicks.after(crate::units::SimStep),
+                        pause_clicks,
+                        cast_selected,
+                        aim_and_cast
+                            .after(crate::units::UnitInput)
+                            .after(crate::hover::HoverSystems),
+                    )
                         .chain()
                         .in_set(crate::menu::Gameplay)
                         .run_if(not(crate::input_lock::input_locked)),
-                    (update_tiles.before(crate::progress_bar::DrawBars), show_given_rows),
+                    (
+                        update_tiles.before(crate::progress_bar::DrawBars),
+                        show_given_rows,
+                    ),
                     update_info,
                 )
                     .chain(),
@@ -321,7 +402,11 @@ impl Plugin for SpellsPlugin {
     }
 }
 
-fn spawn_tab(mut commands: Commands, tabs: Query<(Entity, &TabContent)>, look: Res<super::PanelLook>) {
+fn spawn_tab(
+    mut commands: Commands,
+    tabs: Query<(Entity, &TabContent)>,
+    look: Res<super::PanelLook>,
+) {
     if let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == 0) {
         commands.entity(entity).with_children(|c| match *look {
             super::PanelLook::Ours => spawn_spells(c, &SpellBook::new().slots),
@@ -340,13 +425,28 @@ pub(super) struct GivenOnly(pub Vec<usize>);
 pub(super) struct UnlessGiven(pub usize);
 
 fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
-    let row = Node { flex_direction: FlexDirection::Row, justify_content: JustifyContent::Center, column_gap: px(4), ..default() };
-    c.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() }).with_children(|rows| {
+    let row = Node {
+        flex_direction: FlexDirection::Row,
+        justify_content: JustifyContent::Center,
+        column_gap: px(4),
+        ..default()
+    };
+    c.spawn(Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: px(4),
+        ..default()
+    })
+    .with_children(|rows| {
         for kinds in ROWS {
             rows.spawn(row.clone()).with_children(|r| {
                 for &kind in kinds.iter() {
-                    let Some(i) = slot_of(slots, kind) else { continue };
-                    let stand_in = STAND_INS.iter().find(|s| s.1 == kind).and_then(|s| slot_of(slots, s.0));
+                    let Some(i) = slot_of(slots, kind) else {
+                        continue;
+                    };
+                    let stand_in = STAND_INS
+                        .iter()
+                        .find(|s| s.1 == kind)
+                        .and_then(|s| slot_of(slots, s.0));
                     if let Some(j) = stand_in {
                         spawn_tile(r, j, px(TILE)).insert(GivenOnly(vec![j]));
                     }
@@ -357,12 +457,16 @@ fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
                 }
             });
         }
-        let sandbox: Vec<usize> = SANDBOX_ROW.iter().filter_map(|&k| slot_of(slots, k)).collect();
-        rows.spawn((row.clone(), GivenOnly(sandbox.clone()))).with_children(|r| {
-            for &i in &sandbox {
-                spawn_tile(r, i, px(TILE));
-            }
-        });
+        let sandbox: Vec<usize> = SANDBOX_ROW
+            .iter()
+            .filter_map(|&k| slot_of(slots, k))
+            .collect();
+        rows.spawn((row.clone(), GivenOnly(sandbox.clone())))
+            .with_children(|r| {
+                for &i in &sandbox {
+                    spawn_tile(r, i, px(TILE));
+                }
+            });
         // The special spell has a row of its own, the whole width.
         for i in (0..slots.len()).filter(|&i| is_special(slots[i].kind)) {
             spawn_tile(rows, i, percent(100));
@@ -371,15 +475,25 @@ fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
     c.spawn((
         SpellInfo,
         Text::new(""),
-        TextFont { font_size: FontSize::Px(12.0), ..default() },
+        TextFont {
+            font_size: FontSize::Px(12.0),
+            ..default()
+        },
         TextColor(INK),
-        Node { min_height: px(48), ..default() },
+        Node {
+            min_height: px(48),
+            ..default()
+        },
     ));
 }
 
 /// The tile of slot `i`, `width` wide: its charge dots on top, its icon taking most of the room, its charge bar at
 /// the bottom (`progress_bar`, as a training unit's).
-fn spawn_tile<'a>(parent: &'a mut ChildSpawnerCommands, i: usize, width: Val) -> EntityCommands<'a> {
+fn spawn_tile<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    i: usize,
+    width: Val,
+) -> EntityCommands<'a> {
     let mut tile = parent.spawn((
         Tile(i),
         crate::ui_button::button(),
@@ -397,31 +511,97 @@ fn spawn_tile<'a>(parent: &'a mut ChildSpawnerCommands, i: usize, width: Val) ->
         BorderColor::all(Color::NONE),
     ));
     tile.with_children(|tile| {
-        tile.spawn(Node { column_gap: px(3), height: px(DOT), ..default() }).with_children(|row| {
+        tile.spawn(Node {
+            column_gap: px(3),
+            height: px(DOT),
+            ..default()
+        })
+        .with_children(|row| {
             for n in 0..MAX_CHARGES {
-                let dot = Node { width: px(DOT), height: px(DOT), border: UiRect::all(px(1)), border_radius: BorderRadius::MAX, ..default() };
-                row.spawn((DotView(i, n), dot, BackgroundColor(Color::NONE), BorderColor::all(Color::NONE)));
+                let dot = Node {
+                    width: px(DOT),
+                    height: px(DOT),
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                };
+                row.spawn((
+                    DotView(i, n),
+                    dot,
+                    BackgroundColor(Color::NONE),
+                    BorderColor::all(Color::NONE),
+                ));
             }
         });
-        tile.spawn(Node { flex_grow: 1.0, flex_direction: FlexDirection::Column, justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() })
-            .with_children(|icon| {
-                icon.spawn((TileIcon(i), ImageNode::default().with_color(INK), Node { display: Display::None, height: px(30), ..default() }));
-                icon.spawn((TileLabel(i), Text::new(""), TextFont { font_size: FontSize::Px(13.0), ..default() }, TextColor(INK)));
-                icon.spawn((TileBadge(i), Text::new(""), TextFont { font_size: FontSize::Px(10.0), ..default() }, TextColor(INK)));
-            });
+        tile.spawn(Node {
+            flex_grow: 1.0,
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|icon| {
+            icon.spawn((
+                TileIcon(i),
+                ImageNode::default().with_color(INK),
+                Node {
+                    display: Display::None,
+                    height: px(30),
+                    ..default()
+                },
+            ));
+            icon.spawn((
+                TileLabel(i),
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(13.0),
+                    ..default()
+                },
+                TextColor(INK),
+            ));
+            icon.spawn((
+                TileBadge(i),
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(10.0),
+                    ..default()
+                },
+                TextColor(INK),
+            ));
+        });
         let bar = crate::progress_bar::ProgressBar::horizontal(crate::progress_bar::FILL, true);
-        crate::progress_bar::spawn(tile, bar, Node { width: percent(100), height: px(4), ..default() }).insert(ChargeBar(i));
+        crate::progress_bar::spawn(
+            tile,
+            bar,
+            Node {
+                width: percent(100),
+                height: px(4),
+                ..default()
+            },
+        )
+        .insert(ChargeBar(i));
     });
     tile
 }
 
 /// Rows and tiles shown only while the book has one of their spells (`GivenOnly`), tiles hidden while it has the one
 /// taking their place (`UnlessGiven`).
-fn show_given_rows(map: Res<CurrentMap>, mut parts: Query<(Option<&GivenOnly>, Option<&UnlessGiven>, &mut Node), Or<(With<GivenOnly>, With<UnlessGiven>)>>) {
+fn show_given_rows(
+    map: Res<CurrentMap>,
+    mut parts: Query<
+        (Option<&GivenOnly>, Option<&UnlessGiven>, &mut Node),
+        Or<(With<GivenOnly>, With<UnlessGiven>)>,
+    >,
+) {
     let book = player_book(&map.0);
-    let given = |i: usize| book.slots.get(i).is_some_and(|s| s.availability != Availability::Hidden);
+    let given = |i: usize| {
+        book.slots
+            .get(i)
+            .is_some_and(|s| s.availability != Availability::Hidden)
+    };
     for (only, unless, mut node) in &mut parts {
-        let shown = only.is_none_or(|o| o.0.iter().any(|&i| given(i))) && unless.is_none_or(|u| !given(u.0));
+        let shown = only.is_none_or(|o| o.0.iter().any(|&i| given(i)))
+            && unless.is_none_or(|u| !given(u.0));
         let display = if shown { Display::Flex } else { Display::None };
         if node.display != display {
             node.display = display;
@@ -472,22 +652,38 @@ fn tile_clicks(
 
 /// Whether a left click on `slot`'s tile picks the spell up: not an empty slot nor a "?" still to discover.
 pub fn selectable(slot: &SpellSlot) -> bool {
-    !matches!(slot.availability, Availability::Hidden | Availability::Discoverable)
+    !matches!(
+        slot.availability,
+        Availability::Hidden | Availability::Discoverable
+    )
 }
 
 /// The command a right click on `slot`'s tile sends: pause or resume its recharge, only for a spell discovered and
 /// recharging with mana (known).
 pub fn pause_toggle(slot: &SpellSlot) -> Option<Command> {
-    (slot.availability == Availability::Known).then_some(Command::PauseSpell { player: PLAYER, kind: slot.kind, paused: !slot.paused })
+    (slot.availability == Availability::Known).then_some(Command::PauseSpell {
+        player: PLAYER,
+        kind: slot.kind,
+        paused: !slot.paused,
+    })
 }
 
 /// Right click on a spell's tile toggles its pause (`pause_toggle`).
-fn pause_clicks(mouse: Res<ButtonInput<MouseButton>>, tiles: Query<(&Interaction, &Tile)>, map: Res<CurrentMap>, mut schedule: ResMut<crate::units::GameSchedule>) {
+fn pause_clicks(
+    mouse: Res<ButtonInput<MouseButton>>,
+    tiles: Query<(&Interaction, &Tile)>,
+    map: Res<CurrentMap>,
+    mut schedule: ResMut<crate::units::GameSchedule>,
+) {
     let book = player_book(&map.0);
     if !mouse.just_pressed(MouseButton::Right) {
         return;
     }
-    if let Some(command) = tiles.iter().find(|(i, _)| **i == Interaction::Hovered).and_then(|(_, tile)| pause_toggle(&book.slots[tile.0])) {
+    if let Some(command) = tiles
+        .iter()
+        .find(|(i, _)| **i == Interaction::Hovered)
+        .and_then(|(_, tile)| pause_toggle(&book.slots[tile.0]))
+    {
         schedule.issue(command);
     }
 }
@@ -498,8 +694,15 @@ fn cast_selected(
     selected: Res<SelectedSpell>,
     mut schedule: ResMut<crate::units::GameSchedule>,
 ) {
-    if let (true, Some(kind)) = (keys.just_pressed(crate::keymap::Shortcut::CastSelf), selected.0) && ground_spell(kind, (0, 0), (0, 0)).is_none() {
-        schedule.issue(Command::CastSelf { player: PLAYER, kind });
+    if let (true, Some(kind)) = (
+        keys.just_pressed(crate::keymap::Shortcut::CastSelf),
+        selected.0,
+    ) && ground_spell(kind, (0, 0), (0, 0)).is_none()
+    {
+        schedule.issue(Command::CastSelf {
+            player: PLAYER,
+            kind,
+        });
     }
 }
 
@@ -537,7 +740,13 @@ fn aim_and_cast(
     let pick = |at: Vec2| {
         cams.iter().next().and_then(|cam| {
             let ray = cam.0.viewport_to_world(cam.1, at).ok()?;
-            pick_ground(&map.0.terrain, rig.focus, &params.0, ray.origin, *ray.direction)
+            pick_ground(
+                &map.0.terrain,
+                rig.focus,
+                &params.0,
+                ray.origin,
+                *ray.direction,
+            )
         })
     };
     let origin = if map.0.shaman_omni {
@@ -546,29 +755,55 @@ fn aim_and_cast(
     } else {
         map.0.shaman_of(PLAYER).map_or((0, 0), |u| (u.x, u.z))
     };
-    let target = crate::units::selection::hovered_aim_point(&map.0, hovered.0).or_else(|| pick(c).map(world_units));
+    let target = crate::units::selection::hovered_aim_point(&map.0, hovered.0)
+        .or_else(|| pick(c).map(world_units));
     let spell = target.and_then(|at| ground_spell(kind, at, origin));
     let ready = player_book(&map.0).slot(kind).is_some_and(|s| s.can_cast());
     let valid = spell.filter(|s| ready && map.0.can_cast(PLAYER, s));
-    look.set_if_neq(CursorLook::Spell { kind, valid: valid.is_some() });
+    look.set_if_neq(CursorLook::Spell {
+        kind,
+        valid: valid.is_some(),
+    });
     if let (true, Some(spell)) = (mouse.just_pressed(MouseButton::Left), valid) {
-        schedule.issue(Command::Cast { player: PLAYER, spell });
+        schedule.issue(Command::Cast {
+            player: PLAYER,
+            spell,
+        });
         selected.0 = None;
         look.set_if_neq(CursorLook::Arrow);
     }
 }
 
-
 fn update_tiles(
     map: Res<CurrentMap>,
     selected: Res<SelectedSpell>,
-    mut tiles: Query<(&Tile, &Interaction, &mut BackgroundColor, &mut BorderColor), (Without<DotView>, Without<super::original_panel::Framed>)>,
-    mut labels: Query<(&TileLabel, &mut Text, &mut TextFont, &mut Node), (Without<TileBadge>, Without<TileIcon>, Without<DotView>)>,
+    mut tiles: Query<
+        (&Tile, &Interaction, &mut BackgroundColor, &mut BorderColor),
+        (Without<DotView>, Without<super::original_panel::Framed>),
+    >,
+    mut labels: Query<
+        (&TileLabel, &mut Text, &mut TextFont, &mut Node),
+        (Without<TileBadge>, Without<TileIcon>, Without<DotView>),
+    >,
     mut badges: Query<(&TileBadge, &mut Text), Without<TileLabel>>,
-    mut glyphs: Query<(&TileIcon, &mut ImageNode, &mut Node), (Without<TileLabel>, Without<DotView>)>,
-    (mut icons, mut images, generated): (ResMut<crate::tooltip::IconImages>, ResMut<Assets<Image>>, Res<GeneratedSpellIcons>),
-    mut dot_views: Query<(&DotView, &mut BackgroundColor, &mut BorderColor, &mut Node), Without<Tile>>,
-    mut bars: Query<(&ChargeBar, &mut crate::progress_bar::ProgressBar, &mut Visibility)>,
+    mut glyphs: Query<
+        (&TileIcon, &mut ImageNode, &mut Node),
+        (Without<TileLabel>, Without<DotView>),
+    >,
+    (mut icons, mut images, generated): (
+        ResMut<crate::tooltip::IconImages>,
+        ResMut<Assets<Image>>,
+        Res<GeneratedSpellIcons>,
+    ),
+    mut dot_views: Query<
+        (&DotView, &mut BackgroundColor, &mut BorderColor, &mut Node),
+        Without<Tile>,
+    >,
+    mut bars: Query<(
+        &ChargeBar,
+        &mut crate::progress_bar::ProgressBar,
+        &mut Visibility,
+    )>,
 ) {
     let book = player_book(&map.0);
     let views: Vec<TileView> = book.slots.iter().map(tile_view).collect();
@@ -576,30 +811,44 @@ fn update_tiles(
         let v = &views[tile.0];
         let (fill, edge) = style_colors(v.style);
         bg.set_if_neq(BackgroundColor(fill));
-        let is_selected = selected.0 == Some(book.slots[tile.0].kind) && v.style != TileStyle::Empty;
-        border.set_if_neq(BorderColor::all(match (is_selected, interaction, v.style) {
-            (true, _, _) => Color::WHITE,
-            (_, _, TileStyle::Empty) => Color::NONE,
-            (_, Interaction::Hovered, _) => Color::srgb(1.0, 0.95, 0.7),
-            _ => edge,
-        }));
+        let is_selected =
+            selected.0 == Some(book.slots[tile.0].kind) && v.style != TileStyle::Empty;
+        border.set_if_neq(BorderColor::all(
+            match (is_selected, interaction, v.style) {
+                (true, _, _) => Color::WHITE,
+                (_, _, TileStyle::Empty) => Color::NONE,
+                (_, Interaction::Hovered, _) => Color::srgb(1.0, 0.95, 0.7),
+                _ => edge,
+            },
+        ));
     }
     // The original glyph when there is one, else the generated one (`GeneratedSpellIcons`) in its own
     // colours, else the spell's name. A known spell's original glyph in dark ink, a "?" as it is.
-    let glyph = |i: usize, icons: &mut crate::tooltip::IconImages, images: &mut Assets<Image>, generated: &GeneratedSpellIcons| {
+    let glyph = |i: usize,
+                 icons: &mut crate::tooltip::IconImages,
+                 images: &mut Assets<Image>,
+                 generated: &GeneratedSpellIcons| {
         match views[i].style {
             TileStyle::Own | TileStyle::Gift => {
                 let kind = book.slots[i].kind;
-                let original = panel_glyph(kind).and_then(|index| icons.sprite(index, images)).map(|g| (g.0, INK));
+                let original = panel_glyph(kind)
+                    .and_then(|index| icons.sprite(index, images))
+                    .map(|g| (g.0, INK));
                 original.or_else(|| generated.0.get(&kind).map(|h| (h.clone(), Color::WHITE)))
             }
-            TileStyle::Unknown => icons.sprite(UNKNOWN_GLYPH, images).map(|g| (g.0, Color::WHITE)),
+            TileStyle::Unknown => icons
+                .sprite(UNKNOWN_GLYPH, images)
+                .map(|g| (g.0, Color::WHITE)),
             TileStyle::Empty => None,
         }
     };
     for (g, mut image, mut node) in &mut glyphs {
         let shown = glyph(g.0, &mut icons, &mut images, &generated);
-        let display = if shown.is_some() { Display::Flex } else { Display::None };
+        let display = if shown.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
         if node.display != display {
             node.display = display;
         }
@@ -609,14 +858,22 @@ fn update_tiles(
     }
     for (l, mut text, mut font, mut node) in &mut labels {
         let v = &views[l.0];
-        let display = if glyph(l.0, &mut icons, &mut images, &generated).is_some() { Display::None } else { Display::Flex };
+        let display = if glyph(l.0, &mut icons, &mut images, &generated).is_some() {
+            Display::None
+        } else {
+            Display::Flex
+        };
         if node.display != display {
             node.display = display;
         }
         if text.0 != v.label {
             text.0 = v.label.to_string();
         }
-        font.font_size = FontSize::Px(if v.style == TileStyle::Unknown { 22.0 } else { 13.0 });
+        font.font_size = FontSize::Px(if v.style == TileStyle::Unknown {
+            22.0
+        } else {
+            13.0
+        });
     }
     for (b, mut text) in &mut badges {
         let badge = views[b.0].badge.clone().unwrap_or_default();
@@ -626,7 +883,11 @@ fn update_tiles(
     }
     for (dot, mut bg, mut rim, mut node) in &mut dot_views {
         let shown = views[dot.0].dots.get(dot.1 as usize).copied();
-        let display = if shown.is_some() { Display::Flex } else { Display::None };
+        let display = if shown.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
         if node.display != display {
             node.display = display;
         }
@@ -639,9 +900,18 @@ fn update_tiles(
     for (bar, mut widget, mut vis) in &mut bars {
         // Hidden, not removed, while no charge is on its way: the tile keeps its layout.
         let progress = views[bar.0].progress;
-        vis.set_if_neq(if progress.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        vis.set_if_neq(if progress.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
         let (mana, cost) = progress.unwrap_or((0, 1));
-        let shown = crate::progress_bar::ProgressBar { fill: mana as f32 / cost.max(1) as f32, fine: Some((mana, cost)), blocked: book.slots[bar.0].paused, ..*widget };
+        let shown = crate::progress_bar::ProgressBar {
+            fill: mana as f32 / cost.max(1) as f32,
+            fine: Some((mana, cost)),
+            blocked: book.slots[bar.0].paused,
+            ..*widget
+        };
         if *widget != shown {
             *widget = shown;
         }
@@ -655,9 +925,15 @@ fn update_info(
     mut info: Query<&mut Text, With<SpellInfo>>,
 ) {
     let book = player_book(&map.0);
-    let hovered = tiles.iter().find(|(_, i)| **i == Interaction::Hovered).map(|(t, _)| &book.slots[t.0]);
+    let hovered = tiles
+        .iter()
+        .find(|(_, i)| **i == Interaction::Hovered)
+        .map(|(t, _)| &book.slots[t.0]);
     let selected = selected.0.and_then(|k| book.slot(k));
-    let text = hovered.or(selected).map(describe).unwrap_or_else(|| "Click a spell to select it.".into());
+    let text = hovered
+        .or(selected)
+        .map(describe)
+        .unwrap_or_else(|| "Click a spell to select it.".into());
     for mut t in &mut info {
         t.0.clone_from(&text);
     }
@@ -673,22 +949,41 @@ mod tests {
 
     #[test]
     fn views_per_state() {
-        assert_eq!(tile_view(&slot(SpellKind::Blast, Availability::Hidden)).style, TileStyle::Empty);
+        assert_eq!(
+            tile_view(&slot(SpellKind::Blast, Availability::Hidden)).style,
+            TileStyle::Empty
+        );
         let unknown = tile_view(&slot(SpellKind::Blast, Availability::Discoverable));
         assert_eq!((unknown.style, unknown.label), (TileStyle::Unknown, "?"));
         let gift = tile_view(&slot(SpellKind::Blast, Availability::Provided { shots: 2 }));
-        assert_eq!((gift.style, gift.progress), (TileStyle::Gift, None), "light grey, no recharge");
-        assert_eq!(gift.dots, [Dot::Gift, Dot::Gift, Dot::Empty, Dot::Empty], "red gifted uses in the blast's room of 4");
-        let volcano = tile_view(&slot(SpellKind::Volcano, Availability::Provided { shots: 1 }));
+        assert_eq!(
+            (gift.style, gift.progress),
+            (TileStyle::Gift, None),
+            "light grey, no recharge"
+        );
+        assert_eq!(
+            gift.dots,
+            [Dot::Gift, Dot::Gift, Dot::Empty, Dot::Empty],
+            "red gifted uses in the blast's room of 4"
+        );
+        let volcano = tile_view(&slot(
+            SpellKind::Volcano,
+            Availability::Provided { shots: 1 },
+        ));
         assert_eq!(volcano.dots, [Dot::Gift], "a volcano holds one");
     }
 
     #[test]
     fn unlimited_is_ready_and_free() {
         let v = tile_view(&slot(SpellKind::Teleport, Availability::Unlimited));
-        assert_eq!((v.style, v.label, v.badge.as_deref(), v.progress), (TileStyle::Own, "Teleport", Some("free"), None));
+        assert_eq!(
+            (v.style, v.label, v.badge.as_deref(), v.progress),
+            (TileStyle::Own, "Teleport", Some("free"), None)
+        );
         assert!(v.dots.iter().all(|&d| d == Dot::Loaded));
-        assert!(describe(&slot(SpellKind::Teleport, Availability::Unlimited)).contains("Unlimited"));
+        assert!(
+            describe(&slot(SpellKind::Teleport, Availability::Unlimited)).contains("Unlimited")
+        );
     }
 
     #[test]
@@ -708,10 +1003,29 @@ mod tests {
     #[test]
     fn right_click_toggles_the_pause_of_known_spells_only() {
         let mut s = slot(SpellKind::Blast, Availability::Known);
-        assert_eq!(pause_toggle(&s), Some(Command::PauseSpell { player: PLAYER, kind: SpellKind::Blast, paused: true }));
+        assert_eq!(
+            pause_toggle(&s),
+            Some(Command::PauseSpell {
+                player: PLAYER,
+                kind: SpellKind::Blast,
+                paused: true
+            })
+        );
         s.paused = true;
-        assert_eq!(pause_toggle(&s), Some(Command::PauseSpell { player: PLAYER, kind: SpellKind::Blast, paused: false }));
-        for a in [Availability::Hidden, Availability::Discoverable, Availability::Provided { shots: 2 }, Availability::Unlimited] {
+        assert_eq!(
+            pause_toggle(&s),
+            Some(Command::PauseSpell {
+                player: PLAYER,
+                kind: SpellKind::Blast,
+                paused: false
+            })
+        );
+        for a in [
+            Availability::Hidden,
+            Availability::Discoverable,
+            Availability::Provided { shots: 2 },
+            Availability::Unlimited,
+        ] {
             assert_eq!(pause_toggle(&slot(SpellKind::Blast, a)), None, "{a:?}");
         }
     }
@@ -719,8 +1033,15 @@ mod tests {
     #[test]
     fn only_spells_in_hand_are_picked_up() {
         assert!(!selectable(&slot(SpellKind::Blast, Availability::Hidden)));
-        assert!(!selectable(&slot(SpellKind::Blast, Availability::Discoverable)));
-        for a in [Availability::Provided { shots: 1 }, Availability::Unlimited, Availability::Known] {
+        assert!(!selectable(&slot(
+            SpellKind::Blast,
+            Availability::Discoverable
+        )));
+        for a in [
+            Availability::Provided { shots: 1 },
+            Availability::Unlimited,
+            Availability::Known,
+        ] {
             assert!(selectable(&slot(SpellKind::Blast, a)));
         }
     }
@@ -731,7 +1052,11 @@ mod tests {
         s.charges = 1;
         s.paused = true;
         let v = tile_view(&s);
-        assert_eq!((v.badge.as_deref(), v.progress), (Some("paused"), Some((0, 40))), "the bar stays, frozen");
+        assert_eq!(
+            (v.badge.as_deref(), v.progress),
+            (Some("paused"), Some((0, 40))),
+            "the bar stays, frozen"
+        );
         assert!(describe(&s).contains("paused"));
         s.paused = false;
         assert!(describe(&s).contains("right click to pause"));
@@ -739,23 +1064,70 @@ mod tests {
 
     #[test]
     fn describe_mentions_state() {
-        assert!(describe(&slot(SpellKind::Flatten, Availability::Discoverable)).contains("Discover"));
-        assert!(describe(&slot(SpellKind::Volcano, Availability::Provided { shots: 1 })).contains("1 use left"));
+        assert!(
+            describe(&slot(SpellKind::Flatten, Availability::Discoverable)).contains("Discover")
+        );
+        assert!(
+            describe(&slot(
+                SpellKind::Volcano,
+                Availability::Provided { shots: 1 }
+            ))
+            .contains("1 use left")
+        );
     }
 
     #[test]
     fn only_spot_spells_are_aimed() {
-        assert_eq!(ground_spell(SpellKind::Teleport, (5, 6), (0, 0)), Some(Spell::Teleport { to: (5, 6) }));
-        assert_eq!(ground_spell(SpellKind::Blast, (5, 6), (0, 0)), Some(Spell::Blast { at: (5, 6) }));
-        assert_eq!(ground_spell(SpellKind::LandBridge, (5 * 512 + 9, 6 * 512), (512, 1023)), Some(Spell::LandBridge { from: (1, 1), to: (5, 6) }));
-        assert_eq!(ground_spell(SpellKind::Lightning, (700, 900), (0, 0)), Some(Spell::Lightning { at: (700, 900) }));
-        assert_eq!(ground_spell(SpellKind::Flatten, (5 * 512 + 300, 6 * 512 + 9), (0, 0)), Some(Spell::Flatten { at: (5 * 512 + 300, 6 * 512 + 9) }), "the exact point");
-        assert_eq!(ground_spell(SpellKind::Erosion, (5 * 512 + 9, 6 * 512), (0, 0)), Some(Spell::Erode { at: (5, 6) }));
-        assert_eq!(ground_spell(SpellKind::MagicalShield, (5, 6), (0, 0)), Some(Spell::MagicalShield { at: (5, 6) }));
-        assert_eq!(ground_spell(SpellKind::Bloodlust, (5, 6), (0, 0)), Some(Spell::Bloodlust { at: (5, 6) }));
-        assert_eq!(ground_spell(SpellKind::Invisibility, (5, 6), (0, 0)), Some(Spell::Invisibility { at: (5, 6) }));
-        assert_eq!(ground_spell(SpellKind::Swarm, (5, 6), (0, 0)), Some(Spell::Swarm { at: (5, 6) }));
-        assert_eq!(ground_spell(SpellKind::AngelOfDeath, (5, 6), (0, 0)), Some(Spell::AngelOfDeath { at: (5, 6) }));
+        assert_eq!(
+            ground_spell(SpellKind::Teleport, (5, 6), (0, 0)),
+            Some(Spell::Teleport { to: (5, 6) })
+        );
+        assert_eq!(
+            ground_spell(SpellKind::Blast, (5, 6), (0, 0)),
+            Some(Spell::Blast { at: (5, 6) })
+        );
+        assert_eq!(
+            ground_spell(SpellKind::LandBridge, (5 * 512 + 9, 6 * 512), (512, 1023)),
+            Some(Spell::LandBridge {
+                from: (1, 1),
+                to: (5, 6)
+            })
+        );
+        assert_eq!(
+            ground_spell(SpellKind::Lightning, (700, 900), (0, 0)),
+            Some(Spell::Lightning { at: (700, 900) })
+        );
+        assert_eq!(
+            ground_spell(SpellKind::Flatten, (5 * 512 + 300, 6 * 512 + 9), (0, 0)),
+            Some(Spell::Flatten {
+                at: (5 * 512 + 300, 6 * 512 + 9)
+            }),
+            "the exact point"
+        );
+        assert_eq!(
+            ground_spell(SpellKind::Erosion, (5 * 512 + 9, 6 * 512), (0, 0)),
+            Some(Spell::Erode { at: (5, 6) })
+        );
+        assert_eq!(
+            ground_spell(SpellKind::MagicalShield, (5, 6), (0, 0)),
+            Some(Spell::MagicalShield { at: (5, 6) })
+        );
+        assert_eq!(
+            ground_spell(SpellKind::Bloodlust, (5, 6), (0, 0)),
+            Some(Spell::Bloodlust { at: (5, 6) })
+        );
+        assert_eq!(
+            ground_spell(SpellKind::Invisibility, (5, 6), (0, 0)),
+            Some(Spell::Invisibility { at: (5, 6) })
+        );
+        assert_eq!(
+            ground_spell(SpellKind::Swarm, (5, 6), (0, 0)),
+            Some(Spell::Swarm { at: (5, 6) })
+        );
+        assert_eq!(
+            ground_spell(SpellKind::AngelOfDeath, (5, 6), (0, 0)),
+            Some(Spell::AngelOfDeath { at: (5, 6) })
+        );
     }
 
     #[test]
@@ -772,36 +1144,83 @@ mod tests {
         assert_eq!(panel_glyph(SpellKind::Armageddon), Some(1057));
         assert_eq!(panel_glyph(SpellKind::Teleport), Some(1074));
         assert_eq!(panel_glyph(SpellKind::MagicalShield), None);
-        let glyphs: std::collections::BTreeSet<usize> = SpellKind::ALL.iter().filter_map(|&k| panel_glyph(k)).collect();
+        let glyphs: std::collections::BTreeSet<usize> = SpellKind::ALL
+            .iter()
+            .filter_map(|&k| panel_glyph(k))
+            .collect();
         assert_eq!(glyphs, (1057..=1074).collect(), "1057-1074, each once");
     }
 
     #[test]
     fn the_generated_glyphs_are_each_a_distinct_file() {
-        let names: Vec<&str> = SpellKind::ALL.iter().filter_map(|&k| generated_glyph_path(k)).collect();
-        assert_eq!(names.len(), std::collections::BTreeSet::from_iter(names.iter()).len(), "no two spells share a file");
-        assert_eq!(generated_glyph_asset(SpellKind::Blast).as_deref(), Some("spell-hud/blast.png"));
-        for kind in [SpellKind::Convert, SpellKind::Volcano, SpellKind::Armageddon, SpellKind::MagicalShield, SpellKind::Teleport, SpellKind::Bloodlust] {
-            assert_eq!(generated_glyph_path(kind), None, "{kind:?}: no icon yet, its name stands in");
+        let names: Vec<&str> = SpellKind::ALL
+            .iter()
+            .filter_map(|&k| generated_glyph_path(k))
+            .collect();
+        assert_eq!(
+            names.len(),
+            std::collections::BTreeSet::from_iter(names.iter()).len(),
+            "no two spells share a file"
+        );
+        assert_eq!(
+            generated_glyph_asset(SpellKind::Blast).as_deref(),
+            Some("spell-hud/blast.png")
+        );
+        for kind in [
+            SpellKind::Convert,
+            SpellKind::Volcano,
+            SpellKind::Armageddon,
+            SpellKind::MagicalShield,
+            SpellKind::Teleport,
+            SpellKind::Bloodlust,
+        ] {
+            assert_eq!(
+                generated_glyph_path(kind),
+                None,
+                "{kind:?}: no icon yet, its name stands in"
+            );
         }
     }
 
     #[test]
     fn every_spell_has_one_place_on_the_panel() {
-        let placed: Vec<SpellKind> = ROWS.iter().flat_map(|r| r.iter().copied()).chain(SANDBOX_ROW).chain(STAND_INS.map(|s| s.0)).chain(SpellKind::ALL.into_iter().filter(|&k| is_special(k))).collect();
+        let placed: Vec<SpellKind> = ROWS
+            .iter()
+            .flat_map(|r| r.iter().copied())
+            .chain(SANDBOX_ROW)
+            .chain(STAND_INS.map(|s| s.0))
+            .chain(SpellKind::ALL.into_iter().filter(|&k| is_special(k)))
+            .collect();
         for kind in SpellKind::ALL {
             assert_eq!(placed.iter().filter(|&&k| k == kind).count(), 1, "{kind:?}");
         }
         assert_eq!(ROWS.map(|r| r.len()), [2, 3, 3, 3, 3, 3]);
-        assert_eq!(ROWS[5], [SpellKind::GhostArmy, SpellKind::Blast, SpellKind::Convert], "the last row");
+        assert_eq!(
+            ROWS[5],
+            [SpellKind::GhostArmy, SpellKind::Blast, SpellKind::Convert],
+            "the last row"
+        );
         let book = SpellBook::new();
-        assert!(SpellKind::ALL.iter().all(|&k| slot_of(&book.slots, k).is_some()));
+        assert!(
+            SpellKind::ALL
+                .iter()
+                .all(|&k| slot_of(&book.slots, k).is_some())
+        );
     }
 
     #[test]
     fn demo_book_covers_every_state() {
-        let styles: Vec<TileStyle> = SpellBook::demo().slots.iter().map(|s| tile_view(s).style).collect();
-        for st in [TileStyle::Empty, TileStyle::Unknown, TileStyle::Gift, TileStyle::Own] {
+        let styles: Vec<TileStyle> = SpellBook::demo()
+            .slots
+            .iter()
+            .map(|s| tile_view(s).style)
+            .collect();
+        for st in [
+            TileStyle::Empty,
+            TileStyle::Unknown,
+            TileStyle::Gift,
+            TileStyle::Own,
+        ] {
             assert!(styles.contains(&st), "{st:?} missing");
         }
     }

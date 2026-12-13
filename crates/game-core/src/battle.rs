@@ -33,8 +33,19 @@ fn on_foot(map: &mut GameMap, tribe: TribeId, kinds: &[UnitKind], (x, z): (i32, 
 }
 
 /// A `kind` of `tribe` aboard a vehicle of `vehicle` kind at `(x, z)`.
-fn aboard(map: &mut GameMap, tribe: TribeId, kind: UnitKind, vehicle: VehicleKind, (x, z): (i32, i32)) {
-    let id = map.add_vehicle(Vehicle::new(vehicle, tribe, at(x, z), crate::angle::Angle::new(0)));
+fn aboard(
+    map: &mut GameMap,
+    tribe: TribeId,
+    kind: UnitKind,
+    vehicle: VehicleKind,
+    (x, z): (i32, i32),
+) {
+    let id = map.add_vehicle(Vehicle::new(
+        vehicle,
+        tribe,
+        at(x, z),
+        crate::angle::Angle::new(0),
+    ));
     let u = map.spawn(tribe, kind, at(x, z));
     u.aboard = Some(id);
     let unit = u.id;
@@ -48,12 +59,22 @@ fn charge(map: &mut GameMap) {
         .iter()
         .filter_map(|u| {
             let near = |t: &&crate::unit::Unit| crate::map::torus_dist2((u.x, u.z), (t.x, t.z));
-            let target = map.units.iter().filter(|t| crate::attack::may_attack(u, t) || crate::sermon::may_preach(u, t)).min_by_key(near)?;
+            let target = map
+                .units
+                .iter()
+                .filter(|t| crate::attack::may_attack(u, t) || crate::sermon::may_preach(u, t))
+                .min_by_key(near)?;
             Some((u.id, u.owner.tribe()?, target.id))
         })
         .collect();
     for (unit, player, target) in orders {
-        map.apply(&crate::command::Command::OrderUnit { player, unit, order: Order::Attack { target: Target::Unit(target) } });
+        map.apply(&crate::command::Command::OrderUnit {
+            player,
+            unit,
+            order: Order::Attack {
+                target: Target::Unit(target),
+            },
+        });
     }
 }
 
@@ -62,7 +83,10 @@ fn charge(map: &mut GameMap) {
 fn run_battle(map: &mut GameMap, tribes: (TribeId, TribeId), max_turns: u32) -> Option<TribeId> {
     for _ in 0..max_turns / BATTLE_STEP.get() {
         map.run(BATTLE_STEP);
-        match (map.headcount(tribes.0).total(), map.headcount(tribes.1).total()) {
+        match (
+            map.headcount(tribes.0).total(),
+            map.headcount(tribes.1).total(),
+        ) {
             (0, 0) => return None,
             (0, _) => return Some(tribes.1),
             (_, 0) => return Some(tribes.0),
@@ -93,7 +117,12 @@ fn a_warrior_beats_two_braves() {
     let won = winner(
         |map| {
             on_foot(map, TribeId::Blue, &[UnitKind::Warrior], (60, 64));
-            on_foot(map, TribeId::Red, &[UnitKind::Brave, UnitKind::Brave], (64, 64));
+            on_foot(
+                map,
+                TribeId::Red,
+                &[UnitKind::Brave, UnitKind::Brave],
+                (64, 64),
+            );
         },
         3000,
     );
@@ -116,7 +145,13 @@ fn a_preacher_beats_five_warriors() {
 fn a_firewarrior_in_a_balloon_beats_five_warriors_on_foot() {
     let won = winner(
         |map| {
-            aboard(map, TribeId::Blue, UnitKind::Firewarrior, VehicleKind::Balloon, (60, 64));
+            aboard(
+                map,
+                TribeId::Blue,
+                UnitKind::Firewarrior,
+                VehicleKind::Balloon,
+                (60, 64),
+            );
             on_foot(map, TribeId::Red, &[UnitKind::Warrior; 5], (66, 62));
         },
         6000,
@@ -128,7 +163,13 @@ fn a_firewarrior_in_a_balloon_beats_five_warriors_on_foot() {
 fn a_firewarrior_in_a_balloon_beats_a_preacher_on_foot() {
     let won = winner(
         |map| {
-            aboard(map, TribeId::Blue, UnitKind::Firewarrior, VehicleKind::Balloon, (60, 64));
+            aboard(
+                map,
+                TribeId::Blue,
+                UnitKind::Firewarrior,
+                VehicleKind::Balloon,
+                (60, 64),
+            );
             on_foot(map, TribeId::Red, &[UnitKind::Preacher], (64, 64));
         },
         6000,

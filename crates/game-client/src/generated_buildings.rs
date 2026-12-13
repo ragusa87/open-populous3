@@ -3,13 +3,15 @@
 //! Contract: named Body/Scaffold meshes, baked cell-space positions, triangle primitives with
 //! normals, atlas UVs and material colours. Only the material named Tribe follows the owner.
 
-use crate::game_frame::{mirrored, GamePos};
+use crate::game_frame::{GamePos, mirrored};
 use crate::original_models::MeshData;
-use bevy::math::Vec3;
 use crate::sites::tribe_color;
 use bevy::asset::RenderAssetUsages;
 use bevy::color::ColorToComponents;
-use bevy::image::{CompressedImageFormats, Image, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType};
+use bevy::image::{
+    CompressedImageFormats, Image, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType,
+};
+use bevy::math::Vec3;
 use bevy::render::render_resource::TextureFormat;
 use game_core::building::BuildingKind;
 use game_core::tribes::Owner;
@@ -27,11 +29,25 @@ pub fn surface_image() -> Image {
         lod_max_clamp: 4.0,
         ..Default::default()
     });
-    let mut image =
-        Image::from_buffer(ATLAS, ImageType::Extension("png"), CompressedImageFormats::NONE, true, sampler, RenderAssetUsages::default()).expect("bundled building surface PNG");
+    let mut image = Image::from_buffer(
+        ATLAS,
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        sampler,
+        RenderAssetUsages::default(),
+    )
+    .expect("bundled building surface PNG");
     let size = image.texture_descriptor.size;
-    assert!(size.width == size.height && size.width.is_power_of_two() && size.width >= 32, "building atlas must be square, a power of two");
-    assert_eq!(image.texture_descriptor.format, TextureFormat::Rgba8UnormSrgb, "building atlas must be sRGB RGBA");
+    assert!(
+        size.width == size.height && size.width.is_power_of_two() && size.width >= 32,
+        "building atlas must be square, a power of two"
+    );
+    assert_eq!(
+        image.texture_descriptor.format,
+        TextureFormat::Rgba8UnormSrgb,
+        "building atlas must be sRGB RGBA"
+    );
     let data = image.data.as_mut().expect("building surface pixels");
     let mut level = data.clone();
     let mut side = size.width as usize;
@@ -49,13 +65,25 @@ pub fn surface_image() -> Image {
 fn half_gray(level: &[u8], side: usize) -> Vec<u8> {
     let linear = |v: u8| {
         let v = v as f32 / 255.0;
-        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
     };
     let mut next = Vec::with_capacity(side * side);
     for y in 0..side / 2 {
         for x in 0..side / 2 {
-            let value = [(0, 0), (1, 0), (0, 1), (1, 1)].into_iter().map(|(dx, dy)| linear(level[((2 * y + dy) * side + 2 * x + dx) * 4])).sum::<f32>() / 4.0;
-            let srgb = if value <= 0.0031308 { value * 12.92 } else { 1.055 * value.powf(1.0 / 2.4) - 0.055 };
+            let value = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                .into_iter()
+                .map(|(dx, dy)| linear(level[((2 * y + dy) * side + 2 * x + dx) * 4]))
+                .sum::<f32>()
+                / 4.0;
+            let srgb = if value <= 0.0031308 {
+                value * 12.92
+            } else {
+                1.055 * value.powf(1.0 / 2.4) - 0.055
+            };
             let v = (srgb * 255.0).round() as u8;
             next.extend_from_slice(&[v, v, v, 255]);
         }
@@ -144,7 +172,9 @@ pub fn flame_bases(kind: BuildingKind) -> Vec<[f32; 3]> {
         BuildingKind::FirewarriorTraining => &[[-1.08, 0.76, -1.03], [1.08, 0.76, -1.03]],
         _ => &[],
     };
-    game.iter().map(|&p| Vec3::from(GamePos(Vec3::from(p))).into()).collect()
+    game.iter()
+        .map(|&p| Vec3::from(GamePos(Vec3::from(p))).into())
+        .collect()
 }
 
 fn decoded(kind: BuildingKind) -> Option<&'static Decoded> {
@@ -162,7 +192,11 @@ struct Decoded {
 fn painted(mesh: &MeshData, tribe: &[bool], owner: Owner) -> MeshData {
     let colour = tribe_color(owner).to_linear().to_f32_array();
     let mut out = mesh.clone();
-    out.colors.iter_mut().zip(tribe).filter(|(_, t)| **t).for_each(|(c, _)| *c = colour);
+    out.colors
+        .iter_mut()
+        .zip(tribe)
+        .filter(|(_, t)| **t)
+        .for_each(|(c, _)| *c = colour);
     out
 }
 
@@ -191,7 +225,10 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
             let material = primitive.material();
             let is_tribe = material.name() == Some("Tribe");
             let colour = material.pbr_metallic_roughness().base_color_factor();
-            let indices: Vec<_> = reader.read_indices().map(|i| i.into_u32().collect()).unwrap_or_else(|| (0..positions.len() as u32).collect());
+            let indices: Vec<_> = reader
+                .read_indices()
+                .map(|i| i.into_u32().collect())
+                .unwrap_or_else(|| (0..positions.len() as u32).collect());
             if indices.len() % 3 != 0 {
                 return None;
             }
@@ -212,7 +249,10 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
     };
     let (body, body_tribe) = read("Body")?;
     let (scaffold, scaffold_tribe) = read("Scaffold")?;
-    Some(Decoded { model: Model { body, scaffold }, tribe: [body_tribe, scaffold_tribe] })
+    Some(Decoded {
+        model: Model { body, scaffold },
+        tribe: [body_tribe, scaffold_tribe],
+    })
 }
 
 #[cfg(test)]
@@ -231,14 +271,26 @@ mod tests {
         assert_eq!(half_gray(&gray(&[200; 16]), 4), gray(&[200; 4]));
         // Black and white average to linear mid-grey, sRGB 188, not the sRGB midpoint 128.
         assert_eq!(half_gray(&gray(&[0, 255, 0, 255]), 2), gray(&[188]));
-        assert_eq!(half_gray(&gray(&[0, 0, 255, 255, 0, 0, 255, 255, 9, 9, 9, 9, 9, 9, 9, 9]), 4), gray(&[0, 255, 9, 9]));
+        assert_eq!(
+            half_gray(
+                &gray(&[0, 0, 255, 255, 0, 0, 255, 255, 9, 9, 9, 9, 9, 9, 9, 9]),
+                4
+            ),
+            gray(&[0, 255, 9, 9])
+        );
     }
 
     #[test]
     fn flames_sit_on_the_firewarrior_huts_braziers() {
-        let body = body(BuildingKind::FirewarriorTraining, Owner::Tribe(TribeId::Blue)).unwrap();
+        let body = body(
+            BuildingKind::FirewarriorTraining,
+            Owner::Tribe(TribeId::Blue),
+        )
+        .unwrap();
         for [x, y, z] in flame_bases(BuildingKind::FirewarriorTraining) {
-            let rim = body.positions.iter().filter(|p| (p[1] - y).abs() < 1e-3 && ((p[0] - x).powi(2) + (p[2] - z).powi(2)).sqrt() < 0.3);
+            let rim = body.positions.iter().filter(|p| {
+                (p[1] - y).abs() < 1e-3 && ((p[0] - x).powi(2) + (p[2] - z).powi(2)).sqrt() < 0.3
+            });
             assert!(rim.count() > 0, "a bowl top at {x}, {y}, {z}");
         }
         assert!(flame_bases(BuildingKind::WarriorTraining).is_empty());
@@ -248,22 +300,41 @@ mod tests {
     fn kit_covers_named_kinds_with_valid_geometry_and_footprints() {
         for id in 1..=19 {
             let kind = BuildingKind::from_model(id);
-            assert_eq!(index(kind).is_none(), matches!(kind, BuildingKind::Other(_)), "{kind:?}");
+            assert_eq!(
+                index(kind).is_none(),
+                matches!(kind, BuildingKind::Other(_)),
+                "{kind:?}"
+            );
         }
-        assert_eq!(index(BuildingKind::Hut { size: 7 }), index(BuildingKind::Hut { size: 3 }));
+        assert_eq!(
+            index(BuildingKind::Hut { size: 7 }),
+            index(BuildingKind::Hut { size: 3 })
+        );
         for kind in KINDS {
-            let model = Model { body: body(kind, Owner::Tribe(TribeId::Blue)).expect("named building must have a valid GLB"), scaffold: scaffold(kind, Owner::Tribe(TribeId::Blue)).unwrap() };
+            let model = Model {
+                body: body(kind, Owner::Tribe(TribeId::Blue))
+                    .expect("named building must have a valid GLB"),
+                scaffold: scaffold(kind, Owner::Tribe(TribeId::Blue)).unwrap(),
+            };
             for mesh in [&model.body, &model.scaffold] {
                 assert_eq!(mesh.positions.len(), mesh.normals.len());
                 assert_eq!(mesh.positions.len(), mesh.colors.len());
                 assert_eq!(mesh.positions.len(), mesh.uvs.len());
                 assert!(mesh.positions.iter().flatten().all(|v| v.is_finite()));
-                assert!(mesh.uvs.iter().flatten().all(|v| v.is_finite() && (0.0..=1.0).contains(v)));
+                assert!(
+                    mesh.uvs
+                        .iter()
+                        .flatten()
+                        .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
+                );
                 for tri in mesh.indices.chunks_exact(3) {
                     let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(mesh.positions[tri[k] as usize]));
                     let normal = Vec3::from(mesh.normals[tri[0] as usize]);
                     assert!((normal.length() - 1.0).abs() < 1e-5);
-                    assert!((b - a).cross(c - a).dot(normal) > 1e-8, "{kind:?}: degenerate or reversed triangle");
+                    assert!(
+                        (b - a).cross(c - a).dot(normal) > 1e-8,
+                        "{kind:?}: degenerate or reversed triangle"
+                    );
                 }
             }
             let f = kind.footprint();
@@ -272,11 +343,17 @@ mod tests {
                 // Eaves/posts get 0.12 cell of visual allowance. Boat piers intentionally
                 // extend beyond the land footprint on +Z into the launch channel.
                 assert!((-0.04..3.0).contains(&y), "{kind:?}: vertical bounds {y}");
-                assert!((x - f.offset.0 as f32 / 512.0).abs() <= f.half.0 as f32 / 512.0 + 0.12, "{kind:?}: x {x}");
+                assert!(
+                    (x - f.offset.0 as f32 / 512.0).abs() <= f.half.0 as f32 / 512.0 + 0.12,
+                    "{kind:?}: x {x}"
+                );
                 if kind == BuildingKind::BoatHut && z > 0.7 {
                     assert!(z <= 2.1);
                 } else {
-                    assert!((z - f.offset.1 as f32 / 512.0).abs() <= f.half.1 as f32 / 512.0 + 0.12, "{kind:?}: z {z}");
+                    assert!(
+                        (z - f.offset.1 as f32 / 512.0).abs() <= f.half.1 as f32 / 512.0 + 0.12,
+                        "{kind:?}: z {z}"
+                    );
                 }
             }
         }
@@ -294,7 +371,13 @@ mod tests {
                 assert!(part.indices.len() > last);
                 assert_eq!(part.colors.len(), part.positions.len());
                 for ((p, c), uv) in part.positions.iter().zip(&part.colors).zip(&part.uvs) {
-                    assert!(full.positions.iter().zip(&full.colors).zip(&full.uvs).any(|((fp, fc), fuv)| p == fp && c == fc && uv == fuv));
+                    assert!(
+                        full.positions
+                            .iter()
+                            .zip(&full.colors)
+                            .zip(&full.uvs)
+                            .any(|((fp, fc), fuv)| p == fp && c == fc && uv == fuv)
+                    );
                 }
                 last = part.indices.len();
             }
@@ -307,15 +390,31 @@ mod tests {
         let blue_owner = Owner::Tribe(TribeId::Blue);
         for kind in game_core::build_book::BUILDABLE {
             let blue = body(kind, blue_owner).unwrap();
-            for owner in [Owner::Tribe(TribeId::Red), Owner::Tribe(TribeId::Yellow), Owner::Tribe(TribeId::Green), Owner::Wild] {
+            for owner in [
+                Owner::Tribe(TribeId::Red),
+                Owner::Tribe(TribeId::Yellow),
+                Owner::Tribe(TribeId::Green),
+                Owner::Wild,
+            ] {
                 let other = body(kind, owner).unwrap();
                 assert_eq!(blue.positions, other.positions);
                 assert_eq!(blue.uvs, other.uvs);
-                let changed: Vec<_> = blue.colors.iter().zip(&other.colors).filter(|(a, b)| a != b).collect();
+                let changed: Vec<_> = blue
+                    .colors
+                    .iter()
+                    .zip(&other.colors)
+                    .filter(|(a, b)| a != b)
+                    .collect();
                 assert!(!changed.is_empty() && changed.len() < blue.colors.len());
-                assert!(changed.iter().all(|(a, b)| **a == tribe_color(blue_owner).to_linear().to_f32_array() && **b == tribe_color(owner).to_linear().to_f32_array()));
+                assert!(changed.iter().all(|(a, b)| **a
+                    == tribe_color(blue_owner).to_linear().to_f32_array()
+                    && **b == tribe_color(owner).to_linear().to_f32_array()));
             }
-            assert_eq!(body(kind, blue_owner).unwrap(), blue, "painting an owner leaves the cached model untouched");
+            assert_eq!(
+                body(kind, blue_owner).unwrap(),
+                blue,
+                "painting an owner leaves the cached model untouched"
+            );
         }
     }
 
@@ -330,19 +429,29 @@ mod tests {
                     let tile = mat.index().unwrap();
                     let texture = mat.pbr_metallic_roughness().base_color_texture().unwrap();
                     assert_eq!(texture.tex_coord(), 0);
-                    let gltf::image::Source::Uri { uri, mime_type } = texture.texture().source().source() else { panic!("atlas must be linked, not embedded") };
+                    let gltf::image::Source::Uri { uri, mime_type } =
+                        texture.texture().source().source()
+                    else {
+                        panic!("atlas must be linked, not embedded")
+                    };
                     assert_eq!((uri, mime_type), ("surfaces.png", Some("image/png")));
                     let reader = primitive.reader(|_| Some(blob));
                     let uvs: Vec<_> = reader.read_tex_coords(0).unwrap().into_f32().collect();
                     for [u, v] in &uvs {
                         let x = u * 512.0 - (tile % 4 * 128) as f32;
                         let y = v * 512.0 - (tile / 4 * 128) as f32;
-                        assert!((8.49..=119.51).contains(&x) && (8.49..=119.51).contains(&y), "UV outside its material tile");
+                        assert!(
+                            (8.49..=119.51).contains(&x) && (8.49..=119.51).contains(&y),
+                            "UV outside its material tile"
+                        );
                     }
                     for tri in uvs.chunks_exact(3) {
                         let a = bevy::math::Vec2::from(tri[1]) - bevy::math::Vec2::from(tri[0]);
                         let b = bevy::math::Vec2::from(tri[2]) - bevy::math::Vec2::from(tri[0]);
-                        assert!((a.x * b.y - a.y * b.x).abs() > 1e-10, "collapsed UV triangle");
+                        assert!(
+                            (a.x * b.y - a.y * b.x).abs() > 1e-10,
+                            "collapsed UV triangle"
+                        );
                     }
                 }
             }
@@ -350,8 +459,18 @@ mod tests {
         let image = surface_image();
         assert_eq!(image.texture_descriptor.mip_level_count, 5);
         let data = image.data.unwrap();
-        assert_eq!(data.len(), [512, 256, 128, 64, 32].into_iter().map(|n| n * n * 4).sum::<usize>());
-        assert!(data.chunks_exact(4).all(|p| p[0] == p[1] && p[1] == p[2] && p[3] == 255), "neutral opaque detail preserves tribe hue");
+        assert_eq!(
+            data.len(),
+            [512, 256, 128, 64, 32]
+                .into_iter()
+                .map(|n| n * n * 4)
+                .sum::<usize>()
+        );
+        assert!(
+            data.chunks_exact(4)
+                .all(|p| p[0] == p[1] && p[1] == p[2] && p[3] == 255),
+            "neutral opaque detail preserves tribe hue"
+        );
         // The unused bottom-right tile is plain white at every level.
         let mut start = 0;
         for side in [512, 256, 128, 64, 32] {

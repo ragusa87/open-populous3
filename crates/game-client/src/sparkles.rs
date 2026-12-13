@@ -4,9 +4,9 @@
 //! at its own phase, seeded from the effect's id and the cell; it goes out once its corners reached their heights.
 
 use crate::camera::{CameraRig, CurveParamsRes};
-use crate::grounded::{render_pos, Grounded};
+use crate::grounded::{Grounded, render_pos};
 use crate::sim_time::SimNow;
-use crate::views::{sync_views, WorldView};
+use crate::views::{WorldView, sync_views};
 use crate::world::CurrentMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::SystemParamItem;
@@ -74,8 +74,11 @@ pub(crate) fn mix(mut x: u32) -> u32 {
 /// corner: cell `(x, z)` spans the points `x..=x + 1`, `z..=z + 1`.
 pub fn cells_of(points: &[Cell], size: usize) -> Vec<Cell> {
     let n = size as i32;
-    let cells: std::collections::BTreeSet<Cell> =
-        points.iter().flat_map(|&(x, z)| [(x - 1, z - 1), (x, z - 1), (x - 1, z), (x, z)]).map(|(x, z)| (x.rem_euclid(n), z.rem_euclid(n))).collect();
+    let cells: std::collections::BTreeSet<Cell> = points
+        .iter()
+        .flat_map(|&(x, z)| [(x - 1, z - 1), (x, z - 1), (x - 1, z), (x, z)])
+        .map(|(x, z)| (x.rem_euclid(n), z.rem_euclid(n)))
+        .collect();
     cells.into_iter().collect()
 }
 
@@ -94,7 +97,10 @@ pub(crate) fn twinkle_at(key: u32, period: Ticks, now: SimNow) -> Twinkle {
     let t = now.tick.to_wire().wrapping_add(key % period);
     let p = ((t % period) as f32 + now.frac) / period as f32;
     let glow = (std::f32::consts::PI * p).sin();
-    Twinkle { rise: LIFT + RISE * p, size: SIZE * glow * glow }
+    Twinkle {
+        rise: LIFT + RISE * p,
+        size: SIZE * glow * glow,
+    }
 }
 
 /// A four-pointed glint, white and opaque in the middle, fading along its arms (RGBA, `size` x `size`).
@@ -102,9 +108,13 @@ pub fn star_texture(size: usize) -> Vec<u8> {
     let c = (size as f32 - 1.0) / 2.0;
     (0..size * size)
         .flat_map(|i| {
-            let (x, y) = (((i % size) as f32 - c).abs() / c, ((i / size) as f32 - c).abs() / c);
+            let (x, y) = (
+                ((i % size) as f32 - c).abs() / c,
+                ((i / size) as f32 - c).abs() / c,
+            );
             let core = (1.0 - (x * x + y * y).sqrt() * 2.5).max(0.0);
-            let arms = (1.0 - x).max(0.0) * (1.0 - y * 8.0).max(0.0) + (1.0 - y).max(0.0) * (1.0 - x * 8.0).max(0.0);
+            let arms = (1.0 - x).max(0.0) * (1.0 - y * 8.0).max(0.0)
+                + (1.0 - y).max(0.0) * (1.0 - x * 8.0).max(0.0);
             let a = (core + arms).min(1.0);
             [255, 255, 255, (a * 255.0) as u8]
         })
@@ -124,37 +134,69 @@ impl WorldView for SparkleView {
     );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects.entries().filter(|(_, e)| !e.reshaping(&map.terrain).is_empty())
+        map.effects
+            .entries()
+            .filter(|(_, e)| !e.reshaping(&map.terrain).is_empty())
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {
         id.raw()
     }
 
-    fn spawn((id, _): &(Id<Effect>, Effect), view: &mut EntityCommands, _: &mut SystemParamItem<Self::Params>) -> Option<Self> {
+    fn spawn(
+        (id, _): &(Id<Effect>, Effect),
+        view: &mut EntityCommands,
+        _: &mut SystemParamItem<Self::Params>,
+    ) -> Option<Self> {
         view.insert((Transform::default(), Visibility::Visible));
-        Some(SparkleView { id: id.raw(), entity: view.id() })
+        Some(SparkleView {
+            id: id.raw(),
+            entity: view.id(),
+        })
     }
 
-    fn update(&self, (_, effect): &(Id<Effect>, Effect), now: SimNow, (commands, map, rig, params, assets, children, stars): &mut SystemParamItem<Self::Params>) {
+    fn update(
+        &self,
+        (_, effect): &(Id<Effect>, Effect),
+        now: SimNow,
+        (commands, map, rig, params, assets, children, stars): &mut SystemParamItem<Self::Params>,
+    ) {
         let terrain = &map.0.terrain;
         let cells = cells_of(&effect.reshaping(terrain), terrain.size());
         let facing = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
-        let have = children.get(self.entity).map(|c| c.to_vec()).unwrap_or_default();
+        let have = children
+            .get(self.entity)
+            .map(|c| c.to_vec())
+            .unwrap_or_default();
         for (k, &star) in have.iter().enumerate() {
-            let Ok(mut t) = stars.get_mut(star) else { continue };
+            let Ok(mut t) = stars.get_mut(star) else {
+                continue;
+            };
             let pose = cells.get(k).and_then(|&c| {
                 let tw = twinkle(self.id, c, now);
                 let at = Vec2::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5);
-                render_pos(terrain, &Grounded { at, half: 0.0 }, rig.focus, &params.0).map(|ground| (ground + Vec3::Y * tw.rise, tw.size))
+                render_pos(terrain, &Grounded { at, half: 0.0 }, rig.focus, &params.0)
+                    .map(|ground| (ground + Vec3::Y * tw.rise, tw.size))
             });
             *t = match pose {
-                Some((at, size)) => Transform { translation: at, rotation: facing, scale: Vec3::splat(size) },
+                Some((at, size)) => Transform {
+                    translation: at,
+                    rotation: facing,
+                    scale: Vec3::splat(size),
+                },
                 None => Transform::from_scale(Vec3::ZERO),
             };
         }
         for _ in have.len()..cells.len() {
-            commands.spawn((Star, Mesh3d(assets.quad.clone()), MeshMaterial3d(assets.material.clone()), Transform::from_scale(Vec3::ZERO), NotShadowCaster, crate::hover::NoOutline, ChildOf(self.entity)));
+            commands.spawn((
+                Star,
+                Mesh3d(assets.quad.clone()),
+                MeshMaterial3d(assets.material.clone()),
+                Transform::from_scale(Vec3::ZERO),
+                NotShadowCaster,
+                crate::hover::NoOutline,
+                ChildOf(self.entity),
+            ));
         }
     }
 }
@@ -163,13 +205,25 @@ pub struct SparklesPlugin;
 
 impl Plugin for SparklesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_assets).add_systems(Update, sync_views::<SparkleView>.after(crate::units::run_ticks));
+        app.add_systems(Startup, load_assets).add_systems(
+            Update,
+            sync_views::<SparkleView>.after(crate::units::run_ticks),
+        );
     }
 }
 
-fn load_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut mats: ResMut<Assets<StandardMaterial>>) {
+fn load_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
     let texture = Image::new(
-        Extent3d { width: TEXTURE as u32, height: TEXTURE as u32, depth_or_array_layers: 1 },
+        Extent3d {
+            width: TEXTURE as u32,
+            height: TEXTURE as u32,
+            depth_or_array_layers: 1,
+        },
         TextureDimension::D2,
         star_texture(TEXTURE),
         TextureFormat::Rgba8UnormSrgb,
@@ -183,7 +237,10 @@ fn load_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut ima
         cull_mode: None,
         ..default()
     });
-    commands.insert_resource(SparkleAssets { quad: meshes.add(Rectangle::new(1.0, 1.0)), material });
+    commands.insert_resource(SparkleAssets {
+        quad: meshes.add(Rectangle::new(1.0, 1.0)),
+        material,
+    });
 }
 
 #[cfg(test)]
@@ -193,19 +250,46 @@ mod tests {
 
     #[test]
     fn a_star_twinkles_at_its_own_phase() {
-        let at = |tick: u32| SimNow { tick: Tick::from_wire(tick), frac: 0.5 };
+        let at = |tick: u32| SimNow {
+            tick: Tick::from_wire(tick),
+            frac: 0.5,
+        };
         let poses: Vec<Twinkle> = (0..LOOP.get()).map(|t| twinkle(7, (3, 4), at(t))).collect();
         assert!(poses.iter().all(|t| t.size <= SIZE && t.rise >= LIFT));
-        assert!(poses.iter().any(|t| t.size > SIZE * 0.8) && poses.iter().any(|t| t.size < SIZE * 0.2), "twinkles");
-        assert_eq!(twinkle(7, (3, 4), at(20)), twinkle(7, (3, 4), at(20 + LOOP.get())), "loops");
-        assert_ne!(twinkle(7, (3, 4), at(20)), twinkle(7, (3, 5), at(20)), "each cell its own phase");
+        assert!(
+            poses.iter().any(|t| t.size > SIZE * 0.8) && poses.iter().any(|t| t.size < SIZE * 0.2),
+            "twinkles"
+        );
+        assert_eq!(
+            twinkle(7, (3, 4), at(20)),
+            twinkle(7, (3, 4), at(20 + LOOP.get())),
+            "loops"
+        );
+        assert_ne!(
+            twinkle(7, (3, 4), at(20)),
+            twinkle(7, (3, 5), at(20)),
+            "each cell its own phase"
+        );
     }
 
     #[test]
     fn one_star_per_cell_touching_a_moving_point() {
         assert_eq!(cells_of(&[(5, 5)], 128), [(4, 4), (4, 5), (5, 4), (5, 5)]);
-        assert_eq!(cells_of(&[(5, 5), (6, 5)], 128).len(), 6, "shared cells once");
-        assert_eq!(cells_of(&[(0, 128)], 128), [(0, 127), (0, 0), (127, 127), (127, 0)].iter().copied().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>(), "wrapped");
+        assert_eq!(
+            cells_of(&[(5, 5), (6, 5)], 128).len(),
+            6,
+            "shared cells once"
+        );
+        assert_eq!(
+            cells_of(&[(0, 128)], 128),
+            [(0, 127), (0, 0), (127, 127), (127, 0)]
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>(),
+            "wrapped"
+        );
     }
 
     #[test]

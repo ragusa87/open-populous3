@@ -7,11 +7,11 @@ use super::frames::FrameSet;
 use super::panel::{ShamanPreview, TabButton, TabContent};
 use super::panel_tooltip::{HelpArg, HelpText};
 use crate::tooltip::IconImages;
+use crate::ui_button::Interaction;
 use crate::units::spy::{disguise_orders, other_tribes};
-use crate::units::{health_color, selection::Selection, GameSchedule, PLAYER};
+use crate::units::{GameSchedule, PLAYER, health_color, selection::Selection};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
 use game_core::tribes::TribeId;
 
 /// Width and height of the original's layout, in its own units.
@@ -19,7 +19,14 @@ const LAYOUT: Vec2 = Vec2::new(640.0, 480.0);
 
 /// A node at (`x`, `y`), `w` x `h` in 640x480 units, placed in its parent.
 pub fn rect(x: f32, y: f32, w: f32, h: f32) -> Node {
-    Node { position_type: PositionType::Absolute, left: ux(x), top: uy(y), width: ux(w), height: uy(h), ..default() }
+    Node {
+        position_type: PositionType::Absolute,
+        left: ux(x),
+        top: uy(y),
+        width: ux(w),
+        height: uy(h),
+        ..default()
+    }
 }
 
 /// `x` units of the 640-wide layout, as a share of the window's width.
@@ -43,7 +50,12 @@ pub struct Framed {
 
 impl Framed {
     pub fn new(w: usize, h: usize, normal: FrameSet, hovered: FrameSet, pressed: FrameSet) -> Self {
-        Framed { size: (w, h), normal, hovered, pressed }
+        Framed {
+            size: (w, h),
+            normal,
+            hovered,
+            pressed,
+        }
     }
 
     /// The frame to draw: pressed while a button is held on it or `held`, hovered while hovered, else normal.
@@ -75,7 +87,12 @@ const MINIMAP: FrameSet = FrameSet::hollow(690);
 /// The page under the tabs: frame and tiled parchment, open at the bottom.
 const PAGE: FrameSet = FrameSet::open_bottom(707);
 /// The backing of the info and followers rows: open-bottom pieces with their own bottom edge (BL, BR, B).
-const BACKING: FrameSet = FrameSet { bl: Some(559), br: Some(560), b: Some(562), ..FrameSet::open_bottom(701) };
+const BACKING: FrameSet = FrameSet {
+    bl: Some(559),
+    br: Some(560),
+    b: Some(562),
+    ..FrameSet::open_bottom(701)
+};
 /// The first of a tribe colour button's pieces: blue, red, yellow, green, 27 apart (+9 hovered, +18 pressed).
 const COLOUR_BUTTON: usize = 879;
 /// The tabs' icons in the panel's order (build, spells, followers), +1 hovered.
@@ -92,7 +109,12 @@ const TAB_GROUND: usize = 150;
 const TAB_HELP: [usize; 3] = [754, 755, 756];
 
 /// The Followers page's margin inside the page's frame (its sides are 4 units wide, its top 4 high).
-const PAGE_PADDING: UiRect = UiRect { left: Val::Vw(5.0 * 100.0 / 640.0), right: Val::Vw(5.0 * 100.0 / 640.0), top: Val::Vh(2.0 * 100.0 / 480.0), bottom: Val::Px(0.0) };
+const PAGE_PADDING: UiRect = UiRect {
+    left: Val::Vw(5.0 * 100.0 / 640.0),
+    right: Val::Vw(5.0 * 100.0 / 640.0),
+    top: Val::Vh(2.0 * 100.0 / 480.0),
+    bottom: Val::Px(0.0),
+};
 
 /// The "?" glyph (its 2x version, 106, drawn at the size of 105).
 const QUERY_GLYPH: usize = 106;
@@ -101,7 +123,13 @@ const TOGGLE_ICONS: [usize; 2] = [877, 878];
 
 /// A 9-slice set of three looks.
 fn framed(w: usize, h: usize, sets: [usize; 3]) -> Framed {
-    Framed::new(w, h, FrameSet::nine(sets[0]), FrameSet::nine(sets[1]), FrameSet::nine(sets[2]))
+    Framed::new(
+        w,
+        h,
+        FrameSet::nine(sets[0]),
+        FrameSet::nine(sets[1]),
+        FrameSet::nine(sets[2]),
+    )
 }
 
 /// The colour button of `tribe`, its three looks.
@@ -114,7 +142,9 @@ fn colour_button(tribe: TribeId) -> Framed {
 fn tribe_word(tribe: TribeId) -> String {
     let name = tribe.to_string();
     let mut c = name.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 /// The y of the colour button for each of the other tribes, in index order.
@@ -149,7 +179,15 @@ impl Plugin for OriginalPanelPlugin {
             Update,
             (
                 (toggle_click, colour_clicks).in_set(crate::menu::Gameplay),
-                (open_tab_held, tab_icons, toggle_icon, life_bar, mana_bar, show_colour_buttons).before(DrawFrames),
+                (
+                    open_tab_held,
+                    tab_icons,
+                    toggle_icon,
+                    life_bar,
+                    mana_bar,
+                    show_colour_buttons,
+                )
+                    .before(DrawFrames),
                 draw_frames.in_set(DrawFrames),
             ),
         );
@@ -158,26 +196,50 @@ impl Plugin for OriginalPanelPlugin {
 
 /// `image` stretched over its node, whatever its own proportions (the layout scales x and y apart).
 pub fn stretched(image: Handle<Image>) -> ImageNode {
-    ImageNode { image, image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() }
+    ImageNode {
+        image,
+        image_mode: bevy::ui::widget::NodeImageMode::Stretch,
+        ..default()
+    }
 }
 
 /// A fixed frame: `set` over `w` x `h` units, whatever the mouse does.
 fn piece(set: FrameSet, (x, y, w, h): (f32, f32, usize, usize)) -> impl Bundle {
-    (Framed::new(w, h, set, set, set), stretched(Handle::default()), rect(x, y, w as f32, h as f32))
+    (
+        Framed::new(w, h, set, set, set),
+        stretched(Handle::default()),
+        rect(x, y, w as f32, h as f32),
+    )
 }
 
 /// A sprite of `hfx0-0.dat` at (`x`, `y`) in its parent, `w` x `h` units.
-pub fn sprite(icons: &mut IconImages, images: &mut Assets<Image>, index: usize, (x, y, w, h): (f32, f32, f32, f32)) -> impl Bundle {
+pub fn sprite(
+    icons: &mut IconImages,
+    images: &mut Assets<Image>,
+    index: usize,
+    (x, y, w, h): (f32, f32, f32, f32),
+) -> impl Bundle {
     let image = icons.sprite(index, images).map(|s| s.0).unwrap_or_default();
     (stretched(image), rect(x, y, w, h), Pickable::IGNORE)
 }
 
 /// Spawns the original panel; `TabContent` nodes for the pages, `ShamanPreview` for `shaman.rs`.
 pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Assets<Image>) {
-    let root = Node { position_type: PositionType::Absolute, left: px(0), top: px(0), width: ux(100.0), height: uy(LAYOUT.y), ..default() };
+    let root = Node {
+        position_type: PositionType::Absolute,
+        left: px(0),
+        top: px(0),
+        width: ux(100.0),
+        height: uy(LAYOUT.y),
+        ..default()
+    };
     commands.spawn(root).with_children(|p| {
         let under = icons.palette_color(TAB_GROUND).unwrap_or(Color::BLACK);
-        p.spawn((rect(0.0, 96.0, 100.0, 14.0), BackgroundColor(under), Pickable::IGNORE));
+        p.spawn((
+            rect(0.0, 96.0, 100.0, 14.0),
+            BackgroundColor(under),
+            Pickable::IGNORE,
+        ));
         p.spawn(piece(FrameSet::nine(TAB_BODY[0]), TAB_GAPS));
         p.spawn(piece(BACKING, (0.0, 110.0, 100, 64)));
         p.spawn(piece(BACKING, (0.0, 149.0, 100, 64)));
@@ -185,38 +247,125 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         spawn_globe(p, icons, images);
         for (k, &tab) in TAB_ORDER.iter().enumerate() {
             let x = 32.0 * k as f32;
-            p.spawn((TabButton(tab), crate::ui_button::button(), framed(34, 27, TAB_BODY), Held::default(), HelpText::of(TAB_HELP[k]), stretched(Handle::default()), rect(x, 86.0, 34.0, 27.0)))
-                .with_child((TabIcon(TAB_ICONS[k]), sprite(icons, images, TAB_ICONS[k], (5.0, 6.0, 24.0, 16.0))));
+            p.spawn((
+                TabButton(tab),
+                crate::ui_button::button(),
+                framed(34, 27, TAB_BODY),
+                Held::default(),
+                HelpText::of(TAB_HELP[k]),
+                stretched(Handle::default()),
+                rect(x, 86.0, 34.0, 27.0),
+            ))
+            .with_child((
+                TabIcon(TAB_ICONS[k]),
+                sprite(icons, images, TAB_ICONS[k], (5.0, 6.0, 24.0, 16.0)),
+            ));
         }
-        p.spawn((ToggleButton, crate::ui_button::button(), HelpText::of(758), framed(24, 18, TOGGLE), stretched(Handle::default()), rect(6.0, 122.0, 24.0, 18.0)))
-            .with_child((ToggleIcon, sprite(icons, images, TOGGLE_ICONS[0], (2.5, 1.0, 19.0, 16.0))));
+        p.spawn((
+            ToggleButton,
+            crate::ui_button::button(),
+            HelpText::of(758),
+            framed(24, 18, TOGGLE),
+            stretched(Handle::default()),
+            rect(6.0, 122.0, 24.0, 18.0),
+        ))
+        .with_child((
+            ToggleIcon,
+            sprite(icons, images, TOGGLE_ICONS[0], (2.5, 1.0, 19.0, 16.0)),
+        ));
         p.spawn((
             ShamanPreview,
             super::shaman::CompactPreview,
             crate::ui_button::button(),
             HelpText::of(759),
-            Framed::new(30, 35, FrameSet::nine(SHAMAN_BOX[0]), FrameSet::nine(SHAMAN_BOX[1]), FrameSet::nine(SHAMAN_BOX[1])),
+            Framed::new(
+                30,
+                35,
+                FrameSet::nine(SHAMAN_BOX[0]),
+                FrameSet::nine(SHAMAN_BOX[1]),
+                FrameSet::nine(SHAMAN_BOX[1]),
+            ),
             stretched(Handle::default()),
-            Node { overflow: Overflow::clip(), ..rect(33.0, 114.0, 30.0, 35.0) },
+            Node {
+                overflow: Overflow::clip(),
+                ..rect(33.0, 114.0, 30.0, 35.0)
+            },
         ));
-        p.spawn((crate::ui_button::button(), HelpText::of(965), framed(13, 12, SMALL_BUTTON), stretched(Handle::default()), rect(64.0, 114.0, 13.0, 12.0)))
-            .with_child(sprite(icons, images, QUERY_GLYPH, (4.5, 3.0, 4.0, 6.0)));
-        p.spawn((piece(THIN, (64.0, 126.0, 10, 22)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(968)))
-            .with_children(|b| {
-                b.spawn(bar_track()).with_child((LifeFill, Node { position_type: PositionType::Absolute, left: px(0), right: px(0), bottom: px(0), height: percent(0), ..default() }, BackgroundColor(Color::NONE)));
-            });
+        p.spawn((
+            crate::ui_button::button(),
+            HelpText::of(965),
+            framed(13, 12, SMALL_BUTTON),
+            stretched(Handle::default()),
+            rect(64.0, 114.0, 13.0, 12.0),
+        ))
+        .with_child(sprite(icons, images, QUERY_GLYPH, (4.5, 3.0, 4.0, 6.0)));
+        p.spawn((
+            piece(THIN, (64.0, 126.0, 10, 22)),
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
+            Interaction::default(),
+            HelpText::of(968),
+        ))
+        .with_children(|b| {
+            b.spawn(bar_track()).with_child((
+                LifeFill,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    right: px(0),
+                    bottom: px(0),
+                    height: percent(0),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+            ));
+        });
         for tribe in TribeId::ALL.into_iter().filter(|&t| t != PLAYER) {
-            p.spawn((ColourButton(tribe), crate::ui_button::button(), HelpText(Some((952, vec![HelpArg::Word(tribe_word(tribe))]))), colour_button(tribe), stretched(Handle::default()), rect(78.0, 0.0, 20.0, 11.0)));
+            p.spawn((
+                ColourButton(tribe),
+                crate::ui_button::button(),
+                HelpText(Some((952, vec![HelpArg::Word(tribe_word(tribe))]))),
+                colour_button(tribe),
+                stretched(Handle::default()),
+                rect(78.0, 0.0, 20.0, 11.0),
+            ));
         }
         super::original_followers::spawn(p, icons, images);
-        p.spawn((piece(THIN, (4.0, 190.0, 92, 13)), BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)), Interaction::default(), HelpText::of(966)))
-            .with_children(|b| {
-                b.spawn(bar_track()).with_child((ManaFill, Node { position_type: PositionType::Absolute, left: px(0), top: px(0), bottom: px(0), width: percent(0), ..default() }, BackgroundColor(Color::NONE)));
-            });
+        p.spawn((
+            piece(THIN, (4.0, 190.0, 92, 13)),
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
+            Interaction::default(),
+            HelpText::of(966),
+        ))
+        .with_children(|b| {
+            b.spawn(bar_track()).with_child((
+                ManaFill,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    top: px(0),
+                    bottom: px(0),
+                    width: percent(0),
+                    ..default()
+                },
+                BackgroundColor(Color::NONE),
+            ));
+        });
         for i in 0..super::TABS.len() {
             let page = rect(0.0, 206.0, 100.0, 272.0);
-            let padding = if i == super::panel::SPELLS_TAB || i == super::build::BUILD_TAB { UiRect::ZERO } else { PAGE_PADDING };
-            p.spawn((TabContent(i), Node { flex_direction: FlexDirection::Column, row_gap: px(6), padding, ..page }));
+            let padding = if i == super::panel::SPELLS_TAB || i == super::build::BUILD_TAB {
+                UiRect::ZERO
+            } else {
+                PAGE_PADDING
+            };
+            p.spawn((
+                TabContent(i),
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(6),
+                    padding,
+                    ..page
+                },
+            ));
         }
     });
 }
@@ -229,8 +378,20 @@ const ROCK_SIDE: (usize, usize) = (16, super::minimap::WINDOW.1);
 
 /// `out` pixels (RGBA) tiled from the `patch` rectangle at `at` of a `w`-wide image, every other copy mirrored so
 /// the copies meet without a seam.
-pub fn mirror_tile(px: &[u8], w: usize, at: (usize, usize), (pw, ph): (usize, usize), (ow, oh): (usize, usize)) -> Vec<u8> {
-    let fold = |i: usize, n: usize| if (i / n).is_multiple_of(2) { i % n } else { n - 1 - i % n };
+pub fn mirror_tile(
+    px: &[u8],
+    w: usize,
+    at: (usize, usize),
+    (pw, ph): (usize, usize),
+    (ow, oh): (usize, usize),
+) -> Vec<u8> {
+    let fold = |i: usize, n: usize| {
+        if (i / n).is_multiple_of(2) {
+            i % n
+        } else {
+            n - 1 - i % n
+        }
+    };
     let mut out = Vec::with_capacity(ow * oh * 4);
     for y in 0..oh {
         for x in 0..ow {
@@ -246,20 +407,61 @@ pub fn mirror_tile(px: &[u8], w: usize, at: (usize, usize), (pw, ph): (usize, us
 fn spawn_globe(p: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mut Assets<Image>) {
     let (w, h) = super::minimap::WINDOW;
     let ring = icons.frame(MINIMAP, w, h, images).unwrap_or_default();
-    let ring_px = images.get(&ring).and_then(|i| i.data.clone()).unwrap_or_default();
-    let fill = if ring_px.is_empty() { vec![0; ROCK_SIDE.0 * h * 4] } else { mirror_tile(&ring_px, w, (0, 0), ROCK_PATCH, ROCK_SIDE) };
+    let ring_px = images
+        .get(&ring)
+        .and_then(|i| i.data.clone())
+        .unwrap_or_default();
+    let fill = if ring_px.is_empty() {
+        vec![0; ROCK_SIDE.0 * h * 4]
+    } else {
+        mirror_tile(&ring_px, w, (0, 0), ROCK_PATCH, ROCK_SIDE)
+    };
     let mut side = |px: Vec<u8>, flip_x: bool| {
-        let image = ImageNode { flip_x, ..stretched(images.add(crate::tooltip::pixel_image(ROCK_SIDE.0, ROCK_SIDE.1, px))) };
-        (Node { flex_grow: 1.0, height: percent(100), ..default() }, image, Pickable::IGNORE)
+        let image = ImageNode {
+            flip_x,
+            ..stretched(images.add(crate::tooltip::pixel_image(ROCK_SIDE.0, ROCK_SIDE.1, px)))
+        };
+        (
+            Node {
+                flex_grow: 1.0,
+                height: percent(100),
+                ..default()
+            },
+            image,
+            Pickable::IGNORE,
+        )
     };
     let (left, right) = (side(fill.clone(), false), side(fill, true));
     let ring = stretched(ring);
-    p.spawn(Node { flex_direction: FlexDirection::Row, justify_content: JustifyContent::Center, ..rect(0.0, 0.0, w as f32, h as f32) }).with_children(|strip| {
+    p.spawn(Node {
+        flex_direction: FlexDirection::Row,
+        justify_content: JustifyContent::Center,
+        ..rect(0.0, 0.0, w as f32, h as f32)
+    })
+    .with_children(|strip| {
         strip.spawn(left);
-        strip.spawn((Node { height: percent(100), max_width: percent(100), aspect_ratio: Some(w as f32 / h as f32), flex_shrink: 0.0, ..default() }, BackgroundColor(Color::srgb(0.02, 0.02, 0.03)))).with_children(|globe| {
-            globe.spawn(super::minimap::spawn(images));
-            globe.spawn((super::minimap::MinimapWindow, ring, super::minimap::full(), Interaction::default(), bevy::ui::RelativeCursorPosition::default(), HelpText::of(753)));
-        });
+        strip
+            .spawn((
+                Node {
+                    height: percent(100),
+                    max_width: percent(100),
+                    aspect_ratio: Some(w as f32 / h as f32),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.02, 0.02, 0.03)),
+            ))
+            .with_children(|globe| {
+                globe.spawn(super::minimap::spawn(images));
+                globe.spawn((
+                    super::minimap::MinimapWindow,
+                    ring,
+                    super::minimap::full(),
+                    Interaction::default(),
+                    bevy::ui::RelativeCursorPosition::default(),
+                    HelpText::of(753),
+                ));
+            });
         strip.spawn(right);
     });
 }
@@ -269,15 +471,35 @@ fn spawn_globe(p: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mu
 /// laid out.
 pub fn frame_pixels(on_screen: Vec2, units: (usize, usize)) -> (usize, usize) {
     let px = on_screen.round();
-    if px.x < 1.0 || px.y < 1.0 { units } else { (px.x as usize, px.y as usize) }
+    if px.x < 1.0 || px.y < 1.0 {
+        units
+    } else {
+        (px.x as usize, px.y as usize)
+    }
 }
 
 /// Every framed widget drawn in the look its mouse state (and `Held`) asks for, at its size on screen.
-fn draw_frames(mut icons: ResMut<IconImages>, mut images: ResMut<Assets<Image>>, mut q: Query<(&Framed, Option<&Interaction>, Option<&Held>, &ComputedNode, &mut ImageNode)>) {
+fn draw_frames(
+    mut icons: ResMut<IconImages>,
+    mut images: ResMut<Assets<Image>>,
+    mut q: Query<(
+        &Framed,
+        Option<&Interaction>,
+        Option<&Held>,
+        &ComputedNode,
+        &mut ImageNode,
+    )>,
+) {
     for (framed, interaction, held, computed, mut node) in &mut q {
-        let set = framed.pick(interaction.copied().unwrap_or_default(), held.is_some_and(|h| h.0));
+        let set = framed.pick(
+            interaction.copied().unwrap_or_default(),
+            held.is_some_and(|h| h.0),
+        );
         let (w, h) = frame_pixels(computed.size(), framed.size);
-        if let Some(image) = icons.frame(set, w, h, &mut images).filter(|i| node.image != *i) {
+        if let Some(image) = icons
+            .frame(set, w, h, &mut images)
+            .filter(|i| node.image != *i)
+        {
             node.image = image;
         }
     }
@@ -301,7 +523,9 @@ fn tab_icons(
         let lit = tab.0 == active.0 || *interaction != Interaction::None;
         for &child in children {
             if let Ok((icon, mut node)) = glyphs.get_mut(child)
-                && let Some((image, _)) = icons.sprite(icon.0 + usize::from(lit), &mut images).filter(|(i, _)| node.image != *i)
+                && let Some((image, _)) = icons
+                    .sprite(icon.0 + usize::from(lit), &mut images)
+                    .filter(|(i, _)| node.image != *i)
             {
                 node.image = image;
             }
@@ -309,17 +533,27 @@ fn tab_icons(
     }
 }
 
-fn toggle_click(q: Query<&Interaction, (Changed<Interaction>, With<ToggleButton>)>, mut on: ResMut<Commandee>) {
+fn toggle_click(
+    q: Query<&Interaction, (Changed<Interaction>, With<ToggleButton>)>,
+    mut on: ResMut<Commandee>,
+) {
     if q.iter().any(|i| *i == Interaction::Pressed) {
         on.0 = !on.0;
     }
 }
 
-fn toggle_icon(on: Res<Commandee>, mut q: Query<&mut ImageNode, With<ToggleIcon>>, mut icons: ResMut<IconImages>, mut images: ResMut<Assets<Image>>) {
+fn toggle_icon(
+    on: Res<Commandee>,
+    mut q: Query<&mut ImageNode, With<ToggleIcon>>,
+    mut icons: ResMut<IconImages>,
+    mut images: ResMut<Assets<Image>>,
+) {
     if !on.is_changed() {
         return;
     }
-    let Some((image, _)) = icons.sprite(TOGGLE_ICONS[usize::from(on.0)], &mut images) else { return };
+    let Some((image, _)) = icons.sprite(TOGGLE_ICONS[usize::from(on.0)], &mut images) else {
+        return;
+    };
     for mut node in &mut q {
         node.image = image.clone();
     }
@@ -327,7 +561,17 @@ fn toggle_icon(on: Res<Commandee>, mut q: Query<&mut ImageNode, With<ToggleIcon>
 
 /// Where a bar's fill runs inside its thin frame: 2 units in from each side, so a full bar stops at the frame.
 fn bar_track() -> (Node, Pickable) {
-    (Node { position_type: PositionType::Absolute, left: ux(2.0), right: ux(2.0), top: uy(2.0), bottom: uy(2.0), ..default() }, Pickable::IGNORE)
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: ux(2.0),
+            right: ux(2.0),
+            top: uy(2.0),
+            bottom: uy(2.0),
+            ..default()
+        },
+        Pickable::IGNORE,
+    )
 }
 
 /// The shaman's health as a vertical bar, from the bottom; empty without a shaman.
@@ -364,8 +608,15 @@ pub fn colour_rows(in_play: &[TribeId], player: TribeId) -> Vec<(TribeId, Option
 fn show_colour_buttons(map: Res<CurrentMap>, mut q: Query<(&ColourButton, &mut Node)>) {
     let rows = colour_rows(&other_tribes(&map.0, PLAYER), PLAYER);
     for (button, mut node) in &mut q {
-        let y = rows.iter().find(|(t, _)| *t == button.0).and_then(|(_, y)| *y);
-        let display = if y.is_some() { Display::Flex } else { Display::None };
+        let y = rows
+            .iter()
+            .find(|(t, _)| *t == button.0)
+            .and_then(|(_, y)| *y);
+        let display = if y.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
         let top = uy(y.unwrap_or(0.0));
         if node.display != display || node.top != top {
             (node.display, node.top) = (display, top);
@@ -374,7 +625,12 @@ fn show_colour_buttons(map: Res<CurrentMap>, mut q: Query<(&ColourButton, &mut N
 }
 
 /// A click on a colour button disguises the selected spies as that tribe.
-fn colour_clicks(q: Query<(&Interaction, &ColourButton), Changed<Interaction>>, map: Res<CurrentMap>, selection: Res<Selection>, mut schedule: ResMut<GameSchedule>) {
+fn colour_clicks(
+    q: Query<(&Interaction, &ColourButton), Changed<Interaction>>,
+    map: Res<CurrentMap>,
+    selection: Res<Selection>,
+    mut schedule: ResMut<GameSchedule>,
+) {
     for (i, button) in &q {
         if *i == Interaction::Pressed {
             for c in disguise_orders(&map.0, PLAYER, &selection.units, button.0) {
@@ -400,13 +656,24 @@ mod tests {
     #[test]
     fn a_frame_is_composed_at_its_size_on_screen() {
         assert_eq!(frame_pixels(Vec2::new(92.0, 77.6), (46, 52)), (92, 78));
-        assert_eq!(frame_pixels(Vec2::ZERO, (46, 52)), (46, 52), "not laid out yet");
+        assert_eq!(
+            frame_pixels(Vec2::ZERO, (46, 52)),
+            (46, 52),
+            "not laid out yet"
+        );
     }
 
     #[test]
     fn colour_buttons_stand_for_the_other_tribes_in_play_in_order() {
         let rows = colour_rows(&[TribeId::Red, TribeId::Green], TribeId::Blue);
-        assert_eq!(rows, vec![(TribeId::Red, Some(114.0)), (TribeId::Yellow, None), (TribeId::Green, Some(126.0))]);
+        assert_eq!(
+            rows,
+            vec![
+                (TribeId::Red, Some(114.0)),
+                (TribeId::Yellow, None),
+                (TribeId::Green, Some(126.0))
+            ]
+        );
         assert_eq!(colour_button(TribeId::Red).normal.tl, 906);
         assert_eq!(colour_button(TribeId::Green).pressed.tl, 978);
     }
@@ -421,6 +688,9 @@ mod tests {
 
     #[test]
     fn the_tabs_are_build_spells_followers() {
-        assert_eq!(TAB_ORDER.map(|t| super::super::TABS[t]), ["Build", "Spells", "Stats"]);
+        assert_eq!(
+            TAB_ORDER.map(|t| super::super::TABS[t]),
+            ["Build", "Spells", "Stats"]
+        );
     }
 }

@@ -4,10 +4,12 @@
 use pop3_ai_script::ast::{Block, Cond, Stmt};
 use pop3_ai_script::field::Field;
 use pop3_ai_script::token::Arg;
-use pop3_ai_script::{ast, RawScript};
+use pop3_ai_script::{RawScript, ast};
 
 fn main() {
-    let path = std::env::args().nth(1).expect("usage: ai_script_info <cpscrNNN.dat> [--source]");
+    let path = std::env::args()
+        .nth(1)
+        .expect("usage: ai_script_info <cpscrNNN.dat> [--source]");
     let source = std::env::args().any(|a| a == "--source");
     let data = std::fs::read(&path).expect("read file");
     let raw = RawScript::parse(&data).expect("parse raw layout");
@@ -25,7 +27,9 @@ fn field(f: &Field) -> String {
     match f {
         Field::Const(n) => n.to_string(),
         Field::UserVar(v) => format!("${}", v.0),
-        Field::Internal(v) => v.name().map_or_else(|| format!("INT#{}", v.0), str::to_string),
+        Field::Internal(v) => v
+            .name()
+            .map_or_else(|| format!("INT#{}", v.0), str::to_string),
     }
 }
 
@@ -50,15 +54,34 @@ fn print_block(block: &Block, depth: usize) {
     let pad = "  ".repeat(depth);
     for stmt in &block.0 {
         match stmt {
-            Stmt::Do(call) => println!("{pad}DO {} {}", call.id.name(), call.args.iter().map(arg).collect::<Vec<_>>().join(" ")),
-            Stmt::Every { period, offset, block } => {
-                println!("{pad}EVERY {period}{} {{", offset.map_or(String::new(), |o| format!(" {o}")));
+            Stmt::Do(call) => println!(
+                "{pad}DO {} {}",
+                call.id.name(),
+                call.args.iter().map(arg).collect::<Vec<_>>().join(" ")
+            ),
+            Stmt::Every {
+                period,
+                offset,
+                block,
+            } => {
+                println!(
+                    "{pad}EVERY {period}{} {{",
+                    offset.map_or(String::new(), |o| format!(" {o}"))
+                );
                 print_block(block, depth + 1);
                 println!("{pad}}}");
             }
-            Stmt::Assign { op, dest, src } => println!("{pad}{op:?} {} {}", field(dest), field(src)),
-            Stmt::AssignBinary { op, dest, a, b } => println!("{pad}{op:?} {} {} {}", field(dest), field(a), field(b)),
-            Stmt::If { cond: c, then_, else_ } => {
+            Stmt::Assign { op, dest, src } => {
+                println!("{pad}{op:?} {} {}", field(dest), field(src))
+            }
+            Stmt::AssignBinary { op, dest, a, b } => {
+                println!("{pad}{op:?} {} {} {}", field(dest), field(a), field(b))
+            }
+            Stmt::If {
+                cond: c,
+                then_,
+                else_,
+            } => {
                 println!("{pad}IF {} {{", cond(c));
                 print_block(then_, depth + 1);
                 if let Some(e) = else_ {

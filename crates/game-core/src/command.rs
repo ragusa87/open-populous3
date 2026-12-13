@@ -16,14 +16,26 @@ pub enum Command {
     /// A spell not aimed (C): uses a charge of `kind` and the shaman casts (its effect comes later).
     CastSelf { player: TribeId, kind: SpellKind },
     /// Stops (true) or resumes the recharge of the player's known spell `kind`.
-    PauseSpell { player: TribeId, kind: SpellKind, paused: bool },
+    PauseSpell {
+        player: TribeId,
+        kind: SpellKind,
+        paused: bool,
+    },
     /// An order to the player's shaman.
     Order { player: TribeId, order: Order },
     /// An order to one of the player's units (by `Unit::id`); ignored if the unit is not theirs.
-    OrderUnit { player: TribeId, unit: UnitId, order: Order },
+    OrderUnit {
+        player: TribeId,
+        unit: UnitId,
+        order: Order,
+    },
     /// Chains `order` after the unit's current action and chained orders (Ctrl + click): it starts
     /// once the unit is idle. Ignored if the unit is not theirs.
-    QueueOrder { player: TribeId, unit: UnitId, order: Order },
+    QueueOrder {
+        player: TribeId,
+        unit: UnitId,
+        order: Order,
+    },
     /// Light a camp fire in the cell holding world point `at` (`campfire::can_place`).
     PlaceCampfire { player: TribeId, at: (u16, u16) },
     /// Put out the player's camp fire in the cell holding world point `at`; whoever went round it
@@ -35,20 +47,36 @@ pub enum Command {
     PlaceTree { player: TribeId, at: (u16, u16) },
     /// Place a building plan with its stored corner at `at` (`placement::can_place`); braves are
     /// sent to it with `Order::Build`.
-    PlaceBuilding { player: TribeId, kind: BuildingKind, at: (u16, u16), facing: u8 },
+    PlaceBuilding {
+        player: TribeId,
+        kind: BuildingKind,
+        at: (u16, u16),
+        facing: u8,
+    },
     /// Remove the player's building plan (not flattened yet) whose footprint holds world point
     /// `at`: its braves stop, the wood brought is lost.
     CancelBuilding { player: TribeId, at: (u16, u16) },
     /// Switch dismantling of the player's building `building` (id; built or under construction, one
     /// that takes wood): on, the people inside walk out and nobody builds it; off, it is built again
     /// (`GameMap::set_dismantling`).
-    Dismantle { player: TribeId, building: BuildingId, on: bool },
+    Dismantle {
+        player: TribeId,
+        building: BuildingId,
+        on: bool,
+    },
     /// Shift + left click on one of the player's buildings (shortcuts.md "Buildings"): its own lowest-id
     /// occupant comes out by the door (`GameMap::eject`); a no-op holding nobody of theirs.
-    Eject { player: TribeId, building: BuildingId },
+    Eject {
+        player: TribeId,
+        building: BuildingId,
+    },
     /// Send the player's manned vehicle `vehicle` to `to` (world units), or as close as it gets
     /// (`GameMap::move_vehicle`).
-    MoveVehicle { player: TribeId, vehicle: VehicleId, to: (u16, u16) },
+    MoveVehicle {
+        player: TribeId,
+        vehicle: VehicleId,
+        to: (u16, u16),
+    },
     /// Everyone aboard the player's vehicle `vehicle` gets off, if there is ground within reach
     /// (`GameMap::unload`).
     Unload { player: TribeId, vehicle: VehicleId },
@@ -63,15 +91,31 @@ pub enum Command {
     /// one `Command::OrderUnit` per unit before the command exists at all): this one mints a single new
     /// shared point across the group inside one deterministic `apply` call, the same way `PlaceBuilding`
     /// mints one new id, which a one-command-per-unit shape could not do atomically.
-    SetPatrol { player: TribeId, units: Vec<UnitId>, at: (u16, u16) },
+    SetPatrol {
+        player: TribeId,
+        units: Vec<UnitId>,
+        at: (u16, u16),
+    },
     /// Ctrl+Alt + left click on an enemy, the first point of a new patrol sequence: as `SetPatrol`, an
     /// attack-type point instead.
-    SetPatrolTarget { player: TribeId, units: Vec<UnitId>, target: Target },
+    SetPatrolTarget {
+        player: TribeId,
+        units: Vec<UnitId>,
+        target: Target,
+    },
     /// Ctrl+Alt + left click on the ground after a first point: appends a fresh shared move-type point
     /// to each of `units`' existing patrol instead of replacing it (a no-op per unit already at 8).
-    AddPatrolPoint { player: TribeId, units: Vec<UnitId>, at: (u16, u16) },
+    AddPatrolPoint {
+        player: TribeId,
+        units: Vec<UnitId>,
+        at: (u16, u16),
+    },
     /// Ctrl+Alt + left click on an enemy after a first point: as `AddPatrolPoint`, an attack-type point.
-    AddPatrolTargetPoint { player: TribeId, units: Vec<UnitId>, target: Target },
+    AddPatrolTargetPoint {
+        player: TribeId,
+        units: Vec<UnitId>,
+        target: Target,
+    },
     /// `N`: releases `units`' whole patrol (its points are pruned once nothing still refers to them).
     ReleasePatrol { player: TribeId, units: Vec<UnitId> },
     /// `G` with nothing selected: stops every one of the player's own units currently escorting the shaman
@@ -88,11 +132,17 @@ pub enum Command {
     /// checked against anything.
     CancelFlyby { player: TribeId },
     /// A left click on a message's icon: its dialog opens (`Messages::open`).
-    OpenMessage { player: TribeId, message: crate::message::MessageId },
+    OpenMessage {
+        player: TribeId,
+        message: crate::message::MessageId,
+    },
     /// OK (`delete`: Delete) on the open message dialog (`Messages::close`); applied while the dialog holds the turn.
     CloseMessage { player: TribeId, delete: bool },
     /// Shift + right click on a message's icon: it goes (`Messages::delete`).
-    DeleteMessage { player: TribeId, message: crate::message::MessageId },
+    DeleteMessage {
+        player: TribeId,
+        message: crate::message::MessageId,
+    },
     /// The player's camera enters (`on`) or leaves the planet view (`GameMap::world_view`).
     SetWorldView { player: TribeId, on: bool },
 }
@@ -100,6 +150,9 @@ pub enum Command {
 impl Command {
     /// One the player can give while a message dialog holds the turn.
     pub fn while_held(&self) -> bool {
-        matches!(self, Command::CloseMessage { .. } | Command::SetWorldView { .. })
+        matches!(
+            self,
+            Command::CloseMessage { .. } | Command::SetWorldView { .. }
+        )
     }
 }

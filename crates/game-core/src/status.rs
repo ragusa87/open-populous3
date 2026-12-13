@@ -116,17 +116,36 @@ mod tests {
     #[test]
     fn none_by_default() {
         assert!(Statuses::default().is_none());
-        assert!(!Statuses { shield: Timed::steps(1), ..Statuses::default() }.is_none());
+        assert!(
+            !Statuses {
+                shield: Timed::steps(1),
+                ..Statuses::default()
+            }
+            .is_none()
+        );
     }
 
     #[test]
     fn a_step_every_8_turns_at_the_persons_phase_until_it_runs_out() {
-        let mut s = Statuses { shield: Timed::steps(SHIELD_STEPS), bloodlust: Timed::steps(2), ..Statuses::default() };
-        let run = |s: &mut Statuses, turns: std::ops::Range<u32>| turns.for_each(|n| s.tick(Tick::from_wire(n), 3));
+        let mut s = Statuses {
+            shield: Timed::steps(SHIELD_STEPS),
+            bloodlust: Timed::steps(2),
+            ..Statuses::default()
+        };
+        let run = |s: &mut Statuses, turns: std::ops::Range<u32>| {
+            turns.for_each(|n| s.tick(Tick::from_wire(n), 3))
+        };
         run(&mut s, 1..5);
-        assert_eq!(s.shield.steps_left(), SHIELD_STEPS, "its first step is on turn 5 (5 + 3 = 8)");
+        assert_eq!(
+            s.shield.steps_left(),
+            SHIELD_STEPS,
+            "its first step is on turn 5 (5 + 3 = 8)"
+        );
         run(&mut s, 5..6);
-        assert_eq!((s.shield.steps_left(), s.bloodlust.steps_left()), (SHIELD_STEPS - 1, 1));
+        assert_eq!(
+            (s.shield.steps_left(), s.bloodlust.steps_left()),
+            (SHIELD_STEPS - 1, 1)
+        );
         run(&mut s, 6..14);
         assert!(!s.bloodlust.is_on(), "ran out");
         let last = 5 + 8 * (SHIELD_STEPS as u32 - 1);
@@ -138,10 +157,24 @@ mod tests {
 
     #[test]
     fn blinks_2_turns_on_2_off_in_its_last_steps_each_person_at_its_phase() {
-        let shown = |t: Timed, phase: u32| (0..8).map(|n| t.shown(Tick::from_wire(n), phase)).collect::<Vec<_>>();
-        assert!(shown(Timed::steps(BLINK_STEPS + 1), 0).iter().all(|&s| s), "steady until the last steps");
-        assert_eq!(shown(Timed::steps(BLINK_STEPS), 0), [true, true, false, false, true, true, false, false]);
-        assert_eq!(shown(Timed::steps(1), 1), [true, false, false, true, true, false, false, true], "another phase");
+        let shown = |t: Timed, phase: u32| {
+            (0..8)
+                .map(|n| t.shown(Tick::from_wire(n), phase))
+                .collect::<Vec<_>>()
+        };
+        assert!(
+            shown(Timed::steps(BLINK_STEPS + 1), 0).iter().all(|&s| s),
+            "steady until the last steps"
+        );
+        assert_eq!(
+            shown(Timed::steps(BLINK_STEPS), 0),
+            [true, true, false, false, true, true, false, false]
+        );
+        assert_eq!(
+            shown(Timed::steps(1), 1),
+            [true, false, false, true, true, false, false, true],
+            "another phase"
+        );
         assert!(shown(Timed::default(), 0).iter().all(|&s| !s), "off");
     }
 }

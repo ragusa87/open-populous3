@@ -24,7 +24,9 @@ pub enum CpatrError {
 impl fmt::Display for CpatrError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CpatrError::BadSize { expected, found } => write!(f, "expected {expected} bytes, found {found}"),
+            CpatrError::BadSize { expected, found } => {
+                write!(f, "expected {expected} bytes, found {found}")
+            }
         }
     }
 }
@@ -61,7 +63,10 @@ pub struct ComputerPlayerAttrs {
 impl ComputerPlayerAttrs {
     pub fn parse(data: &[u8]) -> Result<Self, CpatrError> {
         if data.len() != DAT_SIZE {
-            return Err(CpatrError::BadSize { expected: DAT_SIZE, found: data.len() });
+            return Err(CpatrError::BadSize {
+                expected: DAT_SIZE,
+                found: data.len(),
+            });
         }
         let mut attributes = [0u8; ATTRIBUTE_COUNT];
         attributes.copy_from_slice(&data[0..ATTRIBUTE_COUNT]);
@@ -92,8 +97,10 @@ mod tests {
     fn decodes_name_masks_and_spares() {
         let mut d = synthetic();
         d[NAME_OFFSET..NAME_OFFSET + 7].copy_from_slice(b"Doc 010");
-        d[STARTING_SPELLS_OFFSET..STARTING_SPELLS_OFFSET + 4].copy_from_slice(&0x20404u32.to_le_bytes());
-        d[STARTING_BUILDINGS_OFFSET..STARTING_BUILDINGS_OFFSET + 4].copy_from_slice(&146u32.to_le_bytes());
+        d[STARTING_SPELLS_OFFSET..STARTING_SPELLS_OFFSET + 4]
+            .copy_from_slice(&0x20404u32.to_le_bytes());
+        d[STARTING_BUILDINGS_OFFSET..STARTING_BUILDINGS_OFFSET + 4]
+            .copy_from_slice(&146u32.to_le_bytes());
         d[VEHICLES_OFFSET..VEHICLES_OFFSET + 2].copy_from_slice(&30u16.to_le_bytes());
         d[TRAINING_MANA_OFF_OFFSET] = 1;
         d[FLAGS_OFFSET] = 2;
@@ -110,6 +117,12 @@ mod tests {
 
     #[test]
     fn rejects_wrong_size() {
-        assert_eq!(ComputerPlayerAttrs::parse(&[0; 10]), Err(CpatrError::BadSize { expected: DAT_SIZE, found: 10 }));
+        assert_eq!(
+            ComputerPlayerAttrs::parse(&[0; 10]),
+            Err(CpatrError::BadSize {
+                expected: DAT_SIZE,
+                found: 10
+            })
+        );
     }
 }

@@ -48,7 +48,11 @@ impl Ashes {
         if self.patches.len() >= ASHES_SLOTS {
             dirty.push(self.patches.remove(0).dirty());
         }
-        let patch = Patch { cells, age: 0, darkness: DARK };
+        let patch = Patch {
+            cells,
+            age: 0,
+            darkness: DARK,
+        };
         dirty.push(patch.dirty());
         self.patches.push(patch);
         dirty
@@ -74,7 +78,11 @@ impl Ashes {
 
     /// How dark the ashes on `cell` are, None without ashes.
     pub fn darkness(&self, cell: (i32, i32)) -> Option<u8> {
-        self.patches.iter().filter(|p| p.cells.contains(&cell)).map(|p| p.darkness).max()
+        self.patches
+            .iter()
+            .filter(|p| p.cells.contains(&cell))
+            .map(|p| p.darkness)
+            .max()
     }
 
     /// Whether something may be built on `cell`.
@@ -86,7 +94,9 @@ impl Ashes {
 impl crate::map::GameMap {
     /// The building `id` lost its last piece of wood: removed, its footprint left in ashes. The ground to draw again.
     pub(crate) fn burn_down(&mut self, id: crate::building::BuildingId) -> Vec<DirtyRect> {
-        let Some(i) = self.building_index(id) else { return Vec::new() };
+        let Some(i) = self.building_index(id) else {
+            return Vec::new();
+        };
         let cells = self.buildings[i].walled_cells(self.terrain.size() as i32);
         self.remove_building(i);
         self.ashes.add(cells)
@@ -106,7 +116,14 @@ mod tests {
     fn dark_for_6000_turns_then_fades_in_18_steps() {
         let mut ashes = Ashes::default();
         ashes.add(vec![(3, 4), (4, 4)]);
-        assert_eq!((ashes.darkness((3, 4)), ashes.buildable((4, 4)), ashes.buildable((5, 4))), (Some(DARK), false, true));
+        assert_eq!(
+            (
+                ashes.darkness((3, 4)),
+                ashes.buildable((4, 4)),
+                ashes.buildable((5, 4))
+            ),
+            (Some(DARK), false, true)
+        );
         turns(&mut ashes, 1, ASHES_FULL_TICKS);
         assert_eq!(ashes.darkness((3, 4)), Some(DARK), "full until then");
         let mut steps = 0;
@@ -124,22 +141,55 @@ mod tests {
     fn a_hut_burnt_down_leaves_ashes_nobody_builds_on() {
         use crate::building::{Building, BuildingKind};
         let mut map = crate::map::GameMap::sandbox_units();
-        let hut = map.add_building(Building { used: 1, ..Building::new(BuildingKind::Hut { size: 1 }, TribeId::Red, 70 * 512, 70 * 512, 0) });
-        let (corner, cells) = map.building(hut).map(|b| ((b.x, b.z), b.walled_cells(128))).unwrap();
+        let hut = map.add_building(Building {
+            used: 1,
+            ..Building::new(
+                BuildingKind::Hut { size: 1 },
+                TribeId::Red,
+                70 * 512,
+                70 * 512,
+                0,
+            )
+        });
+        let (corner, cells) = map
+            .building(hut)
+            .map(|b| ((b.x, b.z), b.walled_cells(128)))
+            .unwrap();
         map.set_fire(hut, Owner::Tribe(TribeId::Red));
         let dirty: Vec<DirtyRect> = (0..60).flat_map(|_| map.tick()).collect();
         assert!(map.building(hut).is_none(), "burnt down");
         assert!(cells.iter().all(|&c| !map.ashes.buildable(c)));
-        assert!(cells.iter().all(|&(x, z)| dirty.iter().any(|d| (d.min.0..d.max.0).contains(&x) && (d.min.1..d.max.1).contains(&z))), "drawn again");
-        let plan = Building::site(BuildingKind::Hut { size: 1 }, TribeId::Red, corner.0, corner.1, 0);
-        assert!(!crate::placement::can_place(&map, &plan, None), "not on ashes");
+        assert!(
+            cells.iter().all(|&(x, z)| dirty
+                .iter()
+                .any(|d| (d.min.0..d.max.0).contains(&x) && (d.min.1..d.max.1).contains(&z))),
+            "drawn again"
+        );
+        let plan = Building::site(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            corner.0,
+            corner.1,
+            0,
+        );
+        assert!(
+            !crate::placement::can_place(&map, &plan, None),
+            "not on ashes"
+        );
     }
 
     #[test]
     fn a_spread_out_patch_dirties_one_rect_covering_every_cell_not_just_one() {
         let mut ashes = Ashes::default();
         let dirty = ashes.add(vec![(3, 4), (9, 4), (3, 11)]);
-        assert_eq!(dirty, vec![DirtyRect { min: (3, 4), max: (10, 12) }], "one rect bounding them all, not one per cell");
+        assert_eq!(
+            dirty,
+            vec![DirtyRect {
+                min: (3, 4),
+                max: (10, 12)
+            }],
+            "one rect bounding them all, not one per cell"
+        );
     }
 
     #[test]

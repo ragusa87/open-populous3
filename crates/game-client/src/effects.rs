@@ -119,7 +119,9 @@ impl Puffs {
     /// not out.
     pub fn age(&self, k: usize, secs: f32) -> Option<f32> {
         match self.emit {
-            Emit::Burst => (0.0..=self.life).contains(&secs).then_some(secs / self.life),
+            Emit::Burst => (0.0..=self.life)
+                .contains(&secs)
+                .then_some(secs / self.life),
             Emit::Loop => Some((secs / self.life + k as f32 / self.count as f32).rem_euclid(1.0)),
             Emit::Run { gap, until } => {
                 let since = secs - k as f32 * gap;
@@ -135,8 +137,16 @@ impl Puffs {
         let (out, c) = (self.spread_curve.at(p), self.curve.at(p));
         let angle = self.angle.0 + k as f32 * self.angle.1;
         let reach = lerp(self.spread, out);
-        let shrink = if self.shrink > 0.0 && p > 1.0 - self.shrink { (1.0 - p) / self.shrink } else { 1.0 };
-        Some(PuffPose { offset: Vec3::new(angle.cos() * reach, lerp(self.rise, c), angle.sin() * reach), size: lerp(self.size, c) * shrink, opacity: lerp(self.opacity, p) })
+        let shrink = if self.shrink > 0.0 && p > 1.0 - self.shrink {
+            (1.0 - p) / self.shrink
+        } else {
+            1.0
+        };
+        Some(PuffPose {
+            offset: Vec3::new(angle.cos() * reach, lerp(self.rise, c), angle.sin() * reach),
+            size: lerp(self.size, c) * shrink,
+            opacity: lerp(self.opacity, p),
+        })
     }
 }
 
@@ -153,7 +163,13 @@ pub struct Puff {
 
 impl Puff {
     pub fn new(pattern: Puffs, k: usize, origin: Vec3) -> Self {
-        Puff { pattern, k, origin, secs: 0.0, on: false }
+        Puff {
+            pattern,
+            k,
+            origin,
+            secs: 0.0,
+            on: false,
+        }
     }
 }
 
@@ -166,7 +182,15 @@ impl Plugin for EffectsPlugin {
 }
 
 /// Moves, grows and fades every 3D puff; one off or not out is hidden.
-fn move_puffs(mut puffs: Query<(&Puff, &mut Transform, &mut Visibility, &MeshMaterial3d<StandardMaterial>)>, mut mats: ResMut<Assets<StandardMaterial>>) {
+fn move_puffs(
+    mut puffs: Query<(
+        &Puff,
+        &mut Transform,
+        &mut Visibility,
+        &MeshMaterial3d<StandardMaterial>,
+    )>,
+    mut mats: ResMut<Assets<StandardMaterial>>,
+) {
     for (puff, mut t, mut vis, mat) in &mut puffs {
         let Some(pose) = puff.pattern.pose(puff.k, puff.secs).filter(|_| puff.on) else {
             vis.set_if_neq(Visibility::Hidden);
@@ -174,7 +198,10 @@ fn move_puffs(mut puffs: Query<(&Puff, &mut Transform, &mut Visibility, &MeshMat
         };
         (t.translation, t.scale) = (puff.origin + pose.offset, Vec3::splat(pose.size));
         vis.set_if_neq(Visibility::Inherited);
-        if let Some(mut m) = mats.get_mut(&mat.0).filter(|m| (m.base_color.alpha() - pose.opacity).abs() > 1e-3) {
+        if let Some(mut m) = mats
+            .get_mut(&mat.0)
+            .filter(|m| (m.base_color.alpha() - pose.opacity).abs() > 1e-3)
+        {
             m.base_color.set_alpha(pose.opacity);
         }
     }
@@ -188,10 +215,19 @@ mod tests {
     fn chimney_smoke_rises_drifts_grows_then_shrinks_away() {
         let at = |p: f32| CHIMNEY.pose(0, p * CHIMNEY.life).unwrap();
         let (start, mid, end) = (at(0.0), at(0.6), at(0.999));
-        assert!(start.offset.y == 0.0 && mid.offset.y > start.offset.y && mid.offset.xz().length() > 0.0);
-        assert!(mid.size > start.size && end.size < 0.01, "grows, then shrinks away before starting again");
+        assert!(
+            start.offset.y == 0.0
+                && mid.offset.y > start.offset.y
+                && mid.offset.xz().length() > 0.0
+        );
+        assert!(
+            mid.size > start.size && end.size < 0.01,
+            "grows, then shrinks away before starting again"
+        );
         assert!(CHIMNEY.pose(0, 1000.0).is_some(), "forever");
-        let phases: Vec<f32> = (0..CHIMNEY.count).map(|k| CHIMNEY.age(k, 0.0).unwrap()).collect();
+        let phases: Vec<f32> = (0..CHIMNEY.count)
+            .map(|k| CHIMNEY.age(k, 0.0).unwrap())
+            .collect();
         assert_eq!(phases, vec![0.0, 0.2, 0.4, 0.6, 0.8], "spread over a life");
     }
 
@@ -200,10 +236,24 @@ mod tests {
         let at = |t: f32| DUST.pose(0, t * DUST.life).unwrap();
         let (start, mid, end) = (at(0.0), at(0.5), at(1.0));
         let flat = |p: PuffPose| p.offset.xz().length();
-        assert!(flat(start) < flat(mid) && flat(mid) < flat(end) && (flat(end) - DUST.spread.1).abs() < 1e-5);
-        assert!(flat(mid) - flat(start) > flat(end) - flat(mid), "fast first, then slowing");
-        assert!(start.size < mid.size && mid.size < end.size && start.opacity > mid.opacity && end.opacity == 0.0);
-        let around: Vec3 = (0..DUST.count).map(|k| DUST.pose(k, DUST.life).unwrap().offset * Vec3::new(1.0, 0.0, 1.0)).sum();
+        assert!(
+            flat(start) < flat(mid)
+                && flat(mid) < flat(end)
+                && (flat(end) - DUST.spread.1).abs() < 1e-5
+        );
+        assert!(
+            flat(mid) - flat(start) > flat(end) - flat(mid),
+            "fast first, then slowing"
+        );
+        assert!(
+            start.size < mid.size
+                && mid.size < end.size
+                && start.opacity > mid.opacity
+                && end.opacity == 0.0
+        );
+        let around: Vec3 = (0..DUST.count)
+            .map(|k| DUST.pose(k, DUST.life).unwrap().offset * Vec3::new(1.0, 0.0, 1.0))
+            .sum();
         assert!(around.length() < 1e-4, "evenly spread around the feet");
         assert!(DUST.pose(0, DUST.life + 0.01).is_none(), "once");
     }
@@ -211,7 +261,11 @@ mod tests {
     #[test]
     fn damage_smoke_rises_spreads_and_fades_once() {
         let (low, high) = (DAMAGE.pose(0, 0.1).unwrap(), DAMAGE.pose(0, 1.0).unwrap());
-        assert!(high.offset.y > low.offset.y && high.offset.xz().length() > low.offset.xz().length() && high.opacity < low.opacity);
+        assert!(
+            high.offset.y > low.offset.y
+                && high.offset.xz().length() > low.offset.xz().length()
+                && high.opacity < low.opacity
+        );
         assert!(DAMAGE.pose(0, DAMAGE.life + 0.01).is_none(), "once");
     }
 }

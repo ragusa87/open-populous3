@@ -10,6 +10,6 @@ pub mod interp;
 pub mod raw;
 pub mod token;
 
-pub use ast::{parse, AstError, Script};
+pub use ast::{AstError, Script, parse};
 pub use cpatr::ComputerPlayerAttrs;
 pub use raw::{RawError, RawScript};

@@ -3,7 +3,7 @@
 use super::bevy_view::MenuItem;
 use super::nav::{MenuNav, NavInput};
 use super::pages::Page;
-use super::{apply, AppState, GameSetup, MenuOut, MenuSystems};
+use super::{AppState, GameSetup, MenuOut, MenuSystems, apply};
 use crate::audio::{PlaySound, SoundCue};
 use crate::ui_button::Interaction;
 use bevy::prelude::*;
@@ -14,7 +14,11 @@ impl Plugin for MenuInputPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            menu_input.before(crate::virtual_cursor::toggle_capture).after(super::refresh_context).in_set(MenuSystems).run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))),
+            menu_input
+                .before(crate::virtual_cursor::toggle_capture)
+                .after(super::refresh_context)
+                .in_set(MenuSystems)
+                .run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))),
         );
     }
 }
@@ -26,14 +30,30 @@ pub fn key_inputs(pressed: impl Fn(KeyCode) -> bool, typing: bool) -> Vec<NavInp
     let (up, down, left, right): (&[KeyCode], &[KeyCode], &[KeyCode], &[KeyCode]) = if typing {
         (&[KeyCode::ArrowUp], &[KeyCode::ArrowDown], &[], &[])
     } else {
-        (&[KeyCode::ArrowUp, KeyCode::KeyW], &[KeyCode::ArrowDown, KeyCode::KeyS], &[KeyCode::ArrowLeft, KeyCode::KeyA], &[KeyCode::ArrowRight, KeyCode::KeyD])
+        (
+            &[KeyCode::ArrowUp, KeyCode::KeyW],
+            &[KeyCode::ArrowDown, KeyCode::KeyS],
+            &[KeyCode::ArrowLeft, KeyCode::KeyA],
+            &[KeyCode::ArrowRight, KeyCode::KeyD],
+        )
     };
-    let activate: &[KeyCode] = if typing { &[KeyCode::Enter, KeyCode::NumpadEnter] } else { &[KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space] };
-    [(up, NavInput::Up), (down, NavInput::Down), (left, NavInput::Left), (right, NavInput::Right), (activate, NavInput::Activate), (&[KeyCode::Escape][..], NavInput::Back)]
-        .into_iter()
-        .filter(|(keys, _)| any(keys))
-        .map(|(_, input)| input)
-        .collect()
+    let activate: &[KeyCode] = if typing {
+        &[KeyCode::Enter, KeyCode::NumpadEnter]
+    } else {
+        &[KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]
+    };
+    [
+        (up, NavInput::Up),
+        (down, NavInput::Down),
+        (left, NavInput::Left),
+        (right, NavInput::Right),
+        (activate, NavInput::Activate),
+        (&[KeyCode::Escape][..], NavInput::Back),
+    ]
+    .into_iter()
+    .filter(|(keys, _)| any(keys))
+    .map(|(_, input)| input)
+    .collect()
 }
 
 /// Every input of the frame, keys first, then the mouse (mouse mode only on a real move, not when entries are
@@ -57,13 +77,25 @@ pub(super) fn menu_input(
         inputs.push(NavInput::Back);
     }
     if !typing {
-        inputs.extend([(KeyCode::KeyY, true), (KeyCode::KeyN, false)].into_iter().filter(|&(k, _)| keys.just_pressed(k)).map(|(_, yes)| NavInput::Answer(yes)));
+        inputs.extend(
+            [(KeyCode::KeyY, true), (KeyCode::KeyN, false)]
+                .into_iter()
+                .filter(|&(k, _)| keys.just_pressed(k))
+                .map(|(_, yes)| NavInput::Answer(yes)),
+        );
     }
-    let hovered = items.iter().find(|(i, _)| **i != Interaction::None).map(|(_, item)| item.0);
+    let hovered = items
+        .iter()
+        .find(|(i, _)| **i != Interaction::None)
+        .map(|(_, item)| item.0);
     if moved.read().count() > 0 {
         inputs.push(NavInput::Hover(hovered));
     }
-    if let Some(i) = changed.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, item)| item.0) {
+    if let Some(i) = changed
+        .iter()
+        .find(|(i, _)| **i == Interaction::Pressed)
+        .map(|(_, item)| item.0)
+    {
         inputs.push(NavInput::Click(i));
     }
     if let Some(i) = hovered.filter(|_| buttons.just_pressed(MouseButton::Right)) {
@@ -93,9 +125,25 @@ mod tests {
     #[test]
     fn keys_map_to_inputs_letters_only_when_not_typing() {
         let pressed = |keys: &'static [KeyCode]| move |k| keys.contains(&k);
-        assert_eq!(key_inputs(pressed(&[KeyCode::KeyS, KeyCode::Enter]), false), [NavInput::Down, NavInput::Activate]);
-        assert_eq!(key_inputs(pressed(&[KeyCode::KeyS, KeyCode::KeyD, KeyCode::Space]), true), [], "letters and space are text");
-        assert_eq!(key_inputs(pressed(&[KeyCode::ArrowLeft, KeyCode::Escape]), false), [NavInput::Left, NavInput::Back]);
-        assert_eq!(key_inputs(pressed(&[KeyCode::Escape]), true), [NavInput::Back]);
+        assert_eq!(
+            key_inputs(pressed(&[KeyCode::KeyS, KeyCode::Enter]), false),
+            [NavInput::Down, NavInput::Activate]
+        );
+        assert_eq!(
+            key_inputs(
+                pressed(&[KeyCode::KeyS, KeyCode::KeyD, KeyCode::Space]),
+                true
+            ),
+            [],
+            "letters and space are text"
+        );
+        assert_eq!(
+            key_inputs(pressed(&[KeyCode::ArrowLeft, KeyCode::Escape]), false),
+            [NavInput::Left, NavInput::Back]
+        );
+        assert_eq!(
+            key_inputs(pressed(&[KeyCode::Escape]), true),
+            [NavInput::Back]
+        );
     }
 }

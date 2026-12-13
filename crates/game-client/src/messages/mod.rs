@@ -26,8 +26,23 @@ impl Plugin for MessagesPlugin {
             .init_resource::<Falling>()
             .init_resource::<ReturnPoint>()
             .add_systems(Startup, (book::load, view::spawn))
-            .add_systems(Update, (fall, view::icons, view::dialog, view::dialog_frame, view::grow, view::scale_text).chain().in_set(crate::menu::Gameplay))
-            .add_systems(Update, (icon_clicks, dialog_buttons, dialog_keys).in_set(crate::menu::Gameplay))
+            .add_systems(
+                Update,
+                (
+                    fall,
+                    view::icons,
+                    view::dialog,
+                    view::dialog_frame,
+                    view::grow,
+                    view::scale_text,
+                )
+                    .chain()
+                    .in_set(crate::menu::Gameplay),
+            )
+            .add_systems(
+                Update,
+                (icon_clicks, dialog_buttons, dialog_keys).in_set(crate::menu::Gameplay),
+            )
             .add_systems(Update, view::hide_outside_game);
     }
 }
@@ -45,8 +60,19 @@ struct Falling {
 #[derive(Resource, Default)]
 struct ReturnPoint(Option<(MessageId, Vec2)>);
 
-fn fall(time: Res<Time>, map: Res<CurrentMap>, mut falling: ResMut<Falling>, mut sounds: MessageWriter<PlaySound>) {
-    let list: Vec<(MessageId, u32)> = map.0.messages.list().iter().map(|m| (m.id, m.kind.bounce())).collect();
+fn fall(
+    time: Res<Time>,
+    map: Res<CurrentMap>,
+    mut falling: ResMut<Falling>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    let list: Vec<(MessageId, u32)> = map
+        .0
+        .messages
+        .list()
+        .iter()
+        .map(|m| (m.id, m.kind.bounce()))
+        .collect();
     if !falling.stack.sync(&list).is_empty() {
         sounds.write(PlaySound::flat(SoundCue::MessageNew));
     }
@@ -68,7 +94,9 @@ fn fall(time: Res<Time>, map: Res<CurrentMap>, mut falling: ResMut<Falling>, mut
     }
     let open = map.0.messages.dialog();
     let ready = match open {
-        Some(Dialog::Message(id)) => falling.stack.get(id).is_none_or(|i| i.landed) || landed.contains(&id),
+        Some(Dialog::Message(id)) => {
+            falling.stack.get(id).is_none_or(|i| i.landed) || landed.contains(&id)
+        }
         Some(Dialog::Plain(_)) => true,
         None => false,
     };
@@ -92,36 +120,59 @@ fn icon_clicks(
     mut back: ResMut<ReturnPoint>,
     mut sounds: MessageWriter<PlaySound>,
 ) {
-    let (left, right) = (mouse.just_pressed(MouseButton::Left), mouse.just_pressed(MouseButton::Right));
+    let (left, right) = (
+        mouse.just_pressed(MouseButton::Left),
+        mouse.just_pressed(MouseButton::Right),
+    );
     if !left && !right {
         return;
     }
-    let Some((icon, _)) = icons.iter().find(|(_, h)| h.get()) else { return };
-    let Some(m) = map.0.messages.get(icon.0) else { return };
+    let Some((icon, _)) = icons.iter().find(|(_, h)| h.get()) else {
+        return;
+    };
+    let Some(m) = map.0.messages.get(icon.0) else {
+        return;
+    };
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let open = map.0.messages.dialog();
     sounds.write(PlaySound::flat(SoundCue::Click));
     let mut zoom = |rig: &mut CameraRig, z: MessageZoom| {
         back.0 = Some((m.id, rig.focus));
-        rig.fly_to(Vec2::new(z.at.0 as f32, z.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32);
+        rig.fly_to(
+            Vec2::new(z.at.0 as f32, z.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32,
+        );
     };
     if left {
         if open == Some(Dialog::Message(m.id)) {
-            schedule.0.issue(Command::CloseMessage { player: PLAYER, delete: false });
+            schedule.0.issue(Command::CloseMessage {
+                player: PLAYER,
+                delete: false,
+            });
         } else if open.is_none() {
-            schedule.0.issue(Command::OpenMessage { player: PLAYER, message: m.id });
-            if m.lmb_zooms && let Some(z) = m.zoom {
+            schedule.0.issue(Command::OpenMessage {
+                player: PLAYER,
+                message: m.id,
+            });
+            if m.lmb_zooms
+                && let Some(z) = m.zoom
+            {
                 zoom(&mut rig, z);
             }
         }
     } else if shift {
-        schedule.0.issue(Command::DeleteMessage { player: PLAYER, message: m.id });
+        schedule.0.issue(Command::DeleteMessage {
+            player: PLAYER,
+            message: m.id,
+        });
     } else if open.is_none() {
         if let Some(z) = m.zoom {
             zoom(&mut rig, z);
         }
         if m.rmb_opens {
-            schedule.0.issue(Command::OpenMessage { player: PLAYER, message: m.id });
+            schedule.0.issue(Command::OpenMessage {
+                player: PLAYER,
+                message: m.id,
+            });
         }
     }
 }
@@ -136,7 +187,10 @@ pub enum Choice {
 }
 
 fn dialog_buttons(
-    buttons: Query<(&Choice, &crate::ui_button::Interaction), Changed<crate::ui_button::Interaction>>,
+    buttons: Query<
+        (&Choice, &crate::ui_button::Interaction),
+        Changed<crate::ui_button::Interaction>,
+    >,
     mouse: Res<ButtonInput<MouseButton>>,
     map: Res<CurrentMap>,
     mut schedule: ResMut<GameSchedule>,
@@ -169,7 +223,14 @@ fn dialog_buttons(
 }
 
 /// Return is OK.
-fn dialog_keys(raw: Res<ButtonInput<KeyCode>>, map: Res<CurrentMap>, mut schedule: ResMut<GameSchedule>, mut rig: ResMut<CameraRig>, mut back: ResMut<ReturnPoint>, mut sounds: MessageWriter<PlaySound>) {
+fn dialog_keys(
+    raw: Res<ButtonInput<KeyCode>>,
+    map: Res<CurrentMap>,
+    mut schedule: ResMut<GameSchedule>,
+    mut rig: ResMut<CameraRig>,
+    mut back: ResMut<ReturnPoint>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
     if map.0.messages.holds_turn() && raw.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
         sounds.write(PlaySound::flat(SoundCue::Click));
         close(&map, false, &mut schedule, &mut rig, &mut back);
@@ -177,7 +238,13 @@ fn dialog_keys(raw: Res<ButtonInput<KeyCode>>, map: Res<CurrentMap>, mut schedul
 }
 
 /// OK or Delete: the command, and the camera back where it was for a `return_on_ok` message that zoomed it.
-fn close(map: &CurrentMap, delete: bool, schedule: &mut GameSchedule, rig: &mut CameraRig, back: &mut ReturnPoint) {
+fn close(
+    map: &CurrentMap,
+    delete: bool,
+    schedule: &mut GameSchedule,
+    rig: &mut CameraRig,
+    back: &mut ReturnPoint,
+) {
     if let Some(Dialog::Message(id)) = map.0.messages.dialog()
         && map.0.messages.get(id).is_some_and(|m| m.return_on_ok)
         && let Some((was, at)) = back.0
@@ -186,5 +253,8 @@ fn close(map: &CurrentMap, delete: bool, schedule: &mut GameSchedule, rig: &mut 
         rig.fly_to(at);
         back.0 = None;
     }
-    schedule.0.issue(Command::CloseMessage { player: PLAYER, delete });
+    schedule.0.issue(Command::CloseMessage {
+        player: PLAYER,
+        delete,
+    });
 }

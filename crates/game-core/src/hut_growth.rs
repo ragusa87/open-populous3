@@ -58,7 +58,10 @@ impl GameMap {
             return;
         }
         let huts: Vec<usize> = (0..self.buildings.len())
-            .filter(|&i| matches!(self.buildings[i].kind, BuildingKind::Hut { .. }) && self.buildings[i].stage() == crate::building::Stage::Built)
+            .filter(|&i| {
+                matches!(self.buildings[i].kind, BuildingKind::Hut { .. })
+                    && self.buildings[i].stage() == crate::building::Stage::Built
+            })
             .collect();
         for i in huts {
             if breeding {
@@ -73,7 +76,9 @@ impl GameMap {
     }
 
     fn tend_breeding(&mut self, i: usize) {
-        let Some(owner) = self.buildings[i].owner.tribe() else { return };
+        let Some(owner) = self.buildings[i].owner.tribe() else {
+            return;
+        };
         let housing = self.housing(owner);
         if housing.population as u32 + 1 >= housing.room() as u32 {
             self.buildings[i].breed = 0;
@@ -81,13 +86,19 @@ impl GameMap {
         }
         let huts = self.balance.huts;
         let b = &mut self.buildings[i];
-        let BuildingKind::Hut { size } = b.kind else { return };
-        b.breed = b.breed.saturating_add(huts.breed_step * (b.inside as u16 + 1));
+        let BuildingKind::Hut { size } = b.kind else {
+            return;
+        };
+        b.breed = b
+            .breed
+            .saturating_add(huts.breed_step * (b.inside as u16 + 1));
         if b.breed >= breed_target(&huts, size, band(&huts, housing.population)) {
             b.breed = 0;
             let door = b.door();
             let taken = self.taken_spots(&[]);
-            let spot = slots::free_spots_near(&self.ground(), slots::spot_of(door), &taken, 1).first().copied();
+            let spot = slots::free_spots_near(&self.ground(), slots::spot_of(door), &taken, 1)
+                .first()
+                .copied();
             let born = self.spawn(owner, UnitKind::Brave, door);
             if let Some(spot) = spot {
                 let (x, z) = slots::spot_centre(spot);
@@ -99,18 +110,28 @@ impl GameMap {
     fn tend_growing(&mut self, i: usize) {
         let huts = self.balance.huts;
         let b = &self.buildings[i];
-        let BuildingKind::Hut { size } = b.kind else { return };
-        let Some(bigger_size) = next_size(size) else { return };
+        let BuildingKind::Hut { size } = b.kind else {
+            return;
+        };
+        let Some(bigger_size) = next_size(size) else {
+            return;
+        };
         if b.inside == 0 {
             return;
         }
-        let grow = b.grow.saturating_add(huts.grow_step * b.inside as u16).min(huts.grow_target);
+        let grow = b
+            .grow
+            .saturating_add(huts.grow_step * b.inside as u16)
+            .min(huts.grow_target);
         self.buildings[i].grow = grow;
         if grow < huts.grow_target {
             return;
         }
         let id = self.buildings[i].id;
-        let bigger = Building { kind: BuildingKind::Hut { size: bigger_size }, ..self.buildings[i].clone() };
+        let bigger = Building {
+            kind: BuildingKind::Hut { size: bigger_size },
+            ..self.buildings[i].clone()
+        };
         if !crate::placement::can_place(self, &bigger, Some(id)) {
             return; // stays clamped at GROW_TARGET, tried again next growth tick
         }
@@ -124,18 +145,26 @@ impl GameMap {
     /// the tribe's live population band, so it moves as the tribe grows. `None` for a non-hut building, or
     /// one not `Built` yet (`tend_huts`'s own gate - breeding hasn't started, so there's nothing to show).
     pub fn hut_breed_target(&self, b: &Building) -> Option<u16> {
-        let BuildingKind::Hut { size } = b.kind else { return None };
+        let BuildingKind::Hut { size } = b.kind else {
+            return None;
+        };
         (b.stage() == crate::building::Stage::Built).then_some(())?;
         let owner = b.owner.tribe()?;
         let huts = self.balance.huts;
-        Some(breed_target(&huts, size, band(&huts, self.housing(owner).population)))
+        Some(breed_target(
+            &huts,
+            size,
+            band(&huts, self.housing(owner).population),
+        ))
     }
 
     /// `b.grow`'s own ceiling (`Huts::grow_target`, the tooltip's red bar denominator). `None` for a
     /// non-hut building, one not `Built` yet (same reasoning as `hut_breed_target`), or an already-large
     /// one with no next size to grow into.
     pub fn hut_grow_target(&self, b: &Building) -> Option<u16> {
-        let BuildingKind::Hut { size } = b.kind else { return None };
+        let BuildingKind::Hut { size } = b.kind else {
+            return None;
+        };
         (b.stage() == crate::building::Stage::Built).then_some(())?;
         next_size(size)?;
         Some(self.balance.huts.grow_target)
@@ -157,10 +186,10 @@ pub(crate) fn on_completed(huts: &Huts, b: &mut Building) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tribes::TribeId;
     use crate::building::Stage;
     use crate::terrain::Heightmap;
     use crate::time::Ticks;
+    use crate::tribes::TribeId;
     use crate::unit::Unit;
 
     fn bare() -> GameMap {
@@ -185,7 +214,10 @@ mod tests {
         let door = map.building(hut).unwrap().door();
         for _ in 0..n {
             let id = map.spawn(TribeId::Blue, UnitKind::Brave, door).id;
-            map.unit_mut(id).unwrap().inside = Some(crate::unit::Inside { building: hut, door });
+            map.unit_mut(id).unwrap().inside = Some(crate::unit::Inside {
+                building: hut,
+                door,
+            });
         }
         map.count_inside();
     }
@@ -196,7 +228,15 @@ mod tests {
 
     #[test]
     fn sprog_pct_is_the_files_stairstep_not_a_line() {
-        assert_eq!((sprog_pct(&huts(), 0), sprog_pct(&huts(), 3), sprog_pct(&huts(), 18), sprog_pct(&huts(), 19)), (30, 50, 195, 200));
+        assert_eq!(
+            (
+                sprog_pct(&huts(), 0),
+                sprog_pct(&huts(), 3),
+                sprog_pct(&huts(), 18),
+                sprog_pct(&huts(), 19)
+            ),
+            (30, 50, 195, 200)
+        );
     }
 
     #[test]
@@ -213,24 +253,66 @@ mod tests {
     fn hut_breed_target_is_none_off_a_hut_and_matches_the_live_population_band_on_one() {
         let mut map = bare();
         let hut = built_hut(&mut map, 1, (20 * 512, 20 * 512));
-        let tower = map.add_building(Building::new(BuildingKind::DrumTower, TribeId::Blue, 10 * 512, 10 * 512, 0));
-        assert_eq!(map.hut_breed_target(map.building(tower).unwrap()), None, "not a hut");
-        assert_eq!(map.hut_breed_target(map.building(hut).unwrap()), Some(breed_target(&huts(), 1, 0)), "band 0 at zero population");
+        let tower = map.add_building(Building::new(
+            BuildingKind::DrumTower,
+            TribeId::Blue,
+            10 * 512,
+            10 * 512,
+            0,
+        ));
+        assert_eq!(
+            map.hut_breed_target(map.building(tower).unwrap()),
+            None,
+            "not a hut"
+        );
+        assert_eq!(
+            map.hut_breed_target(map.building(hut).unwrap()),
+            Some(breed_target(&huts(), 1, 0)),
+            "band 0 at zero population"
+        );
         for p in 0..9 {
-            map.units.push(Unit::new(crate::id::Id::from_raw(1000 + p), TribeId::Blue, UnitKind::Brave, (0, 0)));
+            map.units.push(Unit::new(
+                crate::id::Id::from_raw(1000 + p),
+                TribeId::Blue,
+                UnitKind::Brave,
+                (0, 0),
+            ));
         }
         map.units.sort_by_key(|u| u.id);
-        assert_eq!(map.hut_breed_target(map.building(hut).unwrap()), Some(breed_target(&huts(), 1, 1)), "9 people: band 1 now");
+        assert_eq!(
+            map.hut_breed_target(map.building(hut).unwrap()),
+            Some(breed_target(&huts(), 1, 1)),
+            "9 people: band 1 now"
+        );
     }
 
     #[test]
     fn hut_breed_and_grow_targets_are_none_before_the_hut_is_built() {
         let mut map = bare();
-        let plan = Building::placed(BuildingKind::Hut { size: 1 }, TribeId::Blue, 20 * 512, 20 * 512, 0, &map.terrain);
+        let plan = Building::placed(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            20 * 512,
+            20 * 512,
+            0,
+            &map.terrain,
+        );
         let id = map.add_building(plan);
-        assert_eq!(map.building(id).unwrap().stage(), Stage::Blueprint, "test setup: not built yet");
-        assert_eq!(map.hut_breed_target(map.building(id).unwrap()), None, "breeding hasn't started: nothing to show");
-        assert_eq!(map.hut_grow_target(map.building(id).unwrap()), None, "growth hasn't started: nothing to show");
+        assert_eq!(
+            map.building(id).unwrap().stage(),
+            Stage::Blueprint,
+            "test setup: not built yet"
+        );
+        assert_eq!(
+            map.hut_breed_target(map.building(id).unwrap()),
+            None,
+            "breeding hasn't started: nothing to show"
+        );
+        assert_eq!(
+            map.hut_grow_target(map.building(id).unwrap()),
+            None,
+            "growth hasn't started: nothing to show"
+        );
     }
 
     #[test]
@@ -238,10 +320,27 @@ mod tests {
         let mut map = bare();
         let small = built_hut(&mut map, 1, (20 * 512, 20 * 512));
         let large = built_hut(&mut map, 3, (30 * 512, 30 * 512));
-        let tower = map.add_building(Building::new(BuildingKind::DrumTower, TribeId::Blue, 10 * 512, 10 * 512, 0));
-        assert_eq!(map.hut_grow_target(map.building(tower).unwrap()), None, "not a hut");
-        assert_eq!(map.hut_grow_target(map.building(small).unwrap()), Some(huts().grow_target));
-        assert_eq!(map.hut_grow_target(map.building(large).unwrap()), None, "no next size");
+        let tower = map.add_building(Building::new(
+            BuildingKind::DrumTower,
+            TribeId::Blue,
+            10 * 512,
+            10 * 512,
+            0,
+        ));
+        assert_eq!(
+            map.hut_grow_target(map.building(tower).unwrap()),
+            None,
+            "not a hut"
+        );
+        assert_eq!(
+            map.hut_grow_target(map.building(small).unwrap()),
+            Some(huts().grow_target)
+        );
+        assert_eq!(
+            map.hut_grow_target(map.building(large).unwrap()),
+            None,
+            "no next size"
+        );
     }
 
     #[test]
@@ -263,10 +362,18 @@ mod tests {
         let huts = huts();
         let hut = built_hut(&mut map, 1, (20 * 512, 20 * 512));
         let target = breed_target(&huts, 1, 0);
-        map.buildings.iter_mut().find(|b| b.id == hut).unwrap().breed = target - 1;
+        map.buildings
+            .iter_mut()
+            .find(|b| b.id == hut)
+            .unwrap()
+            .breed = target - 1;
         map.run(Ticks::new(huts.breed_every.period()));
         assert_eq!(map.units.len(), 1, "first brave born");
-        map.buildings.iter_mut().find(|b| b.id == hut).unwrap().breed = target - 1;
+        map.buildings
+            .iter_mut()
+            .find(|b| b.id == hut)
+            .unwrap()
+            .breed = target - 1;
         map.run(Ticks::new(huts.breed_every.period()));
         assert_eq!(map.units.len(), 2, "second brave born");
         // Let both braves finish walking to their assigned spot before checking where they ended up.
@@ -282,14 +389,27 @@ mod tests {
     fn breeding_stops_and_resets_once_the_tribe_has_no_room() {
         let mut map = bare();
         let hut = built_hut(&mut map, 1, (10 * 512, 10 * 512));
-        map.buildings.iter_mut().find(|b| b.id == hut).unwrap().breed = 50;
+        map.buildings
+            .iter_mut()
+            .find(|b| b.id == hut)
+            .unwrap()
+            .breed = 50;
         let room = crate::headcount::SUPPLY[0] + crate::headcount::BASE_POPULATION;
         for p in 0..room {
-            map.units.push(Unit::new(crate::id::Id::from_raw(1000 + p as u32), TribeId::Blue, UnitKind::Brave, (0, 0)));
+            map.units.push(Unit::new(
+                crate::id::Id::from_raw(1000 + p as u32),
+                TribeId::Blue,
+                UnitKind::Brave,
+                (0, 0),
+            ));
         }
         map.units.sort_by_key(|u| u.id);
         map.run(Ticks::new(huts().breed_every.period()));
-        assert_eq!(map.building(hut).unwrap().breed, 0, "no room: reset, not held full");
+        assert_eq!(
+            map.building(hut).unwrap().breed,
+            0,
+            "no room: reset, not held full"
+        );
     }
 
     #[test]
@@ -302,7 +422,10 @@ mod tests {
         map.run(Ticks::new(turns as u32 + huts.grow_every.period()));
         let b = map.building(hut).unwrap();
         assert_eq!(b.kind, BuildingKind::Hut { size: 2 }, "grown");
-        assert_eq!((b.used, b.grow, b.stage()), (1, 0, Stage::UnderConstruction { used: 1, of: 3 }));
+        assert_eq!(
+            (b.used, b.grow, b.stage()),
+            (1, 0, Stage::UnderConstruction { used: 1, of: 3 })
+        );
     }
 
     #[test]
@@ -313,7 +436,11 @@ mod tests {
         map.buildings.iter_mut().find(|b| b.id == hut).unwrap().grow = huts.grow_target - 1;
         map.run(Ticks::new(huts.grow_every.period() * 5));
         let b = map.building(hut).unwrap();
-        assert_eq!((b.kind, b.grow), (BuildingKind::Hut { size: 1 }, huts.grow_target - 1), "empty: kept, not reset, not grown");
+        assert_eq!(
+            (b.kind, b.grow),
+            (BuildingKind::Hut { size: 1 }, huts.grow_target - 1),
+            "empty: kept, not reset, not grown"
+        );
     }
 
     #[test]
@@ -322,7 +449,10 @@ mod tests {
         let hut = built_hut(&mut map, 3, (20 * 512, 20 * 512));
         house_people(&mut map, hut, 5);
         map.run(Ticks::new(huts().grow_every.period() * 50));
-        assert_eq!(map.building(hut).unwrap().kind, BuildingKind::Hut { size: 3 });
+        assert_eq!(
+            map.building(hut).unwrap().kind,
+            BuildingKind::Hut { size: 3 }
+        );
     }
 
     #[test]
@@ -335,7 +465,11 @@ mod tests {
         let turns = huts.grow_target.div_ceil(huts.grow_step * 3) * huts.grow_every.period() as u16;
         map.run(Ticks::new(turns as u32 + huts.grow_every.period() * 5));
         let b = map.building(hut).unwrap();
-        assert_eq!(b.kind, BuildingKind::Hut { size: 1 }, "still small: nowhere to grow into");
+        assert_eq!(
+            b.kind,
+            BuildingKind::Hut { size: 1 },
+            "still small: nowhere to grow into"
+        );
         assert_eq!(b.grow, huts.grow_target, "stays clamped, ready to retry");
     }
 
@@ -344,7 +478,13 @@ mod tests {
         let huts = huts();
         let mut b = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Blue, 0, 0, 0);
         on_completed(&huts, &mut b);
-        assert_eq!(b.breed, breed_target(&huts, 1, 0) - huts.fresh_breed_head_start);
-        assert!(b.breed > 0 && b.breed < breed_target(&huts, 1, 0), "close to full, not instant");
+        assert_eq!(
+            b.breed,
+            breed_target(&huts, 1, 0) - huts.fresh_breed_head_start
+        );
+        assert!(
+            b.breed > 0 && b.breed < breed_target(&huts, 1, 0),
+            "close to full, not instant"
+        );
     }
 }

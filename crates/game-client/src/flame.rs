@@ -6,15 +6,15 @@
 //! swapping materials (`FlameFrames`, shared by every flame, `Flame` on each). Without the original
 //! files, a generated flame goes through the same steps.
 
-use crate::game_frame::{mirrored, GamePos};
+use crate::game_frame::{GamePos, mirrored};
 use crate::original_models::MeshData;
 use crate::sim_time::SimNow;
-use game_core::time::{Tick, Ticks};
 use crate::world::LevelList;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use game_core::time::{Tick, Ticks};
 use pop3_format::blend::{AlphaTable, STRENGTHS, TINTS};
 use pop3_format::catalog::FLAME_TILE;
 use pop3_format::objects::{ATLAS_WIDTH, TILE};
@@ -55,12 +55,22 @@ pub fn fallback_alpha_rgba() -> [[u8; 4]; 256] {
 /// A `TILE` x `TILE` tile of alpha pixels as RGBA (row by row, the flame's base at the bottom),
 /// without the board (`MIN_STRENGTH`).
 pub fn flame_rgba(tile: &[u8], alpha: &[[u8; 4]; 256]) -> Vec<u8> {
-    tile.iter().flat_map(|&p| if (p as usize % STRENGTHS) < MIN_STRENGTH as usize { [0; 4] } else { alpha[p as usize] }).collect()
+    tile.iter()
+        .flat_map(|&p| {
+            if (p as usize % STRENGTHS) < MIN_STRENGTH as usize {
+                [0; 4]
+            } else {
+                alpha[p as usize]
+            }
+        })
+        .collect()
 }
 
 /// The tile at `(tx, ty)` of an atlas `width` pixels wide.
 pub fn tile_pixels(atlas: &[u8], width: usize, (tx, ty): (usize, usize)) -> Vec<u8> {
-    (0..TILE).flat_map(|y| atlas[(ty + y) * width + tx..][..TILE].iter().copied()).collect()
+    (0..TILE)
+        .flat_map(|y| atlas[(ty + y) * width + tx..][..TILE].iter().copied())
+        .collect()
 }
 
 /// Frame `frame` of the loop out of a flame picture (`TILE` square RGBA): each pixel taken from
@@ -135,9 +145,15 @@ pub fn flame_mesh(obj: &Object) -> MeshData {
         let corner = |k: usize| {
             let p = obj.points[face.points[k] as usize];
             let at = GamePos(Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32) * scale);
-            (<[f32; 3]>::from(Vec3::from(at)), [texel(face.uv[k].0), texel(face.uv[k].1)])
+            (
+                <[f32; 3]>::from(Vec3::from(at)),
+                [texel(face.uv[k].0), texel(face.uv[k].1)],
+            )
         };
-        for tri in [mirrored([0, 1, 2]), mirrored([0, 2, 3])].iter().take(face.points.len() - 2) {
+        for tri in [mirrored([0, 1, 2]), mirrored([0, 2, 3])]
+            .iter()
+            .take(face.points.len() - 2)
+        {
             let tri = tri.map(|k| k as usize);
             let [a, b, c] = tri.map(|k| Vec3::from(corner(k).0));
             let n = (b - a).cross(c - a).normalize_or(Vec3::Y);
@@ -163,10 +179,21 @@ pub fn crossed_boards(size: f32) -> MeshData {
 pub fn crossed_boards_at(bases: &[[f32; 3]], size: f32) -> MeshData {
     let h = size / 2.0;
     let mut m = MeshData::default();
-    for ([x, y, z], (ax, az)) in bases.iter().flat_map(|&b| [(b, (1.0, 0.0)), (b, (0.0, 1.0))]) {
-        let corners = [[x - h * ax, y + size, z - h * az], [x + h * ax, y + size, z + h * az], [x + h * ax, y, z + h * az], [x - h * ax, y, z - h * az]];
+    for ([x, y, z], (ax, az)) in bases
+        .iter()
+        .flat_map(|&b| [(b, (1.0, 0.0)), (b, (0.0, 1.0))])
+    {
+        let corners = [
+            [x - h * ax, y + size, z - h * az],
+            [x + h * ax, y + size, z + h * az],
+            [x + h * ax, y, z + h * az],
+            [x - h * ax, y, z - h * az],
+        ];
         let uvs = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
-        for (order, normal) in [([0, 1, 2, 0, 2, 3], [az, 0.0, -ax]), ([0, 2, 1, 0, 3, 2], [-az, 0.0, ax])] {
+        for (order, normal) in [
+            ([0, 1, 2, 0, 2, 3], [az, 0.0, -ax]),
+            ([0, 2, 1, 0, 3, 2], [-az, 0.0, ax]),
+        ] {
             for k in order {
                 m.indices.push(m.positions.len() as u32);
                 m.positions.push(corners[k]);
@@ -185,28 +212,51 @@ fn original_picture(levels: &LevelList, theme: u8) -> Option<Vec<u8>> {
         return None;
     }
     let load = || -> Result<_, pop3_format::LevelError> {
-        Ok((Atlas::load(&levels.data_dir, theme)?, Theme::load(&levels.data_dir, theme)?, AlphaTable::load(&levels.data_dir, theme)?))
+        Ok((
+            Atlas::load(&levels.data_dir, theme)?,
+            Theme::load(&levels.data_dir, theme)?,
+            AlphaTable::load(&levels.data_dir, theme)?,
+        ))
     };
-    let (atlas, palette, alpha) = load().map_err(|e| warn!("flame for theme {theme}: {e}")).ok()?;
+    let (atlas, palette, alpha) = load()
+        .map_err(|e| warn!("flame for theme {theme}: {e}"))
+        .ok()?;
     let tile = tile_pixels(&atlas.pixels, ATLAS_WIDTH, Atlas::tile_origin(FLAME_TILE));
     Some(flame_rgba(&tile, &alpha.rgba(&palette.palette)))
 }
 
 /// The frames as one unlit, blended material each (the original draws alpha pixels as their tint
 /// over the background by their strength).
-pub(crate) fn frame_materials(picture: &[u8], images: &mut Assets<Image>, mats: &mut Assets<StandardMaterial>) -> Vec<Handle<StandardMaterial>> {
+pub(crate) fn frame_materials(
+    picture: &[u8],
+    images: &mut Assets<Image>,
+    mats: &mut Assets<StandardMaterial>,
+) -> Vec<Handle<StandardMaterial>> {
     frames(picture)
         .into_iter()
         .map(|rgba| {
             let mut image = Image::new(
-                Extent3d { width: TILE as u32, height: TILE as u32, depth_or_array_layers: 1 },
+                Extent3d {
+                    width: TILE as u32,
+                    height: TILE as u32,
+                    depth_or_array_layers: 1,
+                },
                 TextureDimension::D2,
                 rgba,
                 TextureFormat::Rgba8UnormSrgb,
                 RenderAssetUsages::default(),
             );
-            image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor { mag_filter: ImageFilterMode::Nearest, min_filter: ImageFilterMode::Nearest, ..default() });
-            mats.add(StandardMaterial { base_color_texture: Some(images.add(image)), alpha_mode: AlphaMode::Blend, unlit: true, ..default() })
+            image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                mag_filter: ImageFilterMode::Nearest,
+                min_filter: ImageFilterMode::Nearest,
+                ..default()
+            });
+            mats.add(StandardMaterial {
+                base_color_texture: Some(images.add(image)),
+                alpha_mode: AlphaMode::Blend,
+                unlit: true,
+                ..default()
+            })
         })
         .collect()
 }
@@ -220,9 +270,16 @@ pub struct FlameFrames {
 }
 
 impl FlameFrames {
-    pub fn get(&mut self, levels: &LevelList, theme: u8, images: &mut Assets<Image>, mats: &mut Assets<StandardMaterial>) -> &[Handle<StandardMaterial>] {
+    pub fn get(
+        &mut self,
+        levels: &LevelList,
+        theme: u8,
+        images: &mut Assets<Image>,
+        mats: &mut Assets<StandardMaterial>,
+    ) -> &[Handle<StandardMaterial>] {
         if self.made_for != Some((theme, levels.original)) {
-            let picture = original_picture(levels, theme).unwrap_or_else(|| flame_rgba(&generated_tile(), &fallback_alpha_rgba()));
+            let picture = original_picture(levels, theme)
+                .unwrap_or_else(|| flame_rgba(&generated_tile(), &fallback_alpha_rgba()));
             self.frames = frame_materials(&picture, images, mats);
             self.made_for = Some((theme, levels.original));
         }
@@ -240,11 +297,16 @@ pub struct FlamePlugin;
 
 impl Plugin for FlamePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<FlameFrames>().add_systems(Update, animate);
+        app.init_resource::<FlameFrames>()
+            .add_systems(Update, animate);
     }
 }
 
-fn animate(now: Res<SimNow>, art: Res<FlameFrames>, mut flames: Query<(&Flame, &mut MeshMaterial3d<StandardMaterial>)>) {
+fn animate(
+    now: Res<SimNow>,
+    art: Res<FlameFrames>,
+    mut flames: Query<(&Flame, &mut MeshMaterial3d<StandardMaterial>)>,
+) {
     if art.frames.is_empty() {
         return;
     }
@@ -283,12 +345,25 @@ mod tests {
         let frames = frames(&picture);
         assert_eq!(frames.len(), FRAMES);
         let row = |f: &[u8], y: usize| f[y * TILE * 4..][..TILE * 4].to_vec();
-        let changes = |y: usize| frames.iter().filter(|f| row(f, y).chunks(4).map(|p| p[3] > 0).ne(row(&frames[0], y).chunks(4).map(|p| p[3] > 0))).count();
+        let changes = |y: usize| {
+            frames
+                .iter()
+                .filter(|f| {
+                    row(f, y)
+                        .chunks(4)
+                        .map(|p| p[3] > 0)
+                        .ne(row(&frames[0], y).chunks(4).map(|p| p[3] > 0))
+                })
+                .count()
+        };
         assert_eq!(changes(TILE - 1), 0, "the base stays put");
         assert!(changes(TILE / 3) > 0, "the upper flame sways or stretches");
         for f in &frames {
             let o = opaque(f) as f32;
-            assert!((o / opaque(&picture) as f32 - 1.0).abs() < 0.3, "about the same flame");
+            assert!(
+                (o / opaque(&picture) as f32 - 1.0).abs() < 0.3,
+                "about the same flame"
+            );
         }
         assert_ne!(frames[0], frames[FRAMES / 2]);
     }
@@ -307,16 +382,35 @@ mod tests {
         assert!(width(TILE - 1) > 0, "touches the base");
         assert!(width(TILE * 2 / 3) > width(3), "narrows to the tip");
         assert_eq!(width(0), 0, "room above the tip");
-        assert!(tile.iter().all(|&p| p == 0 || p as usize % STRENGTHS >= MIN_STRENGTH as usize), "no board pixels");
+        assert!(
+            tile.iter()
+                .all(|&p| p == 0 || p as usize % STRENGTHS >= MIN_STRENGTH as usize),
+            "no board pixels"
+        );
     }
 
     #[test]
     fn flame_mesh_keeps_only_blended_faces_with_tile_uvs() {
-        let face = |flags, uv: i32| Face { tile: Some(92), colour: 0, points: vec![0, 1, 2, 3], uv: vec![(0, 0), (uv << 16, 0), (uv << 16, 31 << 16), (0, 31 << 16)], flags, stages: 0 };
-        let obj = Object { points: vec![[0, 0, 0], [512, 0, 0], [512, 512, 0], [0, 512, 0]], faces: vec![face(0, 31), face(pop3_format::objects::FACE_ALPHA, 15)], scale: 0 };
+        let face = |flags, uv: i32| Face {
+            tile: Some(92),
+            colour: 0,
+            points: vec![0, 1, 2, 3],
+            uv: vec![(0, 0), (uv << 16, 0), (uv << 16, 31 << 16), (0, 31 << 16)],
+            flags,
+            stages: 0,
+        };
+        let obj = Object {
+            points: vec![[0, 0, 0], [512, 0, 0], [512, 512, 0], [0, 512, 0]],
+            faces: vec![face(0, 31), face(pop3_format::objects::FACE_ALPHA, 15)],
+            scale: 0,
+        };
         let m = flame_mesh(&obj);
         assert_eq!(m.indices.len(), 6, "the blended face only");
-        assert_eq!(m.positions[1], [1.0, 1.0, 0.0], "corners 0, 2, 1 once mirrored");
+        assert_eq!(
+            m.positions[1],
+            [1.0, 1.0, 0.0],
+            "corners 0, 2, 1 once mirrored"
+        );
         assert_eq!(m.uvs[0], [0.5 / 32.0, 0.5 / 32.0]);
         assert_eq!(m.uvs[2], [15.0 / 32.0, 0.5 / 32.0], "half the tile");
     }
@@ -325,17 +419,30 @@ mod tests {
     fn crossed_boards_stand_on_the_ground_seen_from_both_sides() {
         let m = crossed_boards(0.3);
         assert_eq!(m.indices.len(), 2 * 2 * 6);
-        assert!(m.positions.iter().all(|p| (0.0..=0.3).contains(&p[1]) && p[0].abs() <= 0.15 && p[2].abs() <= 0.15));
-        assert!(m.uvs.iter().all(|uv| (0.0..=1.0).contains(&uv[0]) && (0.0..=1.0).contains(&uv[1])));
+        assert!(
+            m.positions
+                .iter()
+                .all(|p| (0.0..=0.3).contains(&p[1]) && p[0].abs() <= 0.15 && p[2].abs() <= 0.15)
+        );
+        assert!(
+            m.uvs
+                .iter()
+                .all(|uv| (0.0..=1.0).contains(&uv[0]) && (0.0..=1.0).contains(&uv[1]))
+        );
     }
 
     #[test]
     fn crossed_boards_at_stand_on_each_base() {
         let m = crossed_boards_at(&[[1.0, 0.5, 0.0], [-1.0, 0.5, 0.0]], 0.4);
         assert_eq!(m.indices.len(), 2 * crossed_boards(0.4).indices.len());
-        let (left, right): (Vec<[f32; 3]>, Vec<[f32; 3]>) = m.positions.iter().partition(|p| p[0] < 0.0);
+        let (left, right): (Vec<[f32; 3]>, Vec<[f32; 3]>) =
+            m.positions.iter().partition(|p| p[0] < 0.0);
         assert_eq!(left.len(), right.len());
-        assert!(m.positions.iter().all(|p| (0.5..=0.9).contains(&p[1]) && (p[0].abs() - 1.0).abs() <= 0.2 + 1e-5));
+        assert!(
+            m.positions
+                .iter()
+                .all(|p| (0.5..=0.9).contains(&p[1]) && (p[0].abs() - 1.0).abs() <= 0.2 + 1e-5)
+        );
     }
 
     #[test]
@@ -343,6 +450,9 @@ mod tests {
         let width = 64;
         let atlas: Vec<u8> = (0..width * TILE).map(|i| (i % width) as u8).collect();
         let t = tile_pixels(&atlas, width, (32, 0));
-        assert_eq!((t.len(), t[0], t[TILE - 1], t[TILE]), (TILE * TILE, 32, 63, 32));
+        assert_eq!(
+            (t.len(), t[0], t[TILE - 1], t[TILE]),
+            (TILE * TILE, 32, 63, 32)
+        );
     }
 }

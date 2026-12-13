@@ -2,14 +2,14 @@
 //! up after loading until the render world has had no pipeline compiling for a while (`Cover`), the game not ticking
 //! meanwhile, so it starts with the world fully drawn rather than half drawn while its shaders compile.
 
-use super::{stage, BootStatus, LoadTarget, Stage, TrackedAssets};
+use super::{BootStatus, LoadTarget, Stage, TrackedAssets, stage};
 use crate::camera::OverlayCamera;
 use crate::menu::AppState;
 use bevy::prelude::*;
 use bevy::render::render_resource::{CachedPipelineState, PipelineCache};
 use bevy::render::{Render, RenderApp, RenderSystems};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 const TEXT: Color = Color::srgb(0.95, 0.85, 0.6);
 const BAR_BACK: Color = Color::srgba(0.30, 0.18, 0.06, 0.9);
@@ -27,7 +27,9 @@ struct LoadingLabel;
 pub fn screen_text(stage: Stage, status: &BootStatus) -> (f32, String) {
     match stage {
         Stage::Boot => {
-            let line = status.current().map_or_else(String::new, |j| format!("{} {}/{}", j.label, j.progress.done().min(j.total), j.total));
+            let line = status.current().map_or_else(String::new, |j| {
+                format!("{} {}/{}", j.label, j.progress.done().min(j.total), j.total)
+            });
             (status.fraction(), line)
         }
         Stage::Assets { loaded, total } => (1.0, format!("Models {loaded}/{total}")),
@@ -58,7 +60,10 @@ pub struct Cover {
 
 impl Cover {
     pub fn raised() -> Self {
-        Self { up: true, ..default() }
+        Self {
+            up: true,
+            ..default()
+        }
     }
 
     pub fn is_up(&self) -> bool {
@@ -70,7 +75,11 @@ impl Cover {
             return;
         }
         self.secs += dt;
-        (self.quiet_frames, self.quiet_secs) = if compiling == 0 { (self.quiet_frames + 1, self.quiet_secs + dt) } else { (0, 0.0) };
+        (self.quiet_frames, self.quiet_secs) = if compiling == 0 {
+            (self.quiet_frames + 1, self.quiet_secs + dt)
+        } else {
+            (0, 0.0)
+        };
         let settled = self.quiet_frames >= QUIET_FRAMES && self.quiet_secs >= QUIET_SECS;
         self.up = !settled && self.secs < MAX_COVER_SECS;
     }
@@ -86,7 +95,9 @@ impl Plugin for LoadingScreenPlugin {
     fn build(&self, app: &mut App) {
         let compiling = CompilingPipelines::default();
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
-            render.insert_resource(compiling.clone()).add_systems(Render, count_compiling.in_set(RenderSystems::Cleanup));
+            render
+                .insert_resource(compiling.clone())
+                .add_systems(Render, count_compiling.in_set(RenderSystems::Cleanup));
         }
         app.insert_resource(compiling)
             .init_resource::<Cover>()
@@ -97,7 +108,12 @@ impl Plugin for LoadingScreenPlugin {
     }
 }
 
-fn update_cover(state: Res<State<AppState>>, time: Res<Time>, compiling: Res<CompilingPipelines>, mut cover: ResMut<Cover>) {
+fn update_cover(
+    state: Res<State<AppState>>,
+    time: Res<Time>,
+    compiling: Res<CompilingPipelines>,
+    mut cover: ResMut<Cover>,
+) {
     if *state.get() == AppState::Loading {
         *cover = Cover::raised();
     } else if crate::dev::headless() {
@@ -108,7 +124,15 @@ fn update_cover(state: Res<State<AppState>>, time: Res<Time>, compiling: Res<Com
 }
 
 fn count_compiling(cache: Res<PipelineCache>, compiling: Res<CompilingPipelines>) {
-    let n = cache.pipelines().filter(|p| matches!(p.state, CachedPipelineState::Queued | CachedPipelineState::Creating(_))).count();
+    let n = cache
+        .pipelines()
+        .filter(|p| {
+            matches!(
+                p.state,
+                CachedPipelineState::Queued | CachedPipelineState::Creating(_)
+            )
+        })
+        .count();
     compiling.0.store(n as u32, Ordering::Relaxed);
 }
 
@@ -132,10 +156,40 @@ fn spawn_screen(mut commands: Commands, overlay: Single<Entity, With<OverlayCame
             Visibility::Hidden,
         ))
         .with_children(|root| {
-            root.spawn((Text::new("Loading"), TextFont { font_size: FontSize::Px(40.0), ..default() }, TextColor(TEXT)));
-            root.spawn((Node { width: px(BAR_WIDTH), height: px(14), ..default() }, BackgroundColor(BAR_BACK)))
-                .with_child((LoadingFill, Node { width: px(0), height: percent(100), ..default() }, BackgroundColor(BAR_FILL)));
-            root.spawn((LoadingLabel, Text::new(""), TextFont { font_size: FontSize::Px(15.0), ..default() }, TextColor(TEXT.with_alpha(0.8))));
+            root.spawn((
+                Text::new("Loading"),
+                TextFont {
+                    font_size: FontSize::Px(40.0),
+                    ..default()
+                },
+                TextColor(TEXT),
+            ));
+            root.spawn((
+                Node {
+                    width: px(BAR_WIDTH),
+                    height: px(14),
+                    ..default()
+                },
+                BackgroundColor(BAR_BACK),
+            ))
+            .with_child((
+                LoadingFill,
+                Node {
+                    width: px(0),
+                    height: percent(100),
+                    ..default()
+                },
+                BackgroundColor(BAR_FILL),
+            ));
+            root.spawn((
+                LoadingLabel,
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(15.0),
+                    ..default()
+                },
+                TextColor(TEXT.with_alpha(0.8)),
+            ));
         });
 }
 
@@ -152,7 +206,11 @@ fn update_screen(
 ) {
     let loading = *state.get() == AppState::Loading;
     for mut v in &mut root {
-        v.set_if_neq(if loading || cover.is_up() { Visibility::Inherited } else { Visibility::Hidden });
+        v.set_if_neq(if loading || cover.is_up() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
     if !loading {
         return;
@@ -221,11 +279,31 @@ mod tests {
     fn the_line_names_the_running_job_with_its_steps() {
         let progress = Progress::default();
         (0..12).for_each(|_| progress.step());
-        let status = BootStatus(vec![JobStatus { label: "Unit sprites", progress, total: 28, phase: JobPhase::Running, install_progress: Progress::default(), install_total: 1 }]);
+        let status = BootStatus(vec![JobStatus {
+            label: "Unit sprites",
+            progress,
+            total: 28,
+            phase: JobPhase::Running,
+            install_progress: Progress::default(),
+            install_total: 1,
+        }]);
         let (fraction, line) = screen_text(Stage::Boot, &status);
         assert_eq!(line, "Unit sprites 12/28");
         assert!((fraction - 12.0 / 28.0).abs() < 1e-6);
-        assert_eq!(screen_text(Stage::Assets { loaded: 1, total: 2 }, &status).1, "Models 1/2");
-        assert_eq!(screen_text(Stage::Map, &status), (1.0, "Preparing the map".to_string()));
+        assert_eq!(
+            screen_text(
+                Stage::Assets {
+                    loaded: 1,
+                    total: 2
+                },
+                &status
+            )
+            .1,
+            "Models 1/2"
+        );
+        assert_eq!(
+            screen_text(Stage::Map, &status),
+            (1.0, "Preparing the map".to_string())
+        );
     }
 }

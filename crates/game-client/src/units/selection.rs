@@ -12,14 +12,14 @@
 //! cursor shows how many units are selected when more than one. While a spell is aimed the mouse
 //! belongs to it (`hud::spells`): clicks neither select nor send units.
 
-use super::{world_units, UnitView, PLAYER};
+use super::{PLAYER, UnitView, world_units};
 use crate::camera::{CameraRig, CurveParamsRes};
 use crate::grounded::pick_ground;
 use crate::hud::PanelWidth;
+use crate::ui_button::Interaction;
 use crate::world::CurrentMap;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use crate::ui_button::Interaction;
 use game_core::command::Command;
 use game_core::unit::{Order, PickableUnit, Target, Unit, UnitId};
 
@@ -61,7 +61,11 @@ pub struct OnScreen {
 
 impl OnScreen {
     pub fn new(unit: PickableUnit, feet: Vec2, head: Vec2) -> Self {
-        OnScreen { id: unit.id, feet, head }
+        OnScreen {
+            id: unit.id,
+            feet,
+            head,
+        }
     }
 
     pub fn id(&self) -> UnitId {
@@ -118,19 +122,29 @@ impl Selection {
 
     /// Drops units that can no longer be selected (dead, gone, flung, inside something).
     pub fn retain(&mut self, units: &[Unit]) {
-        self.units.retain(|&id| units.iter().any(|u| u.id == id && selectable(u).is_some()));
+        self.units
+            .retain(|&id| units.iter().any(|u| u.id == id && selectable(u).is_some()));
     }
 
     /// One order per selected unit.
     pub fn commands(&self, order: Order) -> Vec<Command> {
-        self.units.iter().map(|&unit| Command::OrderUnit { player: PLAYER, unit, order }).collect()
+        self.units
+            .iter()
+            .map(|&unit| Command::OrderUnit {
+                player: PLAYER,
+                unit,
+                order,
+            })
+            .collect()
     }
 }
 
 /// The player's own living units, unless locked (`Unit::pickable`). People aboard a vehicle stay selectable:
 /// a move order to them moves their vehicle.
 pub fn selectable(u: &Unit) -> Option<PickableUnit<'_>> {
-    (u.owner == PLAYER && u.is_alive() && !u.locked()).then(|| u.pickable()).flatten()
+    (u.owner == PLAYER && u.is_alive() && !u.locked())
+        .then(|| u.pickable())
+        .flatten()
 }
 
 /// The unit under the cursor: nearest feet-to-head line within `HIT_PX`.
@@ -146,12 +160,20 @@ pub fn unit_at(cursor: Vec2, units: &[OnScreen]) -> Option<OnScreen> {
 /// Units whose middle is inside the box between corners `a` and `b`.
 pub fn in_box(a: Vec2, b: Vec2, units: &[OnScreen]) -> Vec<OnScreen> {
     let rect = Rect::from_corners(a, b);
-    units.iter().filter(|u| rect.contains((u.feet + u.head) / 2.0)).copied().collect()
+    units
+        .iter()
+        .filter(|u| rect.contains((u.feet + u.head) / 2.0))
+        .copied()
+        .collect()
 }
 
 fn segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     let ab = b - a;
-    let t = if ab.length_squared() > 0.0 { ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if ab.length_squared() > 0.0 {
+        ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     p.distance(a + ab * t)
 }
 
@@ -163,9 +185,14 @@ pub enum Gesture {
 }
 
 /// A box under `CLICK_SLOP_PX` that catches nobody is the click at its start; anything else stays as it is.
-pub fn settle_gesture(gesture: Gesture, catches_nobody: impl FnOnce(Vec2, Vec2) -> bool) -> Gesture {
+pub fn settle_gesture(
+    gesture: Gesture,
+    catches_nobody: impl FnOnce(Vec2, Vec2) -> bool,
+) -> Gesture {
     match gesture {
-        Gesture::Box(a, b) if a.distance(b) < CLICK_SLOP_PX && catches_nobody(a, b) => Gesture::Click(a),
+        Gesture::Box(a, b) if a.distance(b) < CLICK_SLOP_PX && catches_nobody(a, b) => {
+            Gesture::Click(a)
+        }
         g => g,
     }
 }
@@ -185,7 +212,10 @@ pub struct Drag {
 
 impl Drag {
     pub fn press(&mut self, at: Vec2) {
-        *self = Drag { start: Some(at), dragging: false };
+        *self = Drag {
+            start: Some(at),
+            dragging: false,
+        };
     }
 
     /// Box corners while dragging.
@@ -215,14 +245,30 @@ pub struct SelectionPlugin;
 
 impl Plugin for SelectionPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Selection>().init_resource::<Drag>().init_resource::<PatrolSession>().add_systems(Startup, spawn_overlays).add_systems(Update, draw_overlays.after(select_and_order).in_set(crate::menu::Gameplay));
+        app.init_resource::<Selection>()
+            .init_resource::<Drag>()
+            .init_resource::<PatrolSession>()
+            .add_systems(Startup, spawn_overlays)
+            .add_systems(
+                Update,
+                draw_overlays
+                    .after(select_and_order)
+                    .in_set(crate::menu::Gameplay),
+            );
     }
 }
 
-fn spawn_overlays(mut commands: Commands, overlay: Single<Entity, With<crate::camera::OverlayCamera>>) {
+fn spawn_overlays(
+    mut commands: Commands,
+    overlay: Single<Entity, With<crate::camera::OverlayCamera>>,
+) {
     commands.spawn((
         SelectionBox,
-        Node { position_type: PositionType::Absolute, border: UiRect::all(px(1)), ..default() },
+        Node {
+            position_type: PositionType::Absolute,
+            border: UiRect::all(px(1)),
+            ..default()
+        },
         BorderColor::all(BOX_BORDER),
         BackgroundColor(BOX_FILL),
         GlobalZIndex(i32::MAX - 1),
@@ -232,10 +278,16 @@ fn spawn_overlays(mut commands: Commands, overlay: Single<Entity, With<crate::ca
     commands.spawn((
         CountLabel,
         Text::new(""),
-        TextFont { font_size: FontSize::Px(14.0), ..default() },
+        TextFont {
+            font_size: FontSize::Px(14.0),
+            ..default()
+        },
         TextColor(Color::WHITE),
         TextShadow::default(),
-        Node { position_type: PositionType::Absolute, ..default() },
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
         GlobalZIndex(i32::MAX),
         UiTargetCamera(*overlay),
         Pickable::IGNORE,
@@ -253,9 +305,15 @@ pub fn on_screen(
         .iter()
         .filter(|(_, _, vis)| **vis != Visibility::Hidden)
         .filter_map(|(view, gt, _)| {
-            let u = map.unit(view.0).filter(|u| !super::hidden_inside(map, u)).and_then(selectable)?;
+            let u = map
+                .unit(view.0)
+                .filter(|u| !super::hidden_inside(map, u))
+                .and_then(selectable)?;
             let feet = cam.0.world_to_viewport(cam.1, gt.translation()).ok()?;
-            let head = cam.0.world_to_viewport(cam.1, gt.translation() + gt.up() * UNIT_HEIGHT).ok()?;
+            let head = cam
+                .0
+                .world_to_viewport(cam.1, gt.translation() + gt.up() * UNIT_HEIGHT)
+                .ok()?;
             Some(OnScreen::new(u, feet, head))
         })
         .collect()
@@ -299,7 +357,15 @@ pub(super) fn select_and_order(
         if debug_selection() {
             for id in before.iter().filter(|id| !selection.units.contains(id)) {
                 match map.0.unit(*id) {
-                    Some(u) => info!("selection: dropped {id:?} {:?} alive={} locked={} thrown={} action={:?} motion={:?}", u.kind, u.is_alive(), u.locked(), u.thrown(), u.action, u.motion),
+                    Some(u) => info!(
+                        "selection: dropped {id:?} {:?} alive={} locked={} thrown={} action={:?} motion={:?}",
+                        u.kind,
+                        u.is_alive(),
+                        u.locked(),
+                        u.thrown(),
+                        u.action,
+                        u.motion
+                    ),
                     None => info!("selection: dropped {id:?}, gone from the map"),
                 }
             }
@@ -308,15 +374,30 @@ pub(super) fn select_and_order(
     let frame_start = selection.units.clone();
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui && spell.0.is_none() && !blueprint.is_active() && rig.globe.is_none());
-    let crate::keymap::Mods { ctrl: add, shift, alt } = shortcuts.mods();
+    let on_map = cursor.filter(|c| {
+        c.x > panel.0
+            && !over_ui
+            && spell.0.is_none()
+            && !blueprint.is_active()
+            && rig.globe.is_none()
+    });
+    let crate::keymap::Mods {
+        ctrl: add,
+        shift,
+        alt,
+    } = shortcuts.mods();
     let mut moves = Vec::new();
     // Shift + right click removes what is under the cursor (a camp fire) and keeps the selection; a plain right
     // click deselects, and with nothing selected queries what is under the cursor instead (`tooltip`). In the planet
     // view a right click zooms in and a left drag turns the globe instead (`camera::zoom_in_at_click`, `globe_input`).
     if let (true, Some(c)) = (mouse.just_pressed(MouseButton::Right), on_map) {
-        let ray = cams.iter().next().and_then(|cam| cam.0.viewport_to_world(cam.1, c).ok());
-        let ground = ray.and_then(|r| pick_ground(&map.0.terrain, rig.focus, &params.0, r.origin, *r.direction));
+        let ray = cams
+            .iter()
+            .next()
+            .and_then(|cam| cam.0.viewport_to_world(cam.1, c).ok());
+        let ground = ray.and_then(|r| {
+            pick_ground(&map.0.terrain, rig.focus, &params.0, r.origin, *r.direction)
+        });
         match ground.and_then(|cell| shift_right_click(&map.0, world_units(cell), shift)) {
             Some(command) => moves.push(command),
             None if !selection.units.is_empty() => {
@@ -331,10 +412,19 @@ pub(super) fn select_and_order(
     }
     if debug_selection() {
         if mouse.just_pressed(MouseButton::Left) {
-            info!("selection: left press at {cursor:?} on_map={} over_ui={over_ui} spell={:?} blueprint={}", on_map.is_some(), spell.0, blueprint.is_active());
+            info!(
+                "selection: left press at {cursor:?} on_map={} over_ui={over_ui} spell={:?} blueprint={}",
+                on_map.is_some(),
+                spell.0,
+                blueprint.is_active()
+            );
         }
         if mouse.just_pressed(MouseButton::Right) {
-            info!("selection: right press at {cursor:?} on_map={} tree={:?}", on_map.is_some(), tree.tree);
+            info!(
+                "selection: right press at {cursor:?} on_map={} tree={:?}",
+                on_map.is_some(),
+                tree.tree
+            );
         }
     }
     let gesture = match cursor {
@@ -352,11 +442,21 @@ pub(super) fn select_and_order(
         let settled = gesture.map(|g| settle_gesture(g, |a, b| in_box(a, b, &units).is_empty()));
         if debug_selection() {
             let hit = match settled {
-                Some(Gesture::Click(c)) => format!("unit under cursor {:?}", unit_at(c, &units).map(|u| u.id)),
-                Some(Gesture::Box(a, b)) => format!("box catches {:?}", in_box(a, b, &units).iter().map(|u| u.id).collect::<Vec<_>>()),
+                Some(Gesture::Click(c)) => {
+                    format!("unit under cursor {:?}", unit_at(c, &units).map(|u| u.id))
+                }
+                Some(Gesture::Box(a, b)) => format!(
+                    "box catches {:?}",
+                    in_box(a, b, &units)
+                        .iter()
+                        .map(|u| u.id)
+                        .collect::<Vec<_>>()
+                ),
                 None => String::new(),
             };
-            info!("selection: left release {gesture:?} -> {settled:?}, {hit}, ctrl={add} shift={shift} alt={alt}");
+            info!(
+                "selection: left release {gesture:?} -> {settled:?}, {hit}, ctrl={add} shift={shift} alt={alt}"
+            );
         }
         match settled {
             Some(Gesture::Box(a, b)) => {
@@ -370,23 +470,39 @@ pub(super) fn select_and_order(
                 }
                 None => {
                     let ray = cam.0.viewport_to_world(cam.1, c).ok();
-                    let at = ray.and_then(|r| pick_ground(&map.0.terrain, rig.focus, &params.0, r.origin, *r.direction)).map(world_units);
+                    let at = ray
+                        .and_then(|r| {
+                            pick_ground(
+                                &map.0.terrain,
+                                rig.focus,
+                                &params.0,
+                                r.origin,
+                                *r.direction,
+                            )
+                        })
+                        .map(world_units);
                     if let Some(command) = shift.then(|| eject_click(&map.0, hovered.0)).flatten() {
                         moves = vec![command];
                     } else if add && alt && !selection.units.is_empty() {
-                        moves = patrol_click(&map.0, &selection.units, patrol_session, hovered.0, at);
+                        moves =
+                            patrol_click(&map.0, &selection.units, patrol_session, hovered.0, at);
                     } else if let Some(people) = crew_click(&map.0, &selection.units, hovered.0) {
                         // One of the player's buildings wins over a tree in front of or behind it; a building or a
                         // totem is clicked anywhere on its model (as hovered), not only on its footprint.
                         selection.units = people;
                         patrol_session.0 = None;
-                    } else if let Some(orders) = vehicle_click(&map.0, &selection.units, hovered.0) {
+                    } else if let Some(orders) = vehicle_click(&map.0, &selection.units, hovered.0)
+                    {
                         moves = orders;
                     } else if let Some(orders) = attack_click(&map.0, &selection.units, hovered.0) {
                         moves = orders;
-                    } else if let Some(reveal) = super::spy::reveal_click(&map.0, hovered.0, PLAYER) {
+                    } else if let Some(reveal) = super::spy::reveal_click(&map.0, hovered.0, PLAYER)
+                    {
                         moves = vec![reveal];
-                    } else if let Some(orders) = hovered_site(&map.0, hovered.0).or(at).and_then(|at| building_click(&map.0, &selection.units, at)) {
+                    } else if let Some(orders) = hovered_site(&map.0, hovered.0)
+                        .or(at)
+                        .and_then(|at| building_click(&map.0, &selection.units, at))
+                    {
                         moves = orders;
                     } else if let Some(i) = tree.tree {
                         moves = map.0.cut_orders(PLAYER, &selection.units, i);
@@ -408,8 +524,12 @@ pub(super) fn select_and_order(
     if shortcuts.just_pressed(crate::keymap::Shortcut::Stop) {
         orders.push(Order::Stop);
     }
-    if shortcuts.just_pressed(crate::keymap::Shortcut::ReleasePatrol) && !selection.units.is_empty() {
-        moves.push(Command::ReleasePatrol { player: PLAYER, units: selection.units.clone() });
+    if shortcuts.just_pressed(crate::keymap::Shortcut::ReleasePatrol) && !selection.units.is_empty()
+    {
+        moves.push(Command::ReleasePatrol {
+            player: PLAYER,
+            units: selection.units.clone(),
+        });
     }
     if shortcuts.just_pressed(crate::keymap::Shortcut::Guard) {
         let (commands, clear) = guard_press(&map.0, &selection.units);
@@ -419,23 +539,44 @@ pub(super) fn select_and_order(
         }
     }
     ordered |= !orders.is_empty() && !selection.units.is_empty();
-    if debug_selection() && (selection.units != frame_start || !moves.is_empty() || !orders.is_empty()) {
-        let describe = |ids: &[UnitId]| ids.iter().map(|&id| format!("{id:?}:{:?}", map.0.unit(id).map(|u| u.kind))).collect::<Vec<_>>().join(" ");
-        info!("selection: [{}] -> [{}], {} commands, ordered={ordered}", describe(&frame_start), describe(&selection.units), moves.len() + orders.len());
+    if debug_selection()
+        && (selection.units != frame_start || !moves.is_empty() || !orders.is_empty())
+    {
+        let describe = |ids: &[UnitId]| {
+            ids.iter()
+                .map(|&id| format!("{id:?}:{:?}", map.0.unit(id).map(|u| u.kind)))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        info!(
+            "selection: [{}] -> [{}], {} commands, ordered={ordered}",
+            describe(&frame_start),
+            describe(&selection.units),
+            moves.len() + orders.len()
+        );
     }
     if ordered {
         sel.ordered.write(crate::audio_cues::Ordered);
     }
     let selection = &sel.selection;
-    let commands = orders.into_iter().flat_map(|order| selection.commands(order));
-    let commands: Vec<Command> = if add { chained(commands.collect()) } else { commands.collect() };
+    let commands = orders
+        .into_iter()
+        .flat_map(|order| selection.commands(order));
+    let commands: Vec<Command> = if add {
+        chained(commands.collect())
+    } else {
+        commands.collect()
+    };
     for command in moves.into_iter().chain(commands) {
         schedule.issue(command);
     }
 }
 
 /// Where a click on the hovered building or totem lands (world units): its centre.
-pub fn hovered_site(map: &game_core::map::GameMap, hovered: Option<crate::hover::HoverTarget>) -> Option<(u16, u16)> {
+pub fn hovered_site(
+    map: &game_core::map::GameMap,
+    hovered: Option<crate::hover::HoverTarget>,
+) -> Option<(u16, u16)> {
     match hovered? {
         crate::hover::HoverTarget::Building(id) => map.building(id).map(|b| b.centre()),
         crate::hover::HoverTarget::Totem(id) => map.totem(id).map(|t| (t.x, t.z)),
@@ -451,7 +592,10 @@ pub fn hovered_site(map: &game_core::map::GameMap, hovered: Option<crate::hover:
 /// where a tree or a unit under the cursor already has its own, different click handling (`units/mod.rs`'s
 /// `tree.tree`/`unit_at`) that must run first. A swamp has no single point to aim at (`HoverTarget::Swamp`'s own
 /// "no halo" comment): falls through to `None`, the ground under the cursor instead.
-pub fn hovered_aim_point(map: &game_core::map::GameMap, hovered: Option<crate::hover::HoverTarget>) -> Option<(u16, u16)> {
+pub fn hovered_aim_point(
+    map: &game_core::map::GameMap,
+    hovered: Option<crate::hover::HoverTarget>,
+) -> Option<(u16, u16)> {
     match hovered? {
         crate::hover::HoverTarget::Unit(id) => map.unit(id).map(|u| (u.x, u.z)),
         crate::hover::HoverTarget::Vehicle(id) => map.vehicle(id).map(|v| (v.x, v.z)),
@@ -463,18 +607,41 @@ pub fn hovered_aim_point(map: &game_core::map::GameMap, hovered: Option<crate::h
 
 /// The people aboard the player's vehicle under the cursor, for a left click on it with nothing selected: they
 /// get selected (then a click elsewhere moves their vehicle). None otherwise.
-pub fn crew_click(map: &game_core::map::GameMap, selected: &[UnitId], hovered: Option<crate::hover::HoverTarget>) -> Option<Vec<UnitId>> {
-    let crate::hover::HoverTarget::Vehicle(id) = hovered? else { return None };
-    let v = map.vehicle(id).filter(|v| v.owner == PLAYER && !v.passengers.is_empty() && selected.is_empty())?;
+pub fn crew_click(
+    map: &game_core::map::GameMap,
+    selected: &[UnitId],
+    hovered: Option<crate::hover::HoverTarget>,
+) -> Option<Vec<UnitId>> {
+    let crate::hover::HoverTarget::Vehicle(id) = hovered? else {
+        return None;
+    };
+    let v = map
+        .vehicle(id)
+        .filter(|v| v.owner == PLAYER && !v.passengers.is_empty() && selected.is_empty())?;
     Some(v.passengers.clone())
 }
 
 /// Commands for a left click on the vehicle under the cursor with `selected` units: those not aboard it get on
 /// (`Order::Board`). None when it is not a vehicle, or all of them are aboard it.
-pub fn vehicle_click(map: &game_core::map::GameMap, selected: &[UnitId], hovered: Option<crate::hover::HoverTarget>) -> Option<Vec<Command>> {
-    let crate::hover::HoverTarget::Vehicle(vehicle) = hovered? else { return None };
-    let boarding = selected.iter().filter_map(|&id| map.unit(id)).filter(|u| u.owner == PLAYER && u.is_alive() && u.aboard != Some(vehicle));
-    let orders: Vec<Command> = boarding.map(|u| Command::OrderUnit { player: PLAYER, unit: u.id, order: Order::Board { vehicle } }).collect();
+pub fn vehicle_click(
+    map: &game_core::map::GameMap,
+    selected: &[UnitId],
+    hovered: Option<crate::hover::HoverTarget>,
+) -> Option<Vec<Command>> {
+    let crate::hover::HoverTarget::Vehicle(vehicle) = hovered? else {
+        return None;
+    };
+    let boarding = selected
+        .iter()
+        .filter_map(|&id| map.unit(id))
+        .filter(|u| u.owner == PLAYER && u.is_alive() && u.aboard != Some(vehicle));
+    let orders: Vec<Command> = boarding
+        .map(|u| Command::OrderUnit {
+            player: PLAYER,
+            unit: u.id,
+            order: Order::Board { vehicle },
+        })
+        .collect();
     (!orders.is_empty()).then_some(orders)
 }
 
@@ -484,7 +651,13 @@ pub fn vehicle_click(map: &game_core::map::GameMap, selected: &[UnitId], hovered
 /// `SetPatrolTarget`, replacing) from a later one (`AddPatrolPoint`/`AddPatrolTargetPoint`, appending):
 /// a different selection from what it last recorded is always a fresh first point (units.md "Patrol
 /// orders"). Building targets are not resolved here yet (scope decision, docs/todo/tick.md "Order model").
-pub fn patrol_click(map: &game_core::map::GameMap, selected: &[UnitId], session: &mut PatrolSession, hovered: Option<crate::hover::HoverTarget>, at: Option<(u16, u16)>) -> Vec<Command> {
+pub fn patrol_click(
+    map: &game_core::map::GameMap,
+    selected: &[UnitId],
+    session: &mut PatrolSession,
+    hovered: Option<crate::hover::HoverTarget>,
+    at: Option<(u16, u16)>,
+) -> Vec<Command> {
     let mut units = selected.to_vec();
     units.sort();
     units.dedup();
@@ -495,24 +668,53 @@ pub fn patrol_click(map: &game_core::map::GameMap, selected: &[UnitId], session:
         _ => None,
     };
     match (target, at) {
-        (Some(target), _) if first => vec![Command::SetPatrolTarget { player: PLAYER, units, target }],
-        (Some(target), _) => vec![Command::AddPatrolTargetPoint { player: PLAYER, units, target }],
-        (None, Some(at)) if first => vec![Command::SetPatrol { player: PLAYER, units, at }],
-        (None, Some(at)) => vec![Command::AddPatrolPoint { player: PLAYER, units, at }],
+        (Some(target), _) if first => vec![Command::SetPatrolTarget {
+            player: PLAYER,
+            units,
+            target,
+        }],
+        (Some(target), _) => vec![Command::AddPatrolTargetPoint {
+            player: PLAYER,
+            units,
+            target,
+        }],
+        (None, Some(at)) if first => vec![Command::SetPatrol {
+            player: PLAYER,
+            units,
+            at,
+        }],
+        (None, Some(at)) => vec![Command::AddPatrolPoint {
+            player: PLAYER,
+            units,
+            at,
+        }],
         (None, None) => Vec::new(),
     }
 }
 
 /// Commands for a left click on the enemy person or building under the cursor (`hovered`) with `selected` units:
 /// those that may attack it go for it. None when none may, or when nothing of an enemy is under the cursor.
-pub fn attack_click(map: &game_core::map::GameMap, selected: &[UnitId], hovered: Option<crate::hover::HoverTarget>) -> Option<Vec<Command>> {
+pub fn attack_click(
+    map: &game_core::map::GameMap,
+    selected: &[UnitId],
+    hovered: Option<crate::hover::HoverTarget>,
+) -> Option<Vec<Command>> {
     let target = match hovered? {
         crate::hover::HoverTarget::Unit(id) => Target::Unit(map.unit(id)?.id),
         crate::hover::HoverTarget::Building(id) => Target::Building(map.building(id)?.id),
         _ => return None,
     };
-    let attackers = selected.iter().filter_map(|&id| map.unit(id)).filter(|u| map.attack_goal(u, target).is_some());
-    let orders: Vec<Command> = attackers.map(|u| Command::OrderUnit { player: PLAYER, unit: u.id, order: Order::Attack { target } }).collect();
+    let attackers = selected
+        .iter()
+        .filter_map(|&id| map.unit(id))
+        .filter(|u| map.attack_goal(u, target).is_some());
+    let orders: Vec<Command> = attackers
+        .map(|u| Command::OrderUnit {
+            player: PLAYER,
+            unit: u.id,
+            order: Order::Attack { target },
+        })
+        .collect();
     (!orders.is_empty()).then_some(orders)
 }
 
@@ -521,46 +723,88 @@ pub fn attack_click(map: &game_core::map::GameMap, selected: &[UnitId], hovered:
 /// once given the order; nothing but her, or nothing at all, instead stops every one of the player's own units
 /// currently guarding (`Command::CancelGuard`), and the selection stays as it is.
 fn guard_press(map: &game_core::map::GameMap, selected: &[UnitId]) -> (Vec<Command>, bool) {
-    let followers: Vec<UnitId> = selected.iter().copied().filter(|&id| map.unit(id).is_some_and(|u| u.kind != game_core::unit::UnitKind::Shaman)).collect();
+    let followers: Vec<UnitId> = selected
+        .iter()
+        .copied()
+        .filter(|&id| {
+            map.unit(id)
+                .is_some_and(|u| u.kind != game_core::unit::UnitKind::Shaman)
+        })
+        .collect();
     if followers.is_empty() {
         (vec![Command::CancelGuard { player: PLAYER }], false)
     } else {
-        (followers.into_iter().map(|unit| Command::OrderUnit { player: PLAYER, unit, order: Order::Guard }).collect(), true)
+        (
+            followers
+                .into_iter()
+                .map(|unit| Command::OrderUnit {
+                    player: PLAYER,
+                    unit,
+                    order: Order::Guard,
+                })
+                .collect(),
+            true,
+        )
     }
 }
 
 /// The command for Shift + left click on one of the player's buildings (shortcuts.md "Buildings": "one
 /// follower comes out"), independent of the current selection: its own lowest-id occupant is sent out
 /// (`Command::Eject`). None elsewhere, or on another player's building.
-pub fn eject_click(map: &game_core::map::GameMap, hovered: Option<crate::hover::HoverTarget>) -> Option<Command> {
-    let crate::hover::HoverTarget::Building(id) = hovered? else { return None };
+pub fn eject_click(
+    map: &game_core::map::GameMap,
+    hovered: Option<crate::hover::HoverTarget>,
+) -> Option<Command> {
+    let crate::hover::HoverTarget::Building(id) = hovered? else {
+        return None;
+    };
     let b = map.building(id).filter(|b| b.owner == PLAYER)?;
-    Some(Command::Eject { player: PLAYER, building: b.id })
+    Some(Command::Eject {
+        player: PLAYER,
+        building: b.id,
+    })
 }
 
 /// Commands for a left click at `at` (world units) on one of the player's buildings with `selected`
 /// units: braves work on it while it is still to build; a built hut takes followers in to rest; on a
 /// vault of knowledge, the selected shaman goes to pray at it; on a totem, the selected units that
 /// may pray there. None elsewhere, or with nothing selected.
-pub fn building_click(map: &game_core::map::GameMap, selected: &[UnitId], at: (u16, u16)) -> Option<Vec<Command>> {
+pub fn building_click(
+    map: &game_core::map::GameMap,
+    selected: &[UnitId],
+    at: (u16, u16),
+) -> Option<Vec<Command>> {
     if selected.is_empty() {
         return None;
     }
     if let Some(site) = map.site_at(PLAYER, at) {
         return Some(map.build_orders(PLAYER, selected, site));
     }
-    if let Some(orders) = map.totem_at(at).map(|totem| map.totem_orders(PLAYER, selected, totem)).filter(|o| !o.is_empty()) {
+    if let Some(orders) = map
+        .totem_at(at)
+        .map(|totem| map.totem_orders(PLAYER, selected, totem))
+        .filter(|o| !o.is_empty())
+    {
         return Some(orders);
     }
-    if let Some(orders) = map.vault_at(at).map(|vault| map.worship_orders(PLAYER, selected, vault)).filter(|o| !o.is_empty()) {
+    if let Some(orders) = map
+        .vault_at(at)
+        .map(|vault| map.worship_orders(PLAYER, selected, vault))
+        .filter(|o| !o.is_empty())
+    {
         return Some(orders);
     }
-    map.shelter_at(PLAYER, at).map(|house| map.enter_orders(PLAYER, selected, house))
+    map.shelter_at(PLAYER, at)
+        .map(|house| map.enter_orders(PLAYER, selected, house))
 }
 
 /// Commands for a left click on the ground at `at` (world units) with `selected` units: they go
 /// round the player's camp fire there, else walk there (those aboard a vehicle take it there, `move_orders`).
-pub fn ground_click(map: &game_core::map::GameMap, selected: &[UnitId], at: (u16, u16)) -> Vec<Command> {
+pub fn ground_click(
+    map: &game_core::map::GameMap,
+    selected: &[UnitId],
+    at: (u16, u16),
+) -> Vec<Command> {
     match map.campfire_at(at).filter(|f| f.owner == PLAYER) {
         _ if selected.is_empty() => Vec::new(),
         Some(fire) => map.gather(PLAYER, selected, fire.id),
@@ -573,7 +817,15 @@ pub fn chained(commands: Vec<Command>) -> Vec<Command> {
     commands
         .into_iter()
         .map(|c| match c {
-            Command::OrderUnit { player, unit, order } => Command::QueueOrder { player, unit, order },
+            Command::OrderUnit {
+                player,
+                unit,
+                order,
+            } => Command::QueueOrder {
+                player,
+                unit,
+                order,
+            },
             other => other,
         })
         .collect()
@@ -582,15 +834,27 @@ pub fn chained(commands: Vec<Command>) -> Vec<Command> {
 /// The command of a right click on the ground at `at` (world units) with Shift held (`shift`):
 /// putting out the player's camp fire there, else cancelling the player's plan (not flat yet) there.
 /// None otherwise (a plain right click deselects).
-pub fn shift_right_click(map: &game_core::map::GameMap, at: (u16, u16), shift: bool) -> Option<Command> {
+pub fn shift_right_click(
+    map: &game_core::map::GameMap,
+    at: (u16, u16),
+    shift: bool,
+) -> Option<Command> {
     if !shift {
         return None;
     }
     if let Some(fire) = map.campfire_at(at).filter(|f| f.owner == PLAYER) {
-        return Some(Command::RemoveCampfire { player: PLAYER, at: fire.centre() });
+        return Some(Command::RemoveCampfire {
+            player: PLAYER,
+            at: fire.centre(),
+        });
     }
-    let plan = |b: &&game_core::building::Building| b.owner == PLAYER && b.stage() == game_core::building::Stage::Blueprint && b.covers(at, 0);
-    map.buildings.iter().find(plan).map(|_| Command::CancelBuilding { player: PLAYER, at })
+    let plan = |b: &&game_core::building::Building| {
+        b.owner == PLAYER && b.stage() == game_core::building::Stage::Blueprint && b.covers(at, 0)
+    };
+    map.buildings
+        .iter()
+        .find(plan)
+        .map(|_| Command::CancelBuilding { player: PLAYER, at })
 }
 
 /// Draws the drag box and the selected count next to the cursor.
@@ -607,7 +871,8 @@ fn draw_overlays(
     for (mut node, mut vis) in &mut boxes {
         match corners.map(|(a, b)| Rect::from_corners(a, b)) {
             Some(r) => {
-                (node.left, node.top, node.width, node.height) = (px(r.min.x), px(r.min.y), px(r.width()), px(r.height()));
+                (node.left, node.top, node.width, node.height) =
+                    (px(r.min.x), px(r.min.y), px(r.width()), px(r.height()));
                 *vis = Visibility::Inherited;
             }
             None => *vis = Visibility::Hidden,
@@ -632,11 +897,17 @@ mod tests {
     use game_core::id::Id;
 
     fn at(id: u32, x: f32) -> OnScreen {
-        OnScreen { id: Id::from_raw(id), feet: Vec2::new(x, 100.0), head: Vec2::new(x, 70.0) }
+        OnScreen {
+            id: Id::from_raw(id),
+            feet: Vec2::new(x, 100.0),
+            head: Vec2::new(x, 70.0),
+        }
     }
 
     fn sel(units: &[UnitId]) -> Selection {
-        Selection { units: units.to_vec() }
+        Selection {
+            units: units.to_vec(),
+        }
     }
 
     #[test]
@@ -644,17 +915,42 @@ mod tests {
         use crate::hover::HoverTarget;
         use game_core::unit::UnitKind;
         let mut map = game_core::map::GameMap::sandbox_units();
-        let mine = |k: UnitKind| map.units.iter().find(|u| u.owner == PLAYER && u.kind == k).unwrap().id;
+        let mine = |k: UnitKind| {
+            map.units
+                .iter()
+                .find(|u| u.owner == PLAYER && u.kind == k)
+                .unwrap()
+                .id
+        };
         let (brave, warrior) = (mine(UnitKind::Brave), mine(UnitKind::Warrior));
-        let enemy = map.units.iter().position(|u| u.owner != PLAYER && u.kind == UnitKind::Brave).unwrap();
+        let enemy = map
+            .units
+            .iter()
+            .position(|u| u.owner != PLAYER && u.kind == UnitKind::Brave)
+            .unwrap();
         let target = Target::Unit(map.units[enemy].id);
         let on_enemy = Some(HoverTarget::Unit(map.units[enemy].id));
         let orders = attack_click(&map, &[brave, warrior], on_enemy).unwrap();
-        assert_eq!(orders, [brave, warrior].map(|unit| Command::OrderUnit { player: PLAYER, unit, order: Order::Attack { target } }));
-        assert_eq!(attack_click(&map, &[warrior], Some(HoverTarget::Unit(brave))), None, "not its own");
+        assert_eq!(
+            orders,
+            [brave, warrior].map(|unit| Command::OrderUnit {
+                player: PLAYER,
+                unit,
+                order: Order::Attack { target }
+            })
+        );
+        assert_eq!(
+            attack_click(&map, &[warrior], Some(HoverTarget::Unit(brave))),
+            None,
+            "not its own"
+        );
         assert_eq!(attack_click(&map, &[], on_enemy), None);
         map.units[enemy].kind = UnitKind::Wildman;
-        assert_eq!(attack_click(&map, &[brave], on_enemy), None, "never a wildman: the click is a plain move (attack.rs)");
+        assert_eq!(
+            attack_click(&map, &[brave], on_enemy),
+            None,
+            "never a wildman: the click is a plain move (attack.rs)"
+        );
     }
 
     #[test]
@@ -662,19 +958,54 @@ mod tests {
         use game_core::unit::UnitKind;
         let map = game_core::map::GameMap::sandbox_units();
         let shaman = map.shaman_of(PLAYER).unwrap().id;
-        let braves: Vec<_> = map.units.iter().filter(|u| u.owner == PLAYER && u.kind == UnitKind::Brave).map(|u| u.id).take(2).collect();
+        let braves: Vec<_> = map
+            .units
+            .iter()
+            .filter(|u| u.owner == PLAYER && u.kind == UnitKind::Brave)
+            .map(|u| u.id)
+            .take(2)
+            .collect();
         let (commands, clear) = guard_press(&map, &braves);
-        assert_eq!(commands, braves.iter().map(|&unit| Command::OrderUnit { player: PLAYER, unit, order: Order::Guard }).collect::<Vec<_>>());
+        assert_eq!(
+            commands,
+            braves
+                .iter()
+                .map(|&unit| Command::OrderUnit {
+                    player: PLAYER,
+                    unit,
+                    order: Order::Guard
+                })
+                .collect::<Vec<_>>()
+        );
         assert!(clear, "auto-deselects, matching the original");
         let (commands, clear) = guard_press(&map, &[shaman]);
-        assert_eq!(commands, vec![Command::CancelGuard { player: PLAYER }], "nothing but her: stop guarding instead");
+        assert_eq!(
+            commands,
+            vec![Command::CancelGuard { player: PLAYER }],
+            "nothing but her: stop guarding instead"
+        );
         assert!(!clear);
         let (commands, clear) = guard_press(&map, &[]);
-        assert_eq!(commands, vec![Command::CancelGuard { player: PLAYER }], "nothing selected: stop guarding");
+        assert_eq!(
+            commands,
+            vec![Command::CancelGuard { player: PLAYER }],
+            "nothing selected: stop guarding"
+        );
         assert!(!clear);
         let mixed: Vec<_> = braves.iter().copied().chain([shaman]).collect();
         let (commands, clear) = guard_press(&map, &mixed);
-        assert_eq!(commands, braves.iter().map(|&unit| Command::OrderUnit { player: PLAYER, unit, order: Order::Guard }).collect::<Vec<_>>(), "her own selection is dropped, the rest still guard");
+        assert_eq!(
+            commands,
+            braves
+                .iter()
+                .map(|&unit| Command::OrderUnit {
+                    player: PLAYER,
+                    unit,
+                    order: Order::Guard
+                })
+                .collect::<Vec<_>>(),
+            "her own selection is dropped, the rest still guard"
+        );
         assert!(clear);
     }
 
@@ -682,14 +1013,37 @@ mod tests {
     fn patrol_click_sets_the_first_point_then_adds_for_the_same_selection() {
         use game_core::unit::UnitKind;
         let map = game_core::map::GameMap::sandbox_units();
-        let mut ids: Vec<UnitId> = map.units.iter().filter(|u| u.owner == PLAYER && u.kind == UnitKind::Brave).map(|u| u.id).collect();
+        let mut ids: Vec<UnitId> = map
+            .units
+            .iter()
+            .filter(|u| u.owner == PLAYER && u.kind == UnitKind::Brave)
+            .map(|u| u.id)
+            .collect();
         ids.sort();
         let mut session = PatrolSession::default();
         let first = patrol_click(&map, &ids, &mut session, None, Some((10, 20)));
-        assert_eq!(first, [Command::SetPatrol { player: PLAYER, units: ids.clone(), at: (10, 20) }]);
+        assert_eq!(
+            first,
+            [Command::SetPatrol {
+                player: PLAYER,
+                units: ids.clone(),
+                at: (10, 20)
+            }]
+        );
         let second = patrol_click(&map, &ids, &mut session, None, Some((30, 40)));
-        assert_eq!(second, [Command::AddPatrolPoint { player: PLAYER, units: ids.clone(), at: (30, 40) }]);
-        assert_eq!(patrol_click(&map, &ids, &mut session, None, None), Vec::new(), "nothing under the cursor at all");
+        assert_eq!(
+            second,
+            [Command::AddPatrolPoint {
+                player: PLAYER,
+                units: ids.clone(),
+                at: (30, 40)
+            }]
+        );
+        assert_eq!(
+            patrol_click(&map, &ids, &mut session, None, None),
+            Vec::new(),
+            "nothing under the cursor at all"
+        );
     }
 
     #[test]
@@ -697,12 +1051,31 @@ mod tests {
         use crate::hover::HoverTarget;
         use game_core::unit::UnitKind;
         let map = game_core::map::GameMap::sandbox_units();
-        let brave = map.units.iter().find(|u| u.owner == PLAYER && u.kind == UnitKind::Brave).unwrap().id;
+        let brave = map
+            .units
+            .iter()
+            .find(|u| u.owner == PLAYER && u.kind == UnitKind::Brave)
+            .unwrap()
+            .id;
         let enemy = map.units.iter().find(|u| u.owner != PLAYER).unwrap().id;
         let target = Target::Unit(enemy);
         let mut session = PatrolSession::default();
-        let commands = patrol_click(&map, &[brave], &mut session, Some(HoverTarget::Unit(enemy)), Some((1, 2)));
-        assert_eq!(commands, [Command::SetPatrolTarget { player: PLAYER, units: vec![brave], target }], "a unit under the cursor wins over the ground");
+        let commands = patrol_click(
+            &map,
+            &[brave],
+            &mut session,
+            Some(HoverTarget::Unit(enemy)),
+            Some((1, 2)),
+        );
+        assert_eq!(
+            commands,
+            [Command::SetPatrolTarget {
+                player: PLAYER,
+                units: vec![brave],
+                target
+            }],
+            "a unit under the cursor wins over the ground"
+        );
     }
 
     #[test]
@@ -713,12 +1086,25 @@ mod tests {
         patrol_click(&map, &ids, &mut session, None, Some((10, 20)));
         session.0 = None;
         let commands = patrol_click(&map, &ids, &mut session, None, Some((30, 40)));
-        assert_eq!(commands, [Command::SetPatrol { player: PLAYER, units: ids, at: (30, 40) }], "a fresh sequence, not appended");
+        assert_eq!(
+            commands,
+            [Command::SetPatrol {
+                player: PLAYER,
+                units: ids,
+                at: (30, 40)
+            }],
+            "a fresh sequence, not appended"
+        );
     }
 
     #[test]
     fn a_flung_unit_is_not_selectable_and_leaves_the_selection() {
-        let mut units = vec![Unit::new(Id::from_raw(4), PLAYER, game_core::unit::UnitKind::Brave, (0, 0))];
+        let mut units = vec![Unit::new(
+            Id::from_raw(4),
+            PLAYER,
+            game_core::unit::UnitKind::Brave,
+            (0, 0),
+        )];
         assert!(selectable(&units[0]).is_some());
         let mut sel = sel(&[Id::from_raw(4)]);
         units[0].action = game_core::unit::Action::Tumbling;
@@ -729,11 +1115,17 @@ mod tests {
 
     #[test]
     fn tooltip_clicks_add_to_the_selection() {
-        let mut sel = Selection { units: vec![Id::from_raw(7)] };
+        let mut sel = Selection {
+            units: vec![Id::from_raw(7)],
+        };
         sel.add(Id::from_raw(3));
         sel.add(Id::from_raw(5));
         sel.add(Id::from_raw(3));
-        assert_eq!(sel.units, [7, 3, 5].map(Id::from_raw), "added once each, the others kept");
+        assert_eq!(
+            sel.units,
+            [7, 3, 5].map(Id::from_raw),
+            "added once each, the others kept"
+        );
     }
 
     #[test]
@@ -741,43 +1133,142 @@ mod tests {
         use game_core::unit::Order;
         let map = game_core::map::GameMap::sandbox_buildings();
         let fire = map.campfires[0].centre();
-        let brave = map.units.iter().find(|u| u.kind == game_core::unit::UnitKind::Brave && u.campfire().is_none()).unwrap().id;
-        assert!(matches!(ground_click(&map, &[brave], fire)[..], [Command::OrderUnit { order: Order::Campfire { .. }, .. }]), "go round it");
+        let brave = map
+            .units
+            .iter()
+            .find(|u| u.kind == game_core::unit::UnitKind::Brave && u.campfire().is_none())
+            .unwrap()
+            .id;
+        assert!(
+            matches!(
+                ground_click(&map, &[brave], fire)[..],
+                [Command::OrderUnit {
+                    order: Order::Campfire { .. },
+                    ..
+                }]
+            ),
+            "go round it"
+        );
         assert!(ground_click(&map, &[], fire).is_empty());
         let away = (fire.0, fire.1.wrapping_add(5 * 512));
-        assert!(matches!(ground_click(&map, &[brave], away)[..], [Command::OrderUnit { order: Order::MoveTo { .. }, .. }]));
-        assert_eq!(shift_right_click(&map, (fire.0 + 100, fire.1), true), Some(Command::RemoveCampfire { player: PLAYER, at: fire }), "anywhere in its cell");
-        assert_eq!(shift_right_click(&map, fire, false), None, "without Shift: deselect");
+        assert!(matches!(
+            ground_click(&map, &[brave], away)[..],
+            [Command::OrderUnit {
+                order: Order::MoveTo { .. },
+                ..
+            }]
+        ));
+        assert_eq!(
+            shift_right_click(&map, (fire.0 + 100, fire.1), true),
+            Some(Command::RemoveCampfire {
+                player: PLAYER,
+                at: fire
+            }),
+            "anywhere in its cell"
+        );
+        assert_eq!(
+            shift_right_click(&map, fire, false),
+            None,
+            "without Shift: deselect"
+        );
         assert_eq!(shift_right_click(&map, away, true), None, "no fire there");
     }
 
     #[test]
     fn ground_clicks_on_a_plan_send_braves_to_build_shift_right_click_cancels_it() {
         let mut map = game_core::map::GameMap::sandbox_buildings();
-        let site = map.place_building(PLAYER, game_core::building::BuildingKind::Hut { size: 1 }, (88 * 512, 64 * 512), 0).and_then(|id| map.building_index(id)).unwrap();
+        let site = map
+            .place_building(
+                PLAYER,
+                game_core::building::BuildingKind::Hut { size: 1 },
+                (88 * 512, 64 * 512),
+                0,
+            )
+            .and_then(|id| map.building_index(id))
+            .unwrap();
         let centre = map.buildings[site].centre();
-        let brave = map.units.iter().find(|u| u.kind == game_core::unit::UnitKind::Brave && u.campfire().is_none()).unwrap().id;
-        assert!(matches!(building_click(&map, &[brave], centre).unwrap()[..], [Command::OrderUnit { order: Order::Build { site: (45056, 32768) }, .. }]));
+        let brave = map
+            .units
+            .iter()
+            .find(|u| u.kind == game_core::unit::UnitKind::Brave && u.campfire().is_none())
+            .unwrap()
+            .id;
+        assert!(matches!(
+            building_click(&map, &[brave], centre).unwrap()[..],
+            [Command::OrderUnit {
+                order: Order::Build {
+                    site: (45056, 32768)
+                },
+                ..
+            }]
+        ));
         assert_eq!(building_click(&map, &[], centre), None, "nothing selected");
-        let hut = map.buildings.iter().find(|b| b.owner == PLAYER && b.kind == game_core::building::BuildingKind::Hut { size: 2 } && b.stage() == game_core::building::Stage::Built).unwrap();
+        let hut = map
+            .buildings
+            .iter()
+            .find(|b| {
+                b.owner == PLAYER
+                    && b.kind == game_core::building::BuildingKind::Hut { size: 2 }
+                    && b.stage() == game_core::building::Stage::Built
+            })
+            .unwrap();
         let (hut_site, hut_centre) = ((hut.x, hut.z), hut.centre());
-        assert!(matches!(building_click(&map, &[brave], hut_centre).unwrap()[..], [Command::OrderUnit { order: Order::Enter { site }, .. }] if site == hut_site), "a built hut: rest inside");
-        assert_eq!(shift_right_click(&map, centre, true), Some(Command::CancelBuilding { player: PLAYER, at: centre }));
+        assert!(
+            matches!(building_click(&map, &[brave], hut_centre).unwrap()[..], [Command::OrderUnit { order: Order::Enter { site }, .. }] if site == hut_site),
+            "a built hut: rest inside"
+        );
+        assert_eq!(
+            shift_right_click(&map, centre, true),
+            Some(Command::CancelBuilding {
+                player: PLAYER,
+                at: centre
+            })
+        );
         assert_eq!(shift_right_click(&map, centre, false), None);
         map.buildings[site].flat = true;
-        assert_eq!(shift_right_click(&map, centre, true), None, "flat: no more a plan");
+        assert_eq!(
+            shift_right_click(&map, centre, true),
+            None,
+            "flat: no more a plan"
+        );
     }
 
     #[test]
     fn eject_click_targets_the_hovered_building_regardless_of_the_selection() {
         use crate::hover::HoverTarget;
         let map = game_core::map::GameMap::sandbox_buildings();
-        let id = map.buildings.iter().find(|b| b.owner == PLAYER && b.kind == game_core::building::BuildingKind::Hut { size: 1 } && b.stage() == game_core::building::Stage::Built).unwrap().id;
-        assert_eq!(eject_click(&map, Some(HoverTarget::Building(id))), Some(Command::Eject { player: PLAYER, building: id }));
+        let id = map
+            .buildings
+            .iter()
+            .find(|b| {
+                b.owner == PLAYER
+                    && b.kind == game_core::building::BuildingKind::Hut { size: 1 }
+                    && b.stage() == game_core::building::Stage::Built
+            })
+            .unwrap()
+            .id;
+        assert_eq!(
+            eject_click(&map, Some(HoverTarget::Building(id))),
+            Some(Command::Eject {
+                player: PLAYER,
+                building: id
+            })
+        );
         assert_eq!(eject_click(&map, None), None, "nothing hovered");
-        assert_eq!(eject_click(&map, Some(HoverTarget::Totem(game_core::id::Id::from_raw(0)))), None, "not a building");
+        assert_eq!(
+            eject_click(
+                &map,
+                Some(HoverTarget::Totem(game_core::id::Id::from_raw(0)))
+            ),
+            None,
+            "not a building"
+        );
         let enemy = map.buildings.iter().find(|b| b.owner != PLAYER).unwrap().id;
-        assert_eq!(eject_click(&map, Some(HoverTarget::Building(enemy))), None, "not the player's own");
+        assert_eq!(
+            eject_click(&map, Some(HoverTarget::Building(enemy))),
+            None,
+            "not the player's own"
+        );
     }
 
     #[test]
@@ -786,13 +1277,39 @@ mod tests {
         use game_core::unit::WorshipAt;
         let mut map = game_core::map::GameMap::sandbox_buildings();
         let site = (40 * 512, 40 * 512);
-        let totem = map.add_totem(game_core::totem::Totem::new(game_core::totem::TotemKind::StoneHead, site));
-        let brave = map.units.iter().find(|u| u.owner == PLAYER && u.kind == game_core::unit::UnitKind::Brave).unwrap().id;
-        assert_eq!(hovered_site(&map, Some(HoverTarget::Totem(totem))), Some(site));
-        assert_eq!(hovered_site(&map, Some(HoverTarget::Totem(game_core::id::Id::from_raw(totem.raw() + 1)))), None);
+        let totem = map.add_totem(game_core::totem::Totem::new(
+            game_core::totem::TotemKind::StoneHead,
+            site,
+        ));
+        let brave = map
+            .units
+            .iter()
+            .find(|u| u.owner == PLAYER && u.kind == game_core::unit::UnitKind::Brave)
+            .unwrap()
+            .id;
+        assert_eq!(
+            hovered_site(&map, Some(HoverTarget::Totem(totem))),
+            Some(site)
+        );
+        assert_eq!(
+            hovered_site(
+                &map,
+                Some(HoverTarget::Totem(game_core::id::Id::from_raw(
+                    totem.raw() + 1
+                )))
+            ),
+            None
+        );
         assert_eq!(hovered_site(&map, Some(HoverTarget::Tree(0))), None);
-        let orders = building_click(&map, &[brave], hovered_site(&map, Some(HoverTarget::Totem(totem))).unwrap()).unwrap();
-        assert!(matches!(orders[..], [Command::OrderUnit { order: Order::Worship { at: WorshipAt::Totem { id } }, .. }] if id == totem));
+        let orders = building_click(
+            &map,
+            &[brave],
+            hovered_site(&map, Some(HoverTarget::Totem(totem))).unwrap(),
+        )
+        .unwrap();
+        assert!(
+            matches!(orders[..], [Command::OrderUnit { order: Order::Worship { at: WorshipAt::Totem { id } }, .. }] if id == totem)
+        );
     }
 
     #[test]
@@ -801,25 +1318,61 @@ mod tests {
         let mut map = game_core::map::GameMap::sandbox_units();
         map.wood.push(game_core::wood::WoodPiece::new(7000, 8000));
         let unit = &map.units[0];
-        assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Unit(unit.id))), Some((unit.x, unit.z)));
+        assert_eq!(
+            hovered_aim_point(&map, Some(HoverTarget::Unit(unit.id))),
+            Some((unit.x, unit.z))
+        );
         let tree = &map.trees[0];
-        assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Tree(0))), Some((tree.x, tree.z)));
-        assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Wood(0))), Some((7000, 8000)));
+        assert_eq!(
+            hovered_aim_point(&map, Some(HoverTarget::Tree(0))),
+            Some((tree.x, tree.z))
+        );
+        assert_eq!(
+            hovered_aim_point(&map, Some(HoverTarget::Wood(0))),
+            Some((7000, 8000))
+        );
         let &(vehicle, ref v) = map.vehicles.entries().next().unwrap();
-        assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Vehicle(vehicle))), Some((v.x, v.z)));
-        assert_eq!(hovered_aim_point(&map, Some(HoverTarget::Unit(game_core::id::Id::from_raw(9999)))), None, "gone: no fallback point of its own");
+        assert_eq!(
+            hovered_aim_point(&map, Some(HoverTarget::Vehicle(vehicle))),
+            Some((v.x, v.z))
+        );
+        assert_eq!(
+            hovered_aim_point(
+                &map,
+                Some(HoverTarget::Unit(game_core::id::Id::from_raw(9999)))
+            ),
+            None,
+            "gone: no fallback point of its own"
+        );
         assert_eq!(hovered_aim_point(&map, None), None);
     }
 
     #[test]
     fn ctrl_chains_unit_orders_and_keeps_the_others() {
         let cmds = vec![
-            Command::OrderUnit { player: PLAYER, unit: Id::from_raw(4), order: Order::Stop },
-            Command::RemoveCampfire { player: PLAYER, at: (1, 2) },
+            Command::OrderUnit {
+                player: PLAYER,
+                unit: Id::from_raw(4),
+                order: Order::Stop,
+            },
+            Command::RemoveCampfire {
+                player: PLAYER,
+                at: (1, 2),
+            },
         ];
         assert_eq!(
             chained(cmds),
-            [Command::QueueOrder { player: PLAYER, unit: Id::from_raw(4), order: Order::Stop }, Command::RemoveCampfire { player: PLAYER, at: (1, 2) }]
+            [
+                Command::QueueOrder {
+                    player: PLAYER,
+                    unit: Id::from_raw(4),
+                    order: Order::Stop
+                },
+                Command::RemoveCampfire {
+                    player: PLAYER,
+                    at: (1, 2)
+                }
+            ]
         );
     }
 
@@ -827,21 +1380,57 @@ mod tests {
     fn a_click_on_a_vehicle_boards_the_selection_or_selects_its_people() {
         use game_core::vehicle::{Vehicle, VehicleKind};
         let mut map = game_core::map::GameMap::sandbox_buildings();
-        let boat = map.add_vehicle(Vehicle::new(VehicleKind::Boat, PLAYER, (64 * 512, 116 * 512), game_core::angle::Angle::ZERO));
-        let braves: Vec<UnitId> = map.units.iter().filter(|u| u.owner == PLAYER && u.kind == game_core::unit::UnitKind::Brave).take(2).map(|u| u.id).collect();
+        let boat = map.add_vehicle(Vehicle::new(
+            VehicleKind::Boat,
+            PLAYER,
+            (64 * 512, 116 * 512),
+            game_core::angle::Angle::ZERO,
+        ));
+        let braves: Vec<UnitId> = map
+            .units
+            .iter()
+            .filter(|u| u.owner == PLAYER && u.kind == game_core::unit::UnitKind::Brave)
+            .take(2)
+            .map(|u| u.id)
+            .collect();
         let on = Some(crate::hover::HoverTarget::Vehicle(boat));
         let orders = vehicle_click(&map, &braves, on).unwrap();
-        assert_eq!(orders, braves.iter().map(|&unit| Command::OrderUnit { player: PLAYER, unit, order: Order::Board { vehicle: boat } }).collect::<Vec<_>>());
+        assert_eq!(
+            orders,
+            braves
+                .iter()
+                .map(|&unit| Command::OrderUnit {
+                    player: PLAYER,
+                    unit,
+                    order: Order::Board { vehicle: boat }
+                })
+                .collect::<Vec<_>>()
+        );
         assert_eq!(vehicle_click(&map, &braves, None), None);
         assert_eq!(crew_click(&map, &[], on), None, "nobody aboard");
         let u = map.unit_mut(braves[0]).unwrap();
         u.aboard = Some(boat);
         map.vehicles.get_mut(boat).unwrap().seat(braves[0], PLAYER);
         assert_eq!(crew_click(&map, &[], on), Some(vec![braves[0]]));
-        assert_eq!(crew_click(&map, &braves, on), None, "a selection boards instead");
-        assert_eq!(vehicle_click(&map, &braves[..1], on), None, "already aboard");
+        assert_eq!(
+            crew_click(&map, &braves, on),
+            None,
+            "a selection boards instead"
+        );
+        assert_eq!(
+            vehicle_click(&map, &braves[..1], on),
+            None,
+            "already aboard"
+        );
         let moves = ground_click(&map, &braves[..1], (70 * 512, 118 * 512));
-        assert_eq!(moves, vec![Command::MoveVehicle { player: PLAYER, vehicle: boat, to: (70 * 512, 118 * 512) }]);
+        assert_eq!(
+            moves,
+            vec![Command::MoveVehicle {
+                player: PLAYER,
+                vehicle: boat,
+                to: (70 * 512, 118 * 512)
+            }]
+        );
     }
 
     #[test]
@@ -852,7 +1441,11 @@ mod tests {
         s.click(Id::from_raw(4), true);
         assert_eq!(s.units, [3, 4].map(Id::from_raw));
         s.click(Id::from_raw(3), true);
-        assert_eq!(s.units, [4].map(Id::from_raw), "ctrl click on a selected unit removes it");
+        assert_eq!(
+            s.units,
+            [4].map(Id::from_raw),
+            "ctrl click on a selected unit removes it"
+        );
     }
 
     #[test]
@@ -865,29 +1458,66 @@ mod tests {
         s.select_box(&[], true);
         assert_eq!(s.units, [2, 3, 4].map(Id::from_raw));
         s.select_box(&[], false);
-        assert_eq!(s.units, [2, 3, 4].map(Id::from_raw), "a box catching nobody keeps the selection");
+        assert_eq!(
+            s.units,
+            [2, 3, 4].map(Id::from_raw),
+            "a box catching nobody keeps the selection"
+        );
         s.select_box(&[at(2, 0.0)], false);
         s.select_only(Id::from_raw(9));
-        assert_eq!(s.units, [9].map(Id::from_raw), "the panel preview selects the shaman alone");
+        assert_eq!(
+            s.units,
+            [9].map(Id::from_raw),
+            "the panel preview selects the shaman alone"
+        );
     }
 
     #[test]
     fn a_small_empty_box_is_the_click_it_wobbled_from() {
-        let (a, near, far) = (Vec2::new(100.0, 100.0), Vec2::new(142.0, 114.0), Vec2::new(200.0, 160.0));
-        assert_eq!(settle_gesture(Gesture::Box(a, near), |_, _| true), Gesture::Click(a));
-        assert_eq!(settle_gesture(Gesture::Box(a, near), |_, _| false), Gesture::Box(a, near), "it caught someone");
-        assert_eq!(settle_gesture(Gesture::Box(a, far), |_, _| true), Gesture::Box(a, far), "a deliberate empty box");
-        assert_eq!(settle_gesture(Gesture::Click(a), |_, _| true), Gesture::Click(a));
+        let (a, near, far) = (
+            Vec2::new(100.0, 100.0),
+            Vec2::new(142.0, 114.0),
+            Vec2::new(200.0, 160.0),
+        );
+        assert_eq!(
+            settle_gesture(Gesture::Box(a, near), |_, _| true),
+            Gesture::Click(a)
+        );
+        assert_eq!(
+            settle_gesture(Gesture::Box(a, near), |_, _| false),
+            Gesture::Box(a, near),
+            "it caught someone"
+        );
+        assert_eq!(
+            settle_gesture(Gesture::Box(a, far), |_, _| true),
+            Gesture::Box(a, far),
+            "a deliberate empty box"
+        );
+        assert_eq!(
+            settle_gesture(Gesture::Click(a), |_, _| true),
+            Gesture::Click(a)
+        );
     }
 
     #[test]
     fn keeps_only_the_players_living_units() {
         use game_core::site::ReincarnationSite;
         use game_core::unit::Action;
-        let mine = Unit::shaman(Id::from_raw(1), &ReincarnationSite::at_cell(PLAYER, (1, 1), 0));
-        let theirs = Unit::shaman(Id::from_raw(2), &ReincarnationSite::at_cell(game_core::tribes::TribeId::Red, (5, 5), 0));
-        let mut dead = Unit::shaman(Id::from_raw(3), &ReincarnationSite::at_cell(PLAYER, (1, 1), 0));
-        dead.action = Action::Dead { left: game_core::time::Countdown::new(game_core::time::Ticks::new(3)) };
+        let mine = Unit::shaman(
+            Id::from_raw(1),
+            &ReincarnationSite::at_cell(PLAYER, (1, 1), 0),
+        );
+        let theirs = Unit::shaman(
+            Id::from_raw(2),
+            &ReincarnationSite::at_cell(game_core::tribes::TribeId::Red, (5, 5), 0),
+        );
+        let mut dead = Unit::shaman(
+            Id::from_raw(3),
+            &ReincarnationSite::at_cell(PLAYER, (1, 1), 0),
+        );
+        dead.action = Action::Dead {
+            left: game_core::time::Countdown::new(game_core::time::Ticks::new(3)),
+        };
         let mut s = sel(&[1, 2, 3, 4].map(Id::from_raw));
         s.retain(&[mine, theirs, dead]);
         assert_eq!(s.units, [1].map(Id::from_raw));
@@ -896,14 +1526,35 @@ mod tests {
     #[test]
     fn orders_go_to_each_selected_unit() {
         let cmds = sel(&[4, 7].map(Id::from_raw)).commands(Order::Stop);
-        assert_eq!(cmds, [Command::OrderUnit { player: PLAYER, unit: Id::from_raw(4), order: Order::Stop }, Command::OrderUnit { player: PLAYER, unit: Id::from_raw(7), order: Order::Stop }]);
+        assert_eq!(
+            cmds,
+            [
+                Command::OrderUnit {
+                    player: PLAYER,
+                    unit: Id::from_raw(4),
+                    order: Order::Stop
+                },
+                Command::OrderUnit {
+                    player: PLAYER,
+                    unit: Id::from_raw(7),
+                    order: Order::Stop
+                }
+            ]
+        );
     }
 
     #[test]
     fn picks_the_nearest_unit_line() {
         let units = [at(1, 100.0), at(2, 108.0)];
-        assert_eq!(unit_at(Vec2::new(105.0, 85.0), &units).map(|u| u.id), Some(Id::from_raw(2)));
-        assert_eq!(unit_at(Vec2::new(98.0, 63.0), &units).map(|u| u.id), Some(Id::from_raw(1)), "just over the head");
+        assert_eq!(
+            unit_at(Vec2::new(105.0, 85.0), &units).map(|u| u.id),
+            Some(Id::from_raw(2))
+        );
+        assert_eq!(
+            unit_at(Vec2::new(98.0, 63.0), &units).map(|u| u.id),
+            Some(Id::from_raw(1)),
+            "just over the head"
+        );
         assert_eq!(unit_at(Vec2::new(150.0, 85.0), &units), None);
     }
 
@@ -911,8 +1562,19 @@ mod tests {
     fn box_takes_units_whose_middle_is_inside() {
         let units = [at(1, 100.0), at(2, 200.0)];
         let ids = |v: Vec<OnScreen>| v.iter().map(|u| u.id.raw()).collect::<Vec<_>>();
-        assert_eq!(ids(in_box(Vec2::new(150.0, 50.0), Vec2::new(90.0, 90.0), &units)), [1]);
-        assert_eq!(ids(in_box(Vec2::new(0.0, 0.0), Vec2::new(300.0, 80.0), &units)), Vec::<u32>::new(), "middle at y=85");
+        assert_eq!(
+            ids(in_box(
+                Vec2::new(150.0, 50.0),
+                Vec2::new(90.0, 90.0),
+                &units
+            )),
+            [1]
+        );
+        assert_eq!(
+            ids(in_box(Vec2::new(0.0, 0.0), Vec2::new(300.0, 80.0), &units)),
+            Vec::<u32>::new(),
+            "middle at y=85"
+        );
     }
 
     #[test]
@@ -921,9 +1583,16 @@ mod tests {
         assert_eq!(d.release(Vec2::ZERO), None, "release without press");
         d.press(Vec2::new(10.0, 10.0));
         assert_eq!(d.moved(Vec2::new(13.0, 12.0)), None);
-        assert_eq!(d.release(Vec2::new(14.0, 10.0)), Some(Gesture::Click(Vec2::new(10.0, 10.0))));
+        assert_eq!(
+            d.release(Vec2::new(14.0, 10.0)),
+            Some(Gesture::Click(Vec2::new(10.0, 10.0)))
+        );
         d.press(Vec2::new(10.0, 10.0));
         assert!(d.moved(Vec2::new(40.0, 40.0)).is_some());
-        assert_eq!(d.release(Vec2::new(12.0, 12.0)), Some(Gesture::Box(Vec2::new(10.0, 10.0), Vec2::new(12.0, 12.0))), "stays a box once dragged");
+        assert_eq!(
+            d.release(Vec2::new(12.0, 12.0)),
+            Some(Gesture::Box(Vec2::new(10.0, 10.0), Vec2::new(12.0, 12.0))),
+            "stays a box once dragged"
+        );
     }
 }

@@ -13,7 +13,11 @@ pub const BAND_HEIGHT: u32 = 128;
 pub fn altitude_scale(height: u16) -> u32 {
     let band = (height as u32 / BAND_HEIGHT).min(7) as usize;
     let next = (band + 1).min(7);
-    let frac = if band == 7 { 0 } else { height as u32 % BAND_HEIGHT };
+    let frac = if band == 7 {
+        0
+    } else {
+        height as u32 % BAND_HEIGHT
+    };
     ALT_BAND_PERCENT[band] * BAND_HEIGHT + (ALT_BAND_PERCENT[next] - ALT_BAND_PERCENT[band]) * frac
 }
 

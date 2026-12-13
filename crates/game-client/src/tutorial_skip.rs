@@ -10,18 +10,33 @@ pub struct TutorialSkipPlugin;
 
 impl Plugin for TutorialSkipPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, skip.after(crate::camera::frame_new_map).run_if(resource_changed::<LevelList>));
+        app.add_systems(
+            Update,
+            skip.after(crate::camera::frame_new_map)
+                .run_if(resource_changed::<LevelList>),
+        );
     }
 }
 
 /// Where `TUTORIAL_AT` asks the tutorial to start, when it is the tutorial just started.
 fn lesson(at: Option<&str>, level: Option<LevelKind>, now: game_core::time::Tick) -> Option<&str> {
-    at.filter(|_| matches!(level, Some(LevelKind::Tutorial(_))) && now == game_core::time::Tick::ZERO)
+    at.filter(|_| {
+        matches!(level, Some(LevelKind::Tutorial(_))) && now == game_core::time::Tick::ZERO
+    })
 }
 
-fn skip(mut map: ResMut<CurrentMap>, levels: Res<LevelList>, mut rig: ResMut<CameraRig>, mut dirty: ResMut<TerrainDirty>) {
+fn skip(
+    mut map: ResMut<CurrentMap>,
+    levels: Res<LevelList>,
+    mut rig: ResMut<CameraRig>,
+    mut dirty: ResMut<TerrainDirty>,
+) {
     let at = std::env::var("TUTORIAL_AT").ok();
-    let level = levels.files.get(levels.index).filter(|_| levels.original).map(|f| crate::levels::kind(f));
+    let level = levels
+        .files
+        .get(levels.index)
+        .filter(|_| levels.original)
+        .map(|f| crate::levels::kind(f));
     if lesson(at.as_deref(), level, map.0.now) != Some("blast") {
         return;
     }
@@ -43,9 +58,23 @@ mod tests {
 
     #[test]
     fn only_a_tutorial_just_started_skips() {
-        assert_eq!(lesson(Some("blast"), Some(LevelKind::Tutorial(1)), Tick::ZERO), Some("blast"));
-        assert_eq!(lesson(Some("blast"), Some(LevelKind::Tutorial(1)), Tick::from_wire(3)), None, "a save of it");
-        assert_eq!(lesson(Some("blast"), Some(LevelKind::Campaign(1)), Tick::ZERO), None);
+        assert_eq!(
+            lesson(Some("blast"), Some(LevelKind::Tutorial(1)), Tick::ZERO),
+            Some("blast")
+        );
+        assert_eq!(
+            lesson(
+                Some("blast"),
+                Some(LevelKind::Tutorial(1)),
+                Tick::from_wire(3)
+            ),
+            None,
+            "a save of it"
+        );
+        assert_eq!(
+            lesson(Some("blast"), Some(LevelKind::Campaign(1)), Tick::ZERO),
+            None
+        );
         assert_eq!(lesson(None, Some(LevelKind::Tutorial(1)), Tick::ZERO), None);
     }
 }
