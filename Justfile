@@ -55,6 +55,10 @@ test:
     python3 -m unittest discover -s tools -q
     python3 tools/generate_buildings.py --check > /dev/null
 
+# Every open backlog item waiting on a spec session ([spec]), in full: where a spec session starts
+spec-queue:
+    python3 tools/spec_queue.py
+
 level-info file:
     cargo run -p pop3-format --example level_info -- {{file}}
 
