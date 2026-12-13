@@ -1,213 +1,426 @@
-//! Formations (docs/specs/coordinators.md "The original's internal models" 1; pop3-rev-analysis.md "Formations"):
-//! the spacing several of the player's units keep while walking to one shared move order's target, instead of each
-//! aiming straight at it. Created by `Command::Formation`, the one command (like `SetPatrol`) that carries a whole
-//! group instead of resolving it into one command per unit beforehand, so the group is still known when the
-//! formation is minted.
+//! Formations (pop3-rev-analysis.md "Formations, guard posts and sidestepping" and "Formation membership: exact type
+//! match, never mixed" [exe]; units.md "Formations"): a block of one tribe's walkers of one person kind, all on a
+//! plain move order heading the same way, marching straight behind a leader on a fixed heading. It forms on the way
+//! (`GameMap::tend_formations`'s join pass: a walker of 24 turns or more joins a compatible formation near it or
+//! makes one with the others around it), and breaks up as its members near their own targets, each walking the
+//! rest of the way alone to its own standing spot.
 //!
-//! Unlike a fight or a challenge (coordinator.rs), a formation does not own what its members are doing: joining or
-//! leaving one never changes a unit's action, only where it is currently told to walk (`WorldEvent::Placed`). So it
-//! keeps its own member list instead of the generic coordinator `Action` link, and is its own typed list on
-//! `GameMap` (architecture.md "The tick") rather than a `Coordinator` kind.
-//!
-//! The original (`add_unit_to_formation`/0x5018C0, `process_formation_unit`/0x501000) holds up to 12 members at a
-//! fixed slot offset around a controller that jitters its own heading periodically, seeded from the order's own
-//! target, dropping a member that strays too far off its slot with a bad heading and an unreachable path. Not
-//! traced closely enough to give: the slot table itself, the jitter's rhythm, how fast (or whether) the controller
-//! advances towards its target, or that drop condition's own numbers - all guesses or gaps here, tagged below. Ours
-//! drops a member once ordinary pathing itself gives up on its slot (`Action::Stranded`, ordinary walking's own
-//! ground-truth for "unreachable"), rather than a separate distance check: nudging an already-correct path a little
-//! off-centre towards a slot never makes it unreachable on its own, so no extra "too far, drop it" rule is needed -
-//! the original's own ≥ 568-unit number is left unmodelled rather than guessed at.
+//! Unlike a fight or a challenge (coordinator.rs), a formation does not own what its members are doing: they keep
+//! their own walk and its target. Each turn it only tells each one how to move instead of following its route
+//! (`WorldEvent::Led`, a `Lead`), so it keeps its own member list and is its own typed list on `GameMap`
+//! (architecture.md "The tick") rather than a `Coordinator` kind. It ticks before the units, so a lead is used the
+//! same turn it is given.
 
 use crate::angle;
 use crate::event::WorldEvent;
-use crate::map::{GameMap, Lcg};
-use crate::time::{Every, Tick};
+use crate::map::{torus_dist2, GameMap, Lcg};
+use crate::time::{Countdown, Ticks};
 use crate::tribes::TribeId;
-use crate::unit::{Action, UnitId};
-use pop3_format::WORLD_UNITS_PER_CELL;
+use crate::unit::{torus_delta, Action, Unit, UnitId, UnitKind};
 
-/// The most members one formation holds ("Formations" [exe]).
-pub const MAX_MEMBERS: usize = 12;
-/// The controller's own heading turns on this rhythm (not in the trace: a guess).
-pub const JITTER_EVERY: Every = Every::new(32);
-/// The jitter itself: a draw below this much of `angle::TURN` each time (not in the trace: a guess).
-pub const JITTER_TURN: u32 = angle::TURN / 16;
-/// Columns of the slot grid (guess: the original's own table, "(dx, dz) × 16-unit slot offset", isn't in the
-/// trace). `MAX_MEMBERS` divides evenly by this into whole rows.
-const SLOT_COLS: i32 = 4;
-/// World units between neighbouring slots: the same pitch standing units already keep off each other
-/// (`slots::PER_CELL`), not the original's own untraced "16-unit" pitch, which would stand members on top of one
-/// another.
-pub const SLOT_SPACING: i32 = (WORLD_UNITS_PER_CELL / crate::slots::PER_CELL as u32) as i32;
+/// The most members one formation holds ("Formations, guard posts and sidestepping" [exe]).
+pub const MAX_MEMBERS: usize = 11;
+/// Turns a walker must have walked before it may join or make one, and the wait after any attempt or drop out.
+pub const WALKED_TO_JOIN: u8 = 24;
+pub const COOLDOWN: u8 = 24;
+/// Headings within this many `angle::TURN` steps count as the same.
+pub const SAME_HEADING: u32 = 113;
+/// How far around a walker (in cells, rings 0 to 3) it looks for others to make a formation with.
+pub const RINGS: i32 = 3;
+/// A walker joins an existing formation whose point is closer than this on both axes.
+pub const JOIN_REACH: i32 = 2104;
+/// A member this close to its slot is in place; the leader this close to the point lets the point move on.
+pub const IN_PLACE: i32 = 72;
+/// A member this close to its own target on both axes leaves to walk the rest alone.
+pub const NEAR_TARGET: i32 = 568;
+/// A member further than this from its slot leaves.
+pub const STRAYED: i32 = 2048;
+/// The grid's spacing between rows and columns (world units).
+pub const GRID_PITCH: i32 = 288;
+/// The wedge's unit (world units).
+pub const WEDGE_UNIT: i32 = 128;
+/// The grid/wedge rhythm: a draw every `SHAPE_TIMER` + rand & `SHAPE_TIMER_RAND` turns, a 1 in `WEDGE_ODDS` switch
+/// to the wedge for `WEDGE_TURNS`, then back to the grid for `GRID_AFTER_WEDGE` + rand & `GRID_AFTER_WEDGE_RAND`.
+pub const SHAPE_TIMER: u32 = 32;
+pub const SHAPE_TIMER_RAND: u32 = 31;
+pub const WEDGE_ODDS: u32 = 8;
+pub const WEDGE_TURNS: u32 = 64;
+pub const GRID_AFTER_WEDGE: u32 = 24;
+pub const GRID_AFTER_WEDGE_RAND: u32 = 7;
 
-/// A group of the player's units walking to one point together, spaced into a slot grid around it that slowly
-/// turns (docs/specs/coordinators.md "The original's internal models" 1).
+/// Slots as `(across, along)`: across to the right of the heading, along it (negative: behind the point). Grid: 4
+/// rows of 3 behind the point, the centre column first in each row. Slot 0, the point itself, is the leader's.
+const GRID: [(i32, i32); 12] = {
+    let mut g = [(0, 0); 12];
+    let cols = [0, -1, 1];
+    let mut k = 0;
+    while k < 12 {
+        g[k] = (cols[k % 3] * GRID_PITCH, -((k / 3) as i32) * GRID_PITCH);
+        k += 1;
+    }
+    g
+};
+/// Wedge: the tip, its two arms, then the back row, in `WEDGE_UNIT`s.
+const WEDGE: [(i32, i32); 12] = [(0, 0), (-1, -1), (1, -1), (-2, -2), (2, -2), (-3, -3), (3, -3), (0, -3), (-1, -3), (1, -3), (-2, -3), (2, -3)];
+
+/// The formation's layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Shape {
+    Grid,
+    Wedge,
+}
+
+/// How a member moves this turn instead of following its own route (`Unit::follow_lead`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Lead {
+    /// In its slot, the leader not in place: it stands.
+    Wait,
+    /// Straight at `to` at `speed`, whatever its route says.
+    Go { to: (u16, u16), speed: i32 },
+    /// Out of its formation: it walks on alone, and waits `COOLDOWN` turns before joining another.
+    Left,
+}
+
+/// A marching block of one tribe's people of one kind (module doc).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Formation {
     pub owner: TribeId,
-    /// The order's own target, where the formation is seeded and stays for its life: the original's controller
-    /// may itself advance towards it (untraced), ours does not - a guess, kept simple.
+    /// The person kind every member is: the leader's, set once.
+    pub kind: UnitKind,
+    /// The member in slot 0. The original picks it once, at creation; what happens when it leaves is not traced: ours
+    /// keeps it as an id and, when it leaves, picks a new one the same way and gives it slot 0 (a guess).
+    pub leader: UnitId,
+    /// The point slot 0 stands on, moving along `heading`.
     pub at: (u16, u16),
-    /// The controller's own heading, of `angle::TURN`, jittering on `JITTER_EVERY`.
+    /// Fixed at creation: the leader's heading towards its own target, in `angle::TURN` steps.
     pub heading: u32,
-    /// Each member with the slot it was given when it joined (`slot`), fixed for as long as it stays: a member
-    /// dropping out must never shift its neighbours into a different slot, or they would abandon whatever
-    /// progress they had made towards the old one and walk towards the new one instead - repeatedly, as each
-    /// further departure reshuffled the rest again.
+    /// Fixed at creation: the leader kind's speed and a sixteenth.
+    pub speed: i32,
+    pub shape: Shape,
+    /// Turns until the next grid/wedge draw (or, in the wedge, until it goes back to the grid).
+    pub shape_left: Countdown,
+    /// Each member with its slot, fixed while it stays (a member leaving never shifts the others).
     pub members: Vec<(UnitId, usize)>,
 }
 
+/// A walker's heading towards its own target, if it is walking.
+pub fn heading_of(u: &Unit) -> Option<u32> {
+    let Action::Walking { to } = u.action else { return None };
+    let (dx, dz) = (torus_delta(u.x, to.0), torus_delta(u.z, to.1));
+    ((dx, dz) != (0, 0)).then(|| angle::atan2(dz, dx).steps())
+}
+
+/// Whether two headings are within `SAME_HEADING` of each other.
+pub fn same_heading(a: u32, b: u32) -> bool {
+    let d = a.wrapping_sub(b) % angle::TURN;
+    d.min(angle::TURN - d) <= SAME_HEADING
+}
+
+/// Whether `u` may be in a formation at all: a tribe's person (not a wildman or an angel) walking on a plain move
+/// order (the original's "wants formation" order kinds: ours, the plain move only), out in the open, on the ground.
+pub fn may_march(u: &Unit) -> bool {
+    u.owner.tribe().is_some()
+        && !matches!(u.kind, UnitKind::Wildman | UnitKind::AngelOfDeath)
+        && matches!(u.action, Action::Walking { .. })
+        && u.plain_walk()
+        && u.inside.is_none()
+        && u.aboard.is_none()
+        && !u.motion.airborne()
+        && heading_of(u).is_some()
+}
+
+/// The `(dx, dz)` distance on the torus from `a` to `b`, both axes.
+fn delta(a: (u16, u16), b: (u16, u16)) -> (i32, i32) {
+    (torus_delta(a.0, b.0), torus_delta(a.1, b.1))
+}
+
+fn within(a: (u16, u16), b: (u16, u16), r: i32) -> bool {
+    torus_dist2(a, b) <= (r as i64).pow(2)
+}
+
+/// The timer of a new grid spell: `SHAPE_TIMER` + rand & `SHAPE_TIMER_RAND`.
+fn grid_timer(rng: &mut Lcg) -> Countdown {
+    Countdown::new(Ticks::new(SHAPE_TIMER + (rng.next_u32() & SHAPE_TIMER_RAND)))
+}
+
 impl Formation {
-    /// A formation of `members`, given slots `first_slot`, `first_slot + 1`, ... in turn: several formations
-    /// seeded at the same point by one move order (one per person kind, `GameMap::form_up`) take consecutive
-    /// slot ranges, so their blocks stand side by side instead of on top of each other.
-    pub(crate) fn new(owner: TribeId, at: (u16, u16), members: Vec<UnitId>, first_slot: usize) -> Self {
-        let members = members.into_iter().enumerate().map(|(k, id)| (id, first_slot + k)).collect();
-        Formation { owner, at, heading: 0, members }
+    /// A new formation of `kind` led by `leader` from where it stands, `heading` fixed; no members yet besides it.
+    pub(crate) fn new(owner: TribeId, kind: UnitKind, leader: UnitId, at: (u16, u16), heading: u32, rng: &mut Lcg) -> Self {
+        let speed = kind.speed() + kind.speed() / 16;
+        Formation { owner, kind, leader, at, heading, speed, shape: Shape::Grid, shape_left: grid_timer(rng), members: vec![(leader, 0)] }
     }
 
-    /// Where the `k`-th member stands in the formation: a fixed slot around `at`, turned by the controller's own
-    /// heading. The grid (`SLOT_COLS` columns) is not the original's own layout (not in the trace): a guess, picked
-    /// only to keep up to `MAX_MEMBERS` apart and roughly centred on `at`. Public for the client's debug overlay
-    /// (F4), which draws every member's own slot.
+    /// Where slot `k` stands now: its offset in the current shape, turned to the heading, from `at`. Public for the
+    /// client's debug overlay (F4).
     pub fn slot(&self, k: usize) -> (u16, u16) {
-        let k = k as i32;
-        let rows = MAX_MEMBERS as i32 / SLOT_COLS;
-        let (row, col) = (k / SLOT_COLS, k % SLOT_COLS);
-        let dx = (2 * col - (SLOT_COLS - 1)) * SLOT_SPACING;
-        let dz = (2 * row - (rows - 1)) * SLOT_SPACING;
-        let (rx, rz) = angle::rotate((dx, dz), self.heading);
-        (self.at.0.wrapping_add(rx as u16), self.at.1.wrapping_add(rz as u16))
+        let (across, along) = match self.shape {
+            Shape::Grid => GRID[k % GRID.len()],
+            Shape::Wedge => {
+                let (a, b) = WEDGE[k % WEDGE.len()];
+                (a * WEDGE_UNIT, b * WEDGE_UNIT)
+            }
+        };
+        let (dx, dz) = angle::rotate((along, across), self.heading);
+        (self.at.0.wrapping_add(dx as u16), self.at.1.wrapping_add(dz as u16))
     }
 
-    /// Its turn: members no longer walking (arrived, reassigned, dead, or stranded: their slot turned out
-    /// unreachable) drop out; the rest are nudged towards their own slot (`WorldEvent::Placed`, only where it
-    /// differs from their current target); the controller's own heading jitters on its rhythm. `finished`: every
-    /// member is gone.
-    pub(crate) fn tick(&mut self, now: Tick, world: &GameMap, rng: &mut Lcg) -> (bool, Vec<WorldEvent>) {
+    /// Whether `id` is a member.
+    pub fn has(&self, id: UnitId) -> bool {
+        self.members.iter().any(|&(m, _)| m == id)
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.members.len() >= MAX_MEMBERS
+    }
+
+    /// Adds `id` (standing at `pos`) on the free slot nearest to it (`[ours]`: which slot a newcomer takes is not
+    /// traced). False when full.
+    pub(crate) fn enlist(&mut self, id: UnitId, pos: (u16, u16)) -> bool {
+        if self.is_full() || self.has(id) {
+            return false;
+        }
+        let free = (1..GRID.len()).filter(|k| self.members.iter().all(|&(_, s)| s != *k));
+        let Some(k) = free.min_by_key(|&k| torus_dist2(self.slot(k), pos)) else { return false };
+        self.members.push((id, k));
+        true
+    }
+
+    /// Whether a walker of `kind` heading `heading` from `pos` may join this one.
+    pub fn welcomes(&self, owner: TribeId, kind: UnitKind, pos: (u16, u16), heading: u32) -> bool {
+        let (dx, dz) = delta(self.at, pos);
+        self.owner == owner && self.kind == kind && dx.abs() < JOIN_REACH && dz.abs() < JOIN_REACH && same_heading(self.heading, heading) && !self.is_full()
+    }
+
+    /// Why a member leaves this turn, if it does: gone or no longer on its walk (arrived, a new order, blown,
+    /// thrown), a refused step (ours stands in for the original's sidestep), its own target near on both axes, its
+    /// heading off the formation's, or strayed far from its slot.
+    fn leaves(&self, u: Option<&Unit>, slot: usize) -> bool {
+        let Some(u) = u else { return true };
+        if !may_march(u) || u.lead_refused() {
+            return true;
+        }
+        let Action::Walking { to } = u.action else { return true };
+        let (dx, dz) = delta((u.x, u.z), to);
+        if dx.abs() <= NEAR_TARGET && dz.abs() <= NEAR_TARGET {
+            return true;
+        }
+        if !heading_of(u).is_some_and(|h| same_heading(h, self.heading)) {
+            return true;
+        }
+        !within((u.x, u.z), self.slot(slot), STRAYED)
+    }
+
+    /// Its turn: members that leave are let go (`Lead::Left`); if the leader left, the member closest to its own
+    /// target leads in its place, in slot 0 (a guess, see `leader`); then each remaining member is led towards its
+    /// slot, the point moving on along the heading once the leader is in place; the shape's rhythm runs. `finished`:
+    /// one member or none left, the rest let go.
+    pub(crate) fn tick(&mut self, world: &GameMap, rng: &mut Lcg) -> (bool, Vec<WorldEvent>) {
         let mut events = Vec::new();
         let before = std::mem::take(&mut self.members);
-        self.members = before
-            .into_iter()
-            .filter_map(|(id, k)| {
-                let Action::Walking { to } = world.unit(id)?.action else { return None };
-                let slot = self.slot(k);
-                if to != slot {
-                    events.push(WorldEvent::Placed { unit: id, at: slot });
-                }
-                Some((id, k))
-            })
-            .collect();
-        if JITTER_EVERY.fires(now, 0) {
-            self.heading = self.heading.wrapping_add(rng.next_u32() % JITTER_TURN);
+        for (id, slot) in before {
+            if self.leaves(world.unit(id), slot) {
+                events.push(WorldEvent::Led { unit: id, lead: Lead::Left });
+            } else {
+                self.members.push((id, slot));
+            }
         }
-        (self.members.is_empty(), events)
+        if self.members.len() <= 1 {
+            events.extend(self.members.drain(..).map(|(unit, _)| WorldEvent::Led { unit, lead: Lead::Left }));
+            return (true, events);
+        }
+        if !self.has(self.leader) {
+            let left_to_go = |id: UnitId| world.unit(id).map_or(i64::MAX, |u| match u.action {
+                Action::Walking { to } => torus_dist2((u.x, u.z), to),
+                _ => i64::MAX,
+            });
+            let &(next, _) = self.members.iter().min_by_key(|&&(id, _)| (left_to_go(id), id)).expect("two members or more");
+            self.leader = next;
+            for m in &mut self.members {
+                if m.0 == next {
+                    m.1 = 0;
+                }
+            }
+        }
+        let pos = |id: UnitId| world.unit(id).map(|u| (u.x, u.z));
+        let leader_in_place = pos(self.leader).is_some_and(|p| within(p, self.at, IN_PLACE));
+        let in_place: Vec<bool> = self.members.iter().map(|&(id, k)| pos(id).is_some_and(|p| within(p, self.slot(k), IN_PLACE))).collect();
+        if leader_in_place {
+            let (dx, dz) = angle::rotate((self.speed, 0), self.heading);
+            self.at = (self.at.0.wrapping_add(dx as u16), self.at.1.wrapping_add(dz as u16));
+        }
+        for (&(id, k), &here) in self.members.iter().zip(&in_place) {
+            let lead = match (here, leader_in_place) {
+                (true, true) => Lead::Go { to: self.slot(k), speed: self.speed },
+                (true, false) => Lead::Wait,
+                (false, _) => Lead::Go { to: self.slot(k), speed: self.kind.speed() * 3 / 2 },
+            };
+            events.push(WorldEvent::Led { unit: id, lead });
+        }
+        self.tick_shape(rng);
+        (false, events)
+    }
+
+    /// The grid/wedge rhythm: at the end of a grid spell, a 1 in `WEDGE_ODDS` draw switches to the wedge for
+    /// `WEDGE_TURNS`, else a new grid spell; at the end of the wedge, back to the grid.
+    fn tick_shape(&mut self, rng: &mut Lcg) {
+        if !self.shape_left.tick() {
+            return;
+        }
+        (self.shape, self.shape_left) = match self.shape {
+            Shape::Grid if rng.next_u32() % WEDGE_ODDS == 0 => (Shape::Wedge, Countdown::new(Ticks::new(WEDGE_TURNS))),
+            Shape::Grid => (Shape::Grid, grid_timer(rng)),
+            Shape::Wedge => (Shape::Grid, Countdown::new(Ticks::new(GRID_AFTER_WEDGE + (rng.next_u32() & GRID_AFTER_WEDGE_RAND)))),
+        };
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::unit::torus_delta;
+    use crate::slots::cell_centre;
+    use crate::unit::Order;
 
-    fn walking(map: &mut GameMap, ids: &[UnitId], to: (u16, u16)) {
-        for &id in ids {
-            map.unit_mut(id).unwrap().start(crate::unit::Order::MoveTo { x: to.0, z: to.1 });
-        }
+    const C: i32 = pop3_format::MAP_SIZE as i32 / 2;
+
+    /// The units sandbox with no one in it, and `n` braves of Blue's spawned in a column at `x` (cells), all sent
+    /// to `to` (cells) on a plain move order.
+    fn walkers(n: usize, x: i32, to: (i32, i32)) -> (GameMap, Vec<UnitId>) {
+        let mut map = GameMap::sandbox_units();
+        map.units.clear();
+        map.trees.clear();
+        let to = cell_centre(to);
+        let ids = (0..n as i32)
+            .map(|k| {
+                let id = map.spawn(TribeId::Blue, UnitKind::Brave, cell_centre((x, C + k))).id;
+                map.unit_mut(id).unwrap().order(Order::MoveTo { x: to.0, z: to.1 });
+                id
+            })
+            .collect();
+        (map, ids)
     }
 
-    fn braves(map: &mut GameMap, n: usize) -> Vec<UnitId> {
-        let s = map.shaman_of(TribeId::Blue).unwrap();
-        let at = (s.x.wrapping_add(2048), s.z);
-        (0..n).map(|k| map.spawn(TribeId::Blue, crate::unit::UnitKind::Brave, (at.0, at.1.wrapping_add(300 * k as u16))).id).collect()
+    /// A formation of `ids` led by the first, heading `+x`, at its leader.
+    fn formation(map: &GameMap, ids: &[UnitId]) -> Formation {
+        let l = map.unit(ids[0]).unwrap();
+        let mut f = Formation::new(TribeId::Blue, UnitKind::Brave, ids[0], (l.x, l.z), 0, &mut Lcg(1));
+        for &id in &ids[1..] {
+            let u = map.unit(id).unwrap();
+            assert!(f.enlist(id, (u.x, u.z)));
+        }
+        f
     }
 
     #[test]
-    fn members_spread_across_distinct_slots() {
-        let mut map = GameMap::sandbox_units();
-        let units = braves(&mut map, 4);
-        let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
-        walking(&mut map, &units, to);
-        let f = Formation::new(TribeId::Blue, to, units.clone(), 0);
-        let slots: std::collections::BTreeSet<_> = (0..units.len()).map(|k| f.slot(k)).collect();
-        assert_eq!(slots.len(), units.len(), "one slot each: {slots:?}");
-        for s in slots {
-            assert!(torus_delta(s.0, to.0).unsigned_abs() < 2000 && torus_delta(s.1, to.1).unsigned_abs() < 2000, "close to the target");
-        }
+    fn slot_0_is_the_point_and_the_grid_rows_stand_behind_it() {
+        let mut f = Formation::new(TribeId::Blue, UnitKind::Brave, UnitId::from_raw(1), (1000, 1000), 0, &mut Lcg(0));
+        assert_eq!(f.slot(0), (1000, 1000));
+        assert_eq!(f.slot(1), (1000, 1000 - GRID_PITCH as u16), "the first row's left");
+        assert_eq!(f.slot(2), (1000, 1000 + GRID_PITCH as u16), "and right");
+        assert_eq!(f.slot(3), (1000 - GRID_PITCH as u16, 1000), "the second row behind, heading +x");
+        assert_eq!(f.slot(9), (1000 - 3 * GRID_PITCH as u16, 1000), "the fourth row");
+        f.shape = Shape::Wedge;
+        assert_eq!(f.slot(0), (1000, 1000), "the wedge's tip");
+        assert_eq!(f.slot(5), (1000 - 3 * WEDGE_UNIT as u16, 1000 - 3 * WEDGE_UNIT as u16), "its left arm's end");
+        f.heading = angle::TURN / 4;
+        assert_eq!(f.slot(3), (1000 + 2 * WEDGE_UNIT as u16, 1000 - 2 * WEDGE_UNIT as u16), "the wedge's slot 3 turned to +z: behind is -z");
     }
 
     #[test]
-    fn a_member_no_longer_walking_drops_out_without_ending_the_formation() {
-        let mut map = GameMap::sandbox_units();
-        let units = braves(&mut map, 2);
-        let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
-        walking(&mut map, &units, to);
-        let mut f = Formation::new(TribeId::Blue, to, units.clone(), 0);
-        map.unit_mut(units[0]).unwrap().action = Action::Idle;
-        let (finished, _) = f.tick(map.now, &map, &mut Lcg(0));
-        assert_eq!(f.members, vec![(units[1], 1)], "the idle one is gone, the walker stays");
+    fn headings_compare_across_the_wrap() {
+        assert!(same_heading(2040, 50));
+        assert!(same_heading(0, SAME_HEADING));
+        assert!(!same_heading(0, SAME_HEADING + 1));
+        assert!(!same_heading(angle::TURN - SAME_HEADING - 1, 0));
+    }
+
+    #[test]
+    fn eleven_members_at_most() {
+        let (map, ids) = walkers(12, C - 10, (C + 14, C));
+        let mut f = formation(&map, &ids[..11]);
+        assert!(f.is_full());
+        let u = map.unit(ids[11]).unwrap();
+        assert!(!f.enlist(ids[11], (u.x, u.z)));
+        let slots: std::collections::BTreeSet<usize> = f.members.iter().map(|&(_, k)| k).collect();
+        assert_eq!(slots.len(), 11, "one slot each");
+    }
+
+    #[test]
+    fn the_leader_in_place_moves_the_point_on_and_the_members_follow() {
+        let (map, ids) = walkers(3, C - 10, (C + 14, C));
+        let mut f = formation(&map, &ids);
+        let at = f.at;
+        let (finished, events) = f.tick(&map, &mut Lcg(1));
         assert!(!finished);
+        assert_eq!(f.at, (at.0 + f.speed as u16, at.1), "on along +x by its speed");
+        assert_eq!(events[0], WorldEvent::Led { unit: ids[0], lead: Lead::Go { to: f.slot(0), speed: f.speed } });
+        let away = |e: &WorldEvent| matches!(e, WorldEvent::Led { lead: Lead::Go { speed, .. }, .. } if *speed == UnitKind::Brave.speed() * 3 / 2);
+        assert!(events[1..].iter().all(away), "the others hurry to their slots: {events:?}");
     }
 
     #[test]
-    fn a_member_dropping_out_does_not_reshuffle_the_rest_into_new_slots() {
-        let mut map = GameMap::sandbox_units();
-        let units = braves(&mut map, 3);
-        let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
-        let mut f = Formation::new(TribeId::Blue, to, units.clone(), 0);
-        // Everyone is already walking to its own slot, like after a first tick nudged it there.
-        for k in 0..units.len() {
-            walking(&mut map, &units[k..=k], f.slot(k));
-        }
-        map.unit_mut(units[0]).unwrap().action = Action::Idle;
-        let (_, events) = f.tick(map.now, &map, &mut Lcg(0));
-        assert!(events.is_empty(), "units 1 and 2 were already on their own slots; dropping unit 0 must not move them: {events:?}");
+    fn members_in_place_wait_for_a_leader_out_of_place() {
+        let (mut map, ids) = walkers(2, C - 10, (C + 14, C));
+        let mut f = formation(&map, &ids);
+        let slot = f.slot(f.members[1].1);
+        let (l, m) = (ids[0], ids[1]);
+        (map.unit_mut(m).unwrap().x, map.unit_mut(m).unwrap().z) = slot;
+        map.unit_mut(l).unwrap().x -= 300;
+        let at = f.at;
+        let (_, events) = f.tick(&map, &mut Lcg(1));
+        assert_eq!(f.at, at, "the point holds");
+        assert!(events.contains(&WorldEvent::Led { unit: m, lead: Lead::Wait }), "{events:?}");
     }
 
     #[test]
-    fn empty_once_every_member_is_gone() {
-        let mut map = GameMap::sandbox_units();
-        let units = braves(&mut map, 2);
-        for &id in &units {
-            map.unit_mut(id).unwrap().action = Action::Idle;
-        }
-        let mut f = Formation::new(TribeId::Blue, (0, 0), units, 0);
-        let (finished, events) = f.tick(map.now, &map, &mut Lcg(0));
-        assert!(finished && events.is_empty());
+    fn a_member_near_its_own_target_leaves_and_the_last_one_dissolves_it() {
+        let (mut map, ids) = walkers(3, C - 10, (C + 14, C));
+        let mut f = formation(&map, &ids);
+        let near = cell_centre((C - 9, C + 2));
+        map.unit_mut(ids[2]).unwrap().order(Order::MoveTo { x: near.0, z: near.1 });
+        let (finished, events) = f.tick(&map, &mut Lcg(1));
+        assert!(!finished && !f.has(ids[2]));
+        assert!(events.contains(&WorldEvent::Led { unit: ids[2], lead: Lead::Left }));
+        map.unit_mut(ids[1]).unwrap().action = Action::Idle;
+        let (finished, events) = f.tick(&map, &mut Lcg(1));
+        assert!(finished && f.members.is_empty(), "one left: dissolved");
+        assert!(events.contains(&WorldEvent::Led { unit: ids[0], lead: Lead::Left }), "the last one let go too: {events:?}");
     }
 
     #[test]
-    fn nudges_a_member_whose_target_drifted_off_its_slot() {
-        let mut map = GameMap::sandbox_units();
-        let units = braves(&mut map, 1);
-        let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
-        walking(&mut map, &units, (to.0.wrapping_add(50), to.1));
-        let mut f = Formation::new(TribeId::Blue, to, units.clone(), 0);
-        let expected = f.slot(0);
-        let (_, events) = f.tick(map.now, &map, &mut Lcg(0));
-        assert_eq!(events, vec![WorldEvent::Placed { unit: units[0], at: expected }]);
+    fn a_member_heading_off_or_strayed_far_leaves() {
+        let (mut map, ids) = walkers(4, C - 10, (C + 14, C));
+        let mut f = formation(&map, &ids);
+        let off = cell_centre((C - 10, C + 20));
+        map.unit_mut(ids[2]).unwrap().order(Order::MoveTo { x: off.0, z: off.1 });
+        map.unit_mut(ids[3]).unwrap().x -= 2 * STRAYED as u16;
+        f.tick(&map, &mut Lcg(1));
+        assert_eq!(f.members.iter().map(|&(id, _)| id).collect::<Vec<_>>(), ids[..2], "heading off and strayed: gone");
     }
 
     #[test]
-    fn no_event_once_already_on_its_slot() {
-        let mut map = GameMap::sandbox_units();
-        let units = braves(&mut map, 1);
-        let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
-        let mut f = Formation::new(TribeId::Blue, to, units.clone(), 0);
-        walking(&mut map, &units, f.slot(0));
-        let (_, events) = f.tick(map.now, &map, &mut Lcg(0));
-        assert!(events.is_empty());
+    fn a_leader_leaving_hands_slot_0_to_the_member_closest_to_its_target() {
+        let (mut map, ids) = walkers(3, C - 10, (C + 14, C));
+        let mut f = formation(&map, &ids);
+        map.unit_mut(ids[0]).unwrap().action = Action::Idle;
+        map.unit_mut(ids[2]).unwrap().x += 200;
+        f.tick(&map, &mut Lcg(1));
+        assert_eq!(f.leader, ids[2], "the one ahead");
+        assert!(f.members.contains(&(ids[2], 0)));
     }
 
     #[test]
-    fn a_stranded_member_drops_out_its_slot_turned_out_unreachable() {
-        let mut map = GameMap::sandbox_units();
-        let units = braves(&mut map, 1);
-        let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
-        map.unit_mut(units[0]).unwrap().action = Action::Stranded { to };
-        let mut f = Formation::new(TribeId::Blue, to, units, 0);
-        let (finished, events) = f.tick(map.now, &map, &mut Lcg(0));
-        assert!(finished && events.is_empty(), "stranded, not walking any more: dropped");
+    fn a_wedge_lasts_its_turns_then_the_grid_comes_back() {
+        let mut f = Formation::new(TribeId::Blue, UnitKind::Brave, UnitId::from_raw(1), (0, 0), 0, &mut Lcg(0));
+        let mut rng = Lcg(7);
+        let shapes: Vec<Shape> = (0..4000)
+            .map(|_| {
+                f.tick_shape(&mut rng);
+                f.shape
+            })
+            .collect();
+        let runs: Vec<(Shape, usize)> = shapes.chunk_by(|a, b| a == b).map(|r| (r[0], r.len())).collect();
+        let wedges: Vec<usize> = runs.iter().filter(|r| r.0 == Shape::Wedge).map(|r| r.1).collect();
+        assert!(wedges.len() > 3, "now and then: {runs:?}");
+        assert!(wedges[..wedges.len() - 1].iter().all(|&n| n == WEDGE_TURNS as usize), "{wedges:?}");
     }
 }

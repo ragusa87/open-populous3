@@ -168,10 +168,9 @@ whole 70-turn burn, gated by a ghost check rather than panic's blast flag; `catc
 whole burn already matches.
 
 ## Formations (done: `formation.rs`)
-The original's internal models 10/1 and 10/6 are a formation system (pop3-rev-analysis.md "Formations" [exe]), not
-Preacher Attract. A unit joins or creates one whenever a global "formations off" switch (normally clear) is clear
-and its current order kind "wants formation": true for a plain move (kind 3), false for attack (kinds 19/21). Up to
-12 members are held at fixed per-slot offsets around a controller that jitters its heading now and then.
+The original's internal models 10/1 and 10/6 are a formation system (pop3-rev-analysis.md "Formations" and
+"Formations, guard posts and sidestepping" [exe]), not Preacher Attract: a block of walkers marching straight behind a
+leader. It forms on the way, not at the order, and breaks up near the end, each member walking the rest alone.
 
 **Membership: always exactly one person kind per formation, never mixed** (pop3-rev-analysis.md "Formation
 membership: exact type match, never mixed" [exe]). A brave only ever joins or forms up with other braves, a
@@ -186,20 +185,37 @@ turn, not one at a time as each clears its own cooldown. The whole group then ma
 at creation from whichever member became its leader - never a real issue, since every member necessarily shares
 that leader's exact kind (and so its speed) by construction.
 
-Ours (`Command::Formation`, `GameMap::move_orders`): a plain group move (kind 3's clearest case only, not attack or
-entering a building) still gives each walker its own one-shot standing spot (`slots.rs`, never on a tree or another
-unit); with more than one walker they also join one shared formation that keeps nudging their targets towards a
-slot grid turning slowly around the order's destination. A formation is its own typed list, not a `Coordinator`
-(coordinators.md). Guessed or simplified, not traced: the slot table and its 16-unit pitch (ours reuses `slots.rs`'s
-standing pitch: the literal 16 would stand members on top of each other here), the jitter's rhythm, the controller
-staying at the destination (whether the original's advances is unknown), dropping a member once pathing gives up
-on its slot (`Action::Stranded`) instead of the original's "≥ 568 units off its slot with a bad heading and an
-unreachable path", and the group joining together in one `Command::Formation` alongside its `Command::OrderUnit`s.
-Ours splits by person kind as traced (`GameMap::form_up`): one formation per kind with 2 or more walkers (a
-disguised spy by its own kind), up to `MAX_MEMBERS` each. **[ours]** All of them are seeded at the order's one
-destination, so each later kind's slots follow on from the previous one's (`Formation::new`'s `first_slot`): the
-blocks stand side by side there instead of on one another's slots, where the original's march side by side on
-separate controllers.
+As traced, and ours (`formation.rs`, `GameMap::tend_formations`, before the units' own turn):
+- **Who:** a tribe's person on a plain move order, walking out in the open on the ground (the original's "wants
+  formation" order kinds; ours: the plain move only, `Unit::plain_walk`). Not a wildman, never an angel.
+- **Joining:** a walker in none, that has walked 24 turns and whose 24-turn cooldown is over, tries once (every try
+  starts the cooldown again). It joins an existing formation of its tribe and kind whose point is closer than 2104
+  on both axes, heading within 113/2048 of its own heading to its target, with a free slot. Else it makes one with
+  every walker of its tribe and kind in rings 0-3 of cells around it heading the same way: with 2 or more, the one
+  closest to its own target leads; the point is where the leader stands, the heading the leader's own, fixed; the
+  speed its kind's SPEED + SPEED/16, fixed; the others join the same turn, up to 11 members.
+- **Slots** (turned to the heading, slot 0 the point, the leader's): a grid of 4 rows of 3 (rows 0/288/576/864
+  behind, columns centre and ±288), or a wedge in units of 128 (the tip, arms (±1,-1) to (±3,-3), back row (0,-3),
+  (±1,-3), (±2,-3)). The grid lasts 32 + rand&31 turns, then a 1 in 8 draw gives the wedge for 64 turns, back to
+  the grid for 24 + rand&7.
+- **Marching:** when the leader is within 72 of the point, the point moves on by the speed along the heading. A
+  member within 72 of its slot moves at the formation's speed if the leader is in place, else waits; further away,
+  it hurries straight at its slot at its own SPEED x 1.5, whatever its route says.
+- **Leaving:** a member leaves when it is gone or off its walk (a new order, arrived, blown, thrown), within 568 of
+  its own target on both axes, heading more than 113 off the formation's, more than 2048 from its slot, or
+  sidestepping; it walks on alone after a 24-turn cooldown. One member left: the formation dissolves.
+
+Ours where the trace is silent or ours lacks the piece:
+- **[ours]** Which slot a member takes: the free one nearest to it. The original's "slot distance check (<= 64
+  difference)" on joining is not modelled.
+- **[guess]** The leader is kept as a unit id; when it leaves, the member closest to its own target leads in slot 0
+  (docs/todo/tick.md has the `[spec]` question).
+- **[ours]** Ours has no sidestep search: a led step refused (a building, a cliff, the sea) lets the member go, and
+  it plans its own route from there.
+- **[ours]** A formation tells each member how to move every turn (`WorldEvent::Led`, a `formation::Lead`), used
+  by that turn's step in place of its route; a member keeps its own order and target throughout. A group move
+  order still gives each walker its own standing spot near the destination (`slots.rs`), where it ends after the
+  formation breaks up. A formation is its own typed list, not a `Coordinator` (coordinators.md).
 
 ## Patrol orders (done: `game_core::patrol`, `game_core::hidden_point`)
 A unit, or several selected together, can be given up to **8 patrol points**

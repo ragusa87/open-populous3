@@ -1,7 +1,8 @@
 # Formations: marching blocks as traced
 
-**Status (2026-12-13):** step 0 done (0b08e7d: one formation per person kind, never mixed). Next: step 1, the
-leader and the moving controller point.
+**Status (2026-12-13):** step 0 done (0b08e7d: one formation per person kind, never mixed). Steps 1-5 done in one
+commit (they only work together): formations form on the way, march, lead their members and break up as traced,
+units.md "Formations" rewritten. Next: step 6, the debug overlay, then step 7 (coordinators.md row, plan removed).
 
 ## Goal
 Replace ours (slots held around the destination, a heading jitter, a drop on `Action::Stranded`) with the traced

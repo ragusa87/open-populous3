@@ -20,14 +20,9 @@ that does it; add what you leave undone.
 - [ ] AI marker guards (same section): guard rings at each marker given through the AI template queue to the
   selected recruits; with two markers the group holds the first (the ring never completes); one marker: preachers
   move there, then a ring for all; "only stand at markers": enter the marker's building or move there.
-- [ ] Formations (pop3-rev-analysis.md "Formations, guard posts and sidestepping" and "Formation membership: exact
-  type match, never mixed"; ours in units.md "Formations"): at most 11 members (one person kind each,
-  as ours already splits), created when 2+ walkers nearby share a heading (within 113/2048) and all
-  join that turn; grid 4 x 3 at 288 or wedge (units of 128), a 1/8 switch to wedge for 64 turns; it marches
-  straight at SPEED + SPEED/16 (the leader's own kind's SPEED - never an issue since every member shares the
-  leader's kind); a member drops when within 568 of its own target, blown, sidestepping, off heading by 113 or
-  2048 from its slot; it dissolves at 1 member. Replace our jitter and `Action::Stranded` drop
-  ([docs/plans/formations.md](../plans/formations.md)).
+- [ ] [spec] Formation joining (pop3-rev-analysis.md "Formations, guard posts and sidestepping"): what the "slot
+  distance check (<= 64 difference)" compares when a walker joins an existing formation, and which slot a newcomer
+  takes (ours: the free one nearest to it, units.md "Formations").
 - [ ] [spec] Formation leader (pop3-rev-analysis.md "Formations, guard posts and sidestepping"): the leader is picked
   once at creation (closest to its own target); is it stored on the controller or a slot (the tip), and when it drops
   out is a new one picked (how), does the block stop, or dissolve? Ours guesses: stored, re-picked the same way

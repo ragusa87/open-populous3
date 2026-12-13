@@ -79,11 +79,6 @@ pub enum Command {
     /// every other order command, since the player does not (and in the original does not either) name which
     /// units are guarding to call them off.
     CancelGuard { player: TribeId },
-    /// A plain group move order (`GameMap::move_orders`, more than one walker): `units` (already given their own
-    /// standing spot near `to`) space themselves into one new formation (formation.rs) instead of each aiming
-    /// straight at it. Carries the whole group for the same reason `SetPatrol` does: the formation is one new
-    /// shared object, minted inside one deterministic `apply` call.
-    Formation { player: TribeId, units: Vec<UnitId>, to: (u16, u16) },
     /// A select click on what looks like one of the player's own people but is another tribe's spy settled in that
     /// disguise (units.md "Spies"), with or without a selection: it is not selected, it loses its disguise
     /// (`GameMap::reveal_spy`).

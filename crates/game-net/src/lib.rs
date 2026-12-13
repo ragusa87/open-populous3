@@ -89,8 +89,8 @@ pub fn encode(msg: &Message) -> Vec<u8> {
 /// `spell u8, paused u8`, for moving a vehicle `u32 vehicle id, u16 x, z`, for unloading one `u32 vehicle id`, for
 /// clearing a swamp `u32 effect id`, for a patrol command `u8 unit count` then that many `u32` unit ids, then
 /// `u16 x, z` (`SetPatrol`/`AddPatrolPoint`) or a target tag `u8` (0 unit, 1 building) + `u32` id
-/// (`SetPatrolTarget`/`AddPatrolTargetPoint`), or nothing more (`ReleasePatrol`); for a formation command, `u8` unit
-/// count then that many `u32` unit ids, then `u16 x, z` (`Formation`); for cancelling a guard, nothing more
+/// (`SetPatrolTarget`/`AddPatrolTargetPoint`), or nothing more (`ReleasePatrol`); tag 19 is retired (the old group
+/// formation command: formations now form on their own in the tick); for cancelling a guard, nothing more
 /// (`CancelGuard`); an order tag of `Order::Guard` takes no payload either, one of
 /// `Order::Disguise` a `u8` tribe, one of `Order::Arson` a `u32` building id.
 fn encode_command(b: &mut Vec<u8>, command: &Command) {
@@ -250,12 +250,6 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
         Command::ReleasePatrol { player, units } => {
             b.extend([18, player.as_u8()]);
             put_units(b, units);
-        }
-        Command::Formation { player, units, to } => {
-            b.extend([19, player.as_u8()]);
-            put_units(b, units);
-            b.extend(to.0.to_le_bytes());
-            b.extend(to.1.to_le_bytes());
         }
         Command::CancelFlyby { player } => {
             b.extend([20, player.as_u8()]);
@@ -450,7 +444,6 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
         16 => Some(Command::AddPatrolPoint { player, units: get_units(c)?, at: (c.u16()?, c.u16()?) }),
         17 => Some(Command::AddPatrolTargetPoint { player, units: get_units(c)?, target: get_target(c)? }),
         18 => Some(Command::ReleasePatrol { player, units: get_units(c)? }),
-        19 => Some(Command::Formation { player, units: get_units(c)?, to: (c.u16()?, c.u16()?) }),
         20 => Some(Command::CancelFlyby { player }),
         21 => Some(Command::CancelGuard { player }),
         22 => Some(Command::PlaceTree { player, at: (c.u16()?, c.u16()?) }),
@@ -622,7 +615,6 @@ mod tests {
                 Command::AddPatrolPoint { player: TribeId::Yellow, units: Vec::new(), at: (0, 65535) },
                 Command::AddPatrolTargetPoint { player: TribeId::Green, units: vec![Id::from_raw(5), Id::from_raw(6)], target: Target::Building(Id::from_raw(9)) },
                 Command::ReleasePatrol { player: TribeId::Red, units: vec![Id::from_raw(1), Id::from_raw(2), Id::from_raw(3)] },
-                Command::Formation { player: TribeId::Blue, units: vec![Id::from_raw(1), Id::from_raw(2)], to: (65535, 512) },
                 Command::CancelFlyby { player: TribeId::Yellow },
                 Command::OrderUnit { player: TribeId::Blue, unit: Id::from_raw(1), order: Order::Guard },
                 Command::OrderUnit { player: TribeId::Red, unit: Id::from_raw(2), order: Order::Disguise { tribe: TribeId::Green } },
