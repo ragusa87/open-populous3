@@ -26,7 +26,7 @@ that does it; add what you leave undone.
 - [ ] [spec] Formation leader (pop3-rev-analysis.md "Formations, guard posts and sidestepping"): the leader is picked
   once at creation (closest to its own target); is it stored on the controller or a slot (the tip), and when it drops
   out is a new one picked (how), does the block stop, or dissolve? Ours guesses: stored, re-picked the same way
-  ([docs/plans/formations.md](../plans/formations.md)).
+  ([units.md "Formations"](../specs/units.md#formations-done-formationrs)).
 - [ ] [spec] Formation membership live check (pop3-rev-analysis.md "Formation membership: exact type match, never
   mixed"): this session's read of the disassembly is solid but untested live (no Wine/display available) - select
   braves and warriors together, give one move order over open ground, and record which formation controllers each

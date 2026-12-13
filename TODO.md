@@ -14,7 +14,7 @@ AI drives units through the same orders and coordinators as a human; the content
 and buildings).
 
 - [Combat](docs/todo/combat.md): CC0 fight poses (needs Blender), the shaman's own conversion look (spec).
-- [The tick](docs/todo/tick.md): the order model's slots and patrol leftovers, formation guesses, burning-building
+- [The tick](docs/todo/tick.md): the order model's slots and patrol leftovers, formation leader/joining (spec), burning-building
   edge cases, fire sound and stats, the landing dust and totem smoke as world views.
 - [Units](docs/todo/units.md): settling/wildmen/spies leftovers, physics (air spin, ground
   slide), vehicle extras, replanning on route changes only, building selection, unidentified anims, CC0 clips.
