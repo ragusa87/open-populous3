@@ -466,6 +466,34 @@ mod tests {
     }
 
     #[test]
+    fn a_driving_firewarrior_steers_its_balloon_towards_a_target_out_of_reach() {
+        let mut map = GameMap::sandbox_vehicles();
+        let (balloon, at) = map.vehicles.iter().find(|(_, v)| v.kind == crate::vehicle::VehicleKind::Balloon && v.passengers.is_empty()).map(|(id, v)| (id, (v.x, v.z))).unwrap();
+        let driver = map.spawn(TribeId::Blue, UnitKind::Firewarrior, at).id;
+        map.board(map.unit_index(driver).unwrap(), balloon);
+        map.run(Ticks::new(40));
+        assert_eq!(map.vehicle(balloon).unwrap().state, crate::vehicle::State::Parked);
+        let foe = map.spawn(TribeId::Red, UnitKind::Brave, (at.0, at.1.wrapping_sub(14 * 512))).id;
+        map.unit_mut(foe).unwrap().action = Action::Idle;
+        let gap = |map: &GameMap| map.vehicle(balloon).map(|v| torus_delta(v.z, at.1.wrapping_sub(14 * 512)).abs()).unwrap();
+        let before = gap(&map);
+        map.apply(&Command::OrderUnit { player: TribeId::Blue, unit: driver, order: Order::Attack { target: Target::Unit(foe) } });
+        assert!(map.vehicle(balloon).unwrap().chasing.is_none(), "{:?}", map.vehicle(balloon).unwrap().state);
+        let full = life(&map, foe);
+        map.run(Ticks::new(1));
+        assert!(map.vehicle(balloon).unwrap().chasing.is_some(), "out of reach: it drives");
+        (1..300).find(|n| {
+            map.tick();
+            life(&map, foe) < full
+        })
+        .expect("in reach in the end");
+        assert!(gap(&map) < before, "the balloon came closer");
+        assert_eq!(map.unit(driver).unwrap().aboard, Some(balloon), "still aboard");
+        map.run(Ticks::new(2));
+        assert!(map.vehicle(balloon).unwrap().chasing.is_none(), "in reach: the chase is over");
+    }
+
+    #[test]
     fn two_firewarriors_on_one_brave_take_400() {
         let (mut map, a, t) = duel(UnitKind::Brave, 3);
         let at = map.unit(a).map(|u| (u.x, u.z.wrapping_add(200))).unwrap();

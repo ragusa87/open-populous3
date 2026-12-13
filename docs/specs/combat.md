@@ -310,7 +310,10 @@ join a melee on their own attack (they still fight when challenged).
   vehicle's, so a balloon throws further; in a building, its level), the bolts start at that height; in a finished
   drum tower (`GameMap::in_tower`) it reaches 4 cells more across, reloads in `RELOAD_IN_TOWER` (36) and its target
   takes `TARGET_DAMAGE_FROM_TOWER` (400). An attack order reaches a passenger (`order_aboard`); aboard or inside, a
-  target out of reach is waited for, it does not walk [ours: driving it towards the target is not done]. A passenger
+  target out of reach is waited for, it does not walk. [ours] A firewarrior driving its vehicle (the first passenger)
+  drives it towards a target out of reach (`GameMap::chase`, `Vehicle::chasing`) when the vehicle is parked or already
+  chasing, so a player's move goes first; again each time the target moves a cell, and the vehicle stops once it is in
+  reach or the attack ends. A boat gets only as near as the water allows (the shore nearest the target). A passenger
   throwing never slows its vehicle, except a boat's driver: its speed is zeroed aboard a boat (only halved in a
   balloon), which the boat reads as "driver stopped" and slows to a stop (`Vehicle::driver_stopped`, vehicles.md;
   pop3-rev-analysis.md "Driving: the driver is only a moving/stopped switch"). Drawn pedalling aboard while it waits, its

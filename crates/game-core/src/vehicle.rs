@@ -16,7 +16,7 @@ use crate::path::{self, Ground, Mobility, Walled};
 use crate::unit::is_sea;
 use crate::terrain::Heightmap;
 use crate::time::{Countdown, Every, Tick, Ticks};
-use crate::unit::{isqrt, torus_delta, Action, Order, UnitId, UnitKind};
+use crate::unit::{isqrt, torus_delta, Action, Order, Unit, UnitId, UnitKind};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 pub type VehicleId = Id<Vehicle>;
@@ -250,13 +250,16 @@ pub struct Vehicle {
     /// Its driver (the first passenger) is stopped: a boat's driver throwing fire (its own speed set to 0 aboard a
     /// boat, only halved in a balloon), so the vehicle slows down and stops ("Driving" [exe]).
     pub driver_stopped: bool,
+    /// Where its driver, a firewarrior whose target is out of reach, last drove it towards (`GameMap::chase`); None
+    /// when it goes anywhere else.
+    pub chasing: Option<(u16, u16)>,
 }
 
 impl Vehicle {
     /// A new, empty vehicle parked at `at`.
     pub fn new(kind: VehicleKind, owner: impl Into<Owner>, (x, z): (u16, u16), heading: Angle) -> Self {
         let owner = owner.into();
-        Vehicle { kind, owner, x, z, heading, health: Health::full(LIFE), state: State::Parked, passengers: Vec::new(), wait: Countdown::new(Ticks::ZERO), float: None, was_at: None, route: Vec::new(), planned: false, speed: 0, driver_stopped: false }
+        Vehicle { kind, owner, x, z, heading, health: Health::full(LIFE), state: State::Parked, passengers: Vec::new(), wait: Countdown::new(Ticks::ZERO), float: None, was_at: None, route: Vec::new(), planned: false, speed: 0, driver_stopped: false, chasing: None }
     }
 
     pub fn cell(&self) -> (i32, i32) {
@@ -671,7 +674,39 @@ impl GameMap {
         let taken = self.berths_taken(id);
         let free = path::nearest_matching(&ground, v.kind.mobility(), cell, |c| !taken.contains(&c)).unwrap_or(cell);
         let to = if free == cell { path::closest_point_in_cell(cell, to) } else { crate::slots::cell_centre(free) };
-        self.vehicles.get_mut(id).unwrap().go(to);
+        let v = self.vehicles.get_mut(id).unwrap();
+        v.go(to);
+        v.chasing = None;
+    }
+
+    /// The vehicle `id`'s driver, a firewarrior attacking something at `goal`: out of reach, it drives there when the
+    /// vehicle is parked or already chasing (a player's move goes first), again each time the goal moves a cell; in
+    /// reach, the chase stops. `[ours]`: the original's passengers only wait (combat.md "Firebolts").
+    pub(crate) fn chase(&mut self, id: VehicleId, goal: (u16, u16), in_reach: bool) {
+        let Some(v) = self.vehicle(id) else { return };
+        if in_reach || v.is_destroyed() {
+            self.end_chase(id);
+            return;
+        }
+        let far = |c: (u16, u16)| crate::unit::torus_delta(c.0, goal.0).abs() >= WORLD_UNITS_PER_CELL as i32 || crate::unit::torus_delta(c.1, goal.1).abs() >= WORLD_UNITS_PER_CELL as i32;
+        let free = v.state == State::Parked || v.chasing.is_some();
+        if free && v.chasing.is_none_or(far) {
+            self.move_vehicle(id, goal);
+            self.vehicles.get_mut(id).unwrap().chasing = Some(goal);
+        }
+    }
+
+    /// The vehicle `id` stops chasing, where it is.
+    pub(crate) fn end_chase(&mut self, id: VehicleId) {
+        if let Some(v) = self.vehicles.get_mut(id).filter(|v| v.chasing.is_some()) {
+            v.stop();
+            v.chasing = None;
+        }
+    }
+
+    /// Whether `u` drives the vehicle it is aboard (its first passenger).
+    pub fn drives(&self, u: &Unit) -> Option<VehicleId> {
+        u.aboard.filter(|&v| self.vehicle(v).is_some_and(|v| v.passengers.first() == Some(&u.id)))
     }
 
     /// An order to unit `i`, aboard a vehicle: a move takes its vehicle there, a stop stops it, `GetOff` gets it off;

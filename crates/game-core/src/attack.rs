@@ -86,6 +86,9 @@ impl GameMap {
                 let reach = self.bolt_reach_of(u);
                 let in_reach = crate::firebolt::in_reach((u.x, u.z), goal, reach) && self.line_of_fire(u, target);
                 let open = u.in_the_open();
+                if let Some(vehicle) = self.drives(u) {
+                    self.chase(vehicle, goal, in_reach);
+                }
                 if in_reach {
                     self.units[i].hold();
                     if self.units[i].reload == 0 {
@@ -100,7 +103,12 @@ impl GameMap {
                 (Some(_), Target::Unit(t)) if self.waits_beside_duel(&self.units[i], t) => self.units[i].hold(),
                 (Some(to), Target::Unit(_)) => self.units[i].retarget(to),
                 (Some(to), Target::Building(_)) => self.units[i].retarget(to),
-                (None, _) => self.units[i].go_idle(),
+                (None, _) => {
+                    if let Some(vehicle) = self.drives(&self.units[i]) {
+                        self.end_chase(vehicle);
+                    }
+                    self.units[i].go_idle();
+                }
             }
         }
     }
