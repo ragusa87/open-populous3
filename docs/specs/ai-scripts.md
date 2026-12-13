@@ -615,8 +615,7 @@ Other ON/OFF switches:
   charges); `Command::Cast` aimed at the marker (`Spell::aimed`, from her position) walks her into range; she is
   sent again if her walk stops short while the spell is still charged, the errand given up once it is not, or
   with her death; once the cast is counted (`GET_SPELLS_CAST`'s count) and her cast is over she walks to the
-  tribe's base (`ai_base` [ours: the original's home point is the first AI building site, else the start
-  point]). While it is under way her `SET_SPELL_ENTRY` casts wait [ours]. Not modelled: the short waits, her
+  home point (`ai_home`, "SET_BASE_MARKER" below). While it is under way her `SET_SPELL_ENTRY` casts wait [ours]. Not modelled: the short waits, her
   person state 14 and the camera notice at the marker before she sets off.
 - `SET_SPELL_ENTRY entry spell mana frequency min_people base`: slot `entry` (from 0) of the shaman's
   automatic spells.
@@ -693,6 +692,10 @@ confirmed as task 24").
   its base for intruders (the counter-attack and guard posts); without them the centre is its home point and the
   radius 7 cells, then its settlement's radius (half the farthest building's distance plus `DEFENSE_RAD_INCR`).
   They do not move the home point. Bullfrog always calls `RESET_BASE_MARKER` (?) just before `SET_BASE_MARKER`.
+  **Implemented** (`GameMap::ai_base_watch`, `ai_home`): the home point is where the tribe placed its first
+  building, else its reincarnation site's point; the settlement radius uses straight-line distances rounded down
+  to cells [guess]; `RESET_BASE_MARKER` drops the marker [guess: not traced]. It is the area the counter-attack
+  watches and the auto-cast `base` flag tests; the scripted spell's walk back goes to the home point.
   `SET_DEFENCE_RADIUS r` (done: `ai::settlement_radius`) sets the size of the tribe's settlement area, a disc around each of its buildings: r = 5, 7,
   9 give radius 4, 6, 8 cells, anything else (and the default) 10 (rev/orders.md "What un-disguises a spy";
   it bounds the spy-discovery check and the computer's random destinations).
@@ -1456,14 +1459,14 @@ end
     `Shaman` goal only: `WorldEvent::Wear` carries no attacker, so a building sortie fights on.
   - Auto-cast: `SET_SPELL_ENTRY` slots are checked every `REACTIVE_EVERY` (8 ticks, a guess) by
     `tend_ai_spellcasting`/`ai_cast_if_ready`: she casts the first slot with `min_people` enemies within the spell's
-    `cast_range` whose `base` flag matches whether she is near home (`AI_BASE_RADIUS_GUESS`, standing in for
-    `SET_BASE_MARKER`/`SET_BASE_RADIUS`), through the same `Command::Cast` as a human click (`Spell::at_point`).
+    `cast_range` whose `base` flag matches whether she is within the base watch (`ai_base_watch`:
+    `SET_BASE_MARKER`/`SET_BASE_RADIUS`, else the home point and settlement), through the same `Command::Cast` as a human click (`Spell::at_point`).
     `mana` is read and dropped: the book's cost and charges already gate casting.
   - Counter-attack (`STATE_DEFEND`/`STATE_DEFEND_BASE`, `ai_defend_base`/`tend_ai_defense`): on the same rhythm, one
-    idle fighter from anywhere in the tribe goes for the nearest intruder within the guessed base radius - distinct
+    idle fighter from anywhere in the tribe goes for the nearest intruder within the base watch - distinct
     from `spotting.rs`'s per-unit auto-engage, which only looks a few cells round an idle unit.
   - Not modelled: guard/patrol groups from markers (nothing confines a tribe's people to their markers yet, so a
-    human near the guessed base radius can draw it into a fight earlier than the script allows), garrisons,
+    human inside the base watch can draw it into a fight earlier than the script allows), garrisons,
     vehicles, shaman orders, repair of worn buildings, and the original's worker-selection/site-search tie-breaks
     (ours: a bounded random site search, idle braves in id order).
   - `GameMap::markers` holds the header's `Markers[256]` (`marker_cell`/`marker_pos`). With it, level 1's two

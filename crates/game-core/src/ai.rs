@@ -41,11 +41,11 @@ const ATTR_COUNT: usize = 48;
 /// is given, this is our own guessed cap, generous next to the handful any one script actually sets).
 const MAX_SPELL_ENTRIES: usize = 8;
 
-/// A guessed stand-in radius (world units) for the unmodelled `SET_BASE_MARKER`/`SET_BASE_RADIUS`
-/// (docs/todo/ai.md: still unimplemented, though `GameMap::markers` could now resolve `SET_BASE_MARKER`'s own
-/// marker index): "near the base" for `SET_SPELL_ENTRY`'s own `base` flag and the reactive base
-/// defence below.
-const AI_BASE_RADIUS_GUESS: i32 = 10 * 512;
+/// The base watch's radius (cells) round the home point before the tribe's first AI building (rev/ai.md "Shaman
+/// targeting, guards and the base marker").
+const FIRST_BASE_RADIUS: i32 = 7;
+/// `INT_ATTR_DEFENSE_RAD_INCR`'s slot (1014).
+const DEFENSE_RAD_INCR: usize = 14;
 
 /// `SET_SPELL_ENTRY entry spell mana frequency min_people base` (ai-scripts.md "Attacks and spells"):
 /// the shaman's own automatic combat spells. `mana` is read and discarded (ai_script.rs): the spell's
@@ -159,6 +159,12 @@ pub(crate) struct NativeAi {
     defence_radius: i32,
     /// `SPELL_ATTACK`'s errand under way, at most one (`ai_spell_attack`).
     spell_attack: Option<SpellAttack>,
+    /// Where it placed its first building, the home point once set (`ai_home`).
+    first_site: Option<(u16, u16)>,
+    /// `SET_BASE_MARKER`: the marker the base watch centres on (`ai_base_watch`), `RESET_BASE_MARKER` clears it.
+    base_marker: Option<i32>,
+    /// `SET_BASE_RADIUS`: the base watch's radius in cells while a base marker is set.
+    base_radius: i32,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -198,6 +204,9 @@ impl NativeAi {
             give_up_and_sulk: false,
             defence_radius: SETTLEMENT_RADIUS,
             spell_attack: None,
+            first_site: None,
+            base_marker: None,
+            base_radius: 0,
         }
     }
 
@@ -464,6 +473,7 @@ impl GameMap {
         let Some(id) = self.place_building(owner, kind, at, 0) else {
             return false;
         };
+        self.ai_note_site(owner, at);
         let Some(site) = self.building_index(id) else {
             return false;
         };
@@ -509,6 +519,73 @@ impl GameMap {
                     .find(|b| b.owner == owner)
                     .map(|b| (b.x, b.z))
             })
+    }
+
+    /// The home point (rev/ai.md "Shaman targeting, guards and the base marker"): where the tribe placed its first
+    /// building, else its start point (its reincarnation site's, enabled or not [guess: the original's start point
+    /// is likely the site]), else its shaman.
+    pub(crate) fn ai_home(&self, owner: TribeId) -> Option<(u16, u16)> {
+        self.ai_index(owner)
+            .and_then(|i| self.ai[i].first_site)
+            .or_else(|| {
+                self.sites
+                    .iter()
+                    .find(|s| s.owner == owner)
+                    .map(|s| (s.x, s.z))
+            })
+            .or_else(|| self.shaman_of(owner).map(|s| (s.x, s.z)))
+    }
+
+    /// Remembers `at` as the tribe's first building site, if it has none yet.
+    fn ai_note_site(&mut self, owner: TribeId, at: (u16, u16)) {
+        if let Some(i) = self.ai_index(owner) {
+            self.ai[i].first_site.get_or_insert(at);
+        }
+    }
+
+    pub(crate) fn ai_set_base_marker(&mut self, owner: TribeId, marker: Option<i32>) {
+        if let Some(i) = self.ai_index(owner) {
+            self.ai[i].base_marker = marker;
+        }
+    }
+
+    pub(crate) fn ai_set_base_radius(&mut self, owner: TribeId, cells: i32) {
+        if let Some(i) = self.ai_index(owner) {
+            self.ai[i].base_radius = cells;
+        }
+    }
+
+    /// The area the tribe watches for intruders, centre and radius in world units (rev/ai.md "Shaman targeting,
+    /// guards and the base marker"): the base marker's cell and `SET_BASE_RADIUS` while one is set; else the home
+    /// point, `FIRST_BASE_RADIUS` before its first building, then half the farthest of its buildings from the
+    /// first site plus `DEFENSE_RAD_INCR`, at least 1 cell [guess: straight-line distance, rounded down].
+    pub(crate) fn ai_base_watch(&self, owner: TribeId) -> Option<((u16, u16), i32)> {
+        let i = self.ai_index(owner)?;
+        let ai = &self.ai[i];
+        if let Some(centre) = ai.base_marker.and_then(|m| self.marker_pos(m)) {
+            return Some((centre, ai.base_radius.max(0) * 512));
+        }
+        let home = self.ai_home(owner)?;
+        let cells = match ai.first_site {
+            None => FIRST_BASE_RADIUS,
+            Some(first) => {
+                let farthest = self
+                    .buildings
+                    .iter()
+                    .filter(|b| b.owner == owner)
+                    .map(|b| torus_dist2(first, (b.x, b.z)).isqrt() as i32 / 512)
+                    .max()
+                    .unwrap_or(0);
+                (farthest / 2 + ai.attrs[DEFENSE_RAD_INCR]).max(1)
+            }
+        };
+        Some((home, cells * 512))
+    }
+
+    /// Whether `at` lies within the tribe's base watch (`ai_base_watch`).
+    fn in_base_watch(&self, owner: TribeId, at: (u16, u16)) -> bool {
+        self.ai_base_watch(owner)
+            .is_some_and(|(c, r)| torus_dist2(c, at) <= (r as i64).pow(2))
     }
 
     /// Every computer tribe's priority sweep, one line in `GameMap::tick` next to `tend_ai_scripts`
@@ -563,9 +640,7 @@ impl GameMap {
             return;
         }
         let shaman_pos = (shaman.x, shaman.z);
-        let near_base = self.ai_base(owner).is_some_and(|base| {
-            torus_dist2(base, shaman_pos) <= (AI_BASE_RADIUS_GUESS as i64).pow(2)
-        });
+        let near_base = self.in_base_watch(owner, shaman_pos);
         for entry in 0..MAX_SPELL_ENTRIES {
             let Some(e) = self.ai[i].spell_entries[entry] else {
                 continue;
@@ -683,7 +758,7 @@ impl GameMap {
             if self.casts(owner, e.spell) != e.casts {
                 if !casting {
                     self.ai[i].spell_attack = None;
-                    if let Some((x, z)) = self.ai_base(owner) {
+                    if let Some((x, z)) = self.ai_home(owner) {
                         self.apply(&Command::Order {
                             player: owner,
                             order: Order::MoveTo { x, z },
@@ -720,7 +795,7 @@ impl GameMap {
         if !self.ai_state(owner, state::DEFEND) && !self.ai_state(owner, state::DEFEND_BASE) {
             return false;
         }
-        let Some(base) = self.ai_base(owner) else {
+        let Some((base, _)) = self.ai_base_watch(owner) else {
             return false;
         };
         let Some(intruder) = self
@@ -730,7 +805,7 @@ impl GameMap {
                 u.is_alive()
                     && !self.tribes.same_team(u.owner, owner)
                     && !u.fools(owner)
-                    && torus_dist2(base, (u.x, u.z)) <= (AI_BASE_RADIUS_GUESS as i64).pow(2)
+                    && self.in_base_watch(owner, (u.x, u.z))
             })
             .min_by_key(|u| torus_dist2(base, (u.x, u.z)))
             .map(|u| u.id)
@@ -865,6 +940,7 @@ impl GameMap {
             );
             let at = ((cell.0 * 512) as u16, (cell.1 * 512) as u16);
             if let Some(id) = self.place_building(owner, kind, at, 0) {
+                self.ai_note_site(owner, at);
                 return self.building_index(id);
             }
         }
@@ -1168,6 +1244,49 @@ mod tests {
         map.ai_set_state(owner, state::AUTO_ATTACK, true);
         map.ai_set_attr(owner, InternalVar(1025), 999); // INT_ATTR_MAX_ATTACKS
         map
+    }
+
+    #[test]
+    fn the_base_watch_is_the_home_point_then_the_settlement_then_the_base_marker() {
+        let mut map = map_with_ai(TribeId::Blue);
+        let site = (32 * 512 + 256, 32 * 512 + 256);
+        assert_eq!(map.ai_home(TribeId::Blue), Some(site));
+        assert_eq!(map.ai_base_watch(TribeId::Blue), Some((site, 7 * 512)));
+        let first = (26 * 512, 26 * 512);
+        assert!(map.ai_build_at(TribeId::Blue, BuildingKind::Hut { size: 1 }, first));
+        assert_eq!(map.ai_home(TribeId::Blue), Some(first), "its first site");
+        assert_eq!(
+            map.ai_base_watch(TribeId::Blue),
+            Some((first, 512)),
+            "no farther building yet: at least 1"
+        );
+        assert!(map.ai_build_at(
+            TribeId::Blue,
+            BuildingKind::Hut { size: 1 },
+            (34 * 512, 26 * 512)
+        ));
+        map.ai_set_attr(TribeId::Blue, InternalVar(1014), 2);
+        assert_eq!(map.ai_home(TribeId::Blue), Some(first), "the first stays");
+        assert_eq!(
+            map.ai_base_watch(TribeId::Blue),
+            Some((first, (8 / 2 + 2) * 512))
+        );
+        let mut markers = [(0u8, 0u8); pop3_format::header::MARKERS];
+        markers[3] = (40, 20);
+        map.markers = Some(markers);
+        map.ai_set_base_marker(TribeId::Blue, Some(3));
+        map.ai_set_base_radius(TribeId::Blue, 5);
+        assert_eq!(
+            map.ai_base_watch(TribeId::Blue),
+            Some(((40 * 512, 20 * 512), 5 * 512))
+        );
+        assert_eq!(
+            map.ai_home(TribeId::Blue),
+            Some(first),
+            "not moved by the marker"
+        );
+        map.ai_set_base_marker(TribeId::Blue, None);
+        assert_eq!(map.ai_base_watch(TribeId::Blue).unwrap().0, first);
     }
 
     #[test]

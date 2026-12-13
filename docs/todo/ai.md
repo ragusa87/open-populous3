@@ -33,14 +33,9 @@ live: when red trains, and what the bridge really triggers".
 - [ ] Guard and patrol groups from markers: `ONLY_STAND_AT_MARKERS`, `SET_MARKER_ENTRY`, `MARKER_ENTRIES`,
   `GUARD_AT_MARKER`, `GUARD_BETWEEN_MARKERS`, `CLEAR_GUARDING_FROM` (ai-scripts.md "Markers, guards and the base";
   `GameMap::markers` is threaded in). Likely the source of level-1-style "red attacked me early" reports: nothing
-  confines a tribe's people to their markers, and `ai_defend_base`'s guessed radius has nothing to stay narrow
+  confines a tribe's people to their markers, and `ai_defend_base`'s base watch has nothing to stay narrow
   against. The group's walk/circle order was never found: reuse our patrol points (units.md "Patrol orders"), tag it
   `[guess]`; losses are not replaced.
-- [ ] `SET_BASE_MARKER`/`SET_BASE_RADIUS` (and `RESET_BASE_MARKER`) in place of `AI_BASE_RADIUS_GUESS`, used by the
-  auto-cast `base` flag and `ai_defend_base` (rev/ai.md "Shaman targeting, guards and the base marker"): with a
-  base marker, centre = its cell, radius = the set radius; without, centre = the home point (the first AI building
-  site, else the start point) and radius 7 cells, then half the farthest building's distance from the first site
-  plus `DEFENSE_RAD_INCR` (at least 1). The base marker never moves the home point.
 - [ ] `DEFEND_SHAMEN n` / `SEND_SHAMEN_DEFENDERS_HOME` (same section): one request at a time; pick n free followers,
   n x `AWAY_*` share / 100 of each type then any type for the rest, and give them a guard order on the shaman (our
   G key); "home" sends every follower holding a guard order of the tribe to the home point.
@@ -83,8 +78,7 @@ live: when red trains, and what the bridge really triggers".
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
 - [ ] `SPELL_ATTACK` leftovers (ai-scripts.md "SPELL_ATTACK", rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST"): the
-  short waits (3, then 5) and person state 14 before she sets off, the camera/selection notice at the marker, the
-  home point as the original's (first AI building site, else the start point; ours `ai_base`).
+  short waits (3, then 5) and person state 14 before she sets off, the camera/selection notice at the marker.
 - [ ] Human check of level 10 with an install (`SPELL_ATTACK`): the computer erodes the player's start island with
   a chain of Erosions over the first minutes.
 - [ ] Queries still answering nothing: `NAV_CHECK`, the remaining human-watching queries; the rest of `headcount`/`housing` as

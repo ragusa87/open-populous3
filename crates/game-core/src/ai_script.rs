@@ -647,6 +647,22 @@ impl Env for ScriptEnv<'_> {
             "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
             "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),
             "COUNT_BLUE_SHAPES" => Some(blue_shapes(self.map)),
+            "SET_BASE_MARKER" => {
+                if let [Arg::Field(m)] = call.args[..] {
+                    self.map.ai_set_base_marker(self.owner, Some(field_i32(m)));
+                }
+                None
+            }
+            "RESET_BASE_MARKER" => {
+                self.map.ai_set_base_marker(self.owner, None);
+                None
+            }
+            "SET_BASE_RADIUS" => {
+                if let [Arg::Field(r)] = call.args[..] {
+                    self.map.ai_set_base_radius(self.owner, field_i32(r));
+                }
+                None
+            }
             "SPELL_ATTACK" => {
                 if let [Arg::Field(spell), Arg::Field(marker), ..] = call.args[..]
                     && let Some(kind) = spell_kind_from_model(spell)
