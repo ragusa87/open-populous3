@@ -426,8 +426,11 @@ As the original (rev/people.md "Worshipping the shaman", person state 19 sub-sta
 standing idle (`Unit::kneeling`), so the follower stays `Action::Idle`, selectable and orderable, and any order
 ends it; no shuffle or bored pose meanwhile. Every 8 turns at her own phase (`kneel::RECRUIT`), whatever she is
 doing, a living shaman (not a ghost) recruits one follower of her tribe standing idle on the ground in the 3 × 3
-cells around her own (`kneel::recruitable`: any follower kind, a ghost too, not aboard a vehicle); standing idle at
-her reincarnation site, everyone there at once (the original's cap of 200). Recruited, it turns to face her, again
+cells around her own (`kneel::recruitable`: any follower kind, a ghost too, not aboard a vehicle); while she stands
+freed at a fallen prison's door (`Action::Freed`, worship.md "Prisons"), everyone there at once (the original's cap
+of 200). Correction (2026-12-13): this section said the cap of 200 applied while she stood idle at her reincarnation
+site; rev/people.md corrected that reading on 2026-12-08 (the cap belongs to person state 42, the imprisoned
+shaman, sub-state 5: her wait outside a removed prison), and the code now follows it. Recruited, it turns to face her, again
 every 4 turns at its own phase, and every 32 turns stays only while a shaman of its tribe is within 2360 units (4.6
 cells) on both axes, else stands up. Drawn in the Pray pose (original anim 8, kneeling; the CC0 pray sheet) facing
 where it faces: one arm cycle, then a still hold of 4-11 turns seeded by its id, again (`worship::prayer_frame`;
@@ -506,7 +509,8 @@ shaman's own orders, spells and Teleport are ignored) while it is:
   unit), but still an ordinary `PickableUnit` for hover/inspection, unlike `Tumbling`;
 - inside a vault of knowledge, from the moment its full gauge sends her in until she is out by the door
   (done, worship.md), so nothing breaks its sequence;
-- inside a prison, held there until freed (to do: levels where she starts imprisoned; the prison holds her).
+- inside a prison (`GameMap::imprisoned`, worship.md "Prisons"), held there until the prison goes, then standing
+  freed at its door (`Action::Freed`, `Unit::locked`) for 32 turns.
 
 ## Physics (done: `game_core::physics`)
 A unit off the ground (`Motion::height` set) moves freely, every tick before its action (`Unit::tick`):

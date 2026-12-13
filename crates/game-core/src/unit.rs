@@ -291,6 +291,11 @@ pub enum Action {
     Settling {
         left: Countdown,
     },
+    /// A shaman just out of a prison that went (`GameMap::free_prisoners`): standing at its door, locked, while her
+    /// braves around kneel to her, for `left`.
+    Freed {
+        left: Countdown,
+    },
     /// Running in panic towards `away` (a heading, `panic_heading`) at `PANIC_SPEED`, out by the door first when
     /// inside: no orders until `left` runs out.
     Panicking {
@@ -502,6 +507,7 @@ impl Action {
             Action::Drowning { .. } => "Drowning",
             Action::Tumbling => "Tumbling",
             Action::Settling { .. } => "Settling",
+            Action::Freed { .. } => "Freed",
             Action::Panicking { .. } => "Panicking",
             Action::OnFire { .. } => "Burning",
             Action::Dying { .. } => "Dying",
@@ -604,6 +610,7 @@ impl Action {
             Action::Drowning { .. }
                 | Action::Tumbling
                 | Action::Settling { .. }
+                | Action::Freed { .. }
                 | Action::Panicking { .. }
                 | Action::OnFire { .. }
                 | Action::Listening { .. }
@@ -1069,7 +1076,10 @@ impl Unit {
         self.thrown()
             || matches!(
                 self.action,
-                Action::Listening { .. } | Action::Settling { .. } | Action::BuildingSite(_)
+                Action::Listening { .. }
+                    | Action::Settling { .. }
+                    | Action::Freed { .. }
+                    | Action::BuildingSite(_)
             )
     }
 
@@ -1855,6 +1865,13 @@ impl Unit {
                         });
                     }
                     return self.settle(now);
+                }
+            }
+            Action::Freed { mut left } => {
+                if left.tick() {
+                    self.go_idle();
+                } else {
+                    self.action = Action::Freed { left };
                 }
             }
             Action::Settling { mut left } => {

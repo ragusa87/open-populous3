@@ -1119,8 +1119,13 @@ pub fn invisible_to_player(u: &game_core::unit::Unit) -> bool {
     u.statuses.invisible.is_on() && u.owner != PLAYER
 }
 
+/// A shaman in a prison stays in sight, standing in it (rev/worship.md "Worship: totem re-arm, head damage, gift
+/// effects, cinematic, prison": she paces inside [ours: she stands still]).
 pub fn hidden_inside(map: &game_core::map::GameMap, u: &game_core::unit::Unit) -> bool {
-    standing_in(map, u).is_some_and(|b| crate::buildings::lookout(b.kind).is_none())
+    standing_in(map, u).is_some_and(|b| {
+        crate::buildings::lookout(b.kind).is_none()
+            && !(u.kind == UnitKind::Shaman && b.kind == game_core::building::BuildingKind::Prison)
+    })
 }
 
 /// The built building a unit stands in (not walking in or out of it).
@@ -2280,6 +2285,24 @@ mod tests {
             }),
         );
         assert!(!hidden_inside(&map, &u), "seen through the open frame");
+        let mut map = map;
+        let mut prison = game_core::building::Building::new(
+            game_core::building::BuildingKind::Prison,
+            TribeId::Red,
+            40 * 512,
+            40 * 512,
+            0,
+        );
+        prison.flat = true;
+        let prison = map.add_building(prison);
+        u.action = Action::Idle;
+        u.inside = Some(Inside {
+            building: prison,
+            door: (0, 0),
+        });
+        assert!(hidden_inside(&map, &u), "a brave");
+        u.kind = UnitKind::Shaman;
+        assert!(!hidden_inside(&map, &u), "the prisoner stays in sight");
     }
 
     #[test]

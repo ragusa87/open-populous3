@@ -637,12 +637,7 @@ impl Env for ScriptEnv<'_> {
                     .count();
                 Some(count as i32)
             }
-            "IS_PRISON_ON_LEVEL" => Some(
-                self.map
-                    .buildings
-                    .iter()
-                    .any(|b| b.kind == BuildingKind::Prison) as i32,
-            ),
+            "IS_PRISON_ON_LEVEL" => Some(self.map.prison_on_level() as i32),
             "IS_PLAYER_IN_WORLD_VIEW" => Some(self.map.world_view[TribeId::Blue as usize] as i32),
             "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
             "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),

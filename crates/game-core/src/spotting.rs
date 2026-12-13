@@ -39,6 +39,7 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
         | Action::OnFire { .. }
         | Action::Tumbling
         | Action::Settling { .. }
+        | Action::Freed { .. }
         | Action::Casting { .. }
         | Action::Landing
         | Action::Drowning { .. }

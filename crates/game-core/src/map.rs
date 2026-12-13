@@ -576,12 +576,26 @@ impl GameMap {
 
     /// Shamans spawn at game start: an `animated` site's shaman starts her build ritual instead of
     /// standing on already-flat, already-built ground (`Action::BuildingSite`, `site::SiteBuildState`);
-    /// every other site still levels its ground and places her idle at once (`flatten_for_spawn`).
+    /// every other site still levels its ground and places her idle at once (`flatten_for_spawn`). One starting on
+    /// a prison is its prisoner (`GameMap::imprisoned`), her site disabled.
     fn with_shamans(mut self) -> Self {
         for k in 0..self.sites.len() {
             let id = self.new_id_of();
             let mut shaman = Unit::shaman(id, &self.sites[k]);
-            if self.sites[k].animated {
+            let site = (self.sites[k].x, self.sites[k].z);
+            let prison = self
+                .buildings
+                .iter()
+                .find(|b| b.kind == crate::building::BuildingKind::Prison && b.covers(site, 0));
+            if let Some(p) = prison {
+                // Imprisoned from the start (rev/worship.md "Worship: totem re-arm, head damage, gift effects,
+                // cinematic, prison": state 42 instead of the site order), so no site is built [guess: none later].
+                shaman.inside = Some(crate::unit::Inside {
+                    building: p.id,
+                    door: p.door(),
+                });
+                (self.sites[k].enabled, self.sites[k].animated) = (false, false);
+            } else if self.sites[k].animated {
                 shaman.action = Action::BuildingSite(crate::site::SiteBuildState::Settling(
                     Countdown::new(crate::site::SETTLE_TICKS),
                 ));
@@ -1860,6 +1874,7 @@ impl GameMap {
             }
             Spell::Lightning { at } => {
                 self.add_effect(crate::lightning::effect(player, at));
+                self.lightning_executes(player);
                 None
             }
             Spell::Swamp { at } => {
@@ -4165,6 +4180,88 @@ mod tests {
         std::fs::write(dir.0.join("constant.dat"), "P3CONST_LIFE_BRAVE = 4242\n").unwrap();
         let map = GameMap::load_original(&dat).unwrap();
         assert_eq!(map.balance.units.brave, 4242, "overridden by the file");
+    }
+
+    /// Blue's shaman starting on a prison at cell (12, 12) of a flat map, a Red brave far away (Red in play).
+    fn imprisoned_map() -> (GameMap, UnitId, crate::building::BuildingId) {
+        let mut terrain = Heightmap::new(32);
+        for z in 0..32 {
+            for x in 0..32 {
+                terrain.set(x, z, 100);
+            }
+        }
+        let site = ReincarnationSite {
+            animated: true,
+            ..ReincarnationSite::at_cell(TribeId::Blue, (12, 12), 100)
+        };
+        let mut map = GameMap::bare("t", terrain, vec![site]);
+        let mut prison = crate::building::Building::new(
+            BuildingKind::Prison,
+            TribeId::Red,
+            12 * 512,
+            12 * 512,
+            0,
+        );
+        prison.flat = true;
+        let prison = map.add_building(prison);
+        let mut map = map.with_shamans();
+        map.spawn(TribeId::Red, UnitKind::Brave, (28 * 512, 28 * 512));
+        let shaman = map.shaman_of(TribeId::Blue).unwrap().id;
+        (map, shaman, prison)
+    }
+
+    #[test]
+    fn a_shaman_starting_on_a_prison_is_its_locked_prisoner_without_a_site() {
+        let (mut map, shaman, prison) = imprisoned_map();
+        let i = map.unit_index(shaman).unwrap();
+        assert!(map.imprisoned(i) && map.locked(i));
+        assert_eq!(
+            map.unit(shaman).unwrap().inside.map(|x| x.building),
+            Some(prison)
+        );
+        assert!(!map.sites[0].enabled, "no site built");
+        map.apply(&Command::Order {
+            player: TribeId::Blue,
+            order: Order::MoveTo {
+                x: 20 * 512,
+                z: 20 * 512,
+            },
+        });
+        map.throw_out(prison);
+        for _ in 0..50 {
+            map.tick();
+        }
+        assert!(
+            map.imprisoned(map.unit_index(shaman).unwrap()),
+            "orders and hits leave her in"
+        );
+    }
+
+    #[test]
+    fn another_tribes_lightning_kills_the_prisoner_wherever_it_lands() {
+        let (mut map, shaman, _) = imprisoned_map();
+        let far = Spell::Lightning {
+            at: (28 * 512, 20 * 512),
+        };
+        map.release(TribeId::Blue, far);
+        assert!(map.unit(shaman).unwrap().is_alive(), "her own tribe's");
+        map.release(TribeId::Red, far);
+        assert!(!map.unit(shaman).unwrap().is_alive());
+    }
+
+    #[test]
+    fn the_prisoner_steps_out_when_the_prison_goes_and_is_free_after_her_wait() {
+        let (mut map, shaman, prison) = imprisoned_map();
+        let door = map.building(prison).unwrap().door();
+        map.burn_down(prison);
+        let u = map.unit(shaman).unwrap();
+        assert_eq!((u.inside, (u.x, u.z)), (None, door));
+        assert!(matches!(u.action, Action::Freed { .. }));
+        assert!(map.locked(map.unit_index(shaman).unwrap()));
+        for _ in 0..crate::worship::FREED.get() + 1 {
+            map.tick();
+        }
+        assert!(!map.locked(map.unit_index(shaman).unwrap()), "free");
     }
 
     #[test]

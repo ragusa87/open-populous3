@@ -23,6 +23,9 @@ const MIDDLE: i32 = 64;
 /// The ground this close to a totem's centre (world units, either axis) is on it.
 pub const TOTEM_MARGIN: i32 = 320;
 
+/// Turns a freed prisoner stands at the prison's door before she is free [exe].
+pub const FREED: crate::time::Ticks = crate::time::Ticks::new(32);
+
 impl GameMap {
     /// The vault of knowledge whose footprint (grown by `enter::ENTER_MARGIN`) holds `at`, if it still
     /// teaches (not spent).
@@ -271,7 +274,7 @@ impl GameMap {
     /// Unit `i` is locked (`Unit::locked`: tumbling or lifted) or inside a vault (walking in, at its
     /// middle, walking out): no order reaches it.
     pub fn locked(&self, i: usize) -> bool {
-        if self.units[i].locked() {
+        if self.units[i].locked() || self.imprisoned(i) {
             return true;
         }
         let Some(inside) = self.units[i].inside else {
@@ -279,6 +282,68 @@ impl GameMap {
         };
         self.building(inside.building)
             .is_some_and(|b| b.vault.is_some())
+    }
+
+    /// Whether unit `i` is an imprisoned shaman (rev/worship.md "Worship: totem re-arm, head damage, gift effects,
+    /// cinematic, prison", person state 42): a shaman inside a prison. She stays in, taking no orders, until the
+    /// prison goes (`free_prisoners`).
+    pub fn imprisoned(&self, i: usize) -> bool {
+        let u = &self.units[i];
+        u.kind == UnitKind::Shaman
+            && u.inside.is_some_and(|inside| {
+                self.building(inside.building)
+                    .is_some_and(|b| b.kind == crate::building::BuildingKind::Prison)
+            })
+    }
+
+    /// Whether a prison stands on the map (`IS_PRISON_ON_LEVEL`, the Lightning execution).
+    pub fn prison_on_level(&self) -> bool {
+        self.buildings
+            .iter()
+            .any(|b| b.kind == crate::building::BuildingKind::Prison)
+    }
+
+    /// The prison `building` goes: its imprisoned shaman steps out at its door and stands `FREED` turns, her
+    /// braves around kneeling, before she is free (same section).
+    pub(crate) fn free_prisoners(&mut self, building: crate::building::BuildingId) {
+        let Some(door) = self.building(building).map(|b| b.door()) else {
+            return;
+        };
+        for i in 0..self.units.len() {
+            if self.imprisoned(i)
+                && self.units[i]
+                    .inside
+                    .is_some_and(|inside| inside.building == building)
+            {
+                let u = &mut self.units[i];
+                u.inside = None;
+                (u.x, u.z) = door;
+                u.action = crate::unit::Action::Freed {
+                    left: crate::time::Countdown::new(FREED),
+                };
+            }
+        }
+    }
+
+    /// While a prison stands, a Lightning cast by `caster` kills every imprisoned shaman of another tribe, wherever
+    /// it lands (same section: the original kills the local player's; ours, with no local player in the
+    /// simulation, any tribe's but the caster's).
+    pub(crate) fn lightning_executes(&mut self, caster: TribeId) {
+        if !self.prison_on_level() {
+            return;
+        }
+        let victims: Vec<crate::unit::UnitId> = (0..self.units.len())
+            .filter(|&i| self.imprisoned(i) && self.units[i].owner != caster)
+            .map(|i| self.units[i].id)
+            .collect();
+        for id in victims {
+            self.damage(
+                id,
+                u16::MAX,
+                crate::effect::DamageKind::Lightning,
+                Some(caster.into()),
+            );
+        }
     }
 
     /// `player`'s shaman is `locked`: inside a vault, tumbling or lifted. Never a Ghost Army copy

@@ -1,7 +1,7 @@
 //! Followers kneeling to their shaman (rev/people.md "Worshipping the shaman", person state 19 sub-state 9
 //! [exe]): a sub-state of standing idle, so any order ends it. The shaman recruits from the 3 × 3 cells around her
 //! own, whatever she does: one standing follower of her tribe every 8 turns at her own phase, everyone at once while
-//! she stands at her reincarnation site. A worshipper turns to face her every 4 turns, and every 32 turns stays only
+//! she stands freed at a fallen prison's door (`Action::Freed`). A worshipper turns to face her every 4 turns, and every 32 turns stays only
 //! while a shaman of its tribe is within 4.6 cells on both axes.
 
 use crate::map::GameMap;
@@ -11,9 +11,9 @@ use crate::unit::{Action, Unit, UnitKind, octant, torus_delta};
 
 /// The shaman recruits on this rhythm, at her own phase [exe].
 pub const RECRUIT: Every = Every::new(8);
-/// Recruits a turn away from her site, and at it [exe].
+/// Recruits a turn, and while she stands freed from a prison [exe].
 pub const RECRUIT_CAP: usize = 1;
-pub const RECRUIT_CAP_AT_SITE: usize = 200;
+pub const RECRUIT_CAP_FREED: usize = 200;
 /// A worshipper's stay, checked again at its end [exe].
 pub const STAY: Ticks = Ticks::new(32);
 /// It stays while a shaman of its tribe is this close on both axes, world units [exe].
@@ -77,18 +77,12 @@ impl GameMap {
             })
             .filter_map(|u| {
                 let tribe = u.owner.tribe()?;
-                let at_site = u.action == Action::Idle
-                    && self.sites.iter().any(|s| {
-                        s.owner == tribe
-                            && s.enabled
-                            && u.cell() == (crate::unit::cell_of(s.x), crate::unit::cell_of(s.z))
-                    });
                 Some(Recruiter {
                     owner: Owner::Tribe(tribe),
                     at: (u.x, u.z),
                     cell: u.cell(),
-                    cap: if at_site {
-                        RECRUIT_CAP_AT_SITE
+                    cap: if matches!(u.action, Action::Freed { .. }) {
+                        RECRUIT_CAP_FREED
                     } else {
                         RECRUIT_CAP
                     },
@@ -247,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    fn at_her_site_everyone_at_once() {
+    fn freed_from_a_prison_everyone_at_once_at_her_site_one() {
         let (mut map, braves) = scene();
         let site = map
             .sites
@@ -262,6 +256,11 @@ mod tests {
             let u = map.unit_mut(id).unwrap();
             (u.x, u.z) = cell_centre((her.0 + k as i32 - 1, her.1 + 1));
         }
+        (0..8).for_each(|_| map.tick_kneeling_only());
+        assert_eq!(kneeling(&map, &braves[..3]), 1, "at her site: one a turn");
+        map.units[0].action = Action::Freed {
+            left: Countdown::new(crate::worship::FREED),
+        };
         (0..8).for_each(|_| map.tick_kneeling_only());
         assert_eq!(kneeling(&map, &braves[..3]), 3);
     }

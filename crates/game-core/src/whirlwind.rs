@@ -309,7 +309,9 @@ impl Whirlwind {
         for u in world
             .units
             .iter()
-            .filter(|u| in_cell((u.x, u.z)) && catchable(u))
+            .enumerate()
+            .filter(|&(i, u)| in_cell((u.x, u.z)) && catchable(u) && !world.imprisoned(i))
+            .map(|(_, u)| u)
         {
             events.push(WorldEvent::Whirl {
                 unit: u.id,

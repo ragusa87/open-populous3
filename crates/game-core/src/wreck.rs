@@ -262,6 +262,7 @@ impl GameMap {
         let inside: Vec<usize> = (0..self.units.len())
             .filter(|&j| {
                 self.units[j].is_alive()
+                    && !self.imprisoned(j)
                     && self.units[j]
                         .inside
                         .is_some_and(|inside| inside.building == building)

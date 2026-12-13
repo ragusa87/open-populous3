@@ -94,21 +94,26 @@ impl GameMap {
         let Some(i) = self.building_index(building) else {
             return Vec::new();
         };
-        let out: Vec<UnitId> = self
-            .units
-            .iter()
-            .filter(|u| u.is_alive() && u.inside.is_some_and(|i| i.building == building))
-            .map(|u| u.id)
+        let out: Vec<UnitId> = (0..self.units.len())
+            .filter(|&j| {
+                let u = &self.units[j];
+                u.is_alive()
+                    && u.inside.is_some_and(|i| i.building == building)
+                    && !self.imprisoned(j)
+            })
+            .map(|j| self.units[j].id)
             .collect();
         let door = self.buildings[i].door();
-        self.empty_building(building, door);
+        self.send_out(building, door, |u| out.contains(&u.id));
         out.into_iter()
             .map(|unit| WorldEvent::Panic { unit })
             .collect()
     }
 
     /// Removes the building at `i`: its braves stop working on it.
+    /// A prison's prisoner is freed first (`free_prisoners`).
     pub(crate) fn remove_building(&mut self, i: usize) {
+        self.free_prisoners(self.buildings[i].id);
         let id = self.buildings.remove(i).id;
         for u in self.units.iter_mut().filter(|u| u.work == Some(id)) {
             u.work = None;
