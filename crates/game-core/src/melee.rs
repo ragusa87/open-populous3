@@ -622,7 +622,7 @@ mod tests {
         );
     }
 
-    /// pop3-rev-analysis.md "Resuming a fight cut short by a push": a blast knocks the attacker clean out of its
+    /// rev/combat.md "Resuming a fight cut short by a push": a blast knocks the attacker clean out of its
     /// own melee and its own auto-scan square, yet it walks straight back to the same target once it is back on
     /// its feet - its own standing attack order, quietly surviving the fight, not a fresh one from spotting the
     /// defender again. The caster is a separate, uninvolved shaman: casting is its own order and would otherwise
@@ -659,7 +659,7 @@ mod tests {
     }
 
     /// The resume is for an order the fight put on hold, not a reflex of being blasted: a warrior that was never
-    /// given one (idle, never fought) has nothing to pick back up, same as the common case in pop3-rev-analysis.md
+    /// given one (idle, never fought) has nothing to pick back up, same as the common case in rev/combat.md
     /// "Resuming a fight cut short by a push" ("a target with no order of its own just goes idle instead").
     #[test]
     fn an_idle_warrior_blasted_away_has_nothing_to_resume() {

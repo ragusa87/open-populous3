@@ -15,7 +15,7 @@ use pop3_format::{Level, ThingData, WORLD_UNITS_PER_CELL};
 const EFFECT_TELEPORT: u8 = 88;
 
 /// The things some trigger targets (their 0-based slots): created when it fires, not at level load
-/// (pop3-rev-analysis.md "Fog of war": "Totems and other level hooks").
+/// (rev/fog-of-war.md "Fog of war": "Totems and other level hooks").
 pub fn targeted(level: &Level) -> std::collections::BTreeSet<u16> {
     level
         .things
@@ -37,7 +37,7 @@ const TRIGGER_UNITS: u8 = 0;
 const TRIGGER_SHAMAN: u8 = 3;
 const TRIGGER_SHAMAN_ANGEL: u8 = 5;
 
-/// A level totem's look from the prayer trigger on its cell (pop3-rev-analysis.md "Scenery looks: plants and prayer
+/// A level totem's look from the prayer trigger on its cell (rev/camera.md "Scenery looks: plants and prayer
 /// heads" [exe]): the shaman's own trigger a stone totem, the one bringing an Angel of Death the winged-death
 /// totem, one giving a "once" discovery a stone head, any other a totem pole (the original's "permanent discovery"
 /// look is empty and no level uses it).
@@ -126,7 +126,7 @@ pub struct Totem {
     pub rising: Option<Rise>,
 }
 
-/// A totem a trigger created, coming up out of the ground (pop3-rev-analysis.md "A totem a trigger creates rises
+/// A totem a trigger created, coming up out of the ground (rev/worship.md "A totem a trigger creates rises
 /// out of the ground" [exe]): buried `depth` world units under the ground, first waiting `wait`, then
 /// `RISE_PER_TICK` a tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -215,7 +215,7 @@ impl Totem {
     }
 
     /// Up: not dormant, not still rising (it nods only once up [guess: it carries a flag it drops once up,
-    /// pop3-rev-analysis.md "A totem a trigger creates rises out of the ground"]; prayers start while it rises).
+    /// rev/worship.md "A totem a trigger creates rises out of the ground"]; prayers start while it rises).
     pub fn is_up(&self) -> bool {
         !self.dormant && self.rising.is_none()
     }

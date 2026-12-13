@@ -166,7 +166,7 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   click (`confirm`) plays while paused. Ids with no sample stay silent, and the spells past armageddon (shield,
   teleport, bloodlust) have no shout. The fight bank's 9 ids play from `POPfightnew.SDT` at the same entry indices
   (`audio_ids::FIGHT_IDS`, "Sound ids"), never from `Soundd2`. Not used: the sync frames.
-- Fights (`audio_world::move_end_cues`, pop3-rev-analysis.md "Fight", "Pre-fight"): as a challenge's shove ends, a
+- Fights (`audio_world::move_end_cues`, rev/combat.md "Fight", "Pre-fight"): as a challenge's shove ends, a
   punch (`0x0D`); as a melee move ends (`Stance::Striking`, which names the one struck): a knocking or clean blow
   punches (`0x0D`), a trading blow too (`0x0E`) unless a warrior deals it: then swords clash on a warrior (`0x27`),
   else its sword flashes (`0x2B`) and the one struck grunts (`0x32`). The attack yells (`0x2D`-`0x30`) are loaded,
@@ -175,7 +175,7 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   1/2/3/4+ (wildmen count as followers), the flyby's start (`0x6F`) and cancel (`0x6E`), a left click on the minimap (`0xDE`, the camera jump's;
   `hud/minimap.rs`), the menu click (`0x6A`;
   the original's menus are silent, it plays 0x6A only in the Encyclopaedia and the message dialog:
-  pop3-rev-analysis.md "Front-end menus"), a reincarnation site's stones rising (`0x9F`, every second stone,
+  rev/menus.md "Front-end menus"), a reincarnation site's stones rising (`0x9F`, every second stone,
   "Pillars" [exe]) and each stone head talking once per nod as it tips forward (`0xC1`; the original on its
   animation's key frame); the discovery cinematic (client `discovery.rs`, `discovery_building.rs`): `0x71` as a
   spell's starts, `0xCC`, `0xCB` and `0xCE` as a building's starts and `0xCD` as it leaves for the panel (ours:
@@ -240,7 +240,7 @@ The editor works on its own exports but misreads parts of the format. Do not cop
 - It cannot read `soundd2low.SDT` (it would dump compressed data as PCM).
 
 ## How the original plays them
-From the original exe (pop3-rev-analysis.md would hold the formal spec; the full per-id trigger list is in "Sound id
+From the original exe (rev/README.md would hold the formal spec; the full per-id trigger list is in "Sound id
 table" below).
 
 ### Sound ids
@@ -325,7 +325,7 @@ Sound ids present but never played: a chop variant, `oh001`, the two/three-voice
 `En_Sv_grunt01-04`.
 
 ### Sound id table
-From the pop3-rev catalog (`docs/sound.tsv`, `docs/audio.md` there; addresses in pop3-rev-analysis.md style are
+From the pop3-rev catalog (`docs/sound.tsv`, `docs/audio.md` there; addresses in rev/README.md style are
 left out here). One 12-byte record per id `0x00`-`0xE4`:
 - first `Soundd2` entry (1-based in the exe, 0 = silent: 23 ids) and a variant count: one of `[first, first+count)`
   at random per play. The table below gives the **0-based** entry range (`chop1..chop5 [15-19]`: entries 15-19).
@@ -377,7 +377,7 @@ hum `0xC3`, 2D, while any shielded person is drawn near the camera. In the speci
 Battle loop `0x6C` (`warloop`, 2D true loop), every turn: the sum, over every melee fight after the 6th, of a
 contribution growing as the fight gets closer to the camera; played at min(sum, 127) when above 0, else stopped.
 
-Correction: pop3-rev-analysis.md "Statuses" reads sound `0xCF` as a person's low-health loop; the id table below
+Correction: rev/buildings.md "Statuses" reads sound `0xCF` as a person's low-health loop; the id table below
 once gave it as birds on a building flagged with the same bit. Resolved ("Alerts, group numbers and tower coverage"
 [exe]): the bit is the person's low-health bit, set every 8 turns while its life <= max / 4; `0xCF` loops over it
 with the low-health sparkles, stopped when the bit clears. Not a building sound.
@@ -595,7 +595,7 @@ with the low-health sparkles, stopped when the bit clears. Not a building sound.
 
 ### Low bank codec: EA MicroTalk
 `soundd2low.SDT`'s `0x10` entries are **EA MicroTalk** (also UTalk/UTK), a multi-pulse LPC speech codec: 432-sample
-frames of four 108-sample subframes, about 32 kbit/s. Identified from the exe's decoder (pop3-rev-analysis.md
+frames of four 108-sample subframes, about 32 kbit/s. Identified from the exe's decoder (rev/sound.md
 "Low-quality sound bank codec") and confirmed by decoding every entry: lengths and waveforms match `Soundd2`.
 
 **Reference implementation**: [daddesio/utkencode](https://github.com/daddesio/utkencode) (`utk.h`, public

@@ -86,7 +86,7 @@ impl GameMap {
                 self.join_queue(i, building);
                 return;
             }
-            // A shaman makes room: one occupant comes out (pop3-rev-analysis.md "A shaman entering a full building
+            // A shaman makes room: one occupant comes out (rev/buildings.md "A shaman entering a full building
             // pushes one occupant out"); which one is not traced, ours the lowest id.
             let Some(out) = (self.units[i].kind == UnitKind::Shaman).then(|| self.units_inside(building).filter(|u| u.kind != UnitKind::Shaman).map(|u| u.id).min()).flatten() else { return };
             self.send_out(building, b.door(), |u| u.id == out);
@@ -158,7 +158,7 @@ impl GameMap {
     /// `tend_auto_housing` in the same tick, so a brave it just housed is `busy` (`to_house`) and not
     /// immediately pulled back out to a site here instead.
     ///
-    /// **Open question, not settled by this session**: pop3-rev-analysis.md "Idle behaviour" reads the
+    /// **Open question, not settled by this session**: rev/people.md "Idle behaviour" reads the
     /// exe's own closest match (`0x4D9B50`, "an idle unit periodically relocates to any work site with
     /// free capacity") as gated to AI-controlled tribes only (`tribe_struct+0xC1F == 1`), never running
     /// for the player's own tribe - a player's own recollection of a human-controlled idle brave
@@ -188,7 +188,7 @@ impl GameMap {
     }
 }
 
-/// Who may go inside a building of `building`'s kind: anyone of the tribe, the shaman included (pop3-rev-analysis.md:
+/// Who may go inside a building of `building`'s kind: anyone of the tribe, the shaman included (rev/buildings.md:
 /// a shaman inside a building or a drum tower), never a wildman nor an angel; only braves crew a vehicle hut; the
 /// shaman never into a training building [ours: she would be trained into its kind there].
 pub(crate) fn may_enter(unit: UnitKind, building: BuildingKind) -> bool {

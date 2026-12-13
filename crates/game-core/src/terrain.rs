@@ -124,7 +124,7 @@ impl Heightmap {
         self.height_at(x as u32, z as u32, 512) < 1
     }
 
-    /// The height point's sea bit (pop3-rev-analysis.md "Sea, shore and land" [exe]): sea only when it and its 8
+    /// The height point's sea bit (rev/terrain.md "Sea, shore and land" [exe]): sea only when it and its 8
     /// neighbours are all at sea level, so the coast sits one point further out than its last height-0 point.
     pub fn is_water(&self, x: i32, z: i32) -> bool {
         (-1..=1).all(|dz| (-1..=1).all(|dx| self.get(x + dx, z + dz) == SEA_LEVEL))
@@ -208,7 +208,7 @@ impl Heightmap {
     /// (`level_around`'s own one): height points within `flat` cells all become exactly `target`, those out to
     /// `blend` cells are pulled halfway towards it, so the platform has no cliff. For a reincarnation site, kept
     /// levelled to the same height every time its shaman spawns or respawns (`ReincarnationSite::height`,
-    /// pop3-rev-analysis.md "Reincarnation sites") - not recomputed from whatever the ground happens to be at
+    /// rev/worship.md "Reincarnation sites") - not recomputed from whatever the ground happens to be at
     /// each respawn, the bug `level_around`'s own live average had for this one caller.
     pub fn level_around_to(&mut self, centre: (u16, u16), flat: i32, blend: i32, target: u16) -> DirtyRect {
         let (corners, within_flat, rect) = Self::disc_corners(centre, flat, blend);

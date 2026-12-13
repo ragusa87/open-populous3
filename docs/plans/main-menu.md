@@ -9,7 +9,7 @@ formats (a `[spec]` item in docs/todo/menu.md).
 ## Slice 1 (done): campaign/tutorial level list, campaign progress, level selection
 
 ## Context
-Goal: a main menu built from the spec (pop3-rev-analysis.md "Front-end menus"). It has **one navigation model**
+Goal: a main menu built from the spec (rev/menus.md "Front-end menus"). It has **one navigation model**
 and **two renderers**:
 - **Original look**, from `data/fenew`: a 640x480 frame, upscaled.
 - **Bevy look**, for `--no-original`: our own free design. It only has to follow the same navigation.
@@ -28,7 +28,7 @@ This first slice is the level side that New Game and Tutorial need:
 
 **What we know:**
 - Campaign = `levl2001..2025` (+ 28-30 if present): the spec's "campaign levels 1-25 and 28-30".
-- Tutorial = `levl2079` alone (level 79, script `cpscr057`, red's), traced (pop3-rev-analysis.md "The tutorial level").
+- Tutorial = `levl2079` alone (level 79, script `cpscr057`, red's), traced (rev/levels.md "The tutorial level").
   `levl2080..2134` look like multiplayer maps.
 - New spec fact (pasted from a spec session, to record in the docs at step 0): the original keeps campaign progress
   in `save/SAVGAM00.HDR` (slot 0 = the running campaign; every `SAVGAMnn.HDR` has this layout):
@@ -39,7 +39,7 @@ This first slice is the level side that New Game and Tutorial need:
   - The star map shows a planet as available when bit `0x1` or `0x4` is set. The cursor then seems to land after
     the last level won (less certain).
 
-**Tutorial, answered** (spec session, pop3-rev-analysis.md "The tutorial level"):
+**Tutorial, answered** (spec session, rev/levels.md "The tutorial level"):
 - One tutorial, `levl2079`: the original's Tutorial item and the first-run prompt's Yes both start level 79, and
   no other level is ever started as a tutorial. No series, no chain to a next tutorial.
 - It reads no campaign record and does not change campaign progress.
@@ -57,7 +57,7 @@ The Tutorial item stays hidden only when `levl2079` is missing.
 ## Steps
 
 0. **Docs and backlog**:
-   - pop3-rev-analysis.md: already written by the spec session ("Campaign progress and the settings file", "The
+   - rev/README.md: already written by the spec session ("Campaign progress and the settings file", "The
      tutorial level", with TODO.md items "Campaign progress" and "Tutorial"); nothing to add there.
    - savegame.md and level-format.md (or a new short section): the same layout without addresses, citing that
      section.
@@ -79,7 +79,7 @@ The Tutorial item stays hidden only when `levl2079` is missing.
 2. **Level kinds** (`crates/game-client/src/levels.rs`, new, pure, with tests):
    - `enum LevelKind { Tutorial(u8), Campaign(u8), Other }` from the file number:
      - `levl2001..=2025` and `2028..=2030` are `Campaign(n)`;
-     - `levl2079` is `Tutorial(1)`, the only one (pop3-rev-analysis.md "The tutorial level");
+     - `levl2079` is `Tutorial(1)`, the only one (rev/levels.md "The tutorial level");
      - everything else is `Other`.
    - `LevelList::campaign()` / `tutorials()`.
    - `Other` levels stay reachable only through the command-line argument and dev-mode PgUp/PgDn.
@@ -165,7 +165,7 @@ The Tutorial item stays hidden only when `levl2079` is missing.
 - New: `crates/pop3-format/src/campaign.rs`, `crates/game-client/src/levels.rs`.
 - `crates/game-client/src/world.rs`: `LevelList`, `switch_level`.
 - `crates/game-client/src/menu.rs`, `game_end.rs`, `savegame.rs`, `user_settings.rs`, `keymap.rs`.
-- `AGENTS.md`, `docs/specs/pop3-rev-analysis.md`, `savegame.md`, `ui-and-editor.md`, `TODO.md`.
+- `AGENTS.md`, `docs/specs/rev/README.md`, `savegame.md`, `ui-and-editor.md`, `TODO.md`.
 
 ## Verification
 - `just test`.

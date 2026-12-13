@@ -49,7 +49,7 @@ crates/
 `GameMap::tick` is the one main loop: one call is one turn of the original (12 per second, `time.rs`), and it ticks
 each kind of object in a fixed, written order. The original runs every unit of every kind in ONE interleaved pass
 (creation order, newest first), after the commands, the computer AI and the fights, and before the tribe recount,
-income, terrain recompute and spell charging (pop3-rev-analysis.md "Order of work inside a turn"). Ours keeps one
+income, terrain recompute and spell charging (rev/turn.md "Order of work inside a turn"). Ours keeps one
 list per kind, in this order (nothing in the original orders people before effects or the reverse: the per-kind
 grouping stays an approximation):
 0. the computer tribes, as the original's commands and native AI run ahead of its turn: a script's flyby playing or
@@ -64,7 +64,7 @@ grouping stays an approximation):
 3. fires, buildings' wear (`tend_building_wear`), ashes (`Ashes::tick`), camp fires, vaults, discoveries landing (`tend_discoveries`), totems, training,
    vehicle huts (`tend_vehicle_huts`), huts' own breeding and growth (`tend_huts`, huts-and-training.md "Huts");
 4. spies meeting (`tend_spy_meetings`), spotting (`spot_enemies`), attacks followed (`tend_attacks`), buildings hacked (`tend_wrecking`) (combat.md),
-   and idle wildmen sent off to eat or drink (`tend_wildmen`, pop3-rev-analysis.md "Wildmen");
+   and idle wildmen sent off to eat or drink (`tend_wildmen`, rev/people.md "Wildmen");
 5. coordinators (docs/specs/coordinators.md): scans that start them (challenges, melees joined), their turns, the
    finished ones removed, their events, then the units whose coordinator is gone released, so a coordinator ending
    now is gone when its units tick;
@@ -79,7 +79,7 @@ Rules for every object that ticks:
 - **Each object owns its rhythm.** Periodic work runs on the original's global turn masks: a `time::Every` constant
   checked with phase 0 (`GROW_EVERY.fires(now, 0)` is the original's `turn & 15 == 0`), so it fires on the same
   turns as in the original, for every object at once. A length is a `time::Countdown` held by the object. Each
-  constant cites the original's constant name or its pop3-rev-analysis.md section, or says it is our guess.
+  constant cites the original's constant name or its rev/README.md section, or says it is our guess.
   Audited: mana income (`MANA_EVERY`), every status timer (`status::STEP`), huts' breeding and growth
   (`hut_growth.rs`) follow it; the stranded checks run every 8 turns at each unit's own phase, on purpose (units.md,
   the `Stranded` row).
@@ -107,7 +107,7 @@ Rules for every object that ticks:
   smoke, rocks and shakes are drawn by the client from it.
 
 ### Spell effects
-A spell is a recipe of components (pop3-rev-analysis.md "From cast to effect"): later a shot flies, then on arrival
+A spell is a recipe of components (rev/spells.md "From cast to effect"): later a shot flies, then on arrival
 effects are added. An `Effect` (`effect.rs`, kept in `GameMap::effects`, a `Registry<Effect>` that holds its id) has the caster's tribe, a position, `left` (a `Countdown`) and
 an `EffectKind` variant carrying only its own data (`SimpleBlast`). `tend_effects` takes the list out of the map
 (`std::mem::take`), so each `Effect::tick(now, &map, &mut rng)` reads the whole map without cloning it and returns

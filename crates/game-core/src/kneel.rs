@@ -1,4 +1,4 @@
-//! Followers kneeling to their shaman (pop3-rev-analysis.md "Worshipping the shaman", person state 19 sub-state 9
+//! Followers kneeling to their shaman (rev/people.md "Worshipping the shaman", person state 19 sub-state 9
 //! [exe]): a sub-state of standing idle, so any order ends it. The shaman recruits from the 3 × 3 cells around her
 //! own, whatever she does: one standing follower of her tribe every 8 turns at her own phase, everyone at once while
 //! she stands at her reincarnation site. A worshipper turns to face her every 4 turns, and every 32 turns stays only

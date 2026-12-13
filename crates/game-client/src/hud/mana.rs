@@ -1,6 +1,6 @@
 //! The mana strip under the population strip, on every tab (docs/specs/ui-and-editor.md "Mana"): a
 //! "Mana" label, the bank's amount, and a bar (`GameMap::mana`, spells.md "Mana") that is not `bank` against
-//! `MAX_MANA` (pop3-rev-analysis.md "The mana bar (HUD)"): `ManaPool::advisor_fraction`, always full with
+//! `MAX_MANA` (rev/economy.md "The mana bar (HUD)"): `ManaPool::advisor_fraction`, always full with
 //! nothing charging, otherwise how well last turn's income kept pace with the charging spell's own pacing
 //! estimate. A plain fill/track bar: the tribe's own accent colour filled, a fixed colour for the rest. No
 //! original icon identified for the label yet, so, like the population strip without one, text stands in.

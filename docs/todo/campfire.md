@@ -6,7 +6,7 @@ undone.
 
 - [ ] Hover/selection of a camp fire (a tooltip with who is around it), a hover cursor when units are selected over
   one.
-- [ ] The camp fire is the original's Guard Post (pop3-rev-analysis.md "Guard posts (the camp fire)"): a marker the
+- [ ] The camp fire is the original's Guard Post (rev/orders.md "Guard posts (the camp fire)"): a marker the
   selected followers guard in a ring (kind 11), created only for the local player (enemies never see it); own
   unselected people on its cell are scattered (a 12-turn run); smoke and a looping sound 0xC0. Left alone it
   burns out after 3000 turns (about 250 s; ours `ABANDON_TICKS` 60 s guessed), but guards reset its age every 256

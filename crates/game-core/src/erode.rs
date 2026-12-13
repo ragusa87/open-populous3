@@ -1,4 +1,4 @@
-//! Erode (pop3-rev-analysis.md "Erosion passes"), an effect (`effect::EffectKind::Erode`): `PASSES` turns of a
+//! Erode (rev/spell-effects.md "Erosion passes"), an effect (`effect::EffectKind::Erode`): `PASSES` turns of a
 //! falloff brush (the same shape `terrain::Heightmap::raise` already uses), each one jittered a few cells from the
 //! cast point, lowering the ground there towards sea level over `DURATION` turns. docs/plans/spells.md "Erosion
 //! (the real hydraulic version)": the original's own per-cell steepest-descent slope pick is confirmed not needed
@@ -16,7 +16,7 @@ use crate::tribes::Owner;
 
 /// Turns the effect lasts (the original's own length, traced).
 pub const DURATION: u32 = 64;
-/// Actual erosion passes: the last tick just ends it (traced, pop3-rev-analysis.md "Erosion passes").
+/// Actual erosion passes: the last tick just ends it (traced, rev/spell-effects.md "Erosion passes").
 pub const PASSES: u32 = DURATION - 1;
 /// The falloff brush's reach each pass (a guess: the old one-shot brush's own radius).
 pub const RADIUS_CELLS: i32 = 4;

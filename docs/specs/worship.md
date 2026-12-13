@@ -8,7 +8,7 @@ Tags: **[files]** decoded from the levels, **[player]** how the game plays, as t
 **[ours]** a choice made here, to check in the game.
 
 ## Shared: the prayer gauge
-Traced in full, pop3-rev-analysis.md "The gauge" ([exe]); implemented as described there, `game_core::gauge`.
+Traced in full, rev/worship.md "The gauge" ([exe]); implemented as described there, `game_core::gauge`.
 - One gauge per place and per tribe (the original has one per trigger, driven by whichever tribe has the most
   prayers; our per-tribe choice for contested totems is covered below); it fills while that tribe prays there.
   Full at `PrayTime × TriggerCount²` [exe]; then the reward is granted.
@@ -28,7 +28,7 @@ Sandbox > Worship (`POP3_START=sandbox-worship`, `GameMap::sandbox_worship`): so
 neutral pyramid of knowledge teaching the temple, its door facing the shaman; north a row of totems, one of each
 look (`TotemKind::ALL`: totem, winged death totem with its bird, prayer totem, stone head, the three totem poles,
 the four of them the levels' scenery 9 actually use are the stone head, the stone totem, the winged death totem and
-one totem pole, picked by the trigger on the cell: pop3-rev-analysis.md "Scenery looks: plants and prayer heads"), and 8 of the player's braves in front of them.
+one totem pole, picked by the trigger on the cell: rev/camera.md "Scenery looks: plants and prayer heads"), and 8 of the player's braves in front of them.
 Totems (`game_core::totem`, client `totems.rs`): their original objects with animated flames, or stone blocks
 without the original files. The stone totem gives once (`occurrences` 1), to show it turning, sinking and gone;
 the others give again and again. Each asks for something else: one unit; the shaman with an
@@ -73,7 +73,7 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
     removes its head; during the stone totem's spiral, no hold), 3 units a turn to 700 / 600 / 550 deep by look
     (19.5 / 16.7 / 15.3 s), the winged death totem after 128 turns, rock-rise sound 0x9F every 32 turns - for every
     look, not only the stone totem (its "Going underground" bullet); with dust bursts (7/0x33, the reincarnation pillars'
-    dust) where the model meets the ground, and the same dust while a woken totem rises: pop3-rev-analysis.md "A
+    dust) where the model meets the ground, and the same dust while a woken totem rises: rev/worship.md "A
     totem a trigger creates rises out of the ground".
   - Dust (same section, "Dust while rising and sinking"; client `ground_dust`, one shared effect: 7/0x33's
     20-turn burst, hfx 1160-1179, a soft cloud of ours without the original files): at the model points just under
@@ -108,7 +108,7 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   trigger is active and prayed at (not done); the winged death totem is static. Also not done: the head's sound
   0xC1 per nod, and the original scales (150 for the head, 160 for the others).
 - Gifts (`totem::gift`, from the trigger's targets; a thing a trigger targets is created when it fires, not at
-  level load, pop3-rev-analysis.md "Fog of war" "Totems and other level hooks"): a spell (`Reward::Spell`, a "once"
+  level load, rev/fog-of-war.md "Fog of war" "Totems and other level hooks"): a spell (`Reward::Spell`, a "once"
   discovery `Reward::OneShot`: one more cast, `worship::one_more_shot`), a building discovery, mana
   (`Reward::Mana`), a fog area (`Reward::RevealFog`, effect 81); an effect a spell makes too (`Reward::Cast`:
   `GameMap::release` for the tribe, no shaman, mana or range needed, at the effect's place - 12 ghost army, 13
@@ -119,7 +119,7 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   the totem on that cell starts `dormant` - hidden, not hoverable, nobody may pray at it - and rises: the
   tutorial, levels 10, 20 and 23 chain their heads so; in the original it rises out of the ground at 3 units a
   turn from 700 (stone totem), 600 (stone head) or 550 (other looks) deep, 15-20 s, the winged death totem after a
-  128-turn wait, the rock-rise sound 0x9F every 32 turns of the rise, pop3-rev-analysis.md "A totem a trigger
+  128-turn wait, the rock-rise sound 0x9F every 32 turns of the rise, rev/worship.md "A totem a trigger
   creates rises out of the ground"; ours too, `totem::Rise` (depth by look, 3 a tick, the winged death totem's
   wait, none in the level's first 2 ticks), drawn under the ground (`totems::rise_depth`), the sound every 32
   ticks; it may be prayed at (its gauge filling) as soon as it starts rising [ours], but nods only once up [guess]. The whole model rises as one: a stone head's
@@ -136,7 +136,7 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
 - Loaded (done: `totem::totems_from_level`): every scenery 9 of a level becomes a `Totem` with `prayers`
   (`TriggerCount`), `shaman_only` (types 3 and 5), `summons_angel` (type 5) and `pray_time` from the prayer trigger on
   its cell (`totem::triggers_on_cell`, shared with the vaults), and its look (`totem::look_of`, as the original,
-  pop3-rev-analysis.md "Scenery looks: plants and prayer heads" [exe]): a stone totem for the shaman's own trigger
+  rev/camera.md "Scenery looks: plants and prayer heads" [exe]): a stone totem for the shaman's own trigger
   (type 3), the winged death totem for type 5, a stone head for a trigger giving a "once" discovery, a totem pole
   (object 187) for any other; without a trigger, the stone head.
 - Who may pray and how many are needed come from the level, per totem, from the trigger on its cell [player,
@@ -161,7 +161,7 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   places, brave shapes or the shaman's for shaman-only totems, filled by the counted prayers (the others assigned
   do not show), and the prayer bar. It never names the reward: what a totem gives is a surprise until granted
   [player]; only a pyramid's tooltip names it. Same rule as the icon: the original gives a floating reward icon
-  only to permanent discoveries, i.e. the pyramids' (pop3-rev-analysis.md "The reward icon over a vault") [exe];
+  only to permanent discoveries, i.e. the pyramids' (rev/worship.md "The reward icon over a vault") [exe];
   whether the tooltip reads that same marker is not traced. What totems can give: spells for one use, mana,
   effects, a vehicle, revealed scenery and triggers (level-format.md) [files].
 - `NumOccurences` (0-4) is probably how many times it can be prayed at; 0 unlimited? [files, meaning unverified]
@@ -171,7 +171,7 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
 - Once placed, the door is closed: object 192 [player, objects.md "Pyramid of knowledge frames"].
 - She prays (sits) at the door until its gauge is full [player]. Until the reward, the gauge behaves exactly like a
   totem's: it builds up while she prays, stops when she is attacked or leaves, and goes down while nobody prays
-  [player]. **Confirmed live** (pop3-rev-analysis.md "The vault (`TriggerType` 4, 'library')"): it is literally the
+  [player]. **Confirmed live** (rev/worship.md "The vault (`TriggerType` 4, 'library')"): it is literally the
   same shared gauge engine as a totem's, just with `TriggerCount` fixed at 1 (her own slot) - full speed is the
   totem formula's degenerate `n = C = 1` case, measured filling at exactly +1/4 turns with zero gaps. There is a
   real ~3 s travel/approach delay between the order being given and the gauge actually starting to move - the
@@ -215,17 +215,17 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   does not rebuild the building views (`buildings::same_look`). Dev: `VAULT=progress:N|granted:T|spent`.
 - Tooltip (tooltips.md): the name of its reward, a people row of one shaman slot, and the prayer bar of the
   player's tribe.
-- What it gives is drawn: an icon at its top [player], with a glow (pop3-rev-analysis.md "The reward icon over a
+- What it gives is drawn: an icon at its top [player], with a glow (rev/worship.md "The reward icon over a
   vault"): the panel's glyph of the reward (`hfx0-0.dat` 1056-1083, not the cursor icons), a fixed billboard 1072
   above the vault's ground, an animated glow 80 below it (`hfx0-0.dat` 1417-1432) and a ground light [exe,
   measured]. They go when the vault fires, as she reaches the middle, not 82 turns later when the reward lands
   [exe]. Only permanent rewards have one, so totems show none [exe]. Drawn (client `vault_icon.rs`): the glyph
   and the looping glow at the original's 1072 terrain units (4.19 cells), just over the apex of the pyramid drawn
-  at its own scale (pop3-rev-analysis.md "Model size"), over the middle of its head; kept until the top starts
+  at its own scale (rev/camera.md "Model size"), over the middle of its head; kept until the top starts
   closing over the given reward (the player's choice, not on firing); no ground light; without the original files, the generated spell glyph and no glow. The
   Buildings sandbox's pyramid teaches Swarm, to show it.
 - Granted to the player: a cinematic carries the reward from the vault to its panel button, a building's model in
-  pieces or a spell's glyph, and the reward only counts once it arrives (pop3-rev-analysis.md "Discovery
+  pieces or a spell's glyph, and the reward only counts once it arrives (rev/worship.md "Discovery
   cinematic: the reward flies to the panel") [exe]. Ours (game-core `discovery.rs`): a human tribe's building or
   spell (a vault's, or a totem's discovery gift) waits as a `Discovery`, its cinematic starting `HIDE` (6 turns
   [exe]) after the grant and lasting `BUILDING_FLIGHT` (50 turns) or `SPELL_FLIGHT` (15) [ours: the exe counts
@@ -255,9 +255,9 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   (they land at once).
 
 ## Open
-- `PrayTime`'s unit for a **vault** is confirmed (pop3-rev-analysis.md "The vault"): the same 4-turn tick as a
+- `PrayTime`'s unit for a **vault** is confirmed (rev/worship.md "The vault"): the same 4-turn tick as a
   totem's gauge, cap = `PrayTime` directly (since a vault's `TriggerCount` is always 1). A vault's drain with
-  nobody praying is answered from the shared gauge code (pop3-rev-analysis.md "The gauge": `C²` every 4-turn step,
+  nobody praying is answered from the shared gauge code (rev/worship.md "The gauge": `C²` every 4-turn step,
   the vault running through it with no math of its own), no live trial needed. Still open: whether a totem's own
   soft curve (`n < TriggerCount`) matches the game (only the vault's trivial `n = C = 1` case has been checked live
   so far).

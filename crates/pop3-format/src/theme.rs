@@ -49,7 +49,7 @@ pub fn theme_char(index: u8) -> char {
 }
 
 /// How much the `disp` noise jitters a bigfade row at that altitude index (terrain-textures.md "disp",
-/// pop3-rev-analysis.md "Terrain land colour"): flat 320 below row 129, a +3/row ramp to 1024 at row 362, flat
+/// rev/terrain.md "Terrain land colour"): flat 320 below row 129, a +3/row ramp to 1024 at row 362, flat
 /// above - the same raw `disp` byte barely moves the row on low/flat ground and up to ~3.2x as much on high
 /// ground. A fixed curve baked once at level load in the original, a pure function of `row` here.
 pub fn disp_sensitivity(row: usize) -> i32 {
@@ -152,7 +152,7 @@ impl Theme {
         self.water[(y % DISP_SIZE) * DISP_SIZE + x % DISP_SIZE]
     }
 
-    /// The sea's own ripple/shimmer (pop3-rev-analysis.md "Water rendering (watdisp.dat)"): two reads of `water`,
+    /// The sea's own ripple/shimmer (rev/terrain.md "Water rendering (watdisp.dat)"): two reads of `water`,
     /// each scrolled `turn % 256` texels along the texture's own diagonal, in opposite directions, summed -
     /// `(x, y)` the same per-pixel coordinate `disp`/`water` are already sampled at elsewhere (`terrain_texture::
     /// PX_PER_CELL`). Returns `(height_offset, light)`: a small ripple height and a brightness-like "shimmer"

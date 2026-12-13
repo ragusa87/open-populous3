@@ -1,4 +1,4 @@
-//! Swarm, insect plague (pop3-rev-analysis.md "Per spell" 5, "Insect plague ('Swarm')"), an effect
+//! Swarm, insect plague (rev/spell-effects.md "Per spell" 5, "Insect plague ('Swarm')"), an effect
 //! (`effect::EffectKind::Swarm`): no terrain change, no drawable body of its own (same convention as
 //! `swamp` - only its separately-spawned bee-dots are drawn, client-side). A cloud wanders loosely around
 //! its cast point ("home") for `DURATION` turns: beyond `LEASH_CELLS` of it, it steers back; otherwise it

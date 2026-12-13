@@ -9,7 +9,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   plan away); the guard post's own marks ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
 - [ ] Blueprint: tune `STEEP_SPREAD` (200, placeholder); check the door side (local -z) of kinds other than the boat
   hut against the original objects ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
-- [ ] Spacing between buildings (pop3-rev-analysis.md "Building placement: spacing, facing, footprints, styles,
+- [ ] Spacing between buildings (rev/buildings.md "Building placement: spacing, facing, footprints, styles,
   add-ons"): the original keeps **footprints** one cell apart, diagonals included (the 3 x 3 cells around each
   footprint cell must hold no other building or plan; another tribe's drum tower plan is exempt), not walls.
   Replace `placement::walls_touch` and `door_blocked` with that gap; also the NEAR rule (own building on the
@@ -24,7 +24,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Construction pace as the original: the client draws the stage from the wood stock already; the simulation
   still runs on `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP` and the `wood_on_the_way` throttle. Move it to the stock
   formula, the per-type costs and the half-the-braves fetch budget ([buildings.md "Building it"](../specs/buildings.md#building-it-design-deterministic-integer-state)).
-- [ ] Flattening as the original (pop3-rev-analysis.md "Flattening jobs, levelling and plans"): braves gather on a
+- [ ] Flattening as the original (rev/buildings.md "Flattening jobs, levelling and plans"): braves gather on a
   circle round the plan (half the type's work radius) and idle 8-15 turns; the plan hands out jobs every 16 turns
   by 7 conditions (wood below 100, unlevel points up to the type's cap, scenery, own non-workers, enemies,
   vehicles, workers on the footprint); a leveller waits 3 turns, jumps, moves the point 40 (small hut) or 24
@@ -34,7 +34,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   creation order within 16 cells, 48 for computer tribes) instead of ours (`tend_auto_work`, 3 cells, 4 workers);
   bring `BuildingKind::max_braves` in line with the traced maxima; computer tribes' idle brave/shaman entering the
   first house with room within 16 cells ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
-- [ ] Idle-unit work-site search (pop3-rev-analysis.md "Flattening jobs, levelling and plans"): not AI-only; the
+- [ ] Idle-unit work-site search (rev/buildings.md "Flattening jobs, levelling and plans"): not AI-only; the
   human tribe's idle braves join within 16 cells, a computer tribe's within 48 (ours: check the radius,
   [huts-and-training.md rule 8](../specs/huts-and-training.md#rules)).
 - [ ] Wood claimed across sites: two sites' braves can head for the same piece; braves of another task may take
@@ -49,7 +49,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   free cell outside; un-ignore `work::tests::a_worker_trapped_when_its_only_door_cell_gets_walled_never_gets_out`.
   Also the design note "a unit standing on a new site's footprint is moved to the nearest free cell" is not done
   ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).
-- [ ] Units inside a building (pop3-rev-analysis.md "Flattening jobs, levelling and plans"): the drag box never
+- [ ] Units inside a building (rev/buildings.md "Flattening jobs, levelling and plans"): the drag box never
   takes housed people (they are off the map), except a drum tower's occupant; stored groups, the Followers page's
   Housed row and Shift-click on a type do select them; a single click cannot.
 
@@ -60,7 +60,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Site visuals: update views per building (stable ids) instead of redoing them all on any change; compare the
   part order and structure with the original; chimney position per hut model; busy look for kinds other than huts
   and towers; the door pile drawn as a stack.
-- [ ] Building models (pop3-rev-analysis.md "Flattening jobs, levelling and plans"): the temple is the prayer hut
+- [ ] Building models (rev/buildings.md "Flattening jobs, levelling and plans"): the temple is the prayer hut
   in
   the tribe's colour; the guard post is the camp fire; reconversion has none (probably nothing drawn); wall and
   gate point at empty model slots.
@@ -71,18 +71,18 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   with the hut, passed on when it grows, deleted with it. Draw it that way, not from the level files.
 - [ ] Building debris: the dust puff and sound 0x13 where a piece lands (a splash in water) ([buildings.md
   "Explosion"](../specs/buildings.md#explosion-drawn)).
-- [ ] Burning building (pop3-rev-analysis.md "Burning, flooding, attacks and moving ground"): up to 6 fires, one
+- [ ] Burning building (rev/combat.md "Burning, flooding, attacks and moving ground"): up to 6 fires, one
   per
   fire point of the footprint shape, each 135 turns (grow 10 turns, fade the last 28); the building's own people on
   a fire point panic; no second building flame ([buildings.md "Damage and
   repair"](../specs/buildings.md#damage-and-repair)).
-- [ ] Flooded sinking (pop3-rev-analysis.md "Burning, flooding, attacks and moving ground"): 80 turns; lean toward
+- [ ] Flooded sinking (rev/combat.md "Burning, flooding, attacks and moving ground"): 80 turns; lean toward
   the side with the most land (8 directions, neighbours summed), sink rate 1 growing by 2 every 8 turns to 20, a
   yaw swing (+2 toward, -6 away, cap 56), tilt 8 a turn per axis to +-625, then a slide along the lean 2..26 a
   turn; no splash ([buildings.md "Foundation"](../specs/buildings.md#foundation-done-game_corefoundation)).
 
 ## Damage
-- [ ] Attacking buildings (pop3-rev-analysis.md "Burning, flooding, attacks and moving ground"): one occupant
+- [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): one occupant
   pulled
   out per 32 turns after 16 turns of shaking (ours: all onto the porch); all thrown out only by a wear hit at old
   build stage 3 or more, or by fire; a plan counts as defended while anyone not of the attacker's tribe stands on
@@ -90,7 +90,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   blast wears buildings 40 on its first turn ([combat.md "Attacking a building"](../specs/combat.md)).
 - [ ] Ashes ([combat.md "Ashes"](../specs/combat.md)): the hover text ("damaged ground", our words), the long damage
   smoke over them, the whirlwind's destruction.
-- [ ] Moving ground, level 10 (pop3-rev-analysis.md "Burning, flooding, attacks and moving ground"): no shake; the
+- [ ] Moving ground, level 10 (rev/combat.md "Burning, flooding, attacks and moving ground"): no shake; the
   island's buildings are deleted when it sinks and re-created when it rises, one build stage short (small hut at
   stage 2, medium and large at 1), rising 4 a turn from 1100 below over 275 turns with a rumble, then repaired with
   fetched wood as usual ([buildings.md "Damage and repair"](../specs/buildings.md#damage-and-repair)).
@@ -115,7 +115,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
 - [ ] [spec] Who fetches and builds when a hut grows or is repaired: its own occupants automatically, or braves sent
   by hand ([huts-and-training.md "Open questions"](../specs/huts-and-training.md#open-questions)).
-- [ ] [spec] Training huts (the code: 5 slots, admission every 16 turns, all trained at once, pop3-rev-analysis.md
+- [ ] [spec] Training huts (the code: 5 slots, admission every 16 turns, all trained at once, rev/combat.md
   "Burning, flooding, attacks and moving ground"): one at a time or five together in play, and the 100-turn spacing
   the store rule cannot give -
   one live log of a fresh warrior hut's cost/store/occupants first ([huts-and-training.md "Training huts"](../specs/huts-and-training.md#training-huts)).
@@ -131,10 +131,10 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] The levelling as the original: a 5-cell disc grown over about 21 turns (ours instant, radius 3, blend 4),
   acting on enemies, trees and swamps; the wildmen's conversion flash. Mind the torus-wrap regression on
   `levl2010.dat` ([buildings.md "Reincarnation site"](../specs/buildings.md#reincarnation-site-the-build-ritual)).
-- [ ] Site levelling (pop3-rev-analysis.md "Flattening jobs, levelling and plans"): it wraps correctly; only the 45
+- [ ] Site levelling (rev/buildings.md "Flattening jobs, levelling and plans"): it wraps correctly; only the 45
   cells of distance rings 0-3 (about 3.5 cells) are levelled, each at most 128 a turn.
 - [ ] Pillar rise as traced (256 below, +16 a turn for 16 turns) instead of `RISE_DEPTH`/`RISE_SECS` guesses; a
   replaced pillar is an ordinary full one, and the site never relocates to a dead shaman's position
-  (pop3-rev-analysis.md "Flattening jobs, levelling and plans").
+  (rev/buildings.md "Flattening jobs, levelling and plans").
 - [ ] Check the level 7 intro flyby and the site-build input lock do not fight over the camera.
 - [ ] The levelling ring's small sparkles live out their 6 turns instead of going with the levelling.

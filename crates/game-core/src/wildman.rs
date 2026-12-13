@@ -1,4 +1,4 @@
-//! Wildmen's idle loop (pop3-rev-analysis.md "Wildmen", fully traced): with nothing else to do, an idle
+//! Wildmen's idle loop (rev/people.md "Wildmen", fully traced): with nothing else to do, an idle
 //! wildman looks for a tree or plant to eat beside, within `TREE_SEARCH_RADIUS_CELLS`; failing that, a shore
 //! cell to drink at, within `SHORE_SEARCH_RADIUS_CELLS`. Confirmed `[exe]`: the full cycle is state 1 -> 8 ->
 //! (5 -> 15 eating, or 6 -> 16 drinking) -> 8 -> ..., with no hunger or thirst stat anywhere - both searches only

@@ -1,4 +1,4 @@
-//! Simulation time. One tick is one turn of the original game (`pop3-rev-analysis.md` "Turns and timing"),
+//! Simulation time. One tick is one turn of the original game (`rev/turn.md` "Turns and timing"),
 //! 12 per second. `Tick` is a moment (the map's counter), `Ticks` a length; durations are built from the
 //! original's turns (`Ticks::new`) or from our own guesses in seconds (`Ticks::secs`, `Ticks::millis`),
 //! never from frame time. The counter wraps after about 11 years: moments are compared by subtracting them.

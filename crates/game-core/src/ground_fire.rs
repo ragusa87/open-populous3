@@ -1,4 +1,4 @@
-//! A short fire on the ground (pop3-rev-analysis.md "Components": the fire 7/0x0A lightning lights where it burns no
+//! A short fire on the ground (rev/spells.md "Components": the fire 7/0x0A lightning lights where it burns no
 //! tree), an effect only seen: it does nothing to the world, the client draws it for its length.
 
 use crate::event::WorldEvent;
@@ -8,7 +8,7 @@ use crate::unit::cell_of;
 use crate::tribes::Owner;
 
 /// How long it burns: brief, like the blast's own explosion burst it lands alongside (seen directly in-game; the
-/// original's own burn-length fields were never decoded by trace, pop3-rev-analysis.md "Fireball impact
+/// original's own burn-length fields were never decoded by trace, rev/fire.md "Fireball impact
 /// (Firestorm, Blast)", so the exact turn count stays a guess).
 pub const TICKS: Ticks = Ticks::new(9);
 
@@ -22,7 +22,7 @@ pub fn lasting(owner: impl Into<Owner>, at: (u16, u16), ticks: Ticks) -> Effect 
     Effect::new(owner, at, Countdown::new(ticks), EffectKind::GroundFire)
 }
 
-/// The "burn cell" mechanic (pop3-rev-analysis.md "Components" "Burn cell", 7/0x05; shared by Lightning's own
+/// The "burn cell" mechanic (rev/spells.md "Components" "Burn cell", 7/0x05; shared by Lightning's own
 /// strike and Blast's own cast chain, both of which spawn this same effect): once, on the cell under `at`, whatever
 /// burns there catches fire (`GameMap::flammable`: a tree with wood left, a plant, a wood piece), otherwise a short
 /// ground fire is lit.
@@ -35,7 +35,7 @@ pub fn burn_cell(owner: impl Into<Owner>, at: (u16, u16), flammable: impl Fn((i3
 }
 
 /// How long a burnt wood piece's flame lasts: a guess, the original's burning wood pile is not traced; by the
-/// shared burn helper's 100-wood floor (pop3-rev-analysis.md "Ground fire, ignited trees, and a burning building's
+/// shared burn helper's 100-wood floor (rev/fire.md "Ground fire, ignited trees, and a burning building's
 /// flame") a pile of 100 is gone after its first turn, so a short flame like a bare-ground one.
 pub const WOOD_PIECE_TICKS: Ticks = TICKS;
 

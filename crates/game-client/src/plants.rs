@@ -1,4 +1,4 @@
-//! A level's plants (`GameMap::plants`, pop3-rev-analysis.md "Scenery looks: plants and prayer heads"): each one
+//! A level's plants (`GameMap::plants`, rev/camera.md "Scenery looks: plants and prayer heads"): each one
 //! camera-facing sprite from `hfx0-0.dat` (`PLANT_SPRITES`), bottom-centred on it like the volcano's rocks, never
 //! turning nor moving. Only with the original files: our own maps have no plants.
 

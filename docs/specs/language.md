@@ -51,5 +51,5 @@ original has no text for (sandboxes, new UI). Chosen format: **Fluent** (`.ftl`,
 ## Open
 - Which text number names each level: the groups have different lengths, and no table in `POPTB.EXE` pairs 647
   with 653 (u16 or u32). The scripts' message numbers (`CREATE_MSG_NARRATIVE idx`) do not help: they go through
-  a fixed table of message texts (pop3-rev-analysis.md "Messages: icons and the message dialog"), not an offset.
+  a fixed table of message texts (rev/ui.md "Messages: icons and the message dialog"), not an offset.
   Maybe the level header holds one: to find.

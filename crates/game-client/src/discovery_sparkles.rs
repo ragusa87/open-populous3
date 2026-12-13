@@ -1,4 +1,4 @@
-//! The discovery cinematic's sparkles (pop3-rev-analysis.md "Discovery cinematic: the reward flies to the panel",
+//! The discovery cinematic's sparkles (rev/worship.md "Discovery cinematic: the reward flies to the panel",
 //! "Sparkle burst"): a burst of 200 sparks where the reward starts, and a twinkle on its tile once it heads there.
 //! On screen (UI), on the cinematic's own frames (`discovery`): they stop while paused. The burst's sparks are the
 //! original's alpha sprites (hfx 1294-1299, one in 16 hfx 1288-1293) on a random frame of 6, each tinted a random

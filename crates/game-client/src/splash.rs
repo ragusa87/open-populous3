@@ -1,5 +1,5 @@
 //! The splash where someone goes into the sea, or a drowned spirit rises out of it (`EffectKind::Splash`,
-//! pop3-rev-analysis.md "Drowning splash"): standing on the sea's surface as drawn
+//! rev/people.md "Drowning splash"): standing on the sea's surface as drawn
 //! (`ground_material::drawn_water_lift`) for the effect's 16 turns. With the original files, the original's
 //! camera-facing animation (`hfx0-0.dat`, `catalog::SPLASH_SPRITES`, 16 frames over its life: the rate is ours, the
 //! original steps it on its untraced draw clock). Without them (`--no-original`), our own look (`[ours]`): a patch

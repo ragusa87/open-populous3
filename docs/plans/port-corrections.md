@@ -8,9 +8,9 @@ this file carries former Tier A.
 **Working method per item**: read the referenced `pop3-rev/docs/for-open-populous.md` section (§N) in full first —
 this plan only carries pointers and this-repo-side triage notes, not the findings themselves, to avoid a second
 copy to keep in sync. Use the `original-game-spec` skill's "Updating TODO.md and our specs" conventions: rewrite
-the affected TODO.md bullet(s) with the concrete rule plus a pointer to the matching `pop3-rev-analysis.md`
+the affected TODO.md bullet(s) with the concrete rule plus a pointer to the matching `rev/README.md`
 section (never a raw address outside that file), fix any spec prose the finding corrects, keep addresses/offsets
-confined to `pop3-rev-analysis.md`. Only once an item is actually ported, go back to `pop3-rev`'s
+confined to `rev/README.md`. Only once an item is actually ported, go back to `pop3-rev`'s
 `docs/for-open-populous.md` and trim that bullet (and, once a whole numbered section is absorbed, that section
 too) — its own AGENTS.md reserves that trim for "a future session that DOES have open-populous attached," which
 is what each of these sessions now is. Tick an item below `[x]` once trimmed on the pop3-rev side, don't just tick
@@ -34,7 +34,7 @@ Delete this file once all items below are ported and trimmed.
   ground alongside it, not a correction.
 - **§7 Angel of Death is NOT as stale as the propagation plan's top-line bullet claims.** The "Known starting
   condition" warning (an earlier session's edits were lost to an uncommitted-working-tree reset) is for real, but
-  checking `pop3-rev-analysis.md`'s current "Angel of Death mechanics" section shows most of the *later*
+  checking `rev/README.md`'s current "Angel of Death mechanics" section shows most of the *later*
   follow-up findings already survived somehow (the 3D-mesh companion object, its pose-blend ramp, the
   angel-vs-angel pure stat exchange, the per-type stat table, the firewarrior-damage/Whirlwind-immunity
   re-checks) — only the *opening cast sequence* is the old, pre-correction text: it says **36** spark particles
@@ -47,7 +47,7 @@ Delete this file once all items below are ported and trimmed.
   is re-reading the current target before writing anything.
 
 ## Suggested order (do first, fastest value — exact landing spots confirmed above)
-1. [x] **§15** construction worker throttling + wood-delivery — ported to `pop3-rev-analysis.md` "Building
+1. [x] **§15** construction worker throttling + wood-delivery — ported to `rev/buildings.md` "Building
    construction and wear" and `../todo/buildings.md` "Construction pace" (2026-11-06); trimmed from `pop3-rev`'s
    `docs/for-open-populous.md` (both the §15 section and its propagation-plan bullet). Left as a follow-up, not
    done here: `game-core`'s own `work.rs` wood-fetch throttle still differs from the now-confirmed exe rule

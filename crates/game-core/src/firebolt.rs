@@ -110,7 +110,7 @@ pub fn reload_step(left: u8, now: Tick) -> u8 {
 }
 
 /// A target's share of `TARGET_DAMAGE`, out of 256 (constant.dat values; the warrior's 5 % kept as 12/256; the
-/// Angel of Death's 25/256, `SW_BLAST_DAMAGE_AOD`, the exe's own per-type table, pop3-rev-analysis.md "Angel of
+/// Angel of Death's 25/256, `SW_BLAST_DAMAGE_AOD`, the exe's own per-type table, rev/angel-of-death.md "Angel of
 /// Death mechanics").
 pub fn bolt_share(kind: UnitKind) -> u16 {
     match kind {
@@ -228,7 +228,7 @@ impl GameMap {
 
     /// What a hitting bolt does where it lands.
     fn bolt_hit(&mut self, b: &Firebolt) -> Vec<WorldEvent> {
-        // A ghost firewarrior's own shots are cosmetic only (docs/plans/ghost.md, pop3-rev-analysis.md: "their
+        // A ghost firewarrior's own shots are cosmetic only (docs/plans/ghost.md, rev/spell-effects.md: "their
         // shots do nothing"): the throw animation already played (`throw_fire`), nothing follows on arrival.
         if self.unit(b.thrower).is_some_and(|t| t.statuses.ghost) {
             return Vec::new();

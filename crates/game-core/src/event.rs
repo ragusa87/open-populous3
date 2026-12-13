@@ -20,7 +20,7 @@ pub enum WorldEvent {
     /// Throws the unit (`Unit::fling`), unless its `kind` of push spares it (`effect::pushes`).
     Push { unit: UnitId, vel: Velocity, kind: PushKind },
     Panic { unit: UnitId },
-    /// Catches fire (`Unit::catch_fire`, pop3-rev-analysis.md "Volcano lava flow"): lava's own per-turn burn and
+    /// Catches fire (`Unit::catch_fire`, rev/fire.md "Volcano lava flow"): lava's own per-turn burn and
     /// Volcano's own turn-110 destruction alike — confirmed: the original never kills outright there, only sets
     /// this flag and lets it run its course.
     Ignite { unit: UnitId },
@@ -46,7 +46,7 @@ pub enum WorldEvent {
     BuildingBurnedDown { tribe: Owner },
     /// Sets what burns on the cell on fire (`GameMap::burn_cell_at`): its trees, plants and wood pieces.
     BurnCell { cell: (i32, i32) },
-    /// A lava flow finished (`lava::Lava`, pop3-rev-analysis.md "Volcano lava flow"): its whole reached footprint
+    /// A lava flow finished (`lava::Lava`, rev/fire.md "Volcano lava flow"): its whole reached footprint
     /// becomes a permanent building-ash scorch mark (`GameMap::ashes`, the same as a destroyed building's own).
     Scorch { cells: Vec<(i32, i32)> },
     /// A new effect, ticking from the next turn; its id is given then.
@@ -106,7 +106,7 @@ pub enum WorldEvent {
     /// Teleports `unit` to `to`, landing there like a teleported shaman (`Unit::arrive_at`): Armageddon's arrivals.
     Arrive { unit: UnitId, to: (u16, u16) },
     /// A wildman on a coast or sea cell in a Convert's square walks to `to`, inland, and waits there
-    /// `convert::INLAND_WAIT` without wandering off (pop3-rev-analysis.md "Convert wild").
+    /// `convert::INLAND_WAIT` without wandering off (rev/spell-effects.md "Convert wild").
     StepInland { unit: UnitId, to: (u16, u16) },
     /// Sends `unit` walking to `to` (`Order::MoveTo`): Armageddon's fighters running into the middle.
     Rally { unit: UnitId, to: (u16, u16) },

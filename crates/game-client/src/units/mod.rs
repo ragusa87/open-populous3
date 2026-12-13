@@ -761,7 +761,7 @@ fn sync_unit_views(
 /// A unit standing in a built building is not seen (one aboard a vehicle is, in it: `riding`) (walking in or out by the door it is, in a
 /// building under construction, open, it is, and up a tower's lookout it is: `standing_in`).
 /// Whether the player cannot see `u` at all: inside a building that hides its people (`hidden_inside`), or another
-/// tribe's invisible person (pop3-rev-analysis.md "Order validation: invisible enemies, wildmen, empty trees": not
+/// tribe's invisible person (rev/orders.md "Order validation: invisible enemies, wildmen, empty trees": not
 /// drawn, so never hovered; the player's own are drawn translucent).
 pub fn unseen(map: &game_core::map::GameMap, u: &game_core::unit::Unit) -> bool {
     hidden_inside(map, u) || invisible_to_player(u)
@@ -907,7 +907,7 @@ fn ghost_material(base: &Handle<UnitSpriteMaterial>, ghosts: &mut GhostMaterials
 pub struct HealthBars(pub bool);
 
 /// Whether `u`'s health bar shows: selected or under the mouse (the generated art's own), or with the option on, one
-/// of the player's damaged people, unless low on life (its sparkles show instead) or a ghost (pop3-rev-analysis.md
+/// of the player's damaged people, unless low on life (its sparkles show instead) or a ghost (rev/spell-art.md
 /// "Status markers over people").
 pub fn bar_shown(u: &Unit, picked: bool, generated: bool, option: bool) -> bool {
     let damaged = u.owner == PLAYER && !u.health.is_full() && !u.health.is_low() && !u.statuses.ghost;

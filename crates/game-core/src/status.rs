@@ -1,5 +1,5 @@
-//! Spell statuses on a person (pop3-rev-analysis.md "Unit record": flag bits, each with its timer). Shield and
-//! bloodlust run out (`Timed`, pop3-rev-analysis.md "Status markers over people", Blinking).
+//! Spell statuses on a person (rev/reference.md "Unit record": flag bits, each with its timer). Shield and
+//! bloodlust run out (`Timed`, rev/spell-art.md "Status markers over people", Blinking).
 
 use crate::time::{Every, Tick};
 
@@ -15,7 +15,7 @@ pub const BLINK_STEPS: u8 = 15;
 pub const INVIS_STEPS: u8 = 180;
 /// `HYPNO_COUNT_X8` (file and exe 55): 440 turns, 36.7 s (docs/specs/spells.md).
 pub const HYPNO_STEPS: u8 = 55;
-/// `GIVE_UP_AND_SULK`'s hypnotism re-roll (`0x41CA10`, pop3-rev-analysis.md "GIVE_UP_AND_SULK"/`0x41CA10`):
+/// `GIVE_UP_AND_SULK`'s hypnotism re-roll (`0x41CA10`, rev/orders.md "GIVE_UP_AND_SULK"/`0x41CA10`):
 /// the floor every re-rolled countdown starts from, plus a uniform random extra on top in
 /// `GIVEUP_HYPNO_RANGE_MIN..=GIVEUP_HYPNO_RANGE_MAX` steps.
 pub const GIVEUP_HYPNO_BASIS: u8 = 8;

@@ -287,7 +287,7 @@ fn default_allies() -> [u8; TRIBES] {
 
 /// The distinct owners among the level's shaman things, sorted, as tribes (a shaman thing's owner is
 /// never the neutral wildman sentinel, so every one resolves).
-/// The tribes a level plays with, from its header's byte 88 (`LevelHeader::tribes`, pop3-rev-analysis.md "Level
+/// The tribes a level plays with, from its header's byte 88 (`LevelHeader::tribes`, rev/levels.md "Level
 /// header tribes, level 54 and level names"): `count` makes tribes 0..count-1 active, from blue with no gaps. Out of
 /// range (0 or more than `TRIBES`): all of them [ours].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

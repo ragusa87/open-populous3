@@ -1,4 +1,4 @@
-//! The minimap's marks (pop3-rev-analysis.md "Minimap and planet view" "Minimap"): a dot per person and building
+//! The minimap's marks (rev/ui.md "Minimap and planet view" "Minimap"): a dot per person and building
 //! in tribe colours, the shaman a ringed disc, the fights' blinking swords, and at the centre a circle in the
 //! player's colour with a white needle pointing north. Pure: the map in, the dots out, then painted into the
 //! minimap's own (already turned) image through its `View`.

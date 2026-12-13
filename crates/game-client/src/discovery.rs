@@ -1,4 +1,4 @@
-//! The discovery cinematic (pop3-rev-analysis.md "Discovery cinematic: the reward flies to the panel"): a player's
+//! The discovery cinematic (rev/worship.md "Discovery cinematic: the reward flies to the panel"): a player's
 //! pending discovery (`game_core::discovery`) flies from the vault to its panel button, from its start turn to the
 //! turn it lands. The exe counts drawn frames; ours spreads its frames over the flight's turns, on `SimNow`, so it
 //! stops while paused and arrives on the landing turn.

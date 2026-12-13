@@ -1,4 +1,4 @@
-//! How far a shaman casts (pop3-rev-analysis.md "Range"): a spell's `SP_W_RANGE`, scaled by the
+//! How far a shaman casts (rev/spells.md "Range"): a spell's `SP_W_RANGE`, scaled by the
 //! caster's altitude band, a third more from a finished drum tower. Checked when aiming, like the
 //! original, not when the command runs.
 

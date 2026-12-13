@@ -87,7 +87,7 @@ pub trait Ground {
     }
 }
 
-/// What makes a whole cell unwalkable, whatever its slope (pop3-rev-analysis.md "Walkable slope": the original's
+/// What makes a whole cell unwalkable, whatever its slope (rev/people.md "Walkable slope": the original's
 /// cell flags 0x4 and 0x80000).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Blocker {

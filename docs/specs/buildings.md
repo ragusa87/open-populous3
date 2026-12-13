@@ -35,7 +35,7 @@ frame, world units; the boat hut's jetty left out), turned with its facing (`Bui
 those within a cell around it are pulled halfway, except sea, which stays sea (a boat hut keeps its water on the
 jetty side). Then the reincarnation sites level their disc (`level_around`, 3/4 cells, at least 32). Level 4 has a
 hut on a sea-level shore: it now stands on sand; level 19's boat hut keeps the inlet its jetty points into.
-Sea, as placement and walking read it (pop3-rev-analysis.md "Sea, shore and land" [exe]): a height point is sea only
+Sea, as placement and walking read it (rev/terrain.md "Sea, shore and land" [exe]): a height point is sea only
 when it and its 8 neighbours are at sea level (`Heightmap::is_water`), a cell open sea when its 4 corners are, and
 the ground shader draws water from the same rule (`terrain_texture::looks_like_sea` = `unit::is_sea`). The original
 also has, not done here: 14 shore shapes with sub-cell land masks (a shore cell is land only in a 128-unit band along
@@ -87,7 +87,7 @@ By stage (`Building::stage`, client `construction.rs`):
 - Blueprint: the same white mark as the Build tab's blueprint (`blueprint::mark_mesh`), draped on the ground and
   redrawn every frame, no model.
 - Under construction, dismantling or damaged, an original model as the original draws it [exe, measured]
-  (pop3-rev-analysis.md "Drawing a building by stage"; `original_models::staged_object_mesh`): no beams from edges
+  (rev/buildings.md "Drawing a building by stage"; `original_models::staged_object_mesh`): no beams from edges
   and no height cut. Its stage (0-3, `construction::construction_stage`: `(stock × 4 - 1) / (cost - 1)` in wood,
   a hut 0, 1, 2) picks the faces its per-face stage byte (objects.md `facs` byte 59, `Face::at_stage`) shows then,
   some of them in plain wood: atlas tile 250 over the whole face, a wooden border round a see-through middle, so
@@ -151,7 +151,7 @@ masks but are not on the panel; 18 and 19 (vault, prison) are always set and nev
 tiles named (`panel_name`), "?" for discoverable, empty slot for hidden, hover describes. A last tile, always
 available, is the camp fire (see "Camp fire"). Icons are drawn, indexed in the cursor's order, which is right: the
 original stores each button's own sprite id, in that order (temple 1032, firewarrior 1031), so the index is not the
-slot index and must not be shifted (pop3-rev-analysis.md "Build panel building buttons"). The "?" is drawn alone, not
+slot index and must not be shifted (rev/ui.md "Build panel building buttons"). The "?" is drawn alone, not
 over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availability 3, its meaning not known.
 
 ### Blueprint
@@ -172,12 +172,12 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
   (`placement::walls_touch`): a free cell always runs between two buildings, so walkers pass between them. In the
   original levels, no two of the 593 buildings within 3 cells of each other stand wall to wall (284 with exactly
   one cell between, 4 touching only at a corner, allowed too); the original's own placement rule is not traced
-  (a candidate: the ring bit 0x4 of the per-type shape mask, pop3-rev-analysis.md "The queue at the door"; nor
+  (a candidate: the ring bit 0x4 of the per-type shape mask, rev/buildings.md "The queue at the door"; nor
   whether it keeps the walls or the whole footprints apart).
 - A left click on a valid spot places it (`Command::PlaceBuilding { player, kind, x, z, facing, braves }`): the
   blueprint stays drawn on the ground as a construction site, a `Building` with a `stage` (Blueprint / Under
   construction / Built / Dismantling) and its wood counts. A size-0 tree under it stays invisible and does not grow back while covered.
-- As the original (pop3-rev-analysis.md "Holding a building plan" [exe]; `blueprint::keeps_holding`): a plain click
+- As the original (rev/ui.md "Holding a building plan" [exe]; `blueprint::keeps_holding`): a plain click
   places it and stops holding the plan; Ctrl or Alt + click keeps it for another (walls stay held anyway); a
   refused spot plays the "wrong" buzz (0x25) and keeps it; a placed one the stamp (0x24), a turn (Space) its sound
   (0x26); right click or Esc puts it away (Esc then does not pause the game). Not done from that section: Shift +
@@ -186,14 +186,14 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
 - The braves selected when placing are assigned to it. Later, selecting braves and clicking the site assigns them
   (`Command::Assign { player, site, units }`).
 - A site needs at least one assigned brave to progress (none: it just waits); each kind has only a maximum.
-  The original differs (pop3-rev-analysis.md "Measured on level 1: a warrior hut built by 6 braves", measured):
+  The original differs (rev/buildings.md "Measured on level 1: a warrior hut built by 6 braves", measured):
   with no brave selected, idle braves take a plan by themselves. Each person keeps an idle counter, +1 a turn while
   standing idle; at 256, every turn, a brave outside any building joins the FIRST plan of its own tribe (plan
   creation order, not the nearest) that is not built yet, has fewer workers than its kind's maximum, and lies within
   16 cells (squared whole-cell distance, wrapping; computer tribes 48 cells) - joining is our `Command::Assign` for
   that one brave; if none qualifies the counter goes back to 128 (retry every 128 turns). Housed people never join.
   Maximum workers by kind [exe]: hut 4/6/8 by size, drum tower 9, temple 14, spy hut 12, warrior hut 12,
-  firewarrior hut 12, reconversion 14, wall 2, gate 9 (full list in pop3-rev-analysis.md; our "Cost" table below
+  firewarrior hut 12, reconversion 14, wall 2, gate 9 (full list in rev/README.md; our "Cost" table below
   differs). The same helper, computer tribes only: an idle brave or shaman enters the first own built house with a
   free slot within 16 cells. Ours instead: huts-and-training.md rule 8 (`tend_auto_work`, [ours]); the traced rule
   is not done ([backlog](../todo/buildings.md)). More
@@ -206,7 +206,7 @@ Done:
   footprint; Site: within `SPAWN_FLAT_RADIUS` of a reincarnation site; Tree: a cell with a tree that has wood; Campfire: its cell; Totem: within
   `worship::TOTEM_MARGIN` of a totem not sunk yet, `GameMap::totem_at`),
   `too_steep` (height points under the footprint spread more than `STEEP_SPREAD` = 200, placeholder; the original
-  tests each footprint cell's own corner spread against `BUILD_ALT_DIFF2` 160, pop3-rev-analysis.md "Building
+  tests each footprint cell's own corner spread against `BUILD_ALT_DIFF2` 160, rev/buildings.md "Building
   placement: spacing, facing, footprints, styles, add-ons"), `shore_ok`,
   `door_blocked` [ours: not traced as a rule from the original's own placement code - a one-off check this
   session over every original level's own layout found none of its 598 standing buildings, over 43 levels, with
@@ -309,7 +309,7 @@ the building shows it at once.
   with all the player's braves and runs that many ticks before the shot.
 
 Not done yet: the gathering look, the tooltip's brave icons, wood claimed by braves of another site, and a jump
-per point being the game's rule (to check). Hammering itself is the original's (pop3-rev-analysis.md "The hammering
+per point being the game's rule (to check). Hammering itself is the original's (rev/buildings.md "The hammering
 pose"): anim 11, swung once every 16-31 turns with its sound (`art::hammer_turn`); the original also has a brave
 stand idle 8-15 turns while the plan has no building yet (ours only hammers once it has).
 
@@ -321,7 +321,7 @@ taking turns. A walker's claim now counts only when it is nearer the point than 
 brave already there jumps (`flatten_step`; test `a_crowded_site_finishes_its_last_flatten_point`: 130 turns
 instead of 326).
 
-The original's pace (pop3-rev-analysis.md "Building construction and wear" [exe]) is NOT a per-worker timer: the
+The original's pace (rev/buildings.md "Building construction and wear" [exe]) is NOT a per-worker timer: the
 building's 0-4 visual stage follows a wood-stock counter against a per-type total cost (300/900/1100/800/200/500/1100
 wood by kind, as listed there), `stage = clamp((stock × 4 - 1) / (cost - 1), 0, 3)` - the client draws it so
 (`construction::construction_stage`), the simulation still runs on `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP`, which
@@ -330,7 +330,7 @@ half of the site's currently assigned braves (rounded down, at least one), minus
 to how much is still needed - not on a 16-turn cycle (that rhythm is the huts' growth check), and not where "each kind
 has only a maximum" is enforced. Ours (`wood_on_the_way`: at most needed - delivered braves out at once) is a
 different rule. A delivered load goes straight into the stock (no pile dropped at the site), the stock rising 100
-and the stage following the formula. Measured on level 1 (pop3-rev-analysis.md "Measured on level 1: a warrior hut
+and the stage following the formula. Measured on level 1 (rev/buildings.md "Measured on level 1: a warrior hut
 built by 6 braves"): 6 braves built a warrior hut in 600 turns, levelling one jump per about 25 turns per brave, each
 jump setting a footprint cell straight to the target height; up to 4 of the 6 in the wood sub-state at once (more
 than the half budget). Whether braves gather and watch first before flattening is not traced.
@@ -385,7 +385,7 @@ A building that blows up is drawn only, the simulation just removes it (`game-cl
 `BuildingExploded { building, start }` message copies the building's view while it is still drawn, whatever drew it
 (original model, generated kit, stand-in box). Each polygon (triangles sharing a corner: a quad, a flat face) flies
 on its own: out from the middle and a little to the side, up, spinning about its own axis, falls back under gravity
-and is gone the moment it lands, as the original's (pop3-rev-analysis.md "Flying faces (the partial explosion)"
+and is gone the moment it lands, as the original's (rev/buildings.md "Flying faces (the partial explosion)"
 [exe]); the explosion is let go 3 s after the blast. Poses are functions of the start
 tick and the drawn moment, seeded by the building's id. The buildings sandbox has a row of built huts (sizes 1-3),
 training units (not the temple), vehicle huts and the prison (`SANDBOX_BLASTS`, south) that blows up in a loop: it
@@ -408,13 +408,13 @@ Seen in the game once the island is up (wood in the building / wood needed): eve
 common percentage and no link with the island heights stored under them (huts at heights 30 to 90 all show 1/3):
 the rule is unknown (fixed per kind, random, or from how far the ground moved).
 
-The original's reaction to moved ground does not explain it (pop3-rev-analysis.md "Terrain changes: what reacts"):
+The original's reaction to moved ground does not explain it (rev/spell-effects.md "Terrain changes: what reacts"):
 after a terrain change near it, a building only re-levels its footprint towards its average height, or collapses
 when a footprint cell is more than 200 away; it never loses part of its wood. The island's lost pieces must come
 from elsewhere: the atlantis effects (89/90) themselves, a partial explosion like the earthquake's (effect 14), or
 the building's second destroy reason (sub-state 2, now implemented below, but still not traced as the cause of
 this specific case). Likeliest candidate, not confirmed as this trigger: the Earthquake spell's traced building
-shake (pop3-rev-analysis.md "Per spell" 14, "Building ashes"): 3 independent 20/128 rolls (turns 24, 56, 88), each a
+shake (rev/spell-effects.md "Per spell" 14, "Building ashes"): 3 independent 20/128 rolls (turns 24, 56, 88), each a
 flat −100 wood (one piece) on a hit - 0 to 3 pieces lost, no fixed percentage, exactly the shape seen. It matches if
 the atlantis rise is scripted as an Earthquake-type effect rather than a plain terrain write: to check in the level's
 script/triggers, or live by watching for the spell's 120-turn shake cadence during the rise. Effects 89/90 (sink the
@@ -439,7 +439,7 @@ collapses:
   footprint's fine cells (`Building::walled_cells`) are at or below sea level, it starts sinking
   (`Collapse::Sinking`, `foundation::SINK_TICKS` = 80 turns) instead - a water-sited kind is immune, it just sits
   there. Drawn client-side (`buildings.rs`'s `sink_and_rock`), `[ours]` throughout (the original's own compass-
-  histogram lean target and oscillator formula are not confirmed, pop3-rev-analysis.md "Building sinking
+  histogram lean target and oscillator formula are not confirmed, rev/spell-effects.md "Building sinking
   (flooded destruction)", and its own "units" don't translate cleanly to ours): it drops on an accelerating curve
   to `SINK_DEPTH` (2.4 cells, enough to clearly go under) and shrinks to `SINK_SHRINK` of its size, both by the
   time it is gone; rather than the trace's own back-and-forth oscillation (read as mere shaking in practice), it
@@ -485,7 +485,7 @@ runs out by the door in panic (a `Panic` each, `Action::Panicking`), builders in
 damage smoke (a `smoke::damage` effect, 3 s, drawn by `smoke::SmokeView` as dark puffs), and with none left it is
 removed. A kind with no blueprint (guard post, gate...) has no wood to lose. While it burns,
 its braves only fetch wood and nobody builds in it. The library (vault) and the prison never burn
-(`BuildingKind::fireproof`). Drawn (pop3-rev-analysis.md "Ground fire, ignited trees, and a burning building's
+(`BuildingKind::fireproof`). Drawn (rev/fire.md "Ground fire, ignited trees, and a burning building's
 flame"; client `burning_buildings.rs`): one independent companion fire (`fire_flame::CompanionFire`, shared with
 burning trees, trees.md), spawned once at the building's door (`Building::door`), not parented to its model - this
 replaced an earlier footprint grid of 9 flame boards over the building (`fire_bases`, removed). Its size is the camp
@@ -572,7 +572,7 @@ it" (the original's pace).
 
 ## Reincarnation site: the build ritual
 Code: `game_core::site`, client `sites.rs`, `site_shot.rs`, `levelling_ring.rs`. The site's data and pillars:
-units.md "Reincarnation site". From pop3-rev-analysis.md "Reincarnation sites", "Build/rebuild ritual", "Pillars" [exe]:
+units.md "Reincarnation site". From rev/worship.md "Reincarnation sites", "Build/rebuild ritual", "Pillars" [exe]:
 - Not instant, and driven by the shaman: she walks to the anchor, settles 12 turns, triggers a ground levelling to
   the site height over a 5-cell disc in about 21 turns (with effects on enemies, trees and swamps), then fires one
   projectile per pillar slot a turn apart (slot order 7..0), each pillar appearing 1-3 turns after its shot lands and
@@ -642,5 +642,5 @@ it (instead of walking there).
   selected.
 - Guard posts' torches (objects 190-193, blended tile 92) would be drawn with `flame.rs` once guard posts have an
   original object (the firewarrior and prayer huts' torches burn). What makes permanent torches is not found: the
-  only exe mechanism seen spawning a fire scenery object on a building (pop3-rev-analysis.md "Ground fire, ignited trees, and a burning
+  only exe mechanism seen spawning a fire scenery object on a building (rev/fire.md "Ground fire, ignited trees, and a burning
   building's flame", the visible-flame addition) belongs to the burn-damage state and has a single caller, so it is not it.

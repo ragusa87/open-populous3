@@ -12,7 +12,7 @@ pub const BEAM: f32 = 0.022;
 /// A segment between two points (cells).
 pub type Edge = (Vec3, Vec3);
 
-/// The construction stage (0-3) a building shows with `used` of its `of` pieces of wood (pop3-rev-analysis.md
+/// The construction stage (0-3) a building shows with `used` of its `of` pieces of wood (rev/buildings.md
 /// "Drawing a building by stage" [exe]): `(stock × 4 - 1) / (cost - 1)` in wood, clamped; a hut (3 pieces) shows
 /// stages 0, 1, 2, a drum tower (9) 0, 0, 1, 1, 2, 2, 3, 3.
 pub fn construction_stage(used: u8, of: u8) -> u8 {

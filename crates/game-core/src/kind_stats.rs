@@ -1,5 +1,5 @@
 //! What each kind of person is made of, in one table (docs/specs/combat.md): life, healing, and later its fighting
-//! numbers. Values from pop3-rev-analysis.md, each field saying where.
+//! numbers. Values from rev/README.md, each field saying where.
 
 use crate::time::Every;
 use crate::unit::UnitKind;
@@ -36,7 +36,7 @@ pub struct KindStats {
     /// Ghost Army (docs/plans/ghost.md): `None` for a kind that can never be copied (Wildman, AngelOfDeath — never
     /// one of a tribe's own followers/shaman anyway). For the rest: `priority` picks among several kinds present at
     /// once (lower wins — shaman > firewarrior > preacher > spy > warrior > brave, traced,
-    /// pop3-rev-analysis.md "Per spell" 9); `count` is how many ghosts are made when this kind wins.
+    /// rev/spell-effects.md "Per spell" 9); `count` is how many ghosts are made when this kind wins.
     pub ghost_cast: Option<GhostCast>,
 }
 

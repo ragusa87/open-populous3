@@ -163,7 +163,7 @@ pub struct SpellStats {
     /// The most charges this spell can hold (`SP_1_OFF_MAX_<X>`; big spells hold fewer).
     pub max_charges: u8,
     /// `SPELL_<X>_OPT_S` (spells.md "Original balance"): the original's own "advisor" pacing, in seconds, for
-    /// this spell to reach full charge (`pop3-rev-analysis.md` "The mana bar (HUD)").
+    /// this spell to reach full charge (`rev/economy.md` "The mana bar (HUD)").
     pub advisor_seconds: u32,
     /// How far the shaman casts it at the middle altitude band (`SP_W_RANGE`, world units, `cast_range`);
     /// None: no limit (Teleport's 65 536 is the whole torus, Armageddon has none).
@@ -518,7 +518,7 @@ impl SpellBook {
 
     /// The spell the mana bar's "advisor" pacing estimate is read from: the first charging spell
     /// (`SpellSlot::takes_mana`), in book order — the same set `charge` splits mana between
-    /// (`pop3-rev-analysis.md` "The mana bar (HUD)": "pick a candidate spell the same way the distribution
+    /// (`rev/economy.md` "The mana bar (HUD)": "pick a candidate spell the same way the distribution
     /// loop itself does").
     pub fn charging_candidate(&self) -> Option<SpellStats> {
         self.slots.iter().find(|s| s.takes_mana()).map(|s| s.stats)

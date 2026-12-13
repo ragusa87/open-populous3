@@ -100,7 +100,7 @@ How the original maps it (scrolling backdrop?) is not checked. Generated maps ke
 - PopResourceEditor's level preview (its own approximation, not the game) uses row `height + 140`,
   column 64 as neutral light, +-16 for slope lighting, -16 on cliffs (|dh| > 10), and draws sea cells
   (height 0) as `bigfade[watdisp[x, y]]` (row 0).
-- **Row formula, traced from the exe this session** (pop3-rev-analysis.md "Terrain land colour"):
+- **Row formula, traced from the exe this session** (rev/terrain.md "Terrain land colour"):
   `row = clamp(height + 75 + (75 if blend != 0 else 0), 0, 1022)`, the
   SAME per-cell `blend` byte as "cliff" below (so almost every non-dead-flat cell gets the second +75: blend is
   0 only when a cell and all 8 neighbours share the same height) — no cell averaging, each of a quad's 4 corners
@@ -119,7 +119,7 @@ How the original maps it (scrolling backdrop?) is not checked. Generated maps ke
   same truncated integer already used for the `DISP_SENSITIVITY` lookup, with zero fractional precision surviving
   into the bigfade index. See "Our bake" below for what this settles.
 - Level `.dat` sunlight block (ShadeStart 28, ShadeRange 15, Inclination 32 or 64, see level-format.md) does
-  **not** feed the row: traced this session into the brightness column instead (pop3-rev-analysis.md "Terrain
+  **not** feed the row: traced this session into the brightness column instead (rev/terrain.md "Terrain
   land colour"). The ALACN world editor doesn't use it either: it colours land from its own height ramp and
   zeroes the block when saving.
 - No elevation-vs-theme override exists anywhere in the traced exe path (see "cliff" below): a row is picked
@@ -147,11 +147,11 @@ How the original maps it (scrolling backdrop?) is not checked. Generated maps ke
   code change needed - `pop3_format::theme::disp_mean()` (the thing "our bake's own 'subtract the file mean'"
   below refers to) is already dead code, called only by its own unit test, not from any live bake/shader path -
   but see "Our bake" for what, if anything, downstream reasoning assumed the old narrow ranges.
-- **Confirmed from the exe this session** (pop3-rev-analysis.md "Terrain land colour"): the game reads the byte
+- **Confirmed from the exe this session** (rev/terrain.md "Terrain land colour"): the game reads the byte
   as SIGNED (no re-centring, no per-theme constant) and uses it twice. (1) As the bigfade row's jitter, scaled by
   a fixed altitude-dependent sensitivity curve baked once at level load (one value per row, `clamp(3 * row_index -
   64, 320, 1024)`: flat 320 below row index 129, a +3/index ramp to 1022 at 362, flat 1024 above — see
-  pop3-rev-analysis.md "Terrain land colour" for the table itself) — so the SAME raw disp byte moves the row much
+  rev/terrain.md "Terrain land colour" for the table itself) — so the SAME raw disp byte moves the row much
   more on high ground than on low/flat ground, not a flat scale. (2) As a small extra brightness perturbation,
   from the difference between two
   vertically-adjacent disp texel samples. So each theme's own narrow, off-centre byte range (e.g. file 1 always
@@ -171,7 +171,7 @@ How the original maps it (scrolling backdrop?) is not checked. Generated maps ke
   direction, but the actual magnitude can be large — on high terrain where `disp_sensitivity` reaches its 1024
   ceiling and a theme's own `disp` byte sits near its extreme, this term alone can shift the picked row by dozens
   of rows, not a handful. `game_core::shading`/`terrain_texture`'s own jitter must be added at the SAME scale as
-  `row`, not at the scale of `brightness` — see "Our bake" below and `pop3-rev-analysis.md` "Terrain land colour"
+  `row`, not at the scale of `brightness` — see "Our bake" below and `rev/terrain.md` "Terrain land colour"
   for the corrected, explicitly-scaled formula.
 
 ## fade
@@ -191,7 +191,7 @@ war (not yet traced), a separate open item ([todo/terrain.md](../todo/terrain.md
 rows 1..16 stay about 75% identity, from about row 20 colours turn to rock (theme range 129..157 and a few
 dark land colours at row 63). PopResourceEditor: "damaged ground, lava and similar".
 
-**What picks the row, confirmed from the exe this session** (pop3-rev-analysis.md "Building ashes"
+**What picks the row, confirmed from the exe this session** (rev/combat.md "Building ashes"
 "Drawn"): not slope and not a damage flag directly, but the SAME
 per-map-cell "blend" byte (0..255) already traced for the simulation's own lava/ash state — `row = blend / 4`.
 Blend is normally a slope measure (`clamp((max neighbour height − min) / 8, 1, 127)`, recomputed after every
@@ -209,7 +209,7 @@ every frame.
 
 ## Water: visual reference (clean-room screenshot observation, 2026-10-23)
 A description of what the original's sea looks like in one screenshot, from direct visual inspection only - no
-code, memory addresses, or trace knowledge folded in (unlike "Water rendering" in pop3-rev-analysis.md, which
+code, memory addresses, or trace knowledge folded in (unlike "Water rendering" in rev/README.md, which
 *is* exe-trace material, kept clearly on that "dirty" side instead of here, per AGENTS.md's clean-room split).
 Treat every figure below as approximate: the screenshot itself was about 380x340 px, likely downscaled from a
 higher native resolution (probably 640x480 - multiply by roughly 1.7 for native-resolution sizes), and a single
@@ -269,7 +269,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   `tick` centrally) rather than derived from the rendered mesh at bake time; `terrain_texture::rebake_cells`
   copies `blend`/`light` (and ash coverage, and the walkable flag) into the shader's `channels` texture (RGBA8)
   one texel per cell, no pixel-level work at all any more.
-- Sea (outside the coast, below): `ground.wesl`'s `vertex`/`water_colour` (pop3-rev-analysis.md "Water rendering
+- Sea (outside the coast, below): `ground.wesl`'s `vertex`/`water_colour` (rev/terrain.md "Water rendering
   (watdisp.dat)"), confirmed against [peterderivaz/populous](https://github.com/peterderivaz/populous) (README
   "References"). Full history of what was tried and reverted along the way: "Sea: what was tried" below.
 
@@ -289,7 +289,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
 
   Faded by `sea` (`water_sea_factor`), a factor gating how much of the above actually applies - **not**
   `COAST_THRESHOLD` (0.2, tuned purely for the land/water COLOUR boundary's own rounded shape - still used,
-  unrelated, by `fragment`'s own branch pick below). Matches the exe's own documented rule (pop3-rev-analysis.md
+  unrelated, by `fragment`'s own branch pick below). Matches the exe's own documented rule (rev/terrain.md
   "Water rendering": "land and shore vertices take the real heightmap value instead, no watdisp involved" - a
   hard per-vertex binary, not a graded fade), via two corrections: a single point's own `walk` value (a bilinear
   average of up to 4 corners' own walkable flag, only ever the exact values 0/0.25/0.5/0.75/1.0) first replaced
@@ -408,7 +408,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   0.3 cell past the walkable edge and rounds the corners. Ground there, even at height 0, takes the lowest land
   row. `walkable_cells`'s sea test (`terrain_texture::looks_like_sea`) is the simulation's own
   `game_core::unit::is_sea`: as the original, a height point is sea only when it and its 8 neighbours are at sea
-  level (`Heightmap::is_water`, pop3-rev-analysis.md "Sea, shore and land"), with no height threshold, so what is
+  level (`Heightmap::is_water`, rev/terrain.md "Sea, shore and land"), with no height threshold, so what is
   drawn as water is what drowns people and floats boats, and the coast sits one point further out to sea than the
   last height-0 point. A cell's dirty-rect refresh (`rewalkable_cells`) reaches two cells before and one past an
   edited point for it.
@@ -420,14 +420,14 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
 - brightness column: `shading.light` (sunlight-derived, bilinearly sampled per corner like `blend`) plus a small
   extra perturbation from `disp`'s own row-to-row difference, clamped 0..255 — not a baked Lambert light of the
   rendered mesh slope any more. `game_core::shading::SunParams::default` is the sun vector: live-measured and
-  disassembly-traced (pop3-rev-analysis.md "Terrain land colour"), `sunX`/`sunZ`/`sunBase` are a flat hardcoded
+  disassembly-traced (rev/terrain.md "Terrain land colour"), `sunX`/`sunZ`/`sunBase` are a flat hardcoded
   `147`/`147`/`147` in normal play, independent of the level's own `ShadeStart`/`ShadeRange`/`Inclination`
   (`pop3_format::level::Sunlight`) entirely (confirmed identical across two levels with different on-disk
   `Inclination`), so the level's sunlight block is read and stored but no longer feeds `SunParams` at all.
   The original has a day/night sun tick and a fixed-inclination-64 path, mutually exclusive on one option bit; with
   the bit clear, as measured, neither runs (the fixed path has no caller at all, and nothing found writes the bit,
   though an indirect write was not ruled out), so the sun never leaves the flat 147: the day/night cycle reads as
-  dormant in the shipped game (pop3-rev-analysis.md "Terrain land colour"). How the original maps its sky (backdrop
+  dormant in the shipped game (rev/terrain.md "Terrain land colour"). How the original maps its sky (backdrop
   scrolling with the camera?) is a separate system, untraced.
   `cell_light`'s ambient term takes an `ambient_nibble` that is hardcoded 0 here; in the original it is a dynamic
   0-15 shadow cast by buildings, trees and scenery on or near the cell (its per-object-type weighting untraced), so
@@ -437,7 +437,7 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   `shading.light`'s own neighbour reads were briefly a 2-real-cell baseline (`height(x, z) - height(x + 2, z)`,
   read off `compute_cell_light`'s raw argument literally) before a 2026-10-20 correction: that argument is double
   open-populous's real file-cell coordinate (proven against `load_level2`'s height-table load loop,
-  pop3-rev-analysis.md "Terrain land colour"), so the real baseline is one real cell - `height(x + 1, z)` /
+  rev/terrain.md "Terrain land colour"), so the real baseline is one real cell - `height(x + 1, z)` /
   `height(x, z + 1)`, as `game_core::shading::cell_light` now reads. A renderer-only `soften_light` inset
   (`terrain_texture.rs`, `LIGHT_SOFT_MIN`/`MAX` 32..223) still caps how close the stored byte gets to the hard
   0/255 clamp ends, kept as a deliberate visual safety net independent of that fix.

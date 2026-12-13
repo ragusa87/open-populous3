@@ -1,4 +1,4 @@
-//! A hut's breeding and growth (huts-and-training.md "Huts" rules 5-6, pop3-rev-analysis.md "Huts: breeding and
+//! A hut's breeding and growth (huts-and-training.md "Huts" rules 5-6, rev/buildings.md "Huts: breeding and
 //! growth", fully traced): two counters per hut, each on its own rhythm, independent of each other.
 //!
 //! Breeding (`Building::breed`, the tooltip's green bar), every `BREED_EVERY` (4) turns: with room in the

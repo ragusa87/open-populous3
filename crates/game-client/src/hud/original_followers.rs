@@ -1,4 +1,4 @@
-//! The original panel's followers row (pop3-rev-analysis.md "Side panel": followers row, Commandee toggle;
+//! The original panel's followers row (rev/ui.md "Side panel": followers row, Commandee toggle;
 //! "Followers panel icons"): the "all" cell, then a cell per type with its figure and the tribe's count of that type
 //! (every follower but wildmen and the Ghost Army). A type with none is a translucent empty cell. The "all" cell shows
 //! the total and the housing bar. A click adds the follower of that type nearest the camera to the selection, Ctrl +

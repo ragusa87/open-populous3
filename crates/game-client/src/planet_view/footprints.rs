@@ -1,4 +1,4 @@
-//! The planet view's building footprints (pop3-rev-analysis.md "Minimap and planet view" "What the globe shows"):
+//! The planet view's building footprints (rev/ui.md "Minimap and planet view" "What the globe shows"):
 //! every footprint cell of a building, finished or laid out, in its owner's colour, translucent, over the terrain,
 //! and each drum tower's sight disc. One mesh drawn over the globe (`globe_mesh`: placed
 //! through the same projection, a child of the game camera just in front of the globe, on `GLOBE_LAYER`), rebuilt
@@ -29,24 +29,24 @@ use game_core::unit::UnitKind;
 const ALPHA: f32 = 0.3;
 /// In front of the globe, from the eye, so the globe does not cover it.
 const LIFT: f32 = 1.0;
-/// A tower's sight disc's opacity (pop3-rev-analysis.md "What the globe shows": static 48/255).
+/// A tower's sight disc's opacity (rev/ui.md "What the globe shows": static 48/255).
 const DISC_ALPHA: f32 = 48.0 / 255.0;
 /// A tower's attack-reach outline: solid, this wide (cells) [ours: the original's is a 1 px line].
 const EDGE_WIDTH: f32 = 0.2;
-/// A preacher's attack reach on the globe, cells (pop3-rev-analysis.md "What the globe shows").
+/// A preacher's attack reach on the globe, cells (rev/ui.md "What the globe shows").
 const PREACHER_REACH: f32 = 2.5;
 /// A firewarrior's attack reach from a tower on the globe, cells: 11, + 4 at a tower door
-/// (pop3-rev-analysis.md "What the globe shows"; docs/specs/combat.md "Firebolts").
+/// (rev/ui.md "What the globe shows"; docs/specs/combat.md "Firebolts").
 const FIREWARRIOR_TOWER_REACH: f32 = 15.0;
 /// A tower's sight radius, cells, from its occupant's `R` and the ground height `h` it stands on (0..1024):
-/// `R + floor(h R / 2048)`, so at most 1.5 R (pop3-rev-analysis.md "Tower coverage radius").
+/// `R + floor(h R / 2048)`, so at most 1.5 R (rev/ui.md "Tower coverage radius").
 pub fn coverage_radius(r: i32, h: i32) -> i32 {
     r + h.clamp(0, 1024) * r / 2048
 }
 /// A disc's segments, enough for it to follow the globe's curve.
 const DISC_SEGMENTS: usize = 48;
 
-/// An enemy drum tower's disc on the globe, cells (pop3-rev-analysis.md "Planet view, dialog and panel details").
+/// An enemy drum tower's disc on the globe, cells (rev/ui.md "Planet view, dialog and panel details").
 pub const ENEMY_TOWER_RADIUS: f32 = 2.0;
 
 /// A drum tower's mark on the globe: a translucent disc, and for some occupants a solid outline.
@@ -61,7 +61,7 @@ pub struct TowerDisc {
     pub reach: Option<f32>,
 }
 
-/// A tower's first occupant's attack reach outlined on the globe (pop3-rev-analysis.md "What the globe shows").
+/// A tower's first occupant's attack reach outlined on the globe (rev/ui.md "What the globe shows").
 pub fn attack_reach(kind: UnitKind) -> Option<f32> {
     match kind {
         UnitKind::Preacher => Some(PREACHER_REACH),
@@ -111,7 +111,7 @@ struct Footprints;
 /// the blink's rhythm not measured; the fight swords' 4/4 turns].
 const REFUSED_GREY: u8 = 200;
 const REFUSED_BLINK_TURNS: u32 = 4;
-/// The spell range outline's opacity swings between these (pop3-rev-analysis.md "What the globe shows": 64-192),
+/// The spell range outline's opacity swings between these (rev/ui.md "What the globe shows": 64-192),
 /// once every `PULSE_SECS` [guess: the rhythm not measured], white [guess: the colour not given].
 const PULSE_ALPHA: (f32, f32) = (64.0 / 255.0, 192.0 / 255.0);
 const PULSE_SECS: f32 = 1.0;
@@ -123,7 +123,7 @@ pub fn owner_colour(owner: Owner) -> [f32; 4] {
 }
 
 /// The plan being placed's cells and colours, at turn `turn`: the player's colour where it can go, light grey
-/// blinking where it cannot (pop3-rev-analysis.md "What the globe shows").
+/// blinking where it cannot (rev/ui.md "What the globe shows").
 pub fn plan_colours(cells: &[((i32, i32), bool)], turn: u32) -> Vec<((i32, i32), [f32; 4])> {
     let grey = Color::srgba_u8(REFUSED_GREY, REFUSED_GREY, REFUSED_GREY, 255).with_alpha(ALPHA).to_linear().to_f32_array();
     let lit = turn % (2 * REFUSED_BLINK_TURNS) < REFUSED_BLINK_TURNS;

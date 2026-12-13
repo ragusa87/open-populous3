@@ -1,4 +1,4 @@
-//! The splash where someone goes into the sea (pop3-rev-analysis.md "Drowning splash", effect type 0x41): its own
+//! The splash where someone goes into the sea (rev/people.md "Drowning splash", effect type 0x41): its own
 //! effect, spawned once at the point of entry and independent of the person afterwards, only seen. It lasts
 //! `TICKS` (16 turns, the drowning's own length) on the water and is gone at once on land. Also spawned by a
 //! drowned person's spirit rising out of the water.

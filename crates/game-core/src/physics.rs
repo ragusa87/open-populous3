@@ -1,4 +1,4 @@
-//! Free motion of flung or falling units, one tick at a time (pop3-rev-analysis.md "Person physics": gravity 32
+//! Free motion of flung or falling units, one tick at a time (rev/people.md "Person physics": gravity 32
 //! per turn, velocity caps and air drag applied every step). Only units off the ground move here; walking is
 //! `unit`'s.
 
@@ -42,7 +42,7 @@ pub struct Touchdown {
 }
 
 /// Taken off each horizontal axis, towards 0, every turn a blown person on the ground stands on a walkable spot
-/// (pop3-rev-analysis.md "Blown on the ground: slope push and friction"): on plain land, and on a shore or the sea.
+/// (rev/people.md "Blown on the ground: slope push and friction"): on plain land, and on a shore or the sea.
 pub const LAND_FRICTION: i16 = 28;
 pub const SHORE_FRICTION: i16 = 72;
 /// Where the slope is read either side of a blown person to find a valley crease (world units).

@@ -6,10 +6,10 @@ Open work on mana (income, distribution, the HUD mana bar). Facts and traced beh
 themselves: [spells.md](spells.md).
 
 ## Distribution
-- [ ] Income cadence (pop3-rev-analysis.md "Income", measured): the original adds mana every 4 turns (its gate
+- [ ] Income cadence (rev/economy.md "Income", measured): the original adds mana every 4 turns (its gate
   reads a fixed 3, never the file's `MANA_UPDATE_FREQ` 15), 4 times as often as ours; switch `GameMap::mana_income`
   to every 4 turns (ticks are the original's turns) and re-check the mana bar's `advisor_eta` periods.
-- [ ] A cast's cost (pop3-rev-analysis.md "Mana distribution and cast cost"): a human cast takes one charge and no
+- [ ] A cast's cost (rev/economy.md "Mana distribution and cast cost"): a human cast takes one charge and no
   mana; only the AI's mana-paid cast puts `-cost` into `incoming`. A human tribe never banks: mana no spell or
   training building takes is lost each turn (`START_MANA` goes into `incoming`). Check ours against both.
 - [ ] Odd mana in the spell share (same section): spells are served in spell id order (not book order); the
@@ -23,7 +23,7 @@ themselves: [spells.md](spells.md).
   modelling controller types (same gap as `training::train_cost` and `COMPUTER_MANA_ADJUST`).
 
 ## HUD mana bar
-- [ ] `advisor_eta` (pop3-rev-analysis.md "The mana bar (HUD)"): the byte is `turns_per_sec` (12);
+- [ ] `advisor_eta` (rev/economy.md "The mana bar (HUD)"): the byte is `turns_per_sec` (12);
   `eta = best.cost * n / (turns_per_sec * best.OPT_S / 4) + T`, `best` the costliest spell still charging, `n` the
   spells charging, `T` the training half-share per training building; not rewritten when nothing charges.
 - [ ] The bar's flash and "wasting mana" message (same section and "Mana distribution and cast cost"): when income

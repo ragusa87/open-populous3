@@ -30,12 +30,12 @@ pub const SLOPE_SLOWDOWN_UP: i32 = 192;
 pub const SLOPE_SPEEDUP_DOWN: i32 = 128;
 /// Walking speed factor bounds in 1/256 (steep climbs crawl, steep descents are capped).
 pub const SLOPE_FACTOR_RANGE: (i32, i32) = (32, 384);
-/// How fast someone in the sea sinks, and how deep it is dead whatever its health: 16 turns (pop3-rev-analysis.md
+/// How fast someone in the sea sinks, and how deep it is dead whatever its health: 16 turns (rev/people.md
 /// "Drowning": the same for every kind).
 pub const DROWN_SINK: u16 = 16;
 pub const DROWN_DEPTH: u16 = 256;
 /// Stranded, every 8 turns at the unit's own phase: its grace timer grows, then it loses `STRANDED_DAMAGE`
-/// (pop3-rev-analysis.md "Stranded" [exe, measured]).
+/// (rev/people.md "Stranded" [exe, measured]).
 pub const STRANDED_CHECK: Every = Every::new(8);
 /// Life lost on each check once its grace is over [exe].
 pub const STRANDED_DAMAGE: u16 = 56;
@@ -74,12 +74,12 @@ pub const STUCK_WINDOW: Ticks = Ticks::secs(4);
 pub const STILL_TICKS: u8 = 3;
 /// An attacker this close to its target (world units, two cells) is waiting at the fight, never stuck (`[ours]`).
 pub const WAITING_NEAR: i64 = 1024;
-/// Healing comes on every eighth turn of the game, the same for everyone (pop3-rev-analysis.md "Health and
+/// Healing comes on every eighth turn of the game, the same for everyone (rev/people.md "Health and
 /// healing" [exe, measured]); how much is the kind's (`KindStats::heal`).
 pub const HEAL_EVERY: Every = Every::new(8);
 /// The cast: the original's cast state.
 pub const CAST_TICKS: Ticks = Ticks::new(10);
-/// Into the cast, when the spell leaves her (pop3-rev-analysis.md "From cast to effect": the shot flies at +6).
+/// Into the cast, when the spell leaves her (rev/spells.md "From cast to effect": the shot flies at +6).
 pub const CAST_RELEASE: Ticks = Ticks::new(6);
 /// After a teleport she appears this high above the target (terrain height units, one cell) and falls
 /// (`physics::step`): 5 ticks to the ground.
@@ -88,7 +88,7 @@ pub const LANDING_DROP: i32 = 256;
 pub const DYING_TICKS: Ticks = Ticks::millis(1500);
 /// A shaman's reincarnation, counted from her death: her spirit's fixed stages, 467 turns, or 332 when she died in
 /// a drowning spot (which skips the first three, 135 turns: derived from the trace, not measured); mana and
-/// population do not change it (pop3-rev-analysis.md "Shaman reincarnation timing").
+/// population do not change it (rev/people.md "Shaman reincarnation timing").
 pub const REINCARNATION: Ticks = Ticks::new(467);
 pub const REINCARNATION_DROWNED: Ticks = Ticks::new(332);
 
@@ -98,14 +98,14 @@ pub fn reincarnation_wait(drowned: bool) -> Ticks {
     Ticks::new(total.get() - DYING_TICKS.get())
 }
 /// Others' spirit rising from the body after the fall, before they are gone: two variants
-/// (pop3-rev-analysis.md "Death and the spirit rise") - a brief, stationary "calm" rise, or, for a wildman
+/// (rev/people.md "Death and the spirit rise") - a brief, stationary "calm" rise, or, for a wildman
 /// always and anyone else only if it died in a drowning-eligible spot, a longer "climbing" one with a real
 /// sustained upward velocity (`SPIRIT_CLIMB_RATE`) [exe, confirmed].
 pub const SPIRIT_CALM_TICKS: Ticks = Ticks::new(4);
 pub const SPIRIT_CLIMB_TICKS: Ticks = Ticks::new(32);
 /// The climbing variant's own upward speed, terrain height units per tick: no gravity, no deceleration [exe].
 pub const SPIRIT_CLIMB_RATE: i32 = 40;
-/// Chopping one piece of wood off a tree: the original's `CHOP_TIME` at a tree (pop3-rev-analysis.md "Chopping").
+/// Chopping one piece of wood off a tree: the original's `CHOP_TIME` at a tree (rev/economy.md "Chopping").
 pub const CHOP_TICKS: Ticks = Ticks::new(20);
 /// Picking up a piece of wood lying on the ground: the original's `CHOP_TIME` at a wood pile.
 pub const PICK_TICKS: Ticks = Ticks::new(3);
@@ -117,19 +117,19 @@ pub const JUMP_TICKS: Ticks = Ticks::millis(800);
 pub const BUILD_TICKS: Ticks = Ticks::secs(5);
 /// Going round a camp fire: this fraction (numerator, denominator) of the walking speed.
 pub const AROUND_FIRE_PACE: (i32, i32) = (1, 2);
-/// Panic (pop3-rev-analysis.md "Shared person and building states", person state 0x1A): the run's length in turns.
+/// Panic (rev/spells.md "Shared person and building states", person state 0x1A): the run's length in turns.
 pub const PANIC_TICKS: Ticks = Ticks::new(64);
-/// The panic run's speed, world units per tick on flat ground (pop3-rev-analysis.md "Walking speeds": 110).
+/// The panic run's speed, world units per tick on flat ground (rev/people.md "Walking speeds": 110).
 pub const PANIC_SPEED: i32 = 110;
 /// Length of a panic heading (`panic_heading`), world units: beyond a step, so a step never reaches its end.
 const PANIC_REACH: i32 = 1024;
-/// On fire (pop3-rev-analysis.md "Volcano lava flow", person state 31): the run's length in turns, confirmed.
+/// On fire (rev/fire.md "Volcano lava flow", person state 31): the run's length in turns, confirmed.
 pub const BURN_TICKS: Ticks = Ticks::new(70);
 /// On fire: lost a turn is its own max health divided by this, confirmed.
 pub const BURN_DIVISOR: u16 = 32;
 
 /// A thrown unit landing this fast or faster (vertical speed, down negative) is hurt `FALL_DAMAGE`, never on the sea
-/// (pop3-rev-analysis.md "Person physics": "Blown, landing").
+/// (rev/people.md "Person physics": "Blown, landing").
 pub const HARD_LANDING: i16 = -200;
 /// `FALL_OUT_OF_WW_DAMAGE` [exe, measured]: not in `constant.dat`, so no balance entry.
 pub const FALL_DAMAGE: u16 = 700;
@@ -144,7 +144,7 @@ pub fn fall_damage(speed: i16, out_of_whirlwind: bool) -> u16 {
     (FALL_DAMAGE as i32 * speed as i32 / HARD_LANDING as i32).clamp(FALL_DAMAGE as i32, u16::MAX as i32) as u16
 }
 
-/// Ground recovery (`Action::Settling`, pop3-rev-analysis.md "Tumbling and ground recovery"): each wait round is
+/// Ground recovery (`Action::Settling`, rev/combat.md "Tumbling and ground recovery"): each wait round is
 /// `4..=31` turns [exe, measured], rolled off the shared LCG there.
 const SETTLE_WAIT_MIN: u32 = 4;
 const SETTLE_WAIT_SPAN: u32 = 28;
@@ -174,7 +174,7 @@ pub enum UnitKind {
     /// The spell's own creature (model 13, type 8, `angel_of_death.rs`), spawned flying, not in `ALL`: never
     /// trained, never a tribe's headcount, never selectable or given orders, and has no 2D sprite of its own (it
     /// is drawn client-side as a 3D object-bank mesh instead, `game-client`'s own `angel_of_death.rs`;
-    /// pop3-rev-analysis.md "Angel of Death mechanics", docs/todo/spells.md).
+    /// rev/angel-of-death.md "Angel of Death mechanics", docs/todo/spells.md).
     AngelOfDeath,
 }
 
@@ -256,7 +256,7 @@ pub enum Action {
     /// Flung through the air or rolling on the ground by a spell, moved by `Unit::velocity` at
     /// `Unit::lift`: no orders until still on the ground again.
     Tumbling,
-    /// Ground recovery after a tumble (pop3-rev-analysis.md "Tumbling and ground recovery", person state 19): once
+    /// Ground recovery after a tumble (rev/combat.md "Tumbling and ground recovery", person state 19): once
     /// still on the ground, locked (no orders) for `left`, playing its ordinary Idle pose, before resuming its own
     /// per-type behaviour (`settle`). The original stays down for a randomized stretch instead of recovering at
     /// once, picking a nearby resting spot and rerolling several more short waits along the way - our own
@@ -266,7 +266,7 @@ pub enum Action {
     /// Running in panic towards `away` (a heading, `panic_heading`) at `PANIC_SPEED`, out by the door first when
     /// inside: no orders until `left` runs out.
     Panicking { away: (i16, i16), left: Countdown },
-    /// On fire (pop3-rev-analysis.md "Volcano lava flow", person state 31): losing `BURN_DIVISOR` of its own max
+    /// On fire (rev/fire.md "Volcano lava flow", person state 31): losing `BURN_DIVISOR` of its own max
     /// health a turn for up to `BURN_TICKS`, almost always dead well before then. Moves like `Panicking` towards
     /// `away` while it burns — the trace only says "runs about", no numbers of its own, so this reuses Panic's own
     /// movement as a guess, tagged here rather than traced.
@@ -276,7 +276,7 @@ pub enum Action {
     /// The shaman, lying dead: waiting to reincarnate at her site.
     Dead { left: Countdown },
     /// The shaman carrying out her site's build/rebuild ritual (`site::SiteBuildState`,
-    /// pop3-rev-analysis.md "Build/rebuild ritual"): settles, triggers the ground levelling, then fires
+    /// rev/worship.md "Build/rebuild ritual"): settles, triggers the ground levelling, then fires
     /// one shot per pillar slot. No orders reach her until she's done (`Unit::locked`) - only ever
     /// entered for an `animated` site (`GameMap::with_shamans`, reincarnation below), never a sandbox or
     /// generated one.
@@ -287,7 +287,7 @@ pub enum Action {
     /// Going round the camp fire at `fire` (its centre), last at its ring point `point`
     /// (`campfire::ring_point`), at `AROUND_FIRE_PACE` of her walking speed.
     AroundFire { fire: (u16, u16), point: u8 },
-    /// A wildman eating beside a tree, or (`drink`) drinking at the shore (pop3-rev-analysis.md "Wildmen"), `left`
+    /// A wildman eating beside a tree, or (`drink`) drinking at the shore (rev/people.md "Wildmen"), `left`
     /// ticks before it wanders off again.
     Grazing { drink: bool, at: (u16, u16), left: Countdown },
     /// A brave cutting one piece of wood off the tree at `tree` (its position), `left` ticks to go.
@@ -317,7 +317,7 @@ pub enum Action {
     Worshipping { at: WorshipAt },
     /// On its way to attack `target`, whose place it last aimed at is `to` (`GameMap::tend_attacks` keeps it up to date).
     Attacking { target: Target, to: (u16, u16) },
-    /// Escorting the tribe's shaman (`G` key, pop3-rev-analysis.md "Guard the shaman"): orbits her at
+    /// Escorting the tribe's shaman (`G` key, rev/ui.md "Guard the shaman"): orbits her at
     /// `crate::guard::ORBIT_RADIUS`, `slot` its own fixed position on the ring (`crate::guard::orbit_point`,
     /// assigned once at `GameMap::go_guard`, never reshuffled while it keeps guarding - same principle as a
     /// formation's own member slots, formation.rs); last aimed at `to` (`GameMap::tend_guards` keeps it up to
@@ -620,7 +620,7 @@ pub struct Unit {
     pub(crate) arson: Option<BuildingId>,
     /// The attack order a fight (`Unit::join` into a `Challenge` or `Melee`) put on hold, to pick back up
     /// (`Unit::release`) where it left off once the fight is behind it, even a fight cut short by a blast's push
-    /// (pop3-rev-analysis.md "Resuming a fight cut short by a push"): entering or being flung out of a fight
+    /// (rev/combat.md "Resuming a fight cut short by a push"): entering or being flung out of a fight
     /// never clears it, only dying or changing tribe do.
     resume_attack: Option<Target>,
     /// The building (its corner) it was pulled out of to fight at the door (wreck.rs): it goes back in once the
@@ -798,7 +798,7 @@ impl Unit {
         self.shuffle.is_some()
     }
 
-    /// A follower standing idle on the ground (pop3-rev-analysis.md "Bored poses"): every `idle::CHECK` it may
+    /// A follower standing idle on the ground (rev/people.md "Bored poses"): every `idle::CHECK` it may
     /// shuffle, turning ±135° on the spot and holding still; anything else to do drops the shuffle.
     fn stand_idle(&mut self, now: Tick) {
         let follower = !matches!(self.kind, UnitKind::Wildman | UnitKind::AngelOfDeath);
@@ -1447,7 +1447,7 @@ impl Unit {
                 if left.tick() {
                     // `go_idle`, not a direct `Action::Idle`: a standing attack order a fight put on hold
                     // (`resume_attack`) resumes once actually back on its feet, same as `touch_down`'s other
-                    // callers (pop3-rev-analysis.md "Resuming a fight cut short by a push").
+                    // callers (rev/combat.md "Resuming a fight cut short by a push").
                     self.go_idle();
                 } else {
                     self.action = Action::Settling { left };
@@ -1489,7 +1489,7 @@ impl Unit {
             }
             Action::BuildingSite(state) => {
                 if site.is_none() {
-                    // The site was disabled mid-ritual (`DO SET_REINCARNATION OFF`, pop3-rev-analysis.md
+                    // The site was disabled mid-ritual (`DO SET_REINCARNATION OFF`, rev/worship.md
                     // "Build/rebuild ritual" precondition): abort, no pillars fired from here on - a
                     // disabled tribe gets no site and no build animation at all.
                     self.action = Action::Idle;
@@ -1563,7 +1563,7 @@ impl Unit {
     }
 
     /// Its turn of healing (`HEAL_EVERY`), if it `heals`: already full (or past it, by up to one heal, "Health and
-    /// healing"), it instead forgets the last attacker (pop3-rev-analysis.md "Health and healing": "else: last
+    /// healing"), it instead forgets the last attacker (rev/people.md "Health and healing": "else: last
     /// attacker (+0xB0) = none").
     pub fn heal(&mut self) {
         if let Some(points) = self.kind.stats().heal.filter(|_| self.heals()) {
@@ -1599,7 +1599,7 @@ impl Unit {
         self.action = Action::Panicking { away, left: Countdown::new(PANIC_TICKS) };
     }
 
-    /// Catches fire (lava, pop3-rev-analysis.md "Volcano lava flow"): interrupted (`interrupt`), it burns for a fresh
+    /// Catches fire (lava, rev/fire.md "Volcano lava flow"): interrupted (`interrupt`), it burns for a fresh
     /// `BURN_TICKS`, regardless of what it was doing — unlike `panic`, this also re-arms an already-burning unit
     /// (it is "set on fire... every turn it stays on a hot cell"), so it is gated on `is_alive` and not already
     /// falling/dead rather than on `takes_orders` (which `OnFire` itself is excluded from).
@@ -1623,7 +1623,7 @@ impl Unit {
     /// instead (same target, same walk back to it), never a fresh one: shared by `release` (a coordinator drops
     /// it) and `touch_down` (it lands still holding one, e.g. a blast's push knocked it clean out of its fight
     /// first) because the original falls back to its per-type default state the same way regardless of which of
-    /// the two emptied `+0x9D` (pop3-rev-analysis.md "Resuming a fight cut short by a push").
+    /// the two emptied `+0x9D` (rev/combat.md "Resuming a fight cut short by a push").
     pub(crate) fn go_idle(&mut self) {
         self.action = Action::Idle;
         if let (Some(_), Some(to)) = (self.steer, self.spell.and_then(|s| s.aim_point())) {
@@ -1655,7 +1655,7 @@ impl Unit {
 
     /// Loses `amount` health (`GameMap::damage` decides whether it is hurt at all); true when that kills it. Thrown
     /// (in the air, or still tumbling to a halt on the ground it fell on) it falls dead on: death comes once it
-    /// settles (`touch_down`, the `Action::Tumbling` tick arm; pop3-rev-analysis.md "Health and healing").
+    /// settles (`touch_down`, the `Action::Tumbling` tick arm; rev/people.md "Health and healing").
     pub fn take_damage(&mut self, amount: u16) -> bool {
         if !self.is_alive() {
             return false;
@@ -1687,7 +1687,7 @@ impl Unit {
         dead
     }
 
-    /// Which spirit-rise variant starts now (pop3-rev-analysis.md "Death and the spirit rise") [exe, confirmed]:
+    /// Which spirit-rise variant starts now (rev/people.md "Death and the spirit rise") [exe, confirmed]:
     /// a wildman always, anyone else only if it died in a drowning-eligible spot (`is_sea` on its own cell -
     /// the same test `Action::Drowning` itself starts from), gets the longer "climbing" rise with a real
     /// sustained upward velocity, set here at the body's own ground height; everyone else gets the brief,
@@ -1712,7 +1712,7 @@ impl Unit {
     /// Back on the ground after flying (`physics::Touchdown`). On ground it can stand on (by its mobility: a boat's
     /// is the sea) it stands up, or dies with no health left; in the sea it dies whatever its health. Anywhere
     /// else (a cliff, a building) it stands up for now. Landing dead in the sea splashes there and then, in place
-    /// of `Died` (pop3-rev-analysis.md "Drowning splash": the landing routine's splash on water).
+    /// of `Died` (rev/people.md "Drowning splash": the landing routine's splash on water).
     fn touch_down(&mut self, ground: &impl Ground, touchdown: physics::Touchdown) -> Option<UnitEvent> {
         if !self.is_alive() {
             return None;
@@ -1819,7 +1819,7 @@ impl Unit {
     /// Thrown by a spell: `push` adds to its velocity, it leaves the ground (`ground`: the height under it) and
     /// tumbles, forgetting its plans - except a standing attack order a fight already put on hold
     /// (`resume_attack`): a blast throwing a fighter out of its ring is exactly the push this survives for
-    /// (pop3-rev-analysis.md "Resuming a fight cut short by a push"), same as nothing in the original touches it
+    /// (rev/combat.md "Resuming a fight cut short by a push"), same as nothing in the original touches it
     /// either. Nothing for the dead.
     pub fn fling(&mut self, push: Velocity, ground: i32) {
         if !self.is_alive() {
@@ -1923,7 +1923,7 @@ impl Unit {
     /// Joins a coordinator, or a sermon's `Listening` (locked the same way but backed by no coordinator), with
     /// `action`, leaving its way, its chained orders and the spell it was to cast. An attacker's own standing
     /// attack order is not one of those: it goes dormant instead (`resume_attack`, picked up again by
-    /// `release`), surviving the fight the same way the original's never touches it (pop3-rev-analysis.md
+    /// `release`), surviving the fight the same way the original's never touches it (rev/combat.md
     /// "Resuming a fight cut short by a push").
     pub(crate) fn join(&mut self, action: Action) {
         debug_assert!(action.link().is_some() || matches!(action, Action::Listening { .. }));
@@ -2148,7 +2148,7 @@ impl Unit {
     }
 
     /// Path to `to` on the current terrain: walking if there is one, else stranded, the shaman too
-    /// (pop3-rev-analysis.md "Stranded": any type).
+    /// (rev/people.md "Stranded": any type).
     fn plan(&mut self, to: (u16, u16), ground: &impl Ground, straighten: bool) {
         let found = self.route_to(to, ground, straighten);
         let walled = ground.walled((cell_of(to.0), cell_of(to.1)));
@@ -2255,7 +2255,7 @@ impl Unit {
     }
 
     /// Whether a step from `from` to `to` (world units) is allowed: into a cell it can cross, and on foot never onto a
-    /// quarter too steep to stand on, its own cell's too (pop3-rev-analysis.md "Walkable slope").
+    /// quarter too steep to stand on, its own cell's too (rev/people.md "Walkable slope").
     fn may_step(&self, from: (u16, u16), to: (u16, u16), ground: &impl Ground) -> bool {
         let next = (cell_of(to.0), cell_of(to.1));
         if next != (cell_of(from.0), cell_of(from.1)) && !ground.passable(self.mobility(), next) {
@@ -2265,7 +2265,7 @@ impl Unit {
         !(on_foot && crate::walkable::Quarter::at(to) != crate::walkable::Quarter::at(from) && crate::walkable::steep_at(ground.terrain(), to))
     }
 
-    /// Walking on foot onto, or stuck on, a quarter too steep to stand on (pop3-rev-analysis.md "Walkable slope"): it slides down it
+    /// Walking on foot onto, or stuck on, a quarter too steep to stand on (rev/people.md "Walkable slope"): it slides down it
     /// as a blown person does (`physics::blown_ground_turn`, no friction there) until it settles, keeping what it
     /// was doing (`go_idle` picks a walk to cast back up).
     fn slide_if_steep(&mut self, terrain: &Heightmap) -> bool {
@@ -2296,7 +2296,7 @@ enum Step {
     Blocked,
 }
 
-/// A plain move counts as arrived on these turns when near enough its point (`arrived_near`; pop3-rev-analysis.md
+/// A plain move counts as arrived on these turns when near enough its point (`arrived_near`; rev/spells.md
 /// "Walk-to-cast (person state 38) and move arrival": every 4th turn).
 pub const ARRIVAL_CHECK: Every = Every::new(4);
 /// How near its point a plain move counts as arrived, per axis (world units; the person table's byte × 32 + 56).
@@ -2346,7 +2346,7 @@ pub fn panic_heading(a: u32, b: u32) -> (i16, i16) {
 
 /// How long a tumbled unit settles before it's responsive again (`Action::Settling`): one `SETTLE_WAIT_MIN..=31`
 /// round, continuing for up to `SETTLE_MAX_EXTRA_ROUNDS` more at `SETTLE_CONTINUE_ODDS` each
-/// (pop3-rev-analysis.md "Tumbling and ground recovery"). Seeded from the unit's own id and the tick it lands on,
+/// (rev/combat.md "Tumbling and ground recovery"). Seeded from the unit's own id and the tick it lands on,
 /// not the shared `map::Lcg`: `Unit::tick` has no RNG of its own, and giving it one would mean threading `&mut Lcg`
 /// through every caller and test in the crate for this purely cosmetic timing detail. Still a pure function of
 /// simulation state (no wall-clock, no iteration order), so still deterministic and lockstep-safe.

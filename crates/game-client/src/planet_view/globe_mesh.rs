@@ -1,4 +1,4 @@
-//! The globe's own mesh (pop3-rev-analysis.md "Minimap and planet view" "Planet view"): the 80 cells around the
+//! The globe's own mesh (rev/ui.md "Minimap and planet view" "Planet view"): the 80 cells around the
 //! globe centre drawn on a disc in screen space with the ground material (its colours, fog and the no-original
 //! theme), smooth (no relief, no sea ripple), north-up. Its vertices are moved on the CPU every frame through
 //! `projection::Disc` (the sphere) and `Disc::flat` (the morph's flat end), then into the game camera's own

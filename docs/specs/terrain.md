@@ -8,7 +8,7 @@
 ## Planet illusion
 The world is flat; vertices are bent down with distance from the camera focus:
 `y = h * height_scale - k * (dx² + dz²)` (`terrain_mesh::build`, k = 0.011, scale = 1/256, max height 1024 = 4 cells:
-the original's, pop3-rev-analysis.md "Landscape projection", where the bend is applied in camera space).
+the original's, rev/camera.md "Landscape projection", where the bend is applied in camera space).
 The mesh is a (2R+1)² grid (R = 64, clipped to a disc) centred on the focus; the focus is the render
 origin, so wrapping is free. The planet view's globe is its own mesh, not this one seen from far away (ui-and-editor.md "Planet view"). The grid is drawn with the
 game's z mirrored (architecture.md "Handedness", `game_frame`): map cell (x, z) at render (dx, -dz).

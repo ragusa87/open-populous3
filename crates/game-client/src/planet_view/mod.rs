@@ -1,4 +1,4 @@
-//! The planet view's look (ui-and-editor.md "Planet view"; pop3-rev-analysis.md "Minimap and planet view" "What
+//! The planet view's look (ui-and-editor.md "Planet view"; rev/ui.md "Minimap and planet view" "What
 //! the globe shows"): while it is shown (`CameraRig::in_globe`) the game camera draws none of the 3D world, only
 //! the globe (`globe_mesh`, on `GLOBE_LAYER`) over the stars; every thing is drawn as its own flat mark instead.
 

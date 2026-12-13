@@ -1,4 +1,4 @@
-//! The original panel's frames (pop3-rev-analysis.md "Side panel"): 9-slices of `hfx0-0.dat` pieces, corners at
+//! The original panel's frames (rev/ui.md "Side panel"): 9-slices of `hfx0-0.dat` pieces, corners at
 //! their own size, edges and fill tiled, composed here into one image at the widget's size on screen.
 
 use pop3_format::sprites::Sprite;

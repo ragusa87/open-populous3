@@ -1,4 +1,4 @@
-//! The building discovery cinematic (pop3-rev-analysis.md "Discovery cinematic: the reward flies to the panel",
+//! The building discovery cinematic (rev/worship.md "Discovery cinematic: the reward flies to the panel",
 //! "Building"): the building's model, one piece per face, bursts out from over the vault, flies to the middle of the
 //! view growing, its pieces tumbling; they fly back into place, the whole building turns fast, slows and turns back,
 //! then its faces peel off one by one and fly onto its tile on the build tab. Drawn by its own orthographic camera

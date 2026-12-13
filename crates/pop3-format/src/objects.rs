@@ -31,7 +31,7 @@ pub struct Face {
     pub uv: Vec<(i32, i32)>,
     /// Byte 7 of the record: render flags, mostly unknown (`FACE_ALPHA`).
     pub flags: u8,
-    /// Byte 59: the construction stages it shows in (objects.md, pop3-rev-analysis.md "Drawing a building by
+    /// Byte 59: the construction stages it shows in (objects.md, rev/buildings.md "Drawing a building by
     /// stage"): bit `s` (0-3) drawn at stage `s`, bit `4 + s` drawn there as plain wood; 0 only once built.
     pub stages: u8,
 }
@@ -55,7 +55,7 @@ pub struct Object {
     pub points: Vec<[i16; 3]>,
     pub faces: Vec<Face>,
     /// Drawing scale, the record's u32 at offset 12: a point unit is `scale / 65536` cells (objects.md
-    /// "Records", pop3-rev-analysis.md "Model size"); 0 when not read (then 512 units a cell).
+    /// "Records", rev/camera.md "Model size"); 0 when not read (then 512 units a cell).
     pub scale: u32,
 }
 

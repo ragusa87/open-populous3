@@ -1,5 +1,5 @@
 //! Bookkeeping `GameMap::damage` carries alongside a unit's `Health`: who hit it last, and — once a hit proves
-//! fatal — what kind of damage did it (pop3-rev-analysis.md "Health and healing": "last attacker's tribe +0xB0",
+//! fatal — what kind of damage did it (rev/people.md "Health and healing": "last attacker's tribe +0xB0",
 //! "else: last attacker (+0xB0) = none"; docs/specs/coordinators.md "World events"). Centralised here so every
 //! emitter (melee, a bolt, a spell effect...) funnelling through `WorldEvent::Damage` gets it for free instead of
 //! tracking it on its own.

@@ -1,4 +1,4 @@
-//! Fog of war (pop3-rev-analysis.md "Fog of war"): a permanent shroud of explored land, not line of sight. One
+//! Fog of war (rev/fog-of-war.md "Fog of war"): a permanent shroud of explored land, not line of sight. One
 //! `Explored` grid per human tribe (the original keeps one for the local player only; every peer here keeps every
 //! human's, for lockstep), all clear at level start and never cleared again. It hides nothing from the simulation:
 //! only building over it is refused and a human tribe's braves ignore the wood on it.

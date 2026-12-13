@@ -79,7 +79,7 @@ pub enum Pose {
     TauntWave,
     /// A challenge's waiting target crouching then punching: one of 3 taunts.
     TauntPunch,
-    /// A wildman eating beside a tree (pop3-rev-analysis.md "Wildmen").
+    /// A wildman eating beside a tree (rev/people.md "Wildmen").
     Eat,
     /// A wildman drinking at the shore.
     Drink,
@@ -272,7 +272,7 @@ pub const PREACH_RAISE_TURNS: u32 = 11;
 pub const PREACH_GESTURE_TURNS: u32 = 11;
 pub const PREACH_HIGH_TURNS: u32 = 8;
 
-/// A preacher's pose at `now` in its sermon (combat.md "Sermon", pop3-rev-analysis.md "Sermon and wildmen timings"):
+/// A preacher's pose at `now` in its sermon (combat.md "Sermon", rev/preach.md "Sermon and wildmen timings"):
 /// the book raised as its round starts, then held across the chest, a gesture played once from its start; and how
 /// many turns into a one-shot pose (raise, gesture) it is.
 pub fn sermon_pose(pulpit: &game_core::sermon::Pulpit, now: Tick) -> (Pose, u32) {
@@ -361,7 +361,7 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::Stranded { .. } => Pose::Stranded,
         Action::Worshipping { .. } => Pose::Pray,
         Action::Casting { .. } => Pose::Cast,
-        // The build/rebuild ritual (pop3-rev-analysis.md "Build/rebuild ritual"): standing through the
+        // The build/rebuild ritual (rev/worship.md "Build/rebuild ritual"): standing through the
         // settle/face-the-site wait and the ground levelling, firing the pillars' own shots as a cast -
         // no sprite traced for this ritual specifically, `[ours]`.
         Action::BuildingSite(game_core::site::SiteBuildState::Firing { .. }) => Pose::Cast,
@@ -375,7 +375,7 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::Settling { .. } => Pose::Idle,
         Action::Dying { .. } | Action::Dead { .. } => Pose::Fall,
         // The calm spirit (most deaths) shows the body lying, the fall's last frame (VSTART 38, the shaman's 85); the
-        // climbing one (a wildman always, anyone dying where they could drown) its own pose (pop3-rev-analysis.md
+        // climbing one (a wildman always, anyone dying where they could drown) its own pose (rev/people.md
         // "Death and the spirit rise").
         Action::Spirit { climbing: false, .. } => Pose::Fall,
         Action::Spirit { climbing: true, .. } => Pose::Spirit,
@@ -424,11 +424,11 @@ fn turned_dir(facing: f32, yaw: f32) -> usize {
     ((a / FRAC_PI_4).round() as i32).rem_euclid(DIRS as i32) as usize
 }
 
-/// A wildman's climbing spirit spins this much a turn, out of 2048 (pop3-rev-analysis.md "Death and the spirit rise").
+/// A wildman's climbing spirit spins this much a turn, out of 2048 (rev/people.md "Death and the spirit rise").
 pub const WILD_SPIRIT_SPIN: f32 = 91.0;
 
 /// The drawn direction of a unit of kind `kind` doing `action` (`sprite_dir`), but for a drowning one, always facing
-/// the camera (pop3-rev-analysis.md "Drowning splash": turned every turn to face its tribe's camera, here the
+/// the camera (rev/people.md "Drowning splash": turned every turn to face its tribe's camera, here the
 /// player's own), and a wildman's climbing spirit spinning `WILD_SPIRIT_SPIN` a turn from its facing.
 pub fn shown_dir(kind: UnitKind, action: &Action, facing: u8, yaw: f32) -> usize {
     match action {
@@ -463,7 +463,7 @@ pub fn set_fire_frame(stage: game_core::arson::Stage, bending: usize, now: SimNo
 }
 
 /// Turns into the current hammer swing `elapsed` turns into a building stint, for a brave of `id`
-/// (pop3-rev-analysis.md "The hammering pose" [exe]): one swing of the axe (anim 11) every `16 + rand & 15` turns,
+/// (rev/buildings.md "The hammering pose" [exe]): one swing of the axe (anim 11) every `16 + rand & 15` turns,
 /// each cycle's length seeded by the id and the cycle.
 pub fn hammer_turn(elapsed: u32, id: u32) -> u32 {
     let (mut t, mut n) = (elapsed, 0u32);
@@ -588,7 +588,7 @@ pub fn original_anim(kind: UnitKind, pose: Pose, tribe: u8) -> (usize, Option<Ou
                 Pose::Walk | Pose::CarryWalk | Pose::Panic => WildmanAnim::Walk,
                 Pose::Pray | Pose::Pedal | Pose::Listen | Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh => WildmanAnim::Sit,
                 Pose::Fall | Pose::Tumble | Pose::Carbonized => WildmanAnim::Tumble,
-                // Its death is the spirit's climbing pose, VSTART 31 (pop3-rev-analysis.md "Poses, invisibility,
+                // Its death is the spirit's climbing pose, VSTART 31 (rev/spell-art.md "Poses, invisibility,
                 // cursors and spell art"), turned by `shown_dir` as it climbs.
                 Pose::Drown | Pose::Flung | Pose::Shoved | Pose::Spirit => WildmanAnim::Flung,
                 Pose::Strike | Pose::Trade | Pose::Kick | Pose::Reel | Pose::Hack | Pose::Throw | Pose::SetFire => WildmanAnim::Stand,
@@ -623,7 +623,7 @@ pub fn original_anim(kind: UnitKind, pose: Pose, tribe: u8) -> (usize, Option<Ou
                 Pose::CarryWalk => PersonAnim::CarryWalk,
                 Pose::CarryIdle => PersonAnim::CarryStand,
                 Pose::Jump => PersonAnim::ArmsUp,
-                // The original's hammering is the axe swing itself (pop3-rev-analysis.md "The hammering pose").
+                // The original's hammering is the axe swing itself (rev/buildings.md "The hammering pose").
                 Pose::Hammer => PersonAnim::Chop,
                 Pose::Strike => PersonAnim::Strike,
                 Pose::Trade => PersonAnim::Trade,

@@ -21,7 +21,7 @@ pub struct ReincarnationSite {
     pub x: u16,
     pub z: u16,
     /// The ground height the site is kept levelled to, every time its shaman spawns or respawns
-    /// (pop3-rev-analysis.md "Reincarnation sites": `tribe+0x915`, measured 127-128 around a site at 128) - a
+    /// (rev/worship.md "Reincarnation sites": `tribe+0x915`, measured 127-128 around a site at 128) - a
     /// fixed value captured once (the terrain's own height at the site's cell, before any flattening), not
     /// recomputed from whatever the surrounding ground happens to be at each respawn. `flatten_for_spawn` floors
     /// it at `MIN_SPAWN_HEIGHT` only as a last-resort safety net (a site placed on a sea cell), not as the
@@ -46,7 +46,7 @@ pub struct ReincarnationSite {
     pub pillars: [Option<Tick>; 8],
 }
 
-/// The 8 pillar slots, cells from the site's cell, in slot order (pop3-rev-analysis.md "Reincarnation
+/// The 8 pillar slots, cells from the site's cell, in slot order (rev/worship.md "Reincarnation
 /// site"): an octagon, 3 cells out on the axes, (2, 2) on the diagonals. The build/rebuild ritual fires
 /// its shots in reverse of this order (slot 7 first, slot 0 last).
 pub const SLOTS: [(i32, i32); 8] = [(0, 3), (2, 2), (3, 0), (2, -2), (0, -3), (-2, -2), (-3, 0), (-2, 2)];
@@ -101,7 +101,7 @@ impl ReincarnationSite {
 /// Ground made flat around a site when its shaman spawns. The stones stand 1.3 cells out and are
 /// ~0.5 wide; the triangles under them have corners up to ~2.9 cells from the centre.
 ///
-/// Tried widening this to 5 (pop3-rev-analysis.md "Reincarnation sites": "the ground levelled to the site
+/// Tried widening this to 5 (rev/worship.md "Reincarnation sites": "the ground levelled to the site
 /// height over a 5-cell disc"), 2026-10-21 - **reverted**: on `levl2010.dat`, the player's own site is exactly
 /// 5 cells from an unrelated boat hut's shore, *only* via the map's own torus wrap (123 cells apart the other
 /// way) - widening hard-levelled solid dry land over the open sea that boat hut's dock depends on
@@ -140,7 +140,7 @@ impl ReincarnationSite {
 
     /// The build/rebuild ritual's own ground levelling (`SiteBuildState::Levelling`), `done` ticks into its
     /// own `total` (`LEVEL_TICKS`): `flatten_for_spawn`'s footprint reached gradually instead of in one shot,
-    /// our own linear stand-in for the original's "grows by 160 world units per turn" (pop3-rev-analysis.md
+    /// our own linear stand-in for the original's "grows by 160 world units per turn" (rev/worship.md
     /// "Levelling") - its own final radius (5 cells) isn't reproduced here, only the growth over time;
     /// `SPAWN_FLAT_RADIUS`'s own doc explains why the footprint itself stays at 3/4 cells.
     pub fn level_growing(&self, terrain: &mut Heightmap, done: Ticks, total: Ticks) -> DirtyRect {
@@ -151,7 +151,7 @@ impl ReincarnationSite {
     }
 }
 
-/// The levelling disc grows this many world units a turn, up to `LEVEL_MAX_RADIUS` (pop3-rev-analysis.md
+/// The levelling disc grows this many world units a turn, up to `LEVEL_MAX_RADIUS` (rev/worship.md
 /// "Levelling" [exe, measured]).
 pub const LEVEL_GROWTH: u32 = 160;
 pub const LEVEL_MAX_RADIUS: u32 = 2560;
@@ -174,7 +174,7 @@ impl ReincarnationSite {
 
 impl crate::map::GameMap {
     /// The levelling of `owner`'s site, `done` turns in: every wildman on a cell its disc reaches becomes a brave
-    /// of `owner` (pop3-rev-analysis.md "Levelling": "Wildmen into braves", the effect's flag 1, ours always set).
+    /// of `owner` (rev/worship.md "Levelling": "Wildmen into braves", the effect's flag 1, ours always set).
     pub(crate) fn convert_in_levelling(&mut self, owner: TribeId, done: Ticks) {
         let Some(site) = self.sites.iter().find(|s| s.owner == owner && s.enabled) else { return };
         let r = level_radius(done);
@@ -190,7 +190,7 @@ impl crate::map::GameMap {
     }
 }
 
-/// Build/rebuild ritual (pop3-rev-analysis.md "Build/rebuild ritual"): what an `animated`
+/// Build/rebuild ritual (rev/worship.md "Build/rebuild ritual"): what an `animated`
 /// `ReincarnationSite`'s shaman is doing before she's free, carried on her own `Action::BuildingSite`.
 /// Walking to the anchor (state 0) isn't a state of its own here: she always spawns exactly on it (no site
 /// relocation, `ReincarnationSite`'s own doc), so that leg is always zero distance.
@@ -231,7 +231,7 @@ impl crate::map::GameMap {
 
     /// Every site shot flies a turn towards its slot; on arrival any pillar already standing there is
     /// destroyed (a burst) and the new one appears at once (a second burst, a "pop-in" flash) - "nothing
-    /// polls per turn to place a pillar" (pop3-rev-analysis.md "Build/rebuild ritual"): the whole stagger
+    /// polls per turn to place a pillar" (rev/worship.md "Build/rebuild ritual"): the whole stagger
     /// between slots is pure shot travel time on top of the one-per-turn firing order, same as here.
     pub(crate) fn tend_site_shots(&mut self) -> Vec<WorldEvent> {
         let mut shots = std::mem::take(&mut self.site_shots);

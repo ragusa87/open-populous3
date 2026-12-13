@@ -1,9 +1,9 @@
 //! The nearest-N selector shared by Magical Shield, Bloodlust, Invisibility and Hypnotism
-//! (pop3-rev-analysis.md 0x515E30, "nearest-N selector"): the `n` closest units to a point matching `pred`,
+//! (rev/reference.md 0x515E30, "nearest-N selector"): the `n` closest units to a point matching `pred`,
 //! nearest first. Ties (equal distance) break on the lowest unit id: not confirmed against the original
 //! (docs/plans/spells.md "Magical Shield"), but keeps the pick replay-safe across lockstep peers.
 //!
-//! The selector only ever looks at its own 3 × 3 cells around the target (pop3-rev-analysis.md "Components",
+//! The selector only ever looks at its own 3 × 3 cells around the target (rev/spells.md "Components",
 //! "Nearest-N selector": "The 3 × 3 cells around the target"), not the whole map: each of its four callers
 //! composes `in_block` into its own `pred` (never built into `nearest_n`/`nearest_n_fresh_first` themselves, since
 //! `convert::nearest_wildman` uses the plain `nearest_n` with its own, differently-sized range instead).

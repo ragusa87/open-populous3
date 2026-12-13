@@ -1,4 +1,4 @@
-//! Guard the shaman (`G`, pop3-rev-analysis.md "Guard the shaman"): a selected follower's own continuous escort
+//! Guard the shaman (`G`, rev/ui.md "Guard the shaman"): a selected follower's own continuous escort
 //! order (`Order::Guard`, `Action::Guarding`, `GameMap::go_guard`/`tend_guards`). She is not protected or
 //! untargetable while guarded - live-tested and disproven in the trace: a guarded shaman joins the same fight
 //! ring as her guards instead of being shielded from it, the ordinary auto-attack/melee-join rule already covers

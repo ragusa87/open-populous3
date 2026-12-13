@@ -7,7 +7,7 @@ use crate::unit::{Action, Target, Unit, UnitKind};
 
 /// Whether `attacker` may start a fight with `target`: both fight, of other tribes, the target alive. A preacher starts
 /// one only with a preacher or a shaman ("Auto-attack" [exe]); attacked, it defends itself like anyone. Never a
-/// wildman: no attack order can be armed on one, and the attack's own target check rejects it too (pop3-rev-analysis.md
+/// wildman: no attack order can be armed on one, and the attack's own target check rejects it too (rev/orders.md
 /// "Order validation: invisible enemies, wildmen, empty trees"); a click on one is a plain move. Alliances are not
 /// checked here: a player may order an attack on an ally's person (same section), the auto-attack scan leaves allies
 /// alone on its own (`spotting::first_seen`).
@@ -60,7 +60,7 @@ impl GameMap {
     }
 
     /// Whether `attacker` waits beside its target `target` rather than closing in: the target is in a challenge (a
-    /// pre-fight) and the attacker within reach of it (pop3-rev-analysis.md "Pre-fight waits, settling and juggling":
+    /// pre-fight) and the attacker within reach of it (rev/combat.md "Pre-fight waits, settling and juggling":
     /// a third party never turns a pre-fight into a fight, only the pair's own second approach does). The
     /// original's 8-turn wait timer and its rescan are not modelled: ours waits as long as the duel lasts.
     pub(crate) fn waits_beside_duel(&self, attacker: &Unit, target: crate::unit::UnitId) -> bool {

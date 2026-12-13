@@ -50,7 +50,7 @@ pub enum Gesture {
 }
 
 /// A preaching preacher's own state (`Action::Preaching`): its round, its last gesture, its sweep. The original keeps
-/// these as the preacher's sub-state (pop3-rev-analysis.md "Sermon and wildmen timings").
+/// these as the preacher's sub-state (rev/preach.md "Sermon and wildmen timings").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Pulpit {
     /// When the current round started: the book raised then, held after.
@@ -270,7 +270,7 @@ impl GameMap {
     /// preacher thrown or fighting ends its sermon and sends it straight after the preacher (`WorldEvent::StrikeBack`);
     /// no longer preaching (an order took it) frees it quietly; otherwise its clock ticks down to another conversion
     /// roll once it reaches zero, 1 in `PREACHEE_CONV_CHANCE` (`Balance::sermons`; always in the tutorial), gated on `MAX_POPULATION` unless the preacher's tribe has
-    /// `GIVE_UP_AND_SULK` on (ai-scripts.md, pop3-rev-analysis.md "Preacher conversion": its confirmed force-success
+    /// `GIVE_UP_AND_SULK` on (ai-scripts.md, rev/preach.md "Preacher conversion": its confirmed force-success
     /// switch bypasses this same cap) - a miss reschedules it.
     pub(crate) fn tend_sermons(&mut self) -> Vec<WorldEvent> {
         let mut events = Vec::new();

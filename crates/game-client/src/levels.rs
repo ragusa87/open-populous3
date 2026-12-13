@@ -23,8 +23,8 @@ pub fn file_number(path: &Path) -> Option<u32> {
     name.strip_prefix("levl")?.strip_suffix(".dat")?.parse().ok()
 }
 
-/// Campaign levels 1-25 and 28-30 (pop3-rev-analysis.md "Front-end menus", the pause menu's campaign rule) are
-/// `levl2001`..; level 79 is the only tutorial (pop3-rev-analysis.md "The tutorial level").
+/// Campaign levels 1-25 and 28-30 (rev/menus.md "Front-end menus", the pause menu's campaign rule) are
+/// `levl2001`..; level 79 is the only tutorial (rev/levels.md "The tutorial level").
 pub fn kind(path: &Path) -> LevelKind {
     match file_number(path).and_then(|n| n.checked_sub(2000)) {
         Some(n @ (1..=25 | 28..=30)) => LevelKind::Campaign(n as u8),
@@ -69,7 +69,7 @@ impl Progress {
         self.won & bit(level) != 0
     }
 
-    /// Level won: the next one reached (what marks it in the original is not traced, pop3-rev-analysis.md
+    /// Level won: the next one reached (what marks it in the original is not traced, rev/levels.md
     /// "Campaign progress and the settings file"; the saves it was checked on agree).
     pub fn win(&mut self, level: u8) {
         self.won |= bit(level);

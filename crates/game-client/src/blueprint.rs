@@ -244,13 +244,13 @@ pub(crate) fn ground_under_mouse(
     pick_ground(&map.0.terrain, rig.focus, &params.0, ray.origin, *ray.direction)
 }
 
-/// Whether a building plan is still held after placing one (pop3-rev-analysis.md "Holding a building plan" [exe]):
+/// Whether a building plan is still held after placing one (rev/ui.md "Holding a building plan" [exe]):
 /// with Ctrl or Alt held, or always for a wall.
 pub fn keeps_holding(kind: BuildingKind, ctrl_or_alt: bool) -> bool {
     ctrl_or_alt || kind == BuildingKind::WallPiece
 }
 
-/// As the original's plan-held input (pop3-rev-analysis.md "Holding a building plan" [exe]): Space turns it, right
+/// As the original's plan-held input (rev/ui.md "Holding a building plan" [exe]): Space turns it, right
 /// click on the map or Esc puts it away; left click on the map lights a camp fire or places a building plan with
 /// the selected braves sent to it, and puts it away unless `keeps_holding`; a refused spot buzzes and keeps it.
 #[allow(clippy::too_many_arguments)]

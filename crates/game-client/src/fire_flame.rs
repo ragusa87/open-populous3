@@ -1,5 +1,5 @@
 //! The single companion fire that stands wherever something catches fire - a burning tree's own base, a
-//! burning building's own door (pop3-rev-analysis.md "Ground fire, ignited trees, and a burning building's
+//! burning building's own door (rev/fire.md "Ground fire, ignited trees, and a burning building's
 //! flame"): one standing flame (`flame`'s crossed boards, not scaled to whatever it burns), continuous
 //! drifting ground smoke while it stands, one last ember `EMBER_BEFORE_END` before it goes out, then a brief
 //! settling-ash sink before it disappears. Shared by `burning_trees` and `burning_buildings`: each spawns one
@@ -15,14 +15,14 @@ use bevy::prelude::*;
 use game_core::time::Ticks;
 use pop3_format::WORLD_UNITS_PER_CELL;
 
-/// Exactly 4 turns before a companion fire's own life ends, it spawns one last ember (pop3-rev-analysis.md,
+/// Exactly 4 turns before a companion fire's own life ends, it spawns one last ember (rev/fire.md,
 /// confirmed).
 pub const EMBER_BEFORE_END: Ticks = Ticks::new(4);
 /// How long its settling-ash finish sinks it into the ground before it is gone: `[ours]`, a guess - the trace
 /// only confirms "a visible multi-tick sink", not its length.
 pub const SETTLE_TICKS: Ticks = Ticks::new(6);
 /// Size (cells) of a companion fire's own standing flame: confirmed the SAME size as an ordinary camp fire
-/// (pop3-rev-analysis.md "Ground fire, ignited trees, and a burning building's flame", "Flame billboard size")
+/// (rev/fire.md "Ground fire, ignited trees, and a burning building's flame", "Flame billboard size")
 /// - this is the same `OBJS0` scenery object, not its own sprite.
 const SIZE: f32 = crate::campfire::SIZE;
 /// How far (cells) its ground smoke drifts from its own position: `[ours]` scale of the trace's own "jittered
@@ -46,14 +46,14 @@ pub const FIRE_SMOKE_OURS: Puffs = Puffs {
     angle: (0.0, 2.4),
 };
 
-/// How long one traced ground-fire puff itself lasts (pop3-rev-analysis.md "Ground fire, ignited trees, and a
+/// How long one traced ground-fire puff itself lasts (rev/fire.md "Ground fire, ignited trees, and a
 /// burning building's flame", "The ground-fire's own smoke puff": ~0.58s/7-tick, confirmed).
 const FIRE_SMOKE_TRACED_PUFF_TICKS: f32 = 7.0;
-/// How far (cells) a traced puff rises over its own life: 20 world units/turn (pop3-rev-analysis.md "The shot
+/// How far (cells) a traced puff rises over its own life: 20 world units/turn (rev/fire.md "The shot
 /// 8/6", the same effect) over its `FIRE_SMOKE_TRACED_PUFF_TICKS` ticks.
 const FIRE_SMOKE_TRACED_RISE: f32 = 20.0 * FIRE_SMOKE_TRACED_PUFF_TICKS / WORLD_UNITS_PER_CELL as f32;
 
-/// The original's own ground-fire smoke, traced (pop3-rev-analysis.md "Ground fire, ignited trees, and a
+/// The original's own ground-fire smoke, traced (rev/fire.md "Ground fire, ignited trees, and a
 /// burning building's flame", "The ground-fire's own smoke puff" - effect 7/0x03, the same generic trail puff
 /// a firewarrior's bolt and a small volcano fireball trail also use, `pop3-rev`'s `docs/functions.tsv` rows
 /// `0x50bf60`/`0x50bd70`/`0x50beb0`, `docs/effect_states.csv` row 3): a brand-new, short puff almost every
@@ -137,7 +137,7 @@ fn load_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mat
 
 /// The flame's own height (of full height) `secs` into its life, a life of `visual_secs`: full height until
 /// its last `settle_secs`-worth of time, then sinking away to nothing by the end - its settling-ash finish
-/// (pop3-rev-analysis.md: confirmed to happen, not its own exact curve, so `[ours]`).
+/// (rev/fire.md: confirmed to happen, not its own exact curve, so `[ours]`).
 pub fn height(secs: f32, visual_secs: f32, settle_secs: f32) -> f32 {
     if secs > visual_secs {
         return 0.0;

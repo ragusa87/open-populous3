@@ -1,4 +1,4 @@
-//! Armageddon (outcome.md "Armageddon": the user's design over the trace's one line, pop3-rev-analysis.md "Per spell"
+//! Armageddon (outcome.md "Armageddon": the user's design over the trace's one line, rev/spell-effects.md "Per spell"
 //! 18). On cast: every shaman dying, dead or gone who still has a reincarnation site comes back (`revive_shamans`),
 //! then every site goes for good; every building becomes one brave of its owner at its door, then every building,
 //! totem and vehicle goes, their people set down where they were (`wipe_for_armageddon`); the arena is carved into

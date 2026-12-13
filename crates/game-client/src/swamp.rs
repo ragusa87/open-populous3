@@ -1,5 +1,5 @@
 //! The swamp's ground (`game_core::swamp`), a world view (`views::WorldView`) of each effect: the original marks
-//! only the aerial map (pop3-rev-analysis.md "Swamp: drawing..."), no ground sprite at all. Ours instead stacks
+//! only the aerial map (rev/spell-effects.md "Swamp: drawing..."), no ground sprite at all. Ours instead stacks
 //! `FOG_LAYERS` flat, transparent planes over its 3 × 3 cells, all within one unit's height (`FOG_TOP_Y`,
 //! `units::selection::UNIT_HEIGHT`) so they sit close together, each running its own drifting, domain-warped
 //! noise (seeded and phased per layer, `SwampFog`, a custom material, `swamp_fog.wesl`) with a soft edge and a

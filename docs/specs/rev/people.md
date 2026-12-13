@@ -675,7 +675,7 @@ otherwise, re-derive the FINE per-pixel coastal shape (the same table 0x5AA328 u
 ```
 **Correction, traced this session**: the sink-and-kill sequence described in "Blast push and flight" for a
 person **blown into open water** is not a separate, dedicated mechanic - it is this exact state (person state
-2, `pop3-rev-analysis.md`'s person_states.tsv row 2, per-turn body `0x4D5B60`). That handler's own outcome
+2, `rev/README.md`'s person_states.tsv row 2, per-turn body `0x4D5B60`). That handler's own outcome
 roll (`0x4EF140`, called with the per-type pair `0x5A706A`/`0x5A706C`) is:
 ```text
 every turn while in this state:

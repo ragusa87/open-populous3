@@ -1,4 +1,4 @@
-//! Convert's ring (pop3-rev-analysis.md "Convert wild"): every turn of the effect, 4 gold sparkles at random angles
+//! Convert's ring (rev/spell-effects.md "Convert wild"): every turn of the effect, 4 gold sparkles at random angles
 //! on a circle of 2.5 cells around the cast cell's centre, each twinkling in place 4-7 turns. A world view
 //! (`views::WorldView`) of each Convert effect; the sparkles are worked out from the effect's age and id, the
 //! levelling's star sprite (`sparkles.rs`).

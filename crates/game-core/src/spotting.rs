@@ -89,11 +89,11 @@ impl GameMap {
     }
 
     /// The first enemy unit `i` sees, cell by cell: a person to fight, else (when idle) one already fighting or a
-    /// building. An invisible person is skipped entirely (traced, pop3-rev-analysis.md "Per spell" 6): this is
+    /// building. An invisible person is skipped entirely (traced, rev/spell-effects.md "Per spell" 6): this is
     /// auto-targeting only, a player who already has their id can still order an attack on them directly
     /// (`attack::may_attack`, untraced either way). Someone listening to a sermon is fair game for a third party
     /// (`third_party_to_sermon`), which ends its sermon. A wildman (0xFF tribeless) is excluded here too, confirmed
-    /// (pop3-rev-analysis.md "Wildmen"): `attack::may_attack` itself no longer excludes one, since an explicit
+    /// (rev/people.md "Wildmen"): `attack::may_attack` itself no longer excludes one, since an explicit
     /// player order is allowed through, so the scan must filter it out on its own. During Armageddon no shaman is
     /// auto-attacked, nor auto-attacks: the fighters settle it (armageddon.rs).
     fn first_seen(&self, i: usize, grid: &UnitGrid) -> Option<Target> {
@@ -108,7 +108,7 @@ impl GameMap {
         let size = self.terrain.size() as i32;
         square(u.cell(), sight, size).find_map(|cell| {
             // A ghost's own auto-target scan is restricted to enemy ghosts and enemy shamans only
-            // (docs/plans/ghost.md, pop3-rev-analysis.md: "the real new combat mechanic").
+            // (docs/plans/ghost.md, rev/spell-effects.md: "the real new combat mechanic").
             let people = grid
                 .at(cell)
                 .filter_map(|id| self.unit(id))
@@ -127,7 +127,7 @@ impl GameMap {
     }
 
     /// Whether `t` listens to a sermon whose preacher is neither `u`'s tribe nor its ally: ordinary attacks reach a
-    /// mid-sermon candidate (pop3-rev-analysis.md "Preacher conversion": 8 of 71 sermons ended so) [guess: whose
+    /// mid-sermon candidate (rev/preach.md "Preacher conversion": 8 of 71 sermons ended so) [guess: whose
     /// fighters those were is not traced; the preacher's own side leaving its listeners alone is ours, else its
     /// converts and guards would undo every sermon near them].
     fn third_party_to_sermon(&self, u: &Unit, t: &Unit) -> bool {

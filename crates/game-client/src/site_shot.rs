@@ -1,5 +1,5 @@
 //! The build/rebuild ritual's own shots in flight (`game_core::site::SiteShot`): "the shot's own visual
-//! while in flight" (pop3-rev-analysis.md "Build/rebuild ritual") is, live-confirmed by screenshot, a sparse
+//! while in flight" (rev/worship.md "Build/rebuild ritual") is, live-confirmed by screenshot, a sparse
 //! scatter of a few small twinkles drifting near the shot as it crosses from the shaman to the target slot -
 //! not a connecting beam or bolt of any kind, visually the same small four-point glint
 //! `sparkles.rs`'s own terrain-reshaping stars use, just tribe-tinted and looping far faster (a whole shot's

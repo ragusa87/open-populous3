@@ -624,7 +624,7 @@ impl Env for ScriptEnv<'_> {
             }
             "TURN_PUSH" => {
                 // OFF: no pushing in fights, for every tribe [guess: the exe's no-kick flag is set and cleared by an
-                // OFF / ON token (pop3-rev-analysis.md "Pre-fight"), and this is the one push-named ON/OFF command].
+                // OFF / ON token (rev/combat.md "Pre-fight"), and this is the one push-named ON/OFF command].
                 if let Some(Arg::OnOff(on)) = call.args.first() {
                     self.map.no_push = !*on;
                 }
@@ -748,13 +748,13 @@ fn field_i32(field: pop3_ai_script::field::Field) -> i32 {
     }
 }
 
-/// A script's message number (pop3-rev-analysis.md "Messages: icons and the message dialog").
+/// A script's message number (rev/ui.md "Messages: icons and the message dialog").
 fn message_text(n: pop3_ai_script::field::Field) -> crate::message::MessageText {
     crate::message::MessageText::Script(field_i32(n).clamp(0, u16::MAX as i32) as u16)
 }
 
 /// A script point `x z` as the original reads it for messages and heads: the centre of its cell, rounded down to
-/// even, + 1, x 256 world units (pop3-rev-analysis.md "Messages: icons and the message dialog").
+/// even, + 1, x 256 world units (rev/ui.md "Messages: icons and the message dialog").
 fn script_point(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field) -> (u16, u16) {
     let centre = |v: pop3_ai_script::field::Field| (((field_i32(v) & !1) + 1) * 256).clamp(0, u16::MAX as i32) as u16;
     (centre(x), centre(z))
@@ -943,7 +943,7 @@ impl GameMap {
 }
 
 /// How long "Cancelled flyby" shows before the camera restores and the player regains control
-/// (`GameMap::tend_flyby`): measured live in the original at ~3 seconds (pop3-rev-analysis.md
+/// (`GameMap::tend_flyby`): measured live in the original at ~3 seconds (rev/camera.md
 /// "Flyby cancel"), one interrupt point, not yet cross-checked against a second.
 pub const FLYBY_CANCEL_GRACE_TICKS: crate::time::Ticks = crate::time::Ticks::secs(3);
 

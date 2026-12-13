@@ -1,4 +1,4 @@
-//! Computer tribes' autonomous behaviour (pop3-rev-analysis.md "Native AI: how a computer-controlled
+//! Computer tribes' autonomous behaviour (rev/ai.md "Native AI: how a computer-controlled
 //! tribe actually decides what to do"; docs/todo/ai.md "Computer players (AI)"): the same per-tribe state a
 //! script's `DO` commands tune (`ai_script.rs`) also feeds this engine, so a script and the tribe's own
 //! standing behaviour are two inputs to one system, not two parallel "AI" implementations.
@@ -150,7 +150,7 @@ pub(crate) struct NativeAi {
     /// reaches zero, not the client-side countdown display itself (not wired up here, docs/todo/ai.md).
     timer_end: Option<Tick>,
     /// `GIVE_UP_AND_SULK`'s confirmed force-success switch (ai-scripts.md "Other ON/OFF switches",
-    /// pop3-rev-analysis.md "Preacher conversion"): while on, this tribe's preacher conversions bypass
+    /// rev/preach.md "Preacher conversion"): while on, this tribe's preacher conversions bypass
     /// the `MAX_POPULATION` cap (`sermon::tend_sermons`) instead of the roll succeeding but doing
     /// nothing. The wiki's "everyone retreats to guard the shaman" claim is still unconfirmed and not
     /// modelled - only the traced force-success half.
@@ -160,7 +160,7 @@ pub(crate) struct NativeAi {
 }
 
 /// The settlement area's radius (cells) around each of a tribe's buildings for a `SET_DEFENCE_RADIUS` value: 5, 7, 9
-/// give 4, 6, 8, anything else `SETTLEMENT_RADIUS` (pop3-rev-analysis.md "What un-disguises a spy" [exe]).
+/// give 4, 6, 8, anything else `SETTLEMENT_RADIUS` (rev/orders.md "What un-disguises a spy" [exe]).
 pub fn settlement_radius(script_value: i32) -> i32 {
     match script_value {
         5 | 7 | 9 => script_value - 1,
@@ -231,7 +231,7 @@ fn default_attrs() -> [i32; ATTR_COUNT] {
     attrs[5] = 5; // PREF_SPY_PEOPLE
     attrs[15] = 2; // MAX_DEFENSIVE_ACTIONS (our reuse: posted-defender quota)
     attrs[23] = 2; // MAX_SPY_ATTACKS (ai_spy.rs's reading: spies out setting fires at once)
-    attrs[24] = 255; // ENEMY_SPY_MAX_STAND (live 255, pop3-rev-analysis.md "What un-disguises a spy")
+    attrs[24] = 255; // ENEMY_SPY_MAX_STAND (live 255, rev/orders.md "What un-disguises a spy")
     attrs[40] = 45; // SPY_DISCOVER_CHANCE (live 45, same)
     attrs
 }
@@ -268,7 +268,7 @@ struct Sortie {
 }
 
 /// How often a tribe's priority sweep runs: "about once every 64 turns per tribe, a little over 5
-/// seconds" (pop3-rev-analysis.md "Native AI"), phased by owner so tribes sharing a cadence don't all
+/// seconds" (rev/ai.md "Native AI"), phased by owner so tribes sharing a cadence don't all
 /// act on the same tick.
 const SWEEP_EVERY: Every = Every::new(64);
 
@@ -442,7 +442,7 @@ impl GameMap {
     /// Every computer tribe's priority sweep, one line in `GameMap::tick` next to `tend_ai_scripts`
     /// (ai-scripts.md's own "a script never bypasses the engine's own continuous economy/AI loop"): the
     /// first category below that can act, does — construction always tried first, matching "position 0
-    /// is always construct essential buildings" (pop3-rev-analysis.md "Native AI").
+    /// is always construct essential buildings" (rev/ai.md "Native AI").
     pub(crate) fn tend_native_ai(&mut self) {
         let owners: Vec<TribeId> = self.ai.iter().map(|a| a.owner).collect();
         for owner in owners {
@@ -555,13 +555,13 @@ impl GameMap {
     }
 
     /// Idle braves of `owner`: alive, nothing to do, not aboard a vehicle — the pool every task below
-    /// draws from (pop3-rev-analysis.md "one shared 'find N eligible idle workers' search", our own
+    /// draws from (rev/ai.md "one shared 'find N eligible idle workers' search", our own
     /// simplified version of it: no "borrow from a building with some to spare" case yet).
     fn idle_braves(&self, owner: TribeId) -> Vec<UnitId> {
         self.units.iter().filter(|u| u.owner == owner && u.kind == UnitKind::Brave && u.is_alive() && u.is_free() && u.work.is_none() && u.aboard.is_none() && u.queued_patrol().is_empty()).map(|u| u.id).collect()
     }
 
-    /// Task 0, "construct essential buildings" (pop3-rev-analysis.md): the next building this tribe's
+    /// Task 0, "construct essential buildings" (rev/ai.md): the next building this tribe's
     /// economy needs, if any, gets a plan (reusing an unfinished one of the same kind rather than
     /// placing a second) and whatever idle braves are around. Our own guessed thresholds, not the
     /// original's real `INT_ATTR_HOUSE_PERCENTAGE`-driven rule (docs/todo/ai.md).
@@ -592,7 +592,7 @@ impl GameMap {
         let delayed_drum_tower = self.ai_index(owner).is_some_and(|i| self.ai[i].delay_main_drum_tower);
         if !delayed_drum_tower && !has(BuildingKind::DrumTower) {
             // Always the very first building, matching "position 0... confirms building construction
-            // really is the AI's standing top priority" (pop3-rev-analysis.md "Native AI").
+            // really is the AI's standing top priority" (rev/ai.md "Native AI").
             return Some(BuildingKind::DrumTower);
         }
         let housing = self.housing(owner);
@@ -603,7 +603,7 @@ impl GameMap {
         wants.into_iter().find(|&(min_population, kind)| housing.population >= min_population && !has(kind)).map(|(_, kind)| kind)
     }
 
-    /// A bounded number of randomized nearby spots around this tribe's base (pop3-rev-analysis.md: "a
+    /// A bounded number of randomized nearby spots around this tribe's base (rev/ai.md: "a
     /// bounded number of randomized nearby guesses, not a flood-fill or real pathfinding search"), the
     /// first that `can_place` accepts.
     fn ai_place_building(&mut self, owner: TribeId, kind: BuildingKind) -> Option<usize> {
@@ -621,7 +621,7 @@ impl GameMap {
         None
     }
 
-    /// Task 26, "train people" (pop3-rev-analysis.md): tops idle braves up into whichever trained kind
+    /// Task 26, "train people" (rev/ai.md): tops idle braves up into whichever trained kind
     /// is furthest under its `INT_ATTR_PREF_*_PEOPLE` share of the tribe's population, through a built
     /// training building of the matching kind — the same `send_into` a human's Build-tab click uses.
     fn ai_train_people(&mut self, owner: TribeId) -> bool {
@@ -658,7 +658,7 @@ impl GameMap {
         wants.into_iter().find(|&(var, kind)| count(kind) * 100 < self.ai[i].attr(var).clamp(0, 100) * population).map(|(_, kind)| kind)
     }
 
-    /// Task 15, "post a spare defender, gated by a defender quota" (pop3-rev-analysis.md): below quota
+    /// Task 15, "post a spare defender, gated by a defender quota" (rev/ai.md): below quota
     /// (`INT_ATTR_MAX_DEFENSIVE_ACTIONS`, our own reuse of that attribute), an idle fighter is sent to
     /// stand guard near the base — a single-point patrol, the stationary guard post `patrol.rs` already
     /// describes.
@@ -687,7 +687,7 @@ impl GameMap {
     }
 
     /// `DO ATTACK` (ai-scripts.md "Attacks and spells"): the only task the native engine never enqueues
-    /// on its own (pop3-rev-analysis.md: "the native AI genuinely never decides to attack on its own").
+    /// on its own (rev/ai.md: "the native AI genuinely never decides to attack on its own").
     /// Simplified from the original's own muster-then-march sequence: the chosen fighters set off for
     /// their target right away instead of gathering at the drum tower first (docs/todo/ai.md). `damage` (0..999,
     /// "how much damage to deal before withdrawing") only has an effect against a `Shaman` goal

@@ -1,6 +1,6 @@
 //! The Angel of Death's own cast (`game_core::angel_of_death::Cast`, `EffectKind::AngelOfDeath`): an invisible
 //! meteor falls from height 2048 to the ground over `FALL_TICKS`, trailing a shower of glowing spark particles
-//! around it (pop3-rev-analysis.md "Angel of Death mechanics": 36 "orbiter" billboard sparks, the same renderer
+//! around it (rev/angel-of-death.md "Angel of Death mechanics": 36 "orbiter" billboard sparks, the same renderer
 //! family as `swarm.rs`'s own bee-dot billboard) — the meteor itself has no sprite of its own, only this trail
 //! and the ground shockwave it ends in (a real terrain ripple, drawn by the terrain mesh redrawing itself, not
 //! here). Sparks scatter around the height the meteor was at when each was born rather than following its
@@ -23,9 +23,9 @@ use game_core::map::GameMap;
 use game_core::time::{Tick, TICKS_PER_SECOND};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
-/// How many sparks trail the fall (pop3-rev-analysis.md: "36 real, visible orbiter spark particles").
+/// How many sparks trail the fall (rev/angel-of-death.md: "36 real, visible orbiter spark particles").
 const SPARK_COUNT: u32 = 36;
-/// How high the meteor falls from, world units (pop3-rev-analysis.md: "spawns at height 2048").
+/// How high the meteor falls from, world units (rev/angel-of-death.md: "spawns at height 2048").
 const FALL_HEIGHT: f32 = 2048.0;
 /// A spark's own lifetime, seconds: short enough that many are visible at once, staggered.
 const SPARK_LIFE: f32 = 0.35;

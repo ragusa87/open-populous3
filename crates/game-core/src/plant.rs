@@ -1,4 +1,4 @@
-//! A level's plants (scenery 7 and 8, pop3-rev-analysis.md "Scenery looks: plants and prayer heads"): decoration
+//! A level's plants (scenery 7 and 8, rev/camera.md "Scenery looks: plants and prayer heads"): decoration
 //! only, each drawn as one camera-facing sprite. Nothing ticks them.
 
 use pop3_format::Level;

@@ -7,7 +7,7 @@
 use crate::time::Every;
 use crate::unit::UnitKind;
 
-/// A duration in the original's own game turns, as `constant.dat` stores it (pop3-rev-analysis.md "Turns and
+/// A duration in the original's own game turns, as `constant.dat` stores it (rev/turn.md "Turns and
 /// timing": the original runs 12 turns a second, same as our own ticks). `Balance::ticks` is the identity
 /// today - a seam for a correction, not a guessed ratio, if a session that actually dumps `constant.dat` finds
 /// its own encoding does not match ticks one for one.
@@ -20,7 +20,7 @@ impl Turns {
     }
 }
 
-/// Houses: breeding and growth (huts-and-training.md "Huts" rules 5-6, pop3-rev-analysis.md "Huts: breeding and
+/// Houses: breeding and growth (huts-and-training.md "Huts" rules 5-6, rev/buildings.md "Huts: breeding and
 /// growth").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Huts {
@@ -48,7 +48,7 @@ pub fn sprog_key(band: usize) -> String {
     format!("SPROG%_POP_BAND_{:02}_{:02}%", band * 5, band * 5 + 4)
 }
 
-/// Training huts (huts-and-training.md "Training huts", pop3-rev-analysis.md "Training buildings").
+/// Training huts (huts-and-training.md "Training huts", rev/buildings.md "Training buildings").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Training {
     /// The cost is recomputed on this rhythm while training ("Cost" [exe]).
@@ -69,7 +69,7 @@ pub struct Training {
     pub firewarrior_mana: u32,
 }
 
-/// Mana income (huts-and-training.md "Huts" rule 7, pop3-rev-analysis.md "Income").
+/// Mana income (huts-and-training.md "Huts" rule 7, rev/economy.md "Income").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Income {
     /// `MANA_UPDATE_FREQ` + 1: the income's own rhythm [exe].
@@ -88,7 +88,7 @@ pub struct Income {
 }
 
 /// A drum tower's detection radius by its occupant's kind, in cells (`<TYPE>_DT_RADIUS`, constants.md "Units";
-/// pop3-rev-analysis.md "Watchtower sentry scan and alarm": defaults 4 / 7 / 5 / 5 / 8 / 3 for brave, warrior,
+/// rev/ui.md "Watchtower sentry scan and alarm": defaults 4 / 7 / 5 / 5 / 8 / 3 for brave, warrior,
 /// preacher, spy, firewarrior, shaman, the real numbers as a range has no economy to protect). Read by the
 /// planet view's tower discs so far; the sentry scan itself is not ours yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -126,7 +126,7 @@ impl Detection {
 /// Per-kind life (hit points; `kind_stats.rs`'s own `KindStats::life`, constants.md "Units" `LIFE_<P>"):
 /// our own defaults already are the traced real numbers, so this only matters for a modded install with
 /// different ones. No entry for a wildman: no `LIFE_` constant names it, its 32 is the exe's own table
-/// (pop3-rev-analysis.md "Starting and maximum life"), `KindStats::life` whatever the file. The Angel of Death's is `LIFE_AOD`
+/// (rev/people.md "Starting and maximum life"), `KindStats::life` whatever the file. The Angel of Death's is `LIFE_AOD`
 /// (spells.md "Original balance"), 10 000 like the exe's own per-type table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Units {
@@ -173,7 +173,7 @@ pub struct Spies {
     pub disguise_delay: Turns,
 }
 
-/// Sermons (docs/specs/combat.md "Sermon", pop3-rev-analysis.md "Preacher conversion"). A timing and a chance,
+/// Sermons (docs/specs/combat.md "Sermon", rev/preach.md "Preacher conversion"). A timing and a chance,
 /// so the real numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Sermons {
@@ -197,7 +197,7 @@ pub struct Balance {
 }
 
 impl Balance {
-    /// Our own defaults: the original's own values (pop3-rev-analysis.md, constants.md), written by hand, used
+    /// Our own defaults: the original's own values (rev/README.md, constants.md), written by hand, used
     /// in generated mode and the sandboxes - to tune later. `Balance::from_constants` will fill one from
     /// `constant.dat` instead, once `pop3_format::constants` exists, when an install is present.
     pub const fn ours() -> Balance {

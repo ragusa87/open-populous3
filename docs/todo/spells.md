@@ -5,28 +5,28 @@ Open work on spells (casting, every spell's effect and look, the spell panel's a
 that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 
 ## Casting
-- [ ] Every spell flies from the shaman as a shot before it takes effect (spells.md "Casting", pop3-rev-analysis.md
+- [ ] Every spell flies from the shaman as a shot before it takes effect (spells.md "Casting", rev/spells.md
   "From cast to effect"): only Blast's fireball does (`blast::Fireball`). Left for every other spell: the standard
   1400-unit/turn shot `CAST_RELEASE` into the cast (today they take effect the instant they release), homing on a
   targeted unit for the spells that follow one, and the deflection of burn, blast, lightning, whirlwind and insect
   shots 8 cells away by a shielded enemy on the target cell.
 - [ ] Tutorial Blast lesson (`TUTORIAL_AT=blast`; `cargo run -p game-core --example cast_log -- <levl2079.dat>
-  <out.log>`, against pop3-rev-analysis.md "Range"): ours now stops at the marker inside the arrival tolerance,
+  <out.log>`, against rev/spells.md "Range"): ours now stops at the marker inside the arrival tolerance,
   walks straight down the slope (half a cell, 4 turns) and casts on the turn after a range check. Still different:
   ours comes in range right on a check (the original 3 turns before one, so 0.45 cell inside); ours hits 10 turns
   after the cast, the original 12 (a 7-turn cast pose, the shot about 6 turns in: ours jumps 10 turns, releasing at
   6); the shaman is lifted 48 as the spell leaves (not drawn).
-- [ ] Walk to cast with no charge left (pop3-rev-analysis.md "Walk-to-cast (person state 38) and move arrival"): the
+- [ ] Walk to cast with no charge left (rev/spells.md "Walk-to-cast (person state 38) and move arrival"): the
   original walks 8 more turns, then stops; ours refuses the walk.
-- [ ] Clicking with something highlighted (pop3-rev-analysis.md "Range", target point): the original replaces the
+- [ ] Clicking with something highlighted (rev/spells.md "Range", target point): the original replaces the
   ground point and cell under the cursor with the hovered thing's own position and cell. Ours does the same for
   units, vehicles, trees and wood piles (`hovered_aim_point`). Still different: a hovered building aims at its centre
   in ours but at its door point in the original, and an own person inside a building or vehicle stands for that
   building or vehicle there.
-- [ ] Cast range rounding (pop3-rev-analysis.md "Range"): the original keeps the altitude band percents as
+- [ ] Cast range rounding (rev/spells.md "Range"): the original keeps the altitude band percents as
   percent × 256 / 100, truncated (band 4 is 119.9 %, ours 120 %), and splits each cell along its own diagonal for
   the caster's ground height (ours reads a few units higher on slopes). Both make our range very slightly longer.
-- [ ] A spell learned from a vault (pop3-rev-analysis.md "Spell grants: vaults, Bloodlust, hidden spells"): +1
+- [ ] A spell learned from a vault (rev/spells.md "Spell grants: vaults, Bloodlust, hidden spells"): +1
   charge (below the cap) and the learned bit, also when already known (no refill); a "once" reward adds +1 charge
   and +1 gifted without learning it; the gifted nibble is otherwise kept. Ours: full.
 - [ ] Revisit the exposure decision (spells.md "Spell book": Bloodlust castable, Teleport sandbox only, Burn not
@@ -41,7 +41,7 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Spell icons for `--no-original` (`assets/spell-hud`, `hud::spells::generated_glyph_path`): 14 of 20 drawn;
   missing Convert, Volcano, Armageddon, Magical Shield, Teleport and Bloodlust (their names stand in). Asset
   authoring. (Building icons for `--no-original` are unstarted too.)
-- [ ] Magical Shield's and Bloodlust's panel icons (pop3-rev-analysis.md "Poses, invisibility, cursors and spell
+- [ ] Magical Shield's and Bloodlust's panel icons (rev/spell-art.md "Poses, invisibility, cursors and spell
   art"): `hfx0-0.dat` 408/409/410 and 411/412/413 (castable / faded / held). Use them.
 - [ ] Spell cursors (same section): 40 = Armageddon and 43 = Ghost Army confirmed (full badge list there); the gold
   arrow plays POINT0 30-33 looping, one frame per drawn frame; a cast not allowed adds hfx 589 over the badge, out
@@ -51,16 +51,16 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 ## Effects and looks (several spells)
 - [ ] Spell effects with the original's own animations: most are our own looks (spells.md table); lightning's
   bolt has no sprites: screen lines (white, alpha 200) between strand points, a spark burst at the start and the
-  flash hfx 1361 (pop3-rev-analysis.md "Poses, invisibility, cursors and spell art").
-- [ ] The plain grey smoke puff (7/0x03, 4-turn life; pop3-rev-analysis.md "Blast's own cast chain"): a generic
+  flash hfx 1361 (rev/spell-art.md "Poses, invisibility, cursors and spell art").
+- [ ] The plain grey smoke puff (7/0x03, 4-turn life; rev/fire.md "Blast's own cast chain"): a generic
   trail/puff primitive shared by Blast's chain, the firewarrior's bolt, small volcano fireballs and the lightning
   victims' trail. Not modelled.
-- [ ] Thrown units bounce off buildings (pop3-rev-analysis.md "Lightning, from cast to corpse", the collision block;
+- [ ] Thrown units bounce off buildings (rev/fire.md "Lightning, from cast to corpse", the collision block;
   `game_core::physics` has no building test): when a flying unit's next position falls in a building's footprint
   cell (any height), step it back 8 units at a time against the sign of its x and z velocity until the cell is
   free, then reverse vel.x if the cell column changed, else vel.z. Applies to everything blown-mode physics moves
   (Blast, Lightning, Whirlwind throws, fight knock-backs).
-- [ ] Panic from blasts (pop3-rev-analysis.md "Blast panic flag and burning people"): only Firestorm's impact blast
+- [ ] Panic from blasts (rev/fire.md "Blast panic flag and burning people"): only Firestorm's impact blast
   panics; Volcano fireballs, Blast, Lightning and the rest only push. Enemies in a blast's centre cell get a short
   bright trail (16-31 turns) without panic. Fix "Per spell" wording and `volcano.rs`'s `panicking_blast`.
 - [ ] A person on fire (person state 31, same section): its own movement, not Panic's: speed 110, a fully random
@@ -77,7 +77,7 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Tune the `[ours]` numbers (`GATHERING`, `STALEMATE`, the wedge layout) in play.
 
 ## Lightning
-- [ ] Lightning's victims (spells.md "Lightning", pop3-rev-analysis.md "Lightning, from cast to corpse"):
+- [ ] Lightning's victims (spells.md "Lightning", rev/fire.md "Lightning, from cast to corpse"):
   `game_core::lightning` deals `u16::MAX`, so bodies die on the spot and are not thrown. To do:
   - Strike: up to `KILLS` people of the target cell get life 0 and a 17-turn "struck" status instead; they stay
     persons for those turns, so the strike's own simple blast (radius 5 cells, 140 out, 98 up, 3 turns -
@@ -99,7 +99,7 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   `PUSH_RANGE` 1280 cumulative, allies only the last turn); only ask for a live check of what the audit can't explain.
 
 ## Flatten and Land Bridge
-- [ ] Flatten's sparkles as the original (pop3-rev-analysis.md "Flatten (effect state 31)"): 32 sparkles on a ring
+- [ ] Flatten's sparkles as the original (rev/spell-effects.md "Flatten (effect state 31)"): 32 sparkles on a ring
   380 units inside the levelling edge, growing with it, each dropping a small sparkle (48 turns) as it goes round
   (ours: one on each point still reshaping).
 - [ ] Land bridge: a smoke puff on every bridge cell every turn while it builds (a `WorldView` of the effect);
@@ -108,18 +108,18 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   after every cast, destroy buildings on uneven/flooded ground).
 
 ## Whirlwind
-- [ ] Whirlwind's remaining catches (pop3-rev-analysis.md "Whirlwind leftovers"): a vehicle only gets the simple
+- [ ] Whirlwind's remaining catches (rev/spell-effects.md "Whirlwind leftovers"): a vehicle only gets the simple
   blast every active turn (50 damage a hit); a
   caught bee spirals with the funnel 16-19 turns, then hangs where released, about 1440 up; plants (not modelled).
-- [ ] Trigger the wood crack and branch snap sounds (pop3-rev-analysis.md "Guard posts (the camp fire)"): WoodCrack
+- [ ] Trigger the wood crack and branch snap sounds (rev/orders.md "Guard posts (the camp fire)"): WoodCrack
   (0x12) on a whirlwind hit on a building (25 %) and on an earthquake knocking 100 wood off one; BranchSnap (0xD4)
   on a whirlwind hit on a tree with 100+ wood (50 %), on the falling branch. Nothing plays them in ours.
-- [ ] Alpha colours (pop3-rev-analysis.md "Alpha tables and colour classes"): every alpha effect, the whirlwind
+- [ ] Alpha colours (rev/spell-art.md "Alpha tables and colour classes"): every alpha effect, the whirlwind
   included, goes through the level's `al0-X` (cream); `data/alpha.dat`'s gold is a fallback the game builds when
   it cannot find the file (it happened in the Wine rig). Switch `whirlwind.rs` to `blend::AlphaTable` like
   `units/dust.rs` and `units/markers.rs`; apply each draw class's default colour class and the funnel/dust
   overrides by ground (brown over land, cyan-grey over sea).
-- [ ] Whirlwind vs the reports (pop3-rev-analysis.md "Whirlwind leftovers"): landing loss a flat 700 at 200 or
+- [ ] Whirlwind vs the reports (rev/spell-effects.md "Whirlwind leftovers"): landing loss a flat 700 at 200 or
   faster (ours scales by speed; the throw always reaches it, so spies and firewarriors die); over sea the funnel
   turns cyan-grey (the reports are right; the rig showed gold); the end lifts 1350 up and the "splash" is the dust
   puffs still spawned at ground level, with sound 0x2C; drawn height 1350 plus the 50-pixel sprite (not 1440).
@@ -130,7 +130,7 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 
 ## Volcano and lava
 - [ ] Volcano fireballs' range and count (`volcano.rs`: 28 blasts at random points of the 6 × 6 area, a hard 3-cell
-  limit); the original has no landing area (pop3-rev-analysis.md "Volcano fireballs"): each turn of cast turns
+  limit); the original has no landing area (rev/fire.md "Volcano fireballs"): each turn of cast turns
   115-150 a launch point 0-254 units from the centre, then 1/4 a burst of 0-7 small fireballs, 1/4 one big one
   (100 higher), 1/2 none; each flies from a random kick (horizontal 96-223 a tick any direction, vertical 256-383,
   -32 a tick, no drag) until it meets the ground: about 3-10 cells out on flat ground.
@@ -139,15 +139,15 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   along the path just travelled at frames +0/+4/+8/+12, each gone the next tick; one full 16-tick cloud where a big
   one lands.
 - [ ] Lava's per-cell direction (spells.md "Volcano"): the original freezes it at the last height edit
-  (pop3-rev-analysis.md "Volcano lava flow"); `lava::downhill` recomputes it every turn, so a channel can drift
+  (rev/fire.md "Volcano lava flow"); `lava::downhill` recomputes it every turn, so a channel can drift
   near ground still rising or falling.
-- [ ] Earthquake lava flows (pop3-rev-analysis.md "Earthquake lava flows"): 0, 1 or 2, each a 50 % roll at an
+- [ ] Earthquake lava flows (rev/fire.md "Earthquake lava flows"): 0, 1 or 2, each a 50 % roll at an
   all-land end cell of the fissure's long edge, growing 24 turns (not 192), then the 16-turn fade.
 
 ## Swamp
 - [ ] The player's "remove my swamp" command (sets its life to 0): Shift + right button release over one of your
-  own swamps (pop3-rev-analysis.md "Spell grants: vaults, Bloodlust, hidden spells").
-- [ ] A world or aerial-map mark for a swamp (aerial icon hfx 81; pop3-rev-analysis.md "Swamp: drawing, and the
+  own swamps (rev/spells.md "Spell grants: vaults, Bloodlust, hidden spells").
+- [ ] A world or aerial-map mark for a swamp (aerial icon hfx 81; rev/spell-effects.md "Swamp: drawing, and the
   reedy-grass / mist ground dressing"). Client only.
 
 ## Convert
@@ -159,7 +159,7 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 ## Angel of Death
 - [ ] Spawn an angel from the other sources (spells.md "Angel of Death"): the totem gift's Angel of Death reward,
   trigger type 5 and level 5's winged-death totem (worship and level-scripting work); only the spell and dev cast one.
-- [ ] Visual guesses to confirm (pop3-rev-analysis.md "Angel of Death flight pose, wing beat and dive"): the
+- [ ] Visual guesses to confirm (rev/angel-of-death.md "Angel of Death flight pose, wing beat and dive"): the
   building and tree tops it clears when not swooping (`BUILDING_TOP` 400, `TREE_TOP` 300) and a drum tower's
   platform (`TOWER_PLATFORM` 250) - the simulation keeps no object heights; the bank's rate back to level (56).
 - [ ] The carry look-ahead skips the original's per-cell map bitmap (its meaning not traced, same section "Not
@@ -171,11 +171,11 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] The wing loop's and transition's rate: 12 a second of game time `[ours]` until the original's draw rate is
   measured; whether it interpolates positions between turns (ours glides). (The climb-out freeze on key frame 112
   waits for the "statue to AoD" set-piece.)
-- [ ] Mechanics not done (pop3-rev-analysis.md "Angel of Death mechanics"): the rival-angel scan is map-wide (trace:
+- [ ] Mechanics not done (rev/angel-of-death.md "Angel of Death mechanics"): the rival-angel scan is map-wide (trace:
   "nearby", no radius); its roar (sound); its shadow shattering into debris as it appears; attacking buildings for
   their own sake; its reaction to being shot; a panicked vehicle driver setting its vehicle off towards its last
   destination (a balloon near it unloading the driver).
-- [ ] Angel constants (pop3-rev-analysis.md "Angel of Death: end, kills, rivals, buildings and flight constants"):
+- [ ] Angel constants (rev/angel-of-death.md "Angel of Death: end, kills, rivals, buildings and flight constants"):
   acceleration ×38/32 (min +4) up, ×30/32 down; turn 56/2048 (112 closing in); closing speeds 160/200 (not
   standoffs); climb 8/16/48/64/12 by phase; floor = ground or building/tree top + 100, no fixed clearances;
   throw +400 and vertical 138; angel vs angel: each loses the other's whole life (ours a quarter); a pulled-out

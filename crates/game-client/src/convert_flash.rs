@@ -1,4 +1,4 @@
-//! The flash on a preacher's convert (pop3-rev-analysis.md "Sermon and wildmen timings": the conversion flash, 7/0x3A,
+//! The flash on a preacher's convert (rev/preach.md "Sermon and wildmen timings": the conversion flash, 7/0x3A,
 //! rides on the new person for 8 turns): a world view (`views::WorldView`) of each unit converted less than
 //! `sermon::FLASH` turns ago (`Unit::converted`). With the original files, its sprites (`hfx0-0.dat` 1240-1247,
 //! blended like the dust cloud [guess: the blend is not traced]), one a turn; else a gold star of ours that flares

@@ -1,4 +1,4 @@
-//! Lightning (pop3-rev-analysis.md "Per spell" 3, "Components" Lightning 7/0x1E), an effect
+//! Lightning (rev/spell-effects.md "Per spell" 3, "Components" Lightning 7/0x1E), an effect
 //! (`effect::EffectKind::Lightning`): on its first turn it kills outright up to `KILLS` people in the target cell,
 //! whatever their health and tribe (own followers and enemy shamans too) but the caster's own shaman and the
 //! shielded (`effect::hurts`), sets the building there on fire (`crate::fire`: the people inside are not struck,
@@ -47,7 +47,7 @@ impl Strike {
 }
 
 /// The people a strike at `at` by `owner` kills (ids): the living ones in its cell, not inside a building (the original
-/// walks the cell's unit list, which a person inside is not in, pop3-rev-analysis.md spell 3), that it can hurt
+/// walks the cell's unit list, which a person inside is not in, rev/spell-effects.md spell 3), that it can hurt
 /// (`effect::hurts`: not the caster's own shaman, not the shielded), in id order, at most `KILLS`.
 pub fn struck(at: (u16, u16), owner: Owner, units: &[Unit]) -> Vec<UnitId> {
     let cell = (cell_of(at.0), cell_of(at.1));

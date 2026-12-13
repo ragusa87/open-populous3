@@ -1,4 +1,4 @@
-//! The original panel's Followers page (pop3-rev-analysis.md "Followers page"): six rows (selected, idle, housed,
+//! The original panel's Followers page (rev/ui.md "Followers page"): six rows (selected, idle, housed,
 //! busy, boats, balloons) of a row-total cell with the row's icon, then one cell per type under the followers row's
 //! columns, each with the row's faded figure and its count. A click adds the nearest of those followers to the
 //! selection (Ctrl + click 5, Shift + click all), on the Selected row takes them out of it, on a vehicle row adds the

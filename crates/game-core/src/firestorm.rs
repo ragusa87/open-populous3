@@ -1,9 +1,9 @@
-//! Firestorm (pop3-rev-analysis.md "Per spell" 8), a pure scheduler effect (`effect::EffectKind::Firestorm`,
+//! Firestorm (rev/spell-effects.md "Per spell" 8), a pure scheduler effect (`effect::EffectKind::Firestorm`,
 //! `DURATION_TURNS` 220 turns, 18.3 s, file-confirmed): every `FIREBALL_EVERY` (4) turns, one `panicking_blast`
 //! fireball lands at a random point of the `AREA_CELLS` 6 × 6-cell square around the target (`volcano`'s own
 //! `random_point_in_area`, the same area shape and helper as Volcano's second half — "about 55" fireballs in all,
 //! matching 220 / 4 exactly). Each impact, beyond the fireball's own simple-blast-that-panics: on land, a
-//! `ground_fire` effect at the landing point (confirmed, pop3-rev-analysis.md "Fireball impact": the exact same
+//! `ground_fire` effect at the landing point (confirmed, rev/fire.md "Fireball impact": the exact same
 //! scenery object Lightning's own strike creates); on water, no fire at all - the original checks the landing
 //! cell's own coastal-shape class and plays an unnamed splash/hiss effect instead (hfx 1152, sound 0x55, "not
 //! traced further" - no sprite or sound data decoded to implement it, so this just skips the fire rather than

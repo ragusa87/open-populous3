@@ -86,7 +86,7 @@ impl Spell {
         }
     }
 
-    /// Aimed at the centre of the cell it was aimed in instead (a walk to cast's spell, pop3-rev-analysis.md
+    /// Aimed at the centre of the cell it was aimed in instead (a walk to cast's spell, rev/spells.md
     /// "Walk-to-cast (person state 38) and move arrival"), for the spells aimed at a point; others unchanged.
     pub fn at_cell_centre(self) -> Spell {
         let centre = |(x, z): (u16, u16)| ((x & !511) | 256, (z & !511) | 256);

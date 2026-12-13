@@ -79,7 +79,7 @@ pub const SUPPLY: [u16; 3] = [3, 5, 7];
 /// A tribe never has room for more, whatever its huts.
 pub const MAX_POPULATION: u16 = 200;
 /// A flat per-tribe base added on top of the huts' own supply, even with no huts at all
-/// (pop3-rev-analysis.md "Huts: breeding and growth": `load_level` writes `tribe+0x921 = 6` for every
+/// (rev/buildings.md "Huts: breeding and growth": `load_level` writes `tribe+0x921 = 6` for every
 /// tribe unconditionally, not a `constant.dat` entry).
 pub const BASE_POPULATION: u16 = 6;
 
@@ -159,7 +159,7 @@ impl GameMap {
         units.into_iter()
     }
 
-    /// The unit a pick adds (pop3-rev-analysis.md "Followers panel icons" [exe]): of the tribe's followers doing
+    /// The unit a pick adds (rev/ui.md "Followers panel icons" [exe]): of the tribe's followers doing
     /// `state` not in `taken`, of `kind` or of any (never the shaman), the one nearest the camera's cell `near`
     /// across the map's edge, the lowest id on a tie.
     pub fn next_unit(&self, tribe: TribeId, state: State, kind: Option<UnitKind>, taken: &[UnitId], near: (i32, i32)) -> Option<UnitId> {
@@ -184,7 +184,7 @@ impl GameMap {
         housing
     }
 
-    /// The tribe's mana income this turn (huts-and-training.md rule 7, pop3-rev-analysis.md "Income"): busy
+    /// The tribe's mana income this turn (huts-and-training.md rule 7, rev/economy.md "Income"): busy
     /// or idle followers (`mana_rate`) plus the shaman, always at her own flat rate, scaled by
     /// `HUMAN_MANA_ADJUST` (×1.25 default) — every tribe is treated as human until AI tribes exist (training.rs's
     /// `train_cost` has the same gap: "the computer players' 1000 once tribes have a controller"). A Ghost Army

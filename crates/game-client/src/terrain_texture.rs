@@ -1,4 +1,4 @@
-//! Per-cell ground data (pop3-rev-analysis.md "Terrain land colour", "Building ashes" "Drawn"): small buffers fed
+//! Per-cell ground data (rev/terrain.md "Terrain land colour", rev/combat.md "Building ashes" "Drawn"): small buffers fed
 //! to `ground_material.rs`'s GPU textures, which `ground.wesl` samples per fragment to compute the final colour —
 //! a `blend` byte (a general slope measure, pushed into their own ranges by lava and building ashes), a `light`
 //! byte (precomputed sunlight-derived brightness), an ash coverage and a walkable flag, bilinearly sampled by
@@ -33,7 +33,7 @@ pub const PX_PER_CELL: usize = 8;
 pub const ASH_COVER: f32 = 0.75;
 
 /// Whether the ground shader draws the cell as sea: the simulation's own open sea (`game_core::unit::is_sea`, all four
-/// corners sea points by the original's 3 × 3 rule, pop3-rev-analysis.md "Sea, shore and land"), so what is drawn
+/// corners sea points by the original's 3 × 3 rule, rev/terrain.md "Sea, shore and land"), so what is drawn
 /// as water is what drowns and floats a boat.
 pub(crate) fn looks_like_sea(map: &Heightmap, cell: (i32, i32)) -> bool {
     game_core::unit::is_sea(map, cell)
@@ -108,7 +108,7 @@ pub fn altitude_cell(height: u16, blend: u8) -> f32 {
 }
 
 /// `cell`'s own ash coverage, 0 (no ashes there) to `ASH_COVER` (as dark as ashes ever get): sampled at that one
-/// cell directly, no averaging with neighbours (pop3-rev-analysis.md "Building ashes": "each corner samples that
+/// cell directly, no averaging with neighbours (rev/combat.md "Building ashes": "each corner samples that
 /// ONE cell's own [blend] directly") — bilinear sampling of the `channels` texture this feeds does the
 /// neighbour-blending instead, same as `blend`/`light`.
 fn ash_coverage(ashes: &Ashes, cell: (i32, i32)) -> f32 {
@@ -127,7 +127,7 @@ pub struct GroundCells {
 
 /// Insets `shading.light`'s stored byte away from the hard 0/255 ends it's otherwise free to reach on a
 /// pathologically steep slope (`CellShading`'s own `cell_light`): even after its neighbour-distance fix
-/// (pop3-rev-analysis.md "Terrain land colour", 2026-10-20), a genuinely steep single-cell drop can still clamp.
+/// (rev/terrain.md "Terrain land colour", 2026-10-20), a genuinely steep single-cell drop can still clamp.
 /// A clamped-to-0 brightness at a low row can land on a theme's own near-white palette entry (seen on level 1's
 /// decorative hill, theme c) - visually jarring even though the colour pick itself is faithful. This is a
 /// deliberate, renderer-only visual deviation from the traced formula, not a correctness fix: `shading.light`

@@ -36,7 +36,7 @@ Everything is checked on the 41 shipped levels. Tags:
 - NoAccessSquares: 0/1, non-zero only in levl2002 (40 cells) and levl2079 (174 cells). In the original any non-zero
   byte gives the cell its "no access" flag at load (measured: the tutorial's 174 live flagged cells are exactly
   this section): every quarter of the cell unwalkable, walk steps refused, no building or guard post on it
-  (pop3-rev-analysis.md "Walkable slope"). Not fed to our `path` blocked mask yet.
+  (rev/people.md "Walkable slope"). Not fed to our `path` blocked mask yet.
 - Player start info is a placeholder in every level ((1,1), (2,2), (3,3), (4,4), futures 0). Access info is all
   zero.
 - Sunlight is always ShadeStart 28, ShadeRange 15, Inclination 64 (29 levels) or 32 (12); the editor doesn't use
@@ -45,7 +45,7 @@ Everything is checked on the 41 shipped levels. Tags:
   `ShadeStart`/`ShadeRange` are the object face shading's inputs instead (objects.md "Shading"). The PopRe wiki's
   [Dat Format](https://wiki.popre.net/Dat_Format) page independently corroborates this: it documents the same 3
   bytes but calls the first two (`ShadeStart`, `ShadeRange`) unused/ignored and only the third (`Inclination`)
-  meaningful - matching pop3-rev-analysis.md "Terrain land colour"'s exe trace that the live sun vector is a flat
+  meaningful - matching rev/terrain.md "Terrain land colour"'s exe trace that the live sun vector is a flat
   147/147/147 constant regardless of this block.
 - The same wiki page also separately documents a higher "walkable" height cap of 1408 (vs. the 1024 this corpus's own
   shipped levels ever reach): probably a generous engine/build-time ceiling above anything a real level uses,
@@ -135,7 +135,7 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
   - Prayer triggers (types 0, 3, 5) on a scenery 9 make it a totem (`totem::totems_from_level`): type 0 any of the
     owner's units pray (`TriggerCount` of them for full speed), type 3 the shaman only, type 5 the shaman only and an
     Angel of Death appears when it fires; `PrayTime` is the gauge length; it gives at most `NumOccurences` times (0:
-    no limit [guess]), then sinks. Its look comes from the trigger (`totem::look_of`, pop3-rev-analysis.md "Scenery
+    no limit [guess]), then sinks. Its look comes from the trigger (`totem::look_of`, rev/camera.md "Scenery
     looks: plants and prayer heads"): type 3 a stone totem with rotating rocks, type 5 the winged death totem, a
     trigger giving a `Once` discovery a stone head, any other a totem pole. A head some trigger targets starts dormant
     and rises when given (chains).
@@ -143,7 +143,7 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
     grants once.
   - A script's `TRIGGER_THING marker` fires the first non-exhausted trigger on the marker's cell
     (`trigger::LevelTrigger`, ai-scripts.md "Level events"), giving its targets like a totem.
-  - Self-firing triggers (`trigger::Watch`, `GameMap::tend_triggers`, after the totems; pop3-rev-analysis.md "Level
+  - Self-firing triggers (`trigger::Watch`, `GameMap::tend_triggers`, after the totems; rev/worship.md "Level
     triggers: walk-in, timed, tribe gone, firing and re-arming"): a walk-in (types 0/3/5 with `PrayTime` 0, not on a
     totem or a building) fires on the 4-turn update when anyone (types 3/5: a shaman), not a ghost, stands in the
     `(2 CellRadius + 1)²` square, the lowest such tribe driving it [ours]; a timed one (type 1) after `TriggerCount`
@@ -254,7 +254,7 @@ there, it is not a separate thing in the file).
   17-31 for buildings, bit 0 and 5-15 for vehicles. So:
   - vehicles 0xffe1 = none, 0xffe7 = both boats, 0xffeb = boat + airship 1, 0xffff = all;
   - levels with boat or airship huts allow the matching vehicles.
-- **Tribes in play** (byte 88, e.g. 2 for a 1v1; pop3-rev-analysis.md "Level header tribes, level 54 and level
+- **Tribes in play** (byte 88, e.g. 2 for a 1v1; rev/levels.md "Level header tribes, level 54 and level
   names"): `N` makes tribes 0..N-1 active, from blue with no gaps; only the opponents' scripts (tribes 1..N-1) are
   loaded and every thing owned by a tribe >= N is left out at load, neutral things kept. Ours: `tribes::InPlay`,
   applied in `GameMap::load_original` before anything is built from the level (so the roster, sites, people and
@@ -269,7 +269,7 @@ there, it is not a separate thing in the file).
 
   | Bit | Meaning | Seen in |
   |---|---|---|
-  | 0x01 | fog of war (rules: pop3-rev-analysis.md "Fog of war"; effect 81 things pre-reveal or reveal areas) | levels 9 and 18 |
+  | 0x01 | fog of war (rules: rev/fog-of-war.md "Fog of war"; effect 81 things pre-reveal or reveal areas) | levels 9 and 18 |
   | 0x02 | "shaman omni", shown as "God mode" in the editor | level 25 |
   | 0x04, 0x08 | force 640x480, level edit [editor] | |
   | 0x10 | no guest spells | 2111, 2120, 2128, 2133 |

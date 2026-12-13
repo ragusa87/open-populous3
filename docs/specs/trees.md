@@ -7,7 +7,7 @@
   Level 19 has 50 of model 1 and 14 of model 2: cone pines and weeping trees, as in the game.
   Each tree's angle is the scenery `i16@10` (quarter turns in the files, see level-format.md). It is not read
   yet: `Thing::facing` reads byte 8, which is always 0 for scenery.
-- Growth, on the original's rhythm (pop3-rev-analysis.md "Regrowth"): below size 4, a tree regains 2 wood on every
+- Growth, on the original's rhythm (rev/economy.md "Regrowth"): below size 4, a tree regains 2 wood on every
   turn divisible by 16 (the same turns for every tree), one size per 100 wood, so one size takes `GROW_TICKS`
   (800 turns, 67 s). A tree at size 0 stays in place, invisible, and grows back. `Tree::cut` takes one piece
   (size - 1) and keeps the wood regained toward the next size. `TREE<N>_DORMANT_TIME` is ignored.
@@ -23,9 +23,9 @@
   land in the sea around their small islands).
 - Braves cut them one piece at a time (`Order::CutTree`, `Order::FetchWood`, units.md "Wood"): a tree takes as
   many braves as it has wood. `cut()` takes a whole piece at once; in the original the same tree wood-removal call
-  serves both chopping and burning (pop3-rev-analysis.md "Tree size on screen"), so chopping may drain a tree
+  serves both chopping and burning (rev/economy.md "Tree size on screen"), so chopping may drain a tree
   continuously the way burning does (not checked how it looks).
-- The original's gather-wood state (pop3-rev-analysis.md "Chopping (a person's gather-wood state)")
+- The original's gather-wood state (rev/economy.md "Chopping (a person's gather-wood state)")
   has no tree-depletion check once chopping: when its countdown runs out it moves `WOOD_<PERSON>` from the tree to
   the brave unconditionally; on an empty tree that moves 0 and the 20-turn countdown starts again, forever, with no
   reroute in that state. Whether a new order onto an already empty tree is refused or redirected when it is given
@@ -36,7 +36,7 @@
 - Trees do not block walking yet (whether full trees are walked around in the original is not checked).
 
 ## Burning (`Tree::ignite`, client `burning_trees.rs`)
-From pop3-rev-analysis.md "Ground fire, ignited trees, and a burning building's flame" [exe]:
+From rev/fire.md "Ground fire, ignited trees, and a burning building's flame" [exe]:
 - A lit tree burns `BURN_TICKS` = 76 turns, the same fixed length as its flame, set by `ignite()` (an earlier 127-turn
   guess was wrong: the tree is not meant to stand full-size and unlit after its flame goes out). It gives no wood
   while burning. It tracks its own wood stock (`burn_stock`, `WOOD_PER_SIZE` units a size, seeded from `size` at
@@ -68,7 +68,7 @@ shadow under them (`hfx0-0.dat` 22, unconfirmed); ours draws none.
 A level's scenery 7 and 8 (`GameMap::plants`, `plant::plants_from_level`): decoration only, nothing ticks them,
 wildmen do not eat by them yet (units.md). Each is one camera-facing sprite of `hfx0-0.dat` (`PLANT_SPRITES`): 2
 a tuft of dry reeds, 3 reeds with flower heads, bottom-centred on it like the volcano's rocks, never turning nor
-moving (pop3-rev-analysis.md "Scenery looks: plants and prayer heads" [exe]). With the original files only: our
+moving (rev/camera.md "Scenery looks: plants and prayer heads" [exe]). With the original files only: our
 own maps have none.
 
 ## On screen (client, `nature.rs`)

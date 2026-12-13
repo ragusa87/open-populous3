@@ -147,7 +147,7 @@ pub fn person_cues(before: Option<Seen>, now: Seen, unit: &Unit, own: bool) -> V
     cues
 }
 
-/// The sounds of a fighter's move ending (pop3-rev-analysis.md "Fight", "Pre-fight"; sound.md "Sound id table"):
+/// The sounds of a fighter's move ending (rev/combat.md "Fight", "Pre-fight"; sound.md "Sound id table"):
 /// a challenge's shove or a melee's knocking or clean blow punches (`0x0D`); a trading blow punches too (`0x0E`), a
 /// warrior's clashes swords on a warrior (`0x27`), else flashes its sword (`0x2B`) with a grunt on the one struck
 /// (`0x32`). Each with whether it sounds on the one struck rather than the fighter.
@@ -511,7 +511,7 @@ fn shield_sound(map: Res<CurrentMap>, listener: Res<ListenerState>, mut kept: Lo
 }
 
 /// The living people low on life within reach of the listener, nearest first, at most `LOW_HEALTH_LOOPS`: each
-/// loops sound 0xCF over it (pop3-rev-analysis.md "Status markers over people", "Alerts, group numbers and tower
+/// loops sound 0xCF over it (rev/spell-art.md "Status markers over people", rev/ui.md "Alerts, group numbers and tower
 /// coverage"; ours checks every frame, not every 8 turns).
 pub fn low_health_in_reach<'a>(units: impl IntoIterator<Item = &'a Unit>, listener: &Listener) -> Vec<(UnitId, Vec2)> {
     let mut near: Vec<(f32, UnitId, Vec2)> = units

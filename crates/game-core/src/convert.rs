@@ -1,4 +1,4 @@
-//! Convert (pop3-rev-analysis.md "Convert wild" [exe, measured]), an effect (`effect::EffectKind::Convert`) at the
+//! Convert (rev/spell-effects.md "Convert wild" [exe, measured]), an effect (`effect::EffectKind::Convert`) at the
 //! cast point that never moves. Every `CHECK_EVERY` turns, if the caster's tribe has room
 //! (`headcount::MAX_POPULATION`), it looks at the wildmen in the whole cells around the cast cell (`REACH_CELLS`
 //! each way, `COMPUTER_REACH_CELLS` for a computer caster): the nearest one on an all-land cell becomes a brave of

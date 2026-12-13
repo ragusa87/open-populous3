@@ -1,5 +1,5 @@
 //! Cast-range measurement on the tutorial's Blast lesson (docs/todo/tooling.md), to diff against the original's
-//! run (pop3-rev-analysis.md "Range"): `cargo run -p game-core --example cast_log -- <levl2079.dat> [out.log]`.
+//! run (rev/spells.md "Range"): `cargo run -p game-core --example cast_log -- <levl2079.dat> [out.log]`.
 //! The marker-10 and marker-11 braves are killed so the script brings the shaman to marker 123, then the
 //! marker-12 brave is clicked with Blast; one line per tick in which anything changed, until that brave is dead.
 

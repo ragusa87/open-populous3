@@ -11,7 +11,7 @@ use crate::time::{Countdown, Every, Tick, Ticks};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 pub const MAX_SIZE: u8 = 4;
-/// A tree regains `TREE<N>_WOOD_GROW` (file 2) every 16 turns (pop3-rev-analysis.md "Regrowth").
+/// A tree regains `TREE<N>_WOOD_GROW` (file 2) every 16 turns (rev/economy.md "Regrowth").
 const GROW_EVERY: Every = Every::new(16);
 const WOOD_GROW: u16 = 2;
 /// Wood in one size: `TREE<N>_WOOD_VALUE` 400 over `MAX_SIZE` pieces, a load of `WOOD_BRAVE` 100.
@@ -23,7 +23,7 @@ pub const GROW_TICKS: Ticks = Ticks::new(WOOD_PER_SIZE as u32 / WOOD_GROW as u32
 pub const VARIANTS: u8 = pop3_format::catalog::TREE_TYPES;
 /// How long a tree burns, traced exactly: the SAME fixed length as its companion flame
 /// (`burning_trees::VISUAL_TICKS` [client]), set directly by its own ignite trigger, not derived from its size
-/// (pop3-rev-analysis.md "Ground fire, ignited trees, and a burning building's flame").
+/// (rev/fire.md "Ground fire, ignited trees, and a burning building's flame").
 pub const BURN_TICKS: Ticks = Ticks::new(76);
 /// Wood stock drained a turn while it burns (same section): continuously shrinks `size` towards 0 well before
 /// `BURN_TICKS` ends for anything short of a full tree, matching the original's "crosses its own delete-floor

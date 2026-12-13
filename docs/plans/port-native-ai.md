@@ -8,9 +8,9 @@ this file carries former Tier D, the bulk of what's left.
 **Working method per item**: read the referenced `pop3-rev/docs/for-open-populous.md` section (§N) in full first —
 this plan only carries pointers and this-repo-side triage notes, not the findings themselves, to avoid a second
 copy to keep in sync. Use the `original-game-spec` skill's "Updating TODO.md and our specs" conventions: rewrite
-the affected TODO.md bullet(s) with the concrete rule plus a pointer to the matching `pop3-rev-analysis.md`
+the affected TODO.md bullet(s) with the concrete rule plus a pointer to the matching `rev/README.md`
 section (never a raw address outside that file), fix any spec prose the finding corrects, keep addresses/offsets
-confined to `pop3-rev-analysis.md`. Only once an item is actually ported, go back to `pop3-rev`'s
+confined to `rev/README.md`. Only once an item is actually ported, go back to `pop3-rev`'s
 `docs/for-open-populous.md` and trim that bullet (and, once a whole numbered section is absorbed, that section
 too) — its own AGENTS.md reserves that trim for "a future session that DOES have open-populous attached," which
 is what each of these sessions now is. Tick an item below `[x]` once trimmed on the pop3-rev side, don't just tick

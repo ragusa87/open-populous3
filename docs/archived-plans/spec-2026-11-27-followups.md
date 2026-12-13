@@ -33,7 +33,7 @@ Ranking: TODO.md tier first, then wrong simulation before wrong looks, then smal
   1. look: `Unit::shown_kind` always a brave to other tribes (drop "once settled"); `shown_owner` blink seen by
      everyone in 3D, minimap only shows the real colour until settled;
   2. arson: `arson_spot` = middle of the back wall, opposite the door (TODO.md: "the door when it is not free" -
-     re-read pop3-rev-analysis.md "Arson" substate 0 for the fallback); notice roll = owner's `SPY_DISCOVER_CHANCE`, only for a human player's spy;
+     re-read rev/orders.md "Arson" substate 0 for the fallback); notice roll = owner's `SPY_DISCOVER_CHANCE`, only for a human player's spy;
   3. `ai_spy.rs`: raid target = random non-wall building of a random enemy tribe; discovery = 3×3 cells around the
      caught spy, only spies inside the settlement area (`SET_DEFENCE_RADIUS` → 4/6/8, default 10; parse the
      script token if missing, ai-scripts.md);

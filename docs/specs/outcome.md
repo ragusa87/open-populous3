@@ -59,7 +59,7 @@ has (Blast sparing allies except on the last turn, spotting during some orders, 
 
 ## Armageddon
 
-Stops the match and settles it, aimed like Blast or Lightning. The trace has one line for it (pop3-rev-analysis.md
+Stops the match and settles it, aimed like Blast or Lightning. The trace has one line for it (rev/spell-effects.md
 "Per spell" 18: clears the map, turns every building into one person, gathers every tribe on an arena around the
 target, makes them fight, anyone more than 9 cells away dies); the rest is the user's own design, in
 `crates/game-core/src/armageddon.rs`. Every number below is `[ours]` unless it is the trace's.

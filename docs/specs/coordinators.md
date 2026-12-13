@@ -8,13 +8,13 @@ A sermon is deliberately **not** one of these - the original keeps no backing ob
 state on the preacher and the listener directly (combat.md "Sermon"), and ours matches that (`sermon.rs`'s
 `tend_sermons`, not a `Coordinator` impl) rather than using this coordinator machinery for it.
 
-Tags: **[exe]** the original executable (pop3-rev-analysis.md), **[wiki]** the Populous Wiki (Object Data),
+Tags: **[exe]** the original executable (rev/README.md), **[wiki]** the Populous Wiki (Object Data),
 **[ours]** a choice made here.
 
 ## Name
-The original calls them "internal" things (class 10, invisible, in the same pool as units) [exe]; pop3-rev-analysis.md
+The original calls them "internal" things (class 10, invisible, in the same pool as units) [exe]; rev/README.md
 says "controller units". We say **coordinator**: "controller" already names a tribe's player type (human or
-computer, pop3-rev-analysis.md "Mana rules"), and will name whoever plays an AI tribe.
+computer, rev/economy.md "Mana rules"), and will name whoever plays an AI tribe.
 
 ## The pattern [ours]
 - **A stable id**, typed (`id::Id<C>` from `GameMap::new_id_of`), never given again.
@@ -97,7 +97,7 @@ searches, and units leave the list during the game. Indices are only valid withi
 
 ## The original's internal models [wiki, exe]
 Class 10 things in the original. All **Unverified** for our purposes: the names come from the wiki, the roles partly
-from the executable (pop3-rev-analysis.md "Combat").
+from the executable (rev/combat.md "Combat").
 
 | Model | Name [wiki] | What we know | Will become |
 |---|---|---|---|
@@ -106,13 +106,13 @@ from the executable (pop3-rev-analysis.md "Combat").
 | 3 | Thing Info Display | name only | probably nothing (display) |
 | 4 | Soul Convert | soul convert [exe]; no creation site found, only for 0xC below | conversion, implemented as sermon state on the two units (`sermon.rs`, `WorldEvent::ChangeOwner`), not a coordinator (see the top of this file) |
 | 5 | Soul Man | name only | unknown |
-| 6 | Preacher Attract | the wiki says Preacher Attract; **resolved** [exe]: 10/6 (with 10/1) is the formation system (pop3-rev-analysis.md "Formations", units.md "Formations") | part of the formation (`formation.rs`) |
+| 6 | Preacher Attract | the wiki says Preacher Attract; **resolved** [exe]: 10/6 (with 10/1) is the formation system (rev/orders.md "Formations", units.md "Formations") | part of the formation (`formation.rs`) |
 | 7 | Object Face | name only | unknown |
 | 8 | Fight | up to 6 people in a ring around one centre person alone on its side; all melee damage [exe] | a fight coordinator |
 | 9 | Pre-Fight | one attacker and one target: run-up, damage-free kick, run-up, then a fight [exe] | a pre-fight coordinator starting fights |
 | 10 | Guard Control | not a dedicated coordinator after all: "guard/patrol between markers" turned out to be ordinary move/attack orders stashed across several of a unit's own order slots, units.md "Patrol orders" [exe] | superseded - no new coordinator kind needed for this |
 | 11 | Bridge Control | name only | unknown (land bridge?) |
-| 12 | Soul Convert 2 | soul convert [exe]: created when a preachee enters state 3 (pop3-rev-analysis.md "Preacher conversion"), at its own position and tribe | conversion (as row 4) |
+| 12 | Soul Convert 2 | soul convert [exe]: created when a preachee enters state 3 (rev/preach.md "Preacher conversion"), at its own position and tribe | conversion (as row 4) |
 | 13 | DT Beacon | name only (drum tower?) | unknown |
 | 14 | Player Raise | name only | unknown |
 

@@ -10,7 +10,7 @@
 > original's 480 lines and scale with the window (step 6).
 
 Replace our aerial zoom-out (`CameraRig::aerial`: the ground camera pulled back to pitch 1.35, distance 115) with
-the original's globe: pop3-rev-analysis.md "Minimap and planet view" "Planet view" has the numbers (projection,
+the original's globe: rev/ui.md "Minimap and planet view" "Planet view" has the numbers (projection,
 light, input, transition, what it shows); ui-and-editor.md "Planet view" says what we draw today. The marks
 (`planet_view/marks.rs`, `draw.rs`), footprints, tower rings and stars stay; what changes is where they land and
 what they are drawn over.

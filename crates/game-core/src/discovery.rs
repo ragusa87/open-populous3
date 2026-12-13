@@ -1,4 +1,4 @@
-//! A human tribe's discovery on its way (pop3-rev-analysis.md "Discovery cinematic: the reward flies to the panel"):
+//! A human tribe's discovery on its way (rev/worship.md "Discovery cinematic: the reward flies to the panel"):
 //! a building or spell from a vault or a totem lands only once its cinematic has carried it to the panel. The
 //! cinematic starts `HIDE` turns after the grant and lasts `flight` turns, so the reward lands `HIDE + flight` turns
 //! after it; the client draws it from `Discovery::started`. Computer tribes, and other rewards, get theirs at once.

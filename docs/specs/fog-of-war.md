@@ -1,6 +1,6 @@
 # Fog of war
 
-Level flag 0x01 (levels 9 and 18; level-format.md "Flags"). The original's rules are in pop3-rev-analysis.md
+Level flag 0x01 (levels 9 and 18; level-format.md "Flags"). The original's rules are in rev/fog-of-war.md
 "Fog of war": a permanent shroud of *explored* land, not line of sight. Nothing is hidden again once seen, and
 spotting, targeting, combat, spells and the AI ignore it.
 
@@ -47,11 +47,11 @@ person converted or hypnotised into a human tribe reveals on its next turn, as i
 
 ## Not done
 Open items: [todo/level-data.md](../todo/level-data.md) "Fog of war".
-- Fog stays off on a special "level 99" in the original (pop3-rev-analysis.md "Fog of war"); which level that is,
+- Fog stays off on a special "level 99" in the original (rev/fog-of-war.md "Fog of war"); which level that is,
   is unknown.
 - The portal (scenery 14) reveals its 3x3 block of disc 5 when created: we have no portal scenery yet.
 - Mouse-over an unexplored cell shows lang00 text 0x349, and the build refusal gives its reason, text 0x24E; we only
   draw the footprint red.
 - The original leaves the animated sea polygons out while fog is on; our sea ripple stays.
-- Whether hidden units can be clicked in the original is open (pop3-rev-analysis.md "Open questions"); ours cannot
+- Whether hidden units can be clicked in the original is open (rev/open-questions.md "Open questions"); ours cannot
   be hovered.

@@ -1,4 +1,4 @@
-//! A spy's disguise (docs/specs/units.md "Spies", pop3-rev-analysis.md "Spy disguise and infiltration"): the
+//! A spy's disguise (docs/specs/units.md "Spies", rev/orders.md "Spy disguise and infiltration"): the
 //! tribe it passes as, and a settling countdown during which it still counts as its real tribe everywhere.
 
 use crate::map::GameMap;

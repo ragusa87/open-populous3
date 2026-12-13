@@ -18,7 +18,7 @@
   tick): back to Idle (`Unit::release`). No action links to one yet.
 - Movement in fixed point per tick; no floats in simulation state.
 - Time (`game_core::time`): one tick is one original game turn, 12 per second (`TICKS_PER_SECOND`,
-  pop3-rev-analysis.md "Turns and timing"). `Tick` is a moment (`GameMap::now`), `Ticks` a length, built from the
+  rev/turn.md "Turns and timing"). `Tick` is a moment (`GameMap::now`), `Ticks` a length, built from the
   original's turns (`Ticks::new`) or from our guesses in seconds (`Ticks::secs`, `Ticks::millis`); a timed action
   holds a `Countdown`, which the client also reads for its animation; `Every::new(16).fires(now, phase)` is a
   power-of-two rhythm. `GameMap::run(ticks)` runs several ticks (tests, dev shots).
@@ -33,30 +33,30 @@
 |---|---|---|
 | Idle | default, arrival, Stop | stands (healing: see "Health" below) |
 | Walking { to } | `Order::MoveTo` | follows a path (see Pathfinding) at 53 units/tick on flat ground (1.24 cells/s) (slope over the next step: `slope_speed`, 1/256 factor `256 - grade*k/100` with k = 192 uphill and 128 downhill, clamped to 32..384, grade = height per cell: ~78% speed up the sandbox ramp, quarter speed up the steep hill, 1.5x down it, ground height bilinear `Heightmap::height_at`); target unreachable: the shaman stays Idle, other units are Stranded |
-| Stranded { to } | target unreachable (any kind, the shaman too: pop3-rev-analysis.md "Stranded"); also a walker or an in-the-open attacker making less than `STUCK_MIN_PROGRESS` headway over `STUCK_WINDOW` (`Unit::stuck_watch`, `[ours]`; never an attacker within `WAITING_NEAR`, two cells, of its target: it waits its turn at a busy fight; a safety net - reported live as a unit standing still in the walking pose with no feedback, traced to `Action::Attacking`'s own `approach` having no fallback at all once its route comes back empty) | does not move, arms up (the shaman: standing, she has no such pose), still healing, until the terrain opens a path (walks again: it looks for one on each `STRANDED_CHECK`) or it dies. Every 8 turns at its own phase (`STRANDED_CHECK`, `GameMap::tend_stranded`) its grace timer grows by 7 until its tribe's ceiling (`unit::stranded_grace`: 32 for wildmen, 352 for a human tribe, 864 for a computer one: 40, 408 or 992 turns), then each check costs `STRANDED_DAMAGE` (56) life; leaving the state restarts the grace (pop3-rev-analysis.md "Stranded" [exe, measured]) |
+| Stranded { to } | target unreachable (any kind, the shaman too: rev/people.md "Stranded"); also a walker or an in-the-open attacker making less than `STUCK_MIN_PROGRESS` headway over `STUCK_WINDOW` (`Unit::stuck_watch`, `[ours]`; never an attacker within `WAITING_NEAR`, two cells, of its target: it waits its turn at a busy fight; a safety net - reported live as a unit standing still in the walking pose with no feedback, traced to `Action::Attacking`'s own `approach` having no fallback at all once its route comes back empty) | does not move, arms up (the shaman: standing, she has no such pose), still healing, until the terrain opens a path (walks again: it looks for one on each `STRANDED_CHECK`) or it dies. Every 8 turns at its own phase (`STRANDED_CHECK`, `GameMap::tend_stranded`) its grace timer grows by 7 until its tribe's ceiling (`unit::stranded_grace`: 32 for wildmen, 352 for a human tribe, 864 for a computer one: 40, 408 or 992 turns), then each check costs `STRANDED_DAMAGE` (56) life; leaving the state restarts the grace (rev/people.md "Stranded" [exe, measured]) |
 | Worshipping | `Order::Worship { site }` (a click on a vault of knowledge with her selected) | prays at the vault's door; see worship.md |
 | Casting { left } | `Order::Cast`, any spell cast | `CAST_TICKS` (10, the original's cast state) jump, then Idle (Teleport: then at the target, Landing); a book spell (Blast, Land Bridge) is held by her (`Unit::cast_spell`) and takes effect `CAST_RELEASE` (6) into the jump (`UnitEvent::Released`), lost if another order comes first (a fight does not cut it short: combat.md "Challenge"); without a shaman to jump it takes effect at once |
 | Landing | arriving from a teleport | appears `LANDING_DROP` (256, one cell) above the target and falls ("Physics"): no orders while in the air, Idle on touchdown, 5 ticks (0.4 s) later; drawn in the idle pose at its height; a puff of dust at touchdown (`units/dust.rs`) |
 | Chopping { tree, left } | `Order::CutTree`, `Order::FetchWood` (braves only) | walks to a free spot next to the tree, then `CHOP_TICKS` (20, 1.67 s, the original's countdown) of chopping, then the tree loses one size and the brave carries the piece |
 | Flattening { at, left } | assigned to a plan (`Order::Build`) | `JUMP_TICKS` jump on a footprint height point, which then moves towards the site's level (buildings.md "Construction"); drawn with the jump pose (original anim 12; the CC0 sheets: arms up) |
 | Entering { to } | `Unit::enter` at a building's door | straight to `to` inside, through its walls, then Idle inside (`Unit::inside`) |
-| Building { left } | inside a site with wood on its pile | `BUILD_TICKS` building one piece in. Drawn as the original (pop3-rev-analysis.md "The hammering pose" [exe]): the axe swing (anim 11, the original's hammering itself) once every 16-31 turns, seeded by its id and the swing (`art::hammer_turn`), still on its first frame in between; its sound (`0x14`) on the swing's second turn |
+| Building { left } | inside a site with wood on its pile | `BUILD_TICKS` building one piece in. Drawn as the original (rev/buildings.md "The hammering pose" [exe]): the axe swing (anim 11, the original's hammering itself) once every 16-31 turns, seeded by its id and the swing (`art::hammer_turn`), still on its first frame in between; its sound (`0x14`) on the swing's second turn |
 | Hammering | inside a site under construction with nothing to build yet, or by a plan with no height point free | until wood comes, a point frees up or it is built; counts as free (`Unit::is_free`) |
 | Holding { left } | idle with a piece of wood | stands holding it for `HOLD_TICKS` (3 s), then puts it down where he stands; any order (chained or direct) takes over and keeps the piece |
-| Drowning { sunk } | ground under her becomes open sea (on the ground), or landing there after a fall | sinks `DROWN_SINK` (16) a tick, dead at `DROWN_DEPTH` (256): 16 turns whatever its health or kind (pop3-rev-analysis.md "Drowning"); no orders; back to Idle if land returns. Drawn sinking from the sea's surface as drawn (`ground_material::drawn_water_lift`: the `watdisp` ripple height the sea's vertices are raised by, pop3-rev-analysis.md "Water rendering (watdisp.dat)", fading out within 3 cells of land), `units::drawn_sink`, hidden once wholly under (`units::submerged`: the sprite, pulled towards the eye, is never hidden by the water itself) and while dying where it drowned; its climbing spirit rises from the surface. Faces the camera while drowning (`art::shown_dir`). A splash where it goes in, and where its drowned spirit rises; one killed in the air and landing dead in the sea splashes on landing instead, its spirit rising without one (`[ours]`, user-directed; the trace's landing routine splashes on water): its own 16-tick effect (`game_core::splash`, pop3-rev-analysis.md "Drowning splash"), independent of the unit after, gone at once on land; drawn (`splash.rs` [client]) as the original's animation (sprites 1304-1319) with the original files, our own foam, droplets and rings without (`[ours]`). Its two sounds (0x11, 0x2C) wait for audio |
+| Drowning { sunk } | ground under her becomes open sea (on the ground), or landing there after a fall | sinks `DROWN_SINK` (16) a tick, dead at `DROWN_DEPTH` (256): 16 turns whatever its health or kind (rev/people.md "Drowning"); no orders; back to Idle if land returns. Drawn sinking from the sea's surface as drawn (`ground_material::drawn_water_lift`: the `watdisp` ripple height the sea's vertices are raised by, rev/terrain.md "Water rendering (watdisp.dat)", fading out within 3 cells of land), `units::drawn_sink`, hidden once wholly under (`units::submerged`: the sprite, pulled towards the eye, is never hidden by the water itself) and while dying where it drowned; its climbing spirit rises from the surface. Faces the camera while drowning (`art::shown_dir`). A splash where it goes in, and where its drowned spirit rises; one killed in the air and landing dead in the sea splashes on landing instead, its spirit rising without one (`[ours]`, user-directed; the trace's landing routine splashes on water): its own 16-tick effect (`game_core::splash`, rev/people.md "Drowning splash"), independent of the unit after, gone at once on land; drawn (`splash.rs` [client]) as the original's animation (sprites 1304-1319) with the original files, our own foam, droplets and rings without (`[ours]`). Its two sounds (0x11, 0x2C) wait for audio |
 | Attacking { target, to } | `Order::Attack`, spotting | walks to its target (a person, or a building's door), aimed again as it moves; a firewarrior stops in reach and throws (combat.md "Attacking", "Firebolts"); drawn standing, not walking, once it has not moved for `STILL_TICKS` (3) turns (`Unit::stood_still`: a thrower in reach, a crowd waiting at a busy fight; a guard on its point too) |
 | Hacking { building, left, at_door } | an attacker at an enemy building | hacks at it, shaking it and wearing it down, at its door then from inside (combat.md "Attacking a building") |
 | BreakingIn { building, to } | an attacker done at the door of an empty enemy building, or between rounds | walks straight to `to` inside, through its walls, without being one of its people (combat.md "Attacking a building") |
 | Throwing { target, left } | a firewarrior in reach, reloaded | throws two firebolts, 5 turns, then back to its attack |
 | Challenge { challenge, role } | a challenge (coordinator) | charging, shoving, waiting or shoved (combat.md "Challenge") |
 | Melee { melee, place, stance } | a melee (coordinator) | to its place, on guard, striking, reeling, staggering (combat.md "Melee") |
-| Tumbling | flung or rolling from a spell or a firebolt | locked (no orders, not hovered, dropped from the selection, see "Locked units"), no healing, no drowning while off the ground; moved by the physics step (below) while off the ground. Once grounded and still, goes to `Settling` (person state 19, pop3-rev-analysis.md "Tumbling and ground recovery") instead of Idle at once: a fatal hit taken mid-tumble is held off rather than lost (`Unit::take_damage`'s own `thrown()` guard, true for the whole of `Action::Tumbling`) and catches up right there before the grace period starts, instead of quietly going Idle at zero health. Drawn flung in the air (off the ground: followers 19, wildmen 31, shaman 61) or falling down a slope on the ground (followers 37, wildmen 47, shaman 73); the CC0 sheets show their fall meanwhile. `TUMBLE=air\|ground` in a shot |
+| Tumbling | flung or rolling from a spell or a firebolt | locked (no orders, not hovered, dropped from the selection, see "Locked units"), no healing, no drowning while off the ground; moved by the physics step (below) while off the ground. Once grounded and still, goes to `Settling` (person state 19, rev/combat.md "Tumbling and ground recovery") instead of Idle at once: a fatal hit taken mid-tumble is held off rather than lost (`Unit::take_damage`'s own `thrown()` guard, true for the whole of `Action::Tumbling`) and catches up right there before the grace period starts, instead of quietly going Idle at zero health. Drawn flung in the air (off the ground: followers 19, wildmen 31, shaman 61) or falling down a slope on the ground (followers 37, wildmen 47, shaman 73); the CC0 sheets show their fall meanwhile. `TUMBLE=air\|ground` in a shot |
 | Whirled { by, step } | caught by a whirlwind (spells.md "Whirlwind") | locked like `Tumbling`; held on the whirlwind's spiral (`GameMap::tend_whirled`), no physics of its own, then thrown into an ordinary tumble; drawn flung |
 | Settling | a tumble that's come to a stop (`Unit::settle`) | locked (no orders, not selectable, but still an ordinary hoverable person, unlike `Tumbling` - see "Locked units") for a randomized `left` (`settle_ticks`: one 4..=31-turn round [exe, measured] plus at most one more at the original's combined reroll odds, our cap on the original's open-ended per-32-turn reroll, keeping the common case well under a firewarrior's ~27-turn reload; drawn from a per-unit, per-tick seed rather than `map::Lcg`, which `Unit::tick` does not have - still a pure function of the simulation state, lockstep-safe) before `go_idle` (so a standing attack order a fight put on hold still resumes, same as any other release - "Resuming a fight cut short by a push" below), playing its ordinary Idle (or holding-wood) pose throughout - no dedicated "down" sprite, matching the original's own static action table. Carried wood is put down right away. A scoped-down approximation of the original (which relocates to a nearby clear spot first, and reads "once per 100 wood" for the debris drop rather than our one-load-at-a-time put-down) - [the units backlog](../todo/units.md) has the open ends, including a fast enough attacker being able to juggle a unit through repeated tumbles indefinitely, a real possibility this introduces, not independently confirmed live either way. |
-| Panicking { away, left } | a spell (Firestorm's fireballs, Swarm's stings; Volcano's only push), or thrown out of a raided or burning building | locked out of new orders for `PANIC_TICKS` (64 turns, 5.3 s [exe]), runs at `PANIC_SPEED` (110/turn [exe]) towards a random heading `away` (`panic_heading`, any direction, redrawn only once, at the start); inside a building first, straight to its door, then out as normal. Blocked by an obstacle (today: impassable ground only, e.g. the sea): turns a quarter turn (`(-away.1, away.0)`) and keeps running that way - **`[ours]`, not traced**: the original's own turn-at-an-obstacle rule is unconfirmed ([tick backlog](../todo/tick.md)), this is a guess that a wall ends up walked around at all rather than, say, stood against. The original's state 26 entry (pop3-rev-analysis.md person_states.tsv) just rolls one random heading, a fixed speed and a duration, with no obstacle turning in the entry or the per-turn code read so far; its movement presumably goes through the shared per-unit step and block detection of ordinary walking (state 33), which has no "turn away", only a halt into state 33 - inferred, the panicking unit's own step was not traced. Only an ambient crackle sound was found for panic, no scream. Idle once `left` runs out. Not yet: the original's own panic scream. |
+| Panicking { away, left } | a spell (Firestorm's fireballs, Swarm's stings; Volcano's only push), or thrown out of a raided or burning building | locked out of new orders for `PANIC_TICKS` (64 turns, 5.3 s [exe]), runs at `PANIC_SPEED` (110/turn [exe]) towards a random heading `away` (`panic_heading`, any direction, redrawn only once, at the start); inside a building first, straight to its door, then out as normal. Blocked by an obstacle (today: impassable ground only, e.g. the sea): turns a quarter turn (`(-away.1, away.0)`) and keeps running that way - **`[ours]`, not traced**: the original's own turn-at-an-obstacle rule is unconfirmed ([tick backlog](../todo/tick.md)), this is a guess that a wall ends up walked around at all rather than, say, stood against. The original's state 26 entry (rev/README.md person_states.tsv) just rolls one random heading, a fixed speed and a duration, with no obstacle turning in the entry or the per-turn code read so far; its movement presumably goes through the shared per-unit step and block detection of ordinary walking (state 33), which has no "turn away", only a halt into state 33 - inferred, the panicking unit's own step was not traced. Only an ambient crackle sound was found for panic, no scream. Idle once `left` runs out. Not yet: the original's own panic scream. |
 | Dying { left, fell } | health reaches 0 | `DYING_TICKS` (1.5 s), falling down (the fall pose); `fell`: killed in the air and dying on landing, already down, so drawn lying (the fall's last frame) from the start rather than standing up to fall `[ours]` |
-| Dead { left } | the shaman, after dying | lying until `REINCARNATION` (467 turns, 39 s) after her death, `REINCARNATION_DROWNED` (332) when she died in the sea (derived from the trace's skipped spirit stages, not measured), fixed whatever her tribe's mana or population [exe, one measured death: pop3-rev-analysis.md "Shaman reincarnation timing"]; then reincarnates at her site at full health, the site levelling its ground again. Only to a tribe that still has living people: otherwise her wait ends as any spirit, gone [exe]. A lone shaman (a sandbox where she is her tribe's only person) does not come back |
-| Spirit { left, climbing } | anyone else, after dying | Two variants (pop3-rev-analysis.md "Death and the spirit rise", `Unit::new_spirit` [exe, confirmed]): a wildman always, anyone else only if it died in a drowning-eligible spot (the same `is_sea` test `Action::Drowning` itself starts from), gets `climbing` - `SPIRIT_CLIMB_TICKS` (32 turns, 2.67 s), a real sustained rise of `SPIRIT_CLIMB_RATE` (40 height units/turn, no gravity, no deceleration) set directly on `motion.height` and bypassing the general physics step (no touchdown, no gravity - its own branch in `Unit::tick` instead); everyone else gets the brief, stationary `SPIRIT_CALM_TICKS` (4 turns, 0.33 s) variant. Either way the unit is gone from `GameMap::units` once `left` runs out (`UnitEvent::Gone`, removed at the end of the tick). The client rebuilds its unit views and shadows when the count changes and does not glide a unit from another one's place. Drawn (`art::pose_for`, `art::shown_dir`): the calm spirit as the body lying (the fall's lying frame, VSTART 38, the shaman's 85); the climbing one in its own pose (VSTART 40, a wildman's 31), a wildman's turning 91/2048 a turn from its facing (`WILD_SPIRIT_SPIN`, over the 8 sprite directions). |
+| Dead { left } | the shaman, after dying | lying until `REINCARNATION` (467 turns, 39 s) after her death, `REINCARNATION_DROWNED` (332) when she died in the sea (derived from the trace's skipped spirit stages, not measured), fixed whatever her tribe's mana or population [exe, one measured death: rev/people.md "Shaman reincarnation timing"]; then reincarnates at her site at full health, the site levelling its ground again. Only to a tribe that still has living people: otherwise her wait ends as any spirit, gone [exe]. A lone shaman (a sandbox where she is her tribe's only person) does not come back |
+| Spirit { left, climbing } | anyone else, after dying | Two variants (rev/people.md "Death and the spirit rise", `Unit::new_spirit` [exe, confirmed]): a wildman always, anyone else only if it died in a drowning-eligible spot (the same `is_sea` test `Action::Drowning` itself starts from), gets `climbing` - `SPIRIT_CLIMB_TICKS` (32 turns, 2.67 s), a real sustained rise of `SPIRIT_CLIMB_RATE` (40 height units/turn, no gravity, no deceleration) set directly on `motion.height` and bypassing the general physics step (no touchdown, no gravity - its own branch in `Unit::tick` instead); everyone else gets the brief, stationary `SPIRIT_CALM_TICKS` (4 turns, 0.33 s) variant. Either way the unit is gone from `GameMap::units` once `left` runs out (`UnitEvent::Gone`, removed at the end of the tick). The client rebuilds its unit views and shadows when the count changes and does not glide a unit from another one's place. Drawn (`art::pose_for`, `art::shown_dir`): the calm spirit as the body lying (the fall's lying frame, VSTART 38, the shaman's 85); the climbing one in its own pose (VSTART 40, a wildman's 31), a wildman's turning 91/2048 a turn from its facing (`WILD_SPIRIT_SPIN`, over the 8 sprite directions). |
 
 Health: 2000. Orders are ignored while drowning, dying or dead.
 
@@ -75,7 +75,7 @@ In the files, persons stand at a cell centre (4978 of 5271) or anywhere, and car
 Wildmen placed around a reincarnation site are that tribe's first followers, no Convert spell needed (level 2: the
 8 around blue's site; most levels place 6 or 8 per tribe this way, level 3 has 12). On a level's site (`animated`)
 they stay wildmen until the build ritual's levelling disc reaches their cell (`GameMap::convert_in_levelling`:
-160 world units a turn up to 5 cells, each cell tested at its corner, so the + side first; pop3-rev-analysis.md
+160 world units a turn up to 5 cells, each cell tested at its corner, so the + side first; rev/worship.md
 "Levelling"), then become braves of its tribe, every time the levelling runs; a round disc and no population cap
 are ours. On a site built from the start (sandboxes, generated maps) those in the ring of cells around it
 (`ReincarnationSite::welcomes`, 1 cell either axis) start as its braves. The conversion flash is not drawn (the
@@ -83,16 +83,16 @@ chime plays), and the brave keeps the wildman's id (the original makes a new per
 Wildmen are neutral (not selectable), drawn with their original anims (0 walk, 1 stand, 3 sit, 31 flung, 47 down)
 or else a generated figure in a hide with a mane, or the brave's rendered sheets in a hide colour.
 
-Idle wildmen wander, fully traced (pop3-rev-analysis.md "Wildmen"): on their own rhythm (`wildman::SEEK_EVERY`, a
+Idle wildmen wander, fully traced (rev/people.md "Wildmen"): on their own rhythm (`wildman::SEEK_EVERY`, a
 guess - the trace gives state 8 no rhythm of its own), an idle one looks for a tree within
-`TREE_SEARCH_RADIUS_CELLS` (12, the same byte as the shore search, pop3-rev-analysis.md "Eating at a tree") to walk to and eat beside (`Action::Grazing { drink: false, .. }`,
+`TREE_SEARCH_RADIUS_CELLS` (12, the same byte as the shore search, rev/people.md "Eating at a tree") to walk to and eat beside (`Action::Grazing { drink: false, .. }`,
 `Pose::Eat`, original anim 2); failing that, a shore cell within `SHORE_SEARCH_RADIUS_CELLS` (12, confirmed) to
 walk to and drink at (`Action::Grazing { drink: true, .. }`, `Pose::Drink`, anim 4) - both original-asset only,
 CC0 art falls back to idle. No plant scenery (types 7/8) is modelled yet, so only trees are searched; "shore" is
 `wildman::is_shore_cell`'s own neighbour-based approximation (dry, walkable, a sea cell among its 4 neighbours),
 standing in for the original's own untranslated coastal-shape table - **both `[ours]`**. Beside a tree it eats
 `wildman::meal_ticks` (50-99 turns, 4.2-8.3 s) and looks for a tree again only `wildman::tree_rest` (128-252
-turns, 10.7-21 s) after arriving (pop3-rev-analysis.md "Eating at a tree"); while that rest runs it stays idle
+turns, 10.7-21 s) after arriving (rev/people.md "Eating at a tree"); while that rest runs it stays idle
 (`[ours]`: whether the shore search runs then is not traced). At the shore it lingers `wildman::GRAZE_TICKS` (a
 guess) before going idle and searching again. It arrives within 120 units of its tree on both axes and eats facing
 it; it gives the walk up after 128 turns (`TREE_WALK_TICKS`) or once the tree is gone, and stops eating once the
@@ -142,7 +142,7 @@ then the chain goes on; praying will be at a totem and end when it is gone (toda
 Internal moves (stepping off a taken spot on arrival, a fire put out) use `Unit::start`, which keeps the chain.
 
 ## Order slots in the original
-pop3-rev-analysis.md "Command groups" [exe, fully traced]: the original's per-unit order queue is not our
+rev/orders.md "Command groups" [exe, fully traced]: the original's per-unit order queue is not our
 `Unit::queue` (one `Vec<Order>` FIFO of future player-given steps, cleared by a fresh direct order). It gives a unit
 one exclusive **primary** order, used only by self-issued autonomous behaviour (auto-attack/auto-scan: only 5
 functions in the whole exe touch it), which outranks the secondary orders while both are set without erasing
@@ -155,7 +155,7 @@ controller either: it is the same move/attack orders across a unit's slots (coor
 The original's state transitions have no generic "forget your plans" step: the hook called on every transition is
 a no-op and the entry hook only runs the new state's own entry case; a fight never releases a participant's command
 group; panic (state 26) and on fire (state 31), read start to finish, never touch the unit's order/command-group
-slot (pop3-rev-analysis.md "Resuming a fight cut short by a push", addendum [exe]). So a panicking or burning
+slot (rev/combat.md "Resuming a fight cut short by a push", addendum [exe]). So a panicking or burning
 person resumes what it was doing afterwards. Ours: `Unit::panic`, `Unit::catch_fire` and the start of `Drowning`
 share one rule, `Unit::interrupt`: the order queue, patrol list, work assignment and "go do X" targets stay; the walk
 it was on is remembered (`resume_walk`) and taken up again, planned from where it ends up, when the panic, burn or
@@ -168,11 +168,11 @@ whole 70-turn burn, gated by a ghost check rather than panic's blast flag; `catc
 whole burn already matches.
 
 ## Formations (done: `formation.rs`)
-The original's internal models 10/1 and 10/6 are a formation system (pop3-rev-analysis.md "Formations" and
+The original's internal models 10/1 and 10/6 are a formation system (rev/orders.md "Formations" and
 "Formations, guard posts and sidestepping" [exe]), not Preacher Attract: a block of walkers marching straight behind a
 leader. It forms on the way, not at the order, and breaks up near the end, each member walking the rest alone.
 
-**Membership: always exactly one person kind per formation, never mixed** (pop3-rev-analysis.md "Formation
+**Membership: always exactly one person kind per formation, never mixed** (rev/orders.md "Formation
 membership: exact type match, never mixed" [exe]). A brave only ever joins or forms up with other braves, a
 warrior only with other warriors, and so on - whether joining an existing formation or being swept into a brand
 new one, the match is always the exact same person kind (brave/warrior/preacher/spy/firewarrior/shaman), never a
@@ -299,13 +299,13 @@ debug overlay (`F4`) draws a patrolling unit's route and points.
   the spotter's).
 
 ## Guard the shaman (done: `game_core::guard`, `GameMap::go_guard`/`tend_guards`)
-`G` (pop3-rev-analysis.md "Guard the shaman", fully traced): with followers selected, each non-shaman one escorts
+`G` (rev/ui.md "Guard the shaman", fully traced): with followers selected, each non-shaman one escorts
 the tribe's shaman continuously (`Order::Guard`, `Action::Guarding { shaman, slot, to }`), then the selection
 clears (auto-deselected, matching the original). Each tick, a guard re-reads her *current* live position; more
 than `GUARD_RANGE` (824 units [exe]) away on either axis, it walks straight towards it - same shape as
 `Action::Attacking`'s own re-aiming (`GameMap::tend_guards`/`Unit::retarget`); within range, it circles her
 instead, each guard at its own fixed point on a ring around her that keeps turning, one way round (`ORBIT_RADIUS`
-200 and `ORBIT_PACE` 35 units a turn along it, a lap in ~36 turns, about half a walk: measured live, pop3-rev-analysis.md
+200 and `ORBIT_PACE` 35 units a turn along it, a lap in ~36 turns, about half a walk: measured live, rev/ui.md
 "Guard the shaman"; further rings `RING_GAP` 150 out at the same pace, ours). The original has no orbit coded: its
 ring is a side effect of its person steering chasing a point inside the ±824 box (which of two steering rules makes
 it is not settled), measured for one follower only; ours draws the measured ring directly
@@ -330,7 +330,7 @@ covering everyone nearby, not a dedicated protection mechanic. No code needed fo
 existing combat behaviour.
 
 ## Spies (done: `game_core::disguise`, `arson`, `ai_spy`; client `units/spy.rs`, `hud/disguise.rs`)
-pop3-rev-analysis.md "Spy disguise and infiltration", "What un-disguises a spy", "Arson".
+rev/orders.md "Spy disguise and infiltration", "What un-disguises a spy", "Arson".
 
 **Disguise** (`Statuses::disguise`): the tribe a spy passes as and a settling countdown, `SPY_DISGUISE_DELAY` (63
 turns [exe], `Balance::spies`, read from `constant.dat` when installed; clamped to 63, a 6-bit field). While it
@@ -349,7 +349,7 @@ targets. Explicit orders still go by the real tribe: a player can always attack 
   tribes its real colour until it settles; we have no minimap yet).
 - Look (`Unit::shown_kind`): every other tribe always sees a plain brave (its art, poses and idle flavor), disguised
   or not, settling or not, setting fire included (anim 17 without the outfit); its owner sees its spy
-  (pop3-rev-analysis.md "Spy disguise and infiltration", "Look").
+  (rev/orders.md "Spy disguise and infiltration", "Look").
 
 **Reveal** (`Unit::reveal`), and nothing else ends a disguise:
 - an attack order aimed at it, the turn the attack starts (`GameMap::go_attack`, spotting's own too);
@@ -364,9 +364,9 @@ targets. Explicit orders still go by the real tribe: a player can always attack 
 
 **Arson** (`Order::Arson { building }`, `Action::Arson`, arson.rs): the computer's own order, and what a spy's
 attack on an enemy building does (user-confirmed in play: it never hacks at the door like other fighters; this
-contradicts pop3-rev-analysis.md's "not player-reachable", the play observation wins). The spy walks to the middle
+contradicts rev/orders.md's "not player-reachable", the play observation wins). The spy walks to the middle
 of the building's back wall, opposite the door, wherever it comes from (`GameMap::arson_spot`, as the original's
-one flagged wall cell, pop3-rev-analysis.md "Arson" substate 0; the original stands on it against the body, ours
+one flagged wall cell, rev/orders.md "Arson" substate 0; the original stands on it against the body, ours
 just outside the walls; the door when that is not free ground; a spy that cannot get closer starts from within a
 cell of it, as a second spy on the same building stands beside the first, ours holding one person per standing
 spot `[ours]`),
@@ -388,13 +388,13 @@ The original's wood-pile arson (kind 13) is never issued there: not implemented.
 **Computer tribes** (ai_spy.rs): with `STATE_SABOTAGE` on, every 64 turns, idle spies up to `MAX_SPY_ATTACKS` out
 at once (concurrent sabotage raids, one spy each, as the original) are each sent against a random building (walls
 excluded; ours also skips what cannot burn) of a random enemy tribe, redisguised as that tribe
-(`GameMap::ai_raid_target`, pop3-rev-analysis.md "Arson", sabotage raids). Every 32 turns (`[guess]`: the
+(`GameMap::ai_raid_target`, rev/orders.md "Arson", sabotage raids). Every 32 turns (`[guess]`: the
 discovery task's cadence is not traced; not `SPY_CHECK_FREQUENCY`, an attack party's re-disguise period) each
 computer tribe looks for spies passing as its own inside its settlement area (`GameMap::in_settlement`: within 10
 cells of one of its buildings, or its `SET_DEFENCE_RADIUS`'s 4/6/8; read live, the original stamps it every 128
 turns): caught by a `SPY_DISCOVER_CHANCE` percent roll (45 by default, the live value) or for standing idle longer
 than `ENEMY_SPY_MAX_STAND` turns (255), unmasking every spy passing as it in the 3 × 3 cells around the caught one
-(pop3-rev-analysis.md "What un-disguises a spy"). A human tribe never runs this check. Spies marching with an
+(rev/orders.md "What un-disguises a spy"). A human tribe never runs this check. Spies marching with an
 attack party (and its 10-building worklist) are not implemented.
 
 ## Wood (done: braves only)
@@ -407,7 +407,7 @@ attack party (and its 10-building worklist) are not implemented.
 - `Order::PickUp { at }` (left click on a wood pile, `GameMap::wood_at` / `pick_orders`): each brave with empty
   hands walks onto the nearest piece within `PICK_RADIUS` (3/4 cell) of the click that nobody else is fetching
   and takes it (`Action::PickingUpWood`, `PICK_TICKS` 3 turns, drawn with the chop pose); the others walk next to
-  the pile. Both countdowns are the original's `CHOP_TIME`, 20 at a tree and 3 at a wood pile (pop3-rev-analysis.md
+  the pile. Both countdowns are the original's `CHOP_TIME`, 20 at a tree and 3 at a wood pile (rev/economy.md
   "Chopping"): a countdown from the brave's arrival, not a global turn rhythm.
 - `Order::FetchWood`: the nearest wood, a piece on the floor nobody is fetching (walk onto it, pick it up) or a
   tree with wood to spare; the floor wins ties. Tasks will chain it before reassigning the brave to themselves
@@ -422,7 +422,7 @@ up. Inside, it is not drawn while it stands there; any walk first takes it strai
 route (units.md "Pathfinding", buildings.md "Walking around buildings"). A teleport takes it out.
 
 ## Worshipping the shaman (done: `game_core::kneel`, client `units/worship.rs`)
-As the original (pop3-rev-analysis.md "Worshipping the shaman", person state 19 sub-state 9 [exe]): a sub-state of
+As the original (rev/people.md "Worshipping the shaman", person state 19 sub-state 9 [exe]): a sub-state of
 standing idle (`Unit::kneeling`), so the follower stays `Action::Idle`, selectable and orderable, and any order
 ends it; no shuffle or bored pose meanwhile. Every 8 turns at her own phase (`kneel::RECRUIT`), whatever she is
 doing, a living shaman (not a ghost) recruits one follower of her tribe standing idle on the ground in the 3 × 3
@@ -444,7 +444,7 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   unit, so lockstep peers get the same orders.
 - Arriving (end of a walk, or landing from a teleport) on a spot taken meanwhile: the unit walks on to the
   nearest free spot (`GameMap::tick`).
-- Standing idle (`game_core::idle`, pop3-rev-analysis.md "Bored poses"): a follower (not a wildman) idle on the
+- Standing idle (`game_core::idle`, rev/people.md "Bored poses"): a follower (not a wildman) idle on the
   ground with nothing lined up: every 32 turns on its own phase (its id) a roll gives a shuffle at 13/32 (it turns
   ±135°, 3 eighths, on the spot in one turn, + for an odd hold and - for an even one, `idle::turned`, then stands
   still for the 4-31 turn hold, still `Action::Idle`, standing pose; the new facing stays) or a bored pose at 3/64
@@ -453,7 +453,7 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
 ## Pathfinding (done: `game_core::path`)
 - Walls: walkers never cross a building's walled cells (`path::Ground`, buildings.md "Walking around buildings").
 - `path::Mobility`: Walk (land, not open sea = cell whose 4 corners are sea points, `unit::is_sea`; a sea point is
-  one at sea level with its 8 neighbours at sea level too, `Heightmap::is_water`, pop3-rev-analysis.md "Sea, shore
+  one at sea level with its 8 neighbours at sea level too, `Heightmap::is_water`, rev/terrain.md "Sea, shore
   and land"; not a cliff = a cell edge rising more than `MAX_CLIMB` 300; ~5.5% of the original levels' land), Sail
   (boats: open sea cells only; walkers board from the land next to them), Fly (anywhere, balloons). Every person walks. A* on the 128² torus, 8 neighbours, no diagonal past an
   impassable side cell, ties broken by cell index (deterministic).
@@ -466,7 +466,7 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   it is at most 24 cells long, and walking it (slope sampled every 64 units) is no slower than the cells
   it skips (+5%).
 - A ground change (spells, editor, site levelling, a new wall) does not make anyone replan, as in the original
-  (pop3-rev-analysis.md "Terrain changes: what reacts": a person only clears its "ground moved" flag). A walker,
+  (rev/spell-effects.md "Terrain changes: what reacts": a person only clears its "ground moved" flag). A walker,
   attacker, guard or vehicle keeps its route until a step on it is refused (water, a wall, a cliff), then replans
   from there cell by cell through cell centres (`Unit::planned`, cleared by a new order, a retarget, a queue move
   or a refused step). A stranded unit tries again on its own `STRANDED_CHECK` (every 8 ticks, phased by id).
@@ -485,7 +485,7 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   guard to death in testing).
 - A direct move order (a player's or a script's, `Unit::note_ordered`) counts as arrived on an every-4th-turn check
   (`unit::ARRIVAL_CHECK`) once within 216 per axis of its point for a shaman, 440 for other people
-  (`unit::arrived_near`, pop3-rev-analysis.md "Walk-to-cast (person state 38) and move arrival"); it may so stop
+  (`unit::arrived_near`, rev/spells.md "Walk-to-cast (person state 38) and move arrival"); it may so stop
   short. Internal walks (work, formations, guards, Armageddon's rally) go all the way to their point (ours: the
   original's own arrival for those is not traced).
 - A shaman walking to cast on foot plans no route (`steer`, spells.md "Range").
@@ -512,19 +512,19 @@ shaman's own orders, spells and Teleport are ignored) while it is:
 A unit off the ground (`Motion::height` set) moves freely, every tick before its action (`Unit::tick`):
 - `physics::step`: the position moves by the velocity (x, z in world units, wrapping), the height by its vertical
   speed, then gravity takes `GRAVITY` (32, the original's per turn) off the vertical speed; speeds are capped at
-  `HORIZONTAL_SPEED_CAP` 192 and `VERTICAL_SPEED_CAP` 512 and slowed by `AIR_DRAG` 2 a turn (pop3-rev-analysis.md
+  `HORIZONTAL_SPEED_CAP` 192 and `VERTICAL_SPEED_CAP` 512 and slowed by `AIR_DRAG` 2 a turn (rev/people.md
   "Person physics": one tick is one original turn, so its per-turn numbers apply directly). All integers.
 - Ordinary falls (the ground dropping under a standing or walking person: earthquake, erosion, flatten) use the same
   gravity, caps and drag, without fall damage; rising ground lifts people.
 - At or below the ground under its new position (`Heightmap::height_at`), it lands: `height` None, velocity zero,
   a `Touchdown` with its vertical speed. Higher ground in its way stops it there too.
 - A thrown unit (`Tumbling`) landing at `HARD_LANDING` (−200) or faster off the sea takes `FALL_DAMAGE`
-  (`FALL_OUT_OF_WW_DAMAGE` 700, pop3-rev-analysis.md "Person physics"), shield or no shield, credited to its last
+  (`FALL_OUT_OF_WW_DAMAGE` 700, rev/people.md "Person physics"), shield or no shield, credited to its last
   attacker (`UnitEvent::HardLanding`, `GameMap::damage` with `DamageKind::Fall`); ordinary falls never hurt. Thrown
   out of a whirlwind (`Unit::out_of_whirlwind`), it costs 700 per 200 of landing speed instead (`unit::fall_damage`,
   reported, not traced: spells.md "Whirlwind").
 - A thrown unit that lands stays blown on the ground (`Unit::sliding`) with its horizontal speed, until it settles
-  (pop3-rev-analysis.md "Blown on the ground: slope push and friction"). From the next turn, each turn
+  (rev/people.md "Blown on the ground: slope push and friction"). From the next turn, each turn
   (`physics::blown_ground_turn`): the slope push, 3/8 of the ground's drop across a cell along x and z (none across
   a valley crease, the slope 76 units either side pointing back in; ours reads the bilinear ground half a cell
   either side, the original the cell's triangle); friction only on a walkable spot (`physics::walkable`: the
@@ -536,11 +536,11 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   measured).
 - Where it lands (`Unit::touch_down`, judged by its own mobility, so a boat's ground will be the sea), or settles
   after a slide:
-  - in the sea: it drowns (`Drowning`, the same 16 turns as walking in, pop3-rev-analysis.md "Drowning"), once
+  - in the sea: it drowns (`Drowning`, the same 16 turns as walking in, rev/people.md "Drowning"), once
     settled; or dies with no health left;
   - on ground it can stand on: Idle, or it dies if no health is left;
   - anywhere else (a cliff): to do, it stands up meanwhile.
-  - on a building: nothing special, and nothing to port. The original's ground height (pop3-rev-analysis.md
+  - on a building: nothing special, and nothing to port. The original's ground height (rev/people.md
     "Person physics") is a pure terrain-mesh interpolation of the cell's 4 corners, diagonal-split aware, with no
     building, unit or class check: a person landing on a footprint lands at ground level, inside the base.
 - What throws it: `Unit::fling(push, ground)` adds the push to its velocity, lifts it off the ground and makes it
@@ -561,14 +561,14 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   mouse for the player's own units (`hover::Hoverable::health`). With the options' Health bars on (`HealthBars`, kept
   in the settings; the original's display flag, commands 100/101, its key not traced), also over every damaged person
   of the player's, with either art, but one low on life (its sparkles instead) or a ghost (`units::bar_shown`,
-  pop3-rev-analysis.md "Status markers over people").
+  rev/spell-art.md "Status markers over people").
   Feet on the ground right under the unit (`Grounded` with no footprint), sprite and bar raised to its `motion.height`
   off the ground (terrain height units at the terrain's scale, glided between ticks, `drawn_lift`; the shadow stays
   on the ground). Sprite and bar are drawn pulled
   0.6 cell towards the camera along the eye-feet line and shrunk to match (`toward_eye`): same picture on
   screen, but slopes and bumps around the feet no longer cut the legs; real hills in front still hide her.
   The panel preview always shows the shaman's health.
-- Markers over people (`units/markers.rs`, pop3-rev-analysis.md "Status markers over people"), read from the unit's
+- Markers over people (`units/markers.rs`, rev/spell-art.md "Status markers over people"), read from the unit's
   own state, nothing stored for them: shield rings (`statuses.shielded`, three rings one step apart rising and
   falling along the body, each person at its own phase from its id, tinted in the tribe's colour), bloodlust bubbles
   (`statuses.bloodlust`), the hypnosis halo (`statuses.hypnotized`); with the original files also the low-health
@@ -583,7 +583,7 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   alpha-blended clone of the unit's own kind+tribe+alpha-mode material at alpha 0.34, `pop3_format::ghost`'s 66%
   mix table decoded for the record but not replayed per pixel - docs/specs/sprites.md "Ghost"). `Statuses::ghost`
   is set by the Ghost Army spell (spells.md "Ghost Army", `game_core::ghost_army`), never expiring on its own. Another tribe's invisible
-  people are not drawn at all, nor their shadow or markers, and cannot be hovered (`units::unseen`, pop3-rev-analysis.md
+  people are not drawn at all, nor their shadow or markers, and cannot be hovered (`units::unseen`, rev/orders.md
   "Order validation: invisible enemies, wildmen, empty trees"). Not
   yet: the low-health sound, invisible flickering faster near expiry, and (spells.md
   "Ghost Army") a ghost's own death cue (a sound and a short generic flash in the original, instead of the normal
@@ -628,7 +628,7 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
 - Not moved or removed by any `Command` (ours: the original relocates it, not done yet). `spawn_point()` is where
   the shaman appears at start and after death.
 - Rendered as 8 pillars on the original's octagon of cells (`sites::SLOTS`: 3 cells out on the axes, (2, 2) on the
-  diagonals, each on its cell's centre, turned to the centre, pop3-rev-analysis.md "Reincarnation sites"); the
+  diagonals, each on its cell's centre, turned to the centre, rev/worship.md "Reincarnation sites"); the
   camera starts on the player's (tribe 0) site.
   With the original files: the reincarnation stone (object 30) in the owner's tribe colour, textured from the
   level theme's `bl320` atlas (see objects.md), theme 0 on maps without one (sandboxes). Without them or with `--no-original`: plain blocks

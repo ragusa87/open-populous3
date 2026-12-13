@@ -1,4 +1,4 @@
-//! A follower standing idle (pop3-rev-analysis.md "Bored poses", person state 19): every 32 turns, on its own
+//! A follower standing idle (rev/people.md "Bored poses", person state 19): every 32 turns, on its own
 //! phase, a roll for a shuffle (a turn on the spot, held a while) or a bored pose (drawn by the client,
 //! `units::art::bored`).
 

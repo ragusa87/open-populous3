@@ -10,7 +10,7 @@ The level header byte 97 (`ObjectsBankNum`, see level-format.md) picks the bank:
 - 7 in 2110;
 - 2 in 2127.
 
-The exe loads bank 2 when this byte is 0 (pop3-rev-analysis.md "Angel of Death flight pose, wing beat and dive"):
+The exe loads bank 2 when this byte is 0 (rev/angel-of-death.md "Angel of Death flight pose, wing beat and dive"):
 bank 0 is never loaded in a game, so ids the exe hard-codes are bank-2 ids (bank 0 index − 38 for 100-182).
 
 The ALACN world editor offers banks 0 and 2-7, and ties the bank to a tree style. Its previews:
@@ -67,7 +67,7 @@ Empty in banks 2-7: 6, 12, 22-29, 33-38, 48-50, 57-61, 145-148.
 
 So the tree look follows the object bank, not the landscape theme. Which file the game loads for a bank-N level,
 and how it indexes it, is not verified (it needs the game). A hint from the exe: vehicles set their object index
-to 143 (boat) and 144 (balloon), the banks 2-7 numbering of bank 0's 181 / 182 (pop3-rev-analysis.md "Vehicles"),
+to 143 (boat) and 144 (balloon), the banks 2-7 numbering of bank 0's 181 / 182 (rev/vehicles.md "Vehicles"),
 so the loaded object table uses the banks 2-7 layout.
 
 **Decision: we stay on bank 0.** Every catalogued object (buildings, the reincarnation stone, vehicles, totems,
@@ -90,7 +90,7 @@ settled trace - the "not verified against the game" caveat above still stands.
 | 6 | i8 | draw-order bias of all its faces (with face byte 58) |
 | 7 | u8 | animation record index (morph record of a morph base, set at load) |
 | 8 | | unknown |
-| 12 | u32 | drawing scale: a point is `scale / 65536` cells on each axis (160 for most buildings, 150 for the pyramid, pop3-rev-analysis.md "Model size") |
+| 12 | u32 | drawing scale: a point is `scale / 65536` cells on each axis (160 for most buildings, 150 for the pyramid, rev/camera.md "Model size") |
 | 16, 20 | i32 | faces `[start, end)`, **1-based** into `facs` |
 | 24, 28 | i32 | points `[start, end)`, **1-based** into `pnts` |
 | 32 | 6 x i16 | bounding box min xyz / max xyz, the points × `scale / 128` (world units) |
@@ -113,7 +113,7 @@ records: base −1, count 0):
 Shipped records: the winged death (bank 0: base 100 keys 101-106, base 107 keys 108-113, 6 keys of 1 step;
 base 7 keys 8-11, steps 1, 1, 1, 6), the totem rocks (base 1 keys 2-4), and pairs of 8-step back-and-forth
 frames (82-84, 94-96, 97-99, 184-186, 187-189); the pyramid of knowledge (base 190, keys 191-193) has its count
-but empty segments in bank 0. Lists use each bank's own ids. How a morph plays: pop3-rev-analysis.md "Angel of
+but empty segments in bank 0. Lists use each bank's own ids. How a morph plays: rev/angel-of-death.md "Angel of
 Death flight pose, wing beat and dive".
 
 `objects/aniob0-N.dat` (250 bytes, the same in every bank): read by the exe as 25 records of 8 object ids and a
@@ -130,10 +130,10 @@ frame count byte; as shipped it holds two zero-terminated lists (107 107 102 103
 | 7 | u8 | flags: `0x20` = blended (`FACE_ALPHA`, see below); 0, 3, 6, 7 elsewhere, meaning unknown |
 | 8 | 4 x (i32 u, i32 v) | texel inside the tile, 16.16 fixed point, 0..32 |
 | 40 | 4 x u16 | point indices, 0-based within the object |
-| 48 | 4 x u16 | the face's normal, a 10-bit code (`pitch_step * 32 + yaw_step`, 64ths of a turn), one per heading quarter: the light (pop3-rev-analysis.md "Object face shading") |
+| 48 | 4 x u16 | the face's normal, a 10-bit code (`pitch_step * 32 + yaw_step`, 64ths of a turn), one per heading quarter: the light (rev/camera.md "Object face shading") |
 | 56 | u16 | unknown, not read by the shading |
-| 58 | i8 | draw-order bias, added to the object's byte 6 and subtracted from the face's depth bucket (pop3-rev-analysis.md "Object face shading") |
-| 59 | u8 | construction stages: bit `s` (0-3) = drawn at stage `s`, bit `4 + s` = drawn as plain wood (tile 250) at that stage; 0 = only once built (pop3-rev-analysis.md "Drawing a building by stage") |
+| 58 | i8 | draw-order bias, added to the object's byte 6 and subtracted from the face's depth bucket (rev/camera.md "Object face shading") |
+| 59 | u8 | construction stages: bit `s` (0-3) = drawn at stage `s`, bit `4 + s` = drawn as plain wood (tile 250) at that stage; 0 = only once built (rev/buildings.md "Drawing a building by stage") |
 
 Faces are one-sided: a face is seen only from its front, where its points turn counter-clockwise (x, y up, z
 right-handed: the normal is `(p1 - p0) x (p2 - p0)`); from behind it is not drawn. A surface seen from both
@@ -154,7 +154,7 @@ video` pass at varied `YAW`/`PITCH`/`AERIAL` over a tree cluster, a camp fire an
 install present, is the remaining check.
 
 ### Shading
-The original (pop3-rev-analysis.md "Object face shading"): one flat shade per face, from the face's own normal
+The original (rev/camera.md "Object face shading"): one flat shade per face, from the face's own normal
 (`facs` bytes 48..55, a 10-bit pitch/yaw code per heading quarter) against a sun fixed in the world, not the view:
 `shade = ShadeStart + ShadeRange * max(0, n . (1,1,1)/√3)`, with the level's `ShadeStart`/`ShadeRange`
 (level-format.md "Sunlight": 28/15, so 28 turned away, 36 a roof, 42 facing the sun). Below 32 the face is its
@@ -171,7 +171,7 @@ any distance ([todo](../todo/level-data.md) "Objects").
 The 144 faces with flag `0x20` all use tile 92, and only they do: the flame boards of the camp fires (0, 12),
 the prayer huts (133-136), the firewarrior training huts (137-140) and the vault of knowledge (190-193, the
 morph base and its key frames; earlier read as guard posts: the guard post is the camp fire, object 0, see
-pop3-rev-analysis.md "Guard posts (the camp fire)"). The flames are
+rev/orders.md "Guard posts (the camp fire)"). The flames are
 not separate objects nor sprites: they are ordinary quads of the object, drawn as boards, flagged blended and
 textured with tile 92 of the theme's `bl320` atlas (the tile is the same in every tribe's version).
 Tile 92 holds alpha pixels like the blended `hfx0-0.dat` sprites (sprites.md): `tint << 4 | strength` through the

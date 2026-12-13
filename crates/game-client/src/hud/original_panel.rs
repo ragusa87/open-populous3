@@ -1,4 +1,4 @@
-//! The original's side panel, drawn with the original files (pop3-rev-analysis.md "Side panel: layout, spell tiles,
+//! The original's side panel, drawn with the original files (rev/ui.md "Side panel: layout, spell tiles,
 //! followers row, tooltips"): `hfx0-0.dat` pieces placed in 640x480 units, so the panel is 100/640 of the window
 //! wide and scales x and y apart, like the original. Without the original files `panel.rs` draws ours instead.
 //! The minimap inside its round window is `minimap.rs`.
@@ -265,7 +265,7 @@ fn spawn_globe(p: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mu
 }
 
 /// The pixel size a frame is composed at: its node's on screen, so its pieces keep their native pixel size and only
-/// the spans between them grow (pop3-rev-analysis.md "Panel size and screen resolution"); its 640x480 size until
+/// the spans between them grow (rev/ui.md "Panel size and screen resolution"); its 640x480 size until
 /// laid out.
 pub fn frame_pixels(on_screen: Vec2, units: (usize, usize)) -> (usize, usize) {
     let px = on_screen.round();

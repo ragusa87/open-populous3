@@ -1,4 +1,4 @@
-//! The original panel's tooltips (pop3-rev-analysis.md "Side panel": tooltips): after the pointer rests about a second
+//! The original panel's tooltips (rev/ui.md "Side panel": tooltips): after the pointer rests about a second
 //! on one widget, its text (the language file's text number `HelpText`) at the pointer + (8, 20) in 640x480 units,
 //! `%d` / `%s` filled in. `{}` and `|}` stand for the left and right mouse buttons: the original draws a mouse icon,
 //! ours writes "(L)" / "(R)". Only with the original files (the texts are theirs).

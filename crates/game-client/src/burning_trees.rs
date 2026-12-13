@@ -1,6 +1,6 @@
 //! Burning trees (`game_core::tree::Tree::burning`, set by lightning), a world view (`views::WorldView`) of
 //! each: one companion fire (`fire_flame`) standing at the tree's own base - independent of it, not scaled by
-//! its size, not parented to its trunk (pop3-rev-analysis.md "Ground fire, ignited trees, and a burning
+//! its size, not parented to its trunk (rev/fire.md "Ground fire, ignited trees, and a burning
 //! building's flame"). Trees have no id: a tree is known by its cell (one per cell).
 
 use crate::effects::Puff;
@@ -18,7 +18,7 @@ use game_core::tree::Tree;
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// How long an ignited tree's own companion fire actually shows: a FIXED length regardless of which spell lit
-/// it (pop3-rev-analysis.md, confirmed) - decoupled from `Tree::BURN_TICKS` (still unconfirmed: how long the
+/// it (rev/fire.md, confirmed) - decoupled from `Tree::BURN_TICKS` (still unconfirmed: how long the
 /// tree itself takes to burn down to size 0; a burning tree shows no flame at all for whatever is left of that
 /// time once this one runs out).
 pub const VISUAL_TICKS: Ticks = Ticks::new(76);

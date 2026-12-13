@@ -9,7 +9,7 @@ Done (level-format.md "Triggers in the game"): prayer triggers 0/3/5 on totems, 
 targets (discoveries, effects, hidden things revealed), script-fired `TRIGGER_THING` (`trigger::LevelTrigger`),
 walk-in, timed and tribe-gone triggers firing on their own (`trigger::Watch`).
 
-- [ ] Prayer triggers as traced (pop3-rev-analysis.md "Level triggers: walk-in, timed, tribe gone, firing and
+- [ ] Prayer triggers as traced (rev/worship.md "Level triggers: walk-in, timed, tribe gone, firing and
   re-arming"), still ours on totems and vaults: after the first firing `PrayTime += InactiveTime / 4` (0 means 768);
   `NumOccurences` below 0 disables for good; type 3's 51 + 50-turn countdown before it fires; every trigger skipped
   while the landscape-shaping flag is set.

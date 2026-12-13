@@ -2,7 +2,7 @@
 //! change, no drawable body of its own — same convention as `volcano_rocks.rs`'s own "nothing for the
 //! simulation to do"), so everything here is drawn from the effect's id and its live wandering position
 //! alone: `BEE_COUNT` small camera-facing dots scattered around it, `TRIBE_CHANCE` tinted the caster's
-//! tribe colour (pop3-rev-analysis.md "Insect plague" traces "roughly one spawned bee-dot in sixteen", but
+//! tribe colour (rev/spell-effects.md "Insect plague" traces "roughly one spawned bee-dot in sixteen", but
 //! that reads as near-invisible at the size a dot actually renders at, so the odds are bumped well past it
 //! for legibility, `[ours]`; the exact neutral tint for the rest was never decoded either, also `[ours]`), trickling in
 //! over the first turns of the effect's life rather than popping in all at once (`volcano_rocks.rs`'s own

@@ -41,7 +41,7 @@ import bevy_pbr::render::{
 // x: terrain_mesh::CurveParams::height_scale (`ground_material::set_height_scale`), the sea's vertex-stage ripple
 // displacement's own render-unit conversion. y, z, w: unused.
 @group(constants::MATERIAL_BIND_GROUP) @binding(13) var<uniform> water_params: vec4<f32>;
-// The local player's explored cells (pop3-rev-analysis.md "Fog of war"): 1 explored, 0 not, grid-vertex-aligned.
+// The local player's explored cells (rev/fog-of-war.md "Fog of war"): 1 explored, 0 not, grid-vertex-aligned.
 @group(constants::MATERIAL_BIND_GROUP) @binding(14) var fog_tex: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(15) var fog_samp: sampler;
 
@@ -65,7 +65,7 @@ const GRID_SHADE: f32 = 190.0 / 255.0;
 const HIGHLIGHT_COLOUR: vec3<f32> = vec3<f32>(1.0, 0.95, 0.4);
 const HIGHLIGHT_STRENGTH: f32 = 0.35;
 
-// `disp`'s own raw byte, read signed (pop3-rev-analysis.md "Terrain land colour": no re-centring, no per-theme
+// `disp`'s own raw byte, read signed (rev/terrain.md "Terrain land colour": no re-centring, no per-theme
 // constant - the game reads it straight as i8), bilinearly sampled at the continuous (pxf, pyf) pixel coordinate
 // (`GroundMaterial::disp`'s own doc comment): the texture is R8Snorm, so the signed decode is free, and the
 // result is a continuous float rather than the single discrete byte `textureLoad` would give.
@@ -80,7 +80,7 @@ fn water_at_level(pxf: f32, pyf: f32) -> f32 {
     return textureSampleLevel(water_tex, water_samp, uv, 0.0).r * 255.0;
 }
 
-// The sea's own ripple height (pop3-rev-analysis.md "Water rendering (watdisp.dat)", confirmed by
+// The sea's own ripple height (rev/terrain.md "Water rendering (watdisp.dat)", confirmed by
 // [peterderivaz/populous](https://github.com/peterderivaz/populous), README "References"): two reads of
 // `water_at_level`, scrolled `shift` texels in OPPOSITE directions, summed. Not a directional flow: a single
 // scrolling sample alone would show a fixed wave pattern moving in a fixed direction (a visible prevailing wind);
@@ -212,7 +212,7 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     return out;
 }
 
-// The sea branch's full per-fragment colour (pop3-rev-analysis.md "Water rendering (watdisp.dat)").
+// The sea branch's full per-fragment colour (rev/terrain.md "Water rendering (watdisp.dat)").
 //
 // **Fixed 2026-10-23**: previously looked up a discrete `bigfade`/`palette` entry from a rounded brightness -
 // exactly the "2-entry palette", "height quantised before shading" failure a clean-room critique of a real
@@ -293,7 +293,7 @@ fn wrap_signed(d: f32, size: f32) -> f32 {
     return w - size * 0.5;
 }
 
-// The land branch's full per-fragment formula (pop3-rev-analysis.md "Terrain land colour": a single hard-floored
+// The land branch's full per-fragment formula (rev/terrain.md "Terrain land colour": a single hard-floored
 // row, `row_jitter` folded in at row scale, no row+1 blend - see `fragment`'s own doc comment on why there's no
 // blend). Factored out so `fragment` can evaluate it at several jittered sub-pixel positions and average the
 // results: the `bigfade`/`cliff`/`palette` chain is categorical (`textureLoad`, not filtered), so an exact
@@ -367,7 +367,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         colour = water_colour(x, z, px_per_cell, params.w, water_sea_factor(cell_uv, size));
     } else if (walk > hi) {
         // `land_colour` (above) is a single, hard-floored, categorical row pick with no row+1 blend
-        // (pop3-rev-analysis.md "Terrain land colour": the exe never blends two rows either - see its own doc
+        // (rev/terrain.md "Terrain land colour": the exe never blends two rows either - see its own doc
         // comment). Faithful, but a `textureLoad`, not filtered: on steep ground `row` (and `row_jitter`, now
         // correctly row-scale - docs/todo/terrain.md "Terrain", 2026-10-21) can change between neighbouring fragments, which
         // reads as aliasing - harsher than before fixing the white/pale patch, since the old row/row+1 blend

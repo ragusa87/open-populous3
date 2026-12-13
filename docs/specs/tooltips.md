@@ -8,7 +8,7 @@ Tags: **[player]** how the game plays, as told by someone who played it, **[code
 
 ## Showing
 - After resting the cursor `HOVER_SECS` (1.5 s) on a hovered thing, or at once on a right or left click on it
-  with nothing selected (the original's right-click query, pop3-rev-analysis.md "Right-click query"; with a
+  with nothing selected (the original's right-click query, rev/ui.md "Right-click query"; with a
   selection a right click only deselects; decided by the user) [code].
   One tooltip at a time, for one `tooltip::Target` (a building, a tree, a totem, a vehicle or a swamp; not a
   person yet).
@@ -72,7 +72,7 @@ horizontal across its top (filling left to right):
 - House: two vertical bars on the left, its growth (towards the next size) and its birth (the next brave),
   huts-and-training.md.
 - Training unit (warrior, firewarrior and spy buildings; later boat and balloon huts, which make their vehicle
-  the same way): horizontal, across the top, a double fill as the original's (pop3-rev-analysis.md "The panel's
+  the same way): horizontal, across the top, a double fill as the original's (rev/buildings.md "The panel's
   training bar"): the overall progress, its stored mana over the cost of what it makes (yellow, on top), over the
   mana layer (blue), what the overall fill has beyond its last whole pixel, so it sweeps the whole width each time
   mana is dispatched and the overall fill moves by a pixel. No bar while it makes nothing.

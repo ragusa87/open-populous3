@@ -1,5 +1,5 @@
 //! Free motion of a unit off its walk (flung by a spell, falling), like the original's person velocity
-//! (pop3-rev-analysis.md "Unit record": x, vertical, z).
+//! (rev/reference.md "Unit record": x, vertical, z).
 
 /// Per tick: `x`, `z` in world units (512 per cell), `y` in terrain height units, up positive.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

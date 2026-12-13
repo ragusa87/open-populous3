@@ -1,4 +1,4 @@
-//! A shaman's walk to cast on foot (pop3-rev-analysis.md "Walk-to-cast (person state 38) and move arrival"): no
+//! A shaman's walk to cast on foot (rev/spells.md "Walk-to-cast (person state 38) and move arrival"): no
 //! route, she heads straight at the target, aimed once and re-aimed every `REAIM` turns, turning at most
 //! `TURN_RATE` a turn; a blocked step either waits for her turn to finish or tries the sidesteps (`SIDESTEPS`, at
 //! her speed then twice it), the first free one held `SIDESTEP_HOLD` turns. She never gives up on her own.

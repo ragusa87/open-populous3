@@ -1,4 +1,4 @@
-//! The Build page of the original panel (pop3-rev-analysis.md "Build panel building buttons"): nine 46 x 52 boxes at
+//! The Build page of the original panel (rev/ui.md "Build panel building buttons"): nine 46 x 52 boxes at
 //! fixed places, the gold raised frame with the building's dark picture, paler while hovered, sunken with its white
 //! picture while a mouse button is held on it. A disabled button shows no frame, only the page's parchment: the "?" over
 //! the faint gold picture for a building to discover, nothing for an unknown one; neither reacts to the mouse (ours:
@@ -91,7 +91,7 @@ fn frames(enabled: bool) -> Framed {
 }
 
 /// The tint of a button's frame: none when enabled, else see-through (the original blends a disabled widget's frame
-/// away: pop3-rev-analysis.md "Build panel building buttons").
+/// away: rev/ui.md "Build panel building buttons").
 fn frame_colour(enabled: bool) -> Color {
     if enabled { Color::WHITE } else { Color::NONE }
 }

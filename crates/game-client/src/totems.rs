@@ -186,7 +186,7 @@ pub fn split_head(obj: &Object) -> (Object, Object) {
     (Object { points: obj.points.clone(), faces: pedestal, scale: obj.scale }, Object { points: lowered, faces: head, scale: obj.scale })
 }
 
-/// Whether a stone head nods: only while its trigger is active, still able to give (pop3-rev-analysis.md "Scenery
+/// Whether a stone head nods: only while its trigger is active, still able to give (rev/camera.md "Scenery
 /// looks: plants and prayer heads": held on its first frame once inactive).
 pub fn nods(t: &game_core::totem::Totem) -> bool {
     t.is_up() && !t.is_exhausted()

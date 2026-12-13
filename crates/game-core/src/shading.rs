@@ -1,4 +1,4 @@
-//! Per-cell shading derived from the heightmap (pop3-rev-analysis.md "Terrain land colour", "Building ashes"
+//! Per-cell shading derived from the heightmap (rev/terrain.md "Terrain land colour", rev/combat.md "Building ashes"
 //! "Drawn"): a `blend` byte (a general slope measure, pushed into their own ranges by lava and building ashes), a
 //! `light` byte (a precomputed sunlight-derived brightness) and a `downhill` direction, recomputed after every
 //! height edit (`GameMap::recompute_shading`) rather than read live at draw time. Feeds the client's terrain
@@ -20,7 +20,7 @@ pub struct SunParams {
 }
 
 impl Default for SunParams {
-    /// Live-measured and disassembly-confirmed (pop3-rev-analysis.md "Terrain land colour"): `sunlight_init_default`
+    /// Live-measured and disassembly-confirmed (rev/terrain.md "Terrain land colour"): `sunlight_init_default`
     /// hardcodes sunX = sunZ = sunBase = 147 in normal play, independent of the level's own
     /// `ShadeStart`/`ShadeRange`/`Inclination` block (confirmed identical across two levels with different
     /// on-disk `Inclination`) - the two paths that could move it off 147 are both gated behind a flag measured OFF
@@ -30,16 +30,16 @@ impl Default for SunParams {
     }
 }
 
-/// For the cell and its 8 neighbours, compass order N, E, S, W, NE, SE, SW, NW (pop3-rev-analysis.md "Volcano
+/// For the cell and its 8 neighbours, compass order N, E, S, W, NE, SE, SW, NW (rev/fire.md "Volcano
 /// lava flow": "the engine's standard +-2-unit 3x3 walk"). `-z` is north, matching `map::OUR_MAPS_CAMERA`'s own
 /// "looking north (towards -z)".
 const COMPASS: [(i32, i32); 8] = [(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1)];
 
-/// The original's own general slope measure (pop3-rev-analysis.md "Building ashes" "Drawn"): `clamp((max -
+/// The original's own general slope measure (rev/combat.md "Building ashes" "Drawn"): `clamp((max -
 /// min) / 8, 1, 127)` over the cell and its 8 immediate neighbours, 0 only when all 9 share the same height
 /// (terrain-textures.md "bigfade"). Lava and ashes override this for their own cells before it is ever computed
 /// (`GameMap::recompute_shading`'s priority resolution): the original's own recompute "skips flagged cells"
-/// (pop3-rev-analysis.md "Building ashes" "Drawn").
+/// (rev/combat.md "Building ashes" "Drawn").
 fn general_slope_blend(terrain: &Heightmap, x: i32, z: i32) -> u8 {
     let heights = std::iter::once((0, 0)).chain(COMPASS).map(|(dx, dz)| terrain.get(x + dx, z + dz));
     let (min, max) = heights.fold((u16::MAX, 0u16), |(min, max), h| (min.min(h), max.max(h)));
@@ -49,7 +49,7 @@ fn general_slope_blend(terrain: &Heightmap, x: i32, z: i32) -> u8 {
 /// The cell's own downhill compass direction, 1-8 (`COMPASS`'s order), 0 flat: the running minimum starts at the
 /// cell's own height, then each of its 8 neighbours in fixed order replaces it (and the direction) only if
 /// strictly lower - so a tie among equally-low neighbours is broken by scan order, never at random
-/// (pop3-rev-analysis.md "Volcano lava flow").
+/// (rev/fire.md "Volcano lava flow").
 fn downhill_of(terrain: &Heightmap, x: i32, z: i32) -> u8 {
     let mut min = terrain.get(x, z);
     let mut dir = 0u8;
@@ -63,7 +63,7 @@ fn downhill_of(terrain: &Heightmap, x: i32, z: i32) -> u8 {
     dir
 }
 
-/// The precomputed sunlight-derived brightness byte (pop3-rev-analysis.md "Terrain land colour"): raw neighbour
+/// The precomputed sunlight-derived brightness byte (rev/terrain.md "Terrain land colour"): raw neighbour
 /// height deltas, the immediately adjacent cell on each axis (not the 8-neighbour slope `blend`/`downhill` use -
 /// a different, coarser original function), dotted against the level's own sun vector, plus an ambient term from
 /// `ambient_nibble` (the `+0xE` low nibble: a placeholder 0 today, see `CellShading::downhill`'s doc).
@@ -89,8 +89,8 @@ pub struct CellShading {
     #[serde(skip)]
     light: Vec<u8>,
     /// High nibble: downhill compass direction (0 flat, 1-8). Low nibble: the original's own `+0xE` ambient-light
-    /// term, feeding `light` (pop3-rev-analysis.md "Terrain land colour") - its own derivation isn't traced,
-    /// kept 0 (a documented placeholder, see `pop3-rev-analysis.md` "Open questions").
+    /// term, feeding `light` (rev/terrain.md "Terrain land colour") - its own derivation isn't traced,
+    /// kept 0 (a documented placeholder, see `rev/open-questions.md` "Open questions").
     #[serde(skip)]
     downhill: Vec<u8>,
     sun: SunParams,
@@ -128,7 +128,7 @@ impl CellShading {
     /// `blend`/`downhill`'s own 8-neighbour reach and `light`'s own 1-cell-away one), wrapping on the torus.
     /// `lava_blend` (a lit lava cell's own current blend, `lava::Lava::cells_lit`) takes priority over
     /// `ashes` (`Ashes::darkness`), which takes priority over the general slope measure - the same priority the
-    /// original's own recompute gives its blend-flagged cells (pop3-rev-analysis.md "Building ashes" "Drawn":
+    /// original's own recompute gives its blend-flagged cells (rev/combat.md "Building ashes" "Drawn":
     /// "skips flagged cells"). Called from the two places `GameMap` assembles its own `DirtyRect` output
     /// (`apply`, `tick`), never left to an individual caller to remember.
     pub fn recompute(&mut self, terrain: &Heightmap, ashes: &Ashes, lava_blend: &HashMap<(i32, i32), u8>, dirty: &[DirtyRect]) {

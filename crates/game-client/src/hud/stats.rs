@@ -94,7 +94,7 @@ impl Cell {
         self.kind.map_or(counts.total(), |k| counts.get(k))
     }
 
-    /// The units a click adds (pop3-rev-analysis.md "Followers panel icons" [exe]): the one not selected yet nearest
+    /// The units a click adds (rev/ui.md "Followers panel icons" [exe]): the one not selected yet nearest
     /// the camera's cell `near`, `PICK_MANY` of them with Ctrl, every one of them with Shift (never the shaman).
     pub fn pick(self, map: &GameMap, tribe: TribeId, selected: &[UnitId], how: Pick, near: (i32, i32)) -> Vec<UnitId> {
         let Row::Doing(state) = self.row else { return Vec::new() };

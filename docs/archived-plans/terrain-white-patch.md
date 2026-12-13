@@ -31,7 +31,7 @@ not fully explained what's on screen.
 
 Compared to `origin/main`, this branch rewrote terrain ground rendering from a pre-baked CPU
 texture (Lambert slope lighting) to a per-fragment WGSL shader following a newly exe-traced colour
-formula (see `docs/specs/terrain-textures.md` "Our bake", `docs/specs/pop3-rev-analysis.md`
+formula (see `docs/specs/terrain-textures.md` "Our bake", `docs/specs/rev/terrain.md`
 "Terrain land colour"). The new renderer shows **white/pale patches on slopes and shorelines**
 that look wrong - too light, missing the darker "cracked/rocky" cliff look - most visible on
 level 1's decorative hill (a small steep mound with a temple on top, near the player's start).
@@ -167,7 +167,7 @@ Started removing `land_start_row()`'s floor entirely when the session was interr
   commits to stay incremental) - a sibling worktree was used this session at
   `/tmp/.../scratchpad/origin-main` and removed afterward; recreate as needed.
 - Note: the main working tree may have **foreign uncommitted changes** from a concurrent
-  session (seen twice this session: an "Insect plague" write-up in `pop3-rev-analysis.md`, later
+  session (seen twice this session: an "Insect plague" write-up in `rev/README.md`, later
   committed separately as `01f2955`; and the live `ai-scripts.md` edit noted above). Check
   `git status`/`git stash list` and don't discard anything that isn't yours before checking out
   other commits - prefer a separate `git worktree add` over `git checkout` in the main tree if
@@ -259,7 +259,7 @@ hill's genuinely steep slope.
 
 **Not yet decided**: whether `cell_light`'s hard clamp-to-0/255-with-no-normalization (before
 `soften_light` even runs) is itself a faithful reproduction of the original (a guess per its own doc
-comment and `pop3-rev-analysis.md` "Open questions" - `SunParams`'s inputs are themselves marked
+comment and `rev/open-questions.md` "Open questions" - `SunParams`'s inputs are themselves marked
 GUESS, not traced) that the original simply also exhibits on steep slopes, or a divergence to fix
 (e.g. normalize by the local slope steepness the way the old Lambert formula did, rather than only
 softening the output range after the fact). This needs a spec-session trace of the real
@@ -276,7 +276,7 @@ continuation session started; `git worktree list` shows only the main tree.)
 
 Re-read this plan cold and re-checked the "not yet decided" question above before acting on it.
 
-**First pass concluded the clamp was probably faithful** - `pop3-rev-analysis.md` "Terrain land colour" already
+**First pass concluded the clamp was probably faithful** - `rev/terrain.md` "Terrain land colour" already
 has `compute_cell_light`'s pseudocode (`dx`/`dz`/divide-by-350/ambient/clamp, committed `4e88bfb`, *before* this
 plan's own bisect work) tagged `[exe]`, no normalization term anywhere in it, matching our implementation
 bit-for-bit (modulo the already-fixed neighbour distance). Checked every other step of the pipeline
@@ -323,7 +323,7 @@ A pop3-rev session re-disassembled `compute_cell_light` (0x4BE230) and its sibli
 the divisor is loaded as `mov esi/ebx,0x15e` right before a true `idiv` - `0x15e` = **350 decimal**, not a hex
 `0x350` (848) misread, and it's a real division (truncating toward zero), not a multiply-by-reciprocal with a
 different effective magnitude. The dx/dz term structure re-derives to exactly what's already in
-`pop3-rev-analysis.md`/our code, no missing normalization step anywhere in the instruction stream.
+`rev/README.md`/our code, no missing normalization step anywhere in the instruction stream.
 
 Then live-measured the real exe's output on this exact hill's known steep shore row (`levl2001.dat`, z=11,
 x=9..12, heights 412/353/191/0, sun 147/147/147) and compared cell-by-cell against the formula computed from the
@@ -341,7 +341,7 @@ trace: `pop3-rev/docs/functions.tsv`, row `0x4be230`.
 
 The live measurement above incidentally caught the map-cell +0xE low nibble (`ambient_nibble`) reading a nonzero
 6 at one cell (x=10, z=11, under/near this hill's temple) while every neighbour read 0 - reproducible across a
-full game restart, so not stale/garbage memory. This contradicts `pop3-rev-analysis.md`'s prior "nothing writes
+full game restart, so not stale/garbage memory. This contradicts `rev/README.md`'s prior "nothing writes
 it, probably 0 is right" conclusion, which only checked terrain-specific functions. Traced the real writers:
 `landscape_move_1` (0x403A00) and `landscape_set_unit_shadow` (0x403C10) both do
 `cell[+0xE] = (cell[+0xE] & 0xF0) | clamp(calc_unit_shade_value(cell), 0, 0xF)`; `calc_unit_shade_value` (0x450D50)
@@ -350,7 +350,7 @@ object-cast ground shadow (0-15), not a static ambient constant - open-populous'
 is a real gap near any building/tree, separate from and unrelated to the now-exonerated divisor/clamp question.
 Not yet fully traced: `calc_unit_shade_value`'s exact per-object-type/size weighting, or what distinguishes its
 two thing-index roles (cell +0x6 vs +0x8). See `pop3-rev/docs/functions.tsv` rows `0x403a00`/`0x403c10`/`0x450d50`,
-and `pop3-rev-analysis.md` "Terrain land colour" (correction appended) / `TODO.md`.
+and `rev/terrain.md` "Terrain land colour" (correction appended) / `TODO.md`.
 
 ## Ruled out, 2026-10-21: GPU perspective-correct interpolation vs. the original's screen-space-linear Gouraud
 
@@ -528,5 +528,5 @@ Also found along the way, deliberately left open (not blockers for this fix):
 Committed as `734d78e` (the `ground.wgsl` fix; an earlier, wrong attempt at fix 2 was `5b840c1`, fixing only
 issue 1 and accepting a "hedgehog" noise trade-off that turned out to be unnecessary once issue 2 was also
 fixed), `53b2abb` (spec corrections), `f3879ac` (`TODO.md` trimmed to the final summary) on the `terrain` branch.
-Full spec trace: `docs/specs/pop3-rev-analysis.md` "Terrain land colour", `docs/specs/terrain-textures.md`
+Full spec trace: `docs/specs/rev/terrain.md` "Terrain land colour", `docs/specs/terrain-textures.md`
 "bigfade"/"disp"/"Our bake".

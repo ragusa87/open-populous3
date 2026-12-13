@@ -1,4 +1,4 @@
-//! The icons and the dialog drawn. Original look (pop3-rev-analysis.md "Messages: icons and the message dialog",
+//! The icons and the dialog drawn. Original look (rev/ui.md "Messages: icons and the message dialog",
 //! "Original look"): each icon a small-button frame with its kind's picture, the dialog the info-window frame with
 //! the large gold buttons, pale yellow text, growing from its icon. Ours: rounded tiles in the kind's colour and our
 //! own modal card.
@@ -59,7 +59,7 @@ pub enum Picture {
     Letter(char),
 }
 
-/// The original's picture per kind (pop3-rev-analysis.md "Original look": the kind record).
+/// The original's picture per kind (rev/ui.md "Original look": the kind record).
 pub fn original_picture(kind: MessageKind) -> Picture {
     match kind {
         MessageKind::Narrative => Picture::Sprite(171),

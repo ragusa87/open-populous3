@@ -1,4 +1,4 @@
-//! The Spells page of the original panel (pop3-rev-analysis.md "Side panel": spell tile state): gold tiles, grey ones
+//! The Spells page of the original panel (rev/ui.md "Side panel": spell tile state): gold tiles, grey ones
 //! for a spell held only through gifted charges, the spell's dark / faded / bright glyph and a pip per charge. The
 //! tiles are `spells.rs`'s own (`Tile`, `ChargeBar`), so selecting, pausing and casting are the same as on ours.
 

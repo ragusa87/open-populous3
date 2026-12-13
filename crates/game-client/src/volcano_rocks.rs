@@ -1,4 +1,4 @@
-//! Volcano's decorative rolling rocks (pop3-rev-analysis.md "Volcano rocks"): one born each turn `FIRST_TURN` to
+//! Volcano's decorative rolling rocks (rev/fire.md "Volcano rocks"): one born each turn `FIRST_TURN` to
 //! `FIRST_TURN + COUNT` of a Volcano effect (`game_core::volcano`'s own doc: "drawn client-side only ... nothing
 //! for the simulation to do" — no `EffectKind` data of its own, everything here is derived from the effect's id
 //! and elapsed turns alone, so every client draws the same rocks). Drawn like wood (`wood.rs`): a camera-facing
@@ -35,10 +35,10 @@ use pop3_format::{Picture, SpriteBank, Theme, WORLD_UNITS_PER_CELL};
 use std::f32::consts::TAU;
 use std::path::Path;
 
-/// One rock born per turn in this window (pop3-rev-analysis.md "Volcano rocks": turns 105-130, 26 in all).
+/// One rock born per turn in this window (rev/fire.md "Volcano rocks": turns 105-130, 26 in all).
 const FIRST_TURN: u32 = 105;
 const COUNT: u32 = 26;
-/// Distance from the centre, world units (pop3-rev-analysis.md: `(rand & 0x1FF) * 2 + 0x600`, 1536-2558, 3-5 cells).
+/// Distance from the centre, world units (rev/fire.md: `(rand & 0x1FF) * 2 + 0x600`, 1536-2558, 3-5 cells).
 const MIN_DIST: f32 = 1536.0;
 const MAX_DIST: f32 = 2558.0;
 /// Our own invented ejection (see module doc): rises then falls over this long, arcing from the crater centre to
@@ -56,7 +56,7 @@ const ROLL_DIST_MIN: f32 = 0.03;
 const ROLL_DIST_MAX: f32 = 0.55;
 const SLOPE_REF: f32 = 300.0;
 const ROLL_DECAY: f32 = 4.0;
-/// At rest this long before it vanishes (pop3-rev-analysis.md: "128 turns to live", 10.7 s).
+/// At rest this long before it vanishes (rev/fire.md: "128 turns to live", 10.7 s).
 const REST_SECS: f32 = 128.0 / TICKS_PER_SECOND as f32;
 /// How far the sprite is pulled towards the camera so nearby ground does not cut it (`wood.rs`).
 const PULL_TO_EYE: f32 = 0.25;
@@ -211,7 +211,7 @@ fn load_assets(levels: Res<LevelList>, mut commands: Commands, mut images: ResMu
     commands.insert_resource(RockAssets { frames });
 }
 
-/// The rolling frame to show at world position `(x, z)` (pop3-rev-analysis.md: `346 + ((x >> 6) + (z >> 6)) & 3`).
+/// The rolling frame to show at world position `(x, z)` (rev/fire.md: `346 + ((x >> 6) + (z >> 6)) & 3`).
 fn frame_at((x, z): (i32, i32)) -> usize {
     (((x >> 6) + (z >> 6)) & 3) as usize
 }

@@ -1,4 +1,4 @@
-//! The globe's projection (pop3-rev-analysis.md "Minimap and planet view" "Planet view"): an inverse stereographic
+//! The globe's projection (rev/ui.md "Minimap and planet view" "Planet view"): an inverse stereographic
 //! map of the 80 cells around the globe centre onto a disc on screen, north-up, height ignored. Pure: screen
 //! positions are in window pixels, y down; map offsets in cells, x east, y the map's +z.
 
@@ -17,7 +17,7 @@ pub const FLAT_IN: f32 = 21.0;
 pub const FLAT_OUT: f32 = 18.0;
 /// The shade that leaves a colour as it is (`shade` is 20..63).
 pub const SHADE_NEUTRAL: f32 = 32.0;
-/// `light`'s scale into `shade` (pop3-rev-analysis.md "Planet view, dialog and panel details": 64, correcting the
+/// `light`'s scale into `shade` (rev/ui.md "Planet view, dialog and panel details": 64, correcting the
 /// "Planet view" formula's 16): 52 at the centre.
 pub const SHADE_SCALE: f32 = 64.0;
 /// Above this shade a specular term is added (same section; its form is not traced).

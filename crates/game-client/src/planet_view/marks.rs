@@ -1,4 +1,4 @@
-//! What the planet view shows, one flat mark per thing (pop3-rev-analysis.md "Minimap and planet view" "What the
+//! What the planet view shows, one flat mark per thing (rev/ui.md "Minimap and planet view" "What the
 //! globe shows"): person shapes by kind, building icons, vehicles, trees, pillars, prayer heads and the fights'
 //! swords. Pure: the map in, the marks out; `draw` places them on the screen.
 
@@ -190,7 +190,7 @@ fn cell_of((x, z): (u16, u16)) -> (i32, i32) {
     ((x as u32 / WORLD_UNITS_PER_CELL) as i32, (z as u32 / WORLD_UNITS_PER_CELL) as i32)
 }
 
-/// Where another tribe's spies hide its people from `player` (pop3-rev-analysis.md "What the globe shows"): each
+/// Where another tribe's spies hide its people from `player` (rev/ui.md "What the globe shows"): each
 /// finished drum tower of another tribe with a spy inside, its owner, centre (cells) and the spy's sight radius
 /// raised by the ground's height there (`footprints::coverage_radius`) [guess: any garrison slot; the radius the
 /// same as the player's own towers' discs].

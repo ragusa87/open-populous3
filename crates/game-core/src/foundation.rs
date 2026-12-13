@@ -1,4 +1,4 @@
-//! A building's own foundation (pop3-rev-analysis.md "Terrain changes: what reacts"): on its own rhythm (every
+//! A building's own foundation (rev/spell-effects.md "Terrain changes: what reacts"): on its own rhythm (every
 //! `CHECK_EVERY` turns, `CHECK_EVERY_WATER` for a water-sited kind), it pulls its footprint back towards its own
 //! base height, or collapses - too-steep ground shatters it on the spot, flooding sinks it over
 //! `SINK_TICKS` ("Building sinking (flooded destruction)"). Neither leaves ashes (`crate::ashes`), unlike wear
@@ -33,7 +33,7 @@ pub const FLOOD_FRACTION: (u32, u32) = (5, 8);
 /// A water-sited building's base never drops below this; unlike an ordinary building's, it is never
 /// recomputed from the ground [exe].
 pub const WATER_BASE_MIN: u16 = 1;
-/// The flooded-destruction stand-in's lifetime (pop3-rev-analysis.md "Building sinking (flooded
+/// The flooded-destruction stand-in's lifetime (rev/spell-effects.md "Building sinking (flooded
 /// destruction)") [exe].
 pub const SINK_TICKS: Ticks = Ticks::new(80);
 

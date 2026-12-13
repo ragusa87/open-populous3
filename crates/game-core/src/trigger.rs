@@ -2,7 +2,7 @@
 //! `TRIGGER_THING marker` (ai-scripts.md "Level events") gives the targets of the trigger on that marker's cell,
 //! as a totem gives them when prayed at (`totem::gift`), the things it creates included.
 //!
-//! Some also fire on their own (`GameMap::tend_triggers`, pop3-rev-analysis.md "Level triggers: walk-in, timed,
+//! Some also fire on their own (`GameMap::tend_triggers`, rev/worship.md "Level triggers: walk-in, timed,
 //! tribe gone, firing and re-arming"), per `Watch`: a walk-in (types 0/3/5 with `PrayTime` 0, not on a totem or a
 //! vault), a timed one (type 1) or a "tribe gone" one (type 2). One with `RandomValue` N fires with a 1/N chance when
 //! ready; after firing it waits `REARM_TURNS` with its counters cleared; `NumOccurences` below 0 disables it for good

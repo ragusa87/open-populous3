@@ -10,7 +10,7 @@
 
 Scratch, not documentation (AGENTS.md "Plans"): design decisions gathered from the user for the spells
 `docs/specs/spells.md` doesn't cover yet (Land Bridge, Flatten, Erode, Raise, Teleport, Blast, Lightning, Swamp,
-Magical Shield, Bloodlust, Invisibility, Convert, Hypnotism and Volcano are done). `pop3-rev-analysis.md` leaves
+Magical Shield, Bloodlust, Invisibility, Convert, Hypnotism and Volcano are done). `rev/README.md` leaves
 real gaps the trace can't resolve that only the user's own knowledge of the original game can answer. Everything
 below is "(reported, not traced)" unless marked otherwise — it's the user's word, not a disassembly trace, and
 should be corrected if a spec session traces it differently later.
@@ -44,7 +44,7 @@ too) — reuse it as-is, no new effect module needed here.
 
 ### Earthquake
 120 turns of shake; at turns 24/56/88 each building in 16×16 cells has a 20/128 chance to be shaken (occupants
-out, partial explosion — this part is itself an open question already flagged in `pop3-rev-analysis.md` "Open
+out, partial explosion — this part is itself an open question already flagged in `rev/open-questions.md` "Open
 questions", not something to guess at here). At turn 60, a half-disc of radius 8 cells sinks, with a lava fissure.
 - **Not asked this round**: the half-disc's orientation relative to the cast direction. Still open.
 - `lava::effect`/`EffectKind::Lava` is already implemented (built for Volcano, which spawns it over its crater) —
@@ -104,7 +104,7 @@ longer-duration version of the falloff pattern already there.
 Implemented (docs/specs/spells.md "Angel of Death"); Ghost Army, the other half of this original combined entry, is
 also implemented now (docs/specs/spells.md "Ghost Army"). The rest of this section is stale Q&A groundwork kept for
 whatever is still unresolved in Angel of Death's own spec entry, not a current plan. What's already in
-`pop3-rev-analysis.md` "Per spell" (13) plus
+`rev/spell-effects.md` "Per spell" (13) plus
 "Reference"'s combat tables (sight 7×7 cells, never pushed, never targeted by melee/preacher scans, no healing,
 state 31 burn reaction at 0x4DE570) is the starting point for the next round of questions — nothing from the user
 recorded yet beyond the initial complexity classification (this, plus Volcano and Armageddon, were flagged as the
@@ -119,7 +119,7 @@ client side (orbiting camera, input lock, drawn bolt, teleport-in) in `crates/ga
 latest `cedb723`. What is left (screen flash, arena tint, survivor bars, tuning) is in `TODO.md` "Spells".
 
 Reached in the session that also built the generic win/lose Outcome model (`game_core::outcome`) — not traced from
-`pop3-rev-analysis.md` beyond its one "Per spell" (18) line (clears the map, turns every building into a person,
+`rev/README.md` beyond its one "Per spell" (18) line (clears the map, turns every building into a person,
 gathers every tribe into an arena, the weakest shaman struck by blast/lightning at intervals, anyone past 9 cells
 away dies); the design below replaces that exact mechanic with the user's own, simpler one. `crates/game-core/src/
 armageddon.rs` currently implements only a v1 placeholder (pauses the economy and combat-seeking, cancels any fight

@@ -15,7 +15,7 @@ use game_core::tribes::TribeId;
 
 const MAP: f32 = pop3_format::MAP_SIZE as f32;
 /// Default ground view tilt in degrees and distance in cells: the original's fixed pitch (cos 15 357 / 16 384) and
-/// its eye 6500 render units (25.4 cells) behind the focus (pop3-rev-analysis.md "Landscape projection").
+/// its eye 6500 render units (25.4 cells) behind the focus (rev/camera.md "Landscape projection").
 pub const GROUND_PITCH_DEG: f32 = 20.4;
 pub const GROUND_DISTANCE: f32 = 25.4;
 /// (pitch radians, distance) of the default ground view.
@@ -37,7 +37,7 @@ pub const WHEEL_TILT: f32 = 0.04;
 pub const WHEEL_FOV: f32 = 0.05;
 /// Confirmed live, manually zooming: the original holds distance constant and instead swings pitch
 /// from ~10.5° (zoomed in past idle) to ~88.6° (the whole-planet globe view) - a pitch+bend orbit, not
-/// a distance dolly (pop3-rev-analysis.md "Landscape projection" / "Camera flyby state").
+/// a distance dolly (rev/camera.md "Landscape projection" / "Camera flyby state").
 pub const PITCH_RANGE: (f32, f32) = (10.5 * DEG, 88.6 * DEG);
 pub const DISTANCE_RANGE: (f32, f32) = (3.0, 220.0);
 const DEG: f32 = std::f32::consts::PI / 180.0;
@@ -46,7 +46,7 @@ pub const FLIGHT_SECS: f32 = 0.4;
 const SKY: Color = Color::srgb(0.45, 0.65, 0.92);
 const SPACE: Color = Color::srgb(0.02, 0.02, 0.06);
 /// The ground camera's view (pitch, distance) at the top of its rise to the globe, for a vertical field of view
-/// `fov`: the original's globe preset looks straight down (pop3-rev-analysis.md "Flyby zoom presets (VCONFIG0.DAT)",
+/// `fov`: the original's globe preset looks straight down (rev/camera.md "Flyby zoom presets (VCONFIG0.DAT)",
 /// sub 4: 90 degrees; ours stops at the top of `PITCH_RANGE`), from where the ground at the focus shows the
 /// morph's flat end's scale (`projection::FLAT_IN` pixels a cell on 480 lines), so the 3D view and the flat
 /// globe meet at the same size [ours: the original's distance there is its own projection's].
@@ -179,7 +179,7 @@ impl CameraRig {
         }
     }
 
-    /// Turns the globe there (cells) and zooms in, as a right click on the sphere does (pop3-rev-analysis.md
+    /// Turns the globe there (cells) and zooms in, as a right click on the sphere does (rev/ui.md
     /// "Minimap and planet view").
     pub fn zoom_in_at(&mut self, to: Vec2) {
         let from = self.focus;
@@ -209,7 +209,7 @@ impl CameraRig {
     /// Tilt (radians, positive = look more downward) and zoom (positive = closer, fraction of the
     /// pitch range): a pitch+bend orbit at constant distance, not a distance dolly - "closer" shallows
     /// the pitch towards `PITCH_RANGE.0`, "farther" steepens it towards the whole-planet `PITCH_RANGE.1`
-    /// (pop3-rev-analysis.md "Landscape projection").
+    /// (rev/camera.md "Landscape projection").
     pub fn adjust_view(&mut self, tilt: f32, zoom: f32) {
         let span = PITCH_RANGE.1 - PITCH_RANGE.0;
         self.pitch = (self.pitch + tilt - zoom * span).clamp(PITCH_RANGE.0, PITCH_RANGE.1);
@@ -315,7 +315,7 @@ pub fn frame_new_map(map: Res<CurrentMap>, levels: Res<crate::world::LevelList>,
 }
 
 /// The tutorial opens in the planet view, yaw 0, on its start focus, when started or restarted (not loaded from a
-/// save): pop3-rev-analysis.md "The tutorial level". Ours: the aerial view stands in for it.
+/// save): rev/levels.md "The tutorial level". Ours: the aerial view stands in for it.
 pub fn opens_in_world_view(level: Option<crate::levels::LevelKind>, now: game_core::time::Tick) -> bool {
     matches!(level, Some(crate::levels::LevelKind::Tutorial(_))) && now == game_core::time::Tick::ZERO
 }
@@ -482,7 +482,7 @@ pub fn key_move(pressed: impl Fn(Shortcut) -> bool) -> Vec2 {
 }
 
 /// The camera pivots on the sea-level point under the focus (the render origin), not on the ground there, so
-/// panning over a hill never moves it up or down (pop3-rev-analysis.md "Landscape projection").
+/// panning over a hill never moves it up or down (rev/camera.md "Landscape projection").
 fn apply_rig(rig: Res<CameraRig>, mut cam: Query<(&mut Transform, &mut Projection), With<GameCamera>>) {
     for (mut t, mut projection) in &mut cam {
         if let Projection::Perspective(p) = projection.as_mut() && p.fov != rig.fov {

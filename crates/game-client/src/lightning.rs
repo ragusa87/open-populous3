@@ -39,7 +39,7 @@ const FULL_SECS: f32 = 0.15;
 const GLOW_SIZE: f32 = 1.6;
 const GLOW_SECS: f32 = 0.35;
 /// Over-bright (linear, above 1) so the tone mapping leaves it white-blue rather than grey. Shared with
-/// `site_shot.rs`'s own crackles (the identical "lightning elem" component, pop3-rev-analysis.md "Build/
+/// `site_shot.rs`'s own crackles (the identical "lightning elem" component, rev/worship.md "Build/
 /// rebuild ritual" - "The shot's own visual while in flight").
 pub(crate) const COLOUR: Color = Color::linear_rgb(3.0, 3.4, 4.5);
 const TEXTURE: usize = 32;

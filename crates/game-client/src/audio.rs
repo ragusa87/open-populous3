@@ -37,7 +37,7 @@ pub enum SoundCue {
     FlybyStart,
     /// The player cancels a flyby.
     FlybyCancel,
-    /// A message's icon appears (`infobnc`, pop3-rev-analysis.md "Messages: icons and the message dialog").
+    /// A message's icon appears (`infobnc`, rev/ui.md "Messages: icons and the message dialog").
     MessageNew,
     /// A message's icon bounces (`infodrp`).
     MessageBounce,
@@ -608,7 +608,7 @@ pub fn moment(state: Option<&State<AppState>>, speed: Option<&GameSpeed>) -> Mom
     }
 }
 
-/// What the planet view's transition does to a sound (pop3-rev-analysis.md "Minimap and planet view": the music
+/// What the planet view's transition does to a sound (rev/ui.md "Minimap and planet view": the music
 /// paused and the sounds stopped while it runs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hush {

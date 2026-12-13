@@ -1,4 +1,4 @@
-//! The menus' page tree (pop3-rev-analysis.md "Front-end menus", ours trimmed to what we have): what each page
+//! The menus' page tree (rev/menus.md "Front-end menus", ours trimmed to what we have): what each page
 //! lists, from the page and what the menus know (`Context`). Pure: both looks draw these entries.
 
 use super::Start;

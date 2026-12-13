@@ -1,4 +1,4 @@
-//! Markers over people, read from the unit's own state (docs/specs/pop3-rev-analysis.md "Status markers over
+//! Markers over people, read from the unit's own state (docs/specs/rev/spell-art.md "Status markers over
 //! people"): low health sparkles (`Health::is_low`), shield rings, bloodlust bubbles and the hypnosis halo
 //! (`Unit::statuses`), and the arrow over the player's selected people. Each view of a unit holds one slot per
 //! marker (`SLOTS`), posed every frame at the drawn sim tick and raised a multiple of its body frame's height.
@@ -30,7 +30,7 @@ pub enum Marker {
     Selected,
     /// Shield ring 0 (bright), 1 or 2 (faint), each one step behind the previous.
     Shield(u8),
-    /// A small flame over a burning person (`Unit::catch_fire`, pop3-rev-analysis.md "Volcano lava flow"): no
+    /// A small flame over a burning person (`Unit::catch_fire`, rev/fire.md "Volcano lava flow"): no
     /// original sprite identified for it, so this always uses the generated flame (`flame::generated_tile`),
     /// unlike the other markers' original-art-when-available choice.
     Burning,

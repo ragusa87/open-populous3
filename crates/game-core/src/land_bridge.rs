@@ -1,4 +1,4 @@
-//! The land bridge (pop3-rev-analysis.md "Per spell"), an effect (`effect::EffectKind::LandBridge`): from the
+//! The land bridge (rev/spell-effects.md "Per spell"), an effect (`effect::EffectKind::LandBridge`): from the
 //! caster to the target, a strip 4 height points wide whose heights move each turn towards a straight slope
 //! between both ends' heights (at least `MIN_HEIGHT`), raising sea and lowering hills in its way, over
 //! `DURATION` turns.

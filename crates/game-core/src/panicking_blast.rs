@@ -1,4 +1,4 @@
-//! A panicking blast (pop3-rev-analysis.md "Components" "Fireball shots": "a simple blast (firestorm's also panics
+//! A panicking blast (rev/spells.md "Components" "Fireball shots": "a simple blast (firestorm's also panics
 //! everyone it hits)"), an effect (`effect::EffectKind::PanickingBlast`): the same 3-turn, radius 2/4/5 shape as
 //! `blast::SimpleBlast` (`blast::RADII`, `blast::DAMAGE_PERSON`, the same push), but everyone it hurts also panics
 //! (`WorldEvent::Panic`) unless shielded (inferred, not explicitly confirmed, consistent with Shield blocking most
@@ -19,7 +19,7 @@ use crate::tribes::Owner;
 /// The effect's own life, longer than the blast's 3 active turns (`RADII`): the idle turns past it are a no-op for
 /// `turn` (already short-circuits once `self.turn` runs past `RADII`'s bounds) but keep the effect, and so its
 /// client-side fireball-shot view (`fireball_shot.rs` [client]), around long enough to fall, trail and burst
-/// (pop3-rev-analysis.md "Firestorm fireballs", docs/todo/spells.md).
+/// (rev/fire.md "Firestorm fireballs", docs/todo/spells.md).
 pub const VISUAL_TICKS: Ticks = Ticks::secs(1);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

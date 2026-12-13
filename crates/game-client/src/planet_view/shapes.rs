@@ -1,5 +1,5 @@
 //! The planet view's own pictures, RGBA pixels: the person shapes, the tree, the pillar (generated in both modes:
-//! the original draws these as shapes too, pop3-rev-analysis.md "Minimap and planet view" "What the globe shows"),
+//! the original draws these as shapes too, rev/ui.md "Minimap and planet view" "What the globe shows"),
 //! and our stand-ins for the icons the original takes from its panel sprites, for `--no-original` (assets.md).
 
 use super::marks::{HeadLook, Look, Shape, StandIn};

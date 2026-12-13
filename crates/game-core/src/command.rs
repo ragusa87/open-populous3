@@ -75,7 +75,7 @@ pub enum Command {
     /// `N`: releases `units`' whole patrol (its points are pruned once nothing still refers to them).
     ReleasePatrol { player: TribeId, units: Vec<UnitId> },
     /// `G` with nothing selected: stops every one of the player's own units currently escorting the shaman
-    /// (`GameMap::tend_guards`, pop3-rev-analysis.md "Guard the shaman") - a tribe-wide scan-and-cancel, unlike
+    /// (`GameMap::tend_guards`, rev/ui.md "Guard the shaman") - a tribe-wide scan-and-cancel, unlike
     /// every other order command, since the player does not (and in the original does not either) name which
     /// units are guarding to call them off.
     CancelGuard { player: TribeId },

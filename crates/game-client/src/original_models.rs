@@ -46,7 +46,7 @@ pub fn object_mesh(obj: &Object, tribe: game_core::tribes::TribeId) -> MeshData 
 }
 
 /// A building's object at construction stage `stage` (0-3, `construction_stage`), as the original draws it
-/// (pop3-rev-analysis.md "Drawing a building by stage" [exe]): only the faces whose stage byte shows them then,
+/// (rev/buildings.md "Drawing a building by stage" [exe]): only the faces whose stage byte shows them then,
 /// those marked wood in plain wood (`WOOD_TILE`, the whole tile) instead of their own texture.
 pub fn staged_object_mesh(obj: &Object, tribe: game_core::tribes::TribeId, stage: u8) -> MeshData {
     faces_mesh(obj, tribe, obj.faces.iter().filter_map(|f| f.at_stage(stage).map(|wood| (f, wood))))

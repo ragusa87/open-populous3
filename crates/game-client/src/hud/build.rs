@@ -37,7 +37,7 @@ pub const LAYOUT: [[Cell; 2]; 5] = {
 
 /// The panel's building pictures in `hfx0-0.dat`, 9 each in the cursor's order (`virtual_cursor::plan_sprite`: hut,
 /// drum tower, warrior, firewarrior, temple, spy, boat hut, airship hut, camp fire), drawn untinted
-/// (pop3-rev-analysis.md "Build panel building buttons"): the dark carved one of an available building, its bright
+/// (rev/ui.md "Build panel building buttons"): the dark carved one of an available building, its bright
 /// one while hovered or pressed.
 pub const PICTURES: usize = 1028;
 pub const HOVERED_PICTURES: usize = 1046;
@@ -89,7 +89,7 @@ impl Tile {
         }
     }
 
-    /// Its pictures on the panel (`hfx0-0.dat`, as the original's: pop3-rev-analysis.md "Build panel building
+    /// Its pictures on the panel (`hfx0-0.dat`, as the original's: rev/ui.md "Build panel building
     /// buttons"). None for an empty or hidden cell.
     pub fn icon(&self) -> Option<TileIcon> {
         if self.view().unknown {

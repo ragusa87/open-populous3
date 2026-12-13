@@ -12,7 +12,7 @@ impl Health {
         Health { current: max, max }
     }
 
-    /// A new person's full life, rolled from its kind's `life` (pop3-rev-analysis.md "Starting and maximum life"
+    /// A new person's full life, rolled from its kind's `life` (rev/people.md "Starting and maximum life"
     /// [exe, measured]): `life × 3/4 + roll % (life / 4)` for a kind that `heals`, the full `life` for one that
     /// does not (a wildman, an angel).
     pub fn at_birth(life: u16, heals: bool, roll: u32) -> Self {
@@ -61,7 +61,7 @@ impl Health {
         self.current = self.current.saturating_add(points).min(self.max);
     }
 
-    /// Gains `points` with no clamp (pop3-rev-analysis.md "Health and healing": the original adds the heal while
+    /// Gains `points` with no clamp (rev/people.md "Health and healing": the original adds the heal while
     /// below max with no clamp, so one heal tick can leave `current` up to one heal's worth over `max`; the next
     /// tick then takes the already-full branch and heals no further).
     pub fn heal_past_max(&mut self, points: u16) {

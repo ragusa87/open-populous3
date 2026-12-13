@@ -98,7 +98,7 @@ impl Language {
 }
 
 /// A level script's message number (`CREATE_MSG_*`, `OPEN_DIALOG`) -> its text number, through the original's fixed
-/// table (pop3-rev-analysis.md "Messages: icons and the message dialog"). Only 0..155 are known.
+/// table (rev/ui.md "Messages: icons and the message dialog"). Only 0..155 are known.
 const SCRIPT_MESSAGE_TEXTS: [u16; 156] = [
     686, 688, 692, 694, 697, 699, 701, 707, 709, 713, 710, 715, 702, 717, 690, 646,
     719, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 536, 537, 538, 539, 540,

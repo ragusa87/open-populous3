@@ -166,7 +166,7 @@ impl GameMap {
             return;
         };
         let amount = if at_door { 0 } else { attacker.kind.stats().sabotage };
-        // A ghost's hits never damage a building (pop3-rev-analysis.md "Ghost Army mechanics" [exe]).
+        // A ghost's hits never damage a building (rev/spell-effects.md "Ghost Army mechanics" [exe]).
         if !attacker.statuses.ghost {
             self.buildings[b].wear_down(amount);
         }

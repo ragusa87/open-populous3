@@ -1,6 +1,6 @@
 //! The Angel of Death itself (`game_core::unit::UnitKind::AngelOfDeath`, `game_core::angel_of_death::Flight`): a
 //! world view of each living one, the original "winged death" object-bank mesh rather than a 2D unit sprite
-//! (pop3-rev-analysis.md "Angel of Death mechanics" "Visuals" and "Angel of Death flight pose, wing beat and dive").
+//! (rev/angel-of-death.md "Angel of Death mechanics" "Visuals" and "Angel of Death flight pose, wing beat and dive").
 //!
 //! One textured mesh at a time, its pose's base object (`catalog::WINGED_DEATH_BEATING` while closing in and
 //! carrying, `WINGED_DEATH_GLIDING` otherwise), its points replaced every drawn frame by the 12-frame loop of its

@@ -1,4 +1,4 @@
-//! Burning buildings (pop3-rev-analysis.md "Shared person and building states", Burning building), set on fire by
+//! Burning buildings (rev/spells.md "Shared person and building states", Burning building), set on fire by
 //! `WorldEvent::SetFire` (lightning). A building burns for `BURN_TICKS`: on its `THROW_OUT_AT`th turn the people
 //! inside are thrown out by the door and panic, on its `HIT_AT`th it loses one piece of wood, with damage smoke
 //! (`smoke::damage`). With wood left it stands
@@ -12,7 +12,7 @@ use crate::time::{Countdown, Tick, Ticks};
 use crate::unit::{Order, UnitId};
 use crate::tribes::Owner;
 
-/// 127 turns (10.6 s), the original's burning building (pop3-rev-analysis.md "Burning building").
+/// 127 turns (10.6 s), the original's burning building (rev/fire.md "Burning building").
 pub const BURN_TICKS: Ticks = Ticks::new(127);
 /// The turn of its fire its people are thrown out (timer 119).
 pub const THROW_OUT_AT: Ticks = Ticks::new(8);

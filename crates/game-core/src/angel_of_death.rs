@@ -1,4 +1,4 @@
-//! The Angel of Death (pop3-rev-analysis.md "Angel of Death mechanics", "Per spell" row 13, model 13). Cast like
+//! The Angel of Death (rev/angel-of-death.md "Angel of Death mechanics", rev/spell-effects.md "Per spell" row 13, model 13). Cast like
 //! any other spell: an invisible meteor falls (`Cast`, `FALL_TICKS`) and, the instant it crosses the ground, starts
 //! a real terrain ripple (`Shockwave`, `apply_shockwave`); the turn after, the real creature
 //! (`unit::UnitKind::AngelOfDeath`, person state 28 in the original) appears in its own plain `blast::effect` (the
@@ -32,7 +32,7 @@
 //! - Whether it attacks buildings for their own sake, and the shadow shattering into debris as it appears: undone.
 //! - Still no 2D unit sprite (`UnitKind::AngelOfDeath` is deliberately left out of `UnitKind::ALL`, so nothing in
 //!   the boot job or the generated-figure fallback ever tries to draw one): it is drawn instead as a real 3D
-//!   object-bank mesh, like a vehicle (`game-client`'s own `angel_of_death.rs`, pop3-rev-analysis.md "Angel of
+//!   object-bank mesh, like a vehicle (`game-client`'s own `angel_of_death.rs`, rev/angel-of-death.md "Angel of
 //!   Death mechanics" "Visuals").
 
 use crate::angle::{self, Angle};
@@ -45,14 +45,14 @@ use crate::tribes::Owner;
 use crate::unit::{torus_delta, Action, Unit, UnitId, UnitKind};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
-/// The invisible meteor's own fall: height 2048, -256 world units/tick (pop3-rev-analysis.md), so 8 ticks.
+/// The invisible meteor's own fall: height 2048, -256 world units/tick (rev/angel-of-death.md), so 8 ticks.
 pub const FALL_TICKS: Ticks = Ticks::new(8);
 /// The ground shockwave: a 9-tick (0.75 s) outward ring, amplitude 64 down to 0 in steps of 8.
 pub const RIPPLE_TICKS: usize = 9;
 pub const RIPPLE_AMPLITUDES: [i32; RIPPLE_TICKS] = [64, 56, 48, 40, 32, 24, 16, 8, 0];
 /// How long it carries a grabbed victim (28 turns, 2.3 s, exe-confirmed).
 pub const CARRY_TICKS: Ticks = Ticks::new(28);
-/// It grabs a victim in the open once both `|dx|` and `|dz|` are under `GRAB_REACH` (pop3-rev-analysis.md "Angel of
+/// It grabs a victim in the open once both `|dx|` and `|dz|` are under `GRAB_REACH` (rev/angel-of-death.md "Angel of
 /// Death flight pose, wing beat and dive"); one inside a building within `GRAB_RANGE_HOUSED` of its `grab_point`
 /// (`[ours]`: the trace's wider tower standoff); a rival angel within `FIGHT_RANGE`, world units.
 pub const GRAB_REACH: i32 = 504;
@@ -84,7 +84,7 @@ pub const TREE_TOP: i32 = 300;
 /// Ticks between locking onto a plain victim and setting off (the trace's own "wait 2 ticks").
 pub const ENGAGE_WAIT: Ticks = Ticks::new(2);
 /// Its speed is doubled the instant it grabs, then eases down to `CARRY_SPEED` (half its own) while it climbs to
-/// `CARRY_CLIMB` over its height at the grab, `CARRY_CLIMB_RATE` a tick (pop3-rev-analysis.md "Angel of Death
+/// `CARRY_CLIMB` over its height at the grab, `CARRY_CLIMB_RATE` a tick (rev/angel-of-death.md "Angel of Death
 /// flight pose, wing beat and dive" "Carry turn"). With `LOOK_AHEAD_CELLS` ahead clear it curves `CARRY_TURN` a
 /// tick to the side its victim's id parity picks, banked `CARRY_BANK`, whenever the way along the new heading is
 /// clear too; blocked at the grab, it slows to a standstill instead, level, until it turns about.
@@ -106,7 +106,7 @@ pub const TURN_ABOUT_AT: u32 = 7;
 /// Its victim is thrown towards a point `THROW_DISTANCE` along its own facing, at `THROW_SPEED` a tick (`[ours]`).
 pub const THROW_DISTANCE: i32 = 400;
 pub const THROW_SPEED: i32 = 40;
-/// Forces panic on any eligible enemy this close, every tick (pop3-rev-analysis.md: "area panic... every tick").
+/// Forces panic on any eligible enemy this close, every tick (rev/angel-of-death.md: "area panic... every tick").
 pub const PANIC_RADIUS_CELLS: i32 = 8;
 /// `[ours]`: knockback distance after an angel-vs-angel exchange, world units.
 pub const FIGHT_KNOCKBACK: i32 = 800;
@@ -134,7 +134,7 @@ pub fn steer(heading: Angle, want: Angle, rate: i32) -> Angle {
     heading.turned(off.clamp(-rate, rate))
 }
 
-/// Its tilt (pop3-rev-analysis.md "Angel of Death flight pose, wing beat and dive" "Tilt"), each moved a constant
+/// Its tilt (rev/angel-of-death.md "Angel of Death flight pose, wing beat and dive" "Tilt"), each moved a constant
 /// rate a tick: nose up by up to `PITCH_MAX` with its speed deficit at `PITCH_RATE`, back to level at `LEVEL_RATE`
 /// (closing in, carrying, at full speed); leaning into turns sharper than `BANK_FROM` by up to `BANK_MAX` at
 /// `BANK_RATE`, level where the pitch is but for the carry's own turn. Going back level at `BANK_RATE` is ours.
@@ -174,7 +174,7 @@ fn tilt(flight: &mut Flight, action: Action, turn_error: i32, carry_turn: i32) {
     flight.bank = step_angle(flight.bank, bank, BANK_RATE);
 }
 
-/// One tick of its dive from `height` towards `target`, `dist` away at `speed` (pop3-rev-analysis.md "Angel of Death
+/// One tick of its dive from `height` towards `target`, `dist` away at `speed` (rev/angel-of-death.md "Angel of Death
 /// flight pose, wing beat and dive"): a vertical speed timed to arrive with it, halved within twice that speed of
 /// the target height and halved again within once.
 pub fn dive_step(height: i32, target: i32, dist: i32, speed: i32) -> i32 {
@@ -485,7 +485,7 @@ impl GameMap {
     }
 
     /// How high `t` stands over the ground on the building it is in: a drum tower's platform, a boat or airship
-    /// hut's own height, 0 anywhere else (the original's `+0x1C`, pop3-rev-analysis.md "Dive to grab").
+    /// hut's own height, 0 anywhere else (the original's `+0x1C`, rev/angel-of-death.md "Dive to grab").
     fn standing_offset(&self, t: &Unit) -> i32 {
         use crate::building::BuildingKind;
         match t.inside.and_then(|inside| self.building(inside.building)).map(|b| b.kind) {
@@ -569,7 +569,7 @@ impl GameMap {
     }
 
     /// Angel `by` takes `victim` at `at`: out of its building there (which takes `GRAB_BUILDING_WEAR`) or out of
-    /// its vehicle, which it jolts `GRAB_VEHICLE_PUSH` along its own heading, held from now on (pop3-rev-analysis.md:
+    /// its vehicle, which it jolts `GRAB_VEHICLE_PUSH` along its own heading, held from now on (rev/angel-of-death.md:
     /// state 40's ENTER case evicts a housed victim; "Vehicle passengers").
     fn grab(&mut self, by: UnitId, victim: UnitId, at: (u16, u16), housed: Option<crate::building::BuildingId>) -> Vec<WorldEvent> {
         if let Some(vehicle) = self.unit(victim).and_then(|v| v.aboard) {
@@ -608,7 +608,7 @@ impl GameMap {
     }
 
     /// The rival angel nearest `id` if any, else the nearest other eligible enemy anywhere on the map
-    /// (pop3-rev-analysis.md: "hunts a rival angel first").
+    /// (rev/angel-of-death.md: "hunts a rival angel first").
     fn angel_target(&self, id: UnitId, owner: Owner) -> Option<UnitId> {
         let pos = self.unit(id).map(|u| (u.x, u.z))?;
         let nearest = |rival_only: bool| {
@@ -622,7 +622,7 @@ impl GameMap {
     }
 
     /// Any eligible enemy within `PANIC_RADIUS_CELLS` of `pos` panics, independent of whatever it is targeting
-    /// (pop3-rev-analysis.md: "every tick, regardless of... area panic"); same exclusions Insect Plague's own
+    /// (rev/angel-of-death.md: "every tick, regardless of... area panic"); same exclusions Insect Plague's own
     /// sting uses (shamans and angels, docs/todo/units.md "Units"). Only people in the open: someone inside a building or
     /// aboard a vehicle stays put, to be pulled out by the grab itself (`grab_point`) — `[ours]`, the trace doesn't
     /// say whether the original's panic reaches them.

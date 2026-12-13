@@ -40,14 +40,14 @@ pub struct BlastPush {
     pub vel: crate::motion::Velocity,
 }
 
-/// A shaman walking to cast checks her range on every such turn (pop3-rev-analysis.md "Range": the walk-to-cast
+/// A shaman walking to cast checks her range on every such turn (rev/spells.md "Range": the walk-to-cast
 /// state re-checks it every 4 turns).
 pub const CAST_RANGE_CHECK: crate::time::Every = crate::time::Every::new(4);
 
 /// How long `GameMap::blast_pushes` keeps a push.
 pub const BLAST_PUSH_MEMORY: Ticks = Ticks::secs(3);
 
-/// Whether `dat` is the tutorial level, `levl2079.dat` (level 79, pop3-rev-analysis.md "The tutorial level").
+/// Whether `dat` is the tutorial level, `levl2079.dat` (level 79, rev/levels.md "The tutorial level").
 pub fn is_tutorial_level(dat: &Path) -> bool {
     dat.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("levl2079.dat"))
 }
@@ -88,7 +88,7 @@ pub struct GameMap {
     /// The cells nobody walks on whatever their slope (`refresh_blockers`): rebuilt, never saved.
     #[serde(skip)]
     pub blockers: crate::path::Blockers,
-    /// The level's no-access squares (pop3-rev-analysis.md "Walkable slope"), from its file (`load_original`;
+    /// The level's no-access squares (rev/people.md "Walkable slope"), from its file (`load_original`;
     /// a loaded save gets them back from its level file, `set_no_access`).
     #[serde(skip)]
     pub no_access: BTreeSet<(i32, i32)>,
@@ -105,7 +105,7 @@ pub struct GameMap {
     /// The player is a god (level flag "shaman omni", level 25): spells starting at the caster start at the
     /// view instead (`Spell::LandBridge::from` as aimed), and casts have no range.
     pub shaman_omni: bool,
-    /// The tutorial's own rules are on (pop3-rev-analysis.md "Campaign progress and the tutorial flag"): set for
+    /// The tutorial's own rules are on (rev/levels.md "Campaign progress and the tutorial flag"): set for
     /// the tutorial level (79). Read by Blast's own blast (`blast::spell_config`) and the sermons' first check.
     pub tutorial: bool,
     /// The simple blasts' recent pushes, for the debug overlay only: never read by the simulation, nor saved.
@@ -1102,7 +1102,7 @@ impl GameMap {
     /// copy) in the 3 × 3 cells (`nearest::in_block`) around `at`, as they stand when the cast releases, each
     /// touched by `set` (`release`'s `MagicalShield`/`Bloodlust`/`Invisibility` arms). One not already `fresh` for
     /// this spell sorts after every one that is (`nearest::nearest_n_fresh_first`, the shared selector,
-    /// pop3-rev-analysis.md 0x515E30): a recast reaches fresh followers first, and only refreshes an
+    /// rev/reference.md 0x515E30): a recast reaches fresh followers first, and only refreshes an
     /// already-touched one's timer once there is nobody fresh left among the nearest `n` (confirmed,
     /// docs/specs/spells.md "Magical Shield").
     fn cast_nearest_status(&mut self, at: (u16, u16), player: TribeId, n: u32, fresh: impl Fn(&Unit) -> bool, set: impl Fn(&mut Unit)) {
@@ -1190,7 +1190,7 @@ impl GameMap {
 
     /// Shamans walking (or carried by their vehicle) to cast (`walk_to_cast`) stop and cast once within range; one
     /// that stopped short gives up. On foot she checks the range only every `CAST_RANGE_CHECK` turns, and once in
-    /// range stops for one arrival turn before her cast (pop3-rev-analysis.md "Range": the original overshoots
+    /// range stops for one arrival turn before her cast (rev/spells.md "Range": the original overshoots
     /// into the range, 0.45 cell in the tutorial).
     fn cast_when_in_range(&mut self) -> Vec<DirtyRect> {
         let stopped = |u: &Unit| match u.aboard.and_then(|v| self.vehicle(v)) {
@@ -1222,7 +1222,7 @@ impl GameMap {
         dirty
     }
 
-    /// A shaman's own death (pop3-rev-analysis.md "Shaman death"): her tribe loses `SHAMEN_DEAD_MANA_PCT_LOST`
+    /// A shaman's own death (rev/economy.md "Shaman death"): her tribe loses `SHAMEN_DEAD_MANA_PCT_LOST`
     /// (25 %, exe-confirmed) of `base` from its bank. `base` is the bank itself here - the file's own "needed +
     /// stored building mana" alternative only applies to a controller-type-2 ("human") tribe, and no controller
     /// type is modelled yet (the same gap `training::train_cost` already has). Another tribe that hit her last gets
@@ -1688,7 +1688,7 @@ impl GameMap {
         // tribe's shaman" either).
         let shamans_alive: Vec<bool> = self.units.iter().map(|u| u.kind == UnitKind::Shaman && !u.statuses.ghost && u.is_alive()).collect();
         // The computer tribes first, before anything of the turn itself, as the original runs their commands and
-        // native AI ahead of its turn (pop3-rev-analysis.md "Order of work inside a turn").
+        // native AI ahead of its turn (rev/turn.md "Order of work inside a turn").
         let mut vanished = Vec::new();
         if !frozen {
             self.tend_flyby();
@@ -1774,7 +1774,7 @@ impl GameMap {
             if frozen && matches!(unit.action, Action::Dead { .. }) {
                 continue;
             }
-            // A shaman comes back only to a tribe that still has people (pop3-rev-analysis.md "Shaman
+            // A shaman comes back only to a tribe that still has people (rev/people.md "Shaman
             // reincarnation timing"): with no site, her wait ends as anyone else's spirit.
             let orphaned = matches!(unit.action, Action::Dead { .. }) && !peopled.contains(&unit.owner);
             let site = self.sites.iter().find(|s| s.owner == unit.owner && s.enabled).filter(|_| !orphaned);
@@ -2609,7 +2609,7 @@ impl GameMap {
         self.units[i].disguise_as(tribe, delay);
     }
 
-    /// Wood at world point `at` that `owner`'s braves have not discovered: on land it has not explored (pop3-rev-analysis.md
+    /// Wood at world point `at` that `owner`'s braves have not discovered: on land it has not explored (rev/fog-of-war.md
     /// "Fog of war": a human tribe's wood searches skip it).
     fn undiscovered(&self, owner: Owner, at: (u16, u16)) -> bool {
         owner.tribe().is_some_and(|t| self.fogged(t, ((at.0 as u32 / WORLD_UNITS_PER_CELL) as i32, (at.1 as u32 / WORLD_UNITS_PER_CELL) as i32)))
@@ -2661,7 +2661,7 @@ impl GameMap {
         (0..).find(|s| !used.contains(s)).unwrap_or(0)
     }
 
-    /// `i` (any non-shaman follower) starts escorting its tribe's shaman (`G`, pop3-rev-analysis.md "Guard the
+    /// `i` (any non-shaman follower) starts escorting its tribe's shaman (`G`, rev/ui.md "Guard the
     /// shaman"); a no-op without one (she is dead/reincarnating, or `i` is itself the shaman), and on land only: not
     /// for one aboard a vehicle, nor while she is.
     fn go_guard(&mut self, i: usize) {

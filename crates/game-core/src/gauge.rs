@@ -1,4 +1,4 @@
-//! Prayer gauges (docs/specs/worship.md, traced in pop3-rev-analysis.md "The gauge"): counted in the
+//! Prayer gauges (docs/specs/worship.md, traced in rev/worship.md "The gauge"): counted in the
 //! original's own units, `needed²` per unit of the level's `PrayTime`, so its integer rounding is the same. They
 //! update on `RHYTHM`, filling on a soft curve of how many pray out of how many the place needs, and drain
 //! linearly when nobody prays.

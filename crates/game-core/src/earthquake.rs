@@ -1,4 +1,4 @@
-//! Earthquake (pop3-rev-analysis.md "Per spell" 14), a timed controller effect (`effect::EffectKind::Earthquake`),
+//! Earthquake (rev/spell-effects.md "Per spell" 14), a timed controller effect (`effect::EffectKind::Earthquake`),
 //! `DURATION_TURNS` (120, 10 s, file-confirmed) of shake. At `SINK_AT` (60, confirmed) turns in, once: the ground
 //! within `SINK_RADIUS_CELLS` (8) sinks by up to `SINK_AMOUNT` (600), reusing the existing `raise` brush
 //! (`WorldEvent::Terrain(TerrainChange::Raise)`, `by: -SINK_AMOUNT`) rather than the trace's own distinct
@@ -11,7 +11,7 @@
 //! guess, untraced.
 //!
 //! At `SHAKE_TURNS` (24, 56 and 88, confirmed), each building within `SHAKE_HALF_WIDTH_CELLS` (8, "16 × 16 cells")
-//! of the cast point draws a `SHAKE_CHANCE` in `SHAKE_CHANCE_OUT_OF` (20/128) roll (pop3-rev-analysis.md "Per
+//! of the cast point draws a `SHAKE_CHANCE` in `SHAKE_CHANCE_OUT_OF` (20/128) roll (rev/spell-effects.md "Per
 //! spell" 14 and its own more detailed function-level row): a hit costs it one piece of wood outright (`[exe]`:
 //! not the ordinary wear-threshold model "Attacking a building" uses, a direct loss every time, same primitive as
 //! fire's own burn tick, `Building::lose_a_piece`), a large building's occupants thrown out regardless

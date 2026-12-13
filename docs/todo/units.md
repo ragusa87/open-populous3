@@ -6,19 +6,19 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 
 ## Behaviour
 - [ ] Settling after a tumble ([units.md](../specs/units.md), the `Settling` row): relocate to a nearby clear spot
-  before settling (48/216-unit thresholds, an 8-direction offset table, pop3-rev-analysis.md "Tumbling and ground
+  before settling (48/216-unit thresholds, an 8-direction offset table, rev/combat.md "Tumbling and ground
   recovery"); the original's open-ended per-32-turn reroll (ours: one round plus at most one more).
-- [ ] Settling with wood (pop3-rev-analysis.md "Pre-fight waits, settling and juggling"): a carrier walks back
+- [ ] Settling with wood (rev/combat.md "Pre-fight waits, settling and juggling"): a carrier walks back
   with the walk-with-wood pose, waits with the holding pose, and 10 turns after arriving drops all its wood as
   `ceil(wood / 100)` wood piles with sound 0x0B each (not a debris puff). Juggling: no immunity in the original
   either (a unit can be re-pushed indefinitely), as ours.
 - [ ] Wildmen: whether the shore search runs during the tree rest (ours: no); state 34 ("noticing" a person, a
   head or a vehicle nearby); the conversion flash when the levelling disc converts one (7/0x3A, 8 turns) and a new
   id for the brave (ours keeps the wildman's) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
-- [ ] Wildmen timings (pop3-rev-analysis.md "Sermon and wildmen timings"): cooldowns tick every 4 turns, searches
+- [ ] Wildmen timings (rev/preach.md "Sermon and wildmen timings"): cooldowns tick every 4 turns, searches
   every 16; shore cooldown 116-228 turns, tree 128-252; the shore search runs during the tree rest too; state 6
   gives up after 128 turns; drinking 50-99 turns facing the sea. Replace `GRAZE_TICKS`/`SEEK_EVERY`.
-- [ ] Wildman respawn (pop3-rev-analysis.md "Wildman respawn and hut-growth wood"): a non-shaman spirit's end makes
+- [ ] Wildman respawn (rev/people.md "Wildman respawn and hut-growth wood"): a non-shaman spirit's end makes
   a wildman at a random walkable spot when wildmen + tribes' people < wildmen at load + 6 per tribe; inert in
   shipped levels, but ours never respawns.
 - [ ] Spies (units.md "Spies"): check ours against the traced player arson rule (spies alone selected: a click on
@@ -26,15 +26,15 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   attack); spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
   task, the party's 10-building worklist, its filling untraced); the original's reveal cursor sprite (ours: a
   generated punch badge); the throw sound (0x36).
-- [ ] Spies (pop3-rev-analysis.md "Spy discovery cadence"): the computer checks for spies every 64 turns (ours 32),
+- [ ] Spies (rev/orders.md "Spy discovery cadence"): the computer checks for spies every 64 turns (ours 32),
   and only with `STATE_DEFEND_BASE` on; one roll per disguised spy per run.
-- [ ] Shaman reincarnation (pop3-rev-analysis.md "Shaman reincarnation timing"): the site's levelling effect starts
+- [ ] Shaman reincarnation (rev/people.md "Shaman reincarnation timing"): the site's levelling effect starts
   5 turns before she appears (ours levels as she appears, or through the site's build ritual after).
 - [ ] [spec] Shaman reincarnation: one measured death only (level 1, killed on land). Measure again with a high and a
   low mana income and population, and from a drowning spot (332 is derived from the trace, never measured); find
   what level flag 0x20 ("no reincarnation time") does, no reader found yet.
 
-- [ ] Tutorial braves' life (pop3-rev-analysis.md "Starting and maximum life" [exe]): in the tutorial every
+- [ ] Tutorial braves' life (rev/people.md "Starting and maximum life" [exe]): in the tutorial every
   new brave of tribe 0 (the player) is rolled again on twice its `LIFE_`: 1500-1999 instead of 750-999, a second
   generator draw after the normal one. Ours (`Health::at_birth`) never doubles, so tutorial braves die twice as
   fast as the original's.
@@ -45,24 +45,24 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   per 8 turns); the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
   bubbles, halo gold #E7B33F); the health bar drawn as the original's (a 7 x 26 px upright box filled from the
   bottom, at 1:1). Invisibility ends on its timer, spy arson, a preacher strike, an attack order on a building,
-  a firewarrior shot and on entering a fight (both fighters), not on attack only (pop3-rev-analysis.md "Poses,
+  a firewarrior shot and on entering a fight (both fighters), not on attack only (rev/spell-art.md "Poses,
   invisibility, cursors and spell art").
 - [ ] Physics ([units.md "Physics"](../specs/units.md#physics-done-game_corephysics)): spinning 26° per turn in the
   air and a scream on take-off; dust and a sound on landing at vertical speed <= -100, and the shape-class skip of
   the fall damage; facing the slide (`Tumble` pose); landing on a cliff
   (stands up meanwhile); bumping into buildings and cliffs in flight.
-- [ ] Physics after a fling (pop3-rev-analysis.md "Knockback and landing"): two firebolt pushes add up (64
+- [ ] Physics after a fling (rev/people.md "Knockback and landing"): two firebolt pushes add up (64
   horizontal + 110 vertical each, caps 192/512), matching ours; a living warrior or preacher is not flung, its
   vertical speed is set to 36 instead. The order is kept: on settling the person returns to its type's default
   state, which re-runs its current order.
 
 ## Vehicles
 - [ ] Feet/hull on the ground and never cut by nearby slopes, like units (`units::toward_eye`).
-- [ ] Boarding: people of the same group within 440 units join the vehicle's group (pop3-rev-analysis.md
+- [ ] Boarding: people of the same group within 440 units join the vehicle's group (rev/vehicles.md
   "Boarding and driving"); the original's boarding clip (ours: the `Jump` pose).
 - [ ] The partial explosion of a boat on land: its faces flying off (`explosion.rs`).
 - [ ] The shaman's health lowered while she is in a vehicle, back to normal when she leaves it.
-- [ ] Casting from a vehicle (pop3-rev-analysis.md "Vehicle huts: crew and wood trips"): every spell but Land
+- [ ] Casting from a vehicle (rev/vehicles.md "Vehicle huts: crew and wood trips"): every spell but Land
   Bridge; nothing while she is still climbing aboard; she waits for the target to come in range and skips her cast
   pose.
 - [ ] Balloons: the original's fires and portals as tall scenery (not modelled).
@@ -71,9 +71,9 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   member after 80 turns idle; no door queue for types 13-16; a computer hut evicts its crew after each launch.
 
 ## Pathfinding
-- [ ] Steep ground (units.md "Pathfinding", pop3-rev-analysis.md "Walkable slope"): re-check the tutorial's Blast
+- [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
-  shaman walks straight down it (pop3-rev-analysis.md "Range").
+  shaman walks straight down it (rev/spells.md "Range").
 - [ ] Group moves could share a flow field (one search for a selection sent to one point).
 - [ ] [spec] How the original plans a move order's route, and what a walker on a planned route does when a step
   is refused (its turn order's "failed-route cache"); ours replans from there (units.md "Pathfinding").
@@ -85,7 +85,7 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   Vehicles: a click with nothing selected selects the people aboard (vehicles.md).
 
 ## Views and animation
-- [ ] A unit up a drum tower is drawn over the tower instead of inside it (pop3-rev-analysis.md "Draw order:
+- [ ] A unit up a drum tower is drawn over the tower instead of inside it (rev/camera.md "Draw order:
   faces and sprites, and a person up a tower" [exe, files]). `PERCH_PULL` (0.7 cell) pulls the sprite out to the
   drum's near rim or past it, so no part of the tower is in front of it any more. The original leaves the person
   in the tower's middle on slot 1 (the cell's middle, assuming its anchor is the cell corner; 64 units off it for three of the four rotations). Against the drum's faces it counts as only
@@ -98,10 +98,10 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Drowning splash leftovers: the splash on building debris landing in water (debris is client-only,
   `explosion.rs`), the landing routine that picks dust or splash, the drowning cry (0x11) and splash sound (0x2C).
 - [ ] Use the shaman's wand gesture (anims 81-84); check the tribe layer flag mapping (animations.md, VELE flags).
-- [ ] Original poses (pop3-rev-analysis.md "Poses, invisibility, cursors and spell art"): stranded = plain idle
+- [ ] Original poses (rev/spell-art.md "Poses, invisibility, cursors and spell art"): stranded = plain idle
   (VSTART 6, or 10 carrying wood); drowning = the panic run (52) for followers, walk for wildman/shaman; anim 16 is the pre-fight kick only, the whirlwind uses 19
   (wildman 31, shaman 61). Replace our stand-ins.
-- [ ] Bored poses (pop3-rev-analysis.md "Sermon and wildmen timings"): warriors and firewarriors do push-ups only
+- [ ] Bored poses (rev/preach.md "Sermon and wildmen timings"): warriors and firewarriors do push-ups only
   when alone on their standing spot (shared-spot count <= 1).
 
 ## CC0 art (needs Blender authoring and `just bake-units`)

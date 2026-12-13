@@ -1,4 +1,4 @@
-//! Lava (pop3-rev-analysis.md "Volcano lava flow"), an effect (`effect::EffectKind::Lava`) shared between
+//! Lava (rev/fire.md "Volcano lava flow"), an effect (`effect::EffectKind::Lava`) shared between
 //! Earthquake's fissure ("lava square", several short-lived single cells approximated here as one patch with a
 //! shared blend clock, our own simplification since they would decay identically anyway) and Volcano's flow
 //! ("lava flow", a downhill-following spread) — one `Lava` struct for both, distinguished by `Mode`.
@@ -23,7 +23,7 @@
 //! only turns to ash on the last tick. The effect itself goes idle until its own (worst-case) outer lifetime ends it.
 //!
 //! A still-hot cell also panics anyone within `PANIC_RADIUS_CELLS` of it, not only whoever actually stands on one
-//! (`panic_nearby`): our own addition, not confirmed in pop3-rev-analysis.md (only catching fire is).
+//! (`panic_nearby`): our own addition, not confirmed in rev/fire.md (only catching fire is).
 
 use crate::effect::{DamageKind, Effect, EffectKind, TerrainChange};
 use crate::event::WorldEvent;
@@ -42,7 +42,7 @@ pub const IGNITE_BLEND: u8 = 159;
 /// Below this (static mode only), a cell is gone.
 pub const GONE_BLEND: u8 = 127;
 /// How far a still-hot cell's heat alone scares people, beyond whoever actually stands on one (our own addition:
-/// no panic-at-a-distance for lava is confirmed in pop3-rev-analysis.md "Volcano lava flow", only catching fire
+/// no panic-at-a-distance for lava is confirmed in rev/fire.md "Volcano lava flow", only catching fire
 /// is — a guess, untraced, like `volcano::SHAKE_RADIUS_CELLS`).
 pub const PANIC_RADIUS_CELLS: f32 = 2.0;
 /// A turn's push into a neighbour cell, added to its own blend.
@@ -129,7 +129,7 @@ fn cell_centre((x, z): (i32, i32), size: i32) -> (u16, u16) {
 }
 
 /// Our own reading of which way lava at `pos` flows (the original's own per-cell downhill field is not traced:
-/// "Open" in pop3-rev-analysis.md "Volcano lava flow"): the lowest of its 8 neighbours on the real terrain, if
+/// "Open" in rev/fire.md "Volcano lava flow"): the lowest of its 8 neighbours on the real terrain, if
 /// lower than `pos` itself; None when `pos` is a local low point (flat, by the trace's own terms).
 fn downhill(world: &GameMap, pos: (i32, i32), size: i32) -> Option<(i32, i32)> {
     let h = world.terrain.get(pos.0, pos.1);

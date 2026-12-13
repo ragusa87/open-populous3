@@ -1,5 +1,5 @@
 //! What a training unit (warrior, firewarrior, spy building), and later a boat or balloon hut, makes from
-//! stored mana (pop3-rev-analysis.md "Training buildings"): the mana it has taken so far towards the cost
+//! stored mana (rev/buildings.md "Training buildings"): the mana it has taken so far towards the cost
 //! of what it makes now. Filled by the mana distribution (TODO "Mana"); the tooltip's bar reads it.
 
 use crate::map::GameMap;
@@ -11,7 +11,7 @@ pub const MAX_SHARE_DIV: u16 = 32;
 pub const REFUND: u16 = 100;
 
 /// Most mana a share can bring and still leave the building short of mana (the panel's blinking bar,
-/// pop3-rev-analysis.md "The panel's training bar").
+/// rev/buildings.md "The panel's training bar").
 pub const SHORT_SHARE: u16 = 32;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

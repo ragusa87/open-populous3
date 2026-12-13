@@ -511,7 +511,7 @@ fn shake_walls(now: Res<SimNow>, mut bodies: Query<(&Shaking, &mut Transform)>) 
     }
 }
 
-/// A flooded building sinks for as long as it has left (`Collapse::Sinking`, pop3-rev-analysis.md "Building
+/// A flooded building sinks for as long as it has left (`Collapse::Sinking`, rev/spell-effects.md "Building
 /// sinking (flooded destruction)"): dropping and shrinking, keeling steadily towards its flooded side (`[ours]`:
 /// a steady list reads better than the trace's own back-and-forth oscillation, buildings.md "Foundation").
 fn sink_and_rock(map: Res<CurrentMap>, mut bodies: Query<(&Sinking, &mut Transform)>) {
@@ -527,7 +527,7 @@ fn sink_and_rock(map: Res<CurrentMap>, mut bodies: Query<(&Sinking, &mut Transfo
 
 /// The direction (its own local frame, x/z) its footprint leans towards: weighted towards whichever of its
 /// height points sit lowest under its base, `[ours]`, standing in for the original's own compass-histogram
-/// lean target (pop3-rev-analysis.md "Building sinking (flooded destruction)").
+/// lean target (rev/spell-effects.md "Building sinking (flooded destruction)").
 fn lean_direction(b: &Building, terrain: &game_core::terrain::Heightmap) -> Vec2 {
     let (cx, cz) = b.centre();
     let (cx, cz) = (cx as f32 / WORLD_UNITS_PER_CELL as f32, cz as f32 / WORLD_UNITS_PER_CELL as f32);

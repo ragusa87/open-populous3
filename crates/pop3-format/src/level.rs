@@ -40,7 +40,7 @@ pub const GENERAL_TRIGGER: u8 = 6;
 /// Effect models that store a target (land bridge, lightning bolt).
 pub const EFFECT_LIGHTNING_BOLT: u8 = 17;
 pub const EFFECT_LAND_BRIDGE: u8 = 24;
-/// "Reveal fog area" (pop3-rev-analysis.md "Fog of war").
+/// "Reveal fog area" (rev/fog-of-war.md "Fog of war").
 pub const EFFECT_REVEAL_FOG: u8 = 81;
 /// A full turn in thing angles.
 pub const FULL_TURN: u16 = 2048;
@@ -268,7 +268,7 @@ pub struct Sunlight {
 }
 
 impl Sunlight {
-    /// The exe's own global default (pop3-rev-analysis.md "Terrain land colour": 0x1C/0xF/0x20), for
+    /// The exe's own global default (rev/terrain.md "Terrain land colour": 0x1C/0xF/0x20), for
     /// generated maps and sandboxes, which have no level header of their own.
     pub const EXE_DEFAULT: Sunlight = Sunlight { shade_start: 28, shade_range: 15, inclination: 32 };
 }

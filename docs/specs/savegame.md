@@ -51,7 +51,7 @@ never committed (tests save generated and sandbox maps only).
 ## Campaign progress
 Which campaign levels are won and reached (`levels::Progress`, one bit per level slot, level N in slot N-1; a level
 can be played once either is set). New: level 1 reached. Winning level N marks it won and N+1 reached (what reaches
-N+1 in the original is not traced; its saves agree, pop3-rev-analysis.md "Campaign progress and the settings
+N+1 in the original is not traced; its saves agree, rev/levels.md "Campaign progress and the settings
 file"). Kept in two places, merged (bitwise or) at launch, written to both on every change:
 - ours: `campaign` in `settings.json` (user_settings.rs);
 - the original's running campaign `save/SAVGAM00.HDR` (`pop3_format::campaign`): 5016 bytes, an 88-byte header,
@@ -68,7 +68,7 @@ of another version is refused ("saved by another version"), not migrated.
 
 ## Not yet
 Open work: [../todo/menu.md](../todo/menu.md) "Saved games".
-Autosave (the original's option saves every 64 turns, pop3-rev-analysis.md "Order of work inside a turn" item 23),
+Autosave (the original's option saves every 64 turns, rev/turn.md "Order of work inside a turn" item 23),
 more than 12 saves listed (scrolling), deleting a save, asking before writing over one, multiplayer (F9
 resynchronises there in the original). Views rebuilt on a load restart their own animations (a site's rising
 stones), the game state itself being exact.

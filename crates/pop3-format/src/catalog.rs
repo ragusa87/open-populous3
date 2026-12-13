@@ -10,7 +10,7 @@ pub const EFFECT_SPRITE_FILE: &str = "hfx0-0.dat";
 /// A pile of logs (17 x 11) in `EFFECT_SPRITE_FILE`: a piece of wood on the ground. 22 is a flat
 /// dark smear under it (its shadow, probably).
 pub const WOOD_PILE_SPRITE: usize = 23;
-/// Markers over people in `EFFECT_SPRITE_FILE` (docs/specs/pop3-rev-analysis.md "Status markers over people"):
+/// Markers over people in `EFFECT_SPRITE_FILE` (docs/specs/rev/spell-art.md "Status markers over people"):
 /// alpha sprites but the selection arrow. Low health: white sparkles circling (10 frames, 41 x 29).
 pub const LOW_HEALTH_SPRITES: std::ops::RangeInclusive<usize> = 1489..=1498;
 /// Shield: 3 rings (bright, medium, faint) x 5 sizes (32 x 16), ring `k` size `s` at `first + s + 5k`.
@@ -19,27 +19,27 @@ pub const SHIELD_SPRITES: std::ops::RangeInclusive<usize> = 1538..=1552;
 pub const BLOODLUST_SPRITES: std::ops::RangeInclusive<usize> = 1478..=1487;
 /// Hypnotised: a yellow ring turning, a halo (11 frames, 27 x 19).
 pub const HYPNOSIS_SPRITES: std::ops::RangeInclusive<usize> = 1553..=1563;
-/// The plants (scenery 7, 8, pop3-rev-analysis.md "Scenery looks: plants and prayer heads"): one frame each in
+/// The plants (scenery 7, 8, rev/camera.md "Scenery looks: plants and prayer heads"): one frame each in
 /// `EFFECT_SPRITE_FILE`, a tuft of dry reeds (20 x 15) and reeds with flower heads (25 x 22).
 pub const PLANT_SPRITES: [usize; 2] = [2, 3];
 /// The yellow down arrow over the player's selected people (9 x 7, opaque).
 pub const SELECTED_ARROW_SPRITE: usize = 53;
-/// Volcano's decorative rolling rocks (pop3-rev-analysis.md "Volcano rocks"): 4 opaque frames in
+/// Volcano's decorative rolling rocks (rev/fire.md "Volcano rocks"): 4 opaque frames in
 /// `EFFECT_SPRITE_FILE`, picked by position (`346 + ((x >> 6) + (z >> 6)) & 3`) so it seems to roll.
 pub const VOLCANO_ROCK_SPRITES: std::ops::RangeInclusive<usize> = 346..=349;
-/// The splash where someone goes into the sea, 16 frames over its 16-turn life (pop3-rev-analysis.md "Drowning
+/// The splash where someone goes into the sea, 16 frames over its 16-turn life (rev/people.md "Drowning
 /// splash").
 pub const SPLASH_SPRITES: std::ops::RangeInclusive<usize> = 1304..=1319;
 /// Rock dust where something moves through the ground (effect 7/0x33, alpha), 20 frames over its 20 turns
-/// (pop3-rev-analysis.md "Dust while rising and sinking").
+/// (rev/worship.md "Dust while rising and sinking").
 pub const GROUND_DUST_SPRITES: std::ops::RangeInclusive<usize> = 1160..=1179;
 /// A whirlwind's funnel segments, one fixed frame each (alpha, tint 2), its dust puffs (8 frames over their 8 turns)
-/// and the branch it tears off a tree (alpha, dark tints), pop3-rev-analysis.md "Whirlwind mechanics".
+/// and the branch it tears off a tree (alpha, dark tints), rev/spell-effects.md "Whirlwind mechanics".
 pub const WHIRLWIND_FUNNEL_SPRITES: std::ops::RangeInclusive<usize> = 1136..=1151;
 pub const WHIRLWIND_DUST_SPRITES: std::ops::RangeInclusive<usize> = 1152..=1159;
 pub const WHIRLWIND_BRANCH_SPRITES: std::ops::RangeInclusive<usize> = 1584..=1592;
 /// Palette entries `data/alpha.dat` gives a whirlwind's tint 2 (gold) and its colour classes −2 (red-orange) and −1
-/// (orange) in the Direct3D build (pop3-rev-analysis.md "Whirlwind mechanics").
+/// (orange) in the Direct3D build (rev/spell-effects.md "Whirlwind mechanics").
 pub const WHIRLWIND_GOLD: usize = 155;
 pub const WHIRLWIND_RED: usize = 139;
 pub const WHIRLWIND_ORANGE: usize = 153;
@@ -71,7 +71,7 @@ pub const TOTEM: usize = 1;
 pub const TOTEM_ANIMATED: usize = 3;
 /// French "mort ailée" (winged death, the Angel of Death): 7 front (unused in flight); the flying angel's textured
 /// poses, 100 beating its wings (morph keys 101-106) and 107 gliding, wings swept back (keys 108-113); 114-116 the
-/// three transition frames between them (pop3-rev-analysis.md "Angel of Death flight pose, wing beat and dive").
+/// three transition frames between them (rev/angel-of-death.md "Angel of Death flight pose, wing beat and dive").
 pub const WINGED_DEATH: usize = 7;
 pub const WINGED_DEATH_BEATING: usize = 100;
 pub const WINGED_DEATH_GLIDING: usize = 107;
@@ -272,7 +272,7 @@ pub enum PersonAnim {
     /// Sitting down, listening to a preacher (6 frames).
     Listen,
     /// Preaching: gestures with its free arm while holding the book open (anim 22); the sermon's other phases
-    /// are `PreachRaise`, `PreachHold` and `PreachHigh` (anim 24 is never used, pop3-rev-analysis.md "Sermon and
+    /// are `PreachRaise`, `PreachHold` and `PreachHigh` (anim 24 is never used, rev/preach.md "Sermon and
     /// wildmen timings").
     Preach,
     /// A preacher raising its book as a round of its sermon starts (anim 20, once).
@@ -291,7 +291,7 @@ pub enum PersonAnim {
     /// A challenge's waiting target crouching then punching, not a fight move (7 frames): one of 3
     /// taunts, brave only.
     TauntPunch,
-    /// Bored while standing: a brave scratches (pop3-rev-analysis.md "Bored poses").
+    /// Bored while standing: a brave scratches (rev/people.md "Bored poses").
     Scratch,
     /// Bored while standing: a firewarrior does push-ups, firewarrior gear drawn in ("Bored poses").
     Pushup,

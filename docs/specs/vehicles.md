@@ -1,7 +1,7 @@
 # Vehicles (boats and balloons)
 
 Boats sail the water cells, balloons (airships) fly anywhere; each carries a few people. The original's
-rules are in pop3-rev-analysis.md "Vehicles" [exe]; this page says what `game_core::vehicle` does, and which
+rules are in rev/vehicles.md "Vehicles" [exe]; this page says what `game_core::vehicle` does, and which
 numbers are guesses.
 
 ## The object (`Vehicle`, done)
@@ -19,7 +19,7 @@ numbers are guesses.
 - `heading` (an `angle::Angle`, from +x towards +z) follows the way it moves; the sinking pitch and the stranded
   roll live in their states.
 - `altitude`: the ground under a boat (the sea's surface is 0); a balloon's `float`, which follows the terrain
-  and what stands on it, as the original (pop3-rev-analysis.md "Balloon height, look-ahead and bobbing" [exe]):
+  and what stands on it, as the original (rev/vehicles.md "Balloon height, look-ahead and bobbing" [exe]):
   each turn it climbs towards the highest of the ground plus what it floats over there (`hover_over`: `HOVER` 200
   over bare ground, plants, wood or rocks; `HOVER_OVER_TALL` 560 over a building, a tree, a totem head or a
   reincarnation pillar), sampled at `LOOK_AHEAD` 2, 4 and 6 × its speed straight ahead while it moves (220, 440,
@@ -101,7 +101,7 @@ on.
 
 ## Vehicle huts (done in game-core)
 A boat hut makes boats, an airship hut balloons (`VehicleKind::made_by`). Built with wood like any building; then
-[ours, from the player's description - the original's way is now traced, pop3-rev-analysis.md "Vehicle huts: how
+[ours, from the player's description - the original's way is now traced, rev/vehicles.md "Vehicle huts: how
 the hut itself produces a vehicle", [units backlog](../todo/units.md)]:
 - Braves sent into a built vehicle hut (`Order::Enter`, `GameMap::join_crew`) join its crew (`work`), up to
   `VehicleKind::crew` [player]: 4 for a boat hut, 6 for an airship hut (superseding an earlier, hedged

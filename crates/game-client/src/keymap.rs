@@ -346,7 +346,7 @@ impl Plugin for KeymapPlugin {
     }
 }
 
-/// What Space does, the first that applies, as the original's ordered bindings (pop3-rev-analysis.md "Player input:
+/// What Space does, the first that applies, as the original's ordered bindings (rev/ui.md "Player input:
 /// the keymap and HUD clicks" [exe]): turn the held plan, else skip an interruptible fly-by, else (dev mode) look at
 /// the shaman. The original's next two, the level status once won or lost and the camera to the combat alert, have
 /// nothing here yet.

@@ -12,7 +12,7 @@ Populous: Reincarnated patch.
 
 Tags: **[files]** verified on the files, **[editor]** from the editor only, **[wiki]** from the wiki (players'
 experiments, not code), **[lua]** from the converter and its dump of the Lua API, **[exe]** confirmed by reading
-the executable - the trace itself (addresses, offsets, function names) lives only in pop3-rev-analysis.md, cited
+the executable - the trace itself (addresses, offsets, function names) lives only in rev/README.md, cited
 here by section name, **[contradicted]** a source disagrees with the files, the files win.
 
 ## What PopScript is
@@ -139,12 +139,12 @@ Neither source describes the engine loop. What follows is what both of them and 
     stored `n - 1` mask, not a true modulo - same result for the power-of-two periods this command actually uses.
   - The per-tribe phase is real, not a converter-only guess: two tribes sharing the same script body genuinely
     fire their `EVERY` blocks on different turns. Safe to implement exactly as the Reincarnated Lua converter
-    already does (pop3-rev-analysis.md "Native AI", the per-tribe sweep timing).
+    already does (rev/ai.md "Native AI", the per-tribe sweep timing).
 - **Turn rate**: the wiki says "about 8 game turns per second"; the executable runs 12, a fixed 83 ms step [exe,
-  measured] (pop3-rev-analysis.md "Turns and timing"), and one of our ticks is one turn (units.md,
+  measured] (rev/turn.md "Turns and timing"), and one of our ticks is one turn (units.md,
   `game_core::time`'s `TICKS_PER_SECOND = 12`): no rescaling. Message timeouts are also in turns, but
   `SET_TIMER_GOING` takes seconds. **Correction**: flyby keyframe times are not turns but tenths of a second
-  (pop3-rev-analysis.md "Flyby timing"; "Level events" below).
+  (rev/camera.md "Flyby timing"; "Level events" below).
 - **User variables keep their values between turns.** Counters such as `INCREMENT $n 1` depend on it. They start
   at 0, the on-disk storage area.
 - Internal variables read the live game state when evaluated.
@@ -512,7 +512,7 @@ generic native-AI scope note at `ai.rs`'s own module doc didn't break these out 
 Internal states 24-28 (`GUARD_AT_MARKER`, `SEND_ALL_TO_MARKER`, `PRAY_AT_HEAD`, `BOAT_PATROL`, `DEFEND_SHAMEN`)
 have no token: these are NOT extra bits of the `STATE_*` flags word above (that word only ever covers bits 0-23,
 one per `DO STATE_x ON|OFF` token) but a completely separate numbering space, the native AI's own internal
-task-queue type ids, which merely happen to share digits 24-28 [exe] (pop3-rev-analysis.md "Native AI"). Each has
+task-queue type ids, which merely happen to share digits 24-28 [exe] (rev/ai.md "Native AI"). Each has
 its own dedicated `DO` command that enqueues that exact task type directly, with no `STATE_*` flags-word write at
 all - exactly like `DO ATTACK` already enqueues its own task type (20) directly:
 `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS` -> task 24 (shared with `SET_MARKER_ENTRY`/`MARKER_ENTRIES`, see
@@ -520,7 +520,7 @@ all - exactly like `DO ATTACK` already enqueues its own task type (20) directly:
 `DEFEND_SHAMEN` -> task 28. **One unresolved contradiction** [contradicted]: `PRAY_AT_HEAD`'s own call site also
 appears to enqueue task 26, independently identified elsewhere as `TRAIN_PEOPLE`'s own task, and task 28 is
 independently identified elsewhere as a training-quota task related to 26 rather than `DEFEND_SHAMEN` - left open
-for a future pop3-rev session rather than guessed either way (pop3-rev-analysis.md "Native AI", "Two
+for a future pop3-rev session rather than guessed either way (rev/ai.md "Native AI", "Two
 PopScript-side contradictions").
 
 Other ON/OFF switches:
@@ -535,7 +535,7 @@ Other ON/OFF switches:
   vehicle (boat/balloon) they're riding **(implemented: `GameMap::ai_force_off_vehicles`, `vehicle.rs`)**; rerolls
   the life of the tribe's own Angels of Death down to a random 32-95 (out of a base 10 000), crippling rather than
   removing them **(implemented: `GameMap::ai_cripple_angels_of_death`, `angel_of_death.rs`)**; re-times (replaces
-  wholesale with `8 + rand(0..63)`, uniform in `[8, 71]` steps, confirmed - pop3-rev-analysis.md) the
+  wholesale with `8 + rand(0..63)`, uniform in `[8, 71]` steps, confirmed - rev/README.md) the
   hypnotism-revert countdown of any unit this tribe currently holds hypnotised **(implemented:
   `GameMap::ai_shorten_hypnotism`, `hypnotism.rs`, `status::GIVEUP_HYPNO_BASIS`/`_RANGE_MIN`/`_RANGE_MAX`)**;
   deletes the tribe's own ghost units outright; reveals/reverts any of the tribe's own currently-disguised spies;
@@ -570,14 +570,14 @@ Other ON/OFF switches:
 - `FLYBY_ALLOW_INTERRUPT`: the player can skip flybys.
 - No meaning in the wiki: `SET_BUCKET_USAGE`, `SET_AUTO_BUILD`, `SET_AUTO_HOUSE`, `EXTRA_WOOD_COLLECTION` and
   `TURN_PUSH`. Ours: `TURN_PUSH OFF` stops all pushing in fights, `ON` brings it back (`GameMap::no_push`, combat.md
-  "Challenge") [guess: the exe's no-kick flag is set by an OFF token and cleared by an ON one, pop3-rev-analysis.md
+  "Challenge") [guess: the exe's no-kick flag is set by an OFF token and cleared by an ON one, rev/combat.md
   "Pre-fight"]. Ours [guess, from the tutorial]: `SET_AUTO_BUILD` and `SET_AUTO_HOUSE` switch the human's idle
   braves joining building sites and going into huts on their own (`GameMap::auto_work`/`auto_housing`,
   huts-and-training.md rules 3 and 8). The tutorial turns both off at its start and auto-build back on once the
   player's hut plan has stood a while with nobody working on it.
 - `AUTO_MESSAGES OFF` turns the script's messages off (traced in the exe): every later `CREATE_MSG_*`,
   `OPEN_DIALOG`, `DISABLE_USER_INPUTS` and `ENABLE_USER_INPUTS` does nothing until `AUTO_MESSAGES ON` or the next
-  level. cpscr058 and cpscr059 use it right after their last message. pop3-rev-analysis.md "Messages: icons and the
+  level. cpscr058 and cpscr059 use it right after their last message. rev/ui.md "Messages: icons and the
   message dialog".
 
 ### Attacks and spells
@@ -629,7 +629,7 @@ Other ON/OFF switches:
 - The six `[DONT_]TARGET_*` commands showed no effect in testing (?).
 
 ### Markers, guards and the base [exe]
-Confirmed against the exe; the full trace is in pop3-rev-analysis.md ("PopScript's marker/guard commands,
+Confirmed against the exe; the full trace is in rev/ai.md ("PopScript's marker/guard commands,
 confirmed as task 24").
 
 - `SET_MARKER_ENTRY entry m1 m2 braves warriors firewarriors preachers` is pure definition, not activation: it
@@ -664,14 +664,14 @@ confirmed as task 24").
     or tops it up - losses are not replaced. Implement as the default (no auto-replace), not fully settled.
   - **Open gap**: the actual walk/circle movement order for a gathered group is still unknown - how the group is
     made to walk a circuit between its markers is not the same mechanism as the player's own patrol points
-    (units.md "Patrol orders"). Worth a dedicated pop3-rev-analysis.md follow-up.
+    (units.md "Patrol orders"). Worth a dedicated rev/README.md follow-up.
 - `VEHICLE_PATROL num m1 m2 m3 m4 BOAT_TYPE|BALLOON_TYPE`: a patrol in vehicles, confirmed as its own native task
   (distinct from the person-guard task above). How the 4 markers are used is still unknown (?); the examples
   alternate two of them.
 - `SET_BASE_MARKER m` sets the centre of the base, and `SET_BASE_RADIUS r` its radius (for wildmen
   conversion). Bullfrog always calls `RESET_BASE_MARKER` (?) just before `SET_BASE_MARKER`.
   `SET_DEFENCE_RADIUS r` (done: `ai::settlement_radius`) sets the size of the tribe's settlement area, a disc around each of its buildings: r = 5, 7,
-  9 give radius 4, 6, 8 cells, anything else (and the default) 10 (pop3-rev-analysis.md "What un-disguises a spy";
+  9 give radius 4, 6, 8 cells, anything else (and the default) 10 (rev/orders.md "What un-disguises a spy";
   it bounds the spy-discovery check and the computer's random destinations).
 - `COUNT_PEOPLE_IN_MARKER team|COUNT_WILD marker radius $v` (144 uses) and `IS_SHAMAN_IN_AREA team marker
   radius $v`. **Implemented** (`ai_script.rs`'s `do_call`), over `GameMap::units` within `radius` cells of the
@@ -746,11 +746,11 @@ confirmed as task 24").
   - The tags are icons in a column just right of the side panel, stacking upwards from the bottom of the screen
     (oldest at the bottom), falling in from the top with a bounce. `CREATE_MSG_INFORMATION idx` (the "i" tag),
     `CREATE_MSG_NARRATIVE idx` (the book tag) and `CREATE_MSG_OBJECTIVE idx` add one; at most 32, one narrative
-    and one objective at a time (a new one replaces the old). Rules, kinds and the dialog: pop3-rev-analysis.md
+    and one objective at a time (a new one replaces the old). Rules, kinds and the dialog: rev/ui.md
     "Messages: icons and the message dialog".
   - `idx` is not a text number: it indexes a fixed table of 156 text numbers in the original (cpscr010's
     `CREATE_MSG_INFORMATION 78` is text 611). The table:
-    pop3-rev-analysis.md "Messages: icons and the message dialog". The shipped levels use 0..150.
+    rev/ui.md "Messages: icons and the message dialog". The shipped levels use 0..150.
   - `CREATE_MSG_INFORMATION_ZOOM idx x z angle` also zooms the camera while the message is open.
   - `OPEN_DIALOG idx` shows a message without queueing it.
   - The `SET_MSG_*` commands change the last message queued: `AUTO_OPEN_DLG` opens it and pauses,
@@ -766,7 +766,7 @@ confirmed as task 24").
   - `ZOOM_TO x z angle`, `TRACK_TO_MARKER m`, `TRACK_SHAMAN_TO_ANGLE a`.
   - `CAMERA_ROTATION speed` rotates until `STOP_CAMERA_ROTATION`.
 - Flybys:
-  - `FLYBY_CREATE_NEW` starts one, then events timed in tenths of a second from the start (not turns; pop3-rev-analysis.md
+  - `FLYBY_CREATE_NEW` starts one, then events timed in tenths of a second from the start (not turns; rev/camera.md
     "Flyby timing"):
     - `FLYBY_SET_EVENT_POS x z start duration`
     - `FLYBY_SET_EVENT_ANGLE angle start duration` (shortest way)
@@ -899,7 +899,7 @@ is a pure runtime switch, independent of whether a shaman/site thing exists).
   the check (height-sum over a short straight run, re-armed every 32 ticks) reads as "is there now land/a bridge
   across this stretch" rather than a timer or aggro check - consistent with red staying passive until the human
   crosses to its side. `INT_ATTR_MAX_ATTACKS 1` then caps the scripted side to that one raid (plus the separate
-  last-stand once `$50 == 1` exactly and red is wiped down to 0 warriors). **Confirmed live** (pop3-rev-analysis.md
+  last-stand once `$50 == 1` exactly and red is wiped down to 0 warriors). **Confirmed live** (rev/ai.md
   "Level 1, live: when red trains, and what the bridge really triggers"): a Land Bridge across a strip makes its
   sum positive at the next 32-turn check, and the second bridge set `$50` (616). But neither attack ever fires in
   practice: red never has more than 2 warriors (its `PREF_*_PEOPLE` are all 0, and the 128-turn
@@ -907,7 +907,7 @@ is a pure runtime switch, independent of whether a shaman/site thing exists).
   never exactly 1. What reacts when the human crosses is red's base defence (`STATE_DEFEND_BASE`, radius 7).
 
 ### Flyby camera: the traced channels and our client [exe, measured]
-Traced in pop3-rev-analysis.md "Camera flyby state (tribe_struct)", "The AI-script POS and ANGLE channels", "The
+Traced in rev/camera.md "Camera flyby state (tribe_struct)", "The AI-script POS and ANGLE channels", "The
 AI-script zoom channel", "Flyby timing", "Flyby cancel" and "Landscape projection". Ours: `game-client`'s `flyby.rs`
 over `GameMap::active_flyby`.
 - **Timing**: keyframe `start`/`duration` are tenths of a second (1.2 turns each); the original turns them into drawn
@@ -979,7 +979,7 @@ over `GameMap::active_flyby`.
 | `SHAMEN_BLAST` | the shaman's blast damage: 0, 32, 64, 128 seen; at 0 a shaman dies in 6-8 blasts, at 256 in 2-3 |
 | `USE_PREACHER_FOR_DEFENCE` | != 0 needed by `STATE_DEFEND_BASE` |
 | `DONT_GROUP_AT_DT` | > 0: no gathering before an attack |
-| `ENEMY_SPY_MAX_STAND`, `SPY_CHECK_FREQUENCY`, `SPY_DISCOVER_CHANCE`, `MAX_SPY_ATTACKS` | spy handling (128 or 255 for the first). Read by `ai_spy.rs` (units.md "Spies"): idle turns before a spy passing as the tribe is caught for sure, catch percent per check (also the post-arson notice roll against a human's spy), sabotage raids (one spy each) at once; `SPY_CHECK_FREQUENCY` F: spies marching with an attack re-disguise as the attacked tribe every 4F runs of the attack task, 0 = never (pop3-rev-analysis.md "Arson", traced) |
+| `ENEMY_SPY_MAX_STAND`, `SPY_CHECK_FREQUENCY`, `SPY_DISCOVER_CHANCE`, `MAX_SPY_ATTACKS` | spy handling (128 or 255 for the first). Read by `ai_spy.rs` (units.md "Spies"): idle turns before a spy passing as the tribe is caught for sure, catch percent per check (also the post-arson notice roll against a human's spy), sabotage raids (one spy each) at once; `SPY_CHECK_FREQUENCY` F: spies marching with an attack re-disguise as the attacked tribe every 4F runs of the attack task, 0 = never (rev/orders.md "Arson", traced) |
 | `FIGHT_STOP_DISTANCE`, `GROUP_OPTION`, `COUNT_PREACH_DAMAGE`, `MAX_TRAIN_AT_ONCE` | ? (0/24/26, 0/2/3, 0/1, ?) |
 | `SPELL_DELAY`, `DONT_DELETE_USELESS_BOAT_HOUSE`, `BOAT_HOUSE_BROKEN`, `DONT_AUTO_TRAIN_PREACHERS`, `SPARE` | unused or rare |
 
@@ -1410,7 +1410,7 @@ end
     included) to a plain `Field::Const` before `do_call` sees it, since an `Env` does not own the interpreter's user
     variables. A query's `var_field` output goes back the same way: `Env::do_call` returns `Option<i32>`, and
     `Interpreter::exec_stmt` writes a `Some` into the call's last `var_field` argument.
-- The native engine (`game_core::ai`, pop3-rev-analysis.md "Native AI"), one `NativeAi` per computer tribe:
+- The native engine (`game_core::ai`, rev/ai.md "Native AI"), one `NativeAi` per computer tribe:
   - `GameMap::tend_native_ai` runs a priority sweep every 64 ticks (`SWEEP_EVERY`, phased by owner; a different
     clock from the script's `EVERY` phase): construct an essential building (drum tower first, then a hut once
     housing is nearly full, then warrior/temple/firewarrior training by population), train people towards the
@@ -1423,7 +1423,7 @@ end
     `MAX_SPY_ATTACKS` 2; `ENEMY_SPY_MAX_STAND` 255 and `SPY_DISCOVER_CHANCE` 45 are live values. **Live, the
     original's `PREF_*_PEOPLE` are 0 when the script sets none** (red on level 1 never trains on its own; the only
     unset non-zero value read was `SPELL_DELAY` 12), and `MAX_TRAIN_AT_ONCE` 1 makes a second trainee wait outside
-    (pop3-rev-analysis.md "Level 1, live"). Ours is too hard there ([todo/ai.md](../todo/ai.md)).
+    (rev/ai.md "Level 1, live"). Ours is too hard there ([todo/ai.md](../todo/ai.md)).
   - `DO ATTACK` is the one task the sweep never enqueues itself (the native AI never decides to attack). The chosen
     fighters set off straight for the target, without the original's muster at the site or drum tower (simplified,
     not traced). `damage` tracks a `Sortie` per force (`GameMap::ai_record_sortie_damage` on `WorldEvent::Damage`,

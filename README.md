@@ -15,7 +15,7 @@ are Bullfrog / Electronic Arts property. This repo:
   their text number ([docs/specs/language.md](docs/specs/language.md)).
 - **is written from documentation, not from the executable.** Reverse engineering (disassembly, live
   memory reads, running the original) happens only in separate, dedicated sessions whose sole output
-  is [docs/specs/pop3-rev-analysis.md](docs/specs/pop3-rev-analysis.md) — our own write-up of the
+  is [docs/specs/rev/README.md](docs/specs/rev/README.md) — our own write-up of the
   original engine's internals (unit model, tribes, constants, mana, combat...), itself built on prior
   community reverse engineering such as [pop3-rev](https://github.com/ragusa87/pop3-rev) (see
   [References](#references) below for the full list of sources). All implementation work reads that
@@ -141,14 +141,14 @@ File formats are reverse-engineered from the original files; community tools are
 - [peterderivaz/populous](https://github.com/peterderivaz/populous) (no licence checked): confirmed the sea's own
   rendering mechanism (`watdisp.dat` sampled twice, scrolling in opposite directions, driving both the sea
   vertices' altitude and a dynamic lighting response to it, instead of the land's static per-cell lighting) - see
-  pop3-rev-analysis.md "Water rendering (watdisp.dat)", [terrain-textures.md](docs/specs/terrain-textures.md).
+  rev/terrain.md "Water rendering (watdisp.dat)", [terrain-textures.md](docs/specs/terrain-textures.md).
 - [popscript-upgrader](https://github.com/TylerTheFox/popscript-upgraderi) (MIT, checked at
   `f2bd401`): the mapping of PopScript to Populous: Reincarnated's Lua API, see
   [ai-scripts.md](docs/specs/ai-scripts.md).
 - [pop3-rev](https://github.com/ragusa87/pop3-rev) (hrttf111, forked here): reverse engineering of `D3DPopTB.exe`, which
   renders with Direct3D: the game's world is left-handed (x right, y up, z away), so we mirror z to draw it in
   Bevy, see [architecture.md](docs/architecture.md) "Handedness". Our own write-up of the engine internals this
-  and other sources feed into is [docs/specs/pop3-rev-analysis.md](docs/specs/pop3-rev-analysis.md).
+  and other sources feed into is [docs/specs/rev/README.md](docs/specs/rev/README.md).
 - The PopRe wiki page [Constant](https://wiki.popre.net/Constant) and Brandan Lasley's decoded
   `New_Constants.dat` (2012): the names of the balance constants, cross-checked on the decoded file, see
   [constants.md](docs/specs/constants.md).

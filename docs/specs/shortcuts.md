@@ -29,7 +29,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | F1 | encyclopedia | - |
 | Enter | world view / normal view | toggles the planet view (the globe), through the camera's rise, the morph and back (`planet_view::globe`); on it the arrows turn the globe north-up [ours], a left drag spins it, a right click turns it there and zooms in; a right click on the minimap does the same as Enter |
 | Shift+Enter | quick toggle world / normal view | same, Ctrl+Enter too (`AerialNow`) |
-| Space | in order: turn the held plan, skip the level fly-by, level status once won or lost, camera to the combat alert ([exe] pop3-rev-analysis.md "Player input: the keymap and HUD clicks") | same, as ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by if one is playing and interruptible; the last two wait for a status screen and combat alerts); looks at the shaman otherwise, in dev mode |
+| Space | in order: turn the held plan, skip the level fly-by, level status once won or lost, camera to the combat alert ([exe] rev/ui.md "Player input: the keymap and HUD clicks") | same, as ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by if one is playing and interruptible; the last two wait for a status screen and combat alerts); looks at the shaman otherwise, in dev mode |
 | S | level status | camera back (WASD) |
 | L | toggle the commanded unit ("commandee") | - |
 | `>` | camera to the shaman | - (Space) |
@@ -76,7 +76,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | Ctrl + left click after patrol points | hold the orders | - |
 | N | release the held followers | same |
 | G (with followers) / G | guard the shaman / stop guarding | same, Shift+G (G alone is the cell grid toggle in dev mode) |
-| Ctrl + left click on a follower icon | select 5 of that type (the 5 nearest the camera not yet selected; [exe] pop3-rev-analysis.md "Followers panel icons") | - |
+| Ctrl + left click on a follower icon | select 5 of that type (the 5 nearest the camera not yet selected; [exe] rev/ui.md "Followers panel icons") | - |
 | Shift + left click on a follower icon | select all of that type, spies included | - |
 | Left click on an enemy tribe icon (spy selected) | the spy disguises as that tribe | - |
 | Left click on a vehicle (with followers) | board it | - |

@@ -1,4 +1,4 @@
-//! Swamp (pop3-rev-analysis.md "Per spell" 11), an effect (`effect::EffectKind::Swamp`): no terrain change, lasts
+//! Swamp (rev/spell-effects.md "Per spell" 11), an effect (`effect::EffectKind::Swamp`): no terrain change, lasts
 //! `LIFETIME` turns. Every `KILL_EVERY` turns it kills outright everyone standing on its 3 × 3 cells, any tribe,
 //! even the caster's own, shielded or not (`effect::hurts` never gates `DamageKind::Swamp`, docs/todo/mana.md "Mana"), and
 //! inside a building there too — unlike lightning, it does not spare the people a building's walls hide.

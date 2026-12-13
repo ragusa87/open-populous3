@@ -1,4 +1,4 @@
-//! A computer tribe's spies (docs/specs/units.md "Spies", pop3-rev-analysis.md "Arson" and "What un-disguises a
+//! A computer tribe's spies (docs/specs/units.md "Spies", rev/orders.md "Arson" and "What un-disguises a
 //! spy"): it sends its idle spies to set enemy buildings on fire, and catches other tribes' spies passing as its
 //! own people. Reaches the simulation only through commands, like the rest of `ai.rs`.
 
@@ -10,7 +10,7 @@ use crate::tribes::TribeId;
 use crate::unit::{Action, Order, UnitId, UnitKind};
 use pop3_ai_script::field::InternalVar;
 
-/// `INT_ATTR_MAX_SPY_ATTACKS`: how many sabotage raids (one spy each) it runs at once (pop3-rev-analysis.md
+/// `INT_ATTR_MAX_SPY_ATTACKS`: how many sabotage raids (one spy each) it runs at once (rev/orders.md
 /// "Arson", sabotage raids [exe]).
 pub(crate) const MAX_SPY_ATTACKS: InternalVar = InternalVar(1023);
 /// `INT_ATTR_ENEMY_SPY_MAX_STAND`: a spy idle longer than this in turns is caught for sure (live 255).

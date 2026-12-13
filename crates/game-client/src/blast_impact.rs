@@ -1,4 +1,4 @@
-//! Blast's own impact burst (`game_core::blast::explosion_effect`, `EffectKind::Explosion`; pop3-rev-analysis.md
+//! Blast's own impact burst (`game_core::blast::explosion_effect`, `EffectKind::Explosion`; rev/fire.md
 //! "Blast's own cast chain": effect 7/0x26, "explosion 1" — a 30-frame alpha sprite, hfx 1099-1128, 9-turn life,
 //! sound 0xB2 and the same dynamic ground-light call the flying shot itself carries). A small flash growing then
 //! fading over its traced 9-turn life — kept modest on purpose, about the size of a firewarrior's bolt impact

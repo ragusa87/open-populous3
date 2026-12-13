@@ -1,4 +1,4 @@
-//! Ghost Army (docs/plans/ghost.md, pop3-rev-analysis.md "Ghost Army mechanics", "Per spell" 9): aimed at a point
+//! Ghost Army (docs/plans/ghost.md, rev/spell-effects.md "Ghost Army mechanics", "Per spell" 9): aimed at a point
 //! like a blast. A one-shot, 5-tick controller (`Cast`, shaped like `angel_of_death::Cast`): the first 4 ticks are
 //! no-ops here (the original's own tick-1 cosmetic mist burst is deferred — no sound system and no reusable
 //! "flash"/puff primitive exist in this codebase yet to draw either that or a ghost's own death cue with), the

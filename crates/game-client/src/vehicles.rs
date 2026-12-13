@@ -79,7 +79,7 @@ pub fn cells_at(v: &Vehicle) -> Vec2 {
     Vec2::new(v.x as f32, v.z as f32) / WORLD_UNITS_PER_CELL as f32
 }
 
-/// A balloon's bob over its height at turn `counter` (its own phase added), height units (pop3-rev-analysis.md
+/// A balloon's bob over its height at turn `counter` (its own phase added), height units (rev/vehicles.md
 /// "Balloon height, look-ahead and bobbing" [exe]): each turn the original adds `tri(counter & 15) × 128 / 256`,
 /// negated on the second half of a 32-turn cycle. Parked, nothing pulls it back, so it swings 28 peak to peak (the
 /// steps added up); moving, its climb lands it back on its height each turn, so only the step shows. Drawn only:

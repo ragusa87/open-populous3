@@ -1,4 +1,4 @@
-//! Vehicles (docs/specs/vehicles.md, pop3-rev-analysis.md "Vehicles"): boats sail the sea and its coast, balloons
+//! Vehicles (docs/specs/vehicles.md, rev/vehicles.md "Vehicles"): boats sail the sea and its coast, balloons
 //! fly anywhere, each carrying a few people (`Vehicle::passengers`, `Unit::aboard`). Its health is also its abandon
 //! timer: one less every turn, full again every turn while it moves or carries anyone, so an empty, still vehicle
 //! falls apart after `LIFE` turns. Destroyed, a boat on the water sinks and one on land explodes; a balloon rises,
@@ -29,7 +29,7 @@ pub const STRANDED_LIFE: u16 = 160;
 pub const STRANDED_SPREAD: u32 = 128;
 /// Turns a vehicle waits after someone boards before it moves off ("Boarding and driving").
 pub const BOARD_WAIT: Ticks = Ticks::new(7);
-/// A balloon floats this high over the ground (vehicle table +0xF, pop3-rev-analysis.md "Balloon height,
+/// A balloon floats this high over the ground (vehicle table +0xF, rev/vehicles.md "Balloon height,
 /// look-ahead and bobbing" [exe]).
 pub const HOVER: u16 = 200;
 /// Moving, a balloon samples only these multiples of its speed straight ahead, not under itself [exe]; still, only
@@ -123,7 +123,7 @@ impl VehicleKind {
         }
     }
 
-    /// Cruise speed, world units per turn: 110 for both (pop3-rev-analysis.md "Driving: the driver is only a
+    /// Cruise speed, world units per turn: 110 for both (rev/angel-of-death.md "Driving: the driver is only a
     /// moving/stopped switch", the vehicle profile's +0x4).
     pub fn speed(self) -> u16 {
         CRUISE

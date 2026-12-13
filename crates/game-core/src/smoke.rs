@@ -1,4 +1,4 @@
-//! Smoke (pop3-rev-analysis.md "Components": smoke 7/0x03, the building smokes 55 and 74-76), an effect only seen:
+//! Smoke (rev/spells.md "Components": smoke 7/0x03, the building smokes 55 and 74-76), an effect only seen:
 //! it does nothing to the world, the client draws it for its length. A burning building's structural hit gives off
 //! damage smoke (`crate::fire`).
 

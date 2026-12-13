@@ -6,7 +6,7 @@ in buildings.md ("Construction"); drawing occupants, bars and icons is not cover
 Tags: **[files]** decoded `levels/constant.dat` (constants.md), **[community]** the PopRe wiki
 ([Hut](https://wiki.popre.net/Hut), [Warrior Training Hut](https://wiki.popre.net/Warrior_Training_Hut)) and the
 [poptb.com building guide](https://ts.popre.net/websites/poptb.com/guide/basic-gameplay/building/index.html),
-**[exe]** the original executable (pop3-rev-analysis.md), **[ours]** a choice made here, to check in the game.
+**[exe]** the original executable (rev/README.md), **[ours]** a choice made here, to check in the game.
 
 ## Original values [files]
 | Constant | Value | Read as |
@@ -72,11 +72,11 @@ entry order), `breed` (green bar) and `grow` (red bar) progress. The hut's toolt
 hut (max size) hides the red bar, it does not show it at 0.
 
 1. **Entering** (`Order::Enter { building }` through `Command::OrderUnit`, `enter::may_enter`): any person of the
-   owner, the shaman included (pop3-rev-analysis.md: a shaman inside a building or a drum tower), never a wildman
+   owner, the shaman included (rev/buildings.md: a shaman inside a building or a drum tower), never a wildman
    nor an angel; only braves crew a vehicle hut, and the shaman never goes into a training building [ours: she
    would be trained into its kind]. It walks to the door, then in (buildings.md "Doors"), and becomes
    `Action::Inside`: off the map, no standing slot, not drawn. A full building refuses: the unit stops at the door,
-   idle; but a shaman pushes one occupant out (pop3-rev-analysis.md, which one not traced: ours the lowest id) and
+   idle; but a shaman pushes one occupant out (rev/buildings.md, which one not traced: ours the lowest id) and
    goes in. A totem's teleport takes her out of it at once (worship.md "Gifts"). Whether she counts towards a hut's
    breeding as the others do is not traced (ours: she does).
 2. **Leaving**: an order to a unit inside (move, pray...) makes it come out by the door first. Shift + left
@@ -91,7 +91,7 @@ hut (max size) hides the red bar, it does not show it at 0.
    nearest of its own tribe's built huts with room, within `HOUSE_SEARCH_RADIUS_CELLS` (8); none close enough
    with room, and it just keeps waiting, checked again next tick. Other kinds only enter when ordered
    (`can_enter`).
-   The original differs (pop3-rev-analysis.md "Idle behaviour"): a human tribe's brave never searches. Each hut
+   The original differs (rev/people.md "Idle behaviour"): a human tribe's brave never searches. Each hut
    with room checks every 16 turns (1.3 s) the 3 × 3 cells just outside its door, one cell out along its facing,
    and takes in the first brave of its tribe there that stands still, at rest, idle more than 16 turns, one per
    scan. Only computer tribes search (first own hut with room in list order within 16 cells, after 256 idle turns,
@@ -104,7 +104,7 @@ hut (max size) hides the red bar, it does not show it at 0.
 4. **Population**: every living unit of the tribe except the shaman, inside or out. Cap = sum of the supply of
    its built huts (`headcount::Housing::room`) plus a flat per-tribe base of 6 (`headcount::BASE_POPULATION`
    [exe]: hardcoded for every tribe when the level loads, whatever its huts, not in `constant.dat`;
-   pop3-rev-analysis.md "Breeding"), at most 200 - `min(200, 6 + sum(hut supply))`. `ai.rs` and the population
+   rev/buildings.md "Breeding"), at most 200 - `min(200, 6 + sum(hut supply))`. `ai.rs` and the population
    strip (`hud/population.rs`) read the same `room()`. The preacher conversion's and sermon's own `MAX_POPULATION`
    (200) checks are a separate, flat exe check on the tribe's population count, not this hut cap. A hut mid-growth
    (below) counts neither its old nor its new size for the brief window it is a construction site rather than
@@ -158,13 +158,13 @@ hut (max size) hides the red bar, it does not show it at 0.
    trace's own "WOOD_HUT_2/_3 300" confirms every size costs the same 3 pieces / 300 wood
    (`BuildingKind::wood_cost`, already 3 for every hut size).
 7. **Mana** [exe] (`GameMap::mana_income`, headcount.rs; every `MANA_UPDATE_FREQ` + 1 = 16 turns; the original
-   adds it every 4 turns, its gate never reads the file's value, pop3-rev-analysis.md "Income"), per tribe: sum
+   adds it every 4 turns, its gate never reads the file's value, rev/economy.md "Income"), per tribe: sum
    over its people of busy or idle mana (brave 15 / 4, warrior, spy, firewarrior and preacher 5 / 4, shaman 30
    always, wildmen and angel 0), then x `HUMAN_` or `COMPUTER_MANA_ADJUST` (8.8 fixed point) - ours always uses
    `HUMAN_` (×1.25): no AI/controller type exists yet to pick `COMPUTER_` instead (same gap `training.rs`'s
    `train_cost` already has). "Busy" is probably inside a building or working: [ours] inside a hut, working on a
    building or fetching wood (`headcount::State::Housed`/`Working`). The income charges the spells first, the rest
-   goes to the tribe's mana, capped at `MAX_MANA` (pop3-rev-analysis.md "Mana rules"). Praying at a totem is its
+   goes to the tribe's mana, capped at `MAX_MANA` (rev/economy.md "Mana rules"). Praying at a totem is its
    own gauge (worship.md), not mana.
 8. **Auto-work** (done - `GameMap::tend_auto_work`, `enter.rs`; off while `SET_AUTO_BUILD OFF`,
    `GameMap::auto_work`) [ours]: the same genuinely-idle, `HOUSE_DELAY`
@@ -174,7 +174,7 @@ hut (max size) hides the red bar, it does not show it at 0.
    or being dismantled) within `SITE_SEARCH_RADIUS_CELLS` (3, tighter than rule 3's 8: a site is usually
    staffed by braves already standing right next to it) that doesn't already have `MAX_AUTO_WORKERS` (4) hands
    on it, assigned exactly as `Order::Build` would (`GameMap::assign`). **Open question, left for a spec
-   session**: pop3-rev-analysis.md "Idle behaviour" reads the exe's own closest match for this (`0x4D9B50`, "an
+   session**: rev/people.md "Idle behaviour" reads the exe's own closest match for this (`0x4D9B50`, "an
    idle unit periodically relocates to any work site with free capacity") as gated to AI-controlled tribes
    only (`tribe_struct+0xC1F == 1`), never running for the player's own tribe - a player's own recollection of
    a human-controlled idle brave autonomously joining a construction site contradicts that reading, and is
@@ -205,17 +205,17 @@ A training hut makes no mana [community]. As in the game (checked by someone who
    leaves, everyone behind it moves up one spot.
 3. **One at a time**: the head of the queue walks in by the door and is trained for a while. The hut's tooltip
    shows the training progress, and the unit inside can be selected. In the original [exe] the bar is the training
-   building's stored mana over its cost, blinking while it is short of mana (pop3-rev-analysis.md "The panel's
-   training bar"). The exe disagrees on "one" (pop3-rev-analysis.md "The queue at the door"): the head goes in
+   building's stored mana over its cost, blinking while it is short of mana (rev/buildings.md "The panel's
+   training bar"). The exe disagrees on "one" (rev/buildings.md "The queue at the door"): the head goes in
    every 16 turns while fewer than 5 are inside, and they train together; not yet checked in the game. [player,
    reaffirmed]: training is always one at a time in play, never five together. Measured since
-   (pop3-rev-analysis.md "Level 1, live: when red trains"): trainees come out one at a time, 100 turns apart (8
+   (rev/ai.md "Level 1, live: when red trains"): trainees come out one at a time, 100 turns apart (8
    warriors), but 1 752 turns between the first two of a fresh hut, unexplained. The store rule (rule 4) cannot give
    a 100-turn spacing, so one live log of a fresh warrior hut's cost, store and occupants is needed before changing
    ours (the recipe is in that analysis's Open questions).
 4. **Mana** [exe]: no duration: the training building stores mana taken from each income before the spells (at
    most `cost / 32` per income), never from the bank, and trains when the store reaches the cost; so the more
-   income, the faster: at best 256-512 turns (21-43 s), scaling with the cost. No fixed duration to measure. Cancelled, the store goes back to the tribe at 100 per turn (pop3-rev-analysis.md
+   income, the faster: at best 256-512 turns (21-43 s), scaling with the cost. No fixed duration to measure. Cancelled, the store goes back to the tribe at 100 per turn (rev/buildings.md
    "Training buildings").
 5. **Done** [exe]: the trainee is deleted and a new person of the hut's kind made at the door (new id, full life),
    keeping only its queued orders and the ghost flag. A small room by the door lets it come out while the next in
@@ -256,7 +256,7 @@ building's kind letting others pass, five inside training together (the exe's co
 damage sending the trainee out.
 
 ## Balance and game turns
-The original counts in game turns, 12 per second (pop3-rev-analysis.md "Turns and timing"); one of our ticks is one
+The original counts in game turns, 12 per second (rev/turn.md "Turns and timing"); one of our ticks is one
 turn. Done: most of these rules' numbers live in one place, `game_core::balance`:
 - `Turns(u32)`: a duration in original game turns, as `constant.dat` stores it. `Balance::ticks(Turns) -> u32` is
   the identity today (one of our ticks is one original turn, confirmed [exe]) - a seam for a correction, not a

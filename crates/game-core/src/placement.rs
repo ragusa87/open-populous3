@@ -144,7 +144,7 @@ pub fn walls_touch(map: &GameMap, b: &Building, except: Option<BuildingId>) -> b
     map.buildings.iter().filter(|o| Some(o.id) != except).any(|o| o.walled_cells(size).iter().any(|&c| walled.iter().any(|&w| near(w, c))))
 }
 
-/// Whether the world point `p` is unexplored land to `b`'s owner (pop3-rev-analysis.md "Fog of war": a human tribe
+/// Whether the world point `p` is unexplored land to `b`'s owner (rev/fog-of-war.md "Fog of war": a human tribe
 /// cannot build over the fog).
 pub fn fogged(map: &GameMap, b: &Building, p: (u16, u16)) -> bool {
     b.owner.tribe().is_some_and(|t| map.fogged(t, (cell_of(p.0), cell_of(p.1))))

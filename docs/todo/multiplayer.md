@@ -11,6 +11,6 @@ Open work on multiplayer. Facts: [multiplayer.md](../specs/multiplayer.md). Prio
 - [ ] Host/join UI, lobby, reconnect; set `GameMap::multiplayer` at a multiplayer game's start.
 - [ ] Pause and game speed as `Command`s, so every peer agrees (single player only today, `game_speed.rs`).
 - [ ] Chat: `M` opens an 80-character line (other keys do nothing while typing); a toggle per other tribe plus "All"
-  picks the recipients, the last one cannot be unticked, none or "All" broadcasts (pop3-rev-analysis.md "Chat
+  picks the recipients, the last one cannot be unticked, none or "All" broadcasts (rev/ui.md "Chat
   (multiplayer)").
 - [ ] Document wire kinds 13-19 (`ClearSwamp`, the patrol/formation commands) in multiplayer.md "Wire format".

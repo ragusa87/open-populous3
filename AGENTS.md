@@ -11,12 +11,12 @@ from the user's own install.
 - Never quote original texts (level names, briefings, messages, UI strings) in code, tests, docs, commits or
   TODO: refer to them by their text number (docs/specs/language.md).
 - Memory addresses, struct offsets and function names of the original executable stay in
-  docs/specs/pop3-rev-analysis.md only: elsewhere cite its section ("Fight" [exe]).
+  docs/specs/rev/README.md only: elsewhere cite its section ("Fight" [exe]).
 - Never look at a screenshot or video of the original game running, for any purpose (not to check art, layout or
   behaviour either), and never ask for or fetch one. Renders of our own engine loading the user's original files
   (`just shot` with an install) are fine to check that they load right; they are never committed.
 - Clean room: reverse engineering (disassembly, tracing, live memory reads, running the original) happens only in
-  separate spec sessions, whose only output is docs/specs/pop3-rev-analysis.md and its tools. A coding session never
+  separate spec sessions, whose only output is docs/specs/rev/README.md and its tools. A coding session never
   reads, disassembles or runs the original executable and never traces anything itself: it implements from the docs.
   A fact the docs lack becomes a question in the matching `docs/todo/<slug>.md` backlog file for a spec session,
   or a guess tagged as such.
@@ -49,7 +49,7 @@ the matching spec still says.
 Four kinds of document, each with one job. Don't mix them: a fact in a backlog or a plan gets lost when the item or
 plan is removed.
 - **Specs** (`docs/specs/*.md`, `docs/architecture.md`): *how it works*, lasting. How the original behaves (traced
-  numbers and rules, citing pop3-rev-analysis.md sections), how ours does and why (`[ours]` choices, guesses tagged
+  numbers and rules, citing rev/README.md sections), how ours does and why (`[ours]` choices, guesses tagged
   as such), resolved investigations, dead ends not worth retrying, corrections (appended, not silently rewritten).
 - **Backlog** (`docs/todo/<slug>.md`, indexed by `TODO.md`): *what is left*, nothing else. One `- [ ]` line per task,
   short (what to do, where, a link to the spec section with the background). `- [ ] [spec] ...` marks a question
@@ -79,7 +79,7 @@ material, not documentation: it can be terse, provisional and wrong, and it is r
     - Add a short header noting it's archived (resolved, read as history not current state) and pointing at the
       final outcome (commits, the spec/todo entries it fed) so a reader doesn't stop at a stale "not yet decided".
     - Make it standalone: correct (don't silently rewrite) anything it said that later turned out wrong, the same
-      way `pop3-rev-analysis.md` appends corrections rather than editing history away.
+      way `rev/README.md` appends corrections rather than editing history away.
     - Update every tracked file that pointed at `docs/plans/<topic>.md` (`grep -rl` for the path) to the new
       location, or drop the reference, so nothing points at a path that no longer exists.
 - Never leave a finished plan in `docs/plans/`: everything there is assumed to be live work.
@@ -136,7 +136,7 @@ None of this persists across cloud sessions: put it in the environment's setup s
   State changes go through `Command` so lockstep replays match.
 - The tick (docs/architecture.md "The tick"): a new ticking object is a typed list on `GameMap` with its own
   `tick(&mut self, now, ...)`, its rhythm an `Every` checked with phase 0 and its lengths `Countdown`s (each constant
-  cites the original's constant name or its pop3-rev-analysis.md section, or says it is a guess), events out for
+  cites the original's constant name or its rev/README.md section, or says it is a guess), events out for
   anything it does to others, and one line in `GameMap::tick` at its place in the order. Removable objects get ids from `GameMap::new_id` (new kinds:
   typed `Id<T>` in a `Registry<T>`, `GameMap::new_id_of`).
 - An object coordinating several units (a fight, a sermon, a formation) is a coordinator (docs/specs/coordinators.md):

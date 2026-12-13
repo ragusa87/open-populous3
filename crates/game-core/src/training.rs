@@ -1,4 +1,4 @@
-//! Training (pop3-rev-analysis.md "Training buildings"): a follower inside a built training unit of its tribe sets
+//! Training (rev/buildings.md "Training buildings"): a follower inside a built training unit of its tribe sets
 //! the building's cost (`train_cost`); the mana distribution fills its store (`crate::production`), and once the
 //! store reaches the cost the trainee is replaced by a new person of the building's kind at the door. Ordered out
 //! before, it leaves unchanged and the store is given back (`Production::refund`).

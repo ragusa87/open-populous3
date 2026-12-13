@@ -17,7 +17,7 @@ pub struct CurveParams {
     pub curvature: f32,
 }
 
-/// Height units per render unit at relief x1: the original's, 1024 = 4 cells (pop3-rev-analysis.md "Landscape
+/// Height units per render unit at relief x1: the original's, 1024 = 4 cells (rev/camera.md "Landscape
 /// projection").
 pub const BASE_HEIGHT_SCALE: f32 = 1.0 / 256.0;
 /// Default relief: the original's.

@@ -1,5 +1,5 @@
 //! Firestorm's and Volcano's own fireball shot (`game_core::panicking_blast`), the "rain of fire" look
-//! (pop3-rev-analysis.md "Firestorm fireballs", docs/todo/spells.md) that was still missing: a bright ball falling straight
+//! (rev/fire.md "Firestorm fireballs", docs/todo/spells.md) that was still missing: a bright ball falling straight
 //! down from `FALL_HEIGHT`, trailing a few warm embers behind it (not `smoke.rs`'s grey puffs), landing in a
 //! quick flash that fades into a last puff of smoke. Our own invented flight (the original's own speed/fall-distance
 //! numbers are read but not followed exactly, same spirit as `volcano_rocks`'s own invented ejection):
@@ -27,7 +27,7 @@ const FALL_SECS: f32 = 0.4;
 const BURST_SECS: f32 = 0.55;
 
 /// The ball's size (cells) at the top of its fall and just before landing: it shrinks as it falls
-/// (pop3-rev-analysis.md "Firestorm fireballs": the original's own sprite shrinks the same way, "down to a single
+/// (rev/fire.md "Firestorm fireballs": the original's own sprite shrinks the same way, "down to a single
 /// pixel").
 const BALL_SIZE: (f32, f32) = (0.22, 0.05);
 const BALL_COLOUR: Color = Color::srgb(1.0, 0.65, 0.2);

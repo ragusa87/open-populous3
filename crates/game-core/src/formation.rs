@@ -1,4 +1,4 @@
-//! Formations (pop3-rev-analysis.md "Formations, guard posts and sidestepping" and "Formation membership: exact type
+//! Formations (rev/orders.md "Formations, guard posts and sidestepping" and "Formation membership: exact type
 //! match, never mixed" [exe]; units.md "Formations"): a block of one tribe's walkers of one person kind, all on a
 //! plain move order heading the same way, marching straight behind a leader on a fixed heading. It forms on the way
 //! (`GameMap::tend_formations`'s join pass: a walker of 24 turns or more joins a compatible formation near it or

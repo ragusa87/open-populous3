@@ -6,7 +6,7 @@ use crate::ui_button::Interaction;
 
 /// Our panel's width (`--no-original`), logical pixels.
 pub const PANEL_WIDTH: f32 = 204.0;
-/// The original panel's width, a share of the window's (pop3-rev-analysis.md "Side panel": 100 of 640).
+/// The original panel's width, a share of the window's (rev/ui.md "Side panel": 100 of 640).
 pub const ORIGINAL_SHARE: f32 = 100.0 / 640.0;
 pub const TABS: [&str; 3] = ["Spells", "Build", "Stats"];
 

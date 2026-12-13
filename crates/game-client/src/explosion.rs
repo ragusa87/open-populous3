@@ -1,5 +1,5 @@
 //! A building blowing up, drawn only (the simulation just removes it): its model's polygons fly off on their own,
-//! spinning, out from the middle and up, and each is gone the moment it lands (pop3-rev-analysis.md "Flying faces
+//! spinning, out from the middle and up, and each is gone the moment it lands (rev/buildings.md "Flying faces
 //! (the partial explosion)" [exe]). Started by a
 //! `BuildingExploded` message while the building's view is still drawn: its meshes are copied, so the explosion
 //! looks like whatever drew the building. Poses follow simulation time from the start tick, seeded by the

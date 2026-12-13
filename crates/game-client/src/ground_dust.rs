@@ -1,4 +1,4 @@
-//! Rock dust where something moves through the ground (pop3-rev-analysis.md "A totem a trigger creates rises out of
+//! Rock dust where something moves through the ground (rev/worship.md "A totem a trigger creates rises out of
 //! the ground", "Dust while rising and sinking"; the original's effect 7/0x33): a 20-turn burst standing where a
 //! moving model's outline crosses the ground line, for a totem rising or sinking and a reincarnation pillar coming
 //! up. The bursts are worked out from the motion itself (`schedule`), not accumulated per frame: a source carries
@@ -50,7 +50,7 @@ impl Burst {
 /// The bursts a model standing at `origin` (world units) raises while it moves through the ground, buried
 /// `depths[m]` world units at motion tick `m` (its `points` are world units from its origin, y up): each tick, of
 /// every second point (odd or even in turn), those within `UNDER` under the ground line, up to `PER_TICK`, none in a
-/// square where a burst still stands (pop3-rev-analysis.md "Dust while rising and sinking").
+/// square where a burst still stands (rev/worship.md "Dust while rising and sinking").
 pub fn schedule(origin: (i32, i32), points: &[[i32; 3]], depths: impl IntoIterator<Item = i32>) -> Vec<Burst> {
     let mut bursts: Vec<Burst> = Vec::new();
     for (m, depth) in depths.into_iter().enumerate() {

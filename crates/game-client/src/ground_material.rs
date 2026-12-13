@@ -27,7 +27,7 @@ const WATER_FREQUENCY: i32 = 24;
 const WATER_OPENNESS_RADIUS: i32 = 3;
 
 /// How far over the ground the sea is drawn at its corner `(x, z)` at `turn`, height units: `ground.wesl`'s
-/// `vertex` (pop3-rev-analysis.md "Water rendering (watdisp.dat)": two counter-scrolling `water` reads, summed, / 8)
+/// `vertex` (rev/terrain.md "Water rendering (watdisp.dat)": two counter-scrolling `water` reads, summed, / 8)
 /// times its open-water factor, 0 within a cell of land (`walkable`) rising to 1 at `WATER_OPENNESS_RADIUS`.
 pub fn water_lift_at_corner(water: &[u8], turn: u32, (x, z): (i32, i32), walkable: &impl Fn(i32, i32) -> bool) -> f32 {
     if water.len() < DISP_SIZE * DISP_SIZE {
@@ -67,7 +67,7 @@ pub fn drawn_water_lift(mats: &Assets<GroundMaterial>, images: &Assets<Image>, m
     water_lift(water, m.params.w as u32, at, &|x, z| !crate::terrain_texture::looks_like_sea(map, (x, z)))
 }
 
-/// `params.w` (pop3-rev-analysis.md "Water rendering (watdisp.dat)", confirmed by peterderivaz/populous, README
+/// `params.w` (rev/terrain.md "Water rendering (watdisp.dat)", confirmed by peterderivaz/populous, README
 /// "References"): `turn % 256`, the sea's own diagonal scroll phase (two counter-scrolling samples, so there is
 /// no net drift in any direction - only local swirls). Set every frame (`world.rs::animate_water`), independently
 /// of `fill`/`sync` - the sea must keep rippling even on a frame `rebuild_terrain` skips entirely because nothing
@@ -136,7 +136,7 @@ pub struct GroundMaterial {
     pub water_params: Vec4,
     /// The local player's explored cells (R8Unorm, 255 explored, 0 not: `fog_bytes`): bilinear, repeat-wrapped,
     /// grid-vertex-aligned like `channels`, so each corner takes its own cell's brightness and unexplored land fades
-    /// to black over one cell (pop3-rev-analysis.md "Fog of war" "Drawing"). All white without fog; always map-sized,
+    /// to black over one cell (rev/fog-of-war.md "Fog of war" "Drawing"). All white without fog; always map-sized,
     /// so a reveal rewrites it in place (`fog::sync_ground_fog`) instead of swapping in an image not uploaded yet.
     #[texture(14)]
     #[sampler(15)]

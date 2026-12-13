@@ -1,7 +1,7 @@
-//! The reward icon over a pyramid of knowledge (pop3-rev-analysis.md "The reward icon over a vault"): the panel's
+//! The reward icon over a pyramid of knowledge (rev/worship.md "The reward icon over a vault"): the panel's
 //! glyph of what it teaches (`hfx0-0.dat`, `icon_sprite`) as a fixed camera-facing billboard over the vault, and
 //! under it, 80 lower, an animated glow (hfx 1417-1432), 1072 terrain height units (4.19 cells) over the ground,
-//! just over the apex of the pyramid drawn at its own scale (pop3-rev-analysis.md "Model size"), over the middle of
+//! just over the apex of the pyramid drawn at its own scale (rev/camera.md "Model size"), over the middle of
 //! its head, leaning with it as the pyramid leans with the ground (`grounded::tilt_rotation`). Both go as the pyramid's top
 //! starts closing over the reward given (the player's choice: the original's go on the turn the vault fires, its
 //! gauge full). Without the original files, the generated spell glyph where there is one, no glow.

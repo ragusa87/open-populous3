@@ -1,4 +1,4 @@
-//! Spell effects (pop3-rev-analysis.md "Components"): what a spell leaves on the map once cast, each ticking on
+//! Spell effects (rev/spells.md "Components"): what a spell leaves on the map once cast, each ticking on
 //! its own rhythm for its own length. An effect reads the map and changes only itself: what it does to others
 //! comes out as `WorldEvent`s, which `GameMap::tend_effects` applies in order (architecture.md "The tick").
 
@@ -91,12 +91,12 @@ pub enum DamageKind {
     /// A swamp's kill (`swamp`): outright, any tribe (even the caster's own), shield or no shield — `hurts` never
     /// gates it (docs/todo/mana.md "Mana": unlike blast, lightning, swarm or hypnotise, a shielded unit still drowns).
     Swamp,
-    /// Not an outright kill (confirmed, pop3-rev-analysis.md "Volcano lava flow"): used only as `hurts`'s own
+    /// Not an outright kill (confirmed, rev/fire.md "Volcano lava flow"): used only as `hurts`'s own
     /// eligibility check for who a hot lava cell (`lava`) or Volcano's own turn-110 destruction catches fire
     /// (`WorldEvent::Ignite`) — any tribe (even the caster's own) and shield or no shield, sparing only the
     /// caster's own shaman.
     Lava,
-    /// A swarm's own sting (`swarm`, pop3-rev-analysis.md "Per spell" 5): spares the caster's own tribe (like
+    /// A swarm's own sting (`swarm`, rev/spell-effects.md "Per spell" 5): spares the caster's own tribe (like
     /// a blast) and, more broadly than Lightning/Lava's own "only the caster's shaman", every shaman of any
     /// tribe, and every Angel of Death too (docs/todo/units.md "Units": "shamans/angels excluded by a type table"). Blocked
     /// by a shield like a blast or lightning.
@@ -104,7 +104,7 @@ pub enum DamageKind {
     /// An Angel of Death releasing a carried victim (`angel_of_death`): outright, any tribe, shield or no shield
     /// — the grab itself already ignored it, same spirit as `Swamp`'s own kill.
     AngelOfDeath,
-    /// A thrown unit's hard landing (`unit::FALL_DAMAGE`): any tribe, shield or no shield (pop3-rev-analysis.md
+    /// A thrown unit's hard landing (`unit::FALL_DAMAGE`): any tribe, shield or no shield (rev/people.md
     /// "Person physics").
     Fall,
 }
@@ -209,7 +209,7 @@ impl Effect {
     }
 
     /// The ground shake (`ground_shake.rs` [client]) still playing under it, if any: Volcano's own pre-eruption
-    /// rumble and Earthquake's whole tremor (pop3-rev-analysis.md "rumbling"/"shake" — neither traced to a
+    /// rumble and Earthquake's whole tremor (rev/buildings.md "rumbling"/"shake" — neither traced to a
     /// magnitude or reach, `GroundShake`'s own fields are our best guess, see each kind's `ground_shake` method).
     pub fn ground_shake(&self) -> Option<GroundShake> {
         match self.kind {
@@ -230,7 +230,7 @@ pub struct GroundShake {
 
 /// Whether `kind` damage from tribe `from` hurts `u`: never the dead; a shielded unit only by a blow, a swamp or
 /// lava (those still drown/burn: docs/todo/mana.md "Mana"), a firewarrior's bolt stopped like any other magical attack
-/// (pop3-rev-analysis.md "Per spell", Shield; reported, not traced); a blast and a swarm spare the caster's own
+/// (rev/spell-effects.md "Per spell", Shield; reported, not traced); a blast and a swarm spare the caster's own
 /// tribe (no alliances yet), lightning and lava only the caster's own shaman, a swarm every shaman of any tribe —
 /// a *ghost* shaman is never exempt from either (confirmed, docs/plans/ghost.md: "no lava will kill the ghost" was
 /// about a ghost's own death looking different, not about being spared — she "has no real body", so the usual

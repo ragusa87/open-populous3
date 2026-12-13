@@ -1,4 +1,4 @@
-//! Volcano (pop3-rev-analysis.md "Per spell" 16), a multi-phase controller effect (docs/plans/spells.md "Volcano":
+//! Volcano (rev/spell-effects.md "Per spell" 16), a multi-phase controller effect (docs/plans/spells.md "Volcano":
 //! "should be structured as a multi-phase stateful effect ... same spirit as `LandBridge`/`Flatten` ... just with
 //! more phases"), `TOTAL_TURNS` (160) long:
 //! - `RUMBLE_TURNS` (80): rumbling only, no terrain change yet — drawn client-side as a trembling ground patch
@@ -20,13 +20,13 @@
 //!   its own growth/fade/ash lifecycle, up to 208 turns).
 //! - `FIREBALLS` (28, "about 22 small and 6 big": mechanically identical here, the split is visual only and not
 //!   given a damage difference) land one `panicking_blast` at a time at random points in the 6×6 area, spread
-//!   evenly (ceiling division) over `FIREBALL_START`-`FIREBALL_END` (cast turns 115-150: pop3-rev-analysis.md
+//!   evenly (ceiling division) over `FIREBALL_START`-`FIREBALL_END` (cast turns 115-150: rev/fire.md
 //!   "Volcano rocks", `ebp` in `[0x23,0x46]` + the 80-turn offset) — overlapping but not identical to the rocks'
 //!   own 105-130 window below, and starting while the cone is still rising (before `SHAPING_TURNS`). A pure
 //!   scheduler for its own sub-effects from here on, same spirit as Firestorm's (docs/plans/spells.md
 //!   "Firestorm"); both the lava and every fireball outlive the controller itself once it ends.
 //!
-//! The 26 decorative rocks (pop3-rev-analysis.md "Volcano rocks"), turns 105-130, are drawn client-side only: no
+//! The 26 decorative rocks (rev/fire.md "Volcano rocks"), turns 105-130, are drawn client-side only: no
 //! effect spawned, no damage, nothing for the simulation to do.
 
 use crate::effect::{DamageKind, Effect, EffectKind, TerrainChange};
@@ -53,7 +53,7 @@ pub const SLOPE_RADIUS_CELLS: f32 = 5.0;
 pub const CRATER_FLOOR: u16 = 0;
 /// "about 22 small and 6 big fireballs": 28 total, not mechanically distinguished (see module doc).
 pub const FIREBALLS: u32 = 22 + 6;
-/// Cast turns 115-150 (`ebp` 35-70 + 80, pop3-rev-analysis.md "Volcano rocks"): overlaps but does not match the
+/// Cast turns 115-150 (`ebp` 35-70 + 80, rev/fire.md "Volcano rocks"): overlaps but does not match the
 /// rocks' own 105-130 window (`volcano_rocks.rs` [client]).
 pub const FIREBALL_START: u32 = 115;
 pub const FIREBALL_END: u32 = 150;

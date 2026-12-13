@@ -1,4 +1,4 @@
-//! The globe's state and input (pop3-rev-analysis.md "Minimap and planet view" "Planet view": input,
+//! The globe's state and input (rev/ui.md "Minimap and planet view" "Planet view": input,
 //! transition), pure: the camera rig (`CameraRig::globe`) owns one while the planet view is open or on its way, and
 //! moves its focus by what this returns, the globe centre being the camera focus as in the original.
 //! Times are UI (camera) seconds, not sim time: the original counts frames, converted here at its frame rate where
@@ -15,7 +15,7 @@ pub const MORPH_SECS: f32 = 0.2;
 pub const DRAG_CELLS: f32 = 25.0;
 /// The spin kept on release: at most 4 cells a frame, at 30 frames a second [guess, as `MORPH_SECS`].
 pub const MAX_SPIN: f32 = 120.0;
-/// Cells a second the arrow keys turn it (pop3-rev-analysis.md "Planet view, dialog and panel details": about 15 at
+/// Cells a second the arrow keys turn it (rev/ui.md "Planet view, dialog and panel details": about 15 at
 /// 20 frames a second or more; the fast modifier's four times is not in: which key it is is not traced).
 pub const KEY_TURN: f32 = 15.0;
 

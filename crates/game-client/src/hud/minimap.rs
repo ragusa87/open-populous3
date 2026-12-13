@@ -1,4 +1,4 @@
-//! The minimap in the original panel's round window (pop3-rev-analysis.md "Minimap and planet view" "Minimap"):
+//! The minimap in the original panel's round window (rev/ui.md "Minimap and planet view" "Minimap"):
 //! the flat map, terrain only, centred on the camera focus and turned with its yaw (forward up), 5/6 of the map
 //! across. Not the planet view (a separate full-screen globe, `planet_view`). A click jumps the camera to the cell under
 //! the pointer, a drag moves it with the pointer; a right click opens the planet view, or closes it once open. While
@@ -125,7 +125,7 @@ impl Plugin for MinimapPlugin {
     }
 }
 
-/// What a click on the minimap does (pop3-rev-analysis.md "Minimap and planet view").
+/// What a click on the minimap does (rev/ui.md "Minimap and planet view").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Click {
     /// The left button: the camera to the point (or following a drag).

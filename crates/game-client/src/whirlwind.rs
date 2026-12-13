@@ -3,7 +3,7 @@
 //! (`EffectKind::WhirlwindDust`, 8 frames over their 8 turns) and the debris it carries or throws
 //! (`GameMap::debris`: a branch with its own sprites, a piece of wood as it lies on the ground, `wood::wood_frame`).
 //! With the original files: `hfx0-0.dat`'s alpha sprites, tint 2 in the gold `data/alpha.dat`
-//! gives it (pop3-rev-analysis.md "Whirlwind mechanics"). Without them (`--no-original`): our own rings, puffs and
+//! gives it (rev/spell-effects.md "Whirlwind mechanics"). Without them (`--no-original`): our own rings, puffs and
 //! twigs (`[ours]`).
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};

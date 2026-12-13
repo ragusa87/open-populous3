@@ -1,4 +1,4 @@
-//! The planet view's starfield (pop3-rev-analysis.md "Minimap and planet view" "What the globe shows"): 1000 fixed
+//! The planet view's starfield (rev/ui.md "Minimap and planet view" "What the globe shows"): 1000 fixed
 //! points from seed 123456789 in 8 whites, greys and blues, in 16 layers that scroll at 1/8 to 1/2 of the globe's
 //! spin, on black. One mesh of tiny squares, a child of the game camera far behind the planet, on `STARS_LAYER`
 //! (seen only in the planet view).

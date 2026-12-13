@@ -1,4 +1,4 @@
-//! A reincarnation site's levelling sparkles (pop3-rev-analysis.md "Levelling"): 32 gold sparkles evenly round the
+//! A reincarnation site's levelling sparkles (rev/worship.md "Levelling"): 32 gold sparkles evenly round the
 //! site, 320 world units out, each turn stepping 91/2048 of a turn round it and 160 outward (up to 2048, 4 cells),
 //! each dropping a small sparkle where it stands that twinkles out over 6 turns. A world view (`views::WorldView`)
 //! of each shaman levelling her site (`SiteBuildState::Levelling`), worked out from how far the levelling is, with

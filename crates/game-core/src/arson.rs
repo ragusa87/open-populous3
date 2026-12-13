@@ -1,4 +1,4 @@
-//! A spy setting a building on fire (docs/specs/units.md "Spies", pop3-rev-analysis.md "Arson: a separate order,
+//! A spy setting a building on fire (docs/specs/units.md "Spies", rev/orders.md "Arson: a separate order,
 //! kind 15"): it walks up to the middle of the building's wall, crouches, lights a firebrand and leaves it burning
 //! on the wall, and the building catches fire as if struck by lightning (`GameMap::set_fire`, lit by its real
 //! tribe), then it lingers. The computer's own order (`ai_spy.rs`), and a spy's attack on a building. Knocked out
@@ -52,7 +52,7 @@ impl GameMap {
     }
 
     /// Where a spy stands to set `building` on fire, wherever it comes from: against the middle of its back wall,
-    /// opposite the door (the original's one flagged wall cell, pop3-rev-analysis.md "Arson" substate 0); just
+    /// opposite the door (the original's one flagged wall cell, rev/orders.md "Arson" substate 0); just
     /// outside the walls, since ours cannot be stood on. Its door when that is not free ground.
     pub fn arson_spot(&self, building: BuildingId) -> Option<(u16, u16)> {
         let b = self.building(building)?;

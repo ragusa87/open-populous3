@@ -13,7 +13,7 @@ forward/back like the mouse, middle-drag rotates and tilts, Home/End tilt, the w
 (`WHEEL_ZOOM` per notch), Ctrl+wheel tilts, Shift+wheel or Shift+PgUp/PgDn change the field of view, Enter toggles
 the planet view, the original's north-up globe ("Planet view" below); a right click on the globe turns it there
 and zooms in. Leaving it restores the previous ground view (default: the original's fixed
-tilt 20.4 deg and eye 25.4 cells behind the focus, pop3-rev-analysis.md "Landscape projection"; fov 35 deg, not
+tilt 20.4 deg and eye 25.4 cells behind the focus, rev/camera.md "Landscape projection"; fov 35 deg, not
 traced, chosen to frame a view matched by eye on level 23 at 13.8 cells and 60 deg). Clear color fades from sky blue to space when zooming out. Changing level frames the
 level's start camera when its header gives one (`GameMap::start_camera`, `.hdr` start cell and angle, only levels 3,
 5, 21 and 79 do; the angle, read like the things' angles in the game's frame (`game_frame::GameYaw`), is where the camera
@@ -21,7 +21,7 @@ looks: checked on level 3, where from the stone circle the player's hut stands a
 the player's reincarnation site with angle 0 (looking towards the game's +z), else a low inland cell
 (`Heightmap::lowland_cell`). Generated maps and sandboxes look north (`map::OUR_MAPS_CAMERA`, angle 1024), as they are
 laid out.
-The camera pivots on the sea-level point under the focus, as the original's does (pop3-rev-analysis.md "Landscape
+The camera pivots on the sea-level point under the focus, as the original's does (rev/camera.md "Landscape
 projection"): the eye stays at `distance · sin(pitch)` above the sea (8.8 cells at the default view, 4.6 fully
 zoomed in, above the 4-cell highest ground), so panning across a hill never moves it up or down; the hill rises
 towards it and shows above the screen centre.
@@ -48,15 +48,15 @@ selection holding the shaman opens Spells, `panel::tab_for_selection`), one cont
 (`TabContent(n)`), info line under the grid.
 
 ### Original panel (`hud/original_*.rs`, `hud/frames.rs`, `hud/panel_tooltip.rs`)
-Built from `hfx0-0.dat` pieces as pop3-rev-analysis.md "Side panel: layout, spell tiles, followers row, tooltips"
+Built from `hfx0-0.dat` pieces as rev/ui.md "Side panel: layout, spell tiles, followers row, tooltips"
 lays it out, in 640x480 units (`Val::Vw`/`Vh`, so it scales x and y apart like the original). Frames are 9-slices
 composed on the CPU at the widget's size on screen, in pixels (`frames::compose`: corners at their native pixel
-size, edges and fill tiled at theirs, so only the spans grow with the window, as pop3-rev-analysis.md "Panel size
+size, edges and fill tiled at theirs, so only the spans grow with the window, as rev/ui.md "Panel size
 and screen resolution"; a set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites), recomposed
 when the widget's size changes.
 - Minimap window (690-693 rock ring) kept in its 100:96 proportions so it stays round on any window [ours], centred,
   the panel's width left on each side filled with the ring's outer left rock columns, mirror-tiled and stretched
-  (mirrored on the right: the ring's right edge has see-through pixels). Inside, the minimap (`minimap.rs`, pop3-rev-analysis.md "Minimap"), terrain
+  (mirrored on the right: the ring's right edge has see-through pixels). Inside, the minimap (`minimap.rs`, rev/ui.md "Minimap"), terrain
   only: the flat map, each cell's colour from the land colour table (a sea point row 120 column 64, land row
   height + 140 column its slope light, an unexplored cell near-black under fog), centred on the camera focus and
   turned with its yaw (forward up), 5/6 of the map across. Redrawn when the camera, the terrain or what is
@@ -64,7 +64,7 @@ when the widget's size changes.
   the centre [ours: the original moves 2 x 0.83 cells per pixel and puts the pointer back]; held, the camera
   follows the pointer's moves. A right click in the circle opens the planet view, or closes it once open; while
   the planet view is up or on its way a left click does nothing (`minimap::click`); a left click plays `0xDE`.
-  Outside the circle the image is see-through. On top, `minimap_marks` (pop3-rev-analysis.md "Minimap"), by the
+  Outside the circle the image is see-through. On top, `minimap_marks` (rev/ui.md "Minimap"), by the
   original's base-image pixel (6/5 of a window unit): buildings 2 x 2 in their tribe's colour made darker
   [guess: the original's second tribe shade is not read], people 2 x 2 in it, wildmen 1 (tan [ours: palette
   0xBF not resolved]), the shaman a 5-pixel disc ringed near-black, the fights' swords (our planet view's,
@@ -99,7 +99,7 @@ when the widget's size changes.
   drawn pressed [ours]. Tiles 31x43 at x 2/34/66, rows 44 apart from y 208 [guess]; the top row two tiles at 18/50,
   or three at 2/34/66 when Armageddon (else Teleport) is given [guess: their place is untraced; with both, as in
   a sandbox, Teleport has no tile]. No info line: the tooltips say what a tile is.
-- Build page (`original_build.rs`, pop3-rev-analysis.md "Build panel building buttons"): `build.rs`'s tiles as nine
+- Build page (`original_build.rs`, rev/ui.md "Build panel building buttons"): `build.rs`'s tiles as nine
   46 x 52 boxes at x 3 / 49, y 207 + 54 x row (none right of the camp fire), frame 794, 803 while an available one
   is hovered, 812 and the white picture 1046+k while a mouse button is held on it (no mark for the picked plan); the
   dark picture 1028+k at its own size scaled by the smaller of the window's width / 640 and height / 480, centred,
@@ -108,7 +108,7 @@ when the widget's size changes.
   A disabled button shows no frame, only the parchment: a building to discover the "?" (1055) over the faint gold
   1037+k, no tooltip, no click of any kind [ours: the original's tooltip 900]; an unknown one nothing at all.
   Not yet: the sparkle of availability 3.
-- Followers page (`original_followers_page.rs`, pop3-rev-analysis.md "Followers page"): rows Selected, Idle,
+- Followers page (`original_followers_page.rs`, rev/ui.md "Followers page"): rows Selected, Idle,
   Housed, Busy (our Working), Boats, Balloons at y 6/47/88/129/190/231 from the page's top (204), cells 15x34 in the
   followers row's frames and columns (x 2 + 16 n [guess, as that row]); first the row total with the row's icon
   (639/641/643/645, boat 653, balloon 647, +1 pressed), then a cell per type with the row's faded figure
@@ -159,7 +159,7 @@ full-width tile under the rows (`is_special`), empty when the level does not giv
 room for it.
 A tile: on top a dot per charge the spell holds (`max_charges`: blast 4, volcano 1), blue loaded, red gifted, a
 hollow (a dark pit) for room left; the spell's icon in the middle, most of the tile (the white glyph of `hfx0-0.dat` 1057-1074, drawn in the panel's dark ink;
-the original's panel uses its own dark / faded / bright glyphs 354-407 instead, pop3-rev-analysis.md "Side panel";
+the original's panel uses its own dark / faded / bright glyphs 354-407 instead, rev/ui.md "Side panel";
 `panel_glyph`: sprites.md; "?" 1055 for a spell to discover; its name without the original files or for Magical
 Shield and Bloodlust, which have none); at the bottom the charge on its way, the training unit's bar (`progress_bar`: yellow,
 the mana given over the cost; blue, the finer layer). Pure view model `tile_view(slot) -> TileView` (unit-tested):
@@ -192,7 +192,7 @@ Next: icons (Kenney game-icons), casting on the terrain, mana from followers, to
 Draws the player's `game_core::build_book::BuildBook` from the map (`player_builds` = `GameMap::tribe_state[PLAYER].buildings`:
 the level's own; generated maps and sandboxes: every kind). A 2 x 5 grid as the original's panel (`LAYOUT`): hut,
 drum tower; warrior hut, temple (preachers); spy hut, firewarrior hut; boat hut, airship hut; camp fire, an empty
-cell. A tile is the building's picture (pop3-rev-analysis.md "Build panel building buttons"; `hfx0-0.dat`,
+cell. A tile is the building's picture (rev/ui.md "Build panel building buttons"; `hfx0-0.dat`,
 untinted, in the cursor's order `virtual_cursor::plan_sprite`, as the original's buttons store them: the temple's
 is 1032, the firewarrior's 1031): the dark carved 1028-1036 when available, the bright 1046-1054 while hovered or
 pressed (the original: only while pressed); the "?" (1055) alone for plans to discover, inert (no hover light,
@@ -221,18 +221,18 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
   With the original files each label is the row's icon, `hfx0-0.dat` 1084 Selected, 1085 Idle, 1086 Housed,
   1087 Working, 1088 In balloon, 655 In boat (sprites.md); the text labels otherwise (`--no-original`).
   The original draws those as the faded figures inside its count cells; its row icons are 639 / 641 / 643 / 645,
-  boat 653, balloon 647 (pop3-rev-analysis.md "Followers page").
+  boat 653, balloon 647 (rev/ui.md "Followers page").
 - Look ("D1"): each number on a tile like the spell tiles (`PARCHMENT` panel, light tiles with a dark brown
   border), the totals on dark brown tiles with light figures; the Selected row on brighter gold tiles, its label
   in bold, its total darker; zeros dimmed. Labels never wrap.
-- Clicks (the Selected row is display only), as the original's follower icons (pop3-rev-analysis.md "Followers
+- Clicks (the Selected row is display only), as the original's follower icons (rev/ui.md "Followers
   panel icons: click, Ctrl + click, Shift + click" [exe]; `GameMap::next_unit`, `stats::Cell::pick`):
   - a number: the unit of that kind and row not selected yet nearest the camera's cell joins the selection, so
     three clicks on a 3 select all three; Ctrl + click: the 5 nearest (`MULTIPLE_SELECT_NUM`); Shift + click: all
     of them at once (Shift wins over Ctrl);
   - a row's total: the same over every kind of that row, never the shaman.
   The original's Followers page has the same rows, from its own state rule, with the Selected row clickable
-  (deselect) and vehicles counted, not people (pop3-rev-analysis.md "Followers page"; [../todo/ui.md](../todo/ui.md)).
+  (deselect) and vehicles counted, not people (rev/ui.md "Followers page"; [../todo/ui.md](../todo/ui.md)).
   The tiles do not show what is
   picked; the Selected row does. Hovering a tile or a total outlines it.
 - Counts read from the simulation each frame: `game_core::headcount` (`GameMap::headcount`, `state_of`, `kinds_of`
@@ -243,7 +243,7 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
   move, or out of a hut, is idle.
 
 ## Notifications
-The level's messages (pop3-rev-analysis.md "Messages: icons and the message dialog" and "Notifications").
+The level's messages (rev/ui.md "Messages: icons and the message dialog" and "Notifications").
 - **The list** (`game_core::message`, `GameMap::messages`): at most 32, oldest first; kinds narrative, objective,
   information, spell-cast / battle / worship alerts, return zoom, each with its timeout (500 turns for alerts, 100
   for return zoom), cap (1 narrative, 1 objective, 8 of each battle and worship alert) and bounce. Filled by the
@@ -272,12 +272,12 @@ The level's messages (pop3-rev-analysis.md "Messages: icons and the message dial
   battle, worship, return; `open`: the last one's dialog open).
 - **Alerts in the world**: a separate, already traced record draws a floating label at an event's position
   ("Notifications"); the enemy-spell and preaching triggers are still open there.
-- A separate **tower alert** (pop3-rev-analysis.md "Watchtower sentry scan and alarm"): a tower garrisoned by a
+- A separate **tower alert** (rev/ui.md "Watchtower sentry scan and alarm"): a tower garrisoned by a
   warrior scans its radius for a visible enemy and rallies nearby units into an attack, which raises the "you are
   in combat" signal; triggered by the player's B key, not every turn. What plays its sound is still open.
 
 ## Encyclopaedia (not yet implemented)
-The original's in-level help (book button, F1, the panel's "?" mode; pop3-rev-analysis.md "Encyclopaedia"): the
+The original's in-level help (book button, F1, the panel's "?" mode; rev/menus.md "Encyclopaedia"): the
 language texts 983-1070 as linked topics (a small markup: title, break, emphasis, link, inline icon), a fixed
 main-menu box, a picture box (animated follower, turning 3D model, spell icon) and the topic box with a scroll
 bar; Back, Forward, Home, Close over a history of 64 topics; topics locked until their spell or building is
@@ -319,13 +319,13 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   found inside]), huts as a 2D drawing in both modes (see below), camp fires, boats and
   balloons, trees and wood piles as a green triangle over a black one, each standing stone of a reincarnation site as a small
   circle of its tribe's colour with a cross in it (`shapes::pillar`) [from the player's account of the original;
-  correcting pop3-rev-analysis.md "What the globe shows", which reads a grey disc with two tribe-colour rings],
+  correcting rev/ui.md "What the globe shows", which reads a grey disc with two tribe-colour rings],
   prayer heads, and each fight's swords bottom-centred on its middle person, blinking 4 turns on, 4 off, through
   fog. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on. Another
   tribe's people also hide inside the discs of its own drum towers with a spy inside (`marks::spy_cover`: the spy's
   sight radius raised by the ground's height, as the player's towers' discs [guess: any garrison slot counts]),
   and its vehicles carrying a spy hide with whoever rides them; its buildings stay [guess: the original's rule
-  names things "inside" the discs, read here as people] (pop3-rev-analysis.md "What the globe shows").
+  names things "inside" the discs, read here as people] (rev/ui.md "What the globe shows").
 - The icons are the original panel sprites with an install (`IconImages::sprite`, the numbers in
   `planet_view::marks`); ours otherwise (`shapes::stand_in`). Icons and trees are drawn
   front-on, as if the game were 2D seen from the side, not from above; buildings are white whatever their tribe,
@@ -343,7 +343,7 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   front, like the other buildings' stand-ins but wider, its places on the wall (`BuildingKind::capacity`: 3 / 4 / 5)
   as a die's pips on a 3 x 3 grid (`shapes::pips`: 3 a diagonal, 4 the corners, 5 the corners and the middle)
   [ours], a dark ring each, filled with the owner's colour for each person inside; all empty on another tribe's.
-  The original picks panel sprites 134 / 138 / 143 plus the occupants (pop3-rev-analysis.md "What the globe
+  The original picks panel sprites 134 / 138 / 143 plus the occupants (rev/ui.md "What the globe
   shows"), flat drawings of the same thing; we draw ours even with an
   install [ours], so the hut reads the same in both modes.
 - `planet_view::stars`: the sky is black with the original's starfield, 1000 fixed points from seed 123456789 in 8
@@ -357,9 +357,9 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   (`footprints::tower_discs`), its radius the first occupant's detection radius (`Balance::detection`,
   `<TYPE>_DT_RADIUS`: brave 4, warrior 7, preacher 5, spy 5, firewarrior 8, shaman 3 cells) raised by the ground
   height `h` (0..1024) under the tower's centre, `R + floor(h R / 2048)`, at most 1.5 R (`footprints::coverage_radius`,
-  pop3-rev-analysis.md "Tower coverage radius"), plus a solid outline, 0.2 cells wide [ours: the original's a
+  rev/ui.md "Tower coverage radius"), plus a solid outline, 0.2 cells wide [ours: the original's a
   line], at the first occupant's attack reach when that is a preacher (2.5 cells) or a firewarrior (15: 11, + 4
-  from a tower) (`footprints::attack_reach`, pop3-rev-analysis.md "What the globe shows"). An empty tower has no disc.
+  from a tower) (`footprints::attack_reach`, rev/ui.md "What the globe shows"). An empty tower has no disc.
   Another tribe's finished drum tower (not on the player's side), manned or not, gets the same disc, no outline, in its own
   colour at 2 cells (`ENEMY_TOWER_RADIUS`) once the player has explored its cell; an ally's none.
   The plan being placed (Build tab or camp fire) follows the pointer on the globe (`blueprint::ground_under_mouse`
@@ -384,7 +384,7 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
 - Not yet (docs/todo/ui.md): effects (type 2's shrinking ring, three effects' own sprites, type 0x1B's squares), a
   disguised spy's colour.
 
-The original (pop3-rev-analysis.md "Minimap and planet view"): Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell
+The original (rev/ui.md "Minimap and planet view"): Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell
 hemisphere by inverse stereographic projection, always north-up, smooth, lit from the upper right, over a fixed
 starfield. Nothing is drawn as its 3D model: every thing is a dedicated mark, person shapes by type, building icons by kind and tower garrison
 (sprites.md, hfx 115-150), translucent footprints, boats and balloons by tribe, trees as triangles, fight swords; the
@@ -405,7 +405,7 @@ and enters a `ready` span: captures (`dev`) and `tools/trace_top.py` count from 
 
 ## Main menu (`menu/`)
 The original's menus (the page tree, options, the in-level pause menu, keyboard/mouse rules, and their look) are
-in pop3-rev-analysis.md "Front-end menus". Ours keeps its page tree, trimmed to what we have (no multiplayer, demo,
+in rev/menus.md "Front-end menus". Ours keeps its page tree, trimmed to what we have (no multiplayer, demo,
 credits or trailer), and its input rules; the look is our own. One navigation, pure (`menu::pages`: what each
 page lists; `menu::nav`: focus, hover, what an input does), read by the look that draws it (`menu::bevy_view`).
 Our look [ours]: behind the main menu a dusk sky (night at the top, a warm glow rising from the horizon) with 70
@@ -463,7 +463,7 @@ while playing. Behind the menu the game camera is off (no terrain, units or HUD 
 are on an overlay camera (`OverlayCamera`, order 1) that clears the window in the menu and draws over the game otherwise. `POP3_START=menu|game|sandbox-walk|sandbox-units|sandbox-buildings|sandbox-worship|sandbox-spells|sandbox-vehicles|sandbox-bridge|sandbox-whirlwind` picks the start; screenshots start in the game by default.
 
 ## Tutorial
-The main menu's Tutorial starts `levl2079`, the original's only tutorial, when the install has it (pop3-rev-analysis.md
+The main menu's Tutorial starts `levl2079`, the original's only tutorial, when the install has it (rev/levels.md
 "The tutorial level"); `TUTORIAL_AT=blast` starts it at its Blast lesson. A tutorial win changes no campaign progress
 and goes back to the main menu [ours: the original's screen after it is not traced]. Its pause menu is the short one
 (no Save/Load game). Not yet: the first-run "play the Tutorial?" prompt and the stored option that stops it, the

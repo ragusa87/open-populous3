@@ -8,7 +8,7 @@ undone.
 - [ ] An exhausted totem's sink as the original, for every look: start the turn the last gift is given (during the
   stone totem's spiral, no hold), 3 units a turn to 700 / 600 / 550 deep, the winged death totem after 128 turns,
   sound 0x9F every 32 turns (ours: turn 2 s, hold 1 s, sink 4 s) ([worship.md "Totems"](../specs/worship.md#totems-scenery-9)).
-- [ ] Stone totem re-arm (pop3-rev-analysis.md "Worship: totem re-arm, head damage, gift effects, cinematic,
+- [ ] Stone totem re-arm (rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic,
   prison"): after a non-final firing it snaps back to its fresh pose one turn after the gifts; no reverse
   animation, no smoke; `NumOccurences` < 0 stays twisted.
 - [ ] A head rising or sinking (same section): 3 x 3 cells, every 32 turns a quarter of each building cell's wear

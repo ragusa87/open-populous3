@@ -23,7 +23,7 @@ use game_core::time::Ticks;
 const LOOP: Ticks = Ticks::millis(750);
 /// Largest size of a star (cells). `site_shot.rs`'s own, much shorter-lived twinkles (`twinkle_at`) share
 /// this same size/rise, just a different tint and a much shorter loop - the original's own in-flight
-/// decoration is "visually indistinguishable in style" from these (pop3-rev-analysis.md "Build/rebuild
+/// decoration is "visually indistinguishable in style" from these (rev/worship.md "Build/rebuild
 /// ritual").
 pub(crate) const SIZE: f32 = 0.22;
 /// How high a star rises over a twinkle, from `LIFT` over the ground (render units).

@@ -1,9 +1,9 @@
-//! Hypnotism (pop3-rev-analysis.md "Per spell" 7), an effect (`effect::EffectKind::Hypnotism`): aimed at a point
+//! Hypnotism (rev/spell-effects.md "Per spell" 7), an effect (`effect::EffectKind::Hypnotism`): aimed at a point
 //! like a blast. On its one turn, the `HYPNO_NUM_PEOPLE` nearest people of other tribes in its 3 × 3 cells
-//! (`nearest::in_block`, pop3-rev-analysis.md "Components" "Nearest-N selector") — not a wildman, not a shaman, not
+//! (`nearest::in_block`, rev/spells.md "Components" "Nearest-N selector") — not a wildman, not a shaman, not
 //! a shielded one — join the caster's tribe for `status::HYPNO_STEPS` steps (`WorldEvent::Hypnotize`,
 //! `GameMap::hypnotize`); one not already hypnotised sorts before one that is, regardless of distance
-//! (`nearest::nearest_n_fresh_first`, the shared selector, pop3-rev-analysis.md 0x515E30): a cast reaches fresh
+//! (`nearest::nearest_n_fresh_first`, the shared selector, rev/reference.md 0x515E30): a cast reaches fresh
 //! captives first, recapturing an already-hypnotised one only to fill what's left (confirmed, docs/specs/spells.md
 //! "Magical Shield"). Once `HYPNO_STEPS` runs out, each one reverts to its own *original* tribe
 //! (`GameMap::revert_expired_hypnosis`) — the one before its first capture, even through several recaptures by
@@ -69,7 +69,7 @@ impl GameMap {
 
     /// `GIVE_UP_AND_SULK`'s sweep (`0x41CA10`): every unit `tribe` currently holds hypnotised has its
     /// revert countdown replaced wholesale with `GIVEUP_HYPNO_BASIS + rand(GIVEUP_HYPNO_RANGE_MIN..=
-    /// GIVEUP_HYPNO_RANGE_MAX)` steps, regardless of what was left (pop3-rev-analysis.md, confirmed).
+    /// GIVEUP_HYPNO_RANGE_MAX)` steps, regardless of what was left (rev/README.md, confirmed).
     pub(crate) fn ai_shorten_hypnotism(&mut self, tribe: TribeId) {
         use crate::status::{Timed, GIVEUP_HYPNO_BASIS, GIVEUP_HYPNO_RANGE_MAX, GIVEUP_HYPNO_RANGE_MIN};
         let span = GIVEUP_HYPNO_RANGE_MAX - GIVEUP_HYPNO_RANGE_MIN + 1;

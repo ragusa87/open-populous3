@@ -3,7 +3,7 @@
 //! (`camera::camera_input` is suppressed the same way `armageddon::input_locked` already suppresses
 //! it) and a "Flyby" banner blinks bottom-right. Space (if `allow_interrupt`) sends
 //! `Command::CancelFlyby`: the banner switches to "Cancelled flyby" and the camera eases, over a
-//! grace period (`game_core::ai_script::FLYBY_CANCEL_GRACE_TICKS`, ~3s, measured live - pop3-rev-analysis.md
+//! grace period (`game_core::ai_script::FLYBY_CANCEL_GRACE_TICKS`, ~3s, measured live - rev/camera.md
 //! "Flyby cancel"), from wherever it was at
 //! that moment to the flyby's own last position (`end_target` if the script set one, else each
 //! channel's own last keyframe) — the same place it would have settled at had it been let play out,
@@ -12,7 +12,7 @@
 //!
 //! The zoom (-100..100) -> `pitch` mapping is a piecewise-linear fit through real (zoom, pitch) pairs
 //! measured live off two independent flyby captures, matched to level 1's own `FLYBY_SET_EVENT_ZOOM`
-//! keyframes (pop3-rev-analysis.md "The AI-script zoom channel, traced end to end"): the script's bounded
+//! keyframes (rev/camera.md "The AI-script zoom channel, traced end to end"): the script's bounded
 //! `-100..100` never reaches `PITCH_RANGE`'s own confirmed extremes (those come from physically holding the
 //! manual zoom key to the whole-planet globe view, a different input entirely) - `zoom_to_pitch` used to be
 //! fit against that wrong range. Zoom 80..100 is still a guess (no level script traced so far exercises past
@@ -20,7 +20,7 @@
 //!
 //! The original's "zoom" is a coordinated multi-field blend, not just a pitch+bend orbit at a fixed lens:
 //! `zoom_to_fov` drives `CameraRig.fov` the same way `zoom_to_pitch` drives pitch, fit to live-measured
-//! vertical FOV values at the same keyframes (pop3-rev-analysis.md "Zoom changes effective FOV too" - a real
+//! vertical FOV values at the same keyframes (rev/camera.md "Zoom changes effective FOV too" - a real
 //! telephoto effect zoomed in, not a wider view as `camera::DEFAULT_FOV`'s own "matched by eye" guess assumed).
 
 use crate::camera::CameraRig;
@@ -109,7 +109,7 @@ fn piecewise_deg(knots: &[(f32, f32)], z: f32) -> f32 {
 
 /// `-100 (out) .. 100 (in)` (ai-scripts.md "Flybys": "z from -100 (out) to 100 (in)") onto pitch: a
 /// piecewise-linear fit through real (zoom, pitch) pairs traced off two independent flyby captures
-/// (pop3-rev-analysis.md "The AI-script zoom channel, traced end to end"). `PITCH_KNOTS`' first 4 points are
+/// (rev/camera.md "The AI-script zoom channel, traced end to end"). `PITCH_KNOTS`' first 4 points are
 /// that trace; the last (100, `PITCH_RANGE.0`) extends the same slope the 10..80 trace already has out to
 /// full zoom-in - unconfirmed past 80, but it lands within half a degree of a straight extrapolation, so
 /// likely close. Distance is left alone, same as manual zoom (`camera::adjust_view`).
@@ -120,7 +120,7 @@ fn zoom_to_pitch(z: f32) -> f32 {
 }
 
 /// `-100..100` onto vertical field of view: a piecewise-linear fit through live-measured FOV_y values at the
-/// same keyframes `PITCH_KNOTS` was fit from (pop3-rev-analysis.md "Zoom changes effective FOV too": the
+/// same keyframes `PITCH_KNOTS` was fit from (rev/camera.md "Zoom changes effective FOV too": the
 /// zoom channel also blends the per-axis screen-scale factor `Q`, `focal_px = Q·2^(S-16)`,
 /// `FOV_y = 2·atan(half_height/focal_px)` - window-size-independent once converted to degrees). Zoom
 /// 80..100 has no trace either; `FOV_KNOTS`' last point extends the 0..80 trace's own slope, the same
@@ -132,7 +132,7 @@ fn zoom_to_fov(z: f32) -> f32 {
 }
 
 /// A raw `POS`/`TOOLTIP`/`END_TARGET` x or z value is a cell index at half-cell resolution
-/// (pop3-rev-analysis.md "Correction: raw byte is HALF-cell, not a literal cell index").
+/// (rev/camera.md "Correction: raw byte is HALF-cell, not a literal cell index").
 fn half_cell(raw: i32) -> f32 {
     raw as f32 * 0.5
 }
@@ -248,7 +248,7 @@ mod tests {
     use super::*;
     use crate::camera::PITCH_RANGE;
 
-    /// pop3-rev-analysis.md "The AI-script zoom channel, traced end to end": real (zoom, pitch) pairs measured
+    /// rev/camera.md "The AI-script zoom channel, traced end to end": real (zoom, pitch) pairs measured
     /// live off two independent flyby captures, matched to level 1's own `FLYBY_SET_EVENT_ZOOM` keyframes -
     /// pinned so a later cleanup can't simplify the piecewise curve back into a straight line across
     /// `PITCH_RANGE` (the wrong range entirely: that one comes from manual zoom's much wider physical reach)
@@ -266,7 +266,7 @@ mod tests {
         assert!((zoom_to_pitch(100.0) - PITCH_RANGE.0).abs() < 1e-6, "unconfirmed past zoom 80, but lands here by construction");
     }
 
-    /// pop3-rev-analysis.md "Zoom changes effective FOV too": live-measured vertical FOV at the same
+    /// rev/camera.md "Zoom changes effective FOV too": live-measured vertical FOV at the same
     /// keyframes `zoom_to_pitch` was calibrated from - zoomed in narrows the lens (a telephoto effect), it
     /// does not widen it the way `camera::DEFAULT_FOV`'s "matched by eye" guess alone would suggest.
     #[test]
@@ -320,7 +320,7 @@ mod tests {
         assert_eq!(half_cell(1), 0.5);
     }
 
-    /// pop3-rev-analysis.md "D3D axis caveat": `yaw_true = -raw * 360/2048` (mod 360), confirmed against
+    /// rev/camera.md "D3D axis caveat": `yaw_true = -raw * 360/2048` (mod 360), confirmed against
     /// two independently captured full-flyby traces to within ~0.5-4° on 4 keyframes each (docs/todo/ai.md
     /// "Camera flyby state") - a regression test so the mirror negation in `render_yaw` doesn't get
     /// "simplified away" later with nothing to catch it.

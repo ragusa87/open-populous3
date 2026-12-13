@@ -1,4 +1,4 @@
-//! The message icons falling into their column (pop3-rev-analysis.md "Messages: icons and the message dialog", "Icon
+//! The message icons falling into their column (rev/ui.md "Messages: icons and the message dialog", "Icon
 //! physics"): oldest at the bottom of the screen, each newer one resting on the one before, dropped from the top
 //! under gravity and bouncing. Heights and speeds in 1/65536 of the screen height, one step per frame of the
 //! original.

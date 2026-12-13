@@ -1,4 +1,4 @@
-//! The level's messages on screen (ui-and-editor.md "Notifications", pop3-rev-analysis.md "Messages: icons and the
+//! The level's messages on screen (ui-and-editor.md "Notifications", rev/ui.md "Messages: icons and the
 //! message dialog"): their icons falling into a column right of the panel, and the open one's dialog. The list and
 //! the dialog's opening and closing are game-core's (`GameMap::messages`); here the falling, the drawing, the
 //! clicks and keys turned into commands. Original look with the original files, ours without.

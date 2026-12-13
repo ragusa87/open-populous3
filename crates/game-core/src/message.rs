@@ -1,4 +1,4 @@
-//! The level's messages (pop3-rev-analysis.md "Messages: icons and the message dialog"): icons in a column right of
+//! The level's messages (rev/ui.md "Messages: icons and the message dialog"): icons in a column right of
 //! the panel, each with an optional text that opens as a modal dialog. While a dialog is open the game turn does not
 //! run (`Messages::holds_turn`): the driver runs no tick and applies only the message commands until it closes.
 

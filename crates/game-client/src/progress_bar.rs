@@ -1,4 +1,4 @@
-//! A progress bar widget, the original's training bar (pop3-rev-analysis.md "The panel's training bar"): a dark
+//! A progress bar widget, the original's training bar (rev/buildings.md "The panel's training bar"): a dark
 //! track, its overall fill, and under it a finer layer that sweeps the whole width each time the fill moves a pixel
 //! (`fine_fill`). Used by the tooltips (a training unit, a vehicle hut, prayers) and the spell tiles (a spell's
 //! charge). Whoever owns a bar writes its `ProgressBar`; `size_bars` and `blink_bars` draw it.

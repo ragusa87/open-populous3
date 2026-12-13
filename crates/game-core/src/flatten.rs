@@ -1,4 +1,4 @@
-//! Flatten (pop3-rev-analysis.md "Flatten (effect state 31)"), an effect (`effect::EffectKind::Flatten`): the 45
+//! Flatten (rev/spell-effects.md "Flatten (effect state 31)"), an effect (`effect::EffectKind::Flatten`): the 45
 //! height points around the cast point's cell corner move towards the ground height at the exact cast point over
 //! `DURATION` turns, each once a radius growing from the point reaches it, so the middle levels first.
 

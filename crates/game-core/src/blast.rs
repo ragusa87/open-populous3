@@ -1,4 +1,4 @@
-//! The simple blast (pop3-rev-analysis.md "Components", "Blast push and flight"), an effect
+//! The simple blast (rev/spells.md "Components", "Blast push and flight"), an effect
 //! (`effect::EffectKind::SimpleBlast`): 3 turns, each walking the rings of cells around its own cell out to ring 2, 4
 //! then 5 (`BlastConfig::rings`), in the original's ring order (`ring_walk`: each ring's first cell, straight +z,
 //! comes twice, but the last ring's). Everyone in a walked cell but the caster's own shaman and angels is pushed (`push_from`), each visit
@@ -7,12 +7,12 @@
 //! of its velocity on each turn it is pushed (`Unit::blast_pushed`, `physics::launch`), so it flies on between the
 //! blast's turns and is pushed less, or not found, on the next. Each turn every vehicle in
 //! the turn's radius takes `DAMAGE_PERSON` too (`GameMap::damage_vehicle` spares the caster's tribe;
-//! pop3-rev-analysis.md "Life, damage and destruction"). Every building whose centre ever enters that radius takes
+//! rev/vehicles.md "Life, damage and destruction"). Every building whose centre ever enters that radius takes
 //! `DAMAGE_BLDG` wear once (confirmed: unlike people/vehicles, not repeated every turn it stays in range), feeding
 //! the same accumulator hacking and firewarrior bolts do (combat.md "Attacking a building"). In the tutorial,
 //! Blast's own blast is the lethal short one (`BlastConfig::TUTORIAL`).
 //!
-//! Once the fireball lands, its own cast chain spawns this blast alongside two siblings (pop3-rev-analysis.md
+//! Once the fireball lands, its own cast chain spawns this blast alongside two siblings (rev/fire.md
 //! "Blast's own cast chain", `impact_events`): the burn cell (a tree there catches fire, or else a short ground
 //! fire) and a short explosion burst (`explosion_effect`), purely cosmetic.
 
@@ -39,7 +39,7 @@ pub const PUSH_OUT: i32 = 140;
 pub const PUSH_UP: i32 = 98;
 /// `BLAST_DAMAGE_PERSON` (exe 50, not in the file): each turn, to each person in the radius.
 pub const DAMAGE_PERSON: u16 = 50;
-/// `BLAST_DAMAGE_BLDG` (exe 40, pop3-rev-analysis.md "Components"/"Attacking a building"): once, to each building
+/// `BLAST_DAMAGE_BLDG` (exe 40, rev/spells.md "Components"/"Attacking a building"): once, to each building
 /// the blast ever reaches, feeding its wear accumulator.
 pub const DAMAGE_BLDG: u16 = 40;
 /// `BLAST_FRIEND_AFFECT` (exe 5): at most this many pushes of friendly people, on the last turn only, a person
@@ -109,7 +109,7 @@ pub fn spell_config(tutorial: bool) -> BlastConfig {
 /// ("Blast push and flight"): ring k holds the offsets at distance [k, k + 1), clockwise from (0, +k) through +x;
 /// its first cell comes again when the walk moves on to the next ring (the iterator's quirk), never after the last
 /// one. The original reads these rings from MWSEARCH.DAT; computed here, they are the same cells in the same order
-/// (pop3-rev-analysis.md "Blast push and flight": ring r = floor(sqrt(dx² + dz²)) == r, by angle, no ties).
+/// (rev/spells.md "Blast push and flight": ring r = floor(sqrt(dx² + dz²)) == r, by angle, no ties).
 pub fn ring_walk(last: u8) -> Vec<(i32, i32)> {
     let mut walk = Vec::new();
     let r = last as i32 + 1;
@@ -136,7 +136,7 @@ fn clockwise_from_z(dx: i32, dz: i32) -> (u8, i64) {
     (quadrant, (a as i64) * 1_000_000 / ((a + b).max(1) as i64))
 }
 
-/// Blast's own impact burst (pop3-rev-analysis.md "Blast's own cast chain": effect 7/0x26, "explosion 1" - a
+/// Blast's own impact burst (rev/fire.md "Blast's own cast chain": effect 7/0x26, "explosion 1" - a
 /// 30-frame alpha sprite, hfx 1099-1128, sound 0xB2 and the same dynamic ground-light call the flying shot itself
 /// carries), an effect only seen: it does nothing to the world, the client draws it for its length
 /// (`blast_impact.rs` [client]).
@@ -148,7 +148,7 @@ pub fn explosion_effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
 }
 
 /// The sibling effects Blast's own cast chain spawns alongside the damaging blast once the fireball lands
-/// (pop3-rev-analysis.md "Blast's own cast chain"): the burn cell (a tree there catches fire, or else a short
+/// (rev/fire.md "Blast's own cast chain"): the burn cell (a tree there catches fire, or else a short
 /// ground fire) and the explosion burst. Still missing from this list: the plain grey smoke puff (7/0x03, 4-turn
 /// life) the chain also spawns - a generic trail/puff primitive shared with the firewarrior's own bolt and other
 /// shots, not modelled yet (docs/todo/spells.md "Shots").
@@ -318,7 +318,7 @@ pub fn push(at: (u16, u16), pos: (u16, u16), reach: u32) -> Option<Velocity> {
 
 /// `out`, scaled by how the ground rises or falls 32 world units ahead along the push direction `(dx, dz)` at
 /// distance `d`: about ×1.06 on flat ground, up to ×2 where it falls away, floored at 3 against a rising slope
-/// (pop3-rev-analysis.md "Blast push and flight": `len ± len × clamp(|h|, 1, 16) / 16`, at least 3).
+/// (rev/spells.md "Blast push and flight": `len ± len × clamp(|h|, 1, 16) / 16`, at least 3).
 fn slope_factor(terrain: &Heightmap, pos: (u16, u16), dx: i32, dz: i32, d: u32, out: i32) -> i32 {
     if d == 0 || out == 0 {
         return out;

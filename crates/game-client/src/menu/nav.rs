@@ -1,4 +1,4 @@
-//! Moving through the menus (pop3-rev-analysis.md "Front-end menus", "Input"): pure, no drawing. Keyboard focus and
+//! Moving through the menus (rev/menus.md "Front-end menus", "Input"): pure, no drawing. Keyboard focus and
 //! mouse hover are kept apart: keys move the focus and leave mouse mode, the mouse hovers without moving the focus,
 //! the highlight follows whichever mode is on. Each page remembers its focused entry between visits.
 

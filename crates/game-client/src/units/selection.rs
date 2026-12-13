@@ -516,7 +516,7 @@ pub fn attack_click(map: &game_core::map::GameMap, selected: &[UnitId], hovered:
     (!orders.is_empty()).then_some(orders)
 }
 
-/// `G` (pop3-rev-analysis.md "Guard the shaman"): any non-shaman unit in `selected` escorts the shaman
+/// `G` (rev/ui.md "Guard the shaman"): any non-shaman unit in `selected` escorts the shaman
 /// (`Order::Guard`), and the caller should clear the selection, matching the original auto-deselecting them
 /// once given the order; nothing but her, or nothing at all, instead stops every one of the player's own units
 /// currently guarding (`Command::CancelGuard`), and the selection stays as it is.

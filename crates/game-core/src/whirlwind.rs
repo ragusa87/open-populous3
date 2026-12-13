@@ -1,4 +1,4 @@
-//! Whirlwind (pop3-rev-analysis.md "Whirlwind mechanics"), an effect (`effect::EffectKind::Whirlwind`): an invisible
+//! Whirlwind (rev/spell-effects.md "Whirlwind mechanics"), an effect (`effect::EffectKind::Whirlwind`): an invisible
 //! mover dragging 16 jittered funnel segments, active `ACTIVE` turns (homing on its target `WANDER` of them, then
 //! drifting away from where the caster stood), then shrinking from the top for `DISSIPATE`. Every active turn it
 //! acts on the cell under its bottom segment: people are lifted on a spiral (`Action::Whirled`, `GameMap::tend_whirled`)

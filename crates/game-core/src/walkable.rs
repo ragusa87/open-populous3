@@ -1,4 +1,4 @@
-//! Where a person can stand (pop3-rev-analysis.md "Walkable slope"): per quarter cell (256 × 256 units), the corner
+//! Where a person can stand (rev/people.md "Walkable slope"): per quarter cell (256 × 256 units), the corner
 //! heights of the cell's triangle it lies in spread at most `WALK_ALT_DIFF2`. A cell is split into two triangles
 //! along one of its diagonals (`Diagonal::of`, from its corner heights); the two quarters the fold crosses take all
 //! four corners. Computed from the heights when asked, so always current: the original caches it as a bitmap rebuilt

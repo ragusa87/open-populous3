@@ -1,9 +1,9 @@
-//! A player's mana (pop3-rev-analysis.md "Mana rules"): what is gained or spent during a turn waits in
+//! A player's mana (rev/economy.md "Mana rules"): what is gained or spent during a turn waits in
 //! `incoming` (`add`); once per turn `tick` adds the income, feeds the training
 //! units (`crate::production`), charges the spells and banks the rest. Only `tick` changes the bank, the
 //! spell charges and the training units' stores.
 //!
-//! `advisor_eta`/`advisor_fraction` are the HUD mana bar's own basis (pop3-rev-analysis.md "The mana bar
+//! `advisor_eta`/`advisor_fraction` are the HUD mana bar's own basis (rev/economy.md "The mana bar
 //! (HUD)"): the bar is not `bank / MAX_MANA` at all, it is `received` (last turn's income) against a pacing
 //! estimate for whatever spell is currently charging, always full with nothing charging.
 
@@ -40,7 +40,7 @@ impl std::ops::AddAssign for Mana {
 pub const MAX_MANA: Mana = Mana(1_000_000);
 /// `START_MANA` (constant.dat).
 pub const START_MANA: Mana = Mana(30_000);
-/// `SHAMEN_DEAD_MANA_%_LOST`: the tribe's own share of `base` lost when its shaman dies (pop3-rev-analysis.md
+/// `SHAMEN_DEAD_MANA_%_LOST`: the tribe's own share of `base` lost when its shaman dies (rev/economy.md
 /// "Shaman death"). File and exe agree: 25.
 pub const SHAMEN_DEAD_MANA_PCT_LOST: u32 = 25;
 /// `SHAMEN_DEAD_MANA_%_GAIN`: the killer tribe's own share, through a delayed reservoir (1000 turns) not
@@ -56,14 +56,14 @@ pub struct ManaPool {
     pub received: Mana,
     /// Charged into spells since the last income.
     pub used: Mana,
-    /// The HUD mana bar's own target (pop3-rev-analysis.md "The mana bar (HUD)", `advisor_fraction`):
+    /// The HUD mana bar's own target (rev/economy.md "The mana bar (HUD)", `advisor_fraction`):
     /// `Mana::ZERO` when no spell is charging. Recomputed every income turn from the charging candidate.
     pub advisor_eta: Mana,
     /// Mana given with a delay (`give_delayed`), released into `incoming` turn by turn.
     pub reservoir: Reservoir,
 }
 
-/// `give_mana_delayed`'s wait (pop3-rev-analysis.md "Reservoir"): 1000 turns before any of it is released.
+/// `give_mana_delayed`'s wait (rev/economy.md "Reservoir"): 1000 turns before any of it is released.
 pub const RESERVOIR_DELAY: Ticks = Ticks::new(1000);
 /// The same wait in a multiplayer game (the original's multiplayer game flag, "Reservoir").
 pub const RESERVOIR_DELAY_MULTIPLAYER: Ticks = Ticks::new(50);
@@ -73,7 +73,7 @@ pub fn reservoir_delay(multiplayer: bool) -> Ticks {
     if multiplayer { RESERVOIR_DELAY_MULTIPLAYER } else { RESERVOIR_DELAY }
 }
 
-/// Delayed mana (pop3-rev-analysis.md "Reservoir"): `held` waits `delay` (`reservoir_delay`) after the last gift, then
+/// Delayed mana (rev/economy.md "Reservoir"): `held` waits `delay` (`reservoir_delay`) after the last gift, then
 /// flows out at a `rate` fixed when the release starts (`release_rate`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Reservoir {
@@ -183,7 +183,7 @@ impl ManaPool {
 }
 
 /// `[ours]`: the exe scales its own advisor estimate by an undecoded global byte (`0x89D161`,
-/// pop3-rev-analysis.md "The mana bar (HUD)"). Lacking it, this reads `SpellStats::advisor_seconds` as "the
+/// rev/economy.md "The mana bar (HUD)"). Lacking it, this reads `SpellStats::advisor_seconds` as "the
 /// candidate should be full in about this long" and spreads its own cost over that many income periods.
 fn advisor_eta(book: &SpellBook, update_every: Every) -> Mana {
     let Some(stats) = book.charging_candidate() else { return Mana::ZERO };
