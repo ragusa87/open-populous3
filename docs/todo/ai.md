@@ -36,12 +36,6 @@ live: when red trains, and what the bridge really triggers".
   confines a tribe's people to their markers, and `ai_defend_base`'s base watch has nothing to stay narrow
   against. The group's walk/circle order was never found: reuse our patrol points (units.md "Patrol orders"), tag it
   `[guess]`; losses are not replaced.
-- [ ] `[DONT_]TARGET_FIREWARRIORS` / `_BLUE_SHAMAN` / `_BLUE_DRUM_TOWERS` and `TARGET_PLAYER_DT_AND_S team` (same
-  section): before the `SET_SPELL_ENTRY` slots, period 4 x `SHAMEN_BLAST` turns (0 = never; our ticks x 10/12):
-  Lightning at the target tribe's shaman in range; Lightning at its first drum tower garrisoned by a firewarrior or
-  preacher (half a period later); a Blast near our shaman after a firewarrior shot hit her (mana > Blast cost +
-  50 000). Also with `SHAMEN_BLAST` > 0: a Blast on her own cell every period while she fights, and the
-  counter-attack's Blast at an intruder in range. Drop ai-scripts.md's "blast damage" reading of `SHAMEN_BLAST`.
 - [ ] Shaman orders: the native engine never moves her (only `ai_cast_if_ready` and being an attack target).
   Needed by `PREACH_AT_MARKER`, `CONVERT_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` (all no-ops) and by the drum-tower
   rally below (ai-scripts.md "People, buildings and orders").

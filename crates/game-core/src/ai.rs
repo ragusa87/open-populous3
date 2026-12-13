@@ -46,6 +46,19 @@ const MAX_SPELL_ENTRIES: usize = 8;
 const FIRST_BASE_RADIUS: i32 = 7;
 /// `INT_ATTR_DEFENSE_RAD_INCR`'s slot (1014).
 const DEFENSE_RAD_INCR: usize = 14;
+/// `INT_ATTR_SHAMEN_BLAST`'s slot (1032): the period (4 x value turns) of the shaman's targeted casts, 0 none.
+const SHAMEN_BLAST: usize = 32;
+/// Mana the tribe keeps above a Blast's cost before its shaman blasts a firewarrior or an intruder (rev/ai.md
+/// "Shaman targeting, guards and the base marker").
+const BLAST_MANA_MARGIN: u32 = 50_000;
+
+/// `[DONT_]TARGET_*`'s switches (`NativeAi::targets`).
+pub(crate) mod target {
+    pub const FIREWARRIORS: u8 = 1;
+    pub const SHAMAN: u8 = 2;
+    pub const DRUM_TOWERS: u8 = 4;
+}
+
 /// `DEFEND_SHAMEN`'s types in the order their shares are filled, each with its `INT_ATTR_AWAY_*` slot (1011, 1012,
 /// 1013, 1016, 1017) [guess: the fill order, the original's per-type claim order not traced].
 const AWAY_SHARES: [(UnitKind, usize); 5] = [
@@ -174,6 +187,12 @@ pub(crate) struct NativeAi {
     base_marker: Option<i32>,
     /// `SET_BASE_RADIUS`: the base watch's radius in cells while a base marker is set.
     base_radius: i32,
+    /// `[DONT_]TARGET_*`: which targeted casts its shaman makes (`target` bits).
+    targets: u8,
+    /// `TARGET_PLAYER_DT_AND_S`: the tribe `TARGET_BLUE_SHAMAN`/`_DRUM_TOWERS` aim at, blue until set.
+    target_tribe: TribeId,
+    /// A firewarrior's shot hit its shaman since her last try at blasting back.
+    shaman_shot: bool,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -216,6 +235,9 @@ impl NativeAi {
             first_site: None,
             base_marker: None,
             base_radius: 0,
+            targets: 0,
+            target_tribe: TribeId::Blue,
+            shaman_shot: false,
         }
     }
 
@@ -628,6 +650,9 @@ impl GameMap {
     pub(crate) fn tend_ai_spellcasting(&mut self) {
         let owners: Vec<TribeId> = self.ai.iter().map(|a| a.owner).collect();
         for owner in owners {
+            if self.ai_shaman_targeting(owner) {
+                continue;
+            }
             if Self::REACTIVE_EVERY.fires(self.now, owner.as_u8() as u32) {
                 self.ai_cast_if_ready(owner);
             }
@@ -707,6 +732,162 @@ impl GameMap {
         }
     }
 
+    pub(crate) fn ai_set_target(&mut self, owner: TribeId, bit: u8, on: bool) {
+        if let Some(i) = self.ai_index(owner) {
+            if on {
+                self.ai[i].targets |= bit;
+            } else {
+                self.ai[i].targets &= !bit;
+            }
+        }
+    }
+
+    pub(crate) fn ai_set_target_tribe(&mut self, owner: TribeId, tribe: TribeId) {
+        if let Some(i) = self.ai_index(owner) {
+            self.ai[i].target_tribe = tribe;
+        }
+    }
+
+    /// A firewarrior's shot hit `owner`'s shaman (`TARGET_FIREWARRIORS`'s trigger); nothing for a human tribe.
+    pub(crate) fn ai_shaman_shot(&mut self, owner: TribeId) {
+        if let Some(i) = self.ai_index(owner) {
+            self.ai[i].shaman_shot = true;
+        }
+    }
+
+    /// Whether the tribe has mana to spare for a Blast at a firewarrior or an intruder: more than its cost plus
+    /// `BLAST_MANA_MARGIN`.
+    fn ai_blast_mana(&self, owner: TribeId) -> bool {
+        self.tribe_state.get(owner as usize).is_some_and(|t| {
+            t.spells
+                .slot(SpellKind::Blast)
+                .is_some_and(|s| t.mana.bank.0 > s.stats.cost.saturating_add(BLAST_MANA_MARGIN))
+        })
+    }
+
+    /// `owner`'s shaman, alive, free to cast and not on an errand: where she stands.
+    fn ai_free_shaman(&self, owner: TribeId) -> Option<(u16, u16)> {
+        let busy = self
+            .ai_index(owner)
+            .is_none_or(|i| self.ai[i].spell_attack.is_some());
+        self.shaman_of(owner)
+            .filter(|s| {
+                !busy
+                    && s.is_alive()
+                    && s.walking_to_cast().is_none()
+                    && s.casting().is_none()
+                    && !self.shaman_locked(owner)
+            })
+            .map(|s| (s.x, s.z))
+    }
+
+    fn ai_cast_at(&mut self, owner: TribeId, kind: SpellKind, at: (u16, u16)) {
+        if let Some(spell) = Spell::at_point(kind, at) {
+            self.apply(&Command::Cast {
+                player: owner,
+                spell,
+            });
+        }
+    }
+
+    /// The shaman's targeted casts, every turn before her `SET_SPELL_ENTRY` slots (rev/ai.md "Shaman targeting,
+    /// guards and the base marker"), with `n` its `SHAMEN_BLAST` (0: none): in a fight, a Blast on her own cell
+    /// every 4n turns; after a firewarrior's shot hit her (`TARGET_FIREWARRIORS`) and with mana to spare, a Blast at
+    /// the nearest enemy person in range (not a wildman, not the Angel); every 4n turns, Lightning at the target
+    /// tribe's shaman in range (`TARGET_BLUE_SHAMAN`), and half a period later at its first finished drum tower
+    /// held by a firewarrior or a preacher (`TARGET_BLUE_DRUM_TOWERS`). At most one a turn; whether one went.
+    /// Not modelled: the recent-casts bucket.
+    fn ai_shaman_targeting(&mut self, owner: TribeId) -> bool {
+        let Some(i) = self.ai_index(owner) else {
+            return false;
+        };
+        let n = self.ai[i].attrs[SHAMEN_BLAST];
+        if n <= 0 {
+            return false;
+        }
+        let Some(at) = self.ai_free_shaman(owner) else {
+            return false;
+        };
+        let (mask, t, tribe) = (4 * n as u32 - 1, self.now.to_wire(), owner as u32);
+        let (targets, aim) = (self.ai[i].targets, self.ai[i].target_tribe);
+        let in_range = |map: &GameMap, kind, to| {
+            map.cast_range(owner, kind)
+                .is_some_and(|r| crate::cast_range::within(at, to, r))
+        };
+        let fighting = self
+            .shaman_of(owner)
+            .is_some_and(|s| matches!(s.action, crate::unit::Action::Fighting { .. }));
+        if fighting && t & mask == 0 {
+            self.ai_cast_at(owner, SpellKind::Blast, at);
+            return true;
+        }
+        if targets & target::FIREWARRIORS != 0
+            && self.ai[i].shaman_shot
+            && self.ai_blast_mana(owner)
+        {
+            self.ai[i].shaman_shot = false;
+            let enemy = self
+                .units
+                .iter()
+                .filter(|u| {
+                    u.is_alive()
+                        && u.owner.tribe().is_some()
+                        && u.kind != UnitKind::AngelOfDeath
+                        && u.in_the_open()
+                        && !self.tribes.same_team(u.owner, owner)
+                        && !u.fools(owner)
+                        && in_range(self, SpellKind::Blast, (u.x, u.z))
+                })
+                .min_by_key(|u| torus_dist2(at, (u.x, u.z)))
+                .map(|u| (u.x, u.z));
+            if let Some(to) = enemy {
+                self.ai_cast_at(owner, SpellKind::Blast, to);
+                return true;
+            }
+        }
+        let lightning = self.ai_charged(owner, SpellKind::Lightning);
+        if lightning && targets & target::SHAMAN != 0 && (t + tribe) & mask == 0 {
+            let victim = self
+                .shaman_of(aim)
+                .filter(|s| {
+                    s.is_alive()
+                        && s.in_the_open()
+                        && !s.statuses.invisible.is_on()
+                        && !self.tribes.same_team(s.owner, owner)
+                        && in_range(self, SpellKind::Lightning, (s.x, s.z))
+                })
+                .map(|s| (s.x, s.z));
+            if let Some(to) = victim {
+                self.ai_cast_at(owner, SpellKind::Lightning, to);
+                return true;
+            }
+        }
+        if lightning && targets & target::DRUM_TOWERS != 0 && (t + tribe + 2 * n as u32) & mask == 0
+        {
+            let tower = self
+                .buildings
+                .iter()
+                .filter(|b| {
+                    b.owner == aim && b.kind == BuildingKind::DrumTower && b.stage() == Stage::Built
+                })
+                .find(|b| {
+                    self.units
+                        .iter()
+                        .find(|u| u.inside.as_ref().is_some_and(|x| x.building == b.id))
+                        .is_some_and(|u| {
+                            matches!(u.kind, UnitKind::Firewarrior | UnitKind::Preacher)
+                        })
+                })
+                .map(|b| b.centre())
+                .filter(|&c| in_range(self, SpellKind::Lightning, c));
+            if let Some(to) = tower {
+                self.ai_cast_at(owner, SpellKind::Lightning, to);
+                return true;
+            }
+        }
+        false
+    }
+
     /// Whether `owner` holds a charge of `kind` ready to cast: a charge, a one-shot or free spells (the original
     /// also accepts the spell's cost in mana; ours always pays it as charges).
     fn ai_charged(&self, owner: TribeId, kind: SpellKind) -> bool {
@@ -781,6 +962,26 @@ impl GameMap {
                     self.ai[i].spell_attack = None;
                 }
             }
+        }
+    }
+
+    /// The counter-attack's Blast (rev/ai.md "Shaman targeting, guards and the base marker"): with `SHAMEN_BLAST`
+    /// set and mana to spare, a free shaman with the intruder in Blast range blasts it.
+    fn ai_blast_intruder(&mut self, owner: TribeId, intruder: UnitId) {
+        let set = self
+            .ai_index(owner)
+            .is_some_and(|i| self.ai[i].attrs[SHAMEN_BLAST] > 0);
+        let (Some(at), Some(to)) = (
+            self.ai_free_shaman(owner),
+            self.unit(intruder).map(|u| (u.x, u.z)),
+        ) else {
+            return;
+        };
+        let in_range = self
+            .cast_range(owner, SpellKind::Blast)
+            .is_some_and(|r| crate::cast_range::within(at, to, r));
+        if set && in_range && self.ai_blast_mana(owner) {
+            self.ai_cast_at(owner, SpellKind::Blast, to);
         }
     }
 
@@ -903,6 +1104,7 @@ impl GameMap {
         else {
             return false;
         };
+        self.ai_blast_intruder(owner, intruder);
         let Some(defender) = self
             .units
             .iter()
@@ -1424,6 +1626,113 @@ mod tests {
             .filter(|u| matches!(u.action, crate::unit::Action::Walking { .. }))
             .count();
         assert_eq!(walking, 3, "the three guards walk home");
+    }
+
+    /// Red's AI shaman at (32, 32) with Lightning and Blast charged and mana to spare, Blue's shaman 3 cells east,
+    /// `SHAMEN_BLAST` 32 (a period of 128 turns).
+    fn targeting_map() -> GameMap {
+        let mut map = map_with_ai(TribeId::Red);
+        for bit in [
+            state::CONSTRUCT_BUILDING,
+            state::TRAIN_PEOPLE,
+            state::DEFEND_BASE,
+        ] {
+            map.ai_set_state(TribeId::Red, bit, false);
+        }
+        if map.shaman_of(TribeId::Red).is_none() {
+            map.spawn(
+                TribeId::Red,
+                UnitKind::Shaman,
+                (32 * 512 + 256, 32 * 512 + 256),
+            );
+        }
+        map.spawn(
+            TribeId::Blue,
+            UnitKind::Shaman,
+            (35 * 512 + 256, 32 * 512 + 256),
+        );
+        let t = &mut map.tribe_state[TribeId::Red as usize];
+        for k in [SpellKind::Lightning, SpellKind::Blast] {
+            t.spells
+                .set(k, crate::spell_book::Availability::Provided { shots: 9 });
+        }
+        t.mana.bank = crate::mana::Mana(10_000_000);
+        map.ai_set_attr(TribeId::Red, InternalVar(1032), 32);
+        map
+    }
+
+    fn casts_in(map: &mut GameMap, ticks: u32, kind: SpellKind) -> u8 {
+        for _ in 0..ticks {
+            map.tick();
+        }
+        map.casts(TribeId::Red, kind)
+    }
+
+    #[test]
+    fn targeted_casts_need_both_their_switch_and_shamen_blast() {
+        let mut map = targeting_map();
+        assert_eq!(
+            casts_in(&mut map, 300, SpellKind::Lightning),
+            0,
+            "no switch"
+        );
+        map.ai_set_target(TribeId::Red, target::SHAMAN, true);
+        map.ai_set_attr(TribeId::Red, InternalVar(1032), 0);
+        assert_eq!(
+            casts_in(&mut map, 300, SpellKind::Lightning),
+            0,
+            "SHAMEN_BLAST 0"
+        );
+    }
+
+    #[test]
+    fn target_blue_shaman_strikes_her_with_lightning_once_a_period() {
+        let mut map = targeting_map();
+        map.ai_set_target(TribeId::Red, target::SHAMAN, true);
+        let first = (0..300)
+            .find(|_| {
+                map.tick();
+                map.casts(TribeId::Red, SpellKind::Lightning) > 0
+            })
+            .expect("a strike");
+        assert!(first < 128 + 40, "within a period, at {first}");
+    }
+
+    #[test]
+    fn target_blue_drum_towers_strikes_a_tower_held_by_a_preacher() {
+        let mut map = targeting_map();
+        let blue = map.shaman_of(TribeId::Blue).unwrap().id;
+        map.units.retain(|u| u.id != blue);
+        map.ai_set_target(TribeId::Red, target::DRUM_TOWERS, true);
+        assert_eq!(casts_in(&mut map, 300, SpellKind::Lightning), 0, "no tower");
+        let tower = map.add_building(crate::building::Building::new(
+            BuildingKind::DrumTower,
+            TribeId::Blue,
+            36 * 512,
+            32 * 512,
+            0,
+        ));
+        let b = map.building_index(tower).unwrap();
+        map.buildings[b].flat = true;
+        map.buildings[b].used = map.buildings[b].kind.wood_cost();
+        assert_eq!(map.buildings[b].stage(), Stage::Built);
+        let fw = map
+            .spawn(TribeId::Blue, UnitKind::Preacher, (36 * 512, 32 * 512))
+            .id;
+        map.units.iter_mut().find(|u| u.id == fw).unwrap().inside = Some(crate::unit::Inside {
+            building: tower,
+            door: (0, 0),
+        });
+        assert!(casts_in(&mut map, 300, SpellKind::Lightning) > 0);
+    }
+
+    #[test]
+    fn target_firewarriors_blasts_back_once_a_shot_hit_her() {
+        let mut map = targeting_map();
+        map.ai_set_target(TribeId::Red, target::FIREWARRIORS, true);
+        assert_eq!(casts_in(&mut map, 20, SpellKind::Blast), 0, "not hit yet");
+        map.ai_shaman_shot(TribeId::Red);
+        assert_eq!(casts_in(&mut map, 60, SpellKind::Blast), 1);
     }
 
     #[test]

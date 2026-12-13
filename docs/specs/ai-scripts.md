@@ -648,7 +648,11 @@ Other ON/OFF switches:
   `TARGET_FIREWARRIORS` a Blast near her after a firewarrior shot hit her (needs mana > Blast cost + 50 000).
   `TARGET_PLAYER_DT_AND_S team` changes the target tribe (blue by default). With `SHAMEN_BLAST` 0, the default,
   nothing happens, hence "no effect in testing" (rev/ai.md "Shaman targeting, guards and the base marker").
-  **Not implemented**.
+  **Implemented** (`GameMap::ai_shaman_targeting`, every turn before the `SET_SPELL_ENTRY` slots, and
+  `ai_blast_intruder` in the counter-attack), with the fight Blast on her own cell every period: a firewarrior's
+  shot sets the hit flag (`firebolt::bolt_hit`, the computer tribes' shamans only); "charged or affordable" is a
+  charge, as ours pays spells in charges; "in a fight" is our `Action::Fighting`; a tower's "first garrison
+  slot" is the first unit found inside. Not modelled: the recent-casts bucket (`SET_BUCKET_USAGE`).
 
 ### Markers, guards and the base [exe]
 Confirmed against the exe; the full trace is in rev/ai.md ("PopScript's marker/guard commands,

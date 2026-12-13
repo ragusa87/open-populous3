@@ -319,6 +319,11 @@ impl GameMap {
             .iter()
             .filter(|u| u.is_alive() && u.in_the_open() && u.owner != b.owner && u.cell() == cell)
             .collect();
+        let mut shot_shamans: Vec<crate::tribes::TribeId> = hit
+            .iter()
+            .filter(|u| u.kind == UnitKind::Shaman)
+            .filter_map(|u| u.owner.tribe())
+            .collect();
         for u in hit {
             // An Angel of Death flies above the cell: only a bolt aimed at it reaches it, for its share alone, and it
             // is never thrown (`[ours]`: the trace gives only the share, "about a tenth" of a bolt's damage).
@@ -391,6 +396,7 @@ impl GameMap {
                         && s.owner != b.owner
                         && s.cell() == cell
                 }) {
+                    shot_shamans.extend(s.owner.tribe());
                     let amount =
                         (s.health.max() as u32 * SHELTERED_SHAMAN_SHARE as u32 / 256) as u16;
                     events.push(WorldEvent::Damage {
@@ -407,6 +413,9 @@ impl GameMap {
                     });
                 }
             }
+        }
+        for tribe in shot_shamans {
+            self.ai_shaman_shot(tribe);
         }
         events
     }

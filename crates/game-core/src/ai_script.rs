@@ -647,6 +647,28 @@ impl Env for ScriptEnv<'_> {
             "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
             "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),
             "COUNT_BLUE_SHAPES" => Some(blue_shapes(self.map)),
+            "TARGET_FIREWARRIORS"
+            | "DONT_TARGET_FIREWARRIORS"
+            | "TARGET_BLUE_SHAMAN"
+            | "DONT_TARGET_BLUE_SHAMAN"
+            | "TARGET_BLUE_DRUM_TOWERS"
+            | "DONT_TARGET_BLUE_DRUM_TOWERS" => {
+                use crate::ai::target;
+                let bit = match name.trim_start_matches("DONT_") {
+                    "TARGET_FIREWARRIORS" => target::FIREWARRIORS,
+                    "TARGET_BLUE_SHAMAN" => target::SHAMAN,
+                    _ => target::DRUM_TOWERS,
+                };
+                self.map
+                    .ai_set_target(self.owner, bit, !name.starts_with("DONT_"));
+                None
+            }
+            "TARGET_PLAYER_DT_AND_S" => {
+                if let Some(Arg::Team(team)) = call.args.first() {
+                    self.map.ai_set_target_tribe(self.owner, team_owner(*team));
+                }
+                None
+            }
             "DEFEND_SHAMEN" => {
                 if let [Arg::Field(n)] = call.args[..] {
                     self.map.ai_defend_shaman(self.owner, field_i32(n));
