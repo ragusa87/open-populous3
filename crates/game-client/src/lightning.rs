@@ -108,7 +108,7 @@ pub(crate) fn cross_texture(size: usize) -> Vec<u8> {
 }
 
 /// A soft round glow, white in the middle, clear at the edge (RGBA, `size` x `size`).
-fn glow_texture(size: usize) -> Vec<u8> {
+pub(crate) fn glow_texture(size: usize) -> Vec<u8> {
     let c = (size as f32 - 1.0) / 2.0;
     (0..size * size)
         .flat_map(|i| {

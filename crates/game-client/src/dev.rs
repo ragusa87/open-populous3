@@ -127,7 +127,8 @@ pub fn demo_commands(name: &str, shaman: &Unit) -> Vec<Command> {
     }
 }
 
-/// `ATTACK=nearest`: each of the player's people that may fight attacks the nearest enemy person it may attack.
+/// `ATTACK=nearest`: each of the player's people that may fight attacks the nearest enemy person it may attack;
+/// `ATTACK_TICKS=N` then runs N ticks (with `GAME_SPEED=0`: the firebolts in flight held).
 pub fn attack_commands(how: &str, map: &game_core::map::GameMap) -> Vec<Command> {
     if how != "nearest" {
         return Vec::new();
@@ -766,6 +767,10 @@ fn screenshot(
         cmds.extend(attack_commands(&std::env::var("ATTACK").unwrap_or_default(), &map.0));
         for c in &cmds {
             dirty.0 |= map.0.apply(c).is_some();
+        }
+        if let Some(ticks) = std::env::var("ATTACK_TICKS").ok().and_then(|v| v.parse().ok()) {
+            map.0.run(game_core::time::Ticks::new(ticks));
+            dirty.0 = true;
         }
         if let Some((reward, ticks)) = std::env::var("DISCOVER").ok().and_then(|v| parse_discover(&v)) {
             discover_demo(&mut map.0, reward, ticks);

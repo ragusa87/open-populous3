@@ -304,7 +304,10 @@ join a melee on their own attack (they still fight when challenged).
   alone, 25/256 of `TARGET_DAMAGE` (`SW_BLAST_DAMAGE_AOD` [exe], about a tenth), and it is never thrown [ours: the
   trace gives only the share]. Within its 8-cell panic, a firewarrior on open ground panics before it is in reach;
   from a drum tower it can shoot.
-- Drawn: our own glowing ball per bolt (`firebolts` view); the throw pose (anim 7).
+- Drawn: our own glowing ball per bolt (`firebolts` view); the throw pose (anim 7). The hitting bolt carries a warm
+  additive glow on the ground under it (our stand-in for the original's dynamic ground light); every bolt drops a
+  smoke puff where it is each turn, which rises 20 height units a turn, grows and fades over 4 turns (the original's
+  puff 7/3 timings; our own grey balls, not its sprite).
 - From a drum tower or a vehicle [exe]: the firewarrior looks for enemies and throws without getting out (it is the
   only kind that looks from inside or aboard). Its reach follows its altitude (`GameMap::altitude`: aboard, its
   vehicle's, so a balloon throws further; in a building, its level), the bolts start at that height; in a finished
@@ -325,7 +328,8 @@ join a melee on their own attack (they still fight when challenged).
 - A shaman targeted inside a building or aboard, in the bolt's cell, loses half her maximum life
   (`SHELTERED_SHAMAN_SHARE` 128/256) instead of a bolt's damage, and is not thrown [exe]; the others inside are not
   hit (only those in the open are).
-- Not yet: the smoke trail and the ground light, an angel's own reaction to being shot. A ghost firewarrior's own bolt is done (spells.md "Ghost Army"): the throw animation
+- An Angel of Death shot does not react: no turn, climb or flight change (pop3-rev-analysis.md "Angel of Death
+  mechanics": only a whirlwind hit makes it spin). A ghost firewarrior's own bolt is done (spells.md "Ghost Army"): the throw animation
   plays, nothing follows on arrival.
 
 ## Sermon
