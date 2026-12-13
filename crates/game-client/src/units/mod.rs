@@ -322,6 +322,7 @@ pub struct UnitsPlugin;
 impl Plugin for UnitsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SimClock>()
+            .init_resource::<HealthBars>()
             .init_resource::<SimNow>()
             .init_resource::<GameSchedule>()
             .init_resource::<UnitSprites>()
@@ -900,6 +901,19 @@ fn ghost_material(base: &Handle<UnitSpriteMaterial>, ghosts: &mut GhostMaterials
     handle
 }
 
+/// Health bars over the player's damaged people, an option (the original's display flag, commands 100/101: the key
+/// that sends them is not traced; ours is the options' Game tab, kept in the settings).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HealthBars(pub bool);
+
+/// Whether `u`'s health bar shows: selected or under the mouse (the generated art's own), or with the option on, one
+/// of the player's damaged people, unless low on life (its sparkles show instead) or a ghost (pop3-rev-analysis.md
+/// "Status markers over people").
+pub fn bar_shown(u: &Unit, picked: bool, generated: bool, option: bool) -> bool {
+    let damaged = u.owner == PLAYER && !u.health.is_full() && !u.health.is_low() && !u.statuses.ghost;
+    u.is_alive() && ((generated && picked) || (option && damaged))
+}
+
 fn animate_views(
     map: Res<CurrentMap>,
     rig: Res<CameraRig>,
@@ -916,7 +930,7 @@ fn animate_views(
     hovered: Res<crate::hover::Hovered>,
     heights: Res<crate::buildings::ModelHeights>,
     marker_art: Option<Res<markers::MarkerArt>>,
-    params: Res<CurveParamsRes>,
+    (params, option): (Res<CurveParamsRes>, Res<HealthBars>),
 ) {
     let bars_on = !marker_art.is_some_and(|a| a.original);
     let facing_camera = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
@@ -960,7 +974,7 @@ fn animate_views(
         let unit = view.as_ref().and_then(|(v, ..)| map.0.unit(v.0));
         let health_on_hover = view.is_some_and(|(.., h)| h.health);
         let under_mouse = health_on_hover && unit.is_some_and(|u| hovered.0 == Some(crate::hover::HoverTarget::Unit(u.id)));
-        let shown = bars_on && unit.is_some_and(|u| u.is_alive() && (selection.contains(u.id) || under_mouse));
+        let shown = unit.is_some_and(|u| !unseen(&map.0, u) && bar_shown(u, selection.contains(u.id) || under_mouse, bars_on, option.0));
         *vis = if shown { Visibility::Inherited } else { Visibility::Hidden };
     }
     for (mut fill, mut t, mat) in &mut fills {
@@ -1096,6 +1110,24 @@ fn pull_to_eye(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn health_bars_over_own_damaged_people_with_the_option() {
+        let map = game_core::map::GameMap::sandbox_units();
+        let mut own = map.units.iter().find(|u| u.owner == PLAYER && u.kind == UnitKind::Brave).unwrap().clone();
+        own.health = game_core::health::Health::full(800);
+        assert!(!bar_shown(&own, false, true, true), "full: none");
+        assert!(bar_shown(&own, true, true, false), "the generated art's own, when picked");
+        assert!(!bar_shown(&own, true, false, false), "the original's arrow instead");
+        own.health = game_core::health::Health::new(500, 800);
+        assert!(bar_shown(&own, false, false, true) && !bar_shown(&own, false, false, false), "damaged, the option on");
+        own.health = game_core::health::Health::new(200, 800);
+        assert!(!bar_shown(&own, false, false, true), "low: its sparkles instead");
+        let mut foe = own.clone();
+        foe.owner = game_core::tribes::Owner::Tribe(game_core::tribes::TribeId::Red);
+        foe.health = game_core::health::Health::new(500, 800);
+        assert!(!bar_shown(&foe, false, false, true), "only the player's");
+    }
     use game_core::time::{Tick, Ticks};
     use game_core::unit::Action;
 
@@ -1234,6 +1266,7 @@ mod tests {
         use bevy::ecs::system::RunSystemOnce;
         let mut app = App::new();
         app.init_resource::<SimClock>()
+            .init_resource::<HealthBars>()
             .init_resource::<Assets<Mesh>>()
             .init_resource::<Assets<StandardMaterial>>()
             .insert_resource(CurrentMap(game_core::map::GameMap::sandbox_units()));

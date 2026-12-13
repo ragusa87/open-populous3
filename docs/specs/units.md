@@ -518,7 +518,10 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   shaman: an animation per tribe) gets an atlas per tribe. The shader rounds pixel art with Scale2x (EPX, on the
   indices) `POP3_SPRITE_UPSCALE` times larger (4 by default, 1 for plain texels) and filters linearly by hand (no
   blocky pixels), colours weighted by alpha so edges don't darken, with a health bar over the head (green -> yellow -> red) shown while the unit is alive and selected, or under the
-  mouse for the player's own units (`hover::Hoverable::health`).
+  mouse for the player's own units (`hover::Hoverable::health`). With the options' Health bars on (`HealthBars`, kept
+  in the settings; the original's display flag, commands 100/101, its key not traced), also over every damaged person
+  of the player's, with either art, but one low on life (its sparkles instead) or a ghost (`units::bar_shown`,
+  pop3-rev-analysis.md "Status markers over people").
   Feet on the ground right under the unit (`Grounded` with no footprint), sprite and bar raised to its `motion.height`
   off the ground (terrain height units at the terrain's scale, glided between ticks, `drawn_lift`; the shadow stays
   on the ground). Sprite and bar are drawn pulled

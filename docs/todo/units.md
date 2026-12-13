@@ -43,7 +43,8 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Statuses (units.md, spells.md): invisibility
   flickering faster near its end (timer >= 24 steady, then blink masks 4 / 2 / 1 at 14-23 / 6-13 / 1-5, one step
   per 8 turns); the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
-  bubbles, halo gold #E7B33F); the optional health bar over own damaged people (commands 100/101). Invisibility ends on its timer, spy arson, a preacher strike, an attack order on a building,
+  bubbles, halo gold #E7B33F); the health bar drawn as the original's (a 7 x 26 px upright box filled from the
+  bottom, at 1:1). Invisibility ends on its timer, spy arson, a preacher strike, an attack order on a building,
   a firewarrior shot and on entering a fight (both fighters), not on attack only (pop3-rev-analysis.md "Poses,
   invisibility, cursors and spell art").
 - [ ] Physics ([units.md "Physics"](../specs/units.md#physics-done-game_corephysics)): spinning 26° per turn in the

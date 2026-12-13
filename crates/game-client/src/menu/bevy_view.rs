@@ -205,6 +205,7 @@ fn rebuild_items(
     mut commands: Commands,
     nav: Res<MenuNav>,
     dev: Res<crate::keymap::DevMode>,
+    health_bars: Res<crate::units::HealthBars>,
     speed: Res<GameSpeed>,
     mixer: Res<Mixer>,
     device: Option<Res<AudioOut>>,
@@ -215,7 +216,7 @@ fn rebuild_items(
     mut titles: Query<(&mut Text, &mut TextFont), With<MenuTitle>>,
 ) {
     let page = nav.page();
-    let shown = Shown { dev: dev.0, speed: *speed, mixer: *mixer };
+    let shown = Shown { dev: dev.0, health_bars: health_bars.0, speed: *speed, mixer: *mixer };
     let entries = nav.entries();
     let now = (page, shown, entries.clone(), nav.note.clone());
     if last.as_ref() == Some(&now) {

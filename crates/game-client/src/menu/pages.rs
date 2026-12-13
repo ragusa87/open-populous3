@@ -66,6 +66,7 @@ pub enum Action {
     Back,
     Resume,
     ToggleDev,
+    ToggleHealthBars,
     Speed,
     Volume(Slot),
     ToggleMuteAll,
@@ -212,7 +213,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
             out
         }
         Page::OptionsGame => {
-            let mut out = vec![line("Game speed", Action::Speed), line("Dev mode", Action::ToggleDev), line("Shortcuts", Action::Open(Page::Shortcuts))];
+            let mut out = vec![line("Game speed", Action::Speed), line("Dev mode", Action::ToggleDev), line("Health bars", Action::ToggleHealthBars), line("Shortcuts", Action::Open(Page::Shortcuts))];
             out.extend(tabs(page));
             out.push(back);
             out
@@ -233,6 +234,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shown {
     pub dev: bool,
+    pub health_bars: bool,
     pub speed: GameSpeed,
     pub mixer: Mixer,
 }
@@ -249,6 +251,7 @@ fn on_off(on: bool) -> &'static str {
 pub fn label((name, action): (&str, Action), shown: &Shown) -> String {
     match action {
         Action::ToggleDev => format!("{name}: {}", on_off(shown.dev)),
+        Action::ToggleHealthBars => format!("{name}: {}", on_off(shown.health_bars)),
         Action::Speed => format!("{name}: x{}", shown.speed.times),
         Action::Volume(slot) => format!("{name}: {}%", shown.mixer.level(slot).percent()),
         Action::ToggleMuteAll => format!("{name}: {}", on_off(shown.mixer.mute_all)),
@@ -302,8 +305,9 @@ mod tests {
     #[test]
     fn settings_read_name_and_value() {
         let mixer = Mixer { music: Level::new(60), mute_all: true, ..Mixer::default() };
-        let shown = Shown { dev: true, speed: GameSpeed { paused: false, times: 4 }, mixer };
+        let shown = Shown { dev: true, health_bars: false, speed: GameSpeed { paused: false, times: 4 }, mixer };
         assert_eq!(label(("Dev mode", Action::ToggleDev), &shown), "Dev mode: on");
+        assert_eq!(label(("Health bars", Action::ToggleHealthBars), &shown), "Health bars: off");
         assert_eq!(label(("Game speed", Action::Speed), &shown), "Game speed: x4");
         assert_eq!(label(("Music", Action::Volume(Slot::Channel(Channel::Music))), &shown), "Music: 60%");
         assert_eq!(label(("Mute all", Action::ToggleMuteAll), &shown), "Mute all: on");

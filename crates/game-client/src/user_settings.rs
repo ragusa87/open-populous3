@@ -18,6 +18,8 @@ pub struct UserSettings {
     pub audio: AudioSettings,
     /// The campaign's levels won and reached (`levels::Progress`); None before the first one is kept.
     pub campaign: Option<crate::levels::Progress>,
+    /// Health bars over the player's damaged people (`units::HealthBars`).
+    pub health_bars: bool,
 }
 
 /// Volumes in percent.
@@ -118,18 +120,19 @@ impl Plugin for UserSettingsPlugin {
         let writable = path.filter(|_| !crate::dev::headless());
         app.insert_resource(settings.audio.mixer())
             .insert_resource(settings.campaign.unwrap_or_default())
+            .insert_resource(crate::units::HealthBars(settings.health_bars))
             .insert_resource(SettingsFile(writable))
             .add_message::<SaveSettings>()
             .add_systems(Update, save_on_request);
     }
 }
 
-fn save_on_request(mut requests: MessageReader<SaveSettings>, file: Res<SettingsFile>, mixer: Res<Mixer>, progress: Res<crate::levels::Progress>) {
+fn save_on_request(mut requests: MessageReader<SaveSettings>, file: Res<SettingsFile>, mixer: Res<Mixer>, progress: Res<crate::levels::Progress>, bars: Res<crate::units::HealthBars>) {
     if requests.read().count() == 0 {
         return;
     }
     let Some(path) = &file.0 else { return };
-    let settings = UserSettings { audio: AudioSettings::from(&*mixer), campaign: Some(*progress) };
+    let settings = UserSettings { audio: AudioSettings::from(&*mixer), campaign: Some(*progress), health_bars: bars.0 };
     match save(path, &settings) {
         Ok(()) => info!("settings: saved to {}", path.display()),
         Err(e) => warn!("settings: cannot write {} ({e})", path.display()),
@@ -148,7 +151,7 @@ mod tests {
 
     #[test]
     fn round_trips_through_json() {
-        let s = UserSettings { audio: AudioSettings { master: 30, music: 0, fx: 100, mute_all: true }, campaign: Some(crate::levels::Progress { won: 0b11, reached: 0b100 }) };
+        let s = UserSettings { audio: AudioSettings { master: 30, music: 0, fx: 100, mute_all: true }, campaign: Some(crate::levels::Progress { won: 0b11, reached: 0b100 }), health_bars: true };
         assert_eq!(parse(&to_json(&s)).unwrap(), s);
     }
 
@@ -178,7 +181,7 @@ mod tests {
     fn saved_settings_load_back_and_bad_files_give_defaults() {
         let dir = scratch("save");
         let path = dir.join("sub").join(FILE);
-        let s = UserSettings { audio: AudioSettings { master: 20, music: 40, fx: 60, mute_all: true }, campaign: None };
+        let s = UserSettings { audio: AudioSettings { master: 20, music: 40, fx: 60, mute_all: true }, campaign: None, health_bars: false };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);
         std::fs::write(&path, "{ broken").unwrap();
