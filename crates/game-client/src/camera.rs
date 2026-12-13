@@ -470,11 +470,14 @@ fn camera_input(
             mouse.just_pressed(MouseButton::Left),
             mouse.just_released(MouseButton::Left),
         );
-        let dir = Vec2::new(
-            (keys.axis(Shortcut::StrafeRight, Shortcut::StrafeLeft)
-                + keys.axis(Shortcut::RotateRight, Shortcut::RotateLeft))
-            .clamp(-1.0, 1.0),
-            keys.axis(Shortcut::Forward, Shortcut::Back),
+        let dir = globe::key_dir(
+            Vec2::new(
+                (keys.axis(Shortcut::StrafeRight, Shortcut::StrafeLeft)
+                    + keys.axis(Shortcut::RotateRight, Shortcut::RotateLeft))
+                .clamp(-1.0, 1.0),
+                keys.axis(Shortcut::Forward, Shortcut::Back),
+            ),
+            keys.mods().shift,
         );
         let radius = disc.map_or(1.0, |d| d.radius);
         let moved = globe_input(

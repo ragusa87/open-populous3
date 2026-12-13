@@ -104,8 +104,8 @@ pub enum MarkKind {
         owner: Owner,
         stand_in: StandIn,
     },
-    /// A hut, drawn in both modes: a white house with a ring per place on its wall, filled in its owner's colour for
-    /// each person inside.
+    /// A hut: the original's sprite for its places and the people inside (`hut_icon`), without it a white house
+    /// with a ring per place on its wall, filled in its owner's colour for each person inside.
     Hut {
         owner: Owner,
         places: u8,
@@ -170,6 +170,17 @@ pub fn building_icon(kind: BuildingKind) -> usize {
         BuildingKind::Prison => 149,
         _ => 1076,
     }
+}
+
+/// A hut's icon: one sprite per count of people inside, from 134 (3 places), 138 (4) or 143 (5), never more
+/// than its places (rev/ui.md "Minimap and planet view" "Hut icons").
+pub fn hut_icon(places: u8, inside: u8) -> usize {
+    let first = match places {
+        ..=3 => 134,
+        4 => 138,
+        _ => 143,
+    };
+    first + inside.min(places) as usize
 }
 
 /// A prayer head's icon: 123 the stone and winged-death totems, 124 the stone head, 122 a totem pole.
@@ -498,6 +509,14 @@ mod tests {
             door: (0, 0),
         });
         assert_eq!(people(&marks(&map, TribeId::Blue, 0)), vec![Shape::Disc(5)]);
+    }
+
+    #[test]
+    fn a_hut_s_icon_counts_its_people_from_its_size_s_first_sprite() {
+        assert_eq!((hut_icon(3, 0), hut_icon(3, 3)), (134, 137));
+        assert_eq!((hut_icon(4, 0), hut_icon(4, 4)), (138, 142));
+        assert_eq!((hut_icon(5, 0), hut_icon(5, 5)), (143, 148));
+        assert_eq!(hut_icon(3, 9), 137, "never past its places");
     }
 
     #[test]

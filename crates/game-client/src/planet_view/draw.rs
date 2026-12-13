@@ -5,7 +5,7 @@
 use super::globe_mesh::screen_of;
 #[cfg(test)]
 use super::marks::Look;
-use super::marks::{Mark, MarkKind, SWORDS_SPRITE, Shape, StandIn, marks};
+use super::marks::{Mark, MarkKind, SWORDS_SPRITE, Shape, StandIn, hut_icon, marks};
 use super::projection::Disc;
 use super::projection::ORIGINAL_LINES;
 use super::shapes::{self, Pixels};
@@ -62,7 +62,14 @@ fn picture(kind: MarkKind, mut original: impl FnMut(usize) -> bool) -> Picture {
             owner,
             places,
             inside,
-        } => Picture::Hut(owner, places, inside),
+        } => {
+            let sprite = hut_icon(places, inside);
+            if original(sprite) {
+                Picture::Sprite(sprite)
+            } else {
+                Picture::Hut(owner, places, inside)
+            }
+        }
         MarkKind::Tree => Picture::Tree,
         MarkKind::Pillar(t) => Picture::Pillar(t),
         MarkKind::Fight => {
@@ -275,10 +282,10 @@ mod tests {
             places: 4,
             inside: 2,
         };
+        assert_eq!(picture(hut, |_| true), Picture::Sprite(140));
         assert_eq!(
-            picture(hut, |_| true),
-            Picture::Hut(Owner::Tribe(TribeId::Blue), 4, 2),
-            "drawn in both modes"
+            picture(hut, |_| false),
+            Picture::Hut(Owner::Tribe(TribeId::Blue), 4, 2)
         );
     }
 }

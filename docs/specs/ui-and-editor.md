@@ -301,7 +301,7 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   highlight). Each vertex carries its light (`globe_mesh::vertex_light`) as a vertex colour `ground.wesl` applies
   on the palette's scale: the original's `shade` (`projection::shade`, the scale 64: 52 at the centre, 20..63,
   lit from the upper right with a bright rim), darkening below 32 (grey `min(8 shade, 255)`) and adding a grey
-  specular above 44 (`8 (shade - 44)` out of 255 [the original: `(8 shade - 352)^2 / 200`, docs/todo/ui.md]), fading to neutral towards the
+  specular above 44 (the original's `(8 shade - 352)^2 / 200` out of 255: 20 at the centre, 115 at 63), fading to neutral towards the
   morph's flat end. A right click picks its cell through
   `Disc::to_map` (`globe_mesh::cell_under`).
 - While the globe is shown the game camera sees only `GLOBE_LAYER` (6: the globe, its footprints) and `STARS_LAYER`
@@ -316,7 +316,7 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   (`Disc::mark_scale`, a straight line [guess]; full size on the morph's flat end):
   person shapes by kind in tribe colour with a near-black outline (`shapes::person`; the player's ghosts half
   transparent; people inside a building not drawn), finished buildings' icons (a drum tower by its last occupant [ours: the last one
-  found inside]), huts as a 2D drawing in both modes (see below), camp fires, boats and
+  found inside]), huts (see below), camp fires, boats and
   balloons, trees and wood piles as a green triangle over a black one, each standing stone of a reincarnation site as a small
   circle of its tribe's colour with a cross in it (`shapes::pillar`) [from the player's account of the original;
   correcting rev/ui.md "What the globe shows", which reads a grey disc with two tribe-colour rings],
@@ -339,13 +339,12 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   (`shapes::vehicle`); a flame, crossed swords; the prayer heads by
   the icon they use: a stone totem, a stone head with a face, a wooden pole). The shapes, tree and pillar are ours
   in both modes, as the original draws shapes.
-- A hut is a 2D drawing, not a sprite, in both modes (`MarkKind::Hut`, `shapes::hut`): a white house seen from the
-  front, like the other buildings' stand-ins but wider, its places on the wall (`BuildingKind::capacity`: 3 / 4 / 5)
-  as a die's pips on a 3 x 3 grid (`shapes::pips`: 3 a diagonal, 4 the corners, 5 the corners and the middle)
-  [ours], a dark ring each, filled with the owner's colour for each person inside; all empty on another tribe's.
-  The original picks panel sprites 134 / 138 / 143 plus the occupants (rev/ui.md "What the globe
-  shows"), flat drawings of the same thing; we draw ours even with an
-  install [ours], so the hut reads the same in both modes.
+- A hut (`MarkKind::Hut`) shows its places (`BuildingKind::capacity`: 3 / 4 / 5) and the people inside, all
+  empty on another tribe's. With an install, the original's panel sprite for that count: 134 / 138 / 143 plus the
+  people inside (`marks::hut_icon`, rev/ui.md "Minimap and planet view" "Hut icons"). Without (`shapes::hut`, ours):
+  a white house seen from the front, like the other buildings' stand-ins but wider, its places on the wall as a
+  die's pips on a 3 x 3 grid (`shapes::pips`: 3 a diagonal, 4 the corners, 5 the corners and the middle), a dark
+  ring each, filled with the owner's colour for each person inside.
 - `planet_view::stars`: the sky is black with the original's starfield, 1000 fixed points from seed 123456789 in 8
   shades of white, grey and blue [ours: the shades], 16 layers scrolling at 1/8 to 1/2 of the globe's spin, the way its surface moves (a whole map's
   turn is one screen [ours: the original's scale is not traced]). A mesh of squares one original pixel across, a child of the game camera, on `STARS_LAYER` (5),
@@ -381,6 +380,8 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   Ctrl + Enter switches at once, with no transition. The flat end is centred on the disc's centre, right of the
   panel, as the original's, while the ground view's focus is the window's centre: the picture moves sideways by
   half the panel's width during the morph.
+- The arrows turn the globe about 15 cells a second (`globe::KEY_TURN`), four times while Shift is held
+  (`globe::key_dir`), Up north; a left drag spins it (`camera::globe_input`).
 - Not yet (docs/todo/ui.md): effects (type 2's shrinking ring, three effects' own sprites, type 0x1B's squares), a
   disguised spy's colour.
 

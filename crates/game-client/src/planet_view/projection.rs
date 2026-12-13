@@ -20,7 +20,7 @@ pub const SHADE_NEUTRAL: f32 = 32.0;
 /// `light`'s scale into `shade` (rev/ui.md "Planet view, dialog and panel details": 64, correcting the
 /// "Planet view" formula's 16): 52 at the centre.
 pub const SHADE_SCALE: f32 = 64.0;
-/// Above this shade a specular term is added (same section; its form is not traced).
+/// Above this shade a specular term is added (same section: `8 shade` past 352).
 pub const SPECULAR_FROM: f32 = 44.0;
 
 /// Where the globe is on screen: its centre and radius, in window pixels (y down).
@@ -110,12 +110,14 @@ pub fn shade(n: Vec2) -> f32 {
 
 /// A shade's effect on a colour on the palette's scale (0..1): multiplied by the first, the second added. Below
 /// `SHADE_NEUTRAL` the colour darkens (grey `min(8 shade, 255)`, as the 3D objects' faces); above `SPECULAR_FROM`
-/// a grey specular is added, continuing the same ramp, `8 (shade - 44)` out of 255 [guess: its form is not
-/// traced, only that there is one].
+/// a neutral grey specular is added, `min((8 shade - 352)^2 / 200, 255)` out of 255 (rev/ui.md "Planet view,
+/// dialog and panel details": 20 at the centre's 52, 115 at 63; the section's own worked values for 50 and 52
+/// do not fit its formula, docs/todo/ui.md).
 pub fn tint(shade: f32) -> (f32, f32) {
+    let past = 8.0 * (shade - SPECULAR_FROM).max(0.0);
     (
         (8.0 * shade).min(255.0) / 255.0,
-        8.0 * (shade - SPECULAR_FROM).max(0.0) / 255.0,
+        (past * past / 200.0).min(255.0) / 255.0,
     )
 }
 
@@ -246,9 +248,11 @@ mod tests {
         assert!((tint(SHADE_NEUTRAL).0 - 1.0).abs() < 0.01);
         assert!(tint(20.0).0 < 0.7, "darkened");
         assert_eq!(tint(52.0).0, 1.0);
-        assert!(
-            tint(52.0).1 > 0.0 && tint(63.0).1 > tint(52.0).1,
-            "the specular grows"
+        let add = |shade: f32| (tint(shade).1 * 255.0).round();
+        assert_eq!(
+            (add(44.0), add(52.0), add(63.0)),
+            (0.0, 20.0, 116.0),
+            "(8 shade - 352)^2 / 200: 115.52 at 63"
         );
         assert!(
             shade(Vec2::new(-0.6, 0.6)) < shade(Vec2::new(0.6, -0.6)),

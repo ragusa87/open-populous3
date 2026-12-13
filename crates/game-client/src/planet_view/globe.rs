@@ -16,8 +16,15 @@ pub const DRAG_CELLS: f32 = 25.0;
 /// The spin kept on release: at most 4 cells a frame, at 30 frames a second [guess, as `MORPH_SECS`].
 pub const MAX_SPIN: f32 = 120.0;
 /// Cells a second the arrow keys turn it (rev/ui.md "Planet view, dialog and panel details": about 15 at
-/// 20 frames a second or more; the fast modifier's four times is not in: which key it is is not traced).
+/// 20 frames a second or more).
 pub const KEY_TURN: f32 = 15.0;
+/// How much faster the arrows turn it while Shift is held (same section).
+pub const FAST_KEYS: f32 = 4.0;
+
+/// The arrows' direction (x east, y north, -1..1) scaled for `Globe::keys`: four times with Shift (`fast`).
+pub fn key_dir(dir: Vec2, fast: bool) -> Vec2 {
+    if fast { dir * FAST_KEYS } else { dir }
+}
 
 /// Where the planet view is in its life.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -176,7 +183,7 @@ impl Globe {
         }
     }
 
-    /// The arrow keys (x east, y north, -1..1) held for `dt` seconds [ours].
+    /// The arrow keys (x east, y north, `key_dir`) held for `dt` seconds.
     pub fn keys(&self, dir: Vec2, dt: f32) -> Vec2 {
         if self.listens() {
             dir * KEY_TURN * dt
@@ -344,6 +351,12 @@ mod tests {
         g.drag(Vec2::new(400.0, 0.0), 100.0, 0.016);
         g.release();
         assert!((g.spin.length() - MAX_SPIN).abs() < 1e-3);
+    }
+
+    #[test]
+    fn shift_turns_it_four_times_faster() {
+        assert_eq!(key_dir(Vec2::Y, false), Vec2::Y);
+        assert_eq!(key_dir(Vec2::new(-1.0, 1.0), true), Vec2::new(-4.0, 4.0));
     }
 
     #[test]

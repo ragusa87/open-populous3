@@ -68,11 +68,9 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   a
   grey 5 x 5 disc under a tribe-coloured 5 x 5 ring and 3 x 3 ring (a coloured circle with a plus: both readings
   agree); boat and balloon icons have their tribe colours baked in (ours a tribe-coloured envelope: right).
-- [ ] Planet view globe keys (same section): the arrows pan it about 15 cells a second (ours,
-  `globe::KEY_TURN`), four times while Shift (left or right) is held.
-- [ ] Planet view globe specular (rev/ui.md "Planet view, dialog and panel details"): a neutral grey
-  `(8 shade - 352)^2 / 200` out of 255 (integer), 0 up to shade 44, 41 at the centre's 52, 115 at 63; ours adds
-  `8 (shade - 44)` (`projection::tint`: 64 at 52, 152 at 63).
+- [ ] [spec] Planet view globe specular (rev/ui.md "Planet view, dialog and panel details"): its formula
+  `(8 shade - 352)^2 / 200` gives 11 at shade 50 and 20 at 52, but the section's worked values say 18 and 41 (115 at
+  63 agrees); re-read which is right (ours follows the formula, `projection::tint`).
 
 ## Keymap and tools
 - [ ] Original keymap (shortcuts.md, dev mode off): F1, S (level status), groups 1-6 (Shift / Alt), camera points
