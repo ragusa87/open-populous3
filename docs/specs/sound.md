@@ -208,7 +208,9 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   - Buildings: the burning crackle while its countdown is above 79; the bell when one is finished.
   - The battle crowd (flat repeat loop): the summed closeness (0..1) of the fights after the 6th, in the
     coordinators' order, capped at 1. The shield hum (flat repeat loop) while a shielded person is alive within
-    48 cells of the listener (ours for "drawn near the camera").
+    48 cells of the listener (ours for "drawn near the camera"). The low-health loop (`0xCF`, a positional repeat
+    loop on the person) over each living person at a quarter of its life or less (`Health::is_low`) within reach,
+    the 3 nearest (ours: a cap for the original's channel limit), checked every frame (the original every 8 turns).
 - The ambience (`audio_ambience.rs`), every frame: the cells within `NEAR` (12, ours for "drawn near the
   camera") of the camera's look-at point counted as sea (at sea level), high land (over 0x200) or low land; the
   layers of the level's theme weighted by share (the shore by twice the lesser of low land and sea, as a share too:
@@ -375,9 +377,10 @@ hum `0xC3`, 2D, while any shielded person is drawn near the camera. In the speci
 Battle loop `0x6C` (`warloop`, 2D true loop), every turn: the sum, over every melee fight after the 6th, of a
 contribution growing as the fight gets closer to the camera; played at min(sum, 127) when above 0, else stopped.
 
-Correction: pop3-rev-analysis.md "Statuses" reads sound `0xCF` as a person's low-health loop; the id table gives
-`0xCF` as `tweets`, birds on a building flagged with the same bit (`named`, not traced): which is right is open
-(a [spec] item in [../todo/sound.md](../todo/sound.md)); nothing plays it here.
+Correction: pop3-rev-analysis.md "Statuses" reads sound `0xCF` as a person's low-health loop; the id table below
+once gave it as birds on a building flagged with the same bit. Resolved ("Alerts, group numbers and tower coverage"
+[exe]): the bit is the person's low-health bit, set every 8 turns while its life <= max / 4; `0xCF` loops over it
+with the low-health sparkles, stopped when the bit clears. Not a building sound.
 
 | Id | Entries | Prio | Vol | Sync | Use |
 |---|---|---|---|---|---|
@@ -570,7 +573,7 @@ Correction: pop3-rev-analysis.md "Statuses" reads sound `0xCF` as a person's low
 | 0xCC | disco_bldg_pop [438] | 0xFF | 127 | - | Building-discovery cinematic starts ('disco_bldg_pop'). |
 | 0xCD | disco_bldg_end [436] | 0xFF | 127 | - | Building-discovery cinematic, flight to the panel (its last stage) starts ('disco_bldg_end'); not stopped in practice. |
 | 0xCE | disco_bldg_circ [437] | 0xFF | 127 | - | Building-discovery cinematic, from its first stage ('disco_bldg_circ'); stopped 24 frames into the flight to the panel. |
-| 0xCF | tweets [439] | 0x80 | 40 | - | Bird tweets on a building drawn on screen with flags_3 +0x14 bit 0x1000. The bit is set by hut growth and mana distribution, so plausibly a 'contented hut'. Stopped when the bit clears. |
+| 0xCF | tweets [439] | 0x80 | 40 | - | A person's low-health loop: on a person drawn on screen with its low-health bit (+0x14 bit 0x1000, life <= max / 4, set every 8 turns), with the low-health sparkles; stopped when the bit clears (corrected: not a building sound, see above). |
 | 0xD0 | swirl [440] | 0xFF | 127 | - | Soul swirl ('swirl'): the local player killed an enemy shaman. |
 | 0xD1 | badswirl [451] | 0xFF | 127 | - | Bad swirl ('badswirl'): the local player's own shaman died. |
 | 0xD2 | v_intowind01..v_intowind08 [452-459] | 0x80 | 100 | - | A non-shaman person is sucked into a whirlwind ('v_intowind'). The shaman uses 0x1A/0x89. |

@@ -26,7 +26,7 @@ pub fn cues() -> Vec<SoundCue> {
         WildEat, Drink, WildDrink, BuildingDone, Whoosh, BlastImpact, Thunder, Splash, Wind, Swarm, Swamp, ErodeRumble, QuakeRumble, QuakeCrack,
         VolcanoRumble, VolcanoRise, Lava, GroundFire, FireCatches, BuildingFire, WoodCrack, BranchSnap, BridgeCast, BridgeCast2, HypnotismCast,
         GhostArmyCast, ConvertCast, FlattenCast, AngelCast, AngelFall, AngelLand, Throw, BoatRide, BalloonRide, BoatExplode, BalloonPop, StoneRise,
-        StoneHeadNod, BattleCrowd, ShieldHum,
+        StoneHeadNod, BattleCrowd, ShieldHum, LowHealth,
     ];
     for n in 1..=4 {
         cues.extend([FollowerBow(n), SpyBow(n), PreacherBow(n), SpyOk(n), PreacherOk(n)]);

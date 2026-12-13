@@ -292,6 +292,9 @@ const KEY_VEHICLE: u64 = 3;
 const KEY_BUILDING: u64 = 4;
 const KEY_CROWD: LoopKey = LoopKey(5 << 32);
 const KEY_SHIELD: LoopKey = LoopKey(6 << 32);
+const KEY_LOW_HEALTH: u64 = 7;
+/// At most this many low-health loops at once, the nearest (`[ours]`: the original's channel limit does it).
+const LOW_HEALTH_LOOPS: usize = 3;
 
 /// The loops one kind of owner keeps going: sends each frame's wanted set, stops what dropped out of it.
 #[derive(Default)]
@@ -507,17 +510,56 @@ fn shield_sound(map: Res<CurrentMap>, listener: Res<ListenerState>, mut kept: Lo
     kept.update(loops, &mut plays, &mut stops);
 }
 
+/// The living people low on life within reach of the listener, nearest first, at most `LOW_HEALTH_LOOPS`: each
+/// loops sound 0xCF over it (pop3-rev-analysis.md "Status markers over people", "Alerts, group numbers and tower
+/// coverage"; ours checks every frame, not every 8 turns).
+pub fn low_health_in_reach<'a>(units: impl IntoIterator<Item = &'a Unit>, listener: &Listener) -> Vec<(UnitId, Vec2)> {
+    let mut near: Vec<(f32, UnitId, Vec2)> = units
+        .into_iter()
+        .filter(|u| u.is_alive() && u.health.is_low() && u.kind != UnitKind::AngelOfDeath && !crate::units::invisible_to_player(u))
+        .filter_map(|u| {
+            let at = cells(u.x, u.z);
+            place(listener, at).ok().map(|p| (p.distance, u.id, at))
+        })
+        .collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    near.into_iter().take(LOW_HEALTH_LOOPS).map(|(_, id, at)| (id, at)).collect()
+}
+
+/// The low-health loop over each of the nearest people low on life.
+fn low_health_sound(map: Res<CurrentMap>, listener: Res<ListenerState>, mut kept: Local<Kept>, mut plays: MessageWriter<PlayLoop>, mut stops: MessageWriter<StopLoop>) {
+    let loops = low_health_in_reach(&map.0.units, &listener.0).into_iter().map(|(id, at)| looping(key(KEY_LOW_HEALTH, id.raw()), SoundCue::LowHealth, LoopKind::Repeat, Some(at), 1.0)).collect();
+    kept.update(loops, &mut plays, &mut stops);
+}
+
 pub struct AudioWorldPlugin;
 
 impl Plugin for AudioWorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (unit_sounds, effect_sounds, shot_sounds, vehicle_sounds, building_sounds, crowd_sound, shield_sound).in_set(crate::menu::Gameplay));
+        app.add_systems(Update, (unit_sounds, effect_sounds, shot_sounds, vehicle_sounds, building_sounds, crowd_sound, shield_sound, low_health_sound).in_set(crate::menu::Gameplay));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_nearest_three_people_low_on_life_loop_their_sound() {
+        let mut map = GameMap::sandbox_units();
+        map.units.iter_mut().for_each(|u| u.health = game_core::health::Health::full(u.health.max()));
+        let listener = Listener { focus: cells(map.units[0].x, map.units[0].z), ..Listener::default() };
+        assert!(low_health_in_reach(&map.units, &listener).is_empty(), "everyone well");
+        for u in map.units.iter_mut().take(5) {
+            u.health = game_core::health::Health::new(u.health.max() / 4, u.health.max());
+        }
+        let low = low_health_in_reach(&map.units, &listener);
+        assert_eq!(low.len(), 3, "the nearest three only");
+        let gap = |at: Vec2| place(&listener, at).unwrap().distance;
+        assert!(low.windows(2).all(|w| gap(w[0].1) <= gap(w[1].1)), "nearest first");
+        let ids: Vec<UnitId> = low.iter().map(|l| l.0).collect();
+        assert!(ids.iter().all(|id| map.units.iter().take(5).any(|u| u.id == *id)));
+    }
     use UnitKind::*;
 
     fn person(kind: UnitKind) -> Unit {

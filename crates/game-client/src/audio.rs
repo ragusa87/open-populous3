@@ -188,6 +188,8 @@ pub enum SoundCue {
     BattleCrowd,
     /// The magical shield's hum.
     ShieldHum,
+    /// A person low on life (`Health::is_low`), looping over it.
+    LowHealth,
     /// One of the ambience bed's layers (`audio_ambience`).
     Bed(crate::audio_ambience::Layer),
     /// Seagulls over the open sea.
@@ -298,6 +300,7 @@ impl SoundCue {
             SoundCue::StoneHeadNod => 0xC1,
             SoundCue::BattleCrowd => 0x6C,
             SoundCue::ShieldHum => 0xC3,
+            SoundCue::LowHealth => 0xCF,
             SoundCue::Bed(layer) => layer.id(),
             SoundCue::Gulls => 0x50,
             SoundCue::Wildlife(wilds) => wilds.id(),
