@@ -2460,6 +2460,7 @@ impl GameMap {
             self.tend_ai_defense();
             self.tend_ai_sorties();
             self.tend_ai_spies();
+            self.tend_ai_guards();
         }
         self.messages.tick();
         self.update_walls();

@@ -3,6 +3,7 @@
 //! Everything here must give identical results on every lockstep peer.
 
 pub mod ai;
+pub mod ai_guard;
 pub mod ai_script;
 pub mod ai_spy;
 pub mod angel_of_death;

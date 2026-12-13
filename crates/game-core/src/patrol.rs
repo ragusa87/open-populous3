@@ -80,6 +80,14 @@ impl GameMap {
         id
     }
 
+    /// Where a patrol point's walk goes, if it is one and still exists.
+    pub(crate) fn patrol_spot(&self, point: PatrolPointId) -> Option<(u16, u16)> {
+        match self.patrol_points.get(point)?.action {
+            PatrolAction::GoTo(hp) => self.hidden_points.get(hp).map(|p| (p.x, p.z)),
+            PatrolAction::Attack(_) => None,
+        }
+    }
+
     /// The order a patrol point resolves to, if it (and what it targets) still exists.
     fn patrol_order(&self, point: PatrolPointId) -> Option<Order> {
         match self.patrol_points.get(point)?.action {

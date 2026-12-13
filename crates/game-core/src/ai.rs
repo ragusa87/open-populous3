@@ -7,10 +7,7 @@
 //! types to the handful that matter most for a working single-player opponent: construct essential
 //! buildings, train people, and post a defender — in that order, one action per sweep, exactly the
 //! original's own "position 0 is always construct buildings" shape. Left out for a future session (not
-//! modelled at all here): shaman positioning and auto-cast, garrison/vehicle tasks, scripted patrol
-//! groups and one-off guards (`SET_MARKER_ENTRY`, `GUARD_AT_MARKER`...: `GameMap::markers` now threads
-//! the level header's `Markers[256]` table in for `ATTACK`'s own `Marker` goal below, but nothing here
-//! reads it for a standing guard/patrol task yet), the reactive counter-attack, and the original's own
+//! modelled at all here): shaman positioning, garrison/vehicle tasks, and the original's own
 //! muster-then-march sequence for an attack (ours launches attackers directly at their target instead
 //! of gathering them at the drum tower first).
 //!
@@ -193,6 +190,7 @@ pub(crate) struct NativeAi {
     target_tribe: TribeId,
     /// A firewarrior's shot hit its shaman since her last try at blasting back.
     shaman_shot: bool,
+    pub(crate) guards: crate::ai_guard::Guards,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -238,6 +236,7 @@ impl NativeAi {
             targets: 0,
             target_tribe: TribeId::Blue,
             shaman_shot: false,
+            guards: crate::ai_guard::Guards::default(),
         }
     }
 

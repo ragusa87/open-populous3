@@ -28,6 +28,7 @@
 //! never available there to match by name).
 
 use crate::ai::AttackGoal;
+use crate::ai_guard::GuardGroup;
 use crate::build_book::BuildAvailability;
 use crate::building::BuildingKind;
 use crate::mana::Mana;
@@ -637,6 +638,49 @@ impl Env for ScriptEnv<'_> {
                     .count();
                 Some(count as i32)
             }
+            "SET_MARKER_ENTRY" => {
+                let v = fields(&call.args);
+                if let [entry, m1, m2, b, w, f, p] = v[..]
+                    && let Some(g) = self.map.ai_guards_mut(self.owner)
+                {
+                    g.set_entry(entry, GuardGroup::new(m1, m2, [b, w, f, p]));
+                }
+                None
+            }
+            "MARKER_ENTRIES" => {
+                if let Ok(entries) = <[i32; 4]>::try_from(fields(&call.args))
+                    && let Some(g) = self.map.ai_guards_mut(self.owner)
+                {
+                    g.activate(entries);
+                }
+                None
+            }
+            "ONLY_STAND_AT_MARKERS" => {
+                if let Some(g) = self.map.ai_guards_mut(self.owner) {
+                    g.only_stand();
+                }
+                None
+            }
+            "GUARD_AT_MARKER" | "GUARD_BETWEEN_MARKERS" => {
+                let v = fields(&call.args);
+                let group = match v[..] {
+                    [m, b, w, f, p] => Some(GuardGroup::new(m, -1, [b, w, f, p])),
+                    [m1, m2, b, w, f, p] => Some(GuardGroup::new(m1, m2, [b, w, f, p])),
+                    _ => None,
+                };
+                if let Some(group) = group
+                    && let Some(g) = self.map.ai_guards_mut(self.owner)
+                {
+                    g.guard(group);
+                }
+                None
+            }
+            "CLEAR_GUARDING_FROM" => {
+                if let Ok(entries) = <[i32; 4]>::try_from(fields(&call.args)) {
+                    self.map.ai_clear_guarding(self.owner, entries);
+                }
+                None
+            }
             "IS_PRISON_ON_LEVEL" => Some(self.map.prison_on_level() as i32),
             "IS_PLAYER_IN_WORLD_VIEW" => Some(self.map.world_view[TribeId::Blue as usize] as i32),
             "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
@@ -1040,6 +1084,16 @@ impl Env for ScriptEnv<'_> {
 
 /// A `Field` argument of a `DO` call, already resolved to a plain number by the interpreter
 /// (`pop3_ai_script::interp::Interpreter::resolve_call`) before `do_call` ever sees it.
+/// A call's plain number arguments, in order (a guard type or team left out).
+fn fields(args: &[Arg]) -> Vec<i32> {
+    args.iter()
+        .filter_map(|a| match a {
+            Arg::Field(f) => Some(field_i32(*f)),
+            _ => None,
+        })
+        .collect()
+}
+
 fn field_i32(field: pop3_ai_script::field::Field) -> i32 {
     match field {
         pop3_ai_script::field::Field::Const(n) => n,
@@ -2371,6 +2425,136 @@ mod tests {
             1,
             "its one-shot spent"
         );
+    }
+
+    fn run_calls(map: &mut GameMap, calls: Vec<(&str, Vec<i32>)>) {
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Red,
+            script: script_of(
+                calls
+                    .into_iter()
+                    .map(|(name, args)| {
+                        call(
+                            name,
+                            args.into_iter()
+                                .map(|n| Arg::Field(Field::Const(n)))
+                                .collect(),
+                        )
+                    })
+                    .collect(),
+            ),
+            interp: Interpreter::new(),
+        }];
+        map.tend_ai_scripts();
+        map.tribe_scripts.clear();
+    }
+
+    /// Red, marker 5 at (24, 10), 6 at (10, 24) and 7 at (24, 24), 3 braves and 2 warriors of Red at (12, 12).
+    fn guard_map() -> (GameMap, Vec<crate::unit::UnitId>) {
+        let mut map =
+            map_with_markers(TribeId::Red, &[(5, (24, 10)), (6, (10, 24)), (7, (24, 24))]);
+        map.units.retain(|u| u.owner != TribeId::Red);
+        let ids = [
+            UnitKind::Brave,
+            UnitKind::Brave,
+            UnitKind::Brave,
+            UnitKind::Warrior,
+            UnitKind::Warrior,
+        ]
+        .map(|k| map.spawn(TribeId::Red, k, (12 * 512, 12 * 512)).id);
+        (map, ids.to_vec())
+    }
+
+    fn near(map: &GameMap, id: crate::unit::UnitId, cell: (u16, u16)) -> bool {
+        let u = map.unit(id).unwrap();
+        (u.x / 512).abs_diff(cell.0) <= 1 && (u.z / 512).abs_diff(cell.1) <= 1
+    }
+
+    #[test]
+    fn marker_entries_send_the_slots_groups_to_guard_their_first_marker_and_clear_releases_them() {
+        let (mut map, ids) = guard_map();
+        run_calls(
+            &mut map,
+            vec![
+                ("SET_MARKER_ENTRY", vec![0, 5, 6, 2, 1, 0, 0]),
+                ("SET_MARKER_ENTRY", vec![1, 7, -1, 1, 0, 0, 0]),
+            ],
+        );
+        map.run(crate::time::Ticks::new(10));
+        assert!(
+            ids.iter()
+                .all(|&id| map.unit(id).unwrap().queued_patrol().is_empty()),
+            "defined only"
+        );
+        run_calls(&mut map, vec![("MARKER_ENTRIES", vec![0, 1, -1, -1])]);
+        map.run(crate::time::Ticks::new(400));
+        let at5 = ids.iter().filter(|&&id| near(&map, id, (24, 10))).count();
+        let at7 = ids.iter().filter(|&&id| near(&map, id, (24, 24))).count();
+        assert_eq!(
+            (at5, at7),
+            (3, 1),
+            "2 braves and a warrior hold the first marker, a brave the other"
+        );
+        assert!(
+            !near(&map, ids[4], (24, 10)) && !near(&map, ids[4], (24, 24)),
+            "the second warrior stays"
+        );
+        run_calls(&mut map, vec![("CLEAR_GUARDING_FROM", vec![0, -1, -1, -1])]);
+        let guarding = ids
+            .iter()
+            .filter(|&&id| !map.unit(id).unwrap().queued_patrol().is_empty())
+            .count();
+        assert_eq!(guarding, 1, "slot 0's released, slot 1's still guarding");
+    }
+
+    #[test]
+    fn only_stand_at_markers_moves_the_next_activation_there_without_guarding() {
+        let (mut map, ids) = guard_map();
+        run_calls(
+            &mut map,
+            vec![
+                ("SET_MARKER_ENTRY", vec![0, 5, -1, 1, 0, 0, 0]),
+                ("ONLY_STAND_AT_MARKERS", vec![]),
+                ("MARKER_ENTRIES", vec![0, -1, -1, -1]),
+                ("MARKER_ENTRIES", vec![0, -1, -1, -1]),
+            ],
+        );
+        map.run(crate::time::Ticks::new(400));
+        let standing = ids
+            .iter()
+            .filter(|&&id| {
+                near(&map, id, (24, 10)) && map.unit(id).unwrap().queued_patrol().is_empty()
+            })
+            .count();
+        let guarding = ids
+            .iter()
+            .filter(|&&id| !map.unit(id).unwrap().queued_patrol().is_empty())
+            .count();
+        assert_eq!(
+            (standing, guarding),
+            (1, 1),
+            "the flag read by the first activation only"
+        );
+    }
+
+    #[test]
+    fn guard_between_markers_holds_the_first_and_waits_for_people() {
+        let (mut map, ids) = guard_map();
+        run_calls(
+            &mut map,
+            vec![("GUARD_BETWEEN_MARKERS", vec![6, 5, 0, 0, 0, 2])],
+        );
+        map.run(crate::time::Ticks::new(50));
+        assert!(
+            ids.iter()
+                .all(|&id| map.unit(id).unwrap().queued_patrol().is_empty()),
+            "no preacher yet"
+        );
+        let p = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (12 * 512, 12 * 512))
+            .id;
+        map.run(crate::time::Ticks::new(400));
+        assert!(near(&map, p, (10, 24)), "at the first marker");
     }
 
     #[test]

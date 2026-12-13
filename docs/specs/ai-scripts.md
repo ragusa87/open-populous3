@@ -688,9 +688,19 @@ confirmed as task 24").
   that starts the task - no behavioural difference between the two was found (not independently live-tested).
   - No death/replacement mechanism was found: once a group has been gathered and dispatched, nothing re-gathers
     or tops it up - losses are not replaced. Implement as the default (no auto-replace), not fully settled.
-  - **Open gap**: the actual walk/circle movement order for a gathered group is still unknown - how the group is
-    made to walk a circuit between its markers is not the same mechanism as the player's own patrol points
-    (units.md "Patrol orders"). Worth a dedicated rev/README.md follow-up.
+  - The orders (rev/orders.md "Formations, guard posts and sidestepping"): with two markers a guard ring at
+    each, which never reports done, so the group holds the first; with one, preachers move there, then a guard
+    ring for all; with the stand flag, into the building on the marker's cell, else a move there.
+  - **Implemented** (`ai_guard.rs`, `GameMap::tend_ai_guards`): the slots, the one-shot flag and one queue of
+    waiting groups per tribe, the front one sent each turn; `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS` join the
+    same queue [ours: the original runs each call's task alongside the others; ours sends them one after
+    another, a turn each]. The troops are the free people of each kind nearest the first marker (not working,
+    aboard, guarding or attacking), as many as there are up to each count [guess: what the gathering waits for
+    is not traced]; with nobody free the group waits. The guard ring is a one-point patrol at the marker
+    (units.md "Patrol orders") [ours], so its guards look round and fight from there, and the preachers go with
+    the others. `CLEAR_GUARDING_FROM` gives a move to where it stands to every person of the tribe whose patrol
+    goes to one of the slots' marker cells (a second marker included, so it also releases another group
+    holding that marker).
 - `VEHICLE_PATROL num m1 m2 m3 m4 BOAT_TYPE|BALLOON_TYPE`: a patrol in vehicles, confirmed as its own native task
   (distinct from the person-guard task above). How the 4 markers are used is still unknown (?); the examples
   alternate two of them.

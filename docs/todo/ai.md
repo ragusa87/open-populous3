@@ -30,12 +30,6 @@ live: when red trains, and what the bridge really triggers".
   only red's base defence (radius 7) reacts, sending its warrior and braves together.
 
 ## Native engine
-- [ ] Guard and patrol groups from markers: `ONLY_STAND_AT_MARKERS`, `SET_MARKER_ENTRY`, `MARKER_ENTRIES`,
-  `GUARD_AT_MARKER`, `GUARD_BETWEEN_MARKERS`, `CLEAR_GUARDING_FROM` (ai-scripts.md "Markers, guards and the base";
-  `GameMap::markers` is threaded in). Likely the source of level-1-style "red attacked me early" reports: nothing
-  confines a tribe's people to their markers, and `ai_defend_base`'s base watch has nothing to stay narrow
-  against. The group's walk/circle order was never found: reuse our patrol points (units.md "Patrol orders"), tag it
-  `[guess]`; losses are not replaced.
 - [ ] Shaman orders: the native engine never moves her (only `ai_cast_if_ready` and being an attack target).
   Needed by `PREACH_AT_MARKER`, `CONVERT_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` (all no-ops) and by the drum-tower
   rally below (ai-scripts.md "People, buildings and orders").
