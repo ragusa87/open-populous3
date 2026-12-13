@@ -492,7 +492,7 @@ const COMMANDS: &[(u16, &str, &[ParamKind])] = &[
     (1220, "KILL_ALL_MSG_ID", &[Field]),
     (1221, "GIVE_UP_AND_SULK", &[OnOff]),
     (1222, "AUTO_MESSAGES", &[OnOff]),
-    (1223, "IS_PRISON_ON_LEVEL", &[Field]),
+    (1223, "IS_PRISON_ON_LEVEL", &[VarField]),
 ];
 
 #[cfg(test)]

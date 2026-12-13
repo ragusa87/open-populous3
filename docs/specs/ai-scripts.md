@@ -424,7 +424,7 @@ Names are the editor's script spellings. Uses = total occurrences / files, over 
 | 1220 | `KILL_ALL_MSG_ID` | field | 0 / 0 |
 | 1221 | `GIVE_UP_AND_SULK` | on_off | 44 / 44 |
 | 1222 | `AUTO_MESSAGES` | on_off | 2 / 2 |
-| 1223 | `IS_PRISON_ON_LEVEL` | field | 1 / 1 |
+| 1223 | `IS_PRISON_ON_LEVEL` | var_field | 1 / 1 |
 
 ### Parameter keywords
 | Value | Text | Uses |
@@ -725,8 +725,9 @@ confirmed as task 24").
   tower within 2 cells of the point [guess], while it has room. The tutorial calls it every 16 turns for red's
   preacher.
 - `SET_BUILDING_DIRECTION d` sets the facing of new buildings, random otherwise (?).
-- `IS_BUILDING_NEAR model x z team radius $v` and `IS_PRISON_ON_LEVEL $v` (1 while a prison exists, else 0 [exe];
-  **not implemented**).
+- `IS_BUILDING_NEAR model x z team radius $v` (**not implemented**) and `IS_PRISON_ON_LEVEL $v` (1 while a prison
+  exists, else 0 [exe]; **implemented**: any prison building on the map, `ai_script.rs`; its argument is the
+  variable written, a `var_field`, as `$v` says, not a plain field).
 - `PARTIAL_BUILDING_COUNT`: the `INT_x_BUILDING_*` counts then include unfinished and damaged buildings. Ours: for
   the next read only [guess: every use reads right after its own `PARTIAL_BUILDING_COUNT`]. The counts
   (`INT_<c>_BUILDING_*`, 1066 + 16 x block + type, and `INT_<c>_PERSON_*`, 1146 + 6 x block + type; block 0 this

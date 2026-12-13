@@ -87,8 +87,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   home point as the original's (first AI building site, else the start point; ours `ai_base`).
 - [ ] Human check of level 10 with an install (`SPELL_ATTACK`): the computer erodes the player's start island with
   a chain of Erosions over the first minutes.
-- [ ] `IS_PRISON_ON_LEVEL $v` (rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic,
-  prison"): 1 while a prison building exists on the map, else 0 (level 15 uses it to stop its countdown).
 - [ ] Queries still answering nothing: `NAV_CHECK`, the remaining human-watching queries; the rest of `headcount`/`housing` as
   internal variables.
 - [ ] `SET_ATTACK_VARIABLE`, `NAV_CHECK`, `I_HAVE_ONE_SHOT` (same section): ATTACK writes 0/1/2/3 (queued, cap, no

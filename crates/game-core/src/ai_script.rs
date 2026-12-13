@@ -637,6 +637,12 @@ impl Env for ScriptEnv<'_> {
                     .count();
                 Some(count as i32)
             }
+            "IS_PRISON_ON_LEVEL" => Some(
+                self.map
+                    .buildings
+                    .iter()
+                    .any(|b| b.kind == BuildingKind::Prison) as i32,
+            ),
             "IS_PLAYER_IN_WORLD_VIEW" => Some(self.map.world_view[TribeId::Blue as usize] as i32),
             "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
             "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),
@@ -3040,6 +3046,25 @@ mod tests {
             .spells
             .set(SpellKind::Blast, Availability::Provided { shots: 2 });
         assert_eq!(run_query(&mut map, TribeId::Red, query()), 2);
+    }
+
+    #[test]
+    fn is_prison_on_level_reads_whether_a_prison_stands() {
+        let mut map = flat_map(TribeId::Red);
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        let query = || Call {
+            id: CommandId::from_name("IS_PRISON_ON_LEVEL").unwrap(),
+            args: vec![Arg::VarField(pop3_ai_script::field::UserVar(0))],
+        };
+        assert_eq!(run_query(&mut map, TribeId::Red, query()), 0);
+        map.add_building(crate::building::Building::new(
+            BuildingKind::Prison,
+            TribeId::Red,
+            20 * 512,
+            20 * 512,
+            0,
+        ));
+        assert_eq!(run_query(&mut map, TribeId::Red, query()), 1);
     }
 
     #[test]
