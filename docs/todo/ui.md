@@ -68,9 +68,13 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   a
   grey 5 x 5 disc under a tribe-coloured 5 x 5 ring and 3 x 3 ring (a coloured circle with a plus: both readings
   agree); boat and balloon icons have their tribe colours baked in (ours a tribe-coloured envelope: right).
-- [ ] [spec] Planet view globe specular (rev/ui.md "Planet view, dialog and panel details"): its formula
-  `(8 shade - 352)^2 / 200` gives 11 at shade 50 and 20 at 52, but the section's worked values say 18 and 41 (115 at
-  63 agrees); re-read which is right (ours follows the formula, `projection::tint`).
+- [ ] Planet view marks' pixel size and shape (rev/ui.md "Planet view, dialog and panel details", live look
+  2026-12-13): the original keeps every mark at its screen-pixel size at any resolution (ours scales by height /
+  480: 2.5 times larger at 1200 lines; copy it or keep ours as a choice). A brave is 5 × 5 outline included, a
+  3 × 3 tribe-colour square at the bottom-right of a near-black 5 × 5 (ours: a 5 px disc plus a 1 px ring all
+  round, 7 × 7; the shaman 9 × 9 against about 7); the outline only top and left.
+- [ ] Planet view stars (same look): the original's are single pixels, sparse (about 20 times fewer lit pixels
+  than ours at 1600 × 1200); ours look dense and larger at high resolutions.
 
 ## Keymap and tools
 - [ ] Original keymap (shortcuts.md, dev mode off): F1, S (level status), groups 1-6 (Shift / Alt), camera points

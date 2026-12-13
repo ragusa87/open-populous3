@@ -913,6 +913,20 @@ Traced 2026-12-08.
   ```
   Each sprite is a little hut drawing with as many rooms as places, n of them shown occupied (sprites.md, read
   by eye). An enemy hut always shows its empty sprite, whatever its occupants.
+- Live look, 2026-12-13, level 1 at 640 × 480 and 1600 × 1200 (Wine rig) [measured]:
+  - Marks keep their screen-pixel size at every resolution: only the disc (0.4 H) grows. At 1600 × 1200 a
+    brave, a hut icon or a stone head is exactly as many pixels as at 640 × 480, so tiny next to the globe.
+  - A brave is a 5 × 5 near-black square with a 3 × 3 tribe-colour square in its bottom-right corner: the dark
+    edge shows only on the top and left (2 px), none on the right and bottom. The shaman is a near-black disc of
+    about 7 px with the tribe-colour disc (about 6 × 5) shifted the same way, down and right. So "5 px disc,
+    near-black outline" is the whole mark's size, outline included; the cause of the one-sided outline (draw
+    order, rounding, or the Wine Direct3D path) is not traced.
+  - The reincarnation site's 8 pillars each show as a 5 × 5 mark, tribe colour on the top-left half, light grey
+    on the bottom-right: the stone-and-rings mark above, with the same down-right shift.
+  - Stars: one pixel each, sparse (fixed count), so fewer per area at higher resolutions. Space is (8, 16, 8),
+    not pure black (could be the Wine clear colour, unverified).
+  - Sea shading at nine matching points agrees with the formula within about 10 per cent; the surface is
+    visibly grainy (texture noise), the shallow fringe round islands sharp.
 - Vehicle icons: boats 125-128, balloons 129-132, by tribe, colours baked in (blue, red, yellow, green envelopes).
 - A tower's sight mark is a filled translucent disc (alpha 48/255); a solid ring is added only when its first
   garrison slot holds a preacher or a firewarrior; an enemy tower shows a 2-cell disc.
@@ -928,7 +942,7 @@ Traced 2026-12-08.
   diffuse  = opaque grey min(g, 255)                       # below shade 32 it darkens, from 32 up it is white
   specular = 0 when g <= 255
              else grey min((g - 352)^2 / 200, 255) when g > 352, else 0   # integer division, R = G = B
-           -> 0 up to shade 44, 18 at shade 50, 41 at 52, 115 at 63 (the maximum, 45 %)
+           -> 0 up to shade 44, 11 at shade 50, 20 at the centre's 52, 115 at 63 (the maximum, 45 %)
   specular added only when the device supports it (else the globe has no highlight)
   ```
   A neutral white highlight, not the orange of the object faces ("Object face shading").
