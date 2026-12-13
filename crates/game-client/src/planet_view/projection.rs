@@ -111,8 +111,7 @@ pub fn shade(n: Vec2) -> f32 {
 /// A shade's effect on a colour on the palette's scale (0..1): multiplied by the first, the second added. Below
 /// `SHADE_NEUTRAL` the colour darkens (grey `min(8 shade, 255)`, as the 3D objects' faces); above `SPECULAR_FROM`
 /// a neutral grey specular is added, `min((8 shade - 352)^2 / 200, 255)` out of 255 (rev/ui.md "Planet view,
-/// dialog and panel details": 20 at the centre's 52, 115 at 63; the section's own worked values for 50 and 52
-/// do not fit its formula, docs/todo/ui.md).
+/// dialog and panel details": 11 at shade 50, 20 at the centre's 52, 115 at 63).
 pub fn tint(shade: f32) -> (f32, f32) {
     let past = 8.0 * (shade - SPECULAR_FROM).max(0.0);
     (
