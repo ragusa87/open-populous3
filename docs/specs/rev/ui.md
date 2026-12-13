@@ -913,6 +913,8 @@ Traced 2026-12-08.
   ```
   Each sprite is a little hut drawing with as many rooms as places, n of them shown occupied (sprites.md, read
   by eye). An enemy hut always shows its empty sprite, whatever its occupants.
+  Seen live 2026-12-13 (level 1, 1600 × 1200): the player's two large huts with 5 braves each showed 148 (five
+  dots), the red AI's large hut with 5 people inside (a warrior and 4 braves) showed 143, the empty grid.
 - Live look, 2026-12-13, level 1 at 640 × 480 and 1600 × 1200 (Wine rig) [measured]:
   - Marks keep their screen-pixel size at every resolution: only the disc (0.4 H) grows. At 1600 × 1200 a
     brave, a hut icon or a stone head is exactly as many pixels as at 640 × 480, so tiny next to the globe.
