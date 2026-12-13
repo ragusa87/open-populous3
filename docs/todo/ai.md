@@ -82,10 +82,11 @@ live: when red trains, and what the bridge really triggers".
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
-- [ ] `SPELL_ATTACK spell marker direction` and `GET_SPELLS_CAST` (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST:
-  scripted casts at a marker (level 10's erosion)"): queue at most one shaman errand per tribe (only if the spell
-  is charged or affordable): walk to the marker, cast once in range, walk home; ignore `direction`. Check on level 10: the
-  computer erodes the player's start island with a chain of Erosions over the first minutes.
+- [ ] `SPELL_ATTACK` leftovers (ai-scripts.md "SPELL_ATTACK", rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST"): the
+  short waits (3, then 5) and person state 14 before she sets off, the camera/selection notice at the marker, the
+  home point as the original's (first AI building site, else the start point; ours `ai_base`).
+- [ ] Human check of level 10 with an install (`SPELL_ATTACK`): the computer erodes the player's start island with
+  a chain of Erosions over the first minutes.
 - [ ] `IS_PRISON_ON_LEVEL $v` (rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic,
   prison"): 1 while a prison building exists on the map, else 0 (level 15 uses it to stop its countdown).
 - [ ] Queries still answering nothing: `NAV_CHECK`, the remaining human-watching queries; the rest of `headcount`/`housing` as

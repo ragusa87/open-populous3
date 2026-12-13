@@ -154,6 +154,25 @@ impl Spell {
         }
     }
 
+    /// The spell to cast when `kind` is aimed at `at` from `origin` (world units: the shaman, or the view on a god
+    /// level): `at_point`'s, a land bridge from `origin`'s cell to `at`'s, a flatten on `at`, an erosion on `at`'s
+    /// cell. None for spells not cast on a spot.
+    pub fn aimed(kind: SpellKind, at: (u16, u16), origin: (u16, u16)) -> Option<Spell> {
+        if let Some(spell) = Spell::at_point(kind, at) {
+            return Some(spell);
+        }
+        let cell = |(x, z): (u16, u16)| ((x / 512) as i32, (z / 512) as i32);
+        match kind {
+            SpellKind::LandBridge => Some(Spell::LandBridge {
+                from: cell(origin),
+                to: cell(at),
+            }),
+            SpellKind::Flatten => Some(Spell::Flatten { at }),
+            SpellKind::Erosion => Some(Spell::Erode { at: cell(at) }),
+            _ => None,
+        }
+    }
+
     /// `kind` cast straight at `at` (world units), for every spell that needs nothing else to be aimed:
     /// no second point (land bridge), no cell rounding (flatten/erode) and no caster-relative origin.
     /// `ai.rs`'s automatic shaman casting uses this directly; the client's `ground_spell` (`hud::spells`)

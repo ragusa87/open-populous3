@@ -641,6 +641,15 @@ impl Env for ScriptEnv<'_> {
             "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
             "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),
             "COUNT_BLUE_SHAPES" => Some(blue_shapes(self.map)),
+            "SPELL_ATTACK" => {
+                if let [Arg::Field(spell), Arg::Field(marker), ..] = call.args[..]
+                    && let Some(kind) = spell_kind_from_model(spell)
+                    && let Some(at) = self.map.marker_pos(field_i32(marker))
+                {
+                    self.map.ai_spell_attack(self.owner, kind, at);
+                }
+                None
+            }
             "GET_SPELLS_CAST" => {
                 let casts = if let (Some(Arg::Team(team)), Some(Arg::Field(spell))) =
                     (call.args.first(), call.args.get(1))
@@ -2233,6 +2242,86 @@ mod tests {
         }
         map.markers = Some(markers);
         map
+    }
+
+    /// Red with a shaman at its site (10, 10), an Erosion one-shot and marker 5 at (24, 10).
+    fn spell_attack_map() -> GameMap {
+        let mut map = map_with_markers(TribeId::Red, &[(5, (24, 10))]);
+        if map.shaman_of(TribeId::Red).is_none() {
+            map.spawn(
+                TribeId::Red,
+                UnitKind::Shaman,
+                (10 * 512 + 256, 10 * 512 + 256),
+            );
+        }
+        map.tribe_state[TribeId::Red as usize]
+            .spells
+            .set(SpellKind::Erosion, Availability::Provided { shots: 1 });
+        map
+    }
+
+    fn spell_attack(map: &mut GameMap, marker: i32) {
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Red,
+            script: script_of(vec![call(
+                "SPELL_ATTACK",
+                vec![
+                    Arg::Field(Field::Internal(InternalVar(1193))),
+                    Arg::Field(Field::Const(marker)),
+                    Arg::Field(Field::Const(0)),
+                ],
+            )]),
+            interp: Interpreter::new(),
+        }];
+        map.tend_ai_scripts();
+        map.tribe_scripts.clear();
+    }
+
+    fn shaman_cell(map: &GameMap) -> (u16, u16) {
+        let s = map.shaman_of(TribeId::Red).unwrap();
+        (s.x / 512, s.z / 512)
+    }
+
+    #[test]
+    fn spell_attack_walks_the_shaman_to_the_marker_casts_there_then_sends_her_home() {
+        let mut map = spell_attack_map();
+        spell_attack(&mut map, 5);
+        let mut cast_from = None;
+        for _ in 0..3000 {
+            map.tick();
+            if cast_from.is_none() && map.casts(TribeId::Red, SpellKind::Erosion) == 1 {
+                cast_from = Some(shaman_cell(&map));
+            }
+        }
+        let (x, _) = cast_from.expect("cast");
+        assert!(x > 14, "walked towards the marker first, cast from {x}");
+        assert_eq!(map.casts(TribeId::Red, SpellKind::Erosion), 1, "once");
+        let (x, z) = shaman_cell(&map);
+        assert!(
+            (x as i32 - 10).abs() <= 2 && (z as i32 - 10).abs() <= 2,
+            "back home, at ({x}, {z})"
+        );
+    }
+
+    #[test]
+    fn spell_attack_is_dropped_while_one_is_under_way_or_without_a_charge() {
+        let mut map = spell_attack_map();
+        map.markers.as_mut().unwrap()[6] = (10, 24);
+        spell_attack(&mut map, 5);
+        spell_attack(&mut map, 6);
+        for _ in 0..3000 {
+            map.tick();
+        }
+        assert_eq!(map.casts(TribeId::Red, SpellKind::Erosion), 1);
+        spell_attack(&mut map, 6);
+        for _ in 0..600 {
+            map.tick();
+        }
+        assert_eq!(
+            map.casts(TribeId::Red, SpellKind::Erosion),
+            1,
+            "its one-shot spent"
+        );
     }
 
     #[test]

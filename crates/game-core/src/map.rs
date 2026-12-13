@@ -2440,6 +2440,7 @@ impl GameMap {
             dirty.extend(scripts.dirty);
             vanished = scripts.vanished;
             self.tend_native_ai();
+            self.tend_ai_spell_attacks();
             self.tend_ai_spellcasting();
             self.tend_ai_defense();
             self.tend_ai_sorties();

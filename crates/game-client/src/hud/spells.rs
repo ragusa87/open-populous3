@@ -23,7 +23,6 @@ use game_core::command::Command;
 use game_core::map::GameMap;
 use game_core::spell::Spell;
 use game_core::spell_book::{Availability, MAX_CHARGES, SpellBook, SpellKind, SpellSlot};
-use pop3_format::WORLD_UNITS_PER_CELL;
 use std::collections::HashMap;
 
 #[derive(Resource, Default)]
@@ -173,24 +172,7 @@ pub fn short_label(kind: SpellKind) -> &'static str {
 /// The spell to cast when `kind` is aimed at `at` from `origin` (world units: the shaman, or the view on a
 /// god level, `cast_origin`); None for spells not cast on a spot (yet): those go with C.
 pub fn ground_spell(kind: SpellKind, at: (u16, u16), origin: (u16, u16)) -> Option<Spell> {
-    if let Some(spell) = Spell::at_point(kind, at) {
-        return Some(spell);
-    }
-    let cell = |(x, z): (u16, u16)| {
-        (
-            (x as u32 / WORLD_UNITS_PER_CELL) as i32,
-            (z as u32 / WORLD_UNITS_PER_CELL) as i32,
-        )
-    };
-    match kind {
-        SpellKind::LandBridge => Some(Spell::LandBridge {
-            from: cell(origin),
-            to: cell(at),
-        }),
-        SpellKind::Flatten => Some(Spell::Flatten { at }),
-        SpellKind::Erosion => Some(Spell::Erode { at: cell(at) }),
-        _ => None,
-    }
+    Spell::aimed(kind, at, origin)
 }
 
 /// Where a god's spells start (`GameMap::shaman_omni`): the bottom middle of the map view, right of the panel

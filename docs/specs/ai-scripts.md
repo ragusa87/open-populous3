@@ -610,7 +610,14 @@ Other ON/OFF switches:
   the spell is neither charged (a charge, a one-shot, free spells) nor affordable from the tribe's mana, or when
   all its task slots are busy. `direction` has no effect (stored, never read). Level 10's computer erodes the
   player's start island this way (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker
-  (level 10's erosion)"). **Not implemented**: a no-op here.
+  (level 10's erosion)"). **Implemented** (`GameMap::ai_spell_attack`, `tend_ai_spell_attacks`): the errand is
+  dropped the same way (ours has no task slots to fill; "affordable" is a charge, as ours always pays spells in
+  charges); `Command::Cast` aimed at the marker (`Spell::aimed`, from her position) walks her into range; she is
+  sent again if her walk stops short while the spell is still charged, the errand given up once it is not, or
+  with her death; once the cast is counted (`GET_SPELLS_CAST`'s count) and her cast is over she walks to the
+  tribe's base (`ai_base` [ours: the original's home point is the first AI building site, else the start
+  point]). While it is under way her `SET_SPELL_ENTRY` casts wait [ours]. Not modelled: the short waits, her
+  person state 14 and the camera notice at the marker before she sets off.
 - `SET_SPELL_ENTRY entry spell mana frequency min_people base`: slot `entry` (from 0) of the shaman's
   automatic spells.
   - `mana` is normally `INT_M_SPELL_x_COST`.

@@ -157,6 +157,18 @@ pub(crate) struct NativeAi {
     give_up_and_sulk: bool,
     /// `SET_DEFENCE_RADIUS`: its settlement area's radius in cells (`settlement_radius`).
     defence_radius: i32,
+    /// `SPELL_ATTACK`'s errand under way, at most one (`ai_spell_attack`).
+    spell_attack: Option<SpellAttack>,
+}
+
+/// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
+/// erosion)"): the shaman walks to `at`, casts `spell` there, then walks home. Done once the tribe's casts of
+/// `spell` pass `casts`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct SpellAttack {
+    spell: SpellKind,
+    at: (u16, u16),
+    casts: u8,
 }
 
 /// The settlement area's radius (cells) around each of a tribe's buildings for a `SET_DEFENCE_RADIUS` value: 5, 7, 9
@@ -185,6 +197,7 @@ impl NativeAi {
             timer_end: None,
             give_up_and_sulk: false,
             defence_radius: SETTLEMENT_RADIUS,
+            spell_attack: None,
         }
     }
 
@@ -539,6 +552,10 @@ impl GameMap {
         let Some(i) = self.ai_index(owner) else {
             return;
         };
+        if self.ai[i].spell_attack.is_some() {
+            // [ours]: the scripted errand keeps her; the original's task order between the two is not traced.
+            return;
+        }
         let Some(shaman) = self.shaman_of(owner) else {
             return;
         };
@@ -603,6 +620,83 @@ impl GameMap {
                 self.ai[i].spell_entry_last_cast[entry] = Some(self.now);
             }
             return;
+        }
+    }
+
+    /// Whether `owner` holds a charge of `kind` ready to cast: a charge, a one-shot or free spells (the original
+    /// also accepts the spell's cost in mana; ours always pays it as charges).
+    fn ai_charged(&self, owner: TribeId, kind: SpellKind) -> bool {
+        self.tribe_state
+            .get(owner as usize)
+            .and_then(|t| t.spells.slot(kind))
+            .is_some_and(|s| s.can_cast())
+    }
+
+    /// `SPELL_ATTACK spell marker direction` (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST"): queues the errand
+    /// and sends the shaman (`Command::Cast` walks her into range). Dropped while one is under way, when the
+    /// spell is not charged, or with no living shaman.
+    pub(crate) fn ai_spell_attack(&mut self, owner: TribeId, spell: SpellKind, at: (u16, u16)) {
+        let Some(i) = self.ai_index(owner) else {
+            return;
+        };
+        if self.ai[i].spell_attack.is_some()
+            || !self.ai_charged(owner, spell)
+            || !self.shaman_of(owner).is_some_and(|s| s.is_alive())
+        {
+            return;
+        }
+        self.ai[i].spell_attack = Some(SpellAttack {
+            spell,
+            at,
+            casts: self.casts(owner, spell),
+        });
+        self.ai_send_spell_attack(owner, spell, at);
+    }
+
+    fn ai_send_spell_attack(&mut self, owner: TribeId, spell: SpellKind, at: (u16, u16)) {
+        let origin = self.shaman_of(owner).map_or(at, |s| (s.x, s.z));
+        if let Some(spell) = Spell::aimed(spell, at, origin) {
+            self.apply(&Command::Cast {
+                player: owner,
+                spell,
+            });
+        }
+    }
+
+    /// Each computer tribe's `SPELL_ATTACK` errand, every turn: once its cast is counted and her cast is over, she
+    /// is sent home (`ai_base` [ours: the original's home point, the first AI building site, else the start
+    /// point]); while it is not, a shaman no longer on her way is sent again if the spell is still charged, else
+    /// the errand is given up; it ends with her death.
+    pub(crate) fn tend_ai_spell_attacks(&mut self) {
+        for i in 0..self.ai.len() {
+            let (owner, Some(e)) = (self.ai[i].owner, self.ai[i].spell_attack) else {
+                continue;
+            };
+            let Some(shaman) = self.shaman_of(owner).filter(|s| s.is_alive()) else {
+                self.ai[i].spell_attack = None;
+                continue;
+            };
+            let (busy, casting) = (
+                shaman.walking_to_cast().is_some(),
+                shaman.casting().is_some(),
+            );
+            if self.casts(owner, e.spell) != e.casts {
+                if !casting {
+                    self.ai[i].spell_attack = None;
+                    if let Some((x, z)) = self.ai_base(owner) {
+                        self.apply(&Command::Order {
+                            player: owner,
+                            order: Order::MoveTo { x, z },
+                        });
+                    }
+                }
+            } else if !busy && !casting {
+                if self.ai_charged(owner, e.spell) {
+                    self.ai_send_spell_attack(owner, e.spell, e.at);
+                } else {
+                    self.ai[i].spell_attack = None;
+                }
+            }
         }
     }
 
