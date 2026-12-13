@@ -46,6 +46,15 @@ const MAX_SPELL_ENTRIES: usize = 8;
 const FIRST_BASE_RADIUS: i32 = 7;
 /// `INT_ATTR_DEFENSE_RAD_INCR`'s slot (1014).
 const DEFENSE_RAD_INCR: usize = 14;
+/// `DEFEND_SHAMEN`'s types in the order their shares are filled, each with its `INT_ATTR_AWAY_*` slot (1011, 1012,
+/// 1013, 1016, 1017) [guess: the fill order, the original's per-type claim order not traced].
+const AWAY_SHARES: [(UnitKind, usize); 5] = [
+    (UnitKind::Brave, 11),
+    (UnitKind::Warrior, 12),
+    (UnitKind::Preacher, 13),
+    (UnitKind::Spy, 16),
+    (UnitKind::Firewarrior, 17),
+];
 
 /// `SET_SPELL_ENTRY entry spell mana frequency min_people base` (ai-scripts.md "Attacks and spells"):
 /// the shaman's own automatic combat spells. `mana` is read and discarded (ai_script.rs): the spell's
@@ -775,6 +784,88 @@ impl GameMap {
         }
     }
 
+    /// `DEFEND_SHAMEN n` (rev/ai.md "Shaman targeting, guards and the base marker"): `n` of the tribe's free
+    /// followers guard its shaman (our G key, `Order::Guard`), each type up to its `AWAY_*` share of `n` (share x n /
+    /// 100), then any type for the rest, in id order. Nothing when fewer than `n` are free [guess: the original's
+    /// check for enough free people is not traced exactly] or with no living shaman. Ours sends them at once: no
+    /// held wait, so never a second request queued.
+    pub(crate) fn ai_defend_shaman(&mut self, owner: TribeId, n: i32) {
+        let Some(i) = self.ai_index(owner) else {
+            return;
+        };
+        if n <= 0 || !self.shaman_of(owner).is_some_and(|s| s.is_alive()) {
+            return;
+        }
+        let n = n as usize;
+        let mut free: Vec<(UnitId, UnitKind)> = self
+            .units
+            .iter()
+            .filter(|u| {
+                u.owner == owner
+                    && u.kind != UnitKind::Shaman
+                    && u.is_alive()
+                    && u.is_free()
+                    && u.work.is_none()
+                    && u.aboard.is_none()
+                    && u.queued_patrol().is_empty()
+                    && !matches!(
+                        u.action,
+                        crate::unit::Action::Attacking { .. }
+                            | crate::unit::Action::Guarding { .. }
+                    )
+            })
+            .map(|u| (u.id, u.kind))
+            .collect();
+        if free.len() < n {
+            return;
+        }
+        let mut picked = Vec::new();
+        for (kind, share) in AWAY_SHARES {
+            let quota = (self.ai[i].attrs[share].max(0) as usize * n / 100).min(n - picked.len());
+            let mut taken = 0;
+            free.retain(|&(id, k)| {
+                if k == kind && taken < quota {
+                    taken += 1;
+                    picked.push(id);
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        picked.extend(free.iter().take(n - picked.len()).map(|&(id, _)| id));
+        for unit in picked {
+            self.apply(&Command::OrderUnit {
+                player: owner,
+                unit,
+                order: Order::Guard,
+            });
+        }
+    }
+
+    /// `SEND_SHAMEN_DEFENDERS_HOME` (same section): every one of the tribe's people guarding its shaman walks to the
+    /// home point (`ai_home`).
+    pub(crate) fn ai_send_shaman_defenders_home(&mut self, owner: TribeId) {
+        let Some((x, z)) = self.ai_home(owner) else {
+            return;
+        };
+        let guards: Vec<UnitId> = self
+            .units
+            .iter()
+            .filter(|u| {
+                u.owner == owner && matches!(u.action, crate::unit::Action::Guarding { .. })
+            })
+            .map(|u| u.id)
+            .collect();
+        for unit in guards {
+            self.apply(&Command::OrderUnit {
+                player: owner,
+                unit,
+                order: Order::MoveTo { x, z },
+            });
+        }
+    }
+
     /// Reactive base defence (ai-scripts.md "DEFEND"/"DEFEND_BASE": "every follower not at a marker or
     /// in a hut defends the shaman" / defenders "circle the reincarnation site"), the native engine's
     /// own "reactive counter-attack" (module doc), previously entirely unmodelled: distinct from
@@ -1287,6 +1378,52 @@ mod tests {
         );
         map.ai_set_base_marker(TribeId::Blue, None);
         assert_eq!(map.ai_base_watch(TribeId::Blue).unwrap().0, first);
+    }
+
+    #[test]
+    fn defend_shamen_sends_n_free_followers_by_their_away_shares_then_home() {
+        let mut map = map_with_ai(TribeId::Blue);
+        map.ai_set_state(TribeId::Blue, state::CONSTRUCT_BUILDING, false);
+        map.ai_set_state(TribeId::Blue, state::TRAIN_PEOPLE, false);
+        if map.shaman_of(TribeId::Blue).is_none() {
+            map.spawn(TribeId::Blue, UnitKind::Shaman, (32 * 512, 32 * 512));
+        }
+        for k in [
+            UnitKind::Brave,
+            UnitKind::Brave,
+            UnitKind::Brave,
+            UnitKind::Warrior,
+            UnitKind::Warrior,
+        ] {
+            map.spawn(TribeId::Blue, k, (30 * 512, 30 * 512));
+        }
+        let guards = |map: &GameMap| -> Vec<UnitKind> {
+            map.units
+                .iter()
+                .filter(|u| matches!(u.action, crate::unit::Action::Guarding { .. }))
+                .map(|u| u.kind)
+                .collect()
+        };
+        map.ai_defend_shaman(TribeId::Blue, 6);
+        assert!(guards(&map).is_empty(), "only 5 free");
+        map.ai_set_attr(TribeId::Blue, InternalVar(1012), 50); // INT_ATTR_AWAY_WARRIOR
+        map.ai_defend_shaman(TribeId::Blue, 3);
+        let mut sent = guards(&map);
+        sent.sort_by_key(|k| *k as u8);
+        let warriors = sent.iter().filter(|&&k| k == UnitKind::Warrior).count();
+        assert_eq!(
+            (sent.len(), warriors),
+            (3, 1),
+            "3 x 50 / 100 warriors, braves for the rest"
+        );
+        map.ai_send_shaman_defenders_home(TribeId::Blue);
+        assert!(guards(&map).is_empty());
+        let walking = map
+            .units
+            .iter()
+            .filter(|u| matches!(u.action, crate::unit::Action::Walking { .. }))
+            .count();
+        assert_eq!(walking, 3, "the three guards walk home");
     }
 
     #[test]

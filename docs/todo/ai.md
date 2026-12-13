@@ -36,9 +36,6 @@ live: when red trains, and what the bridge really triggers".
   confines a tribe's people to their markers, and `ai_defend_base`'s base watch has nothing to stay narrow
   against. The group's walk/circle order was never found: reuse our patrol points (units.md "Patrol orders"), tag it
   `[guess]`; losses are not replaced.
-- [ ] `DEFEND_SHAMEN n` / `SEND_SHAMEN_DEFENDERS_HOME` (same section): one request at a time; pick n free followers,
-  n x `AWAY_*` share / 100 of each type then any type for the rest, and give them a guard order on the shaman (our
-  G key); "home" sends every follower holding a guard order of the tribe to the home point.
 - [ ] `[DONT_]TARGET_FIREWARRIORS` / `_BLUE_SHAMAN` / `_BLUE_DRUM_TOWERS` and `TARGET_PLAYER_DT_AND_S team` (same
   section): before the `SET_SPELL_ENTRY` slots, period 4 x `SHAMEN_BLAST` turns (0 = never; our ticks x 10/12):
   Lightning at the target tribe's shaman in range; Lightning at its first drum tower garrisoned by a firewarrior or

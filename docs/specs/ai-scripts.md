@@ -639,7 +639,9 @@ Other ON/OFF switches:
 - `DEFEND_SHAMEN n` sends `n` followers to guard the shaman, like the player's G key: split by type with the
   `AWAY_*` shares (n x share / 100, then any type to make up n), one request at a time.
   `SEND_SHAMEN_DEFENDERS_HOME` sends every one of the tribe's guards home (the first AI building site, else the
-  start point). **Not implemented** (both no-ops).
+  start point). **Implemented** (`GameMap::ai_defend_shaman`, `ai_send_shaman_defenders_home`): the shares filled in
+  the order brave, warrior, preacher, spy, firewarrior [guess], each in id order; nothing when fewer than `n` are
+  free [guess]; sent at once with `Order::Guard` (no held wait, so no second request to drop); home is `ai_home`.
 - The six `[DONT_]TARGET_*` commands switch on or off targeted casts by the computer's own shaman, every
   4 x `SHAMEN_BLAST` turns: `TARGET_BLUE_SHAMAN` Lightning at the target tribe's shaman in range,
   `TARGET_BLUE_DRUM_TOWERS` Lightning at its first drum tower garrisoned by a firewarrior or preacher,

@@ -647,6 +647,16 @@ impl Env for ScriptEnv<'_> {
             "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
             "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),
             "COUNT_BLUE_SHAPES" => Some(blue_shapes(self.map)),
+            "DEFEND_SHAMEN" => {
+                if let [Arg::Field(n)] = call.args[..] {
+                    self.map.ai_defend_shaman(self.owner, field_i32(n));
+                }
+                None
+            }
+            "SEND_SHAMEN_DEFENDERS_HOME" => {
+                self.map.ai_send_shaman_defenders_home(self.owner);
+                None
+            }
             "SET_BASE_MARKER" => {
                 if let [Arg::Field(m)] = call.args[..] {
                     self.map.ai_set_base_marker(self.owner, Some(field_i32(m)));
