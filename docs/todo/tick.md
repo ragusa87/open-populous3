@@ -21,9 +21,8 @@ that does it; add what you leave undone.
   selected recruits; with two markers the group holds the first (the ring never completes); one marker: preachers
   move there, then a ring for all; "only stand at markers": enter the marker's building or move there.
 - [ ] Formations (pop3-rev-analysis.md "Formations, guard posts and sidestepping" and "Formation membership: exact
-  type match, never mixed"; ours in units.md "Formations"): at most 11 members, exactly one person kind per
-  formation (never mixed - ours doesn't split by kind at all today, so a mixed selection joins one shared
-  formation instead of one per kind), created when 2+ walkers nearby share a heading (within 113/2048) and all
+  type match, never mixed"; ours in units.md "Formations"): at most 11 members (one person kind each,
+  as ours already splits), created when 2+ walkers nearby share a heading (within 113/2048) and all
   join that turn; grid 4 x 3 at 288 or wedge (units of 128), a 1/8 switch to wedge for 64 turns; it marches
   straight at SPEED + SPEED/16 (the leader's own kind's SPEED - never an issue since every member shares the
   leader's kind); a member drops when within 568 of its own target, blown, sidestepping, off heading by 113 or

@@ -1550,20 +1550,31 @@ impl GameMap {
     }
 
     /// `Command::Formation`: the player's own units among `units` still walking (so not already busy with
-    /// something else by the time this applies), up to `formation::MAX_MEMBERS`, become one new formation seeded at
-    /// `to` ("Formations" [exe]). A lone walker needs no spacing: a no-op below two. Each walker's own move order
-    /// (`move_orders`, applied before this one) already took it out of whatever formation it was in through
-    /// `start_order`'s `leave_formation` - a unit reassigned elsewhere leaves its old formation right away rather
-    /// than having to finish walking to its old slot first.
+    /// something else by the time this applies) form up at `to`, one new formation per person kind ("Formation
+    /// membership: exact type match, never mixed" [exe]): a unit's own kind, so a disguised spy goes with the spies.
+    /// Kinds in the order they first appear in `units`, each up to `formation::MAX_MEMBERS`; a kind with a lone
+    /// walker needs no spacing and forms nothing. Each later kind's slots follow the previous one's, so the blocks
+    /// stand side by side at the destination (`[ours]`: the original's march there in parallel, each on its own
+    /// controller). Each walker's own move order (`move_orders`, applied before this one) already took it out of
+    /// whatever formation it was in through `start_order`'s `leave_formation` - a unit reassigned elsewhere leaves
+    /// its old formation right away rather than having to finish walking to its old slot first.
     fn form_up(&mut self, player: TribeId, units: &[UnitId], to: (u16, u16)) {
-        let members: Vec<UnitId> = units
-            .iter()
-            .copied()
-            .filter(|&id| self.unit(id).is_some_and(|u| u.owner == player && matches!(u.action, Action::Walking { .. })))
-            .take(crate::formation::MAX_MEMBERS)
-            .collect();
-        if members.len() > 1 {
-            self.formations.push(crate::formation::Formation::new(player, to, members));
+        let mut by_kind: Vec<(UnitKind, Vec<UnitId>)> = Vec::new();
+        for &id in units {
+            let Some(u) = self.unit(id).filter(|u| u.owner == player && matches!(u.action, Action::Walking { .. })) else { continue };
+            match by_kind.iter_mut().find(|(k, _)| *k == u.kind) {
+                Some((_, ids)) => ids.push(id),
+                None => by_kind.push((u.kind, vec![id])),
+            }
+        }
+        let mut first_slot = 0;
+        for (_, mut members) in by_kind {
+            members.truncate(crate::formation::MAX_MEMBERS);
+            if members.len() > 1 {
+                let n = members.len();
+                self.formations.push(crate::formation::Formation::new(player, to, members, first_slot));
+                first_slot += n;
+            }
         }
     }
 
@@ -4081,7 +4092,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plain_group_move_order_forms_up_and_clears_up_once_everyone_arrives() {
+    fn a_mixed_group_move_order_forms_up_one_formation_per_kind_and_clears_up_once_everyone_arrives() {
         let mut m = GameMap::sandbox_units();
         m.trees.clear();
         let c = MAP_SIZE as i32 / 2;
@@ -4090,8 +4101,24 @@ mod tests {
         for cmd in m.move_orders(TribeId::Blue, &group, to) {
             m.apply(&cmd);
         }
-        assert_eq!(m.formations.len(), 1, "one shared formation for the whole group");
-        assert_eq!(m.formations[0].members.len(), group.len().min(crate::formation::MAX_MEMBERS), "up to MAX_MEMBERS joined it");
+        let kind = |id: UnitId| m.units.iter().find(|u| u.id == id).unwrap().kind;
+        let walkers: Vec<UnitKind> = group.iter().copied().filter(|&id| matches!(m.unit(id).unwrap().action, Action::Walking { .. })).map(kind).collect();
+        let mut walking: Vec<UnitKind> = Vec::new();
+        for &k in &walkers {
+            if !walking.contains(&k) && walkers.iter().filter(|&&w| w == k).count() > 1 {
+                walking.push(k);
+            }
+        }
+        assert!(walking.len() > 1, "the sandbox's group mixes kinds, a lone shaman forming nothing: {walking:?}");
+        let formed: Vec<UnitKind> = m.formations.iter().map(|f| kind(f.members[0].0)).collect();
+        assert_eq!(formed.len(), walking.len(), "one formation per kind: {formed:?}");
+        assert!(walking.iter().all(|k| formed.iter().filter(|&f| f == k).count() == 1), "exactly one of each kind: {formed:?}");
+        for f in &m.formations {
+            assert!(f.members.iter().all(|&(id, _)| kind(id) == kind(f.members[0].0)), "never mixed");
+            assert!(f.members.len() <= crate::formation::MAX_MEMBERS);
+        }
+        let slots: Vec<usize> = m.formations.iter().flat_map(|f| f.members.iter().map(|&(_, k)| k)).collect();
+        assert_eq!(slots.iter().collect::<BTreeSet<_>>().len(), slots.len(), "side by side, never two on one slot: {slots:?}");
         for _ in 0..600 {
             m.tick();
         }
@@ -4104,7 +4131,7 @@ mod tests {
         let mut m = GameMap::sandbox_units();
         m.trees.clear();
         let c = MAP_SIZE as i32 / 2;
-        let group: Vec<UnitId> = m.units.iter().filter(|u| u.owner == Owner::Tribe(TribeId::Blue)).take(3).map(|u| u.id).collect();
+        let group: Vec<UnitId> = m.units.iter().filter(|u| u.owner == Owner::Tribe(TribeId::Blue) && u.kind == UnitKind::Brave).take(3).map(|u| u.id).collect();
         for cmd in m.move_orders(TribeId::Blue, &group, slots::cell_centre((c + 2, c + 6))) {
             m.apply(&cmd);
         }

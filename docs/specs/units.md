@@ -195,8 +195,11 @@ standing pitch: the literal 16 would stand members on top of each other here), t
 staying at the destination (whether the original's advances is unknown), dropping a member once pathing gives up
 on its slot (`Action::Stranded`) instead of the original's "≥ 568 units off its slot with a bad heading and an
 unreachable path", and the group joining together in one `Command::Formation` alongside its `Command::OrderUnit`s.
-**[ours, not done]** `formation.rs` does not split by person kind at all today - a mixed selection (braves and
-warriors given one move order) joins a single shared formation instead of one per kind.
+Ours splits by person kind as traced (`GameMap::form_up`): one formation per kind with 2 or more walkers (a
+disguised spy by its own kind), up to `MAX_MEMBERS` each. **[ours]** All of them are seeded at the order's one
+destination, so each later kind's slots follow on from the previous one's (`Formation::new`'s `first_slot`): the
+blocks stand side by side there instead of on one another's slots, where the original's march side by side on
+separate controllers.
 
 ## Patrol orders (done: `game_core::patrol`, `game_core::hidden_point`)
 A unit, or several selected together, can be given up to **8 patrol points**

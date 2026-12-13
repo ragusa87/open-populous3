@@ -59,8 +59,11 @@ pub struct Formation {
 }
 
 impl Formation {
-    pub(crate) fn new(owner: TribeId, at: (u16, u16), members: Vec<UnitId>) -> Self {
-        let members = members.into_iter().enumerate().map(|(k, id)| (id, k)).collect();
+    /// A formation of `members`, given slots `first_slot`, `first_slot + 1`, ... in turn: several formations
+    /// seeded at the same point by one move order (one per person kind, `GameMap::form_up`) take consecutive
+    /// slot ranges, so their blocks stand side by side instead of on top of each other.
+    pub(crate) fn new(owner: TribeId, at: (u16, u16), members: Vec<UnitId>, first_slot: usize) -> Self {
+        let members = members.into_iter().enumerate().map(|(k, id)| (id, first_slot + k)).collect();
         Formation { owner, at, heading: 0, members }
     }
 
@@ -126,7 +129,7 @@ mod tests {
         let units = braves(&mut map, 4);
         let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
         walking(&mut map, &units, to);
-        let f = Formation::new(TribeId::Blue, to, units.clone());
+        let f = Formation::new(TribeId::Blue, to, units.clone(), 0);
         let slots: std::collections::BTreeSet<_> = (0..units.len()).map(|k| f.slot(k)).collect();
         assert_eq!(slots.len(), units.len(), "one slot each: {slots:?}");
         for s in slots {
@@ -140,7 +143,7 @@ mod tests {
         let units = braves(&mut map, 2);
         let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
         walking(&mut map, &units, to);
-        let mut f = Formation::new(TribeId::Blue, to, units.clone());
+        let mut f = Formation::new(TribeId::Blue, to, units.clone(), 0);
         map.unit_mut(units[0]).unwrap().action = Action::Idle;
         let (finished, _) = f.tick(map.now, &map, &mut Lcg(0));
         assert_eq!(f.members, vec![(units[1], 1)], "the idle one is gone, the walker stays");
@@ -152,7 +155,7 @@ mod tests {
         let mut map = GameMap::sandbox_units();
         let units = braves(&mut map, 3);
         let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
-        let mut f = Formation::new(TribeId::Blue, to, units.clone());
+        let mut f = Formation::new(TribeId::Blue, to, units.clone(), 0);
         // Everyone is already walking to its own slot, like after a first tick nudged it there.
         for k in 0..units.len() {
             walking(&mut map, &units[k..=k], f.slot(k));
@@ -169,7 +172,7 @@ mod tests {
         for &id in &units {
             map.unit_mut(id).unwrap().action = Action::Idle;
         }
-        let mut f = Formation::new(TribeId::Blue, (0, 0), units);
+        let mut f = Formation::new(TribeId::Blue, (0, 0), units, 0);
         let (finished, events) = f.tick(map.now, &map, &mut Lcg(0));
         assert!(finished && events.is_empty());
     }
@@ -180,7 +183,7 @@ mod tests {
         let units = braves(&mut map, 1);
         let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
         walking(&mut map, &units, (to.0.wrapping_add(50), to.1));
-        let mut f = Formation::new(TribeId::Blue, to, units.clone());
+        let mut f = Formation::new(TribeId::Blue, to, units.clone(), 0);
         let expected = f.slot(0);
         let (_, events) = f.tick(map.now, &map, &mut Lcg(0));
         assert_eq!(events, vec![WorldEvent::Placed { unit: units[0], at: expected }]);
@@ -191,7 +194,7 @@ mod tests {
         let mut map = GameMap::sandbox_units();
         let units = braves(&mut map, 1);
         let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
-        let mut f = Formation::new(TribeId::Blue, to, units.clone());
+        let mut f = Formation::new(TribeId::Blue, to, units.clone(), 0);
         walking(&mut map, &units, f.slot(0));
         let (_, events) = f.tick(map.now, &map, &mut Lcg(0));
         assert!(events.is_empty());
@@ -203,7 +206,7 @@ mod tests {
         let units = braves(&mut map, 1);
         let to = (map.terrain.size() as u16 * 256, map.terrain.size() as u16 * 256);
         map.unit_mut(units[0]).unwrap().action = Action::Stranded { to };
-        let mut f = Formation::new(TribeId::Blue, to, units);
+        let mut f = Formation::new(TribeId::Blue, to, units, 0);
         let (finished, events) = f.tick(map.now, &map, &mut Lcg(0));
         assert!(finished && events.is_empty(), "stranded, not walking any more: dropped");
     }
