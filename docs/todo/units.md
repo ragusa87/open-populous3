@@ -60,9 +60,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Feet/hull on the ground and never cut by nearby slopes, like units (`units::toward_eye`).
 - [ ] Boarding: people of the same group within 440 units join the vehicle's group (pop3-rev-analysis.md
   "Boarding and driving"); the original's boarding clip (ours: the `Jump` pose).
-- [ ] Whirlwind on a vehicle (only the simple blast so far): everyone aboard put out, it spins (roll +204, pitch
-  +153 /2048 per tick) for 10 ticks (boat; ends early when the ground reaches it) or 2 (balloon), then explodes
-  like a destroyed boat on land (pop3-rev-analysis.md "Life, damage and destruction", state 9).
 - [ ] The partial explosion of a boat on land: its faces flying off (`explosion.rs`).
 - [ ] The shaman's health lowered while she is in a vehicle, back to normal when she leaves it.
 - [ ] Casting from a vehicle (pop3-rev-analysis.md "Vehicle huts: crew and wood trips"): every spell but Land

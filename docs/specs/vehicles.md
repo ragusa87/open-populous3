@@ -15,7 +15,7 @@ numbers are guesses.
   only a moving/stopped switch" [exe]). The original then parks at the next cell centre and sets off again on its
   driver's next move; ours holds still, still bound for its destination [ours].
 - State: `Parked`, `Moving { to }`, `Sinking`, `Rising`, `Stranded` (the exe's states 1-8, without the drift to a
-  resting place, state 7, and the whirlwind's spin, state 9: [units backlog](../todo/units.md)).
+  resting place, state 7: [units backlog](../todo/units.md)).
 - `heading` (an `angle::Angle`, from +x towards +z) follows the way it moves; the sinking pitch and the stranded
   roll live in their states.
 - `altitude`: the ground under a boat (the sea's surface is 0); a balloon's `float`, which follows the terrain

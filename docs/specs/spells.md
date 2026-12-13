@@ -130,7 +130,7 @@ the same one-segment-a-turn climb; the trace's Direct3D build keeps the gold); i
 with its bottom staying on the ground (no lift), with a water splash at its bottom every `SPLASH_EVERY` (4) turns
 over the sea; out of a whirlwind a hard landing costs `FALL_OUT_OF_WW_DAMAGE` per 200 of landing speed
 (`unit::fall_damage`: a brave thrown from the top dies, a warrior lives; the trace measured a flat 700 on blown
-landings). Not done: a vehicle's spin and explosion (only the simple blast), bees caught,
+landings). Not done: bees caught,
 plants (not modelled). Its sounds (`audio_world.rs` [client]): the wind loop, stopped 12 turns before the end,
 the catch scream (`IntoWind`, a shaman's own scream) and the splash over the sea play; the wood crack and branch snap
 cues exist (`SoundCue::WoodCrack`/`BranchSnap`) but nothing triggers them yet. `WHIRLWIND=x,z WHIRLWIND_TICKS=N` in a shot.
@@ -155,8 +155,7 @@ cues exist (`SoundCue::WoodCrack`/`BranchSnap`) but nothing triggers them yet. `
   - tree: 4 chances in 8 to lose 100 wood (shrinks, gone at 0); while it still had 100 or more, a branch tears off
     and is carried like a person;
   - plant: deleted; wood pile: carried like a person;
-  - vehicle: a simple blast at it (radius 5 cells, the Blast/Lightning push); in play a caught vehicle also spins
-    then explodes ([todo](../todo/spells.md) "Whirlwind"), from code not found in the whirlwind;
+  - vehicle: a simple blast at it (radius 5 cells, the Blast/Lightning push);
   - an insect-plague bee: caught (what the swarm then does is not traced).
 - Carrying, the same for people, wood piles and branches: a step counter `n` (people start at a random 0-7, piles
   and branches at 0) goes up by 1 a tick; while `n < 19`:
