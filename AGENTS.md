@@ -105,6 +105,7 @@ None of this persists across cloud sessions: put it in the environment's setup s
 
 ## Commands
 - `just test` (or `cargo test --workspace`): must pass before committing.
+- `cargo fmt --all`: run before committing; CI (`.github/workflows/ci.yml`) fails on unformatted code.
 - `just spec-queue`: every open `[spec]` backlog item in full, grouped by file (`tools/spec_queue.py`).
 - `just run [levl.dat|dir]`: windowed game. Avoid it as an agent: it opens a window and steals focus.
 - `just shot out.png [level]` / `AERIAL=1 just shot out.png`: headless offscreen render, then exits. Use this to check visuals.
