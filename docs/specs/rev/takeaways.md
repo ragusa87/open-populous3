@@ -319,3 +319,6 @@ Part of the original engine analysis ([index](README.md)).
 - **`SPELL_ATTACK` is a queued shaman errand, not an instant cast**: one at a time per tribe, the shaman walks to
   the marker and casts in range; level 10's computer erodes the player's start island with a chain of them
   ([ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's erosion)"](ai.md)).
+- **The `TARGET_*` commands aim the AI shaman's own casts, not attacks**, and `SHAMEN_BLAST` is their period (4 x
+  its value turns; 0, the default, switches them off), not a damage value; `DEFEND_SHAMEN` is task 28, a G-key guard
+  order for n followers split by the `AWAY_*` shares ([ai.md "Shaman targeting, guards and the base marker"](ai.md)).

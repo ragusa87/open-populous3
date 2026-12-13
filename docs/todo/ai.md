@@ -37,7 +37,19 @@ live: when red trains, and what the bridge really triggers".
   against. The group's walk/circle order was never found: reuse our patrol points (units.md "Patrol orders"), tag it
   `[guess]`; losses are not replaced.
 - [ ] `SET_BASE_MARKER`/`SET_BASE_RADIUS` (and `RESET_BASE_MARKER`) in place of `AI_BASE_RADIUS_GUESS`, used by the
-  auto-cast `base` flag and `ai_defend_base`.
+  auto-cast `base` flag and `ai_defend_base` (rev/ai.md "Shaman targeting, guards and the base marker"): with a
+  base marker, centre = its cell, radius = the set radius; without, centre = the home point (the first AI building
+  site, else the start point) and radius 7 cells, then half the farthest building's distance from the first site
+  plus `DEFENSE_RAD_INCR` (at least 1). The base marker never moves the home point.
+- [ ] `DEFEND_SHAMEN n` / `SEND_SHAMEN_DEFENDERS_HOME` (same section): one request at a time; pick n free followers,
+  n x `AWAY_*` share / 100 of each type then any type for the rest, and give them a guard order on the shaman (our
+  G key); "home" sends every follower holding a guard order of the tribe to the home point.
+- [ ] `[DONT_]TARGET_FIREWARRIORS` / `_BLUE_SHAMAN` / `_BLUE_DRUM_TOWERS` and `TARGET_PLAYER_DT_AND_S team` (same
+  section): before the `SET_SPELL_ENTRY` slots, period 4 x `SHAMEN_BLAST` turns (0 = never; our ticks x 10/12):
+  Lightning at the target tribe's shaman in range; Lightning at its first drum tower garrisoned by a firewarrior or
+  preacher (half a period later); a Blast near our shaman after a firewarrior shot hit her (mana > Blast cost +
+  50 000). Also with `SHAMEN_BLAST` > 0: a Blast on her own cell every period while she fights, and the
+  counter-attack's Blast at an intruder in range. Drop ai-scripts.md's "blast damage" reading of `SHAMEN_BLAST`.
 - [ ] Shaman orders: the native engine never moves her (only `ai_cast_if_ready` and being an attack target).
   Needed by `PREACH_AT_MARKER`, `CONVERT_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` (all no-ops) and by the drum-tower
   rally below (ai-scripts.md "People, buildings and orders").
@@ -74,8 +86,9 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   scripted casts at a marker (level 10's erosion)"): queue at most one shaman errand per tribe (only if the spell
   is charged or affordable): walk to the marker, cast once in range, walk home; ignore `direction`. Check on level 10: the
   computer erodes the player's start island with a chain of Erosions over the first minutes.
-- [ ] Queries still answering nothing: `NAV_CHECK`, `IS_PRISON_ON_LEVEL`
-  (no `var_field` in its table), the remaining human-watching queries; the rest of `headcount`/`housing` as
+- [ ] `IS_PRISON_ON_LEVEL $v` (rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic,
+  prison"): 1 while a prison building exists on the map, else 0 (level 15 uses it to stop its countdown).
+- [ ] Queries still answering nothing: `NAV_CHECK`, the remaining human-watching queries; the rest of `headcount`/`housing` as
   internal variables.
 - [ ] `SET_ATTACK_VARIABLE`, `NAV_CHECK`, `I_HAVE_ONE_SHOT` (same section): ATTACK writes 0/1/2/3 (queued, cap, no
   slot, no target) to the chosen variable (default 0); `NAV_CHECK` gives -1/0/1 and with `remember` hands its

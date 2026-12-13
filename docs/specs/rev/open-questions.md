@@ -205,9 +205,9 @@ Part of the original engine analysis ([index](README.md)).
   0xE00; the header's first 8 bytes (look like spell/building masks: would they carry discoveries between
   levels?); what byte 5012 holds; whether winning writes slot 0 before the next level starts. A live check:
   win level 1 and diff `SAVGAM00.HDR` before and after returning to the star map.
-- Tutorial ("The tutorial level"): the screen shown after the tutorial is won; what the remaining tutorial-mode
-  tests change (tutorial flag `0x89C665` bit 0x4000000, read as `0x89C668` bit 0x4; life, stranded, Blast push and
-  conversion are traced).
+- Tutorial ("The tutorial level"): all 23 tutorial-flag readers are listed ("Campaign progress and the tutorial
+  flag"); only the side panel's two display flags are unidentified (`draw_ui_panel`, the test at `0x5052C1`
+  clears two locals read further on, e.g. at `0x50536E` and `0x505A38`).
 - 2026-12-08 batch: which spell sits on the single-player Spells page's last slot (Volcano sorts past it with the
   file costs; live: dump the order array); what sets the fight-controller "joinable" bits that make a fight a
   target for any looker; the normal-launch look with the level's `al0-X` (relaunch with a quoted path or from the

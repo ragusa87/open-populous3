@@ -112,12 +112,14 @@ state-by-state detail, for whoever wants to cross-check the exact exe behaviour,
 under "States"): the script interpreter's call sites appear to enqueue task 26 from both the identity above
 (`TRAIN_PEOPLE_NOW`) and separately from `PRAY_AT_HEAD`; and task 28 from both the training-quota sibling above
 and separately from `DEFEND_SHAMEN`. Both need a future session's tracing to settle which call site is
-misidentified, rather than guessed either way here.
+misidentified, rather than guessed either way here. **Task 28 settled 2026-12-13**: it is `DEFEND_SHAMEN`'s errand (the
+command's handler queues type 28 itself, and the "quotas" are the `AWAY_*` shares it copies in; see "Shaman
+targeting, guards and the base marker" below).
 
 **Open for a future session**: the exact selection criteria the shared "find N eligible workers" search uses
 (who gets picked when several idle followers qualify); the exact site-search algorithm's own placement rule
 beyond "a bounded number of random nearby tries"; finishing the handful of tasks whose handler interleaves
-multiple distinct jobs; and the two task-26/28 contradictions above. None of these block a first implementation
+multiple distinct jobs; and the task-26 contradiction above (task 28 is settled). None of these block a first implementation
 of the architecture above - they refine behaviour at the margins, not the overall shape.
 
 ### PopScript's marker/guard commands, confirmed as task 24 [exe]
@@ -233,6 +235,55 @@ range: squared cell distance <= range(shaman, spell)^2 + 2
   one-shot before each, so the casts never depend on its mana. This is the start of the level's "sinking" story
   (with the atlantis effects, rev/combat.md "Burning, flooding, attacks and moving ground"). Check: with both
   commands working, the start island wears away over the first minutes.
+
+### Shaman targeting, guards and the base marker [exe]
+Traced 2026-12-13 (cases from `interpret_script`'s table: 1066/1067 `0x48CD57`/`0x48CD98`, 1102/1103
+`0x48D273`/`0x48D2B4`, 1123-1128 `0x48D4AE`..`0x48D54E`, 1162 `0x48DBF6`). Attribute bytes are per tribe at
+`0x9607EA + tribe*48 + (id - 1000)`, so `SHAMEN_BLAST` (1032) is `+0x20` and `DEFENSE_RAD_INCR` (1014) `+0x0E`.
+- `[DONT_]TARGET_FIREWARRIORS`, `[DONT_]TARGET_BLUE_SHAMAN`, `[DONT_]TARGET_BLUE_DRUM_TOWERS` set or clear one bit
+  each of the tribe's AI flags (`tribe+0x596`: 0x2000, 0x4000, 0x8000). `TARGET_PLAYER_DT_AND_S team` sets the
+  tribe the last two aim at (`tribe+0x5BA`, 0 = blue until set; hence "BLUE" in the names). All three are read
+  only by the AI shaman's per-turn casting routine (`0x4D0860`), before her `SET_SPELL_ENTRY` slots; each fires
+  at most one cast and ends the turn's casting:
+```text
+n = the tribe's SHAMEN_BLAST attribute (0 switches all of this off); she must be free to cast (0x4C2D80)
+in a fight (person state 25 or 29): every 4n turns (turn & (4n-1) == 0): Blast on her own cell
+  (not gated by any TARGET flag)
+TARGET_FIREWARRIORS, and since the last try a firewarrior shot has hit her (the shot-hit code sets
+  tribe+0x596 bit 0x1000 when a computer tribe's shaman is hit), and mana > Blast cost + 50 000:
+  clear the hit bit; pick a Blast target around her (the shared AI target picker, enemy people only,
+  not wildmen, not the Angel); in range and the recent-casts bucket allows -> Blast it
+TARGET_BLUE_SHAMAN, every 4n turns ((turn + tribe) & (4n-1) == 0):
+  the target tribe's shaman, if alive, not allied, not in a building or dying, not invisible;
+  Lightning charged or mana >= its cost; in range; bucket allows -> Lightning at her cell
+TARGET_BLUE_DRUM_TOWERS, every 4n turns, half a period later ((turn + tribe + 2n) & (4n-1) == 0):
+  the target tribe's first finished, occupied drum tower whose first garrison slot is a firewarrior or a
+  preacher, in Lightning range (charged or affordable, bucket allows) -> Lightning at it
+range: squared cell distance <= range(shaman, spell)^2 + 2 ("SPELL_ATTACK and GET_SPELLS_CAST")
+```
+  The default of n is 0 (attributes start zeroed), so a script that never sets `SHAMEN_BLAST` gets none of these
+  casts, which matches "no effect in testing". Levels set 32 to 128: a cast every 128 to 512 turns (11 to 43 s).
+  `SHAMEN_BLAST` has one more reader, the counter-attack task (task 8, `0x4C5F70`): when it is non-zero and mana >
+  Blast cost + 50 000, a free shaman with the intruder in Blast range blasts it. No reader treats it as damage.
+- `DEFEND_SHAMEN n` (`0x4E68E0`) queues AI task 28 if the tribe has none, a free slot and a shaman, with n and a
+  copy of its `AWAY_BRAVE`, `AWAY_WARRIOR`, `AWAY_RELIGIOUS`, `AWAY_SPY`, `AWAY_FIREWARRIOR` attributes. Task 28
+  (`0x4D04C0`): quota per type = share x n / 100; checks the tribe has enough free people for n (`0x4F3350`,
+  unverified exactly what it counts); claims followers of each type up to its quota, then any type to fill the
+  rest (the shared worker search, `0x4F8490`), puts them in person state 14 (held), waits, then gives them all one
+  guard order on the shaman (order kind 30, the player's G key) and ends. A second `DEFEND_SHAMEN` while one is
+  queued is dropped.
+- `SEND_SHAMEN_DEFENDERS_HOME` (`0x4F3280`): every person of the tribe in person state 10 (carrying out an order)
+  or 33 whose current order is a guard order (kind 30) gets a move order to the tribe's home point. The home point
+  (`0x4F6020`) is the cell of the tribe's first AI building site once it has built one (`tribe+0x36A`), else its
+  start point (`tribe+0x5A2`, likely the reincarnation site, unverified). The scripted spell's walk back
+  ("SPELL_ATTACK and GET_SPELLS_CAST") goes to the same point.
+- `SET_BASE_MARKER m` stores the marker (`tribe+0x5B7`) and sets flag 0x10; `SET_BASE_RADIUS r` stores r
+  (`tribe+0x5B8`). Their only reader is the base-watch goal (`0x4E5B60`, queuing task 9: scan for intruders, then
+  the counter-attack or a guard post, rev/ai.md "Native AI"): centre = the marker's cell and radius = r when the
+  flag is set; otherwise centre = the home point and radius 7 before the first AI building, then the settlement
+  radius (`tribe+0x36C`: half the farthest building's distance from the first site, plus `DEFENSE_RAD_INCR`,
+  at least 1). The base marker does not move the home point. `RESET_BASE_MARKER` (unused in the shipped scripts)
+  was not traced.
 
 ### Level 1, live: when red trains, and what the bridge really triggers [measured]
 Two live runs of the campaign's level 1 (red runs `cpscr010`, ai-scripts.md "Worked example"). Run 1 played the

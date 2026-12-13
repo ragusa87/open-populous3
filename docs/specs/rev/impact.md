@@ -499,3 +499,8 @@ Part of the original engine analysis ([index](README.md)).
   counts every cast per tribe and spell from level start ([ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted
   casts at a marker (level 10's erosion)"](ai.md)). Without both, level 10's computer never erodes the player's
   start island.
+- ai-scripts.md / `game_core::ai_script`: `[DONT_]TARGET_*`, `TARGET_PLAYER_DT_AND_S`, `DEFEND_SHAMEN`,
+  `SEND_SHAMEN_DEFENDERS_HOME` are no-ops in ours, and `SET_BASE_MARKER`/`SET_BASE_RADIUS` are stood in for by
+  `AI_BASE_RADIUS_GUESS`; ai-scripts.md calls `SHAMEN_BLAST` a damage value, the original uses it as the period of
+  the shaman's fight Blast and targeted Lightning (4 x value turns, our ticks x 10/12) ([ai.md "Shaman
+  targeting, guards and the base marker"](ai.md)).

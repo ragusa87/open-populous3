@@ -383,6 +383,20 @@ player's shaman in state 42**, wherever it lands (the level's scripted execution
 removed (it can be worn down, threshold 22 000; it never burns and whirlwinds skip it): she walks to its door,
 stands 32 turns while every idle brave of her tribe around her kneels (worship, cap 200), then is released. Units
 attacking the prison are released when it goes.
+- "A prison exists" is one global, the prison unit pointer (`0x8922E8`): cleared at level start, set by the
+  per-turn recount for a building of type 19 (`0x4ECF9E`), cleared when it goes (`0x42C8FF`). The Lightning check
+  (`process_lightning_bolt`, `0x512011`) and `IS_PRISON_ON_LEVEL $v` (`0x499960`: `$v` = 1 while it is set, else
+  0) both read it. One prison per level in practice; with two, only the last one counted is seen (unverified).
+- In level 15 the prison belongs to a computer tribe and the player's shaman starts on it, so the player frees
+  her by wearing down an enemy building as usual. The computer's script (behaviour only, per AGENTS.md): it
+  guards marker groups and shields its guards from time to time; while the prison stands a countdown runs, and
+  when it ends with her still inside, it takes the player's controls and sends its own shaman to cast Lightning
+  (`SPELL_ATTACK`), the execution above; her death loses the level. Breaking the prison first stops the countdown
+  and releases its guards; so does casting Volcano (counted with `GET_SPELLS_CAST`), which also fires a trigger.
+  Engine pieces this needs: the imprisoned state and the Lightning rule above, `IS_PRISON_ON_LEVEL`,
+  `SPELL_ATTACK`/`GET_SPELLS_CAST` (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker
+  (level 10's erosion)"), the marker guards and `CLEAR_GUARDING_FROM` (rev/ai.md "PopScript's marker/guard
+  commands, confirmed as task 24").
 
 ## Reincarnation sites [exe, measured]
 No level file has pillars (scenery 12): the game creates them when the level loads, for each tribe that has a

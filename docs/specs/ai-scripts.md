@@ -517,11 +517,10 @@ its own dedicated `DO` command that enqueues that exact task type directly, with
 all - exactly like `DO ATTACK` already enqueues its own task type (20) directly:
 `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS` -> task 24 (shared with `SET_MARKER_ENTRY`/`MARKER_ENTRIES`, see
 "Markers, guards and the base"), `SEND_ALL_PEOPLE_TO_MARKER` -> task 25, `VEHICLE_PATROL` -> task 27,
-`DEFEND_SHAMEN` -> task 28. **One unresolved contradiction** [contradicted]: `PRAY_AT_HEAD`'s own call site also
-appears to enqueue task 26, independently identified elsewhere as `TRAIN_PEOPLE`'s own task, and task 28 is
-independently identified elsewhere as a training-quota task related to 26 rather than `DEFEND_SHAMEN` - left open
-for a future pop3-rev session rather than guessed either way (rev/ai.md "Native AI", "Two
-PopScript-side contradictions").
+`DEFEND_SHAMEN` -> task 28 (confirmed 2026-12-13: its "training quotas" were the `AWAY_*` shares). **One
+unresolved contradiction** [contradicted]: `PRAY_AT_HEAD`'s own call site also appears to enqueue task 26,
+independently identified elsewhere as `TRAIN_PEOPLE`'s own task - left open for a future pop3-rev session (rev/ai.md
+"Native AI").
 
 Other ON/OFF switches:
 - `SET_REINCARNATION`: this AI gets a reincarnation site at the start. `SET_NO_BLUE_REINC` is the human
@@ -631,9 +630,17 @@ Other ON/OFF switches:
   and Lightning lessons) and `GET_SPELLS_CAST` (`GameMap::casts`, a `CastCount` per tribe): every cast of that
   spell by that tribe since the level started, the player's own included, AI or not, worship rewards too; a byte
   each, wrapping after 255 (same rev/ai.md section).
-- `DEFEND_SHAMEN n` sends `n` followers to guard the shaman, like the player's G key.
-  `SEND_SHAMEN_DEFENDERS_HOME` releases them.
-- The six `[DONT_]TARGET_*` commands showed no effect in testing (?).
+- `DEFEND_SHAMEN n` sends `n` followers to guard the shaman, like the player's G key: split by type with the
+  `AWAY_*` shares (n x share / 100, then any type to make up n), one request at a time.
+  `SEND_SHAMEN_DEFENDERS_HOME` sends every one of the tribe's guards home (the first AI building site, else the
+  start point). **Not implemented** (both no-ops).
+- The six `[DONT_]TARGET_*` commands switch on or off targeted casts by the computer's own shaman, every
+  4 x `SHAMEN_BLAST` turns: `TARGET_BLUE_SHAMAN` Lightning at the target tribe's shaman in range,
+  `TARGET_BLUE_DRUM_TOWERS` Lightning at its first drum tower garrisoned by a firewarrior or preacher,
+  `TARGET_FIREWARRIORS` a Blast near her after a firewarrior shot hit her (needs mana > Blast cost + 50 000).
+  `TARGET_PLAYER_DT_AND_S team` changes the target tribe (blue by default). With `SHAMEN_BLAST` 0, the default,
+  nothing happens, hence "no effect in testing" (rev/ai.md "Shaman targeting, guards and the base marker").
+  **Not implemented**.
 
 ### Markers, guards and the base [exe]
 Confirmed against the exe; the full trace is in rev/ai.md ("PopScript's marker/guard commands,
@@ -675,8 +682,10 @@ confirmed as task 24").
 - `VEHICLE_PATROL num m1 m2 m3 m4 BOAT_TYPE|BALLOON_TYPE`: a patrol in vehicles, confirmed as its own native task
   (distinct from the person-guard task above). How the 4 markers are used is still unknown (?); the examples
   alternate two of them.
-- `SET_BASE_MARKER m` sets the centre of the base, and `SET_BASE_RADIUS r` its radius (for wildmen
-  conversion). Bullfrog always calls `RESET_BASE_MARKER` (?) just before `SET_BASE_MARKER`.
+- `SET_BASE_MARKER m` sets the centre of the base, and `SET_BASE_RADIUS r` its radius, as the computer watches
+  its base for intruders (the counter-attack and guard posts); without them the centre is its home point and the
+  radius 7 cells, then its settlement's radius (half the farthest building's distance plus `DEFENSE_RAD_INCR`).
+  They do not move the home point. Bullfrog always calls `RESET_BASE_MARKER` (?) just before `SET_BASE_MARKER`.
   `SET_DEFENCE_RADIUS r` (done: `ai::settlement_radius`) sets the size of the tribe's settlement area, a disc around each of its buildings: r = 5, 7,
   9 give radius 4, 6, 8 cells, anything else (and the default) 10 (rev/orders.md "What un-disguises a spy";
   it bounds the spy-discovery check and the computer's random destinations).
@@ -709,7 +718,8 @@ confirmed as task 24").
   tower within 2 cells of the point [guess], while it has room. The tutorial calls it every 16 turns for red's
   preacher.
 - `SET_BUILDING_DIRECTION d` sets the facing of new buildings, random otherwise (?).
-- `IS_BUILDING_NEAR model x z team radius $v` and `IS_PRISON_ON_LEVEL $v`.
+- `IS_BUILDING_NEAR model x z team radius $v` and `IS_PRISON_ON_LEVEL $v` (1 while a prison exists, else 0 [exe];
+  **not implemented**).
 - `PARTIAL_BUILDING_COUNT`: the `INT_x_BUILDING_*` counts then include unfinished and damaged buildings. Ours: for
   the next read only [guess: every use reads right after its own `PARTIAL_BUILDING_COUNT`]. The counts
   (`INT_<c>_BUILDING_*`, 1066 + 16 x block + type, and `INT_<c>_PERSON_*`, 1146 + 6 x block + type; block 0 this
@@ -983,7 +993,7 @@ over `GameMap::active_flyby`.
 | `BASE_UNDER_ATTACK_RETREAT`, `DONT_USE_BOATS`, `RANDOM_BUILD_SIDE` | 0/1 |
 | `PEOPLE_PER_BOAT`, `PEOPLE_PER_BALLOON`, `PREF_BOAT_HUTS`, `PREF_BALLOON_HUTS`, `PREF_BOAT_DRIVERS`, `PREF_BALLOON_DRIVERS` | vehicle use |
 | `EMPTY_AT_WAYPOINT` | balloon attackers get out at the waypoint and walk |
-| `SHAMEN_BLAST` | the shaman's blast damage: 0, 32, 64, 128 seen; at 0 a shaman dies in 6-8 blasts, at 256 in 2-3 |
+| `SHAMEN_BLAST` | not a damage value [exe]: 0 (the default) disables, else the period (4 x value turns) of the shaman's fight Blast and `TARGET_*` Lightning, and enables the counter-attack Blast; 0, 32, 64, 128 seen |
 | `USE_PREACHER_FOR_DEFENCE` | != 0 needed by `STATE_DEFEND_BASE` |
 | `DONT_GROUP_AT_DT` | > 0: no gathering before an attack |
 | `ENEMY_SPY_MAX_STAND`, `SPY_CHECK_FREQUENCY`, `SPY_DISCOVER_CHANCE`, `MAX_SPY_ATTACKS` | spy handling (128 or 255 for the first). Read by `ai_spy.rs` (units.md "Spies"): idle turns before a spy passing as the tribe is caught for sure, catch percent per check (also the post-arson notice roll against a human's spy), sabotage raids (one spy each) at once; `SPY_CHECK_FREQUENCY` F: spies marching with an attack re-disguise as the attacked tribe every 4F runs of the attack task, 0 = never (rev/orders.md "Arson", traced) |

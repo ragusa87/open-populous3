@@ -262,6 +262,8 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   soft curve (`n < TriggerCount`) matches the game (only the vault's trivial `n = C = 1` case has been checked live
   so far).
 - Prisons: levels where the shaman starts imprisoned (level 15 has one, the only one seen so far): she is locked
-  inside (units.md "Locked units") until freed - not done. Seen live: a pyrotechnic hit knocked the imprisoned
-  shaman out of the prison and killed her, so being locked in does not make her unattackable; what protects her (if
-  anything) and what ejects her are not known.
+  inside (units.md "Locked units") until freed - not done. Nothing protects her: while a prison stands, any
+  Lightning cast by another tribe kills the player's imprisoned shaman wherever it lands (what was seen live: the
+  computer's scripted execution). She is let out when the prison is worn down (an enemy building, attacked as
+  usual): she walks to its door, waits while her idle braves kneel, then is free (rev/worship.md "Worship: totem
+  re-arm, head damage, gift effects, cinematic, prison").

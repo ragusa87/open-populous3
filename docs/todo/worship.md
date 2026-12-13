@@ -34,5 +34,10 @@ undone.
   rewards' swirl cinematic (untraced) ([worship.md "Pyramids of knowledge"](../specs/worship.md#pyramids-of-knowledge-vaults)).
 
 ## Prisons
-- [ ] Levels where the shaman starts imprisoned (level 15): lock her inside until freed. [spec] What protects her
-  (a hit knocked her out and killed her live) and what ejects her ([worship.md "Open"](../specs/worship.md#open)).
+- [ ] Levels where the shaman starts imprisoned (level 15; rev/worship.md "Worship: totem re-arm, head damage,
+  gift effects, cinematic, prison"): a shaman placed on a prison at load is its occupant and paces inside instead of
+  going to her site; while any prison stands, a Lightning cast by another tribe kills her wherever it lands; when
+  the prison is worn down (threshold 22 000, never burns, whirlwinds skip it) she walks to its door, stands 32
+  turns while her tribe's idle braves around her kneel, then is free, and its attackers are released. Check on
+  level 15: break the prison before the computer's countdown ends and the shaman walks out; wait, and its shaman
+  comes to cast the Lightning that loses the level.

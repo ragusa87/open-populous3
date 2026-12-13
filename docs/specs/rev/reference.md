@@ -252,6 +252,15 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x492790 | `GET_SPELLS_CAST`: reads the per-spell casts byte `tribe+0xC26+spell` |
 | 0x4C18A6 | in `init_unit_type_11`: a new spell object raises its tribe's casts byte |
 | 0x4F3040 / 0x4F2100 | AI cast gates: marker within range^2 + 2 / recent-casts bucket (usage flag `tribe+0x598` bit 4) |
+| 0x4D0860 | AI shaman's per-turn casting: fight self-Blast, `TARGET_*` Blast/Lightning (period 4 x `SHAMEN_BLAST`), then the `SET_SPELL_ENTRY` slots - "Shaman targeting, guards and the base marker" |
+| 0x4F2A60..0x4F2AB0 | `[DONT_]TARGET_FIREWARRIORS` / `_BLUE_SHAMAN` / `_BLUE_DRUM_TOWERS`: set/clear `tribe+0x596` 0x2000 / 0x4000 / 0x8000 |
+| 0x491690 | `TARGET_PLAYER_DT_AND_S team`: target tribe `tribe+0x5BA` |
+| 0x4F1D00 | a firewarrior shot hit a computer tribe's unit: shaman hit -> `tribe+0x596` bit 0x1000, plus the intrusion alert |
+| 0x4E68E0 / 0x4D04C0 | `DEFEND_SHAMEN`: queue task 28 {n, AWAY_* shares} / task 28: claim followers by share, guard order (kind 30) on the shaman |
+| 0x4F3280 | `SEND_SHAMEN_DEFENDERS_HOME`: guards (state 10/33, order kind 30) move to the home point |
+| 0x4F6020 | the AI home point: first building site `tribe+0x36A` once set (`+0x5B4`), else `tribe+0x5A2` |
+| 0x4F52D0 / 0x4F52F0 | `SET_BASE_MARKER` (`tribe+0x5B7`, flag 0x10) / `SET_BASE_RADIUS` (`tribe+0x5B8`); read by the base-watch goal 0x4E5B60 |
+| 0x499960 | `IS_PRISON_ON_LEVEL`: 1 while the prison pointer `0x8922E8` is set (set by the recount 0x4ECF9E, read by the Lightning bolt 0x512011) |
 | 0x44FBD0, 0x42AF10 | animated texture tiles (anibl0-0.dat), loaded with the tiles - "Effect sprites, animated tiles and the frame clock" |
 | 0x4107F0, 0x5261B0 | tint table: level al0-X, else generated and written to alpha.dat; base folder from the command line - "Alpha tables and colour classes" |
 | 0x41C700, 0x47F480 | zoom blend over VCONFIG0.DAT sub-records; camera matrix (pitch) - "Flyby zoom presets (VCONFIG0.DAT)" |
