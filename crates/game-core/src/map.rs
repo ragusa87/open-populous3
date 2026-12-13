@@ -1811,7 +1811,25 @@ impl GameMap {
 
     /// `spell` cast by `player` takes effect now: its effect starts (ticking from the next turn), or the terrain
     /// brush applies (the region it changed).
+    /// One more cast of `kind` by `player` (`CastCount`).
+    fn count_cast(&mut self, player: TribeId, kind: SpellKind) {
+        if let Some(t) = self.tribe_state.get_mut(player as usize) {
+            t.casts.add(kind);
+        }
+    }
+
+    /// Times `player` cast `kind` since the level started (`CastCount`).
+    pub fn casts(&self, player: TribeId, kind: SpellKind) -> u8 {
+        self.tribe_state
+            .get(player as usize)
+            .map_or(0, |t| t.casts.get(kind))
+    }
+
+    /// A spell going off for `player`: counted (`CastCount`), then its effect, shot or terrain change.
     pub(crate) fn release(&mut self, player: TribeId, spell: Spell) -> Option<DirtyRect> {
+        if let Some(kind) = spell.kind() {
+            self.count_cast(player, kind);
+        }
         match spell {
             Spell::Blast { at } => {
                 let from = self
@@ -1981,6 +1999,7 @@ impl GameMap {
                 player,
                 spell: Spell::Teleport { to },
             } => {
+                self.count_cast(player, SpellKind::Teleport);
                 if let Some(u) = self.shaman_mut(player) {
                     u.cast_teleport(to);
                 }
@@ -2000,6 +2019,7 @@ impl GameMap {
                 // Every spell is aimed now (`ground_spell`); not-yet-implemented kinds still get the cast
                 // animation with no effect, as before.
                 if !self.shaman_locked(player) && self.use_charge(player, Some(kind)) {
+                    self.count_cast(player, kind);
                     self.order(player, Order::Cast);
                 }
                 None
@@ -4674,6 +4694,36 @@ mod tests {
             charges(&map, TribeId::Blue, SpellKind::Convert),
             1,
             "2 from the demo loadout, one used"
+        );
+    }
+
+    #[test]
+    fn every_cast_that_goes_off_is_counted_for_its_tribe() {
+        let mut map = GameMap::sandbox_walk();
+        let s = map
+            .units
+            .iter()
+            .find(|u| u.kind == UnitKind::Shaman)
+            .unwrap();
+        let at = (s.x.wrapping_add(1024), s.z);
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: Spell::Blast { at },
+        });
+        for _ in 0..60 {
+            map.tick();
+        }
+        map.apply(&Command::CastSelf {
+            player: TribeId::Blue,
+            kind: SpellKind::Convert,
+        });
+        assert_eq!(
+            (
+                map.casts(TribeId::Blue, SpellKind::Blast),
+                map.casts(TribeId::Blue, SpellKind::Convert),
+                map.casts(TribeId::Red, SpellKind::Blast),
+            ),
+            (1, 1, 0)
         );
     }
 

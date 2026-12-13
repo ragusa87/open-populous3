@@ -628,9 +628,9 @@ Other ON/OFF switches:
   is unknown.
 - `GET_SPELLS_CAST team spell $v` and `GET_NUM_ONE_OFF_SPELLS team spell $v`: casts so far, and one-shot
   charges held. **Implemented**: `GET_NUM_ONE_OFF_SPELLS` (`ai_script.rs` `one_shots_held`, the tutorial's Blast
-  and Lightning lessons). `GET_SPELLS_CAST` still answers nothing (no casts counter). In the original it counts
-  every cast of that spell by that tribe since the level started, the player's own included, AI or not (one
-  byte, same rev/ai.md section).
+  and Lightning lessons) and `GET_SPELLS_CAST` (`GameMap::casts`, a `CastCount` per tribe): every cast of that
+  spell by that tribe since the level started, the player's own included, AI or not, worship rewards too; a byte
+  each, wrapping after 255 (same rev/ai.md section).
 - `DEFEND_SHAMEN n` sends `n` followers to guard the shaman, like the player's G key.
   `SEND_SHAMEN_DEFENDERS_HOME` releases them.
 - The six `[DONT_]TARGET_*` commands showed no effect in testing (?).

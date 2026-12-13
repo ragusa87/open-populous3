@@ -641,6 +641,17 @@ impl Env for ScriptEnv<'_> {
             "COUNT_BLUE_IN_HOUSES" => Some(blue_in_houses(self.map)),
             "COUNT_BLUE_WITH_BUILD_COMMAND" => Some(blue_with_build_command(self.map)),
             "COUNT_BLUE_SHAPES" => Some(blue_shapes(self.map)),
+            "GET_SPELLS_CAST" => {
+                let casts = if let (Some(Arg::Team(team)), Some(Arg::Field(spell))) =
+                    (call.args.first(), call.args.get(1))
+                    && let Some(kind) = spell_kind_from_model(*spell)
+                {
+                    self.map.casts(team_owner(*team), kind) as i32
+                } else {
+                    0
+                };
+                Some(casts)
+            }
             "GET_NUM_ONE_OFF_SPELLS" => {
                 let held = if let (Some(Arg::Team(team)), Some(Arg::Field(spell))) =
                     (call.args.first(), call.args.get(1))
@@ -2940,6 +2951,30 @@ mod tests {
             .spells
             .set(SpellKind::Blast, Availability::Provided { shots: 2 });
         assert_eq!(run_query(&mut map, TribeId::Red, query()), 2);
+    }
+
+    #[test]
+    fn get_spells_cast_reads_the_teams_casts_of_that_spell() {
+        let mut map = flat_map(TribeId::Red);
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        let query = || Call {
+            id: CommandId::from_name("GET_SPELLS_CAST").unwrap(),
+            args: vec![
+                Arg::Team(Team::Color(pop3_ai_script::token::TeamColor::Blue)),
+                Arg::Field(Field::Internal(InternalVar(1185))),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
+        }; // INT_BLAST
+        assert_eq!(run_query(&mut map, TribeId::Red, query()), 0);
+        for _ in 0..3 {
+            map.tribe_state[TribeId::Blue as usize]
+                .casts
+                .add(SpellKind::Blast);
+        }
+        map.tribe_state[TribeId::Blue as usize]
+            .casts
+            .add(SpellKind::Lightning);
+        assert_eq!(run_query(&mut map, TribeId::Red, query()), 3);
     }
 
     #[test]

@@ -151,6 +151,7 @@ pub struct TribeState {
     pub mana: crate::mana::ManaPool,
     pub spells: crate::spell_book::SpellBook,
     pub buildings: crate::build_book::BuildBook,
+    pub casts: crate::spell_book::CastCount,
 }
 
 impl TribeState {
@@ -163,6 +164,7 @@ impl TribeState {
             mana: crate::mana::ManaPool::default(),
             spells,
             buildings,
+            casts: Default::default(),
         }
     }
 

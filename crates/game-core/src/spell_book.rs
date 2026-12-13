@@ -37,6 +37,29 @@ pub enum SpellKind {
     Bloodlust,
 }
 
+/// Casts of each spell by one tribe since the level started, whoever ordered them (rev/ai.md "SPELL_ATTACK and
+/// GET_SPELLS_CAST"): a byte each, wrapping after 255 as the original's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CastCount([u8; SpellKind::ALL.len()]);
+
+impl CastCount {
+    fn slot(kind: SpellKind) -> usize {
+        SpellKind::ALL
+            .iter()
+            .position(|&k| k == kind)
+            .expect("every kind is in ALL")
+    }
+
+    pub fn add(&mut self, kind: SpellKind) {
+        let n = &mut self.0[Self::slot(kind)];
+        *n = n.wrapping_add(1);
+    }
+
+    pub fn get(&self, kind: SpellKind) -> u8 {
+        self.0[Self::slot(kind)]
+    }
+}
+
 impl SpellKind {
     pub const ALL: [SpellKind; 20] = [
         SpellKind::Blast,
@@ -634,6 +657,15 @@ impl SpellBook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cast_count_is_a_byte_per_spell_wrapping() {
+        let mut c = CastCount::default();
+        for _ in 0..257 {
+            c.add(SpellKind::Erosion);
+        }
+        assert_eq!((c.get(SpellKind::Erosion), c.get(SpellKind::Blast)), (1, 0));
+    }
 
     #[test]
     fn known_spells_recharge_up_to_max() {
