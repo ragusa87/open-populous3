@@ -274,6 +274,9 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   - Nothing protects her: while a prison stands, a Lightning cast by any tribe but hers kills every imprisoned
     shaman, wherever it lands [ours: the original kills the local player's, and ours has no local player in the
     simulation]. Level 15's computer does it with `SPELL_ATTACK` once its countdown (`SET_TIMER_GOING`) ends.
+  - No end rule of the engine's own for her death: the level ends by the usual rules (outcome.md "Automatic
+    elimination") or by its script, as level 15's does (`TRIGGER_LEVEL_LOST`, ai-scripts.md: 2015 is one of the
+    four scripts that end their level themselves); known from play.
   - The prison is an enemy building worn down as usual (22 000, `wreck::wear_limit`; fireproof, so it never burns
     and whirlwinds skip it). When it goes (`remove_building`), she walks out to its door, locked (`Action::Freed`),
     and stands there `worship::FREED` (32 turns) while every idle follower of her tribe in the
