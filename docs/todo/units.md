@@ -96,15 +96,13 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   head and shoulders show. Pull the lookout by about 0.55 cell, as much as an ordinary sprite's `PULL_TO_EYE`
   (0.6) at most and less than the rim's drawn radius, and check against a capture of the original.
 - [ ] Unit views are indexed by position and rebuilt whenever a unit leaves the map: key them by unit id.
-- [ ] The wildman's continuous facing spin while its spirit climbs (91/2048 per turn): needs a client-only
-  approximation over 8 sprite directions. Wire the per-type spirit VSTART ids (38/85 calm, 31/40/45 climbing);
-  re-examine `DYING_TICKS` (the fall before the spirit).
+- [ ] The shaman's climbing spirit pose (VSTART 45; she gets `Dead`, not `Spirit`, today); re-examine `DYING_TICKS`
+  (the fall before the spirit).
 - [ ] Drowning splash leftovers: the splash on building debris landing in water (debris is client-only,
   `explosion.rs`), the landing routine that picks dust or splash, the drowning cry (0x11) and splash sound (0x2C).
 - [ ] Use the shaman's wand gesture (anims 81-84); check the tribe layer flag mapping (animations.md, VELE flags).
 - [ ] Original poses (pop3-rev-analysis.md "Poses, invisibility, cursors and spell art"): stranded = plain idle
-  (VSTART 6, or 10 carrying wood); drowning = the panic run (52) for followers, walk for wildman/shaman; the
-  wildman's death = the spirit's climbing pose (31); anim 16 is the pre-fight kick only, the whirlwind uses 19
+  (VSTART 6, or 10 carrying wood); drowning = the panic run (52) for followers, walk for wildman/shaman; anim 16 is the pre-fight kick only, the whirlwind uses 19
   (wildman 31, shaman 61). Replace our stand-ins.
 - [ ] Bored poses (pop3-rev-analysis.md "Sermon and wildmen timings"): warriors and firewarriors do push-ups only
   when alone on their standing spot (shared-spot count <= 1).

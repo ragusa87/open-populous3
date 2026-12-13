@@ -272,7 +272,7 @@ impl UnitSprites {
         let kind = UnitKind::ALL.iter().position(|&k| k == shown)?;
         // Wildmen have no tribe (`Owner::Wild`): one look for all. A disguised spy wears the look the player sees.
         let tribe = unit.shown_owner(now.tick).tribe().map_or(0, TribeId::as_usize);
-        let frames = self.kinds.get(kind)?.get(tribe)?.get(pose as usize)?.get(art::shown_dir(&unit.action, facing, yaw))?;
+        let frames = self.kinds.get(kind)?.get(tribe)?.get(pose as usize)?.get(art::shown_dir(shown, &unit.action, facing, yaw))?;
         let bored = matches!(pose, Pose::Scratch | Pose::Pushup).then(|| art::bored(shown, unit.id, now.tick)).flatten();
         let kneeling = worship.and_then(|_| worship::kneeling_for(unit, now.tick));
         let frame = match bored {
