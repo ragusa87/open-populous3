@@ -301,7 +301,7 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   highlight). Each vertex carries its light (`globe_mesh::vertex_light`) as a vertex colour `ground.wesl` applies
   on the palette's scale: the original's `shade` (`projection::shade`, the scale 64: 52 at the centre, 20..63,
   lit from the upper right with a bright rim), darkening below 32 (grey `min(8 shade, 255)`) and adding a grey
-  specular above 44 (`8 (shade - 44)` out of 255 [guess: its form is not traced]), fading to neutral towards the
+  specular above 44 (`8 (shade - 44)` out of 255 [the original: `(8 shade - 352)^2 / 200`, docs/todo/ui.md]), fading to neutral towards the
   morph's flat end. A right click picks its cell through
   `Disc::to_map` (`globe_mesh::cell_under`).
 - While the globe is shown the game camera sees only `GLOBE_LAYER` (6: the globe, its footprints) and `STARS_LAYER`
@@ -381,7 +381,8 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   Ctrl + Enter switches at once, with no transition. The flat end is centred on the disc's centre, right of the
   panel, as the original's, while the ground view's focus is the window's centre: the picture moves sideways by
   half the panel's width during the morph.
-- Not yet (docs/todo/ui.md): effects' rings, a disguised spy's colour.
+- Not yet (docs/todo/ui.md): effects (type 2's shrinking ring, three effects' own sprites, type 0x1B's squares), a
+  disguised spy's colour.
 
 The original (pop3-rev-analysis.md "Minimap and planet view"): Enter or a right click on the minimap opens a full-screen globe, radius 0.4 x screen height, an 80-cell
 hemisphere by inverse stereographic projection, always north-up, smooth, lit from the upper right, over a fixed

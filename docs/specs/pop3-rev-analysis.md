@@ -7396,8 +7396,7 @@ discovery task's cadence (that task's own rhythm is not traced).
 - Followers page ("Followers page"): what turns the boat and balloon rows on (a per-tribe flag with no setter
   found); the vehicle rows' select commands and the right-click camera cycles; whether person states 11/12/14
   really add to the Selected row's count in play.
-- Minimap and planet view ("Minimap and planet view"): whether a hut's residents count as tower occupants for the
-  disc radius (a hut poked into a tower showed 4.8 cells, not an empty tower's 2); the spell tile's "blocked" bit
+- Minimap and planet view ("Minimap and planet view"): the spell tile's "blocked" bit
   that keeps the dark glyph with no charge (plausibly the right-click on/off toggle); the grey tile not yet seen
   live.
 - ~~The player-facing command path for disguise~~ RESOLVED live 2026-11-11, ARM half traced 2026-11-12 (see
@@ -9013,8 +9012,10 @@ fight swords: sprite 59 centred at (px, py), unscaled
 ```
 - So a person or building is a 2 x 2 square of base-image pixels: about 2.4 screen pixels at any resolution
   (the base image has one pixel per widget pixel). Only the shaman's mark and the view marker below are circles.
-- The terrain copy has no `+ 6`: the marks sit 3 cells further toward +z than the cell under them, unless the
-  base image's own rows are offset the same way (not checked; one live look at a lone building settles it).
+- The terrain copy has no `+ 6`, and neither has the base image (`0x4206E0`: row r, counted from the bottom,
+  samples z = r * 256 / h with no offset). So the marks really sit 3 cells further toward +z than the cell under
+  them: on the minimap a building's square is drawn 3 cells "north" of its footprint (static reading; a live look
+  at a lone building would confirm it).
 - Colours: palette bytes 1 (persons) and 2 (buildings) of the tribe's 5-byte colour record, drawn opaque.
 
 Enemy dots always show in play (two debug-menu items can hide enemies outside the player's tower discs and
@@ -9070,7 +9071,12 @@ buildings: every footprint cell in the owner's shade 2, translucent; a finished 
 vehicles: boats 125 + tribe, balloons 129 + tribe
 scenery: trees and wood piles a green triangle over a black one; reincarnation pillar a grey disc with two
   tribe-colour rings; prayer heads 123 (stone or winged-death totem), 124 (stone head), 122 (totem pole)
-creatures: a small square; effects: some a ring or their own sprite
+creatures: a small square (x..x+2, y..y+2) in the creature type's colour
+effects, only four kinds (all others are never drawn):
+  type 2 "sprite circles": a ring sprite of its current size in its own colour (see "Planet view, dialog and
+    panel details" for its shrink)
+  types 3 smoke, 4 falling spark, 10 fireball: their own current 3D sprite, bottom-anchored, with their tint
+  type 0x1B "fly thingummy": six small black squares, at the effect and at its five satellite points
 never: discoveries, shots, spells
 size: full within R/sqrt(2) of the centre, then shrinking to half at the rim
 fight: the fight controller itself, hfx 59 bottom-centred on the fight's centre person, blinking 4/4 turns,
@@ -9093,13 +9099,46 @@ bleed of the frame's bottom-right corner sprite (693), not part of the game; not
 Traced 2026-12-08.
 - Reincarnation stone on the globe: a light grey 5 × 5 filled disc, then a tribe-coloured 5 × 5 ring, then a
   tribe-coloured 3 × 3 ring: a coloured circle with a plus inside.
+- Hut icons (re-read 2026-12-13): the occupant count is not drawn as a number; it picks the sprite.
+  ```text
+  only a hut in building state 2 (built) with a footprint cell drawn this frame gets an icon
+  n = the hut's occupant count (people inside, the same count that gates "room to enter") if the hut is the
+      viewer's own, else 0
+  sprite = 134 + n (small hut, 3 places: 134..137)
+           138 + n (medium hut, 4 places: 138..142)
+           143 + n (large hut, 5 places: 143..148)
+  no clamp: n never exceeds the hut's places (3 / 4 / 5), so each range is exactly places + 1 sprites
+  drawn centred on the hut, at the icon size rule (full inside R / sqrt 2, half at the rim)
+  ```
+  Each sprite is a little hut drawing with as many rooms as places, n of them shown occupied (sprites.md, read
+  by eye). An enemy hut always shows its empty sprite, whatever its occupants.
 - Vehicle icons: boats 125-128, balloons 129-132, by tribe, colours baked in (blue, red, yellow, green envelopes).
 - A tower's sight mark is a filled translucent disc (alpha 48/255); a solid ring is added only when its first
   garrison slot holds a preacher or a firewarrior; an enemy tower shows a 2-cell disc.
-- Arrow keys on the globe pan it (no rotation): about 15 cells a second at 20 frames per second or more (four
-  times with the fast modifier), Up = north, Left = west.
-- Globe light: the shade multiplier is 64, not 16 (`shade = clamp(64 S, 20, 63)`), grey = min(8 shade, 255),
-  plus a specular term above shade 44; at the centre shade 52.
+- The tower disc's occupant is whoever is in the building's occupant list: a real tower's garrison, or (in the
+  live test where a hut was poked to the tower type) the hut's residents, which share that list. A brave
+  resident gives 4 cells plus the height bonus, the measured 4.8; so nothing hut-specific is involved.
+- Arrow keys on the globe pan it (no rotation): about 15 cells a second at 20 frames per second or more, Up =
+  north, Left = west. The fast modifier is Shift (left or right, while held): four times the speed. The same
+  key makes the 3D camera keys fast.
+- Globe light: the shade multiplier is 64, not 16 (`shade = clamp(64 S, 20, 63)`); at the centre shade 52.
+  Per vertex, with g = 8 shade (16.16 shade >> 13):
+  ```text
+  diffuse  = opaque grey min(g, 255)                       # below shade 32 it darkens, from 32 up it is white
+  specular = 0 when g <= 255
+             else grey min((g - 352)^2 / 200, 255) when g > 352, else 0   # integer division, R = G = B
+           -> 0 up to shade 44, 18 at shade 50, 41 at 52, 115 at 63 (the maximum, 45 %)
+  specular added only when the device supports it (else the globe has no highlight)
+  ```
+  A neutral white highlight, not the orange of the object faces ("Object face shading").
+- Effect type 2 ("sprite circles") is a shrinking ring. Its init sets the 3D drawable to ring draw class 8,
+  raises it 64 above the ground and sets: colour = the UI text colour (`0x89C6F4`, the message dialog's pale yellow), life 7, size 16,
+  restart size 16, minimum 2, step -2. Each turn (effect state 2): life - 1; size += step, back to the restart
+  size if it passes the minimum; it snaps back onto the ground when flagged; deleted on the turn its life was
+  already 0. So the ring goes 14, 12, ... 2 and is gone after 8 turns (0.67 s). On the globe it is the ring
+  sprite (hfx 1519 + size, diameter 2 size - 1, size clamped 0..18). No code in the exe creates it by its type
+  number: it comes only from data (a level's things or a template table read at run time), so it is rare in
+  play (unverified which levels have one).
 - The four window items the tutorial hides every frame are a leftover with no visible effect.
 - Message dialog: font 3 (glyph "A" 10 × 19) at 640 × 480 or more, else font 4 (6 × 10); padding = 1.5 glyph
   widths; columns = ceil((max(text, buttons) + 4 pads) / 16), rows = ceil((text + buttons + 5 pads) / 16), in
@@ -10345,7 +10384,6 @@ The tutorial setup also hides Quit Level. A save of the tutorial restores the fl
 - Object face shading ("Object face shading"): `facs` bytes 56..57 (read by no model renderer); what 0x897987
   (grey vs white hover highlight, also a UI text colour switch) is set by; a screenshot to confirm the darkening
   table (a building at the focus vs near the bottom of the screen).
-- Minimap ("Minimap and planet view"): whether the marks' 3-cell +z offset is matched by the base image's rows.
 - Side panel resolution ("Side panel: layout, spell tiles, followers row, tooltips"): whether the 3D view is drawn
   under the panel or starts at its right edge.
 - Build panel buttons ("Build panel building buttons"): what the tribe's third building mask (availability 3,
@@ -10803,6 +10841,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4107F0, 0x5261B0 | tint table: level al0-X, else generated and written to alpha.dat; base folder from the command line - "Alpha tables and colour classes" |
 | 0x41C700, 0x47F480 | zoom blend over VCONFIG0.DAT sub-records; camera matrix (pitch) - "Flyby zoom presets (VCONFIG0.DAT)" |
 | 0x41E5B0, 0x4AE200, 0x42DF80 | globe marks, camera keys on the globe, globe light - "Planet view, dialog and panel details" |
+| 0x509C41, 0x50BC90, 0x50BC10 | effect type 2 ring: init, ring parameters (colour, life, size, restart, minimum, step), per-turn shrink (effect state 2) - "Planet view, dialog and panel details" |
 | 0x4E78F0 | velocity caps from the movement profile (+0x8 horizontal, +0xA vertical) |
 | 0x4DF670 | person state 38, walk-to-cast: aim once, cast check every 4 turns, spell created in sub-state 2 |
 | 0x43BB60 | move-order arrival: per axis below the person table byte * 32 + 56 |
