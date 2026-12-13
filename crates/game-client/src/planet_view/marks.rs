@@ -1,8 +1,9 @@
 //! What the planet view shows, one flat mark per thing (rev/ui.md "Minimap and planet view" "What the
 //! globe shows"): person shapes by kind, building icons, vehicles, trees, pillars, prayer heads and the fights'
-//! swords. Pure: the map in, the marks out; `draw` places them on the screen.
+//! swords, the swarms' bees and the ground fires. Pure: the map in, the marks out; `draw` places them on the screen.
 
 use game_core::building::{BuildingKind, Stage};
+use game_core::effect::EffectKind;
 use game_core::map::GameMap;
 use game_core::totem::TotemKind;
 use game_core::tribes::{Owner, TribeId};
@@ -117,6 +118,10 @@ pub enum MarkKind {
     Pillar(TribeId),
     /// A fight: crossed swords (hfx 59), bottom-centred on its middle person, blinking.
     Fight,
+    /// A swarm: six small black squares (`shapes::bees`), in one of `BEE_PATTERNS` layouts.
+    Bees(u8),
+    /// A ground fire: its current sprite (`fire_sprite`), bottom-anchored.
+    Fire(usize),
 }
 
 /// One mark: where (map cells) and what. Fights stand on their point; every other mark is centred on it.
@@ -124,6 +129,17 @@ pub enum MarkKind {
 pub struct Mark {
     pub at: (f32, f32),
     pub kind: MarkKind,
+}
+
+/// A ground fire's sprites (rev/spell-art.md "Effect sprites", type 0x0A), one frame a turn [ours: the original
+/// advances them once per drawn frame].
+pub const FIRE_SPRITES: (usize, u32) = (1120, 4);
+/// How many layouts the bees cycle through, one a turn [ours].
+pub const BEE_PATTERNS: u8 = 4;
+
+/// A ground fire's sprite at `turn`.
+pub fn fire_sprite(turn: u32) -> usize {
+    FIRE_SPRITES.0 + (turn % FIRE_SPRITES.1) as usize
 }
 
 /// The fight swords' sprite.
@@ -253,8 +269,10 @@ pub fn spy_cover(map: &GameMap, player: TribeId) -> Vec<(Owner, (f32, f32), f32)
 /// Every mark `player` sees on `map`, at turn `turn` (the fights' blink). Another tribe's things (allies too) are
 /// hidden on cells the player has not explored when the fog is on, and its people inside its own spy-garrisoned
 /// towers' discs (`spy_cover`) or in a vehicle carrying a spy, with that vehicle [guess: only people and vehicles,
-/// buildings stay]; the player's own always show; fights show through it. Never shown: discoveries, shots, spells,
-/// people inside a building.
+/// buildings stay]; the player's own always show; fights show through it. Another tribe's spy is a brave, in its
+/// real colour until its disguise settles (`Unit::map_owner`). Of the effects, swarms and ground fires only (the
+/// original's bee-dots 0x1B and fire 0x0A; its smoke puffs and falling sparks are client-side here, never on the
+/// globe). Never shown: discoveries, shots, spells, people inside a building.
 pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
     let hidden = |owner: Owner, at: (u16, u16)| {
         owner != Owner::Tribe(player)
@@ -415,11 +433,31 @@ pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
         out.push(Mark {
             at: cells((u.x, u.z)),
             kind: MarkKind::Person {
-                shape: shape(u.kind),
-                owner: u.owner,
+                shape: shape(u.shown_kind(player)),
+                owner: u.map_owner(player),
                 translucent,
             },
         });
+    }
+    for (_, e) in map.effects.iter() {
+        let kind = match e.kind {
+            EffectKind::Swarm(ref s) => {
+                let at = s.pos();
+                (!hidden(e.owner, at))
+                    .then_some((at, MarkKind::Bees((turn % BEE_PATTERNS as u32) as u8)))
+            }
+            EffectKind::GroundFire => {
+                let at = (e.x, e.z);
+                (!hidden(e.owner, at)).then_some((at, MarkKind::Fire(fire_sprite(turn))))
+            }
+            _ => None,
+        };
+        if let Some((at, kind)) = kind {
+            out.push(Mark {
+                at: cells(at),
+                kind,
+            });
+        }
     }
     if turn % (2 * FIGHT_BLINK_TURNS) < FIGHT_BLINK_TURNS {
         for (_, m) in map.coordinators.melees.iter() {
@@ -550,12 +588,12 @@ mod tests {
         let mut map = blank();
         map.fog = Some(game_core::fog::Fog::new(128, [TribeId::Blue].into_iter()));
         unit_at(&mut map, UnitKind::Brave, TribeId::Blue, (40, 40));
-        unit_at(&mut map, UnitKind::Spy, TribeId::Red, (60, 60));
+        unit_at(&mut map, UnitKind::Warrior, TribeId::Red, (60, 60));
         assert_eq!(people(&marks(&map, TribeId::Blue, 0)), vec![Shape::Disc(5)]);
         map.fog.as_mut().unwrap().reveal(TribeId::Blue, (60, 60), 2);
         assert_eq!(
             people(&marks(&map, TribeId::Blue, 0)),
-            vec![Shape::Disc(5), Shape::Triangle]
+            vec![Shape::Disc(5), Shape::Diamond]
         );
     }
 
@@ -630,6 +668,49 @@ mod tests {
             1,
             "the player's own shows"
         );
+    }
+
+    #[test]
+    fn another_tribe_s_spy_is_a_brave_in_its_colour_until_settled() {
+        let mut map = blank();
+        let spy = unit_at(&mut map, UnitKind::Spy, TribeId::Red, (30, 30));
+        let person = |map: &GameMap, viewer| match marks(map, viewer, 0)[0].kind {
+            MarkKind::Person { shape, owner, .. } => (shape, owner),
+            _ => panic!("a person"),
+        };
+        let (red, green) = (Owner::Tribe(TribeId::Red), Owner::Tribe(TribeId::Green));
+        assert_eq!(person(&map, TribeId::Red), (Shape::Triangle, red));
+        assert_eq!(person(&map, TribeId::Blue), (Shape::Disc(5), red));
+        map.units
+            .iter_mut()
+            .find(|u| u.id == spy)
+            .unwrap()
+            .statuses
+            .disguise = Some(game_core::disguise::Disguise::new(
+            TribeId::Green,
+            game_core::time::Ticks::ZERO,
+        ));
+        assert_eq!(person(&map, TribeId::Blue), (Shape::Disc(5), green));
+        assert_eq!(person(&map, TribeId::Red), (Shape::Triangle, red));
+    }
+
+    #[test]
+    fn swarms_and_ground_fires_show_other_effects_do_not() {
+        let mut map = blank();
+        let at = (20 * 512, 20 * 512);
+        for e in [
+            game_core::swarm::effect(TribeId::Red, at),
+            game_core::ground_fire::effect(TribeId::Red, at),
+            game_core::smoke::damage(TribeId::Red, at),
+        ] {
+            let id = map.new_id_of();
+            map.effects.insert(id, e);
+        }
+        let kinds: Vec<MarkKind> = marks(&map, TribeId::Blue, 5)
+            .iter()
+            .map(|m| m.kind)
+            .collect();
+        assert_eq!(kinds, vec![MarkKind::Bees(1), MarkKind::Fire(1121)]);
     }
 
     #[test]

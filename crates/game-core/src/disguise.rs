@@ -83,6 +83,18 @@ impl Unit {
         }
     }
 
+    /// The tribe `viewer` sees it as on the minimap and the planet view: its real tribe while its disguise settles,
+    /// the disguise once settled ("Spy disguise and infiltration": the minimap shows other tribes its real colour
+    /// until it settles [exe]; the planet view the same [guess]); its owner always its real tribe.
+    pub fn map_owner(&self, viewer: TribeId) -> Owner {
+        match self.statuses.disguise {
+            Some(d) if self.owner != Owner::Tribe(viewer) && self.disguised() => {
+                Owner::Tribe(d.apparent)
+            }
+            _ => self.owner,
+        }
+    }
+
     /// Takes on `tribe`'s look: re-arms the full settling countdown, even switching from another disguise.
     /// Ignored for anyone but a spy; disguising as its own tribe just drops any disguise.
     pub fn disguise_as(&mut self, tribe: TribeId, delay: Ticks) {
@@ -219,6 +231,19 @@ mod tests {
         assert_eq!(seen(&u), [blue, blue, red, red]);
         settle(&mut u);
         assert_eq!(seen(&u), [red; 4]);
+    }
+
+    #[test]
+    fn maps_show_others_its_real_tribe_until_settled_its_owner_always() {
+        let mut u = spy();
+        let (blue, red) = (Owner::Tribe(TribeId::Blue), Owner::Tribe(TribeId::Red));
+        u.disguise_as(TribeId::Red, DISGUISE_DELAY);
+        assert_eq!(u.map_owner(TribeId::Green), blue, "settling");
+        settle(&mut u);
+        assert_eq!(
+            (u.map_owner(TribeId::Green), u.map_owner(TribeId::Blue)),
+            (red, blue)
+        );
     }
 
     #[test]

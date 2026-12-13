@@ -324,13 +324,19 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   (`shapes::person`: a brave 5 x 5, a 3 x 3 colour inside; the shaman a 7 px disc; the firewarrior 9 x 9; the
   original's outline shows only top and left, the colour shifted down-right, not copied [ours: its cause is not
   traced, possibly its Direct3D path under Wine]; the player's ghosts half
-  transparent; people inside a building not drawn), finished buildings' icons (a drum tower by its last occupant [ours: the last one
-  found inside]), huts (see below), camp fires, boats and
+  transparent; people inside a building not drawn), finished buildings' icons (a drum tower by its last garrison slot: ours holds one person), huts (see below), camp fires, boats and
   balloons, trees and wood piles as a green triangle over a black one, each standing stone of a reincarnation site as a small
   circle of its tribe's colour with a cross in it (`shapes::pillar`) [from the player's account of the original;
-  correcting rev/ui.md "What the globe shows", which reads a grey disc with two tribe-colour rings],
+  agreeing with rev/ui.md "Planet view, dialog and panel details": a grey 5 x 5 disc under a tribe-colour 5 x 5
+  ring and 3 x 3 ring, which reads as such],
   prayer heads, and each fight's swords bottom-centred on its middle person, blinking 4 turns on, 4 off, through
-  fog. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on. Another
+  fog. Of the effects, a swarm is six 2 x 2 black squares round its wandering point (`shapes::bees`: the original's
+  bee-dot and its five satellites; ours draws one per swarm, not one per bee, their layout turning a little each
+  turn [ours]) and a ground fire its effect sprite (type 0x0A, 1120-1123, one frame a turn [ours: the original's
+  frame clock is the drawn frame]), bottom-anchored (`shapes::fire` without an install); our smoke puffs, falling
+  sparks and the type 2 ring have no game-core object to draw (rev/ui.md "What the globe shows"). Another tribe's
+  spy is a brave, in its real colour until its disguise settles, then the disguise's (`Unit::map_owner`, the
+  minimap's rule [guess for the globe]); the player's own spy its triangle. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on. Another
   tribe's people also hide inside the discs of its own drum towers with a spy inside (`marks::spy_cover`: the spy's
   sight radius raised by the ground's height, as the player's towers' discs [guess: any garrison slot counts]),
   and its vehicles carrying a spy hide with whoever rides them; its buildings stay [guess: the original's rule

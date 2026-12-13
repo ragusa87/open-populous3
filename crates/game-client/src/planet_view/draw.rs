@@ -33,6 +33,8 @@ enum Picture {
     Tree,
     Pillar(TribeId),
     Swords,
+    Bees(u8),
+    Fire,
 }
 
 fn rgb(owner: Owner) -> [u8; 3] {
@@ -79,6 +81,14 @@ fn picture(kind: MarkKind, mut original: impl FnMut(usize) -> bool) -> Picture {
                 Picture::Swords
             }
         }
+        MarkKind::Bees(n) => Picture::Bees(n),
+        MarkKind::Fire(sprite) => {
+            if original(sprite) {
+                Picture::Sprite(sprite)
+            } else {
+                Picture::Fire
+            }
+        }
     }
 }
 
@@ -87,16 +97,17 @@ fn layer(kind: MarkKind) -> i32 {
     match kind {
         MarkKind::Tree => 0,
         MarkKind::Pillar(_) | MarkKind::Icon { .. } | MarkKind::Hut { .. } => 1,
-        MarkKind::Person { .. } => 2,
-        MarkKind::Fight => 3,
+        MarkKind::Fire(_) => 2,
+        MarkKind::Person { .. } => 3,
+        MarkKind::Bees(_) | MarkKind::Fight => 4,
     }
 }
 
 /// A mark's node's top-left corner and size (logical pixels) for its screen point `at`: centred, a fight's swords
-/// bottom-centred.
+/// and a fire's sprite bottom-centred.
 fn place(kind: MarkKind, at: Vec2, size: Vec2) -> Vec2 {
     match kind {
-        MarkKind::Fight => at - Vec2::new(size.x / 2.0, size.y),
+        MarkKind::Fight | MarkKind::Fire(_) => at - Vec2::new(size.x / 2.0, size.y),
         _ => at - size / 2.0,
     }
 }
@@ -174,6 +185,8 @@ fn draw(
                                 made(shapes::pillar(tribe_rgb(t as u8)), &mut images)
                             }
                             Picture::Swords => made(shapes::swords(), &mut images),
+                            Picture::Bees(n) => made(shapes::bees(n), &mut images),
+                            Picture::Fire => made(shapes::fire(), &mut images),
                         };
                         pool.pictures.insert(pic, new.clone());
                         new

@@ -335,6 +335,35 @@ pub fn vehicle(look: Look, rgb: [u8; 3]) -> Pixels {
     p
 }
 
+/// A swarm's bees: six 2 x 2 black squares in an 11 x 11 box, the original's bee-dot and its five satellite points
+/// (rev/ui.md "What the globe shows"), laid out by `pattern` [ours: their spread and motion not traced].
+pub fn bees(pattern: u8) -> Pixels {
+    let mut p = Pixels::new(11, 11);
+    let turn = pattern as f32 * std::f32::consts::FRAC_PI_2 / 3.0;
+    for k in 0..6 {
+        let (r, a) = if k == 0 {
+            (0.0, 0.0)
+        } else {
+            (4.0, turn + k as f32 * std::f32::consts::TAU / 5.0)
+        };
+        let (x, y) = (
+            (4.5 + r * a.cos()).round() as i32,
+            (4.5 + r * a.sin()).round() as i32,
+        );
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            p.set(x + dx, y + dy, OUTLINE, 255);
+        }
+    }
+    p
+}
+
+/// A ground fire without its original sprites: a small flame, outlined.
+pub fn fire() -> Pixels {
+    Pixels::shape(7, 9, FIRE, 255, |x, y| {
+        (x - 3.5).abs() <= (y - 1.0) / 2.5 && y <= 7.5
+    })
+}
+
 /// Our stand-in for an icon, without the original sprites, in its owner's colour `rgb`.
 pub fn stand_in(kind: StandIn, rgb: [u8; 3]) -> Pixels {
     match kind {
@@ -367,6 +396,13 @@ mod tests {
 
     fn count(p: &Pixels, rgb: [u8; 3]) -> usize {
         p.px.chunks(4).filter(|c| c[3] > 0 && c[..3] == rgb).count()
+    }
+
+    #[test]
+    fn bees_are_six_2_x_2_squares_in_every_pattern() {
+        for n in 0..super::super::marks::BEE_PATTERNS {
+            assert_eq!(count(&bees(n), OUTLINE), 24, "pattern {n}");
+        }
     }
 
     #[test]

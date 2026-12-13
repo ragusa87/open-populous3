@@ -346,7 +346,7 @@ targets. Explicit orders still go by the real tribe: a player can always attack 
   skipped, in tribe order: shortcuts.md).
 - Colours (`Unit::shown_owner`), in the 3D view the same for every viewer: blinking between its real and
   disguise colour every 2 turns while it settles, then the disguise (the original's minimap alone shows other
-  tribes its real colour until it settles; we have no minimap yet).
+  tribes its real colour until it settles: ours too, and the planet view, `Unit::map_owner`).
 - Look (`Unit::shown_kind`): every other tribe always sees a plain brave (its art, poses and idle flavor), disguised
   or not, settling or not, setting fire included (anim 17 without the outfit); its owner sees its spy
   (rev/orders.md "Spy disguise and infiltration", "Look").

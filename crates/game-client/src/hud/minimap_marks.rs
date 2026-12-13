@@ -73,7 +73,7 @@ pub fn dots(map: &GameMap, player: TribeId, turn: u32) -> Vec<(Vec2, Dot)> {
         if hidden(at) {
             continue;
         }
-        let dot = match (u.owner, u.kind) {
+        let dot = match (u.map_owner(player), u.kind) {
             (Owner::Tribe(t), UnitKind::Shaman) => Dot::Shaman(t),
             (Owner::Tribe(t), _) => Dot::Person(t),
             _ => Dot::Wildman,
@@ -290,6 +290,24 @@ mod tests {
             dots(&map, TribeId::Blue, 0).is_empty(),
             "nothing on unexplored cells"
         );
+    }
+
+    #[test]
+    fn a_settled_spy_shows_others_its_disguise_colour() {
+        let mut map = GameMap::sandbox_walk();
+        map.units.clear();
+        map.buildings.clear();
+        let spy = map
+            .spawn(TribeId::Red, UnitKind::Spy, (40 * 512, 40 * 512))
+            .id;
+        let u = map.units.iter_mut().find(|u| u.id == spy).unwrap();
+        u.statuses.disguise = Some(game_core::disguise::Disguise::new(
+            TribeId::Green,
+            game_core::time::Ticks::ZERO,
+        ));
+        let person = |viewer| dots(&map, viewer, 0)[0].1;
+        assert_eq!(person(TribeId::Blue), Dot::Person(TribeId::Green));
+        assert_eq!(person(TribeId::Red), Dot::Person(TribeId::Red));
     }
 
     #[test]

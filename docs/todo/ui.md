@@ -53,21 +53,16 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
 ## Minimap and planet view
 - [ ] Minimap marks leftovers (ui-and-editor.md "Panel", rev/ui.md "Minimap"): the tribes' second
   shade for buildings and palette 0xBF for wildmen (ours: a darker tribe colour, a tan), the discoveries' 1-pixel
-  near-black dots, the swords as sprite 59 with an install, the shaman's smaller disc at lower detail; then
-  units.md's spy note (real colour until the disguise settles).
+  near-black dots, the swords as sprite 59 with an install, the shaman's smaller disc at lower detail.
 - [ ] Minimap marks' 3-cell +z offset (rev/ui.md "Minimap"): the base image's rows have none, so the
   original draws every dot 3 cells toward +z of its cell (ours: no offset); copy it or keep ours as a fix.
 - [ ] Minimap input as the original: the click's measured 2 x 0.83 cells per pixel scale and the pointer put back
   at the centre, repeating every frame once held 5 (ours: the point under the pointer, then a drag); the
   original's per-pixel base image (ours: one colour per cell).
-- [ ] Planet view leftovers over the marks (ui-and-editor.md "Planet view", rev/ui.md "Minimap and planet
-  view" "What the globe shows"): effects: type 2's shrinking ring (size 16 down by 2 a turn, gone after 8 turns,
-  UI text colour; "Planet view, dialog and panel details"), smoke / falling spark / fireball as their own sprite,
-  type 0x1B as six black squares; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
-- [ ] Planet view marks (rev/ui.md "Planet view, dialog and panel details"): the reincarnation stone is
-  a
-  grey 5 x 5 disc under a tribe-coloured 5 x 5 ring and 3 x 3 ring (a coloured circle with a plus: both readings
-  agree); boat and balloon icons have their tribe colours baked in (ours a tribe-coloured envelope: right).
+- [ ] Planet view effects left (ui-and-editor.md "Planet view", rev/ui.md "What the globe shows"): type 2's
+  shrinking ring (size 16 down by 2 a turn, gone after 8 turns, UI text colour; "Planet view, dialog and panel
+  details"), once level effect things are read; smoke puffs (type 3) and falling sparks (type 4) as their own
+  sprites, once they are game-core objects (client-side today).
 
 ## Keymap and tools
 - [ ] Original keymap (shortcuts.md, dev mode off): F1, S (level status), groups 1-6 (Shift / Alt), camera points
