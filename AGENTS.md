@@ -10,16 +10,17 @@ from the user's own install.
   dumps, renders or screenshots made with the original files, exported viewers. Keep such outputs in a scratch dir.
 - Never quote original texts (level names, briefings, messages, UI strings) in code, tests, docs, commits or
   TODO: refer to them by their text number (docs/specs/language.md).
-- Memory addresses, struct offsets and function names of the original executable stay in
-  docs/specs/rev/README.md only: elsewhere cite its section ("Fight" [exe]).
+- Memory addresses, struct offsets and function names of the original executable stay in the analysis,
+  `docs/specs/rev/` (one file per topic, `README.md` the index), only: elsewhere cite a section by file and name
+  (`rev/combat.md "Fight"` [exe]).
 - Never look at a screenshot or video of the original game running, for any purpose (not to check art, layout or
   behaviour either), and never ask for or fetch one. Renders of our own engine loading the user's original files
   (`just shot` with an install) are fine to check that they load right; they are never committed.
 - Clean room: reverse engineering (disassembly, tracing, live memory reads, running the original) happens only in
-  separate spec sessions, whose only output is docs/specs/rev/README.md and its tools. A coding session never
+  separate spec sessions, whose only output is the analysis (docs/specs/rev/) and its tools. A coding session never
   reads, disassembles or runs the original executable and never traces anything itself: it implements from the docs.
-  A fact the docs lack becomes a question in the matching `docs/todo/<slug>.md` backlog file for a spec session,
-  or a guess tagged as such.
+  A fact the docs lack becomes a `[spec]` question in the matching `docs/todo/<slug>.md` backlog file for a spec
+  session (`just spec-queue` lists them all), or a guess tagged as such.
 - Facts from the community tools (README "References") yes, their code no.
 - Everything shippable works with `--no-original` (generated or CC0 content, our own texts).
 - `docs/specs/assets.md` is the asset inventory: one row per asset family, with its status with the original install
@@ -41,6 +42,9 @@ the matching spec still says.
 - `crates/unit-baker`: renders `assets/3d/characters` into `assets/units` atlases (`just bake-units`); `crates/unit-atlas` is their index format.
 - `crates/game-client`: Bevy app, one plugin per concern (world, camera, hud, editor, dev).
 - `docs/`: architecture, roadmap, `docs/specs/*`. Update the matching spec when behaviour changes.
+- `docs/specs/rev/`: the analysis of the original executable, written by spec sessions: one file per topic, then
+  `takeaways.md`, `impact.md`, `open-questions.md` and `reference.md` across topics; `README.md` lists each file's
+  sections. A coding session reads it and cites it, and edits it only to fix a citation.
 - `TODO.md`: priority-tiered index (same tiers as `docs/roadmap.md`), one line + link per topic, into the
   per-topic backlog files in `docs/todo/<slug>.md`. See "Where things go" below.
 - `docs/todo/<slug>.md`, `docs/plans/`, `docs/archived-plans/`: backlog, plans in progress, finished plans (tracked).
@@ -49,11 +53,12 @@ the matching spec still says.
 Four kinds of document, each with one job. Don't mix them: a fact in a backlog or a plan gets lost when the item or
 plan is removed.
 - **Specs** (`docs/specs/*.md`, `docs/architecture.md`): *how it works*, lasting. How the original behaves (traced
-  numbers and rules, citing rev/README.md sections), how ours does and why (`[ours]` choices, guesses tagged
+  numbers and rules, citing `rev/<file>.md "Section"`), how ours does and why (`[ours]` choices, guesses tagged
   as such), resolved investigations, dead ends not worth retrying, corrections (appended, not silently rewritten).
 - **Backlog** (`docs/todo/<slug>.md`, indexed by `TODO.md`): *what is left*, nothing else. One `- [ ]` line per task,
   short (what to do, where, a link to the spec section with the background). `- [ ] [spec] ...` marks a question
-  waiting on a spec session (reverse engineering or a live check of the original), not on code. Remove the item in
+  waiting on a spec session (reverse engineering or a live check of the original), not on code; `just spec-queue`
+  prints them all in full, the spec session's starting list. Remove the item in
   the commit that does it (moving any new fact to the spec first); no `[x]` items, no "fixed on <date>" stories.
   A backlog file starts with its topic, its spec link and its tier. When a topic's status changes (an area becomes
   done, a tier shifts), update its line in `TODO.md` and its row in `docs/roadmap.md` in the same commit.
@@ -79,7 +84,7 @@ material, not documentation: it can be terse, provisional and wrong, and it is r
     - Add a short header noting it's archived (resolved, read as history not current state) and pointing at the
       final outcome (commits, the spec/todo entries it fed) so a reader doesn't stop at a stale "not yet decided".
     - Make it standalone: correct (don't silently rewrite) anything it said that later turned out wrong, the same
-      way `rev/README.md` appends corrections rather than editing history away.
+      way the analysis (`docs/specs/rev/`) appends corrections rather than editing history away.
     - Update every tracked file that pointed at `docs/plans/<topic>.md` (`grep -rl` for the path) to the new
       location, or drop the reference, so nothing points at a path that no longer exists.
 - Never leave a finished plan in `docs/plans/`: everything there is assumed to be live work.
@@ -100,6 +105,7 @@ None of this persists across cloud sessions: put it in the environment's setup s
 
 ## Commands
 - `just test` (or `cargo test --workspace`): must pass before committing.
+- `just spec-queue`: every open `[spec]` backlog item in full, grouped by file (`tools/spec_queue.py`).
 - `just run [levl.dat|dir]`: windowed game. Avoid it as an agent: it opens a window and steals focus.
 - `just shot out.png [level]` / `AERIAL=1 just shot out.png`: headless offscreen render, then exits. Use this to check visuals.
   `FOCUS=x,z` (cells), `DISTANCE`, `PITCH`, `YAW` (degrees), `SHOT_FRAME` (frames after loading, 10 by default; `SHOT_BOOT=1`: from launch, to shoot the loading screen), `SHAMAN=walk|teleport|worship|...`, `BRAVES=cut|carry|totem:N`, `HOVER=unit:N|wood:N|tree:N|totem:N|building:N` (a unit's, totem's or building's id, an index for wood and trees), `VAULT=progress:N|granted:T|spent`, `TAB=spells|build|stats`, `BLUEPRINT=temple@64,70`, `AIM=blast` (a spell selected as if picked: shows its range ring), `BUILD=hut@90,62 BUILD_TICKS=150` (plan built by all the player's braves), `DROWN=n` (n of the player's people, its shaman last, set down in the sea nearest her, to drown), `TUMBLE=air|ground` (the player's units tumble; add `GAME_SPEED=0` to hold them in the air), `BLAST=x,z BLAST_TICKS=N` (another tribe's blast, N ticks run; with `GAME_SPEED=0`), `BLASTS=x,z;x,z... BLAST_EVERY=N BLAST_CROWD=1` (another tribe's Blast fireballs landing on each point in turn, N ticks apart, 24 by default; with the crowd: the player's braves on disc 2 around each point, 3 of the caster's on it; for `just video`, with `DEBUG_OVERLAY=1` to see the pushes), `BRIDGE=x,z BRIDGE_TICKS=N` (the player's land bridge from the shaman, N ticks run; with `GAME_SPEED=0`: its sparkles), `FLATTEN=x,z FLATTEN_TICKS=N` (a flatten on that height point), `ERODE=x,z ERODE_TICKS=N` (an erosion centred on that height point, N ticks run), `LIGHTNING=x,z LIGHTNING_TICKS=N` (another tribe's lightning there), `SWAMP=x,z SWAMP_TICKS=N` (another tribe's swamp there, N ticks run), `CONVERT=x,z CONVERT_TICKS=N` (the player's Convert effect there, with a wildman placed next to it), `HYPNOTISM=x,z HYPNOTISM_TICKS=N` (the player's Hypnotism effect there, with an enemy placed next to it), `INVISIBLE=1` (a brave next to the player's shaman cast Invisible, to check its translucency), `SPY=disguise:<tribe>[:ticks]` (a spy of the player disguised as that tribe and another tribe's spy disguised as the player next to the shaman, `ticks` run: under 63 still settling), `ARSON=building:N ARSON_TICKS=N` (a spy disguised as building N's owner sets it on fire, N ticks run), `VOLCANO=x,z VOLCANO_TICKS=N` (the player's volcano there), `RISE=totem:N RISE_TICKS=N` (totem N of `GameMap::totems` rises out of the ground, N ticks run: its rock dust), `AOD=x,z AOD_TICKS=N` (another tribe's Angel of Death cast there, N ticks run: its meteor fall with trailing sparks, ground ripple, spawn blast, then the flying creature itself), `FIRESTORM=x,z FIRESTORM_TICKS=N` (another tribe's firestorm there), `EARTHQUAKE=x,z EARTHQUAKE_TICKS=N` (another tribe's earthquake there), `SWARM=x,z SWARM_TICKS=N` (another tribe's swarm there, N ticks run), `WHIRLWIND=x,z WHIRLWIND_TICKS=N` (another tribe's whirlwind there, cast from 8 cells west, N ticks run: its funnel, dust and whoever it lifted; with `GAME_SPEED=0`), `EXPLODE=building:N EXPLODE_TICKS=N` (building N blows up, as if N ticks ago; with `GAME_SPEED=0`), `DISCOVER=spell:<name>[:ticks]|building:<name>[:ticks]` (the player's discovery from the first pyramid, its cinematic N ticks in; with `GAME_SPEED=0`), `TRAIN=stored/cost[:short]` (a brave of the player inside each of their training units, making something with that much mana stored), `SELECT=own` (all the player's people selected), `MESSAGE=narrative,information:78,open` (level messages of those kinds, script text n, the last one's dialog open), `CREW=building:N CREW_TICKS=N` (the player's braves on foot sent into building N, N ticks run), `VEHICLE=boat@x,z[:n]` (or `balloon`, `;` between several: the player's vehicle there with n braves aboard; `VEHICLE_TO=x,z VEHICLE_TICKS=N` sends them there and runs N ticks), `ATTACK=nearest` (the player's fighters attack the nearest enemy; `ATTACK_TICKS=N` runs N ticks after, with `GAME_SPEED=0` to hold the firebolts in flight), `MARCH=x,z MARCH_TICKS=N` (all the player's people sent there, N ticks run: their formations on the way; with `DEBUG_OVERLAY=1` and `GAME_SPEED=0`), `MENU=options|shortcuts|save|load|name|quickload` (paused on the options' Sound tab, the Shortcuts, Save game, Load game page, the save name field or F8's question; `MENU=levels`: the main menu's level page), `EDITOR_BRUSH=x,z:radius` (the world editor on, its brush ring pinned there at that radius), `SHOT_RESOLUTION=WxH` (overrides the default 1280x720),
@@ -136,7 +142,7 @@ None of this persists across cloud sessions: put it in the environment's setup s
   State changes go through `Command` so lockstep replays match.
 - The tick (docs/architecture.md "The tick"): a new ticking object is a typed list on `GameMap` with its own
   `tick(&mut self, now, ...)`, its rhythm an `Every` checked with phase 0 and its lengths `Countdown`s (each constant
-  cites the original's constant name or its rev/README.md section, or says it is a guess), events out for
+  cites the original's constant name or its `rev/<file>.md` section, or says it is a guess), events out for
   anything it does to others, and one line in `GameMap::tick` at its place in the order. Removable objects get ids from `GameMap::new_id` (new kinds:
   typed `Id<T>` in a `Registry<T>`, `GameMap::new_id_of`).
 - An object coordinating several units (a fight, a sermon, a formation) is a coordinator (docs/specs/coordinators.md):

@@ -79,7 +79,7 @@ Rules for every object that ticks:
 - **Each object owns its rhythm.** Periodic work runs on the original's global turn masks: a `time::Every` constant
   checked with phase 0 (`GROW_EVERY.fires(now, 0)` is the original's `turn & 15 == 0`), so it fires on the same
   turns as in the original, for every object at once. A length is a `time::Countdown` held by the object. Each
-  constant cites the original's constant name or its rev/README.md section, or says it is our guess.
+  constant cites the original's constant name or its `rev/<file>.md` section, or says it is our guess.
   Audited: mana income (`MANA_EVERY`), every status timer (`status::STEP`), huts' breeding and growth
   (`hut_growth.rs`) follow it; the stranded checks run every 8 turns at each unit's own phase, on purpose (units.md,
   the `Stranded` row).

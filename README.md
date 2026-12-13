@@ -15,7 +15,7 @@ are Bullfrog / Electronic Arts property. This repo:
   their text number ([docs/specs/language.md](docs/specs/language.md)).
 - **is written from documentation, not from the executable.** Reverse engineering (disassembly, live
   memory reads, running the original) happens only in separate, dedicated sessions whose sole output
-  is [docs/specs/rev/README.md](docs/specs/rev/README.md) — our own write-up of the
+  is [docs/specs/rev/](docs/specs/rev/README.md) — our own write-up of the
   original engine's internals (unit model, tribes, constants, mana, combat...), itself built on prior
   community reverse engineering such as [pop3-rev](https://github.com/ragusa87/pop3-rev) (see
   [References](#references) below for the full list of sources). All implementation work reads that
@@ -148,7 +148,7 @@ File formats are reverse-engineered from the original files; community tools are
 - [pop3-rev](https://github.com/ragusa87/pop3-rev) (hrttf111, forked here): reverse engineering of `D3DPopTB.exe`, which
   renders with Direct3D: the game's world is left-handed (x right, y up, z away), so we mirror z to draw it in
   Bevy, see [architecture.md](docs/architecture.md) "Handedness". Our own write-up of the engine internals this
-  and other sources feed into is [docs/specs/rev/README.md](docs/specs/rev/README.md).
+  and other sources feed into is [docs/specs/rev/](docs/specs/rev/README.md).
 - The PopRe wiki page [Constant](https://wiki.popre.net/Constant) and Brandan Lasley's decoded
   `New_Constants.dat` (2012): the names of the balance constants, cross-checked on the decoded file, see
   [constants.md](docs/specs/constants.md).

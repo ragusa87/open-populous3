@@ -18,8 +18,14 @@ so a live measurement may run on it with the addresses translated.
 
 ## Files
 
-Each file holds whole sections of the analysis, in their original order. To find a section someone cites:
+Split from the single `pop3-rev-analysis.md` (its history: `git log -- docs/specs/pop3-rev-analysis.md`;
+`tools/check_rev_split.py` checks the split lost no line). Each file holds whole sections, in their original order;
+`see "X" above/below` inside a section may now point into another file. To find a section someone cites:
 `grep -rn '^#.*<name>' docs/specs/rev`.
+- Cite a section as `rev/<file>.md "Section name"` (its heading without the `[exe]` tags), from anywhere.
+- A new topic gets its own file (a `# Title`, the "Part of the original engine analysis" line, its sections) and a
+  line below; a new section is added to its file's line. Past about 100 KB, a file gives whole sections to a new
+  one, headings unchanged (citations quote them).
 
 - [takeaways.md](takeaways.md): Takeaways for the implementation.
 - [turn.md](turn.md): Turns and timing; Order of work inside a turn.
