@@ -157,18 +157,10 @@ fn show_tooltip(
     if text.0 != s {
         text.0 = s;
     }
-    let (dx, dy) = (vw_px(ux(OFFSET.0), window), vh_px(uy(OFFSET.1), window));
+    let (dx, dy) = (vh_px(ux(OFFSET.0), window), vh_px(uy(OFFSET.1), window));
     node.left = px(at.x + dx);
     node.top = px(at.y + dy);
     vis.set_if_neq(Visibility::Inherited);
-}
-
-fn vw_px(v: Val, window: &Window) -> f32 {
-    if let Val::Vw(p) = v {
-        p / 100.0 * window.width()
-    } else {
-        0.0
-    }
 }
 
 fn vh_px(v: Val, window: &Window) -> f32 {

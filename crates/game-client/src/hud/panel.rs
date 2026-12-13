@@ -6,8 +6,9 @@ use bevy::prelude::*;
 
 /// Our panel's width (`--no-original`), logical pixels.
 pub const PANEL_WIDTH: f32 = 204.0;
-/// The original panel's width, a share of the window's (rev/ui.md "Side panel": 100 of 640).
-pub const ORIGINAL_SHARE: f32 = 100.0 / 640.0;
+/// The original panel's width, a share of the view's height (rev/ui.md "Side panel": 100 of 640 wide, which at
+/// 4:3 is 100 of 480 high; ours by the height on any window so its boxes keep their shape).
+pub const ORIGINAL_SHARE: f32 = 100.0 / 480.0;
 pub const TABS: [&str; 3] = ["Spells", "Build", "Stats"];
 
 pub const PARCHMENT: Color = Color::srgb(0.80, 0.56, 0.20);
@@ -35,11 +36,11 @@ impl Default for PanelWidth {
     }
 }
 
-/// The panel's width for `look` in a window `window` logical pixels wide.
-pub fn panel_width(look: PanelLook, window: f32) -> f32 {
+/// The panel's width for `look` in a view `height` logical pixels high.
+pub fn panel_width(look: PanelLook, height: f32) -> f32 {
     match look {
         PanelLook::Ours => PANEL_WIDTH,
-        PanelLook::Original => (window * ORIGINAL_SHARE).round(),
+        PanelLook::Original => (height * ORIGINAL_SHARE).round(),
     }
 }
 
@@ -231,9 +232,14 @@ fn spawn_panel(
         });
 }
 
-fn track_width(look: Res<PanelLook>, windows: Query<&Window>, mut width: ResMut<PanelWidth>) {
-    if let Some(w) = windows.iter().next() {
-        width.set_if_neq(PanelWidth(panel_width(*look, w.width())));
+/// From the game camera's view, not the window: a headless shot has none, only its image.
+fn track_width(
+    look: Res<PanelLook>,
+    cams: Query<&Camera, With<crate::camera::GameCamera>>,
+    mut width: ResMut<PanelWidth>,
+) {
+    if let Some(view) = cams.iter().next().and_then(Camera::logical_viewport_size) {
+        width.set_if_neq(PanelWidth(panel_width(*look, view.y)));
     }
 }
 
@@ -314,10 +320,19 @@ mod tests {
     use game_core::id::Id;
 
     #[test]
-    fn the_original_panel_is_a_share_of_the_window() {
-        assert_eq!(panel_width(PanelLook::Ours, 1920.0), PANEL_WIDTH);
-        assert_eq!(panel_width(PanelLook::Original, 640.0), 100.0);
-        assert_eq!(panel_width(PanelLook::Original, 1280.0), 200.0);
+    fn the_original_panel_is_a_share_of_the_view_s_height() {
+        assert_eq!(panel_width(PanelLook::Ours, 1080.0), PANEL_WIDTH);
+        assert_eq!(
+            panel_width(PanelLook::Original, 480.0),
+            100.0,
+            "640x480: the original's"
+        );
+        assert_eq!(
+            panel_width(PanelLook::Original, 720.0),
+            150.0,
+            "1280x720: not stretched to 200"
+        );
+        assert_eq!(panel_width(PanelLook::Original, 1024.0), 213.0);
     }
 
     #[test]

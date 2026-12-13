@@ -38,7 +38,8 @@ ground (`ShowGrid`, on in the sandboxes, kept when changing level; the terrain t
 ## Left panel (`hud/`)
 Two looks, chosen once at start (`PanelLook`): with the original files the original's panel ("Original panel"
 below), without them (`--no-original`) ours, described first. Code left of the panel's width (`PanelWidth`: ours
-204 px, the original's 100/640 of the window) is the panel, right of it the map.
+204 px, the original's 100/480 of the view's height, `panel::track_width` from the game camera's viewport so a
+headless shot's image counts, not a window) is the panel, right of it the map.
 
 Ours: a fixed 204 px panel on the left: shaman preview at the top (`hud/shaman.rs`: her current
 sprite x2, same pose and view as on the map, what she is doing, e.g. "Praying" / "Reincarnating in 2s", and a
@@ -49,7 +50,10 @@ selection holding the shaman opens Spells, `panel::tab_for_selection`), one cont
 
 ### Original panel (`hud/original_*.rs`, `hud/frames.rs`, `hud/panel_tooltip.rs`)
 Built from `hfx0-0.dat` pieces as rev/ui.md "Side panel: layout, spell tiles, followers row, tooltips"
-lays it out, in 640x480 units (`Val::Vw`/`Vh`, so it scales x and y apart like the original). Frames are 9-slices
+lays it out, in 640x480 units, both axes scaled by the height (`original_panel::ux`/`uy`, `Val::Vh`): at 4:3 the
+original's own placement, on a wider window its boxes keep their 4:3 shapes and the panel is narrower than the
+original's 100/640 of the width (150 px at 1280x720, not 200) [ours: the original scales x by the width and y by
+the height, so on a screen not 4:3 every box changes shape]. Frames are 9-slices
 composed on the CPU at the widget's size on screen, in pixels (`frames::compose`: corners at their native pixel
 size, edges and fill tiled at theirs, so only the spans grow with the window, as rev/ui.md "Panel size
 and screen resolution"; a set's pieces are TL, TR, BL, BR, T, B, L, R, fill, checked on the sprites), recomposed

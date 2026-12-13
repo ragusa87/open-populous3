@@ -1,6 +1,7 @@
 //! The original's side panel, drawn with the original files (rev/ui.md "Side panel: layout, spell tiles,
-//! followers row, tooltips"): `hfx0-0.dat` pieces placed in 640x480 units, so the panel is 100/640 of the window
-//! wide and scales x and y apart, like the original. Without the original files `panel.rs` draws ours instead.
+//! followers row, tooltips"): `hfx0-0.dat` pieces placed in 640x480 units, both axes scaled by the window's
+//! height / 480, so the panel keeps its 4:3 shapes on any window, 100 / 480 of its height wide [ours: the original
+//! scales x by the width, which only matches at 4:3]. Without the original files `panel.rs` draws ours instead.
 //! The minimap inside its round window is `minimap.rs`.
 
 use super::frames::FrameSet;
@@ -29,9 +30,9 @@ pub fn rect(x: f32, y: f32, w: f32, h: f32) -> Node {
     }
 }
 
-/// `x` units of the 640-wide layout, as a share of the window's width.
+/// `x` units of the layout, scaled as `uy` (by the window's height) so its boxes keep their shape.
 pub fn ux(x: f32) -> Val {
-    Val::Vw(x * 100.0 / LAYOUT.x)
+    Val::Vh(x * 100.0 / LAYOUT.y)
 }
 
 /// `y` units of the 480-high layout, as a share of the window's height.
@@ -110,8 +111,8 @@ const TAB_HELP: [usize; 3] = [754, 755, 756];
 
 /// The Followers page's margin inside the page's frame (its sides are 4 units wide, its top 4 high).
 const PAGE_PADDING: UiRect = UiRect {
-    left: Val::Vw(5.0 * 100.0 / 640.0),
-    right: Val::Vw(5.0 * 100.0 / 640.0),
+    left: Val::Vh(5.0 * 100.0 / 480.0),
+    right: Val::Vh(5.0 * 100.0 / 480.0),
     top: Val::Vh(2.0 * 100.0 / 480.0),
     bottom: Val::Px(0.0),
 };
