@@ -1,0 +1,49 @@
+# Original engine internals (`pop3-rev` analysis)
+
+What the reverse engineering of the original executable says about game logic, spells, combat, mana, wood, huts
+and prayer, laid out for implementation: the rules first, then what they change for us, then the addresses and
+layouts as reference.
+
+Sources:
+- [exe]: disassembly of `D3DPOPTB.EXE` (French release, 1998, Direct3D build) with `objdump`.
+- [ghidra]: the `pop3-rev` Ghidra project. Function names in `code style` are its names, names in quotes are our
+  proposed renames.
+- [measured]: live memory reads of the running game, on `D3DPOPTB.EXE` or on `POPTB.EXE` (software build of the
+  same release, same game code).
+
+Every address in this file is a `D3DPOPTB.EXE` address. `POPTB.EXE` runs the same rules at other addresses
+(`pop3-rev/docs/poptb_map.tsv`: game state shifted by −0x17A68, per-type tables by −0x7220, functions one by one),
+so a live measurement may run on it with the addresses translated.
+
+
+## Files
+
+Each file holds whole sections of the analysis, in their original order. To find a section someone cites:
+`grep -rn '^#.*<name>' docs/specs/rev`.
+
+- [takeaways.md](takeaways.md): Takeaways for the implementation.
+- [turn.md](turn.md): Turns and timing; Order of work inside a turn.
+- [economy.md](economy.md): Mana rules; Every turn, per tribe; Income; Reservoir; Mana distribution and cast cost; Charges; Spending and other sources; Shaman death; Start; The mana bar (HUD); Wood rules; Transfer; Chopping (a person's gather-wood state); Regrowth; Tree size on screen; Values.
+- [buildings.md](buildings.md): Building construction and wear; Building placement: spacing, facing, footprints, styles, add-ons; The hammering pose; Measured on level 1: a warrior hut built by 6 braves; Drawing a building by stage: per-face stage flags; Flattening jobs, levelling and plans; Huts: breeding and growth; Breeding; Growth; Training buildings; The trainee is replaced, not changed; Cost; Mana flows into the building, then is spent at once; The queue at the door; Training speed and shaman stationing; The panel's training bar.
+- [worship.md](worship.md): Prayer at triggers; The gauge; Level triggers: walk-in, timed, tribe gone, firing and re-arming; A totem a trigger creates rises out of the ground; The vault (`TriggerType` 4, "library"); The reward icon over a vault; Discovery cinematic: the reward flies to the panel; Worship: totem re-arm, head damage, gift effects, cinematic, prison; Reincarnation sites; Pillars; Build/rebuild ritual; Levelling ("prepare rs land", 7/8, 0x50C840).
+- [spells.md](spells.md): Spells; From cast to effect; Range; Walk-to-cast (person state 38) and move arrival; Selecting a spell, then casting it with a second click (HUD); Charges and mana; Spell grants: vaults, Bloodlust, hidden spells; Components; Blast push and flight.
+- [spell-effects.md](spell-effects.md): Per spell; Convert wild; Whirlwind mechanics; Whirlwind leftovers; Erosion passes; Swamp: drawing, and the reedy-grass / mist ground dressing; Insect plague ("Swarm"): the cloud itself is invisible, drawn only by its own spawned bee-dots; Flatten (effect state 31); Terrain changes: what reacts; Building sinking (flooded destruction); Ghost Army mechanics.
+- [fire.md](fire.md): Volcano rocks; Volcano fireballs; Volcano lava flow; Earthquake lava flows; Firestorm fireballs; Fireball impact (Firestorm, Blast); Lightning, from cast to corpse; Ground fire, ignited trees, and a burning building's flame; Blast's own cast chain; Blast panic flag and burning people.
+- [spell-art.md](spell-art.md): Poses, invisibility, cursors and spell art; Effect sprites, animated tiles and the frame clock; Alpha tables and colour classes; Status markers over people.
+- [angel-of-death.md](angel-of-death.md): Angel of Death mechanics; Angel of Death: end, kills, rivals, buildings and flight constants; Angel of Death flight pose, wing beat and dive.
+- [camera.md](camera.md): Landscape projection; Model size: the per-object scale; Object face shading: a fixed sun, one shade per face; Draw order: faces and sprites, and a person up a tower; Scenery looks: plants and prayer heads; Camera flyby state (tribe_struct); The AI-script zoom channel, traced end to end; The AI-script POS and ANGLE channels, also traced end to end; Flyby zoom presets (VCONFIG0.DAT); Flyby timing; Flyby cancel; Manual camera pan/rotate (mouse drag); Possible debug/free-camera stepper commands.
+- [terrain.md](terrain.md): Terrain land colour: the bigfade row and brightness; Water rendering (watdisp.dat); Terrain shading, footprints, sky and water scroll; Sea, shore and land.
+- [people.md](people.md): Walking speed; Person physics; Knockback and landing; Walkable slope; Blown on the ground: slope push and friction; Idle behaviour; The idle hand-off: state 1, then state 10; Idle-fidget animations: confirmed for wildmen, not (yet) for followers; Bored poses: a follower standing idle (person state 19, sub-state 10); Worshipping the shaman (person state 19, sub-state 9); Wildmen; Two deliberate destinations: a tree/plant first, the shore otherwise; Eating at a tree: walk (state 5), then eat (state 15); No hunger or thirst stat, but drowning at the shore is real and common; Population: fixed per level, no respawn (corrected: see "Wildman respawn and hut-growth wood"); Wildman respawn and hut-growth wood; Health and healing; Starting and maximum life; Drowning; Drowning splash; Stranded; Death and the spirit rise; Shaman reincarnation timing.
+- [combat.md](combat.md): Combat; Auto-attack: people who see an enemy (0x4D4690); Starting a melee (the attack-order handler, 0x51A2A0); Pre-fight (per turn 0x518630; person sub-state `+0x2D`, timer `+0x70`); Fight (per turn 0x518FB0); Resuming a fight cut short by a push; A blasted person fighting back; Pre-fight waits, settling and juggling; Tumbling and ground recovery (person state 19); Attacking a building; Burning, flooding, attacks and moving ground; Building ashes ("Damaged Ground"); Firewarrior fire; Measured (a level against tribe 1, `fightwatch.py`, about 500 turns).
+- [orders.md](orders.md): Order kinds and player commands; Order validation: invisible enemies, wildmen, empty trees; Hidden cheat/debug clusters within `process_tribe_cmd`'s ~76 cases; Cheat flags; Vault order, guard-post groups and the multiplayer flag; Formations; Formations, guard posts and sidestepping; Formation membership: exact type match, never mixed; Guard posts (the camp fire); Command groups (the shared order record); Spy disguise and infiltration; Spy discovery cadence.
+- [preach.md](preach.md): Preacher conversion ("soul convert"); Sermon and wildmen timings.
+- [vehicles.md](vehicles.md): Vehicles; Vehicle huts: how the hut itself produces a vehicle; Vehicle huts: crew and wood trips; Drawing; Balloon height, look-ahead and bobbing; States; Life, damage and destruction; Boarding and driving; Parking and the shore; Stranded boat (state 8).
+- [ui.md](ui.md): Notifications (advisor messages & alerts); Watchtower sentry scan and alarm (0x40BD20); Guard the shaman (G key); Alerts, group numbers and tower coverage; Messages: icons and the message dialog; Logic; Original look (specific to the original); Build panel building buttons; Player input: the keymap and HUD clicks; Chat (multiplayer); Right-click query; Holding a building plan; Followers panel icons: click, Ctrl + click, Shift + click; Side panel: layout, spell tiles, followers row, tooltips; Followers page; Minimap and planet view; Minimap; Planet view; Planet view, dialog and panel details.
+- [ai.md](ai.md): Native AI: how a computer-controlled tribe actually decides what to do; PopScript's marker/guard commands, confirmed as task 24; AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end; Level 1, live: when red trains, and what the bridge really triggers.
+- [fog-of-war.md](fog-of-war.md): Fog of war.
+- [levels.md](levels.md): Level header tribes, level 54 and level names; Campaign progress and the settings file; The settings file (`CONFIG00.DAT`, 177 bytes); The campaign header (`SAVGAMnn.HDR`, 5016 bytes); The tutorial level; Campaign progress and the tutorial flag.
+- [sound.md](sound.md): Low-quality sound bank codec.
+- [menus.md](menus.md): Front-end menus; Navigation logic; Original look (rendering, specific to the original); Encyclopaedia; Logic; Original look (specific to the original).
+- [impact.md](impact.md): Impact on our specs.
+- [open-questions.md](open-questions.md): Open questions.
+- [reference.md](reference.md): Reference; Executable layout; Front end, Encyclopaedia and messages; Campaign progress and settings files; Unit record; Commands; Tribe record [ghidra]; Constant table; Sound bank decoding.

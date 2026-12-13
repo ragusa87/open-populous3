@@ -1,0 +1,277 @@
+# Native AI
+
+Part of the original engine analysis ([index](README.md)).
+
+## Native AI: how a computer-controlled tribe actually decides what to do [exe]
+This is the ENGINE's own autonomous behaviour for a computer-controlled tribe - separate from PopScript, the
+level-author scripting language `ai-scripts.md` documents. The two interact (a script can set flags the engine
+reads, or fire a command the engine also reaches on its own), but they are different systems, and this section
+uses its own numbering throughout: a "task id" below is the native per-tribe task-queue's own type number
+(0-28ish), which is NOT the same numbering as PopScript's `STATE_*`/`CP_AT_TYPE_*` internal flag numbers
+(`ai-scripts.md`, also roughly 0-28) - the two ranges overlap by coincidence, not because they're the same
+thing. Always say "task N" or "state flag N" explicitly, never a bare number, the same rule this file already
+applies to the state catalogues elsewhere.
+
+**The architecture, confirmed directly from the exe**: a script never bypasses the engine's own continuous
+economy/AI loop, and the engine's own loop never duplicates a script's intent - they share one queue. Every
+computer tribe gets a fixed, identical 12-entry priority list, tried in the same order every tick until one of
+them actually does something: build essential buildings first, then (in between) things like training, defence
+and resource-gathering, and only as the very LAST resort, a once-per-batch housekeeping sweep that is not combat
+related at all (see below). Whichever category fires enqueues one "task" into a 10-slot round-robin queue; a
+separate dispatcher drains that queue, running whichever task is active through its own small state machine over
+however many ticks it needs. A PopScript `DO ATTACK` reaches into this exact same queue through the exact same
+"enqueue a task" mechanism an autonomous decision would use - it is a second CALLER of one shared function, not a
+parallel combat system. This matters for implementation: **the AI should be one task-queue engine that both the
+autonomous priority list and the scripting layer feed, not two separate "AI" and "scripting" subsystems that
+each need their own copy of "how to build a building" or "how to attack."**
+
+**Timing**: the whole per-tribe priority sweep runs on a slow cadence (about once every 64 turns per tribe, a
+little over 5 seconds), not every tick - which is why a computer tribe's reactions read as deliberate and
+somewhat laggy rather than instantaneous. `EVERY`'s own timing (a script's periodic block) is a different,
+unrelated clock, confirmed directly from the exe: a block fires on turns where `(turn + tribe_num + offset) &
+(period - 1) == 0` - a bitwise AND against the stored `period - 1` mask, not a true modulo, though it gives the
+same result for the power-of-two periods PopScript actually uses - with a genuine per-tribe-struct phase byte
+added in (not simply the tribe's player-slot index, though it tracks it). This settles what used to be an open
+question here: the original really does add a per-tribe phase, exactly like the community Lua converter's own
+`(turn + tribe + m) % n == 0` guess, not a converter-only correction. See `ai-scripts.md`'s "How a script runs"
+for the PopScript-level description this confirms.
+
+**What actually decided the result, not just the mechanism**: of the 12 top-level priority categories, position 0
+(tried first, every single time) is "construct essential buildings" - confirming building construction really is
+the AI's standing top priority, not one option among equals. Position 11 (tried dead last, only if all 10 others
+declined to act) is a housekeeping sweep that has nothing to do with combat or crisis response at all: it finds
+any follower freshly created by a preacher conversion (a specific, confirmed flag set only by that mechanism) and
+resets them to an ordinary idle state, clearing any stale leftover orders. **This directly answers, and rules
+out, the commonly-reported "a tribe about to lose sends everyone to attack" folk theory as an ENGINE behaviour**:
+every one of the 12 priority categories and the ~20 lower-level decision functions beneath them was checked this
+session for anywhere that enqueues an attack task, and the only caller found anywhere in the whole native AI is
+PopScript's own `DO ATTACK` handler. The native AI genuinely never decides to attack on its own, in any
+circumstance, from a trained headcount or a losing position - the "attack when desperate" effect, if a level
+really does it, is level-script content (`IF (population < N) { DO ATTACK ... } ` as part of the same `EVERY`
+loop that already handles everything else), not a hidden engine rule. **For implementation: don't build a
+"desperation attack" trigger into the core simulation - if it's wanted, it belongs in whatever drives AI tribes'
+scripted behaviour, the same place every other conditional AI action already lives.**
+
+**A single generic person-state is reused as "this follower now has a job," everywhere.** Across every task this
+session actually opened (construction, resource gathering, defence posting, training, converted-follower
+clean-up, wandering, and more), the engine always pulls a worker out of its default idle behaviour the exact same
+way: one shared "committed, not idle" person state, confirmed in well over a dozen unrelated contexts. **This is
+a strong signal for our own implementation: model "a follower has been assigned to something" as one generic
+state transition the AI subsystem drives, not a different one per job type.** The same pattern repeats for the
+mechanics underneath each task: one shared "find N eligible nearby idle workers" search is reused by
+construction, resource-gathering and training alike (not three separate searches with three separate rules), and
+a shared 3-4-step "I'm done with this target, move on" sequence (clear old markers, notify, refocus) closes out
+at least eight different task types the same way. **Treat these as the engine's own reusable AI primitives and
+implement them once, shared, rather than duplicating "assign a worker"/"wrap up a task" logic per feature.**
+
+**The 24 confirmed native task types**, at the level of detail actually useful for implementation (full
+state-by-state detail, for whoever wants to cross-check the exact exe behaviour, is not duplicated here):
+
+- **Construct a building** (task 0): picks sensible siting parameters for whichever building model is needed,
+  searches nearby land for a valid, unobstructed spot (a bounded number of randomized nearby guesses, not a
+  flood-fill or real pathfinding search - two specific building models get an extra "must be next to water"
+  check, matching them as the boat/airship-building huts), assigns available nearby workers to it, then
+  continuously tops up staffing until it's built. Confirmed as a genuinely generic "build building model N" task,
+  reused for every building type rather than one task per building.
+- **Gather a resource, almost certainly wood** (task 1): finds up to two workers - fresh idle ones first, or
+  borrowed from a nearby building that has some to spare - and sends them to fetch it; this is what the
+  construction task's own "topping up" step spawns once its material need crosses a threshold, i.e. gathering is
+  triggered reactively by what's being built, not run on its own independent schedule.
+- **Housekeeping after a preacher conversion** (task 5): the AI's dead-last priority (see above) - resets freshly
+  converted followers to idle and clears their stale orders. Confirmed NOT any kind of crisis/desperation
+  response.
+- **Reactive counter-attack** (task 8) and **a dispatcher that triggers it, or occasionally one of two patrol/
+  defence tasks instead, based on activity near the tribe's own base** (task 9): the one place the AI reacts to
+  something happening nearby without a script telling it to, though notably this still never reaches the generic
+  attack task (20) - it is its own, separate, smaller-scale reactive response.
+- **Wander near the tribe's base** (task 11) and **post a spare defender there, gated by a defender quota**
+  (task 15): close siblings sharing the same "pick a safe nearby point" search; task 15 only acts if the tribe
+  judges itself short of posted defenders.
+- **The attack task** (task 20): the only task type EVER enqueued from `DO ATTACK` and the only task type NEVER
+  enqueued autonomously - see above.
+- **Train people** (task 26) and a closely related training-quota sibling (task 28): computes how many of each
+  follower type the tribe wants (as literal percentages of its training capacity), trims the request fairly if
+  capacity is short, and assigns workers to the matching training buildings - directly implements the "preferred
+  people" attributes PopScript already exposes.
+- **Execute a scripted patrol group** (task 24): the native runtime behind a script's own patrol-marker command -
+  confirms that command really does drive ordinary units through this same task-queue mechanism, not a separate
+  patrol subsystem. This is PopScript's `SET_MARKER_ENTRY`/`MARKER_ENTRIES`/`GUARD_AT_MARKER`/
+  `GUARD_BETWEEN_MARKERS` group, traced end to end below ("PopScript's marker/guard commands, confirmed as
+  task 24").
+- A further dozen tasks (2, 3, 4, 6, 7, 13, 14, 16, 17, 18, 19, 25, 27) cover shaman positioning, a
+  synchronisation-only helper (not a behaviour of its own), defending the shaman with an escort of ghosts,
+  assembling a themed escort group around a specialist unit, garrison staffing (including actively evicting the
+  wrong occupant type), an enemy-spotted alert with no combat order attached, the shaman's own automatic
+  spell-casting, filling a drum tower's garrison, recovering a lost unit or vehicle, vehicle positioning/patrol
+  (task 27, PopScript's `VEHICLE_PATROL`), and an unconditional mass rally to a nearby point (task 25, PopScript's
+  `SEND_ALL_PEOPLE_TO_MARKER`) - each confirmed as a distinct, real behaviour, though a couple of the larger ones
+  (vehicle dispatch, garrison coordination) interleave more than one job in a single handler and weren't fully
+  picked apart this session.
+
+**Two PopScript-side contradictions, not resolved this session** (`ai-scripts.md`'s own opcode-to-task notes
+under "States"): the script interpreter's call sites appear to enqueue task 26 from both the identity above
+(`TRAIN_PEOPLE_NOW`) and separately from `PRAY_AT_HEAD`; and task 28 from both the training-quota sibling above
+and separately from `DEFEND_SHAMEN`. Both need a future session's tracing to settle which call site is
+misidentified, rather than guessed either way here.
+
+**Open for a future session**: the exact selection criteria the shared "find N eligible workers" search uses
+(who gets picked when several idle followers qualify); the exact site-search algorithm's own placement rule
+beyond "a bounded number of random nearby tries"; finishing the handful of tasks whose handler interleaves
+multiple distinct jobs; and the two task-26/28 contradictions above. None of these block a first implementation
+of the architecture above - they refine behaviour at the margins, not the overall shape.
+
+### PopScript's marker/guard commands, confirmed as task 24 [exe]
+Chasing `ai-scripts.md`'s "Markers, guards and the base" commands inside the task-queue architecture above
+(`functions.tsv` rows `0x4cedd0`/`0x48ff60`/`0x490440`/`0x4e6550`/`0x4e6470`/`0x4929c0`/`0x48cff3`/`0x48d00d`/
+`0x492090`/`0x4f3720`/`0x48d475`):
+
+- `SET_MARKER_ENTRY` is pure definition, not activation: it only writes into a flat per-tribe table of 4 slots
+  (one per `entry`, 0-3), 8 bytes each - `m1`, `m2` (marker indices, `-1`/unused as a byte sentinel) and the 4
+  troop-type counts, each silently clamped to 0-100 by the engine (not previously documented). No task starts
+  until `MARKER_ENTRIES` activates it.
+- `MARKER_ENTRIES e1 e2 e3 e4` is the activation step and spawns exactly **one** task-24 instance, not one per
+  activated entry: that instance carries all of `e1..e4`'s records side by side but works through them one at a
+  time, in sequence (gather and dispatch the first activated entry's group, then move to the next) -
+  `MARKER_ENTRIES 0 1 2 3` puts up one guard group after another, never four simultaneously. Each entry's group
+  guards between its own `m1`/`m2`, or circles `m1` alone when `m2` is `-1`.
+  - `ONLY_STAND_AT_MARKERS` sets a one-shot flag the very next `MARKER_ENTRIES` call reads once and clears, not a
+    persistent toggle: a script must set it again immediately before every activation it wants stand-still rather
+    than circling. It has no effect on `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS` below (that path never reads it).
+  - `CLEAR_GUARDING_FROM e1 e2 e3 e4` deactivates by position, not by task handle: for each named, non-`-1`
+    `SET_MARKER_ENTRY` slot it looks up that slot's own stored marker position(s) and gives a fresh, ordinary move
+    order (to their own current spot) to whichever units are currently guarding/patrolling there - which, by the
+    engine's general "a new order always replaces the old one" rule, silently drops their guard commitment as a
+    side effect rather than calling a dedicated cancel routine. Working by position, it has no reliable way to
+    reach an ad-hoc `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS` group below (nothing was ever written to the slot
+    table for those) except by marker-position coincidence.
+- `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS` are confirmed to be the exact same native mechanism as
+  `SET_MARKER_ENTRY`/`MARKER_ENTRIES` above (same task type, same per-tick handler, same record shape), just
+  invoked directly with no persistent entry slot - `GUARD_AT_MARKER` is literally `GUARD_BETWEEN_MARKERS` with the
+  second marker left absent, not a separate one-off system as this doc previously left open (see
+  `guard_control_units` above). The `GUARD_NORMAL`/`GUARD_WITH_GHOSTS` token is parsed but never forwarded into
+  the native call that starts the task on this path - no behavioural difference between the two was found this
+  session, not independently live-tested.
+  - No death/replacement mechanism was found: once a group is dispatched, nothing in the task handler re-gathers
+    or tops it up - inferred from the total absence of any code path back into the gathering step for an
+    already-dispatched group, not live-confirmed, so implement as the default (no auto-replace) without treating
+    it as fully settled.
+  - **Resolved 2026-12-08** ("Formations, guard posts and sidestepping"): the orders go out through the AI
+    template queue as guard rings. Older note: the actual walk/circle order for a gathered group was not found
+    inside the task handler itself (no call shaped like the player's own "patrol points" order-setter, units.md
+    "Patrol orders", turned up there) - how the group is actually made to walk a circuit between its markers is
+    still unknown. One call, `0x4f2440` in `functions.tsv`, is flagged there as the one unexplained lead.
+- `VEHICLE_PATROL` is confirmed this session as its own native task (task 27, distinct from the person-guard task
+  above). How its 4 markers are used is still unknown; the examples alternate two of them.
+
+This resolves the `guard_control_units` entry's own open question above about whether `GUARD_AT_MARKER`/
+`SET_MARKER_ENTRY` call `0x4BA9B0` (the confirmed "patrol points" movement, units.md "Patrol orders") or an
+equivalent: they call into task 24's own handler, a parallel mechanism, not `0x4BA9B0` and not `guard_control_units`
+itself. See `ai-scripts.md`'s "Markers, guards and the base" for the PopScript-level command reference this
+confirms.
+
+### AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end [exe]
+Traced 2026-12-08 (opcode table, case = id - 0x404).
+- **Attributes from `cpatrNNN.dat` never reach the game**: right after reading each opponent's file, the loader
+  zeroes its 48 attribute bytes (verified in the disassembly); only the spell/building masks further on are used.
+  So every attribute a script does not set is 0, `PREF_*_PEOPLE` included, except `SPELL_DELAY` 12 and
+  `BOAT_HOUSE_BROKEN` (set to 1 at run time). Other defaults: every STATE off, bucket usage off, bucket count 1.
+- `SET_BUCKET_USAGE ON|OFF` and `SET_BUCKET_COUNT_FOR_SPELL spell n`: a per-tribe, per-spell "recent casts" bucket.
+```text
+on a cast (usage on): if fill < SP_1_OFF_MAX (computer): fill += 1; if no timer: timer = n * 64
+each turn (usage on): timer -= 1; at 0: fill -= 1 if > 0; if still > 0: timer = n * 64
+gate (usage on): the AI may cast the spell only while fill < SP_1_OFF_MAX
+```
+  Every AI cast path checks the gate (shaman auto-cast, Blast, the spell lists, ATTACK's spells, which also skip
+  invisibility and shield).
+- `SET_ATTACK_VARIABLE v`: ATTACK writes its result to user variable v (default 0): 0 queued, 1 at the attack cap,
+  2 no free task slot, 3 no target.
+- `NAV_CHECK team target_type model remember $v`: resolves the target (a building of that model, else a random
+  building; the shaman for PERSON; a marker), `$v` = -1 when none or no own unit near the source, 1 if a route
+  step towards it succeeds, else 0. With `remember` and `$v == 1`, the next ATTACK uses that target instead of
+  choosing (one use).
+- `I_HAVE_ONE_SHOT BUILDING_TYPE b $v`: 1 only while a building one-shot (from a "once" discovery, consumed when
+  placed) is held.
+- `GET_HEAD_TRIGGER_COUNT x z $v`: the trigger's `NumOccurences` left (0 also for an unlimited trigger, negative
+  for a disabled one), 0 when no trigger.
+- `PARTIAL_BUILDING_COUNT`: the next building-count read (only those) includes partly built buildings, then the
+  flag clears; it carries across turns until read.
+- `FLYBY_SET_END_TARGET x z angle zoom`: the 4th field is the zoom. Only read when the player skips a flyby
+  (allowed by `FLYBY_ALLOW_INTERRUPT`, default on): the position, angle and zoom glide to it over fps x 3 (fps <=
+  10) or fps x 2. With no end target the glide goes to zeros (untested).
+
+### Level 1, live: when red trains, and what the bridge really triggers [measured]
+Two live runs of the campaign's level 1 (red runs `cpscr010`, ai-scripts.md "Worked example"). Run 1 played the
+level the normal way (totem prayers, Land Bridge to the vault island, red brave killed, shaman in the vault,
+warrior hut built, 4 warriors trained, head prayers for Lightning, second Land Bridge onto red's island around
+turn 22 100, 3 warriors sent into red's village). Run 2 killed red's warriors twice (turn 145 and turn 2485, red
+with 3 then 8 braves) to watch the replacement. Every person, red's script variables and red's attribute values
+were read every turn (raw logs and method: pop3-rev `docs/cheat.md` "Level 1 AI training, live").
+
+**Red never trains on its own initiative.**
+- Start: red has 2 braves, 2 warriors, a shaman, one large hut and a warrior training hut. Run 1, 26 000 turns
+  (36 min): red stayed at exactly 2 warriors the whole time. It only grew braves from its hut (one every ~200-250
+  turns, up to 10) and banked its mana (426 000 by turn 26 112, never spent on training).
+- Red's live attribute values: `PREF_WARRIOR_PEOPLE`, `PREF_FIREWARRIOR_PEOPLE`, `PREF_RELIGIOUS_PEOPLE`,
+  `PREF_SPY_PEOPLE` and all four `PREF_*_TRAINS` are **0**. The script never sets the `PREF_*_PEOPLE` ones and
+  nothing else does: an attribute the script doesn't set is 0, not a built-in default, so the native "train
+  people" task never has a shortfall to fill. The `cpatr010.dat` file's bytes (20 at index 7) are not what the
+  game uses.
+- Other values read live: `MAX_TRAIN_AT_ONCE` 1, `MAX_BUILDINGS_ON_GO` 1, `HOUSE_PERCENTAGE` 3,
+  `ATTACK_PERCENTAGE` 45, `MAX_ATTACKS` 1, `AWAY_WARRIOR` 34, `RETREAT_VALUE` 50, `SHAMEN_BLAST` 128,
+  `SPY_DISCOVER_CHANCE` 30, `ENEMY_SPY_MAX_STAND` 255, `EXPANSION` 12, and `SPELL_DELAY` 12 (not set by the
+  script). `AWAY_BRAVE` read 67 once blue had 4 warriors: the script's every-128-turns rule (34 / 67 / 100 for
+  1-3 / 4-12 / 13+ blue warriors) runs as written.
+
+**The only training is the script's replacement rule** ("every 128 turns: if I have no warrior,
+`TRAIN_PEOPLE_NOW 1 WARRIOR`").
+- It runs on turns that are multiples of 128, so a warrior killed just after one waits up to 128 turns.
+- Each call sends ONE idle brave (out of its hut if needed) to the warrior hut. The call repeats every 128 turns
+  for as long as the warrior count is still 0, and that count only rises when a warrior comes out, not when a
+  brave is sent. So the number of warriors made = the number of 128-turn ticks spent at 0 warriors that found an
+  idle brave.
+- `MAX_TRAIN_AT_ONCE` 1: the second brave waits outside until the first has come out, then goes in.
+- Measured:
+
+| Kill at | Red braves | Tick → brave sent | Brave at the door | Warrior out | Inside |
+|---|---|---|---|---|---|
+| 145 | 3 | 256 | 335 | 585 | 250 turns |
+| | | 384 | 619 (queued) | 905 | 286 turns |
+| | | 512: no idle brave, nothing sent | | | |
+| | | 640: 1 warrior, rule stops | | | |
+| 2485 | 8 | 2560 | 2635 | 2765 | 130 turns |
+| | | 2688 | 2799 | 2929 | 130 turns |
+| | | 2816: 1 warrior, rule stops | | | |
+
+  Both times red ended with exactly 2 warriors again, the count it starts with. A third is only possible when the
+  first trainee takes more than ~256 turns from its tick to coming out and a third idle brave exists at that tick
+  (run 2's first round came close: the 512 tick found no idle brave).
+- Why one red warrior took 250-286 turns and later ones 130 is not resolved (red's bank was far above the cost
+  both times; the training building's own mana store and fill rate, "Training buildings" above, is the likely
+  cause).
+- For comparison, blue (human) in run 1: 4 braves sent into a new warrior hut together came out as warriors one at
+  a time, exactly 100 turns apart (turns 16 169, 16 269, 16 369, 16 469). One live answer to "Training
+  buildings"' open "one at a time vs five together" question: one at a time, at least for a fresh hut.
+- Again on 2026-12-04 (blue, 8 braves sent into a fresh warrior hut one by one, `mesurements/train_level1.log`):
+  warriors out at turns 11 077, then 12 829, 12 929, 13 029, 13 129, 13 229, 13 329, 13 425 - 100 turns apart
+  after the second, but 1 752 turns between the first two (not explained; the hut's own mana store refilling is
+  the likely cause, "Training buildings"). Each time the brave's record went and a warrior record appeared on the
+  same turn, often under another thing id. Housed braves could not be sent: clicking the house, or the occupant
+  icons over it, gives no order.
+
+**The bridge alone triggers nothing offensive.**
+- Red's land-connection check (`$50` in ai-scripts.md's worked example) is confirmed: after the first Land Bridge
+  (blue's island to the vault island, run 1 turn ~7 100) the first strip's height sum went positive at the next
+  32-turn check and kept rising as the land rose; after the second (vault island to red's island) `$50` went 0 →
+  132 → 616 on the next two checks. Nothing else in red changed.
+- Red's scripted raid needs `$50 > 0` AND more than 2 red warriors AND at least 1 blue warrior AND a blue person
+  within 7 cells of marker 3 (the vault island). Red never has more than 2 warriors (above), so the raid never
+  fired. The script's other attack, the "last stand", needs `$50 == 1` exactly; the height sum over five cells of
+  land reads in the hundreds, so it never fires either.
+- What the player sees as "the bridge makes the AI attack" is **base defence**: in run 1, 3 blue warriors walking
+  onto red's island were met about 220 turns after the order, when they came within red's defence radius (the
+  script's `SET_DEFENCE_RADIUS 7`), by red's free warrior and then 6 braves, all given an order within ~30 turns
+  and fighting at once. Result: 6 red braves and 1 red warrior died, then the 3 blue warriors. The red shaman
+  did not take part; red's housed warrior came out only after the fight.
+- Killing red's shaman ends the level at once: with the script's reincarnation switch off, every red person died
+  on the same turn as the shaman (Lightning on a group, turn 26 140; 7 deaths including braves 10 cells away), and
+  "Niveau réussi" showed.
