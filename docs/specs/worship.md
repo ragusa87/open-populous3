@@ -266,14 +266,16 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   one, the only one seen so far).
   - A shaman whose start point lies on a prison is its occupant from the start (`with_shamans`): no site ritual,
     her site disabled [guess: none built later either], locked (units.md "Locked units"). The client keeps her in
-    sight, standing in the prison [ours: the original paces her inside, waits of 16-47 turns].
+    sight, pacing the prison (`Action::Imprisoned`, `GameMap::tend_prisoners`): a wait of 16-47 turns
+    (`worship::PACE_WAIT`), then a straight stroll to a point within `PACE_REACH` (280 [guess]) of its middle, at
+    her walking speed [guess].
   - She stays in until the prison goes: the prison's hits do not throw her out, attackers do not pull her out,
     whirlwinds do not lift her [guess: the original's state 42 holds her; only the removal is traced].
   - Nothing protects her: while a prison stands, a Lightning cast by any tribe but hers kills every imprisoned
     shaman, wherever it lands [ours: the original kills the local player's, and ours has no local player in the
     simulation]. Level 15's computer does it with `SPELL_ATTACK` once its countdown (`SET_TIMER_GOING`) ends.
   - The prison is an enemy building worn down as usual (22 000, `wreck::wear_limit`; fireproof, so it never burns
-    and whirlwinds skip it). When it goes (`remove_building`), she steps out at its door [ours: no walk from inside]
-    and stands `worship::FREED` (32 turns) locked (`Action::Freed`) while every idle follower of her tribe in the
+    and whirlwinds skip it). When it goes (`remove_building`), she walks out to its door, locked (`Action::Freed`),
+    and stands there `worship::FREED` (32 turns) while every idle follower of her tribe in the
     3 × 3 cells round her kneels (units.md "Worshipping the shaman"), then is free. Its attackers stop with it,
     as on any building's removal.

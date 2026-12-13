@@ -1,7 +1,7 @@
 //! Followers kneeling to their shaman (rev/people.md "Worshipping the shaman", person state 19 sub-state 9
 //! [exe]): a sub-state of standing idle, so any order ends it. The shaman recruits from the 3 × 3 cells around her
 //! own, whatever she does: one standing follower of her tribe every 8 turns at her own phase, everyone at once while
-//! she stands freed at a fallen prison's door (`Action::Freed`). A worshipper turns to face her every 4 turns, and every 32 turns stays only
+//! she stands freed at a fallen prison's door, once there (`Action::Freed`). A worshipper turns to face her every 4 turns, and every 32 turns stays only
 //! while a shaman of its tribe is within 4.6 cells on both axes.
 
 use crate::map::GameMap;
@@ -81,7 +81,7 @@ impl GameMap {
                     owner: Owner::Tribe(tribe),
                     at: (u.x, u.z),
                     cell: u.cell(),
-                    cap: if matches!(u.action, Action::Freed { .. }) {
+                    cap: if matches!(u.action, Action::Freed { door: None, .. }) {
                         RECRUIT_CAP_FREED
                     } else {
                         RECRUIT_CAP
@@ -259,6 +259,7 @@ mod tests {
         (0..8).for_each(|_| map.tick_kneeling_only());
         assert_eq!(kneeling(&map, &braves[..3]), 1, "at her site: one a turn");
         map.units[0].action = Action::Freed {
+            door: None,
             left: Countdown::new(crate::worship::FREED),
         };
         (0..8).for_each(|_| map.tick_kneeling_only());

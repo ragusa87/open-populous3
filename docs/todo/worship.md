@@ -34,8 +34,6 @@ undone.
   rewards' swirl cinematic (untraced) ([worship.md "Pyramids of knowledge"](../specs/worship.md#pyramids-of-knowledge-vaults)).
 
 ## Prisons
-- [ ] Prison leftovers (worship.md "Prisons"): the prisoner pacing inside (waits of 16-47 turns) and her walk to the
-  door when freed.
 - [ ] [spec] Level 15 prison: does the freed shaman build a reincarnation site later (ours: her site stays
   disabled), and what ends the level on her death (the script, or the engine: ours has no rule for it)?
 - [ ] Human check of level 15 with an install: break the prison before the computer's countdown ends and the

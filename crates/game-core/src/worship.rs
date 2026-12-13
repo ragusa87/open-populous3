@@ -25,6 +25,32 @@ pub const TOTEM_MARGIN: i32 = 320;
 
 /// Turns a freed prisoner stands at the prison's door before she is free [exe].
 pub const FREED: crate::time::Ticks = crate::time::Ticks::new(32);
+/// A prisoner's waits between strolls, turns: the shortest and how many more it may draw [exe].
+pub const PACE_WAIT: (u32, u32) = (16, 32);
+/// How far from the prison's middle she strolls, each axis, world units [guess].
+pub const PACE_REACH: i32 = 280;
+
+/// A prisoner's pacing: standing a while, or strolling to a point of the prison's floor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Pace {
+    Waiting(crate::time::Countdown),
+    Strolling((u16, u16)),
+}
+
+/// A wait drawn from `roll`: 16 to 47 turns.
+pub fn pace_wait(roll: u32) -> crate::time::Countdown {
+    crate::time::Countdown::new(crate::time::Ticks::new(PACE_WAIT.0 + roll % PACE_WAIT.1))
+}
+
+/// The prison-local point a stroll heads for, from two rolls: within `PACE_REACH` of its middle.
+pub fn pace_point(prison: &crate::building::Building, rx: u32, rz: u32) -> (u16, u16) {
+    let offset = prison.kind.footprint().offset;
+    let span = 2 * PACE_REACH as u32 + 1;
+    prison.local_point((
+        offset.0 + (rx % span) as i32 - PACE_REACH,
+        offset.1 + (rz % span) as i32 - PACE_REACH,
+    ))
+}
 
 impl GameMap {
     /// The vault of knowledge whose footprint (grown by `enter::ENTER_MARGIN`) holds `at`, if it still
@@ -303,7 +329,45 @@ impl GameMap {
             .any(|b| b.kind == crate::building::BuildingKind::Prison)
     }
 
-    /// The prison `building` goes: its imprisoned shaman steps out at its door and stands `FREED` turns, her
+    /// Each tick, each prisoner paces her prison: a wait of 16-47 turns, then a stroll to another point of its
+    /// floor (same section). One knocked out of it (`go_idle`) takes it up again with a wait.
+    pub(crate) fn tend_prisoners(&mut self) {
+        for i in 0..self.units.len() {
+            if !self.imprisoned(i) || !self.units[i].is_alive() {
+                continue;
+            }
+            let pace = match self.units[i].action {
+                Action::Imprisoned {
+                    pace: Pace::Waiting(mut left),
+                } => {
+                    if left.tick() {
+                        let (rx, rz) = (self.rng.next_u32(), self.rng.next_u32());
+                        let prison = self.units[i].inside.and_then(|x| self.building(x.building));
+                        prison.map_or(Pace::Waiting(left), |p| {
+                            Pace::Strolling(pace_point(p, rx, rz))
+                        })
+                    } else {
+                        Pace::Waiting(left)
+                    }
+                }
+                Action::Imprisoned {
+                    pace: Pace::Strolling(to),
+                } => {
+                    let speed = self.units[i].kind.speed();
+                    if self.units[i].stroll_towards(to, speed) {
+                        Pace::Waiting(pace_wait(self.rng.next_u32()))
+                    } else {
+                        Pace::Strolling(to)
+                    }
+                }
+                Action::Idle => Pace::Waiting(pace_wait(self.rng.next_u32())),
+                _ => continue,
+            };
+            self.units[i].action = Action::Imprisoned { pace };
+        }
+    }
+
+    /// The prison `building` goes: its imprisoned shaman walks out to its door and stands `FREED` turns, her
     /// braves around kneeling, before she is free (same section).
     pub(crate) fn free_prisoners(&mut self, building: crate::building::BuildingId) {
         let Some(door) = self.building(building).map(|b| b.door()) else {
@@ -317,8 +381,8 @@ impl GameMap {
             {
                 let u = &mut self.units[i];
                 u.inside = None;
-                (u.x, u.z) = door;
                 u.action = crate::unit::Action::Freed {
+                    door: Some(door),
                     left: crate::time::Countdown::new(FREED),
                 };
             }

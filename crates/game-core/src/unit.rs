@@ -291,9 +291,14 @@ pub enum Action {
     Settling {
         left: Countdown,
     },
-    /// A shaman just out of a prison that went (`GameMap::free_prisoners`): standing at its door, locked, while her
-    /// braves around kneel to her, for `left`.
+    /// A shaman pacing inside her prison (`GameMap::tend_prisoners`).
+    Imprisoned {
+        pace: crate::worship::Pace,
+    },
+    /// A shaman just out of a prison that went (`GameMap::free_prisoners`): walking to its `door` (`None` once
+    /// there), then standing locked while her braves around kneel to her, for `left`.
     Freed {
+        door: Option<(u16, u16)>,
         left: Countdown,
     },
     /// Running in panic towards `away` (a heading, `panic_heading`) at `PANIC_SPEED`, out by the door first when
@@ -507,6 +512,7 @@ impl Action {
             Action::Drowning { .. } => "Drowning",
             Action::Tumbling => "Tumbling",
             Action::Settling { .. } => "Settling",
+            Action::Imprisoned { .. } => "Imprisoned",
             Action::Freed { .. } => "Freed",
             Action::Panicking { .. } => "Panicking",
             Action::OnFire { .. } => "Burning",
@@ -610,6 +616,7 @@ impl Action {
             Action::Drowning { .. }
                 | Action::Tumbling
                 | Action::Settling { .. }
+                | Action::Imprisoned { .. }
                 | Action::Freed { .. }
                 | Action::Panicking { .. }
                 | Action::OnFire { .. }
@@ -1078,6 +1085,7 @@ impl Unit {
                 self.action,
                 Action::Listening { .. }
                     | Action::Settling { .. }
+                    | Action::Imprisoned { .. }
                     | Action::Freed { .. }
                     | Action::BuildingSite(_)
             )
@@ -1867,11 +1875,25 @@ impl Unit {
                     return self.settle(now);
                 }
             }
-            Action::Freed { mut left } => {
+            Action::Imprisoned { .. } => {}
+            Action::Freed {
+                door: Some(door), ..
+            } => {
+                if self.step_towards(door, ground, self.kind.speed()) != Step::Moved {
+                    self.action = Action::Freed {
+                        door: None,
+                        left: Countdown::new(crate::worship::FREED),
+                    };
+                }
+            }
+            Action::Freed {
+                door: None,
+                mut left,
+            } => {
                 if left.tick() {
                     self.go_idle();
                 } else {
-                    self.action = Action::Freed { left };
+                    self.action = Action::Freed { door: None, left };
                 }
             }
             Action::Settling { mut left } => {
@@ -2775,6 +2797,24 @@ impl Unit {
             }
             Step::Blocked => self.plan(to, ground, false),
         }
+    }
+
+    /// Straight towards `to` at `speed` world units a tick, whatever the ground (a prisoner pacing her prison's
+    /// floor): whether it is there.
+    pub(crate) fn stroll_towards(&mut self, to: (u16, u16), speed: i32) -> bool {
+        let (dx, dz) = (torus_delta(self.x, to.0), torus_delta(self.z, to.1));
+        if (dx, dz) == (0, 0) {
+            return true;
+        }
+        self.facing = octant(dx, dz);
+        let dist = isqrt((dx * dx + dz * dz) as u32) as i32;
+        if dist <= speed {
+            (self.x, self.z) = to;
+            return true;
+        }
+        self.x = self.x.wrapping_add((dx * speed / dist) as u16);
+        self.z = self.z.wrapping_add((dz * speed / dist) as u16);
+        false
     }
 
     /// Straight towards `to` at `flat_speed` (world units per tick on flat ground), shortest way

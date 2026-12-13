@@ -2485,6 +2485,7 @@ impl GameMap {
         self.tend_campfires();
         if !frozen {
             self.tend_vaults();
+            self.tend_prisoners();
             self.tend_discoveries();
             dirty.extend(self.tend_totems());
             dirty.extend(self.tend_triggers());
@@ -4250,15 +4251,58 @@ mod tests {
     }
 
     #[test]
-    fn the_prisoner_steps_out_when_the_prison_goes_and_is_free_after_her_wait() {
+    fn the_prisoner_paces_her_prison_waiting_16_to_47_turns_between_strolls() {
+        let (mut map, shaman, prison) = imprisoned_map();
+        let mut spots = vec![];
+        let mut wait = 0;
+        for _ in 0..600 {
+            map.tick();
+            let u = map.unit(shaman).unwrap();
+            match u.action {
+                Action::Imprisoned {
+                    pace: crate::worship::Pace::Waiting(_),
+                } => wait += 1,
+                Action::Imprisoned { .. } => {
+                    if wait > 1 {
+                        assert!((16..=48).contains(&wait), "waited {wait}");
+                    }
+                    wait = 0;
+                }
+                ref a => panic!("{a:?}"),
+            }
+            assert!(map.building(prison).unwrap().covers((u.x, u.z), 0));
+            if !spots.contains(&(u.x, u.z)) {
+                spots.push((u.x, u.z));
+            }
+        }
+        assert!(spots.len() > 10, "she moves about");
+        assert!(map.imprisoned(map.unit_index(shaman).unwrap()));
+    }
+
+    #[test]
+    fn the_prisoner_walks_to_the_door_when_the_prison_goes_and_is_free_after_her_wait() {
         let (mut map, shaman, prison) = imprisoned_map();
         let door = map.building(prison).unwrap().door();
         map.burn_down(prison);
         let u = map.unit(shaman).unwrap();
-        assert_eq!((u.inside, (u.x, u.z)), (None, door));
-        assert!(matches!(u.action, Action::Freed { .. }));
+        assert_eq!(u.inside, None);
+        assert_ne!((u.x, u.z), door);
         assert!(map.locked(map.unit_index(shaman).unwrap()));
-        for _ in 0..crate::worship::FREED.get() + 1 {
+        let walk = (1..100)
+            .find(|_| {
+                map.tick();
+                map.unit(shaman).unwrap().action
+                    == Action::Freed {
+                        door: None,
+                        left: Countdown::new(crate::worship::FREED),
+                    }
+            })
+            .expect("at the door");
+        assert!(walk > 1, "a walk, not a step");
+        let u = map.unit(shaman).unwrap();
+        assert_eq!((u.x, u.z), door);
+        for _ in 0..crate::worship::FREED.get() {
+            assert!(map.locked(map.unit_index(shaman).unwrap()));
             map.tick();
         }
         assert!(!map.locked(map.unit_index(shaman).unwrap()), "free");
