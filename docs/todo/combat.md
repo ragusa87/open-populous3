@@ -7,8 +7,8 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] Fight poses in the CC0 unit sheets: strike, trade, kick, reel, shoved, and the 3 taunts (`Pose::fallback`
   stands in: idle, fall). Needs new clips authored in Blender and the baking pipeline
   ([unit-art.md "Planned poses"](../specs/unit-art.md#planned-poses-cc0-stand-ins)). Also the other kinds' taunt
-  art, if the original has any (today only the brave's anims 48-50).
-- [ ] Health, hit feedback and death animations for every unit type.
+  art, if the original has any (today only the brave's anims 48-50). The reel (anim 14) is the hit feedback: the
+  CC0 sheets fall back to idle for it.
 
 ## Spotting
 - [ ] [spec] The shaman's own look: which orders make her run the preacher's conversion scan ("Auto-attack": "shaman
