@@ -109,7 +109,7 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 
 ## Whirlwind
 - [ ] Whirlwind's remaining catches (pop3-rev-analysis.md "Whirlwind leftovers"): a vehicle only gets the simple
-  blast every active turn (50 damage a hit; the spin-then-explode state has no writer, keep ours blast-only); a
+  blast every active turn (50 damage a hit); a
   caught bee spirals with the funnel 16-19 turns, then hangs where released, about 1440 up; plants (not modelled).
 - [ ] Trigger the wood crack and branch snap sounds (pop3-rev-analysis.md "Guard posts (the camp fire)"): WoodCrack
   (0x12) on a whirlwind hit on a building (25 %) and on an earthquake knocking 100 wood off one; BranchSnap (0xD4)

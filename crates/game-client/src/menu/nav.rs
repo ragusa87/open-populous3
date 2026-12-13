@@ -15,6 +15,7 @@ pub enum Outcome {
     Restart,
     Resume,
     ToggleDev,
+    ToggleHealthBars,
     /// The game speed one step on, or back.
     CycleSpeed { back: bool },
     CycleVolume(Slot),
@@ -216,6 +217,7 @@ impl MenuNav {
             }
             Action::Resume => Some(Outcome::Resume),
             Action::ToggleDev => Some(Outcome::ToggleDev),
+            Action::ToggleHealthBars => Some(Outcome::ToggleHealthBars),
             Action::Speed => Some(Outcome::CycleSpeed { back: false }),
             Action::Volume(slot) => Some(Outcome::CycleVolume(slot)),
             Action::ToggleMuteAll => Some(Outcome::ToggleMuteAll),
@@ -235,6 +237,7 @@ impl MenuNav {
             Action::Speed => Some(Outcome::CycleSpeed { back: delta < 0 }),
             Action::Volume(slot) => Some(Outcome::StepVolume(slot, delta.signum() * Level::STEP)),
             Action::ToggleDev => Some(Outcome::ToggleDev),
+            Action::ToggleHealthBars => Some(Outcome::ToggleHealthBars),
             Action::ToggleMuteAll => Some(Outcome::ToggleMuteAll),
             _ => None,
         }

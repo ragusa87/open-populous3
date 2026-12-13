@@ -40,11 +40,11 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   fast as the original's.
 
 ## Statuses and physics
-- [ ] Statuses (units.md, spells.md): invisible enemies hidden (sprite, shadow, hover, selection); invisibility
+- [ ] Statuses (units.md, spells.md): invisibility
   flickering faster near its end (timer >= 24 steady, then blink masks 4 / 2 / 1 at 14-23 / 6-13 / 1-5, one step
   per 8 turns); the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
-  bubbles, halo gold #E7B33F); the optional health bar over own damaged people (commands 100/101); the low-health
-  looping sound 0xCF. Invisibility ends on its timer, spy arson, a preacher strike, an attack order on a building,
+  bubbles, halo gold #E7B33F); the health bar drawn as the original's (a 7 x 26 px upright box filled from the
+  bottom, at 1:1). Invisibility ends on its timer, spy arson, a preacher strike, an attack order on a building,
   a firewarrior shot and on entering a fight (both fighters), not on attack only (pop3-rev-analysis.md "Poses,
   invisibility, cursors and spell art").
 - [ ] Physics ([units.md "Physics"](../specs/units.md#physics-done-game_corephysics)): spinning 26° per turn in the
@@ -60,9 +60,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Feet/hull on the ground and never cut by nearby slopes, like units (`units::toward_eye`).
 - [ ] Boarding: people of the same group within 440 units join the vehicle's group (pop3-rev-analysis.md
   "Boarding and driving"); the original's boarding clip (ours: the `Jump` pose).
-- [ ] Whirlwind on a vehicle (only the simple blast so far): everyone aboard put out, it spins (roll +204, pitch
-  +153 /2048 per tick) for 10 ticks (boat; ends early when the ground reaches it) or 2 (balloon), then explodes
-  like a destroyed boat on land (pop3-rev-analysis.md "Life, damage and destruction", state 9).
 - [ ] The partial explosion of a boat on land: its faces flying off (`explosion.rs`).
 - [ ] The shaman's health lowered while she is in a vehicle, back to normal when she leaves it.
 - [ ] Casting from a vehicle (pop3-rev-analysis.md "Vehicle huts: crew and wood trips"): every spell but Land
@@ -96,15 +93,13 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   head and shoulders show. Pull the lookout by about 0.55 cell, as much as an ordinary sprite's `PULL_TO_EYE`
   (0.6) at most and less than the rim's drawn radius, and check against a capture of the original.
 - [ ] Unit views are indexed by position and rebuilt whenever a unit leaves the map: key them by unit id.
-- [ ] The wildman's continuous facing spin while its spirit climbs (91/2048 per turn): needs a client-only
-  approximation over 8 sprite directions. Wire the per-type spirit VSTART ids (38/85 calm, 31/40/45 climbing);
-  re-examine `DYING_TICKS` (the fall before the spirit).
+- [ ] The shaman's climbing spirit pose (VSTART 45; she gets `Dead`, not `Spirit`, today); re-examine `DYING_TICKS`
+  (the fall before the spirit).
 - [ ] Drowning splash leftovers: the splash on building debris landing in water (debris is client-only,
   `explosion.rs`), the landing routine that picks dust or splash, the drowning cry (0x11) and splash sound (0x2C).
 - [ ] Use the shaman's wand gesture (anims 81-84); check the tribe layer flag mapping (animations.md, VELE flags).
 - [ ] Original poses (pop3-rev-analysis.md "Poses, invisibility, cursors and spell art"): stranded = plain idle
-  (VSTART 6, or 10 carrying wood); drowning = the panic run (52) for followers, walk for wildman/shaman; the
-  wildman's death = the spirit's climbing pose (31); anim 16 is the pre-fight kick only, the whirlwind uses 19
+  (VSTART 6, or 10 carrying wood); drowning = the panic run (52) for followers, walk for wildman/shaman; anim 16 is the pre-fight kick only, the whirlwind uses 19
   (wildman 31, shaman 61). Replace our stand-ins.
 - [ ] Bored poses (pop3-rev-analysis.md "Sermon and wildmen timings"): warriors and firewarriors do push-ups only
   when alone on their standing spot (shared-spot count <= 1).

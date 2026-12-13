@@ -588,15 +588,18 @@ pub fn blow_tilt(t: f32) -> (f32, f32) {
     (wobble * dir.cos(), wobble * dir.sin())
 }
 
-/// Each stand-in's name centred over its box on screen, hidden when the box is.
+/// Each stand-in's name centred over its box on screen, hidden when the box is, and in the planet view (the 3D
+/// world is not drawn there).
 fn place_labels(
+    rig: Res<crate::camera::CameraRig>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
     views: Query<(&GlobalTransform, &InheritedVisibility), With<BuildingView>>,
     mut labels: Query<(&BuildingLabel, &mut Node, &ComputedNode, &mut Visibility)>,
 ) {
     let Some((cam, cam_t)) = cams.iter().next() else { return };
+    let globe = rig.in_globe();
     for (label, mut node, size, mut vis) in &mut labels {
-        let spot = views.get(label.0).ok().filter(|(_, shown)| shown.get()).and_then(|(gt, _)| cam.world_to_viewport(cam_t, gt.translation() + Vec3::Y * (BOX.y + 0.3)).ok());
+        let spot = views.get(label.0).ok().filter(|(_, shown)| shown.get() && !globe).and_then(|(gt, _)| cam.world_to_viewport(cam_t, gt.translation() + Vec3::Y * (BOX.y + 0.3)).ok());
         match spot {
             Some(p) => {
                 let half = size.size() * size.inverse_scale_factor() / 2.0;

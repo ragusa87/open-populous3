@@ -60,7 +60,7 @@ pub fn shadow_size() -> Vec2 {
 
 /// Whether a unit casts a shadow: not once dead, nor while sinking in the sea.
 pub fn casts_shadow(unit: &Unit) -> bool {
-    !matches!(unit.action, Action::Dead { .. } | Action::Spirit { .. } | Action::Drowning { .. })
+    !matches!(unit.action, Action::Dead { .. } | Action::Spirit { .. } | Action::Drowning { .. }) && !super::invisible_to_player(unit)
 }
 
 /// One shadow per unit on the map, matched by id like the units' own views (`sync_unit_views`).

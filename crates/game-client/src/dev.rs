@@ -127,7 +127,8 @@ pub fn demo_commands(name: &str, shaman: &Unit) -> Vec<Command> {
     }
 }
 
-/// `ATTACK=nearest`: each of the player's people that may fight attacks the nearest enemy person it may attack.
+/// `ATTACK=nearest`: each of the player's people that may fight attacks the nearest enemy person it may attack;
+/// `ATTACK_TICKS=N` then runs N ticks (with `GAME_SPEED=0`: the firebolts in flight held).
 pub fn attack_commands(how: &str, map: &game_core::map::GameMap) -> Vec<Command> {
     if how != "nearest" {
         return Vec::new();
@@ -145,6 +146,19 @@ pub fn attack_commands(how: &str, map: &game_core::map::GameMap) -> Vec<Command>
             Some(Command::OrderUnit { player: PLAYER, unit: u.id, order })
         })
         .collect()
+}
+
+/// `MARCH=x,z` (cells): every person of the player's on foot sent there (`GameMap::move_orders`, as a right click
+/// with them all selected), then `ticks` run: their formations (formation.rs) on the way, `DEBUG_OVERLAY=1` to see
+/// them. False when the point does not parse.
+pub fn march_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bool {
+    let Some(at) = parse_cells(at) else { return false };
+    let people: Vec<_> = map.units.iter().filter(|u| u.owner == PLAYER && u.is_alive()).map(|u| u.id).collect();
+    for c in map.move_orders(PLAYER, &people, world_units(at)) {
+        map.apply(&c);
+    }
+    map.run(game_core::time::Ticks::new(ticks));
+    true
 }
 
 /// `TUMBLE=air|ground`: every unit of the player tumbles, in the air (a cell above the ground, falling: add
@@ -767,11 +781,19 @@ fn screenshot(
         for c in &cmds {
             dirty.0 |= map.0.apply(c).is_some();
         }
+        if let Some(ticks) = std::env::var("ATTACK_TICKS").ok().and_then(|v| v.parse().ok()) {
+            map.0.run(game_core::time::Ticks::new(ticks));
+            dirty.0 = true;
+        }
         if let Some((reward, ticks)) = std::env::var("DISCOVER").ok().and_then(|v| parse_discover(&v)) {
             discover_demo(&mut map.0, reward, ticks);
         }
         if let Ok(how) = std::env::var("TUMBLE") {
             tumble_demo(&how, &mut map.0);
+        }
+        if let Ok(at) = std::env::var("MARCH") {
+            let ticks = std::env::var("MARCH_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+            dirty.0 |= march_demo(&mut map.0, &at, ticks);
         }
         if let Some(n) = std::env::var("DROWN").ok().and_then(|v| v.parse().ok()) {
             drown_demo(&mut map.0, n);
@@ -1080,6 +1102,16 @@ mod tests {
         assert_eq!((e.building, e.start), (map.buildings[3].id, map.now));
         assert!(explode_demo(&map, "building:99999", 0).is_none());
         assert!(explode_demo(&map, "tree:1", 0).is_none());
+    }
+
+    #[test]
+    fn march_demo_sends_the_player_off_in_formations() {
+        let mut map = game_core::map::GameMap::sandbox_units();
+        map.trees.clear();
+        let c = pop3_format::MAP_SIZE as f32 / 2.0;
+        assert!(march_demo(&mut map, &format!("{},{}", c + 14.0, c), 40));
+        assert!(map.formations.iter().any(|f| f.owner == PLAYER), "on the march");
+        assert!(!march_demo(&mut map, "nowhere", 0));
     }
 
     #[test]

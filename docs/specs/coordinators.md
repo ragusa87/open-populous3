@@ -101,7 +101,7 @@ from the executable (pop3-rev-analysis.md "Combat").
 
 | Model | Name [wiki] | What we know | Will become |
 |---|---|---|---|
-| 1 | Formation | its own per-turn routine [exe] | implemented (`formation.rs`), not as a `Coordinator` kind: membership isn't owned through a unit's own action the way a fight or challenge is, so it keeps its own member list and ticks as its own typed list instead (see "The pattern" above) |
+| 1 | Formation | its own per-turn routine [exe] | implemented as traced (`formation.rs`, units.md "Formations"), not as a `Coordinator` kind: membership isn't owned through a unit's own action the way a fight or challenge is (a member keeps its own walk and target, led each turn by a `WorldEvent::Led`), so it keeps its own member list and ticks as its own typed list instead (see "The pattern" above) |
 | 2 | Beacon | heads a list of its own in the tribe struct [exe] | unknown |
 | 3 | Thing Info Display | name only | probably nothing (display) |
 | 4 | Soul Convert | soul convert [exe]; no creation site found, only for 0xC below | conversion, implemented as sermon state on the two units (`sermon.rs`, `WorldEvent::ChangeOwner`), not a coordinator (see the top of this file) |

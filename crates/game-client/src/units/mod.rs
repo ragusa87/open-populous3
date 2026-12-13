@@ -272,7 +272,7 @@ impl UnitSprites {
         let kind = UnitKind::ALL.iter().position(|&k| k == shown)?;
         // Wildmen have no tribe (`Owner::Wild`): one look for all. A disguised spy wears the look the player sees.
         let tribe = unit.shown_owner(now.tick).tribe().map_or(0, TribeId::as_usize);
-        let frames = self.kinds.get(kind)?.get(tribe)?.get(pose as usize)?.get(art::shown_dir(&unit.action, facing, yaw))?;
+        let frames = self.kinds.get(kind)?.get(tribe)?.get(pose as usize)?.get(art::shown_dir(shown, &unit.action, facing, yaw))?;
         let bored = matches!(pose, Pose::Scratch | Pose::Pushup).then(|| art::bored(shown, unit.id, now.tick)).flatten();
         let kneeling = worship.and_then(|_| worship::kneeling_for(unit, now.tick));
         let frame = match bored {
@@ -322,6 +322,7 @@ pub struct UnitsPlugin;
 impl Plugin for UnitsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SimClock>()
+            .init_resource::<HealthBars>()
             .init_resource::<SimNow>()
             .init_resource::<GameSchedule>()
             .init_resource::<UnitSprites>()
@@ -759,6 +760,19 @@ fn sync_unit_views(
 #[allow(clippy::too_many_arguments)]
 /// A unit standing in a built building is not seen (one aboard a vehicle is, in it: `riding`) (walking in or out by the door it is, in a
 /// building under construction, open, it is, and up a tower's lookout it is: `standing_in`).
+/// Whether the player cannot see `u` at all: inside a building that hides its people (`hidden_inside`), or another
+/// tribe's invisible person (pop3-rev-analysis.md "Order validation: invisible enemies, wildmen, empty trees": not
+/// drawn, so never hovered; the player's own are drawn translucent).
+pub fn unseen(map: &game_core::map::GameMap, u: &game_core::unit::Unit) -> bool {
+    hidden_inside(map, u) || invisible_to_player(u)
+}
+
+/// Another tribe's invisible person: the player never sees it (no tribe sees them but under the free-spells cheat,
+/// which ours does not have).
+pub fn invisible_to_player(u: &game_core::unit::Unit) -> bool {
+    u.statuses.invisible.is_on() && u.owner != PLAYER
+}
+
 pub fn hidden_inside(map: &game_core::map::GameMap, u: &game_core::unit::Unit) -> bool {
     standing_in(map, u).is_some_and(|b| crate::buildings::lookout(b.kind).is_none())
 }
@@ -887,6 +901,19 @@ fn ghost_material(base: &Handle<UnitSpriteMaterial>, ghosts: &mut GhostMaterials
     handle
 }
 
+/// Health bars over the player's damaged people, an option (the original's display flag, commands 100/101: the key
+/// that sends them is not traced; ours is the options' Game tab, kept in the settings).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HealthBars(pub bool);
+
+/// Whether `u`'s health bar shows: selected or under the mouse (the generated art's own), or with the option on, one
+/// of the player's damaged people, unless low on life (its sparkles show instead) or a ghost (pop3-rev-analysis.md
+/// "Status markers over people").
+pub fn bar_shown(u: &Unit, picked: bool, generated: bool, option: bool) -> bool {
+    let damaged = u.owner == PLAYER && !u.health.is_full() && !u.health.is_low() && !u.statuses.ghost;
+    u.is_alive() && ((generated && picked) || (option && damaged))
+}
+
 fn animate_views(
     map: Res<CurrentMap>,
     rig: Res<CameraRig>,
@@ -903,7 +930,7 @@ fn animate_views(
     hovered: Res<crate::hover::Hovered>,
     heights: Res<crate::buildings::ModelHeights>,
     marker_art: Option<Res<markers::MarkerArt>>,
-    params: Res<CurveParamsRes>,
+    (params, option): (Res<CurveParamsRes>, Res<HealthBars>),
 ) {
     let bars_on = !marker_art.is_some_and(|a| a.original);
     let facing_camera = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
@@ -920,7 +947,7 @@ fn animate_views(
     }
     for (body, mut height, mut mesh, mut mat, mut vis) in &mut bodies {
         let unit = map.0.unit(body.0);
-        let hidden = unit.is_some_and(|u| hidden_inside(&map.0, u));
+        let hidden = unit.is_some_and(|u| unseen(&map.0, u));
         vis.set_if_neq(if hidden { Visibility::Hidden } else { Visibility::Inherited });
         let frame = unit.and_then(|u| {
             let worship = worship::worship_facing(u);
@@ -947,7 +974,7 @@ fn animate_views(
         let unit = view.as_ref().and_then(|(v, ..)| map.0.unit(v.0));
         let health_on_hover = view.is_some_and(|(.., h)| h.health);
         let under_mouse = health_on_hover && unit.is_some_and(|u| hovered.0 == Some(crate::hover::HoverTarget::Unit(u.id)));
-        let shown = bars_on && unit.is_some_and(|u| u.is_alive() && (selection.contains(u.id) || under_mouse));
+        let shown = unit.is_some_and(|u| !unseen(&map.0, u) && bar_shown(u, selection.contains(u.id) || under_mouse, bars_on, option.0));
         *vis = if shown { Visibility::Inherited } else { Visibility::Hidden };
     }
     for (mut fill, mut t, mat) in &mut fills {
@@ -1083,6 +1110,24 @@ fn pull_to_eye(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn health_bars_over_own_damaged_people_with_the_option() {
+        let map = game_core::map::GameMap::sandbox_units();
+        let mut own = map.units.iter().find(|u| u.owner == PLAYER && u.kind == UnitKind::Brave).unwrap().clone();
+        own.health = game_core::health::Health::full(800);
+        assert!(!bar_shown(&own, false, true, true), "full: none");
+        assert!(bar_shown(&own, true, true, false), "the generated art's own, when picked");
+        assert!(!bar_shown(&own, true, false, false), "the original's arrow instead");
+        own.health = game_core::health::Health::new(500, 800);
+        assert!(bar_shown(&own, false, false, true) && !bar_shown(&own, false, false, false), "damaged, the option on");
+        own.health = game_core::health::Health::new(200, 800);
+        assert!(!bar_shown(&own, false, false, true), "low: its sparkles instead");
+        let mut foe = own.clone();
+        foe.owner = game_core::tribes::Owner::Tribe(game_core::tribes::TribeId::Red);
+        foe.health = game_core::health::Health::new(500, 800);
+        assert!(!bar_shown(&foe, false, false, true), "only the player's");
+    }
     use game_core::time::{Tick, Ticks};
     use game_core::unit::Action;
 
@@ -1221,6 +1266,7 @@ mod tests {
         use bevy::ecs::system::RunSystemOnce;
         let mut app = App::new();
         app.init_resource::<SimClock>()
+            .init_resource::<HealthBars>()
             .init_resource::<Assets<Mesh>>()
             .init_resource::<Assets<StandardMaterial>>()
             .insert_resource(CurrentMap(game_core::map::GameMap::sandbox_units()));
@@ -1385,6 +1431,19 @@ mod tests {
         assert_eq!((c.alpha(), c.now(Tick::ZERO), c.ran), (alpha, drawn, 0));
         assert_eq!(c.steps_due(5.0, GameSpeed::default()), MAX_CATCH_UP);
         assert_eq!(c.steps_due(TICK_SECS * 0.5, GameSpeed::default()), 0, "the backlog is gone");
+    }
+
+    #[test]
+    fn another_tribes_invisible_people_are_unseen_the_players_own_are_seen() {
+        use game_core::unit::{Unit, UnitKind};
+        let map = game_core::map::GameMap::sandbox_buildings();
+        let mut enemy = Unit::new(game_core::id::Id::from_raw(1), TribeId::Red, UnitKind::Brave, (0, 0));
+        let mut own = Unit::new(game_core::id::Id::from_raw(2), PLAYER, UnitKind::Brave, (0, 0));
+        assert!(!unseen(&map, &enemy));
+        enemy.statuses.invisible = game_core::status::Timed::steps(3);
+        own.statuses.invisible = game_core::status::Timed::steps(3);
+        assert!(unseen(&map, &enemy) && !shadow::casts_shadow(&enemy), "not drawn, no shadow, never hovered");
+        assert!(!unseen(&map, &own), "the player's own: drawn translucent");
     }
 
     #[test]

@@ -65,6 +65,8 @@ pub enum WorldEvent {
     Terrain(TerrainChange),
     /// A coordinator tells one of its units where to go (a charge's target, a melee's place).
     Placed { unit: UnitId, at: (u16, u16) },
+    /// A formation leads one of its members this turn (formation.rs), or lets it go.
+    Led { unit: UnitId, lead: crate::formation::Lead },
     /// A coordinator holds one of its units looking at a point, apart from its own movement facing (a challenge's
     /// waiting target looking at its attacker; combat.md "Challenge").
     Face { unit: UnitId, at: (u16, u16) },
@@ -108,6 +110,9 @@ pub enum WorldEvent {
     StepInland { unit: UnitId, to: (u16, u16) },
     /// Sends `unit` walking to `to` (`Order::MoveTo`): Armageddon's fighters running into the middle.
     Rally { unit: UnitId, to: (u16, u16) },
+    /// A preacher's convert walks off to `to` as a `Rally`, `brisk` world units a step quicker than its own pace
+    /// (sermon.rs, "Sermon and wildmen timings" [exe]: its speed plus up to a quarter).
+    WalkOff { unit: UnitId, to: (u16, u16), brisk: u8 },
     /// Sets `unit`'s Magical Shield to `steps` (0: none), whatever it had: Armageddon's own shield (armageddon.rs).
     Shield { unit: UnitId, steps: u8 },
     /// Declares the match's result (`GameMap::declare_outcome`), the hookable "the match ended" entry point.

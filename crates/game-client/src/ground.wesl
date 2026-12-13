@@ -206,6 +206,9 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     out.world_position = mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(position, 1.0));
     out.position = position_world_to_clip(out.world_position.xyz);
     out.uv = vertex.uv;
+    // The planet view's globe light (`planet_view::globe_mesh`): only its mesh has vertex colours.
+    @if(VERTEX_COLORS)
+    out.color = vertex.color;
     return out;
 }
 
@@ -401,6 +404,13 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let inx = smoothstep(-wx, wx, lx) * (1.0 - smoothstep(1.0 - wx, 1.0 + wx, lx));
         let inz = smoothstep(-wz, wz, lz) * (1.0 - smoothstep(1.0 - wz, 1.0 + wz, lz));
         colour = mix(colour, HIGHLIGHT_COLOUR, inx * inz * HIGHLIGHT_STRENGTH);
+    }
+
+    // The globe's light (`projection::tint`): r multiplies the colour, g is added, both on the original's palette
+    // scale (sRGB), so the colour is taken there and back.
+    @if(VERTEX_COLORS) {
+        let palette = pow(max(colour, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+        colour = pow(palette * in.color.r + vec3<f32>(in.color.g), vec3<f32>(2.2));
     }
 
     return vec4<f32>(colour, 1.0);

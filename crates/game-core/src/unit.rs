@@ -340,8 +340,8 @@ pub enum Action {
     /// Sitting, listening to `preacher` (sermon.rs): `left` to its next conversion chance, `attempts` so far
     /// missed (debug overlay); locked until converted or the sermon ends.
     Listening { preacher: UnitId, sitting: Countdown, left: Countdown, attempts: u32 },
-    /// A preacher standing, preaching to its listeners (sermon.rs).
-    Preaching,
+    /// A preacher standing, preaching to its listeners (sermon.rs): its round, gestures and sweep.
+    Preaching(crate::sermon::Pulpit),
     /// Fighting in the melee `melee` (melee.rs): its place in the ring, its stance.
     Melee { melee: crate::melee::MeleeId, place: (u16, u16), stance: crate::melee::Stance },
     /// An Angel of Death with no target locked yet (`GameMap::tend_angels_of_death`, angel_of_death.rs).
@@ -400,7 +400,7 @@ impl Action {
             Action::Challenge { .. } | Action::Melee { .. } => "Fighting",
             Action::Listening { .. } => "Listening",
             Action::Queuing { .. } => "Queuing",
-            Action::Preaching => "Preaching",
+            Action::Preaching(_) => "Preaching",
             Action::Hacking { .. } | Action::BreakingIn { .. } | Action::Throwing { .. } => "Attacking",
             Action::Arson { .. } => "Setting fire",
             Action::Hunting | Action::Closing { .. } | Action::Fighting { .. } => "Hunting",
@@ -665,8 +665,25 @@ pub struct Unit {
     /// Walking on a direct move order (`Unit::order`, a player's or a script's): it may count as arrived short of
     /// its point (`arrived_near`). Internal walks (work, formations, gatherings) go all the way.
     pub(crate) ordered_move: bool,
+    /// Extra world units a step on its current walk (`follow_route`): a convert walking off from its preacher
+    /// ("Sermon and wildmen timings" [exe]: its speed plus up to a quarter); 0 again on any new order.
+    pub(crate) brisk: u8,
+    /// When a preacher converted it (sermon.rs): the conversion's flash rides on it for `sermon::FLASH` turns from
+    /// then (client).
+    pub converted: Option<Tick>,
     /// Her walk to cast on foot (`steer`): straight at the target, no route.
     steer: Option<crate::steer::Steer>,
+    /// How its formation moves it this turn, given just before (`WorldEvent::Led`, formation.rs) and used up by
+    /// this turn's own step (`follow_lead`): never held between turns.
+    #[serde(skip)]
+    pub(crate) lead: Option<crate::formation::Lead>,
+    /// Its last led step was refused (a building, a cliff, the sea): its formation lets it go next turn, ours
+    /// standing in for the original's sidestep.
+    lead_refused: bool,
+    /// Turns walked on its current walk (capped): `formation::WALKED_TO_JOIN` before it may join a formation.
+    pub(crate) walked: u8,
+    /// Turns before it may try to join a formation again (`formation::COOLDOWN` after an attempt or leaving one).
+    pub(crate) formation_cooldown: u8,
 }
 
 /// A unit on the ground and not tumbling: only `Unit::pickable` makes one, so whatever takes it can
@@ -708,7 +725,13 @@ impl Unit {
             out_of_whirlwind: false,
             blast_pushed: false,
             ordered_move: false,
+            brisk: 0,
+            converted: None,
             steer: None,
+            lead: None,
+            lead_refused: false,
+            walked: 0,
+            formation_cooldown: 0,
             taunted: None,
             motion: Motion::STILL,
             statuses: Statuses::default(),
@@ -922,7 +945,7 @@ impl Unit {
 
     /// A direct move order with nothing to do at its end: it may count as arrived short of its point
     /// (`arrived_near`).
-    fn plain_walk(&self) -> bool {
+    pub(crate) fn plain_walk(&self) -> bool {
         self.ordered_move && self.spell.is_none()
     }
 
@@ -968,6 +991,7 @@ impl Unit {
     /// `order` was given to it directly (a player's or a script's): a move then may count as arrived short of its
     /// point (`arrived_near`).
     pub(crate) fn note_ordered(&mut self, order: &Order) {
+        self.brisk = 0;
         self.ordered_move = matches!(order, Order::MoveTo { .. }) && matches!(self.action, Action::Walking { .. });
     }
 
@@ -1151,6 +1175,7 @@ impl Unit {
         (self.route, self.planned, self.teleport_to, self.spell, self.to_fire) = (Vec::new(), false, None, None, None);
         (self.to_tree, self.to_wood, self.to_house, self.to_shrine, self.to_vehicle, self.to_graze) = (None, None, None, None, None, None);
         (self.ordered_move, self.steer, self.resume_walk) = (false, None, None);
+        (self.walked, self.lead_refused) = (0, false);
         self.action = match order {
             Order::MoveTo { x, z } => Action::Walking { to: (x, z) },
             Order::Campfire { fire, point } => {
@@ -1168,6 +1193,9 @@ impl Unit {
 
     /// One simulation step. `site` is where the unit reincarnates.
     pub fn tick(&mut self, now: Tick, ground: &impl Ground, site: Option<&ReincarnationSite>) -> Option<UnitEvent> {
+        let lead = self.lead.take().filter(|l| *l != crate::formation::Lead::Left);
+        self.walked = if matches!(self.action, Action::Walking { .. }) { self.walked.saturating_add(1) } else { 0 };
+        self.formation_cooldown = self.formation_cooldown.saturating_sub(1);
         self.idle_ticks = if self.truly_idle() { self.idle_ticks.saturating_add(1) } else { 0 };
         if !matches!(self.action, Action::Stranded { .. }) {
             self.stranded_for = 0;
@@ -1184,8 +1212,9 @@ impl Unit {
         // (`crate::guard::orbit_point`) is expected to stand still for a stretch between each slow nudge
         // around the ring, which this would otherwise mistake for being stuck.
         // An attacker already near its target is waiting its turn at a busy fight, not stuck.
+        // A formation member waiting for its leader stands still on purpose.
         let stuck_to = match self.action {
-            Action::Walking { to } if self.kind != UnitKind::Shaman => Some(to),
+            Action::Walking { to } if self.kind != UnitKind::Shaman && lead.is_none() => Some(to),
             Action::Attacking { to, .. } if self.kind != UnitKind::Shaman && self.in_the_open() && crate::map::torus_dist2(to, (self.x, self.z)) > WAITING_NEAR.pow(2) => Some(to),
             _ => None,
         };
@@ -1289,13 +1318,14 @@ impl Unit {
                 sitting.tick();
                 self.action = Action::Listening { preacher, sitting, left, attempts };
             }
-            Action::Preaching => {}
+            Action::Preaching(_) => {}
             Action::Entering { to } => {
                 if self.step_towards(to, ground, self.kind.speed()) != Step::Moved {
                     self.action = Action::Idle;
                 }
             }
             Action::Walking { to } if self.steer.is_some() => self.steer_step(now, to, ground),
+            Action::Walking { .. } if let Some(lead) = lead => self.follow_lead(lead, ground),
             Action::Walking { to } | Action::Stranded { to } => {
                 let stranded_check = matches!(self.action, Action::Stranded { .. }) && STRANDED_CHECK.fires(now, self.id.raw());
                 if !self.planned || stranded_check {
@@ -1841,10 +1871,23 @@ impl Unit {
         self.action = Action::Challenge { challenge, role: crate::challenge::Role::Shoved };
     }
 
-    /// A preacher starts preaching where it stands (sermon.rs): no more way to go.
-    pub(crate) fn join_preaching(&mut self) {
-        (self.route, self.planned) = (Vec::new(), false);
-        self.action = Action::Preaching;
+    /// A preacher starts preaching where it stands at `now` (sermon.rs): no more way to go. The order it was
+    /// carrying out (a move order's walk, an attack) waits at the head of its chained orders, picked up when a
+    /// round ends (`sermon::ROUND`, "Sermon and wildmen timings" [exe]: the listeners released if another order
+    /// waits).
+    pub(crate) fn join_preaching(&mut self, now: Tick) {
+        let waiting = match self.action {
+            Action::Walking { to } | Action::Stranded { to } if self.ordered_move => Some(Order::MoveTo { x: to.0, z: to.1 }),
+            Action::Attacking { target, .. } => Some(Order::Attack { target }),
+            _ => None,
+        };
+        if let Some(order) = waiting {
+            self.queue.insert(0, order);
+        }
+        (self.route, self.planned, self.ordered_move) = (Vec::new(), false, false);
+        if !matches!(self.action, Action::Preaching(_)) {
+            self.action = Action::Preaching(crate::sermon::Pulpit::new(now));
+        }
     }
 
     /// Joins `tribe`, as a new person in its place would: its plans, orders, work and wood gone, full health, no
@@ -1941,8 +1984,8 @@ impl Unit {
                 self.step_towards(place, ground, self.kind.speed());
                 if near(self) { Stance::OnGuard } else { Stance::ToPlace }
             }
-            Stance::Striking { blow, mut left } => match left.tick() {
-                false => Stance::Striking { blow, left },
+            Stance::Striking { blow, on, mut left } => match left.tick() {
+                false => Stance::Striking { blow, on, left },
                 true => Stance::ToPlace,
             },
             Stance::Reeling { mut left, knock } => match (left.tick(), knock) {
@@ -2124,7 +2167,7 @@ impl Unit {
             self.action = Action::Idle;
             return;
         };
-        match self.step_towards(next, ground, self.kind.speed()) {
+        match self.step_towards(next, ground, self.kind.speed() + self.brisk as i32) {
             Step::Moved => {}
             Step::Arrived => {
                 self.route.pop();
@@ -2153,6 +2196,35 @@ impl Unit {
         }
         (self.x, self.z) = (nx, nz);
         if (nx, nz) == to { Step::Arrived } else { Step::Moved }
+    }
+
+    /// One turn led by its formation (formation.rs) instead of its route: it stands, or steps straight at its slot;
+    /// a refused step is noted for the formation to let it go. Its route is dropped, planned again from wherever it
+    /// stands once it walks on alone.
+    fn follow_lead(&mut self, lead: crate::formation::Lead, ground: &impl Ground) {
+        (self.route, self.planned) = (Vec::new(), false);
+        if let crate::formation::Lead::Go { to, speed } = lead {
+            self.lead_refused = self.step_towards(to, ground, speed) == Step::Blocked;
+        }
+    }
+
+    /// Turns before it may try to join a formation again (formation.rs), for the debug overlay.
+    pub fn formation_cooldown(&self) -> u8 {
+        self.formation_cooldown
+    }
+
+    /// Whether its last led step was refused (`follow_lead`).
+    pub(crate) fn lead_refused(&self) -> bool {
+        self.lead_refused
+    }
+
+    /// Led by its formation (`WorldEvent::Led`): the lead for this turn's step, or, let go, the wait before it may
+    /// join another.
+    pub(crate) fn led(&mut self, lead: crate::formation::Lead) {
+        match lead {
+            crate::formation::Lead::Left => (self.formation_cooldown, self.lead_refused) = (crate::formation::COOLDOWN, false),
+            lead => self.lead = Some(lead),
+        }
     }
 
     /// One turn of her walk to cast on foot (`steer::next`): a step is allowed when it stays in her cell or enters one

@@ -63,8 +63,14 @@ pub enum Pose {
     Pedal,
     /// Sitting, listening to a preacher.
     Listen,
-    /// Preaching to a sermon's listeners.
+    /// Preaching to a sermon's listeners: a gesture with the free arm (original anim 22).
     Preach,
+    /// A preacher raising its book as a round of its sermon starts (anim 20, once).
+    PreachRaise,
+    /// A preacher holding its book across the chest between gestures (anim 21).
+    PreachHold,
+    /// A preacher's other gesture, both arms up, the book held high (anim 23).
+    PreachHigh,
     /// Struck by lightning, charred (combat.md "Firebolts"; `Unit::death_cause`).
     Carbonized,
     /// A challenge's waiting target hiding its eyes: one of 3 taunts (combat.md "Challenge").
@@ -86,7 +92,7 @@ pub enum Pose {
 }
 
 impl Pose {
-    pub const ALL: [Pose; 35] = [
+    pub const ALL: [Pose; 38] = [
         Pose::Idle,
         Pose::Walk,
         Pose::Pray,
@@ -113,6 +119,9 @@ impl Pose {
         Pose::Pedal,
         Pose::Listen,
         Pose::Preach,
+        Pose::PreachRaise,
+        Pose::PreachHold,
+        Pose::PreachHigh,
         Pose::Carbonized,
         Pose::TauntHide,
         Pose::TauntWave,
@@ -136,7 +145,7 @@ impl Pose {
             Pose::Throw => Pose::Cast,
             Pose::SetFire => Pose::Pray,
             Pose::Shoved => Pose::Fall,
-            Pose::Pedal | Pose::Listen | Pose::Preach => Pose::Pray,
+            Pose::Pedal | Pose::Listen | Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh => Pose::Pray,
             Pose::Carbonized => Pose::Fall,
             Pose::TauntHide | Pose::TauntWave | Pose::TauntPunch => Pose::Idle,
             Pose::Eat | Pose::Drink => Pose::Idle,
@@ -157,7 +166,7 @@ impl Pose {
             Pose::Walk | Pose::CarryWalk | Pose::Pedal => 10.0,
             Pose::Panic => 12.0,
             Pose::Drown | Pose::Flung | Pose::Tumble => 8.0,
-            Pose::Pray | Pose::Preach | Pose::Stranded => 4.0,
+            Pose::Pray | Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh | Pose::Stranded => 4.0,
             Pose::Scratch | Pose::Pushup => 12.0,
             _ => 6.0,
         }
@@ -167,7 +176,7 @@ impl Pose {
         match self {
             Pose::Idle | Pose::Stranded | Pose::Chop | Pose::CarryIdle | Pose::Hammer => ShamanAnim::Idle,
             Pose::Walk | Pose::CarryWalk | Pose::Panic => ShamanAnim::Walk,
-            Pose::Pray | Pose::Pedal | Pose::Listen | Pose::Preach => ShamanAnim::Kneel,
+            Pose::Pray | Pose::Pedal | Pose::Listen | Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh => ShamanAnim::Kneel,
             Pose::Cast | Pose::Jump => ShamanAnim::Cast,
             Pose::Fall | Pose::Spirit => ShamanAnim::Fall,
             Pose::Flung => ShamanAnim::Flying,
@@ -246,12 +255,42 @@ pub fn pose_of(u: &game_core::unit::Unit, kind: UnitKind, now: Tick) -> Pose {
     {
         return [Pose::TauntHide, Pose::TauntWave, Pose::TauntPunch][variant as usize % 3];
     }
+    if let Action::Preaching(pulpit) = u.action {
+        return sermon_pose(&pulpit, now).0;
+    }
     if u.action == Action::Idle
         && let Some(b) = bored(kind, u.id, now)
     {
         return b.pose;
     }
     pose_for(&u.action, u.carrying > 0, u.motion.airborne())
+}
+
+/// Turns the book's raise (anim 20) and each gesture (22, 23) take, one turn a frame [guess: the frame rate is not
+/// traced; the frame counts are the sprite runs of animations.md "`HSPR0-0.DAT` by index", by eye].
+pub const PREACH_RAISE_TURNS: u32 = 11;
+pub const PREACH_GESTURE_TURNS: u32 = 11;
+pub const PREACH_HIGH_TURNS: u32 = 8;
+
+/// A preacher's pose at `now` in its sermon (combat.md "Sermon", pop3-rev-analysis.md "Sermon and wildmen timings"):
+/// the book raised as its round starts, then held across the chest, a gesture played once from its start; and how
+/// many turns into a one-shot pose (raise, gesture) it is.
+pub fn sermon_pose(pulpit: &game_core::sermon::Pulpit, now: Tick) -> (Pose, u32) {
+    let into = pulpit.into_round(now);
+    if into < PREACH_RAISE_TURNS {
+        return (Pose::PreachRaise, into);
+    }
+    if let Some((gesture, at, _)) = pulpit.gesture {
+        let (pose, length) = match gesture {
+            game_core::sermon::Gesture::First => (Pose::Preach, PREACH_GESTURE_TURNS),
+            game_core::sermon::Gesture::Second => (Pose::PreachHigh, PREACH_HIGH_TURNS),
+        };
+        let since = now.since(at);
+        if (0..length as i32).contains(&since) {
+            return (pose, since as u32);
+        }
+    }
+    (Pose::PreachHold, 0)
 }
 
 /// A bored pose under way: which, and how many ticks into it.
@@ -312,7 +351,7 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::Listening { .. } => Pose::Listen,
         Action::Queuing { .. } if carrying => Pose::CarryIdle,
         Action::Queuing { .. } => Pose::Idle,
-        Action::Preaching => Pose::Preach,
+        Action::Preaching(_) => Pose::Preach,
         Action::Challenge { role, .. } => challenge_pose(*role, carrying),
         Action::Melee { stance, .. } => melee_pose(*stance, airborne),
         Action::Chopping { .. } | Action::PickingUpWood { .. } => Pose::Chop,
@@ -335,7 +374,11 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::Settling { .. } if carrying => Pose::CarryIdle,
         Action::Settling { .. } => Pose::Idle,
         Action::Dying { .. } | Action::Dead { .. } => Pose::Fall,
-        Action::Spirit { .. } => Pose::Spirit,
+        // The calm spirit (most deaths) shows the body lying, the fall's last frame (VSTART 38, the shaman's 85); the
+        // climbing one (a wildman always, anyone dying where they could drown) its own pose (pop3-rev-analysis.md
+        // "Death and the spirit rise").
+        Action::Spirit { climbing: false, .. } => Pose::Fall,
+        Action::Spirit { climbing: true, .. } => Pose::Spirit,
         Action::Grazing { drink: false, .. } => Pose::Eat,
         Action::Grazing { drink: true, .. } => Pose::Drink,
         // An Angel of Death is never drawn (no sprite of its own yet, docs/todo/spells.md "Angel of Death"), so its own 4
@@ -372,14 +415,27 @@ impl TribeArt {
 /// frame, 0 = +z, 2 = +x) to a camera at render `yaw` (the eye sits towards `(sin yaw, cos yaw)`). The
 /// game's +z is drawn towards -z (`game_frame`): the heading's render angle is π minus its game angle.
 pub fn sprite_dir(facing: u8, yaw: f32) -> usize {
-    let a = std::f32::consts::PI - facing as f32 * FRAC_PI_4 - yaw;
+    turned_dir(facing as f32, yaw)
+}
+
+/// `sprite_dir` for a facing between the eight (in eighths of a turn).
+fn turned_dir(facing: f32, yaw: f32) -> usize {
+    let a = std::f32::consts::PI - facing * FRAC_PI_4 - yaw;
     ((a / FRAC_PI_4).round() as i32).rem_euclid(DIRS as i32) as usize
 }
 
-/// The drawn direction of a unit doing `action` (`sprite_dir`), but for a drowning one, always facing the camera
-/// (pop3-rev-analysis.md "Drowning splash": turned every turn to face its tribe's camera, here the player's own).
-pub fn shown_dir(action: &Action, facing: u8, yaw: f32) -> usize {
-    if matches!(action, Action::Drowning { .. }) { FRONT } else { sprite_dir(facing, yaw) }
+/// A wildman's climbing spirit spins this much a turn, out of 2048 (pop3-rev-analysis.md "Death and the spirit rise").
+pub const WILD_SPIRIT_SPIN: f32 = 91.0;
+
+/// The drawn direction of a unit of kind `kind` doing `action` (`sprite_dir`), but for a drowning one, always facing
+/// the camera (pop3-rev-analysis.md "Drowning splash": turned every turn to face its tribe's camera, here the
+/// player's own), and a wildman's climbing spirit spinning `WILD_SPIRIT_SPIN` a turn from its facing.
+pub fn shown_dir(kind: UnitKind, action: &Action, facing: u8, yaw: f32) -> usize {
+    match action {
+        Action::Drowning { .. } => FRONT,
+        Action::Spirit { left, climbing: true } if kind == UnitKind::Wildman => turned_dir(facing as f32 + left.done().get() as f32 * WILD_SPIRIT_SPIN * DIRS as f32 / 2048.0, yaw),
+        _ => sprite_dir(facing, yaw),
+    }
 }
 
 /// The drawn direction facing the camera (`sprite_dir`).
@@ -443,6 +499,7 @@ pub fn frame_index(pose: Pose, frames: usize, action: &Action, now: SimNow, alph
         Action::Casting { .. } | Action::Flattening { .. } | Action::Throwing { .. } | Action::Challenge { .. } | Action::Melee { .. } | Action::Listening { .. } if action.countdown().is_some() => done(frames),
         Action::Dying { fell: false, .. } => done(lying + 1),
         Action::Dying { fell: true, .. } | Action::Spirit { .. } | Action::Dead { .. } => lying,
+        Action::Preaching(pulpit) if pose != Pose::PreachHold => (sermon_pose(pulpit, now.tick).1 as usize).min(frames - 1),
         _ => (now.secs_in(Tick::ZERO, Ticks::secs(frames as u32)) * pose.fps()) as usize % frames,
     }
 }
@@ -529,9 +586,11 @@ pub fn original_anim(kind: UnitKind, pose: Pose, tribe: u8) -> (usize, Option<Ou
             let anim = match pose {
                 Pose::Idle | Pose::Cast | Pose::Stranded | Pose::Chop | Pose::CarryIdle | Pose::Jump | Pose::Hammer => WildmanAnim::Stand,
                 Pose::Walk | Pose::CarryWalk | Pose::Panic => WildmanAnim::Walk,
-                Pose::Pray | Pose::Pedal | Pose::Listen | Pose::Preach => WildmanAnim::Sit,
-                Pose::Fall | Pose::Tumble | Pose::Spirit | Pose::Carbonized => WildmanAnim::Tumble,
-                Pose::Drown | Pose::Flung | Pose::Shoved => WildmanAnim::Flung,
+                Pose::Pray | Pose::Pedal | Pose::Listen | Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh => WildmanAnim::Sit,
+                Pose::Fall | Pose::Tumble | Pose::Carbonized => WildmanAnim::Tumble,
+                // Its death is the spirit's climbing pose, VSTART 31 (pop3-rev-analysis.md "Poses, invisibility,
+                // cursors and spell art"), turned by `shown_dir` as it climbs.
+                Pose::Drown | Pose::Flung | Pose::Shoved | Pose::Spirit => WildmanAnim::Flung,
                 Pose::Strike | Pose::Trade | Pose::Kick | Pose::Reel | Pose::Hack | Pose::Throw | Pose::SetFire => WildmanAnim::Stand,
                 Pose::TauntHide | Pose::TauntWave | Pose::TauntPunch => WildmanAnim::Stand,
                 Pose::Eat => WildmanAnim::Eat,
@@ -539,8 +598,7 @@ pub fn original_anim(kind: UnitKind, pose: Pose, tribe: u8) -> (usize, Option<Ou
                 // Never actually shown for a wildman (follower-kind-specific, `bored`): exhaustiveness only.
                 Pose::Scratch | Pose::Pushup => WildmanAnim::Stand,
             };
-            // No spirit anim known: the body lies still (the fall's last frame).
-            (anim.anim(), None, (pose == Pose::Spirit).then_some(3))
+            (anim.anim(), None, None)
         }
         _ => {
             let outfit = match kind {
@@ -580,6 +638,9 @@ pub fn original_anim(kind: UnitKind, pose: Pose, tribe: u8) -> (usize, Option<Ou
                 Pose::Pedal => PersonAnim::Pedal,
                 Pose::Listen => PersonAnim::Listen,
                 Pose::Preach => PersonAnim::Preach,
+                Pose::PreachRaise => PersonAnim::PreachRaise,
+                Pose::PreachHold => PersonAnim::PreachHold,
+                Pose::PreachHigh => PersonAnim::PreachHigh,
                 Pose::Carbonized => PersonAnim::Carbonized,
                 Pose::TauntHide => PersonAnim::TauntHide,
                 Pose::TauntWave => PersonAnim::TauntWave,
@@ -695,8 +756,12 @@ mod tests {
         assert_eq!(sprite_dir(2, PI / 2.0), 0, "camera moved to +x: she faces it");
         assert_eq!(sprite_dir(4, PI / 4.0), 7);
         let drowning = Action::Drowning { sunk: 32 };
-        assert_eq!(shown_dir(&drowning, 2, 1.0), FRONT, "drowning: always to the camera");
-        assert_eq!(shown_dir(&Action::Idle, 2, 0.0), sprite_dir(2, 0.0));
+        assert_eq!(shown_dir(UnitKind::Brave, &drowning, 2, 1.0), FRONT, "drowning: always to the camera");
+        assert_eq!(shown_dir(UnitKind::Brave, &Action::Idle, 2, 0.0), sprite_dir(2, 0.0));
+        let climbing = |done: u32| Action::Spirit { left: game_core::time::Countdown::with_left(game_core::unit::SPIRIT_CLIMB_TICKS, Ticks::new(game_core::unit::SPIRIT_CLIMB_TICKS.get() - done)), climbing: true };
+        assert_eq!(shown_dir(UnitKind::Wildman, &climbing(0), 2, 0.0), sprite_dir(2, 0.0));
+        assert_eq!(shown_dir(UnitKind::Wildman, &climbing(6), 2, 0.0), sprite_dir(4, 0.0), "6 turns: about a quarter turn on");
+        assert_eq!(shown_dir(UnitKind::Brave, &climbing(6), 2, 0.0), sprite_dir(2, 0.0), "only a wildman spins");
     }
 
     #[test]
@@ -806,13 +871,16 @@ mod tests {
         assert_eq!(original_anim(UnitKind::Brave, Pose::Hammer, 0).0, 11, "the axe swing is the hammering");
         let melee = |stance| Action::Melee { melee: game_core::id::Id::from_raw(1), place: (0, 0), stance };
         let left = game_core::time::Countdown::new(game_core::time::Ticks::new(6));
-        assert_eq!(pose_for(&melee(game_core::melee::Stance::Striking { blow: game_core::combat::Blow::Clean, left }), false, false), Pose::Kick);
+        assert_eq!(pose_for(&melee(game_core::melee::Stance::Striking { blow: game_core::combat::Blow::Clean, on: game_core::id::Id::from_raw(2), left }), false, false), Pose::Kick);
         assert_eq!(pose_for(&melee(game_core::melee::Stance::Reeling { left, knock: None }), false, false), Pose::Reel);
         assert_eq!([Pose::Strike, Pose::Trade, Pose::Kick, Pose::Reel, Pose::Shoved].map(|p| original_anim(UnitKind::Warrior, p, 0).0), [15, 13, 25, 14, 16]);
         assert_eq!([Pose::Strike, Pose::Kick, Pose::Reel].map(|p| original_anim(UnitKind::Shaman, p, 0).0), [57, 69, 53], "staff, kick, no hit of her own");
         assert_eq!(original_anim(UnitKind::Warrior, Pose::Stranded, 0), (12, Some(OUTFIT_WARRIOR), Some(ARMS_UP_FRAME)));
         assert_eq!(original_anim(UnitKind::Preacher, Pose::Pray, 1), (8, Some(OUTFIT_PREACHER), None), "the monk on the tribesman body");
-        assert_eq!(pose_for(&Action::Preaching, false, false), Pose::Preach, "the monk takes its own sermon gesture, not idle");
+        assert_eq!(pose_for(&Action::Preaching(game_core::sermon::Pulpit::new(game_core::time::Tick::ZERO)), false, false), Pose::Preach, "the monk takes its own sermon gesture, not idle");
+        assert_eq!(original_anim(UnitKind::Preacher, Pose::PreachRaise, 0).0, 20);
+        assert_eq!(original_anim(UnitKind::Preacher, Pose::PreachHold, 0).0, 21);
+        assert_eq!(original_anim(UnitKind::Preacher, Pose::PreachHigh, 0).0, 23);
         assert_eq!(original_anim(UnitKind::Preacher, Pose::Preach, 0), (22, Some(OUTFIT_PREACHER), None));
         assert_eq!(original_anim(UnitKind::Spy, Pose::Drown, 0), (40, Some(OUTFIT_SPY), None), "lying, spirit rising");
         assert_eq!(original_anim(UnitKind::Shaman, Pose::Stranded, 1), original_anim(UnitKind::Shaman, Pose::Idle, 1));
@@ -822,9 +890,10 @@ mod tests {
     fn the_spirit_rises_from_the_body() {
         use game_core::time::{Countdown, Ticks};
         let spirit = |left| Action::Spirit { left: Countdown::with_left(Ticks::new(10), Ticks::new(left)), climbing: false };
-        assert_eq!(pose_for(&spirit(10), false, false), Pose::Spirit);
-        assert_eq!(original_anim(UnitKind::Warrior, Pose::Spirit, 0), (40, Some(OUTFIT_WARRIOR), None), "lying, its spirit rising");
-        assert_eq!(original_anim(UnitKind::Wildman, Pose::Spirit, 0), (47, None, Some(3)), "no spirit anim: lies still");
+        assert_eq!(pose_for(&spirit(10), false, false), Pose::Fall, "calm: the body lies, VSTART 38");
+        assert_eq!(pose_for(&Action::Spirit { left: Countdown::new(Ticks::new(10)), climbing: true }, false, false), Pose::Spirit);
+        assert_eq!(original_anim(UnitKind::Warrior, Pose::Spirit, 0), (40, Some(OUTFIT_WARRIOR), None), "lying, its spirit climbing");
+        assert_eq!(original_anim(UnitKind::Wildman, Pose::Spirit, 0), (31, None, None), "a wildman's: VSTART 31");
         assert_eq!(
             (frame_index(Pose::Spirit, 5, &spirit(10), at(0.0), 0.0), frame_index(Pose::Spirit, 5, &spirit(1), at(0.0), 1.0)),
             (3, 3),
@@ -896,5 +965,21 @@ mod tests {
         let gaps: Vec<u32> = starts.windows(2).map(|w| w[1] - w[0]).collect();
         assert!(gaps.iter().all(|g| (16..32).contains(g)) && gaps.iter().any(|&g| g != gaps[0]), "{gaps:?}");
         assert_eq!((hammer_frame(5, 0), hammer_frame(5, 3), hammer_frame(5, 9), hammer_frame(5, 10)), (0, 1, 4, 0), "2 turns a frame, then still");
+    }
+
+    #[test]
+    fn a_preacher_raises_its_book_holds_it_and_plays_each_gesture_once() {
+        use game_core::sermon::{Gesture, Pulpit};
+        let start = Tick::from_wire(100);
+        let mut pulpit = Pulpit::new(start);
+        let at = |n: u32| Tick::from_wire(100 + n);
+        assert_eq!(sermon_pose(&pulpit, at(0)), (Pose::PreachRaise, 0));
+        assert_eq!(sermon_pose(&pulpit, at(5)), (Pose::PreachRaise, 5));
+        assert_eq!(sermon_pose(&pulpit, at(12)).0, Pose::PreachHold);
+        pulpit.gesture = Some((Gesture::Second, at(32), true));
+        assert_eq!(sermon_pose(&pulpit, at(33)), (Pose::PreachHigh, 1));
+        assert_eq!(sermon_pose(&pulpit, at(32 + PREACH_HIGH_TURNS)).0, Pose::PreachHold, "once, then held again");
+        pulpit.gesture = Some((Gesture::First, at(48), true));
+        assert_eq!(sermon_pose(&pulpit, at(50)), (Pose::Preach, 2));
     }
 }

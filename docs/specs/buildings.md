@@ -128,8 +128,8 @@ What huts and training huts do once built: [huts-and-training.md](huts-and-train
 ### Towers
 A drum tower holds one unit (going in: `game_core::enter`), which gets a longer reach from there and nothing else
 changes: a firewarrior throws `firebolt::TOWER_CELLS` (4) cells farther, reloading in `RELOAD_IN_TOWER` turns
-("Firewarrior fire" [exe]); the shaman casts a third farther (`cast_range::range`). Not done: a preacher in it
-converting enemies around the tower.
+("Firewarrior fire" [exe]); the shaman casts a third farther (`cast_range::range`); a preacher preaches over 5 x 5
+cells round its door instead of 3 x 3 (combat.md "Sermon").
 
 ## Construction
 Only these are built and taken apart by braves: villager hut (placed at size 1, it grows later), drum tower, the
@@ -158,6 +158,8 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
 - Follows the cursor as a white mark drawn on the ground, the building's footprint draped over the terrain
   heights, with an arrow showing the door side (the facing).
 - Space turns it a quarter turn (facing + 2).
+- On the planet view it follows the globe's cell under the pointer instead, drawn as cells over the globe and
+  placed by a left click the same way (ui-and-editor.md "Planet view").
 - Parts of the footprint that cannot be built on are drawn red: sea, ground too steep (height spread inside the
   footprint over a threshold to tune; smaller unevenness is fine, the braves flatten it), another building or
   construction site, a tree that still has wood (size > 0). Any red part blocks placement. A boat hut is also all

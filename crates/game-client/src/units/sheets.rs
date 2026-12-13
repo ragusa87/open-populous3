@@ -68,7 +68,7 @@ pub fn pose_name(pose: Pose) -> &'static str {
         Pose::SetFire => "set_fire",
         Pose::Pedal => "pedal",
         Pose::Listen => "listen",
-        Pose::Preach => "preach",
+        Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh => "preach",
         Pose::Carbonized => "carbonized",
         Pose::TauntHide => "taunt_hide",
         Pose::TauntWave => "taunt_wave",
@@ -86,7 +86,7 @@ pub fn plays(kind: UnitKind, pose: Pose) -> bool {
     match pose {
         Pose::Cast => kind == UnitKind::Shaman,
         Pose::Stranded => kind != UnitKind::Shaman,
-        Pose::Chop | Pose::CarryWalk | Pose::CarryIdle | Pose::Jump | Pose::Hammer | Pose::Flung | Pose::Tumble | Pose::Spirit | Pose::Panic | Pose::Strike | Pose::Trade | Pose::Kick | Pose::Reel | Pose::Shoved | Pose::Hack | Pose::Throw | Pose::Pedal | Pose::Listen | Pose::Preach | Pose::Carbonized | Pose::TauntHide | Pose::TauntWave | Pose::TauntPunch | Pose::Eat | Pose::Drink | Pose::Scratch | Pose::Pushup | Pose::SetFire => false,
+        Pose::Chop | Pose::CarryWalk | Pose::CarryIdle | Pose::Jump | Pose::Hammer | Pose::Flung | Pose::Tumble | Pose::Spirit | Pose::Panic | Pose::Strike | Pose::Trade | Pose::Kick | Pose::Reel | Pose::Shoved | Pose::Hack | Pose::Throw | Pose::Pedal | Pose::Listen | Pose::Preach | Pose::PreachRaise | Pose::PreachHold | Pose::PreachHigh | Pose::Carbonized | Pose::TauntHide | Pose::TauntWave | Pose::TauntPunch | Pose::Eat | Pose::Drink | Pose::Scratch | Pose::Pushup | Pose::SetFire => false,
         _ => true,
     }
 }

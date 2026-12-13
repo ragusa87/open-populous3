@@ -111,8 +111,10 @@ A coordinator (`challenge::Challenge`, coordinators.md) for one attacker and one
   level script token at `0x48E3D5` - never a debug/cheat switch), and it also disables Melee's own knockback
   variant, see "Melee" below (pop3-rev-analysis.md "Pre-fight"/"Fight"). Ground sliding instead of `SHOVE_LIFT`
   is also resolved - it doesn't happen: both this shove and Melee's own knockback are genuinely airborne via the
-  same universal BLOWN push physics as a Blast knockback (pop3-rev-analysis.md, same two sections). Still open:
-  wiring the script-level no-shove option itself into our own level/script handling (nothing currently reads it).
+  same universal BLOWN push physics as a Blast knockback (pop3-rev-analysis.md, same two sections). Ours:
+  `GameMap::no_push`, set by a script's `TURN_PUSH OFF` and cleared by `TURN_PUSH ON` [guess: the trace gives the
+  flag's OFF / ON tokens, not the command's name; `TURN_PUSH` is the one push-named ON/OFF command, ai-scripts.md];
+  with it a challenger reaching its target starts the melee at once, and a knocking blow throws nobody back.
   The "third approach, a target at its building" is not a separate case: it is the same
   `Approach::PulledOut` building-occupant pull-out already described under "Attacking a building" below, just
   reached through a slower wait-then-approach-the-door lead-in instead of being thrown out immediately
@@ -167,10 +169,9 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   target with no attack order of its own (the common case) still just goes idle.
   How long the resumed order keeps trying before giving up is ordinary attack-order behaviour, nothing special to
   this case. Fights reported live as short, units "forgetting" they were attacked, were most likely this gap.
-- Not yet: the move's sounds (a generic catch-all for two of the six per-fighter stance values, plus for Striking
-  specifically: a warrior-vs-warrior "clang", a warrior-vs-non-warrior sound, a non-warrior's own blow sound, and a
-  sound layered on the receiving opponent whenever a warrior lands a blow regardless of its own type -
-  pop3-rev-analysis.md "Fight" has the exact ids). Still genuinely open: what the original's `0x89D167` flag (set
+- The move's sounds, as a move ends (`Stance::Striking` names the one struck; client, sound.md "Fights"): a punch
+  for a knocking or clean blow, a trading blow a punch, a warrior's a sword clash on a warrior or a sword flash and
+  a grunt on anyone else. Still genuinely open: what the original's `0x89D167` flag (set
   whenever a fight/pre-fight involves the local player's own tribe) actually triggers - plausibly the fight music or
   an alert, unconfirmed. **Corrected (audio session):** it is the fight-music trigger. A continuous "in a fight
   involving you" signal, set every turn by the pre-fight and fight turns, plus an edge-triggered "a new fight
@@ -235,7 +236,8 @@ followed each turn (`GameMap::spot_enemies`).
   `attack::may_attack`, and defends itself like anyone when attacked), and firewarriors once reloaded, as far as they throw (`GameMap::looking`; any enemy person, in a melee or
   not: their own look is not traced); the preacher's sermon is its own look ("Sermon"); the shaman's look during some orders is TODO; spies and wildmen never look. On its kind's `look_every` (4 turns; preacher 2),
   phase 0.
-- Never at a spy settled in the looker's own tribe's disguise (`Unit::fools`, units.md "Spies"), nor in a sermon.
+- Never at a spy settled in the looker's own tribe's disguise (`Unit::fools`, units.md "Spies"), nor at someone
+  listening to a sermon of the looker's own side or an ally's ("Sermon": a third tribe's fighters may).
 - The preacher's own look (pop3-rev-analysis.md "Preacher conversion") only fights another preacher or a shaman;
   anyone else it finds gets preached to instead, a separate state machine on the target
   (`PREACHEE_CONV_FREQ`/`_CHANCE`, constant.dat 200 / 3: a 1 in 3 roll every 16.7 s, the first after 8.3 s) that destroys the target and recreates it, same
@@ -249,16 +251,22 @@ followed each turn (`GameMap::spot_enemies`).
 - What: the square of cells (sight rounded down to even, + 1) around it, row by row from a corner (`square`); the
   first match wins, not the nearest: an enemy person it may attack and that is not a wildman (0xFF tribeless,
   confirmed - pop3-rev-analysis.md "Wildmen"; `attack::may_attack` itself no longer excludes one on its own, an
-  explicit player order is let through, so this scan filters it separately), alive, outside, on the ground, not
-  thrown and not listening to a sermon [guess: not traced, but it would undo the preacher's sit-down on its very
-  next look], and not in a melee; when idle, also someone in a melee (to join it) or an enemy building it can wear
+  filter kept here as the trace's own scan has it), alive, outside, on the ground, not
+  thrown and not listening to a sermon of its own side's preacher or an ally's (correction 2026-12-11: this said any
+  sermon, a guess; the trace has ordinary attacks reaching mid-sermon candidates, "Sermon"), and not in a melee; when idle, also someone in a melee (to join it) or an enemy building it can wear
   down. It then attacks it (`Order::Attack`'s path) [ours: the original gives itself an "attack around this cell"
   order].
 - `UnitGrid`: the living people outside by cell, sorted, built only on a look turn.
-- Invisible people are never picked by this scan (`spotting::first_seen`). Whether a player's direct attack order
-  can still hit one is untraced. No tribe flag for seeing invisible people was found: the tribe flag once suspected
-  turned out to be "spells are free", a cheat/debug flag (pop3-rev-analysis.md "Spending and other sources");
-  nothing in the traced exe grants it, so there may be none.
+- Invisible people are never picked by this scan (`spotting::first_seen`). No tribe flag for seeing invisible people
+  exists but the free-spells cheat ("Spending and other sources"), which ours does not have.
+- Player orders (pop3-rev-analysis.md "Order validation: invisible enemies, wildmen, empty trees"): another tribe's
+  invisible person is not drawn, so it is never hovered and no attack order is given on it (`units::unseen`); a
+  click on its cell is a plain move, which walks there and fights nobody (the original arms an "attack this cell"
+  order with the attack cursor there, whose target check skips invisible people: the same outcome, ours has no
+  attack cursor). An attack ordered while it was visible keeps going. A wildman is never a target
+  (`attack::may_attack`): a click on one is a plain move. An ally's person may be ordered attacked
+  (`GameMap::attack_goal` has no alliance test for people; never preached to); the auto-attack scan and the sermon
+  scan leave allies alone.
 - Joining a fight that is only starting (pop3-rev-analysis.md "Starting a melee" [exe]): the original's candidate
   filter treats a person fighting (state 25) and one in a pre-fight/challenge (state 29) alike, neither excluded,
   and the scan runs every turn whether the looker is idle or busy. Ours still differs: a target in a melee is only
@@ -276,7 +284,7 @@ join a melee on their own attack (they still fight when challenged).
 - Reach per axis (`bolt_reach`): 11 cells × the altitude band's percent (`cast_range::ALT_BAND_PERCENT`, the band
   `height / 128`), + 4 in a drum tower (not used yet), made odd, × 256 + 56 units: 9 cells low down, 11, 13, 15, up
   to 17 at the top.
-- Attacking: it walks until its target (a person, or a building's door) is in reach, then stops there
+- Attacking: it walks until its target (a person, or a building's door) is in reach with a line of fire, then stops there
   (`Unit::hold`); reloaded, it throws (`Action::Throwing`, 5 turns): two bolts start 96 units to each side at its
   height + 16, only the right one hits. Reload `RELOAD` 25 turns (36 from a tower, >> 3 bloodlusted), its last step
   only on a turn of four (`reload_step`): 25 to 28 turns between throws.
@@ -296,36 +304,64 @@ join a melee on their own attack (they still fight when challenged).
   alone, 25/256 of `TARGET_DAMAGE` (`SW_BLAST_DAMAGE_AOD` [exe], about a tenth), and it is never thrown [ours: the
   trace gives only the share]. Within its 8-cell panic, a firewarrior on open ground panics before it is in reach;
   from a drum tower it can shoot.
-- Drawn: our own glowing ball per bolt (`firebolts` view); the throw pose (anim 7).
+- Drawn: our own glowing ball per bolt (`firebolts` view); the throw pose (anim 7). The hitting bolt carries a warm
+  additive glow on the ground under it (our stand-in for the original's dynamic ground light); every bolt drops a
+  smoke puff where it is each turn, which rises 20 height units a turn, grows and fades over 4 turns (the original's
+  puff 7/3 timings; our own grey balls, not its sprite).
 - From a drum tower or a vehicle [exe]: the firewarrior looks for enemies and throws without getting out (it is the
   only kind that looks from inside or aboard). Its reach follows its altitude (`GameMap::altitude`: aboard, its
   vehicle's, so a balloon throws further; in a building, its level), the bolts start at that height; in a finished
   drum tower (`GameMap::in_tower`) it reaches 4 cells more across, reloads in `RELOAD_IN_TOWER` (36) and its target
   takes `TARGET_DAMAGE_FROM_TOWER` (400). An attack order reaches a passenger (`order_aboard`); aboard or inside, a
-  target out of reach is waited for, it does not walk [ours: driving it towards the target is not done]. A passenger
+  target out of reach is waited for, it does not walk. [ours] A firewarrior driving its vehicle (the first passenger)
+  drives it towards a target out of reach (`GameMap::chase`, `Vehicle::chasing`) when the vehicle is parked or already
+  chasing, so a player's move goes first; again each time the target moves a cell, and the vehicle stops once it is in
+  reach or the attack ends. A boat gets only as near as the water allows (the shore nearest the target). A passenger
   throwing never slows its vehicle, except a boat's driver: its speed is zeroed aboard a boat (only halved in a
   balloon), which the boat reads as "driver stopped" and slows to a stop (`Vehicle::driver_stopped`, vehicles.md;
   pop3-rev-analysis.md "Driving: the driver is only a moving/stopped switch"). Drawn pedalling aboard while it waits, its
   throw pose while it throws.
-- Not yet: the line of fire (a building in the way), the smoke trail and
-  the ground light, the shaman inside a building or vehicle taking half her
-  life, an angel's own reaction to being shot. A ghost firewarrior's own bolt is done (spells.md "Ghost Army"): the throw animation
+- The line of fire (`GameMap::line_of_fire`): points every 384 units (`LINE_STEP`) from the thrower to its aim, ends
+  left out; [ours: the trace gives only the sampling] any of them on a building's walled cell (`GameMap::walls`), but
+  the targeted building or the one the thrower is in, blocks it: out of reach in effect, it walks on (round the
+  building, towards its target) until it has one.
+- A shaman targeted inside a building or aboard, in the bolt's cell, loses half her maximum life
+  (`SHELTERED_SHAMAN_SHARE` 128/256) instead of a bolt's damage, and is not thrown [exe]; the others inside are not
+  hit (only those in the open are).
+- An Angel of Death shot does not react: no turn, climb or flight change (pop3-rev-analysis.md "Angel of Death
+  mechanics": only a whirlwind hit makes it spin). A ghost firewarrior's own bolt is done (spells.md "Ghost Army"): the throw animation
   plays, nothing follows on arrival.
 
 ## Sermon
 `crate::sermon`: a preacher sits the enemies it sees down and preaches to them; now and then one joins its tribe
 ("Preacher conversion" [exe]; [game]: the user's account of the game).
-- Who may be preached to (`may_preach`): an enemy that fights, alive, on the ground in the open, not a preacher or a
-  shaman (those the preacher fights), never a wildman [game: the trace converts them at once, the user's game never],
-  never someone aboard a balloon or a boat [game], not taken by another coordinator already.
-- The start [guess: not traced]: on the preacher's look turn (every 2 turns), a preacher that is free (idle, holding
-  wood, walking on any order, preaching, or ordered to attack someone it may preach to) sits down every such enemy in
-  its look square (3 × 3 cells, `spotting::square`) at once; there is no walk-up, so attackers coming at it sit before
-  they reach it. Unlike anyone else's own look (`spotting::sight_now`), walking does not blind the preacher to this:
-  its conversion look is a separate scan, not the melee one, so it keeps working on the way somewhere, not only once
-  idle [game]. Ordered at someone further, it also checks that one target every turn rather than only on its look
-  turn, so the target's own spotting cannot challenge it first while the preacher is between look turns [game]. It
-  then stands `Action::Preaching`, facing a listener, and goes idle again once it has no listener left.
+- Who may be preached to (`may_preach`): an enemy brave, warrior, spy or firewarrior (`sermon::LISTENERS`,
+  pop3-rev-analysis.md "Sermon and wildmen timings": never a wildman, preacher, shaman or angel), alive, on the
+  ground in the open, never someone aboard a balloon or a boat or inside [game, exe], not taken by another
+  coordinator already.
+- The start: the preacher's own scan starts every sermon ("Preacher conversion" [exe]: kind 32, "preach here",
+  issued by the preacher's own scan at its own position, never by a player's order; what wakes the scan is not
+  traced). On its look turn (every 2 turns), a preacher idle, holding wood, walking, stranded, preaching or ordered
+  to attack anyone or anything sits down every enemy it may preach to in its look square (3 × 3 cells,
+  `spotting::square`) at once; there is no walk-up, so attackers coming at it sit before they reach it. The scan
+  takes over from whatever order it was carrying out: a move order's walk or an attack order waits at the head of
+  its chained orders (`Unit::join_preaching`), picked up when the sermon ends. Unlike anyone else's own look
+  (`spotting::sight_now`), walking does not blind the preacher to this: its conversion look is a separate scan, not
+  the melee one [game]. Ordered at someone it may preach to, it scans every turn once that one is in its square
+  rather than only on its look turn, so the target's own spotting cannot challenge it first while the preacher is
+  between look turns [game]; the scan still sits everyone in the square, not only the target. It then stands
+  `Action::Preaching`, facing a listener. A preacher
+  in a built drum tower preaches too, over 5 x 5 cells round the tower's door cell instead of its own 3 x 3
+  (`sermon::TOWER_SQUARE`, "Sermon and wildmen timings" [exe]: from inside a building, standing on its door cell;
+  ours: the drum tower, the one building a preacher stays in as a lookout), its listeners facing the door; it stays
+  inside.
+- The preacher's turn (`sermon::Pulpit`, `GameMap::tend_preachers`, "Sermon and wildmen timings" [exe]): a round
+  of `ROUND` (840) turns, the book raised (anim 20) then held across the chest (21); a round over, it stops
+  preaching if another order waits (its listeners freed), else starts another. Every 16th turn of a round
+  (`GESTURE_EVERY`) it gestures 1 time in 2, anim 22 or 23 (50/50), voiced when it has listeners. With 4 or fewer
+  listeners (`SWEEP_OVER`) it faces the first; with more it sweeps: every 16 turns to the next one, a snap turn or a
+  40-turn slow turn (50/50; ours: one eighth of a turn every 10 turns, the facing being an octant). With no listener
+  it preaches on, and stops once past 32 turns (`EMPTY_END`), its scan still sitting anyone who comes.
 - A sermon per listener, kept as state on the two units involved rather than a separate coordinator object - the
   original does the same: no backing object of any kind, just a sub-state on the preacher and a resist-timer and
   striker reference carried directly on the listener itself [exe]. `Action::Listening { preacher, sitting, left,
@@ -333,7 +369,14 @@ join a melee on their own attack (they still fight when challenged).
   (docs/specs/coordinators.md), not a coordinator. The listener sits (anim 18) and is locked [game]: no orders,
   dropped from its player's selection, until converted, freed or dead; a brave puts down the wood it carries
   [game]. It still heals and can be attacked:
-  an attacker challenges it as anyone, which takes it out of its sermon, the others listen on [game]. More listeners
+  an attacker challenges it as anyone, which takes it out of its sermon, the others listen on [game]. A third tribe's
+  fighters pick it on their own look too (`spotting`: ordinary attacks reach a mid-sermon candidate, 8 of 71 traced
+  sermons ended so, pop3-rev-analysis.md "Preacher conversion"); the preacher's own side and its allies leave it
+  alone [guess: whose fighters those were is not traced; else the preacher's converts and guards would undo every
+  sermon round them]. Coming from outside, a third party usually walks into the preacher's square first and sits
+  down to listen as well; only a listener at the square's edge can be challenged from outside it. Preachers and
+  shamans are never sat down, so they are the third parties that usually reach a listener [game], when ordered to:
+  their own look attacks only a preacher or a shaman ("Spotting"). More listeners
   on one preacher convert faster only in the aggregate, never individually: each listener's own countdown and roll
   are entirely independent of every other listener's - this is a plain property of several independent timers
   running at once, not a group bonus.
@@ -351,12 +394,19 @@ join a melee on their own attack (they still fight when challenged).
   the population cap (`headcount::MAX_POPULATION`, 200), when it waits the next check.
 - Conversion (`WorldEvent::ChangeOwner`, `Unit::change_owner`): the original destroys the person and makes one of
   the same kind in the preacher's tribe at its place [exe]; ours keeps the unit (same id and kind) and starts it
-  afresh the same way: new tribe, plans, orders, work and wood gone, full health, no status, idle.
+  afresh the same way: new tribe, plans, orders, work and wood gone, full health, no status. The convert then walks
+  off to a point `sermon::WALK_OFF` (1280) from the preacher (a tower's door), in one of 64 directions rolled on the
+  map's generator, at its speed plus up to a quarter (`WorldEvent::WalkOff`, `Unit::brisk`, "Sermon and wildmen
+  timings" [exe]).
 - Drawn: listeners sit down once (anim 18 over `SIT_TICKS`, 6 turns, the `Listening` countdown) and stay seated on
-  its last frame (the generated sheets stand in with the prayer pose), the preacher gestures with its free arm
-  while holding the book (`Pose::Preach`, anim 22 of its 5 identified phases, animations.md "`HSPR0-0.DAT` by
-  index" [guess: the original 20-24 sequencing is not traced, one phase stands in for it]); the dev overlay draws
-  a line from each preacher to each listener.
+  its last frame (the generated sheets stand in with the prayer pose). The preacher follows its `Pulpit`
+  (`units::art::sermon_pose`): the book raised as a round starts (anim 20, `Pose::PreachRaise`), held across the
+  chest (21, `PreachHold`), each gesture played once from its start (22 `Preach`, 23 `PreachHigh`) [guess: one turn
+  a frame, 11 / 11 / 8 frames by eye, animations.md "`HSPR0-0.DAT` by index"]; the generated sheets show their
+  one preach clip for all four. Each voiced gesture speaks (`0x33` the player's preacher, `0xBD` another tribe's,
+  sound.md). The convert chimes (`0x05`) and carries the conversion flash for `sermon::FLASH` (8) turns from
+  `Unit::converted` (`convert_flash.rs`: `hfx0-0.dat` 1240-1247, one a turn, with an install; a gold star of ours
+  without). The dev overlay draws a line from each preacher to each listener.
 - Ours reads both through `Balance::sermons` (constant.dat with an install, the same 200 / 3 by default: a timing
   and a chance), about 42 s per conversion; the exe's pre-load 500 / 5 are not used. `GameMap::tutorial` gives the
   full-length first check that always converts: the tutorial's three warriors convert 16-18 s after the preacher
@@ -370,8 +420,8 @@ join a melee on their own attack (they still fight when challenged).
   roll. Our own sermon end (a freed listener strikes back, `WorldEvent::StrikeBack`) approximates the third-party
   case through the preacher's own eligibility.
 - Candidates are settled (pop3-rev-analysis.md "Sermon and wildmen timings"): brave, warrior, spy and firewarrior
-  of another, non-allied tribe; never wildmen, preachers, shamans or angels. `may_preach` matches except that the
-  original also converts firewarriors and never angels.
-- Also settled there: a preacher inside a building on its door cell preaches over 5x5 cells instead of 3x3; kind 32
-  ("preach here") starts every sermon; no soul flies (the convert is created at the listener's spot with an 8-turn
-  flash); the halving of the first check is the tutorial flag; every eligible person in the square listens at once.
+  of another, non-allied tribe; never wildmen, preachers, shamans or angels. `may_preach` matches (`LISTENERS`).
+- Also settled there: a preacher inside a building on its door cell preaches over 5x5 cells instead of 3x3 (ours: the
+  drum tower, above); kind 32 ("preach here") starts every sermon; no soul flies (the convert is created at the
+  listener's spot with an 8-turn flash, not drawn yet); the halving of the first check is the tutorial flag; every
+  eligible person in the square listens at once.

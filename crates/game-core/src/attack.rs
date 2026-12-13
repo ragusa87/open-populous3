@@ -6,16 +6,14 @@ use crate::map::GameMap;
 use crate::unit::{Action, Target, Unit, UnitKind};
 
 /// Whether `attacker` may start a fight with `target`: both fight, of other tribes, the target alive. A preacher starts
-/// one only with a preacher or a shaman ("Auto-attack" [exe]); attacked, it defends itself like anyone.
-///
-/// A wildman counts as a valid target here even though it never fights (`KindStats::fights` false): docs/todo/units.md "Units"
-/// - only the automatic proximity scan (`spotting::first_seen`) is confirmed to skip it, whether an explicit player
-/// attack order also refuses one is untraced either way, so this is a guess that it does not, kept stricter where it
-/// matters (the scan itself excludes it separately). A wildman can still never be the attacker: `fights(attacker.kind)`.
+/// one only with a preacher or a shaman ("Auto-attack" [exe]); attacked, it defends itself like anyone. Never a
+/// wildman: no attack order can be armed on one, and the attack's own target check rejects it too (pop3-rev-analysis.md
+/// "Order validation: invisible enemies, wildmen, empty trees"); a click on one is a plain move. Alliances are not
+/// checked here: a player may order an attack on an ally's person (same section), the auto-attack scan leaves allies
+/// alone on its own (`spotting::first_seen`).
 pub fn may_attack(attacker: &Unit, target: &Unit) -> bool {
     let preacher_may = attacker.kind != UnitKind::Preacher || matches!(target.kind, UnitKind::Preacher | UnitKind::Shaman);
-    let target_fights = target.kind.stats().fights || target.kind == UnitKind::Wildman;
-    fights(attacker.kind) && preacher_may && target_fights && attacker.owner != target.owner && target.is_alive()
+    fights(attacker.kind) && preacher_may && target.kind.stats().fights && attacker.owner != target.owner && target.is_alive()
 }
 
 /// Whether `attacker` may shoot at `target` from afar without ever coming to blows: a firewarrior at another tribe's
@@ -37,12 +35,13 @@ fn fights(kind: UnitKind) -> bool {
 }
 
 impl GameMap {
-    /// Where an attack on `target` leads, if `attacker` may make it: the person, or the building's door.
+    /// Where an attack on `target` leads, if `attacker` may make it: the person (an ally's too, but never preached
+    /// to), or the building's door (never an ally's).
     pub fn attack_goal(&self, attacker: &Unit, target: Target) -> Option<(u16, u16)> {
         match target {
             Target::Unit(id) => self
                 .unit(id)
-                .filter(|t| (may_attack(attacker, t) || may_shoot(attacker, t) || crate::sermon::may_preach(attacker, t)) && !self.tribes.allied(attacker.owner, t.owner))
+                .filter(|t| may_attack(attacker, t) || may_shoot(attacker, t) || (crate::sermon::may_preach(attacker, t) && !self.tribes.allied(attacker.owner, t.owner)))
                 .map(|t| (t.x, t.z)),
             Target::Building(id) => self.building(id).filter(|b| may_attack_building(attacker, b) && !self.tribes.allied(attacker.owner, b.owner)).map(Building::door),
         }
@@ -85,7 +84,11 @@ impl GameMap {
             let u = &self.units[i];
             if u.kind.stats().throws && let Some(goal) = self.attack_goal(u, target) {
                 let reach = self.bolt_reach_of(u);
-                let (in_reach, open) = (crate::firebolt::in_reach((u.x, u.z), goal, reach), u.in_the_open());
+                let in_reach = crate::firebolt::in_reach((u.x, u.z), goal, reach) && self.line_of_fire(u, target);
+                let open = u.in_the_open();
+                if let Some(vehicle) = self.drives(u) {
+                    self.chase(vehicle, goal, in_reach);
+                }
                 if in_reach {
                     self.units[i].hold();
                     if self.units[i].reload == 0 {
@@ -99,8 +102,13 @@ impl GameMap {
             match (self.attack_goal(&self.units[i], target), target) {
                 (Some(_), Target::Unit(t)) if self.waits_beside_duel(&self.units[i], t) => self.units[i].hold(),
                 (Some(to), Target::Unit(_)) => self.units[i].retarget(to),
-                (Some(_), Target::Building(_)) => {}
-                (None, _) => self.units[i].go_idle(),
+                (Some(to), Target::Building(_)) => self.units[i].retarget(to),
+                (None, _) => {
+                    if let Some(vehicle) = self.drives(&self.units[i]) {
+                        self.end_chase(vehicle);
+                    }
+                    self.units[i].go_idle();
+                }
             }
         }
     }
@@ -171,16 +179,22 @@ mod tests {
     }
 
     #[test]
-    fn a_direct_order_may_attack_a_wildman_but_nobody_attacks_its_own() {
-        // A guess (docs/todo/units.md "Units"): the original only confirms its automatic proximity scan skips a
-        // wildman, not an explicit player order - this is kept stricter nowhere else now.
+    fn no_order_attacks_a_wildman_or_its_own() {
         let (mut map, a, t) = duel(UnitKind::Brave, UnitKind::Wildman);
         attack(&mut map, a, t);
-        assert!(matches!(map.unit(a).unwrap().action, Action::Attacking { .. }), "an explicit order reaches a wildman");
+        assert_eq!(map.unit(a).unwrap().action, Action::Idle, "a wildman is never a target");
         let (mut map, a, _) = duel(UnitKind::Brave, UnitKind::Brave);
         let own = map.spawn(TribeId::Blue, UnitKind::Brave, (0, 0)).id;
         attack(&mut map, a, own);
         assert_eq!(map.unit(a).unwrap().action, Action::Idle);
+    }
+
+    #[test]
+    fn a_direct_order_may_attack_an_allys_person() {
+        let (mut map, a, t) = duel(UnitKind::Warrior, UnitKind::Brave);
+        map.tribes = map.tribes.clone().with_allies([0b0011, 0b0011, 0b0100, 0b1000]);
+        attack(&mut map, a, t);
+        assert!(matches!(map.unit(a).unwrap().action, Action::Attacking { .. }), "no alliance test on the order");
     }
 
     #[test]
@@ -198,13 +212,15 @@ mod tests {
     fn a_preacher_fights_preachers_and_shamans_and_preaches_to_the_rest() {
         for (target, fights) in [(UnitKind::Brave, false), (UnitKind::Warrior, false), (UnitKind::Preacher, true), (UnitKind::Shaman, true)] {
             let (mut map, a, t) = duel(UnitKind::Preacher, target);
+            // Alone with its target: the preacher's own scan would sit any other enemy it passes first.
+            map.units.retain(|u| u.owner != crate::tribes::Owner::Tribe(TribeId::Red) || u.id == t);
             attack(&mut map, a, t);
             assert!(matches!(map.unit(a).unwrap().action, Action::Attacking { .. }), "{target:?}: it sets off");
             let met = (0..300).find_map(|_| {
                 map.tick();
                 match map.unit(a).unwrap().action {
                     Action::Challenge { .. } | Action::Melee { .. } => Some(true),
-                    Action::Preaching => Some(false),
+                    Action::Preaching(_) => Some(false),
                     _ => None,
                 }
             });

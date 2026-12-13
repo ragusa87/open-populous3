@@ -200,7 +200,30 @@ pub(crate) fn cursor_on_map(windows: &Query<&Window>, ui: &Query<&Interaction>, 
     windows.iter().next().and_then(Window::cursor_position).filter(|c| c.x > panel && !over_ui)
 }
 
-/// The map position (cells) under the mouse, if it is over the map.
+/// The cells a plan held over map position `at` (cells) takes, each with whether it can go there: a camp fire's
+/// one cell (`campfire::can_place`); a building's walled cells, none of them when the ground is too steep, a boat
+/// hut is off the shore or a door or wall would be blocked, else each but where something stands or the player
+/// has not explored (the same rules as the mark on the ground).
+pub fn plan_cells(map: &GameMap, plan: Plan, facing: u8, at: Vec2) -> Vec<((i32, i32), bool)> {
+    let kind = match plan {
+        Plan::Campfire => {
+            let c = campfire_cell(at);
+            return vec![(c, campfire::can_place(map, c))];
+        }
+        Plan::Building(kind) => kind,
+    };
+    let b = blueprint_at(kind, facing, at);
+    let b = Building { facing: best_facing(map, &b, facing), ..b };
+    let all_red = too_steep(map, &b) || !shore_ok(map, &b) || door_blocked(map, &b, None) || walls_touch(map, &b, None);
+    let fits = |(x, z): (i32, i32)| {
+        let mid = world_units(Vec2::new(x as f32 + 0.5, z as f32 + 0.5));
+        !all_red && blocked_at(map, mid, None).is_none() && !crate::fog::hidden_world(map, mid)
+    };
+    b.walled_cells(map.terrain.size() as i32).into_iter().map(|c| (c, fits(c))).collect()
+}
+
+/// The map position (cells) under the mouse, if it is over the map: on the planet view, the globe's cell under it
+/// once open (none while it turns or moves).
 pub(crate) fn ground_under_mouse(
     windows: &Query<&Window>,
     ui: &Query<&Interaction>,
@@ -212,6 +235,11 @@ pub(crate) fn ground_under_mouse(
 ) -> Option<Vec2> {
     let c = cursor_on_map(windows, ui, panel)?;
     let (cam, at) = cams.iter().next()?;
+    if let Some(g) = &rig.globe {
+        let view = cam.logical_viewport_size().filter(|_| g.listens())?;
+        let disc = crate::planet_view::projection::Disc::in_window(panel, view.x, view.y);
+        return crate::planet_view::globe_mesh::cell_under(&disc, c, rig.focus, map.0.terrain.size() as f32);
+    }
     let ray = cam.viewport_to_world(at, c).ok()?;
     pick_ground(&map.0.terrain, rig.focus, &params.0, ray.origin, *ray.direction)
 }
@@ -412,6 +440,24 @@ mod tests {
         let b = blueprint_at(BuildingKind::Hut { size: 1 }, 2, Vec2::new(10.4, 20.6));
         assert_eq!((b.x, b.z, b.facing, b.owner), (10 * 512, 21 * 512, 2, PLAYER.into()));
         assert_eq!(blueprint_at(BuildingKind::Temple, 0, Vec2::new(127.7, 0.2)).x, 0, "past the edge");
+    }
+
+    #[test]
+    fn a_plan_s_cells_are_refused_where_something_stands() {
+        let mut map = GameMap::sandbox_walk();
+        map.buildings.clear();
+        map.trees.clear();
+        let plan = Plan::Building(BuildingKind::Hut { size: 1 });
+        let fits = |cells: &[((i32, i32), bool)]| cells.iter().filter(|c| c.1).count();
+        let at = (0..128).step_by(4).flat_map(|x| (0..128).step_by(4).map(move |z| Vec2::new(x as f32, z as f32))).find(|&at| plan_cells(&map, plan, 0, at).iter().all(|c| c.1)).unwrap();
+        let free = plan_cells(&map, plan, 0, at);
+        let footprint = blueprint_at(BuildingKind::Hut { size: 1 }, 0, at).walled_cells(map.terrain.size() as i32);
+        assert_eq!(free.iter().map(|c| c.0).collect::<Vec<_>>(), footprint);
+        let stone = world_units(at);
+        map.add_building(Building::new(BuildingKind::GuardPost, PLAYER, stone.0, stone.1, 0));
+        map.update_walls();
+        assert!(fits(&plan_cells(&map, plan, 0, at)) < fits(&free), "another building in the way");
+        assert_eq!(plan_cells(&map, Plan::Campfire, 0, Vec2::new(10.5, 10.5)).len(), 1, "a camp fire's one cell");
     }
 
     #[test]

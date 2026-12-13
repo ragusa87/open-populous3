@@ -1,6 +1,6 @@
 //! The planet view's starfield (pop3-rev-analysis.md "Minimap and planet view" "What the globe shows"): 1000 fixed
-//! points from seed 123456789 in 8 whites, greys and blues, in 16 layers that scroll at 1/8 to 1/2 of the view's
-//! turn, on black. One mesh of tiny squares, a child of the game camera far behind the planet, on `STARS_LAYER`
+//! points from seed 123456789 in 8 whites, greys and blues, in 16 layers that scroll at 1/8 to 1/2 of the globe's
+//! spin, on black. One mesh of tiny squares, a child of the game camera far behind the planet, on `STARS_LAYER`
 //! (seen only in the planet view).
 
 use super::STARS_LAYER;
@@ -10,6 +10,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::RenderLayers;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
+use super::projection::ORIGINAL_LINES;
 use bevy::prelude::*;
 use game_core::map::Lcg;
 
@@ -19,8 +20,6 @@ pub const SEED: u32 = 123_456_789;
 pub const LAYERS: u32 = 16;
 /// The 8 shades [ours: the original's palette entries are not used, only "whites, greys and blues"].
 const SHADES: [[u8; 3]; 8] = [[255, 255, 255], [235, 235, 235], [200, 200, 205], [160, 160, 165], [120, 120, 128], [190, 205, 255], [150, 170, 240], [110, 130, 210]];
-/// The original's screen height the star's pixel is for.
-const ORIGINAL_LINES: f32 = 480.0;
 /// From the eye, in front of the camera's far plane and behind the planet.
 const DEPTH: f32 = 800.0;
 
@@ -57,10 +56,10 @@ pub fn scrolled(star: &Star, turn: Vec2) -> (f32, f32) {
     ((star.at.0 - turn.x * s).rem_euclid(1.0), (star.at.1 - turn.y * s).rem_euclid(1.0))
 }
 
-/// How far the view has turned, in screens [ours: the original's globe spins; our aerial view pans and yaws, so a
-/// whole turn of the yaw or a whole map's pan is one screen].
+/// How far the globe has turned, in screens, the way its surface moves (north-up: the centre going north moves the
+/// surface down) [ours: the original's scale is not traced; a whole map's turn is one screen].
 pub fn turn(rig: &CameraRig, map_cells: f32) -> Vec2 {
-    Vec2::new(rig.yaw / std::f32::consts::TAU + rig.focus.x / map_cells, rig.focus.y / map_cells)
+    Vec2::new(rig.focus.x / map_cells, -rig.focus.y / map_cells)
 }
 
 #[derive(Component)]
@@ -134,6 +133,21 @@ mod tests {
         let left = a.iter().filter(|s| s.at.0 < 0.5).count();
         assert!((400..600).contains(&left), "spread: {left}");
         assert!((0..LAYERS).all(|l| a.iter().any(|s| s.layer == l)));
+    }
+
+    #[test]
+    fn the_stars_drift_with_the_globe_s_surface() {
+        let star = Star { at: (0.5, 0.5), layer: 0, rgb: [0; 3] };
+        let rig = |focus| {
+            let mut r = CameraRig::default();
+            r.focus = focus;
+            r
+        };
+        let base = turn(&rig(Vec2::new(64.0, 64.0)), 128.0);
+        let east = turn(&rig(Vec2::new(65.0, 64.0)), 128.0);
+        let north = turn(&rig(Vec2::new(64.0, 65.0)), 128.0);
+        assert!(scrolled(&star, east).0 < scrolled(&star, base).0, "going east, the surface and stars move left");
+        assert!(scrolled(&star, north).1 > scrolled(&star, base).1, "going north, they move down");
     }
 
     #[test]

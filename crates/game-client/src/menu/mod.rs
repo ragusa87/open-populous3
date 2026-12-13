@@ -244,6 +244,7 @@ pub(crate) struct GameSetup<'w> {
     speed: ResMut<'w, GameSpeed>,
     target: ResMut<'w, crate::boot::LoadTarget>,
     mixer: ResMut<'w, Mixer>,
+    health_bars: ResMut<'w, crate::units::HealthBars>,
 }
 
 /// Leaves the current game for the main menu (the pause menu's "Main menu", and `game_end.rs`'s dismiss): resets
@@ -389,6 +390,9 @@ fn apply(outcome: Option<Outcome>, game: &mut GameSetup, nav: &mut MenuNav, stat
         }
         Some(Outcome::ToggleDev) => {
             game.dev.0 = !game.dev.0;
+        }
+        Some(Outcome::ToggleHealthBars) => {
+            game.health_bars.0 = !game.health_bars.0;
         }
         Some(Outcome::CycleSpeed { back }) => {
             game.speed.cycle(back);

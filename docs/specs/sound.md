@@ -164,10 +164,16 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
 - `Soundd2` cues through the sound id table ("Sound id table", `audio_ids.rs`): each `SoundCue` names its id
   (`SoundCue::id`), plays a random entry of that id's range with the id's volume and priority; the info-window
   click (`confirm`) plays while paused. Ids with no sample stay silent, and the spells past armageddon (shield,
-  teleport, bloodlust) have no shout. Not used: the fight bank (`POPfightnew.SDT`: its 9 ids at the same entry
-  indices, "Sound ids"), the sync frames.
+  teleport, bloodlust) have no shout. The fight bank's 9 ids play from `POPfightnew.SDT` at the same entry indices
+  (`audio_ids::FIGHT_IDS`, "Sound ids"), never from `Soundd2`. Not used: the sync frames.
+- Fights (`audio_world::move_end_cues`, pop3-rev-analysis.md "Fight", "Pre-fight"): as a challenge's shove ends, a
+  punch (`0x0D`); as a melee move ends (`Stance::Striking`, which names the one struck): a knocking or clean blow
+  punches (`0x0D`), a trading blow too (`0x0E`) unless a warrior deals it: then swords clash on a warrior (`0x27`),
+  else its sword flashes (`0x2B`) and the one struck grunts (`0x32`). The attack yells (`0x2D`-`0x30`) are loaded,
+  not played yet.
 - Interface and voices (`audio_cues.rs`): the selection's bow lines and the order answers by type and crowd size
-  1/2/3/4+ (wildmen count as followers), the flyby's start (`0x6F`) and cancel (`0x6E`), the menu click (`0x6A`;
+  1/2/3/4+ (wildmen count as followers), the flyby's start (`0x6F`) and cancel (`0x6E`), a left click on the minimap (`0xDE`, the camera jump's;
+  `hud/minimap.rs`), the menu click (`0x6A`;
   the original's menus are silent, it plays 0x6A only in the Encyclopaedia and the message dialog:
   pop3-rev-analysis.md "Front-end menus"), a reincarnation site's stones rising (`0x9F`, every second stone,
   "Pillars" [exe]) and each stone head talking once per nod as it tips forward (`0xC1`; the original on its
@@ -180,7 +186,9 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     and wing flaps are not wired); the drowning cry; a scream when thrown (a shaman at any speed, by tribe; the
     others only rising faster than 90) or sucked into a whirlwind; a grunt for a throw ending standing after
     falling at -100 or faster (the shaman's own; a wildman none); the casting shaman's shout by tribe (ours: as her
-    cast starts, the original's at the spell's launch); a wildman converted (`0x05`); turning invisible (once per
+    cast starts, the original's at the spell's launch); a wildman or a preacher's listener converted (`0x05`, the latter on `Unit::converted`); a preacher's
+    sermon voice with each voiced gesture (`sermon::Pulpit::gesture`: the player's `0x33`, another tribe's `0xBD`);
+    turning invisible (once per
     sweep) and visible again.
   - Per turn, owned by the person (one at a time each, so it carries on): burning (`0x51`), eating and drinking
     (each half the time one of its two ids: back to back, as the original's state 15), a wildman's mutter (1 in
@@ -200,7 +208,9 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   - Buildings: the burning crackle while its countdown is above 79; the bell when one is finished.
   - The battle crowd (flat repeat loop): the summed closeness (0..1) of the fights after the 6th, in the
     coordinators' order, capped at 1. The shield hum (flat repeat loop) while a shielded person is alive within
-    48 cells of the listener (ours for "drawn near the camera").
+    48 cells of the listener (ours for "drawn near the camera"). The low-health loop (`0xCF`, a positional repeat
+    loop on the person) over each living person at a quarter of its life or less (`Health::is_low`) within reach,
+    the 3 nearest (ours: a cap for the original's channel limit), checked every frame (the original every 8 turns).
 - The ambience (`audio_ambience.rs`), every frame: the cells within `NEAR` (12, ours for "drawn near the
   camera") of the camera's look-at point counted as sea (at sea level), high land (over 0x200) or low land; the
   layers of the level's theme weighted by share (the shore by twice the lesser of low land and sea, as a share too:
@@ -208,7 +218,7 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   at weight/255. Seagulls when every near cell is sea (not in hell) and a wildlife call of the theme while a tree is
   near, at the original's 1 in 256 and 1 in 128 per frame counted at 30 frames a second (ours: its frame rate is
   not in the docs). No space layer (no special view here).
-- Not done yet ([../todo/sound.md](../todo/sound.md)): the fight bank and the melee moves' sounds, CC0 sounds for `--no-original`, the clips' own loop
+- Not done yet ([../todo/sound.md](../todo/sound.md)): the battle cries, CC0 sounds for `--no-original`, the clips' own loop
   points (`fire`, `warloop`...), work sounds on their sync frame, reverb, the original's fight flag for the drums, and the triggers with no client-side
   state yet (birth, a whirlwind's wood crack and branch snap, a building creaking, the fight alarm, the interface
   clicks of the panel, discoveries, the soul swirls). With `--no-original` nothing is loaded and the game is
@@ -367,9 +377,10 @@ hum `0xC3`, 2D, while any shielded person is drawn near the camera. In the speci
 Battle loop `0x6C` (`warloop`, 2D true loop), every turn: the sum, over every melee fight after the 6th, of a
 contribution growing as the fight gets closer to the camera; played at min(sum, 127) when above 0, else stopped.
 
-Correction: pop3-rev-analysis.md "Statuses" reads sound `0xCF` as a person's low-health loop; the id table gives
-`0xCF` as `tweets`, birds on a building flagged with the same bit (`named`, not traced): which is right is open
-(a [spec] item in [../todo/sound.md](../todo/sound.md)); nothing plays it here.
+Correction: pop3-rev-analysis.md "Statuses" reads sound `0xCF` as a person's low-health loop; the id table below
+once gave it as birds on a building flagged with the same bit. Resolved ("Alerts, group numbers and tower coverage"
+[exe]): the bit is the person's low-health bit, set every 8 turns while its life <= max / 4; `0xCF` loops over it
+with the low-health sparkles, stopped when the bit clears. Not a building sound.
 
 | Id | Entries | Prio | Vol | Sync | Use |
 |---|---|---|---|---|---|
@@ -562,7 +573,7 @@ Correction: pop3-rev-analysis.md "Statuses" reads sound `0xCF` as a person's low
 | 0xCC | disco_bldg_pop [438] | 0xFF | 127 | - | Building-discovery cinematic starts ('disco_bldg_pop'). |
 | 0xCD | disco_bldg_end [436] | 0xFF | 127 | - | Building-discovery cinematic, flight to the panel (its last stage) starts ('disco_bldg_end'); not stopped in practice. |
 | 0xCE | disco_bldg_circ [437] | 0xFF | 127 | - | Building-discovery cinematic, from its first stage ('disco_bldg_circ'); stopped 24 frames into the flight to the panel. |
-| 0xCF | tweets [439] | 0x80 | 40 | - | Bird tweets on a building drawn on screen with flags_3 +0x14 bit 0x1000. The bit is set by hut growth and mana distribution, so plausibly a 'contented hut'. Stopped when the bit clears. |
+| 0xCF | tweets [439] | 0x80 | 40 | - | A person's low-health loop: on a person drawn on screen with its low-health bit (+0x14 bit 0x1000, life <= max / 4, set every 8 turns), with the low-health sparkles; stopped when the bit clears (corrected: not a building sound, see above). |
 | 0xD0 | swirl [440] | 0xFF | 127 | - | Soul swirl ('swirl'): the local player killed an enemy shaman. |
 | 0xD1 | badswirl [451] | 0xFF | 127 | - | Bad swirl ('badswirl'): the local player's own shaman died. |
 | 0xD2 | v_intowind01..v_intowind08 [452-459] | 0x80 | 100 | - | A non-shaman person is sucked into a whirlwind ('v_intowind'). The shaman uses 0x1A/0x89. |

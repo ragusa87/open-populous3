@@ -5,6 +5,7 @@ use crate::camera::{CameraRig, CurveParamsRes};
 use crate::grounded::ground_point;
 use crate::keymap::{DevMode, Shortcut, Shortcuts};
 use crate::world::CurrentMap;
+use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use game_core::challenge::{FIGHT_REACH, SHOVE_REACH};
 use game_core::earthquake::SINK_RADIUS_CELLS;
@@ -37,6 +38,7 @@ const ASHES: Color = Color::srgb(0.6, 0.6, 0.6);
 const WEAR_BACK: Color = Color::srgb(0.3, 0.3, 0.3);
 const PATROL: Color = Color::srgb(0.3, 0.9, 0.9);
 const FORMATION: Color = Color::srgb(0.95, 0.6, 0.95);
+const FORMATION_WEDGE: Color = Color::srgb(1.0, 0.75, 0.3);
 const PUSH: Color = Color::srgb(1.0, 0.25, 0.6);
 /// A blast push's arrow: as long as that many turns of the velocity it added would carry the person.
 const PUSH_ARROW_TICKS: f32 = 4.0;
@@ -50,6 +52,8 @@ const ATTEMPT_TICK: f32 = 0.18;
 const ATTEMPT_SPACING: f32 = 0.12;
 /// A fighter's place: a small circle, cells.
 const PLACE_MARK: f32 = 0.06;
+/// How long a formation's heading arrow is, cells.
+const FORMATION_ARROW: f32 = 1.5;
 
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShowOverlay(pub bool);
@@ -58,8 +62,15 @@ pub struct DebugOverlayPlugin;
 
 impl Plugin for DebugOverlayPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(ShowOverlay(std::env::var("DEBUG_OVERLAY").is_ok_and(|v| v == "1"))).add_systems(Update, (toggle, draw).chain());
+        app.insert_resource(ShowOverlay(std::env::var("DEBUG_OVERLAY").is_ok_and(|v| v == "1")))
+            .add_systems(Startup, gizmo_layer)
+            .add_systems(Update, (toggle, draw).chain());
     }
+}
+
+/// Gizmos on their own layer, which only the game camera's ground view sees (`planet_view::GIZMO_LAYER`).
+fn gizmo_layer(mut store: ResMut<GizmoConfigStore>) {
+    store.config_mut::<DefaultGizmoConfigGroup>().0.render_layers = RenderLayers::layer(crate::planet_view::GIZMO_LAYER);
 }
 
 fn toggle(shortcuts: Shortcuts, mut show: ResMut<ShowOverlay>) {
@@ -245,18 +256,8 @@ fn draw(
             }
         }
     }
-    // A formation (formation.rs): the controller's own reference point, then each member's own slot and a line to
-    // it from where that member currently stands.
-    for f in &map.formations {
-        let at = cells(f.at);
-        outline(outline_circle(at, PLACE_MARK * 2.0), FORMATION);
-        for &(id, k) in &f.members {
-            let Some(u) = map.unit(id) else { continue };
-            let pos = cells((u.x, u.z));
-            let slot = cells(f.slot(k));
-            outline(outline_circle(slot, PLACE_MARK), FORMATION);
-            outline(line_cells(pos, torus_delta_cells(pos, slot)), FORMATION.with_alpha(0.6));
-        }
+    for (points, colour) in formation_marks(map) {
+        outline(points, colour);
     }
     for u in &map.units {
         let points: Vec<Vec2> = u.queued_patrol().iter().filter_map(|id| patrol_point_at(map, id)).map(cells).collect();
@@ -304,6 +305,48 @@ pub fn push_arrow(from: Vec2, vel: game_core::motion::Velocity) -> (Vec2, [Vec2;
     (end, [end + back + side, end + back - side])
 }
 
+/// What the overlay draws for formations (formation.rs), each a line strip and its colour, in the grid's colour or
+/// the wedge's: the point with an arrow along the heading; a big ring round the leader; each member's slot, solid
+/// when it is in place, faint with a bright line from the member when it is hurrying there; and round every walker
+/// waiting to try again (`formation_cooldown`: after a try or leaving one), a ring fading as the wait runs out.
+pub fn formation_marks(map: &game_core::map::GameMap) -> Vec<(Vec<Vec2>, Color)> {
+    use game_core::formation::{Shape, COOLDOWN, IN_PLACE};
+    let mut marks = Vec::new();
+    for f in &map.formations {
+        let colour = if f.shape == Shape::Wedge { FORMATION_WEDGE } else { FORMATION };
+        let at = cells(f.at);
+        marks.push((outline_circle(at, PLACE_MARK * 2.0), colour));
+        let (s, c) = (game_core::angle::sin(f.heading) as f32, game_core::angle::cos(f.heading) as f32);
+        let along = Vec2::new(c, s) / game_core::angle::ONE as f32 * FORMATION_ARROW;
+        let end = at + along;
+        marks.push((line_cells(at, along), colour));
+        let back = -along * 0.25;
+        for side in [back.perp() * 0.6, -back.perp() * 0.6] {
+            marks.push((line_cells(end, back + side), colour));
+        }
+        if let Some(leader) = map.unit(f.leader) {
+            marks.push((outline_circle(cells((leader.x, leader.z)), PLACE_MARK * 3.0), colour));
+        }
+        for &(id, k) in &f.members {
+            let Some(u) = map.unit(id) else { continue };
+            let (pos, slot) = (cells((u.x, u.z)), cells(f.slot(k)));
+            let in_place = game_core::map::torus_dist2((u.x, u.z), f.slot(k)) <= (IN_PLACE as i64).pow(2);
+            marks.push((outline_circle(slot, PLACE_MARK), colour.with_alpha(if in_place { 1.0 } else { 0.4 })));
+            if !in_place {
+                marks.push((line_cells(pos, torus_delta_cells(pos, slot)), colour));
+            }
+        }
+    }
+    for u in map.units.iter().filter(|u| u.formation_cooldown() > 0 && matches!(u.action, Action::Walking { .. })) {
+        if map.formations.iter().any(|f| f.has(u.id)) {
+            continue;
+        }
+        let left = u.formation_cooldown() as f32 / COOLDOWN as f32;
+        marks.push((outline_circle(cells((u.x, u.z)), PLACE_MARK * 1.5), FORMATION.with_alpha(0.15 + 0.6 * left)));
+    }
+    marks
+}
+
 /// Where a patrol point currently is, to draw it: a `GoTo`'s hidden point, or a live `Attack` target's
 /// current position (a unit or a building); None if either is gone (pruned next tick regardless).
 fn patrol_point_at(map: &game_core::map::GameMap, id: game_core::patrol::PatrolPointId) -> Option<(u16, u16)> {
@@ -335,6 +378,35 @@ fn torus_delta_cells(a: Vec2, b: Vec2) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_marching_formation_shows_its_point_heading_leader_and_slots() {
+        use game_core::map::GameMap;
+        use game_core::tribes::TribeId;
+        use game_core::unit::{Order, UnitKind};
+        let mut map = GameMap::sandbox_units();
+        map.units.clear();
+        map.trees.clear();
+        let c = pop3_format::MAP_SIZE as i32 / 2;
+        let to = game_core::slots::cell_centre((c + 14, c));
+        for k in 0..3 {
+            let u = map.spawn(TribeId::Blue, UnitKind::Brave, game_core::slots::cell_centre((c - 10, c + k)));
+            u.order(Order::MoveTo { x: to.0, z: to.1 });
+        }
+        assert!(formation_marks(&map).is_empty(), "nothing yet");
+        for _ in 0..30 {
+            map.tick();
+        }
+        assert_eq!(map.formations.len(), 1);
+        let marks = formation_marks(&map);
+        // The point, its arrow (shaft and two wings), the leader's ring, then three slots and some lines.
+        assert!(marks.len() >= 8, "{}", marks.len());
+        let f = &map.formations[0];
+        let leader = map.unit(f.leader).unwrap();
+        assert!(marks.iter().any(|(p, _)| p.len() == CIRCLE_POINTS + 1 && (p[0] - cells((leader.x, leader.z))).length() > PLACE_MARK * 2.9), "the leader's big ring");
+        let shaft = &marks[1].0;
+        assert!((shaft.last().unwrap().x - shaft[0].x) > FORMATION_ARROW * 0.9, "the arrow points along +x");
+    }
 
     #[test]
     fn circles_and_squares_close_on_themselves() {

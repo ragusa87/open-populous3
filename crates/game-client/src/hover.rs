@@ -284,13 +284,14 @@ fn detect(
     }
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui && !blueprint.is_active());
+    // Nothing is hovered on the globe: its marks are flat pictures, the 3D world under them is not drawn.
+    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui && !blueprint.is_active() && !rig.in_globe());
     let target = on_map.zip(cams.iter().next()).and_then(|(c, cam)| {
         let people: Vec<OnScreen> = units
             .iter()
             .filter(|(_, _, vis)| **vis != Visibility::Hidden)
             .filter_map(|(v, gt, _)| {
-                let u = map.0.unit(v.0).filter(|u| u.is_alive() && !selection.contains(u.id) && !crate::units::hidden_inside(&map.0, u))?.pickable()?;
+                let u = map.0.unit(v.0).filter(|u| u.is_alive() && !selection.contains(u.id) && !crate::units::unseen(&map.0, u))?.pickable()?;
                 let feet = cam.0.world_to_viewport(cam.1, gt.translation()).ok()?;
                 let head = cam.0.world_to_viewport(cam.1, gt.translation() + gt.up() * UNIT_HEIGHT).ok()?;
                 Some(OnScreen::new(u, feet, head))

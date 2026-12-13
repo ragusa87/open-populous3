@@ -569,7 +569,9 @@ Other ON/OFF switches:
     used by `cpscr010`'s own threshold below) are backed too (`ScriptEnv::color_headcount`).
 - `FLYBY_ALLOW_INTERRUPT`: the player can skip flybys.
 - No meaning in the wiki: `SET_BUCKET_USAGE`, `SET_AUTO_BUILD`, `SET_AUTO_HOUSE`, `EXTRA_WOOD_COLLECTION` and
-  `TURN_PUSH`. Ours [guess, from the tutorial]: `SET_AUTO_BUILD` and `SET_AUTO_HOUSE` switch the human's idle
+  `TURN_PUSH`. Ours: `TURN_PUSH OFF` stops all pushing in fights, `ON` brings it back (`GameMap::no_push`, combat.md
+  "Challenge") [guess: the exe's no-kick flag is set by an OFF token and cleared by an ON one, pop3-rev-analysis.md
+  "Pre-fight"]. Ours [guess, from the tutorial]: `SET_AUTO_BUILD` and `SET_AUTO_HOUSE` switch the human's idle
   braves joining building sites and going into huts on their own (`GameMap::auto_work`/`auto_housing`,
   huts-and-training.md rules 3 and 8). The tutorial turns both off at its start and auto-build back on once the
   player's hut plan has stood a while with nobody working on it.
@@ -808,7 +810,7 @@ confirmed as task 24").
     followers resting in a built hut (the Stats tab's housed row), `COUNT_BLUE_WITH_BUILD_COMMAND` blue's people
     assigned to a building not built yet or being taken apart (not a vehicle hut's crew) [guess: what the
     original counts is not traced]. `IS_PLAYER_IN_WORLD_VIEW` reads `GameMap::world_view` for blue, set by
-    `Command::SetWorldView` whenever the player's camera enters or leaves the planet view (ours: the aerial zoom-out standing in for it,
+    `Command::SetWorldView` whenever the player's camera enters or leaves the planet view (ours: while the globe is shown,
     `camera::sync_world_view`). `COUNT_BLUE_SHAPES` counts blue's plans not built yet (a blueprint or under
     construction) [guess: what the original counts as a shape is not traced]; the tutorial waits on it after
     asking for a hut. `MOVE_SHAMAN_TO_MARKER`, `SEND_BLUE_PEOPLE_TO_MARKER` and `DESELECT_ALL_BLUE_PEOPLE`

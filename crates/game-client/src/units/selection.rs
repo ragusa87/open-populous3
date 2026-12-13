@@ -654,11 +654,7 @@ mod tests {
         assert_eq!(attack_click(&map, &[warrior], Some(HoverTarget::Unit(brave))), None, "not its own");
         assert_eq!(attack_click(&map, &[], on_enemy), None);
         map.units[enemy].kind = UnitKind::Wildman;
-        assert_eq!(
-            attack_click(&map, &[brave], on_enemy),
-            Some(vec![Command::OrderUnit { player: PLAYER, unit: brave, order: Order::Attack { target } }]),
-            "a direct click may attack a wildman, only the automatic scan excludes it (attack.rs)"
-        );
+        assert_eq!(attack_click(&map, &[brave], on_enemy), None, "never a wildman: the click is a plain move (attack.rs)");
     }
 
     #[test]

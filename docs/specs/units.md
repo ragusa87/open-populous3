@@ -56,7 +56,7 @@
 | Panicking { away, left } | a spell (Firestorm's fireballs, Swarm's stings; Volcano's only push), or thrown out of a raided or burning building | locked out of new orders for `PANIC_TICKS` (64 turns, 5.3 s [exe]), runs at `PANIC_SPEED` (110/turn [exe]) towards a random heading `away` (`panic_heading`, any direction, redrawn only once, at the start); inside a building first, straight to its door, then out as normal. Blocked by an obstacle (today: impassable ground only, e.g. the sea): turns a quarter turn (`(-away.1, away.0)`) and keeps running that way - **`[ours]`, not traced**: the original's own turn-at-an-obstacle rule is unconfirmed ([tick backlog](../todo/tick.md)), this is a guess that a wall ends up walked around at all rather than, say, stood against. The original's state 26 entry (pop3-rev-analysis.md person_states.tsv) just rolls one random heading, a fixed speed and a duration, with no obstacle turning in the entry or the per-turn code read so far; its movement presumably goes through the shared per-unit step and block detection of ordinary walking (state 33), which has no "turn away", only a halt into state 33 - inferred, the panicking unit's own step was not traced. Only an ambient crackle sound was found for panic, no scream. Idle once `left` runs out. Not yet: the original's own panic scream. |
 | Dying { left, fell } | health reaches 0 | `DYING_TICKS` (1.5 s), falling down (the fall pose); `fell`: killed in the air and dying on landing, already down, so drawn lying (the fall's last frame) from the start rather than standing up to fall `[ours]` |
 | Dead { left } | the shaman, after dying | lying until `REINCARNATION` (467 turns, 39 s) after her death, `REINCARNATION_DROWNED` (332) when she died in the sea (derived from the trace's skipped spirit stages, not measured), fixed whatever her tribe's mana or population [exe, one measured death: pop3-rev-analysis.md "Shaman reincarnation timing"]; then reincarnates at her site at full health, the site levelling its ground again. Only to a tribe that still has living people: otherwise her wait ends as any spirit, gone [exe]. A lone shaman (a sandbox where she is her tribe's only person) does not come back |
-| Spirit { left, climbing } | anyone else, after dying | Two variants (pop3-rev-analysis.md "Death and the spirit rise", `Unit::new_spirit` [exe, confirmed]): a wildman always, anyone else only if it died in a drowning-eligible spot (the same `is_sea` test `Action::Drowning` itself starts from), gets `climbing` - `SPIRIT_CLIMB_TICKS` (32 turns, 2.67 s), a real sustained rise of `SPIRIT_CLIMB_RATE` (40 height units/turn, no gravity, no deceleration) set directly on `motion.height` and bypassing the general physics step (no touchdown, no gravity - its own branch in `Unit::tick` instead); everyone else gets the brief, stationary `SPIRIT_CALM_TICKS` (4 turns, 0.33 s) variant. Either way the unit is gone from `GameMap::units` once `left` runs out (`UnitEvent::Gone`, removed at the end of the tick). The client rebuilds its unit views and shadows when the count changes and does not glide a unit from another one's place. Not implemented: the wildman-only continuous facing spin while climbing (91/2048 per turn [exe]) - our sprite art is 8 discrete directions, not a smoothly rotating model, so this would need its own client-only approximation, not attempted this session. |
+| Spirit { left, climbing } | anyone else, after dying | Two variants (pop3-rev-analysis.md "Death and the spirit rise", `Unit::new_spirit` [exe, confirmed]): a wildman always, anyone else only if it died in a drowning-eligible spot (the same `is_sea` test `Action::Drowning` itself starts from), gets `climbing` - `SPIRIT_CLIMB_TICKS` (32 turns, 2.67 s), a real sustained rise of `SPIRIT_CLIMB_RATE` (40 height units/turn, no gravity, no deceleration) set directly on `motion.height` and bypassing the general physics step (no touchdown, no gravity - its own branch in `Unit::tick` instead); everyone else gets the brief, stationary `SPIRIT_CALM_TICKS` (4 turns, 0.33 s) variant. Either way the unit is gone from `GameMap::units` once `left` runs out (`UnitEvent::Gone`, removed at the end of the tick). The client rebuilds its unit views and shadows when the count changes and does not glide a unit from another one's place. Drawn (`art::pose_for`, `art::shown_dir`): the calm spirit as the body lying (the fall's lying frame, VSTART 38, the shaman's 85); the climbing one in its own pose (VSTART 40, a wildman's 31), a wildman's turning 91/2048 a turn from its facing (`WILD_SPIRIT_SPIN`, over the 8 sprite directions). |
 
 Health: 2000. Orders are ignored while drowning, dying or dead.
 
@@ -168,19 +168,59 @@ whole 70-turn burn, gated by a ghost check rather than panic's blast flag; `catc
 whole burn already matches.
 
 ## Formations (done: `formation.rs`)
-The original's internal models 10/1 and 10/6 are a formation system (pop3-rev-analysis.md "Formations" [exe]), not
-Preacher Attract. A unit joins or creates one whenever a global "formations off" switch (normally clear) is clear
-and its current order kind "wants formation": true for a plain move (kind 3), false for attack (kinds 19/21). Up to
-12 members are held at fixed per-slot offsets around a controller that jitters its heading now and then.
-Ours (`Command::Formation`, `GameMap::move_orders`): a plain group move (kind 3's clearest case only, not attack or
-entering a building) still gives each walker its own one-shot standing spot (`slots.rs`, never on a tree or another
-unit); with more than one walker they also join one shared formation that keeps nudging their targets towards a
-slot grid turning slowly around the order's destination. A formation is its own typed list, not a `Coordinator`
-(coordinators.md). Guessed or simplified, not traced: the slot table and its 16-unit pitch (ours reuses `slots.rs`'s
-standing pitch: the literal 16 would stand members on top of each other here), the jitter's rhythm, the controller
-staying at the destination (whether the original's advances is unknown), dropping a member once pathing gives up
-on its slot (`Action::Stranded`) instead of the original's "≥ 568 units off its slot with a bad heading and an
-unreachable path", and the group joining together in one `Command::Formation` alongside its `Command::OrderUnit`s.
+The original's internal models 10/1 and 10/6 are a formation system (pop3-rev-analysis.md "Formations" and
+"Formations, guard posts and sidestepping" [exe]), not Preacher Attract: a block of walkers marching straight behind a
+leader. It forms on the way, not at the order, and breaks up near the end, each member walking the rest alone.
+
+**Membership: always exactly one person kind per formation, never mixed** (pop3-rev-analysis.md "Formation
+membership: exact type match, never mixed" [exe]). A brave only ever joins or forms up with other braves, a
+warrior only with other warriors, and so on - whether joining an existing formation or being swept into a brand
+new one, the match is always the exact same person kind (brave/warrior/preacher/spy/firewarrior/shaman), never a
+looser category, and never the leader's or controller's kind alone. A disguised spy is matched on its real kind
+and tribe, never on the tribe it is disguised as. A "mixed" block the player remembers seeing (braves and warriors
+together) is several same-kind formations seeded from the same move order, starting the same turn and marching to
+the same destination side by side - never literally one shared group. When several units given one move order end
+up forming a brand new group (no compatible existing one nearby), they are all enlisted together on that same
+turn, not one at a time as each clears its own cooldown. The whole group then marches at one fixed speed set once
+at creation from whichever member became its leader - never a real issue, since every member necessarily shares
+that leader's exact kind (and so its speed) by construction.
+
+As traced, and ours (`formation.rs`, `GameMap::tend_formations`, before the units' own turn):
+- **Who:** a tribe's person on a plain move order, walking out in the open on the ground (the original's "wants
+  formation" order kinds; ours: the plain move only, `Unit::plain_walk`). Not a wildman, never an angel.
+- **Joining:** a walker in none, that has walked 24 turns and whose 24-turn cooldown is over, tries once (every try
+  starts the cooldown again). It joins an existing formation of its tribe and kind whose point is closer than 2104
+  on both axes, heading within 113/2048 of its own heading to its target, with a free slot. Else it makes one with
+  every walker of its tribe and kind in rings 0-3 of cells around it heading the same way: with 2 or more, the one
+  closest to its own target leads; the point is where the leader stands, the heading the leader's own, fixed; the
+  speed its kind's SPEED + SPEED/16, fixed; the others join the same turn, up to 11 members.
+- **Slots** (turned to the heading, slot 0 the point, the leader's): a grid of 4 rows of 3 (rows 0/288/576/864
+  behind, columns centre and ±288), or a wedge in units of 128 (the tip, arms (±1,-1) to (±3,-3), back row (0,-3),
+  (±1,-3), (±2,-3)). The grid lasts 32 + rand&31 turns, then a 1 in 8 draw gives the wedge for 64 turns, back to
+  the grid for 24 + rand&7.
+- **Marching:** when the leader is within 72 of the point, the point moves on by the speed along the heading. A
+  member within 72 of its slot moves at the formation's speed if the leader is in place, else waits; further away,
+  it hurries straight at its slot at its own SPEED x 1.5, whatever its route says.
+- **Leaving:** a member leaves when it is gone or off its walk (a new order, arrived, blown, thrown), within 568 of
+  its own target on both axes, heading more than 113 off the formation's, more than 2048 from its slot, or
+  sidestepping; it walks on alone after a 24-turn cooldown. One member left: the formation dissolves.
+
+Ours where the trace is silent or ours lacks the piece:
+- **[ours]** Which slot a member takes: the free one nearest to it. The original's "slot distance check (<= 64
+  difference)" on joining is not modelled.
+- **[guess]** The leader is kept as a unit id; when it leaves, the member closest to its own target leads in slot 0
+  (docs/todo/tick.md has the `[spec]` question).
+- **[ours]** Ours has no sidestep search: a led step refused (a building, a cliff, the sea) lets the member go, and
+  it plans its own route from there.
+- **[ours]** A formation tells each member how to move every turn (`WorldEvent::Led`, a `formation::Lead`), used
+  by that turn's step in place of its route; a member keeps its own order and target throughout. A group move
+  order still gives each walker its own standing spot near the destination (`slots.rs`), where it ends after the
+  formation breaks up. A formation is its own typed list, not a `Coordinator` (coordinators.md).
+
+The debug overlay (`F4`, `debug_overlay::formation_marks`) draws each formation in its shape's colour (grid or
+wedge): its point with an arrow along the heading, a big ring round the leader, each member's slot (faint, with a
+line from the member, while it hurries there), and a fading ring round a walker waiting out its cooldown.
+`MARCH=x,z MARCH_TICKS=N` sets up a shot of the player's people marching.
 
 ## Patrol orders (done: `game_core::patrol`, `game_core::hidden_point`)
 A unit, or several selected together, can be given up to **8 patrol points**
@@ -518,7 +558,10 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   shaman: an animation per tribe) gets an atlas per tribe. The shader rounds pixel art with Scale2x (EPX, on the
   indices) `POP3_SPRITE_UPSCALE` times larger (4 by default, 1 for plain texels) and filters linearly by hand (no
   blocky pixels), colours weighted by alpha so edges don't darken, with a health bar over the head (green -> yellow -> red) shown while the unit is alive and selected, or under the
-  mouse for the player's own units (`hover::Hoverable::health`).
+  mouse for the player's own units (`hover::Hoverable::health`). With the options' Health bars on (`HealthBars`, kept
+  in the settings; the original's display flag, commands 100/101, its key not traced), also over every damaged person
+  of the player's, with either art, but one low on life (its sparkles instead) or a ghost (`units::bar_shown`,
+  pop3-rev-analysis.md "Status markers over people").
   Feet on the ground right under the unit (`Grounded` with no footprint), sprite and bar raised to its `motion.height`
   off the ground (terrain height units at the terrain's scale, glided between ticks, `drawn_lift`; the shadow stays
   on the ground). Sprite and bar are drawn pulled
@@ -539,8 +582,10 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   (as in the original). Own invisible and ghost people are drawn translucent (`units::ghost_material`: a cached
   alpha-blended clone of the unit's own kind+tribe+alpha-mode material at alpha 0.34, `pop3_format::ghost`'s 66%
   mix table decoded for the record but not replayed per pixel - docs/specs/sprites.md "Ghost"). `Statuses::ghost`
-  is set by the Ghost Army spell (spells.md "Ghost Army", `game_core::ghost_army`), never expiring on its own. Not
-  yet: the low-health sound, invisible flickering faster near expiry, invisible enemies hidden, and (spells.md
+  is set by the Ghost Army spell (spells.md "Ghost Army", `game_core::ghost_army`), never expiring on its own. Another tribe's invisible
+  people are not drawn at all, nor their shadow or markers, and cannot be hovered (`units::unseen`, pop3-rev-analysis.md
+  "Order validation: invisible enemies, wildmen, empty trees"). Not
+  yet: the low-health sound, invisible flickering faster near expiry, and (spells.md
   "Ghost Army") a ghost's own death cue (a sound and a short generic flash in the original, instead of the normal
   spirit-rise) and Ghost Army's own tick-1 cosmetic mist burst. Sandbox Units has each
   follower kind with each marker, then all at once.

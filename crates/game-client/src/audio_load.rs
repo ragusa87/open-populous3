@@ -14,17 +14,19 @@ use std::sync::Arc;
 
 const MUSIC_FILE: &str = "PopDrones22.SDT";
 const SFX_FILE: &str = "Soundd2.sdt";
+/// The fight sounds: punches, swords, yells, hit grunts (sound.md "Sound ids").
+const FIGHT_FILE: &str = "POPfightnew.SDT";
 
 /// Every cue looked up in `Soundd2`.
 pub fn cues() -> Vec<SoundCue> {
     use SoundCue::*;
     let mut cues = vec![
-        Click, PlanPlaced, PlanRefused, PlanTurned, FlybyStart, FlybyCancel, MessageNew, MessageBounce, DiscoverySpell, DiscoveryBuildingPop, DiscoveryBuildingPath, DiscoveryBuildingCircle, DiscoveryBuildingEnd, ShamanSelect, FollowerOk, ShamanYes, Death, ShamanDie, EnemyShamanDie, GhostDie, Drown, IntoAir, IntoWind,
-        ShamanScream, EnemyShamanScream, Land, ShamanLand, OnFire, Converted, Invisible, InvisibleOff, Mutter, Chop, ChopPickUp, Hammer, Stomp, Eat,
+        Click, CameraJump, PlanPlaced, PlanRefused, PlanTurned, FlybyStart, FlybyCancel, MessageNew, MessageBounce, DiscoverySpell, DiscoveryBuildingPop, DiscoveryBuildingPath, DiscoveryBuildingCircle, DiscoveryBuildingEnd, ShamanSelect, FollowerOk, ShamanYes, Death, ShamanDie, EnemyShamanDie, GhostDie, Drown, IntoAir, IntoWind,
+        ShamanScream, EnemyShamanScream, Land, ShamanLand, OnFire, Converted, Sermon, EnemySermon, Punch, PunchTrade, SwordClash, SwordFlash, HitGrunt, Invisible, InvisibleOff, Mutter, Chop, ChopPickUp, Hammer, Stomp, Eat,
         WildEat, Drink, WildDrink, BuildingDone, Whoosh, BlastImpact, Thunder, Splash, Wind, Swarm, Swamp, ErodeRumble, QuakeRumble, QuakeCrack,
         VolcanoRumble, VolcanoRise, Lava, GroundFire, FireCatches, BuildingFire, WoodCrack, BranchSnap, BridgeCast, BridgeCast2, HypnotismCast,
         GhostArmyCast, ConvertCast, FlattenCast, AngelCast, AngelFall, AngelLand, Throw, BoatRide, BalloonRide, BoatExplode, BalloonPop, StoneRise,
-        StoneHeadNod, BattleCrowd, ShieldHum,
+        StoneHeadNod, BattleCrowd, ShieldHum, LowHealth,
     ];
     for n in 1..=4 {
         cues.extend([FollowerBow(n), SpyBow(n), PreacherBow(n), SpyOk(n), PreacherOk(n)]);
@@ -43,21 +45,31 @@ pub fn cue_info(cue: SoundCue, record: &SoundIdRecord) -> CueInfo {
 }
 
 /// The clips of an id's entry range, as WAV, numbered from 1 in range order; empty entries left out.
-pub fn id_clips(record: &SoundIdRecord, bank: &SoundBank, data: &[u8]) -> Vec<SoundClip> {
+pub fn id_clips(record: &SoundIdRecord, bank: &SoundBank, data: &[u8], file: &str) -> Vec<SoundClip> {
     (record.first..=record.last)
         .filter_map(|i| bank.entries.get(i as usize).map(|e| (i, e)))
         .filter(|(_, e)| !e.is_placeholder() && !e.is_compressed())
-        .map(|(i, e)| clip((i - record.first + 1) as u8, e.wav(data), format!("{SFX_FILE}#{i} {} id=0x{:02X}", e.name, record.id)))
+        .map(|(i, e)| clip((i - record.first + 1) as u8, e.wav(data), format!("{file}#{i} {} id=0x{:02X}", e.name, record.id)))
         .collect()
 }
 
-/// Each cue's family of `Soundd2` entries through the sound id table; cues of a silent id or with no entry left out.
+/// Each cue's family of `Soundd2` entries through the sound id table; cues of a silent id or with no entry left out,
+/// and the fight bank's (`fight_families`).
 pub fn sfx_families(bank: &SoundBank, data: &[u8]) -> HashMap<SoundCue, Family> {
+    families(bank, data, SFX_FILE, false)
+}
+
+/// Each fight cue's family of `POPfightnew` entries (`audio_ids::FIGHT_IDS`).
+pub fn fight_families(bank: &SoundBank, data: &[u8]) -> HashMap<SoundCue, Family> {
+    families(bank, data, FIGHT_FILE, true)
+}
+
+fn families(bank: &SoundBank, data: &[u8], file: &str, fight: bool) -> HashMap<SoundCue, Family> {
     let mut by_id: HashMap<u8, Vec<SoundClip>> = HashMap::new();
     let mut sounds = HashMap::new();
     for cue in cues() {
-        let Some(record) = audio_ids::record(cue.id()) else { continue };
-        let clips = by_id.entry(record.id).or_insert_with(|| id_clips(record, bank, data)).clone();
+        let Some(record) = audio_ids::record(cue.id()).filter(|r| audio_ids::is_fight(r.id) == fight) else { continue };
+        let clips = by_id.entry(record.id).or_insert_with(|| id_clips(record, bank, data, file)).clone();
         if !clips.is_empty() {
             sounds.insert(cue, Family { info: cue_info(cue, record), clips });
         }
@@ -101,6 +113,10 @@ pub fn load_original(sound_dir: &Path) -> SoundLibrary {
     match read(sound_dir, SFX_FILE).and_then(|data| Ok((SoundBank::parse(&data)?, data))) {
         Ok((bank, data)) => library.sounds = sfx_families(&bank, &data),
         Err(e) => warn!("sounds {SFX_FILE} not loaded: {e}"),
+    }
+    match read(sound_dir, FIGHT_FILE).and_then(|data| Ok((SoundBank::parse(&data)?, data))) {
+        Ok((bank, data)) => library.sounds.extend(fight_families(&bank, &data)),
+        Err(e) => warn!("fight sounds {FIGHT_FILE} not loaded: {e}"),
     }
     for n in 0..DRUM_BANKS {
         let file = drum_file(n);
@@ -181,6 +197,18 @@ mod tests {
         assert_eq!(sounds[&SoundCue::Land].info.volume, 80);
         assert!(sounds[&SoundCue::Click].info.while_paused);
         assert!(!sounds.contains_key(&SoundCue::CastShout(SpellKind::Teleport)), "no shout of its own");
+    }
+
+    #[test]
+    fn fight_cues_play_from_the_fight_bank_only() {
+        let entries: Vec<(&[u8], u8, Vec<u8>)> = (0..40).map(|_| (&b"f"[..], 0x02u8, vec![0u8; 4])).collect();
+        let data = container(&entries);
+        let bank = SoundBank::parse(&data).unwrap();
+        let fight = fight_families(&bank, &data);
+        assert_eq!(fight[&SoundCue::SwordClash].clips.len(), 7, "entries 15-21");
+        assert_eq!(fight[&SoundCue::SwordClash].clips[0].reference, "POPfightnew.SDT#15 f id=0x27");
+        assert!(!fight.contains_key(&SoundCue::Chop), "not a fight id");
+        assert!(!sfx_families(&bank, &data).contains_key(&SoundCue::Punch), "never from Soundd2");
     }
 
     #[test]

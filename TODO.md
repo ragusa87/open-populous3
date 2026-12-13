@@ -13,9 +13,8 @@ What a match plays through today. Bugs and gaps here are the most visible, and t
 AI drives units through the same orders and coordinators as a human; the content tier dresses up the same spells
 and buildings).
 
-- [Combat](docs/todo/combat.md): sermon timing from `constant.dat`, the
-  no-shove option, firebolt gaps (line of fire, vehicles, the shaman's half life), hit/death anims, CC0 fight poses.
-- [The tick](docs/todo/tick.md): the order model's slots and patrol leftovers, formation guesses, burning-building
+- [Combat](docs/todo/combat.md): CC0 fight poses (needs Blender), the shaman's own conversion look (spec).
+- [The tick](docs/todo/tick.md): the order model's slots and patrol leftovers, formation leader/joining (spec), burning-building
   edge cases, fire sound and stats, the landing dust and totem smoke as world views.
 - [Units](docs/todo/units.md): settling/wildmen/spies leftovers, physics (air spin, ground
   slide), vehicle extras, replanning on route changes only, building selection, unidentified anims, CC0 clips.
@@ -53,7 +52,7 @@ Level and world correctness that is mostly stable already rather than blocking a
 ## Priority 4 — presentation and UX polish
 Additive and mostly independent of the tiers above: chip away at these alongside anything else.
 
-- [UI and editor](docs/todo/ui.md): the game's own alerts, encyclopaedia, minimap marks, the planet view's globe and enemy towers' discs, original panel
+- [UI and editor](docs/todo/ui.md): the game's own alerts, encyclopaedia, minimap leftovers, original panel
   and keymap leftovers, editor save and smooth brush.
 - [Tooltips](docs/todo/tooltips.md): a query for people, an in-game check of two rows.
 - [Menu and sandboxes](docs/todo/menu.md): the original menu look, star map, credits, the tutorial's first-run

@@ -155,7 +155,8 @@ impl Coordinator for Challenge {
                     events.push(WorldEvent::Placed { unit: a.id, at: target_at });
                 }
                 if reached((a.x, a.z), target_at) && waiting == Role::Waiting {
-                    if matches!(self.phase, Phase::Recharge { .. }) {
+                    // No pushing (`GameMap::no_push`): reaching the target starts the fight ("Pre-fight" [exe]).
+                    if matches!(self.phase, Phase::Recharge { .. }) || world.no_push {
                         return Step { finished: true, events: vec![WorldEvent::StartMelee { attacker: a.id, target: t.id }] };
                     }
                     events.push(WorldEvent::Shove { attacker: a.id });
@@ -257,6 +258,15 @@ mod tests {
         assert!(map.unit(t).unwrap().motion.airborne(), "thrown");
         assert_eq!(map.unit(t).unwrap().health, life, "a shove does not hurt");
         until(&mut map, 60, |m| role(m, t) == Some(Role::Waiting)).expect("stands again");
+    }
+
+    #[test]
+    fn with_no_pushing_reaching_the_target_starts_the_fight() {
+        let (mut map, a, t) = pair(3);
+        map.no_push = true;
+        until(&mut map, 200, |m| !m.coordinators.melees.is_empty() || role(m, t) == Some(Role::Shoved)).expect("one or the other");
+        assert!(role(&map, t) != Some(Role::Shoved), "never shoved");
+        assert!([a, t].iter().all(|&u| matches!(map.unit(u).unwrap().action, Action::Melee { .. })));
     }
 
     #[test]

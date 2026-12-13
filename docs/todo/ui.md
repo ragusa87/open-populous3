@@ -51,45 +51,30 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   vehicles (ours: their crews; our selection holds people only).
 
 ## Minimap and planet view
-- [ ] Minimap marks (`hud/minimap.rs`, terrain only today; placement and sizes in pop3-rev-analysis.md "Minimap and
-  planet view"): persons 2 x 2 and buildings 2 x 2 in tribe colours, wildmen 1 px, the shaman a ringed disc,
-  blinking crossed swords (hfx 59) at each fight, nothing for vehicles, trees or effects; a player-colour circle and
-  a white north needle at the centre. Then units.md's spy note (real colour until the disguise settles).
-- [ ] Minimap input and look as the original: the click's measured 2 x 0.83 cells per pixel scale and pointer put
-  back (ours: the point under the pointer), its sound 0xDE, right click opens the planet view, not clickable while
-  the planet view is open; the original's per-pixel base image (ours: one colour per cell); a minimap window on our
-  own (`--no-original`) panel.
+- [ ] Minimap marks leftovers (ui-and-editor.md "Panel", pop3-rev-analysis.md "Minimap"): the tribes' second
+  shade for buildings and palette 0xBF for wildmen (ours: a darker tribe colour, a tan), the discoveries' 1-pixel
+  near-black dots, the swords as sprite 59 with an install, the shaman's smaller disc at lower detail; then
+  units.md's spy note (real colour until the disguise settles).
+- [ ] [spec] Minimap marks' 3-cell +z offset (pop3-rev-analysis.md "Minimap"): whether the base image's rows have
+  it too (ours: no offset).
+- [ ] Minimap input as the original: the click's measured 2 x 0.83 cells per pixel scale and the pointer put back
+  at the centre, repeating every frame once held 5 (ours: the point under the pointer, then a drag); the
+  original's per-pixel base image (ours: one colour per cell).
 - [ ] Planet view leftovers over the marks (ui-and-editor.md "Planet view", pop3-rev-analysis.md "Minimap and planet
-  view" "What the globe shows"): the slot-0 occupant's attack reach outlined round the player's towers' discs, and
-  enemy towers' 2-cell disc once explored; another tribe's things hidden inside its spy-garrisoned towers' discs and in a vehicle
-  carrying a spy; the pulsing spell range round the shaman; the plan being placed (blinking grey where it cannot go);
-  effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
-- [ ] Drum tower coverage radius (same section): `R + floor(h * R / 2048)` with `h` the tower's height (0..1024);
-  ours adds 0 (`footprints::HEIGHT_BONUS`).
+  view" "What the globe shows"): effects' rings; a disguised spy's colour; the drum tower's icon by its real last garrison slot.
 - [ ] Planet view marks (pop3-rev-analysis.md "Planet view, dialog and panel details"): the reincarnation stone is
   a
   grey 5 x 5 disc under a tribe-coloured 5 x 5 ring and 3 x 3 ring (a coloured circle with a plus: both readings
   agree); boat and balloon icons have their tribe colours baked in (ours a tribe-coloured envelope: right).
-- [ ] Towers' sight mark (same section): a filled translucent disc (alpha 48/255); a solid ring only when the
-  first garrison slot holds a preacher or a firewarrior (ours: a ring without fill).
-- [ ] Planet view globe keys (same section): the arrows pan the north-up globe, no rotation: about 15 cells a
-  second
-  (four times with the fast modifier), Up north, Left west (ours turn it; [plan](../plans/planet-globe.md)).
-- [ ] Planet view globe light: the scale is 64, not 16 (`shade = clamp(64 (...), 20, 63)`, 52 at the centre),
-  grey = min(8 shade, 255) plus a specular above shade 44 (pop3-rev-analysis.md "Planet view, dialog and panel
-  details"; `projection::SHADE_SCALE`).
-- [ ] Planet view globe ([plan](../plans/planet-globe.md)): the north-up stereographic globe, spin and its stop (the stars scrolling with it), the 0.75 s transition and
-  Shift/Ctrl + Enter's instant switch, the minimap not clickable while it is open.
+- [ ] [spec] Planet view globe keys (same section): the arrows pan it about 15 cells a second (ours,
+  `globe::KEY_TURN`), four times with "the fast modifier": which key that is.
+- [ ] [spec] Planet view globe specular (pop3-rev-analysis.md "Planet view, dialog and panel details"): its form
+  above shade 44, and its colour; ours adds a grey `8 (shade - 44)` out of 255 (`projection::tint`, a guess).
 
 ## Keymap and tools
 - [ ] Original keymap (shortcuts.md, dev mode off): F1, S (level status), groups 1-6 (Shift / Alt), camera points
   Z/X/C/V (Shift stores), `\` follow, Shift+Enter, `L` commandee; Stop and CastSelf have dev keys only. Space's
   last two meanings (level status once won or lost, camera to the pending combat alert) wait for those features.
-- [ ] Debug overlay (`F4`, `debug_overlay.rs`): reported "invisible overlay across the globe", cause not found. An
-  audit of `draw()` itself found nothing (every unit-to-cell conversion and `torus_delta_cells` use checks out);
-  next suspects: `grounded::ground_point()`, `CurrentMap`/map-loading staleness, a `rig.focus`/`CurveParamsRes`
-  mesh-to-cell scale mismatch. Fix before adding the patrol-points visualization (Units, "Order model"), which
-  reuses `draw()`'s helpers.
 
 ## World editor
 ui-and-editor.md "World editor".

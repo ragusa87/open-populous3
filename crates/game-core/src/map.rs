@@ -186,6 +186,9 @@ pub struct GameMap {
     /// (`tend_auto_housing`); a script's `SET_AUTO_BUILD`/`SET_AUTO_HOUSE` turn them off and on for blue.
     pub auto_work: [bool; TRIBES],
     pub auto_housing: [bool; TRIBES],
+    /// No pushing in fights (a script's `TURN_PUSH OFF`, combat.md "Challenge"): a challenger reaching its target
+    /// starts the melee with no shove, and a knocking blow in a melee throws nobody back.
+    pub no_push: bool,
     /// What the scripts ask of the human's screen (script_ui.rs).
     pub script_ui: crate::script_ui::ScriptUi,
     /// The level's messages and the open dialog (message.rs); an open dialog holds the turn
@@ -246,7 +249,7 @@ impl GameMap {
     pub(crate) fn bare(name: impl Into<String>, terrain: Heightmap, sites: Vec<ReincarnationSite>) -> Self {
         let tribes = Tribes::from_sites(&sites);
         let shading = CellShading::new(terrain.size(), SunParams::default());
-        GameMap { name: name.into(), theme: None, terrain, sites, tribes, units: Vec::new(), trees: Vec::new(), buildings: Vec::new(), granted: Vec::new(), discoveries: Vec::new(), totems: Vec::new(), triggers: Vec::new(), wood: Vec::new(), tribe_state: per_player(crate::tribes::TribeState::demo()), campfires: Vec::new(), walls: Walls::default(), blockers: Default::default(), no_access: BTreeSet::new(), start_camera: Some(OUR_MAPS_CAMERA), markers: None, object_bank: 0, shaman_omni: false, tutorial: false, blast_pushes: Vec::new(), fog: None, effects: Registry::default(), debris: Registry::default(), coordinators: Coordinators::default(), formations: Vec::new(), bolts: Registry::default(), fireballs: Registry::default(), site_shots: Registry::default(), vehicles: Registry::default(), patrol_points: Registry::default(), hidden_points: Registry::default(), ashes: Default::default(), plants: Vec::new(), shading, outcome: None, melee_wins: [0; TRIBES], melee_deaths: [0; TRIBES], fires_put_out: [0; TRIBES], kills: [[0; TRIBES]; TRIBES], now: Tick::ZERO, next_id: 1, rng: Lcg(0), multiplayer: false, tribe_scripts: Vec::new(), ai: Vec::new(), active_flyby: None, user_inputs_disabled: false, world_view: [false; TRIBES], auto_work: [true; TRIBES], auto_housing: [true; TRIBES], script_ui: Default::default(), messages: Default::default(), balance: crate::balance::Balance::ours() }
+        GameMap { name: name.into(), theme: None, terrain, sites, tribes, units: Vec::new(), trees: Vec::new(), buildings: Vec::new(), granted: Vec::new(), discoveries: Vec::new(), totems: Vec::new(), triggers: Vec::new(), wood: Vec::new(), tribe_state: per_player(crate::tribes::TribeState::demo()), campfires: Vec::new(), walls: Walls::default(), blockers: Default::default(), no_access: BTreeSet::new(), start_camera: Some(OUR_MAPS_CAMERA), markers: None, object_bank: 0, shaman_omni: false, tutorial: false, blast_pushes: Vec::new(), fog: None, effects: Registry::default(), debris: Registry::default(), coordinators: Coordinators::default(), formations: Vec::new(), bolts: Registry::default(), fireballs: Registry::default(), site_shots: Registry::default(), vehicles: Registry::default(), patrol_points: Registry::default(), hidden_points: Registry::default(), ashes: Default::default(), plants: Vec::new(), shading, outcome: None, melee_wins: [0; TRIBES], melee_deaths: [0; TRIBES], fires_put_out: [0; TRIBES], kills: [[0; TRIBES]; TRIBES], now: Tick::ZERO, next_id: 1, rng: Lcg(0), multiplayer: false, tribe_scripts: Vec::new(), ai: Vec::new(), active_flyby: None, user_inputs_disabled: false, world_view: [false; TRIBES], auto_work: [true; TRIBES], auto_housing: [true; TRIBES], no_push: false, script_ui: Default::default(), messages: Default::default(), balance: crate::balance::Balance::ours() }
     }
 
     /// `bare`, with the sandboxes' spells for every player.
@@ -322,6 +325,7 @@ impl GameMap {
             world_view: [false; TRIBES],
             auto_work: [true; TRIBES],
             auto_housing: [true; TRIBES],
+            no_push: false,
             script_ui: Default::default(),
             balance,
         }
@@ -1514,10 +1518,6 @@ impl GameMap {
                 }
                 None
             }
-            Command::Formation { player, units, to } => {
-                self.form_up(player, &units, to);
-                None
-            }
             Command::CancelFlyby { .. } => {
                 self.cancel_flyby();
                 None
@@ -1542,24 +1542,6 @@ impl GameMap {
                 self.reveal_spy(player, unit);
                 None
             }
-        }
-    }
-
-    /// `Command::Formation`: the player's own units among `units` still walking (so not already busy with
-    /// something else by the time this applies), up to `formation::MAX_MEMBERS`, become one new formation seeded at
-    /// `to` ("Formations" [exe]). A lone walker needs no spacing: a no-op below two. Each walker's own move order
-    /// (`move_orders`, applied before this one) already took it out of whatever formation it was in through
-    /// `start_order`'s `leave_formation` - a unit reassigned elsewhere leaves its old formation right away rather
-    /// than having to finish walking to its old slot first.
-    fn form_up(&mut self, player: TribeId, units: &[UnitId], to: (u16, u16)) {
-        let members: Vec<UnitId> = units
-            .iter()
-            .copied()
-            .filter(|&id| self.unit(id).is_some_and(|u| u.owner == player && matches!(u.action, Action::Walking { .. })))
-            .take(crate::formation::MAX_MEMBERS)
-            .collect();
-        if members.len() > 1 {
-            self.formations.push(crate::formation::Formation::new(player, to, members));
         }
     }
 
@@ -1845,13 +1827,8 @@ impl GameMap {
             }
         }
         dirty.extend(self.cast_when_in_range());
-        let in_formation = |id: UnitId| self.formations.iter().any(|f| f.members.iter().any(|&(m, _)| m == id));
         for (i, &arrived) in arriving.iter().enumerate() {
-            // A formation member keeps the spot it was nudged onto even if another unit already stands there
-            // (formation.rs slots are not spot.rs aware): relocating it here would only have the formation nudge it
-            // straight back next turn, forever. It leaves the formation once idle like any other member; nothing
-            // moves it again until a new order does.
-            if arrived && self.units[i].action == Action::Idle && self.units[i].in_the_open() && !in_formation(self.units[i].id) {
+            if arrived && self.units[i].action == Action::Idle && self.units[i].in_the_open() {
                 let u = &self.units[i];
                 let (taken, spot) = (self.taken_spots(&[u.id]), slots::spot_of((u.x, u.z)));
                 if taken.contains(&spot) && let Some(&free) = slots::free_spots_near(&self.ground(), spot, &taken, 1).first() {
@@ -2117,19 +2094,91 @@ impl GameMap {
         self.apply_events(events)
     }
 
-    /// Every formation's turn (formation.rs), reading the map as it was before any of them: each one drops its own
-    /// members no longer walking (arrived, reassigned, dead, or stranded) and nudges the rest towards their own
-    /// slot; the finished ones (no members left) removed, their events applied in order.
+    /// Every formation's turn (formation.rs), reading the map as it was before any of them: each lets go of the
+    /// members that leave and leads the rest (`WorldEvent::Led`); the finished ones removed, their events applied in
+    /// order. Then the walkers ready to march join or make formations (`join_formations`).
     fn tend_formations(&mut self) -> Vec<DirtyRect> {
         let (mut formations, mut rng) = (std::mem::take(&mut self.formations), self.rng);
         let mut events = Vec::new();
         formations.retain_mut(|f| {
-            let (finished, step_events) = f.tick(self.now, self, &mut rng);
+            let (finished, step_events) = f.tick(self, &mut rng);
             events.extend(step_events);
             !finished
         });
         (self.formations, self.rng) = (formations, rng);
-        self.apply_events(events)
+        let dirty = self.apply_events(events);
+        self.join_formations();
+        dirty
+    }
+
+    /// Each walker ready to march (`formation::may_march`, walked `WALKED_TO_JOIN` turns, its cooldown over, in none)
+    /// tries, by id: it joins the nearest formation that welcomes it, else makes one with the others around it
+    /// (`make_formation`). Every try starts its cooldown again, so a walker alone tries once every `COOLDOWN` turns.
+    fn join_formations(&mut self) {
+        use crate::formation;
+        for i in 0..self.units.len() {
+            let u = &self.units[i];
+            if u.formation_cooldown > 0 || u.walked < formation::WALKED_TO_JOIN || !formation::may_march(u) || self.formations.iter().any(|f| f.has(u.id)) {
+                continue;
+            }
+            let (Some(owner), Some(heading)) = (u.owner.tribe(), formation::heading_of(u)) else { continue };
+            let (id, kind, pos) = (u.id, u.kind, (u.x, u.z));
+            self.units[i].formation_cooldown = formation::COOLDOWN;
+            let near = self.formations.iter_mut().filter(|f| f.welcomes(owner, kind, pos, heading)).min_by_key(|f| torus_dist2(f.at, pos));
+            if let Some(f) = near {
+                f.enlist(id, pos);
+                continue;
+            }
+            if let Some(f) = self.make_formation(i, owner, heading) {
+                self.formations.push(f);
+            }
+        }
+    }
+
+    /// A new formation around `self.units[seed]` ("Formation membership" [exe]): every walker in rings 0 to
+    /// `formation::RINGS` around it of its tribe and kind, ready to march, in none, heading its way. With two or
+    /// more, the one closest to its own target leads, from where it stands; the others nearest to it join the same
+    /// turn, up to `MAX_MEMBERS`. None when it is alone.
+    fn make_formation(&mut self, seed: usize, owner: TribeId, heading: u32) -> Option<crate::formation::Formation> {
+        use crate::formation;
+        let s = &self.units[seed];
+        let (kind, cell) = (s.kind, s.cell());
+        let size = self.terrain.size() as i32;
+        let ring = |c: (i32, i32)| {
+            let d = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size));
+            d(c.0, cell.0).max(d(c.1, cell.1)) <= formation::RINGS
+        };
+        let candidates: Vec<usize> = (0..self.units.len())
+            .filter(|&j| {
+                let u = &self.units[j];
+                u.owner.tribe() == Some(owner)
+                    && u.kind == kind
+                    && formation::may_march(u)
+                    && ring(u.cell())
+                    && formation::heading_of(u).is_some_and(|h| formation::same_heading(h, heading))
+                    && !self.formations.iter().any(|f| f.has(u.id))
+            })
+            .collect();
+        if candidates.len() < 2 {
+            return None;
+        }
+        let left_to_go = |j: usize| match self.units[j].action {
+            Action::Walking { to } => torus_dist2((self.units[j].x, self.units[j].z), to),
+            _ => i64::MAX,
+        };
+        let &leader = candidates.iter().min_by_key(|&&j| (left_to_go(j), self.units[j].id)).expect("two candidates");
+        let l = &self.units[leader];
+        let lead_heading = formation::heading_of(l).unwrap_or(heading);
+        let mut f = formation::Formation::new(owner, kind, l.id, (l.x, l.z), lead_heading, &mut self.rng);
+        let mut others: Vec<usize> = candidates.into_iter().filter(|&j| j != leader).collect();
+        others.sort_by_key(|&j| (torus_dist2((self.units[j].x, self.units[j].z), f.at), self.units[j].id));
+        for j in others {
+            let u = &self.units[j];
+            if f.enlist(u.id, (u.x, u.z)) {
+                self.units[j].formation_cooldown = formation::COOLDOWN;
+            }
+        }
+        Some(f)
     }
 
     /// The coordinator `u` takes part in, if it still exists.
@@ -2306,6 +2355,12 @@ impl GameMap {
                 }
                 None
             }
+            WorldEvent::Led { unit, lead } => {
+                if let Some(u) = self.unit_mut(unit) {
+                    u.led(lead);
+                }
+                None
+            }
             WorldEvent::Face { unit, at } => {
                 if let Some(u) = self.unit_mut(unit) {
                     u.face(at);
@@ -2395,6 +2450,14 @@ impl GameMap {
                 if let Some(u) = self.unit_mut(unit) {
                     u.order(crate::unit::Order::MoveTo { x: to.0, z: to.1 });
                     u.ordered_move = false;
+                }
+                None
+            }
+            WorldEvent::WalkOff { unit, to, brisk } => {
+                let now = self.now;
+                if let Some(u) = self.unit_mut(unit) {
+                    u.order(crate::unit::Order::MoveTo { x: to.0, z: to.1 });
+                    (u.ordered_move, u.brisk, u.converted) = (false, brisk, Some(now));
                 }
                 None
             }
@@ -4068,23 +4131,46 @@ mod tests {
         assert!(cells.iter().all(|&(x, z)| (x - c - 2).abs() <= 2 && (z - c - 6).abs() <= 2), "16 units within 2 cells: {cells:?}");
     }
 
+    /// Every unit of `owner`'s ids.
+    fn ids_of(m: &GameMap, owner: TribeId, kind: Option<UnitKind>) -> Vec<UnitId> {
+        m.units.iter().filter(|u| u.owner == Owner::Tribe(owner) && kind.is_none_or(|k| u.kind == k)).map(|u| u.id).collect()
+    }
+
     #[test]
-    fn a_plain_group_move_order_forms_up_and_clears_up_once_everyone_arrives() {
+    fn a_mixed_group_sent_far_marches_in_blocks_of_one_kind_each_and_breaks_up_at_the_end() {
         let mut m = GameMap::sandbox_units();
         m.trees.clear();
+        // Nobody else on the way: the preachers would stop to preach to them.
+        m.units.retain(|u| u.owner == Owner::Tribe(TribeId::Blue));
         let c = MAP_SIZE as i32 / 2;
-        let to = slots::cell_centre((c + 2, c + 6));
-        let group: Vec<UnitId> = m.units.iter().filter(|u| u.owner == Owner::Tribe(TribeId::Blue)).map(|u| u.id).collect();
-        for cmd in m.move_orders(TribeId::Blue, &group, to) {
+        let group = ids_of(&m, TribeId::Blue, None);
+        for cmd in m.move_orders(TribeId::Blue, &group, slots::cell_centre((c + 14, c))) {
             m.apply(&cmd);
         }
-        assert_eq!(m.formations.len(), 1, "one shared formation for the whole group");
-        assert_eq!(m.formations[0].members.len(), group.len().min(crate::formation::MAX_MEMBERS), "up to MAX_MEMBERS joined it");
-        for _ in 0..600 {
-            m.tick();
+        assert!(m.formations.is_empty(), "none at the order itself: they form on the way");
+        run(&mut m, 30);
+        let kinds: Vec<UnitKind> = m.formations.iter().map(|f| f.kind).collect();
+        assert!(kinds.len() >= 2, "a block per kind with two or more walkers: {kinds:?}");
+        for f in &m.formations {
+            assert!(f.members.iter().all(|&(id, _)| m.unit(id).unwrap().kind == f.kind), "never mixed");
+            assert!(f.members.len() >= 2 && f.members.len() <= crate::formation::MAX_MEMBERS);
+            assert!(f.members.contains(&(f.leader, 0)), "the leader holds slot 0");
         }
-        assert!(m.units.iter().filter(|u| u.owner == Owner::Tribe(TribeId::Blue)).all(|u| u.action == Action::Idle), "all arrived");
-        assert!(m.formations.is_empty(), "cleared up once nobody is still walking");
+        let then: Vec<(UnitId, (u16, u16))> = m.formations.iter().map(|f| (f.leader, f.at)).collect();
+        run(&mut m, 40);
+        let marched = then.iter().filter(|(leader, at)| m.formations.iter().any(|f| f.leader == *leader && torus_dist2(f.at, *at) > 1500 * 1500)).count();
+        assert!(marched >= 2, "the blocks march on along their heading: {marched} of {}", then.len());
+        // In place: within the slack a member keeps marching just behind its slot (`formation::IN_PLACE`); a switch to
+        // the wedge sends a few off to their new slot meanwhile.
+        let members: Vec<bool> = m.formations.iter().flat_map(|f| f.members.iter().map(|&(id, k)| m.unit(id).is_some_and(|u| torus_dist2((u.x, u.z), f.slot(k)) <= 100 * 100))).collect();
+        let in_place = members.iter().filter(|&&p| p).count();
+        assert!(3 * in_place >= 2 * members.len(), "the blocks hold together: {in_place} of {} in place", members.len());
+        run(&mut m, 900);
+        let busy: Vec<_> = m.units.iter().filter(|u| u.action != Action::Idle).map(|u| (u.kind, u.cell(), u.action.clone())).collect();
+        assert!(busy.is_empty(), "all arrived: {busy:?}");
+        assert!(m.formations.is_empty(), "broken up near the end, each on to its own spot");
+        let spots: Vec<_> = m.units.iter().filter(|u| u.owner == Owner::Tribe(TribeId::Blue)).map(|u| slots::spot_of((u.x, u.z))).collect();
+        assert_eq!(spots.iter().collect::<BTreeSet<_>>().len(), spots.len(), "one spot each");
     }
 
     #[test]
@@ -4092,29 +4178,43 @@ mod tests {
         let mut m = GameMap::sandbox_units();
         m.trees.clear();
         let c = MAP_SIZE as i32 / 2;
-        let group: Vec<UnitId> = m.units.iter().filter(|u| u.owner == Owner::Tribe(TribeId::Blue)).take(3).map(|u| u.id).collect();
-        for cmd in m.move_orders(TribeId::Blue, &group, slots::cell_centre((c + 2, c + 6))) {
+        let group = ids_of(&m, TribeId::Blue, Some(UnitKind::Brave));
+        for cmd in m.move_orders(TribeId::Blue, &group, slots::cell_centre((c + 14, c))) {
             m.apply(&cmd);
         }
-        assert_eq!(m.formations[0].members.len(), 3);
+        run(&mut m, 30);
+        let &(member, _) = m.formations.iter().find(|f| f.kind == UnitKind::Brave).expect("the braves formed up").members.last().unwrap();
         let elsewhere = slots::cell_centre((c - 6, c - 2));
-        m.apply(&Command::OrderUnit { player: TribeId::Blue, unit: group[0], order: Order::MoveTo { x: elsewhere.0, z: elsewhere.1 } });
-        assert!(
-            m.formations[0].members.iter().all(|&(id, _)| id != group[0]),
-            "reassigned right away, not left to finish walking to its old slot first"
-        );
-        assert_eq!(m.units.iter().find(|u| u.id == group[0]).unwrap().action, Action::Walking { to: elsewhere }, "its new order stands");
+        m.apply(&Command::OrderUnit { player: TribeId::Blue, unit: member, order: Order::MoveTo { x: elsewhere.0, z: elsewhere.1 } });
+        assert!(m.formations.iter().all(|f| !f.has(member)), "reassigned right away, not led to its old slot first");
+        assert_eq!(m.unit(member).unwrap().action, Action::Walking { to: elsewhere }, "its new order stands");
     }
 
     #[test]
     fn a_lone_walker_never_forms_up() {
         let mut m = GameMap::sandbox_units();
         let lone = m.units.iter().find(|u| u.owner == Owner::Tribe(TribeId::Blue) && u.kind != UnitKind::Shaman).unwrap().id;
-        let to = slots::cell_centre((MAP_SIZE as i32 / 2, MAP_SIZE as i32 / 2));
+        let to = slots::cell_centre((MAP_SIZE as i32 / 2 + 14, MAP_SIZE as i32 / 2));
         for cmd in m.move_orders(TribeId::Blue, &[lone], to) {
             m.apply(&cmd);
         }
+        run(&mut m, 40);
         assert!(m.formations.is_empty());
+    }
+
+    #[test]
+    fn walkers_side_by_side_heading_apart_never_form_up() {
+        let mut m = GameMap::sandbox_units();
+        m.trees.clear();
+        let c = MAP_SIZE as i32 / 2;
+        let a = m.spawn(TribeId::Blue, UnitKind::Brave, slots::cell_centre((c, c + 4))).id;
+        let b = m.spawn(TribeId::Blue, UnitKind::Brave, slots::cell_centre((c + 1, c + 4))).id;
+        for (unit, to) in [(a, (c - 14, c + 4)), (b, (c + 14, c + 4))] {
+            let to = slots::cell_centre(to);
+            m.apply(&Command::OrderUnit { player: TribeId::Blue, unit, order: Order::MoveTo { x: to.0, z: to.1 } });
+        }
+        run(&mut m, 40);
+        assert!(m.formations.iter().all(|f| !f.has(a) && !f.has(b)));
     }
 
     #[test]
