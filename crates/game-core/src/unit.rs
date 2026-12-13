@@ -2208,6 +2208,11 @@ impl Unit {
         }
     }
 
+    /// Turns before it may try to join a formation again (formation.rs), for the debug overlay.
+    pub fn formation_cooldown(&self) -> u8 {
+        self.formation_cooldown
+    }
+
     /// Whether its last led step was refused (`follow_lead`).
     pub(crate) fn lead_refused(&self) -> bool {
         self.lead_refused

@@ -217,6 +217,11 @@ Ours where the trace is silent or ours lacks the piece:
   order still gives each walker its own standing spot near the destination (`slots.rs`), where it ends after the
   formation breaks up. A formation is its own typed list, not a `Coordinator` (coordinators.md).
 
+The debug overlay (`F4`, `debug_overlay::formation_marks`) draws each formation in its shape's colour (grid or
+wedge): its point with an arrow along the heading, a big ring round the leader, each member's slot (faint, with a
+line from the member, while it hurries there), and a fading ring round a walker waiting out its cooldown.
+`MARCH=x,z MARCH_TICKS=N` sets up a shot of the player's people marching.
+
 ## Patrol orders (done: `game_core::patrol`, `game_core::hidden_point`)
 A unit, or several selected together, can be given up to **8 patrol points**
 (`Ctrl+Alt + left click`, shortcuts.md) instead of one destination, as long as at least one unit is
