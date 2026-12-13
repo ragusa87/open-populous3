@@ -199,6 +199,41 @@ gate (usage on): the AI may cast the spell only while fill < SP_1_OFF_MAX
   (allowed by `FLYBY_ALLOW_INTERRUPT`, default on): the position, angle and zoom glide to it over fps x 3 (fps <=
   10) or fps x 2. With no end target the glide goes to zeros (untested).
 
+### SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's erosion) [exe]
+Traced 2026-12-13. `SPELL_ATTACK spell marker direction` (case `0x48CD1F` -> `0x492B40` -> `0x4F6A10`) does not
+cast: it queues native AI task 14 for the script's own tribe, which walks the shaman and casts (`0x4C9580`).
+```text
+SPELL_ATTACK spell marker direction (the script's tribe):
+  skip unless cast_mode(spell) == 3 (a charge, a one-shot or free spells) or spell cost <= the tribe's mana
+  skip if the tribe already has a task 14 (one scripted spell attack at a time; the call is simply dropped)
+  skip if all 10 task slots are busy
+  queue task 14 {spell, marker, direction}; direction is stored but never read again (no effect)
+task 14, each time the tribe's tasks run:
+  no shaman, or the task cancelled                  -> free the slot
+  cast_mode(spell) != 3 and cost > mana             -> give up (done)
+  phase 0: marker within cast range of where she stands and the recent-casts bucket allows it
+           -> cast at the marker now, done
+           else: not castable at all -> done; otherwise retry count + 1, go on
+  phases 2-5: short waits (3, then 5), she is put in person state 14 (previous state saved), the tribe's
+           camera/selection notice is queued at the marker, then phase 6
+  phase 6: when she is free to take orders (her state's flag 0x8, unverified meaning) and not on the
+           marker's cell: a move order to the marker cell, try again next time
+           else: in cast range and bucket allows -> cast at the marker, a move order back to the tribe's
+           home point (0x4F6020, unverified), retry count 0, done; not yet -> stay in phase 6
+  done: slot freed
+range: squared cell distance <= range(shaman, spell)^2 + 2
+```
+- `GET_SPELLS_CAST team spell $v` (`0x492790`): `$v` = a per-tribe, per-spell byte, `tribe+0xC26+spell`
+  (`team` given as a field, or the four colour tokens directly). It is cleared with the tribe at level start
+  (`clear_tribe`) and raised by 1 whenever a spell object of that type (0..0x15) is created for the tribe
+  (`init_unit_type_11`, `0x4C18A6`): every cast counts, the player's own and the AI's, scripted or not. A byte:
+  it would wrap after 255 casts.
+- **Level 10.** The computer's script uses these two commands to erode the player's start island with a chain
+  of Erosions, one after another, each ordered once the previous cast has been counted; it hands the computer a
+  one-shot before each, so the casts never depend on its mana. This is the start of the level's "sinking" story
+  (with the atlantis effects, rev/combat.md "Burning, flooding, attacks and moving ground"). Check: with both
+  commands working, the start island wears away over the first minutes.
+
 ### Level 1, live: when red trains, and what the bridge really triggers [measured]
 Two live runs of the campaign's level 1 (red runs `cpscr010`, ai-scripts.md "Worked example"). Run 1 played the
 level the normal way (totem prayers, Land Bridge to the vault island, red brave killed, shaman in the vault,

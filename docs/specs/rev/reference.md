@@ -247,6 +247,11 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x503550, 0x503E60 | flooded sinking stand-in, tilt step |
 | 0x51E300 | building "defended" test (occupants, or people on the plan cells) |
 | 0x478C60, 0x478EE0 | moving ground (level 10): save and flatten; destroy, re-create, raise |
+| 0x492B40 -> 0x4F6A10 | `SPELL_ATTACK`: queue AI task 14 {spell, marker, direction} if castable and none queued - "SPELL_ATTACK and GET_SPELLS_CAST" |
+| 0x4C9580 | AI task 14: walk the shaman to the marker, cast in range, walk home |
+| 0x492790 | `GET_SPELLS_CAST`: reads the per-spell casts byte `tribe+0xC26+spell` |
+| 0x4C18A6 | in `init_unit_type_11`: a new spell object raises its tribe's casts byte |
+| 0x4F3040 / 0x4F2100 | AI cast gates: marker within range^2 + 2 / recent-casts bucket (usage flag `tribe+0x598` bit 4) |
 | 0x44FBD0, 0x42AF10 | animated texture tiles (anibl0-0.dat), loaded with the tiles - "Effect sprites, animated tiles and the frame clock" |
 | 0x4107F0, 0x5261B0 | tint table: level al0-X, else generated and written to alpha.dat; base folder from the command line - "Alpha tables and colour classes" |
 | 0x41C700, 0x47F480 | zoom blend over VCONFIG0.DAT sub-records; camera matrix (pitch) - "Flyby zoom presets (VCONFIG0.DAT)" |

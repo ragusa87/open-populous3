@@ -606,7 +606,12 @@ Other ON/OFF switches:
     update with the attack's outcome (?).
 - `NAV_CHECK team target_type model remember $v`: 1 if attackers can reach the target. `remember` is unknown
   (?), and 0 in the examples. The tutorial recommends calling it before `ATTACK`.
-- `SPELL_ATTACK spell marker direction`: the shaman walks to the marker and casts.
+- `SPELL_ATTACK spell marker direction`: queues one errand for the tribe's shaman: she walks to the marker, casts
+  the spell there once it is in range, then walks home. Dropped when the tribe already has one under way, when
+  the spell is neither charged (a charge, a one-shot, free spells) nor affordable from the tribe's mana, or when
+  all its task slots are busy. `direction` has no effect (stored, never read). Level 10's computer erodes the
+  player's start island this way (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker
+  (level 10's erosion)"). **Not implemented**: a no-op here.
 - `SET_SPELL_ENTRY entry spell mana frequency min_people base`: slot `entry` (from 0) of the shaman's
   automatic spells.
   - `mana` is normally `INT_M_SPELL_x_COST`.
@@ -623,7 +628,9 @@ Other ON/OFF switches:
   is unknown.
 - `GET_SPELLS_CAST team spell $v` and `GET_NUM_ONE_OFF_SPELLS team spell $v`: casts so far, and one-shot
   charges held. **Implemented**: `GET_NUM_ONE_OFF_SPELLS` (`ai_script.rs` `one_shots_held`, the tutorial's Blast
-  and Lightning lessons). `GET_SPELLS_CAST` still answers nothing (no casts counter).
+  and Lightning lessons). `GET_SPELLS_CAST` still answers nothing (no casts counter). In the original it counts
+  every cast of that spell by that tribe since the level started, the player's own included, AI or not (one
+  byte, same rev/ai.md section).
 - `DEFEND_SHAMEN n` sends `n` followers to guard the shaman, like the player's G key.
   `SEND_SHAMEN_DEFENDERS_HOME` releases them.
 - The six `[DONT_]TARGET_*` commands showed no effect in testing (?).

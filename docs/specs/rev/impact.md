@@ -494,3 +494,8 @@ Part of the original engine analysis ([index](README.md)).
   settings (`settings.json`) and saves (`.opsave`) are already kept apart, as in the original. A campaign needs a
   progress record per level with at least WON and REACHED ("Campaign progress and the settings file"), kept
   apart from the named saves; the original's load overwriting the progress is a quirk to decide on, not to copy.
+- ai-scripts.md / `game_core::ai_script`: `SPELL_ATTACK` is a no-op in ours and `GET_SPELLS_CAST` answers
+  nothing; the original queues one shaman errand per tribe (walk to the marker, cast in range, walk home) and
+  counts every cast per tribe and spell from level start ([ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted
+  casts at a marker (level 10's erosion)"](ai.md)). Without both, level 10's computer never erodes the player's
+  start island.

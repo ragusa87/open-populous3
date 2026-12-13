@@ -70,7 +70,12 @@ live: when red trains, and what the bridge really triggers".
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
-- [ ] Queries still answering nothing: `NAV_CHECK`, `GET_SPELLS_CAST` (needs a casts counter), `IS_PRISON_ON_LEVEL`
+- [ ] `SPELL_ATTACK spell marker direction` and `GET_SPELLS_CAST` (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST:
+  scripted casts at a marker (level 10's erosion)"): queue at most one shaman errand per tribe (only if the spell
+  is charged or affordable): walk to the marker, cast once in range, walk home; ignore `direction`. Count every
+  cast per tribe and spell from level start (player casts too) for `GET_SPELLS_CAST`. Check on level 10: the
+  computer erodes the player's start island with a chain of Erosions over the first minutes.
+- [ ] Queries still answering nothing: `NAV_CHECK`, `GET_SPELLS_CAST` (item above), `IS_PRISON_ON_LEVEL`
   (no `var_field` in its table), the remaining human-watching queries; the rest of `headcount`/`housing` as
   internal variables.
 - [ ] `SET_ATTACK_VARIABLE`, `NAV_CHECK`, `I_HAVE_ONE_SHOT` (same section): ATTACK writes 0/1/2/3 (queued, cap, no

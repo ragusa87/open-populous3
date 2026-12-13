@@ -316,3 +316,6 @@ Part of the original engine analysis ([index](README.md)).
   "Alpha tables and colour classes".
 - **Camera zoom is a blend of VCONFIG0.DAT presets, including the pitch** [exe]. See "Flyby zoom presets
   (VCONFIG0.DAT)".
+- **`SPELL_ATTACK` is a queued shaman errand, not an instant cast**: one at a time per tribe, the shaman walks to
+  the marker and casts in range; level 10's computer erodes the player's start island with a chain of them
+  ([ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's erosion)"](ai.md)).

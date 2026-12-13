@@ -212,4 +212,6 @@ Part of the original engine analysis ([index](README.md)).
   file costs; live: dump the order array); what sets the fight-controller "joinable" bits that make a fight a
   target for any looker; the normal-launch look with the level's `al0-X` (relaunch with a quoted path or from the
   game folder, then screenshot the funnel and a shielded person); why the measured training admits one trainee
-  at a time 100 turns apart; whether anything ever puts a vehicle in state 9.
+  at a time 100 turns apart; whether anything ever puts a vehicle in state 9. What the AI shaman's state flag
+  0x8 means (task 14 only re-orders her to the marker while it is set) and where `0x4F6020`'s "home point" comes
+  from (the walk back after a scripted cast); level 10's erosion chain, live (timings, the island's end state).
