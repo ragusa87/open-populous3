@@ -13,7 +13,7 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 /// A person's shape (`shapes::person`), in its tribe's shade with a near-black outline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Shape {
-    /// A filled disc this many pixels across: brave and wildman 5, shaman 7, Angel of Death 11.
+    /// A filled disc this many pixels across, outline included: brave and wildman 5, shaman 7, Angel of Death 11.
     Disc(u8),
     /// Warrior.
     Diamond,
@@ -21,7 +21,7 @@ pub enum Shape {
     Plus,
     /// Spy: pointing up.
     Triangle,
-    /// Firewarrior: 9 x 9.
+    /// Firewarrior: 9 x 9, outline included.
     Square,
 }
 

@@ -73,13 +73,15 @@ impl Pixels {
     }
 }
 
-/// A person's shape in `rgb`, outlined; half transparent when `translucent`.
+/// A person's shape in `rgb`, outlined, its size the whole mark's, outline included (rev/ui.md "Planet view,
+/// dialog and panel details" live look: a brave is 5 x 5, a 3 x 3 colour in a near-black edge); half transparent
+/// when `translucent`.
 pub fn person(shape: Shape, rgb: [u8; 3], translucent: bool) -> Pixels {
     let a = if translucent { 128 } else { 255 };
     match shape {
         Shape::Disc(d) => {
-            let n = d as usize + 2;
-            let (c, r) = (n as f32 / 2.0, d as f32 / 2.0);
+            let n = d as usize;
+            let (c, r) = (n as f32 / 2.0, (d as f32 - 2.0) / 2.0);
             Pixels::shape(n, n, rgb, a, |x, y| {
                 (x - c).powi(2) + (y - c).powi(2) <= r * r
             })
@@ -93,7 +95,7 @@ pub fn person(shape: Shape, rgb: [u8; 3], translucent: bool) -> Pixels {
         Shape::Triangle => Pixels::shape(9, 9, rgb, a, |x, y| {
             y >= 1.0 && (x - 4.5).abs() <= (y - 1.0) / 2.0
         }),
-        Shape::Square => Pixels::shape(11, 11, rgb, a, |_, _| true),
+        Shape::Square => Pixels::shape(9, 9, rgb, a, |_, _| true),
     }
 }
 
@@ -368,12 +370,23 @@ mod tests {
     }
 
     #[test]
-    fn a_disc_is_its_size_across_with_an_outline() {
-        let p = person(Shape::Disc(5), [1, 2, 3], false);
+    fn a_brave_is_a_3_x_3_colour_in_a_5_x_5_outline() {
+        let rgb = [1, 2, 3];
+        let p = person(Shape::Disc(5), rgb, false);
+        assert_eq!((p.w, p.h), (5, 5));
+        assert_eq!((count(&p, rgb), count(&p, OUTLINE)), (9, 16));
+    }
+
+    #[test]
+    fn a_shaman_s_disc_is_7_across_outline_included() {
+        let rgb = [1, 2, 3];
+        let p = person(Shape::Disc(7), rgb, false);
         assert_eq!((p.w, p.h), (7, 7));
-        assert!(p.drawn(3, 1) && p.drawn(3, 5), "5 across inside");
-        assert!(count(&p, OUTLINE) > 0);
-        assert!(!p.drawn(0, 0), "round");
+        assert!(p.drawn(3, 0) && !p.drawn(0, 0), "round");
+        let across = (0..7)
+            .filter(|&x| p.px[(3 * 7 + x) * 4..][..3] == rgb)
+            .count();
+        assert_eq!(across, 5);
     }
 
     #[test]
@@ -392,7 +405,11 @@ mod tests {
                 assert_ne!(a, b);
             }
         }
-        assert_eq!(count(&shapes[4], rgb), 81, "the firewarrior's 9 x 9 square");
+        assert_eq!(
+            (shapes[4].w, count(&shapes[4], rgb)),
+            (9, 49),
+            "the firewarrior's 9 x 9 square, outline included"
+        );
     }
 
     #[test]

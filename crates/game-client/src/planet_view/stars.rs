@@ -1,10 +1,10 @@
 //! The planet view's starfield (rev/ui.md "Minimap and planet view" "What the globe shows"): 1000 fixed
 //! points from seed 123456789 in 8 whites, greys and blues, in 16 layers that scroll at 1/8 to 1/2 of the globe's
-//! spin, on black. One mesh of tiny squares, a child of the game camera far behind the planet, on `STARS_LAYER`
-//! (seen only in the planet view).
+//! spin, on black. One mesh of squares one screen pixel each (the original's, rev/ui.md "Planet view, dialog and
+//! panel details" live look: so sparser on a bigger screen), a child of the game camera far behind the planet, on
+//! `STARS_LAYER` (seen only in the planet view).
 
 use super::STARS_LAYER;
-use super::projection::ORIGINAL_LINES;
 use crate::camera::{CameraRig, GameCamera};
 use crate::world::CurrentMap;
 use bevy::asset::RenderAssetUsages;
@@ -68,6 +68,11 @@ pub fn scrolled(star: &Star, turn: Vec2) -> (f32, f32) {
     )
 }
 
+/// Half a star's side at the stars' depth, `height` its view's height there: one pixel of `lines` physical ones.
+pub fn half_side(height: f32, lines: f32) -> f32 {
+    height / lines.max(1.0) / 2.0
+}
+
 /// How far the globe has turned, in screens, the way its surface moves (north-up: the centre going north moves the
 /// surface down) [ours: the original's scale is not traced; a whole map's turn is one screen].
 pub fn turn(rig: &CameraRig, map_cells: f32) -> Vec2 {
@@ -93,7 +98,10 @@ fn draw(
     let Some((cam_e, cam, Projection::Perspective(p))) = cams.iter().next() else {
         return;
     };
-    let Some(view) = cam.logical_viewport_size() else {
+    let (Some(view), Some(lines)) = (
+        cam.logical_viewport_size(),
+        cam.physical_viewport_size().map(|s| s.y as f32),
+    ) else {
         return;
     };
     if field_cache.is_empty() {
@@ -101,7 +109,7 @@ fn draw(
     }
     let h = 2.0 * DEPTH * (p.fov / 2.0).tan();
     let w = h * view.x / view.y;
-    let half = (h / view.y * (view.y / ORIGINAL_LINES).max(1.0)) / 2.0;
+    let half = half_side(h, lines);
     let turn = turn(&rig, map.0.terrain.size() as f32);
     let (mut pos, mut colours, mut idx) = (
         Vec::with_capacity(COUNT * 4),
@@ -165,6 +173,12 @@ pub(super) fn plugin(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_star_is_one_screen_pixel_whatever_the_resolution() {
+        assert_eq!(half_side(480.0, 480.0), 0.5);
+        assert_eq!(half_side(480.0, 1200.0), 0.2);
+    }
 
     #[test]
     fn the_field_is_fixed_and_fills_the_screen() {

@@ -316,9 +316,14 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   "invisible overlay across the globe" report).
 - `planet_view::marks::marks` lists the marks (pure, tested), `planet_view::draw` puts each on the overlay camera as
   an image node where its cell lands on the globe (`globe_mesh::screen_of`, following the morph; none past the
-  rim), at the original's pixel size scaled from 480 lines, shrinking from R/sqrt(2) to half at the rim
+  rim), at the original's pixel size scaled from 480 lines [ours: the original keeps its marks at their pixel size
+  whatever the resolution, tiny next to the disc at 1200 lines; ours grow with the window as the disc and the panel
+  do], shrinking from R/sqrt(2) to half at the rim
   (`Disc::mark_scale`, a straight line [guess]; full size on the morph's flat end):
-  person shapes by kind in tribe colour with a near-black outline (`shapes::person`; the player's ghosts half
+  person shapes by kind in tribe colour with a near-black outline, the size the whole mark's, outline included
+  (`shapes::person`: a brave 5 x 5, a 3 x 3 colour inside; the shaman a 7 px disc; the firewarrior 9 x 9; the
+  original's outline shows only top and left, the colour shifted down-right, not copied [ours: its cause is not
+  traced, possibly its Direct3D path under Wine]; the player's ghosts half
   transparent; people inside a building not drawn), finished buildings' icons (a drum tower by its last occupant [ours: the last one
   found inside]), huts (see below), camp fires, boats and
   balloons, trees and wood piles as a green triangle over a black one, each standing stone of a reincarnation site as a small
@@ -351,7 +356,8 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   ring each, filled with the owner's colour for each person inside.
 - `planet_view::stars`: the sky is black with the original's starfield, 1000 fixed points from seed 123456789 in 8
   shades of white, grey and blue [ours: the shades], 16 layers scrolling at 1/8 to 1/2 of the globe's spin, the way its surface moves (a whole map's
-  turn is one screen [ours: the original's scale is not traced]). A mesh of squares one original pixel across, a child of the game camera, on `STARS_LAYER` (5),
+  turn is one screen [ours: the original's scale is not traced]). A mesh of squares one screen pixel across (`stars::half_side`, physical pixels: as the original's, so sparser on
+  a bigger screen), a child of the game camera, on `STARS_LAYER` (5),
   which only the planet view's camera sees.
 - `planet_view::footprints`: every footprint cell of a building or a laid-out plan, in its owner's colour at alpha
   0.3 [guess: a light tint under the white icons], one mesh over the globe (`footprints::triangles`: placed through the same projection and morph, 1 in front of
