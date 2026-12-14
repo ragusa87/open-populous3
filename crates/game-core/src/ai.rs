@@ -269,24 +269,13 @@ fn attr_index(var: InternalVar) -> Option<usize> {
         .then(|| (var.0 - InternalVar::ATTR_RANGE.start) as usize)
 }
 
-/// Our own guessed starting shares (AGENTS.md: "a code-level default... written by us, not copied from
-/// the real numbers"), close enough to the original's own tutorial-level values to read as a plausible
-/// opponent before any script's `SET INT_ATTR_*` overrides them. Indices are `INT_ATTR_*` minus 1000
-/// (`field.rs`'s `INTERNAL_VAR_NAMES`): 1007 `PREF_WARRIOR_PEOPLE`, 1008 `PREF_FIREWARRIOR_PEOPLE`, 1006
-/// `PREF_RELIGIOUS_PEOPLE`, 1005 `PREF_SPY_PEOPLE` (percentages of the tribe's population),
-/// 1015 `MAX_DEFENSIVE_ACTIONS` (reused here as "how many posted defenders to keep", our own guess at
-/// its exact original effect), 1025 `MAX_ATTACKS` (0: `DO ATTACK` does nothing until a script raises
-/// it, matching "0 ignores every attack").
+/// The original zeroes the `cpatr` attributes at load, so an attribute a script does not set is 0, except
+/// `SPELL_DELAY` 12 and `BOAT_HOUSE_BROKEN` 1 (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots,
+/// head triggers, flyby end"). Indices are `INT_ATTR_*` minus 1000.
 fn default_attrs() -> [i32; ATTR_COUNT] {
     let mut attrs = [0; ATTR_COUNT];
-    attrs[7] = 20; // PREF_WARRIOR_PEOPLE
-    attrs[8] = 10; // PREF_FIREWARRIOR_PEOPLE
-    attrs[6] = 10; // PREF_RELIGIOUS_PEOPLE
-    attrs[5] = 5; // PREF_SPY_PEOPLE
-    attrs[15] = 2; // MAX_DEFENSIVE_ACTIONS (our reuse: posted-defender quota)
-    attrs[23] = 2; // MAX_SPY_ATTACKS (ai_spy.rs's reading: spies out setting fires at once)
-    attrs[24] = 255; // ENEMY_SPY_MAX_STAND (live 255, rev/orders.md "What un-disguises a spy")
-    attrs[40] = 45; // SPY_DISCOVER_CHANCE (live 45, same)
+    attrs[43] = 12; // SPELL_DELAY
+    attrs[45] = 1; // BOAT_HOUSE_BROKEN
     attrs
 }
 
@@ -1794,9 +1783,19 @@ mod tests {
     }
 
     #[test]
+    fn attributes_a_script_does_not_set_are_0_but_spell_delay_and_boat_house_broken() {
+        let ai = NativeAi::new(TribeId::Red);
+        assert_eq!(ai.attr(InternalVar(1007)), 0, "PREF_WARRIOR_PEOPLE");
+        assert_eq!(ai.attr(InternalVar(1043)), 12, "SPELL_DELAY");
+        assert_eq!(ai.attr(InternalVar(1045)), 1, "BOAT_HOUSE_BROKEN");
+        assert_eq!(ai.attrs.iter().filter(|&&a| a != 0).count(), 2);
+    }
+
+    #[test]
     fn a_computer_tribe_trains_towards_its_preferred_people_once_housed() {
         let mut map = map_with_ai(TribeId::Blue);
         map.ai_set_state(TribeId::Blue, state::CONSTRUCT_BUILDING, false); // isolate training from the construction category
+        map.ai_set_attr(TribeId::Blue, InternalVar(1007), 20); // PREF_WARRIOR_PEOPLE
         map.terrain.set(40, 32, 100);
         let tower = map
             .place_building(

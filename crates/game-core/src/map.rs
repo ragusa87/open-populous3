@@ -1039,6 +1039,8 @@ impl GameMap {
         self.ai.push(crate::ai::NativeAi::new(TribeId::Red));
         self.ai_set_state(TribeId::Red, crate::ai::state::SABOTAGE, true);
         self.ai_set_attr(TribeId::Red, crate::ai_spy::SPY_DISCOVER_CHANCE, 5);
+        self.ai_set_attr(TribeId::Red, crate::ai_spy::ENEMY_SPY_MAX_STAND, 255);
+        self.ai_set_attr(TribeId::Red, crate::ai_spy::MAX_SPY_ATTACKS, 2);
     }
 
     /// Test ground for praying: a flat island with the player's site at the centre.

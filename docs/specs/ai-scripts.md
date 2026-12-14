@@ -1463,12 +1463,12 @@ end
     is always construct buildings"). Every decision goes through `GameMap`'s public order/builder helpers
     (`place_building`, `build_orders`, `send_into`, `set_patrol`, `apply`), like a human's input: a different engine
     only has to make the same calls.
-  - Its starting attributes (`ai::default_attrs`) are ours: `PREF_WARRIOR_PEOPLE` 20, `PREF_FIREWARRIOR_PEOPLE` 10,
-    `PREF_RELIGIOUS_PEOPLE` 10, `PREF_SPY_PEOPLE` 5, `MAX_DEFENSIVE_ACTIONS` 2 (reused as the posted-defender quota),
-    `MAX_SPY_ATTACKS` 2; `ENEMY_SPY_MAX_STAND` 255 and `SPY_DISCOVER_CHANCE` 45 are live values. **Live, the
-    original's `PREF_*_PEOPLE` are 0 when the script sets none** (red on level 1 never trains on its own; the only
-    unset non-zero value read was `SPELL_DELAY` 12), and `MAX_TRAIN_AT_ONCE` 1 makes a second trainee wait outside
-    (rev/ai.md "Level 1, live"). Ours is too hard there ([todo/ai.md](../todo/ai.md)).
+  - Its starting attributes (`ai::default_attrs`) are the original's: the `cpatr` file's attributes are wiped at
+    load, so every attribute a script does not set is 0 (`PREF_*_PEOPLE`, `MAX_DEFENSIVE_ACTIONS`, the spy
+    attributes included), except `SPELL_DELAY` 12 and `BOAT_HOUSE_BROKEN` 1 (rev/ai.md "AI script opcodes:
+    buckets, NAV_CHECK, one-shots, head triggers, flyby end"). Live, red on level 1 never trains on its own
+    (rev/ai.md "Level 1, live"). `MAX_TRAIN_AT_ONCE` 1 makes a second trainee wait outside, not modelled yet
+    ([todo/ai.md](../todo/ai.md)).
   - `DO ATTACK` is the one task the sweep never enqueues itself (the native AI never decides to attack). The chosen
     fighters set off straight for the target, without the original's muster at the site or drum tower (simplified,
     not traced). `damage` tracks a `Sortie` per force (`GameMap::ai_record_sortie_damage` on `WorldEvent::Damage`,

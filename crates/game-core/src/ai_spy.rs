@@ -189,6 +189,8 @@ mod tests {
         map.units.clear();
         map.buildings.clear();
         map.ai.push(NativeAi::new(TribeId::Red));
+        map.ai_set_attr(TribeId::Red, MAX_SPY_ATTACKS, 2);
+        map.ai_set_attr(TribeId::Red, ENEMY_SPY_MAX_STAND, 255);
         let hut = map.add_building(Building::new(
             BuildingKind::Hut { size: 1 },
             TribeId::Blue,

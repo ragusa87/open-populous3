@@ -13,10 +13,6 @@ live: when red trains, and what the bridge really triggers".
   green plays; no `PREF_*`, so it trains only when it has more than 10 people and fewer than 2 warriors (after blue
   kills 5), about 132-170 turns a warrior, likely overshooting; it stations its shaman at (25, 65). Confirm live,
   compare.
-- [ ] `ai::default_attrs`: the original wipes the `cpatr` attributes at load, so every attribute a script does not
-  set is 0 (`PREF_*_PEOPLE` included), except `SPELL_DELAY` 12 and `BOAT_HOUSE_BROKEN` (rev/ai.md "AI
-  script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). Start them at 0 and ignore the file's
-  attributes (ai-scripts.md "Attributes").
 - [ ] `TRAIN_PEOPLE_NOW`'s refill count: only a finished warrior counts, a brave on its way or inside does not, so the
   128-turn "no warrior: train 1" rule repeats and a level-1 refill gives 2 warriors (measured twice), not 1.
 - [ ] `MAX_TRAIN_AT_ONCE` 1: a second trainee waits outside until the first comes out.
