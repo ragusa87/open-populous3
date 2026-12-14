@@ -203,8 +203,7 @@ fn render_yaw(raw: i32) -> f32 {
 
 /// Where the camera would end up if the flyby played all the way through: `end_target` if the script
 /// set one, else each channel's own last keyframe, else (no data at all) wherever the camera already
-/// was when the flyby began (`start`). `end_target` carries no zoom (ai-scripts.md "Flybys"), so
-/// pitch and fov always fall back to the last zoom keyframe regardless.
+/// was when the flyby began (`start`). Its zoom is `end_target`'s own (the 4th field), else the last zoom keyframe's.
 fn final_pose(flyby: &ResolvedFlyby, start: &CameraRig) -> (f32, f32, f32, f32, f32) {
     let (x, z, yaw) = match &flyby.end_target {
         Some(end) => (half_cell(end.x), half_cell(end.z), render_yaw(end.angle)),
@@ -223,14 +222,13 @@ fn final_pose(flyby: &ResolvedFlyby, start: &CameraRig) -> (f32, f32, f32, f32, 
                 .map_or(start.yaw, |k| render_yaw(k.angle)),
         ),
     };
-    let pitch = flyby
-        .zooms
-        .last()
-        .map_or(start.pitch, |k| zoom_to_pitch(k.zoom as f32));
-    let fov = flyby
-        .zooms
-        .last()
-        .map_or(start.fov, |k| zoom_to_fov(k.zoom as f32));
+    let zoom = flyby
+        .end_target
+        .as_ref()
+        .map(|e| e.zoom)
+        .or(flyby.zooms.last().map(|k| k.zoom));
+    let pitch = zoom.map_or(start.pitch, |z| zoom_to_pitch(z as f32));
+    let fov = zoom.map_or(start.fov, |z| zoom_to_fov(z as f32));
     (x, z, yaw, pitch, fov)
 }
 
@@ -495,19 +493,29 @@ mod tests {
                 start: 0,
                 duration: 1,
             }],
+            zooms: vec![ResolvedZoom {
+                zoom: 90,
+                start: 0,
+                duration: 1,
+            }],
             end_target: Some(ResolvedEndTarget {
                 x: 20,
                 z: 22,
                 angle: 0,
-                unknown: 0,
+                zoom: -40,
             }),
             ..ResolvedFlyby::default()
         };
-        let (x, z, _, _, _) = final_pose(&flyby, &CameraRig::default());
+        let (x, z, _, pitch, fov) = final_pose(&flyby, &CameraRig::default());
         assert_eq!(
             (x, z),
             (10.0, 11.0),
             "half-cell resolution, not a literal cell index"
+        );
+        assert_eq!(
+            (pitch, fov),
+            (zoom_to_pitch(-40.0), zoom_to_fov(-40.0)),
+            "its own zoom"
         );
     }
 

@@ -54,8 +54,10 @@ pub struct EndTarget {
     pub x: Field,
     pub z: Field,
     pub angle: Field,
-    /// The 4th field: unknown meaning (spec: "possibly a marker index to snap to instead").
-    pub unknown: Field,
+    /// The zoom the camera glides to when the player skips the flyby (rev/camera.md's opcode notes in rev/ai.md "AI
+    /// script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end").
+    #[serde(alias = "unknown")]
+    pub zoom: Field,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -173,7 +175,7 @@ fn build_flyby(stmts: &[Stmt]) -> Flyby {
                     x: field_arg(&call.args, 0),
                     z: field_arg(&call.args, 1),
                     angle: field_arg(&call.args, 2),
-                    unknown: field_arg(&call.args, 3),
+                    zoom: field_arg(&call.args, 3),
                 })
             }
             _ => unreachable!("run_end only accepts recognized ids"),
@@ -264,7 +266,7 @@ mod tests {
                         x: Field::Const(20),
                         z: Field::Const(216),
                         angle: Field::Const(1438),
-                        unknown: Field::Const(0)
+                        zoom: Field::Const(0)
                     }),
                 }),
             ]

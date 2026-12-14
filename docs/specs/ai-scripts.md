@@ -825,16 +825,14 @@ confirmed as task 24").
     - `FLYBY_SET_EVENT_ANGLE angle start duration` (shortest way)
     - `FLYBY_SET_EVENT_ZOOM z start duration`, with z from -100 (out) to 100 (in)
     - `FLYBY_SET_EVENT_TOOLTIP x z idx start duration`
-  - `FLYBY_SET_END_TARGET x z angle ?`: in the one occurrence decoded below its `x z angle` are bit-for-bit the
-    same as the flyby's last `FLYBY_SET_EVENT_POS`/`FLYBY_SET_EVENT_ANGLE` - plausibly where the camera parks once
-    the flyby ends (by finishing or by `FLYBY_ALLOW_INTERRUPT`-ed skip); the 4th field (0 here) is still unknown,
-    possibly a marker index to snap to instead (single sample, needs a second script to confirm).
-    **Implemented following this inference for both halves** (`game_core::ai_script`/
-    `crates/game-client/src/flyby.rs`): finishing on its own just holds the camera at its last
-    keyframe (so `end_target` is redundant there, matching the one sample); cancelling eases the
-    camera, over `FLYBY_CANCEL_GRACE_TICKS`, from wherever it was at that moment to `end_target` if the
-    script set one, else each channel's own last keyframe - the same place either way, just reached
-    early instead of played out. Not implemented: snapping to a marker (the 4th field).
+  - `FLYBY_SET_END_TARGET x z angle zoom`: read only when the player skips the flyby (allowed by
+    `FLYBY_ALLOW_INTERRUPT`, on by default): position, angle and zoom glide to it over 2-3 s (rev/ai.md "AI script
+    opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). In the one occurrence decoded below its
+    `x z angle` are those of the flyby's last keyframes. Ours (`game_core::ai_script`/
+    `crates/game-client/src/flyby.rs`): finishing on its own holds the camera at its last keyframe; cancelling eases
+    the camera, over `FLYBY_CANCEL_GRACE_TICKS`, from wherever it was to `end_target` (its zoom included) if the
+    script set one, else each channel's own last keyframe. With no end target the original glides to zeros
+    (untested); ours to the last keyframes.
   - `FLYBY_START` and `FLYBY_STOP`.
 - Tutorial UI:
   - `DISABLE_USER_INPUTS` and `ENABLE_USER_INPUTS`. **Implemented**: `ai_script.rs`'s `do_call` sets/clears

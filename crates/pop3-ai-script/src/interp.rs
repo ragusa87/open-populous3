@@ -75,7 +75,8 @@ pub struct ResolvedEndTarget {
     pub x: i32,
     pub z: i32,
     pub angle: i32,
-    pub unknown: i32,
+    #[serde(alias = "unknown")]
+    pub zoom: i32,
 }
 
 /// A `Flyby` with every keyframe's `Field`s resolved to plain numbers, built by `Interpreter` right
@@ -317,7 +318,7 @@ impl Interpreter {
                 x: self.resolve(env, e.x),
                 z: self.resolve(env, e.z),
                 angle: self.resolve(env, e.angle),
-                unknown: self.resolve(env, e.unknown),
+                zoom: self.resolve(env, e.zoom),
             }),
         }
     }

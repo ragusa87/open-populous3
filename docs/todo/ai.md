@@ -70,8 +70,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 
 ## Flybys and camera
 - [ ] Draw `FLYBY_SET_EVENT_TOOLTIP` popups (parsed and resolved; x/z need the same half-cell scaling as `POS`).
-- [ ] `FLYBY_SET_END_TARGET x z angle zoom`: the 4th field is the zoom; used only when the player skips a flyby,
-  the camera glides to it over 2-3 s (same section). Implement on skip.
 - [ ] A test that `game_core::ai_script` starts level 1's flyby at turn 72 from the script's own gate
   (`EVERY 8`-ish block, `INT_GAME_TURN > 70`, one-shot user variable), not a hardcoded turn.
 - [ ] Zoom's bend/K blend: `terrain_mesh::CurveParams::curvature` stays fixed; tie it to zoom once the preset
