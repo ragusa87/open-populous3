@@ -279,6 +279,19 @@ fn default_attrs() -> [i32; ATTR_COUNT] {
     attrs
 }
 
+/// A follower the AI may give a new errand to: alive, not working, not aboard, not on a patrol, not fighting or guarding.
+fn free_follower(u: &crate::unit::Unit) -> bool {
+    u.is_alive()
+        && u.is_free()
+        && u.work.is_none()
+        && u.aboard.is_none()
+        && u.queued_patrol().is_empty()
+        && !matches!(
+            u.action,
+            crate::unit::Action::Attacking { .. } | crate::unit::Action::Guarding { .. }
+        )
+}
+
 /// Whichever `DO ATTACK` command the script named as the target (ai-scripts.md "Attacks and spells").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum AttackGoal {
@@ -989,20 +1002,7 @@ impl GameMap {
         let mut free: Vec<(UnitId, UnitKind)> = self
             .units
             .iter()
-            .filter(|u| {
-                u.owner == owner
-                    && u.kind != UnitKind::Shaman
-                    && u.is_alive()
-                    && u.is_free()
-                    && u.work.is_none()
-                    && u.aboard.is_none()
-                    && u.queued_patrol().is_empty()
-                    && !matches!(
-                        u.action,
-                        crate::unit::Action::Attacking { .. }
-                            | crate::unit::Action::Guarding { .. }
-                    )
-            })
+            .filter(|u| u.owner == owner && u.kind != UnitKind::Shaman && free_follower(u))
             .map(|u| (u.id, u.kind))
             .collect();
         if free.len() < n {
@@ -1051,6 +1051,45 @@ impl GameMap {
                 player: owner,
                 unit,
                 order: Order::MoveTo { x, z },
+            });
+        }
+    }
+
+    /// `SEND_ALL_PEOPLE_TO_MARKER` (task 25, rev/ai.md "Native AI": an unconditional mass rally): every person of the
+    /// tribe in the open or aboard, shaman included, is sent to `to` as a player's right click would (`move_orders`).
+    /// Those inside buildings stay [guess: who the rally takes is not traced].
+    pub(crate) fn ai_send_all_to(&mut self, owner: TribeId, to: (u16, u16)) {
+        let people: Vec<UnitId> = self
+            .units
+            .iter()
+            .filter(|u| {
+                u.owner == owner && u.is_alive() && (u.inside.is_none() || u.aboard.is_some())
+            })
+            .map(|u| u.id)
+            .collect();
+        for command in self.move_orders(owner, &people, to) {
+            self.apply(&command);
+        }
+    }
+
+    /// `PREACH_AT_MARKER` (ai-scripts.md "People, buildings and orders"): with `STATE_PREACH` on, the tribe's free
+    /// preacher nearest `to` walks there; it preaches to whoever it finds on the way or there on its own
+    /// (`start_sermons`) [guess: which preacher, and what it does once there, are not traced].
+    pub(crate) fn ai_preach_at(&mut self, owner: TribeId, to: (u16, u16)) {
+        let on = self
+            .ai_index(owner)
+            .is_some_and(|i| self.ai[i].state(state::PREACH));
+        let preacher = self
+            .units
+            .iter()
+            .filter(|u| u.owner == owner && u.kind == UnitKind::Preacher && free_follower(u))
+            .min_by_key(|u| (torus_dist2((u.x, u.z), to), u.id))
+            .map(|u| u.id);
+        if let (true, Some(unit)) = (on, preacher) {
+            self.apply(&Command::OrderUnit {
+                player: owner,
+                unit,
+                order: Order::MoveTo { x: to.0, z: to.1 },
             });
         }
     }

@@ -731,9 +731,14 @@ confirmed as task 24").
   of the tribe's people nearest the head that may pray there and are not already praying at it; at a shaman-only
   head that is the shaman [guess].
 - `PREACH_AT_MARKER m` sends one preacher. `CONVERT_AT_MARKER m` sends the shaman to convert wildmen.
-  `SEND_ALL_PEOPLE_TO_MARKER m` sends everyone, shaman included. **Not implemented**: all three fall through
-  `ScriptEnv::do_call`'s catch-all no-op ([todo/ai.md](../todo/ai.md)) - the native engine never issues the
-  shaman a move/order at all yet (same gap `PUT_PERSON_IN_DT` is already tracked under).
+  `SEND_ALL_PEOPLE_TO_MARKER m` sends everyone, shaman included (task 25, an unconditional mass rally). Ours, each
+  to the marker cell's centre, the details guesses ([todo/ai.md](../todo/ai.md) has the `[spec]` question):
+  - `CONVERT_AT_MARKER`: the `SPELL_ATTACK` errand with Convert (`GameMap::ai_spell_attack`): she walks there, casts
+    if the spell is charged, walks home.
+  - `PREACH_AT_MARKER`: with `STATE_PREACH` on, the tribe's free preacher nearest the marker walks there
+    (`GameMap::ai_preach_at`), preaching to whoever it meets on its own (`start_sermons`).
+  - `SEND_ALL_PEOPLE_TO_MARKER`: every person in the open or aboard, as a player's right click
+    (`GameMap::ai_send_all_to`, `move_orders`); those inside buildings stay.
 - `SET_DRUM_TOWER_POS x z` sets the main drum tower, which is also the attack gathering point. If the spot is
   unreachable, the nearest reachable one is used. The tower is built automatically unless
   `DELAY_MAIN_DRUM_TOWER` was called (lifted by `BUILD_MAIN_DRUM_TOWER`).
@@ -1439,8 +1444,8 @@ end
     kind, whichever `model` resolves to), `TRIGGER_LEVEL_WON`/`LOST` (`GameMap::declare_outcome`, `Reason::Scripted`:
     blue wins, or the script's own tribe; our reading of "ends the level", not traced), the timer trio
     (`NativeAi::timer_end`; no countdown drawn yet), `GIVE_UP_AND_SULK`, messages and `OPEN_DIALOG`, the input lock,
-    `PUT_PERSON_IN_DT`, `KILL_TEAM_IN_AREA`, `TRIGGER_THING`, the tutorial UI commands and `MOVE_SHAMAN_TO_MARKER`
-    (sections above). Queries answering for real: `I_HAVE_ONE_SHOT` (`SPELL_TYPE` form), `IS_SHAMAN_AVAILABLE_FOR_ATTACK`,
+    `PUT_PERSON_IN_DT`, `KILL_TEAM_IN_AREA`, `TRIGGER_THING`, the tutorial UI commands, `MOVE_SHAMAN_TO_MARKER`,
+    `CONVERT_AT_MARKER`, `PREACH_AT_MARKER` and `SEND_ALL_PEOPLE_TO_MARKER` (sections above). Queries answering for real: `I_HAVE_ONE_SHOT` (`SPELL_TYPE` form), `IS_SHAMAN_AVAILABLE_FOR_ATTACK`,
     `COUNT_ANGELS`, `IS_BUILDING_NEAR`, `GET_NUM_ONE_OFF_SPELLS`, `GET_HEAD_TRIGGER_COUNT`, the marker queries
     (`COUNT_PEOPLE_IN_MARKER`, `GET_HEIGHT_AT_POS`, `IS_SHAMAN_IN_AREA`) and the `BLUE` watchers listed above. Every
     other command reaches `ScriptEnv::do_call` and does nothing ([todo/ai.md](../todo/ai.md)). Every command the tutorial

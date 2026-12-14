@@ -27,9 +27,10 @@ live: when red trains, and what the bridge really triggers".
   only red's base defence (radius 7) reacts, sending its warrior and braves together.
 
 ## Native engine
-- [ ] Shaman orders: the native engine never moves her (only `ai_cast_if_ready` and being an attack target).
-  Needed by `PREACH_AT_MARKER`, `CONVERT_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` (all no-ops) and by the drum-tower
-  rally below (ai-scripts.md "People, buildings and orders").
+- [ ] [spec] `PREACH_AT_MARKER`, `CONVERT_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` (task 25): which people each
+  takes (free only? those inside buildings?), whether they stay or come home, whether the shaman's convert is the
+  spell or a walk among the wildmen, and what `STATE_PREACH` gates. Ours are guesses (ai-scripts.md "People,
+  buildings and orders").
 - [ ] Drum-tower rally (live on level 25: red builds its `SET_DRUM_TOWER_POS` tower, the shaman goes in, followers
   gather round): the attack muster at the site or the drum tower before marching (`ai_attack` sets off at once;
   `INT_ATTR_DONT_GROUP_AT_DT` unread), and that spot as the idle followers' default stand (ai-scripts.md "Attacks

@@ -327,6 +327,19 @@ struct ScriptEnv<'a> {
     vanished: Vec<crate::unit::UnitId>,
 }
 
+impl ScriptEnv<'_> {
+    /// The centre of the marker a command's first argument names, in world units.
+    fn marker_centre(&self, args: &[Arg]) -> Option<(u16, u16)> {
+        let Some(&Arg::Field(marker)) = args.first() else {
+            return None;
+        };
+        let half = pop3_format::WORLD_UNITS_PER_CELL as u16 / 2;
+        self.map
+            .marker_pos(field_i32(marker))
+            .map(|(x, z)| (x.wrapping_add(half), z.wrapping_add(half)))
+    }
+}
+
 impl Env for ScriptEnv<'_> {
     fn int_var(&self, var: InternalVar) -> i32 {
         if var == INT_GAME_TURN {
@@ -740,6 +753,24 @@ impl Env for ScriptEnv<'_> {
                     && let Some(at) = self.map.marker_pos(field_i32(marker))
                 {
                     self.map.ai_spell_attack(self.owner, kind, at);
+                }
+                None
+            }
+            "CONVERT_AT_MARKER" => {
+                if let Some(at) = self.marker_centre(&call.args) {
+                    self.map.ai_spell_attack(self.owner, SpellKind::Convert, at);
+                }
+                None
+            }
+            "PREACH_AT_MARKER" => {
+                if let Some(at) = self.marker_centre(&call.args) {
+                    self.map.ai_preach_at(self.owner, at);
+                }
+                None
+            }
+            "SEND_ALL_PEOPLE_TO_MARKER" => {
+                if let Some(at) = self.marker_centre(&call.args) {
+                    self.map.ai_send_all_to(self.owner, at);
                 }
                 None
             }
@@ -2386,6 +2417,75 @@ mod tests {
     fn shaman_cell(map: &GameMap) -> (u16, u16) {
         let s = map.shaman_of(TribeId::Red).unwrap();
         (s.x / 512, s.z / 512)
+    }
+
+    fn run_marker_call(map: &mut GameMap, name: &str, marker: i32) {
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Red,
+            script: script_of(vec![call(name, vec![Arg::Field(Field::Const(marker))])]),
+            interp: Interpreter::new(),
+        }];
+        map.tend_ai_scripts();
+        map.tribe_scripts.clear();
+    }
+
+    fn within(map: &GameMap, unit: crate::unit::UnitId, cell: (u16, u16), cells: u16) -> bool {
+        let u = map.unit(unit).unwrap();
+        (u.x / 512).abs_diff(cell.0) <= cells && (u.z / 512).abs_diff(cell.1) <= cells
+    }
+
+    #[test]
+    fn convert_at_marker_sends_the_shaman_to_cast_convert_there() {
+        let mut map = spell_attack_map();
+        map.tribe_state[TribeId::Red as usize]
+            .spells
+            .set(SpellKind::Convert, Availability::Provided { shots: 1 });
+        run_marker_call(&mut map, "CONVERT_AT_MARKER", 5);
+        let cast = (0..3000).any(|_| {
+            map.tick();
+            map.casts(TribeId::Red, SpellKind::Convert) == 1
+        });
+        assert!(cast);
+    }
+
+    #[test]
+    fn send_all_people_to_marker_takes_everyone_in_the_open_shaman_included() {
+        let mut map = spell_attack_map();
+        let braves: Vec<_> = (0..3)
+            .map(|k| {
+                map.spawn(TribeId::Red, UnitKind::Brave, ((8 + k) * 512, 12 * 512))
+                    .id
+            })
+            .collect();
+        let shaman = map.shaman_of(TribeId::Red).unwrap().id;
+        run_marker_call(&mut map, "SEND_ALL_PEOPLE_TO_MARKER", 5);
+        map.run(crate::time::Ticks::new(600));
+        for id in braves.into_iter().chain([shaman]) {
+            assert!(within(&map, id, (24, 10), 3), "{id:?} at the marker");
+        }
+    }
+
+    #[test]
+    fn preach_at_marker_sends_one_preacher_only_with_state_preach_on() {
+        let mut map = spell_attack_map();
+        let preachers: Vec<_> = [(8, 12), (12, 12)]
+            .into_iter()
+            .map(|(x, z)| {
+                map.spawn(TribeId::Red, UnitKind::Preacher, (x * 512, z * 512))
+                    .id
+            })
+            .collect();
+        run_marker_call(&mut map, "PREACH_AT_MARKER", 5);
+        map.run(crate::time::Ticks::new(400));
+        assert!(
+            !preachers.iter().any(|&p| within(&map, p, (24, 10), 3)),
+            "STATE_PREACH off"
+        );
+        map.ai_set_state(TribeId::Red, crate::ai::state::PREACH, true);
+        run_marker_call(&mut map, "PREACH_AT_MARKER", 5);
+        map.run(crate::time::Ticks::new(400));
+        assert!(within(&map, preachers[1], (24, 10), 3), "the nearest went");
+        assert!(!within(&map, preachers[0], (24, 10), 3), "only one");
     }
 
     #[test]
