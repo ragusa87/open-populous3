@@ -1881,6 +1881,7 @@ mod tests {
         );
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
+        map.ai_set_attr(TribeId::Blue, crate::ai_muster::DONT_GROUP_AT_DT, 1);
         let enemy_shaman = map
             .spawn(TribeId::Red, UnitKind::Shaman, (20 * 512, 10 * 512))
             .id;
@@ -3016,6 +3017,7 @@ mod tests {
     #[test]
     fn attack_marker_sends_fighters_at_the_named_teams_unit_nearest_the_marker() {
         let mut map = map_with_markers(TribeId::Blue, &[(3, (25, 20))]);
+        map.ai_set_attr(TribeId::Blue, crate::ai_muster::DONT_GROUP_AT_DT, 1);
         map.sites
             .push(ReincarnationSite::at_cell(TribeId::Red, (10, 10), 100));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
@@ -3079,6 +3081,7 @@ mod tests {
         );
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
         map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        map.ai_set_attr(TribeId::Red, crate::ai_muster::DONT_GROUP_AT_DT, 1);
         let mut markers = [(0u8, 0u8); pop3_format::header::MARKERS];
         markers[3] = (25, 20); // the raid's own target marker
         markers[25] = (5, 5); // the submerged strip's two marker clusters

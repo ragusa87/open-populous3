@@ -154,7 +154,7 @@ pub(crate) struct NativeAi {
     states: u32,
     /// `SET_DRUM_TOWER_POS`/`BUILD_DRUM_TOWER`: where this tribe's base is, read-only state from the
     /// script's own setup, not something `GameMap::ai_base` ever needs to search for once it's there.
-    drum_tower_pos: Option<(u16, u16)>,
+    pub(crate) drum_tower_pos: Option<(u16, u16)>,
     /// `DELAY_MAIN_DRUM_TOWER`/`BUILD_MAIN_DRUM_TOWER`: while set, `ai_next_building` never picks the
     /// drum tower on its own (ai-scripts.md: "The tower is built automatically unless
     /// `DELAY_MAIN_DRUM_TOWER` was called").
@@ -165,6 +165,8 @@ pub(crate) struct NativeAi {
     /// `DO ATTACK`'s own in-flight sorties (`ai_attack`/`tend_ai_sorties`), each tracking its target's
     /// own `damage` threshold (ai-scripts.md: "how much damage to deal before withdrawing").
     sorties: Vec<Sortie>,
+    /// `DO ATTACK` forces still gathering (`ai_muster`).
+    pub(crate) musters: Vec<crate::ai_muster::Muster>,
     /// `SET_TIMER_GOING`/`REMOVE_TIMER`/`HAS_TIMER_REACHED_ZERO` (ai-scripts.md "Level events"): when it
     /// reaches zero, not the client-side countdown display itself (not wired up here, docs/todo/ai.md).
     timer_end: Option<Tick>,
@@ -228,6 +230,7 @@ impl NativeAi {
             spell_entries: [None; MAX_SPELL_ENTRIES],
             spell_entry_last_cast: [None; MAX_SPELL_ENTRIES],
             sorties: Vec::new(),
+            musters: Vec::new(),
             timer_end: None,
             give_up_and_sulk: false,
             defence_radius: SETTLEMENT_RADIUS,
@@ -332,7 +335,7 @@ struct Sortie {
 const SWEEP_EVERY: Every = Every::new(64);
 
 impl GameMap {
-    fn ai_index(&self, owner: TribeId) -> Option<usize> {
+    pub(crate) fn ai_index(&self, owner: TribeId) -> Option<usize> {
         self.ai.iter().position(|a| a.owner == owner)
     }
 
@@ -1450,13 +1453,20 @@ impl GameMap {
             .take(count.max(0) as usize)
             .map(|u| u.id)
             .collect();
-        for &unit in &fighters {
-            self.apply(&Command::OrderUnit {
-                player: owner,
-                unit,
-                order: Order::Attack { target },
-            });
+        match self.ai_muster_point(owner) {
+            Some(at) => self.ai_muster(owner, at, target, fighters, damage),
+            None => self.ai_launch(owner, target, fighters, damage),
         }
+    }
+
+    /// A `DO ATTACK` force with a `damage` threshold under 999 against a person: its sortie, to call it home.
+    pub(crate) fn ai_record_sortie(
+        &mut self,
+        owner: TribeId,
+        target: Target,
+        fighters: Vec<UnitId>,
+        damage: i32,
+    ) {
         if let Target::Unit(target) = target
             && damage < 999
             && let Some(i) = self.ai_index(owner)
@@ -1955,6 +1965,7 @@ mod tests {
     #[test]
     fn ai_attack_sends_fighters_at_the_target_tribes_shaman() {
         let mut map = map_with_ai(TribeId::Blue);
+        map.ai_set_attr(TribeId::Blue, crate::ai_muster::DONT_GROUP_AT_DT, 1);
         let mut terrain = Heightmap::new(64);
         terrain.set(32, 32, 100);
         terrain.set(40, 32, 100);
@@ -2015,6 +2026,7 @@ mod tests {
     #[test]
     fn ai_attack_withdraws_its_surviving_fighters_once_the_damage_threshold_is_dealt() {
         let mut map = map_with_ai(TribeId::Blue);
+        map.ai_set_attr(TribeId::Blue, crate::ai_muster::DONT_GROUP_AT_DT, 1);
         let mut terrain = Heightmap::new(64);
         terrain.set(32, 32, 100);
         terrain.set(40, 32, 100);
@@ -2058,6 +2070,7 @@ mod tests {
     #[test]
     fn ai_attack_fights_to_the_death_at_the_999_threshold() {
         let mut map = map_with_ai(TribeId::Blue);
+        map.ai_set_attr(TribeId::Blue, crate::ai_muster::DONT_GROUP_AT_DT, 1);
         let mut terrain = Heightmap::new(64);
         terrain.set(32, 32, 100);
         terrain.set(40, 32, 100);

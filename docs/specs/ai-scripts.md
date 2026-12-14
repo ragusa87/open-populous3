@@ -1479,8 +1479,9 @@ end
     attribute is not read. `TRAIN_PEOPLE_NOW`'s every-128-turns refill on level 1 gives 2 warriors because the
     script's warrior count (`INT_M_PERSON_WARRIOR`) rises only when a warrior comes out, which ours does too.
   - `DO ATTACK` is the one task the sweep never enqueues itself (the native AI never decides to attack). The chosen
-    fighters set off straight for the target, without the original's muster at the site or drum tower (simplified,
-    not traced). `damage` tracks a `Sortie` per force (`GameMap::ai_record_sortie_damage` on `WorldEvent::Damage`,
+    fighters first gather (`ai_muster.rs`) at the `SET_DRUM_TOWER_POS` spot, else the reincarnation site, unless
+    `INT_ATTR_DONT_GROUP_AT_DT` > 0; they set off once all are within `GATHERED_CELLS` (3) of it or after `MUSTER_WAIT`
+    (20 s), both guesses. The regroup at `m1` is not done. `damage` tracks a `Sortie` per force (`GameMap::ai_record_sortie_damage` on `WorldEvent::Damage`,
     `tend_ai_sorties` calling survivors home with an `Order::MoveTo` once dealt or the target is dead), for a
     `Shaman` goal only: `WorldEvent::Wear` carries no attacker, so a building sortie fights on.
   - Auto-cast: `SET_SPELL_ENTRY` slots are checked every `REACTIVE_EVERY` (8 ticks, a guess) by

@@ -2475,6 +2475,7 @@ impl GameMap {
             self.tend_ai_stations();
             self.tend_ai_spellcasting();
             self.tend_ai_defense();
+            self.tend_ai_musters();
             self.tend_ai_sorties();
             self.tend_ai_spies();
             self.tend_ai_guards();
