@@ -20,8 +20,9 @@ live: when red trains, and what the bridge really triggers".
   training huts first with half its income per hut, capped at cost/32 per income turn; a computer tribe banks the
   rest and gets the hut's mana back when the specialist comes out (time only); a human adds a second pass when no
   spell charges. Explains 130/250/286 (computer) and about 100 (human). Model the refund and the CP pass in ours.
-- [ ] Killing a tribe's shaman when it has no reincarnation (level 1's red) kills every person of that tribe the same
-  turn, which wins the level. Ours: she only becomes a spirit (`unit.rs`'s no-site fallback).
+- [ ] [spec] A tribe with reincarnation off loses every person with its shaman (outcome.md "Automatic elimination"):
+  which routine does it, does it also follow a multiplayer tribe out of lives, and what happens to those inside
+  buildings?
 - [ ] Check in a level-1 run that crossing to red's island starts no raid (needs > 2 red warriors, never reached) and
   only red's base defence (radius 7) reacts, sending its warrior and braves together.
 

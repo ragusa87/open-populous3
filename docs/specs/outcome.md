@@ -34,6 +34,11 @@ original-tribe/permanent-death mechanic). A tribe reduced to only a `Dead`-and-r
 immediately: there is no last-stand reincarnation comeback — and, per the freeze above, she now never actually comes
 back either, so the sole unit a spectator sees stays down.
 
+A tribe whose reincarnation is off (`DO SET_REINCARNATION OFF`, no enabled site) loses every person the turn its
+shaman dies (`GameMap::die_with_shaman`), so the check above ends the level at once: measured on level 1 (rev/ai.md
+"Level 1, live: when red trains, and what the bridge really triggers"), mechanism untraced. People inside a building
+die where it stands [ours].
+
 Elimination is resolved per **side** (alliance group, [`tribes.rs`](#tribes-and-alliances)), not per raw tribe:
 allied tribes with no enemies left win together. The check is skipped entirely on single-tribe maps (every
 sandbox/editor map) and once a result is already declared.

@@ -1825,6 +1825,20 @@ impl GameMap {
         }
     }
 
+    /// Her tribe's reincarnation is off: every person of it dies the same turn as its shaman, which ends a level like
+    /// level 1 at once (rev/ai.md "Level 1, live: when red trains, and what the bridge really triggers"; the
+    /// mechanism is untraced). Those inside a building die where it stands [ours].
+    fn die_with_shaman(&mut self, owner: TribeId) {
+        for u in self
+            .units
+            .iter_mut()
+            .filter(|u| u.owner == owner && u.is_alive())
+        {
+            u.inside = None;
+            u.take_damage(u16::MAX);
+        }
+    }
+
     /// `spell` cast by `player` takes effect now: its effect starts (ticking from the next turn), or the terrain
     /// brush applies (the region it changed).
     /// One more cast of `kind` by `player` (`CastCount`).
@@ -2652,6 +2666,11 @@ impl GameMap {
         for (i, &was_alive) in shamans_alive.iter().enumerate() {
             if was_alive && !self.units[i].is_alive() {
                 self.shaman_died(i);
+                if let Some(owner) = self.units[i].owner.tribe()
+                    && self.site_of(owner).is_none()
+                {
+                    self.die_with_shaman(owner);
+                }
             }
         }
         if !frozen {
@@ -4454,6 +4473,37 @@ mod tests {
             map.sites[0].pillars.iter().all(Option::is_none),
             "never built"
         );
+    }
+
+    #[test]
+    fn with_reincarnation_off_her_whole_tribe_dies_with_its_shaman() {
+        let killed = |off: bool| {
+            let mut terrain = Heightmap::new(32);
+            terrain.raise((10, 10), 8, 300);
+            terrain.raise((20, 20), 8, 300);
+            let sites = vec![
+                ReincarnationSite::at_cell(TribeId::Blue, (10, 10), 200),
+                ReincarnationSite::at_cell(TribeId::Red, (20, 20), 200),
+            ];
+            let mut map = GameMap::bare("t", terrain, sites).with_shamans();
+            let her = map.units.iter().find(|u| u.owner == TribeId::Red).unwrap();
+            let at = (her.x, her.z);
+            let red = map
+                .spawn(TribeId::Red, UnitKind::Brave, (24 * 512, 20 * 512))
+                .id;
+            let blue = map
+                .spawn(TribeId::Blue, UnitKind::Brave, (12 * 512, 10 * 512))
+                .id;
+            if off {
+                map.remove_reincarnation(TribeId::Red);
+            }
+            map.add_effect(crate::lightning::effect(TribeId::Blue, at));
+            map.tick();
+            let alive = |id| map.unit(id).unwrap().is_alive();
+            (!alive(red), !alive(blue))
+        };
+        assert_eq!(killed(false), (false, false), "reincarnation on");
+        assert_eq!(killed(true), (true, false), "only her tribe, the same turn");
     }
 
     #[test]
