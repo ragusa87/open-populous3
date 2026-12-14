@@ -35,8 +35,6 @@ live: when red trains, and what the bridge really triggers".
 - [ ] The seven `STATE_*` bits stored but never read: `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`,
   `BRING_NEW_PEOPLE_BACK`, `POPULATE_DRUM_TOWER`, `PREACH`, `FIREWARRIOR_DEFEND` (cpscr021 turns all seven on;
   ai-scripts.md "States").
-- [ ] `INT_ATTR_PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_TRAINS`: `ai_next_building` picks by population band only, so
-  a script cannot steer which training building comes next (cpscr021's main lever).
 - [ ] Garrison and vehicle tasks (`STATE_BUILD_VEHICLE`, `VEHICLE_PATROL`, `ATTACK_BY_BOAT`/`_BALLOON`), and the
   original's worker-selection/site-search tie-breaking (ours: bounded random site search, idle braves in id order).
 - [ ] `SET_BUCKET_USAGE`/`SET_BUCKET_COUNT_FOR_SPELL` (rev/ai.md "AI script opcodes: buckets, NAV_CHECK,

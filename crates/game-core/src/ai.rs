@@ -329,6 +329,14 @@ struct Sortie {
     dealt: i32,
 }
 
+/// Each training building and the attribute saying how many of it to have (`INT_ATTR_PREF_<kind>_TRAINS`).
+const PREF_TRAINS: [(BuildingKind, InternalVar); 4] = [
+    (BuildingKind::WarriorTraining, InternalVar(1003)),
+    (BuildingKind::Temple, InternalVar(1002)),
+    (BuildingKind::FirewarriorTraining, InternalVar(1004)),
+    (BuildingKind::SpyTraining, InternalVar(1001)),
+];
+
 /// How often a tribe's priority sweep runs: "about once every 64 turns per tribe, a little over 5
 /// seconds" (rev/ai.md "Native AI"), phased by owner so tribes sharing a cadence don't all
 /// act on the same tick.
@@ -1256,9 +1264,9 @@ impl GameMap {
         })
     }
 
-    /// Our own guessed building priority: a hut once housing is nearly full, else the next essential
-    /// kind this tribe doesn't have yet, gated by a population floor so a brand new tribe builds a drum
-    /// tower before a temple (AGENTS.md: "our own economy" defaults, not the real numbers).
+    /// The next building to plan: a drum tower first and a hut once housing is nearly full (ours, guessed), else a
+    /// training building of a kind it has fewer of than its `INT_ATTR_PREF_<kind>_TRAINS` (ai-scripts.md
+    /// "Attributes": how many of each to have), in `PREF_TRAINS` order [guess].
     fn ai_next_building(&self, owner: TribeId) -> Option<BuildingKind> {
         let has = |k: BuildingKind| {
             self.buildings
@@ -1279,15 +1287,16 @@ impl GameMap {
         {
             return Some(BuildingKind::Hut { size: 1 });
         }
-        let wants: [(u16, BuildingKind); 3] = [
-            (8, BuildingKind::WarriorTraining),
-            (10, BuildingKind::Temple),
-            (14, BuildingKind::FirewarriorTraining),
-        ];
-        wants
+        let count = |k: BuildingKind| {
+            self.buildings
+                .iter()
+                .filter(|b| b.owner == owner && b.kind == k && !b.dismantling)
+                .count() as i32
+        };
+        PREF_TRAINS
             .into_iter()
-            .find(|&(min_population, kind)| housing.population >= min_population && !has(kind))
-            .map(|(_, kind)| kind)
+            .find(|&(kind, pref)| count(kind) < self.ai_attr(owner, pref))
+            .map(|(kind, _)| kind)
     }
 
     /// A bounded number of randomized nearby spots around this tribe's base (rev/ai.md: "a
@@ -1880,6 +1889,41 @@ mod tests {
         assert_eq!(ai.attr(InternalVar(1043)), 12, "SPELL_DELAY");
         assert_eq!(ai.attr(InternalVar(1045)), 1, "BOAT_HOUSE_BROKEN");
         assert_eq!(ai.attrs.iter().filter(|&&a| a != 0).count(), 2);
+    }
+
+    #[test]
+    fn pref_trains_says_which_training_buildings_to_have() {
+        let mut map = map_with_ai(TribeId::Blue);
+        map.add_building(crate::building::Building::new(
+            BuildingKind::DrumTower,
+            TribeId::Blue,
+            36 * 512,
+            32 * 512,
+            0,
+        ));
+        assert_eq!(map.ai_next_building(TribeId::Blue), None, "all 0: none");
+        map.ai_set_attr(TribeId::Blue, InternalVar(1002), 1); // PREF_RELIGIOUS_TRAINS
+        assert_eq!(
+            map.ai_next_building(TribeId::Blue),
+            Some(BuildingKind::Temple)
+        );
+        map.add_building(crate::building::Building::new(
+            BuildingKind::Temple,
+            TribeId::Blue,
+            28 * 512,
+            32 * 512,
+            0,
+        ));
+        assert_eq!(
+            map.ai_next_building(TribeId::Blue),
+            None,
+            "has its one temple"
+        );
+        map.ai_set_attr(TribeId::Blue, InternalVar(1001), 2); // PREF_SPY_TRAINS
+        assert_eq!(
+            map.ai_next_building(TribeId::Blue),
+            Some(BuildingKind::SpyTraining)
+        );
     }
 
     #[test]

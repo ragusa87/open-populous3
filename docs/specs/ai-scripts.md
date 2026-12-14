@@ -1015,7 +1015,7 @@ over `GameMap::active_flyby`.
 | Attribute | Meaning, usual values |
 |---|---|
 | `EXPANSION` | ? |
-| `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_TRAINS` | number of each training building to have. **Not consumed**: `ai.rs`'s own building-choice logic (`ai_next_building`) picks the next essential building by population band only, never reads these - a script's attempt to steer which training building gets built next (e.g. cpscr021, level 7's red/yellow, toggles these every 90 turns off existing hut/building counts) currently has no effect. Open: [todo/ai.md](../todo/ai.md). |
+| `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_TRAINS` | number of each training building to have. Ours (`ai_next_building`): after the drum tower and huts, the first kind with fewer buildings (plans included) than its value, in the order warrior, temple, firewarrior, spy [guess: the order]; all 0, none is built (level 1's red). cpscr021 (level 7) steers its building this way |
 | `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_PEOPLE` | number of each unit to keep, trained and replaced |
 | `MAX_BUILDINGS_ON_GO` | buildings under construction at once |
 | `HOUSE_PERCENTAGE` | how many huts the base gets |
@@ -1465,7 +1465,7 @@ end
     clock from the script's `EVERY` phase): repair an own building that lost wood once its repair delay is over and
     nobody works on it [guess: the original's repair choice is not traced], else construct an essential building
     (drum tower first, then a hut once
-    housing is nearly full, then warrior/temple/firewarrior training by population), train people towards the
+    housing is nearly full, then the training buildings its `PREF_*_TRAINS` ask for), train people towards the
     `INT_ATTR_PREF_*_PEOPLE` shares, post a spare defender up to a quota; the first that can act, acts ("position 0
     is always construct buildings"). Every decision goes through `GameMap`'s public order/builder helpers
     (`place_building`, `build_orders`, `send_into`, `set_patrol`, `apply`), like a human's input: a different engine
