@@ -28,12 +28,9 @@ live: when red trains, and what the bridge really triggers".
   gather round): the attack muster at the site or the drum tower before marching (`ai_attack` sets off at once;
   `INT_ATTR_DONT_GROUP_AT_DT` unread), and that spot as the idle followers' default stand (ai-scripts.md "Attacks
   and spells").
-- [ ] Repair by a computer tribe: `ai_next_building` only picks kinds the tribe doesn't have, so a worn but standing
-  building it owns (drum tower included) is never re-noticed after `work.rs`'s `empty_building`. Add a "built but
-  needs repair" check reusing `ai_construct_building`'s `build_orders`.
-- [ ] Shaman stationing leftovers (ai-scripts.md "States" `SPELL_DEFENCE`): a damaged tower goes back to building
-  state 1 and is skipped, so she waits beside it until the repair (level 25); ours has no such state and takes a worn
-  tower. The "get wildmen" task (2) that pauses the search does not exist here.
+- [ ] Shaman stationing leftover (ai-scripts.md "States" `SPELL_DEFENCE`): the "get wildmen" task (2) that pauses
+  the search does not exist here. (A tower that lost wood is under construction again, so it is skipped until
+  repaired, as the original's building state 1.)
 - [ ] `ATTACK`'s `damage` threshold for a `Building` goal: `WorldEvent::Wear` carries no attacker, so a building
   sortie cannot count its damage and fights on.
 - [ ] The seven `STATE_*` bits stored but never read: `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`,

@@ -1462,7 +1462,9 @@ end
     `Interpreter::exec_stmt` writes a `Some` into the call's last `var_field` argument.
 - The native engine (`game_core::ai`, rev/ai.md "Native AI"), one `NativeAi` per computer tribe:
   - `GameMap::tend_native_ai` runs a priority sweep every 64 ticks (`SWEEP_EVERY`, phased by owner; a different
-    clock from the script's `EVERY` phase): construct an essential building (drum tower first, then a hut once
+    clock from the script's `EVERY` phase): repair an own building that lost wood once its repair delay is over and
+    nobody works on it [guess: the original's repair choice is not traced], else construct an essential building
+    (drum tower first, then a hut once
     housing is nearly full, then warrior/temple/firewarrior training by population), train people towards the
     `INT_ATTR_PREF_*_PEOPLE` shares, post a spare defender up to a quota; the first that can act, acts ("position 0
     is always construct buildings"). Every decision goes through `GameMap`'s public order/builder helpers

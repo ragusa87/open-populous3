@@ -1201,6 +1201,10 @@ impl GameMap {
         if !self.ai_state(owner, state::CONSTRUCT_BUILDING) {
             return false;
         }
+        if let Some(site) = self.ai_worn_building(owner) {
+            self.ai_send_builders(owner, site);
+            return true;
+        }
         let Some(kind) = self.ai_next_building(owner) else {
             return false;
         };
@@ -1213,6 +1217,13 @@ impl GameMap {
             None => self.ai_place_building(owner, kind),
         };
         let Some(site) = site else { return false };
+        self.ai_send_builders(owner, site);
+        true
+    }
+
+    /// Idle braves, up to the building's own crew, sent to build or repair building `site`.
+    fn ai_send_builders(&mut self, owner: TribeId, site: usize) {
+        let kind = self.buildings[site].kind;
         let workers: Vec<UnitId> = self
             .idle_braves(owner)
             .into_iter()
@@ -1223,7 +1234,23 @@ impl GameMap {
                 self.apply(&c);
             }
         }
-        true
+    }
+
+    /// An own building that lost wood (under construction again, buildings.md "Damage and repair"), past its repair
+    /// delay and with nobody working on it: the first to repair [guess: the original's repair choice is not traced].
+    fn ai_worn_building(&self, owner: TribeId) -> Option<usize> {
+        self.buildings.iter().position(|b| {
+            b.owner == owner
+                && b.flat
+                && !b.dismantling
+                && b.repair_delay.is_none()
+                && b.used > 0
+                && matches!(b.stage(), Stage::UnderConstruction { .. })
+                && !self
+                    .units
+                    .iter()
+                    .any(|u| u.work == Some(b.id) && u.is_alive())
+        })
     }
 
     /// Our own guessed building priority: a hut once housing is nearly full, else the next essential
@@ -1843,6 +1870,36 @@ mod tests {
         assert_eq!(ai.attr(InternalVar(1043)), 12, "SPELL_DELAY");
         assert_eq!(ai.attr(InternalVar(1045)), 1, "BOAT_HOUSE_BROKEN");
         assert_eq!(ai.attrs.iter().filter(|&&a| a != 0).count(), 2);
+    }
+
+    #[test]
+    fn a_computer_tribe_sends_braves_to_repair_a_building_that_lost_wood() {
+        let mut map = map_with_ai(TribeId::Blue);
+        let tower = map.add_building(crate::building::Building::new(
+            BuildingKind::DrumTower,
+            TribeId::Blue,
+            36 * 512,
+            32 * 512,
+            0,
+        ));
+        let b = map.building_index(tower).unwrap();
+        map.buildings[b].used -= 1;
+        for _ in 0..2 {
+            map.spawn(TribeId::Blue, UnitKind::Brave, (30 * 512, 30 * 512));
+        }
+        map.run(crate::time::Ticks::new(SWEEP_EVERY.period() + 1));
+        assert!(
+            map.units.iter().any(|u| u.work == Some(tower)),
+            "a builder sent"
+        );
+        assert_eq!(
+            map.buildings
+                .iter()
+                .filter(|b| b.kind == BuildingKind::DrumTower)
+                .count(),
+            1,
+            "no second tower planned"
+        );
     }
 
     #[test]
