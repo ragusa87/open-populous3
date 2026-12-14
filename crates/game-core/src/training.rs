@@ -7,6 +7,7 @@ use crate::balance::Training;
 use crate::building::{Building, BuildingId, BuildingKind, DOOR_GAP, Stage};
 use crate::map::GameMap;
 use crate::slots;
+use crate::tribes::Controller;
 use crate::unit::{Action, Inside, Order, UnitId, UnitKind};
 
 /// The queue's spots are this far apart along the walls: a quarter cell ("The queue at the door" [exe]).
@@ -136,25 +137,30 @@ pub fn trains(kind: BuildingKind) -> Option<UnitKind> {
     }
 }
 
-/// Mana to train one `kind` (`HUMAN_TRAIN_MANA_WARR`/`_PREACH`/`_SPY`/`_SWARR`; the computer players' 1000 once tribes have a controller).
-pub fn train_mana(training: &Training, kind: UnitKind) -> u32 {
-    match kind {
-        UnitKind::Warrior => training.warrior_mana,
-        UnitKind::Preacher => training.preacher_mana,
-        UnitKind::Spy => training.spy_mana,
-        UnitKind::Firewarrior => training.firewarrior_mana,
+/// Mana to train one `kind` (`HUMAN_TRAIN_MANA_<P>`, a computer player's `CP_TRAIN_MANA_<P>`).
+pub fn train_mana(training: &Training, kind: UnitKind, by: Controller) -> u32 {
+    let computer = by == Controller::Computer;
+    match (kind, computer) {
+        (UnitKind::Warrior, false) => training.warrior_mana,
+        (UnitKind::Preacher, false) => training.preacher_mana,
+        (UnitKind::Spy, false) => training.spy_mana,
+        (UnitKind::Firewarrior, false) => training.firewarrior_mana,
+        (UnitKind::Warrior, true) => training.computer_warrior_mana,
+        (UnitKind::Preacher, true) => training.computer_preacher_mana,
+        (UnitKind::Spy, true) => training.computer_spy_mana,
+        (UnitKind::Firewarrior, true) => training.computer_firewarrior_mana,
         _ => 0,
     }
 }
 
 /// Mana to train one `kind` for a tribe that has `count` of them already.
-pub fn train_cost(training: &Training, kind: UnitKind, count: usize) -> u16 {
+pub fn train_cost(training: &Training, kind: UnitKind, count: usize, by: Controller) -> u16 {
     let band = training
         .bands
         .iter()
         .find(|&&(bound, _)| count <= bound)
         .map_or(training.top_band, |&(_, p)| p);
-    (train_mana(training, kind) * band / 100).min(u16::MAX as u32) as u16
+    (train_mana(training, kind, by) * band / 100).min(u16::MAX as u32) as u16
 }
 
 impl GameMap {
@@ -290,13 +296,22 @@ impl GameMap {
                 continue;
             };
             if !p.is_active() || training.recost_every.fires(now, 0) {
-                p.cost = train_cost(&training, output, count);
+                let by = owner
+                    .tribe()
+                    .map_or(Controller::Human, |t| self.tribes.controller(t));
+                p.cost = train_cost(&training, output, count, by);
             }
             if p.stored < p.cost {
                 continue;
             }
-            p.stored = 0;
+            let paid = std::mem::take(&mut p.stored);
             p.cost = 0;
+            if let Some(t) = owner.tribe()
+                && self.tribes.controller(t) == Controller::Computer
+            {
+                let pool = &mut self.tribe_state[t.as_usize()].mana;
+                pool.bank = (pool.bank + crate::mana::Mana(paid as u32)).min(crate::mana::MAX_MANA);
+            }
             let i = self.unit_index(trainee).unwrap();
             let gone = self.units.remove(i);
             self.buildings[k].admit_gate = left_gap;
@@ -322,12 +337,30 @@ mod tests {
     #[test]
     fn the_cost_grows_with_the_band() {
         let training = crate::balance::Balance::ours().training;
-        assert_eq!(train_cost(&training, UnitKind::Warrior, 0), 3500);
-        assert_eq!(train_cost(&training, UnitKind::Warrior, 3), 3500);
-        assert_eq!(train_cost(&training, UnitKind::Warrior, 4), 4375);
-        assert_eq!(train_cost(&training, UnitKind::Firewarrior, 12), 7000);
-        assert_eq!(train_cost(&training, UnitKind::Spy, 20), 8000);
-        assert_eq!(train_cost(&training, UnitKind::Preacher, 21), 8750);
+        assert_eq!(
+            train_cost(&training, UnitKind::Warrior, 0, Controller::Human),
+            3500
+        );
+        assert_eq!(
+            train_cost(&training, UnitKind::Warrior, 3, Controller::Human),
+            3500
+        );
+        assert_eq!(
+            train_cost(&training, UnitKind::Warrior, 4, Controller::Human),
+            4375
+        );
+        assert_eq!(
+            train_cost(&training, UnitKind::Firewarrior, 12, Controller::Human),
+            7000
+        );
+        assert_eq!(
+            train_cost(&training, UnitKind::Spy, 20, Controller::Human),
+            8000
+        );
+        assert_eq!(
+            train_cost(&training, UnitKind::Preacher, 21, Controller::Human),
+            8750
+        );
     }
 
     #[test]
@@ -380,6 +413,22 @@ mod tests {
     }
 
     #[test]
+    fn a_computer_player_pays_its_own_cost_and_gets_it_back_once_trained() {
+        let mut map = GameMap::sandbox_buildings();
+        map.tribes = map.tribes.clone().with_ai_scripts([1, 0, 0, 0]);
+        let hut = training_hut(&map);
+        let brave = send_brave(&mut map, hut);
+        map.tick();
+        let cost = map.buildings[hut].production.unwrap().cost;
+        assert_eq!(cost, map.balance.training.computer_warrior_mana as u16);
+        map.buildings[hut].production.as_mut().unwrap().stored = cost;
+        let bank = map.tribe_state[0].mana.bank;
+        map.tick();
+        assert!(map.unit(brave).is_none(), "trained");
+        assert!(map.tribe_state[0].mana.bank.0 >= bank.0 + cost as u32);
+    }
+
+    #[test]
     fn a_brave_inside_comes_out_a_warrior_once_the_store_is_full() {
         let mut map = GameMap::sandbox_buildings();
         let hut = training_hut(&map);
@@ -393,7 +442,12 @@ mod tests {
         let p = map.buildings[hut].production.unwrap();
         assert_eq!(
             p.cost,
-            train_cost(&map.balance.training, UnitKind::Warrior, warriors)
+            train_cost(
+                &map.balance.training,
+                UnitKind::Warrior,
+                warriors,
+                Controller::Human
+            )
         );
         map.buildings[hut].production.as_mut().unwrap().stored = p.cost - 1;
         (0..32)

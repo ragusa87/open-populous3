@@ -19,8 +19,11 @@ themselves: [spells.md](spells.md).
   `(debt / 2) / n_training`, capped at its store, then the debt is taken from the spells' poured mana (never from
   charges); the rest of the debt is dropped. Only the AI cast and the shaman death loss make a debt.
 - [ ] Training stores counted in the shaman death loss (`GameMap::shaman_died` reads only `pool.bank`): the file's
-  "needed + stored building mana" alternative applies only to a controller-type-2 ("human") tribe; blocked on
-  modelling controller types (same gap as `training::train_cost` and `COMPUTER_MANA_ADJUST`).
+  "needed + stored building mana" alternative applies only to a controller-type-2 ("human") tribe
+  (`Tribes::controller`).
+- [ ] A computer player's spells (rev/economy.md "Mana distribution and cast cost"): its income charges no spells,
+  the rest is banked, and its shaman pays a spell's cost from the bank when it has no charge. Ours still charges
+  its spells from income (`ManaPool::distribute`), and the AI casts only charged spells (`ai_charged`).
 
 ## HUD mana bar
 - [ ] `advisor_eta` (rev/economy.md "The mana bar (HUD)"): the byte is `turns_per_sec` (12);

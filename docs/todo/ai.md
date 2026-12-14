@@ -13,13 +13,6 @@ live: when red trains, and what the bridge really triggers".
   green plays; no `PREF_*`, so it trains only when it has more than 10 people and fewer than 2 warriors (after blue
   kills 5), about 132-170 turns a warrior, likely overshooting; it stations its shaman at (25, 65). Confirm live,
   compare.
-- [ ] `TRAIN_PEOPLE_NOW`'s refill count: only a finished warrior counts, a brave on its way or inside does not, so the
-  128-turn "no warrior: train 1" rule repeats and a level-1 refill gives 2 warriors (measured twice), not 1.
-- [ ] `MAX_TRAIN_AT_ONCE` 1: a second trainee waits outside until the first comes out.
-- [ ] Training funding (rev/buildings.md "Training speed and shaman stationing"): every controller funds its
-  training huts first with half its income per hut, capped at cost/32 per income turn; a computer tribe banks the
-  rest and gets the hut's mana back when the specialist comes out (time only); a human adds a second pass when no
-  spell charges. Explains 130/250/286 (computer) and about 100 (human). Model the refund and the CP pass in ours.
 - [ ] [spec] A tribe with reincarnation off loses every person with its shaman (outcome.md "Automatic elimination"):
   which routine does it, does it also follow a multiplayer tribe out of lives, and what happens to those inside
   buildings?

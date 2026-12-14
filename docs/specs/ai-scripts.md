@@ -1472,8 +1472,10 @@ end
     load, so every attribute a script does not set is 0 (`PREF_*_PEOPLE`, `MAX_DEFENSIVE_ACTIONS`, the spy
     attributes included), except `SPELL_DELAY` 12 and `BOAT_HOUSE_BROKEN` 1 (rev/ai.md "AI script opcodes:
     buckets, NAV_CHECK, one-shots, head triggers, flyby end"). Live, red on level 1 never trains on its own
-    (rev/ai.md "Level 1, live"). `MAX_TRAIN_AT_ONCE` 1 makes a second trainee wait outside, not modelled yet
-    ([todo/ai.md](../todo/ai.md)).
+    (rev/ai.md "Level 1, live"). `MAX_TRAIN_AT_ONCE` 1 makes a second trainee wait outside: ours gets that from the
+    training hut itself (room for one, the rest queue at the door, huts-and-training.md "Training huts"); the
+    attribute is not read. `TRAIN_PEOPLE_NOW`'s every-128-turns refill on level 1 gives 2 warriors because the
+    script's warrior count (`INT_M_PERSON_WARRIOR`) rises only when a warrior comes out, which ours does too.
   - `DO ATTACK` is the one task the sweep never enqueues itself (the native AI never decides to attack). The chosen
     fighters set off straight for the target, without the original's muster at the site or drum tower (simplified,
     not traced). `damage` tracks a `Sortie` per force (`GameMap::ai_record_sortie_damage` on `WorldEvent::Damage`,

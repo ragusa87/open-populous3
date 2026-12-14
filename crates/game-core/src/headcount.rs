@@ -329,7 +329,13 @@ impl GameMap {
                 ),
             })
             .sum();
-        Mana(sum * income.human_adjust_num / income.human_adjust_den)
+        let (num, den) = match self.tribes.controller(tribe) {
+            crate::tribes::Controller::Human => (income.human_adjust_num, income.human_adjust_den),
+            crate::tribes::Controller::Computer => {
+                (income.computer_adjust_num, income.computer_adjust_den)
+            }
+        };
+        Mana(sum * num / den)
     }
 }
 

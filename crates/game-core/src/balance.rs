@@ -67,6 +67,11 @@ pub struct Training {
     pub preacher_mana: u32,
     pub spy_mana: u32,
     pub firewarrior_mana: u32,
+    /// A computer player's (`CP_TRAIN_MANA_WARR`/`_PREACH`/`_SPY`/`_SWARR`).
+    pub computer_warrior_mana: u32,
+    pub computer_preacher_mana: u32,
+    pub computer_spy_mana: u32,
+    pub computer_firewarrior_mana: u32,
 }
 
 /// Mana income (huts-and-training.md "Huts" rule 7, rev/economy.md "Income").
@@ -78,6 +83,9 @@ pub struct Income {
     /// to pick `COMPUTER_MANA_ADJUST` instead.
     pub human_adjust_num: u32,
     pub human_adjust_den: u32,
+    /// `COMPUTER_MANA_ADJUST`, a computer player's.
+    pub computer_adjust_num: u32,
+    pub computer_adjust_den: u32,
     /// Mana per busy/idle person (`MANA_BUSY_BRAVES`/`_IDLE_BRAVES`, `_BUSY_SPECIALS`/`_IDLE_SPECIALS`,
     /// `_F_SHAMEN`): the shaman's own rate applies whether she is busy or not.
     pub brave_busy: u32,
@@ -239,11 +247,17 @@ impl Balance {
                 preacher_mana: 3500,
                 spy_mana: 4000,
                 firewarrior_mana: 4000,
+                computer_warrior_mana: 1000,
+                computer_preacher_mana: 1000,
+                computer_spy_mana: 1000,
+                computer_firewarrior_mana: 1000,
             },
             income: Income {
                 update_every: Every::new(16),
                 human_adjust_num: 5,
                 human_adjust_den: 4,
+                computer_adjust_num: 1,
+                computer_adjust_den: 2,
                 brave_busy: 15,
                 brave_idle: 4,
                 specialist_busy: 5,
@@ -355,12 +369,16 @@ impl Balance {
         }
         let t = &mut self.training;
         for (key, mana) in [
-            ("WARR", &mut t.warrior_mana),
-            ("PREACH", &mut t.preacher_mana),
-            ("SPY", &mut t.spy_mana),
-            ("SWARR", &mut t.firewarrior_mana),
+            ("HUMAN_TRAIN_MANA_WARR", &mut t.warrior_mana),
+            ("HUMAN_TRAIN_MANA_PREACH", &mut t.preacher_mana),
+            ("HUMAN_TRAIN_MANA_SPY", &mut t.spy_mana),
+            ("HUMAN_TRAIN_MANA_SWARR", &mut t.firewarrior_mana),
+            ("CP_TRAIN_MANA_WARR", &mut t.computer_warrior_mana),
+            ("CP_TRAIN_MANA_PREACH", &mut t.computer_preacher_mana),
+            ("CP_TRAIN_MANA_SPY", &mut t.computer_spy_mana),
+            ("CP_TRAIN_MANA_SWARR", &mut t.computer_firewarrior_mana),
         ] {
-            if let Some(v) = raw.get(&format!("HUMAN_TRAIN_MANA_{key}")) {
+            if let Some(v) = raw.get(key) {
                 *mana = v;
             }
         }
@@ -377,6 +395,9 @@ impl Balance {
         }
         if let Some(v) = raw.get("HUMAN_MANA_ADJUST") {
             (i.human_adjust_num, i.human_adjust_den) = (v, 100);
+        }
+        if let Some(v) = raw.get("COMPUTER_MANA_ADJUST") {
+            (i.computer_adjust_num, i.computer_adjust_den) = (v, 100);
         }
         if let Some(v) = raw.get("MANA_F_SHAMEN") {
             i.shaman = v;
@@ -497,7 +518,7 @@ P3CONST_SUPER_WARRIOR_DT_RADIUS = 2
     fn apply_constants_reads_the_huts_training_and_income_groups() {
         let mut balance = Balance::ours();
         let raw = pop3_format::Constants::parse(
-            b"P3CONST_HUT2_SPROG_TIME = 2500\nP3CONST_SPROG%_POP_BAND_10_14% = 44\nP3CONST_HUMAN_TRAIN_MANA_SWARR = 4100\nP3CONST_HUMAN_TRAIN_MANA_PREACH = 3300\nP3CONST_TRAIN_MANA_BAND_21+ = 260\nP3CONST_MANA_UPDATE_FREQ = 31\nP3CONST_HUMAN_MANA_ADJUST = 150\nP3CONST_MANA_F_SHAMEN = 33\n",
+            b"P3CONST_HUT2_SPROG_TIME = 2500\nP3CONST_SPROG%_POP_BAND_10_14% = 44\nP3CONST_HUMAN_TRAIN_MANA_SWARR = 4100\nP3CONST_HUMAN_TRAIN_MANA_PREACH = 3300\nP3CONST_TRAIN_MANA_BAND_21+ = 260\nP3CONST_MANA_UPDATE_FREQ = 31\nP3CONST_HUMAN_MANA_ADJUST = 150\nP3CONST_MANA_F_SHAMEN = 33\nP3CONST_CP_TRAIN_MANA_WARR = 900\nP3CONST_COMPUTER_MANA_ADJUST = 40\n",
         )
         .unwrap();
         balance.apply_constants(&raw);
@@ -518,6 +539,10 @@ P3CONST_SUPER_WARRIOR_DT_RADIUS = 2
             ),
             (3500, 3300, 4000, 4100, 260)
         );
+        assert_eq!(
+            (t.computer_warrior_mana, t.computer_spy_mana),
+            (900, ours.training.computer_spy_mana)
+        );
         let i = balance.income;
         assert_eq!(
             (
@@ -528,6 +553,7 @@ P3CONST_SUPER_WARRIOR_DT_RADIUS = 2
             ),
             (Every::new(32), 150, 100, 33)
         );
+        assert_eq!((i.computer_adjust_num, i.computer_adjust_den), (40, 100));
     }
 
     #[test]

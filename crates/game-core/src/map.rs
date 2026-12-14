@@ -2686,8 +2686,9 @@ impl GameMap {
                     .filter(|b| b.owner == TribeId::ALL[player])
                     .filter_map(|b| b.production.as_mut())
                     .collect();
+                let by = self.tribes.controller(TribeId::ALL[player]);
                 t.mana
-                    .tick(now, update_every, income, &mut t.spells, &mut stores);
+                    .tick(now, update_every, income, &mut t.spells, &mut stores, by);
             }
         }
         self.tend_fog();

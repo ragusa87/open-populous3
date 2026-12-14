@@ -160,9 +160,8 @@ hut (max size) hides the red bar, it does not show it at 0.
 7. **Mana** [exe] (`GameMap::mana_income`, headcount.rs; every `MANA_UPDATE_FREQ` + 1 = 16 turns; the original
    adds it every 4 turns, its gate never reads the file's value, rev/economy.md "Income"), per tribe: sum
    over its people of busy or idle mana (brave 15 / 4, warrior, spy, firewarrior and preacher 5 / 4, shaman 30
-   always, wildmen and angel 0), then x `HUMAN_` or `COMPUTER_MANA_ADJUST` (8.8 fixed point) - ours always uses
-   `HUMAN_` (×1.25): no AI/controller type exists yet to pick `COMPUTER_` instead (same gap `training.rs`'s
-   `train_cost` already has). "Busy" is probably inside a building or working: [ours] inside a hut, working on a
+   always, wildmen and angel 0), then x `HUMAN_` or, for a computer player, `COMPUTER_MANA_ADJUST` (×1.25, ×0.5;
+   8.8 fixed point in the original). "Busy" is probably inside a building or working: [ours] inside a hut, working on a
    building or fetching wood (`headcount::State::Housed`/`Working`). The income charges the spells first, the rest
    goes to the tribe's mana, capped at `MAX_MANA` (rev/economy.md "Mana rules"). Praying at a totem is its
    own gauge (worship.md), not mana.
@@ -187,12 +186,12 @@ hut (max size) hides the red bar, it does not show it at 0.
    surfaced rather than caused, buildings.md "Building it", [backlog](../todo/buildings.md)).
 
 ## Training huts
-| Building | Trains | Cost (human) |
-|---|---|---|
-| Warrior training | warrior | 3500 |
-| Firewarrior training | firewarrior | 4000 (`SWARR`, "super warrior") |
-| Temple | preacher | 3500 |
-| Spy training | spy | 4000 |
+| Building | Trains | Cost (human) | Cost (computer, `CP_TRAIN_MANA_<P>`) |
+|---|---|---|---|
+| Warrior training | warrior | 3500 | 1000 |
+| Firewarrior training | firewarrior | 4000 (`SWARR`, "super warrior") | 1000 |
+| Temple | preacher | 3500 | 1000 |
+| Spy training | spy | 4000 | 1000 |
 
 A training hut makes no mana [community]. As in the game (checked by someone who knows it):
 
@@ -216,7 +215,11 @@ A training hut makes no mana [community]. As in the game (checked by someone who
 4. **Mana** [exe]: no duration: the training building stores mana taken from each income before the spells (at
    most `cost / 32` per income), never from the bank, and trains when the store reaches the cost; so the more
    income, the faster: at best 256-512 turns (21-43 s), scaling with the cost. No fixed duration to measure. Cancelled, the store goes back to the tribe at 100 per turn (rev/buildings.md
-   "Training buildings").
+   "Training buildings"). A computer player (`Tribes::controller`, rev/buildings.md "Training speed and shaman
+   stationing") pays its own `CP_` cost from the first share only (half its income, split between its training
+   huts), banks the rest, and gets the store back in its bank when the specialist comes out: training costs it
+   time only (about 130-290 turns a warrior on level 1). Its spells still charge from the rest here [ours: its
+   mana-paid casts are not modelled, [todo/mana.md](../todo/mana.md)].
 5. **Done** [exe]: the trainee is deleted and a new person of the hut's kind made at the door (new id, full life),
    keeping only its queued orders and the ghost flag. A small room by the door lets it come out while the next in
    the queue goes in. Out of the door it walks to the nearest free standing spot (never one taken by another

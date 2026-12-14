@@ -185,6 +185,13 @@ impl TribeState {
     }
 }
 
+/// A tribe's controller (rev/economy.md: controller type 1, a computer player, or 2, a human).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Controller {
+    Human,
+    Computer,
+}
+
 /// The tribes actually in this match (by owner) and their starting alliances.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Tribes {
@@ -262,6 +269,15 @@ impl Tribes {
     /// Whether `id` is in this match and computer-controlled; `false` for one not in the match at all.
     pub fn is_computer(&self, id: TribeId) -> bool {
         self.present.iter().any(|t| t.id == id && t.computer)
+    }
+
+    /// Who plays `id`: the economy treats the two differently (rev/economy.md "Mana distribution and cast cost").
+    pub fn controller(&self, id: TribeId) -> Controller {
+        if self.is_computer(id) {
+            Controller::Computer
+        } else {
+            Controller::Human
+        }
     }
 
     /// Whether `a` considers `b` an ally (the raw bitmask need not be symmetric — see `same_team`).

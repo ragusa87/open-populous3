@@ -323,8 +323,7 @@ mostly goes away.
 `GameMap::mana_income(tribe)` (`headcount.rs`, huts-and-training.md "Mana" rule 7): sums each living follower's
 busy or idle rate (`MANA_BUSY_BRAVES`/`_IDLE_BRAVES` 15/4, `MANA_BUSY_SPECIALS`/`_IDLE_SPECIALS` 5/4 for warrior,
 spy, firewarrior, preacher; busy `[ours]` meaning housed or working, `headcount::state_of`) plus the shaman's own
-flat `MANA_F_SHAMEN` 30 regardless, then scales by `HUMAN_MANA_ADJUST` (×1.25) — every tribe, human or not: no
-AI/controller type exists yet to read `COMPUTER_MANA_ADJUST` instead (same gap as `training.rs`'s `train_cost`).
+flat `MANA_F_SHAMEN` 30 regardless, then scales by `HUMAN_MANA_ADJUST` (×1.25), or `COMPUTER_MANA_ADJUST` (×0.5) for a computer player.
 Replaces the old fixed `mana::INCOME` placeholder, which charged every spell in a single income tick regardless of
 population (checked live: a lone shaman now charges Blast, 4 charges at our placeholder cost 40, in about 11 s).
 `received` and `used` are kept but not drawn (available for a tooltip).
