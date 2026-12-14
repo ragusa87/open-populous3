@@ -132,6 +132,9 @@ pub struct Totem {
     pub dormant: bool,
     /// Created by a trigger and still coming up out of the ground (`Rise`).
     pub rising: Option<Rise>,
+    /// Sunk by a script (`REMOVE_HEAD_AT_POS`): done, whatever it gave.
+    #[serde(default)]
+    pub removed: bool,
 }
 
 /// A totem a trigger created, coming up out of the ground (rev/worship.md "A totem a trigger creates rises
@@ -216,6 +219,7 @@ impl Totem {
             since_given: 0,
             dormant: false,
             rising: None,
+            removed: false,
         }
     }
 
@@ -249,7 +253,7 @@ impl Totem {
 
     /// It gave as many times as it can.
     pub fn is_exhausted(&self) -> bool {
-        self.occurrences > 0 && self.given >= self.occurrences
+        self.removed || self.occurrences > 0 && self.given >= self.occurrences
     }
 
     /// Up: not dormant, not still rising (it nods only once up [guess: it carries a flag it drops once up,

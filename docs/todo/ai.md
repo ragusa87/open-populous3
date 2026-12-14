@@ -55,7 +55,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 - [ ] `NAV_CHECK`, `I_HAVE_ONE_SHOT` (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers,
   flyby end"): `NAV_CHECK` gives -1/0/1 and with `remember` hands its
   target to the next ATTACK; `BUILDING_TYPE` reads 1 only while a building one-shot is held.
-- [ ] `REMOVE_HEAD_AT_POS` (sink a head; `GameMap::head_triggers_left` exists).
 - [ ] `GET_HEAD_TRIGGER_COUNT` is the trigger's `NumOccurences` left (0 also for unlimited, negative when
   disabled); `PARTIAL_BUILDING_COUNT` affects only the next building-count read, then clears (same section).
 - [ ] Camera commands: `ZOOM_TO`'s angle, `TRACK_TO_MARKER`, `TRACK_SHAMAN_TO_ANGLE`, `CAMERA_ROTATION`/

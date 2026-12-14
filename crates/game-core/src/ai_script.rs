@@ -1042,6 +1042,12 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "REMOVE_HEAD_AT_POS" => {
+                if let [Arg::Field(x), Arg::Field(z)] = call.args[..] {
+                    self.map.remove_head(script_point(x, z));
+                }
+                None
+            }
             "GET_HEAD_TRIGGER_COUNT" => {
                 if let [Arg::Field(x), Arg::Field(z), ..] = call.args[..] {
                     Some(self.map.head_triggers_left(script_point(x, z)))

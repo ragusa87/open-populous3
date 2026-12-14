@@ -211,7 +211,11 @@ impl GameMap {
     pub fn head_triggers_left(&self, at: (u16, u16)) -> i32 {
         let cell = |p: (u16, u16)| (p.0 / 512, p.1 / 512);
         if let Some(t) = self.totems.iter().find(|t| cell((t.x, t.z)) == cell(at)) {
-            return t.occurrences.saturating_sub(t.given) as i32;
+            return if t.removed {
+                0
+            } else {
+                t.occurrences.saturating_sub(t.given) as i32
+            };
         }
         let vault = self
             .buildings
@@ -220,6 +224,21 @@ impl GameMap {
         vault.map_or(0, |v| {
             matches!(v.phase, crate::vault::VaultPhase::Praying { .. }) as i32
         })
+    }
+
+    /// `REMOVE_HEAD_AT_POS` (ai-scripts.md "Level events"): the totem on world point `at`'s cell sinks at once, as an
+    /// exhausted one does after its last gift, its prayers sent away; a dormant one never rises [guess: what the
+    /// original does with a head not up yet is not traced].
+    pub(crate) fn remove_head(&mut self, at: (u16, u16)) {
+        let cell = |p: (u16, u16)| (p.0 / 512, p.1 / 512);
+        if let Some(t) = self
+            .totems
+            .iter_mut()
+            .find(|t| cell((t.x, t.z)) == cell(at))
+        {
+            t.removed = true;
+            t.since_given = (crate::totem::TURN_TICKS + crate::totem::HOLD_TICKS).get() as u16;
+        }
     }
 
     /// Each tick, each totem: its queue keeps the units praying at it in the order they started; on
@@ -245,7 +264,7 @@ impl GameMap {
                     totem.rising = None;
                 }
             }
-            if totem.given > 0 {
+            if totem.given > 0 || totem.removed {
                 totem.since_given = totem.since_given.saturating_add(1);
             }
             totem.queue.retain(|id| praying.contains(id));
@@ -1111,6 +1130,20 @@ mod tests {
             !map.vehicle(v).unwrap().passengers.contains(&s.2),
             "her seat is free"
         );
+    }
+
+    #[test]
+    fn a_removed_head_has_nothing_left_and_sinks_at_once() {
+        let mut map = GameMap::sandbox_worship();
+        let at = (map.totems[0].x, map.totems[0].z);
+        map.totems[0].occurrences = 4;
+        assert_eq!(map.head_triggers_left(at), 4);
+        map.remove_head(at);
+        assert_eq!(map.head_triggers_left(at), 0);
+        assert!(!map.totems[0].is_gone(), "still sinking");
+        map.run(crate::totem::SINK_TICKS + crate::time::Ticks::new(1));
+        assert!(map.totems[0].is_gone());
+        assert_eq!(map.totems[0].given, 0, "no gift for it");
     }
 
     #[test]

@@ -787,7 +787,9 @@ confirmed as task 24").
   query each land on a totem's or vault's trigger, and every test reads as "this head is done" (`== 0` or
   `< NumOccurences`) followed by what comes after its reward - the tutorial's last head on `== 0` wins the level,
   level 1's vault on `< 1` tells of the warrior hut it gave, level 1's 4-gift totem on `< 4` comes after its first
-  gift. Ours: `GameMap::head_triggers_left`; `REMOVE_HEAD_AT_POS` not yet.
+  gift. Ours: `GameMap::head_triggers_left`, and `GameMap::remove_head` for `REMOVE_HEAD_AT_POS`: the totem on the
+  point's cell turns done (`Totem::removed`, 0 left), sends its prayers away and sinks at once, as an exhausted one
+  does after its turn and hold [guess: whether it turns first is not traced].
 - `TRIGGER_LEVEL_WON` and `TRIGGER_LEVEL_LOST` end the level.
 - Timer:
   - `SET_TIMER_GOING seconds` shows a countdown at the top right, starting one second short. Ours: the client's
