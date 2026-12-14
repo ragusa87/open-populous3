@@ -31,6 +31,7 @@ use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::ai_script::FLYBY_CANCEL_GRACE_TICKS;
 use game_core::command::Command;
+use game_core::time::TICKS_PER_SECOND;
 use pop3_ai_script::interp::ResolvedFlyby;
 use std::f32::consts::TAU;
 
@@ -85,7 +86,7 @@ pub fn drive_camera(
     let map_size = pop3_format::MAP_SIZE as f32;
     match active.interrupted_at {
         None => {
-            let t = now.turns_since(active.start);
+            let t = tenths_since(now.turns_since(active.start));
             let xs: Vec<(f32, i32, i32)> = active
                 .flyby
                 .positions
@@ -141,6 +142,12 @@ pub fn drive_camera(
 }
 
 /// One piecewise-linear fit, in degrees, over `knots` sorted by zoom; `z` clamped to the knots' own span.
+/// A keyframe's `start`/`duration` are tenths of a second, not turns (rev/camera.md "Flyby timing"):
+/// the original's frame-rate conversion is an artefact, only the 0.1 s intent is kept.
+fn tenths_since(turns: f32) -> f32 {
+    turns * 10.0 / TICKS_PER_SECOND as f32
+}
+
 fn piecewise_deg(knots: &[(f32, f32)], z: f32) -> f32 {
     let z = z.clamp(knots[0].0, knots[knots.len() - 1].0);
     let i = knots
@@ -227,7 +234,7 @@ fn final_pose(flyby: &ResolvedFlyby, start: &CameraRig) -> (f32, f32, f32, f32, 
     (x, z, yaw, pitch, fov)
 }
 
-/// One channel's value at turn `t`: finds the keyframe with the greatest `start <= t` and eases from
+/// One channel's value at `t` tenths of a second: finds the keyframe with the greatest `start <= t` and eases from
 /// the one before it (or `prev`, for the first) over its own `duration` (smoothstep); holds at
 /// `prev` before the first keyframe starts, and at the last keyframe's value once past it. `period`
 /// wraps the eased delta the short way round (map cells for position, a turn for angle), like
@@ -393,6 +400,12 @@ mod tests {
             zoom_to_fov(80.0) < zoom_to_fov(0.0),
             "a telephoto effect, confirmed live"
         );
+    }
+
+    #[test]
+    fn keyframe_times_are_tenths_of_a_second() {
+        assert_eq!(tenths_since(12.0), 10.0);
+        assert_eq!(tenths_since(0.0), 0.0);
     }
 
     #[test]

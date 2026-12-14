@@ -1321,7 +1321,10 @@ impl GameMap {
         };
         let done = match active.interrupted_at {
             Some(at) => self.now.since(at) >= FLYBY_CANCEL_GRACE_TICKS.get() as i32,
-            None => self.now.since(active.start) >= active.flyby.total_turns(),
+            None => {
+                self.now.since(active.start) * 10
+                    >= active.flyby.total_tenths() * crate::time::TICKS_PER_SECOND as i32
+            }
         };
         if done {
             self.active_flyby = None;
@@ -1571,10 +1574,10 @@ mod tests {
             start: Tick::from_wire(5),
             interrupted_at: None,
         });
-        map.now = Tick::from_wire(14); // 9 turns elapsed, total_turns is 10
+        map.now = Tick::from_wire(16); // 11 turns elapsed, 10 tenths of a second are 12 turns
         map.tend_flyby();
         assert!(map.active_flyby.is_some(), "not finished yet");
-        map.now = Tick::from_wire(15); // 10 turns elapsed
+        map.now = Tick::from_wire(17);
         map.tend_flyby();
         assert!(map.active_flyby.is_none());
     }

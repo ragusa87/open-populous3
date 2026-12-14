@@ -86,9 +86,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 - [ ] `cpscr081`/`cpscr099`'s smaller layouts, only if ever needed (no level slot uses them).
 
 ## Flybys and camera
-- [ ] Flyby timing: keyframe `start`/`duration` are tenths of a second (1.2 turns each), but `flyby.rs` reads them as
-  turns (`now.turns_since`): every flyby plays 17 % too fast. Keep the 0.1 s intent only (the original's frame-rate
-  conversion, clamped 8..24 fps, is an artefact; rev/camera.md "Flyby timing").
 - [ ] Draw `FLYBY_SET_EVENT_TOOLTIP` popups (parsed and resolved; x/z need the same half-cell scaling as `POS`).
 - [ ] `FLYBY_SET_END_TARGET x z angle zoom`: the 4th field is the zoom; used only when the player skips a flyby,
   the camera glides to it over 2-3 s (same section). Implement on skip.

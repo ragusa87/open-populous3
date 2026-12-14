@@ -91,9 +91,9 @@ pub struct ResolvedFlyby {
 }
 
 impl ResolvedFlyby {
-    /// Turns from the flyby's own start until the scripted path is over: the latest `start +
-    /// duration` across every channel (0 if it has none at all).
-    pub fn total_turns(&self) -> i32 {
+    /// Tenths of a second (a keyframe's unit, not turns) from the flyby's own start until the
+    /// scripted path is over: the latest `start + duration` across every channel (0 if it has none).
+    pub fn total_tenths(&self) -> i32 {
         self.positions
             .iter()
             .map(|k| k.start + k.duration)
@@ -579,7 +579,7 @@ mod tests {
     }
 
     #[test]
-    fn total_turns_is_the_latest_start_plus_duration_across_every_channel() {
+    fn total_tenths_is_the_latest_start_plus_duration_across_every_channel() {
         let flyby = ResolvedFlyby {
             positions: vec![
                 ResolvedPos {
@@ -602,7 +602,7 @@ mod tests {
             }],
             ..ResolvedFlyby::default()
         };
-        assert_eq!(flyby.total_turns(), 264);
-        assert_eq!(ResolvedFlyby::default().total_turns(), 0);
+        assert_eq!(flyby.total_tenths(), 264);
+        assert_eq!(ResolvedFlyby::default().total_tenths(), 0);
     }
 }

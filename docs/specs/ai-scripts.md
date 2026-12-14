@@ -956,7 +956,8 @@ AI-script zoom channel", "Flyby timing", "Flyby cancel" and "Landscape projectio
 over `GameMap::active_flyby`.
 - **Timing**: keyframe `start`/`duration` are tenths of a second (1.2 turns each); the original turns them into drawn
   frames at a measured fps clamped to 8..24 (its speed-up above 24 fps is a frame-rate artefact: keep only the 0.1 s
-  intent). `flyby.rs` still reads them as turns, 17 % too fast ([todo/ai.md](../todo/ai.md)).
+  intent). Ours: `flyby.rs` plays them in tenths of a second of simulation time, and `GameMap::tend_flyby` ends
+  the flyby after its last keyframe's tenths at 12 turns a second.
 - **POS**: drives the camera position directly, with explicit map wraparound on the delta. The raw x/z bytes are
   half cells (cell = raw / 2), like every script position: all 11 x/z values in level 1's script (`POS`,
   `TOOLTIP`, `END_TARGET`) are even, and `FLYBY_SET_END_TARGET 20 216` halved is cell (10, 108), 1.5 cells from the
