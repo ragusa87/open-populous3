@@ -312,6 +312,16 @@ pub(crate) enum AttackGoal {
     Marker(usize),
 }
 
+/// What an `ATTACK` call came to, written to `SET_ATTACK_VARIABLE`'s variable (rev/ai.md "AI script opcodes: buckets,
+/// NAV_CHECK, one-shots, head triggers, flyby end"): 0 queued, 1 at the attack cap, 2 no free task slot (ours has no
+/// slots), 3 no target. Ours counts `STATE_AUTO_ATTACK` off and `MAX_ATTACKS` 0 as the cap [guess].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AttackResult {
+    Queued = 0,
+    AtCap = 1,
+    NoTarget = 3,
+}
+
 /// A `DO ATTACK` sortie in progress, enough to let `tend_ai_sorties` call it off once its own `damage`
 /// threshold is met. Damage dealt is only tracked for a `Shaman` target: the `Wear` event a building
 /// attack raises carries no attacker at all (`event.rs`), so there is nothing to attribute to one sortie
@@ -1428,10 +1438,9 @@ impl GameMap {
 
     /// `DO ATTACK` (ai-scripts.md "Attacks and spells"): the only task the native engine never enqueues
     /// on its own (rev/ai.md: "the native AI genuinely never decides to attack on its own").
-    /// Simplified from the original's own muster-then-march sequence: the chosen fighters set off for
-    /// their target right away instead of gathering at the drum tower first (docs/todo/ai.md). `damage` (0..999,
-    /// "how much damage to deal before withdrawing") only has an effect against a `Shaman` goal
-    /// (`Sortie`'s own doc).
+    /// The chosen fighters gather first (`ai_muster`). `damage` (0..999, "how much damage to deal before
+    /// withdrawing") only has an effect against a `Shaman` goal (`Sortie`'s own doc). Returns what
+    /// `SET_ATTACK_VARIABLE`'s variable gets.
     pub(crate) fn ai_attack(
         &mut self,
         owner: TribeId,
@@ -1439,13 +1448,13 @@ impl GameMap {
         count: i32,
         goal: AttackGoal,
         damage: i32,
-    ) {
+    ) -> AttackResult {
         if !self.ai_state(owner, state::AUTO_ATTACK) || self.ai_attr(owner, InternalVar(1025)) <= 0
         {
-            return; // STATE_AUTO_ATTACK off, or INT_ATTR_MAX_ATTACKS 0 ("0 ignores every attack")
+            return AttackResult::AtCap; // STATE_AUTO_ATTACK off, or INT_ATTR_MAX_ATTACKS 0 ("0 ignores every attack")
         }
         let Some(target) = self.ai_attack_target(owner, target_team, goal) else {
-            return;
+            return AttackResult::NoTarget;
         };
         let fighters: Vec<UnitId> = self
             .units
@@ -1466,6 +1475,7 @@ impl GameMap {
             Some(at) => self.ai_muster(owner, at, target, fighters, damage),
             None => self.ai_launch(owner, target, fighters, damage),
         }
+        AttackResult::Queued
     }
 
     /// A `DO ATTACK` force with a `damage` threshold under 999 against a person: its sortie, to call it home.
@@ -2049,7 +2059,10 @@ mod tests {
         map.spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512));
         map.spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512));
         map.ai_set_state(TribeId::Blue, state::AUTO_ATTACK, false);
-        map.ai_attack(TribeId::Blue, TribeId::Red, 5, AttackGoal::Shaman, 999);
+        assert_eq!(
+            map.ai_attack(TribeId::Blue, TribeId::Red, 5, AttackGoal::Shaman, 999),
+            AttackResult::AtCap
+        );
         assert!(
             map.units
                 .iter()
@@ -2058,12 +2071,21 @@ mod tests {
         );
         map.ai_set_state(TribeId::Blue, state::AUTO_ATTACK, true);
         map.ai_set_attr(TribeId::Blue, InternalVar(1025), 0);
-        map.ai_attack(TribeId::Blue, TribeId::Red, 5, AttackGoal::Shaman, 999);
+        assert_eq!(
+            map.ai_attack(TribeId::Blue, TribeId::Red, 5, AttackGoal::Shaman, 999),
+            AttackResult::AtCap
+        );
         assert!(
             map.units
                 .iter()
                 .all(|u| !matches!(u.action, crate::unit::Action::Attacking { .. })),
             "MAX_ATTACKS 0: nothing happens"
+        );
+        map.ai_set_attr(TribeId::Blue, InternalVar(1025), 1);
+        assert_eq!(
+            map.ai_attack(TribeId::Blue, TribeId::Yellow, 5, AttackGoal::Shaman, 999),
+            AttackResult::NoTarget,
+            "yellow has no shaman"
         );
     }
 

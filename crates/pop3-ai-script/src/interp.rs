@@ -112,12 +112,16 @@ impl ResolvedFlyby {
 pub struct Interpreter {
     #[serde(with = "serde_big_array::BigArray")]
     pub user_vars: [i32; USER_VAR_COUNT],
+    /// `SET_ATTACK_VARIABLE`: the user variable `ATTACK` writes its result to, 0 until set.
+    #[serde(default)]
+    pub attack_var: u8,
 }
 
 impl Default for Interpreter {
     fn default() -> Self {
         Interpreter {
             user_vars: [0; USER_VAR_COUNT],
+            attack_var: 0,
         }
     }
 }
@@ -149,10 +153,16 @@ impl Interpreter {
         match stmt {
             Stmt::Do(call) => {
                 let resolved = self.resolve_call(env, call);
-                if let Some(value) = env.do_call(&resolved)
-                    && let Some(&Arg::VarField(UserVar(i))) = resolved.args.last()
-                {
-                    self.user_vars[i as usize] = value;
+                let result = env.do_call(&resolved);
+                match (call.id.name(), result, resolved.args.last()) {
+                    ("SET_ATTACK_VARIABLE", _, Some(&Arg::VarField(UserVar(i)))) => {
+                        self.attack_var = i;
+                    }
+                    ("ATTACK", Some(value), _) => self.user_vars[self.attack_var as usize] = value,
+                    (_, Some(value), Some(&Arg::VarField(UserVar(i)))) => {
+                        self.user_vars[i as usize] = value;
+                    }
+                    _ => {}
                 }
             }
             Stmt::Flyby(flyby) => {
@@ -357,7 +367,7 @@ mod tests {
         fn do_call(&mut self, call: &Call) -> Option<i32> {
             self.calls.push(call.id);
             self.last_call_args = call.args.clone();
-            None
+            (call.id.name() == "ATTACK").then_some(3)
         }
         fn on_flyby(&mut self, flyby: &ResolvedFlyby) {
             self.flybys += 1;
@@ -507,6 +517,37 @@ mod tests {
         let mut interp = Interpreter::new();
         interp.run_turn(1, 0, &script, &mut MockEnv::default());
         assert_eq!(interp.user_vars[0], 42);
+    }
+
+    #[test]
+    fn attack_writes_its_result_to_the_set_attack_variable_0_until_set() {
+        let attack = || {
+            Stmt::Do(Call {
+                id: CommandId::from_name("ATTACK").unwrap(),
+                args: vec![],
+            })
+        };
+        let mut interp = Interpreter::new();
+        let mut env = MockEnv::default();
+        let first = Script {
+            version: 12,
+            block: Block(vec![attack()]),
+        };
+        interp.run_turn(0, 0, &first, &mut env);
+        assert_eq!(interp.user_vars[0], 3);
+        let then = Script {
+            version: 12,
+            block: Block(vec![
+                Stmt::Do(Call {
+                    id: CommandId::from_name("SET_ATTACK_VARIABLE").unwrap(),
+                    args: vec![Arg::VarField(UserVar(7))],
+                }),
+                attack(),
+            ]),
+        };
+        interp.user_vars[0] = 0;
+        interp.run_turn(1, 0, &then, &mut env);
+        assert_eq!((interp.user_vars[0], interp.user_vars[7]), (0, 3));
     }
 
     #[test]

@@ -601,8 +601,10 @@ Other ON/OFF switches:
     Without charged spells she turns back at `m1`.
   - `attack_type` is `ATTACK_NORMAL`, `ATTACK_BY_BOAT` or `ATTACK_BY_BALLOON` (check that the vehicles exist
     first). `bring_back` (0/1) returns the vehicles. `m3` has no visible effect (?).
-  - In Lua, `ATTACK` returns a value [lua]. In scripts, `SET_ATTACK_VARIABLE $v` names a variable the AI may
-    update with the attack's outcome (?).
+  - In Lua, `ATTACK` returns a value [lua]. In scripts, `SET_ATTACK_VARIABLE $v` names the user variable `ATTACK`
+    writes its result to (0 until set, per script): 0 queued, 1 at the attack cap, 2 no free task slot, 3 no target
+    (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). Ours
+    (`Interpreter::attack_var`, `ai::AttackResult`): 1 also when `STATE_AUTO_ATTACK` is off [guess]; never 2.
 - `NAV_CHECK team target_type model remember $v`: 1 if attackers can reach the target. `remember` is unknown
   (?), and 0 in the examples. The tutorial recommends calling it before `ATTACK`.
 - `SPELL_ATTACK spell marker direction`: queues one errand for the tribe's shaman: she walks to the marker, casts

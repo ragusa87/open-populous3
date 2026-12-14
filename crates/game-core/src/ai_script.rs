@@ -482,13 +482,14 @@ impl Env for ScriptEnv<'_> {
                     };
                     if let Some(goal) = goal {
                         let target_team = team_owner(*team);
-                        self.map.ai_attack(
+                        let result = self.map.ai_attack(
                             self.owner,
                             target_team,
                             field_i32(*count),
                             goal,
                             field_i32(*damage),
                         );
+                        return Some(result as i32);
                     }
                 }
                 None

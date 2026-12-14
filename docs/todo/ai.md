@@ -52,8 +52,8 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   a chain of Erosions over the first minutes.
 - [ ] Queries still answering nothing: `NAV_CHECK`, the remaining human-watching queries; the rest of `headcount`/`housing` as
   internal variables.
-- [ ] `SET_ATTACK_VARIABLE`, `NAV_CHECK`, `I_HAVE_ONE_SHOT` (same section): ATTACK writes 0/1/2/3 (queued, cap, no
-  slot, no target) to the chosen variable (default 0); `NAV_CHECK` gives -1/0/1 and with `remember` hands its
+- [ ] `NAV_CHECK`, `I_HAVE_ONE_SHOT` (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers,
+  flyby end"): `NAV_CHECK` gives -1/0/1 and with `remember` hands its
   target to the next ATTACK; `BUILDING_TYPE` reads 1 only while a building one-shot is held.
 - [ ] `REMOVE_HEAD_AT_POS` (sink a head; `GameMap::head_triggers_left` exists).
 - [ ] `GET_HEAD_TRIGGER_COUNT` is the trigger's `NumOccurences` left (0 also for unlimited, negative when
