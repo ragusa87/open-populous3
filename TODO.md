@@ -37,7 +37,7 @@ built against incomplete systems means rework. Tribes and level triggers are its
 
 - [Tribes](docs/todo/tribes.md): the tribe colour into the engine.
 - [Level triggers](docs/todo/triggers.md): prayer triggers as traced, type 0 on totems, level 5's effect 91.
-- [Computer players](docs/todo/ai.md): training leftovers, shaman stationing, the
+- [Computer players](docs/todo/ai.md): training leftovers, the
   drum-tower muster, AI repair, unread script states and commands, the rest of `constant.dat`.
 
 ## Priority 3 — remaining fidelity and content

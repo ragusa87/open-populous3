@@ -499,7 +499,7 @@ generic native-AI scope note at `ai.rs`'s own module doc didn't break these out 
 | 1035 | 7 `POPULATE_DRUM_TOWER` | - |
 | 1036 | 8 `DEFEND` | every follower not at a marker or in a hut defends the shaman |
 | 1037 | 9 `DEFEND_BASE` | 8 warriors and firewarriors circle the reincarnation site, losses not replaced; needs 1043 ON and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 |
-| 1038 | 10 `SPELL_DEFENCE` | `x z ON`: the shaman's home position, which she defends |
+| 1038 | 10 `SPELL_DEFENCE` | `x z ON`: where the shaman is stationed (rev/buildings.md "Training speed and shaman stationing"). Ours (`ai_station.rs`): each turn one of 9 cells round the point (its own, then the square round it, our order) is searched for an own finished drum tower she can reach; she goes in, the first occupant out if it is full; with none after the 9th, she walks to the first reachable of them. Only while she is free (`ai_free_shaman`); the search restarts every 256 turns |
 | 1039 | 11 `PREACH` | needed by `PREACH_AT_MARKER` |
 | 1040-1042 | 12-14 `BUILD_WALLS`, `SABOTAGE`, `SPELL_OFFENSIVE` | unused or one use |
 | 1043 | 15 `SUPER_DEFEND` | spelled `FIREWARRIOR_DEFEND` in scripts, see 1037 |

@@ -191,6 +191,8 @@ pub(crate) struct NativeAi {
     /// A firewarrior's shot hit its shaman since her last try at blasting back.
     shaman_shot: bool,
     pub(crate) guards: crate::ai_guard::Guards,
+    /// `STATE_SPELL_DEFENCE x z`: where its shaman is stationed (`ai_station`).
+    pub(crate) station: Option<crate::ai_station::Station>,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -237,6 +239,7 @@ impl NativeAi {
             target_tribe: TribeId::Blue,
             shaman_shot: false,
             guards: crate::ai_guard::Guards::default(),
+            station: None,
         }
     }
 
@@ -250,7 +253,7 @@ impl NativeAi {
         }
     }
 
-    fn state(&self, bit: u32) -> bool {
+    pub(crate) fn state(&self, bit: u32) -> bool {
         self.states & (1 << bit) != 0
     }
 
@@ -403,6 +406,18 @@ impl GameMap {
     pub(crate) fn ai_set_drum_tower_pos(&mut self, owner: TribeId, at: (u16, u16)) {
         if let Some(i) = self.ai_index(owner) {
             self.ai[i].drum_tower_pos = Some(at);
+        }
+    }
+
+    /// `STATE_SPELL_DEFENCE x z on`: the switch, and with it on the point her station search starts from.
+    pub(crate) fn ai_set_spell_defence(&mut self, owner: TribeId, at: (u16, u16), on: bool) {
+        let Some(i) = self.ai_index(owner) else {
+            return;
+        };
+        self.ai[i].set_state(state::SPELL_DEFENCE, on);
+        if on {
+            let cell = (crate::unit::cell_of(at.0), crate::unit::cell_of(at.1));
+            self.ai[i].station = Some(crate::ai_station::Station::new(cell));
         }
     }
 
@@ -767,7 +782,7 @@ impl GameMap {
     }
 
     /// `owner`'s shaman, alive, free to cast and not on an errand: where she stands.
-    fn ai_free_shaman(&self, owner: TribeId) -> Option<(u16, u16)> {
+    pub(crate) fn ai_free_shaman(&self, owner: TribeId) -> Option<(u16, u16)> {
         let busy = self
             .ai_index(owner)
             .is_none_or(|i| self.ai[i].spell_attack.is_some());

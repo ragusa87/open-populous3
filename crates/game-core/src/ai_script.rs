@@ -373,6 +373,13 @@ impl Env for ScriptEnv<'_> {
 
     fn do_call(&mut self, call: &Call) -> Option<i32> {
         let name = call.id.name();
+        if name == "STATE_SPELL_DEFENCE" {
+            if let [Arg::Field(x), Arg::Field(z), Arg::OnOff(on)] = call.args[..] {
+                self.map
+                    .ai_set_spell_defence(self.owner, field_pos(x, z), on);
+            }
+            return None;
+        }
         if let Some(bit) = crate::ai::state::bit_for(name) {
             if let Some(Arg::OnOff(on)) = call.args.first() {
                 self.map.ai_set_state(self.owner, bit, *on);
@@ -2432,6 +2439,32 @@ mod tests {
     fn within(map: &GameMap, unit: crate::unit::UnitId, cell: (u16, u16), cells: u16) -> bool {
         let u = map.unit(unit).unwrap();
         (u.x / 512).abs_diff(cell.0) <= cells && (u.z / 512).abs_diff(cell.1) <= cells
+    }
+
+    #[test]
+    fn state_spell_defence_reads_its_point_before_the_switch() {
+        let mut map = spell_attack_map();
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Red,
+            script: script_of(vec![call(
+                "STATE_SPELL_DEFENCE",
+                vec![
+                    Arg::Field(Field::Const(40)),
+                    Arg::Field(Field::Const(24)),
+                    Arg::OnOff(true),
+                ],
+            )]),
+            interp: Interpreter::new(),
+        }];
+        map.tend_ai_scripts();
+        map.tribe_scripts.clear();
+        assert!(map.ai_state(TribeId::Red, crate::ai::state::SPELL_DEFENCE));
+        map.run(crate::time::Ticks::new(300));
+        assert_eq!(
+            shaman_cell(&map),
+            (20, 12),
+            "half cells: (40, 24) is cell (20, 12)"
+        );
     }
 
     #[test]

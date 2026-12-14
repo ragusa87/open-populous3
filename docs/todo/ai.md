@@ -38,10 +38,9 @@ live: when red trains, and what the bridge really triggers".
 - [ ] Repair by a computer tribe: `ai_next_building` only picks kinds the tribe doesn't have, so a worn but standing
   building it owns (drum tower included) is never re-noticed after `work.rs`'s `empty_building`. Add a "built but
   needs repair" check reusing `ai_construct_building`'s `build_orders`.
-- [ ] Shaman stationing (`STATE_SPELL_DEFENCE x z ON`, rev/buildings.md "Training speed and shaman
-  stationing"): each turn she searches 9 cells around the point for an own, finished drum tower she can reach and
-  enters it, else stands on the first reachable cell; restarts every 256 turns. A tower under repair (state 1) is
-  skipped, so she waits beside it (level 25). Not DEFEND/guard logic.
+- [ ] Shaman stationing leftovers (ai-scripts.md "States" `SPELL_DEFENCE`): a damaged tower goes back to building
+  state 1 and is skipped, so she waits beside it until the repair (level 25); ours has no such state and takes a worn
+  tower. The "get wildmen" task (2) that pauses the search does not exist here.
 - [ ] `ATTACK`'s `damage` threshold for a `Building` goal: `WorldEvent::Wear` carries no attacker, so a building
   sortie cannot count its damage and fights on.
 - [ ] The seven `STATE_*` bits stored but never read: `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`,
