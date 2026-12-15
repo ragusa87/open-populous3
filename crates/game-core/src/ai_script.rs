@@ -5,7 +5,7 @@
 //! (including its own `damage` withdraw threshold, `ai.rs`'s `Sortie`, and its `ATTACK_MARKER` case
 //! through `GameMap::marker_cell`/`marker_pos`), `SET_SPELL_ENTRY`, the level-event
 //! gifts (`GIVE_MANA_TO_PLAYER`/`GIVE_ONE_SHOT`/`GIVE_PLAYER_SPELL`/`REMOVE_PLAYER_THING`),
-//! `TRIGGER_LEVEL_WON/LOST`, `DISABLE_USER_INPUTS`/`ENABLE_USER_INPUTS` (`GameMap::user_inputs_disabled`,
+//! `TRIGGER_LEVEL_WON/LOST`, `SET_BUCKET_USAGE`/`SET_BUCKET_COUNT_FOR_SPELL` (`ai_bucket`), `DISABLE_USER_INPUTS`/`ENABLE_USER_INPUTS` (`GameMap::user_inputs_disabled`,
 //! read by the client next to `active_flyby` and the reincarnation-site build ritual - `game-core` itself
 //! never gates anything on it), `GIVE_UP_AND_SULK`'s confirmed force-success switch
 //! (`ai::NativeAi::give_up_and_sulk`, read by `sermon::tend_sermons` to bypass the preacher-conversion
@@ -1016,6 +1016,23 @@ impl Env for ScriptEnv<'_> {
                             self.vanished.push(id);
                         }
                     }
+                }
+                None
+            }
+            "SET_BUCKET_USAGE" => {
+                if let Some(Arg::OnOff(on)) = call.args.first()
+                    && let Some(b) = self.map.ai_buckets_mut(self.owner)
+                {
+                    b.set_usage(*on);
+                }
+                None
+            }
+            "SET_BUCKET_COUNT_FOR_SPELL" => {
+                if let [Arg::Field(spell), Arg::Field(n)] = call.args[..]
+                    && let Some(kind) = spell_kind_from_model(spell)
+                    && let Some(b) = self.map.ai_buckets_mut(self.owner)
+                {
+                    b.set_count(kind, field_i32(n));
                 }
                 None
             }

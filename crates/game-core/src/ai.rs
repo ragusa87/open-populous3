@@ -195,6 +195,8 @@ pub(crate) struct NativeAi {
     pub(crate) guards: crate::ai_guard::Guards,
     /// `STATE_SPELL_DEFENCE x z`: where its shaman is stationed (`ai_station`).
     pub(crate) station: Option<crate::ai_station::Station>,
+    /// `SET_BUCKET_USAGE`/`SET_BUCKET_COUNT_FOR_SPELL`: its recent casts per spell.
+    pub(crate) buckets: crate::ai_bucket::Buckets,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -243,6 +245,7 @@ impl NativeAi {
             shaman_shot: false,
             guards: crate::ai_guard::Guards::default(),
             station: None,
+            buckets: crate::ai_bucket::Buckets::default(),
         }
     }
 
@@ -716,7 +719,7 @@ impl GameMap {
             let Some(e) = self.ai[i].spell_entries[entry] else {
                 continue;
             };
-            if e.base != near_base {
+            if e.base != near_base || !self.ai_bucket_allows(owner, e.spell) {
                 continue;
             }
             if self.ai[i].spell_entry_last_cast[entry]
@@ -818,13 +821,19 @@ impl GameMap {
             .map(|s| (s.x, s.z))
     }
 
-    fn ai_cast_at(&mut self, owner: TribeId, kind: SpellKind, at: (u16, u16)) {
-        if let Some(spell) = Spell::at_point(kind, at) {
-            self.apply(&Command::Cast {
-                player: owner,
-                spell,
-            });
+    /// Casts `kind` at `at` unless its bucket is full; whether it did.
+    fn ai_cast_at(&mut self, owner: TribeId, kind: SpellKind, at: (u16, u16)) -> bool {
+        if !self.ai_bucket_allows(owner, kind) {
+            return false;
         }
+        let Some(spell) = Spell::at_point(kind, at) else {
+            return false;
+        };
+        self.apply(&Command::Cast {
+            player: owner,
+            spell,
+        });
+        true
     }
 
     /// The shaman's targeted casts, every turn before her `SET_SPELL_ENTRY` slots (rev/ai.md "Shaman targeting,
@@ -833,7 +842,6 @@ impl GameMap {
     /// the nearest enemy person in range (not a wildman, not the Angel); every 4n turns, Lightning at the target
     /// tribe's shaman in range (`TARGET_BLUE_SHAMAN`), and half a period later at its first finished drum tower
     /// held by a firewarrior or a preacher (`TARGET_BLUE_DRUM_TOWERS`). At most one a turn; whether one went.
-    /// Not modelled: the recent-casts bucket.
     fn ai_shaman_targeting(&mut self, owner: TribeId) -> bool {
         let Some(i) = self.ai_index(owner) else {
             return false;
@@ -854,8 +862,7 @@ impl GameMap {
         let fighting = self
             .shaman_of(owner)
             .is_some_and(|s| matches!(s.action, crate::unit::Action::Fighting { .. }));
-        if fighting && t & mask == 0 {
-            self.ai_cast_at(owner, SpellKind::Blast, at);
+        if fighting && t & mask == 0 && self.ai_cast_at(owner, SpellKind::Blast, at) {
             return true;
         }
         if targets & target::FIREWARRIORS != 0
@@ -877,8 +884,9 @@ impl GameMap {
                 })
                 .min_by_key(|u| torus_dist2(at, (u.x, u.z)))
                 .map(|u| (u.x, u.z));
-            if let Some(to) = enemy {
-                self.ai_cast_at(owner, SpellKind::Blast, to);
+            if let Some(to) = enemy
+                && self.ai_cast_at(owner, SpellKind::Blast, to)
+            {
                 return true;
             }
         }
@@ -894,8 +902,9 @@ impl GameMap {
                         && in_range(self, SpellKind::Lightning, (s.x, s.z))
                 })
                 .map(|s| (s.x, s.z));
-            if let Some(to) = victim {
-                self.ai_cast_at(owner, SpellKind::Lightning, to);
+            if let Some(to) = victim
+                && self.ai_cast_at(owner, SpellKind::Lightning, to)
+            {
                 return true;
             }
         }
@@ -917,8 +926,9 @@ impl GameMap {
                 })
                 .map(|b| b.centre())
                 .filter(|&c| in_range(self, SpellKind::Lightning, c));
-            if let Some(to) = tower {
-                self.ai_cast_at(owner, SpellKind::Lightning, to);
+            if let Some(to) = tower
+                && self.ai_cast_at(owner, SpellKind::Lightning, to)
+            {
                 return true;
             }
         }
@@ -943,6 +953,7 @@ impl GameMap {
         };
         if self.ai[i].spell_attack.is_some()
             || !self.ai_charged(owner, spell)
+            || !self.ai_bucket_allows(owner, spell)
             || !self.shaman_of(owner).is_some_and(|s| s.is_alive())
         {
             return;
@@ -993,7 +1004,7 @@ impl GameMap {
                     }
                 }
             } else if !busy && !casting {
-                if self.ai_charged(owner, e.spell) {
+                if self.ai_charged(owner, e.spell) && self.ai_bucket_allows(owner, e.spell) {
                     self.ai_send_spell_attack(owner, e.spell, e.at);
                 } else {
                     self.ai[i].spell_attack = None;
@@ -2209,6 +2220,50 @@ mod tests {
             .unwrap()
             .charges;
         assert!(after < before, "the shaman cast at the enemy concentration");
+    }
+
+    #[test]
+    fn a_full_bucket_holds_back_the_spell_entrys_cast_and_casts_fill_it() {
+        use crate::spell_book::SpellKind;
+        let mut map = map_with_ai(TribeId::Blue);
+        map.spawn(TribeId::Blue, UnitKind::Shaman, (32 * 512, 32 * 512));
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (34, 32),
+            100,
+        ));
+        map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
+        map.spawn(TribeId::Red, UnitKind::Brave, (34 * 512, 32 * 512));
+        map.ai_set_spell_entry(TribeId::Blue, 0, SpellKind::Blast, 1, 1, true);
+        let b = map.ai_buckets_mut(TribeId::Blue).unwrap();
+        b.set_usage(true);
+        b.set_count(SpellKind::Blast, 100);
+        let max = map.tribe_state[TribeId::Blue as usize]
+            .spells
+            .slot(SpellKind::Blast)
+            .unwrap()
+            .stats
+            .max_charges;
+        for _ in 0..max - 1 {
+            map.ai_bucket_note_cast(TribeId::Blue, SpellKind::Blast);
+        }
+        for _ in 0..20 {
+            map.tick();
+        }
+        assert_eq!(
+            map.casts(TribeId::Blue, SpellKind::Blast),
+            1,
+            "one more fills it"
+        );
+        assert!(!map.ai_bucket_allows(TribeId::Blue, SpellKind::Blast));
+        for _ in 0..40 {
+            map.tick();
+        }
+        assert_eq!(
+            map.casts(TribeId::Blue, SpellKind::Blast),
+            1,
+            "held back while full"
+        );
     }
 
     #[test]

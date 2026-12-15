@@ -625,11 +625,14 @@ Other ON/OFF switches:
   - She casts when at least `min_people` enemies, shaman included, are in range.
   - `base` 1 means only inside the base, 0 only outside. Lua names it `base_spell`.
   - `frequency` is unknown (?).
-- `SET_BUCKET_COUNT_FOR_SPELL spell n` (1502 uses) and `SET_BUCKET_USAGE ON|OFF`: unknown (?). Probably weights
-  the mana spent per spell. **Not implemented**: both fall through `ScriptEnv::do_call`'s catch-all no-op
-  (`ai_script.rs`) - every script's own mana/spell-priority tuning through this mechanism (e.g. cpscr021, level
-  7's red/yellow, rescales all 16 non-hidden spells' bucket counts by population band every 90 turns) currently
-  has no effect ([todo/ai.md](../todo/ai.md)).
+- `SET_BUCKET_COUNT_FOR_SPELL spell n` (1502 uses) and `SET_BUCKET_USAGE ON|OFF`: a per-spell "recent casts"
+  bucket (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). With usage on,
+  each cast of the spell fills one, up to its most charges (`SP_1_OFF_MAX`); one drains every `n * 64` turns
+  (`n` 1 by default); while it is full the AI may not cast the spell. Off by default. cpscr021 (level 7's
+  red/yellow) rescales all 16 non-hidden spells' counts by population band every 90 turns. **Implemented**
+  (`ai_bucket::Buckets` on `NativeAi`, filled by every cast the tribe releases, drained by `tend_ai_buckets` at
+  the start of the computer tribes' turn): checked by the `SET_SPELL_ENTRY` casts, the targeted casts and the
+  counter-attack's Blast (`ai_cast_at`) and `SPELL_ATTACK`.
 - `IS_SHAMAN_AVAILABLE_FOR_ATTACK $v`: 1 if the shaman can cast.
 - `I_HAVE_ONE_SHOT SPELL_TYPE spell $v`: 1 if she holds a one-shot charge of the spell. The `BUILDING_TYPE` form
   is unknown.
@@ -654,7 +657,7 @@ Other ON/OFF switches:
   `ai_blast_intruder` in the counter-attack), with the fight Blast on her own cell every period: a firewarrior's
   shot sets the hit flag (`firebolt::bolt_hit`, the computer tribes' shamans only); "charged or affordable" is a
   charge, as ours pays spells in charges; "in a fight" is our `Action::Fighting`; a tower's "first garrison
-  slot" is the first unit found inside. Not modelled: the recent-casts bucket (`SET_BUCKET_USAGE`).
+  slot" is the first unit found inside. Each checks the recent-casts bucket (`SET_BUCKET_USAGE` above).
 
 ### Markers, guards and the base [exe]
 Confirmed against the exe; the full trace is in rev/ai.md ("PopScript's marker/guard commands,
@@ -1447,7 +1450,7 @@ end
     blue wins, or the script's own tribe; our reading of "ends the level", not traced), the timer trio
     (`NativeAi::timer_end`; no countdown drawn yet), `GIVE_UP_AND_SULK`, messages and `OPEN_DIALOG`, the input lock,
     `PUT_PERSON_IN_DT`, `KILL_TEAM_IN_AREA`, `TRIGGER_THING`, the tutorial UI commands, `MOVE_SHAMAN_TO_MARKER`,
-    `CONVERT_AT_MARKER`, `PREACH_AT_MARKER` and `SEND_ALL_PEOPLE_TO_MARKER` (sections above). Queries answering for real: `I_HAVE_ONE_SHOT` (`SPELL_TYPE` form), `IS_SHAMAN_AVAILABLE_FOR_ATTACK`,
+    `CONVERT_AT_MARKER`, `PREACH_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` and the buckets (sections above). Queries answering for real: `I_HAVE_ONE_SHOT` (`SPELL_TYPE` form), `IS_SHAMAN_AVAILABLE_FOR_ATTACK`,
     `COUNT_ANGELS`, `IS_BUILDING_NEAR`, `GET_NUM_ONE_OFF_SPELLS`, `GET_HEAD_TRIGGER_COUNT`, the marker queries
     (`COUNT_PEOPLE_IN_MARKER`, `GET_HEIGHT_AT_POS`, `IS_SHAMAN_IN_AREA`) and the `BLUE` watchers listed above. Every
     other command reaches `ScriptEnv::do_call` and does nothing ([todo/ai.md](../todo/ai.md)). Every command the tutorial

@@ -3,6 +3,7 @@
 //! Everything here must give identical results on every lockstep peer.
 
 pub mod ai;
+pub mod ai_bucket;
 pub mod ai_guard;
 pub mod ai_muster;
 pub mod ai_script;

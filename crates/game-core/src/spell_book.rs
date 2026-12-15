@@ -44,10 +44,7 @@ pub struct CastCount([u8; SpellKind::ALL.len()]);
 
 impl CastCount {
     fn slot(kind: SpellKind) -> usize {
-        SpellKind::ALL
-            .iter()
-            .position(|&k| k == kind)
-            .expect("every kind is in ALL")
+        kind.index()
     }
 
     pub fn add(&mut self, kind: SpellKind) {
@@ -117,6 +114,14 @@ impl SpellKind {
             .iter()
             .copied()
             .find(|k| k.model() == model && *k != SpellKind::Teleport)
+    }
+
+    /// Its position in `ALL`.
+    pub fn index(self) -> usize {
+        SpellKind::ALL
+            .iter()
+            .position(|&k| k == self)
+            .expect("every kind is in ALL")
     }
 
     pub fn name(self) -> &'static str {

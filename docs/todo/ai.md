@@ -37,10 +37,6 @@ live: when red trains, and what the bridge really triggers".
   ai-scripts.md "States").
 - [ ] Garrison and vehicle tasks (`STATE_BUILD_VEHICLE`, `VEHICLE_PATROL`, `ATTACK_BY_BOAT`/`_BALLOON`), and the
   original's worker-selection/site-search tie-breaking (ours: bounded random site search, idle braves in id order).
-- [ ] `SET_BUCKET_USAGE`/`SET_BUCKET_COUNT_FOR_SPELL` (rev/ai.md "AI script opcodes: buckets, NAV_CHECK,
-  one-shots, head triggers, flyby end"): a per-spell recent-cast bucket; each cast fills one (up to the spell's
-  computer max charges), one drains every `n * 64` turns, and the AI may not cast the spell while it is full. Off
-  by default, `n` 1.
 - [ ] `GIVE_UP_AND_SULK`'s last sweep effect: tear down the tribe's own "soul convert 2" conversions, i.e. abort its
   `Action::Listening` candidates the way `sermon::tend_sermons` already does (ai-scripts.md "Other ON/OFF switches").
 

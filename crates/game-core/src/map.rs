@@ -1846,6 +1846,7 @@ impl GameMap {
         if let Some(t) = self.tribe_state.get_mut(player as usize) {
             t.casts.add(kind);
         }
+        self.ai_bucket_note_cast(player, kind);
     }
 
     /// Times `player` cast `kind` since the level started (`CastCount`).
@@ -2470,6 +2471,7 @@ impl GameMap {
             let scripts = self.tend_ai_scripts();
             dirty.extend(scripts.dirty);
             vanished = scripts.vanished;
+            self.tend_ai_buckets();
             self.tend_native_ai();
             self.tend_ai_spell_attacks();
             self.tend_ai_stations();
