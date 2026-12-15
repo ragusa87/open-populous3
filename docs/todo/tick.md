@@ -20,19 +20,20 @@ that does it; add what you leave undone.
 - [ ] AI marker guards (same section): guard rings at each marker given through the AI template queue to the
   selected recruits; with two markers the group holds the first (the ring never completes); one marker: preachers
   move there, then a ring for all; "only stand at markers": enter the marker's building or move there.
-- [ ] [spec] Formation joining (rev/orders.md "Formations, guard posts and sidestepping"): what the "slot
-  distance check (<= 64 difference)" compares when a walker joins an existing formation, and which slot a newcomer
-  takes (ours: the free one nearest to it, units.md "Formations").
-- [ ] [spec] Formation leader (rev/orders.md "Formations, guard posts and sidestepping"): the leader is picked
-  once at creation (closest to its own target); is it stored on the controller or a slot (the tip), and when it drops
-  out is a new one picked (how), does the block stop, or dissolve? Ours guesses: stored, re-picked the same way
-  ([units.md "Formations"](../specs/units.md#formations-done-formationrs)).
-- [ ] [spec] Formation membership live check (rev/orders.md "Formation membership: exact type match, never
-  mixed"): this session's read of the disassembly is solid but untested live (no Wine/display available) - select
-  braves and warriors together, give one move order over open ground, and record which formation controllers each
-  person joins (controller ids and member lists), to confirm the exact-type-only membership rule and settle two
-  inferred-not-traced points: whether a wildman can ever be in state 10 long enough to be a candidate at all, and
-  whether an embarked vehicle passenger is ever reachable by the ring scan.
+- [ ] Formation slots by index ([units.md "Formations"](../specs/units.md#formations-done-formationrs),
+  rev/orders.md "Formations, guard posts and sidestepping"): a joiner takes the lowest free slot, and only if that
+  slot is no farther from the formation's target than the joiner is from its own (ours: the free one nearest to
+  it, no such test); at creation slots follow the ring-scan order after the leader in slot 0; slot 11 never used.
+- [ ] Formation leader = slot 0 (same sections): drop the stored leader id and the closest-to-target re-pick;
+  after a drop close each column up front to back, fill an empty slot 0 from slot 1, else 2; keep the first
+  leader's point, heading and speed; the point waits for the new leader (within 72).
+- [ ] [spec] Formation edge cases, live (rev/orders.md "Formation membership: exact type match, never mixed"; the
+  mixed-type rule is confirmed live): (1) wildman: sample every wildman's state and formation flag for minutes on a
+  level with wildmen, through a Blast/Swamp push, a failed and a successful Convert and an AI Convert; record any
+  turn a wildman is in state 10 (static: no path found); (2) vehicle passenger: statically reachable by the ring
+  scan; board 2+ braves into a parked boat, walk 3+ braves of the tribe on one move order past it within 3 cells,
+  and record whether a passenger is enlisted (controller member lists), then dropped; repeat with the passengers
+  themselves given a move order. Then decide whether ours should let a seated passenger be swept in.
 
 ## Burning buildings
 - [ ] The fire sound (needs audio) and a stats tab reading `fires_put_out` (nothing surfaces it yet, like

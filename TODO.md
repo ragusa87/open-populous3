@@ -80,4 +80,4 @@ The lockstep codec already works in tests; multiplayer matters once the single-p
   commands, chat.
 
 ## Tooling
-- [Tooling](docs/todo/tooling.md): `[spec]` d7vk for live checks of the original.
+- [Tooling](docs/todo/tooling.md): nothing open.

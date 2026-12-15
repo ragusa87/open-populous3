@@ -47,9 +47,16 @@ Observed in the game files:
 | `plspanel.spr`, `plsspace.spr` | 29, 14 | panel artwork |
 | `FONT0..2-0..2.DAT`, `font3..7-0.dat` | | fonts |
 | `MSHAD0-0.DAT`, `EDIT0-0.DAT`, `f0{0,1,2}t{0..11}-0.dat` | | not analysed |
+| `fenew/*.spr` (57 files) | | front-end menus: fonts (224 glyphs, char - 0x20), logo, cursor, boxes, slider (below) |
 
 Not PSFB: `HSPR0-0.TAB`, `HSPR0-1.DAT`/`.TAB`, `HFX20-0.DAT`/`.TAB` (look like the older Bullfrog
 `.DAT` + `.TAB` sprite pair), `vspr-0.inf`.
+
+Front-end banks (`data/fenew/*.spr`, names mixed case on disk, looked up ignoring case): every one is a PSFB bank
+that `SpriteBank::parse` reads unchanged, but by file a pixel means one of three things: a palette index of the
+front-end palette `fepalN.dat` (drawn opaque), a light level (a row of the 64-row `fefadeN.dat` brightness table:
+the shadow fonts, logo shadow, cursor glow) or a palette index blended with the screen through `feghostN.dat` (box
+tiles, slider track). Which file is which, and the menus' fonts: rev/menus.md "Files and widget placement" [exe].
 
 ## `data/POINT0-0.DAT` (162 sprites)
 13 arrow + "?", 14 arrow (the standard pointer, tip at 0,0), 15-21 arrow + 2..8 (how many units are selected), 27 arrow + up/down,

@@ -39,13 +39,17 @@ radius in cells (0x51FF60): resolves the person's active command group first (be
   there is none, or its flag byte +0x1 bit 0x20 is set, falls through to the "no order" row
   no order being carried out (state not 10), or no active group, or group flag 0x20 set: person table +0x18
   carrying out an order (state 10): per order kind, byte +3 of its 22-byte record in table 0x5A7DC0 (stride 22,
-    corrects an earlier "stride 11" here - confirmed from 0x51FF60's own index arithmetic):
-    0 or 4 → no scan at all: kinds 0-5, 7-21 odd, 23, 25-31 odd, 33, 35, 37, 39 and up (4 is not handled)
-    2 → +0x19: kinds 6-20 even, 24-30 even, 38
-    1 → +0x18: kinds 22, 32, 34, 36
+    corrects an earlier "stride 11" here - confirmed from 0x51FF60's own index arithmetic; values below read
+    from the exe at 0x5A7DC3 + kind*22, the address 0x51FFCC uses, by two separate reads 2026-12-15, replacing
+    an earlier table here that disagreed with the bytes):
+    0 (or 4, not handled) → no scan at all: kinds 0-2, 36-38, 39 (byte 4)
+    1 → +0x18 (full sight): kinds 11, 16-18, 21, 25, 30-32
+    2 → +0x19 (sight at work): kinds 3-10, 12-15, 19-20, 22-24, 26, 28-29, 34
+    3 → +0x19 + 2: kinds 27, 33, 35
   firewarrior: the same, × ALT_BAND_<b>_SUPER_INCR % by height, + 4 in a drum tower, then made odd
 by type: preacher → its own scan (0x51E7B0, conversion); firewarrior → its own scan when reloaded (0x51E9A0);
-  shaman → 0x51E7B0 only during some orders; everyone else → the melee scan below
+  shaman → no melee scan ever; 0x51E7B0's first scan only, and only while her current order (cached +0xA7) is
+  kind 4, 19 or 28 (below); ghosts → 0x51E6F0; everyone else → the melee scan below
 melee scan (0x51E5E0): r = radius rounded down to even; the square of (r + 1) × (r + 1) cells centred on its
   cell, row by row from a corner (0x51EAB0); the first match wins, not the nearest:
     an enemy person (not allied, alive, visible: not invisible +0x10 bit 0x1000, not inside anything, not
@@ -62,9 +66,36 @@ kinds that way. The sprites hint at some kinds, but they are not drawn over peop
 spots an enemy (kind 21) shows no icon [observed]; where the game shows them is open. Sprites: 1 and 21 123 (an
 arrow over a figure), 3 131, 5 and 7 139/147 (helmets), 11 163 (a hand over a bowl),
 13 171 (a book), 15 179 (a robed figure), 17 187 (logs), 19 195 (a house frame), 23, 37 and 41 211 (two swords),
-31 243 "DISGUISE", 33 251 "PREACH", 35 115 (a helmet rim), 39 259 "PORTAL", 43 267 "IN". With the guess, a
-person walking under an order never auto-attacks, a person doing most orders only checks its own cell, and the
-second halves of the attack (22), disguise (32), preach (34) and kind 36 keep the full radius.
+31 243 "DISGUISE", 33 251 "PREACH", 35 115 (a helmet rim), 39 259 "PORTAL", 43 267 "IN". With the byte table
+above (corrected 2026-12-15; the earlier reading here said a person walking under an order never scans), a person
+on most orders, the move (3) and the attacks (19, 28) included, checks its sight-at-work square (its own cell
+for most types); kinds 11 (melee ring), 16-18, 21 (self-issued attack), 25 and 30-32 keep the full sight; 27, 33
+and 35 get sight at work + 2; kinds 0-2 and 36-39 never scan. All of this only with the group flag 0x20 clear:
+self-issued attacks pass 0x20 (so full sight), the AI's templates pass 0, and the flag a player's order carries
+(template byte +1 from 0x444F60) is not traced.
+
+**The shaman's own look** (0x4D479E, traced 2026-12-15). She never runs the melee scan. On her rhythm (every 4
+turns), not busy, radius non-zero, global 0x895DA7 bit 0x2 clear, not a ghost:
+```text
+her current order kind (cached +0xA7) is 4, 19 (attack a place) or 28 (attack this person) -> 0x51E7B0
+any other order (move 3, self-issued attack 21, casting, guarding, idle)              -> no look at all
+0x51E7B0 for her: mode B (seat listeners, building visits) needs type 4, so only mode A, 0x51F030:
+  r = 0x51FF60 rounded down to even; the (r + 1) x (r + 1) square round her cell, row by row, first match wins
+  match: a class-1 person of type 4 (preacher) or 7 (shaman), not in a fight (+0x9D == 0), not +0xC bit
+    0x800000, its state without flag 0x4 (0x5A6F7A), alive, visible (+0xC bit 0x10000 clear), of another tribe
+    and not allied, no disguise match either way (0x4DE7B0), +0x11 bit 0x10 clear, not claimed (+0x9F == 0)
+  found: kind 21 at her own cell, radius r, flag 0x20, as her primary group (her attack order is released),
+    +0xC |= 0x10, ghost-double hand-off 0x520480; kind 21 then runs "Starting a melee" round that cell
+```
+- She never preaches, seats listeners or rolls a conversion, and ignores ordinary enemies with this look: it is a
+  switch to a free enemy priest while she attacks.
+- Radius: her sight 3, sight at work 1; kinds 4, 19 and 28 have byte +3 = 2. Group flag 0x20 clear (the AI's
+  templates): r = 1 → 0, her own cell only; flag set: r = 3 → 2, a 3 × 3-cell square. Which one a player's order
+  gives is open (the flag above, unverified).
+- Kind 4's issuer was not found (handler 0x433800; no literal `order_set` or template with kind 4), so in practice
+  kinds 19 and 28 (unverified).
+- Live check still to run: a player shaman sent to attack, an enemy preacher walking next to her (she should
+  switch to it), an ordinary enemy next to her (no switch).
 
 | Type | +0x18 (no order) | Melee square | +0x19 (some orders) |
 |---|---|---|---|
@@ -74,7 +105,7 @@ second halves of the attack (22), disguise (32), preach (34) and kind 36 keep th
 | preacher | 3 | (conversion scan) | 1 |
 | spy | 0 | never | 0 |
 | firewarrior | 11 | (fire scan: 9.2-17.2 cells by height, see "Firewarrior fire") | 5 |
-| shaman | 3 | (only during some orders) | 1 |
+| shaman | 3 | never (priest look on attack orders only, above) | 1 |
 | angel of death | 7 | 7 × 7 cells (3 each side) | 7 |
 
 - Not named constants: `constant.dat` cannot change them. The `<TYPE>_DT_RADIUS` constants (person table +0x22)
@@ -581,8 +612,10 @@ with sounds 0xAF and 0xB0 and a screen rumble, then puts the buildings in build 
 usual. There is no Earthquake-style shaking.
 
 **Training huts** have 5 slots; the queue head is admitted every 16 turns and a training converts every
-non-output occupant at once. The measured one-at-a-time, 100-turn spacing is not explained by the code (probably
-the computer's script sending trainees one by one; unverified).
+non-output occupant at once. The measured one-at-a-time, 100-turn spacing is not the computer's script: a human
+player gets the same (8 braves sent on one order, measured 2026-12-15). Which test keeps it to one is not yet
+identified; the spacing is the 12-turn leave gate, ~20 turns walking in and the store fill (rev/buildings.md
+"Training buildings", "The queue at the door").
 
 ### Building ashes ("Damaged Ground") [exe]
 The ashes are a mark on the landscape, not a sprite, a model or a unit: the destroyed building's footprint cells

@@ -120,6 +120,13 @@ trampoline that calls out to a separate handler; "inline" means the trampoline I
 
 A free slot's kind byte is 0 (kinds 0-2 never occur - below the dispatch table's range).
 
+**Kinds that walk without a route** (traced 2026-12-15): on (re)entering an order, 0x432DF0 also copies bit 0x1000
+of the kind's flag word (0x5A7DC0 + 22 x kind, dword at +0xA) into the unit: set -> unit `+0xC` bit 0x2000000
+cleared (no route planning), else set. Kinds **11** (melee ring / guard post), **12** (no-op), **19** and **21**
+(attack, generic and auto-scan) have it, so attackers and guard posts steer straight at their target and only
+side-step; every other kind (move 3, enter building 8, the work kinds, ...) plans a route (rev/people.md "Route
+planning and following").
+
 ### Order validation: invisible enemies, wildmen, empty trees [exe]
 Traced 2026-12-08. Each frame the cursor context is turned into one candidate order kind,
 validated; a click (ui_cmd 0x7E/0x7F) queues it as tribe_cmd 0x37-0x3E/0x57-0x5E with the kind, the
@@ -248,16 +255,17 @@ So **move** (kind 3) can trigger formation spacing; **attack** (19/21) never doe
 dispatch (giving every selected attacker the identical target, no spreading) already matches the original, while
 our move dispatch (grid-based spot search, "Impact on our specs") does not model formations at all.
 
-`add_unit_to_formation`'s preconditions: not already in one (`+0x76` bit 0x20), a 24-turn retry cooldown
-(`+0xAB`) at 0, `+0x5F` nonzero, `+0xD` bit 0x8 clear. It looks for a compatible existing controller
-(`find_formation_for_unit`, 0x501AB0, search criteria not read) or creates one, seeded from the unit's own order
-target. `process_formation_unit` then holds up to 12 members at a fixed `(dx, dz) × 16`-unit slot offset around
-the controller's own position, dropping a member that strays ≥ 568 units off its slot with a bad heading and an
-unreachable path (0x450450), jittering the controller's own heading periodically. Whether several units given
-one move order are placed into the SAME new formation together, or join one at a time as each clears its own
-cooldown, is not traced (live check: give several units one move order where the flag is on, and watch whether
-`+0x76` bit 0x20 flips for all of them on the same turn). **Resolved 2026-12-13, read from the disassembly - see
-"Formation membership: exact type match, never mixed" below: together, the same turn.**
+`add_unit_to_formation`'s preconditions: not already in one (`+0x76` bit 0x20), a 24-turn retry cooldown (`+0xAB`)
+at 0, `+0x5F` nonzero, `+0xD` bit 0x8 clear. It looks for a compatible existing controller
+(`find_formation_for_unit`, 0x501AB0, criteria read later: "Joining and the leader" below) or creates one, seeded
+from the unit's own order target. `process_formation_unit` then holds up to 12 members at a fixed
+`(dx, dz) × 16`-unit slot offset around the controller's own position, dropping a member that strays ≥ 568 units
+off its slot with a bad heading and an unreachable path (0x450450), jittering the controller's own heading
+periodically. Whether several units given one move order are placed into the SAME new formation together, or join
+one at a time as each clears its own cooldown, is not traced (live check: give several units one move order where
+the flag is on, and watch whether `+0x76` bit 0x20 flips for all of them on the same turn). **Resolved 2026-12-13,
+read from the disassembly - see "Formation membership: exact type match, never mixed" below: together, the same
+turn.**
 
 ### Formations, guard posts and sidestepping [exe]
 Traced 2026-12-08. Corrects "Formations" above and the "patrol points" reading in "Command groups".
@@ -278,7 +286,8 @@ all; with the "only stand at markers" field: enter the building on the marker's 
 ```text
 join: not in one, cooldown 0 (every attempt sets 24), moving, not sidestepping, >= 24 turns walked
   existing controller: same type, |dx|,|dz| < 2104, heading within 113/2048, a free slot (max 11 members),
-                       slot distance check (<= 64 difference)
+                       the first free slot (lowest index) no farther from the formation's target than the
+                       joiner is from its own (squared distances, 64 slack; "Joining and the leader" below)
   else create: rings 0-3 around the unit, same tribe and type, state 10, same order intent, heading within 113;
                needs >= 2; leader = closest to its own target; controller at the leader, fixed heading, speed
                SPEED + SPEED/16; all candidates enlisted the same turn (later units join one at a time)
@@ -293,6 +302,56 @@ advance: when the leader is within 72 of the controller point, the point moves o
 ```
 So the formation advances in a straight line; the heading never jitters (the earlier "jitter" is the grid/wedge
 switch).
+
+**Joining and the leader** (traced 2026-12-15, `find_formation_for_unit` 0x501AB0, `process_formation_unit`
+0x501000, `formation_enlist_marked` 0x501E90). Controller fields: `+0x57` target (the creating leader's own order
+target `+0x53`, copied once), `+0x5D` fixed heading, `+0x5F` speed, `+0x2D` required person type, `+0x68` member
+count, `+0x69` first free slot index, `+0x6A` 12 member ids (word, slot order), `+0x82` 12 slot offsets, `+0x3B`
+shape (0 grid, 1 wedge). There is **no leader field**.
+```text
+join an existing formation: the FIRST controller in the tribe's formation list (tribe+0x88D) passing
+    active, required type == joiner's type, |dx|,|dz| < 2104 (controller point), heading diff < 113,
+    f = first free index (+0x69) < 11
+    d_slot = dist2(controller target, controller point + slot_offset[f] * 16)     # 0x450450, squared, wrap-aware
+    d_self = dist2(joiner's own order target, joiner position)
+    d_slot - d_self <= 64
+  -> joiner written into slot f, count +1, first free recomputed, +0x76 |= 0x20, +0xC |= 0x200000,
+     one-off +0x5F = controller speed / 2
+create: the leader is written first (slot 0); then rings 0-3 are re-walked around the SEED (the walker whose join
+    attempt failed) and every marked candidate takes the next free index in scan order (ring by ring outward,
+    within a cell its unit chain order)
+leader = whoever is in slot 0 (grid front centre / wedge tip); never stored, never re-picked by distance
+after a drop (member count went down this turn):
+    for each column c in 0..2 (slots c, c+3, c+6, c+9), front to back: an empty slot takes the first occupied
+        slot behind it in the same column
+    slot 0 still empty (centre column emptied): slot 1 if occupied, else slot 2, moves into slot 0, and that
+        member's old column closes up the same way (0x501FF0)
+    every member re-targeted to the controller point + its (new) slot offset
+point, heading, target and speed: those of the first leader, never re-read
+```
+- The "<= 64" test compares two squared distances to the destination (64 squared units, at most 8 units of slack):
+  **a walker joins only if the slot it would take is no farther from the destination than it already is.** A
+  walker already ahead of that slot never falls back to join; a straggler behind or level with it joins and
+  hurries up (SPEED x 1.5).
+- **Slots are given by index, never by proximity: a joiner takes the lowest free index.** Slot 0 is always held
+  while the formation lives and holes are pushed to the back of their column, so the lowest free index is the
+  front-most row with a gap, row by row: in the grid each row is centre, then the heading-512 side, then the
+  heading+512 side (0x501700); in the wedge the index order is 0 tip (0,0); 1 (-1,-1); 2 (+1,-1); 3 (-2,-2);
+  4 (+2,-2); 5 (-3,-3); 6 (+3,-3); 7 (0,-3); 8 (-1,-3); 9 (+1,-3); 10 (-2,-3); 11 (+2,-3) (table 0x5D6BC8, units
+  of 128). Index 11 is never handed out (the `< 11` test). At creation the seed itself usually gets slot 1.
+- The leader chosen at creation (`formation_find_leader` 0x501C00: true distance 0x4503F0 to its own order target,
+  strictly smaller replaces, ties to the first in scan order) only decides who is put in slot 0 first. **When it
+  drops, the member directly behind it in the centre column steps up (slot 3, else 6, else 9); only when that
+  column is empty does slot 1, else slot 2, step across.** In the wedge, slot 3 (the left arm's second place)
+  moves to the tip. Every member behind any hole moves up one row in its column.
+- **The block keeps its course and does not dissolve** until 1 or 0 members remain (each released with cooldown
+  24, re-aimed at its own target; controller freed). **It pauses briefly**: the point advances only while the
+  slot-0 member is within 72 of it on both axes. After a re-pick the new leader is a row behind (288 in the grid,
+  128-256 per axis in the wedge), so members at their slots wait (speed 0) while the new leader and everyone who
+  moved up walk to their new slots at SPEED x 1.5; the march resumes once the new leader reaches the point.
+- In practice the leader most often drops by coming within 568 of its own target, so a formation peels off from
+  the front, each new slot-0 member dropping in turn, until one is left and it dissolves (seen live, "Formation
+  membership: exact type match, never mixed").
 
 **Sidestepping** (every walker, panicking people included): a refused step (building, flag-4 cell, steep quarter,
 water) triggers a search of headings ±170, ±340 ... ±1020/2048, alternating sides, at speed s then 2s; the first
@@ -352,16 +411,52 @@ a creation-only easing value, not otherwise documented.)
 default ongoing state for every type except wildman and an active Angel of Death - pop3-rev's `person_states.tsv`)
 whose current order kind "wants formation" (move, kind 3, among others - "Formations" above), not already in one,
 past its own cooldown/24-turn-walked gates. Covers brave/warrior/preacher/spy (disguised or not)/firewarrior/
-shaman alike - the type match above is what keeps them apart, not eligibility. Wildmen (type 1) default to state
-8, not 10, and are not normally player-orderable before a conversion changes their type away from 1 anyway, so in
-practice a wildman is never seen in a formation as a wildman - **inferred from the state-1 per-type default table
-only, not independently traced or live-checked**. A person aboard a vehicle sits off the ordinary per-cell unit
-list the ring scan walks (the Angel of Death grab code needs its own dedicated branch just to find and pull out a
-"vehicle passenger victim" - "Angel of Death: end, kills, ..."), so an embarked crew member cannot be scanned as a
-formation candidate while aboard - **inferred, not independently traced or live-checked**. No live check was run
-this session (no Wine/display available in this environment): the live check in "Formations" above (select braves
-and warriors together, give one move order, watch `+0x76` bit 0x20 and the resulting controller ids/member lists)
-would settle the two inferred points above as well.
+shaman alike - the type match above is what keeps them apart, not eligibility.
+
+**Wildman** (traced 2026-12-15, static): **no path sets a wildman to state 10, so a wildman is never a
+candidate.** Both entry points need state 10 (`add_unit_to_formation`'s only caller is `order_execute`'s shared
+tail, the state-10 handler, 0x432A4E; the ring scan marks only `+0x2C == 10`). Every person state write was
+checked: the three literal state-10 writes in the exe are none on a person (0x4791E0, 0x50288E, 0x50CEA0); no
+register-sourced write or `set_state` call gives 10; every table-driven default comes from the per-type table
+0x5A7064 (50-byte stride: wildman 8, brave..shaman 10, angel 28; 0x402E30 only swaps the shaman to 0x27 under a
+flag); the saved-previous-state restores (`+0x7D`) only give back a state the wildman already had. A converted
+wildman stops being type 1 before it gets the brave default 10. Live: no type-1 person was seen in state 10 in
+about 4 000 turns of level 1 (weak evidence: few wildmen, none pushed or converted).
+
+**Vehicle passenger** (traced 2026-12-15, static; **corrects** the earlier inference here that a passenger sits
+off the per-cell unit list): **a seated passenger stays in the cell chain, so the ring scan reaches it.**
+`board_vehicle` (0x4657D0) neither unlinks the person from its cell's unit chain nor changes its state or order,
+and `vehicle_seat_sync` (0x465EA0) moves each passenger to its seat through 0x4EE580, which unlinks the unit from
+the old cell's chain and links it at the head of the new cell's chain on every cell change. So a passenger is
+always in the chain of the cell its vehicle is over, which the ring 0-3 scan (cell array 0x8A03E4, head at cell+6,
+next at unit+0x20) walks with no aboard test. It is then marked if its own gates pass: active, same tribe and
+type, state 10, a live order in its current group slot, not in a formation, `+0x76` bit 0x8 (kind 22 has it, and
+the `order_execute` tail copies it every run), heading to its target within 113 of the seed's. Boarding keeps
+state and order, so **a passenger can be marked and enlisted** `(unverified live)`. It can seed a formation itself
+only with `+0x5F` nonzero, `+0xD` bit 0x8 clear and `+0x65 >= 24`, not traced for a seated person. Once enlisted,
+the seat sync re-places it every vehicle turn, so it cannot follow its slot and would most likely be dropped by the
+"> 2048 from its slot" or heading rule `(unverified)`. `order_execute`'s aboard (`+0x9F`) branch near its entry
+(0x432629, 0x4326D0: an order kind with flags byte +0xC bit 0x4 checks the vehicle via 0x466F30 and may disembark
+via 0x466C80) is not traced further.
+
+**Confirmed live 2026-12-15 (level 1, `D3DPOPTB.EXE`, pop3-rev `scripts/watch_formations.py`):** warriors and
+braves selected together by one drag box and given one move order over open ground made **two controllers on the
+same turn, one per type, never mixed**:
+
+| Order (turn) | Selected | Controllers created (turn) | Members |
+|---|---|---|---|
+| 13662 | 6 warriors | one, `+0x2D` 3 (13685) | 6 warriors |
+| ~14240, target ~1.5 cells away | 6 warriors + 4 braves | `+0x2D` 2 and `+0x2D` 3 (both 14265) | 4 braves; 1 warrior (the others had already arrived) |
+| 15629 | 5 warriors + 4 braves | `+0x2D` 3 and `+0x2D` 2 (both 15652) | 5 warriors; 4 braves |
+
+- **Formations appear 23 turns after the order**, in both clean runs, not at the order: consistent with the seed
+  gate `+0x65 >= 24` (turns since the order; the link is inferred, the delay was exact twice). On a short walk the
+  people are already near the target by then, so the formation lives only a few turns: members drop one by one as
+  each comes close (5 -> 4 -> 3, 4 -> 2) and the controller is freed at 1 or 0 members - the peel-off of "Joining
+  and the leader" above.
+- Person `+0x76` bit 0x20 is set while a member and cleared on the drop; bit 0x8 was set on all of them. The
+  controller's owner byte `+0x2F` is the tribe. Controller ids are reused from the thing pool (nothing more).
+- Not tested live: a vehicle passenger (level 1 has no boat hut), a wildman pushed or converted.
 
 ### Guard posts (the camp fire) [exe]
 Traced 2026-12-08. **The "camp fire" is the original's Guard Post**: build slot 8, building type 17, mesh 7 = the

@@ -10,7 +10,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 
 | Address | Function |
 |---|---|
-| 0x4ECAC0 | `init_tribe_struct`, "tribe_recount_and_mana_income": rebuilds unit lists, income |
+| 0x4ECAC0 | `init_tribe_struct`, "tribe_recount_and_mana_income": rebuilds unit lists, income; `+0x91D` persons = class-1 units except wildmen, angels and ghosts, housed and aboard included - "Tribe-out check: every 16 turns" |
 | 0x4A5590 / 0x4EC6F0 | `main_loop_outer` (command drain, AI, catch-up) / `main_loop_inner` (one turn) - "Order of work inside a turn" |
 | 0x4C21E0 | spell shot creation: shot destination/target, Lightning's 1536-short, +1024 destination |
 | 0x4E9BE0 | move a unit to a new position with building collision: push-out in 8-unit steps, bounce (reverse vel.x or vel.z) |
@@ -88,9 +88,19 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x51FF60 | auto-attack radius in cells (by order kind, type, height for firewarriors) |
 | 0x51E5E0, 0x51EAB0 | melee auto-attack scan: square of cells, first enemy found |
 | 0x51E7B0 | `preacher_auto_scan`: person-or-building auto-attack scan, explicitly checks `self.type == 4` before the building branch - confirms order kind 32 is preacher-exclusive at issuance, "Preacher conversion" |
-| 0x51F030 | scan helper used by 0x51E7B0 (two out-params; mode flag; not fully read) |
+| 0x51F030 | scan helper used by 0x51E7B0 (two out-params; mode flag); mode A read: the first free enemy preacher or shaman in the square (the shaman's priest look, "Auto-attack") |
+| 0x4D479E | auto-attack, the shaman's branch: 0x51E7B0 only while her cached order kind is 4, 19 or 28, never the melee scan |
+| 0x436B90 | "order_kind_allowed(unit, kind)": type mask at order record +4 (0x5A7DC4 + kind*22), ghosts use +0xD bit 0x4 |
+| 0x4B9CC0 | "plan_add_worker(person, companion)": roster +0x6A / count +0x9A, cap building type +0x14; false when full - "Repairs: who rebuilds a damaged building" |
+| 0x4CF2E0 | AI task 25, `SEND_ALL_PEOPLE_TO_MARKER`'s rally - "Rally, preach and convert at a marker (tasks 25, 11, 2)" |
+| 0x4C8C50 | AI task 11, preach (`PREACH_AT_MARKER`, task 9's preacher spawn) - same section |
+| 0x4C7370 | AI task 2, get wildmen (`MED_MAN_GET_WILD_PEEPS`, `CONVERT_AT_MARKER`'s target) - same section |
+| 0x4F44B0, 0x4F4520, 0x4E6440 | helpers of `CONVERT_AT_MARKER`, `PREACH_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` - same section |
+| 0x4F5C80, 0x4F63A0 | per-tribe AI order lock (`tribe+0x596` bit 0x2, owner `tribe+0x5B3`) |
+| 0x4359B0, 0x418CE0 | AI hand-out of queued order templates to held people; release of state-14 people to their default state |
+| 0x406432 | training building, not training: a specialist inside is put out for a brave waiting - "The queue at the door" |
 | 0x4D3D18 | person per-turn state dispatch table (`unit_processing_class_1_person`, keyed by `+0x2C − 1`) |
-| 0x4D5CF0 | person state 3: universal DEATH, reached from the life-step (0x4D43A0, life <= 0), NOT preach-specific - spawns a 7/0x4D effect and a 10/0xC spirit controller at its own place, corrects this row's previous "a preachee struck" |
+| 0x4D5CF0 | person state 3: universal DEATH, reached from the life-step (0x4D43A0, life <= 0), NOT preach-specific - spawns a 7/0x4D effect and a 10/0xC spirit controller at its own place, corrects this row's previous "a preachee struck"; shaman: no spirit when reincarnation is off, spends multiplayer lives, never kills the tribe - "Shaman reincarnation timing" |
 | 0x41A590 | mana distribution: training share, spell split in id order, debt drain, "nowhere to go" flash and message 1187 - "Mana distribution and cast cost" |
 | 0x41A850 | `advisor_eta` and message 605 - "The mana bar (HUD)" |
 | 0x4C29A0 | `cast_mode`: 0 none, 1 learned without charge, 3 charge or free spells |
@@ -104,8 +114,24 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4D9080 | person state 31 (on fire) per turn - "Blast panic flag and burning people" |
 | 0x5136D0 | fireball splash 7/0x2B init (hfx 1152, sound 0x2C on water) |
 | 0x4E9160 | blown settle: default state, firewarrior resumes - "Knockback and landing" |
-| 0x422A60 | walkable quarter-cell bitmaps (384 and 210) - "Walkable slope" |
+| 0x422A60 | walkable quarter-cell bitmaps (384 and 210; the 210 one is the route search's first pass) - "Walkable slope" |
 | 0x5178D0 | walk step verdict: 0 ok, 1 building, 2 flag/shore, 3 steep, 4 water |
+| 0x4E9D80 | `set_walk_route`: the only route-planning walk start - "Route planning and following" |
+| 0x4E9E80 | plan a walk route: door/shore endpoint adjustment, shared record else search, waypoint 0 |
+| 0x4EA550 | shared-route lookup: same start and goal cells, or same goal and start within 1 cell |
+| 0x4EA970 | route planner: failed-route cache, free record (400 x 0x6D at 0x955C29), vehicle legs, ground search, 23 waypoints |
+| 0x420840 | ground route search, returns 0 found / 1 failed: goal images, shallow (210) then normal (384) bitmap |
+| 0x421130 | route search core: greedy 4-connected staircase, two wall followers (0x4222D0) when blocked, budget 1500 |
+| 0x421B70 / 0x421CB0 | route shortcut pass (jump 4/3/2 points) / straight staircase open test |
+| 0x421960 | route search output: trail to waypoints, torus-seam midpoint |
+| 0x422020 | route search half-cell step test: bitmap, building footprint, water / boat legs |
+| 0x4EADC0 | route follower, end of every person physics turn: 224 per axis (576 at boat legs), replan request at the last waypoint |
+| 0x4D42A0 | (tail) serves the replan request (`+0xC` bit 0x80000000) first thing in a person's turn |
+| 0x4EC390 | failed-route cache countdown (8 slots at 0x955BD9, 16 turns) |
+| 0x4EA3B0 / 0x4EA400 / 0x4EA460 | take a route record / take it pinned (stranded escape) / release it |
+| 0x418E30 | tribe-out check, every 16 turns - "Tribe-out check: every 16 turns" |
+| 0x41B8B0 | a tribe goes out: pillars sink, buildings decay, angels life 2, shaman spirit deleted |
+| 0x4996B0 | Ghidra `clear_tribe_commands`, really "remove a tribe" (every person killed, tribe inactive) |
 | 0x437750 | candidate order kind from the cursor context - "Order validation" |
 | 0x4A74E0 | wood search in rings 0..8 around the gather order's cell |
 | 0x4C3C40 | level id -> level-name text |
@@ -133,7 +159,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4DB5E0 | angel panic: once per grab, 3 × 3 cells round the target |
 | 0x4DDB30 | angel flight physics (acceleration, turn rate, floors) |
 | 0x4A9030 | rising/sinking head: 3 × 3 cell damage, final pass ignites scenery - "Worship: ..." |
-| 0x479890 | effect 91 "statue to AoD" per turn |
+| 0x479890 | effect 91 "statue to AoD" per turn - "The statue angel and its squadron (effect 91)" |
 | 0x4815A0 | discovery swirl cinematic (mana and other rewards) |
 | 0x4E2770 | person state 42 enter: imprisoned shaman |
 | 0x5018C0 | join or create a formation - "Formations, guard posts and sidestepping" |
@@ -142,7 +168,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x43ABF0 | sermon scan: strikes every eligible person in the square - "Sermon and wildmen timings" |
 | 0x4DA9E0 | wildman respawn cap test - "Wildman respawn and hut-growth wood" |
 | 0x5022D0 | random walkable spot for a respawned wildman |
-| 0x4050C0 | hut growth: occupants fetch wood, new size's work order |
+| 0x4050C0 | hut growth: occupants fetch wood, new size's work order - "Who builds the next size" |
 | 0x436DB0 | per-turn group sweep: a guard-post group (kind 11) whose cell fails 0x43D960 is lost and its marker deleted - "Vault order, guard-post groups and the multiplayer flag" |
 | 0x43D960 | guard cell still usable: no building/plan/flag 0x4, all land, 4 walkable quarters |
 | 0x4B3920 | `process_rddata`: recorded-command playback per turn; the only reader of 0x98F74C |
@@ -362,7 +388,9 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x514330 | `effect_place_wild_man`: one-shot level-placement scatter of up to 5 wildmen - the only wildman creator |
 | 0x43B180-0x43BA10 | eight "give one unit an order" helpers, one kind each ("Order kinds and player commands") |
 | 0x432DF0 | copies order-kind flags byte+0xA bit 0x10 ("wants formation") into person+0x76 bit 0x8 |
-| 0x5018C0, 0x501AB0, 0x501C00, 0x501E90, 0x501000 | join or find-compatible/create a formation, find a compatible existing one, ring-0-3 leader pick, enlist the other marked candidates same turn, per-turn formation controller - "Formation membership: exact type match, never mixed" |
+| 0x5018C0, 0x501AB0, 0x501C00, 0x501E90, 0x501000 | join or find-compatible/create a formation, find a compatible existing one, ring-0-3 leader pick, enlist the other marked candidates same turn, per-turn formation controller - "Formation membership: exact type match, never mixed"; joining by lowest free slot index, leader = slot 0, column close-up after a drop - "Formations, guard posts and sidestepping" |
+| 0x4EE580 | commit a unit position: on a cell change, unlink from the old cell's unit chain and link at the new head (vehicle seat sync uses it, so passengers stay in cell chains) - "Formation membership: exact type match, never mixed" |
+| 0x402E30 | person default state from the per-type table 0x5A7064 (wildman 8, brave..shaman 10, angel 28; shaman 0x27 under flag 0x89D17C bit 0x2) |
 | 0x443B40 | ring a tribe's buildings of one type with a kind-0x1E "alarm" order (process_tribe_cmd's one order-related case) |
 | 0x4BC500, 0x4BC660 | volcano fireball (shot 8/7 small, 8/8 big) init and per-turn (state 7): shared flight, size-specific trail/landing effects ("Volcano fireballs") |
 | 0x4BE330 | `set_texture_landscape_main`: per-quad blend/altitude-colour and bigfade row/brightness sampling and interpolation ("Building ashes", "Terrain land colour") |
@@ -436,7 +464,12 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4EE770, 0x4EE7B0 | per drawn frame (from `draw_main`), every drawable's animation clock: sprite frames, `aniob` frame lists, or the morph cycle/one-shot clock (+4 per frame) |
 | 0x40C670, 0x40C790 | `load_objs_1` (a level's bank 0 is loaded as bank 2) and the loader reading `aniob0-N.dat`/`morph0-N.dat` with the bank |
 | 0x44E860 | terrain height plus the top of the building or tree on that cell: the angel's normal flight floor |
-| 0x479840 | class-7 type 0x5b ("statue to AoD") init: self-deletes if cheat mode is on, else hands off to an unopened state 0x4C |
+| 0x479840 | class-7 type 0x5b ("statue to AoD") init: self-deletes when the multiplayer-game flag (0x89C661 bit 0x8) is set, else effect state 76 (0x4C), sub-state 0 - "The statue angel and its squadron (effect 91)" (corrects "cheat mode") |
+| 0x4DCCBE | person state 28 raw 11 (climb-out, Ghidra `caseD_a`): height = ground + 600, hold, rise 8 then 4 a turn while the statue effect says, 18-turn cruise, then raw 12; entered only from the statue effect |
+| 0x4DCE7D | person state 28 raw 12 (squadron launch, Ghidra `caseD_b`): leader slot 1, `create_aod` slots 2-5 in two pairs sliding 116 a turn sideways, 16/8/8/16/8/8/16-turn phases, then raw 4 (hunt) |
+| 0x4DD2C5 | person state 28 raw 17 (escort release): waits slot × 16 turns, random heading, raw 4 |
+| 0x4D2E3B | person state 28 enter hook (`switchD_004d290b caseD_1c`): outer sub-state 0, kills +0xB2 = 0, duration +0x97 = `AOD_DURATION`; every type-8 alloc reaches it |
+| 0x4FBAB3 | trigger fire loop (in 0x4FB270): per target, alloc_unit + 0x4EDE10 copy (new keeps id, links, position, class_counter, state), tribe = driving tribe with `CreatePlayerOwned`, first tick run at once (0x4ED700) |
 | 0x4E0760, 0x4E05E0 | person state 40, "grabbed by an Angel of Death" (per turn, ENTER case): hold loop until release, then delete (ghost) or generic death (state 31, shaman-specific pose table); ENTER case evicts a housed victim but sets no carried pose - "Angel of Death mechanics" |
 | 0x4E0830 | `aod_vs_aod_damage`: pure health-proportional mutual damage + 800-unit knockback when the angel's locked target is itself an angel, no movement/pose code - "Angel of Death mechanics" |
 | 0x4E0A30 | `aod_release_throw`: sets the throw destination (400 units along the VICTIM's own facing), arms release, charges the angel a self-damage cost |
@@ -483,6 +516,13 @@ Record layouts and every function: `pop3-rev/docs/frontend-navigation.md`, `fron
 | 0x491040 | `CREATE_MSG_INFORMATION_ZOOM` handler (zoom target, timeout 3000, flags) |
 | 0x48E6F1 | `AUTO_MESSAGES` (case 0xC2): OFF sets 0x89C669 bit 0x1000000, ON clears it; read as 0x89C66C bit 0 |
 | 0x49F9C0 | "draw_message_icon": small-button frame + the kind's picture (record +0xD mode, +0x11/+0x13 sprite) |
+| 0x459940 | `load_fe`: background set N (table 0x5D71F0: image, palette, fade, ghost) - menus.md "Files and widget placement" |
+| 0x4FD7C0 | `init_font_array`: the 12 front-end fonts by code page (table 0x5D5B08, 48-byte records) |
+| 0x459B70 | "fe_load_logo": `felgsp<l>` / `felgsd<l>` by language (table 0x5D72C0, map 0x459CCC), top-left (W/2 - w/2, 60 - h/2) |
+| 0x459D60 / 0x459E70 | "fe_draw_through_fade" / "fe_draw_through_ghost": PSFB blits, sign-extended source byte |
+| 0x459420 / 0x459580 | "fe_box_size" / box draw: whole-tile 9-slice of `feboxes` tiles 0-10 |
+| 0x4FE730 | `fe_place_text`: fraction, anchor and justify placement, then `fe_queue_text` 0x4FE4B0 (state font) |
+| 0x4C3290 / 0x4C4840 | main-menu on-enter layout (rows 139 + 30k) / options per-frame restack (140 + 30 per shown control) |
 
 ### Campaign progress and settings files [exe]
 | Address | Function / data |

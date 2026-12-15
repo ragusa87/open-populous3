@@ -114,7 +114,9 @@ corners: the corner heights of the cell triangle the quarter lies in (diagonal s
 - A person standing on a non-walkable quarter (after a refused step, or every turn when its walk flags ask for
   it) is switched to the blown slide: it slides down the slope with no friction until it reaches a walkable
   quarter slowly enough, then settles as above. So walking down a face steeper than 384 per triangle means sliding.
-- A second bitmap with `WALK_ALT_DIFF2_SHALLOW` (210) is built too; no reader was found.
+- A second bitmap with `WALK_ALT_DIFF2_SHALLOW` (210) is built too (0x96CABA; the 384 one is 0x96AABA). The route
+  search reads it first: a route over quarters with spread <= 210 is preferred, the 384 map is used only when that
+  finds none ("Route planning and following" below; corrects "no reader was found").
 - When it is rebuilt (traced 2026-12-08): never globally during play. At level load the whole map; then locally,
   the same turn the ground changes: every height-changing effect (the levelling step of Flatten, plan flattening
   and site levelling, Volcano, lava flows, Earthquake, Lightning's ground hit and the other land effects) calls
@@ -139,6 +141,205 @@ corners: the corner heights of the cell triangle the quarter lies in (diagonal s
   ```
   So the split always isolates the corner that sticks out most in a triangle of its own (when that corner is A or
   D the fold runs B-C, otherwise A-D).
+
+### Route planning and following [exe]
+Traced 2026-12-15, static. **The original does not run A\*.** A move order's route is planned once, when the
+order starts, by a **greedy line walker with two-way wall following** (a "bug" planner) on the 256 x 256 grid of
+half-cells (the walkable quarter-cell grid), first over gentle ground only (spread <= 210) and, if that fails,
+over all walkable ground (spread <= 384). The trail is shortened (skips of up to 4 points where a straight
+4-connected line is clear), turned into at most **23 waypoints** (cell centres) and stored in a **shared,
+refcounted route record** (400 records); a unit holds only a record id and a waypoint index, and a unit sent from
+(almost) the same cell to the same goal reuses an existing record instead of searching. Each turn, after the walk
+step, the unit moves on to the next waypoint once within 224 units per axis of the current one. **A refused walk
+step never replans**: the physics side-steps and keeps the same route and waypoint. The only replans are explicit
+requests, served first thing in the person's next turn: reaching the last stored waypoint while the destination
+is in another cell (a route cut at 23 waypoints is continued this way), a boat leg that has gone, or a failed
+boarding. A search that fails stores its (from cell, to cell) pair in an **8-slot failed-route cache** for **16
+turns**; any search between the same two cells in that time fails at once. A failed plan leaves the unit heading
+straight at its destination with the "no route" flag set, which the order code turns into person state 33
+("Stranded").
+
+**Who plans, and when.**
+```text
+set_walk_route(unit, dest)                                    # 0x4E9D80, the only route-planning walk start
+    vehicle terrain fix 0x4EC3F0 (not route related)
+    plan(unit, dest)                                          # 0x4E9E80
+    steer target (+0x57) = current waypoint (+0x53); re-steer (+0xC 0x1000), heading mode off (+0xC 0x80)
+
+plan(unit, dest):                                             # 0x4E9E80
+    final destination (+0x4F) = dest; clear "no route" (+0x10 bit 0x10000000)
+    plans = unit +0xC bit 0x2000000 (per order kind, rev/orders.md "Order kinds and player commands")
+            and not (in a vehicle (+0x9F) with +0x13 bit 0x2)
+            and global 0x895DA6 bit 0x40 clear (a "no route planning" switch, role unverified)
+            and one-shot skip 0x9557C0 clear (cleared when seen; no writer found)
+    per-tribe budget: searches this turn (word 0x9557B6[tribe], zeroed every turn by 0x4EC738) against a cap per
+        controller type (byte 0x89CE5D / 0x89CE5F); the cap is 0 = unlimited, set to 0 at every level load and
+        never written elsewhere -> in practice no budget
+    not planning or over budget -> release the old record; current waypoint (+0x53) = final destination
+    from = unit position, to = dest, in cells
+    from and to in the same building's footprint -> no route (walk straight)
+    from in a building footprint (cell flag 0x200) -> from = that building's door point (0x4044B0)
+    to in a building footprint and 0x518070(to) -> to = its door point, "adjusted"
+    in a vehicle -> from = the vehicle's position
+    else a from / to cell on a shore shape (coast table 0x5AA328 bits 0x3C) -> moved one cell (512) along a
+        direction from 0x4655F0 (+180 degrees); the to side sets "adjusted" (presumably off the water, unverified)
+    adjusted -> final destination = adjusted to; +0x10 |= 0x4000000
+    id = find_shared_route(unit, from, to) or search_route(unit, from, to)        # 0x4EA550, 0x4EA970
+    found -> clear the replan request (+0xC bit 0x80000000); release the old record; take id (refcount +1);
+             waypoint index (+0x67) = 0; +0x53 = waypoint 0's centre; 0x4EA300 (passenger flag +0xC 0x8000000);
+             then one follow step (0x4EADC0) at once
+    none  -> release the old record; +0x53 = final destination (heads straight at it); "no route" stays set if
+             the search set it
+```
+Planning is per order kind (rev/orders.md "Order kinds and player commands": kinds 11, 12, 19, 21 never plan).
+The bit is also set directly by kind 30 (0x43DAA0), person state 38 (0x4DF670) and 0x4F1500, and cleared by the
+angel (0x4DBA69), pre-fight (0x518C2F) and the attack-order start (0x51B271).
+
+**The planner.**
+```text
+find_shared_route(unit, from, to):                                        # 0x4EA550
+    the unit's current record is pinned (flag 0x4) -> keep it
+    scan the in-use records (refcount > 0, not pinned, not the unit's own), from the last assigned id down:
+        start == from and goal == to (cells)                               -> reuse
+        goal == to, no boat leg / vehicle goal (flags & 3 == 0), the unit not in a vehicle,
+        and |start - from| <= 1 cell on each axis (torus-wrapped)          -> reuse (walks from waypoint 0)
+    none -> 0
+
+search_route(unit, from, to):                                             # 0x4EA970
+    failed-route cache hit (from cell, to cell) -> set "no route", return 0
+    a free record (refcount 0) among 400, from after the hint 0x9557AC (circular); none -> return 0
+        (no "no route" flag, no cache entry: the unit walks straight)
+    vehicle routing (tribe +0x93D bit 0x20, unit not +0x10 bit 0x8, not +0x15 bit 0x20, not in a vehicle):
+        trip with 0x450590(from, to) > 100 (squared byte-unit distance, about 5 cells, scale unverified)
+        -> an own vehicle with a free seat within 0x800 of the start (0x466920): plan to it first
+    else / that failed: ground search 0x420840 (boat legs allowed with tribe +0x93D bit 0x20)
+    failed and vehicle routing: try a vehicle 0x800..0x2800 away the same way
+    success -> record start/goal = the search's endpoints; flags 0x2 goal is a vehicle, 0x1 some waypoint on
+               water; count = min(waypoints, 23); return the id
+    failure -> cache (from, to) for 16 turns, set "no route", return 0
+
+ground_search(unit, from, to, boats_ok) -> found / failed                 # 0x420840 (returns 0 found, 1 failed)
+    start and goal marked land or water (coast table bit 0x1; a water start is "on a boat" only if a boat is
+        there, 0x4665C0)
+    same cell -> found, no waypoints
+    land walker whose goal is water (coast bit 0x2) -> failed
+    trail cap 200 points (0x9557BE, set at every level load)
+    goal images: the torus is 256 half-cells wide; 2 or 4 copies of the goal shifted by 0 / +-256 per axis,
+        the shorter way round first (0x420DD0)
+    for each goal image, stop at the first success:
+        for each terrain pass (boats may add a "boarding" pass):
+            for bitmap in [shallow (spread <= WALK_ALT_DIFF2_SHALLOW 210), normal (<= WALK_ALT_DIFF2 384)]:
+                core search
+    found -> drop repeated points, shortcut pass (0x421B70), second pass 0x422DF0 (not traced), waypoints
+
+core search:                                                              # 0x421130
+    half-cell grid; 4-connected steps (0,+1) (+1,0) (0,-1) (-1,0) (table 0x59BD90)
+    iteration budget 1500 (0x59BD8C): +1 per straight step, +2 per wall-follow round
+    goal: the goal point (within 1 per axis on water); its 3 x 3 half-cell neighbourhood for a boat landing
+    loop:
+        next straight step toward the goal: a 4-connected Bresenham staircase (0x421F30)
+        open -> append to the trail; trail full (200) -> fail; at the goal -> found
+        blocked -> two wall followers at once, one turning left, one right ((d-1)&3, (d+1)&3), one step each per
+            round (0x4222D0) until one leaves the wall, both are stuck, or the budget is spent; the winner's trail
+            is de-duplicated, shortcut and appended (0x4229A0), and the straight walk resumes from its end
+    budget spent -> fail
+```
+The only "cost" is the gentle-ground-first order: no per-step cost, no shortest-path guarantee. The follower's
+rule for leaving the wall (inside 0x4222D0) is not traced.
+
+**What blocks a half-cell step** (0x422020; the last cell's verdict is cached per search):
+```text
+walkable bitmap bit clear (the current pass's)  -> blocked (steep, flag 0x4 no-access, flag 0x80000)
+land walker:
+    building footprint (cell flag 0x200) -> blocked; units with +0x10 bits 0x10007: 0x517F10 decides (not traced)
+    water: shore shape, boats allowed and an own boat there (0x4663C0) -> "board here", else blocked
+on water: land -> blocked unless boats allowed and the boat can land there (0x464F90) -> "land here";
+          sea cells -> 0x465510 (not traced)
+```
+Only the footprint blocks, not the ring around it, so a one-cell lane between two buildings is walkable; there are
+no diagonal steps, so two blocked cells touching at a corner seal the gap.
+
+**Waypoints and shortcuts.** The trail (start, goal, then up to 200 points of x, z in half-cells and a mode byte,
+0 land / 1 water) becomes the waypoint list (0x421960); two consecutive points 128 or more apart (a torus seam
+jump) get their midpoint inserted; for order kinds with flag bit 0x4000 a route ending on a boat landing loses its
+last one or two points and the unit gets +0x10 bit 0x4000000 (not traced further). The record keeps the first 23.
+The shortcut pass (0x421B70) tries, from each point, to jump 4, then 3, then 2 points ahead when the straight
+staircase between them (0x421CB0, same step rule and blocking test) is open and both points are in the same mode,
+dropping the points between, until nothing changes: a local window, not a full line-of-sight straightening.
+
+**The stored route.** Pool at 0x955C29, ids 1..400, record = 0x955C29 + 0x6D x id (id 0 = no route):
+```text
++0x00 i16  refcount (units using it), 0 = free
++0x02 u8   flags: 0x1 a water waypoint, 0x2 goal is a vehicle, 0x4 pinned (0x4EA400, for the stranded escape
+           0x4D9650: kept with its flags when the refcount drops to 0, kept by its owner's next plan); zeroed when
+           the refcount reaches 0 unless pinned
++0x04      start (x, z, mode, -)        +0x08 goal (x, z, mode, -)
++0x0C      23 waypoints (x, z, mode, -), half-cell units, used as the cell centre ((v & 0xFE) + 1) << 8 (0x4EA4C0)
++0x6C u8   waypoint count (0..23)
+pool counters: 0x9557B0 records in use, 0x9557AE last assigned id, 0x9557AC next-free hint
+```
+On the unit: `+0x63` i16 record id, `+0x67` i8 waypoint index, `+0x4F` final destination, `+0x53` current
+waypoint (world position), `+0x57` steering target, `+0x65` side-step streak (zeroed by every plan). Releasing
+(0x4EA460, also inline): id and index to 0, refcount - 1; done on heading changes (burning, state 23), building
+entry and the other callers of 0x4EA460.
+
+**Following, every turn** (0x4EADC0, at the end of every person physics turn after the walk step, 0x4E786E, and by
+the vehicle movement pass, 0x4E8818; skipped without a record or with `+0xE` bit 0x8):
+```text
+target = centre of waypoint[index] (the record start if count == 0)
+radius, per axis (|d| <= radius):
+    on foot, current and next waypoint on land (or current is the last)  -> 224
+    on foot, next or current on water, or a vehicle goal                  -> 576 and a boarding action
+    in a vehicle: landing waypoint -> 576 + disembark; water waypoint -> 224 (576 before a landing)
+not within radius: every 16 turns (class_counter & 15 == 0), on foot: a boat leg's boat gone (0x4EBAB0)
+    -> replan request
+within radius, plain land step:
+    last waypoint: final destination in the same cell -> release the record; +0x53 = +0x57 = final destination
+                   (steer to the exact point), re-steer
+                   else -> replan request, route kept                    # route cut at 23, or partial
+    else: index += 1; +0x53 = +0x57 = centre of waypoint[index]; re-steer, heading mode off
+within radius, boarding / landing waypoint: board the boat there (0x4663C0 / 0x4664C0 + board_vehicle 0x4657D0)
+    or disembark; failure -> replan request
+passengers copy their vehicle's record id / index / target, or get a replan request (0x4EB3A3..)
+```
+
+**A refused step, replans and the failed-route cache.**
+- **Refused walk step** (person physics 0x4E6D00, step check 0x5178D0 verdicts 1-4: building, flag 0x4, steep
+  quarter, water): `walk_sidestep` (0x4E9720) tries side headings, 2 passes x 11 tries at +-170, +-340 ... +-1020
+  of 2048 (rev/orders.md "Formations, guard posts and sidestepping"); the first legal one is taken for a timed
+  detour, after which the unit re-steers to `+0x57`, the same waypoint. None legal: it stands (or starts the steep
+  slide). **Route, record and waypoint index are untouched; no search runs.**
+- **Replan request** (`+0xC` bit 0x80000000), served at the top of every person turn by 0x4D42A0 (the first call
+  of the person handler, 0x4D32BB): clear it and, unless in heading mode (`+0xC` bit 0x80), `set_walk_route(unit,
+  final destination)` from where the unit stands. Set by the follower (last waypoint not in the destination's
+  cell, boat leg gone, boarding failed) and by vehicle code for passengers (0x463FCC, 0x466897, 0x4E8804). A ground
+  change sets none (rev/spell-effects.md "Terrain changes: what reacts"). Readers of the bit were searched by
+  pattern; only 0x4D42A0 serves it (an indirect test could be missed).
+- **Failed plan**: "no route" (`+0x10` bit 0x10000000) stays set and the unit heads straight at its destination;
+  `order_execute` reads it every turn (0x4325F4) and the (re)commit helper 0x432260 puts the unit in person state
+  33 (0x4324A2), unless `+0xE` bit 0x10 ("Stranded" above).
+- **Failed-route cache**: 8 slots of 10 bytes at 0x955BD9, cleared at level start (0x4EC6AC):
+  ```text
+  +0 i16 timer   +2 u8 from x   +3 u8 from z   +6 u8 to x   +7 u8 to z      (half-cell units, even = a cell)
+  lookup, first thing in every search_route: a slot with timer != 0 and the same from and to cells
+      -> fail at once: "no route" set, no search, no record
+  insert, when the whole search_route failed (vehicle retries included): the slot with the smallest timer (an
+      expired one first, ties to the lowest slot) gets timer 16 and the pair
+  expiry: 0x4EC390 every turn (rev/turn.md "Order of work inside a turn", step 25): each non-zero timer - 1
+      -> an entry lives 16 turns (1.33 s)
+  key: the two cells only (after the door / shore adjustments), not the unit, tribe or mobility
+  ```
+  So when a whole group is sent to a point that cannot be reached, only the first member searches; the others from
+  the same cell fail at once for 16 turns, and a stranded unit or a replanning one at the same spot does not re-run
+  a failing search every turn. Successes are not cached here (the shared records do that).
+
+Open leads (unverified): the wall follower's leave rule and states (0x4222D0) and the trail append (0x4229A0);
+the second post-pass 0x422DF0; 0x421DA0 (lost-unit reachability check) and 0x494D10 (the other caller of the
+ground search); the boat-leg helpers (0x4663C0, 0x4664C0, 0x4665C0, 0x464F90, 0x465510, 0x466920; tribe +0x93D
+bit 0x20 reads as "routes may use vehicles"); 0x517F10, 0x518070 (when a building target snaps to its door) and
+0x4655F0 (shore nudge direction); the scale of the "trip longer than 100" test; who sets 0x895DA6 bit 0x40 and
+0x9557C0. A live check worth doing: block a walker's route mid-way with a building and watch `+0x63`, `+0x67` and
+`+0xC` (expected: same id and index, side-steps, no replan).
 
 ### Blown on the ground: slope push and friction [exe]
 Traced 2026-12-08. Each turn a blown person starts on the ground, in this order:
@@ -818,11 +1019,54 @@ her reincarnation site ("Levelling") 5: shaman, tribe has no shaman -> a new sha
 no spirit at all: SET_REINCARNATION OFF (tribe +0x93F bit 0x1), or the multiplayer lives counter reached 0
     (then the site sinks, tribe +0x93D bit 0x10000)
 ```
-- The delay is fixed: **467 turns (39 s)** after death, **332 (28 s)** from a drowning spot. Mana and population do
-  not change it. Measured: shaman killed at turn 18 366 (life set to 0), reborn at 18 834, 468 turns (the extra
-  turn is the death state itself).
+Timing as a tick chain (traced and measured 2026-12-15; timers loaded on sub-state entry at 0x5029F9 = 4,
+0x502A87 = 128, 0x502AF4 = 3, 0x502BAD = 32, 0x502CE9 = 300):
+```text
+turn D     life <= 0 seen by the life step (0x4D43A0) -> person state 3 (ENTER 0x4D5C70: death voice, life 0)
+turn D+1   the death handler (0x4D5CF0) runs on the first state-3 turn -> spirit created (0x502910), first tick
+           start sub-state 3 for a wildman, or when the drowning predicate (0x4EEFF0) is true for the body at
+           that moment (in water, not on a deck or land pixel); else 0
+spirit ticks before the rebirth: 4 + 128 + 3 + 32 + 300 = 467 (land)  |  32 + 300 = 332 (drowning start)
+rebirth on the 468th turn after D (land) / the 333rd (drowned)
+```
+- **Measured live 2026-12-15 (level 1, pop3-rev `scripts/watch_reincarnation.py`)**, counted from the turn she is
+  first seen in person state 3:
+
+  | Run | Conditions | Death -> rebirth |
+  |---|---|---|
+  | A, B | on land, tribe 20 persons, twice | **468**, 468 |
+  | C | on land, 1 other person left | **468** |
+  | D | drowned (blown into open sea), spirit starts at sub-state 3 | **333** |
+  | E | on land, she was the tribe's last person | never: spirit deleted 7 turns later, at a turn divisible by 16 |
+
+  The earlier measurement (2026-12-08, life set to 0 at turn 18 366, reborn at 18 834) was 468 too. In run A the
+  sub-states began at +1 (0), +4 (1), +132 (2), +135 (3), +167 (4), +467 (5), rebirth at +468. **So: 468 turns
+  (39 s) on land, 333 (27.8 s) after a drowning death** (corrects the earlier "467 / 332 after death", which
+  counted spirit ticks only). A drowned shaman first sinks 16 turns in person state 2 ("Drowning"), so from going
+  under to rebirth it is 349 turns. A shaman standing on a walkable sea quarter by the beach (height 0-1) does not
+  drown; only open water starts state 2.
+- **Mana and population do not change it** (static: the spirit never reads mana; the only mana code on her death
+  is "Shaman death", rev/economy.md; measured: 20 vs 1 other person, both 468; mana was 0 in every run, a human
+  tribe's stored mana being recomputed from its spell charges each turn, so a high-mana run was not possible).
+  Population is read twice: the levelling effect 5 turns before the rebirth needs at least one living person,
+  and the tribe-out check (every 16 turns, rev/turn.md "Tribe-out check: every 16 turns") takes the tribe out
+  when it has no person; its cleanup (0x41B8B0) deletes the shaman's spirit. **So a shaman who was her tribe's last
+  person is never reborn** (run E: spirit deleted at the next turn divisible by 16, the tribe's buildings gone
+  with it).
+- **No spirit**: reincarnation off (`+0x93D` bit 0x10000), or the multiplayer lives running out. Lives
+  (`tribe+0xC5B`, the multiplayer lives option 0/1/4/10, 0 = unlimited) go down by 1 on each shaman death while
+  nonzero (even with reincarnation already off); the death that reaches 0 (reincarnation still on) sinks the
+  site's pillars, calls 0x44FF80(site, -1, 0) and sets the off bit: **with L lives she comes back L - 1 times.**
+  **Reincarnation off kills no one**: the death handler only skips the spirit; the rest of the tribe plays on and
+  is out when its last person dies (rev/turn.md "Tribe-out check: every 16 turns"; rev/ai.md "Level 1, live: when
+  red trains, and what the bridge really triggers" has the correction of the run that suggested otherwise).
+- Another shaman already in the tribe at sub-state 5: the spirit is deleted, no rebirth.
 - A dead wood carrier's spirit drops its wood as piles (5/0xB, one per 100 carried, sound 0x0B) once 512 above the
   ground.
 - Unverified: for a non-shaman, the end sub-state creates a wildman at a chosen spot when a world-population-below-
   cap test passes (never in the tutorial) - this would be a wildman respawn.
-- Level flag 0x20 ("no reincarnation time") has no reader found.
+- **Level flag 0x20 ("no reincarnation time") is never read by the game** (traced 2026-12-15): the header flag
+  byte (file byte 98, kept at 0x89B7A3, copied to the save-state byte 0x96EAD2 by `load_level` 0x42B230) is read
+  only for bits 0x1 (fog), 0x2 (shaman omni), 0x4 and 0x8; its copies are read only for 0x1 and 0x2. An editor-only
+  flag. The one hint of its purpose: sub-state 4 reloads its 300-turn timer for a shaman spirit (0x502CFD) with the
+  same value, a vestigial shaman-only hook (unverified). Not tested live (no shipped level sets it).

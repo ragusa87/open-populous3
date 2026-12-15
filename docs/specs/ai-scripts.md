@@ -491,7 +491,7 @@ generic native-AI scope note at `ai.rs`'s own module doc didn't break these out 
 |---|---|---|
 | 1028 | 0 `CONSTRUCT_BUILDING` | - (build the base: hut share `INT_ATTR_HOUSE_PERCENTAGE`, at most `MAX_BUILDINGS_ON_GO` at once) |
 | 1029 | 1 `FETCH_WOOD` | - |
-| 1030 | 2 `MED_MAN_GET_WILD_PEEPS` | shaman converts wildmen within `SET_BASE_RADIUS` of `SET_BASE_MARKER` (default: the reincarnation site, "we think") |
+| 1030 | 2 `MED_MAN_GET_WILD_PEEPS` | shaman converts wildmen within `SET_BASE_RADIUS` of `SET_BASE_MARKER` (default: the reincarnation site, "we think"). [exe] It enables the native get-wildmen task (task 2), queued while a wildman exists on the map: the shaman, if at rest, walks to a target (`CONVERT_AT_MARKER`'s cell once, else a search round home, not traced), drifts to the densest wildmen and casts Convert in range (rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)") |
 | 1031 | 3 `HOUSE_A_PERSON` | - |
 | 1032 | 4 `SEND_GHOSTS` | - |
 | 1033 | 5 `BRING_NEW_PEOPLE_BACK` | - |
@@ -500,7 +500,7 @@ generic native-AI scope note at `ai.rs`'s own module doc didn't break these out 
 | 1036 | 8 `DEFEND` | every follower not at a marker or in a hut defends the shaman |
 | 1037 | 9 `DEFEND_BASE` | 8 warriors and firewarriors circle the reincarnation site, losses not replaced; needs 1043 ON and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 |
 | 1038 | 10 `SPELL_DEFENCE` | `x z ON`: where the shaman is stationed (rev/buildings.md "Training speed and shaman stationing"). Ours (`ai_station.rs`): each turn one of 9 cells round the point (its own, then the square round it, our order) is searched for an own finished drum tower she can reach; she goes in, the first occupant out if it is full; with none after the 9th, she walks to the first reachable of them. Only while she is free (`ai_free_shaman`); the search restarts every 256 turns |
-| 1039 | 11 `PREACH` | needed by `PREACH_AT_MARKER` |
+| 1039 | 11 `PREACH` | needed by `PREACH_AT_MARKER`, and lets the AI send idle preachers to preach at random spots near home when `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 [exe] (native task 11, rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)") |
 | 1040-1042 | 12-14 `BUILD_WALLS`, `SABOTAGE`, `SPELL_OFFENSIVE` | unused or one use |
 | 1043 | 15 `SUPER_DEFEND` | spelled `FIREWARRIOR_DEFEND` in scripts, see 1037 |
 | 1044 | 16 `BUILD_VEHICLE` | braves build boats or balloons at their huts. Ours (`ai_vehicles.rs`) [guess: no rule traced]: every 64 turns, each own finished vehicle hut is crewed with the nearest idle braves (`Order::Enter`, as a player's crew) while the tribe has fewer than 2 vehicles of its kind per such hut; at that count, or with the state off, its crew is sent out |
@@ -751,15 +751,32 @@ confirmed as task 24").
   head, a trigger linked to the effect, and a marker on the same spot. Ours (`GameMap::ai_pray_at_head`): the `n`
   of the tribe's people nearest the head that may pray there and are not already praying at it; at a shaman-only
   head that is the shaman [guess].
-- `PREACH_AT_MARKER m` sends one preacher. `CONVERT_AT_MARKER m` sends the shaman to convert wildmen.
-  `SEND_ALL_PEOPLE_TO_MARKER m` sends everyone, shaman included (task 25, an unconditional mass rally). Ours, each
-  to the marker cell's centre, the details guesses ([todo/ai.md](../todo/ai.md) has the `[spec]` question):
-  - `CONVERT_AT_MARKER`: the `SPELL_ATTACK` errand with Convert (`GameMap::ai_spell_attack`): she walks there, casts
-    if the spell is charged, walks home.
-  - `PREACH_AT_MARKER`: with `STATE_PREACH` on, the tribe's free preacher nearest the marker walks there
-    (`GameMap::ai_preach_at`), preaching to whoever it meets on its own (`start_sermons`).
-  - `SEND_ALL_PEOPLE_TO_MARKER`: every person in the open or aboard, as a player's right click
-    (`GameMap::ai_send_all_to`, `move_orders`); those inside buildings stay.
+- `PREACH_AT_MARKER m`, `CONVERT_AT_MARKER m` and `SEND_ALL_PEOPLE_TO_MARKER m` [exe] (rev/ai.md "Rally, preach
+  and convert at a marker (tasks 25, 11, 2)"). None gives an order at once: each hands the job to the native task
+  queue, and in none of them does anyone come home afterwards.
+  - `CONVERT_AT_MARKER`: not a `SPELL_ATTACK` errand. It only sets a one-shot target for the get-wildmen task
+    (`STATE_MED_MAN_GET_WILD_PEEPS`), which runs only while that state is on and a wildman exists on the map. When
+    the task next starts, the shaman, if at rest (else the task and the request are dropped), walks to the
+    marker; the target then drifts toward the densest wildmen, and she casts the Convert spell once it is in
+    range, if mana and the recent-casts bucket allow (or early on the way, if more than 4 wildmen surround her
+    and few are at the target). She stops where she is. A later call before the task starts overwrites the cell.
+  - `PREACH_AT_MARKER`: needs `STATE_PREACH`, no other preach task running in the tribe, at least one preacher,
+    and more than 4 of the 10 task slots free; nothing happens when one of the tribe's people already preaches on
+    the marker cell (or a preacher is already ordered there). The nearest eligible preacher (resting ones, hut
+    occupants included; tower garrisons, ghosts and occupants of a staffed building excluded) walks there on an
+    attack-a-place order, then holds a sermon there that repeats indefinitely, until something else re-tasks it.
+  - `SEND_ALL_PEOPLE_TO_MARKER`: no state gate and no "already running" check. Every person of the tribe except
+    the dying (drowning, carbonised), the shaman, busy, fighting, housed and boarded people included, gets one move
+    to a single point: the first walkable land cell (no building, not coast or sea) of a square spiral round the
+    marker, snapped to the 2x2-cell grid (no such cell in 23 tries: nobody moves). Ghosts get no order. What a
+    housed or boarded person then does is unverified. Nobody returns.
+
+  Ours, each to the marker cell's centre (guesses, to be replaced, [todo/ai.md](../todo/ai.md)):
+  `CONVERT_AT_MARKER` runs the `SPELL_ATTACK` errand with Convert (`GameMap::ai_spell_attack`: walks there, casts
+  if charged, walks home); `PREACH_AT_MARKER`, with `STATE_PREACH` on, walks the tribe's free preacher nearest the
+  marker there (`GameMap::ai_preach_at`), preaching to whoever it meets (`start_sermons`);
+  `SEND_ALL_PEOPLE_TO_MARKER` orders every person in the open or aboard, as a player's right click
+  (`GameMap::ai_send_all_to`, `move_orders`), those inside buildings staying.
 - `SET_DRUM_TOWER_POS x z` sets the main drum tower, which is also the attack gathering point. If the spot is
   unreachable, the nearest reachable one is used. The tower is built automatically unless
   `DELAY_MAIN_DRUM_TOWER` was called (lifted by `BUILD_MAIN_DRUM_TOWER`). [measured] Live on level 25, red builds

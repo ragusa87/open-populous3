@@ -149,6 +149,21 @@ hut (max size) hides the red bar, it does not show it at 0.
    - simpler than the trace's own "retried every 128 turns" detail, `[ours]`, since nothing is lost by checking
    more often. Every hut size shares one footprint today (`BuildingKind::footprint`), so in practice this almost
    never blocks growth - a real per-size footprint is a separate, unimplemented gap (buildings.md).
+   (Correction 2026-12-15: the original also retries on every 16-turn step; its 128-turn branch is the
+   pre-gathering below, so ours matches here.)
+
+   **The original differs on who stays inside** [exe] (rev/buildings.md "Who builds the next size"): the old hut
+   is replaced by a construction site of the next size, and the people who were inside come out as its workers
+   (braves only, in slot order; a non-brave occupant stops the dispatch of anyone after it [unverified in play]),
+   each joining its roster (cap 6 / 8 / 10 by size); nobody is left inside. The site neither breeds nor grows
+   until it is built, idle braves nearby may join it and the player can add braves by clicking it. At completion
+   the workers leave like any builders and nobody sends them back in (the door pull or the computer's housing
+   search re-houses them later). So step 1's "the hut's own people stay all the way through" is ours, not the
+   original's ([todo/buildings.md](../todo/buildings.md)).
+   - Pre-gathering [exe]: from three quarters of the target (1800), every 128 turns (10.7 s), one occupant brave
+     goes out to cut a load at a tree in the hut's wood zone and comes back in; with no tree reachable the hut is
+     flagged "no wood nearby". Very likely the community's "three pieces start the upgrade, only two are used".
+     Where that wood ends up is not traced.
 
    Damage while growing [ours, unsure, not traced]: the growing part takes the damage first, like extra health
    on top of the hut; once it is gone, the hut falls back to its size before growing (the growth is lost) and
@@ -205,16 +220,19 @@ A training hut makes no mana [community]. As in the game (checked by someone who
 3. **One at a time**: the head of the queue walks in by the door and is trained for a while. The hut's tooltip
    shows the training progress, and the unit inside can be selected. In the original [exe] the bar is the training
    building's stored mana over its cost, blinking while it is short of mana (rev/buildings.md "The panel's
-   training bar"). The exe disagrees on "one" (rev/buildings.md "The queue at the door"): the head goes in
-   every 16 turns while fewer than 5 are inside, and they train together; not yet checked in the game. [player,
-   reaffirmed]: training is always one at a time in play, never five together. Measured since
-   (rev/ai.md "Level 1, live: when red trains"): trainees come out one at a time, 100 turns apart (8
-   warriors), but 1 752 turns between the first two of a fresh hut, unexplained. The store rule (rule 4) cannot give
-   a 100-turn spacing, so one live log of a fresh warrior hut's cost, store and occupants is needed before changing
-   ours (the recipe is in that analysis's Open questions).
+   training bar"). [player, reaffirmed; measured 2026-12-15]: one at a time, never five together (rev/buildings.md
+   "Training buildings", "The queue at the door": 8 braves sent on one order into a fresh warrior hut). The next
+   in the queue is admitted 12 turns after the previous one comes out, walks in for about 20 turns, and trains
+   66-68 turns (rule 4): a specialist every ~100 turns. Someone who reaches the door while another is inside or
+   still walking in restarts its order and joins the back of the queue, so the training order is not the queue
+   order. The code reads 5 slots and a joint conversion, but that never shows in play; which test enforces one at
+   a time is not identified, so keep `capacity` 1. (The earlier "1 752 turns between the first two, unexplained"
+   was the player's own late order.)
 4. **Mana** [exe]: no duration: the training building stores mana taken from each income before the spells (at
-   most `cost / 32` per income), never from the bank, and trains when the store reaches the cost; so the more
-   income, the faster: at best 256-512 turns (21-43 s), scaling with the cost. No fixed duration to measure. Cancelled, the store goes back to the tribe at 100 per turn (rev/buildings.md
+   most `cost / 32` per pass), never from the bank, and trains when the store reaches the cost. Income comes every
+   4 turns; a human gets two passes when no spell is charging, so with enough income a warrior takes 66-68 turns
+   (measured, the same at 3500 and 4375: the per-pass cap scales with the cost); pass 1 alone about 132. (Corrects
+   this rule's earlier "at best 256-512 turns", which assumed income every 16 turns.) No fixed duration. Cancelled, the store goes back to the tribe at 100 per turn (rev/buildings.md
    "Training buildings"). A computer player (`Tribes::controller`, rev/buildings.md "Training speed and shaman
    stationing") pays its own `CP_` cost from the first share only (half its income, split between its training
    huts), banks the rest, and gets the store back in its bank when the specialist comes out: training costs it
@@ -255,8 +273,9 @@ faces the door) [ours]. Anyone given another order leaves the
 queue and those behind move up at once [ours: the original ripples, 2 turns per rank]. The head goes in when there
 is room and the admission gate is open: `ADMIT_GAP` (16) turns after one went in, `LEFT_GAP` (12) after one came
 out [exe]. Queued people count as working (`headcount`). Not yet: queued orders carried over, those already of the
-building's kind letting others pass, five inside training together (the exe's count), the computer players' cost,
-damage sending the trainee out.
+building's kind letting others pass (and a specialist inside an idle training hut put out for a brave waiting),
+late arrivals at the door sent to the back of the queue, the computer players' cost, damage sending the trainee
+out. One inside at a time is right (measured 2026-12-15), not the exe's count of five.
 
 ## Balance and game turns
 The original counts in game turns, 12 per second (rev/turn.md "Turns and timing"); one of our ticks is one
@@ -296,8 +315,10 @@ time to train one warrior and its mana, how fast the red bar fills.
 - `Order::Enter { building }`, `Command::Eject { player, building }`; wire codec kinds in multiplayer.md.
 
 ## Open questions
-- Huts: what exactly counts as busy (idle people make 4 [exe]); how many braves fetch and build when a hut grows or
-  is repaired (only those inside, assigned automatically, or sent by hand like any repair?); what damage really does
-  to a growing hut; whether the shaman counts towards breeding. Answered since: the population band (flat bands of
-  10 people, rule 5), the red bar (rule 6), the wood per size (uniform), idle braves housing themselves (rule 3), the
-  training time (none fixed, rule 4).
+- Huts: what exactly counts as busy (idle people make 4 [exe]); what damage really does to a growing hut; whether
+  the shaman counts towards breeding; where a growing hut's pre-gathered wood goes. Answered since: the population
+  band (flat bands of 10 people, rule 5), the red bar (rule 6), the wood per size (uniform), idle braves housing
+  themselves (rule 3), the training time (none fixed, rule 4; 66-68 turns for a human warrior with enough income),
+  one trainee at a time (rule 3), who builds when a hut grows (its occupant braves, sent automatically, rule 6) or
+  is repaired (nobody is sent: idle braves after 256 idle turns, or the player's braves; rev/buildings.md
+  "Repairs: who rebuilds a damaged building").

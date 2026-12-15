@@ -43,8 +43,10 @@ Part of the original engine analysis ([index](README.md)).
 - **Training deletes the trainee and creates a new person** [exe]: a training building (not a house) stores mana
   taken from each income (at most `cost / 32` per pass, before the spells), and when the store reaches the cost
   the trainee is replaced by a new unit of the building's kind. See "Training buildings".
-- **Training buildings take up to 5 at once** [exe]: queued people (a wall-hugging queue from the door) go in
-  one every 16 turns while fewer than 5 are inside, and train together for `n × cost`. See "The queue at the door".
+- **Training buildings train one at a time** [measured, corrects "up to 5 at once" from the code]: the queue head
+  goes in 12 turns after the trainee comes out, so ~100 turns per specialist for a human (12 + ~20 walking in +
+  66-68 filling the store); late arrivals at the door go to the back. The code's 5 slots and joint conversion
+  never show; the blocking test is not identified. See "The queue at the door".
 - **Prayer gauges fill in `PrayTime / 3` seconds at full count** [exe]: one `PrayTime` unit is 4 turns, and each
   missing prayer slows the gauge sharply (`C² / (C − n + 1)²`). See "Prayer at triggers".
 - **Lightning victims are thrown, then die on a clock** [exe, measured]: everyone in the target point's cell gets
@@ -265,8 +267,10 @@ Part of the original engine analysis ([index](README.md)).
   "Order validation: invisible enemies, wildmen, empty trees".
 - **Level names come from a switch table, and "level 54" is not a map** [exe]. See "Level header tribes, level 54
   and level names".
-- **The shaman returns 467 turns (39 s) after death, whatever the mana or population** [exe, measured]. See
-  "Shaman reincarnation timing".
+- **The shaman returns 468 turns (39 s) after death, 333 after drowning, whatever the mana or population; never
+  when she was her tribe's last person** [exe, measured]. See "Shaman reincarnation timing".
+- **Reincarnation off kills no one: the tribe plays on without a shaman until its last person dies; tribes go out
+  only on a 16-turn check** [exe]. See "Tribe-out check: every 16 turns".
 - **Footprints keep a one-cell gap and every building rotates in 4 world facings** [exe]. See "Building placement:
   spacing, facing, footprints, styles, add-ons".
 - **Vehicle huts build from crew wood trips (600/1000), and a shaman casts anything but Land Bridge from a
@@ -281,11 +285,18 @@ Part of the original engine analysis ([index](README.md)).
   and the tutorial flag".
 - **The Angel of Death kills by draining its victim, fights rivals by trading whole lives, and never dies
   mid-carry** [exe]. See "Angel of Death: end, kills, rivals, buildings and flight constants".
+- **The winged death totem's gift is a squadron of five Angels of Death for the praying tribe, rising out of the
+  shattering totem** [exe]. See "The statue angel and its squadron (effect 91)".
 - **Formations are 11-unit grid/wedge blocks that march straight; the "patrol points" are placement queues** [exe].
   See "Formations, guard posts and sidestepping".
 - **A formation is always exactly one person type - brave, warrior, preacher, ... - never mixed; a "mixed" one is
-  several same-type formations marching to the same spot at once** [exe]. See "Formation membership: exact type
-  match, never mixed".
+  several same-type formations marching to the same spot at once** [exe, measured]. See "Formation membership:
+  exact type match, never mixed".
+- **A formation's leader is just slot 0: slots are given by index, and a drop closes each column up, the block
+  keeping its first leader's course** [exe]. See "Formations, guard posts and sidestepping".
+- **Routes are planned once per order by a greedy wall-following walker (gentle ground first), shared, at most 23
+  waypoints; a refused step side-steps and never replans; failed searches are cached 16 turns** [exe]. See "Route
+  planning and following".
 - **A sermon strikes everyone in 3 × 3 (5 × 5 from a building) and converts at the candidate's spot** [exe]. See
   "Sermon and wildmen timings".
 - **Wildmen respawn only below a world-population cap; rising heads burn nearby trees** [exe, measured]. See
@@ -322,3 +333,12 @@ Part of the original engine analysis ([index](README.md)).
 - **The `TARGET_*` commands aim the AI shaman's own casts, not attacks**, and `SHAMEN_BLAST` is their period (4 x
   its value turns; 0, the default, switches them off), not a damage value; `DEFEND_SHAMEN` is task 28, a G-key guard
   order for n followers split by the `AWAY_*` shares ([ai.md "Shaman targeting, guards and the base marker"](ai.md)).
+- **`SEND_ALL_PEOPLE_TO_MARKER` takes literally everyone, `PREACH_AT_MARKER` is a repeating sermon, and
+  `CONVERT_AT_MARKER` is only a target for the get-wildmen task** [exe]: nobody comes home in any of them
+  ([ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)"](ai.md)).
+- **A growing hut's occupants come out and build the next size; a repair dispatches nobody** [exe]: idle braves
+  join after 256 idle turns or the player sends them ([buildings.md "Who builds the next size"](buildings.md),
+  ["Repairs: who rebuilds a damaged building"](buildings.md)).
+- **The shaman never melee-scans: on an attack order she only switches to a free enemy priest** [exe], and the
+  per-order look radius table was re-read: walking and attacking keep the sight-at-work square, not no look
+  ([combat.md "Auto-attack"](combat.md)).

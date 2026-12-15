@@ -544,7 +544,7 @@ with the low-health sparkles, stopped when the bit clears. Not a building sound.
 | 0xAF | volstart [14] | 0xB4 | 127 | - | Deep rumble ('volstart', flags 2, restarted when it ends): the volcano for its whole 160-tick life, Armageddon at init, and the terraforming class-7 effect on list (likely the Armageddon arena shaper). |
 | 0xB0 | volrise [13] | 0xE6 | 127 | - | 'volrise'. Volcano cone starts rising (tick 80 of 160). Armageddon arena phase starts. The terraforming effect first moves terrain. |
 | 0xB1 | fire [2] | 0xB4 | 127 | - | ORPHAN: 'fire', no call site. |
-| 0xB2 | blastexp..blastexp4 [106-109] | 0xB4 | 127 | - | Explosion ('blastexp'). Explosion bursts 1/2/3 and the rock explosion at creation (Blast's visual, volcano rocks). Firewarrior fire-bolt impact. Angel of Death appears (sub-state 1). Angel removed (sub-state 8, 2D, heard map-wide). Statue-to-AoD apparition dismissed. |
+| 0xB2 | blastexp..blastexp4 [106-109] | 0xB4 | 127 | - | Explosion ('blastexp'). Explosion bursts 1/2/3 and the rock explosion at creation (Blast's visual, volcano rocks). Firewarrior fire-bolt impact. Angel of Death appears (sub-state 1). Angel removed (sub-state 8, 2D, heard map-wide). Statue-to-AoD: the start of the statue angel's rise out of the totem (rev/angel-of-death.md "The statue angel and its squadron (effect 91)"). |
 | 0xB3 | skyfire [8] | 0xB4 | 127 | - | Firestorm: 'skyfire' on each falling fireball, one spawned every 4th tick. |
 | 0xB4 | Conv_bg [78] | 0x80 | 70 | - | Convert cast, once on effect init ('Conv_bg'). |
 | 0xB5 | Volcfire [86] | 0xB4 | 127 | - | Lava flow ('Volcfire', flags 2), restarted through the growing phase; stopped in sub-state 1. |
@@ -563,7 +563,7 @@ with the low-health sparkles, stopped when the bit clears. Not a building sound.
 | 0xC2 | amb4020..amb4001 [372-391] | 0x40 | 32 | - | Ambient wildlife one-shot ('amb40xx'), theme 22, 1/128 per frame while trees are in view. |
 | 0xC3 | Shield [392] | 0xB4 | 127 | - | Magical Shield hum ('Shield', looping sample, 2D): while any shielded unit (+0x15 bit 0x80) is drawn near the camera; stopped when none is. |
 | 0xC4 | v_intoair01..v_intoair02 [393-394] | 0x80 | 100 | - | 'Into the air' scream: the first tick a non-shaman person is blown, only if vel.y > 90. |
-| 0xC5 | roksink..roksink3 [395-397] | 0xB4 | 96 | - | Rock sink ('roksink'): the Reincarnation Centre pillar sinking; the statue-to-AoD sequence claiming its statue. |
+| 0xC5 | roksink..roksink3 [395-397] | 0xB4 | 96 | - | Rock sink ('roksink'): the Reincarnation Centre pillar sinking; the statue-to-AoD effect, every 4 turns for its whole life (rev/angel-of-death.md "The statue angel and its squadron (effect 91)"). |
 | 0xC6 | amb5001..amb5010 [403-412] | 0x40 | 32 | - | Ambient one-shot ('amb50xx'), theme 30 (hell), 1/128 per frame while trees are in view. |
 | 0xC7 | amb_hellm1001..amb_hellm1005 [430-434] | 0x40 | 32 | - | Ambience bed, hell theme 30: low land ('amb_hellm1'). |
 | 0xC8 | ambhell2001..ambhell2006 [418-423] | 0x40 | 32 | - | Ambience bed, hell theme: shoreline ('ambhell2'). |
@@ -580,7 +580,7 @@ with the low-health sparkles, stopped when the bit clears. Not a building sound.
 | 0xD4 | branch_off01..Branch_off04 [466-469] | 0x80 | 100 | - | Branch snapping off ('branch_off'): a whirlwind over a tree holding 100+ wood, 50% per hit, spawning a tumbling branch. |
 | 0xD5 | amb_w2001..amb_w2006 [460-465] | 0x40 | 32 | - | Ambience bed, theme 16: replaces the sea slot ('amb_w2'). |
 | 0xD7 | bell1..bell3 [475-476] | 0x80 | 96 | - | Construction finished: the completion bell when a building enters state 2. |
-| 0xD8 | AngelD1..AngelD2 [470-471] | 0x80 | 70 | - | Angel of Death person created (spawn voice 'AngelD'). |
+| 0xD8 | AngelD1..AngelD2 [470-471] | 0x80 | 70 | - | Angel of Death person created (spawn voice 'AngelD'), so also each statue angel and each squadron wingman. |
 | 0xD9 | Angelfall [472] | 0x80 | 127 | - | Angel of Death meteor launched ('Angelfall'), tick 0 of the AoD controller. |
 | 0xDA | Angelland [473] | 0x80 | 127 | - | Angel of Death meteor impact ('Angelland'): shockwave init. |
 | 0xDB | AngelWing2 [474] | 0x80 | 96 | - | Angel of Death wing flap ('AngelWing2'): every tick the angel's frame timer +0x37 is 0, i.e. once per animation loop. Not a one-shot at shadow allocation. |

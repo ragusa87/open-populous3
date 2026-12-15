@@ -17,7 +17,8 @@ undone.
 - [ ] Scenery 9 looks: the totem pole's swing (188/189) while active and prayed at; the stone head's morph between
   key frames 83/84 (ours turns the head); its sound 0xC1 per nod; the scales (150 head, 160 others).
 - [ ] Gift effects (same section): 5 sets the trees it sits on alight (level 9), 39 is a cosmetic explosion (level
-  21), 91 is the statue-to-angel set-piece giving an angel to the praying tribe (level 5), 92 fills every learned
+  21), 91 is the statue-to-angel set-piece giving a 5-angel squadron to the praying tribe (level 5,
+  [triggers.md](triggers.md)), 92 fills every learned
   spell's charges (human) or sets the bank to max (computer). `NumOccurences` 0 = unlimited.
   Level 21's walk-in triggers' targets (effects 75, 79, 85) wait for walk-in triggers themselves.
 - [ ] Client `TotemView` keyed by `TotemId` instead of the `Vec` index (cleanup, with the building/unit views).
@@ -27,11 +28,12 @@ undone.
 - [ ] Generated pyramid: fold its capstone like the original's top (a separate mesh in
   `tools/generate_buildings.py`).
 - [ ] HUD: show the gauge and who is praying over the totem/pyramid in the world (the tooltip has the bar).
-- [ ] Discovery cinematic leftovers: the frame rate its frame counts mean (ours guesses 30 a second, `BUILDING_FLIGHT`
-  / `SPELL_FLIGHT`; [spec] live check); stop sound 0xCE 24 frames into the flight to the panel (needs a stoppable
+- [ ] Discovery cinematic leftovers: stop sound 0xCE 24 frames into the flight to the panel (needs a stoppable
   one-shot); the burst's trails (sprites 318-321, bank not identified) and its heading (ours towards the middle of
-  the view); the panel kept open 4 more turns; the fallback start when the vault is out of view; mana and other
-  rewards' swirl cinematic (untraced) ([worship.md "Pyramids of knowledge"](../specs/worship.md#pyramids-of-knowledge-vaults)).
+  the view); start from the minimap's centre when the vault is out of view (ours: middle of the side panel,
+  rev/worship.md "Discovery cinematic: the reward flies to the panel"); keep the 82-turn cap as the landing
+  fallback should a flight ever outlast it; mana and other rewards' swirl cinematic (untraced)
+  ([worship.md "Pyramids of knowledge"](../specs/worship.md#pyramids-of-knowledge-vaults)).
 
 ## Prisons
 - [ ] Human check of level 15 with an install: break the prison before the computer's countdown ends and the

@@ -13,12 +13,14 @@ undone.
   white, labels gold, titles), text and logo shadows cast from the cursor as a light (offset 1/32 of the distance
   per glyph), the spark-glow cursor, see-through boxes and sliders; no sound in the menus (ours plays 0x6A on a
   click, sound.md).
-- [ ] [spec] What the original look needs from the files (rev/menus.md "Front-end menus" "Original look" has
-  the look, not the formats; blocks the item above): `data/fenew`'s file names per set, the background image's size
-  and encoding, the palette, 64-level brightness and 50 % blend tables' layouts; the font files per state and size
-  (idle, highlighted, label, title, shadow, small) and their format (`SpriteBank`?); the logo's and the 128x128
-  spark-glow cursor's files and frames; the box tiles' and slider's sprites; each main-menu and options widget's
-  anchor and x fraction.
+- [ ] `pop3_format::fenew` (rev/menus.md "Files and widget placement"): load set 0 / 1 (image, palette, fade, ghost),
+  the 11 menu fonts for the language's code page, logo and shadow by language, `fepointe`, `fecursor`, `feboxes`,
+  `feslider`; a thin module over `SpriteBank::parse` and the theme table parsers, lookups ignoring case.
+- [ ] Original-look renderer: place items with the original's fractions, anchors and justification (same section:
+  main-menu rows centred with their top at 139 + 30k, the options restack, tabs at 170 / 320 / 470, Back at 454);
+  the active options tab in the label (lo) font.
+- [ ] Drop CJK in the original look (the bitmap `.fon` / `.bit` fonts are not specified): fall back to our own look
+  for languages 9-11.
 - [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)
   in the original look; ours is a plain level page.
 - [ ] Credits screen: none exists (the main menu leaves it out, ui-and-editor.md "Main menu"); at least our own

@@ -38,7 +38,8 @@ step:
 turn:
   0. paused: nothing at all, the turn counter does not move
   1. turn += 1; per-tribe byte countdown; per-turn statistics reset; "a fight involving you" alert re-armed
-  2. tribe elimination check; every 16 turns (after turn 16) the level header's conditional grants
+  2. tribe elimination check (itself every 16 turns, "Tribe-out check: every 16 turns" below); every 16 turns
+     (after turn 16) the level header's conditional grants
   3. command groups whose target unit is gone are marked lost
   4. wood-search pacing (tree re-scans)                     5. a small countdown list (unidentified)
   6. formations (each formation controller holds its members at their slots)
@@ -62,7 +63,8 @@ turn:
  22. TERRAIN: every cell queued by this turn's height changes recomputed (blend, downhill, sea/shore shape,
      light, "Sea, shore and land")
  23. autosave every 64 turns (option)                     24. combat alerts expire
- 25. failed-route cache countdown                         26. scorch marks fade (every 16 turns)
+ 25. failed-route cache countdown (8 slots, (from cell, to cell), 16 turns; rev/people.md "Route planning and
+     following")                                          26. scorch marks fade (every 16 turns)
  27. MANA DISTRIBUTION per tribe: reservoir, training buildings, spell charging, the rest banked ("Mana rules")
  28. reincarnation-site intro poll
  29. person activity tag for ONE tribe per turn (turn mod number of tribes)
@@ -70,9 +72,53 @@ turn:
 - Everything a person, building, effect or shot does (walking, fighting blows, healing, stranding, breeding,
   training, foundation checks, spell effects, terrain edits) happens inside step 9, in the order the units were
   created (a new unit is put at the head of the list). Nothing orders "people before effects" or the reverse.
+- A person's turn in step 9 starts by serving its replan request, if any (0x4D42A0: a new route from where it
+  stands), and ends its physics with the route follower (0x4EADC0); rev/people.md "Route planning and following".
 - Income (14) and spell charging (27) both come after every unit has run; income first, as "Mana rules" says.
 - Terrain edits made in step 9 change heights at once, but blend, shore shape and light are only rebuilt at
   step 22: a unit later in the same pass reads the new heights with the old shore shape.
 - Periodic work keys on the global turn (`turn & 15` and so on), except per-unit rhythms, which key on the
   unit's own `class_counter` (incremented just before its handler, so phases differ between units).
 - Paused means no turn at all, not a turn with nothing in it: the counter stops.
+
+## Tribe-out check: every 16 turns [exe]
+Traced 2026-12-15, static (step 2 above, 0x418E30), with one measured case (rev/people.md "Shaman reincarnation
+timing", run E).
+```text
+runs when turn & 15 == 0 and turn > 16
+persons = tribe+0x91D, rebuilt every turn by 0x4ECAC0 from the global unit list: every class-1 unit of the tribe
+    except wildmen (type 1), Angels of Death (type 8) and ghosts (+0x11 bit 0x8, counted in +0x9ED); people inside
+    buildings and in vehicles count, spirits (class 10) and buildings do not
+each active tribe already out (+0x949 != 0, < 96): +0x949 += 16                 # defeat timer, max 97
+single player:
+    local tribe already out: stop
+    local tribe: persons == 0 -> lost
+                 +0x93D bit 0x20000 (TRIGGER_LEVEL_LOST, 0x49A1F0) -> every own person takes damage = its life
+                     (shield ignored, +0x14 bits 0x8000 / 0x80000 cleared), then lost
+    opponents 1 .. num_tribes - 1: persons == 0 and not yet out -> out (+0x949 = 1), cleanup 0x41B8B0
+    all opponents out, or local +0x93D bit 0x40000 (TRIGGER_LEVEL_WON, 0x49A1C0) -> won
+multiplayer (0x89C661 bit 0x8): any active tribe with persons == 0 -> out (+0x949 = 1, 0x41B8B0; the local
+    tribe: lost, whole map revealed); then the alliance check over the survivors (0x9608B6 masks) -> won
+```
+- Cleanup `0x41B8B0` (a tribe going out): sinks its site's pillars (unless already sunk), puts its buildings on the
+  fast decay clock, sets its Angels of Death to life 2, and deletes its shaman spirit (class 10 type 12 with
+  `+0x75 == 7`). So a tribe whose last unit is a dead shaman waiting to come back goes out at the next check and
+  she never returns (measured on level 1: spirit deleted at the next turn divisible by 16, buildings gone).
+- **A shaman's death never kills her tribe**, reincarnation off or not: the death handler (0x4D5CF0) only skips the
+  spirit (rev/people.md "Shaman reincarnation timing"). The readers of the "reincarnation off" bit (`+0x93D` bit
+  0x10000 = byte `+0x93F` bit 0x1, set by `SET_REINCARNATION OFF`, token 1023, cleared by `ON`, 1022) are only:
+  the death handler (no spirit), advisor message 0x251 (tribe 0), the cleanup above (skips a
+  pillar sink already done), `GIVE_UP_AND_SULK`'s regroup target (no site, no order), the shaman's rebuild-the-site
+  task (kind 18 refuses), and a per-tribe sweep in an unidentified game mode (0x4781D0, sinks the pillars too).
+- Only two routines kill a whole tribe at once, neither tied to a shaman's death: the level-lost trigger above
+  (local tribe), and 0x4996B0 (Ghidra "clear_tribe_commands", really "remove a tribe", from `process_tribe_cmd`
+  and 0x4454D8 / 0x445544, probably a multiplayer player leaving, unverified): another tribe's people each take
+  damage = their life and the tribe is marked inactive (`+0xC20 = 0`); for the local tribe it only sets 0x89C661
+  bit 0x800000. Both walk the tribe's person list (`+0x881`), housed people included; the housed state (21) lacks
+  flag 0x1 in the per-state table 0x5A6F79, so the life step still runs and they die inside (static, not checked
+  live).
+- Multiplayer lives: `tribe+0xC5B` = the lives option (0x89BC60, front-end choices 0 / 1 / 4 / 10, written per
+  tribe by `level_process_hdr_1` 0x486240 when option bit 0x89BC61 & 0x20 is set, else 0); see rev/people.md
+  "Shaman reincarnation timing" for how a death spends them.
+- A live check worth doing: on a level where an opponent runs `SET_REINCARNATION OFF`, kill only its shaman;
+  expected: its other people live on, and it goes out only after the last of them dies, at a multiple of 16.

@@ -20,10 +20,11 @@ commit that does it; add what you leave undone.
   with fog on, unexplored land fades to black with a one-cell soft edge. Our fog shading should match.
 - [ ] Footprints (same section): each footstep leaves 4 marks that lighten the ground (`fade[32 + n]`, n <= 12 per
   32x32 tile), up to 65 536 marks; ours has none.
-- [ ] [spec] `levl2010.dat` (theme 25): the flat plaza round the reincarnation site at cell (18,126), raw height 88,
-  blend 0, reads patches of sea colours (land branch picking water-authored `bigfade` rows; terrain-textures.md "Flat
-  low platforms"). Confirm the original shows the same there before changing anything; there is no
-  theme table of ours to retune on a real level.
+- [ ] [spec] A flat low land cell, blend 0, far enough above the land row that the `disp` jitter reaches
+  `bigfade`'s water-authored rows: ours draws patches of sea colours there (terrain-textures.md "Flat low
+  platforms", seen on level 10's plaza round the reincarnation site). Does the exe's land branch guard the displaced
+  row (a floor at the land row, a smaller jitter near the shore) or not? A static trace of that branch, or a live
+  read of the row it picks; there is no theme table of ours to retune on a real level.
 - [ ] Remove the stand-ins the shared `cliff` path replaced, once checked visually against more original levels and
   effects (`just shot`/`just video` with an install): the ash darken step (`terrain_texture` ash coverage, the
   `channels` B channel) and `game-client/src/lava.rs`'s `LavaView` overlay mesh.

@@ -69,6 +69,37 @@ been checked statically. So the moment-to-moment "brave doing construction work"
 `JUMP_TICKS` 800 ms / `BUILD_TICKS` 5 s) is still not pinned to a confirmed exe number - only the wood-fetch
 concurrency throttle and the stage formula are.
 
+### Repairs: who rebuilds a damaged building [exe]
+Traced 2026-12-15. Any hit (attack wear `0x409300`, burning `0x408B89`, whirlwind or earthquake `0x4980AB`,
+effects) calls `0x498140`: the building keeps (or gets) its stock companion and, if it was in building state 2,
+goes back to **state 1** (the construction look, its stock already reduced by the damage).
+- The class-2 state-1 entry (`0x4030C0`) evicts nobody: the occupants stay inside (inferred from the absence of an
+  eviction call on that path; unverified live). The building's per-turn switch (`0x403527`, jump table
+  `0x4035F8`) runs the door pull, training, vehicle work, growth and breeding only in state 2; state 1 runs none
+  of them, so a damaged hut stops breeding and growing until it is repaired.
+- **Nobody is dispatched** by the building, its plan or its occupants. The only places that hand out order kind 6
+  ("work on") on a plan are hut growth ("Growth" below), the idle-brave join `0x43B3C0`, the player's pointer
+  action, placement queuing, and the computer's sweeps. Only three `order_set` calls in the exe pass kind 6
+  (`0x4052B7`, `0x405561`, `0x43B4BC`).
+- **Idle braves take it by themselves** (`0x4D9BD0` -> `0x43B3C0`, "Measured on level 1" below): a brave idle 256
+  turns in an at-rest state, outside any building, joins the first plan of its tribe whose building is missing or
+  in state 1 and whose roster is below type **+0x16** (4 / 6 / 8 for the hut sizes, 12 warrior hut), within 16
+  cells for a human tribe (48 for a computer); retried every 128 turns. A damaged building is in state 1, so this
+  covers repairs exactly as new plans. The occupants are inside (`+0x9F != 0`), so it never picks them.
+- **The player sends braves by hand**: hovering an own building in state 1 (under construction or damaged) with a
+  valid companion sets cursor context 0x2|0x40 (+0x80 own) with the companion as target (`0x437010`, 0x437224);
+  `0x437750` then arms kind 6 (0x437BC3: ctx 0x2 with 0x80 and without 0x10000; kind 10 instead when the building
+  has `+0x9C` bit 0x8000, not traced), accepted only with a brave selected (kind 6's type mask 0x4). A complete
+  own building (state 2) arms kind 8 "enter" (or 10) instead, so the same click on an intact hut houses them.
+- **Roster caps**: on kind 6's first turn (`0x495520` at 0x4955A8) the worker joins the plan's roster
+  (`0x4B9CC0`: roster `+0x6A`, count `+0x9A`, cap type **+0x14**: 6 / 8 / 10 for the hut sizes, 16 warrior hut,
+  12-20 the others); past the cap it only walks to the site. So hand-sent braves fill up to +0x14, idle joiners
+  only to +0x16. Type table values (`0x5A7228`, stride 76, types 1-16): +0x14 = 6, 8, 10, 12, 20, 16, 16, 16, 20,
+  2, 12, 20, 16, 16, 16, 16; +0x16 = 4, 6, 8, 9, 14, 12, 12, 12, 14, 2, 9, 14, 12, 12, 12, 12 (both are
+  `BLDG_MAX_BUILD_*` constants).
+- **Computer tribes** also run `0x4D9B50` per person every ~1024-1279 turns: a brave joins the first own plan
+  whose roster is below a quarter of type +0x14. The AI construct task repairs too (rev/ai.md "Native AI").
+
 ### Building placement: spacing, facing, footprints, styles, add-ons [exe]
 Traced 2026-12-08 (placement check and cell stamp).
 ```text
@@ -377,12 +408,57 @@ every 16 turns, per hut whose type has a next size (small -> medium -> large):
         grow = 2400
         if placement_check(hut):                           # 0x40B4F0, probably the bigger footprint
             create the next size on the spot as a construction site (class 2, its shape seeded with 100 wood)
-            move the people inside into it
+            send the people who were inside out to build it (below)
 ```
 - The new site starts with one load (100 wood). With `WOOD_HUT_2` / `_3` 300, braves bring 2 more loads.
-- When the placement check fails, the counter stays full, and another branch runs every 128 turns, probably a
-  retry (not traced).
+- When the placement check fails, the counter stays full and is tried again on the next 16-turn step. (Corrected
+  2026-12-15: the 128-turn branch is not a retry, it is the pre-gathering below.)
 - A large hut has no next size and never grows.
+
+#### Who builds the next size [exe]
+Traced 2026-12-15 (`0x4050C0` read in full). Growth is built by the hut's own occupants, sent automatically:
+```text
+on growing (grow >= 2400 and placement_check):
+    remember the 6 occupant ids (+0x86)
+    alloc the next size (class 2, type = type +0x34: 1 -> 2, 2 -> 3) on the same spot
+    remove the old hut (0x403860: evicts the occupants, unstamps its cells; skipped when the old hut has
+        +0x14 bit 0x40, the entering-jam flag, not traced further), delete it (0x4EDCF0)
+    new site: stock companion ensured (0x498140, building state 1 = under construction), stock 0 then +100
+    one command group: order kind 6 "work on" the new site (target its stock companion), flags 0x20
+    for each remembered occupant, in slot order:
+        stop at the first empty slot, or the first one not allowed kind 6 (0x436B90; kind 6's type mask is
+            0x4, braves only)
+        +0xC bit 0x10 (new orders), wipe its orders (0x436CA0), give it the group (0x436D00)
+```
+- The people inside come out and build the bigger hut themselves; nobody is left inside, and the site neither
+  breeds nor grows while in state 1 ("Repairs: who rebuilds a damaged building" above: state 1 runs none of the
+  building work).
+- Each joins the site's roster on kind 6's first turn (`0x4B9CC0`, cap type +0x14: 6 / 8 / 10 by size); the plan's
+  usual wood budget then applies (at most `max(1, workers / 2)` fetching at once, "Building construction and
+  wear"). Idle braves within 16 cells may join as for any plan (cap +0x16), and the player can add braves by
+  clicking the site.
+- A non-brave occupant (a computer shaman housed in slot 0, say) cannot take kind 6, and since the loop stops at
+  the first refusal, the braves after it in the slot array are not sent either (read from the loop's early exit;
+  unverified in play).
+- At completion the workers leave the order like any construction (measured on the warrior hut: state 17 then
+  idle, 79 turns after, "Measured on level 1"). Nothing sends them back in: a human tribe's braves are housed again
+  only by the hut's door pull, a computer's by its idle housing search (inferred from the absence of any re-entry
+  order; unverified live).
+
+**Pre-gathering** (the same function, when `grow >= 2400` is not yet reached):
+```text
+every 128 turns (class_counter & 0x7F == 0), when grow >= 1800 (3/4 of 2400) and placement_check passes:
+    clear +0x14 bit 0x1000
+    the first occupant (6 slots) alive and allowed kind 7 (braves only)
+    a tree through the hut's wood-search zone (0x4935C0, zone index at hut +0x66; 0x493910)
+        no zone: stop; search failed (result 3) or zone empty: +0x14 bit 0x1000 ("no wood nearby")
+    give that occupant three queued groups (secondary slots 0, 1, 2), all flags 0x20:
+        kind 7 "gather wood" at the tree, kind 8 "enter building" the hut, kind 6 "work on" the hut
+```
+- So from three quarters of the way, one of its braves goes out every 128 turns (10.7 s) to cut a load and comes
+  back in. Very likely the community's "three pieces start the upgrade, only two are used" (huts-and-training.md
+  "Huts"): wood fetched ahead of the size-up. Where that wood ends up (kept in the brave's carry and handed to the
+  new site, or dropped at the door as a pile) is not traced (unverified).
 
 Time to start growing, at 12 turns per second:
 
@@ -403,9 +479,13 @@ into the type's output person (+0x31):
 | 8 firewarrior training | 6 firewarrior | 5 | `HUMAN_TRAIN_MANA_SWARR` 4000 / 1000 |
 | 9 reconversion | 2 brave | 1 | none (person type 2 has no cost: free) |
 
-Trainees queue outside and go in one by one, at least 16 turns apart, until the 5 slots are full: up to 5
-people train together and come out together (see "The queue at the door"). This contradicts the [player] note
-"one at a time" that our spec follows; settle it in the game.
+**One trainee at a time** [measured 2026-12-15]: 8 braves sent into a fresh warrior hut with one order (save "3",
+level 1, human blue). The hut never held more than one (inside `+0xA6` 0 or 1 on all 472 logged turns), the cost
+`+0x96` was only ever one trainee's (3500, then 4375 from 4 warriors), and warriors came out exactly one every
+~100 turns (12 for the leave gate, ~20 walking in, 66-68 filling the store; "The queue at the door"). Not in queue
+order: people who reach the door while another is inside or entering go to the back. The code reads 5 slots and a
+joint conversion (below); which test holds the queue head back is not identified (candidates in "The queue at the
+door"). The earlier reading here, "up to 5 people train together and come out together", is the static code only.
 
 Values are the file's; the exe defaults of `HUMAN_`/`CP_TRAIN_MANA_*` and `TRAIN_MANA_BAND_*` are all 0.
 
@@ -474,7 +554,8 @@ training building, every turn (0x405B80):
 - Time: incoming is non-zero only on income turns (every 16 turns) and reservoir turns, and a training building
   gets at most `cost / 32` per pass. So at least 32 income turns, 512 turns (43 s), while spells are still
   charging; 16 income turns, 256 turns (21 s), when every spell is full and income is large enough. A slower income
-  (half of it shared between training buildings) stretches it. Estimate, not measured.
+  (half of it shared between training buildings) stretches it. Estimate, not measured. (Superseded by "Training
+  speed and shaman stationing" below: income comes every 4 turns, and a human measured 66-68 turns per warrior.)
 - Worked example, estimate: a human with 432 income per 16 turns and one warrior training building at work (3500):
   the first pass gives min(216, 109) = 109 per income, so 33 incomes, 528 turns (44 s), while spells charge.
 - `CONV_TIME_TEMPLE/SPY/WARRIOR/SUPER/RECONV` (building table +0x2C, exe 32) have no reader found. The file's
@@ -500,6 +581,7 @@ sub 2: append at the end (0x409B10), rank = last rank + 1, walk to the spot of t
 sub 3 (queued, +0xC bit 0x200000):
     if inside < slots and building gate +0xAB == 0 and I am the head and not walking:
         +0xAB = 16; -> sub 6 (walk to the door point; within 0x70 -> sub 4)
+        [measured: not admitted while someone trains, with every term true; see "Live" below]
     moving up: when the countdown +0xA9 reaches 0, the one behind gets +0xA9 = 2, my rank = rank of the
         one ahead + 1, walk to that spot: the queue moves up as a ripple, 2 turns per rank
     at my spot, every 16 turns: if I am already of the output type (+0x31) and the one behind is not,
@@ -508,14 +590,52 @@ sub 3 (queued, +0xC bit 0x200000):
 sub 4/5 (entering): inside < slots: walk in (0x404420), entering count +0xAD += 1 (up to 120; more than
     slots at once sets building +0x14 bit 0x40); every 2 turns, within 0x70: enter_building (0x407150)
     building full: queue building -> sub 8, 9 (back to the door point, then sub 0: queue again)
+        [measured: also as soon as another person is inside or entering; it then queues at the back]
 ```
 - Admission gate +0xAB: set to 16 when a head is admitted, 12 when anyone leaves (`remove_person_from_hut`
   0x40778C, also the converted occupants of a finished training), minus 1 per building turn (0x4032E0). So one
   person every 16 turns (1.3 s) while there is room, 12 turns (1 s) after someone came out.
 - Capacity: `inside < slots` (type +0x20, 5 for types 5-8, 1 for the reconversion building 9), checked by the
-  head (0x434AC1) and again on entry (0x4071A5). So 5 trainees can be inside, admitted 16 turns apart, and the
-  cost is recomputed on each entry with `n` = all of them (`TRAIN_MANA × n × BAND%`); they all come out at
-  once. Not seen in game: with a training at 500 turns, a queue of 5 fills the building in 64 turns.
+  head (0x434AC1), by the newcomer's choice in sub 1 (0x4349E3), walking in (sub 4/5, 0x434BCC) and on entry
+  (0x4071A5); the byte is 5 for type 7 (0x5A745C, the same in `POPTB.EXE`, no `constant.dat` entry, no code
+  writes it). So statically 5 trainees can be inside, admitted 16 turns apart, the cost recomputed on each entry
+  with `n` = all of them (`TRAIN_MANA × n × BAND%`, n from 0x408D20's summed CONV points, not a bool), and they
+  all come out at once (0x405B80's `alloc_unit` loop at 0x40611B). **Measured, it is one at a time** (below).
+- **Live, 2026-12-15** (8 braves on one order into a fresh warrior hut, save "3", level 1, every turn logged;
+  pop3-rev `mesurements/training_hut_level1_8braves.log`):
+  - Cycle per trainee, all 8 alike: it leaves, gate +0xAB = 12 counts down; at 0 the queue head is admitted (sub
+    3 -> 6, gate 16), walks in (sub 7, 4, 5) in about 20 turns, stays inside (sub 12/13) 66-68 turns, comes out.
+    12 + ~20 + ~66 = ~100 turns between specialists (out at 10637, 10737, ..., 11333).
+  - While one trains, the head sits in sub 3 with head +0xA2 == itself, gate 0, walk speed +0x5F 0 and inside 1
+    (< 5), every term of the admission test above true, and is still **not admitted for 62 turns**. So admission
+    tests something more, not identified. The only building fields that change exactly with "someone is
+    training" are `+0x14` bit 0x800000 (set the turn after the trainee is inside, cleared the turn it leaves, all
+    8 times) and `+0x9C` bit 0x80 (0x8C while training, 0x408/0x40C between trainees, 0x2000 at a queue
+    rebuild). One of those most likely gates it (unverified), or the capacity actually read is 1 for this hut.
+  - A person who reaches the door while another is inside or still entering (+0xAD 1) fails: sub 4 or 5 -> 8 on
+    the next turn, then sub 0 (its order restarts), 1, 2, 3, and it joins the **back** of the queue. Seen at the
+    order (two braves reached the door together, one went in) and for three admitted heads whose walk-in overlapped
+    someone still entering. So the training order was not the queue order.
+  - The ripple shows on every admission: each queuer's +0xA9 goes 2, 1, 0 in turn and its rank drops by one, one
+    rank every ~2 turns from the head back.
+  - 6 of the 8 warriors kept their brave's thing id, two came out under new ids (why not checked; "The trainee is
+    replaced, not changed" says new records).
+  - Entering count +0xAD / timer +0xAE: 1/16 counting down to 0/0 while someone walks in, as above.
+- Earlier logs agree (2026-12-04, `mesurements/train_level1.log`, where `stock` is +0x96): every next brave
+  queued while the previous one trained and was admitted exactly 12 turns after it came out, and the 1 752 turns
+  between the first two warriors was the player's (the second brave was only ordered at turn 12 739, long after
+  the first came out at 11 077).
+- **A specialist inside an idle training hut gives way** (0x406432-0x4065F0, the "not training" branch of
+  0x405B80, traced 2026-12-15): when the building is not training (+0x9C bit 0x80 clear) and has someone inside,
+  every 16 turns, if its first occupant is already of the output type (or a shaman):
+  - the queue head is neither: that occupant is put out (0x407490);
+  - anyone queued is not of the output type: the leading run of output-type people at the head of the queue
+    restart their order (sub 0, +0xC bit 0x40000000), a ripple is requested (+0x9D bit 0x20), and the first
+    occupant is put out.
+
+  So a specialist who walked into its own kind's hut (n = 0, no training) leaves within 16 turns for a brave
+  waiting outside. Whether the second "put out" does anything when the first already ran is not checked; not
+  checked live either (send a warrior into the empty warrior hut, then a brave).
 - Leaving the queue: any other order ends state 0xA/0xE; the queue rebuild (0x409580, run every turn by queued
   people not in sub 3) unlinks anyone no longer queued for this building, stores the first freed rank in
   building +0xAC and sets +0x9C bit 0x2000; the next queued person to run sees the bit and starts the ripple at
@@ -546,7 +666,11 @@ time ~= 4 turns * ceil(cost / mana per pass)
   33 income turns, about 132 turns. The measured level-1 times fit: 130 (half-income above the cap), 250 (red's
   gain 32, so 16 a pass, 63 passes) and 286 (about 14 a pass, 72 passes); the +1000 refund shows in red's bank.
 - A human warrior (cost 3500, cap 109 a pass) takes at least about 132 turns on pass 1 alone and about 68 with
-  pass 2 every time; the measured 100 turns needs pass 2 on some income turns (the split is not measured).
+  pass 2 every time. **Measured 2026-12-15**: the store grows by exactly 218 every 4 turns (2 × floor(3500 / 32),
+  both passes on every income turn), 17 steps, clamped at 3500, and the warrior comes out the next turn: 66-68
+  turns inside, and the same at 4375 (the cap scales with the cost, so the time does not, as long as the income
+  covers it). The 100 turns between specialists is that plus the 12-turn leave gate and ~20 turns walking in
+  ("The queue at the door"), not a pass-2 split.
 - `MANA_F_TRAINING` plays no part in training speed (only in a max() at load).
 
 **A computer shaman stationed by a tower** comes from the script command `STATE_SPELL_DEFENCE x z ON`, not from a

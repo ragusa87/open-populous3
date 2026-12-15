@@ -113,13 +113,33 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Star animation where a bred brave appears ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
-- [ ] [spec] Who fetches and builds when a hut grows or is repaired: its own occupants automatically, or braves sent
-  by hand ([huts-and-training.md "Open questions"](../specs/huts-and-training.md#open-questions)).
-- [ ] [spec] Training huts (the code: 5 slots, admission every 16 turns, all trained at once, rev/combat.md
-  "Burning, flooding, attacks and moving ground"): one at a time or five together in play, and the 100-turn spacing
-  the store rule cannot give -
-  one live log of a fresh warrior hut's cost/store/occupants first ([huts-and-training.md "Training huts"](../specs/huts-and-training.md#training-huts)).
-  Then: the queue's ripple (2 turns per rank), those already of the hut's kind letting the others pass.
+- [ ] Hut growth like the original: the occupant braves (slot order, stopping at the first non-brave) leave the hut
+  and become the new size's workers (roster cap 6 / 8 / 10 by size); no breeding or growth while the site is under
+  construction; the workers are not sent back in at completion (drop `release_builders`' keep-the-residents rule
+  for growth) ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules), rev/buildings.md "Who builds
+  the next size").
+- [ ] Hut pre-gathering: from 3/4 of the growth target, every 128 turns one occupant brave fetches a load of wood
+  and comes back in; a "no wood nearby" flag when no tree is found (same sections; where the wood goes is not
+  traced: hand it to the new site [guess]).
+- [ ] Repairs as the original: a damaged building is under construction again and stops its building work
+  (breeding, growth, door pull, training) until repaired; occupants stay inside; nobody is dispatched; idle braves
+  join by the idle rule (256 idle turns, 16 cells, 48 for a computer tribe); a click on an own damaged building
+  with braves selected sends them to repair (check the click's order mapping) ([buildings.md "Damage and
+  repair"](../specs/buildings.md#damage-and-repair), rev/buildings.md "Repairs: who rebuilds a damaged building").
+- [ ] Construction roster caps per kind: hand-sent workers up to the larger cap (6 / 8 / 10 huts, 16 warrior
+  hut...), idle joiners up to the smaller one (4 / 6 / 8, 12...); past the cap a hand-sent brave just walks to the
+  site (rev/buildings.md "Repairs: who rebuilds a damaged building", its type table values).
+- [ ] Training queue, late arrivals: someone who reaches the door while another trainee is inside or still walking
+  in restarts its order and joins the back of the queue (the training order is not the queue order); the head
+  goes in 12 turns after the trainee comes out and takes ~20 turns to walk in. Keep one trainee at a time
+  (`capacity` 1, measured) ([huts-and-training.md "Training huts"](../specs/huts-and-training.md#training-huts),
+  rev/buildings.md "The queue at the door").
+- [ ] Training queue: people already of the hut's kind swap back behind a brave every 16 turns; a specialist inside
+  an idle training hut is put out within 16 turns when a brave waits; the ripple, 2 turns per rank (same sections).
+- [ ] [spec] Training huts: which test holds the queue head back while one trains (every term of the code's
+  admission test is true; two building flags set exactly while someone trains are the candidates), and a live
+  check of the specialist-inside, brave-waiting put-out (rev/buildings.md "The queue at the door",
+  rev/open-questions.md "Training buildings").
 - [ ] Training, the rest: the computer players' cost (`CP_` 1000) once tribes have a controller; the trainee's
   queued orders given to the new unit; damage cancelling the queue and sending the trainee out
   ([huts-and-training.md "Training huts"](../specs/huts-and-training.md#training-huts)).

@@ -3,8 +3,8 @@
 **Status (2026-12-11):** slice 1 done, commits b2448d8 (level info in SAVGAM00.HDR, level page, tutorial =
 levl2079) and a56e8cc (navigation refactor: `menu/{pages,nav,input,bevy_view}.rs`). Slice 2, our own Bevy look,
 done (`menu/bevy_view.rs`, ui-and-editor.md "Main menu"). Next: the original-look renderer from `data/fenew`
-(needs an install to check), see "Later slices" below; it waits on a spec session for the `data/fenew` and font
-formats (a `[spec]` item in docs/todo/menu.md).
+(needs an install to check), see "Later slices" below; the `data/fenew` and font formats and the widget positions
+are now specified (rev/menus.md "Files and widget placement", 2026-12-15).
 
 ## Slice 1 (done): campaign/tutorial level list, campaign progress, level selection
 
@@ -156,7 +156,10 @@ The Tutorial item stays hidden only when `levl2079` is missing.
 
 ## Later slices (orientation only)
 - Original renderer:
-  - `pop3_format::fenew` (background, palette, fade, ghost tables, PSFB fonts via `SpriteBank`);
+  - `pop3_format::fenew`, a thin module over existing parsers (rev/menus.md "Files and widget placement"):
+    `SpriteBank::parse` for every `.spr`, the theme palette layout (1024 bytes RGBx) for `fepalN`, a 64 × 256 fade
+    table (as `Theme::with_fade`), `GhostTable::parse` for `feghostN` (ignore `MIX`: symmetric 50 %), the raw
+    307 200-byte image; file lookup case-insensitive in `data/fenew`;
   - a pure CPU composer of the 640x480 indexed frame, uploaded as one Image, upscaled with a letterbox.
 - Bevy renderer (done, slice 2): our own design, free of the original's look.
 - Options (Sound, Game), main menu reshaped (New Game, Tutorial, Load, Sandbox, Options, Quit).

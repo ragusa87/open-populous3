@@ -18,6 +18,15 @@ Part of the original engine analysis ([index](README.md)).
 - Reincarnation site ("Build/rebuild ritual", "Levelling"): what reads a rising pillar's `+0x6C` (256 → 0 over 8
   turns); what turns on the "remove the player's shaman" mode (level option byte 0x89B7A3 bit 0x2, only ever
   filled by block copies).
+- Route planning ("Route planning and following"): the wall follower's leave rule (0x4222D0) and the second
+  post-pass 0x422DF0; the boat-leg helpers and the trim for order kinds with flag 0x4000; 0x517F10, 0x518070,
+  0x4655F0; the scale of the "trip longer than 100" vehicle test; who sets 0x895DA6 bit 0x40 and 0x9557C0; a live
+  check that a blocked walker keeps its route record and waypoint.
+- Formations ("Formation membership: exact type match, never mixed"): live, whether a seated vehicle passenger is
+  enlisted (statically reachable) and then dropped; a wildman through a push or a Convert (static: never state 10).
+- Tribe-out ("Tribe-out check: every 16 turns"): the game mode of the per-tribe sweep 0x4781D0; whether housed
+  people die inside under the level-lost trigger (static: yes); a live check of an opponent with reincarnation off
+  losing only its shaman.
 - Fog of war ("Fog of war"): whether the player's own people auto-attack enemies standing in unexplored cells
   (no fog check exists in the code, not tried live); live check that the D3D sky really never dims (the PNG
   skies are rebuilt only at level load). (Level 99/54, clicking and "in view" are answered.)
@@ -50,7 +59,8 @@ Part of the original engine analysis ([index](README.md)).
   state.
 - Auto-attack: where the kinds' sprites are drawn (the record+6 offset could not be reproduced this session -
   unverified, not disproven), the firewarrior's own scan (0x51E9A0); the preacher's own scan (0x51E7B0) is now
-  traced ("Command groups", "Preacher conversion") but what `0x51F030`'s two out-params/mode flag mean is not.
+  traced ("Command groups", "Preacher conversion"); `0x51F030`'s mode A (the shaman's priest look) is read
+  (2026-12-15, "Auto-attack"), its mode B and out-params only partly.
   The player's own UI → order call sites were not located ("Order kinds and player commands": the kind-giving
   helpers at 0x43B180-0x43BB54 are confirmed, but which exact code calls them from a mouse click is not); what
   flag 0x8 on a matched unit's state actually represents is still open (it may be a loosely-reused generic state
@@ -100,6 +110,9 @@ Part of the original engine analysis ([index](README.md)).
   `pop3-rev/docs/plans/terrain-white-patch.md`. Not yet traced: what distinguishes the two thing-index roles
   (+0x6 vs +0x8) on the same cell, or the exact object-class/sub-kind values the weighting tables key on - left
   for a future session.
+- Terrain land colour on flat low land: whether the land branch guards the displaced `bigfade` row against the
+  water-authored rows (a row floor for land cells, or a smaller jitter near the shore); the traced formula has none
+  ("Terrain land colour: the bigfade row and brightness").
 - Attacking a building: what sets building +0x9C bit 0x40. Flying faces: the gravity of 0x4E7A80.
 - Angel of Death ("Angel of Death mechanics" above): the literal `AOD_KILL_COUNT`/`AOD_DURATION` expiry check
   (not found in its hunting AI, state 28/0x4DB980 - plausibly inside the per-kill self-damage cost charged by
@@ -113,10 +126,11 @@ Part of the original engine analysis ([index](README.md)).
   traced" lists what is left there (position interpolation between turns, the draw frame rate). The victim's
   `+0x1C` grab-height offset, the climb-out's trigger (the statue set-piece only), the tilt stepper and the
   scripted approach are now traced there. The class-7
-  type `0x5b` ("statue to AoD") effect is confirmed NOT part of the cast/spawn sequence (the real "ground
-  transforms first" visual is the meteor's own ground-shockwave sub-effect, fully traced as a real terrain
-  ripple) and is gated off entirely under cheat mode, but what it looks like and when it is ever spawned (no
-  caller found) both remain open.
+  type `0x5b` ("statue to AoD") effect is traced: a level gift released by a trigger, giving the praying tribe a
+  5-angel squadron ("The statue angel and its squadron (effect 91)"). Left open there: how many turns the totem's
+  shatter takes (object 157's face groups, not counted); what draw class 10 renders and whether object 157 is the
+  winged death head's breakable twin; the head's +0x7C = 1 and how the head's own sink overlaps the shatter; whether
+  the new angel first ticks on the firing turn or the next, and whether the climb-out angel moves horizontally.
 - Firewarrior fire: the line-of-fire test, whether a building stops the bolts (5 throws at a still preacher did nothing), what sets the reload
   byte to 252-255 (third capture), what the +0x10 bit 0x400000 set on own people under a passing shot does,
   whether hfx 1124-1127 is the shot's fade, and the approach sub-states (10, 11) before the throw.
@@ -126,11 +140,25 @@ Part of the original engine analysis ([index](README.md)).
   caller passes which mode was not checked), the ground test of a fight's place (0x51E4B0, its own body unread -
   only its usage, "called periodically, false means relocate", is confirmed), the attacker's sub-state 8 when
   its target is already in a pre-fight, and the firewarriors' ranged attack (attack-order sub-states 10, 11).
-- Training buildings: whether 5 trainees really go in together in play (the exe says so; live: queue 5 braves
-  into a warrior training building and watch +0xA6), the queue spots past one lap, the meaning of
-  `+0x9D` bit 0x4 and `+0x7E` set at the end, `+0x14` bit 0x1000 (set when a training building receives 32 or
-  less), the reconversion building (type 9), and how long a training really takes (live: watch +0x96/+0x98 of a
-  warrior training building per turn).
+- Training buildings: which test holds the queue head back while one trains (measured one at a time 2026-12-15,
+  every term of the static admission test true; candidates building `+0x14` bit 0x800000 and `+0x9C` bit 0x80,
+  both set exactly while a trainee is inside, or a capacity of 1 read somewhere; rev/buildings.md "The queue at
+  the door"); the "specialist inside, brave waiting" put-out, live (send a warrior into the empty warrior hut,
+  then a brave); why 2 of 8 trainees came out under new ids and 6 kept theirs; the queue spots past one lap, the
+  meaning of `+0x9D` bit 0x4 and `+0x7E` set at the end, `+0x14` bit 0x1000 (set when a training building
+  receives 32 or less; also hut growth's "no wood nearby"), the reconversion building (type 9). Answered: one at
+  a time, 66-68 turns inside for a human warrior, ~100 turns between specialists.
+- Hut growth and repairs (rev/buildings.md "Who builds the next size", "Repairs: who rebuilds a damaged
+  building"): where pre-gathered wood goes (kept in the carry and handed to the new site, or dropped at the
+  door); whether a non-brave occupant really stops the growth dispatch of the braves after it; whether damage
+  leaves the occupants inside (no eviction found); the old hut's removal skip on `+0x14` bit 0x40; what kind 10
+  does on a building with `+0x9C` bit 0x8000 (0x497A30).
+- AI marker commands (rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)"): what a housed or
+  boarded person does with task 25's forced move; the kind-19 extra bytes (2, 2) of task 11; `0x4F6AF0`'s
+  vehicle-count reading; `0x4F61F0`'s occupant threshold; how often a tribe's AI tasks run (the waits in turns);
+  task 2's shaman check `0x4F2430`.
+- The shaman's priest look (rev/combat.md "Auto-attack"): the group flag a player's attack order carries
+  (template byte +1 from 0x444F60: her own cell or 3 × 3), kind 4's issuer, and a live check.
 - What sets `turns_per_sec` to 14, and whether game options or multiplayer change it.
 - Which field holds the gather sub-state: +0xA8 stays 0 while chopping, so the handler's state byte is elsewhere.
 - What `TREE_DORMANT_TIME` does (maybe the time before a cut tree regrows or a new tree appears).
@@ -146,13 +174,17 @@ Part of the original engine analysis ([index](README.md)).
 - Building stages: the fixed UV set the wood faces use (global 0x87CB03, filled at run time), why medium and
   large huts have mostly unflagged-as-wood faces, whether the class-9 companion (mesh 51) is drawn.
 - Discovery cinematic: it advances once per drawn frame, uncapped ("Effect sprites, animated tiles and the frame
-  clock"); still open: the frame rate in practice (so the seconds); which side of the depth peak
-  releases a face. (The panel byte set after it is command-replay only, "Vault order, guard-post groups and the
+  clock"); the frame rate is the machine's own, nothing pins it (checked live, "Discovery cinematic: the reward
+  flies to the panel"); still open: which side of the depth peak releases a face; whether the building path's
+  arrival cut works; sound 0xCE's stop, the burst trails and heading, the mana swirl, all unchecked live. (The
+  panel byte set after it is command-replay only, "Vault order, guard-post groups and the
   multiplayer flag".)
 - Round 3/4 (2026-12-08): the level-15 prison execution live (a non-local Lightning kills the imprisoned shaman);
   the angel's velocity-limit row (+0x30); whether the native AI ever gives kind 33; the
   guard ring's radius and angular speed live; level 2's
-  training timeline live; the human training pass-2 split behind the measured 100 turns.
+  training timeline live. (Answered 2026-12-15: the human training pass-2 split; both passes run every income
+  turn, and the 100 turns add the leave gate and the walk in, rev/buildings.md "Training speed and shaman
+  stationing".)
 
 - Physics: what the grounded landing routine 0x4E9950 does, so whether ordinary falls ever hurt.
 - Blast: why a pushed person gets two movement-and-gravity steps on its push turn (measured, "Who is pushed, how
@@ -212,6 +244,6 @@ Part of the original engine analysis ([index](README.md)).
   file costs; live: dump the order array); what sets the fight-controller "joinable" bits that make a fight a
   target for any looker; the normal-launch look with the level's `al0-X` (relaunch with a quoted path or from the
   game folder, then screenshot the funnel and a shielded person); why the measured training admits one trainee
-  at a time 100 turns apart; whether anything ever puts a vehicle in state 9. What the AI shaman's state flag
-  0x8 means (task 14 only re-orders her to the marker while it is set) and where `0x4F6020`'s "home point" comes
+  at a time (the 100 turns are explained, the gate is not: see "Training buildings" above); whether anything
+  ever puts a vehicle in state 9. What the AI shaman's state flag 0x8 means (task 14 only re-orders her to the marker while it is set) and where `0x4F6020`'s "home point" comes
   from (the walk back after a scripted cast); level 10's erosion chain, live (timings, the island's end state).

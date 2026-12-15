@@ -268,22 +268,39 @@ clone, after 82 turns (6.8 s): the reward is granted, then the clone is deleted 
 ### Discovery cinematic: the reward flies to the panel [exe]
 When the player's tribe gets a discovery (6 turns after the vault fires, "The reward icon over a vault"), the game
 plays a screen-space cinematic: a building's model breaks into its faces and rebuilds itself in front of the
-camera; a spell's glyph flies to the screen centre and on to its panel button. Traced statically, not checked
-live; addresses in "Reference".
+camera; a spell's glyph flies to the screen centre and on to its panel button. Traced statically, then checked
+live 2026-12-15 (the last bullet of this list); addresses in "Reference".
 - **Timing is per drawn frame**, not per game turn: every stage length, speed, spin and fade below advances once
   per frame (the driver runs from the draw loop), so the cinematic is faster on a faster machine. While paused it
   stops moving but is still drawn. Frame counts are given as such; seconds depend on the frame rate.
 - Kind of reward: building (2) -> the building cinematic, plus the sparkle burst; spell (11) -> the spell
   cinematic, plus the sparkle burst; anything else (mana) -> a swirl of sparkles only (0x4815A0, not traced here).
 - **Start point**: the discovery's screen position (the icon over the vault) if it is drawn inside the 3D view;
-  otherwise the centre of a panel widget rectangle (which one is not traced).
+  otherwise the centre of the minimap [measured].
 - **Target**: the centre of the reward's panel button, from the panel layout (fractions of the screen size): a
   building's slot is building table `+0xE` (huts 2, drum tower 3, temple 4, spy 5, warrior 6, firewarrior 7, boat
   hut 8, airship hut 9, guard post 10); a spell's is the panel slot holding that spell. The game switches the side
   panel to that page first (building page, spell page) so the button is on screen.
 - **When the flight reaches the button** (stage 4 of either cinematic), the discovery's 82-turn countdown is cut
   to 1: the reward lands the turn after the animation arrives, not 6.8 s after the vault fired. At the end the
-  panel stays forced open 4 more turns.
+  panel's hold counter (0x98F74C) is set to 4, but only recorded-command playback counts it down (0x4B3920), so
+  nothing visible follows in play [measured].
+- **Checked live 2026-12-15** [measured], level 1, its own dormant discovery triggers fired, the three cinematic
+  structs (building 0x986BA0, spell 0x98C5A8, swirl/burst 0x988A88; live byte `+0xE`, stage index `+0xF`,
+  frame-in-stage `+0x4`, start/current point `+0/+2`) sampled every millisecond with the turn counter:
+  - The stage counters step once per drawn frame, unrelated to the 12-a-second turn: 1.16 frames a turn in one run
+    (12 fps), 1.56 in another (18.5 fps); two steps inside one turn and none in another both happen. Building:
+    126 frames (stages reached frames 19, 23, 31, then stage 4 counted 1-41, jumped to 91 and ran to 101: the
+    "every face flying, end about 10 frames later" exit). Spell: about 40 frames. At 30 fps that is about 4.2 s
+    (50 turns) and 1.3 s (16 turns). Nothing in the exe pins a rate; the sparkle burst also took 24 frames.
+  - The spell flight's arrival cuts the countdown: granted 31 turns after the clone, not 82. The building run at
+    12 fps was slower than 82 turns: the reward was granted at clone + 82, before the flight reached the button
+    (about 24 turns later). Whether the building path's cut (0x988AE3) works was not seen in time.
+  - Out-of-view start: (100, 96) at 1280 × 960 and (125, 120) at 1600 × 1200, the centre of the minimap widget in
+    the top-left corner at those sizes.
+  - The hold counter 0x98F74C read 4 from the end of the first cinematic to the end of the session, through the
+    next cinematic.
+  - Not checked live: sound 0xCE's stop (no audio in the rig), the burst's trails and heading, the mana swirl.
 
 Building (0x4819C0 init, 0x4839F0 per frame):
 ```text
@@ -364,7 +381,7 @@ fires there).
 |---|---|---|
 | 5 burn cell | 9 | each turn sets the flammable scenery on its cell alight; placed on the trees around the totem, so praying burns them |
 | 39 explosion 2 | 21 | cosmetic: hfx 1108 at ground height, 12 turns, sound 0xB2, a light; no damage |
-| 91 statue to AoD | 5 | claims the winged-death head on its cell and spawns an angel of the **praying** tribe 600 above it; the totem shatters 2-3 faces a turn (sound 0xC5 every 4 turns) while the angel wobbles, then the angel climbs out (24 turns, sound 0xB2) and hunts |
+| 91 statue to AoD | 5 | claims the look-5 (winged death) head on its cell; spawns a fully initialised angel of the effect's tribe (the **praying** tribe with `CreatePlayerOwned`) 600 above it, facing away; the totem shatters 2-3 faces a turn while the angel sways (sound 0xC5 every 4 turns), then sound 0xB2 and 24 turns of the angel rising; the angel then cruises 18 turns and launches a 5-angel squadron (raw 12) before hunting; no head on the cell: a lone angel at the effect, effect ends; multiplayer: nothing (rev/angel-of-death.md "The statue angel and its squadron (effect 91)") |
 | 92 fill spell one-shots | 22 | the owner's learned spells all get full charges (human tribe), or the bank is set to `MAX_MANA` (computer tribe) |
 
 **Discovery cinematic details:** the spark trails are hfx0-0.dat sprites 318-321 by age (a 4-slot ring, each drawn

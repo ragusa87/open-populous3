@@ -13,22 +13,44 @@ live: when red trains, and what the bridge really triggers".
   green plays; no `PREF_*`, so it trains only when it has more than 10 people and fewer than 2 warriors (after blue
   kills 5), about 132-170 turns a warrior, likely overshooting; it stations its shaman at (25, 65). Confirm live,
   compare.
-- [ ] [spec] A tribe with reincarnation off loses every person with its shaman (outcome.md "Automatic elimination"):
-  which routine does it, does it also follow a multiplayer tribe out of lives, and what happens to those inside
-  buildings?
+- [ ] Remove `GameMap::die_with_shaman` (outcome.md "Automatic elimination", rev/turn.md "Tribe-out check: every
+  16 turns"): it has no original counterpart. A tribe whose reincarnation is off (or that is out of multiplayer
+  lives) keeps its people when the shaman dies and is out only when its last person dies; the level-1 "measurement"
+  behind it was one Lightning strike that killed all of red.
+- [ ] Elimination cadence (same sections): the original checks every 16 turns (turn % 16 == 0, after turn 16), not
+  every tick; a tribe is out with no living person (people inside buildings and vehicles count, buildings, wildmen,
+  angels and spirits do not); going out removes its shaman's pending spirit.
 - [ ] Check in a level-1 run that crossing to red's island starts no raid (needs > 2 red warriors, never reached) and
   only red's base defence (radius 7) reacts, sending its warrior and braves together.
 
 ## Native engine
-- [ ] [spec] `PREACH_AT_MARKER`, `CONVERT_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` (task 25): which people each
-  takes (free only? those inside buildings?), whether they stay or come home, whether the shaman's convert is the
-  spell or a walk among the wildmen, and what `STATE_PREACH` gates. Ours are guesses (ai-scripts.md "People,
-  buildings and orders").
+- [ ] `SEND_ALL_PEOPLE_TO_MARKER` (`GameMap::ai_send_all_to`): every person of the tribe but the dying, the shaman,
+  busy, housed and boarded people included; one shared point, the first walkable land cell of a square spiral round
+  the marker (23 tries, 2x2-snapped; none found: nobody moves); ghosts get no order; nobody returns; no state gate,
+  two calls queue two rallies (ai-scripts.md "People, buildings and orders", rev/ai.md "Rally, preach and convert
+  at a marker (tasks 25, 11, 2)"). What a housed or boarded person does with the move is unverified: take them out
+  by the door [guess] until a live check says otherwise.
+- [ ] `PREACH_AT_MARKER` (`GameMap::ai_preach_at`) as the original's preach task: gates (`STATE_PREACH`, no other
+  preach task in the tribe, a preacher, more than 4 of the 10 task slots free), skip when one of the tribe already
+  preaches on that cell or a preacher is ordered there, the nearest eligible preacher (hut-resting ones in, tower
+  garrisons, ghosts and staffed-building occupants out), an attack walk to the marker then a sermon there that
+  repeats until re-tasked; no return (same sections).
+- [ ] `CONVERT_AT_MARKER`: drop the `SPELL_ATTACK` errand; store a one-shot target for the get-wildmen task, and
+  implement that task under `STATE_MED_MAN_GET_WILD_PEEPS` (`SHAMAN_GET_WILDS`): only while a wildman exists, the
+  shaman only if at rest, walk to the target, drift toward the densest wildmen in 6-unit steps, cast Convert in
+  range when mana and the recent-casts bucket allow (or early on the way with more than 4 wildmen round her), stop
+  where she is, give up after the busy-slot counter passes 600 (same sections). Also lets the shaman stationing
+  search pause while it runs (item below). The target search used without a marker is not traced: round home
+  [guess].
+- [ ] Task 9's preacher patrol: with `STATE_PREACH` on and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0, the base-watch
+  task sends, on a 1-in-2 roll (else a spare defender), the nearest eligible preacher to preach at a random point
+  round home (same sections).
 - [ ] Shaman stationing leftover (ai-scripts.md "States" `SPELL_DEFENCE`): the "get wildmen" task (2) that pauses
   the search does not exist here. (A tower that lost wood is under construction again, so it is skipped until
   repaired, as the original's building state 1.)
 - [ ] The six `STATE_*` bits stored but never read: `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`,
   `BRING_NEW_PEOPLE_BACK`, `PREACH`, `FIREWARRIOR_DEFEND` (cpscr021 turns them on; ai-scripts.md "States").
+  `PREACH` and `SHAMAN_GET_WILDS` are now traced (the items above).
 - [ ] [spec] Garrison and vehicle tasks as the original runs them: how task 14/16 picks and evicts a drum tower's
   garrison, what `STATE_BUILD_VEHICLE` builds and how many, how `ATTACK_BY_BOAT`/`_BALLOON` boards, lands and
   brings back, how `VEHICLE_PATROL` uses its 4 markers. Ours are guesses (`ai_garrison.rs`, `ai_vehicles.rs`,

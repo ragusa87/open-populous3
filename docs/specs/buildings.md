@@ -478,6 +478,17 @@ released only if they are themselves a construction worker (`GameMap::release_bu
 occupant out the door the moment the repair finished, same as a fresh building's own completion. Its wood is its
 health. To check in the game: whether repairs need fetched wood.
 
+Who repairs, in the original [exe] (rev/buildings.md "Repairs: who rebuilds a damaged building"): a hit puts the
+building back "under construction", which stops its building work (a hut's breeding and growth, the door pull,
+training) until it is whole again; its occupants stay inside (inferred, no eviction found); **nobody is
+dispatched**. Idle braves of its tribe take it by themselves, as any plan: idle 256 turns, outside, within 16
+cells (48 for a computer tribe), while its roster is below the kind's idle cap (4 / 6 / 8 for the hut sizes, 12
+warrior hut). The player sends braves by clicking an own damaged building with braves selected (a click on an
+intact one houses them instead); hand-sent braves fill the roster up to the larger cap (6 / 8 / 10, 16 warrior
+hut), beyond it they only walk there. Computer tribes add a slow sweep (about every 1024 turns) and their
+construct task. A growing hut is different: its occupants come out to build the next size (huts-and-training.md
+rule 6), so the "growing building keeps its occupants" of step 4 above is ours, not the original's.
+
 Fire (done: `game_core::fire`, `WorldEvent::SetFire`, set by lightning): a building past its plan, not already
 burning, burns for `BURN_TICKS` (127 turns, `Building::burning`). On its 8th turn (`THROW_OUT_AT`) everyone inside
 runs out by the door in panic (a `Panic` each, `Action::Panicking`), builders inside are released; on its 48th

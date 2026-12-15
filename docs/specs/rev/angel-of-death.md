@@ -24,8 +24,8 @@ outward from the impact point, not a sprite or decal, and not (as a prior pass o
 - that pass simply hadn't opened this specific sub-effect. Once the meteor itself is gone, `effect_aod` calls
 `create_aod` (0x4DD700) to spawn the real angel (class 1, type 8) at the same spot, then frees itself - the
 literal sequence is: invisible meteor falls trailing sparks, crosses the ground, the ground visibly ripples
-outward with an impact sound, the meteor vanishes, then the creature appears. The still-untraced class-7 type
-`0x5b` ("statue to AoD" in `docs/unit_types`) is NOT part of this sequence as traced and remains unexplained.
+outward with an impact sound, the meteor vanishes, then the creature appears. The class-7 type `0x5b` ("statue
+to AoD") is NOT part of this sequence: it is a level gift, "The statue angel and its squadron (effect 91)".
 
 **Corrected 2026-12-08** (see "Angel of Death: end, kills, rivals, buildings and flight constants"): `effect_aod`
 uses a plain `alloc_unit(1, 8)`; `create_aod` only spawns squadron wingmen, and the shatter-plus-blast below is the
@@ -115,11 +115,9 @@ described above; one facing-aligned effect that inherits the angel's own heading
 breath/exhaust candidate; and one more, unidentified) turned up nothing that reads as a sustained flame weapon -
 "breathes fire" most likely describes the spawn-moment blast rather than an ongoing attack.
 
-**Still unexplained, separate session**: the class-7 type `0x5b` ("statue to AoD") effect's init is now traced far
-enough to know it is gated by the game's cheat-mode flag - with cheat mode ON it deletes itself immediately and
-never appears at all; with cheat mode OFF it hands off into its own, still-unopened running state. No drawable is
-set in the init itself, and no caller for this effect type was found this session - what it actually looks like,
-and when (if ever, outside a removed/debug path) the game spawns it, remains open.
+**Corrected 2026-12-15**: the class-7 type `0x5b` ("statue to AoD") effect, once read here as gated by cheat mode
+and never spawned, is a trigger gift gated by the multiplayer flag: "The statue angel and its squadron (effect
+91)".
 
 **The angel-vs-angel fight (`0x4E0830`) is a pure stat exchange, not a choreographed fight**: read in full this
 session (under 0x200 bytes, no movement or pose code at all). Each call compares both angels' current health; the
@@ -187,7 +185,8 @@ Spawn: `effect_aod` drops the meteor (7/0x48, sound 0xD9) and, once it is gone, 
 a plain `alloc_unit(1, 8)`, so the type-8 init applies (outer sub-state 0, `AOD_DURATION` 2500). Its first live
 tick is outer sub-state 1 (36 turns): height = max(height, ground) + 100, sound 0xB2, its ground companion grows
 from scale 0 over 24 turns, 2 smoke puffs (7/3) a turn at random spots within 640; then the scripted approach
-(sub-state 9). `create_aod` only spawns squadron wingmen (slots 2-5).
+(sub-state 9). `create_aod` only spawns squadron wingmen (slots 2-5); the squadron is launched only by the
+statue angel (raw 12, "The statue angel and its squadron (effect 91)").
 
 End: duration and kill count (`AOD_KILL_COUNT` 40) are checked in the shared tail only on ticks that state 28 flags
 (the engagement roll, the angel-vs-angel hit, target loss), so an angel never expires or explodes while closing in
@@ -320,7 +319,8 @@ set-piece's per-turn effect (class 7 type `0x5b`): it claims a stone head (scene
 angel directly, without `create_aod`. A cast angel never reaches sub-state 10 or 11: `create_aod` starts it in
 sub-state 13, and no hunting, carrying, fighting or ending path writes 10 or 11. So the freeze belongs to the
 statue's angel rising out of the head, not to anything a cast angel does; with no statue set-piece in our game
-there is nothing to attach it to. (How the set-piece itself is spawned is still open, "Angel of Death mechanics".)
+there is nothing to attach it to. (A level places the set-piece as a dormant trigger target and firing clones it:
+"The statue angel and its squadron (effect 91)".)
 
 **Tilt.** Pitch and bank are applied when the companion is drawn (see "Angel of Death mechanics"); both move
 every turn through the same angle stepper, which is not an easing but a constant rate:
@@ -416,3 +416,107 @@ animation kind 3) - its shipped records hold zero-terminated 9-byte lists of the
 otherwise left alone. Also: which way the positive pitch tips the mesh (nose up is assumed; -256 in the scripted
 approach is the other way), the second global flag that skips the scripted approach, and the per-cell map bitmap
 the carry look-ahead requires (the ground route search reads the same one).
+
+### The statue angel and its squadron (effect 91) [exe]
+Traced 2026-12-15, statically (nothing measured live). Effect 91 (class 7, type 0x5B, "statue to AoD") is a level
+gift: placed dormant on a winged death totem's cell as a trigger target, it is released when a shaman finishes
+praying there. It gives the praying tribe **five** angels with the full spell lifetime. Corrects the earlier
+readings that the statue angel never gets `AOD_DURATION`, retires after about 17 turns and never hunts, that raw
+sub-state 12 is unreachable from it, and that the init is gated by cheat mode (it is the multiplayer flag).
+
+**Release** (trigger fire loop 0x4FBAB3-0x4FBBCA in 0x4FB270; rev/worship.md "Level triggers: walk-in, timed,
+tribe gone, firing and re-arming"):
+```text
+tribe = trigger driving tribe (+0xA0) if CreatePlayerOwned (+0x71) and it is not 0xFF, else the template's
+new = alloc_unit(template class, type, tribe, template pos)     -- runs the type-0x5B init below
+copy_unit(new, template)   -- 0x4EDE10: whole record, except new keeps its id, list links, position,
+                           --   class_counter (+0x2E) and state (+0x2C), so new.state = 76 from the init
+if CreatePlayerOwned and driving tribe != 0xFF: new.tribe = tribe
+run_unit_turn(new)         -- 0x4ED700: its first per-turn tick runs at once, on the firing turn
+```
+Trigger type 5 counts shamans only, so the driving tribe is the tribe whose shaman filled the gauge. The template
+itself is assumed to sit in state 0 (never ticks; the loader's flags for an effect target not re-read). Init
+(0x479840): with the multiplayer-game flag (0x89C661 bit 0x8) set it deletes itself (no statue angel in
+multiplayer); otherwise effect state 76 (0x4C), sub-state 0, "state entered" flag (+0xC bit 0x40000000).
+
+**The effect, state 76, every turn** (0x479890), before its own sub-state step:
+```text
+angel  = live unit for id +0x74, else +0x74 = 0
+statue = live unit for id +0x72, else +0x72 = 0
+if no angel:
+    if no statue:
+        walk the occupants of the effect's own cell for scenery (class 5) type 9 (a prayer head) whose look byte
+        +0x97 == 5 (the winged death head); claim it: +0x72 = its id    -- no check of another claim
+    spawn point = statue ? (statue x, z, statue height + 600) : the effect's own position
+    angel = alloc_unit(1 person, 8 angel of death, effect tribe, spawn point)
+    heading = (statue ? statue facing : 0) + 1024          -- half a turn: faces away from the totem's front
+    angel facing/heading = heading; angel outer sub-state (+0x2D) = 10; "state entered"; +0x74 = its id
+    if no statue: effect sub-state = 4                       -- a lone angel, the effect ends this same turn
+if statue: objs0[statue model] byte f1 = 10                 -- write-only, no reader in the exe
+if class_counter & 3 == 0: sound 0xC5 on the effect         -- every 4 turns, its whole life
+if angel and sub-state in 1..3:
+    sub 1: on even class_counter, amplitude +0x6C += 3 (clamped 0..170);
+           angel heading = statue facing + 1024 + rand(0..amp-1) - amp/2           -- a widening sway
+    sub 2, 3: angel heading += 22 on even class_counter turns, -= 22 on odd ones
+```
+The angel is re-spawned whenever it is gone: killed while the effect lives, a fresh one appears.
+
+Own sub-states (+0x2D, jump table 0x479CBC):
+
+| Sub | Turns | What happens |
+|---|---|---|
+| 0 | the firing turn | sway amplitude = 5, then sub 1 |
+| 1 | until the totem is gone | first turn: the head's drawable becomes draw class 10, object 157 (0x4A66C0(head, 10, 157), its `morph_index` copied to head +0x3B), 3 stages to go (head +0x78 and effect +0x76 = 4, then 3). Every turn: 3 faces (class_counter & 3 == 0) or 2 faces of the current stage shatter into flying debris (0x407860 mode 1, stage bit = head +0x78, physics randomised, a smoke puff each); a turn that shatters nothing ends the stage; after the 3rd stage, sub 2 |
+| 2 | 1 | pause, then sub 3 |
+| 3 | 24 (2 s) | on entry: sound 0xB2 once, angel inner step +0xA8 = 4 (start the rise); counts down, then sub 4 |
+| 4 | same turn | angel inner step = 2 (end the rise), head +0x7C = 1 (meaning not traced), objs0 f1 = 5, the effect deletes itself |
+
+**The angel** is a real, fully initialised one: `alloc_unit` runs `init_unit_class` (0x4ED580; the one-shot skip
+flag 0x89CE37 is not set here), so type 8's init plays sound 0xD8 and `init_person` puts it in person state 28,
+whose enter hook (0x4D2E3B) sets outer sub-state 0, kills +0xB2 = 0 and duration +0x97 = `AOD_DURATION` (2500).
+The statue code then overwrites its facing and sets outer sub-state 10. It hunts and ends like a cast angel ("Angel
+of Death: end, kills, rivals, buildings and flight constants"), but never does the cast angel's appear (raw 1) or
+scripted approach (raw 9). Its outer sub-states (raw +0x2D; the switch at 0x4DBBC3 indexes raw - 1, so Ghidra's
+`caseD_a` is raw 11 and `caseD_b` raw 12):
+```text
+raw 10  prologue (0x4DBA54) promotes 0, 10 and 13 by one on the angel's next tick (speed zeroed)
+raw 11  climb-out (0x4DCCBE), on entry: height = ground under it + 600 (also height target +0x6A),
+        inner +0xA8 = 5, flight mode +0x67 = 7, glide pose frozen on key frame 112 ("Climb-out freeze" above)
+  inner 5: hold, no handler                                   -- while the totem shatters
+  inner 4 (set by the effect's sub 3): companion = glide body (draw class 4, object 69), height += 64 at once,
+           climb speed +0x99 = 32, then inner 3
+  inner 3: climb speed /= 4 a turn (at least 4), height += speed  -- 8 then 4 a turn for the effect's 24 turns
+  inner 2 (set by the effect's sub 4): inner 1
+  inner 1: on entry flight mode 1, cruise height +0x83 = 600, climb 4; 18 turns, then raw 12
+raw 12  squadron launch (0x4DCE7D), this angel the leader:
+        entry: formation slot +0x7C = 1, flight mode 1, cruise 600, clears global 0x89D17C bit 0x80
+  inner 0: 16 turns
+  inner 1: create_aod(self, 2), create_aod(self, 3): two wingmen; 8 turns
+  inner 2: each turn slots 2 and 3 slide 116 sideways (slot 2 toward its heading - 512, slot 3 + 512); 8 turns
+  inner 3: 16 turns
+  inner 4: slot 2 spawns slot 4, slot 3 spawns slot 5 (create_aod(parent, slot)); 8 turns
+  inner 5: slots 4 and 5 slide 116 a turn sideways the same way; 8 turns
+  inner 6: 16 turns; with 8 left, slots 2-5 go to raw 17; at 0, leader heading += 512, raw 4 (the hunt)
+raw 17  escort release (0x4DD2C5): waits slot x 16 turns (32/48/64/80), then a random heading and raw 4
+```
+`create_aod` (0x4DD700) allocates an angel of the same tribe at the parent's position (sound 0xD8 from its init),
+copies the **parent's whole record** onto it (0x4EDE10: a wingman carries its parent's remaining duration and kill
+count), sets its slot +0x7C and raw 13 (promoted to 14, which has no handler: the wingman hovers until raw 17), and
+runs state 28 once at once; its ground-shadow companion is copied from the parent's too.
+
+**Timeline** at 12 turns a second, from the firing turn T (estimate, not measured):
+- T: the angel of the praying tribe appears 600 above the head facing away (sound 0xD8) and hovers, swaying more
+  and more widely; sound 0xC5 every 4 turns.
+- Sub 1: the totem breaks up stage by stage, 2-3 pieces a turn (length set by object 157's faces, not counted).
+- One turn's pause, then sound 0xB2 and 24 turns (2 s) of the angel rising slowly out of the head.
+- The effect ends. The angel cruises 18 turns (1.5 s), then over 72 turns (6 s) calls up its squadron: 2 wingmen,
+  32 turns later 2 more, each pair spreading sideways into a V.
+- The leader starts hunting 72 turns after the launch began; wingmen 2-5 follow 24, 40, 56 and 72 turns after it.
+- From then on: five ordinary hunting angels of the praying tribe.
+
+**Not traced**: how many turns the shatter takes (3 face groups of object 157, stage bits 3, 2, 1, at 2-3 faces
+a turn plus one empty turn per stage; countable from the objs0/facs0 data); what draw class 10 renders and whether
+object 157 is the winged death head's breakable twin; the head's +0x7C = 1, and how the head's own sink (when the
+firing used up the trigger, rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic, prison")
+overlaps the shatter; whether the new angel first ticks on the firing turn or the next (list order); whether the
+climb-out angel moves horizontally (speed zeroed at the promotion, flight mode 7 not read).

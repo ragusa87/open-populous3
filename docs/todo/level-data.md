@@ -9,8 +9,9 @@ behaviour: [level-format.md](../specs/level-format.md), [objects.md](../specs/ob
 - [ ] Shaman omni (0x02, level 25; rev/levels.md "Level header tribes, level 54 and level names"): her site
   is built, then the shaman is removed; casts always pass the gate, start at once with a 2D shout, have no range
   (only while she is gone), and Land Bridge is valid on any land cell. Where such a spell starts is untraced.
-- [ ] No guest spells (0x10) and no reincarnation time (0x20): read by `pop3-format`, unused by the game
-  (level-format.md "Level flags").
+- [ ] No guest spells (0x10): read by `pop3-format`, unused by the game (level-format.md "Level flags"). No
+  reincarnation time (0x20) needs nothing: the original never reads it (rev/people.md "Shaman reincarnation
+  timing").
 - [ ] `NoAccessSquares` (levl2002: 40 cells, levl2079: 174 cells, rev/people.md "Walkable slope"): the
   original's "no access" cell flag: feed them to the `path` blocked mask (all four quarters unwalkable, walk steps
   refused) and refuse building and guard-post placement there.

@@ -163,8 +163,10 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
   counter steps once every 64 turns past turn 30, then `SET_TIMER_GOING 900` (15 min); once `HAS_TIMER_REACHED_ZERO`
   (and red has free command entries) it sends 1 person to pray at the head on marker 11 (`PRAY_AT_HEAD 1 11`) and
   turns its spell defence on at (166, 134). When the head has no triggers left (`GET_HEAD_TRIGGER_COUNT` 0: blue got
-  there first) it removes the timer, turns user input and auto messages off and plays a flyby. What effect 91 does
-  when given is not in the docs.
+  there first) it removes the timer, turns user input and auto messages off and plays a flyby. Effect 91 shatters
+  the totem and gives the praying tribe a squadron of five angels of death rising out of it (rev/angel-of-death.md
+  "The statue angel and its squadron (effect 91)") [exe]; ours does not give it yet
+  ([todo/triggers.md](../todo/triggers.md)).
 - **General (6), model 9** ("building add-on"): all zero. Always within about 2 cells of a medium or large hut of
   the same owner (91 of 91).
 - **Effect (7)**: rest zero, except:
@@ -273,7 +275,7 @@ there, it is not a separate thing in the file).
   | 0x02 | "shaman omni", shown as "God mode" in the editor | level 25 |
   | 0x04, 0x08 | force 640x480, level edit [editor] | |
   | 0x10 | no guest spells | 2111, 2120, 2128, 2133 |
-  | 0x20 | no reincarnation time [editor] | |
+  | 0x20 | no reincarnation time [editor]; no effect in the game: never read (rev/people.md "Shaman reincarnation timing") | |
 
   Ours: 0x01 drives fog of war (fog-of-war.md); 0x02 sets `GameMap::shaman_omni` (spells start from the view and
   have no range; the rest of god mode is not known); 0x10 and 0x20 are read but unused

@@ -81,14 +81,34 @@ Part of the original engine analysis ([index](README.md)).
   the original deletes the occupant and allocates a new person (new id, full life), carrying only queued orders and
   the ghost flag.
 - huts-and-training.md rules 2-3 (unlimited queue, one at a time) [player] vs the exe ("The queue at the door"):
-  the queue is unlimited, but the head goes in whenever fewer than 5 are inside and 16 turns have passed since
-  the last admission (12 after someone came out), so up to 5 train together for `n × cost` and come out
-  together; ours holds one (`BuildingKind::capacity`). The queue hugs the building at 4 spots per cell, moves up
-  2 turns per rank, and people already of the output type let the others pass (every 16 turns). Ours has no
-  queue yet.
+  the queue is unlimited; the code would admit a head whenever fewer than 5 are inside, but measured
+  (2026-12-15, 8 braves on one order) it is one at a time, as ours (`BuildingKind::capacity` 1): the head goes in
+  12 turns after the trainee comes out, walks in for ~20 turns, and a person who reaches the door while another
+  is inside or entering restarts and queues at the back. The queue hugs the building at 4 spots per cell, moves
+  up 2 turns per rank (ours at once), and people already of the output type let the others pass (every 16
+  turns); a specialist inside an idle training hut is put out for a brave waiting (ours: neither).
 - huts-and-training.md rule 4 (cost / duration per update, paused without mana): the original has no duration;
-  the time is the cost filled at `cost / 32` per income (16 turns), 256-512 turns (21-43 s) at best. In our
-  ticks (1 tick = 1 turn): a share every 16 ticks.
+  the store fills at up to `cost / 32` per pass on every income turn (every 4 turns), two passes for a human
+  when no spell charges: 66-68 turns per warrior measured at 3500 and 4375 alike (rule 4's "256-512 turns" is
+  too slow). In our ticks (1 tick = 1 turn): a share every 4 ticks.
+- huts-and-training.md rule 6 ("kind changes in place, whoever is inside just stays inside"): the original
+  replaces the hut with a construction site and sends its occupant braves out as the site's workers (slot order,
+  stopping at the first non-brave); the site neither breeds nor grows until built, and nobody is sent back in.
+  From 1800 of 2400, one occupant brave fetches a load every 128 turns (rev/buildings.md "Who builds the next
+  size").
+- Repairs (huts-and-training.md, buildings.md): a damaged building returns to state 1 (no breeding, growth,
+  door pull or training until repaired), keeps its occupants and dispatches nobody; idle braves join after 256
+  idle turns (cap type +0x16), the player sends braves by clicking it (cap +0x14) (rev/buildings.md "Repairs: who
+  rebuilds a damaged building").
+- ai-scripts.md "People, buildings and orders" (`ai_send_all_to`, `ai_preach_at`, `CONVERT_AT_MARKER` through
+  `ai_spell_attack`): the original's task 25 takes every person but the dying, housed and busy included, to one
+  2x2-snapped walkable spiral point; task 11 needs `STATE_PREACH`, more than 4 free task slots and no other
+  preach task, walks the nearest eligible preacher there on an attack order and starts a sermon that repeats;
+  `CONVERT_AT_MARKER` only sets a one-shot target for the get-wildmen task 2 (rev/ai.md "Rally, preach and
+  convert at a marker (tasks 25, 11, 2)").
+- combat.md "Spotting" (`spotting.rs`): the shaman looks only on an attack order (cell or person), for a free
+  enemy preacher or shaman, and retargets with a self-issued attack round her cell (rev/combat.md "Auto-attack");
+  ours has her never look.
 - combat.md "Sermon" / `game_core::sermon`: `CONV_CHECK` 500, `CONV_FIRST_CHECK` 250 and `CONV_CHANCE` 5 are the
   exe's pre-load defaults; the original plays with constant.dat's 200 (first check 100) and 3, all ± 1/16 - about
   4.5 times faster on average. Our tick is one turn, so the turn counts carry over unchanged. Tutorial (levels 79
@@ -244,6 +264,12 @@ Part of the original engine analysis ([index](README.md)).
   a 30° bank (flight mode 4), not a zigzag, and stops dead instead when 5 cells ahead are blocked; the scripted
   approach (fly to 6656 units off the player's camera, show itself, turn away) runs before the first target
   scan unless cheat mode is on.
+- level-format.md "Level 5's winged death totem" and spells.md "Angel of Death" (ours: effect 91 is
+  `Reward::Unhandled`): the gift claims the winged death head on its cell, spawns a fully initialised angel of the
+  praying tribe 600 above it, shatters the totem while the angel sways, raises it 24 turns, and after an 18-turn
+  cruise the angel launches a 5-angel squadron (wingmen copied from their parent, so they share its remaining
+  duration and kills) that hunts; nothing in multiplayer. Turn counts at 12 a second: × 10/12 for our ticks. See
+  "The statue angel and its squadron (effect 91)".
 
 - spells.md Blast's own "Not yet: angels of death and ghosts (neither modelled at all yet)" and TODO: the Angel
   of Death is now spec'd in full (see "Angel of Death mechanics" above) - a meteor then a flying, never-landing
@@ -326,7 +352,12 @@ Part of the original engine analysis ([index](README.md)).
   no-auto-attack-scan bucket for exactly the move (kind 3) and attack (19/21) kinds asked about. The original has
   a third, reduced-but-nonzero scan bucket (radius 1 cell, several other order kinds) that our two-bucket model
   (0 or full `sight_at_work`) doesn't reproduce for those other actions (`Queuing`, `Building`, `Worshipping`,
-  ...) - out of scope here, worth a TODO if those are revisited.
+  ...) - out of scope here, worth a TODO if those are revisited. **Corrected 2026-12-15** (rev/combat.md
+  "Auto-attack", byte table re-read twice from the exe): the move (3) and the attacks on a place or person (19,
+  28) are in the sight-at-work bucket, not the no-scan one, so `Action::Walking | Action::Attacking => Some(0)`
+  does not match: a person on those orders checks its sight-at-work square (its own cell for braves and warriors),
+  or its full sight when the group flag 0x20 is set (self-issued attacks, kind 21; a player order's flag is not
+  traced). Only kinds 0-2 and 36-39 never scan.
 - `command.rs`'s `Command::OrderUnit`/`QueueOrder` give each selected unit its own independent order copy; the
   original's shared 10-byte group record is mostly an implementation detail EXCEPT that several units can share
   live, mutable per-order state in the original (the group record can be rewritten under them) in a way our
@@ -480,6 +511,12 @@ Part of the original engine analysis ([index](README.md)).
   its pause menu has Load, Save, Options, Restart Level, Quit Level and Quit Game, shortened outside campaign
   levels 1-25 and 28-30; the original keeps keyboard focus and mouse hover apart (ours: both move one highlight),
   wraps Up/Down, uses Left/Right and right click to step values back, and runs a demo after 3 idle minutes.
+- plans/main-menu.md "Later slices" (`pop3_format::fenew`, not written yet): every front-end file reads with
+  parsers we have: `SpriteBank::parse` for all 57 `.spr`, the theme palette layout (1024 bytes RGBx, 8-bit) for
+  `fepalN`, a 64 × 256 fade table like `Theme::with_fade`, `GhostTable::parse` for `feghostN` (but a symmetric 50 %
+  mix, not `ghost::MIX` 0.66), and the background as 307 200 raw indices; lookups ignore case. The original places
+  every main-menu and options item centred on x 320 with its text's top at 139 + 30k, the options tabs at 170 /
+  320 / 470 (top 420), Direct3D Options at 390, Back at 454. See "Files and widget placement".
 - sound.md "Playback in the client" (`audio_cues.rs`, the menu click `0x6A`): the original's front-end menus play
   no sound at all; 0x6A is the Encyclopaedia's topic change and the message dialog's buttons.
 - ui-and-editor.md "Notifications": the information/narrative/objective bucket is now traced end to end
@@ -504,3 +541,20 @@ Part of the original engine analysis ([index](README.md)).
   `AI_BASE_RADIUS_GUESS`; ai-scripts.md calls `SHAMEN_BLAST` a damage value, the original uses it as the period of
   the shaman's fight Blast and targeted Lightning (4 x value turns, our ticks x 10/12) ([ai.md "Shaman
   targeting, guards and the base marker"](ai.md)).
+- units.md "Formations" (`formation.rs`): ours gives a joiner the free slot nearest to it and keeps the leader as a
+  unit id re-picked closest to its target; the original gives the lowest free slot index, joins only when that slot
+  is no farther from the target than the walker (squared distances, 64 slack), and its leader is whoever holds
+  slot 0: a drop closes each column up and fills slot 0 from slot 1 then 2, the point waiting (within 72) for the
+  new leader ("Formations, guard posts and sidestepping", "Joining and the leader").
+- units.md "Pathfinding" (`game_core::path`): ours runs A* and replans from a refused step; the original plans once
+  per order with a greedy wall-following walker over gentle ground (210) first, at most 23 shared waypoints, a
+  224-per-axis waypoint box, side-steps without replanning, replans only from its last stored waypoint or a failed
+  boat leg, caches failed (from cell, to cell) searches for 16 turns, and never plans for attack or guard-post
+  orders ("Route planning and following").
+- outcome.md "Automatic elimination" (`GameMap::die_with_shaman`, `check_elimination`): ours kills a tribe whose
+  reincarnation is off with its shaman and checks every tick; the original kills no one (the tribe plays on until
+  its last person dies) and checks every 16 turns, counting persons only, housed and vehicle passengers included
+  ("Tribe-out check: every 16 turns").
+- units.md `Dead` (`unit::REINCARNATION` 467, `REINCARNATION_DROWNED` 332): the original's rebirth comes on the
+  468th turn after the death turn on land and the 333rd after a drowning, both measured ("Shaman reincarnation
+  timing").

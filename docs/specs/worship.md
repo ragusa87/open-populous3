@@ -226,34 +226,37 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   closing over the given reward (the player's choice, not on firing); no ground light; without the original files, the generated spell glyph and no glow. The
   Buildings sandbox's pyramid teaches Swarm, to show it.
 - Granted to the player: a cinematic carries the reward from the vault to its panel button, a building's model in
-  pieces or a spell's glyph, and the reward only counts once it arrives (rev/worship.md "Discovery
-  cinematic: the reward flies to the panel") [exe]. Ours (game-core `discovery.rs`): a human tribe's building or
-  spell (a vault's, or a totem's discovery gift) waits as a `Discovery`, its cinematic starting `HIDE` (6 turns
-  [exe]) after the grant and lasting `BUILDING_FLIGHT` (50 turns) or `SPELL_FLIGHT` (15) [ours: the exe counts
-  drawn frames, taken at a guessed 30 a second], then lands (`granted`, the books). A computer tribe's, and any
-  other reward, lands at once (the original waits 82 turns for everyone but the player). The same turns for every
-  peer, so lockstep holds; the client draws the cinematic from `Discovery::started` (client `discovery.rs`), its
-  drawn frames spread over the flight's turns on simulation time: it stops while paused and arrives on the landing
-  turn. A spell: its panel glyph from over the vault (the middle of the side panel when the vault is out of view)
-  to the middle of the view, growing to 8× and turning (the exe's frames: 1 aim, 13 to the middle, 4 still), then
-  onto its tile in 18 frames, speeding up ×1.5 a frame to a cap and spread over the distance (ours: the exe's runs
-  until it gets there); the Spells tab shown from then; sound 0x71 at the start. A building (client
-  `discovery_building.rs`, drawn by its own orthographic camera over the game and the panel, unlit and two-sided): the
-  player's model of it (the original's, in raw model units, else the generated kit's in groups of triangles, at most
-  200), one piece per face, bursts out over the vault and flies to the middle growing (8 → 40), tilting from above
-  to nearly side on, its pieces tumbling out 700 units (19 frames); they fly back into place (23); the whole building
-  turns fast, slows and turns back (31); then the Build tab shows and its faces peel off in the order the turn
-  carries them past the front, each shrinking onto its tile in 10 frames (ours: 50 frames in all, the peeling spread
-  evenly from frame 12 to 40). Sounds 0xCC, 0xCB and 0xCE at the start (0xCE not stopped), 0xCD as it leaves for
-  the panel. Both (client `discovery_sparkles.rs`, on the cinematic's frames): a burst of 200 sparks where the reward
-  starts (hfx 1294-1299, one in 16 hfx 1288-1293, each tinted a random tribe's colour, 14-43 pixels a frame within
-  45° of a heading, 10 gone a frame; the heading is ours: towards the middle of the view; no trails), and the
-  twinkle (hfx 1288-1293) on the tile from 4 (spell) or 16 (building) frames into the flight to the panel, 100
+  pieces or a spell's glyph, and the reward only counts once it arrives (rev/worship.md "Discovery cinematic: the
+  reward flies to the panel") [exe]. Ours (game-core `discovery.rs`): a human tribe's building or spell (a vault's,
+  or a totem's discovery gift) waits as a `Discovery`, its cinematic starting `HIDE` (6 turns [exe]) after the
+  grant and lasting `BUILDING_FLIGHT` (50 turns) or `SPELL_FLIGHT` (15) [exe: drawn frames, no fixed rate -
+  confirmed live; ours plays them at 30 a second], then lands (`granted`, the books). A computer tribe's, and any
+  other reward, lands at once (the original waits 82 turns for everyone but the player; for the player too when the
+  flight is slower than that, the 82 turns being a cap the arrival cuts short, so ours landing at the flight's end
+  is right while flight + 6 stays under 82 turns, rev/worship.md "Discovery cinematic: the reward flies to the
+  panel" [exe, live]). The same turns for every peer, so lockstep holds; the client draws the cinematic from
+  `Discovery::started` (client `discovery.rs`), its drawn frames spread over the flight's turns on simulation time:
+  it stops while paused and arrives on the landing turn. A spell: its panel glyph from over the vault (when the
+  vault is out of view the original starts from the minimap's centre [exe, live], ours from the middle of the side
+  panel) to the middle of the view, growing to 8× and turning (the exe's frames: 1 aim, 13 to the middle, 4 still),
+  then onto its tile in 18 frames, speeding up ×1.5 a frame to a cap and spread over the distance (ours: the exe's
+  runs until it gets there); the Spells tab shown from then; sound 0x71 at the start. A building (client
+  `discovery_building.rs`, drawn by its own orthographic camera over the game and the panel, unlit and two-sided):
+  the player's model of it (the original's, in raw model units, else the generated kit's in groups of triangles, at
+  most 200), one piece per face, bursts out over the vault and flies to the middle growing (8 → 40), tilting from
+  above to nearly side on, its pieces tumbling out 700 units (19 frames); they fly back into place (23); the whole
+  building turns fast, slows and turns back (31); then the Build tab shows and its faces peel off in the order the
+  turn carries them past the front, each shrinking onto its tile in 10 frames (ours: 50 frames in all, the peeling
+  spread evenly from frame 12 to 40). Sounds 0xCC, 0xCB and 0xCE at the start (0xCE not stopped), 0xCD as it leaves
+  for the panel. Both (client `discovery_sparkles.rs`, on the cinematic's frames): a burst of 200 sparks where the
+  reward starts (hfx 1294-1299, one in 16 hfx 1288-1293, each tinted a random tribe's colour, 14-43 pixels a frame
+  within 45° of a heading, 10 gone a frame; the heading is ours: towards the middle of the view; no trails), and
+  the twinkle (hfx 1288-1293) on the tile from 4 (spell) or 16 (building) frames into the flight to the panel, 100
   frames long, past the landing; without the original files a star of ours for both. Dev:
   `DISCOVER=spell:<name>:<ticks>`, `DISCOVER=building:<name>:<ticks>`. Not done from the trace: stopping 0xCE 24
   frames into the flight to the panel (needs a stoppable one-shot), the burst's trails (sprites 318-321, bank not
-  identified), the panel kept open 4 more turns after; mana and other rewards' own swirl cinematic is untraced
-  (they land at once).
+  identified), the out-of-view start at the minimap's centre; mana and other rewards' own swirl cinematic is
+  untraced (they land at once).
 
 ## Open
 - `PrayTime`'s unit for a **vault** is confirmed (rev/worship.md "The vault"): the same 4-turn tick as a

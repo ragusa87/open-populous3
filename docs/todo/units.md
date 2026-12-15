@@ -30,9 +30,11 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   and only with `STATE_DEFEND_BASE` on; one roll per disguised spy per run.
 - [ ] Shaman reincarnation (rev/people.md "Shaman reincarnation timing"): the site's levelling effect starts
   5 turns before she appears (ours levels as she appears, or through the site's build ritual after).
-- [ ] [spec] Shaman reincarnation: one measured death only (level 1, killed on land). Measure again with a high and a
-  low mana income and population, and from a drowning spot (332 is derived from the trace, never measured); find
-  what level flag 0x20 ("no reincarnation time") does, no reader found yet.
+- [ ] Shaman reincarnation delay (rev/people.md "Shaman reincarnation timing", measured): the original's new
+  shaman appears on the 468th turn after the turn she is first dead on land, the 333rd after a drowning death
+  (her spirit starts climbing at once), whatever the mana or population; none when she was her tribe's last
+  person. Ours: `REINCARNATION` 467 / `REINCARNATION_DROWNED` 332 "after her death": check which turn ours lands
+  on and shift by one if it is early; update the constants' comments (332 is measured now).
 
 - [ ] Tutorial braves' life (rev/people.md "Starting and maximum life" [exe]): in the tutorial every
   new brave of tribe 0 (the player) is rolled again on twice its `LIFE_`: 1500-1999 instead of 750-999, a second
@@ -74,9 +76,19 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
   shaman walks straight down it (rev/spells.md "Range").
-- [ ] Group moves could share a flow field (one search for a selection sent to one point).
-- [ ] [spec] How the original plans a move order's route, and what a walker on a planned route does when a step
-  is refused (its turn order's "failed-route cache"); ours replans from there (units.md "Pathfinding").
+- [ ] Group moves could share a flow field (one search for a selection sent to one point). The original's version
+  (rev/people.md "Route planning and following"): a unit starting in the same cell as another's planned route, or
+  within one cell of its start with the same goal, reuses that route instead of searching.
+- [ ] Refused step (units.md "Pathfinding", rev/people.md "Route planning and following"): follow the original -
+  side-step and keep the route and waypoint instead of replanning; replan only when the last stored waypoint is
+  reached with the destination still in another cell (routes capped at 23 waypoints), or a boat leg fails.
+- [ ] Failed-route cache (same section): remember a failed (from cell, to cell) search for 16 turns, 8 entries,
+  the oldest replaced; a hit fails at once without searching (the unit heads straight at its goal and is
+  Stranded).
+- [ ] Route prefers gentle ground (same section): search over quarters with spread <= 210
+  (`WALK_ALT_DIFF2_SHALLOW`) first, the 384 map only as a fallback.
+- [ ] Attack (kinds 19, 21) and guard-post (11) orders steer straight at the target with side-steps, no route
+  (rev/orders.md "Order kinds and player commands"); check against our attacker's `approach` and guards.
 - [ ] Walk animation rate could follow the slope speed (slower steps uphill).
 - [ ] Walking trails: footprints / worn paths left on the ground where units walk, fading over time.
 

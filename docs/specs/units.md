@@ -55,7 +55,7 @@
 | Settling | a tumble that's come to a stop (`Unit::settle`) | locked (no orders, not selectable, but still an ordinary hoverable person, unlike `Tumbling` - see "Locked units") for a randomized `left` (`settle_ticks`: one 4..=31-turn round [exe, measured] plus at most one more at the original's combined reroll odds, our cap on the original's open-ended per-32-turn reroll, keeping the common case well under a firewarrior's ~27-turn reload; drawn from a per-unit, per-tick seed rather than `map::Lcg`, which `Unit::tick` does not have - still a pure function of the simulation state, lockstep-safe) before `go_idle` (so a standing attack order a fight put on hold still resumes, same as any other release - "Resuming a fight cut short by a push" below), playing its ordinary Idle (or holding-wood) pose throughout - no dedicated "down" sprite, matching the original's own static action table. Carried wood is put down right away. A scoped-down approximation of the original (which relocates to a nearby clear spot first, and reads "once per 100 wood" for the debris drop rather than our one-load-at-a-time put-down) - [the units backlog](../todo/units.md) has the open ends, including a fast enough attacker being able to juggle a unit through repeated tumbles indefinitely, a real possibility this introduces, not independently confirmed live either way. |
 | Panicking { away, left } | a spell (Firestorm's fireballs, Swarm's stings; Volcano's only push), or thrown out of a raided or burning building | locked out of new orders for `PANIC_TICKS` (64 turns, 5.3 s [exe]), runs at `PANIC_SPEED` (110/turn [exe]) towards a random heading `away` (`panic_heading`, any direction, redrawn only once, at the start); inside a building first, straight to its door, then out as normal. Blocked by an obstacle (today: impassable ground only, e.g. the sea): turns a quarter turn (`(-away.1, away.0)`) and keeps running that way - **`[ours]`, not traced**: the original's own turn-at-an-obstacle rule is unconfirmed ([tick backlog](../todo/tick.md)), this is a guess that a wall ends up walked around at all rather than, say, stood against. The original's state 26 entry (rev/README.md person_states.tsv) just rolls one random heading, a fixed speed and a duration, with no obstacle turning in the entry or the per-turn code read so far; its movement presumably goes through the shared per-unit step and block detection of ordinary walking (state 33), which has no "turn away", only a halt into state 33 - inferred, the panicking unit's own step was not traced. Only an ambient crackle sound was found for panic, no scream. Idle once `left` runs out. Not yet: the original's own panic scream. |
 | Dying { left, fell } | health reaches 0 | `DYING_TICKS` (1.5 s), falling down (the fall pose); `fell`: killed in the air and dying on landing, already down, so drawn lying (the fall's last frame) from the start rather than standing up to fall `[ours]` |
-| Dead { left } | the shaman, after dying | lying until `REINCARNATION` (467 turns, 39 s) after her death, `REINCARNATION_DROWNED` (332) when she died in the sea (derived from the trace's skipped spirit stages, not measured), fixed whatever her tribe's mana or population [exe, one measured death: rev/people.md "Shaman reincarnation timing"]; then reincarnates at her site at full health, the site levelling its ground again. Only to a tribe that still has living people: otherwise her wait ends as any spirit, gone [exe]. A lone shaman (a sandbox where she is her tribe's only person) does not come back |
+| Dead { left } | the shaman, after dying | lying until `REINCARNATION` (467 turns, 39 s) after her death, `REINCARNATION_DROWNED` (332) when she died in the sea, fixed whatever her tribe's mana or population. The original, measured from the turn she is first dead: 468 on land (four deaths, with 20 or 1 other person in the tribe), 333 after a drowning (its spirit starts climbing at once; 349 from going under), the spirit's 467 / 332 ticks plus the death turn [exe, measured: rev/people.md "Shaman reincarnation timing"]; whether ours lands on that same turn is to check (docs/todo/units.md); then reincarnates at her site at full health, the site levelling its ground again. Only to a tribe that still has living people: otherwise her wait ends as any spirit, gone [exe]. A lone shaman (a sandbox where she is her tribe's only person) does not come back |
 | Spirit { left, climbing } | anyone else, after dying | Two variants (rev/people.md "Death and the spirit rise", `Unit::new_spirit` [exe, confirmed]): a wildman always, anyone else only if it died in a drowning-eligible spot (the same `is_sea` test `Action::Drowning` itself starts from), gets `climbing` - `SPIRIT_CLIMB_TICKS` (32 turns, 2.67 s), a real sustained rise of `SPIRIT_CLIMB_RATE` (40 height units/turn, no gravity, no deceleration) set directly on `motion.height` and bypassing the general physics step (no touchdown, no gravity - its own branch in `Unit::tick` instead); everyone else gets the brief, stationary `SPIRIT_CALM_TICKS` (4 turns, 0.33 s) variant. Either way the unit is gone from `GameMap::units` once `left` runs out (`UnitEvent::Gone`, removed at the end of the tick). The client rebuilds its unit views and shadows when the count changes and does not glide a unit from another one's place. Drawn (`art::pose_for`, `art::shown_dir`): the calm spirit as the body lying (the fall's lying frame, VSTART 38, the shaman's 85); the climbing one in its own pose (VSTART 40, a wildman's 31), a wildman's turning 91/2048 a turn from its facing (`WILD_SPIRIT_SPIN`, over the 8 sprite directions). |
 
 Health: 2000. Orders are ignored while drowning, dying or dead.
@@ -206,10 +206,20 @@ As traced, and ours (`formation.rs`, `GameMap::tend_formations`, before the unit
   sidestepping; it walks on alone after a 24-turn cooldown. One member left: the formation dissolves.
 
 Ours where the trace is silent or ours lacks the piece:
-- **[ours]** Which slot a member takes: the free one nearest to it. The original's "slot distance check (<= 64
-  difference)" on joining is not modelled.
-- **[guess]** The leader is kept as a unit id; when it leaves, the member closest to its own target leads in slot 0
-  (docs/todo/tick.md has the `[spec]` question).
+- **[ours]** Which slot a member takes: the free one nearest to it. The original (rev/orders.md "Formations, guard
+  posts and sidestepping", "Joining and the leader" [exe]) gives slots by index: a joiner takes the lowest free
+  slot, and only joins when that slot is no farther from the formation's target than the walker already is from
+  its own (so a walker ahead of the block never falls back into it); at creation the leader takes slot 0 and the
+  others follow in ring-scan order around the walker that triggered it; the last slot (11) is never used.
+- **[ours, a former guess]** The leader is kept as a unit id; when it leaves, the member closest to its own target
+  leads in slot 0. The original stores no leader: it is whoever is in slot 0. When a member leaves, each column of
+  the block closes up front to back; if the centre column is empty, slot 1 (else 2) steps into slot 0. So the new
+  leader is the member right behind the old one (else the front of the next column). The formation keeps its first
+  leader's point, heading, target and speed, and the point waits until the new leader reaches it (within 72); it
+  dissolves only at one member. In practice the block peels off from the front as each leader comes within 568 of
+  its target (seen live).
+- Live (rev/orders.md "Formation membership: exact type match, never mixed" [measured]): braves and warriors sent
+  together made two formations on the same turn, one per kind, 23 turns after the order (the 24-turn walk gate).
 - **[ours]** Ours has no sidestep search: a led step refused (a building, a cliff, the sea) lets the member go, and
   it plans its own route from there.
 - **[ours]** A formation tells each member how to move every turn (`WorldEvent::Led`, a `formation::Lead`), used
@@ -473,11 +483,26 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   attacker, guard or vehicle keeps its route until a step on it is refused (water, a wall, a cliff), then replans
   from there cell by cell through cell centres (`Unit::planned`, cleared by a new order, a retarget, a queue move
   or a refused step). A stranded unit tries again on its own `STRANDED_CHECK` (every 8 ticks, phased by id).
-  `[ours]`: the replanning after a refused step (the original's own move-order route search and its turn-order
-  "failed-route cache" are not traced). Given up: a walker under way does not take a shortcut that opens behind
-  it (a land bridge cast mid-walk), a new order does; an attacker with no way to its target waits for the target
-  to move a cell. This replaced replanning every walker on any write anywhere (one land bridge tick re-ran A*
-  for the whole map).
+  `[ours]`: the replanning after a refused step. Given up: a walker under way does not take a shortcut that opens
+  behind it (a land bridge cast mid-walk), a new order does; an attacker with no way to its target waits for the
+  target to move a cell. This replaced replanning every walker on any write anywhere (one land bridge tick re-ran
+  A* for the whole map).
+- The original (rev/people.md "Route planning and following" [exe], traced statically) plans differently:
+  - **No A\***: a greedy straight-line walker on the half-cell grid (4 neighbours, no diagonals) that follows a
+    wall both ways when blocked, tried first over gentle ground only (quarters with spread <= 210,
+    `WALK_ALT_DIFF2_SHALLOW`) and over all walkable ground (384) only when that fails; no per-step cost, no
+    shortest-path guarantee. Our A* stays `[ours]`.
+  - The route is planned once, when the order starts: at most 23 waypoints (cell centres), shared by every unit
+    sent from the same cell (or within one cell) to the same goal. A walker moves on to the next waypoint once
+    within 224 per axis of the current one.
+  - **A refused step never replans**: the walker side-steps (rev/orders.md "Formations, guard posts and
+    sidestepping") and keeps the same route and waypoint. A route is replanned only from its last stored waypoint
+    when the destination is still in another cell (the 23-waypoint cap), or when a boat leg fails.
+  - A failed search's (from cell, to cell) pair is cached for 16 turns (8 entries, the oldest replaced): any
+    search between the same two cells meanwhile fails at once, and a unit with no route heads straight at its
+    destination and becomes Stranded.
+  - Attack (kinds 19, 21) and guard-post (11) orders plan no route at all: they steer straight at the target and
+    only side-step (rev/orders.md "Order kinds and player commands").
 - The start cell may be impassable (ground raised into a cliff under her): she can step off it.
 - Stuck walkers: `Action::Attacking`'s `approach` and `follow_route` share `Unit::route_to`, so a blocked step
   corrects cell by cell at once instead of replanning the same straightened search again. A search for a case where `path::leg_is_clear` approves a straightened leg that then blocks on

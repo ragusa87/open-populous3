@@ -82,14 +82,16 @@ A page keeps its focused item between visits. No sound is played by any of this 
   centre at y 60). No animation of the background, no transition between pages (live: the new page is there 250
   ms after the click).
 - **Background sets** (`data/fenew`): an image, a palette, a 64-level brightness table (row 32 = unchanged, 0 about
-  38 %, 63 about 228 %) and a 50 % blend table. Set 1 for the start-up splash, set 0 for the menus.
+  38 %, 63 about 228 %) and a 50 % blend table. Set 1 for the start-up splash, set 0 for the menus. Formats, fonts,
+  logo, cursor, boxes, slider and every widget's position: "Files and widget placement" below.
 - **Fonts**: one sprite file per state and size (33 and 20 lines; WE/EE/RU code pages, system bitmap fonts for
   Chinese/Japanese): idle text dark olive, **highlighted** near white fading to pale khaki, plain labels
   orange-gold, titles flat gold, plus a blurred shadow set; a small 15-line one-colour font for small print. Glyph
   = character - 0x20, no spacing between glyphs. Cycles and toggles read "Label : <Value>" as one text; toggles
   show Yes/No, On/Off or High/Low.
 - **Highlight**: the hovered item (mouse mode) or the focused item (keyboard mode) is drawn in the highlighted
-  font; nothing else changes (no glow, no pulse). The active options tab is a gold label.
+  font; nothing else changes (no glow, no pulse). The active options tab is a label drawn in the label (lo)
+  font, not the title font ("Files and widget placement").
 - **Shadows lit by the cursor**: every glyph's shadow is drawn darkening the background at the glyph position
   pushed away from a light point by 1/32 of the distance, per axis:
   `shadow = glyph - ((light - glyph_centre) >> 5)`. The light is the mouse (mouse mode) or the focused item's
@@ -101,6 +103,141 @@ A page keeps its focused item between visits. No sound is played by any of this 
   a 23x22 knob (highlighted when hovered or focused, 1 px down-right while dragged); in-game sliders opaque.
 - **In the pause and star-map menus** the same pages are drawn over the 3D view; their text brightness pulses.
 - **Music**: the menu drone (sound.md "Music"); stopped by the movies.
+
+### Files and widget placement [exe, files]
+Traced 2026-12-15 from the exe and the French install's `data/fenew` (every file read with a script; nothing
+transcribed). The CJK bitmap fonts (`*.fon`, `*.bit`) are not decoded.
+
+**File lookup.** Every file is under `data/fenew/`. The exe asks for lowercase names (`data\fenew\feft20we.spr`),
+the install's files are mixed case, so lookups ignore case. Little-endian throughout. Screen 640 × 480 (W × H
+below), one 256-colour palette.
+
+**Two file families**, both layouts our parsers already read:
+
+| Family | Files | Layout |
+|---|---|---|
+| PSFB sprite bank | every `*.spr` | `PSFB`, u32 count, count × (u16 w, u16 h, u32 absolute offset), RLE rows (0 = end of row, n > 0 = n literal bytes, n < 0 = skip -n); all 57 shipped `.spr` files parse as such |
+| raw tables | `febackgN.dat`, `fepalN.dat`, `fefadeN.dat`, `feghostN.dat` | headerless, fixed sizes below; same layouts as the theme `pal0-X.dat`, `fade0-X.dat`, `ghost0-X.dat` |
+
+A sprite's pixel is, by file, a **palette index** (drawn opaque), a **light level** (a row of the fade table:
+drawn "through fade", `out = fade[src * 256 + dest]`, 0x459D60) or a palette index **blended** with the screen
+(`out = ghost[src * 256 + dest]`, 0x459E70). Both blits sign-extend the source byte, so only values 0-127 work;
+every shipped blend sprite stays under 128 (light levels 0-63, box tiles 12-97, slider 0-124).
+
+**Background sets** (`load_fe` 0x459940, table 0x5D71F0): 12 slots of `{febackgN.dat, fepalN.dat, fefadeN.dat,
+feghostN.dat}`, N = `0`-`9`, `a`, `b`; only 0 and 1 ship. Set 1 = the start-up splash (page 20), set 0 = every menu
+page. Buffers 0x749D28 / 0x749D18 / 0x749D1C / 0x749D20.
+
+| File | Size | Layout |
+|---|---|---|
+| `febackgN.dat` | 307 200 | 640 × 480 raw 8-bit palette indices, row-major, top row first, no header, no compression; copied to the screen as-is each frame (0x459100). Set 0 uses indices 11-115, set 1 0-239 |
+| `fepalN.dat` | 1024 | 256 × `{R, G, B, 0}`, **8-bit** components (not 6-bit VGA), pad always 0 |
+| `fefadeN.dat` | 16 384 | 64 × 256 brightness table, `out = fade[level * 256 + dest]`; row 32 identity, row 0 about 0.38 ×, 16 0.71 ×, 48 1.37 ×, 63 2.2 × (median ratios over the palette) |
+| `feghostN.dat` | 65 536 | 256 × 256 blend table, `out = ghost[src * 256 + dest]`; fully **symmetric**, best fit a 0.5 mix (mean RGB error 17 against 42-64 for 0.33 / 0.66): unlike the theme ghost table (0.66), operand order does not matter |
+
+Under Windows the exe replaces set 0's entries 0-9 and 246-255 with the system palette; no menu pixel uses them
+(background 11-115, every front-end sprite 0 or 11-236), so the file palette is used as-is.
+
+**Fonts** (`init_font_array` 0x4FD7C0, table 0x5D5B08, 12 records of 48 bytes: six file names `+00..+14`, one per
+code-page column WE, EE, RU, then three CJK columns; `+18` = 1 for a shadow font, drawn through fade; `+1C` = the
+font's shadow font, -1 none):
+
+| Index | Role | WE / EE / RU file | CJK | Glyph cells (WE) | Pixels |
+|---|---|---|---|---|---|
+| 0 | small text (style 0) | `feft15we/ee/ru.spr` | `font12j.fon` | 3-13 × 15 | one value (0): a mask, recoloured per text |
+| 1 | idle, 20 set | `feft20*.spr` | `font16j.fon`, `gbfnt16.bit` × 2 | 4-19 × 18-20 | palette (12-88) |
+| 2 | highlighted, 20 | `fehi20*.spr` | same | as 1 | palette (24-124) |
+| 3 | label (lo), 20 | `felo20*.spr` | same | as 1 | palette (0-124) |
+| 4 | title, 20 | `feti20*.spr` | same | 4-19 × 18-21 | palette (31-96) |
+| 5 | shadow, 20 | `fesd20*.spr` | same | as 1 for 213 of 224 glyphs | light levels 0-31 |
+| 6 | idle, 33 set | `feft33*.spr` | `font24j.fon` | 6-29 × 27-30 | palette (12-88) |
+| 7 | highlighted, 33 | `fehi33*.spr` | same | as 6 | palette (24-124) |
+| 8 | label (lo), 33 | `felo33*.spr` | same | as 6 | palette |
+| 9 | title, 33 | `feti33*.spr` | same | as 6 | palette (37-96) |
+| 10 | shadow, 33 | `fesd33*.spr` | same | as 6 for 223 of 224 glyphs | light levels 0-31 |
+| 11 | tiny (no widget uses it) | `fettwe/ee/ru.spr` | `font12j.fon` | 2-13 × 10 | palette |
+
+Fonts 1-4 and 6-9 take shadow font 5 / 10, fonts 0 and 11 none.
+- Each `.spr` font is a 224-sprite PSFB bank, glyph = character code - 0x20 (codes 0x20-0xFF).
+- Glyphs are **full cells, top-aligned**: a set's glyphs share nearly one height, so a glyph is drawn with its
+  top-left at the pen, which then advances by the glyph's width (no extra spacing). Text height = the tallest glyph.
+- A shadow glyph has the main glyph's cell size, its ink blurred over a wider area, and is drawn at the main
+  glyph's top-left plus the light offset ("Original look (rendering, specific to the original)", shadows).
+- **Style** (the widget's style field) picks a row of 0x5D5D78 (idle, highlighted, lo, title, shadow, mask flag):
+  style 0 = font 0 for every state (mask flag 1), style 1 = fonts 1-5, style 2 = fonts 6-10. Every main-menu and
+  options item is style 2; the load/save list rows and the version string are style 1.
+- **State font** (`fe_queue_text` 0x4FE4B0, first match): flag 0x02 highlighted, 0x04 title, 0x08 lo; else
+  highlighted when hovered (mouse mode, flag 0x10) or focused (keyboard mode, flag 0x20); else idle. A label's
+  colour field (`+18`): 0 or 2 lo, 1 highlighted, 3 title (0x45B741). So the active options tab (colour 2) is drawn
+  in the **lo** font.
+- Code-page column: WE by default, EE for language 7, RU for 8. The CJK columns name `font12j/16j/24j.fon`
+  (shipped) and `gbfnt16.bit` (not in this install; the exe also names `gbfnt24.bit`, `b5fnt16/24.bit` and `.idx`
+  files, loaded elsewhere): formats not decoded (headers start with the cell size 12 / 16).
+- Not traced: the exact recolour of the style-0 mask font (no main-menu or options widget uses it).
+
+**Logo** (0x459B70, table 0x5D72C0, 6 pairs `{felgsp<l>.spr, felgsd<l>.spr}`): the language (0x89BC6A) picks the
+suffix (byte map 0x459CCC over languages 1-11): 1 `fr`, 4 `sp`, 9 `tc`, 10 `ch`, 11 `ja`, every other `en`.
+`felgsp<l>.spr` holds 2 palette sprites: 0 the logo (its size varies by language, about 150-320 × 77-105), 1 an
+11 × 6 mark; `felgsd<l>.spr` one light-level sprite (0-30), its shadow. Logo and shadow each have top-left
+`(W/2 - w/2, 60 - h/2)` with their own size. Each frame: the shadow through fade at
+`base - ((light - (base + size/2)) >> 5)` per axis, the logo opaque at its base, then (not for language 11) the
+mark at `(logo_x + logo_w, logo_y)`. `Felgsp1.spr`/`Felgsd1.spr` and `Feglowsp.spr` are never loaded.
+
+**Cursor** (names 0x59D29C..0x59D2FC, loaded by `ui_sprites_init` 0x458790): `fepointe.spr`, one 26 × 27 palette
+sprite, the hardware pointer, hotspot (0, 0). `fecursor.spr`: 8 sprites of 128 × 128 light levels 32-63 (it only
+brightens); frame = a counter stepped every 100 ms (0x459100, wrapping), drawn through fade with its top-left at
+`(mouse_x - 64, mouse_y - 64)`, mouse mode only.
+
+**Boxes** (`feboxes.spr`, 28 sprites): tiles 0-10 are 16 × 16 palette indices 12-97 drawn **through the ghost
+table**. Whole-tile 9-slice (size 0x459420, draw 0x459580): top row tile 1, then 3 / 2 alternating (even column 3,
+odd 2), last 4; middle rows 10, fill 0, last 5; bottom row 6, 8 / 7 alternating, last 9. Tiles 11-18 (16 × 12) and
+19-27 (4 × 4) are not used by the traced code; `Feboxsp.spr` is never loaded. Inner padding 6 px (0x749DC0). A
+list box's size is in tiles (record `+30` columns, `+34` rows), row pitch = `(rows × 16 - 2 × 6) / visible rows`
+(`+38`): load page 30 × 12 tiles (480 × 192 px), 9 rows of 20 px; save page 30 × 11, 8 rows of 20 px.
+
+**Slider** (`feslider.spr`, 3 sprites): 0 the 308 × 19 track, through the ghost table; 1 the 23 × 22 knob, 2 the
+highlighted knob (both opaque). Knob top-left = `(track_x + ((308 - 23) × value) >> 16, track_y)`, value
+0..0x10000 clamped; the knob hangs 3 px below the track. Sprite 2 when hovered (mouse mode) or focused; while
+dragged sprite 2 at +1, +1. `igmslidr.spr` (same sizes, game-palette indices 130-247) replaces it in the pause and
+star-map menus.
+
+**Placement** (`fe_place_text` 0x4FE730, label case 0x45B741, list 0x45BA3B, slider 0x45D498):
+```text
+px = (x_frac * W) >> 16, then + 0 / + W/2 / + W - 1 for anchor left / centre / right; py the same with H
+the item's box (text extent, or the sprite / box size) is justified on that point: left 0, centre - width/2,
+  right - width; vertically likewise (0 = the box's top at py)
+```
+
+| Widget types | x / y fraction (i32 16.16) | anchor x, y (i16) | justify x, y (i16) | style |
+|---|---|---|---|---|
+| 4, 5, 8-12 (buttons, selector, text box, cycle, toggle, spinner) | `+10` / `+14` | `+18` / `+1A` | `+1C` / `+1E` | `+20`, text `+24` |
+| 2 label, 3 computed text | `+04` / `+08` | `+0C` / `+0E` | `+10` / `+12` | `+14`; label colour `+18`, text `+1C`, wrap width `+20` (640), line step `+24` (30) |
+| 6, 7 list box, table | `+04` / `+08` | `+0C` / `+0E` | `+10` / `+12` | `+14`; row alignment `+18`; size in tiles `+30` / `+34`; visible rows `+38` |
+| 13 slider | `+1C` / `+20` | `+24` / `+26` | `+28` / `+2A` | none |
+
+(Corrects `pop3-rev/docs/frontend-navigation.md`'s header table, which reads `+18`/`+1C` as the x/y anchors and the
+list box's `+30`/`+34` as row height and visible rows.)
+
+Every main-menu and options widget: x fraction 0, x anchor centre, x justify centre (centred on x 320), y anchor
+top, y justify top (y = the text's top row), style 2. Positions:
+
+| Widget | x fraction | y fraction | px (x, top) |
+|---|---|---|---|
+| Main menu: the 9 entries, in the tree's order | 0 | set by the page's on-enter hook (0x4C3290, which also clears every widget's hidden bit): `0x4AAA + k × 0x1000`, k = 0..8 (the static `0x4555 + k × 0x1000` is overwritten) | centred on 320, top 139 + 30k |
+| Main menu: version string (computed text, style 1, lo colour plus shadow, left / top) | `0x400` | `0xF555` | left 10, top 460 |
+| Options: each shown control of the active tab (spinner, cycles, toggles, selectors, sliders, the gamma label) | 0 | each frame (0x4C4840): `(y << 16) / 480`, y = 140, + 30 per shown control in list order | centred on 320, top 139 + 30k (truncation turns 140 into 139) |
+| Options tabs Game / Sound / Graphics, button or the label replacing the active one | `-0x3C00`, `0`, `+0x3C00` (-150, 0, +150 px) | `0xE000` | centred on 170 / 320 / 470, top 420 |
+| Options: Direct3D Options (button or label) | 0 | `0xD000` | centred on 320, top 390 |
+| Back (every page that has one) | 0 | `0xF2AA` | centred on 320, top 454 |
+
+In the options restack (type map 0x4C4C04) only labels, action buttons, selectors, cycles, toggles, spinners and
+sliders take a 30 px row; go-to buttons, computed texts, text boxes and lists keep their place. A slider row holds
+only the track (centred, top at the row); its name is the toggle in the row above (Sound / Music). Other pages:
+pages 1 and 2 title label at `0x5555` (160), their Yes / No at 190 / 220; load page title `0x4555` (130), list top
+160, Load button `0xC000` (360).
+
+Not traced: the in-game slider track's flag (0x5DA074 |= 0x10, probably the game renderer's see-through mode; the
+rendering notes say opaque).
 
 ## Encyclopaedia [exe]
 The in-level help window (the book button at the bottom of the side panel, F1, and the panel's "?" mode): a small

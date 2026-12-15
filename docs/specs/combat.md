@@ -234,7 +234,7 @@ one removed any other way (a plan cancelled) leaves none.
 followed each turn (`GameMap::spot_enemies`).
 - Who: braves, warriors and preachers (`looks_for_melee`; a preacher only starts a fight with a preacher or a shaman,
   `attack::may_attack`, and defends itself like anyone when attacked), and firewarriors once reloaded, as far as they throw (`GameMap::looking`; any enemy person, in a melee or
-  not: their own look is not traced); the preacher's sermon is its own look ("Sermon"); the shaman's look during some orders is TODO; spies and wildmen never look. On its kind's `look_every` (4 turns; preacher 2),
+  not: their own look is not traced); the preacher's sermon is its own look ("Sermon"); the shaman has her own look, below (ours: she never looks); spies and wildmen never look. On its kind's `look_every` (4 turns; preacher 2),
   phase 0.
 - Never at a spy settled in the looker's own tribe's disguise (`Unit::fools`, units.md "Spies"), nor at someone
   listening to a sermon of the looker's own side or an ally's ("Sermon": a third tribe's fighters may).
@@ -247,7 +247,18 @@ followed each turn (`GameMap::spot_enemies`).
   walking (every walk is on an order, the original's "going to the place") or attacking on its way, nothing;
   working (cutting, picking up, flattening, building, hammering, round a fire, praying), `sight_at_work`, its own
   cell; busy (fighting, panicking, thrown, casting, drowning, entering, inside, dead), no look at all [the order
-  kinds' split is the analysis' guess].
+  kinds' split is the analysis' guess]. Correction (2026-12-15, rev/combat.md "Auto-attack", the per-order bytes
+  re-read twice): walking on a move order and attacking a place or a person are not "nothing" in the original
+  but `sight_at_work` (its own cell for braves and warriors), or the full sight when the order carries the
+  self-issued flag (a self-issued attack does; a player's order's flag is not traced). Only a few order kinds
+  never look. Ours still gives walking and attacking nothing ([todo/combat.md](../todo/combat.md)).
+- The shaman's look [exe] (rev/combat.md "Auto-attack"): she never looks for an ordinary fight. Only while
+  carrying out an attack order (on a cell or a person), every 4 turns (phase 0), she checks for a free enemy
+  preacher or shaman (not fighting, not listening, alive, visible, not allied, not a disguised spy, not claimed)
+  in the square round her and, on a hit, drops her order and attacks it instead (an attack round her own cell).
+  She ignores ordinary enemies with this look, never preaches with it, and never looks when idle or walking.
+  Radius: her own cell for the computer's orders [exe]; 3 × 3 cells if a player's order carries the self-issued
+  flag [unverified].
 - What: the square of cells (sight rounded down to even, + 1) around it, row by row from a corner (`square`); the
   first match wins, not the nearest: an enemy person it may attack and that is not a wildman (0xFF tribeless,
   confirmed - rev/people.md "Wildmen"; `attack::may_attack` itself no longer excludes one on its own, an

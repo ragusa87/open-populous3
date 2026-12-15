@@ -84,9 +84,11 @@ state-by-state detail, for whoever wants to cross-check the exact exe behaviour,
   defence tasks instead, based on activity near the tribe's own base** (task 9): the one place the AI reacts to
   something happening nearby without a script telling it to, though notably this still never reaches the generic
   attack task (20) - it is its own, separate, smaller-scale reactive response.
-- **Wander near the tribe's base** (task 11) and **post a spare defender there, gated by a defender quota**
-  (task 15): close siblings sharing the same "pick a safe nearby point" search; task 15 only acts if the tribe
-  judges itself short of posted defenders.
+- **Preach** (task 11; corrected 2026-12-15, an earlier reading here called it "wander near the tribe's base")
+  and **post a spare defender there, gated by a defender quota** (task 15): close siblings sharing the same "pick
+  a safe nearby point" search; task 15 only acts if the tribe judges itself short of posted defenders. Task 11 is
+  `PREACH_AT_MARKER`'s task and task 9's preacher-defence spawn, gated by `STATE_PREACH` ("Rally, preach and
+  convert at a marker (tasks 25, 11, 2)" below).
 - **The attack task** (task 20): the only task type EVER enqueued from `DO ATTACK` and the only task type NEVER
   enqueued autonomously - see above.
 - **Train people** (task 26) and a closely related training-quota sibling (task 28): computes how many of each
@@ -103,9 +105,10 @@ state-by-state detail, for whoever wants to cross-check the exact exe behaviour,
   assembling a themed escort group around a specialist unit, garrison staffing (including actively evicting the
   wrong occupant type), an enemy-spotted alert with no combat order attached, the shaman's own automatic
   spell-casting, filling a drum tower's garrison, recovering a lost unit or vehicle, vehicle positioning/patrol
-  (task 27, PopScript's `VEHICLE_PATROL`), and an unconditional mass rally to a nearby point (task 25, PopScript's
-  `SEND_ALL_PEOPLE_TO_MARKER`) - each confirmed as a distinct, real behaviour, though a couple of the larger ones
-  (vehicle dispatch, garrison coordination) interleave more than one job in a single handler and weren't fully
+  (task 27, PopScript's `VEHICLE_PATROL`), and `SEND_ALL_PEOPLE_TO_MARKER`'s own rally (task 25: the whole tribe
+  to the first walkable cell of a spiral round the marker, not a random point near home; corrected 2026-12-15,
+  "Rally, preach and convert at a marker (tasks 25, 11, 2)" below) - each confirmed as a distinct, real
+  behaviour, though a couple of the larger ones (vehicle dispatch, garrison coordination) interleave more than one job in a single handler and weren't fully
   picked apart this session.
 
 **Two PopScript-side contradictions, not resolved this session** (`ai-scripts.md`'s own opcode-to-task notes
@@ -285,6 +288,137 @@ range: squared cell distance <= range(shaman, spell)^2 + 2 ("SPELL_ATTACK and GE
   at least 1). The base marker does not move the home point. `RESET_BASE_MARKER` (unused in the shipped scripts)
   was not traced.
 
+### Rally, preach and convert at a marker (tasks 25, 11, 2) [exe]
+Traced 2026-12-15 (static). `SEND_ALL_PEOPLE_TO_MARKER`, `PREACH_AT_MARKER` and `CONVERT_AT_MARKER` (cases
+`0x48D03F`, `0x48CE9E`, `0x48CE5D` of `interpret_script`) each read one marker index `m` and call one helper;
+none gives an order itself, each hands the job to the task queue ("Native AI"). The marker's cell comes from the
+table `0x89B7A5`.
+
+**Commit, then order** (the AI's own "select, then right-click", the same idiom as `DEFEND_SHAMEN` in "Shaman
+targeting, guards and the base marker"): the task puts the people it wants in person state 14 (held, selected),
+queues up to 8 order templates (`0x435730`), hands them to every held person (`0x4359B0`: wipes that person's
+groups, template i in slot i, slot 0 runs first; a template is skipped for a type not in that order kind's type
+mask, record `0x5A7DC0 + kind*22 + 4`; a ghost needs mask byte +13 bit 0x4 instead), then releases everyone still
+held to their type's default state (`0x418CE0(tribe, 14)`) so the orders run. A per-tribe order lock (`tribe+0x596`
+bit 0x2, owner slot `tribe+0x5B3`; `0x4F5C80`/`0x4F63A0`) lets one task at a time run this; the attack task (20)
+always gets it.
+
+`SEND_ALL_PEOPLE_TO_MARKER m` (helper `0x4E6440`, task 25 `0x4CF2E0`):
+```text
+enqueue: a free task slot -> task 25 {m}. No STATE_* gate, no "already running" check: two calls in a row
+         queue two rallies.
+task 25:
+  0: take the order lock
+  3: EVERY person in the tribe's list (tribe+0x881) except those with +0xC bit 0x100000 (drowning, or
+     carbonised by lightning: dying) -> state 14
+  4: next tick
+  5: point = the first of 23 tries (i = 0..22) along the outward square spiral round the marker cell (0x49C890),
+     snapped to the 2x2-cell grid ((c & ~1) + 1) * 256 per axis, whose ground kind (0x518200) is 0 (walkable
+     land: no building, not coast or sea)
+     found:     one template, kind 3 (move) to the point; hand it out; release
+     not found: no order; release (everyone stays where it is, its groups untouched)
+  6: done
+```
+- Who: the whole tribe, with no busy, housed or aboard filter. The shaman too (kind 3's mask 0xFC: brave,
+  warrior, preacher, spy, firewarrior, shaman), and people fighting or working are pulled out of what they do.
+  Wildmen are not in the list. Ghosts are held, then only released (kind 3's byte 13 is 0x40, bit 0x4 clear).
+- Housed or boarded people are not excluded: a housed person (state 21, `+0xE` bit 0x80) is held and given the
+  move like anyone. Whether the move takes it cleanly out of its hut or boat is not traced (unverified; live:
+  watch a hut occupant's `+0x2C`/`+0xE` on a level that uses the command).
+- They stay: one point for all, the task ends once the orders are out, nothing brings them back. At the point
+  they fall into ordinary idle behaviour, free for the next task that recruits them (inferred).
+
+`PREACH_AT_MARKER m` (helper `0x4F4520`, task 11 `0x4C8C50`):
+```text
+enqueue:
+  bail if an own person on the marker cell is already preaching, or an own preacher's active group target is
+       exactly that cell (0x4F5680: no second sermon at the same marker)
+  preacher = the nearest eligible preacher to the marker (0x4F7DC0, type 4 only, nearest mode, flags 0x47)
+       -> bail if none
+  bail if no free task slot, or the task-11 gate (0x4627F0) fails: STATE_PREACH (tribe+0x59A bit 11) on, no
+       task 11 running in this tribe, the tribe's preacher count (tribe+0xA2F) > 0, more than 4 of the 10 task
+       slots free
+  task 11 {preacher, marker cell}, starting at sub-state 4
+task 11:
+  every tick: abandon if the preacher is gone or dead, or the task was cancelled
+  4: take the order lock; cooldown tribe+0x5B1 = 20; hold the preacher (state 14) unless its +0xE bit 0x10
+  5: next tick
+  6: templates: kind 19 (attack a place) at the cell, extra bytes (2, 2) [meaning not traced];
+                kind 17 (sermon at a place) at the cell centre
+     hand out, release -> slot 0 = kind 19, slot 1 = kind 17
+  7: done
+```
+- Who: one preacher, the nearest eligible one (smallest wrap-around distance, stopping early on one within 18
+  cells on both axes). Flags 0x47 reject a preacher garrisoned in a drum or guard tower (`0x4F3200`), a ghost, one
+  linked (`+0x9F`) to a busy unit (`0x4F7720`), and one inside a building whose type has flag 0x40 that is at its
+  occupant threshold (`0x4F61F0`, so a staffed building is not emptied; reading unverified). They accept one that
+  is: at rest (`0x4F25B0`: states 1, 13, 17, 18, 19, 21, 30 with `+0xAF == 0`; state 21 is housed, so a preacher
+  resting in an ordinary hut can be picked); on a melee-ring order (kind 11 or 25); already preaching within
+  `tribe+0x36C` of the AI home point; flagged available (`+0x14` bit 0); or on a kind-6 order or with `+0x76 &
+  0x804`. The pick clears its `+0x14` bit 0 (claimed).
+- What it does: walks to the marker on an attack-at-a-place order ("Starting a melee", rev/combat.md), then starts
+  a sermon there (kind 17, the sermon machine of rev/preach.md "Preacher conversion").
+- It stays: after 840 turns the sermon frees its listeners only if another order is queued; with none it goes
+  back and preaches again, until something re-tasks it.
+- What `STATE_PREACH` gates: task 11 as a whole, checked by `PREACH_AT_MARKER` and by task 9's own spawn
+  (`0x4C5CF0`). When `INT_ATTR_USE_PREACHER_FOR_DEFENCE` (attribute 31) is non-zero and `tribe+0x596` bit 0x8 is
+  clear, task 9 picks task 11 on a 1-in-2 roll, else task 15 (a spare defender). That task 11 starts at
+  sub-state 2: a random point round the AI home point (`0x4F6020`), radius `(0x9607F8[tribe] - tribe+0x36C) * 4`
+  (24 when that is 0), up to 23 tries with task 25's ground check plus `0x4F3EF0`; the nearest eligible preacher
+  to it (flags 0x44); the same two orders. So with `STATE_PREACH` off a tribe never preaches on its own or by
+  script; with it on and the attribute set, idle preachers also go and preach at random spots near home. A
+  preacher's ordinary auto-look (rev/combat.md "Auto-attack") does not depend on it.
+
+`CONVERT_AT_MARKER m` (helper `0x4F44B0`, consumed by task 2 `0x4C7370`, `MED_MAN_GET_WILD_PEEPS`):
+```text
+helper: tribe+0x5A6 = marker cell; tribe+0x596 |= 0x40. Nothing else: no task, no order, no unit picked.
+task 2: queued by its goal (0x4E5900) only while STATE_MED_MAN_GET_WILD_PEEPS (bit 2) is on, at least one
+        wildman is on the map (0x89BC76 != 0) and no task 2 runs
+  every tick: the shaman must exist and pass 0x4F2430 (not read), else abandon
+  0: target = home point; if tribe+0x596 bit 0x40: target = tribe+0x5A6, CLEAR the bit (one shot), as is;
+     else target = a search (0x4F87F0; failure -> abandon)
+  2: snap the target to a usable cell (spiral, 0x4F5D30; failure -> abandon); go on if the tribe has a boat or
+     a balloon (0x4F6AF0, vehicle counts, reading unverified) or the shaman can step toward it; else abandon
+  4: take the order lock
+  5: the shaman must be at rest (states 1, 13, 17, 18, 19, 21, 30, +0xAF == 0), else abandon; hold her
+     (state 14) unless +0xE bit 0x10; cooldown tribe+0x5B1 = 20
+  6: next tick
+  7: kind 3 (move) to the target; hand out, release; counter = 0
+  8 (every tick until done):
+     n = wildmen in the radius-3 square round the target
+     counter += the number of busy task slots; counter > 600 -> stand down, done
+     hill-climb: try target +-6 on x, then +-6 on z (marker units); keep whichever has the most wildmen
+       (n = that count); the target moves there
+     she is NOT at rest and n <= 3:
+         more than 4 wildmen in the radius-3 square round HER cell and the cast gates pass:
+             cast Convert at the target, a move to her own position (stop), done
+         else wait
+     else (at rest, or n > 3):
+         n == 0: stand down, done
+         the gates pass and dist^2(target, her cell) <= (Convert's range in cells)^2 (cast range / 512):
+             cast Convert at the target, a move to her own position, done
+         else wait
+  cast gates: free to cast (0x4C2D80), mana >= Convert's cost (spell 17), the recent-casts bucket (0x4F2100);
+              the cast goes through the AI's spell entry 0x4F4DE0, the one SPELL_ATTACK and ATTACK use
+  stand down: unless something linked to her references her back, wipe her orders, back to her default state,
+              her stand position (+0x68/+0x6A) = her own 2x2 cell (or that building's door point)
+```
+- Spell, not a walk: she casts the Convert spell (id 17), paying its mana and passing the bucket like any AI cast
+  (rev/spell-effects.md "Convert wild"). The walk is only the approach, then the target drifts toward the densest
+  wildmen in 6-unit steps and she casts once it is in range.
+- Who: only the shaman, and only when at rest at step 5; busy then, the task is dropped and the marker request
+  with it (the bit was already cleared at step 0).
+- Gates: `CONVERT_AT_MARKER` alone does nothing. It takes effect when the next task 2 starts, which needs
+  `STATE_MED_MAN_GET_WILD_PEEPS` on and a wildman on the map. A later call before that overwrites the cell;
+  with the state off the request just sits there.
+- She stays: after the cast she is given a move to where she stands; after a stand-down her stand point is set
+  where she is. Nothing walks her home.
+- The `> 3` test picks which cast branch applies (at range once at rest, or early while walking if more than 4
+  wildmen surround her); it does not make her skip dense clusters (corrects an earlier pop3-rev reading).
+
+Timing: a task moves at most one sub-state per AI task tick, and the lock can hold one at step 0/4 for several
+ticks. How often a tribe's tasks run was not re-read (unverified), so the waits are not in turns.
+
 ### Level 1, live: when red trains, and what the bridge really triggers [measured]
 Two live runs of the campaign's level 1 (red runs `cpscr010`, ai-scripts.md "Worked example"). Run 1 played the
 level the normal way (totem prayers, Land Bridge to the vault island, red brave killed, shaman in the vault,
@@ -315,7 +449,9 @@ were read every turn (raw logs and method: pop3-rev `docs/cheat.md` "Level 1 AI 
   for as long as the warrior count is still 0, and that count only rises when a warrior comes out, not when a
   brave is sent. So the number of warriors made = the number of 128-turn ticks spent at 0 warriors that found an
   idle brave.
-- `MAX_TRAIN_AT_ONCE` 1: the second brave waits outside until the first has come out, then goes in.
+- `MAX_TRAIN_AT_ONCE` 1: the second brave waits outside until the first has come out, then goes in. (The
+  building does that for any tribe: a human's trainees too go in one at a time, rev/buildings.md "Training
+  buildings", measured 2026-12-15.)
 - Measured:
 
 | Kill at | Red braves | Tick → brave sent | Brave at the door | Warrior out | Inside |
@@ -339,10 +475,11 @@ were read every turn (raw logs and method: pop3-rev `docs/cheat.md` "Level 1 AI 
   buildings"' open "one at a time vs five together" question: one at a time, at least for a fresh hut.
 - Again on 2026-12-04 (blue, 8 braves sent into a fresh warrior hut one by one, `mesurements/train_level1.log`):
   warriors out at turns 11 077, then 12 829, 12 929, 13 029, 13 129, 13 229, 13 329, 13 425 - 100 turns apart
-  after the second, but 1 752 turns between the first two (not explained; the hut's own mana store refilling is
-  the likely cause, "Training buildings"). Each time the brave's record went and a warrior record appeared on the
-  same turn, often under another thing id. Housed braves could not be sent: clicking the house, or the occupant
-  icons over it, gives no order.
+  after the second; the 1 752 turns between the first two is no gap to explain: the log shows the second brave was
+  only ordered at turn 12 739 (corrected 2026-12-15; the 100 turns are rev/buildings.md "The queue at the door"'s
+  12-turn gate, ~20 turns walking in and 66-68 filling the store). Each time the brave's record went and a
+  warrior record appeared on the same turn, often under another thing id. Housed braves could not be sent:
+  clicking the house, or the occupant icons over it, gives no order.
 
 **The bridge alone triggers nothing offensive.**
 - Red's land-connection check (`$50` in ai-scripts.md's worked example) is confirmed: after the first Land Bridge
@@ -358,6 +495,11 @@ were read every turn (raw logs and method: pop3-rev `docs/cheat.md` "Level 1 AI 
   script's `SET_DEFENCE_RADIUS 7`), by red's free warrior and then 6 braves, all given an order within ~30 turns
   and fighting at once. Result: 6 red braves and 1 red warrior died, then the 3 blue warriors. The red shaman
   did not take part; red's housed warrior came out only after the fight.
-- Killing red's shaman ends the level at once: with the script's reincarnation switch off, every red person died
-  on the same turn as the shaman (Lightning on a group, turn 26 140; 7 deaths including braves 10 cells away), and
-  "Niveau réussi" showed.
+- Red's shaman died with all of red, and the level was won (Lightning on a group, turn 26 140; 7 deaths including
+  braves 10 cells away). **Corrected 2026-12-15** (re-read of the log, pop3-rev `mesurements/ai_level1.log`, and
+  the death handler traced): this was read as "with reincarnation off, every person dies with the shaman"; it was
+  not. All 7 red people (5 braves, 1 warrior, the shaman, standing together) went into person state 44
+  (lightning-carbonized, set only by the lightning bolt) on the same turn, 26 122, and into state 3 together on
+  26 139; the "braves 10 cells away" had been thrown there by the strike. Red had no one else, so it went out at
+  the next tribe-out check and the level was won. Reincarnation off only stops the shaman coming back
+  (rev/people.md "Shaman reincarnation timing").
