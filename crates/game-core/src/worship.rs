@@ -52,6 +52,9 @@ pub fn pace_point(prison: &crate::building::Building, rx: u32, rz: u32) -> (u16,
     ))
 }
 
+/// `GET_HEAD_TRIGGER_COUNT` for a disabled trigger: negative [exe]; which number is not traced [guess].
+pub const DISABLED: i32 = -1;
+
 impl GameMap {
     /// The vault of knowledge whose footprint (grown by `enter::ENTER_MARGIN`) holds `at`, if it still
     /// teaches (not spent).
@@ -206,8 +209,9 @@ impl GameMap {
     }
 
     /// `GET_HEAD_TRIGGER_COUNT` (ai-scripts.md): the gifts the trigger at world point `at` has left - a totem on its
-    /// cell (`NumOccurences` less those given), else a vault there (1 until it granted) - 0 for none or one gone.
-    /// [ours: "left" rather than "given" read from level 1's script, which tells of the vault's discovery on `< 1`]
+    /// cell (`NumOccurences` less those given), else a vault there (1 until it granted), else a trigger thing there
+    /// (`NumOccurences` less its firings, `DISABLED` once disabled) - 0 for none, one gone or one without a limit. [ours: "left" rather than "given" read from level 1's script, which tells of the vault's
+    /// discovery on `< 1`]
     pub fn head_triggers_left(&self, at: (u16, u16)) -> i32 {
         let cell = |p: (u16, u16)| (p.0 / 512, p.1 / 512);
         if let Some(t) = self.totems.iter().find(|t| cell((t.x, t.z)) == cell(at)) {
@@ -221,8 +225,16 @@ impl GameMap {
             .buildings
             .iter()
             .find_map(|b| b.vault.filter(|_| b.covers(at, 0)));
-        vault.map_or(0, |v| {
-            matches!(v.phase, crate::vault::VaultPhase::Praying { .. }) as i32
+        if let Some(v) = vault {
+            return matches!(v.phase, crate::vault::VaultPhase::Praying { .. }) as i32;
+        }
+        let trigger = self.triggers.iter().find(|t| t.cell == cell(at));
+        trigger.map_or(0, |t| {
+            if t.enabled {
+                t.occurrences.saturating_sub(t.fired) as i32
+            } else {
+                DISABLED
+            }
         })
     }
 
@@ -966,6 +978,21 @@ mod tests {
             0,
             "nothing there"
         );
+    }
+
+    #[test]
+    fn head_trigger_count_of_a_trigger_thing_is_its_firings_left_and_negative_once_disabled() {
+        use crate::trigger::LevelTrigger;
+        let (mut map, _, _) = sandbox();
+        let at = (40 * 512 + 100, 40 * 512 + 100);
+        let mut t = LevelTrigger::scripted((40, 40), crate::tribes::Owner::Wild, Vec::new(), 3);
+        t.fired = 1;
+        map.triggers.push(t.clone());
+        assert_eq!(map.head_triggers_left(at), 2);
+        map.triggers.last_mut().unwrap().occurrences = 0;
+        assert_eq!(map.head_triggers_left(at), 0, "no limit");
+        map.triggers.last_mut().unwrap().enabled = false;
+        assert_eq!(map.head_triggers_left(at), DISABLED);
     }
 
     #[test]

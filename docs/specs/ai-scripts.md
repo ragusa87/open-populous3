@@ -768,8 +768,8 @@ confirmed as task 24").
 - `IS_BUILDING_NEAR model x z team radius $v` (**not implemented**) and `IS_PRISON_ON_LEVEL $v` (1 while a prison
   exists, else 0 [exe]; **implemented**: any prison building on the map, `ai_script.rs`; its argument is the
   variable written, a `var_field`, as `$v` says, not a plain field).
-- `PARTIAL_BUILDING_COUNT`: the `INT_x_BUILDING_*` counts then include unfinished and damaged buildings. Ours: for
-  the next read only [guess: every use reads right after its own `PARTIAL_BUILDING_COUNT`]. The counts
+- `PARTIAL_BUILDING_COUNT`: the next `INT_x_BUILDING_*` count read (those only) includes unfinished and damaged
+  buildings, then the flag clears; it carries across turns until read [exe] (`TribeScript::partial`). The counts
   (`INT_<c>_BUILDING_*`, 1066 + 16 x block + type, and `INT_<c>_PERSON_*`, 1146 + 6 x block + type; block 0 this
   player, then blue, red, yellow, green) read the map (`ai_script.rs` `building_count`, `person_count`): built
   ones only otherwise, living people.
@@ -795,7 +795,9 @@ confirmed as task 24").
   `NumOccurences` times (0: no limit, the tutorial's warriors brought back after each wrong try). [files] Each of the
   tutorial's 13 fired markers holds exactly one trigger thing on its cell.
   `GET_HEAD_TRIGGER_COUNT x z $v` gives the activations left at the trigger on that point's cell (a totem's
-  `NumOccurences` less those given, a vault's 1 until it granted; 0 once gone), and `REMOVE_HEAD_AT_POS x z` sinks
+  `NumOccurences` less those given, a vault's 1 until it granted, another trigger thing's `NumOccurences` less its
+  firings; 0 once gone, for an unlimited one or with no trigger; negative for a disabled one [exe], ours -1 [guess:
+  which number is not traced], for a trigger thing standing alone only, a totem or vault keeping its own state), and `REMOVE_HEAD_AT_POS x z` sinks
   it. Points as for messages: the centre of the cell, `((x & ~1) + 1) x 256` world units. "Left", not "given"
   [ours, read from the scripts]: the 11 points cpscr057 (the tutorial), cpscr010 (level 1) and cpscr021 (level 7)
   query each land on a totem's or vault's trigger, and every test reads as "this head is done" (`== 0` or

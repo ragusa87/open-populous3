@@ -117,8 +117,8 @@ fn counted_tribe(block: u16, owner: TribeId) -> Option<TribeId> {
 }
 
 /// `INT_<c>_BUILDING_<type>` (1066..1145, 16 types per tribe block): the tribe's buildings of that type, built
-/// ones only unless a `PARTIAL_BUILDING_COUNT` came just before (it lasts one read [guess: every script reads
-/// after its own]). The current object-editor slot and the second boat/airship huts count 0.
+/// ones only unless a `PARTIAL_BUILDING_COUNT` came before (it lasts until one building count reads it, across
+/// turns). The current object-editor slot and the second boat/airship huts count 0.
 fn building_count(
     map: &GameMap,
     owner: TribeId,
@@ -252,6 +252,9 @@ pub(crate) struct TribeScript {
     pub owner: TribeId,
     script: Script,
     interp: Interpreter,
+    /// `PARTIAL_BUILDING_COUNT` given and not read yet.
+    #[serde(default)]
+    partial: bool,
 }
 
 impl TribeScript {
@@ -276,6 +279,7 @@ impl TribeScript {
                 block: ast::Block(Vec::new()),
             },
             interp: Interpreter::new(),
+            partial: false,
         }
     }
 }
@@ -310,6 +314,7 @@ pub(crate) fn load_tribe_scripts(dat: &Path, ai_scripts: [u8; TRIBES]) -> Vec<Tr
                 owner: TribeId::from_u8(owner as u8)?,
                 script,
                 interp: Interpreter::new(),
+                partial: false,
             })
         })
         .collect()
@@ -319,7 +324,8 @@ pub(crate) fn load_tribe_scripts(dat: &Path, ai_scripts: [u8; TRIBES]) -> Vec<Tr
 struct ScriptEnv<'a> {
     map: &'a mut GameMap,
     owner: TribeId,
-    /// `PARTIAL_BUILDING_COUNT` given: the next building count read takes unfinished and damaged ones in.
+    /// `PARTIAL_BUILDING_COUNT` given: the next building count read takes unfinished and damaged ones in
+    /// (`TribeScript::partial` between turns).
     partial: std::cell::Cell<bool>,
     /// The ground its commands reshaped (`TRIGGER_THING`'s gifts).
     dirty: Vec<crate::terrain::DirtyRect>,
@@ -1383,12 +1389,13 @@ impl GameMap {
             let mut env = ScriptEnv {
                 map: self,
                 owner: ts.owner,
-                partial: std::cell::Cell::new(false),
+                partial: std::cell::Cell::new(ts.partial),
                 dirty: Vec::new(),
                 vanished: Vec::new(),
             };
             ts.interp
                 .run_turn(turn, ts.owner.as_u8() as u32, &ts.script, &mut env);
+            ts.partial = env.partial.get();
             dirty.append(&mut env.dirty);
             vanished.append(&mut env.vanished);
         }
@@ -1480,6 +1487,7 @@ mod tests {
             owner: TribeId::Blue,
             script: set_reincarnation(on),
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
     }
@@ -1539,6 +1547,7 @@ mod tests {
                 args: vec![],
             }),
             interp: Interpreter::new(),
+            partial: false,
         }];
         assert!(!map.user_inputs_disabled);
         map.tend_ai_scripts();
@@ -1550,6 +1559,7 @@ mod tests {
                 args: vec![],
             }),
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         assert!(!map.user_inputs_disabled);
@@ -1579,6 +1589,7 @@ mod tests {
             owner: TribeId::Yellow,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         assert!(map.site_of(TribeId::Blue).is_none());
@@ -1598,6 +1609,7 @@ mod tests {
             owner: TribeId::Blue,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         assert!(
@@ -1636,6 +1648,7 @@ mod tests {
             owner: TribeId::Red,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         let active = map.active_flyby.as_ref().unwrap();
@@ -1747,6 +1760,7 @@ mod tests {
             owner,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         map
     }
@@ -1789,11 +1803,13 @@ mod tests {
                 owner: TribeId::Blue,
                 script: every_auto_attack_on.clone(),
                 interp: Interpreter::new(),
+                partial: false,
             },
             TribeScript {
                 owner: TribeId::Red,
                 script: every_auto_attack_on,
                 interp: Interpreter::new(),
+                partial: false,
             },
         ];
         map.now = Tick::from_wire(2);
@@ -1869,6 +1885,7 @@ mod tests {
             owner: TribeId::Blue,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         let tower = map
@@ -1910,6 +1927,7 @@ mod tests {
             owner: TribeId::Blue,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         for _ in 0..400 {
@@ -1958,6 +1976,7 @@ mod tests {
             owner: TribeId::Blue,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         // STATE_AUTO_ATTACK off and INT_ATTR_MAX_ATTACKS 0 by default: the attack does nothing yet.
         map.tend_ai_scripts();
@@ -2258,7 +2277,12 @@ mod tests {
             "INT_B_BUILDING_SMALL_HUT: built only"
         );
         env.do_call(&call("PARTIAL_BUILDING_COUNT", vec![]));
-        assert_eq!(env.int_var(InternalVar(1082)), 2, "with the site");
+        env.int_var(InternalVar(1147));
+        assert_eq!(
+            env.int_var(InternalVar(1082)),
+            2,
+            "with the site, a person count between"
+        );
         assert_eq!(env.int_var(InternalVar(1082)), 1, "for one read");
         assert_eq!(
             env.int_var(InternalVar(1072)),
@@ -2281,6 +2305,19 @@ mod tests {
             "INT_M_PERSON_SHAMAN"
         );
         assert_eq!(env.int_var(InternalVar(1170)), 0, "INT_G_PERSON_WARRIOR");
+    }
+
+    #[test]
+    fn partial_building_count_carries_into_the_next_turn_until_read() {
+        let mut map = flat_map(TribeId::Red);
+        map.tribe_scripts = vec![TribeScript {
+            owner: TribeId::Red,
+            script: script_of(vec![call("PARTIAL_BUILDING_COUNT", vec![])]),
+            interp: Interpreter::new(),
+            partial: false,
+        }];
+        map.tend_ai_scripts();
+        assert!(map.tribe_scripts[0].partial, "kept for the next turn");
     }
 
     #[test]
@@ -2480,6 +2517,7 @@ mod tests {
             owner: TribeId::Blue,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         assert_eq!(map.ai_attr(TribeId::Blue, InternalVar(1025)), 1);
@@ -2526,6 +2564,7 @@ mod tests {
                 ],
             )]),
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         map.tribe_scripts.clear();
@@ -2541,6 +2580,7 @@ mod tests {
             owner: TribeId::Red,
             script: script_of(vec![call(name, vec![Arg::Field(Field::Const(marker))])]),
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         map.tribe_scripts.clear();
@@ -2565,6 +2605,7 @@ mod tests {
                 ],
             )]),
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         map.tribe_scripts.clear();
@@ -2690,6 +2731,7 @@ mod tests {
                     .collect(),
             ),
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         map.tribe_scripts.clear();
@@ -2828,6 +2870,7 @@ mod tests {
                 vec![Arg::Field(Field::Const(70))],
             )]),
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         assert!(!map.totems[0].dormant);
@@ -2853,6 +2896,7 @@ mod tests {
             owner,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         map.ai_attr(owner, InternalVar(1025))
@@ -3153,6 +3197,7 @@ mod tests {
             owner: TribeId::Blue,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         let attacker = map
@@ -3291,6 +3336,7 @@ mod tests {
             owner: TribeId::Red,
             script,
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts(); // turn 0's setup block
 
@@ -3698,6 +3744,7 @@ mod tests {
                 block: Block(vec![Stmt::Do(call)]),
             },
             interp: Interpreter::new(),
+            partial: false,
         }];
         map.tend_ai_scripts();
         for _ in 0..400 {

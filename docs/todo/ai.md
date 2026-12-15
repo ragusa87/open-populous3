@@ -48,8 +48,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   a chain of Erosions over the first minutes.
 - [ ] Queries still answering nothing: the remaining human-watching queries; the rest of `headcount`/`housing` as
   internal variables.
-- [ ] `GET_HEAD_TRIGGER_COUNT` is the trigger's `NumOccurences` left (0 also for unlimited, negative when
-  disabled); `PARTIAL_BUILDING_COUNT` affects only the next building-count read, then clears (same section).
 - [ ] Camera commands: `ZOOM_TO`'s angle, `TRACK_TO_MARKER`, `TRACK_SHAMAN_TO_ANGLE`, `CAMERA_ROTATION`/
   `STOP_CAMERA_ROTATION`.
 - [ ] Message commands left (unused by the shipped levels): `SET_MSG_DELETE_ON_RMB_ZOOM`,
