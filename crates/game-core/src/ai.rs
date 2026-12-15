@@ -1479,6 +1479,19 @@ impl GameMap {
         goal: AttackGoal,
         damage: i32,
     ) -> AttackResult {
+        self.ai_attack_via(owner, target_team, count, goal, damage, None)
+    }
+
+    /// `ai_attack`, the force gathering again at `regroup` (`m1`) on its way.
+    pub(crate) fn ai_attack_via(
+        &mut self,
+        owner: TribeId,
+        target_team: TribeId,
+        count: i32,
+        goal: AttackGoal,
+        damage: i32,
+        regroup: Option<(u16, u16)>,
+    ) -> AttackResult {
         if !self.ai_state(owner, state::AUTO_ATTACK) || self.ai_attr(owner, InternalVar(1025)) <= 0
         {
             return AttackResult::AtCap; // STATE_AUTO_ATTACK off, or INT_ATTR_MAX_ATTACKS 0 ("0 ignores every attack")
@@ -1505,9 +1518,10 @@ impl GameMap {
             .take(count.max(0) as usize)
             .map(|u| u.id)
             .collect();
-        match self.ai_muster_point(owner) {
-            Some(at) => self.ai_muster(owner, at, target, fighters, damage),
-            None => self.ai_launch(owner, target, fighters, damage),
+        match (self.ai_muster_point(owner), regroup) {
+            (Some(at), then) => self.ai_muster(owner, at, target, fighters, damage, then),
+            (None, Some(at)) => self.ai_muster(owner, at, target, fighters, damage, None),
+            (None, None) => self.ai_launch(owner, target, fighters, damage),
         }
         AttackResult::Queued
     }

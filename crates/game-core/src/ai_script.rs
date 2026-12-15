@@ -339,9 +339,14 @@ impl ScriptEnv<'_> {
         let Some(&Arg::Field(marker)) = args.first() else {
             return None;
         };
+        self.marker_centre_of(field_i32(marker))
+    }
+
+    /// The centre of marker `marker`'s cell, in world units.
+    fn marker_centre_of(&self, marker: i32) -> Option<(u16, u16)> {
         let half = pop3_format::WORLD_UNITS_PER_CELL as u16 / 2;
         self.map
-            .marker_pos(field_i32(marker))
+            .marker_pos(marker)
             .map(|(x, z)| (x.wrapping_add(half), z.wrapping_add(half)))
     }
 }
@@ -478,12 +483,17 @@ impl Env for ScriptEnv<'_> {
                     call.args.get(4),
                 ) {
                     let goal = attack_goal(*target_type, *model);
-                    let result = self.map.ai_attack(
+                    let regroup = match call.args.get(10) {
+                        Some(Arg::Field(m1)) => self.marker_centre_of(field_i32(*m1)),
+                        _ => None,
+                    };
+                    let result = self.map.ai_attack_via(
                         self.owner,
                         team_owner(*team),
                         field_i32(*count),
                         goal,
                         field_i32(*damage),
+                        regroup,
                     );
                     return Some(result as i32);
                 }

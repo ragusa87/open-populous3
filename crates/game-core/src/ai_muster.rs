@@ -1,5 +1,6 @@
 //! An `ATTACK` force's muster (ai-scripts.md "Attacks and spells"): it gathers at the main drum tower's spot
-//! (`SET_DRUM_TOWER_POS`), else the reincarnation site, before it sets off, unless `INT_ATTR_DONT_GROUP_AT_DT` is set.
+//! (`SET_DRUM_TOWER_POS`), else the reincarnation site, before it sets off, unless `INT_ATTR_DONT_GROUP_AT_DT` is set;
+//! with an `m1` marker it gathers there again on the way, "because units walk at different speeds".
 
 use crate::command::Command;
 use crate::map::GameMap;
@@ -24,6 +25,9 @@ pub struct Muster {
     pub(crate) damage: i32,
     at: (u16, u16),
     left: Countdown,
+    /// Where it gathers next (`m1`), before attacking.
+    #[serde(default)]
+    then: Option<(u16, u16)>,
 }
 
 impl GameMap {
@@ -42,7 +46,7 @@ impl GameMap {
             .or_else(|| self.site_of(owner).map(|s| (s.x, s.z)))
     }
 
-    /// Sends `fighters` to `at` and keeps them there until they set off for `target`.
+    /// Sends `fighters` to `at` and keeps them there until they set off for `then`, else for `target`.
     pub(crate) fn ai_muster(
         &mut self,
         owner: TribeId,
@@ -50,6 +54,7 @@ impl GameMap {
         target: Target,
         fighters: Vec<UnitId>,
         damage: i32,
+        then: Option<(u16, u16)>,
     ) {
         for c in self.move_orders(owner, &fighters, at) {
             self.apply(&c);
@@ -61,12 +66,13 @@ impl GameMap {
                 damage,
                 at,
                 left: Countdown::new(MUSTER_WAIT),
+                then,
             });
         }
     }
 
-    /// Each gathering force, every turn: once every living fighter is at the point, or the wait is over, it sets off
-    /// (`ai_launch`); with nobody left, it is dropped.
+    /// Each gathering force, every turn: once every living fighter is at the point, or the wait is over, it moves on to
+    /// gather at its next point, else sets off (`ai_launch`); with nobody left, it is dropped.
     pub(crate) fn tend_ai_musters(&mut self) {
         for i in 0..self.ai.len() {
             let owner = self.ai[i].owner;
@@ -87,10 +93,12 @@ impl GameMap {
                         cell(u.x, m.at.0) <= reach && cell(u.z, m.at.1) <= reach
                     })
                 });
-                if late || here {
-                    self.ai_launch(owner, m.target, m.fighters, m.damage);
-                } else {
+                if !(late || here) {
                     waiting.push(m);
+                } else if let Some(next) = m.then {
+                    self.ai_muster(owner, next, m.target, m.fighters, m.damage, None);
+                } else {
+                    self.ai_launch(owner, m.target, m.fighters, m.damage);
                 }
             }
             self.ai[i].musters.extend(waiting);
@@ -198,5 +206,27 @@ mod tests {
             fighters.iter().all(|&f| attacking(&map, f, shaman)),
             "off at once"
         );
+    }
+
+    #[test]
+    fn with_m1_the_force_gathers_there_again_before_attacking() {
+        let (mut map, shaman, fighters) = two_tribes();
+        let m1 = (40 * 512 + 256, 20 * 512 + 256);
+        map.ai_attack_via(
+            TribeId::Blue,
+            TribeId::Red,
+            2,
+            AttackGoal::Shaman,
+            999,
+            Some(m1),
+        );
+        let mut regrouped = false;
+        let set_off = (0..3 * MUSTER_WAIT.get()).find(|_| {
+            map.tick();
+            regrouped |= fighters.iter().all(|&f| near(&map, f, m1));
+            fighters.iter().all(|&f| attacking(&map, f, shaman))
+        });
+        assert!(set_off.is_some(), "set off in the end");
+        assert!(regrouped, "all at m1 together first");
     }
 }

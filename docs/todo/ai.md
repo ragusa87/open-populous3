@@ -25,8 +25,8 @@ live: when red trains, and what the bridge really triggers".
   spell or a walk among the wildmen, and what `STATE_PREACH` gates. Ours are guesses (ai-scripts.md "People,
   buildings and orders").
 - [ ] Drum-tower rally leftovers (live on level 25: red builds its `SET_DRUM_TOWER_POS` tower, the shaman goes in,
-  followers gather round): that spot as the idle followers' default stand, and the attack's regroup at `m1` (the
-  muster before setting off is in, `ai_muster.rs`, ai-scripts.md "Attacks and spells").
+  followers gather round): that spot as the idle followers' default stand (the muster and the regroup at `m1` are
+  in, `ai_muster.rs`, ai-scripts.md "Attacks and spells").
 - [ ] Shaman stationing leftover (ai-scripts.md "States" `SPELL_DEFENCE`): the "get wildmen" task (2) that pauses
   the search does not exist here. (A tower that lost wood is under construction again, so it is skipped until
   repaired, as the original's building state 1.)
