@@ -388,21 +388,37 @@ impl GameMap {
         }
     }
 
-    /// Part of `GIVE_UP_AND_SULK`'s OTHER effect (`0x41CA10(tribe)`, ai-scripts.md "Other ON/OFF switches",
-    /// "fully traced"): a one-shot per-tribe cleanup/punishment sweep. Five of its six documented effects
-    /// so far, its own spies' disguises among them; aborting in-progress conversions is deferred
-    /// (docs/todo/ai.md "Computer players (AI)").
+    /// `GIVE_UP_AND_SULK`'s other effect (ai-scripts.md "Other ON/OFF switches"): a one-shot per-tribe cleanup
+    /// sweep, all six of its effects.
     fn ai_give_up_sweep(&mut self, tribe: TribeId) {
         self.ai_force_off_vehicles(tribe);
         self.ai_cripple_angels_of_death(tribe);
         self.ai_shorten_hypnotism(tribe);
         self.ai_delete_ghosts(tribe);
+        self.ai_abort_conversions(tribe);
         self.units
             .iter_mut()
             .filter(|u| u.owner == tribe)
             .for_each(|u| {
                 u.reveal();
             });
+    }
+
+    /// `GIVE_UP_AND_SULK`'s conversion abort: everyone listening to one of the tribe's preachers is freed, as a
+    /// sermon ending frees its listeners (`sermon::tend_sermons`).
+    fn ai_abort_conversions(&mut self, tribe: TribeId) {
+        let preachers: Vec<UnitId> = self
+            .units
+            .iter()
+            .filter(|u| u.owner == tribe)
+            .map(|u| u.id)
+            .collect();
+        for u in &mut self.units {
+            if matches!(u.action, crate::unit::Action::Listening { preacher, .. } if preachers.contains(&preacher))
+            {
+                u.action = crate::unit::Action::Idle;
+            }
+        }
     }
 
     /// `GIVE_UP_AND_SULK`'s own ghost-unit deletion (docs/plans/ghost.md): tears down every one of the tribe's
@@ -1886,6 +1902,41 @@ mod tests {
             map.unit(ghost).is_none(),
             "the sweep also tears down the tribe's own ghosts (docs/plans/ghost.md)"
         );
+    }
+
+    #[test]
+    fn give_up_and_sulk_frees_everyone_listening_to_its_preachers() {
+        use crate::time::{Countdown, Ticks};
+        let mut map = map_with_ai(TribeId::Blue);
+        let preacher = map
+            .spawn(TribeId::Blue, UnitKind::Preacher, (32 * 512, 32 * 512))
+            .id;
+        let other = map
+            .spawn(TribeId::Green, UnitKind::Preacher, (40 * 512, 32 * 512))
+            .id;
+        let listening = |preacher| crate::unit::Action::Listening {
+            preacher,
+            sitting: Countdown::new(Ticks::new(10)),
+            left: Countdown::new(Ticks::new(100)),
+            attempts: 0,
+        };
+        let mine = map
+            .spawn(TribeId::Red, UnitKind::Brave, (33 * 512, 32 * 512))
+            .id;
+        map.unit_mut(mine).unwrap().action = listening(preacher);
+        let theirs = map
+            .spawn(TribeId::Red, UnitKind::Brave, (41 * 512, 32 * 512))
+            .id;
+        map.unit_mut(theirs).unwrap().action = listening(other);
+        map.ai_set_give_up_and_sulk(TribeId::Blue, true);
+        assert!(matches!(
+            map.unit(mine).unwrap().action,
+            crate::unit::Action::Idle
+        ));
+        assert!(matches!(
+            map.unit(theirs).unwrap().action,
+            crate::unit::Action::Listening { .. }
+        ));
     }
 
     #[test]

@@ -37,8 +37,6 @@ live: when red trains, and what the bridge really triggers".
   ai-scripts.md "States").
 - [ ] Garrison and vehicle tasks (`STATE_BUILD_VEHICLE`, `VEHICLE_PATROL`, `ATTACK_BY_BOAT`/`_BALLOON`), and the
   original's worker-selection/site-search tie-breaking (ours: bounded random site search, idle braves in id order).
-- [ ] `GIVE_UP_AND_SULK`'s last sweep effect: tear down the tribe's own "soul convert 2" conversions, i.e. abort its
-  `Action::Listening` candidates the way `sermon::tend_sermons` already does (ai-scripts.md "Other ON/OFF switches").
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.

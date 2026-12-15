@@ -539,12 +539,11 @@ Other ON/OFF switches:
   `GameMap::ai_shorten_hypnotism`, `hypnotism.rs`, `status::GIVEUP_HYPNO_BASIS`/`_RANGE_MIN`/`_RANGE_MAX`)**;
   deletes the tribe's own ghost units outright; reveals/reverts any of the tribe's own currently-disguised spies;
   and force-tears-down the tribe's own in-progress "soul convert 2" conversion-coordinator instances. **Implemented,
-  five of six effects** (`GameMap::ai_set_give_up_and_sulk`'s own `ai_give_up_sweep`, `ai.rs`; the spies'
-  disguises dropped: units.md "Spies"), plus the
+  all six effects** (`GameMap::ai_set_give_up_and_sulk`'s own `ai_give_up_sweep`, `ai.rs`; the spies'
+  disguises dropped: units.md "Spies"; the conversion abort frees everyone listening to one of the tribe's
+  preachers, `ai_abort_conversions`, as a sermon ending does), plus the
   force-success switch itself: `ai::NativeAi::give_up_and_sulk` (`ai_script.rs`'s `do_call`), read by
-  `sermon::tend_sermons` to bypass the `MAX_POPULATION` cap on a successful conversion roll. **Still open**: the "soul convert
-  2" conversion abort (identified as aborting a tribe's own `Action::Listening` candidates, same idiom
-  `sermon::tend_sermons` already uses elsewhere - held back for now, not yet implemented) ([todo/ai.md](../todo/ai.md)).
+  `sermon::tend_sermons` to bypass the `MAX_POPULATION` cap on a successful conversion roll.
   - 44/58 base scripts turn this on as a last-resort "losing badly" branch (58/58 counting the Undiscovered
     Worlds expansion's own `cpscr` files gives 61 call sites total across all `.dat` files checked). **Every
     single one of those 61 calls is gated by the same two reused condition templates**
