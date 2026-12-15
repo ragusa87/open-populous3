@@ -599,7 +599,11 @@ Other ON/OFF switches:
     `spell3` are cast at the target, each once. Use `INT_NO_SPECIFIC_SPELL` when the shaman is not involved.
     Without charged spells she turns back at `m1`.
   - `attack_type` is `ATTACK_NORMAL`, `ATTACK_BY_BOAT` or `ATTACK_BY_BALLOON` (check that the vehicles exist
-    first). `bring_back` (0/1) returns the vehicles. `m3` has no visible effect (?).
+    first). `bring_back` (0/1) returns the vehicles. `m3` has no visible effect (?). Ours (`ai_vehicles.rs`
+    `Voyage`) [guess: not traced]: the force boards the tribe's parked vehicles of that kind, as many as they seat
+    (the rest walk, as with none), boarding again when a vehicle drifted out of reach; once all are aboard or after
+    30 s the vehicles go to the target, each one stopped puts its riders off, sent at the target; with `bring_back`
+    the vehicles then go to the home point (also when the target died on the way).
   - In Lua, `ATTACK` returns a value [lua]. In scripts, `SET_ATTACK_VARIABLE $v` names the user variable `ATTACK`
     writes its result to (0 until set, per script): 0 queued, 1 at the attack cap, 2 no free task slot, 3 no target
     (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). Ours
@@ -1515,10 +1519,10 @@ end
   - Counter-attack (`STATE_DEFEND`/`STATE_DEFEND_BASE`, `ai_defend_base`/`tend_ai_defense`): on the same rhythm, one
     idle fighter from anywhere in the tribe goes for the nearest intruder within the base watch - distinct
     from `spotting.rs`'s per-unit auto-engage, which only looks a few cells round an idle unit.
-  - Not modelled: guard/patrol groups from markers (nothing confines a tribe's people to their markers yet, so a
-    human inside the base watch can draw it into a fight earlier than the script allows), garrisons,
-    vehicles, shaman orders, repair of worn buildings, and the original's worker-selection/site-search tie-breaks
-    (ours: a bounded random site search, idle braves in id order).
+  - Garrisons (`ai_garrison.rs`), vehicle building and attacks by vehicle (`ai_vehicles.rs`) are guesses (the
+    `POPULATE_DRUM_TOWER` and `BUILD_VEHICLE` rows, `ATTACK`'s `attack_type`). Not modelled: `VEHICLE_PATROL`,
+    and the original's worker-selection/site-search tie-breaks (ours: a bounded random site search, idle braves in
+    id order).
   - `GameMap::markers` holds the header's `Markers[256]` (`marker_cell`/`marker_pos`). With it, level 1's two
     scripted raids wait on their `GET_HEIGHT_AT_POS` land-connection check as in the original (regression test
     `a_level_1_shaped_script_withholds_its_raid_until_its_marker_cluster_is_land_bridged`).

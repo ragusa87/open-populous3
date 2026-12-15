@@ -2,20 +2,39 @@
 //! `STATE_BUILD_VEHICLE`: "braves build boats or balloons at their huts" [wiki], no rule traced. [guess: ours crews each
 //! own finished vehicle hut with idle braves on every sweep while the tribe has fewer than `PER_HUT` vehicles of its
 //! kind for each such hut, and sends the crew out once it has them, or with the state off]
+//! `ATTACK_BY_BOAT`/`ATTACK_BY_BALLOON`: the force goes in the tribe's vehicles of that kind, `bring_back` returning
+//! them. [guess: ours boards the force into its parked vehicles of that kind (`Voyage`), sends them to the target once
+//! all are aboard or after `VOYAGE_WAIT`, puts each one's riders off when it stops and sends them at the target, then,
+//! with `bring_back`, the vehicles to the home point; riders without a seat walk]
 
 use crate::ai::state;
 use crate::building::{BuildingId, Stage};
 use crate::command::Command;
 use crate::map::{GameMap, torus_dist2};
-use crate::time::Every;
+use crate::time::{Countdown, Every, Ticks};
 use crate::tribes::{Owner, TribeId};
-use crate::unit::{Action, Order, UnitKind};
-use crate::vehicle::VehicleKind;
+use crate::unit::{Action, Order, Target, UnitId, UnitKind};
+use crate::vehicle::{VehicleId, VehicleKind};
 
 /// How often a tribe looks at its vehicle huts [guess: the native sweep's period].
 pub const VEHICLE_EVERY: Every = Every::new(64);
 /// Vehicles a tribe keeps for each of its huts of their kind [guess].
 pub const PER_HUT: usize = 2;
+/// How long riders get to board, and vehicles to arrive and put them off [guess].
+pub const VOYAGE_WAIT: Ticks = Ticks::secs(30);
+
+/// An `ATTACK` force going by vehicle.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Voyage {
+    target: Target,
+    damage: i32,
+    vehicles: Vec<VehicleId>,
+    /// Riders not put off yet.
+    riders: Vec<UnitId>,
+    sailing: bool,
+    left: Countdown,
+    bring_back: bool,
+}
 
 impl GameMap {
     /// `owner`'s vehicles of `kind`, not destroyed.
@@ -24,6 +43,178 @@ impl GameMap {
             .iter()
             .filter(|(_, v)| v.kind == kind && v.owner == Owner::Tribe(owner) && !v.is_destroyed())
             .count()
+    }
+
+    /// Boards as many of `fighters` as its parked vehicles of `kind` seat; the others are returned to walk. None
+    /// boarded with no such vehicle.
+    pub(crate) fn ai_embark(
+        &mut self,
+        owner: TribeId,
+        kind: VehicleKind,
+        target: Target,
+        fighters: Vec<UnitId>,
+        damage: i32,
+        bring_back: bool,
+    ) -> Vec<UnitId> {
+        let mut seats: Vec<(VehicleId, u8)> = self
+            .vehicles
+            .iter()
+            .filter(|(_, v)| {
+                v.kind == kind
+                    && v.owner == Owner::Tribe(owner)
+                    && v.state == crate::vehicle::State::Parked
+                    && v.welcomes(owner)
+            })
+            .map(|(id, v)| (id, v.free_seats()))
+            .collect();
+        let (mut riders, mut walkers, mut vehicles) = (Vec::new(), Vec::new(), Vec::new());
+        for unit in fighters {
+            let Some(seat) = seats.iter_mut().find(|s| s.1 > 0) else {
+                walkers.push(unit);
+                continue;
+            };
+            seat.1 -= 1;
+            if !vehicles.contains(&seat.0) {
+                vehicles.push(seat.0);
+            }
+            riders.push(unit);
+            self.apply(&Command::OrderUnit {
+                player: owner,
+                unit,
+                order: Order::Board { vehicle: seat.0 },
+            });
+        }
+        if !riders.is_empty()
+            && let Some(i) = self.ai_index(owner)
+        {
+            self.ai[i].voyages.push(Voyage {
+                target,
+                damage,
+                vehicles,
+                riders,
+                sailing: false,
+                left: Countdown::new(VOYAGE_WAIT),
+                bring_back,
+            });
+        }
+        walkers
+    }
+
+    fn target_point(&self, target: Target) -> Option<(u16, u16)> {
+        match target {
+            Target::Unit(u) => self.unit(u).filter(|u| u.is_alive()).map(|u| (u.x, u.z)),
+            Target::Building(b) => self.building(b).map(|b| b.centre()),
+        }
+    }
+
+    /// Each voyage, every turn: boarding until all are aboard or the wait is over, then the vehicles go; each one
+    /// stopped puts its riders off, sent at the target; the voyage ends with every rider off, or the wait over.
+    pub(crate) fn tend_ai_voyages(&mut self) {
+        for i in 0..self.ai.len() {
+            let owner = self.ai[i].owner;
+            let voyages = std::mem::take(&mut self.ai[i].voyages);
+            let mut going = Vec::new();
+            for mut v in voyages {
+                v.riders
+                    .retain(|&u| self.unit(u).is_some_and(crate::unit::Unit::is_alive));
+                let Some(to) = self.target_point(v.target) else {
+                    self.ai_end_voyage(owner, &v, true);
+                    continue;
+                };
+                let late = v.left.tick();
+                if !v.sailing {
+                    let aboard = v
+                        .riders
+                        .iter()
+                        .all(|&u| self.unit(u).is_some_and(|u| u.aboard.is_some()));
+                    if aboard || late {
+                        let ashore: Vec<UnitId> = v
+                            .riders
+                            .iter()
+                            .copied()
+                            .filter(|&u| self.unit(u).is_some_and(|u| u.aboard.is_none()))
+                            .collect();
+                        v.riders.retain(|u| !ashore.contains(u));
+                        self.ai_launch(owner, v.target, ashore, v.damage);
+                        for &vehicle in &v.vehicles {
+                            self.move_vehicle(vehicle, to);
+                        }
+                        (v.sailing, v.left) = (true, Countdown::new(VOYAGE_WAIT));
+                    }
+                    self.ai_reboard(owner, &v);
+                    going.push(v);
+                    continue;
+                }
+                for &vehicle in &v.vehicles {
+                    let parked = self
+                        .vehicle(vehicle)
+                        .is_some_and(|x| x.state == crate::vehicle::State::Parked);
+                    if parked {
+                        let aboard: Vec<UnitId> = v
+                            .riders
+                            .iter()
+                            .copied()
+                            .filter(|&u| self.unit(u).is_some_and(|u| u.aboard == Some(vehicle)))
+                            .collect();
+                        self.get_off(vehicle, &aboard);
+                    }
+                }
+                let off: Vec<UnitId> = v
+                    .riders
+                    .iter()
+                    .copied()
+                    .filter(|&u| {
+                        self.unit(u)
+                            .is_some_and(|u| u.aboard.is_none() && u.is_free())
+                    })
+                    .collect();
+                v.riders.retain(|u| !off.contains(u));
+                self.ai_launch(owner, v.target, off, v.damage);
+                if v.riders.is_empty() || late {
+                    self.ai_end_voyage(owner, &v, false);
+                } else {
+                    going.push(v);
+                }
+            }
+            self.ai[i].voyages.extend(going);
+        }
+    }
+
+    /// Riders standing idle short of their vehicle (it drifted off, or was out of reach) are sent to board again,
+    /// into any of the voyage's vehicles with a seat.
+    fn ai_reboard(&mut self, owner: TribeId, v: &Voyage) {
+        if !v.sailing {
+            for &unit in &v.riders {
+                let idle = self
+                    .unit(unit)
+                    .is_some_and(|u| u.aboard.is_none() && matches!(u.action, Action::Idle));
+                let seat = v
+                    .vehicles
+                    .iter()
+                    .copied()
+                    .find(|&id| self.vehicle(id).is_some_and(|x| x.welcomes(owner)));
+                if idle && let Some(vehicle) = seat {
+                    self.apply(&Command::OrderUnit {
+                        player: owner,
+                        unit,
+                        order: Order::Board { vehicle },
+                    });
+                }
+            }
+        }
+    }
+
+    /// With `bring_back`, the voyage's vehicles go home; `abandoned`: its riders still aboard come too.
+    fn ai_end_voyage(&mut self, owner: TribeId, v: &Voyage, abandoned: bool) {
+        if !(v.bring_back || abandoned) {
+            return;
+        }
+        let Some(home) = self.ai_home(owner) else {
+            return;
+        };
+        for &vehicle in &v.vehicles {
+            self.move_vehicle(vehicle, home);
+        }
     }
 
     fn ai_release_crew(&mut self, hut: BuildingId) {
@@ -149,5 +340,106 @@ mod tests {
         }
         map.run(Ticks::new(70));
         assert_eq!(map.workers(hut).count(), 0);
+    }
+
+    /// Blue on land x 5..25, red on land x 40..58, sea between; a parked blue boat at (30, 32), 3 blue warriors at
+    /// (22, 31..33), red's shaman at (45, 32).
+    fn islands() -> (GameMap, crate::vehicle::VehicleId, Vec<UnitId>, UnitId) {
+        let mut terrain = Heightmap::new(64);
+        for z in 0..64 {
+            for x in 0..64 {
+                let land = (5..26).contains(&x) || (40..59).contains(&x);
+                terrain.set(x, z, if land { 100 } else { 0 });
+            }
+        }
+        let sites = vec![
+            ReincarnationSite::at_cell(TribeId::Blue, (15, 32), 100),
+            ReincarnationSite::at_cell(TribeId::Red, (50, 32), 100),
+        ];
+        let mut map = GameMap::bare("t", terrain, sites);
+        map.ai.push(NativeAi::new(TribeId::Blue));
+        map.ai_set_state(TribeId::Blue, state::AUTO_ATTACK, true);
+        map.ai_set_attr(TribeId::Blue, pop3_ai_script::field::InternalVar(1025), 1);
+        map.ai_set_attr(TribeId::Blue, crate::ai_muster::DONT_GROUP_AT_DT, 1);
+        let boat = map.add_vehicle(Vehicle::new(
+            VehicleKind::Boat,
+            Owner::Tribe(TribeId::Blue),
+            (30 * 512 + 256, 32 * 512 + 256),
+            crate::angle::Angle::ZERO,
+        ));
+        let warriors = (31..34)
+            .map(|z| {
+                map.spawn(TribeId::Blue, UnitKind::Warrior, (22 * 512, z * 512))
+                    .id
+            })
+            .collect();
+        let shaman = map
+            .spawn(TribeId::Red, UnitKind::Shaman, (45 * 512, 32 * 512))
+            .id;
+        (map, boat, warriors, shaman)
+    }
+
+    #[test]
+    fn an_attack_by_boat_boards_crosses_lands_and_attacks_then_brings_the_boat_back() {
+        use crate::ai::AttackGoal;
+        let (mut map, boat, warriors, shaman) = islands();
+        map.ai_attack_via(
+            TribeId::Blue,
+            TribeId::Red,
+            3,
+            AttackGoal::Shaman,
+            999,
+            None,
+            Some((VehicleKind::Boat, true)),
+        );
+        let (mut sailed, mut landed) = (false, false);
+        for _ in 0..3000 {
+            map.tick();
+            sailed |= warriors
+                .iter()
+                .all(|&w| map.unit(w).is_some_and(|u| u.aboard == Some(boat)));
+            landed |= warriors.iter().any(|&w| {
+                map.unit(w).is_some_and(|u| {
+                    u.aboard.is_none()
+                        && u.x / 512 >= 38
+                        && matches!(u.action, Action::Attacking { target: Target::Unit(t), .. } if t == shaman)
+                })
+            });
+            if landed {
+                break;
+            }
+        }
+        assert!(sailed, "all aboard together");
+        assert!(landed, "put off on red's island and sent at the shaman");
+        let ended = (0..VOYAGE_WAIT.get()).find(|_| {
+            map.tick();
+            map.ai[0].voyages.is_empty()
+        });
+        assert!(ended.is_some(), "every rider off");
+        let home_bound = (0..1500).any(|_| {
+            map.tick();
+            map.vehicle(boat).is_some_and(|v| v.x / 512 <= 27)
+        });
+        assert!(home_bound, "brought back to the home point's shore");
+    }
+
+    #[test]
+    fn without_a_vehicle_of_that_kind_the_force_walks() {
+        use crate::ai::AttackGoal;
+        let (mut map, _, warriors, shaman) = islands();
+        map.ai_attack_via(
+            TribeId::Blue,
+            TribeId::Red,
+            3,
+            AttackGoal::Shaman,
+            999,
+            None,
+            Some((VehicleKind::Balloon, false)),
+        );
+        assert!(map.ai[0].voyages.is_empty());
+        assert!(warriors.iter().all(|&w| matches!(
+            map.unit(w).unwrap().action,
+            Action::Attacking { target: Target::Unit(t), .. } if t == shaman
+        )));
     }
 }

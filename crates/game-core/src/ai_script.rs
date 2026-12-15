@@ -43,7 +43,7 @@ use pop3_ai_script::ast::{self, Call, Script};
 use pop3_ai_script::field::InternalVar;
 use pop3_ai_script::interp::{Env, Interpreter, ResolvedFlyby};
 use pop3_ai_script::raw::RawScript;
-use pop3_ai_script::token::{Arg, OneShotType, TargetType, Team};
+use pop3_ai_script::token::{Arg, AttackType, OneShotType, TargetType, Team};
 use pop3_format::header::TRIBES;
 use std::path::Path;
 
@@ -487,6 +487,22 @@ impl Env for ScriptEnv<'_> {
                         Some(Arg::Field(m1)) => self.marker_centre_of(field_i32(*m1)),
                         _ => None,
                     };
+                    let voyage = match (call.args.get(8), call.args.get(9)) {
+                        (Some(Arg::AttackType(kind)), bring_back) => {
+                            let back =
+                                matches!(bring_back, Some(Arg::Field(f)) if field_i32(*f) != 0);
+                            match kind {
+                                AttackType::ByBoat => {
+                                    Some((crate::vehicle::VehicleKind::Boat, back))
+                                }
+                                AttackType::ByBalloon => {
+                                    Some((crate::vehicle::VehicleKind::Balloon, back))
+                                }
+                                AttackType::Normal => None,
+                            }
+                        }
+                        _ => None,
+                    };
                     let result = self.map.ai_attack_via(
                         self.owner,
                         team_owner(*team),
@@ -494,6 +510,7 @@ impl Env for ScriptEnv<'_> {
                         goal,
                         field_i32(*damage),
                         regroup,
+                        voyage,
                     );
                     return Some(result as i32);
                 }

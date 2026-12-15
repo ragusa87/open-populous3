@@ -219,6 +219,7 @@ mod tests {
             AttackGoal::Shaman,
             999,
             Some(m1),
+            None,
         );
         let mut regrouped = false;
         let set_off = (0..3 * MUSTER_WAIT.get()).find(|_| {

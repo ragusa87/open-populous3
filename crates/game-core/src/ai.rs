@@ -199,6 +199,8 @@ pub(crate) struct NativeAi {
     pub(crate) buckets: crate::ai_bucket::Buckets,
     /// `NAV_CHECK ... remember`: the target the next `ATTACK` takes instead of choosing.
     pub(crate) nav_target: Option<Target>,
+    /// `ATTACK_BY_BOAT`/`_BALLOON` forces under way (`ai_vehicles`).
+    pub(crate) voyages: Vec<crate::ai_vehicles::Voyage>,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -249,6 +251,7 @@ impl NativeAi {
             station: None,
             buckets: crate::ai_bucket::Buckets::default(),
             nav_target: None,
+            voyages: Vec::new(),
         }
     }
 
@@ -1479,10 +1482,12 @@ impl GameMap {
         goal: AttackGoal,
         damage: i32,
     ) -> AttackResult {
-        self.ai_attack_via(owner, target_team, count, goal, damage, None)
+        self.ai_attack_via(owner, target_team, count, goal, damage, None, None)
     }
 
-    /// `ai_attack`, the force gathering again at `regroup` (`m1`) on its way.
+    /// `ai_attack`, the force gathering again at `regroup` (`m1`) on its way, or going by `voyage`'s vehicles
+    /// (`ATTACK_BY_BOAT`/`_BALLOON`, with `bring_back`).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn ai_attack_via(
         &mut self,
         owner: TribeId,
@@ -1491,6 +1496,7 @@ impl GameMap {
         goal: AttackGoal,
         damage: i32,
         regroup: Option<(u16, u16)>,
+        voyage: Option<(crate::vehicle::VehicleKind, bool)>,
     ) -> AttackResult {
         if !self.ai_state(owner, state::AUTO_ATTACK) || self.ai_attr(owner, InternalVar(1025)) <= 0
         {
@@ -1518,6 +1524,15 @@ impl GameMap {
             .take(count.max(0) as usize)
             .map(|u| u.id)
             .collect();
+        let fighters = match voyage {
+            Some((kind, bring_back)) => {
+                self.ai_embark(owner, kind, target, fighters, damage, bring_back)
+            }
+            None => fighters,
+        };
+        if fighters.is_empty() {
+            return AttackResult::Queued;
+        }
         match (self.ai_muster_point(owner), regroup) {
             (Some(at), then) => self.ai_muster(owner, at, target, fighters, damage, then),
             (None, Some(at)) => self.ai_muster(owner, at, target, fighters, damage, None),
