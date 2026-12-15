@@ -756,7 +756,11 @@ confirmed as task 24").
     (`GameMap::ai_send_all_to`, `move_orders`); those inside buildings stay.
 - `SET_DRUM_TOWER_POS x z` sets the main drum tower, which is also the attack gathering point. If the spot is
   unreachable, the nearest reachable one is used. The tower is built automatically unless
-  `DELAY_MAIN_DRUM_TOWER` was called (lifted by `BUILD_MAIN_DRUM_TOWER`).
+  `DELAY_MAIN_DRUM_TOWER` was called (lifted by `BUILD_MAIN_DRUM_TOWER`). [measured] Live on level 25, red builds
+  its tower there, the shaman goes in and the followers gather round; no rule traced. Ours (`ai_rally.rs`)
+  [guess]: once a finished drum tower stands within 5 cells of the spot, every 64 turns (half a sweep after the
+  native one) the tribe's idle trained followers (not braves) in the open inside its base watch, farther than 5
+  cells from it and not standing on one of its guard slots' markers, walk back there.
 - `BUILD_DRUM_TOWER x z` places a tower plan. `BUILD_AT x z model ?` places any plan; the last parameter may be
   the facing.
 - `PUT_PERSON_IN_DT model x z` puts a follower of that model in the tower at x z. **Implemented**

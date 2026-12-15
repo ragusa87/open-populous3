@@ -673,7 +673,7 @@ impl GameMap {
     }
 
     /// Whether `at` lies within the tribe's base watch (`ai_base_watch`).
-    fn in_base_watch(&self, owner: TribeId, at: (u16, u16)) -> bool {
+    pub(crate) fn in_base_watch(&self, owner: TribeId, at: (u16, u16)) -> bool {
         self.ai_base_watch(owner)
             .is_some_and(|(c, r)| torus_dist2(c, at) <= (r as i64).pow(2))
     }

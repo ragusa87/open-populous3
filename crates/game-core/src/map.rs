@@ -2481,6 +2481,7 @@ impl GameMap {
             self.tend_ai_sorties();
             self.tend_ai_spies();
             self.tend_ai_guards();
+            self.tend_ai_rally();
         }
         self.messages.tick();
         self.update_walls();
