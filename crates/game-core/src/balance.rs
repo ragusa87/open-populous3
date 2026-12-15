@@ -48,6 +48,16 @@ pub fn sprog_key(band: usize) -> String {
     format!("SPROG%_POP_BAND_{:02}_{:02}%", band * 5, band * 5 + 4)
 }
 
+/// The `constant.dat` name of the training band ending at `bound` specialists: `TRAIN_MANA_BAND_00_03` for 3, the band
+/// starting one past the previous bound (4 apart, the last 16-20).
+pub fn train_band_key(bound: usize) -> String {
+    let from = match bound {
+        20 => 16,
+        b => b.saturating_sub(3),
+    };
+    format!("TRAIN_MANA_BAND_{from:02}_{bound:02}")
+}
+
 /// Training huts (huts-and-training.md "Training huts", rev/buildings.md "Training buildings").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Training {
@@ -304,30 +314,20 @@ impl Balance {
     /// `units.life` (`LIFE_<P>`), `spies`, `angels`, the huts' breeding times and bands, the training costs and
     /// top band, and the income's rhythm, human adjustment and shaman rate so far, the way `SpellBook::apply_constants` already does for spells.
     /// A missing or unreadable key leaves that kind's own default untouched, same lenient spirit.
-    /// **`LIFE_<P>`'s own per-kind suffixes are `[ours]`, a guess**: constants.md only confirms the group
-    /// exists and gives two example values (brave, warrior), not every kind's exact spelling - worth
-    /// checking against a real decoded file or the community's own dump before trusting this for a modded
-    /// install (a wrong guess is harmless either way: that kind's default, already the traced real number,
-    /// just stays).
+    /// The per-kind suffixes are the file's own (`LIFE_SHAMEN`, `_WARR`, `_PREACH`, `_SWARR`, constants.md "Units").
     pub fn apply_constants(&mut self, raw: &pop3_format::Constants) {
         let u = &mut self.units;
-        if let Some(v) = raw.get("LIFE_SHAMAN") {
-            u.shaman = v as u16;
-        }
-        if let Some(v) = raw.get("LIFE_BRAVE") {
-            u.brave = v as u16;
-        }
-        if let Some(v) = raw.get("LIFE_WARRIOR") {
-            u.warrior = v as u16;
-        }
-        if let Some(v) = raw.get("LIFE_PREACHER") {
-            u.preacher = v as u16;
-        }
-        if let Some(v) = raw.get("LIFE_SPY") {
-            u.spy = v as u16;
-        }
-        if let Some(v) = raw.get("LIFE_FIREWARRIOR") {
-            u.firewarrior = v as u16;
+        for (key, life) in [
+            ("LIFE_SHAMEN", &mut u.shaman),
+            ("LIFE_BRAVE", &mut u.brave),
+            ("LIFE_WARR", &mut u.warrior),
+            ("LIFE_PREACH", &mut u.preacher),
+            ("LIFE_SPY", &mut u.spy),
+            ("LIFE_SWARR", &mut u.firewarrior),
+        ] {
+            if let Some(v) = raw.get(key) {
+                *life = v.min(u16::MAX as u32) as u16;
+            }
         }
         if let Some(v) = raw.get("LIFE_AOD") {
             u.angel = v as u16;
@@ -380,6 +380,11 @@ impl Balance {
         ] {
             if let Some(v) = raw.get(key) {
                 *mana = v;
+            }
+        }
+        for (bound, pct) in t.bands.iter_mut() {
+            if let Some(v) = raw.get(&train_band_key(*bound)) {
+                *pct = v;
             }
         }
         if let Some(v) = raw.get("TRAIN_MANA_BAND_21+") {
@@ -470,6 +475,47 @@ mod tests {
     }
 
     #[test]
+    fn apply_constants_reads_life_by_the_files_own_suffixes() {
+        let mut balance = Balance::ours();
+        let raw = pop3_format::Constants::parse(
+            b"P3CONST_LIFE_SHAMEN = 2100\nP3CONST_LIFE_WARR = 1900\nP3CONST_LIFE_PREACH = 1200\nP3CONST_LIFE_SWARR = 800\n",
+        )
+        .unwrap();
+        balance.apply_constants(&raw);
+        let u = balance.units;
+        assert_eq!(
+            (u.shaman, u.warrior, u.preacher, u.firewarrior),
+            (2100, 1900, 1200, 800)
+        );
+    }
+
+    #[test]
+    fn the_training_band_keys_and_percentages() {
+        let keys: Vec<String> = Balance::ours()
+            .training
+            .bands
+            .iter()
+            .map(|&(b, _)| train_band_key(b))
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "TRAIN_MANA_BAND_00_03",
+                "TRAIN_MANA_BAND_04_07",
+                "TRAIN_MANA_BAND_08_11",
+                "TRAIN_MANA_BAND_12_15",
+                "TRAIN_MANA_BAND_16_20"
+            ]
+        );
+        let mut balance = Balance::ours();
+        balance.apply_constants(
+            &pop3_format::Constants::parse(b"P3CONST_TRAIN_MANA_BAND_08_11 = 140\n").unwrap(),
+        );
+        assert_eq!(balance.training.bands[2], (11, 140));
+        assert_eq!(balance.training.bands[1], Balance::ours().training.bands[1]);
+    }
+
+    #[test]
     fn apply_constants_overrides_only_the_keys_a_file_actually_has() {
         let mut balance = Balance::ours();
         let raw = pop3_format::Constants::parse(b"P3CONST_LIFE_BRAVE = 4242\n").unwrap();
@@ -478,7 +524,7 @@ mod tests {
         assert_eq!(
             balance.units.warrior,
             Balance::ours().units.warrior,
-            "no LIFE_WARRIOR key: default kept"
+            "no LIFE_WARR key: default kept"
         );
         assert_eq!(
             balance.units.life(UnitKind::Wildman),

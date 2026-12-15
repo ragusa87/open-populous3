@@ -55,11 +55,11 @@ Units:
 | Spell charges | `SP_1_OFF_MAX_<X>` (max one-shots), `SPELL_<X>_OPT_S` (recharge time, seconds) | blast 4 and 30 s, volcano 1 and 300 s |
 | Spell ranges | `SP_W_RANGE_<X>`, `ALT_BAND_0..7_SPELL_INCR` / `_SUPER_INCR` (% of the range per altitude band, 80..150) | blast 3072, convert 8192, teleport 65 536 |
 | Spell effects | `HYPNO/INVISIBLE/SHIELD/BLOODLUST_COUNT_X8`, `*_NUM_PEOPLE`, `LIGHTNING_NUM_KILLS`, `SWARM_PERSON_DAMAGE`, `FIRESTORM_DURATION`, `LAND_BRIDGE_*`, `AOD_*`, `BLOODLUST_*_X` multipliers, `LSME_DURATION_SECS` | shield 180 x 8 turns, 6 people |
-| Units | `LIFE_<P>`, `FIGHT_DAMAGE_<P>`, `<P>_SPEED`, `<P>_DT_RADIUS` (detection radius in a tower) | brave life 1000 speed 70, warrior life 1800 damage 360 |
+| Units | `LIFE_<P>`, `FIGHT_DAMAGE_<P>`, `WOOD_<P>` (wood carried) with `<P>` `BRAVE`, `WARR`, `SPY`, `PREACH`, `SWARR`, and `SHAMEN` for life, `SHAMAN` for the other two (`LIFE_AOD` the Angel of Death's); `<TYPE>_SPEED`, `<TYPE>_DT_RADIUS` (detection radius in a tower) with `<TYPE>` `BRAVE`, `WARRIOR`, `RELIGIOUS`, `SPY`, `SUPER_WARRIOR`, `MEDICINE_MAN` [files] | brave life 1000 speed 70, warrior life 1800 damage 360 |
 | Firewarrior | `SW_BLAST_DAMAGE`, `SW_FIRE_RATE`, `SW_*_TOWER`, `SW_BLDG_DAMAGE_DELAY` | 100, 25 |
 | Conversion | `CONV_<P>` (preacher), `CONV_<BUILDING>` (training time?), `PREACHEE_CONV_FREQ/CHANCE` (read: `Balance::sermons`, 200 / 3 by default) | |
-| Training | `HUMAN/CP_TRAIN_MANA_<P>`, `TRAIN_MANA_BAND_*` (% of the cost by specialist count) | human warrior 3500, computer 1000 |
-| Wood | `TREE1..6_WOOD_VALUE` and `_GROW` (added every 16 frames), `WOOD_<P>` (carried), `WOOD_<BUILDING>`, `WOOD_VEHICLE_*` | tree 400, grow 2, hut 300, temple 800 |
+| Training | `HUMAN/CP_TRAIN_MANA_<P>`, `TRAIN_MANA_BAND_00_03`, `_04_07`, `_08_11`, `_12_15`, `_16_20`, `_21+` (% of the cost by specialist count) [files] | human warrior 3500, computer 1000 |
+| Wood | `TREE1..6_WOOD_VALUE` and `_GROW` (added every 16 frames), `WOOD_<P>` (carried), `WOOD_<BUILDING>` with `HUT_1..3`, `DRUM_TOWER`, `TEMPLE`, `SPY_HUT`, `WARRIOR`, `SUPER`, `RECONV`, `BOAT_1`, `AIR_1`; `WOOD_VEHICLE_BOAT1`, `_AIRSHIP_1` [files] | tree 400, grow 2, hut 300, temple 800 |
 | Huts | `HUT1..3_SPROG_TIME`, `SPROG%_POP_BAND_*` (breeding speed by population %, 30..200), `MAX_POP_VALUE__HUT_1..3`, `NEAR_BLDG_CELLS` | 4000 / 3000 / 2000, 3 / 5 / 7 |
 | Terrain | `WALK_ALT_DIFF2`, `BUILD_ALT_DIFF2` (max height step to walk on or build) | 384, 160 |
 | Misc | `MULTIPLE_SELECT_NUM`, `DME_RESTORE_TIME`, `TRIGGER_REACTIVATE_TIME`, `SPY_DISGUISE_DELAY` (read: `Balance::spies`, 63 by default), `HUMAN_REINC_START_DELAY`, `VEHICLE_LIFE_*` | |
@@ -72,7 +72,7 @@ Units:
 
 ## Use here
 - Read it from the original install when one is present, and never ship it. Generated mode needs its own
-  defaults, written by us, not copied. Done for the spell group, units' own `life`, the huts' breeding times and bands, the training costs and top band, and the income's rhythm, human adjustment and shaman rate, the towers' detection radii (`<TYPE>_DT_RADIUS`, the type names of `<TYPE>_SPEED`), the sermons' `PREACHEE_CONV_FREQ`/`_CHANCE` (`Balance::apply_constants`): `GameMap::load_original`
+  defaults, written by us, not copied. Done for the spell group, units' own `life`, the huts' breeding times and bands, the training costs and bands, and the income's rhythm, human adjustment and shaman rate, the towers' detection radii (`<TYPE>_DT_RADIUS`, the type names of `<TYPE>_SPEED`), the sermons' `PREACHEE_CONV_FREQ`/`_CHANCE` (`Balance::apply_constants`): `GameMap::load_original`
   loads the sibling `constant.dat` next to the level's own `.dat` (`Constants::load`, silently falling back to
   our own defaults on any failure, same as the `.hdr`'s own `.ok()` right beside it) and resolves a `Balance`
   from it (`Balance::apply_constants`) *before* calling `from_level` — every person it places

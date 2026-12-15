@@ -69,9 +69,7 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 
 ## `constant.dat`
 - [ ] The rest of `constant.dat` through `Constants`, one group at a time like `SpellStats` (constants.md "Use here"):
-  the other `TRAIN_MANA_BAND_*` bounds, unit speed, `FIGHT_DAMAGE_<P>`, wood (`WOOD_<P>`, `WOOD_<BUILDING>`,
-  `TREE*_WOOD_*`), each needing its exact key names confirmed first. Also confirm the guessed `LIFE_<P>` suffixes
-  against a decoded file (needs an install). `CONV_SPY`'s duplicate entry is read by position: only matters if a
-  future group needs it.
+  unit speed, `FIGHT_DAMAGE_<P>`, wood (`WOOD_<P>`, `WOOD_<BUILDING>`, `TREE*_WOOD_*`), key names in constants.md
+  "Contents". `CONV_SPY`'s duplicate entry is read by position: only matters if a future group needs it.
 - [ ] Lockstep constants check: `SpellBook::constants_hash` and `Message::Handshake` exist, but nothing calls them
   (no host/join flow; multiplayer.md "Wire format").
