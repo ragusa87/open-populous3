@@ -479,11 +479,11 @@ their meaning only comes from their name.
 
 **Implementation status** (`crate::ai::state::bit_for`, `ai_script.rs`): every token in this table is parsed and
 stored as a per-tribe bit regardless (`NativeAi`'s own bitset, `ai_set_state`), but only `CONSTRUCT_BUILDING`,
-`TRAIN_PEOPLE`, `DEFEND`, `DEFEND_BASE` and `AUTO_ATTACK` are actually read by the current native engine
-(`ai.rs`'s own `ai_state` call sites). `FETCH_WOOD`, `MED_MAN_GET_WILD_PEEPS` (`SHAMAN_GET_WILDS`),
-`HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`, `POPULATE_DRUM_TOWER`, `PREACH` and `SUPER_DEFEND`
+`TRAIN_PEOPLE`, `DEFEND`, `DEFEND_BASE`, `POPULATE_DRUM_TOWER` and `AUTO_ATTACK` are actually read by the current
+native engine (`ai_state` call sites). `FETCH_WOOD`, `MED_MAN_GET_WILD_PEEPS` (`SHAMAN_GET_WILDS`),
+`HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`, `PREACH` and `SUPER_DEFEND`
 (`FIREWARRIOR_DEFEND`) are stored but never consumed - e.g. cpscr021 (level 7's red/yellow) turns on all of
-these at setup expecting shaman-gathers-wildmen, drum-tower population, preaching and firewarrior-specific
+these at setup expecting shaman-gathers-wildmen, preaching and firewarrior-specific
 defence, none of which currently do anything beyond the bit flip ([todo/ai.md](../todo/ai.md); the
 generic native-AI scope note at `ai.rs`'s own module doc didn't break these out by name before).
 
@@ -496,7 +496,7 @@ generic native-AI scope note at `ai.rs`'s own module doc didn't break these out 
 | 1032 | 4 `SEND_GHOSTS` | - |
 | 1033 | 5 `BRING_NEW_PEOPLE_BACK` | - |
 | 1034 | 6 `TRAIN_PEOPLE` | - (train up to the `INT_ATTR_PREF_*_PEOPLE` counts, replacing losses) |
-| 1035 | 7 `POPULATE_DRUM_TOWER` | - |
+| 1035 | 7 `POPULATE_DRUM_TOWER` | - ("filling a drum tower's garrison", a native task, rev/ai.md "Native AI"; rules not traced). Ours (`ai_garrison.rs`) [guess]: every 64 turns, one idle follower goes into each own finished drum tower with room, firewarriors first, then warriors, then preachers, the nearest of its kind |
 | 1036 | 8 `DEFEND` | every follower not at a marker or in a hut defends the shaman |
 | 1037 | 9 `DEFEND_BASE` | 8 warriors and firewarriors circle the reincarnation site, losses not replaced; needs 1043 ON and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 |
 | 1038 | 10 `SPELL_DEFENCE` | `x z ON`: where the shaman is stationed (rev/buildings.md "Training speed and shaman stationing"). Ours (`ai_station.rs`): each turn one of 9 cells round the point (its own, then the square round it, our order) is searched for an own finished drum tower she can reach; she goes in, the first occupant out if it is full; with none after the 9th, she walks to the first reachable of them. Only while she is free (`ai_free_shaman`); the search restarts every 256 turns |

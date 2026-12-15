@@ -27,9 +27,8 @@ live: when red trains, and what the bridge really triggers".
 - [ ] Shaman stationing leftover (ai-scripts.md "States" `SPELL_DEFENCE`): the "get wildmen" task (2) that pauses
   the search does not exist here. (A tower that lost wood is under construction again, so it is skipped until
   repaired, as the original's building state 1.)
-- [ ] The seven `STATE_*` bits stored but never read: `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`,
-  `BRING_NEW_PEOPLE_BACK`, `POPULATE_DRUM_TOWER`, `PREACH`, `FIREWARRIOR_DEFEND` (cpscr021 turns all seven on;
-  ai-scripts.md "States").
+- [ ] The six `STATE_*` bits stored but never read: `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`,
+  `BRING_NEW_PEOPLE_BACK`, `PREACH`, `FIREWARRIOR_DEFEND` (cpscr021 turns them on; ai-scripts.md "States").
 - [ ] Garrison and vehicle tasks (`STATE_BUILD_VEHICLE`, `VEHICLE_PATROL`, `ATTACK_BY_BOAT`/`_BALLOON`), and the
   original's worker-selection/site-search tie-breaking (ours: bounded random site search, idle braves in id order).
 

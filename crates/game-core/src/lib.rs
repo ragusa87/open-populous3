@@ -4,6 +4,7 @@
 
 pub mod ai;
 pub mod ai_bucket;
+pub mod ai_garrison;
 pub mod ai_guard;
 pub mod ai_muster;
 pub mod ai_nav;
