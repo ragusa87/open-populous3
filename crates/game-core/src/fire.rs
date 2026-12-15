@@ -73,10 +73,10 @@ impl Building {
     /// Loses one piece of the wood its blueprint asks for (`BuildingKind::wood_cost`); whether none is left. A kind
     /// with no blueprint (`wood_cost` 0: guard post, gate...) has none to lose.
     pub(crate) fn lose_a_piece(&mut self) -> bool {
-        if self.kind.wood_cost() == 0 {
+        if self.cost == 0 {
             return false;
         }
-        self.used = self.used.min(self.kind.wood_cost()).saturating_sub(1);
+        self.used = self.used.min(self.cost).saturating_sub(1);
         self.used == 0
     }
 }

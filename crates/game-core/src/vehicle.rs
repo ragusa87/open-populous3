@@ -100,7 +100,7 @@ impl VehicleKind {
 
     /// Pieces of wood its hut spends on one (`WOOD_VEHICLE_BOAT1` / `_AIRSHIP_1`, constant.dat 400 / 300, a piece
     /// being 100).
-    pub fn wood_cost(self) -> u8 {
+    pub const fn default_wood_cost(self) -> u8 {
         match self {
             VehicleKind::Boat => 4,
             VehicleKind::Balloon => 3,
@@ -774,7 +774,8 @@ impl GameMap {
                 .filter(|u| u.work == Some(id))
                 .map(|u| u.id)
                 .collect();
-            if b.stock < kind.wood_cost() || crew.is_empty() {
+            let cost = self.balance.wood.vehicle(kind);
+            if b.stock < cost || crew.is_empty() {
                 continue;
             }
             if !self.buildings[k]
@@ -788,7 +789,7 @@ impl GameMap {
                 continue;
             };
             let b = &mut self.buildings[k];
-            (b.launch, b.stock) = (None, b.stock - kind.wood_cost());
+            (b.launch, b.stock) = (None, b.stock - cost);
             let owner = b.owner;
             let vehicle = self.add_vehicle(Vehicle::new(kind, owner, at, heading));
             let driver = crew[0];
@@ -1865,7 +1866,7 @@ mod tests {
     #[test]
     fn an_airship_hut_makes_a_balloon_by_the_hut() {
         let (mut map, hut) = shipyard(BuildingKind::AirshipHut, 0);
-        map.buildings[hut].stock = VehicleKind::Balloon.wood_cost();
+        map.buildings[hut].stock = VehicleKind::Balloon.default_wood_cost();
         map.buildings[hut].launch = Some(Launch {
             done: LAUNCH_WORK - 1,
             of: LAUNCH_WORK,

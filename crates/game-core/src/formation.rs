@@ -107,8 +107,10 @@ pub struct Formation {
     pub at: (u16, u16),
     /// Fixed at creation: the leader's heading towards its own target, in `angle::TURN` steps.
     pub heading: u32,
-    /// Fixed at creation: the leader kind's speed and a sixteenth.
+    /// Fixed at creation: the leader's speed and a sixteenth.
     pub speed: i32,
+    /// The leader's own speed (`Unit::speed`): a straggler catches up at half as much again.
+    pub base_speed: i32,
     pub shape: Shape,
     /// Turns until the next grid/wedge draw (or, in the wedge, until it goes back to the grid).
     pub shape_left: Countdown,
@@ -165,12 +167,13 @@ impl Formation {
     pub(crate) fn new(
         owner: TribeId,
         kind: UnitKind,
+        base_speed: i32,
         leader: UnitId,
         at: (u16, u16),
         heading: u32,
         rng: &mut Lcg,
     ) -> Self {
-        let speed = kind.speed() + kind.speed() / 16;
+        let speed = base_speed + base_speed / 16;
         Formation {
             owner,
             kind,
@@ -178,6 +181,7 @@ impl Formation {
             at,
             heading,
             speed,
+            base_speed,
             shape: Shape::Grid,
             shape_left: grid_timer(rng),
             members: vec![(leader, 0)],
@@ -322,7 +326,7 @@ impl Formation {
                 (true, false) => Lead::Wait,
                 (false, _) => Lead::Go {
                     to: self.slot(k),
-                    speed: self.kind.speed() * 3 / 2,
+                    speed: self.base_speed * 3 / 2,
                 },
             };
             events.push(WorldEvent::Led { unit: id, lead });
@@ -387,6 +391,7 @@ mod tests {
         let mut f = Formation::new(
             TribeId::Blue,
             UnitKind::Brave,
+            UnitKind::Brave.default_speed(),
             ids[0],
             (l.x, l.z),
             0,
@@ -404,6 +409,7 @@ mod tests {
         let mut f = Formation::new(
             TribeId::Blue,
             UnitKind::Brave,
+            UnitKind::Brave.default_speed(),
             UnitId::from_raw(1),
             (1000, 1000),
             0,
@@ -482,7 +488,7 @@ mod tests {
                 }
             }
         );
-        let away = |e: &WorldEvent| matches!(e, WorldEvent::Led { lead: Lead::Go { speed, .. }, .. } if *speed == UnitKind::Brave.speed() * 3 / 2);
+        let away = |e: &WorldEvent| matches!(e, WorldEvent::Led { lead: Lead::Go { speed, .. }, .. } if *speed == UnitKind::Brave.default_speed() * 3 / 2);
         assert!(
             events[1..].iter().all(away),
             "the others hurry to their slots: {events:?}"
@@ -569,6 +575,7 @@ mod tests {
         let mut f = Formation::new(
             TribeId::Blue,
             UnitKind::Brave,
+            UnitKind::Brave.default_speed(),
             UnitId::from_raw(1),
             (0, 0),
             0,

@@ -274,7 +274,7 @@ impl GameMap {
             {
                 continue;
             }
-            let base = a.kind.speed();
+            let base = a.speed;
             let speed = base + (self.rng.next_u32() % (base as u32 / 4).max(1)) as i32;
             let to = (t.x, t.z);
             let id = self.new_id_of();

@@ -57,7 +57,7 @@ impl GameMap {
         facing: u8,
     ) -> Option<BuildingId> {
         let b = Building::placed(kind, player, at.0, at.1, facing % 8, &self.terrain);
-        if kind.wood_cost() == 0 || !can_place(self, &b, None) {
+        if self.balance.wood.building(kind) == 0 || !can_place(self, &b, None) {
             return None;
         }
         if let Some(t) = self.tribe_state.get_mut(player.as_usize()) {
@@ -87,7 +87,7 @@ impl GameMap {
         let Some(b) = self.building_index(building).filter(|&b| {
             self.buildings[b].owner == player
                 && self.buildings[b].flat
-                && self.buildings[b].kind.wood_cost() > 0
+                && self.buildings[b].cost > 0
         }) else {
             return;
         };
@@ -139,7 +139,7 @@ impl GameMap {
             return Vec::new();
         };
         let b = Building::placed(kind, player, at.0, at.1, facing % 8, &self.terrain);
-        if kind.wood_cost() == 0 || !can_place(self, &b, None) {
+        if self.balance.wood.building(kind) == 0 || !can_place(self, &b, None) {
             return Vec::new();
         }
         self.orders_to_build(&b, units)
@@ -262,7 +262,7 @@ impl GameMap {
             UnitEvent::Built => {
                 let huts = self.balance.huts;
                 let b = &mut self.buildings[b];
-                b.used = (b.used + 1).min(b.kind.wood_cost());
+                b.used = (b.used + 1).min(b.cost);
                 if b.stage() == Stage::Built {
                     crate::hut_growth::on_completed(&huts, b);
                     let (id, door) = (b.id, b.door());
@@ -484,7 +484,8 @@ impl GameMap {
     fn crew_step(&mut self, i: usize, b: usize) -> Option<DirtyRect> {
         let building = self.buildings[b].clone();
         let (me, id) = ((self.units[i].x, self.units[i].z), self.units[i].id);
-        let cost = crate::vehicle::VehicleKind::made_by(building.kind).map_or(0, |k| k.wood_cost());
+        let cost = crate::vehicle::VehicleKind::made_by(building.kind)
+            .map_or(0, |k| self.balance.wood.vehicle(k));
         if building.burning.is_none()
             && cost.saturating_sub(building.stock) as usize > self.wood_on_the_way(building.id, id)
         {

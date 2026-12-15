@@ -111,7 +111,7 @@ trace).
 compiled-in default (already the traced real numbers), corrected against a real install's own file through
 `Balance::units`/`Balance::apply_constants` (`GameMap::spawn`/`with_shamans`/`change_owner` - the only three
 places a unit's health is ever set from its kind); wildmen have no constant and take a brave's, even once
-corrected. Flat-ground `speed` in world units per tick is a placeholder:
+corrected. Flat-ground `speed` in world units per tick (`Unit::speed`) is a placeholder default (`UnitKind::default_speed`), replaced by a real install's `<TYPE>_SPEED` through `Balance::speeds` when a person is made:
 
 | Kind | Health | Speed |
 |---|---|---|

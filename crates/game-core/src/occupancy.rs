@@ -69,7 +69,7 @@ impl GameMap {
                             .map(|u| u.id)
                             .collect(),
                     )
-                } else if b.kind.wood_cost() > 0 {
+                } else if b.cost > 0 {
                     (
                         b.kind.max_braves() as u16,
                         self.workers(b.id).map(|u| u.id).collect(),
@@ -98,7 +98,10 @@ impl GameMap {
     /// its current wood only (no capacity known); none for a tree with no wood left.
     pub fn wood_slots(&self, holder: Holder) -> Option<Wood> {
         match holder {
-            Holder::Building(i) => self.buildings.get(i).and_then(building_wood),
+            Holder::Building(i) => self
+                .buildings
+                .get(i)
+                .and_then(|b| building_wood(b, &self.balance.wood)),
             Holder::Tree(i) => self.trees.get(i).filter(|t| t.size > 0).map(|t| Wood {
                 capacity: t.size as u16,
                 filled: t.size as u16,
@@ -108,16 +111,16 @@ impl GameMap {
     }
 }
 
-fn building_wood(b: &Building) -> Option<Wood> {
-    let cost = b.kind.wood_cost() as u16;
+fn building_wood(b: &Building, wood: &crate::balance::Wood) -> Option<Wood> {
+    let cost = b.cost as u16;
     if cost == 0 {
         return None;
     }
     Some(
         match (b.stage(), crate::vehicle::VehicleKind::made_by(b.kind)) {
             (Stage::Built, Some(vehicle)) => Wood {
-                capacity: vehicle.wood_cost() as u16,
-                filled: (b.stock as u16).min(vehicle.wood_cost() as u16),
+                capacity: wood.vehicle(vehicle) as u16,
+                filled: (b.stock as u16).min(wood.vehicle(vehicle) as u16),
             },
             (Stage::Built, None) => Wood {
                 capacity: b.used as u16,
@@ -209,8 +212,8 @@ mod tests {
         assert_eq!(
             map.wood_slots(Holder::Building(i)),
             Some(Wood {
-                capacity: b.kind.wood_cost() as u16,
-                filled: b.delivered().min(b.kind.wood_cost()) as u16
+                capacity: b.cost as u16,
+                filled: b.delivered().min(b.cost) as u16
             })
         );
     }
@@ -226,7 +229,7 @@ mod tests {
         };
         assert_eq!(grown.stage(), Stage::UnderConstruction { used: 1, of: 3 });
         assert_eq!(
-            building_wood(&grown),
+            building_wood(&grown, &crate::balance::Balance::ours().wood),
             Some(Wood {
                 capacity: 3,
                 filled: 1
@@ -238,16 +241,19 @@ mod tests {
     #[test]
     fn built_wood_is_all_there_and_buildings_without_wood_show_none() {
         let built = Building::new(BuildingKind::DrumTower, TribeId::Blue, 0, 0, 0);
-        let cost = BuildingKind::DrumTower.wood_cost() as u16;
+        let cost = BuildingKind::DrumTower.default_wood_cost() as u16;
         assert_eq!(
-            building_wood(&built),
+            building_wood(&built, &crate::balance::Balance::ours().wood),
             Some(Wood {
                 capacity: cost,
                 filled: cost
             })
         );
         assert_eq!(
-            building_wood(&Building::new(BuildingKind::Vault, Owner::Wild, 0, 0, 0)),
+            building_wood(
+                &Building::new(BuildingKind::Vault, Owner::Wild, 0, 0, 0),
+                &crate::balance::Balance::ours().wood
+            ),
             None,
             "never built"
         );

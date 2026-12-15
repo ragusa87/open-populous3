@@ -135,8 +135,13 @@ impl GameMap {
         if !crate::placement::can_place(self, &bigger, Some(id)) {
             return; // stays clamped at GROW_TARGET, tried again next growth tick
         }
+        let cost = self
+            .balance
+            .wood
+            .building(BuildingKind::Hut { size: bigger_size });
         let b = &mut self.buildings[i];
         b.kind = BuildingKind::Hut { size: bigger_size };
+        b.cost = cost;
         b.used = 1;
         b.grow = 0;
     }

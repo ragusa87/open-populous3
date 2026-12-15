@@ -1891,7 +1891,7 @@ mod tests {
         ));
         let b = map.building_index(tower).unwrap();
         map.buildings[b].flat = true;
-        map.buildings[b].used = map.buildings[b].kind.wood_cost();
+        map.buildings[b].used = map.buildings[b].cost;
         assert_eq!(map.buildings[b].stage(), Stage::Built);
         let fw = map
             .spawn(TribeId::Blue, UnitKind::Preacher, (36 * 512, 32 * 512))
@@ -2096,7 +2096,7 @@ mod tests {
             .unwrap();
         let b = map.building_index(tower).unwrap();
         map.buildings[b].flat = true;
-        map.buildings[b].used = map.buildings[b].kind.wood_cost();
+        map.buildings[b].used = map.buildings[b].cost;
         for _ in 0..5 {
             map.spawn(TribeId::Blue, UnitKind::Brave, (32 * 512, 32 * 512));
         }

@@ -603,6 +603,7 @@ impl GameMap {
                 self.sites[k].flatten_for_spawn(&mut self.terrain);
             }
             shaman.health = self.birth_life(UnitKind::Shaman);
+            shaman.speed = self.balance.speeds.of(UnitKind::Shaman);
             self.units.push(shaman);
         }
         self
@@ -1738,7 +1739,7 @@ impl GameMap {
         }
         let roll = self.rng.next_u32();
         if let Some(u) = self.shaman_mut(player) {
-            let speed = crate::steer::speed(u.kind.speed(), roll);
+            let speed = crate::steer::speed(u.speed, roll);
             u.walk_to_cast(spell, to, speed);
         }
     }
@@ -2778,6 +2779,7 @@ impl GameMap {
         let id = self.new_id_of();
         let mut unit = Unit::new(id, owner, kind, at);
         unit.health = self.birth_life(kind);
+        unit.speed = self.balance.speeds.of(kind);
         self.units.push(unit);
         self.units.last_mut().unwrap()
     }
@@ -2803,6 +2805,11 @@ impl GameMap {
 
     /// Adds `b` with a fresh id, last in `buildings` (which stays sorted by id); its id.
     pub fn add_building(&mut self, mut b: Building) -> BuildingId {
+        let cost = self.balance.wood.building(b.kind);
+        if b.used >= b.cost {
+            b.used = cost;
+        }
+        b.cost = cost;
         b.id = self.new_id_of();
         let id = b.id;
         self.buildings.push(b);
@@ -3075,8 +3082,15 @@ impl GameMap {
             .expect("two candidates");
         let l = &self.units[leader];
         let lead_heading = formation::heading_of(l).unwrap_or(heading);
-        let mut f =
-            formation::Formation::new(owner, kind, l.id, (l.x, l.z), lead_heading, &mut self.rng);
+        let mut f = formation::Formation::new(
+            owner,
+            kind,
+            l.speed,
+            l.id,
+            (l.x, l.z),
+            lead_heading,
+            &mut self.rng,
+        );
         let mut others: Vec<usize> = candidates.into_iter().filter(|&j| j != leader).collect();
         others.sort_by_key(|&j| {
             (
@@ -4082,7 +4096,7 @@ impl Lcg {
 /// piece in; built; dismantling at half; built and attacked (shaking); built with people inside.
 pub fn showcase_states(kind: BuildingKind) -> Vec<Building> {
     let built = Building::new(kind, TribeId::Blue, 0, 0, 0);
-    let of = kind.wood_cost();
+    let of = built.cost;
     let building = |used: u8| Building {
         used,
         ..built.clone()
@@ -4519,6 +4533,37 @@ mod tests {
     }
 
     #[test]
+    fn spawn_and_add_building_take_the_live_balances_speed_and_wood() {
+        let mut map = GameMap::sandbox_units();
+        map.balance.speeds.warrior = 59;
+        map.balance.wood.drum_tower = 7;
+        let w = map
+            .spawn(TribeId::Blue, UnitKind::Warrior, (10 * 512, 10 * 512))
+            .id;
+        assert_eq!(map.unit(w).unwrap().speed, 59);
+        let built = map.add_building(Building::new(
+            BuildingKind::DrumTower,
+            TribeId::Blue,
+            0,
+            0,
+            0,
+        ));
+        let site = map.add_building(Building::site(
+            BuildingKind::DrumTower,
+            TribeId::Blue,
+            4096,
+            0,
+            0,
+        ));
+        let b = map.building(built).unwrap();
+        assert_eq!(
+            (b.cost, b.used, b.stage()),
+            (7, 7, crate::building::Stage::Built)
+        );
+        assert_eq!(map.building(site).unwrap().wood_wanted(), 1);
+    }
+
+    #[test]
     fn spawn_rolls_a_new_unit_s_life_from_the_live_balance_s_own() {
         let mut map = GameMap::sandbox_walk();
         map.balance.units.warrior = 400;
@@ -4764,7 +4809,7 @@ mod tests {
         for _ in 0..200 {
             map.tick();
         }
-        let speed = map.unit(brave).unwrap().kind.speed();
+        let speed = map.unit(brave).unwrap().speed;
         let mut at = {
             let u = map.unit(brave).unwrap();
             (u.x, u.z)

@@ -384,7 +384,7 @@ impl GameMap {
                 Action::Imprisoned {
                     pace: Pace::Strolling(to),
                 } => {
-                    let speed = self.units[i].kind.speed();
+                    let speed = self.units[i].speed;
                     if self.units[i].stroll_towards(to, speed) {
                         Pace::Waiting(pace_wait(self.rng.next_u32()))
                     } else {

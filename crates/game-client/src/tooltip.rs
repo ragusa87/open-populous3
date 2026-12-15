@@ -345,7 +345,7 @@ pub fn building_model(
         }
         return model;
     }
-    if b.kind.wood_cost() == 0 {
+    if b.cost == 0 {
         return model;
     }
     model.rows.extend(

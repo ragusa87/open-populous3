@@ -299,7 +299,7 @@ impl GameMap {
             .terrain
             .height_at(door.0 as u32, door.1 as u32, WORLD_UNITS_PER_CELL);
         let (attacker, target): (UnitId, UnitId) = (self.units[i].id, self.units[j].id);
-        let base = self.units[i].kind.speed();
+        let base = self.units[i].speed;
         let speed = base + (self.rng.next_u32() % (base as u32 / 4).max(1)) as i32;
         let id = self.new_id_of();
         self.coordinators.challenges.insert(
@@ -438,7 +438,7 @@ mod tests {
         })
         .expect("hacking");
         let took = until(&mut map, 2000, |m| {
-            m.building(hut).is_some_and(|b| b.used < b.kind.wood_cost())
+            m.building(hut).is_some_and(|b| b.used < b.cost)
         })
         .expect("a piece lost");
         assert!(
@@ -470,7 +470,7 @@ mod tests {
         .expect("hacking");
         (0..200).for_each(|_| _ = map.tick());
         let b = map.building(hut).unwrap();
-        assert_eq!((b.wear, b.used), (0, b.kind.wood_cost()));
+        assert_eq!((b.wear, b.used), (0, b.cost));
     }
 
     #[test]

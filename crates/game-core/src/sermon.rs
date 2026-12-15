@@ -400,7 +400,7 @@ impl GameMap {
                     .map(|p| p.inside.map_or((p.x, p.z), |inside| inside.door))
                     .expect("checked");
                 let to = walk_off_point(from, self.rng.next_u32());
-                let brisk = self.units[i].kind.speed() / 4;
+                let brisk = self.units[i].speed / 4;
                 let brisk = (self.rng.next_u32() % (brisk as u32 + 1)) as u8;
                 events.push(WorldEvent::ChangeOwner {
                     unit: l,
@@ -432,6 +432,7 @@ impl GameMap {
             self.units[i].change_owner(tribe);
             // The original makes a new person of the convert: its life rolled like any newborn's.
             self.units[i].health = self.birth_life(self.units[i].kind);
+            self.units[i].speed = self.balance.speeds.of(self.units[i].kind);
         }
     }
 }
@@ -1169,7 +1170,7 @@ mod tests {
             })
             .expect("converted");
             let u = map.unit(w).unwrap();
-            assert!(u.brisk as i32 <= UnitKind::Warrior.speed() / 4);
+            assert!(u.brisk as i32 <= UnitKind::Warrior.default_speed() / 4);
             briskest = briskest.max(u.brisk);
         }
         assert!(briskest > 0);

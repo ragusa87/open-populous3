@@ -508,7 +508,7 @@ fn respawn_buildings(
         let original = bank
             .zip(material.as_ref())
             .and_then(|(bank, mat)| Some((bank.get(building_object(kind, owner)?)?, mat.clone())));
-        let layers = kind.wood_cost().max(1);
+        let layers = b.cost.max(1);
         let pieces = match stage {
             Stage::UnderConstruction { used, of } | Stage::Dismantling { used, of } => {
                 Some((used, of))

@@ -4,8 +4,10 @@
 //! docs/todo/ai.md "Computer players (AI)" - the way `game_core::spell_book::SpellStats` already was). Lockstep
 //! peers must agree on it: part of the game setup, not a global.
 
+use crate::building::BuildingKind;
 use crate::time::Every;
 use crate::unit::UnitKind;
+use crate::vehicle::VehicleKind;
 
 /// A duration in the original's own game turns, as `constant.dat` stores it (rev/turn.md "Turns and
 /// timing": the original runs 12 turns a second, same as our own ticks). `Balance::ticks` is the identity
@@ -188,6 +190,139 @@ impl Units {
     }
 }
 
+/// Walking speed by kind, world units per turn (`<TYPE>_SPEED`, constants.md "Units"; `UnitKind::default_speed`, our
+/// placeholders). Copied onto each person as it is made (`Unit::speed`, as the original keeps it per person, rev/people.md
+/// "Walking speed"). No entry for a wildman or the Angel: no constant names them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Speeds {
+    pub shaman: i32,
+    pub brave: i32,
+    pub warrior: i32,
+    pub preacher: i32,
+    pub spy: i32,
+    pub firewarrior: i32,
+}
+
+impl Speeds {
+    pub fn of(&self, kind: UnitKind) -> i32 {
+        match kind {
+            UnitKind::Shaman => self.shaman,
+            UnitKind::Brave => self.brave,
+            UnitKind::Warrior => self.warrior,
+            UnitKind::Preacher => self.preacher,
+            UnitKind::Spy => self.spy,
+            UnitKind::Firewarrior => self.firewarrior,
+            UnitKind::Wildman | UnitKind::AngelOfDeath => kind.default_speed(),
+        }
+    }
+
+    const fn defaults() -> Speeds {
+        Speeds {
+            shaman: UnitKind::Shaman.default_speed(),
+            brave: UnitKind::Brave.default_speed(),
+            warrior: UnitKind::Warrior.default_speed(),
+            preacher: UnitKind::Preacher.default_speed(),
+            spy: UnitKind::Spy.default_speed(),
+            firewarrior: UnitKind::Firewarrior.default_speed(),
+        }
+    }
+
+    fn fields(&mut self) -> [&mut i32; 6] {
+        [
+            &mut self.brave,
+            &mut self.warrior,
+            &mut self.preacher,
+            &mut self.spy,
+            &mut self.firewarrior,
+            &mut self.shaman,
+        ]
+    }
+}
+
+/// Wood in pieces (`WOOD_<BUILDING>`, `WOOD_VEHICLE_*` over `WOOD_PIECE`, constants.md "Wood"; our defaults
+/// `BuildingKind::default_wood_cost`, `VehicleKind::default_wood_cost`). Copied onto each building as it is added
+/// (`Building::cost`). A kind our defaults make of no wood (the reconversion centre, scenery) stays so whatever the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Wood {
+    pub hut: [u8; 3],
+    pub drum_tower: u8,
+    pub temple: u8,
+    pub spy_training: u8,
+    pub warrior_training: u8,
+    pub firewarrior_training: u8,
+    pub boat_hut: u8,
+    pub airship_hut: u8,
+    pub boat: u8,
+    pub balloon: u8,
+}
+
+/// The file's wood amount of one piece (`WOOD_BRAVE`, a brave's load).
+pub const WOOD_PIECE: u32 = 100;
+
+impl Wood {
+    pub fn building(&self, kind: BuildingKind) -> u8 {
+        match kind {
+            BuildingKind::Hut { size } => self.hut[(size.clamp(1, 3) - 1) as usize],
+            BuildingKind::DrumTower => self.drum_tower,
+            BuildingKind::Temple => self.temple,
+            BuildingKind::SpyTraining => self.spy_training,
+            BuildingKind::WarriorTraining => self.warrior_training,
+            BuildingKind::FirewarriorTraining => self.firewarrior_training,
+            BuildingKind::BoatHut => self.boat_hut,
+            BuildingKind::AirshipHut => self.airship_hut,
+            other => other.default_wood_cost(),
+        }
+    }
+
+    pub fn vehicle(&self, kind: VehicleKind) -> u8 {
+        match kind {
+            VehicleKind::Boat => self.boat,
+            VehicleKind::Balloon => self.balloon,
+        }
+    }
+
+    const fn defaults() -> Wood {
+        Wood {
+            hut: [
+                BuildingKind::Hut { size: 1 }.default_wood_cost(),
+                BuildingKind::Hut { size: 2 }.default_wood_cost(),
+                BuildingKind::Hut { size: 3 }.default_wood_cost(),
+            ],
+            drum_tower: BuildingKind::DrumTower.default_wood_cost(),
+            temple: BuildingKind::Temple.default_wood_cost(),
+            spy_training: BuildingKind::SpyTraining.default_wood_cost(),
+            warrior_training: BuildingKind::WarriorTraining.default_wood_cost(),
+            firewarrior_training: BuildingKind::FirewarriorTraining.default_wood_cost(),
+            boat_hut: BuildingKind::BoatHut.default_wood_cost(),
+            airship_hut: BuildingKind::AirshipHut.default_wood_cost(),
+            boat: VehicleKind::Boat.default_wood_cost(),
+            balloon: VehicleKind::Balloon.default_wood_cost(),
+        }
+    }
+
+    fn apply_constants(&mut self, raw: &pop3_format::Constants) {
+        let [h1, h2, h3] = &mut self.hut;
+        for (key, pieces) in [
+            ("WOOD_HUT_1", h1),
+            ("WOOD_HUT_2", h2),
+            ("WOOD_HUT_3", h3),
+            ("WOOD_DRUM_TOWER", &mut self.drum_tower),
+            ("WOOD_TEMPLE", &mut self.temple),
+            ("WOOD_SPY_HUT", &mut self.spy_training),
+            ("WOOD_WARRIOR", &mut self.warrior_training),
+            ("WOOD_SUPER", &mut self.firewarrior_training),
+            ("WOOD_BOAT_1", &mut self.boat_hut),
+            ("WOOD_AIR_1", &mut self.airship_hut),
+            ("WOOD_VEHICLE_BOAT1", &mut self.boat),
+            ("WOOD_VEHICLE_AIRSHIP_1", &mut self.balloon),
+        ] {
+            if let Some(v) = raw.get(key).map(|v| v / WOOD_PIECE).filter(|&v| v > 0) {
+                *pieces = v.min(u8::MAX as u32) as u8;
+            }
+        }
+    }
+}
+
 /// A blow's strength at full life by kind (`FIGHT_DAMAGE_<P>`, constants.md "Units"; `KindStats::fight_damage`, our
 /// defaults already the real numbers). No entry for a wildman or the Angel: they never fight in a melee.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -260,6 +395,8 @@ pub struct Balance {
     pub income: Income,
     pub units: Units,
     pub fight_damage: FightDamage,
+    pub speeds: Speeds,
+    pub wood: Wood,
     pub spies: Spies,
     pub angels: Angels,
     pub detection: Detection,
@@ -322,6 +459,8 @@ impl Balance {
                 angel: 10_000,
             },
             fight_damage: FightDamage::from_stats(),
+            speeds: Speeds::defaults(),
+            wood: Wood::defaults(),
             spies: Spies {
                 disguise_delay: Turns::new(crate::disguise::DISGUISE_DELAY.get()),
             },
@@ -399,6 +538,12 @@ impl Balance {
         if let Some(v) = raw.get("PREACHEE_CONV_CHANCE").filter(|&v| v > 0) {
             self.sermons.conv_chance = v;
         }
+        for (key, speed) in Detection::KEYS.iter().zip(self.speeds.fields()) {
+            if let Some(v) = raw.get(&format!("{key}_SPEED")).filter(|&v| v > 0) {
+                *speed = v.min(i32::MAX as u32) as i32;
+            }
+        }
+        self.wood.apply_constants(raw);
         for (key, radius) in Detection::KEYS.iter().zip(self.detection.fields()) {
             if let Some(v) = raw.get(&format!("{key}_DT_RADIUS")) {
                 *radius = v.min(u8::MAX as u32) as u8;
@@ -550,6 +695,26 @@ mod tests {
         );
         assert_eq!(balance.fight_damage.of(UnitKind::Warrior), 400);
         assert_eq!(balance.fight_damage.of(UnitKind::Brave), 60);
+    }
+
+    #[test]
+    fn apply_constants_reads_speeds_and_wood_falling_back_on_the_defaults() {
+        let mut balance = Balance::ours();
+        balance.apply_constants(
+            &pop3_format::Constants::parse(
+                b"P3CONST_WARRIOR_SPEED = 59\nP3CONST_MEDICINE_MAN_SPEED = 58\nP3CONST_WOOD_AIR_1 = 800\nP3CONST_WOOD_HUT_2 = 400\nP3CONST_WOOD_VEHICLE_BOAT1 = 600\nP3CONST_WOOD_TEMPLE = 0\n",
+            )
+            .unwrap(),
+        );
+        let (s, w) = (balance.speeds, balance.wood);
+        assert_eq!((s.of(UnitKind::Warrior), s.of(UnitKind::Shaman)), (59, 58));
+        assert_eq!(s.of(UnitKind::Brave), UnitKind::Brave.default_speed());
+        assert_eq!(w.building(BuildingKind::AirshipHut), 8);
+        assert_eq!(w.building(BuildingKind::Hut { size: 2 }), 4);
+        assert_eq!(w.building(BuildingKind::Hut { size: 1 }), 3);
+        assert_eq!(w.vehicle(VehicleKind::Boat), 6);
+        assert_eq!(w.building(BuildingKind::Temple), 8, "a zero is ignored");
+        assert_eq!(w.building(BuildingKind::Reconversion), 0);
     }
 
     #[test]

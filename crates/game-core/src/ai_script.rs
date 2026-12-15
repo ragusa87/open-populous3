@@ -1955,7 +1955,7 @@ mod tests {
             .unwrap();
         let b = map.building_index(tower).unwrap();
         map.buildings[b].flat = true;
-        map.buildings[b].used = map.buildings[b].kind.wood_cost();
+        map.buildings[b].used = map.buildings[b].cost;
         map.spawn(TribeId::Blue, UnitKind::Brave, (20 * 512 - 512, 20 * 512));
         let script = turn_zero_do(Call {
             id: CommandId::from_name("TRAIN_PEOPLE_NOW").unwrap(),

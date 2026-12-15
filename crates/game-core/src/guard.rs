@@ -103,7 +103,7 @@ mod tests {
             crate::unit::UnitKind::Preacher,
             crate::unit::UnitKind::Spy,
         ]
-        .map(|k| k.speed())
+        .map(|k| k.default_speed())
         .into_iter()
         .min()
         .unwrap();

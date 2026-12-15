@@ -72,7 +72,7 @@ Units:
 
 ## Use here
 - Read it from the original install when one is present, and never ship it. Generated mode needs its own
-  defaults, written by us, not copied. Done for the spell group, units' own `life` and `FIGHT_DAMAGE_<P>` (`Balance::fight_damage`, read by melee blows), the huts' breeding times and bands, the training costs and bands, and the income's rhythm, human adjustment and shaman rate, the towers' detection radii (`<TYPE>_DT_RADIUS`, the type names of `<TYPE>_SPEED`), the sermons' `PREACHEE_CONV_FREQ`/`_CHANCE` (`Balance::apply_constants`): `GameMap::load_original`
+  defaults, written by us, not copied. Done for the spell group, units' own `life` and `FIGHT_DAMAGE_<P>` (`Balance::fight_damage`, read by melee blows), the walking speeds (`<TYPE>_SPEED`, `Balance::speeds`, copied onto each person as it is made, `Unit::speed`, like its life), the wood of buildings and vehicles (`WOOD_<BUILDING>`, `WOOD_VEHICLE_*` in pieces of 100, `Balance::wood`, copied onto each building as it is added or grows, `Building::cost`; a kind our defaults make of no wood stays so), the huts' breeding times and bands, the training costs and bands, and the income's rhythm, human adjustment and shaman rate, the towers' detection radii (`<TYPE>_DT_RADIUS`, the type names of `<TYPE>_SPEED`), the sermons' `PREACHEE_CONV_FREQ`/`_CHANCE` (`Balance::apply_constants`): `GameMap::load_original`
   loads the sibling `constant.dat` next to the level's own `.dat` (`Constants::load`, silently falling back to
   our own defaults on any failure, same as the `.hdr`'s own `.ok()` right beside it) and resolves a `Balance`
   from it (`Balance::apply_constants`) *before* calling `from_level` — every person it places

@@ -363,7 +363,7 @@ mod tests {
     fn construction_preserves_colours_and_grows_for_every_wood_piece() {
         for kind in game_core::build_book::BUILDABLE {
             let full = body(kind, Owner::Tribe(TribeId::Blue)).unwrap();
-            let cost = kind.wood_cost();
+            let cost = kind.default_wood_cost();
             assert!(built_part(&full, 0, cost).indices.is_empty());
             let mut last = 0;
             for used in 1..=cost {

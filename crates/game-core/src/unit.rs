@@ -234,7 +234,7 @@ impl UnitKind {
     }
 
     /// World units per tick on flat ground: spies are the quickest, warriors and preachers the slowest.
-    pub fn speed(self) -> i32 {
+    pub const fn default_speed(self) -> i32 {
         match self {
             UnitKind::Shaman | UnitKind::Brave => SHAMAN_SPEED,
             UnitKind::Spy => 60,
@@ -770,6 +770,8 @@ pub struct Unit {
     /// Heading in eighths of a turn: 0 = +z, 2 = +x, 4 = -z, 6 = -x.
     pub facing: u8,
     pub health: Health,
+    /// Walking speed, world units per turn (`Balance::speeds`, set as it is made; its kind's default until then).
+    pub speed: i32,
     /// Who hurt it last, and why if that killed it (`GameMap::damage`'s own bookkeeping, `hurt.rs`).
     hurt: Hurt,
     /// The last turn it taunted while waiting in a challenge, and which of the 3 taunts
@@ -917,6 +919,7 @@ impl Unit {
             z,
             facing: 0,
             health: Health::full(kind.max_health()),
+            speed: kind.default_speed(),
             hurt: Hurt::default(),
             out_of_whirlwind: false,
             blast_pushed: false,
@@ -1575,7 +1578,7 @@ impl Unit {
                 terrain,
                 (self.x, self.z),
                 self.motion.velocity,
-                self.kind.speed(),
+                self.speed,
             );
             (self.x, self.z) = at;
         }
@@ -1614,7 +1617,7 @@ impl Unit {
             Action::Hammering | Action::Worshipping { .. } => {}
             Action::AroundFire { fire, point } => {
                 let next = (point + 1) % campfire::RING_POINTS;
-                let pace = self.kind.speed() * AROUND_FIRE_PACE.0 / AROUND_FIRE_PACE.1;
+                let pace = self.speed * AROUND_FIRE_PACE.0 / AROUND_FIRE_PACE.1;
                 // Blocked (the sea or a cliff across the ring): aim for the point after.
                 if self.step_towards(campfire::ring_point(fire, next), ground, pace) != Step::Moved
                 {
@@ -1625,7 +1628,7 @@ impl Unit {
                 // Out by the door first, then on.
                 let door = self.inside.map_or(to, |i| i.door);
                 self.action = Action::Walking { to };
-                match self.step_towards(door, ground, self.kind.speed()) {
+                match self.step_towards(door, ground, self.speed) {
                     Step::Moved => {}
                     Step::Arrived => (self.inside, self.planned) = (None, false),
                     // The door is blocked: she stays in.
@@ -1644,7 +1647,7 @@ impl Unit {
             Action::Guarding { .. } => {}
             Action::Hacking { .. } => {}
             Action::BreakingIn { building, to } => {
-                if self.step_towards(to, ground, self.kind.speed()) == Step::Blocked {
+                if self.step_towards(to, ground, self.speed) == Step::Blocked {
                     self.action = Action::BreakingIn {
                         building,
                         to: (self.x, self.z),
@@ -1701,7 +1704,7 @@ impl Unit {
             }
             Action::Preaching(_) => {}
             Action::Entering { to } => {
-                if self.step_towards(to, ground, self.kind.speed()) != Step::Moved {
+                if self.step_towards(to, ground, self.speed) != Step::Moved {
                     self.action = Action::Idle;
                 }
             }
@@ -1879,7 +1882,7 @@ impl Unit {
             Action::Freed {
                 door: Some(door), ..
             } => {
-                if self.step_towards(door, ground, self.kind.speed()) != Step::Moved {
+                if self.step_towards(door, ground, self.speed) != Step::Moved {
                     self.action = Action::Freed {
                         door: None,
                         left: Countdown::new(crate::worship::FREED),
@@ -2459,6 +2462,7 @@ impl Unit {
             self.kind = UnitKind::Brave;
         }
         self.health = Health::full(self.kind.max_health());
+        self.speed = self.kind.default_speed();
         self.hurt = Hurt::default();
         (self.statuses, self.motion, self.carrying, self.reload) =
             (Statuses::default(), Motion::STILL, 0, 0);
@@ -2560,7 +2564,7 @@ impl Unit {
         match stance {
             Stance::ToPlace | Stance::OnGuard if near(self) => Stance::OnGuard,
             Stance::ToPlace | Stance::OnGuard => {
-                self.step_towards(place, ground, self.kind.speed());
+                self.step_towards(place, ground, self.speed);
                 if near(self) {
                     Stance::OnGuard
                 } else {
@@ -2732,7 +2736,7 @@ impl Unit {
         let Some(&next) = self.route.last() else {
             return;
         };
-        match self.step_towards(next, ground, self.kind.speed()) {
+        match self.step_towards(next, ground, self.speed) {
             Step::Moved => {}
             Step::Arrived => _ = self.route.pop(),
             Step::Blocked => _ = self.route_to(to, ground, false),
@@ -2748,7 +2752,7 @@ impl Unit {
         if !near || !self.route.is_empty() {
             return self.approach(to, ground);
         }
-        if self.step_towards(to, ground, self.kind.speed()) == Step::Blocked {
+        if self.step_towards(to, ground, self.speed) == Step::Blocked {
             self.route_to(to, ground, true);
         }
     }
@@ -2787,7 +2791,7 @@ impl Unit {
             self.action = Action::Idle;
             return;
         };
-        match self.step_towards(next, ground, self.kind.speed() + self.brisk as i32) {
+        match self.step_towards(next, ground, self.speed + self.brisk as i32) {
             Step::Moved => {}
             Step::Arrived => {
                 self.route.pop();

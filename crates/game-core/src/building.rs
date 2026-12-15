@@ -140,7 +140,7 @@ impl BuildingKind {
 
     /// Pieces of wood it takes to build, from the original game (any hut size: 3); 0 for kinds
     /// never built (reincarnation site, vault, prison, unknown...).
-    pub fn wood_cost(self) -> u8 {
+    pub const fn default_wood_cost(self) -> u8 {
         match self {
             BuildingKind::Hut { .. } => 3,
             BuildingKind::DrumTower | BuildingKind::BoatHut => 5,
@@ -184,7 +184,7 @@ impl BuildingKind {
             BuildingKind::Hut { .. } => 6,
             BuildingKind::DrumTower => 12,
             BuildingKind::Temple => 20,
-            k if k.wood_cost() > 0 => 16,
+            k if k.default_wood_cost() > 0 => 16,
             _ => 0,
         }
     }
@@ -230,8 +230,10 @@ pub struct Building {
     pub z: u16,
     /// Eighths of a turn (`Thing::facing`).
     pub facing: u8,
-    /// Pieces of wood built in, up to `BuildingKind::wood_cost`.
+    /// Pieces of wood built in, up to `cost`.
     pub used: u8,
+    /// Pieces of wood it takes (`Balance::wood`, set by `GameMap::add_building`; its kind's default until then).
+    pub cost: u8,
     /// Footprint flattened: no longer a blueprint.
     pub flat: bool,
     pub dismantling: bool,
@@ -351,7 +353,8 @@ impl Building {
             x,
             z,
             facing,
-            used: kind.wood_cost(),
+            used: kind.default_wood_cost(),
+            cost: kind.default_wood_cost(),
             flat: true,
             dismantling: false,
             inside: 0,
@@ -388,7 +391,7 @@ impl Building {
     }
 
     pub fn stage(&self) -> Stage {
-        let of = self.kind.wood_cost();
+        let of = self.cost;
         let used = self.used.min(of);
         if !self.flat {
             Stage::Blueprint
@@ -426,9 +429,9 @@ impl Building {
     /// then the rest of its cost.
     pub fn wood_wanted(&self) -> u8 {
         let needed = if self.flat {
-            self.kind.wood_cost()
+            self.cost
         } else {
-            1.min(self.kind.wood_cost())
+            1.min(self.cost)
         };
         needed.saturating_sub(self.delivered())
     }
@@ -663,7 +666,7 @@ mod tests {
     fn costs_from_the_original() {
         let wood: Vec<u8> = crate::build_book::BUILDABLE
             .iter()
-            .map(|k| k.wood_cost())
+            .map(|k| k.default_wood_cost())
             .collect();
         assert_eq!(wood, [3, 5, 8, 8, 8, 8, 5, 11]);
         let braves: Vec<u8> = crate::build_book::BUILDABLE
@@ -671,10 +674,10 @@ mod tests {
             .map(|k| k.max_braves())
             .collect();
         assert_eq!(braves, [6, 12, 20, 16, 16, 16, 16, 16]);
-        assert_eq!(BuildingKind::Hut { size: 3 }.wood_cost(), 3);
+        assert_eq!(BuildingKind::Hut { size: 3 }.default_wood_cost(), 3);
         assert_eq!(
             (
-                BuildingKind::Vault.wood_cost(),
+                BuildingKind::Vault.default_wood_cost(),
                 BuildingKind::Vault.max_braves()
             ),
             (0, 0),
