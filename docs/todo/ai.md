@@ -29,8 +29,12 @@ live: when red trains, and what the bridge really triggers".
   repaired, as the original's building state 1.)
 - [ ] The six `STATE_*` bits stored but never read: `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`,
   `BRING_NEW_PEOPLE_BACK`, `PREACH`, `FIREWARRIOR_DEFEND` (cpscr021 turns them on; ai-scripts.md "States").
-- [ ] Garrison and vehicle tasks (`STATE_BUILD_VEHICLE`, `VEHICLE_PATROL`, `ATTACK_BY_BOAT`/`_BALLOON`), and the
-  original's worker-selection/site-search tie-breaking (ours: bounded random site search, idle braves in id order).
+- [ ] [spec] Garrison and vehicle tasks as the original runs them: how task 14/16 picks and evicts a drum tower's
+  garrison, what `STATE_BUILD_VEHICLE` builds and how many, how `ATTACK_BY_BOAT`/`_BALLOON` boards, lands and
+  brings back, how `VEHICLE_PATROL` uses its 4 markers. Ours are guesses (`ai_garrison.rs`, `ai_vehicles.rs`,
+  ai-scripts.md "States", "Attacks and spells", "Markers, guards and the base").
+- [ ] [spec] The original's worker-selection/site-search tie-breaking (ours: bounded random site search, idle braves
+  in id order; rev/ai.md "Native AI" "Open for a future session").
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.

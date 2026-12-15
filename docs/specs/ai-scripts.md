@@ -722,7 +722,9 @@ confirmed as task 24").
     holding that marker).
 - `VEHICLE_PATROL num m1 m2 m3 m4 BOAT_TYPE|BALLOON_TYPE`: a patrol in vehicles, confirmed as its own native task
   (distinct from the person-guard task above). How the 4 markers are used is still unknown (?); the examples
-  alternate two of them.
+  alternate two of them. Ours (`ai_vehicles.rs` `VehiclePatrol`) [guess]: each call tops the patrol of that route
+  (the markers given, a negative one left out, in order) up to `num` of the tribe's parked vehicles of the type not
+  on another patrol or voyage; each goes to the route's next point every time it stops, empty or not.
 - `SET_BASE_MARKER m` sets the centre of the base, and `SET_BASE_RADIUS r` its radius, as the computer watches
   its base for intruders (the counter-attack and guard posts); without them the centre is its home point and the
   radius 7 cells, then its settlement's radius (half the farthest building's distance plus `DEFENSE_RAD_INCR`).
@@ -1470,7 +1472,7 @@ end
     blue wins, or the script's own tribe; our reading of "ends the level", not traced), the timer trio
     (`NativeAi::timer_end`; no countdown drawn yet), `GIVE_UP_AND_SULK`, messages and `OPEN_DIALOG`, the input lock,
     `PUT_PERSON_IN_DT`, `KILL_TEAM_IN_AREA`, `TRIGGER_THING`, the tutorial UI commands, `MOVE_SHAMAN_TO_MARKER`,
-    `CONVERT_AT_MARKER`, `PREACH_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` and the buckets (sections above). Queries answering for real: `I_HAVE_ONE_SHOT`, `NAV_CHECK`, `IS_SHAMAN_AVAILABLE_FOR_ATTACK`,
+    `CONVERT_AT_MARKER`, `PREACH_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER`, the buckets and `VEHICLE_PATROL` (sections above). Queries answering for real: `I_HAVE_ONE_SHOT`, `NAV_CHECK`, `IS_SHAMAN_AVAILABLE_FOR_ATTACK`,
     `COUNT_ANGELS`, `IS_BUILDING_NEAR`, `GET_NUM_ONE_OFF_SPELLS`, `GET_HEAD_TRIGGER_COUNT`, the marker queries
     (`COUNT_PEOPLE_IN_MARKER`, `GET_HEIGHT_AT_POS`, `IS_SHAMAN_IN_AREA`) and the `BLUE` watchers listed above. Every
     other command reaches `ScriptEnv::do_call` and does nothing ([todo/ai.md](../todo/ai.md)). Every command the tutorial
@@ -1520,8 +1522,8 @@ end
     idle fighter from anywhere in the tribe goes for the nearest intruder within the base watch - distinct
     from `spotting.rs`'s per-unit auto-engage, which only looks a few cells round an idle unit.
   - Garrisons (`ai_garrison.rs`), vehicle building and attacks by vehicle (`ai_vehicles.rs`) are guesses (the
-    `POPULATE_DRUM_TOWER` and `BUILD_VEHICLE` rows, `ATTACK`'s `attack_type`). Not modelled: `VEHICLE_PATROL`,
-    and the original's worker-selection/site-search tie-breaks (ours: a bounded random site search, idle braves in
+    `POPULATE_DRUM_TOWER` and `BUILD_VEHICLE` rows, `ATTACK`'s `attack_type`, `VEHICLE_PATROL`). Not modelled: the
+    original's worker-selection/site-search tie-breaks (ours: a bounded random site search, idle braves in
     id order).
   - `GameMap::markers` holds the header's `Markers[256]` (`marker_cell`/`marker_pos`). With it, level 1's two
     scripted raids wait on their `GET_HEIGHT_AT_POS` land-connection check as in the original (regression test

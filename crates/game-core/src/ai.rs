@@ -201,6 +201,8 @@ pub(crate) struct NativeAi {
     pub(crate) nav_target: Option<Target>,
     /// `ATTACK_BY_BOAT`/`_BALLOON` forces under way (`ai_vehicles`).
     pub(crate) voyages: Vec<crate::ai_vehicles::Voyage>,
+    /// `VEHICLE_PATROL` routes and their vehicles (`ai_vehicles`).
+    pub(crate) vehicle_patrols: Vec<crate::ai_vehicles::VehiclePatrol>,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -252,6 +254,7 @@ impl NativeAi {
             buckets: crate::ai_bucket::Buckets::default(),
             nav_target: None,
             voyages: Vec::new(),
+            vehicle_patrols: Vec::new(),
         }
     }
 

@@ -6,6 +6,9 @@
 //! them. [guess: ours boards the force into its parked vehicles of that kind (`Voyage`), sends them to the target once
 //! all are aboard or after `VOYAGE_WAIT`, puts each one's riders off when it stops and sends them at the target, then,
 //! with `bring_back`, the vehicles to the home point; riders without a seat walk]
+//! `VEHICLE_PATROL num m1 m2 m3 m4 type`: a patrol in vehicles, how the markers are used unknown (the examples
+//! alternate two). [guess: ours tops the patrol of that route up to `num` of the tribe's parked vehicles of the type,
+//! each going round the markers given (a negative one left out) in order, on to the next once it stops]
 
 use crate::ai::state;
 use crate::building::{BuildingId, Stage};
@@ -36,7 +39,107 @@ pub struct Voyage {
     bring_back: bool,
 }
 
+/// A `VEHICLE_PATROL` route and the vehicles going round it, each with the index of the point it goes to.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct VehiclePatrol {
+    route: Vec<(u16, u16)>,
+    vehicles: Vec<(VehicleId, usize)>,
+}
+
 impl GameMap {
+    /// Whether `vehicle` is on one of `owner`'s voyages or patrols.
+    fn ai_vehicle_busy(&self, owner: TribeId, vehicle: VehicleId) -> bool {
+        self.ai_index(owner).is_some_and(|i| {
+            self.ai[i]
+                .voyages
+                .iter()
+                .any(|v| v.vehicles.contains(&vehicle))
+                || self.ai[i]
+                    .vehicle_patrols
+                    .iter()
+                    .any(|p| p.vehicles.iter().any(|&(id, _)| id == vehicle))
+        })
+    }
+
+    /// `VEHICLE_PATROL`: the patrol of the markers `markers` (a negative one left out) topped up to `num` of `owner`'s
+    /// parked, free vehicles of `kind`.
+    pub(crate) fn ai_vehicle_patrol(
+        &mut self,
+        owner: TribeId,
+        num: i32,
+        markers: [i32; 4],
+        kind: VehicleKind,
+    ) {
+        let half = pop3_format::WORLD_UNITS_PER_CELL as u16 / 2;
+        let route: Vec<(u16, u16)> = markers
+            .iter()
+            .filter_map(|&m| self.marker_pos(m))
+            .map(|(x, z)| (x + half, z + half))
+            .collect();
+        let Some(i) = self.ai_index(owner) else {
+            return;
+        };
+        if route.is_empty() {
+            return;
+        }
+        let k = match self.ai[i]
+            .vehicle_patrols
+            .iter()
+            .position(|p| p.route == route)
+        {
+            Some(k) => k,
+            None => {
+                self.ai[i].vehicle_patrols.push(VehiclePatrol {
+                    route: route.clone(),
+                    vehicles: Vec::new(),
+                });
+                self.ai[i].vehicle_patrols.len() - 1
+            }
+        };
+        let have = self.ai[i].vehicle_patrols[k].vehicles.len();
+        let wanted = (num.max(0) as usize).saturating_sub(have);
+        let free: Vec<VehicleId> = self
+            .vehicles
+            .iter()
+            .filter(|(_, v)| {
+                v.kind == kind
+                    && v.owner == Owner::Tribe(owner)
+                    && v.state == crate::vehicle::State::Parked
+                    && !v.is_destroyed()
+            })
+            .map(|(id, _)| id)
+            .filter(|&id| !self.ai_vehicle_busy(owner, id))
+            .take(wanted)
+            .collect();
+        for vehicle in free {
+            self.move_vehicle(vehicle, route[0]);
+            self.ai[i].vehicle_patrols[k].vehicles.push((vehicle, 0));
+        }
+    }
+
+    /// Each patrolling vehicle, every turn: stopped, it goes on to its route's next point; destroyed, it leaves the
+    /// patrol.
+    pub(crate) fn tend_ai_vehicle_patrols(&mut self) {
+        for i in 0..self.ai.len() {
+            let mut patrols = std::mem::take(&mut self.ai[i].vehicle_patrols);
+            for p in &mut patrols {
+                p.vehicles
+                    .retain(|&(id, _)| self.vehicle(id).is_some_and(|v| !v.is_destroyed()));
+                for (id, next) in &mut p.vehicles {
+                    let parked = self
+                        .vehicle(*id)
+                        .is_some_and(|v| v.state == crate::vehicle::State::Parked);
+                    if parked {
+                        *next = (*next + 1) % p.route.len();
+                        self.move_vehicle(*id, p.route[*next]);
+                    }
+                }
+            }
+            patrols.retain(|p| !p.vehicles.is_empty());
+            self.ai[i].vehicle_patrols = patrols;
+        }
+    }
+
     /// `owner`'s vehicles of `kind`, not destroyed.
     pub(crate) fn ai_vehicles_of(&self, owner: TribeId, kind: VehicleKind) -> usize {
         self.vehicles
@@ -66,6 +169,7 @@ impl GameMap {
                     && v.welcomes(owner)
             })
             .map(|(id, v)| (id, v.free_seats()))
+            .filter(|&(id, _)| !self.ai_vehicle_busy(owner, id))
             .collect();
         let (mut riders, mut walkers, mut vehicles) = (Vec::new(), Vec::new(), Vec::new());
         for unit in fighters {
@@ -441,5 +545,33 @@ mod tests {
             map.unit(w).unwrap().action,
             Action::Attacking { target: Target::Unit(t), .. } if t == shaman
         )));
+    }
+
+    #[test]
+    fn a_vehicle_patrol_goes_round_its_markers_and_a_second_call_adds_none() {
+        let (mut map, boat, _, _) = islands();
+        let mut markers = [(0u8, 0u8); pop3_format::header::MARKERS];
+        markers[3] = (31, 20);
+        markers[4] = (31, 44);
+        map.markers = Some(markers);
+        map.ai_vehicle_patrol(TribeId::Blue, 1, [3, -1, 4, -1], VehicleKind::Boat);
+        map.ai_vehicle_patrol(TribeId::Blue, 1, [3, -1, 4, -1], VehicleKind::Boat);
+        assert_eq!(map.ai[0].vehicle_patrols.len(), 1);
+        assert_eq!(map.ai[0].vehicle_patrols[0].vehicles.len(), 1);
+        let near = |map: &GameMap, z: u16| {
+            map.vehicle(boat)
+                .is_some_and(|v| (v.z / 512).abs_diff(z) <= 1 && (v.x / 512).abs_diff(31) <= 1)
+        };
+        let mut seen = Vec::new();
+        for _ in 0..4000 {
+            map.tick();
+            for z in [20, 44] {
+                if near(&map, z) && seen.last() != Some(&z) {
+                    seen.push(z);
+                }
+            }
+        }
+        assert!(seen.len() >= 3, "back and forth: {seen:?}");
+        assert_eq!(&seen[..3], &[20, 44, 20]);
     }
 }

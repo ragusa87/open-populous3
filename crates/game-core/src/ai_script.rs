@@ -43,7 +43,7 @@ use pop3_ai_script::ast::{self, Call, Script};
 use pop3_ai_script::field::InternalVar;
 use pop3_ai_script::interp::{Env, Interpreter, ResolvedFlyby};
 use pop3_ai_script::raw::RawScript;
-use pop3_ai_script::token::{Arg, AttackType, OneShotType, TargetType, Team};
+use pop3_ai_script::token::{Arg, AttackType, OneShotType, TargetType, Team, VehicleType};
 use pop3_format::header::TRIBES;
 use std::path::Path;
 
@@ -1091,6 +1091,20 @@ impl Env for ScriptEnv<'_> {
                     && let Some(b) = self.map.ai_buckets_mut(self.owner)
                 {
                     b.set_count(kind, field_i32(n));
+                }
+                None
+            }
+            "VEHICLE_PATROL" => {
+                let v = fields(&call.args);
+                if let ([num, m1, m2, m3, m4], Some(Arg::VehicleType(kind))) =
+                    (&v[..], call.args.last())
+                {
+                    let kind = match kind {
+                        VehicleType::Boat => crate::vehicle::VehicleKind::Boat,
+                        VehicleType::Balloon => crate::vehicle::VehicleKind::Balloon,
+                    };
+                    self.map
+                        .ai_vehicle_patrol(self.owner, *num, [*m1, *m2, *m3, *m4], kind);
                 }
                 None
             }
