@@ -1504,8 +1504,9 @@ end
     `INT_ATTR_DONT_GROUP_AT_DT` > 0; they set off once all are within `GATHERED_CELLS` (3) of it or after `MUSTER_WAIT`
     (20 s), both guesses. With an `m1` marker the force then gathers again at its cell centre the same way
     (`Muster::then`), and only then attacks; without a first gathering point it gathers at `m1` only. `damage` tracks a `Sortie` per force (`GameMap::ai_record_sortie_damage` on `WorldEvent::Damage`,
-    `tend_ai_sorties` calling survivors home with an `Order::MoveTo` once dealt or the target is dead), for a
-    `Shaman` goal only: `WorldEvent::Wear` carries no attacker, so a building sortie fights on.
+    `tend_ai_sorties` calling survivors home with an `Order::MoveTo` once dealt or the target is dead): hit points
+    against a person, wear against a building (`GameMap::wear`, from hacking, firewarrior bolts and
+    `WorldEvent::Wear`'s `from`) [guess: the original's unit for a building is not traced].
   - Auto-cast: `SET_SPELL_ENTRY` slots are checked every `REACTIVE_EVERY` (8 ticks, a guess) by
     `tend_ai_spellcasting`/`ai_cast_if_ready`: she casts the first slot with `min_people` enemies within the spell's
     `cast_range` whose `base` flag matches whether she is within the base watch (`ai_base_watch`:

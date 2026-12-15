@@ -3136,7 +3136,7 @@ impl GameMap {
                 let died = self.damage(unit, amount, kind, from);
                 let attacker = from.and_then(Owner::tribe);
                 if let Some(attacker) = attacker {
-                    self.ai_record_sortie_damage(attacker, unit, amount);
+                    self.ai_record_sortie_damage(attacker, Target::Unit(unit), amount);
                 }
                 if died
                     && let (Some(victim), Some(killer)) = (owner.and_then(Owner::tribe), attacker)
@@ -3192,10 +3192,12 @@ impl GameMap {
                 self.set_fire(building, by);
                 None
             }
-            WorldEvent::Wear { building, amount } => {
-                if let Some(i) = self.building_index(building) {
-                    self.buildings[i].wear_down(amount);
-                }
+            WorldEvent::Wear {
+                building,
+                amount,
+                from,
+            } => {
+                self.wear(building, amount, from.and_then(Owner::tribe));
                 None
             }
             WorldEvent::Destroy { building } => self.burn_down(building).pop(),

@@ -384,6 +384,7 @@ impl SimpleBlast {
             events.push(WorldEvent::Wear {
                 building,
                 amount: DAMAGE_BLDG,
+                from: Some(owner),
             });
             self.worn.push(building);
         }

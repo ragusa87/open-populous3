@@ -62,6 +62,8 @@ pub enum WorldEvent {
     Wear {
         building: BuildingId,
         amount: u16,
+        /// Who wore it, for an `ATTACK`'s damage threshold (`GameMap::ai_record_sortie_damage`).
+        from: Option<Owner>,
     },
     /// Removes the building outright, bypassing the normal wood/wear-down model (`GameMap::burn_down`): Volcano's
     /// turn-110 destruction (docs/plans/spells.md "Volcano"), accepted as simpler than modelling a dedicated

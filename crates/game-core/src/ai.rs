@@ -329,17 +329,16 @@ pub(crate) enum AttackResult {
 }
 
 /// A `DO ATTACK` sortie in progress, enough to let `tend_ai_sorties` call it off once its own `damage`
-/// threshold is met. Damage dealt is only tracked for a `Shaman` target: the `Wear` event a building
-/// attack raises carries no attacker at all (`event.rs`), so there is nothing to attribute to one sortie
-/// over another there — a `Building` goal's sortie fights on regardless of `damage` (docs/todo/ai.md).
+/// threshold is met: hit points dealt to a person, wear dealt to a building (`GameMap::wear`) [guess: the
+/// original's unit for a building is not traced].
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Sortie {
-    target: UnitId,
+    target: Target,
     fighters: Vec<UnitId>,
     /// `0..999`; `999` means fight to the death (ai-scripts.md), so never withdraw.
     threshold: i32,
-    /// Hit points dealt to `target` since the sortie left, summed from `WorldEvent::Damage` events
-    /// whose `from` is this sortie's own owner (`GameMap::apply_event`) — shared with any other damage
+    /// Hit points (or wear) dealt to `target` since the sortie left, summed from `WorldEvent::Damage` events
+    /// whose `from` is this sortie's own owner (`GameMap::apply_event`) and `GameMap::wear` — shared with any other damage
     /// the owner's tribe happens to deal that same target meanwhile, which only matters when two
     /// sorties are attacking the same enemy shaman at once (our own simplification, not traced).
     dealt: i32,
@@ -1469,8 +1468,9 @@ impl GameMap {
     /// `DO ATTACK` (ai-scripts.md "Attacks and spells"): the only task the native engine never enqueues
     /// on its own (rev/ai.md: "the native AI genuinely never decides to attack on its own").
     /// The chosen fighters gather first (`ai_muster`). `damage` (0..999, "how much damage to deal before
-    /// withdrawing") only has an effect against a `Shaman` goal (`Sortie`'s own doc). Returns what
+    /// withdrawing") is counted in hit points or building wear (`Sortie`'s own doc). Returns what
     /// `SET_ATTACK_VARIABLE`'s variable gets.
+    #[cfg(test)]
     pub(crate) fn ai_attack(
         &mut self,
         owner: TribeId,
@@ -1526,7 +1526,7 @@ impl GameMap {
         AttackResult::Queued
     }
 
-    /// A `DO ATTACK` force with a `damage` threshold under 999 against a person: its sortie, to call it home.
+    /// A `DO ATTACK` force with a `damage` threshold under 999: its sortie, to call it home.
     pub(crate) fn ai_record_sortie(
         &mut self,
         owner: TribeId,
@@ -1534,8 +1534,7 @@ impl GameMap {
         fighters: Vec<UnitId>,
         damage: i32,
     ) {
-        if let Target::Unit(target) = target
-            && damage < 999
+        if damage < 999
             && let Some(i) = self.ai_index(owner)
         {
             self.ai[i].sorties.push(Sortie {
@@ -1547,12 +1546,12 @@ impl GameMap {
         }
     }
 
-    /// Adds `amount` of damage an owner's tribe dealt to `unit` to any of that tribe's own sorties
-    /// targeting it (`Sortie`'s own doc on sharing): called from `GameMap::apply_event`'s own `Damage`
-    /// handling, the only place that knows both the attacker's tribe and the amount together.
-    pub(crate) fn ai_record_sortie_damage(&mut self, owner: TribeId, unit: UnitId, amount: u16) {
+    /// Adds `amount` of damage an owner's tribe dealt to `target` to any of that tribe's own sorties
+    /// targeting it (`Sortie`'s own doc on sharing): from `GameMap::apply_event`'s own `Damage` handling and
+    /// `GameMap::wear`, where both the attacker's tribe and the amount are known together.
+    pub(crate) fn ai_record_sortie_damage(&mut self, owner: TribeId, target: Target, amount: u16) {
         if let Some(i) = self.ai_index(owner) {
-            for sortie in self.ai[i].sorties.iter_mut().filter(|s| s.target == unit) {
+            for sortie in self.ai[i].sorties.iter_mut().filter(|s| s.target == target) {
                 sortie.dealt = sortie.dealt.saturating_add(amount as i32);
             }
         }
@@ -1567,9 +1566,7 @@ impl GameMap {
             let base = self.ai_base(owner);
             let mut sorties = std::mem::take(&mut self.ai[i].sorties);
             sorties.retain(|sortie| {
-                let target_alive = self
-                    .unit(sortie.target)
-                    .is_some_and(crate::unit::Unit::is_alive);
+                let target_alive = self.target_alive(sortie.target);
                 let withdraw = !target_alive || sortie.dealt >= sortie.threshold;
                 let survivors: Vec<UnitId> = sortie
                     .fighters
@@ -1582,7 +1579,10 @@ impl GameMap {
                         for unit in &survivors {
                             if matches!(
                                 self.unit(*unit).map(|u| &u.action),
-                                Some(crate::unit::Action::Attacking { .. })
+                                Some(
+                                    crate::unit::Action::Attacking { .. }
+                                        | crate::unit::Action::Hacking { .. }
+                                )
                             ) {
                                 self.apply(&Command::OrderUnit {
                                     player: owner,
@@ -2227,6 +2227,53 @@ mod tests {
             ),
             "25 >= the 20 threshold: called home"
         );
+    }
+
+    #[test]
+    fn a_building_sortie_withdraws_once_its_wear_reaches_the_threshold() {
+        let mut map = map_with_ai(TribeId::Blue);
+        map.ai_set_attr(TribeId::Blue, crate::ai_muster::DONT_GROUP_AT_DT, 1);
+        map.sites.push(crate::site::ReincarnationSite::at_cell(
+            TribeId::Red,
+            (40, 32),
+            100,
+        ));
+        map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
+        let hut = map.add_building(crate::building::Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            40 * 512 + 256,
+            32 * 512 + 256,
+            0,
+        ));
+        let attacker = map
+            .spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512))
+            .id;
+        map.ai_attack(
+            TribeId::Blue,
+            TribeId::Red,
+            1,
+            AttackGoal::Building(None),
+            20,
+        );
+        let attacking = |map: &GameMap| {
+            matches!(
+                map.unit(attacker).unwrap().action,
+                crate::unit::Action::Attacking { .. } | crate::unit::Action::Hacking { .. }
+            )
+        };
+        assert!(attacking(&map), "sortie launched");
+        map.wear(hut, 10, Some(TribeId::Green));
+        map.wear(hut, 10, Some(TribeId::Blue));
+        map.tend_ai_sorties();
+        assert!(attacking(&map), "10 of blue's own under the 20 threshold");
+        map.apply_events(vec![crate::event::WorldEvent::Wear {
+            building: hut,
+            amount: 15,
+            from: Some(crate::tribes::Owner::Tribe(TribeId::Blue)),
+        }]);
+        map.tend_ai_sorties();
+        assert!(!attacking(&map), "25 >= 20: called home");
     }
 
     #[test]

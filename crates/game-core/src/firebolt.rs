@@ -374,12 +374,13 @@ impl GameMap {
         }
         match b.target {
             Target::Building(id) => {
-                if let Some(building) = self.building_index(id) {
-                    self.buildings[building].wear_down(if b.from_tower {
+                if self.building_index(id).is_some() {
+                    let amount = if b.from_tower {
                         TARGET_DAMAGE_FROM_TOWER
                     } else {
                         TARGET_DAMAGE
-                    });
+                    };
+                    self.wear(id, amount, b.owner.tribe());
                     events.push(WorldEvent::SetFire {
                         building: id,
                         by: b.owner,

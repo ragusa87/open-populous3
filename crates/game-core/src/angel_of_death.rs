@@ -796,10 +796,12 @@ impl GameMap {
         (v.x, v.z) = at;
         v.action = Action::Grabbed { by };
         v.seized_by(by);
+        let from = self.unit(by).map(|u| u.owner);
         housed
             .map(|building| WorldEvent::Wear {
                 building,
                 amount: GRAB_BUILDING_WEAR,
+                from,
             })
             .into_iter()
             .collect()

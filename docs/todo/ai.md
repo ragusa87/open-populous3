@@ -27,8 +27,6 @@ live: when red trains, and what the bridge really triggers".
 - [ ] Shaman stationing leftover (ai-scripts.md "States" `SPELL_DEFENCE`): the "get wildmen" task (2) that pauses
   the search does not exist here. (A tower that lost wood is under construction again, so it is skipped until
   repaired, as the original's building state 1.)
-- [ ] `ATTACK`'s `damage` threshold for a `Building` goal: `WorldEvent::Wear` carries no attacker, so a building
-  sortie cannot count its damage and fights on.
 - [ ] The seven `STATE_*` bits stored but never read: `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`,
   `BRING_NEW_PEOPLE_BACK`, `POPULATE_DRUM_TOWER`, `PREACH`, `FIREWARRIOR_DEFEND` (cpscr021 turns all seven on;
   ai-scripts.md "States").
