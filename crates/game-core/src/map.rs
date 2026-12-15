@@ -2483,6 +2483,7 @@ impl GameMap {
             self.tend_ai_guards();
             self.tend_ai_rally();
             self.tend_ai_garrisons();
+            self.tend_ai_vehicle_huts();
         }
         self.messages.tick();
         self.update_walls();

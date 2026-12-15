@@ -479,7 +479,7 @@ their meaning only comes from their name.
 
 **Implementation status** (`crate::ai::state::bit_for`, `ai_script.rs`): every token in this table is parsed and
 stored as a per-tribe bit regardless (`NativeAi`'s own bitset, `ai_set_state`), but only `CONSTRUCT_BUILDING`,
-`TRAIN_PEOPLE`, `DEFEND`, `DEFEND_BASE`, `POPULATE_DRUM_TOWER` and `AUTO_ATTACK` are actually read by the current
+`TRAIN_PEOPLE`, `DEFEND`, `DEFEND_BASE`, `POPULATE_DRUM_TOWER`, `BUILD_VEHICLE` and `AUTO_ATTACK` are actually read by the current
 native engine (`ai_state` call sites). `FETCH_WOOD`, `MED_MAN_GET_WILD_PEEPS` (`SHAMAN_GET_WILDS`),
 `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`, `PREACH` and `SUPER_DEFEND`
 (`FIREWARRIOR_DEFEND`) are stored but never consumed - e.g. cpscr021 (level 7's red/yellow) turns on all of
@@ -503,7 +503,7 @@ generic native-AI scope note at `ai.rs`'s own module doc didn't break these out 
 | 1039 | 11 `PREACH` | needed by `PREACH_AT_MARKER` |
 | 1040-1042 | 12-14 `BUILD_WALLS`, `SABOTAGE`, `SPELL_OFFENSIVE` | unused or one use |
 | 1043 | 15 `SUPER_DEFEND` | spelled `FIREWARRIOR_DEFEND` in scripts, see 1037 |
-| 1044 | 16 `BUILD_VEHICLE` | braves build boats or balloons at their huts |
+| 1044 | 16 `BUILD_VEHICLE` | braves build boats or balloons at their huts. Ours (`ai_vehicles.rs`) [guess: no rule traced]: every 64 turns, each own finished vehicle hut is crewed with the nearest idle braves (`Order::Enter`, as a player's crew) while the tribe has fewer than 2 vehicles of its kind per such hut; at that count, or with the state off, its crew is sent out |
 | 1045-1047 | 17-19 `FETCH_LOST_PEOPLE`, `FETCH_LOST_VEHICLE`, `FETCH_FAR_VEHICLE` | - |
 | 1048 | 20 `AUTO_ATTACK` | `ATTACK` does nothing while this is OFF |
 | 1049 | 21 `MED_MAN_DEFEND` | spelled `STATE_SHAMAN_DEFEND`, refused by the compiler |
