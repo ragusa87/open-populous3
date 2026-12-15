@@ -14,7 +14,8 @@ pub struct KindStats {
     pub life: u16,
     /// Life regained every `HEAL_EVERY` turns, None for those who never heal ("Health and healing" [exe, measured]).
     pub heal: Option<u16>,
-    /// A blow's strength at full life (constant.dat values, "Combat").
+    /// A blow's strength at full life (constant.dat values, "Combat"): the default of `Balance::fight_damage`, which
+    /// melee reads.
     pub fight_damage: u16,
     /// Who gives way when a melee is full: a lower rank is replaced ("Fight" [exe]).
     pub rank: u8,

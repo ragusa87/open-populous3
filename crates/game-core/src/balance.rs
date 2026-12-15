@@ -188,6 +188,43 @@ impl Units {
     }
 }
 
+/// A blow's strength at full life by kind (`FIGHT_DAMAGE_<P>`, constants.md "Units"; `KindStats::fight_damage`, our
+/// defaults already the real numbers). No entry for a wildman or the Angel: they never fight in a melee.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FightDamage {
+    pub shaman: u16,
+    pub brave: u16,
+    pub warrior: u16,
+    pub preacher: u16,
+    pub spy: u16,
+    pub firewarrior: u16,
+}
+
+impl FightDamage {
+    pub fn of(&self, kind: UnitKind) -> u16 {
+        match kind {
+            UnitKind::Shaman => self.shaman,
+            UnitKind::Brave => self.brave,
+            UnitKind::Warrior => self.warrior,
+            UnitKind::Preacher => self.preacher,
+            UnitKind::Spy => self.spy,
+            UnitKind::Firewarrior => self.firewarrior,
+            UnitKind::Wildman | UnitKind::AngelOfDeath => kind.stats().fight_damage,
+        }
+    }
+
+    const fn from_stats() -> FightDamage {
+        FightDamage {
+            shaman: UnitKind::Shaman.stats().fight_damage,
+            brave: UnitKind::Brave.stats().fight_damage,
+            warrior: UnitKind::Warrior.stats().fight_damage,
+            preacher: UnitKind::Preacher.stats().fight_damage,
+            spy: UnitKind::Spy.stats().fight_damage,
+            firewarrior: UnitKind::Firewarrior.stats().fight_damage,
+        }
+    }
+}
+
 /// The Angel of Death's own end (spells.md "Original balance"): it dies once it has lived `duration` or made
 /// `kill_count` kills, whichever comes first (angel_of_death.rs). Timings and counts, so the real numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -222,6 +259,7 @@ pub struct Balance {
     pub training: Training,
     pub income: Income,
     pub units: Units,
+    pub fight_damage: FightDamage,
     pub spies: Spies,
     pub angels: Angels,
     pub detection: Detection,
@@ -283,6 +321,7 @@ impl Balance {
                 firewarrior: 700,
                 angel: 10_000,
             },
+            fight_damage: FightDamage::from_stats(),
             spies: Spies {
                 disguise_delay: Turns::new(crate::disguise::DISGUISE_DELAY.get()),
             },
@@ -327,6 +366,19 @@ impl Balance {
         ] {
             if let Some(v) = raw.get(key) {
                 *life = v.min(u16::MAX as u32) as u16;
+            }
+        }
+        let d = &mut self.fight_damage;
+        for (key, damage) in [
+            ("FIGHT_DAMAGE_SHAMAN", &mut d.shaman),
+            ("FIGHT_DAMAGE_BRAVE", &mut d.brave),
+            ("FIGHT_DAMAGE_WARR", &mut d.warrior),
+            ("FIGHT_DAMAGE_PREACH", &mut d.preacher),
+            ("FIGHT_DAMAGE_SPY", &mut d.spy),
+            ("FIGHT_DAMAGE_SWARR", &mut d.firewarrior),
+        ] {
+            if let Some(v) = raw.get(key) {
+                *damage = v.min(u16::MAX as u32) as u16;
             }
         }
         if let Some(v) = raw.get("LIFE_AOD") {
@@ -487,6 +539,17 @@ mod tests {
             (u.shaman, u.warrior, u.preacher, u.firewarrior),
             (2100, 1900, 1200, 800)
         );
+    }
+
+    #[test]
+    fn apply_constants_reads_fight_damage_by_kind() {
+        let mut balance = Balance::ours();
+        assert_eq!(balance.fight_damage.of(UnitKind::Warrior), 360);
+        balance.apply_constants(
+            &pop3_format::Constants::parse(b"P3CONST_FIGHT_DAMAGE_WARR = 400\n").unwrap(),
+        );
+        assert_eq!(balance.fight_damage.of(UnitKind::Warrior), 400);
+        assert_eq!(balance.fight_damage.of(UnitKind::Brave), 60);
     }
 
     #[test]

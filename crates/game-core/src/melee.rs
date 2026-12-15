@@ -284,7 +284,13 @@ impl Coordinator for Melee {
                 at: self.at,
             });
         }
-        events.extend(self.exchange(&fighters, &ring, world.no_push, rng));
+        events.extend(self.exchange(
+            &fighters,
+            &ring,
+            world.no_push,
+            &world.balance.fight_damage,
+            rng,
+        ));
         Step {
             finished: false,
             events,
@@ -300,6 +306,7 @@ impl Melee {
         fighters: &[Fighter],
         ring: &[Fighter],
         no_push: bool,
+        damage: &crate::balance::FightDamage,
         rng: &mut Lcg,
     ) -> Vec<WorldEvent> {
         let mut events = Vec::new();
@@ -336,7 +343,12 @@ impl Melee {
             };
             let (a, t) = (f.unit, opponent.unit);
             let (a_life, t_life) = (life(a, &lost), life(t, &lost));
-            let hit = strength(a.kind, a_life, a.health.max(), a.statuses.bloodlust.is_on());
+            let hit = strength(
+                damage.of(a.kind),
+                a_life,
+                a.health.max(),
+                a.statuses.bloodlust.is_on(),
+            );
             events.push(WorldEvent::Damage {
                 unit: t.id,
                 amount: hit,
@@ -345,7 +357,12 @@ impl Melee {
             });
             lost.push((t.id, hit));
             if blow != Blow::Clean {
-                let back = strength(t.kind, t_life, t.health.max(), t.statuses.bloodlust.is_on());
+                let back = strength(
+                    damage.of(t.kind),
+                    t_life,
+                    t.health.max(),
+                    t.statuses.bloodlust.is_on(),
+                );
                 events.push(WorldEvent::Damage {
                     unit: a.id,
                     amount: back,
@@ -800,7 +817,13 @@ mod tests {
         let ring = vec![fighters[0]];
         for seed in 0..40 {
             let mut rng = Lcg(seed);
-            let events = melee.exchange(&fighters, &ring, false, &mut rng);
+            let events = melee.exchange(
+                &fighters,
+                &ring,
+                false,
+                &crate::balance::Balance::ours().fight_damage,
+                &mut rng,
+            );
             let damaged: Vec<UnitId> = events
                 .iter()
                 .filter_map(|e| {

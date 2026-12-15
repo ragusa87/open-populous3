@@ -30,9 +30,10 @@ pub enum Move {
     Shove,
 }
 
-/// How hard `kind` hits at `life` of `max`: its full strength scaled by its life, never under `MIN_STRENGTH`.
-pub fn strength(kind: UnitKind, life: u16, max: u16, bloodlusted: bool) -> u16 {
-    let scaled = kind.stats().fight_damage as u32 * life as u32 / max.max(1) as u32;
+/// How hard someone of `full` strength (`Balance::fight_damage`) hits at `life` of `max`: scaled by its life, never under
+/// `MIN_STRENGTH`.
+pub fn strength(full: u16, life: u16, max: u16, bloodlusted: bool) -> u16 {
+    let scaled = full as u32 * life as u32 / max.max(1) as u32;
     let base = (scaled as u16).max(MIN_STRENGTH);
     if bloodlusted {
         base.saturating_mul(BLOODLUST_STRENGTH)
@@ -61,11 +62,26 @@ mod tests {
 
     #[test]
     fn strength_falls_with_life_but_not_under_the_floor() {
-        assert_eq!(strength(UnitKind::Brave, 1000, 1000, false), 60);
-        assert_eq!(strength(UnitKind::Brave, 500, 1000, false), MIN_STRENGTH);
-        assert_eq!(strength(UnitKind::Warrior, 1800, 1800, false), 360);
-        assert_eq!(strength(UnitKind::Warrior, 900, 1800, false), 180);
-        assert_eq!(strength(UnitKind::Warrior, 900, 1800, true), 540);
+        assert_eq!(
+            strength(UnitKind::Brave.stats().fight_damage, 1000, 1000, false),
+            60
+        );
+        assert_eq!(
+            strength(UnitKind::Brave.stats().fight_damage, 500, 1000, false),
+            MIN_STRENGTH
+        );
+        assert_eq!(
+            strength(UnitKind::Warrior.stats().fight_damage, 1800, 1800, false),
+            360
+        );
+        assert_eq!(
+            strength(UnitKind::Warrior.stats().fight_damage, 900, 1800, false),
+            180
+        );
+        assert_eq!(
+            strength(UnitKind::Warrior.stats().fight_damage, 900, 1800, true),
+            540
+        );
     }
 
     #[test]
