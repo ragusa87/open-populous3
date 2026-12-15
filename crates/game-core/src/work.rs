@@ -60,6 +60,9 @@ impl GameMap {
         if kind.wood_cost() == 0 || !can_place(self, &b, None) {
             return None;
         }
+        if let Some(t) = self.tribe_state.get_mut(player.as_usize()) {
+            t.buildings.placed(kind);
+        }
         Some(self.add_building(b))
     }
 

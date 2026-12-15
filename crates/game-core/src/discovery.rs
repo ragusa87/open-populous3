@@ -21,7 +21,7 @@ pub const SPELL_FLIGHT: Ticks = Ticks::new(15);
 /// How long `reward`'s cinematic lasts, None when it has none.
 pub fn flight(reward: Reward) -> Option<Ticks> {
     match reward {
-        Reward::Building(_) => Some(BUILDING_FLIGHT),
+        Reward::Building(_) | Reward::OneShotBuilding(_) => Some(BUILDING_FLIGHT),
         Reward::Spell(_) | Reward::OneShot(_) => Some(SPELL_FLIGHT),
         _ => None,
     }

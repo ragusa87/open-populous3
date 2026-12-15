@@ -506,6 +506,11 @@ impl GameMap {
                     one_more_shot(book, kind);
                 }
             }
+            Reward::OneShotBuilding(kind) => {
+                if let Some(book) = self.tribe_state.get_mut(i).map(|t| &mut t.buildings) {
+                    book.give_once(kind);
+                }
+            }
             Reward::Mana(n) => {
                 let delay = crate::mana::reservoir_delay(self.multiplayer);
                 if let Some(pool) = self.tribe_state.get_mut(i).map(|t| &mut t.mana) {

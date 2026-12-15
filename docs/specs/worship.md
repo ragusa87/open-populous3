@@ -109,7 +109,8 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   0xC1 per nod, and the original scales (150 for the head, 160 for the others).
 - Gifts (`totem::gift`, from the trigger's targets; a thing a trigger targets is created when it fires, not at
   level load, rev/fog-of-war.md "Fog of war" "Totems and other level hooks"): a spell (`Reward::Spell`, a "once"
-  discovery `Reward::OneShot`: one more cast, `worship::one_more_shot`), a building discovery, mana
+  discovery `Reward::OneShot`: one more cast, `worship::one_more_shot`), a building discovery (a "once" one
+  `Reward::OneShotBuilding`: placeable until one is placed, `BuildBook::give_once`), mana
   (`Reward::Mana`), a fog area (`Reward::RevealFog`, effect 81); an effect a spell makes too (`Reward::Cast`:
   `GameMap::release` for the tribe, no shaman, mana or range needed, at the effect's place - 12 ghost army, 13
   invisibility, 15 volcano, 16 hypnotism, 17 lightning bolt at its stored target, 18 swamp, 19 angel of death, 20

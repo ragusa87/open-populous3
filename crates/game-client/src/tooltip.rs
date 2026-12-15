@@ -275,6 +275,7 @@ fn reward_name(reward: Reward) -> String {
     match reward {
         Reward::Spell(kind) => kind.name().to_string(),
         Reward::Building(kind) => kind.name(),
+        Reward::OneShotBuilding(kind) => format!("{} (built once)", kind.name()),
         Reward::OneShot(kind) => format!("{} (one cast)", kind.name()),
         Reward::Mana(n) => format!("{n} mana"),
         Reward::RevealFog { .. } => "Unexplored land revealed".to_string(),

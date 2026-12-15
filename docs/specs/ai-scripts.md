@@ -605,8 +605,16 @@ Other ON/OFF switches:
     writes its result to (0 until set, per script): 0 queued, 1 at the attack cap, 2 no free task slot, 3 no target
     (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). Ours
     (`Interpreter::attack_var`, `ai::AttackResult`): 1 also when `STATE_AUTO_ATTACK` is off [guess]; never 2.
-- `NAV_CHECK team target_type model remember $v`: 1 if attackers can reach the target. `remember` is unknown
-  (?), and 0 in the examples. The tutorial recommends calling it before `ATTACK`.
+- `NAV_CHECK team target_type model remember $v`: 1 if attackers can reach the target. The tutorial recommends
+  calling it before `ATTACK`. [exe] It resolves the target (a building of that model, else a random building of the
+  team; the shaman for `ATTACK_PERSON`; a marker); `$v` is -1 with no target or no own unit near the source, 1 if a
+  route step towards it succeeds, else 0; with `remember` (0 in the examples) and 1, the next `ATTACK` takes that
+  target instead of choosing, once (rev/ai.md "AI script opcodes: buckets, NAV_CHECK, one-shots, head triggers,
+  flyby end"). **Implemented** (`ai_nav::GameMap::ai_nav_check`): the source is the attack's gathering point, else
+  the home point; the own person nearest it within 16 cells [guess] walks there if any route reaches the target's
+  cell or one next to it (ours checks the whole walk, not one step [guess]); the fallback building is the nearest,
+  not a random one [ours]; a marker's remembered target is the unit an `ATTACK` there would take; a remembered
+  target dead by the `ATTACK` is dropped.
 - `SPELL_ATTACK spell marker direction`: queues one errand for the tribe's shaman: she walks to the marker, casts
   the spell there once it is in range, then walks home. Dropped when the tribe already has one under way, when
   the spell is neither charged (a charge, a one-shot, free spells) nor affordable from the tribe's mana, or when
@@ -634,8 +642,11 @@ Other ON/OFF switches:
   the start of the computer tribes' turn): checked by the `SET_SPELL_ENTRY` casts, the targeted casts and the
   counter-attack's Blast (`ai_cast_at`) and `SPELL_ATTACK`.
 - `IS_SHAMAN_AVAILABLE_FOR_ATTACK $v`: 1 if the shaman can cast.
-- `I_HAVE_ONE_SHOT SPELL_TYPE spell $v`: 1 if she holds a one-shot charge of the spell. The `BUILDING_TYPE` form
-  is unknown.
+- `I_HAVE_ONE_SHOT SPELL_TYPE spell $v`: 1 if she holds a one-shot charge of the spell. `BUILDING_TYPE b`: 1 only
+  while a building one-shot is held, from a "once" discovery, used up when placed (rev/ai.md "AI script opcodes:
+  buckets, NAV_CHECK, one-shots, head triggers, flyby end"). **Implemented**: a totem's "once" building discovery
+  is `Reward::OneShotBuilding`, held in `BuildBook::give_once` (the kind available until placed, then back to what it
+  was, `BuildBook::placed` from `place_building`).
 - `GET_SPELLS_CAST team spell $v` and `GET_NUM_ONE_OFF_SPELLS team spell $v`: casts so far, and one-shot
   charges held. **Implemented**: `GET_NUM_ONE_OFF_SPELLS` (`ai_script.rs` `one_shots_held`, the tutorial's Blast
   and Lightning lessons) and `GET_SPELLS_CAST` (`GameMap::casts`, a `CastCount` per tribe): every cast of that
@@ -1450,7 +1461,7 @@ end
     blue wins, or the script's own tribe; our reading of "ends the level", not traced), the timer trio
     (`NativeAi::timer_end`; no countdown drawn yet), `GIVE_UP_AND_SULK`, messages and `OPEN_DIALOG`, the input lock,
     `PUT_PERSON_IN_DT`, `KILL_TEAM_IN_AREA`, `TRIGGER_THING`, the tutorial UI commands, `MOVE_SHAMAN_TO_MARKER`,
-    `CONVERT_AT_MARKER`, `PREACH_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` and the buckets (sections above). Queries answering for real: `I_HAVE_ONE_SHOT` (`SPELL_TYPE` form), `IS_SHAMAN_AVAILABLE_FOR_ATTACK`,
+    `CONVERT_AT_MARKER`, `PREACH_AT_MARKER`, `SEND_ALL_PEOPLE_TO_MARKER` and the buckets (sections above). Queries answering for real: `I_HAVE_ONE_SHOT`, `NAV_CHECK`, `IS_SHAMAN_AVAILABLE_FOR_ATTACK`,
     `COUNT_ANGELS`, `IS_BUILDING_NEAR`, `GET_NUM_ONE_OFF_SPELLS`, `GET_HEAD_TRIGGER_COUNT`, the marker queries
     (`COUNT_PEOPLE_IN_MARKER`, `GET_HEIGHT_AT_POS`, `IS_SHAMAN_IN_AREA`) and the `BLUE` watchers listed above. Every
     other command reaches `ScriptEnv::do_call` and does nothing ([todo/ai.md](../todo/ai.md)). Every command the tutorial

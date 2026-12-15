@@ -336,7 +336,7 @@ impl Plugin for DiscoveryBuildingPlugin {
 
 fn building_of(reward: Reward) -> Option<BuildingKind> {
     match reward {
-        Reward::Building(k) => Some(k),
+        Reward::Building(k) | Reward::OneShotBuilding(k) => Some(k),
         _ => None,
     }
 }

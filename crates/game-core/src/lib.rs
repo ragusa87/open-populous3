@@ -6,6 +6,7 @@ pub mod ai;
 pub mod ai_bucket;
 pub mod ai_guard;
 pub mod ai_muster;
+pub mod ai_nav;
 pub mod ai_script;
 pub mod ai_spy;
 pub mod ai_station;

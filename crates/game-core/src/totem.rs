@@ -368,7 +368,12 @@ pub fn gift(target: &Thing, player_owned: bool) -> Reward {
             },
         },
         ThingData::Discovery(d) if d.kind == KIND_BUILDING => {
-            Reward::Building(BuildingKind::from_model(d.model))
+            let kind = BuildingKind::from_model(d.model);
+            if d.availability == Availability::Once {
+                Reward::OneShotBuilding(kind)
+            } else {
+                Reward::Building(kind)
+            }
         }
         ThingData::Discovery(d) if d.kind == DISCOVERY_MANA => Reward::Mana(d.mana.max(0) as u32),
         _ if target.kind == pop3_format::level::KIND_EFFECT

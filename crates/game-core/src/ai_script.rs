@@ -11,7 +11,7 @@
 //! (`ai::NativeAi::give_up_and_sulk`, read by `sermon::tend_sermons` to bypass the preacher-conversion
 //! population cap - the wiki's "everyone retreats to guard the shaman" claim stays unconfirmed and
 //! unmodelled), the timer trio and a handful of queries
-//! (`I_HAVE_ONE_SHOT`/`IS_SHAMAN_AVAILABLE_FOR_ATTACK`/`COUNT_ANGELS`/`IS_BUILDING_NEAR`/
+//! (`I_HAVE_ONE_SHOT`/`NAV_CHECK`/`IS_SHAMAN_AVAILABLE_FOR_ATTACK`/`COUNT_ANGELS`/`IS_BUILDING_NEAR`/
 //! `GET_HEIGHT_AT_POS`/`COUNT_PEOPLE_IN_MARKER`/`IS_SHAMAN_IN_AREA`/`COUNT_BLUE_IN_HOUSES`/`IS_PLAYER_IN_WORLD_VIEW`/
 //! `COUNT_BLUE_WITH_BUILD_COMMAND`) and the messages (`CREATE_MSG_*`,
 //! `SET_MSG_*`, `OPEN_DIALOG`, `CLEAR_ALL_MSG`, `AUTO_MESSAGES`: `crate::message`) have real
@@ -471,26 +471,15 @@ impl Env for ScriptEnv<'_> {
                     call.args.get(3),
                     call.args.get(4),
                 ) {
-                    let goal = match target_type {
-                        TargetType::Person => Some(AttackGoal::Shaman),
-                        TargetType::Building => {
-                            Some(AttackGoal::Building(building_kind_from_model(*model)))
-                        }
-                        TargetType::Marker => {
-                            Some(AttackGoal::Marker(field_i32(*model).max(0) as usize))
-                        }
-                    };
-                    if let Some(goal) = goal {
-                        let target_team = team_owner(*team);
-                        let result = self.map.ai_attack(
-                            self.owner,
-                            target_team,
-                            field_i32(*count),
-                            goal,
-                            field_i32(*damage),
-                        );
-                        return Some(result as i32);
-                    }
+                    let goal = attack_goal(*target_type, *model);
+                    let result = self.map.ai_attack(
+                        self.owner,
+                        team_owner(*team),
+                        field_i32(*count),
+                        goal,
+                        field_i32(*damage),
+                    );
+                    return Some(result as i32);
                 }
                 None
             }
@@ -628,9 +617,45 @@ impl Env for ScriptEnv<'_> {
                     };
                     Some(has as i32)
                 }
-                // The BUILDING_TYPE form's meaning is unknown (ai-scripts.md "?"): always 0, not guessed.
+                Some(Arg::OneShotType(OneShotType::Building)) => {
+                    let has = if let Some(Arg::Field(model)) = call.args.get(1)
+                        && let Some(kind) = building_kind_from_model(*model)
+                    {
+                        self.map
+                            .tribe_state
+                            .get(self.owner.as_usize())
+                            .is_some_and(|t| t.buildings.holds_once(kind))
+                    } else {
+                        false
+                    };
+                    Some(has as i32)
+                }
                 _ => Some(0),
             },
+            "NAV_CHECK" => {
+                let nav = if let (
+                    Some(Arg::Team(team)),
+                    Some(Arg::TargetType(target_type)),
+                    Some(Arg::Field(model)),
+                    Some(Arg::Field(remember)),
+                ) = (
+                    call.args.first(),
+                    call.args.get(1),
+                    call.args.get(2),
+                    call.args.get(3),
+                ) {
+                    let goal = attack_goal(*target_type, *model);
+                    self.map.ai_nav_check(
+                        self.owner,
+                        team_owner(*team),
+                        goal,
+                        field_i32(*remember) != 0,
+                    )
+                } else {
+                    crate::ai_nav::Nav::Nothing
+                };
+                Some(nav as i32)
+            }
             "IS_SHAMAN_AVAILABLE_FOR_ATTACK" => {
                 let available = self
                     .map
@@ -1198,6 +1223,15 @@ fn field_pos(x: pop3_ai_script::field::Field, z: pop3_ai_script::field::Field) -
         (field_i32(v).rem_euclid(256) / 2 * pop3_format::WORLD_UNITS_PER_CELL as i32) as u16
     };
     (corner(x), corner(z))
+}
+
+/// What an `ATTACK`'s or `NAV_CHECK`'s `target_type model` aims at.
+fn attack_goal(target_type: TargetType, model: pop3_ai_script::field::Field) -> AttackGoal {
+    match target_type {
+        TargetType::Person => AttackGoal::Shaman,
+        TargetType::Building => AttackGoal::Building(building_kind_from_model(model)),
+        TargetType::Marker => AttackGoal::Marker(field_i32(model).max(0) as usize),
+    }
 }
 
 /// `team` resolved to an owner number: a literal colour, or an already-resolved field (ai-scripts.md
@@ -2302,6 +2336,57 @@ mod tests {
         let mut map = map_with_ai_and_script(TribeId::Blue, script);
         map.tend_ai_scripts();
         assert_eq!(map.ai_attr(TribeId::Blue, InternalVar(1025)), 1);
+    }
+
+    #[test]
+    fn i_have_one_shot_building_type_is_1_only_while_a_building_one_shot_is_held() {
+        let query = || Call {
+            id: CommandId::from_name("I_HAVE_ONE_SHOT").unwrap(),
+            args: vec![
+                Arg::OneShotType(OneShotType::Building),
+                Arg::Field(Field::Const(1211)),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
+        }; // INT_TEMPLE
+        let mut map = flat_map(TribeId::Red);
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        assert_eq!(run_query(&mut map, TribeId::Red, query()), 0);
+        map.give(
+            TribeId::Red,
+            crate::building::Reward::OneShotBuilding(BuildingKind::Temple),
+        );
+        assert_eq!(run_query(&mut map, TribeId::Red, query()), 1);
+        map.place_building(TribeId::Red, BuildingKind::Temple, (20 * 512, 20 * 512), 0)
+            .unwrap();
+        assert_eq!(
+            run_query(&mut map, TribeId::Red, query()),
+            0,
+            "used up once placed"
+        );
+    }
+
+    #[test]
+    fn nav_check_answers_1_for_a_reachable_shaman_and_minus_1_without_one() {
+        let query = |team| Call {
+            id: CommandId::from_name("NAV_CHECK").unwrap(),
+            args: vec![
+                Arg::Team(Team::Color(team)),
+                Arg::TargetType(TargetType::Person),
+                Arg::Field(Field::Const(0)),
+                Arg::Field(Field::Const(0)),
+                Arg::VarField(pop3_ai_script::field::UserVar(0)),
+            ],
+        };
+        use pop3_ai_script::token::TeamColor;
+        let mut map = flat_map(TribeId::Red);
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Red));
+        map.spawn(TribeId::Red, UnitKind::Brave, (10 * 512, 11 * 512));
+        map.spawn(TribeId::Blue, UnitKind::Shaman, (20 * 512, 20 * 512));
+        assert_eq!(run_query(&mut map, TribeId::Red, query(TeamColor::Blue)), 1);
+        assert_eq!(
+            run_query(&mut map, TribeId::Red, query(TeamColor::Green)),
+            -1
+        );
     }
 
     #[test]

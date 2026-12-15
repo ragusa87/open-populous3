@@ -197,6 +197,8 @@ pub(crate) struct NativeAi {
     pub(crate) station: Option<crate::ai_station::Station>,
     /// `SET_BUCKET_USAGE`/`SET_BUCKET_COUNT_FOR_SPELL`: its recent casts per spell.
     pub(crate) buckets: crate::ai_bucket::Buckets,
+    /// `NAV_CHECK ... remember`: the target the next `ATTACK` takes instead of choosing.
+    pub(crate) nav_target: Option<Target>,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -246,6 +248,7 @@ impl NativeAi {
             guards: crate::ai_guard::Guards::default(),
             station: None,
             buckets: crate::ai_bucket::Buckets::default(),
+            nav_target: None,
         }
     }
 
@@ -1464,7 +1467,11 @@ impl GameMap {
         {
             return AttackResult::AtCap; // STATE_AUTO_ATTACK off, or INT_ATTR_MAX_ATTACKS 0 ("0 ignores every attack")
         }
-        let Some(target) = self.ai_attack_target(owner, target_team, goal) else {
+        let remembered = self
+            .ai_take_nav_target(owner)
+            .filter(|&t| self.target_alive(t));
+        let Some(target) = remembered.or_else(|| self.ai_attack_target(owner, target_team, goal))
+        else {
             return AttackResult::NoTarget;
         };
         let fighters: Vec<UnitId> = self
@@ -1567,7 +1574,20 @@ impl GameMap {
         }
     }
 
-    fn ai_attack_target(
+    /// The target a `NAV_CHECK ... remember` left for the next `ATTACK`, taken.
+    pub(crate) fn ai_take_nav_target(&mut self, owner: TribeId) -> Option<Target> {
+        let i = self.ai_index(owner)?;
+        self.ai[i].nav_target.take()
+    }
+
+    fn target_alive(&self, target: Target) -> bool {
+        match target {
+            Target::Unit(u) => self.unit(u).is_some_and(crate::unit::Unit::is_alive),
+            Target::Building(b) => self.building(b).is_some(),
+        }
+    }
+
+    pub(crate) fn ai_attack_target(
         &self,
         owner: TribeId,
         target_team: TribeId,

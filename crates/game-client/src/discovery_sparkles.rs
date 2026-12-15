@@ -82,7 +82,7 @@ pub fn spark_at(s: &Spark, frame: f32, from: Vec2, px: f32) -> Option<Vec2> {
 /// The frames a discovery's cinematic counts, the frame its twinkle starts at, seconds a frame; None without one.
 fn timing(reward: Reward) -> Option<(u32, f32, f32)> {
     let (frames, twinkle) = match reward {
-        Reward::Building(_) => (
+        Reward::Building(_) | Reward::OneShotBuilding(_) => (
             crate::discovery_building::BUILDING_FRAMES,
             crate::discovery_building::TWINKLE_FROM,
         ),
@@ -334,7 +334,7 @@ fn draw(
             }
         }
         let tile = match s.reward {
-            Reward::Building(kind) => buildings.centre(kind),
+            Reward::Building(kind) | Reward::OneShotBuilding(kind) => buildings.centre(kind),
             Reward::Spell(kind) | Reward::OneShot(kind) => spells.centre(kind),
             _ => None,
         };

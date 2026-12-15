@@ -51,7 +51,7 @@ pub fn icon_sprite(reward: Reward) -> Option<usize> {
             21 => 1074,
             _ => return None,
         }),
-        Reward::Building(kind) => Some(match kind {
+        Reward::Building(kind) | Reward::OneShotBuilding(kind) => Some(match kind {
             BuildingKind::DrumTower => 1076,
             BuildingKind::WarriorTraining => 1077,
             BuildingKind::FirewarriorTraining => 1078,

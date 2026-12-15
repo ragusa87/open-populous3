@@ -294,6 +294,8 @@ pub enum Reward {
     Building(BuildingKind),
     /// One cast of a spell (a "once" discovery).
     OneShot(SpellKind),
+    /// One placement of a building (a "once" discovery).
+    OneShotBuilding(BuildingKind),
     /// Mana (no mana in the simulation yet: only logged).
     Mana(u32),
     /// Effect 81 "reveal fog area" on that cell (`fog::Fog::reveal_area`).

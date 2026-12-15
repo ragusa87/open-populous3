@@ -36,6 +36,9 @@ pub struct BuildSlot {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BuildBook {
     pub slots: Vec<BuildSlot>,
+    /// Building one-shots held (a "once" discovery), each with the availability its kind goes back to once placed.
+    #[serde(default)]
+    once: Vec<(BuildingKind, BuildAvailability)>,
 }
 
 /// The panel kind a level model stands for: any hut size is the hut (built at size 1); others as is.
@@ -70,6 +73,7 @@ impl BuildBook {
                 .iter()
                 .map(|&kind| BuildSlot { kind, availability })
                 .collect(),
+            once: Vec::new(),
         }
     }
 
@@ -99,6 +103,37 @@ impl BuildBook {
     pub fn set(&mut self, kind: BuildingKind, availability: BuildAvailability) {
         if let Some(s) = self.slots.iter_mut().find(|s| s.kind == kind) {
             s.availability = availability;
+        }
+    }
+
+    /// A building one-shot: `kind` can be placed once more (rev/ai.md "AI script opcodes: buckets, NAV_CHECK,
+    /// one-shots, head triggers, flyby end").
+    pub fn give_once(&mut self, kind: BuildingKind) {
+        let Some(back) = self.slot(kind).map(|s| s.availability) else {
+            return;
+        };
+        let back = self
+            .once
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .map_or(back, |&(_, b)| b);
+        self.once.push((kind, back));
+        self.set(kind, BuildAvailability::Available);
+    }
+
+    /// Whether a one-shot of `kind` is held.
+    pub fn holds_once(&self, kind: BuildingKind) -> bool {
+        self.once.iter().any(|(k, _)| *k == kind)
+    }
+
+    /// A `kind` was placed: one of its one-shots is used up, its kind back to what it was once none is left.
+    pub fn placed(&mut self, kind: BuildingKind) {
+        let Some(i) = self.once.iter().position(|(k, _)| *k == kind) else {
+            return;
+        };
+        let (_, back) = self.once.remove(i);
+        if !self.holds_once(kind) {
+            self.set(kind, back);
         }
     }
 
@@ -172,6 +207,32 @@ mod tests {
         assert_eq!(
             book.slot(BuildingKind::AirshipHut).unwrap().availability,
             BuildAvailability::Discoverable
+        );
+    }
+
+    #[test]
+    fn a_building_one_shot_is_available_until_placed_then_back_to_what_it_was() {
+        let mut book = BuildBook::all(BuildAvailability::Discoverable);
+        book.give_once(BuildingKind::Temple);
+        book.give_once(BuildingKind::Temple);
+        assert!(book.holds_once(BuildingKind::Temple));
+        assert_eq!(
+            book.slot(BuildingKind::Temple).unwrap().availability,
+            BuildAvailability::Available
+        );
+        book.placed(BuildingKind::Temple);
+        assert!(book.holds_once(BuildingKind::Temple), "one left");
+        book.placed(BuildingKind::Temple);
+        assert!(!book.holds_once(BuildingKind::Temple));
+        assert_eq!(
+            book.slot(BuildingKind::Temple).unwrap().availability,
+            BuildAvailability::Discoverable
+        );
+        book.placed(BuildingKind::Temple);
+        assert_eq!(
+            book.slot(BuildingKind::Temple).unwrap().availability,
+            BuildAvailability::Discoverable,
+            "nothing held, nothing changes"
         );
     }
 
