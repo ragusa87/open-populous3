@@ -1048,6 +1048,14 @@ impl Unit {
         self.inside.is_none() && self.aboard.is_none()
     }
 
+    /// A living person of a tribe, for the tribe-out check: not a wildman, an Angel of Death or a ghost
+    /// (rev/turn.md "Tribe-out check: every 16 turns"); housed or aboard counts.
+    pub fn is_person(&self) -> bool {
+        self.is_alive()
+            && !self.statuses.ghost
+            && !matches!(self.kind, UnitKind::Wildman | UnitKind::AngelOfDeath)
+    }
+
     pub fn is_alive(&self) -> bool {
         !matches!(
             self.action,

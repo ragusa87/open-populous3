@@ -5,14 +5,22 @@
 
 use crate::map::GameMap;
 use crate::status::{SHIELD_STEPS, Timed};
-use crate::time::Tick;
+use crate::time::{Every, Tick};
 use crate::tribes::{Owner, TribeId};
 use crate::unit::Action;
+
+/// The tribe-out check's rhythm, from turn 32 on (rev/turn.md "Tribe-out check: every 16 turns").
+pub const TRIBE_OUT_EVERY: Every = Every::new(16);
+
+/// Whether the tribe-out check runs on turn `now`: every 16 turns, after turn 16.
+pub fn tribe_out_check_at(now: Tick) -> bool {
+    TRIBE_OUT_EVERY.fires(now, 0) && now.to_wire() > 16
+}
 
 /// Why the match ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Reason {
-    /// Every other side already had zero living units of any kind.
+    /// Every other side had no living person left at a tribe-out check.
     Eliminated,
     /// Armageddon's match settled it (`armageddon.rs`).
     Armageddon,
@@ -53,18 +61,17 @@ impl GameMap {
         true
     }
 
-    /// No living unit of any kind for `tribe`, right now (an instantaneous snapshot by current owner, not an
-    /// original-tribe/permanent-death mechanic: a unit hypnotized away from an enemy counts for us; one hypnotized
-    /// away from us doesn't). `pub(crate)`, not private: Hypnotism's own already-recorded design (`docs/plans/
-    /// spells.md` "unless that tribe is dead") will reuse this exact check once implemented.
+    /// No living person for `tribe`, right now (`Unit::is_person`: people inside buildings and vehicles count;
+    /// wildmen, Angels of Death, ghosts and spirits do not; rev/turn.md "Tribe-out check: every 16 turns"), by
+    /// current owner: a unit hypnotized away from an enemy counts for us, one hypnotized away from us doesn't.
     pub(crate) fn tribe_wiped_out(&self, tribe: TribeId) -> bool {
-        !self.units.iter().any(|u| u.owner == tribe && u.is_alive())
+        !self.units.iter().any(|u| u.owner == tribe && u.is_person())
     }
 
-    /// A no-op once `outcome` is set, and on single-tribe maps (every sandbox/editor map), where "elimination"
-    /// isn't a meaningful event — without this guard every such map would declare an instant win on its first tick.
+    /// The tribe-out check, on its turns only (`tribe_out_check_at`). A no-op once `outcome` is set, and on
+    /// single-tribe maps (every sandbox/editor map), where "elimination" isn't a meaningful event.
     pub(crate) fn check_elimination(&mut self) {
-        if self.outcome.is_some() || self.tribes.count() < 2 {
+        if self.outcome.is_some() || self.tribes.count() < 2 || !tribe_out_check_at(self.now) {
             return;
         }
         let sides = self.tribes.alive_sides(|t| self.tribe_wiped_out(t));
@@ -115,6 +122,60 @@ mod tests {
         GameMap::generate(1)
     }
 
+    /// Ticks up to and through the next tribe-out check.
+    fn to_next_check(map: &mut GameMap) {
+        map.tick();
+        while !super::tribe_out_check_at(map.now) {
+            map.tick();
+        }
+    }
+
+    #[test]
+    fn the_check_runs_every_16_turns_after_turn_16() {
+        let at = |n| super::tribe_out_check_at(crate::time::Tick::from_wire(n));
+        assert!(!at(0) && !at(16) && !at(31));
+        assert!(at(32) && at(48) && at(64));
+    }
+
+    #[test]
+    fn a_tribe_wiped_out_between_checks_ends_the_match_only_at_the_next() {
+        let mut map = two_tribes();
+        while map.now.to_wire() < 33 {
+            map.tick();
+        }
+        let shaman = map.shaman_of(TribeId::Red).unwrap().id;
+        map.unit_mut(shaman).unwrap().take_damage(u16::MAX);
+        map.tick();
+        assert!(map.outcome.is_none(), "turn 34: no check");
+        to_next_check(&mut map);
+        assert_eq!(map.now.to_wire(), 48);
+        assert_eq!(map.outcome.unwrap().winner, Some(TribeId::Blue));
+    }
+
+    #[test]
+    fn housed_people_count_wildmen_and_ghosts_do_not() {
+        let mut map = two_tribes();
+        let shaman = map.shaman_of(TribeId::Red).unwrap().id;
+        map.unit_mut(shaman).unwrap().take_damage(u16::MAX);
+        let ghost = map.spawn(TribeId::Red, UnitKind::Brave, (9_000, 9_000)).id;
+        map.unit_mut(ghost).unwrap().statuses.ghost = true;
+        map.spawn(
+            crate::tribes::Owner::Wild,
+            UnitKind::Wildman,
+            (9_500, 9_000),
+        );
+        assert!(map.tribe_wiped_out(TribeId::Red), "a ghost is no person");
+        let housed = map.spawn(TribeId::Red, UnitKind::Brave, (9_000, 9_500)).id;
+        map.unit_mut(housed).unwrap().inside = Some(crate::unit::Inside {
+            building: crate::building::BuildingId::from_raw(1),
+            door: (0, 0),
+        });
+        assert!(
+            !map.tribe_wiped_out(TribeId::Red),
+            "inside a building still counts"
+        );
+    }
+
     #[test]
     fn tribe_wiped_out_is_true_the_instant_its_only_unit_starts_dying() {
         let mut map = two_tribes();
@@ -142,12 +203,13 @@ mod tests {
     #[test]
     fn a_three_tribe_map_waits_for_every_other_tribe_before_declaring() {
         let mut map = two_tribes();
-        map.spawn(TribeId::Yellow, UnitKind::Brave, (0, 0));
+        let dry = map.shaman_of(TribeId::Red).map(|s| (s.x, s.z)).unwrap();
+        map.spawn(TribeId::Yellow, UnitKind::Brave, dry);
         map.tribes = Tribes::from_owners([TribeId::Blue, TribeId::Red, TribeId::Yellow]);
         map.unit_mut(map.shaman_of(TribeId::Red).unwrap().id)
             .unwrap()
             .take_damage(u16::MAX);
-        map.tick();
+        to_next_check(&mut map);
         assert!(map.outcome.is_none(), "tribe 2 still alive");
         let brave2 = map
             .units
@@ -156,7 +218,7 @@ mod tests {
             .unwrap()
             .id;
         map.unit_mut(brave2).unwrap().take_damage(u16::MAX);
-        map.tick();
+        to_next_check(&mut map);
         assert_eq!(map.outcome.unwrap().winner, Some(TribeId::Blue));
     }
 
@@ -167,7 +229,7 @@ mod tests {
             let id = map.shaman_of(owner).unwrap().id;
             map.unit_mut(id).unwrap().take_damage(u16::MAX);
         }
-        map.tick();
+        to_next_check(&mut map);
         assert_eq!(map.outcome.unwrap().winner, None);
     }
 
@@ -258,7 +320,7 @@ mod tests {
         let mut map = two_tribes();
         let shaman = map.shaman_of(TribeId::Red).unwrap().id;
         map.unit_mut(shaman).unwrap().take_damage(u16::MAX);
-        map.tick();
+        to_next_check(&mut map);
         assert_eq!(
             map.outcome.unwrap().winner,
             Some(TribeId::Blue),

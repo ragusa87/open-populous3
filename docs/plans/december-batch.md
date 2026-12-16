@@ -1,6 +1,6 @@
 # December batch: tribe-out, AI marker tasks, huts and repairs, formations, original menu look
 
-**Status (2026-12-16):** 1a done. Next: 1b.
+**Status (2026-12-16):** 1 done. Next: 2a.
 
 Five topics whose specs landed in the 2026-12-15 analysis (commit 5aa7d9c). One commit per step, each with its
 tests, its spec text moved over and its backlog line removed. The original menu look (step 5) has its own plan,
@@ -10,7 +10,7 @@ tests, its spec text moved over and its backlog line removed. The original menu 
 - [x] 1a. Remove `GameMap::die_with_shaman` and its call in `GameMap::tick`: a tribe with reincarnation off keeps
   its people; its shaman just never comes back. Rewrite outcome.md's "Ours:" paragraph; tests: reincarnation off,
   shaman dies, braves live on, level goes on.
-- [ ] 1b. `check_elimination` every 16 turns (turn % 16 == 0, turn > 16), a tribe out with no living person: people
+- [x] 1b. `check_elimination` every 16 turns (turn % 16 == 0, turn > 16), a tribe out with no living person: people
   inside buildings and vehicles count; wildmen, angels, ghosts and spirits do not (`tribe_wiped_out`). Going out
   removes its pending shaman spirit. Check which tests rely on the instant check (outcome.rs, levels, game_end).
   The site's pillars sinking and the buildings' fast decay: backlog item if not cheap.

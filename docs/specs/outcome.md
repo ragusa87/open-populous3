@@ -27,12 +27,11 @@ runs in both `Playing` and `Ended`) — only manual input (camera, selection, or
 
 ## Automatic elimination
 
-Checked once at the very end of every `GameMap::tick` (`check_elimination`, after every death, chained order and
-mana effect that turn has already applied): a tribe counts as wiped out the instant it has no living unit of any
-kind, right now (`GameMap::tribe_wiped_out`, an instantaneous snapshot by current owner — not an
-original-tribe/permanent-death mechanic). A tribe reduced to only a `Dead`-and-respawning shaman is wiped out
-immediately: there is no last-stand reincarnation comeback — and, per the freeze above, she now never actually comes
-back either, so the sole unit a spectator sees stays down.
+Checked at the very end of `GameMap::tick` on the tribe-out turns only (`check_elimination`,
+`outcome::tribe_out_check_at`: every 16 turns, from turn 32, as the original's check below): a tribe is out when it
+has no living person right then (`GameMap::tribe_wiped_out`, `Unit::is_person`, by current owner). A tribe reduced
+to a `Dead`-and-respawning shaman is out at the next check; a shaman whose tribe has no living person does not come
+back (`GameMap::tick`'s `orphaned`), and once the match has ended, per the freeze above, nobody does.
 
 A tribe whose reincarnation is off (`DO SET_REINCARNATION OFF`, no enabled site), or a multiplayer tribe out of
 lives, only stops getting its shaman back: its other people play on, and it is out when its last person dies
@@ -47,7 +46,7 @@ The original's tribe-out check [exe] (rev/turn.md "Tribe-out check: every 16 tur
 - Going out removes the tribe's pending shaman spirit, sinks its site's pillars and puts its buildings on a fast
   decay clock. So a tribe left with only a dead shaman waiting to come back is out at the next check, and she never
   comes back (measured: her spirit was deleted at the next turn divisible by 16, the tribe's buildings gone with
-  it; ours declares the tribe wiped out at once, the same end without the up-to-16-turn wait).
+  it). Ours: the cadence and the person rule as above; the pillars and the buildings' decay not yet.
 - Single player: the player loses with no person left (or on the script's level-lost trigger, which kills every one
   of its people), and wins when every opponent is out (or on the level-won trigger). Multiplayer: any tribe with no
   person is out, then the alliances decide the winner.

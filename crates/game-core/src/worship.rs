@@ -1262,17 +1262,25 @@ mod tests {
         // Allied so the two tribes standing shoulder to shoulder at the same totem don't just fight instead - this
         // test is about the contested gauge/gift, not combat. A third, harmless, unallied tribe keeps `tribes.
         // count()` at a real multi-side match (`check_elimination` is a no-op below 2) without 0 and 1 merging
-        // into the game's only side and declaring an instant win the moment they're both placed in `self.tribes`.
+        // into the game's only side and declaring a win at the first tribe-out check.
         map.tribes = crate::tribes::Tribes::from_owners([
             crate::tribes::TribeId::Blue,
             crate::tribes::TribeId::Red,
             crate::tribes::TribeId::Yellow,
         ])
         .with_allies([0b011, 0b011, 0b100, 0]);
-        let safe = map.shaman_of(TribeId::Blue).map(|s| (s.x, s.z)).unwrap();
-        // A wildman: never fights and nobody auto-attacks one (units.md), so it just sits there as a harmless
-        // third side, on dry land (the shaman's own spot) so it never drowns either.
-        map.spawn(TribeId::Yellow, UnitKind::Wildman, safe);
+        // A harmless third side: a brave alone on an islet of its own across the map, too far to fight anyone.
+        let (sx, sz) = map.shaman_of(TribeId::Blue).map(|s| (s.x, s.z)).unwrap();
+        let far = (
+            (sx as i32 / 512 + 64).rem_euclid(map.terrain.size() as i32),
+            (sz as i32 / 512 + 64).rem_euclid(map.terrain.size() as i32),
+        );
+        map.terrain.raise(far, 3, 600);
+        map.spawn(
+            TribeId::Yellow,
+            UnitKind::Brave,
+            ((far.0 * 512 + 256) as u16, (far.1 * 512 + 256) as u16),
+        );
         let first = totem_of(&map, 1, false);
         map.totems[first].occurrences = 1; // a single, shared gift to contest
         let gift = map.totems[first].gifts[0];

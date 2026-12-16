@@ -2553,7 +2553,7 @@ impl GameMap {
         let peopled: Vec<Owner> = self
             .units
             .iter()
-            .filter(|u| u.is_alive())
+            .filter(|u| u.is_person())
             .map(|u| u.owner)
             .collect();
         for (i, unit) in self.units.iter_mut().enumerate() {
