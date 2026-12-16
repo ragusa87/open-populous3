@@ -161,6 +161,13 @@ So a human cast always pays exactly one charge and no mana; `incoming -= cost` e
 
 ### Start
 - `bank = START_MANA` (file 30 000, exe 42 000).
+- Starting charges [exe]: the level load copies the level's per-tribe spell record into the live one and then
+  zeroes the player's (tribe 0's) per-spell charge bytes (`0x485EE7`, inside `level_copy_1`); the other tribes keep
+  the level's own bytes. So the player starts every spell at 0 charges, learned or not, and the first charges come
+  from `START_MANA` poured as income ("Mana distribution and cast cost"): `charges = poured / cost`, capped at the
+  max. With the shipped `constant.dat` (30 000, Blast 10 000, max 4) a Blast charged alone starts with 3 charges,
+  not 4; spells charging together split it. The charge reset (`0x41AEB0`, "Charges") that sets every learned
+  spell to its max is not on this path (unverified live).
 - `CONVERT_MANA` (exe 6000) and `SOUL_GRAB` (exe 30 000) exist, but no reader is found yet.
 
 ### The mana bar (HUD)
@@ -191,10 +198,13 @@ fraction = value / scale
   income kept pace with the estimate; a short bar means it fell behind.
 - Message 605 ("Your Spell Charge Rate is too low, Shaman..."): local tribe, not in the tutorial,
   `(eta * 38) >> 8 >= last_income`, turn `>= 1440`; once (debounce bit 0x800000).
-- Fill colour: left of the fill point, the tribe's own UI-accent colour ("Status markers over
-  people"); right of it, a second, tribe-independent colour from a small fixed table.
-- Flash: when the "mana wasted" flag is set and the blink byte is 0, the whole bar is drawn in a tribe colour
-  instead of the fill. The flag is set by the "nowhere to go" case of the distribution (see
+- Colours (corrected, `0x49E8B0`): no tribe colour. A black background, then 1 px vertical lines every 2 px,
+  filled or empty by the fill point, in fixed level-palette indices from the table at 0x5CD2A8 (0x82 / 0xAF on
+  the first 200/256 of the width, 0xE7 / 0xE1 beyond); exact rule in rev/ui.md "Side panel: layout, spell tiles,
+  followers row, tooltips" ("Box and bar fills").
+- Flash: when the "mana wasted" flag is set and the blink byte is 0, the whole bar is drawn in one colour
+  instead of the fill: every line in the UI colour entry nearest (255, 0, 0) (rev/menus.md "Encyclopaedia"), not a
+  tribe colour. The flag is set by the "nowhere to go" case of the distribution (see
   "Mana distribution and cast cost") and cleared at the start of every distribution call for the local tribe, so
   it shows for about one turn per wasted-income turn (inferred). Seven blink bytes are written
   every frame as `(frame_counter / k) & 1` for k = 1..7: the mana bar's is `(counter / 6) & 1`, the

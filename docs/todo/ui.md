@@ -34,7 +34,6 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
     them to their box;
   - the Build page's sparkle (350) of availability 3;
   - the counts' digit font (6 x 10, sprites unidentified; ours: Bevy text);
-  - the mana bar's 1 px stripes;
   - the Commandee toggle as a player command (tribe flag): icons off 875 (876 pressed), on 877 (878 pressed),
     rev/ui.md "Planet view, dialog and panel details";
   - Armageddon on the single-player Spells page: only in slot 0 (bottom-left), where a discovered hidden spell
@@ -42,6 +41,26 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   - the tribe colour buttons' hover target for an armed action, and Shift/Alt + click alliances (multiplayer);
   - the colour buttons' tooltip with the original's tribe names: text 952 with "Player", "Dakini", "Chumara",
     "Matak" in single player (ours: "Red"...).
+- [ ] Original panel look, from the exe's draw code (rev/ui.md "Side panel: layout, spell tiles, followers row,
+  tooltips", its layout table and "Box and bar fills"):
+  - Commandee toggle icons inverted: off is hfx 875 (the globe in the large square, 876 while held), on 877 (the
+    small square, 878 while held); ours draws 877 off / 878 on (`TOGGLE_ICONS`, a guess). Its frames: 767 off,
+    785 on, 776 hovered or held;
+  - tab icons: the open tab keeps the plain icon (676 / 678 / 680, the dark one); +1 (the light one) only while a
+    mouse button is held on a tab, not for the open tab or on hover (ours lights the open tab's icon). Bodies
+    for every tab: 740 closed, 758 open, 749 hovered or held;
+  - shaman box: filled with UI colour F5 (the level palette's entry nearest (12, 12, 12)) inside its frame (inset
+    2 left/top, 3 right/bottom) before the figure; F4 (nearest white) while a mouse button is held on it; the
+    (125, 4, 4) entry while she fights (person state 25/29, under a game flag still unidentified);
+  - shaman life bar: F5 background inside the thin frame (inset 2), F4 from the bottom up to life / max; not a
+    health colour (ours: `health_color`);
+  - mana bar: F5 background inside the thin frame (inset 2), 1 px vertical lines every 2 px, each filled or empty
+    by the fill point, in the raw level-palette indices of the exe table at 0x5CD2A8: 0x82 filled / 0xAF empty on
+    the first 200/256 of the width, 0xE7 / 0xE1 beyond; the flash draws every line in the (255, 0, 0) entry. No
+    tribe colour (ours: `mana_view`'s `fill_color`, plain);
+  - a discoverable spell's tile ("?", state 4) stays a disabled widget: its gold frame and the "?" 1056 both drawn
+    translucent (1/3 over the parchment, the same blend as the message dialog's frame), tooltip 834 still shown
+    (ours: an opaque tile).
 - [ ] Followers page, rows by the original's state rule (rev/ui.md "Followers page") instead of
   `headcount::state_of`: an order is Busy except four no-op kinds; inside a hut, wall or gate Housed; inside any
   other building Busy; a guard post's guards and the dying / drowning / wildman-only states in no row; a

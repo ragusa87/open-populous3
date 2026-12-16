@@ -345,7 +345,8 @@ comparison at game start (`game_net::Message::Handshake`, multiplayer.md "Wire f
 actual join: there is no network driver or host/join flow to call it from yet ([multiplayer backlog](../todo/multiplayer.md) "Network driver").
 
 `SpellBook::from_level(header, level)`: the header's `SpellsAvailable` panel spells are Known with full charges
-(how charged the original starts them is not checked), the spell discoveries (`DiscoveryType 11`) not already
+[ours: the original starts the player's spells at 0 charges and charges them from `START_MANA`, so Blast alone
+starts with 3 of 4, rev/economy.md "Start", [todo](../todo/mana.md) "Start"), the spell discoveries (`DiscoveryType 11`) not already
 known are Discoverable, each slot keeping its own thing's availability (`SpellSlot::discovery_availability`, see
 "Discovery things" below for the byte) for `discover` to read once it is actually found: a `Once` discovery
 becomes `Provided { shots: 1 }` (a single free use, same as Volcano's own `demo()` loadout), `Permanent` and

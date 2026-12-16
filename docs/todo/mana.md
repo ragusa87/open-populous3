@@ -22,13 +22,19 @@ themselves: [spells.md](spells.md).
   the rest is banked, and its shaman pays a spell's cost from the bank when it has no charge. Ours still charges
   its spells from income (`ManaPool::distribute`), and the AI casts only charged spells (`ai_charged`).
 
+## Start
+- [ ] Starting charges (rev/economy.md "Start"): the player's spells start at 0 charges and `START_MANA` charges
+  them through the normal distribution on the first turn (a Blast charging alone: 30 000 / 10 000 = 3 of its 4);
+  ours starts every known spell full (`SpellBook::from_level` then `fill()`, again after `apply_constants`). The
+  computer tribes keep the level's own per-spell charge bytes.
+
 ## HUD mana bar
 - [ ] `advisor_eta` (rev/economy.md "The mana bar (HUD)"): the byte is `turns_per_sec` (12);
   `eta = best.cost * n / (turns_per_sec * best.OPT_S / 4) + T`, `best` the costliest spell still charging, `n` the
   spells charging, `T` the training half-share per training building; not rewritten when nothing charges.
 - [ ] The bar's flash and "wasting mana" message (same section and "Mana distribution and cast cost"): when income
   has nowhere to go because every not-full spell is blocked (no training building took any), the whole bar blinks
-  in the tribe colour (frame counter / 6 phase) for that turn, and text 1187 shows once. Message 605 (charge rate
+  in the UI colour entry nearest (255, 0, 0), not the tribe colour (frame counter / 6 phase) for that turn, and text 1187 shows once. Message 605 (charge rate
   too low) shows once when `eta * 38 / 256 >= last_income` after turn 1440.
 - [ ] With `--no-original`, the placeholder costs (`SpellStats::default_for`) are so small that a cheap spell's
   `cost / periods` rounds to 1-2 and the bar reads full long before the spell charges: give the generated-mode

@@ -688,17 +688,36 @@ Layout in 640x480 units (all sprites `hfx0-0.dat`):
 | Element | Rect | Sprites |
 |---|---|---|
 | Minimap ("Minimap and planet view") | 0,0 100x96 | round rock frame 690-697 (86-89 at 512 px wide or less) |
-| Tabs Build / Spells / Followers (radio, Spells on at start) | x 0/32/64, y 86, 34x27 | bodies 740 / 749 / 758; icons 676 / 678 / 680, +1 hovered |
+| Tabs Build / Spells / Followers (radio, Spells on at start) | x 0/32/64, y 86, 34x27 | bodies, the same three for every tab: 740 closed, 758 open, 749 hovered or a mouse button held on it; icons 676 / 678 / 680, +1 only while a mouse button is held on the tab (the open tab keeps the plain, dark icon) |
 | Info and followers backing | y 110 and 149, 100x64 | 701-706, bottom edge 559/562/560 |
-| Commandee toggle (below) | 6,122 24x18 | frames 767 / 776 / 785; icon 875-878 |
-| Shaman box (live figure) | 33,114 30x35 | frames 713 / 722 |
+| Commandee toggle (below) | 6,122 24x18 | frames 767 off, 785 on, 776 hovered or held; icon 875 off (the globe in the large square), 877 on (the small square), +1 while a mouse button is held on it |
+| Shaman box (live figure) | 33,114 30x35 | frames 713, 722 hovered; filled inside (see below), then the figure |
 | "?" query button | 64,114 13x12 | frames 1005 / 1014 / 996; glyph 105 (106 above 800 px wide) |
-| Shaman life bar, vertical | 64,126 10x22 | thin frame 1014-1021, palette fill |
+| Shaman life bar, vertical | 64,126 10x22 | thin frame 1014-1021; fill below |
 | Other tribes' colour buttons | 78, y 114/126/138, 20x11 | blue 879, red 906, yellow 933, green 960 (+9 hovered, +18 pressed) |
 | Followers row: all, brave, warrior, firewarrior, preacher, spy | y 153, x step 16, 15x36 | frames 1005 / 1014 / 996; figures 666 / 668 / 670 / 672 / 674 (+1 pressed) |
-| Mana bar ("The mana bar (HUD)") | 4,190 92x13 | frame 1014-1021, 1 px stripes every 2 px |
+| Mana bar ("The mana bar (HUD)") | 4,190 92x13 | thin frame 1014-1021; 1 px stripes every 2 px, below |
 | Page parchment | 0,204 100x277 | 712 tiled, frame 707-711 |
 | Spell tiles | 31x43, x 2/34/66, rows 44 apart; single player's top row 2 tiles at x 18/50 | gold 821 / 830 hovered / 839 pressed; grey 510 / 519 / 528 |
+
+**Box and bar fills** [exe]. F4 and F5 are the UI colour entries of rev/menus.md "Encyclopaedia": the level
+palette's entries nearest (255, 255, 255) and (12, 12, 12), so white and black. The mana bar's are raw
+indices of the level palette.
+```text
+shaman box   inside the frame (inset 2 left/top, 3 right/bottom), before the figure:
+               F5; F4 while a mouse button is held on it; the (125, 4, 4) entry while the shaman is in
+               person state 25 or 29 (a fight) and a game flag (0x897981 bit 4, unidentified) is set
+life bar     inside the frame (inset 2): F5, then F4 from the bottom up to height * life / max
+               (all F4 when life > max; all F5 with no shaman or max 0)
+mana bar     inside the frame (inset 2): F5, then a 1 px vertical line every 2 px from the left;
+               fill point = left + width * fraction ("The mana bar (HUD)" in economy.md)
+               line at x: filled when x < fill point, else empty
+               colours, table 0x5CD2A8: x < left + width * 200/256: filled 0x82, empty 0xAF
+                                        beyond:                     filled 0xE7, empty 0xE1
+               flash ("mana wasted", blink byte 0): every line in the (255, 0, 0) entry
+               computer-player mode (0x89D17C bit 0x20): no lines
+```
+No colour here depends on the tribe.
 
 An invisible widget (6x287 at 97,194, no callback) only makes the pointer count as over the panel there, so a
 click on the page's right edge, 3 px past the panel, never reaches the 3D view. The colour buttons stand for the
@@ -711,6 +730,8 @@ charges = low nibble of the spell's charge byte; gifted = high nibble (one-shot 
 state 3  charges > 0 (learned or not)              -> tile with the spell's glyph
 state 1  learned, no charge                        -> tile with the faded glyph
 state 4  not learned, no charge, discoverable      -> "?" (tooltip 834)
+         the widget stays disabled: its gold frame and the "?" 1056, centred, are both drawn translucent
+         (blend flag, 1/3 over the parchment, as the message dialog's frame); the tooltip still shows
 state 0  otherwise                                 -> empty slot
 frame set: grey (510/519/528) when the slot holds a spell, is not "?", and is not learned
            (held only through gifted charges); else gold (821/830/839)
