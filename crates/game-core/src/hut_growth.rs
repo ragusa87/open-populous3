@@ -44,6 +44,16 @@ fn breed_target(huts: &Huts, level: u8, band: u32) -> u16 {
 }
 
 /// The size a hut grows into next, None for a large one (no next size).
+/// Pre-gathering's rhythm (rev/buildings.md "Who builds the next size": `class_counter & 0x7F`).
+pub const PREGATHER_EVERY: crate::time::Every = crate::time::Every::new(128);
+/// How far a pre-gathering brave looks for a tree, cells [guess: the hut's wood-search zone is not ours].
+pub const PREGATHER_CELLS: i32 = 16;
+
+/// Whether a hut at `grow` of `target` sends a brave for wood at turn `now`: from three quarters, every 128 turns.
+pub fn pregathers(grow: u16, target: u16, now: crate::time::Tick) -> bool {
+    grow as u32 * 4 >= target as u32 * 3 && PREGATHER_EVERY.fires(now, 0)
+}
+
 fn next_size(size: u8) -> Option<u8> {
     (size < 3).then_some(size + 1)
 }
@@ -124,14 +134,19 @@ impl GameMap {
             .saturating_add(huts.grow_step * b.inside as u16)
             .min(huts.grow_target);
         self.buildings[i].grow = grow;
-        if grow < huts.grow_target {
-            return;
-        }
         let id = self.buildings[i].id;
         let bigger = Building {
             kind: BuildingKind::Hut { size: bigger_size },
             ..self.buildings[i].clone()
         };
+        if grow < huts.grow_target {
+            if pregathers(grow, huts.grow_target, self.now)
+                && crate::placement::can_place(self, &bigger, Some(id))
+            {
+                self.pregather(id);
+            }
+            return;
+        }
         if !crate::placement::can_place(self, &bigger, Some(id)) {
             return; // stays clamped at GROW_TARGET, tried again next growth tick
         }
@@ -145,6 +160,50 @@ impl GameMap {
         b.used = 1;
         b.grow = 0;
         self.growth_builders(id);
+    }
+
+    /// Pre-gathering: the hut's first occupant brave with nothing in hand goes out to cut a load at the nearest tree
+    /// with wood within `PREGATHER_CELLS`, then comes back in with it (the load goes to the next size's site when
+    /// it builds it [guess: where the original's goes is not traced]); with no such tree, the hut is flagged "no
+    /// wood nearby".
+    fn pregather(&mut self, id: crate::building::BuildingId) {
+        let Some(b) = self.building_index(id) else {
+            return;
+        };
+        let (site, door, centre) = (
+            (self.buildings[b].x, self.buildings[b].z),
+            self.buildings[b].door(),
+            self.buildings[b].centre(),
+        );
+        self.buildings[b].no_wood_nearby = false;
+        let Some(k) = (0..self.units.len()).find(|&k| {
+            let u = &self.units[k];
+            u.is_alive()
+                && u.kind == UnitKind::Brave
+                && u.carrying == 0
+                && u.inside.is_some_and(|x| x.building == id)
+        }) else {
+            return;
+        };
+        let tree = self
+            .trees
+            .iter()
+            .filter(|t| {
+                t.wood() > 0 && crate::map::torus_cells(centre, (t.x, t.z)) <= PREGATHER_CELLS
+            })
+            .min_by_key(|t| crate::map::torus_dist2(centre, (t.x, t.z)))
+            .map(|t| (t.x, t.z));
+        let Some(tree) = tree else {
+            self.buildings[b].no_wood_nearby = true;
+            return;
+        };
+        let u = &mut self.units[k];
+        u.inside = None;
+        (u.x, u.z) = door;
+        u.action = crate::unit::Action::Idle;
+        u.clear_queue();
+        self.start_order(k, Order::CutTree { tree });
+        self.units[k].enqueue(Order::Enter { site });
     }
 
     /// The hut `id` just grew: its occupants come out and build the next size (rev/buildings.md "Who builds the next
@@ -473,6 +532,47 @@ mod tests {
                 .all(|u| !u.inside.is_some_and(|x| x.building == hut) || u.work == Some(hut)),
             "nobody stays housed"
         );
+    }
+
+    #[test]
+    fn pregathering_from_three_quarters_every_128_turns() {
+        let at = |n| crate::time::Tick::from_wire(n);
+        assert!(!pregathers(1799, 2400, at(128)));
+        assert!(pregathers(1800, 2400, at(128)));
+        assert!(!pregathers(1800, 2400, at(144)));
+    }
+
+    #[test]
+    fn a_pregathering_brave_cuts_a_load_and_comes_back_in_with_it() {
+        let mut map = bare();
+        let hut = built_hut(&mut map, 1, (20 * 512, 20 * 512));
+        house_people(&mut map, hut, 2);
+        map.trees.push(crate::tree::Tree::new((24, 21), 0, 4));
+        map.pregather(hut);
+        let out: Vec<_> = map
+            .units
+            .iter()
+            .filter(|u| u.inside.is_none())
+            .map(|u| u.id)
+            .collect();
+        assert_eq!(out.len(), 1, "one brave goes");
+        let brave = out[0];
+        let back = (0..2000).any(|_| {
+            map.tick();
+            let u = map.unit(brave).unwrap();
+            u.carrying == 1 && u.inside.is_some_and(|x| x.building == hut)
+        });
+        assert!(back, "in again with its load");
+    }
+
+    #[test]
+    fn no_tree_near_flags_the_hut() {
+        let mut map = bare();
+        let hut = built_hut(&mut map, 1, (20 * 512, 20 * 512));
+        house_people(&mut map, hut, 1);
+        map.pregather(hut);
+        assert!(map.building(hut).unwrap().no_wood_nearby);
+        assert!(map.units.iter().all(|u| u.inside.is_some()), "nobody went");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # December batch: tribe-out, AI marker tasks, huts and repairs, formations, original menu look
 
-**Status (2026-12-16):** 1, 2, 3a, 3b done. Next: 3c.
+**Status (2026-12-16):** 1, 2, 3a-3c done. Next: 3d.
 
 Five topics whose specs landed in the 2026-12-15 analysis (commit 5aa7d9c). One commit per step, each with its
 tests, its spec text moved over and its backlog line removed. The original menu look (step 5) has its own plan,
@@ -46,7 +46,7 @@ rev/buildings.md "Who builds the next size", "Repairs: who rebuilds a damaged bu
 - [x] 3b. Hut growth: the occupant braves (slot order, stopping at the first non-brave) leave and become the new
   size's workers, up to the roster cap; no breeding or growth while under construction; drop `release_builders`'
   send-the-residents-back rule for growth.
-- [ ] 3c. Hut pre-gathering: from 3/4 of the growth target, every 128 turns one occupant brave fetches a load of wood
+- [x] 3c. Hut pre-gathering: from 3/4 of the growth target, every 128 turns one occupant brave fetches a load of wood
   and comes back in; "no wood nearby" flag when no tree; where the wood goes [guess]: to the new site.
 - [ ] 3d. Repairs: a damaged building is under construction again and stops its work (breeding, growth, door pull,
   training) until repaired; occupants stay in; nobody dispatched; idle braves join by the idle rule (256 idle turns,

@@ -151,10 +151,13 @@ hut (max size) hides the red bar, it does not show it at 0.
    (Correction 2026-12-15: the original also retries on every 16-turn step; its 128-turn branch is the
    pre-gathering below, so ours matches here.)
 
-   - Pre-gathering [exe]: from three quarters of the target (1800), every 128 turns (10.7 s), one occupant brave
-     goes out to cut a load at a tree in the hut's wood zone and comes back in; with no tree reachable the hut is
-     flagged "no wood nearby". Very likely the community's "three pieces start the upgrade, only two are used".
-     Where that wood ends up is not traced.
+   - Pre-gathering [exe] (done, `hut_growth::pregathers`, `GameMap::pregather`): from three quarters of the target
+     (1800), every 128 turns (10.7 s), while the next size would fit, the first occupant brave with nothing in
+     hand goes out to cut a load and comes back in (ours: the nearest tree with wood within 16 cells [guess: the
+     original's hut wood zone]); with no such tree the hut is flagged "no wood nearby" (`Building::no_wood_nearby`,
+     cleared at each try). Very likely the community's "three pieces start the upgrade, only two are used". Where
+     that wood ends up is not traced: ours keeps it in the brave's hands, delivered to the next size's site when
+     he builds it [guess].
 
    Damage while growing [ours, unsure, not traced]: the growing part takes the damage first, like extra health
    on top of the hut; once it is gone, the hut falls back to its size before growing (the growth is lost) and

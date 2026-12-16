@@ -113,9 +113,9 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Star animation where a bred brave appears ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
-- [ ] Hut pre-gathering: from 3/4 of the growth target, every 128 turns one occupant brave fetches a load of wood
-  and comes back in; a "no wood nearby" flag when no tree is found (same sections; where the wood goes is not
-  traced: hand it to the new site [guess]).
+- [ ] [spec] Hut pre-gathering: the hut's wood-search zone (ours: 16 cells) and where the load goes (ours: kept in
+  hand, delivered to the next size's site) (rev/buildings.md "Who builds the next size"). Show "no wood nearby"
+  (`Building::no_wood_nearby`) in the hut's tooltip or as an alert.
 - [ ] Repairs as the original: a damaged building is under construction again and stops its building work
   (breeding, growth, door pull, training) until repaired; occupants stay inside; nobody is dispatched; idle braves
   join by the idle rule (256 idle turns, 16 cells, 48 for a computer tribe); a click on an own damaged building

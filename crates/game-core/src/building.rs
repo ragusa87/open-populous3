@@ -298,6 +298,9 @@ pub struct Building {
     /// A hut's own growth progress (the tooltip's red bar), rule 6: towards the next size. Always 0 for every
     /// other kind, and never moves for an already-large hut (no next size).
     pub grow: u16,
+    /// A hut's last pre-gathering found no tree (rev/buildings.md "Who builds the next size": "no wood nearby").
+    #[serde(default)]
+    pub no_wood_nearby: bool,
 }
 
 /// What a vault of knowledge teaches the tribe praying at it, from the level.
@@ -390,6 +393,7 @@ impl Building {
             launch: None,
             breed: 0,
             grow: 0,
+            no_wood_nearby: false,
         }
     }
 
