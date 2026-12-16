@@ -104,8 +104,9 @@ when the widget's size changes.
   camera (the original's activity-group order is not modelled).
 - Mana bar (`panel_fills::mana_row`): `ManaPool::advisor_fraction` as 1 px vertical lines every 2 screen px over
   the black entry, filled left of the fill point, raw palette indices 0x82 filled / 0xAF empty on the first 200/256
-  of the width, 0xE7 / 0xE1 beyond; no tribe colour. The flash of wasted mana is not drawn yet ([todo](../todo/mana.md)
-  "HUD mana bar"). It and the life bar fill 2 units inside their thin frame.
+  of the width, 0xE7 / 0xE1 beyond; no tribe colour. While `ManaPool::wasted` is set, every line is the entry
+  nearest (255, 0, 0) on the frames where `(frame / 6) & 1` is 0 (`panel_fills::mana_flashes`, Bevy's frame
+  count). It and the life bar fill 2 units inside their thin frame.
 - Spells page (`original_spells.rs`, `tile_shows`): the exe's tile states; gold frame 821/830/839, grey 510/519/528
   for a `Provided` spell; glyphs dark 354-371 / faded 372-389 / bright 390-407 (Shield 408-410, Bloodlust 411-413);
   a spell to discover a disabled tile: its gold frame (no hover look) and the "?" 1056, centred, a third over the

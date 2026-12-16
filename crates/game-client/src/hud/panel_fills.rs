@@ -5,6 +5,10 @@
 /// The UI colour entries the fills use: the palette's entries nearest these (rev/menus.md "Encyclopaedia").
 pub const UI_WHITE: [u8; 3] = [255, 255, 255];
 pub const UI_BLACK: [u8; 3] = [12, 12, 12];
+/// Every line of the mana bar while it flashes.
+pub const UI_RED: [u8; 3] = [255, 0, 0];
+/// The mana bar's blink: on while `(frame / MANA_BLINK) & 1` is 0.
+const MANA_BLINK: u32 = 6;
 /// The mana bar's lines, raw palette indices (filled, empty): on the first `NEAR_SHARE` of the width, then beyond.
 const MANA_NEAR: (u8, u8) = (0x82, 0xAF);
 const MANA_FAR: (u8, u8) = (0xE7, 0xE1);
@@ -25,12 +29,23 @@ pub fn mana_column(x: usize, width: usize, fraction: f32) -> Option<u8> {
     Some(if x < fill_point { filled } else { empty })
 }
 
-/// The mana bar inside its frame as one RGBA row `width` px wide (stretched over its height), through `palette`.
-pub fn mana_row(palette: &[[u8; 3]], width: usize, fraction: f32) -> Vec<u8> {
+/// Whether the mana bar is drawn flashing on frame `frame`: mana was wasted and its blink is on.
+pub fn mana_flashes(wasted: bool, frame: u32) -> bool {
+    wasted && (frame / MANA_BLINK) & 1 == 0
+}
+
+/// The mana bar inside its frame as one RGBA row `width` px wide (stretched over its height), through `palette`;
+/// every line red while it `flash`es.
+pub fn mana_row(palette: &[[u8; 3]], width: usize, fraction: f32, flash: bool) -> Vec<u8> {
     let black = pop3_format::theme::nearest_entry(palette, UI_BLACK);
+    let red = pop3_format::theme::nearest_entry(palette, UI_RED);
     (0..width)
         .flat_map(|x| {
-            let i = mana_column(x, width, fraction).map_or(black, usize::from);
+            let i = match mana_column(x, width, fraction) {
+                None => black,
+                Some(_) if flash => red,
+                Some(i) => usize::from(i),
+            };
             let [r, g, b] = palette.get(i).copied().unwrap_or([0, 0, 0]);
             [r, g, b, 255]
         })
@@ -74,11 +89,28 @@ mod tests {
         palette[0x82] = [1, 2, 3];
         palette[0xAF] = [9, 9, 9];
         palette[5] = [12, 12, 12];
-        let row = mana_row(&palette, 4, 0.5);
+        let row = mana_row(&palette, 4, 0.5, false);
         assert_eq!(
             row,
             [1, 2, 3, 255, 12, 12, 12, 255, 9, 9, 9, 255, 12, 12, 12, 255]
         );
+    }
+
+    #[test]
+    fn a_flashing_mana_row_draws_every_line_red() {
+        let mut palette = vec![[0, 0, 0]; 256];
+        palette[7] = [250, 0, 0];
+        palette[5] = [12, 12, 12];
+        let row = mana_row(&palette, 3, 0.0, true);
+        assert_eq!(row, [250, 0, 0, 255, 12, 12, 12, 255, 250, 0, 0, 255]);
+    }
+
+    #[test]
+    fn the_mana_flash_blinks_every_six_frames_only_when_wasted() {
+        let on: Vec<bool> = (0..13).map(|f| mana_flashes(true, f)).collect();
+        assert_eq!(on.iter().filter(|&&b| b).count(), 7);
+        assert!(on[5] && !on[6] && on[12]);
+        assert!(!mana_flashes(false, 0));
     }
 
     #[test]

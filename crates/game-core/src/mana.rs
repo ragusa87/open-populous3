@@ -73,6 +73,10 @@ pub struct ManaPool {
     pub advisor_eta: Mana,
     /// Mana given with a delay (`give_delayed`), released into `incoming` turn by turn.
     pub reservoir: Reservoir,
+    /// The last distribution had mana with nowhere to go while a spell that could take it was paused (`wasting`):
+    /// the HUD mana bar flashes.
+    #[serde(default)]
+    pub wasted: bool,
 }
 
 /// `give_mana_delayed`'s wait (rev/economy.md "Reservoir"): 1000 turns before any of it is released.
@@ -144,6 +148,7 @@ impl Default for ManaPool {
             used: Mana::ZERO,
             advisor_eta: Mana::ZERO,
             reservoir: Reservoir::default(),
+            wasted: false,
         }
     }
 }
@@ -208,7 +213,9 @@ impl ManaPool {
             self.incoming += store.refund();
         }
         let half = Mana(self.incoming.0 / 2);
-        let rest = self.incoming.saturating_sub(half) + production::charge(stores, half);
+        let half_left = production::charge(stores, half);
+        self.wasted = wasting(self.incoming, half_left != half, book);
+        let rest = self.incoming.saturating_sub(half) + half_left;
         let mut left = book.charge(rest);
         self.used += rest.saturating_sub(left);
         if by == Controller::Human && !book.slots.iter().any(SpellSlot::takes_mana) {
@@ -217,6 +224,16 @@ impl ManaPool {
         self.bank = (self.bank + left).min(MAX_MANA);
         self.incoming = Mana::ZERO;
     }
+}
+
+/// The distribution's "nowhere to go" case that flashes the mana bar (rev/economy.md "Mana distribution and cast
+/// cost"): `incoming` to give, no training unit took any, no spell takes mana, and a known spell not full is paused
+/// (the original's "blocked"). Every spell simply full wastes it silently.
+fn wasting(incoming: Mana, stores_took: bool, book: &SpellBook) -> bool {
+    incoming > Mana::ZERO
+        && !stores_took
+        && !book.slots.iter().any(SpellSlot::takes_mana)
+        && book.slots.iter().any(|s| s.is_recharging() && s.paused)
 }
 
 /// `[ours]`: the exe scales its own advisor estimate by an undecoded global byte (rev/economy.md "The mana bar
@@ -266,6 +283,35 @@ mod tests {
             (pool.used, pool.bank, pool.incoming),
             (Mana(160), Mana(840), Mana::ZERO)
         );
+    }
+
+    #[test]
+    fn income_with_only_a_paused_spell_to_charge_is_wasted() {
+        let mut b = book(&[SpellKind::Blast]);
+        b.set_paused(SpellKind::Blast, true);
+        let mut pool = ManaPool::default();
+        pool.add(Mana(1000));
+        pool.distribute(&mut b, &mut [], Controller::Human);
+        assert!(pool.wasted);
+        pool.distribute(&mut b, &mut [], Controller::Human);
+        assert!(
+            !pool.wasted,
+            "cleared by the next distribution, with nothing to give"
+        );
+        b.set_paused(SpellKind::Blast, false);
+        pool.add(Mana(1000));
+        pool.distribute(&mut b, &mut [], Controller::Human);
+        assert!(!pool.wasted, "the spell took it");
+    }
+
+    #[test]
+    fn full_spells_waste_income_silently() {
+        let mut b = book(&[SpellKind::Blast]);
+        b.fill();
+        let mut pool = ManaPool::default();
+        pool.add(Mana(1000));
+        pool.distribute(&mut b, &mut [], Controller::Human);
+        assert!(!pool.wasted);
     }
 
     #[test]

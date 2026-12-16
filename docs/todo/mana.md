@@ -34,10 +34,10 @@ themselves: [spells.md](spells.md).
 - [ ] `advisor_eta` (rev/economy.md "The mana bar (HUD)"): the byte is `turns_per_sec` (12);
   `eta = best.cost * n / (turns_per_sec * best.OPT_S / 4) + T`, `best` the costliest spell still charging, `n` the
   spells charging, `T` the training half-share per training building; not rewritten when nothing charges.
-- [ ] The bar's flash and "wasting mana" message (same section and "Mana distribution and cast cost"): when income
-  has nowhere to go because every not-full spell is blocked (no training building took any), the whole bar blinks
-  in the UI colour entry nearest (255, 0, 0), not the tribe colour (frame counter / 6 phase) for that turn, and text 1187 shows once. Message 605 (charge rate
-  too low) shows once when `eta * 38 / 256 >= last_income` after turn 1440.
+- [ ] The "wasting mana" messages (same section and "Mana distribution and cast cost"): text 1187 once, local
+  tribe, not in the tutorial, when `ManaPool::wasted` is set (the original panel's bar already flashes on it);
+  message 605 (charge rate too low) once when `eta * 38 / 256 >= last_income` after turn 1440. Our own panel's
+  strip (`hud/mana.rs`, `--no-original`) does not flash.
 - [ ] With `--no-original`, the placeholder costs (`SpellStats::default_for`) are so small that a cheap spell's
   `cost / periods` rounds to 1-2 and the bar reads full long before the spell charges: give the generated-mode
   bar a sensible target (cosmetic; a real `constant.dat` fixes it).

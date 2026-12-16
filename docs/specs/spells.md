@@ -283,6 +283,9 @@ Per player (`GameMap::tribe_state[owner].mana`): `ManaPool { bank, incoming, rec
   (`production::top_up`); what is left banks (capped at `MAX_MANA`). Only this changes the bank, the charges and
   the stores.
 
+`wasted` is set by a distribution with mana to give, no training unit taking any, no spell taking mana and a
+known spell not full paused (rev/economy.md "Mana distribution and cast cost", "nowhere to go"), cleared by the
+next one: the HUD mana bar flashes (ui-and-editor.md "Original panel"). Every spell simply full wastes silently.
 `received` is the last income, `used` what went into spells since then. The bank starts at `START_MANA`, read
 from `constant.dat` on an original level; the player's own start goes into `incoming` too (below, `from_level`).
 

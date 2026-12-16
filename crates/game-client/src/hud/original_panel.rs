@@ -178,9 +178,9 @@ struct TabIcon(usize);
 struct LifeFill;
 #[derive(Component)]
 struct LifeTrack;
-/// The mana bar's lines, the (width, fill point) its image was made for.
+/// The mana bar's lines, the (width, fill point, flashing) its image was made for.
 #[derive(Component, Default)]
-struct ManaLines(Option<(usize, usize)>);
+struct ManaLines(Option<(usize, usize, bool)>);
 #[derive(Component)]
 struct ShamanFill;
 #[derive(Component)]
@@ -631,9 +631,11 @@ fn life_bar(map: Res<CurrentMap>, mut q: Query<&mut Node, With<LifeFill>>) {
     }
 }
 
-/// The mana bar's 1 px lines (`panel_fills::mana_row`) at its width on screen, remade when the fill point moves.
+/// The mana bar's 1 px lines (`panel_fills::mana_row`) at its width on screen, remade when the fill point moves
+/// or the flash of wasted mana blinks.
 fn mana_bar(
     map: Res<CurrentMap>,
+    frame: Res<bevy::diagnostic::FrameCount>,
     icons: Res<IconImages>,
     mut images: ResMut<Assets<Image>>,
     mut q: Query<(&mut ManaLines, &ComputedNode, &mut ImageNode)>,
@@ -641,15 +643,21 @@ fn mana_bar(
     let Some(palette) = icons.palette() else {
         return;
     };
-    let fraction = map.0.tribe_state[PLAYER.as_usize()].mana.advisor_fraction();
+    let pool = &map.0.tribe_state[PLAYER.as_usize()].mana;
+    let fraction = pool.advisor_fraction();
+    let flash = super::panel_fills::mana_flashes(pool.wasted, frame.0);
     for (mut made, computed, mut node) in &mut q {
         let width = computed.size().x.round().max(1.0) as usize;
-        let key = (width, (width as f32 * fraction.clamp(0.0, 1.0)) as usize);
+        let key = (
+            width,
+            (width as f32 * fraction.clamp(0.0, 1.0)) as usize,
+            flash,
+        );
         if made.0 == Some(key) {
             continue;
         }
         made.0 = Some(key);
-        let row = super::panel_fills::mana_row(palette, width, fraction);
+        let row = super::panel_fills::mana_row(palette, width, fraction, flash);
         node.image = images.add(crate::tooltip::pixel_image(width, 1, row));
     }
 }
