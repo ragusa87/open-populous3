@@ -120,8 +120,12 @@ soundtrack, 1-based: the exe passes 0, 2, 3 or 4 (never 1); a non-zero value set
   So the intro (and pop3mask, outro, blogo) is drawn 640 x 352 at (0, 64) of the 640x480 screen: each frame pixel
   two screen pixels wide, a 20:11 picture with a band of 64 lines above and below. The trailer fills the screen,
   640 x 480. The width doubling is one stretched DirectDraw Blt; with 0x10 the doubled height is each source line
-  blitted to two screen lines (0x57B185). What fills the two bands is not traced (the screen after the mode
-  change; unverified).
+  blitted to two screen lines (0x57B185). The player never draws outside that rectangle: its colour fills
+  (0x57C090, 0x57D1D0, 0x57D4A0) only clear its own overlay surfaces. So the bands keep what the screen held
+  after `play_fmv`'s mode change to 640x480x16. The only full-screen clear found is in `create_display_surfaces`
+  0x4B1C00 (front 0x98EA28 and back 0x98F13C filled with 0, black). Whether the movie's mode change reaches it is
+  not confirmed: the mode-change path goes through DirectDraw callbacks. Black bands is the likely reading
+  (unverified).
 
 ### Original look (rendering, specific to the original)
 - **Screen**: 640x480, 8-bit palette. Per frame, back to front: the static background image, list and edit boxes
@@ -134,8 +138,12 @@ soundtrack, 1-based: the exe passes 0, 2, 3 or 4 (never 1); a non-zero value set
   Chinese/Japanese): idle, **highlighted**, label (lo) and title, plus a blurred shadow set; a small 15-line
   one-value font for small print. Every colour of the 33 and 20 line sets, including each glyph's vertical
   gradient, is the font sprite's own palette indices looked up in the background set's palette (`fepalN.dat`, set 0
-  in the menus); the exe computes or tints none of them. The exception is the 15-line font, a one-value mask
-  recoloured per text (its colour source not traced; font table in "Files and widget placement"). Glyph
+  in the menus); the exe computes or tints none of them. The exception is the 15-line font, a one-value mask:
+  each queued text carries a colour byte, and font 0 with a byte other than 0xFF goes through the coloured glyph
+  driver (0x591698) in that palette index; 0xFF draws the mask's own index. Plain texts (0x4FE4B0) queue 0xFF;
+  list box rows (0x4FE350 from 0x45B6E0) queue the row record's byte +0x20C. The save list's fill writes the slot
+  number there (0-9, near-black entries of `fepal0`), which does not fit readable rows: the row colour is open
+  (font table in "Files and widget placement"). Glyph
   = character - 0x20, no spacing between glyphs. Cycles and toggles read "Label : <Value>" as one text; toggles
   show Yes/No, On/Off or High/Low.
 - **Highlight**: the hovered item (mouse mode) or the focused item (keyboard mode) is drawn in the highlighted
@@ -346,13 +354,20 @@ change.
   less) on every side, snapped to whole frame tiles, split in half both ways: top-left the main menu (topic 0,
   never scrolls), bottom-left a picture, right (full height) the topic with its scroll bar. Frames: the in-game
   info-window frame, tiled and see-through over the 3D view. The 4 buttons in a column between the boxes.
-- **Text**: the in-game body font; hovered links in another font; titles in the large font. Colours are four UI
-  palette entries, each the entry of the current game palette nearest (squared RGB distance) to a fixed colour,
-  recomputed whenever the palette is set (`reset_palette` 0x42ADC0, table 0x89C6F4, lookup 0x526660):
-  body 0x89C6F4 nearest (255, 255, 255); link 0x89C6F7 nearest (0, 255, 0); hovered link 0x89C6F6 nearest
-  (255, 0, 0); locked link 0x89C6F5 nearest (12, 12, 12). The same table also holds (0, 0, 255), (255, 255, 0),
-  (255, 0, 255), (0, 255, 255), (0, 0, 194), (170, 170, 170), (117, 117, 117), (85, 40, 72) and twice (125, 4, 4)
-  for other UI uses. The title and bold (`<b>`) colours are not traced.
+- **Text**: the in-game body font; hovered links in another font; titles in the large font. With the sprite
+  fonts (every language but the system-font ones), the text's colours are the font sprites' own palette indices:
+  `ency_draw_text` 0x426340 draws through the plain glyph driver (0x591688 -> 0x527A00, no colour argument).
+  So the title is the large font's colours, body and bold the body font's (`<b>` and `</b>` only reset the font
+  to the body font: bold looks like body text), a link the link font's, and a locked link keeps the body font
+  (it looks like body text; clicking it opens topic 74).
+- **UI colour entries**: the draw passes a colour per segment anyway: body 0x89C6F4, link 0x89C6F7, hovered
+  link 0x89C6F6, locked link 0x89C6F5. Each is the entry of the current game palette nearest (squared RGB
+  distance) to a fixed colour, recomputed whenever the palette is set (`reset_palette` 0x42ADC0, table 0x89C6F4,
+  lookup 0x526660): (255, 255, 255), (0, 255, 0), (255, 0, 0), (12, 12, 12). The same table also holds
+  (0, 0, 255), (255, 255, 0), (255, 0, 255), (0, 255, 255), (0, 0, 194), (170, 170, 170), (117, 117, 117),
+  (85, 40, 72) and twice (125, 4, 4) for other UI uses. They show in two places only: the system-font path
+  (`0x493210` true, text drawn by 0x451BA0 in that colour) and a 1 px outline round a linked inline picture
+  (0x516860 with draw flag 0x4: link, hovered link when the mouse is inside, locked link).
 - **Picture by topic**: followers: the animated person in the player's colour; buildings, boats, balloons,
   scenery: the 3D model turning one revolution per 64 counts of a game counter (not identified; 5.3 s if it
   counts turns); Trees: one of 6 tree models at random per visit;

@@ -391,7 +391,8 @@ about 57 px then 2 px; an alert about 20 px; a Return Zoom icon barely lifts.
 
   A message with a zoom position also gets sprite 177 near its right edge; an alert with a tribe gets that
   tribe's colour drawn on it (shape not read). What each id looks like is from sprites.md, not checked here.
-- **Dialog box**: the info-window frame, hfx 1450-1461 (corners 1450-1453, edges 1454-1461, tile size of 1462).
+- **Dialog box**: the info-window frame, hfx 1450-1461 plus the fill 1462 ("Message dialog assets and colours"
+  below).
 - **Dialog buttons**: the large 9-slice button frame, hfx 821-829 normal, 830-838 hovered, 839-847 pressed (not
   the Build panel's 794/803/812 sets).
 - **Dialog layout** (from the dialog font's letter "A", width `aw`, height `ah`): text wrapped, lines left-aligned,
@@ -399,10 +400,57 @@ about 57 px then 2 px; an alert about 20 px; a Return Zoom icon barely lifts.
   the wider of the text and the button row plus padding, height = text + button + 5 paddings, both rounded up to
   whole frame tiles; centred horizontally in the 3D view, top at 1/32 of the view's height; buttons `0.75 ah` above
   the bottom, a single one under the text's left edge, two or three spread across the text width.
-- **Drawing**: the same see-through info-window frame as the Encyclopaedia, body text in the same colour
-  (menus.md "Encyclopaedia", "Original look (specific to the original)": UI entry 0x89C6F4, unverified for this
-  dialog), buttons (hover and pressed states) with centred labels. Opening from an icon: the empty frame grows from
-  the icon's rect to the box in fps/5 frames (4..16, about 0.2 s); OK/Delete shrink it back into the icon.
+- **Drawing**: frame and fill see-through, then the text and the buttons opaque, in the order and with the
+  sources of "Message dialog assets and colours" below. Opening from an icon: the empty frame grows from the
+  icon's rect to the box in fps/5 frames (4..16, about 0.2 s); OK/Delete shrink it back into the icon.
+
+### Message dialog assets and colours [exe, files]
+Every pixel of the dialog comes from the user's install; nothing is a fixed colour of the exe (Direct3D build,
+`draw_message_dialog` 0x525650, frame 0x523D40).
+
+| Part | File and entries | Drawn |
+|---|---|---|
+| frame corners | `data/hfx0-0.dat` 1450 TL, 1451 TR, 1452 BL, 1453 BR | native size, 1/3 over the scene |
+| top / bottom edges | 1454-1457: tile i = 1 .. cols-2, odd i 1455 / 1457, even i 1454 / 1456 | native size, 1/3 over the scene |
+| left / right edges | 1458-1461: rows 1 .. rows-2, 1459 / 1461 when cols is even or <= 2, else 1458 / 1460 | native size, 1/3 over the scene |
+| fill | 1462, one quad over the inner (cols-2) x (rows-2) tiles | 1/3 over the scene |
+| text and button labels | `data/f00t3-0.dat` at 640x480 or more, else `f00t4-0.dat` (`0x8928DE`) | opaque, the glyphs' own colours |
+| buttons | `hfx0-0.dat` 9-slice 821-829 normal, 830-838 hovered, 839-847 pressed (0x4A2560); within a set: +0 TL, +1 TR, +2 BL, +3 BR, +4 top, +5 bottom, +6 left, +7 right, +8 centre (table 0x5CACC8 = 821, 825, 822, 827, 829, 828, 823, 826, 824 in TL T TR L C R BL B BR slots); 8x8 pieces, edges and centre repeated to the exact size, the last tile cut | opaque |
+
+```text
+palette  = the current game palette: the level theme's pal0-X.dat; every pixel here (frame, fill, glyphs,
+           buttons) is a plain palette index, read as a colour. The frame pieces sit in the alpha-sprite id range
+           (1090-1499) but this draw path does not use the alpha table: their bytes (151-156, oranges and golds)
+           are colours.
+tile     = size of sprite 1462 (w, h); box = cols x rows tiles ("Dialog layout")
+set sprite flag 0x8 (0x5DA074) for the whole frame:
+    corners, edges (table above), then the fill: one textured quad of sprite 1462 at the inner rect
+    ((cols-2) tile_w x (rows-2) tile_h), quad flags |= 0xC
+    flag 0x8 with no colour table selected (0x5D5708 = 0x974560): vertex colour = (0x5D570C << 24) | 0xFFFFFF,
+    render mode 0x51; 0x5D570C = 0x55 (85) in play (exe default; the pause text fade leaves it at 0x55)
+    set_renderer_state 0x47D6F0: SRCBLEND SRCALPHA, DESTBLEND INVSRCALPHA; mode bit 0x40 -> TEXTUREMAPBLEND
+    MODULATEALPHA when the device offers it (0xAFC2F4 +0xD08), else MODULATE
+    -> each frame pixel = 1/3 its palette colour + 2/3 the scene (alpha 85/255)
+    8-bit path (software renderer, and the low-colour capture checked): the same flag draws through the level's
+           ghost0-X.dat, out = ghost[sprite_index * 256 + background_index]; the table is 0.34 sprite / 0.66
+           background (least squares over all 65 536 pairs, themes 0 and c): the same 1/3 mix, quantised to the
+           palette [measured: a theme-c screenshot's box colours (203,185,172) and (168,176,186) are exactly
+           ghost0-c[151..156 * 256 + its sky indices]]
+clear flag 0x8
+text: wrapped lines, font above, plain glyph driver (0x591688): each glyph pixel = palette[its index], opaque;
+      UI entry 0x89C6F4 is set as the text colour but only the system-font path (0x493210, 0x451BA0) uses it
+buttons: 9-slice by state, opaque; label in the same font and colours, centred
+```
+- **Colours of the text**: f00t3's glyph indices are mostly 197, 159 and 157, with 236-238 on the edges; f00t4's
+  are 152, 150 and 130 (with 155-158). Read them through the level's palette, never a hard-coded RGB (themes 0, 7
+  and k give the same result: that part of the palette is shared).
+- **The see-through look**: no opaque backing: the frame and the fill are their own orange-gold colours at 1/3
+  over the 3D view, so over a pale sky the box reads as a flat warm beige, over land darker. Only the text and the
+  buttons are opaque.
+- **Font by resolution** (0x42BDE0): f00t3 when screen width x height >= 307 200 (640x480), else f00t4 (the
+  screenshot checked was below that: its glyph colours are f00t4's 152, 150, 130, 156-158).
+- Unverified: whether quad flag 0xC repeats 1462 across the inner rect or stretches it (one tile's texture either
+  way); the software build (`POPTB.EXE`, 0x5DA078 set) draws through another path, not read.
 
 ## Build panel building buttons [exe, screenshot]
 The Build tab (panel 3, page rect x 0, y 204, 100 x 277 in 640x480 units, the same as the Spells page) holds 9
@@ -950,8 +998,8 @@ Traced 2026-12-08.
   ```
   A neutral white highlight, not the orange of the object faces ("Object face shading").
 - Effect type 2 ("sprite circles") is a shrinking ring. Its init sets the 3D drawable to ring draw class 8,
-  raises it 64 above the ground and sets: colour = the UI text colour (`0x89C6F4`, the message dialog's pale yellow), life 7, size 16,
-  restart size 16, minimum 2, step -2. Each turn (effect state 2): life - 1; size += step, back to the restart
+  raises it 64 above the ground and sets: colour = UI entry `0x89C6F4` (the current palette's entry nearest to
+  white, menus.md "Encyclopaedia", "Original look (specific to the original)"), life 7, size 16, restart size 16, minimum 2, step -2. Each turn (effect state 2): life - 1; size += step, back to the restart
   size if it passes the minimum; it snaps back onto the ground when flagged; deleted on the turn its life was
   already 0. So the ring goes 14, 12, ... 2 and is gone after 8 turns (0.67 s). On the globe it is the ring
   sprite (hfx 1519 + size, diameter 2 size - 1, size clamped 0..18). No code in the exe creates it by its type
