@@ -272,7 +272,7 @@ impl NativeAi {
         self.states & (1 << bit) != 0
     }
 
-    fn set_state(&mut self, bit: u32, on: bool) {
+    pub(crate) fn set_state(&mut self, bit: u32, on: bool) {
         if on {
             self.states |= 1 << bit;
         } else {
@@ -1122,28 +1122,6 @@ impl GameMap {
                 player: owner,
                 unit,
                 order: Order::MoveTo { x, z },
-            });
-        }
-    }
-
-    /// `PREACH_AT_MARKER` (ai-scripts.md "People, buildings and orders"): with `STATE_PREACH` on, the tribe's free
-    /// preacher nearest `to` walks there; it preaches to whoever it finds on the way or there on its own
-    /// (`start_sermons`) [guess: which preacher, and what it does once there, are not traced].
-    pub(crate) fn ai_preach_at(&mut self, owner: TribeId, to: (u16, u16)) {
-        let on = self
-            .ai_index(owner)
-            .is_some_and(|i| self.ai[i].state(state::PREACH));
-        let preacher = self
-            .units
-            .iter()
-            .filter(|u| u.owner == owner && u.kind == UnitKind::Preacher && free_follower(u))
-            .min_by_key(|u| (torus_dist2((u.x, u.z), to), u.id))
-            .map(|u| u.id);
-        if let (true, Some(unit)) = (on, preacher) {
-            self.apply(&Command::OrderUnit {
-                player: owner,
-                unit,
-                order: Order::MoveTo { x: to.0, z: to.1 },
             });
         }
     }

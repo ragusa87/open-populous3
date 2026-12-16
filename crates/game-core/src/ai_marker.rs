@@ -1,6 +1,6 @@
 //! A computer tribe's marker tasks (rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)",
 //! ai-scripts.md "People, buildings and orders"): `SEND_ALL_PEOPLE_TO_MARKER` rallies the whole tribe at one point
-//! found round the marker.
+//! found round the marker, `PREACH_AT_MARKER` sends one preacher to preach there.
 
 use crate::map::GameMap;
 use crate::path::Ground;
@@ -10,6 +10,8 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Cells tried round a marker for a rally point (task 25's 23 tries).
 pub const RALLY_TRIES: usize = 23;
+/// A preacher this close to the marker on both axes, in cells, is taken at once (task 11's nearest search).
+pub const NEAR_ENOUGH_CELLS: i32 = 18;
 
 /// The first `n` offsets of an outward square spiral: the centre, then legs of 1, 1, 2, 2, 3, 3... cells turning
 /// east, +z, west, -z [the original's turn order is not given: rev/ai.md names only an outward square spiral].
@@ -111,6 +113,87 @@ impl GameMap {
     }
 }
 
+impl GameMap {
+    /// Whether one of `owner`'s people already preaches on `cell`, or a preacher of it is on its way there: no
+    /// second sermon at the same marker.
+    fn preaching_at(&self, owner: TribeId, cell: (i32, i32)) -> bool {
+        self.units.iter().any(|u| {
+            u.owner == owner
+                && u.is_alive()
+                && match u.action {
+                    Action::Preaching(_) => cell_of((u.x, u.z)) == cell,
+                    Action::Walking { to } => u.kind == UnitKind::Preacher && cell_of(to) == cell,
+                    _ => false,
+                }
+        })
+    }
+
+    /// A preacher task 11 may take: alive, not a ghost, at rest (idle in the open, resting in a hut) or already
+    /// preaching; not in a tower or any other building than a hut (rev/ai.md "Rally, preach and convert at a
+    /// marker": flags 0x47; a staffed building read as any non-hut [guess]).
+    fn preacher_for_task(&self, u: &crate::unit::Unit) -> bool {
+        if u.kind != UnitKind::Preacher || !u.is_person() || u.aboard.is_some() {
+            return false;
+        }
+        match u.inside {
+            Some(inside) => self
+                .building(inside.building)
+                .is_some_and(|b| matches!(b.kind, crate::building::BuildingKind::Hut { .. })),
+            None => matches!(u.action, Action::Idle | Action::Preaching(_)) && u.work.is_none(),
+        }
+    }
+
+    /// `PREACH_AT_MARKER` as task 11: with `STATE_PREACH` on and nobody of the tribe preaching at or bound for the
+    /// marker's cell, the nearest eligible preacher (`preacher_for_task`; the first within `NEAR_ENOUGH_CELLS` on both
+    /// axes, in list order) walks to `at` and preaches there: its own scan starts a sermon with whoever comes near
+    /// (`start_sermons`), again and again, until something re-tasks it; it does not come back. Ours has no task
+    /// slots, so the "more than 4 of the 10 slots free" gate is not modelled; the original's attack-a-place walk and
+    /// sermon-at-a-place order are a plain walk here, the scan running on the way as on any order.
+    pub(crate) fn ai_preach_at(&mut self, owner: TribeId, at: (u16, u16)) {
+        if !self.ai_state(owner, crate::ai::state::PREACH) || self.preaching_at(owner, cell_of(at))
+        {
+            return;
+        }
+        let size = self.terrain.size() as i32;
+        let gap = |a: i32, b: i32| {
+            let d = (a - b).rem_euclid(size);
+            d.min(size - d)
+        };
+        let target = cell_of(at);
+        let mut best: Option<(i64, UnitId)> = None;
+        for u in self
+            .units
+            .iter()
+            .filter(|u| u.owner == owner && self.preacher_for_task(u))
+        {
+            let pos = u.inside.map_or((u.x, u.z), |i| i.door);
+            let (cx, cz) = cell_of(pos);
+            if gap(cx, target.0) <= NEAR_ENOUGH_CELLS && gap(cz, target.1) <= NEAR_ENOUGH_CELLS {
+                best = Some((0, u.id));
+                break;
+            }
+            let d = crate::map::torus_dist2(pos, at);
+            if best.is_none_or(|(b, _)| d < b) {
+                best = Some((d, u.id));
+            }
+        }
+        let Some((_, unit)) = best else {
+            return;
+        };
+        if let Some(i) = self.unit_index(unit)
+            && let Some(inside) = self.units[i].inside.take()
+        {
+            (self.units[i].x, self.units[i].z) = inside.door;
+            self.units[i].action = Action::Idle;
+        }
+        self.apply(&crate::command::Command::OrderUnit {
+            player: owner,
+            unit,
+            order: crate::unit::Order::MoveTo { x: at.0, z: at.1 },
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,6 +286,74 @@ mod tests {
         assert!(map.unit(housed).unwrap().inside.is_none());
         assert!(!moving(&map, ghost), "a ghost gets no order");
         assert!(!moving(&map, blue));
+    }
+
+    fn preach_on(map: &mut GameMap) {
+        let i = map.ai_index(TribeId::Red).unwrap();
+        map.ai[i].set_state(crate::ai::state::PREACH, true);
+    }
+
+    #[test]
+    fn preach_needs_the_state_and_takes_the_nearest_preacher() {
+        let mut map = red_land();
+        let far = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (2 * 512, 2 * 512))
+            .id;
+        let near = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (35 * 512, 35 * 512))
+            .id;
+        let at = (40 * 512 + 256, 40 * 512 + 256);
+        map.ai_preach_at(TribeId::Red, at);
+        assert!(!moving(&map, near), "STATE_PREACH off");
+        preach_on(&mut map);
+        map.ai_preach_at(TribeId::Red, at);
+        assert!(moving(&map, near) && !moving(&map, far));
+        map.ai_preach_at(TribeId::Red, at);
+        assert!(!moving(&map, far), "one is already on its way there");
+    }
+
+    #[test]
+    fn a_preacher_within_18_cells_is_taken_first_in_list_order() {
+        let mut map = red_land();
+        preach_on(&mut map);
+        let first = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (25 * 512, 25 * 512))
+            .id;
+        let nearer = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (39 * 512, 39 * 512))
+            .id;
+        map.ai_preach_at(TribeId::Red, (40 * 512, 40 * 512));
+        assert!(moving(&map, first) && !moving(&map, nearer));
+    }
+
+    #[test]
+    fn a_tower_garrison_and_a_busy_preacher_are_not_taken() {
+        let mut map = red_land();
+        preach_on(&mut map);
+        let busy = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (35 * 512, 35 * 512))
+            .id;
+        map.unit_mut(busy).unwrap().action = Action::Walking { to: (0, 0) };
+        let tower = map.add_building(crate::building::Building::new(
+            crate::building::BuildingKind::DrumTower,
+            TribeId::Red,
+            30 * 512 + 256,
+            30 * 512 + 256,
+            0,
+        ));
+        let garrison = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (30 * 512, 30 * 512))
+            .id;
+        map.unit_mut(garrison).unwrap().inside = Some(crate::unit::Inside {
+            building: tower,
+            door: (30 * 512, 31 * 512),
+        });
+        map.ai_preach_at(TribeId::Red, (40 * 512, 40 * 512));
+        assert_eq!(
+            map.unit(busy).unwrap().action,
+            Action::Walking { to: (0, 0) }
+        );
+        assert!(map.unit(garrison).unwrap().inside.is_some());
     }
 
     #[test]

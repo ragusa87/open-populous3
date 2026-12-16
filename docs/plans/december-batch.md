@@ -1,6 +1,6 @@
 # December batch: tribe-out, AI marker tasks, huts and repairs, formations, original menu look
 
-**Status (2026-12-16):** 1, 2a done. Next: 2b.
+**Status (2026-12-16):** 1, 2a, 2b done. Next: 2c.
 
 Five topics whose specs landed in the 2026-12-15 analysis (commit 5aa7d9c). One commit per step, each with its
 tests, its spec text moved over and its backlog line removed. The original menu look (step 5) has its own plan,
@@ -21,7 +21,7 @@ tests, its spec text moved over and its backlog line removed. The original menu 
   busy, housed, boarded included; no wildmen); one point: the first walkable land cell along a 23-try outward
   square spiral round the marker, 2x2-snapped; none found: nobody moves; ghosts get nothing; no state gate, two
   calls queue two rallies. Housed/boarded people: out by the door, then the move [guess, as the backlog says].
-- [ ] 2b. `PREACH_AT_MARKER` (`GameMap::ai_preach_at`) as task 11: skip when an own person already preaches on that
+- [x] 2b. `PREACH_AT_MARKER` (`GameMap::ai_preach_at`) as task 11: skip when an own person already preaches on that
   cell or a preacher is ordered there; gates (`STATE_PREACH`, no other preach task of the tribe, a preacher, more
   than 4 of 10 task slots free: map onto however ours counts AI tasks, note the mapping); the nearest eligible
   preacher (at rest incl. housed, tower garrisons/ghosts/staffed occupants out); an attack walk to the cell, then a

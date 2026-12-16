@@ -771,10 +771,14 @@ confirmed as task 24").
     marker, snapped to the 2x2-cell grid (no such cell in 23 tries: nobody moves). Ghosts get no order. What a
     housed or boarded person then does is unverified. Nobody returns.
 
-  Ours, each to the marker cell's centre (guesses for the first two, to be replaced, [todo/ai.md](../todo/ai.md)):
+  Ours, each to the marker cell's centre (the first a guess, to be replaced, [todo/ai.md](../todo/ai.md)):
   `CONVERT_AT_MARKER` runs the `SPELL_ATTACK` errand with Convert (`GameMap::ai_spell_attack`: walks there, casts
-  if charged, walks home); `PREACH_AT_MARKER`, with `STATE_PREACH` on, walks the tribe's free preacher nearest the
-  marker there (`GameMap::ai_preach_at`), preaching to whoever it meets (`start_sermons`);
+  if charged, walks home); `PREACH_AT_MARKER` as task 11 (`ai_marker.rs`, `GameMap::ai_preach_at`): `STATE_PREACH`, nobody of the
+  tribe preaching on the marker cell or a preacher walking there; the eligible preacher (idle in the open, resting
+  in a hut, or preaching; not in a tower or another building, not a ghost) first within 18 cells on both axes in
+  list order, else the nearest, comes out of its hut and walks there; its own scan starts each sermon
+  (`start_sermons`), as many as come, until re-tasked. Not modelled: the task-slot gate (ours has no slots), the
+  attack-a-place walk and the sermon-at-a-place order (a plain walk, the scan does the rest);
   `SEND_ALL_PEOPLE_TO_MARKER` as the original (`ai_marker.rs`, `GameMap::ai_send_all_to`): every person of the
   tribe but the drowning and ghosts, one point (`GameMap::rally_point`: the first of 23 cells along an outward
   square spiral round the marker cell with no corner at sea level, a gentle quarter, no wall and no blocker; its

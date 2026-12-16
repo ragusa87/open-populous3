@@ -21,11 +21,6 @@ live: when red trains, and what the bridge really triggers".
 ## Native engine
 - [ ] [spec] `SEND_ALL_PEOPLE_TO_MARKER` with housed or boarded people (rev/ai.md "Rally, preach and convert at a
   marker"): what the held move does to them (ours: out at the door, then the move), and the spiral's turn order.
-- [ ] `PREACH_AT_MARKER` (`GameMap::ai_preach_at`) as the original's preach task: gates (`STATE_PREACH`, no other
-  preach task in the tribe, a preacher, more than 4 of the 10 task slots free), skip when one of the tribe already
-  preaches on that cell or a preacher is ordered there, the nearest eligible preacher (hut-resting ones in, tower
-  garrisons, ghosts and staffed-building occupants out), an attack walk to the marker then a sermon there that
-  repeats until re-tasked; no return (same sections).
 - [ ] `CONVERT_AT_MARKER`: drop the `SPELL_ATTACK` errand; store a one-shot target for the get-wildmen task, and
   implement that task under `STATE_MED_MAN_GET_WILD_PEEPS` (`SHAMAN_GET_WILDS`): only while a wildman exists, the
   shaman only if at rest, walk to the target, drift toward the densest wildmen in 6-unit steps, cast Convert in
