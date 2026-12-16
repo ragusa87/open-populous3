@@ -706,6 +706,7 @@ impl GameMap {
             walls: &self.walls,
             blockers: &self.blockers,
             inside: None,
+            failed: None,
         };
         let (trees, totems) = (&self.trees, &self.totems);
         let sites = &self.sites;

@@ -9,6 +9,7 @@ use crate::unit::{SLOPE_FACTOR_RANGE, is_sea, isqrt, slope_factor};
 use pop3_format::WORLD_UNITS_PER_CELL;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, VecDeque};
+use std::sync::Mutex;
 
 const CELL: i32 = WORLD_UNITS_PER_CELL as i32;
 /// Time to cross a cell on flat ground, straight and diagonally (path costs are in these units).
@@ -103,6 +104,92 @@ pub trait Ground {
         mob.passable(self.terrain(), cell)
             && !(mob == Mobility::Walk && (self.walled(cell) || self.blocked(cell).is_some()))
     }
+    /// The searches that failed lately, if this ground remembers them (`FailedRoutes`).
+    fn failed_routes(&self) -> Option<&SharedFailedRoutes> {
+        None
+    }
+}
+
+/// `FailedRoutes` behind a lock, so the map that owns it stays shareable; locked only for a lookup or an entry.
+#[derive(Debug, Default)]
+pub struct SharedFailedRoutes(Mutex<FailedRoutes>);
+
+impl SharedFailedRoutes {
+    pub fn get(&self) -> std::sync::MutexGuard<'_, FailedRoutes> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn get_mut(&mut self) -> &mut FailedRoutes {
+        self.0
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl Clone for SharedFailedRoutes {
+    fn clone(&self) -> Self {
+        SharedFailedRoutes(Mutex::new(self.get().clone()))
+    }
+}
+
+impl serde::Serialize for SharedFailedRoutes {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        self.get().serialize(s)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for SharedFailedRoutes {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        FailedRoutes::deserialize(d).map(|f| SharedFailedRoutes(Mutex::new(f)))
+    }
+}
+
+/// How long a failed search is remembered, turns, and how many are (rev/people.md "Route planning and following":
+/// the 8-slot failed-route cache, 16 turns).
+pub const FAILED_ROUTE_TURNS: u32 = 16;
+pub const FAILED_ROUTE_SLOTS: usize = 8;
+
+/// The failed-route cache: the last searches between two cells that found no route; another between the same two
+/// cells within `FAILED_ROUTE_TURNS` fails at once. The oldest slot is replaced.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FailedRoutes {
+    /// The current turn (`GameMap::tick` sets it).
+    pub now: u32,
+    slots: Vec<FailedRoute>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct FailedRoute {
+    from: (i32, i32),
+    to: (i32, i32),
+    mob: Mobility,
+    at: u32,
+}
+
+impl FailedRoutes {
+    /// Whether a search from cell `from` to cell `to` failed within the last `FAILED_ROUTE_TURNS`.
+    pub fn failed(&self, mob: Mobility, from: (i32, i32), to: (i32, i32)) -> bool {
+        self.slots.iter().any(|f| {
+            (f.from, f.to, f.mob) == (from, to, mob)
+                && self.now.wrapping_sub(f.at) < FAILED_ROUTE_TURNS
+        })
+    }
+
+    pub fn remember(&mut self, mob: Mobility, from: (i32, i32), to: (i32, i32)) {
+        let entry = FailedRoute {
+            from,
+            to,
+            mob,
+            at: self.now,
+        };
+        if self.slots.len() < FAILED_ROUTE_SLOTS {
+            self.slots.push(entry);
+        } else if let Some(oldest) = self.slots.iter_mut().min_by_key(|f| f.at) {
+            *oldest = entry;
+        }
+    }
 }
 
 /// What makes a whole cell unwalkable, whatever its slope (rev/people.md "Walkable slope": the original's
@@ -179,11 +266,17 @@ pub struct Walled<'a> {
     pub walls: &'a Walls,
     pub blockers: &'a Blockers,
     pub inside: Option<BuildingId>,
+    /// The map's failed-route cache, when searches through this ground share it.
+    pub failed: Option<&'a SharedFailedRoutes>,
 }
 
 impl Ground for Walled<'_> {
     fn terrain(&self) -> &Heightmap {
         self.terrain
+    }
+
+    fn failed_routes(&self) -> Option<&SharedFailedRoutes> {
+        self.failed
     }
 
     fn walled(&self, cell: (i32, i32)) -> bool {
@@ -218,7 +311,7 @@ pub fn route(
     to: (u16, u16),
     straighten: bool,
 ) -> Option<Vec<(u16, u16)>> {
-    let cells = timed_cell_path(ground, mob, cell_of(from), cell_of(to))?;
+    let (cells, gentle) = searched_cells(ground, mob, cell_of(from), cell_of(to))?;
     let size = ground.terrain().size() as i32;
     let step = |a: i32, b: i32| (b - a + size / 2).rem_euclid(size) - size / 2;
     // Unwrapped coordinates with the time to reach them: the start, every cell centre one step at
@@ -239,7 +332,9 @@ pub fn route(
     );
     points.push((end, points[points.len() - 1].1));
     points.dedup_by_key(|p| p.0);
-    let points = if straighten {
+    let points = if straighten && gentle {
+        straighten_legs(&Gentle(ground), mob, &points)
+    } else if straighten {
         straighten_legs(ground, mob, &points)
     } else {
         points.into_iter().map(|p| p.0).collect()
@@ -271,8 +366,75 @@ pub fn cell_path(
     )
 }
 
+/// A route's cells (rev/people.md "Route planning and following" [exe]), and whether they keep to gentle ground: a
+/// search remembered as failed fails at once (`FailedRoutes`); a walker's route goes over gentle ground
+/// (`WALK_ALT_DIFF2_SHALLOW`) when it can, over any walkable ground otherwise; a search that finds nothing is
+/// remembered.
+fn searched_cells(
+    ground: &impl Ground,
+    mob: Mobility,
+    from: (i32, i32),
+    to: (i32, i32),
+) -> Option<(Vec<((i32, i32), u32)>, bool)> {
+    let size = ground.terrain().size() as i32;
+    let wrap = |(x, z): (i32, i32)| (x.rem_euclid(size), z.rem_euclid(size));
+    let (from, to) = (wrap(from), wrap(to));
+    let cache = ground.failed_routes();
+    if cache.is_some_and(|c| c.get().failed(mob, from, to)) {
+        return None;
+    }
+    let found = (mob == Mobility::Walk)
+        .then(|| search(&Gentle(ground), mob, from, to).map(|c| (c, true)))
+        .flatten()
+        .or_else(|| search(ground, mob, from, to).map(|c| (c, false)));
+    if found.is_none()
+        && let Some(c) = cache
+    {
+        c.get().remember(mob, from, to);
+    }
+    found
+}
+
 /// `cell_path` with the time to reach each cell.
 fn timed_cell_path(
+    ground: &impl Ground,
+    mob: Mobility,
+    from: (i32, i32),
+    to: (i32, i32),
+) -> Option<Vec<((i32, i32), u32)>> {
+    search(ground, mob, from, to)
+}
+
+/// `ground` for a walker keeping to gentle ground: only cells with a quarter spreading at most
+/// `WALK_ALT_DIFF2_SHALLOW`.
+struct Gentle<'a, G>(&'a G);
+
+impl<G: Ground> Ground for Gentle<'_, G> {
+    fn terrain(&self) -> &Heightmap {
+        self.0.terrain()
+    }
+    fn walled(&self, cell: (i32, i32)) -> bool {
+        self.0.walled(cell)
+    }
+    fn blocked(&self, cell: (i32, i32)) -> Option<Blocker> {
+        self.0.blocked(cell)
+    }
+    fn revision(&self) -> (u32, u32) {
+        self.0.revision()
+    }
+    fn passable(&self, mob: Mobility, cell: (i32, i32)) -> bool {
+        self.0.passable(mob, cell)
+            && (mob != Mobility::Walk
+                || crate::walkable::any_within(
+                    self.terrain(),
+                    cell,
+                    crate::walkable::WALK_ALT_DIFF2_SHALLOW,
+                ))
+    }
+}
+
+/// A* from `from` to `to`.
+fn search(
     ground: &impl Ground,
     mob: Mobility,
     from: (i32, i32),
@@ -575,6 +737,90 @@ mod tests {
     fn at(cell: (i32, i32)) -> (u16, u16) {
         let c = centre(cell);
         (c.0 as u16, c.1 as u16)
+    }
+
+    #[test]
+    fn a_failed_search_is_remembered_16_turns_in_8_slots() {
+        let mut f = FailedRoutes::default();
+        f.remember(Mobility::Walk, (1, 1), (5, 5));
+        f.now = 15;
+        assert!(f.failed(Mobility::Walk, (1, 1), (5, 5)));
+        assert!(!f.failed(Mobility::Walk, (5, 5), (1, 1)), "one way");
+        assert!(!f.failed(Mobility::Sail, (1, 1), (5, 5)));
+        f.now = 16;
+        assert!(!f.failed(Mobility::Walk, (1, 1), (5, 5)), "forgotten");
+        for k in 0..9 {
+            f.now = 20 + k;
+            f.remember(Mobility::Walk, (k as i32, 0), (9, 9));
+        }
+        assert!(
+            !f.failed(Mobility::Walk, (0, 0), (9, 9)),
+            "the oldest replaced"
+        );
+        assert!(f.failed(Mobility::Walk, (8, 0), (9, 9)));
+    }
+
+    #[test]
+    fn a_route_that_failed_fails_at_once_until_forgotten() {
+        let mut t = map(&["", "", "", "", "", "", "", "", "", ""]);
+        for z in 0..128 {
+            sea(&mut t, (20, z));
+            sea(&mut t, (64, z));
+        }
+        let (walls, blockers, failed) = (
+            Walls::default(),
+            Blockers::default(),
+            SharedFailedRoutes::default(),
+        );
+        let ground = |t: &Heightmap| -> bool {
+            let g = Walled {
+                terrain: t,
+                walls: &walls,
+                blockers: &blockers,
+                inside: None,
+                failed: Some(&failed),
+            };
+            route(&g, Mobility::Walk, at((10, 10)), at((30, 10)), true).is_some()
+        };
+        assert!(!ground(&t), "the sea in between");
+        let open = map(&[""]);
+        assert!(!ground(&open), "remembered: no search");
+        failed.get().now = FAILED_ROUTE_TURNS;
+        assert!(ground(&open));
+    }
+
+    #[test]
+    fn a_walker_keeps_to_gentle_ground_when_it_can() {
+        let mut t = map(&[""]);
+        for z in 0..=20 {
+            t.set(10, z, 400);
+        }
+        let (from, to) = ((5, 10), (15, 10));
+        let (cells, gentle) = searched_cells(&t, Mobility::Walk, from, to).unwrap();
+        assert!(gentle);
+        assert!(
+            cells
+                .iter()
+                .all(|((x, z), _)| !((9..=10).contains(x) && *z <= 20)),
+            "round the steep band"
+        );
+        let legs = route(&t, Mobility::Walk, at(from), at(to), true).unwrap();
+        let mut prev = at(from);
+        for &leg in &legs {
+            assert!(leg_is_clear(
+                &Gentle(&t),
+                Mobility::Walk,
+                (prev.0 as i32, prev.1 as i32),
+                (leg.0 as i32, leg.1 as i32)
+            ));
+            prev = leg;
+        }
+        for z in 0..128 {
+            t.set(10, z, 400);
+            t.set(64, z, 400);
+        }
+        let (_, gentle) = searched_cells(&t, Mobility::Walk, from, to).unwrap();
+        assert!(!gentle, "no gentle way round: over the band");
     }
 
     #[test]

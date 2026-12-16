@@ -500,6 +500,11 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
     destination and becomes Stranded.
   - Attack (kinds 19, 21) and guard-post (11) orders plan no route at all: they steer straight at the target and
     only side-step (rev/orders.md "Order kinds and player commands").
+- As the original (`path::searched_cells`): a walker's search keeps to gentle ground first (cells with a quarter
+  spreading at most `walkable::WALK_ALT_DIFF2_SHALLOW` 210, also for straightening its legs), any walkable ground
+  only when that finds nothing; a search that finds no route is remembered (`path::FailedRoutes`,
+  `GameMap::failed_routes`, saved: 8 slots, 16 turns, keyed by mobility and the two cells) and any search between
+  the same two cells meanwhile fails at once. Vehicles and the angel's look-ahead keep no cache.
 - The start cell may be impassable (ground raised into a cliff under her): she can step off it.
 - Stuck walkers: `Action::Attacking`'s `approach` and `follow_route` share `Unit::route_to`, so a blocked step
   corrects cell by cell at once instead of replanning the same straightened search again. A search for a case where `path::leg_is_clear` approves a straightened leg that then blocks on

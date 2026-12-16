@@ -82,11 +82,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Refused step (units.md "Pathfinding", rev/people.md "Route planning and following"): follow the original -
   side-step and keep the route and waypoint instead of replanning; replan only when the last stored waypoint is
   reached with the destination still in another cell (routes capped at 23 waypoints), or a boat leg fails.
-- [ ] Failed-route cache (same section): remember a failed (from cell, to cell) search for 16 turns, 8 entries,
-  the oldest replaced; a hit fails at once without searching (the unit heads straight at its goal and is
-  Stranded).
-- [ ] Route prefers gentle ground (same section): search over quarters with spread <= 210
-  (`WALK_ALT_DIFF2_SHALLOW`) first, the 384 map only as a fallback.
 - [ ] Attack (kinds 19, 21) and guard-post (11) orders steer straight at the target with side-steps, no route
   (rev/orders.md "Order kinds and player commands"); check against our attacker's `approach` and guards.
 - [ ] Walk animation rate could follow the slope speed (slower steps uphill).

@@ -123,6 +123,9 @@ pub struct GameMap {
     /// Groups of units spacing themselves while walking to one shared move order's target (formation.rs); unlike
     /// `coordinators`, membership is not owned through the units' own action, so this is its own typed list.
     pub formations: Vec<crate::formation::Formation>,
+    /// Searches that found no route lately (`path::FailedRoutes`), shared by every walker's route.
+    #[serde(default)]
+    pub failed_routes: crate::path::SharedFailedRoutes,
     /// Statue angel gifts at work (`crate::statue_angel`, level 5's winged death totem).
     #[serde(default)]
     pub statue_angels: Vec<crate::statue_angel::StatueAngel>,
@@ -317,6 +320,7 @@ impl GameMap {
             debris: Registry::default(),
             coordinators: Coordinators::default(),
             formations: Vec::new(),
+            failed_routes: Default::default(),
             statue_angels: Vec::new(),
             bolts: Registry::default(),
             fireballs: Registry::default(),
@@ -418,6 +422,7 @@ impl GameMap {
             debris: Registry::default(),
             coordinators: Coordinators::default(),
             formations: Vec::new(),
+            failed_routes: Default::default(),
             statue_angels: Vec::new(),
             bolts: Registry::default(),
             fireballs: Registry::default(),
@@ -2426,6 +2431,7 @@ impl GameMap {
     /// nearest free one.
     pub fn tick(&mut self) -> Vec<DirtyRect> {
         self.now = self.now.next();
+        self.failed_routes.get_mut().now = self.now.to_wire();
         self.refresh_blockers();
         let now = self.now;
         self.blast_pushes
@@ -2588,6 +2594,7 @@ impl GameMap {
                 walls: &self.walls,
                 blockers: &self.blockers,
                 inside,
+                failed: Some(&self.failed_routes),
             };
             let before = (unit.x, unit.z);
             let event = unit.tick(now, &ground, site);
@@ -3585,6 +3592,7 @@ impl GameMap {
             walls: &self.walls,
             blockers: &self.blockers,
             inside: None,
+            failed: Some(&self.failed_routes),
         }
     }
 

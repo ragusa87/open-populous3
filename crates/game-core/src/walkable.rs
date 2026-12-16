@@ -10,6 +10,9 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// `WALK_ALT_DIFF2`: the most a quarter's corners may spread for a person to stand on it.
 pub const WALK_ALT_DIFF2: u16 = 384;
+/// `WALK_ALT_DIFF2_SHALLOW`: the spread of the gentle ground a route is first looked for over (rev/people.md "Route
+/// planning and following").
+pub const WALK_ALT_DIFF2_SHALLOW: u16 = 210;
 /// A quarter cell's side, world units.
 pub const QUARTER_SIZE: u32 = WORLD_UNITS_PER_CELL / 2;
 
@@ -122,6 +125,12 @@ pub fn steep_at(terrain: &Heightmap, pos: (u16, u16)) -> bool {
 pub fn any_gentle(terrain: &Heightmap, cell: (i32, i32)) -> bool {
     let corners = Corners::of(terrain, cell);
     Quarter::ALL.iter().any(|&q| !steep(&corners, q))
+}
+
+/// Whether any quarter of `cell` spreads at most `limit`.
+pub fn any_within(terrain: &Heightmap, cell: (i32, i32), limit: u16) -> bool {
+    let corners = Corners::of(terrain, cell);
+    Quarter::ALL.iter().any(|&q| spread(&corners, q) <= limit)
 }
 
 #[cfg(test)]
