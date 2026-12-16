@@ -37,6 +37,14 @@ const RISE_DEPTH: f32 = 1.2;
 /// How long one pillar takes to rise once it appears: our own guess, not separately measured
 /// (rev/worship.md "Build/rebuild ritual" only times the appearances, not each one's own rise).
 const RISE_SECS: f32 = 2.0;
+/// How long a gone-out tribe's pillars take to sink (`ReincarnationSite::sunk`): our own guess, the sink's speed is
+/// not traced (rev/turn.md "Tribe-out check: every 16 turns" only says they sink).
+const SINK_SECS: f32 = 4.0;
+
+/// Whether a site's stones are drawn: enabled, or sinking since its tribe went out.
+fn site_drawn(site: &ReincarnationSite) -> bool {
+    site.enabled || site.sunk.is_some()
+}
 
 #[derive(Component)]
 struct SiteMarker;
@@ -170,7 +178,7 @@ fn original_stone<'a>(
 pub fn site_layout(map: &GameMap) -> Vec<(TribeId, u16, u16)> {
     map.sites
         .iter()
-        .filter(|s| s.enabled)
+        .filter(|s| site_drawn(s))
         .map(|s| (s.owner, s.x, s.z))
         .collect()
 }
@@ -219,7 +227,7 @@ fn respawn_markers(
         },
     );
     let block_mesh = meshes.add(Cuboid::from_size(STONE));
-    for site in map.0.sites.iter().filter(|s| s.enabled) {
+    for site in map.0.sites.iter().filter(|s| site_drawn(s)) {
         let (mesh, mat, lift) = match &original {
             Some((obj, mat)) => (
                 meshes.add(to_mesh(object_mesh(obj, site.owner))),
@@ -269,8 +277,18 @@ fn respawn_markers(
 /// A pillar's own local Y at `now`: its resting `lift` once built, `RISE_DEPTH` below it before its own
 /// shot has landed (`ReincarnationSite::pillar_built`, "Build/rebuild ritual"), easing up over `RISE_SECS`
 /// in between. A non-animated site's pillars stand at `lift` at once, skipping the rise entirely rather
-/// than playing it from tick zero at map load.
+/// than playing it from tick zero at map load. Sinking (its tribe gone out), every pillar goes down `RISE_DEPTH`
+/// over `SINK_SECS` from wherever it stood.
 fn pillar_height(site: &ReincarnationSite, slot: u8, lift: f32, now: SimNow) -> f32 {
+    if let Some(sunk) = site.sunk {
+        let standing = if site.animated && site.pillar_built(slot).is_none() {
+            lift - RISE_DEPTH
+        } else {
+            lift
+        };
+        let down = RISE_DEPTH * (now.secs_since(sunk) / SINK_SECS).clamp(0.0, 1.0);
+        return standing.min(lift - down);
+    }
     if !site.animated {
         return lift;
     }
@@ -336,6 +354,22 @@ mod tests {
                 "{front:?} vs {to_centre:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_gone_out_tribes_pillars_sink_and_stay_drawn_until_buried() {
+        let mut site = ReincarnationSite::at_cell(game_core::tribes::TribeId::Blue, (10, 10), 0);
+        site.enabled = false;
+        site.sunk = Some(game_core::time::Tick::from_wire(12));
+        let at = |n: u32| SimNow {
+            tick: game_core::time::Tick::from_wire(n),
+            frac: 0.0,
+        };
+        assert!(site_drawn(&site));
+        assert_eq!(pillar_height(&site, 0, 0.3, at(12)), 0.3);
+        let half = 12 + (SINK_SECS / 2.0 / crate::sim_time::TICK_SECS) as u32;
+        assert!((pillar_height(&site, 0, 0.3, at(half)) - (0.3 - RISE_DEPTH / 2.0)).abs() < 0.01);
+        assert_eq!(pillar_height(&site, 0, 0.3, at(10_000)), 0.3 - RISE_DEPTH);
     }
 
     #[test]

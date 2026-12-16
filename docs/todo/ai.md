@@ -13,8 +13,9 @@ live: when red trains, and what the bridge really triggers".
   green plays; no `PREF_*`, so it trains only when it has more than 10 people and fewer than 2 warriors (after blue
   kills 5), about 132-170 turns a warrior, likely overshooting; it stations its shaman at (25, 65). Confirm live,
   compare.
-- [ ] A tribe going out (outcome.md "Automatic elimination", rev/turn.md "Tribe-out check: every 16 turns"): its
-  site's pillars sink and its buildings go on a fast decay clock (ours: nothing happens to them).
+- [ ] [spec] A tribe going out (outcome.md "Automatic elimination", rev/turn.md "Tribe-out check: every 16 turns",
+  cleanup): the fast decay clock's rate (ours: `OUT_DECAY` 40 wear a turn, a guess) and how fast the site's
+  pillars sink (ours: 4 s, a guess).
 - [ ] Check in a level-1 run that crossing to red's island starts no raid (needs > 2 red warriors, never reached) and
   only red's base defence (radius 7) reacts, sending its warrior and braves together.
 

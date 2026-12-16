@@ -44,6 +44,9 @@ pub struct ReincarnationSite {
     /// settles (`GameMap::fire_site_pillar`, `tend_site_shots`). Meaningless (ignored, `pillar_built`)
     /// when `!animated`: such a site's 8 pillars simply always stand.
     pub pillars: [Option<Tick>; 8],
+    /// The turn its pillars started sinking: its tribe went out (`GameMap::tribe_goes_out`); disabled from then.
+    #[serde(default)]
+    pub sunk: Option<Tick>,
 }
 
 /// The 8 pillar slots, cells from the site's cell, in slot order (rev/worship.md "Reincarnation
@@ -73,6 +76,7 @@ impl ReincarnationSite {
             enabled: true,
             animated: false,
             pillars: [None; 8],
+            sunk: None,
         }
     }
 
@@ -395,6 +399,7 @@ pub fn sites_from_level(level: &Level, terrain: &Heightmap) -> Vec<Reincarnation
                 enabled: true,
                 animated: true,
                 pillars: [None; 8],
+                sunk: None,
             });
         }
     }
@@ -496,7 +501,8 @@ mod tests {
                     height: 0,
                     enabled: true,
                     animated: true,
-                    pillars: [None; 8]
+                    pillars: [None; 8],
+                    sunk: None,
                 },
                 ReincarnationSite {
                     owner: TribeId::Red,
@@ -505,7 +511,8 @@ mod tests {
                     height: 0,
                     enabled: true,
                     animated: true,
-                    pillars: [None; 8]
+                    pillars: [None; 8],
+                    sunk: None,
                 },
             ]
         );

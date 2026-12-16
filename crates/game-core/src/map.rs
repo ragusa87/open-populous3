@@ -2685,6 +2685,7 @@ impl GameMap {
         self.tend_fog();
         self.units.retain(|u| !gone.contains(&u.id));
         self.check_elimination();
+        self.decay_gone_tribes();
         self.shield_everyone_once_ended();
         self.recompute_shading(&dirty);
         dirty

@@ -17,6 +17,13 @@ pub fn tribe_out_check_at(now: Tick) -> bool {
     TRIBE_OUT_EVERY.fires(now, 0) && now.to_wire() > 16
 }
 
+/// Wear a gone-out tribe's building takes each turn: the original's "fast decay clock" (rev/turn.md "Tribe-out
+/// check: every 16 turns", cleanup), whose rate is not traced [guess: an ordinary building, 2000, gone in 50 turns].
+pub const OUT_DECAY: u16 = 40;
+
+/// The life a gone-out tribe's Angels of Death are left with (the cleanup [exe]).
+pub const OUT_ANGEL_LIFE: u16 = 2;
+
 /// Why the match ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Reason {
@@ -74,9 +81,58 @@ impl GameMap {
         if self.outcome.is_some() || self.tribes.count() < 2 || !tribe_out_check_at(self.now) {
             return;
         }
+        let going: Vec<TribeId> = self
+            .tribes
+            .all()
+            .filter(|&t| self.tribe_state[t.as_usize()].out.is_none() && self.tribe_wiped_out(t))
+            .collect();
+        for t in going {
+            self.tribe_goes_out(t);
+        }
         let sides = self.tribes.alive_sides(|t| self.tribe_wiped_out(t));
         if sides.len() <= 1 {
             self.declare_outcome(sides.first().copied(), Reason::Eliminated);
+        }
+    }
+
+    /// The cleanup of a tribe going out (rev/turn.md "Tribe-out check: every 16 turns" [exe]): its site's pillars
+    /// sink (unless already off), its buildings go on the fast decay clock (`decay_gone_tribes`), its Angels of
+    /// Death are left with `OUT_ANGEL_LIFE`. Its shaman's spirit never comes back already (`GameMap::tick`: no
+    /// rebirth to a tribe without people).
+    pub(crate) fn tribe_goes_out(&mut self, tribe: TribeId) {
+        let now = self.now;
+        self.tribe_state[tribe.as_usize()].out = Some(now);
+        if let Some(s) = self
+            .sites
+            .iter_mut()
+            .find(|s| s.owner == tribe && s.enabled)
+        {
+            s.enabled = false;
+            s.sunk = Some(now);
+        }
+        for u in self.units.iter_mut().filter(|u| {
+            u.owner == tribe && u.kind == crate::unit::UnitKind::AngelOfDeath && u.is_alive()
+        }) {
+            let excess = u.health.current().saturating_sub(OUT_ANGEL_LIFE);
+            u.take_damage(excess);
+        }
+    }
+
+    /// Every gone-out tribe's buildings wear down by `OUT_DECAY` a turn.
+    pub(crate) fn decay_gone_tribes(&mut self) {
+        let gone: Vec<crate::building::BuildingId> = self
+            .buildings
+            .iter()
+            .filter(|b| {
+                b.owner
+                    .tribe()
+                    .is_some_and(|t| self.tribe_state[t.as_usize()].out.is_some())
+                    && crate::wreck::wear_limit(b.kind).is_some()
+            })
+            .map(|b| b.id)
+            .collect();
+        for b in gone {
+            self.wear(b, OUT_DECAY, None);
         }
     }
 
@@ -150,6 +206,35 @@ mod tests {
         to_next_check(&mut map);
         assert_eq!(map.now.to_wire(), 48);
         assert_eq!(map.outcome.unwrap().winner, Some(TribeId::Blue));
+    }
+
+    #[test]
+    fn a_tribe_going_out_sinks_its_pillars_decays_its_buildings_and_weakens_its_angels() {
+        let mut map = two_tribes();
+        let at = map.shaman_of(TribeId::Red).map(|s| (s.x, s.z)).unwrap();
+        let angel = map.spawn(TribeId::Red, UnitKind::AngelOfDeath, at).id;
+        map.buildings.push(crate::building::Building::new(
+            crate::building::BuildingKind::Hut { size: 1 },
+            TribeId::Red,
+            at.0.wrapping_add(4096),
+            at.1,
+            0,
+        ));
+        let hut = map.buildings.last().unwrap().id;
+        let shaman = map.shaman_of(TribeId::Red).unwrap().id;
+        map.unit_mut(shaman).unwrap().take_damage(u16::MAX);
+        to_next_check(&mut map);
+        let out = map.now;
+        assert_eq!(map.tribe_state[TribeId::Red as usize].out, Some(out));
+        assert!(map.tribe_state[TribeId::Blue as usize].out.is_none());
+        let site = map.sites.iter().find(|s| s.owner == TribeId::Red).unwrap();
+        assert_eq!((site.enabled, site.sunk), (false, Some(out)));
+        assert_eq!(
+            map.unit(angel).map(|u| u.health.current()),
+            Some(super::OUT_ANGEL_LIFE)
+        );
+        let wear = map.building(hut).map_or(0, |b| b.wear);
+        assert!(wear > 0, "on the fast decay clock");
     }
 
     #[test]

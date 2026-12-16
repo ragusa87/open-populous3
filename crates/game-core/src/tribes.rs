@@ -152,6 +152,9 @@ pub struct TribeState {
     pub spells: crate::spell_book::SpellBook,
     pub buildings: crate::build_book::BuildBook,
     pub casts: crate::spell_book::CastCount,
+    /// The turn the tribe went out (no person left at a tribe-out check, `GameMap::tribe_goes_out`).
+    #[serde(default)]
+    pub out: Option<crate::time::Tick>,
 }
 
 impl TribeState {
@@ -165,6 +168,7 @@ impl TribeState {
             spells,
             buildings,
             casts: Default::default(),
+            out: None,
         }
     }
 

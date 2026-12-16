@@ -46,7 +46,12 @@ The original's tribe-out check [exe] (rev/turn.md "Tribe-out check: every 16 tur
 - Going out removes the tribe's pending shaman spirit, sinks its site's pillars and puts its buildings on a fast
   decay clock. So a tribe left with only a dead shaman waiting to come back is out at the next check, and she never
   comes back (measured: her spirit was deleted at the next turn divisible by 16, the tribe's buildings gone with
-  it). Ours: the cadence and the person rule as above; the pillars and the buildings' decay not yet.
+  it). It also leaves the tribe's Angels of Death at life 2.
+- Ours (`GameMap::tribe_goes_out`, from `check_elimination`): the tribe is marked out (`TribeState::out`), its site
+  disabled and marked sinking (`ReincarnationSite::sunk`: the client lowers its pillars over 4 s [guess], then
+  they stay buried), its Angels of Death left at `OUT_ANGEL_LIFE` 2, and every turn after, each of its buildings
+  takes `OUT_DECAY` 40 wear (`decay_gone_tribes`: an ordinary building is gone in 50 turns [guess: the decay
+  clock's rate is not traced]). A shaman spirit of a tribe without people already never comes back (above).
 - Single player: the player loses with no person left (or on the script's level-lost trigger, which kills every one
   of its people), and wins when every opponent is out (or on the level-won trigger). Multiplayer: any tribe with no
   person is out, then the alliances decide the winner.
