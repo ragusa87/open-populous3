@@ -31,6 +31,10 @@ pub const RINGS: i32 = 3;
 pub const JOIN_REACH: i32 = 2104;
 /// A member this close to its slot is in place; the leader this close to the point lets the point move on.
 pub const IN_PLACE: i32 = 72;
+/// Slots handed out: indices below this (index 11 never is, the original's `< 11` test).
+pub const SLOTS_GIVEN: usize = 11;
+/// A joiner's slot may be this much farther (squared world units) from the destination than the joiner is.
+pub const JOIN_SLACK: i64 = 64;
 /// A member this close to its own target on both axes leaves to walk the rest alone.
 pub const NEAR_TARGET: i32 = 568;
 /// A member further than this from its slot leaves.
@@ -100,9 +104,8 @@ pub struct Formation {
     pub owner: TribeId,
     /// The person kind every member is: the leader's, set once.
     pub kind: UnitKind,
-    /// The member in slot 0. The original picks it once, at creation; what happens when it leaves is not traced: ours
-    /// keeps it as an id and, when it leaves, picks a new one the same way and gives it slot 0 (a guess).
-    pub leader: UnitId,
+    /// The first leader's own destination, copied once: the joining test measures slots against it.
+    pub target: (u16, u16),
     /// The point slot 0 stands on, moving along `heading`.
     pub at: (u16, u16),
     /// Fixed at creation: the leader's heading towards its own target, in `angle::TURN` steps.
@@ -114,7 +117,8 @@ pub struct Formation {
     pub shape: Shape,
     /// Turns until the next grid/wedge draw (or, in the wedge, until it goes back to the grid).
     pub shape_left: Countdown,
-    /// Each member with its slot, fixed while it stays (a member leaving never shifts the others).
+    /// Each member with its slot; after a drop, each column closes up front to back (`close_up`). The leader is
+    /// whoever holds slot 0 (`leader`): never stored.
     pub members: Vec<(UnitId, usize)>,
 }
 
@@ -163,13 +167,16 @@ fn grid_timer(rng: &mut Lcg) -> Countdown {
 }
 
 impl Formation {
-    /// A new formation of `kind` led by `leader` from where it stands, `heading` fixed; no members yet besides it.
+    /// A new formation of `kind` led by `leader` from where it stands towards `target`, `heading` fixed; no members
+    /// yet besides it.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         owner: TribeId,
         kind: UnitKind,
         base_speed: i32,
         leader: UnitId,
         at: (u16, u16),
+        target: (u16, u16),
         heading: u32,
         rng: &mut Lcg,
     ) -> Self {
@@ -177,7 +184,7 @@ impl Formation {
         Formation {
             owner,
             kind,
-            leader,
+            target,
             at,
             heading,
             speed,
@@ -186,6 +193,16 @@ impl Formation {
             shape_left: grid_timer(rng),
             members: vec![(leader, 0)],
         }
+    }
+
+    /// The member in slot 0.
+    pub fn leader(&self) -> Option<UnitId> {
+        self.members.iter().find(|m| m.1 == 0).map(|m| m.0)
+    }
+
+    /// The lowest free slot index below `SLOTS_GIVEN`.
+    pub fn first_free(&self) -> Option<usize> {
+        (0..SLOTS_GIVEN).find(|k| self.members.iter().all(|&(_, s)| s != *k))
     }
 
     /// Where slot `k` stands now: its offset in the current shape, turned to the heading, from `at`. Public for the
@@ -214,18 +231,61 @@ impl Formation {
         self.members.len() >= MAX_MEMBERS
     }
 
-    /// Adds `id` (standing at `pos`) on the free slot nearest to it (`[ours]`: which slot a newcomer takes is not
-    /// traced). False when full.
-    pub(crate) fn enlist(&mut self, id: UnitId, pos: (u16, u16)) -> bool {
-        if self.is_full() || self.has(id) {
+    /// Adds `id` on the lowest free slot, as at creation. False when full.
+    pub(crate) fn enlist(&mut self, id: UnitId) -> bool {
+        if self.has(id) {
             return false;
         }
-        let free = (1..GRID.len()).filter(|k| self.members.iter().all(|&(_, s)| s != *k));
-        let Some(k) = free.min_by_key(|&k| torus_dist2(self.slot(k), pos)) else {
+        let Some(k) = self.first_free() else {
             return false;
         };
         self.members.push((id, k));
         true
+    }
+
+    /// A walker at `pos` bound for `to` joins on the lowest free slot only if that slot is no farther from the
+    /// formation's destination than it is from its own (`JOIN_SLACK`): one already ahead never falls back. Whether
+    /// it joined.
+    pub(crate) fn try_join(&mut self, id: UnitId, pos: (u16, u16), to: (u16, u16)) -> bool {
+        let Some(k) = self.first_free() else {
+            return false;
+        };
+        if torus_dist2(self.target, self.slot(k)) - torus_dist2(to, pos) > JOIN_SLACK {
+            return false;
+        }
+        self.enlist(id)
+    }
+
+    /// After a drop: in each column (slots c, c+3, c+6, c+9) an empty slot takes the first member behind it; with slot
+    /// 0 still empty, slot 1, else slot 2, steps into it and its column closes up the same way.
+    pub fn close_up(&mut self) {
+        let close_column = |members: &mut Vec<(UnitId, usize)>, c: usize| {
+            let mut column: Vec<usize> = members
+                .iter()
+                .filter(|m| m.1 % 3 == c)
+                .map(|m| m.1)
+                .collect();
+            column.sort_unstable();
+            for (row, slot) in column.into_iter().enumerate() {
+                let to = c + 3 * row;
+                if let Some(m) = members.iter_mut().find(|m| m.1 == slot) {
+                    m.1 = to;
+                }
+            }
+        };
+        for c in 0..3 {
+            close_column(&mut self.members, c);
+        }
+        if self.leader().is_none()
+            && let Some(c) = [1, 2]
+                .into_iter()
+                .find(|&k| self.members.iter().any(|m| m.1 == k))
+        {
+            if let Some(m) = self.members.iter_mut().find(|m| m.1 == c) {
+                m.1 = 0;
+            }
+            close_column(&mut self.members, c);
+        }
     }
 
     /// Whether a walker of `kind` heading `heading` from `pos` may join this one.
@@ -236,7 +296,7 @@ impl Formation {
             && dx.abs() < JOIN_REACH
             && dz.abs() < JOIN_REACH
             && same_heading(self.heading, heading)
-            && !self.is_full()
+            && self.first_free().is_some()
     }
 
     /// Why a member leaves this turn, if it does: gone or no longer on its walk (arrived, a new order, blown,
@@ -260,13 +320,14 @@ impl Formation {
         !within((u.x, u.z), self.slot(slot), STRAYED)
     }
 
-    /// Its turn: members that leave are let go (`Lead::Left`); if the leader left, the member closest to its own
-    /// target leads in its place, in slot 0 (a guess, see `leader`); then each remaining member is led towards its
-    /// slot, the point moving on along the heading once the leader is in place; the shape's rhythm runs. `finished`:
-    /// one member or none left, the rest let go.
+    /// Its turn: members that leave are let go (`Lead::Left`) and the columns close up (`close_up`: the leader is
+    /// whoever then holds slot 0, a row behind the point, so the others wait for it); then each remaining member is
+    /// led towards its slot, the point moving on along the heading once the leader is in place; the shape's rhythm
+    /// runs. `finished`: one member or none left, the rest let go.
     pub(crate) fn tick(&mut self, world: &GameMap, rng: &mut Lcg) -> (bool, Vec<WorldEvent>) {
         let mut events = Vec::new();
         let before = std::mem::take(&mut self.members);
+        let count = before.len();
         for (id, slot) in before {
             if self.leaves(world.unit(id), slot) {
                 events.push(WorldEvent::Led {
@@ -284,27 +345,18 @@ impl Formation {
             }));
             return (true, events);
         }
-        if !self.has(self.leader) {
-            let left_to_go = |id: UnitId| {
-                world.unit(id).map_or(i64::MAX, |u| match u.action {
-                    Action::Walking { to } => torus_dist2((u.x, u.z), to),
-                    _ => i64::MAX,
-                })
-            };
-            let &(next, _) = self
-                .members
-                .iter()
-                .min_by_key(|&&(id, _)| (left_to_go(id), id))
-                .expect("two members or more");
-            self.leader = next;
-            for m in &mut self.members {
-                if m.0 == next {
-                    m.1 = 0;
-                }
-            }
+        if self.members.len() < count {
+            self.close_up();
         }
+        let Some(leader) = self.leader() else {
+            events.extend(self.members.drain(..).map(|(unit, _)| WorldEvent::Led {
+                unit,
+                lead: Lead::Left,
+            }));
+            return (true, events);
+        };
         let pos = |id: UnitId| world.unit(id).map(|u| (u.x, u.z));
-        let leader_in_place = pos(self.leader).is_some_and(|p| within(p, self.at, IN_PLACE));
+        let leader_in_place = pos(leader).is_some_and(|p| within(p, self.at, IN_PLACE));
         let in_place: Vec<bool> = self
             .members
             .iter()
@@ -394,12 +446,12 @@ mod tests {
             UnitKind::Brave.default_speed(),
             ids[0],
             (l.x, l.z),
+            (60000, l.z),
             0,
             &mut Lcg(1),
         );
         for &id in &ids[1..] {
-            let u = map.unit(id).unwrap();
-            assert!(f.enlist(id, (u.x, u.z)));
+            assert!(f.enlist(id));
         }
         f
     }
@@ -412,6 +464,7 @@ mod tests {
             UnitKind::Brave.default_speed(),
             UnitId::from_raw(1),
             (1000, 1000),
+            (9000, 1000),
             0,
             &mut Lcg(0),
         );
@@ -460,8 +513,7 @@ mod tests {
         let (map, ids) = walkers(12, C - 10, (C + 14, C));
         let mut f = formation(&map, &ids[..11]);
         assert!(f.is_full());
-        let u = map.unit(ids[11]).unwrap();
-        assert!(!f.enlist(ids[11], (u.x, u.z)));
+        assert!(!f.enlist(ids[11]));
         let slots: std::collections::BTreeSet<usize> = f.members.iter().map(|&(_, k)| k).collect();
         assert_eq!(slots.len(), 11, "one slot each");
     }
@@ -559,15 +611,63 @@ mod tests {
         );
     }
 
+    fn formation_with_slots(slots: &[usize]) -> Formation {
+        let mut f = Formation::new(
+            TribeId::Blue,
+            UnitKind::Brave,
+            UnitKind::Brave.default_speed(),
+            UnitId::from_raw(100),
+            (0, 0),
+            (9000, 0),
+            0,
+            &mut Lcg(0),
+        );
+        f.members = slots
+            .iter()
+            .map(|&k| (UnitId::from_raw(k as u32 + 1), k))
+            .collect();
+        f
+    }
+
+    fn slot_of(f: &Formation, raw: u32) -> usize {
+        f.members.iter().find(|m| m.0.raw() == raw).unwrap().1
+    }
+
     #[test]
-    fn a_leader_leaving_hands_slot_0_to_the_member_closest_to_its_target() {
-        let (mut map, ids) = walkers(3, C - 10, (C + 14, C));
-        let mut f = formation(&map, &ids);
-        map.unit_mut(ids[0]).unwrap().action = Action::Idle;
-        map.unit_mut(ids[2]).unwrap().x += 200;
-        f.tick(&map, &mut Lcg(1));
-        assert_eq!(f.leader, ids[2], "the one ahead");
-        assert!(f.members.contains(&(ids[2], 0)));
+    fn the_member_behind_the_leader_steps_up_and_its_column_closes() {
+        let mut f = formation_with_slots(&[1, 2, 3, 6, 9, 4]);
+        f.close_up();
+        assert_eq!(f.leader().map(|l| l.raw()), Some(4), "slot 3 steps up");
+        assert_eq!((slot_of(&f, 7), slot_of(&f, 10)), (3, 6));
+        assert_eq!(slot_of(&f, 5), 4, "the left column was already closed");
+    }
+
+    #[test]
+    fn an_empty_centre_column_hands_slot_0_across_to_slot_1() {
+        let mut f = formation_with_slots(&[1, 4, 2]);
+        f.close_up();
+        assert_eq!(f.leader().map(|l| l.raw()), Some(2), "slot 1 steps across");
+        assert_eq!(slot_of(&f, 5), 1, "its column closes up");
+        assert_eq!(slot_of(&f, 3), 2);
+    }
+
+    #[test]
+    fn a_joiner_takes_the_lowest_free_slot_only_if_it_is_no_farther_from_the_target() {
+        let mut f = formation_with_slots(&[0, 1]);
+        let behind = (65336, 300);
+        assert!(f.try_join(UnitId::from_raw(50), behind, (9000, 300)));
+        assert_eq!(slot_of(&f, 50), 2);
+        let ahead = (8000, 0);
+        assert!(
+            !f.try_join(UnitId::from_raw(51), ahead, (9000, 0)),
+            "never falls back"
+        );
+    }
+
+    #[test]
+    fn slot_11_is_never_handed_out() {
+        let f = formation_with_slots(&(0..11).collect::<Vec<_>>());
+        assert_eq!(f.first_free(), None);
     }
 
     #[test]
@@ -578,6 +678,7 @@ mod tests {
             UnitKind::Brave.default_speed(),
             UnitId::from_raw(1),
             (0, 0),
+            (9000, 0),
             0,
             &mut Lcg(0),
         );

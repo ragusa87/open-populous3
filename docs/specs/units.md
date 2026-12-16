@@ -189,11 +189,19 @@ As traced, and ours (`formation.rs`, `GameMap::tend_formations`, before the unit
 - **Who:** a tribe's person on a plain move order, walking out in the open on the ground (the original's "wants
   formation" order kinds; ours: the plain move only, `Unit::plain_walk`). Not a wildman, never an angel.
 - **Joining:** a walker in none, that has walked 24 turns and whose 24-turn cooldown is over, tries once (every try
-  starts the cooldown again). It joins an existing formation of its tribe and kind whose point is closer than 2104
-  on both axes, heading within 113/2048 of its own heading to its target, with a free slot. Else it makes one with
-  every walker of its tribe and kind in rings 0-3 of cells around it heading the same way: with 2 or more, the one
-  closest to its own target leads; the point is where the leader stands, the heading the leader's own, fixed; the
-  speed its kind's SPEED + SPEED/16, fixed; the others join the same turn, up to 11 members.
+  starts the cooldown again). The first formation of the list of its tribe and kind whose point is closer than
+  2104 on both axes, heading within 113/2048 of its own heading to its target, with a free slot decides
+  (`Formation::try_join`): the walker takes the lowest free slot (index below 11) only if that slot is no farther
+  from the formation's destination (its first leader's, `Formation::target`) than the walker is from its own, 64
+  squared units of slack; a walker ahead of the block never falls back into it. Else it makes one with every
+  walker of its tribe and kind in rings 0-3 of cells around it heading the same way: with 2 or more, the one
+  closest to its own target leads from slot 0; the point is where it stands, the heading its own, fixed; the speed
+  its kind's SPEED + SPEED/16, fixed; the others take the next slots the same turn in ring-scan order round the
+  walker that triggered it (ring by ring outward; within a ring ours goes in list order), up to 11 members.
+- **The leader** is whoever holds slot 0 (`Formation::leader`), never stored. After a drop each column (slots c,
+  c+3, c+6, c+9) closes up front to back; with slot 0 still empty, slot 1, else 2, steps into it and its column
+  closes (`Formation::close_up`). The point, heading, destination and speed stay the first leader's; the point
+  waits until the new leader, a row behind, reaches it (within 72).
 - **Slots** (turned to the heading, slot 0 the point, the leader's): a grid of 4 rows of 3 (rows 0/288/576/864
   behind, columns centre and ±288), or a wedge in units of 128 (the tip, arms (±1,-1) to (±3,-3), back row (0,-3),
   (±1,-3), (±2,-3)). The grid lasts 32 + rand&31 turns, then a 1 in 8 draw gives the wedge for 64 turns, back to
@@ -206,18 +214,7 @@ As traced, and ours (`formation.rs`, `GameMap::tend_formations`, before the unit
   sidestepping; it walks on alone after a 24-turn cooldown. One member left: the formation dissolves.
 
 Ours where the trace is silent or ours lacks the piece:
-- **[ours]** Which slot a member takes: the free one nearest to it. The original (rev/orders.md "Formations, guard
-  posts and sidestepping", "Joining and the leader" [exe]) gives slots by index: a joiner takes the lowest free
-  slot, and only joins when that slot is no farther from the formation's target than the walker already is from
-  its own (so a walker ahead of the block never falls back into it); at creation the leader takes slot 0 and the
-  others follow in ring-scan order around the walker that triggered it; the last slot (11) is never used.
-- **[ours, a former guess]** The leader is kept as a unit id; when it leaves, the member closest to its own target
-  leads in slot 0. The original stores no leader: it is whoever is in slot 0. When a member leaves, each column of
-  the block closes up front to back; if the centre column is empty, slot 1 (else 2) steps into slot 0. So the new
-  leader is the member right behind the old one (else the front of the next column). The formation keeps its first
-  leader's point, heading, target and speed, and the point waits until the new leader reaches it (within 72); it
-  dissolves only at one member. In practice the block peels off from the front as each leader comes within 568 of
-  its target (seen live).
+- In practice the block peels off from the front as each leader comes within 568 of its target (seen live).
 - Live (rev/orders.md "Formation membership: exact type match, never mixed" [measured]): braves and warriors sent
   together made two formations on the same turn, one per kind, 23 turns after the order (the 24-turn walk gate).
 - **[ours]** Ours has no sidestep search: a led step refused (a building, a cliff, the sea) lets the member go, and

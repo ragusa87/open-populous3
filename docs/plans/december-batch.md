@@ -1,6 +1,6 @@
 # December batch: tribe-out, AI marker tasks, huts and repairs, formations, original menu look
 
-**Status (2026-12-16):** 1, 2, 3 done. Next: 4a.
+**Status (2026-12-16):** 1-4 done. Next: 5a (main-menu.md).
 
 Five topics whose specs landed in the 2026-12-15 analysis (commit 5aa7d9c). One commit per step, each with its
 tests, its spec text moved over and its backlog line removed. The original menu look (step 5) has its own plan,
@@ -55,9 +55,9 @@ rev/buildings.md "Who builds the next size", "Repairs: who rebuilds a damaged bu
 - The training queue items (late arrivals, swaps) stay in the backlog: not in this batch.
 
 ## 4. Formations (docs/todo/tick.md, units.md "Formations", rev/orders.md "Formations, guard posts and sidestepping")
-- [ ] 4a. Slots by index: a joiner takes the lowest free slot, only if that slot is no farther from the target than
+- [x] 4a. Slots by index: a joiner takes the lowest free slot, only if that slot is no farther from the target than
   the joiner is from its own; at creation slots in ring-scan order after the leader in slot 0; slot 11 unused.
-- [ ] 4b. Leader = slot 0: drop the stored leader id and the closest-to-target re-pick; after a drop close each
+- [x] 4b. Leader = slot 0: drop the stored leader id and the closest-to-target re-pick; after a drop close each
   column up front to back, fill an empty slot 0 from slot 1, else 2; keep the first leader's point, heading and
   speed; the point waits for the new leader (within 72). Check `MARCH=` shots before/after.
 

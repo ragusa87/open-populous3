@@ -20,13 +20,6 @@ that does it; add what you leave undone.
 - [ ] AI marker guards (same section): guard rings at each marker given through the AI template queue to the
   selected recruits; with two markers the group holds the first (the ring never completes); one marker: preachers
   move there, then a ring for all; "only stand at markers": enter the marker's building or move there.
-- [ ] Formation slots by index ([units.md "Formations"](../specs/units.md#formations-done-formationrs),
-  rev/orders.md "Formations, guard posts and sidestepping"): a joiner takes the lowest free slot, and only if that
-  slot is no farther from the formation's target than the joiner is from its own (ours: the free one nearest to
-  it, no such test); at creation slots follow the ring-scan order after the leader in slot 0; slot 11 never used.
-- [ ] Formation leader = slot 0 (same sections): drop the stored leader id and the closest-to-target re-pick;
-  after a drop close each column up front to back, fill an empty slot 0 from slot 1, else 2; keep the first
-  leader's point, heading and speed; the point waits for the new leader (within 72).
 - [ ] [spec] Formation edge cases, live (rev/orders.md "Formation membership: exact type match, never mixed"; the
   mixed-type rule is confirmed live): (1) wildman: sample every wildman's state and formation flag for minutes on a
   level with wildmen, through a Blast/Swamp push, a failed and a successful Convert and an AI Convert; record any

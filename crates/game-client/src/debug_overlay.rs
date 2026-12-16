@@ -475,7 +475,7 @@ pub fn formation_marks(map: &game_core::map::GameMap) -> Vec<(Vec<Vec2>, Color)>
         for side in [back.perp() * 0.6, -back.perp() * 0.6] {
             marks.push((line_cells(end, back + side), colour));
         }
-        if let Some(leader) = map.unit(f.leader) {
+        if let Some(leader) = f.leader().and_then(|l| map.unit(l)) {
             marks.push((
                 outline_circle(cells((leader.x, leader.z)), PLACE_MARK * 3.0),
                 colour,
@@ -581,7 +581,7 @@ mod tests {
         // The point, its arrow (shaft and two wings), the leader's ring, then three slots and some lines.
         assert!(marks.len() >= 8, "{}", marks.len());
         let f = &map.formations[0];
-        let leader = map.unit(f.leader).unwrap();
+        let leader = map.unit(f.leader().unwrap()).unwrap();
         assert!(
             marks.iter().any(|(p, _)| p.len() == CIRCLE_POINTS + 1
                 && (p[0] - cells((leader.x, leader.z))).length() > PLACE_MARK * 2.9),

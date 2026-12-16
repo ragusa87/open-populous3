@@ -2989,7 +2989,8 @@ impl GameMap {
     }
 
     /// Each walker ready to march (`formation::may_march`, walked `WALKED_TO_JOIN` turns, its cooldown over, in none)
-    /// tries, by id: it joins the nearest formation that welcomes it, else makes one with the others around it
+    /// tries, by id: the first formation of the list that welcomes it decides (`Formation::try_join`: its lowest free
+    /// slot, if no farther from the destination than the walker is), else it makes one with the others around it
     /// (`make_formation`). Every try starts its cooldown again, so a walker alone tries once every `COOLDOWN` turns.
     fn join_formations(&mut self) {
         use crate::formation;
@@ -3005,15 +3006,17 @@ impl GameMap {
             let (Some(owner), Some(heading)) = (u.owner.tribe(), formation::heading_of(u)) else {
                 continue;
             };
+            let Action::Walking { to } = u.action else {
+                continue;
+            };
             let (id, kind, pos) = (u.id, u.kind, (u.x, u.z));
             self.units[i].formation_cooldown = formation::COOLDOWN;
-            let near = self
+            let first = self
                 .formations
                 .iter_mut()
-                .filter(|f| f.welcomes(owner, kind, pos, heading))
-                .min_by_key(|f| torus_dist2(f.at, pos));
-            if let Some(f) = near {
-                f.enlist(id, pos);
+                .find(|f| f.welcomes(owner, kind, pos, heading));
+            if let Some(f) = first {
+                f.try_join(id, pos, to);
                 continue;
             }
             if let Some(f) = self.make_formation(i, owner, heading) {
@@ -3024,8 +3027,9 @@ impl GameMap {
 
     /// A new formation around `self.units[seed]` ("Formation membership" [exe]): every walker in rings 0 to
     /// `formation::RINGS` around it of its tribe and kind, ready to march, in none, heading its way. With two or
-    /// more, the one closest to its own target leads, from where it stands; the others nearest to it join the same
-    /// turn, up to `MAX_MEMBERS`. None when it is alone.
+    /// more, the one closest to its own target leads, from where it stands, in slot 0; the others take the next free
+    /// slots the same turn in ring-scan order round the seed (ring by ring outward; within a ring, list order [ours]),
+    /// up to `SLOTS_GIVEN`. None when it is alone.
     fn make_formation(
         &mut self,
         seed: usize,
@@ -3064,25 +3068,29 @@ impl GameMap {
             .expect("two candidates");
         let l = &self.units[leader];
         let lead_heading = formation::heading_of(l).unwrap_or(heading);
+        let target = match l.action {
+            Action::Walking { to } => to,
+            _ => (l.x, l.z),
+        };
         let mut f = formation::Formation::new(
             owner,
             kind,
             l.speed,
             l.id,
             (l.x, l.z),
+            target,
             lead_heading,
             &mut self.rng,
         );
+        let ring_of = |j: usize| {
+            let c = self.units[j].cell();
+            let d = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size));
+            d(c.0, cell.0).max(d(c.1, cell.1))
+        };
         let mut others: Vec<usize> = candidates.into_iter().filter(|&j| j != leader).collect();
-        others.sort_by_key(|&j| {
-            (
-                torus_dist2((self.units[j].x, self.units[j].z), f.at),
-                self.units[j].id,
-            )
-        });
+        others.sort_by_key(|&j| (ring_of(j), j));
         for j in others {
-            let u = &self.units[j];
-            if f.enlist(u.id, (u.x, u.z)) {
+            if f.enlist(self.units[j].id) {
                 self.units[j].formation_cooldown = formation::COOLDOWN;
             }
         }
@@ -6773,20 +6781,20 @@ mod tests {
                 "never mixed"
             );
             assert!(f.members.len() >= 2 && f.members.len() <= crate::formation::MAX_MEMBERS);
-            assert!(
-                f.members.contains(&(f.leader, 0)),
-                "the leader holds slot 0"
-            );
+            assert!(f.leader().is_some(), "someone holds slot 0");
         }
-        let then: Vec<(UnitId, (u16, u16))> =
-            m.formations.iter().map(|f| (f.leader, f.at)).collect();
+        let then: Vec<(UnitId, (u16, u16))> = m
+            .formations
+            .iter()
+            .filter_map(|f| Some((f.leader()?, f.at)))
+            .collect();
         run(&mut m, 40);
         let marched = then
             .iter()
             .filter(|(leader, at)| {
                 m.formations
                     .iter()
-                    .any(|f| f.leader == *leader && torus_dist2(f.at, *at) > 1500 * 1500)
+                    .any(|f| f.leader() == Some(*leader) && torus_dist2(f.at, *at) > 1500 * 1500)
             })
             .count();
         assert!(
