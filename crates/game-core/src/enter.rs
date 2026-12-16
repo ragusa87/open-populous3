@@ -19,18 +19,19 @@ pub const ENTER_MARGIN: i32 = 128;
 pub const HOUSE_DELAY: Ticks = Ticks::secs(10);
 /// How far it looks for a hut with room (huts-and-training.md rule 3) - `[ours]`.
 pub const HOUSE_SEARCH_RADIUS_CELLS: i32 = 8;
-/// How far an idle brave looks for a site to help build or dismantle (`tend_auto_work`) - `[ours]`,
-/// kept tighter than `HOUSE_SEARCH_RADIUS_CELLS`: a site is usually staffed by braves already standing
-/// right next to it, not drifting in from across the map.
-pub const SITE_SEARCH_RADIUS_CELLS: i32 = 3;
-/// A site this crowded already has enough hands (`tend_auto_work`), whatever its own `max_joiners` -
-/// `[ours]`: a handful of passers-by is a plausible volunteer crew, a dozen is not, and a site this
-/// busy churns through its few height/wood-delivery points fast enough that extra idle bystanders just
-/// end up contending over which one of them gets credit for the last one (reported live: at 16 workers
-/// sharing 8 flatten points, the worker standing right on the very last one kept losing it to a
-/// wood-fetch errand - `work_on`'s own fetch-before-flatten order - every time it went free for even one
-/// tick, because something else was still (wrongly) "claiming" the point in the meantime).
-const MAX_AUTO_WORKERS: usize = 4;
+/// Turns idle before a brave joins a plan by itself, and its retry period after (rev/buildings.md "Repairs: who
+/// rebuilds a damaged building", "Measured on level 1: a warrior hut built by 6 braves").
+pub const JOIN_IDLE: u32 = 256;
+pub const JOIN_RETRY: u32 = 128;
+/// How far an idle brave joins a plan, cells: a human tribe's, a computer tribe's (same sections).
+pub const JOIN_CELLS: i64 = 16;
+pub const JOIN_CELLS_COMPUTER: i64 = 48;
+
+/// Whether a brave idle for `idle` turns looks for a plan to join this turn: at `JOIN_IDLE`, then every
+/// `JOIN_RETRY`.
+pub fn joins_now(idle: u32) -> bool {
+    idle >= JOIN_IDLE && (idle - JOIN_IDLE) % JOIN_RETRY == 0
+}
 
 impl GameMap {
     /// The player's built building with room for people (`BuildingKind::capacity`) whose footprint,
@@ -228,48 +229,47 @@ impl GameMap {
         }
     }
 
-    /// A genuinely idle brave out in the open (not resting in a building nor aboard a vehicle) also looks to help out, the same `HOUSE_DELAY`/`HOUSE_SEARCH_RADIUS_CELLS`
-    /// as auto-housing: the nearest of its own tribe's sites still to build (any stage short of
-    /// `Stage::Built` - a fresh plan, under construction, or being dismantled) with room for another
-    /// worker, assigned exactly as `Order::Build` would (`GameMap::assign`). Run after
-    /// `tend_auto_housing` in the same tick, so a brave it just housed is `busy` (`to_house`) and not
-    /// immediately pulled back out to a site here instead.
-    ///
-    /// **Open question, not settled by this session**: rev/people.md "Idle behaviour" reads the
-    /// exe's own closest match (`0x4D9B50`, "an idle unit periodically relocates to any work site with
-    /// free capacity") as gated to AI-controlled tribes only (`tribe_struct+0xC1F == 1`), never running
-    /// for the player's own tribe - a player's own recollection of a human-controlled idle brave
-    /// autonomously joining a construction site contradicts that reading. A coding session cannot
-    /// itself re-check the gate against the exe (clean-room: that needs a dedicated spec session);
-    /// implemented here regardless, for the player's own tribe, `[ours]`, pending that recheck.
+    /// Idle braves take a plan by themselves (rev/buildings.md "Repairs: who rebuilds a damaged building"): a brave
+    /// out in the open, idle `JOIN_IDLE` turns (then every `JOIN_RETRY`), joins the first site of its tribe in
+    /// creation order that is not built (a plan, a building under construction or damaged; ours also one being
+    /// dismantled), whose roster is below its kind's idle cap (`max_joiners`) and that lies within `JOIN_CELLS`
+    /// (squared whole-cell distance; a computer tribe's `JOIN_CELLS_COMPUTER`), assigned as `Order::Build` would.
+    /// Run after `tend_auto_housing`, so a brave it just housed is busy and not pulled out here.
     pub(crate) fn tend_auto_work(&mut self) {
+        let size = self.terrain.size() as i64;
         for i in 0..self.units.len() {
             let u = &self.units[i];
             let ready = u.kind == UnitKind::Brave
                 && u.is_alive()
                 && u.in_the_open()
                 && !u.busy()
-                && u.idle_ticks() as u32 >= HOUSE_DELAY.get();
+                && joins_now(u.idle_ticks() as u32);
             if !ready {
                 continue;
             }
             let Some(owner) = u.owner.tribe().filter(|t| self.auto_work[t.as_usize()]) else {
                 continue;
             };
-            let at = (u.x, u.z);
+            let reach = if self.ai_index(owner).is_some() {
+                JOIN_CELLS_COMPUTER
+            } else {
+                JOIN_CELLS
+            };
+            let cell = u.cell();
+            let gap = |a: i32, b: i32| {
+                let d = (a as i64 - b as i64).rem_euclid(size);
+                d.min(size - d)
+            };
             let site = self
                 .buildings
                 .iter()
-                .filter(|b| {
-                    b.owner == owner
-                        && b.stage() != Stage::Built
-                        && torus_cells(at, (b.x, b.z)) <= SITE_SEARCH_RADIUS_CELLS
+                .filter(|b| b.owner == owner && b.stage() != Stage::Built)
+                .find(|b| {
+                    let (bx, bz) = (crate::unit::cell_of(b.x), crate::unit::cell_of(b.z));
+                    let (dx, dz) = (gap(cell.0, bx), gap(cell.1, bz));
+                    dx * dx + dz * dz <= reach * reach
+                        && self.workers(b.id).count() < b.kind.max_joiners() as usize
                 })
-                .filter(|b| {
-                    self.workers(b.id).count()
-                        < (b.kind.max_joiners() as usize).min(MAX_AUTO_WORKERS)
-                })
-                .min_by_key(|b| torus_dist2(at, (b.x, b.z)))
                 .map(|b| (b.x, b.z));
             if let Some(corner) = site {
                 self.assign(i, corner);
@@ -582,7 +582,7 @@ mod tests {
         let brave = map
             .spawn(TribeId::Blue, UnitKind::Brave, (22 * 512, 20 * 512))
             .id;
-        for _ in 0..(HOUSE_DELAY.get() - 1) {
+        for _ in 0..(JOIN_IDLE - 1) {
             map.tick();
         }
         assert_eq!(
@@ -616,7 +616,7 @@ mod tests {
         let brave = map
             .spawn(TribeId::Blue, UnitKind::Brave, (22 * 512, 20 * 512))
             .id;
-        run_until(&mut map, HOUSE_DELAY.get() as usize + 600, |m| {
+        run_until(&mut map, JOIN_IDLE as usize + 600, |m| {
             m.unit(brave).unwrap().work == Some(id)
         })
         .expect("joined the dismantling work on its own");
@@ -658,32 +658,57 @@ mod tests {
     }
 
     #[test]
-    fn tend_auto_work_never_crowds_more_than_max_auto_workers_onto_one_site() {
+    fn joining_at_256_idle_turns_then_every_128() {
+        assert!(!joins_now(255) && joins_now(256) && !joins_now(300) && joins_now(384));
+    }
+
+    #[test]
+    fn idle_braves_join_the_first_plan_up_to_its_idle_cap() {
         let mut map = bare();
-        let site = Building::site(
-            BuildingKind::Hut { size: 3 },
+        let first = map.add_building(Building::site(
+            BuildingKind::Hut { size: 1 },
             TribeId::Blue,
-            20 * 512,
+            30 * 512,
             20 * 512,
             0,
-        );
-        let id = map.add_building(site);
-        // Several idle braves, all within SITE_SEARCH_RADIUS_CELLS, more than MAX_AUTO_WORKERS.
-        for k in 0..8 {
-            map.spawn(TribeId::Blue, UnitKind::Brave, ((21 + k) * 512, 20 * 512));
+        ));
+        let nearer = map.add_building(Building::site(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            20 * 512,
+            24 * 512,
+            0,
+        ));
+        for k in 0..6 {
+            map.spawn(TribeId::Blue, UnitKind::Brave, ((18 + k) * 512, 20 * 512));
         }
-        run_until(&mut map, HOUSE_DELAY.get() as usize + 200, |m| {
-            m.workers(id).count() > 0
+        run_until(&mut map, JOIN_IDLE as usize + 50, |m| {
+            m.workers(first).count() > 0
         })
-        .expect("some joined");
-        for _ in 0..200 {
+        .expect("joined");
+        assert_eq!(
+            map.workers(first).count(),
+            4,
+            "the first plan, up to its idle cap"
+        );
+        assert_eq!(map.workers(nearer).count(), 2, "the rest the next one");
+    }
+
+    #[test]
+    fn a_plan_farther_than_16_cells_is_not_joined() {
+        let mut map = bare();
+        let far = map.add_building(Building::site(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            40 * 512,
+            20 * 512,
+            0,
+        ));
+        map.spawn(TribeId::Blue, UnitKind::Brave, (20 * 512, 20 * 512));
+        for _ in 0..(JOIN_IDLE + 10) {
             map.tick();
-            assert!(
-                map.workers(id).count() <= MAX_AUTO_WORKERS,
-                "never more than MAX_AUTO_WORKERS at once: {}",
-                map.workers(id).count()
-            );
         }
+        assert_eq!(map.workers(far).count(), 0);
     }
 
     #[test]

@@ -194,8 +194,8 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
   that one brave; if none qualifies the counter goes back to 128 (retry every 128 turns). Housed people never join.
   Maximum workers by kind [exe]: hut 4/6/8 by size, drum tower 9, temple 14, spy hut 12, warrior hut 12,
   firewarrior hut 12, reconversion 14, wall 2, gate 9 (the idle cap of the "Cost" table below). The same helper, computer tribes only: an idle brave or shaman enters the first own built house with a
-  free slot within 16 cells. Ours instead: huts-and-training.md rule 8 (`tend_auto_work`, [ours]); the traced rule
-  is not done ([backlog](../todo/buildings.md)). More
+  free slot within 16 cells. Ours: the idle join as traced (huts-and-training.md rule 8, `tend_auto_work`); the
+  computer tribes' house-entering half is not done ([backlog](../todo/buildings.md)). More
   braves work faster: each flattens, fetches and builds on its own, so the work is shared between them.
 - More braves than the site's maximum: the first ones (by unit id, deterministic) up to the maximum are assigned,
   the others walk to the site and stand idle, not assigned.
@@ -476,15 +476,15 @@ released only if they are themselves a construction worker (`GameMap::release_bu
 occupant out the door the moment the repair finished, same as a fresh building's own completion. Its wood is its
 health. To check in the game: whether repairs need fetched wood.
 
-Who repairs, in the original [exe] (rev/buildings.md "Repairs: who rebuilds a damaged building"): a hit puts the
-building back "under construction", which stops its building work (a hut's breeding and growth, the door pull,
-training) until it is whole again; its occupants stay inside (inferred, no eviction found); **nobody is
-dispatched**. Idle braves of its tribe take it by themselves, as any plan: idle 256 turns, outside, within 16
-cells (48 for a computer tribe), while its roster is below the kind's idle cap (4 / 6 / 8 for the hut sizes, 12
-warrior hut). The player sends braves by clicking an own damaged building with braves selected (a click on an
-intact one houses them instead); hand-sent braves fill the roster up to the larger cap (6 / 8 / 10, 16 warrior
-hut), beyond it they only walk there. Computer tribes add a slow sweep (about every 1024 turns) and their
-construct task. A growing hut is different: its occupants come out to build the next size (huts-and-training.md
+Who repairs [exe] (rev/buildings.md "Repairs: who rebuilds a damaged building"), as ours does: a hit puts the
+building back "under construction", which stops its building work (a hut's breeding and growth, training, a vehicle
+hut's work: each runs on `Stage::Built` only) until it is whole again; its occupants stay inside; **nobody is
+dispatched**. Idle braves of its tribe take it by themselves, as any plan (huts-and-training.md rule 8: idle 256
+turns, outside, within 16 cells, 48 for a computer tribe, while its roster is below the kind's idle cap). The
+player sends braves by clicking an own damaged building with braves selected (`GameMap::site_at` takes any
+building not built, ahead of `shelter_at`; a click on an intact one houses them instead); hand-sent braves fill the
+roster up to the larger cap (`max_braves`), beyond it they only walk there. Computer tribes add their construct
+task (`ai_send_builders`); their slow sweep (about every 1024 turns) is not done. A growing hut is different: its occupants come out to build the next size (huts-and-training.md
 rule 6, done).
 
 Fire (done: `game_core::fire`, `WorldEvent::SetFire`, set by lightning): a building past its plan, not already

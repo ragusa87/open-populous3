@@ -535,6 +535,20 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_hut_neither_breeds_nor_grows_until_repaired() {
+        let mut map = bare();
+        let hut = built_hut(&mut map, 1, (20 * 512, 20 * 512));
+        house_people(&mut map, hut, 3);
+        let b = map.building_index(hut).unwrap();
+        map.buildings[b].used -= 1;
+        let before = (map.buildings[b].breed, map.buildings[b].grow);
+        map.run(Ticks::new(256));
+        let b = map.building(hut).unwrap();
+        assert_eq!((b.breed, b.grow), before);
+        assert_eq!(map.people_inside(hut), 3, "its people stay in");
+    }
+
+    #[test]
     fn pregathering_from_three_quarters_every_128_turns() {
         let at = |n| crate::time::Tick::from_wire(n);
         assert!(!pregathers(1799, 2400, at(128)));

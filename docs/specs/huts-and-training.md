@@ -175,24 +175,14 @@ hut (max size) hides the red bar, it does not show it at 0.
    goes to the tribe's mana, capped at `MAX_MANA` (rev/economy.md "Mana rules"). Praying at a totem is its
    own gauge (worship.md), not mana.
 8. **Auto-work** (done - `GameMap::tend_auto_work`, `enter.rs`; off while `SET_AUTO_BUILD OFF`,
-   `GameMap::auto_work`) [ours]: the same genuinely-idle, `HOUSE_DELAY`
-   brave as rule 3 (Auto-housing), if that one didn't claim it this tick and it is out in the open (never one
-   resting in a building or aboard a vehicle), also looks to help build or
-   dismantle - the nearest of its own tribe's sites not yet `Stage::Built` (a fresh plan, under construction,
-   or being dismantled) within `SITE_SEARCH_RADIUS_CELLS` (3, tighter than rule 3's 8: a site is usually
-   staffed by braves already standing right next to it) that doesn't already have `MAX_AUTO_WORKERS` (4) hands
-   on it, assigned exactly as `Order::Build` would (`GameMap::assign`). **Open question, left for a spec
-   session**: rev/people.md "Idle behaviour" reads the exe's own closest match for this (`0x4D9B50`, "an
-   idle unit periodically relocates to any work site with free capacity") as gated to AI-controlled tribes
-   only (`tribe_struct+0xC1F == 1`), never running for the player's own tribe - a player's own recollection of
-   a human-controlled idle brave autonomously joining a construction site contradicts that reading, and is
-   what this item implements instead (for the player's own tribe); a coding session cannot itself recheck the
-   gate against the exe (clean-room), so this stays flagged rather than resolved. The `MAX_AUTO_WORKERS` cap
-   exists because a crowded site churns through its few height/wood-delivery points fast enough that extra
-   idle bystanders just end up contending over the last one (found live: at 16 workers sharing 8 flatten
-   points, the one standing right on the very last point kept losing it to a wood-fetch errand - `work_on`'s
-   own fetch-before-flatten order - every time it went free for even a tick, a separate, pre-existing bug this
-   surfaced rather than caused, buildings.md "Building it", [backlog](../todo/buildings.md)).
+   `GameMap::auto_work`), the original's idle join (rev/buildings.md "Repairs: who rebuilds a damaged building",
+   buildings.md "Blueprint"): a brave out in the open, idle 256 turns (then every 128, `enter::joins_now`),
+   joins the first site of its tribe in creation order not built yet (a plan, under construction, damaged; ours
+   also one being dismantled [ours]) whose roster is below its kind's idle cap (`max_joiners`: 4 / 6 / 8 huts, 12
+   warrior hut...) within 16 cells (48 for a computer tribe), assigned as `Order::Build` would. It runs after
+   rule 3, so a brave it housed is not pulled out. (Replaced 2026-12-16: ours used to join the nearest site within
+   3 cells after 10 s, at most 4 workers, a cap added after a live report of 16 workers contending for 8 flatten
+   points, buildings.md "Building it": with the idle caps now at most 14, watch for it again.)
 
 ## Training huts
 | Building | Trains | Cost (human) | Cost (computer, `CP_TRAIN_MANA_<P>`) |

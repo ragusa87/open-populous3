@@ -660,8 +660,12 @@ mod tests {
     const C: i32 = 64;
 
     /// The buildings sandbox's free ground east of the site: 8 braves, a pile of wood, trees.
+    /// The buildings sandbox with its braves joining no plan by themselves (`tend_auto_work`): these tests send
+    /// their own.
     fn sandbox() -> GameMap {
-        GameMap::sandbox_buildings()
+        let mut map = GameMap::sandbox_buildings();
+        map.auto_work = [false; pop3_format::header::TRIBES];
+        map
     }
 
     fn corner(dx: i32, dz: i32) -> (u16, u16) {

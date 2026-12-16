@@ -30,13 +30,9 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   vehicles, workers on the footprint); a leveller waits 3 turns, jumps, moves the point 40 (small hut) or 24
   (others) toward the plan height and repeats on the same point until it is level ([buildings.md "Building
   it"](../specs/buildings.md#building-it-design-deterministic-integer-state)).
-- [ ] Idle braves join plans by the traced rule (idle counter 256 then every 128, first unbuilt plan of the tribe in
-  creation order within 16 cells, 48 for computer tribes) instead of ours (`tend_auto_work`, 3 cells, 4 workers);
-  bring `BuildingKind::max_braves` in line with the traced maxima; computer tribes' idle brave/shaman entering the
-  first house with room within 16 cells ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
-- [ ] Idle-unit work-site search (rev/buildings.md "Flattening jobs, levelling and plans"): not AI-only; the
-  human tribe's idle braves join within 16 cells, a computer tribe's within 48 (ours: check the radius,
-  [huts-and-training.md rule 8](../specs/huts-and-training.md#rules)).
+- [ ] Computer tribes' idle brave or shaman entering the first own house with room within 16 cells, and their slow
+  join sweep (every ~1024-1279 turns, a plan below a quarter of its hand cap) ([buildings.md
+  "Blueprint"](../specs/buildings.md#blueprint), rev/buildings.md "Repairs: who rebuilds a damaged building").
 - [ ] Wood claimed across sites: two sites' braves can head for the same piece; braves of another task may take
   wood a site counts on. Refine the dispatch (nearest brave per piece, gatherers vs builders).
 - [ ] A brave stands idle 8-15 turns while the plan has no building yet, as the original (ours only hammers once it
@@ -116,11 +112,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] [spec] Hut pre-gathering: the hut's wood-search zone (ours: 16 cells) and where the load goes (ours: kept in
   hand, delivered to the next size's site) (rev/buildings.md "Who builds the next size"). Show "no wood nearby"
   (`Building::no_wood_nearby`) in the hut's tooltip or as an alert.
-- [ ] Repairs as the original: a damaged building is under construction again and stops its building work
-  (breeding, growth, door pull, training) until repaired; occupants stay inside; nobody is dispatched; idle braves
-  join by the idle rule (256 idle turns, 16 cells, 48 for a computer tribe); a click on an own damaged building
-  with braves selected sends them to repair (check the click's order mapping) ([buildings.md "Damage and
-  repair"](../specs/buildings.md#damage-and-repair), rev/buildings.md "Repairs: who rebuilds a damaged building").
 - [ ] Training queue, late arrivals: someone who reaches the door while another trainee is inside or still walking
   in restarts its order and joins the back of the queue (the training order is not the queue order); the head
   goes in 12 turns after the trainee comes out and takes ~20 turns to walk in. Keep one trainee at a time
