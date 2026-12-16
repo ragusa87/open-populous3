@@ -10,7 +10,7 @@ use super::panel_tooltip::{HelpArg, HelpText};
 use crate::tooltip::IconImages;
 use crate::ui_button::Interaction;
 use crate::units::spy::{disguise_orders, other_tribes};
-use crate::units::{GameSchedule, PLAYER, health_color, selection::Selection};
+use crate::units::{GameSchedule, PLAYER, selection::Selection};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::tribes::TribeId;
@@ -40,13 +40,14 @@ pub fn uy(y: f32) -> Val {
     Val::Vh(y * 100.0 / LAYOUT.y)
 }
 
-/// A widget's frame for each look: normal, hovered, pressed (`Held` draws it pressed too).
+/// A widget's frame for each look: normal, hovered, pressed, and `held` while `Held` (the pressed one unless set).
 #[derive(Component, Clone, Copy)]
 pub struct Framed {
     pub size: (usize, usize),
     pub normal: FrameSet,
     pub hovered: FrameSet,
     pub pressed: FrameSet,
+    pub held: FrameSet,
 }
 
 impl Framed {
@@ -56,13 +57,21 @@ impl Framed {
             normal,
             hovered,
             pressed,
+            held: pressed,
         }
     }
 
-    /// The frame to draw: pressed while a button is held on it or `held`, hovered while hovered, else normal.
+    /// The same with its own look while `Held`.
+    pub fn with_held(self, held: FrameSet) -> Self {
+        Framed { held, ..self }
+    }
+
+    /// The frame to draw: `held` while `Held`, pressed while a button is held on it, hovered while hovered, else
+    /// normal.
     pub fn pick(&self, interaction: Interaction, held: bool) -> FrameSet {
         match (interaction, held) {
-            (Interaction::Pressed, _) | (_, true) => self.pressed,
+            (_, true) => self.held,
+            (Interaction::Pressed, false) => self.pressed,
             (Interaction::Hovered, false) => self.hovered,
             (Interaction::None, false) => self.normal,
         }
@@ -75,9 +84,10 @@ pub struct Held(pub bool);
 
 /// A small 9-slice button set: normal, hovered, pressed (the "?" button, the followers row).
 pub const SMALL_BUTTON: [usize; 3] = [1005, 1014, 996];
-/// The tabs' bodies: normal, hovered, open.
+/// The tabs' bodies: closed, hovered or a mouse button held on it, open.
 const TAB_BODY: [usize; 3] = [740, 749, 758];
-/// The Commandee toggle's frames: normal, hovered, pressed.
+/// The Commandee toggle's frames: off, hovered or a mouse button held on it, on [guess: hovering an on toggle
+/// draws the hovered frame].
 const TOGGLE: [usize; 3] = [767, 776, 785];
 /// The shaman box's frames: normal, hovered.
 const SHAMAN_BOX: [usize; 2] = [713, 722];
@@ -96,7 +106,7 @@ const BACKING: FrameSet = FrameSet {
 };
 /// The first of a tribe colour button's pieces: blue, red, yellow, green, 27 apart (+9 hovered, +18 pressed).
 const COLOUR_BUTTON: usize = 879;
-/// The tabs' icons in the panel's order (build, spells, followers), +1 hovered.
+/// The tabs' icons in the panel's order (build, spells, followers), +1 while a mouse button is held on the tab.
 const TAB_ICONS: [usize; 3] = [676, 678, 680];
 /// Our tab (`panel::TABS`) under each of the original's, left to right: Build, Spells, Followers (our Stats).
 const TAB_ORDER: [usize; 3] = [1, 0, 2];
@@ -119,8 +129,11 @@ const PAGE_PADDING: UiRect = UiRect {
 
 /// The "?" glyph (its 2x version, 106, drawn at the size of 105).
 const QUERY_GLYPH: usize = 106;
-/// The Commandee toggle's icon, off and on [guess: which of 875-878 is which state is untraced].
-const TOGGLE_ICONS: [usize; 2] = [877, 878];
+/// The Commandee toggle's icon, off (the globe in the large square) and on (the small square), +1 while a mouse
+/// button is held on it.
+const TOGGLE_ICONS: [usize; 2] = [875, 877];
+/// The shaman box's fill inside its frame: inset left and top, right and bottom, in layout units.
+const SHAMAN_FILL_INSET: (f32, f32) = (2.0, 3.0);
 
 /// A 9-slice set of three looks.
 fn framed(w: usize, h: usize, sets: [usize; 3]) -> Framed {
@@ -164,7 +177,12 @@ struct TabIcon(usize);
 #[derive(Component)]
 struct LifeFill;
 #[derive(Component)]
-struct ManaFill;
+struct LifeTrack;
+/// The mana bar's lines, the (width, fill point) its image was made for.
+#[derive(Component, Default)]
+struct ManaLines(Option<(usize, usize)>);
+#[derive(Component)]
+struct ShamanFill;
 #[derive(Component)]
 struct ColourButton(TribeId);
 
@@ -183,9 +201,10 @@ impl Plugin for OriginalPanelPlugin {
                 (
                     open_tab_held,
                     tab_icons,
-                    toggle_icon,
+                    toggle_look,
                     life_bar,
                     mana_bar,
+                    shaman_fill,
                     show_colour_buttons,
                 )
                     .before(DrawFrames),
@@ -236,6 +255,12 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
     };
     commands.spawn(root).with_children(|p| {
         let under = icons.palette_color(TAB_GROUND).unwrap_or(Color::BLACK);
+        let black = icons
+            .nearest_color(super::panel_fills::UI_BLACK)
+            .unwrap_or(Color::BLACK);
+        let white = icons
+            .nearest_color(super::panel_fills::UI_WHITE)
+            .unwrap_or(Color::WHITE);
         p.spawn((
             rect(0.0, 96.0, 100.0, 14.0),
             BackgroundColor(under),
@@ -251,7 +276,8 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
             p.spawn((
                 TabButton(tab),
                 crate::ui_button::button(),
-                framed(34, 27, TAB_BODY),
+                framed(34, 27, [TAB_BODY[0], TAB_BODY[1], TAB_BODY[1]])
+                    .with_held(FrameSet::nine(TAB_BODY[2])),
                 Held::default(),
                 HelpText::of(TAB_HELP[k]),
                 stretched(Handle::default()),
@@ -266,7 +292,7 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
             ToggleButton,
             crate::ui_button::button(),
             HelpText::of(758),
-            framed(24, 18, TOGGLE),
+            framed(24, 18, [TOGGLE[0], TOGGLE[1], TOGGLE[1]]),
             stretched(Handle::default()),
             rect(6.0, 122.0, 24.0, 18.0),
         ))
@@ -291,6 +317,20 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
                 overflow: Overflow::clip(),
                 ..rect(33.0, 114.0, 30.0, 35.0)
             },
+        ))
+        .with_child((
+            ShamanFill,
+            Node {
+                position_type: PositionType::Absolute,
+                left: ux(SHAMAN_FILL_INSET.0),
+                top: uy(SHAMAN_FILL_INSET.0),
+                right: ux(SHAMAN_FILL_INSET.1),
+                bottom: uy(SHAMAN_FILL_INSET.1),
+                ..default()
+            },
+            ZIndex(-1),
+            BackgroundColor(black),
+            Pickable::IGNORE,
         ));
         p.spawn((
             crate::ui_button::button(),
@@ -302,23 +342,23 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         .with_child(sprite(icons, images, QUERY_GLYPH, (4.5, 3.0, 4.0, 6.0)));
         p.spawn((
             piece(THIN, (64.0, 126.0, 10, 22)),
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
             Interaction::default(),
             HelpText::of(968),
         ))
         .with_children(|b| {
-            b.spawn(bar_track()).with_child((
-                LifeFill,
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(0),
-                    right: px(0),
-                    bottom: px(0),
-                    height: percent(0),
-                    ..default()
-                },
-                BackgroundColor(Color::NONE),
-            ));
+            b.spawn((LifeTrack, bar_track(), BackgroundColor(black)))
+                .with_child((
+                    LifeFill,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(0),
+                        right: px(0),
+                        bottom: px(0),
+                        height: percent(0),
+                        ..default()
+                    },
+                    BackgroundColor(white),
+                ));
         });
         for tribe in TribeId::ALL.into_iter().filter(|&t| t != PLAYER) {
             p.spawn((
@@ -333,24 +373,14 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         super::original_followers::spawn(p, icons, images);
         p.spawn((
             piece(THIN, (4.0, 190.0, 92, 13)),
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
             Interaction::default(),
             HelpText::of(966),
         ))
-        .with_children(|b| {
-            b.spawn(bar_track()).with_child((
-                ManaFill,
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(0),
-                    top: px(0),
-                    bottom: px(0),
-                    width: percent(0),
-                    ..default()
-                },
-                BackgroundColor(Color::NONE),
-            ));
-        });
+        .with_child((
+            ManaLines::default(),
+            bar_track(),
+            stretched(Handle::default()),
+        ));
         for i in 0..super::TABS.len() {
             let page = rect(0.0, 206.0, 100.0, 272.0);
             let padding = if i == super::panel::SPELLS_TAB || i == super::build::BUILD_TAB {
@@ -512,16 +542,15 @@ fn open_tab_held(active: Res<super::ActiveTab>, mut tabs: Query<(&TabButton, &mu
     }
 }
 
-/// A tab's icon lit (+1) while its tab is hovered or open.
+/// A tab's icon lit (+1) only while a mouse button is held on it: the open tab keeps the plain one.
 fn tab_icons(
-    active: Res<super::ActiveTab>,
     tabs: Query<(&TabButton, &Interaction, &Children)>,
     mut glyphs: Query<(&TabIcon, &mut ImageNode)>,
     mut icons: ResMut<IconImages>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    for (tab, interaction, children) in &tabs {
-        let lit = tab.0 == active.0 || *interaction != Interaction::None;
+    for (_, interaction, children) in &tabs {
+        let lit = *interaction == Interaction::Pressed;
         for &child in children {
             if let Ok((icon, mut node)) = glyphs.get_mut(child)
                 && let Some((image, _)) = icons
@@ -543,21 +572,35 @@ fn toggle_click(
     }
 }
 
-fn toggle_icon(
+/// The Commandee toggle's icon (`toggle_icon`) and its frame when not hovered: off 767, on 785.
+fn toggle_look(
     on: Res<Commandee>,
+    mut buttons: Query<(&Interaction, &mut Framed), With<ToggleButton>>,
     mut q: Query<&mut ImageNode, With<ToggleIcon>>,
     mut icons: ResMut<IconImages>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    if !on.is_changed() {
-        return;
+    let mut pressed = false;
+    for (interaction, mut framed) in &mut buttons {
+        pressed |= *interaction == Interaction::Pressed;
+        let normal = FrameSet::nine(TOGGLE[if on.0 { 2 } else { 0 }]);
+        if framed.normal != normal {
+            framed.normal = normal;
+        }
     }
-    let Some((image, _)) = icons.sprite(TOGGLE_ICONS[usize::from(on.0)], &mut images) else {
+    let Some((image, _)) = icons.sprite(toggle_icon(on.0, pressed), &mut images) else {
         return;
     };
     for mut node in &mut q {
-        node.image = image.clone();
+        if node.image != image {
+            node.image = image.clone();
+        }
     }
+}
+
+/// The Commandee toggle's icon: off or on, +1 while a mouse button is held on it.
+fn toggle_icon(on: bool, pressed: bool) -> usize {
+    TOGGLE_ICONS[usize::from(on)] + usize::from(pressed)
 }
 
 /// Where a bar's fill runs inside its thin frame: 2 units in from each side, so a full bar stops at the frame.
@@ -575,20 +618,62 @@ fn bar_track() -> (Node, Pickable) {
     )
 }
 
-/// The shaman's health as a vertical bar, from the bottom; empty without a shaman.
-fn life_bar(map: Res<CurrentMap>, mut q: Query<(&mut Node, &mut BackgroundColor), With<LifeFill>>) {
-    let s = super::shaman::status(map.0.shaman_of(PLAYER));
-    for (mut node, mut bg) in &mut q {
-        node.height = percent(s.health * 100.0);
-        bg.set_if_neq(BackgroundColor(health_color(s.health)));
+/// The shaman's life as a vertical white bar over black, from the bottom; all black without a shaman.
+fn life_bar(map: Res<CurrentMap>, mut q: Query<&mut Node, With<LifeFill>>) {
+    let share = map.0.shaman_of(PLAYER).map_or(0.0, |u| {
+        super::panel_fills::life_share(u.health.current() as u32, u.health.max() as u32)
+    });
+    for mut node in &mut q {
+        let height = percent(share * 100.0);
+        if node.height != height {
+            node.height = height;
+        }
     }
 }
 
-fn mana_bar(map: Res<CurrentMap>, mut q: Query<(&mut Node, &mut BackgroundColor), With<ManaFill>>) {
-    let view = super::mana::mana_view(&map.0.tribe_state[PLAYER.as_usize()].mana, PLAYER);
-    for (mut node, mut bg) in &mut q {
-        node.width = percent(view.share);
-        bg.set_if_neq(BackgroundColor(view.fill_color));
+/// The mana bar's 1 px lines (`panel_fills::mana_row`) at its width on screen, remade when the fill point moves.
+fn mana_bar(
+    map: Res<CurrentMap>,
+    icons: Res<IconImages>,
+    mut images: ResMut<Assets<Image>>,
+    mut q: Query<(&mut ManaLines, &ComputedNode, &mut ImageNode)>,
+) {
+    let Some(palette) = icons.palette() else {
+        return;
+    };
+    let fraction = map.0.tribe_state[PLAYER.as_usize()].mana.advisor_fraction();
+    for (mut made, computed, mut node) in &mut q {
+        let width = computed.size().x.round().max(1.0) as usize;
+        let key = (width, (width as f32 * fraction.clamp(0.0, 1.0)) as usize);
+        if made.0 == Some(key) {
+            continue;
+        }
+        made.0 = Some(key);
+        let row = super::panel_fills::mana_row(palette, width, fraction);
+        node.image = images.add(crate::tooltip::pixel_image(width, 1, row));
+    }
+}
+
+/// The shaman box's fill: black, white while a mouse button is held on the box.
+fn shaman_fill(
+    icons: Res<IconImages>,
+    boxes: Query<(&Interaction, &Children), With<super::shaman::CompactPreview>>,
+    mut fills: Query<&mut BackgroundColor, With<ShamanFill>>,
+) {
+    for (interaction, children) in &boxes {
+        let rgb = if *interaction == Interaction::Pressed {
+            super::panel_fills::UI_WHITE
+        } else {
+            super::panel_fills::UI_BLACK
+        };
+        let Some(color) = icons.nearest_color(rgb) else {
+            continue;
+        };
+        for &child in children {
+            if let Ok(mut bg) = fills.get_mut(child) {
+                bg.set_if_neq(BackgroundColor(color));
+            }
+        }
     }
 }
 
@@ -652,6 +737,17 @@ mod tests {
         assert_eq!(f.pick(Interaction::Hovered, false).tl, 20);
         assert_eq!(f.pick(Interaction::Pressed, false).tl, 40);
         assert_eq!(f.pick(Interaction::None, true).tl, 40, "the open tab");
+        let tab = f.with_held(FrameSet::nine(60));
+        assert_eq!(tab.pick(Interaction::Pressed, false).tl, 40);
+        assert_eq!(tab.pick(Interaction::Hovered, true).tl, 60);
+    }
+
+    #[test]
+    fn the_commandee_icon_is_the_large_square_off_the_small_one_on() {
+        assert_eq!(toggle_icon(false, false), 875);
+        assert_eq!(toggle_icon(false, true), 876);
+        assert_eq!(toggle_icon(true, false), 877);
+        assert_eq!(toggle_icon(true, true), 878);
     }
 
     #[test]

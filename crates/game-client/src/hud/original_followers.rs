@@ -35,8 +35,9 @@ const FIGURES: [usize; 5] = [666, 668, 670, 672, 674];
 /// The counts' colours: the font's white and gold, cyan under the Commandee toggle.
 pub const COUNT: Color = Color::srgb(1.0, 0.93, 0.62);
 pub const COMMANDEE: Color = Color::srgb(0.45, 0.95, 1.0);
-/// A cell with nobody: drawn this see-through, with no figure nor count.
-pub const DISABLED_ALPHA: f32 = 0.35;
+/// A disabled widget (a cell with nobody, a spell to discover): drawn a third over what is under it (rev/ui.md
+/// "Side panel: layout, spell tiles, followers row, tooltips", the message dialog's blend).
+pub const DISABLED_ALPHA: f32 = 85.0 / 255.0;
 /// The housing bar's colours: room left, full (blinking).
 const ROOM_LEFT: Color = Color::srgb(0.27, 0.59, 0.24);
 const NO_ROOM: Color = Color::srgb(0.78, 0.24, 0.12);

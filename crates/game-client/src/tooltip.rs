@@ -841,6 +841,18 @@ impl IconImages {
         Some(Color::srgb_u8(r, g, b))
     }
 
+    /// The original palette's entry nearest `rgb`, as the original picks its UI colours (rev/menus.md
+    /// "Encyclopaedia"); None without the original files.
+    pub fn nearest_color(&self, rgb: [u8; 3]) -> Option<Color> {
+        let palette = &self.original.as_ref()?.1;
+        self.palette_color(pop3_format::theme::nearest_entry(palette, rgb))
+    }
+
+    /// The original palette's colours, None without the original files.
+    pub fn palette(&self) -> Option<&[[u8; 3]]> {
+        Some(&self.original.as_ref()?.1)
+    }
+
     /// Original effect sprite `index` at its own size, None without the original files.
     pub fn sprite(
         &mut self,

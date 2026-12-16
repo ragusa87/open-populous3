@@ -35,7 +35,7 @@ const PIP_CHARGE: usize = 54;
 const PIP_GIFT: usize = 65;
 const PIP_EMPTY_GOLD: [usize; 2] = [55, 68];
 const PIP_EMPTY_GREY: [usize; 2] = [66, 67];
-/// The "?" of a spell to discover: the smaller of the two (the spec names none; 1055 overflows the tile).
+/// The "?" of a spell to discover, centred; it and the tile's frame drawn translucent (a disabled widget).
 const UNKNOWN_GLYPH: usize = 1056;
 
 /// A spell tile's tooltip (language text): its spell's from 814 (Blast, models 2-17 in order, then Magical Shield,
@@ -150,6 +150,33 @@ fn frame_sets(frame: Frame) -> Framed {
         FrameSet::nine(s[1]),
         FrameSet::nine(s[2]),
     )
+}
+
+/// A disabled tile keeps its normal frame whatever the mouse does.
+fn disabled_look(framed: Framed, disabled: bool) -> Framed {
+    if disabled {
+        Framed::new(
+            framed.size.0,
+            framed.size.1,
+            framed.normal,
+            framed.normal,
+            framed.normal,
+        )
+    } else {
+        framed
+    }
+}
+
+/// An image drawn translucent while its widget is disabled.
+fn set_alpha(image: &mut ImageNode, disabled: bool) {
+    let alpha = if disabled {
+        super::original_followers::DISABLED_ALPHA
+    } else {
+        1.0
+    };
+    if image.color.alpha() != alpha {
+        image.color = Color::WHITE.with_alpha(alpha);
+    }
 }
 
 /// The top row's x for each of its three places (Angel of Death, Volcano, an extra spell), by whether the extra is
@@ -279,8 +306,9 @@ fn update_tiles(
         &mut Held,
         &mut Visibility,
         &mut HelpText,
+        &mut ImageNode,
     )>,
-    mut glyphs: Query<(&Glyph, &mut ImageNode, &mut Node), Without<Pip>>,
+    mut glyphs: Query<(&Glyph, &mut ImageNode, &mut Node), (Without<Pip>, Without<Tile>)>,
     mut pips: Query<
         (&Pip, &mut ImageNode, &mut Node, &mut Visibility),
         (Without<Glyph>, Without<Tile>),
@@ -290,15 +318,17 @@ fn update_tiles(
 ) {
     let book = player_book(&map.0);
     let mut shows: Vec<Option<TileShows>> = vec![None; book.slots.len()];
-    for (tile, interaction, mut framed, mut held, mut vis, mut help) in &mut tiles {
+    for (tile, interaction, mut framed, mut held, mut vis, mut help, mut image) in &mut tiles {
         let slot = &book.slots[tile.0];
         let s = tile_shows(slot, *interaction == Interaction::Pressed);
         let frame = match &s {
             TileShows::Spell { frame, .. } => *frame,
             _ => Frame::Gold,
         };
-        let want = frame_sets(frame);
-        if framed.normal != want.normal {
+        let disabled = s == TileShows::Unknown;
+        let want = disabled_look(frame_sets(frame), disabled);
+        set_alpha(&mut image, disabled);
+        if framed.normal != want.normal || framed.hovered != want.hovered {
             *framed = want;
         }
         held.set_if_neq(Held(selected.0 == Some(slot.kind) && s != TileShows::Empty));
@@ -329,6 +359,7 @@ fn update_tiles(
         {
             image.image = h;
         }
+        set_alpha(&mut image, size.is_some());
         let (w, h) = size.map_or((28.0, 25.0), |s| (s.x, s.y));
         let at = rect(
             (TILE.0 - w) / 2.0,

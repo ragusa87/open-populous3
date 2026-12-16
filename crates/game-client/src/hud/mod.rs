@@ -13,6 +13,7 @@ mod original_followers_page;
 pub(crate) mod original_panel;
 mod original_spells;
 mod panel;
+mod panel_fills;
 pub mod panel_tooltip;
 mod population;
 pub mod script_flash;

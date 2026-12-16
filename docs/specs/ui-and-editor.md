@@ -81,28 +81,35 @@ when the widget's size changes.
 - Behind the tabs, a closed tab's frame (740) fills the gaps their rounded tops and the last tab leave, under the
   backing (its see-through bottom rows hidden); palette colour 150 under the see-through edges between the minimap and
   the backing [ours].
-- Tabs Build / Spells / Followers (our Stats page), the open one in its pressed frame, its icon lit [ours: the original keeps the open tab's icon dark, +1 only while
-  held, [todo](../todo/ui.md) "Panel"].
-- Commandee toggle (icon 877 off / 878 on [ours, inverted: the original's off is 875, the large square, on 877,
-  the small one, rev/ui.md "Side panel: layout, spell tiles, followers row, tooltips"]): the followers row's counts (cyan) and picks keep to the
+- Tabs Build / Spells / Followers (our Stats page): bodies 740 closed, 758 open, 749 hovered or while a mouse button
+  is held on a closed tab; the icons dark (676 / 678 / 680), the open tab's too, +1 only while a mouse button is held
+  on the tab.
+- Commandee toggle (rev/ui.md "Side panel: layout, spell tiles, followers row, tooltips"): frame 767 off, 785 on,
+  776 hovered or held [guess: hovering an on toggle draws 776 too]; icon 875 off (the large square), 877 on (the
+  small one), +1 while a mouse button is held on it. The followers row's counts (cyan) and picks keep to the
   player's people (and the Followers page's vehicles) standing in the 3D view, right of the panel, their ground
   projected by the game camera (`original_followers::InView`) [ours: the original's 24 cells round the camera focus
   reach far past what our closer camera shows]. Client state only, not a command yet.
-- Shaman box (her live figure at the layout's scale, `shaman::CompactPreview`), "?" button (drawn only: no query
-  mode yet), the shaman's vertical life bar [ours: the box over the parchment and the bar in a health colour; the
-  original fills the box black and the bar white over black, rev/ui.md "Box and bar fills"], the other tribes' colour buttons (in play only, in index order; a click
-  disguises the selected spies as that tribe).
+- Shaman box (her live figure at the layout's scale, `shaman::CompactPreview`) over a fill inside its frame (inset 2
+  left/top, 3 right/bottom): the palette's entry nearest (12, 12, 12), the one nearest white while a mouse button is
+  held on it (rev/ui.md "Box and bar fills"; the fight colour under a flag still unidentified is not drawn,
+  [todo](../todo/ui.md) "Panel"). "?" button (drawn only: no query mode yet), the shaman's vertical life bar
+  (`panel_fills::life_share`: the white entry from the bottom up to life / max over the black one, all white above
+  max, all black without her), the other tribes' colour buttons (in play only, in index order; a click disguises
+  the selected spies as that tribe). These UI colour entries and the mana bar's indices are looked up in the
+  palette the panel's sprites are drawn with, theme 0's [ours: the original's is the level's].
 - Followers row (`original_followers.rs`): "all" (total, housing bar `GameMap::housing`, blinking when full) and
   the five types (figure, count `%02d`/`%03d` in Bevy text standing in for the original's digit font); a type with
   none is a see-through empty cell. Click / Ctrl / Shift + click as the Stats tab's numbers, any state, nearest the
   camera (the original's activity-group order is not modelled).
-- Mana bar: `ManaPool::advisor_fraction` in the tribe colour, plain [ours: the original's are fixed palette
-  colours, black behind 1 px stripes, rev/ui.md "Box and bar fills"].
-  It and the life bar fill 2 units inside their thin frame, so a full bar stops at it [ours: the fill's inset is
-  untraced].
+- Mana bar (`panel_fills::mana_row`): `ManaPool::advisor_fraction` as 1 px vertical lines every 2 screen px over
+  the black entry, filled left of the fill point, raw palette indices 0x82 filled / 0xAF empty on the first 200/256
+  of the width, 0xE7 / 0xE1 beyond; no tribe colour. The flash of wasted mana is not drawn yet ([todo](../todo/mana.md)
+  "HUD mana bar"). It and the life bar fill 2 units inside their thin frame.
 - Spells page (`original_spells.rs`, `tile_shows`): the exe's tile states; gold frame 821/830/839, grey 510/519/528
   for a `Provided` spell; glyphs dark 354-371 / faded 372-389 / bright 390-407 (Shield 408-410, Bloodlust 411-413);
-  the "?" 1056 on an opaque tile [ours: the original draws a "?" tile's frame and 1056 translucent]; pips 54 blue, 65 red (a `Provided` spell's shots), 55/68 or 66/67 room
+  a spell to discover a disabled tile: its gold frame (no hover look) and the "?" 1056, centred, a third over the
+  parchment (`original_followers::DISABLED_ALPHA`, as an empty followers cell), tooltip 834 still shown; pips 54 blue, 65 red (a `Provided` spell's shots), 55/68 or 66/67 room
   left; a paused spell keeps the dark glyph (the spec's "blocked" bit, read as the toggle); the selected spell's tile
   drawn pressed [ours]. Tiles 31x43 at x 2/34/66, rows 44 apart from y 208 [guess]; the top row two tiles at 18/50,
   or three at 2/34/66 when Armageddon (else Teleport) is given [guess: their place is untraced; with both, as in

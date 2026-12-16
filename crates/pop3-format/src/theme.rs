@@ -56,6 +56,21 @@ pub fn disp_sensitivity(row: usize) -> i32 {
     (3 * row as i32 - 64).clamp(320, 1024)
 }
 
+/// The index of `palette`'s entry nearest `rgb` (squared RGB distance, the first on a tie): how the original picks
+/// its UI colour entries (rev/menus.md "Encyclopaedia", "UI colour entries").
+pub fn nearest_entry(palette: &[[u8; 3]], rgb: [u8; 3]) -> usize {
+    let dist = |c: &[u8; 3]| -> u32 {
+        (0..3)
+            .map(|k| (c[k] as i32 - rgb[k] as i32).pow(2) as u32)
+            .sum()
+    };
+    palette
+        .iter()
+        .enumerate()
+        .min_by_key(|&(i, c)| (dist(c), i))
+        .map_or(0, |(i, _)| i)
+}
+
 impl Theme {
     pub fn parse(pal: &[u8], bigfade: &[u8], disp: &[u8]) -> Result<Self, LevelError> {
         let check = |d: &[u8], n: usize| {
@@ -272,6 +287,14 @@ impl Sky {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nearest_entry_takes_the_closest_colour_the_first_on_a_tie() {
+        let pal = [[0, 0, 0], [250, 250, 250], [10, 10, 10], [250, 250, 250]];
+        assert_eq!(nearest_entry(&pal, [255, 255, 255]), 1);
+        assert_eq!(nearest_entry(&pal, [12, 12, 12]), 2);
+        assert_eq!(nearest_entry(&[], [1, 2, 3]), 0);
+    }
 
     #[test]
     fn theme_chars() {
