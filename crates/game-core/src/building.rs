@@ -178,14 +178,26 @@ impl BuildingKind {
         }
     }
 
-    /// Most braves that can work on it at once, from the original game (min is always 1).
+    /// Most braves on its roster at once: braves sent by hand join up to it, the next only walk to the site
+    /// (rev/buildings.md "Repairs: who rebuilds a damaged building", type +0x14 by model 1-16).
     pub fn max_braves(self) -> u8 {
-        match self {
-            BuildingKind::Hut { .. } => 6,
-            BuildingKind::DrumTower => 12,
-            BuildingKind::Temple => 20,
-            k if k.default_wood_cost() > 0 => 16,
-            _ => 0,
+        self.roster_caps().0
+    }
+
+    /// Most braves an idle brave still joins it by itself at (same section, type +0x16).
+    pub fn max_joiners(self) -> u8 {
+        self.roster_caps().1
+    }
+
+    /// Its (hand-sent, idle) roster caps: the type table by model 1-16; past it, a kind with wood the warrior hut's
+    /// [guess], none for the rest.
+    fn roster_caps(self) -> (u8, u8) {
+        const HAND: [u8; 16] = [6, 8, 10, 12, 20, 16, 16, 16, 20, 2, 12, 20, 16, 16, 16, 16];
+        const IDLE: [u8; 16] = [4, 6, 8, 9, 14, 12, 12, 12, 14, 2, 9, 14, 12, 12, 12, 12];
+        match self.model() as usize {
+            m @ 1..=16 => (HAND[m - 1], IDLE[m - 1]),
+            _ if self.default_wood_cost() > 0 => (16, 12),
+            _ => (0, 0),
         }
     }
 }
@@ -674,6 +686,10 @@ mod tests {
             .map(|k| k.max_braves())
             .collect();
         assert_eq!(braves, [6, 12, 20, 16, 16, 16, 16, 16]);
+        let sizes = [1, 2, 3].map(|size| BuildingKind::Hut { size });
+        assert_eq!(sizes.map(|k| k.max_braves()), [6, 8, 10]);
+        assert_eq!(sizes.map(|k| k.max_joiners()), [4, 6, 8]);
+        assert_eq!(BuildingKind::WarriorTraining.max_joiners(), 12);
         assert_eq!(BuildingKind::Hut { size: 3 }.default_wood_cost(), 3);
         assert_eq!(
             (

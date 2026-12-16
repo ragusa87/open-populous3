@@ -193,8 +193,7 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
   16 cells (squared whole-cell distance, wrapping; computer tribes 48 cells) - joining is our `Command::Assign` for
   that one brave; if none qualifies the counter goes back to 128 (retry every 128 turns). Housed people never join.
   Maximum workers by kind [exe]: hut 4/6/8 by size, drum tower 9, temple 14, spy hut 12, warrior hut 12,
-  firewarrior hut 12, reconversion 14, wall 2, gate 9 (full list in rev/README.md; our "Cost" table below
-  differs). The same helper, computer tribes only: an idle brave or shaman enters the first own built house with a
+  firewarrior hut 12, reconversion 14, wall 2, gate 9 (the idle cap of the "Cost" table below). The same helper, computer tribes only: an idle brave or shaman enters the first own built house with a
   free slot within 16 cells. Ours instead: huts-and-training.md rule 8 (`tend_auto_work`, [ours]); the traced rule
   is not done ([backlog](../todo/buildings.md)). More
   braves work faster: each flattens, fetches and builds on its own, so the work is shared between them.
@@ -566,20 +565,21 @@ into it is refused (as for a terrain write). A unit already standing on a new si
 From the original game (tooltips on level 10's atlantis island, see "Damage and repair", and the game's
 construction limits).
 
-| Kind | Wood | Max braves (min is always 1) |
+| Kind | Wood | Roster: sent by hand / joining idle |
 |---|---|---|
-| Villager hut | 3 (large huts on the island show x/3) | 6 |
-| Drum tower | 5 | 12 |
-| Temple (preachers) | 8 | 20 |
-| Warrior training | 8 | 16 |
-| Firewarrior training | 8 | 16 |
-| Spy training | 8 | 16 |
-| Boat hut | 5 | 16 |
-| Airship hut | 11 | 16 |
+| Villager hut | 3 (large huts on the island show x/3) | 6 / 4, 8 / 6, 10 / 8 by size |
+| Drum tower | 5 | 12 / 9 |
+| Temple (preachers) | 8 | 20 / 14 |
+| Warrior training | 8 | 16 / 12 |
+| Firewarrior training | 8 | 16 / 12 |
+| Spy training | 8 | 16 / 12 |
+| Boat hut | 5 | 16 / 12 |
+| Airship hut | 11 | 16 / 12 |
 
-The maximum braves column is ours; the original's traced maxima differ (see "Blueprint": hut 4/6/8 by size, drum
-tower 9, temple 14, spy, warrior and firewarrior huts 12) and the wood costs in wood units are listed under "Building
-it" (the original's pace).
+The rosters are the original's type table (rev/buildings.md "Repairs: who rebuilds a damaged building",
+`BuildingKind::max_braves` / `max_joiners`): braves sent by hand join up to the first number, past it they only
+walk to the site; an idle brave joins by itself only below the second. The wood costs in wood units are listed
+under "Building it" (the original's pace).
 
 ## Reincarnation site: the build ritual
 Code: `game_core::site`, client `sites.rs`, `site_shot.rs`, `levelling_ring.rs`. The site's data and pillars:

@@ -1,6 +1,6 @@
 # December batch: tribe-out, AI marker tasks, huts and repairs, formations, original menu look
 
-**Status (2026-12-16):** 1, 2 done. Next: 3a.
+**Status (2026-12-16):** 1, 2, 3a done. Next: 3b.
 
 Five topics whose specs landed in the 2026-12-15 analysis (commit 5aa7d9c). One commit per step, each with its
 tests, its spec text moved over and its backlog line removed. The original menu look (step 5) has its own plan,
@@ -40,7 +40,7 @@ tests, its spec text moved over and its backlog line removed. The original menu 
 
 ## 3. Huts and repairs (docs/todo/buildings.md, huts-and-training.md rule 6, buildings.md "Damage and repair",
 rev/buildings.md "Who builds the next size", "Repairs: who rebuilds a damaged building")
-- [ ] 3a. Construction roster caps per kind (the type table: hand-sent up to the larger cap, idle joiners up to the
+- [x] 3a. Construction roster caps per kind (the type table: hand-sent up to the larger cap, idle joiners up to the
   smaller; past the cap a hand-sent brave only walks to the site). Read the caps from the spec's table; no
   `constant.dat` entry, so plain constants citing the rev section.
 - [ ] 3b. Hut growth: the occupant braves (slot order, stopping at the first non-brave) leave and become the new

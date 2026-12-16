@@ -126,9 +126,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   join by the idle rule (256 idle turns, 16 cells, 48 for a computer tribe); a click on an own damaged building
   with braves selected sends them to repair (check the click's order mapping) ([buildings.md "Damage and
   repair"](../specs/buildings.md#damage-and-repair), rev/buildings.md "Repairs: who rebuilds a damaged building").
-- [ ] Construction roster caps per kind: hand-sent workers up to the larger cap (6 / 8 / 10 huts, 16 warrior
-  hut...), idle joiners up to the smaller one (4 / 6 / 8, 12...); past the cap a hand-sent brave just walks to the
-  site (rev/buildings.md "Repairs: who rebuilds a damaged building", its type table values).
 - [ ] Training queue, late arrivals: someone who reaches the door while another trainee is inside or still walking
   in restarts its order and joins the back of the queue (the training order is not the queue order); the head
   goes in 12 turns after the trainee comes out and takes ~20 turns to walk in. Keep one trainee at a time

@@ -23,7 +23,7 @@ pub const HOUSE_SEARCH_RADIUS_CELLS: i32 = 8;
 /// kept tighter than `HOUSE_SEARCH_RADIUS_CELLS`: a site is usually staffed by braves already standing
 /// right next to it, not drifting in from across the map.
 pub const SITE_SEARCH_RADIUS_CELLS: i32 = 3;
-/// A site this crowded already has enough hands (`tend_auto_work`), whatever its own `max_braves` -
+/// A site this crowded already has enough hands (`tend_auto_work`), whatever its own `max_joiners` -
 /// `[ours]`: a handful of passers-by is a plausible volunteer crew, a dozen is not, and a site this
 /// busy churns through its few height/wood-delivery points fast enough that extra idle bystanders just
 /// end up contending over which one of them gets credit for the last one (reported live: at 16 workers
@@ -267,7 +267,7 @@ impl GameMap {
                 })
                 .filter(|b| {
                     self.workers(b.id).count()
-                        < (b.kind.max_braves() as usize).min(MAX_AUTO_WORKERS)
+                        < (b.kind.max_joiners() as usize).min(MAX_AUTO_WORKERS)
                 })
                 .min_by_key(|b| torus_dist2(at, (b.x, b.z)))
                 .map(|b| (b.x, b.z));
