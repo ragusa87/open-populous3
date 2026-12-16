@@ -582,6 +582,7 @@ impl GameMap {
                     crate::angle::Angle::ZERO,
                 ));
             }
+            Reward::StatueAngel { at } => self.release_statue_angel(owner, at),
             Reward::Unhandled { .. } => {}
         }
         None

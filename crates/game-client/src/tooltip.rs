@@ -287,6 +287,7 @@ fn reward_name(reward: Reward) -> String {
         Reward::Person { .. } => "A person".to_string(),
         Reward::PlaceBuilding { kind, .. } => kind.name().to_string(),
         Reward::Vehicle { .. } => "A vehicle".to_string(),
+        Reward::StatueAngel { .. } => "Angels of Death".to_string(),
         Reward::Unhandled { .. } => "Something unknown".to_string(),
     }
 }

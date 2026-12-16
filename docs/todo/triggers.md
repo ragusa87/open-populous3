@@ -15,9 +15,8 @@ walk-in, timed and tribe-gone triggers firing on their own (`trigger::Watch`).
   while the landscape-shaping flag is set.
 - [ ] Type 0 on a totem vs an empty cell (same section): one rule, decided by `PrayTime`, not by the object: 0
   means presence, more means prayer: a type 0 with `PrayTime` 0 on a totem is still prayer in ours.
-- [ ] Effect 91 "statue to AoD" (rev/angel-of-death.md "The statue angel and its squadron (effect 91)", level 5's
-  winged death totem): a trigger gift that claims the winged death head on its cell, spawns an angel of the
-  effect's tribe (the praying one) 600 above it facing away, shatters the totem in 3 stages at 2-3 faces a turn
-  while the angel sways (sound 0xC5 every 4 turns), then 1 + 24 turns of rise (sound 0xB2), then the angel's
-  18-turn cruise and squadron launch; a lone angel if no head is on the cell; skipped in multiplayer. Replaces
-  `Reward::Unhandled { kind: 7, model: 91 }` (`totem.rs`, `map.rs`, `worship.rs`).
+- [ ] Effect 91 leftovers (spells.md "Angel of Death", `statue_angel.rs`): the totem's break-up as flying debris
+  (ours sinks it) and its sounds (0xC5 every 4 turns, 0xB2 at the rise).
+- [ ] [spec] Effect 91 (rev/angel-of-death.md "The statue angel and its squadron (effect 91)", "Not traced"): how
+  many turns the shatter takes (ours: `SHATTER_TURNS` 12, a guess) and whether the angel moves sideways during its
+  climb-out, cruise and launch (ours: in place).

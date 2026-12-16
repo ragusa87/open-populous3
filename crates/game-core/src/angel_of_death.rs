@@ -240,6 +240,77 @@ pub fn carry_turn(victim: UnitId) -> i32 {
     }
 }
 
+/// Where an angel is in its life: hunting, or (a statue angel and its squadron, `statue_angel.rs`, rev/angel-of-death.md
+/// "The statue angel and its squadron (effect 91)" [exe]) still in its prologue, neither hunting nor panicking anyone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Phase {
+    #[default]
+    Hunt,
+    /// Held over its statue, which sets its heading.
+    Statue,
+    /// Rising out of the statue, `speed` its last climb a turn.
+    Rising { speed: i32 },
+    /// Cruising before the launch, `left` turns.
+    Cruise { left: u32 },
+    /// The squadron launch, as its leader: `turn` turns in, its wingmen by slot 2-5.
+    Launch {
+        turn: u32,
+        wingmen: [Option<UnitId>; 4],
+    },
+    /// A wingman hovering in its slot, moved by its leader.
+    Escort,
+    /// A wingman let go: `left` turns, then a random heading and the hunt.
+    Release { left: u32 },
+}
+
+/// The squadron launch's turns (the leader's inner steps 0-6: 16, 8, 8, 16, 8, 8, 16): the first pair of wingmen
+/// appears, slides sideways, the second pair appears off the first, slides, the wingmen are let go `RELEASE_AT_TURN`,
+/// and the leader turns a quarter and hunts at the end.
+pub const FIRST_PAIR_AT: u32 = 16;
+pub const SECOND_PAIR_AT: u32 = 48;
+pub const SLIDE_TURNS: u32 = 8;
+pub const RELEASE_AT_TURN: u32 = 72;
+pub const LAUNCH_TURNS: u32 = 80;
+/// A wingman's sideways slide a turn, world units.
+pub const SLIDE: i32 = 116;
+/// A wingman waits `slot × RELEASE_WAIT` turns once let go.
+pub const RELEASE_WAIT: u32 = 16;
+
+/// What the launch does on its turn `turn` (0-based): which wingman slots appear (each off its parent: slot 2 and 3
+/// off the leader, 4 off 2, 5 off 3), which slide, whether the wingmen are let go, whether it ends.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LaunchStep {
+    pub spawn: Option<[(u8, u8); 2]>,
+    pub slide: Option<[u8; 2]>,
+    pub release: bool,
+    pub done: bool,
+}
+
+pub fn launch_step(turn: u32) -> LaunchStep {
+    let slide = |from: u32| (from..from + SLIDE_TURNS).contains(&turn);
+    LaunchStep {
+        spawn: match turn {
+            FIRST_PAIR_AT => Some([(1, 2), (1, 3)]),
+            SECOND_PAIR_AT => Some([(2, 4), (3, 5)]),
+            _ => None,
+        },
+        slide: if slide(FIRST_PAIR_AT + SLIDE_TURNS) {
+            Some([2, 3])
+        } else if slide(SECOND_PAIR_AT + SLIDE_TURNS) {
+            Some([4, 5])
+        } else {
+            None
+        },
+        release: turn == RELEASE_AT_TURN,
+        done: turn + 1 >= LAUNCH_TURNS,
+    }
+}
+
+/// The side a wingman of `slot` slides to: slots 2 and 4 a quarter turn left of the heading, 3 and 5 right.
+pub fn slide_heading(heading: Angle, slot: u8) -> Angle {
+    heading.turned(if slot.is_multiple_of(2) { -512 } else { 512 })
+}
+
 /// An Angel of Death's own state (`Unit::angel`): its flight, the kills it has made and how long it has left to
 /// live (`balance::Angels`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -251,6 +322,8 @@ pub struct Angel {
     pub carry_top: i32,
     /// Its way ahead was blocked when it grabbed: it stands still in the air until it turns about.
     pub carry_blocked: bool,
+    #[serde(default)]
+    pub phase: Phase,
 }
 
 impl Angel {
@@ -265,6 +338,7 @@ impl Angel {
             left: Countdown::new(Ticks::new(duration.0)),
             carry_top: ground + CRUISE_HEIGHT,
             carry_blocked: false,
+            phase: Phase::Hunt,
         }
     }
 }
@@ -476,6 +550,10 @@ impl GameMap {
         let Some(i) = self.unit_index(id) else {
             return Vec::new();
         };
+        if self.units[i].angel.is_some_and(|a| a.phase != Phase::Hunt) {
+            self.angel_prologue(i);
+            return Vec::new();
+        }
         let (owner, pos) = (self.units[i].owner, (self.units[i].x, self.units[i].z));
         let ground = self
             .terrain
@@ -612,6 +690,104 @@ impl GameMap {
         angel.flight = flight;
         self.units[i].angel = Some(angel);
         events
+    }
+
+    /// One turn of angel `i`'s prologue (`Phase`): it rises, cruises, launches its squadron or waits as a wingman,
+    /// in place [guess: whether it moves sideways meanwhile is not traced].
+    fn angel_prologue(&mut self, i: usize) {
+        let Some(mut a) = self.units[i].angel else {
+            return;
+        };
+        a.flight.speed = 0;
+        match a.phase {
+            Phase::Hunt | Phase::Statue | Phase::Escort => {}
+            Phase::Rising { speed } => {
+                let step = crate::statue_angel::rise_step(speed);
+                a.flight.height += step;
+                a.phase = Phase::Rising { speed: step };
+            }
+            Phase::Cruise { left } => {
+                a.phase = if left <= 1 {
+                    Phase::Launch {
+                        turn: 0,
+                        wingmen: [None; 4],
+                    }
+                } else {
+                    Phase::Cruise { left: left - 1 }
+                };
+            }
+            Phase::Launch { turn, mut wingmen } => {
+                let step = launch_step(turn);
+                let leader = self.units[i].id;
+                let by_slot = |slot: u8, w: &[Option<UnitId>; 4]| {
+                    if slot == 1 {
+                        Some(leader)
+                    } else {
+                        w[slot as usize - 2]
+                    }
+                };
+                for (parent, slot) in step.spawn.into_iter().flatten() {
+                    if let Some(p) = by_slot(parent, &wingmen) {
+                        wingmen[slot as usize - 2] = self.spawn_wingman(p, a);
+                    }
+                }
+                for slot in step.slide.into_iter().flatten() {
+                    if let Some(w) = by_slot(slot, &wingmen).and_then(|w| self.unit_index(w)) {
+                        let (dx, dz) = angle::rotate(
+                            (SLIDE, 0),
+                            slide_heading(a.flight.heading, slot).steps(),
+                        );
+                        let u = &mut self.units[w];
+                        u.x = u.x.wrapping_add(dx as u16);
+                        u.z = u.z.wrapping_add(dz as u16);
+                    }
+                }
+                if step.release {
+                    for (k, w) in wingmen.iter().enumerate() {
+                        let slot = k as u32 + 2;
+                        if let Some(wa) = w
+                            .and_then(|w| self.unit_mut(w))
+                            .and_then(|u| u.angel.as_mut())
+                        {
+                            wa.phase = Phase::Release {
+                                left: slot * RELEASE_WAIT,
+                            };
+                        }
+                    }
+                }
+                a.phase = if step.done {
+                    a.flight.heading = a.flight.heading.turned(512);
+                    Phase::Hunt
+                } else {
+                    Phase::Launch {
+                        turn: turn + 1,
+                        wingmen,
+                    }
+                };
+            }
+            Phase::Release { left } => {
+                a.phase = if left <= 1 {
+                    a.flight.heading = Angle::new(self.rng.next_u32() % angle::TURN);
+                    Phase::Hunt
+                } else {
+                    Phase::Release { left: left - 1 }
+                };
+            }
+        }
+        self.units[i].angel = Some(a);
+    }
+
+    /// A wingman off angel `parent` (its whole state copied: the time it has left and its kills), escorting.
+    fn spawn_wingman(&mut self, parent: UnitId, leader: Angel) -> Option<UnitId> {
+        let p = self.unit(parent)?;
+        let (owner, at, health) = (p.owner, (p.x, p.z), p.health);
+        let mut angel = p.angel.unwrap_or(leader);
+        angel.phase = Phase::Escort;
+        let u = self.spawn(owner, UnitKind::AngelOfDeath, at);
+        u.action = Action::Hunting;
+        u.health = health;
+        u.angel = Some(angel);
+        Some(u.id)
     }
 
     /// The top of whatever stands at `pos` over `ground`: the tallest building covering it or tree on its cell, else the

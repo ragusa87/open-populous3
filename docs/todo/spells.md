@@ -157,13 +157,10 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   on the ground at the convert, 8 turns.
 
 ## Angel of Death
-- [ ] Spawn an angel from the other sources (spells.md "Angel of Death"): the totem gift's Angel of Death reward,
-  trigger type 5 and level 5's winged-death totem (its effect 91: [triggers.md](triggers.md)); only the spell and
-  dev cast one.
-- [ ] Statue angel states (rev/angel-of-death.md "The statue angel and its squadron (effect 91)"): climb-out (glide
-  pose frozen on key frame 112, rise 8 then 4 a turn while the statue effect says, 18-turn cruise) and the squadron
-  launch (16/8/8/16/8/8/16-turn phases, wingmen copied from their parent at slots 2-5, sliding 116 a turn sideways,
-  released slot × 16 turns after the midpoint of the last phase, then hunting).
+- [ ] Spawn an angel from the other sources (spells.md "Angel of Death"): the totem gift's Angel of Death reward and
+  trigger type 5; the spell, dev and the statue gift (effect 91) make one.
+- [ ] Statue angel look: the glide pose frozen on key frame 112 while it is held and rising (`Phase::Statue`,
+  `Phase::Rising`), rev/angel-of-death.md "Climb-out freeze".
 - [ ] Visual guesses to confirm (rev/angel-of-death.md "Angel of Death flight pose, wing beat and dive"): the
   building and tree tops it clears when not swooping (`BUILDING_TOP` 400, `TREE_TOP` 300) and a drum tower's
   platform (`TOWER_PLATFORM` 250) - the simulation keeps no object heights; the bank's rate back to level (56).

@@ -13,6 +13,8 @@ use pop3_format::{Level, ThingData, WORLD_UNITS_PER_CELL};
 
 /// Effect 88, "teleport": its trigger's tribe's shaman teleports to it.
 const EFFECT_TELEPORT: u8 = 88;
+/// Effect 91 "statue to AoD" (rev/angel-of-death.md "The statue angel and its squadron (effect 91)").
+const EFFECT_STATUE_ANGEL: u8 = 91;
 
 /// The things some trigger targets (their 0-based slots): created when it fires, not at level load
 /// (rev/fog-of-war.md "Fog of war": "Totems and other level hooks").
@@ -377,6 +379,13 @@ pub fn gift(target: &Thing, player_owned: bool) -> Reward {
         }
         ThingData::Discovery(d) if d.kind == DISCOVERY_MANA => Reward::Mana(d.mana.max(0) as u32),
         _ if target.kind == pop3_format::level::KIND_EFFECT
+            && target.model == EFFECT_STATUE_ANGEL =>
+        {
+            Reward::StatueAngel {
+                at: (target.x, target.z),
+            }
+        }
+        _ if target.kind == pop3_format::level::KIND_EFFECT
             && target.model == pop3_format::level::EFFECT_REVEAL_FOG =>
         {
             Reward::RevealFog {
@@ -702,7 +711,7 @@ mod tests {
             vec![
                 Reward::OneShot(SpellKind::Swarm),
                 Reward::Mana(50_000),
-                Reward::Unhandled { kind: 7, model: 91 }
+                Reward::StatueAngel { at: (256, 256) }
             ]
         );
         assert_eq!(t.occurrences, 2);

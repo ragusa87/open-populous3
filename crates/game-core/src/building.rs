@@ -349,6 +349,10 @@ pub enum Reward {
         owner: Option<crate::tribes::Owner>,
         at: (u16, u16),
     },
+    /// Effect 91 "statue to AoD" at that place: the statue angel and its squadron (`crate::statue_angel`).
+    StatueAngel {
+        at: (u16, u16),
+    },
     /// A trigger target not handled yet (an effect, a revealed thing, a vehicle...): its thing kind
     /// and model, only logged.
     Unhandled {

@@ -94,6 +94,7 @@ pub mod spell;
 pub mod spell_book;
 pub mod splash;
 pub mod spotting;
+pub mod statue_angel;
 pub mod status;
 pub mod steer;
 pub mod swamp;

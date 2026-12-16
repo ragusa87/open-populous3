@@ -165,8 +165,7 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
   turns its spell defence on at (166, 134). When the head has no triggers left (`GET_HEAD_TRIGGER_COUNT` 0: blue got
   there first) it removes the timer, turns user input and auto messages off and plays a flyby. Effect 91 shatters
   the totem and gives the praying tribe a squadron of five angels of death rising out of it (rev/angel-of-death.md
-  "The statue angel and its squadron (effect 91)") [exe]; ours does not give it yet
-  ([todo/triggers.md](../todo/triggers.md)).
+  "The statue angel and its squadron (effect 91)") [exe]; ours: spells.md "Angel of Death", `statue_angel.rs`.
 - **General (6), model 9** ("building add-on"): all zero. Always within about 2 cells of a medium or large hut of
   the same owner (91 of 91).
 - **Effect (7)**: rest zero, except:

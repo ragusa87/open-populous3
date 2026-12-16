@@ -123,6 +123,9 @@ pub struct GameMap {
     /// Groups of units spacing themselves while walking to one shared move order's target (formation.rs); unlike
     /// `coordinators`, membership is not owned through the units' own action, so this is its own typed list.
     pub formations: Vec<crate::formation::Formation>,
+    /// Statue angel gifts at work (`crate::statue_angel`, level 5's winged death totem).
+    #[serde(default)]
+    pub statue_angels: Vec<crate::statue_angel::StatueAngel>,
     /// Firebolts in flight (`crate::firebolt`).
     pub bolts: Registry<crate::firebolt::Firebolt>,
     /// Blast's own fireball shots in flight, from the shaman to the cast point (`crate::blast`): the general
@@ -314,6 +317,7 @@ impl GameMap {
             debris: Registry::default(),
             coordinators: Coordinators::default(),
             formations: Vec::new(),
+            statue_angels: Vec::new(),
             bolts: Registry::default(),
             fireballs: Registry::default(),
             site_shots: Registry::default(),
@@ -414,6 +418,7 @@ impl GameMap {
             debris: Registry::default(),
             coordinators: Coordinators::default(),
             formations: Vec::new(),
+            statue_angels: Vec::new(),
             bolts: Registry::default(),
             fireballs: Registry::default(),
             site_shots: Registry::default(),
@@ -2522,6 +2527,7 @@ impl GameMap {
             self.tend_wrecking();
             self.tend_arson();
             self.tend_wildmen();
+            self.tend_statue_angels();
             self.tend_angels_of_death();
             self.tend_guards();
         }
