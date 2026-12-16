@@ -67,6 +67,7 @@ mod levels;
 mod lightning;
 mod menu;
 mod messages;
+mod movie;
 mod nature;
 mod object_scale;
 mod original_models;
@@ -154,6 +155,13 @@ fn main() {
             audio_cues::AudioCuesPlugin,
             audio_world::AudioWorldPlugin,
             audio_ambience::AudioAmbiencePlugin,
+            movie::MoviePlugin {
+                fmv_dir: opts
+                    .use_original
+                    .then(pop3_format::install::find_install)
+                    .flatten()
+                    .map(|i| pop3_format::install::subdir(&i, "Fmv")),
+            },
             audio::SoundPlugin {
                 debug: opts.debug_audio,
                 device_muted: opts.mute,

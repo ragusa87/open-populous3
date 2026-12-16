@@ -479,6 +479,27 @@ Resuming or starting a game captures the mouse again.
 while playing. Behind the menu the game camera is off (no terrain, units or HUD drawn); the menu and the cursor
 are on an overlay camera (`OverlayCamera`, order 1) that clears the window in the menu and draws over the game otherwise. `POP3_START=menu|game|sandbox-walk|sandbox-units|sandbox-buildings|sandbox-worship|sandbox-spells|sandbox-vehicles|sandbox-bridge|sandbox-whirlwind` picks the start; screenshots start in the game by default.
 
+
+## Movies (`movie/`)
+The original plays its movies (`Fmv/*.tgq` in the install) at New Game (the intro, per language, then the star map;
+not on the first run's tutorial prompt), after a lost level (`pop3mask`), after level 24 (`outro`) and from Coming
+Soon (`trailer`) (rev/menus.md "Front-end menus", rev/levels.md "Campaign progress and the tutorial flag"); the menu
+music stops while one plays.
+Ours plays the intro only, with an install only (no movie with `--no-original`): New Game opens the level page and
+the intro plays over it (`Outcome::Intro`, `movie::PlayMovie`), centred at the largest 4:3 size the window holds,
+black around it (`movie::fit`; its 320x352 frames are not square pixels: shown 4:3, filling the front end's 640x480
+frame, a guess, `movie::DISPLAY_ASPECT`); any key or click skips it, the menu ignores input meanwhile
+(`movie::no_movie`), the menu music stops and starts again after. Its sound plays at the Music channel's volume
+[ours].
+Decoding [ours]: `ffmpeg`/`ffprobe` on `PATH`, as child processes (`movie::decode`): RGBA frames streamed, the
+sound decoded whole first (the picture starts with it, or alone after 2 s). Without them the movie is skipped with
+a warning. No decoder of our own yet.
+The files, as `ffprobe` reports them (French release): EA TGQ video (`tqi`), 320x352 at 25 fps, with EA ADPCM
+sound, stereo 22 050 Hz; a file's soundtracks are its audio packets in turn (four per video frame in `p3intro1`
+and `p3intro2`). The intro by language is the original's table (rev/menus.md "Intro movie", `movie::intro_file`),
+falling back to `p3intro1`'s first soundtrack when the file is missing; ours always plays English.
+`MOVIE=intro` plays it over the main menu at start (with `POP3_START=menu`, for shots).
+
 ## Tutorial
 The main menu's Tutorial starts `levl2079`, the original's only tutorial, when the install has it (rev/levels.md
 "The tutorial level"); `TUTORIAL_AT=blast` starts it at its Blast lesson. A tutorial win changes no campaign progress

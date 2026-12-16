@@ -11,6 +11,8 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Start(Start),
+    /// The intro movie, over the level page just opened.
+    Intro,
     PlayLevel(usize),
     Restart,
     Resume,
@@ -207,7 +209,7 @@ impl MenuNav {
             Action::NewGame if self.ctx.levels.is_empty() => Some(Outcome::Start(Start::NewGame)),
             Action::NewGame => {
                 self.open_levels();
-                None
+                Some(Outcome::Intro)
             }
             Action::PlayLevel(i) => Some(Outcome::PlayLevel(i)),
             Action::Tutorial => self.ctx.tutorial.map(Outcome::PlayLevel),
@@ -376,7 +378,11 @@ mod tests {
         let mut nav = MenuNav::default();
         nav.ctx.levels = levels(&[true, true, false]);
         nav.level_focus = 1;
-        assert_eq!(nav.input(Activate), None);
+        assert_eq!(
+            nav.input(Activate),
+            Some(Outcome::Intro),
+            "the intro over it"
+        );
         assert_eq!((nav.page(), nav.focus()), (Page::Levels, 1));
         assert_eq!(nav.input(Activate), Some(Outcome::PlayLevel(11)));
         assert_eq!(

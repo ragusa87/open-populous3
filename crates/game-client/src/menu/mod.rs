@@ -114,6 +114,7 @@ impl Plugin for MenuPlugin {
             .insert_resource(crate::boot::LoadTarget::Boot { then: start })
             .init_resource::<MenuNav>()
             .init_resource::<NewGameBuild>()
+            .configure_sets(Update, MenuSystems.run_if(crate::movie::no_movie))
             .configure_sets(
                 Update,
                 Gameplay.run_if(in_state(AppState::Playing).or_else(in_state(AppState::Ended))),
@@ -431,6 +432,7 @@ pub(crate) struct MenuOut<'w, 's> {
     save: MessageWriter<'w, SaveGameTo>,
     load: MessageWriter<'w, LoadGameFrom>,
     to_load: ResMut<'w, SaveToLoad>,
+    movie: MessageWriter<'w, crate::movie::PlayMovie>,
     name: Query<'w, 's, &'static bevy::text::EditableText, With<SaveNameField>>,
 }
 
@@ -485,6 +487,9 @@ fn apply(
                 }
                 (_, None) => nav.note = Some("No place to save to".to_string()),
             }
+        }
+        Some(Outcome::Intro) => {
+            out.movie.write(crate::movie::PlayMovie::Intro);
         }
         Some(Outcome::Start(s)) => {
             *game.target = crate::boot::LoadTarget::game(s);
