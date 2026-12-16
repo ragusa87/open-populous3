@@ -6,8 +6,9 @@ use crate::coordinator::Link;
 use crate::map::GameMap;
 use crate::unit::{Action, Target, Unit, UnitId, UnitKind};
 
-/// How far `u` looks now, cells; None when it is busy ("Auto-attack" [exe]). Walking on an order it does not look
-/// (0); working, only its own cell (`sight_at_work`); idle or hacking at a building, its full `sight`.
+/// How far `u` looks now, cells; None when it is busy ("Auto-attack" [exe]). Walking on an order, attacking or
+/// working, only its own cell (`sight_at_work`, the order bytes of the AI's templates; a self-issued attack's
+/// full sight is not modelled [ours]); idle or hacking at a building, its full `sight`.
 pub fn sight_now(u: &Unit) -> Option<u8> {
     if !u.is_alive() || (!u.in_the_open() && !u.kind.stats().throws) || u.thrown() {
         return None;
@@ -17,12 +18,10 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
         Action::Idle | Action::Holding { .. } | Action::Hacking { .. } | Action::Preaching(_) => {
             Some(stats.sight)
         }
+        Action::Stranded { .. } | Action::BreakingIn { .. } | Action::Guarding { .. } => Some(0),
         Action::Walking { .. }
-        | Action::Stranded { .. }
         | Action::Attacking { .. }
-        | Action::BreakingIn { .. }
-        | Action::Guarding { .. } => Some(0),
-        Action::Queuing { .. }
+        | Action::Queuing { .. }
         | Action::Chopping { .. }
         | Action::PickingUpWood { .. }
         | Action::Flattening { .. }
@@ -133,7 +132,12 @@ impl GameMap {
     pub(crate) fn spot_enemies(&mut self) {
         let now = self.now;
         let looks = |u: &Unit| {
-            u.kind.stats().look_every.fires(now, 0) && self.looking(u).is_some_and(|s| s > 0)
+            u.kind.stats().look_every.fires(now, 0)
+                && if u.kind == UnitKind::Shaman {
+                    !u.statuses.ghost && sight_now(u).is_some()
+                } else {
+                    self.looking(u).is_some_and(|s| s > 0)
+                }
         };
         let lookers: Vec<usize> = (0..self.units.len())
             .filter(|&i| looks(&self.units[i]))
@@ -143,10 +147,42 @@ impl GameMap {
         }
         let grid = UnitGrid::new(&self.units);
         for i in lookers {
-            if let Some(target) = self.first_seen(i, &grid) {
+            let found = if self.units[i].kind == UnitKind::Shaman {
+                self.priest_seen(i, &grid)
+            } else {
+                self.first_seen(i, &grid)
+            };
+            if let Some(target) = found.filter(|&t| !self.units[i].attacks(t)) {
                 self.go_attack(i, target);
             }
         }
+    }
+
+    /// The shaman's own look (rev/combat.md "Auto-attack", "The shaman's own look" [exe]): only while she attacks
+    /// on an order, the first free enemy preacher or shaman in her square (her own cell: sight at work 1, the AI
+    /// templates' flag; a player's order's flag is not traced) - not fighting, not listening, visible, not allied,
+    /// not a spy fooling her. Ordinary enemies she ignores.
+    fn priest_seen(&self, i: usize, grid: &UnitGrid) -> Option<Target> {
+        let u = &self.units[i];
+        if self.armageddon().is_some() || !matches!(u.action, Action::Attacking { .. }) {
+            return None;
+        }
+        let size = self.terrain.size() as i32;
+        square(u.cell(), u.kind.stats().sight_at_work, size).find_map(|cell| {
+            grid.at(cell)
+                .filter_map(|id| self.unit(id))
+                .find(|t| {
+                    matches!(t.kind, UnitKind::Preacher | UnitKind::Shaman)
+                        && t.owner != u.owner
+                        && crate::attack::may_attack(u, t)
+                        && self.linked(t).is_none()
+                        && !t.locked()
+                        && !t.statuses.invisible.is_on()
+                        && !t.fools(u.owner)
+                        && !self.tribes.allied(u.owner, t.owner)
+                })
+                .map(|t| Target::Unit(t.id))
+        })
     }
 
     /// The first enemy unit `i` sees, cell by cell: a person to fight, else (when idle) one already fighting or a
@@ -226,7 +262,7 @@ impl GameMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::time::Ticks;
+    use crate::time::{Tick, Ticks};
     use crate::tribes::{Owner, TribeId};
 
     /// A brave of tribe 0 standing idle, and one of tribe 1 `gap` cells east of it.
@@ -351,7 +387,7 @@ mod tests {
         let mut u = map.unit(a).unwrap().clone();
         assert_eq!(sight_now(&u), Some(5));
         u.action = Action::Walking { to: (0, 0) };
-        assert_eq!(sight_now(&u), Some(0), "walking on an order");
+        assert_eq!(sight_now(&u), Some(1), "walking on an order: its own cell");
         u.action = Action::Hammering;
         assert_eq!(sight_now(&u), Some(1), "working: its own cell");
         u.action = Action::Panicking {
@@ -365,6 +401,37 @@ mod tests {
                 && looks_for_melee(UnitKind::Warrior)
                 && looks_for_melee(UnitKind::Preacher)
         );
+    }
+
+    /// The Blue shaman attacking a cell, with a Red unit of `kind` standing on her cell.
+    fn shaman_on_attack(kind: UnitKind) -> (GameMap, UnitId, UnitId) {
+        let mut map = GameMap::sandbox_units();
+        let s = map.shaman_of(TribeId::Blue).unwrap();
+        let (sid, at) = (s.id, (s.x, s.z));
+        let t = map.spawn(TribeId::Red, kind, at).id;
+        let far = (at.0.wrapping_add(10 * 512), at.1);
+        let foe = map.spawn(TribeId::Red, UnitKind::Brave, far).id;
+        map.unit_mut(sid).unwrap().attack(Target::Unit(foe), far);
+        map.now = Tick::from_wire(4);
+        (map, sid, t)
+    }
+
+    #[test]
+    fn the_attacking_shaman_switches_to_an_enemy_preacher_on_her_cell() {
+        let (mut map, s, t) = shaman_on_attack(UnitKind::Preacher);
+        map.spot_enemies();
+        assert_eq!(attacking(&map, s), Some(Target::Unit(t)));
+    }
+
+    #[test]
+    fn the_shaman_ignores_an_ordinary_enemy_and_never_looks_when_not_attacking() {
+        let (mut map, s, t) = shaman_on_attack(UnitKind::Brave);
+        map.spot_enemies();
+        assert_ne!(attacking(&map, s), Some(Target::Unit(t)));
+        let (mut map, s, _) = shaman_on_attack(UnitKind::Preacher);
+        map.unit_mut(s).unwrap().action = Action::Idle;
+        map.spot_enemies();
+        assert_eq!(attacking(&map, s), None);
     }
 
     #[test]

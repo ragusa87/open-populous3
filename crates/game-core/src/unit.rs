@@ -2647,6 +2647,11 @@ impl Unit {
         }
     }
 
+    /// Whether it is already on its way to attack `target`.
+    pub fn attacks(&self, target: Target) -> bool {
+        matches!(self.action, Action::Attacking { target: t, .. } if t == target)
+    }
+
     /// Sets off to attack `target`, standing at `to`; `to` follows the target (`retarget`).
     pub fn attack(&mut self, target: Target, to: (u16, u16)) {
         self.start(Order::Stop);
