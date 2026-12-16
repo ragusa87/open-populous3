@@ -203,6 +203,12 @@ pub(crate) struct NativeAi {
     pub(crate) voyages: Vec<crate::ai_vehicles::Voyage>,
     /// `VEHICLE_PATROL` routes and their vehicles (`ai_vehicles`).
     pub(crate) vehicle_patrols: Vec<crate::ai_vehicles::VehiclePatrol>,
+    /// `CONVERT_AT_MARKER`: the next get-wildmen task's target, taken once (`ai_marker`).
+    #[serde(default)]
+    pub(crate) convert_target: Option<(u16, u16)>,
+    /// The get-wildmen task under way (`ai_marker::WildHunt`).
+    #[serde(default)]
+    pub(crate) wild_hunt: Option<crate::ai_marker::WildHunt>,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -255,6 +261,8 @@ impl NativeAi {
             nav_target: None,
             voyages: Vec::new(),
             vehicle_patrols: Vec::new(),
+            convert_target: None,
+            wild_hunt: None,
         }
     }
 
@@ -846,7 +854,7 @@ impl GameMap {
     }
 
     /// Casts `kind` at `at` unless its bucket is full; whether it did.
-    fn ai_cast_at(&mut self, owner: TribeId, kind: SpellKind, at: (u16, u16)) -> bool {
+    pub(crate) fn ai_cast_at(&mut self, owner: TribeId, kind: SpellKind, at: (u16, u16)) -> bool {
         if !self.ai_bucket_allows(owner, kind) {
             return false;
         }
@@ -961,7 +969,7 @@ impl GameMap {
 
     /// Whether `owner` holds a charge of `kind` ready to cast: a charge, a one-shot or free spells (the original
     /// also accepts the spell's cost in mana; ours always pays it as charges).
-    fn ai_charged(&self, owner: TribeId, kind: SpellKind) -> bool {
+    pub(crate) fn ai_charged(&self, owner: TribeId, kind: SpellKind) -> bool {
         self.tribe_state
             .get(owner as usize)
             .and_then(|t| t.spells.slot(kind))

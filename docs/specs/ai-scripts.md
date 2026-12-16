@@ -479,12 +479,11 @@ their meaning only comes from their name.
 
 **Implementation status** (`crate::ai::state::bit_for`, `ai_script.rs`): every token in this table is parsed and
 stored as a per-tribe bit regardless (`NativeAi`'s own bitset, `ai_set_state`), but only `CONSTRUCT_BUILDING`,
-`TRAIN_PEOPLE`, `DEFEND`, `DEFEND_BASE`, `POPULATE_DRUM_TOWER`, `BUILD_VEHICLE` and `AUTO_ATTACK` are actually read by the current
-native engine (`ai_state` call sites). `FETCH_WOOD`, `MED_MAN_GET_WILD_PEEPS` (`SHAMAN_GET_WILDS`),
-`HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`, `PREACH` and `SUPER_DEFEND`
-(`FIREWARRIOR_DEFEND`) are stored but never consumed - e.g. cpscr021 (level 7's red/yellow) turns on all of
-these at setup expecting shaman-gathers-wildmen, preaching and firewarrior-specific
-defence, none of which currently do anything beyond the bit flip ([todo/ai.md](../todo/ai.md); the
+`TRAIN_PEOPLE`, `DEFEND`, `DEFEND_BASE`, `POPULATE_DRUM_TOWER`, `BUILD_VEHICLE`, `AUTO_ATTACK`, `PREACH`
+(`PREACH_AT_MARKER`) and `SHAMAN_GET_WILDS` (the get-wildmen task, `ai_marker::WildHunt`) are actually read by the
+current native engine (`ai_state` call sites). `FETCH_WOOD`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK` and
+`SUPER_DEFEND` (`FIREWARRIOR_DEFEND`) are stored but never consumed - e.g. cpscr021 (level 7's red/yellow) turns
+on all of these at setup, none of which currently do anything beyond the bit flip ([todo/ai.md](../todo/ai.md); the
 generic native-AI scope note at `ai.rs`'s own module doc didn't break these out by name before).
 
 | Token | Internal | Effect when ON |
@@ -499,7 +498,7 @@ generic native-AI scope note at `ai.rs`'s own module doc didn't break these out 
 | 1035 | 7 `POPULATE_DRUM_TOWER` | - ("filling a drum tower's garrison", a native task, rev/ai.md "Native AI"; rules not traced). Ours (`ai_garrison.rs`) [guess]: every 64 turns, one idle follower goes into each own finished drum tower with room, firewarriors first, then warriors, then preachers, the nearest of its kind |
 | 1036 | 8 `DEFEND` | every follower not at a marker or in a hut defends the shaman |
 | 1037 | 9 `DEFEND_BASE` | 8 warriors and firewarriors circle the reincarnation site, losses not replaced; needs 1043 ON and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 |
-| 1038 | 10 `SPELL_DEFENCE` | `x z ON`: where the shaman is stationed (rev/buildings.md "Training speed and shaman stationing"). Ours (`ai_station.rs`): each turn one of 9 cells round the point (its own, then the square round it, our order) is searched for an own finished drum tower she can reach; she goes in, the first occupant out if it is full; with none after the 9th, she walks to the first reachable of them. Only while she is free (`ai_free_shaman`); the search restarts every 256 turns |
+| 1038 | 10 `SPELL_DEFENCE` | `x z ON`: where the shaman is stationed (rev/buildings.md "Training speed and shaman stationing"). Ours (`ai_station.rs`): each turn one of 9 cells round the point (its own, then the square round it, our order) is searched for an own finished drum tower she can reach; she goes in, the first occupant out if it is full; with none after the 9th, she walks to the first reachable of them. Only while she is free (`ai_free_shaman`) and no get-wildmen task runs; the search restarts every 256 turns |
 | 1039 | 11 `PREACH` | needed by `PREACH_AT_MARKER`, and lets the AI send idle preachers to preach at random spots near home when `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 [exe] (native task 11, rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)") |
 | 1040-1042 | 12-14 `BUILD_WALLS`, `SABOTAGE`, `SPELL_OFFENSIVE` | unused or one use |
 | 1043 | 15 `SUPER_DEFEND` | spelled `FIREWARRIOR_DEFEND` in scripts, see 1037 |
@@ -771,9 +770,16 @@ confirmed as task 24").
     marker, snapped to the 2x2-cell grid (no such cell in 23 tries: nobody moves). Ghosts get no order. What a
     housed or boarded person then does is unverified. Nobody returns.
 
-  Ours, each to the marker cell's centre (the first a guess, to be replaced, [todo/ai.md](../todo/ai.md)):
-  `CONVERT_AT_MARKER` runs the `SPELL_ATTACK` errand with Convert (`GameMap::ai_spell_attack`: walks there, casts
-  if charged, walks home); `PREACH_AT_MARKER` as task 11 (`ai_marker.rs`, `GameMap::ai_preach_at`): `STATE_PREACH`, nobody of the
+  Ours (`ai_marker.rs`): `CONVERT_AT_MARKER` as the original (`GameMap::ai_convert_at`: the one-shot target), its
+  task as `WildHunt` (`tend_ai_wild_hunts`, every turn): started with `STATE_SHAMAN_GET_WILDS` on, a wildman on
+  the map and the shaman idle in the open; the target the marker's, else the wildman nearest home [guess], snapped
+  to walkable land (`rally_point`); she walks there; each turn the target takes whichever of itself and its four
+  neighbours 6 cells off (x first) has the most wildmen in a 7x7-cell square [6 marker units read as cells]; she
+  casts Convert through the AI's cast path (charged, bucket, `ai_cast_at`) once it is in range after arriving, or on
+  the way at more than 4 wildmen round her with at most 3 at the target; she stops with none left or after 600 turns
+  [ours: one a turn, the original counts busy task slots]. The station search waits while it runs. Not modelled:
+  the vehicle and reachability check before starting.
+  `PREACH_AT_MARKER` as task 11 (`ai_marker.rs`, `GameMap::ai_preach_at`): `STATE_PREACH`, nobody of the
   tribe preaching on the marker cell or a preacher walking there; the eligible preacher (idle in the open, resting
   in a hut, or preaching; not in a tower or another building, not a ghost) first within 18 cells on both axes in
   list order, else the nearest, comes out of its hut and walks there; its own scan starts each sermon

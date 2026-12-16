@@ -824,7 +824,7 @@ impl Env for ScriptEnv<'_> {
             }
             "CONVERT_AT_MARKER" => {
                 if let Some(at) = self.marker_centre(&call.args) {
-                    self.map.ai_spell_attack(self.owner, SpellKind::Convert, at);
+                    self.map.ai_convert_at(self.owner, at);
                 }
                 None
             }
@@ -2661,16 +2661,27 @@ mod tests {
 
     #[test]
     fn convert_at_marker_sends_the_shaman_to_cast_convert_there() {
-        let mut map = spell_attack_map();
-        map.tribe_state[TribeId::Red as usize]
-            .spells
-            .set(SpellKind::Convert, Availability::Provided { shots: 1 });
-        run_marker_call(&mut map, "CONVERT_AT_MARKER", 5);
-        let cast = (0..3000).any(|_| {
-            map.tick();
-            map.casts(TribeId::Red, SpellKind::Convert) == 1
-        });
-        assert!(cast);
+        let converted = |state: bool| {
+            let mut map = spell_attack_map();
+            map.tribe_state[TribeId::Red as usize]
+                .spells
+                .set(SpellKind::Convert, Availability::Provided { shots: 1 });
+            for (x, z) in [(24, 10), (25, 10), (24, 11)] {
+                map.spawn(
+                    crate::tribes::Owner::Wild,
+                    UnitKind::Wildman,
+                    (x * 512, z * 512),
+                );
+            }
+            map.ai_set_state(TribeId::Red, crate::ai::state::SHAMAN_GET_WILDS, state);
+            run_marker_call(&mut map, "CONVERT_AT_MARKER", 5);
+            (0..3000).any(|_| {
+                map.tick();
+                map.casts(TribeId::Red, SpellKind::Convert) == 1
+            })
+        };
+        assert!(!converted(false), "only through the get-wildmen task");
+        assert!(converted(true));
     }
 
     #[test]

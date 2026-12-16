@@ -62,7 +62,7 @@ fn centre((x, z): (i32, i32)) -> (u16, u16) {
 
 impl GameMap {
     /// Each computer tribe with `STATE_SPELL_DEFENCE` on and its shaman free (`ai_free_shaman`): one step of its
-    /// station search.
+    /// station search, paused while its get-wildmen task runs (`ai_marker::WildHunt`).
     pub(crate) fn tend_ai_stations(&mut self) {
         let restart = RESTART.fires(self.now, 0);
         for i in 0..self.ai.len() {
@@ -70,10 +70,11 @@ impl GameMap {
                 s.step = 0;
             }
             let owner = self.ai[i].owner;
-            let Some(station) = self.ai[i]
-                .station
-                .filter(|s| !s.settled() && self.ai[i].state(crate::ai::state::SPELL_DEFENCE))
-            else {
+            let Some(station) = self.ai[i].station.filter(|s| {
+                !s.settled()
+                    && self.ai[i].state(crate::ai::state::SPELL_DEFENCE)
+                    && self.ai[i].wild_hunt.is_none()
+            }) else {
                 continue;
             };
             let Some(shaman) = self

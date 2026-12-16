@@ -2461,6 +2461,7 @@ impl GameMap {
             self.tend_ai_buckets();
             self.tend_native_ai();
             self.tend_ai_spell_attacks();
+            self.tend_ai_wild_hunts();
             self.tend_ai_stations();
             self.tend_ai_spellcasting();
             self.tend_ai_defense();

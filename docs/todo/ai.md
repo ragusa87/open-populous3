@@ -21,22 +21,14 @@ live: when red trains, and what the bridge really triggers".
 ## Native engine
 - [ ] [spec] `SEND_ALL_PEOPLE_TO_MARKER` with housed or boarded people (rev/ai.md "Rally, preach and convert at a
   marker"): what the held move does to them (ours: out at the door, then the move), and the spiral's turn order.
-- [ ] `CONVERT_AT_MARKER`: drop the `SPELL_ATTACK` errand; store a one-shot target for the get-wildmen task, and
-  implement that task under `STATE_MED_MAN_GET_WILD_PEEPS` (`SHAMAN_GET_WILDS`): only while a wildman exists, the
-  shaman only if at rest, walk to the target, drift toward the densest wildmen in 6-unit steps, cast Convert in
-  range when mana and the recent-casts bucket allow (or early on the way with more than 4 wildmen round her), stop
-  where she is, give up after the busy-slot counter passes 600 (same sections). Also lets the shaman stationing
-  search pause while it runs (item below). The target search used without a marker is not traced: round home
-  [guess].
+- [ ] [spec] The get-wildmen task's own target search without a `CONVERT_AT_MARKER` cell (ours: the wildman nearest
+  home), the unit of its 6-step drift (ours: cells), and its start check on vehicles and reachability (ours: none)
+  (rev/ai.md "Rally, preach and convert at a marker").
 - [ ] Task 9's preacher patrol: with `STATE_PREACH` on and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0, the base-watch
   task sends, on a 1-in-2 roll (else a spare defender), the nearest eligible preacher to preach at a random point
   round home (same sections).
-- [ ] Shaman stationing leftover (ai-scripts.md "States" `SPELL_DEFENCE`): the "get wildmen" task (2) that pauses
-  the search does not exist here. (A tower that lost wood is under construction again, so it is skipped until
-  repaired, as the original's building state 1.)
-- [ ] The six `STATE_*` bits stored but never read: `FETCH_WOOD`, `SHAMAN_GET_WILDS`, `HOUSE_A_PERSON`,
-  `BRING_NEW_PEOPLE_BACK`, `PREACH`, `FIREWARRIOR_DEFEND` (cpscr021 turns them on; ai-scripts.md "States").
-  `PREACH` and `SHAMAN_GET_WILDS` are now traced (the items above).
+- [ ] The four `STATE_*` bits stored but never read: `FETCH_WOOD`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`,
+  `FIREWARRIOR_DEFEND` (cpscr021 turns them on; ai-scripts.md "States").
 - [ ] [spec] Garrison and vehicle tasks as the original runs them: how task 14/16 picks and evicts a drum tower's
   garrison, what `STATE_BUILD_VEHICLE` builds and how many, how `ATTACK_BY_BOAT`/`_BALLOON` boards, lands and
   brings back, how `VEHICLE_PATROL` uses its 4 markers. Ours are guesses (`ai_garrison.rs`, `ai_vehicles.rs`,

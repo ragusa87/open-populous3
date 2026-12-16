@@ -1,6 +1,7 @@
 //! A computer tribe's marker tasks (rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)",
 //! ai-scripts.md "People, buildings and orders"): `SEND_ALL_PEOPLE_TO_MARKER` rallies the whole tribe at one point
-//! found round the marker, `PREACH_AT_MARKER` sends one preacher to preach there.
+//! found round the marker, `PREACH_AT_MARKER` sends one preacher to preach there, `CONVERT_AT_MARKER` gives the
+//! get-wildmen task (`WildHunt`, `STATE_SHAMAN_GET_WILDS`) its next target.
 
 use crate::map::GameMap;
 use crate::path::Ground;
@@ -12,6 +13,24 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 pub const RALLY_TRIES: usize = 23;
 /// A preacher this close to the marker on both axes, in cells, is taken at once (task 11's nearest search).
 pub const NEAR_ENOUGH_CELLS: i32 = 18;
+/// The square round a point the get-wildmen task counts wildmen in, cells either side (task 2).
+pub const WILD_RADIUS: i32 = 3;
+/// How far the get-wildmen target moves at a try, cells (task 2's 6 marker units, read as cells).
+pub const WILD_STEP: i32 = 6;
+/// The get-wildmen task gives up once its counter passes this (task 2).
+pub const WILD_GIVE_UP: u16 = 600;
+/// More wildmen than this round her or at the target: the walk is cut short (task 2).
+pub const WILD_CROWD: usize = 4;
+/// At most this many at the target while she walks: she may cast early at a crowd round her (task 2).
+pub const WILD_FEW: usize = 3;
+
+/// The get-wildmen task under way (rev/ai.md "Rally, preach and convert at a marker", task 2): the shaman walked to
+/// `target`, which drifts toward the densest wildmen; `counter` counts its turns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WildHunt {
+    pub target: (u16, u16),
+    pub counter: u16,
+}
 
 /// The first `n` offsets of an outward square spiral: the centre, then legs of 1, 1, 2, 2, 3, 3... cells turning
 /// east, +z, west, -z [the original's turn order is not given: rev/ai.md names only an outward square spiral].
@@ -194,6 +213,167 @@ impl GameMap {
     }
 }
 
+impl GameMap {
+    /// `CONVERT_AT_MARKER`: the next get-wildmen task goes to `at` instead of searching; a later call before it
+    /// starts overwrites it. Nothing else: no task, no order.
+    pub(crate) fn ai_convert_at(&mut self, owner: TribeId, at: (u16, u16)) {
+        if let Some(i) = self.ai_index(owner) {
+            self.ai[i].convert_target = Some(at);
+        }
+    }
+
+    /// Wildmen in the square of `WILD_RADIUS` cells round `at`'s cell.
+    fn wildmen_round(&self, at: (u16, u16)) -> usize {
+        let (cx, cz) = cell_of(at);
+        let size = self.terrain.size() as i32;
+        let gap = |a: i32, b: i32| {
+            let d = (a - b).rem_euclid(size);
+            d.min(size - d)
+        };
+        self.units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Wildman && u.is_alive())
+            .filter(|u| {
+                let (x, z) = cell_of((u.x, u.z));
+                gap(x, cx) <= WILD_RADIUS && gap(z, cz) <= WILD_RADIUS
+            })
+            .count()
+    }
+
+    /// The target with the most wildmen of it and its four `WILD_STEP` neighbours (x first, then z), the first
+    /// best kept.
+    fn wild_climb(&self, target: (u16, u16)) -> ((u16, u16), usize) {
+        let step = (WILD_STEP as u32 * WORLD_UNITS_PER_CELL) as u16;
+        [
+            target,
+            (target.0.wrapping_add(step), target.1),
+            (target.0.wrapping_sub(step), target.1),
+            (target.0, target.1.wrapping_add(step)),
+            (target.0, target.1.wrapping_sub(step)),
+        ]
+        .into_iter()
+        .map(|t| (t, self.wildmen_round(t)))
+        .fold((target, 0), |best, c| if c.1 > best.1 { c } else { best })
+    }
+
+    /// Whether the shaman may cast Convert now: not already casting or on her way to, charged, and the recent-casts
+    /// bucket has room.
+    fn wild_cast_gates(&self, owner: TribeId) -> bool {
+        let free = self
+            .shaman_of(owner)
+            .is_some_and(|s| s.walking_to_cast().is_none() && s.casting().is_none());
+        free && self.ai_charged(owner, crate::spell_book::SpellKind::Convert)
+            && self.ai_bucket_allows(owner, crate::spell_book::SpellKind::Convert)
+    }
+
+    /// The get-wildmen task's start: with `STATE_SHAMAN_GET_WILDS` on and a wildman on the map, the target is the
+    /// `CONVERT_AT_MARKER` cell (taken once) or else the wildman nearest home [guess: the original's search is not
+    /// traced], snapped to walkable land (`rally_point`); her at rest (idle in the open), she walks there.
+    fn start_wild_hunt(&mut self, i: usize) {
+        let owner = self.ai[i].owner;
+        if !self.ai[i].state(crate::ai::state::SHAMAN_GET_WILDS)
+            || !self
+                .units
+                .iter()
+                .any(|u| u.kind == UnitKind::Wildman && u.is_alive())
+        {
+            return;
+        }
+        let home = self.ai_home(owner);
+        let wanted = self.ai[i].convert_target.take().or_else(|| {
+            let home = home?;
+            self.units
+                .iter()
+                .filter(|u| u.kind == UnitKind::Wildman && u.is_alive())
+                .min_by_key(|u| (crate::map::torus_dist2(home, (u.x, u.z)), u.id))
+                .map(|u| (u.x, u.z))
+        });
+        let Some(target) = wanted.and_then(|w| self.rally_point(w)) else {
+            return;
+        };
+        let Some(shaman) = self
+            .shaman_of(owner)
+            .filter(|s| s.is_alive() && s.in_the_open() && s.action == Action::Idle)
+            .map(|s| s.id)
+        else {
+            return;
+        };
+        self.apply(&crate::command::Command::OrderUnit {
+            player: owner,
+            unit: shaman,
+            order: crate::unit::Order::MoveTo {
+                x: target.0,
+                z: target.1,
+            },
+        });
+        self.ai[i].wild_hunt = Some(WildHunt { target, counter: 0 });
+    }
+
+    /// One turn of a running get-wildmen task; whether it goes on.
+    fn step_wild_hunt(&mut self, owner: TribeId, hunt: &mut WildHunt) -> bool {
+        let Some((shaman, at, resting)) = self
+            .shaman_of(owner)
+            .filter(|s| s.is_alive())
+            .map(|s| (s.id, (s.x, s.z), s.action == Action::Idle))
+        else {
+            return false;
+        };
+        let stand_down = |map: &mut GameMap| {
+            map.apply(&crate::command::Command::OrderUnit {
+                player: owner,
+                unit: shaman,
+                order: crate::unit::Order::Stop,
+            });
+        };
+        hunt.counter += 1;
+        if hunt.counter > WILD_GIVE_UP {
+            stand_down(self);
+            return false;
+        }
+        let (target, n) = self.wild_climb(hunt.target);
+        hunt.target = target;
+        let cast = |map: &mut GameMap| {
+            map.ai_cast_at(owner, crate::spell_book::SpellKind::Convert, target);
+        };
+        if !resting && n <= WILD_FEW {
+            if self.wildmen_round(at) > WILD_CROWD && self.wild_cast_gates(owner) {
+                cast(self);
+                return false;
+            }
+            return true;
+        }
+        if n == 0 {
+            stand_down(self);
+            return false;
+        }
+        let in_range = self
+            .cast_range(owner, crate::spell_book::SpellKind::Convert)
+            .is_some_and(|r| crate::cast_range::within(at, target, r));
+        if in_range && self.wild_cast_gates(owner) {
+            cast(self);
+            return false;
+        }
+        true
+    }
+
+    /// Each computer tribe's get-wildmen task, every turn: started when none runs (`start_wild_hunt`), else one
+    /// step: count the wildmen round the target and move it toward more, cast Convert there once in range (early at
+    /// a crowd round her while she walks), stand down with none left or after `WILD_GIVE_UP` turns [ours: one per
+    /// turn, the original adds its busy task slots].
+    pub(crate) fn tend_ai_wild_hunts(&mut self) {
+        for i in 0..self.ai.len() {
+            let owner = self.ai[i].owner;
+            match self.ai[i].wild_hunt {
+                None => self.start_wild_hunt(i),
+                Some(mut hunt) => {
+                    let goes_on = self.step_wild_hunt(owner, &mut hunt);
+                    self.ai[i].wild_hunt = goes_on.then_some(hunt);
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -354,6 +534,81 @@ mod tests {
             Action::Walking { to: (0, 0) }
         );
         assert!(map.unit(garrison).unwrap().inside.is_some());
+    }
+
+    fn wild_on(map: &mut GameMap) {
+        let i = map.ai_index(TribeId::Red).unwrap();
+        map.ai[i].set_state(crate::ai::state::SHAMAN_GET_WILDS, true);
+        let t = &mut map.tribe_state[TribeId::Red as usize];
+        t.spells.set(
+            crate::spell_book::SpellKind::Convert,
+            crate::spell_book::Availability::Unlimited,
+        );
+    }
+
+    #[test]
+    fn convert_at_marker_alone_does_nothing() {
+        let mut map = red_land();
+        let shaman = map.shaman_of(TribeId::Red).unwrap().id;
+        map.spawn(
+            crate::tribes::Owner::Wild,
+            UnitKind::Wildman,
+            (30 * 512, 20 * 512),
+        );
+        map.ai_convert_at(TribeId::Red, (30 * 512, 20 * 512));
+        map.tend_ai_wild_hunts();
+        assert!(!moving(&map, shaman), "STATE_SHAMAN_GET_WILDS off");
+        let i = map.ai_index(TribeId::Red).unwrap();
+        assert!(map.ai[i].convert_target.is_some());
+    }
+
+    #[test]
+    fn the_shaman_walks_to_the_marker_and_converts_the_wildmen_there() {
+        let mut map = red_land();
+        wild_on(&mut map);
+        let wild: Vec<UnitId> = [(40, 20), (41, 20), (40, 21)]
+            .into_iter()
+            .map(|(x, z)| {
+                map.spawn(
+                    crate::tribes::Owner::Wild,
+                    UnitKind::Wildman,
+                    (x * 512, z * 512),
+                )
+                .id
+            })
+            .collect();
+        map.ai_convert_at(TribeId::Red, (40 * 512 + 256, 20 * 512 + 256));
+        let mut cast = false;
+        for _ in 0..600 {
+            map.tick();
+            cast |= map.casts(TribeId::Red, crate::spell_book::SpellKind::Convert) > 0;
+            if cast {
+                break;
+            }
+        }
+        assert!(cast, "she cast Convert there");
+        let i = map.ai_index(TribeId::Red).unwrap();
+        assert!(map.ai[i].convert_target.is_none(), "taken once");
+        assert!(wild.iter().all(|&w| map.unit(w).is_some()));
+    }
+
+    #[test]
+    fn the_target_drifts_toward_the_densest_wildmen() {
+        let mut map = red_land();
+        for (x, z) in [(46, 20), (47, 20), (46, 21)] {
+            map.spawn(
+                crate::tribes::Owner::Wild,
+                UnitKind::Wildman,
+                (x * 512, z * 512),
+            );
+        }
+        map.spawn(
+            crate::tribes::Owner::Wild,
+            UnitKind::Wildman,
+            (40 * 512, 20 * 512),
+        );
+        let (t, n) = map.wild_climb((40 * 512 + 256, 20 * 512 + 256));
+        assert_eq!((cell_of(t), n), ((46, 20), 3));
     }
 
     #[test]

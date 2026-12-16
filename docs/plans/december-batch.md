@@ -1,6 +1,6 @@
 # December batch: tribe-out, AI marker tasks, huts and repairs, formations, original menu look
 
-**Status (2026-12-16):** 1, 2a, 2b done. Next: 2c.
+**Status (2026-12-16):** 1, 2a-2c done. Next: 2d.
 
 Five topics whose specs landed in the 2026-12-15 analysis (commit 5aa7d9c). One commit per step, each with its
 tests, its spec text moved over and its backlog line removed. The original menu look (step 5) has its own plan,
@@ -26,7 +26,7 @@ tests, its spec text moved over and its backlog line removed. The original menu 
   than 4 of 10 task slots free: map onto however ours counts AI tasks, note the mapping); the nearest eligible
   preacher (at rest incl. housed, tower garrisons/ghosts/staffed occupants out); an attack walk to the cell, then a
   sermon there repeating until re-tasked; no return.
-- [ ] 2c. `CONVERT_AT_MARKER` as a one-shot target for a new get-wildmen task (`STATE_SHAMAN_GET_WILDS`): drop the
+- [x] 2c. `CONVERT_AT_MARKER` as a one-shot target for a new get-wildmen task (`STATE_SHAMAN_GET_WILDS`): drop the
   `SPELL_ATTACK` errand; the task runs only while a wildman exists, the shaman at rest at its start; walk to the
   target, drift it toward the densest wildmen (radius-3 squares, +-6 steps), cast Convert in range when mana and
   the recent-casts bucket allow (or early with > 4 wildmen round her), stop where she is; give up past the 600
