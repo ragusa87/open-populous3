@@ -219,15 +219,15 @@ impl ManaPool {
     }
 }
 
-/// `[ours]`: the exe scales its own advisor estimate by an undecoded global byte (`0x89D161`,
-/// rev/economy.md "The mana bar (HUD)"). Lacking it, this reads `SpellStats::advisor_seconds` as "the
-/// candidate should be full in about this long" and spreads its own cost over that many income periods.
+/// `[ours]`: the exe scales its own advisor estimate by an undecoded global byte (rev/economy.md "The mana bar
+/// (HUD)"). Lacking it, this reads `SpellStats::advisor_seconds` as "the candidate should be full in about this
+/// long" and spreads its own cost over that many income periods, rounded up.
 fn advisor_eta(book: &SpellBook, update_every: Every) -> Mana {
     let Some(stats) = book.charging_candidate() else {
         return Mana::ZERO;
     };
     let periods = (Ticks::secs(stats.advisor_seconds).get() / update_every.period()).max(1);
-    Mana(stats.cost / periods)
+    Mana(stats.cost.div_ceil(periods))
 }
 
 #[cfg(test)]
@@ -385,14 +385,14 @@ mod tests {
     }
 
     #[test]
-    fn income_comes_every_16_turns() {
+    fn income_comes_every_4_turns() {
         let mut b = SpellBook::new();
         let mut pool = ManaPool {
             bank: Mana::ZERO,
             ..ManaPool::default()
         };
         let mut now = Tick::ZERO;
-        for _ in 0..32 {
+        for _ in 0..8 {
             now = now.next();
             pool.tick(
                 now,
@@ -493,7 +493,7 @@ mod tests {
         assert_eq!(
             pool.advisor_eta,
             Mana(1),
-            "blast: cost 40 over 30s / 16 turns = 22 periods"
+            "blast: cost 40 over 30 s / 4 turns = 90 periods, rounded up"
         );
     }
 

@@ -89,7 +89,8 @@ pub struct Training {
 /// Mana income (huts-and-training.md "Huts" rule 7, rev/economy.md "Income").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Income {
-    /// `MANA_UPDATE_FREQ` + 1: the income's own rhythm [exe].
+    /// The income's rhythm: every 4 turns, the exe's own mask 3 (rev/economy.md "Income", measured);
+    /// `constant.dat`'s `MANA_UPDATE_FREQ` never reaches it.
     pub update_every: Every,
     /// `HUMAN_MANA_ADJUST` (a fraction, ×1.25 default; the file's percent over 100): always used today, no AI/controller type exists yet
     /// to pick `COMPUTER_MANA_ADJUST` instead.
@@ -438,7 +439,7 @@ impl Balance {
                 computer_firewarrior_mana: 1000,
             },
             income: Income {
-                update_every: Every::new(16),
+                update_every: Every::new(4),
                 human_adjust_num: 5,
                 human_adjust_den: 4,
                 computer_adjust_num: 1,
@@ -588,13 +589,6 @@ impl Balance {
             t.top_band = v;
         }
         let i = &mut self.income;
-        if let Some(period) = raw
-            .get("MANA_UPDATE_FREQ")
-            .map(|v| v.saturating_add(1))
-            .filter(|p| p.is_power_of_two())
-        {
-            i.update_every = Every::new(period);
-        }
         if let Some(v) = raw.get("HUMAN_MANA_ADJUST") {
             (i.human_adjust_num, i.human_adjust_den) = (v, 100);
         }
@@ -825,16 +819,16 @@ P3CONST_SUPER_WARRIOR_DT_RADIUS = 2
                 i.human_adjust_den,
                 i.shaman
             ),
-            (Every::new(32), 150, 100, 33)
+            (Every::new(4), 150, 100, 33)
         );
         assert_eq!((i.computer_adjust_num, i.computer_adjust_den), (40, 100));
     }
 
     #[test]
-    fn a_mana_update_freq_that_is_not_a_mask_is_ignored() {
+    fn mana_update_freq_never_reaches_the_income() {
         let mut balance = Balance::ours();
         balance.apply_constants(
-            &pop3_format::Constants::parse(b"P3CONST_MANA_UPDATE_FREQ = 20\n").unwrap(),
+            &pop3_format::Constants::parse(b"P3CONST_MANA_UPDATE_FREQ = 15\n").unwrap(),
         );
         assert_eq!(
             balance.income.update_every,

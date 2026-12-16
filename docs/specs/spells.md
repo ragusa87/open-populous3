@@ -275,7 +275,7 @@ Per player (`GameMap::tribe_state[owner].mana`): `ManaPool { bank, incoming, rec
 `Mana`. As in the original [exe] (rev/economy.md "Mana rules"), two entry points:
 - `add(amount)`: mana gained during the turn (a reward) only goes to `incoming`;
 - `tick(now, income, book, stores)`, once per turn from `GameMap::tick`: `income` (`GameMap::mana_income`,
-  huts-and-training.md "Mana" rule 7) every 16 turns (`MANA_EVERY`), recomputing `advisor_eta` from `book` at the
+  huts-and-training.md "Mana" rule 7) every 4 turns (`balance::Income::update_every`, rev/economy.md "Income"), recomputing `advisor_eta` from `book` at the
   same time (below), then what the reservoir releases (below), then `distribute`: a training building making nothing refunds its store first
   (`Production::refund`); half of `incoming` offers the training buildings still making something a share each
   (`production::charge`, huts-and-training.md "Mana"); what they do not take, plus the other half, charges the
@@ -309,8 +309,8 @@ The HUD mana bar (`hud/mana.rs`, `ManaPool::advisor_fraction`) is not `bank` aga
 (rev/economy.md "The mana bar (HUD)"): always full with nothing charging (`advisor_eta` zero, from
 `SpellBook::charging_candidate`, returning the first charging spell's `SpellStats`), otherwise `received`
 against `advisor_eta` scaled ~1.78x (`456 / 256`, confirmed). `advisor_eta` itself is `[ours]`: the exe scales
-its own estimate by an undecoded global byte (`0x89D161`); lacking it, `advisor_eta` spreads the candidate's
-`advisor_seconds` (`SPELL_<X>_OPT_S`) over that many income periods against its own `cost`, not the exe's own
+its own estimate by an undecoded global byte (rev/economy.md "The mana bar (HUD)"); lacking it, `advisor_eta` spreads the candidate's
+`advisor_seconds` (`SPELL_<X>_OPT_S`) over that many income periods against its own `cost` (rounded up), not the exe's own
 "share the picker returns" against its own mana scale. A fill/track bar: the tribe's own accent colour
 (`sites::tribe_color`) filled, a fixed colour for the rest; no flash (two more undecoded flags, not confirmed
 to even be the same signal as each other). In generated/no-original mode `cost` is still our own tiny
@@ -427,7 +427,7 @@ Reading the columns:
 - Cost is the mana of one cast ("Mana cost of firing spell" in the file's comments). The AI scripts read it as
   `INT_M_SPELL_x_COST`.
   - Armageddon, bloodlust and teleport have no cost entry.
-  - Mana: start 30 000, cap 1 000 000, updated every `MANA_UPDATE_FREQ` + 1 = 16 turns. Income is scaled by
+  - Mana: start 30 000, cap 1 000 000, updated every 4 turns (the file's `MANA_UPDATE_FREQ` 15 is never read, rev/economy.md "Income"). Income is scaled by
     `HUMAN_MANA_ADJUST` 125 % for humans and `COMPUTER_MANA_ADJUST` 50 % for computer players.
   - A shaman's death loses 25 % of her tribe's mana, and her killer gains 25 % (`SHAMEN_DEAD_MANA_%_LOST/GAIN`),
     after a 1000-turn delay [files]. Correction [exe]: the exe's own killer share is 0 %, so only the loss applies

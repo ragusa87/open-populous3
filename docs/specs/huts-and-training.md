@@ -17,7 +17,7 @@ Tags: **[files]** decoded `levels/constant.dat` (constants.md), **[community]** 
 | `MANA_F_BRAVE`, `_WARR`, `_SPY`, `_PREACH`, `_SWARR`, `_SHAMEN` | 15, 4, 4, 4, 4, 30 | mana per person; only `_SHAMEN` is read by the income [exe] |
 | `MANA_F_HOUSED`, `_WORKING`, `_TRAINING` | 100, 100, 50 % | factor by what the person is doing; not read by the income [exe] |
 | `MANA_F_HUT_LEVEL_1..3` | 100, 110, 120 % | factor for people in a hut of that size; not read by the income [exe] |
-| `MANA_UPDATE_FREQ` | 15 | ours: mana every 16 turns; the original ignores it and adds mana every 4 turns |
+| `MANA_UPDATE_FREQ` | 15 | not read: the original ignores it and adds mana every 4 turns, as ours |
 | `HUMAN_MANA_ADJUST`, `COMPUTER_MANA_ADJUST` | 125, 50 % | income factor by player type |
 | `HUMAN_TRAIN_MANA_WARR`, `_SPY`, `_PREACH`, `_SWARR` | 3500, 4000, 3500, 4000 | mana to train one (computer players: 1000 each) [exe] |
 | `TRAIN_MANA_BAND_00_03` .. `_21+` | 100, 125, 150, 175, 200, 250 % | cost factor by the tribe's number of that specialist (0-3, 4-7, 8-11, 12-15, 16-20, 21+) [exe] |
@@ -166,8 +166,8 @@ hut (max size) hides the red bar, it does not show it at 0.
    Wood held by size: uniform, not "+2 per size" as this entry's own earlier draft guessed to check - the
    trace's own "WOOD_HUT_2/_3 300" confirms every size costs the same 3 pieces / 300 wood
    (`BuildingKind::wood_cost`, already 3 for every hut size).
-7. **Mana** [exe] (`GameMap::mana_income`, headcount.rs; every `MANA_UPDATE_FREQ` + 1 = 16 turns; the original
-   adds it every 4 turns, its gate never reads the file's value, rev/economy.md "Income"), per tribe: sum
+7. **Mana** [exe] (`GameMap::mana_income`, headcount.rs; every 4 turns, as the
+   original, whose gate never reads the file's `MANA_UPDATE_FREQ`, rev/economy.md "Income"), per tribe: sum
    over its people of busy or idle mana (brave 15 / 4, warrior, spy, firewarrior and preacher 5 / 4, shaman 30
    always, wildmen and angel 0), then x `HUMAN_` or, for a computer player, `COMPUTER_MANA_ADJUST` (×1.25, ×0.5;
    8.8 fixed point in the original). "Busy" is probably inside a building or working: [ours] inside a hut, working on a

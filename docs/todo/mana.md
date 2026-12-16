@@ -6,9 +6,6 @@ Open work on mana (income, distribution, the HUD mana bar). Facts and traced beh
 themselves: [spells.md](spells.md).
 
 ## Distribution
-- [ ] Income cadence (rev/economy.md "Income", measured): the original adds mana every 4 turns (its gate
-  reads a fixed 3, never the file's `MANA_UPDATE_FREQ` 15), 4 times as often as ours; switch `GameMap::mana_income`
-  to every 4 turns (ticks are the original's turns) and re-check the mana bar's `advisor_eta` periods.
 - [ ] A cast's cost (rev/economy.md "Mana distribution and cast cost"): a human cast takes one charge and no
   mana; only the AI's mana-paid cast puts `-cost` into `incoming`. A human tribe never banks: mana no spell or
   training building takes is lost each turn (`START_MANA` goes into `incoming`). Check ours against both.
