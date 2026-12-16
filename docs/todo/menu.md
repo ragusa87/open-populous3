@@ -8,7 +8,9 @@ undone.
 ## Menus
 - [ ] Movies (ui-and-editor.md "Movies"): `pop3mask` after a lost level (not on Quit Level), `outro` after level 24,
   each before the level page; a decoder of our own in `pop3-format` (TGQ video, EA ADPCM sound) instead of `ffmpeg`.
-- [ ] [spec] The shape the original shows the movies' 320x352 frames at (rev/menus.md "Intro movie"; ours: 4:3).
+- [ ] Movie shape from the original (rev/menus.md "Intro movie", picture placement): the 320x352 movies are shown
+  20:11 (each frame pixel twice as wide as tall: 640x352 letterboxed in 640x480), not ours 4:3
+  (`movie::DISPLAY_ASPECT`); the 320x240 trailer at 4:3.
 - [ ] Menu behaviour leftovers (rev/menus.md "Front-end menus", logic part): Tab cycling list boxes, sliders
   (ours steps volumes by 10 %), the attract-mode demo after 3 idle minutes once replays exist.
 - [ ] Original menu look with the original files (rev/menus.md "Front-end menus", look part; ours keeps its

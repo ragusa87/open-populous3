@@ -551,10 +551,11 @@ Part of the original engine analysis ([index](README.md)).
   224-per-axis waypoint box, side-steps without replanning, replans only from its last stored waypoint or a failed
   boat leg, caches failed (from cell, to cell) searches for 16 turns, and never plans for attack or guard-post
   orders ("Route planning and following").
-- outcome.md "Automatic elimination" (`GameMap::die_with_shaman`, `check_elimination`): ours kills a tribe whose
-  reincarnation is off with its shaman and checks every tick; the original kills no one (the tribe plays on until
+- outcome.md "Automatic elimination" (`check_elimination`): matches now (ours used to kill a tribe whose
+  reincarnation is off with its shaman and check every tick): the original kills no one (the tribe plays on until
   its last person dies) and checks every 16 turns, counting persons only, housed and vehicle passengers included
-  ("Tribe-out check: every 16 turns").
+  ("Tribe-out check: every 16 turns"). Still differs: a tribe going out sinks its pillars and puts its buildings
+  on the fast decay clock (docs/todo/ai.md).
 - units.md `Dead` (`unit::REINCARNATION` 467, `REINCARNATION_DROWNED` 332): the original's rebirth comes on the
   468th turn after the death turn on land and the 333rd after a drowning, both measured ("Shaman reincarnation
   timing").

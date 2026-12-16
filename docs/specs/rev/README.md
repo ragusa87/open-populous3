@@ -65,7 +65,7 @@ Split from the single `pop3-rev-analysis.md` (its history: `git log -- docs/spec
 - [fog-of-war.md](fog-of-war.md): Fog of war.
 - [levels.md](levels.md): Level header tribes, level 54 and level names; Campaign progress and the settings file; The settings file (`CONFIG00.DAT`, 177 bytes); The campaign header (`SAVGAMnn.HDR`, 5016 bytes); The tutorial level; Campaign progress and the tutorial flag.
 - [sound.md](sound.md): Low-quality sound bank codec.
-- [menus.md](menus.md): Front-end menus; Navigation logic; Original look (rendering, specific to the original); Files and widget placement; Encyclopaedia; Logic; Original look (specific to the original).
+- [menus.md](menus.md): Front-end menus; Navigation logic; Intro movie; Original look (rendering, specific to the original); Files and widget placement; Encyclopaedia; Logic; Original look (specific to the original).
 - [impact.md](impact.md): Impact on our specs.
 - [open-questions.md](open-questions.md): Open questions.
 - [reference.md](reference.md): Reference; Executable layout; Front end, Encyclopaedia and messages; Campaign progress and settings files; Unit record; Commands; Tribe record [ghidra]; Constant table; Sound bank decoding.

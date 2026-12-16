@@ -987,14 +987,14 @@ discovery task's cadence (that task's own rhythm is not traced).
   the local player also kills the local player's shaman, wherever she is, if she is in person state 42
   (probably held in that prison, not checked); never seen live.
 - Wildman respawn from a dead person's spirit. Reader of level
-  flag 0x20. Who brings wood to a growing hut. What raises alert kind 7.
+  flag 0x20. What raises alert kind 7. (Who brings wood to a growing hut: its occupant braves, rev/buildings.md
+  "Who builds the next size".)
 - Plans taken by idle braves ("Measured on level 1: a warrior hut built by 6 braves"): the hut-return branch
   (+0x10 bit 0x40000, 0x4D9F00/0x43B2A0) and exactly which state changes reset the idle counter +0x87; why 4 of 6
   builders were in the wood sub-state at once against the "half, rounded down" budget.
-- Training: the 2026-12-04 hut made 8 warriors 100 turns apart after the second, but the store rule ("Mana
-  flows into the building") needs at least 256-512 turns per batch; and 1 752 turns passed between the first two.
-  Live check: log the hut's `+0x96` cost, `+0x98` store, `+0x9C` bit 0x80 and its occupants every turn while 8
-  braves queue into a fresh warrior hut.
+- Training: answered 2026-12-15 (one trainee at a time; ~100 turns = 12-turn leave gate + ~20 walking in +
+  66-68 store fill; the 1 752 turns was the player's late order). What holds the queue head back is open:
+  rev/buildings.md "The queue at the door".
 - Followers page ("Followers page"): what turns the boat and balloon rows on (a per-tribe flag with no setter
   found); the vehicle rows' select commands and the right-click camera cycles; whether person states 11/12/14
   really add to the Selected row's count in play.

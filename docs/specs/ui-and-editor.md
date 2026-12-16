@@ -487,8 +487,9 @@ Soon (`trailer`) (rev/menus.md "Front-end menus", rev/levels.md "Campaign progre
 music stops while one plays.
 Ours plays the intro only, with an install only (no movie with `--no-original`): New Game opens the level page and
 the intro plays over it (`Outcome::Intro`, `movie::PlayMovie`), centred at the largest 4:3 size the window holds,
-black around it (`movie::fit`; its 320x352 frames are not square pixels: shown 4:3, filling the front end's 640x480
-frame, a guess, `movie::DISPLAY_ASPECT`); any key or click skips it, the menu ignores input meanwhile
+black around it (`movie::fit`; its 320x352 frames are not square pixels: ours shows them 4:3,
+`movie::DISPLAY_ASPECT`, but the original shows them 20:11, 640x352 letterboxed in 640x480, rev/menus.md
+"Intro movie"); any key or click skips it, the menu ignores input meanwhile
 (`movie::no_movie`), the menu music stops and starts again after. Its sound plays at the Music channel's volume
 [ours]: the original has no volume setting for movies (its music volume argument is unread, rev/menus.md "Intro
 movie").

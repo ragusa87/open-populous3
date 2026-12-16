@@ -76,6 +76,53 @@ attract mode: 3 minutes without mouse input on the main menu or the Quit page st
 A page keeps its focused item between visits. No sound is played by any of this (only the multiplayer lobby's
 "player joined" sound exists in the front end).
 
+### Intro movie [exe, files]
+New Game past the tutorial prompt (`start_campaign` 0x4C3340) picks the intro by the language number (0x89BC6A,
+the `langNN.dat` number, language.md) through a switch over 1..11 (jump table 0x4C34EC; 0, 10 and any other
+value take the default case), plays it with `play_fmv(file, 1, 0, soundtrack, music volume)` (0x49CC80), then
+opens the star map:
+
+| Language | File (`FMV\`) | Soundtrack |
+|---|---|---|
+| 0 English, 10, any other value | `p3intro1.tgq` | 1 |
+| 2 German | `p3intro1.tgq` | 2 |
+| 1 French | `p3intro1.tgq` | 3 |
+| 6 Dutch | `p3intro1.tgq` | 4 |
+| 8 (Russian code page, "Files and widget placement" fonts) | `p3intro2.tgq` | 1 |
+| 7 Polish | `p3intro2.tgq` | 2 |
+| 5 Swedish | `p3intro2.tgq` | 3 |
+| 4 Spanish | `p3intro2.tgq` | 4 |
+| 3 (no text in the release checked) | `p3intro3.tgq` | 1 |
+| 9 (`tc` logo) | `p3introc.tgq` | 1 |
+| 11 Japanese | `p3introj.tgq` | 1 |
+
+```text
+soundtrack, 1-based: the exe passes 0, 2, 3 or 4 (never 1); a non-zero value sets player flag 0x4000 and is
+  stored at 0x98D3CC; the player (0x579A40) plays soundtrack 1 unless the flag is set and
+  1 <= value <= the file's soundtrack count, so 0 = the first soundtrack
+```
+- Files (French release): `p3intro1` and `p3intro2` hold four soundtracks each, `p3intro3` one; `p3introc` and
+  `p3introj` are absent. The three files decode to the same picture (identical video stream, 3 201 frames): only
+  the sound differs. So `p3intro1` holds English, German, French, Dutch in that order and `p3intro2` language 8,
+  Polish, Swedish, Spanish (from the exe's table, not by listening).
+- Volume: the fifth argument (music volume 0x895DB5) is never read by `play_fmv`, and no volume field of the
+  player's parameter block is set (the player's default, unverified). The gamma setting (0x89D16F, 0..0x200,
+  0x100 neutral) is passed in as `gamma * 100 / 256` (0x98D3C8).
+- Picture placement, every movie (all through `play_fmv`): the screen is set to 640x480, 16-bit, for the movie
+  (0x4B2310), and the player computes the destination rectangle (0x57C750) as:
+  ```text
+  w, h = the frame's own size (320 x 352 for the intro, pop3mask, outro and blogo; 320 x 240 for the trailer)
+  w *= 2                     flag 0x40, set by play_fmv's 2nd argument (1 at every call)
+  h *= 2                     flag 0x10 (3rd argument 1: only Coming Soon's trailer) or 0x20
+  x = (screen_w - w) / 2     flag 0x4, always set
+  y = (screen_h - h) / 2     flag 0x8, always set
+  ```
+  So the intro (and pop3mask, outro, blogo) is drawn 640 x 352 at (0, 64) of the 640x480 screen: each frame pixel
+  two screen pixels wide, a 20:11 picture with a band of 64 lines above and below. The trailer fills the screen,
+  640 x 480. The width doubling is one stretched DirectDraw Blt; with 0x10 the doubled height is each source line
+  blitted to two screen lines (0x57B185). What fills the two bands is not traced (the screen after the mode
+  change; unverified).
+
 ### Original look (rendering, specific to the original)
 - **Screen**: 640x480, 8-bit palette. Per frame, back to front: the static background image, list and edit boxes
   and slider tracks, the text shadows, the logo's shadow, the cursor glow, the texts, the logo (centred at x, its

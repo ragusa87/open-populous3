@@ -695,3 +695,8 @@ of 0x89C661, the multiplayer-game flag ("Reservoir").
 | 0x578D00 | one channel's frame decode |
 | 0x5798E0 | one frame for each channel, left then right |
 | 0x57A2D0 | EA-XA ADPCM chunk decode for the FMV movies |
+| 0x4C3340 | `start_campaign`: New Game intro movie by language, then the star map (menus.md "Intro movie") |
+| 0x49CC80 | `play_fmv(file, a, b, soundtrack, volume)`: full-screen movie; `volume` unread |
+| 0x579A40 | movie player setup: soundtrack pick (1-based, falls back to 1) |
+| 0x57C750 | movie destination rectangle: frame size, x2 width (flag 0x40) / height (0x10, 0x20), centred (0x4, 0x8) |
+| 0x57B0D8 | movie frame blit: one stretched Blt, or line by line when the height is doubled |
