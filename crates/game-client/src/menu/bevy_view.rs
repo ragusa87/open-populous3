@@ -67,7 +67,8 @@ impl Plugin for BevyMenuView {
                 .chain()
                 .after(super::input::menu_input)
                 .in_set(MenuSystems)
-                .run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))),
+                .run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused)))
+                .run_if(super::original_view::ours_draws),
         );
     }
 }

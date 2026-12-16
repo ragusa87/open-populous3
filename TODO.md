@@ -55,7 +55,7 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 - [UI and editor](docs/todo/ui.md): the game's own alerts, encyclopaedia, minimap leftovers, original panel
   and keymap leftovers, editor save and smooth brush.
 - [Tooltips](docs/todo/tooltips.md): a query for people, an in-game check of two rows.
-- [Menu and sandboxes](docs/todo/menu.md): the original menu look, star map, credits, the tutorial's first-run
+- [Menu and sandboxes](docs/todo/menu.md): original look leftovers (sliders, pointer), star map, credits, the tutorial's first-run
   prompt and rechecks, saved-game leftovers, more sandboxes.
 - [Camp fire](docs/todo/campfire.md): hover and tooltip; its purpose and the guard-post torches are `[spec]`.
 

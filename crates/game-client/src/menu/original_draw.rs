@@ -1,0 +1,626 @@
+//! The original look's frame, composed on the CPU (rev/menus.md "Original look (rendering, specific to the
+//! original)", "Files and widget placement"): a 640x480 palette picture from the front end's files
+//! (`pop3_format::fenew`), then turned to RGBA. Pure: the page's layout (`layout`) and the drawing (`compose`) only
+//! read what they are given.
+
+use super::pages::{Action, Page};
+use pop3_format::Sprite;
+use pop3_format::fenew::{Backdrop, FontRole, FrontEnd, HEIGHT, WIDTH};
+
+pub const W: i32 = WIDTH as i32;
+pub const H: i32 = HEIGHT as i32;
+/// Main-menu and options rows: the first's top, then one every `ROW_STEP` (139 + 30k).
+pub const ROW_TOP: i32 = 139;
+pub const ROW_STEP: i32 = 30;
+/// Back's top, on every page that has it.
+pub const BACK_TOP: i32 = 454;
+/// The options tabs' top and the centres of Game and Sound (the original's Graphics tab, at 470, is not ours).
+pub const TABS_TOP: i32 = 420;
+pub const GAME_TAB_X: i32 = 170;
+pub const SOUND_TAB_X: i32 = 320;
+/// A Yes/No page: its title's top, Yes and No below it.
+pub const CONFIRM_TOP: i32 = 160;
+/// A list page (the load page's layout): its title's top, the box's top-left and size in 16-pixel tiles, its rows.
+pub const LIST_TITLE_TOP: i32 = 130;
+pub const LIST_BOX: (i32, i32) = (80, 160);
+pub const LIST_TILES: (i32, i32) = (30, 12);
+pub const LIST_ROWS: usize = 9;
+pub const LIST_PITCH: i32 = 20;
+pub const BOX_PADDING: i32 = 6;
+const TILE: i32 = 16;
+/// The logo's centre height.
+pub const LOGO_Y: i32 = 60;
+
+/// Which of the two text sizes (the original's styles 2 and 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Size {
+    Big,
+    Small,
+}
+
+/// Which font of its size a text is drawn in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Idle,
+    Highlighted,
+    Label,
+    Title,
+}
+
+pub fn font_role(size: Size, state: State) -> FontRole {
+    match (size, state) {
+        (Size::Big, State::Idle) => FontRole::Idle33,
+        (Size::Big, State::Highlighted) => FontRole::Highlighted33,
+        (Size::Big, State::Label) => FontRole::Label33,
+        (Size::Big, State::Title) => FontRole::Title33,
+        (Size::Small, State::Idle) => FontRole::Idle20,
+        (Size::Small, State::Highlighted) => FontRole::Highlighted20,
+        (Size::Small, State::Label) => FontRole::Label20,
+        (Size::Small, State::Title) => FontRole::Title20,
+    }
+}
+
+fn shadow_role(size: Size) -> FontRole {
+    match size {
+        Size::Big => FontRole::Shadow33,
+        Size::Small => FontRole::Shadow20,
+    }
+}
+
+/// A text placed on the frame: its top-left, its size, and the entry it is (None: a title or a note).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placed {
+    pub text: String,
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub size: Size,
+    pub state: State,
+    pub entry: Option<usize>,
+}
+
+/// A page's whole layout: its texts, the list box (top-left and size in tiles) if any, and whether the logo shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Layout {
+    pub texts: Vec<Placed>,
+    pub list_box: Option<((i32, i32), (i32, i32))>,
+    pub logo: bool,
+}
+
+/// Text sizes, from the fonts.
+pub trait Metrics {
+    fn width(&self, size: Size, text: &str) -> i32;
+    fn height(&self, size: Size) -> i32;
+}
+
+/// A character's glyph index in a 224-glyph font: Latin-1 from 0x20, anything else as '?'.
+pub fn glyph(c: char) -> usize {
+    let code = c as u32;
+    if (0x20..=0xFF).contains(&code) {
+        code as usize - 0x20
+    } else {
+        '?' as usize - 0x20
+    }
+}
+
+impl Metrics for FrontEnd {
+    fn width(&self, size: Size, text: &str) -> i32 {
+        let font = self.font(font_role(size, State::Idle));
+        text.chars()
+            .filter_map(|c| font.sprites.get(glyph(c)))
+            .map(|s| s.width as i32)
+            .sum()
+    }
+
+    fn height(&self, size: Size) -> i32 {
+        let font = self.font(font_role(size, State::Idle));
+        font.sprites
+            .iter()
+            .map(|s| s.height as i32)
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+/// Whether a page is drawn in the original look: all but the typed save name and the shortcuts list, which keep ours
+/// [ours: no text field and no key list in the original's widgets].
+pub fn drawn_original(page: Page) -> bool {
+    !matches!(page, Page::NameSave | Page::Shortcuts)
+}
+
+fn list_page(page: Page) -> bool {
+    matches!(page, Page::Levels | Page::LoadGame | Page::SaveGame)
+}
+
+/// Where a page's texts go. `labels` are the entries' texts as shown, `highlighted` the entry drawn lit, `focus`
+/// the focused one (a list scrolls to keep it in view), `title` the page's, `note` the line under it, if any.
+pub fn layout(
+    page: Page,
+    entries: &[(String, Action)],
+    labels: &[String],
+    highlighted: Option<usize>,
+    focus: usize,
+    title: &str,
+    note: Option<&str>,
+    m: &impl Metrics,
+) -> Layout {
+    let mut out = Layout {
+        logo: page != Page::Paused,
+        ..Layout::default()
+    };
+    let state_of = |i: usize| match entries[i].1 {
+        Action::Label | Action::Inert => State::Label,
+        _ if highlighted == Some(i) => State::Highlighted,
+        _ => State::Idle,
+    };
+    let centred =
+        |text: &str, cx: i32, top: i32, size: Size, state: State, entry: Option<usize>| {
+            let w = m.width(size, text);
+            Placed {
+                text: text.to_string(),
+                x: cx - w / 2,
+                y: top,
+                w,
+                h: m.height(size),
+                size,
+                state,
+                entry,
+            }
+        };
+    let mut rows = 0;
+    let list: Vec<usize> = (0..entries.len())
+        .filter(|&i| list_page(page) && entries[i].1 != Action::Back)
+        .collect();
+    if list_page(page) {
+        out.texts.push(centred(
+            title,
+            W / 2,
+            LIST_TITLE_TOP,
+            Size::Big,
+            State::Title,
+            None,
+        ));
+        out.list_box = Some((LIST_BOX, LIST_TILES));
+        let at = list.iter().position(|&i| i == focus).unwrap_or(0);
+        let first = at
+            .saturating_sub(LIST_ROWS / 2)
+            .min(list.len().saturating_sub(LIST_ROWS));
+        for (row, &i) in list.iter().skip(first).take(LIST_ROWS).enumerate() {
+            let w = m.width(Size::Small, &labels[i]);
+            out.texts.push(Placed {
+                text: labels[i].clone(),
+                x: LIST_BOX.0 + BOX_PADDING + 6,
+                y: LIST_BOX.1 + BOX_PADDING + row as i32 * LIST_PITCH,
+                w: w.max(LIST_TILES.0 * TILE - 2 * BOX_PADDING - 12),
+                h: m.height(Size::Small),
+                size: Size::Small,
+                state: state_of(i),
+                entry: Some(i),
+            });
+        }
+    }
+    if page.is_confirm() {
+        out.texts.push(centred(
+            title,
+            W / 2,
+            CONFIRM_TOP,
+            Size::Big,
+            State::Title,
+            None,
+        ));
+    }
+    if let Some(note) = note {
+        out.texts.push(centred(
+            note,
+            W / 2,
+            ROW_TOP - 26,
+            Size::Small,
+            State::Label,
+            None,
+        ));
+    }
+    for (i, (_, action)) in entries.iter().enumerate() {
+        if list.contains(&i) {
+            continue;
+        }
+        let text = &labels[i];
+        let placed = match action {
+            Action::Back => centred(text, W / 2, BACK_TOP, Size::Big, state_of(i), Some(i)),
+            Action::Label | Action::Switch(_) if page.is_options() => {
+                let game = matches!(action, Action::Switch(Page::OptionsGame))
+                    || (*action == Action::Label && page == Page::OptionsGame);
+                let x = if game { GAME_TAB_X } else { SOUND_TAB_X };
+                centred(text, x, TABS_TOP, Size::Big, state_of(i), Some(i))
+            }
+            _ if page.is_confirm() => {
+                let top = CONFIRM_TOP + ROW_STEP * (rows + 1);
+                rows += 1;
+                centred(text, W / 2, top, Size::Big, state_of(i), Some(i))
+            }
+            _ => {
+                let top = ROW_TOP + ROW_STEP * rows;
+                rows += 1;
+                centred(text, W / 2, top, Size::Big, state_of(i), Some(i))
+            }
+        };
+        out.texts.push(placed);
+    }
+    out
+}
+
+/// How a sprite's pixels meet the frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blit {
+    /// Palette indices, drawn as they are.
+    Opaque,
+    /// Light levels: the frame's pixel through that row of the fade table.
+    Fade,
+    /// Palette indices blended with the frame's pixel (the ghost table).
+    Ghost,
+}
+
+/// The frame being composed: palette indices, and which pixels are drawn (all of them over the background; over a
+/// paused game, only what was drawn).
+pub struct Canvas {
+    pub px: Vec<u8>,
+    pub drawn: Vec<bool>,
+}
+
+impl Canvas {
+    pub fn backdrop(b: &Backdrop) -> Self {
+        Canvas {
+            px: b.image.clone(),
+            drawn: vec![true; WIDTH * HEIGHT],
+        }
+    }
+
+    pub fn clear() -> Self {
+        Canvas {
+            px: vec![0; WIDTH * HEIGHT],
+            drawn: vec![false; WIDTH * HEIGHT],
+        }
+    }
+
+    /// `sprite` with its top-left at (`x`, `y`), clipped to the frame. Fade and blend need a pixel under them: over
+    /// nothing drawn they are skipped.
+    pub fn blit(&mut self, b: &Backdrop, sprite: &Sprite, x: i32, y: i32, mode: Blit) {
+        for sy in 0..sprite.height as i32 {
+            let py = y + sy;
+            if !(0..H).contains(&py) {
+                continue;
+            }
+            for sx in 0..sprite.width as i32 {
+                let px = x + sx;
+                if !(0..W).contains(&px) {
+                    continue;
+                }
+                let Some(src) = sprite.pixels[(sy * sprite.width as i32 + sx) as usize] else {
+                    continue;
+                };
+                let k = (py * W + px) as usize;
+                match mode {
+                    Blit::Opaque => {
+                        self.px[k] = src;
+                        self.drawn[k] = true;
+                    }
+                    Blit::Fade if self.drawn[k] => self.px[k] = b.faded(src, self.px[k]),
+                    Blit::Ghost if self.drawn[k] => self.px[k] = b.blended(src, self.px[k]),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// RGBA through `palette`; pixels not drawn are clear.
+    pub fn rgba(&self, palette: &[[u8; 3]]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(WIDTH * HEIGHT * 4);
+        for (&i, &drawn) in self.px.iter().zip(&self.drawn) {
+            let [r, g, b] = palette.get(i as usize).copied().unwrap_or([0, 0, 0]);
+            out.extend_from_slice(&[r, g, b, if drawn { 255 } else { 0 }]);
+        }
+        out
+    }
+}
+
+/// A shadow's top-left for something at `at` of size `size`, lit from `light`: pushed away from it by 1/32 of the
+/// distance per axis (`shadow = glyph - ((light - centre) >> 5)`).
+pub fn shadow_at(at: (i32, i32), size: (i32, i32), light: (i32, i32)) -> (i32, i32) {
+    let centre = (at.0 + size.0 / 2, at.1 + size.1 / 2);
+    (
+        at.0 - ((light.0 - centre.0) >> 5),
+        at.1 - ((light.1 - centre.1) >> 5),
+    )
+}
+
+/// The box tile at (`col`, `row`) of a box `cols` x `rows` tiles: the original's whole-tile 9-slice.
+pub fn box_tile(col: i32, row: i32, cols: i32, rows: i32) -> usize {
+    let last_col = col == cols - 1;
+    match (row, row == rows - 1) {
+        (0, _) if col == 0 => 1,
+        (0, _) if last_col => 4,
+        (0, _) => {
+            if col % 2 == 0 {
+                3
+            } else {
+                2
+            }
+        }
+        (_, true) if col == 0 => 6,
+        (_, true) if last_col => 9,
+        (_, true) => {
+            if col % 2 == 0 {
+                8
+            } else {
+                7
+            }
+        }
+        _ if col == 0 => 10,
+        _ if last_col => 5,
+        _ => 0,
+    }
+}
+
+/// What the frame shows beyond the layout: the pointer in frame pixels (mouse mode), the light the shadows are cast
+/// from, the cursor glow's frame, and whether it is over a paused game (no background, shadows or glow).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scene {
+    pub mouse: Option<(i32, i32)>,
+    pub light: (i32, i32),
+    pub glow_frame: usize,
+    pub over_game: bool,
+    pub language: u32,
+}
+
+/// The state a text is drawn in: over a paused game, idle texts take the brighter label font (ours: the original
+/// pulses its pause menus' text brightness instead, not traced).
+pub fn drawn_state(state: State, over_game: bool) -> State {
+    match state {
+        State::Idle if over_game => State::Label,
+        s => s,
+    }
+}
+
+fn each_glyph(fe: &FrontEnd, p: &Placed, over_game: bool, mut f: impl FnMut(&Sprite, i32, i32)) {
+    let font = fe.font(font_role(p.size, drawn_state(p.state, over_game)));
+    let mut x = p.x;
+    for c in p.text.chars() {
+        if let Some(s) = font.sprites.get(glyph(c)) {
+            f(s, x, p.y);
+            x += s.width as i32;
+        }
+    }
+}
+
+/// The frame, back to front: background, list box, text shadows, logo shadow, cursor glow, texts, logo and its mark.
+pub fn compose(fe: &FrontEnd, layout: &Layout, scene: &Scene) -> Canvas {
+    let b = &fe.backdrop;
+    let mut c = if scene.over_game {
+        Canvas::clear()
+    } else {
+        Canvas::backdrop(b)
+    };
+    if let Some(((bx, by), (cols, rows))) = layout.list_box {
+        let blit = if scene.over_game {
+            Blit::Opaque
+        } else {
+            Blit::Ghost
+        };
+        for row in 0..rows {
+            for col in 0..cols {
+                if let Some(t) = fe.boxes.sprites.get(box_tile(col, row, cols, rows)) {
+                    c.blit(b, t, bx + col * TILE, by + row * TILE, blit);
+                }
+            }
+        }
+    }
+    let logo = fe
+        .logo
+        .sprites
+        .first()
+        .filter(|_| layout.logo && !scene.over_game);
+    let logo_at = logo.map(|s| ((W - s.width as i32) / 2, LOGO_Y - s.height as i32 / 2));
+    if !scene.over_game {
+        for p in &layout.texts {
+            let shadows = fe.font(shadow_role(p.size));
+            let mut x = p.x;
+            for ch in p.text.chars() {
+                let g = glyph(ch);
+                let main = fe.font(font_role(p.size, p.state)).sprites.get(g);
+                if let (Some(s), Some(m)) = (shadows.sprites.get(g), main) {
+                    let at = shadow_at((x, p.y), (m.width as i32, m.height as i32), scene.light);
+                    c.blit(b, s, at.0, at.1, Blit::Fade);
+                }
+                x += main.map_or(0, |m| m.width as i32);
+            }
+        }
+        if let (Some(shadow), Some(_)) = (fe.logo_shadow.sprites.first(), logo) {
+            let base = (
+                (W - shadow.width as i32) / 2,
+                LOGO_Y - shadow.height as i32 / 2,
+            );
+            let at = shadow_at(
+                base,
+                (shadow.width as i32, shadow.height as i32),
+                scene.light,
+            );
+            c.blit(b, shadow, at.0, at.1, Blit::Fade);
+        }
+        if let (Some((mx, my)), Some(glow)) = (
+            scene.mouse,
+            fe.glow
+                .sprites
+                .get(scene.glow_frame % fe.glow.sprites.len().max(1)),
+        ) {
+            c.blit(
+                b,
+                glow,
+                mx - glow.width as i32 / 2,
+                my - glow.height as i32 / 2,
+                Blit::Fade,
+            );
+        }
+    }
+    for p in &layout.texts {
+        each_glyph(fe, p, scene.over_game, |s, x, y| {
+            c.blit(b, s, x, y, Blit::Opaque)
+        });
+    }
+    if let (Some(logo), Some((lx, ly))) = (logo, logo_at) {
+        c.blit(b, logo, lx, ly, Blit::Opaque);
+        if scene.language != 11
+            && let Some(mark) = fe.logo.sprites.get(1)
+        {
+            c.blit(b, mark, lx + logo.width as i32, ly, Blit::Opaque);
+        }
+    }
+    c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixed;
+
+    impl Metrics for Fixed {
+        fn width(&self, size: Size, text: &str) -> i32 {
+            text.len() as i32 * if size == Size::Big { 20 } else { 10 }
+        }
+
+        fn height(&self, size: Size) -> i32 {
+            if size == Size::Big { 30 } else { 20 }
+        }
+    }
+
+    fn entries(names: &[(&str, Action)]) -> (Vec<(String, Action)>, Vec<String>) {
+        let e: Vec<(String, Action)> = names.iter().map(|(n, a)| (n.to_string(), *a)).collect();
+        let labels = e.iter().map(|x| x.0.clone()).collect();
+        (e, labels)
+    }
+
+    #[test]
+    fn main_menu_rows_are_centred_from_139_every_30() {
+        let (e, l) = entries(&[("New game", Action::NewGame), ("Quit", Action::Quit)]);
+        let out = layout(Page::Main, &e, &l, Some(1), 0, "t", None, &Fixed);
+        assert!(out.logo);
+        let rows: Vec<(i32, i32, State)> = out.texts.iter().map(|p| (p.x, p.y, p.state)).collect();
+        assert_eq!(
+            rows,
+            [(240, 139, State::Idle), (280, 169, State::Highlighted)]
+        );
+    }
+
+    #[test]
+    fn options_tabs_sit_at_their_places_back_at_the_bottom() {
+        let (e, l) = entries(&[
+            ("Master", Action::Speed),
+            ("Sound", Action::Label),
+            ("Game", Action::Switch(Page::OptionsGame)),
+            ("Back", Action::Back),
+        ]);
+        let out = layout(Page::OptionsSound, &e, &l, None, 0, "t", None, &Fixed);
+        let at = |i: usize| {
+            let p = out.texts.iter().find(|p| p.entry == Some(i)).unwrap();
+            (p.x + p.w / 2, p.y, p.state)
+        };
+        assert_eq!(at(0), (320, 139, State::Idle));
+        assert_eq!(
+            at(1),
+            (SOUND_TAB_X, TABS_TOP, State::Label),
+            "the active tab in the label font"
+        );
+        assert_eq!(at(2), (GAME_TAB_X, TABS_TOP, State::Idle));
+        assert_eq!(at(3), (320, BACK_TOP, State::Idle));
+    }
+
+    #[test]
+    fn a_long_list_shows_nine_rows_round_the_focus_in_its_box() {
+        let names: Vec<(String, Action)> = (0..20)
+            .map(|k| (format!("Level {k}"), Action::PlayLevel(k)))
+            .chain([("Back".to_string(), Action::Back)])
+            .collect();
+        let labels: Vec<String> = names.iter().map(|n| n.0.clone()).collect();
+        let out = layout(
+            Page::Levels,
+            &names,
+            &labels,
+            Some(15),
+            15,
+            "New game",
+            None,
+            &Fixed,
+        );
+        assert_eq!(out.list_box, Some((LIST_BOX, LIST_TILES)));
+        let rows: Vec<usize> = out
+            .texts
+            .iter()
+            .filter(|p| p.size == Size::Small)
+            .filter_map(|p| p.entry)
+            .collect();
+        assert_eq!(rows, (11..20).collect::<Vec<_>>());
+        assert!(
+            out.texts
+                .iter()
+                .any(|p| p.entry == Some(20) && p.y == BACK_TOP)
+        );
+    }
+
+    #[test]
+    fn idle_texts_are_brighter_over_a_paused_game() {
+        assert_eq!(drawn_state(State::Idle, true), State::Label);
+        assert_eq!(drawn_state(State::Idle, false), State::Idle);
+        assert_eq!(drawn_state(State::Highlighted, true), State::Highlighted);
+    }
+
+    #[test]
+    fn shadows_fall_away_from_the_light() {
+        assert_eq!(shadow_at((100, 100), (20, 20), (110, 110)), (100, 100));
+        assert_eq!(shadow_at((100, 100), (20, 20), (110 + 320, 110)), (90, 100));
+        assert_eq!(
+            shadow_at((100, 100), (20, 20), (110 - 320, 110)),
+            (110, 100)
+        );
+    }
+
+    #[test]
+    fn the_box_tiles_follow_the_nine_slice() {
+        let row = |r: i32| (0..5).map(|c| box_tile(c, r, 5, 3)).collect::<Vec<_>>();
+        assert_eq!(row(0), [1, 2, 3, 2, 4]);
+        assert_eq!(row(1), [10, 0, 0, 0, 5]);
+        assert_eq!(row(2), [6, 7, 8, 7, 9]);
+    }
+
+    #[test]
+    fn blits_fade_and_blend_only_over_what_is_drawn() {
+        let b = Backdrop {
+            image: vec![5; WIDTH * HEIGHT],
+            palette: vec![[0, 0, 0]; 256],
+            fade: (0..64 * 256).map(|k| (k / 256) as u8).collect(),
+            ghost: vec![9; 65536],
+        };
+        let s = Sprite {
+            width: 2,
+            height: 1,
+            pixels: vec![Some(40), None],
+        };
+        let mut c = Canvas::backdrop(&b);
+        c.blit(&b, &s, 0, 0, Blit::Fade);
+        assert_eq!((c.px[0], c.px[1]), (40, 5));
+        c.blit(&b, &s, 0, 1, Blit::Ghost);
+        assert_eq!(c.px[W as usize], 9);
+        let mut over = Canvas::clear();
+        over.blit(&b, &s, 0, 0, Blit::Fade);
+        assert!(!over.drawn[0]);
+        over.blit(&b, &s, -1, -1, Blit::Opaque);
+        assert!(!over.drawn[0], "clipped");
+    }
+
+    #[test]
+    fn glyphs_from_space_unknown_as_a_question_mark() {
+        assert_eq!(glyph(' '), 0);
+        assert_eq!(glyph('A'), 33);
+        assert_eq!(glyph('é'), 0xE9 - 0x20);
+        assert_eq!(glyph('★'), glyph('?'));
+    }
+}

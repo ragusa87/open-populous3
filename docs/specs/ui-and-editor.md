@@ -425,6 +425,22 @@ The original's menus (the page tree, options, the in-level pause menu, keyboard/
 in rev/menus.md "Front-end menus". Ours keeps its page tree, trimmed to what we have (no multiplayer, demo,
 credits or trailer), and its input rules; the look is our own. One navigation, pure (`menu::pages`: what each
 page lists; `menu::nav`: focus, hover, what an input does), read by the look that draws it (`menu::bevy_view`).
+**The original look** (`menu/original_view.rs`, composed by `menu/original_draw.rs` from `pop3_format::fenew`):
+with an install the menus are drawn as the original's (rev/menus.md "Original look (rendering, specific to the
+original)", "Files and widget placement"): one 640x480 picture a frame, scaled to the largest 4:3 the window holds,
+black around it (over a paused game: the game dimmed around and under it). Back to front: background set 0, the
+list box (whole-tile 9-slice through the blend table), every glyph's shadow through the fade table pushed away from
+the light by 1/32 of the distance (the pointer in mouse mode, else the focused entry's centre), the logo's shadow,
+the cursor glow (8 frames, 100 ms, mouse mode), the texts, the logo and its mark (centred, its centre at y 60).
+Fonts by state: the highlighted entry in the highlighted font, the active tab, locked or inert entries in the label
+font, titles in the title font, the rest idle; big (33) fonts for rows, small (20) for list rows. Placement: rows
+centred on x 320 from top 139 every 30; the tabs at 420 (Game centred on 170, Sound on 320, the original's own
+places); Back at 454; a Yes/No page's title at 160, its answers below; a list page (levels, saves) its title at
+130 and a 30x12-tile box at (80, 160) with 9 rows of 20 px, scrolled to keep the focus in view [ours: the original's
+New Game is the star map]. Invisible boxes over the drawn entries feed the same input as our look; no click sound.
+Ours draws instead: with `--no-original`, when the files do not load (a warning), for the languages without a
+decoded font (9-11, `fenew::code_page`), and on the save name and shortcuts pages [ours]. Over a paused game, no
+logo, and idle texts take the label font [ours: the original pulses its pause menus' text, not traced].
 Our look [ours]: behind the main menu a dusk sky (night at the top, a warm glow rising from the horizon) with 70
 stars seeded the same each run and the version in a corner; the pause menu over the dimmed game instead. The page
 sits in a rounded, gold-framed dark panel with a drop shadow: its title over a rule fading out at both ends, the

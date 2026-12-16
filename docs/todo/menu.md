@@ -10,16 +10,10 @@ undone.
   each before the level page (the 320x240 trailer would fill the 640x480 screen, its lines doubled); a decoder of our own in `pop3-format` (TGQ video, EA ADPCM sound) instead of `ffmpeg`.
 - [ ] Menu behaviour leftovers (rev/menus.md "Front-end menus", logic part): Tab cycling list boxes, sliders
   (ours steps volumes by 10 %), the attract-mode demo after 3 idle minutes once replays exist.
-- [ ] Original menu look with the original files (rev/menus.md "Front-end menus", look part; ours keeps its
-  own without them): the `data/fenew` background and palette tables, the state fonts (idle, highlighted, label,
-  title: their colours are the sprites' palette indices, nothing to pick), text and logo shadows cast from the cursor as a light (offset 1/32 of the distance
-  per glyph), the spark-glow cursor, see-through boxes and sliders; no sound in the menus (ours plays 0x6A on a
-  click, sound.md).
-- [ ] Original-look renderer: place items with the original's fractions, anchors and justification (same section:
-  main-menu rows centred with their top at 139 + 30k, the options restack, tabs at 170 / 320 / 470, Back at 454);
-  the active options tab in the label (lo) font.
-- [ ] Drop CJK in the original look (the bitmap `.fon` / `.bit` fonts are not specified): fall back to our own look
-  for languages 9-11.
+- [ ] Original look leftovers (ui-and-editor.md "Main menu", "The original look"): the volume rows as the original's
+  sliders (`feslider`, the toggle row above each), the original pointer (`fepointe`) in place of ours, the pause
+  menu's pulsing text (not traced; ours: idle texts in the label font over the game), the logo's place on the
+  list and confirm pages, the save name and shortcuts pages in it, and a check of every page against an install.
 - [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)
   in the original look; ours is a plain level page.
 - [ ] Credits screen: none exists (the main menu leaves it out, ui-and-editor.md "Main menu"); at least our own

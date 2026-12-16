@@ -70,6 +70,7 @@ pub(super) fn menu_input(
     mut state: ResMut<NextState<AppState>>,
     mut out: MenuOut,
     mut sounds: MessageWriter<PlaySound>,
+    look: Res<super::original_view::OriginalLook>,
 ) {
     let typing = nav.page() == Page::NameSave;
     let mut inputs = key_inputs(|k| keys.just_pressed(k), typing);
@@ -102,7 +103,7 @@ pub(super) fn menu_input(
         inputs.push(NavInput::RightClick(i));
     }
     for input in inputs {
-        if matches!(input, NavInput::Activate | NavInput::Click(_)) {
+        if matches!(input, NavInput::Activate | NavInput::Click(_)) && !look.draws(nav.page()) {
             sounds.write(PlaySound::flat(SoundCue::Click));
         }
         let depth = nav.depth();
