@@ -1,6 +1,6 @@
 # December batch: tribe-out, AI marker tasks, huts and repairs, formations, original menu look
 
-**Status (2026-12-16):** 1 done. Next: 2a.
+**Status (2026-12-16):** 1, 2a done. Next: 2b.
 
 Five topics whose specs landed in the 2026-12-15 analysis (commit 5aa7d9c). One commit per step, each with its
 tests, its spec text moved over and its backlog line removed. The original menu look (step 5) has its own plan,
@@ -17,7 +17,7 @@ tests, its spec text moved over and its backlog line removed. The original menu 
 - Open: does `game_end.rs`/the client assume the instant check anywhere (the Victory dialog timing)?
 
 ## 2. AI marker tasks (docs/todo/ai.md "Native engine", rev/ai.md "Rally, preach and convert at a marker")
-- [ ] 2a. `SEND_ALL_PEOPLE_TO_MARKER` (`GameMap::ai_send_all_to`): every living person but the dying (shaman,
+- [x] 2a. `SEND_ALL_PEOPLE_TO_MARKER` (`GameMap::ai_send_all_to`): every living person but the dying (shaman,
   busy, housed, boarded included; no wildmen); one point: the first walkable land cell along a 23-try outward
   square spiral round the marker, 2x2-snapped; none found: nobody moves; ghosts get nothing; no state gate, two
   calls queue two rallies. Housed/boarded people: out by the door, then the move [guess, as the backlog says].

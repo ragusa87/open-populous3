@@ -771,12 +771,15 @@ confirmed as task 24").
     marker, snapped to the 2x2-cell grid (no such cell in 23 tries: nobody moves). Ghosts get no order. What a
     housed or boarded person then does is unverified. Nobody returns.
 
-  Ours, each to the marker cell's centre (guesses, to be replaced, [todo/ai.md](../todo/ai.md)):
+  Ours, each to the marker cell's centre (guesses for the first two, to be replaced, [todo/ai.md](../todo/ai.md)):
   `CONVERT_AT_MARKER` runs the `SPELL_ATTACK` errand with Convert (`GameMap::ai_spell_attack`: walks there, casts
   if charged, walks home); `PREACH_AT_MARKER`, with `STATE_PREACH` on, walks the tribe's free preacher nearest the
   marker there (`GameMap::ai_preach_at`), preaching to whoever it meets (`start_sermons`);
-  `SEND_ALL_PEOPLE_TO_MARKER` orders every person in the open or aboard, as a player's right click
-  (`GameMap::ai_send_all_to`, `move_orders`), those inside buildings staying.
+  `SEND_ALL_PEOPLE_TO_MARKER` as the original (`ai_marker.rs`, `GameMap::ai_send_all_to`): every person of the
+  tribe but the drowning and ghosts, one point (`GameMap::rally_point`: the first of 23 cells along an outward
+  square spiral round the marker cell with no corner at sea level, a gentle quarter, no wall and no blocker; its
+  centre, the 2x2 snap read as a cell centre [guess]), then a player's right click to it (`move_orders`: each to
+  its own standing spot round it). Those inside a building come out at its door first [guess].
 - `SET_DRUM_TOWER_POS x z` sets the main drum tower, which is also the attack gathering point. If the spot is
   unreachable, the nearest reachable one is used. The tower is built automatically unless
   `DELAY_MAIN_DRUM_TOWER` was called (lifted by `BUILD_MAIN_DRUM_TOWER`). [measured] Live on level 25, red builds

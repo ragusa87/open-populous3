@@ -1126,23 +1126,6 @@ impl GameMap {
         }
     }
 
-    /// `SEND_ALL_PEOPLE_TO_MARKER` (task 25, rev/ai.md "Native AI": an unconditional mass rally): every person of the
-    /// tribe in the open or aboard, shaman included, is sent to `to` as a player's right click would (`move_orders`).
-    /// Those inside buildings stay [guess: who the rally takes is not traced].
-    pub(crate) fn ai_send_all_to(&mut self, owner: TribeId, to: (u16, u16)) {
-        let people: Vec<UnitId> = self
-            .units
-            .iter()
-            .filter(|u| {
-                u.owner == owner && u.is_alive() && (u.inside.is_none() || u.aboard.is_some())
-            })
-            .map(|u| u.id)
-            .collect();
-        for command in self.move_orders(owner, &people, to) {
-            self.apply(&command);
-        }
-    }
-
     /// `PREACH_AT_MARKER` (ai-scripts.md "People, buildings and orders"): with `STATE_PREACH` on, the tribe's free
     /// preacher nearest `to` walks there; it preaches to whoever it finds on the way or there on its own
     /// (`start_sermons`) [guess: which preacher, and what it does once there, are not traced].

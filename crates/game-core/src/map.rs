@@ -578,7 +578,7 @@ impl GameMap {
     /// standing on already-flat, already-built ground (`Action::BuildingSite`, `site::SiteBuildState`);
     /// every other site still levels its ground and places her idle at once (`flatten_for_spawn`). One starting on
     /// a prison is its prisoner (`GameMap::imprisoned`), her site disabled.
-    fn with_shamans(mut self) -> Self {
+    pub(crate) fn with_shamans(mut self) -> Self {
         for k in 0..self.sites.len() {
             let id = self.new_id_of();
             let mut shaman = Unit::shaman(id, &self.sites[k]);

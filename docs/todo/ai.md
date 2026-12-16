@@ -19,12 +19,8 @@ live: when red trains, and what the bridge really triggers".
   only red's base defence (radius 7) reacts, sending its warrior and braves together.
 
 ## Native engine
-- [ ] `SEND_ALL_PEOPLE_TO_MARKER` (`GameMap::ai_send_all_to`): every person of the tribe but the dying, the shaman,
-  busy, housed and boarded people included; one shared point, the first walkable land cell of a square spiral round
-  the marker (23 tries, 2x2-snapped; none found: nobody moves); ghosts get no order; nobody returns; no state gate,
-  two calls queue two rallies (ai-scripts.md "People, buildings and orders", rev/ai.md "Rally, preach and convert
-  at a marker (tasks 25, 11, 2)"). What a housed or boarded person does with the move is unverified: take them out
-  by the door [guess] until a live check says otherwise.
+- [ ] [spec] `SEND_ALL_PEOPLE_TO_MARKER` with housed or boarded people (rev/ai.md "Rally, preach and convert at a
+  marker"): what the held move does to them (ours: out at the door, then the move), and the spiral's turn order.
 - [ ] `PREACH_AT_MARKER` (`GameMap::ai_preach_at`) as the original's preach task: gates (`STATE_PREACH`, no other
   preach task in the tribe, a preacher, more than 4 of the 10 task slots free), skip when one of the tribe already
   preaches on that cell or a preacher is ordered there, the nearest eligible preacher (hut-resting ones in, tower
