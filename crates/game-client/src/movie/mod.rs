@@ -1,5 +1,5 @@
 //! The original's movies (docs/specs/ui-and-editor.md "Movies"), with an install only: New Game plays the intro over the menu,
-//! then the level page shows. Centred at the largest 4:3 size the window holds, black around it;
+//! then the level page shows. Drawn 640x352 in the original's 640x480 screen, scaled to the window, black around it;
 //! any key or click skips it. The menu music stops while it plays. `MOVIE=intro` plays it over the main menu at
 //! start (dev, for shots).
 
@@ -59,9 +59,16 @@ pub fn intro_file(language: u32) -> MovieFile {
     }
 }
 
-/// A movie's shape on screen, width over height: its 320x352 frames are not square pixels; filling the front
-/// end's 640x480 frame is a guess (ui-and-editor.md "Movies").
-pub const DISPLAY_ASPECT: f32 = 4.0 / 3.0;
+/// The original's movie screen, width over height: 640x480 (rev/menus.md "Intro movie", picture placement).
+pub const SCREEN_ASPECT: f32 = 4.0 / 3.0;
+/// A movie's shape on that screen: each 320x352 frame pixel two screen pixels wide, 640x352 (same section).
+pub const DISPLAY_ASPECT: f32 = 20.0 / 11.0;
+
+/// The movie's size in a `window`: the original's 640x480 screen as large as fits, the picture as large as fits in
+/// it, black around both.
+pub fn movie_size(window: Vec2) -> Vec2 {
+    fit(fit(window, SCREEN_ASPECT), DISPLAY_ASPECT)
+}
 
 /// The size a picture of shape `aspect` is drawn at in a `window`: as large as fits, its shape kept.
 pub fn fit(window: Vec2, aspect: f32) -> Vec2 {
@@ -206,7 +213,7 @@ fn run_movie(
         }
         let screen = cameras.iter().find_map(Camera::logical_viewport_size);
         if let (Some(screen), Ok(mut node)) = (screen, nodes.get_mut(p.picture)) {
-            let size = fit(screen, DISPLAY_ASPECT);
+            let size = movie_size(screen);
             node.width = px(size.x);
             node.height = px(size.y);
         }
@@ -314,6 +321,15 @@ mod tests {
         );
         assert_eq!(fit(Vec2::new(1280.0, 720.0), 0.0), Vec2::ZERO);
         assert_eq!(fit(Vec2::ZERO, 4.0 / 3.0), Vec2::ZERO);
+    }
+
+    #[test]
+    fn the_movie_is_640x352_in_a_640x480_screen_scaled_up() {
+        assert_eq!(movie_size(Vec2::new(640.0, 480.0)), Vec2::new(640.0, 352.0));
+        assert_eq!(
+            movie_size(Vec2::new(1280.0, 720.0)),
+            Vec2::new(960.0, 528.0)
+        );
     }
 
     #[test]
