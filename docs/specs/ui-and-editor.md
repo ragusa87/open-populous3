@@ -490,7 +490,8 @@ the intro plays over it (`Outcome::Intro`, `movie::PlayMovie`), centred at the l
 black around it (`movie::fit`; its 320x352 frames are not square pixels: shown 4:3, filling the front end's 640x480
 frame, a guess, `movie::DISPLAY_ASPECT`); any key or click skips it, the menu ignores input meanwhile
 (`movie::no_movie`), the menu music stops and starts again after. Its sound plays at the Music channel's volume
-[ours].
+[ours]: the original has no volume setting for movies (its music volume argument is unread, rev/menus.md "Intro
+movie").
 Decoding [ours]: `ffmpeg`/`ffprobe` on `PATH`, as child processes (`movie::decode`): RGBA frames streamed, the
 sound decoded whole first (the picture starts with it, or alone after 2 s). Without them the movie is skipped with
 a warning. No decoder of our own yet.
