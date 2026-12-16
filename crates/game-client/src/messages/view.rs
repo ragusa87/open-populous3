@@ -1,9 +1,9 @@
 //! The icons and the dialog drawn. Original look (rev/ui.md "Messages: icons and the message dialog",
-//! "Original look"): each icon a small-button frame with its kind's picture, the dialog the info-window frame with
-//! the large gold buttons, pale yellow text, growing from its icon. Ours: rounded tiles in the kind's colour and our
-//! own modal card.
+//! "Original look"): each icon a small-button frame with its kind's picture, the dialog composed from the install by
+//! `dialog_art` (frame and fill see-through, the dialog font's glyphs) with the large gold buttons, growing from its
+//! icon. Ours: rounded tiles in the kind's colour and our own modal card.
 
-use super::{Choice, Falling, MessageBook};
+use super::{Choice, Falling, MessageBook, dialog_art};
 use crate::hud::frames::FrameSet;
 use crate::hud::original_panel::{Framed, Held, SMALL_BUTTON, stretched, ux, uy};
 use crate::hud::{PanelLook, RightOfPanel};
@@ -16,29 +16,9 @@ use game_core::message::{Buttons, Dialog, MessageId, MessageKind};
 const ICON: (f32, f32) = (32.0, 25.0);
 /// The sprite drawn near the right edge of an icon with a zoom position.
 const ZOOM_MARK: usize = 177;
-/// The info-window frame (16 x 16 tiles): corners 1450-1453, edges two tiles each, top 1454, bottom 1456, left 1458,
-/// right 1460 (told apart by their opaque sides; the second tile of each not drawn); no fill, see-through.
-const BOX_FRAME: FrameSet = FrameSet {
-    tl: 1450,
-    tr: 1451,
-    bl: Some(1452),
-    br: Some(1453),
-    t: 1454,
-    b: Some(1456),
-    l: 1458,
-    r: 1460,
-    fill: None,
-};
-/// Behind the info-window frame, which has no fill: opaque dark brown under its gold border [ours].
-const BOX_FILL: Color = Color::srgb(0.17, 0.09, 0.03);
-/// How far in from the frame's edge the fill starts, screen pixels: past the frame tiles' transparent outer rim, under
-/// their border (the pieces keep their native pixel size, `frame_pixels`).
-const FILL_INSET: f32 = 8.0;
 /// The large gold buttons: normal, hovered, pressed.
 const BUTTON: [usize; 3] = [821, 830, 839];
-/// The dialog font's letter "A", 640x480 units [guess: no font metrics yet].
-const A: (f32, f32) = (8.0, 12.0);
-/// The body text, as the original's info windows.
+/// The letter on the Return Zoom icon [ours].
 const PALE_YELLOW: Color = Color::srgb(1.0, 0.93, 0.62);
 /// How long the dialog grows from its icon, seconds (fps / 5 frames).
 const GROW_SECS: f32 = 0.2;
@@ -326,6 +306,9 @@ pub(super) fn dialog(
     sprites: Res<IconImages>,
     root: Single<(Entity, &mut Visibility, Option<&Children>), With<DialogRoot>>,
     mut built: Local<Option<Dialog>>,
+    assets: Res<DialogAssets>,
+    window: Option<Single<&Window>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let (root, mut vis, children) = root.into_inner();
     let want = falling.growing.map(|(d, _)| d);
@@ -353,117 +336,163 @@ pub(super) fn dialog(
         }
         Dialog::Plain(t) => (book.get_message(t), Buttons::Ok, None),
     };
-    if *look == PanelLook::Original && sprites.original() {
-        spawn_original(&mut commands, root, text, buttons);
+    let small = window.is_some_and(|w| w.height() < 480.0);
+    if let (PanelLook::Original, Some(art), true) = (*look, assets.art.as_ref(), sprites.original())
+    {
+        spawn_original(&mut commands, root, text, buttons, art, small, &mut images);
     } else {
         spawn_ours(&mut commands, root, text, buttons, kind, &book);
     }
 }
 
-fn spawn_original(commands: &mut Commands, root: Entity, text: String, buttons: Buttons) {
-    let (aw, ah) = A;
-    let pad = 1.5 * aw;
-    let frame = Framed::new(320, 120, BOX_FRAME, BOX_FRAME, BOX_FRAME);
-    let inner = Node {
-        flex_direction: FlexDirection::Column,
-        padding: UiRect::all(ux(pad)),
-        row_gap: uy(2.0 * pad),
+/// The dialog's files from the install for the level's theme (`dialog_art`): the effect sprites, the two dialog
+/// fonts and the level's palette; None without them.
+#[derive(Resource, Default)]
+pub struct DialogAssets {
+    theme: Option<Option<u8>>,
+    art: Option<Art>,
+}
+
+struct Art {
+    hfx: pop3_format::SpriteBank,
+    big: pop3_format::SpriteBank,
+    small: pop3_format::SpriteBank,
+    palette: Vec<[u8; 3]>,
+}
+
+pub(super) fn load_dialog_assets(
+    levels: Res<crate::world::LevelList>,
+    map: Res<CurrentMap>,
+    mut assets: ResMut<DialogAssets>,
+) {
+    let theme = map.0.theme;
+    if assets.theme == Some(theme) {
+        return;
+    }
+    assets.theme = Some(theme);
+    if !levels.original {
+        assets.art = None;
+        return;
+    }
+    let dir = &levels.data_dir;
+    let load = || -> Result<Art, pop3_format::LevelError> {
+        use pop3_format::SpriteBank;
+        Ok(Art {
+            hfx: SpriteBank::load(dir, pop3_format::catalog::EFFECT_SPRITE_FILE)?,
+            big: SpriteBank::load(dir, dialog_art::FONT_BIG)?,
+            small: SpriteBank::load(dir, dialog_art::FONT_SMALL)?,
+            palette: pop3_format::Theme::load(dir, theme.unwrap_or(0))?.palette,
+        })
+    };
+    assets.art = load().map_err(|e| warn!("message dialog: {e}")).ok();
+}
+
+fn image(images: &mut Assets<Image>, pic: dialog_art::Picture) -> Handle<Image> {
+    images.add(crate::tooltip::pixel_image(pic.w, pic.h, pic.rgba))
+}
+
+/// The original dialog (rev/ui.md "Dialog layout", "Message dialog assets and colours"): the box at 33 % over the
+/// scene, the text from its padding [guess: two paddings in from the box's corner], the buttons `0.75 ah` above the
+/// bottom, one under the text's left edge, several spread across the text's width; their labels in the same font.
+/// Lines wrap at 400 units less the paddings [ours: the original's wrap width is not traced].
+fn spawn_original(
+    commands: &mut Commands,
+    root: Entity,
+    text: String,
+    buttons: Buttons,
+    art: &Art,
+    small: bool,
+    images: &mut Assets<Image>,
+) {
+    use dialog_art::*;
+    let font = if small { &art.small } else { &art.big };
+    let (aw, ah) = letter_a(font);
+    let tile = art
+        .hfx
+        .sprites
+        .get(FILL)
+        .map_or((16, 16), |s| (s.width as i32, s.height as i32));
+    let lines = wrap(font, &text, (400.0 - 6.0 * aw as f32) as i32);
+    let text_pic = render_text(font, &art.palette, &lines);
+    let labels: Vec<(Choice, Picture)> = choices(buttons)
+        .iter()
+        .map(|(c, l)| (*c, render_text(font, &art.palette, &[l.to_string()])))
+        .collect();
+    let widths: Vec<i32> = labels.iter().map(|(_, p)| p.w as i32).collect();
+    let m = measure(
+        (aw, ah),
+        (text_pic.w as i32, text_pic.h as i32),
+        &widths,
+        tile,
+    );
+    let (bw, bh) = ((m.tiles.0 * tile.0) as f32, (m.tiles.1 * tile.1) as f32);
+    let (tw, th) = (text_pic.w as f32, text_pic.h as f32);
+    let box_image = image(images, render_box(&art.hfx, &art.palette, m.tiles, tile));
+    let text_image = image(images, text_pic);
+    let left = 2.0 * m.pad;
+    let row: f32 = m.button_w.iter().sum();
+    let spread = if labels.len() > 1 {
+        ((tw.max(row) - row) / (labels.len() - 1) as f32).max(m.gap)
+    } else {
+        0.0
+    };
+    let button_top = bh - 0.75 * ah as f32 - m.button_h;
+    let mut x = left;
+    let placed: Vec<(Choice, f32, f32, Handle<Image>, (f32, f32))> = labels
+        .into_iter()
+        .zip(&m.button_w)
+        .map(|((c, pic), &w)| {
+            let at = x;
+            x += w + spread;
+            let size = (pic.w as f32, pic.h as f32);
+            (c, at, w, image(images, pic), size)
+        })
+        .collect();
+    let absolute = |l: f32, t: f32, w: f32, h: f32| Node {
+        position_type: PositionType::Absolute,
+        left: ux(l),
+        top: uy(t),
+        width: ux(w),
+        height: uy(h),
         ..default()
     };
     commands.entity(root).with_children(|r| {
         r.spawn((
             DialogBox,
             Node {
-                max_width: ux(400.0),
-                min_width: ux(160.0),
+                width: ux(bw),
+                height: uy(bh),
                 ..default()
             },
             UiTransform::default(),
         ))
         .with_children(|d| {
-            let inset = px(FILL_INSET);
             d.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: inset,
-                    right: inset,
-                    top: inset,
-                    bottom: inset,
-                    ..default()
-                },
-                BackgroundColor(BOX_FILL),
+                stretched(box_image),
+                absolute(0.0, 0.0, bw, bh),
                 Pickable::IGNORE,
             ));
             d.spawn((
-                Node {
-                    flex_grow: 1.0,
-                    ..default()
-                },
-                frame,
-                stretched(Handle::default()),
-            ))
-            .with_children(|b| {
-                b.spawn(inner).with_children(|b| {
-                    b.spawn((
-                        DialogText,
-                        Lines(ah),
-                        Text::new(text),
-                        TextFont {
-                            font_size: FontSize::Px(ah),
-                            ..default()
-                        },
-                        TextColor(PALE_YELLOW),
-                        Pickable::IGNORE,
-                    ));
-                    let spread = if choices(buttons).len() > 1 {
-                        JustifyContent::SpaceBetween
-                    } else {
-                        JustifyContent::FlexStart
-                    };
-                    b.spawn(Node {
-                        justify_content: spread,
-                        column_gap: ux(3.0 * aw),
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        for (choice, label) in choices(buttons) {
-                            let bh = 1.375 * ah;
-                            let set = |i: usize| FrameSet::nine(BUTTON[i]);
-                            row.spawn((
-                                *choice,
-                                crate::ui_button::button(),
-                                Framed::new(48, bh as usize, set(0), set(1), set(2)),
-                                stretched(Handle::default()),
-                                Node {
-                                    height: uy(bh),
-                                    ..default()
-                                },
-                            ))
-                            .with_children(|button| {
-                                button
-                                    .spawn((
-                                        Node {
-                                            padding: UiRect::horizontal(uy(bh)),
-                                            align_items: AlignItems::Center,
-                                            ..default()
-                                        },
-                                        Pickable::IGNORE,
-                                    ))
-                                    .with_child((
-                                        Lines(ah),
-                                        Text::new(*label),
-                                        TextFont {
-                                            font_size: FontSize::Px(ah),
-                                            ..default()
-                                        },
-                                        TextColor(Color::srgb(0.25, 0.13, 0.03)),
-                                        Pickable::IGNORE,
-                                    ));
-                            });
-                        }
-                    });
-                });
-            });
+                DialogText,
+                stretched(text_image),
+                absolute(left, 2.0 * m.pad, tw, th),
+                Pickable::IGNORE,
+            ));
+            for (choice, at, w, label, (lw, lh)) in placed {
+                let set = |i: usize| FrameSet::nine(BUTTON[i]);
+                d.spawn((
+                    choice,
+                    crate::ui_button::button(),
+                    Framed::new(w as usize, m.button_h as usize, set(0), set(1), set(2)),
+                    stretched(Handle::default()),
+                    absolute(at, button_top, w, m.button_h),
+                ))
+                .with_child((
+                    stretched(label),
+                    absolute((w - lw) / 2.0, (m.button_h - lh) / 2.0, lw, lh),
+                    Pickable::IGNORE,
+                ));
+            }
         });
     });
 }

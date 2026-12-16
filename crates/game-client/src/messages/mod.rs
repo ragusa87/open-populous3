@@ -4,6 +4,7 @@
 //! clicks and keys turned into commands. Original look with the original files, ours without.
 
 mod book;
+pub mod dialog_art;
 mod stack;
 mod view;
 
@@ -25,10 +26,12 @@ impl Plugin for MessagesPlugin {
         app.init_resource::<MessageBook>()
             .init_resource::<Falling>()
             .init_resource::<ReturnPoint>()
+            .init_resource::<view::DialogAssets>()
             .add_systems(Startup, (book::load, view::spawn))
             .add_systems(
                 Update,
                 (
+                    view::load_dialog_assets,
                     fall,
                     view::icons,
                     view::dialog,
