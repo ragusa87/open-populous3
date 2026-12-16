@@ -11,13 +11,10 @@ undone.
 - [ ] Menu behaviour leftovers (rev/menus.md "Front-end menus", logic part): Tab cycling list boxes, sliders
   (ours steps volumes by 10 %), the attract-mode demo after 3 idle minutes once replays exist.
 - [ ] Original menu look with the original files (rev/menus.md "Front-end menus", look part; ours keeps its
-  own without them): the `data/fenew` background and palette tables, the state fonts (idle olive, highlighted near
-  white, labels gold, titles), text and logo shadows cast from the cursor as a light (offset 1/32 of the distance
+  own without them): the `data/fenew` background and palette tables, the state fonts (idle, highlighted, label,
+  title: their colours are the sprites' palette indices, nothing to pick), text and logo shadows cast from the cursor as a light (offset 1/32 of the distance
   per glyph), the spark-glow cursor, see-through boxes and sliders; no sound in the menus (ours plays 0x6A on a
   click, sound.md).
-- [ ] `pop3_format::fenew` (rev/menus.md "Files and widget placement"): load set 0 / 1 (image, palette, fade, ghost),
-  the 11 menu fonts for the language's code page, logo and shadow by language, `fepointe`, `fecursor`, `feboxes`,
-  `feslider`; a thin module over `SpriteBank::parse` and the theme table parsers, lookups ignoring case.
 - [ ] Original-look renderer: place items with the original's fractions, anchors and justification (same section:
   main-menu rows centred with their top at 139 + 30k, the options restack, tabs at 170 / 320 / 470, Back at 454);
   the active options tab in the label (lo) font.

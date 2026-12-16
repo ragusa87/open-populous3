@@ -1,6 +1,6 @@
 # December batch: tribe-out, AI marker tasks, huts and repairs, formations, original menu look
 
-**Status (2026-12-16):** 1-4 done. Next: 5a (main-menu.md).
+**Status (2026-12-16):** 1-4, 5a done. Next: 5b.
 
 Five topics whose specs landed in the 2026-12-15 analysis (commit 5aa7d9c). One commit per step, each with its
 tests, its spec text moved over and its backlog line removed. The original menu look (step 5) has its own plan,
@@ -62,7 +62,7 @@ rev/buildings.md "Who builds the next size", "Repairs: who rebuilds a damaged bu
   speed; the point waits for the new leader (within 72). Check `MARCH=` shots before/after.
 
 ## 5. Original menu look ([main-menu.md](main-menu.md) "Later slices", docs/todo/menu.md)
-- [ ] 5a. `pop3_format::fenew`: background sets 0/1 (image, palette, fade, ghost), the 11 fonts by code page, logo
+- [x] 5a. `pop3_format::fenew`: background sets 0/1 (image, palette, fade, ghost), the 11 fonts by code page, logo
   and shadow by language, `fepointe`, `fecursor`, `feboxes`, `feslider` (rev/menus.md "Files and widget placement").
   Tests against an install skip without one, like the other parsers.
 - [ ] 5b. Renderer: one 640x480 RGBA frame composed on the CPU (pure, testable) from the navigation state, uploaded

@@ -8,6 +8,7 @@ pub mod blend;
 pub mod campaign;
 pub mod catalog;
 pub mod constants;
+pub mod fenew;
 pub mod ghost;
 pub mod header;
 pub mod install;
