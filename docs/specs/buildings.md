@@ -287,9 +287,8 @@ the building shows it at once.
   4. Built: the moment the last piece is in, the braves who worked on it (`GameMap::release_builders`: whoever is
      inside AND still assigned, `work == Some(site)`) walk out by the door to a free spot around it
      (`slots::dispatch` from the door), released (`work` cleared), and stand idle. Anyone else inside stays put: a
-     damaged or growing building keeps its own long-standing occupants housed throughout its repair/regrowth
-     (huts-and-training.md "the hut stays usable all along", "Damage and repair" below) - only a fresh building's
-     construction workers, the only people who could be inside one not built yet, are there to release.
+     damaged building keeps its occupants housed throughout its repair ("Damage and repair" below); a growing hut
+     has nobody inside but its builders (huts-and-training.md rule 6).
   Braves bringing wood (`wood_on_the_way`): carrying, fetching or cutting, or building a piece taken off the
   pile; not one stranded on its way. A hammering brave is free, so the moment a fetcher is lost (killed, ordered
   elsewhere, stranded) one of those waiting goes for the wood instead.
@@ -486,7 +485,7 @@ warrior hut). The player sends braves by clicking an own damaged building with b
 intact one houses them instead); hand-sent braves fill the roster up to the larger cap (6 / 8 / 10, 16 warrior
 hut), beyond it they only walk there. Computer tribes add a slow sweep (about every 1024 turns) and their
 construct task. A growing hut is different: its occupants come out to build the next size (huts-and-training.md
-rule 6), so the "growing building keeps its occupants" of step 4 above is ours, not the original's.
+rule 6, done).
 
 Fire (done: `game_core::fire`, `WorldEvent::SetFire`, set by lightning): a building past its plan, not already
 burning, burns for `BURN_TICKS` (127 turns, `Building::burning`). On its 8th turn (`THROW_OUT_AT`) everyone inside

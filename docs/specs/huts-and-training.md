@@ -133,13 +133,12 @@ hut (max size) hides the red bar, it does not show it at 0.
    people inside" guessed formula]. At `GROW_TARGET` (2400, exe-only, no `constant.dat` entry [exe, confirmed]),
    if the next size's footprint fits where the hut already stands (`placement::can_place`, excluding the hut's
    own current footprint) it becomes that size outright:
-   1. `kind` changes in place, same id - whoever is inside just stays "inside" that same id, so "move the people
-      inside into it" falls out for free, matching the original's own "the hut stays usable all along (people
-      inside, breeding)" - **bug fixed**: that only held for the growth transition itself, since the next one
-      (`work::work_event`'s own completion handler, shared with every other construction) used to walk every
-      occupant out the door the moment the rebuild finished, same as a fresh building's own workers; it now only
-      releases whoever was actually assigned to the rebuild (`GameMap::release_builders`), so the hut's own people
-      really do stay all the way through, not just during the regrowth itself;
+   1. `kind` changes in place, same id, and its people come out to build it, as the original (rev/buildings.md
+      "Who builds the next size", `GameMap::growth_builders`): in slot order [ours: list order] the braves up to
+      the first non-brave join its roster (up to `max_braves`: 6 / 8 / 10 by size), everyone else walks out by the
+      door; nobody stays inside. The site neither breeds nor grows until built (`tend_huts` runs on built huts
+      only). At completion the builders walk out like any (`GameMap::release_builders`) and nothing sends them back
+      in: the door pull re-houses them. (Ours used to keep the people inside all through the regrowth; replaced.)
    2. seeded with 1 of its `wood_cost` pieces already in (the trace's own "100 wood" - **not** this entry's
       earlier guess of braves fetching and consuming 3 pieces up front; the real mechanism seeds 1 piece
       directly and lets the ordinary construction system fetch the rest, same as any other building under
@@ -152,14 +151,6 @@ hut (max size) hides the red bar, it does not show it at 0.
    (Correction 2026-12-15: the original also retries on every 16-turn step; its 128-turn branch is the
    pre-gathering below, so ours matches here.)
 
-   **The original differs on who stays inside** [exe] (rev/buildings.md "Who builds the next size"): the old hut
-   is replaced by a construction site of the next size, and the people who were inside come out as its workers
-   (braves only, in slot order; a non-brave occupant stops the dispatch of anyone after it [unverified in play]),
-   each joining its roster (cap 6 / 8 / 10 by size); nobody is left inside. The site neither breeds nor grows
-   until it is built, idle braves nearby may join it and the player can add braves by clicking it. At completion
-   the workers leave like any builders and nobody sends them back in (the door pull or the computer's housing
-   search re-houses them later). So step 1's "the hut's own people stay all the way through" is ours, not the
-   original's ([todo/buildings.md](../todo/buildings.md)).
    - Pre-gathering [exe]: from three quarters of the target (1800), every 128 turns (10.7 s), one occupant brave
      goes out to cut a load at a tree in the hut's wood zone and comes back in; with no tree reachable the hut is
      flagged "no wood nearby". Very likely the community's "three pieces start the upgrade, only two are used".

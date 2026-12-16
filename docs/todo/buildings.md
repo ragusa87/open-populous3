@@ -113,11 +113,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Star animation where a bred brave appears ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
-- [ ] Hut growth like the original: the occupant braves (slot order, stopping at the first non-brave) leave the hut
-  and become the new size's workers (roster cap 6 / 8 / 10 by size); no breeding or growth while the site is under
-  construction; the workers are not sent back in at completion (drop `release_builders`' keep-the-residents rule
-  for growth) ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules), rev/buildings.md "Who builds
-  the next size").
 - [ ] Hut pre-gathering: from 3/4 of the growth target, every 128 turns one occupant brave fetches a load of wood
   and comes back in; a "no wood nearby" flag when no tree is found (same sections; where the wood goes is not
   traced: hand it to the new site [guess]).

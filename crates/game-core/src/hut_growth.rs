@@ -25,7 +25,7 @@ use crate::balance::Huts;
 use crate::building::{Building, BuildingKind};
 use crate::map::GameMap;
 use crate::slots;
-use crate::unit::{Order, UnitKind};
+use crate::unit::{Order, UnitId, UnitKind};
 
 /// `SPROG%` for population band `band` (0..=19, already clamped).
 fn sprog_pct(huts: &Huts, band: u32) -> u32 {
@@ -144,6 +144,38 @@ impl GameMap {
         b.cost = cost;
         b.used = 1;
         b.grow = 0;
+        self.growth_builders(id);
+    }
+
+    /// The hut `id` just grew: its occupants come out and build the next size (rev/buildings.md "Who builds the next
+    /// size"): in slot order [ours: list order], the braves up to the first non-brave join its roster (up to
+    /// `max_braves`; past it they only walk to the site); everyone else walks out.
+    fn growth_builders(&mut self, id: crate::building::BuildingId) {
+        let Some(b) = self.building_index(id) else {
+            return;
+        };
+        let (corner, door, cap) = (
+            (self.buildings[b].x, self.buildings[b].z),
+            self.buildings[b].door(),
+            self.buildings[b].kind.max_braves() as usize,
+        );
+        let inside: Vec<usize> = (0..self.units.len())
+            .filter(|&k| {
+                self.units[k].is_alive() && self.units[k].inside.is_some_and(|x| x.building == id)
+            })
+            .collect();
+        let builders: Vec<UnitId> = inside
+            .iter()
+            .take_while(|&&k| self.units[k].kind == UnitKind::Brave)
+            .take(cap)
+            .map(|&k| self.units[k].id)
+            .collect();
+        self.send_out(id, door, |u| !builders.contains(&u.id));
+        for unit in builders {
+            if let Some(k) = self.unit_index(unit) {
+                self.assign(k, corner);
+            }
+        }
     }
 
     /// `b.breed`'s own ceiling right now (the tooltip's green bar denominator, `tooltips.md`): depends on
@@ -431,6 +463,46 @@ mod tests {
             (b.used, b.grow, b.stage()),
             (1, 0, Stage::UnderConstruction { used: 1, of: 3 })
         );
+        assert!(
+            map.workers(hut).count() >= 3,
+            "its braves (and any bred meanwhile) build the next size"
+        );
+        assert!(
+            map.units
+                .iter()
+                .all(|u| !u.inside.is_some_and(|x| x.building == hut) || u.work == Some(hut)),
+            "nobody stays housed"
+        );
+    }
+
+    #[test]
+    fn a_non_brave_occupant_stops_the_braves_after_it_and_walks_out() {
+        let mut map = bare();
+        let hut = built_hut(&mut map, 1, (20 * 512, 20 * 512));
+        let door = map.building(hut).unwrap().door();
+        let inside = crate::unit::Inside {
+            building: hut,
+            door,
+        };
+        let mut people = Vec::new();
+        for kind in [UnitKind::Brave, UnitKind::Warrior, UnitKind::Brave] {
+            let id = map.spawn(TribeId::Blue, kind, door).id;
+            map.unit_mut(id).unwrap().inside = Some(inside);
+            people.push(id);
+        }
+        map.count_inside();
+        let b = map.building_index(hut).unwrap();
+        map.buildings[b].kind = BuildingKind::Hut { size: 2 };
+        map.buildings[b].cost = 3;
+        map.buildings[b].used = 1;
+        map.growth_builders(hut);
+        let works = |id| map.unit(id).unwrap().work == Some(hut);
+        assert!(works(people[0]));
+        assert!(!works(people[1]) && !works(people[2]));
+        assert!(matches!(
+            map.unit(people[1]).unwrap().action,
+            crate::unit::Action::Walking { .. }
+        ));
     }
 
     #[test]
