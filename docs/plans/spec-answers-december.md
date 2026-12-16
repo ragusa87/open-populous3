@@ -1,6 +1,6 @@
 # Spec answers, December batch
 
-**Status (2026-12-16):** steps 1-2 done. Next: step 3.
+**Status (2026-12-16):** steps 1-3 done. Next: step 4.
 
 The spec session's answers of 2026-12-13..16 (rev/combat.md "Auto-attack", rev/economy.md "Income",
 rev/buildings.md "The queue at the door", rev/outcome.md tribe-out, rev/angel-of-death.md "The statue angel and its

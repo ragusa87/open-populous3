@@ -196,7 +196,11 @@ A training hut makes no mana [community]. As in the game (checked by someone who
 
 1. **Assigning**: any follower (not the shaman, not wildmen) ordered onto a built training hut of its tribe
    (`Order::Enter { building }`) joins its queue, in order of arrival, however many there are (200 is fine). A
-   unit already of the hut's kind is trained all the same and comes out unchanged.
+   unit already of the hut's kind (or the shaman) inside trains nothing (no cost, the store stays empty) and stays
+   until someone queued would train: every 16 turns (`training::GIVE_WAY_EVERY`) the hut then puts it out, the
+   queue's leading run of its own kind going to the back first (`queue_after_giving_way`) (rev/buildings.md "The
+   queue at the door", "A specialist inside an idle training hut gives way" [exe]; correcting this rule's earlier
+   "trained all the same and comes out unchanged").
 2. **Queue**: one standing spot per unit (`game_core::slots`), starting at the front door and going on around
    the building; when a ring is full it goes on next to it, folding back like a snake. Queued units stand on the
    map, selectable and orderable as usual. When the head goes in, or a queued unit is given another order and

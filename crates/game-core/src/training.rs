@@ -7,6 +7,7 @@ use crate::balance::Training;
 use crate::building::{Building, BuildingId, BuildingKind, DOOR_GAP, Stage};
 use crate::map::GameMap;
 use crate::slots;
+use crate::time::Every;
 use crate::tribes::Controller;
 use crate::unit::{Action, Inside, Order, UnitId, UnitKind};
 
@@ -124,6 +125,36 @@ fn along_walls(hx: i32, hz: i32, d: i32) -> (i32, i32) {
         }
     }
     (x, z)
+}
+
+/// How often an idle training hut checks whether its occupant gives way ("The queue at the door" [exe]: every 16
+/// turns).
+pub const GIVE_WAY_EVERY: Every = Every::new(16);
+
+/// Whether someone of `kind` inside a hut training `output` trains nothing and gives way to a brave waiting: already
+/// of the output kind, or a shaman ("The queue at the door", "A specialist inside an idle training hut gives way").
+pub fn gives_way(kind: UnitKind, output: UnitKind) -> bool {
+    kind == output || kind == UnitKind::Shaman
+}
+
+/// The queue after a hut's occupant gave way: when its head would train nothing either, the leading run of such
+/// people go to the back (their order restarts) - only if someone behind them would train; None when nobody queued
+/// would train, so the occupant stays.
+pub fn queue_after_giving_way(
+    queue: &[(UnitId, UnitKind)],
+    output: UnitKind,
+) -> Option<Vec<UnitId>> {
+    let run = queue.iter().take_while(|q| gives_way(q.1, output)).count();
+    if run == queue.len() {
+        return None;
+    }
+    Some(
+        queue[run..]
+            .iter()
+            .chain(&queue[..run])
+            .map(|q| q.0)
+            .collect(),
+    )
 }
 
 /// The kind a building trains, None for the others.
@@ -249,6 +280,22 @@ impl GameMap {
         }
     }
 
+    /// Training hut `k`'s occupant `trainee` trains nothing (`gives_way`): it is put out when someone queued would
+    /// train, the queue reordered by `queue_after_giving_way`.
+    fn give_way(&mut self, k: usize, output: UnitKind, trainee: UnitId) {
+        let queue: Vec<(UnitId, UnitKind)> = self.buildings[k]
+            .queue
+            .iter()
+            .filter_map(|&u| self.unit(u).map(|x| (u, x.kind)))
+            .collect();
+        let Some(order) = queue_after_giving_way(&queue, output) else {
+            return;
+        };
+        let (id, door) = (self.buildings[k].id, self.buildings[k].door());
+        self.buildings[k].queue = order;
+        self.send_out(id, door, |u| u.id == trainee);
+    }
+
     /// The first `n` spots of `b`'s queue, kept on the building: extended from the last one found, all found again
     /// when the ground has changed since.
     pub(crate) fn update_queue_spots(&mut self, k: usize, n: usize) {
@@ -290,11 +337,21 @@ impl GameMap {
                 .iter()
                 .filter(|u| u.owner == owner && u.kind == output && u.is_alive())
                 .count();
-            let p = self.buildings[k].production.get_or_insert_default();
             let Some(trainee) = trainee else {
-                p.cost = 0;
+                self.buildings[k].production.get_or_insert_default().cost = 0;
                 continue;
             };
+            if self
+                .unit(trainee)
+                .is_some_and(|u| gives_way(u.kind, output))
+            {
+                self.buildings[k].production.get_or_insert_default().cost = 0;
+                if GIVE_WAY_EVERY.fires(now, 0) {
+                    self.give_way(k, output, trainee);
+                }
+                continue;
+            }
+            let p = self.buildings[k].production.get_or_insert_default();
             if !p.is_active() || training.recost_every.fires(now, 0) {
                 let by = owner
                     .tribe()
@@ -410,6 +467,65 @@ mod tests {
             "inside"
         );
         brave
+    }
+
+    #[test]
+    fn a_specialist_gives_way_only_to_someone_who_would_train() {
+        let (b, w, s) = (
+            UnitId::from_raw(1),
+            UnitId::from_raw(2),
+            UnitId::from_raw(3),
+        );
+        let warrior = UnitKind::Warrior;
+        assert_eq!(
+            queue_after_giving_way(&[(b, UnitKind::Brave), (w, warrior)], warrior),
+            Some(vec![b, w])
+        );
+        assert_eq!(
+            queue_after_giving_way(
+                &[(w, warrior), (s, UnitKind::Shaman), (b, UnitKind::Brave)],
+                warrior
+            ),
+            Some(vec![b, w, s]),
+            "the leading run goes to the back"
+        );
+        assert_eq!(queue_after_giving_way(&[(w, warrior)], warrior), None);
+        assert_eq!(queue_after_giving_way(&[], warrior), None);
+    }
+
+    #[test]
+    fn a_warrior_in_its_own_hut_trains_nothing_and_leaves_for_a_waiting_brave() {
+        let mut map = GameMap::sandbox_buildings();
+        let hut = training_hut(&map);
+        let first = send_brave(&mut map, hut);
+        map.unit_mut(first).unwrap().kind = UnitKind::Warrior;
+        let id = map.buildings[hut].id;
+        for _ in 0..20 {
+            map.tick();
+        }
+        assert!(map.unit(first).is_some(), "trains nothing");
+        assert_eq!(map.buildings[hut].production.map(|p| p.cost), Some(0));
+        assert_eq!(map.units_inside(id).next().map(|u| u.id), Some(first));
+        let brave = map
+            .units
+            .iter()
+            .find(|u| {
+                u.owner == Owner::Tribe(TribeId::Blue)
+                    && u.kind == UnitKind::Brave
+                    && u.inside.is_none()
+                    && u.campfire().is_none()
+            })
+            .unwrap()
+            .id;
+        for c in map.enter_orders(TribeId::Blue, &[brave], hut) {
+            map.apply(&c);
+        }
+        (0..1000)
+            .find(|_| {
+                map.tick();
+                map.units_inside(id).next().map(|u| u.id) == Some(brave)
+            })
+            .expect("the warrior went out and the brave in");
     }
 
     #[test]

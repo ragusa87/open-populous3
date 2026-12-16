@@ -117,8 +117,8 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   goes in 12 turns after the trainee comes out and takes ~20 turns to walk in. Keep one trainee at a time
   (`capacity` 1, measured) ([huts-and-training.md "Training huts"](../specs/huts-and-training.md#training-huts),
   rev/buildings.md "The queue at the door").
-- [ ] Training queue: people already of the hut's kind swap back behind a brave every 16 turns; a specialist inside
-  an idle training hut is put out within 16 turns when a brave waits; the ripple, 2 turns per rank (same sections).
+- [ ] Training queue: the ripple, 2 turns per rank, and the 16-turn swap of the hut's own kind behind a brave
+  while the hut is training (ours only reorders when its occupant gives way) (same sections).
 - [ ] [spec] Training huts: which test holds the queue head back while one trains (every term of the code's
   admission test is true; two building flags set exactly while someone trains are the candidates), and a live
   check of the specialist-inside, brave-waiting put-out (rev/buildings.md "The queue at the door",
