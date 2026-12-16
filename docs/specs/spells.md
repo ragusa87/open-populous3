@@ -283,7 +283,8 @@ Per player (`GameMap::tribe_state[owner].mana`): `ManaPool { bank, incoming, rec
   (`production::top_up`); what is left banks (capped at `MAX_MANA`). Only this changes the bank, the charges and
   the stores.
 
-`received` is the last income, `used` what went into spells since then. Starts at `START_MANA`.
+`received` is the last income, `used` what went into spells since then. The bank starts at `START_MANA`, read
+from `constant.dat` on an original level; the player's own start goes into `incoming` too (below, `from_level`).
 
 Delayed mana (`give_delayed`, `mana::Reservoir`, rev/economy.md "Reservoir"): each gift adds to `held` and
 restarts a wait of 1000 turns (`RESERVOIR_DELAY`), 50 in a multiplayer game (`GameMap::multiplayer`,
@@ -345,8 +346,10 @@ comparison at game start (`game_net::Message::Handshake`, multiplayer.md "Wire f
 actual join: there is no network driver or host/join flow to call it from yet ([multiplayer backlog](../todo/multiplayer.md) "Network driver").
 
 `SpellBook::from_level(header, level)`: the header's `SpellsAvailable` panel spells are Known with full charges
-[ours: the original starts the player's spells at 0 charges and charges them from `START_MANA`, so Blast alone
-starts with 3 of 4, rev/economy.md "Start", [todo](../todo/mana.md) "Start"), the spell discoveries (`DiscoveryType 11`) not already
+(the computer tribes keep them [ours: the original keeps the level's own per-tribe charge bytes, not parsed]);
+`GameMap::load_original` then empties tribe 0's (the player's, `TribeState::start_on_mana`) and pours `START_MANA`
+(`constant.dat`'s, else ours) into its `incoming`, so the first distribution charges them: Blast alone starts with
+3 of 4 (rev/economy.md "Start"). Every tribe's bank starts at the same `START_MANA`. The spell discoveries (`DiscoveryType 11`) not already
 known are Discoverable, each slot keeping its own thing's availability (`SpellSlot::discovery_availability`, see
 "Discovery things" below for the byte) for `discover` to read once it is actually found: a `Once` discovery
 becomes `Provided { shots: 1 }` (a single free use, same as Volcano's own `demo()` loadout), `Permanent` and

@@ -23,10 +23,12 @@ themselves: [spells.md](spells.md).
   its spells from income (`ManaPool::distribute`), and the AI casts only charged spells (`ai_charged`).
 
 ## Start
-- [ ] Starting charges (rev/economy.md "Start"): the player's spells start at 0 charges and `START_MANA` charges
-  them through the normal distribution on the first turn (a Blast charging alone: 30 000 / 10 000 = 3 of its 4);
-  ours starts every known spell full (`SpellBook::from_level` then `fill()`, again after `apply_constants`). The
-  computer tribes keep the level's own per-spell charge bytes.
+- [ ] The computer tribes' starting charges (rev/economy.md "Start"): they keep the level's own per-tribe spell
+  charge bytes; ours starts them full (`SpellBook::from_level`, the same book for every tribe): parse the level's
+  per-tribe spell record.
+- [ ] [spec] Starting charges, live check (rev/economy.md "Start", "unverified live"): on a campaign level, does the
+  player's Blast start with 3 charges (30 000 / 10 000), and does no later charge reset fill it to 4 before play?
+  Also whether only tribe 0 is emptied when the player plays another tribe (multiplayer: each human's tribe?).
 
 ## HUD mana bar
 - [ ] `advisor_eta` (rev/economy.md "The mana bar (HUD)"): the byte is `turns_per_sec` (12);

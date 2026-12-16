@@ -172,6 +172,13 @@ impl TribeState {
         }
     }
 
+    /// The player's start on an original level (rev/economy.md "Start"): every spell at no charge, `start` poured
+    /// as income, so the first distribution charges them (a Blast alone: `start / cost`, capped at its max).
+    pub fn start_on_mana(&mut self, start: crate::mana::Mana) {
+        self.spells.empty();
+        self.mana.add(start);
+    }
+
     /// Our own maps' default: `SpellBook::demo`, every building available.
     pub fn demo() -> Self {
         Self::new(
@@ -410,6 +417,25 @@ fn tribes_from_level(level: &Level) -> Vec<Tribe> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_player_starts_with_no_charge_and_its_start_mana_charges_the_spells() {
+        use crate::mana::Mana;
+        use crate::spell_book::{Availability, SpellBook, SpellKind};
+        let mut spells = SpellBook::new();
+        spells.set(SpellKind::Blast, Availability::Known);
+        let blast = |t: &TribeState| t.spells.slot(SpellKind::Blast).unwrap().charges;
+        let mut t = TribeState::with_spells(spells);
+        t.spells.slots.iter_mut().for_each(|s| {
+            s.stats.cost = 10_000;
+            s.stats.max_charges = 4;
+        });
+        t.spells.fill();
+        t.start_on_mana(Mana(30_000));
+        assert_eq!(blast(&t), 0);
+        t.mana.distribute(&mut t.spells, &mut [], Controller::Human);
+        assert_eq!(blast(&t), 3, "30 000 / 10 000, not the max of 4");
+    }
 
     #[test]
     fn header_byte_88_keeps_tribes_from_blue_with_no_gaps_and_only_their_opponents_scripts() {

@@ -663,6 +663,16 @@ impl GameMap {
                 t.spells.fill();
             }
         }
+        let start_mana = constants
+            .as_ref()
+            .and_then(|raw| raw.get("START_MANA"))
+            .map_or(crate::mana::START_MANA, crate::mana::Mana);
+        for t in tribe_state.iter_mut() {
+            t.mana.bank = start_mana;
+        }
+        if header.is_some() {
+            tribe_state[TribeId::Blue.as_usize()].start_on_mana(start_mana);
+        }
         let start_camera = header.as_ref().and_then(StartCamera::from_header);
         let markers = header
             .as_ref()

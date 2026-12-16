@@ -430,8 +430,8 @@ impl SpellBook {
     }
 
     /// An original level's loadout: the header's `SpellsAvailable` spells are known (`known_in_header`),
-    /// with full charges (unverified: how charged they start); the spells of its discovery things that
-    /// are not known yet are "?".
+    /// with full charges (the computer tribes' start; the player's are emptied, `TribeState::start_on_mana`);
+    /// the spells of its discovery things that are not known yet are "?".
     pub fn from_level(header: &LevelHeader, level: &Level) -> Self {
         let mut book = SpellBook::new();
         // Keyed by `SpellKind`, not file order: a level with two discovery things for the same spell (not seen
@@ -521,6 +521,19 @@ impl SpellBook {
         };
         if s.availability != Availability::Known {
             (s.availability, s.charges, s.recharge) = (Availability::Known, s.stats.max_charges, 0);
+        }
+    }
+
+    /// Every known spell at no charge, nothing poured toward the next: the player's start on an original level,
+    /// before `START_MANA` charges them (rev/economy.md "Start", `TribeState::start_on_mana`).
+    pub fn empty(&mut self) {
+        for s in self
+            .slots
+            .iter_mut()
+            .filter(|s| s.availability == Availability::Known)
+        {
+            s.charges = 0;
+            s.recharge = 0;
         }
     }
 
