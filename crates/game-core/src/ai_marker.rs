@@ -13,6 +13,13 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 pub const RALLY_TRIES: usize = 23;
 /// A preacher this close to the marker on both axes, in cells, is taken at once (task 11's nearest search).
 pub const NEAR_ENOUGH_CELLS: i32 = 18;
+/// `INT_ATTR_USE_PREACHER_FOR_DEFENCE`.
+const USE_PREACHER_FOR_DEFENCE: pop3_ai_script::field::InternalVar =
+    pop3_ai_script::field::InternalVar(1031);
+/// The preacher patrol's radius round home, cells (task 11 from task 9: 24 when the original's term is 0; the term
+/// itself is not identified, so always 24 here [guess]).
+pub const PATROL_RADIUS: i32 = 24;
+
 /// The square round a point the get-wildmen task counts wildmen in, cells either side (task 2).
 pub const WILD_RADIUS: i32 = 3;
 /// How far the get-wildmen target moves at a try, cells (task 2's 6 marker units, read as cells).
@@ -162,6 +169,42 @@ impl GameMap {
         }
     }
 
+    /// Task 9's preacher patrol (rev/ai.md "Rally, preach and convert at a marker"): with `STATE_PREACH` on and
+    /// `INT_ATTR_USE_PREACHER_FOR_DEFENCE` set, on a 1-in-2 roll, the nearest eligible preacher walks to preach at a
+    /// random point of plain land within `PATROL_RADIUS` of home (23 tries). Whether it went; on the other half the
+    /// caller posts a spare defender instead (task 15, `ai_post_defender`).
+    pub(crate) fn ai_preacher_patrol(&mut self, owner: TribeId) -> bool {
+        let Some(i) = self.ai_index(owner) else {
+            return false;
+        };
+        if !self.ai[i].state(crate::ai::state::PREACH)
+            || self.ai[i].attr(USE_PREACHER_FOR_DEFENCE) == 0
+            || self.rng.next_u32() % 2 == 1
+        {
+            return false;
+        }
+        let Some(home) = self.ai_home(owner) else {
+            return false;
+        };
+        let (hx, hz) = cell_of(home);
+        let size = self.terrain.size() as i32;
+        let span = (2 * PATROL_RADIUS + 1) as u32;
+        let mut point = None;
+        for _ in 0..RALLY_TRIES {
+            let dx = (self.rng.next_u32() % span) as i32 - PATROL_RADIUS;
+            let dz = (self.rng.next_u32() % span) as i32 - PATROL_RADIUS;
+            let cell = ((hx + dx).rem_euclid(size), (hz + dz).rem_euclid(size));
+            if self.rally_ground(cell) {
+                point = Some(centre_of(cell, size));
+                break;
+            }
+        }
+        let Some(at) = point else {
+            return false;
+        };
+        self.send_preacher(owner, at)
+    }
+
     /// `PREACH_AT_MARKER` as task 11: with `STATE_PREACH` on and nobody of the tribe preaching at or bound for the
     /// marker's cell, the nearest eligible preacher (`preacher_for_task`; the first within `NEAR_ENOUGH_CELLS` on both
     /// axes, in list order) walks to `at` and preaches there: its own scan starts a sermon with whoever comes near
@@ -173,6 +216,12 @@ impl GameMap {
         {
             return;
         }
+        self.send_preacher(owner, at);
+    }
+
+    /// Task 11's walk: the eligible preacher (`preacher_for_task`) first within `NEAR_ENOUGH_CELLS` of `at` on both
+    /// axes in list order, else the nearest, comes out of its hut and walks to `at`. Whether one went.
+    fn send_preacher(&mut self, owner: TribeId, at: (u16, u16)) -> bool {
         let size = self.terrain.size() as i32;
         let gap = |a: i32, b: i32| {
             let d = (a - b).rem_euclid(size);
@@ -197,7 +246,7 @@ impl GameMap {
             }
         }
         let Some((_, unit)) = best else {
-            return;
+            return false;
         };
         if let Some(i) = self.unit_index(unit)
             && let Some(inside) = self.units[i].inside.take()
@@ -210,6 +259,7 @@ impl GameMap {
             unit,
             order: crate::unit::Order::MoveTo { x: at.0, z: at.1 },
         });
+        true
     }
 }
 
@@ -609,6 +659,24 @@ mod tests {
         );
         let (t, n) = map.wild_climb((40 * 512 + 256, 20 * 512 + 256));
         assert_eq!((cell_of(t), n), ((46, 20), 3));
+    }
+
+    #[test]
+    fn the_preacher_patrol_needs_the_state_and_the_attribute() {
+        let sent = |state: bool, attr: i32| {
+            let mut map = red_land();
+            let i = map.ai_index(TribeId::Red).unwrap();
+            map.ai[i].set_state(crate::ai::state::PREACH, state);
+            map.ai[i].set_attr(USE_PREACHER_FOR_DEFENCE, attr);
+            let p = map
+                .spawn(TribeId::Red, UnitKind::Preacher, (20 * 512, 22 * 512))
+                .id;
+            let went = (0..16).any(|_| map.ai_preacher_patrol(TribeId::Red));
+            (went, moving(&map, p))
+        };
+        assert_eq!(sent(false, 1), (false, false));
+        assert_eq!(sent(true, 0), (false, false));
+        assert_eq!(sent(true, 1), (true, true));
     }
 
     #[test]

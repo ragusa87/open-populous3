@@ -1,6 +1,6 @@
 # December batch: tribe-out, AI marker tasks, huts and repairs, formations, original menu look
 
-**Status (2026-12-16):** 1, 2a-2c done. Next: 2d.
+**Status (2026-12-16):** 1, 2 done. Next: 3a.
 
 Five topics whose specs landed in the 2026-12-15 analysis (commit 5aa7d9c). One commit per step, each with its
 tests, its spec text moved over and its backlog line removed. The original menu look (step 5) has its own plan,
@@ -32,7 +32,7 @@ tests, its spec text moved over and its backlog line removed. The original menu 
   the recent-casts bucket allow (or early with > 4 wildmen round her), stop where she is; give up past the 600
   counter. Without a marker target: round home [guess]. The shaman stationing search pauses while it runs
   (ai-scripts.md "States" `SPELL_DEFENCE` leftover).
-- [ ] 2d. Task 9's preacher patrol: `STATE_PREACH` on and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0: the base watch
+- [x] 2d. Task 9's preacher patrol: `STATE_PREACH` on and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0: the base watch
   picks, on a 1-in-2 roll (else a spare defender), the nearest eligible preacher to preach at a random walkable
   point round home (radius per rev/ai.md; 24 when 0).
 - Then update ai-scripts.md "What this means here", the "six `STATE_*` bits never read" item (PREACH and

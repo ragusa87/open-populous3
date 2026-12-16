@@ -266,11 +266,11 @@ impl NativeAi {
         }
     }
 
-    fn attr(&self, var: InternalVar) -> i32 {
+    pub(crate) fn attr(&self, var: InternalVar) -> i32 {
         attr_index(var).map_or(0, |i| self.attrs[i])
     }
 
-    fn set_attr(&mut self, var: InternalVar, value: i32) {
+    pub(crate) fn set_attr(&mut self, var: InternalVar, value: i32) {
         if let Some(i) = attr_index(var) {
             self.attrs[i] = value;
         }
@@ -707,7 +707,9 @@ impl GameMap {
             if self.ai_train_people(owner) {
                 continue;
             }
-            self.ai_post_defender(owner);
+            if !self.ai_preacher_patrol(owner) {
+                self.ai_post_defender(owner);
+            }
         }
     }
 

@@ -24,9 +24,8 @@ live: when red trains, and what the bridge really triggers".
 - [ ] [spec] The get-wildmen task's own target search without a `CONVERT_AT_MARKER` cell (ours: the wildman nearest
   home), the unit of its 6-step drift (ours: cells), and its start check on vehicles and reachability (ours: none)
   (rev/ai.md "Rally, preach and convert at a marker").
-- [ ] Task 9's preacher patrol: with `STATE_PREACH` on and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0, the base-watch
-  task sends, on a 1-in-2 roll (else a spare defender), the nearest eligible preacher to preach at a random point
-  round home (same sections).
+- [ ] [spec] Task 9's preacher patrol radius: the term `(0x9607F8[tribe] - settlement radius) * 4` (ours: always
+  24, its value when 0) and the tribe flag 0x8 that blocks it (rev/ai.md "Rally, preach and convert at a marker").
 - [ ] The four `STATE_*` bits stored but never read: `FETCH_WOOD`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`,
   `FIREWARRIOR_DEFEND` (cpscr021 turns them on; ai-scripts.md "States").
 - [ ] [spec] Garrison and vehicle tasks as the original runs them: how task 14/16 picks and evicts a drum tower's
