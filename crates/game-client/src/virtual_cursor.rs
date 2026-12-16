@@ -429,11 +429,16 @@ struct CursorSprite {
     tip: Vec2,
 }
 
+/// The menus draw their own pointer this frame (the original look's `fepointe`): ours stays hidden.
+#[derive(Resource, Default)]
+pub struct PointerDrawnByMenu(pub bool);
+
 pub struct VirtualCursorPlugin;
 
 impl Plugin for VirtualCursorPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<VirtualCursor>()
+            .init_resource::<PointerDrawnByMenu>()
             .init_resource::<CursorLook>()
             .init_resource::<PointerImages>()
             .add_systems(Startup, spawn_sprite)
@@ -557,6 +562,7 @@ fn menu_cursor(state: Res<State<crate::menu::AppState>>, mut look: ResMut<Cursor
 
 fn draw_sprite(
     cursor: Res<VirtualCursor>,
+    by_menu: Res<PointerDrawnByMenu>,
     time: Res<Time>,
     look: Res<CursorLook>,
     source: Option<Res<PointerSource>>,
@@ -587,7 +593,7 @@ fn draw_sprite(
                 tip,
             };
         }
-        match cursor.position.filter(|_| cursor.captured) {
+        match cursor.position.filter(|_| cursor.captured && !by_menu.0) {
             Some(p) => {
                 node.left = Val::Px(p.x - sprite.tip.x);
                 node.top = Val::Px(p.y - sprite.tip.y);

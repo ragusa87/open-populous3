@@ -7,9 +7,10 @@
 use super::bevy_view::{MenuItem, MenuRoot};
 use super::nav::MenuNav;
 use super::original_draw::{self, Layout, Metrics, Scene};
+use super::pages::Action;
 use super::pages::{Shown, label, title};
 use super::{AppState, MenuSystems, view};
-use crate::audio_mix::Mixer;
+use crate::audio_mix::{Level, Mixer, Slot};
 use crate::camera::OverlayCamera;
 use crate::game_speed::GameSpeed;
 use crate::world::LevelList;
@@ -50,16 +51,28 @@ struct OriginalPicture(Handle<Image>);
 #[derive(Component)]
 struct HitBox;
 
+/// The sliders on the page drawn last, in frame pixels: the track's top-left and the volume it sets.
+#[derive(Resource, Default)]
+struct SliderRects(Vec<((i32, i32), Slot)>);
+
 pub struct OriginalMenuView;
 
 impl Plugin for OriginalMenuView {
     fn build(&self, app: &mut App) {
         app.init_resource::<OriginalLook>()
+            .init_resource::<SliderRects>()
             .add_systems(Startup, spawn_root)
             .add_systems(Update, load_front_end)
             .add_systems(
                 Update,
                 draw.after(super::input::menu_input)
+                    .in_set(MenuSystems)
+                    .run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))),
+            )
+            .add_systems(
+                Update,
+                drag_sliders
+                    .before(draw)
                     .in_set(MenuSystems)
                     .run_if(in_state(AppState::Menu).or_else(in_state(AppState::Paused))),
             )
@@ -204,12 +217,20 @@ fn draw(
     boxes: Query<Entity, With<HitBox>>,
     mut images: ResMut<Assets<Image>>,
     mut last: Local<Vec<(usize, i32, i32, i32, i32)>>,
+    mut extra: DrawExtra,
 ) {
+    let DrawExtra {
+        slider_rects,
+        cursor,
+        pointer_drawn,
+    } = &mut extra;
+    pointer_drawn.0 = false;
     let Some(fe) = look.front.as_deref().filter(|_| look.draws(nav.page())) else {
         for b in &boxes {
             commands.entity(b).despawn();
         }
         last.clear();
+        slider_rects.0.clear();
         return;
     };
     let Some(screen) = cameras.iter().find_map(Camera::logical_viewport_size) else {
@@ -226,7 +247,7 @@ fn draw(
         .iter()
         .map(|(t, a)| label((t, *a), &shown))
         .collect();
-    let layout = original_draw::layout(
+    let mut layout = original_draw::layout(
         nav.page(),
         &entries,
         &labels,
@@ -236,12 +257,27 @@ fn draw(
         nav.note.as_deref(),
         fe,
     );
+    slider_rects.0.clear();
+    for sl in &mut layout.sliders {
+        if let Action::Volume(slot) = entries[sl.entry].1 {
+            sl.value = mixer.level(slot).percent() as u32 * original_draw::FULL / 100;
+            slider_rects.0.push(((sl.x, sl.y), slot));
+        }
+    }
     let mouse = window
+        .as_ref()
         .and_then(|w| w.cursor_position())
         .and_then(|p| to_frame(p, screen))
         .filter(|_| nav.mouse);
+    let pointer = window
+        .as_ref()
+        .and_then(|w| w.cursor_position())
+        .and_then(|p| to_frame(p, screen))
+        .filter(|_| cursor.captured && *state.get() == AppState::Menu);
+    pointer_drawn.0 = pointer.is_some();
     let scene = Scene {
         mouse,
+        pointer,
         light: light(&layout, nav.focus(), mouse),
         glow_frame: (time.elapsed_secs() / GLOW_FRAME_SECS) as usize,
         over_game: *state.get() == AppState::Paused,
@@ -257,10 +293,17 @@ fn draw(
     let (_, size) = picture_rect(screen);
     node.width = px(size.x);
     node.height = px(size.y);
+    let track_h = fe.slider.sprites.first().map_or(19, |t| t.height as i32);
     let rects: Vec<(usize, i32, i32, i32, i32)> = layout
         .texts
         .iter()
         .filter_map(|p| Some((p.entry?, p.x, p.y, p.w, p.h)))
+        .chain(
+            layout
+                .sliders
+                .iter()
+                .map(|s| (s.entry, s.x, s.y, original_draw::TRACK_W, track_h + 3)),
+        )
         .collect();
     if *last == rects {
         return;
@@ -286,6 +329,51 @@ fn draw(
         ));
     }
     *last = rects;
+}
+
+/// What `draw` keeps for the sliders and the pointer.
+#[derive(bevy::ecs::system::SystemParam)]
+struct DrawExtra<'w> {
+    slider_rects: ResMut<'w, SliderRects>,
+    cursor: Res<'w, crate::virtual_cursor::VirtualCursor>,
+    pointer_drawn: ResMut<'w, crate::virtual_cursor::PointerDrawnByMenu>,
+}
+
+/// The left button held over a slider's track sets its volume where the pointer is (`original_draw::percent_at`).
+fn drag_sliders(
+    buttons: Res<ButtonInput<MouseButton>>,
+    rects: Res<SliderRects>,
+    window: Option<Single<&Window>>,
+    cameras: Query<&Camera, With<OverlayCamera>>,
+    mut mixer: ResMut<Mixer>,
+) {
+    if !buttons.pressed(MouseButton::Left) {
+        return;
+    }
+    let Some(screen) = cameras.iter().find_map(Camera::logical_viewport_size) else {
+        return;
+    };
+    let Some((px, py)) = window
+        .and_then(|w| w.cursor_position())
+        .and_then(|p| to_frame(p, screen))
+    else {
+        return;
+    };
+    if let Some(&((x, _), slot)) = rects
+        .0
+        .iter()
+        .find(|((x, y), _)| on_track((*x, *y), (px, py)))
+    {
+        let level = Level::new(original_draw::percent_at(x, px));
+        if mixer.level(slot) != level {
+            *mixer.level_mut(slot) = level;
+        }
+    }
+}
+
+/// Whether frame point `p` is on a track at `at`: its width, its height plus the knob's overhang.
+fn on_track(at: (i32, i32), p: (i32, i32)) -> bool {
+    (at.0..at.0 + original_draw::TRACK_W).contains(&p.0) && (at.1..at.1 + 22).contains(&p.1)
 }
 
 impl Metrics for Arc<FrontEnd> {
@@ -322,6 +410,14 @@ mod tests {
             None,
             "in the black"
         );
+    }
+
+    #[test]
+    fn a_track_takes_the_pointer_over_its_width_and_knob_height() {
+        assert!(on_track((166, 169), (166, 169)));
+        assert!(on_track((166, 169), (473, 190)));
+        assert!(!on_track((166, 169), (474, 175)));
+        assert!(!on_track((166, 169), (200, 191)));
     }
 
     #[test]

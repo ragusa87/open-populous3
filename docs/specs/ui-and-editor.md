@@ -431,7 +431,13 @@ original)", "Files and widget placement"): one 640x480 picture a frame, scaled t
 black around it (over a paused game: the game dimmed around and under it). Back to front: background set 0, the
 list box (whole-tile 9-slice through the blend table), every glyph's shadow through the fade table pushed away from
 the light by 1/32 of the distance (the pointer in mouse mode, else the focused entry's centre), the logo's shadow,
-the cursor glow (8 frames, 100 ms, mouse mode), the texts, the logo and its mark (centred, its centre at y 60).
+the cursor glow (8 frames, 100 ms, mouse mode), the texts, the logo and its mark (centred, its centre at y 60),
+then in the main menus (not over a paused game, which keeps the game's arrow) the front end's own pointer
+(`fepointe.spr`, hotspot at its top-left) in place of ours while our cursor is captured. A volume takes two rows:
+its name, then a slider (`feslider.spr`: the 308x19 track centred, through the blend table, opaque over a paused
+game [ours: the original's in-game slider set is not loaded]; the 23x22 knob at `(308 - 23) × value` along it,
+the highlighted knob when its entry is lit). The left button held on a track sets the volume where the pointer is
+(the knob centred on it, `original_draw::percent_at`); the arrows still step it by 10 %.
 Fonts by state: the highlighted entry in the highlighted font, the active tab, locked or inert entries in the label
 font, titles in the title font, the rest idle; big (33) fonts for rows, small (20) for list rows. Placement: rows
 centred on x 320 from top 139 every 30; the tabs at 420 (Game centred on 170, Sound on 320, the original's own
@@ -440,7 +446,8 @@ places); Back at 454; a Yes/No page's title at 160, its answers below; a list pa
 New Game is the star map]. Invisible boxes over the drawn entries feed the same input as our look; no click sound.
 Ours draws instead: with `--no-original`, when the files do not load (a warning), for the languages without a
 decoded font (9-11, `fenew::code_page`), and on the save name and shortcuts pages [ours]. Over a paused game, no
-logo, and idle texts take the label font [ours: the original pulses its pause menus' text, not traced].
+logo, and idle texts take the label font [ours: the original fades each pause page's text in over half a second, idle text at 2/3 and titles at 1/3 opacity,
+rev/menus.md "Original look (rendering, specific to the original)"].
 Our look [ours]: behind the main menu a dusk sky (night at the top, a warm glow rising from the horizon) with 70
 stars seeded the same each run and the version in a corner; the pause menu over the dimmed game instead. The page
 sits in a rounded, gold-framed dark panel with a drop shadow: its title over a rule fading out at both ends, the

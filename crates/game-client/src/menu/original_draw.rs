@@ -30,6 +30,12 @@ pub const BOX_PADDING: i32 = 6;
 const TILE: i32 = 16;
 /// The logo's centre height.
 pub const LOGO_Y: i32 = 60;
+/// The slider's track and knob widths (`feslider.spr` sprites 0 and 1): the knob's left edge goes from the track's
+/// left to `TRACK_W - KNOB_W` past it.
+pub const TRACK_W: i32 = 308;
+pub const KNOB_W: i32 = 23;
+/// A slider value's full scale (the original's 0..0x10000).
+pub const FULL: u32 = 0x10000;
 
 /// Which of the two text sizes (the original's styles 2 and 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,10 +86,34 @@ pub struct Placed {
     pub entry: Option<usize>,
 }
 
-/// A page's whole layout: its texts, the list box (top-left and size in tiles) if any, and whether the logo shows.
+/// A slider row (rev/menus.md "Files and widget placement", Slider): the track's top-left, its entry, whether lit,
+/// and its value out of `FULL` (set by the caller, 0 from `layout`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Slider {
+    pub x: i32,
+    pub y: i32,
+    pub entry: usize,
+    pub lit: bool,
+    pub value: u32,
+}
+
+/// The knob's left edge on a track at `x` for `value` (out of `FULL`, clamped).
+pub fn knob_x(x: i32, value: u32) -> i32 {
+    x + (((TRACK_W - KNOB_W) as i64 * value.min(FULL) as i64) >> 16) as i32
+}
+
+/// The value a pointer at `px` picks on a track at `x`: the knob centred on it, in percent.
+pub fn percent_at(x: i32, px: i32) -> u32 {
+    let span = TRACK_W - KNOB_W;
+    (((px - x - KNOB_W / 2).clamp(0, span) * 100 + span / 2) / span) as u32
+}
+
+/// A page's whole layout: its texts, sliders, the list box (top-left and size in tiles) if any, and whether the logo
+/// shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Layout {
     pub texts: Vec<Placed>,
+    pub sliders: Vec<Slider>,
     pub list_box: Option<((i32, i32), (i32, i32))>,
     pub logo: bool,
 }
@@ -233,6 +263,18 @@ pub fn layout(
                 let x = if game { GAME_TAB_X } else { SOUND_TAB_X };
                 centred(text, x, TABS_TOP, Size::Big, state_of(i), Some(i))
             }
+            Action::Volume(_) if page.is_options() => {
+                let top = ROW_TOP + ROW_STEP * rows;
+                rows += 2;
+                out.sliders.push(Slider {
+                    x: W / 2 - TRACK_W / 2,
+                    y: top + ROW_STEP,
+                    entry: i,
+                    lit: highlighted == Some(i),
+                    value: 0,
+                });
+                centred(&entries[i].0, W / 2, top, Size::Big, state_of(i), Some(i))
+            }
             _ if page.is_confirm() => {
                 let top = CONFIRM_TOP + ROW_STEP * (rows + 1);
                 rows += 1;
@@ -366,6 +408,8 @@ pub fn box_tile(col: i32, row: i32, cols: i32, rows: i32) -> usize {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scene {
     pub mouse: Option<(i32, i32)>,
+    /// Where the front end's own pointer is drawn (`fepointe.spr`, hotspot at its top-left), if it is.
+    pub pointer: Option<(i32, i32)>,
     pub light: (i32, i32),
     pub glow_frame: usize,
     pub over_game: bool,
@@ -412,6 +456,19 @@ pub fn compose(fe: &FrontEnd, layout: &Layout, scene: &Scene) -> Canvas {
                     c.blit(b, t, bx + col * TILE, by + row * TILE, blit);
                 }
             }
+        }
+    }
+    for sl in &layout.sliders {
+        let track = if scene.over_game {
+            Blit::Opaque
+        } else {
+            Blit::Ghost
+        };
+        if let Some(t) = fe.slider.sprites.first() {
+            c.blit(b, t, sl.x, sl.y, track);
+        }
+        if let Some(k) = fe.slider.sprites.get(if sl.lit { 2 } else { 1 }) {
+            c.blit(b, k, knob_x(sl.x, sl.value), sl.y, Blit::Opaque);
         }
     }
     let logo = fe
@@ -474,6 +531,9 @@ pub fn compose(fe: &FrontEnd, layout: &Layout, scene: &Scene) -> Canvas {
             c.blit(b, mark, lx + logo.width as i32, ly, Blit::Opaque);
         }
     }
+    if let (Some((px, py)), Some(p)) = (scene.pointer, fe.pointer.sprites.first()) {
+        c.blit(b, p, px, py, Blit::Opaque);
+    }
     c
 }
 
@@ -532,6 +592,46 @@ mod tests {
         );
         assert_eq!(at(2), (GAME_TAB_X, TABS_TOP, State::Idle));
         assert_eq!(at(3), (320, BACK_TOP, State::Idle));
+    }
+
+    #[test]
+    fn a_volume_takes_its_name_row_then_a_slider_row() {
+        use crate::audio_mix::{Channel, Slot};
+        let (e, mut l) = entries(&[
+            ("Master", Action::Volume(Slot::Master)),
+            ("Music", Action::Volume(Slot::Channel(Channel::Music))),
+            ("Mute all", Action::ToggleMuteAll),
+        ]);
+        l[0] = "Master: 80%".into();
+        let out = layout(Page::OptionsSound, &e, &l, Some(1), 0, "t", None, &Fixed);
+        let name = out.texts.iter().find(|p| p.entry == Some(0)).unwrap();
+        assert_eq!(
+            (name.text.as_str(), name.y),
+            ("Master", 139),
+            "the name only"
+        );
+        assert_eq!(
+            out.sliders
+                .iter()
+                .map(|s| (s.x, s.y, s.entry, s.lit))
+                .collect::<Vec<_>>(),
+            vec![(166, 169, 0, false), (166, 229, 1, true)]
+        );
+        let mute = out.texts.iter().find(|p| p.entry == Some(2)).unwrap();
+        assert_eq!(mute.y, 139 + 4 * ROW_STEP);
+    }
+
+    #[test]
+    fn the_knob_runs_along_the_track_and_the_pointer_picks_a_percent() {
+        assert_eq!(knob_x(100, 0), 100);
+        assert_eq!(knob_x(100, FULL), 100 + TRACK_W - KNOB_W);
+        assert_eq!(knob_x(100, 2 * FULL), 100 + TRACK_W - KNOB_W, "clamped");
+        assert_eq!(percent_at(100, 100), 0);
+        assert_eq!(
+            percent_at(100, 100 + KNOB_W / 2 + (TRACK_W - KNOB_W) / 2),
+            50
+        );
+        assert_eq!(percent_at(100, 1000), 100);
     }
 
     #[test]
