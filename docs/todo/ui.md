@@ -13,11 +13,11 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   attack-type spell, per-spell timeout), battle (fight start), preaching (a preacher's strike on your people),
   firebolt hit, worship (someone else prays at a head); battle kinds skip a unit near the camera look point and
   duplicates within 12 half-cells or a recently dismissed spot. Kind 7's creator is not found.
-- [ ] Dialog details (rev/ui.md "Planet view, dialog and panel details"): font 3 ("A" 10 x 19) at
-  640 x 480 or more, else font 4 (6 x 10); padding 1.5 glyph widths, width with 4 pads and height with 5, rounded
-  up to 16-pixel tiles; top/bottom edge tiles alternate per column, the side edges do not; OK/Delete/keyboard OK
-  shrink back into the icon when the dialog grew from one, Exit does not; button texts 227 OK, 278 Save, 279
-  Exit, 323 Delete; an icon pushing the one above it (the original passes speed along the stack; ours clamps).
+- [ ] Dialog details (rev/ui.md "Planet view, dialog and panel details"): OK/Delete/keyboard OK shrink back into
+  the icon when the dialog grew from one, Exit does not; an icon pushing the one above it (the original passes
+  speed along the stack; ours clamps).
+- [ ] [spec] Message dialog (rev/ui.md "Message dialog assets and colours"): whether the fill 1462 is repeated or
+  stretched over the inner tiles (ours: repeated), the text's place in the box and the wrap width.
 - [ ] Tower alert (same section): an enemy standing in the player's tower coverage, recorded 96 turns, sound 0x23
   repeating every 32 turns; Space jumps to it. The "dismiss/clear all notifications" pair is really the
   group-number display: hold `,` (scan code 0x33) to show grouped units' numbers 1-6.

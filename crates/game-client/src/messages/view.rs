@@ -87,6 +87,22 @@ pub fn choices(buttons: Buttons) -> &'static [(Choice, &'static str)] {
     }
 }
 
+/// A button's text number in the language file.
+pub fn label_text(choice: Choice) -> u32 {
+    match choice {
+        Choice::Ok => 227,
+        Choice::Save => 278,
+        Choice::Exit => 279,
+        Choice::Delete => 323,
+    }
+}
+
+/// Whether a screen of `w` x `h` takes the big dialog font: 640 x 480 pixels or more in all, whatever its shape
+/// (rev/ui.md "Message dialog assets and colours").
+pub fn big_font(w: f32, h: f32) -> bool {
+    w * h >= 640.0 * 480.0
+}
+
 /// How far grown the dialog is, 0..1, `t` seconds after it started.
 pub fn grown(t: f32) -> f32 {
     (t / GROW_SECS).clamp(0.0, 1.0)
@@ -336,10 +352,19 @@ pub(super) fn dialog(
         }
         Dialog::Plain(t) => (book.get_message(t), Buttons::Ok, None),
     };
-    let small = window.is_some_and(|w| w.height() < 480.0);
+    let small = window.is_some_and(|w| !big_font(w.width(), w.height()));
     if let (PanelLook::Original, Some(art), true) = (*look, assets.art.as_ref(), sprites.original())
     {
-        spawn_original(&mut commands, root, text, buttons, art, small, &mut images);
+        spawn_original(
+            &mut commands,
+            root,
+            text,
+            buttons,
+            art,
+            small,
+            &book,
+            &mut images,
+        );
     } else {
         spawn_ours(&mut commands, root, text, buttons, kind, &book);
     }
@@ -395,6 +420,7 @@ fn image(images: &mut Assets<Image>, pic: dialog_art::Picture) -> Handle<Image> 
 /// scene, the text from its padding [guess: two paddings in from the box's corner], the buttons `0.75 ah` above the
 /// bottom, one under the text's left edge, several spread across the text's width; their labels in the same font.
 /// Lines wrap at 400 units less the paddings [ours: the original's wrap width is not traced].
+#[allow(clippy::too_many_arguments)]
 fn spawn_original(
     commands: &mut Commands,
     root: Entity,
@@ -402,6 +428,7 @@ fn spawn_original(
     buttons: Buttons,
     art: &Art,
     small: bool,
+    book: &MessageBook,
     images: &mut Assets<Image>,
 ) {
     use dialog_art::*;
@@ -416,7 +443,12 @@ fn spawn_original(
     let text_pic = render_text(font, &art.palette, &lines);
     let labels: Vec<(Choice, Picture)> = choices(buttons)
         .iter()
-        .map(|(c, l)| (*c, render_text(font, &art.palette, &[l.to_string()])))
+        .map(|(c, l)| {
+            (
+                *c,
+                render_text(font, &art.palette, &[book.label(label_text(*c), l)]),
+            )
+        })
         .collect();
     let widths: Vec<i32> = labels.iter().map(|(_, p)| p.w as i32).collect();
     let m = measure(
@@ -665,6 +697,14 @@ pub(super) fn scale_text(windows: Query<&Window>, mut texts: Query<(&Lines, &mut
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_big_font_goes_by_the_screens_area() {
+        assert!(big_font(640.0, 480.0));
+        assert!(big_font(800.0, 384.0), "wide and low");
+        assert!(!big_font(600.0, 480.0));
+        assert_eq!(label_text(Choice::Delete), 323);
+    }
 
     #[test]
     fn every_kind_has_a_picture_return_zoom_a_letter() {

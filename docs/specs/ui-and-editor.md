@@ -268,8 +268,17 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
 - **Original look**: each icon the small-button frame (1005, pressed 1014 while its dialog is open) with its kind's
   picture (171, 175, 174, 176, 172, the letter "R"), sprite 177 near the right edge of one with a zoom; the dialog
   the info-window frame (1450-1461: corners, then top 1454, bottom 1456, left 1458, right 1460, told apart by their
-  opaque sides [ours]) over a see-through dark fill, pale yellow text, the large gold buttons (821, 830 hovered,
-  839 pressed), centred in the 3D view, its top at 1/32 of its height. Font metrics are a guess ([../todo/ui.md](../todo/ui.md) "Notifications").
+  opaque sides [ours]) and the large buttons (821, 830 hovered, 839 pressed), centred in the 3D view, its top at
+  1/32 of its height. The box is composed from the install (`messages/dialog_art.rs`, rev/ui.md "Message dialog
+  assets and colours", "Dialog layout" [exe]), every pixel through the level's palette: corners 1450-1453, top and
+  bottom edges alternating (1454/1455, 1456/1457), the sides one tile each (1459/1461 when the column count is
+  even or at most 2, else 1458/1460) and the fill 1462 over the inner tiles [guess: repeated, not stretched], all
+  at 85/255 over the scene; the text and button labels in the `f00t3` glyphs (`f00t4` on a screen under 640x480
+  pixels in all), opaque in their own colours, the labels the language file's texts 227, 278, 279 and 323. From
+  the font's "A" (`aw`, `ah`): padding `1.5 aw`, buttons `1.375 ah` high and their label plus two heights wide,
+  `3 aw` apart, `0.75 ah` above the bottom; the box the wider of the text and the button row plus 4 paddings, the
+  text, a button and 5 paddings high, in whole tiles. Ours [guess]: the text two paddings in from the corner, lines
+  wrapped at 400 units less 4 paddings, the button frames in the panel's palette.
 - **Ours**: rounded tiles in each kind's colour with a letter, a dot for a zoom; the dialog a dark card with the
   kind's colour as its top edge and title, its first button in that colour.
 - `MESSAGE=kind[:n],...[,open]` sets messages up for `just shot` (kinds narrative, objective, information, spell,

@@ -24,6 +24,15 @@ impl MessageBook {
         }
     }
 
+    /// A dialog button's label: the language file's text `text` (rev/ui.md "Planet view, dialog and panel details":
+    /// 227 OK, 278 Save, 279 Exit, 323 Delete), else `ours`.
+    pub fn label(&self, text: u32, ours: &str) -> String {
+        self.language
+            .as_ref()
+            .and_then(|l| l.get(text as usize))
+            .map_or_else(|| ours.to_string(), clean)
+    }
+
     /// What its icon's tooltip says.
     pub fn tooltip(&self, kind: MessageKind) -> String {
         self.language
