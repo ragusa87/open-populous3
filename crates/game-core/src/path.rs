@@ -366,6 +366,9 @@ pub fn cell_path(
     )
 }
 
+/// Cells with the time to reach each.
+type TimedCells = Vec<((i32, i32), u32)>;
+
 /// A route's cells (rev/people.md "Route planning and following" [exe]), and whether they keep to gentle ground: a
 /// search remembered as failed fails at once (`FailedRoutes`); a walker's route goes over gentle ground
 /// (`WALK_ALT_DIFF2_SHALLOW`) when it can, over any walkable ground otherwise; a search that finds nothing is
@@ -375,7 +378,7 @@ fn searched_cells(
     mob: Mobility,
     from: (i32, i32),
     to: (i32, i32),
-) -> Option<(Vec<((i32, i32), u32)>, bool)> {
+) -> Option<(TimedCells, bool)> {
     let size = ground.terrain().size() as i32;
     let wrap = |(x, z): (i32, i32)| (x.rem_euclid(size), z.rem_euclid(size));
     let (from, to) = (wrap(from), wrap(to));
