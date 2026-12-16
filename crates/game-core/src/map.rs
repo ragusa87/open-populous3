@@ -1826,20 +1826,6 @@ impl GameMap {
         }
     }
 
-    /// Her tribe's reincarnation is off: every person of it dies the same turn as its shaman, which ends a level like
-    /// level 1 at once (rev/ai.md "Level 1, live: when red trains, and what the bridge really triggers"; the
-    /// mechanism is untraced). Those inside a building die where it stands [ours].
-    fn die_with_shaman(&mut self, owner: TribeId) {
-        for u in self
-            .units
-            .iter_mut()
-            .filter(|u| u.owner == owner && u.is_alive())
-        {
-            u.inside = None;
-            u.take_damage(u16::MAX);
-        }
-    }
-
     /// `spell` cast by `player` takes effect now: its effect starts (ticking from the next turn), or the terrain
     /// brush applies (the region it changed).
     /// One more cast of `kind` by `player` (`CastCount`).
@@ -2676,11 +2662,6 @@ impl GameMap {
         for (i, &was_alive) in shamans_alive.iter().enumerate() {
             if was_alive && !self.units[i].is_alive() {
                 self.shaman_died(i);
-                if let Some(owner) = self.units[i].owner.tribe()
-                    && self.site_of(owner).is_none()
-                {
-                    self.die_with_shaman(owner);
-                }
             }
         }
         if !frozen {
@@ -4502,7 +4483,7 @@ mod tests {
     }
 
     #[test]
-    fn with_reincarnation_off_her_whole_tribe_dies_with_its_shaman() {
+    fn with_reincarnation_off_her_tribe_lives_on_without_her() {
         let killed = |off: bool| {
             let mut terrain = Heightmap::new(32);
             terrain.raise((10, 10), 8, 300);
@@ -4529,7 +4510,7 @@ mod tests {
             (!alive(red), !alive(blue))
         };
         assert_eq!(killed(false), (false, false), "reincarnation on");
-        assert_eq!(killed(true), (true, false), "only her tribe, the same turn");
+        assert_eq!(killed(true), (false, false), "her braves play on");
     }
 
     #[test]

@@ -34,13 +34,11 @@ original-tribe/permanent-death mechanic). A tribe reduced to only a `Dead`-and-r
 immediately: there is no last-stand reincarnation comeback — and, per the freeze above, she now never actually comes
 back either, so the sole unit a spectator sees stays down.
 
-Ours: a tribe whose reincarnation is off (`DO SET_REINCARNATION OFF`, no enabled site) loses every person the turn
-its shaman dies (`GameMap::die_with_shaman`), so the check above ends the level at once; people inside a building
-die where it stands [ours]. **The original has no such rule** (rev/people.md "Shaman reincarnation timing" [exe]):
-a tribe whose reincarnation is off, or a multiplayer tribe out of lives, only stops getting its shaman back. Its
-other people play on, and it is out when its last person dies. The level-1 run that suggested otherwise was one
-Lightning strike that carbonized all 7 red people at once (rev/ai.md "Level 1, live: when red trains, and what the
-bridge really triggers", corrected).
+A tribe whose reincarnation is off (`DO SET_REINCARNATION OFF`, no enabled site), or a multiplayer tribe out of
+lives, only stops getting its shaman back: its other people play on, and it is out when its last person dies
+(rev/people.md "Shaman reincarnation timing" [exe]). (Ours used to kill the whole tribe with its shaman, from a
+level-1 run that was one Lightning strike carbonizing all 7 red people at once, rev/ai.md "Level 1, live: when
+red trains, and what the bridge really triggers", corrected; removed.)
 
 The original's tribe-out check [exe] (rev/turn.md "Tribe-out check: every 16 turns", traced statically):
 - It runs **every 16 turns** (the turn a multiple of 16, after turn 16), not every turn.

@@ -13,10 +13,6 @@ live: when red trains, and what the bridge really triggers".
   green plays; no `PREF_*`, so it trains only when it has more than 10 people and fewer than 2 warriors (after blue
   kills 5), about 132-170 turns a warrior, likely overshooting; it stations its shaman at (25, 65). Confirm live,
   compare.
-- [ ] Remove `GameMap::die_with_shaman` (outcome.md "Automatic elimination", rev/turn.md "Tribe-out check: every
-  16 turns"): it has no original counterpart. A tribe whose reincarnation is off (or that is out of multiplayer
-  lives) keeps its people when the shaman dies and is out only when its last person dies; the level-1 "measurement"
-  behind it was one Lightning strike that killed all of red.
 - [ ] Elimination cadence (same sections): the original checks every 16 turns (turn % 16 == 0, after turn 16), not
   every tick; a tribe is out with no living person (people inside buildings and vehicles count, buildings, wildmen,
   angels and spirits do not); going out removes its shaman's pending spirit.
