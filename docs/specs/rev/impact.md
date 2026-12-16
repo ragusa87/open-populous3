@@ -511,7 +511,7 @@ Part of the original engine analysis ([index](README.md)).
   its pause menu has Load, Save, Options, Restart Level, Quit Level and Quit Game, shortened outside campaign
   levels 1-25 and 28-30; the original keeps keyboard focus and mouse hover apart (ours: both move one highlight),
   wraps Up/Down, uses Left/Right and right click to step values back, and runs a demo after 3 idle minutes.
-- plans/main-menu.md "Later slices" (`pop3_format::fenew`, not written yet): every front-end file reads with
+- archived-plans/main-menu.md "Later slices" (`pop3_format::fenew`, written since): every front-end file reads with
   parsers we have: `SpriteBank::parse` for all 57 `.spr`, the theme palette layout (1024 bytes RGBx, 8-bit) for
   `fepalN`, a 64 × 256 fade table like `Theme::with_fade`, `GhostTable::parse` for `feghostN` (but a symmetric 50 %
   mix, not `ghost::MIX` 0.66), and the background as 307 200 raw indices; lookups ignore case. The original places

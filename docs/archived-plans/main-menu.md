@@ -1,5 +1,12 @@
 # Main menu
 
+**Archived (2026-12-16): done, read as history, not current state.** Slice 1 (campaign list and progress: b2448d8,
+a56e8cc), slice 2 (our Bevy look) and the original renderer (`pop3_format::fenew` ac313bf, `menu/original_draw.rs`
+and `menu/original_view.rs` in the December batch) are in; the final behaviour is ui-and-editor.md "Main menu" ("The
+original look"), what is left (star map, credits, sliders, the original pointer) is in docs/todo/menu.md. Correction
+to "Later slices" below: `fenew` reads its tables with its own small parser (`Backdrop::parse`), not the theme and
+ghost parsers.
+
 **Status (2026-12-11):** slice 1 done, commits b2448d8 (level info in SAVGAM00.HDR, level page, tutorial =
 levl2079) and a56e8cc (navigation refactor: `menu/{pages,nav,input,bevy_view}.rs`). Slice 2, our own Bevy look,
 done (`menu/bevy_view.rs`, ui-and-editor.md "Main menu"). Next: the original-look renderer from `data/fenew`
