@@ -126,29 +126,45 @@ soundtrack, 1-based: the exe passes 0, 2, 3 or 4 (never 1); a non-zero value set
 ### Original look (rendering, specific to the original)
 - **Screen**: 640x480, 8-bit palette. Per frame, back to front: the static background image, list and edit boxes
   and slider tracks, the text shadows, the logo's shadow, the cursor glow, the texts, the logo (centred at x, its
-  centre at y 60). No animation of the background, no transition between pages (live: the new page is there 250
-  ms after the click).
+  centre at y 60). No animation of the background, no transition between pages.
 - **Background sets** (`data/fenew`): an image, a palette, a 64-level brightness table (row 32 = unchanged, 0 about
   38 %, 63 about 228 %) and a 50 % blend table. Set 1 for the start-up splash, set 0 for the menus. Formats, fonts,
   logo, cursor, boxes, slider and every widget's position: "Files and widget placement" below.
 - **Fonts**: one sprite file per state and size (33 and 20 lines; WE/EE/RU code pages, system bitmap fonts for
-  Chinese/Japanese): idle text dark olive, **highlighted** near white fading to pale khaki, plain labels
-  orange-gold, titles flat gold, plus a blurred shadow set; a small 15-line one-colour font for small print. Glyph
+  Chinese/Japanese): idle, **highlighted**, label (lo) and title, plus a blurred shadow set; a small 15-line
+  one-value font for small print. Every colour of the 33 and 20 line sets, including each glyph's vertical
+  gradient, is the font sprite's own palette indices looked up in the background set's palette (`fepalN.dat`, set 0
+  in the menus); the exe computes or tints none of them. The exception is the 15-line font, a one-value mask
+  recoloured per text (its colour source not traced; font table in "Files and widget placement"). Glyph
   = character - 0x20, no spacing between glyphs. Cycles and toggles read "Label : <Value>" as one text; toggles
   show Yes/No, On/Off or High/Low.
 - **Highlight**: the hovered item (mouse mode) or the focused item (keyboard mode) is drawn in the highlighted
-  font; nothing else changes (no glow, no pulse). The active options tab is a label drawn in the label (lo)
+  font; nothing else changes. The active options tab is a label drawn in the label (lo)
   font, not the title font ("Files and widget placement").
 - **Shadows lit by the cursor**: every glyph's shadow is drawn darkening the background at the glyph position
   pushed away from a light point by 1/32 of the distance, per axis:
   `shadow = glyph - ((light - glyph_centre) >> 5)`. The light is the mouse (mouse mode) or the focused item's
-  centre (keyboard mode). Live: cursor far left, shadows +7..+10 px; far right, -8..-11 px; 372 px above, +11 px
-  down. The hovered item shows no shadow only because the cursor sits on it. The logo's shadow does the same.
-- **Cursor**: a gold arrow (hardware pointer) plus a 128x128 spark glow drawn under the text, brightening the
+  centre (keyboard mode): a text 320 px from the light gets a 10 px shadow. The hovered item shows no shadow only
+  because the cursor sits on it. The logo's shadow does the same.
+- **Cursor**: the `fepointe.spr` arrow (palette sprite, hardware pointer) plus the `fecursor.spr` 128x128 glow
+  (light levels through the fade table) drawn under the text, brightening the
   background, 8 frames of 100 ms; both hidden in keyboard mode. The pause and star-map menus use the game's cursor.
 - **Boxes**: 16x16 tiles in a whole-tile 9-slice, see-through (50 % blend). Slider: a 308x19 see-through track and
   a 23x22 knob (highlighted when hovered or focused, 1 px down-right while dragged); in-game sliders opaque.
-- **In the pause and star-map menus** the same pages are drawn over the 3D view; their text brightness pulses.
+- **In the pause and star-map menus** the same pages are drawn over the 3D view, and the text fades in once (no
+  pulse). Main text pass 0x4FDBC0, in-game branch (`0x89C66C` bit 0x80):
+  ```text
+  on opening the pause menu (open_pause_menu tail -> 0x4FDBB0): phase = 0
+  every drawn frame:
+      a     = sin_table[phase & 0x7FF] * 255 >> 16     # 2048 per turn, 16.16: a goes 0 -> 255
+      phase = min(phase + 1000 / max(fps, 1), 512)     # 1000 per second: a quarter turn in 0.512 s
+      per text, by font index: 1, 6 (idle) -> a * 2 / 3; 4, 9 (title) -> a / 3; others -> a
+      drawn with the text sprites' draw flag 0x8: vertex colour = (alpha << 24) | 0xFFFFFF
+  after the pass: alpha = 0x55
+  ```
+  So each page's text eases in from transparent over half a second, then holds. The text sprites are the game's own
+  banks, not the front-end fonts; which bank the alpha path takes (`0x5D5708 == 0x974560`, else draw flag 0x12)
+  and the per-index factor's reading as opacity are inferred from the draw call (unverified live).
 - **Music**: the menu drone (sound.md "Music"); stopped by the movies.
 
 ### Files and widget placement [exe, files]
@@ -330,8 +346,13 @@ change.
   less) on every side, snapped to whole frame tiles, split in half both ways: top-left the main menu (topic 0,
   never scrolls), bottom-left a picture, right (full height) the topic with its scroll bar. Frames: the in-game
   info-window frame, tiled and see-through over the 3D view. The 4 buttons in a column between the boxes.
-- **Text**: the in-game body font; hovered links in another font; titles large gold capitals; colours: body pale
-  yellow, links green, emphasis yellow, locked links their own colour (four UI palette entries).
+- **Text**: the in-game body font; hovered links in another font; titles in the large font. Colours are four UI
+  palette entries, each the entry of the current game palette nearest (squared RGB distance) to a fixed colour,
+  recomputed whenever the palette is set (`reset_palette` 0x42ADC0, table 0x89C6F4, lookup 0x526660):
+  body 0x89C6F4 nearest (255, 255, 255); link 0x89C6F7 nearest (0, 255, 0); hovered link 0x89C6F6 nearest
+  (255, 0, 0); locked link 0x89C6F5 nearest (12, 12, 12). The same table also holds (0, 0, 255), (255, 255, 0),
+  (255, 0, 255), (0, 255, 255), (0, 0, 194), (170, 170, 170), (117, 117, 117), (85, 40, 72) and twice (125, 4, 4)
+  for other UI uses. The title and bold (`<b>`) colours are not traced.
 - **Picture by topic**: followers: the animated person in the player's colour; buildings, boats, balloons,
   scenery: the 3D model turning one revolution per 64 counts of a game counter (not identified; 5.3 s if it
   counts turns); Trees: one of 6 tree models at random per visit;

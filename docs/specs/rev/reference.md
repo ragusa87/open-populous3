@@ -508,6 +508,7 @@ Record layouts and every function: `pop3-rev/docs/frontend-navigation.md`, `fron
 | 0x5D9C98 | page table (22 x 32 bytes), current page 0x749CD8 |
 | 0x45AE30 / 0x45A500 / 0x45B6E0 | page input (mouse), key handler, page draw |
 | 0x458060 | "open_pause_menu" (Esc in a level, page 16) |
+| 0x4FDBB0 / 0x4FDBC0 | pause text fade reset (from open_pause_menu) / main menu text pass (in-game: 0.5 s sine fade-in) |
 | 0x45DB60 / 0x45E730 / 0x45EA00 | Encyclopaedia toggle / frame / click |
 | 0x430BD0 / 0x431C40 | "create_message" / "message_icons_physics" |
 | 0x4AF440 / 0x4AF780 / 0x525650 | "open_message_dialog" / its click / its draw |

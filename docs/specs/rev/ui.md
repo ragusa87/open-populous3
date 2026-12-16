@@ -399,9 +399,10 @@ about 57 px then 2 px; an alert about 20 px; a Return Zoom icon barely lifts.
   the wider of the text and the button row plus padding, height = text + button + 5 paddings, both rounded up to
   whole frame tiles; centred horizontally in the 3D view, top at 1/32 of the view's height; buttons `0.75 ah` above
   the bottom, a single one under the text's left edge, two or three spread across the text width.
-- **Drawing**: the same see-through info-window frame as the Encyclopaedia, body text in the same pale yellow,
-  gold buttons (hover and pressed states) with centred labels. Opening from an icon: the empty frame grows from the
-  icon's rect to the box in fps/5 frames (4..16, about 0.2 s); OK/Delete shrink it back into the icon.
+- **Drawing**: the same see-through info-window frame as the Encyclopaedia, body text in the same colour
+  (menus.md "Encyclopaedia", "Original look (specific to the original)": UI entry 0x89C6F4, unverified for this
+  dialog), buttons (hover and pressed states) with centred labels. Opening from an icon: the empty frame grows from
+  the icon's rect to the box in fps/5 frames (4..16, about 0.2 s); OK/Delete shrink it back into the icon.
 
 ## Build panel building buttons [exe, screenshot]
 The Build tab (panel 3, page rect x 0, y 204, 100 x 277 in 640x480 units, the same as the Spells page) holds 9
