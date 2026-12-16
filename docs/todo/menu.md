@@ -11,7 +11,7 @@ undone.
 - [ ] Menu behaviour leftovers (rev/menus.md "Front-end menus", logic part): Tab cycling list boxes, sliders
   (ours steps volumes by 10 %), the attract-mode demo after 3 idle minutes once replays exist.
 - [ ] Original look leftovers (ui-and-editor.md "Main menu", "The original look"): the knob's +1, +1 while dragged,
-  the in-game slider set (`igmslidr`) over a paused game, the pause menu's text fade-in (rev/menus.md "Original look (rendering, specific to the original)": half a second from transparent, idle at 2/3 and titles at 1/3 opacity; ours: idle texts in the label font over the game), the logo's place on the
+  the in-game slider set (`igmslidr`) and the game's own font over a paused game, the logo's place on the
   list and confirm pages, the save name and shortcuts pages in it, and a check of every page against an install.
 - [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)
   in the original look; ours is a plain level page.

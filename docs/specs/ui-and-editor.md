@@ -446,8 +446,10 @@ places); Back at 454; a Yes/No page's title at 160, its answers below; a list pa
 New Game is the star map]. Invisible boxes over the drawn entries feed the same input as our look; no click sound.
 Ours draws instead: with `--no-original`, when the files do not load (a warning), for the languages without a
 decoded font (9-11, `fenew::code_page`), and on the save name and shortcuts pages [ours]. Over a paused game, no
-logo, and idle texts take the label font [ours: the original fades each pause page's text in over half a second, idle text at 2/3 and titles at 1/3 opacity,
-rev/menus.md "Original look (rendering, specific to the original)"].
+logo, and the texts fade in once each time the pause menu opens (`original_draw::fade_in`: a sine's first quarter,
+full after 0.512 s, then held; idle entries at two thirds of it, titles a third, the rest all of it; rev/menus.md
+"Front-end menus" [exe]). Idle texts there take the label font [ours: the original draws its pause menus with the
+game's own font banks, which one not traced].
 Our look [ours]: behind the main menu a dusk sky (night at the top, a warm glow rising from the horizon) with 70
 stars seeded the same each run and the version in a corner; the pause menu over the dimmed game instead. The page
 sits in a rounded, gold-framed dark panel with a drop shadow: its title over a rule fading out at both ends, the

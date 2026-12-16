@@ -307,6 +307,9 @@ pub enum Blit {
 pub struct Canvas {
     pub px: Vec<u8>,
     pub drawn: Vec<bool>,
+    /// Each drawn pixel's opacity, and the opacity opaque blits draw with now.
+    pub alpha: Vec<u8>,
+    pub opacity: u8,
 }
 
 impl Canvas {
@@ -314,6 +317,8 @@ impl Canvas {
         Canvas {
             px: b.image.clone(),
             drawn: vec![true; WIDTH * HEIGHT],
+            alpha: vec![255; WIDTH * HEIGHT],
+            opacity: 255,
         }
     }
 
@@ -321,6 +326,8 @@ impl Canvas {
         Canvas {
             px: vec![0; WIDTH * HEIGHT],
             drawn: vec![false; WIDTH * HEIGHT],
+            alpha: vec![0; WIDTH * HEIGHT],
+            opacity: 255,
         }
     }
 
@@ -345,6 +352,7 @@ impl Canvas {
                     Blit::Opaque => {
                         self.px[k] = src;
                         self.drawn[k] = true;
+                        self.alpha[k] = self.opacity;
                     }
                     Blit::Fade if self.drawn[k] => self.px[k] = b.faded(src, self.px[k]),
                     Blit::Ghost if self.drawn[k] => self.px[k] = b.blended(src, self.px[k]),
@@ -357,9 +365,9 @@ impl Canvas {
     /// RGBA through `palette`; pixels not drawn are clear.
     pub fn rgba(&self, palette: &[[u8; 3]]) -> Vec<u8> {
         let mut out = Vec::with_capacity(WIDTH * HEIGHT * 4);
-        for (&i, &drawn) in self.px.iter().zip(&self.drawn) {
+        for ((&i, &drawn), &a) in self.px.iter().zip(&self.drawn).zip(&self.alpha) {
             let [r, g, b] = palette.get(i as usize).copied().unwrap_or([0, 0, 0]);
-            out.extend_from_slice(&[r, g, b, if drawn { 255 } else { 0 }]);
+            out.extend_from_slice(&[r, g, b, if drawn { a } else { 0 }]);
         }
         out
     }
@@ -410,10 +418,28 @@ pub struct Scene {
     pub mouse: Option<(i32, i32)>,
     /// Where the front end's own pointer is drawn (`fepointe.spr`, hotspot at its top-left), if it is.
     pub pointer: Option<(i32, i32)>,
+    /// Over a paused game: the texts' fade-in so far (`fade_in`), 0..=255.
+    pub fade: u8,
     pub light: (i32, i32),
     pub glow_frame: usize,
     pub over_game: bool,
     pub language: u32,
+}
+
+/// How far the pause menu's text has faded in `secs` after it opened (rev/menus.md "Front-end menus", the pause
+/// menu [exe]): a sine's first quarter, 1000 of its 2048 steps a second, so full after 0.512 s; 0..=255.
+pub fn fade_in(secs: f32) -> u8 {
+    let phase = (secs.max(0.0) * 1000.0).min(512.0);
+    (game_core::angle::sin(phase as u32) * 255 / game_core::angle::ONE) as u8
+}
+
+/// A text's opacity over a paused game for fade `a`: idle entries two thirds, titles a third, the rest all of it.
+pub fn text_opacity(a: u8, state: State) -> u8 {
+    match state {
+        State::Idle => (a as u32 * 2 / 3) as u8,
+        State::Title => a / 3,
+        _ => a,
+    }
 }
 
 /// The state a text is drawn in: over a paused game, idle texts take the brighter label font (ours: the original
@@ -519,10 +545,16 @@ pub fn compose(fe: &FrontEnd, layout: &Layout, scene: &Scene) -> Canvas {
         }
     }
     for p in &layout.texts {
+        c.opacity = if scene.over_game {
+            text_opacity(scene.fade, p.state)
+        } else {
+            255
+        };
         each_glyph(fe, p, scene.over_game, |s, x, y| {
             c.blit(b, s, x, y, Blit::Opaque)
         });
     }
+    c.opacity = 255;
     if let (Some(logo), Some((lx, ly))) = (logo, logo_at) {
         c.blit(b, logo, lx, ly, Blit::Opaque);
         if scene.language != 11
@@ -664,6 +696,21 @@ mod tests {
                 .iter()
                 .any(|p| p.entry == Some(20) && p.y == BACK_TOP)
         );
+    }
+
+    #[test]
+    fn the_pause_text_fades_in_over_half_a_second_titles_and_idle_texts_fainter() {
+        assert_eq!(fade_in(0.0), 0);
+        assert!(
+            fade_in(0.25) > 150 && fade_in(0.25) < 200,
+            "{}",
+            fade_in(0.25)
+        );
+        assert_eq!(fade_in(0.512), 255);
+        assert_eq!(fade_in(5.0), 255, "then holds");
+        assert_eq!(text_opacity(255, State::Idle), 170);
+        assert_eq!(text_opacity(255, State::Title), 85);
+        assert_eq!(text_opacity(255, State::Highlighted), 255);
     }
 
     #[test]

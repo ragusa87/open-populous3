@@ -61,6 +61,8 @@ impl Plugin for OriginalMenuView {
     fn build(&self, app: &mut App) {
         app.init_resource::<OriginalLook>()
             .init_resource::<SliderRects>()
+            .init_resource::<PauseOpened>()
+            .add_systems(OnEnter(AppState::Paused), pause_opened)
             .add_systems(Startup, spawn_root)
             .add_systems(Update, load_front_end)
             .add_systems(
@@ -223,6 +225,7 @@ fn draw(
         slider_rects,
         cursor,
         pointer_drawn,
+        pause_opened,
     } = &mut extra;
     pointer_drawn.0 = false;
     let Some(fe) = look.front.as_deref().filter(|_| look.draws(nav.page())) else {
@@ -278,6 +281,7 @@ fn draw(
     let scene = Scene {
         mouse,
         pointer,
+        fade: original_draw::fade_in(time.elapsed_secs() - pause_opened.0),
         light: light(&layout, nav.focus(), mouse),
         glow_frame: (time.elapsed_secs() / GLOW_FRAME_SECS) as usize,
         over_game: *state.get() == AppState::Paused,
@@ -337,6 +341,16 @@ struct DrawExtra<'w> {
     slider_rects: ResMut<'w, SliderRects>,
     cursor: Res<'w, crate::virtual_cursor::VirtualCursor>,
     pointer_drawn: ResMut<'w, crate::virtual_cursor::PointerDrawnByMenu>,
+    /// When the pause menu opened (its text fades in from then).
+    pause_opened: Res<'w, PauseOpened>,
+}
+
+/// When the pause menu last opened, seconds of `Time`.
+#[derive(Resource, Default)]
+struct PauseOpened(f32);
+
+fn pause_opened(time: Res<Time>, mut opened: ResMut<PauseOpened>) {
+    opened.0 = time.elapsed_secs();
 }
 
 /// The left button held over a slider's track sets its volume where the pointer is (`original_draw::percent_at`).
