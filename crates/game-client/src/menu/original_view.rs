@@ -166,11 +166,21 @@ fn show_root(
             bg.0 = fill;
         }
     }
-    if original {
+    if let Some(want) = ours_visibility(menu, original) {
         for mut vis in &mut ours {
-            vis.set_if_neq(Visibility::Hidden);
+            vis.set_if_neq(want);
         }
     }
+}
+
+/// Our menu's visibility while a menu is up: hidden under the original look, shown again on a page only ours draws
+/// (the save name, the shortcuts); None without a menu (`show_state` hides it).
+fn ours_visibility(menu: bool, original: bool) -> Option<Visibility> {
+    menu.then_some(if original {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    })
 }
 
 /// Where the picture stands in a screen of `screen` logical pixels: its top-left and size.
@@ -403,6 +413,17 @@ impl Metrics for Arc<FrontEnd> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn our_menu_shows_again_on_a_page_the_original_look_does_not_draw() {
+        assert_eq!(ours_visibility(true, true), Some(Visibility::Hidden));
+        assert_eq!(
+            ours_visibility(true, false),
+            Some(Visibility::Inherited),
+            "Save game, then New save...: the name field"
+        );
+        assert_eq!(ours_visibility(false, false), None);
+    }
 
     #[test]
     fn the_picture_fills_the_height_of_a_wide_screen() {
