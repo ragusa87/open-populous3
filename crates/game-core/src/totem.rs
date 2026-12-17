@@ -13,6 +13,11 @@ use pop3_format::{Level, ThingData, WORLD_UNITS_PER_CELL};
 
 /// Effect 88, "teleport": its trigger's tribe's shaman teleports to it.
 const EFFECT_TELEPORT: u8 = 88;
+/// Effect 5 "burn cell", 39 "explosion 2" and 92 "fill spell one-shots" (rev/worship.md "Worship: totem re-arm, head
+/// damage, gift effects, cinematic, prison").
+const EFFECT_BURN_CELL: u8 = 5;
+const EFFECT_EXPLOSION_2: u8 = 39;
+const EFFECT_FILL_SPELLS: u8 = 92;
 /// Effect 91 "statue to AoD" (rev/angel-of-death.md "The statue angel and its squadron (effect 91)").
 const EFFECT_STATUE_ANGEL: u8 = 91;
 
@@ -404,8 +409,12 @@ pub fn gift(target: &Thing, player_owned: bool) -> Reward {
         if let Some(spell) = cast {
             return Reward::Cast(spell);
         }
-        if target.model == EFFECT_TELEPORT {
-            return Reward::Teleport { to: at };
+        match target.model {
+            EFFECT_TELEPORT => return Reward::Teleport { to: at },
+            EFFECT_BURN_CELL => return Reward::BurnCell { cell: cell(at) },
+            EFFECT_EXPLOSION_2 => return Reward::Explosion { at },
+            EFFECT_FILL_SPELLS => return Reward::FillSpells,
+            _ => {}
         }
     }
     match (target.kind, target.model) {
@@ -615,10 +624,7 @@ mod tests {
         assert_eq!(g[5], Reward::WakeTotem { at });
         assert_eq!(
             g[6],
-            Reward::Unhandled {
-                kind: KIND_EFFECT,
-                model: 5
-            },
+            Reward::BurnCell { cell: (30, 40) },
             "meaning not in the docs"
         );
         assert_eq!(

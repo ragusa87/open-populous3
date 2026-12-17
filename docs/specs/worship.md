@@ -120,7 +120,12 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   `GameMap::release` for the tribe, no shaman, mana or range needed, at the effect's place - 12 ghost army, 13
   invisibility, 15 volcano, 16 hypnotism, 17 lightning bolt at its stored target, 18 swamp, 19 angel of death, 20
   whirlwind, 21 insect plague, 22 firestorm, 23 erosion and 31 flatten on the nearest height point, 24 land bridge
-  from its cell to its stored target cell, 26 earthquake, 30 lightning, 73 convert wild, 86 armageddon); effect 88
+  from its cell to its stored target cell, 26 earthquake, 30 lightning, 73 convert wild, 86 armageddon); effect 5
+  burn cell (`Reward::BurnCell`: what burns on its cell catches fire, once as it is released [guess: how long the
+  original's effect keeps burning its cell is not traced]; level 9 puts them on the trees round a totem); effect 39
+  explosion 2 (`Reward::Explosion`: cosmetic, a 12-turn burst, no damage); effect 92 (`Reward::FillSpells`: every
+  spell the tribe knows at full charges, a computer tribe's bank at `MAX_MANA`, rev/worship.md "Worship: totem
+  re-arm, head damage, gift effects, cinematic, prison"); effect 88
   teleport (`Reward::Teleport`, `GameMap::teleport_shaman`: the tribe's shaman leaves any vehicle and is there at once, dropping in from a cell up, whatever she was doing - no cast jump an order could cancel; the puff is not drawn yet; in the original it is the shaman of the effect thing's owner, with a 9 × 9 puff spray where she stood, and she leaves any vehicle first [exe]. The tutorial's shaman-only stone heads use it); a stone head or a trigger (`Reward::WakeTotem`:
   the totem on that cell starts `dormant` - hidden, not hoverable, nobody may pray at it - and rises: the
   tutorial, levels 10, 20 and 23 chain their heads so; in the original it rises out of the ground at 3 units a

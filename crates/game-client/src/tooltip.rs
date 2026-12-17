@@ -288,6 +288,9 @@ fn reward_name(reward: Reward) -> String {
         Reward::PlaceBuilding { kind, .. } => kind.name().to_string(),
         Reward::Vehicle { .. } => "A vehicle".to_string(),
         Reward::StatueAngel { .. } => "Angels of Death".to_string(),
+        Reward::FillSpells => "Every spell charged".to_string(),
+        Reward::BurnCell { .. } => "Fire".to_string(),
+        Reward::Explosion { .. } => "An explosion".to_string(),
         Reward::Unhandled { .. } => "Something unknown".to_string(),
     }
 }

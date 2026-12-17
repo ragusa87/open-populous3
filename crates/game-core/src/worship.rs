@@ -627,6 +627,30 @@ impl GameMap {
                 ));
             }
             Reward::StatueAngel { at } => self.release_statue_angel(owner, at),
+            Reward::FillSpells => {
+                let computer = self.tribes.is_computer(owner);
+                if let Some(t) = self.tribe_state.get_mut(i) {
+                    if computer {
+                        t.mana.bank = crate::mana::MAX_MANA;
+                    } else {
+                        t.spells.fill();
+                    }
+                }
+            }
+            Reward::BurnCell { cell } => {
+                // Once, as it is released [guess: how long the effect stays burning its cell is not traced].
+                if self.flammable(cell) {
+                    self.burn_cell_at(cell);
+                }
+            }
+            Reward::Explosion { at } => {
+                self.add_effect(crate::effect::Effect::new(
+                    owner,
+                    at,
+                    crate::time::Countdown::new(crate::blast::EXPLOSION_2_TICKS),
+                    crate::effect::EffectKind::Explosion,
+                ));
+            }
             Reward::Unhandled { .. } => {}
         }
         None
@@ -1229,6 +1253,37 @@ mod tests {
         );
         assert_eq!(map.vehicles.iter().count(), vehicles + 1);
         assert_eq!(map.buildings.len(), buildings + 1);
+    }
+
+    #[test]
+    fn a_fill_gift_charges_every_known_spell_or_fills_a_computer_bank() {
+        let mut map = GameMap::sandbox_worship();
+        map.tribe_state[0].spells.empty();
+        let _ = map.give(TribeId::Blue, crate::building::Reward::FillSpells);
+        assert!(map.tribe_state[0]
+            .spells
+            .slots
+            .iter()
+            .filter(|s| s.availability == Availability::Known)
+            .all(|s| s.charges == s.stats.max_charges));
+        map.tribes = crate::tribes::Tribes::from_owners([TribeId::Blue, TribeId::Red])
+            .with_ai_scripts([0, 1, 0, 0]);
+        map.tribe_state[1].mana.bank = Mana(0);
+        let _ = map.give(TribeId::Red, crate::building::Reward::FillSpells);
+        assert_eq!(map.tribe_state[1].mana.bank, crate::mana::MAX_MANA);
+    }
+
+    #[test]
+    fn burn_cell_and_explosion_gifts() {
+        let mut map = GameMap::sandbox_worship();
+        map.trees.push(crate::tree::Tree::new((40, 40), 0, 3));
+        let tree = map.trees.len() - 1;
+        let cell = map.trees[tree].cell();
+        let _ = map.give(TribeId::Blue, crate::building::Reward::BurnCell { cell });
+        assert!(map.trees[tree].burning.is_some(), "its tree alight");
+        let before = map.effects.len();
+        let _ = map.give(TribeId::Blue, crate::building::Reward::Explosion { at: (5000, 5000) });
+        assert_eq!(map.effects.len(), before + 1);
     }
 
     #[test]

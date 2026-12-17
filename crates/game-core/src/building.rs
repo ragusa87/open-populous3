@@ -322,6 +322,18 @@ pub enum Reward {
     /// An effect a trigger creates that a spell makes too (volcano, lightning, land bridge...): that spell's
     /// effect for the tribe, at the effect's place (`GameMap::release`: no shaman, mana or range needed).
     Cast(crate::spell::Spell),
+    /// Effect 92 "fill spell one-shots": every spell the tribe knows at full charges, or a computer tribe's bank
+    /// at `MAX_MANA` (rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic, prison").
+    FillSpells,
+    /// Effect 5 "burn cell" on that cell: what burns there catches fire (`GameMap::burn_cell_at`; level 9 puts
+    /// them on the trees round a totem).
+    BurnCell {
+        cell: (i32, i32),
+    },
+    /// Effect 39 "explosion 2" there: cosmetic, no damage (`blast::EXPLOSION_2_TICKS`).
+    Explosion {
+        at: (u16, u16),
+    },
     /// Effect 88 "teleport": the tribe's shaman teleports there.
     Teleport {
         to: (u16, u16),
