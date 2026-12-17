@@ -67,8 +67,10 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   centre axis (the way object 3 turns it) until it is turned **64°** from object 1 [player, picked with a slider;
   object 3 is at 19.6°, straight], its radius going to object 3's; then, once it has given every time it can (`occurrences` > 0 and all given), it
   sinks slowly under the ground, giving off smoke, and disappears: removed from the map once sunk, its cell
-  free again [ours]. What it does after a completion that is not its last (or with no limit) is not known: it
-  turns and stays so [ours, to check]. The generated stand-in (a stack of blocks) does the same.
+  free again [ours]. After a completion that is not its last (or with no limit) it snaps back to its fresh pose
+  at once, no reverse turn and no smoke: a shaman's trigger (type 3, turning while it waits out `FIRE_DELAY`) one
+  turn after its gifts [exe, rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic, prison"],
+  any other once turned [ours]; a negative `NumOccurences` leaves it turned (`totems::turn_fraction`). The generated stand-in (a stack of blocks) does the same.
   - The turn, chosen for now from side-by-side tests (local HTML previews of the original model, not kept):
     every slab's bottom ring turns together, smoothly (eased in and out), by 64° plus one full turn (424°) over
     2 s; only the bottom rings move, so the slabs twist through themselves while turning. Then a 1 s hold, the

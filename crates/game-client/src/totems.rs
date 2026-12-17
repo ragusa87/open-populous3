@@ -127,18 +127,27 @@ fn ease(x: f32) -> f32 {
     0.5 - 0.5 * (std::f32::consts::PI * x).cos()
 }
 
-/// How far the stone totem's rings have turned (0 to 1), `alpha` into the current tick: eased over
-/// `TURN_TICKS` after its first gift (from its gauge filling, for a delayed one), then turned for good.
+/// How far the stone totem's rings have turned (0 to 1), `alpha` into the current tick: eased over `TURN_TICKS`
+/// from its gauge filling (a delayed one, `Totem::firing`) or its gift (the others). A gift that leaves it in use
+/// re-arms it: it snaps back to its fresh pose one turn after the gift for a delayed one (rev/worship.md "Worship:
+/// totem re-arm, head damage, gift effects, cinematic, prison" [exe]), once turned for the others [ours]; its last
+/// gift, or a negative `NumOccurences`, leaves it turned for good.
 pub fn turn_fraction(t: &Totem, alpha: f32) -> f32 {
-    if let Some(f) = t.firing.filter(|_| t.given == 0) {
+    if let Some(f) = t.firing {
         return ease((f.left.done().get() as f32 + alpha) / ticks_f32(TURN_TICKS));
     }
-    match t.given {
-        0 => 0.0,
-        1 if t.delayed => 1.0,
-        1 => ease((t.since_given as f32 + alpha) / ticks_f32(TURN_TICKS)),
-        _ => 1.0,
+    if t.given == 0 {
+        return 0.0;
     }
+    let turned = t.is_exhausted();
+    if t.delayed {
+        return if turned || t.since_given < 1 { 1.0 } else { 0.0 };
+    }
+    let into = t.since_given as f32 + alpha;
+    if !turned && into >= ticks_f32(TURN_TICKS) {
+        return 0.0;
+    }
+    ease(into / ticks_f32(TURN_TICKS))
 }
 
 /// How far an exhausted totem has sunk (0 to 1): eased over `SINK_TICKS`, after its turn and a hold.
@@ -691,10 +700,22 @@ mod tests {
             "half way, eased"
         );
         assert_eq!(
-            turn_fraction(&gave(1, TURN_TICKS.get() as u16, 0), 0.0),
-            1.0
+            turn_fraction(&gave(1, TURN_TICKS.get() as u16, 1), 0.0),
+            1.0,
+            "its last: turned for good"
         );
-        assert_eq!(turn_fraction(&gave(3, 0, 0), 0.0), 1.0, "turned for good");
+        assert_eq!(
+            turn_fraction(&gave(3, TURN_TICKS.get() as u16, 0), 0.0),
+            0.0,
+            "still in use: back to its fresh pose"
+        );
+        let delayed = |given, since, occurrences| Totem {
+            delayed: true,
+            ..gave(given, since, occurrences)
+        };
+        assert_eq!(turn_fraction(&delayed(1, 0, 0), 0.0), 1.0, "the gift's turn");
+        assert_eq!(turn_fraction(&delayed(1, 1, 0), 0.0), 0.0, "re-armed a turn later");
+        assert_eq!(turn_fraction(&delayed(1, 9, 1), 0.0), 1.0, "used up: twisted");
         assert_eq!(
             sink_fraction(&gave(5, 999, 0), 0.0),
             0.0,
