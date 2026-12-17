@@ -553,8 +553,16 @@ falling back to `p3intro1`'s first soundtrack when the file is missing; ours alw
 The main menu's Tutorial starts `levl2079`, the original's only tutorial, when the install has it (rev/levels.md
 "The tutorial level"); `TUTORIAL_AT=blast` starts it at its Blast lesson. A tutorial win changes no campaign progress
 and goes back to the main menu [ours: the original's screen after it is not traced]. Its pause menu is the short one
-(no Save/Load game). Not yet: the first-run "play the Tutorial?" prompt and the stored option that stops it, the
-tutorial mode's own rule changes (not traced). It opens in the planet view (the globe, "Planet view"
+(no Save/Load game). Not yet: the first-run "play the Tutorial?" prompt and the stored option that stops it.
+Its rules (rev/levels.md "Campaign progress and the tutorial flag", the 23 readers; `game_core::tutorial`,
+`GameMap::tutorial_rules` at load, `GameMap::hold_tutorial_mana` each tick): the player's (blue's) people spawn
+with doubled life (`Health::doubled`, at load and every spawn), blue's guard post plan is refused (ours has
+no guard post in the panel anyway), red's mana is held at 1 000 000, no stranded damage, preachers look for targets every turn,
+the preachee timer starts full and every conversion roll succeeds (sermon.md), Blast's blast is the short lethal one
+(spells.md "Blast"); Shift +/- (game speed: pause still works) and F8/F9 (quick load/save) do nothing
+(`game_speed::speed_keys`, `savegame::quick_keys`). Not yet ([todo](../todo/menu.md) "Tutorial"): the S status
+screen key, Space and the flyby, the tab buttons, the side-panel flags; the wildman respawn and a computer convert's
+walk home have nothing to switch off in ours. It opens in the planet view (the globe, "Planet view"
 above), yaw 0, on the start focus, when started or restarted, not when loaded from a save (`camera::frame_new_map`,
 `camera::opens_in_world_view`), as the original, which switches to it instantly.
 

@@ -32,6 +32,14 @@ impl Health {
         }
     }
 
+    /// Twice the life, now and at most: the player's people in the tutorial (`GameMap::tutorial_rules`).
+    pub fn doubled(self) -> Self {
+        Health {
+            current: self.current.saturating_mul(2),
+            max: self.max.saturating_mul(2),
+        }
+    }
+
     pub fn current(self) -> u16 {
         self.current
     }

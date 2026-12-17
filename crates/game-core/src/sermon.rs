@@ -195,7 +195,8 @@ impl GameMap {
                     .is_some_and(|t| may_preach(p, t) && cells.contains(&t.cell())),
                 _ => false,
             };
-            if !ordered_in_reach && !p.kind.stats().look_every.fires(now, 0) {
+            // In the tutorial preachers look every turn (rev/levels.md "Campaign progress and the tutorial flag").
+            if !ordered_in_reach && !self.tutorial && !p.kind.stats().look_every.fires(now, 0) {
                 continue;
             }
             let listeners: Vec<usize> = (0..self.units.len())

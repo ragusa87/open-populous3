@@ -25,12 +25,9 @@ undone.
 ## Tutorial
 ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
 - [ ] The first-run "play the Tutorial?" prompt and the stored option that stops it.
-- [ ] Tutorial rule changes (same section, 23 readers; no movement-speed or sunlight change): guard post not
-  buildable, game speed/quick save/status screen keys blocked, preachers scan every turn, red's mana held at
-  1 000 000, conversions always succeed, no wildman respawn, the small lethal blast and the rest of the table.
-  After the win, Space goes straight to the main menu with no progress change (ours already). The four window
-  items the tutorial hides every frame are a no-op leftover (rev/ui.md "Planet view, dialog and panel
-  details"): nothing to implement.
+- [ ] Tutorial rules left (ui-and-editor.md "Tutorial"): the S status screen key (no status screen yet), Space not
+  skipping the flyby while a message box is open, the tab buttons not forced enabled, the two unidentified
+  side-panel flags; no wildman respawn and a computer convert not walking home are no-ops until ours has either.
 - [ ] Recheck in a game with an install that the hut steps advance now (`COUNT_BLUE_SHAPES` implemented: a plan
   placed -> message 34, then 40 / 36 / 37), and that the first stone head, woken by the totem next to it, is prayable
   by the shaman and teleports her (`GameMap::teleport_shaman`, worship.md "Gifts").

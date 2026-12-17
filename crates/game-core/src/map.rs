@@ -706,6 +706,9 @@ impl GameMap {
             ..map
         };
         map.set_no_access(&no_access);
+        if map.tutorial {
+            map.tutorial_rules();
+        }
         if header
             .as_ref()
             .is_some_and(|h| h.flags.has(pop3_format::header::LevelFlags::FOG_OF_WAR))
@@ -2458,6 +2461,9 @@ impl GameMap {
         // for the rest of the game: nothing trains, builds, wrecks, fights or reincarnates in the "victory lap".
         let armageddon = self.armageddon().is_some();
         let frozen = armageddon || self.outcome.is_some();
+        if self.tutorial {
+            self.hold_tutorial_mana();
+        }
         let fighting = self
             .armageddon_match()
             .is_some_and(crate::armageddon::ArmageddonMatch::fighting);
@@ -2785,6 +2791,9 @@ impl GameMap {
         let id = self.new_id_of();
         let mut unit = Unit::new(id, owner, kind, at);
         unit.health = self.birth_life(kind);
+        if self.tutorial && unit.owner == Owner::Tribe(crate::tutorial::PLAYER) {
+            unit.health = unit.health.doubled();
+        }
         unit.speed = self.balance.speeds.of(kind);
         self.units.push(unit);
         self.units.last_mut().unwrap()
@@ -3535,6 +3544,9 @@ impl GameMap {
     /// Every stranded unit's check on its own `STRANDED_CHECK` phase, its grace from its tribe
     /// (`unit::stranded_grace`: a wildman's, a computer tribe's or a human one's).
     fn tend_stranded(&mut self) {
+        if self.tutorial {
+            return; // no stranded damage in the tutorial (rev/levels.md "Campaign progress and the tutorial flag")
+        }
         let now = self.now;
         for u in self
             .units

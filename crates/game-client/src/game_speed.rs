@@ -105,9 +105,17 @@ impl Plugin for GameSpeedPlugin {
     }
 }
 
-fn speed_keys(keys: Shortcuts, mut speed: ResMut<GameSpeed>) {
+/// The tutorial keeps the game at its speed: pause only (ui-and-editor.md "Tutorial").
+fn speed_keys(
+    keys: Shortcuts,
+    mut speed: ResMut<GameSpeed>,
+    map: Option<Res<crate::world::CurrentMap>>,
+) {
     if keys.just_pressed(Shortcut::Pause) {
         speed.toggle_pause();
+    }
+    if map.is_some_and(|m| m.0.tutorial) {
+        return;
     }
     if keys.just_pressed(Shortcut::Faster) {
         speed.faster();

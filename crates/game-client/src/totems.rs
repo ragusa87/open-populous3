@@ -141,7 +141,11 @@ pub fn turn_fraction(t: &Totem, alpha: f32) -> f32 {
     }
     let turned = t.is_exhausted();
     if t.delayed {
-        return if turned || t.since_given < 1 { 1.0 } else { 0.0 };
+        return if turned || t.since_given < 1 {
+            1.0
+        } else {
+            0.0
+        };
     }
     let into = t.since_given as f32 + alpha;
     if !turned && into >= ticks_f32(TURN_TICKS) {
@@ -713,9 +717,21 @@ mod tests {
             delayed: true,
             ..gave(given, since, occurrences)
         };
-        assert_eq!(turn_fraction(&delayed(1, 0, 0), 0.0), 1.0, "the gift's turn");
-        assert_eq!(turn_fraction(&delayed(1, 1, 0), 0.0), 0.0, "re-armed a turn later");
-        assert_eq!(turn_fraction(&delayed(1, 9, 1), 0.0), 1.0, "used up: twisted");
+        assert_eq!(
+            turn_fraction(&delayed(1, 0, 0), 0.0),
+            1.0,
+            "the gift's turn"
+        );
+        assert_eq!(
+            turn_fraction(&delayed(1, 1, 0), 0.0),
+            0.0,
+            "re-armed a turn later"
+        );
+        assert_eq!(
+            turn_fraction(&delayed(1, 9, 1), 0.0),
+            1.0,
+            "used up: twisted"
+        );
         assert_eq!(
             sink_fraction(&gave(5, 999, 0), 0.0),
             0.0,

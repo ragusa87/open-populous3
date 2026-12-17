@@ -1281,7 +1281,10 @@ mod tests {
             Vec::new(),
         );
         let at = (64 * 512 + 256, 64 * 512 + 256);
-        map.add_totem(crate::totem::Totem::new(crate::totem::TotemKind::StoneHead, at));
+        map.add_totem(crate::totem::Totem::new(
+            crate::totem::TotemKind::StoneHead,
+            at,
+        ));
         let hut = crate::building::Building::new(
             BuildingKind::Hut { size: 1 },
             Owner::Tribe(TribeId::Red),
@@ -1299,11 +1302,21 @@ mod tests {
         assert!(cells > 0, "the hut stands on the head's 3 x 3");
         map.head_shake(0);
         let limit = crate::wreck::wear_limit(BuildingKind::Hut { size: 1 }).unwrap();
-        assert_eq!(map.building(hut).unwrap().wear, cells * (limit / 4), "a quarter per cell");
+        assert_eq!(
+            map.building(hut).unwrap().wear,
+            cells * (limit / 4),
+            "a quarter per cell"
+        );
         map.trees.push(crate::tree::Tree::new((63, 63), 0, 3));
         map.head_risen(0);
-        assert!(map.trees.last().unwrap().burning.is_some(), "its trees alight");
-        assert!(map.building(hut).unwrap().wear >= limit, "a full limit at the end");
+        assert!(
+            map.trees.last().unwrap().burning.is_some(),
+            "its trees alight"
+        );
+        assert!(
+            map.building(hut).unwrap().wear >= limit,
+            "a full limit at the end"
+        );
     }
 
     #[test]
@@ -1369,12 +1382,14 @@ mod tests {
         let mut map = GameMap::sandbox_worship();
         map.tribe_state[0].spells.empty();
         let _ = map.give(TribeId::Blue, crate::building::Reward::FillSpells);
-        assert!(map.tribe_state[0]
-            .spells
-            .slots
-            .iter()
-            .filter(|s| s.availability == Availability::Known)
-            .all(|s| s.charges == s.stats.max_charges));
+        assert!(
+            map.tribe_state[0]
+                .spells
+                .slots
+                .iter()
+                .filter(|s| s.availability == Availability::Known)
+                .all(|s| s.charges == s.stats.max_charges)
+        );
         map.tribes = crate::tribes::Tribes::from_owners([TribeId::Blue, TribeId::Red])
             .with_ai_scripts([0, 1, 0, 0]);
         map.tribe_state[1].mana.bank = Mana(0);
@@ -1391,7 +1406,10 @@ mod tests {
         let _ = map.give(TribeId::Blue, crate::building::Reward::BurnCell { cell });
         assert!(map.trees[tree].burning.is_some(), "its tree alight");
         let before = map.effects.len();
-        let _ = map.give(TribeId::Blue, crate::building::Reward::Explosion { at: (5000, 5000) });
+        let _ = map.give(
+            TribeId::Blue,
+            crate::building::Reward::Explosion { at: (5000, 5000) },
+        );
         assert_eq!(map.effects.len(), before + 1);
     }
 
