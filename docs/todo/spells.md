@@ -186,3 +186,8 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Angel end rules (same section): duration/kill checks skipped mid-carry; time or kills up: 16-turn exit;
   life <= 2: shatter + blast; tribe wiped: explode. The victim loses its life on release; the angel pays nothing.
   Whether the target scan picks a vehicle passenger is still not re-read.
+- [ ] [spec] Angel of Death's opening cast (`pop3-rev` docs/for-open-populous.md §7): 42 spark particles in 6 groups of
+  7, not 36, and nothing drawn for a beat after the cast (two sounds only) before the invisible object falls; port
+  into rev/angel-of-death.md (one paragraph, the later findings already survived; archived-plans/pop3-rev-port.md).
+- [ ] [spec] Ground-fire duration (`pop3-rev` §14): the Firestorm/Lightning split and the companion fire-patch
+  mechanic; port into rev/fire.md (`tree::BURN_TICKS` stays as traced).

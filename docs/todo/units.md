@@ -120,3 +120,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Bored clips (scratch, push-ups; `Pose::fallback` to `Idle`), eat/drink for wildmen.
 - [ ] `just bake-units` is not bit-reproducible (1-2 edge pixels differ in a few frames, GPU rasterisation), so
   there is no `--check`: render on the CPU or compare with a tolerance.
+- [ ] [spec] Patrol points of the attack type on buildings (`pop3-rev` docs/for-open-populous.md §11): the engine can
+  target a building (confirmed), whether the original's UI lets a player set one is open; port to units.md's open
+  gap without overstating it.
