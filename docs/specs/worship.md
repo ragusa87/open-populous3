@@ -42,7 +42,12 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   `prayers` count. Each tick (`GameMap::tend_totems`) each tribe's gauge (`Totem::gauges`) fills on the soft
   curve with its counted prayers and drains linearly without any (`gauge::step`). Full, the tribe gets the
   totem's gifts (`Totem::gifts`, logged in `GameMap::granted`), its gauge starts again; once it gave
-  `occurrences` times (0: no limit, a guess) its prayers are sent away (stop) and it takes no more.
+  `occurrences` times (0: no limit) its prayers are sent away (stop) and it takes no more. A negative
+  `NumOccurences` gives once and leaves it standing, disabled (`Totem::disabled_after`); the first gift of one
+  still in use adds `InactiveTime / 4` to its `PrayTime`; a shaman's trigger (type 3) gives 50 turns after its
+  gauge fills (`Totem::firing`); `PrayTime` 0 is a walk-in, set off by presence alone (`Totem::walk_in`)
+  (level-format.md "Triggers in the game", rev/worship.md "Level triggers: walk-in, timed, tribe gone, firing and
+  re-arming").
 - Contested totems: one gauge per tribe (ours; the original has one per trigger, driven by the tribe with the most
   prayers), but the gifts are shared: `NumOccurences` counts across all tribes, so a one-gift totem rewards only
   the first tribe to fill its gauge. Once reached by any tribe, the totem sinks for everyone and every tribe's
@@ -165,7 +170,8 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   only to permanent discoveries, i.e. the pyramids' (rev/worship.md "The reward icon over a vault") [exe];
   whether the tooltip reads that same marker is not traced. What totems can give: spells for one use, mana,
   effects, a vehicle, revealed scenery and triggers (level-format.md) [files].
-- `NumOccurences` (0-4) is probably how many times it can be prayed at; 0 unlimited? [files, meaning unverified]
+- `NumOccurences` is how many times it can give: 0 unlimited, below 0 once and then disabled for good
+  (rev/worship.md "Level triggers: walk-in, timed, tribe gone, firing and re-arming") [exe].
 
 ## Pyramids of knowledge (vaults)
 - Holds one unit, and only the shaman: she is ordered in like followers into a hut (`game_core::enter`) [player].

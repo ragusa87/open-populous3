@@ -128,10 +128,14 @@ fn ease(x: f32) -> f32 {
 }
 
 /// How far the stone totem's rings have turned (0 to 1), `alpha` into the current tick: eased over
-/// `TURN_TICKS` after its first gift, then turned for good.
+/// `TURN_TICKS` after its first gift (from its gauge filling, for a delayed one), then turned for good.
 pub fn turn_fraction(t: &Totem, alpha: f32) -> f32 {
+    if let Some(f) = t.firing.filter(|_| t.given == 0) {
+        return ease((f.left.done().get() as f32 + alpha) / ticks_f32(TURN_TICKS));
+    }
     match t.given {
         0 => 0.0,
+        1 if t.delayed => 1.0,
         1 => ease((t.since_given as f32 + alpha) / ticks_f32(TURN_TICKS)),
         _ => 1.0,
     }
@@ -139,7 +143,7 @@ pub fn turn_fraction(t: &Totem, alpha: f32) -> f32 {
 
 /// How far an exhausted totem has sunk (0 to 1): eased over `SINK_TICKS`, after its turn and a hold.
 pub fn sink_fraction(t: &Totem, alpha: f32) -> f32 {
-    if !t.is_exhausted() {
+    if !t.sinks() {
         return 0.0;
     }
     ease(
@@ -596,7 +600,7 @@ fn schedule_dust(
                 &schedule(origin, &dust.outline, rise_depths(r.from)),
             );
         }
-        if t.is_exhausted() && !dust.sink {
+        if t.sinks() && !dust.sink {
             dust.sink = true;
             let sink = (0..=SINK_TICKS.get()).map(|m| sink_depth(view.top, m));
             bursts.add(

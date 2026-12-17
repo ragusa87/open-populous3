@@ -62,6 +62,19 @@ pub const TRIBES: usize = 4;
 pub const TURN_TICKS: Ticks = Ticks::millis(2000);
 pub const HOLD_TICKS: Ticks = Ticks::millis(1000);
 pub const SINK_TICKS: Ticks = Ticks::millis(4000);
+/// `InactiveTime` 0 stands for `TRIGGER_REACTIVE` (rev/worship.md "Level triggers: walk-in, timed, tribe gone,
+/// firing and re-arming").
+pub const TRIGGER_REACTIVE: u16 = 768;
+/// A shaman's trigger (type 3) fires this long after its gauge fills: a 51-turn countdown playing the head's
+/// "fired" animation, firing 50 turns later (same section).
+pub const FIRE_DELAY: Ticks = Ticks::new(50);
+
+/// A full gauge waiting out `FIRE_DELAY` before its gifts go to `tribe`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Firing {
+    pub tribe: crate::tribes::TribeId,
+    pub left: Countdown,
+}
 
 /// The original objects that look like something to pray at (objects.md).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -137,6 +150,25 @@ pub struct Totem {
     /// Sunk by a script (`REMOVE_HEAD_AT_POS`): done, whatever it gave.
     #[serde(default)]
     pub removed: bool,
+    /// `PrayTime` 0: a walk-in, fired by anyone (only shamans if `shaman_only`) standing in the
+    /// `(2 radius + 1)²` cells around it on a gauge update, praying or not (rev/worship.md "Level triggers").
+    #[serde(default)]
+    pub walk_in: bool,
+    /// The trigger's `CellRadius`.
+    #[serde(default)]
+    pub radius: u8,
+    /// `InactiveTime` (0 read as `TRIGGER_REACTIVE`): after its first gift, `pray_time` grows by a quarter of it.
+    #[serde(default)]
+    pub inactive_time: u16,
+    /// `NumOccurences` below 0: it gives once, then stays disabled for good, twisted, and never sinks.
+    #[serde(default)]
+    pub disabled_after: bool,
+    /// A shaman's trigger (type 3): its gifts wait `FIRE_DELAY` once its gauge is full.
+    #[serde(default)]
+    pub delayed: bool,
+    /// The full gauge waiting out `FIRE_DELAY`.
+    #[serde(default)]
+    pub firing: Option<Firing>,
 }
 
 /// A totem a trigger created, coming up out of the ground (rev/worship.md "A totem a trigger creates rises
@@ -222,6 +254,12 @@ impl Totem {
             dormant: false,
             rising: None,
             removed: false,
+            walk_in: false,
+            radius: 0,
+            inactive_time: TRIGGER_REACTIVE,
+            disabled_after: false,
+            delayed: false,
+            firing: None,
         }
     }
 
@@ -243,9 +281,47 @@ impl Totem {
                 .filter_map(|&slot| level.slot(slot))
                 .map(|target| gift(target, t.create_player_owned != 0))
                 .collect(),
-            occurrences: t.occurrences.max(0) as u8,
+            occurrences: if t.occurrences < 0 {
+                1
+            } else {
+                t.occurrences as u8
+            },
+            walk_in: t.pray_time == 0,
+            radius: t.cell_radius,
+            inactive_time: match t.inactive_time {
+                0 => TRIGGER_REACTIVE,
+                n => n.unsigned_abs(),
+            },
+            disabled_after: t.occurrences < 0,
+            delayed: t.trigger_type == TRIGGER_SHAMAN,
             ..totem
         }
+    }
+
+    /// A delayed totem (`delayed`) holds the first of the tribes whose gauge just filled for `FIRE_DELAY`
+    /// (`firing`) and gives nothing yet; any other gives at once.
+    pub fn wait_to_fire(&mut self, full: &mut Vec<crate::tribes::TribeId>) {
+        if !self.delayed {
+            return;
+        }
+        if let Some(&tribe) = full.first() {
+            self.firing = Some(Firing {
+                tribe,
+                left: Countdown::new(FIRE_DELAY),
+            });
+        }
+        full.clear();
+    }
+
+    /// Its gift given: a first one that leaves it in use lengthens the prayer needed by `inactive_time / 4`
+    /// gauge updates (rev/worship.md "Level triggers").
+    pub fn gave(&mut self) {
+        if self.given == 0 && !self.disabled_after && !self.walk_in {
+            self.pray_time = self.pray_time.saturating_add(self.inactive_time / 4);
+        }
+        self.given = self.given.saturating_add(1);
+        self.since_given = 0;
+        self.firing = None;
     }
 
     /// Its gauge's steps when full.
@@ -258,6 +334,12 @@ impl Totem {
         self.removed || self.occurrences > 0 && self.given >= self.occurrences
     }
 
+    /// Exhausted and going under: not one left disabled for good by a negative `NumOccurences` (unless a script
+    /// removed it).
+    pub fn sinks(&self) -> bool {
+        self.is_exhausted() && (self.removed || !self.disabled_after)
+    }
+
     /// Up: not dormant, not still rising (it nods only once up [guess: it carries a flag it drops once up,
     /// rev/worship.md "A totem a trigger creates rises out of the ground"]; prayers start while it rises).
     pub fn is_up(&self) -> bool {
@@ -267,7 +349,7 @@ impl Totem {
     /// Not risen yet, or exhausted and sunk under the ground: nothing to see, hover or pray at.
     pub fn is_gone(&self) -> bool {
         self.dormant
-            || self.is_exhausted()
+            || self.sinks()
                 && self.since_given as u32 >= (TURN_TICKS + HOLD_TICKS + SINK_TICKS).get()
     }
 }

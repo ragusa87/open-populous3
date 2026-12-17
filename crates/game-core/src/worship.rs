@@ -270,6 +270,12 @@ impl GameMap {
                 .filter(|u| u.is_alive() && u.action == Action::Worshipping { at })
                 .map(|u| u.id)
                 .collect();
+            let walked_in = {
+                let t = &self.totems[k];
+                (t.walk_in && update && t.firing.is_none() && !t.dormant && !t.is_exhausted())
+                    .then(|| self.walk_in_driver(k))
+                    .flatten()
+            };
             let totem = &mut self.totems[k];
             if let Some(rise) = totem.rising.as_mut() {
                 if rise.tick() {
@@ -286,23 +292,39 @@ impl GameMap {
                 }
             }
             let mut full = Vec::new();
-            for tribe in 0..TRIBES {
-                let count = totem
-                    .queue
-                    .iter()
-                    .filter(|id| {
-                        self.units
-                            .iter()
-                            .any(|u| u.id == **id && u.owner == TribeId::ALL[tribe])
-                    })
-                    .count() as u16;
-                if update {
-                    totem.gauges[tribe] =
-                        crate::gauge::step(totem.gauges[tribe], count, totem.prayers, totem.full());
+            if let Some(mut firing) = totem.firing {
+                if firing.left.tick() {
+                    full.push(firing.tribe);
+                } else {
+                    totem.firing = Some(firing);
                 }
-                if count > 0 && totem.gauges[tribe] == totem.full() {
-                    full.push(TribeId::ALL[tribe]);
+            } else if totem.walk_in {
+                full.extend(walked_in);
+                totem.wait_to_fire(&mut full);
+            } else {
+                for tribe in 0..TRIBES {
+                    let count = totem
+                        .queue
+                        .iter()
+                        .filter(|id| {
+                            self.units
+                                .iter()
+                                .any(|u| u.id == **id && u.owner == TribeId::ALL[tribe])
+                        })
+                        .count() as u16;
+                    if update {
+                        totem.gauges[tribe] = crate::gauge::step(
+                            totem.gauges[tribe],
+                            count,
+                            totem.prayers,
+                            totem.full(),
+                        );
+                    }
+                    if count > 0 && totem.gauges[tribe] == totem.full() {
+                        full.push(TribeId::ALL[tribe]);
+                    }
                 }
+                totem.wait_to_fire(&mut full);
             }
             for tribe in full {
                 if self.totems[k].is_exhausted() {
@@ -310,8 +332,7 @@ impl GameMap {
                 }
                 let totem = &mut self.totems[k];
                 totem.gauges[tribe.as_usize()] = 0;
-                totem.given += 1;
-                totem.since_given = 0;
+                totem.gave();
                 let from = (totem.x, totem.z);
                 for gift in totem.gifts.clone() {
                     dirty.extend(self.discover(tribe, gift, from));
@@ -326,6 +347,29 @@ impl GameMap {
             }
         }
         dirty
+    }
+
+    /// The tribe setting off walk-in totem `k` (`Totem::walk_in`) on this gauge update: the one with the most people
+    /// (shamans only for a shaman's totem), not ghosts, in the `(2 radius + 1)²` cells around it, the lowest on a
+    /// tie (rev/worship.md "The gauge", "Level triggers").
+    fn walk_in_driver(&self, k: usize) -> Option<TribeId> {
+        let t = &self.totems[k];
+        let (r, size) = (t.radius as i32, self.terrain.size() as i32);
+        let c = ((t.x / 512) as i32, (t.z / 512) as i32);
+        let near = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size)) <= r;
+        let mut counts = [0u32; TRIBES];
+        for u in &self.units {
+            if !u.is_alive() || u.statuses.ghost || t.shaman_only && u.kind != UnitKind::Shaman {
+                continue;
+            }
+            let (cx, cz) = u.cell();
+            if let Some(tribe) = u.owner.tribe().filter(|_| near(cx, c.0) && near(cz, c.1)) {
+                if tribe.as_usize() < TRIBES {
+                    counts[tribe.as_usize()] += 1;
+                }
+            }
+        }
+        crate::trigger::driver(&counts)
     }
 
     /// Unit `i` is locked (`Unit::locked`: tumbling or lifted) or inside a vault (walking in, at its
@@ -854,6 +898,89 @@ mod tests {
             map.granted,
             vec![(TribeId::Blue, gift)],
             "landed once its cinematic arrived"
+        );
+    }
+
+    /// Prays 8 braves at the totem of 8 until it gives; the ticks it took.
+    fn fill(map: &mut GameMap, head: usize) -> Option<usize> {
+        let eight = braves(map, 8);
+        pray_at(map, &eight, head);
+        let given = map.totems[head].given;
+        (0..3000).find(|_| {
+            map.tick();
+            map.totems[head].given > given
+        })
+    }
+
+    #[test]
+    fn a_first_gift_lengthens_the_prayer_by_a_quarter_of_inactive_time_once() {
+        let mut map = GameMap::sandbox_worship();
+        let head = totem_of(&map, 8, false);
+        let t = &mut map.totems[head];
+        (t.occurrences, t.inactive_time, t.pray_time) = (0, 40, 20);
+        assert!(fill(&mut map, head).is_some());
+        assert_eq!(map.totems[head].pray_time, 30, "20 + 40 / 4");
+        assert!(fill(&mut map, head).is_some());
+        assert_eq!(map.totems[head].pray_time, 30, "the first time only");
+        let level = crate::totem::Totem::new(crate::totem::TotemKind::Pole(0), (0, 0));
+        assert_eq!(level.inactive_time, crate::totem::TRIGGER_REACTIVE);
+    }
+
+    #[test]
+    fn negative_occurrences_give_once_then_stay_disabled_and_never_sink() {
+        let mut map = GameMap::sandbox_worship();
+        let head = totem_of(&map, 8, false);
+        let t = &mut map.totems[head];
+        (t.occurrences, t.disabled_after, t.pray_time) = (1, true, 10);
+        assert!(fill(&mut map, head).is_some());
+        map.run(crate::totem::TURN_TICKS + crate::totem::HOLD_TICKS + crate::totem::SINK_TICKS);
+        let t = &map.totems[head];
+        assert!(t.is_exhausted() && !t.sinks() && !t.is_gone());
+        assert!(
+            map.totem_orders(TribeId::Blue, &braves(&map, 8), head)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_shamans_trigger_gives_fifty_turns_after_its_gauge_fills() {
+        let mut map = GameMap::sandbox_worship();
+        let head = totem_of(&map, 8, false);
+        let t = &mut map.totems[head];
+        (t.delayed, t.pray_time) = (true, 10);
+        let eight = braves(&map, 8);
+        pray_at(&mut map, &eight, head);
+        let filled = (0..3000).find(|_| {
+            map.tick();
+            map.totems[head].firing.is_some()
+        });
+        assert!(filled.is_some());
+        assert_eq!(map.totems[head].given, 0, "not yet");
+        map.run(crate::time::Ticks::new(crate::totem::FIRE_DELAY.get() - 1));
+        assert_eq!(map.totems[head].given, 0);
+        map.tick();
+        assert_eq!(map.totems[head].given, 1, "50 turns on");
+        assert!(map.totems[head].firing.is_none());
+    }
+
+    #[test]
+    fn a_walk_in_totem_fires_on_presence_without_prayer() {
+        let mut map = GameMap::sandbox_worship();
+        let head = totem_of(&map, 8, false);
+        let t = &mut map.totems[head];
+        (t.walk_in, t.radius) = (true, 1);
+        let (x, z) = (t.x, t.z);
+        map.run(crate::time::Ticks::new(8));
+        assert_eq!(map.totems[head].given, 0, "nobody there");
+        let one = braves(&map, 1)[0];
+        let u = map.unit_mut(one).unwrap();
+        (u.x, u.z) = (x.wrapping_add(512), z);
+        map.run(crate::time::Ticks::new(4));
+        assert_eq!(map.totems[head].given, 1, "standing there is enough");
+        assert_eq!(
+            map.totems[head].pray_time,
+            crate::totem::DEFAULT_PRAY_TIME,
+            "no lengthening"
         );
     }
 

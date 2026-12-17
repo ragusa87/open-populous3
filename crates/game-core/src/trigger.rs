@@ -3,8 +3,8 @@
 //! as a totem gives them when prayed at (`totem::gift`), the things it creates included.
 //!
 //! Some also fire on their own (`GameMap::tend_triggers`, rev/worship.md "Level triggers: walk-in, timed,
-//! tribe gone, firing and re-arming"), per `Watch`: a walk-in (types 0/3/5 with `PrayTime` 0, not on a totem or a
-//! vault), a timed one (type 1) or a "tribe gone" one (type 2). One with `RandomValue` N fires with a 1/N chance when
+//! tribe gone, firing and re-arming"), per `Watch`: a walk-in (types 0/3/5 with `PrayTime` 0, not on a totem, which
+//! fires it itself as `Totem::walk_in`, or a vault), a timed one (type 1) or a "tribe gone" one (type 2). One with `RandomValue` N fires with a 1/N chance when
 //! ready; after firing it waits `REARM_TURNS` with its counters cleared; `NumOccurences` below 0 disables it for good
 //! after one firing; `StartInactive` keeps it from ever firing, a script's `TRIGGER_THING` included.
 
@@ -156,6 +156,16 @@ pub fn triggers_from_level(level: &Level) -> Vec<LevelTrigger> {
         .collect()
 }
 
+/// The tribe driving a trigger from each tribe's count: the most, the lowest tribe on a tie, none when nobody
+/// counts (rev/worship.md "The gauge").
+pub fn driver(counts: &[u32]) -> Option<TribeId> {
+    let (best, &n) = counts
+        .iter()
+        .enumerate()
+        .max_by_key(|&(i, n)| (*n, std::cmp::Reverse(i)))?;
+    (n > 0).then(|| TribeId::from_u8(best as u8)).flatten()
+}
+
 /// Whether a ready trigger fires: always without a `chance`, else when `roll` falls on 1 in `chance`.
 pub fn fires(chance: u8, roll: u32) -> bool {
     chance == 0 || roll.is_multiple_of(chance as u32)
@@ -212,8 +222,8 @@ impl GameMap {
         dirty
     }
 
-    /// The tribe that sets trigger `i` off this turn, if it is ready: whoever stands in a walk-in's square (the
-    /// lowest tribe there [ours]), the trigger's owner for the others. Counts its turns and defeat timer.
+    /// The tribe that sets trigger `i` off this turn, if it is ready: the tribe with the most people in a walk-in's
+    /// square (the lowest on a tie), the trigger's owner for the others. Counts its turns and defeat timer.
     fn trigger_ready(&mut self, i: usize) -> Option<TribeId> {
         let (now, t) = (self.now, &self.triggers[i]);
         let owner = t.owner.tribe().unwrap_or(TribeId::Blue);
@@ -230,16 +240,19 @@ impl GameMap {
                 );
                 let near =
                     |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size)) <= r;
-                self.units
-                    .iter()
-                    .filter(|u| {
-                        u.is_alive()
-                            && !u.statuses.ghost
-                            && (!shamans || u.kind == crate::unit::UnitKind::Shaman)
-                    })
-                    .filter(|u| near(u.cell().0, c.0) && near(u.cell().1, c.1))
-                    .filter_map(|u| u.owner.tribe())
-                    .min()
+                let mut counts = [0u32; crate::totem::TRIBES];
+                for u in self.units.iter().filter(|u| {
+                    u.is_alive()
+                        && !u.statuses.ghost
+                        && (!shamans || u.kind == crate::unit::UnitKind::Shaman)
+                        && near(u.cell().0, c.0)
+                        && near(u.cell().1, c.1)
+                }) {
+                    if let Some(t) = u.owner.tribe().filter(|t| t.as_usize() < counts.len()) {
+                        counts[t.as_usize()] += 1;
+                    }
+                }
+                driver(&counts)
             }
             Watch::Timed { turns } => {
                 let counter = t.state.counter.saturating_add(1);
@@ -473,6 +486,12 @@ mod tests {
         let level = level_with(&[watching(0, (9, 9), 1, 0, 0), totem_at((9, 9))]);
         assert_eq!(triggers_from_level(&level)[0].watch, Watch::Script);
         assert!(fires(0, 7) && fires(3, 6) && !fires(3, 7));
+        assert_eq!(
+            driver(&[0, 2, 2, 1]),
+            Some(TribeId::Red),
+            "most, lowest on a tie"
+        );
+        assert_eq!(driver(&[0, 0, 0, 0]), None);
     }
 
     #[test]

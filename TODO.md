@@ -36,7 +36,7 @@ scripts invoke spells, buildings and unit actions through the same orders and co
 built against incomplete systems means rework. Tribes and level triggers are its direct prerequisites.
 
 - [Tribes](docs/todo/tribes.md): the tribe colour into the engine.
-- [Level triggers](docs/todo/triggers.md): prayer triggers as traced, type 0 on totems, level 5's effect 91.
+- [Level triggers](docs/todo/triggers.md): level 5's effect 91 leftovers; the landscape-shaping flag and type 3's delay are `[spec]`.
 - [Computer players](docs/todo/ai.md): training leftovers, the
   idle stand at the drum tower, unread script states and commands, the rest of `constant.dat`.
 
