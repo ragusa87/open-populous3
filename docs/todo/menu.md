@@ -24,7 +24,6 @@ undone.
 
 ## Tutorial
 ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
-- [ ] The first-run "play the Tutorial?" prompt and the stored option that stops it.
 - [ ] Tutorial rules left (ui-and-editor.md "Tutorial"): the S status screen key (no status screen yet), Space not
   skipping the flyby while a message box is open, the tab buttons not forced enabled, the two unidentified
   side-panel flags; no wildman respawn and a computer convert not walking home are no-ops until ours has either.

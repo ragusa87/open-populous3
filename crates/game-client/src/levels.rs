@@ -43,6 +43,11 @@ pub fn tutorial(files: &[PathBuf]) -> Option<usize> {
         .position(|f| matches!(kind(f), LevelKind::Tutorial(_)))
 }
 
+/// The tutorial was started once (main menu or the New game prompt): New game no longer asks about it (rev/levels.md
+/// "The tutorial level": the original keeps the same bit in its options). Saved in the settings.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TutorialOffered(pub bool);
+
 /// Campaign levels won and reached, one bit per level slot (bit N-1 = level N). A level can be played once either
 /// is set, the original star map's rule.
 #[derive(Resource, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

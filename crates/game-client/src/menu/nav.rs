@@ -206,8 +206,17 @@ impl MenuNav {
         }
         match action {
             Action::Start(s) => Some(Outcome::Start(s)),
-            Action::NewGame if self.ctx.levels.is_empty() => Some(Outcome::Start(Start::NewGame)),
-            Action::NewGame => {
+            Action::NewGame if self.ctx.offer_tutorial && self.ctx.tutorial.is_some() => {
+                self.open(Page::ConfirmTutorial);
+                None
+            }
+            Action::NewGame | Action::Campaign if self.ctx.levels.is_empty() => {
+                Some(Outcome::Start(Start::NewGame))
+            }
+            Action::NewGame | Action::Campaign => {
+                if self.page() == Page::ConfirmTutorial {
+                    self.stack.pop();
+                }
                 self.open_levels();
                 Some(Outcome::Intro)
             }
@@ -400,6 +409,28 @@ mod tests {
             press(&mut nav, &[Down, Activate]),
             Some(Outcome::PlayLevel(7))
         );
+    }
+
+    #[test]
+    fn new_game_offers_the_tutorial_until_it_was_started() {
+        let mut nav = MenuNav::default();
+        nav.ctx.tutorial = Some(7);
+        nav.ctx.offer_tutorial = true;
+        assert_eq!(nav.input(Activate), None);
+        assert_eq!(nav.page(), Page::ConfirmTutorial);
+        assert_eq!(nav.input(Answer(true)), Some(Outcome::PlayLevel(7)));
+        let mut nav = MenuNav::default();
+        nav.ctx.tutorial = Some(7);
+        nav.ctx.offer_tutorial = true;
+        nav.input(Activate);
+        assert_eq!(
+            nav.input(Answer(false)),
+            Some(Outcome::Start(Start::NewGame)),
+            "no: the campaign (here none, so the current level)"
+        );
+        let mut nav = MenuNav::default();
+        nav.ctx.tutorial = Some(7);
+        assert_eq!(nav.input(Activate), Some(Outcome::Start(Start::NewGame)));
     }
 
     #[test]

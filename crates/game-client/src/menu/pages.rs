@@ -26,6 +26,8 @@ pub enum Page {
     ConfirmQuit,
     /// F8 in a game: the quick save in its place, or back to the game.
     ConfirmQuickLoad,
+    /// New game before the tutorial was ever started: play it first, or the campaign (`Context::offer_tutorial`).
+    ConfirmTutorial,
     /// The saves to load (`Context::saves`).
     LoadGame,
     /// A new save or one to overwrite.
@@ -45,7 +47,11 @@ impl Page {
     pub fn is_confirm(self) -> bool {
         matches!(
             self,
-            Page::ConfirmLeave | Page::ConfirmRestart | Page::ConfirmQuit | Page::ConfirmQuickLoad
+            Page::ConfirmLeave
+                | Page::ConfirmRestart
+                | Page::ConfirmQuit
+                | Page::ConfirmQuickLoad
+                | Page::ConfirmTutorial
         )
     }
 
@@ -57,8 +63,10 @@ impl Page {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Start(Start),
-    /// The level page, or the current level straight away when there is no campaign (no original files).
+    /// The tutorial prompt first while it is offered (`Context::offer_tutorial`), else `Campaign`.
     NewGame,
+    /// The level page, or the current level straight away when there is no campaign (no original files).
+    Campaign,
     /// The level at this index of `LevelList::files`, as a new game.
     PlayLevel(usize),
     /// The tutorial level (`Context::tutorial`).
@@ -134,6 +142,8 @@ pub struct Context {
     pub levels: Vec<LevelEntry>,
     /// The tutorial's index in `LevelList::files`: the main menu offers it when there is one.
     pub tutorial: Option<usize>,
+    /// New game asks about the tutorial first: there is one and it was never started (`levels::TutorialOffered`).
+    pub offer_tutorial: bool,
     pub pause: PauseKind,
 }
 
@@ -165,6 +175,7 @@ pub fn title(page: Page) -> &'static str {
         Page::ConfirmRestart => "Restart this game?",
         Page::ConfirmQuit => "Quit?",
         Page::ConfirmQuickLoad => "Do you want to load the quick save?",
+        Page::ConfirmTutorial => "First time here? Play the tutorial?",
         Page::LoadGame => "Load game",
         Page::SaveGame => "Save game",
         Page::NameSave => "Name the save",
@@ -293,6 +304,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
         Page::ConfirmRestart => confirm(Action::Restart),
         Page::ConfirmQuit => confirm(Action::Quit),
         Page::ConfirmQuickLoad => vec![line("Yes", Action::QuickLoad), line("No", Action::Resume)],
+        Page::ConfirmTutorial => vec![line("Yes", Action::Tutorial), line("No", Action::Campaign)],
         Page::LoadGame if ctx.saves.is_empty() => vec![line("No saved games", Action::Inert), back],
         Page::LoadGame => saves
             .map(|(i, s)| {

@@ -553,7 +553,11 @@ falling back to `p3intro1`'s first soundtrack when the file is missing; ours alw
 The main menu's Tutorial starts `levl2079`, the original's only tutorial, when the install has it (rev/levels.md
 "The tutorial level"); `TUTORIAL_AT=blast` starts it at its Blast lesson. A tutorial win changes no campaign progress
 and goes back to the main menu [ours: the original's screen after it is not traced]. Its pause menu is the short one
-(no Save/Load game). Not yet: the first-run "play the Tutorial?" prompt and the stored option that stops it.
+(no Save/Load game). New game asks first whether to play the tutorial (`Page::ConfirmTutorial`, our own wording,
+`MENU=tutorial` for a shot; Yes plays it, No goes on to the campaign) until the tutorial was started once, from
+there or the main menu: then `tutorial_offered` is kept in the settings (`levels::TutorialOffered`), as the
+original keeps the same bit in its options (rev/levels.md "The tutorial level", rev/menus.md "Front-end menus").
+No goes on as New game otherwise would (the intro movie, then the level page).
 Its rules (rev/levels.md "Campaign progress and the tutorial flag", the 23 readers; `game_core::tutorial`,
 `GameMap::tutorial_rules` at load, `GameMap::hold_tutorial_mana` each tick): the player's (blue's) people spawn
 with doubled life (`Health::doubled`, at load and every spawn), blue cannot light a camp fire, the original's
