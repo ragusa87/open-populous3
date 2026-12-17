@@ -29,8 +29,8 @@ const BLAST_SHOTS: usize = 3;
 const MAX_WAIT_TICKS: u32 = 3000;
 
 impl GameMap {
-    /// The tutorial's rules applied at load: the player's people at twice their life (its guard post refusal is in
-    /// `GameMap::place_building`).
+    /// The tutorial's rules applied at load: the player's people at twice their life (its guard post, our camp fire, is
+    /// refused in `GameMap::place_campfire`).
     pub(crate) fn tutorial_rules(&mut self) {
         for u in self
             .units
@@ -129,10 +129,12 @@ mod tests {
         assert_eq!(map.units[blue].health.max(), before * 2);
         let born = map.spawn(PLAYER, UnitKind::Brave, (5000, 5000)).health;
         assert!(born.max() > UnitKind::Brave.stats().life, "born doubled");
-        assert_eq!(
-            map.place_building(PLAYER, BuildingKind::GuardPost, (5000, 5000), 0),
-            None
-        );
+        let free = (0..128)
+            .flat_map(|x| (0..128).map(move |z| (x, z)))
+            .find(|&c| crate::campfire::can_place(&map, c))
+            .expect("a free cell");
+        assert_eq!(map.place_campfire(PLAYER, free), None, "no camp fire");
+        assert!(map.place_campfire(HELD_MANA, free).is_some());
         map.tribe_state[1].mana.bank = crate::mana::Mana(0);
         map.tick();
         assert_eq!(map.tribe_state[1].mana.bank, crate::mana::MAX_MANA);

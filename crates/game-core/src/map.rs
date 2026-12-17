@@ -2284,7 +2284,12 @@ impl GameMap {
     }
 
     /// Lights a camp fire for `player` in `cell` if it can be (`campfire::can_place`); its id.
+    /// None for the tutorial's player: the camp fire is the original's guard post, which the tutorial's build list
+    /// lacks (ui-and-editor.md "Tutorial").
     pub fn place_campfire(&mut self, player: TribeId, cell: (i32, i32)) -> Option<u32> {
+        if self.tutorial && player == crate::tutorial::PLAYER {
+            return None;
+        }
         if !campfire::can_place(self, cell) {
             return None;
         }

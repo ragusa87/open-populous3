@@ -556,8 +556,8 @@ and goes back to the main menu [ours: the original's screen after it is not trac
 (no Save/Load game). Not yet: the first-run "play the Tutorial?" prompt and the stored option that stops it.
 Its rules (rev/levels.md "Campaign progress and the tutorial flag", the 23 readers; `game_core::tutorial`,
 `GameMap::tutorial_rules` at load, `GameMap::hold_tutorial_mana` each tick): the player's (blue's) people spawn
-with doubled life (`Health::doubled`, at load and every spawn), blue's guard post plan is refused (ours has
-no guard post in the panel anyway), red's mana is held at 1 000 000, no stranded damage, preachers look for targets every turn,
+with doubled life (`Health::doubled`, at load and every spawn), blue cannot light a camp fire, the original's
+guard post (its tile left empty, `hud::build::player_tiles`; `GameMap::place_campfire` refuses it), red's mana is held at 1 000 000, no stranded damage, preachers look for targets every turn,
 the preachee timer starts full and every conversion roll succeeds (sermon.md), Blast's blast is the short lethal one
 (spells.md "Blast"); Shift +/- (game speed: pause still works) and F8/F9 (quick load/save) do nothing
 (`game_speed::speed_keys`, `savegame::quick_keys`). Not yet ([todo](../todo/menu.md) "Tutorial"): the S status

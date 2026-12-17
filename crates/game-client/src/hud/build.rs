@@ -213,6 +213,18 @@ pub fn player_builds(map: &GameMap) -> &BuildBook {
     &map.tribe_state[crate::units::PLAYER as usize].buildings
 }
 
+/// The player's tab on this map: `tiles` of their book, with no camp fire in the tutorial (ui-and-editor.md
+/// "Tutorial": the original's guard post).
+pub fn player_tiles(map: &GameMap) -> Vec<Tile> {
+    let mut all = tiles(player_builds(map));
+    if map.tutorial {
+        for t in all.iter_mut().filter(|t| **t == Tile::Campfire) {
+            *t = Tile::Empty;
+        }
+    }
+    all
+}
+
 /// Where the player's things a tile stands for are (built buildings of its kind, camp fires), world units, in id
 /// order: what right clicks on it look at, one after the other.
 pub fn own_places(map: &GameMap, tile: &Tile) -> Vec<(u16, u16)> {
@@ -397,7 +409,7 @@ fn tile_clicks(
     mut blueprint: ResMut<crate::blueprint::Blueprint>,
     mut spell: ResMut<crate::hud::spells::SelectedSpell>,
 ) {
-    let tiles = tiles(player_builds(&map.0));
+    let tiles = player_tiles(&map.0);
     for (interaction, tile) in &q {
         let Some(t) = tiles
             .get(tile.0)
@@ -433,7 +445,7 @@ fn look_at_next(
     let Some((_, tile)) = q.iter().find(|(i, _)| **i != Interaction::None) else {
         return;
     };
-    let all = tiles(player_builds(&map.0));
+    let all = player_tiles(&map.0);
     let Some(t) = all.get(tile.0) else { return };
     let places = own_places(&map.0, t);
     let Some(step) = next_step(*last, tile.0, places.len()) else {
@@ -551,6 +563,14 @@ mod tests {
 
     fn slot(kind: BuildingKind, availability: BuildAvailability) -> BuildSlot {
         BuildSlot { kind, availability }
+    }
+
+    #[test]
+    fn the_tutorial_has_no_camp_fire_tile() {
+        let mut map = GameMap::sandbox_buildings();
+        assert!(player_tiles(&map).contains(&Tile::Campfire));
+        map.tutorial = true;
+        assert!(!player_tiles(&map).contains(&Tile::Campfire));
     }
 
     #[test]

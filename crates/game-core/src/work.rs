@@ -66,9 +66,6 @@ impl GameMap {
         at: (u16, u16),
         facing: u8,
     ) -> Option<BuildingId> {
-        if self.tutorial && player == crate::tutorial::PLAYER && kind == BuildingKind::GuardPost {
-            return None; // the tutorial's build list has no guard post
-        }
         let b = Building::placed(kind, player, at.0, at.1, facing % 8, &self.terrain);
         if self.balance.wood.building(kind) == 0 || !can_place(self, &b, None) {
             return None;
