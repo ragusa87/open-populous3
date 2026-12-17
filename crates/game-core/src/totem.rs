@@ -351,6 +351,16 @@ impl Totem {
         !self.dormant && self.rising.is_none()
     }
 
+    /// Coming up out of the ground (past its wait) or going under: what makes it shake the buildings round it.
+    pub fn moving(&self) -> bool {
+        let sinking = self.sinks() && {
+            let into = self.since_given as u32;
+            let start = (TURN_TICKS + HOLD_TICKS).get();
+            (start..start + SINK_TICKS.get()).contains(&into)
+        };
+        self.rising.is_some_and(|r| r.moving()) || sinking
+    }
+
     /// Not risen yet, or exhausted and sunk under the ground: nothing to see, hover or pray at.
     pub fn is_gone(&self) -> bool {
         self.dormant

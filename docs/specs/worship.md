@@ -137,8 +137,12 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   wait, none in the level's first 2 ticks), drawn under the ground (`totems::rise_depth`), the sound every 32
   ticks; it may be prayed at (its gauge filling) as soon as it starts rising [ours], but nods only once up [guess]. The whole model rises as one: a stone head's
   nodding head (`totems.rs` `NodPivot`) goes up with its pedestal. Seen in the tutorial: the first head (115, 20)
-  rises when the script's marker trigger creates it, and praying at it raises the other three. Not done: the
-  damage pass on a building standing at its place (its reach not traced)); a person, a
+  rises when the script's marker trigger creates it, and praying at it raises the other three. The
+  damage pass on the buildings round it too (`GameMap::head_shake`/`head_risen`), rev/worship.md
+  "Worship: totem re-arm, head damage, gift effects, cinematic, prison": while a head rises or sinks, every 32 turns
+  each building cell of its 3 x 3 takes a quarter of the building's wear limit (a building on several cells once per
+  cell); its rise done, a full limit per cell, the plans there deleted, what burns there set alight, ground fires
+  there put out); a person, a
   finished building or a vehicle (`Reward::Person`, `PlaceBuilding`,
   `Vehicle`: not placed at load; the thing's owner, or the tribe the gift goes to with `CreatePlayerOwned`; a
   building placed without levelling its ground, ours). Anything else is `Reward::Unhandled { kind, model }`,

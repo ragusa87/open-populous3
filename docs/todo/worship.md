@@ -8,8 +8,6 @@ undone.
 - [ ] An exhausted totem's sink as the original, for every look: start the turn the last gift is given (during the
   stone totem's spiral, no hold), 3 units a turn to 700 / 600 / 550 deep, the winged death totem after 128 turns,
   sound 0x9F every 32 turns (ours: turn 2 s, hold 1 s, sink 4 s) ([worship.md "Totems"](../specs/worship.md#totems-scenery-9)).
-- [ ] A head rising or sinking (same section): 3 x 3 cells, every 32 turns a quarter of each building cell's wear
-  threshold; at the end of a rise a full-threshold hit, plans deleted, and flammable trees/plants set on fire.
 - [ ] Ground dust: draw the burst at ground − 112 as the original (our sprite anchor is its centre).
 - [ ] Scenery 9 looks: the totem pole's swing (188/189) while active and prayed at; the stone head's morph between
   key frames 83/84 (ours turns the head); its sound 0xC1 per nod; the scales (150 head, 160 others).

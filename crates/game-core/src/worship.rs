@@ -52,6 +52,10 @@ pub fn pace_point(prison: &crate::building::Building, rx: u32, rz: u32) -> (u16,
     ))
 }
 
+/// A rising or sinking head wears the buildings round it on this rhythm (rev/worship.md "Worship: totem re-arm, head
+/// damage, gift effects, cinematic, prison" [exe]).
+pub const HEAD_DAMAGE_EVERY: crate::time::Every = crate::time::Every::new(32);
+
 /// `GET_HEAD_TRIGGER_COUNT` for a disabled trigger: negative [exe]; which number is not traced [guess].
 pub const DISABLED: i32 = -1;
 
@@ -277,9 +281,11 @@ impl GameMap {
                     .flatten()
             };
             let totem = &mut self.totems[k];
+            let mut rose = false;
             if let Some(rise) = totem.rising.as_mut() {
                 if rise.tick() {
                     totem.rising = None;
+                    rose = true;
                 }
             }
             if totem.given > 0 || totem.removed {
@@ -345,6 +351,11 @@ impl GameMap {
                     }
                 }
             }
+            if rose {
+                self.head_risen(k);
+            } else if self.totems[k].moving() && HEAD_DAMAGE_EVERY.fires(self.now, 0) {
+                self.head_shake(k);
+            }
         }
         dirty
     }
@@ -370,6 +381,71 @@ impl GameMap {
             }
         }
         crate::trigger::driver(&counts)
+    }
+
+    /// The cells of the 3 x 3 around totem `k`'s cell.
+    fn head_cells(&self, k: usize) -> Vec<(i32, i32)> {
+        let size = self.terrain.size() as i32;
+        let t = &self.totems[k];
+        let c = ((t.x / 512) as i32, (t.z / 512) as i32);
+        (-1..=1)
+            .flat_map(|dz| (-1..=1).map(move |dx| (dx, dz)))
+            .map(|(dx, dz)| ((c.0 + dx).rem_euclid(size), (c.1 + dz).rem_euclid(size)))
+            .collect()
+    }
+
+    /// Each building cell among totem `k`'s 3 x 3 (a building covering several of them once per cell) worn by the
+    /// share `1 / divisor` of its wear limit.
+    fn wear_head_cells(&mut self, k: usize, divisor: u16) {
+        for cell in self.head_cells(k) {
+            let Some(id) = self.walls.at(cell) else {
+                continue;
+            };
+            let Some(limit) = self
+                .building(id)
+                .and_then(|b| crate::wreck::wear_limit(b.kind))
+            else {
+                continue;
+            };
+            self.wear(id, limit / divisor, None);
+        }
+    }
+
+    /// A head rising or sinking (rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic,
+    /// prison" [exe]): every `HEAD_DAMAGE_EVERY` turns a quarter of a wear limit on each building cell round it.
+    fn head_shake(&mut self, k: usize) {
+        self.wear_head_cells(k, 4);
+    }
+
+    /// A head done rising (same section): a full wear limit on each building cell round it, the plans there
+    /// deleted, everything that burns there set alight and the ground fires there put out.
+    fn head_risen(&mut self, k: usize) {
+        self.wear_head_cells(k, 1);
+        let cells = self.head_cells(k);
+        let centre = |c: (i32, i32)| ((c.0 * 512 + 256) as u16, (c.1 * 512 + 256) as u16);
+        let plans: Vec<crate::building::BuildingId> = self
+            .buildings
+            .iter()
+            .filter(|b| {
+                b.stage() == crate::building::Stage::Blueprint
+                    && cells.iter().any(|&c| b.covers(centre(c), 0))
+            })
+            .map(|b| b.id)
+            .collect();
+        for id in plans {
+            if let Some(i) = self.building_index(id) {
+                self.remove_building(i);
+            }
+        }
+        for &c in &cells {
+            if self.flammable(c) {
+                self.burn_cell_at(c);
+            }
+        }
+        self.effects.retain(|_, e| {
+            !(matches!(e.kind, crate::effect::EffectKind::GroundFire)
+                && cells.contains(&(crate::unit::cell_of(e.x), crate::unit::cell_of(e.z))))
+        });
     }
 
     /// Unit `i` is locked (`Unit::locked`: tumbling or lifted) or inside a vault (walking in, at its
@@ -1195,6 +1271,39 @@ mod tests {
         assert!(map.totems[k].rising.is_some_and(|r| r.depth > 0));
         map.tend_totems();
         assert!(map.totems[k].is_up());
+    }
+
+    #[test]
+    fn a_moving_head_wears_the_buildings_round_it_and_its_rise_ends_burning_and_clearing() {
+        let mut map = GameMap::bare(
+            "head-damage",
+            crate::terrain::Heightmap::new(128),
+            Vec::new(),
+        );
+        let at = (64 * 512 + 256, 64 * 512 + 256);
+        map.add_totem(crate::totem::Totem::new(crate::totem::TotemKind::StoneHead, at));
+        let hut = crate::building::Building::new(
+            BuildingKind::Hut { size: 1 },
+            Owner::Tribe(TribeId::Red),
+            65 * 512,
+            64 * 512,
+            0,
+        );
+        let hut = map.add_building(hut);
+        map.update_walls();
+        let cells = map
+            .head_cells(0)
+            .into_iter()
+            .filter(|&c| map.walls.at(c) == Some(hut))
+            .count() as u16;
+        assert!(cells > 0, "the hut stands on the head's 3 x 3");
+        map.head_shake(0);
+        let limit = crate::wreck::wear_limit(BuildingKind::Hut { size: 1 }).unwrap();
+        assert_eq!(map.building(hut).unwrap().wear, cells * (limit / 4), "a quarter per cell");
+        map.trees.push(crate::tree::Tree::new((63, 63), 0, 3));
+        map.head_risen(0);
+        assert!(map.trees.last().unwrap().burning.is_some(), "its trees alight");
+        assert!(map.building(hut).unwrap().wear >= limit, "a full limit at the end");
     }
 
     #[test]
