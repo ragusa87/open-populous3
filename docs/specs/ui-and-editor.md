@@ -443,8 +443,10 @@ and enters a `ready` span: captures (`dev`) and `tools/trace_top.py` count from 
 
 ## Main menu (`menu/`)
 The original's menus (the page tree, options, the in-level pause menu, keyboard/mouse rules, and their look) are
-in rev/menus.md "Front-end menus". Ours keeps its page tree, trimmed to what we have (no multiplayer, demo,
-credits or trailer), and its input rules; the look is our own. One navigation, pure (`menu::pages`: what each
+in rev/menus.md "Front-end menus". Ours keeps its page tree, trimmed to what we have (no multiplayer, demo or
+trailer), and its input rules; the main menu's Credits page is ours (`pages::CREDITS`: our credits and the CC0
+assets' authors and licences, assets/CREDITS.md in full; a list page in the original look; `MENU=credits` for a
+shot); the look is our own. One navigation, pure (`menu::pages`: what each
 page lists; `menu::nav`: focus, hover, what an input does), read by the look that draws it (`menu::bevy_view`).
 **The original look** (`menu/original_view.rs`, composed by `menu/original_draw.rs` from `pop3_format::fenew`):
 with an install the menus are drawn as the original's (rev/menus.md "Original look (rendering, specific to the

@@ -160,7 +160,10 @@ pub fn drawn_original(page: Page) -> bool {
 }
 
 fn list_page(page: Page) -> bool {
-    matches!(page, Page::Levels | Page::LoadGame | Page::SaveGame)
+    matches!(
+        page,
+        Page::Levels | Page::LoadGame | Page::SaveGame | Page::Credits
+    )
 }
 
 /// Where a page's texts go. `labels` are the entries' texts as shown, `highlighted` the entry drawn lit, `focus`

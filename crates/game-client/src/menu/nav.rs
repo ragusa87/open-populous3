@@ -315,7 +315,7 @@ mod tests {
     fn up_down_wrap_and_a_page_remembers_its_focus() {
         let mut nav = MenuNav::default();
         press(&mut nav, &[Up]);
-        assert_eq!(nav.focus(), 4, "up from the first entry wraps to Quit");
+        assert_eq!(nav.focus(), 5, "up from the first entry wraps to Quit");
         press(&mut nav, &[Down, Down, Down]);
         assert_eq!(nav.entries()[nav.focus()].0, "Sandbox");
         press(&mut nav, &[Activate, Down]);
@@ -351,7 +351,7 @@ mod tests {
         nav.back();
         nav.input(Down);
         assert_eq!(nav.highlighted(), Some(2), "a key leaves mouse mode");
-        assert_eq!(nav.input(Click(4)), None);
+        assert_eq!(nav.input(Click(5)), None);
         assert_eq!(
             nav.page(),
             Page::ConfirmQuit,
@@ -422,7 +422,7 @@ mod tests {
     #[test]
     fn options_tabs_switch_in_place() {
         let mut nav = MenuNav::default();
-        press(&mut nav, &[Up, Up, Activate]);
+        press(&mut nav, &[Up, Up, Up, Activate]);
         assert_eq!(nav.page(), Page::OptionsSound);
         press(&mut nav, &[Up, Up]);
         assert_eq!(

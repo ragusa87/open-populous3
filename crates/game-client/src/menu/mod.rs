@@ -416,6 +416,7 @@ fn env_stack(value: &str) -> Option<(Vec<Page>, bool)> {
         "quickload" => (vec![ConfirmQuickLoad], true),
         "name" => (vec![Paused, SaveGame, NameSave], true),
         "levels" => (vec![Main, Levels], false),
+        "credits" => (vec![Main, Credits], false),
         _ => return None,
     })
 }

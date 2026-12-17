@@ -15,12 +15,12 @@ undone.
   list and confirm pages, the save name and shortcuts pages in it, and a check of every page against an install.
 - [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)
   in the original look; ours is a plain level page.
-- [ ] Credits screen: none exists (the main menu leaves it out, ui-and-editor.md "Main menu"); at least our own
-  credits and the CC0 asset attributions.
-- [ ] Campaign progress (rev/levels.md "Campaign progress and the tutorial flag"): REACHED is set when the
-  player leaves a won level, with branch rules for 16-21 (winning 15 reaches 16-19; 20 needs 16 and 17, 21 needs 18
-  and 19); losing reaches the first level not won. Record flag 0x8 = fought, 0x200/0x400/0x800 = bonus
-  objectives. F8/Shift+F8 load slots 9/10, F9 saves slot 9. Ours marks the next level on the win.
+- [ ] Credits page leftovers (ui-and-editor.md "Main menu"): it lists `pages::CREDITS` as plain lines; a scrolling
+  roll as the end of the campaign (after level 25) is not done.
+- [ ] Campaign progress leftovers (rev/levels.md "Campaign progress and the tutorial flag"; the branches are in,
+  savegame.md "Campaign progress"): record flag 0x8 = fought, 0x200/0x400/0x800 = bonus objectives (from
+  `levlspc2.dat`, tested every 16 turns, each granting its reward); F8/Shift+F8 load slots 9/10, F9 saves slot 9;
+  the credits after level 25.
 
 ## Tutorial
 ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".

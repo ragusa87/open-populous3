@@ -32,6 +32,8 @@ pub enum Page {
     SaveGame,
     /// The new save's name, typed.
     NameSave,
+    /// Who made the game and its free assets (`CREDITS`).
+    Credits,
 }
 
 impl Page {
@@ -135,6 +137,19 @@ pub struct Context {
     pub pause: PauseKind,
 }
 
+/// The credits page's lines: ours, and the free assets' authors and licences (assets/CREDITS.md has them in full).
+pub const CREDITS: [&str; 9] = [
+    "Open Populous, by its contributors",
+    "Code: AGPL-3.0-or-later",
+    "Characters, trees: Quaternius, CC0 1.0",
+    "Buildings, spell icons: Open Populous contributors, CC0 1.0",
+    "Sea texture, wood pile: Open Populous contributors, CC0 1.0",
+    "Built with Bevy and Rust",
+    "A fan project, not affiliated with the original's makers",
+    "The original's files are read from your own install only",
+    "Full list: assets/CREDITS.md",
+];
+
 /// The most saves a page lists, newest first.
 pub const SAVES_SHOWN: usize = 12;
 
@@ -153,6 +168,7 @@ pub fn title(page: Page) -> &'static str {
         Page::LoadGame => "Load game",
         Page::SaveGame => "Save game",
         Page::NameSave => "Name the save",
+        Page::Credits => "Credits",
     }
 }
 
@@ -192,6 +208,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
                 line("Load game", Action::Open(Page::LoadGame)),
                 line("Sandbox", Action::Open(Page::Sandbox)),
                 line("Options", Action::Open(Page::OptionsSound)),
+                line("Credits", Action::Open(Page::Credits)),
                 line("Quit", Action::Open(Page::ConfirmQuit)),
             ]);
             out
@@ -295,6 +312,11 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
             .chain([back])
             .collect(),
         Page::NameSave => vec![line("Save", Action::SaveTyped), back],
+        Page::Credits => CREDITS
+            .iter()
+            .map(|&text| line(text, Action::Inert))
+            .chain([back])
+            .collect(),
     }
 }
 
@@ -342,10 +364,29 @@ mod tests {
     }
 
     #[test]
+    fn the_credits_are_read_only_lines_then_back_and_name_every_asset_author() {
+        let e = entries(Page::Credits, &Context::default());
+        assert_eq!(e.len(), CREDITS.len() + 1);
+        assert!(e[..CREDITS.len()].iter().all(|(_, a)| *a == Action::Inert));
+        assert_eq!(e.last().unwrap().1, Action::Back);
+        let file = include_str!("../../../../assets/CREDITS.md");
+        for author in ["Quaternius", "Open Populous contributors"] {
+            assert!(file.contains(author) && CREDITS.iter().any(|l| l.contains(author)));
+        }
+    }
+
+    #[test]
     fn the_main_menu_follows_the_original_without_multiplayer() {
         assert_eq!(
             names(Page::Main, &Context::default()),
-            ["New game", "Load game", "Sandbox", "Options", "Quit"]
+            [
+                "New game",
+                "Load game",
+                "Sandbox",
+                "Options",
+                "Credits",
+                "Quit"
+            ]
         );
         let ctx = Context {
             tutorial: Some(3),
