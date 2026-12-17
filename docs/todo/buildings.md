@@ -22,8 +22,8 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Construction
 - [ ] Construction pace as the original: the client draws the stage from the wood stock already; the simulation
-  still runs on `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP` and the `wood_on_the_way` throttle. Move it to the stock
-  formula, the per-type costs and the half-the-braves fetch budget ([buildings.md "Building it"](../specs/buildings.md#building-it-design-deterministic-integer-state)).
+  still runs on `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP` (the half-the-braves fetch budget is in). Move it to the
+  stock formula and the per-type costs ([buildings.md "Building it"](../specs/buildings.md#building-it-design-deterministic-integer-state)).
 - [ ] Flattening as the original (rev/buildings.md "Flattening jobs, levelling and plans"): braves gather on a
   circle round the plan (half the type's work radius) and idle 8-15 turns; the plan hands out jobs every 16 turns
   by 7 conditions (wood below 100, unlevel points up to the type's cap, scenery, own non-workers, enemies,

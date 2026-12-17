@@ -326,8 +326,12 @@ wood by kind, as listed there), `stage = clamp((stock × 4 - 1) / (cost - 1), 0,
 likely match nothing in the original. Its wood-fetch throttle: a separate "plan" controller per site recruits at most
 half of the site's currently assigned braves (rounded down, at least one), minus those already out fetching, clamped
 to how much is still needed - not on a 16-turn cycle (that rhythm is the huts' growth check), and not where "each kind
-has only a maximum" is enforced. Ours (`wood_on_the_way`: at most needed - delivered braves out at once) is a
-different rule. A delivered load goes straight into the stock (no pile dropped at the site), the stock rising 100
+has only a maximum" is enforced. Ours follows it (`work::fetch_budget`): a free assigned brave goes for wood only
+while fewer than `min(max(1, assigned / 2), pieces still needed)` of the others bring some (`wood_on_the_way`:
+carrying, fetching, cutting or building a piece in); every turn, with no startup delay [ours: the plan's one-time
+startup countdown is not modelled]. The others wait in reserve: with nothing on the pile to build with, one
+within `RESERVE_AROUND` (2 cells) of the footprint hammers where he stands instead of walking in by the door
+[guess: the original's reserve role is not identified]. Vehicle-hut crews keep their own rule (vehicles.md). A delivered load goes straight into the stock (no pile dropped at the site), the stock rising 100
 and the stage following the formula. Measured on level 1 (rev/buildings.md "Measured on level 1: a warrior hut
 built by 6 braves"): 6 braves built a warrior hut in 600 turns, levelling one jump per about 25 turns per brave, each
 jump setting a footprint cell straight to the target height; up to 4 of the 6 in the wood sub-state at once (more

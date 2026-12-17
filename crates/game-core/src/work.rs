@@ -31,8 +31,18 @@ pub const JUMP_STEP: u16 = 32;
 pub const AROUND: i32 = 400;
 /// A brave this close (world units) to the door puts his wood on the pile.
 pub const DELIVER_RADIUS: i64 = 512;
+/// A brave kept in reserve (not one of the site's wood fetchers, nothing on the pile to build with) waits where
+/// he stands this close to its footprint, world units, rather than walking in by the door (rev/buildings.md
+/// "Building construction and wear": "the rest stay in reserve (role not identified)") [guess].
+pub const RESERVE_AROUND: i32 = 1024;
 /// A brave this close (world units) to a height point jumps on it.
 pub const JUMP_RADIUS: i64 = 256;
+
+/// How many of a site's `assigned` braves may be out bringing wood at once, `needed` pieces still short: half of
+/// them, rounded down, at least one, no more than needed (rev/buildings.md "Building construction and wear" [exe]).
+pub fn fetch_budget(assigned: usize, needed: usize) -> usize {
+    (assigned / 2).max(1).min(needed)
+}
 
 impl GameMap {
     /// The building whose stored corner is `site`.
@@ -350,7 +360,14 @@ impl GameMap {
                 Some(b) if self.buildings[b].repair_delay.is_some() => {}
                 Some(b) if self.buildings[b].dismantling => dirty.extend(self.dismantle_step(i, b)),
                 Some(b) => dirty.extend(self.work_on(i, b)),
-                None => self.units[i].work = None,
+                None => {
+                    // A brave waiting in reserve outside stops hammering at nothing.
+                    let u = &mut self.units[i];
+                    u.work = None;
+                    if u.inside.is_none() && u.action == Action::Hammering {
+                        u.action = Action::Idle;
+                    }
+                }
             }
         }
         dirty
@@ -381,7 +398,9 @@ impl GameMap {
         if building.stage() == Stage::Built {
             return self.crew_step(i, b);
         }
-        let wanted = building.wood_wanted() as usize > self.wood_on_the_way(site, id);
+        let assigned = self.workers(site).count();
+        let wanted = fetch_budget(assigned, building.wood_wanted() as usize)
+            > self.wood_on_the_way(site, id);
         if !building.flat {
             if wanted {
                 self.fetch_wood(i);
@@ -419,8 +438,11 @@ impl GameMap {
                 z: door.1,
             });
         } else if wanted && self.went_for_wood(i) {
-        } else if inside {
+        } else if inside || building.covers(me, RESERVE_AROUND) {
             self.units[i].action = Action::Hammering;
+            if !inside {
+                self.units[i].facing = facing_to(me, building.centre());
+            }
         } else if torus_dist2(me, door) <= DELIVER_RADIUS * DELIVER_RADIUS {
             self.units[i].enter(
                 Inside {
@@ -1620,6 +1642,15 @@ mod tests {
             m.buildings[site].stage() == Stage::Built
         })
         .expect("built");
+    }
+
+    #[test]
+    fn half_the_assigned_braves_at_most_fetch_wood_at_once() {
+        assert_eq!(fetch_budget(1, 3), 1, "at least one");
+        assert_eq!(fetch_budget(6, 10), 3);
+        assert_eq!(fetch_budget(7, 10), 3, "rounded down");
+        assert_eq!(fetch_budget(10, 2), 2, "no more than needed");
+        assert_eq!(fetch_budget(4, 0), 0);
     }
 
     #[test]

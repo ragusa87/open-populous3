@@ -23,7 +23,7 @@ and buildings).
   Swamp leftovers, Whirlwind leftovers, Flatten/Land Bridge looks.
 - [Mana](docs/todo/mana.md): mostly `[spec]`: a cast's cost from incoming mana, odd mana, training stores, the
   advisor byte.
-- [Buildings](docs/todo/buildings.md): the traced construction pace and idle braves joining plans, units trapped
+- [Buildings](docs/todo/buildings.md): the traced construction pace (stock and costs) and idle braves joining plans, units trapped
   behind a sealed door, per-part generated kit, auto-housing as the original, reincarnation-site leftovers,
   atlantis effects, ashes and debris polish.
 - [Wood](docs/todo/wood.md): the chop drain, empty-tree orders, trees as walking obstacles, wood-on-ground hover.
