@@ -5,6 +5,6 @@ tier: 3 (see [TODO.md](../../TODO.md)). Tick/remove an item in the commit that d
 
 - [ ] The client assumes the local player is always blue (`units::PLAYER`, `units/mod.rs` line 43): win/lose
   presentation (`game_end::verdict`'s `local`), spell casting, camera and HUD. Multiplayer needs it per session.
-- [ ] The rest of the alliance-aware rules (outcome.md "Tribes and alliances"; only elimination grouping,
-  `attack::attack_goal` and `spotting::first_seen` respect allies): Blast sparing allies except on the last turn,
-  spotting during some orders, preacher conversion targeting.
+- [ ] [spec] Alliances in "spotting during some orders" (outcome.md "Tribes and alliances"): which orders spot,
+  and whether they skip allies; and the direction of the original's ally test (the asking tribe's mask, the other's,
+  or either; ours: either, `Tribes::same_team`).

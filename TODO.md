@@ -45,7 +45,7 @@ Level and world correctness that is mostly stable already rather than blocking a
 
 - [Terrain](docs/todo/terrain.md): curvature in the vertex shader, shading and cliff leftovers, lava and fade
   stand-ins, the sky, the sea checked against an install.
-- [Winning and losing](docs/todo/outcome.md): the local player hardcoded to Blue, the remaining alliance rules.
+- [Winning and losing](docs/todo/outcome.md): the local player hardcoded to Blue; alliances in spotting are `[spec]`.
 - [Things and level data](docs/todo/level-data.md): level flags, no-access squares, fog of war details, object face
   shading, level names, translatable texts.
 

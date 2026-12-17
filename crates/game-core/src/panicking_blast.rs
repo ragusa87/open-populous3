@@ -11,7 +11,7 @@ use crate::effect::{DamageKind, Effect, EffectKind};
 use crate::event::{PushKind, WorldEvent};
 use crate::id::Registry;
 use crate::time::{Countdown, Ticks};
-use crate::tribes::Owner;
+use crate::tribes::{Owner, Tribes};
 use crate::unit::{Unit, UnitId, UnitKind};
 use crate::vehicle::Vehicle;
 use pop3_format::WORLD_UNITS_PER_CELL;
@@ -28,6 +28,10 @@ pub struct PanickingBlast {
     turn: u8,
     /// Units pushed so far (ids): each only once.
     pushed: Vec<UnitId>,
+    /// Firestorm's: friendly people and vehicles (own, allied, wildmen: `blast`'s test) take no damage and do not
+    /// panic (rev/spell-effects.md "Friendly fire": firestorm does not damage allies). Volcano's hurt everyone.
+    #[serde(default)]
+    spares_friends: bool,
 }
 
 /// A panicking blast cast by tribe `owner` at `at` (world units).
@@ -37,6 +41,19 @@ pub fn effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
         at,
         Countdown::new(VISUAL_TICKS),
         EffectKind::PanickingBlast(PanickingBlast::default()),
+    )
+}
+
+/// A firestorm fireball's panicking blast, sparing the caster's friends (`PanickingBlast::spares_friends`).
+pub fn sparing_effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
+    Effect::new(
+        owner,
+        at,
+        Countdown::new(VISUAL_TICKS),
+        EffectKind::PanickingBlast(PanickingBlast {
+            spares_friends: true,
+            ..PanickingBlast::default()
+        }),
     )
 }
 
@@ -56,7 +73,10 @@ impl PanickingBlast {
         owner: Owner,
         units: &[Unit],
         vehicles: &Registry<Vehicle>,
+        tribes: &Tribes,
     ) -> Vec<WorldEvent> {
+        let friend =
+            |o: Owner| self.spares_friends && (o == Owner::Wild || tribes.same_team(owner, o));
         let Some(&radius) = RADII.get(self.turn as usize) else {
             return Vec::new();
         };
@@ -75,7 +95,7 @@ impl PanickingBlast {
                     kind: PushKind::Spell,
                 });
             }
-            if push(at, (u.x, u.z), radius).is_some() {
+            if push(at, (u.x, u.z), radius).is_some() && !friend(u.owner) {
                 events.push(WorldEvent::Damage {
                     unit: u.id,
                     amount: DAMAGE_PERSON,
@@ -89,7 +109,7 @@ impl PanickingBlast {
         }
         for (vehicle, _) in vehicles
             .iter()
-            .filter(|(_, v)| push(at, (v.x, v.z), radius).is_some())
+            .filter(|(_, v)| push(at, (v.x, v.z), radius).is_some() && !friend(v.owner))
         {
             events.push(WorldEvent::DamageVehicle {
                 vehicle,
@@ -122,6 +142,7 @@ mod tests {
             Owner::Tribe(TribeId::Blue),
             &units,
             &vehicles,
+            &Tribes::default(),
         );
         let panicked: Vec<_> = events
             .iter()
@@ -155,6 +176,60 @@ mod tests {
     }
 
     #[test]
+    fn a_firestorm_blast_spares_the_casters_own_allies_and_wildmen_volcanos_does_not() {
+        let units = [
+            Unit::new(
+                Id::from_raw(1),
+                TribeId::Blue,
+                UnitKind::Brave,
+                (5000, 5000),
+            ),
+            Unit::new(Id::from_raw(2), TribeId::Red, UnitKind::Brave, (5000, 5000)),
+            Unit::new(
+                Id::from_raw(3),
+                TribeId::Yellow,
+                UnitKind::Brave,
+                (5000, 5000),
+            ),
+            Unit::new(
+                Id::from_raw(4),
+                Owner::Wild,
+                UnitKind::Wildman,
+                (5000, 5000),
+            ),
+        ];
+        let tribes = Tribes::from_owners([TribeId::Blue, TribeId::Red, TribeId::Yellow])
+            .with_allies([0b0011, 0b0011, 0b0100, 0b1000]);
+        let hurt = |blast: PanickingBlast| -> Vec<UnitId> {
+            let mut blast = blast;
+            blast
+                .turn(
+                    (5000, 5000),
+                    Owner::Tribe(TribeId::Blue),
+                    &units,
+                    &Registry::default(),
+                    &tribes,
+                )
+                .iter()
+                .filter_map(|e| match e {
+                    WorldEvent::Damage { unit, .. } => Some(*unit),
+                    _ => None,
+                })
+                .collect()
+        };
+        let sparing = PanickingBlast {
+            spares_friends: true,
+            ..PanickingBlast::default()
+        };
+        assert_eq!(hurt(sparing), [Id::from_raw(3)], "only the enemy");
+        assert_eq!(
+            hurt(PanickingBlast::default()).len(),
+            4,
+            "volcano's: everyone"
+        );
+    }
+
+    #[test]
     fn three_turns_then_over() {
         let units = [Unit::new(
             Id::from_raw(1),
@@ -167,13 +242,25 @@ mod tests {
         for _ in 0..RADII.len() {
             assert!(
                 !blast
-                    .turn((5000, 5000), Owner::Tribe(TribeId::Blue), &units, &vehicles)
+                    .turn(
+                        (5000, 5000),
+                        Owner::Tribe(TribeId::Blue),
+                        &units,
+                        &vehicles,
+                        &Tribes::default()
+                    )
                     .is_empty()
             );
         }
         assert!(
             blast
-                .turn((5000, 5000), Owner::Tribe(TribeId::Blue), &units, &vehicles)
+                .turn(
+                    (5000, 5000),
+                    Owner::Tribe(TribeId::Blue),
+                    &units,
+                    &vehicles,
+                    &Tribes::default()
+                )
                 .is_empty(),
             "over"
         );

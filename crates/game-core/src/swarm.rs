@@ -113,8 +113,8 @@ impl Swarm {
         self.z = self.z.wrapping_add(mz as u16);
     }
 
-    /// Enemies in its current 3 x 3 cells sting (damage + panic unless shielded), spying no shaman nor the
-    /// caster's own tribe; an enemy vehicle there with passengers gets them put out.
+    /// Enemies in its current 3 x 3 cells sting (damage + panic unless shielded), sparing shamans, the caster's own
+    /// tribe and its allies (rev/spell-effects.md "Friendly fire"); an enemy vehicle there with passengers gets them put out.
     fn sting_at(&self, owner: Owner, world: &GameMap) -> Vec<WorldEvent> {
         let cells = crate::swamp::cells((self.x, self.z), world.terrain.size() as i32);
         let mut events = Vec::new();
@@ -123,7 +123,7 @@ impl Swarm {
         for u in world.units.iter().filter(|u| {
             u.is_alive()
                 && u.in_the_open()
-                && u.owner != owner
+                && !world.tribes.same_team(owner, u.owner)
                 && u.kind != UnitKind::AngelOfDeath
                 && (u.kind != UnitKind::Shaman || u.statuses.ghost)
                 && cells.contains(&u.cell())
@@ -139,7 +139,9 @@ impl Swarm {
             }
         }
         for (id, _) in world.vehicles.iter().filter(|(_, v)| {
-            v.owner != owner && !v.passengers.is_empty() && cells.contains(&v.cell())
+            !world.tribes.same_team(owner, v.owner)
+                && !v.passengers.is_empty()
+                && cells.contains(&v.cell())
         }) {
             events.push(WorldEvent::PutOut { vehicle: id });
         }
@@ -154,11 +156,11 @@ impl Swarm {
         }
         let cells = crate::swamp::cells((self.x, self.z), world.terrain.size() as i32);
         let at_centre = |c: (u16, u16)| (cell_of(c.0), cell_of(c.1));
-        let Some(b) = world
-            .buildings
-            .iter()
-            .find(|b| b.owner != owner && b.inside > 0 && cells.contains(&at_centre(b.centre())))
-        else {
+        let Some(b) = world.buildings.iter().find(|b| {
+            !world.tribes.same_team(owner, b.owner)
+                && b.inside > 0
+                && cells.contains(&at_centre(b.centre()))
+        }) else {
             return Vec::new();
         };
         self.raids_left -= 1;
@@ -296,6 +298,26 @@ mod tests {
                 .iter()
                 .any(|&(u, _)| u == own || u == shaman || u == angel || u == far)
         );
+    }
+
+    #[test]
+    fn spares_the_casters_allies() {
+        let mut map = bare();
+        map.tribes =
+            crate::tribes::Tribes::from_owners([TribeId::Blue, TribeId::Red, TribeId::Yellow])
+                .with_allies([0b0011, 0b0011, 0b0100, 0b1000]);
+        let ally = map.spawn(TribeId::Red, UnitKind::Brave, HOME).id;
+        let enemy = map.spawn(TribeId::Yellow, UnitKind::Brave, HOME).id;
+        let stung: Vec<_> = bare_swarm()
+            .sting_at(Owner::Tribe(TribeId::Blue), &map)
+            .iter()
+            .filter_map(|e| match e {
+                WorldEvent::Damage { unit, .. } => Some(*unit),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(stung, [enemy]);
+        assert!(!stung.contains(&ally));
     }
 
     #[test]

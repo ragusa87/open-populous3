@@ -74,10 +74,15 @@ sandboxes derive the roster from their `sites` list instead (1:1 there, no heade
 `Tribes::teams()` groups tribes by alliance transitively (two tribes allied only via a shared third still count as
 one side); `alive_sides` gives one representative tribe per side that still has at least one living tribe.
 
-Two places also respect alliances now, so gathered or adjacent allies never attack each other:
-`attack::attack_goal` and `spotting::first_seen`. This doesn't yet cover every alliance-aware nuance the original
-has (Blast sparing allies except on the last turn, spotting during some orders, preacher conversion targeting —
-[todo/outcome.md](../todo/outcome.md)).
+Allies never attack each other: `attack::attack_goal` and `spotting::first_seen` skip them. The spells and shots
+whose damage the original keeps to enemies skip the caster's side too (rev/spell-effects.md "Friendly fire":
+blast, firestorm and insects do not damage allies): Blast pushes friendly people (own, allied, wildmen) only on its
+last turn, at most `BLAST_FRIEND_AFFECT` of them, and never hurts them (`blast.rs`); Firestorm's fireballs neither
+hurt nor panic them (`panicking_blast::sparing_effect`; Volcano's still hit everyone); the swarm stings and raids
+only enemies (`swarm.rs`); a firewarrior's shot hurts only enemies in its cell (`firebolt.rs`, rev/combat.md
+"every enemy (not of an allied tribe)"). A preacher preaches only to people of a tribe it is not allied with
+(`sermon.rs`, rev/preach.md). Ours reads "allied" either way (`Tribes::same_team`) where the original's test
+direction is not traced [guess]. Not done: the spotting checks some orders make ([todo/outcome.md](../todo/outcome.md)).
 
 ## Armageddon
 
