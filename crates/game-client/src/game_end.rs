@@ -260,11 +260,23 @@ fn won_level(map: &CurrentMap, levels: &LevelList, target: &LoadTarget) -> Optio
     )
 }
 
+/// Whether the player lost a campaign level (the same checks as `won_level`).
+fn lost_level(map: &CurrentMap, levels: &LevelList, target: &LoadTarget) -> bool {
+    let (Some(outcome), LoadTarget::Game { start, .. }) = (map.0.outcome, target) else {
+        return false;
+    };
+    playing_campaign(levels, Some(*start)).is_some()
+        && verdict(outcome.winner, Some(PLAYER), |a, b| {
+            map.0.tribes.same_team(a, b)
+        }) == Verdict::Defeat
+}
+
 /// The campaign level the match just ended won, for the dialog's dismiss.
 #[derive(Resource, Default)]
 struct LastWin(Option<u8>);
 
-/// A campaign level won: the next one opens (`levels::Progress::win`, kept by `levels::CampaignPlugin`).
+/// A campaign level won: the levels it leads to open (`levels::Progress::win`, kept by `levels::CampaignPlugin`);
+/// one lost: the first not won (`Progress::lose`).
 fn record_win(
     map: Res<CurrentMap>,
     levels: Res<LevelList>,
@@ -275,6 +287,8 @@ fn record_win(
     last.0 = won_level(&map, &levels, &target);
     if let Some(n) = last.0 {
         progress.win(n);
+    } else if lost_level(&map, &levels, &target) {
+        progress.lose();
     }
 }
 

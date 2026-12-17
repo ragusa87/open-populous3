@@ -50,9 +50,13 @@ never committed (tests save generated and sandbox maps only).
 
 ## Campaign progress
 Which campaign levels are won and reached (`levels::Progress`, one bit per level slot, level N in slot N-1; a level
-can be played once either is set). New: level 1 reached. Winning level N marks it won and N+1 reached (what reaches
-N+1 in the original is not traced; its saves agree, rev/levels.md "Campaign progress and the settings
-file"). Kept in two places, merged (bitwise or) at launch, written to both on every change:
+can be played once either is set). New: level 1 reached. Winning level N marks it won and reaches the levels it
+leads to by the campaign's branches (`Progress::win`, rev/levels.md "Campaign progress and the tutorial flag"):
+1-15 the first level not won up to 16, and reaching 16 reaches all of 16-19; 16-19 each of them up to the first not
+won, then 20/21; 20 only with 16 and 17 won, 21 only with 18 and 19 (else 16-19 again); 22-24 the first not won up
+to 25; 25 nothing (the credits); always 16 + 17 won reach 20 and 18 + 19 reach 21. Levels past 25 reach the next
+one [ours]. Losing a campaign level reaches the first level not won (`Progress::lose`). The original marks it on
+leaving the level and writes it when the next starts; ours at once. Kept in two places, merged (bitwise or) at launch, written to both on every change:
 - ours: `campaign` in `settings.json` (user_settings.rs);
 - the original's running campaign `save/SAVGAM00.HDR` (`pop3_format::campaign`): 5016 bytes, an 88-byte header,
   then 30 records of 164 bytes; level slot i's flags are the u16 at `88 + 164 i + 8` (`0x1` won, `0x2` saved in

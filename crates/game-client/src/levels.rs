@@ -74,11 +74,84 @@ impl Progress {
         self.won & bit(level) != 0
     }
 
-    /// Level won: the next one reached (what marks it in the original is not traced, rev/levels.md
-    /// "Campaign progress and the settings file"; the saves it was checked on agree).
+    /// Level won and left (rev/levels.md "Campaign progress and the tutorial flag" [exe]): the level it leads to
+    /// reached, by the campaign's branches (`leave_won`), then the always-on rule (`reach_joins`).
     pub fn win(&mut self, level: u8) {
         self.won |= bit(level);
-        self.reached |= bit(level.saturating_add(1));
+        self.leave_won(level);
+        self.reach_joins();
+    }
+
+    /// A campaign level lost or quit: the first level not won reached (same section).
+    pub fn lose(&mut self) {
+        if let Some(n) = self.first_not_won(1..=25) {
+            self.reach(n);
+        }
+        self.reach_joins();
+    }
+
+    fn reach(&mut self, level: u8) {
+        self.reached |= bit(level);
+    }
+
+    fn first_not_won(&self, mut levels: impl Iterator<Item = u8>) -> Option<u8> {
+        levels.find(|&l| !self.won(l))
+    }
+
+    /// The branch rules leaving won level `level`: 1-15 lead on to the first level not won up to 16, and 16 opens
+    /// all four of 16-19; 16-19 open each of them up to the first not won, then 20-21; 20 needs 16 and 17 won, 21
+    /// needs 18 and 19 (else back to 16-19); 22-24 lead to the first not won up to 25; 25 to the credits. Past 25
+    /// (levels the campaign table does not list): the next one [ours].
+    fn leave_won(&mut self, level: u8) {
+        match level {
+            1..=15 => match self.first_not_won(level + 1..=16) {
+                Some(n) if n < 16 => self.reach(n),
+                _ => self.reach_16_to_19(),
+            },
+            16..=19 => self.leave_16_to_19(),
+            20 | 21 => self.leave_20_21(),
+            22..=24 => self.leave_22_to_24(level),
+            25 => {}
+            _ => self.reach(level.saturating_add(1)),
+        }
+    }
+
+    fn reach_16_to_19(&mut self) {
+        (16..=19).for_each(|l| self.reach(l));
+    }
+
+    fn leave_16_to_19(&mut self) {
+        for l in 16..=19 {
+            self.reach(l);
+            if !self.won(l) {
+                return;
+            }
+        }
+        self.leave_20_21();
+    }
+
+    fn leave_20_21(&mut self) {
+        match self.first_not_won([20, 21].into_iter()) {
+            Some(20) if !(self.won(16) && self.won(17)) => self.reach_16_to_19(),
+            Some(21) if !(self.won(18) && self.won(19)) => self.reach_16_to_19(),
+            Some(n) => self.reach(n),
+            None => self.leave_22_to_24(22),
+        }
+    }
+
+    fn leave_22_to_24(&mut self, level: u8) {
+        let n = self.first_not_won(level..=25).unwrap_or(25);
+        self.reach(n);
+    }
+
+    /// Always on leaving a level: 16 and 17 won reach 20, 18 and 19 won reach 21.
+    fn reach_joins(&mut self) {
+        if self.won(16) && self.won(17) {
+            self.reach(20);
+        }
+        if self.won(18) && self.won(19) {
+            self.reach(21);
+        }
     }
 
     /// Both together: a level open in either stays open. The original replaces its progress with a loaded save's
@@ -314,6 +387,45 @@ mod tests {
             Some(2),
             "everything won: the last one"
         );
+    }
+
+    #[test]
+    fn the_campaign_branches_as_traced() {
+        let won = |levels: &[u8]| Progress {
+            won: levels.iter().map(|&l| bit(l)).sum(),
+            reached: 1,
+        };
+        let mut p = won(&(1..=14).collect::<Vec<_>>());
+        p.win(15);
+        assert!(
+            (16..=19).all(|l| p.available(l)) && !p.available(20),
+            "15 opens 16-19"
+        );
+        let mut p = won(&[1, 3]);
+        p.win(2);
+        assert!(p.available(4) && !p.available(5), "past those won already");
+        let mut p = won(&[16]);
+        p.win(17);
+        assert!(p.available(18) && p.available(20), "16 and 17: 20 joins");
+        assert!(!p.available(19) && !p.available(21));
+        let mut p = won(&[16, 17, 18]);
+        p.win(19);
+        assert!(p.available(20) && p.available(21));
+        let mut p = won(&[16, 18, 19]);
+        p.win(21);
+        assert!(
+            (16..=19).all(|l| p.available(l)) && !p.available(20),
+            "20 next without 17: back to 16-19"
+        );
+        let mut p = won(&[16, 17, 18, 19, 20]);
+        p.win(21);
+        assert!(p.available(22));
+        let mut p = won(&[23]);
+        p.win(22);
+        assert!(p.available(24) && !p.available(25), "the first not won");
+        let mut p = won(&[1, 2]);
+        p.lose();
+        assert!(p.available(3), "lost: the first not won");
     }
 
     #[test]
