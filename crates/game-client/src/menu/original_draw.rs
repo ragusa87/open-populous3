@@ -451,10 +451,11 @@ pub fn fade_in(secs: f32) -> u8 {
     (game_core::angle::sin(phase as u32) * 255 / game_core::angle::ONE) as u8
 }
 
-/// A text's opacity over a paused game for fade `a`: idle entries two thirds, titles a third, the rest all of it.
+/// A text's opacity over a paused game for fade `a`: idle entries two fifths so the selected one stands out, titles
+/// a third, the rest all of it.
 pub fn text_opacity(a: u8, state: State) -> u8 {
     match state {
-        State::Idle => (a as u32 * 2 / 3) as u8,
+        State::Idle => (a as u32 * 2 / 5) as u8,
         State::Title => a / 3,
         _ => a,
     }
@@ -748,7 +749,7 @@ mod tests {
         );
         assert_eq!(fade_in(0.512), 255);
         assert_eq!(fade_in(5.0), 255, "then holds");
-        assert_eq!(text_opacity(255, State::Idle), 170);
+        assert_eq!(text_opacity(255, State::Idle), 102);
         assert_eq!(text_opacity(255, State::Title), 85);
         assert_eq!(text_opacity(255, State::Highlighted), 255);
     }
