@@ -636,7 +636,8 @@ Its blueprint is the cell under the mouse (white, red where it cannot be lit) wi
 lights it and puts the blueprint away. Clicking one of the player's fires with units selected sends them round
 it (instead of walking there).
 - Placed at a cell's centre (`Command::PlaceCampfire`, `GameMap::place_campfire`), only on flat free land
-  (`campfire::can_place`): no corner of the cell in the sea, corners within `FLAT_SPREAD` of each other, and no
+  (`campfire::can_place`), the original's guard-post rule (rev/orders.md "Guard posts (the camp fire)"): every corner
+above sea level (`campfire::all_land`), all 4 quarter-cells walkable (the 384 slope rule, `walkable::steep`), and no
   building, site platform, tree with wood, totem or other camp fire on it. It blocks buildings on its cell
   (`placement::Blocked::Campfire`).
 - Units sent to it (`GameMap::gather`, `Order::Campfire`) walk to a point of its ring (`RING` world units out,
@@ -647,9 +648,10 @@ it (instead of walking there).
   every `GUARD_RESET` (256 turns) one with someone of its tribe going to it or round it goes back to age 0, so a
   guarded one never goes out. A tribe keeps at most `MAX_POSTS` (64): lighting one more puts out its oldest (ties:
   the lowest id) [ours: the original counts the local player's posts, the only ones it creates, and on a tie of
-  age deletes the farthest]. Not yet: the original's placement rule (4 walkable quarter-cells, the 384 slope rule,
-  no scenery but a stump) in place of ours, the ring size (emergent in the original), people on its cell
-  scattered when it is lit, and enemies not seeing it ([todo](../todo/campfire.md)).
+  age deletes the farthest]. Its tribe's people standing on its cell when it is lit, not going
+  to a fire already, run off it (`GameMap::scatter_from`: a walk `campfire::SCATTER`, 1.5 cells, away from its
+  centre [ours: the original's is a 12-turn run]). Not yet: the ring size (emergent in the original) and enemies not
+  seeing it ([todo](../todo/campfire.md)).
 - Shift + right click on one of the player's fires (mouse over its cell, on the map) puts it out
   (`Command::RemoveCampfire`, with or without a selection, which is kept): the units going to it or round it
   stop, idle. The same gesture will remove a placed building plan.

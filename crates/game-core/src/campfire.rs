@@ -22,8 +22,9 @@ pub const MAX_POSTS: usize = 64;
 pub const RING: i32 = 400;
 /// Points on the ring, evenly spread (`RING_DIRS`).
 pub const RING_POINTS: u8 = 16;
-/// Largest height spread over the cell's corners: a camp fire needs flat ground (placeholder to tune).
-pub const FLAT_SPREAD: u16 = 24;
+/// How far (world units) its own people standing on its cell run off when it is lit: a cell and a half [ours: the
+/// original's run is a 12-turn state, rev/orders.md "Guard posts (the camp fire)", its distance not traced].
+pub const SCATTER: i32 = 768;
 
 /// The ring's directions, cos and sin of k/16 of a turn in 1024ths (+x first, towards +z).
 const RING_DIRS: [(i32, i32); RING_POINTS as usize] = [
@@ -123,17 +124,25 @@ pub fn cell_at(p: (u16, u16)) -> (i32, i32) {
     cell_of(p)
 }
 
-/// Whether a camp fire can be lit in `cell`: land on all its corners, flat (`FLAT_SPREAD`), and
-/// nothing on it (a building, a site's platform, a tree with wood, another camp fire), checked at
-/// its centre and a quarter cell in from each corner.
+/// Whether every corner of `cell` is above sea level: a camp fire needs all land, and goes out once its cell is not
+/// (rev/orders.md "Guard posts (the camp fire)").
+pub fn all_land(terrain: &crate::terrain::Heightmap, (cx, cz): (i32, i32)) -> bool {
+    [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .iter()
+        .all(|&(dx, dz)| terrain.get(cx + dx, cz + dz) > crate::terrain::SEA_LEVEL)
+}
+
+/// Whether a camp fire can be lit in `cell`, the original's guard-post rule (rev/orders.md "Guard posts (the camp
+/// fire)"): land on all its corners, all 4 quarter-cells walkable (the 384 slope rule, `walkable::steep`), and
+/// nothing on it (a building or plan, a site's platform, scenery but a stump: a tree with wood, a totem; another
+/// camp fire), checked at its centre and a quarter cell in from each corner.
 pub fn can_place(map: &GameMap, (cx, cz): (i32, i32)) -> bool {
-    let corners = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dz)| (cx + dx, cz + dz));
-    let heights = corners.map(|(x, z)| map.terrain.get(x, z));
-    let (lo, hi) = (
-        heights.iter().min().copied().unwrap_or(0),
-        heights.iter().max().copied().unwrap_or(0),
-    );
-    if corners.iter().any(|&(x, z)| map.terrain.is_water(x, z)) || hi - lo > FLAT_SPREAD {
+    let slope = crate::walkable::Corners::of(&map.terrain, (cx, cz));
+    if !all_land(&map.terrain, (cx, cz))
+        || crate::walkable::Quarter::ALL
+            .iter()
+            .any(|&q| crate::walkable::steep(&slope, q))
+    {
         return false;
     }
     let unit = WORLD_UNITS_PER_CELL as i32;
@@ -222,8 +231,11 @@ mod tests {
         assert!(can_place(&m, (30, 30)));
         assert!(!can_place(&m, (5, 30)), "sea");
         assert!(!can_place(&m, (9, 30)), "a corner on the shore");
-        m.terrain.set(41, 30, 100 + FLAT_SPREAD + 1);
-        assert!(!can_place(&m, (40, 30)), "a slope");
+        m.terrain.set(41, 30, 100 + crate::walkable::WALK_ALT_DIFF2);
+        assert!(can_place(&m, (40, 30)), "a slope still walkable");
+        m.terrain
+            .set(41, 30, 100 + crate::walkable::WALK_ALT_DIFF2 + 1);
+        assert!(!can_place(&m, (40, 30)), "a quarter too steep");
         assert!(can_place(&m, (42, 32)), "away from it");
         m.trees.push(Tree::new((50, 50), 0, 3));
         assert!(!can_place(&m, (50, 50)), "a tree");

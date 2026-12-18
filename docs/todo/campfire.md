@@ -6,12 +6,11 @@ undone.
 
 - [ ] Hover/selection of a camp fire (a tooltip with who is around it), a hover cursor when units are selected over
   one.
-- [ ] The camp fire is the original's Guard Post (rev/orders.md "Guard posts (the camp fire)"): a marker the
-  selected followers guard in a ring (kind 11), created only for the local player (enemies never see it); own
-  unselected people on its cell are scattered (a 12-turn run); smoke and a looping sound 0xC0; smoke thinned
-  above 12/21/32 posts (its burn-out age, guard reset and 64-post cap are in, buildings.md "Camp fire").
-  Placement: no building/plan, all land, 4 walkable quarter-cells (the 384 slope rule), no scenery but a stump.
-  Object 12 is the ground fire, never the post. Ring radius is emergent (not measured).
+- [ ] The camp fire is the original's Guard Post (rev/orders.md "Guard posts (the camp fire)"): selected followers
+  guard it in a ring (kind 11) rather than walking round it; created only for the local player (enemies never see
+  it); smoke and a looping sound 0xC0, smoke thinned above 12/21/32 posts. Its age, guard reset, cap, placement
+  rule and scatter are in (buildings.md "Camp fire"). Object 12 is the ground fire, never the post. Ring radius is
+  emergent (not measured).
 - [ ] Guard-post groups (same section and "Vault order, guard-post groups and the multiplayer flag"): units hold
   the first queued post until its cell becomes unusable (a building or plan on it, steep or wet ground), then move
   to the next (up to 8 queued with Ctrl).

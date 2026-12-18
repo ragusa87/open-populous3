@@ -2305,8 +2305,38 @@ impl GameMap {
         {
             self.campfires.retain(|f| f.id != oldest);
         }
-        self.campfires.push(Campfire::new(id, player, cell));
+        let fire = Campfire::new(id, player, cell);
+        self.scatter_from(owner, &fire);
+        self.campfires.push(fire);
         Some(id)
+    }
+
+    /// `owner`'s people standing on a camp fire's cell as it is lit run off it (rev/orders.md "Guard posts (the camp
+    /// fire)": a 12-turn run; ours a walk `campfire::SCATTER` out, away from its centre), unless already going to a fire.
+    fn scatter_from(&mut self, owner: crate::tribes::Owner, fire: &Campfire) {
+        let centre = fire.centre();
+        for u in self.units.iter_mut().filter(|u| {
+            u.owner == owner
+                && u.is_alive()
+                && u.campfire().is_none()
+                && u.action.can_take_orders()
+                && campfire::cell_at((u.x, u.z)) == fire.cell()
+        }) {
+            let (dx, dz) = (
+                crate::unit::torus_delta(centre.0, u.x),
+                crate::unit::torus_delta(centre.1, u.z),
+            );
+            let len = crate::unit::isqrt((dx * dx + dz * dz) as u32) as i32;
+            let (ox, oz) = if len == 0 {
+                (campfire::SCATTER, 0)
+            } else {
+                (dx * campfire::SCATTER / len, dz * campfire::SCATTER / len)
+            };
+            u.start(crate::unit::Order::MoveTo {
+                x: centre.0.wrapping_add(ox as u16),
+                z: centre.1.wrapping_add(oz as u16),
+            });
+        }
     }
 
     /// Plants a tree in `cell` for the world editor's object-placement brush (`Command::PlaceTree`); false
@@ -4108,13 +4138,8 @@ impl GameMap {
             }
         }
         let terrain = &self.terrain;
-        self.campfires.retain(|f| {
-            let (cx, cz) = f.cell();
-            !f.is_out()
-                && [(0, 0), (1, 0), (0, 1), (1, 1)]
-                    .iter()
-                    .all(|&(dx, dz)| !terrain.is_water(cx + dx, cz + dz))
-        });
+        self.campfires
+            .retain(|f| !f.is_out() && campfire::all_land(terrain, f.cell()));
     }
 }
 
@@ -7408,6 +7433,41 @@ mod tests {
         for t in &m.trees {
             assert!(!m.terrain.is_water(t.cell().0, t.cell().1));
         }
+    }
+
+    #[test]
+    fn lighting_a_camp_fire_scatters_its_tribes_people_off_its_cell() {
+        let mut terrain = crate::terrain::Heightmap::new(128);
+        for z in 0..128 {
+            for x in 0..128 {
+                terrain.set(x, z, 64);
+            }
+        }
+        let mut m = GameMap::bare("scatter", terrain, Vec::new());
+        let at = (40 * 512 + 356, 40 * 512 + 256);
+        let blue = m.spawn(TribeId::Blue, UnitKind::Brave, at).id;
+        let red = m.spawn(TribeId::Red, UnitKind::Brave, at).id;
+        let away = m
+            .spawn(TribeId::Blue, UnitKind::Brave, (45 * 512, 45 * 512))
+            .id;
+        m.place_campfire(TribeId::Blue, (40, 40)).unwrap();
+        assert_eq!(
+            m.unit(red).unwrap().action,
+            Action::Idle,
+            "another tribe's stays"
+        );
+        assert_eq!(
+            m.unit(away).unwrap().action,
+            Action::Idle,
+            "not on its cell"
+        );
+        m.units.retain(|u| u.id != red);
+        m.run(Ticks::new(60));
+        let u = m.unit(blue).unwrap();
+        assert!(
+            crate::campfire::cell_at((u.x, u.z)) != (40, 40) && u.x > at.0,
+            "ran off east, away from the centre"
+        );
     }
 
     #[test]
