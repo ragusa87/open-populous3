@@ -174,6 +174,58 @@ fn list_page(page: Page) -> bool {
     )
 }
 
+/// The list box's room for a row of text, pixels.
+const LIST_TEXT_W: i32 = LIST_TILES.0 * TILE - 2 * BOX_PADDING - 12;
+
+/// `text` wrapped at spaces to lines no wider than `width` in `size` (a word wider than that alone on its line).
+fn wrap(m: &impl Metrics, size: Size, text: &str, width: i32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if m.width(size, &format!("{line} {word}")) <= width => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
+        }
+    }
+    lines
+}
+
+/// The credits' lines wrapped to the list box's width, every row shown, and the box's height in tiles: it grows
+/// down to fit them at `LIST_PITCH`, short of Back, then the rows close up [ours: our own page, nothing to select
+/// in it to scroll to].
+fn credit_rows(list: &[usize], labels: &[String], m: &impl Metrics) -> (Vec<Placed>, i32) {
+    let rows: Vec<(usize, String)> = list
+        .iter()
+        .flat_map(|&i| {
+            wrap(m, Size::Small, &labels[i], LIST_TEXT_W)
+                .into_iter()
+                .map(move |l| (i, l))
+        })
+        .collect();
+    let n = rows.len().max(1) as i32;
+    let tallest = (BACK_TOP - LIST_BOX.1) / TILE;
+    let tiles = ((n * LIST_PITCH + 2 * BOX_PADDING + TILE - 1) / TILE).clamp(LIST_TILES.1, tallest);
+    let h = m.height(Size::Small);
+    let pitch = LIST_PITCH.min((tiles * TILE - 2 * BOX_PADDING) / n).max(h);
+    let placed = rows
+        .into_iter()
+        .enumerate()
+        .map(|(row, (i, text))| Placed {
+            w: m.width(Size::Small, &text),
+            text,
+            x: LIST_BOX.0 + BOX_PADDING + 6,
+            y: LIST_BOX.1 + BOX_PADDING + row as i32 * pitch,
+            h,
+            size: Size::Small,
+            state: State::Label,
+            entry: Some(i),
+        })
+        .collect();
+    (placed, tiles)
+}
+
 /// Where a page's texts go. `labels` are the entries' texts as shown, `highlighted` the entry drawn lit, `focus`
 /// the focused one (a list scrolls to keep it in view), `title` the page's, `note` the line under it, if any.
 pub fn layout(
@@ -239,13 +291,23 @@ pub fn layout(
         let first = at
             .saturating_sub(LIST_ROWS / 2)
             .min(list.len().saturating_sub(LIST_ROWS));
-        for (row, &i) in list.iter().skip(first).take(LIST_ROWS).enumerate() {
+        if page == Page::Credits {
+            let (rows, tiles) = credit_rows(&list, labels, m);
+            out.texts.extend(rows);
+            out.list_box = Some((LIST_BOX, (LIST_TILES.0, tiles)));
+        }
+        let scrolled = if page == Page::Credits {
+            &[][..]
+        } else {
+            &list[..]
+        };
+        for (row, &i) in scrolled.iter().skip(first).take(LIST_ROWS).enumerate() {
             let w = m.width(Size::Small, &labels[i]);
             out.texts.push(Placed {
                 text: labels[i].clone(),
                 x: LIST_BOX.0 + BOX_PADDING + 6,
                 y: LIST_BOX.1 + BOX_PADDING + row as i32 * LIST_PITCH,
-                w: w.max(LIST_TILES.0 * TILE - 2 * BOX_PADDING - 12),
+                w: w.max(LIST_TEXT_W),
                 h: m.height(Size::Small),
                 size: Size::Small,
                 state: state_of(i),
@@ -613,6 +675,64 @@ mod tests {
         let e: Vec<(String, Action)> = names.iter().map(|(n, a)| (n.to_string(), *a)).collect();
         let labels = e.iter().map(|x| x.0.clone()).collect();
         (e, labels)
+    }
+
+    #[test]
+    fn credit_lines_wrap_inside_the_list_box_and_all_fit() {
+        let long = "word ".repeat(30);
+        let (e, l) = entries(&[
+            (long.trim(), Action::Inert),
+            ("short", Action::Inert),
+            ("Back", Action::Back),
+        ]);
+        let out = layout(Page::Credits, &e, &l, None, 2, "Credits", None, &Fixed);
+        let rows: Vec<&Placed> = out
+            .texts
+            .iter()
+            .filter(|p| p.entry.is_some_and(|i| i < 2))
+            .collect();
+        assert_eq!(
+            rows.len(),
+            5,
+            "149 characters at 10 px into 456 px: 4 rows, then the short line"
+        );
+        assert!(
+            rows.iter()
+                .all(|p| p.w <= LIST_TEXT_W && p.x + p.w <= LIST_BOX.0 + LIST_TILES.0 * TILE)
+        );
+        assert_eq!(rows[4].text, "short");
+        assert!(rows.windows(2).all(|w| w[1].y - w[0].y == LIST_PITCH));
+        assert_eq!(
+            out.list_box,
+            Some((LIST_BOX, LIST_TILES)),
+            "5 rows fit the usual box"
+        );
+    }
+
+    #[test]
+    fn the_credits_box_grows_to_back_then_its_rows_close_up() {
+        let lines: Vec<String> = (0..20).map(|k| format!("line {k}")).collect();
+        let named: Vec<(&str, Action)> =
+            lines.iter().map(|t| (t.as_str(), Action::Inert)).collect();
+        let (e, l) = entries(&named);
+        struct Small;
+        impl Metrics for Small {
+            fn width(&self, _: Size, text: &str) -> i32 {
+                text.len() as i32 * 8
+            }
+            fn height(&self, _: Size) -> i32 {
+                12
+            }
+        }
+        let out = layout(Page::Credits, &e, &l, None, 0, "Credits", None, &Small);
+        let last = out.texts.iter().rfind(|p| p.entry.is_some()).unwrap();
+        assert_eq!(out.texts.iter().filter(|p| p.entry.is_some()).count(), 20);
+        let (_, (_, tiles)) = out.list_box.unwrap();
+        assert!(
+            LIST_BOX.1 + tiles * TILE <= BACK_TOP,
+            "the box stops short of Back"
+        );
+        assert!(last.y + last.h <= LIST_BOX.1 + tiles * TILE - BOX_PADDING);
     }
 
     #[test]
