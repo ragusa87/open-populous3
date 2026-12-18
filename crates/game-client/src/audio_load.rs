@@ -86,6 +86,7 @@ pub fn cues() -> Vec<SoundCue> {
         GroundFire,
         FireCatches,
         BuildingFire,
+        GuardPost,
         WoodCrack,
         BranchSnap,
         BridgeCast,

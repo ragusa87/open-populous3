@@ -211,6 +211,8 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     48 cells of the listener (ours for "drawn near the camera"). The low-health loop (`0xCF`, a positional repeat
     loop on the person) over each living person at a quarter of its life or less (`Health::is_low`) within reach,
     the 3 nearest (ours: a cap for the original's channel limit), checked every frame (the original every 8 turns).
+    The guard post loop (`0xC0`, a positional variety loop) on each of the player's camp fires while it burns
+    (`audio_world::campfire_loops`; never another tribe's, as the original makes the marker for the local player only).
 - The ambience (`audio_ambience.rs`), every frame: the cells within `NEAR` (12, ours for "drawn near the
   camera") of the camera's look-at point counted as sea (at sea level), high land (over 0x200) or low land; the
   layers of the level's theme weighted by share (the shore by twice the lesser of low land and sea, as a share too:

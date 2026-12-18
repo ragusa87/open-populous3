@@ -6,8 +6,6 @@ undone.
 
 - [ ] Hover/selection of a camp fire (a tooltip with who is around it), a hover cursor when units are selected over
   one.
-- [ ] The camp fire's smoke and looping sound 0xC0, smoke thinned above 12/21/32 posts (rev/orders.md "Guard
-  posts (the camp fire)"). Object 12 is the ground fire, never the post.
 - [ ] [spec] The guard post's circle radius (rev/orders.md "Guard posts (the camp fire)": emergent, guards all aim
   at its centre): how far out do guards end up standing, for 1, 4 and 12 guards? Ours keeps `campfire::RING` (400,
   a guess) with 16 fixed points.

@@ -657,7 +657,10 @@ it (instead of walking there).
   centre [ours: the original's is a 12-turn run]). Only its own tribe sees it, on the ground
   (`campfire::view_changes`) and on the globe (`planet_view::marks`), as the original creates the marker for the
   local player only [ours: it is still in the shared simulation, so it still blocks another tribe's building or
-  camp fire on its cell]. Not yet: the ring size (emergent in the original) ([todo](../todo/campfire.md)).
+  camp fire on its cell]. It puffs smoke, the original's short trail puff 7/3 (the ground fire's, `fire_flame`), one
+  every 2 turns while its tribe has up to 12, every 4 up to 21, every 8 up to 32, none above
+  (`game-client` `campfire::smoke_gap`), and crackles (sound `0xC0`, sound.md). Not yet: the ring size (emergent in
+  the original) ([todo](../todo/campfire.md)).
 - Shift + right click on one of the player's fires (mouse over its cell, on the map) puts it out
   (`Command::RemoveCampfire`, with or without a selection, which is kept): the units going to it or round it
   stop, idle. The same gesture will remove a placed building plan.

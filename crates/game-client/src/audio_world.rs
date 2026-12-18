@@ -355,6 +355,7 @@ const KEY_BUILDING: u64 = 4;
 const KEY_CROWD: LoopKey = LoopKey(5 << 32);
 const KEY_SHIELD: LoopKey = LoopKey(6 << 32);
 const KEY_LOW_HEALTH: u64 = 7;
+const KEY_CAMPFIRE: u64 = 8;
 /// At most this many low-health loops at once, the nearest (`[ours]`: the original's channel limit does it).
 const LOW_HEALTH_LOOPS: usize = 3;
 
@@ -653,6 +654,38 @@ fn building_sounds(
     watch.loops.update(loops, &mut plays, &mut stops);
 }
 
+/// The loops of `player`'s camp fires, one each while it burns (sound.md "Sound id table", 0xC0: the guard post's
+/// marker loop, which the original creates for the local player only).
+pub fn campfire_loops(map: &GameMap, player: game_core::tribes::TribeId) -> Vec<PlayLoop> {
+    map.campfires
+        .iter()
+        .filter(|f| f.owner == game_core::tribes::Owner::Tribe(player))
+        .map(|f| {
+            looping(
+                key(KEY_CAMPFIRE, f.id),
+                SoundCue::GuardPost,
+                LoopKind::Variety,
+                Some(cells(f.x, f.z)),
+                1.0,
+            )
+        })
+        .collect()
+}
+
+/// The player's camp fires crackling.
+fn campfire_sounds(
+    map: Res<CurrentMap>,
+    mut kept: Local<Kept>,
+    mut plays: MessageWriter<PlayLoop>,
+    mut stops: MessageWriter<StopLoop>,
+) {
+    kept.update(
+        campfire_loops(&map.0, crate::units::PLAYER),
+        &mut plays,
+        &mut stops,
+    );
+}
+
 /// The battle crowd, flat, over the fights in reach.
 fn crowd_sound(
     map: Res<CurrentMap>,
@@ -767,6 +800,7 @@ impl Plugin for AudioWorldPlugin {
                 shot_sounds,
                 vehicle_sounds,
                 building_sounds,
+                campfire_sounds,
                 crowd_sound,
                 shield_sound,
                 low_health_sound,
@@ -779,6 +813,22 @@ impl Plugin for AudioWorldPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_player_s_camp_fires_loop_their_sound() {
+        use game_core::campfire::Campfire;
+        use game_core::tribes::TribeId;
+        let mut map = GameMap::sandbox_units();
+        map.campfires = vec![
+            Campfire::new(3, TribeId::Blue, (10, 10)),
+            Campfire::new(4, TribeId::Red, (20, 10)),
+        ];
+        let loops = campfire_loops(&map, TribeId::Blue);
+        assert_eq!(loops.len(), 1);
+        assert_eq!(loops[0].key, key(KEY_CAMPFIRE, 3));
+        assert_eq!(loops[0].sound, Sound::from(SoundCue::GuardPost));
+        assert_eq!(loops[0].kind, LoopKind::Variety);
+    }
 
     #[test]
     fn the_nearest_three_people_low_on_life_loop_their_sound() {

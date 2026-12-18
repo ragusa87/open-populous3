@@ -156,6 +156,8 @@ pub enum SoundCue {
     FireCatches,
     /// A building burning, a variety loop.
     BuildingFire,
+    /// The player's camp fire (the original's guard post), a variety loop while it burns.
+    GuardPost,
     /// A whirlwind or an earthquake tearing wood off a building.
     WoodCrack,
     /// A whirlwind snapping a branch off a tree.
@@ -280,6 +282,7 @@ impl SoundCue {
             SoundCue::GroundFire => 0x06,
             SoundCue::FireCatches => 0xB6,
             SoundCue::BuildingFire => 0x53,
+            SoundCue::GuardPost => 0xC0,
             SoundCue::WoodCrack => 0x12,
             SoundCue::BranchSnap => 0xD4,
             SoundCue::BridgeCast => 0x29,
