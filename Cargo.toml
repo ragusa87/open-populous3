@@ -9,6 +9,10 @@ version = "0.1.0"
 
 [profile.dev]
 opt-level = 1
+# file:line in panics and backtraces only: full debug info made the build tree tens of GB.
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
+
