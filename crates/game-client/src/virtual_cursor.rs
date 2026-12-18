@@ -521,16 +521,54 @@ pub(crate) fn toggle_capture(
     options.set_changed();
 }
 
+/// Frames of mouse motion with the system pointer still before the lock counts as holding.
+const LOCK_FRAMES: u8 = 3;
+
+/// Whether the lock asked for actually holds. A compositor may grant it late (Wayland: only once the window is
+/// clicked), and till then the system pointer moves on its own: ours follows it rather than fighting it.
+#[derive(Default, Debug, Clone, Copy, PartialEq)]
+pub struct LockCheck {
+    pub free: bool,
+    still: u8,
+    seen: Option<Vec2>,
+}
+
+impl LockCheck {
+    /// One frame: `ours` the position last given to the window, `system` the window's now, `moving` raw motion
+    /// this frame. Free once the system pointer is somewhere ours did not put it; held again after `LOCK_FRAMES`
+    /// frames of motion that leave it still.
+    pub fn update(&mut self, ours: Option<Vec2>, system: Option<Vec2>, moving: bool) -> bool {
+        if matches!((ours, system), (Some(a), Some(b)) if a != b) && system != self.seen {
+            self.free = true;
+            self.still = 0;
+        } else if self.free && moving && system == self.seen {
+            self.still += 1;
+            if self.still >= LOCK_FRAMES {
+                self.free = false;
+                self.still = 0;
+            }
+        }
+        self.seen = system;
+        self.free
+    }
+}
+
 fn move_cursor(
     motion: Res<AccumulatedMouseMotion>,
     mut cursor: ResMut<VirtualCursor>,
     mut windows: Query<(Entity, &mut Window), With<PrimaryWindow>>,
     mut events: MessageWriter<WindowEvent>,
+    mut lock: Local<LockCheck>,
 ) {
     let Ok((entity, mut window)) = windows.single_mut() else {
         return;
     };
     if !cursor.captured || !window.focused {
+        return;
+    }
+    let system = window.cursor_position();
+    if lock.update(cursor.position, system, motion.delta != Vec2::ZERO) {
+        cursor.position = system.or(cursor.position);
         return;
     }
     let before = cursor.position;
@@ -607,6 +645,39 @@ fn draw_sprite(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lock_not_granted_yet_follows_the_system_pointer_till_it_holds() {
+        let mut lock = LockCheck::default();
+        let (a, b, c) = (
+            Vec2::new(10.0, 10.0),
+            Vec2::new(30.0, 12.0),
+            Vec2::new(40.0, 20.0),
+        );
+        assert!(
+            !lock.update(Some(a), Some(a), true),
+            "where ours put it: held"
+        );
+        assert!(
+            lock.update(Some(a), Some(b), true),
+            "moved on its own: free"
+        );
+        assert!(lock.update(Some(b), Some(c), true));
+        assert!(
+            lock.update(Some(c), Some(c), false),
+            "a still mouse proves nothing"
+        );
+        assert!(lock.update(Some(c), Some(c), true));
+        assert!(lock.update(Some(c), Some(c), true));
+        assert!(
+            !lock.update(Some(c), Some(c), true),
+            "motion three frames with the pointer still: the lock holds"
+        );
+        assert!(
+            !lock.update(Some(a), Some(c), true),
+            "ours moved it, the window not yet"
+        );
+    }
 
     fn cursor() -> VirtualCursor {
         VirtualCursor {
