@@ -16,3 +16,8 @@ debug = "line-tables-only"
 opt-level = 3
 debug = false
 
+# The shipped binary: no symbols, optimised across crates (125 MB unstripped before).
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
