@@ -251,6 +251,7 @@ impl GameMap {
             .totems
             .iter_mut()
             .find(|t| cell((t.x, t.z)) == cell(at))
+            .filter(|t| !t.sinks())
         {
             t.removed = true;
             t.since_given = 0;
@@ -1493,6 +1494,21 @@ mod tests {
         map.run(crate::time::Ticks::new(ticks / 2 + 2));
         assert!(map.totems[0].is_gone());
         assert_eq!(map.totems[0].given, 0, "no gift for it");
+    }
+
+    #[test]
+    fn removing_a_head_again_while_it_sinks_does_not_start_it_over() {
+        let mut map = GameMap::sandbox_worship();
+        let at = (map.totems[0].x, map.totems[0].z);
+        map.remove_head(at);
+        let ticks = map.totems[0].sink_ticks();
+        for _ in 0..ticks + 2 {
+            map.remove_head(at);
+            map.run(crate::time::Ticks::new(1));
+        }
+        assert!(map.totems[0].is_gone(), "a script removing it every turn");
+        map.remove_head(at);
+        assert!(map.totems[0].is_gone(), "gone for good");
     }
 
     #[test]
