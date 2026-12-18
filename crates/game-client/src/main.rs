@@ -150,7 +150,9 @@ fn main() {
         }
     }
     app.add_plugins(script_timer::ScriptTimerPlugin)
-        .add_plugins(control::ControlPlugin)
+        .add_plugins(control::ControlPlugin {
+            original: opts.use_original,
+        })
         .add_plugins((
             ui_button::UiButtonPlugin,
             savegame::SaveGamePlugin,

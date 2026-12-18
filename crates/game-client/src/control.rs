@@ -5,6 +5,7 @@
 //! `wait n` (frames), `shot file.png`, `state` (one line back), `bye` (closes the connection once reached).
 //! Each goes out both as its own message and as a `WindowEvent` (picking reads those), as the window system's do.
 //! Nothing else is reachable: what it does, a player could do. `tools/pilot.py` sends a script.
+//! `shot` only works with `--no-original`: a capture of a run reading the original files is refused (AGENTS.md).
 
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -184,12 +185,26 @@ impl Queue {
 
 #[derive(Resource)]
 struct Control {
+    /// The run reads the original files: no screenshots then.
+    original: bool,
     listener: UnixListener,
     client: Option<(BufReader<UnixStream>, UnixStream)>,
     queue: Queue,
 }
 
-pub struct ControlPlugin;
+pub struct ControlPlugin {
+    /// The run reads the original files (no `--no-original`).
+    pub original: bool,
+}
+
+/// What `shot` does: saves to that file, or refuses while the original files are read.
+pub fn shot_allowed(original: bool) -> Result<(), &'static str> {
+    if original {
+        Err("shot refused: the game reads the original files, run it with --no-original")
+    } else {
+        Ok(())
+    }
+}
 
 impl Plugin for ControlPlugin {
     fn build(&self, app: &mut App) {
@@ -207,6 +222,7 @@ impl Plugin for ControlPlugin {
             .expect("POP3_CONTROL: non-blocking socket");
         info!("control: listening on {path}");
         app.insert_resource(Control {
+            original: self.original,
             listener,
             client: None,
             queue: Queue::default(),
@@ -305,13 +321,16 @@ fn run(
                     }
                 }
             }
-            Cmd::Shot(path) => {
-                let done = path.clone();
-                commands
-                    .spawn(Screenshot::primary_window())
-                    .observe(save_to_disk(path));
-                reply(writer, &format!("shot {done}"));
-            }
+            Cmd::Shot(path) => match shot_allowed(control.original) {
+                Ok(()) => {
+                    let done = path.clone();
+                    commands
+                        .spawn(Screenshot::primary_window())
+                        .observe(save_to_disk(path));
+                    reply(writer, &format!("shot {done}"));
+                }
+                Err(e) => reply(writer, &format!("error {e}")),
+            },
             Cmd::State => reply(writer, &probe.line(&window)),
             Cmd::Bye => close = true,
             Cmd::Wait(_) | Cmd::Click(_) => {}
@@ -403,6 +422,12 @@ mod tests {
         assert_eq!(q.frame(), vec![Cmd::Press(left, false)]);
         assert_eq!(q.frame(), vec![]);
         assert_eq!(q.frame(), vec![Cmd::State]);
+    }
+
+    #[test]
+    fn no_screenshot_of_a_run_reading_the_original_files() {
+        assert!(shot_allowed(true).is_err());
+        assert!(shot_allowed(false).is_ok());
     }
 
     #[test]

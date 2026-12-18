@@ -74,9 +74,9 @@ spell-icons:
 sprites *args:
     uvx --with pillow python tools/sprite_catalog.py {{args}}
 
-# Windowed game inside a headless mutter (nothing on the desktop), piloted with tools/pilot.py through the POP3_CONTROL socket
+# Windowed game inside a headless mutter (nothing on the desktop), piloted with tools/pilot.py through the POP3_CONTROL socket; always --no-original
 pilot *args:
-    env -u WAYLAND_DISPLAY -u DISPLAY POP3_CONTROL=${POP3_CONTROL:-$XDG_RUNTIME_DIR/pop3-ctl.sock} dbus-run-session -- mutter --headless --no-x11 --virtual-monitor 1280x720 --wayland-display pop3-pilot -- cargo run -q -p game-client -- --mute {{args}}
+    env -u WAYLAND_DISPLAY -u DISPLAY POP3_CONTROL=${POP3_CONTROL:-$XDG_RUNTIME_DIR/pop3-ctl.sock} dbus-run-session -- mutter --headless --no-x11 --virtual-monitor 1280x720 --wayland-display pop3-pilot -- cargo run -q -p game-client -- --mute --no-original {{args}}
 
 # Windowed run logging cursor confinement (focus, enter/leave, edge pushes)
 cursor-debug *args:
