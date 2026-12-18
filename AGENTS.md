@@ -106,6 +106,9 @@ None of this persists across cloud sessions: put it in the environment's setup s
 ## Commands
 - `just test` (or `cargo test --workspace`): must pass before committing.
 - `cargo fmt --all`: run before committing; CI (`.github/workflows/ci.yml`) fails on unformatted code.
+- Releasing: the version lives only in the root `Cargo.toml` (`[workspace.package] version`). Bump it, run
+  `cargo update --workspace` (the release builds `--locked`), merge to main, then run the Release workflow by hand
+  (`gh workflow run release.yml --ref main`): it tags `v<version>` and publishes. No tag is pushed by hand.
 - `just spec-queue`: every open `[spec]` backlog item in full, grouped by file (`tools/spec_queue.py`).
 - `just run [levl.dat|dir]`: windowed game. Avoid it as an agent: it opens a window and steals focus.
 - `just pilot [level]`: the windowed game inside a headless mutter (no window on the desktop, always focused), driven

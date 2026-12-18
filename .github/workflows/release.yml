@@ -1,13 +1,10 @@
-# Release: builds the game for every platform, then publishes a GitHub release named after the
-# game-client crate version (v<version>), its changelog being the commits since the previous release.
-# - push of a tag v*: the tag must match the crate version.
-# - manual run: tags the chosen commit v<crate version> (moving the tag if it exists) and releases it.
+# Release, run by hand: builds the game for every platform, then publishes a GitHub release named after the
+# workspace version in Cargo.toml (v<version>), the one source of the version: the run tags the chosen commit
+# v<version> itself (moving the tag if it exists). Its changelog is the commits since the previous release.
 # An existing release of the same tag is replaced.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -37,10 +34,6 @@ jobs:
           version=$(cargo metadata --no-deps --format-version 1 \
             | jq -r --arg bin "$BIN" '.packages[] | select(.name == $bin) | .version')
           tag="v$version"
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match the $BIN crate version $version (expected $tag)"
-            exit 1
-          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Releasing $tag"
@@ -130,8 +123,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Tag the commit (manual run)
-        if: github.ref_type != 'tag'
+      - name: Tag the commit
         run: |
           git tag -f "$TAG" "$GITHUB_SHA"
           git push -f origin "refs/tags/$TAG"
