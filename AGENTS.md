@@ -139,7 +139,9 @@ None of this persists across cloud sessions: put it in the environment's setup s
 - Saved games (docs/specs/savegame.md): `<name>.opsave` in `<data dir>/open-populous/saves/` (`POP3_SAVE_DIR=dir`
   instead), never mixed with the original game's saves; F9/F8 quick save/load, Save/Load game in the menus.
   `POP3_LOAD=file` starts on a save, `SAVE_AT=n` quick-saves `n` frames in, `MENU=save|load|name` opens those pages
-  (headless; `MENU=levels`: the main menu's level page). Bump `game_core::save::SAVE_VERSION` in any commit that changes a saved type.
+  (headless; `MENU=levels`: the main menu's level page). Before v1, `game_core::save::SAVE_VERSION`
+  is bumped once per release (in the release commit), not in feature commits; from v1 saves must keep loading
+  (docs/plans/savegame-compat.md).
 - Original files: `$POP3_INSTALL`, else auto-detected (Wine prefixes, `C:\Program Files*\Bullfrog\*`) by `pop3_format::install`; `--no-original` skips it. Read-only, never modify or ship them, with one exception: the campaign's progress is written into an existing `save/SAVGAM00.HDR` in place (its 30 level flag words and the current level byte only, `levels::write_original`; never created, never by a headless run).
 
 ## Rules

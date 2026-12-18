@@ -67,8 +67,10 @@ A save's header holds the progress when saved; loading merges it in. The origina
 over slot 0 instead, so its progress follows the save [ours].
 
 ## Versions
-`SAVE_VERSION` is bumped by any commit that changes a saved type (in game-core or the client's `SaveFile`). A save
-of another version is refused ("saved by another version"), not migrated.
+A save of another `SAVE_VERSION` is refused ("saved by another version"), not migrated. Before v1 saves need not
+survive a release: `SAVE_VERSION` is bumped once per release that changed a saved type (in game-core or the
+client's `SaveFile`), in the release commit, not in each feature commit. From v1 they must keep loading: a
+self-describing format with migration steps (docs/plans/savegame-compat.md).
 
 ## Not yet
 Open work: [../todo/menu.md](../todo/menu.md) "Saved games".
