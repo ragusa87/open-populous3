@@ -26,9 +26,8 @@ themselves: [spells.md](spells.md).
 - [ ] The computer tribes' starting charges (rev/economy.md "Start"): they keep the level's own per-tribe spell
   charge bytes; ours starts them full (`SpellBook::from_level`, the same book for every tribe): parse the level's
   per-tribe spell record.
-- [ ] [spec] Starting charges, live check (rev/economy.md "Start", "unverified live"): on a campaign level, does the
-  player's Blast start with 3 charges (30 000 / 10 000), and does no later charge reset fill it to 4 before play?
-  Also whether only tribe 0 is emptied when the player plays another tribe (multiplayer: each human's tribe?).
+- [ ] [spec] Starting charges in multiplayer (rev/economy.md "Start"): whether only tribe 0 is emptied when the
+  player plays another tribe (each human's tribe?). The single-player case is measured: 3 Blast charges at turn 1.
 
 ## HUD mana bar
 - [ ] `advisor_eta` (rev/economy.md "The mana bar (HUD)"): the byte is `turns_per_sec` (12);

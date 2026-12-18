@@ -621,6 +621,9 @@ worshipper, sub-state 9 (0x4D7BA6):
 - No type filter: every follower type (2-6) can be recruited, and so can a ghost (no ghost check). The wildman row
   of action 3 is empty, and wildmen are another tribe anyway.
 - The hold between two arm cycles comes from a second generator (`0x89BC72`), not the lockstep one: cosmetic.
+- Kneeling is idle time: `+0x87` counts on every sub-state of state 19 (`0x4D7404`), so a worshipper still takes a
+  plan in reach at its 256-turn check and every 128 turns after (measured on level 1: the six kneeling at the start
+  join the first hut's growth plan at turn 3073; rev/buildings.md "Live check on level 1").
 
 ## Wildmen [exe]
 A wildman (person type 1) cannot be given an order: state 1's per-type next-state table ("Idle behaviour") routes

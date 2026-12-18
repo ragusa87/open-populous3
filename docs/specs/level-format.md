@@ -161,8 +161,8 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
     others need praying people and fire only through a script.
   - Type 0 means "units pray" or "a unit walks in" by `PrayTime` (0: presence), not by the object it stands on
     ("proximity" in the editor): ours decides it by `PrayTime` on a totem too (`Totem::walk_in`).
-  - Not done: the original skips every trigger while its "landscape shaping" flag is set; nothing in ours sets such a
-    flag, and what sets it in the original is not traced ([todo/triggers.md](../todo/triggers.md)).
+  - The original skips every trigger while its "landscape shaping" flag is set: Forge World's 30 s start phase, a
+    multiplayer lobby option only (rev/ai.md "Forge World"). Nothing to do in single player.
 - **Level 5's winged death totem**: trigger #98, type 5, on cell (83, 65) (the start cell, marker 11), `PrayTime` 10,
   `CreatePlayerOwned` 1, targets effect 91 (statue to angel of death, same cell) and effect 88 (teleport, cell
   (106, 116)). The countdown is red's script, cpscr058 (decoded with `pop3-ai-script`'s `ai_script_info`): a state

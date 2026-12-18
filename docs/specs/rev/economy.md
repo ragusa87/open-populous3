@@ -167,7 +167,8 @@ So a human cast always pays exactly one charge and no mana; `incoming -= cost` e
   from `START_MANA` poured as income ("Mana distribution and cast cost"): `charges = poured / cost`, capped at the
   max. With the shipped `constant.dat` (30 000, Blast 10 000, max 4) a Blast charged alone starts with 3 charges,
   not 4; spells charging together split it. The charge reset (`0x41AEB0`, "Charges") that sets every learned
-  spell to its max is not on this path (unverified live).
+  spell to its max is not on this path. Measured on level 1 (pop3-rev `mesurements/level1_start_charges.log`):
+  Blast 0 charges at turn 0, 3 at turn 1 with the 30 000 poured, and the fourth only from income, at turn 428.
 - `CONVERT_MANA` (exe 6000) and `SOUL_GRAB` (exe 30 000) exist, but no reader is found yet.
 
 ### The mana bar (HUD)

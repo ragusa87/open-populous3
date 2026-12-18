@@ -10,11 +10,10 @@ Done (level-format.md "Triggers in the game"): prayer triggers 0/3/5 on totems (
 targets (discoveries, effects, hidden things revealed), script-fired `TRIGGER_THING` (`trigger::LevelTrigger`),
 walk-in, timed and tribe-gone triggers firing on their own (`trigger::Watch`).
 
-- [ ] [spec] The "landscape shaping" flag (rev/worship.md "Level triggers: walk-in, timed, tribe gone, firing and
-  re-arming": every trigger is skipped while it is set): what sets and clears it (the in-game editor's terrain mode,
-  a spell, a cinematic?). Ours has no such flag, so triggers and totems always tick.
-- [ ] [spec] A shaman's trigger (type 3, same section): its "51-turn countdown" then "fires 50 turns later": ours
-  reads it as 50 turns from the gauge filling to the gifts (`totem::FIRE_DELAY`) [guess]; it could be 101.
+- [ ] Forge World (rev/ai.md "Forge World"), once multiplayer has a lobby: while its 30 s start phase runs, skip
+  every trigger and the idle helper (no plan join, no house search). Single player is unaffected.
+- [ ] `totem::FIRE_DELAY` (50) is confirmed (rev/worship.md "Level triggers...", type 3: 50 turns from the ready
+  turn to the gifts, not 101): drop its `[guess]` tag.
 - [ ] Effect 91 leftovers (spells.md "Angel of Death", `statue_angel.rs`): the totem's break-up as flying debris
   (ours sinks it) and its sounds (0xC5 every 4 turns, 0xB2 at the rise).
 - [ ] [spec] Effect 91 (rev/angel-of-death.md "The statue angel and its squadron (effect 91)", "Not traced"): how

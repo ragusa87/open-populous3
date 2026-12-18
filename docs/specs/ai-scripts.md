@@ -566,12 +566,14 @@ Other ON/OFF switches:
     used by `cpscr010`'s own threshold below) are backed too (`ScriptEnv::color_headcount`).
 - `FLYBY_ALLOW_INTERRUPT`: the player can skip flybys.
 - No meaning in the wiki: `SET_BUCKET_USAGE`, `SET_AUTO_BUILD`, `SET_AUTO_HOUSE`, `EXTRA_WOOD_COLLECTION` and
-  `TURN_PUSH`. Ours: `TURN_PUSH OFF` stops all pushing in fights, `ON` brings it back (`GameMap::no_push`, combat.md
-  "Challenge") [guess: the exe's no-kick flag is set by an OFF token and cleared by an ON one, rev/combat.md
-  "Pre-fight"]. Ours [guess, from the tutorial]: `SET_AUTO_BUILD` and `SET_AUTO_HOUSE` switch the human's idle
-  braves joining building sites and going into huts on their own (`GameMap::auto_work`/`auto_housing`,
-  huts-and-training.md rules 3 and 8). The tutorial turns both off at its start and auto-build back on once the
-  player's hut plan has stood a while with nobody working on it.
+  `TURN_PUSH`. The last three are now traced (rev/ai.md "Global idle and push switches"): each sets (OFF) or clears
+  (ON) one bit of a single game-wide flag word, for every tribe at once, computer tribes included.
+  `TURN_PUSH OFF` stops all pushing in fights (`GameMap::no_push`, combat.md "Challenge"), as ours does.
+  `SET_AUTO_BUILD OFF` stops every idle brave of every tribe joining a plan on its own (huts-and-training.md
+  rule 8); `SET_AUTO_HOUSE OFF` stops every hut's door pull (rule 3). Neither touches a computer tribe's own
+  search for a house. Ours applies both to blue only (`GameMap::auto_work`/`auto_housing`); a computer tribe's
+  joins and door pulls should stop too. The tutorial turns both off at its start and auto-build back on once
+  the player's hut plan has stood a while with nobody working on it.
 - `AUTO_MESSAGES OFF` turns the script's messages off (traced in the exe): every later `CREATE_MSG_*`,
   `OPEN_DIALOG`, `DISABLE_USER_INPUTS` and `ENABLE_USER_INPUTS` does nothing until `AUTO_MESSAGES ON` or the next
   level. cpscr058 and cpscr059 use it right after their last message. rev/ui.md "Messages: icons and the

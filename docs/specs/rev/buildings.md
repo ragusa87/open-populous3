@@ -209,7 +209,16 @@ every 16 turns (building class_counter & 0xF == 0), each complete hut (types 1-3
   controller byte 2 and red has 1, read live. A new brave that settled idle by a small hut's door
   (state 19 from turn 124) got its enter order at turn 142, its 17th idle turn, and was inside at turn 160; a second
   one by the other hut waited 33 idle turns (the next 16-turn scan). The six starting braves idle 5 to 7 cells from
-  the huts were never housed in about 3000 turns.
+  the huts were never pulled in. A rerun gave the same turns throughout and showed the rest:
+  - The six knelt to the shaman the whole time (state 19 sub-state 9); `+0x87` still counts there. It reached 256 at
+    turn 259 and, with no plan in reach, dropped to 128: a check every 128 turns, the six in step.
+  - The first small hut grew at turn 3053 (a medium hut under construction on its cell and a growth plan, its 2
+    occupants out as the plan's first workers). At the six's next check, turn 3073, all six joined it (workers 8).
+  - The medium hut was complete at turn 3138. Its builders left the order (state 17, then idle by the door) and the
+    door pull took them in one per scan, each after 17 to 30 idle turns; a brave already idle by the door while
+    the hut was building went in at the first scan after completion (turn 3144). 4 inside by turn 3309.
+  - Braves bred by a hut appear at its door (state 10 then 17), stand idle there and are pulled back in the same
+    way. So nothing but the door pull houses the player's braves, and only those standing by a door.
   Maximum workers by building type number (table `+0x16`, read live): 1: 4, 2: 6, 3: 8 (the three hut sizes),
   4: 9, 5: 14, 6: 12, 7: 12 (warrior hut), 8: 12, 9: 14, 10: 2, 11: 9, 12: 14, 13-16: 12, 17-19: 0 (18 vault,
   19 prison). So a new plan is taken by every idle brave of the tribe
@@ -461,6 +470,11 @@ every 128 turns (class_counter & 0x7F == 0), when grow >= 1800 (3/4 of 2400) and
     give that occupant three queued groups (secondary slots 0, 1, 2), all flags 0x20:
         kind 7 "gather wood" at the tree, kind 8 "enter building" the hut, kind 6 "work on" the hut
 ```
+- The hut's wood-search zone (0x4935C0 with the hut's facing `+0x26`): centred on the hut's door point, it lists the
+  trees and wood piles found by a ring scan over whole cells (`0x493FA0`, ring iterator `0x49A2F0` in its
+  directional mode, starting from the hut's facing), filled outward in five passes, one band of rings each: 0-6,
+  7-10, 11-13, 14-15, 16 (table `0x5CA2E0`). So it reaches 16 cells; for the player's tribe only explored cells
+  count (rev/fog-of-war.md "Fog of war"). The tree picked is the first usable entry of that list (`0x493910`).
 - So from three quarters of the way, one of its braves goes out every 128 turns (10.7 s) to cut a load and comes
   back in. Very likely the community's "three pieces start the upgrade, only two are used" (huts-and-training.md
   "Huts"): wood fetched ahead of the size-up. Where that wood ends up (kept in the brave's carry and handed to the

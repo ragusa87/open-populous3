@@ -503,3 +503,42 @@ were read every turn (raw logs and method: pop3-rev `docs/cheat.md` "Level 1 AI 
   26 139; the "braves 10 cells away" had been thrown there by the strike. Red had no one else, so it went out at
   the next tribe-out check and the level was won. Reincarnation off only stops the shaman coming back
   (rev/people.md "Shaman reincarnation timing").
+
+## Global idle and push switches [exe]
+Three ON/OFF script commands write one bit each of the game-wide flag word `0x89D17C` (interpreter
+`0x48CC60`, command switch on token − 1028; token ON 1022 clears the bit, OFF 1023 sets it). The flag word is
+global: no tribe index is involved, so the script of any tribe switches the behaviour for all of them.
+```text
+SET_AUTO_BUILD (1140, case 0x48D758): bit 0x04
+    set: the idle helper (0x4D9BD0) skips the plan join for every person (rev/buildings.md
+         "Measured on level 1: a warrior hut built by 6 braves"); the hut-return check and a computer
+         tribe's house search still run
+SET_AUTO_HOUSE (1159, case 0x48DB38): bit 0x08
+    set: every hut's door pull (0x4055F0) is off, whatever its tribe; a computer tribe's house search
+         (same idle helper) does not read this bit
+TURN_PUSH (1204, case 0x48E3AE): bit 0x40
+    set: the no-kick flag of rev/combat.md "Pre-fight"
+```
+Other bits of the same word, read by the idle helper: 0x20 turns the whole helper off; 0x10 restricts a
+computer tribe's house search to braves and shamans (clear: any follower type). Their setters are not traced.
+Live on level 1 (2026-12-18): the word read 0x40, so that level runs with pushing off and both idle habits on.
+
+### Forge World [exe]
+The "landscape shaping" mode that triggers, the idle helper and several spell and panel paths skip (flag word
+`0x89D17C` bit 0x20, the `LSME_*` constants) is the multiplayer lobby's **Forge World** toggle (lobby page 8):
+```text
+lobby toggle Forge World -> options byte bit 0x80 (the level header's byte 55 slot, 0 in every shipped header)
+level load (0x42B501): multiplayer game AND that bit -> start the phase (0x41C140):
+    set bit 0x20; end turn = now + 12 * LSME_DURATION_SECS (30 s = 360 turns)
+    per active tribe: pillars and old shaman removed, its site's ground flattened, the 8 pillars placed at once
+    per tribe: a 30-entry table filled (helpers 0x4C2B40-0x4C2B60, not traced)
+every turn (0x41C6D0): bit 0x20 set and the end turn reached -> end the phase (0x41C520):
+    per tribe: a shaman created at its site, the same table applied to her; bit 0x20 cleared; control handed back
+tribe command 0x83 starts the phase when it is off and ends it early when it is on (its sender is not found: no
+code queues it with a literal opcode)
+```
+Every level load clears bit 0x20 with the other script switches, so single player never sees the phase. The
+`LSME_*` constants (per-spell `LSME_1_OFF_MAX_*` 5 for Erosion, Land Bridge, Flatten, Hill, Valley, Rise, Dip,
+Trees, Wilds; `LSME_WRANGE_*` 7168; `LSME_TREES_PER_SHOT` 3, `LSME_WILDS_PER_SHOT` 5) suggest the phase gives each
+shaman landscape spells to shape her area [guess: their readers are not traced, nor what the 30-entry table holds].
+

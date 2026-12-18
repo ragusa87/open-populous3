@@ -102,9 +102,10 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Star animation where a bred brave appears ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
-- [ ] [spec] Hut pre-gathering: the hut's wood-search zone (ours: 16 cells) and where the load goes (ours: kept in
-  hand, delivered to the next size's site) (rev/buildings.md "Who builds the next size"). Show "no wood nearby"
-  (`Building::no_wood_nearby`) in the hut's tooltip or as an alert.
+- [ ] [spec] Hut pre-gathering: where the load goes (ours: kept in hand, delivered to the next size's site)
+  (rev/buildings.md "Who builds the next size"). The zone is traced: 16 cells, nearest rings first from the hut's
+  facing, explored cells only for the player (ours: 16 cells; check the order and the fog filter). Show "no wood
+  nearby" (`Building::no_wood_nearby`) in the hut's tooltip or as an alert.
 - [ ] Training queue, late arrivals: someone who reaches the door while another trainee is inside or still walking
   in restarts its order and joins the back of the queue (the training order is not the queue order); the head
   goes in 12 turns after the trainee comes out and takes ~20 turns to walk in. Keep one trainee at a time

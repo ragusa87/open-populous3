@@ -51,7 +51,8 @@ At full count, the levels' totems (`PrayTime` 15-1000) take 5 s to 5 min 33 s, a
 Traced 2026-12-08 (per-turn handler and loader). Trigger fields: `TriggerType`, `CellRadius`, `RandomValue`,
 `NumOccurences`, `TriggerCount`, `ThingIdxs` (10), `PrayTime`, `StartInactive`, `CreatePlayerOwned`,
 `InactiveTime` (0 is replaced by `TRIGGER_REACTIVE`, 768). The loader forces every trigger's owner to tribe 0.
-All triggers are skipped while the "landscape shaping" flag is set.
+All triggers are skipped while the "landscape shaping" flag is set. That flag is Forge World, a multiplayer start
+phase (rev/ai.md "Global idle and push switches", Forge World): it never comes on in a single-player level.
 
 ```text
 types 0/3/5, every 4 turns:
@@ -75,7 +76,9 @@ Firing:
 ```text
 if "fire requested" (set by the script's TRIGGER_THING on that cell, or by a preacher's handler): fire
 elif RandomValue != 0: a ready trigger fires with chance 1 / RandomValue
-type 3: first a 51-turn countdown plays the head's "fired" animation; it fires 50 turns later
+type 3: on the turn it would fire, the countdown +0x9E is set to 51 and the head's "fired" animation starts; the
+        countdown drops by 1 that turn and every turn after (the firing tail runs every turn, the counting only
+        every 4), and the trigger fires when it reaches 0: 50 turns after the ready turn (0x4FBA15-0x4FBA99)
 after firing: gauge = 0
     NumOccurences > 0: -= 1; at 0: delete every target no other trigger links to, then delete the trigger
     NumOccurences == 0 (unlimited) or still > 0: re-arm
