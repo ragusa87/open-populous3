@@ -640,6 +640,12 @@ it (instead of walking there).
   above sea level (`campfire::all_land`), all 4 quarter-cells walkable (the 384 slope rule, `walkable::steep`), and no
   building, site platform, tree with wood, totem or other camp fire on it. It blocks buildings on its cell
   (`placement::Blocked::Campfire`).
+- Lighting it sends the selected people to guard it (`Command::PlaceCampfire`'s `units`); with Ctrl the plan stays
+  out and each new post is chained after those they hold (`chain`, at most `CHAINED_POSTS`, 8, held at once):
+  they hold the first until it is put out, then take the next (rev/orders.md "Vault order, guard-post groups and
+  the multiplayer flag"). A post is put out, its guards going on with their next post or order, when it is
+  removed, burns out, or its cell can no longer be guarded (`campfire::still_usable`: a corner in the sea, a
+  quarter-cell too steep, a building, plan or site platform on it), checked every turn.
 - Units sent to it (`GameMap::gather`, `Order::Campfire`) walk to a point of its ring (`RING` world units out,
   `RING_POINTS` points), spread evenly from the point nearest the first one, then guard it (`Action::AroundFire`,
   rev/orders.md "Guard posts (the camp fire)"): they stand on their point (within `unit::GUARD_ARRIVE`, 12 units),

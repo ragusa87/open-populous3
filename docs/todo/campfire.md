@@ -13,8 +13,5 @@ undone.
   camp fire)": a 12-turn state, its target or speed not traced): ours walks them `campfire::SCATTER` (768, a guess)
   away from its centre. Which units (own tribe only? those already guarding?) and where to (a fixed distance, a
   random point, the nearest free cell)?
-- [ ] Guard-post groups (same section and "Vault order, guard-post groups and the multiplayer flag"): units hold
-  the first queued post until its cell becomes unusable (a building or plan on it, steep or wet ground), then move
-  to the next (up to 8 queued with Ctrl).
 - [ ] Torches on objects 190-193 (same section): they are the vault of knowledge mesh's own flame faces, always
   drawn; nothing lights them. Draw them on the vault, not on guard posts.

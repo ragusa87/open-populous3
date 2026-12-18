@@ -395,8 +395,23 @@ fn blueprint_input(
         };
         if campfire::can_place(&map.0, cell) {
             let at = world_units(Vec2::new(cell.0 as f32 + 0.5, cell.1 as f32 + 0.5));
-            schedule.issue(Command::PlaceCampfire { player: PLAYER, at });
-            blueprint.put_away();
+            let chain = codes.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+            schedule.issue(Command::PlaceCampfire {
+                player: PLAYER,
+                at,
+                units: selection.units.clone(),
+                chain,
+            });
+            sounds.write(crate::audio::PlaySound::flat(
+                crate::audio::SoundCue::PlanPlaced,
+            ));
+            if !chain {
+                blueprint.put_away();
+            }
+        } else {
+            sounds.write(crate::audio::PlaySound::flat(
+                crate::audio::SoundCue::PlanRefused,
+            ));
         }
     }
 }

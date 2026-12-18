@@ -36,8 +36,15 @@ pub enum Command {
         unit: UnitId,
         order: Order,
     },
-    /// Light a camp fire in the cell holding world point `at` (`campfire::can_place`).
-    PlaceCampfire { player: TribeId, at: (u16, u16) },
+    /// Light a camp fire in the cell holding world point `at` (`campfire::can_place`), and send the player's
+    /// `units` there to guard it (`GameMap::gather`): now, or (`chain`, Ctrl) after the posts they already hold,
+    /// up to `campfire::CHAINED_POSTS` (rev/orders.md "Vault order, guard-post groups and the multiplayer flag").
+    PlaceCampfire {
+        player: TribeId,
+        at: (u16, u16),
+        units: Vec<UnitId>,
+        chain: bool,
+    },
     /// Put out the player's camp fire in the cell holding world point `at`; whoever went round it
     /// stops.
     RemoveCampfire { player: TribeId, at: (u16, u16) },

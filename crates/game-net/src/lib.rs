@@ -194,10 +194,17 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
             put_id(b, *unit);
             encode_order(b, order);
         }
-        Command::PlaceCampfire { player, at } => {
+        Command::PlaceCampfire {
+            player,
+            at,
+            units,
+            chain,
+        } => {
             b.extend([3, player.as_u8()]);
             b.extend(at.0.to_le_bytes());
             b.extend(at.1.to_le_bytes());
+            put_units(b, units);
+            b.push(*chain as u8);
         }
         Command::RemoveCampfire { player, at } => {
             b.extend([4, player.as_u8()]);
@@ -526,6 +533,8 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
         3 => Some(Command::PlaceCampfire {
             player,
             at: (c.u16()?, c.u16()?),
+            units: get_units(c)?,
+            chain: c.u8()? != 0,
         }),
         4 => Some(Command::RemoveCampfire {
             player,
@@ -866,6 +875,14 @@ mod tests {
                 Command::PlaceCampfire {
                     player: TribeId::Green,
                     at: (40_000, 7),
+                    units: vec![Id::from_raw(3), Id::from_raw(70_000)],
+                    chain: true,
+                },
+                Command::PlaceCampfire {
+                    player: TribeId::Blue,
+                    at: (1, 2),
+                    units: Vec::new(),
+                    chain: false,
                 },
                 Command::RemoveCampfire {
                     player: TribeId::Red,
