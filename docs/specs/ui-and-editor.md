@@ -564,8 +564,8 @@ with doubled life (`Health::doubled`, at load and every spawn), blue cannot ligh
 guard post (its tile left empty, `hud::build::player_tiles`; `GameMap::place_campfire` refuses it), red's mana is held at 1 000 000, no stranded damage, preachers look for targets every turn,
 the preachee timer starts full and every conversion roll succeeds (sermon.md), Blast's blast is the short lethal one
 (spells.md "Blast"); Shift +/- (game speed: pause still works) and F8/F9 (quick load/save) do nothing
-(`game_speed::speed_keys`, `savegame::quick_keys`). Not yet ([todo](../todo/menu.md) "Tutorial"): the S status
-screen key, Space and the flyby, the tab buttons, the side-panel flags; the wildman respawn and a computer convert's
+(`game_speed::speed_keys`, `savegame::quick_keys`), S (the status screen, below) does nothing, and Space does not skip
+a flyby while a message box is open (`flyby::space_skips`). Not yet ([todo](../todo/menu.md) "Tutorial"): the tab buttons, the side-panel flags; the wildman respawn and a computer convert's
 walk home have nothing to switch off in ours. It opens in the planet view (the globe, "Planet view"
 above), yaw 0, on the start focus, when started or restarted, not when loaded from a save (`camera::frame_new_map`,
 `camera::opens_in_world_view`), as the original, which switches to it instantly.

@@ -24,8 +24,7 @@ undone.
 
 ## Tutorial
 ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
-- [ ] Tutorial rules left (ui-and-editor.md "Tutorial"): Space not
-  skipping the flyby while a message box is open, the tab buttons not forced enabled, the two unidentified
+- [ ] Tutorial rules left (ui-and-editor.md "Tutorial"): the tab buttons not forced enabled, the two unidentified
   side-panel flags; no wildman respawn and a computer convert not walking home are no-ops until ours has either.
 - [ ] Recheck in a game with an install that the hut steps advance now (`COUNT_BLUE_SHAPES` implemented: a plan
   placed -> message 34, then 40 / 36 / 37), and that the first stone head, woken by the totem next to it, is prayable

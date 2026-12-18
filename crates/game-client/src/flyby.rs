@@ -335,6 +335,12 @@ pub fn skippable(map: &game_core::map::GameMap) -> bool {
         .is_some_and(|a| a.flyby.allow_interrupt && a.interrupted_at.is_none())
 }
 
+/// Whether Space skips the flyby now: `skippable`, but not under an open message box in the tutorial (rev/levels.md
+/// "Campaign progress and the tutorial flag", ui-and-editor.md "Tutorial").
+pub fn space_skips(map: &game_core::map::GameMap) -> bool {
+    skippable(map) && !(map.tutorial && map.messages.dialog().is_some())
+}
+
 /// Space, while a flyby is playing and interruptible and no plan is held (`keymap::space_action`): issues
 /// `Command::CancelFlyby` (`units::select_and_order`'s pattern for turning player input into a command).
 fn cancel_input(
@@ -343,7 +349,7 @@ fn cancel_input(
     blueprint: Res<crate::blueprint::Blueprint>,
     mut schedule: ResMut<GameSchedule>,
 ) {
-    let action = crate::keymap::space_action(blueprint.is_active(), skippable(&map.0));
+    let action = crate::keymap::space_action(blueprint.is_active(), space_skips(&map.0));
     if keys.just_pressed(Shortcut::CancelFlyby) && action == crate::keymap::SpaceAction::SkipFlyby {
         schedule.issue(Command::CancelFlyby { player: PLAYER });
     }
@@ -352,6 +358,26 @@ fn cancel_input(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tutorials_open_message_box_keeps_space_off_the_flyby() {
+        let mut map = game_core::map::GameMap::sandbox_walk();
+        map.active_flyby = Some(game_core::ai_script::ActiveFlyby {
+            flyby: pop3_ai_script::interp::ResolvedFlyby {
+                allow_interrupt: true,
+                ..Default::default()
+            },
+            start: map.now,
+            interrupted_at: None,
+        });
+        map.messages
+            .open_plain(game_core::message::MessageText::Script(17));
+        assert!(space_skips(&map), "a box open outside the tutorial");
+        map.tutorial = true;
+        assert!(!space_skips(&map));
+        map.messages.close(false);
+        assert!(space_skips(&map), "the box closed");
+    }
     use crate::camera::PITCH_RANGE;
 
     /// rev/camera.md "The AI-script zoom channel, traced end to end": real (zoom, pitch) pairs measured
