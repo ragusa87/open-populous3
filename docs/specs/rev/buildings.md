@@ -193,7 +193,7 @@ every turn, every person (0x4D9BD0, from the person tail), only if:
   if nothing was joined: +0x87 = 128, i.e. the next try 128 turns later
 
 the hut's door pull - the only auto-housing a HUMAN tribe gets (0x4055F0, from the building's per-turn function,
-any tribe; traced 2026-12-04, not live-checked):
+any tribe; traced 2026-12-04, re-read and live-checked 2026-12-18, "Live check on level 1" below):
 every 16 turns (building class_counter & 0xF == 0), each complete hut (types 1-3) with room
     (occupants +0xA6 + incoming +0xAD < slots: small 3, medium 4, big 5; building +0x14 bit 0x40 clear):
   point = the door, moved one cell (512 units) outward along the hut's facing
@@ -204,6 +204,12 @@ every 16 turns (building class_counter & 0xF == 0), each complete hut (types 1-3
 ```
   So a human brave is housed only once it happens to stand idle just outside a hut's door: about 1.4 s after it
   stops there, at most 2.8 s. Anywhere else it is never housed on its own.
+  **Live check on level 1** [measured] (pop3-rev `docs/cheat.md` "Level 1 hands-off: when braves go into huts",
+  `mesurements/level1_housing*.log`; no player action but OK on the help dialogs): the player's tribe has
+  controller byte 2 and red has 1, read live. A new brave that settled idle by a small hut's door
+  (state 19 from turn 124) got its enter order at turn 142, its 17th idle turn, and was inside at turn 160; a second
+  one by the other hut waited 33 idle turns (the next 16-turn scan). The six starting braves idle 5 to 7 cells from
+  the huts were never housed in about 3000 turns.
   Maximum workers by building type number (table `+0x16`, read live): 1: 4, 2: 6, 3: 8 (the three hut sizes),
   4: 9, 5: 14, 6: 12, 7: 12 (warrior hut), 8: 12, 9: 14, 10: 2, 11: 9, 12: 14, 13-16: 12, 17-19: 0 (18 vault,
   19 prison). So a new plan is taken by every idle brave of the tribe
