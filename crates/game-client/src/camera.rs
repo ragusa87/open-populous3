@@ -166,6 +166,18 @@ impl CameraRig {
         }
     }
 
+    /// A new map's view: the planet view at yaw 0 (`globe`), else the ground view at `yaw`, leaving a planet view
+    /// still open from the game before.
+    pub fn frame_start(&mut self, globe: bool, yaw: f32) {
+        if globe {
+            self.set_ground_yaw(0.0);
+            self.open_globe(true);
+        } else {
+            self.close_globe(true);
+            self.set_ground_yaw(yaw);
+        }
+    }
+
     /// Enter (`instant`: with Shift or Ctrl): opens the planet view, or closes it once open.
     pub fn toggle_globe(&mut self, instant: bool) {
         if self.globe.is_none() {
@@ -380,12 +392,7 @@ pub fn frame_new_map(
         .get(levels.index)
         .filter(|_| levels.original)
         .map(|f| crate::levels::kind(f));
-    if opens_in_world_view(level, map.0.now) {
-        rig.set_ground_yaw(0.0);
-        rig.open_globe(true);
-    } else {
-        rig.set_ground_yaw(yaw);
-    }
+    rig.frame_start(opens_in_world_view(level, map.0.now), yaw);
 }
 
 /// The tutorial opens in the planet view, yaw 0, on its start focus, when started or restarted (not loaded from a
@@ -888,6 +895,17 @@ mod tests {
             Vec2::Y * globe::KEY_TURN * 0.1
         );
         assert!(!g.grabbed());
+    }
+
+    #[test]
+    fn a_new_map_outside_the_tutorial_leaves_the_planet_view() {
+        let mut rig = CameraRig::default();
+        rig.frame_start(true, 1.0);
+        assert!(rig.globe.is_some());
+        assert_eq!(rig.ground_view().2, 0.0);
+        rig.frame_start(false, 1.0);
+        assert!(rig.globe.is_none(), "the tutorial's globe left open");
+        assert_eq!(rig.yaw, 1.0);
     }
 
     #[test]
