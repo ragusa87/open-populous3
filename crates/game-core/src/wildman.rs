@@ -6,10 +6,10 @@
 //! tree search waits `tree_rest` from arriving ("Eating at a tree"). No plant scenery (types 7/8, trees.md) is
 //! modelled yet, so only trees are searched here; the original's own 14-byte coastal-shape table is not
 //! implemented either, so "shore" substitutes `is_shore_cell`'s own neighbour-based approximation (a walkable
-//! cell with a sea neighbour) - **both `[ours]`**. Also `[ours]`: `SEEK_EVERY` (how often an idle wildman
-//! looks at all), `GRAZE_TICKS` (how long it drinks: state 16's timer is not pinned to a turn count), the walk
-//! to the shore never given up on time (state 6's timer is not pinned either), and the tree rest stopping the
-//! shore search too.
+//! cell with a sea neighbour) - **both `[ours]`**. Timings (rev/preach.md "Sermon and wildmen timings" [exe]):
+//! a search every `SEEK_EVERY`, the shore's run even while the tree rest runs; the shore rest from arriving
+//! there (`shore_rest`), a drink of `drink_ticks` facing the sea, a walk to the shore given up after
+//! `SHORE_WALK_TICKS`.
 //! Drowning at the shore needs no code here: it already falls out of the generic per-turn drowning check once a
 //! wildman stands on a wet spot (`Unit::tick`'s own drowning branch, kind-independent).
 
@@ -23,10 +23,18 @@ use crate::unit::{Action, UnitKind, cell_of, is_sea};
 pub const TREE_SEARCH_RADIUS_CELLS: i32 = 12;
 /// A shore cell within this many cells is drunk at if no tree/plant was found [exe, confirmed].
 pub const SHORE_SEARCH_RADIUS_CELLS: i32 = 12;
-/// How often an idle wildman looks for somewhere to go: a guess, no rhythm given for state 8 itself.
+/// How often an idle wildman looks for somewhere to go, when a rest is over (rev/preach.md "Sermon and wildmen
+/// timings").
 pub const SEEK_EVERY: Every = Every::new(16);
-/// How long it drinks at the shore before wandering off again: a guess, state 16's timer is not pinned.
-pub const GRAZE_TICKS: Ticks = Ticks::secs(8);
+/// A drink at the shore: `DRINK_MIN` + rand(`DRINK_SPAN`) turns (state 16, same section).
+pub const DRINK_MIN: u32 = 50;
+pub const DRINK_SPAN: u32 = 50;
+/// No shore search for 4 x (`SHORE_REST_MIN` + rand(`SHORE_REST_SPAN`)) turns from reaching the shore (same
+/// section: 116-228 turns, ticked down every 4).
+pub const SHORE_REST_MIN: u32 = 29;
+pub const SHORE_REST_SPAN: u32 = 29;
+/// A walk to the shore is given up after this long (state 6, same section).
+pub const SHORE_WALK_TICKS: Ticks = Ticks::new(128);
 /// A meal beside a tree: `MEAL_MIN` + rand(`MEAL_SPAN`) turns (state 15's `+0x70`, "Eating at a tree" [exe]).
 pub const MEAL_MIN: u32 = 50;
 pub const MEAL_SPAN: u32 = 50;
@@ -86,6 +94,16 @@ pub fn meal_ticks(id: crate::unit::UnitId, now: Tick) -> Ticks {
     Ticks::new(MEAL_MIN + draw(id, now, 0) % MEAL_SPAN)
 }
 
+/// How long a wildman reaching the shore at `now` drinks there.
+pub fn drink_ticks(id: crate::unit::UnitId, now: Tick) -> Ticks {
+    Ticks::new(DRINK_MIN + draw(id, now, 0xD21C) % DRINK_SPAN)
+}
+
+/// How long after reaching the shore at `now` a wildman looks for a shore again.
+pub fn shore_rest(id: crate::unit::UnitId, now: Tick) -> Ticks {
+    Ticks::new(REST_STEP * (SHORE_REST_MIN + draw(id, now, 0x5401) % SHORE_REST_SPAN))
+}
+
 /// How long after arriving at its tree at `now` a wildman looks for a tree again.
 pub fn tree_rest(id: crate::unit::UnitId, now: Tick) -> Ticks {
     Ticks::new(REST_STEP * (REST_MIN + draw(id, now, 0x5EED) % REST_SPAN))
@@ -113,6 +131,11 @@ impl GameMap {
                     WalkTurn::KeepGoing => {}
                 }
             } else if let Action::Grazing {
+                drink: true, at, ..
+            } = u.action
+            {
+                self.face_the_sea(i, at);
+            } else if let Action::Grazing {
                 drink: false, at, ..
             } = u.action
             {
@@ -127,24 +150,60 @@ impl GameMap {
                 u.kind == UnitKind::Wildman
                     && u.action == Action::Idle
                     && SEEK_EVERY.fires(now, u.id.raw())
-                    && now.since(u.tree_rest_until) >= 0
+                    && (now.since(u.tree_rest_until) >= 0 || now.since(u.shore_rest_until) >= 0)
             })
             .collect();
         for i in seeking {
             let at = (self.units[i].x, self.units[i].z);
-            if let Some(tree) = self.nearest_tree(at) {
+            let tree = (now.since(self.units[i].tree_rest_until) >= 0)
+                .then(|| self.nearest_tree(at))
+                .flatten();
+            if let Some(tree) = tree {
                 self.units[i].go_graze(GrazeWalk {
                     drink: false,
                     at: tree,
                     give_up: Some(now + TREE_WALK_TICKS),
                 });
-            } else if let Some(shore) = self.nearest_shore_cell(at) {
+            } else if let Some(shore) = (now.since(self.units[i].shore_rest_until) >= 0)
+                .then(|| self.nearest_shore_cell(at))
+                .flatten()
+            {
                 self.units[i].go_graze(GrazeWalk {
                     drink: true,
                     at: shore,
-                    give_up: None,
+                    give_up: Some(now + SHORE_WALK_TICKS),
                 });
             }
+        }
+    }
+
+    /// A wildman drinking at the shore spot `at` turns to its first sea neighbour, straight ones first (state 16 faces
+    /// the sea).
+    fn face_the_sea(&mut self, i: usize, at: (u16, u16)) {
+        let cell = (cell_of(at.0), cell_of(at.1));
+        let size = self.terrain.size() as i32;
+        let sea = [
+            (0, 1),
+            (1, 0),
+            (0, -1),
+            (-1, 0),
+            (1, 1),
+            (1, -1),
+            (-1, -1),
+            (-1, 1),
+        ]
+        .into_iter()
+        .find(|&(dx, dz)| {
+            is_sea(
+                &self.terrain,
+                (
+                    (cell.0 + dx).rem_euclid(size),
+                    (cell.1 + dz).rem_euclid(size),
+                ),
+            )
+        });
+        if let Some((dx, dz)) = sea {
+            self.units[i].facing = crate::unit::octant(dx, dz);
         }
     }
 
@@ -303,7 +362,50 @@ mod tests {
                     && rest % REST_STEP == 0
             );
             assert!(meal < rest, "the meal ends inside the rest");
+            let drink = drink_ticks(id(n), now).get();
+            let shore = shore_rest(id(n), now).get();
+            assert!((DRINK_MIN..DRINK_MIN + DRINK_SPAN).contains(&drink));
+            assert!(
+                (116..=228).contains(&shore) && shore % REST_STEP == 0,
+                "{shore}"
+            );
         }
+    }
+
+    #[test]
+    fn resting_from_its_tree_it_still_drinks_at_the_shore_facing_the_sea_then_rests_from_it() {
+        let mut map = map_with(64);
+        for z in 0..64 {
+            for x in 40..64 {
+                map.terrain.set(x, z, 0);
+            }
+        }
+        let w = map.spawn(Owner::Wild, UnitKind::Wildman, AT).id;
+        map.unit_mut(w).unwrap().tree_rest_until = Tick::from_wire(100_000);
+        map.trees = vec![crate::tree::Tree::new((30, 32), 0, 3)];
+        map.run(T::new(SEEK_EVERY.period()));
+        let drinking = (0..400).any(|_| {
+            map.run(T::new(1));
+            matches!(
+                map.unit(w).unwrap().action,
+                Action::Grazing { drink: true, .. }
+            )
+        });
+        assert!(drinking, "the shore search runs during the tree rest");
+        map.run(T::new(1));
+        assert_eq!(
+            map.unit(w).unwrap().facing,
+            crate::unit::octant(1, 0),
+            "facing the sea to the east"
+        );
+        map.run(T::new(DRINK_MIN + DRINK_SPAN));
+        assert_eq!(map.unit(w).unwrap().action, Action::Idle, "done drinking");
+        map.run(T::new(SEEK_EVERY.period() * 4));
+        assert_eq!(
+            map.unit(w).unwrap().action,
+            Action::Idle,
+            "resting from the shore"
+        );
     }
 
     #[test]

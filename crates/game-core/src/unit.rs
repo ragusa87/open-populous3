@@ -801,6 +801,9 @@ pub struct Unit {
     to_graze: Option<crate::wildman::GrazeWalk>,
     /// A wildman looks for a tree again from this tick (`wildman::tree_rest`).
     pub(crate) tree_rest_until: Tick,
+    /// A wildman looks for a shore again from this tick (`wildman::shore_rest`).
+    #[serde(default)]
+    pub(crate) shore_rest_until: Tick,
     /// The tree (position) she is walking to, to cut it once there.
     to_tree: Option<(u16, u16)>,
     /// The piece of wood (position) she is walking to, to pick it up once there.
@@ -944,6 +947,7 @@ impl Unit {
             to_fire: None,
             to_graze: None,
             tree_rest_until: Tick::ZERO,
+            shore_rest_until: Tick::ZERO,
             to_tree: None,
             to_wood: None,
             to_house: None,
@@ -1278,6 +1282,9 @@ impl Unit {
         if self.tree_rest_until.since(until) < 0 {
             self.tree_rest_until = until;
         }
+        if self.shore_rest_until.since(until) < 0 {
+            self.shore_rest_until = until;
+        }
     }
 
     /// The walk to eat or drink it is on, if any.
@@ -1291,17 +1298,19 @@ impl Unit {
     }
 
     /// Ends its walk to eat or drink there: it starts on the meal (`wildman::meal_ticks`, the tree rest from now)
-    /// or the drink, facing what it eats.
+    /// or the drink (`wildman::drink_ticks`, the shore rest from now), facing what it eats.
     pub(crate) fn start_grazing(&mut self, now: Tick) {
         let Some(walk) = self.to_graze.take() else {
             return;
         };
         let length = if walk.drink {
-            crate::wildman::GRAZE_TICKS
+            crate::wildman::drink_ticks(self.id, now)
         } else {
             crate::wildman::meal_ticks(self.id, now)
         };
-        if !walk.drink {
+        if walk.drink {
+            self.shore_rest_until = now + crate::wildman::shore_rest(self.id, now);
+        } else {
             self.tree_rest_until = now + crate::wildman::tree_rest(self.id, now);
         }
         let (dx, dz) = (

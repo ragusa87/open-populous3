@@ -12,12 +12,12 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   with the walk-with-wood pose, waits with the holding pose, and 10 turns after arriving drops all its wood as
   `ceil(wood / 100)` wood piles with sound 0x0B each (not a debris puff). Juggling: no immunity in the original
   either (a unit can be re-pushed indefinitely), as ours.
-- [ ] Wildmen: whether the shore search runs during the tree rest (ours: no); state 34 ("noticing" a person, a
+- [ ] Wildmen: state 34 ("noticing" a person, a
   head or a vehicle nearby); the conversion flash when the levelling disc converts one (7/0x3A, 8 turns) and a new
   id for the brave (ours keeps the wildman's) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
-- [ ] Wildmen timings (rev/preach.md "Sermon and wildmen timings"): cooldowns tick every 4 turns, searches
-  every 16; shore cooldown 116-228 turns, tree 128-252; the shore search runs during the tree rest too; state 6
-  gives up after 128 turns; drinking 50-99 turns facing the sea. Replace `GRAZE_TICKS`/`SEEK_EVERY`.
+- [ ] Wildmen leftovers (rev/preach.md "Sermon and wildmen timings"): the idle wander between searches (a random
+  heading 32-63 turns, then standing 64-127 re-facing every 32), arriving at the shore within 56 units, the drink's
+  prop toggle and sounds 0x04/0xBF.
 - [ ] Wildman respawn (rev/people.md "Wildman respawn and hut-growth wood"): a non-shaman spirit's end makes
   a wildman at a random walkable spot when wildmen + tribes' people < wildmen at load + 6 per tribe; inert in
   shipped levels, but ours never respawns.

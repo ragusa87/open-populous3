@@ -83,8 +83,8 @@ chime plays), and the brave keeps the wildman's id (the original makes a new per
 Wildmen are neutral (not selectable), drawn with their original anims (0 walk, 1 stand, 3 sit, 31 flung, 47 down)
 or else a generated figure in a hide with a mane, or the brave's rendered sheets in a hide colour.
 
-Idle wildmen wander, fully traced (rev/people.md "Wildmen"): on their own rhythm (`wildman::SEEK_EVERY`, a
-guess - the trace gives state 8 no rhythm of its own), an idle one looks for a tree within
+Idle wildmen wander, fully traced (rev/people.md "Wildmen"): every 16 turns on their own phase
+(`wildman::SEEK_EVERY`, rev/preach.md "Sermon and wildmen timings"), an idle one whose tree or shore rest is over looks for a tree within
 `TREE_SEARCH_RADIUS_CELLS` (12, the same byte as the shore search, rev/people.md "Eating at a tree") to walk to and eat beside (`Action::Grazing { drink: false, .. }`,
 `Pose::Eat`, original anim 2); failing that, a shore cell within `SHORE_SEARCH_RADIUS_CELLS` (12, confirmed) to
 walk to and drink at (`Action::Grazing { drink: true, .. }`, `Pose::Drink`, anim 4) - both original-asset only,
@@ -92,12 +92,13 @@ CC0 art falls back to idle. No plant scenery (types 7/8) is modelled yet, so onl
 `wildman::is_shore_cell`'s own neighbour-based approximation (dry, walkable, a sea cell among its 4 neighbours),
 standing in for the original's own untranslated coastal-shape table - **both `[ours]`**. Beside a tree it eats
 `wildman::meal_ticks` (50-99 turns, 4.2-8.3 s) and looks for a tree again only `wildman::tree_rest` (128-252
-turns, 10.7-21 s) after arriving (rev/people.md "Eating at a tree"); while that rest runs it stays idle
-(`[ours]`: whether the shore search runs then is not traced). At the shore it lingers `wildman::GRAZE_TICKS` (a
-guess) before going idle and searching again. It arrives within 120 units of its tree on both axes and eats facing
+turns, 10.7-21 s) after arriving (rev/people.md "Eating at a tree"); while that rest runs only the shore search runs. At the shore
+it drinks `wildman::drink_ticks` (50-99 turns) facing the sea (its first sea neighbour, straight ones first
+[ours]), and looks for a shore again only `wildman::shore_rest` (116-228 turns) after reaching it (rev/preach.md
+"Sermon and wildmen timings"). It arrives within 120 units of its tree on both axes and eats facing
 it; it gives the walk up after 128 turns (`TREE_WALK_TICKS`) or once the tree is gone, and stops eating once the
 tree is gone (the original first looks in its cell for someone to "notice", state 34: not done). The walk to the
-shore is given up once its spot is no longer shore (state 6's own timer is not pinned: none here). No
+shore is given up once its spot is no longer shore or after 128 turns (`SHORE_WALK_TICKS`, state 6). No
 hunger or thirst stat exists anywhere, confirmed absent: both searches only ever pick where an idle animation
 plays, nothing is consumed. A wildman idling at its shore spot genuinely drowns fairly often - no special
 mechanic, just the ordinary per-turn drowning check re-testing the exact fine-grained spot every turn with no
