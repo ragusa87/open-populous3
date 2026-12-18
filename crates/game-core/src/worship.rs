@@ -253,7 +253,7 @@ impl GameMap {
             .find(|t| cell((t.x, t.z)) == cell(at))
         {
             t.removed = true;
-            t.since_given = (crate::totem::TURN_TICKS + crate::totem::HOLD_TICKS).get() as u16;
+            t.since_given = 0;
         }
     }
 
@@ -1033,7 +1033,7 @@ mod tests {
         let t = &mut map.totems[head];
         (t.occurrences, t.disabled_after, t.pray_time) = (1, true, 10);
         assert!(fill(&mut map, head).is_some());
-        map.run(crate::totem::TURN_TICKS + crate::totem::HOLD_TICKS + crate::totem::SINK_TICKS);
+        map.run(crate::time::Ticks::new(800));
         let t = &map.totems[head];
         assert!(t.is_exhausted() && !t.sinks() && !t.is_gone());
         assert!(
@@ -1483,7 +1483,14 @@ mod tests {
         map.remove_head(at);
         assert_eq!(map.head_triggers_left(at), 0);
         assert!(!map.totems[0].is_gone(), "still sinking");
-        map.run(crate::totem::SINK_TICKS + crate::time::Ticks::new(1));
+        assert_eq!(map.totems[0].sunk_depth(), 0);
+        let ticks = map.totems[0].sink_ticks();
+        map.run(crate::time::Ticks::new(ticks / 2));
+        assert!(
+            map.totems[0].moving() && map.totems[0].sunk_depth() > 0,
+            "going down"
+        );
+        map.run(crate::time::Ticks::new(ticks / 2 + 2));
         assert!(map.totems[0].is_gone());
         assert_eq!(map.totems[0].given, 0, "no gift for it");
     }
@@ -1518,7 +1525,8 @@ mod tests {
             Some(first),
             "still there while it turns and sinks"
         );
-        map.run(crate::totem::TURN_TICKS + crate::totem::HOLD_TICKS + crate::totem::SINK_TICKS);
+        let sink = map.totems[first].sink_ticks();
+        map.run(crate::time::Ticks::new(sink + 1));
         assert_eq!(map.totem_at((x, z)), None, "sunk: gone");
         assert!(
             map.totems[first].id == gone_id && map.totems[first].is_gone(),

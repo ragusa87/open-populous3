@@ -27,7 +27,7 @@ and buildings).
   behind a sealed door, per-part generated kit, auto-housing as the original, reincarnation-site leftovers,
   atlantis effects, ashes and debris polish.
 - [Wood](docs/todo/wood.md): the chop drain, the shadow under wood on the ground.
-- [Worship](docs/todo/worship.md): the level-15 prison checks, the exhausted totem's sink timings, the
+- [Worship](docs/todo/worship.md): the level-15 prison checks, the
   vault's ground light, an in-world prayer gauge, discovery cinematic leftovers.
 
 ## Priority 2 — computer players (AI) and what it needs

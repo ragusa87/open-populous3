@@ -73,15 +73,15 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   any other once turned [ours]; a negative `NumOccurences` leaves it turned (`totems::turn_fraction`). The generated stand-in (a stack of blocks) does the same.
   - The turn, chosen for now from side-by-side tests (local HTML previews of the original model, not kept):
     every slab's bottom ring turns together, smoothly (eased in and out), by 64° plus one full turn (424°) over
-    2 s; only the bottom rings move, so the slabs twist through themselves while turning. Then a 1 s hold, the
-    sinking over 4 s with rock dust round its base (`ground_dust`, the original's 7/0x33 dust), gone [ours: the
-    timings]. The
-    original [exe] starts sinking the turn the last gift is given (the used-up trigger deletes itself, which
-    removes its head; during the stone totem's spiral, no hold), 3 units a turn to 700 / 600 / 550 deep by look
-    (19.5 / 16.7 / 15.3 s), the winged death totem after 128 turns, rock-rise sound 0x9F every 32 turns - for every
-    look, not only the stone totem (its "Going underground" bullet); with dust bursts (7/0x33, the reincarnation pillars'
-    dust) where the model meets the ground, and the same dust while a woken totem rises: rev/worship.md "A
-    totem a trigger creates rises out of the ground".
+    2 s [ours]; only the bottom rings move, so the slabs twist through themselves while turning.
+  - The sink, as the original [exe] (rev/worship.md "A totem a trigger creates rises out of the ground", "Going
+    underground"), for every look: from the turn the last gift is given (the used-up trigger deletes itself, which
+    removes its head), during the stone totem's turn, no hold, 3 units a turn down to 700 / 600 / 550 deep by look
+    (234 / 200 / 184 turns, 19.5 / 16.7 / 15.3 s; `Totem::ticks_sunk`, `sunk_depth`, `sink_ticks`), the winged
+    death totem after 128 turns, the rock-rise sound 0x9F as it starts and every 32 turns (`audio_cues::rise_beats`),
+    shaking the buildings round it (`Totem::moving`); with dust bursts (7/0x33, the reincarnation pillars' dust)
+    where the model meets the ground, as while a woken totem rises. A script's `REMOVE_HEAD_AT_POS` starts the same
+    sink at once.
   - Dust (same section, "Dust while rising and sinking"; client `ground_dust`, one shared effect: 7/0x33's
     20-turn burst, hfx 1160-1179, a soft cloud of ours without the original files): at the model points just under
     the ground line, up to 2 new bursts a tick, one per 128-unit square, worked out for the whole motion from its
@@ -92,13 +92,13 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
     up or top down; the whole slabs spinning as blocks (1-3 turns) while their rings ease to 64°; more full turns
     of the rings (2 or 3, over a longer time); spinning fast and slowing down into place; overshooting 64° and
     springing back; a ratchet of short clicks (4 × 16°) with pauses; a rumble (the totem shaking) while it sinks.
-  Done: the timeline is in the simulation (`Totem::since_given`; `TURN_TICKS` 2 s, `HOLD_TICKS` 1 s, `SINK_TICKS`
-  4 s; `Totem::is_gone`: sunk for good. It stays in `GameMap::totems`, so the indices views, hover and tooltips
+  Done: the timeline is in the simulation (`Totem::since_given`; `TURN_TICKS` 2 s for the turn, the sink above;
+  `Totem::is_gone`: sunk for good. It stays in `GameMap::totems`, so the indices views, hover and tooltips
   hold stay put, but nothing finds it any more: `totem_at`, orders, placement, vehicles, tooltips and the stone
   heads' nod all skip it. Dropping it from the list instead made a sunk head reappear: its view then posed
   another totem, or a stale one); the client poses the rings from objects 1
-  and 3 (`totems::twisted`, `turn_fraction`, eased and smoothed between ticks), lowers the body
-  (`sink_fraction`) with puffs of smoke (`effects::SINKING`) and hides it once gone. The generated stack of blocks turns its
+  and 3 (`totems::twisted`, `turn_fraction`, eased and smoothed between ticks), lowers the body by its depth
+  (`totems::sink_depth`, smoothed between ticks) with its dust and hides it once gone. The generated stack of blocks turns its
   blocks above the base by the same amount.
 - While it turns and sinks (its slots all used: exhausted) no unit can be sent to it [player]: done, an
   exhausted totem takes no order (`GameMap::totem_orders` gives none, `Order::Worship` there does nothing) and

@@ -62,11 +62,9 @@ pub const DEFAULT_PRAY_TIME: u16 = 100;
 const DISCOVERY_MANA: u8 = 6;
 /// Tribes with a gauge of their own on each totem.
 pub const TRIBES: usize = 4;
-/// After its first gift the stone totem turns its rocks for `TURN_TICKS`; once it gave its last, it
-/// holds `HOLD_TICKS` more, then sinks under the ground for `SINK_TICKS` and is gone (worship.md).
+/// After its first gift the stone totem turns its rocks for `TURN_TICKS` [ours]. Once it gave its last, it sinks
+/// at once, under its turn (`Totem::ticks_sunk`, worship.md "Totems").
 pub const TURN_TICKS: Ticks = Ticks::millis(2000);
-pub const HOLD_TICKS: Ticks = Ticks::millis(1000);
-pub const SINK_TICKS: Ticks = Ticks::millis(4000);
 /// `InactiveTime` 0 stands for `TRIGGER_REACTIVE` (rev/worship.md "Level triggers: walk-in, timed, tribe gone,
 /// firing and re-arming").
 pub const TRIGGER_REACTIVE: u16 = 768;
@@ -351,21 +349,39 @@ impl Totem {
         !self.dormant && self.rising.is_none()
     }
 
+    /// Going under, the way a woken one comes up in reverse (rev/worship.md "A totem a trigger creates rises out of
+    /// the ground", "Going underground" [exe]): from the turn of its last gift (or its removal), the winged death
+    /// totem after `WINGED_DEATH_WAIT`, `RISE_PER_TICK` a tick down to its look's depth (`Rise::of`: 700 / 600 /
+    /// 550), then gone. The ticks it has been going down so far, past the wait; None when not sinking or still
+    /// waiting.
+    pub fn ticks_sunk(&self) -> Option<u32> {
+        if !self.sinks() {
+            return None;
+        }
+        (self.since_given as u32).checked_sub(Rise::of(self.kind).wait.total().get())
+    }
+
+    /// The ticks its sink takes, past the wait: its look's depth at `RISE_PER_TICK` a tick (234 / 200 / 184).
+    pub fn sink_ticks(&self) -> u32 {
+        (Rise::of(self.kind).from as u32).div_ceil(RISE_PER_TICK as u32)
+    }
+
+    /// How deep it has sunk, world units under the ground (0 till it starts).
+    pub fn sunk_depth(&self) -> u16 {
+        self.ticks_sunk().map_or(0, |m| {
+            (m * RISE_PER_TICK as u32).min(Rise::of(self.kind).from as u32) as u16
+        })
+    }
+
     /// Coming up out of the ground (past its wait) or going under: what makes it shake the buildings round it.
     pub fn moving(&self) -> bool {
-        let sinking = self.sinks() && {
-            let into = self.since_given as u32;
-            let start = (TURN_TICKS + HOLD_TICKS).get();
-            (start..start + SINK_TICKS.get()).contains(&into)
-        };
+        let sinking = self.ticks_sunk().is_some_and(|m| m < self.sink_ticks());
         self.rising.is_some_and(|r| r.moving()) || sinking
     }
 
     /// Not risen yet, or exhausted and sunk under the ground: nothing to see, hover or pray at.
     pub fn is_gone(&self) -> bool {
-        self.dormant
-            || self.sinks()
-                && self.since_given as u32 >= (TURN_TICKS + HOLD_TICKS + SINK_TICKS).get()
+        self.dormant || self.ticks_sunk().is_some_and(|m| m >= self.sink_ticks())
     }
 }
 
@@ -665,6 +681,44 @@ mod tests {
         assert!(winged.moving());
         winged.tick();
         assert_eq!(winged.depth, 547);
+    }
+
+    #[test]
+    fn an_exhausted_totem_sinks_from_its_last_gift_3_a_turn_to_its_look_s_depth() {
+        let mut t = Totem::new(TotemKind::Totem, (0, 0));
+        (t.occurrences, t.given, t.since_given) = (1, 1, 0);
+        assert_eq!(t.sink_ticks(), 234);
+        assert_eq!((t.ticks_sunk(), t.sunk_depth()), (Some(0), 0));
+        assert!(t.moving() && !t.is_gone(), "at once, during its turn");
+        t.since_given = 100;
+        assert_eq!(t.sunk_depth(), 300);
+        t.since_given = 233;
+        assert!(t.moving() && t.sunk_depth() == 699 && !t.is_gone());
+        t.since_given = 234;
+        assert!(!t.moving() && t.is_gone() && t.sunk_depth() == 700);
+        let head = Totem {
+            kind: TotemKind::StoneHead,
+            ..t.clone()
+        };
+        let pole = Totem {
+            kind: TotemKind::Pole(1),
+            ..t.clone()
+        };
+        assert_eq!((head.sink_ticks(), pole.sink_ticks()), (200, 184));
+        let mut winged = Totem {
+            kind: TotemKind::WingedDeath,
+            since_given: 127,
+            ..t.clone()
+        };
+        assert_eq!(
+            (winged.ticks_sunk(), winged.moving()),
+            (None, false),
+            "waits first"
+        );
+        winged.since_given = 128 + 10;
+        assert_eq!(winged.sunk_depth(), 30);
+        let fresh = Totem::new(TotemKind::Totem, (0, 0));
+        assert_eq!((fresh.ticks_sunk(), fresh.sunk_depth()), (None, 0));
     }
 
     #[test]
