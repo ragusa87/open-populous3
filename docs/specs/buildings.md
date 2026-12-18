@@ -654,8 +654,10 @@ it (instead of walking there).
   the lowest id) [ours: the original counts the local player's posts, the only ones it creates, and on a tie of
   age deletes the farthest]. Its tribe's people standing on its cell when it is lit, not going
   to a fire already, run off it (`GameMap::scatter_from`: a walk `campfire::SCATTER`, 1.5 cells, away from its
-  centre [ours: the original's is a 12-turn run]). Not yet: the ring size (emergent in the original) and enemies not
-  seeing it ([todo](../todo/campfire.md)).
+  centre [ours: the original's is a 12-turn run]). Only its own tribe sees it, on the ground
+  (`campfire::view_changes`) and on the globe (`planet_view::marks`), as the original creates the marker for the
+  local player only [ours: it is still in the shared simulation, so it still blocks another tribe's building or
+  camp fire on its cell]. Not yet: the ring size (emergent in the original) ([todo](../todo/campfire.md)).
 - Shift + right click on one of the player's fires (mouse over its cell, on the map) puts it out
   (`Command::RemoveCampfire`, with or without a selection, which is kept): the units going to it or round it
   stop, idle. The same gesture will remove a placed building plan.

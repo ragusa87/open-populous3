@@ -342,8 +342,9 @@ pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
             kind,
         });
     }
+    // Another tribe's camp fires never show: the original creates a guard post's marker for the local player only.
     for c in &map.campfires {
-        if !hidden(c.owner, (c.x, c.z)) {
+        if c.owner == Owner::Tribe(player) {
             out.push(Mark {
                 at: cells((c.x, c.z)),
                 kind: MarkKind::Icon {
@@ -530,6 +531,32 @@ mod tests {
             Look::Tower(Shape::Triangle)
         );
         assert_eq!(look(BuildingKind::GuardPost, None), Look::House);
+    }
+
+    #[test]
+    fn only_the_player_s_own_camp_fires_show() {
+        let mut map = blank();
+        map.campfires.push(game_core::campfire::Campfire::new(
+            1,
+            TribeId::Blue,
+            (10, 10),
+        ));
+        map.campfires.push(game_core::campfire::Campfire::new(
+            2,
+            TribeId::Red,
+            (20, 10),
+        ));
+        let fires = |player| {
+            marks(&map, player, 0)
+                .iter()
+                .filter_map(|m| match m.kind {
+                    MarkKind::Icon { sprite, owner, .. } if sprite == CAMPFIRE_ICON => Some(owner),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(fires(TribeId::Blue), vec![Owner::Tribe(TribeId::Blue)]);
+        assert_eq!(fires(TribeId::Red), vec![Owner::Tribe(TribeId::Red)]);
     }
 
     #[test]

@@ -112,18 +112,26 @@ fn generated_art(
     }
 }
 
-/// Which fires need a view and which views have no fire left, by id.
-pub fn view_changes(fires: &[Campfire], shown: &[u32]) -> (Vec<usize>, Vec<u32>) {
+/// Which of `player`'s fires need a view and which views have no fire left, by id. Another tribe's fires are never
+/// shown: the original creates a guard post's marker for the local player only (rev/orders.md "Guard posts (the
+/// camp fire)").
+pub fn view_changes(fires: &[Campfire], shown: &[u32], player: TribeId) -> (Vec<usize>, Vec<u32>) {
     let new = fires
         .iter()
         .enumerate()
-        .filter(|(_, f)| !shown.contains(&f.id))
+        .filter(|(_, f)| {
+            f.owner == game_core::tribes::Owner::Tribe(player) && !shown.contains(&f.id)
+        })
         .map(|(i, _)| i)
         .collect();
     let gone = shown
         .iter()
         .copied()
-        .filter(|id| !fires.iter().any(|f| f.id == *id))
+        .filter(|id| {
+            !fires
+                .iter()
+                .any(|f| f.id == *id && f.owner == game_core::tribes::Owner::Tribe(player))
+        })
         .collect();
     (new, gone)
 }
@@ -168,7 +176,7 @@ fn sync_views(
         }
         return;
     };
-    let (new, gone) = view_changes(&map.0.campfires, &shown);
+    let (new, gone) = view_changes(&map.0.campfires, &shown, crate::units::PLAYER);
     for (e, view) in &views {
         if gone.contains(&view.0) {
             commands.entity(e).despawn();
@@ -217,14 +225,27 @@ mod tests {
             Campfire::new(1, TribeId::Blue, (1, 1)),
             Campfire::new(4, TribeId::Blue, (2, 2)),
         ];
-        assert_eq!(view_changes(&fires, &[]), (vec![0, 1], vec![]));
-        assert_eq!(view_changes(&fires, &[1, 4]), (vec![], vec![]));
         assert_eq!(
-            view_changes(&fires[1..], &[1, 4]),
+            view_changes(&fires, &[], TribeId::Blue),
+            (vec![0, 1], vec![])
+        );
+        assert_eq!(
+            view_changes(&fires, &[1, 4], TribeId::Blue),
+            (vec![], vec![])
+        );
+        assert_eq!(
+            view_changes(&fires[1..], &[1, 4], TribeId::Blue),
             (vec![], vec![1]),
             "fire 1 went out"
         );
-        assert_eq!(view_changes(&fires, &[4]), (vec![0], vec![]));
+        assert_eq!(view_changes(&fires, &[4], TribeId::Blue), (vec![0], vec![]));
+        let red = [Campfire::new(7, TribeId::Red, (3, 3))];
+        assert_eq!(
+            view_changes(&red, &[], TribeId::Blue),
+            (vec![], vec![]),
+            "another tribe's fire is never shown"
+        );
+        assert_eq!(view_changes(&red, &[], TribeId::Red), (vec![0], vec![]));
     }
 
     #[test]

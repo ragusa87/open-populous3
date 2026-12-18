@@ -57,7 +57,7 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 - [Tooltips](docs/todo/tooltips.md): a query for people, an in-game check of two rows.
 - [Menu and sandboxes](docs/todo/menu.md): original look leftovers (in-game slider set, font over a game), star map,
   campaign flags, the tutorial's rechecks, saved-game leftovers, more sandboxes.
-- [Camp fire](docs/todo/campfire.md): hover and tooltip, guarding in a ring and the enemy view, guard-post groups, the vault's torches.
+- [Camp fire](docs/todo/campfire.md): hover and tooltip, smoke and sound, guard-post groups, the vault's torches.
 
 ## Priority 5 — performance
 Nothing else waits on it and it pays off only once there is more to render and simulate at once.
