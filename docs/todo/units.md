@@ -26,8 +26,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   attack); spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
   task, the party's 10-building worklist, its filling untraced); the original's reveal cursor sprite (ours: a
   generated punch badge); the throw sound (0x36).
-- [ ] Spies (rev/orders.md "Spy discovery cadence"): the computer checks for spies every 64 turns (ours 32),
-  and only with `STATE_DEFEND_BASE` on; one roll per disguised spy per run.
 - [ ] Shaman reincarnation (rev/people.md "Shaman reincarnation timing"): the site's levelling effect starts
   5 turns before she appears (ours levels as she appears, or through the site's build ritual after).
 - [ ] Shaman reincarnation delay (rev/people.md "Shaman reincarnation timing", measured): the original's new

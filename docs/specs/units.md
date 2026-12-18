@@ -395,9 +395,10 @@ The original's wood-pile arson (kind 13) is never issued there: not implemented.
 **Computer tribes** (ai_spy.rs): with `STATE_SABOTAGE` on, every 64 turns, idle spies up to `MAX_SPY_ATTACKS` out
 at once (concurrent sabotage raids, one spy each, as the original) are each sent against a random building (walls
 excluded; ours also skips what cannot burn) of a random enemy tribe, redisguised as that tribe
-(`GameMap::ai_raid_target`, rev/orders.md "Arson", sabotage raids). Every 32 turns (`[guess]`: the
-discovery task's cadence is not traced; not `SPY_CHECK_FREQUENCY`, an attack party's re-disguise period) each
-computer tribe looks for spies passing as its own inside its settlement area (`GameMap::in_settlement`: within 10
+(`GameMap::ai_raid_target`, rev/orders.md "Arson", sabotage raids). Every 64 turns, on the turns where
+`(tribe + turn + 1) & 63 == 0`, and only with `STATE_DEFEND_BASE` on (rev/orders.md "Spy discovery cadence"; not
+`SPY_CHECK_FREQUENCY`, an attack party's re-disguise period; ours runs the whole check on that turn, the original
+over a few turns, one enemy tribe per turn) each computer tribe looks for spies passing as its own inside its settlement area (`GameMap::in_settlement`: within 10
 cells of one of its buildings, or its `SET_DEFENCE_RADIUS`'s 4/6/8; read live, the original stamps it every 128
 turns): caught by a `SPY_DISCOVER_CHANCE` percent roll (45 by default, the live value) or for standing idle longer
 than `ENEMY_SPY_MAX_STAND` turns (255), unmasking every spy passing as it in the 3 × 3 cells around the caught one
