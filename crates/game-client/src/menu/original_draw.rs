@@ -28,8 +28,13 @@ pub const LIST_ROWS: usize = 9;
 pub const LIST_PITCH: i32 = 20;
 pub const BOX_PADDING: i32 = 6;
 const TILE: i32 = 16;
-/// The main menu's version string and its top-left (rev/menus.md "Files and widget placement").
-pub const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+/// The main menu's version string and its top-left (rev/menus.md "Files and widget placement"): ours with the
+/// licence and that the project is not the original makers'.
+pub const VERSION: &str = concat!(
+    "v",
+    env!("CARGO_PKG_VERSION"),
+    "  AGPL-3.0  Not affiliated with Bullfrog or EA"
+);
 pub const VERSION_AT: (i32, i32) = (10, 460);
 /// The logo's centre height.
 pub const LOGO_Y: i32 = 60;

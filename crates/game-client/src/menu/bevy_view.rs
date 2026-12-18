@@ -119,7 +119,7 @@ fn spawn_menu(mut commands: Commands, overlay: Single<Entity, With<OverlayCamera
                     ));
                 }
                 sky.spawn((
-                    Text::new(concat!("v", env!("CARGO_PKG_VERSION"))),
+                    Text::new(super::original_draw::VERSION),
                     TextFont {
                         font_size: FontSize::Px(12.0),
                         ..default()
