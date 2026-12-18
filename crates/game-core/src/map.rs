@@ -189,10 +189,11 @@ pub struct GameMap {
     /// Per player, whether its camera is in the planet view (`Command::SetWorldView`; ours: the aerial view), read
     /// by the script query `IS_PLAYER_IN_WORLD_VIEW`.
     pub world_view: [bool; TRIBES],
-    /// Per tribe, whether its idle braves join building sites on their own (`tend_auto_work`) and go into huts
-    /// (`tend_auto_housing`); a script's `SET_AUTO_BUILD`/`SET_AUTO_HOUSE` turn them off and on for blue.
-    pub auto_work: [bool; TRIBES],
-    pub auto_housing: [bool; TRIBES],
+    /// Game-wide, every tribe at once (rev/ai.md "Global idle and push switches"): whether idle braves join plans
+    /// on their own (`tend_auto_work`) and huts pull in braves idle by their doors (`tend_hut_doors`); any script's
+    /// `SET_AUTO_BUILD`/`SET_AUTO_HOUSE` turn them off and on. A computer brave's own hut search ignores both.
+    pub auto_work: bool,
+    pub auto_housing: bool,
     /// No pushing in fights (a script's `TURN_PUSH OFF`, combat.md "Challenge"): a challenger reaching its target
     /// starts the melee with no shove, and a knocking blow in a melee throws nobody back.
     pub no_push: bool,
@@ -345,8 +346,8 @@ impl GameMap {
             active_flyby: None,
             user_inputs_disabled: false,
             world_view: [false; TRIBES],
-            auto_work: [true; TRIBES],
-            auto_housing: [true; TRIBES],
+            auto_work: true,
+            auto_housing: true,
             no_push: false,
             script_ui: Default::default(),
             messages: Default::default(),
@@ -448,8 +449,8 @@ impl GameMap {
             messages: Default::default(),
             user_inputs_disabled: false,
             world_view: [false; TRIBES],
-            auto_work: [true; TRIBES],
-            auto_housing: [true; TRIBES],
+            auto_work: true,
+            auto_housing: true,
             no_push: false,
             script_ui: Default::default(),
             balance,

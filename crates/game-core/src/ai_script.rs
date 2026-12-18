@@ -1039,21 +1039,18 @@ impl Env for ScriptEnv<'_> {
                 None
             }
             "SET_AUTO_BUILD" | "SET_AUTO_HOUSE" => {
-                // Blue's, the human's [guess: no meaning in the wiki; the tutorial turns both off at its start and
-                // auto-build on once the player's hut plan has stood unworked a while].
+                // Game-wide, whichever tribe's script runs it (rev/ai.md "Global idle and push switches").
                 if let Some(Arg::OnOff(on)) = call.args.first() {
-                    let flags = if name == "SET_AUTO_BUILD" {
-                        &mut self.map.auto_work
+                    if name == "SET_AUTO_BUILD" {
+                        self.map.auto_work = *on;
                     } else {
-                        &mut self.map.auto_housing
-                    };
-                    flags[TribeId::Blue.as_usize()] = *on;
+                        self.map.auto_housing = *on;
+                    }
                 }
                 None
             }
             "TURN_PUSH" => {
-                // OFF: no pushing in fights, for every tribe [guess: the exe's no-kick flag is set and cleared by an
-                // OFF / ON token (rev/combat.md "Pre-fight"), and this is the one push-named ON/OFF command].
+                // OFF: no pushing in fights, for every tribe (rev/ai.md "Global idle and push switches").
                 if let Some(Arg::OnOff(on)) = call.args.first() {
                     self.map.no_push = !*on;
                 }
@@ -3726,7 +3723,7 @@ mod tests {
     }
 
     #[test]
-    fn set_auto_build_and_set_auto_house_switch_blues_idle_braves_habits() {
+    fn set_auto_build_and_set_auto_house_switch_every_tribes_idle_habits() {
         let call = |name: &str, on: bool| {
             Stmt::Do(Call {
                 id: CommandId::from_name(name).unwrap(),
@@ -3746,15 +3743,15 @@ mod tests {
         map.tend_ai_scripts();
         assert_eq!(
             (map.auto_work, map.auto_housing),
-            ([false, true, true, true], [false, true, true, true]),
-            "blue's only"
+            (false, false),
+            "red's script switches them for all"
         );
         map.tribe_scripts[0].script = Script {
             version: 12,
             block: Block(vec![call("SET_AUTO_BUILD", true)]),
         };
         map.tend_ai_scripts();
-        assert_eq!((map.auto_work[0], map.auto_housing[0]), (true, false));
+        assert_eq!((map.auto_work, map.auto_housing), (true, false));
     }
 
     #[test]

@@ -571,9 +571,9 @@ Other ON/OFF switches:
   `TURN_PUSH OFF` stops all pushing in fights (`GameMap::no_push`, combat.md "Challenge"), as ours does.
   `SET_AUTO_BUILD OFF` stops every idle brave of every tribe joining a plan on its own (huts-and-training.md
   rule 8); `SET_AUTO_HOUSE OFF` stops every hut's door pull (rule 3). Neither touches a computer tribe's own
-  search for a house. Ours applies both to blue only (`GameMap::auto_work`/`auto_housing`); a computer tribe's
-  joins and door pulls should stop too. The tutorial turns both off at its start and auto-build back on once
-  the player's hut plan has stood a while with nobody working on it.
+  search for a house. Ours does the same (`GameMap::auto_work`/`auto_housing`, one game-wide flag each). The
+  tutorial turns both off at its start and auto-build back on once the player's hut plan has stood a while with
+  nobody working on it.
 - `AUTO_MESSAGES OFF` turns the script's messages off (traced in the exe): every later `CREATE_MSG_*`,
   `OPEN_DIALOG`, `DISABLE_USER_INPUTS` and `ENABLE_USER_INPUTS` does nothing until `AUTO_MESSAGES ON` or the next
   level. cpscr058 and cpscr059 use it right after their last message. rev/ui.md "Messages: icons and the

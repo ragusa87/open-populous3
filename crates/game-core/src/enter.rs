@@ -229,12 +229,12 @@ impl GameMap {
             && self.taken_places(b.id) < b.kind.capacity() as usize
     }
 
-    /// The door pull (`DOOR_PULL`, huts-and-training.md rule 3), every tribe whose auto-housing is on: each built
+    /// The door pull (`DOOR_PULL`, huts-and-training.md rule 3), every tribe while auto-housing is on: each built
     /// hut with room scans `DOOR_PULL_CELLS` round the cell one cell out from its door and sends the first brave of
     /// its tribe there, out in the open, genuinely idle (`Unit::idle_ticks`, standing still) more than
     /// `DOOR_PULL_IDLE` turns, in by the door. One per hut per scan; in a cell, the lowest index first.
     pub(crate) fn tend_hut_doors(&mut self, now: Tick) {
-        if !DOOR_PULL.fires(now, 0) {
+        if !self.auto_housing || !DOOR_PULL.fires(now, 0) {
             return;
         }
         let size = self.terrain.size() as i32;
@@ -243,7 +243,7 @@ impl GameMap {
             let Some(tribe) = b.owner.tribe() else {
                 continue;
             };
-            if !self.auto_housing[tribe.as_usize()] || !self.hut_with_room(k) {
+            if !self.hut_with_room(k) {
                 continue;
             }
             let f = b.kind.footprint();
@@ -276,7 +276,8 @@ impl GameMap {
     /// A computer tribe's own auto-housing (huts-and-training.md rule 3; rev/buildings.md "Repairs: who rebuilds a
     /// damaged building"): on the turns its idle brave looks for a plan (`joins_now`) and has joined none, it walks
     /// into the first of its tribe's built huts with room (creation order, not the nearest) within
-    /// `HOUSE_CELLS_COMPUTER`. A human tribe's brave never searches: only the door pull (`tend_hut_doors`) houses it.
+    /// `HOUSE_CELLS_COMPUTER`, whatever `auto_housing` says. A human tribe's brave never searches: only the door pull
+    /// (`tend_hut_doors`) houses it.
     /// Run after `tend_auto_work`, so a brave that just joined a plan is busy and stays on it.
     pub(crate) fn tend_auto_housing(&mut self) {
         let size = self.terrain.size() as i64;
@@ -290,11 +291,7 @@ impl GameMap {
             if !ready {
                 continue;
             }
-            let Some(owner) = u
-                .owner
-                .tribe()
-                .filter(|t| self.auto_housing[t.as_usize()] && self.ai_index(*t).is_some())
-            else {
+            let Some(owner) = u.owner.tribe().filter(|t| self.ai_index(*t).is_some()) else {
                 continue;
             };
             let cell = u.cell();
@@ -326,6 +323,9 @@ impl GameMap {
     /// (squared whole-cell distance; a computer tribe's `JOIN_CELLS_COMPUTER`), assigned as `Order::Build` would.
     /// Run before `tend_auto_housing`: a computer brave houses itself only when it joined nothing.
     pub(crate) fn tend_auto_work(&mut self) {
+        if !self.auto_work {
+            return;
+        }
         let size = self.terrain.size() as i64;
         for i in 0..self.units.len() {
             let u = &self.units[i];
@@ -337,7 +337,7 @@ impl GameMap {
             if !ready {
                 continue;
             }
-            let Some(owner) = u.owner.tribe().filter(|t| self.auto_work[t.as_usize()]) else {
+            let Some(owner) = u.owner.tribe() else {
                 continue;
             };
             let reach = if self.ai_index(owner).is_some() {
@@ -554,7 +554,7 @@ mod tests {
     /// A built small hut of blue's at (20, 20) cells, auto-work off so no plan pulls braves away.
     fn one_hut() -> (GameMap, BuildingId, (u16, u16)) {
         let mut map = bare();
-        map.auto_work = [false; crate::totem::TRIBES];
+        map.auto_work = false;
         let hut = map.add_building(Building::new(
             BuildingKind::Hut { size: 1 },
             TribeId::Blue,
@@ -651,7 +651,24 @@ mod tests {
     }
 
     #[test]
-    fn a_tribe_with_auto_housing_off_leaves_its_idle_brave_outside() {
+    fn a_computer_brave_still_houses_itself_with_auto_housing_off() {
+        let (mut map, hut, _) = one_hut();
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
+        map.auto_housing = false;
+        let brave = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (30 * 512, 20 * 512))
+            .id;
+        run_until(&mut map, 900, |m| {
+            m.unit(brave)
+                .unwrap()
+                .inside
+                .is_some_and(|i| i.building == hut)
+        })
+        .expect("its own search does not read the switch");
+    }
+
+    #[test]
+    fn with_auto_housing_off_a_huts_door_pulls_nobody_in() {
         let mut map = GameMap::sandbox_buildings();
         let hut = map
             .buildings
@@ -666,8 +683,8 @@ mod tests {
         let brave = map
             .spawn(TribeId::Blue, UnitKind::Brave, map.buildings[hut].door())
             .id;
-        map.auto_housing[TribeId::Blue.as_usize()] = false;
-        map.auto_work[TribeId::Blue.as_usize()] = false;
+        map.auto_housing = false;
+        map.auto_work = false;
         for _ in 0..600 {
             map.tick();
         }

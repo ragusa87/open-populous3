@@ -50,12 +50,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   `_CREATE_RETURN_MSG_ON_RMB_ZOOM`, `_OPEN_DLG_ON_RMB_DELETE`, `SET_MSG_ID`.
 - [ ] Check that levels 2100/2110/2131 (no script file) fall back to no script cleanly end to end.
 
-- [ ] `SET_AUTO_BUILD` / `SET_AUTO_HOUSE` are game-wide (rev/ai.md "Global idle and push switches"): OFF stops
-  every tribe's idle plan join / every hut's door pull, computer tribes included, whichever tribe's script ran it.
-  Ours keeps them per tribe and the scripts set blue's only (`ai_script.rs`, `GameMap::auto_work`/`auto_housing`);
-  make each one flag for all tribes. A computer tribe's own house search ignores `SET_AUTO_HOUSE`; ours gates it
-  by `auto_housing` too (`tend_auto_housing`, `enter.rs`).
-
 ## Tooling
 - [ ] A decompiled-listing pretty-printer in `pop3-ai-script`, so `just level-info` prints the level's tribes' scripts
   next to its things, triggers and markers.

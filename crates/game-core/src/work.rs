@@ -686,7 +686,7 @@ mod tests {
     /// their own.
     fn sandbox() -> GameMap {
         let mut map = GameMap::sandbox_buildings();
-        map.auto_work = [false; pop3_format::header::TRIBES];
+        map.auto_work = false;
         map
     }
 
@@ -994,7 +994,7 @@ mod tests {
         run_until(&mut map, 2000, |m| m.buildings[hut].stage() == Stage::Built).expect("repaired");
         // The builder, idle right outside a hut with room, would be pulled back in by its door
         // (`GameMap::tend_hut_doors`) before this checks it was ever properly released.
-        map.auto_housing = [false; crate::totem::TRIBES];
+        map.auto_housing = false;
         for _ in 0..60 {
             map.tick();
         }
@@ -1501,7 +1501,7 @@ mod tests {
             "on their way out"
         );
         // Out by the door with room inside: the door pull (`GameMap::tend_hut_doors`) would take some back in.
-        map.auto_housing = [false; crate::totem::TRIBES];
+        map.auto_housing = false;
         run_until(&mut map, 300, |m| {
             m.units
                 .iter()

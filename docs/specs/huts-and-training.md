@@ -85,8 +85,9 @@ hut (max size) hides the red bar, it does not show it at 0.
    used to say it empties the whole building, which shortcuts.md's own table never actually said, and
    contradicts its sibling row for a vehicle, "one follower gets out"). A hut that is dismantled or destroyed
    puts everyone out by the door.
-3. **Auto-housing** (done - `GameMap::tend_hut_doors`, `tend_auto_housing`, `enter.rs`; off for a tribe whose
-   `GameMap::auto_housing` a script's `SET_AUTO_HOUSE OFF` cleared, ai-scripts.md), as the original (rev/buildings.md
+3. **Auto-housing** (done - `GameMap::tend_hut_doors`, `tend_auto_housing`, `enter.rs`; the door pull is off for
+   every tribe while any script's `SET_AUTO_HOUSE OFF` holds, `GameMap::auto_housing`, ai-scripts.md; a computer
+   brave's own search ignores it), as the original (rev/buildings.md
    "Repairs: who rebuilds a damaged building", "the hut's door pull", live-checked "Live check on level 1"):
    - **The door pull, every tribe**: every 16 turns each built hut with room (people inside plus those walking in,
      below its capacity) scans the 3 × 3 cells round the cell one cell out from its door, in the traced order, and
@@ -175,8 +176,8 @@ hut (max size) hides the red bar, it does not show it at 0.
    building or fetching wood (`headcount::State::Housed`/`Working`). The income charges the spells first, the rest
    goes to the tribe's mana, capped at `MAX_MANA` (rev/economy.md "Mana rules"). Praying at a totem is its
    own gauge (worship.md), not mana.
-8. **Auto-work** (done - `GameMap::tend_auto_work`, `enter.rs`; off while `SET_AUTO_BUILD OFF`,
-   `GameMap::auto_work`), the original's idle join (rev/buildings.md "Repairs: who rebuilds a damaged building",
+8. **Auto-work** (done - `GameMap::tend_auto_work`, `enter.rs`; off for every tribe while any script's
+   `SET_AUTO_BUILD OFF` holds, `GameMap::auto_work`), the original's idle join (rev/buildings.md "Repairs: who rebuilds a damaged building",
    buildings.md "Blueprint"): a brave out in the open, idle 256 turns (then every 128, `enter::joins_now`),
    joins the first site of its tribe in creation order not built yet (a plan, under construction, damaged; ours
    also one being dismantled [ours]) whose roster is below its kind's idle cap (`max_joiners`: 4 / 6 / 8 huts, 12
