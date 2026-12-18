@@ -34,9 +34,30 @@ fn log_cursor(
     motion: Res<AccumulatedMouseMotion>,
     cursor: Res<crate::virtual_cursor::VirtualCursor>,
     time: Res<Time>,
+    (lock, hovered, look): (
+        Res<crate::virtual_cursor::LockCheck>,
+        Res<crate::hover::Hovered>,
+        Res<crate::virtual_cursor::CursorLook>,
+    ),
     mut backend_logged: Local<bool>,
     mut last_edge_log: Local<f32>,
+    mut was_free: Local<bool>,
 ) {
+    if lock.free != *was_free {
+        *was_free = lock.free;
+        info!(
+            "cursor-debug: lock {} (ours {:?}, system {:?})",
+            if lock.free { "FREE" } else { "held" },
+            cursor.position,
+            windows.iter().next().and_then(|(w, _)| w.cursor_position())
+        );
+    }
+    if hovered.is_changed() {
+        info!(
+            "cursor-debug: hovered {:?} at {:?} (look {:?})",
+            hovered.0, cursor.position, *look
+        );
+    }
     if !*backend_logged && let Some(h) = handles.iter().next() {
         info!(
             "cursor-debug: display backend {}",

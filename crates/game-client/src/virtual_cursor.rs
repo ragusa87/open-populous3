@@ -441,6 +441,7 @@ impl Plugin for VirtualCursorPlugin {
             .init_resource::<PointerDrawnByMenu>()
             .init_resource::<CursorLook>()
             .init_resource::<PointerImages>()
+            .init_resource::<LockCheck>()
             .add_systems(Startup, spawn_sprite)
             .add_systems(
                 Update,
@@ -526,7 +527,7 @@ const LOCK_FRAMES: u8 = 3;
 
 /// Whether the lock asked for actually holds. A compositor may grant it late (Wayland: only once the window is
 /// clicked), and till then the system pointer moves on its own: ours follows it rather than fighting it.
-#[derive(Default, Debug, Clone, Copy, PartialEq)]
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq)]
 pub struct LockCheck {
     pub free: bool,
     still: u8,
@@ -558,7 +559,7 @@ fn move_cursor(
     mut cursor: ResMut<VirtualCursor>,
     mut windows: Query<(Entity, &mut Window), With<PrimaryWindow>>,
     mut events: MessageWriter<WindowEvent>,
-    mut lock: Local<LockCheck>,
+    mut lock: ResMut<LockCheck>,
 ) {
     let Ok((entity, mut window)) = windows.single_mut() else {
         return;
