@@ -5,8 +5,8 @@ Open work on buildings, huts and training huts. Facts and traced behaviour: [bui
 Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Placing plans
-- [ ] Shift + right click while a plan is held removes a plan of the player's under the cursor (ours puts the held
-  plan away); the guard post's own marks ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
+- [ ] The guard post's own marks while its plan is held (rev/ui.md "Holding a building plan";
+  [buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
 - [ ] Blueprint: tune `STEEP_SPREAD` (200, placeholder); check the door side (local -z) of kinds other than the boat
   hut against the original objects ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
 - [ ] Spacing between buildings (rev/buildings.md "Building placement: spacing, facing, footprints, styles,

@@ -180,9 +180,9 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
 - As the original (rev/ui.md "Holding a building plan" [exe]; `blueprint::keeps_holding`): a plain click
   places it and stops holding the plan; Ctrl or Alt + click keeps it for another (walls stay held anyway); a
   refused spot plays the "wrong" buzz (0x25) and keeps it; a placed one the stamp (0x24), a turn (Space) its sound
-  (0x26); right click or Esc puts it away (Esc then does not pause the game). Not done from that section: Shift +
-  right click while a plan is held removing a plan of the player's under the cursor (ours puts the held plan away),
-  and the guard post's own marks.
+  (0x26); right click or Esc puts it away (Esc then does not pause the game); Shift + right click keeps it and
+  removes the player's plan (or camp fire) under the cursor (`selection::shift_right_click`). Not done from that
+  section: the guard post's own marks.
 - The braves selected when placing are assigned to it. Later, selecting braves and clicking the site assigns them
   (`Command::Assign { player, site, units }`).
 - A site needs at least one assigned brave to progress (none: it just waits); each kind has only a maximum.
