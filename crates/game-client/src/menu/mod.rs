@@ -409,6 +409,7 @@ fn menu_from_env(
 fn env_stack(value: &str) -> Option<(Vec<Page>, bool)> {
     use Page::*;
     Some(match value {
+        "pause" => (vec![Paused], true),
         "shortcuts" => (vec![Paused, OptionsGame, Shortcuts], true),
         "options" | "audio" => (vec![Paused, OptionsSound], true),
         "save" => (vec![Paused, SaveGame], true),
