@@ -1,6 +1,6 @@
-//! Moving through the menus (rev/menus.md "Front-end menus", "Input"): pure, no drawing. Keyboard focus and
-//! mouse hover are kept apart: keys move the focus and leave mouse mode, the mouse hovers without moving the focus,
-//! the highlight follows whichever mode is on. Each page remembers its focused entry between visits.
+//! Moving through the menus (rev/menus.md "Front-end menus", "Input"): pure, no drawing. One entry is always the
+//! active one, lit: keys move it and leave mouse mode, hovering an entry makes it the active one [ours: the original
+//! keeps hover apart from the keyboard focus]. Each page remembers its active entry between visits.
 
 use super::Start;
 use super::pages::{Action, Context, Page, entries};
@@ -60,7 +60,7 @@ pub struct MenuNav {
     stack: Vec<Page>,
     focus: BTreeMap<Page, usize>,
     pub hover: Option<usize>,
-    /// Mouse mode: the highlight is the hovered entry; else the focused one.
+    /// Mouse mode: the pointer lights the shadows and draws the glow.
     pub mouse: bool,
     pub ctx: Context,
     /// The level page's entry to open on (`levels::entry_focus`).
@@ -126,13 +126,9 @@ impl MenuNav {
         }
     }
 
-    /// The entry drawn highlighted: hovered in mouse mode, focused otherwise.
+    /// The entry drawn highlighted: the active one, last hovered or moved to by a key.
     pub fn highlighted(&self) -> Option<usize> {
-        if self.mouse {
-            self.hover
-        } else {
-            Some(self.focus())
-        }
+        Some(self.focus())
     }
 
     /// The focus `delta` focusable entries on, wrapping.
@@ -184,6 +180,9 @@ impl MenuNav {
             NavInput::Hover(i) => {
                 self.mouse = true;
                 self.hover = i.filter(|&i| self.entries().get(i).is_some_and(|e| e.1.focusable()));
+                if let Some(i) = self.hover {
+                    self.focus.insert(self.page(), i);
+                }
                 None
             }
             NavInput::Click(i) => {
@@ -342,24 +341,33 @@ mod tests {
     }
 
     #[test]
-    fn hover_highlights_without_moving_the_focus() {
+    fn hover_makes_an_entry_the_active_one_and_one_is_always_lit() {
         let mut nav = MenuNav::default();
         press(&mut nav, &[Down]);
         assert_eq!(nav.highlighted(), Some(1));
         nav.input(Hover(Some(3)));
-        assert_eq!((nav.highlighted(), nav.focus()), (Some(3), 1));
+        assert_eq!((nav.highlighted(), nav.focus()), (Some(3), 3));
         nav.input(Hover(None));
-        assert_eq!(nav.highlighted(), None, "mouse mode, over nothing");
+        assert_eq!(
+            nav.highlighted(),
+            Some(3),
+            "over nothing: the last hovered stays lit"
+        );
         nav.open(Page::OptionsSound);
+        let before = nav.highlighted();
         nav.input(Hover(Some(4)));
         assert_eq!(
             nav.highlighted(),
-            None,
-            "the active tab's label does not light up"
+            before,
+            "the active tab's label does not take it"
         );
         nav.back();
         nav.input(Down);
-        assert_eq!(nav.highlighted(), Some(2), "a key leaves mouse mode");
+        assert_eq!(
+            nav.highlighted(),
+            Some(4),
+            "a key moves on from the hovered one"
+        );
         assert_eq!(nav.input(Click(5)), None);
         assert_eq!(
             nav.page(),

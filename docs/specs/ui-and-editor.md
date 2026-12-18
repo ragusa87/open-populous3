@@ -514,9 +514,10 @@ to the level page instead of the main menu; `MENU=levels` opens the level page f
 Input, as the original's: Up/Down (W/S) move the keyboard focus over the entries that take it (not a locked level,
 an unloadable save or the active tab), wrapping; Enter/Space pick; Left/Right (A/D) step a value back/on (volume
 10 %, game speed, a toggle flips; on the level page, the focus along the row); Esc goes back a page (Backspace too,
-below the root). The mouse is kept apart: moving it enters mouse mode, where the hovered entry is highlighted and
-reacts to a left click (pick) or a right click (step back); a navigation key leaves mouse mode and the highlight is
-the focus again; hovering never moves the focus. Each page remembers its focused entry between visits.
+below the root). One entry is always the active one, lit: hovering an entry makes it the active one [ours: the
+original keeps hover apart and never moves the focus with it, rev/menus.md "Input"], a left click picks it, a right
+click steps it back; moving the mouse enters mouse mode (the pointer lights the shadows and draws the glow), a
+navigation key leaves it and moves on from the active entry. Each page remembers its active entry between visits.
 Esc in the game (once an open view-presets menu is closed) pauses: the mouse is released (`VirtualCursor::request`)
 and the pause menu shows over the frozen, dimmed game: Resume (or Esc), Restart > "Restart this game?" (not on a
 loaded save: a new game or sandbox built afresh), Save game, Load game (not in the tutorial: the original's short
