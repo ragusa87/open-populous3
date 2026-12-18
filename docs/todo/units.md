@@ -34,11 +34,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   person. Ours: `REINCARNATION` 467 / `REINCARNATION_DROWNED` 332 "after her death": check which turn ours lands
   on and shift by one if it is early; update the constants' comments (332 is measured now).
 
-- [ ] Tutorial braves' life (rev/people.md "Starting and maximum life" [exe]): in the tutorial every
-  new brave of tribe 0 (the player) is rolled again on twice its `LIFE_`: 1500-1999 instead of 750-999, a second
-  generator draw after the normal one. Ours (`Health::at_birth`) never doubles, so tutorial braves die twice as
-  fast as the original's.
-
 ## Statuses and physics
 - [ ] Statuses (units.md, spells.md): invisibility
   flickering faster near its end (timer >= 24 steady, then blink masks 4 / 2 / 1 at 14-23 / 6-13 / 1-5, one step

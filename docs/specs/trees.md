@@ -33,7 +33,8 @@
 - A tree does not grow back while a building (plan included) stands on it, and buildings can only be placed over
   size-0 trees (`placement::blocked_at`, tests `sea_buildings_sites_trees_fires_and_totems_block`,
   `work::tests::trees_under_a_building_do_not_grow_back`).
-- Trees do not block walking yet (whether full trees are walked around in the original is not checked).
+- Trees do not block walking, as in the original: no walk code reads their cell flag; they only block building and
+  camp fire (guard post) placement (rev/orders.md "Guard posts (the camp fire)").
 
 ## Burning (`Tree::ignite`, client `burning_trees.rs`)
 From rev/fire.md "Ground fire, ignited trees, and a burning building's flame" [exe]:

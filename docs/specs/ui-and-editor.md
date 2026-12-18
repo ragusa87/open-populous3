@@ -560,7 +560,8 @@ original keeps the same bit in its options (rev/levels.md "The tutorial level", 
 No goes on as New game otherwise would (the intro movie, then the level page).
 Its rules (rev/levels.md "Campaign progress and the tutorial flag", the 23 readers; `game_core::tutorial`,
 `GameMap::tutorial_rules` at load, `GameMap::hold_tutorial_mana` each tick): the player's (blue's) people spawn
-with doubled life (`Health::doubled`, at load and every spawn), blue cannot light a camp fire, the original's
+with doubled life (`Health::doubled`, at load and every spawn: the original rolls a new brave's life again on
+twice its `LIFE_`, rev/people.md "Starting and maximum life"; ours doubles the first roll, the same range), blue cannot light a camp fire, the original's
 guard post (its tile left empty, `hud::build::player_tiles`; `GameMap::place_campfire` refuses it), red's mana is held at 1 000 000, no stranded damage, preachers look for targets every turn,
 the preachee timer starts full and every conversion roll succeeds (sermon.md), Blast's blast is the short lethal one
 (spells.md "Blast"); Shift +/- (game speed: pause still works) and F8/F9 (quick load/save) do nothing
