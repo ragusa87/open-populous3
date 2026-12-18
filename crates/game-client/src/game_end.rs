@@ -1,18 +1,19 @@
-//! The match's end (`docs/specs/outcome.md`): once `GameMap::outcome` is set (automatic elimination, or
-//! Armageddon), a short hold lets the final blow finish playing, then a dialog takes over (`AppState::Ended`),
-//! reusing the exact freeze mechanism `AppState::Paused` already gets for free (everything in `menu::Gameplay`
-//! stops). Dismissing it leaves for the main menu, the same `menu::leave_to_menu` the pause menu uses.
+//! The match's end (`docs/specs/outcome.md`), the original's flow (rev/ui.md "Player input: the keymap and HUD
+//! clicks"): once `GameMap::outcome` is set (automatic elimination, Armageddon or the script), the game plays on,
+//! a line at the top saying how it ended, until Space (with no plan held and no flyby to skip) opens the end
+//! dialog, the level's status screen (`AppState::Ended`, everything in `menu::Gameplay` frozen as when paused),
+//! with every tribe's numbers (`status_screen::status_rows`). Only Space (or a click on its button) closes it,
+//! leaving for the main menu, the same `menu::leave_to_menu` the pause menu uses. In the tutorial Space leaves at
+//! once, with no dialog (rev/levels.md "Campaign progress and the tutorial flag").
 
 use crate::boot::LoadTarget;
 use crate::levels::{Progress, playing_campaign};
 use crate::menu::{AppState, DIM, GameSetup, HIGHLIGHT, ITEM, MenuNav, TEXT, leave_to_menu};
-use crate::sim_time::SimNow;
 use crate::ui_button::Interaction;
-use crate::units::{PLAYER, SimClock};
+use crate::units::PLAYER;
 use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
 use game_core::outcome::Reason;
-use game_core::time::Tick;
 use game_core::tribes::TribeId;
 
 /// How the local player should read the result: did their tribe win, lose, or is there no local tribe to judge it
@@ -73,19 +74,25 @@ pub fn campaign_won(verdict: Verdict, campaign: Option<u8>) -> Option<u8> {
     campaign.filter(|_| verdict == Verdict::Victory)
 }
 
-/// Seconds held on the final moment before the dialog appears — long enough for the last blow's animation to
-/// finish playing, not a mid-swing cut. The simulation keeps running normally during this window.
-const HOLD_SECS: f32 = 2.0;
+/// What Space does once the match is over and nothing comes first (a held plan, a flyby to skip;
+/// `keymap::space_action`): the end dialog, or in the tutorial straight out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndStep {
+    Dialog,
+    Leave,
+}
 
+pub fn end_step(over: bool, space: crate::keymap::SpaceAction, tutorial: bool) -> Option<EndStep> {
+    (over && space == crate::keymap::SpaceAction::Other).then_some(if tutorial {
+        EndStep::Leave
+    } else {
+        EndStep::Dialog
+    })
+}
+
+/// The tutorial's Space at the end: leave without the dialog (`leave_at_once`).
 #[derive(Resource, Default)]
-struct EndingWatch {
-    game: u32,
-    seen: Option<Tick>,
-}
-
-fn ready_to_end(seen: Option<Tick>, now: SimNow, hold: f32) -> bool {
-    seen.is_some_and(|start| now.secs_since(start) >= hold)
-}
+struct LeaveAtOnce(bool);
 
 #[derive(Component)]
 struct EndRoot;
@@ -93,7 +100,13 @@ struct EndRoot;
 struct EndHeadline;
 #[derive(Component)]
 struct EndSubtext;
-/// The "Press Enter or click to continue" button: only a click actually on it dismisses the dialog, not anywhere
+/// Every tribe's numbers in the dialog.
+#[derive(Component)]
+struct EndStats;
+/// The line at the top once the match is over, until Space.
+#[derive(Component)]
+struct EndHint;
+/// The "Press Space or click to continue" button: only a click actually on it dismisses the dialog, not anywhere
 /// on screen (the backdrop behind it is not itself clickable).
 #[derive(Component)]
 struct DismissButton;
@@ -102,12 +115,12 @@ pub struct GameEndPlugin;
 
 impl Plugin for GameEndPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<EndingWatch>()
+        app.init_resource::<LeaveAtOnce>()
             .init_resource::<LastWin>()
-            .add_systems(Startup, spawn_end_root)
+            .add_systems(Startup, (spawn_end_root, spawn_hint))
             .add_systems(
                 Update,
-                detect_ending
+                (end_keys, show_hint)
                     .in_set(crate::menu::Gameplay)
                     .run_if(in_state(AppState::Playing)),
             )
@@ -121,30 +134,89 @@ impl Plugin for GameEndPlugin {
             .add_systems(OnEnter(AppState::Ended), record_win)
             .add_systems(
                 Update,
-                (dismiss_keys, dismiss_mouse).run_if(in_state(AppState::Ended)),
+                (leave_at_once, dismiss_keys, dismiss_mouse).run_if(in_state(AppState::Ended)),
             );
     }
 }
 
-fn detect_ending(
+/// Space once the match is over: the end dialog, or in the tutorial straight out.
+fn end_keys(
+    keys: Res<ButtonInput<KeyCode>>,
     map: Res<CurrentMap>,
-    clock: Res<SimClock>,
-    now: Res<SimNow>,
-    mut watch: ResMut<EndingWatch>,
+    blueprint: Res<crate::blueprint::Blueprint>,
+    mut leave: ResMut<LeaveAtOnce>,
     mut state: ResMut<NextState<AppState>>,
 ) {
-    if watch.game != clock.game {
-        *watch = EndingWatch {
-            game: clock.game,
-            seen: None,
-        };
+    if !keys.just_pressed(KeyCode::Space) {
+        return;
     }
-    if watch.seen.is_none() {
-        watch.seen = map.0.outcome.map(|o| o.at);
-    }
-    if ready_to_end(watch.seen, *now, HOLD_SECS) {
+    let space =
+        crate::keymap::space_action(blueprint.is_active(), crate::flyby::space_skips(&map.0));
+    if let Some(step) = end_step(map.0.outcome.is_some(), space, map.0.tutorial) {
+        leave.0 = step == EndStep::Leave;
         state.set(AppState::Ended);
     }
+}
+
+/// The tutorial's end: out to the main menu at once.
+fn leave_at_once(
+    mut leave: ResMut<LeaveAtOnce>,
+    mut game: GameSetup,
+    mut nav: ResMut<MenuNav>,
+    mut state: ResMut<NextState<AppState>>,
+) {
+    if std::mem::take(&mut leave.0) {
+        dismiss(&mut game, &mut nav, &mut state, None);
+    }
+}
+
+/// The line at the top once the match is over: how it ended, and Space to go on.
+fn show_hint(map: Res<CurrentMap>, mut hint: Query<(&mut Text, &mut Visibility), With<EndHint>>) {
+    let Ok((mut text, mut vis)) = hint.single_mut() else {
+        return;
+    };
+    let Some(outcome) = map.0.outcome else {
+        vis.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    let v = verdict(outcome.winner, Some(PLAYER), |a, b| {
+        map.0.tribes.same_team(a, b)
+    });
+    let line = hint_line(&end_view(v, outcome.reason, Vec::new()).headline);
+    if text.0 != line {
+        text.0 = line;
+    }
+    vis.set_if_neq(Visibility::Inherited);
+}
+
+pub fn hint_line(headline: &str) -> String {
+    format!("{headline} - press Space to continue")
+}
+
+fn spawn_hint(mut commands: Commands, overlay: Single<Entity, With<crate::camera::OverlayCamera>>) {
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                top: px(80),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            UiTargetCamera(*overlay),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            EndHint,
+            Text::new(""),
+            TextFont {
+                font_size: FontSize::Px(22.0),
+                ..default()
+            },
+            TextColor(TEXT),
+            TextShadow::default(),
+            Visibility::Hidden,
+        ));
 }
 
 fn spawn_end_root(
@@ -189,6 +261,15 @@ fn spawn_end_root(
                 TextColor(TEXT.with_alpha(0.8)),
             ));
             root.spawn((
+                EndStats,
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(15.0),
+                    ..default()
+                },
+                TextColor(TEXT),
+            ));
+            root.spawn((
                 DismissButton,
                 crate::ui_button::button(),
                 Node {
@@ -201,7 +282,7 @@ fn spawn_end_root(
                 BorderColor::all(HIGHLIGHT),
             ))
             .with_child((
-                Text::new("Press Enter or click to continue"),
+                Text::new("Press Space or click to continue"),
                 TextFont {
                     font_size: FontSize::Px(13.0),
                     ..default()
@@ -216,12 +297,14 @@ fn show_ended(
     map: Res<CurrentMap>,
     mut root: Query<&mut Visibility, With<EndRoot>>,
     mut headline: Query<&mut Text, (With<EndHeadline>, Without<EndSubtext>)>,
-    mut subtext: Query<&mut Text, With<EndSubtext>>,
+    mut subtext: Query<&mut Text, (With<EndSubtext>, Without<EndHeadline>, Without<EndStats>)>,
+    mut stats: Query<&mut Text, (With<EndStats>, Without<EndHeadline>, Without<EndSubtext>)>,
+    leave: Res<LeaveAtOnce>,
 ) {
     let Ok(mut vis) = root.single_mut() else {
         return;
     };
-    if *state.get() != AppState::Ended {
+    if *state.get() != AppState::Ended || leave.0 {
         *vis = Visibility::Hidden;
         return;
     }
@@ -242,6 +325,14 @@ fn show_ended(
     }
     if let Ok(mut t) = subtext.single_mut() {
         t.0 = view.subtext;
+    }
+    if let Ok(mut t) = stats.single_mut() {
+        let rows = crate::status_screen::visible_rows(
+            crate::status_screen::status_rows(&map.0),
+            PLAYER,
+            true,
+        );
+        t.0 = crate::status_screen::status_text(map.0.now.to_wire(), &rows);
     }
 }
 
@@ -312,12 +403,7 @@ fn dismiss_keys(
     mut nav: ResMut<MenuNav>,
     mut state: ResMut<NextState<AppState>>,
 ) {
-    if keys.any_just_pressed([
-        KeyCode::Enter,
-        KeyCode::NumpadEnter,
-        KeyCode::Space,
-        KeyCode::Escape,
-    ]) {
+    if keys.just_pressed(KeyCode::Space) {
         dismiss(&mut game, &mut nav, &mut state, last.0);
     }
 }
@@ -426,15 +512,13 @@ mod tests {
     }
 
     #[test]
-    fn ready_to_end_waits_for_the_hold() {
-        let start = Tick::from_wire(0);
-        let at = |t: u32| SimNow {
-            tick: Tick::from_wire(t),
-            frac: 0.0,
-        };
-        assert!(!ready_to_end(Some(start), at(0), HOLD_SECS));
-        assert!(!ready_to_end(None, at(1_000), HOLD_SECS));
-        let ticks_for_hold = (HOLD_SECS / crate::sim_time::TICK_SECS).ceil() as u32;
-        assert!(ready_to_end(Some(start), at(ticks_for_hold), HOLD_SECS));
+    fn space_opens_the_end_dialog_once_over_or_leaves_the_tutorial() {
+        use crate::keymap::SpaceAction::{Other, SkipFlyby, TurnPlan};
+        assert_eq!(end_step(false, Other, false), None, "still playing");
+        assert_eq!(end_step(true, TurnPlan, false), None, "the plan first");
+        assert_eq!(end_step(true, SkipFlyby, false), None, "the flyby first");
+        assert_eq!(end_step(true, Other, false), Some(EndStep::Dialog));
+        assert_eq!(end_step(true, Other, true), Some(EndStep::Leave));
+        assert_eq!(hint_line("Victory"), "Victory - press Space to continue");
     }
 }

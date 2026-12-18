@@ -18,10 +18,15 @@ client-side, a small happy jump and celebrating pose on every one of theirs (`un
 `bounce_start`, our own invented stand-in, not traced from the original) — the "victory lap" epilogue. The losing
 side's survivors just stand there, frozen like everyone else, not celebrating.
 
-Client-side, the win/lose dialog (`game_end.rs`, `AppState::Ended`: headline, reason, every tribe's survivor count;
-wording and art our own, not compared with the original's screens; dev hooks `GAME_END=victory|defeat|draw` and
-`GAME_END=eliminate:<tribe>`) shows once a short hold lets the final blow's
-animation finish; unlike `AppState::Paused`, `Ended` does **not** freeze the simulation or rendering (`menu::Gameplay`
+Client-side, the original's flow (rev/ui.md "Player input: the keymap and HUD clicks"): once the outcome is set the
+game plays on, a line at the top saying how it ended and that Space goes on (`game_end::hint_line`), until Space
+(with no plan held and no flyby to skip, `game_end::end_step`) opens the win/lose dialog, the level's status screen
+(`game_end.rs`, `AppState::Ended`: headline, reason, the time played and every tribe's people, built buildings and
+mana, `status_screen::status_rows`; wording and art our own, the original's screen's contents not traced; dev
+hooks `GAME_END=victory|defeat|draw`, straight to the dialog, and `GAME_END=eliminate:<tribe>` with
+`GAME_END_TICKS` of at least 16, the tribe-out check's rhythm). Only Space (or a click on its button) closes it,
+leaving the level. In the tutorial Space leaves at once, with no dialog (rev/levels.md "Campaign progress and the
+tutorial flag"). Unlike `AppState::Paused`, `Ended` does **not** freeze the simulation or rendering (`menu::Gameplay`
 runs in both `Playing` and `Ended`) — only manual input (camera, selection, orders, spell-casting) is locked
 (`armageddon::input_locked`), so the epilogue above is actually visible behind the dialog.
 
