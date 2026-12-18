@@ -466,10 +466,29 @@ Own sub-states (+0x2D, jump table 0x479CBC):
 | Sub | Turns | What happens |
 |---|---|---|
 | 0 | the firing turn | sway amplitude = 5, then sub 1 |
-| 1 | until the totem is gone | first turn: the head's drawable becomes draw class 10, object 157 (0x4A66C0(head, 10, 157), its `morph_index` copied to head +0x3B), 3 stages to go (head +0x78 and effect +0x76 = 4, then 3). Every turn: 3 faces (class_counter & 3 == 0) or 2 faces of the current stage shatter into flying debris (0x407860 mode 1, stage bit = head +0x78, physics randomised, a smoke puff each); a turn that shatters nothing ends the stage; after the 3rd stage, sub 2 |
+| 1 | 99 | first turn: the head's drawable becomes draw class 10, object 157 (0x4A66C0(head, 10, 157), its `morph_index` copied to head +0x3B), 3 stages to go (head +0x78 and effect +0x76 = 4, then 3). Every turn: up to 3 faces (class_counter & 3 == 0) or 2 of the current stage shatter into flying debris (0x407860 mode 1, physics randomised, a smoke puff each), see "Shatter" below; a turn that shatters nothing ends the stage; after the 3rd stage, sub 2 |
 | 2 | 1 | pause, then sub 3 |
 | 3 | 24 (2 s) | on entry: sound 0xB2 once, angel inner step +0xA8 = 4 (start the rise); counts down, then sub 4 |
 | 4 | same turn | angel inner step = 2 (end the rise), head +0x7C = 1 (meaning not traced), objs0 f1 = 5, the effect deletes itself |
+
+**Shatter** (0x479B4A, 0x407860 with mode 1; face flag byte facs0 +0x3B):
+```text
+stage 3 takes the faces with bit 3 clear; stage 2 those with bit 3 set and bit 2 clear;
+stage 1 those with bit 2 set and bit 1 clear (in face order)
+turn k of a stage (k = 0, 1, ...; effect +0x78): skip the stage's first k faces, shatter the next 2 or 3
+the turn with k = the stage's face count shatters nothing: the stage ends
+```
+The skip grows by one face a turn while 2-3 faces go each turn, so most faces fly off two or three times (a
+sliding window, not a partition). A stage of N faces lasts N + 1 turns. Object 157 in banks 2-7 (every level: a
+header bank 0 loads bank 2) has 120 faces: 60, 25 and 11 for stages 3, 2, 1 (24 never shatter), so sub 1 lasts
+61 + 26 + 12 = **99 turns (8.25 s)**, from the shipped object data.
+
+**No sideways motion while it rises** (0x4DDB30, the angel's flight step, run every turn from state 28's shared
+tail 0x4DD482): flight mode 7 (the climb-out) skips the speed ramp and the move entirely, so only the climb code
+changes the angel's height. In the cruise and the squadron launch (flight mode 1) the speed `+0x5F`, zeroed at the
+promotion, ramps toward the target speed `+0x68`, which nothing on this path writes (inferred 0: no writer
+found from the spawn to raw 12): the leader turns (the sway, the 512 turn) but stays over the head. The wingmen's
+sideways slides are the explicit 116-a-turn position steps above.
 
 **The angel** is a real, fully initialised one: `alloc_unit` runs `init_unit_class` (0x4ED580; the one-shot skip
 flag 0x89CE37 is not set here), so type 8's init plays sound 0xD8 and `init_person` puts it in person state 28,
@@ -507,16 +526,14 @@ runs state 28 once at once; its ground-shadow companion is copied from the paren
 **Timeline** at 12 turns a second, from the firing turn T (estimate, not measured):
 - T: the angel of the praying tribe appears 600 above the head facing away (sound 0xD8) and hovers, swaying more
   and more widely; sound 0xC5 every 4 turns.
-- Sub 1: the totem breaks up stage by stage, 2-3 pieces a turn (length set by object 157's faces, not counted).
+- Sub 1: the totem breaks up in 3 stages, 2-3 pieces a turn, 99 turns (8.25 s).
 - One turn's pause, then sound 0xB2 and 24 turns (2 s) of the angel rising slowly out of the head.
 - The effect ends. The angel cruises 18 turns (1.5 s), then over 72 turns (6 s) calls up its squadron: 2 wingmen,
   32 turns later 2 more, each pair spreading sideways into a V.
 - The leader starts hunting 72 turns after the launch began; wingmen 2-5 follow 24, 40, 56 and 72 turns after it.
 - From then on: five ordinary hunting angels of the praying tribe.
 
-**Not traced**: how many turns the shatter takes (3 face groups of object 157, stage bits 3, 2, 1, at 2-3 faces
-a turn plus one empty turn per stage; countable from the objs0/facs0 data); what draw class 10 renders and whether
+**Not traced**: what draw class 10 renders and whether
 object 157 is the winged death head's breakable twin; the head's +0x7C = 1, and how the head's own sink (when the
 firing used up the trigger, rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic, prison")
-overlaps the shatter; whether the new angel first ticks on the firing turn or the next (list order); whether the
-climb-out angel moves horizontally (speed zeroed at the promotion, flight mode 7 not read).
+overlaps the shatter; whether the new angel first ticks on the firing turn or the next (list order).

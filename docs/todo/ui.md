@@ -16,8 +16,8 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
 - [ ] Dialog details (rev/ui.md "Planet view, dialog and panel details"): OK/Delete/keyboard OK shrink back into
   the icon when the dialog grew from one, Exit does not; an icon pushing the one above it (the original passes
   speed along the stack; ours clamps).
-- [ ] [spec] Message dialog (rev/ui.md "Message dialog assets and colours"): whether the fill 1462 is repeated or
-  stretched over the inner tiles (ours: repeated), the text's place in the box and the wrap width.
+- [ ] Message dialog (rev/ui.md "Dialog layout"): wrap the text at the 3D view's width × 5/8 (view width minus
+  12/32 of it), block centred in the box, top one button height below the box top. The fill repeated, as ours.
 - [ ] Tower alert (same section): an enemy standing in the player's tower coverage, recorded 96 turns, sound 0x23
   repeating every 32 turns; Space jumps to it. The "dismiss/clear all notifications" pair is really the
   group-number display: hold `,` (scan code 0x33) to show grouped units' numbers 1-6.
@@ -41,12 +41,10 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   - the colour buttons' tooltip with the original's tribe names: text 952 with "Player", "Dakini", "Chumara",
     "Matak" in single player (ours: "Red"...).
 - [ ] Shaman box fight colour (rev/ui.md "Side panel: layout, spell tiles, followers row, tooltips", "Box and bar
-  fills"): the box's fill is the (125, 4, 4) entry while she is in person state 25 or 29 (a fight) and a game flag
-  is set; ours never draws it.
-- [ ] [spec] Which game flag gates the shaman box's fight colour (rev/ui.md "Box and bar fills", "a game flag ...
-  unidentified"): what sets and clears it, so the colour shows when the original shows it.
-- [ ] [spec] Commandee toggle frames: whether hovering the toggle while it is on draws the hovered frame (776) or
-  keeps the on frame (785) (rev/ui.md "Side panel" layout table; ours: 776).
+  fills"): the box's fill blinks to the (125, 4, 4) entry, 4 frames on and 4 off (a counter of drawn frames),
+  while she is in person state 25 or 29 (a fight) and has lost at most 225 life; ours never draws it.
+- [ ] Commandee toggle frames (rev/ui.md "Side panel" layout table): while it is on, hovering or holding it keeps the
+  on frame 785 (ours: 776); 776 only while it is off.
 - [ ] The original panel's colours from the level's palette (ui-and-editor.md "Original panel"): `IconImages`
   draws the panel's sprites, UI colour entries and the mana bar's raw indices through theme 0's palette.
 - [ ] Followers page, rows by the original's state rule (rev/ui.md "Followers page") instead of

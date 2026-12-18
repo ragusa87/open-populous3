@@ -395,8 +395,9 @@ about 57 px then 2 px; an alert about 20 px; a Return Zoom icon barely lifts.
   below).
 - **Dialog buttons**: the large 9-slice button frame, hfx 821-829 normal, 830-838 hovered, 839-847 pressed (not
   the Build panel's 794/803/812 sets).
-- **Dialog layout** (from the dialog font's letter "A", width `aw`, height `ah`): text wrapped, lines left-aligned,
-  one `ah` apart; button height `1.375 ah`, width = label + 2 button heights, gap `3 aw`, padding `1.5 aw`; box =
+- **Dialog layout** (from the dialog font's letter "A", width `aw`, height `ah`): text wrapped at the 3D view's
+  width minus 12/32 of it (about 5/8 of the view, 0x4AFEF1), lines left-aligned, one `ah` apart; the text block
+  centred horizontally in the box, its top one button height below the box top; button height `1.375 ah`, width = label + 2 button heights, gap `3 aw`, padding `1.5 aw`; box =
   the wider of the text and the button row plus padding, height = text + button + 5 paddings, both rounded up to
   whole frame tiles; centred horizontally in the 3D view, top at 1/32 of the view's height; buttons `0.75 ah` above
   the bottom, a single one under the text's left edge, two or three spread across the text width.
@@ -413,7 +414,7 @@ Every pixel of the dialog comes from the user's install; nothing is a fixed colo
 | frame corners | `data/hfx0-0.dat` 1450 TL, 1451 TR, 1452 BL, 1453 BR | native size, 1/3 over the scene |
 | top / bottom edges | 1454-1457: tile i = 1 .. cols-2, odd i 1455 / 1457, even i 1454 / 1456 | native size, 1/3 over the scene |
 | left / right edges | 1458-1461: rows 1 .. rows-2, 1459 / 1461 when cols is even or <= 2, else 1458 / 1460 | native size, 1/3 over the scene |
-| fill | 1462, one quad over the inner (cols-2) x (rows-2) tiles | 1/3 over the scene |
+| fill | 1462, one quad over the inner (cols-2) x (rows-2) tiles, repeated at native size (flags 0x4/0x8 keep the quad's texel extent at the inner size instead of the sprite's, 0x4F995C) | 1/3 over the scene |
 | text and button labels | `data/f00t3-0.dat` at 640x480 or more, else `f00t4-0.dat` (`0x8928DE`) | opaque, the glyphs' own colours |
 | buttons | `hfx0-0.dat` 9-slice 821-829 normal, 830-838 hovered, 839-847 pressed (0x4A2560); within a set: +0 TL, +1 TR, +2 BL, +3 BR, +4 top, +5 bottom, +6 left, +7 right, +8 centre (table 0x5CACC8 = 821, 825, 822, 827, 829, 828, 823, 826, 824 in TL T TR L C R BL B BR slots); 8x8 pieces, edges and centre repeated to the exact size, the last tile cut | opaque |
 
@@ -690,7 +691,7 @@ Layout in 640x480 units (all sprites `hfx0-0.dat`):
 | Minimap ("Minimap and planet view") | 0,0 100x96 | round rock frame 690-697 (86-89 at 512 px wide or less) |
 | Tabs Build / Spells / Followers (radio, Spells on at start) | x 0/32/64, y 86, 34x27 | bodies, the same three for every tab: 740 closed, 758 open, 749 hovered or a mouse button held on it; icons 676 / 678 / 680, +1 only while a mouse button is held on the tab (the open tab keeps the plain, dark icon) |
 | Info and followers backing | y 110 and 149, 100x64 | 701-706, bottom edge 559/562/560 |
-| Commandee toggle (below) | 6,122 24x18 | frames 767 off, 785 on, 776 hovered or held; icon 875 off (the globe in the large square), 877 on (the small square), +1 while a mouse button is held on it |
+| Commandee toggle (below) | 6,122 24x18 | frames 767 off, 785 on (also when hovered or held: on wins, 0x4A1F0B), 776 hovered or held while off; icon 875 off (the globe in the large square), 877 on (the small square), +1 while a mouse button is held on it |
 | Shaman box (live figure) | 33,114 30x35 | frames 713, 722 hovered; filled inside (see below), then the figure |
 | "?" query button | 64,114 13x12 | frames 1005 / 1014 / 996; glyph 105 (106 above 800 px wide) |
 | Shaman life bar, vertical | 64,126 10x22 | thin frame 1014-1021; fill below |
@@ -706,7 +707,9 @@ indices of the level palette.
 ```text
 shaman box   inside the frame (inset 2 left/top, 3 right/bottom), before the figure:
                F5; F4 while a mouse button is held on it; the (125, 4, 4) entry while the shaman is in
-               person state 25 or 29 (a fight) and a game flag (0x897981 bit 4, unidentified) is set
+               person state 25 or 29 (a fight), her life is at least max life - 225, and bit 0x4 of the
+               frame counter 0x897981 (+1 per drawn frame, 0x4A4710) is set: a blink, 4 frames on, 4 off
+               (0x49FF62-0x49FF98); she lost more than 225 life: F5 even in a fight
 life bar     inside the frame (inset 2): F5, then F4 from the bottom up to height * life / max
                (all F4 when life > max; all F5 with no shaman or max 0)
 mana bar     inside the frame (inset 2): F5, then a 1 px vertical line every 2 px from the left;
