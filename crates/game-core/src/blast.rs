@@ -157,7 +157,7 @@ pub fn ring_walk(last: u8) -> Vec<(i32, i32)> {
 }
 
 /// A sort key for the heading of `(dx, dz)`, clockwise from +z (0) through +x: exact, integers only.
-fn clockwise_from_z(dx: i32, dz: i32) -> (u8, i64) {
+pub(crate) fn clockwise_from_z(dx: i32, dz: i32) -> (u8, i64) {
     let (quadrant, a, b) = match (dx >= 0, dz > 0) {
         (true, true) => (0, dx, dz),
         (true, false) => (1, -dz, dx),

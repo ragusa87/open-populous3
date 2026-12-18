@@ -46,8 +46,19 @@ fn breed_target(huts: &Huts, level: u8, band: u32) -> u16 {
 /// The size a hut grows into next, None for a large one (no next size).
 /// Pre-gathering's rhythm (rev/buildings.md "Who builds the next size": `class_counter & 0x7F`).
 pub const PREGATHER_EVERY: crate::time::Every = crate::time::Every::new(128);
-/// How far a pre-gathering brave looks for a tree, cells [guess: the hut's wood-search zone is not ours].
+/// The last ring of the hut's wood-search zone (rev/buildings.md "Who builds the next size": rings 0-16).
 pub const PREGATHER_CELLS: i32 = 16;
+
+/// Where a tree `(dx, dz)` whole cells from a hut's door cell comes in the hut's wood search (rev/buildings.md "Who
+/// builds the next size"): by ring outward (ring r: distance in `[r, r + 1)`, the last `PREGATHER_CELLS`), then
+/// clockwise from straight out of the door, the door side being the hut's local -z turned `quarter_turns`
+/// [guess: the ring iterator's directional mode is not traced cell by cell]. None past the last ring.
+pub fn wood_search_rank(dx: i32, dz: i32, quarter_turns: u8) -> Option<(i32, (u8, i64))> {
+    let d2 = dx * dx + dz * dz;
+    let ring = (0..=PREGATHER_CELLS).find(|r| d2 < (r + 1) * (r + 1))?;
+    let (lx, lz) = crate::terrain::to_local((dx, dz), quarter_turns);
+    Some((ring, crate::blast::clockwise_from_z(-lx, -lz)))
+}
 
 /// Whether a hut at `grow` of `target` sends a brave for wood at turn `now`: from three quarters, every 128 turns.
 pub fn pregathers(grow: u16, target: u16, now: crate::time::Tick) -> bool {
@@ -162,18 +173,19 @@ impl GameMap {
         self.growth_builders(id);
     }
 
-    /// Pre-gathering: the hut's first occupant brave with nothing in hand goes out to cut a load at the nearest tree
-    /// with wood within `PREGATHER_CELLS`, then comes back in with it (the load goes to the next size's site when
-    /// it builds it [guess: where the original's goes is not traced]); with no such tree, the hut is flagged "no
-    /// wood nearby".
+    /// Pre-gathering: the hut's first occupant brave with nothing in hand goes out to cut a load at the first tree
+    /// with wood in the hut's search order (`wood_search_rank`, round its door's cell; for a tribe with fog, on
+    /// explored cells only), then comes back in with it (the load goes to the next size's site when it builds it
+    /// [guess: where the original's goes is not traced]); with no such tree, the hut is flagged "no wood nearby".
     fn pregather(&mut self, id: crate::building::BuildingId) {
         let Some(b) = self.building_index(id) else {
             return;
         };
-        let (site, door, centre) = (
+        let (site, door, turns, owner) = (
             (self.buildings[b].x, self.buildings[b].z),
             self.buildings[b].door(),
-            self.buildings[b].centre(),
+            self.buildings[b].facing / 2,
+            self.buildings[b].owner.tribe(),
         );
         self.buildings[b].no_wood_nearby = false;
         let Some(k) = (0..self.units.len()).find(|&k| {
@@ -185,14 +197,25 @@ impl GameMap {
         }) else {
             return;
         };
+        let size = self.terrain.size() as i32;
+        let cells = |v: u16, w: u16| {
+            (crate::unit::cell_of(w) - crate::unit::cell_of(v) + size / 2).rem_euclid(size)
+                - size / 2
+        };
         let tree = self
             .trees
             .iter()
+            .filter(|t| t.wood() > 0)
             .filter(|t| {
-                t.wood() > 0 && crate::map::torus_cells(centre, (t.x, t.z)) <= PREGATHER_CELLS
+                let cell = (crate::unit::cell_of(t.x), crate::unit::cell_of(t.z));
+                owner.is_none_or(|o| !self.fogged(o, cell))
             })
-            .min_by_key(|t| crate::map::torus_dist2(centre, (t.x, t.z)))
-            .map(|t| (t.x, t.z));
+            .filter_map(|t| {
+                wood_search_rank(cells(door.0, t.x), cells(door.1, t.z), turns)
+                    .map(|rank| (rank, (t.x, t.z)))
+            })
+            .min_by_key(|&(rank, _)| rank)
+            .map(|(_, at)| at);
         let Some(tree) = tree else {
             self.buildings[b].no_wood_nearby = true;
             return;
@@ -577,6 +600,51 @@ mod tests {
             u.carrying == 1 && u.inside.is_some_and(|x| x.building == hut)
         });
         assert!(back, "in again with its load");
+    }
+
+    #[test]
+    fn the_wood_search_goes_ring_by_ring_from_the_door_then_clockwise_from_straight_out() {
+        assert_eq!(wood_search_rank(0, 0, 0).unwrap().0, 0);
+        assert_eq!(wood_search_rank(16, 0, 0).unwrap().0, 16);
+        assert_eq!(
+            wood_search_rank(12, 12, 0).unwrap().0,
+            16,
+            "16.97 cells: ring 16"
+        );
+        assert_eq!(wood_search_rank(17, 0, 0), None);
+        assert!(
+            wood_search_rank(0, 3, 0) > wood_search_rank(2, -2, 0),
+            "a nearer ring first"
+        );
+        let out = wood_search_rank(0, -2, 0);
+        assert!(out < wood_search_rank(-2, 0, 0) && out < wood_search_rank(2, 0, 0));
+        assert!(
+            out < wood_search_rank(0, 2, 0),
+            "straight out of the door first"
+        );
+        let turned = |dx, dz| wood_search_rank(dx, dz, 1);
+        let (lx, lz) = crate::terrain::to_world((0, -2), 1);
+        assert!(
+            turned(lx, lz) < turned(-lx, -lz),
+            "the door side turns with the hut"
+        );
+    }
+
+    #[test]
+    fn the_wood_search_skips_trees_the_tribe_has_not_explored() {
+        let mut map = bare();
+        let hut = built_hut(&mut map, 1, (20 * 512, 20 * 512));
+        house_people(&mut map, hut, 1);
+        map.trees.push(crate::tree::Tree::new((24, 21), 0, 4));
+        map.fog = Some(crate::fog::Fog::new(64, [TribeId::Blue].into_iter()));
+        map.pregather(hut);
+        assert!(
+            map.building(hut).unwrap().no_wood_nearby,
+            "a tree in the fog"
+        );
+        map.fog = None;
+        map.pregather(hut);
+        assert!(!map.building(hut).unwrap().no_wood_nearby);
     }
 
     #[test]

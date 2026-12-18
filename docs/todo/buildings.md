@@ -103,9 +103,11 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
 - [ ] [spec] Hut pre-gathering: where the load goes (ours: kept in hand, delivered to the next size's site)
-  (rev/buildings.md "Who builds the next size"). The zone is traced: 16 cells, nearest rings first from the hut's
-  facing, explored cells only for the player (ours: 16 cells; check the order and the fog filter). Show "no wood
-  nearby" (`Building::no_wood_nearby`) in the hut's tooltip or as an alert.
+  (rev/buildings.md "Who builds the next size"), and the cell order within a ring of the wood search (ours:
+  clockwise from straight out of the door). Show "no wood nearby" (`Building::no_wood_nearby`) in the hut's
+  tooltip or as an alert.
+- [ ] Hut pre-gathering from a wood pile in the zone, as the original lists piles with trees (huts-and-training.md
+  "Pre-gathering"): ours sends the brave to trees only (`GameMap::pregather`).
 - [ ] Training queue, late arrivals: someone who reaches the door while another trainee is inside or still walking
   in restarts its order and joins the back of the queue (the training order is not the queue order); the head
   goes in 12 turns after the trainee comes out and takes ~20 turns to walk in. Keep one trainee at a time

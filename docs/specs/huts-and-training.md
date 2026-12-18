@@ -155,11 +155,14 @@ hut (max size) hides the red bar, it does not show it at 0.
 
    - Pre-gathering [exe] (done, `hut_growth::pregathers`, `GameMap::pregather`): from three quarters of the target
      (1800), every 128 turns (10.7 s), while the next size would fit, the first occupant brave with nothing in
-     hand goes out to cut a load and comes back in (ours: the nearest tree with wood within 16 cells [guess: the
-     original's hut wood zone]); with no such tree the hut is flagged "no wood nearby" (`Building::no_wood_nearby`,
-     cleared at each try). Very likely the community's "three pieces start the upgrade, only two are used". Where
-     that wood ends up is not traced: ours keeps it in the brave's hands, delivered to the next size's site when
-     he builds it [guess].
+     hand goes out to cut a load and comes back in. The tree is the first with wood in the hut's search order
+     (`hut_growth::wood_search_rank`, rev/buildings.md "Who builds the next size"): rings of whole cells round
+     the door's cell, out to ring 16, each clockwise from straight out of the door [guess: the order within a
+     ring], on explored cells only for a tribe with fog. The original lists wood piles in the same zone; ours
+     trees only. With no such tree the hut is flagged "no wood nearby" (`Building::no_wood_nearby`, cleared at
+     each try). Very likely the community's "three pieces start the upgrade, only two are used". Where that wood
+     ends up is not traced: ours keeps it in the brave's hands, delivered to the next size's site when it builds
+     it [guess].
 
    Damage while growing [ours, unsure, not traced]: the growing part takes the damage first, like extra health
    on top of the hut; once it is gone, the hut falls back to its size before growing (the growth is lost) and
