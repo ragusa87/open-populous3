@@ -101,8 +101,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Auto-housing as the original: drop the brave's own search for the human tribe; each hut with room scans the
   3 × 3 cells outside its door every 16 turns for a still brave idle over 16 turns; keep the brave's search for
   computer tribes only ([huts-and-training.md rule 3](../specs/huts-and-training.md#rules)).
-- [ ] Shift + left click on a vehicle: one follower gets out (same mechanism as `Command::Eject`, on
-  `Vehicle::passengers`) ([huts-and-training.md "Done"](../specs/huts-and-training.md#done)).
 - [ ] A hut standing when a level loads starts breeding cold (`buildings_from_level` → `Building::new`). Guess, to
   check live: such huts are already well along (maybe ~80 % of the target); if confirmed, seed `breed` there only
   ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).

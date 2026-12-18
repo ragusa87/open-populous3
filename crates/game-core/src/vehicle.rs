@@ -1368,6 +1368,33 @@ mod tests {
     }
 
     #[test]
+    fn shift_click_on_a_vehicle_by_the_shore_lets_its_lowest_id_passenger_off() {
+        let mut map = coast();
+        let v = boat(&mut map, (C, C));
+        let people = aboard(&mut map, v, 3);
+        map.apply(&crate::command::Command::GetOffOne {
+            player: TribeId::Red,
+            vehicle: v,
+        });
+        assert_eq!(
+            map.vehicle(v).unwrap().passengers.len(),
+            3,
+            "not red's boat"
+        );
+        map.apply(&crate::command::Command::GetOffOne {
+            player: TribeId::Blue,
+            vehicle: v,
+        });
+        let first = *people.iter().min().unwrap();
+        assert!(!map.vehicle(v).unwrap().passengers.contains(&first));
+        assert_eq!(map.vehicle(v).unwrap().passengers.len(), 2, "one only");
+        assert!(matches!(
+            map.unit(first).unwrap().action,
+            Action::Alighting { .. }
+        ));
+    }
+
+    #[test]
     fn its_people_are_put_out_when_it_sinks_and_drown() {
         let mut map = coast();
         let v = boat(&mut map, (C + 5, C));

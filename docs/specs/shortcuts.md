@@ -80,7 +80,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | Shift + left click on a follower icon | select all of that type, spies included | - |
 | Left click on an enemy tribe icon (spy selected) | the spy disguises as that tribe | - |
 | Left click on a vehicle (with followers) | board it | - |
-| Shift + left click on a vehicle | one follower gets out | - |
+| Shift + left click on a vehicle | one follower gets out | same (the player's own vehicle, its lowest-id passenger, if there is ground within reach; `Command::GetOffOne`) |
 
 ## Buildings
 | Input | Original | Ours |

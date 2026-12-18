@@ -87,6 +87,9 @@ pub enum Command {
     /// Everyone aboard the player's vehicle `vehicle` gets off, if there is ground within reach
     /// (`GameMap::unload`).
     Unload { player: TribeId, vehicle: VehicleId },
+    /// One of those aboard the player's vehicle `vehicle` gets off, its lowest-id passenger, if there is ground
+    /// within reach (Shift + left click on it, shortcuts.md "Vehicles"; `GameMap::get_off`).
+    GetOffOne { player: TribeId, vehicle: VehicleId },
     /// Ends the player's own swamp `swamp` early, like a blueprint put away (right click + Ctrl); ignored for
     /// one not theirs (`GameMap::clear_swamp`).
     ClearSwamp { player: TribeId, swamp: Id<Effect> },

@@ -54,6 +54,7 @@ Frame: `u32 LE` length + payload. Payload tag byte:
   - kind 20 `CancelFlyby`: no extra payload (Space, skips the current flyby if interruptible,
     ai-scripts.md). Kinds 13-19 (`ClearSwamp`/the patrol/formation commands) aren't documented here yet,
     a pre-existing gap.
+  - kind 29 `GetOffOne`: `u32` vehicle id (its lowest-id passenger gets off, Shift + left click on it).
 - `4 Checksum { tick: u32, hash: u64 }`: a peer's `GameMap::checksum` after running that tick.
 - `3 Handshake { constants_hash: u64 }`: a peer's own `SpellBook::constants_hash()` (spells.md "Mana") - its
   `cost`/`max_charges` for every spell, the two `SpellStats` fields that feed simulation state, resolved from

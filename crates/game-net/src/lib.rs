@@ -323,6 +323,10 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
         Command::SetWorldView { player, on } => {
             b.extend([28, player.as_u8(), u8::from(*on)]);
         }
+        Command::GetOffOne { player, vehicle } => {
+            b.extend([29, player.as_u8()]);
+            put_id(b, *vehicle);
+        }
         Command::PlaceTree { player, at } => {
             b.extend([22, player.as_u8()]);
             b.extend(at.0.to_le_bytes());
@@ -635,6 +639,10 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
         28 => Some(Command::SetWorldView {
             player,
             on: c.u8()? != 0,
+        }),
+        29 => Some(Command::GetOffOne {
+            player,
+            vehicle: c.id()?,
         }),
         _ => None,
     }
@@ -1090,6 +1098,10 @@ mod tests {
                 Command::SetWorldView {
                     player: TribeId::Blue,
                     on: false,
+                },
+                Command::GetOffOne {
+                    player: TribeId::Red,
+                    vehicle: Id::from_raw(77),
                 },
             ],
         }

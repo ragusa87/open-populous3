@@ -2193,6 +2193,16 @@ impl GameMap {
                 }
                 None
             }
+            Command::GetOffOne { player, vehicle } => {
+                if let Some(first) = self
+                    .vehicle(vehicle)
+                    .filter(|v| v.owner == player)
+                    .and_then(|v| v.passengers.iter().min().copied())
+                {
+                    self.get_off(vehicle, &[first]);
+                }
+                None
+            }
             Command::ClearSwamp { player, swamp } => {
                 self.clear_swamp(player, swamp);
                 None
