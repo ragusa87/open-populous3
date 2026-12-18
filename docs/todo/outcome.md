@@ -5,6 +5,7 @@ tier: 3 (see [TODO.md](../../TODO.md)). Tick/remove an item in the commit that d
 
 - [ ] The client assumes the local player is always blue (`units::PLAYER`, `units/mod.rs` line 43): win/lose
   presentation (`game_end::verdict`'s `local`), spell casting, camera and HUD. Multiplayer needs it per session.
-- [ ] [spec] Alliances in "spotting during some orders" (outcome.md "Tribes and alliances"): which orders spot,
-  and whether they skip allies; and the direction of the original's ally test (the asking tribe's mask, the other's,
-  or either; ours: either, `Tribes::same_team`).
+- [ ] Alliances (outcome.md "Tribes and alliances"): the original tests the acting tribe's own mask only; ours
+  `Tribes::same_team` reads either. Matters once an alliance can be one-sided (the in-game alliance toggle). People
+  spot enemies while carrying out most orders (rev/combat.md "Auto-attack", radius per order kind): check
+  `GameMap::looking` against that table.

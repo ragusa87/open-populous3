@@ -362,9 +362,13 @@ task 11:
   back and preaches again, until something re-tasks it.
 - What `STATE_PREACH` gates: task 11 as a whole, checked by `PREACH_AT_MARKER` and by task 9's own spawn
   (`0x4C5CF0`). When `INT_ATTR_USE_PREACHER_FOR_DEFENCE` (attribute 31) is non-zero and `tribe+0x596` bit 0x8 is
-  clear, task 9 picks task 11 on a 1-in-2 roll, else task 15 (a spare defender). That task 11 starts at
-  sub-state 2: a random point round the AI home point (`0x4F6020`), radius `(0x9607F8[tribe] - tribe+0x36C) * 4`
-  (24 when that is 0), up to 23 tries with task 25's ground check plus `0x4F3EF0`; the nearest eligible preacher
+  clear (task 9's "intruders found" mark: cleared when a base-watch pass starts, 0x4C5D44, set when its scan counts
+  intruders and the counter-attack is launched, 0x4C5DB0, alongside bit 0x4 when `MAX_DEFENSIVE_ACTIONS` is non-zero;
+  so a pass that found intruders never sends a preacher), task 9 picks task 11 on a 1-in-2 roll, else task 15 (a spare defender). That task 11 starts at
+  sub-state 2: a random point round the AI home point (`0x4F6020`), radius `(tribe+0x36C - DEFENSE_RAD_INCR) * 4`
+  (0x4C8D3F: `0x9607F8[tribe]` is attribute 1014 `DEFENSE_RAD_INCR`; the settlement radius `+0x36C` only grows,
+  set to half the farthest building's distance + `DEFENSE_RAD_INCR` when that is larger, 0x461758), so twice the
+  farthest building's distance seen so far, and 24 before any building, up to 23 tries with task 25's ground check plus `0x4F3EF0`; the nearest eligible preacher
   to it (flags 0x44); the same two orders. So with `STATE_PREACH` off a tribe never preaches on its own or by
   script; with it on and the attribute set, idle preachers also go and preach at random spots near home. A
   preacher's ordinary auto-look (rev/combat.md "Auto-attack") does not depend on it.
@@ -376,7 +380,10 @@ task 2: queued by its goal (0x4E5900) only while STATE_MED_MAN_GET_WILD_PEEPS (b
         wildman is on the map (0x89BC76 != 0) and no task 2 runs
   every tick: the shaman must exist and pass 0x4F2430 (not read), else abandon
   0: target = home point; if tribe+0x596 bit 0x40: target = tribe+0x5A6, CLEAR the bit (one shot), as is;
-     else target = a search (0x4F87F0; failure -> abandon)
+     else target = a search (0x4F87F0; failure -> abandon): the map in 8 x 8 blocks of 16 x 16 cells, each
+       holding the count of wildmen (`wild_units`, recounted every turn, 0x4ED406); of the blocks with any
+       wildmen whose centre lies within INT_ATTR_EXPANSION (attribute 1000, in half cells) of the home point,
+       the one with the most wildmen, the nearest on a tie; target = the average position of its wildmen
   2: snap the target to a usable cell (spiral, 0x4F5D30; failure -> abandon); go on if the tribe has a boat or
      a balloon (0x4F6AF0, vehicle counts, reading unverified) or the shaman can step toward it; else abandon
   4: take the order lock
@@ -387,7 +394,8 @@ task 2: queued by its goal (0x4E5900) only while STATE_MED_MAN_GET_WILD_PEEPS (b
   8 (every tick until done):
      n = wildmen in the radius-3 square round the target
      counter += the number of busy task slots; counter > 600 -> stand down, done
-     hill-climb: try target +-6 on x, then +-6 on z (marker units); keep whichever has the most wildmen
+     hill-climb: try target +-6 on x, then +-6 on z (marker units, half cells: 3 cells a step, 0x4C7725);
+       keep whichever has the most wildmen
        (n = that count); the target moves there
      she is NOT at rest and n <= 3:
          more than 4 wildmen in the radius-3 square round HER cell and the cast gates pass:

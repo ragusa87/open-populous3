@@ -55,8 +55,9 @@ The original's tribe-out check [exe] (rev/turn.md "Tribe-out check: every 16 tur
 - Ours (`GameMap::tribe_goes_out`, from `check_elimination`): the tribe is marked out (`TribeState::out`), its site
   disabled and marked sinking (`ReincarnationSite::sunk`: the client lowers its pillars over 4 s [guess], then
   they stay buried), its Angels of Death left at `OUT_ANGEL_LIFE` 2, and every turn after, each of its buildings
-  takes `OUT_DECAY` 40 wear (`decay_gone_tribes`: an ordinary building is gone in 50 turns [guess: the decay
-  clock's rate is not traced]). A shaman spirit of a tribe without people already never comes back (above).
+  takes `OUT_DECAY` 40 wear (`decay_gone_tribes`: an ordinary building is gone in 50 turns). The original
+  [exe]: 100 wood every ~23 turns after a first hit within 3 turns, and the pillars sinking one every 8 turns
+  over about 88 turns (rev/turn.md "Tribe-out check", the two clocks). A shaman spirit of a tribe without people already never comes back (above).
 - Single player: the player loses with no person left (or on the script's level-lost trigger, which kills every one
   of its people), and wins when every opponent is out (or on the level-won trigger). Multiplayer: any tribe with no
   person is out, then the alliances decide the winner.
@@ -86,8 +87,11 @@ last turn, at most `BLAST_FRIEND_AFFECT` of them, and never hurts them (`blast.r
 hurt nor panic them (`panicking_blast::sparing_effect`; Volcano's still hit everyone); the swarm stings and raids
 only enemies (`swarm.rs`); a firewarrior's shot hurts only enemies in its cell (`firebolt.rs`, rev/combat.md
 "every enemy (not of an allied tribe)"). A preacher preaches only to people of a tribe it is not allied with
-(`sermon.rs`, rev/preach.md). Ours reads "allied" either way (`Tribes::same_team`) where the original's test
-direction is not traced [guess]. Not done: the spotting checks some orders make ([todo/outcome.md](../todo/outcome.md)).
+(`sermon.rs`, rev/preach.md). The original's test is one-way: the acting tribe's own mask (`mask[actor] & other`,
+every site read: the melee scan, the AI's attack helpers, the angel, the spy notice, rev/combat.md "Auto-attack"),
+and an alliance is set by one side only (the in-game toggle, `tribe_cmd 0x49`, flips only the issuer's bit). Ours reads "allied" either way
+(`Tribes::same_team`); the same answer while alliances are mutual, as the level headers' are. The spotting people
+do while carrying out most orders (rev/combat.md "Auto-attack", per-kind radius) skips allies the same way.
 
 ## Armageddon
 

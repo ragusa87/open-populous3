@@ -102,7 +102,18 @@ multiplayer (0x89C661 bit 0x8): any active tribe with persons == 0 -> out (+0x94
 ```
 - Cleanup `0x41B8B0` (a tribe going out): sinks its site's pillars (unless already sunk), puts its buildings on the
   fast decay clock, sets its Angels of Death to life 2, and deletes its shaman spirit (class 10 type 12 with
-  `+0x75 == 7`). So a tribe whose last unit is a dead shaman waiting to come back goes out at the next check and
+  `+0x75 == 7`). The two clocks (traced 2026-12-18):
+```text
+pillars: an effect (class 7 type 0x4D, state 63, 0x515110) with slot = 7; on each of its turns with
+    class_counter & 7 == 0: the pillar in that slot (tribe +0xA0D) starts sinking (32 turns of -8), slot -= 1;
+    after slot 0 the effect deletes itself
+    -> one pillar every 8 turns, slot 7 first; the site is under ground about 88 turns (7.3 s) after the first
+buildings (each of the tribe's): +0x9C |= 0x40, accumulator +0x9E = type threshold - 16 * (id & 15)
+    every turn while the bit is set: +0x9E += 24 + rand(0..127); the usual wear step then takes 100 wood each
+    time it reaches the threshold ("Attacking a building" in combat.md)
+    -> first 100 wood within about 3 turns, then 100 wood every ~23 turns (threshold 2000, mean gain 87.5 less
+       the 1/4 a turn of healing); a wall (16 000) about 183 turns per 100 wood; the vault (0) never
+``` So a tribe whose last unit is a dead shaman waiting to come back goes out at the next check and
   she never returns (measured on level 1: spirit deleted at the next turn divisible by 16, buildings gone).
 - **A shaman's death never kills her tribe**, reincarnation off or not: the death handler (0x4D5CF0) only skips the
   spirit (rev/people.md "Shaman reincarnation timing"). The readers of the "reincarnation off" bit (`+0x93D` bit

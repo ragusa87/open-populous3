@@ -52,7 +52,8 @@ by type: preacher → its own scan (0x51E7B0, conversion); firewarrior → its o
   kind 4, 19 or 28 (below); ghosts → 0x51E6F0; everyone else → the melee scan below
 melee scan (0x51E5E0): r = radius rounded down to even; the square of (r + 1) × (r + 1) cells centred on its
   cell, row by row from a corner (0x51EAB0); the first match wins, not the nearest:
-    an enemy person (not allied, alive, visible: not invisible +0x10 bit 0x1000, not inside anything, not
+    an enemy person (not allied: the looker's own relation mask, `0x9608B6[looker] & (1 << its tribe)`, so a
+      one-sided alliance spares only the side that declared it; no tribe (0xFF) counts as allied; alive, visible: not invisible +0x10 bit 0x1000, not inside anything, not
       already in a fight other than a pre-fight, not in state 23, not of an excluded state) → 2
     in a state with flag 0x8 (1, 13, 17-19, 21, 30, 57, 58) and outside, also: a fight controller to join → 1,
       an enemy building on a cell → 3
@@ -71,8 +72,10 @@ above (corrected 2026-12-15; the earlier reading here said a person walking unde
 on most orders, the move (3) and the attacks (19, 28) included, checks its sight-at-work square (its own cell
 for most types); kinds 11 (melee ring), 16-18, 21 (self-issued attack), 25 and 30-32 keep the full sight; 27, 33
 and 35 get sight at work + 2; kinds 0-2 and 36-39 never scan. All of this only with the group flag 0x20 clear:
-self-issued attacks pass 0x20 (so full sight), the AI's templates pass 0, and the flag a player's order carries
-(template byte +1 from 0x444F60) is not traced.
+self-issued attacks pass 0x20 (so full sight), the AI's templates pass 0, and a player's order never has it: the
+order templates have two writers, the AI's (0x435730, flags 0) and the player's staged orders (0x444F60), whose
+flags byte is only 0x40 (the command's bit 0x4) and 0x80 (an order that does not replace), never 0x20
+(0x445042-0x445052). So a player's order uses the per-kind byte above.
 
 **The shaman's own look** (0x4D479E, traced 2026-12-15). She never runs the melee scan. On her rhythm (every 4
 turns), not busy, radius non-zero, global 0x895DA7 bit 0x2 clear, not a ghost:
@@ -90,8 +93,8 @@ any other order (move 3, self-issued attack 21, casting, guarding, idle)        
 - She never preaches, seats listeners or rolls a conversion, and ignores ordinary enemies with this look: it is a
   switch to a free enemy priest while she attacks.
 - Radius: her sight 3, sight at work 1; kinds 4, 19 and 28 have byte +3 = 2. Group flag 0x20 clear (the AI's
-  templates): r = 1 → 0, her own cell only; flag set: r = 3 → 2, a 3 × 3-cell square. Which one a player's order
-  gives is open (the flag above, unverified).
+  templates): r = 1 → 0, her own cell only; flag set: r = 3 → 2, a 3 × 3-cell square. A player's order has the flag clear (above), so
+  a player's shaman sent to attack looks only at her own cell.
 - Kind 4's issuer was not found (handler 0x433800; no literal `order_set` or template with kind 4), so in practice
   kinds 19 and 28 (unverified).
 - Live check still to run: a player shaman sent to attack, an enemy preacher walking next to her (she should
@@ -554,7 +557,7 @@ The building's side, every turn (`unit_processing_class_2_bldg` 0x403280, 0x4092
 shaking (+0x9C bit 0x2, timer +0xA7 = 6, refreshed by every blow; not while burning): draw offsets +0x6C, +0x6E
   each ±2, flipping with class_counter bits 1 (x, z out of phase): a small jitter of the whole model, gone 6
   turns after the last blow
-+0x9C bit 0x40: the accumulator also gains 24 + rand(128) per turn (what sets the bit: not traced)
++0x9C bit 0x40: the accumulator also gains 24 + rand(128) per turn (set for every building of a tribe going out, rev/turn.md "Tribe-out check")
 every 4 turns: accumulator −1
 accumulator >= threshold (building type +0x2E: 2000; wall 16 000, prison 22 000; library 0: never):
   accumulator −= threshold;  one structural hit: −100 wood (0x4BA2C0), with:

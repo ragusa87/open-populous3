@@ -11,6 +11,6 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
   CC0 sheets fall back to idle for it.
 
 ## Spotting
-- [ ] [spec] The order flag a player's order carries (rev/combat.md "Auto-attack": the self-issued flag decides
-  sight at work vs full sight on an order, and the shaman's own cell vs 3 × 3), and a live check of the shaman's
-  priest look (sent to attack, an enemy preacher walking by: she switches; an ordinary enemy: she does not).
+- [ ] [spec] A live check of the shaman's priest look (rev/combat.md "Auto-attack"): sent to attack, an enemy
+  preacher walking onto her own cell: she switches; an ordinary enemy: she does not. A player's order never carries
+  the self-issued flag (traced), so her look is her own cell and people on a player's order use sight at work.

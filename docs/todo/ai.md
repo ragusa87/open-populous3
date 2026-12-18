@@ -13,20 +13,24 @@ live: when red trains, and what the bridge really triggers".
   green plays; no `PREF_*`, so it trains only when it has more than 10 people and fewer than 2 warriors (after blue
   kills 5), about 132-170 turns a warrior, likely overshooting; it stations its shaman at (25, 65). Confirm live,
   compare.
-- [ ] [spec] A tribe going out (outcome.md "Automatic elimination", rev/turn.md "Tribe-out check: every 16 turns",
-  cleanup): the fast decay clock's rate (ours: `OUT_DECAY` 40 wear a turn, a guess) and how fast the site's
-  pillars sink (ours: 4 s, a guess).
+- [ ] A tribe going out (rev/turn.md "Tribe-out check: every 16 turns", the two clocks): its buildings lose 100
+  wood within about 3 turns, then every ~23 turns (24 + rand 128 a turn into the 2000 wear threshold; walls 16 000,
+  the vault never), ours `OUT_DECAY` 40 wear a turn; its pillars sink one by one, one every 8 turns from slot 7,
+  each 32 turns, about 88 turns in all (ours: all together in 4 s).
 - [ ] Check in a level-1 run that crossing to red's island starts no raid (needs > 2 red warriors, never reached) and
   only red's base defence (radius 7) reacts, sending its warrior and braves together.
 
 ## Native engine
 - [ ] [spec] `SEND_ALL_PEOPLE_TO_MARKER` with housed or boarded people (rev/ai.md "Rally, preach and convert at a
   marker"): what the held move does to them (ours: out at the door, then the move), and the spiral's turn order.
-- [ ] [spec] The get-wildmen task's own target search without a `CONVERT_AT_MARKER` cell (ours: the wildman nearest
-  home), the unit of its 6-step drift (ours: cells), and its start check on vehicles and reachability (ours: none)
-  (rev/ai.md "Rally, preach and convert at a marker").
-- [ ] [spec] Task 9's preacher patrol radius: the term `(0x9607F8[tribe] - settlement radius) * 4` (ours: always
-  24, its value when 0) and the tribe flag 0x8 that blocks it (rev/ai.md "Rally, preach and convert at a marker").
+- [ ] The get-wildmen task (rev/ai.md "Rally, preach and convert at a marker"): without a `CONVERT_AT_MARKER` cell,
+  aim at the 16 x 16-cell block with the most wildmen within `INT_ATTR_EXPANSION` half cells of home (nearest on a
+  tie), at its wildmen's average position (ours: the wildman nearest home); the drift step is 3 cells (ours: 6).
+- [ ] [spec] The get-wildmen task's start check: what `tribe+0xBA7`..`+0xBAD` count (boats and balloons?) and the
+  shaman's reachability step (ours: none).
+- [ ] Task 9's preacher patrol (rev/ai.md "Rally, preach and convert at a marker"): radius = (settlement radius -
+  `DEFENSE_RAD_INCR`) * 4, i.e. twice the farthest building's distance seen so far, 24 before any building (ours:
+  always 24); no preacher on a base-watch pass that found intruders.
 - [ ] The four `STATE_*` bits stored but never read: `FETCH_WOOD`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`,
   `FIREWARRIOR_DEFEND` (cpscr021 turns them on; ai-scripts.md "States").
 - [ ] [spec] Garrison and vehicle tasks as the original runs them: how task 14/16 picks and evicts a drum tower's
