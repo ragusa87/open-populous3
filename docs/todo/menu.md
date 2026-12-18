@@ -27,6 +27,11 @@ undone.
   three objectives' conditions, thresholds and rewards: a spell, a building or a value), what the every-16-turns
   test reads, and where a met objective shows in game; ours cannot implement them before.
 
+- [ ] A confirmation opened from the pause menu's last row (Main menu) starts on No: the selection keeps its row
+  index, clamped to the last entry, so Enter Enter goes back instead of leaving. Pick the confirmation's first row.
+- [ ] The tutorial's open message box is drawn above the pause menu (seen with `just pilot`): the pause menu should
+  cover it.
+
 ## Tutorial
 ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
 - [ ] Tutorial rules left (ui-and-editor.md "Tutorial"): the tab buttons not forced enabled, the two unidentified
