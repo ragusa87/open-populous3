@@ -29,6 +29,7 @@ mod campfire;
 mod cell_debug;
 mod chimney;
 mod construction;
+mod control;
 mod convert_flash;
 mod convert_ring;
 mod cursor_debug;
@@ -149,6 +150,7 @@ fn main() {
         }
     }
     app.add_plugins(script_timer::ScriptTimerPlugin)
+        .add_plugins(control::ControlPlugin)
         .add_plugins((
             ui_button::UiButtonPlugin,
             savegame::SaveGamePlugin,
