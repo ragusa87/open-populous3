@@ -5,8 +5,8 @@
 
 use crate::building::{BuildingId, BuildingKind, Stage};
 use crate::command::Command;
-use crate::map::{GameMap, torus_cells, torus_dist2};
-use crate::time::Ticks;
+use crate::map::GameMap;
+use crate::time::{Every, Tick};
 use crate::tribes::TribeId;
 use crate::unit::{Action, Inside, Order, Unit, UnitId, UnitKind};
 use crate::work::work_point;
@@ -14,11 +14,30 @@ use crate::work::work_point;
 /// A click this close (world units) to a built building's footprint is on it.
 pub const ENTER_MARGIN: i32 = 128;
 
-/// How long an idle brave waits with nothing at all to do before heading home on its own
-/// (huts-and-training.md rule 3, "Auto-housing") - `[ours]`, a guess, not itself traced.
-pub const HOUSE_DELAY: Ticks = Ticks::secs(10);
-/// How far it looks for a hut with room (huts-and-training.md rule 3) - `[ours]`.
-pub const HOUSE_SEARCH_RADIUS_CELLS: i32 = 8;
+/// A hut's door pull (rev/buildings.md "Repairs: who rebuilds a damaged building", "the hut's door pull";
+/// live-checked, "Live check on level 1"): every 16 turns, each built hut with room takes in one still brave of its
+/// tribe idle by its door. The only way a human tribe's braves go into huts on their own.
+pub const DOOR_PULL: Every = Every::new(16);
+/// Idle turns a brave must be past to be pulled in (same section: more than 16).
+pub const DOOR_PULL_IDLE: u16 = 16;
+/// The pull's centre: one cell out from the door along the hut's facing (same section; ours measured from our door
+/// point, `Building::door`, [guess] that it stands where the original's does).
+const DOOR_PULL_OUT: i32 = 512;
+/// The cells scanned round that centre, in order (same section).
+pub const DOOR_PULL_CELLS: [(i32, i32); 9] = [
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+    (1, 0),
+    (1, -1),
+    (0, -1),
+    (-1, -1),
+    (-1, 0),
+    (0, 0),
+];
+/// How far a computer tribe's idle brave looks for a hut with room, cells (rev/buildings.md "Repairs: who rebuilds
+/// a damaged building": the computer's auto-housing).
+pub const HOUSE_CELLS_COMPUTER: i64 = 16;
 /// Turns idle before a brave joins a plan by itself, and its retry period after (rev/buildings.md "Repairs: who
 /// rebuilds a damaged building", "Measured on level 1: a warrior hut built by 6 braves").
 pub const JOIN_IDLE: u32 = 256;
@@ -192,37 +211,108 @@ impl GameMap {
         }
     }
 
-    /// Auto-housing (huts-and-training.md rule 3): a brave idle with nothing at all to do for
-    /// `HOUSE_DELAY` walks into the nearest of its own tribe's built huts with room, within
-    /// `HOUSE_SEARCH_RADIUS_CELLS`; none close enough with room, and it just keeps waiting (checked again
-    /// next tick). Other kinds only ever enter when ordered (`may_enter`).
+    /// People inside the building `building` plus those walking to its door to go in.
+    fn taken_places(&self, building: BuildingId) -> usize {
+        let coming = self
+            .units
+            .iter()
+            .filter(|u| u.is_alive() && u.inside.is_none() && u.heading_into() == Some(building))
+            .count();
+        self.people_inside(building) + coming
+    }
+
+    /// A built hut with room left once those coming in are counted.
+    fn hut_with_room(&self, k: usize) -> bool {
+        let b = &self.buildings[k];
+        matches!(b.kind, BuildingKind::Hut { .. })
+            && b.stage() == Stage::Built
+            && self.taken_places(b.id) < b.kind.capacity() as usize
+    }
+
+    /// The door pull (`DOOR_PULL`, huts-and-training.md rule 3), every tribe whose auto-housing is on: each built
+    /// hut with room scans `DOOR_PULL_CELLS` round the cell one cell out from its door and sends the first brave of
+    /// its tribe there, out in the open, genuinely idle (`Unit::idle_ticks`, standing still) more than
+    /// `DOOR_PULL_IDLE` turns, in by the door. One per hut per scan; in a cell, the lowest index first.
+    pub(crate) fn tend_hut_doors(&mut self, now: Tick) {
+        if !DOOR_PULL.fires(now, 0) {
+            return;
+        }
+        let size = self.terrain.size() as i32;
+        for k in 0..self.buildings.len() {
+            let b = &self.buildings[k];
+            let Some(tribe) = b.owner.tribe() else {
+                continue;
+            };
+            if !self.auto_housing[tribe.as_usize()] || !self.hut_with_room(k) {
+                continue;
+            }
+            let f = b.kind.footprint();
+            let (px, pz) = b.local_point((
+                f.offset.0,
+                f.offset.1 - f.half.1 - crate::building::DOOR_GAP - DOOR_PULL_OUT,
+            ));
+            let centre = (crate::unit::cell_of(px), crate::unit::cell_of(pz));
+            let (id, door) = (b.id, b.door());
+            let pulled = DOOR_PULL_CELLS.iter().find_map(|(dx, dz)| {
+                let cell = (
+                    (centre.0 + dx).rem_euclid(size),
+                    (centre.1 + dz).rem_euclid(size),
+                );
+                self.units.iter().position(|u| {
+                    u.kind == UnitKind::Brave
+                        && u.owner.tribe() == Some(tribe)
+                        && u.is_alive()
+                        && u.in_the_open()
+                        && u.idle_ticks() > DOOR_PULL_IDLE
+                        && u.cell() == cell
+                })
+            });
+            if let Some(i) = pulled {
+                self.units[i].go_enter(id, door);
+            }
+        }
+    }
+
+    /// A computer tribe's own auto-housing (huts-and-training.md rule 3; rev/buildings.md "Repairs: who rebuilds a
+    /// damaged building"): on the turns its idle brave looks for a plan (`joins_now`) and has joined none, it walks
+    /// into the first of its tribe's built huts with room (creation order, not the nearest) within
+    /// `HOUSE_CELLS_COMPUTER`. A human tribe's brave never searches: only the door pull (`tend_hut_doors`) houses it.
+    /// Run after `tend_auto_work`, so a brave that just joined a plan is busy and stays on it.
     pub(crate) fn tend_auto_housing(&mut self) {
+        let size = self.terrain.size() as i64;
         for i in 0..self.units.len() {
             let u = &self.units[i];
             let ready = u.kind == UnitKind::Brave
                 && u.is_alive()
-                && u.inside.is_none()
-                && u.idle_ticks() as u32 >= HOUSE_DELAY.get();
+                && u.in_the_open()
+                && !u.busy()
+                && joins_now(u.idle_ticks() as u32);
             if !ready {
                 continue;
             }
-            let Some(owner) = u.owner.tribe().filter(|t| self.auto_housing[t.as_usize()]) else {
+            let Some(owner) = u
+                .owner
+                .tribe()
+                .filter(|t| self.auto_housing[t.as_usize()] && self.ai_index(*t).is_some())
+            else {
                 continue;
             };
-            let at = (u.x, u.z);
-            let home = self
-                .buildings
-                .iter()
-                .enumerate()
-                .filter(|(_, b)| {
-                    b.owner == owner
-                        && matches!(b.kind, BuildingKind::Hut { .. })
-                        && b.stage() == Stage::Built
-                        && torus_cells(at, (b.x, b.z)) <= HOUSE_SEARCH_RADIUS_CELLS
+            let cell = u.cell();
+            let gap = |a: i32, b: i32| {
+                let d = (a as i64 - b as i64).rem_euclid(size);
+                d.min(size - d)
+            };
+            let home = (0..self.buildings.len())
+                .filter(|&k| {
+                    self.buildings[k].owner.tribe() == Some(owner) && self.hut_with_room(k)
                 })
-                .filter(|(_, b)| self.people_inside(b.id) < b.kind.capacity() as usize)
-                .min_by_key(|(_, b)| torus_dist2(at, (b.x, b.z)))
-                .map(|(_, b)| (b.id, b.door()));
+                .map(|k| &self.buildings[k])
+                .find(|b| {
+                    let (bx, bz) = (crate::unit::cell_of(b.x), crate::unit::cell_of(b.z));
+                    let (dx, dz) = (gap(cell.0, bx), gap(cell.1, bz));
+                    dx * dx + dz * dz <= HOUSE_CELLS_COMPUTER * HOUSE_CELLS_COMPUTER
+                })
+                .map(|b| (b.id, b.door()));
             if let Some((building, door)) = home {
                 self.units[i].go_enter(building, door);
             }
@@ -234,7 +324,7 @@ impl GameMap {
     /// creation order that is not built (a plan, a building under construction or damaged; ours also one being
     /// dismantled), whose roster is below its kind's idle cap (`max_joiners`) and that lies within `JOIN_CELLS`
     /// (squared whole-cell distance; a computer tribe's `JOIN_CELLS_COMPUTER`), assigned as `Order::Build` would.
-    /// Run after `tend_auto_housing`, so a brave it just housed is busy and not pulled out here.
+    /// Run before `tend_auto_housing`: a computer brave houses itself only when it joined nothing.
     pub(crate) fn tend_auto_work(&mut self) {
         let size = self.terrain.size() as i64;
         for i in 0..self.units.len() {
@@ -461,32 +551,103 @@ mod tests {
         assert_eq!(map.people_inside(id), 0, "not their building either way");
     }
 
+    /// A built small hut of blue's at (20, 20) cells, auto-work off so no plan pulls braves away.
+    fn one_hut() -> (GameMap, BuildingId, (u16, u16)) {
+        let mut map = bare();
+        map.auto_work = [false; crate::totem::TRIBES];
+        let hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            20 * 512,
+            20 * 512,
+            0,
+        ));
+        let door = map.building(hut).unwrap().door();
+        (map, hut, door)
+    }
+
     #[test]
-    fn an_idle_brave_with_nothing_to_do_houses_itself_after_a_delay() {
-        let mut map = GameMap::sandbox_buildings();
-        let hut = map
-            .buildings
-            .iter()
-            .position(|b| {
-                b.owner == Owner::Tribe(TribeId::Blue)
-                    && b.kind == BuildingKind::Hut { size: 1 }
-                    && b.stage() == Stage::Built
-                    && (b.inside as usize) < b.kind.capacity() as usize
-            })
-            .unwrap();
-        let (id, door) = (map.buildings[hut].id, map.buildings[hut].door());
+    fn a_brave_idle_by_a_huts_door_is_pulled_in_on_a_scan_past_16_idle_turns() {
+        let (mut map, hut, door) = one_hut();
         let brave = map.spawn(TribeId::Blue, UnitKind::Brave, door).id;
-        for _ in 0..(HOUSE_DELAY.get() - 1) {
+        let ordered = |m: &GameMap| {
+            let u = m.unit(brave).unwrap();
+            u.heading_into() == Some(hut) || u.inside.is_some()
+        };
+        let mut first = None;
+        for turn in 1..=40 {
+            map.tick();
+            if first.is_none() && ordered(&map) {
+                first = Some(turn);
+            }
+        }
+        let turn = first.expect("pulled in by the door");
+        assert!(
+            (17..=33).contains(&turn),
+            "the first scan after 16 idle turns, measured 17 to 33: {turn}"
+        );
+        run_until(&mut map, 300, |m| m.people_inside(hut) == 1).expect("went in");
+    }
+
+    #[test]
+    fn one_brave_a_scan_and_none_past_its_room() {
+        let (mut map, hut, door) = one_hut();
+        let braves: Vec<UnitId> = (0..5)
+            .map(|_| map.spawn(TribeId::Blue, UnitKind::Brave, door).id)
+            .collect();
+        for _ in 0..32 {
+            map.tick();
+        }
+        let taken = |m: &GameMap| {
+            braves
+                .iter()
+                .filter(|b| {
+                    let u = m.unit(**b).unwrap();
+                    u.heading_into() == Some(hut) || u.inside.is_some()
+                })
+                .count()
+        };
+        assert_eq!(taken(&map), 1, "one per hut per scan");
+        for _ in 0..600 {
+            map.tick();
+        }
+        assert_eq!(map.people_inside(hut), 3, "a small hut holds 3");
+        assert_eq!(taken(&map), 3);
+    }
+
+    #[test]
+    fn a_human_brave_idle_away_from_the_door_is_never_housed() {
+        let (mut map, _, _) = one_hut();
+        let brave = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (26 * 512, 20 * 512))
+            .id;
+        for _ in 0..3000 {
+            map.tick();
+        }
+        assert!(map.unit(brave).unwrap().inside.is_none());
+    }
+
+    #[test]
+    fn a_computer_brave_houses_itself_in_its_first_hut_with_room_within_16_cells() {
+        let (mut map, hut, _) = one_hut();
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
+        let brave = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (30 * 512, 20 * 512))
+            .id;
+        for _ in 0..(JOIN_IDLE - 1) {
             map.tick();
         }
         assert!(
-            map.unit(brave).unwrap().inside.is_none(),
-            "not yet: still waiting out the delay"
+            map.unit(brave).unwrap().heading_into().is_none(),
+            "not before 256 idle turns"
         );
         run_until(&mut map, 600, |m| {
-            m.unit(brave).unwrap().inside == Some(Inside { building: id, door })
+            m.unit(brave)
+                .unwrap()
+                .inside
+                .is_some_and(|i| i.building == hut)
         })
-        .expect("housed itself, with no order from the player");
+        .expect("walked over and went in");
     }
 
     #[test]
@@ -507,7 +668,7 @@ mod tests {
             .id;
         map.auto_housing[TribeId::Blue.as_usize()] = false;
         map.auto_work[TribeId::Blue.as_usize()] = false;
-        for _ in 0..(HOUSE_DELAY.get() as usize * 4) {
+        for _ in 0..600 {
             map.tick();
         }
         let u = map.unit(brave).unwrap();
@@ -545,7 +706,7 @@ mod tests {
         // still hold off auto-housing, not just the moment-to-moment `Action::Idle` check.
         let k = map.unit_index(brave).unwrap();
         map.units[k].work = Some(site);
-        for _ in 0..(HOUSE_DELAY.get() as usize * 4) {
+        for _ in 0..600 {
             map.tick();
         }
         assert!(
@@ -556,15 +717,17 @@ mod tests {
 
     #[test]
     fn no_hut_close_enough_or_with_room_just_leaves_it_waiting() {
-        let mut map = GameMap::sandbox_buildings();
-        let far = corner(1000, 1000);
-        let brave = map.spawn(TribeId::Blue, UnitKind::Brave, far).id;
-        for _ in 0..(HOUSE_DELAY.get() as usize * 4) {
+        let (mut map, _, _) = one_hut();
+        map.ai.push(crate::ai::NativeAi::new(TribeId::Blue));
+        let brave = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (40 * 512, 20 * 512))
+            .id;
+        for _ in 0..(JOIN_IDLE as usize * 3) {
             map.tick();
         }
         assert!(
             map.unit(brave).unwrap().inside.is_none(),
-            "nothing within HOUSE_SEARCH_RADIUS_CELLS: stays put"
+            "a computer brave with no hut within 16 cells: stays put"
         );
     }
 
@@ -646,7 +809,7 @@ mod tests {
         let k = map.unit_index(brave).unwrap();
         map.units[k].go_enter(hut, door);
         run_until(&mut map, 600, |m| m.people_inside(hut) == 1).expect("went in");
-        for _ in 0..(HOUSE_DELAY.get() as usize * 3) {
+        for _ in 0..400 {
             map.tick();
         }
         assert_eq!(

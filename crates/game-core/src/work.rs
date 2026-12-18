@@ -992,9 +992,9 @@ mod tests {
             map.apply(&c);
         }
         run_until(&mut map, 2000, |m| m.buildings[hut].stage() == Stage::Built).expect("repaired");
-        // Short enough to stay well under `enter::HOUSE_DELAY`: the builder, idle and empty-handed right
-        // outside a hut with room, would otherwise auto-house itself back in (`GameMap::tend_auto_housing`)
-        // before this checks it was ever properly released.
+        // The builder, idle right outside a hut with room, would be pulled back in by its door
+        // (`GameMap::tend_hut_doors`) before this checks it was ever properly released.
+        map.auto_housing = [false; crate::totem::TRIBES];
         for _ in 0..60 {
             map.tick();
         }
@@ -1500,6 +1500,8 @@ mod tests {
                 .all(|u| matches!(u.action, Action::Walking { .. })),
             "on their way out"
         );
+        // Out by the door with room inside: the door pull (`GameMap::tend_hut_doors`) would take some back in.
+        map.auto_housing = [false; crate::totem::TRIBES];
         run_until(&mut map, 300, |m| {
             m.units
                 .iter()

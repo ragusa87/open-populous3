@@ -368,8 +368,8 @@ mod tests {
     fn siege(kind: UnitKind) -> (GameMap, BuildingId, UnitId) {
         let mut map = GameMap::sandbox_units().seeded(9);
         // Only the attacker matters here; `sandbox_units`'s own braves sit close enough to the hut below
-        // (cell-wise) that a long-enough run now auto-houses an idle Red one into it
-        // (`GameMap::tend_auto_housing`), which crosses the attacker's path and derails the siege - not a
+        // (cell-wise) that a long-enough run auto-houses an idle Red one into it
+        // (`GameMap::tend_hut_doors`), which crosses the attacker's path and derails the siege - not a
         // bug in that feature, just two unrelated fixtures placed too close together.
         map.units.clear();
         let hut = map.add_building(Building::new(

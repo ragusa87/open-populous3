@@ -85,18 +85,19 @@ hut (max size) hides the red bar, it does not show it at 0.
    used to say it empties the whole building, which shortcuts.md's own table never actually said, and
    contradicts its sibling row for a vehicle, "one follower gets out"). A hut that is dismantled or destroyed
    puts everyone out by the door.
-3. **Auto-housing** (done - `GameMap::tend_auto_housing`, `enter.rs`; off for a tribe whose `GameMap::auto_housing`
-   a script's `SET_AUTO_HOUSE OFF` cleared, ai-scripts.md) [ours]: a brave genuinely idle - nothing
-   chained, no patrol, no task (`Unit::busy`) - for `HOUSE_DELAY` (10 s, `Unit::idle_ticks`) walks into the
-   nearest of its own tribe's built huts with room, within `HOUSE_SEARCH_RADIUS_CELLS` (8); none close enough
-   with room, and it just keeps waiting, checked again next tick. Other kinds only enter when ordered
-   (`can_enter`).
-   The original differs (rev/people.md "Idle behaviour"): a human tribe's brave never searches. Each hut
-   with room checks every 16 turns (1.3 s) the 3 × 3 cells just outside its door, one cell out along its facing,
-   and takes in the first brave of its tribe there that stands still, at rest, idle more than 16 turns, one per
-   scan. Only computer tribes search (first own hut with room in list order within 16 cells, after 256 idle turns,
-   retried every 128). Ours houses far too many, too fast by comparison (reported in play). Our delay and radius
-   are guesses (flagged in `enter.rs`).
+3. **Auto-housing** (done - `GameMap::tend_hut_doors`, `tend_auto_housing`, `enter.rs`; off for a tribe whose
+   `GameMap::auto_housing` a script's `SET_AUTO_HOUSE OFF` cleared, ai-scripts.md), as the original (rev/buildings.md
+   "Repairs: who rebuilds a damaged building", "the hut's door pull", live-checked "Live check on level 1"):
+   - **The door pull, every tribe**: every 16 turns each built hut with room (people inside plus those walking in,
+     below its capacity) scans the 3 × 3 cells round the cell one cell out from its door, in the traced order, and
+     sends in the first brave of its tribe there that is out in the open and genuinely idle (`Unit::idle_ticks`,
+     standing still) more than 16 turns; one per hut per scan. A human tribe's brave is housed only this way: idle by
+     a door, in after 17 to 32 idle turns; anywhere else it stays out. Ours measures "one cell out" from our door
+     point (`Building::door`) [guess: where the original's door is].
+   - **A computer tribe's own search**: on the turns its idle brave looks for a plan (256 idle turns, then every 128)
+     and joined none, it walks into the first of its tribe's built huts with room (creation order, not the nearest)
+     within 16 cells (squared whole-cell distance).
+   Other kinds only enter when ordered (`can_enter`).
    No autonomous wood-gathering by an idle person was found (same section): a person with no command group does
    nothing at all; the one confirmed autonomous assignment that is not the player's (a training building's own
    per-turn code, "Mana flows into the building") looks like occupant/queue positioning, its "doing it" half

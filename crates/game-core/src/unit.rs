@@ -847,8 +847,9 @@ pub struct Unit {
     patrol: crate::patrol::PatrolQueue,
     /// Consecutive ticks spent genuinely idle (nothing chained, no task, no patrol): reset to 0 the moment
     /// any of that changes. Checked at the start of each tick, so it counts whole ticks, not sub-tick
-    /// progress. Drives auto-housing (`GameMap::tend_auto_housing`, huts-and-training.md rule 3); `[ours]`,
-    /// not itself simulated state the original keeps (nothing traced tracks this).
+    /// progress. Drives auto-housing (`GameMap::tend_hut_doors`, `tend_auto_housing`, huts-and-training.md rule
+    /// 3) and plan joining (`tend_auto_work`): ours for the original's per-person idle counter (rev/buildings.md
+    /// "Repairs: who rebuilds a damaged building"), which only counts in its at-rest states.
     idle_ticks: u16,
     /// The tick and position the current `STUCK_WINDOW` progress check started from; `None` outside
     /// `Action::Walking`, or `Attacking` while out in the open (also walks towards a point via `approach`)
