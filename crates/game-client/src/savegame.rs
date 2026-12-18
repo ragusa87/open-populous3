@@ -417,13 +417,12 @@ impl Game<'_> {
 /// a quick save this version cannot load is ignored. Neither works in the tutorial (ui-and-editor.md "Tutorial").
 fn quick_keys(
     keys: Shortcuts,
-    map: Option<Res<crate::world::CurrentMap>>,
     mut asked: MessageReader<QuickSave>,
     mut game: Game,
     mut nav: ResMut<crate::menu::MenuNav>,
     mut cursor: ResMut<crate::virtual_cursor::VirtualCursor>,
 ) {
-    if map.is_some_and(|m| m.0.tutorial) {
+    if game.install.map.0.tutorial {
         asked.clear();
         return;
     }
