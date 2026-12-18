@@ -23,7 +23,7 @@ pub const RING: i32 = 400;
 /// Points on the ring, evenly spread (`RING_DIRS`).
 pub const RING_POINTS: u8 = 16;
 /// How far (world units) its own people standing on its cell run off when it is lit: a cell and a half [ours: the
-/// original's run is a 12-turn state, rev/orders.md "Guard posts (the camp fire)", its distance not traced].
+/// original's run is a 12-turn state, rev/orders.md "Guard posts (the camp fire)", its distance not traced, a `[spec]` question in docs/todo/campfire.md].
 pub const SCATTER: i32 = 768;
 
 /// The ring's directions, cos and sin of k/16 of a turn in 1024ths (+x first, towards +z).

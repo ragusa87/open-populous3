@@ -11,6 +11,10 @@ undone.
   it); smoke and a looping sound 0xC0, smoke thinned above 12/21/32 posts. Its age, guard reset, cap, placement
   rule and scatter are in (buildings.md "Camp fire"). Object 12 is the ground fire, never the post. Ring radius is
   emergent (not measured).
+- [ ] [spec] How far the people on a newly lit guard post's cell run off it (rev/orders.md "Guard posts (the
+  camp fire)": a 12-turn state, its target or speed not traced): ours walks them `campfire::SCATTER` (768, a guess)
+  away from its centre. Which units (own tribe only? those already guarding?) and where to (a fixed distance, a
+  random point, the nearest free cell)?
 - [ ] Guard-post groups (same section and "Vault order, guard-post groups and the multiplayer flag"): units hold
   the first queued post until its cell becomes unusable (a building or plan on it, steep or wet ground), then move
   to the next (up to 8 queued with Ctrl).
