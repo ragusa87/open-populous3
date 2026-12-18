@@ -4,8 +4,8 @@ Open work on camp fires. Facts and traced behaviour: [buildings.md "Camp fire"](
 Priority tier: 4 (see [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave
 undone.
 
-- [ ] Hover/selection of a camp fire (a tooltip with who is around it), a hover cursor when units are selected over
-  one.
+- [ ] A hover cursor when units are selected over one of the player's camp fires (no cursor shapes in the client
+  yet: [ui.md](ui.md)).
 - [ ] [spec] The guard post's circle radius (rev/orders.md "Guard posts (the camp fire)": emergent, guards all aim
   at its centre): how far out do guards end up standing, for 1, 4 and 12 guards? Ours keeps `campfire::RING` (400,
   a guess) with 16 fixed points.

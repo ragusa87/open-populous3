@@ -78,6 +78,8 @@ pub enum HoverTarget {
     Building(BuildingId),
     /// No halo (`draw_halo`'s matches fall through to it): a swamp has no model, only a tooltip.
     Swamp(Id<Effect>),
+    /// One of the player's camp fires, by id: no halo either, only a tooltip.
+    Campfire(u32),
 }
 
 #[derive(Resource, Default, Debug, PartialEq)]
@@ -246,6 +248,17 @@ fn swamp_at(map: &GameMap, at: (u16, u16)) -> Option<Id<Effect>> {
         .map(|&(id, _)| id)
 }
 
+/// The id of `player`'s camp fire whose cell holds world point `at`: another tribe's is never seen.
+pub fn campfire_at(
+    map: &GameMap,
+    at: (u16, u16),
+    player: game_core::tribes::TribeId,
+) -> Option<u32> {
+    map.campfire_at(at)
+        .filter(|f| f.owner == game_core::tribes::Owner::Tribe(player))
+        .map(|f| f.id)
+}
+
 /// The totem standing at world point `at` (`GameMap::totem_at`) if `hoverable` accepts it.
 pub fn totem_at(
     map: &GameMap,
@@ -331,6 +344,7 @@ pub fn parse_target(v: &str) -> Option<HoverTarget> {
         "totem" => HoverTarget::Totem(Id::from_raw(i as u32)),
         "vehicle" => HoverTarget::Vehicle(game_core::id::Id::from_raw(i as u32)),
         "swamp" => HoverTarget::Swamp(Id::from_raw(i as u32)),
+        "campfire" => HoverTarget::Campfire(i as u32),
         _ => return None,
     })
 }
@@ -491,7 +505,10 @@ fn detect(
         let building = building.filter(|&id| map.0.building(id).is_some_and(|b| seen(b.centre())));
         let vehicle = vehicle.filter(|&id| map.0.vehicle(id).is_some_and(|v| seen((v.x, v.z))));
         let swamp = swamp.filter(|_| ground.is_some_and(seen));
-        pick(unit, vehicle, wood, tree, totem, building, swamp)
+        let campfire = ground.and_then(|at| campfire_at(&map.0, at, crate::units::PLAYER));
+        pick(unit, vehicle, wood, tree, totem, building, None)
+            .or(campfire.map(HoverTarget::Campfire))
+            .or(swamp.map(HoverTarget::Swamp))
     });
     hovered.set_if_neq(Hovered(target));
 }
@@ -942,6 +959,7 @@ mod tests {
             parse_target("vehicle:40"),
             Some(HoverTarget::Vehicle(game_core::id::Id::from_raw(40)))
         );
+        assert_eq!(parse_target("campfire:3"), Some(HoverTarget::Campfire(3)));
         assert_eq!(parse_target("rock:1"), None);
         assert_eq!(parse_target("unit"), None);
     }

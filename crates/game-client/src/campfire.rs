@@ -29,6 +29,8 @@ const HALF: f32 = 0.15;
 /// flame", "Flame billboard size"): its `FLAME_TILE` faces give a 160x160-unit = 0.3125-cell box; shared by
 /// every other standing flame of the same scenery object (`fire_flame::SIZE`, `ground_fire::SIZE`).
 pub const SIZE: f32 = 0.31;
+/// Height (cells) a camp fire's tooltip stands at: above the flame.
+pub const TOOLTIP_HEIGHT: f32 = 0.5;
 const LOG: f32 = 0.05;
 const LOG_COLOUR: Color = Color::srgb(0.28, 0.17, 0.09);
 
@@ -82,7 +84,7 @@ struct FireArt {
 
 /// The view of the camp fire with this id.
 #[derive(Component)]
-struct FireView(u32);
+pub struct FireView(pub u32);
 
 /// One smoke puff of a camp fire's view.
 #[derive(Component)]
