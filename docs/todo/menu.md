@@ -22,6 +22,11 @@ undone.
   `levlspc2.dat`, tested every 16 turns, each granting its reward); F8/Shift+F8 load slots 9/10, F9 saves slot 9;
   the credits after level 25.
 
+- [ ] [spec] Campaign bonus objectives (rev/levels.md "Campaign progress and the tutorial flag", record flags
+  0x200/0x400/0x800): the layout of a `levlspc2.dat` entry past its first byte (24 bytes: which of them give the
+  three objectives' conditions, thresholds and rewards: a spell, a building or a value), what the every-16-turns
+  test reads, and where a met objective shows in game; ours cannot implement them before.
+
 ## Tutorial
 ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
 - [ ] Tutorial rules left (ui-and-editor.md "Tutorial"): the tab buttons not forced enabled, the two unidentified
