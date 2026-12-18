@@ -33,7 +33,7 @@ Read `README.md`, `TODO.md` (a priority-tiered index — follow its link to the 
 for the task's topic) and `docs/` (`docs/README.md`, `architecture.md`, `roadmap.md`, then the `docs/specs/*`
 matching the task).
 If `docs/plans/` has a plan for the task, read it too: it is the current approach and task breakdown, ahead of whatever
-the matching spec still says.
+the matching spec still says. `docs/plans/handover.md`, when present, is the last session's open work: read it first.
 
 ## Layout
 - `crates/pop3-format`: pure parsers of original game files. No Bevy, no game logic.
