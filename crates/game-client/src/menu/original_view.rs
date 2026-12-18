@@ -281,8 +281,7 @@ fn draw(
     let mouse = window
         .as_ref()
         .and_then(|w| w.cursor_position())
-        .and_then(|p| to_frame(p, screen))
-        .filter(|_| nav.mouse);
+        .and_then(|p| to_frame(p, screen));
     let pointer = window
         .as_ref()
         .and_then(|w| w.cursor_position())

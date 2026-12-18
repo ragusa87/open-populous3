@@ -1,6 +1,6 @@
-//! Moving through the menus (rev/menus.md "Front-end menus", "Input"): pure, no drawing. One entry is always the
-//! active one, lit: keys move it and leave mouse mode, hovering an entry makes it the active one [ours: the original
-//! keeps hover apart from the keyboard focus]. Each page remembers its active entry between visits.
+//! Moving through the menus (rev/menus.md "Front-end menus", "Input"): pure, no drawing. One selection, always lit:
+//! the mouse moved over an entry selects it, Up/Down move it from there, a click or Enter picks it [ours: the
+//! original keeps a mouse mode apart from the keyboard focus]. Each page remembers its selection between visits.
 
 use super::Start;
 use super::pages::{Action, Context, Page, entries};
@@ -59,9 +59,6 @@ pub enum NavInput {
 pub struct MenuNav {
     stack: Vec<Page>,
     focus: BTreeMap<Page, usize>,
-    pub hover: Option<usize>,
-    /// Mouse mode: the pointer lights the shadows and draws the glow.
-    pub mouse: bool,
     pub ctx: Context,
     /// The level page's entry to open on (`levels::entry_focus`).
     pub level_focus: usize,
@@ -85,8 +82,6 @@ impl MenuNav {
         MenuNav {
             stack,
             focus: BTreeMap::new(),
-            hover: None,
-            mouse: false,
             ctx: Context::default(),
             level_focus: 0,
             note: None,
@@ -153,12 +148,10 @@ impl MenuNav {
     pub fn input(&mut self, input: NavInput) -> Option<Outcome> {
         match input {
             NavInput::Up | NavInput::Down => {
-                self.mouse = false;
                 self.step(if input == NavInput::Up { -1 } else { 1 });
                 None
             }
             NavInput::Left | NavInput::Right => {
-                self.mouse = false;
                 let delta = if input == NavInput::Left { -1 } else { 1 };
                 if self.page() == Page::Levels {
                     self.step(delta);
@@ -166,10 +159,7 @@ impl MenuNav {
                 }
                 self.value_step(self.focus(), delta)
             }
-            NavInput::Activate => {
-                self.mouse = false;
-                self.activate(self.focus())
-            }
+            NavInput::Activate => self.activate(self.focus()),
             NavInput::Back => {
                 if self.back() {
                     None
@@ -178,19 +168,15 @@ impl MenuNav {
                 }
             }
             NavInput::Hover(i) => {
-                self.mouse = true;
-                self.hover = i.filter(|&i| self.entries().get(i).is_some_and(|e| e.1.focusable()));
-                if let Some(i) = self.hover {
-                    self.focus.insert(self.page(), i);
-                }
+                self.select(i);
                 None
             }
             NavInput::Click(i) => {
-                self.mouse = true;
+                self.select(Some(i));
                 self.activate(i)
             }
             NavInput::RightClick(i) => {
-                self.mouse = true;
+                self.select(Some(i));
                 self.value_step(i, -1)
             }
             NavInput::Answer(yes) if self.page().is_confirm() => self.activate(usize::from(!yes)),
@@ -263,9 +249,15 @@ impl MenuNav {
         }
     }
 
+    /// The entry under the mouse becomes the selection, if it takes one.
+    fn select(&mut self, i: Option<usize>) {
+        if let Some(i) = i.filter(|&i| self.entries().get(i).is_some_and(|e| e.1.focusable())) {
+            self.set_focus(i);
+        }
+    }
+
     pub fn open(&mut self, page: Page) {
         self.stack.push(page);
-        self.hover = None;
     }
 
     /// The level page over the current one, on `level_focus`.
@@ -280,13 +272,11 @@ impl MenuNav {
             return false;
         }
         self.stack.pop();
-        self.hover = None;
         true
     }
 
     pub fn back_to_root(&mut self) {
         self.stack.truncate(1);
-        self.hover = None;
     }
 }
 
@@ -341,7 +331,7 @@ mod tests {
     }
 
     #[test]
-    fn hover_makes_an_entry_the_active_one_and_one_is_always_lit() {
+    fn one_selection_the_mouse_moves_by_hovering_and_keys_move_on_from() {
         let mut nav = MenuNav::default();
         press(&mut nav, &[Down]);
         assert_eq!(nav.highlighted(), Some(1));
@@ -374,6 +364,9 @@ mod tests {
             Page::ConfirmQuit,
             "a click acts on what it is over"
         );
+        nav.input(Hover(Some(1)));
+        assert_eq!(nav.input(Activate), None);
+        assert_eq!(nav.page(), Page::Main, "Enter is the click: the hovered No");
     }
 
     #[test]

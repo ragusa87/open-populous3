@@ -453,8 +453,9 @@ with an install the menus are drawn as the original's (rev/menus.md "Original lo
 original)", "Files and widget placement"): one 640x480 picture a frame, scaled to the largest 4:3 the window holds,
 black around it (over a paused game: the game dimmed around and under it). Back to front: background set 0, the
 list box (whole-tile 9-slice through the blend table), every glyph's shadow through the fade table pushed away from
-the light by 1/32 of the distance (the pointer in mouse mode, else the focused entry's centre), the logo's shadow,
-the cursor glow (8 frames, 100 ms, mouse mode), the texts, the logo and its mark (centred, its centre at y 60),
+the light by 1/32 of the distance (the pointer while it is on the frame, else the selected entry's centre; the
+original: the pointer in mouse mode only), the logo's shadow, the cursor glow (8 frames, 100 ms, under the pointer;
+the original hides it in keyboard mode), the texts, the logo and its mark (centred, its centre at y 60),
 then in the main menus (not over a paused game, which keeps the game's arrow) the front end's own pointer
 (`fepointe.spr`, hotspot at its top-left) in place of ours while our cursor is captured. A volume takes two rows:
 its name, then a slider (`feslider.spr`: the 308x19 track centred, through the blend table, opaque over a paused
@@ -514,10 +515,11 @@ to the level page instead of the main menu; `MENU=levels` opens the level page f
 Input, as the original's: Up/Down (W/S) move the keyboard focus over the entries that take it (not a locked level,
 an unloadable save or the active tab), wrapping; Enter/Space pick; Left/Right (A/D) step a value back/on (volume
 10 %, game speed, a toggle flips; on the level page, the focus along the row); Esc goes back a page (Backspace too,
-below the root). One entry is always the active one, lit: hovering an entry makes it the active one [ours: the
-original keeps hover apart and never moves the focus with it, rev/menus.md "Input"], a left click picks it, a right
-click steps it back; moving the mouse enters mouse mode (the pointer lights the shadows and draws the glow), a
-navigation key leaves it and moves on from the active entry. Each page remembers its active entry between visits.
+below the root). One selection for mouse and keys, always lit [ours: the original keeps a mouse mode apart from
+the keyboard focus, rev/menus.md "Input"]: the mouse moved over an entry selects it (an entry that takes no focus
+stays as it is), Up/Down move the selection on from there while the mouse stays still, Enter picks the selection as
+a left click picks the entry under the pointer, a right click steps it back. It holds on every page, the Yes/No
+questions and Back included. Each page remembers its selection between visits.
 Esc in the game (once an open view-presets menu is closed) pauses: the mouse is released (`VirtualCursor::request`)
 and the pause menu shows over the frozen, dimmed game: Resume (or Esc), Restart > "Restart this game?" (not on a
 loaded save: a new game or sandbox built afresh), Save game, Load game (not in the tutorial: the original's short
