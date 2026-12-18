@@ -7,4 +7,4 @@ license.workspace = true
 [dependencies]
 bevy = "0.20.1"
 png = "0.18"
-unit-atlas = { version = "0.1.0", path = "../unit-atlas" }
+unit-atlas = { path = "../unit-atlas" }

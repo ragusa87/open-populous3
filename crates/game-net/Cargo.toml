@@ -5,4 +5,4 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-game-core = { version = "0.1.0", path = "../game-core" }
+game-core = { path = "../game-core" }
