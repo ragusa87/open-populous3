@@ -1,7 +1,7 @@
 //! The level status screen (ui-and-editor.md "Status screen"; rev/ui.md "Player input: the keymap and HUD clicks"):
 //! `S` (`Shortcut::Status`) opens it during play, pausing the game, and the next key press closes it; not in the
-//! tutorial. What it shows is ours (the original's contents are not traced): the time played and, for each tribe
-//! in the game, its people, its built buildings and its mana.
+//! tutorial. What it shows is ours (the original's contents are not traced): the time played and the player's own
+//! tribe's people, built buildings and mana; every tribe's only once the game is over, in the end dialog.
 
 use crate::game_speed::GameSpeed;
 use crate::keymap::{Shortcut, Shortcuts};
@@ -40,6 +40,14 @@ pub fn status_rows(map: &GameMap) -> Vec<StatusRow> {
                 .get(tribe.as_usize())
                 .map_or(0, |t| t.mana.bank.0),
         })
+        .collect()
+}
+
+/// The rows a player may see: only their own tribe's while the game goes on, every tribe's once it is over (the end
+/// dialog, `game_end.rs`), so the screen tells nothing about the others during play [ours].
+pub fn visible_rows(rows: Vec<StatusRow>, local: TribeId, over: bool) -> Vec<StatusRow> {
+    rows.into_iter()
+        .filter(|r| over || r.tribe == local)
         .collect()
 }
 
@@ -147,7 +155,8 @@ fn show(
     let (true, Some(map)) = (open, map) else {
         return;
     };
-    let body = status_text(map.0.now.to_wire(), &status_rows(&map.0));
+    let rows = visible_rows(status_rows(&map.0), crate::units::PLAYER, false);
+    let body = status_text(map.0.now.to_wire(), &rows);
     if let Ok(mut t) = text.single_mut()
         && t.0 != body
     {
@@ -234,6 +243,9 @@ mod tests {
         assert_eq!(blue.tribe, TribeId::Blue);
         assert_eq!(blue.people, map.headcount(TribeId::Blue).total());
         assert_eq!(blue.mana, map.tribe_state[0].mana.bank.0);
+        let own = visible_rows(rows.clone(), TribeId::Blue, false);
+        assert_eq!(own, vec![blue.clone()], "only the player's own during play");
+        assert_eq!(visible_rows(rows.clone(), TribeId::Blue, true), rows);
         let text = status_text(24, &rows);
         assert!(text.starts_with("Time played 0:02\n"));
         assert_eq!(text.lines().count(), 3 + rows.len());
