@@ -615,8 +615,10 @@ units.md "Reincarnation site". From rev/worship.md "Reincarnation sites", "Build
   reincarnation reruns the ritual in place); a replaced pillar rises like a fresh one, not as a smaller version;
   wildmen in the levelling are converted (`GameMap::convert_in_levelling`) but enemies, trees and swamps are not
   touched, and the conversion flash is not drawn.
-- Client: each pillar rises from buried to rest over `RISE_SECS` (2 s) from `RISE_DEPTH` (1.2 cells: enough to bury
-  the original stone, 0.78 cells tall, and the generated block) [ours, not the traced 16 turns from 256 below]. The
+- Client: each pillar rises as traced (rev/worship.md "Pillars"): from 256 world units (half a cell) below its
+  resting height, 16 a turn from its build turn on, that first turn included, for 16 turns; before that it is hidden
+  (`HIDDEN_DEPTH` below); a gone-out tribe's pillars go down 8 a turn for 32 turns, then are hidden
+  (`sites::pillar_height`). The site never moves (no relocation to where a shaman died, as the original). The
   player's input is locked while their shaman is in `Action::BuildingSite` (`sites::site_build_active`, with
   `armageddon::input_locked` and `flyby::flyby_active`). The intro flyby can overlap the build (level 7: flyby from
   turn 12 orbiting the site, last stone up at turn 68): that the two do not fight over the camera is not checked.

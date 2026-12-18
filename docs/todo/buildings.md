@@ -136,8 +136,5 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   `levl2010.dat` ([buildings.md "Reincarnation site"](../specs/buildings.md#reincarnation-site-the-build-ritual)).
 - [ ] Site levelling (rev/buildings.md "Flattening jobs, levelling and plans"): it wraps correctly; only the 45
   cells of distance rings 0-3 (about 3.5 cells) are levelled, each at most 128 a turn.
-- [ ] Pillar rise as traced (256 below, +16 a turn for 16 turns) instead of `RISE_DEPTH`/`RISE_SECS` guesses; a
-  replaced pillar is an ordinary full one, and the site never relocates to a dead shaman's position
-  (rev/buildings.md "Flattening jobs, levelling and plans").
 - [ ] Check the level 7 intro flyby and the site-build input lock do not fight over the camera.
 - [ ] The levelling ring's small sparkles live out their 6 turns instead of going with the levelling.
