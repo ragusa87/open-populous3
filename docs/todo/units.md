@@ -26,13 +26,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   attack); spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
   task, the party's 10-building worklist, its filling untraced); the original's reveal cursor sprite (ours: a
   generated punch badge); the throw sound (0x36).
-- [ ] Shaman reincarnation (rev/people.md "Shaman reincarnation timing"): the site's levelling effect starts
-  5 turns before she appears (ours levels as she appears, or through the site's build ritual after).
-- [ ] Shaman reincarnation delay (rev/people.md "Shaman reincarnation timing", measured): the original's new
-  shaman appears on the 468th turn after the turn she is first dead on land, the 333rd after a drowning death
-  (her spirit starts climbing at once), whatever the mana or population; none when she was her tribe's last
-  person. Ours: `REINCARNATION` 467 / `REINCARNATION_DROWNED` 332 "after her death": check which turn ours lands
-  on and shift by one if it is early; update the constants' comments (332 is measured now).
 
 ## Statuses and physics
 - [ ] Statuses (units.md, spells.md): invisibility

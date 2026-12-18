@@ -86,11 +86,14 @@ pub const CAST_RELEASE: Ticks = Ticks::new(6);
 pub const LANDING_DROP: i32 = 256;
 /// The fall when dying.
 pub const DYING_TICKS: Ticks = Ticks::millis(1500);
-/// A shaman's reincarnation, counted from her death: her spirit's fixed stages, 467 turns, or 332 when she died in
-/// a drowning spot (which skips the first three, 135 turns: derived from the trace, not measured); mana and
-/// population do not change it (rev/people.md "Shaman reincarnation timing").
-pub const REINCARNATION: Ticks = Ticks::new(467);
-pub const REINCARNATION_DROWNED: Ticks = Ticks::new(332);
+/// A shaman's reincarnation, counted from the turn she dies (`UnitEvent::Died`): she is back on the 468th turn
+/// after it, or the 333rd when she died in a drowning spot (her spirit's 467 or 332 turns of stages, started the
+/// turn after her death); both measured, and mana and population do not change them (rev/people.md "Shaman
+/// reincarnation timing").
+pub const REINCARNATION: Ticks = Ticks::new(468);
+pub const REINCARNATION_DROWNED: Ticks = Ticks::new(333);
+/// Turns before she is back when her site's levelling starts (same section: "5 turns before the end of 4").
+pub const SITE_LEVEL_LEAD: u32 = 5;
 
 /// Her wait lying dead once her fall (`DYING_TICKS`) is over.
 pub fn reincarnation_wait(drowned: bool) -> Ticks {
@@ -713,8 +716,10 @@ pub enum UnitEvent {
     Splashed,
     /// Its spirit has risen: the caller removes it from the map.
     Gone,
-    /// Back at her site: the caller levels its ground.
+    /// Back at her site.
     Reincarnated,
+    /// `SITE_LEVEL_LEAD` turns before she is back: the caller levels her site's ground.
+    LevelSiteSoon,
     /// Done holding a piece of wood: the caller puts it down where she stands.
     PutDown,
     /// Done chopping the tree at `tree`: the caller cuts it and gives the piece.
@@ -2016,7 +2021,10 @@ impl Unit {
             Action::Dead { mut left } => {
                 if !left.tick() {
                     self.action = Action::Dead { left };
-                    return None;
+                    return (self.kind == UnitKind::Shaman
+                        && site.is_some()
+                        && left.left().get() == SITE_LEVEL_LEAD)
+                        .then_some(UnitEvent::LevelSiteSoon);
                 }
                 match site {
                     Some(site) => {
@@ -3991,7 +3999,11 @@ mod tests {
             (vec![UnitEvent::Died], 0, false)
         );
         let events = run(&mut u, &t, &site, REINCARNATION_DROWNED.get() as usize - 1);
-        assert_eq!(events, vec![], "not before 332 turns from a drowning spot");
+        assert_eq!(
+            events,
+            vec![UnitEvent::LevelSiteSoon],
+            "only the site's levelling before the 333rd turn from a drowning spot"
+        );
         let events = run(&mut u, &t, &site, 1);
         assert_eq!(events, vec![UnitEvent::Reincarnated]);
         assert_eq!(

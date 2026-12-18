@@ -2632,10 +2632,13 @@ impl GameMap {
             let event = unit.tick(now, &ground, site);
             unit.note_move(before);
             match event {
-                // An animated site's ground isn't levelled on reincarnation itself any more: the build
-                // ritual grows it, tick by tick, over its own levelling state (`UnitEvent::SiteLevelling`).
                 Some(UnitEvent::Reincarnated) => {
                     unit.health = birth_life(&self.balance, unit.kind, &mut self.rng);
+                }
+                // A plain site's ground is levelled `SITE_LEVEL_LEAD` turns before she is back (rev/people.md
+                // "Shaman reincarnation timing"; ours at once, not grown); an animated site's build ritual grows
+                // its own over its levelling state (`UnitEvent::SiteLevelling`).
+                Some(UnitEvent::LevelSiteSoon) => {
                     dirty.extend(
                         site.filter(|s| !s.animated)
                             .map(|s| s.flatten_for_spawn(&mut self.terrain)),
