@@ -584,6 +584,18 @@ any vehicle and puts her there at once, with no cast jump an order could cancel 
 `a_teleport_gift_is_not_undone_by_an_order_given_right_after`), as the original moves the effect owner's shaman and
 pulls her out of a vehicle first (worship.md "Gifts").
 
+## Status screen (`status_screen.rs`)
+The original's level status screen (rev/ui.md "Player input: the keymap and HUD clicks"): `S` toggles it during play,
+pausing outside multiplayer, the HUD overlays not drawn while it is open, the next key press closing it; after a win
+or a loss Space opens it, and only Space closes it then; blocked in the tutorial (rev/levels.md "Campaign progress
+and the tutorial flag"). Ours: `Shortcut::Status` (S with dev mode off, Shift+S in dev mode, where S is the camera)
+opens it while playing and not over (`map.outcome` unset) and not in the tutorial; it pauses the game
+(`GameSpeed::paused`, put back as it was on closing) and any key press closes it. It shows our own contents [ours:
+the original's are not traced]: the time played and, for each tribe in the game, its people, built buildings and
+mana (`status_screen::status_rows`). `STATUS=1` opens it for `just shot`. Not yet: hiding the panel and HUD
+overlays under it (ours dims them); the end of a level keeps our end dialog (`game_end.rs`) in place of the
+original's Space-opened screen.
+
 ## Game speed (`game_speed.rs`)
 P pauses the simulation only: the camera, hovering, selecting and the HUD keep working, units and their
 animations stand still (the drawn moment `SimNow` stops, the glide between ticks holds). Shift + `+` / `-` (or the
