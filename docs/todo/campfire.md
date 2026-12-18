@@ -6,11 +6,13 @@ undone.
 
 - [ ] Hover/selection of a camp fire (a tooltip with who is around it), a hover cursor when units are selected over
   one.
-- [ ] The camp fire is the original's Guard Post (rev/orders.md "Guard posts (the camp fire)"): selected followers
-  guard it in a ring (kind 11) rather than walking round it; created only for the local player (enemies never see
-  it); smoke and a looping sound 0xC0, smoke thinned above 12/21/32 posts. Its age, guard reset, cap, placement
-  rule and scatter are in (buildings.md "Camp fire"). Object 12 is the ground fire, never the post. Ring radius is
-  emergent (not measured).
+- [ ] The camp fire is the original's Guard Post (rev/orders.md "Guard posts (the camp fire)"): created only for
+  the local player (enemies never see it); smoke and a looping sound 0xC0, smoke thinned above 12/21/32 posts. Its
+  age, guard reset, cap, placement rule, scatter and standing guards are in (buildings.md "Camp fire"). Object 12
+  is the ground fire, never the post.
+- [ ] [spec] The guard post's circle radius (rev/orders.md "Guard posts (the camp fire)": emergent, guards all aim
+  at its centre): how far out do guards end up standing, for 1, 4 and 12 guards? Ours keeps `campfire::RING` (400,
+  a guess) with 16 fixed points.
 - [ ] [spec] How far the people on a newly lit guard post's cell run off it (rev/orders.md "Guard posts (the
   camp fire)": a 12-turn state, its target or speed not traced): ours walks them `campfire::SCATTER` (768, a guess)
   away from its centre. Which units (own tribe only? those already guarding?) and where to (a fixed distance, a

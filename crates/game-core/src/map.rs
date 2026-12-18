@@ -7583,7 +7583,7 @@ mod tests {
     }
 
     #[test]
-    fn units_go_round_their_fire_spread_out_and_an_abandoned_fire_goes_out() {
+    fn units_guard_their_fire_spread_out_on_its_ring_and_an_abandoned_fire_goes_out() {
         use crate::campfire::{BURN_OUT, RING_POINTS, ring_point};
         let mut m = GameMap::sandbox_buildings();
         m.campfires.clear();
@@ -7622,27 +7622,38 @@ mod tests {
             m.apply(c);
         }
         let centre = m.campfires[0].centre();
-        let mut went_round = vec![0u32; braves.len()];
-        let mut last = vec![None; braves.len()];
-        for _ in 0..600 {
-            m.tick();
-            for (i, id) in braves.iter().enumerate() {
-                let u = m.units.iter().find(|u| u.id == *id).unwrap();
-                if let Action::AroundFire { point, .. } = u.action {
-                    if last[i].is_some_and(|p| p != point) {
-                        went_round[i] += 1;
-                    }
-                    last[i] = Some(point);
-                    let near = ring_point(centre, point);
-                    let d = crate::unit::torus_delta(near.0, u.x).abs()
-                        + crate::unit::torus_delta(near.1, u.z).abs();
-                    assert!(d <= 2 * crate::campfire::RING, "on the ring");
-                }
-            }
+        run(&mut m, 600);
+        for id in &braves {
+            let u = m.units.iter().find(|u| u.id == *id).unwrap();
+            let Action::AroundFire {
+                point, stepping, ..
+            } = u.action
+            else {
+                panic!("{:?}", u.action)
+            };
+            assert!(!stepping, "standing guard");
+            let spot = ring_point(centre, point);
+            assert!(
+                crate::unit::torus_delta(spot.0, u.x).abs() <= crate::unit::GUARD_ARRIVE
+                    && crate::unit::torus_delta(spot.1, u.z).abs() <= crate::unit::GUARD_ARRIVE,
+                "on its ring point"
+            );
+            let bearing = crate::unit::octant(
+                crate::unit::torus_delta(u.x, centre.0),
+                crate::unit::torus_delta(u.z, centre.1),
+            );
+            assert_eq!(u.facing, (bearing + 2) % 8, "facing along the ring");
         }
+        let pushed = braves[0];
+        let u = m.units.iter_mut().find(|u| u.id == pushed).unwrap();
+        u.x = u.x.wrapping_add(100);
+        run(&mut m, 40);
+        let u = m.units.iter().find(|u| u.id == pushed).unwrap();
         assert!(
-            went_round.iter().all(|&n| n > RING_POINTS as u32),
-            "each went round at least once: {went_round:?}"
+            matches!(u.action, Action::AroundFire { stepping: false, point, .. }
+                if crate::unit::torus_delta(ring_point(centre, point).0, u.x).abs() <= crate::unit::GUARD_ARRIVE),
+            "pushed off, back on its point: {:?}",
+            u.action
         );
         for c in braves.iter().map(|&unit| Command::OrderUnit {
             player: TribeId::Blue,

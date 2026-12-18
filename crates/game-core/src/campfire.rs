@@ -1,5 +1,5 @@
 //! Camp fires: a tribe lights one in a single click (no wood, no braves) at a cell's centre, on
-//! flat free ground (`can_place`). Units sent to it walk to its ring and go round it
+//! flat free ground (`can_place`). Units sent to it walk to its ring and stand guard on it
 //! (`unit::Action::AroundFire`). It is the original's guard post (rev/orders.md "Guard posts (the camp fire)"):
 //! its age grows every turn and it goes out past `BURN_OUT`, or once its cell is no longer all land; its guards
 //! put its age back to 0 every `GUARD_RESET`, so a guarded one never goes out; a tribe keeps at most `MAX_POSTS`.
@@ -18,7 +18,8 @@ pub const GUARD_RESET: Every = Every::new(256);
 /// Camp fires one tribe keeps: lighting one more puts out its oldest (same section; the original counts the local
 /// player's, the only ones it creates).
 pub const MAX_POSTS: usize = 64;
-/// Radius (world units) of the ring the units go round.
+/// Radius (world units) of the ring its guards stand on [ours: a guess; the original's is emergent, a `[spec]`
+/// question in docs/todo/campfire.md].
 pub const RING: i32 = 400;
 /// Points on the ring, evenly spread (`RING_DIRS`).
 pub const RING_POINTS: u8 = 16;

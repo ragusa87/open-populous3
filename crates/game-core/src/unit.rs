@@ -122,8 +122,12 @@ pub const HOLD_TICKS: Ticks = Ticks::secs(3);
 pub const JUMP_TICKS: Ticks = Ticks::millis(800);
 /// A brave building one piece of wood into a building (a guess).
 pub const BUILD_TICKS: Ticks = Ticks::secs(5);
-/// Going round a camp fire: this fraction (numerator, denominator) of the walking speed.
-pub const AROUND_FIRE_PACE: (i32, i32) = (1, 2);
+/// A camp fire's guard stands once this near its ring point, world units per axis (rev/orders.md "Guard posts (the
+/// camp fire)": guards arrive within 12; their walk back at 6 units off is folded into it [ours]).
+pub const GUARD_ARRIVE: i32 = 12;
+/// A guard this far from its camp fire, per axis, walks back by a planned route rather than a straight step (same
+/// section: 2048 from the post).
+pub const GUARD_STRAY: i32 = 2048;
 /// Panic (rev/spells.md "Shared person and building states", person state 0x1A): the run's length in turns.
 pub const PANIC_TICKS: Ticks = Ticks::new(64);
 /// The panic run's speed, world units per tick on flat ground (rev/people.md "Walking speeds": 110).
@@ -339,11 +343,14 @@ pub enum Action {
         left: Countdown,
         climbing: bool,
     },
-    /// Going round the camp fire at `fire` (its centre), last at its ring point `point`
-    /// (`campfire::ring_point`), at `AROUND_FIRE_PACE` of her walking speed.
+    /// Guarding the camp fire at `fire` (its centre) from its ring point `point` (`campfire::ring_point`): standing
+    /// there facing along the ring, `stepping` back to it when pushed off (rev/orders.md "Guard posts (the camp
+    /// fire)").
     AroundFire {
         fire: (u16, u16),
         point: u8,
+        #[serde(default)]
+        stepping: bool,
     },
     /// A wildman eating beside a tree, or (`drink`) drinking at the shore (rev/people.md "Wildmen"), `left`
     /// ticks before it wanders off again.
@@ -1637,15 +1644,7 @@ impl Unit {
         match self.action {
             Action::Idle => self.stand_idle(now),
             Action::Hammering | Action::Worshipping { .. } => {}
-            Action::AroundFire { fire, point } => {
-                let next = (point + 1) % campfire::RING_POINTS;
-                let pace = self.speed * AROUND_FIRE_PACE.0 / AROUND_FIRE_PACE.1;
-                // Blocked (the sea or a cliff across the ring): aim for the point after.
-                if self.step_towards(campfire::ring_point(fire, next), ground, pace) != Step::Moved
-                {
-                    self.action = Action::AroundFire { fire, point: next };
-                }
-            }
+            Action::AroundFire { fire, point, .. } => self.guard_fire(fire, point, ground),
             Action::Walking { to } | Action::Stranded { to } if self.inside.is_some() => {
                 // Out by the door first, then on.
                 let door = self.inside.map_or(to, |i| i.door);
@@ -1748,7 +1747,11 @@ impl Unit {
                     }
                     if self.action == Action::Idle {
                         if let Some((fire, point)) = self.to_fire.take() {
-                            self.action = Action::AroundFire { fire, point };
+                            self.action = Action::AroundFire {
+                                fire,
+                                point,
+                                stepping: false,
+                            };
                         } else if let Some(tree) = self.to_tree.take() {
                             let (dx, dz) =
                                 (torus_delta(self.x, tree.0), torus_delta(self.z, tree.1));
@@ -2853,6 +2856,41 @@ impl Unit {
 
     /// Straight towards `to` at `flat_speed` (world units per tick on flat ground), shortest way
     /// around the torus, never into a cell she cannot cross.
+    /// One turn guarding the camp fire at `fire` from ring point `point` (rev/orders.md "Guard posts (the camp
+    /// fire)"): on the point, stand facing along the ring, a quarter turn from the bearing to the fire; off it, step
+    /// back (the next point if this one is blocked); strayed `GUARD_STRAY` from the fire, walk back by a route.
+    fn guard_fire(&mut self, fire: (u16, u16), point: u8, ground: &impl Ground) {
+        let spot = campfire::ring_point(fire, point);
+        let off = |a: (u16, u16), b: (u16, u16), most: i32| {
+            torus_delta(a.0, b.0).abs() > most || torus_delta(a.1, b.1).abs() > most
+        };
+        if off((self.x, self.z), fire, GUARD_STRAY) {
+            self.to_fire = Some((fire, point));
+            self.planned = false;
+            self.action = Action::Walking { to: spot };
+        } else if off((self.x, self.z), spot, GUARD_ARRIVE) {
+            let point = match self.step_towards(spot, ground, self.speed) {
+                Step::Blocked => (point + 1) % campfire::RING_POINTS,
+                _ => point,
+            };
+            self.action = Action::AroundFire {
+                fire,
+                point,
+                stepping: true,
+            };
+        } else {
+            let (dx, dz) = (torus_delta(self.x, fire.0), torus_delta(self.z, fire.1));
+            if (dx, dz) != (0, 0) {
+                self.facing = (octant(dx, dz) + 2) % 8;
+            }
+            self.action = Action::AroundFire {
+                fire,
+                point,
+                stepping: false,
+            };
+        }
+    }
+
     fn step_towards(&mut self, to: (u16, u16), ground: &impl Ground, flat_speed: i32) -> Step {
         let (dx, dz) = (torus_delta(self.x, to.0), torus_delta(self.z, to.1));
         if dx == 0 && dz == 0 {

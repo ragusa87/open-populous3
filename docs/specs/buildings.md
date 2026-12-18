@@ -637,12 +637,16 @@ lights it and puts the blueprint away. Clicking one of the player's fires with u
 it (instead of walking there).
 - Placed at a cell's centre (`Command::PlaceCampfire`, `GameMap::place_campfire`), only on flat free land
   (`campfire::can_place`), the original's guard-post rule (rev/orders.md "Guard posts (the camp fire)"): every corner
-above sea level (`campfire::all_land`), all 4 quarter-cells walkable (the 384 slope rule, `walkable::steep`), and no
+  above sea level (`campfire::all_land`), all 4 quarter-cells walkable (the 384 slope rule, `walkable::steep`), and no
   building, site platform, tree with wood, totem or other camp fire on it. It blocks buildings on its cell
   (`placement::Blocked::Campfire`).
 - Units sent to it (`GameMap::gather`, `Order::Campfire`) walk to a point of its ring (`RING` world units out,
-  `RING_POINTS` points), spread evenly from the point nearest the first one, then go round it
-  (`Action::AroundFire`, half their walking speed, the walk animation).
+  `RING_POINTS` points), spread evenly from the point nearest the first one, then guard it (`Action::AroundFire`,
+  rev/orders.md "Guard posts (the camp fire)"): they stand on their point (within `unit::GUARD_ARRIVE`, 12 units),
+  idle, facing along the ring (a quarter turn from the bearing to the fire); pushed off, they step back (the walk
+  animation; the next point if theirs is blocked); `unit::GUARD_STRAY` (2048) from the fire, they walk back by a
+  route. [ours: the original's guards all aim at its centre and the circle is emergent; ours keeps fixed ring
+  points, and the walk back at 6 units off is folded into the 12-unit arrival.]
 - It is the original's guard post (rev/orders.md "Guard posts (the camp fire)"). Its age grows a turn at a time and
   past `BURN_OUT` (3000 turns, about 250 s) it goes out (removed), as it does once a corner of its cell is sea;
   every `GUARD_RESET` (256 turns) one with someone of its tribe going to it or round it goes back to age 0, so a
