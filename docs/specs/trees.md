@@ -28,8 +28,12 @@
 - The original's gather-wood state (rev/economy.md "Chopping (a person's gather-wood state)")
   has no tree-depletion check once chopping: when its countdown runs out it moves `WOOD_<PERSON>` from the tree to
   the brave unconditionally; on an empty tree that moves 0 and the 20-turn countdown starts again, forever, with no
-  reroute in that state. Whether a new order onto an already empty tree is refused or redirected when it is given
-  (another, untraced code path) is open.
+  reroute in that state.
+- A click on a tree (rev/orders.md "Order validation: invisible enemies, wildmen, empty trees"): on an emptied one
+  (no wood: a stump) it is a plain move (`GameMap::cut_orders`); else each brave goes for the clicked tree, or, if
+  it has no wood to spare (or loses it on the way), the next tree around the same spot ring by ring out to
+  `REFIND_CELLS` (8, ring 0 its own cell, `ring_order`), then a piece on the ground there; nothing left, it
+  stops (`GameMap::go_cut`). [ours: rings in world distance along the farther axis.]
 - A tree does not grow back while a building (plan included) stands on it, and buildings can only be placed over
   size-0 trees (`placement::blocked_at`, tests `sea_buildings_sites_trees_fires_and_totems_block`,
   `work::tests::trees_under_a_building_do_not_grow_back`).

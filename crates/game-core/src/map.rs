@@ -3847,7 +3847,8 @@ impl GameMap {
     }
 
     /// Unit `i` cuts the tree at `tree` if it has wood to spare, else the nearest tree that has within
-    /// `REFIND_CELLS` of it; stands on the free spot next to the tree nearest to her.
+    /// `REFIND_CELLS` of it, ring by ring (`ring_order`), else picks up the nearest piece on the ground there; stands
+    /// on the free spot next to the tree nearest to her.
     fn go_cut(&mut self, i: usize, tree: (u16, u16)) {
         let u = &self.units[i];
         if !Self::can_take_wood(u) {
@@ -3872,10 +3873,30 @@ impl GameMap {
                         && !self.undiscovered(owner, (t.x, t.z))
                         && torus_cells(tree, (t.x, t.z)) <= REFIND_CELLS
                 })
-                .min_by_key(|t| torus_dist2(tree, (t.x, t.z)))
+                .min_by_key(|t| ring_order(tree, (t.x, t.z)))
             {
                 Some(t) => t,
-                None => return,
+                None => {
+                    // No tree left: any wood source around the same cell, a piece on the ground.
+                    let piece = self
+                        .wood
+                        .iter()
+                        .map(|w| (w.x, w.z))
+                        .filter(|&p| {
+                            torus_cells(tree, p) <= REFIND_CELLS
+                                && !self.behind_walls(p)
+                                && !self.undiscovered(owner, p)
+                                && self
+                                    .units
+                                    .iter()
+                                    .all(|o| o.id == id || o.fetching() != Some(p))
+                        })
+                        .min_by_key(|&p| ring_order(tree, p));
+                    if let Some(p) = piece {
+                        self.units[i].go_pick(p);
+                    }
+                    return;
+                }
             },
         };
         let tree = (chosen.x, chosen.z);
@@ -4137,6 +4158,10 @@ impl GameMap {
             return Vec::new();
         };
         let at = (t.x, t.z);
+        if t.wood() == 0 {
+            // An emptied tree (a stump) arms no gather order: a plain move (rev/orders.md "Order validation").
+            return self.dispatch(player, units, at);
+        }
         let mine = |u: &&Unit| u.owner == player && u.is_alive() && units.contains(&u.id);
         let braves: Vec<UnitId> = self
             .units
@@ -4207,8 +4232,15 @@ impl GameMap {
     }
 }
 
-/// How far (cells) from a tree with no wood to spare a brave looks for another one.
+/// How far (cells) from a tree with no wood to spare a brave looks for another one, then for a piece on the ground
+/// (rev/orders.md "Order validation: invisible enemies, wildmen, empty trees": rings 0..8 around the order cell).
 pub const REFIND_CELLS: i32 = 8;
+
+/// Search order of the wood around `at`: by ring (cells along the farther axis, ring 0 its own cell), then the
+/// nearest within a ring.
+fn ring_order(at: (u16, u16), p: (u16, u16)) -> (i32, i64) {
+    (torus_cells(at, p), torus_dist2(at, p))
+}
 /// How far (world units, 3/4 of a cell) from a click a piece of wood is picked up.
 pub const PICK_RADIUS: i64 = 384;
 
@@ -8449,6 +8481,43 @@ mod tests {
         assert!(
             near((m.wood[1].x, m.wood[1].z), q, 1),
             "dropped where the new order ended"
+        );
+    }
+
+    #[test]
+    fn with_no_tree_left_around_the_clicked_one_a_brave_picks_up_wood_on_the_ground_there() {
+        let (mut m, ids) = woodland(&[((4, 0), 0), ((20, 0), 4)], &[(0, 0)]);
+        let c = MAP_SIZE as i32 / 2;
+        let tree = tree_at(&m, (4, 0));
+        m.wood.clear();
+        let pile = slots::cell_centre((c + 6, c + 1));
+        m.wood.push(WoodPiece::new(pile.0, pile.1));
+        m.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: ids[0],
+            order: Order::CutTree { tree },
+        });
+        assert_eq!(
+            unit(&m, ids[0]).fetching(),
+            Some(pile),
+            "the tree 16 cells away is out of reach; the piece is not"
+        );
+    }
+
+    #[test]
+    fn a_click_on_an_emptied_tree_is_a_plain_move() {
+        let (m, ids) = woodland(&[((4, 0), 0)], &[(0, 0)]);
+        let orders = m.cut_orders(TribeId::Blue, &ids, 0);
+        assert!(
+            !orders.is_empty()
+                && orders.iter().all(|c| matches!(
+                    c,
+                    Command::OrderUnit {
+                        order: Order::MoveTo { .. },
+                        ..
+                    }
+                )),
+            "{orders:?}"
         );
     }
 
