@@ -1,16 +1,23 @@
 //! Camp fires: a tribe lights one in a single click (no wood, no braves) at a cell's centre, on
 //! flat free ground (`can_place`). Units sent to it walk to its ring and go round it
-//! (`unit::Action::AroundFire`). One with nobody of its tribe around goes out after
-//! `ABANDON_TICKS`. See docs/specs/buildings.md "Camp fire". Integers only.
+//! (`unit::Action::AroundFire`). It is the original's guard post (rev/orders.md "Guard posts (the camp fire)"):
+//! its age grows every turn and it goes out past `BURN_OUT`, or once its cell is no longer all land; its guards
+//! put its age back to 0 every `GUARD_RESET`, so a guarded one never goes out; a tribe keeps at most `MAX_POSTS`.
+//! See docs/specs/buildings.md "Camp fire". Integers only.
 
 use crate::map::GameMap;
 use crate::placement::blocked_at;
-use crate::time::Ticks;
+use crate::time::{Every, Ticks};
 use crate::tribes::Owner;
 use pop3_format::WORLD_UNITS_PER_CELL;
 
-/// Ticks a camp fire burns with nobody around before it goes out (placeholder to tune).
-pub const ABANDON_TICKS: Ticks = Ticks::secs(60);
+/// Age past which a camp fire goes out (rev/orders.md "Guard posts (the camp fire)": 3000 turns, about 250 s).
+pub const BURN_OUT: Ticks = Ticks::new(3000);
+/// How often a guarded camp fire's age goes back to 0 (same section).
+pub const GUARD_RESET: Every = Every::new(256);
+/// Camp fires one tribe keeps: lighting one more puts out its oldest (same section; the original counts the local
+/// player's, the only ones it creates).
+pub const MAX_POSTS: usize = 64;
 /// Radius (world units) of the ring the units go round.
 pub const RING: i32 = 400;
 /// Points on the ring, evenly spread (`RING_DIRS`).
@@ -46,8 +53,9 @@ pub struct Campfire {
     /// World units, a cell's centre.
     pub x: u16,
     pub z: u16,
-    /// Ticks in a row with nobody of its tribe going to it or round it.
-    pub unattended: u16,
+    /// Turns since it was lit or its guards last put it back to 0 (`GUARD_RESET`).
+    #[serde(alias = "unattended")]
+    pub age: u16,
 }
 
 impl Campfire {
@@ -62,7 +70,7 @@ impl Campfire {
             owner,
             x: centre(cx),
             z: centre(cz),
-            unattended: 0,
+            age: 0,
         }
     }
 
@@ -74,9 +82,9 @@ impl Campfire {
         (self.x, self.z)
     }
 
-    /// Burnt out: nobody came for `ABANDON_TICKS`.
+    /// Burnt out: older than `BURN_OUT`.
     pub fn is_out(&self) -> bool {
-        self.unattended as u32 >= ABANDON_TICKS.get()
+        self.age as u32 > BURN_OUT.get()
     }
 }
 

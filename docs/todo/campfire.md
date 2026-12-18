@@ -8,9 +8,8 @@ undone.
   one.
 - [ ] The camp fire is the original's Guard Post (rev/orders.md "Guard posts (the camp fire)"): a marker the
   selected followers guard in a ring (kind 11), created only for the local player (enemies never see it); own
-  unselected people on its cell are scattered (a 12-turn run); smoke and a looping sound 0xC0. Left alone it
-  burns out after 3000 turns (about 250 s; ours `ABANDON_TICKS` 60 s guessed), but guards reset its age every 256
-  turns so a guarded post never goes out. At most 64 posts (the oldest goes), smoke thinned above 12/21/32.
+  unselected people on its cell are scattered (a 12-turn run); smoke and a looping sound 0xC0; smoke thinned
+  above 12/21/32 posts (its burn-out age, guard reset and 64-post cap are in, buildings.md "Camp fire").
   Placement: no building/plan, all land, 4 walkable quarter-cells (the 384 slope rule), no scenery but a stump.
   Object 12 is the ground fire, never the post. Ring radius is emergent (not measured).
 - [ ] Guard-post groups (same section and "Vault order, guard-post groups and the multiplayer flag"): units hold

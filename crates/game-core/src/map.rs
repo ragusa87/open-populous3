@@ -2294,6 +2294,17 @@ impl GameMap {
             return None;
         }
         let id = self.campfires.iter().map(|f| f.id).max().unwrap_or(0) + 1;
+        let owner = crate::tribes::Owner::Tribe(player);
+        if self.campfires.iter().filter(|f| f.owner == owner).count() >= campfire::MAX_POSTS
+            && let Some(oldest) = self
+                .campfires
+                .iter()
+                .filter(|f| f.owner == owner)
+                .max_by_key(|f| (f.age, std::cmp::Reverse(f.id)))
+                .map(|f| f.id)
+        {
+            self.campfires.retain(|f| f.id != oldest);
+        }
         self.campfires.push(Campfire::new(id, player, cell));
         Some(id)
     }
@@ -4078,21 +4089,29 @@ impl GameMap {
         }
     }
 
-    /// Camp fires with someone of their tribe going to them or round them keep burning, the others
-    /// count towards going out; those out are removed.
+    /// Every camp fire ages a turn; every `GUARD_RESET` those with someone of their tribe going to them or round them
+    /// go back to 0. Those past `BURN_OUT`, or whose cell is no longer all land, are removed.
     fn tend_campfires(&mut self) {
+        let reset = campfire::GUARD_RESET.fires(self.now, 0);
         for f in &mut self.campfires {
-            let tended = self
-                .units
-                .iter()
-                .any(|u| u.owner == f.owner && u.is_alive() && u.campfire() == Some(f.centre()));
-            f.unattended = if tended {
-                0
-            } else {
-                f.unattended.saturating_add(1)
-            };
+            f.age = f.age.saturating_add(1);
+            if reset
+                && self
+                    .units
+                    .iter()
+                    .any(|u| u.owner == f.owner && u.is_alive() && u.campfire() == Some(f.centre()))
+            {
+                f.age = 0;
+            }
         }
-        self.campfires.retain(|f| !f.is_out());
+        let terrain = &self.terrain;
+        self.campfires.retain(|f| {
+            let (cx, cz) = f.cell();
+            !f.is_out()
+                && [(0, 0), (1, 0), (0, 1), (1, 1)]
+                    .iter()
+                    .all(|&(dx, dz)| !terrain.is_water(cx + dx, cz + dz))
+        });
     }
 }
 
@@ -7389,6 +7408,44 @@ mod tests {
     }
 
     #[test]
+    fn a_tribe_keeps_64_camp_fires_and_one_whose_cell_floods_goes_out() {
+        let mut terrain = crate::terrain::Heightmap::new(128);
+        for z in 0..128 {
+            for x in 0..128 {
+                terrain.set(x, z, 64);
+            }
+        }
+        let mut m = GameMap::bare("posts", terrain, Vec::new());
+        let mut lit = 0;
+        for x in 0..128 {
+            if lit > crate::campfire::MAX_POSTS {
+                break;
+            }
+            if m.place_campfire(TribeId::Blue, (x, 10)).is_some() {
+                lit += 1;
+                m.campfires.last_mut().unwrap().age = 100 - lit as u16;
+            }
+        }
+        assert_eq!(lit, crate::campfire::MAX_POSTS + 1);
+        assert_eq!(
+            m.campfires.len(),
+            crate::campfire::MAX_POSTS,
+            "the oldest went"
+        );
+        assert!(
+            m.campfires.iter().all(|f| f.id != 1),
+            "the first, oldest, is out"
+        );
+        let (cx, cz) = m.campfires[0].cell();
+        let id = m.campfires[0].id;
+        for (dx, dz) in (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (dx, dz))) {
+            m.terrain.set(cx + dx, cz + dz, 0);
+        }
+        m.tick();
+        assert!(m.campfires.iter().all(|f| f.id != id), "its cell flooded");
+    }
+
+    #[test]
     fn the_buildings_sandbox_has_a_tended_camp_fire() {
         let mut m = GameMap::sandbox_buildings();
         assert_eq!(m.campfires.len(), 1);
@@ -7400,7 +7457,7 @@ mod tests {
                 .count(),
             3
         );
-        m.run(crate::campfire::ABANDON_TICKS + Ticks::new(10));
+        m.run(crate::campfire::BURN_OUT + Ticks::new(10));
         assert_eq!(m.campfires.len(), 1, "tended: still burning");
         assert_eq!(
             m.units
@@ -7464,7 +7521,7 @@ mod tests {
 
     #[test]
     fn units_go_round_their_fire_spread_out_and_an_abandoned_fire_goes_out() {
-        use crate::campfire::{ABANDON_TICKS, RING_POINTS, ring_point};
+        use crate::campfire::{BURN_OUT, RING_POINTS, ring_point};
         let mut m = GameMap::sandbox_buildings();
         m.campfires.clear();
         let fire = m.place_campfire(TribeId::Blue, (84, 70)).unwrap();
@@ -7531,7 +7588,8 @@ mod tests {
         }) {
             m.apply(&c);
         }
-        for _ in 0..ABANDON_TICKS.get() - 1 {
+        let age = m.campfires.iter().find(|f| f.id == fire).unwrap().age as u32;
+        for _ in 0..BURN_OUT.get() - age {
             m.tick();
         }
         assert_eq!(

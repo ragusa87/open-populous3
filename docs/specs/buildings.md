@@ -640,9 +640,14 @@ it (instead of walking there).
 - Units sent to it (`GameMap::gather`, `Order::Campfire`) walk to a point of its ring (`RING` world units out,
   `RING_POINTS` points), spread evenly from the point nearest the first one, then go round it
   (`Action::AroundFire`, half their walking speed, the walk animation).
-- A camp fire with nobody of its tribe going to it or round it for `ABANDON_TICKS` (60 s, a guess) goes out
-  (removed). Not known from the original: what a camp fire is for (people gathering? mana?), its burn time when left
-  alone, the ring size, the flatness rule, and when object 12 (other logs) is used.
+- It is the original's guard post (rev/orders.md "Guard posts (the camp fire)"). Its age grows a turn at a time and
+  past `BURN_OUT` (3000 turns, about 250 s) it goes out (removed), as it does once a corner of its cell is sea;
+  every `GUARD_RESET` (256 turns) one with someone of its tribe going to it or round it goes back to age 0, so a
+  guarded one never goes out. A tribe keeps at most `MAX_POSTS` (64): lighting one more puts out its oldest (ties:
+  the lowest id) [ours: the original counts the local player's posts, the only ones it creates, and on a tie of
+  age deletes the farthest]. Not yet: the original's placement rule (4 walkable quarter-cells, the 384 slope rule,
+  no scenery but a stump) in place of ours, the ring size (emergent in the original), people on its cell
+  scattered when it is lit, and enemies not seeing it ([todo](../todo/campfire.md)).
 - Shift + right click on one of the player's fires (mouse over its cell, on the map) puts it out
   (`Command::RemoveCampfire`, with or without a selection, which is kept): the units going to it or round it
   stop, idle. The same gesture will remove a placed building plan.
