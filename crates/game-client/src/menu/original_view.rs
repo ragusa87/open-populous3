@@ -64,6 +64,7 @@ impl Plugin for OriginalMenuView {
             .init_resource::<SliderRects>()
             .init_resource::<PauseOpened>()
             .add_systems(OnEnter(AppState::Paused), pause_opened)
+            .add_systems(OnExit(AppState::Menu), give_the_pointer_back)
             .add_systems(Startup, spawn_root)
             .add_systems(Update, load_front_end)
             .add_systems(
@@ -376,6 +377,11 @@ struct DrawExtra<'w> {
 /// When the pause menu last opened, seconds of `Time`.
 #[derive(Resource, Default)]
 struct PauseOpened(f32);
+
+/// `draw` stops running once the menu is left: its last "drawn by the menu" would keep the game's cursor hidden.
+fn give_the_pointer_back(mut drawn: ResMut<crate::virtual_cursor::PointerDrawnByMenu>) {
+    drawn.0 = false;
+}
 
 fn pause_opened(time: Res<Time>, mut opened: ResMut<PauseOpened>) {
     opened.0 = time.elapsed_secs();
