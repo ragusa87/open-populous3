@@ -676,9 +676,9 @@ it (instead of walking there).
   and flickers; each fire starts at its own frame). Without the original files: four generated logs, two crossed
   boards and a generated flame tile through the same steps. Its flame size (`campfire::SIZE`, 0.3125 cell) is reused
   by ground fires and burning trees and buildings.
-- Not done: hovering or selecting a camp fire (a tooltip with who is around it), a hover cursor over one with units
-  selected.
-- Guard posts' torches (objects 190-193, blended tile 92) would be drawn with `flame.rs` once guard posts have an
-  original object (the firewarrior and prayer huts' torches burn). What makes permanent torches is not found: the
-  only exe mechanism seen spawning a fire scenery object on a building (rev/fire.md "Ground fire, ignited trees, and a burning
-  building's flame", the visible-flame addition) belongs to the burn-damage state and has a single caller, so it is not it.
+- Hovering one of the player's camp fires shows its tooltip (tooltips.md "Per target"). Not done: a hover cursor
+  over one with units selected (the client has no cursor shapes yet).
+- Correction: the torches on objects 190-193 (blended tile 92) are not a guard post's. They are the vault of
+  knowledge mesh's own flame faces, always drawn, nothing lights them (rev/orders.md "Guard posts (the camp fire)").
+  Ours already draws them with the vault: its flame faces posed with its door and top (`vault::VaultModel`'s flame).
+  The generated vault has none.
