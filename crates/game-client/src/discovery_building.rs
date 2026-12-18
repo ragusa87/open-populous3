@@ -366,7 +366,7 @@ fn model(
         && let Some(obj) = objects
             .0
             .as_ref()
-            .and_then(|bank| bank.get(crate::buildings::building_object(kind, owner)?))
+            .and_then(|bank| bank.get(crate::buildings::building_object(kind, owner, 0)?))
     {
         let solid = solid_part(obj);
         let sizes: Vec<usize> = solid

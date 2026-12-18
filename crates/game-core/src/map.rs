@@ -2943,6 +2943,9 @@ impl GameMap {
         }
         b.cost = cost;
         b.id = self.new_id_of();
+        if matches!(b.kind, BuildingKind::Hut { .. }) {
+            b.style = crate::building::hut_style(b.id);
+        }
         let id = b.id;
         self.buildings.push(b);
         id

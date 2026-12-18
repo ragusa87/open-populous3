@@ -61,7 +61,7 @@ people inside); east, free ground with 8 braves, a pile of 12 wood pieces and 6 
 Centred on the terrain (`Grounded`) and leaning with it (`grounded::Tilted`: its up follows the drawn ground
 normal over 1 cell either side, slopes and the planet's curve, so no side sinks in), turned by the facing
 (`facing_yaw`).
-- With the original files: the original object (`building_object`: huts `catalog::villager_hut` style 0, drum
+- With the original files: the original object (`building_object`: huts `catalog::villager_hut` in their style, drum
   tower, temple = prayer hut, spy/warrior/firewarrior training, boat and airship huts in the owner's colours,
   neutral ones blue; vault = pyramid of knowledge, prison), textured from the level's theme atlas (theme 0 on maps
   without one), cut-out texels see-through, faces drawn from their front only (back faces culled, objects.md
@@ -78,8 +78,10 @@ normal over 1 cell either side, slopes and the planet's curve, so no side sinks 
   boat piers +z. See [asset inventory](assets.md) and [authoring contract](../../assets/3d/buildings/README.md).
   Reconversion, wall, gate and guard post have no original object and no use in the levels: the generated models
   stand in for them even with the original files (objects.md). The temple is drawn as the prayer hut object
-  (unconfirmed). Villager huts have 3 styles in the objects; style 0 is always drawn (what picks the style is not
-  known).
+  (unconfirmed). Villager huts have 3 styles in the objects: each hut takes one when it is added
+  (`Building::style`, `building::hut_style`; rev/buildings.md "Building placement: spacing, facing, footprints,
+  styles, add-ons": `rand % 3` at creation, re-rolled at every level load, kept when it grows) [ours: drawn from its
+  id rather than the game's random numbers]. The generated kit has one style.
 - Only unknown model IDs (e.g. 12) or an invalid bundled model keep the labelled diagnostic box,
   1.6 x 0.8 x 1.6 cells. Generated maps still show buildings only in Sandbox > Buildings.
 

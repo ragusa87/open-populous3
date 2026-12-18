@@ -60,8 +60,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   in
   the tribe's colour; the guard post is the camp fire; reconversion has none (probably nothing drawn); wall and
   gate point at empty model slots.
-- [ ] Villager hut style (same section): random (`rand % 3`) when the hut is created, re-rolled on every level
-  load, kept when the hut grows. Ours always draws style 0.
 - [ ] Building add-on, general 6/9 (same section): the level files' add-ons are skipped at load; a medium or large
   hut makes its own with chance 6/16 (one of objects 51-53 on a shape slot point, the hut's facing), built along
   with the hut, passed on when it grows, deleted with it. Draw it that way, not from the level files.
