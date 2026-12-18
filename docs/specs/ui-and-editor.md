@@ -521,7 +521,10 @@ below the root). One selection for mouse and keys, always lit [ours: the origina
 the keyboard focus, rev/menus.md "Input"]: the mouse moved over an entry selects it (an entry that takes no focus
 stays as it is), Up/Down move the selection on from there while the mouse stays still, Enter picks the selection as
 a left click picks the entry under the pointer, a right click steps it back. It holds on every page, the Yes/No
-questions and Back included. Each page remembers its selection between visits.
+questions and Back included. "The mouse moved" is any move of the pointer the menu shows, whoever moves it: the
+system pointer while the mouse is free (pause menu, a lock not granted yet) and our captured cursor
+(`VirtualCursor`, main menus) alike; with either, the entry under the pointer is the lit one within a frame of
+the move. Each page remembers its selection between visits.
 Esc in the game (once an open view-presets menu is closed) pauses: the mouse is released (`VirtualCursor::request`)
 and the pause menu shows over the frozen, dimmed game: Resume (or Esc), Restart > "Restart this game?" (not on a
 loaded save: a new game or sandbox built afresh), Save game, Load game (not in the tutorial: the original's short
