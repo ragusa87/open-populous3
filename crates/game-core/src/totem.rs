@@ -68,8 +68,8 @@ pub const TURN_TICKS: Ticks = Ticks::millis(2000);
 /// `InactiveTime` 0 stands for `TRIGGER_REACTIVE` (rev/worship.md "Level triggers: walk-in, timed, tribe gone,
 /// firing and re-arming").
 pub const TRIGGER_REACTIVE: u16 = 768;
-/// A shaman's trigger (type 3) fires this long after its gauge fills: a 51-turn countdown playing the head's
-/// "fired" animation, firing 50 turns later (same section).
+/// A shaman's trigger (type 3) fires this long after its gauge fills: a 51-turn countdown, dropped the ready turn
+/// itself, while the head plays its "fired" animation (same section).
 pub const FIRE_DELAY: Ticks = Ticks::new(50);
 
 /// A full gauge waiting out `FIRE_DELAY` before its gifts go to `tribe`.

@@ -12,10 +12,8 @@ walk-in, timed and tribe-gone triggers firing on their own (`trigger::Watch`).
 
 - [ ] Forge World (rev/ai.md "Forge World"), once multiplayer has a lobby: while its 30 s start phase runs, skip
   every trigger and the idle helper (no plan join, no house search). Single player is unaffected.
-- [ ] `totem::FIRE_DELAY` (50) is confirmed (rev/worship.md "Level triggers...", type 3: 50 turns from the ready
-  turn to the gifts, not 101): drop its `[guess]` tag.
 - [ ] Effect 91 leftovers (spells.md "Angel of Death", `statue_angel.rs`): the totem's break-up as flying debris
   (ours sinks it) and its sounds (0xC5 every 4 turns, 0xB2 at the rise).
-- [ ] [spec] Effect 91 (rev/angel-of-death.md "The statue angel and its squadron (effect 91)", "Not traced"): how
-  many turns the shatter takes (ours: `SHATTER_TURNS` 12, a guess) and whether the angel moves sideways during its
-  climb-out, cruise and launch (ours: in place).
+- [ ] Effect 91 shatter (rev/angel-of-death.md "The statue angel and its squadron (effect 91)", "Shatter"): 99 turns
+  in 3 stages of 61, 26 and 12 turns, 2-3 pieces a turn (ours: `SHATTER_TURNS` 12). The angel staying in place
+  through the climb-out, cruise and launch is confirmed (ours already).
