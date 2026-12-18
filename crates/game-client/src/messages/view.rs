@@ -138,9 +138,19 @@ pub(super) fn spawn(mut commands: Commands) {
     ));
 }
 
+/// The open dialog stays out of the pause menu's way: shown only while the game runs (or has ended).
+pub fn dialog_shown(state: crate::menu::AppState, open: bool) -> bool {
+    open && matches!(
+        state,
+        crate::menu::AppState::Playing | crate::menu::AppState::Ended
+    )
+}
+
 pub(super) fn hide_outside_game(
     state: Res<State<crate::menu::AppState>>,
-    mut column: Query<&mut Visibility, With<IconColumn>>,
+    falling: Res<super::Falling>,
+    mut column: Query<&mut Visibility, (With<IconColumn>, Without<DialogRoot>)>,
+    mut dialog: Query<&mut Visibility, With<DialogRoot>>,
 ) {
     let shown = matches!(
         state.get(),
@@ -148,12 +158,19 @@ pub(super) fn hide_outside_game(
             | crate::menu::AppState::Paused
             | crate::menu::AppState::Ended
     );
-    for mut v in &mut column {
-        v.set_if_neq(if shown {
+    let visibility = |on: bool| {
+        if on {
             Visibility::Inherited
         } else {
             Visibility::Hidden
-        });
+        }
+    };
+    for mut v in &mut column {
+        v.set_if_neq(visibility(shown));
+    }
+    let open = falling.growing.is_some();
+    for mut v in &mut dialog {
+        v.set_if_neq(visibility(dialog_shown(*state.get(), open)));
     }
 }
 
@@ -697,6 +714,15 @@ pub(super) fn scale_text(windows: Query<&Window>, mut texts: Query<(&Lines, &mut
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_open_dialog_hides_under_the_pause_menu() {
+        use crate::menu::AppState;
+        assert!(dialog_shown(AppState::Playing, true));
+        assert!(!dialog_shown(AppState::Paused, true));
+        assert!(!dialog_shown(AppState::Playing, false));
+        assert!(!dialog_shown(AppState::Menu, true));
+    }
 
     #[test]
     fn the_big_font_goes_by_the_screens_area() {

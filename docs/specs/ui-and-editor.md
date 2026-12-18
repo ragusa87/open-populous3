@@ -274,7 +274,8 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   `run_ticks` applies only `Command::CloseMessage`, in single player; scripts never run in multiplayer). An
   auto-open message opens at once in the simulation (the original: when its icon first lands) [ours]; the box
   grows out of its icon in 0.2 s once the icon has landed. Save quick-saves and stays, Exit closes and opens the
-  pause menu. A zoom message's OK takes the camera back where it was.
+  pause menu. A zoom message's OK takes the camera back where it was. An open dialog is hidden while the pause
+  menu is up and back on Resume [ours] (`messages::view::dialog_shown`).
 - **Texts** (`MessageBook::get_message`): a script's message number through the original's table into the
   player's language file; without the original files, our own words ("Message n" for a script's).
 - **Original look**: each icon the small-button frame (1005, pressed 1014 while its dialog is open) with its kind's

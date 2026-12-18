@@ -46,7 +46,7 @@ impl Plugin for MessagesPlugin {
                 Update,
                 (icon_clicks, dialog_buttons, dialog_keys).in_set(crate::menu::Gameplay),
             )
-            .add_systems(Update, view::hide_outside_game);
+            .add_systems(Update, view::hide_outside_game.after(view::scale_text));
     }
 }
 
