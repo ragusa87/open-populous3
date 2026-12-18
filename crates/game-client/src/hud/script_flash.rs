@@ -1,7 +1,7 @@
 //! The panel buttons a level's script flashes (`FLASH_BUTTON`, game_core::script_ui): a blinking outline round
 //! each, in both panel looks.
 
-use super::build::{BuildTile, Tile as BuildSlotTile, player_builds, tiles};
+use super::build::{BuildTile, Tile as BuildSlotTile, player_tiles};
 use super::minimap::MinimapWindow;
 use super::panel::{ShamanPreview, TabButton};
 use super::spells::{Tile, player_book};
@@ -39,8 +39,13 @@ fn lit(secs: f32) -> bool {
 /// What on the panel the flashing `targets` light up: building and spell tiles by what they show.
 fn wanted(map: &GameMap, targets: &[FlashTarget], button: Button) -> bool {
     targets.iter().any(|t| match (*t, button) {
-        (FlashTarget::Building(kind), Button::Build(i)) => matches!(tiles(player_builds(map)).get(i), Some(BuildSlotTile::Slot(s)) if s.kind == kind),
-        (FlashTarget::Spell(kind), Button::Spell(i)) => player_book(map).slots.get(i).is_some_and(|s| s.kind == kind),
+        (FlashTarget::Building(kind), Button::Build(i)) => {
+            matches!(player_tiles(map).get(i), Some(BuildSlotTile::Slot(s)) if s.kind == kind)
+        }
+        (FlashTarget::Spell(kind), Button::Spell(i)) => player_book(map)
+            .slots
+            .get(i)
+            .is_some_and(|s| s.kind == kind),
         (FlashTarget::Tab(page), Button::Tab(i)) => page_tab(page) == i,
         (FlashTarget::Shaman, Button::Shaman) | (FlashTarget::Map, Button::Map) => true,
         _ => false,
@@ -111,7 +116,7 @@ mod tests {
     #[test]
     fn a_flash_lights_the_hut_tile_the_shaman_and_the_tab_of_its_page() {
         let map = GameMap::sandbox_buildings();
-        let hut = tiles(player_builds(&map))
+        let hut = player_tiles(&map)
             .iter()
             .position(
                 |t| matches!(t, BuildSlotTile::Slot(s) if s.kind == BuildingKind::Hut { size: 1 }),

@@ -15,22 +15,22 @@ undone.
   list and confirm pages, the save name and shortcuts pages in it, and a check of every page against an install.
 - [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)
   in the original look; ours is a plain level page.
-- [ ] Credits screen: none exists (the main menu leaves it out, ui-and-editor.md "Main menu"); at least our own
-  credits and the CC0 asset attributions.
-- [ ] Campaign progress (rev/levels.md "Campaign progress and the tutorial flag"): REACHED is set when the
-  player leaves a won level, with branch rules for 16-21 (winning 15 reaches 16-19; 20 needs 16 and 17, 21 needs 18
-  and 19); losing reaches the first level not won. Record flag 0x8 = fought, 0x200/0x400/0x800 = bonus
-  objectives. F8/Shift+F8 load slots 9/10, F9 saves slot 9. Ours marks the next level on the win.
+- [ ] Credits page leftovers (ui-and-editor.md "Main menu"): it lists `pages::CREDITS` as plain lines; a scrolling
+  roll as the end of the campaign (after level 25) is not done.
+- [ ] Campaign progress leftovers (rev/levels.md "Campaign progress and the tutorial flag"; the branches are in,
+  savegame.md "Campaign progress"): record flag 0x8 = fought, 0x200/0x400/0x800 = bonus objectives (from
+  `levlspc2.dat`, tested every 16 turns, each granting its reward); F8/Shift+F8 load slots 9/10, F9 saves slot 9;
+  the credits after level 25.
+
+- [ ] [spec] Campaign bonus objectives (rev/levels.md "Campaign progress and the tutorial flag", record flags
+  0x200/0x400/0x800): the layout of a `levlspc2.dat` entry past its first byte (24 bytes: which of them give the
+  three objectives' conditions, thresholds and rewards: a spell, a building or a value), what the every-16-turns
+  test reads, and where a met objective shows in game; ours cannot implement them before.
 
 ## Tutorial
 ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
-- [ ] The first-run "play the Tutorial?" prompt and the stored option that stops it.
-- [ ] Tutorial rule changes (same section, 23 readers; no movement-speed or sunlight change): guard post not
-  buildable, game speed/quick save/status screen keys blocked, preachers scan every turn, red's mana held at
-  1 000 000, conversions always succeed, no wildman respawn, the small lethal blast and the rest of the table.
-  After the win, Space goes straight to the main menu with no progress change (ours already). The four window
-  items the tutorial hides every frame are a no-op leftover (rev/ui.md "Planet view, dialog and panel
-  details"): nothing to implement.
+- [ ] Tutorial rules left (ui-and-editor.md "Tutorial"): the tab buttons not forced enabled, the two unidentified
+  side-panel flags; no wildman respawn and a computer convert not walking home are no-ops until ours has either.
 - [ ] Recheck in a game with an install that the hut steps advance now (`COUNT_BLUE_SHAPES` implemented: a plan
   placed -> message 34, then 40 / 36 / 37), and that the first stone head, woken by the totem next to it, is prayable
   by the shaman and teleports her (`GameMap::teleport_shaman`, worship.md "Gifts").

@@ -19,9 +19,10 @@ pub(crate) const ENEMY_SPY_MAX_STAND: InternalVar = InternalVar(1024);
 pub(crate) const SPY_DISCOVER_CHANCE: InternalVar = InternalVar(1040);
 /// How often a tribe starts sabotage raids: its "decide on a new goal" pass, about every 64 turns [exe].
 const TASK_EVERY: Every = Every::new(64);
-/// How often a tribe looks for spies passing as its own: the discovery task's cadence is not traced. `[guess]`
+/// How often a tribe looks for spies passing as its own, with `STATE_DEFEND_BASE` on: its decide tick, when
+/// `(tribe + turn + 1) & 63 == 0` (rev/orders.md "Spy discovery cadence"; ours runs the whole check that turn).
 /// (`INT_ATTR_SPY_CHECK_FREQUENCY` is an attack party's re-disguise period, not this.)
-const CHECK_EVERY: Every = Every::new(32);
+const CHECK_EVERY: Every = Every::new(64);
 /// Cells around a caught spy within which every other spy passing as the tribe is unmasked too: its 3 × 3 cells
 /// ("What un-disguises a spy" [exe]).
 const SWEEP_CELLS: i32 = 1;
@@ -34,7 +35,7 @@ pub fn caught(roll: u32, chance: i32, idle: u16, max_stand: i32) -> bool {
 
 impl GameMap {
     /// Every computer tribe with `STATE_SABOTAGE` on sends its idle spies against enemy buildings, and every one
-    /// checks for spies passing as its own.
+    /// with `STATE_DEFEND_BASE` on checks for spies passing as its own.
     pub(crate) fn tend_ai_spies(&mut self) {
         let owners: Vec<TribeId> = self.ai.iter().map(|a| a.owner).collect();
         for owner in owners {
@@ -43,7 +44,9 @@ impl GameMap {
             {
                 self.ai_task_spies(owner);
             }
-            if CHECK_EVERY.fires(self.now, phase) {
+            if CHECK_EVERY.fires(self.now, phase + 1)
+                && self.ai_state(owner, crate::ai::state::DEFEND_BASE)
+            {
                 self.ai_find_spies(owner);
             }
         }
@@ -249,6 +252,7 @@ mod tests {
         let beside = spy(&mut map, (64, 61));
         map.ai_set_attr(TribeId::Red, SPY_DISCOVER_CHANCE, 0);
         map.ai_set_attr(TribeId::Red, ENEMY_SPY_MAX_STAND, 100_000);
+        map.ai_set_state(TribeId::Red, crate::ai::state::DEFEND_BASE, true);
         map.ai_set_defence_radius(TribeId::Red, 7);
         assert!(
             map.in_settlement(TribeId::Red, (64, 60)) && !map.in_settlement(TribeId::Red, (64, 61)),
@@ -340,6 +344,12 @@ mod tests {
         map.unit_mut(as_green)
             .unwrap()
             .disguise_as(TribeId::Green, Ticks::ZERO);
+        map.run(Ticks::new(CHECK_EVERY.period()));
+        assert!(
+            map.unit(as_red).unwrap().disguised(),
+            "not without STATE_DEFEND_BASE"
+        );
+        map.ai_set_state(TribeId::Red, state::DEFEND_BASE, true);
         map.run(Ticks::new(CHECK_EVERY.period()));
         assert!(!map.unit(as_red).unwrap().disguised());
         assert!(map.unit(as_green).unwrap().disguised());

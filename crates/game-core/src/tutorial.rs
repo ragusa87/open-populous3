@@ -1,6 +1,10 @@
 //! Dev shortcut into the tutorial (`levl2079`, its script red's cpscr057): the game set up as it stands when the
 //! Blast lesson begins, so the lesson can be played without the ones before it. Everything it sets is what the
 //! level's own triggers and script would have set by then; the lesson itself then runs from the real script.
+//!
+//! Also the tutorial's own rules (rev/levels.md "Campaign progress and the tutorial flag", its 23 readers) that the
+//! simulation keeps: `tutorial_rules` at load, `hold_tutorial_mana` every turn; the others where they apply (the
+//! sermons' look and first check, the conversion roll, the stranded check, Blast's own blast, `GameMap::spawn`).
 
 use crate::building::Reward;
 use crate::map::GameMap;
@@ -9,6 +13,11 @@ use crate::spell_book::SpellKind;
 use crate::terrain::DirtyRect;
 use crate::tribes::TribeId;
 use crate::vault::VaultPhase;
+
+/// The tribe playing the tutorial: tribe 0, whose people get doubled life.
+pub const PLAYER: TribeId = TribeId::Blue;
+/// The tribe whose mana the tutorial holds at `MAX_MANA` every turn (red, its teacher).
+pub const HELD_MANA: TribeId = TribeId::Red;
 
 /// The script's variables at the start of the Blast lesson: the intro over (`$9` 9, `$49` 1, `$7` 0 out of the
 /// planet view), the spell lessons' island reached (`$3` 0, its head used) and the spell chain at the Blast lesson
@@ -20,6 +29,25 @@ const BLAST_SHOTS: usize = 3;
 const MAX_WAIT_TICKS: u32 = 3000;
 
 impl GameMap {
+    /// The tutorial's rules applied at load: the player's people at twice their life (its guard post, our camp fire, is
+    /// refused in `GameMap::place_campfire`).
+    pub(crate) fn tutorial_rules(&mut self) {
+        for u in self
+            .units
+            .iter_mut()
+            .filter(|u| u.owner == crate::tribes::Owner::Tribe(PLAYER))
+        {
+            u.health = u.health.doubled();
+        }
+    }
+
+    /// Every turn in the tutorial, red's mana is held at `MAX_MANA`.
+    pub(crate) fn hold_tutorial_mana(&mut self) {
+        if let Some(t) = self.tribe_state.get_mut(HELD_MANA.as_usize()) {
+            t.mana.bank = crate::mana::MAX_MANA;
+        }
+    }
+
     /// The tutorial at its Blast lesson: the totem pole that raises the land bridge has given its gifts (the bridge,
     /// the red braves to blast), the vault has taught Blast, the script's one-shots are given, its messages so far
     /// are gone, the shaman stands by the vault and the camera starts there. The level runs first until she takes
@@ -86,6 +114,31 @@ mod tests {
     use crate::totem::{Totem, TotemKind};
     use crate::tribes::Owner;
     use crate::unit::UnitKind;
+
+    #[test]
+    fn the_tutorial_doubles_the_players_life_holds_reds_mana_and_has_no_guard_post() {
+        let mut map = GameMap::sandbox_worship();
+        let blue = map
+            .units
+            .iter()
+            .position(|u| u.owner == Owner::Tribe(PLAYER))
+            .unwrap();
+        let before = map.units[blue].health.max();
+        map.tutorial = true;
+        map.tutorial_rules();
+        assert_eq!(map.units[blue].health.max(), before * 2);
+        let born = map.spawn(PLAYER, UnitKind::Brave, (5000, 5000)).health;
+        assert!(born.max() > UnitKind::Brave.stats().life, "born doubled");
+        let free = (0..128)
+            .flat_map(|x| (0..128).map(move |z| (x, z)))
+            .find(|&c| crate::campfire::can_place(&map, c))
+            .expect("a free cell");
+        assert_eq!(map.place_campfire(PLAYER, free), None, "no camp fire");
+        assert!(map.place_campfire(HELD_MANA, free).is_some());
+        map.tribe_state[1].mana.bank = crate::mana::Mana(0);
+        map.tick();
+        assert_eq!(map.tribe_state[1].mana.bank, crate::mana::MAX_MANA);
+    }
 
     #[test]
     fn the_blast_lesson_starts_with_its_gifts_given_and_the_shaman_at_the_vault() {

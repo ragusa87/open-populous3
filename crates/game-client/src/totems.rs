@@ -20,7 +20,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::Face;
 use game_core::time::Tick;
-use game_core::totem::{HOLD_TICKS, RISE_PER_TICK, SINK_TICKS, TURN_TICKS, Totem, TotemKind};
+use game_core::totem::{RISE_PER_TICK, TURN_TICKS, Totem, TotemKind};
 use game_core::tribes::TribeId;
 use pop3_format::catalog::{
     PRAYER_TOTEM, STONE_HEAD, TOTEM, TOTEM_ANIMATED, TOTEM_POLES, WINGED_DEATH_PERCHED,
@@ -127,29 +127,52 @@ fn ease(x: f32) -> f32 {
     0.5 - 0.5 * (std::f32::consts::PI * x).cos()
 }
 
-/// How far the stone totem's rings have turned (0 to 1), `alpha` into the current tick: eased over
-/// `TURN_TICKS` after its first gift, then turned for good.
+/// How far the stone totem's rings have turned (0 to 1), `alpha` into the current tick: eased over `TURN_TICKS`
+/// from its gauge filling (a delayed one, `Totem::firing`) or its gift (the others). A gift that leaves it in use
+/// re-arms it: it snaps back to its fresh pose one turn after the gift for a delayed one (rev/worship.md "Worship:
+/// totem re-arm, head damage, gift effects, cinematic, prison" [exe]), once turned for the others [ours]; its last
+/// gift, or a negative `NumOccurences`, leaves it turned for good.
 pub fn turn_fraction(t: &Totem, alpha: f32) -> f32 {
-    match t.given {
-        0 => 0.0,
-        1 => ease((t.since_given as f32 + alpha) / ticks_f32(TURN_TICKS)),
-        _ => 1.0,
+    if let Some(f) = t.firing {
+        return ease((f.left.done().get() as f32 + alpha) / ticks_f32(TURN_TICKS));
     }
-}
-
-/// How far an exhausted totem has sunk (0 to 1): eased over `SINK_TICKS`, after its turn and a hold.
-pub fn sink_fraction(t: &Totem, alpha: f32) -> f32 {
-    if !t.is_exhausted() {
+    if t.given == 0 {
         return 0.0;
     }
-    ease(
-        (t.since_given as f32 + alpha - ticks_f32(TURN_TICKS + HOLD_TICKS)) / ticks_f32(SINK_TICKS),
-    )
+    let turned = t.is_exhausted();
+    if t.delayed {
+        return if turned || t.since_given < 1 {
+            1.0
+        } else {
+            0.0
+        };
+    }
+    let into = t.since_given as f32 + alpha;
+    if !turned && into >= ticks_f32(TURN_TICKS) {
+        return 0.0;
+    }
+    ease(into / ticks_f32(TURN_TICKS))
 }
 
-/// How deep an exhausted totem whose top is `top` cells high has sunk `m` ticks into its sink, world units.
-pub fn sink_depth(top: f32, m: u32) -> i32 {
-    (ease(m as f32 / ticks_f32(SINK_TICKS)) * top * 1.05 * WORLD_UNITS_PER_CELL as f32) as i32
+/// How deep (cells) an exhausted totem has sunk, `alpha` into the current tick: `RISE_PER_TICK` a tick from its
+/// last gift down to its look's depth (`Totem::sunk_depth`), smoothed between ticks.
+pub fn sink_depth(t: &Totem, alpha: f32) -> f32 {
+    let Some(m) = t.ticks_sunk() else { return 0.0 };
+    let full = game_core::totem::Rise::of(t.kind).from as f32;
+    let shown = if m < t.sink_ticks() {
+        (RISE_PER_TICK as f32 * (m as f32 + alpha)).min(full)
+    } else {
+        full
+    };
+    shown / WORLD_UNITS_PER_CELL as f32
+}
+
+/// The depths of a totem sinking to `to` world units, a tick each from 0 (`Totem::sunk_depth`).
+pub fn sink_depths(to: u16) -> impl Iterator<Item = i32> {
+    (0..)
+        .map(|m| RISE_PER_TICK as i32 * m)
+        .take_while(move |&d| d < to as i32)
+        .chain(std::iter::once(to as i32))
 }
 
 /// The depths of a totem rising from `from` world units, a tick each (`game_core::totem::Rise`), till it is up.
@@ -538,13 +561,13 @@ fn animate_totems(
         let Some(t) = map.0.totem(view.id) else {
             continue;
         };
-        let (turn, sink) = (turn_fraction(t, alpha), sink_fraction(t, alpha));
+        let (turn, sink) = (turn_fraction(t, alpha), sink_depth(t, alpha));
         for e in std::iter::once(kids.iter().collect::<Vec<_>>())
             .flatten()
             .flat_map(|c| std::iter::once(c).chain(children.iter_descendants(c)))
         {
             if let Ok((mut tf, mut vis)) = bodies.get_mut(e) {
-                tf.translation.y = -view.top * 1.05 * sink - rise_depth(t, alpha);
+                tf.translation.y = -sink - rise_depth(t, alpha);
                 vis.set_if_neq(if t.is_gone() {
                     Visibility::Hidden
                 } else {
@@ -596,12 +619,12 @@ fn schedule_dust(
                 &schedule(origin, &dust.outline, rise_depths(r.from)),
             );
         }
-        if t.is_exhausted() && !dust.sink {
+        if let Some(m) = t.ticks_sunk().filter(|_| !dust.sink) {
             dust.sink = true;
-            let sink = (0..=SINK_TICKS.get()).map(|m| sink_depth(view.top, m));
+            let to = game_core::totem::Rise::of(t.kind).from;
             bursts.add(
-                ago(t.since_given as i64 - (TURN_TICKS + HOLD_TICKS).get() as i64),
-                &schedule(origin, &dust.outline, sink),
+                ago(m as i64),
+                &schedule(origin, &dust.outline, sink_depths(to)),
             );
         }
     }
@@ -669,11 +692,9 @@ mod tests {
     fn a_rising_totem_goes_up_three_a_tick_and_a_sinking_one_down_to_its_height() {
         assert_eq!(rise_depths(9).collect::<Vec<_>>(), vec![9, 6, 3]);
         assert_eq!(rise_depths(600).count(), 200);
-        assert_eq!(sink_depth(1.0, 0), 0);
-        assert_eq!(
-            sink_depth(1.0, SINK_TICKS.get()),
-            (1.05 * WORLD_UNITS_PER_CELL as f32) as i32
-        );
+        assert_eq!(sink_depths(9).collect::<Vec<_>>(), vec![0, 3, 6, 9]);
+        assert_eq!(sink_depths(700).last(), Some(700));
+        assert_eq!(sink_depths(700).count(), 235);
         let ring = stand_in_outline(0.5);
         assert_eq!(ring.len(), 9 * 8, "8 points every 32 up to 256");
         assert!(ring.iter().all(|p| p[1] <= 256));
@@ -687,26 +708,49 @@ mod tests {
             "half way, eased"
         );
         assert_eq!(
-            turn_fraction(&gave(1, TURN_TICKS.get() as u16, 0), 0.0),
-            1.0
+            turn_fraction(&gave(1, TURN_TICKS.get() as u16, 1), 0.0),
+            1.0,
+            "its last: turned for good"
         );
-        assert_eq!(turn_fraction(&gave(3, 0, 0), 0.0), 1.0, "turned for good");
         assert_eq!(
-            sink_fraction(&gave(5, 999, 0), 0.0),
+            turn_fraction(&gave(3, TURN_TICKS.get() as u16, 0), 0.0),
+            0.0,
+            "still in use: back to its fresh pose"
+        );
+        let delayed = |given, since, occurrences| Totem {
+            delayed: true,
+            ..gave(given, since, occurrences)
+        };
+        assert_eq!(
+            turn_fraction(&delayed(1, 0, 0), 0.0),
+            1.0,
+            "the gift's turn"
+        );
+        assert_eq!(
+            turn_fraction(&delayed(1, 1, 0), 0.0),
+            0.0,
+            "re-armed a turn later"
+        );
+        assert_eq!(
+            turn_fraction(&delayed(1, 9, 1), 0.0),
+            1.0,
+            "used up: twisted"
+        );
+        assert_eq!(
+            sink_depth(&gave(5, 999, 0), 0.0),
             0.0,
             "no limit: never sinks"
         );
         assert_eq!(
-            sink_fraction(&gave(1, (TURN_TICKS + HOLD_TICKS).get() as u16, 1), 0.0),
-            0.0,
-            "turn, then the hold"
+            sink_depth(&gave(1, 0, 1), 0.5),
+            1.5 / 512.0,
+            "from its last gift, during its turn"
         );
+        assert_eq!(sink_depth(&gave(1, 100, 1), 0.0), 300.0 / 512.0);
         assert_eq!(
-            sink_fraction(
-                &gave(1, (TURN_TICKS + HOLD_TICKS + SINK_TICKS).get() as u16, 1),
-                0.0
-            ),
-            1.0
+            sink_depth(&gave(1, 999, 1), 0.0),
+            700.0 / 512.0,
+            "down for good"
         );
     }
 

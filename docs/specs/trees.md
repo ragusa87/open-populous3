@@ -28,12 +28,17 @@
 - The original's gather-wood state (rev/economy.md "Chopping (a person's gather-wood state)")
   has no tree-depletion check once chopping: when its countdown runs out it moves `WOOD_<PERSON>` from the tree to
   the brave unconditionally; on an empty tree that moves 0 and the 20-turn countdown starts again, forever, with no
-  reroute in that state. Whether a new order onto an already empty tree is refused or redirected when it is given
-  (another, untraced code path) is open.
+  reroute in that state.
+- A click on a tree (rev/orders.md "Order validation: invisible enemies, wildmen, empty trees"): on an emptied one
+  (no wood: a stump) it is a plain move (`GameMap::cut_orders`); else each brave goes for the clicked tree, or, if
+  it has no wood to spare (or loses it on the way), the next tree around the same spot ring by ring out to
+  `REFIND_CELLS` (8, ring 0 its own cell, `ring_order`), then a piece on the ground there; nothing left, it
+  stops (`GameMap::go_cut`). [ours: rings in world distance along the farther axis.]
 - A tree does not grow back while a building (plan included) stands on it, and buildings can only be placed over
   size-0 trees (`placement::blocked_at`, tests `sea_buildings_sites_trees_fires_and_totems_block`,
   `work::tests::trees_under_a_building_do_not_grow_back`).
-- Trees do not block walking yet (whether full trees are walked around in the original is not checked).
+- Trees do not block walking, as in the original: no walk code reads their cell flag; they only block building and
+  camp fire (guard post) placement (rev/orders.md "Guard posts (the camp fire)").
 
 ## Burning (`Tree::ignite`, client `burning_trees.rs`)
 From rev/fire.md "Ground fire, ignited trees, and a burning building's flame" [exe]:
@@ -61,7 +66,7 @@ Drawn like a unit (views redone whenever the pieces change: dropped by a brave, 
 sprite standing on the ground (`Grounded`), pulled 0.3 cell towards the camera:
 the original pile of logs (`hfx0-0.dat` 23, see sprites.md, Scale2x-upscaled as unit sprites) when allowed, else the
 bundled `assets/sprites/wood_pile.png`: three logs with light cut ends in the same 17 x 11 pixel size, upscaled
-the same way. Hovered like a unit (`hover.rs`, `HoverTarget::Wood`), with no "Wood" text yet. The original may draw a
+the same way. Hovered like a unit (`hover.rs`, `HoverTarget::Wood`), with a "Wood" tooltip (tooltips.md "Per target"). The original may draw a
 shadow under them (`hfx0-0.dat` 22, unconfirmed); ours draws none.
 
 ## Plants (done: `game_core::plant`, client `plants.rs`)

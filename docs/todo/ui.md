@@ -84,3 +84,11 @@ ui-and-editor.md "World editor".
 - [ ] A second placeable object kind (camp fires, already a `Command`), then others.
 - [ ] The editor's land bridge (`M`/`B`, `Spell::LandBridge`) still uses the spell's hardcoded radius (32), not the
   brush radius.
+- [ ] [spec] Camera (`pop3-rev` docs/for-open-populous.md §16, §17): the zoom-preset index (3 reachable sub-presets
+  per resolution row, which may settle `KNOTS`' 80-100 extrapolation, ai-scripts.md) and the screen origin's X/Y
+  asymmetry (rev/camera.md's unresolved ~50 px `origin_x` offset); port into rev/camera.md.
+- [ ] [spec] Pause, game speed and the hidden cheat console (`pop3-rev` §1): port, then decide whether "Computer
+  Player off", "Fog of war" and "Autocast spell" are worth dev toggles (the console itself: skip).
+- [ ] [spec] `pop3-rev` Tier E (archived-plans/pop3-rev-port.md): notification clear/dismiss-all, the UI-state debug
+  bitmask, the camera zoom-stepper commands, the rest of the cheat cluster: confirm each as not implemented, or
+  port the one or two that turn out real.

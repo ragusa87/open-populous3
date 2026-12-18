@@ -42,7 +42,12 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   `prayers` count. Each tick (`GameMap::tend_totems`) each tribe's gauge (`Totem::gauges`) fills on the soft
   curve with its counted prayers and drains linearly without any (`gauge::step`). Full, the tribe gets the
   totem's gifts (`Totem::gifts`, logged in `GameMap::granted`), its gauge starts again; once it gave
-  `occurrences` times (0: no limit, a guess) its prayers are sent away (stop) and it takes no more.
+  `occurrences` times (0: no limit) its prayers are sent away (stop) and it takes no more. A negative
+  `NumOccurences` gives once and leaves it standing, disabled (`Totem::disabled_after`); the first gift of one
+  still in use adds `InactiveTime / 4` to its `PrayTime`; a shaman's trigger (type 3) gives 50 turns after its
+  gauge fills (`Totem::firing`); `PrayTime` 0 is a walk-in, set off by presence alone (`Totem::walk_in`)
+  (level-format.md "Triggers in the game", rev/worship.md "Level triggers: walk-in, timed, tribe gone, firing and
+  re-arming").
 - Contested totems: one gauge per tribe (ours; the original has one per trigger, driven by the tribe with the most
   prayers), but the gifts are shared: `NumOccurences` counts across all tribes, so a one-gift totem rewards only
   the first tribe to fill its gauge. Once reached by any tribe, the totem sinks for everyone and every tribe's
@@ -62,19 +67,21 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   centre axis (the way object 3 turns it) until it is turned **64°** from object 1 [player, picked with a slider;
   object 3 is at 19.6°, straight], its radius going to object 3's; then, once it has given every time it can (`occurrences` > 0 and all given), it
   sinks slowly under the ground, giving off smoke, and disappears: removed from the map once sunk, its cell
-  free again [ours]. What it does after a completion that is not its last (or with no limit) is not known: it
-  turns and stays so [ours, to check]. The generated stand-in (a stack of blocks) does the same.
+  free again [ours]. After a completion that is not its last (or with no limit) it snaps back to its fresh pose
+  at once, no reverse turn and no smoke: a shaman's trigger (type 3, turning while it waits out `FIRE_DELAY`) one
+  turn after its gifts [exe, rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic, prison"],
+  any other once turned [ours]; a negative `NumOccurences` leaves it turned (`totems::turn_fraction`). The generated stand-in (a stack of blocks) does the same.
   - The turn, chosen for now from side-by-side tests (local HTML previews of the original model, not kept):
     every slab's bottom ring turns together, smoothly (eased in and out), by 64° plus one full turn (424°) over
-    2 s; only the bottom rings move, so the slabs twist through themselves while turning. Then a 1 s hold, the
-    sinking over 4 s with rock dust round its base (`ground_dust`, the original's 7/0x33 dust), gone [ours: the
-    timings]. The
-    original [exe] starts sinking the turn the last gift is given (the used-up trigger deletes itself, which
-    removes its head; during the stone totem's spiral, no hold), 3 units a turn to 700 / 600 / 550 deep by look
-    (19.5 / 16.7 / 15.3 s), the winged death totem after 128 turns, rock-rise sound 0x9F every 32 turns - for every
-    look, not only the stone totem (its "Going underground" bullet); with dust bursts (7/0x33, the reincarnation pillars'
-    dust) where the model meets the ground, and the same dust while a woken totem rises: rev/worship.md "A
-    totem a trigger creates rises out of the ground".
+    2 s [ours]; only the bottom rings move, so the slabs twist through themselves while turning.
+  - The sink, as the original [exe] (rev/worship.md "A totem a trigger creates rises out of the ground", "Going
+    underground"), for every look: from the turn the last gift is given (the used-up trigger deletes itself, which
+    removes its head), during the stone totem's turn, no hold, 3 units a turn down to 700 / 600 / 550 deep by look
+    (234 / 200 / 184 turns, 19.5 / 16.7 / 15.3 s; `Totem::ticks_sunk`, `sunk_depth`, `sink_ticks`), the winged
+    death totem after 128 turns, the rock-rise sound 0x9F as it starts and every 32 turns (`audio_cues::rise_beats`),
+    shaking the buildings round it (`Totem::moving`); with dust bursts (7/0x33, the reincarnation pillars' dust)
+    where the model meets the ground, as while a woken totem rises. A script's `REMOVE_HEAD_AT_POS` starts the same
+    sink at once.
   - Dust (same section, "Dust while rising and sinking"; client `ground_dust`, one shared effect: 7/0x33's
     20-turn burst, hfx 1160-1179, a soft cloud of ours without the original files): at the model points just under
     the ground line, up to 2 new bursts a tick, one per 128-unit square, worked out for the whole motion from its
@@ -85,13 +92,13 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
     up or top down; the whole slabs spinning as blocks (1-3 turns) while their rings ease to 64°; more full turns
     of the rings (2 or 3, over a longer time); spinning fast and slowing down into place; overshooting 64° and
     springing back; a ratchet of short clicks (4 × 16°) with pauses; a rumble (the totem shaking) while it sinks.
-  Done: the timeline is in the simulation (`Totem::since_given`; `TURN_TICKS` 2 s, `HOLD_TICKS` 1 s, `SINK_TICKS`
-  4 s; `Totem::is_gone`: sunk for good. It stays in `GameMap::totems`, so the indices views, hover and tooltips
+  Done: the timeline is in the simulation (`Totem::since_given`; `TURN_TICKS` 2 s for the turn, the sink above;
+  `Totem::is_gone`: sunk for good. It stays in `GameMap::totems`, so the indices views, hover and tooltips
   hold stay put, but nothing finds it any more: `totem_at`, orders, placement, vehicles, tooltips and the stone
   heads' nod all skip it. Dropping it from the list instead made a sunk head reappear: its view then posed
   another totem, or a stale one); the client poses the rings from objects 1
-  and 3 (`totems::twisted`, `turn_fraction`, eased and smoothed between ticks), lowers the body
-  (`sink_fraction`) with puffs of smoke (`effects::SINKING`) and hides it once gone. The generated stack of blocks turns its
+  and 3 (`totems::twisted`, `turn_fraction`, eased and smoothed between ticks), lowers the body by its depth
+  (`totems::sink_depth`, smoothed between ticks) with its dust and hides it once gone. The generated stack of blocks turns its
   blocks above the base by the same amount.
 - While it turns and sinks (its slots all used: exhausted) no unit can be sent to it [player]: done, an
   exhausted totem takes no order (`GameMap::totem_orders` gives none, `Order::Worship` there does nothing) and
@@ -115,7 +122,12 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   `GameMap::release` for the tribe, no shaman, mana or range needed, at the effect's place - 12 ghost army, 13
   invisibility, 15 volcano, 16 hypnotism, 17 lightning bolt at its stored target, 18 swamp, 19 angel of death, 20
   whirlwind, 21 insect plague, 22 firestorm, 23 erosion and 31 flatten on the nearest height point, 24 land bridge
-  from its cell to its stored target cell, 26 earthquake, 30 lightning, 73 convert wild, 86 armageddon); effect 88
+  from its cell to its stored target cell, 26 earthquake, 30 lightning, 73 convert wild, 86 armageddon); effect 5
+  burn cell (`Reward::BurnCell`: what burns on its cell catches fire, once as it is released [guess: how long the
+  original's effect keeps burning its cell is not traced]; level 9 puts them on the trees round a totem); effect 39
+  explosion 2 (`Reward::Explosion`: cosmetic, a 12-turn burst, no damage); effect 92 (`Reward::FillSpells`: every
+  spell the tribe knows at full charges, a computer tribe's bank at `MAX_MANA`, rev/worship.md "Worship: totem
+  re-arm, head damage, gift effects, cinematic, prison"); effect 88
   teleport (`Reward::Teleport`, `GameMap::teleport_shaman`: the tribe's shaman leaves any vehicle and is there at once, dropping in from a cell up, whatever she was doing - no cast jump an order could cancel; the puff is not drawn yet; in the original it is the shaman of the effect thing's owner, with a 9 × 9 puff spray where she stood, and she leaves any vehicle first [exe]. The tutorial's shaman-only stone heads use it); a stone head or a trigger (`Reward::WakeTotem`:
   the totem on that cell starts `dormant` - hidden, not hoverable, nobody may pray at it - and rises: the
   tutorial, levels 10, 20 and 23 chain their heads so; in the original it rises out of the ground at 3 units a
@@ -125,8 +137,12 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   wait, none in the level's first 2 ticks), drawn under the ground (`totems::rise_depth`), the sound every 32
   ticks; it may be prayed at (its gauge filling) as soon as it starts rising [ours], but nods only once up [guess]. The whole model rises as one: a stone head's
   nodding head (`totems.rs` `NodPivot`) goes up with its pedestal. Seen in the tutorial: the first head (115, 20)
-  rises when the script's marker trigger creates it, and praying at it raises the other three. Not done: the
-  damage pass on a building standing at its place (its reach not traced)); a person, a
+  rises when the script's marker trigger creates it, and praying at it raises the other three. The
+  damage pass on the buildings round it too (`GameMap::head_shake`/`head_risen`), rev/worship.md
+  "Worship: totem re-arm, head damage, gift effects, cinematic, prison": while a head rises or sinks, every 32 turns
+  each building cell of its 3 x 3 takes a quarter of the building's wear limit (a building on several cells once per
+  cell); its rise done, a full limit per cell, the plans there deleted, what burns there set alight, ground fires
+  there put out); a person, a
   finished building or a vehicle (`Reward::Person`, `PlaceBuilding`,
   `Vehicle`: not placed at load; the thing's owner, or the tribe the gift goes to with `CreatePlayerOwned`; a
   building placed without levelling its ground, ours). Anything else is `Reward::Unhandled { kind, model }`,
@@ -165,7 +181,8 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   only to permanent discoveries, i.e. the pyramids' (rev/worship.md "The reward icon over a vault") [exe];
   whether the tooltip reads that same marker is not traced. What totems can give: spells for one use, mana,
   effects, a vehicle, revealed scenery and triggers (level-format.md) [files].
-- `NumOccurences` (0-4) is probably how many times it can be prayed at; 0 unlimited? [files, meaning unverified]
+- `NumOccurences` is how many times it can give: 0 unlimited, below 0 once and then disabled for good
+  (rev/worship.md "Level triggers: walk-in, timed, tribe gone, firing and re-arming") [exe].
 
 ## Pyramids of knowledge (vaults)
 - Holds one unit, and only the shaman: she is ordered in like followers into a hut (`game_core::enter`) [player].

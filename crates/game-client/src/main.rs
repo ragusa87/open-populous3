@@ -86,6 +86,7 @@ mod sky;
 mod smoke;
 mod sparkles;
 mod splash;
+mod status_screen;
 mod swamp;
 mod swarm;
 mod terrain_mesh;
@@ -212,7 +213,10 @@ fn main() {
                 levels::CampaignPlugin,
             ),
             keymap::KeymapPlugin,
-            game_speed::GameSpeedPlugin,
+            (
+                game_speed::GameSpeedPlugin,
+                status_screen::StatusScreenPlugin,
+            ),
             dev::DevPlugin,
             cursor_debug::CursorDebugPlugin,
             (

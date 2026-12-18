@@ -242,6 +242,9 @@ pub struct Building {
     pub z: u16,
     /// Eighths of a turn (`Thing::facing`).
     pub facing: u8,
+    /// A villager hut's style, 0-2 (`hut_style`), kept when it grows; 0 for any other kind.
+    #[serde(default)]
+    pub style: u8,
     /// Pieces of wood built in, up to `cost`.
     pub used: u8,
     /// Pieces of wood it takes (`Balance::wood`, set by `GameMap::add_building`; its kind's default until then).
@@ -322,6 +325,18 @@ pub enum Reward {
     /// An effect a trigger creates that a spell makes too (volcano, lightning, land bridge...): that spell's
     /// effect for the tribe, at the effect's place (`GameMap::release`: no shaman, mana or range needed).
     Cast(crate::spell::Spell),
+    /// Effect 92 "fill spell one-shots": every spell the tribe knows at full charges, or a computer tribe's bank
+    /// at `MAX_MANA` (rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic, prison").
+    FillSpells,
+    /// Effect 5 "burn cell" on that cell: what burns there catches fire (`GameMap::burn_cell_at`; level 9 puts
+    /// them on the trees round a totem).
+    BurnCell {
+        cell: (i32, i32),
+    },
+    /// Effect 39 "explosion 2" there: cosmetic, no damage (`blast::EXPLOSION_2_TICKS`).
+    Explosion {
+        at: (u16, u16),
+    },
     /// Effect 88 "teleport": the tribe's shaman teleports there.
     Teleport {
         to: (u16, u16),
@@ -361,6 +376,13 @@ pub enum Reward {
     },
 }
 
+/// A villager hut's style, one of the 3 its objects come in (rev/buildings.md "Building placement: spacing, facing,
+/// footprints, styles, add-ons": `rand % 3` when the hut is created, not stored in the level, so re-rolled at every
+/// load) [ours: drawn from its id rather than the game's random numbers, so adding a hut changes nothing else].
+pub fn hut_style(id: BuildingId) -> u8 {
+    (id.raw().wrapping_mul(2_654_435_761) >> 16) as u8 % 3
+}
+
 impl Building {
     /// A finished building, as the levels store them.
     pub fn new(kind: BuildingKind, owner: impl Into<Owner>, x: u16, z: u16, facing: u8) -> Self {
@@ -372,6 +394,7 @@ impl Building {
             x,
             z,
             facing,
+            style: 0,
             used: kind.default_wood_cost(),
             cost: kind.default_wood_cost(),
             flat: true,
@@ -753,6 +776,30 @@ mod tests {
             Stage::Built,
             "no wood cost"
         );
+    }
+
+    #[test]
+    fn a_villager_hut_takes_one_of_three_styles_and_others_none() {
+        let styles: std::collections::BTreeSet<u8> =
+            (1..40).map(|i| hut_style(Id::from_raw(i))).collect();
+        assert_eq!(styles, [0, 1, 2].into(), "all three come up");
+        let mut map = crate::map::GameMap::sandbox_walk();
+        let hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            10 * 512,
+            10 * 512,
+            0,
+        ));
+        let temple = map.add_building(Building::new(
+            BuildingKind::Temple,
+            TribeId::Blue,
+            30 * 512,
+            10 * 512,
+            0,
+        ));
+        assert_eq!(map.building(hut).unwrap().style, hut_style(hut));
+        assert_eq!(map.building(temple).unwrap().style, 0);
     }
 
     #[test]

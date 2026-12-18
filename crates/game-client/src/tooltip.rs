@@ -78,6 +78,10 @@ pub enum Target {
     Totem(game_core::totem::TotemId),
     Vehicle(VehicleId),
     Swamp(game_core::id::Id<game_core::effect::Effect>),
+    /// One of the player's camp fires, by id.
+    Campfire(u32),
+    /// A piece of wood on the ground, its index in `GameMap::wood`.
+    Wood(usize),
 }
 
 /// One slot: its icon, the unit a click on it selects, and whether that unit is selected.
@@ -288,6 +292,9 @@ fn reward_name(reward: Reward) -> String {
         Reward::PlaceBuilding { kind, .. } => kind.name().to_string(),
         Reward::Vehicle { .. } => "A vehicle".to_string(),
         Reward::StatueAngel { .. } => "Angels of Death".to_string(),
+        Reward::FillSpells => "Every spell charged".to_string(),
+        Reward::BurnCell { .. } => "Fire".to_string(),
+        Reward::Explosion { .. } => "An explosion".to_string(),
         Reward::Unhandled { .. } => "Something unknown".to_string(),
     }
 }
@@ -496,6 +503,45 @@ pub fn swamp_model(
     })
 }
 
+/// A camp fire's tooltip, the player's own only: its name and the people guarding it or on their way (`Unit::campfire`),
+/// one slot each, which a click adds to the selection.
+pub fn campfire_model(map: &GameMap, id: u32, selected: &[UnitId]) -> Option<TooltipModel> {
+    let fire = map.campfires.iter().find(|f| f.id == id)?;
+    if fire.owner != Owner::Tribe(crate::units::PLAYER) {
+        return None;
+    }
+    let guards: Vec<Slot> = map
+        .units
+        .iter()
+        .filter(|u| u.owner == fire.owner && u.is_alive() && u.campfire() == Some(fire.centre()))
+        .map(|u| Slot {
+            icon: Icon::Unit {
+                kind: u.kind,
+                tribe: u.owner,
+            },
+            unit: Some(u.id),
+            selected: selected.contains(&u.id),
+        })
+        .collect();
+    Some(TooltipModel {
+        lines: vec!["Camp fire".to_string()],
+        rows: if guards.is_empty() {
+            Vec::new()
+        } else {
+            vec![guards]
+        },
+        ..default()
+    })
+}
+
+/// A piece of wood on the ground's tooltip: its name only (docs/specs/tooltips.md "Per target").
+pub fn wood_model() -> TooltipModel {
+    TooltipModel {
+        lines: vec!["Wood".to_string()],
+        ..default()
+    }
+}
+
 /// What `target` shows; None when it has nothing to show.
 /// Whether the thing `target` points at is still on `map` (it may have been removed, or the map replaced).
 pub fn exists(map: &GameMap, target: Target) -> bool {
@@ -505,6 +551,8 @@ pub fn exists(map: &GameMap, target: Target) -> bool {
         Target::Totem(id) => map.totem(id).is_some_and(|t| !t.is_gone()),
         Target::Vehicle(id) => map.vehicle(id).is_some(),
         Target::Swamp(id) => map.effects.contains(id),
+        Target::Campfire(id) => map.campfires.iter().any(|f| f.id == id),
+        Target::Wood(i) => i < map.wood.len(),
     }
 }
 
@@ -525,6 +573,8 @@ fn model_of(
         Target::Totem(id) => totem_model(map, id, selected),
         Target::Vehicle(id) => vehicle_model(map, id, selected),
         Target::Swamp(id) => swamp_model(map, id),
+        Target::Campfire(id) => campfire_model(map, id, selected),
+        Target::Wood(_) => Some(wood_model()),
     }
 }
 
@@ -993,10 +1043,12 @@ fn show_tooltip(
         ),
         With<TooltipBox>,
     >,
-    (vehicles, curve, swamps): (
+    (vehicles, curve, swamps, fires, woods): (
         Query<(&crate::views::ViewOf, &GlobalTransform), With<crate::vehicles::VehicleView>>,
         Res<crate::camera::CurveParamsRes>,
         Query<(&crate::swamp::SwampAnchor, &GlobalTransform)>,
+        Query<(&crate::campfire::FireView, &GlobalTransform)>,
+        Query<(&crate::wood::WoodView, &GlobalTransform)>,
     ),
 ) {
     let Ok((entity, interaction, computed, mut node, mut vis)) = tooltip.single_mut() else {
@@ -1009,6 +1061,8 @@ fn show_tooltip(
         Some(crate::hover::HoverTarget::Totem(id)) => Some(Target::Totem(id)),
         Some(crate::hover::HoverTarget::Vehicle(id)) => Some(Target::Vehicle(id)),
         Some(crate::hover::HoverTarget::Swamp(id)) => Some(Target::Swamp(id)),
+        Some(crate::hover::HoverTarget::Campfire(id)) => Some(Target::Campfire(id)),
+        Some(crate::hover::HoverTarget::Wood(i)) => Some(Target::Wood(i)),
         _ => None,
     }
     .filter(|&t| exists(&map.0, t));
@@ -1066,6 +1120,14 @@ fn show_tooltip(
             Target::Swamp(id) => {
                 let (_, gt) = swamps.iter().find(|(a, _)| a.0 == id.raw())?;
                 gt.translation() + gt.up() * crate::swamp::TOOLTIP_HEIGHT
+            }
+            Target::Campfire(id) => {
+                let (_, gt) = fires.iter().find(|(v, _)| v.0 == id)?;
+                gt.translation() + gt.up() * crate::campfire::TOOLTIP_HEIGHT
+            }
+            Target::Wood(i) => {
+                let (_, gt) = woods.iter().find(|(v, _)| v.0 == i)?;
+                gt.translation() + Vec3::Y * crate::wood::TOOLTIP_HEIGHT
             }
         };
         cam.world_to_viewport(cam_t, top).ok()
@@ -1825,6 +1887,46 @@ mod tests {
             "short of wood"
         );
         assert!(bar.fill > 0);
+    }
+
+    #[test]
+    fn a_piece_of_wood_on_the_ground_shows_its_name_only() {
+        let mut map = GameMap::sandbox_walk();
+        map.wood = vec![game_core::wood::WoodPiece::new(100, 100)];
+        let model = model_of(&map, Target::Wood(0), &[], false).unwrap();
+        assert_eq!(model.lines, vec!["Wood".to_string()]);
+        assert!(model.rows.is_empty() && model.bars.is_empty() && model.toggle.is_none());
+        assert!(exists(&map, Target::Wood(0)) && !exists(&map, Target::Wood(1)));
+    }
+
+    #[test]
+    fn a_camp_fire_shows_its_guards_and_only_to_its_tribe() {
+        use game_core::campfire::Campfire;
+        let mut map = GameMap::sandbox_buildings();
+        map.campfires.clear();
+        let fire = map
+            .place_campfire(game_core::tribes::TribeId::Blue, (84, 70))
+            .unwrap();
+        let braves: Vec<UnitId> = map
+            .units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Brave && u.owner == crate::units::PLAYER)
+            .take(2)
+            .map(|u| u.id)
+            .collect();
+        for c in map.gather(crate::units::PLAYER, &braves, fire) {
+            map.apply(&c);
+        }
+        let model = campfire_model(&map, fire, &braves[..1]).unwrap();
+        assert_eq!(model.lines, vec!["Camp fire".to_string()]);
+        assert_eq!(model.rows.len(), 1);
+        let ids: Vec<Option<UnitId>> = model.rows[0].iter().map(|s| s.unit).collect();
+        assert_eq!(ids, braves.iter().map(|&b| Some(b)).collect::<Vec<_>>());
+        assert!(model.rows[0][0].selected && !model.rows[0][1].selected);
+        map.campfires
+            .push(Campfire::new(99, game_core::tribes::TribeId::Red, (90, 70)));
+        assert_eq!(campfire_model(&map, 99, &[]), None, "another tribe's");
+        assert!(exists(&map, Target::Campfire(99)) && !exists(&map, Target::Campfire(7)));
     }
 
     #[test]

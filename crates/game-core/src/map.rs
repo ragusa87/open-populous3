@@ -706,6 +706,9 @@ impl GameMap {
             ..map
         };
         map.set_no_access(&no_access);
+        if map.tutorial {
+            map.tutorial_rules();
+        }
         if header
             .as_ref()
             .is_some_and(|h| h.flags.has(pop3_format::header::LevelFlags::FOG_OF_WAR))
@@ -2127,8 +2130,15 @@ impl GameMap {
                 }
                 None
             }
-            Command::PlaceCampfire { player, at } => {
-                self.place_campfire(player, campfire::cell_at(at));
+            Command::PlaceCampfire {
+                player,
+                at,
+                ref units,
+                chain,
+            } => {
+                if let Some(fire) = self.place_campfire(player, campfire::cell_at(at)) {
+                    self.post_guards(player, units, fire, chain);
+                }
                 None
             }
             Command::RemoveCampfire { player, at } => {
@@ -2180,6 +2190,16 @@ impl GameMap {
             Command::Unload { player, vehicle } => {
                 if self.vehicle(vehicle).is_some_and(|v| v.owner == player) {
                     self.unload(vehicle);
+                }
+                None
+            }
+            Command::GetOffOne { player, vehicle } => {
+                if let Some(first) = self
+                    .vehicle(vehicle)
+                    .filter(|v| v.owner == player)
+                    .and_then(|v| v.passengers.iter().min().copied())
+                {
+                    self.get_off(vehicle, &[first]);
                 }
                 None
             }
@@ -2281,13 +2301,59 @@ impl GameMap {
     }
 
     /// Lights a camp fire for `player` in `cell` if it can be (`campfire::can_place`); its id.
+    /// None for the tutorial's player: the camp fire is the original's guard post, which the tutorial's build list
+    /// lacks (ui-and-editor.md "Tutorial").
     pub fn place_campfire(&mut self, player: TribeId, cell: (i32, i32)) -> Option<u32> {
+        if self.tutorial && player == crate::tutorial::PLAYER {
+            return None;
+        }
         if !campfire::can_place(self, cell) {
             return None;
         }
         let id = self.campfires.iter().map(|f| f.id).max().unwrap_or(0) + 1;
-        self.campfires.push(Campfire::new(id, player, cell));
+        let owner = crate::tribes::Owner::Tribe(player);
+        if self.campfires.iter().filter(|f| f.owner == owner).count() >= campfire::MAX_POSTS
+            && let Some(oldest) = self
+                .campfires
+                .iter()
+                .filter(|f| f.owner == owner)
+                .max_by_key(|f| (f.age, std::cmp::Reverse(f.id)))
+                .map(|f| f.id)
+        {
+            self.put_out_fires(|f| f.id == oldest);
+        }
+        let fire = Campfire::new(id, player, cell);
+        self.scatter_from(owner, &fire);
+        self.campfires.push(fire);
         Some(id)
+    }
+
+    /// `owner`'s people standing on a camp fire's cell as it is lit run off it (rev/orders.md "Guard posts (the camp
+    /// fire)": a 12-turn run; ours a walk `campfire::SCATTER` out, away from its centre), unless already going to a fire.
+    fn scatter_from(&mut self, owner: crate::tribes::Owner, fire: &Campfire) {
+        let centre = fire.centre();
+        for u in self.units.iter_mut().filter(|u| {
+            u.owner == owner
+                && u.is_alive()
+                && u.campfire().is_none()
+                && u.action.can_take_orders()
+                && campfire::cell_at((u.x, u.z)) == fire.cell()
+        }) {
+            let (dx, dz) = (
+                crate::unit::torus_delta(centre.0, u.x),
+                crate::unit::torus_delta(centre.1, u.z),
+            );
+            let len = crate::unit::isqrt((dx * dx + dz * dz) as u32) as i32;
+            let (ox, oz) = if len == 0 {
+                (campfire::SCATTER, 0)
+            } else {
+                (dx * campfire::SCATTER / len, dz * campfire::SCATTER / len)
+            };
+            u.start(crate::unit::Order::MoveTo {
+                x: centre.0.wrapping_add(ox as u16),
+                z: centre.1.wrapping_add(oz as u16),
+            });
+        }
     }
 
     /// Plants a tree in `cell` for the world editor's object-placement brush (`Command::PlaceTree`); false
@@ -2315,13 +2381,64 @@ impl GameMap {
         else {
             return;
         };
-        let centre = self.campfires.remove(i).centre();
+        let id = self.campfires[i].id;
+        self.put_out_fires(|f| f.id == id);
+    }
+
+    /// Removes the camp fires `gone` picks; their guards stop, going on with their next chained post or order
+    /// (rev/orders.md "Vault order, guard-post groups and the multiplayer flag": the units advance to their next
+    /// queued slot).
+    fn put_out_fires(&mut self, gone: impl Fn(&Campfire) -> bool) {
+        let out: Vec<(crate::tribes::Owner, (u16, u16))> = self
+            .campfires
+            .iter()
+            .filter(|f| gone(f))
+            .map(|f| (f.owner, f.centre()))
+            .collect();
+        if out.is_empty() {
+            return;
+        }
+        self.campfires.retain(|f| !gone(f));
         for u in self
             .units
             .iter_mut()
-            .filter(|u| u.owner == player && u.campfire() == Some(centre))
+            .filter(|u| u.campfire().is_some_and(|c| out.contains(&(u.owner, c))))
         {
             u.start(Order::Stop);
+        }
+    }
+
+    /// Sends the player's `units` to guard their new camp fire `fire` (`gather`): at once, or (`chain`, Ctrl)
+    /// after the posts they already hold, while they hold fewer than `campfire::CHAINED_POSTS`. Only those that
+    /// can take orders, out of vehicles, go.
+    fn post_guards(&mut self, player: TribeId, units: &[UnitId], fire: u32, chain: bool) {
+        for c in self.gather(player, units, fire) {
+            let Command::OrderUnit { unit, order, .. } = c else {
+                continue;
+            };
+            let Some(i) = self
+                .units
+                .iter()
+                .position(|u| u.id == unit && u.action.can_take_orders() && u.aboard.is_none())
+            else {
+                continue;
+            };
+            let u = &self.units[i];
+            let posts = u.campfire().is_some() as usize
+                + u.queued()
+                    .iter()
+                    .filter(|o| matches!(o, Order::Campfire { .. }))
+                    .count();
+            if chain && !u.is_free() {
+                if posts < campfire::CHAINED_POSTS {
+                    self.units[i].enqueue(order);
+                }
+            } else {
+                self.units[i].clear_patrol();
+                self.units[i].clear_queue();
+                self.start_order(i, order);
+                self.units[i].note_ordered(&order);
+            }
         }
     }
 
@@ -2458,6 +2575,9 @@ impl GameMap {
         // for the rest of the game: nothing trains, builds, wrecks, fights or reincarnates in the "victory lap".
         let armageddon = self.armageddon().is_some();
         let frozen = armageddon || self.outcome.is_some();
+        if self.tutorial {
+            self.hold_tutorial_mana();
+        }
         let fighting = self
             .armageddon_match()
             .is_some_and(crate::armageddon::ArmageddonMatch::fighting);
@@ -2610,10 +2730,13 @@ impl GameMap {
             let event = unit.tick(now, &ground, site);
             unit.note_move(before);
             match event {
-                // An animated site's ground isn't levelled on reincarnation itself any more: the build
-                // ritual grows it, tick by tick, over its own levelling state (`UnitEvent::SiteLevelling`).
                 Some(UnitEvent::Reincarnated) => {
                     unit.health = birth_life(&self.balance, unit.kind, &mut self.rng);
+                }
+                // A plain site's ground is levelled `SITE_LEVEL_LEAD` turns before she is back (rev/people.md
+                // "Shaman reincarnation timing"; ours at once, not grown); an animated site's build ritual grows
+                // its own over its levelling state (`UnitEvent::SiteLevelling`).
+                Some(UnitEvent::LevelSiteSoon) => {
                     dirty.extend(
                         site.filter(|s| !s.animated)
                             .map(|s| s.flatten_for_spawn(&mut self.terrain)),
@@ -2785,6 +2908,9 @@ impl GameMap {
         let id = self.new_id_of();
         let mut unit = Unit::new(id, owner, kind, at);
         unit.health = self.birth_life(kind);
+        if self.tutorial && unit.owner == Owner::Tribe(crate::tutorial::PLAYER) {
+            unit.health = unit.health.doubled();
+        }
         unit.speed = self.balance.speeds.of(kind);
         self.units.push(unit);
         self.units.last_mut().unwrap()
@@ -2817,6 +2943,9 @@ impl GameMap {
         }
         b.cost = cost;
         b.id = self.new_id_of();
+        if matches!(b.kind, BuildingKind::Hut { .. }) {
+            b.style = crate::building::hut_style(b.id);
+        }
         let id = b.id;
         self.buildings.push(b);
         id
@@ -3535,6 +3664,9 @@ impl GameMap {
     /// Every stranded unit's check on its own `STRANDED_CHECK` phase, its grace from its tribe
     /// (`unit::stranded_grace`: a wildman's, a computer tribe's or a human one's).
     fn tend_stranded(&mut self) {
+        if self.tutorial {
+            return; // no stranded damage in the tutorial (rev/levels.md "Campaign progress and the tutorial flag")
+        }
         let now = self.now;
         for u in self
             .units
@@ -3728,7 +3860,8 @@ impl GameMap {
     }
 
     /// Unit `i` cuts the tree at `tree` if it has wood to spare, else the nearest tree that has within
-    /// `REFIND_CELLS` of it; stands on the free spot next to the tree nearest to her.
+    /// `REFIND_CELLS` of it, ring by ring (`ring_order`), else picks up the nearest piece on the ground there; stands
+    /// on the free spot next to the tree nearest to her.
     fn go_cut(&mut self, i: usize, tree: (u16, u16)) {
         let u = &self.units[i];
         if !Self::can_take_wood(u) {
@@ -3753,10 +3886,30 @@ impl GameMap {
                         && !self.undiscovered(owner, (t.x, t.z))
                         && torus_cells(tree, (t.x, t.z)) <= REFIND_CELLS
                 })
-                .min_by_key(|t| torus_dist2(tree, (t.x, t.z)))
+                .min_by_key(|t| ring_order(tree, (t.x, t.z)))
             {
                 Some(t) => t,
-                None => return,
+                None => {
+                    // No tree left: any wood source around the same cell, a piece on the ground.
+                    let piece = self
+                        .wood
+                        .iter()
+                        .map(|w| (w.x, w.z))
+                        .filter(|&p| {
+                            torus_cells(tree, p) <= REFIND_CELLS
+                                && !self.behind_walls(p)
+                                && !self.undiscovered(owner, p)
+                                && self
+                                    .units
+                                    .iter()
+                                    .all(|o| o.id == id || o.fetching() != Some(p))
+                        })
+                        .min_by_key(|&p| ring_order(tree, p));
+                    if let Some(p) = piece {
+                        self.units[i].go_pick(p);
+                    }
+                    return;
+                }
             },
         };
         let tree = (chosen.x, chosen.z);
@@ -4018,6 +4171,10 @@ impl GameMap {
             return Vec::new();
         };
         let at = (t.x, t.z);
+        if t.wood() == 0 {
+            // An emptied tree (a stump) arms no gather order: a plain move (rev/orders.md "Order validation").
+            return self.dispatch(player, units, at);
+        }
         let mine = |u: &&Unit| u.owner == player && u.is_alive() && units.contains(&u.id);
         let braves: Vec<UnitId> = self
             .units
@@ -4057,30 +4214,46 @@ impl GameMap {
                 target: Target::Building(id),
             } => self.building(id).is_some(),
             Order::Board { vehicle } => self.vehicle(vehicle).is_some(),
+            Order::Campfire { fire, .. } => self.campfires.iter().any(|f| f.centre() == fire),
             _ => true,
         }
     }
 
-    /// Camp fires with someone of their tribe going to them or round them keep burning, the others
-    /// count towards going out; those out are removed.
+    /// Every camp fire ages a turn; every `GUARD_RESET` those with someone of their tribe going to them or round them
+    /// go back to 0. Those past `BURN_OUT`, or whose cell can no longer be guarded (`campfire::still_usable`), are
+    /// put out, their guards going on with their next chained post.
     fn tend_campfires(&mut self) {
+        let reset = campfire::GUARD_RESET.fires(self.now, 0);
         for f in &mut self.campfires {
-            let tended = self
-                .units
-                .iter()
-                .any(|u| u.owner == f.owner && u.is_alive() && u.campfire() == Some(f.centre()));
-            f.unattended = if tended {
-                0
-            } else {
-                f.unattended.saturating_add(1)
-            };
+            f.age = f.age.saturating_add(1);
+            if reset
+                && self
+                    .units
+                    .iter()
+                    .any(|u| u.owner == f.owner && u.is_alive() && u.campfire() == Some(f.centre()))
+            {
+                f.age = 0;
+            }
         }
-        self.campfires.retain(|f| !f.is_out());
+        let gone: Vec<u32> = self
+            .campfires
+            .iter()
+            .filter(|f| f.is_out() || !campfire::still_usable(self, f.cell()))
+            .map(|f| f.id)
+            .collect();
+        self.put_out_fires(|f| gone.contains(&f.id));
     }
 }
 
-/// How far (cells) from a tree with no wood to spare a brave looks for another one.
+/// How far (cells) from a tree with no wood to spare a brave looks for another one, then for a piece on the ground
+/// (rev/orders.md "Order validation: invisible enemies, wildmen, empty trees": rings 0..8 around the order cell).
 pub const REFIND_CELLS: i32 = 8;
+
+/// Search order of the wood around `at`: by ring (cells along the farther axis, ring 0 its own cell), then the
+/// nearest within a ring.
+fn ring_order(at: (u16, u16), p: (u16, u16)) -> (i32, i64) {
+    (torus_cells(at, p), torus_dist2(at, p))
+}
 /// How far (world units, 3/4 of a cell) from a click a piece of wood is picked up.
 pub const PICK_RADIUS: i64 = 384;
 
@@ -7372,6 +7545,177 @@ mod tests {
     }
 
     #[test]
+    fn lighting_a_camp_fire_scatters_its_tribes_people_off_its_cell() {
+        let mut terrain = crate::terrain::Heightmap::new(128);
+        for z in 0..128 {
+            for x in 0..128 {
+                terrain.set(x, z, 64);
+            }
+        }
+        let mut m = GameMap::bare("scatter", terrain, Vec::new());
+        let at = (40 * 512 + 356, 40 * 512 + 256);
+        let blue = m.spawn(TribeId::Blue, UnitKind::Brave, at).id;
+        let red = m.spawn(TribeId::Red, UnitKind::Brave, at).id;
+        let away = m
+            .spawn(TribeId::Blue, UnitKind::Brave, (45 * 512, 45 * 512))
+            .id;
+        m.place_campfire(TribeId::Blue, (40, 40)).unwrap();
+        assert_eq!(
+            m.unit(red).unwrap().action,
+            Action::Idle,
+            "another tribe's stays"
+        );
+        assert_eq!(
+            m.unit(away).unwrap().action,
+            Action::Idle,
+            "not on its cell"
+        );
+        m.units.retain(|u| u.id != red);
+        m.run(Ticks::new(60));
+        let u = m.unit(blue).unwrap();
+        assert!(
+            crate::campfire::cell_at((u.x, u.z)) != (40, 40) && u.x > at.0,
+            "ran off east, away from the centre"
+        );
+    }
+
+    #[test]
+    fn guards_hold_their_first_post_until_it_is_built_over_then_take_the_next() {
+        let mut terrain = crate::terrain::Heightmap::new(128);
+        for z in 0..128 {
+            for x in 0..128 {
+                terrain.set(x, z, 64);
+            }
+        }
+        let mut m = GameMap::bare("posts", terrain, Vec::new());
+        let guards: Vec<UnitId> = (0..2)
+            .map(|i| {
+                m.spawn(TribeId::Blue, UnitKind::Brave, ((50 + i) * 512, 50 * 512))
+                    .id
+            })
+            .collect();
+        let place = |m: &mut GameMap, cell: (i32, i32), chain: bool| {
+            m.apply(&Command::PlaceCampfire {
+                player: TribeId::Blue,
+                at: crate::slots::cell_centre(cell),
+                units: guards.clone(),
+                chain,
+            });
+        };
+        place(&mut m, (44, 50), false);
+        m.run(Ticks::new(150));
+        let first = m
+            .campfire_at(crate::slots::cell_centre((44, 50)))
+            .unwrap()
+            .centre();
+        let guarding = |m: &GameMap| -> Vec<Option<(u16, u16)>> {
+            guards
+                .iter()
+                .map(|&g| m.unit(g).unwrap().campfire())
+                .collect()
+        };
+        assert_eq!(
+            guarding(&m),
+            vec![Some(first); 2],
+            "guarding the first post"
+        );
+        assert!(
+            guards
+                .iter()
+                .all(|&g| matches!(m.unit(g).unwrap().action, Action::AroundFire { .. }))
+        );
+        for k in 0..10 {
+            place(&mut m, (56 + k, 50), true);
+        }
+        let second = m
+            .campfire_at(crate::slots::cell_centre((56, 50)))
+            .unwrap()
+            .centre();
+        assert_eq!(
+            guarding(&m),
+            vec![Some(first); 2],
+            "Ctrl: still on the first"
+        );
+        let chained = m
+            .unit(guards[0])
+            .unwrap()
+            .queued()
+            .iter()
+            .filter(|o| matches!(o, Order::Campfire { .. }))
+            .count();
+        assert_eq!(
+            chained + 1,
+            crate::campfire::CHAINED_POSTS,
+            "8 posts held at most"
+        );
+        m.run(Ticks::new(300));
+        assert_eq!(guarding(&m), vec![Some(first); 2], "held: nothing ends it");
+        let (fx, fz) = first;
+        m.buildings.push(crate::building::Building::new(
+            BuildingKind::Temple,
+            TribeId::Red,
+            fx,
+            fz,
+            0,
+        ));
+        m.run(Ticks::new(2));
+        assert!(
+            m.campfire_at(crate::slots::cell_centre((44, 50))).is_none(),
+            "built over: put out"
+        );
+        assert_eq!(
+            guarding(&m),
+            vec![Some(second); 2],
+            "on to the next post: {:?}",
+            guards
+                .iter()
+                .map(|&g| (
+                    m.unit(g).unwrap().action.clone(),
+                    m.unit(g).unwrap().queued().len()
+                ))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_tribe_keeps_64_camp_fires_and_one_whose_cell_floods_goes_out() {
+        let mut terrain = crate::terrain::Heightmap::new(128);
+        for z in 0..128 {
+            for x in 0..128 {
+                terrain.set(x, z, 64);
+            }
+        }
+        let mut m = GameMap::bare("posts", terrain, Vec::new());
+        let mut lit = 0;
+        for x in 0..128 {
+            if lit > crate::campfire::MAX_POSTS {
+                break;
+            }
+            if m.place_campfire(TribeId::Blue, (x, 10)).is_some() {
+                lit += 1;
+                m.campfires.last_mut().unwrap().age = 100 - lit as u16;
+            }
+        }
+        assert_eq!(lit, crate::campfire::MAX_POSTS + 1);
+        assert_eq!(
+            m.campfires.len(),
+            crate::campfire::MAX_POSTS,
+            "the oldest went"
+        );
+        assert!(
+            m.campfires.iter().all(|f| f.id != 1),
+            "the first, oldest, is out"
+        );
+        let (cx, cz) = m.campfires[0].cell();
+        let id = m.campfires[0].id;
+        for (dx, dz) in (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (dx, dz))) {
+            m.terrain.set(cx + dx, cz + dz, 0);
+        }
+        m.tick();
+        assert!(m.campfires.iter().all(|f| f.id != id), "its cell flooded");
+    }
+
+    #[test]
     fn the_buildings_sandbox_has_a_tended_camp_fire() {
         let mut m = GameMap::sandbox_buildings();
         assert_eq!(m.campfires.len(), 1);
@@ -7383,7 +7727,7 @@ mod tests {
                 .count(),
             3
         );
-        m.run(crate::campfire::ABANDON_TICKS + Ticks::new(10));
+        m.run(crate::campfire::BURN_OUT + Ticks::new(10));
         assert_eq!(m.campfires.len(), 1, "tended: still burning");
         assert_eq!(
             m.units
@@ -7401,6 +7745,8 @@ mod tests {
         m.apply(&Command::PlaceCampfire {
             player: TribeId::Blue,
             at: at(84, 70),
+            units: Vec::new(),
+            chain: false,
         });
         assert_eq!(
             m.campfires.last().map(|f| (f.cell(), f.owner)),
@@ -7410,10 +7756,14 @@ mod tests {
         m.apply(&Command::PlaceCampfire {
             player: TribeId::Blue,
             at: at(84, 70),
+            units: Vec::new(),
+            chain: false,
         });
         m.apply(&Command::PlaceCampfire {
             player: TribeId::Blue,
             at: at(2, 2),
+            units: Vec::new(),
+            chain: false,
         });
         assert_eq!(m.campfires.len(), n, "taken, then the sea");
         assert_eq!(
@@ -7446,8 +7796,8 @@ mod tests {
     }
 
     #[test]
-    fn units_go_round_their_fire_spread_out_and_an_abandoned_fire_goes_out() {
-        use crate::campfire::{ABANDON_TICKS, RING_POINTS, ring_point};
+    fn units_guard_their_fire_spread_out_on_its_ring_and_an_abandoned_fire_goes_out() {
+        use crate::campfire::{BURN_OUT, RING_POINTS, ring_point};
         let mut m = GameMap::sandbox_buildings();
         m.campfires.clear();
         let fire = m.place_campfire(TribeId::Blue, (84, 70)).unwrap();
@@ -7485,27 +7835,38 @@ mod tests {
             m.apply(c);
         }
         let centre = m.campfires[0].centre();
-        let mut went_round = vec![0u32; braves.len()];
-        let mut last = vec![None; braves.len()];
-        for _ in 0..600 {
-            m.tick();
-            for (i, id) in braves.iter().enumerate() {
-                let u = m.units.iter().find(|u| u.id == *id).unwrap();
-                if let Action::AroundFire { point, .. } = u.action {
-                    if last[i].is_some_and(|p| p != point) {
-                        went_round[i] += 1;
-                    }
-                    last[i] = Some(point);
-                    let near = ring_point(centre, point);
-                    let d = crate::unit::torus_delta(near.0, u.x).abs()
-                        + crate::unit::torus_delta(near.1, u.z).abs();
-                    assert!(d <= 2 * crate::campfire::RING, "on the ring");
-                }
-            }
+        run(&mut m, 600);
+        for id in &braves {
+            let u = m.units.iter().find(|u| u.id == *id).unwrap();
+            let Action::AroundFire {
+                point, stepping, ..
+            } = u.action
+            else {
+                panic!("{:?}", u.action)
+            };
+            assert!(!stepping, "standing guard");
+            let spot = ring_point(centre, point);
+            assert!(
+                crate::unit::torus_delta(spot.0, u.x).abs() <= crate::unit::GUARD_ARRIVE
+                    && crate::unit::torus_delta(spot.1, u.z).abs() <= crate::unit::GUARD_ARRIVE,
+                "on its ring point"
+            );
+            let bearing = crate::unit::octant(
+                crate::unit::torus_delta(u.x, centre.0),
+                crate::unit::torus_delta(u.z, centre.1),
+            );
+            assert_eq!(u.facing, (bearing + 2) % 8, "facing along the ring");
         }
+        let pushed = braves[0];
+        let u = m.units.iter_mut().find(|u| u.id == pushed).unwrap();
+        u.x = u.x.wrapping_add(100);
+        run(&mut m, 40);
+        let u = m.units.iter().find(|u| u.id == pushed).unwrap();
         assert!(
-            went_round.iter().all(|&n| n > RING_POINTS as u32),
-            "each went round at least once: {went_round:?}"
+            matches!(u.action, Action::AroundFire { stepping: false, point, .. }
+                if crate::unit::torus_delta(ring_point(centre, point).0, u.x).abs() <= crate::unit::GUARD_ARRIVE),
+            "pushed off, back on its point: {:?}",
+            u.action
         );
         for c in braves.iter().map(|&unit| Command::OrderUnit {
             player: TribeId::Blue,
@@ -7514,7 +7875,8 @@ mod tests {
         }) {
             m.apply(&c);
         }
-        for _ in 0..ABANDON_TICKS.get() - 1 {
+        let age = m.campfires.iter().find(|f| f.id == fire).unwrap().age as u32;
+        for _ in 0..BURN_OUT.get() - age {
             m.tick();
         }
         assert_eq!(
@@ -8132,6 +8494,43 @@ mod tests {
         assert!(
             near((m.wood[1].x, m.wood[1].z), q, 1),
             "dropped where the new order ended"
+        );
+    }
+
+    #[test]
+    fn with_no_tree_left_around_the_clicked_one_a_brave_picks_up_wood_on_the_ground_there() {
+        let (mut m, ids) = woodland(&[((4, 0), 0), ((20, 0), 4)], &[(0, 0)]);
+        let c = MAP_SIZE as i32 / 2;
+        let tree = tree_at(&m, (4, 0));
+        m.wood.clear();
+        let pile = slots::cell_centre((c + 6, c + 1));
+        m.wood.push(WoodPiece::new(pile.0, pile.1));
+        m.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: ids[0],
+            order: Order::CutTree { tree },
+        });
+        assert_eq!(
+            unit(&m, ids[0]).fetching(),
+            Some(pile),
+            "the tree 16 cells away is out of reach; the piece is not"
+        );
+    }
+
+    #[test]
+    fn a_click_on_an_emptied_tree_is_a_plain_move() {
+        let (m, ids) = woodland(&[((4, 0), 0)], &[(0, 0)]);
+        let orders = m.cut_orders(TribeId::Blue, &ids, 0);
+        assert!(
+            !orders.is_empty()
+                && orders.iter().all(|c| matches!(
+                    c,
+                    Command::OrderUnit {
+                        order: Order::MoveTo { .. },
+                        ..
+                    }
+                )),
+            "{orders:?}"
         );
     }
 

@@ -1,6 +1,6 @@
-//! Moving through the menus (rev/menus.md "Front-end menus", "Input"): pure, no drawing. Keyboard focus and
-//! mouse hover are kept apart: keys move the focus and leave mouse mode, the mouse hovers without moving the focus,
-//! the highlight follows whichever mode is on. Each page remembers its focused entry between visits.
+//! Moving through the menus (rev/menus.md "Front-end menus", "Input"): pure, no drawing. One selection, always lit:
+//! the mouse moved over an entry selects it, Up/Down move it from there, a click or Enter picks it [ours: the
+//! original keeps a mouse mode apart from the keyboard focus]. Each page remembers its selection between visits.
 
 use super::Start;
 use super::pages::{Action, Context, Page, entries};
@@ -59,9 +59,6 @@ pub enum NavInput {
 pub struct MenuNav {
     stack: Vec<Page>,
     focus: BTreeMap<Page, usize>,
-    pub hover: Option<usize>,
-    /// Mouse mode: the highlight is the hovered entry; else the focused one.
-    pub mouse: bool,
     pub ctx: Context,
     /// The level page's entry to open on (`levels::entry_focus`).
     pub level_focus: usize,
@@ -85,8 +82,6 @@ impl MenuNav {
         MenuNav {
             stack,
             focus: BTreeMap::new(),
-            hover: None,
-            mouse: false,
             ctx: Context::default(),
             level_focus: 0,
             note: None,
@@ -126,13 +121,9 @@ impl MenuNav {
         }
     }
 
-    /// The entry drawn highlighted: hovered in mouse mode, focused otherwise.
+    /// The entry drawn highlighted: the active one, last hovered or moved to by a key.
     pub fn highlighted(&self) -> Option<usize> {
-        if self.mouse {
-            self.hover
-        } else {
-            Some(self.focus())
-        }
+        Some(self.focus())
     }
 
     /// The focus `delta` focusable entries on, wrapping.
@@ -157,12 +148,10 @@ impl MenuNav {
     pub fn input(&mut self, input: NavInput) -> Option<Outcome> {
         match input {
             NavInput::Up | NavInput::Down => {
-                self.mouse = false;
                 self.step(if input == NavInput::Up { -1 } else { 1 });
                 None
             }
             NavInput::Left | NavInput::Right => {
-                self.mouse = false;
                 let delta = if input == NavInput::Left { -1 } else { 1 };
                 if self.page() == Page::Levels {
                     self.step(delta);
@@ -170,10 +159,7 @@ impl MenuNav {
                 }
                 self.value_step(self.focus(), delta)
             }
-            NavInput::Activate => {
-                self.mouse = false;
-                self.activate(self.focus())
-            }
+            NavInput::Activate => self.activate(self.focus()),
             NavInput::Back => {
                 if self.back() {
                     None
@@ -182,16 +168,15 @@ impl MenuNav {
                 }
             }
             NavInput::Hover(i) => {
-                self.mouse = true;
-                self.hover = i.filter(|&i| self.entries().get(i).is_some_and(|e| e.1.focusable()));
+                self.select(i);
                 None
             }
             NavInput::Click(i) => {
-                self.mouse = true;
+                self.select(Some(i));
                 self.activate(i)
             }
             NavInput::RightClick(i) => {
-                self.mouse = true;
+                self.select(Some(i));
                 self.value_step(i, -1)
             }
             NavInput::Answer(yes) if self.page().is_confirm() => self.activate(usize::from(!yes)),
@@ -206,8 +191,17 @@ impl MenuNav {
         }
         match action {
             Action::Start(s) => Some(Outcome::Start(s)),
-            Action::NewGame if self.ctx.levels.is_empty() => Some(Outcome::Start(Start::NewGame)),
-            Action::NewGame => {
+            Action::NewGame if self.ctx.offer_tutorial && self.ctx.tutorial.is_some() => {
+                self.open(Page::ConfirmTutorial);
+                None
+            }
+            Action::NewGame | Action::Campaign if self.ctx.levels.is_empty() => {
+                Some(Outcome::Start(Start::NewGame))
+            }
+            Action::NewGame | Action::Campaign => {
+                if self.page() == Page::ConfirmTutorial {
+                    self.stack.pop();
+                }
                 self.open_levels();
                 Some(Outcome::Intro)
             }
@@ -255,9 +249,15 @@ impl MenuNav {
         }
     }
 
+    /// The entry under the mouse becomes the selection, if it takes one.
+    fn select(&mut self, i: Option<usize>) {
+        if let Some(i) = i.filter(|&i| self.entries().get(i).is_some_and(|e| e.1.focusable())) {
+            self.set_focus(i);
+        }
+    }
+
     pub fn open(&mut self, page: Page) {
         self.stack.push(page);
-        self.hover = None;
     }
 
     /// The level page over the current one, on `level_focus`.
@@ -272,13 +272,11 @@ impl MenuNav {
             return false;
         }
         self.stack.pop();
-        self.hover = None;
         true
     }
 
     pub fn back_to_root(&mut self) {
         self.stack.truncate(1);
-        self.hover = None;
     }
 }
 
@@ -315,7 +313,7 @@ mod tests {
     fn up_down_wrap_and_a_page_remembers_its_focus() {
         let mut nav = MenuNav::default();
         press(&mut nav, &[Up]);
-        assert_eq!(nav.focus(), 4, "up from the first entry wraps to Quit");
+        assert_eq!(nav.focus(), 5, "up from the first entry wraps to Quit");
         press(&mut nav, &[Down, Down, Down]);
         assert_eq!(nav.entries()[nav.focus()].0, "Sandbox");
         press(&mut nav, &[Activate, Down]);
@@ -333,30 +331,42 @@ mod tests {
     }
 
     #[test]
-    fn hover_highlights_without_moving_the_focus() {
+    fn one_selection_the_mouse_moves_by_hovering_and_keys_move_on_from() {
         let mut nav = MenuNav::default();
         press(&mut nav, &[Down]);
         assert_eq!(nav.highlighted(), Some(1));
         nav.input(Hover(Some(3)));
-        assert_eq!((nav.highlighted(), nav.focus()), (Some(3), 1));
+        assert_eq!((nav.highlighted(), nav.focus()), (Some(3), 3));
         nav.input(Hover(None));
-        assert_eq!(nav.highlighted(), None, "mouse mode, over nothing");
+        assert_eq!(
+            nav.highlighted(),
+            Some(3),
+            "over nothing: the last hovered stays lit"
+        );
         nav.open(Page::OptionsSound);
+        let before = nav.highlighted();
         nav.input(Hover(Some(4)));
         assert_eq!(
             nav.highlighted(),
-            None,
-            "the active tab's label does not light up"
+            before,
+            "the active tab's label does not take it"
         );
         nav.back();
         nav.input(Down);
-        assert_eq!(nav.highlighted(), Some(2), "a key leaves mouse mode");
-        assert_eq!(nav.input(Click(4)), None);
+        assert_eq!(
+            nav.highlighted(),
+            Some(4),
+            "a key moves on from the hovered one"
+        );
+        assert_eq!(nav.input(Click(5)), None);
         assert_eq!(
             nav.page(),
             Page::ConfirmQuit,
             "a click acts on what it is over"
         );
+        nav.input(Hover(Some(1)));
+        assert_eq!(nav.input(Activate), None);
+        assert_eq!(nav.page(), Page::Main, "Enter is the click: the hovered No");
     }
 
     #[test]
@@ -403,6 +413,28 @@ mod tests {
     }
 
     #[test]
+    fn new_game_offers_the_tutorial_until_it_was_started() {
+        let mut nav = MenuNav::default();
+        nav.ctx.tutorial = Some(7);
+        nav.ctx.offer_tutorial = true;
+        assert_eq!(nav.input(Activate), None);
+        assert_eq!(nav.page(), Page::ConfirmTutorial);
+        assert_eq!(nav.input(Answer(true)), Some(Outcome::PlayLevel(7)));
+        let mut nav = MenuNav::default();
+        nav.ctx.tutorial = Some(7);
+        nav.ctx.offer_tutorial = true;
+        nav.input(Activate);
+        assert_eq!(
+            nav.input(Answer(false)),
+            Some(Outcome::Start(Start::NewGame)),
+            "no: the campaign (here none, so the current level)"
+        );
+        let mut nav = MenuNav::default();
+        nav.ctx.tutorial = Some(7);
+        assert_eq!(nav.input(Activate), Some(Outcome::Start(Start::NewGame)));
+    }
+
+    #[test]
     fn values_step_both_ways_toggles_flip() {
         let mut nav = MenuNav::with_stack(vec![Page::Main, Page::OptionsSound]);
         let music = Slot::Channel(Channel::Music);
@@ -422,7 +454,7 @@ mod tests {
     #[test]
     fn options_tabs_switch_in_place() {
         let mut nav = MenuNav::default();
-        press(&mut nav, &[Up, Up, Activate]);
+        press(&mut nav, &[Up, Up, Up, Activate]);
         assert_eq!(nav.page(), Page::OptionsSound);
         press(&mut nav, &[Up, Up]);
         assert_eq!(

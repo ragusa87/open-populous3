@@ -12,12 +12,12 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   with the walk-with-wood pose, waits with the holding pose, and 10 turns after arriving drops all its wood as
   `ceil(wood / 100)` wood piles with sound 0x0B each (not a debris puff). Juggling: no immunity in the original
   either (a unit can be re-pushed indefinitely), as ours.
-- [ ] Wildmen: whether the shore search runs during the tree rest (ours: no); state 34 ("noticing" a person, a
+- [ ] Wildmen: state 34 ("noticing" a person, a
   head or a vehicle nearby); the conversion flash when the levelling disc converts one (7/0x3A, 8 turns) and a new
   id for the brave (ours keeps the wildman's) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
-- [ ] Wildmen timings (rev/preach.md "Sermon and wildmen timings"): cooldowns tick every 4 turns, searches
-  every 16; shore cooldown 116-228 turns, tree 128-252; the shore search runs during the tree rest too; state 6
-  gives up after 128 turns; drinking 50-99 turns facing the sea. Replace `GRAZE_TICKS`/`SEEK_EVERY`.
+- [ ] Wildmen leftovers (rev/preach.md "Sermon and wildmen timings"): the idle wander between searches (a random
+  heading 32-63 turns, then standing 64-127 re-facing every 32), arriving at the shore within 56 units, the drink's
+  prop toggle and sounds 0x04/0xBF.
 - [ ] Wildman respawn (rev/people.md "Wildman respawn and hut-growth wood"): a non-shaman spirit's end makes
   a wildman at a random walkable spot when wildmen + tribes' people < wildmen at load + 6 per tribe; inert in
   shipped levels, but ours never respawns.
@@ -26,20 +26,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   attack); spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
   task, the party's 10-building worklist, its filling untraced); the original's reveal cursor sprite (ours: a
   generated punch badge); the throw sound (0x36).
-- [ ] Spies (rev/orders.md "Spy discovery cadence"): the computer checks for spies every 64 turns (ours 32),
-  and only with `STATE_DEFEND_BASE` on; one roll per disguised spy per run.
-- [ ] Shaman reincarnation (rev/people.md "Shaman reincarnation timing"): the site's levelling effect starts
-  5 turns before she appears (ours levels as she appears, or through the site's build ritual after).
-- [ ] Shaman reincarnation delay (rev/people.md "Shaman reincarnation timing", measured): the original's new
-  shaman appears on the 468th turn after the turn she is first dead on land, the 333rd after a drowning death
-  (her spirit starts climbing at once), whatever the mana or population; none when she was her tribe's last
-  person. Ours: `REINCARNATION` 467 / `REINCARNATION_DROWNED` 332 "after her death": check which turn ours lands
-  on and shift by one if it is early; update the constants' comments (332 is measured now).
-
-- [ ] Tutorial braves' life (rev/people.md "Starting and maximum life" [exe]): in the tutorial every
-  new brave of tribe 0 (the player) is rolled again on twice its `LIFE_`: 1500-1999 instead of 750-999, a second
-  generator draw after the normal one. Ours (`Health::at_birth`) never doubles, so tutorial braves die twice as
-  fast as the original's.
 
 ## Statuses and physics
 - [ ] Statuses (units.md, spells.md): invisibility
@@ -120,3 +106,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Bored clips (scratch, push-ups; `Pose::fallback` to `Idle`), eat/drink for wildmen.
 - [ ] `just bake-units` is not bit-reproducible (1-2 edge pixels differ in a few frames, GPU rasterisation), so
   there is no `--check`: render on the CPU or compare with a tolerance.
+- [ ] [spec] Patrol points of the attack type on buildings (`pop3-rev` docs/for-open-populous.md §11): the engine can
+  target a building (confirmed), whether the original's UI lets a player set one is open; port to units.md's open
+  gap without overstating it.

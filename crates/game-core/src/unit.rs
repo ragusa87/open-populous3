@@ -86,11 +86,14 @@ pub const CAST_RELEASE: Ticks = Ticks::new(6);
 pub const LANDING_DROP: i32 = 256;
 /// The fall when dying.
 pub const DYING_TICKS: Ticks = Ticks::millis(1500);
-/// A shaman's reincarnation, counted from her death: her spirit's fixed stages, 467 turns, or 332 when she died in
-/// a drowning spot (which skips the first three, 135 turns: derived from the trace, not measured); mana and
-/// population do not change it (rev/people.md "Shaman reincarnation timing").
-pub const REINCARNATION: Ticks = Ticks::new(467);
-pub const REINCARNATION_DROWNED: Ticks = Ticks::new(332);
+/// A shaman's reincarnation, counted from the turn she dies (`UnitEvent::Died`): she is back on the 468th turn
+/// after it, or the 333rd when she died in a drowning spot (her spirit's 467 or 332 turns of stages, started the
+/// turn after her death); both measured, and mana and population do not change them (rev/people.md "Shaman
+/// reincarnation timing").
+pub const REINCARNATION: Ticks = Ticks::new(468);
+pub const REINCARNATION_DROWNED: Ticks = Ticks::new(333);
+/// Turns before she is back when her site's levelling starts (same section: "5 turns before the end of 4").
+pub const SITE_LEVEL_LEAD: u32 = 5;
 
 /// Her wait lying dead once her fall (`DYING_TICKS`) is over.
 pub fn reincarnation_wait(drowned: bool) -> Ticks {
@@ -119,8 +122,12 @@ pub const HOLD_TICKS: Ticks = Ticks::secs(3);
 pub const JUMP_TICKS: Ticks = Ticks::millis(800);
 /// A brave building one piece of wood into a building (a guess).
 pub const BUILD_TICKS: Ticks = Ticks::secs(5);
-/// Going round a camp fire: this fraction (numerator, denominator) of the walking speed.
-pub const AROUND_FIRE_PACE: (i32, i32) = (1, 2);
+/// A camp fire's guard stands once this near its ring point, world units per axis (rev/orders.md "Guard posts (the
+/// camp fire)": guards arrive within 12; their walk back at 6 units off is folded into it [ours]).
+pub const GUARD_ARRIVE: i32 = 12;
+/// A guard this far from its camp fire, per axis, walks back by a planned route rather than a straight step (same
+/// section: 2048 from the post).
+pub const GUARD_STRAY: i32 = 2048;
 /// Panic (rev/spells.md "Shared person and building states", person state 0x1A): the run's length in turns.
 pub const PANIC_TICKS: Ticks = Ticks::new(64);
 /// The panic run's speed, world units per tick on flat ground (rev/people.md "Walking speeds": 110).
@@ -336,11 +343,14 @@ pub enum Action {
         left: Countdown,
         climbing: bool,
     },
-    /// Going round the camp fire at `fire` (its centre), last at its ring point `point`
-    /// (`campfire::ring_point`), at `AROUND_FIRE_PACE` of her walking speed.
+    /// Guarding the camp fire at `fire` (its centre) from its ring point `point` (`campfire::ring_point`): standing
+    /// there facing along the ring, `stepping` back to it when pushed off (rev/orders.md "Guard posts (the camp
+    /// fire)").
     AroundFire {
         fire: (u16, u16),
         point: u8,
+        #[serde(default)]
+        stepping: bool,
     },
     /// A wildman eating beside a tree, or (`drink`) drinking at the shore (rev/people.md "Wildmen"), `left`
     /// ticks before it wanders off again.
@@ -713,8 +723,10 @@ pub enum UnitEvent {
     Splashed,
     /// Its spirit has risen: the caller removes it from the map.
     Gone,
-    /// Back at her site: the caller levels its ground.
+    /// Back at her site.
     Reincarnated,
+    /// `SITE_LEVEL_LEAD` turns before she is back: the caller levels her site's ground.
+    LevelSiteSoon,
     /// Done holding a piece of wood: the caller puts it down where she stands.
     PutDown,
     /// Done chopping the tree at `tree`: the caller cuts it and gives the piece.
@@ -801,6 +813,9 @@ pub struct Unit {
     to_graze: Option<crate::wildman::GrazeWalk>,
     /// A wildman looks for a tree again from this tick (`wildman::tree_rest`).
     pub(crate) tree_rest_until: Tick,
+    /// A wildman looks for a shore again from this tick (`wildman::shore_rest`).
+    #[serde(default)]
+    pub(crate) shore_rest_until: Tick,
     /// The tree (position) she is walking to, to cut it once there.
     to_tree: Option<(u16, u16)>,
     /// The piece of wood (position) she is walking to, to pick it up once there.
@@ -944,6 +959,7 @@ impl Unit {
             to_fire: None,
             to_graze: None,
             tree_rest_until: Tick::ZERO,
+            shore_rest_until: Tick::ZERO,
             to_tree: None,
             to_wood: None,
             to_house: None,
@@ -1278,6 +1294,9 @@ impl Unit {
         if self.tree_rest_until.since(until) < 0 {
             self.tree_rest_until = until;
         }
+        if self.shore_rest_until.since(until) < 0 {
+            self.shore_rest_until = until;
+        }
     }
 
     /// The walk to eat or drink it is on, if any.
@@ -1291,17 +1310,19 @@ impl Unit {
     }
 
     /// Ends its walk to eat or drink there: it starts on the meal (`wildman::meal_ticks`, the tree rest from now)
-    /// or the drink, facing what it eats.
+    /// or the drink (`wildman::drink_ticks`, the shore rest from now), facing what it eats.
     pub(crate) fn start_grazing(&mut self, now: Tick) {
         let Some(walk) = self.to_graze.take() else {
             return;
         };
         let length = if walk.drink {
-            crate::wildman::GRAZE_TICKS
+            crate::wildman::drink_ticks(self.id, now)
         } else {
             crate::wildman::meal_ticks(self.id, now)
         };
-        if !walk.drink {
+        if walk.drink {
+            self.shore_rest_until = now + crate::wildman::shore_rest(self.id, now);
+        } else {
             self.tree_rest_until = now + crate::wildman::tree_rest(self.id, now);
         }
         let (dx, dz) = (
@@ -1623,15 +1644,7 @@ impl Unit {
         match self.action {
             Action::Idle => self.stand_idle(now),
             Action::Hammering | Action::Worshipping { .. } => {}
-            Action::AroundFire { fire, point } => {
-                let next = (point + 1) % campfire::RING_POINTS;
-                let pace = self.speed * AROUND_FIRE_PACE.0 / AROUND_FIRE_PACE.1;
-                // Blocked (the sea or a cliff across the ring): aim for the point after.
-                if self.step_towards(campfire::ring_point(fire, next), ground, pace) != Step::Moved
-                {
-                    self.action = Action::AroundFire { fire, point: next };
-                }
-            }
+            Action::AroundFire { fire, point, .. } => self.guard_fire(fire, point, ground),
             Action::Walking { to } | Action::Stranded { to } if self.inside.is_some() => {
                 // Out by the door first, then on.
                 let door = self.inside.map_or(to, |i| i.door);
@@ -1734,7 +1747,11 @@ impl Unit {
                     }
                     if self.action == Action::Idle {
                         if let Some((fire, point)) = self.to_fire.take() {
-                            self.action = Action::AroundFire { fire, point };
+                            self.action = Action::AroundFire {
+                                fire,
+                                point,
+                                stepping: false,
+                            };
                         } else if let Some(tree) = self.to_tree.take() {
                             let (dx, dz) =
                                 (torus_delta(self.x, tree.0), torus_delta(self.z, tree.1));
@@ -2007,7 +2024,10 @@ impl Unit {
             Action::Dead { mut left } => {
                 if !left.tick() {
                     self.action = Action::Dead { left };
-                    return None;
+                    return (self.kind == UnitKind::Shaman
+                        && site.is_some()
+                        && left.left().get() == SITE_LEVEL_LEAD)
+                        .then_some(UnitEvent::LevelSiteSoon);
                 }
                 match site {
                     Some(site) => {
@@ -2836,6 +2856,41 @@ impl Unit {
 
     /// Straight towards `to` at `flat_speed` (world units per tick on flat ground), shortest way
     /// around the torus, never into a cell she cannot cross.
+    /// One turn guarding the camp fire at `fire` from ring point `point` (rev/orders.md "Guard posts (the camp
+    /// fire)"): on the point, stand facing along the ring, a quarter turn from the bearing to the fire; off it, step
+    /// back (the next point if this one is blocked); strayed `GUARD_STRAY` from the fire, walk back by a route.
+    fn guard_fire(&mut self, fire: (u16, u16), point: u8, ground: &impl Ground) {
+        let spot = campfire::ring_point(fire, point);
+        let off = |a: (u16, u16), b: (u16, u16), most: i32| {
+            torus_delta(a.0, b.0).abs() > most || torus_delta(a.1, b.1).abs() > most
+        };
+        if off((self.x, self.z), fire, GUARD_STRAY) {
+            self.to_fire = Some((fire, point));
+            self.planned = false;
+            self.action = Action::Walking { to: spot };
+        } else if off((self.x, self.z), spot, GUARD_ARRIVE) {
+            let point = match self.step_towards(spot, ground, self.speed) {
+                Step::Blocked => (point + 1) % campfire::RING_POINTS,
+                _ => point,
+            };
+            self.action = Action::AroundFire {
+                fire,
+                point,
+                stepping: true,
+            };
+        } else {
+            let (dx, dz) = (torus_delta(self.x, fire.0), torus_delta(self.z, fire.1));
+            if (dx, dz) != (0, 0) {
+                self.facing = (octant(dx, dz) + 2) % 8;
+            }
+            self.action = Action::AroundFire {
+                fire,
+                point,
+                stepping: false,
+            };
+        }
+    }
+
     fn step_towards(&mut self, to: (u16, u16), ground: &impl Ground, flat_speed: i32) -> Step {
         let (dx, dz) = (torus_delta(self.x, to.0), torus_delta(self.z, to.1));
         if dx == 0 && dz == 0 {
@@ -3982,7 +4037,11 @@ mod tests {
             (vec![UnitEvent::Died], 0, false)
         );
         let events = run(&mut u, &t, &site, REINCARNATION_DROWNED.get() as usize - 1);
-        assert_eq!(events, vec![], "not before 332 turns from a drowning spot");
+        assert_eq!(
+            events,
+            vec![UnitEvent::LevelSiteSoon],
+            "only the site's levelling before the 333rd turn from a drowning spot"
+        );
         let events = run(&mut u, &t, &site, 1);
         assert_eq!(events, vec![UnitEvent::Reincarnated]);
         assert_eq!(

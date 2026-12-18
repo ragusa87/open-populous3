@@ -14,7 +14,7 @@ Open work on sound and music. Facts, the id table and how the client plays them:
 - [ ] A hut's birth (`0x28`, local player), a whirlwind's wood crack and branch snap (`0x12`, `0xD4`), the building
   creak (`0x34`), Firestorm's falling fireballs (`0xB3`), the volcano's rocks (`0xBC`), a fireball into the sea
   (`0x55`), the sermon voices (`0x33`, `0xBD`), the Angel of Death's roar, wing flaps and spawn voice (`0xDC`,
-  `0xDB`, `0xD8`), the reincarnation site's prep and sinking pillars (`0x9E`, `0xC5`), the guard post loop (`0xC0`),
+  `0xDB`, `0xD8`), the reincarnation site's prep and sinking pillars (`0x9E`, `0xC5`),
   the fight alarm (`0x23`), the soul swirls (`0xD0`, `0xD1`), the shaman's return (`0x6B`), discoveries, `noentry`.
 - [ ] The panel's clicks: placement, rotate, wrong, spell/building buttons, page turn, bookmarks, message icons.
 

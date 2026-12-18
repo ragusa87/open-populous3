@@ -443,16 +443,19 @@ and enters a `ready` span: captures (`dev`) and `tools/trace_top.py` count from 
 
 ## Main menu (`menu/`)
 The original's menus (the page tree, options, the in-level pause menu, keyboard/mouse rules, and their look) are
-in rev/menus.md "Front-end menus". Ours keeps its page tree, trimmed to what we have (no multiplayer, demo,
-credits or trailer), and its input rules; the look is our own. One navigation, pure (`menu::pages`: what each
+in rev/menus.md "Front-end menus". Ours keeps its page tree, trimmed to what we have (no multiplayer, demo or
+trailer), and its input rules; the main menu's Credits page is ours (`pages::CREDITS`: our credits and the CC0
+assets' authors and licences, assets/CREDITS.md in full; a list page in the original look; `MENU=credits` for a
+shot); the look is our own. One navigation, pure (`menu::pages`: what each
 page lists; `menu::nav`: focus, hover, what an input does), read by the look that draws it (`menu::bevy_view`).
 **The original look** (`menu/original_view.rs`, composed by `menu/original_draw.rs` from `pop3_format::fenew`):
 with an install the menus are drawn as the original's (rev/menus.md "Original look (rendering, specific to the
 original)", "Files and widget placement"): one 640x480 picture a frame, scaled to the largest 4:3 the window holds,
 black around it (over a paused game: the game dimmed around and under it). Back to front: background set 0, the
 list box (whole-tile 9-slice through the blend table), every glyph's shadow through the fade table pushed away from
-the light by 1/32 of the distance (the pointer in mouse mode, else the focused entry's centre), the logo's shadow,
-the cursor glow (8 frames, 100 ms, mouse mode), the texts, the logo and its mark (centred, its centre at y 60),
+the light by 1/32 of the distance (the pointer while it is on the frame, else the selected entry's centre; the
+original: the pointer in mouse mode only), the logo's shadow, the cursor glow (8 frames, 100 ms, under the pointer;
+the original hides it in keyboard mode), the texts, the logo and its mark (centred, its centre at y 60),
 then in the main menus (not over a paused game, which keeps the game's arrow) the front end's own pointer
 (`fepointe.spr`, hotspot at its top-left) in place of ours while our cursor is captured. A volume takes two rows:
 its name, then a slider (`feslider.spr`: the 308x19 track centred, through the blend table, opaque over a paused
@@ -472,7 +475,9 @@ full after 0.512 s, then held; idle entries at two thirds of it, titles a third,
 "Front-end menus" [exe]). Idle texts there take the label font [ours: the original draws its pause menus with the
 game's own font banks, which one not traced].
 Our look [ours]: behind the main menu a dusk sky (night at the top, a warm glow rising from the horizon) with 70
-stars seeded the same each run and the version in a corner; the pause menu over the dimmed game instead. The page
+stars seeded the same each run and the version line in a corner (`original_draw::VERSION`: the version, AGPL-3.0
+and that we are not affiliated with Bullfrog or EA; the original look draws it bottom left, where the original's
+version string sits); the pause menu over the dimmed game instead. The page
 sits in a rounded, gold-framed dark panel with a drop shadow: its title over a rule fading out at both ends, the
 entries as plain text, the highlighted one brighter over a gold bar fading out at both ends (`look`, tested); the
 options' tabs side by side, framed, the active one filled; the level page's levels as rounded cards, the
@@ -512,9 +517,14 @@ to the level page instead of the main menu; `MENU=levels` opens the level page f
 Input, as the original's: Up/Down (W/S) move the keyboard focus over the entries that take it (not a locked level,
 an unloadable save or the active tab), wrapping; Enter/Space pick; Left/Right (A/D) step a value back/on (volume
 10 %, game speed, a toggle flips; on the level page, the focus along the row); Esc goes back a page (Backspace too,
-below the root). The mouse is kept apart: moving it enters mouse mode, where the hovered entry is highlighted and
-reacts to a left click (pick) or a right click (step back); a navigation key leaves mouse mode and the highlight is
-the focus again; hovering never moves the focus. Each page remembers its focused entry between visits.
+below the root). One selection for mouse and keys, always lit [ours: the original keeps a mouse mode apart from
+the keyboard focus, rev/menus.md "Input"]: the mouse moved over an entry selects it (an entry that takes no focus
+stays as it is), Up/Down move the selection on from there while the mouse stays still, Enter picks the selection as
+a left click picks the entry under the pointer, a right click steps it back. It holds on every page, the Yes/No
+questions and Back included. "The mouse moved" is any move of the pointer the menu shows, whoever moves it: the
+system pointer while the mouse is free (pause menu, a lock not granted yet) and our captured cursor
+(`VirtualCursor`, main menus) alike; with either, the entry under the pointer is the lit one within a frame of
+the move. Each page remembers its selection between visits.
 Esc in the game (once an open view-presets menu is closed) pauses: the mouse is released (`VirtualCursor::request`)
 and the pause menu shows over the frozen, dimmed game: Resume (or Esc), Restart > "Restart this game?" (not on a
 loaded save: a new game or sandbox built afresh), Save game, Load game (not in the tutorial: the original's short
@@ -551,8 +561,21 @@ falling back to `p3intro1`'s first soundtrack when the file is missing; ours alw
 The main menu's Tutorial starts `levl2079`, the original's only tutorial, when the install has it (rev/levels.md
 "The tutorial level"); `TUTORIAL_AT=blast` starts it at its Blast lesson. A tutorial win changes no campaign progress
 and goes back to the main menu [ours: the original's screen after it is not traced]. Its pause menu is the short one
-(no Save/Load game). Not yet: the first-run "play the Tutorial?" prompt and the stored option that stops it, the
-tutorial mode's own rule changes (not traced). It opens in the planet view (the globe, "Planet view"
+(no Save/Load game). New game asks first whether to play the tutorial (`Page::ConfirmTutorial`, our own wording,
+`MENU=tutorial` for a shot; Yes plays it, No goes on to the campaign) until the tutorial was started once, from
+there or the main menu: then `tutorial_offered` is kept in the settings (`levels::TutorialOffered`), as the
+original keeps the same bit in its options (rev/levels.md "The tutorial level", rev/menus.md "Front-end menus").
+No goes on as New game otherwise would (the intro movie, then the level page).
+Its rules (rev/levels.md "Campaign progress and the tutorial flag", the 23 readers; `game_core::tutorial`,
+`GameMap::tutorial_rules` at load, `GameMap::hold_tutorial_mana` each tick): the player's (blue's) people spawn
+with doubled life (`Health::doubled`, at load and every spawn: the original rolls a new brave's life again on
+twice its `LIFE_`, rev/people.md "Starting and maximum life"; ours doubles the first roll, the same range), blue cannot light a camp fire, the original's
+guard post (its tile left empty, `hud::build::player_tiles`; `GameMap::place_campfire` refuses it), red's mana is held at 1 000 000, no stranded damage, preachers look for targets every turn,
+the preachee timer starts full and every conversion roll succeeds (sermon.md), Blast's blast is the short lethal one
+(spells.md "Blast"); Shift +/- (game speed: pause still works) and F8/F9 (quick load/save) do nothing
+(`game_speed::speed_keys`, `savegame::quick_keys`), S (the status screen, below) does nothing, and Space does not skip
+a flyby while a message box is open (`flyby::space_skips`). Not yet ([todo](../todo/menu.md) "Tutorial"): the tab buttons, the side-panel flags; the wildman respawn and a computer convert's
+walk home have nothing to switch off in ours. It opens in the planet view (the globe, "Planet view"
 above), yaw 0, on the start focus, when started or restarted, not when loaded from a save (`camera::frame_new_map`,
 `camera::opens_in_world_view`), as the original, which switches to it instantly.
 
@@ -569,6 +592,18 @@ model-88 target, `Reward::Teleport`, worship.md "Gifts"): `GameMap::teleport_sha
 any vehicle and puts her there at once, with no cast jump an order could cancel (test
 `a_teleport_gift_is_not_undone_by_an_order_given_right_after`), as the original moves the effect owner's shaman and
 pulls her out of a vehicle first (worship.md "Gifts").
+
+## Status screen (`status_screen.rs`)
+The original's level status screen (rev/ui.md "Player input: the keymap and HUD clicks"): `S` toggles it during play,
+pausing outside multiplayer, the HUD overlays not drawn while it is open, the next key press closing it; after a win
+or a loss Space opens it, and only Space closes it then; blocked in the tutorial (rev/levels.md "Campaign progress
+and the tutorial flag"). Ours: `Shortcut::Status` (S with dev mode off, Shift+S in dev mode, where S is the camera)
+opens it while playing and not over (`map.outcome` unset) and not in the tutorial; it pauses the game
+(`GameSpeed::paused`, put back as it was on closing) and any key press closes it. It shows our own contents [ours:
+the original's are not traced]: the time played and the player's own tribe's people, built buildings and mana
+(`status_screen::status_rows`, `visible_rows`): nothing about the other tribes while the game goes on. `STATUS=1` opens it for `just shot`. At the end of a level Space opens
+the end dialog instead, which shows every tribe (outcome.md). Not yet: hiding the panel and HUD overlays under it
+(ours dims them).
 
 ## Game speed (`game_speed.rs`)
 P pauses the simulation only: the camera, hovering, selecting and the HUD keep working, units and their

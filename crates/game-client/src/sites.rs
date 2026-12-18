@@ -26,20 +26,16 @@ const STONE: Vec3 = Vec3::new(0.22, 0.6, 0.22);
 const STONE_HALF: f32 = 0.24;
 /// Theme whose atlas textures the stones on maps without one (sandboxes, generated maps).
 const DEFAULT_THEME: u8 = 0;
-/// How far a pillar starts below its resting height when it rises (`rise_site_pillars`): our own guess
-/// (rev/worship.md doesn't give the stone's own rise distance, only its appearance timing) - deep
-/// enough to clear the stone's own height so it reads as fully buried before it appears. Not just the
-/// generated block's own height (`STONE.y`, 0.6): the original `REINCARNATION_STONE` mesh measures taller
-/// (0 to 400 world units, 0.78 cells, origin at its own base) and shares this same depth (`lift` is 0 for
-/// it), so 0.6 left its own tip visibly poking out of the ground the whole time it should have been
-/// hidden - a flat margin over that measured height covers both without needing either mesh's exact bounds.
-const RISE_DEPTH: f32 = 1.2;
-/// How long one pillar takes to rise once it appears: our own guess, not separately measured
-/// (rev/worship.md "Build/rebuild ritual" only times the appearances, not each one's own rise).
-const RISE_SECS: f32 = 2.0;
-/// How long a gone-out tribe's pillars take to sink (`ReincarnationSite::sunk`): our own guess, the sink's speed is
-/// not traced (rev/turn.md "Tribe-out check: every 16 turns" only says they sink).
-const SINK_SECS: f32 = 4.0;
+/// How far below its resting height a pillar not built yet waits, hidden (the original has no pillar then): deep
+/// enough to clear the original `REINCARNATION_STONE` mesh (0 to 400 world units, 0.78 cells, origin at its base)
+/// and the generated block alike.
+const HIDDEN_DEPTH: f32 = 1.2;
+/// A new pillar starts 256 world units (half a cell) below the ground and climbs 16 a turn, that first turn
+/// included, for `RISE_TURNS` turns (rev/worship.md "Pillars": first seen at ground - 240); a gone-out
+/// tribe's pillars go down 8 a turn for `SINK_TURNS` turns, then are gone (same section).
+const RISE_DEPTH: f32 = 256.0 / 512.0;
+const RISE_TURNS: f32 = 16.0;
+const SINK_TURNS: f32 = 32.0;
 
 /// Whether a site's stones are drawn: enabled, or sinking since its tribe went out.
 fn site_drawn(site: &ReincarnationSite) -> bool {
@@ -274,29 +270,28 @@ fn respawn_markers(
     }
 }
 
-/// A pillar's own local Y at `now`: its resting `lift` once built, `RISE_DEPTH` below it before its own
-/// shot has landed (`ReincarnationSite::pillar_built`, "Build/rebuild ritual"), easing up over `RISE_SECS`
-/// in between. A non-animated site's pillars stand at `lift` at once, skipping the rise entirely rather
-/// than playing it from tick zero at map load. Sinking (its tribe gone out), every pillar goes down `RISE_DEPTH`
-/// over `SINK_SECS` from wherever it stood.
+/// A pillar's own local Y at `now`: its resting `lift` once built, `HIDDEN_DEPTH` below it before its own shot has
+/// landed (`ReincarnationSite::pillar_built`, "Build/rebuild ritual"); from its build turn it climbs from
+/// `RISE_DEPTH` below a sixteenth at a time, at once on its first turn, to `lift` after `RISE_TURNS`. A non-animated
+/// site's pillars stand at `lift` at once, skipping the rise rather than playing it from tick zero at map load.
+/// Sinking (its tribe gone out), every standing pillar goes down `RISE_DEPTH` over `SINK_TURNS`, then is hidden.
 fn pillar_height(site: &ReincarnationSite, slot: u8, lift: f32, now: SimNow) -> f32 {
-    if let Some(sunk) = site.sunk {
-        let standing = if site.animated && site.pillar_built(slot).is_none() {
-            lift - RISE_DEPTH
-        } else {
-            lift
-        };
-        let down = RISE_DEPTH * (now.secs_since(sunk) / SINK_SECS).clamp(0.0, 1.0);
-        return standing.min(lift - down);
-    }
-    if !site.animated {
-        return lift;
-    }
-    match site.pillar_built(slot) {
-        None => lift - RISE_DEPTH,
-        Some(built) => {
-            lift - RISE_DEPTH * (1.0 - (now.secs_since(built) / RISE_SECS).clamp(0.0, 1.0))
-        }
+    let turns = |since| now.secs_since(since) / crate::sim_time::TICK_SECS;
+    let hidden = lift - HIDDEN_DEPTH;
+    let built = if site.animated {
+        site.pillar_built(slot)
+    } else {
+        Some(game_core::time::Tick::ZERO)
+    };
+    let standing = match built {
+        None => return hidden,
+        Some(_) if !site.animated => lift,
+        Some(at) => lift - RISE_DEPTH * (1.0 - ((turns(at) + 1.0) / RISE_TURNS).clamp(0.0, 1.0)),
+    };
+    match site.sunk {
+        None => standing,
+        Some(sunk) if turns(sunk) >= SINK_TURNS => hidden,
+        Some(sunk) => standing.min(lift - RISE_DEPTH * (turns(sunk) / SINK_TURNS).clamp(0.0, 1.0)),
     }
 }
 
@@ -357,7 +352,7 @@ mod tests {
     }
 
     #[test]
-    fn a_gone_out_tribes_pillars_sink_and_stay_drawn_until_buried() {
+    fn a_gone_out_tribes_pillars_sink_32_turns_then_are_gone() {
         let mut site = ReincarnationSite::at_cell(game_core::tribes::TribeId::Blue, (10, 10), 0);
         site.enabled = false;
         site.sunk = Some(game_core::time::Tick::from_wire(12));
@@ -367,9 +362,14 @@ mod tests {
         };
         assert!(site_drawn(&site));
         assert_eq!(pillar_height(&site, 0, 0.3, at(12)), 0.3);
-        let half = 12 + (SINK_SECS / 2.0 / crate::sim_time::TICK_SECS) as u32;
-        assert!((pillar_height(&site, 0, 0.3, at(half)) - (0.3 - RISE_DEPTH / 2.0)).abs() < 0.01);
-        assert_eq!(pillar_height(&site, 0, 0.3, at(10_000)), 0.3 - RISE_DEPTH);
+        assert!(
+            (pillar_height(&site, 0, 0.3, at(12 + 16)) - (0.3 - RISE_DEPTH / 2.0)).abs() < 0.01
+        );
+        assert_eq!(
+            pillar_height(&site, 0, 0.3, at(12 + 32)),
+            0.3 - HIDDEN_DEPTH,
+            "gone"
+        );
     }
 
     #[test]
@@ -383,7 +383,7 @@ mod tests {
     }
 
     #[test]
-    fn an_animated_sites_pillar_is_buried_until_built_then_eases_up_to_its_resting_height() {
+    fn an_animated_sites_pillar_is_hidden_until_built_then_climbs_16_turns_to_its_resting_height() {
         let mut site = ReincarnationSite {
             animated: true,
             ..ReincarnationSite::at_cell(game_core::tribes::TribeId::Blue, (10, 10), 0)
@@ -394,28 +394,27 @@ mod tests {
         };
         assert_eq!(
             pillar_height(&site, 3, 0.3, at(0)),
-            0.3 - RISE_DEPTH,
-            "not built yet: fully buried"
+            0.3 - HIDDEN_DEPTH,
+            "not built yet: hidden"
         );
         site.pillars[3] = Some(game_core::time::Tick::from_wire(10));
-        assert_eq!(
-            pillar_height(&site, 3, 0.3, at(10)),
-            0.3 - RISE_DEPTH,
-            "just built: still at the bottom"
+        let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        assert!(
+            close(pillar_height(&site, 3, 0.3, at(10)), 0.3 - 240.0 / 512.0),
+            "its first turn already climbed 16 of the 256"
         );
+        assert!(close(
+            pillar_height(&site, 3, 0.3, at(17)),
+            0.3 - 128.0 / 512.0
+        ));
         assert_eq!(
-            pillar_height(
-                &site,
-                3,
-                0.3,
-                at(10 + (RISE_SECS * crate::sim_time::TICK_SECS.recip()) as u32)
-            ),
+            pillar_height(&site, 3, 0.3, at(25)),
             0.3,
-            "fully risen after RISE_SECS"
+            "up after 16 turns"
         );
         assert_eq!(
             pillar_height(&site, 2, 0.3, at(10)),
-            0.3 - RISE_DEPTH,
+            0.3 - HIDDEN_DEPTH,
             "a different slot is unaffected"
         );
     }

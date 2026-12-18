@@ -48,8 +48,9 @@ pub fn ours_draws(look: Res<OriginalLook>, nav: Res<MenuNav>) -> bool {
 struct OriginalRoot;
 #[derive(Component)]
 struct OriginalPicture(Handle<Image>);
+/// An invisible box over an entry, its place in the frame's list of boxes.
 #[derive(Component)]
-struct HitBox;
+struct HitBox(usize);
 
 /// The sliders on the page drawn last, in frame pixels: the track's top-left and the volume it sets.
 #[derive(Resource, Default)]
@@ -226,7 +227,7 @@ fn draw(
     window: Option<Single<&Window>>,
     cameras: Query<&Camera, With<OverlayCamera>>,
     mut pictures: Query<(Entity, &OriginalPicture, &mut Node), Without<HitBox>>,
-    boxes: Query<Entity, With<HitBox>>,
+    mut boxes: Query<(Entity, &HitBox, &mut Node), Without<OriginalPicture>>,
     mut images: ResMut<Assets<Image>>,
     mut last: Local<Vec<(usize, i32, i32, i32, i32)>>,
     mut extra: DrawExtra,
@@ -239,7 +240,7 @@ fn draw(
     } = &mut extra;
     pointer_drawn.0 = false;
     let Some(fe) = look.front.as_deref().filter(|_| look.draws(nav.page())) else {
-        for b in &boxes {
+        for (b, _, _) in &boxes {
             commands.entity(b).despawn();
         }
         last.clear();
@@ -280,8 +281,7 @@ fn draw(
     let mouse = window
         .as_ref()
         .and_then(|w| w.cursor_position())
-        .and_then(|p| to_frame(p, screen))
-        .filter(|_| nav.mouse);
+        .and_then(|p| to_frame(p, screen));
     let pointer = window
         .as_ref()
         .and_then(|w| w.cursor_position())
@@ -322,13 +322,25 @@ fn draw(
     if *last == rects {
         return;
     }
-    for b in &boxes {
+    let pct = |v: i32, of: i32| percent(v as f32 * 100.0 / of as f32);
+    if same_entries(&last, &rects) && boxes.iter().len() == rects.len() {
+        for (_, hit, mut node) in &mut boxes {
+            if let Some(&(_, x, y, w, h)) = rects.get(hit.0) {
+                node.left = pct(x, original_draw::W);
+                node.top = pct(y, original_draw::H);
+                node.width = pct(w, original_draw::W);
+                node.height = pct(h, original_draw::H);
+            }
+        }
+        *last = rects;
+        return;
+    }
+    for (b, _, _) in &boxes {
         commands.entity(b).despawn();
     }
-    let pct = |v: i32, of: i32| percent(v as f32 * 100.0 / of as f32);
-    for &(i, x, y, w, h) in &rects {
+    for (k, &(i, x, y, w, h)) in rects.iter().enumerate() {
         commands.spawn((
-            HitBox,
+            HitBox(k),
             MenuItem(i),
             crate::ui_button::button(),
             Node {
@@ -343,6 +355,12 @@ fn draw(
         ));
     }
     *last = rects;
+}
+
+/// The boxes cover the same entries in the same order, only their sizes moved (a lit entry's font is wider): kept
+/// and resized, not spawned again, so the hovered one stays hovered.
+fn same_entries(a: &[(usize, i32, i32, i32, i32)], b: &[(usize, i32, i32, i32, i32)]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.0 == b.0)
 }
 
 /// What `draw` keeps for the sliders and the pointer.
@@ -413,6 +431,15 @@ impl Metrics for Arc<FrontEnd> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lit_entry_s_wider_box_is_resized_not_spawned_again() {
+        let idle = [(0, 240, 139, 160, 33), (1, 280, 169, 80, 33)];
+        let lit = [(0, 236, 139, 168, 33), (1, 280, 169, 80, 33)];
+        assert!(same_entries(&idle, &lit));
+        assert!(!same_entries(&idle, &lit[..1]), "a page with fewer entries");
+        assert!(!same_entries(&idle, &[(0, 0, 0, 1, 1), (2, 0, 0, 1, 1)]));
+    }
 
     #[test]
     fn our_menu_shows_again_on_a_page_the_original_look_does_not_draw() {

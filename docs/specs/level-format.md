@@ -135,7 +135,12 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
   - Prayer triggers (types 0, 3, 5) on a scenery 9 make it a totem (`totem::totems_from_level`): type 0 any of the
     owner's units pray (`TriggerCount` of them for full speed), type 3 the shaman only, type 5 the shaman only and an
     Angel of Death appears when it fires; `PrayTime` is the gauge length; it gives at most `NumOccurences` times (0:
-    no limit [guess]), then sinks. Its look comes from the trigger (`totem::look_of`, rev/camera.md "Scenery
+    no limit), then sinks; below 0 it gives once and stays, disabled and twisted (`Totem::disabled_after`). Its first
+    gift that leaves it in use adds `InactiveTime / 4` (0 read as 768, `TRIGGER_REACTIVE`) to `PrayTime`
+    (`Totem::gave`). A type 3 gives 50 turns after its gauge fills (`totem::FIRE_DELAY`, `Totem::firing`), its rocks
+    turning meanwhile; the others at once. `PrayTime` 0 makes it a walk-in (`Totem::walk_in`): anyone (type 3/5: a
+    shaman), not a ghost, standing in its `(2 CellRadius + 1)²` square sets it off on the 4-turn update, no prayer
+    needed. The tribe with the most people there drives it, the lowest on a tie (rev/worship.md "The gauge"). Its look comes from the trigger (`totem::look_of`, rev/camera.md "Scenery
     looks: plants and prayer heads"): type 3 a stone totem with rotating rocks, type 5 the winged death totem, a
     trigger giving a `Once` discovery a stone head, any other a totem pole. A head some trigger targets starts dormant
     and rises when given (chains).
@@ -146,7 +151,7 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
   - Self-firing triggers (`trigger::Watch`, `GameMap::tend_triggers`, after the totems; rev/worship.md "Level
     triggers: walk-in, timed, tribe gone, firing and re-arming"): a walk-in (types 0/3/5 with `PrayTime` 0, not on a
     totem or a building) fires on the 4-turn update when anyone (types 3/5: a shaman), not a ghost, stands in the
-    `(2 CellRadius + 1)²` square, the lowest such tribe driving it [ours]; a timed one (type 1) after `TriggerCount`
+    `(2 CellRadius + 1)²` square, the tribe with the most there driving it (the lowest on a tie); a timed one (type 1) after `TriggerCount`
     turns; a "tribe gone" one (type 2) once tribe `TriggerCount` is not in play or its defeat timer (every 16 turns:
     1 when found with no people, then +16) is past 96. `RandomValue` N: a 1/N chance when ready (the map's `Lcg`).
     After firing, 2 turns of re-arming with its counters cleared (a timed trigger repeats every `TriggerCount` + 2
@@ -155,8 +160,9 @@ The editor rotates buildings by quarter turns and scenery by eighths [editor].
     player-owned gifts. Of the 29 triggers on no object only 2 are walk-ins (level 9, type 0; level 18, type 2); the
     others need praying people and fire only through a script.
   - Type 0 means "units pray" or "a unit walks in" by `PrayTime` (0: presence), not by the object it stands on
-    ("proximity" in the editor). Ours still reads every type 0 on a totem as prayer (`totem.rs`, `PrayTime` at least
-    1) ([todo/triggers.md](../todo/triggers.md)).
+    ("proximity" in the editor): ours decides it by `PrayTime` on a totem too (`Totem::walk_in`).
+  - Not done: the original skips every trigger while its "landscape shaping" flag is set; nothing in ours sets such a
+    flag, and what sets it in the original is not traced ([todo/triggers.md](../todo/triggers.md)).
 - **Level 5's winged death totem**: trigger #98, type 5, on cell (83, 65) (the start cell, marker 11), `PrayTime` 10,
   `CreatePlayerOwned` 1, targets effect 91 (statue to angel of death, same cell) and effect 88 (teleport, cell
   (106, 116)). The countdown is red's script, cpscr058 (decoded with `pop3-ai-script`'s `ai_script_info`): a state

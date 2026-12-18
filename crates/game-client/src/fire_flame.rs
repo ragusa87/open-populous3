@@ -48,10 +48,10 @@ pub const FIRE_SMOKE_OURS: Puffs = Puffs {
 
 /// How long one traced ground-fire puff itself lasts (rev/fire.md "Ground fire, ignited trees, and a
 /// burning building's flame", "The ground-fire's own smoke puff": ~0.58s/7-tick, confirmed).
-const FIRE_SMOKE_TRACED_PUFF_TICKS: f32 = 7.0;
+pub const FIRE_SMOKE_TRACED_PUFF_TICKS: f32 = 7.0;
 /// How far (cells) a traced puff rises over its own life: 20 world units/turn (rev/fire.md "The shot
 /// 8/6", the same effect) over its `FIRE_SMOKE_TRACED_PUFF_TICKS` ticks.
-const FIRE_SMOKE_TRACED_RISE: f32 =
+pub const FIRE_SMOKE_TRACED_RISE: f32 =
     20.0 * FIRE_SMOKE_TRACED_PUFF_TICKS / WORLD_UNITS_PER_CELL as f32;
 
 /// The original's own ground-fire smoke, traced (rev/fire.md "Ground fire, ignited trees, and a

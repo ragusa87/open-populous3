@@ -23,11 +23,11 @@ and buildings).
   Swamp leftovers, Whirlwind leftovers, Flatten/Land Bridge looks.
 - [Mana](docs/todo/mana.md): mostly `[spec]`: a cast's cost from incoming mana, odd mana, training stores, the
   advisor byte.
-- [Buildings](docs/todo/buildings.md): the traced construction pace and idle braves joining plans, units trapped
+- [Buildings](docs/todo/buildings.md): the traced construction pace (stock and costs) and idle braves joining plans, units trapped
   behind a sealed door, per-part generated kit, auto-housing as the original, reincarnation-site leftovers,
   atlantis effects, ashes and debris polish.
-- [Wood](docs/todo/wood.md): the chop drain, empty-tree orders, trees as walking obstacles, wood-on-ground hover.
-- [Worship](docs/todo/worship.md): the level-15 prison checks, the exhausted totem's sink timings, gift effects not handled yet, the
+- [Wood](docs/todo/wood.md): the chop drain, the shadow under wood on the ground.
+- [Worship](docs/todo/worship.md): the level-15 prison checks, the
   vault's ground light, an in-world prayer gauge, discovery cinematic leftovers.
 
 ## Priority 2 — computer players (AI) and what it needs
@@ -36,7 +36,7 @@ scripts invoke spells, buildings and unit actions through the same orders and co
 built against incomplete systems means rework. Tribes and level triggers are its direct prerequisites.
 
 - [Tribes](docs/todo/tribes.md): the tribe colour into the engine.
-- [Level triggers](docs/todo/triggers.md): prayer triggers as traced, type 0 on totems, level 5's effect 91.
+- [Level triggers](docs/todo/triggers.md): level 5's effect 91 leftovers; the landscape-shaping flag and type 3's delay are `[spec]`.
 - [Computer players](docs/todo/ai.md): training leftovers, the
   idle stand at the drum tower, unread script states and commands, the rest of `constant.dat`.
 
@@ -45,7 +45,7 @@ Level and world correctness that is mostly stable already rather than blocking a
 
 - [Terrain](docs/todo/terrain.md): curvature in the vertex shader, shading and cliff leftovers, lava and fade
   stand-ins, the sky, the sea checked against an install.
-- [Winning and losing](docs/todo/outcome.md): the local player hardcoded to Blue, the remaining alliance rules.
+- [Winning and losing](docs/todo/outcome.md): the local player hardcoded to Blue; alliances in spotting are `[spec]`.
 - [Things and level data](docs/todo/level-data.md): level flags, no-access squares, fog of war details, object face
   shading, level names, translatable texts.
 
@@ -55,9 +55,9 @@ Additive and mostly independent of the tiers above: chip away at these alongside
 - [UI and editor](docs/todo/ui.md): the game's own alerts, encyclopaedia, minimap leftovers, original panel
   and keymap leftovers, editor save and smooth brush.
 - [Tooltips](docs/todo/tooltips.md): a query for people, an in-game check of two rows.
-- [Menu and sandboxes](docs/todo/menu.md): original look leftovers (sliders, pointer), star map, credits, the tutorial's first-run
-  prompt and rechecks, saved-game leftovers, more sandboxes.
-- [Camp fire](docs/todo/campfire.md): hover and tooltip; its purpose and the guard-post torches are `[spec]`.
+- [Menu and sandboxes](docs/todo/menu.md): original look leftovers (in-game slider set, font over a game), star map,
+  campaign flags, the tutorial's rechecks, saved-game leftovers, more sandboxes.
+- [Camp fire](docs/todo/campfire.md): the hover cursor, ring radius and scatter distance (spec).
 
 ## Priority 5 — performance
 Nothing else waits on it and it pays off only once there is more to render and simulate at once.

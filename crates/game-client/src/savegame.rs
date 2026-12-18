@@ -414,7 +414,7 @@ impl Game<'_> {
 }
 
 /// F9 saves at once; F8 asks first while playing (the game paused under the question), loads at once once the match ended;
-/// a quick save this version cannot load is ignored.
+/// a quick save this version cannot load is ignored. Neither works in the tutorial (ui-and-editor.md "Tutorial").
 fn quick_keys(
     keys: Shortcuts,
     mut asked: MessageReader<QuickSave>,
@@ -422,6 +422,10 @@ fn quick_keys(
     mut nav: ResMut<crate::menu::MenuNav>,
     mut cursor: ResMut<crate::virtual_cursor::VirtualCursor>,
 ) {
+    if game.install.map.0.tutorial {
+        asked.clear();
+        return;
+    }
     if keys.just_pressed(Shortcut::QuickSave) || asked.read().count() > 0 {
         game.quick_save();
     } else if keys.just_pressed(Shortcut::QuickLoad) {

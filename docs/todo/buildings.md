@@ -5,8 +5,8 @@ Open work on buildings, huts and training huts. Facts and traced behaviour: [bui
 Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Placing plans
-- [ ] Shift + right click while a plan is held removes a plan of the player's under the cursor (ours puts the held
-  plan away); the guard post's own marks ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
+- [ ] The guard post's own marks while its plan is held (rev/ui.md "Holding a building plan";
+  [buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
 - [ ] Blueprint: tune `STEEP_SPREAD` (200, placeholder); check the door side (local -z) of kinds other than the boat
   hut against the original objects ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
 - [ ] Spacing between buildings (rev/buildings.md "Building placement: spacing, facing, footprints, styles,
@@ -22,8 +22,8 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Construction
 - [ ] Construction pace as the original: the client draws the stage from the wood stock already; the simulation
-  still runs on `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP` and the `wood_on_the_way` throttle. Move it to the stock
-  formula, the per-type costs and the half-the-braves fetch budget ([buildings.md "Building it"](../specs/buildings.md#building-it-design-deterministic-integer-state)).
+  still runs on `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP` (the half-the-braves fetch budget is in). Move it to the
+  stock formula and the per-type costs ([buildings.md "Building it"](../specs/buildings.md#building-it-design-deterministic-integer-state)).
 - [ ] Flattening as the original (rev/buildings.md "Flattening jobs, levelling and plans"): braves gather on a
   circle round the plan (half the type's work radius) and idle 8-15 turns; the plan hands out jobs every 16 turns
   by 7 conditions (wood below 100, unlevel points up to the type's cap, scenery, own non-workers, enemies,
@@ -60,8 +60,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   in
   the tribe's colour; the guard post is the camp fire; reconversion has none (probably nothing drawn); wall and
   gate point at empty model slots.
-- [ ] Villager hut style (same section): random (`rand % 3`) when the hut is created, re-rolled on every level
-  load, kept when the hut grows. Ours always draws style 0.
 - [ ] Building add-on, general 6/9 (same section): the level files' add-ons are skipped at load; a medium or large
   hut makes its own with chance 6/16 (one of objects 51-53 on a shape slot point, the hut's facing), built along
   with the hut, passed on when it grows, deleted with it. Draw it that way, not from the level files.
@@ -101,8 +99,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Auto-housing as the original: drop the brave's own search for the human tribe; each hut with room scans the
   3 × 3 cells outside its door every 16 turns for a still brave idle over 16 turns; keep the brave's search for
   computer tribes only ([huts-and-training.md rule 3](../specs/huts-and-training.md#rules)).
-- [ ] Shift + left click on a vehicle: one follower gets out (same mechanism as `Command::Eject`, on
-  `Vehicle::passengers`) ([huts-and-training.md "Done"](../specs/huts-and-training.md#done)).
 - [ ] A hut standing when a level loads starts breeding cold (`buildings_from_level` → `Building::new`). Guess, to
   check live: such huts are already well along (maybe ~80 % of the target); if confirmed, seed `breed` there only
   ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
@@ -136,8 +132,5 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   `levl2010.dat` ([buildings.md "Reincarnation site"](../specs/buildings.md#reincarnation-site-the-build-ritual)).
 - [ ] Site levelling (rev/buildings.md "Flattening jobs, levelling and plans"): it wraps correctly; only the 45
   cells of distance rings 0-3 (about 3.5 cells) are levelled, each at most 128 a turn.
-- [ ] Pillar rise as traced (256 below, +16 a turn for 16 turns) instead of `RISE_DEPTH`/`RISE_SECS` guesses; a
-  replaced pillar is an ordinary full one, and the site never relocates to a dead shaman's position
-  (rev/buildings.md "Flattening jobs, levelling and plans").
 - [ ] Check the level 7 intro flyby and the site-build input lock do not fight over the camera.
 - [ ] The levelling ring's small sparkles live out their 6 turns instead of going with the levelling.

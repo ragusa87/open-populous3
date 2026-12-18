@@ -392,10 +392,18 @@ pub fn bored(kind: UnitKind, id: UnitId, now: Tick) -> Option<Bored> {
 /// the ground) tumbling.
 pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
     match action {
-        Action::Idle | Action::Landing if carrying => Pose::CarryIdle,
-        Action::Idle | Action::Landing => Pose::Idle,
+        Action::Idle
+        | Action::Landing
+        | Action::AroundFire {
+            stepping: false, ..
+        } if carrying => Pose::CarryIdle,
+        Action::Idle
+        | Action::Landing
+        | Action::AroundFire {
+            stepping: false, ..
+        } => Pose::Idle,
         Action::Walking { .. }
-        | Action::AroundFire { .. }
+        | Action::AroundFire { stepping: true, .. }
         | Action::Attacking { .. }
         | Action::Guarding { .. }
             if carrying =>
@@ -403,7 +411,7 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
             Pose::CarryWalk
         }
         Action::Walking { .. }
-        | Action::AroundFire { .. }
+        | Action::AroundFire { stepping: true, .. }
         | Action::Entering { .. }
         | Action::Attacking { .. }
         | Action::BreakingIn { .. }

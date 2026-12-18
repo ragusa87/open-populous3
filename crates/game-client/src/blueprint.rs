@@ -352,6 +352,22 @@ fn blueprint_input(
             crate::audio::SoundCue::PlanTurned,
         ));
     }
+    let shift = codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    if mouse.just_pressed(MouseButton::Right)
+        && shift
+        && cursor_on_map(&windows, &ui, panel.0).is_some()
+    {
+        // Shift + right click keeps the plan and removes the player's plan or camp fire under the cursor (rev/ui.md
+        // "Holding a building plan").
+        if let Some(command) =
+            ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0).and_then(
+                |cell| crate::units::selection::shift_right_click(&map.0, world_units(cell), true),
+            )
+        {
+            schedule.issue(command);
+        }
+        return;
+    }
     if (mouse.just_pressed(MouseButton::Right) && cursor_on_map(&windows, &ui, panel.0).is_some())
         || codes.just_pressed(KeyCode::Escape)
     {
@@ -395,8 +411,23 @@ fn blueprint_input(
         };
         if campfire::can_place(&map.0, cell) {
             let at = world_units(Vec2::new(cell.0 as f32 + 0.5, cell.1 as f32 + 0.5));
-            schedule.issue(Command::PlaceCampfire { player: PLAYER, at });
-            blueprint.put_away();
+            let chain = codes.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
+            schedule.issue(Command::PlaceCampfire {
+                player: PLAYER,
+                at,
+                units: selection.units.clone(),
+                chain,
+            });
+            sounds.write(crate::audio::PlaySound::flat(
+                crate::audio::SoundCue::PlanPlaced,
+            ));
+            if !chain {
+                blueprint.put_away();
+            }
+        } else {
+            sounds.write(crate::audio::PlaySound::flat(
+                crate::audio::SoundCue::PlanRefused,
+            ));
         }
     }
 }

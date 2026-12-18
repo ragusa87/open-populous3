@@ -73,3 +73,8 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   100-125 % roll per walk (rev/people.md "Walking speed") is not done. `CONV_SPY`'s duplicate entry is read by position: only matters if a future group needs it.
 - [ ] Lockstep constants check: `SpellBook::constants_hash` and `Message::Handshake` exist, but nothing calls them
   (no host/join flow; multiplayer.md "Wire format").
+- [ ] [spec] Native AI findings §6i-§6r of `pop3-rev` docs/for-open-populous.md (archived-plans/pop3-rev-port.md):
+  `SET_ATTACK_VARIABLE` (§6j), worker selection by nearest eligible candidate, not id order (§6k, likely a code
+  change once ported), `ATTACK`'s gather/regroup states (§6l), guard/patrol groups never walk (§6m),
+  `PUT_PERSON_IN_DT`'s tower chain (§6n), task 2's shaman Convert (§6o), task 19's vehicle loading (§6p), task 27's
+  firewarrior vehicle coordinator (§6q), the vehicle-attack loop (§6r); port into rev/ai.md and ai-scripts.md.

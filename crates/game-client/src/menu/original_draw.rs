@@ -28,6 +28,14 @@ pub const LIST_ROWS: usize = 9;
 pub const LIST_PITCH: i32 = 20;
 pub const BOX_PADDING: i32 = 6;
 const TILE: i32 = 16;
+/// The main menu's version string and its top-left (rev/menus.md "Files and widget placement"): ours with the
+/// licence and that the project is not the original makers'.
+pub const VERSION: &str = concat!(
+    "v",
+    env!("CARGO_PKG_VERSION"),
+    "  AGPL-3.0  Not affiliated with Bullfrog or EA"
+);
+pub const VERSION_AT: (i32, i32) = (10, 460);
 /// The logo's centre height.
 pub const LOGO_Y: i32 = 60;
 /// The slider's track and knob widths (`feslider.spr` sprites 0 and 1): the knob's left edge goes from the track's
@@ -160,7 +168,10 @@ pub fn drawn_original(page: Page) -> bool {
 }
 
 fn list_page(page: Page) -> bool {
-    matches!(page, Page::Levels | Page::LoadGame | Page::SaveGame)
+    matches!(
+        page,
+        Page::Levels | Page::LoadGame | Page::SaveGame | Page::Credits
+    )
 }
 
 /// Where a page's texts go. `labels` are the entries' texts as shown, `highlighted` the entry drawn lit, `focus`
@@ -198,6 +209,18 @@ pub fn layout(
                 entry,
             }
         };
+    if page == Page::Main {
+        out.texts.push(Placed {
+            text: VERSION.to_string(),
+            x: VERSION_AT.0,
+            y: VERSION_AT.1,
+            w: m.width(Size::Small, VERSION),
+            h: m.height(Size::Small),
+            size: Size::Small,
+            state: State::Label,
+            entry: None,
+        });
+    }
     let mut rows = 0;
     let list: Vec<usize> = (0..entries.len())
         .filter(|&i| list_page(page) && entries[i].1 != Action::Back)
@@ -433,10 +456,11 @@ pub fn fade_in(secs: f32) -> u8 {
     (game_core::angle::sin(phase as u32) * 255 / game_core::angle::ONE) as u8
 }
 
-/// A text's opacity over a paused game for fade `a`: idle entries two thirds, titles a third, the rest all of it.
+/// A text's opacity over a paused game for fade `a`: idle entries two fifths so the selected one stands out, titles
+/// a third, the rest all of it.
 pub fn text_opacity(a: u8, state: State) -> u8 {
     match state {
-        State::Idle => (a as u32 * 2 / 3) as u8,
+        State::Idle => (a as u32 * 2 / 5) as u8,
         State::Title => a / 3,
         _ => a,
     }
@@ -592,11 +616,33 @@ mod tests {
     }
 
     #[test]
+    fn the_main_menu_shows_the_version_bottom_left_and_only_there() {
+        let (e, l) = entries(&[("Quit", Action::Quit)]);
+        let version = |page| {
+            layout(page, &e, &l, None, 0, "", None, &Fixed)
+                .texts
+                .into_iter()
+                .find(|p| p.text == VERSION)
+        };
+        let v = version(Page::Main).unwrap();
+        assert_eq!(
+            ((v.x, v.y), v.size, v.entry),
+            (VERSION_AT, Size::Small, None)
+        );
+        assert!(version(Page::OptionsSound).is_none());
+    }
+
+    #[test]
     fn main_menu_rows_are_centred_from_139_every_30() {
         let (e, l) = entries(&[("New game", Action::NewGame), ("Quit", Action::Quit)]);
         let out = layout(Page::Main, &e, &l, Some(1), 0, "t", None, &Fixed);
         assert!(out.logo);
-        let rows: Vec<(i32, i32, State)> = out.texts.iter().map(|p| (p.x, p.y, p.state)).collect();
+        let rows: Vec<(i32, i32, State)> = out
+            .texts
+            .iter()
+            .filter(|p| p.entry.is_some())
+            .map(|p| (p.x, p.y, p.state))
+            .collect();
         assert_eq!(
             rows,
             [(240, 139, State::Idle), (280, 169, State::Highlighted)]
@@ -708,7 +754,7 @@ mod tests {
         );
         assert_eq!(fade_in(0.512), 255);
         assert_eq!(fade_in(5.0), 255, "then holds");
-        assert_eq!(text_opacity(255, State::Idle), 170);
+        assert_eq!(text_opacity(255, State::Idle), 102);
         assert_eq!(text_opacity(255, State::Title), 85);
         assert_eq!(text_opacity(255, State::Highlighted), 255);
     }

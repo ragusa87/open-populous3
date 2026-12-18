@@ -1,22 +1,34 @@
 //! Camp fires: a tribe lights one in a single click (no wood, no braves) at a cell's centre, on
-//! flat free ground (`can_place`). Units sent to it walk to its ring and go round it
-//! (`unit::Action::AroundFire`). One with nobody of its tribe around goes out after
-//! `ABANDON_TICKS`. See docs/specs/buildings.md "Camp fire". Integers only.
+//! flat free ground (`can_place`). Units sent to it walk to its ring and stand guard on it
+//! (`unit::Action::AroundFire`). It is the original's guard post (rev/orders.md "Guard posts (the camp fire)"):
+//! its age grows every turn and it goes out past `BURN_OUT`, or once its cell is no longer all land; its guards
+//! put its age back to 0 every `GUARD_RESET`, so a guarded one never goes out; a tribe keeps at most `MAX_POSTS`.
+//! See docs/specs/buildings.md "Camp fire". Integers only.
 
 use crate::map::GameMap;
 use crate::placement::blocked_at;
-use crate::time::Ticks;
+use crate::time::{Every, Ticks};
 use crate::tribes::Owner;
 use pop3_format::WORLD_UNITS_PER_CELL;
 
-/// Ticks a camp fire burns with nobody around before it goes out (placeholder to tune).
-pub const ABANDON_TICKS: Ticks = Ticks::secs(60);
-/// Radius (world units) of the ring the units go round.
+/// Age past which a camp fire goes out (rev/orders.md "Guard posts (the camp fire)": 3000 turns, about 250 s).
+pub const BURN_OUT: Ticks = Ticks::new(3000);
+/// How often a guarded camp fire's age goes back to 0 (same section).
+pub const GUARD_RESET: Every = Every::new(256);
+/// Camp fires one tribe keeps: lighting one more puts out its oldest (same section; the original counts the local
+/// player's, the only ones it creates).
+pub const MAX_POSTS: usize = 64;
+/// Posts a unit holds at once, the one it guards and those chained after it with Ctrl (rev/orders.md "Vault order,
+/// guard-post groups and the multiplayer flag": up to 8).
+pub const CHAINED_POSTS: usize = 8;
+/// Radius (world units) of the ring its guards stand on [ours: a guess; the original's is emergent, a `[spec]`
+/// question in docs/todo/campfire.md].
 pub const RING: i32 = 400;
 /// Points on the ring, evenly spread (`RING_DIRS`).
 pub const RING_POINTS: u8 = 16;
-/// Largest height spread over the cell's corners: a camp fire needs flat ground (placeholder to tune).
-pub const FLAT_SPREAD: u16 = 24;
+/// How far (world units) its own people standing on its cell run off when it is lit: a cell and a half [ours: the
+/// original's run is a 12-turn state, rev/orders.md "Guard posts (the camp fire)", its distance not traced, a `[spec]` question in docs/todo/campfire.md].
+pub const SCATTER: i32 = 768;
 
 /// The ring's directions, cos and sin of k/16 of a turn in 1024ths (+x first, towards +z).
 const RING_DIRS: [(i32, i32); RING_POINTS as usize] = [
@@ -46,8 +58,9 @@ pub struct Campfire {
     /// World units, a cell's centre.
     pub x: u16,
     pub z: u16,
-    /// Ticks in a row with nobody of its tribe going to it or round it.
-    pub unattended: u16,
+    /// Turns since it was lit or its guards last put it back to 0 (`GUARD_RESET`).
+    #[serde(alias = "unattended")]
+    pub age: u16,
 }
 
 impl Campfire {
@@ -62,7 +75,7 @@ impl Campfire {
             owner,
             x: centre(cx),
             z: centre(cz),
-            unattended: 0,
+            age: 0,
         }
     }
 
@@ -74,9 +87,9 @@ impl Campfire {
         (self.x, self.z)
     }
 
-    /// Burnt out: nobody came for `ABANDON_TICKS`.
+    /// Burnt out: older than `BURN_OUT`.
     pub fn is_out(&self) -> bool {
-        self.unattended as u32 >= ABANDON_TICKS.get()
+        self.age as u32 > BURN_OUT.get()
     }
 }
 
@@ -115,19 +128,39 @@ pub fn cell_at(p: (u16, u16)) -> (i32, i32) {
     cell_of(p)
 }
 
-/// Whether a camp fire can be lit in `cell`: land on all its corners, flat (`FLAT_SPREAD`), and
-/// nothing on it (a building, a site's platform, a tree with wood, another camp fire), checked at
-/// its centre and a quarter cell in from each corner.
-pub fn can_place(map: &GameMap, (cx, cz): (i32, i32)) -> bool {
-    let corners = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dz)| (cx + dx, cz + dz));
-    let heights = corners.map(|(x, z)| map.terrain.get(x, z));
-    let (lo, hi) = (
-        heights.iter().min().copied().unwrap_or(0),
-        heights.iter().max().copied().unwrap_or(0),
-    );
-    if corners.iter().any(|&(x, z)| map.terrain.is_water(x, z)) || hi - lo > FLAT_SPREAD {
-        return false;
-    }
+/// Whether every corner of `cell` is above sea level: a camp fire needs all land, and goes out once its cell is not
+/// (rev/orders.md "Guard posts (the camp fire)").
+pub fn all_land(terrain: &crate::terrain::Heightmap, (cx, cz): (i32, i32)) -> bool {
+    [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .iter()
+        .all(|&(dx, dz)| terrain.get(cx + dx, cz + dz) > crate::terrain::SEA_LEVEL)
+}
+
+/// Whether the camp fire on `cell` can still be guarded, the original's per-turn check of a guard-post group
+/// (rev/orders.md "Vault order, guard-post groups and the multiplayer flag"): all land, all 4 quarter-cells walkable,
+/// and no building, plan or site platform put on it since.
+pub fn still_usable(map: &GameMap, cell: (i32, i32)) -> bool {
+    flat_land(map, cell)
+        && points(cell).into_iter().all(|p| {
+            use crate::placement::Blocked;
+            !matches!(
+                blocked_at(map, p, None),
+                Some(Blocked::Building | Blocked::Site | Blocked::Sea)
+            )
+        })
+}
+
+/// Land on all its corners and its 4 quarter-cells walkable (the 384 slope rule, `walkable::steep`).
+fn flat_land(map: &GameMap, (cx, cz): (i32, i32)) -> bool {
+    let slope = crate::walkable::Corners::of(&map.terrain, (cx, cz));
+    all_land(&map.terrain, (cx, cz))
+        && !crate::walkable::Quarter::ALL
+            .iter()
+            .any(|&q| crate::walkable::steep(&slope, q))
+}
+
+/// The points of `cell` checked for things on it: its centre and a quarter cell in from each corner.
+fn points((cx, cz): (i32, i32)) -> [(u16, u16); 5] {
     let unit = WORLD_UNITS_PER_CELL as i32;
     let at = |fx: i32, fz: i32| {
         (
@@ -143,8 +176,17 @@ pub fn can_place(map: &GameMap, (cx, cz): (i32, i32)) -> bool {
         at(q, unit - q),
         at(unit - q, unit - q),
     ]
-    .into_iter()
-    .all(|p| blocked_at(map, p, None).is_none())
+}
+
+/// Whether a camp fire can be lit in `cell`, the original's guard-post rule (rev/orders.md "Guard posts (the camp
+/// fire)"): land on all its corners, all 4 quarter-cells walkable (the 384 slope rule, `walkable::steep`), and
+/// nothing on it (a building or plan, a site's platform, scenery but a stump: a tree with wood, a totem; another
+/// camp fire), checked at its centre and a quarter cell in from each corner.
+pub fn can_place(map: &GameMap, cell: (i32, i32)) -> bool {
+    flat_land(map, cell)
+        && points(cell)
+            .into_iter()
+            .all(|p| blocked_at(map, p, None).is_none())
 }
 
 #[cfg(test)]
@@ -214,8 +256,11 @@ mod tests {
         assert!(can_place(&m, (30, 30)));
         assert!(!can_place(&m, (5, 30)), "sea");
         assert!(!can_place(&m, (9, 30)), "a corner on the shore");
-        m.terrain.set(41, 30, 100 + FLAT_SPREAD + 1);
-        assert!(!can_place(&m, (40, 30)), "a slope");
+        m.terrain.set(41, 30, 100 + crate::walkable::WALK_ALT_DIFF2);
+        assert!(can_place(&m, (40, 30)), "a slope still walkable");
+        m.terrain
+            .set(41, 30, 100 + crate::walkable::WALK_ALT_DIFF2 + 1);
+        assert!(!can_place(&m, (40, 30)), "a quarter too steep");
         assert!(can_place(&m, (42, 32)), "away from it");
         m.trees.push(Tree::new((50, 50), 0, 3));
         assert!(!can_place(&m, (50, 50)), "a tree");

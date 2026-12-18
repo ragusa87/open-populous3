@@ -14,7 +14,7 @@ right, printed to stdout too). The pause menu's Shortcuts page lists the keymap 
 - Off: the original's keys, for what we have: Up/Down and numpad 8/2 move, Ctrl+Left/Right and numpad 4/6 scroll
   sideways, Left/Right and numpad 7/9 rotate, `+`/`-` (and the numpad's) zoom, Enter the planet view (the globe), `>` (the character,
   any layout) to the shaman, H to the site, Space skips a flyby in progress or turns a held plan, P pause,
-  Shift + `+`/`-` game speed, N releases
+  Shift + `+`/`-` game speed, S the status screen, N releases
   a held patrol. No level switch, grid, editor, view presets, tilt keys, stop or self cast keys; the editor and the
   view presets menu close.
 A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a character binding ignores Shift.
@@ -29,8 +29,8 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | F1 | encyclopedia | - |
 | Enter | world view / normal view | toggles the planet view (the globe), through the camera's rise, the morph and back (`planet_view::globe`); on it the arrows turn the globe north-up [ours], a left drag spins it, a right click turns it there and zooms in; a right click on the minimap does the same as Enter |
 | Shift+Enter | quick toggle world / normal view | same, Ctrl+Enter too (`AerialNow`) |
-| Space | in order: turn the held plan, skip the level fly-by, level status once won or lost, camera to the combat alert ([exe] rev/ui.md "Player input: the keymap and HUD clicks") | same, as ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by if one is playing and interruptible; the last two wait for a status screen and combat alerts); looks at the shaman otherwise, in dev mode |
-| S | level status | camera back (WASD) |
+| Space | in order: turn the held plan, skip the level fly-by, level status once won or lost, camera to the combat alert ([exe] rev/ui.md "Player input: the keymap and HUD clicks") | same, as ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by if one is playing and interruptible; then the end dialog once the match is over, `game_end::end_step`; the combat alert waits for alerts); looks at the shaman otherwise, in dev mode |
+| S | level status | camera back (WASD); Shift+S the status screen (S with dev mode off; ui-and-editor.md "Status screen") |
 | L | toggle the commanded unit ("commandee") | - |
 | `>` | camera to the shaman | - (Space) |
 | H | camera to the reincarnation site | same |
@@ -80,7 +80,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | Shift + left click on a follower icon | select all of that type, spies included | - |
 | Left click on an enemy tribe icon (spy selected) | the spy disguises as that tribe | - |
 | Left click on a vehicle (with followers) | board it | - |
-| Shift + left click on a vehicle | one follower gets out | - |
+| Shift + left click on a vehicle | one follower gets out | same (the player's own vehicle, its lowest-id passenger, if there is ground within reach; `Command::GetOffOne`) |
 
 ## Buildings
 | Input | Original | Ours |

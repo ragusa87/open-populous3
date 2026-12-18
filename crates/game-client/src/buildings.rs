@@ -74,12 +74,12 @@ const MARK_LIFT: f32 = 0.02;
 /// Size (cells) of the flame over a generated building's brazier.
 const BRAZIER_FLAME: f32 = 0.7;
 
-/// The original object drawing a building of `owner`, None if not identified (neutral buildings
-/// take the blue version).
-pub fn building_object(kind: BuildingKind, owner: Owner) -> Option<usize> {
+/// The original object drawing a building of `owner`, a villager hut in its `style` (`Building::style`), None if not
+/// identified (neutral buildings take the blue version).
+pub fn building_object(kind: BuildingKind, owner: Owner, style: u8) -> Option<usize> {
     let tribe = owner.tribe().unwrap_or(TribeId::Blue).as_u8();
     Some(match kind {
-        BuildingKind::Hut { size } => villager_hut(0, tribe, size),
+        BuildingKind::Hut { size } => villager_hut(style, tribe, size),
         BuildingKind::DrumTower => Object::DrumTower.object(tribe),
         BuildingKind::Temple => Object::PrayerHut.object(tribe),
         BuildingKind::SpyTraining => Object::SpyHut.object(tribe),
@@ -505,9 +505,12 @@ fn respawn_buildings(
         let at = Vec2::new(x as f32 / cell, z as f32 / cell);
         let yaw = facing_yaw(facing);
         let tribe = owner.tribe().unwrap_or(TribeId::Blue);
-        let original = bank
-            .zip(material.as_ref())
-            .and_then(|(bank, mat)| Some((bank.get(building_object(kind, owner)?)?, mat.clone())));
+        let original = bank.zip(material.as_ref()).and_then(|(bank, mat)| {
+            Some((
+                bank.get(building_object(kind, owner, b.style)?)?,
+                mat.clone(),
+            ))
+        });
         let layers = b.cost.max(1);
         let pieces = match stage {
             Stage::UnderConstruction { used, of } | Stage::Dismantling { used, of } => {
@@ -1119,25 +1122,30 @@ mod tests {
     #[test]
     fn identified_buildings_have_their_tribes_object() {
         assert_eq!(
-            building_object(BuildingKind::DrumTower, Owner::Tribe(TribeId::Yellow)),
+            building_object(BuildingKind::DrumTower, Owner::Tribe(TribeId::Yellow), 0),
             Some(119)
         );
         assert_eq!(
-            building_object(BuildingKind::Hut { size: 3 }, Owner::Tribe(TribeId::Red)),
+            building_object(BuildingKind::Hut { size: 3 }, Owner::Tribe(TribeId::Red), 0),
             Some(villager_hut(0, 1, 3))
         );
         assert_eq!(
-            building_object(BuildingKind::Vault, Owner::Wild),
+            building_object(BuildingKind::Hut { size: 3 }, Owner::Tribe(TribeId::Red), 2),
+            Some(villager_hut(2, 1, 3)),
+            "in its style"
+        );
+        assert_eq!(
+            building_object(BuildingKind::Vault, Owner::Wild, 0),
             Some(catalog::KNOWLEDGE_PYRAMID),
             "neutral"
         );
         assert_eq!(
-            building_object(BuildingKind::BoatHut, Owner::Wild),
+            building_object(BuildingKind::BoatHut, Owner::Wild, 0),
             Some(121),
             "neutral: the blue one"
         );
         assert_eq!(
-            building_object(BuildingKind::GuardPost, Owner::Tribe(TribeId::Blue)),
+            building_object(BuildingKind::GuardPost, Owner::Tribe(TribeId::Blue), 0),
             None,
             "not identified: stand-in box"
         );

@@ -52,6 +52,10 @@ pub fn pace_point(prison: &crate::building::Building, rx: u32, rz: u32) -> (u16,
     ))
 }
 
+/// A rising or sinking head wears the buildings round it on this rhythm (rev/worship.md "Worship: totem re-arm, head
+/// damage, gift effects, cinematic, prison" [exe]).
+pub const HEAD_DAMAGE_EVERY: crate::time::Every = crate::time::Every::new(32);
+
 /// `GET_HEAD_TRIGGER_COUNT` for a disabled trigger: negative [exe]; which number is not traced [guess].
 pub const DISABLED: i32 = -1;
 
@@ -247,9 +251,10 @@ impl GameMap {
             .totems
             .iter_mut()
             .find(|t| cell((t.x, t.z)) == cell(at))
+            .filter(|t| !t.sinks())
         {
             t.removed = true;
-            t.since_given = (crate::totem::TURN_TICKS + crate::totem::HOLD_TICKS).get() as u16;
+            t.since_given = 0;
         }
     }
 
@@ -270,10 +275,18 @@ impl GameMap {
                 .filter(|u| u.is_alive() && u.action == Action::Worshipping { at })
                 .map(|u| u.id)
                 .collect();
+            let walked_in = {
+                let t = &self.totems[k];
+                (t.walk_in && update && t.firing.is_none() && !t.dormant && !t.is_exhausted())
+                    .then(|| self.walk_in_driver(k))
+                    .flatten()
+            };
             let totem = &mut self.totems[k];
+            let mut rose = false;
             if let Some(rise) = totem.rising.as_mut() {
                 if rise.tick() {
                     totem.rising = None;
+                    rose = true;
                 }
             }
             if totem.given > 0 || totem.removed {
@@ -286,23 +299,39 @@ impl GameMap {
                 }
             }
             let mut full = Vec::new();
-            for tribe in 0..TRIBES {
-                let count = totem
-                    .queue
-                    .iter()
-                    .filter(|id| {
-                        self.units
-                            .iter()
-                            .any(|u| u.id == **id && u.owner == TribeId::ALL[tribe])
-                    })
-                    .count() as u16;
-                if update {
-                    totem.gauges[tribe] =
-                        crate::gauge::step(totem.gauges[tribe], count, totem.prayers, totem.full());
+            if let Some(mut firing) = totem.firing {
+                if firing.left.tick() {
+                    full.push(firing.tribe);
+                } else {
+                    totem.firing = Some(firing);
                 }
-                if count > 0 && totem.gauges[tribe] == totem.full() {
-                    full.push(TribeId::ALL[tribe]);
+            } else if totem.walk_in {
+                full.extend(walked_in);
+                totem.wait_to_fire(&mut full);
+            } else {
+                for tribe in 0..TRIBES {
+                    let count = totem
+                        .queue
+                        .iter()
+                        .filter(|id| {
+                            self.units
+                                .iter()
+                                .any(|u| u.id == **id && u.owner == TribeId::ALL[tribe])
+                        })
+                        .count() as u16;
+                    if update {
+                        totem.gauges[tribe] = crate::gauge::step(
+                            totem.gauges[tribe],
+                            count,
+                            totem.prayers,
+                            totem.full(),
+                        );
+                    }
+                    if count > 0 && totem.gauges[tribe] == totem.full() {
+                        full.push(TribeId::ALL[tribe]);
+                    }
                 }
+                totem.wait_to_fire(&mut full);
             }
             for tribe in full {
                 if self.totems[k].is_exhausted() {
@@ -310,8 +339,7 @@ impl GameMap {
                 }
                 let totem = &mut self.totems[k];
                 totem.gauges[tribe.as_usize()] = 0;
-                totem.given += 1;
-                totem.since_given = 0;
+                totem.gave();
                 let from = (totem.x, totem.z);
                 for gift in totem.gifts.clone() {
                     dirty.extend(self.discover(tribe, gift, from));
@@ -324,8 +352,101 @@ impl GameMap {
                     }
                 }
             }
+            if rose {
+                self.head_risen(k);
+            } else if self.totems[k].moving() && HEAD_DAMAGE_EVERY.fires(self.now, 0) {
+                self.head_shake(k);
+            }
         }
         dirty
+    }
+
+    /// The tribe setting off walk-in totem `k` (`Totem::walk_in`) on this gauge update: the one with the most people
+    /// (shamans only for a shaman's totem), not ghosts, in the `(2 radius + 1)²` cells around it, the lowest on a
+    /// tie (rev/worship.md "The gauge", "Level triggers").
+    fn walk_in_driver(&self, k: usize) -> Option<TribeId> {
+        let t = &self.totems[k];
+        let (r, size) = (t.radius as i32, self.terrain.size() as i32);
+        let c = ((t.x / 512) as i32, (t.z / 512) as i32);
+        let near = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size)) <= r;
+        let mut counts = [0u32; TRIBES];
+        for u in &self.units {
+            if !u.is_alive() || u.statuses.ghost || t.shaman_only && u.kind != UnitKind::Shaman {
+                continue;
+            }
+            let (cx, cz) = u.cell();
+            if let Some(tribe) = u.owner.tribe().filter(|_| near(cx, c.0) && near(cz, c.1)) {
+                if tribe.as_usize() < TRIBES {
+                    counts[tribe.as_usize()] += 1;
+                }
+            }
+        }
+        crate::trigger::driver(&counts)
+    }
+
+    /// The cells of the 3 x 3 around totem `k`'s cell.
+    fn head_cells(&self, k: usize) -> Vec<(i32, i32)> {
+        let size = self.terrain.size() as i32;
+        let t = &self.totems[k];
+        let c = ((t.x / 512) as i32, (t.z / 512) as i32);
+        (-1..=1)
+            .flat_map(|dz| (-1..=1).map(move |dx| (dx, dz)))
+            .map(|(dx, dz)| ((c.0 + dx).rem_euclid(size), (c.1 + dz).rem_euclid(size)))
+            .collect()
+    }
+
+    /// Each building cell among totem `k`'s 3 x 3 (a building covering several of them once per cell) worn by the
+    /// share `1 / divisor` of its wear limit.
+    fn wear_head_cells(&mut self, k: usize, divisor: u16) {
+        for cell in self.head_cells(k) {
+            let Some(id) = self.walls.at(cell) else {
+                continue;
+            };
+            let Some(limit) = self
+                .building(id)
+                .and_then(|b| crate::wreck::wear_limit(b.kind))
+            else {
+                continue;
+            };
+            self.wear(id, limit / divisor, None);
+        }
+    }
+
+    /// A head rising or sinking (rev/worship.md "Worship: totem re-arm, head damage, gift effects, cinematic,
+    /// prison" [exe]): every `HEAD_DAMAGE_EVERY` turns a quarter of a wear limit on each building cell round it.
+    fn head_shake(&mut self, k: usize) {
+        self.wear_head_cells(k, 4);
+    }
+
+    /// A head done rising (same section): a full wear limit on each building cell round it, the plans there
+    /// deleted, everything that burns there set alight and the ground fires there put out.
+    fn head_risen(&mut self, k: usize) {
+        self.wear_head_cells(k, 1);
+        let cells = self.head_cells(k);
+        let centre = |c: (i32, i32)| ((c.0 * 512 + 256) as u16, (c.1 * 512 + 256) as u16);
+        let plans: Vec<crate::building::BuildingId> = self
+            .buildings
+            .iter()
+            .filter(|b| {
+                b.stage() == crate::building::Stage::Blueprint
+                    && cells.iter().any(|&c| b.covers(centre(c), 0))
+            })
+            .map(|b| b.id)
+            .collect();
+        for id in plans {
+            if let Some(i) = self.building_index(id) {
+                self.remove_building(i);
+            }
+        }
+        for &c in &cells {
+            if self.flammable(c) {
+                self.burn_cell_at(c);
+            }
+        }
+        self.effects.retain(|_, e| {
+            !(matches!(e.kind, crate::effect::EffectKind::GroundFire)
+                && cells.contains(&(crate::unit::cell_of(e.x), crate::unit::cell_of(e.z))))
+        });
     }
 
     /// Unit `i` is locked (`Unit::locked`: tumbling or lifted) or inside a vault (walking in, at its
@@ -583,6 +704,30 @@ impl GameMap {
                 ));
             }
             Reward::StatueAngel { at } => self.release_statue_angel(owner, at),
+            Reward::FillSpells => {
+                let computer = self.tribes.is_computer(owner);
+                if let Some(t) = self.tribe_state.get_mut(i) {
+                    if computer {
+                        t.mana.bank = crate::mana::MAX_MANA;
+                    } else {
+                        t.spells.fill();
+                    }
+                }
+            }
+            Reward::BurnCell { cell } => {
+                // Once, as it is released [guess: how long the effect stays burning its cell is not traced].
+                if self.flammable(cell) {
+                    self.burn_cell_at(cell);
+                }
+            }
+            Reward::Explosion { at } => {
+                self.add_effect(crate::effect::Effect::new(
+                    owner,
+                    at,
+                    crate::time::Countdown::new(crate::blast::EXPLOSION_2_TICKS),
+                    crate::effect::EffectKind::Explosion,
+                ));
+            }
             Reward::Unhandled { .. } => {}
         }
         None
@@ -857,6 +1002,89 @@ mod tests {
         );
     }
 
+    /// Prays 8 braves at the totem of 8 until it gives; the ticks it took.
+    fn fill(map: &mut GameMap, head: usize) -> Option<usize> {
+        let eight = braves(map, 8);
+        pray_at(map, &eight, head);
+        let given = map.totems[head].given;
+        (0..3000).find(|_| {
+            map.tick();
+            map.totems[head].given > given
+        })
+    }
+
+    #[test]
+    fn a_first_gift_lengthens_the_prayer_by_a_quarter_of_inactive_time_once() {
+        let mut map = GameMap::sandbox_worship();
+        let head = totem_of(&map, 8, false);
+        let t = &mut map.totems[head];
+        (t.occurrences, t.inactive_time, t.pray_time) = (0, 40, 20);
+        assert!(fill(&mut map, head).is_some());
+        assert_eq!(map.totems[head].pray_time, 30, "20 + 40 / 4");
+        assert!(fill(&mut map, head).is_some());
+        assert_eq!(map.totems[head].pray_time, 30, "the first time only");
+        let level = crate::totem::Totem::new(crate::totem::TotemKind::Pole(0), (0, 0));
+        assert_eq!(level.inactive_time, crate::totem::TRIGGER_REACTIVE);
+    }
+
+    #[test]
+    fn negative_occurrences_give_once_then_stay_disabled_and_never_sink() {
+        let mut map = GameMap::sandbox_worship();
+        let head = totem_of(&map, 8, false);
+        let t = &mut map.totems[head];
+        (t.occurrences, t.disabled_after, t.pray_time) = (1, true, 10);
+        assert!(fill(&mut map, head).is_some());
+        map.run(crate::time::Ticks::new(800));
+        let t = &map.totems[head];
+        assert!(t.is_exhausted() && !t.sinks() && !t.is_gone());
+        assert!(
+            map.totem_orders(TribeId::Blue, &braves(&map, 8), head)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_shamans_trigger_gives_fifty_turns_after_its_gauge_fills() {
+        let mut map = GameMap::sandbox_worship();
+        let head = totem_of(&map, 8, false);
+        let t = &mut map.totems[head];
+        (t.delayed, t.pray_time) = (true, 10);
+        let eight = braves(&map, 8);
+        pray_at(&mut map, &eight, head);
+        let filled = (0..3000).find(|_| {
+            map.tick();
+            map.totems[head].firing.is_some()
+        });
+        assert!(filled.is_some());
+        assert_eq!(map.totems[head].given, 0, "not yet");
+        map.run(crate::time::Ticks::new(crate::totem::FIRE_DELAY.get() - 1));
+        assert_eq!(map.totems[head].given, 0);
+        map.tick();
+        assert_eq!(map.totems[head].given, 1, "50 turns on");
+        assert!(map.totems[head].firing.is_none());
+    }
+
+    #[test]
+    fn a_walk_in_totem_fires_on_presence_without_prayer() {
+        let mut map = GameMap::sandbox_worship();
+        let head = totem_of(&map, 8, false);
+        let t = &mut map.totems[head];
+        (t.walk_in, t.radius) = (true, 1);
+        let (x, z) = (t.x, t.z);
+        map.run(crate::time::Ticks::new(8));
+        assert_eq!(map.totems[head].given, 0, "nobody there");
+        let one = braves(&map, 1)[0];
+        let u = map.unit_mut(one).unwrap();
+        (u.x, u.z) = (x.wrapping_add(512), z);
+        map.run(crate::time::Ticks::new(4));
+        assert_eq!(map.totems[head].given, 1, "standing there is enough");
+        assert_eq!(
+            map.totems[head].pray_time,
+            crate::totem::DEFAULT_PRAY_TIME,
+            "no lengthening"
+        );
+    }
+
     #[test]
     fn the_first_count_and_a_waiting_one_takes_a_leavers_place() {
         let mut map = GameMap::sandbox_worship();
@@ -1047,6 +1275,52 @@ mod tests {
     }
 
     #[test]
+    fn a_moving_head_wears_the_buildings_round_it_and_its_rise_ends_burning_and_clearing() {
+        let mut map = GameMap::bare(
+            "head-damage",
+            crate::terrain::Heightmap::new(128),
+            Vec::new(),
+        );
+        let at = (64 * 512 + 256, 64 * 512 + 256);
+        map.add_totem(crate::totem::Totem::new(
+            crate::totem::TotemKind::StoneHead,
+            at,
+        ));
+        let hut = crate::building::Building::new(
+            BuildingKind::Hut { size: 1 },
+            Owner::Tribe(TribeId::Red),
+            65 * 512,
+            64 * 512,
+            0,
+        );
+        let hut = map.add_building(hut);
+        map.update_walls();
+        let cells = map
+            .head_cells(0)
+            .into_iter()
+            .filter(|&c| map.walls.at(c) == Some(hut))
+            .count() as u16;
+        assert!(cells > 0, "the hut stands on the head's 3 x 3");
+        map.head_shake(0);
+        let limit = crate::wreck::wear_limit(BuildingKind::Hut { size: 1 }).unwrap();
+        assert_eq!(
+            map.building(hut).unwrap().wear,
+            cells * (limit / 4),
+            "a quarter per cell"
+        );
+        map.trees.push(crate::tree::Tree::new((63, 63), 0, 3));
+        map.head_risen(0);
+        assert!(
+            map.trees.last().unwrap().burning.is_some(),
+            "its trees alight"
+        );
+        assert!(
+            map.building(hut).unwrap().wear >= limit,
+            "a full limit at the end"
+        );
+    }
+
+    #[test]
     fn people_vehicles_and_buildings_given_appear_for_the_tribe_unless_the_level_owns_them() {
         let mut map = GameMap::sandbox_worship();
         let s = map.shaman_of(TribeId::Blue).map(|s| (s.x, s.z)).unwrap();
@@ -1102,6 +1376,42 @@ mod tests {
         );
         assert_eq!(map.vehicles.iter().count(), vehicles + 1);
         assert_eq!(map.buildings.len(), buildings + 1);
+    }
+
+    #[test]
+    fn a_fill_gift_charges_every_known_spell_or_fills_a_computer_bank() {
+        let mut map = GameMap::sandbox_worship();
+        map.tribe_state[0].spells.empty();
+        let _ = map.give(TribeId::Blue, crate::building::Reward::FillSpells);
+        assert!(
+            map.tribe_state[0]
+                .spells
+                .slots
+                .iter()
+                .filter(|s| s.availability == Availability::Known)
+                .all(|s| s.charges == s.stats.max_charges)
+        );
+        map.tribes = crate::tribes::Tribes::from_owners([TribeId::Blue, TribeId::Red])
+            .with_ai_scripts([0, 1, 0, 0]);
+        map.tribe_state[1].mana.bank = Mana(0);
+        let _ = map.give(TribeId::Red, crate::building::Reward::FillSpells);
+        assert_eq!(map.tribe_state[1].mana.bank, crate::mana::MAX_MANA);
+    }
+
+    #[test]
+    fn burn_cell_and_explosion_gifts() {
+        let mut map = GameMap::sandbox_worship();
+        map.trees.push(crate::tree::Tree::new((40, 40), 0, 3));
+        let tree = map.trees.len() - 1;
+        let cell = map.trees[tree].cell();
+        let _ = map.give(TribeId::Blue, crate::building::Reward::BurnCell { cell });
+        assert!(map.trees[tree].burning.is_some(), "its tree alight");
+        let before = map.effects.len();
+        let _ = map.give(
+            TribeId::Blue,
+            crate::building::Reward::Explosion { at: (5000, 5000) },
+        );
+        assert_eq!(map.effects.len(), before + 1);
     }
 
     #[test]
@@ -1174,9 +1484,31 @@ mod tests {
         map.remove_head(at);
         assert_eq!(map.head_triggers_left(at), 0);
         assert!(!map.totems[0].is_gone(), "still sinking");
-        map.run(crate::totem::SINK_TICKS + crate::time::Ticks::new(1));
+        assert_eq!(map.totems[0].sunk_depth(), 0);
+        let ticks = map.totems[0].sink_ticks();
+        map.run(crate::time::Ticks::new(ticks / 2));
+        assert!(
+            map.totems[0].moving() && map.totems[0].sunk_depth() > 0,
+            "going down"
+        );
+        map.run(crate::time::Ticks::new(ticks / 2 + 2));
         assert!(map.totems[0].is_gone());
         assert_eq!(map.totems[0].given, 0, "no gift for it");
+    }
+
+    #[test]
+    fn removing_a_head_again_while_it_sinks_does_not_start_it_over() {
+        let mut map = GameMap::sandbox_worship();
+        let at = (map.totems[0].x, map.totems[0].z);
+        map.remove_head(at);
+        let ticks = map.totems[0].sink_ticks();
+        for _ in 0..ticks + 2 {
+            map.remove_head(at);
+            map.run(crate::time::Ticks::new(1));
+        }
+        assert!(map.totems[0].is_gone(), "a script removing it every turn");
+        map.remove_head(at);
+        assert!(map.totems[0].is_gone(), "gone for good");
     }
 
     #[test]
@@ -1209,7 +1541,8 @@ mod tests {
             Some(first),
             "still there while it turns and sinks"
         );
-        map.run(crate::totem::TURN_TICKS + crate::totem::HOLD_TICKS + crate::totem::SINK_TICKS);
+        let sink = map.totems[first].sink_ticks();
+        map.run(crate::time::Ticks::new(sink + 1));
         assert_eq!(map.totem_at((x, z)), None, "sunk: gone");
         assert!(
             map.totems[first].id == gone_id && map.totems[first].is_gone(),

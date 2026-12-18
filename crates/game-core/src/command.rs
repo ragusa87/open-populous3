@@ -36,8 +36,15 @@ pub enum Command {
         unit: UnitId,
         order: Order,
     },
-    /// Light a camp fire in the cell holding world point `at` (`campfire::can_place`).
-    PlaceCampfire { player: TribeId, at: (u16, u16) },
+    /// Light a camp fire in the cell holding world point `at` (`campfire::can_place`), and send the player's
+    /// `units` there to guard it (`GameMap::gather`): now, or (`chain`, Ctrl) after the posts they already hold,
+    /// up to `campfire::CHAINED_POSTS` (rev/orders.md "Vault order, guard-post groups and the multiplayer flag").
+    PlaceCampfire {
+        player: TribeId,
+        at: (u16, u16),
+        units: Vec<UnitId>,
+        chain: bool,
+    },
     /// Put out the player's camp fire in the cell holding world point `at`; whoever went round it
     /// stops.
     RemoveCampfire { player: TribeId, at: (u16, u16) },
@@ -80,6 +87,9 @@ pub enum Command {
     /// Everyone aboard the player's vehicle `vehicle` gets off, if there is ground within reach
     /// (`GameMap::unload`).
     Unload { player: TribeId, vehicle: VehicleId },
+    /// One of those aboard the player's vehicle `vehicle` gets off, its lowest-id passenger, if there is ground
+    /// within reach (Shift + left click on it, shortcuts.md "Vehicles"; `GameMap::get_off`).
+    GetOffOne { player: TribeId, vehicle: VehicleId },
     /// Ends the player's own swamp `swamp` early, like a blueprint put away (right click + Ctrl); ignored for
     /// one not theirs (`GameMap::clear_swamp`).
     ClearSwamp { player: TribeId, swamp: Id<Effect> },

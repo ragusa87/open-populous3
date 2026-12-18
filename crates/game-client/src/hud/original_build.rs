@@ -5,9 +5,9 @@
 //! the original gives the "?" its generic tooltip). The buttons are `build.rs`'s own tiles (`BuildTile`), so picking, sending in and looking at the next
 //! one are the same as on ours.
 
-use super::build::{
-    BuildTile, HOVERED_PICTURES, PICTURES, Tile, UNKNOWN_ICON, player_builds, tiles,
-};
+#[cfg(test)]
+use super::build::tiles;
+use super::build::{BuildTile, HOVERED_PICTURES, PICTURES, Tile, UNKNOWN_ICON, player_tiles};
 use super::frames::FrameSet;
 use super::original_panel::{Framed, Held, rect, stretched};
 use super::panel_tooltip::HelpText;
@@ -229,7 +229,7 @@ fn update_buttons(
     mut icons: ResMut<IconImages>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let all = tiles(player_builds(&map.0));
+    let all = player_tiles(&map.0);
     let mut shows = [None; BUTTONS];
     let mut scales = [1.0; BUTTONS];
     for (button, interaction, mut framed, mut held, mut help, mut frame, computed) in &mut buttons {

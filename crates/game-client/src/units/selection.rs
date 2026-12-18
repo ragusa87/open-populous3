@@ -748,21 +748,30 @@ fn guard_press(map: &game_core::map::GameMap, selected: &[UnitId]) -> (Vec<Comma
     }
 }
 
-/// The command for Shift + left click on one of the player's buildings (shortcuts.md "Buildings": "one
-/// follower comes out"), independent of the current selection: its own lowest-id occupant is sent out
-/// (`Command::Eject`). None elsewhere, or on another player's building.
+/// The command for Shift + left click on one of the player's buildings or vehicles (shortcuts.md "Buildings": "one
+/// follower comes out", "Vehicles": "one follower gets out"), independent of the current selection: its own
+/// lowest-id occupant is sent out (`Command::Eject`, `Command::GetOffOne`). None elsewhere, or on another player's.
 pub fn eject_click(
     map: &game_core::map::GameMap,
     hovered: Option<crate::hover::HoverTarget>,
 ) -> Option<Command> {
-    let crate::hover::HoverTarget::Building(id) = hovered? else {
-        return None;
-    };
-    let b = map.building(id).filter(|b| b.owner == PLAYER)?;
-    Some(Command::Eject {
-        player: PLAYER,
-        building: b.id,
-    })
+    match hovered? {
+        crate::hover::HoverTarget::Building(id) => {
+            let b = map.building(id).filter(|b| b.owner == PLAYER)?;
+            Some(Command::Eject {
+                player: PLAYER,
+                building: b.id,
+            })
+        }
+        crate::hover::HoverTarget::Vehicle(id) => {
+            map.vehicle(id).filter(|v| v.owner == PLAYER)?;
+            Some(Command::GetOffOne {
+                player: PLAYER,
+                vehicle: id,
+            })
+        }
+        _ => None,
+    }
 }
 
 /// Commands for a left click at `at` (world units) on one of the player's buildings with `selected`
@@ -1255,6 +1264,20 @@ mod tests {
             })
         );
         assert_eq!(eject_click(&map, None), None, "nothing hovered");
+        let boats = game_core::map::GameMap::sandbox_vehicles();
+        let mine = boats
+            .vehicles
+            .iter()
+            .find(|(_, v)| v.owner == PLAYER)
+            .map(|(id, _)| id)
+            .unwrap();
+        assert_eq!(
+            eject_click(&boats, Some(HoverTarget::Vehicle(mine))),
+            Some(Command::GetOffOne {
+                player: PLAYER,
+                vehicle: mine
+            })
+        );
         assert_eq!(
             eject_click(
                 &map,

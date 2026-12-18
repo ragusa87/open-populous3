@@ -173,6 +173,10 @@ fn clockwise_from_z(dx: i32, dz: i32) -> (u8, i64) {
 /// (`blast_impact.rs` [client]).
 pub const EXPLOSION_TICKS: Ticks = Ticks::new(9);
 
+/// Effect 39, "explosion 2", a trigger's gift (rev/worship.md "Worship: ... gift effects"): hfx 1108 at ground
+/// height for 12 turns, sound 0xB2, a light, no damage; drawn as the same burst (`EffectKind::Explosion`).
+pub const EXPLOSION_2_TICKS: Ticks = Ticks::new(12);
+
 /// The burst lit by tribe `owner` at `at` (world units).
 pub fn explosion_effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
     Effect::new(

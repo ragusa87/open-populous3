@@ -65,9 +65,9 @@ impl Firestorm {
 /// One fireball's own impact at `landing`: its simple-blast-that-panics; on land, its ground fire (water: none,
 /// confirmed); and the building there (if any) catching fire too, either way.
 fn impact(owner: Owner, landing: (u16, u16), world: &GameMap) -> Vec<WorldEvent> {
-    let mut events = vec![WorldEvent::SpawnEffect(crate::panicking_blast::effect(
-        owner, landing,
-    ))];
+    let mut events = vec![WorldEvent::SpawnEffect(
+        crate::panicking_blast::sparing_effect(owner, landing),
+    )];
     let cell = (cell_of(landing.0), cell_of(landing.1));
     if !crate::unit::is_sea(&world.terrain, cell) {
         events.push(WorldEvent::SpawnEffect(crate::ground_fire::effect(

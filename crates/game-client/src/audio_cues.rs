@@ -165,20 +165,22 @@ pub fn nods(secs: f32) -> u32 {
     (secs / crate::totems::NOD_SECS).floor() as u32
 }
 
-/// The rock-rise beats each rising totem passed (`game_core::totem::RISE_SOUND`), by id.
+/// The rock-rise beats each totem coming up or going under passed (`game_core::totem::RISE_SOUND`), by id: the
+/// sink is the rise in reverse, its sound included (rev/worship.md "Going underground").
 pub fn rise_beats(map: &game_core::map::GameMap) -> Vec<(game_core::totem::TotemId, u32)> {
     let beat = game_core::totem::RISE_SOUND.period();
     map.totems
         .iter()
         .filter_map(|t| {
-            t.rising
-                .filter(|r| r.moving())
-                .map(|r| (t.id, r.ticks_risen() / beat + 1))
+            let rising = t.rising.filter(|r| r.moving()).map(|r| r.ticks_risen());
+            let sinking = t.ticks_sunk().filter(|&m| m < t.sink_ticks());
+            rising.or(sinking).map(|m| (t.id, m / beat + 1))
         })
         .collect()
 }
 
-/// A totem coming up out of the ground rumbles as it starts and every `RISE_SOUND` ticks of its rise [exe].
+/// A totem coming up out of the ground or going under rumbles as it starts and every `RISE_SOUND` ticks of its motion
+/// [exe].
 fn rising_totem_sounds(
     map: Res<CurrentMap>,
     mut before: Local<Vec<(game_core::totem::TotemId, u32)>>,
@@ -303,6 +305,23 @@ mod tests {
     use super::*;
     use UnitKind::*;
     use game_core::id::Id;
+
+    #[test]
+    fn a_totem_rumbles_every_32_turns_coming_up_and_going_under() {
+        use game_core::totem::{Rise, TotemKind};
+        let mut map = game_core::map::GameMap::sandbox_worship();
+        let id = map.totems[0].id;
+        map.totems.truncate(1);
+        assert!(rise_beats(&map).is_empty(), "standing still");
+        map.totems[0].rising = Some(Rise::of(TotemKind::StoneHead));
+        assert_eq!(rise_beats(&map), vec![(id, 1)], "as it starts up");
+        let t = &mut map.totems[0];
+        (t.rising, t.kind, t.occurrences, t.given, t.since_given) =
+            (None, TotemKind::Totem, 1, 1, 70);
+        assert_eq!(rise_beats(&map), vec![(id, 3)], "going under, 70 turns in");
+        map.totems[0].since_given = 234;
+        assert!(rise_beats(&map).is_empty(), "gone");
+    }
 
     #[test]
     fn one_unit_bows_with_its_own_line() {

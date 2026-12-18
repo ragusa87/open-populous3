@@ -409,6 +409,7 @@ fn menu_from_env(
 fn env_stack(value: &str) -> Option<(Vec<Page>, bool)> {
     use Page::*;
     Some(match value {
+        "pause" => (vec![Paused], true),
         "shortcuts" => (vec![Paused, OptionsGame, Shortcuts], true),
         "options" | "audio" => (vec![Paused, OptionsSound], true),
         "save" => (vec![Paused, SaveGame], true),
@@ -416,6 +417,8 @@ fn env_stack(value: &str) -> Option<(Vec<Page>, bool)> {
         "quickload" => (vec![ConfirmQuickLoad], true),
         "name" => (vec![Paused, SaveGame, NameSave], true),
         "levels" => (vec![Main, Levels], false),
+        "credits" => (vec![Main, Credits], false),
+        "tutorial" => (vec![Main, ConfirmTutorial], false),
         _ => return None,
     })
 }
@@ -440,6 +443,8 @@ pub(crate) struct MenuOut<'w, 's> {
     load: MessageWriter<'w, LoadGameFrom>,
     to_load: ResMut<'w, SaveToLoad>,
     movie: MessageWriter<'w, crate::movie::PlayMovie>,
+    offered: ResMut<'w, crate::levels::TutorialOffered>,
+    settings: MessageWriter<'w, SaveSettings>,
     name: Query<'w, 's, &'static bevy::text::EditableText, With<SaveNameField>>,
 }
 
@@ -503,6 +508,10 @@ fn apply(
             state.set(AppState::Loading);
         }
         Some(Outcome::PlayLevel(i)) => {
+            if Some(i) == nav.ctx.tutorial && !out.offered.0 {
+                out.offered.0 = true;
+                out.settings.write(SaveSettings);
+            }
             game.levels.index = i;
             *game.target = crate::boot::LoadTarget::game(Start::NewGame);
             state.set(AppState::Loading);
@@ -568,8 +577,13 @@ pub(crate) fn refresh_context(
     levels: Res<LevelList>,
     progress: Res<crate::levels::Progress>,
     target: Res<LoadTarget>,
+    offered: Res<crate::levels::TutorialOffered>,
 ) {
     let tutorial = crate::levels::tutorial(&levels.files);
+    let offer = tutorial.is_some() && !offered.0;
+    if nav.ctx.offer_tutorial != offer {
+        nav.ctx.offer_tutorial = offer;
+    }
     let start = match *target {
         LoadTarget::Game { start, .. } => Some(start),
         LoadTarget::Boot { .. } => None,

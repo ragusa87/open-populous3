@@ -20,6 +20,8 @@ pub struct UserSettings {
     pub campaign: Option<crate::levels::Progress>,
     /// Health bars over the player's damaged people (`units::HealthBars`).
     pub health_bars: bool,
+    /// The tutorial was started once: New game stops offering it (`levels::TutorialOffered`).
+    pub tutorial_offered: bool,
 }
 
 /// Volumes in percent.
@@ -145,6 +147,7 @@ impl Plugin for UserSettingsPlugin {
         app.insert_resource(settings.audio.mixer())
             .insert_resource(settings.campaign.unwrap_or_default())
             .insert_resource(crate::units::HealthBars(settings.health_bars))
+            .insert_resource(crate::levels::TutorialOffered(settings.tutorial_offered))
             .insert_resource(SettingsFile(writable))
             .add_message::<SaveSettings>()
             .add_systems(Update, save_on_request);
@@ -157,6 +160,7 @@ fn save_on_request(
     mixer: Res<Mixer>,
     progress: Res<crate::levels::Progress>,
     bars: Res<crate::units::HealthBars>,
+    offered: Res<crate::levels::TutorialOffered>,
 ) {
     if requests.read().count() == 0 {
         return;
@@ -166,6 +170,7 @@ fn save_on_request(
         audio: AudioSettings::from(&*mixer),
         campaign: Some(*progress),
         health_bars: bars.0,
+        tutorial_offered: offered.0,
     };
     match save(path, &settings) {
         Ok(()) => info!("settings: saved to {}", path.display()),
@@ -200,6 +205,7 @@ mod tests {
                 reached: 0b100,
             }),
             health_bars: true,
+            tutorial_offered: true,
         };
         assert_eq!(parse(&to_json(&s)).unwrap(), s);
     }
@@ -261,6 +267,7 @@ mod tests {
             },
             campaign: None,
             health_bars: false,
+            tutorial_offered: false,
         };
         save(&path, &s).unwrap();
         assert_eq!(load(&path), s);

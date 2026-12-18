@@ -61,7 +61,7 @@ people inside); east, free ground with 8 braves, a pile of 12 wood pieces and 6 
 Centred on the terrain (`Grounded`) and leaning with it (`grounded::Tilted`: its up follows the drawn ground
 normal over 1 cell either side, slopes and the planet's curve, so no side sinks in), turned by the facing
 (`facing_yaw`).
-- With the original files: the original object (`building_object`: huts `catalog::villager_hut` style 0, drum
+- With the original files: the original object (`building_object`: huts `catalog::villager_hut` in their style, drum
   tower, temple = prayer hut, spy/warrior/firewarrior training, boat and airship huts in the owner's colours,
   neutral ones blue; vault = pyramid of knowledge, prison), textured from the level's theme atlas (theme 0 on maps
   without one), cut-out texels see-through, faces drawn from their front only (back faces culled, objects.md
@@ -78,8 +78,10 @@ normal over 1 cell either side, slopes and the planet's curve, so no side sinks 
   boat piers +z. See [asset inventory](assets.md) and [authoring contract](../../assets/3d/buildings/README.md).
   Reconversion, wall, gate and guard post have no original object and no use in the levels: the generated models
   stand in for them even with the original files (objects.md). The temple is drawn as the prayer hut object
-  (unconfirmed). Villager huts have 3 styles in the objects; style 0 is always drawn (what picks the style is not
-  known).
+  (unconfirmed). Villager huts have 3 styles in the objects: each hut takes one when it is added
+  (`Building::style`, `building::hut_style`; rev/buildings.md "Building placement: spacing, facing, footprints,
+  styles, add-ons": `rand % 3` at creation, re-rolled at every level load, kept when it grows) [ours: drawn from its
+  id rather than the game's random numbers]. The generated kit has one style.
 - Only unknown model IDs (e.g. 12) or an invalid bundled model keep the labelled diagnostic box,
   1.6 x 0.8 x 1.6 cells. Generated maps still show buildings only in Sandbox > Buildings.
 
@@ -180,9 +182,9 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
 - As the original (rev/ui.md "Holding a building plan" [exe]; `blueprint::keeps_holding`): a plain click
   places it and stops holding the plan; Ctrl or Alt + click keeps it for another (walls stay held anyway); a
   refused spot plays the "wrong" buzz (0x25) and keeps it; a placed one the stamp (0x24), a turn (Space) its sound
-  (0x26); right click or Esc puts it away (Esc then does not pause the game). Not done from that section: Shift +
-  right click while a plan is held removing a plan of the player's under the cursor (ours puts the held plan away),
-  and the guard post's own marks.
+  (0x26); right click or Esc puts it away (Esc then does not pause the game); Shift + right click keeps it and
+  removes the player's plan (or camp fire) under the cursor (`selection::shift_right_click`). Not done from that
+  section: the guard post's own marks.
 - The braves selected when placing are assigned to it. Later, selecting braves and clicking the site assigns them
   (`Command::Assign { player, site, units }`).
 - A site needs at least one assigned brave to progress (none: it just waits); each kind has only a maximum.
@@ -326,8 +328,12 @@ wood by kind, as listed there), `stage = clamp((stock × 4 - 1) / (cost - 1), 0,
 likely match nothing in the original. Its wood-fetch throttle: a separate "plan" controller per site recruits at most
 half of the site's currently assigned braves (rounded down, at least one), minus those already out fetching, clamped
 to how much is still needed - not on a 16-turn cycle (that rhythm is the huts' growth check), and not where "each kind
-has only a maximum" is enforced. Ours (`wood_on_the_way`: at most needed - delivered braves out at once) is a
-different rule. A delivered load goes straight into the stock (no pile dropped at the site), the stock rising 100
+has only a maximum" is enforced. Ours follows it (`work::fetch_budget`): a free assigned brave goes for wood only
+while fewer than `min(max(1, assigned / 2), pieces still needed)` of the others bring some (`wood_on_the_way`:
+carrying, fetching, cutting or building a piece in); every turn, with no startup delay [ours: the plan's one-time
+startup countdown is not modelled]. The others wait in reserve: with nothing on the pile to build with, one
+within `RESERVE_AROUND` (2 cells) of the footprint hammers where he stands instead of walking in by the door
+[guess: the original's reserve role is not identified]. Vehicle-hut crews keep their own rule (vehicles.md). A delivered load goes straight into the stock (no pile dropped at the site), the stock rising 100
 and the stage following the formula. Measured on level 1 (rev/buildings.md "Measured on level 1: a warrior hut
 built by 6 braves"): 6 braves built a warrior hut in 600 turns, levelling one jump per about 25 turns per brave, each
 jump setting a footprint cell straight to the target height; up to 4 of the 6 in the wood sub-state at once (more
@@ -611,8 +617,10 @@ units.md "Reincarnation site". From rev/worship.md "Reincarnation sites", "Build
   reincarnation reruns the ritual in place); a replaced pillar rises like a fresh one, not as a smaller version;
   wildmen in the levelling are converted (`GameMap::convert_in_levelling`) but enemies, trees and swamps are not
   touched, and the conversion flash is not drawn.
-- Client: each pillar rises from buried to rest over `RISE_SECS` (2 s) from `RISE_DEPTH` (1.2 cells: enough to bury
-  the original stone, 0.78 cells tall, and the generated block) [ours, not the traced 16 turns from 256 below]. The
+- Client: each pillar rises as traced (rev/worship.md "Pillars"): from 256 world units (half a cell) below its
+  resting height, 16 a turn from its build turn on, that first turn included, for 16 turns; before that it is hidden
+  (`HIDDEN_DEPTH` below); a gone-out tribe's pillars go down 8 a turn for 32 turns, then are hidden
+  (`sites::pillar_height`). The site never moves (no relocation to where a shaman died, as the original). The
   player's input is locked while their shaman is in `Action::BuildingSite` (`sites::site_build_active`, with
   `armageddon::input_locked` and `flyby::flyby_active`). The intro flyby can overlap the build (level 7: flyby from
   turn 12 orbiting the site, last stone up at turn 68): that the two do not fight over the camera is not checked.
@@ -630,15 +638,37 @@ Its blueprint is the cell under the mouse (white, red where it cannot be lit) wi
 lights it and puts the blueprint away. Clicking one of the player's fires with units selected sends them round
 it (instead of walking there).
 - Placed at a cell's centre (`Command::PlaceCampfire`, `GameMap::place_campfire`), only on flat free land
-  (`campfire::can_place`): no corner of the cell in the sea, corners within `FLAT_SPREAD` of each other, and no
+  (`campfire::can_place`), the original's guard-post rule (rev/orders.md "Guard posts (the camp fire)"): every corner
+  above sea level (`campfire::all_land`), all 4 quarter-cells walkable (the 384 slope rule, `walkable::steep`), and no
   building, site platform, tree with wood, totem or other camp fire on it. It blocks buildings on its cell
   (`placement::Blocked::Campfire`).
+- Lighting it sends the selected people to guard it (`Command::PlaceCampfire`'s `units`); with Ctrl the plan stays
+  out and each new post is chained after those they hold (`chain`, at most `CHAINED_POSTS`, 8, held at once):
+  they hold the first until it is put out, then take the next (rev/orders.md "Vault order, guard-post groups and
+  the multiplayer flag"). A post is put out, its guards going on with their next post or order, when it is
+  removed, burns out, or its cell can no longer be guarded (`campfire::still_usable`: a corner in the sea, a
+  quarter-cell too steep, a building, plan or site platform on it), checked every turn.
 - Units sent to it (`GameMap::gather`, `Order::Campfire`) walk to a point of its ring (`RING` world units out,
-  `RING_POINTS` points), spread evenly from the point nearest the first one, then go round it
-  (`Action::AroundFire`, half their walking speed, the walk animation).
-- A camp fire with nobody of its tribe going to it or round it for `ABANDON_TICKS` (60 s, a guess) goes out
-  (removed). Not known from the original: what a camp fire is for (people gathering? mana?), its burn time when left
-  alone, the ring size, the flatness rule, and when object 12 (other logs) is used.
+  `RING_POINTS` points), spread evenly from the point nearest the first one, then guard it (`Action::AroundFire`,
+  rev/orders.md "Guard posts (the camp fire)"): they stand on their point (within `unit::GUARD_ARRIVE`, 12 units),
+  idle, facing along the ring (a quarter turn from the bearing to the fire); pushed off, they step back (the walk
+  animation; the next point if theirs is blocked); `unit::GUARD_STRAY` (2048) from the fire, they walk back by a
+  route. [ours: the original's guards all aim at its centre and the circle is emergent; ours keeps fixed ring
+  points, and the walk back at 6 units off is folded into the 12-unit arrival.]
+- It is the original's guard post (rev/orders.md "Guard posts (the camp fire)"). Its age grows a turn at a time and
+  past `BURN_OUT` (3000 turns, about 250 s) it goes out (removed), as it does once a corner of its cell is sea;
+  every `GUARD_RESET` (256 turns) one with someone of its tribe going to it or round it goes back to age 0, so a
+  guarded one never goes out. A tribe keeps at most `MAX_POSTS` (64): lighting one more puts out its oldest (ties:
+  the lowest id) [ours: the original counts the local player's posts, the only ones it creates, and on a tie of
+  age deletes the farthest]. Its tribe's people standing on its cell when it is lit, not going
+  to a fire already, run off it (`GameMap::scatter_from`: a walk `campfire::SCATTER`, 1.5 cells, away from its
+  centre [ours: the original's is a 12-turn run]). Only its own tribe sees it, on the ground
+  (`campfire::view_changes`) and on the globe (`planet_view::marks`), as the original creates the marker for the
+  local player only [ours: it is still in the shared simulation, so it still blocks another tribe's building or
+  camp fire on its cell]. It puffs smoke, the original's short trail puff 7/3 (the ground fire's, `fire_flame`), one
+  every 2 turns while its tribe has up to 12, every 4 up to 21, every 8 up to 32, none above
+  (`game-client` `campfire::smoke_gap`), and crackles (sound `0xC0`, sound.md). Not yet: the ring size (emergent in
+  the original) ([todo](../todo/campfire.md)).
 - Shift + right click on one of the player's fires (mouse over its cell, on the map) puts it out
   (`Command::RemoveCampfire`, with or without a selection, which is kept): the units going to it or round it
   stop, idle. The same gesture will remove a placed building plan.
@@ -648,9 +678,9 @@ it (instead of walking there).
   and flickers; each fire starts at its own frame). Without the original files: four generated logs, two crossed
   boards and a generated flame tile through the same steps. Its flame size (`campfire::SIZE`, 0.3125 cell) is reused
   by ground fires and burning trees and buildings.
-- Not done: hovering or selecting a camp fire (a tooltip with who is around it), a hover cursor over one with units
-  selected.
-- Guard posts' torches (objects 190-193, blended tile 92) would be drawn with `flame.rs` once guard posts have an
-  original object (the firewarrior and prayer huts' torches burn). What makes permanent torches is not found: the
-  only exe mechanism seen spawning a fire scenery object on a building (rev/fire.md "Ground fire, ignited trees, and a burning
-  building's flame", the visible-flame addition) belongs to the burn-damage state and has a single caller, so it is not it.
+- Hovering one of the player's camp fires shows its tooltip (tooltips.md "Per target"). Not done: a hover cursor
+  over one with units selected (the client has no cursor shapes yet).
+- Correction: the torches on objects 190-193 (blended tile 92) are not a guard post's. They are the vault of
+  knowledge mesh's own flame faces, always drawn, nothing lights them (rev/orders.md "Guard posts (the camp fire)").
+  Ours already draws them with the vault: its flame faces posed with its door and top (`vault::VaultModel`'s flame).
+  The generated vault has none.
