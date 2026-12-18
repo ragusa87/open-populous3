@@ -66,7 +66,7 @@ Drawn like a unit (views redone whenever the pieces change: dropped by a brave, 
 sprite standing on the ground (`Grounded`), pulled 0.3 cell towards the camera:
 the original pile of logs (`hfx0-0.dat` 23, see sprites.md, Scale2x-upscaled as unit sprites) when allowed, else the
 bundled `assets/sprites/wood_pile.png`: three logs with light cut ends in the same 17 x 11 pixel size, upscaled
-the same way. Hovered like a unit (`hover.rs`, `HoverTarget::Wood`), with no "Wood" text yet. The original may draw a
+the same way. Hovered like a unit (`hover.rs`, `HoverTarget::Wood`), with a "Wood" tooltip (tooltips.md "Per target"). The original may draw a
 shadow under them (`hfx0-0.dat` 22, unconfirmed); ours draws none.
 
 ## Plants (done: `game_core::plant`, client `plants.rs`)

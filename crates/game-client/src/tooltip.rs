@@ -80,6 +80,8 @@ pub enum Target {
     Swamp(game_core::id::Id<game_core::effect::Effect>),
     /// One of the player's camp fires, by id.
     Campfire(u32),
+    /// A piece of wood on the ground, its index in `GameMap::wood`.
+    Wood(usize),
 }
 
 /// One slot: its icon, the unit a click on it selects, and whether that unit is selected.
@@ -532,6 +534,14 @@ pub fn campfire_model(map: &GameMap, id: u32, selected: &[UnitId]) -> Option<Too
     })
 }
 
+/// A piece of wood on the ground's tooltip: its name only (docs/specs/tooltips.md "Per target").
+pub fn wood_model() -> TooltipModel {
+    TooltipModel {
+        lines: vec!["Wood".to_string()],
+        ..default()
+    }
+}
+
 /// What `target` shows; None when it has nothing to show.
 /// Whether the thing `target` points at is still on `map` (it may have been removed, or the map replaced).
 pub fn exists(map: &GameMap, target: Target) -> bool {
@@ -542,6 +552,7 @@ pub fn exists(map: &GameMap, target: Target) -> bool {
         Target::Vehicle(id) => map.vehicle(id).is_some(),
         Target::Swamp(id) => map.effects.contains(id),
         Target::Campfire(id) => map.campfires.iter().any(|f| f.id == id),
+        Target::Wood(i) => i < map.wood.len(),
     }
 }
 
@@ -563,6 +574,7 @@ fn model_of(
         Target::Vehicle(id) => vehicle_model(map, id, selected),
         Target::Swamp(id) => swamp_model(map, id),
         Target::Campfire(id) => campfire_model(map, id, selected),
+        Target::Wood(_) => Some(wood_model()),
     }
 }
 
@@ -1031,11 +1043,12 @@ fn show_tooltip(
         ),
         With<TooltipBox>,
     >,
-    (vehicles, curve, swamps, fires): (
+    (vehicles, curve, swamps, fires, woods): (
         Query<(&crate::views::ViewOf, &GlobalTransform), With<crate::vehicles::VehicleView>>,
         Res<crate::camera::CurveParamsRes>,
         Query<(&crate::swamp::SwampAnchor, &GlobalTransform)>,
         Query<(&crate::campfire::FireView, &GlobalTransform)>,
+        Query<(&crate::wood::WoodView, &GlobalTransform)>,
     ),
 ) {
     let Ok((entity, interaction, computed, mut node, mut vis)) = tooltip.single_mut() else {
@@ -1049,6 +1062,7 @@ fn show_tooltip(
         Some(crate::hover::HoverTarget::Vehicle(id)) => Some(Target::Vehicle(id)),
         Some(crate::hover::HoverTarget::Swamp(id)) => Some(Target::Swamp(id)),
         Some(crate::hover::HoverTarget::Campfire(id)) => Some(Target::Campfire(id)),
+        Some(crate::hover::HoverTarget::Wood(i)) => Some(Target::Wood(i)),
         _ => None,
     }
     .filter(|&t| exists(&map.0, t));
@@ -1110,6 +1124,10 @@ fn show_tooltip(
             Target::Campfire(id) => {
                 let (_, gt) = fires.iter().find(|(v, _)| v.0 == id)?;
                 gt.translation() + gt.up() * crate::campfire::TOOLTIP_HEIGHT
+            }
+            Target::Wood(i) => {
+                let (_, gt) = woods.iter().find(|(v, _)| v.0 == i)?;
+                gt.translation() + Vec3::Y * crate::wood::TOOLTIP_HEIGHT
             }
         };
         cam.world_to_viewport(cam_t, top).ok()
@@ -1869,6 +1887,16 @@ mod tests {
             "short of wood"
         );
         assert!(bar.fill > 0);
+    }
+
+    #[test]
+    fn a_piece_of_wood_on_the_ground_shows_its_name_only() {
+        let mut map = GameMap::sandbox_walk();
+        map.wood = vec![game_core::wood::WoodPiece::new(100, 100)];
+        let model = model_of(&map, Target::Wood(0), &[], false).unwrap();
+        assert_eq!(model.lines, vec!["Wood".to_string()]);
+        assert!(model.rows.is_empty() && model.bars.is_empty() && model.toggle.is_none());
+        assert!(exists(&map, Target::Wood(0)) && !exists(&map, Target::Wood(1)));
     }
 
     #[test]

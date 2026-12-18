@@ -20,6 +20,8 @@ const BUNDLED: &[u8] = include_bytes!("../../../assets/sprites/wood_pile.png");
 const HALF: f32 = 0.1;
 /// How far (cells) the sprite is pulled towards the camera so nearby ground does not cut it.
 const PULL_TO_EYE: f32 = 0.3;
+/// Height (cells) above a piece its tooltip stands at.
+pub const TOOLTIP_HEIGHT: f32 = 0.25;
 
 #[derive(Resource)]
 struct WoodSprite(FrameAsset);
