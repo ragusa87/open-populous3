@@ -115,9 +115,35 @@ pub fn pick_ground(
     origin: Vec3,
     dir: Vec3,
 ) -> Option<Vec2> {
+    on_disc(
+        map,
+        focus,
+        params,
+        origin + dir * ground_hit(map, focus, params, origin, dir)?,
+    )
+}
+
+/// Map position (cells, wrapped) of render point `p` on the ground, None past the drawn disc.
+pub fn on_disc(map: &Heightmap, focus: Vec2, params: &CurveParams, p: Vec3) -> Option<Vec2> {
+    let r = params.radius as f32 - 1.0;
+    if p.x * p.x + p.z * p.z > r * r {
+        return None;
+    }
+    let size = map.size() as f32;
+    Some((focus + GamePos::from_render(p).xz()).rem_euclid(Vec2::splat(size)))
+}
+
+/// How far along a render-space ray (in `dir` lengths) it first meets the ground as drawn, the planet's curve
+/// included, even past the drawn disc; None if it never does (the sky).
+pub fn ground_hit(
+    map: &Heightmap,
+    focus: Vec2,
+    params: &CurveParams,
+    origin: Vec3,
+    dir: Vec3,
+) -> Option<f32> {
     const STEP: f32 = 0.05;
     const MAX_T: f32 = 600.0;
-    let r = params.radius as f32 - 1.0;
     let below = |t: f32| {
         let p = origin + dir * t;
         p.y <= ground_y(map, focus, params, p.x, p.z)
@@ -134,12 +160,7 @@ pub fn pick_ground(
         let mid = (lo + hi) / 2.0;
         if below(mid) { hi = mid } else { lo = mid }
     }
-    let p = origin + dir * hi;
-    if p.x * p.x + p.z * p.z > r * r {
-        return None;
-    }
-    let size = map.size() as f32;
-    Some((focus + GamePos::from_render(p).xz()).rem_euclid(Vec2::splat(size)))
+    Some(hi)
 }
 
 /// Ground normal (render space) at offset `(dx, dz)` from the focus, from the drawn heights `half`
@@ -372,6 +393,23 @@ mod tests {
         assert!(
             pick_ground(&map, Vec2::ZERO, &p, Vec3::new(0.0, 5.0, 0.0), Vec3::Y).is_none(),
             "looking at the sky"
+        );
+    }
+
+    #[test]
+    fn the_ground_is_hit_past_the_drawn_disc_too() {
+        let map = Heightmap::new(128);
+        let p = CurveParams {
+            radius: 4,
+            ..flat_params()
+        };
+        let down = Vec3::new(1.0, -1.0, 0.0).normalize();
+        let t = ground_hit(&map, Vec2::ZERO, &p, Vec3::new(0.0, 10.0, 0.0), down).unwrap();
+        assert!((t - 10.0 * 2f32.sqrt()).abs() < 1e-2, "{t}");
+        assert!(pick_ground(&map, Vec2::ZERO, &p, Vec3::new(0.0, 10.0, 0.0), down).is_none());
+        assert_eq!(
+            ground_hit(&map, Vec2::ZERO, &p, Vec3::ZERO + Vec3::Y, Vec3::Y),
+            None
         );
     }
 

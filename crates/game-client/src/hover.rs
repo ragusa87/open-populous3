@@ -6,7 +6,7 @@
 
 use crate::buildings::BuildingView;
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
-use crate::grounded::pick_ground;
+use crate::grounded::{ground_hit, on_disc};
 use crate::hud::PanelWidth;
 use crate::nature::{HoveredTree, TreeView};
 use crate::ui_button::Interaction;
@@ -51,6 +51,7 @@ type HoverableViews<'w, 's> = Query<
         Option<&'static TreeView>,
         Option<&'static crate::totems::TotemView>,
         &'static GlobalTransform,
+        &'static InheritedVisibility,
     ),
     With<Hoverable>,
 >;
@@ -277,18 +278,36 @@ pub struct ModelOnScreen {
     pub index: usize,
     pub min: Vec2,
     pub max: Vec2,
+    /// Distance from the camera to the model's foot.
     pub depth: f32,
+    /// How far its footprint reaches from its foot, at its scale.
+    pub reach: f32,
+}
+
+/// Margin past a footprint before the ground in front of a model counts as hiding it.
+const GROUND_MARGIN: f32 = 1.0;
+
+/// Whether the cursor's ray meets the ground (a hill, the planet's curve) `ground` along it, before
+/// a thing standing `depth` from the camera with a footprint `reach` around its foot.
+pub fn hidden_by_ground(ground: Option<f32>, depth: f32, reach: f32) -> bool {
+    ground.is_some_and(|g| g + reach + GROUND_MARGIN < depth)
 }
 
 /// The model under the cursor: inside its box on screen, the nearest one when several overlap. The
 /// whole model counts, not only its footprint on the ground (with a low camera, the cursor on a tower's
-/// top points at the ground behind it).
-pub fn model_on_screen(cursor: Vec2, models: &[ModelOnScreen]) -> Option<usize> {
+/// top points at the ground behind it), unless the ground hides it: `ground` how far the cursor's ray
+/// meets the ground.
+pub fn model_on_screen(
+    cursor: Vec2,
+    models: &[ModelOnScreen],
+    ground: Option<f32>,
+) -> Option<usize> {
     models
         .iter()
         .filter(|b| {
             (b.min.x..=b.max.x).contains(&cursor.x) && (b.min.y..=b.max.y).contains(&cursor.y)
         })
+        .filter(|b| !hidden_by_ground(ground, b.depth, b.reach))
         .min_by(|a, b| a.depth.total_cmp(&b.depth))
         .map(|b| b.index)
 }
@@ -388,7 +407,16 @@ fn detect(
     // Nothing is hovered on the globe: its marks are flat pictures, the 3D world under them is not drawn.
     let on_map =
         cursor.filter(|c| c.x > panel.0 && !over_ui && !blueprint.is_active() && !rig.in_globe());
+    // A model not drawn (not placed yet, kept out of sight by a script) is not hovered either.
+    let shown: Vec<_> = views
+        .iter()
+        .filter(|(.., vis)| vis.get())
+        .map(|(b, t, totem, gt, _)| (b, t, totem, gt))
+        .collect();
     let target = on_map.zip(cams.iter().next()).and_then(|(c, cam)| {
+        let ray = cam.0.viewport_to_world(cam.1, c).ok();
+        let ground_t = ray
+            .and_then(|r| ground_hit(&map.0.terrain, rig.focus, &params.0, r.origin, *r.direction));
         let people: Vec<OnScreen> = units
             .iter()
             .filter(|(_, _, vis)| **vis != Visibility::Hidden)
@@ -402,6 +430,10 @@ fn detect(
                             && !crate::units::unseen(&map.0, u)
                     })?
                     .pickable()?;
+                let depth = cam.1.translation().distance(gt.translation());
+                if hidden_by_ground(ground_t, depth, 0.0) {
+                    return None;
+                }
                 let feet = cam.0.world_to_viewport(cam.1, gt.translation()).ok()?;
                 let head = cam
                     .0
@@ -411,19 +443,18 @@ fn detect(
             })
             .collect();
         let unit = unit_at(c, &people).map(|p| p.id());
-        let ground = cam
-            .0
-            .viewport_to_world(cam.1, c)
-            .ok()
-            .and_then(|r| pick_ground(&map.0.terrain, rig.focus, &params.0, r.origin, *r.direction))
+        let ground = ray
+            .zip(ground_t)
+            .and_then(|(r, t)| on_disc(&map.0.terrain, rig.focus, &params.0, r.get_point(t)))
             .map(world_units);
         let wood = ground
             .and_then(|at| wood_index(&map.0, at))
             .filter(|&i| woods.iter().any(|w| w.0 == i));
         // Plans have no view to outline but are hovered for their tooltip.
         let plan = |b: &Building| b.owner == PLAYER && b.stage() == Stage::Blueprint;
-        let standing: Vec<ModelOnScreen> = views
+        let standing: Vec<ModelOnScreen> = shown
             .iter()
+            .copied()
             .filter_map(|(b, _, _, gt)| {
                 let i = map.0.building_index(b?.0)?;
                 let building = &map.0.buildings[i];
@@ -436,38 +467,42 @@ fn detect(
                     min,
                     max,
                     depth: cam.1.translation().distance(gt.translation()),
+                    reach: half.length() * gt.scale().max_element(),
                 })
             })
             .collect();
-        let building = model_on_screen(c, &standing)
+        let building = model_on_screen(c, &standing, ground_t)
             .map(|i| map.0.buildings[i].id)
             .or_else(|| ground.and_then(|at| building_at(&map.0, at, plan)));
         let tree = tree
             .tree
-            .filter(|&i| views.iter().any(|(_, t, _, _)| t.is_some_and(|t| t.0 == i)));
-        let totems: Vec<ModelOnScreen> = views
+            .filter(|&i| shown.iter().any(|(_, t, _, _)| t.is_some_and(|t| t.0 == i)));
+        let totems: Vec<ModelOnScreen> = shown
             .iter()
+            .copied()
             .filter_map(|(_, _, t, gt)| {
                 let t = t?;
                 let i = map
                     .0
                     .totem_index(t.id)
                     .filter(|&i| !map.0.totems[i].is_gone())?;
-                let (min, max) = screen_box(cam, gt, Vec2::splat(crate::totems::HALF), t.top)?;
+                let half = Vec2::splat(crate::totems::HALF);
+                let (min, max) = screen_box(cam, gt, half, t.top)?;
                 Some(ModelOnScreen {
                     index: i,
                     min,
                     max,
                     depth: cam.1.translation().distance(gt.translation()),
+                    reach: half.length() * gt.scale().max_element(),
                 })
             })
             .collect();
-        let totem = model_on_screen(c, &totems)
+        let totem = model_on_screen(c, &totems, ground_t)
             .map(|i| map.0.totems[i].id)
             .or_else(|| {
                 ground.and_then(|at| {
                     totem_at(&map.0, at, |id| {
-                        views
+                        shown
                             .iter()
                             .any(|(_, _, t, _)| t.is_some_and(|t| t.id == id))
                     })
@@ -493,10 +528,13 @@ fn detect(
                     min,
                     max,
                     depth: cam.1.translation().distance(gt.translation()),
+                    reach: crate::vehicles::HALF
+                        * std::f32::consts::SQRT_2
+                        * gt.scale().max_element(),
                 })
             })
             .collect();
-        let vehicle = model_on_screen(c, &afloat).map(|i| ids[i]);
+        let vehicle = model_on_screen(c, &afloat, ground_t).map(|i| ids[i]);
         let swamp = ground.and_then(|at| swamp_at(&map.0, at));
         let seen = |at: (u16, u16)| !crate::fog::hidden_world(&map.0, at);
         let wood = wood.filter(|&i| map.0.wood.get(i).is_some_and(|w| seen((w.x, w.z))));
@@ -814,28 +852,53 @@ mod tests {
             min: Vec2::new(100.0, 50.0),
             max: Vec2::new(140.0, 200.0),
             depth: 20.0,
+            reach: 1.0,
         };
         let hut = ModelOnScreen {
             index: 2,
             min: Vec2::new(90.0, 150.0),
             max: Vec2::new(180.0, 210.0),
             depth: 12.0,
+            reach: 1.0,
         };
         assert_eq!(
-            model_on_screen(Vec2::new(120.0, 60.0), &[tower, hut]),
+            model_on_screen(Vec2::new(120.0, 60.0), &[tower, hut], None),
             Some(1),
             "the tower's top"
         );
         assert_eq!(
-            model_on_screen(Vec2::new(120.0, 180.0), &[tower, hut]),
+            model_on_screen(Vec2::new(120.0, 180.0), &[tower, hut], None),
             Some(2),
             "the hut in front of it"
         );
         assert_eq!(
-            model_on_screen(Vec2::new(120.0, 40.0), &[tower, hut]),
+            model_on_screen(Vec2::new(120.0, 40.0), &[tower, hut], None),
             None,
             "above them"
         );
+        assert_eq!(
+            model_on_screen(Vec2::new(120.0, 60.0), &[tower, hut], Some(25.0)),
+            Some(1),
+            "the ground meets the ray behind the tower"
+        );
+    }
+
+    #[test]
+    fn the_ground_in_front_hides_a_model_but_not_its_own_footprint() {
+        assert!(
+            hidden_by_ground(Some(30.0), 60.0, 2.0),
+            "behind the planet's curve"
+        );
+        assert!(!hidden_by_ground(Some(58.0), 60.0, 2.0), "its foot");
+        assert!(!hidden_by_ground(None, 60.0, 2.0), "the ray in the sky");
+        let far = ModelOnScreen {
+            index: 3,
+            min: Vec2::ZERO,
+            max: Vec2::splat(50.0),
+            depth: 60.0,
+            reach: 2.0,
+        };
+        assert_eq!(model_on_screen(Vec2::splat(10.0), &[far], Some(30.0)), None);
     }
 
     #[test]

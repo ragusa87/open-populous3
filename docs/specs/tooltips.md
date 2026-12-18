@@ -19,6 +19,9 @@ Tags: **[player]** how the game plays, as told by someone who played it, **[code
 - Not over the panel, nor while a spell or a blueprint is out (the hover halo still shows while a spell is aimed,
   ui-and-editor.md "Hover halo"). What can be hovered: `hover::Hovered` (units, wood pieces, trees, totems, buildings). While the
   cursor is over the tooltip, the map underneath is neither hovered nor clicked.
+- Only what is drawn is hovered [ours]: a model whose view is hidden (not placed yet, kept out of sight by a script)
+  is not, nor one the ground hides from the cursor, a hill or the planet's curve in front of it (`hover::
+  hidden_by_ground`: the cursor's ray meets the ground over a cell short of the model's footprint).
 
 ## Layout [player]
 The thing's name, then its slot rows with a small separator between rows, then its toggle where there is one.

@@ -8,6 +8,3 @@ Open work on tooltips. Facts and traced behaviour: [tooltips.md](../specs/toolti
   target").
 - [ ] Check end to end in a game that a training hut's people row shows the trainee with its current icon and a
   totem's row its counted prayers (`occupancy.rs` fills both; covered by unit tests only).
-- [ ] Hover picks a building behind the horizon: in the tutorial, zoomed from the globe onto open sea, the vault of
-  knowledge out of sight was hovered and its tooltip shown over the water (`hover.rs` `model_on_screen` tests the
-  model's screen box, not whether the planet's curve hides it).
