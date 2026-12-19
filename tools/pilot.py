@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Send a control script (docs: crates/game-client/src/control.rs) to a game run with POP3_CONTROL=<socket>.
+"""Send a control script (docs: crates/game-client/src/control.rs) to a game run with --control[=ip:port].
 
-pilot.py <socket> [script]   (script from stdin when omitted); prints the game's replies until `bye`.
+pilot.py <ip:port> [script]   (script from stdin when omitted); prints the game's replies until `bye`.
+The address is the TCP one the game listens on (127.0.0.1:7777 for a bare --control), not a file path.
 """
 import socket
 import sys
 
 
 def main() -> None:
-    path = sys.argv[1]
+    host, _, port = sys.argv[1].rpartition(":")
     script = open(sys.argv[2]).read() if len(sys.argv) > 2 else sys.stdin.read()
     lines = [l.strip() for l in script.splitlines() if l.strip() and not l.strip().startswith("#")]
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.connect(path)
+    s = socket.create_connection((host.strip("[]"), int(port)))
     s.sendall(("\n".join(lines + ["bye"]) + "\n").encode())
     buf = b""
     while True:

@@ -1,7 +1,10 @@
-//! Populous-like sandbox. Usage: `game-client [--no-original] [--mute[=on|off]] [--debug-audio] [levlXXXX.dat | levels_dir]`.
+//! Populous-like sandbox. Usage:
+//! `game-client [--no-original] [--mute[=on|off]] [--debug-audio] [--control[=ip:port]] [levlXXXX.dat | levels_dir]`.
 //! `--no-original` (or `POP3_NO_ORIGINAL=1`) never reads the original game files.
 //! `--mute` (`=on`) does not open the audio device for this run (not saved, unlike the Audio page's "Mute all");
 //! `--debug-audio` logs every sound and music request: channel, position, clip, or why it was skipped.
+//! `--control` (dev mode only) listens for a pilot script on a local TCP address, `127.0.0.1:7777` by default
+//! (`control.rs`, `tools/pilot.py`).
 
 mod angel_meteor;
 mod angel_of_death;
@@ -152,6 +155,7 @@ fn main() {
     app.add_plugins(script_timer::ScriptTimerPlugin)
         .add_plugins(control::ControlPlugin {
             original: opts.use_original,
+            addr: opts.control.clone(),
         })
         .add_plugins((
             ui_button::UiButtonPlugin,
@@ -298,6 +302,8 @@ struct Options {
     /// `--mute[=on]`: no audio device this run.
     mute: bool,
     debug_audio: bool,
+    /// `--control[=ip:port]`: the pilot listener's address, the default one for a bare `--control`.
+    control: Option<String>,
     unknown: Vec<String>,
 }
 
@@ -316,6 +322,10 @@ impl Options {
                 "--mute" | "--mute=on" => o.mute = true,
                 "--mute=off" => o.mute = false,
                 "--debug-audio" => o.debug_audio = true,
+                "--control" => o.control = Some(control::DEFAULT_ADDR.to_string()),
+                f if f.starts_with("--control=") => {
+                    o.control = Some(f["--control=".len()..].to_string())
+                }
                 _ => o.unknown.push(flag),
             }
         }
@@ -366,6 +376,27 @@ mod tests {
         assert_eq!(
             (o.unknown, o.level_arg),
             (vec!["--mute=maybe".to_string()], Some("l.dat".into()))
+        );
+    }
+
+    #[test]
+    fn control_flag() {
+        assert_eq!(
+            Options::parse(args(&[]), false).control,
+            None,
+            "off by default"
+        );
+        assert_eq!(
+            Options::parse(args(&["--control"]), false)
+                .control
+                .as_deref(),
+            Some(control::DEFAULT_ADDR)
+        );
+        assert_eq!(
+            Options::parse(args(&["--control=127.0.0.1:9000"]), false)
+                .control
+                .as_deref(),
+            Some("127.0.0.1:9000")
         );
     }
 }

@@ -112,8 +112,10 @@ None of this persists across cloud sessions: put it in the environment's setup s
 - `just spec-queue`: every open `[spec]` backlog item in full, grouped by file (`tools/spec_queue.py`).
 - `just run [levl.dat|dir]`: windowed game. Avoid it as an agent: it opens a window and steals focus.
 - `just pilot [level]`: the windowed game inside a headless mutter (no window on the desktop, always focused), driven
-  like a player: `tools/pilot.py $XDG_RUNTIME_DIR/pop3-ctl.sock script.txt` sends mouse motion, pointer moves,
-  clicks, keys, waits, `shot file.png` and `state` (`crates/game-client/src/control.rs`, dev mode only). Use it for
+  like a player: `tools/pilot.py 127.0.0.1:7777 script.txt` sends mouse motion, pointer moves, clicks, keys, waits,
+  `shot file.png` and `state` (`crates/game-client/src/control.rs`). The game listens only when started with
+  `--control[=ip:port]` (the recipe passes it) in dev mode; the address is a loopback IP and a TCP port, not a socket
+  file, so it works on every platform. Use it for
   what a headless shot cannot show: the cursor, hover, tooltips, menus by mouse. Only with `--no-original` (the
   recipe passes it): never pilot or capture a run reading the original files, `shot` refuses it.
 - `just shot out.png [level]` / `AERIAL=1 just shot out.png`: headless offscreen render, then exits. Use this to check visuals.

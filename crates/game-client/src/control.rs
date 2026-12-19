@@ -1,11 +1,13 @@
-//! `POP3_CONTROL=path` (dev mode only): a Unix socket that pilots the windowed game with the same input messages the
-//! window system sends, one command per line, run in order:
+//! `--control[=ip:port]` (dev mode only, off otherwise): a TCP listener on the local machine that pilots the windowed
+//! game with the same input messages the window system sends, one command per line, run in order:
 //! `motion dx dy` (raw mouse motion, as with a locked pointer), `pointer x y` (the system pointer moved there, logical
 //! pixels), `down|up|click <button|key>` (`left`, `right`, `middle` or a key name, e.g. `Enter`, `Escape`, `KeyS`),
 //! `wait n` (frames), `shot file.png`, `state` (one line back), `bye` (closes the connection once reached).
 //! Each goes out both as its own message and as a `WindowEvent` (picking reads those), as the window system's do.
 //! Nothing else is reachable: what it does, a player could do. `tools/pilot.py` sends a script.
 //! `shot` only works with `--no-original`: a capture of a run reading the original files is refused (AGENTS.md).
+//! The address is an IP and a port (`127.0.0.1:7777` by default), not a file path: TCP works the same on every
+//! platform. Only a loopback address is accepted, so nothing outside the machine can connect; any local process can.
 
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -15,7 +17,7 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::window::{CursorMoved, PrimaryWindow, WindowEvent};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Input {
@@ -187,14 +189,33 @@ impl Queue {
 struct Control {
     /// The run reads the original files: no screenshots then.
     original: bool,
-    listener: UnixListener,
-    client: Option<(BufReader<UnixStream>, UnixStream)>,
+    listener: TcpListener,
+    client: Option<(BufReader<TcpStream>, TcpStream)>,
     queue: Queue,
 }
 
 pub struct ControlPlugin {
     /// The run reads the original files (no `--no-original`).
     pub original: bool,
+    /// `--control[=ip:port]`: the value given, `None` without the flag (no listener).
+    pub addr: Option<String>,
+}
+
+/// Where `--control` listens when given without a value.
+pub const DEFAULT_ADDR: &str = "127.0.0.1:7777";
+
+/// `--control`'s value as an address: an IP and a port, loopback only.
+pub fn control_addr(arg: &str) -> Result<SocketAddr, String> {
+    let addr: SocketAddr = arg
+        .parse()
+        .map_err(|_| format!("--control={arg}: an ip:port expected, e.g. {DEFAULT_ADDR}"))?;
+    if addr.ip().is_loopback() {
+        Ok(addr)
+    } else {
+        Err(format!(
+            "--control={arg}: only a loopback address (127.0.0.1, [::1])"
+        ))
+    }
 }
 
 /// What `shot` does: saves to that file, or refuses while the original files are read.
@@ -209,18 +230,25 @@ pub fn shot_allowed(original: bool) -> Result<(), &'static str> {
 impl Plugin for ControlPlugin {
     fn build(&self, app: &mut App) {
         let dev = crate::keymap::DevMode::from_env(std::env::var("POP3_DEV").ok().as_deref()).0;
-        let Some(path) = std::env::var("POP3_CONTROL")
-            .ok()
-            .filter(|_| dev && !crate::dev::headless())
-        else {
+        let Some(arg) = self.addr.as_deref() else {
             return;
         };
-        let _ = std::fs::remove_file(&path);
-        let listener = UnixListener::bind(&path).expect("POP3_CONTROL: cannot bind the socket");
+        if !dev || crate::dev::headless() {
+            warn!("control: --control ignored, it needs dev mode (POP3_DEV) and a window");
+            return;
+        }
+        let addr = match control_addr(arg) {
+            Ok(addr) => addr,
+            Err(e) => {
+                error!("control: {e}");
+                return;
+            }
+        };
+        let listener = TcpListener::bind(addr).expect("--control: cannot listen on that address");
         listener
             .set_nonblocking(true)
-            .expect("POP3_CONTROL: non-blocking socket");
-        info!("control: listening on {path}");
+            .expect("--control: non-blocking listener");
+        info!("control: listening on {addr}");
         app.insert_resource(Control {
             original: self.original,
             listener,
@@ -231,7 +259,7 @@ impl Plugin for ControlPlugin {
     }
 }
 
-fn reply(stream: &mut UnixStream, line: &str) {
+fn reply(stream: &mut TcpStream, line: &str) {
     let _ = writeln!(stream, "{line}");
 }
 
@@ -250,6 +278,7 @@ fn run(
     let control = &mut *control;
     if let Ok((stream, _)) = control.listener.accept() {
         let _ = stream.set_nonblocking(true);
+        let _ = stream.set_nodelay(true);
         if let Ok(writer) = stream.try_clone() {
             control.client = Some((BufReader::new(stream), writer));
         }
@@ -374,6 +403,19 @@ impl StateProbe<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn control_listens_on_loopback_only() {
+        assert_eq!(control_addr(DEFAULT_ADDR).map(|a| a.port()), Ok(7777));
+        assert!(control_addr("[::1]:9000").is_ok());
+        assert!(control_addr("0.0.0.0:7777").is_err(), "every interface");
+        assert!(control_addr("192.168.1.2:7777").is_err());
+        assert!(
+            control_addr("/run/user/1000/pop3-ctl.sock").is_err(),
+            "not a path"
+        );
+        assert!(control_addr("127.0.0.1").is_err(), "a port is needed");
+    }
 
     #[test]
     fn lines_parse_into_commands() {

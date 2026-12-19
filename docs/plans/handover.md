@@ -9,7 +9,7 @@ the backlog.
   (`menu/original_view.rs`).
 - `just cursor-debug` also logs the pointer lock check's switches and each hover change.
 - `just pilot` + `tools/pilot.py` + `crates/game-client/src/control.rs`: the windowed game in a headless mutter,
-  driven with a player's inputs over a socket. `--no-original` only: `shot` refuses a run reading the original
+  driven with a player's inputs over local TCP (`--control`). `--no-original` only: `shot` refuses a run reading the original
   files (AGENTS.md "Commands").
 - Hover: a model whose view is hidden, or that the ground (a hill, the planet's curve) hides from the cursor, is
   not hovered (`hover.rs`, `grounded::ground_hit`).
