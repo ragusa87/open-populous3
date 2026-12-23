@@ -3954,7 +3954,7 @@ impl GameMap {
     /// Every living idle unit starts its next chained order that is still valid.
     fn start_chained(&mut self) {
         for i in 0..self.units.len() {
-            while self.units[i].is_free() {
+            while self.units[i].is_free() && !self.in_training(&self.units[i]) {
                 let Some(order) = self.units[i].pop_queued() else {
                     break;
                 };

@@ -285,6 +285,9 @@ pub struct Building {
     pub production: Option<crate::production::Production>,
     /// A training unit's queue, head first (`crate::training`).
     pub queue: Vec<crate::unit::UnitId>,
+    /// The rank each of the queue stands at, catching up with its place in it (`training::move_up`).
+    #[serde(default)]
+    pub queue_ranks: Vec<crate::training::Rank>,
     /// Its queue's spots by rank, as found on the ground of `spots_on` (`GameMap::queue_spots`): extended as the
     /// queue grows, found again when the ground changes.
     pub queue_spots: Vec<(u16, u16)>,
@@ -413,6 +416,7 @@ impl Building {
                 .then(|| Vault::new(None, crate::vault::DEFAULT_PRAY_TIME)),
             production: None,
             queue: Vec::new(),
+            queue_ranks: Vec::new(),
             queue_spots: Vec::new(),
             spots_on: None,
             admitted: Vec::new(),

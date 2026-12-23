@@ -1489,6 +1489,11 @@ impl Unit {
         }
     }
 
+    /// The chained orders of someone it stands in for (a trainee's, given to the specialist made of it).
+    pub(crate) fn take_chain_of(&mut self, other: &Unit) {
+        self.queue = other.queue.clone();
+    }
+
     /// Takes the next chained order, if any.
     pub fn pop_queued(&mut self) -> Option<Order> {
         (!self.queue.is_empty()).then(|| self.queue.remove(0))

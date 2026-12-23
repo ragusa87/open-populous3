@@ -19,6 +19,54 @@ pub const QUEUE_ROW: i32 = 192;
 /// the door" [exe]: 2.6 cells).
 pub const QUEUE_REACH: i32 = 0x538;
 
+/// Turns a queued person waits before following the one ahead: the queue moves up as a ripple ("The queue at the
+/// door" [exe]).
+pub const RIPPLE: u8 = 2;
+/// How often someone at its spot who would come out unchanged lets the one behind, who would train, pass (same
+/// section [exe]).
+pub const LET_PASS_EVERY: Every = Every::new(16);
+
+/// Where someone queued stands: its `rank`, and the turns left before it moves up one, 0 while it has nowhere to go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Rank {
+    pub unit: UnitId,
+    pub rank: u16,
+    pub wait: u8,
+}
+
+/// `queue`'s ranks a turn on from `ranks`: someone new stands right behind the last, anyone with a gap ahead moves
+/// into it `RIPPLE` turns after it opened. Two who swapped places keep the ranks of those places.
+pub fn move_up(ranks: &[Rank], queue: &[UnitId]) -> Vec<Rank> {
+    let mut held: Vec<Rank> = queue
+        .iter()
+        .filter_map(|u| ranks.iter().find(|r| r.unit == *u).copied())
+        .collect();
+    held.sort_by_key(|r| r.rank);
+    let mut held = held.into_iter();
+    let mut out: Vec<Rank> = Vec::with_capacity(queue.len());
+    for &unit in queue {
+        let next = out.last().map_or(0, |r| r.rank + 1);
+        let known = ranks.iter().any(|r| r.unit == unit);
+        let mut r = known.then(|| held.next()).flatten().map_or(
+            Rank {
+                unit,
+                rank: next,
+                wait: 0,
+            },
+            |r| Rank { unit, ..r },
+        );
+        if r.rank > next {
+            match r.wait {
+                0 => r.wait = RIPPLE,
+                1 => (r.rank, r.wait) = (next, 0),
+                _ => r.wait -= 1,
+            }
+        }
+        out.push(r);
+    }
+    out
+}
+
 /// Where the queue's `rank`-th person stands (0: the head, a step beside the door, which stays free for whoever goes
 /// in or out): along the building's walls from its door,
 /// a lap of spots at the door's distance, then the next lap further out, turning the other way [ours], like a snake.
@@ -195,6 +243,18 @@ pub fn train_cost(training: &Training, kind: UnitKind, count: usize, by: Control
 }
 
 impl GameMap {
+    /// Whether `u` is inside a building of its own that makes something else of it: its chained orders wait for the
+    /// person made of it ("The trainee is replaced, not changed" [exe]).
+    pub(crate) fn in_training(&self, u: &crate::unit::Unit) -> bool {
+        u.inside
+            .and_then(|i| self.building(i.building))
+            .is_some_and(|b| {
+                b.stage() == Stage::Built
+                    && b.owner == u.owner
+                    && trains(b.kind).is_some_and(|output| !gives_way(u.kind, output))
+            })
+    }
+
     /// Unit `i`, sent into the training unit `building`: it walks to the door; near it, it either goes straight in
     /// or joins the end of the queue (`tend_queues`), so the queue builds up in the order people arrive.
     pub(crate) fn join_queue(&mut self, i: usize, building: BuildingId) {
@@ -209,9 +269,9 @@ impl GameMap {
     pub(crate) fn tend_queues(&mut self) {
         for k in 0..self.buildings.len() {
             let id = self.buildings[k].id;
-            if trains(self.buildings[k].kind).is_none() {
+            let Some(output) = trains(self.buildings[k].kind) else {
                 continue;
-            }
+            };
             let units = &self.units;
             let index = |u: &UnitId| units.binary_search_by_key(u, |x| x.id).ok();
             let queuing = |u: &UnitId| {
@@ -250,11 +310,20 @@ impl GameMap {
                     self.units[i].queue_up(id);
                 }
             }
-            let n = self.buildings[k].queue.len();
+            if !built {
+                self.cancel_training(k);
+                continue;
+            }
+            self.let_pass(k, output);
+            let b = &mut self.buildings[k];
+            b.queue_ranks = move_up(&b.queue_ranks, &b.queue);
+            let ranks = b.queue_ranks.clone();
+            let n = ranks.last().map_or(0, |r| r.rank as usize + 1);
             self.update_queue_spots(k, n);
             let spots = self.buildings[k].queue_spots[..n].to_vec();
-            let queue = self.buildings[k].queue.clone();
-            for (rank, (&u, &at)) in queue.iter().zip(&spots).enumerate() {
+            for r in ranks {
+                let (u, rank) = (r.unit, r.rank as usize);
+                let at = spots[rank];
                 let ahead = if rank == 0 { door } else { spots[rank - 1] };
                 if let Some(u) = self.unit_mut(u) {
                     u.queue_at(at);
@@ -276,6 +345,41 @@ impl GameMap {
                 if let Some(i) = self.unit_index(head) {
                     self.units[i].go_enter(id, door);
                 }
+            }
+        }
+    }
+
+    /// Training hut `k`, damaged: its queue ends where it stands, and whoever is inside comes out unchanged, but those
+    /// repairing it (huts-and-training.md "Training huts" rule 7).
+    fn cancel_training(&mut self, k: usize) {
+        let b = &mut self.buildings[k];
+        let (id, door) = (b.id, b.door());
+        b.queue_ranks.clear();
+        for u in std::mem::take(&mut b.queue) {
+            if let Some(u) = self.unit_mut(u) {
+                u.start(Order::Stop);
+            }
+        }
+        if self.units_inside(id).any(|u| u.work.is_none()) {
+            self.send_out(id, door, |u| u.work.is_none());
+        }
+    }
+
+    /// Training hut `k`'s queue: someone standing at its spot already of the kind it makes swaps places with the one
+    /// behind when that one is not, once every `LET_PASS_EVERY`.
+    fn let_pass(&mut self, k: usize, output: UnitKind) {
+        for r in (1..self.buildings[k].queue.len()).rev() {
+            let (ahead, behind) = (self.buildings[k].queue[r - 1], self.buildings[k].queue[r]);
+            let (Some(a), Some(b)) = (self.unit(ahead), self.unit(behind)) else {
+                continue;
+            };
+            let there = matches!(a.action, Action::Queuing { at, .. } if at == (a.x, a.z));
+            if LET_PASS_EVERY.fires(self.now, ahead.raw())
+                && there
+                && a.kind == output
+                && b.kind != output
+            {
+                self.buildings[k].queue.swap(r - 1, r);
             }
         }
     }
@@ -380,8 +484,11 @@ impl GameMap {
             let made = self.spawn(owner, output, (gone.x, gone.z));
             made.statuses.ghost = gone.statuses.ghost;
             made.inside = Some(Inside { building: id, door });
-            let (x, z) = spot.map_or(door, slots::spot_centre);
-            made.start(Order::MoveTo { x, z });
+            made.take_chain_of(&gone);
+            if made.queued().is_empty() {
+                let (x, z) = spot.map_or(door, slots::spot_centre);
+                made.start(Order::MoveTo { x, z });
+            }
         }
     }
 }
@@ -604,6 +711,113 @@ mod tests {
     }
 
     #[test]
+    fn a_queue_moves_up_as_a_ripple_two_turns_per_rank() {
+        let ids: Vec<UnitId> = (1..=4).map(UnitId::from_raw).collect();
+        let mut ranks = move_up(&[], &ids);
+        let at = |ranks: &[Rank]| ranks.iter().map(|r| r.rank).collect::<Vec<_>>();
+        assert_eq!(at(&ranks), [0, 1, 2, 3]);
+        let mut turns = Vec::new();
+        for _ in 0..8 {
+            ranks = move_up(&ranks, &ids[1..]);
+            turns.push(at(&ranks));
+        }
+        assert_eq!(turns[1], [1, 2, 3], "nobody moves at once");
+        assert_eq!(turns[2], [0, 2, 3]);
+        assert_eq!(turns[4], [0, 1, 3]);
+        assert_eq!(turns[6], [0, 1, 2]);
+        let swapped = move_up(&ranks, &[ids[2], ids[1], ids[3], ids[0]]);
+        assert_eq!(
+            at(&swapped),
+            [0, 1, 2, 3],
+            "places swapped, one joining the end"
+        );
+        assert_eq!(swapped[0].unit, ids[2]);
+    }
+
+    #[test]
+    fn a_trainee_keeps_its_chained_orders_for_the_warrior_it_becomes() {
+        let mut map = GameMap::sandbox_buildings();
+        let hut = training_hut(&map);
+        let brave = send_brave(&mut map, hut);
+        let (x, z) = map.buildings[hut].door();
+        let to = (x.wrapping_add(3 * 512), z);
+        map.apply(&crate::command::Command::QueueOrder {
+            player: TribeId::Blue,
+            unit: brave,
+            order: Order::MoveTo { x: to.0, z: to.1 },
+        });
+        for _ in 0..40 {
+            map.tick();
+        }
+        let training = map.unit(brave).unwrap();
+        assert!(training.inside.is_some() && training.queued().len() == 1);
+        let p = map.buildings[hut].production.as_mut().unwrap();
+        p.stored = p.cost;
+        map.tick();
+        let made = map.units.last().unwrap().id;
+        (0..300)
+            .find(|_| {
+                map.tick();
+                let u = map.unit(made).unwrap();
+                u.inside.is_none() && u.action == Action::Idle
+            })
+            .expect("out and there");
+        let u = map.unit(made).unwrap();
+        assert!(
+            crate::firebolt::in_reach((u.x, u.z), to, 512),
+            "{:?}",
+            (u.x, u.z)
+        );
+    }
+
+    #[test]
+    fn a_damaged_hut_sends_its_trainee_out_and_ends_its_queue() {
+        let mut map = GameMap::sandbox_buildings();
+        let hut = training_hut(&map);
+        let id = map.buildings[hut].id;
+        let brave = send_brave(&mut map, hut);
+        let next = map
+            .units
+            .iter()
+            .find(|u| {
+                u.owner == Owner::Tribe(TribeId::Blue)
+                    && u.kind == UnitKind::Brave
+                    && u.inside.is_none()
+                    && u.campfire().is_none()
+            })
+            .unwrap()
+            .id;
+        for c in map.enter_orders(TribeId::Blue, &[next], hut) {
+            map.apply(&c);
+        }
+        (0..800)
+            .find(|_| {
+                map.buildings[hut].production.as_mut().unwrap().stored = 0;
+                map.tick();
+                map.buildings[hut].queue == [next]
+            })
+            .expect("queued");
+        map.buildings[hut].used -= 1;
+        map.tick();
+        assert!(map.buildings[hut].queue.is_empty());
+        assert!(!matches!(
+            map.unit(next).unwrap().action,
+            Action::Queuing { .. }
+        ));
+        (0..200)
+            .find(|_| {
+                map.tick();
+                map.unit(brave)
+                    .unwrap()
+                    .inside
+                    .is_none_or(|i| i.building != id)
+                    || map.unit(brave).unwrap().work == Some(id)
+            })
+            .expect("out, still a brave");
+        assert_eq!(map.unit(brave).unwrap().kind, UnitKind::Brave);
+    }
+
+    #[test]
     fn a_trainee_ordered_out_leaves_unchanged_and_the_store_goes_back() {
         let mut map = GameMap::sandbox_buildings();
         let hut = training_hut(&map);
@@ -784,6 +998,10 @@ mod tests {
             map.apply(&c);
         }
         (0..1500).for_each(|_| _ = map.tick());
+        for _ in 0..300 {
+            map.buildings[hut].admit_gate = 16; // nobody let in: the ripple reaches the end
+            map.tick();
+        }
         let b = &map.buildings[hut];
         assert!(b.queue.len() > 60, "a long queue: {}", b.queue.len());
         let spots = map.queue_spots(b, b.queue.len());

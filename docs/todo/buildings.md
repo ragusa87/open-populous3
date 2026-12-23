@@ -88,20 +88,12 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   tooltip or as an alert.
 - [ ] Hut pre-gathering from a wood pile in the zone, as the original lists piles with trees (huts-and-training.md
   "Pre-gathering"): ours sends the brave to trees only (`GameMap::pregather`).
-- [ ] Training queue, late arrivals: someone who reaches the door while another trainee is inside or still walking
-  in restarts its order and joins the back of the queue (the training order is not the queue order); the head
-  goes in 12 turns after the trainee comes out and takes ~20 turns to walk in. Keep one trainee at a time
-  (`capacity` 1, measured) ([huts-and-training.md "Training huts"](../specs/huts-and-training.md#training-huts),
-  rev/buildings.md "The queue at the door").
-- [ ] Training queue: the ripple, 2 turns per rank, and the 16-turn swap of the hut's own kind behind a brave
-  while the hut is training (ours only reorders when its occupant gives way) (same sections).
+- [ ] Training queue, late arrivals: someone let in while another is still walking in restarts its order and joins the
+  back of the queue (rev/buildings.md "The queue at the door"); ours only lets one walk in at a time.
 - [ ] [spec] Training huts: which test holds the queue head back while one trains (every term of the code's
   admission test is true; two building flags set exactly while someone trains are the candidates), and a live
   check of the specialist-inside, brave-waiting put-out (rev/buildings.md "The queue at the door",
   rev/open-questions.md "Training buildings").
-- [ ] Training, the rest: the computer players' cost (`CP_` 1000) once tribes have a controller; the trainee's
-  queued orders given to the new unit; damage cancelling the queue and sending the trainee out
-  ([huts-and-training.md "Training huts"](../specs/huts-and-training.md#training-huts)).
 - [ ] `game_core::balance`: `Balance::from_constants` (from `pop3_format::constants`, as `SpellStats`); the wood
   topic (`BuildingKind::wood_cost`, tree regrowth) still plain constants; `Balance` in the desync checksum
   ([huts-and-training.md "Balance and game turns"](../specs/huts-and-training.md#balance-and-game-turns)).

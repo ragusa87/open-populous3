@@ -209,7 +209,7 @@ A training hut makes no mana [community]. As in the game (checked by someone who
 2. **Queue**: one standing spot per unit (`game_core::slots`), starting at the front door and going on around
    the building; when a ring is full it goes on next to it, folding back like a snake. Queued units stand on the
    map, selectable and orderable as usual. When the head goes in, or a queued unit is given another order and
-   leaves, everyone behind it moves up one spot.
+   leaves, everyone behind it moves up one spot, one after the other.
 3. **One at a time**: the head of the queue walks in by the door and is trained for a while. The hut's tooltip
    shows the training progress, and the unit inside can be selected. In the original [exe] the bar is the training
    building's stored mana over its cost, blinking while it is short of mana (rev/buildings.md "The panel's
@@ -263,12 +263,14 @@ the door [user's account of the game]; someone with no way to its spot is strand
 spots are kept on the building (`queue_spots`, `spots_on`): extended as the queue grows, found again when the
 ground changes. At its spot each one faces the one ahead (the head
 faces the door) [ours]. Anyone given another order leaves the
-queue and those behind move up at once [ours: the original ripples, 2 turns per rank]. The head goes in when there
+queue; the ranks behind a gap move up as a ripple, each `RIPPLE` (2) turns after the one ahead (`Building::queue_ranks`,
+`move_up`) [exe], and every 16 turns someone at its spot who is already of the hut's kind swaps places with the one
+behind who is not (`let_pass`) [exe]. The head goes in when there
 is room and the admission gate is open: `ADMIT_GAP` (16) turns after one went in, `LEFT_GAP` (12) after one came
-out [exe]. Queued people count as working (`headcount`). Not yet: queued orders carried over, those already of the
-building's kind letting others pass (and a specialist inside an idle training hut put out for a brave waiting),
-late arrivals at the door sent to the back of the queue, the computer players' cost, damage sending the trainee
-out. One inside at a time is right (measured 2026-12-15), not the exe's count of five.
+out [exe]. A trainee's chained orders wait and go to the specialist made of it (`Unit::take_chain_of`) [exe]. A hut that is
+damaged ends its queue where it stands and sends its trainee out unchanged (`cancel_training`), its repairers excepted.
+Queued people count as working (`headcount`). Not yet: a head let in while someone else still walks in sent to the back
+of the queue. One inside at a time is right (measured 2026-12-15), not the exe's count of five.
 
 ## Balance and game turns
 The original counts in game turns, 12 per second (rev/turn.md "Turns and timing"); one of our ticks is one
