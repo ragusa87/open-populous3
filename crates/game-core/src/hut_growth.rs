@@ -120,7 +120,9 @@ impl GameMap {
             let spot = slots::free_spots_near(&self.ground(), slots::spot_of(door), &taken, 1)
                 .first()
                 .copied();
+            let now = self.now;
             let born = self.spawn(owner, UnitKind::Brave, door);
+            born.bred = Some(now);
             if let Some(spot) = spot {
                 let (x, z) = slots::spot_centre(spot);
                 born.start(Order::MoveTo { x, z });
@@ -173,10 +175,10 @@ impl GameMap {
         self.growth_builders(id);
     }
 
-    /// Pre-gathering: the hut's first occupant brave with nothing in hand goes out to cut a load at the first tree
-    /// with wood in the hut's search order (`wood_search_rank`, round its door's cell; for a tribe with fog, on
+    /// Pre-gathering: the hut's first occupant brave with nothing in hand goes out for a load at the first tree
+    /// with wood or piece on the ground in the hut's search order (`wood_search_rank`, round its door's cell; for a tribe with fog, on
     /// explored cells only), then comes back in with it (the load goes to the next size's site when it builds it
-    /// [guess: where the original's goes is not traced]); with no such tree, the hut is flagged "no wood nearby".
+    /// [guess: where the original's goes is not traced]); with none, the hut is flagged "no wood nearby".
     fn pregather(&mut self, id: crate::building::BuildingId) {
         let Some(b) = self.building_index(id) else {
             return;
@@ -202,21 +204,34 @@ impl GameMap {
             (crate::unit::cell_of(w) - crate::unit::cell_of(v) + size / 2).rem_euclid(size)
                 - size / 2
         };
-        let tree = self
+        let pieces = self
+            .wood
+            .iter()
+            .map(|w| (w.x, w.z))
+            .filter(|&p| {
+                !self.behind_walls(p) && self.units.iter().all(|u| u.fetching() != Some(p))
+            })
+            .map(|at| (at, Order::PickUp { at }));
+        let source = self
             .trees
             .iter()
             .filter(|t| t.wood() > 0)
-            .filter(|t| {
-                let cell = (crate::unit::cell_of(t.x), crate::unit::cell_of(t.z));
+            .map(|t| {
+                let tree = (t.x, t.z);
+                (tree, Order::CutTree { tree })
+            })
+            .chain(pieces)
+            .filter(|&((x, z), _)| {
+                let cell = (crate::unit::cell_of(x), crate::unit::cell_of(z));
                 owner.is_none_or(|o| !self.fogged(o, cell))
             })
-            .filter_map(|t| {
-                wood_search_rank(cells(door.0, t.x), cells(door.1, t.z), turns)
-                    .map(|rank| (rank, (t.x, t.z)))
+            .filter_map(|((x, z), order)| {
+                wood_search_rank(cells(door.0, x), cells(door.1, z), turns)
+                    .map(|rank| (rank, order))
             })
             .min_by_key(|&(rank, _)| rank)
-            .map(|(_, at)| at);
-        let Some(tree) = tree else {
+            .map(|(_, order)| order);
+        let Some(source) = source else {
             self.buildings[b].no_wood_nearby = true;
             return;
         };
@@ -225,7 +240,7 @@ impl GameMap {
         (u.x, u.z) = door;
         u.action = crate::unit::Action::Idle;
         u.clear_queue();
-        self.start_order(k, Order::CutTree { tree });
+        self.start_order(k, source);
         self.units[k].enqueue(Order::Enter { site });
     }
 
@@ -600,6 +615,26 @@ mod tests {
             u.carrying == 1 && u.inside.is_some_and(|x| x.building == hut)
         });
         assert!(back, "in again with its load");
+    }
+
+    #[test]
+    fn a_pregathering_brave_takes_a_piece_lying_nearer_than_any_tree() {
+        let mut map = bare();
+        let hut = built_hut(&mut map, 1, (20 * 512, 20 * 512));
+        house_people(&mut map, hut, 1);
+        let door = map.building(hut).unwrap().door();
+        map.trees.push(crate::tree::Tree::new((30, 21), 0, 4));
+        map.wood
+            .push(crate::wood::WoodPiece::new(door.0 + 1024, door.1));
+        map.pregather(hut);
+        let back = (0..2000).any(|_| {
+            map.tick();
+            map.units
+                .iter()
+                .any(|u| u.carrying == 1 && u.inside.is_some_and(|x| x.building == hut))
+        });
+        assert!(back, "in again with the piece");
+        assert!(map.wood.is_empty());
     }
 
     #[test]

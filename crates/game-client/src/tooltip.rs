@@ -367,6 +367,9 @@ pub fn building_model(
         building: b.id,
         on: b.dismantling,
     });
+    if b.no_wood_nearby && map.hut_grow_target(b).is_some() {
+        model.lines.push("No wood nearby".into());
+    }
     model.bars.extend(map.hut_breed_target(b).map(|target| Bar {
         kind: BarKind::Birth,
         fill: (b.breed.min(target) as u32 * game_core::vault::FULL as u32 / target.max(1) as u32)

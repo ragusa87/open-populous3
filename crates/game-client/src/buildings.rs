@@ -764,6 +764,8 @@ pub fn same_look(drawn: &Building, now: &Building) -> bool {
         collapse: b.collapse.map(collapse),
         breed: 0,
         grow: 0,
+        no_wood_nearby: false,
+        unattended: 0,
         ..b.clone()
     };
     look(drawn) == look(now)

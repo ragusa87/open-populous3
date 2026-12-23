@@ -307,6 +307,9 @@ pub struct Building {
     /// A hut's last pre-gathering found no tree (rev/buildings.md "Who builds the next size": "no wood nearby").
     #[serde(default)]
     pub no_wood_nearby: bool,
+    /// Checks in a row (`work::PLAN_CHECK`) that found nobody working on it, still a plan.
+    #[serde(default)]
+    pub unattended: u8,
 }
 
 /// What a vault of knowledge teaches the tribe praying at it, from the level.
@@ -425,6 +428,7 @@ impl Building {
             breed: 0,
             grow: 0,
             no_wood_nearby: false,
+            unattended: 0,
         }
     }
 

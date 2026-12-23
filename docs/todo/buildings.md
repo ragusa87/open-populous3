@@ -20,7 +20,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 ## Construction
 - [ ] Plan jobs as the original (rev/buildings.md "Flattening jobs, levelling and plans"): handed out every 16 turns, by
   conditions ours skips - at most the type's cap of levellers, scenery on the footprint cleared, own non-workers moved
-  off it, enemies and vehicles on it waited for; a plan nobody works on for 50 checks 128 turns apart is cancelled.
+  off it, enemies and vehicles on it waited for.
 - [ ] [spec] How long the jump of a levelling brave lasts (`unit::JUMP_TICKS`: 3 turns' wait and 10 of jump [guess]), and
   where the circle braves gather on is centred (ours: the footprint's middle).
 - [ ] Computer tribes' idle brave or shaman entering the first own house with room within 16 cells, and their slow
@@ -31,10 +31,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] CC0 sheets: a jump pose for flattening (`Pose::Jump` falls back on arms up) and a hammer pose (`Pose::Hammer`
   falls back on idle). Needs asset authoring.
 - [ ] Walls: a boat hut's jetty side stays open to boats, to check with vehicles ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).
-- [ ] Units trapped behind a door sealed other than by a new placement (a level's layout, two plans placed before
-  either has a door): add a recovery, e.g. move a unit whose door has had no free cell for a while to the nearest
-  free cell outside; un-ignore `work::tests::a_worker_trapped_when_its_only_door_cell_gets_walled_never_gets_out`.
-  Also the design note "a unit standing on a new site's footprint is moved to the nearest free cell" is not done
+- [ ] The design note "a unit standing on a new site's footprint is moved to the nearest free cell" is not done
   ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).
 - [ ] Units inside a building (rev/buildings.md "Flattening jobs, levelling and plans"): the drag box never
   takes housed people (they are off the map), except a drum tower's occupant; stored groups, the Followers page's
@@ -78,15 +75,13 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] A hut standing when a level loads starts breeding cold (`buildings_from_level` → `Building::new`). Guess, to
   check live: such huts are already well along (maybe ~80 % of the target); if confirmed, seed `breed` there only
   ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
-- [ ] Star animation where a bred brave appears ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
+- [ ] [spec] The original's star where a bred brave appears: which sprites and how long (ours: our own gold star, 8
+  turns).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
 - [ ] [spec] Hut pre-gathering: where the load goes (ours: kept in hand, delivered to the next size's site)
   (rev/buildings.md "Who builds the next size"), and the cell order within a ring of the wood search (ours:
-  clockwise from straight out of the door). Show "no wood nearby" (`Building::no_wood_nearby`) in the hut's
-  tooltip or as an alert.
-- [ ] Hut pre-gathering from a wood pile in the zone, as the original lists piles with trees (huts-and-training.md
-  "Pre-gathering"): ours sends the brave to trees only (`GameMap::pregather`).
+  clockwise from straight out of the door).
 - [ ] Training queue, late arrivals: someone let in while another is still walking in restarts its order and joins the
   back of the queue (rev/buildings.md "The queue at the door"); ours only lets one walk in at a time.
 - [ ] [spec] Training huts: which test holds the queue head back while one trains (every term of the code's

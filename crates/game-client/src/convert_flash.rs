@@ -2,7 +2,7 @@
 //! rides on the new person for 8 turns): a world view (`views::WorldView`) of each unit converted less than
 //! `sermon::FLASH` turns ago (`Unit::converted`). With the original files, its sprites (`hfx0-0.dat` 1240-1247,
 //! blended like the dust cloud [guess: the blend is not traced]), one a turn; else a gold star of ours that flares
-//! and fades over the body. Facing the camera, at the convert's drawn place.
+//! and fades over the body. The same star, smaller, flares over a brave a hut has just bred (`Unit::bred`). Facing the camera, at the convert's drawn place.
 
 use crate::camera::{CameraRig, CurveParamsRes};
 use crate::grounded::{Grounded, render_pos};
@@ -29,6 +29,14 @@ const ORIGINAL_FLASH: std::ops::RangeInclusive<usize> = 1240..=1247;
 const LIFT: f32 = 0.25;
 /// Our star's largest size, cells.
 const SIZE: f32 = 0.9;
+
+/// The star over a brave a hut just bred, of that size (ours, its sprites with an install not traced).
+const BORN: f32 = 0.6;
+
+/// When `unit`'s flash or star started: converted, else bred.
+fn flash_start(unit: &Unit) -> Option<Tick> {
+    unit.converted.or(unit.bred)
+}
 
 /// How far (0..1) into its flash a unit converted at `at` is at `now`, None outside it.
 pub fn progress(at: Tick, now: SimNow) -> Option<f32> {
@@ -128,8 +136,7 @@ impl WorldView for ConvertFlashView {
     fn models(map: &GameMap) -> impl Iterator<Item = &Unit> {
         let now = map.now;
         map.units.iter().filter(move |u| {
-            u.converted
-                .is_some_and(|at| (0..=FLASH.get() as i32).contains(&now.since(at)))
+            flash_start(u).is_some_and(|at| (0..=FLASH.get() as i32).contains(&now.since(at)))
         })
     }
 
@@ -138,12 +145,12 @@ impl WorldView for ConvertFlashView {
     }
 
     fn spawn(
-        _: &Unit,
+        unit: &Unit,
         view: &mut EntityCommands,
         (commands, _, _, _, _, star, frames, _): &mut SystemParamItem<Self::Params>,
     ) -> Option<Self> {
         view.insert((Transform::default(), Visibility::Visible));
-        let (mesh, material) = match frames.0.first() {
+        let (mesh, material) = match frames.0.first().filter(|_| unit.converted.is_some()) {
             Some(f) => (f.mesh.clone(), f.material.clone()),
             None => (star.quad.clone(), star.material.clone()),
         };
@@ -169,8 +176,7 @@ impl WorldView for ConvertFlashView {
         let Ok((mut t, mut mesh, mut material)) = sprites.get_mut(self.sprite) else {
             return;
         };
-        let shown = unit
-            .converted
+        let shown = flash_start(unit)
             .and_then(|at| progress(at, now))
             .and_then(|p| {
                 let feet = render_pos(
@@ -189,12 +195,18 @@ impl WorldView for ConvertFlashView {
             return;
         };
         let rotation = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
-        let scale = match frames.0.get(flash_frame(p, frames.0.len())) {
+        let conversion = unit.converted.is_some();
+        let scale = match frames
+            .0
+            .get(flash_frame(p, frames.0.len()))
+            .filter(|_| conversion)
+        {
             Some(f) => {
                 (mesh.0, material.0) = (f.mesh.clone(), f.material.clone());
                 1.0
             }
-            None => star_size(p),
+            None if conversion => star_size(p),
+            None => star_size(p) * BORN,
         };
         *t = Transform {
             translation: at,

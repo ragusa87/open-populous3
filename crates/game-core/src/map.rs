@@ -2734,6 +2734,8 @@ impl GameMap {
             self.tend_vehicle_huts();
             self.tend_huts();
             self.tend_hut_doors(now);
+            self.free_the_walled_in();
+            self.drop_unattended_plans(now);
             self.tend_auto_work();
             self.tend_auto_housing();
         }

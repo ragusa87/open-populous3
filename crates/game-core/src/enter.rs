@@ -52,6 +52,9 @@ pub fn joins_now(idle: u32) -> bool {
     idle >= JOIN_IDLE && (idle - JOIN_IDLE) % JOIN_RETRY == 0
 }
 
+/// How far out an open cell is looked for around a walled-in door (cells) `[ours]`.
+const WALLED_IN_REACH: i32 = 12;
+
 impl GameMap {
     /// The player's built building with room for people (`BuildingKind::capacity`) whose footprint,
     /// grown by `ENTER_MARGIN`, holds `at`: a click there sends followers in.
@@ -270,6 +273,50 @@ impl GameMap {
             if let Some(i) = pulled {
                 self.units[i].go_enter(id, door);
             }
+        }
+    }
+
+    /// Those ordered away from a building whose door another one has walled shut (a level's layout, two plans placed
+    /// before either had a door) are put down on the nearest open cell outside and walk on from there `[ours]`.
+    /// Every turn: a walk that finds no way soon trades its target for the nearest place in reach.
+    pub(crate) fn free_the_walled_in(&mut self) {
+        for i in 0..self.units.len() {
+            let u = &self.units[i];
+            let (Some(inside), None, true) = (u.inside, u.work, u.is_alive()) else {
+                continue;
+            };
+            let (Action::Walking { to } | Action::Stranded { to }) = u.action else {
+                continue;
+            };
+            let door = (
+                crate::unit::cell_of(inside.door.0),
+                crate::unit::cell_of(inside.door.1),
+            );
+            let shut = |c| self.walls.at(c).is_some_and(|b| b != inside.building);
+            if !shut(door) {
+                continue;
+            }
+            let size = self.terrain.size() as i32;
+            let r = WALLED_IN_REACH;
+            let out = (-r..=r)
+                .flat_map(|dz| (-r..=r).map(move |dx| (dx, dz)))
+                .map(|(dx, dz)| {
+                    let cell = (
+                        (door.0 + dx).rem_euclid(size),
+                        (door.1 + dz).rem_euclid(size),
+                    );
+                    (dx * dx + dz * dz, cell)
+                })
+                .filter(|&(_, c)| {
+                    self.walls.at(c).is_none() && !crate::unit::is_sea(&self.terrain, c)
+                })
+                .min();
+            let Some((_, cell)) = out else { continue };
+            let middle = |c: i32| (c * 512 + 256) as u16;
+            let u = &mut self.units[i];
+            u.inside = None;
+            (u.x, u.z) = (middle(cell.0), middle(cell.1));
+            u.start(Order::MoveTo { x: to.0, z: to.1 });
         }
     }
 

@@ -897,6 +897,9 @@ pub struct Unit {
     /// When a preacher converted it (sermon.rs): the conversion's flash rides on it for `sermon::FLASH` turns from
     /// then (client).
     pub converted: Option<Tick>,
+    /// When a hut bred it: a star flares where it appears.
+    #[serde(default)]
+    pub bred: Option<Tick>,
     /// The person her cast is on (`GameMap::cast_on`): the spell's shot follows it.
     cast_on: Option<UnitId>,
     /// Her walk to cast on foot (`steer`): straight at the target, no route.
@@ -957,6 +960,7 @@ impl Unit {
             ordered_move: false,
             brisk: 0,
             converted: None,
+            bred: None,
             cast_on: None,
             steer: None,
             lead: None,

@@ -546,9 +546,10 @@ clears (someone else steps off the door cell), a dead end for one that never doe
 only cell outside the door): `placement::can_place` (below) now stops a *new* placement from sealing a door this
 way (`nothing_may_wall_a_door_shut_either_ones`; the blueprint's red preview checks it too,
 `a_plan_that_would_wall_a_neighbours_door_shut_is_refused_and_shows_red`), but a door already sealed some other way
-(a layout already on the map, or two plans placed before either has a door) still traps whoever is inside for good:
-`Unit::tick`'s inside-a-building branch always retries the door (repro, ignored:
-`work::tests::a_worker_trapped_when_its_only_door_cell_gets_walled_never_gets_out`; [backlog](../todo/buildings.md)).
+(a layout already on the map, or two plans placed before either has a door) would trap whoever is inside: anyone ordered
+away from such a building is put down on the nearest open cell outside, and walks on from there `[ours]`
+(`GameMap::free_the_walled_in`). A plan nobody has worked on for 50 checks 128 turns apart is taken away, its wood
+lost (`GameMap::drop_unattended_plans`; rev/buildings.md "Flattening jobs, levelling and plans").
 Units inside a building are hidden but can still be selected with a box (what the original allows is not checked).
 Into a building only `Unit::enter`: straight from the door. Design notes:
 Buildings and construction sites block walking over their footprint (`BuildingKind::footprint` turned with the

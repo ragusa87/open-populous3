@@ -95,6 +95,10 @@ pub fn fetch_budget(assigned: usize, needed: usize) -> usize {
     (assigned / 2).max(1).min(needed)
 }
 
+/// How often a plan's workers are looked for, and after how many looks in vain it goes.
+const PLAN_CHECK: crate::time::Every = crate::time::Every::new(128);
+const PLAN_CHECKS: u8 = 50;
+
 impl GameMap {
     /// The building whose stored corner is `site`.
     pub fn building_at_corner(&self, site: (u16, u16)) -> Option<usize> {
@@ -138,6 +142,26 @@ impl GameMap {
             return;
         };
         self.remove_building(i);
+    }
+
+    /// A plan nobody has worked on for `PLAN_CHECKS` checks is taken away, its wood lost (rev/buildings.md "Flattening
+    /// jobs, levelling and plans").
+    pub(crate) fn drop_unattended_plans(&mut self, now: crate::time::Tick) {
+        if !PLAN_CHECK.fires(now, 0) {
+            return;
+        }
+        for b in (0..self.buildings.len()).rev() {
+            if self.buildings[b].stage() != Stage::Blueprint {
+                continue;
+            }
+            let id = self.buildings[b].id;
+            let attended = self.workers(id).next().is_some();
+            let plan = &mut self.buildings[b];
+            plan.unattended = if attended { 0 } else { plan.unattended + 1 };
+            if plan.unattended >= PLAN_CHECKS {
+                self.remove_building(b);
+            }
+        }
     }
 
     /// Switches dismantling of `player`'s building `building` (id), flat and taking wood. On, everyone
@@ -1147,6 +1171,26 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_nobody_works_on_goes_after_50_checks() {
+        let mut map = sandbox();
+        let site = place(&mut map, BuildingKind::Hut { size: 1 }, corner(24, 0), &[]);
+        let id = map.buildings[site].id;
+        let check = |map: &mut GameMap, n: u32| {
+            map.drop_unattended_plans(crate::time::Tick::from_wire(n * 128));
+        };
+        (1..50).for_each(|n| check(&mut map, n));
+        assert!(map.building(id).is_some());
+        let brave = braves(&map, 1)[0];
+        let i = map.unit_index(brave).unwrap();
+        map.units[i].work = Some(id);
+        check(&mut map, 50);
+        assert_eq!(map.building(id).unwrap().unattended, 0, "counted afresh");
+        map.units[i].work = None;
+        (51..101).for_each(|n| check(&mut map, n));
+        assert!(map.building(id).is_none());
+    }
+
+    #[test]
     fn residents_stay_housed_through_a_repair_only_the_builder_is_released() {
         let mut map = sandbox();
         let hut = map
@@ -1529,13 +1573,11 @@ mod tests {
     /// it for good, and no order (a formation move among them) can free it, since leaving by the door
     /// is the only way out of a building under construction (docs/specs/buildings.md "Walking around
     /// buildings") and nothing ever reopens or routes around a blocked door. `placement::can_place`
-    /// (`nothing_may_wall_a_door_shut_either_ones`) now stops a *new* placement from causing this, but
-    /// this test seals the door with `add_building` directly (standing for a layout already on the map,
-    /// e.g. an original level) to show that door still has no rescue once sealed - unfixed; the worker
-    /// needs its own recovery (TODO).
+    /// (`nothing_may_wall_a_door_shut_either_ones`) stops a *new* placement from causing this; this
+    /// test seals the door with `add_building` directly (standing for a layout already on the map,
+    /// e.g. an original level): ordered away, it is put down outside (`GameMap::free_the_walled_in`).
     #[test]
-    #[ignore = "known bug: a worker whose door is already sealed (not by a fresh placement) has no way out"]
-    fn a_worker_trapped_when_its_only_door_cell_gets_walled_never_gets_out() {
+    fn a_worker_trapped_when_its_only_door_cell_gets_walled_gets_out_when_ordered_away() {
         let mut map = sandbox();
         let units = braves(&map, 6);
         let site = place(
@@ -1595,12 +1637,13 @@ mod tests {
         }
         for &id in &trapped {
             let u = map.units.iter().find(|u| u.id == id).unwrap();
-            assert_eq!(
-                (u.x, u.z),
-                far,
-                "brave {} never reached the order's target, stuck inside {:?}",
+            assert!(
+                u.inside.is_none() && torus_dist2((u.x, u.z), far) < 2048 * 2048,
+                "brave {} never reached the order's target {far:?}, inside {:?}, at {:?} {:?}",
                 id.raw(),
-                u.inside
+                u.inside,
+                (u.x, u.z),
+                u.action
             );
         }
     }

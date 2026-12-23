@@ -127,8 +127,8 @@ hut (max size) hides the red bar, it does not show it at 0.
    documented simplification, since the real population at that exact moment isn't threaded through to there;
    the very next breeding tick recomputes the real target anyway. A hut already standing when a level loads
    (`buildings_from_level`, through the plain `Building::new`) starts at `breed` 0, with no head start at all
-   [ours, not checked against the original]. The tooltip shows the green and red bars (`tooltip.rs`). Later: a
-   small star animation where the brave appears (client).
+   [ours, not checked against the original]. The tooltip shows the green and red bars (`tooltip.rs`). A
+   small star flares over the new brave (`Unit::bred`, `convert_flash.rs`) `[ours]`.
 6. **Growing** (red bar, done - `hut_growth.rs`): every `GROW_EVERY` (16 turns [exe]), a small or medium hut (a
    large one has no next size) with nobody inside is left alone (kept, not reset [exe, confirmed]); otherwise
    `grow` gains `GROW_STEP` (8) x occupants [exe, confirmed - not this entry's own earlier "a little faster with
@@ -158,9 +158,9 @@ hut (max size) hides the red bar, it does not show it at 0.
      hand goes out to cut a load and comes back in. The tree is the first with wood in the hut's search order
      (`hut_growth::wood_search_rank`, rev/buildings.md "Who builds the next size"): rings of whole cells round
      the door's cell, out to ring 16, each clockwise from straight out of the door [guess: the order within a
-     ring], on explored cells only for a tribe with fog. The original lists wood piles in the same zone; ours
-     trees only. With no such tree the hut is flagged "no wood nearby" (`Building::no_wood_nearby`, cleared at
-     each try). Very likely the community's "three pieces start the upgrade, only two are used". Where that wood
+     ring], on explored cells only for a tribe with fog. Pieces of wood on the ground count like trees, as in
+     the original. With neither the hut is flagged "no wood nearby" (`Building::no_wood_nearby`, cleared at
+     each try; its tooltip says so). Very likely the community's "three pieces start the upgrade, only two are used". Where that wood
      ends up is not traced: ours keeps it in the brave's hands, delivered to the next size's site when it builds
      it [guess].
 
