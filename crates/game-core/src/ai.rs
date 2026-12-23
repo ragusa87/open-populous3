@@ -1089,37 +1089,28 @@ impl GameMap {
     /// check for enough free people is not traced exactly] or with no living shaman. Ours sends them at once: no
     /// held wait, so never a second request queued.
     pub(crate) fn ai_defend_shaman(&mut self, owner: TribeId, n: i32) {
-        let Some(i) = self.ai_index(owner) else {
+        let Some(shaman) = self
+            .shaman_of(owner)
+            .filter(|s| s.is_alive())
+            .map(|s| (s.x, s.z))
+        else {
             return;
         };
-        if n <= 0 || !self.shaman_of(owner).is_some_and(|s| s.is_alive()) {
+        if n <= 0 {
             return;
         }
         let n = n as usize;
-        let mut free: Vec<(UnitId, UnitKind)> = self
+        let free = self
             .units
             .iter()
             .filter(|u| u.owner == owner && u.kind != UnitKind::Shaman && free_follower(u))
-            .map(|u| (u.id, u.kind))
-            .collect();
-        if free.len() < n {
+            .count();
+        if free < n {
             return;
         }
-        let mut picked = Vec::new();
-        for (kind, share) in AWAY_SHARES {
-            let quota = (self.ai[i].attrs[share].max(0) as usize * n / 100).min(n - picked.len());
-            let mut taken = 0;
-            free.retain(|&(id, k)| {
-                if k == kind && taken < quota {
-                    taken += 1;
-                    picked.push(id);
-                    false
-                } else {
-                    true
-                }
-            });
-        }
-        picked.extend(free.iter().take(n - picked.len()).map(|&(id, _)| id));
+        let picked = self.ai_recruit(owner, shaman, n, |u| {
+            u.kind != UnitKind::Shaman && free_follower(u)
+        });
         for unit in picked {
             self.apply(&Command::OrderUnit {
                 player: owner,
@@ -1127,6 +1118,40 @@ impl GameMap {
                 order: Order::Guard,
             });
         }
+    }
+
+    /// Up to `n` of `owner`'s people `eligible` for a task anchored at `anchor` (rev/ai.md "ATTACK, PUT_PERSON_IN_DT
+    /// and the vehicle tasks", "Worker selection and building sites" [exe]): each type its `AWAY_*` share of `n`
+    /// (share x n / 100), the nearest first (`ai_pick`), then any type for the rest.
+    pub(crate) fn ai_recruit(
+        &self,
+        owner: TribeId,
+        anchor: (u16, u16),
+        n: usize,
+        eligible: impl Fn(&crate::unit::Unit) -> bool,
+    ) -> Vec<UnitId> {
+        let Some(i) = self.ai_index(owner) else {
+            return Vec::new();
+        };
+        let skip = crate::ai_pick::Skip::default();
+        let mut picked: Vec<UnitId> = Vec::new();
+        for (kind, share) in AWAY_SHARES {
+            let quota = (self.ai[i].attrs[share].max(0) as usize * n / 100).min(n - picked.len());
+            if quota == 0 {
+                continue;
+            }
+            let found = self.ai_pick(anchor, quota, skip, |u| {
+                u.owner == owner && u.kind == kind && !picked.contains(&u.id) && eligible(u)
+            });
+            picked.extend(found);
+        }
+        if picked.len() < n {
+            let rest = self.ai_pick(anchor, n - picked.len(), skip, |u| {
+                u.owner == owner && !picked.contains(&u.id) && eligible(u)
+            });
+            picked.extend(rest);
+        }
+        picked
     }
 
     /// `SEND_SHAMEN_DEFENDERS_HOME` (same section): every one of the tribe's people guarding its shaman walks to the
@@ -1514,21 +1539,15 @@ impl GameMap {
         else {
             return AttackResult::NoTarget;
         };
-        let fighters: Vec<UnitId> = self
-            .units
-            .iter()
-            .filter(|u| {
-                u.owner == owner
-                    && u.is_alive()
-                    && u.kind.stats().fights
-                    && u.is_free()
-                    && u.work.is_none()
-                    && u.aboard.is_none()
-                    && u.queued_patrol().is_empty()
-            })
-            .take(count.max(0) as usize)
-            .map(|u| u.id)
-            .collect();
+        let anchor = self.ai_home(owner).unwrap_or((0, 0));
+        let fighters = self.ai_recruit(owner, anchor, count.max(0) as usize, |u| {
+            u.kind != UnitKind::Shaman
+                && u.kind.stats().fights
+                && u.is_free()
+                && u.work.is_none()
+                && u.aboard.is_none()
+                && u.queued_patrol().is_empty()
+        });
         let fighters = match voyage {
             Some((kind, bring_back)) => {
                 self.ai_embark(owner, kind, target, fighters, damage, bring_back)
@@ -2029,6 +2048,23 @@ mod tests {
         let dz = crate::unit::torus_delta(home.1 & !511, b.z);
         assert!(dz >= 0, "south of home: {dz}");
         assert!(dz <= 8 * 512, "near: an inner ring");
+    }
+
+    #[test]
+    fn a_recruit_takes_each_type_s_share_nearest_first_then_any_type() {
+        let mut map = map_with_ai(TribeId::Blue);
+        let at = |dx: u16| (32 * 512 + dx * 512, 32 * 512);
+        let far_warrior = map.spawn(TribeId::Blue, UnitKind::Warrior, at(9)).id;
+        let near_warrior = map.spawn(TribeId::Blue, UnitKind::Warrior, at(3)).id;
+        let brave = map.spawn(TribeId::Blue, UnitKind::Brave, at(1)).id;
+        map.ai_set_attr(TribeId::Blue, InternalVar(1012), 50);
+        let picked = map.ai_recruit(TribeId::Blue, at(0), 2, |u| u.kind != UnitKind::Shaman);
+        assert_eq!(
+            picked,
+            [near_warrior, brave],
+            "half warriors, the nearest; then the nearest of any type"
+        );
+        assert!(!picked.contains(&far_warrior));
     }
 
     #[test]

@@ -48,8 +48,8 @@ live: when red trains, and what the bridge really triggers".
   by the home point); with more crewed vehicles of its class than `PREF_*_DRIVERS`, its riders get off towards
   the home point instead.
 - [ ] Worker picks as the original for the other recruiters (rev/ai.md "Worker selection and building sites";
-  `GameMap::ai_pick`/`ai_pick_one`, `ai_pick.rs`, used by the builders so far): `ATTACK`, `DEFEND_SHAMEN`, guards,
-  preachers (ours 18 cells), garrisons still take id order or their own nearest.
+  `GameMap::ai_pick`/`ai_pick_one`/`ai_recruit`, used by the builders, `ATTACK`, `DEFEND_SHAMEN` and the tower
+  garrisons so far): guards (`ai_guard.rs`) and preachers (ours 18 cells) still take id order or their own nearest.
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
@@ -89,8 +89,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 - [ ] `SET_ATTACK_VARIABLE`'s later codes (rev/ai.md "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks"): the
   attack overwrites its 0 as it runs, 6 too few vehicles, 4 nobody to send by vehicle, 51 nobody left to attack,
   52 attacked but the regroup timed out, 5 ended otherwise (ours: only 0, 1 and 3).
-- [ ] `ATTACK`'s gathering (same section): each type's share of `num`, nearest first, then any type for the rest,
-  setting off as soon as anyone was recruited; the group moves together and regroups before the attack orders.
 - [ ] `ATTACK_BY_BOAT`/`_BALLOON` (same section): dropped (result 6) when the tribe has fewer than
   `ceil(force / seats)` ready vehicles of the kind; ours lets the rest walk.
 - [ ] `VEHICLE_PATROL` (same section): one errand per call, firewarriors only, a single pass of moves to its

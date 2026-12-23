@@ -688,8 +688,8 @@ Other ON/OFF switches:
   `AWAY_*` shares (n x share / 100, then any type to make up n), one request at a time.
   `SEND_SHAMEN_DEFENDERS_HOME` sends every one of the tribe's guards home (the first AI building site, else the
   start point). **Implemented** (`GameMap::ai_defend_shaman`, `ai_send_shaman_defenders_home`): the shares filled in
-  the order brave, warrior, preacher, spy, firewarrior [guess], each in id order; nothing when fewer than `n` are
-  free [guess]; sent at once with `Order::Guard` (no held wait, so no second request to drop); home is `ai_home`.
+  the order brave, warrior, preacher, spy, firewarrior, each the nearest the shaman first (`ai_recruit`, the
+  computer's worker pick); nothing when fewer than `n` are free [guess]; sent at once with `Order::Guard` (no held wait, so no second request to drop); home is `ai_home`.
 - The six `[DONT_]TARGET_*` commands switch on or off targeted casts by the computer's own shaman, every
   4 x `SHAMEN_BLAST` turns: `TARGET_BLUE_SHAMAN` Lightning at the target tribe's shaman in range,
   `TARGET_BLUE_DRUM_TOWERS` Lightning at its first drum tower garrisoned by a firewarrior or preacher,
@@ -1592,14 +1592,13 @@ end
     training hut itself (room for one, the rest queue at the door, huts-and-training.md "Training huts"); the
     attribute is not read. `TRAIN_PEOPLE_NOW`'s every-128-turns refill on level 1 gives 2 warriors because the
     script's warrior count (`INT_M_PERSON_WARRIOR`) rises only when a warrior comes out, which ours does too.
-  - `DO ATTACK` is the one task the sweep never enqueues itself (the native AI never decides to attack). The chosen
-    fighters first gather (`ai_muster.rs`) at the `SET_DRUM_TOWER_POS` spot, else the reincarnation site, unless
+  - `DO ATTACK` is the one task the sweep never enqueues itself (the native AI never decides to attack). The fighters
+    are each type's `AWAY_*` share of `num`, the nearest the home point first, then any type for the rest
+    (`ai_recruit`; free followers, not the shaman), and set off with however many there are. They first gather (`ai_muster.rs`) at the `SET_DRUM_TOWER_POS` spot, else the reincarnation site, unless
     `INT_ATTR_DONT_GROUP_AT_DT` > 0; they set off once all are within `GATHERED_CELLS` (3) of it or after `MUSTER_WAIT`
     (20 s), both guesses. With an `m1` marker the force then gathers again at its cell centre the same way
-    (`Muster::then`), and only then attacks; without a first gathering point it gathers at `m1` only. `damage` tracks a `Sortie` per force (`GameMap::ai_record_sortie_damage` on `WorldEvent::Damage`,
-    `tend_ai_sorties` calling survivors home with an `Order::MoveTo` once dealt or the target is dead): hit points
-    against a person, wear against a building (`GameMap::wear`, from hacking, firewarrior bolts and
-    `WorldEvent::Wear`'s `from`) [guess: the original's unit for a building is not traced].
+    (`Muster::then`), and only then attacks; without a first gathering point it gathers at `m1` only. `damage` tracks a `Sortie` per force, its kill score (`GameMap::ai_credit_kill`,
+    `tend_ai_sorties` calling survivors home with an `Order::MoveTo` once reached or the target is dead).
   - Auto-cast: `SET_SPELL_ENTRY` slots are checked every `REACTIVE_EVERY` (8 ticks, a guess) by
     `tend_ai_spellcasting`/`ai_cast_if_ready`: she casts the first slot with `min_people` enemies within the spell's
     `cast_range` whose `base` flag matches whether she is within the base watch (`ai_base_watch`:
