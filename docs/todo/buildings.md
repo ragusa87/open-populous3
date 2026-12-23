@@ -88,10 +88,5 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   ([huts-and-training.md "Balance and game turns"](../specs/huts-and-training.md#balance-and-game-turns)).
 
 ## Reincarnation site
-- [ ] The levelling's two flags as the original (rev/worship.md "Levelling"): the site build/rebuild converts
-  wildmen and hurts nobody; only the levelling a dead shaman's spirit makes 5 turns before her rebirth (her tribe without a
-  living shaman, still with people) hurts enemies, and converts nobody (ours: both, always). It sets alight every
-  tree, plant and wood piece on the ground not already burning, with no wood test (ours: every tree standing with
-  wood).
 - [ ] Check the level 7 intro flyby and the site-build input lock do not fight over the camera.
 - [ ] The levelling ring's small sparkles live out their 6 turns instead of going with the levelling.

@@ -618,8 +618,11 @@ units.md "Reincarnation site". From rev/worship.md "Reincarnation sites", "Build
 - The ritual's own levelling (`level_growing`, [exe] rev/buildings.md "Flattening jobs, levelling and plans"): its disc
   grows 160 a turn over 21 turns, but only the 45 cells of distance rings 0-3 take part, each moving at most 128 a
   turn (`LEVEL_STEP`) towards the site's height, twice for a ring's first cell; it wraps at the map's edge. What it
-  reaches (`GameMap::sweep_levelling`, rev/worship.md "Levelling"): wildmen become the tribe's braves, enemies but the
-  shaman panic and lose half their kind's life, trees catch fire, swamps go.
+  reaches (`GameMap::sweep_levelling`, rev/worship.md "Levelling", "The two flags"): wildmen become the tribe's braves,
+  enemies untouched; every tree, plant and wood piece not already burning catches fire, whatever its wood; swamps
+  go. The levelling a dead shaman's spirit makes 5 turns before her rebirth (`UnitEvent::LevelSiteSoon`, her tribe
+  still with people) does the same but hurts instead of converting: enemies but the shaman panic and lose half
+  their kind's life, no wildman converted (`site::Levelling::Rebirth`).
 - `ReincarnationSite::animated` (real levels, `sites_from_level`; false for sandboxes, generated maps and dev sites,
   which keep an instantly usable shaman) gates `Action::BuildingSite`/`SiteBuildState` on the shaman (`site.rs`):
   settle 12 turns, the levelling, then one `SiteShot` (standard shot, 1400 units a turn) per slot a turn apart in

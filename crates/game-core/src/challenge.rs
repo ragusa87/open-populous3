@@ -518,10 +518,21 @@ mod tests {
             |m: &GameMap| matches!(m.unit(shaman).unwrap().action, Action::Casting { .. });
         assert_eq!(until(&mut map, 200, casting), None, "not cast again");
         let reborn = crate::unit::REINCARNATION.get();
-        until(&mut map, 400 + reborn, |m| {
-            matches!(m.unit(shaman).unwrap().action, Action::Melee { .. })
-        })
-        .expect("in a melee");
+        let in_melee = |m: &GameMap| matches!(m.unit(shaman).unwrap().action, Action::Melee { .. });
+        if until(&mut map, 400, in_melee).is_none() {
+            until(&mut map, reborn + crate::unit::PANIC_TICKS.get(), |m| {
+                m.unit(shaman).unwrap().is_alive() && m.unit(w).unwrap().action == Action::Idle
+            })
+            .expect("reborn, and her rebirth's panic over");
+            map.apply(&Command::OrderUnit {
+                player: TribeId::Red,
+                unit: w,
+                order: Order::Attack {
+                    target: Target::Unit(shaman),
+                },
+            });
+            until(&mut map, 400, in_melee).expect("in a melee");
+        }
         let fireballs = map.spell_shots.len();
         let near = map
             .unit(shaman)

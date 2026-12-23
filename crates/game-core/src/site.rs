@@ -216,11 +216,27 @@ impl ReincarnationSite {
     }
 }
 
+/// Who spawned a levelling, which sets its two flags (rev/worship.md "Levelling", "The two flags" [exe]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Levelling {
+    /// The site's build or rebuild: wildmen converted, enemies untouched.
+    Build,
+    /// A dead shaman's spirit, 5 turns before her rebirth, her tribe still with people: enemies hurt, nobody
+    /// converted.
+    Rebirth,
+}
+
 impl crate::map::GameMap {
     /// The levelling of `owner`'s site, its turn `done`, on what stands where it reaches (rev/worship.md "Levelling"
-    /// [exe], its two flags taken as always set [guess]): wildmen become braves of `owner`; enemies, not the shaman nor
-    /// anyone already panicking, panic and lose half their kind's life; trees catch fire; swamps go. What to apply next.
-    pub(crate) fn sweep_levelling(&mut self, owner: TribeId, done: Ticks) -> Vec<WorldEvent> {
+    /// [exe]): a `Build`'s wildmen become braves of `owner`; a `Rebirth`'s enemies, not the shaman nor anyone already
+    /// panicking, panic and lose half their kind's life; every tree, plant and wood piece not already burning
+    /// catches fire, whatever its wood; swamps go. What to apply next.
+    pub(crate) fn sweep_levelling(
+        &mut self,
+        owner: TribeId,
+        done: Ticks,
+        by: Levelling,
+    ) -> Vec<WorldEvent> {
         let Some(site) = self.sites.iter().find(|s| s.owner == owner && s.enabled) else {
             return Vec::new();
         };
@@ -238,9 +254,10 @@ impl crate::map::GameMap {
             u.is_alive() && u.in_the_open() && u.inside.is_none() && cells.contains(&u.cell())
         }) {
             match u.kind {
-                UnitKind::Wildman => converted.push(u.id),
-                UnitKind::Shaman | UnitKind::AngelOfDeath => {}
-                _ if self.tribes.friendly(owner, u.owner)
+                UnitKind::Wildman if by == Levelling::Build => converted.push(u.id),
+                UnitKind::Wildman | UnitKind::Shaman | UnitKind::AngelOfDeath => {}
+                _ if by != Levelling::Rebirth
+                    || self.tribes.friendly(owner, u.owner)
                     || matches!(u.action, crate::unit::Action::Panicking { .. }) => {}
                 kind => {
                     events.push(WorldEvent::Damage {
@@ -253,11 +270,22 @@ impl crate::map::GameMap {
                 }
             }
         }
+        let cell_at = |x: u16, z: u16| (crate::unit::cell_of(x), crate::unit::cell_of(z));
+        let mut burning: Vec<(i32, i32)> = self
+            .trees
+            .iter()
+            .filter(|t| t.burning.is_none())
+            .map(|t| t.cell())
+            .chain(self.plants.iter().map(|p| cell_at(p.x, p.z)))
+            .chain(self.wood.iter().map(|w| cell_at(w.x, w.z)))
+            .filter(|c| cells.contains(c))
+            .collect();
+        burning.sort_unstable();
+        burning.dedup();
         events.extend(
-            self.trees
-                .iter()
-                .filter(|t| t.burning.is_none() && t.wood() > 0 && cells.contains(&t.cell()))
-                .map(|t| WorldEvent::BurnCell { cell: t.cell() }),
+            burning
+                .into_iter()
+                .map(|cell| WorldEvent::BurnCell { cell }),
         );
         let cell_of = crate::unit::cell_of;
         self.effects.retain(|_, e| {
@@ -519,7 +547,7 @@ mod tests {
     }
 
     #[test]
-    fn the_levelling_panics_enemies_burns_trees_clears_swamps_and_converts() {
+    fn a_rebirth_levelling_panics_enemies_and_a_build_converts_both_burn_and_clear_swamps() {
         use crate::map::GameMap;
         let mut map = GameMap::sandbox_walk();
         map.units.clear();
@@ -535,9 +563,18 @@ mod tests {
             .spawn(TribeId::Red, UnitKind::Brave, (36 * 512, 30 * 512))
             .id;
         map.add_effect(crate::swamp::effect(TribeId::Red, at));
-        let events = map.sweep_levelling(TribeId::Blue, LEVEL_TICKS);
+        map.wood.push(crate::wood::WoodPiece::new(at.0, at.1));
+        let events = map.sweep_levelling(TribeId::Blue, LEVEL_TICKS, Levelling::Rebirth);
         assert!(events.contains(&WorldEvent::Panic { unit: foe }));
-        assert_eq!(events.len(), 2, "one hurt and panicking: {events:?}");
+        assert!(
+            events.contains(&WorldEvent::BurnCell { cell: (31, 30) }),
+            "the wood piece"
+        );
+        assert_eq!(
+            events.len(),
+            3,
+            "one hurt and panicking, one burn: {events:?}"
+        );
         assert!(
             [own, far]
                 .iter()
@@ -545,13 +582,22 @@ mod tests {
         );
         assert_eq!(
             map.unit(wild).unwrap().owner,
-            crate::tribes::Owner::Tribe(TribeId::Blue)
+            crate::tribes::Owner::Wild,
+            "a rebirth converts nobody"
         );
         assert!(map.effects.iter().next().is_none(), "no swamp left");
+        map.wood.clear();
         map.apply_events(events);
         assert!(
-            map.sweep_levelling(TribeId::Blue, LEVEL_TICKS).is_empty(),
+            map.sweep_levelling(TribeId::Blue, LEVEL_TICKS, Levelling::Rebirth)
+                .is_empty(),
             "once while panicking"
+        );
+        let events = map.sweep_levelling(TribeId::Blue, LEVEL_TICKS, Levelling::Build);
+        assert!(events.is_empty(), "a build hurts nobody: {events:?}");
+        assert_eq!(
+            map.unit(wild).unwrap().owner,
+            crate::tribes::Owner::Tribe(TribeId::Blue)
         );
     }
 

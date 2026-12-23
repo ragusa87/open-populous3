@@ -26,7 +26,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] buildings.md: a refused plan's message only after a refused click.
 - [x] buildings.md: the bred brave's star at the door.
 - [x] buildings.md: hut pre-gathering (wood dropped at the door, search order).
-- [ ] buildings.md: the levelling's two flags.
+- [x] buildings.md: the levelling's two flags.
 - [ ] buildings.md: burning building's fires from the shape file.
 - [ ] units.md: vehicle huts' idle crew point.
 - [ ] units.md: a shaman aboard casting out of range.

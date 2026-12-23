@@ -2839,18 +2839,25 @@ impl GameMap {
                         site.filter(|s| !s.animated)
                             .map(|s| s.flatten_for_spawn(&mut self.terrain)),
                     );
+                    if let Some(s) = site.filter(|s| peopled.contains(&Owner::Tribe(s.owner))) {
+                        levelling.push((
+                            s.owner,
+                            crate::site::LEVEL_TICKS,
+                            crate::site::Levelling::Rebirth,
+                        ));
+                    }
                 }
                 Some(UnitEvent::SiteLevelling { done, .. }) => {
                     dirty.extend(site.map(|s| s.level_growing(&mut self.terrain, done)));
-                    levelling.extend(site.map(|s| (s.owner, done)));
+                    levelling.extend(site.map(|s| (s.owner, done, crate::site::Levelling::Build)));
                 }
                 Some(UnitEvent::Gone) => gone.push(unit.id),
                 Some(event) => events.push((i, event)),
                 None => {}
             }
         }
-        for (owner, done) in levelling {
-            let swept = self.sweep_levelling(owner, done);
+        for (owner, done, by) in levelling {
+            let swept = self.sweep_levelling(owner, done, by);
             dirty.extend(self.apply_events(swept));
         }
         for (i, event) in events {
