@@ -821,8 +821,9 @@ confirmed as task 24").
   (`start_sermons`), as many as come, until re-tasked. Not modelled: the task-slot gate (ours has no slots), the
   attack-a-place walk and the sermon-at-a-place order (a plain walk, the scan does the rest);
   `SEND_ALL_PEOPLE_TO_MARKER` as the original (`ai_marker.rs`, `GameMap::ai_send_all_to`): every person of the
-  tribe but the drowning and ghosts, one point (`GameMap::rally_point`: the first of 23 cells along an outward
-  square spiral round the marker cell with no corner at sea level, a gentle quarter, no wall and no blocker; its
+  tribe but the drowning and ghosts, one point (`GameMap::rally_point`: the first of 23 cells along the original's
+  square spiral round the marker cell, ring 1 from (-1, +1) then ring 2, never the marker's own (`ai_site::spiral`),
+  with no corner at sea level, a gentle quarter, no wall and no blocker; its
   centre, the 2x2 snap read as a cell centre [guess]), then a player's right click to it (`move_orders`: each to
   its own standing spot round it). Those inside a building come out at its door first [guess].
 - `SET_DRUM_TOWER_POS x z` sets the main drum tower, which is also the attack gathering point. If the spot is

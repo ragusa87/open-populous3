@@ -17,11 +17,9 @@ live: when red trains, and what the bridge really triggers".
   only red's base defence (radius 7) reacts, sending its warrior and braves together.
 
 ## Native engine
-- [ ] `SEND_ALL_PEOPLE_TO_MARKER`'s point (rev/ai.md "Rally details, the wildmen task's start check, the drum tower
-  garrison, the flyby tooltip"): the spiral never tries the marker's own cell; ring 1 from (-1, +1) cells, then
-  ring 2 from (-2, +2), 23 tries, in the original's order. Housed people come out and walk as ours do; passengers
-  follow rev/vehicles.md "Vehicle passengers given an order" (off at the vehicle's exit point, else they stay
-  aboard and a driver takes the vehicle towards the point).
+- [ ] `SEND_ALL_PEOPLE_TO_MARKER`'s passengers (rev/ai.md "Rally details, the wildmen task's start check, the drum
+  tower garrison, the flyby tooltip"): they follow rev/vehicles.md "Vehicle passengers given an order" (off at the
+  vehicle's exit point, else they stay aboard and a driver takes the vehicle towards the point).
 - [ ] Get-wildmen task (`ai_marker::WildHunt`) start check (rev/ai.md "Rally details, the wildmen task's start
   check, the drum tower garrison, the flyby tooltip"): with no boat or balloon owned, the shaman goes only if a
   route exists from her to the target cell, else the task is dropped; owning any vehicle skips the test (she is not

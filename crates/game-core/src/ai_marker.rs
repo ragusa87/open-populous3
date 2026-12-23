@@ -44,33 +44,6 @@ pub struct WildHunt {
     pub counter: u16,
 }
 
-/// The first `n` offsets of an outward square spiral: the centre, then legs of 1, 1, 2, 2, 3, 3... cells turning
-/// east, +z, west, -z [the original's turn order is not given: rev/ai.md names only an outward square spiral].
-pub fn square_spiral(n: usize) -> Vec<(i32, i32)> {
-    let mut out = Vec::with_capacity(n);
-    let (mut x, mut z) = (0i32, 0i32);
-    let mut leg = 1;
-    let dirs = [(1, 0), (0, 1), (-1, 0), (0, -1)];
-    let mut d = 0;
-    out.push((0, 0));
-    while out.len() < n {
-        for _ in 0..2 {
-            let (dx, dz) = dirs[d % 4];
-            for _ in 0..leg {
-                if out.len() >= n {
-                    return out;
-                }
-                x += dx;
-                z += dz;
-                out.push((x, z));
-            }
-            d += 1;
-        }
-        leg += 1;
-    }
-    out
-}
-
 fn cell_of((x, z): (u16, u16)) -> (i32, i32) {
     (
         (x as u32 / WORLD_UNITS_PER_CELL) as i32,
@@ -99,13 +72,15 @@ impl GameMap {
             && ground.blocked(cell).is_none()
     }
 
-    /// The rally point round `at`: the centre of the first cell of `RALLY_TRIES` along the square spiral round its
-    /// cell that is plain walkable land (`rally_ground`).
+    /// The rally point round `at`: the centre of the first cell of `RALLY_TRIES` along the original's square spiral
+    /// round its cell (`ai_site::spiral`: ring 1 from (-1, +1), then ring 2, never the cell itself; rev/ai.md "Rally
+    /// details, the wildmen task's start check, the drum tower garrison, the flyby tooltip") that is plain walkable
+    /// land (`rally_ground`).
     pub fn rally_point(&self, at: (u16, u16)) -> Option<(u16, u16)> {
         let (cx, cz) = cell_of(at);
         let size = self.terrain.size() as i32;
-        square_spiral(RALLY_TRIES)
-            .into_iter()
+        (0..RALLY_TRIES as u32)
+            .map(|i| crate::ai_site::spiral(i, 0))
             .map(|(dx, dz)| (cx + dx, cz + dz))
             .find(|&c| self.rally_ground(c))
             .map(|c| centre_of(c, size))
@@ -483,24 +458,14 @@ mod tests {
     }
 
     #[test]
-    fn the_spiral_goes_round_the_centre_ring_by_ring() {
-        assert_eq!(
-            square_spiral(10),
-            [
-                (0, 0),
-                (1, 0),
-                (1, 1),
-                (0, 1),
-                (-1, 1),
-                (-1, 0),
-                (-1, -1),
-                (0, -1),
-                (1, -1),
-                (2, -1)
-            ]
-        );
-        assert_eq!(square_spiral(RALLY_TRIES).len(), RALLY_TRIES);
-        assert_eq!(square_spiral(25).last(), Some(&(2, -2)));
+    fn the_rally_spiral_never_tries_the_marker_s_own_cell() {
+        let tries: Vec<_> = (0..RALLY_TRIES as u32)
+            .map(|i| crate::ai_site::spiral(i, 0))
+            .collect();
+        assert!(!tries.contains(&(0, 0)));
+        assert_eq!(tries[0], (-1, 1));
+        assert_eq!(tries[8], (-2, 2), "ring 2 from its corner");
+        assert_eq!(tries[RALLY_TRIES - 1], (-2, 0), "the last tried");
     }
 
     #[test]
