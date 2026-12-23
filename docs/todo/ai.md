@@ -28,11 +28,6 @@ live: when red trains, and what the bridge really triggers".
   a build site whose stage has not moved for about 200 turns (spiral from ring 4, wood to the site), and the sweep
   while `EXTRA_WOOD_COLLECTION` is ON (rings of `SET_WOOD_COLLECTION_RADII` round its point or home, wood to the AI
   home point). At most 2 at once.
-- [ ] `STATE_BRING_NEW_PEOPLE_BACK` (task 5, rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5,
-  15)", not implemented): new converts (Convert spell, sermon) carry a mark; the sweep's last category sends every
-  marked person of the tribe to the AI home point (kind 3) and clears the mark. Without it (and for the player) the
-  mark goes after 256 idle turns: the person walks to the nearest own drum tower door, or the tribe position, when
-  16+ cells away.
 - [ ] A disguised spy who drives a vehicle makes it his disguise's tribe's (rev/vehicles.md "ATTACK_BY_BOAT /
   ATTACK_BY_BALLOON", seen on level 18).
 

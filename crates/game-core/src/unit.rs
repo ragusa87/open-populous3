@@ -910,6 +910,10 @@ pub struct Unit {
     /// When a preacher converted it (sermon.rs): the conversion's flash rides on it for `sermon::FLASH` turns from
     /// then (client).
     pub converted: Option<Tick>,
+    /// A new convert (the Convert spell's wildman, a sermon's convert): brought home by its computer tribe's task 5,
+    /// or gone after `ai_converts::FRESH_IDLE` idle turns (`GameMap::tend_converts`).
+    #[serde(default)]
+    pub fresh: bool,
     /// When a hut bred it, and that hut's door point: a star shines there (rev/buildings.md "Breeding", client).
     #[serde(default)]
     pub bred: Option<(Tick, (u16, u16))>,
@@ -976,6 +980,7 @@ impl Unit {
             ordered_move: false,
             brisk: 0,
             converted: None,
+            fresh: false,
             bred: None,
             cast_on: None,
             riding_to: None,

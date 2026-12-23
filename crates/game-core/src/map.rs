@@ -2862,6 +2862,7 @@ impl GameMap {
         self.prune_patrol_points();
         self.prune_hidden_points();
         self.tend_vehicles();
+        self.tend_converts();
         self.units
             .iter_mut()
             .for_each(|u| u.statuses.tick(now, u.id.raw()));
@@ -3889,6 +3890,7 @@ impl GameMap {
                 if let Some(u) = self.unit_mut(unit) {
                     u.order(crate::unit::Order::MoveTo { x: to.0, z: to.1 });
                     (u.ordered_move, u.brisk, u.converted) = (false, brisk, Some(now));
+                    u.fresh = true;
                 }
                 None
             }

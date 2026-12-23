@@ -775,6 +775,7 @@ impl GameMap {
             if self.ai_house_a_person(owner) {
                 continue;
             }
+            self.ai_bring_new_people_back(owner);
             self.ai_spare_defence(owner);
         }
     }
