@@ -210,6 +210,7 @@ fn draw(
             | EffectKind::Lava(_)
             | EffectKind::Smoke
             | EffectKind::GroundFire
+            | EffectKind::BuildingFire { .. }
             | EffectKind::Explosion
             | EffectKind::Splash
             | EffectKind::Firebrand { .. }

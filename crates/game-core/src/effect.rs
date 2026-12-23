@@ -35,6 +35,10 @@ pub enum EffectKind {
     Smoke,
     /// Only seen (`ground_fire`).
     GroundFire,
+    /// Only seen (`fire::building_fire`): one of a burning building's fires, its flame `size` (32 a spell fire's).
+    BuildingFire {
+        size: u8,
+    },
     /// Only seen (`blast::explosion_effect`): Blast's own impact burst.
     Explosion,
     /// Only seen (`splash`): where someone went into the sea; gone at once on land.
@@ -250,6 +254,7 @@ impl Effect {
             }
             EffectKind::Smoke
             | EffectKind::GroundFire
+            | EffectKind::BuildingFire { .. }
             | EffectKind::Explosion
             | EffectKind::Firebrand { .. }
             | EffectKind::Swamp(_)
@@ -279,6 +284,7 @@ impl Effect {
             | EffectKind::Lightning(_)
             | EffectKind::Smoke
             | EffectKind::GroundFire
+            | EffectKind::BuildingFire { .. }
             | EffectKind::Explosion
             | EffectKind::Splash
             | EffectKind::Firebrand { .. }

@@ -48,9 +48,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   with the hut, passed on when it grows, deleted with it. Draw it that way, not from the level files.
 - [ ] Building debris: the splash where a piece lands in water ([buildings.md
   "Explosion"](../specs/buildings.md#explosion-drawn)).
-- [ ] A burning building's fires as their own objects (rev/fire.md "A burning building's fire points"): each
-  135 turns from its building's ignition, 8 more than the building's 127-turn burn, left burning if the building
-  goes, then ending like any ground fire; ours are drawn with the building's burn (`burning_buildings.rs`).
 
 ## Damage
 - [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): flying faces by
