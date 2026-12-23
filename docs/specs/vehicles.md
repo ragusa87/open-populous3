@@ -78,7 +78,12 @@ on.
   once, it is drawn on an arc from where it stood to its seat. Getting off too (`Action::Alighting`): on the ground
   at once, drawn jumping down from the vehicle.
 - Anyone aboard drives: a move order to a passenger (or to a shaman aboard) sends its vehicle there
-  (`order_aboard`), a stop stops it, other orders are ignored until they get off. `Command::MoveVehicle` does the
+  (`order_aboard`) and keeps him aboard to the end, a stop stops it; an attack is fought from the vehicle by a
+  firewarrior, any other rider holds it (`Unit::riding_to`) while the vehicle takes him towards the target
+  (`tend_riders`): off a balloon within `RIDER_OFF` (1040) of it on both axes, off a boat once it stops by the
+  shore, then he attacks on foot (rev/vehicles.md "Vehicle passengers given an order", corrected [exe, live]; ours
+  leaves out the seat swap that makes the rider with an order the driver). Other orders are ignored until they get
+  off. `Command::MoveVehicle` does the
   same for a manned vehicle of the player; `GameMap::move_orders` turns a move of a selection into one per vehicle
   plus the walkers' `dispatch`. A point the vehicle cannot reach sends it to the nearest it can
   (`nearest_reachable`, `closest_point_in_cell`): a boat to the shore nearest a point inland.

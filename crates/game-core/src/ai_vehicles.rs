@@ -340,7 +340,7 @@ impl GameMap {
         }
     }
 
-    fn target_point(&self, target: Target) -> Option<(u16, u16)> {
+    pub(crate) fn target_point(&self, target: Target) -> Option<(u16, u16)> {
         match target {
             Target::Unit(u) => self.unit(u).filter(|u| u.is_alive()).map(|u| (u.x, u.z)),
             Target::Building(b) => self.building(b).map(|b| b.centre()),

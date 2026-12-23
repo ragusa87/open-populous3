@@ -51,13 +51,6 @@ live: when red trains, and what the bridge really triggers".
   not a route; out of reach, the walker boards the ferry (from its exit point, giving up if it moved 10 half cells),
   takes its driver's seat, drives it towards the lost vehicle and hops across once within 568 on both axes; the
   ferry's crew stays aboard and it parks where he left it.
-- [ ] Riders given an order stay aboard (rev/vehicles.md "Vehicle passengers given an order", corrected 2026-12-23,
-  measured for a balloon): the first rider with a live order (not "board this vehicle"), or a shaman in state 38,
-  takes seat 0 each vehicle turn and the vehicle follows that order; a move keeps him aboard to the end. He gets
-  off: near his destination on any other order (balloon within 1040; boat at the route's landing waypoint,
-  firewarriors on attack orders excepted), by boarding another vehicle within 568, on a guard-ring order at a
-  resting place, at the end of a player-flagged order list, or by a task's own put-off. Check ours: a rally's passengers (`SEND_ALL_PEOPLE_TO_MARKER`), a
-  pilot's retreat move.
 - [ ] `ATTACK_BY_BOAT`/`_BALLOON` landing (rev/vehicles.md "Vehicle passengers given an order"): riders on attack
   orders stay aboard and one drives; a balloon puts its driver off within 1040 (per axis) of his destination (the
   next rider with an order then drives), a boat lands its driver's group at the route's landing waypoint (measured

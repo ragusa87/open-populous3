@@ -59,6 +59,9 @@ pub const BOARD_JUMP: Ticks = BOARD_WAIT;
 pub const BOARD_REACH: u16 = 1024;
 /// People get off onto walkable ground within this of the vehicle, per axis (as `BOARD_REACH`).
 pub const UNLOAD_REACH: u16 = 1024;
+/// How near its target, on both axes, a balloon's rider holding an attack gets off (rev/vehicles.md "Vehicle
+/// passengers given an order" [exe]: within 1040 of his destination).
+pub const RIDER_OFF: u16 = 1040;
 /// An empty vehicle away from a resting place (`resting`) drifts to the nearest one, checked on this rhythm, at
 /// this speed ("Parking and the shore": 64 turns, speed 8).
 pub const DRIFT_EVERY: Every = Every::new(64);
@@ -727,6 +730,7 @@ impl GameMap {
             }
         }
         self.carry_passengers();
+        self.tend_riders();
     }
 
     /// Unit `i` sent into the vehicle hut whose stored corner is `site`: a brave joins its crew (`work`) while it has
@@ -915,12 +919,15 @@ impl GameMap {
         })
     }
 
-    /// An order to unit `i`, aboard a vehicle: a move takes its vehicle there, a stop stops it, `GetOff` gets it off;
-    /// it takes no other order before getting off.
+    /// An order to unit `i`, aboard a vehicle: it stays aboard and the vehicle follows it (rev/vehicles.md "Vehicle
+    /// passengers given an order", corrected [exe, live]): a move takes its vehicle there, a stop stops it, `GetOff`
+    /// gets it off; an attack is fought from the vehicle by a firewarrior, else held (`Unit::riding_to`) while the
+    /// vehicle takes it towards the target (`tend_riders`); it takes no other order before getting off.
     pub(crate) fn order_aboard(&mut self, i: usize, order: Order) {
         let Some(vehicle) = self.units[i].aboard else {
             return;
         };
+        self.units[i].riding_to = None;
         match order {
             Order::MoveTo { x, z } => self.move_vehicle(vehicle, (x, z)),
             Order::Stop => {
@@ -935,7 +942,54 @@ impl GameMap {
             Order::Attack { target } if self.units[i].kind.stats().throws => {
                 self.go_attack(i, target)
             }
+            Order::Attack { target } => {
+                if let Some(at) = self.target_point(target) {
+                    self.units[i].riding_to = Some(target);
+                    self.move_vehicle(vehicle, at);
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// Each rider holding an attack (`Unit::riding_to`), every turn: a balloon puts it off once within `RIDER_OFF` of
+    /// its target on both axes, a boat once stopped (parked by the shore: the riders of its route land there
+    /// together); a vehicle stopped short is sent on; once down and free, the rider attacks. A target gone drops it.
+    pub(crate) fn tend_riders(&mut self) {
+        for i in 0..self.units.len() {
+            let Some(target) = self.units[i].riding_to else {
+                continue;
+            };
+            let Some(to) = self
+                .target_point(target)
+                .filter(|_| self.units[i].is_alive())
+            else {
+                self.units[i].riding_to = None;
+                continue;
+            };
+            let Some(vehicle) = self.units[i].aboard else {
+                if self.units[i].is_free() {
+                    self.units[i].riding_to = None;
+                    self.go_attack(i, target);
+                }
+                continue;
+            };
+            let Some(v) = self.vehicle(vehicle) else {
+                self.units[i].riding_to = None;
+                continue;
+            };
+            let near = within(to, (v.x, v.z), RIDER_OFF);
+            let stopped = v.state == State::Parked;
+            let off = match v.kind {
+                VehicleKind::Balloon => near,
+                VehicleKind::Boat => stopped,
+            };
+            if off && self.can_unload(vehicle) {
+                let id = self.units[i].id;
+                self.get_off(vehicle, &[id]);
+            } else if stopped && !near {
+                self.move_vehicle(vehicle, to);
+            }
         }
     }
 
@@ -2429,5 +2483,69 @@ mod tests {
         map.unit_mut(id).unwrap().aboard = Some(balloon);
         let v = map.vehicle(balloon).unwrap().altitude(&map.terrain);
         assert_eq!(map.altitude(map.unit(id).unwrap()), v + 60);
+    }
+
+    #[test]
+    fn a_balloon_s_rider_holding_an_attack_rides_there_and_gets_off_near_it() {
+        let mut map = coast();
+        let v = map.add_vehicle(Vehicle::new(
+            VehicleKind::Balloon,
+            TribeId::Blue,
+            at((C - 30, C)),
+            Angle::ZERO,
+        ));
+        let rider = aboard(&mut map, v, 1)[0];
+        let foe = map
+            .spawn(TribeId::Red, UnitKind::Brave, at((C - 30, C + 20)))
+            .id;
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: rider,
+            order: Order::Attack {
+                target: crate::unit::Target::Unit(foe),
+            },
+        });
+        run(&mut map, 3);
+        assert_eq!(
+            map.unit(rider).unwrap().aboard,
+            Some(v),
+            "aboard on the way"
+        );
+        let off = (0..1500).find(|_| {
+            map.tick();
+            map.unit(rider).unwrap().aboard.is_none()
+        });
+        assert!(off.is_some(), "off near the target");
+        let d = torus_delta(map.unit(rider).unwrap().z, at((C - 30, C + 20)).1).unsigned_abs();
+        assert!(d <= 2 * RIDER_OFF as u32, "{d}");
+        let attacks = (0..30).any(|_| {
+            map.tick();
+            matches!(
+                map.unit(rider).map(|u| u.action),
+                Some(Action::Attacking { .. }) | None
+            )
+        });
+        assert!(attacks, "then goes at it");
+    }
+
+    #[test]
+    fn a_boat_s_rider_holding_an_attack_lands_once_it_stops_by_the_shore() {
+        let mut map = coast();
+        let b = boat(&mut map, (C + 10, C));
+        let rider = aboard(&mut map, b, 1)[0];
+        let foe = map.spawn(TribeId::Red, UnitKind::Brave, at((C - 6, C))).id;
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: rider,
+            order: Order::Attack {
+                target: crate::unit::Target::Unit(foe),
+            },
+        });
+        let landed = (0..1500).any(|_| {
+            map.tick();
+            map.unit(rider)
+                .is_some_and(|u| u.aboard.is_none() && u.x / 512 < C as u16)
+        });
+        assert!(landed);
     }
 }

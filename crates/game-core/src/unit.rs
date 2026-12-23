@@ -915,6 +915,9 @@ pub struct Unit {
     pub bred: Option<(Tick, (u16, u16))>,
     /// The person her cast is on (`GameMap::cast_on`): the spell's shot follows it.
     cast_on: Option<UnitId>,
+    /// An attack it holds aboard a vehicle, which takes it there (`GameMap::tend_riders`).
+    #[serde(default)]
+    pub riding_to: Option<Target>,
     /// Her walk to cast on foot (`steer`): straight at the target, no route.
     steer: Option<crate::steer::Steer>,
     /// How its formation moves it this turn, given just before (`WorldEvent::Led`, formation.rs) and used up by
@@ -975,6 +978,7 @@ impl Unit {
             converted: None,
             bred: None,
             cast_on: None,
+            riding_to: None,
             steer: None,
             lead: None,
             lead_refused: false,
