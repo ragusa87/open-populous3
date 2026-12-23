@@ -1412,6 +1412,9 @@ impl GameMap {
         let turn = self.now.to_wire();
         let (mut dirty, mut vanished) = (Vec::new(), Vec::new());
         for ts in tribe_scripts.iter_mut() {
+            if let Some(i) = self.ai_index(ts.owner) {
+                self.ai[i].attack_var = ts.interp.attack_var;
+            }
             let mut env = ScriptEnv {
                 map: self,
                 owner: ts.owner,

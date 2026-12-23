@@ -215,6 +215,9 @@ pub(crate) struct NativeAi {
     /// `SET_BUILDING_DIRECTION`: the side of home its sites keep to (`ai_site::direction_allows`), 0 any.
     #[serde(default)]
     pub(crate) building_direction: i32,
+    /// `SET_ATTACK_VARIABLE`: the script variable an `ATTACK` started now reports into, copied from its script.
+    #[serde(default)]
+    pub(crate) attack_var: u8,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -271,6 +274,7 @@ impl NativeAi {
             wild_hunt: None,
             site_search: None,
             building_direction: 0,
+            attack_var: 0,
         }
     }
 
@@ -350,6 +354,16 @@ pub(crate) enum AttackResult {
     NoTarget = 3,
 }
 
+/// What a running `ATTACK` writes over its variable later (rev/ai.md "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks"
+/// [exe]): too few vehicles, nobody to send by vehicle, ended, nobody left to attack, a retreat home.
+pub(crate) mod attack_code {
+    pub const TOO_FEW_VEHICLES: i32 = 6;
+    pub const NOBODY_BY_VEHICLE: i32 = 4;
+    pub const ENDED: i32 = 5;
+    pub const NOBODY_LEFT: i32 = 51;
+    pub const RETREAT: i32 = 52;
+}
+
 /// A `DO ATTACK` sortie in progress, enough to let `tend_ai_sorties` call it off once its own `damage`
 /// threshold is met: hit points dealt to a person, wear dealt to a building (`GameMap::wear`) [guess: the
 /// original's unit for a building is not traced].
@@ -362,6 +376,9 @@ struct Sortie {
     /// Its kill score: the kill value (`kill_value`) of each person its fighters killed in a fight or with a bolt
     /// (`GameMap::ai_credit_kill`); spells and buildings add nothing.
     dealt: i32,
+    /// The script variable it reports into (`SET_ATTACK_VARIABLE`).
+    #[serde(default)]
+    report: u8,
 }
 
 /// What killing a person of `kind` adds to an attack's kill score (person table +0x1E, rev/vehicles.md "The attack's
@@ -1557,10 +1574,11 @@ impl GameMap {
         if fighters.is_empty() {
             return AttackResult::Queued;
         }
+        let report = self.ai_index(owner).map_or(0, |i| self.ai[i].attack_var);
         match (self.ai_muster_point(owner), regroup) {
-            (Some(at), then) => self.ai_muster(owner, at, target, fighters, damage, then),
-            (None, Some(at)) => self.ai_muster(owner, at, target, fighters, damage, None),
-            (None, None) => self.ai_launch(owner, target, fighters, damage),
+            (Some(at), then) => self.ai_muster(owner, at, target, fighters, damage, then, report),
+            (None, Some(at)) => self.ai_muster(owner, at, target, fighters, damage, None, report),
+            (None, None) => self.ai_launch(owner, target, fighters, damage, report),
         }
         AttackResult::Queued
     }
@@ -1572,22 +1590,26 @@ impl GameMap {
         target: Target,
         fighters: Vec<UnitId>,
         damage: i32,
+        report: u8,
     ) {
-        if damage < 999
-            && let Some(i) = self.ai_index(owner)
-        {
+        if let Some(i) = self.ai_index(owner) {
             self.ai[i].sorties.push(Sortie {
                 target,
                 fighters,
                 threshold: damage,
                 dealt: 0,
+                report,
             });
         }
     }
 
-    /// Adds `amount` of damage an owner's tribe dealt to `target` to any of that tribe's own sorties
-    /// targeting it (`Sortie`'s own doc on sharing): from `GameMap::apply_event`'s own `Damage` handling and
-    /// `GameMap::wear`, where both the attacker's tribe and the amount are known together.
+    /// `owner`'s script variable `var` set to `code`: what a running `ATTACK` came to (`attack_code`).
+    pub(crate) fn ai_report(&mut self, owner: TribeId, var: u8, code: i32) {
+        if let Some(ts) = self.tribe_scripts.iter_mut().find(|t| t.owner == owner) {
+            ts.set_var(var as usize, code);
+        }
+    }
+
     /// `killer` killed a `victim` in a fight or with a bolt: the `ATTACK` that took it scores the victim's kill
     /// value (rev/vehicles.md "The attack's damage budget" [exe]).
     pub(crate) fn ai_credit_kill(&mut self, killer: UnitId, victim: UnitKind) {
@@ -1605,23 +1627,35 @@ impl GameMap {
         }
     }
 
-    /// Calls a sortie home once it has dealt its own `damage` threshold, or drops it once nothing is
-    /// left to call home (every fighter dead, or the target itself dead) — run every tick, cheap at the
-    /// handful of sorties any one tribe has in flight at once.
+    /// Calls a sortie home once its kill score reaches its `damage` (code 52), drops it once its target is gone
+    /// (code 5) or nobody of it is left to attack (code 51) — run every tick, cheap at the handful of sorties any one
+    /// tribe has in flight at once.
     pub(crate) fn tend_ai_sorties(&mut self) {
         for i in 0..self.ai.len() {
             let owner = self.ai[i].owner;
             let base = self.ai_base(owner);
             let mut sorties = std::mem::take(&mut self.ai[i].sorties);
+            let mut reports = Vec::new();
             sorties.retain(|sortie| {
                 let target_alive = self.target_alive(sortie.target);
-                let withdraw = !target_alive || sortie.dealt >= sortie.threshold;
+                let retreat = sortie.dealt >= sortie.threshold;
+                let withdraw = !target_alive || retreat;
                 let survivors: Vec<UnitId> = sortie
                     .fighters
                     .iter()
                     .copied()
                     .filter(|&u| self.unit(u).is_some_and(crate::unit::Unit::is_alive))
                     .collect();
+                let code = if retreat {
+                    attack_code::RETREAT
+                } else if !target_alive {
+                    attack_code::ENDED
+                } else {
+                    attack_code::NOBODY_LEFT
+                };
+                if withdraw || survivors.is_empty() {
+                    reports.push((sortie.report, code));
+                }
                 if withdraw {
                     if let Some(base) = base {
                         for unit in &survivors {
@@ -1649,6 +1683,9 @@ impl GameMap {
                 }
             });
             self.ai[i].sorties = sorties;
+            for (var, code) in reports {
+                self.ai_report(owner, var, code);
+            }
         }
     }
 
@@ -2366,6 +2403,45 @@ mod tests {
             ),
             "its fighter killed a brave: 1 >= 1, called home"
         );
+    }
+
+    #[test]
+    fn a_running_attack_writes_its_later_code_to_its_variable() {
+        let start = |damage| {
+            let mut map = map_with_ai(TribeId::Blue);
+            map.ai_set_attr(TribeId::Blue, crate::ai_muster::DONT_GROUP_AT_DT, 1);
+            map.tribe_scripts
+                .push(crate::ai_script::TribeScript::empty(TribeId::Blue));
+            let i = map.ai_index(TribeId::Blue).unwrap();
+            map.ai[i].attack_var = 7;
+            map.sites.push(crate::site::ReincarnationSite::at_cell(
+                TribeId::Red,
+                (40, 32),
+                100,
+            ));
+            map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
+            let shaman = map
+                .spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512))
+                .id;
+            let attacker = map
+                .spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512))
+                .id;
+            map.ai_attack(TribeId::Blue, TribeId::Red, 1, AttackGoal::Shaman, damage);
+            (map, shaman, attacker)
+        };
+        let var = |m: &GameMap| m.tribe_scripts[0].var(7);
+        let (mut map, _, attacker) = start(1);
+        map.ai_credit_kill(attacker, UnitKind::Brave);
+        map.tend_ai_sorties();
+        assert_eq!(var(&map), attack_code::RETREAT);
+        let (mut map, shaman, _) = start(999);
+        map.units.retain(|u| u.id != shaman);
+        map.tend_ai_sorties();
+        assert_eq!(var(&map), attack_code::ENDED, "its target gone");
+        let (mut map, _, attacker) = start(999);
+        map.units.retain(|u| u.id != attacker);
+        map.tend_ai_sorties();
+        assert_eq!(var(&map), attack_code::NOBODY_LEFT);
     }
 
     #[test]

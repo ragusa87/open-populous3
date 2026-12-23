@@ -28,6 +28,9 @@ pub struct Muster {
     /// Where it gathers next (`m1`), before attacking.
     #[serde(default)]
     then: Option<(u16, u16)>,
+    /// The script variable it reports into (`SET_ATTACK_VARIABLE`).
+    #[serde(default)]
+    report: u8,
 }
 
 impl GameMap {
@@ -47,6 +50,7 @@ impl GameMap {
     }
 
     /// Sends `fighters` to `at` and keeps them there until they set off for `then`, else for `target`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn ai_muster(
         &mut self,
         owner: TribeId,
@@ -55,6 +59,7 @@ impl GameMap {
         fighters: Vec<UnitId>,
         damage: i32,
         then: Option<(u16, u16)>,
+        report: u8,
     ) {
         for c in self.move_orders(owner, &fighters, at) {
             self.apply(&c);
@@ -67,6 +72,7 @@ impl GameMap {
                 at,
                 left: Countdown::new(MUSTER_WAIT),
                 then,
+                report,
             });
         }
     }
@@ -82,6 +88,7 @@ impl GameMap {
                 m.fighters
                     .retain(|&u| self.unit(u).is_some_and(crate::unit::Unit::is_alive));
                 if m.fighters.is_empty() {
+                    self.ai_report(owner, m.report, crate::ai::attack_code::NOBODY_LEFT);
                     continue;
                 }
                 let late = m.left.tick();
@@ -95,9 +102,9 @@ impl GameMap {
                 if !(late || here) {
                     waiting.push(m);
                 } else if let Some(next) = m.then {
-                    self.ai_muster(owner, next, m.target, m.fighters, m.damage, None);
+                    self.ai_muster(owner, next, m.target, m.fighters, m.damage, None, m.report);
                 } else {
-                    self.ai_launch(owner, m.target, m.fighters, m.damage);
+                    self.ai_launch(owner, m.target, m.fighters, m.damage, m.report);
                 }
             }
             self.ai[i].musters.extend(waiting);
@@ -111,6 +118,7 @@ impl GameMap {
         target: Target,
         fighters: Vec<UnitId>,
         damage: i32,
+        report: u8,
     ) {
         for &unit in &fighters {
             self.apply(&Command::OrderUnit {
@@ -119,7 +127,7 @@ impl GameMap {
                 order: Order::Attack { target },
             });
         }
-        self.ai_record_sortie(owner, target, fighters, damage);
+        self.ai_record_sortie(owner, target, fighters, damage, report);
     }
 }
 

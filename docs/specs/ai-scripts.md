@@ -617,8 +617,9 @@ Other ON/OFF switches:
     fleet moves as a group, and on arrival the riders get the same attack orders as on land (rev/ai.md "ATTACK,
     PUT_PERSON_IN_DT and the vehicle tasks"). `bring_back` (0/1) returns the vehicles. `m3` is skipped by the
     original's parser and never read [exe]. Ours (`ai_vehicles.rs`
-    `Voyage`) [guess: not traced]: the force boards the tribe's parked vehicles of that kind, as many as they seat
-    (the rest walk, as with none), boarding again when a vehicle drifted out of reach; once all are aboard or after
+    `Voyage`): with fewer ready vehicles of that kind than ceil(force / seats) (a seat fewer each with `bring_back`)
+    the attack is dropped, code 6, nobody going; with nobody to send, code 4; else the force boards them [guess
+    from here: not traced], boarding again when a vehicle drifted out of reach; once all are aboard or after
     30 s the vehicles go to the target, each one stopped puts its riders off, sent at the target; with `bring_back`
     the vehicles then go to the home point (also when the target died on the way).
     [exe] (rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON (task 20's vehicle part, 0x4CCEB0)"): only the
@@ -636,7 +637,9 @@ Other ON/OFF switches:
     vehicles, 4 nobody to send by vehicle, 51 nobody left able to attack (dropped), 52 retreated home (`damage`
     reached, 32 re-targets, `RETREAT_VALUE` or base under attack), 5 ended with nothing more specific (rev/ai.md "ATTACK,
     PUT_PERSON_IN_DT and the vehicle tasks"). Ours
-    (`Interpreter::attack_var`, `ai::AttackResult`): 1 also when `STATE_AUTO_ATTACK` is off [guess]; never 2.
+    (`Interpreter::attack_var`, `ai::AttackResult`; later `ai::attack_code`, `GameMap::ai_report`, each attack
+    keeping the variable set when it started): 1 also when `STATE_AUTO_ATTACK` is off [guess]; never 2; 52 only on the
+    kill score, 51 when its force is gone, 5 when its target is.
 - `NAV_CHECK team target_type model remember $v`: 1 if attackers can reach the target. The tutorial recommends
   calling it before `ATTACK`. [exe] It resolves the target (a building of that model, else a random building of the
   team; the shaman for `ATTACK_PERSON`; a marker); `$v` is -1 with no target or no own unit near the source, 1 if a

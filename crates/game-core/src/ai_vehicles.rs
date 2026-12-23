@@ -37,6 +37,9 @@ pub struct Voyage {
     sailing: bool,
     left: Countdown,
     bring_back: bool,
+    /// The script variable it reports into (`SET_ATTACK_VARIABLE`).
+    #[serde(default)]
+    report: u8,
 }
 
 /// A `VEHICLE_PATROL` route and the vehicles going round it, each with the index of the point it goes to.
@@ -148,8 +151,10 @@ impl GameMap {
             .count()
     }
 
-    /// Boards as many of `fighters` as its parked vehicles of `kind` seat; the others are returned to walk. None
-    /// boarded with no such vehicle.
+    /// Boards `fighters` in its parked vehicles of `kind`; the attack is dropped, nobody going, when it has fewer
+    /// ready than ceil(force / seats) (a seat fewer each for a pilot with `bring_back`; code 6), or nobody to send
+    /// (code 4) (rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON (task 20's vehicle part, 0x4CCEB0)" [exe]). Those
+    /// left over walk.
     pub(crate) fn ai_embark(
         &mut self,
         owner: TribeId,
@@ -171,6 +176,16 @@ impl GameMap {
             .map(|(id, v)| (id, v.free_seats()))
             .filter(|&(id, _)| !self.ai_vehicle_busy(owner, id))
             .collect();
+        let report = self.ai_index(owner).map_or(0, |i| self.ai[i].attack_var);
+        if fighters.is_empty() {
+            self.ai_report(owner, report, crate::ai::attack_code::NOBODY_BY_VEHICLE);
+            return Vec::new();
+        }
+        let per = (kind.seats() - u8::from(bring_back)).max(1) as usize;
+        if seats.len() < fighters.len().div_ceil(per) {
+            self.ai_report(owner, report, crate::ai::attack_code::TOO_FEW_VEHICLES);
+            return Vec::new();
+        }
         let (mut riders, mut walkers, mut vehicles) = (Vec::new(), Vec::new(), Vec::new());
         for unit in fighters {
             let Some(seat) = seats.iter_mut().find(|s| s.1 > 0) else {
@@ -199,6 +214,7 @@ impl GameMap {
                 sailing: false,
                 left: Countdown::new(VOYAGE_WAIT),
                 bring_back,
+                report,
             });
         }
         walkers
@@ -239,7 +255,7 @@ impl GameMap {
                             .filter(|&u| self.unit(u).is_some_and(|u| u.aboard.is_none()))
                             .collect();
                         v.riders.retain(|u| !ashore.contains(u));
-                        self.ai_launch(owner, v.target, ashore, v.damage);
+                        self.ai_launch(owner, v.target, ashore, v.damage, v.report);
                         for &vehicle in &v.vehicles {
                             self.move_vehicle(vehicle, to);
                         }
@@ -273,7 +289,7 @@ impl GameMap {
                     })
                     .collect();
                 v.riders.retain(|u| !off.contains(u));
-                self.ai_launch(owner, v.target, off, v.damage);
+                self.ai_launch(owner, v.target, off, v.damage, v.report);
                 if v.riders.is_empty() || late {
                     self.ai_end_voyage(owner, &v, false);
                 } else {
@@ -525,9 +541,11 @@ mod tests {
     }
 
     #[test]
-    fn without_a_vehicle_of_that_kind_the_force_walks() {
+    fn without_enough_vehicles_of_that_kind_the_attack_is_dropped() {
         use crate::ai::AttackGoal;
-        let (mut map, _, warriors, shaman) = islands();
+        let (mut map, _, warriors, _) = islands();
+        map.tribe_scripts
+            .push(crate::ai_script::TribeScript::empty(TribeId::Blue));
         map.ai_attack_via(
             TribeId::Blue,
             TribeId::Red,
@@ -538,10 +556,16 @@ mod tests {
             Some((VehicleKind::Balloon, false)),
         );
         assert!(map.ai[0].voyages.is_empty());
-        assert!(warriors.iter().all(|&w| matches!(
-            map.unit(w).unwrap().action,
-            Action::Attacking { target: Target::Unit(t), .. } if t == shaman
-        )));
+        assert!(
+            warriors
+                .iter()
+                .all(|&w| map.unit(w).unwrap().action == Action::Idle),
+            "nobody goes"
+        );
+        assert_eq!(
+            map.tribe_scripts[0].var(0),
+            crate::ai::attack_code::TOO_FEW_VEHICLES
+        );
     }
 
     #[test]

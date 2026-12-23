@@ -29,8 +29,7 @@ live: when red trains, and what the bridge really triggers".
   not 2 per hut; a random eligible kind, one empty finished hut per sweep, filled to capacity with the nearest
   braves; needs that many people at rest.
 - [ ] `ATTACK_BY_BOAT`/`_BALLOON` (`ai_vehicles.rs` `Voyage`, rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON
-  (task 20's vehicle part, 0x4CCEB0)"): drop the attack (code 6) when too few vehicles of the type are owned
-  instead of walking the rest; `bring_back` = a brave pilot per vehicle kept out of the fight, home only on a
+  (task 20's vehicle part, 0x4CCEB0)"): `bring_back` = a brave pilot per vehicle kept out of the fight, home only on a
   retreat (code 52), not "vehicles return after the attack"; drivers to free cells round `m1`; riders get off as
   their attack orders start; `EMPTY_AT_WAYPOINT` empties balloons at `m1`; `EMPTY_AT_WAYPOINT`,
   `DONT_USE_BOATS`, `DONT_GROUP_AT_DT` read once per `ATTACK` and reset.
@@ -86,10 +85,5 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   the trees' wood (`TREE*_WOOD_VALUE`/`_GROW`) and `WOOD_<P>`, key names in constants.md "Contents". `CONV_SPY`'s duplicate entry is read by position: only matters if a future group needs it.
 - [ ] Lockstep constants check: `SpellBook::constants_hash` and `Message::Handshake` exist, but nothing calls them
   (no host/join flow; multiplayer.md "Wire format").
-- [ ] `SET_ATTACK_VARIABLE`'s later codes (rev/ai.md "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks"): the
-  attack overwrites its 0 as it runs, 6 too few vehicles, 4 nobody to send by vehicle, 51 nobody left to attack,
-  52 attacked but the regroup timed out, 5 ended otherwise (ours: only 0, 1 and 3).
-- [ ] `ATTACK_BY_BOAT`/`_BALLOON` (same section): dropped (result 6) when the tribe has fewer than
-  `ceil(force / seats)` ready vehicles of the kind; ours lets the rest walk.
 - [ ] `VEHICLE_PATROL` (same section): one errand per call, firewarriors only, a single pass of moves to its
   markers in order (ours: parked vehicles looping the route, no firewarriors recruited).
