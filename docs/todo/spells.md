@@ -61,9 +61,8 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 ## Whirlwind
 - [ ] A bee caught by the funnel spirals with it 16-19 turns, then hangs where released, about 1440 up
   (rev/spell-effects.md "Whirlwind leftovers"); plants (not modelled).
-- [ ] [spec] A brave thrown from the top was reported to die and a warrior to live, the trace has a flat 700 whatever
-  the height, which ours follows: measure a brave's landing. The same for the end: ours shrinks from the top with
-  its bottom on the ground (reported), the trace lifts it 1350 up.
+- [ ] [spec] A whirlwind's end: ours shrinks from the top with its bottom on the ground (reported), the trace lifts
+  it 1350 up.
 - [ ] Alpha colours (rev/spell-art.md "Alpha tables and colour classes"): every alpha effect, the whirlwind
   included, goes through the level's `al0-X` (cream); `data/alpha.dat`'s gold is a fallback the game builds when
   it cannot find the file (it happened in the Wine rig). Switch `whirlwind.rs` to `blend::AlphaTable` like

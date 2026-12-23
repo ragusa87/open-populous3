@@ -132,8 +132,9 @@ is drawn as it lies on the ground (`wood::wood_frame` [client]), a branch with i
 `[ours]` until a spec session settles them: over the sea the funnel and its dust turn water-coloured (`Tint::Sea`,
 the same one-segment-a-turn climb; the trace's Direct3D build keeps the gold); it ends by shrinking from the top
 with its bottom staying on the ground (no lift), with a water splash at its bottom every `SPLASH_EVERY` (4) turns
-over the sea. A hard landing out of it costs the same flat 700 as
-any other throw's (rev/spell-effects.md "Whirlwind leftovers"). Not done: bees caught,
+over the sea. A hard landing out of it costs everyone the same flat 700 as any other throw's
+(rev/spell-effects.md "Whirlwind leftovers"; confirmed by the same player): a warrior outlives more of them than a
+brave only because it has more life. Not done: bees caught,
 plants (not modelled). Its sounds (`audio_world.rs` [client]): the wind loop, stopped 12 turns before the end,
 the catch scream (`IntoWind`, a shaman's own scream) and the splash over the sea play; wood
 torn off a building cracks (`WoodCrack`) and half the branches snap (`BranchSnap`). `WHIRLWIND=x,z WHIRLWIND_TICKS=N` in a shot.
