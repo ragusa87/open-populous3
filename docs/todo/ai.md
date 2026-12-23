@@ -24,10 +24,6 @@ live: when red trains, and what the bridge really triggers".
   `FIREWARRIOR_DEFEND`): their `STATE_*` bits are their switches (rev/vehicles.md "The STATE_* bits are the native
   tasks' own switches"), but what each task does is not traced, and ours runs none of them (the computer's idle
   housing is the brave's own search, `tend_auto_housing`, not task 3). What does each do, so it can be gated?
-- [ ] `STATE_BUILD_VEHICLE` (`ai_vehicles.rs`, rev/vehicles.md "Building vehicles: STATE_BUILD_VEHICLE (task
-  16)"): cap by `PEOPLE_PER_BOAT`/`_BALLOON` (stop past population / value vehicles of the class; value 0: never),
-  not 2 per hut; a random eligible kind, one empty finished hut per sweep, filled to capacity with the nearest
-  braves; needs that many people at rest.
 - [ ] `ATTACK_BY_BOAT`/`_BALLOON` (`ai_vehicles.rs` `Voyage`, rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON
   (task 20's vehicle part, 0x4CCEB0)"): `bring_back` = a brave pilot per vehicle kept out of the fight, home only on a
   retreat (code 52), not "vehicles return after the attack"; drivers to free cells round `m1`; riders get off as

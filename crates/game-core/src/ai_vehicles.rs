@@ -1,7 +1,6 @@
 //! A computer tribe's vehicles (ai-scripts.md "States" `BUILD_VEHICLE`, "Attacks and spells" `ATTACK_BY_BOAT`).
-//! `STATE_BUILD_VEHICLE`: "braves build boats or balloons at their huts" [wiki], no rule traced. [guess: ours crews each
-//! own finished vehicle hut with idle braves on every sweep while the tribe has fewer than `PER_HUT` vehicles of its
-//! kind for each such hut, and sends the crew out once it has them, or with the state off]
+//! `STATE_BUILD_VEHICLE` (rev/vehicles.md "Building vehicles: STATE_BUILD_VEHICLE (task 16)" [exe]): a random kind
+//! the tribe may still have more of is chosen, and its first empty finished hut is crewed by the nearest braves.
 //! `ATTACK_BY_BOAT`/`ATTACK_BY_BALLOON`: the force goes in the tribe's vehicles of that kind, `bring_back` returning
 //! them. [guess: ours boards the force into its parked vehicles of that kind (`Voyage`), sends them to the target once
 //! all are aboard or after `VOYAGE_WAIT`, puts each one's riders off when it stops and sends them at the target, then,
@@ -13,7 +12,7 @@
 use crate::ai::state;
 use crate::building::{BuildingId, Stage};
 use crate::command::Command;
-use crate::map::{GameMap, torus_dist2};
+use crate::map::GameMap;
 use crate::time::{Countdown, Every, Ticks};
 use crate::tribes::{Owner, TribeId};
 use crate::unit::{Action, Order, Target, UnitId, UnitKind};
@@ -21,8 +20,11 @@ use crate::vehicle::{VehicleId, VehicleKind};
 
 /// How often a tribe looks at its vehicle huts [guess: the native sweep's period].
 pub const VEHICLE_EVERY: Every = Every::new(64);
-/// Vehicles a tribe keeps for each of its huts of their kind [guess].
-pub const PER_HUT: usize = 2;
+/// `INT_ATTR_PEOPLE_PER_BOAT` / `_BALLOON`: a vehicle of the class for each this many of the tribe's people.
+pub const PEOPLE_PER_BOAT: pop3_ai_script::field::InternalVar =
+    pop3_ai_script::field::InternalVar(1020);
+pub const PEOPLE_PER_BALLOON: pop3_ai_script::field::InternalVar =
+    pop3_ai_script::field::InternalVar(1021);
 /// How long riders get to board, and vehicles to arrive and put them off [guess].
 pub const VOYAGE_WAIT: Ticks = Ticks::secs(30);
 
@@ -411,6 +413,22 @@ impl GameMap {
         self.release_crew(hut, door);
     }
 
+    /// Whether `owner` may build one more vehicle of `kind`: `PEOPLE_PER_*` not 0, and at most population / it of
+    /// that class owned.
+    fn ai_wants_vehicle(&self, owner: TribeId, kind: VehicleKind) -> bool {
+        let per = match kind {
+            VehicleKind::Boat => PEOPLE_PER_BOAT,
+            VehicleKind::Balloon => PEOPLE_PER_BALLOON,
+        };
+        let a = self.ai_attr(owner, per);
+        a > 0
+            && self.housing(owner).population as i32 / a >= self.ai_vehicles_of(owner, kind) as i32
+    }
+
+    /// One sweep of `STATE_BUILD_VEHICLE` (rev/vehicles.md "Building vehicles: STATE_BUILD_VEHICLE (task 16)"
+    /// [exe]): of the kinds whose hut the tribe has finished and that it may still have more of (`ai_wants_vehicle`),
+    /// one at random; with enough people at rest for its crew, its first empty finished hut takes its nearest
+    /// braves. A hut whose kind is no longer wanted puts its crew out [ours].
     pub(crate) fn tend_ai_vehicle_huts(&mut self) {
         let owners: Vec<TribeId> = self.ai.iter().map(|a| a.owner).collect();
         for owner in owners {
@@ -420,46 +438,63 @@ impl GameMap {
             ) {
                 continue;
             }
-            let on = self.ai_state(owner, state::BUILD_VEHICLE);
             let huts: Vec<(BuildingId, (u16, u16), VehicleKind)> = self
                 .buildings
                 .iter()
                 .filter(|b| b.owner == owner && b.stage() == Stage::Built)
                 .filter_map(|b| VehicleKind::made_by(b.kind).map(|k| (b.id, (b.x, b.z), k)))
                 .collect();
-            for &(hut, site, kind) in &huts {
-                let of_kind = huts.iter().filter(|h| h.2 == kind).count();
-                let crew = self.workers(hut).count();
-                if !on || self.ai_vehicles_of(owner, kind) >= of_kind * PER_HUT {
-                    if crew > 0 {
-                        self.ai_release_crew(hut);
-                    }
-                    continue;
+            for &(hut, _, kind) in &huts {
+                if self.workers(hut).count() > 0 && !self.ai_wants_vehicle(owner, kind) {
+                    self.ai_release_crew(hut);
                 }
-                let wanted = (kind.crew() as usize).saturating_sub(crew);
-                let mut braves: Vec<_> = self
-                    .units
-                    .iter()
-                    .filter(|u| {
-                        u.owner == owner
-                            && u.kind == UnitKind::Brave
-                            && matches!(u.action, Action::Idle)
-                            && u.is_free()
-                            && u.in_the_open()
-                            && u.work.is_none()
-                            && u.aboard.is_none()
-                            && u.queued_patrol().is_empty()
-                    })
-                    .map(|u| (torus_dist2(site, (u.x, u.z)), u.id))
-                    .collect();
-                braves.sort();
-                for (_, unit) in braves.into_iter().take(wanted) {
-                    self.apply(&Command::OrderUnit {
-                        player: owner,
-                        unit,
-                        order: Order::Enter { site },
-                    });
-                }
+            }
+            if !self.ai_state(owner, state::BUILD_VEHICLE) {
+                continue;
+            }
+            let mut kinds: Vec<VehicleKind> = huts
+                .iter()
+                .map(|h| h.2)
+                .filter(|&k| self.ai_wants_vehicle(owner, k))
+                .collect();
+            kinds.dedup();
+            if kinds.is_empty() {
+                continue;
+            }
+            let kind = kinds[(self.rng.next_u32() as usize) % kinds.len()];
+            let crew = kind.crew() as usize;
+            let resting = |u: &crate::unit::Unit| {
+                u.owner == owner
+                    && u.kind != UnitKind::Shaman
+                    && matches!(u.action, Action::Idle)
+                    && u.is_free()
+                    && u.work.is_none()
+                    && u.aboard.is_none()
+                    && u.queued_patrol().is_empty()
+            };
+            if self
+                .units
+                .iter()
+                .filter(|u| u.is_alive() && resting(u))
+                .count()
+                < crew
+            {
+                continue;
+            }
+            let Some(&(_, site, _)) = huts.iter().find(|h| {
+                h.2 == kind && self.people_inside(h.0) == 0 && self.workers(h.0).count() == 0
+            }) else {
+                continue;
+            };
+            let braves = self.ai_pick(site, crew, crate::ai_pick::Skip::default(), |u| {
+                u.kind == UnitKind::Brave && u.in_the_open() && resting(u)
+            });
+            for unit in braves {
+                self.apply(&Command::OrderUnit {
+                    player: owner,
+                    unit,
+                    order: Order::Enter { site },
+                });
             }
         }
     }
@@ -495,7 +530,17 @@ mod tests {
         for i in 0..6 {
             map.spawn(TribeId::Red, UnitKind::Brave, (18 * 512, (16 + i) * 512));
         }
+        map.ai_set_attr(TribeId::Red, PEOPLE_PER_BOAT, 6);
         (map, hut)
+    }
+
+    #[test]
+    fn with_people_per_boat_0_no_boat_is_built() {
+        let (mut map, hut) = map();
+        map.ai_set_attr(TribeId::Red, PEOPLE_PER_BOAT, 0);
+        map.ai_set_state(TribeId::Red, state::BUILD_VEHICLE, true);
+        map.run(Ticks::new(70));
+        assert_eq!(map.workers(hut).count(), 0);
     }
 
     #[test]
