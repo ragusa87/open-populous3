@@ -22,10 +22,6 @@ undone.
   rev/worship.md "Discovery cinematic: the reward flies to the panel"); keep the 82-turn cap as the landing
   fallback should a flight ever outlast it; mana and other rewards' swirl cinematic (untraced)
   ([worship.md "Pyramids of knowledge"](../specs/worship.md#pyramids-of-knowledge-vaults)).
-- [ ] A spell discovery's flying glyph as the original (rev/worship.md "Discovery cinematic: the reward flies to
-  the panel"): the spell's reward glyph (`hfx0-0.dat` 1057-1074, as its reward icon) drawn untinted in the
-  sprite's own colours (ours tints it with `INK`), and Shield and Bloodlust fly theirs, 414 and 415 (ours: none,
-  the generated icon).
 
 ## Prisons
 - [ ] Human check of level 15 with an install: break the prison before the computer's countdown ends and the

@@ -213,6 +213,19 @@ pub fn panel_glyph(kind: SpellKind) -> Option<usize> {
     }
 }
 
+/// The glyph a spell's discovery flies to its tile (`hfx0-0.dat`, rev/worship.md "Discovery cinematic: the reward
+/// flies to the panel" [exe]): models 1-17 at 1057-1073, Armageddon (18) the small "?" 1056, Magical Shield 414,
+/// Bloodlust 415, Teleport 1074; drawn in its own colours, untinted.
+pub fn reward_glyph(kind: SpellKind) -> usize {
+    match kind {
+        SpellKind::Armageddon => 1056,
+        SpellKind::MagicalShield => 414,
+        SpellKind::Bloodlust => 415,
+        SpellKind::Teleport => 1074,
+        k => 1056 + k.model() as usize,
+    }
+}
+
 /// The panel's "?" of a spell to discover (`hfx0-0.dat`; 1056 is the same, smaller), drawn as it is.
 pub const UNKNOWN_GLYPH: usize = 1055;
 
@@ -314,9 +327,10 @@ pub struct FlyingGlyphs<'w> {
 
 impl FlyingGlyphs<'_> {
     pub fn glyph(&mut self, kind: SpellKind) -> Option<(Handle<Image>, Color)> {
-        let original = panel_glyph(kind)
-            .and_then(|index| self.icons.sprite(index, &mut self.images))
-            .map(|g| (g.0, INK));
+        let original = self
+            .icons
+            .sprite(reward_glyph(kind), &mut self.images)
+            .map(|g| (g.0, Color::WHITE));
         original.or_else(|| {
             self.generated
                 .0
@@ -1135,6 +1149,16 @@ mod tests {
             .filter_map(|&k| panel_glyph(k))
             .collect();
         assert_eq!(glyphs, (1057..=1074).collect(), "1057-1074, each once");
+    }
+
+    #[test]
+    fn a_discovery_flies_the_reward_glyph_shield_and_bloodlust_their_own() {
+        assert_eq!(reward_glyph(SpellKind::Blast), 1058);
+        assert_eq!(reward_glyph(SpellKind::Convert), 1073);
+        assert_eq!(reward_glyph(SpellKind::Armageddon), 1056);
+        assert_eq!(reward_glyph(SpellKind::MagicalShield), 414);
+        assert_eq!(reward_glyph(SpellKind::Bloodlust), 415);
+        assert_eq!(reward_glyph(SpellKind::Teleport), 1074);
     }
 
     #[test]

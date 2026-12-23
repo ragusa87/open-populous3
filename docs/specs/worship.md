@@ -255,9 +255,10 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   is right while flight + 6 stays under 82 turns, rev/worship.md "Discovery cinematic: the reward flies to the
   panel" [exe, live]). The same turns for every peer, so lockstep holds; the client draws the cinematic from
   `Discovery::started` (client `discovery.rs`), its drawn frames spread over the flight's turns on simulation time:
-  it stops while paused and arrives on the landing turn. A spell: its glyph [ours: the `hfx0-0.dat` sprite of
-  the panel glyph tinted dark; the original flies its reward glyph untinted, in the sprite's own colours, and
-  Shield and Bloodlust have one (414, 415), rev/worship.md "Discovery cinematic: the reward flies to the panel"]
+  it stops while paused and arrives on the landing turn. A spell: its reward glyph (`hud::spells::reward_glyph`,
+  `hfx0-0.dat` 1057-1073 for models 1-17, the small "?" 1056 for Armageddon, 414 Shield, 415 Bloodlust, 1074
+  Teleport), untinted in the sprite's own colours (rev/worship.md "Discovery cinematic: the reward flies to the
+  panel" [exe]; without an install, the generated panel icon, none for the six without one)
   from over the vault (when the
   vault is out of view the original starts from the minimap's centre [exe, live], ours from the middle of the side
   panel) to the middle of the view, growing to 8× and turning (the exe's frames: 1 aim, 13 to the middle, 4 still),
