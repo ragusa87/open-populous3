@@ -42,8 +42,8 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
   are not traced, ours runs none).
 - [x] ai.md: `SEND_ALL_PEOPLE_TO_MARKER`'s spiral.
 - [x] ai.md: get-wildmen start check.
-- [ ] ai.md: drum tower garrison.
-- [ ] ai.md: `PUT_PERSON_IN_DT`.
+- [x] ai.md: drum tower garrison.
+- [x] ai.md: `PUT_PERSON_IN_DT`.
 - [ ] ai.md: `ATTACK`'s gathering.
 - [ ] ai.md: `ATTACK`'s `damage` as a kill score.
 - [ ] ai.md: `SET_ATTACK_VARIABLE`'s later codes.

@@ -495,7 +495,7 @@ generic native-AI scope note at `ai.rs`'s own module doc didn't break these out 
 | 1032 | 4 `SEND_GHOSTS` | - |
 | 1033 | 5 `BRING_NEW_PEOPLE_BACK` | - |
 | 1034 | 6 `TRAIN_PEOPLE` | - (train up to the `INT_ATTR_PREF_*_PEOPLE` counts, replacing losses) |
-| 1035 | 7 `POPULATE_DRUM_TOWER` | [exe] native task 7: on the slow goal sweep, the first own drum tower that is empty, or (while the tribe has firewarriors) held by a non-firewarrior, gets the nearest firewarrior or preacher; a brave, warrior or spy inside is put out first; a tower held by a preacher or the shaman is left as it is; one tower at a time (rev/ai.md "Rally details, the wildmen task's start check, the drum tower garrison, the flyby tooltip"). Ours (`ai_garrison.rs`) [guess]: every 64 turns, one idle follower goes into each own finished drum tower with room, firewarriors first, then warriors, then preachers, the nearest of its kind |
+| 1035 | 7 `POPULATE_DRUM_TOWER` | [exe] native task 7: on the slow goal sweep, the first own drum tower that is empty, or (while the tribe has firewarriors) held by a non-firewarrior, gets the nearest firewarrior or preacher; a brave, warrior or spy inside is put out first; a tower held by a preacher or the shaman is left as it is; one tower at a time (rev/ai.md "Rally details, the wildmen task's start check, the drum tower garrison, the flyby tooltip"). Ours (`ai_garrison.rs`, `ai_man_tower`): the same, every 64 turns [guess: the slow sweep's period], the nearest by the computer's worker pick (`ai_pick_one`, housed ones too, not from a training hut) |
 | 1036 | 8 `DEFEND` | every follower not at a marker or in a hut defends the shaman |
 | 1037 | 9 `DEFEND_BASE` | 8 warriors and firewarriors circle the reincarnation site, losses not replaced; needs 1043 ON and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 |
 | 1038 | 10 `SPELL_DEFENCE` | `x z ON`: where the shaman is stationed (rev/buildings.md "Training speed and shaman stationing"). Ours (`ai_station.rs`): each turn one of 9 cells round the point (its own, then the square round it, our order) is searched for an own finished drum tower she can reach; she goes in, the first occupant out if it is full; with none after the 9th, she walks to the first reachable of them. Only while she is free (`ai_free_shaman`) and no get-wildmen task runs; the search restarts every 256 turns |
@@ -841,8 +841,8 @@ confirmed as task 24").
   when all task slots are busy, or when the tower already holds one of that model or the shaman. Otherwise it puts
   out any occupant neither of that model nor the shaman, and sends the nearest follower of that model in; no
   result reaches the script (rev/ai.md "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks"). **Implemented**
-  (`GameMap::put_person_in_tower`): one idle follower of the script's tribe, the nearest, walks into its built drum
-  tower within 2 cells of the point [guess], while it has room. The tutorial calls it every 16 turns for red's
+  (`GameMap::put_person_in_tower`, `ai_man_tower`): as the original, the tower its built drum tower within 2 cells
+  of the point [guess], the follower picked by the computer's worker pick (`ai_pick_one`). The tutorial calls it every 16 turns for red's
   preacher.
 - `SET_BUILDING_DIRECTION d` does not set the facing [exe]: it keeps the computer's own building sites on one
   side of its home point, 0 any, 1-4 a half (one sign of z or x), 5-8 a diagonal half, other values none at all

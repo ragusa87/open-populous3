@@ -1383,8 +1383,8 @@ fn building_kind_from_model(model: pop3_ai_script::field::Field) -> Option<Build
 const TOWER_SEARCH_CELLS: i64 = 2;
 
 impl GameMap {
-    /// `PUT_PERSON_IN_DT`: one of `owner`'s idle `kind` out in the open, the nearest, walks into its built drum
-    /// tower at `at` while it has room (people inside and on their way counted).
+    /// `PUT_PERSON_IN_DT`: `owner`'s built drum tower by `at` manned by a `kind` (`ai_man_tower`): nothing while it
+    /// holds one or the shaman, else its other occupants put out and the nearest `kind` sent in.
     pub(crate) fn put_person_in_tower(&mut self, owner: TribeId, kind: UnitKind, at: (u16, u16)) {
         use crate::building::Stage;
         let reach = TOWER_SEARCH_CELLS * pop3_format::WORLD_UNITS_PER_CELL as i64;
@@ -1396,33 +1396,11 @@ impl GameMap {
             })
             .filter(|b| crate::map::torus_dist2(at, (b.x, b.z)) <= reach * reach)
             .min_by_key(|b| crate::map::torus_dist2(at, (b.x, b.z)))
+            .map(|b| b.id)
         else {
             return;
         };
-        let (id, site) = (tower.id, (tower.x, tower.z));
-        let coming = self
-            .units
-            .iter()
-            .filter(|u| u.heading_into() == Some(id))
-            .count();
-        if self.people_inside(id) + coming >= tower.kind.capacity() as usize {
-            return;
-        }
-        let person = self
-            .units
-            .iter()
-            .filter(|u| {
-                u.owner == owner && u.kind == kind && u.is_alive() && u.in_the_open() && !u.busy()
-            })
-            .min_by_key(|u| crate::map::torus_dist2(site, (u.x, u.z)))
-            .map(|u| u.id);
-        if let Some(unit) = person {
-            self.apply(&crate::command::Command::OrderUnit {
-                player: owner,
-                unit,
-                order: crate::unit::Order::Enter { site },
-            });
-        }
+        self.ai_man_tower(owner, tower, &[kind]);
     }
 
     /// Runs every computer tribe's own script for the current turn (`self.now`). Called once at

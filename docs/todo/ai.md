@@ -24,10 +24,6 @@ live: when red trains, and what the bridge really triggers".
   `FIREWARRIOR_DEFEND`): their `STATE_*` bits are their switches (rev/vehicles.md "The STATE_* bits are the native
   tasks' own switches"), but what each task does is not traced, and ours runs none of them (the computer's idle
   housing is the brave's own search, `tend_auto_housing`, not task 3). What does each do, so it can be gated?
-- [ ] Drum tower garrison (`ai_garrison.rs`, rev/ai.md "Rally details, the wildmen task's start check, the drum
-  tower garrison, the flyby tooltip"): one tower per goal sweep, the first empty one or (with firewarriors in the
-  tribe) one held by a non-firewarrior; the nearest firewarrior or preacher (no warriors, no braves); a brave,
-  warrior or spy inside is put out first; a preacher or shaman inside is kept.
 - [ ] `STATE_BUILD_VEHICLE` (`ai_vehicles.rs`, rev/vehicles.md "Building vehicles: STATE_BUILD_VEHICLE (task
   16)"): cap by `PEOPLE_PER_BOAT`/`_BALLOON` (stop past population / value vehicles of the class; value 0: never),
   not 2 per hut; a random eligible kind, one empty finished hut per sweep, filled to capacity with the nearest
@@ -105,7 +101,5 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   setting off as soon as anyone was recruited; the group moves together and regroups before the attack orders.
 - [ ] `ATTACK_BY_BOAT`/`_BALLOON` (same section): dropped (result 6) when the tribe has fewer than
   `ceil(force / seats)` ready vehicles of the kind; ours lets the rest walk.
-- [ ] `PUT_PERSON_IN_DT` (same section): skip when the tower already holds one of that model or the shaman, and put
-  out any occupant of another type instead of needing room (ours: only while it has room).
 - [ ] `VEHICLE_PATROL` (same section): one errand per call, firewarriors only, a single pass of moves to its
   markers in order (ours: parked vehicles looping the route, no firewarriors recruited).
