@@ -371,6 +371,12 @@ rhythm. `inside` is the number of people in the hut.
 | When the hut is completed | `breed = target - 54`: the first brave comes quickly | `grow = 0` |
 
 ### Breeding
+Measured on level 1 with no input (pop3-rev `mesurements/level1_housing_join.log`): both huts start empty; the
+first braves appear at their doors at turns 105 and 108, which is a hut that starts like a just-completed one
+(`breed = target - 54`, 27 empty steps of 2): a hut present at level load does not start cold. Each newborn stands
+by the door and the door pull takes it in (huts occupied at turns 160 and 178). With one inside, the next
+appeared about 1216 and 1424 turns later (turns 1321 and 1532); later ones at 2273 and 3208 (the first hut, then
+grown) and 3614.
 ```text
 every 4 turns, per hut:
     if not can_breed(tribe): breed = 0; stop
