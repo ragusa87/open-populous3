@@ -41,6 +41,13 @@ pub enum WorldEvent {
     Ignite {
         unit: UnitId,
     },
+    /// Leaves a trail of smoke behind for this many turns, a random count without one (`Unit::trail`).
+    Trail {
+        unit: UnitId,
+        turns: Option<u8>,
+    },
+    /// A volcano throws a fireball (`crate::volcano_fireball`).
+    ThrowFireball(crate::volcano_fireball::VolcanoFireball),
     /// The building's occupants are thrown out and panicked (`GameMap::throw_out`): a swarm's own raid.
     Raid {
         building: BuildingId,

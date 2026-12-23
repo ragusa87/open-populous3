@@ -84,7 +84,7 @@ Allies never attack each other: `attack::attack_goal` and `spotting::first_seen`
 whose damage the original keeps to enemies skip the caster's side too (rev/spell-effects.md "Friendly fire":
 blast, firestorm and insects do not damage allies): Blast pushes friendly people (own, allied, wildmen) only on its
 last turn, at most `BLAST_FRIEND_AFFECT` of them, and never hurts them (`blast.rs`); Firestorm's fireballs neither
-hurt nor panic them (`panicking_blast::sparing_effect`; Volcano's still hit everyone); the swarm stings and raids
+hurt nor panic them (`panicking_blast`); the swarm stings and raids
 only enemies (`swarm.rs`); a firewarrior's shot hurts only enemies in its cell (`firebolt.rs`, rev/combat.md
 "every enemy (not of an allied tribe)"). A preacher preaches only to people of a tribe it is not allied with
 (`sermon.rs`, rev/preach.md). The original's test is one-way: the acting tribe's own mask (`mask[actor] & other`,

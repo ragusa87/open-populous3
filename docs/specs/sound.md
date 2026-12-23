@@ -202,7 +202,8 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     whirlwind (stopped under 12 turns left), the swarm, the swamp, the ground fire; the same sample for erosion,
     the earthquake, the volcano and the lava (the original stops the lava's once its flow stops growing: not
     modelled). The earthquake cracks (`0x15`) halfway, the volcano's cone rising (`0xB0`) halfway.
-  - Shots launched whoosh (`0xA1`): Blast's fireball, a firewarrior's bolt.
+  - Shots launched whoosh (`0xA1`): Blast's fireball, a firewarrior's bolt. A volcano's fireball bursts out (`0xBC`);
+    each of Firestorm's falls with `0xB3`, one going into the sea with `0x55` as well.
   - Vehicles: the moving loop from setting off to parking; going down or up wrecked, or gone without that,
     `boatexp`/`bloonpop`.
   - Buildings: the burning crackle while its countdown is above 79; the bell when one is finished.

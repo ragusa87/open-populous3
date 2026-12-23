@@ -133,6 +133,9 @@ pub struct GameMap {
     pub bolts: Registry<crate::firebolt::Firebolt>,
     /// Spells in flight from the shaman to where they take effect (`crate::spell_shot`).
     pub spell_shots: Registry<crate::spell_shot::SpellShot>,
+    /// A volcano's fireballs in the air (`crate::volcano_fireball`).
+    #[serde(default)]
+    pub volcano_fireballs: Registry<crate::volcano_fireball::VolcanoFireball>,
     /// The build/rebuild ritual's own standard shots in flight, one per pillar slot (`crate::site`).
     pub site_shots: Registry<crate::site::SiteShot>,
     /// Boats and balloons (`crate::vehicle`).
@@ -324,6 +327,7 @@ impl GameMap {
             statue_angels: Vec::new(),
             bolts: Registry::default(),
             spell_shots: Registry::default(),
+            volcano_fireballs: Registry::default(),
             site_shots: Registry::default(),
             vehicles: Registry::default(),
             patrol_points: Registry::default(),
@@ -426,6 +430,7 @@ impl GameMap {
             statue_angels: Vec::new(),
             bolts: Registry::default(),
             spell_shots: Registry::default(),
+            volcano_fireballs: Registry::default(),
             site_shots: Registry::default(),
             vehicles: Registry::default(),
             patrol_points: Registry::default(),
@@ -2664,11 +2669,14 @@ impl GameMap {
         let hits = self.tend_bolts();
         dirty.extend(self.apply_events(hits));
         dirty.extend(self.tend_spell_shots());
+        let landed = self.tend_volcano_fireballs();
+        dirty.extend(self.apply_events(landed));
         let site_built = self.tend_site_shots();
         dirty.extend(self.apply_events(site_built));
         dirty.extend(self.tend_swamps());
         dirty.extend(self.tend_effects());
         self.tend_whirled();
+        self.tend_burning();
         dirty.extend(self.tend_fires());
         dirty.extend(self.tend_building_wear());
         dirty.extend(self.tend_building_foundations());
@@ -3415,8 +3423,29 @@ impl GameMap {
             WorldEvent::Ignite { unit } => {
                 let away = crate::unit::panic_heading(self.rng.next_u32(), self.rng.next_u32());
                 if let Some(u) = self.unit_mut(unit) {
-                    u.catch_fire(away);
+                    if u.statuses.ghost {
+                        follow_ups.push(WorldEvent::Damage {
+                            unit,
+                            amount: u16::MAX,
+                            kind: DamageKind::Fire,
+                            from: None,
+                        });
+                    } else {
+                        u.catch_fire(away);
+                    }
                 }
+                None
+            }
+            WorldEvent::Trail { unit, turns } => {
+                let roll = (self.rng.next_u32() % crate::blast::TRAIL_TURNS.1) as u8;
+                if let Some(u) = self.unit_mut(unit) {
+                    u.trail = turns.unwrap_or(crate::blast::TRAIL_TURNS.0 + roll);
+                }
+                None
+            }
+            WorldEvent::ThrowFireball(ball) => {
+                let id = self.new_id_of();
+                self.volcano_fireballs.insert(id, ball);
                 None
             }
             WorldEvent::Whirl { unit, by, step } => {
@@ -3713,6 +3742,15 @@ impl GameMap {
         {
             let computer = u.owner.tribe().is_some_and(|t| self.tribes.is_computer(t));
             u.stranded_check(crate::unit::stranded_grace(u.owner, computer));
+        }
+    }
+
+    /// Everyone on fire turns to a fresh random heading every `BURN_TURN` turns (rev/fire.md "Blast panic flag and
+    /// burning people").
+    fn tend_burning(&mut self) {
+        let rng = &mut self.rng;
+        for u in self.units.iter_mut().filter(|u| u.burning_turns()) {
+            u.turn_burning(crate::unit::panic_heading(rng.next_u32(), rng.next_u32()));
         }
     }
 

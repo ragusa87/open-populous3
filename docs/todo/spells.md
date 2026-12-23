@@ -44,24 +44,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Spell effects with the original's own animations: most are our own looks (spells.md table); lightning's
   bolt has no sprites: screen lines (white, alpha 200) between strand points, a spark burst at the start and the
   flash hfx 1361 (rev/spell-art.md "Poses, invisibility, cursors and spell art").
-- [ ] The plain grey smoke puff (7/0x03, 4-turn life; rev/fire.md "Blast's own cast chain"): a generic
-  trail/puff primitive shared by Blast's chain, the firewarrior's bolt, small volcano fireballs and the lightning
-  victims' trail. Not modelled.
-- [ ] Thrown units bounce off buildings (rev/fire.md "Lightning, from cast to corpse", the collision block;
-  `game_core::physics` has no building test): when a flying unit's next position falls in a building's footprint
-  cell (any height), step it back 8 units at a time against the sign of its x and z velocity until the cell is
-  free, then reverse vel.x if the cell column changed, else vel.z. Applies to everything blown-mode physics moves
-  (Blast, Lightning, Whirlwind throws, fight knock-backs).
-- [ ] Panic from blasts (rev/fire.md "Blast panic flag and burning people"): only Firestorm's impact blast
-  panics; Volcano fireballs, Blast, Lightning and the rest only push. Enemies in a blast's centre cell get a short
-  bright trail (16-31 turns) without panic. Fix "Per spell" wording and `volcano.rs`'s `panicking_blast`.
-- [ ] A person on fire (person state 31, same section): its own movement, not Panic's: speed 110, a fully random
-  new heading every 8 turns, loses `LIFE / 32` per turn (halved again under bloodlust), never put out, so it dies
-  in about 32 turns (2.7 s) before its 70-turn timer; it cannot walk into water (drowns only if pushed in), scream
-  sound 0x51 and a smoke trail each turn. Ours reuses Panic's.
-- [ ] Fireballs on water (same section): a Firestorm fireball on water makes a splash (hfx 1152, 8 turns) with
-  sound 0x55 and a second sound 0x2C, no blast, no fire. Volcano fireballs have no water case (they blast and burn
-  as on land) and never make a ground fire themselves: only a tree in their landing cell catching fire brings one.
 
 ## Armageddon
 - [ ] Client (`armageddon.rs`, outcome.md "Armageddon"): a cast-confirmed screen flash, an arena atmosphere tint,
@@ -77,10 +59,8 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   - Struck turns: turn 1 normal pose, turn 2 `Pose::Carbonized` (97), then tumbling (19) while airborne; no
     healing, no drowning (a body landing in the sea floats on); on turn 17 the ordinary death wherever it is, in
     the air included. `status::LIGHTNING_STRUCK_STEPS` (combat.md) becomes this status.
-  - Trail: every person the strike's blast pushes gets a counter 16 + rand(0..15): a smoke puff every turn, plus an
-    ember (the fireball's glow sprite) while above 8 (the shared trail of "Blast push and flight").
   - The living within 5 cells are thrown too (100 damage a blast turn, 700 on a hard landing, drowning at sea):
-    check against our blast once the building bounce exists.
+    check against our blast.
   - Drawn bolt: for a ground-aimed cast, 3 cells short of the target towards the caster, 1024 over the ground,
     strands slanting down to the target; on a person, on the person. Kills, fire and blast stay at the target.
 
@@ -121,15 +101,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   (spells.md "Ghost Army"; both sounds are done): need a reusable flash/puff primitive.
 
 ## Volcano and lava
-- [ ] Volcano fireballs' range and count (`volcano.rs`: 28 blasts at random points of the 6 × 6 area, a hard 3-cell
-  limit); the original has no landing area (rev/fire.md "Volcano fireballs"): each turn of cast turns
-  115-150 a launch point 0-254 units from the centre, then 1/4 a burst of 0-7 small fireballs, 1/4 one big one
-  (100 higher), 1/2 none; each flies from a random kick (horizontal 96-223 a tick any direction, vertical 256-383,
-  -32 a tick, no drag) until it meets the ground: about 3-10 cells out on flat ground.
-- [ ] Volcano fireball trails by size (`fireball_shot.rs` [client], today the same invented embers): small ones
-  trail the grey smoke puff; big ones the cream smoke cloud (sprites 1224-1239, sprites.md): every tick 4 puffs
-  along the path just travelled at frames +0/+4/+8/+12, each gone the next tick; one full 16-tick cloud where a big
-  one lands.
 - [ ] Lava's per-cell direction (spells.md "Volcano"): the original freezes it at the last height edit
   (rev/fire.md "Volcano lava flow"); `lava::downhill` recomputes it every turn, so a channel can drift
   near ground still rising or falling.

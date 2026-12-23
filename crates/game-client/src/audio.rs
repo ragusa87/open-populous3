@@ -135,6 +135,11 @@ pub enum SoundCue {
     Thunder,
     /// A splash on the sea.
     Splash,
+    /// One of Firestorm's fireballs falling, and going into the sea.
+    FireballFalls,
+    FireballSplash,
+    /// A volcano throws a fireball.
+    VolcanoThrow,
     /// The whirlwind's wind, a variety loop.
     Wind,
     /// The swarm, a variety loop.
@@ -270,6 +275,9 @@ impl SoundCue {
             SoundCue::BlastImpact => 0xB2,
             SoundCue::Thunder => 0xA2,
             SoundCue::Splash => 0x2C,
+            SoundCue::FireballFalls => 0xB3,
+            SoundCue::FireballSplash => 0x55,
+            SoundCue::VolcanoThrow => 0xBC,
             SoundCue::Wind => 0xA3,
             SoundCue::Swarm => 0xA4,
             SoundCue::Swamp => 0xAA,

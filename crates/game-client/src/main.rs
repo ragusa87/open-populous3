@@ -107,6 +107,7 @@ mod vehicles;
 mod video;
 mod views;
 mod virtual_cursor;
+mod volcano_fireball;
 mod volcano_rocks;
 mod whirlwind;
 mod wood;
@@ -243,6 +244,7 @@ fn main() {
                 chimney::ChimneyPlugin,
                 fireball_shot::FireballShotPlugin,
                 blast_fireball::BlastFireballPlugin,
+                volcano_fireball::VolcanoFireballPlugin,
                 blast_impact::BlastImpactPlugin,
                 splash::SplashPlugin,
                 ground_dust::GroundDustPlugin,

@@ -60,7 +60,11 @@ impl Strike {
         events.push(crate::ground_fire::burn_cell(owner, at, |c| {
             world.flammable(c)
         }));
-        events.push(WorldEvent::SpawnEffect(crate::blast::effect(owner, at)));
+        events.push(WorldEvent::SpawnEffect(crate::blast::effect_with(
+            owner,
+            at,
+            crate::blast::BlastConfig::TRAILING,
+        )));
         events
     }
 }
@@ -239,7 +243,11 @@ mod tests {
             )),
             kinds(&[
                 WorldEvent::SpawnEffect(crate::ground_fire::effect(TribeId::Blue, AT)),
-                WorldEvent::SpawnEffect(crate::blast::effect(TribeId::Blue, AT))
+                WorldEvent::SpawnEffect(crate::blast::effect_with(
+                    TribeId::Blue,
+                    AT,
+                    crate::blast::BlastConfig::TRAILING
+                ))
             ]),
             "nothing to burn"
         );

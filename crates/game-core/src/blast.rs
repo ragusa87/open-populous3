@@ -63,7 +63,13 @@ pub struct BlastConfig {
     pub push_up: i32,
     /// A hostile person hit dies (life + 1 damage) instead of losing `DAMAGE_PERSON`.
     pub lethal: bool,
+    /// Enemies hit in its centre cell trail smoke for a while (`WorldEvent::Trail`): Blast's own, Lightning's and
+    /// volcano fireballs' blasts, not a vehicle's, a whirlwind's or the angel's.
+    pub trails: bool,
 }
+
+/// How long those smoke, turns: a base and a random part.
+pub const TRAIL_TURNS: (u8, u32) = (16, 16);
 
 impl BlastConfig {
     pub const CAMPAIGN: BlastConfig = BlastConfig {
@@ -72,6 +78,11 @@ impl BlastConfig {
         push_out: PUSH_OUT,
         push_up: PUSH_UP,
         lethal: false,
+        trails: false,
+    };
+    pub const TRAILING: BlastConfig = BlastConfig {
+        trails: true,
+        ..BlastConfig::CAMPAIGN
     };
     /// The tutorial flag's branch ("Campaign progress and the tutorial flag", "simple blast"): 1 cell, rings 0..=2
     /// every turn, a low hop, lethal.
@@ -81,6 +92,7 @@ impl BlastConfig {
         push_out: PUSH_OUT,
         push_up: 30,
         lethal: true,
+        trails: true,
     };
 
     /// The last ring walked on turn `turn` (0-based): 2, 4, 5 in the campaign.
@@ -129,7 +141,7 @@ pub fn spell_config(tutorial: bool) -> BlastConfig {
     if tutorial {
         BlastConfig::TUTORIAL
     } else {
-        BlastConfig::CAMPAIGN
+        BlastConfig::TRAILING
     }
 }
 
@@ -280,6 +292,12 @@ impl SimpleBlast {
                         kind: DamageKind::Blast,
                         from: Some(owner),
                     });
+                    if config.trails && (dx, dz) == (0, 0) {
+                        damage.push(WorldEvent::Trail {
+                            unit: u.id,
+                            turns: None,
+                        });
+                    }
                 }
             }
         }

@@ -256,7 +256,9 @@ pub fn effect_cues(kind: &EffectKind) -> Vec<SoundCue> {
     use SoundCue::*;
     match kind {
         EffectKind::Splash => vec![Splash],
-        EffectKind::Explosion | EffectKind::PanickingBlast(_) => vec![BlastImpact],
+        EffectKind::Explosion => vec![BlastImpact],
+        EffectKind::PanickingBlast(b) if b.wet => vec![FireballFalls, FireballSplash],
+        EffectKind::PanickingBlast(_) => vec![FireballFalls, BlastImpact],
         EffectKind::SimpleBlast(_) => vec![Whoosh],
         EffectKind::Lightning(_) => vec![Thunder],
         EffectKind::GhostArmy(_) => vec![GhostArmyCast],
@@ -526,7 +528,8 @@ struct ShotWatch {
     shots: BTreeSet<(u8, u32)>,
 }
 
-/// A shot launched whooshes (`0xA1`): Blast's fireball, a firewarrior's bolt.
+/// A shot launched whooshes (`0xA1`): Blast's fireball, a firewarrior's bolt; a volcano's fireball bursts out
+/// (`0xBC`).
 fn shot_sounds(
     map: Res<CurrentMap>,
     mut watch: Local<ShotWatch>,
@@ -537,6 +540,7 @@ fn shot_sounds(
     if watch.turn.advance(map).1 {
         watch.shots.clear();
     }
+    const VOLCANO: u8 = 2;
     let shots: Vec<((u8, u32), Vec2)> = map
         .spell_shots
         .iter()
@@ -547,13 +551,22 @@ fn shot_sounds(
                 .iter()
                 .map(|(id, b)| ((1, id.raw()), cells(b.at.0, b.at.1))),
         )
+        .chain(
+            map.volcano_fireballs
+                .iter()
+                .map(|(id, b)| ((VOLCANO, id.raw()), cells(b.at.0, b.at.1))),
+        )
         .collect();
+    let cue = |kind: u8| match kind {
+        VOLCANO => SoundCue::VolcanoThrow,
+        _ => SoundCue::Whoosh,
+    };
     if !first {
         sounds.write_batch(
             shots
                 .iter()
                 .filter(|(k, _)| !watch.shots.contains(k))
-                .map(|(_, at)| PlaySound::at(SoundCue::Whoosh, *at)),
+                .map(|(k, at)| PlaySound::at(cue(k.0), *at)),
         );
     }
     watch.shots = shots.into_iter().map(|(k, _)| k).collect();

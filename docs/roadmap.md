@@ -27,13 +27,13 @@ trace notes.
 
 | Spell | Status | Notes |
 |---|---|---|
-| Blast | Partial | Push, damage, tumble physics, building damage and the fireball flying from the shaman all match the trace. Missing: the grey smoke puff. |
-| Lightning | Partial | Kill, building fire, tree burn and the carbonized victim implemented; the strike does not panic survivors (settled). Missing: the 17-turn struck status, victims thrown, the shaman's own shot. |
+| Blast | Partial | Push, damage, tumble physics, building damage and the fireball flying from the shaman all match the trace, with its smoke and trails. |
+| Lightning | Partial | Kill, building fire, tree burn and the carbonized victim implemented; the strike does not panic survivors (settled). Missing: the 17-turn struck status, victims thrown. |
 | Whirlwind (tornado) | Partial | Funnel, steering, lifting and throwing people (hard landing), wood torn off buildings and trees, carried debris, its look (original sprites or ours). Missing: bees caught, its sounds. |
 | Swarm (insect plague) | Partial | Wandering cloud, stinging, raiding and vehicle eviction implemented. Open: the 30-per-tribe/oldest-first cap, a planet view icon. |
 | Invisibility | Partial | Targeting exclusion, early end on attack, own units drawn translucent and its sounds implemented. Missing: enemy invisible units hidden entirely, flicker. |
 | Hypnotism | Partial | Capture, recast priority, revert-on-timeout and the "stays permanent if the original tribe is wiped out" rule are all implemented and fairly settled. |
-| Firestorm | Partial | Fireball scheduling, ground-fire/building-fire impacts and the water landing (no fire on sea) implemented. |
+| Firestorm | Partial | Fireball scheduling, ground-fire/building-fire impacts and the water landing (a splash) implemented. |
 | Ghost Army | Partial | Implemented: ghost copies of the caster's followers that fight but deal no damage and vanish, with their sounds. |
 | Erode | Partial | Falloff-pass approximation implemented and judged good enough, not a full per-cell hydraulic simulation. |
 | Swamp | Partial | Kill tick, contested-cell (newest wins) and the 30-per-tribe oldest-first cap implemented. Open: ending when its cells turn to sea or lava, a remove command, a planet view icon. |

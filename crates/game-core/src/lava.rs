@@ -530,11 +530,8 @@ mod tests {
         map.unit_mut(ghost_in_halo).unwrap().statuses.ghost = true;
         map.tick();
         assert!(
-            matches!(
-                map.unit(ghost_on_cell).unwrap().action,
-                Action::OnFire { .. }
-            ),
-            "has no real body (docs/plans/ghost.md): caught fire, not spared"
+            map.unit(ghost_on_cell).is_none_or(|u| !u.is_alive()),
+            "has no real body: gone as it catches fire"
         );
         assert!(
             matches!(

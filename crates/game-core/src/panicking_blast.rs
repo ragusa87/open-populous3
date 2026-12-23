@@ -1,10 +1,9 @@
-//! A panicking blast (rev/spells.md "Components" "Fireball shots": "a simple blast (firestorm's also panics
-//! everyone it hits)"), an effect (`effect::EffectKind::PanickingBlast`): the same 3-turn, radius 2/4/5 shape as
-//! `blast::SimpleBlast` (`blast::RADII`, `blast::DAMAGE_PERSON`, the same push), but everyone it hurts also panics
-//! (`WorldEvent::Panic`) unless shielded (inferred, not explicitly confirmed, consistent with Shield blocking most
-//! offensive spells: docs/plans/spells.md "Firestorm"). What a fireball is, for Firestorm and Volcano alike
-//! (`blast::SimpleBlast` itself stays pure, no panic flag, by the user's own call) — kept a separate module rather
-//! than a flag on `SimpleBlast` so the two can diverge later without an awkward shared knob.
+//! A panicking blast (rev/fire.md "Blast panic flag and burning people"), an effect
+//! (`effect::EffectKind::PanickingBlast`): what a Firestorm fireball is where it lands, the only blast that panics
+//! whom it hits. The same 3-turn, radius 2/4/5 shape as `blast::SimpleBlast` (`blast::RADII`, `blast::DAMAGE_PERSON`,
+//! the same push), but everyone it hurts also panics (`WorldEvent::Panic`) unless shielded (inferred, not explicitly
+//! confirmed, consistent with Shield blocking most offensive spells) and trails smoke meanwhile. Into the sea it only
+//! splashes. A separate module rather than a flag on `SimpleBlast` so the two can diverge without a shared knob.
 
 use crate::blast::{DAMAGE_PERSON, PUSH_RANGE, RADII, push};
 use crate::effect::{DamageKind, Effect, EffectKind};
@@ -15,6 +14,11 @@ use crate::tribes::{Owner, Tribes};
 use crate::unit::{Unit, UnitId, UnitKind};
 use crate::vehicle::Vehicle;
 use pop3_format::WORLD_UNITS_PER_CELL;
+
+/// Turns someone it panics trails smoke (`Unit::trail`).
+pub const PANIC_TRAIL: u8 = 24;
+/// The turn one falling into the sea splashes: as its ball gets there (`fireball_shot.rs` [client]), ours.
+pub const SPLASH_AT: u8 = 5;
 
 /// The effect's own life, longer than the blast's 3 active turns (`RADII`): the idle turns past it are a no-op for
 /// `turn` (already short-circuits once `self.turn` runs past `RADII`'s bounds) but keep the effect, and so its
@@ -28,30 +32,19 @@ pub struct PanickingBlast {
     turn: u8,
     /// Units pushed so far (ids): each only once.
     pushed: Vec<UnitId>,
-    /// Firestorm's: friendly people and vehicles (own, allied, wildmen: `blast`'s test) take no damage and do not
-    /// panic (rev/spell-effects.md "Friendly fire": firestorm does not damage allies). Volcano's hurt everyone.
+    /// It fell into the sea: a splash there, nothing else.
     #[serde(default)]
-    spares_friends: bool,
+    pub wet: bool,
 }
 
-/// A panicking blast cast by tribe `owner` at `at` (world units).
-pub fn effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
-    Effect::new(
-        owner,
-        at,
-        Countdown::new(VISUAL_TICKS),
-        EffectKind::PanickingBlast(PanickingBlast::default()),
-    )
-}
-
-/// A firestorm fireball's panicking blast, sparing the caster's friends (`PanickingBlast::spares_friends`).
-pub fn sparing_effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
+/// The blast of a fireball of tribe `owner`'s Firestorm landing at `at` (world units), in the sea if `wet`.
+pub fn effect(owner: impl Into<Owner>, at: (u16, u16), wet: bool) -> Effect {
     Effect::new(
         owner,
         at,
         Countdown::new(VISUAL_TICKS),
         EffectKind::PanickingBlast(PanickingBlast {
-            spares_friends: true,
+            wet,
             ..PanickingBlast::default()
         }),
     )
@@ -66,7 +59,9 @@ impl PanickingBlast {
             .map(|&r| r as f32 / WORLD_UNITS_PER_CELL as f32)
     }
 
-    /// One turn of the blast at `at` cast by `owner`: the pushes, damage and panic it deals now.
+    /// One turn of the blast at `at` cast by `owner`: the pushes, damage and panic it deals now. Friendly people and
+    /// vehicles (own, allied, wildmen: `blast`'s test) are pushed but take no damage and do not panic
+    /// (rev/spell-effects.md "Friendly fire").
     pub fn turn(
         &mut self,
         at: (u16, u16),
@@ -75,8 +70,12 @@ impl PanickingBlast {
         vehicles: &Registry<Vehicle>,
         tribes: &Tribes,
     ) -> Vec<WorldEvent> {
-        let friend =
-            |o: Owner| self.spares_friends && (o == Owner::Wild || tribes.same_team(owner, o));
+        if self.wet {
+            self.turn = self.turn.saturating_add(1);
+            let splash = (self.turn == SPLASH_AT).then(|| crate::splash::effect(owner, at));
+            return splash.into_iter().map(WorldEvent::SpawnEffect).collect();
+        }
+        let friend = |o: Owner| o == Owner::Wild || tribes.same_team(owner, o);
         let Some(&radius) = RADII.get(self.turn as usize) else {
             return Vec::new();
         };
@@ -104,6 +103,10 @@ impl PanickingBlast {
                 });
                 if !u.statuses.shield.is_on() {
                     events.push(WorldEvent::Panic { unit: u.id });
+                    events.push(WorldEvent::Trail {
+                        unit: u.id,
+                        turns: Some(PANIC_TRAIL),
+                    });
                 }
             }
         }
@@ -176,7 +179,7 @@ mod tests {
     }
 
     #[test]
-    fn a_firestorm_blast_spares_the_casters_own_allies_and_wildmen_volcanos_does_not() {
+    fn spares_the_casters_own_allies_and_wildmen() {
         let units = [
             Unit::new(
                 Id::from_raw(1),
@@ -217,15 +220,42 @@ mod tests {
                 })
                 .collect()
         };
-        let sparing = PanickingBlast {
-            spares_friends: true,
+        assert_eq!(
+            hurt(PanickingBlast::default()),
+            [Id::from_raw(3)],
+            "only the enemy"
+        );
+    }
+
+    #[test]
+    fn into_the_sea_it_only_splashes() {
+        let units = [Unit::new(
+            Id::from_raw(1),
+            TribeId::Red,
+            UnitKind::Brave,
+            (5000, 5000),
+        )];
+        let mut blast = PanickingBlast {
+            wet: true,
             ..PanickingBlast::default()
         };
-        assert_eq!(hurt(sparing), [Id::from_raw(3)], "only the enemy");
+        let mut turn = || {
+            let caster = Owner::Tribe(TribeId::Blue);
+            blast.turn(
+                (5000, 5000),
+                caster,
+                &units,
+                &Registry::default(),
+                &Tribes::default(),
+            )
+        };
+        let all: Vec<_> = (0..VISUAL_TICKS.get()).flat_map(|_| turn()).collect();
         assert_eq!(
-            hurt(PanickingBlast::default()).len(),
-            4,
-            "volcano's: everyone"
+            all,
+            [WorldEvent::SpawnEffect(crate::splash::effect(
+                TribeId::Blue,
+                (5000, 5000)
+            ))]
         );
     }
 

@@ -47,8 +47,8 @@ pub fn flicker(secs: f32, seed: f32) -> f32 {
 
 #[derive(Resource)]
 pub struct FlameLook {
-    mesh: Handle<Mesh>,
-    material: Handle<StandardMaterial>,
+    pub mesh: Handle<Mesh>,
+    pub material: Handle<StandardMaterial>,
 }
 
 /// One fireball's view: the view itself (moved over the ground) and its flame (lifted to the fireball's height).

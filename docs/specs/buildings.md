@@ -517,7 +517,7 @@ own looser loop (`FIRE_SMOKE_OURS`, 4 puffs drifting 2.4 s, not traced). Open: w
 mechanism (same section, "Components") also drives a building-local flame intensity besides this door-point object.
 Dev: `LIGHTNING=x,z` on a building (`POP3_START=sandbox-buildings`, a hut at 52.5,70.5).
 
-`Building::ignite` (lightning, firestorm/volcano's own fireball landings, lava, a firewarrior's bolt) now also
+`Building::ignite` (lightning, firestorm's fireball landings, lava, a firewarrior's bolt) now also
 takes the lighting tribe, kept on `Building::ignited_by` past the fire itself (never cleared back to `None`, same
 persistence as a unit's own `last_attacker`/`death_cause`, "Health"). When a fire finishes a building off
 (`fire::tend_fires`'s `FireTurn::Hit { destroyed: true }`), that tribe's `GameMap::fires_put_out` is tallied

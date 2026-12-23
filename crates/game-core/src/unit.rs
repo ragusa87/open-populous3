@@ -138,6 +138,12 @@ const PANIC_REACH: i32 = 1024;
 pub const BURN_TICKS: Ticks = Ticks::new(70);
 /// On fire: lost a turn is its own max health divided by this, confirmed.
 pub const BURN_DIVISOR: u16 = 32;
+/// Someone on fire turns to a fresh random heading this often.
+pub const BURN_TURN: u32 = 8;
+/// A trail (`Unit::trail`) has embers in its smoke while it has more than this many turns left, and what someone on
+/// fire keeps it at: smoke alone.
+pub const TRAIL_EMBERS: u8 = 8;
+pub const BURNING_TRAIL: u8 = 4;
 
 /// A thrown unit landing this fast or faster (vertical speed, down negative) is hurt `FALL_DAMAGE`, never on the sea
 /// (rev/people.md "Person physics": "Blown, landing").
@@ -875,6 +881,10 @@ pub struct Unit {
     pub angel: Option<crate::angel_of_death::Angel>,
     /// Thrown out of a whirlwind and not landed yet: its landing hurts by its speed (`fall_damage`).
     pub out_of_whirlwind: bool,
+    /// Turns it still trails smoke, with embers while above `TRAIL_EMBERS` (rev/spells.md "Blast push and flight"),
+    /// only seen.
+    #[serde(default)]
+    pub trail: u8,
     /// Pushed by a simple blast this turn (`blast_pushed`): this turn's move is two steps ("Blast push and flight").
     blast_pushed: bool,
     /// Walking on a direct move order (`Unit::order`, a player's or a script's): it may count as arrived short of
@@ -941,6 +951,7 @@ impl Unit {
             speed: kind.default_speed(),
             hurt: Hurt::default(),
             out_of_whirlwind: false,
+            trail: 0,
             blast_pushed: false,
             ordered_move: false,
             brisk: 0,
@@ -1599,6 +1610,7 @@ impl Unit {
         // never subject to gravity or a touchdown - it has its own, simpler, ungoverned rise in its own branch
         // below instead of going through the general physics step meant for a thrown or falling person.
         let blast_pushed = std::mem::take(&mut self.blast_pushed);
+        self.trail = self.trail.saturating_sub(1);
         let blown_on_ground = self.sliding();
         self.slide_if_steep(ground.terrain());
         if self.motion.airborne()
@@ -1611,8 +1623,21 @@ impl Unit {
             } else {
                 physics::step
             };
-            let touchdown;
-            ((self.x, self.z), self.motion, touchdown) = step((self.x, self.z), self.motion, below);
+            let (from, before) = ((self.x, self.z), self.motion.velocity);
+            let mut touchdown;
+            ((self.x, self.z), self.motion, touchdown) = step(from, self.motion, below);
+            let bounced = physics::bounce(from, (self.x, self.z), (before.x, before.z), |c| {
+                ground.walled(c)
+            });
+            if let Some((free, (x, z))) = bounced {
+                let turned = |now: i16, sign: i16| now.abs() * sign.signum();
+                (self.x, self.z) = free;
+                let v = &mut self.motion.velocity;
+                (v.x, v.z) = (turned(v.x, x), turned(v.z, z));
+                if let Some(t) = &mut touchdown {
+                    t.slide = (turned(t.slide.0, x), turned(t.slide.1, z));
+                }
+            }
             if let Some(touchdown) = touchdown
                 && let Some(event) = self.touch_down(ground, touchdown)
             {
@@ -1628,7 +1653,13 @@ impl Unit {
                 self.motion.velocity,
                 self.speed,
             );
+            let v = self.motion.velocity;
+            let bounced = physics::bounce((self.x, self.z), at, (v.x, v.z), |c| ground.walled(c));
             (self.x, self.z) = at;
+            if let Some((free, (x, z))) = bounced {
+                (self.x, self.z) = free;
+                self.motion.velocity = Velocity::new(x, 0, z);
+            }
         }
         if self.aboard.is_some()
             && self.is_alive()
@@ -1892,7 +1923,12 @@ impl Unit {
                 };
             }
             Action::OnFire { away, mut left } => {
-                if self.health.damage(self.health.max() / BURN_DIVISOR) {
+                self.trail = BURNING_TRAIL;
+                let bloodlust = 1 + self.statuses.bloodlust.is_on() as u16;
+                if self
+                    .health
+                    .damage(self.health.max() / BURN_DIVISOR / bloodlust)
+                {
                     self.die(false);
                     return Some(UnitEvent::Died);
                 }
@@ -2147,6 +2183,19 @@ impl Unit {
             away,
             left: Countdown::new(BURN_TICKS),
         };
+    }
+
+    /// On fire, due a fresh random heading this turn (every `BURN_TURN` turns of it, `GameMap::tend_burning`).
+    pub(crate) fn burning_turns(&self) -> bool {
+        matches!(&self.action, Action::OnFire { left, .. }
+            if left.done().get() > 0 && left.done().get().is_multiple_of(BURN_TURN))
+    }
+
+    /// On fire, it runs on towards `heading`.
+    pub(crate) fn turn_burning(&mut self, heading: (i16, i16)) {
+        if let Action::OnFire { away, .. } = &mut self.action {
+            *away = heading;
+        }
     }
 
     /// Leaves its coordinator, if it is in one: back to Idle (`WorldEvent::Release`, or its coordinator gone),
@@ -4678,6 +4727,21 @@ mod tests {
             (vec![UnitEvent::Died], 0, false),
             "dead well before the 70 turns run out"
         );
+    }
+
+    #[test]
+    fn burning_halves_its_harm_under_bloodlust_and_smokes_without_embers() {
+        let t = land();
+        let (mut u, site) = shaman_at((10, 10));
+        u.statuses.bloodlust = crate::status::Timed::steps(crate::status::BLOODLUST_STEPS);
+        u.catch_fire((PANIC_REACH as i16, 0));
+        run(&mut u, &t, &site, 1);
+        assert_eq!(
+            u.health.current(),
+            SHAMAN_MAX_HEALTH - SHAMAN_MAX_HEALTH / BURN_DIVISOR / 2
+        );
+        assert_eq!(u.trail, BURNING_TRAIL);
+        const { assert!(BURNING_TRAIL <= TRAIL_EMBERS) };
     }
 
     #[test]

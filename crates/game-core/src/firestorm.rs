@@ -4,12 +4,9 @@
 //! `random_point_in_area`, the same area shape and helper as Volcano's second half — "about 55" fireballs in all,
 //! matching 220 / 4 exactly). Each impact, beyond the fireball's own simple-blast-that-panics: on land, a
 //! `ground_fire` effect at the landing point (confirmed, rev/fire.md "Fireball impact": the exact same
-//! scenery object Lightning's own strike creates); on water, no fire at all - the original checks the landing
-//! cell's own coastal-shape class and plays an unnamed splash/hiss effect instead (hfx 1152, sound 0x55, "not
-//! traced further" - no sprite or sound data decoded to implement it, so this just skips the fire rather than
-//! drawing nothing in its place). Either way, if a building covers the point, it catches fire (`WorldEvent::SetFire`,
-//! the ordinary fire/evacuation path). Every fireball and its fire outlive the controller once it ends, same as
-//! Volcano's own.
+//! scenery object Lightning's own strike creates), and a building covering the point catches fire
+//! (`WorldEvent::SetFire`, the ordinary fire/evacuation path); on water, a splash and nothing else
+//! (`PanickingBlast::wet`). Every fireball and its fire outlive the controller once it ends, same as Volcano's own.
 
 use crate::effect::{Effect, EffectKind};
 use crate::event::WorldEvent;
@@ -62,18 +59,19 @@ impl Firestorm {
     }
 }
 
-/// One fireball's own impact at `landing`: its simple-blast-that-panics; on land, its ground fire (water: none,
-/// confirmed); and the building there (if any) catching fire too, either way.
+/// One fireball's own impact at `landing`: in the sea a splash; on land its simple-blast-that-panics, its ground fire,
+/// and the building there (if any) catching fire too.
 fn impact(owner: Owner, landing: (u16, u16), world: &GameMap) -> Vec<WorldEvent> {
-    let mut events = vec![WorldEvent::SpawnEffect(
-        crate::panicking_blast::sparing_effect(owner, landing),
-    )];
     let cell = (cell_of(landing.0), cell_of(landing.1));
-    if !crate::unit::is_sea(&world.terrain, cell) {
-        events.push(WorldEvent::SpawnEffect(crate::ground_fire::effect(
-            owner, landing,
-        )));
+    let wet = crate::unit::is_sea(&world.terrain, cell);
+    let blast = crate::panicking_blast::effect(owner, landing, wet);
+    let mut events = vec![WorldEvent::SpawnEffect(blast)];
+    if wet {
+        return events;
     }
+    events.push(WorldEvent::SpawnEffect(crate::ground_fire::effect(
+        owner, landing,
+    )));
     if let Some(b) = world.buildings.iter().find(|b| b.covers(landing, 0)) {
         events.push(WorldEvent::SetFire {
             building: b.id,
@@ -177,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fireball_landing_on_water_starts_no_ground_fire_but_still_blasts() {
+    fn a_fireball_landing_on_water_only_splashes() {
         let mut map = bare();
         let cell = (cell_of(AT.0), cell_of(AT.1));
         for dz in -1..=2 {
@@ -186,8 +184,11 @@ mod tests {
             }
         }
         let events = impact(Owner::Tribe(TribeId::Blue), AT, &map);
-        assert!(!events.iter().any(|e| matches!(e, WorldEvent::SpawnEffect(eff) if matches!(eff.kind, EffectKind::GroundFire))), "no fire over open sea");
-        assert!(events.iter().any(|e| matches!(e, WorldEvent::SpawnEffect(eff) if matches!(eff.kind, EffectKind::PanickingBlast(_)))), "the blast still happens");
+        assert!(
+            matches!(&events[..], [WorldEvent::SpawnEffect(e)]
+                if matches!(&e.kind, EffectKind::PanickingBlast(b) if b.wet)),
+            "{events:?}"
+        );
     }
 
     #[test]

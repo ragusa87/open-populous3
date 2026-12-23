@@ -164,9 +164,10 @@ drowning is over (`go_idle`, which already resumes fights: `resume_attack`, comb
 progress is lost, and its spell unless it was walking to cast it [ours]. A new order forgets the walk. Earlier ours
 called `drop_plans()` on panic and fire (everything forgotten) and drowning reset only `teleport_to`/`spell`.
 Burning kills ours within 32 of its 70 turns (`BURN_DIVISOR`), so only panic and a drowning cut short by land
-coming back resume in practice. On fire, the original also forces the same random run as panic for the
-whole 70-turn burn, gated by a ghost check rather than panic's blast flag; `catch_fire`'s `run_in_panic` for the
-whole burn already matches.
+coming back resume in practice. On fire (`Action::OnFire`, rev/fire.md "Blast panic flag and
+burning people") it runs at panic's speed (110) but towards a fresh random heading every `BURN_TURN` (8) turns
+(`GameMap::tend_burning`), loses `LIFE / 32` a turn (half that under bloodlust), screams and smokes; nothing puts it
+out. A ghost is gone as it catches fire.
 
 ## Formations (done: `formation.rs`)
 The original's internal models 10/1 and 10/6 are a formation system (rev/orders.md "Formations" and
@@ -551,6 +552,9 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   gravity, caps and drag, without fall damage; rising ground lifts people.
 - At or below the ground under its new position (`Heightmap::height_at`), it lands: `height` None, velocity zero,
   a `Touchdown` with its vertical speed. Higher ground in its way stops it there too.
+- Anyone thrown or blown along the ground bounces off a building's side (`physics::bounce`, rev/fire.md "Lightning,
+  from cast to corpse"): stepped back 8 units at a time until out of its cells, its speed reversed on x if that
+  crossed a cell column, else on z. No height test: a building is a wall however high they fly.
 - A thrown unit (`Tumbling`) landing at `HARD_LANDING` (−200) or faster off the sea takes `FALL_DAMAGE`
   (`FALL_OUT_OF_WW_DAMAGE` 700, rev/people.md "Person physics"), shield or no shield, credited to its last
   attacker (`UnitEvent::HardLanding`, `GameMap::damage` with `DamageKind::Fall`); ordinary falls never hurt. Thrown

@@ -112,6 +112,7 @@ pub mod unit;
 pub mod vault;
 pub mod vehicle;
 pub mod volcano;
+pub mod volcano_fireball;
 pub mod walkable;
 pub mod whirlwind;
 pub mod wildman;
