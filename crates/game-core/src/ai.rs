@@ -1497,7 +1497,7 @@ impl GameMap {
         {
             return;
         }
-        if self.rng.next_u32() % 2 == 0 {
+        if self.rng.next_u32().is_multiple_of(2) {
             self.ai_preacher_patrol(owner);
         } else {
             self.ai_post_defender(owner);
