@@ -319,6 +319,7 @@ mod tests {
             .enumerate()
             .map(|(i, &a)| LevelEntry {
                 number: i as u8 + 1,
+                name: String::new(),
                 index: i + 10,
                 available: a,
             })

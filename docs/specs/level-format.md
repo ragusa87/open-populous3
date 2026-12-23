@@ -331,7 +331,8 @@ LandBlocks, LandOrients, start info and access info can be zero (the editor does
 
 Used by the game: masks (spell and build books), tribes' AI scripts and allies (`Tribes`), the fog and omni flags,
 the markers (`GameMap::markers`), the bank (trees only, objects.md "Banks"), discoveries and triggers (totems,
-vaults, `TRIGGER_THING`). Not yet: flags 0x10/0x20, `NoAccessSquares`, the walk-in triggers
+vaults, `TRIGGER_THING`). `NoAccessSquares` are neither
+walked nor built on (`GameMap::no_access`). Not yet: flags 0x10/0x20, the walk-in triggers
 ([todo/level-data.md](../todo/level-data.md), [todo/triggers.md](../todo/triggers.md),
 [todo/tribes.md](../todo/tribes.md)). The start camera
 (612, 614) frames a new map (`GameMap::start_camera`): set in levels 3, 5 and 79, the angle alone in level 21, 0 in the others.

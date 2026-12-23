@@ -198,6 +198,7 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     its sync frame: chopping and hacking at a building (`0x01`), picking up wood (`0x0A`), hammering inside a
     vehicle hut (`0x14`), levelling a foundation (`0x02`). A brave building a site plays `0x14` once per swing of
     its own rhythm instead (units.md "Building").
+  - A statue's angel (`statue_sounds`): rock going under (`0xC5`) every 4 turns, a blast (`0xB2`) as it rises.
   - Effects appearing: a splash, an explosion or a panicking blast (`0xB2`), a simple blast (`0xA1`), lightning,
     ghost army, land bridge (two ids), the angel's cast and meteor launch, its shockwave (`0xDA`), flatten,
     convert, hypnotism, a spy's firebrand, a ground fire catching (`0xB6`). Loops while they live: variety for the

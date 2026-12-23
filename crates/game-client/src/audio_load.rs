@@ -31,6 +31,7 @@ pub fn cues() -> Vec<SoundCue> {
         SpellButton,
         BuildButton,
         BookmarkSet,
+        RockSink,
         MessageNew,
         FightAlarm,
         MessageBounce,

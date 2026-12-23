@@ -261,7 +261,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
                 .iter()
                 .map(|l| {
                     (
-                        format!("Level {}", l.number),
+                        l.title(),
                         if l.available {
                             Action::PlayLevel(l.index)
                         } else {

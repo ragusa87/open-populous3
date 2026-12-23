@@ -379,7 +379,8 @@ scripts' `IS_PLAYER_IN_WORLD_VIEW` reads). The **star map** is something else: t
   fog. Of the effects, a swarm is six 2 x 2 black squares round its wandering point (`shapes::bees`: the original's
   bee-dot and its five satellites; ours draws one per swarm, not one per bee, their layout turning a little each
   turn [ours]) and a ground fire its effect sprite (type 0x0A, 1120-1123, one frame a turn [ours: the original's
-  frame clock is the drawn frame]), bottom-anchored (`shapes::fire` without an install); our smoke puffs, falling
+  frame clock is the drawn frame]), bottom-anchored (`shapes::fire` without an install), a swamp its headstone
+  (`hfx0-0.dat` 81; ours a small grey one); our smoke puffs, falling
   sparks and the type 2 ring have no game-core object to draw (rev/ui.md "What the globe shows"). Another tribe's
   spy is a brave, in its real colour until its disguise settles, then the disguise's (`Unit::map_owner`, the
   minimap's rule [guess for the globe]); the player's own spy its triangle. Another tribe's things (allies too) hide on cells the player has not explored when the fog is on. Another
@@ -508,7 +509,7 @@ entries as plain text, the highlighted one brighter over a gold bar fading out a
 options' tabs side by side, framed, the active one filled; the level page's levels as rounded cards, the
 highlighted one gold-framed, the locked ones faint.
 Shown before the game over the first map: New game (with original files: the level page, the campaign's levels 1-25
-and 28-30, `levlNNNN.dat` with NNNN = 2000 + N, 5 a row, those not reached locked and dimmed, opened on the first
+and 28-30, `levlNNNN.dat` with NNNN = 2000 + N, 5 a row, each under its name from the player's language file (`LevelEntry::title`), those not reached locked and dimmed, opened on the first
 reached and not won, savegame.md "Campaign progress"; Left/Right move along a row too; without original files: the
 generated map at once), Tutorial (only when the install has `levl2079`, the one tutorial: starts it), Load game,
 Sandbox > Walk, Units, Buildings, Worship, Spells, Vehicles, Bridge, Whirlwind (the ground of every sandbox shows a grid along the cell borders, `world::ShowGrid`,

@@ -72,10 +72,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 ## Ghost Army
 - [ ] With an install, the mist burst's and the ghost's flash sprites (ours: 20 puffs of `units/dust.rs`, where the
   original scatters 81; its flash is the one lightning's bolt also uses, 0.67 s).
-## Swamp
-- [ ] A world or aerial-map mark for a swamp (aerial icon hfx 81; rev/spell-effects.md "Swamp: drawing, and the
-  reedy-grass / mist ground dressing"). Client only.
-
 ## Convert
 - [ ] The converted person gets a new id in the original (ours keeps the wildman's; also the site levelling's).
 

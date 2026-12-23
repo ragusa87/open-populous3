@@ -19,9 +19,9 @@ pub const SWAY_MAX: i32 = 170;
 pub const SWAY_GROWTH: i32 = 3;
 /// The rocking once the totem is gone: this much one way on even turns, back on odd ones.
 pub const ROCK: i32 = 22;
-/// How long the totem takes to break up [guess: 3 stages of the head's breakable twin, 2-3 faces a turn, its face
-/// count not counted (same section "Not traced")].
-pub const SHATTER_TURNS: u32 = 12;
+/// How long the totem takes to break up: 3 stages of its breakable twin, 61, 26 and 12 turns (same section,
+/// "Shatter").
+pub const SHATTER_TURNS: u32 = 61 + 26 + 12;
 /// The pause after the shatter, then the rise.
 pub const PAUSE_TURNS: u32 = 1;
 pub const RISE_TURNS: u32 = 24;

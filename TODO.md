@@ -19,7 +19,7 @@ and buildings).
 - [Units](docs/todo/units.md): settling/wildmen/spies leftovers, physics (air spin, ground
   slide), vehicle extras, building selection, unidentified anims, CC0 clips.
 - [Spells](docs/todo/spells.md): Angel of Death leftovers, Armageddon's client and tuning,
-  Swamp leftovers, Whirlwind leftovers, Flatten/Land Bridge looks.
+  Whirlwind leftovers, Flatten/Land Bridge looks.
 - [Mana](docs/todo/mana.md): mostly `[spec]`: a cast's cost from incoming mana, odd mana, training stores, the
   advisor byte.
 - [Buildings](docs/todo/buildings.md): the traced construction pace (stock and costs) and idle braves joining plans, units trapped

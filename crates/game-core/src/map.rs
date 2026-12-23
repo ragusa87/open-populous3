@@ -5951,6 +5951,19 @@ mod tests {
                 && m.ground().passable(Mobility::Walk, (c + 4, c))
         );
         assert_ne!(m.ground().revision(), before, "walkers replan");
+        let on = |m: &GameMap, cell| {
+            crate::placement::blocked_at(m, crate::slots::cell_centre(cell), None)
+        };
+        let k = (0..MAP_SIZE * MAP_SIZE)
+            .find(|k| on(&m, ((k % MAP_SIZE) as i32, (k / MAP_SIZE) as i32)).is_none())
+            .unwrap();
+        layer[k] = 1;
+        m.set_no_access(&layer);
+        assert_eq!(
+            on(&m, ((k % MAP_SIZE) as i32, (k / MAP_SIZE) as i32)),
+            Some(crate::placement::Blocked::NoAccess),
+            "nor built on"
+        );
     }
 
     #[test]

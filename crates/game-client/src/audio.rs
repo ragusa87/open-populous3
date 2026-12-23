@@ -42,6 +42,8 @@ pub enum SoundCue {
     BuildButton,
     /// A camera point kept (`bookmark_set2`).
     BookmarkSet,
+    /// Rock going under: a winged death totem breaking up (`roksink`).
+    RockSink,
     /// A message's icon appears (`infobnc`, rev/ui.md "Messages: icons and the message dialog").
     MessageNew,
     /// An enemy stands in one of the player's towers' coverage (`fgtalarm`).
@@ -237,6 +239,7 @@ impl SoundCue {
             SoundCue::SpellButton => 0x73,
             SoundCue::BuildButton => 0x60,
             SoundCue::BookmarkSet => 0xDD,
+            SoundCue::RockSink => 0xC5,
             SoundCue::CameraJump => 0xDE,
             SoundCue::PlanPlaced => 0x24,
             SoundCue::PlanRefused => 0x25,

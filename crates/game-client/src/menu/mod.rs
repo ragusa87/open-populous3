@@ -610,6 +610,7 @@ pub(crate) fn refresh_context(
     progress: Res<crate::levels::Progress>,
     target: Res<LoadTarget>,
     offered: Res<crate::levels::TutorialOffered>,
+    book: Res<crate::messages::MessageBook>,
 ) {
     let tutorial = crate::levels::tutorial(&levels.files);
     let offer = tutorial.is_some() && !offered.0;
@@ -627,7 +628,7 @@ pub(crate) fn refresh_context(
         nav.ctx.tutorial = tutorial;
         nav.ctx.pause = pause;
     }
-    let entries = crate::levels::level_entries(&levels.files, &progress);
+    let entries = crate::levels::level_entries(&levels.files, &progress, |t| book.label(t, ""));
     if nav.ctx.levels != entries {
         let focus = crate::levels::entry_focus(&entries, &progress);
         nav.level_focus = focus;

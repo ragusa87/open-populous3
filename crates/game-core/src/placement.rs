@@ -38,6 +38,8 @@ pub enum Blocked {
     Totem,
     /// Ashes of a destroyed building (`crate::ashes`).
     Ashes,
+    /// One of the level's no-access squares (`GameMap::no_access`).
+    NoAccess,
 }
 
 /// What blocks building on the world point `p`, if anything (the slope is checked per building,
@@ -70,6 +72,8 @@ pub fn blocked_at(map: &GameMap, p: (u16, u16), except: Option<BuildingId>) -> O
         Some(Blocked::Totem)
     } else if !map.ashes.buildable(cell) {
         Some(Blocked::Ashes)
+    } else if map.no_access.contains(&cell) {
+        Some(Blocked::NoAccess)
     } else {
         None
     }
@@ -236,7 +240,9 @@ pub fn refusal(map: &GameMap, b: &Building) -> Option<Refusal> {
             Some(Blocked::Building) => Some(Refusal::TooClose),
             Some(Blocked::Site) => Some(Refusal::Site),
             Some(Blocked::Ashes) => Some(Refusal::Ashes),
-            Some(Blocked::Tree | Blocked::Campfire | Blocked::Totem) => Some(Refusal::Obstacle),
+            Some(Blocked::Tree | Blocked::Campfire | Blocked::Totem | Blocked::NoAccess) => {
+                Some(Refusal::Obstacle)
+            }
             // A boat hut stands partly in it: `shore_ok` below.
             Some(Blocked::Sea) => None,
             None => fogged(map, b, p).then_some(Refusal::Fog),

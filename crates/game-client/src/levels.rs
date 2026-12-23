@@ -240,20 +240,48 @@ pub fn write_original(path: &Path, progress: &Progress) -> Result<(), String> {
 }
 
 /// A campaign level's line on the level page: its number, its index in `LevelList::files`, whether it can be played.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LevelEntry {
     pub number: u8,
+    /// Its name in the player's language file, empty without one.
+    pub name: String,
     pub index: usize,
     pub available: bool,
 }
 
-pub fn level_entries(files: &[PathBuf], progress: &Progress) -> Vec<LevelEntry> {
+impl LevelEntry {
+    /// "03 : name", else "Level 3" (rev/levels.md "Level header tribes, level 54 and level names").
+    pub fn title(&self) -> String {
+        if self.name.is_empty() {
+            format!("Level {}", self.number)
+        } else {
+            format!("{:02} : {}", self.number, self.name)
+        }
+    }
+}
+
+/// The language text naming campaign level `number` (same section).
+pub fn name_text(number: u8) -> Option<u32> {
+    const TEXTS: [u32; 25] = [
+        610, 640, 647, 653, 660, 663, 667, 671, 674, 678, 683, 685, 687, 689, 691, 693, 696, 698,
+        700, 706, 708, 712, 714, 716, 718,
+    ];
+    TEXTS.get((number as usize).checked_sub(1)?).copied()
+}
+
+/// `name`: what the player's language file has for a text number.
+pub fn level_entries(
+    files: &[PathBuf],
+    progress: &Progress,
+    name: impl Fn(u32) -> String,
+) -> Vec<LevelEntry> {
     files
         .iter()
         .enumerate()
         .filter_map(|(index, f)| match kind(f) {
             LevelKind::Campaign(number) => Some(LevelEntry {
                 number,
+                name: name_text(number).map_or_else(String::new, &name),
                 index,
                 available: progress.available(number),
             }),
@@ -500,12 +528,26 @@ mod tests {
         ]);
         let mut p = Progress::default();
         p.win(1);
-        let e = level_entries(&f, &p);
+        let e = level_entries(&f, &p, |t| {
+            if t == 640 {
+                "Two".into()
+            } else {
+                String::new()
+            }
+        });
         assert_eq!(
             e.iter()
                 .map(|e| (e.number, e.index, e.available))
                 .collect::<Vec<_>>(),
             vec![(1, 0, true), (2, 1, true), (3, 3, false)]
+        );
+        assert_eq!(
+            (e[0].title(), e[1].title()),
+            ("Level 1".into(), "02 : Two".into())
+        );
+        assert_eq!(
+            (name_text(0), name_text(25), name_text(26)),
+            (None, Some(718), None)
         );
         assert_eq!(entry_focus(&e, &p), 1, "the level after the last won");
     }

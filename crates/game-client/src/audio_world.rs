@@ -576,6 +576,36 @@ struct ShotWatch {
 
 /// A shot launched whooshes (`0xA1`): Blast's fireball, a firewarrior's bolt; a volcano's fireball bursts out
 /// (`0xBC`).
+/// What a statue angel's effect sounds like the turn it is at `stage`, `turns` in: rock going under every 4 turns all
+/// along, a blast as the angel starts to rise (rev/angel-of-death.md "The statue angel and its squadron (effect 91)").
+fn statue_cues(stage: game_core::statue_angel::Stage, turns: u32) -> Vec<SoundCue> {
+    use game_core::statue_angel::{RISE_TURNS, Stage};
+    let mut cues = Vec::new();
+    if turns.is_multiple_of(4) {
+        cues.push(SoundCue::RockSink);
+    }
+    if stage == (Stage::Rise { left: RISE_TURNS }) {
+        cues.push(SoundCue::BlastImpact);
+    }
+    cues
+}
+
+fn statue_sounds(
+    map: Res<CurrentMap>,
+    mut turn: Local<Turn>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    if turn.advance(&map.0).0 {
+        for s in &map.0.statue_angels {
+            sounds.write_batch(
+                statue_cues(s.stage, s.turns)
+                    .into_iter()
+                    .map(|cue| PlaySound::at(cue, cells(s.at.0, s.at.1))),
+            );
+        }
+    }
+}
+
 fn shot_sounds(
     map: Res<CurrentMap>,
     mut watch: Local<ShotWatch>,
@@ -909,6 +939,7 @@ impl Plugin for AudioWorldPlugin {
             (
                 unit_sounds,
                 effect_sounds,
+                statue_sounds,
                 shot_sounds,
                 vehicle_sounds,
                 building_sounds,
@@ -925,6 +956,17 @@ impl Plugin for AudioWorldPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_statue_grinds_every_4_turns_and_bangs_as_its_angel_rises() {
+        use game_core::statue_angel::{RISE_TURNS, Stage};
+        let breaking = Stage::Shatter { left: 9 };
+        assert_eq!(statue_cues(breaking, 8), vec![SoundCue::RockSink]);
+        assert!(statue_cues(breaking, 9).is_empty());
+        let up = Stage::Rise { left: RISE_TURNS };
+        assert_eq!(statue_cues(up, 101), vec![SoundCue::BlastImpact]);
+        assert!(statue_cues(Stage::Rise { left: 3 }, 101).is_empty());
+    }
 
     #[test]
     fn a_birth_sounds_for_the_players_braves_only_and_a_shamans_soul_by_whose_it_is() {

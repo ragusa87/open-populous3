@@ -384,6 +384,9 @@ pub fn stand_in(kind: StandIn, rgb: [u8; 3]) -> Pixels {
         StandIn::Head(HeadLook::Pole) => Pixels::shape(9, 12, POLE, 255, |x, y| {
             (x - 4.5).abs() <= 1.0 && y >= 1.5 || (y - 3.5).abs() <= 1.0 && (x - 4.5).abs() <= 3.5
         }),
+        StandIn::Swamp => Pixels::shape(7, 9, STONE, 255, |x, y| {
+            (x - 3.5).abs() <= 2.0 && y >= 3.0 || (x - 3.5).powi(2) + (y - 3.0).powi(2) <= 4.5
+        }),
         StandIn::Campfire => Pixels::shape(7, 7, FIRE, 255, |x, y| {
             (x - 3.5).powi(2) + (y - 3.5).powi(2) <= 5.0
         }),

@@ -36,6 +36,8 @@ pub enum StandIn {
     /// A prayer head, by its icon's look.
     Head(HeadLook),
     Campfire,
+    /// A swamp: a headstone.
+    Swamp,
 }
 
 /// What a building's stand-in shows inside its frame.
@@ -211,6 +213,9 @@ pub fn head_icon(kind: TotemKind) -> usize {
 /// The camp fire's icon.
 pub const CAMPFIRE_ICON: usize = 1083;
 
+/// A swamp's icon (rev/spell-effects.md "Swamp: drawing, and the reedy-grass / mist ground dressing").
+pub const SWAMP_ICON: usize = 81;
+
 /// A vehicle's icon: boats 125 + tribe, balloons 129 + tribe.
 pub fn vehicle_icon(kind: VehicleKind, owner: Owner) -> usize {
     let tribe = owner.tribe().map_or(0, |t| t as usize);
@@ -270,8 +275,8 @@ pub fn spy_cover(map: &GameMap, player: TribeId) -> Vec<(Owner, (f32, f32), f32)
 /// hidden on cells the player has not explored when the fog is on, and its people inside its own spy-garrisoned
 /// towers' discs (`spy_cover`) or in a vehicle carrying a spy, with that vehicle [guess: only people and vehicles,
 /// buildings stay]; the player's own always show; fights show through it. Another tribe's spy is a brave, in its
-/// real colour until its disguise settles (`Unit::map_owner`). Of the effects, swarms and ground fires only (the
-/// original's bee-dots 0x1B and fire 0x0A; its smoke puffs and falling sparks are client-side here, never on the
+/// real colour until its disguise settles (`Unit::map_owner`). Of the effects, swarms, ground fires and swamps only (the
+/// original's bee-dots 0x1B, fire 0x0A and headstone; its smoke puffs and falling sparks are client-side here, never on the
 /// globe). Never shown: discoveries, shots, spells, people inside a building.
 pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
     let hidden = |owner: Owner, at: (u16, u16)| {
@@ -450,6 +455,17 @@ pub fn marks(map: &GameMap, player: TribeId, turn: u32) -> Vec<Mark> {
             EffectKind::GroundFire => {
                 let at = (e.x, e.z);
                 (!hidden(e.owner, at)).then_some((at, MarkKind::Fire(fire_sprite(turn))))
+            }
+            EffectKind::Swamp(_) => {
+                let at = (e.x, e.z);
+                (!hidden(e.owner, at)).then_some((
+                    at,
+                    MarkKind::Icon {
+                        sprite: SWAMP_ICON,
+                        owner: e.owner,
+                        stand_in: StandIn::Swamp,
+                    },
+                ))
             }
             _ => None,
         };
