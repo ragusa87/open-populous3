@@ -1,6 +1,6 @@
 # Plan: the 2026-12-23 spec drop (52 backlog items)
 
-**Status (2026-12-23):** group A done. Next: group B, top down.
+**Status (2026-12-23):** group A done; group B done but three items left (see their notes). Next: group C.
 
 The spec commit `2cd0d1b8` added 52 implementation items to `docs/todo/*.md`. Each item's own text in its backlog
 file is the task (with its `rev/` section); this plan only orders them. One commit per item: code, tests, the
@@ -30,8 +30,9 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [ ] buildings.md: burning building's fires from the shape file. Left for now: needs a `shapes.dat` parser, the
   building model's shape base from `objs0` (+0x2C) and both loaded into the simulation (`GameMap::load_original`).
 - [x] units.md: vehicle huts' idle crew point.
-- [ ] units.md: a shaman aboard casting out of range.
-- [ ] campfire.md: guard post ring controller.
+- [ ] units.md: a shaman aboard casting out of range. Left: its backlog item asks for a live check first (the
+  boat's stop at the shore).
+- [ ] campfire.md: guard post ring controller. Left: its backlog item asks for a live check of the radius first.
 
 ## C. Computer player
 - [ ] ai.md: worker picks (nearest by wrapped Manhattan, availability tiers).
