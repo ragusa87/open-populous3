@@ -1119,7 +1119,7 @@ mod tests {
     }
 
     #[test]
-    fn its_scan_takes_over_an_attack_order_on_a_building_and_the_order_waits() {
+    fn an_attack_on_a_building_is_no_order_for_it_and_it_preaches_on() {
         let (mut map, p, others) = sermon_scene(&[UnitKind::Brave]);
         let at = map
             .unit(p)
@@ -1139,15 +1139,12 @@ mod tests {
                 target: Target::Building(hut),
             },
         });
+        assert!(
+            !map.unit(p).unwrap().attacks(Target::Building(hut)),
+            "never goes for a building"
+        );
         until(&mut map, 4, |m| listening(m, others[0])).expect("the enemy on its way sits down");
         assert!(pulpit(&map, p).is_some());
-        assert_eq!(
-            map.unit(p).unwrap().queued(),
-            &[crate::unit::Order::Attack {
-                target: Target::Building(hut)
-            }],
-            "its attack waits"
-        );
     }
 
     #[test]

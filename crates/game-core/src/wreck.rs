@@ -1,6 +1,6 @@
-//! Attacking a building (docs/specs/combat.md "Attacking a building"): the attacker hacks at its door, brings its
-//! people out to fight them on the porch, then walks in and wears it down from inside; the building loses a piece of
-//! wood each time its wear reaches its limit.
+//! Attacking a building (docs/specs/combat.md "Attacking a building"): the attacker walks in by the door to its
+//! middle, pulls its people out one at a time to fight them by the door, then wears it down from inside; the building
+//! loses a piece of wood each time its wear reaches its limit.
 
 use crate::angle;
 use crate::building::{Building, BuildingId, BuildingKind};
@@ -13,17 +13,43 @@ use crate::time::{Countdown, Every, Ticks};
 use crate::unit::{Action, Target, UnitId, isqrt, torus_delta};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
-/// Hacking at the door before anything else ("Attacking a building" [exe]).
+/// Hacking without damage in the middle before pulling one of its people out ("Attacking a building" step 37
+/// [exe]).
 pub const HACK_AT_DOOR: Ticks = Ticks::new(16);
 /// A round of hacking: the first plus a draw below the second ("Attacking a building" [exe]).
 pub const HACK_TICKS: (u32, u32) = (8, 16);
-/// Between rounds the attacker walks to a point this far from the building's middle, inside its walls ("Attacking a
-/// building" [exe]).
-pub const WANDER: i32 = 360;
+/// A prison is hacked at, for good, from a point this far from its centre, pushed out of its walls in steps of
+/// `PRISON_STEP` ("Attacking a building" steps 52/53 [exe]).
+pub const PRISON_REACH: i32 = 360;
+pub const PRISON_STEP: i32 = 32;
 /// Draws for a spot clear of other buildings' walls before the attacker settles for the middle.
 const WANDER_TRIES: u32 = 8;
 /// An attacker this close to where it was going has arrived.
 pub const ARRIVED: i32 = 32;
+/// At the door, per axis ("Attacking a building" step 30 [exe]).
+pub const AT_DOOR: i32 = 56;
+/// In the middle, per axis (step 31 [exe]).
+pub const IN_MIDDLE: i32 = 112;
+
+/// Between rounds the attacker walks to a point this far from the building's middle, inside its walls (the building
+/// type's `+0x22`, "Attacking a building" step 23 [exe]).
+pub fn hack_reach(kind: BuildingKind) -> i32 {
+    match kind {
+        BuildingKind::DrumTower | BuildingKind::WallPiece | BuildingKind::GuardPost => 32,
+        BuildingKind::Temple
+        | BuildingKind::SpyTraining
+        | BuildingKind::WarriorTraining
+        | BuildingKind::FirewarriorTraining
+        | BuildingKind::Reconversion => 512,
+        BuildingKind::Prison => PRISON_REACH,
+        BuildingKind::Hut { .. }
+        | BuildingKind::Gate
+        | BuildingKind::BoatHut
+        | BuildingKind::AirshipHut
+        | BuildingKind::Vault
+        | BuildingKind::Other(_) => 256,
+    }
+}
 /// Each blow shakes the building for this many turns ("Attacking a building" [exe]).
 pub const SHAKE_TICKS: u16 = 6;
 /// Wear fades by one on this rhythm ("Attacking a building" [exe]).
@@ -35,9 +61,36 @@ pub const REPAIR_DELAY: Ticks = Ticks::new(1200);
 pub const PULL_SPEED: i32 = 100;
 pub const PULL_LIFT: i16 = 24;
 
+/// Where `prison` is attacked from, for good, by someone at `from`: `PRISON_REACH` from its centre on `from`'s side,
+/// pushed out of its walls (the cells it stands on) in `PRISON_STEP` steps ("Attacking a building" steps 52/53 [exe]: the original draws the
+/// side at random, ours takes the attacker's own so it never walks round [ours]).
+pub fn prison_spot(prison: &Building, from: (u16, u16)) -> (u16, u16) {
+    let centre = prison.centre();
+    let (dx, dz) = (torus_delta(centre.0, from.0), torus_delta(centre.1, from.1));
+    let d = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
+    (0..64)
+        .map(|k| {
+            let r = PRISON_REACH + k * PRISON_STEP;
+            (
+                centre.0.wrapping_add((dx * r / d) as u16),
+                centre.1.wrapping_add((dz * r / d) as u16),
+            )
+        })
+        .find(|&p| {
+            let cell = (crate::unit::cell_of(p.0), crate::unit::cell_of(p.1));
+            !prison.covers(crate::slots::cell_centre(cell), 0)
+        })
+        .unwrap_or_else(|| prison.door())
+}
+
 /// Whether `u` has come to `to`.
 fn arrived(u: &crate::unit::Unit, to: (u16, u16)) -> bool {
-    torus_delta(u.x, to.0).abs() <= ARRIVED && torus_delta(u.z, to.1).abs() <= ARRIVED
+    arrived_within(u, to, ARRIVED)
+}
+
+/// Whether `u` is within `reach` of `to` on both axes.
+fn arrived_within(u: &crate::unit::Unit, to: (u16, u16), reach: i32) -> bool {
+    torus_delta(u.x, to.0).abs() <= reach && torus_delta(u.z, to.1).abs() <= reach
 }
 
 /// The wear a building takes before it loses a piece of wood, None when it never does ("Attacking a building"
@@ -158,54 +211,144 @@ impl GameMap {
         dirty
     }
 
-    /// The attackers of buildings: at the door, hacking, pulling people out, walking round it.
+    /// The attackers of buildings: at the door, walking in to the middle, pulling people out, hacking round it.
     pub(crate) fn tend_wrecking(&mut self) {
         for i in 0..self.units.len() {
             match self.units[i].action {
                 Action::Attacking {
                     target: Target::Building(b),
                     to,
-                } if !self.units[i].kind.stats().throws && arrived(&self.units[i], to) => {
-                    let at_door = self.building(b).is_some_and(|b| b.door() == to);
-                    let left = if at_door {
-                        HACK_AT_DOOR
-                    } else {
-                        self.hack_round()
-                    };
-                    self.units[i].action = Action::Hacking {
-                        building: b,
-                        left: Countdown::new(left),
-                        at_door,
-                    };
+                } if !self.units[i].kind.stats().throws
+                    && arrived_within(&self.units[i], to, self.reach_of(b)) =>
+                {
+                    self.walk_in(i, b)
                 }
-                Action::BreakingIn { building, to } if arrived(&self.units[i], to) => {
+                Action::BreakingIn {
+                    building,
+                    to,
+                    to_middle: true,
+                } if arrived_within(&self.units[i], to, IN_MIDDLE) => {
+                    self.in_the_middle(i, building)
+                }
+                Action::BreakingIn {
+                    building,
+                    to,
+                    to_middle: false,
+                } if arrived(&self.units[i], to) => {
                     let left = Countdown::new(self.hack_round());
                     self.units[i].action = Action::Hacking {
                         building,
                         left,
-                        at_door: false,
+                        evicting: false,
                     };
                 }
                 Action::Hacking {
                     building,
                     left,
-                    at_door,
-                } => self.hack(i, building, left, at_door),
+                    evicting,
+                } => self.hack(i, building, left, evicting),
                 _ => {}
             }
         }
     }
 
-    /// A spot `WANDER` from the middle of `building` in a drawn direction, not in another building's walls; a few
-    /// draws, then its middle.
-    fn wander_spot(&mut self, building: BuildingId, centre: (u16, u16)) -> (u16, u16) {
+    /// Unit `i` at the door of `building` walks in to its middle; at its spot by a prison, it hacks there for good.
+    fn walk_in(&mut self, i: usize, building: BuildingId) {
+        let Some(b) = self.building(building) else {
+            self.units[i].action = Action::Idle;
+            return;
+        };
+        self.units[i].action = if b.kind == BuildingKind::Prison {
+            Action::Hacking {
+                building,
+                left: Countdown::new(self.hack_round()),
+                evicting: false,
+            }
+        } else {
+            Action::BreakingIn {
+                building,
+                to: b.middle(),
+                to_middle: true,
+            }
+        };
+    }
+
+    /// How near its goal an attacker of `building` has come to it: its door, or its spot by a prison.
+    fn reach_of(&self, building: BuildingId) -> i32 {
+        match self.building(building) {
+            Some(b) if b.kind == BuildingKind::Prison => ARRIVED,
+            _ => AT_DOOR,
+        }
+    }
+
+    /// Unit `i` has walked in to the middle of `building`: it goes for whoever defends a plan, waits to pull out
+    /// one of its people, or goes to hack at it ("Attacking a building" steps 31 and 37).
+    fn in_the_middle(&mut self, i: usize, building: BuildingId) {
+        let Some(b) = self.building_index(building) else {
+            self.units[i].action = Action::Idle;
+            return;
+        };
+        if self.defend_the_plan(i, b) {
+            return;
+        }
+        if self.occupied(building) {
+            self.units[i].action = Action::Hacking {
+                building,
+                left: Countdown::new(HACK_AT_DOOR),
+                evicting: true,
+            };
+            return;
+        }
+        self.go_hack(i, b);
+    }
+
+    /// On an unfinished building, whoever stands on it defends it: unit `i` goes for the nearest, then back.
+    fn defend_the_plan(&mut self, i: usize, b: usize) -> bool {
+        let Some(j) = self.on_the_plan(i, b) else {
+            return false;
+        };
+        let (target, to) = (self.units[j].id, (self.units[j].x, self.units[j].z));
+        let building = self.buildings[b].id;
+        self.units[i].attack(Target::Unit(target), to);
+        self.units[i].resume_after_fight(Target::Building(building));
+        true
+    }
+
+    /// Unit `i` goes to hack at building `b` from a spot round its middle (the shaman from the middle itself).
+    fn go_hack(&mut self, i: usize, b: usize) {
+        let (building, kind, middle) = (
+            self.buildings[b].id,
+            self.buildings[b].kind,
+            self.buildings[b].middle(),
+        );
+        let to = if self.units[i].kind == crate::unit::UnitKind::Shaman {
+            middle
+        } else {
+            self.hack_spot(building, kind, middle)
+        };
+        self.units[i].action = Action::BreakingIn {
+            building,
+            to,
+            to_middle: false,
+        };
+    }
+
+    /// A spot `hack_reach` from the middle of `building` in a drawn direction, not in another building's walls; a
+    /// few draws, then its middle.
+    fn hack_spot(
+        &mut self,
+        building: BuildingId,
+        kind: BuildingKind,
+        middle: (u16, u16),
+    ) -> (u16, u16) {
         let size = self.terrain.size() as i32;
+        let reach = hack_reach(kind);
         (0..WANDER_TRIES)
             .find_map(|_| {
-                let (x, z) = angle::rotate((WANDER, 0), self.rng.next_u32() % angle::TURN);
+                let (x, z) = angle::rotate((reach, 0), self.rng.next_u32() % angle::TURN);
                 let to = (
-                    centre.0.wrapping_add(x as u16),
-                    centre.1.wrapping_add(z as u16),
+                    middle.0.wrapping_add(x as u16),
+                    middle.1.wrapping_add(z as u16),
                 );
                 let cell = (
                     (to.0 as u32 / 512) as i32 % size,
@@ -216,7 +359,7 @@ impl GameMap {
                     .is_none_or(|b| b == building)
                     .then_some(to)
             })
-            .unwrap_or(centre)
+            .unwrap_or(middle)
     }
 
     /// Whether anyone who can be pulled out is inside `building`.
@@ -251,8 +394,9 @@ impl GameMap {
         Ticks::new(HACK_TICKS.0 + self.rng.next_u32() % HACK_TICKS.1)
     }
 
-    /// One turn of unit `i` hacking at `building`.
-    fn hack(&mut self, i: usize, building: BuildingId, mut left: Countdown, at_door: bool) {
+    /// One turn of unit `i` hacking at `building`: `evicting` in its middle without damage before a pull-out, else
+    /// wearing it down.
+    fn hack(&mut self, i: usize, building: BuildingId, mut left: Countdown, evicting: bool) {
         let attacker = &self.units[i];
         let Some(b) = self
             .building_index(building)
@@ -261,7 +405,7 @@ impl GameMap {
             self.units[i].action = Action::Idle;
             return;
         };
-        let amount = if at_door {
+        let amount = if evicting {
             0
         } else {
             attacker.kind.stats().sabotage
@@ -277,49 +421,58 @@ impl GameMap {
             self.units[i].action = Action::Hacking {
                 building,
                 left,
-                at_door,
+                evicting,
             };
             return;
         }
-        // On an unfinished one, whoever stands on it defends it.
-        if let Some(j) = self.on_the_plan(i, b) {
-            let (target, to) = (self.units[j].id, (self.units[j].x, self.units[j].z));
-            self.units[i].attack(Target::Unit(target), to);
-            self.units[i].resume_after_fight(Target::Building(building));
+        if self.defend_the_plan(i, b) {
             return;
         }
-        if at_door && self.occupied(building) {
+        if self.buildings[b].kind == BuildingKind::Prison {
+            let left = Countdown::new(self.hack_round());
+            self.units[i].action = Action::Hacking {
+                building,
+                left,
+                evicting: false,
+            };
+            return;
+        }
+        let occupied = self.occupied(building);
+        if evicting && occupied {
             let now = self.now;
             let waits = self.buildings[b]
                 .pulled
                 .is_some_and(|t| (now.since(t) as u32) < PULL_EVERY.get());
             if waits || !self.pull_out(i, building) {
-                // Another turn at the door.
                 self.units[i].action = Action::Hacking {
                     building,
                     left: Countdown::new(Ticks::new(1)),
-                    at_door,
+                    evicting,
                 };
             }
             return;
         }
-        let door = self.buildings[b].door();
-        if !at_door && self.occupied(building) {
-            self.units[i].attack(Target::Building(building), door);
+        if occupied {
+            let middle = self.buildings[b].middle();
+            self.units[i].action = Action::BreakingIn {
+                building,
+                to: middle,
+                to_middle: true,
+            };
             return;
         }
-        let to = self.wander_spot(building, centre);
-        self.units[i].action = Action::BreakingIn { building, to };
+        self.go_hack(i, b);
     }
 
-    /// Unit `i` at the door pulls one of the people inside `building` out onto its porch and challenges them. The
-    /// attacker goes back to the building once the fight is behind it, the one pulled out back in. False when nobody
-    /// is inside.
+    /// Unit `i` in the middle pulls one of the people inside `building` out, thrown from where it stands towards the
+    /// door, and challenges them by the door. The attacker goes back to the building once the fight is behind it, the
+    /// one pulled out back in. False when nobody is inside.
     fn pull_out(&mut self, i: usize, building: BuildingId) -> bool {
         let Some(b) = self.building(building) else {
             return false;
         };
-        let (door, centre, site) = (b.door(), b.centre(), (b.x, b.z));
+        let (door, site) = (b.door(), (b.x, b.z));
+        let from = (self.units[i].x, self.units[i].z);
         let pulled = (0..self.units.len()).find(|&j| {
             self.units[j].is_alive()
                 && !self.imprisoned(j)
@@ -330,7 +483,7 @@ impl GameMap {
         let Some(j) = pulled else {
             return false;
         };
-        let (dx, dz) = (torus_delta(centre.0, door.0), torus_delta(centre.1, door.1));
+        let (dx, dz) = (torus_delta(from.0, door.0), torus_delta(from.1, door.1));
         let d = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
         let vel = Velocity::new(
             (dx * PULL_SPEED / d) as i16,
@@ -339,7 +492,7 @@ impl GameMap {
         );
         let ground = self
             .terrain
-            .height_at(door.0 as u32, door.1 as u32, WORLD_UNITS_PER_CELL);
+            .height_at(from.0 as u32, from.1 as u32, WORLD_UNITS_PER_CELL);
         let (attacker, target): (UnitId, UnitId) = (self.units[i].id, self.units[j].id);
         let base = self.units[i].speed;
         let speed = base + (self.rng.next_u32() % (base as u32 / 4).max(1)) as i32;
@@ -353,7 +506,7 @@ impl GameMap {
         );
         let pulled = &mut self.units[j];
         pulled.inside = None;
-        (pulled.x, pulled.z) = door;
+        (pulled.x, pulled.z) = from;
         pulled.join(Action::Challenge {
             challenge: id,
             role: Role::Shoved,
@@ -454,7 +607,10 @@ mod tests {
         until(&mut map, 300, |m| {
             matches!(
                 m.unit(a).unwrap().action,
-                Action::Hacking { at_door: false, .. }
+                Action::Hacking {
+                    evicting: false,
+                    ..
+                }
             )
         })
         .expect("hacking");
@@ -485,7 +641,10 @@ mod tests {
         until(&mut map, 300, |m| {
             matches!(
                 m.unit(a).unwrap().action,
-                Action::Hacking { at_door: false, .. }
+                Action::Hacking {
+                    evicting: false,
+                    ..
+                }
             )
         })
         .expect("hacking");
@@ -541,7 +700,7 @@ mod tests {
 
     #[test]
     fn those_inside_are_pulled_out_one_at_a_time() {
-        let (mut map, hut, _) = siege(UnitKind::Brave);
+        let (mut map, hut, a) = siege(UnitKind::Brave);
         let inside = garrison(&mut map, hut, UnitKind::Brave, 2);
         let left = |m: &GameMap| {
             inside
@@ -551,15 +710,26 @@ mod tests {
         };
         until(&mut map, 300, |m| left(m) < 2).expect("brought out");
         assert_eq!(left(&map), 1, "the other stays in");
-        let door = map.building(hut).unwrap().door();
-        let out = inside
-            .iter()
-            .find(|&&id| map.unit(id).unwrap().inside.is_none());
-        let u = map.unit(*out.unwrap()).unwrap();
-        assert!(u.action.link().is_some(), "{:?} fights", u.action);
+        let (door, middle) = {
+            let b = map.building(hut).unwrap();
+            (b.door(), b.middle())
+        };
+        let u = map.unit(a).unwrap();
         assert!(
-            torus_delta(u.x, door.0).abs() < 512 && torus_delta(u.z, door.1).abs() < 512,
-            "on the porch"
+            torus_delta(u.x, middle.0).abs() <= IN_MIDDLE
+                && torus_delta(u.z, middle.1).abs() <= IN_MIDDLE,
+            "pulled from the middle"
+        );
+        let out = *inside
+            .iter()
+            .find(|&&id| map.unit(id).unwrap().inside.is_none())
+            .unwrap();
+        assert!(map.unit(out).unwrap().action.link().is_some(), "it fights");
+        map.run(Ticks::new(8));
+        let u = map.unit(out).unwrap();
+        assert!(
+            crate::map::torus_dist2((u.x, u.z), door) < crate::map::torus_dist2((u.x, u.z), middle),
+            "thrown out towards the door"
         );
     }
 
@@ -579,7 +749,11 @@ mod tests {
             m.building(hut).is_none()
                 || matches!(
                     m.unit(a).unwrap().action,
-                    Action::BreakingIn { .. } | Action::Hacking { at_door: false, .. }
+                    Action::BreakingIn { .. }
+                        | Action::Hacking {
+                            evicting: false,
+                            ..
+                        }
                 )
         })
         .expect("then the attacker goes on");
@@ -635,7 +809,10 @@ mod tests {
         until(&mut map, 1000, |m| {
             matches!(
                 m.unit(a).unwrap().action,
-                Action::Hacking { at_door: false, .. }
+                Action::Hacking {
+                    evicting: false,
+                    ..
+                }
             )
         })
         .expect("hacking inside");
@@ -644,6 +821,81 @@ mod tests {
         assert!(u.inside.is_none(), "not one of its people");
         let worn = until(&mut map, 300, |m| m.building(hut).unwrap().wear > 0);
         assert!(worn.is_some(), "it wears the hut down from there");
+    }
+
+    #[test]
+    fn the_shaman_hacks_from_the_middle_itself() {
+        let (mut map, hut, a) = siege(UnitKind::Shaman);
+        until(&mut map, 400, |m| {
+            matches!(
+                m.unit(a).unwrap().action,
+                Action::Hacking {
+                    evicting: false,
+                    ..
+                }
+            )
+        })
+        .expect("hacking");
+        let (u, middle) = (map.unit(a).unwrap(), map.building(hut).unwrap().middle());
+        assert!(arrived(u, middle), "at the middle");
+    }
+
+    #[test]
+    fn a_prison_is_hacked_from_outside_its_walls() {
+        let mut map = GameMap::sandbox_units().seeded(9);
+        map.units.clear();
+        let prison = map.add_building(Building::new(
+            BuildingKind::Prison,
+            TribeId::Red,
+            70 * 512,
+            70 * 512,
+            0,
+        ));
+        let door = map.building(prison).unwrap().door();
+        let a = map
+            .spawn(
+                TribeId::Blue,
+                UnitKind::Warrior,
+                (door.0, door.1.wrapping_sub(1024)),
+            )
+            .id;
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: a,
+            order: Order::Attack {
+                target: Target::Building(prison),
+            },
+        });
+        until(&mut map, 400, |m| {
+            matches!(m.unit(a).unwrap().action, Action::Hacking { .. })
+        })
+        .expect("hacking");
+        let spot = {
+            let u = map.unit(a).unwrap();
+            (u.x, u.z)
+        };
+        assert!(!map.building(prison).unwrap().covers(spot, 0), "outside");
+        map.run(Ticks::new(100));
+        let u = map.unit(a).unwrap();
+        assert!(
+            matches!(u.action, Action::Hacking { .. }) && arrived(u, spot),
+            "for good"
+        );
+        assert!(map.building(prison).unwrap().wear > 0);
+    }
+
+    #[test]
+    fn hack_spots_lie_at_the_type_s_reach_from_the_middle() {
+        assert_eq!(hack_reach(BuildingKind::Hut { size: 2 }), 256);
+        assert_eq!(hack_reach(BuildingKind::DrumTower), 32);
+        assert_eq!(hack_reach(BuildingKind::Temple), 512);
+        let mut map = GameMap::sandbox_units().seeded(3);
+        let b = Building::new(BuildingKind::Temple, TribeId::Red, 70 * 512, 70 * 512, 0);
+        let middle = b.middle();
+        let temple = map.add_building(b);
+        let spot = map.hack_spot(temple, BuildingKind::Temple, middle);
+        let d = crate::unit::isqrt(crate::map::torus_dist2(spot, middle) as u32) as i32;
+        assert!((d - 512).abs() <= 2, "{d}");
     }
 
     #[test]

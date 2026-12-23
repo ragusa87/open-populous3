@@ -178,23 +178,31 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
 
 ## Attacking a building
 `crate::wreck` ("Attacking a building" [exe]); the attacker's own work, no coordinator except the pull-out.
-- `Order::Attack` on an enemy building walks the attacker to its door. Arrived (`ARRIVED` 32 per axis): it hacks
-  (`Action::Hacking`), `HACK_AT_DOOR` (16) turns at the door, the building shaking. Then, if people are inside,
-  one of them is pulled out onto the porch, at most one every `PULL_EVERY` (32) turns whoever attacks
-  (`Building::pulled`): thrown from the door outwards at `PULL_SPEED` (100) with a small lift `PULL_LIFT` [guess: ours
-  does not slide], and a challenge (`Approach::PulledOut`) starts with it already `Shoved`. An attacker who comes too
-  soon for the next one stays hacking at the door. An unfinished building is defended by whoever stands
-  on it (`on_the_plan`: anyone the attacker may fight, its builders first of all): he goes for the nearest, then back. The fight over, the winner goes in by the door: the attacker back
-  onto the building (`Unit::resume_after_fight`), the one pulled out back inside (`Unit::return_after_fight`, an
-  `Order::Enter` chained by `go_idle`). The people of a building at build stage 3 or 4 are thrown out together by the
-  first piece it loses (below), which is when they all fight on the porch. Empty: it walks straight in by the
-  door, through the walls (`Action::BreakingIn`, `Unit::breaking_into`: not one of its people, so it is drawn and
-  shows more as the building loses its pieces), to a spot `WANDER` (360) from the building's middle, inside its
-  footprint (the trace's own point; not in another building's walls, else the middle), and hacks for 8 + a draw
-  below 16 turns, adding its kind's `sabotage` (brave, preacher, spy 7; warrior 12; shaman 10; firewarrior 16) to
-  the building's `wear` each turn; then to another such spot, and again. Someone gone in meanwhile: it goes back to
-  the door first [ours]. A unit standing in a building's walls walks through that building's walls (out by
-  wherever is nearest).
+- `Order::Attack` on an enemy building walks the attacker to its door (`AT_DOOR` 56 per axis), then in by the door,
+  through the walls, to its middle (`Building::middle`, the shape's walk-in point; `Action::BreakingIn` with
+  `to_middle`, `IN_MIDDLE` 112 per axis; `Unit::breaking_into`: never one of its people, so it is drawn and shows
+  more as the building loses its pieces). There: an unfinished building is defended by whoever stands on it
+  (`on_the_plan`: anyone the attacker may fight, its builders first of all): it goes for the nearest, then back.
+  People inside: it hacks `HACK_AT_DOOR` (16) turns without damage (`Action::Hacking` with `evicting`), the
+  building shaking, then pulls one of them out, at most one every `PULL_EVERY` (32) turns whoever attacks
+  (`Building::pulled`; one that comes too soon waits there): thrown from the middle towards the door at
+  `PULL_SPEED` (100) with a small lift `PULL_LIFT` [guess: ours does not slide], and a challenge
+  (`Approach::PulledOut`) starts with it already `Shoved`, the attacker charging at it by the door. The fight
+  over, the winner goes in by the door: the attacker back onto the building from its door
+  (`Unit::resume_after_fight`, so 16 more turns before its next pull), the one pulled out back inside
+  (`Unit::return_after_fight`, an `Order::Enter` chained by `go_idle`). The people of a building at build stage 3
+  or 4 are thrown out together by the first piece it loses (below), which is when they all fight by it. Empty: it
+  walks to a spot round the middle at the type's reach (`hack_reach`: huts, gate, boat and balloon huts 256; drum
+  tower, wall and guard post 32; temple and training huts 512; not in another building's walls, else the middle;
+  the shaman the middle itself) and hacks for 8 + a draw below 16 turns, adding its kind's `sabotage` (brave, spy
+  7; warrior 12; shaman 10; firewarrior 16) to the building's `wear` each turn; then to another such spot, and
+  again. Someone gone in meanwhile: back to the middle first [ours]. A prison has no door for it: it is attacked,
+  for good, from a spot `PRISON_REACH` (360) from its centre pushed out of its wall cells (`prison_spot`; the
+  original draws the side, ours takes the attacker's own [ours]). A unit standing in a building's walls walks
+  through that building's walls (out by wherever is nearest).
+- Who: brave, warrior, shaman and spy (`may_attack_building`; a spy alone sets it on fire instead, units.md
+  "Spies"); the firewarrior shoots from range ("Firebolts"); never a preacher (its attack on a building finds
+  nothing) nor the Angel of Death (never given the order).
 - The building (`Building::tend_wear`, every turn, `GameMap::tend_building_wear` after the fires): it shakes
   `SHAKE_TICKS` (6) after each blow; its wear fades by one every 4 turns; at its limit (`wear_limit`: 2000; walls
   and gates 16 000; the prison 22 000; a vault never) the wear drops by the limit and it loses a piece of wood

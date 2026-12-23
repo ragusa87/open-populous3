@@ -17,19 +17,8 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] Guards (rev/ui.md "A guard's own look"): the original's escort re-steers every 4 turns, ours every turn.
 
 ## Attacking a building
-- [ ] Attacking a building as the original (rev/combat.md "Attacking a building", corrected 2026-12-23): the
-  attacker walks in by the door to the building's middle (the shape's walk-in point, never one of its
-  occupants) and stays there: 16 turns of axe and shaking without damage, then it pulls one occupant out towards
-  the door, at most one per 32 turns per building (the building's own clock, whoever attacks); the duel over, it
-  starts again from the door. Occupied, ours hacks at the door and pulls onto the porch: walk in to the middle
-  first. Empty: it hacks at a random angle around the middle at the building type's distance (huts, gate, boat
-  and balloon huts 256; tower and wall 32; temple and training huts 512; the prison 360 from its centre, pushed
-  out of the footprint), 8 + rand(16) turns, then another spot; the shaman hacks at the middle itself. Ours uses
-  `WANDER` (360) for every type: take the per-type distance.
-- [ ] Who attacks a building (same section): brave, warrior, shaman (her 10 a turn, idle animation) and a spy in
-  a mixed selection go to the door; the firewarrior shoots from range (as ours); a preacher's attack on a building
-  finds nothing and ends (it never hacks, ours: it hacks); the Angel of Death is never given the order (never in a
-  player's selection) and never hacks.
+- [ ] Attacking a building (combat.md "Attacking a building"): the original draws the side a prison is hacked from;
+  ours takes the attacker's. The shaman's idle animation while she hacks (rev/combat.md "Attacking a building").
 - [ ] Empty building reported hacked from the doorstep in play: ours breaks in through the walls
   (`Action::BreakingIn`), checked in a test with 4 of each kind on the sandbox; not reproduced. Ask for the level and
   the kinds.

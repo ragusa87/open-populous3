@@ -32,9 +32,11 @@ pub fn may_shoot(attacker: &Unit, target: &Unit) -> bool {
 }
 
 /// Whether `attacker` may go for the building `b`: another tribe's, one that wears down. Never a neutral building
-/// (a vault of knowledge): those are prayed at.
+/// (a vault of knowledge): those are prayed at. Never a preacher: its attack on a building finds nothing and ends
+/// (rev/combat.md "Attacking a building", who does what).
 pub fn may_attack_building(attacker: &Unit, b: &Building) -> bool {
     fights(attacker.kind)
+        && attacker.kind != UnitKind::Preacher
         && attacker.owner != b.owner
         && b.owner.tribe().is_some()
         && crate::wreck::wear_limit(b.kind).is_some()
@@ -47,7 +49,7 @@ fn fights(kind: UnitKind) -> bool {
 
 impl GameMap {
     /// Where an attack on `target` leads, if `attacker` may make it: the person (an ally's too, but never preached
-    /// to), or the building's door (never an ally's).
+    /// to), or the building's door (never an ally's; a prison, the spot it is hacked from, `wreck::prison_spot`).
     pub fn attack_goal(&self, attacker: &Unit, target: Target) -> Option<(u16, u16)> {
         match target {
             Target::Unit(id) => self
@@ -64,7 +66,13 @@ impl GameMap {
                 .filter(|b| {
                     may_attack_building(attacker, b) && !self.tribes.allied(attacker.owner, b.owner)
                 })
-                .map(Building::door),
+                .map(|b| {
+                    if b.kind == crate::building::BuildingKind::Prison {
+                        crate::wreck::prison_spot(b, (attacker.x, attacker.z))
+                    } else {
+                        b.door()
+                    }
+                }),
         }
     }
 

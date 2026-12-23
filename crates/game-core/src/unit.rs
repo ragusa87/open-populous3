@@ -445,17 +445,21 @@ pub enum Action {
         stage: crate::arson::Stage,
         left: Countdown,
     },
-    /// Hacking at the building `building` (wreck.rs), `left` turns to go; first at its door.
+    /// Hacking at the building `building` (wreck.rs), `left` turns to go; `evicting`: in its middle, without damage,
+    /// before pulling one of its people out.
     Hacking {
         building: crate::building::BuildingId,
         left: Countdown,
-        at_door: bool,
+        evicting: bool,
     },
-    /// An attacker walking in by the door of the enemy `building`, or round inside it, straight to the spot `to` it
-    /// hacks at next (wreck.rs): its walls do not stop it, and it is not one of its people.
+    /// An attacker walking in by the door of the enemy `building` to its middle (`to_middle`), or round inside it,
+    /// straight to the spot `to` it hacks at next (wreck.rs): its walls do not stop it, and it is not one of its
+    /// people.
     BreakingIn {
         building: crate::building::BuildingId,
         to: (u16, u16),
+        #[serde(default)]
+        to_middle: bool,
     },
     /// Waiting in the queue of the training unit `building` (training.rs), standing at or walking to its spot `at`.
     Queuing {
@@ -1756,11 +1760,16 @@ impl Unit {
             Action::Attacking { .. } => {}
             Action::Guarding { .. } => {}
             Action::Hacking { .. } => {}
-            Action::BreakingIn { building, to } => {
+            Action::BreakingIn {
+                building,
+                to,
+                to_middle,
+            } => {
                 if self.step_towards(to, ground, self.speed) == Step::Blocked {
                     self.action = Action::BreakingIn {
                         building,
                         to: (self.x, self.z),
+                        to_middle,
                     };
                 }
             }
