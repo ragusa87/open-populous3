@@ -180,6 +180,7 @@ pub enum SoundCue {
     BuildingCreak,
     /// A whirlwind snapping a branch off a tree.
     BranchSnap,
+    DebrisLands,
     /// Land Bridge cast: two ids layered.
     BridgeCast,
     BridgeCast2,
@@ -313,6 +314,7 @@ impl SoundCue {
             SoundCue::WoodCrack => 0x12,
             SoundCue::BuildingCreak => 0x34,
             SoundCue::BranchSnap => 0xD4,
+            SoundCue::DebrisLands => 0x13,
             SoundCue::BridgeCast => 0x29,
             SoundCue::BridgeCast2 => 0xAB,
             SoundCue::HypnotismCast => 0x2A,

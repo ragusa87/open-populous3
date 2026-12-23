@@ -52,8 +52,9 @@ const BAR_SIZE: Vec2 = Vec2::new(0.36, 0.045);
 /// How far (cells) sprites are pulled towards the camera: ground rising less than this in front
 /// of the feet does not cut them.
 pub(crate) const PULL_TO_EYE: f32 = 0.6;
-/// How far (cells) a unit up a lookout is pulled towards the camera, out of the tower's middle.
-pub const PERCH_PULL: f32 = 0.7;
+/// How far (cells) a unit up a lookout is pulled towards the camera, out of the tower's middle: short of the drum's
+/// near rim, which covers its lower body (rev/camera.md "Draw order: faces and sprites, and a person up a tower").
+pub const PERCH_PULL: f32 = 0.55;
 
 /// The local player's commands, waiting for the tick they apply on (`game_core::schedule`). Input issues
 /// them here, never to the map; `run_ticks` applies them. A new map starts a new schedule.

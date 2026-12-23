@@ -133,7 +133,7 @@ pub fn of_thing(map: &GameMap, thing: HoverTarget) -> Option<usize> {
             kind => BUILDINGS.iter().find(|b| b.1 == kind).map_or(13, |b| b.0),
         },
         HoverTarget::Campfire(_) => GUARD_POST,
-        HoverTarget::Swamp(_) => return None,
+        HoverTarget::Swamp(_) | HoverTarget::Ashes(_) => return None,
     })
 }
 

@@ -305,7 +305,7 @@ the building shows it at once.
   Building views are redone whenever a building changes. Units standing inside a built building are not
   drawn nor picked (`units::hidden_inside`), except up a lookout (`buildings::lookout`: a drum tower's
   platform, at 0.56 of the drawn model's height, `ModelHeights`), where they stand in its middle, pulled
-  `PERCH_PULL` (0.7 cell) towards the camera, their head and shoulders seen over the drum's rim (the height is
+  `PERCH_PULL` (0.55 cell) towards the camera, their head and shoulders seen over the drum's rim (the height is
   world cells, divided by the units' drawing scale inside their view); inside a building under construction (open frame), and walking in
   or out, they are. Dev: `BUILD=hut@90,62 BUILD_TICKS=150` places a plan
   with all the player's braves and runs that many ticks before the shot.
@@ -406,7 +406,8 @@ training units (not the temple), vehicle huts and the prison (`SANDBOX_BLASTS`, 
 stands 2 s, blows up, and is built again (new ids, so each round flies its own way) once the explosion is over.
 Started by that loop, the dev hook `EXPLODE=building:N`, and for real by a building's own foundation check
 shattering it on uneven ground ("Foundation" below).
-Not done: the original's dust puff and sound 0x13 where a piece lands (a splash in water).
+Up to 14 of an explosion's pieces [ours] raise a puff of dust and clatter (sound 0x13) where they land on ground. Not
+done: the splash of one landing in water.
 
 ### Damage and repair
 The level files store every building as a finished one (level-format.md, building union), but in level 10 the

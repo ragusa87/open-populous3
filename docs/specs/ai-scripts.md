@@ -1491,8 +1491,9 @@ end
     (`crates/game-client/src/flyby.rs`) poses `CameraRig` from its keyframes each frame, shows a
     "Flyby"/"Cancelled flyby" banner, and sends `Command::CancelFlyby` for Space when
     `FLYBY_ALLOW_INTERRUPT` is on — camera only, matching the worked example's own
-    `ENABLE_USER_INPUTS` before `FLYBY_CREATE_NEW` (nothing else locks). `FLYBY_SET_EVENT_TOOLTIP` is
-    resolved but nothing draws it yet.
+    `ENABLE_USER_INPUTS` before `FLYBY_CREATE_NEW` (nothing else locks). `FLYBY_SET_EVENT_TOOLTIP`
+    holds up the tooltip of the nearest head (index 0) or building (index 1 [guess]) within 6 cells of its point for
+    its duration (`flyby::tooltip_now`).
   - Other real `DO` commands (`ai_script.rs`'s module doc keeps the exact list): `CALL_TO_ARMS` (buildings.md "Towers"), `SET_NO_BLUE_REINC` (always owner
     0, whichever tribe's script calls it), every `STATE_*` toggle (`crate::ai::state::bit_for` -> `NativeAi`'s
     bitset), `SET_DRUM_TOWER_POS`/`BUILD_DRUM_TOWER` (a drum tower plan placed or topped up at once,

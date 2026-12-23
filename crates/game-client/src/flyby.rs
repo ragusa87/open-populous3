@@ -26,6 +26,7 @@
 use crate::camera::CameraRig;
 use crate::keymap::{Shortcut, Shortcuts};
 use crate::sim_time::SimNow;
+use crate::tooltip::Target;
 use crate::units::{GameSchedule, PLAYER};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
@@ -232,6 +233,50 @@ fn final_pose(flyby: &ResolvedFlyby, start: &CameraRig) -> (f32, f32, f32, f32, 
     (x, z, yaw, pitch, fov)
 }
 
+/// The thing whose tooltip the flyby shows at `t` tenths of a second: near the latest tooltip keyframe under way, a
+/// stone head for index 0, else a building (or a head when no building is near; [guess]: the original's lookup of
+/// index 1 is not read in detail).
+fn tooltip_at(map: &game_core::map::GameMap, flyby: &ResolvedFlyby, t: f32) -> Option<Target> {
+    const NEAR: i64 = 6 * 512;
+    let key = flyby
+        .tooltips
+        .iter()
+        .rfind(|k| (k.start as f32..(k.start + k.duration) as f32).contains(&t))?;
+    let unit = |v: i32| (v * 256 + 256) as u16;
+    let at = (unit(key.x), unit(key.z));
+    let near =
+        |p: (u16, u16)| Some(game_core::map::torus_dist2(at, p)).filter(|d| *d <= NEAR * NEAR);
+    let totem = map
+        .totems
+        .iter()
+        .filter(|t| !t.is_gone())
+        .filter_map(|t| Some((near((t.x, t.z))?, Target::Totem(t.id))))
+        .min_by_key(|(d, _)| *d);
+    let building = map
+        .buildings
+        .iter()
+        .filter_map(|b| Some((near(b.centre())?, Target::Building(b.id))))
+        .min_by_key(|(d, _)| *d);
+    match key.text {
+        0 => totem.or(building),
+        _ => building.or(totem),
+    }
+    .map(|(_, target)| target)
+}
+
+/// The tooltip a playing flyby holds up now (`tooltip::show_tooltip`), none once skipped.
+pub fn tooltip_now(map: &game_core::map::GameMap, now: &SimNow) -> Option<Target> {
+    let active = map
+        .active_flyby
+        .as_ref()
+        .filter(|a| a.interrupted_at.is_none())?;
+    tooltip_at(
+        map,
+        &active.flyby,
+        tenths_since(now.turns_since(active.start)),
+    )
+}
+
 /// One channel's value at `t` tenths of a second: finds the keyframe with the greatest `start <= t` and eases from
 /// the one before it (or `prev`, for the first) over its own `duration` (smoothstep); holds at
 /// `prev` before the first keyframe starts, and at the last keyframe's value once past it. `period`
@@ -379,6 +424,26 @@ mod tests {
         assert!(space_skips(&map), "the box closed");
     }
     use crate::camera::PITCH_RANGE;
+
+    #[test]
+    fn a_flyby_holds_up_the_tooltip_of_what_stands_there() {
+        let map = game_core::map::GameMap::sandbox_buildings();
+        let b = &map.buildings[0];
+        let (x, z) = b.centre();
+        let mut flyby = ResolvedFlyby::default();
+        flyby
+            .tooltips
+            .push(pop3_ai_script::interp::ResolvedTooltip {
+                x: x as i32 / 256,
+                z: z as i32 / 256,
+                text: 1,
+                start: 10,
+                duration: 20,
+            });
+        assert_eq!(tooltip_at(&map, &flyby, 9.0), None);
+        assert_eq!(tooltip_at(&map, &flyby, 10.0), Some(Target::Building(b.id)));
+        assert_eq!(tooltip_at(&map, &flyby, 30.0), None, "its time is over");
+    }
 
     /// rev/camera.md "The AI-script zoom channel, traced end to end": real (zoom, pitch) pairs measured
     /// live off two independent flyby captures, matched to level 1's own `FLYBY_SET_EVENT_ZOOM` keyframes -

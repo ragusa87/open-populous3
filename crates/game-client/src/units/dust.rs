@@ -109,6 +109,13 @@ struct DustAssets {
     cloud: Vec<FrameAsset>,
 }
 
+/// Something else touched the ground at `at` (cells): a puff there.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct DustAt {
+    pub at: Vec2,
+    pub born: Tick,
+}
+
 #[derive(Component)]
 struct Puff {
     born: Tick,
@@ -125,7 +132,8 @@ pub struct DustPlugin;
 
 impl Plugin for DustPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_assets)
+        app.add_message::<DustAt>()
+            .add_systems(Startup, load_assets)
             .add_systems(
                 Update,
                 spawn_puffs
@@ -174,7 +182,7 @@ fn load_assets(
     });
 }
 
-/// A puff at each unit that touched down since the last frame.
+/// A puff at each unit that touched down since the last frame, and where asked (`DustAt`).
 fn spawn_puffs(
     mut commands: Commands,
     map: Res<CurrentMap>,
@@ -182,16 +190,22 @@ fn spawn_puffs(
     assets: Res<DustAssets>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     mut was_landing: Local<Vec<bool>>,
+    mut asked: MessageReader<DustAt>,
 ) {
     let actions: Vec<Action> = map.0.units.iter().map(|u| u.action).collect();
     let thrown = |i: usize| actions[i] == Action::Tumbling && map.0.units[i].motion.airborne();
+    let mut puffs: Vec<DustAt> = asked.read().copied().collect();
     for (i, down) in touchdowns(&was_landing, &actions).into_iter().enumerate() {
-        if !down || thrown(i) {
-            continue;
+        if down && !thrown(i) {
+            puffs.push(DustAt {
+                at: clock.cell_pos(&map.0.units[i]),
+                born: map.0.now,
+            });
         }
-        let at = clock.cell_pos(&map.0.units[i]);
+    }
+    for DustAt { at, born } in puffs {
         let puff = (
-            Puff { born: map.0.now },
+            Puff { born },
             Grounded { at, half: 0.0 },
             Transform::default(),
             Visibility::Hidden,

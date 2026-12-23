@@ -82,6 +82,8 @@ pub enum Target {
     Campfire(u32),
     /// A piece of wood on the ground, its index in `GameMap::wood`.
     Wood(usize),
+    /// A cell in ashes.
+    Ashes((i32, i32)),
 }
 
 /// One slot: its icon, the unit a click on it selects, and whether that unit is selected.
@@ -549,6 +551,7 @@ pub fn exists(map: &GameMap, target: Target) -> bool {
         Target::Swamp(id) => map.effects.contains(id),
         Target::Campfire(id) => map.campfires.iter().any(|f| f.id == id),
         Target::Wood(i) => i < map.wood.len(),
+        Target::Ashes(cell) => !map.ashes.buildable(cell),
     }
 }
 
@@ -571,6 +574,13 @@ fn model_of(
         Target::Swamp(id) => swamp_model(map, id),
         Target::Campfire(id) => campfire_model(map, id, selected),
         Target::Wood(_) => Some(wood_model()),
+        Target::Ashes(_) => Some(TooltipModel {
+            lines: vec![
+                "Scorched ground".to_string(),
+                "Nothing can be built here yet".to_string(),
+            ],
+            ..default()
+        }),
     }
 }
 
@@ -1009,9 +1019,10 @@ fn show_tooltip(
     time: Res<Time>,
     mouse: Res<ButtonInput<MouseButton>>,
     map: Res<CurrentMap>,
-    (hovered, spell): (
+    (hovered, spell, sim_now): (
         Res<crate::hover::Hovered>,
         Res<crate::hud::spells::SelectedSpell>,
+        Res<crate::sim_time::SimNow>,
     ),
     heights: Res<ModelHeights>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
@@ -1039,12 +1050,13 @@ fn show_tooltip(
         ),
         With<TooltipBox>,
     >,
-    (vehicles, curve, swamps, fires, woods): (
+    (vehicles, curve, swamps, fires, woods, rig): (
         Query<(&crate::views::ViewOf, &GlobalTransform), With<crate::vehicles::VehicleView>>,
         Res<crate::camera::CurveParamsRes>,
         Query<(&crate::swamp::SwampAnchor, &GlobalTransform)>,
         Query<(&crate::campfire::FireView, &GlobalTransform)>,
         Query<(&crate::wood::WoodView, &GlobalTransform)>,
+        Res<crate::camera::CameraRig>,
     ),
 ) {
     let Ok((entity, interaction, computed, mut node, mut vis)) = tooltip.single_mut() else {
@@ -1059,6 +1071,7 @@ fn show_tooltip(
         Some(crate::hover::HoverTarget::Swamp(id)) => Some(Target::Swamp(id)),
         Some(crate::hover::HoverTarget::Campfire(id)) => Some(Target::Campfire(id)),
         Some(crate::hover::HoverTarget::Wood(i)) => Some(Target::Wood(i)),
+        Some(crate::hover::HoverTarget::Ashes(cell)) => Some(Target::Ashes(cell)),
         _ => None,
     }
     .filter(|&t| exists(&map.0, t));
@@ -1081,7 +1094,8 @@ fn show_tooltip(
     let rested = state.hovered_since.2 || now - state.hovered_since.1 >= crate::nature::HOVER_SECS;
     let lost_for = state.lost_at.map_or(0.0, |t| now - t);
     let before = state.shown;
-    state.shown = sticky(state.shown, target, rested, over, lost_for);
+    state.shown = crate::flyby::tooltip_now(&map.0, &sim_now)
+        .or_else(|| sticky(state.shown, target, rested, over, lost_for));
     state.revealed =
         (state.revealed && state.shown == before) || (clicked && state.shown == target);
     let model = state
@@ -1125,6 +1139,12 @@ fn show_tooltip(
                 let (_, gt) = woods.iter().find(|(v, _)| v.0 == i)?;
                 gt.translation() + Vec3::Y * crate::wood::TOOLTIP_HEIGHT
             }
+            Target::Ashes((x, z)) => crate::grounded::ground_point(
+                &map.0.terrain,
+                rig.focus,
+                &curve.0,
+                Vec2::new(x as f32 + 0.5, z as f32 + 0.5),
+            ),
         };
         cam.world_to_viewport(cam_t, top).ok()
     });

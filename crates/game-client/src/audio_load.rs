@@ -99,6 +99,7 @@ pub fn cues() -> Vec<SoundCue> {
         GuardPost,
         WoodCrack,
         BranchSnap,
+        DebrisLands,
         BridgeCast,
         BridgeCast2,
         HypnotismCast,

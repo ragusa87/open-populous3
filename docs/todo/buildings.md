@@ -54,16 +54,15 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Building add-on, general 6/9 (same section): the level files' add-ons are skipped at load; a medium or large
   hut makes its own with chance 6/16 (one of objects 51-53 on a shape slot point, the hut's facing), built along
   with the hut, passed on when it grows, deleted with it. Draw it that way, not from the level files.
-- [ ] Building debris: the dust puff and sound 0x13 where a piece lands (a splash in water) ([buildings.md
+- [ ] Building debris: the splash where a piece lands in water ([buildings.md
   "Explosion"](../specs/buildings.md#explosion-drawn)).
 - [ ] [spec] Burning building: where a building shape's fire points and their intensity multipliers are in
   `objects/shapes.dat` (ours: guessed points, `Building::fire_points`); its fires outlive it by 8 turns, ours do not.
 
 ## Damage
-- [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): a plan counts as defended
-  while anyone not of the attacker's tribe stands on its cells; flying faces by the stage lost; at most one alert a
-  turn ([combat.md "Attacking a building"](../specs/combat.md)).
-- [ ] Ashes ([combat.md "Ashes"](../specs/combat.md)): the hover text ("damaged ground", our words), the long damage
+- [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): flying faces by
+  the stage lost ([combat.md "Attacking a building"](../specs/combat.md)).
+- [ ] Ashes ([combat.md "Ashes"](../specs/combat.md)): the long damage
   smoke over them, the whirlwind's destruction.
 - [ ] Moving ground, level 10 (rev/combat.md "Burning, flooding, attacks and moving ground"): no shake; the
   island's buildings are deleted when it sinks and re-created when it rises, one build stage short (small hut at

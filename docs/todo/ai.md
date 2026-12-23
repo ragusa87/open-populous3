@@ -50,7 +50,8 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 - [ ] `cpscr081`/`cpscr099`'s smaller layouts, only if ever needed (no level slot uses them).
 
 ## Flybys and camera
-- [ ] Draw `FLYBY_SET_EVENT_TOOLTIP` popups (parsed and resolved; x/z need the same half-cell scaling as `POS`).
+- [ ] [spec] `FLYBY_SET_EVENT_TOOLTIP` index 1: which thing it resolves near its point (ours: the nearest building, else
+  head), and how far it looks (ours: 6 cells).
 - [ ] A test that `game_core::ai_script` starts level 1's flyby at turn 72 from the script's own gate
   (`EVERY 8`-ish block, `INT_GAME_TURN > 70`, one-shot user variable), not a hardcoded turn.
 - [ ] Zoom's bend/K blend: `terrain_mesh::CurveParams::curvature` stays fixed; tie it to zoom once the preset
