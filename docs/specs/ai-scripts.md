@@ -627,8 +627,10 @@ Other ON/OFF switches:
     boards, the first vehicle filled first, riders and pilots boarding again when a vehicle drifted out of reach;
     once all are aboard or after 30 s [guess] the sortie is recorded with every rider, those ashore attack on foot,
     and the vehicles carrying riders go to `m1`'s free cells (`WAYPOINT_WAIT`, 1800 turns, to stop there; balloons
-    empty there with `EMPTY_AT_WAYPOINT`), else straight to the target; each one stopped puts its riders off, sent
-    at the target [ours: put off when the vehicle stops rather than as each order starts]. The pilots stay aboard;
+    empty there with `EMPTY_AT_WAYPOINT`); then every rider gets its attack order, those aboard staying aboard
+    (rev/vehicles.md "Vehicle passengers given an order", measured on level 18): the vehicle takes them towards the
+    target, a balloon's riders getting off within 1040 of it, a boat's once it stops by the shore, then attacking on
+    foot (vehicles.md, `tend_riders`); a firewarrior fights from the vehicle. The pilots stay aboard;
     only the retreat (code 52) drives them home (`ai_pilots_home`). Riders still aboard after another 30 s go home
     with their vehicle [ours]. Not done: the boat hut's water check.
     [exe] (rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON (task 20's vehicle part, 0x4CCEB0)"): only the

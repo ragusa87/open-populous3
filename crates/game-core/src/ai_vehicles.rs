@@ -379,10 +379,10 @@ impl GameMap {
                     |m: &GameMap, u: &UnitId| m.unit(*u).is_some_and(crate::unit::Unit::is_alive);
                 v.riders.retain(|u| alive(self, u));
                 v.pilots.retain(|u| alive(self, u));
-                let Some(to) = self.target_point(v.target) else {
+                if self.target_point(v.target).is_none() {
                     self.ai_end_voyage(owner, &v);
                     continue;
-                };
+                }
                 let late = v.left.tick();
                 match v.leg {
                     Leg::Boarding => {
@@ -392,7 +392,7 @@ impl GameMap {
                             .chain(&v.pilots)
                             .all(|&u| self.unit(u).is_some_and(|u| u.aboard.is_some()));
                         if aboard || late {
-                            self.ai_set_sail(owner, &mut v, to);
+                            self.ai_set_sail(owner, &mut v);
                         } else {
                             self.ai_reboard(owner, &v);
                         }
@@ -412,25 +412,16 @@ impl GameMap {
                                     self.get_off(id, &off);
                                 }
                             }
-                            for id in self.carrying(&v) {
-                                self.move_vehicle(id, to);
-                            }
-                            (v.leg, v.left) = (Leg::Sailing, Countdown::new(VOYAGE_WAIT));
+                            self.ai_go_sailing(owner, &mut v);
                         }
                         going.push(v);
                     }
                     Leg::Sailing => {
-                        for &id in &v.vehicles {
-                            let parked = self
-                                .vehicle(id)
-                                .is_some_and(|x| x.state == crate::vehicle::State::Parked);
-                            if parked {
-                                let off = self.aboard_of(&v.riders, id);
-                                self.get_off(id, &off);
-                            }
-                        }
-                        let off = self.ai_off_and_free(&mut v);
-                        self.ai_order_attack(owner, &off, v.target);
+                        v.riders.retain(|&u| {
+                            self.unit(u).is_some_and(|u| {
+                                u.aboard.is_some() && u.kind != UnitKind::Firewarrior
+                            })
+                        });
                         if v.riders.is_empty() || late {
                             self.ai_end_voyage(owner, &v);
                         } else {
@@ -443,23 +434,16 @@ impl GameMap {
         }
     }
 
-    /// The voyage's riders standing free ashore, taken off its list.
-    fn ai_off_and_free(&self, v: &mut Voyage) -> Vec<UnitId> {
-        let off: Vec<UnitId> = v
-            .riders
-            .iter()
-            .copied()
-            .filter(|&u| {
-                self.unit(u)
-                    .is_some_and(|u| u.aboard.is_none() && u.is_free())
-            })
-            .collect();
-        v.riders.retain(|u| !off.contains(u));
-        off
+    /// The riders get their attack orders, those aboard still aboard (rev/vehicles.md "Vehicle passengers given an
+    /// order" [exe, live]): their vehicles take them towards the target and put them off near it (`tend_riders`); a
+    /// firewarrior fights from his.
+    fn ai_go_sailing(&mut self, owner: TribeId, v: &mut Voyage) {
+        self.ai_order_attack(owner, &v.riders, v.target);
+        (v.leg, v.left) = (Leg::Sailing, Countdown::new(VOYAGE_WAIT));
     }
 
     /// Boarding over: the sortie recorded with every rider and the pilots, those ashore sent on foot, the vehicles off.
-    fn ai_set_sail(&mut self, owner: TribeId, v: &mut Voyage, to: (u16, u16)) {
+    fn ai_set_sail(&mut self, owner: TribeId, v: &mut Voyage) {
         self.ai_record_sortie(
             owner,
             v.target,
@@ -488,12 +472,7 @@ impl GameMap {
                 }
                 (v.leg, v.left) = (Leg::ToWaypoint, Countdown::new(WAYPOINT_WAIT));
             }
-            None => {
-                for &id in &carrying {
-                    self.move_vehicle(id, to);
-                }
-                (v.leg, v.left) = (Leg::Sailing, Countdown::new(VOYAGE_WAIT));
-            }
+            None => self.ai_go_sailing(owner, v),
         }
     }
 
@@ -848,6 +827,33 @@ mod tests {
             map.vehicle(boat).is_some_and(|v| v.x / 512 >= 30),
             "not home without a retreat"
         );
+    }
+
+    #[test]
+    fn a_firewarrior_in_the_force_fights_from_the_boat() {
+        use crate::ai::AttackGoal;
+        let (mut map, boat, warriors, _) = islands();
+        let fw = map
+            .spawn(TribeId::Blue, UnitKind::Firewarrior, (22 * 512, 30 * 512))
+            .id;
+        map.ai_attack_via(
+            TribeId::Blue,
+            TribeId::Red,
+            4,
+            AttackGoal::Shaman,
+            999,
+            None,
+            trip(VehicleKind::Boat, false),
+        );
+        let landed = (0..3000).any(|_| {
+            map.tick();
+            warriors.iter().any(|&w| {
+                map.unit(w)
+                    .is_some_and(|u| u.aboard.is_none() && u.x / 512 >= 38)
+            })
+        });
+        assert!(landed, "the warriors land");
+        assert_eq!(map.unit(fw).unwrap().aboard, Some(boat), "he stays aboard");
     }
 
     #[test]

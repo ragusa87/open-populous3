@@ -51,13 +51,8 @@ live: when red trains, and what the bridge really triggers".
   not a route; out of reach, the walker boards the ferry (from its exit point, giving up if it moved 10 half cells),
   takes its driver's seat, drives it towards the lost vehicle and hops across once within 568 on both axes; the
   ferry's crew stays aboard and it parks where he left it.
-- [ ] `ATTACK_BY_BOAT`/`_BALLOON` landing (rev/vehicles.md "Vehicle passengers given an order"): riders on attack
-  orders stay aboard and one drives; a balloon puts its driver off within 1040 (per axis) of his destination (the
-  next rider with an order then drives), a boat lands its driver's group at the route's landing waypoint (measured
-  on level 18: the boat parks by the shore, the riders' attack orders start aboard, one drives it in and they all
-  land together ~2 cells inland, the pilot stays); firewarriors stay aboard and fight from it. Ours
-  (`ai_vehicles.rs`) puts them off to attack. With `STATE_FETCH_FAR_VEHICLE` on, the pilot's boat is then driven
-  home by task 19 at once. A disguised spy who drives a vehicle makes it his disguise's tribe's.
+- [ ] A disguised spy who drives a vehicle makes it his disguise's tribe's (rev/vehicles.md "ATTACK_BY_BOAT /
+  ATTACK_BY_BALLOON", seen on level 18).
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
