@@ -106,8 +106,8 @@ trampoline that calls out to a separate handler; "inline" means the trampoline I
 | 19 attack (generic) | 0x51A2A0 | "Starting a melee" |
 | 20 | inline | unconditionally "done" |
 | 21 attack (auto-scan) | 0x51A2A0 | same handler as 19 |
-| 22 attack "doing" half | 0x435160 | |
-| 23 | inline-ish | unconditionally calls 0x435550(unit, group-target, extra=1) then always "done" - single-shot, fire-and-forget; address falls near the attack-order code |
+| 22 board a vehicle | 0x435160 | target vehicle id (+0x72), its cell when ordered at group +8: walk to its exit point (a balloon: to it), board within 312 per axis (balloon: radius + 56); from another vehicle within 568 per axis, hop across; gives up when the vehicle is 10+ half cells from that cell or full (corrected 2026-12-23: not an attack half; rev/vehicles.md "The ferry trip") |
+| 23 get off | inline-ish | 0x435550(unit, group-target, force 1) then "done": a rider gets off at once, at the point 768 towards the target when plain land, else at its vehicle's exit point (2026-12-23, rev/vehicles.md "Vehicle passengers given an order") |
 | 24 | inline | unconditionally "done" |
 | 25 | inline | re-runs kind 3's own arrival check first; on arrival, walks a linked chain of class/type 10/0x10 controllers clearing one's own +0x70 field on a match - "arrive, then detach from whatever controller (formation/vehicle/worship group) is tracking you" |
 | 26 | inline | unconditionally "done" |
@@ -530,9 +530,14 @@ each member: farther than 12 on either axis from its point: steer at it (0x4E9DD
   turn for 6 turns in every 12 (about 47 degrees, the guards walking round with it); with 4 or 5 guards 1 roll in 8
   shrinks it to 152 and back (8 + 8 turns); with 6 or more, 1 in 16 shrinks it and 1 in 16 sends a dance round
   the ring. Nothing caps the guards; past 100 they share points.
-- Live check (the coordinator's): the controller (class 10 type 0xA on the post's cell, not the class 10 type 0x10
-  marker): `+0x74` radius, `+0x26` angle, `+0x2D` state, `+0x70` member count; each guard's `+0xAE` slot, `+0xA9`
-  sub-state, `+0x4F`/`+0x51` its point, distance from the controller's `+0x3D`/`+0x3F`.
+- **Measured 2026-12-23** (pop3-rev `docs/cheat.md` "Orders by command injection, guard post ring and give-way,
+  live"; a post placed for 3, then 6 braves): the controller appears the next turn at the post's cell centre with
+  radius 608 and counts the guards at once; points 608 out, 2048 / n apart. Hold 6 turns, turn 6 turns at +45 a
+  turn; with 6 guards shrink (608 to 152 by 57 a turn, 8 turns, still turning), grow (8 turns), dance (slot index
+  0..n every 2 turns, ring still), each about 6 % of the rolls and followed by a turn; with 3 guards only hold and
+  turn. The points move only while the ring turns. The guards lag: 40-960 from the post (mostly 500-700), more
+  than 100 from their point 86 % of the time, cutting across the ring when their point has gone far round, so the
+  ring reads as a loose, drifting crowd round the fire rather than people standing on a circle.
 - **The scatter** (tribe_cmd 0x62 at 0x440861..0x4408F0, person state 43 0x4E2FE0): on placement, every person of
   the placing tribe on the post's cell, not selected (+0x7A bit 0x80), not flagged +0xC bit 0x100000, and in an
   idle state (per-state flag 0x5A6F79 bit 0x8: states 1, 13, 17, 18, 19, 21, 30; so not someone carrying out an

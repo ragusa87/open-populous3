@@ -367,8 +367,9 @@ Part of the original engine analysis ([index](README.md)).
 - **`bring_back` gives each vehicle a brave pilot who stays out of the fight; only a retreat (code 52) sends him
   home** [exe] ([vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON (task 20's vehicle part,
   0x4CCEB0)"](vehicles.md)).
-- **The computer never lands a force on purpose: each rider gets off when its own order starts** [exe]
-  ([vehicles.md "Vehicle passengers given an order"](vehicles.md)).
+- **A rider given an order does not get off: he becomes the vehicle's driver and it goes where his order goes**
+  [exe] (corrected 2026-12-23, measured: a move keeps him aboard to the end; any other order puts him off near
+  its destination, a firewarrior excepted; [vehicles.md "Vehicle passengers given an order"](vehicles.md)).
 - **The guard post's ring is a rotating, pulsing 608-unit ring of evenly spaced slots, not an emergent crowd**
   [exe] ([orders.md "Guard posts (the camp fire)"](orders.md)).
 - **A shaman aboard casting out of range drives her vehicle to the target** [exe] ([vehicles.md "Vehicle huts: crew

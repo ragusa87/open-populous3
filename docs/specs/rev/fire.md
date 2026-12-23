@@ -384,8 +384,8 @@ turns each (band 1, `0x4089AC` arms each new fire object, not the building; corr
 the building's own 127-turn burn.
 
 #### A burning building's fire points [exe, files]
-Traced 2026-12-23 (0x408840, the building's state-4 entry). The shape is the building's mesh record's shape base
-(`objs0` record of `+0x33`, byte +0x2C) plus its facing (`+0x26` / 512); the shape record is the 48-byte record
+Traced 2026-12-23 (0x408840, the building's state-4 entry). The shape is byte +0x2C + facing (`+0x26` / 512) of the
+building's object record (`objs0` record of `+0x33`; four bytes, one per facing; rev/buildings.md "Shape records"); the shape record is the 48-byte record
 of that index in `objects/shapes.dat` (from offset 0, as the footprint masks).
 ```text
 base = building anchor (+0x7A, +0x7C) - shape origin (bytes +2, +3) x 256      # the shape grid's corner

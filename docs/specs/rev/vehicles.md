@@ -93,6 +93,22 @@ trip: find wood near the hut -> walk -> chop / pick up 100 -> walk back -> 8-tur
   and steers to the driver's +0x53/+0x55 (0x466A20); the cast check (0x4C24F0, every 4th turn) casts once in
   range. So any tribe's shaman, computer or human, is carried towards her target by her own vehicle; no AI task is
   needed (unverified live: how a boat's route ends at the shore, and the +0x9A start wait).
+- **Her height aboard, so her range** (traced 2026-12-23; the rider's height measured live): the cast range
+  (`0x4C2E30`, rev/spells.md "Range") reads the caster's own z (+0x41), and the seat pass (`vehicle_seat_sync`
+  0x465EA0) sets a passenger's z = the vehicle's z + the seat's height, from the seat table `0x5A89E0` (layout =
+  vehicle table +0x9; 12 seats of (forward, side, height) per layout):
+  ```text
+  boat (layout 1, 5 seats):    side -128, -64, -16, 64, 128 (forward -40), height +48
+  balloon (layout 2, 2 seats): side -64, 64 (forward 0),               height +60
+  while climbing in (+0x7E countdown): eased from her own z towards it, plus 40 / 100 / 100 / 20 at countdown 1-4
+  the bobbing (+-4) is added to every passenger with the balloon
+  ```
+  So a shaman in a balloon casts from ground + 200 + 60 (ground + 560 + 60 over a building, tree, totem or other tall
+  scenery): about 2 altitude bands higher than on the ground beneath (4.8 over tall things), i.e. about +20 points
+  of `SP_W_RANGE` (+48) with the shipped file's 10 % per band, capped at band 7 (150 %). In a boat, the sea surface
+  + 48. The drum tower's +1/3 does not apply aboard (it needs her inside a finished tower). The balloon's own
+  height changes as it flies (it looks ahead), so her range does too; the walk-to-cast check reads it every 4th
+  turn. Live: a brave in a balloon's seat 0 sat exactly 60 above it (pop3-rev `mesurements/balloon_rider_move.log`).
 
 ### Drawing
 - The model is a 3D object, not a sprite: `0x4EE700(&vehicle+0x33, 2, table+0x4)` sets the object index 143
@@ -336,8 +352,34 @@ person aboard (+0x14 bit 0x80, +0x9F = a live vehicle), starting an order:
   ok: disembark there (0x4659D0, +0x432520, +0x402E70); +0x14 bit 0x80 cleared; the order then runs on foot
   else: it stays aboard; if it is the driver (seat 0) the vehicle follows its order ("Driving")
 ```
-So the AI never lands a force explicitly: the attack or move orders given to riders put each one off as it
-starts the order, wherever the vehicle offers a way out.
+**Correction (2026-12-23, static):** the branch above, and its twin in `order_execute` (0x432620, every 8 turns:
+`0x435550`, the same test), need the person's `+0x14` bit 0x80, and nothing sets that bit on a person: its only
+writer is the building init (0x403739, buildings whose type flag +0x49 bit 0x80 is set). So a rider is not put
+off when an order starts. What does put a rider off:
+```text
+kind 22 (board) aimed at another vehicle, within 568 of it on both axes: off this one and onto that one (the hop)
+kind 23 (0x435550 forced): off at once, at the point 768 towards its target if plain land, else the exit point
+kinds 11 and 25 (guard ring, arrive-detach; order flag +0xC bit 0x4), on entering the order (0x432DF0) and
+    each run: the vehicle at a resting place (0x465650) with an exit point (0x466F30) -> off there (0x466C80)
+the person's last order ends (no next slot, 0x4366B0) while +0x14 bit 0x10000000 is set, or the order's group
+    has flag 0x40 without 0x80 and is not kind 22 -> off (0x466C80); the AI's templates (0x435730) have flags 0
+the task code's own put-offs (boarding pass 0x4D1D90, ATTACK_BY_BOAT/BALLOON, VEHICLE_PATROL)
+a balloon in flight (state 4, 0x4641D0 -> 0x4EB9A0), each turn: the driver's destination (+0x53/+0x55) within
+    1040 of the balloon on both axes and his +0x10 bit 0x8000000 clear -> he gets off at his destination point
+    (+0x4F); set -> the balloon itself lands or stops there (0x464F90 / 0x464AE0). The bit is set on entering an
+    order (0x432DF0) whose kind flag word (+0xA) has bit 0x4000 (move, kind 3; board, kind 22), or, for a
+    firewarrior, bit 0x100000 (kinds 3, 19, 21, 28, 29: a firewarrior fights from the vehicle); cleared otherwise
+a boat's route (route follower 0x4EADC0, at 0x4EB7D3): when the driver's route reaches its landing waypoint
+    (a water-to-land leg), every rider of the driver's group (+0x63) gets off there, unless the driver's +0xC bit
+    0x8000000; the riders of other groups get a replan request (+0xC bit 0x80000000)
+```
+**Measured 2026-12-23** (pop3-rev `docs/cheat.md` "Orders by command injection, guard post ring and give-way, live", a blue balloon with one rider): a move to a land cell
+kept the rider aboard driving the balloon there, all over land (so the old rule is wrong); an attack at a place
+put him off 1.8 cells short of the target (inside 1040), after which he walked on. The boat route landing is
+static only (no player boat in the saves).
+Every other order a rider holds makes him the driver instead (0x466760: each vehicle turn, the first seated
+person with a live order that is not "board this vehicle", or a shaman in state 38, is swapped into seat 0), and
+the vehicle goes where that order goes. Not checked live (unverified).
 
 ### Boarding pass (0x4D1D90, shared by ATTACK and VEHICLE_PATROL)
 Run every tick of the boarding step with the task's slot and vehicle type:
@@ -397,12 +439,24 @@ to. `RETREAT_VALUE` (`+0x2B`) and `BASE_UNDER_ATTACK_RETREAT` (`+0x2C`) are copi
 - Boarding: the attackers walk to the claimed vehicles and get in (kind 22), one per free seat, the first claimed
   person in list order first. A vehicle not at a resting place is driven home first.
 - Landing: none as such. With `m1` the vehicles go to `m1` first; otherwise they move with the force's orders.
-  Riders leave as their attack orders start ("Vehicle passengers given an order"). A balloon empties at `m1`
-  only with `EMPTY_AT_WAYPOINT`.
+  A balloon empties at `m1` only with `EMPTY_AT_WAYPOINT`. Corrected 2026-12-23: riders are not put off as their
+  attack orders start; their attack orders make one of them the driver, and they get off near the target: a
+  balloon's driver within 1040 of his destination (measured), a boat's driver group at its route's landing
+  waypoint, "Vehicle passengers given an order".
+- **Measured 2026-12-23, level 18, red's boat attack on blue** (pop3-rev `docs/cheat.md` "An AI boat attack, level
+  18", one boat, `bring_back` 1): the attackers (two preachers, a spy) boarded one at a time (kind 22), the brave
+  pilot already aboard; the pilot's move took the boat across and it parked by the target shore (moving state ->
+  parked). The riders' attack orders then started aboard (spy kind 19, preachers kind 17); one of them drove the boat
+  on to the shore (2 cells, 14 turns) and all three got off on the same 2 turns, about 2 cells inland, the pilot
+  staying aboard. 3 turns later the pilot drove the boat home: that tribe runs `STATE_FETCH_FAR_VEHICLE` (task 19:
+  a crewed vehicle resting away from home is driven back), not the attack's retreat. The boat then belonged to the
+  target tribe (`+0x2F` = blue, `+0xA1` = red): the disguised spy's tribe, as boarding and driving rewrite the
+  owner from the rider (a spy's disguise).
 - `bring_back`: one seat per vehicle goes to a pilot (a brave), who stays out of the fight. Only the retreat
   (code 52) sends him and everyone else home; an attack that ends with code 51 leaves him where he is. Without
   `bring_back`, nothing brings the vehicles back: empty ones drift to a resting place ("Parking and the shore").
-  Whether a pilot's home move keeps him aboard depends on the order-start rule above (unverified in play).
+  A pilot's home move keeps him aboard and makes him the driver, so he drives the vehicle home (static,
+  unverified in play).
 - Corrects rev/ai.md "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks": `0x4F3AF0` is `bring_back`, not the
   shaman; code 52 is a retreat home (kill score, re-target cap, `RETREAT_VALUE` or base under attack), not a
   regroup.
@@ -499,7 +553,7 @@ lost vehicle (0x4F9180), the first in the object list that is:
 2: walker gone -> unlock, 3
    dest = the first plain-land point (0x518200 == 0) of up to 16 on a spiral round the lost vehicle (0x49C890,
        from index 8); none -> the vehicle's own cell
-   walker can walk to dest (0x421DA0 == 0, read as task 17 reads it, unverified): no ferry used -> 7
+   walker can walk to dest (0x421DA0 == 0, below): no ferry used -> 7
    else: ferry kept -> 7; no ferry -> unlock, lost marked tried, 3
 7 -> 8
 8: templates: with the ferry, kind 22 (board) on the ferry; a water cell within 2 cells of the lost vehicle
@@ -519,6 +573,44 @@ lost vehicle (0x4F9180), the first in the object list that is:
 - The counter is the one the boarding wait uses: about one per turn (each task runs once every k turns with k
   busy slots and adds k; estimate), so the walker gets about 600 turns, 50 s.
 - Picked vehicles include an unallied tribe's empty ones: an enemy boat left on a shore can be taken.
+- "Can walk there" (`0x421DA0`, traced 2026-12-23): a straight 4-connected staircase of route-search steps from
+  the walker's cell to dest (`0x421F30`, each step tested by `0x422020`, rev/people.md "What blocks a half-cell
+  step"); 0 when every step passes, else the first blocking code (1 building, 3 not walkable, 4 water, 5 land
+  from water). Not a route search: a lost vehicle behind a lake, a building or a cliff counts as out of reach
+  even when a way round exists, and then the ferry is used (or, with none, the vehicle is skipped).
+
+**The ferry trip** (traced 2026-12-23, static). The walker's three templates run in turn; the ferry's own
+driver gets no order and stays aboard.
+```text
+1. kind 22 (board, 0x435160) on the ferry: he walks to the ferry's exit point (0x466190, below) and boards
+   once within 312 on both axes (a balloon: walks to the balloon itself when it stands on walkable ground,
+   boards within its type's radius + 56). The order gives up when the ferry is 10 or more half cells
+   (squared half-cell distance 0x450590 >= 100) from the cell it was picked on, or has no free seat (0x4666F0).
+2. kind 3 (move) to the water cell next to the lost vehicle, started aboard: it does not put him off (the
+   aboard branch of the order start never runs, "Vehicle passengers given an order"). He now holds a live order
+   that is not "board this vehicle", so the ferry's seat pass (0x466760, each vehicle turn) swaps him into seat 0:
+   he is the driver, and the ferry steers to his destination ("Boarding and driving"). His seat keeps him with
+   the ferry, so the move ends when the ferry gets there.
+3. kind 22 on the lost vehicle, still aboard the ferry: still a live order for another vehicle, so he stays the
+   driver and the ferry steers to this order's destination (the lost boat's exit point, or a lost balloon's own
+   position). Within 568 of the lost vehicle on both axes, the hop: he gets off the ferry (at the point 768 from
+   him towards the lost vehicle when that is plain land, else at the ferry's exit point; stand point set there)
+   and boards the lost vehicle on the same turn. The order is done once he is aboard it.
+```
+- So the ferry does carry him: he drives it, not its crew. After the hop the ferry's driver is back in seat 0
+  (seat compaction, 0x4668B0) with no order, so the ferry parks where it is ("Parking and the shore"); task 18
+  drops its claim when it next ends a vehicle (states 9-10).
+- A lost boat's exit point is on the land beside it, so the ferry heads for the shore by the lost boat; the hop
+  normally comes as it closes in, at 568 per axis.
+- If the ferry is moved 10 half cells before he reaches it, step 1 ends without boarding; steps 2 and 3 then run on
+  foot and fail, and the task's 600-turn wait ends it.
+
+**The exit point** (`0x466190(vehicle) -> found, point`, traced 2026-12-23): on a coast cell (terrain record
+`0x5AA328` bits 0x3C), the cell centre moved 384 along x, z or both towards the land side the record names (one of
+8 directions); elsewhere, the point 512 (boat) or 1024 (balloon) ahead along the vehicle's heading (+0x26).
+Not plain walkable land (0x518200 mode 1) -> the 7 other eighth turns round the vehicle are tried in order,
+each 768 (boat) or 1024 (balloon) out; the first walkable one wins. None -> not found, the point is the
+vehicle's own position. So it fails only out in open water.
 
 ### FETCH_FAR_VEHICLE (task 19, 0x4CAAC0)
 Traced 2026-12-23 (static; corrects rev/ai.md "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks" on task 19: its
@@ -572,7 +664,7 @@ queued: goal evaluator 0x4E5F80, slow sweep position 7 (category 8): gate STATE_
   home, which is what 19 looks for.
 
 ### Open
-- The exit point (`0x466190`) beyond a coast cell, and the vehicle filter's `+0xA3` byte.
-- Task 18's walker and ferry: how a passenger's move and boarding orders get him from the ferry to the lost
-  vehicle (the ferry's driver gets no order), and the reachability helper `0x421DA0`'s return values.
+- The vehicle filter's `+0xA3` byte.
+- The vehicle filter's `+0xA3` byte is still open (above). AI riders on an attack: measured for a balloon (one rider)
+  and for red's boat attack on level 18 (below).
 - Task 19's boat waypoint: which route point (`0x4F3A70`'s route record, flag bit 0x1, waypoint list) it takes.

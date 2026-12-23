@@ -14,10 +14,10 @@ applies to the state catalogues elsewhere.
 
 **The architecture, confirmed directly from the exe**: a script never bypasses the engine's own continuous
 economy/AI loop, and the engine's own loop never duplicates a script's intent - they share one queue. Every
-computer tribe gets a fixed, identical 12-entry priority list, tried in the same order every tick until one of
-them actually does something: build essential buildings first, then (in between) things like training, defence
-and resource-gathering, and only as the very LAST resort, a once-per-batch housekeeping sweep that is not combat
-related at all (see below). Whichever category fires enqueues one "task" into a 10-slot round-robin queue; a
+computer tribe gets an identical 12-entry priority list, tried in order at each slow sweep until one of
+them actually does something: build essential buildings first, then (in between, in a rotating order, "The goal
+sweep's order" below) things like training, defence and resource-gathering, and only as the very LAST resort,
+gathering freshly converted people at home, which is not combat related at all (see below). Whichever category fires enqueues one "task" into a 10-slot round-robin queue; a
 separate dispatcher drains that queue, running whichever task is active through its own small state machine over
 however many ticks it needs. A PopScript `DO ATTACK` reaches into this exact same queue through the exact same
 "enqueue a task" mechanism an autonomous decision would use - it is a second CALLER of one shared function, not a
@@ -39,9 +39,9 @@ for the PopScript-level description this confirms.
 **What actually decided the result, not just the mechanism**: of the 12 top-level priority categories, position 0
 (tried first, every single time) is "construct essential buildings" - confirming building construction really is
 the AI's standing top priority, not one option among equals. Position 11 (tried dead last, only if all 10 others
-declined to act) is a housekeeping sweep that has nothing to do with combat or crisis response at all: it finds
-any follower freshly created by a preacher conversion (a specific, confirmed flag set only by that mechanism) and
-resets them to an ordinary idle state, clearing any stale leftover orders. **This directly answers, and rules
+declined to act) has nothing to do with combat or crisis response at all: it takes every follower freshly
+won by a conversion (a flag set only when a conversion succeeds) and sends them to the AI
+home point (corrected 2026-12-23: an earlier reading here had it "reset them to idle"; "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)" below). **This directly answers, and rules
 out, the commonly-reported "a tribe about to lose sends everyone to attack" folk theory as an ENGINE behaviour**:
 every one of the 12 priority categories and the ~20 lower-level decision functions beneath them was checked this
 session for anywhere that enqueues an attack task, and the only caller found anywhere in the whole native AI is
@@ -72,20 +72,19 @@ state-by-state detail, for whoever wants to cross-check the exact exe behaviour,
   nearest braves, then tops them up until it's built ("Worker selection and building sites" below). Confirmed as a
   genuinely generic "build building model N" task, reused for every building type rather than one task per
   building.
-- **Gather a resource, almost certainly wood** (task 1): finds up to two workers - fresh idle ones first, or
-  borrowed from a nearby building that has some to spare - and sends them to fetch it; this is what the
-  construction task's own "topping up" step spawns once its material need crosses a threshold, i.e. gathering is
-  triggered reactively by what's being built, not run on its own independent schedule.
-- **Housekeeping after a preacher conversion** (task 5): the AI's dead-last priority (see above) - resets freshly
-  converted followers to idle and clears their stale orders. Confirmed NOT any kind of crisis/desperation
-  response.
+- **Fetch wood** (task 1): up to two braves (or a builder borrowed from a site with more than 2) cut wood at
+  the nearest tree on a spiral and drop it as piles at a place: by a build site whose stage has not moved for
+  about 200 turns, or, only when a script turns `EXTRA_WOOD_COLLECTION` on, at the AI home point ("Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)" below).
+- **Bring new people back** (task 5): the AI's dead-last priority (see above) - every freshly converted follower
+  walks to the AI home point. Confirmed NOT any kind of crisis/desperation response.
 - **Reactive counter-attack** (task 8) and **a dispatcher that triggers it, or occasionally one of two patrol/
   defence tasks instead, based on activity near the tribe's own base** (task 9): the one place the AI reacts to
   something happening nearby without a script telling it to, though notably this still never reaches the generic
   attack task (20) - it is its own, separate, smaller-scale reactive response.
 - **Preach** (task 11; corrected 2026-12-15, an earlier reading here called it "wander near the tribe's base")
   and **post a spare defender there, gated by a defender quota** (task 15): close siblings sharing the same "pick
-  a safe nearby point" search; task 15 only acts if the tribe judges itself short of posted defenders. Task 11 is
+  a safe nearby point" search; task 15 posts a warrior or firewarrior on a guard ring while fewer than half of
+  them stand on one ("Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)" below). Task 11 is
   `PREACH_AT_MARKER`'s task and task 9's preacher-defence spawn, gated by `STATE_PREACH` ("Rally, preach and
   convert at a marker (tasks 25, 11, 2)" below).
 - **The attack task** (task 20): the only task type EVER enqueued from `DO ATTACK` and the only task type NEVER
@@ -100,7 +99,7 @@ state-by-state detail, for whoever wants to cross-check the exact exe behaviour,
   `GUARD_BETWEEN_MARKERS` group, traced end to end below ("PopScript's marker/guard commands, confirmed as
   task 24").
 - A further dozen tasks (2, 3, 4, 6, 7, 13, 14, 16, 17, 18, 19, 25, 27) cover shaman positioning, a
-  synchronisation-only helper (not a behaviour of its own), defending the shaman with an escort of ghosts,
+  housing one person (task 3: "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)" below), defending the shaman with an escort of ghosts,
   assembling a themed escort group around a specialist unit, garrison staffing (including actively evicting the
   wrong occupant type), an enemy-spotted alert with no combat order attached, the shaman's own automatic
   spell-casting, filling a drum tower's garrison, recovering a lost unit or vehicle, vehicle readiness and
@@ -757,9 +756,9 @@ transition (no exit handler runs, `0x4ED6F0` is empty), so a housed person stays
 kind-3 move then starts through the order start (`0x432260`):
 - housed (a hut, a tower, any building): `0x43D510` takes it out at once (`0x409ED0`, out of the building and
   its occupant slot); kind 3 is not one of the kinds that keep it in. It then walks to the point.
-- aboard: the passenger rule of rev/vehicles.md "Vehicle passengers given an order": off at the vehicle's exit
-  point when one exists or land is 1.5 cells ahead towards the point, else it stays aboard and, if it drives,
-  the vehicle goes towards the point.
+- aboard: the passenger rule of rev/vehicles.md "Vehicle passengers given an order" (corrected 2026-12-23): it
+  stays aboard, the first rider with the order takes the driver's seat and the vehicle goes towards the point;
+  the end-of-orders put-off needs group flag 0x40, which the AI's templates (flags 0, `0x435730`) never carry.
 
 **Get-wildmen task (task 2), the start check of step 2**: `0x4F6AF0(tribe, 1)` + `(tribe, 3)` = the tribe's boats
 (vehicle types 1 + 2, `tribe+0xBA7`, `+0xBA9`) plus balloons (3 + 4, `+0xBAB`, `+0xBAD`): `tribe+0xBA5 + type*2`
@@ -801,3 +800,161 @@ found: the record follows that unit (mode 6); text = the unit's name (0x4F0F90: 
 ```
 The notice then tracks the unit on screen ("render_land_ui_1" `0x44A34D`) until the event's duration ends (the end callback
 not read).
+
+### The goal sweep's order [exe]
+Traced 2026-12-23 (static, `0x4625E0`). Each slow sweep (one tribe, about every 64 turns) first runs the base
+watch (`0x4E5B60`, task 9), then tries the 12 goal categories of the tribe's own copy (`tribe+0x36E`, 20-byte
+records: kind, evaluator, call count, a weight not read here, group size) of the template `0x59D878`, stopping at
+the first evaluator that queues a task. Nothing runs when all 10 task slots are taken.
+```text
+initial order (kind -> evaluator -> task):
+  0 fixed first   construct (0x4E5580)              task 0
+  1..10 rotating  get wildmen (0x4E5900)            task 2
+                  train (0x4E59A0)                  task 6
+                  build vehicle (0x4E5CA0)          task 16
+                  house a person (0x4E5950)         task 3
+                  fetch lost people (0x4E5EE0)      task 17
+                  fetch lost vehicle (0x4E5F30)     task 18
+                  fetch far vehicle (0x4E5F80)      task 19
+                  sabotage (0x4E5C40)               task 13
+                  populate drum tower (0x4E5BF0)    task 7
+                  fetch wood (0x4E5810)             task 1
+  11 fixed last   bring new people back (0x4E58B0)  task 5
+each evaluator called: its call count += 1 (whether it queued or not)
+after the sweep, one bubble pass over the rotating group: a record swaps with the one before it when its call
+  count is strictly lower
+```
+- So the rotating ten drift towards "least often asked first": the ones tried every sweep sink, and one that is
+  rarely reached (because an earlier one keeps acting) climbs. Construction is always asked first and task 5 only
+  when the eleven others all declined.
+- The call counts start at 0, copied with the template when the tribe's AI is set up (`0x461D86`), and are not
+  reset after.
+
+### Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15) [exe]
+Traced 2026-12-23 (static). The four tasks a `STATE_*` bit switches that no earlier section covered. Each is
+gated first by its bit ("The STATE_* bits are the native tasks' own switches", rev/vehicles.md), then by the
+per-task check of `0x4627F0`. The idiom (hold in state 14, order lock, templates, hand out, release) is the one of
+"Rally, preach and convert at a marker (tasks 25, 11, 2)"; "done" frees the slot (and the lock and the held
+people when the task still had them, `0x4F6840`).
+
+**`STATE_FETCH_WOOD` (task 1, `0x4C7A60`)**: braves cut a load of wood and drop it at a place. Two callers.
+```text
+gate: STATE_FETCH_WOOD on, fewer than 2 task 1 running (no free-slot margin)
+caller A, the sweep (0x4E5810): EXTRA_WOOD_COLLECTION on (tribe+0x596 bit 0x20000)
+   centre = the SET_WOOD_COLLECTION_RADII point (tribe+0x5AE), or the AI home point (0x4F6020) when 0
+   inner d = tribe+0x5BB, outer c = tribe+0x5BC
+   queue task 1 {centre, first index 4d(d-1), last index 4c(c+1) - 1, deliver home}
+caller B, a stalled build (task 0 while building, 0x4F6320): each run of task 0, the site's object
+   a building in state 1 whose stage (+0x78) changed since the last run -> remember the stage, counter = 0
+   else -> counter += the number of busy task slots; counter > 200 -> counter = 0, and if a slot is free:
+   queue task 1 {the site cell, first index 48, last index 0x3FFF, deliver to the site}
+task 1:
+  0: copy the three parameters; 40 cells per run
+  2: walk the spiral (0x49C890) round the centre from the current index, 40 indices per run:
+       index > last -> done (nothing found)
+       the cell has land (terrain table 0x5AA328 bit 0x1); in its thing list, the first of:
+         an own person carrying wood (+0x78 != 0) and at rest (0x4F25B0) -> carrier = it, -> lock, then 5
+         a wood source (scenery type flag 0x4: trees 1-6, wood pile 11, type 20) standing on walkable ground (0x518200 == 0)
+           -> tree = this cell, workers = 0, -> lock, then 7
+  5: the carrier alive -> held, cooldown 20 -> 9; else done
+  7: up to 2 attempts per run, stopping at 2 workers:
+       one brave (0x4F7DC0: braves only, the nearest to the centre, flags 0x20: none from inside a building)
+         with a route to the tree cell's centre (0x4F3A20 -> the route planner) -> held, workers += 1
+       no brave found: the object on the centre cell (a building's plan, +0x82, when it is a building) with
+         more than 2 workers (+0x9A > 2): the first of its 20 worker slots (+0x6A) not already held that has a
+         route -> held, workers += 1; nobody -> stop trying: workers > 0 -> 8, else done
+     2 workers -> 8; after the attempts with 0 workers -> done; else try again next run
+  8: templates: kind 7 (gather wood) at the tree, then kind 3 (move) and kind 9 (drop at the place) at the
+     destination; hand out, release, done
+  9: templates: kind 3 and kind 9 at the destination; hand out, release, done
+destination: deliver home -> the AI home point; deliver to the site -> the site cell; then, from the object on
+  that cell: a building -> its door point (0x4044B0); another object (the plan) -> its work point (0x4B9FC0)
+```
+- Kind 9 drops the whole load as wood piles where it arrives (rev/orders.md "Order kinds and player commands";
+  the piles of rev/buildings.md "Where the load goes"). So the wood is not handed to anything: it lies at the AI
+  home point (usually the first drum tower's door) or by the stalled site, where builders' wood search takes it.
+- The sweep caller is off unless a script says `EXTRA_WOOD_COLLECTION ON`. With `SET_WOOD_COLLECTION_RADII
+  inner outer x z` never given, both radii are 0: indices 0..65535, the whole spiral nearest first.
+- The stalled-build caller: task 0 runs about once per turn shared among the busy slots, so the counter grows by
+  about 1 per turn (inferred): a site whose stage has not moved for about 200 turns (17 s) gets a wood party. It
+  searches from ring 4 of the spiral outward, and it may borrow builders from the site itself when the site has
+  more than 2.
+- Only braves are recruited; at most two parties at once.
+
+**`STATE_HOUSE_A_PERSON` (task 3, `0x4C81A0`)**: puts one homeless person into a hut, or moves a lone one.
+```text
+gate: STATE_HOUSE_A_PERSON on, no task 3 running, more than 4 slots free
+evaluator (0x4E5950 -> 0x4F8CB0), over the tribe's person list in order:
+  pass 1, the first: not a ghost (+0x10 bit 0x800), not linked to a busy unit (0x4F7720), at rest
+          (0x4F25B0), not housed (+0xE bit 0x80), +0x76 bit 0x800 clear (set on going into a
+          training building, 0x4347B8, and by the picks of tasks 6 and 16), not the shaman
+  pass 2, none found: the first housed one whose building is a hut (type flag 0x20, not the drum tower) and is
+          the large hut (3), or holds only that person (occupants +0xA6 == 1)
+  with 0x89D17C bit 0x10 set, both passes take braves only
+  queue task 3 {person}
+task 3:
+  0: person gone -> done; hut = 0x4F8B30 (below): none -> done; the person already inside that hut -> done;
+     else -> lock, then 5
+  5: the person still at rest, +0x76 bit 0x800 still clear -> held (unless +0xE bit 0x10), cooldown 20 -> 7; else done
+  7: the hut still alive, ours and not being built (state != 1): template kind 8 (go into the building) at the
+     hut; every held person gets +0x14 bit 0 (available); hand out, release, done; else release, done
+hut search (0x4F8B30), over the tribe's building list, huts only (type flag 0x20, not the drum tower), finished
+  (state 2), occupants < capacity (3 / 4 / 5); d = squared cell distance (0x49C720) to the person's cell:
+  1. the last small or medium hut with d <= 100 and exactly one place left
+  2. else the nearest small or medium hut with d <= 100 (ties: the later in the list)
+  3. else the last hut of any size with a free place, at any distance
+```
+- So a homeless person goes to the nearest small or medium hut within 10 cells, preferring one it fills; only
+  when there is none does it go to a large hut, or to a far one.
+- Pass 2 moves a person who sits alone in a small or medium hut into a nearly full one close by, and takes
+  people out of a large hut for a smaller hut within 10 cells; when the search lands on the hut it is already in,
+  the task ends without an order.
+- One person per task, one task at a time. This is not the brave's own idle hut search (rev/buildings.md, the
+  idle helper `0x4D9BD0`), which runs for every tribe.
+
+**`STATE_BRING_NEW_PEOPLE_BACK` (task 5, `0x4C8070`)**: sends every freshly converted person to the home point.
+```text
+gate: STATE_BRING_NEW_PEOPLE_BACK on, no task 5 running, more than 4 slots free
+evaluator (0x4E58B0 -> 0x4F5F40): some person of the tribe has +0x10 bit 0x40000 ("new")
+  the bit is set on the brave made from a converted wildman (0x4D7FD0 at 0x4D804B, called by the Convert spell
+  0x512350 and by process_flatten_land; not when the wildman's +0x7F bit 0x2 is set) and on a person won by a
+  preacher's sermon (0x4D8755)
+task 5:
+  0, 2: take the lock (wait for it)
+  3: every person with the bit: clear it; unless dying (+0xC bit 0x100000) -> held; cooldown 20
+  5: template kind 3 (move) to the AI home point (0x4F6020); hand out, release, done
+```
+- Without this task (or for the player) the bit is cleared by the idle helper (`0x4D9BD0`): once the person has
+  idled 256 turns (+0x87), it walks to its tribe's nearest drum tower door, or to the tribe position, when that is
+  16 or more cells away (`0x4D9F00`). For a computer tribe the sweep usually comes first (it runs every 64 turns
+  and task 5 is its last resort), so the new people walk to the home point instead, from wherever they were
+  converted, the moment nothing else is wanted.
+
+**`STATE_FIREWARRIOR_DEFEND` (task 15, `0x4C8FE0`)**: posts one warrior or firewarrior on a guard ring near home.
+```text
+gate: STATE_FIREWARRIOR_DEFEND on, no task 15 running, the tribe has a warrior or a firewarrior
+      (headcounts tribe+0xA2D, +0xA33; tribe+0xA27 + 2 * person type), more than 4 slots free
+spawned only by task 9 (the base watch, STATE_DEFEND_BASE), at the end of a pass that found no intruders, when
+  INT_ATTR_USE_PREACHER_FOR_DEFENCE != 0 and a slot is free: a 1-in-2 roll picks task 11, else task 15
+  (each only if its own gate passes); queued at sub-state 2
+task 15:
+  2: point: home point + a random offset per axis, random(r) - r/2 half cells, r = (tribe+0x36C -
+     DEFENSE_RAD_INCR) * 4, or 12 when that is 0; then the first of 23 cells along the spiral round it
+     (0x49C890), at the cell centre, on walkable ground (0x518200 == 0) and inside the tribe's settlement area
+     (0x4F3EF0) -> lock, then 3; none -> try again next run (a new random point)
+  3: spare = (warriors + firewarriors) / 2 - those of them on a guard ring (0x4F3FF0: state 10 or 33, current
+     order kind 11 or 25, not done); spare <= 0 -> done
+     the nearest warrior or firewarrior to the point (0x4F7DC0, flags 0x44) -> held (unless +0xE bit 0x10),
+     cooldown 20 -> 5; none -> done
+  6: template kind 11 (guard ring) at the point, extra bytes 0x606; hand out, release, done
+  while past 4: the defender gone, or a cancel -> done
+```
+- So at most half the tribe's warriors and firewarriors (together) stand on these posts; the others stay free.
+  A post holds until something re-orders the fighter (kind 11 never completes, rev/orders.md "Formations, guard
+  posts and sidestepping"); a dead one is replaced at a later base-watch pass (inferred).
+- It needs three switches: `STATE_DEFEND_BASE` (task 9 runs at all), `STATE_FIREWARRIOR_DEFEND` and
+  `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0, and it only runs on a quiet pass. The point is near home (12 half
+  cells wide before any building) but always inside the settlement area. Task 11 uses the same point search with
+  24 instead of 12.
+- The extra bytes 0x606 read as the ring's scan radius, 6 cells (as on the guard-post ring of rev/orders.md
+  "Guard posts (the camp fire)"); reading unverified.

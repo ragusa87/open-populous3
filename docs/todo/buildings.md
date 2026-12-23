@@ -73,8 +73,9 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
 - [ ] Training queue, late arrivals: someone let in while another is still walking in restarts its order and joins the
   back of the queue (rev/buildings.md "The queue at the door"); ours only lets one walk in at a time.
-- [ ] [spec] A specialist inside an idle training hut gives way to a brave waiting (rev/buildings.md "The queue at
-  the door"): not checked live (send a warrior into an empty warriors' hut, then a brave).
+- [ ] A specialist inside an idle training hut gives way to a brave waiting (rev/buildings.md "The queue at the
+  door", measured): every 16 turns, while not training, a first occupant already of the output type is put out
+  when the queue head is not; he keeps his go-in order, queues behind and goes back in after the training.
 - [ ] `game_core::balance`: `Balance::from_constants` (from `pop3_format::constants`, as `SpellStats`); the wood
   topic (`BuildingKind::wood_cost`, tree regrowth) still plain constants; `Balance` in the desync checksum
   ([huts-and-training.md "Balance and game turns"](../specs/huts-and-training.md#balance-and-game-turns)).

@@ -35,7 +35,8 @@ arrival:    if record +0x2F (burn, blast, lightning, whirlwind, insects) and the
 interpolated linearly to the next band; `ALT_BAND_0..7_SPELL_INCR` is 80, 90, ..., 150 % (file; exe all 100 %).
 A shaman in a finished drum tower gets +1/3. The range is checked by the UI and the shaman's walk-to-cast state,
 not again when the command is executed.
-- Height: the caster's own z (on the ground, the terrain under her, split along each cell's own diagonal).
+- Height: the caster's own z (on the ground, the terrain under her, split along each cell's own diagonal; aboard,
+  her vehicle's z + her seat's height, 60 in a balloon, 48 in a boat: rev/vehicles.md "Vehicle huts: crew and wood trips").
 - The band percents are kept as percent × 256 / 100, truncated (204, 230, 256, 281, 307, 332, 358, 384), and
   `range = pct × SP_W_RANGE >> 8`: band 4 is 119.9 %, not 120 %. Under 0.5 % short, never more.
 - Distance: horizontal, wrapping, a true square root, from the shaman to the target point.

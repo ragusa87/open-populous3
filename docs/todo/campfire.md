@@ -10,5 +10,6 @@ undone.
   a side whose 3 cells round the post are unusable), the guards on m = min(n, 100) evenly spaced points (2048 / m
   apart), each taking the nearest free point when the count changes, arriving within 12; the ring turning 45/2048
   a turn for 6 of every 12 turns, shrinking to 152 and back (1 roll in 8 with 4-5 guards, 1 in 16 with 6+), a
-  dance wave round it (1 in 16, 6+ guards). Ours: `campfire::RING` 400 with 16 fixed points. Live check of the
-  radius first (coordinator).
+  dance wave round it (1 in 16, 6+ guards). Ours: `campfire::RING` 400 with 16 fixed points. Measured (rev/orders.md
+  "Guard posts (the camp fire)"): radius 608 and the phases as read; the guards lag behind their moving points
+  (mostly 500-700 from the post), so ours should steer them at the points, not snap them.

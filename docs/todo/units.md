@@ -35,8 +35,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   driver's seat and her vehicle carries her towards the target until it is in range, for every tribe (ours waits,
   `Unit::ride_to_cast`, so a computer shaman aboard never casts out of range). Live check first: the boat's stop at
   the shore.
-
-## Pathfinding
 - [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
   shaman walks straight down it (rev/spells.md "Range").

@@ -165,6 +165,32 @@ same cell and mode: stays shown
   the hut grows, deleted with it.
 - Who brings the wood for a growing hut is not traced (the bigger hut starts in state 2 with 100 wood).
 
+### Shape records: anchor, origin, points (objects/shapes.dat) [exe, files]
+Traced 2026-12-23 (0x403610 init, 0x404420 walk-in point, 0x4B9A20 footprint walk) and read from the file.
+```text
+anchor (+0x7A, +0x7C) = the building's position with the low 9 bits cleared (x & ~511, z & ~511), set at init:
+    the corner (lowest x and z) of the 512-unit cell it stands in. A level file's building is stored exactly on a
+    cell corner (level-format.md), so there the anchor is its stored position.
+shape index = objs record of the building's object (+0x33, which is its mesh +0x63 for a building), byte
+    +0x2C + facing (facing = +0x26 / 512, 0..3): four shape bytes per object, one per facing, read
+    individually (consecutive in every shipped record, e.g. 39-42). Records are 54 bytes from the start of the
+    objs file. The exe's object ids are bank-2 ids: a hut is 107 + 12 x style + 3 x tribe + (size - 1), bank 0's
+    145 + ... minus 38 (objects.md); both files hold the same shape bytes for them.
+shape record (shapes.dat, 64 records of 48 bytes from offset 0, then the masks):
+    +0     width, +1 height (cells)
+    +2, +3 origin, in half cells (always even): base = anchor - origin x 256 is the grid's corner; e.g. 3 x 3
+           and 4 x 4 shapes (2, 2): the anchor cell is the second cell; 5 x 5 (4, 4): the middle one
+    +4, +5 walk-in point, x 64 from the grid's corner (3 x 3: about 12, 12 = 768, the middle)
+    +6, +7 door point, x 64 (0x4044B0)
+    +8 .. +0x19  six (x, ?, z) byte triples, the trailing ones 0 (not traced here)
+    +0x1A .. +0x2B six fire points (x, mult, z), x 32 from the grid's corner (rev/fire.md "A burning
+           building's fire points")
+    +0x2C  u32 offset of its mask in the mask bytes that follow the 64 records (file offset 3072 + offset),
+           one byte per grid cell (width x height; bit 0x1 footprint, 0x4 ring: "Building placement" above)
+```
+- Every point is already in world axes for that facing (one record per facing); nothing is rotated.
+- The fire, walk-in and door points all count from the grid's corner `anchor - origin x 256`.
+
 ### The hammering pose [exe]
 A brave building a structure is in work sub-state 2 (0x4958F0) of the generic work order (order kind 6; the
 plan buckets its workers by this sub-state, 2 being "working"). Its hammer step:
@@ -725,8 +751,11 @@ sub 4/5 (entering): inside < slots: walk in (0x404420), entering count +0xAD += 
     occupant is put out.
 
   So a specialist who walked into its own kind's hut (n = 0, no training) leaves within 16 turns for a brave
-  waiting outside. Whether the second "put out" does anything when the first already ran is not checked; not
-  checked live either (send a warrior into the empty warrior hut, then a brave).
+  waiting outside. **Measured 2026-12-23** (pop3-rev `docs/cheat.md` "Orders by command injection, guard post ring
+  and give-way, live", save "25bis"): a warrior inside an idle warriors' hut was put out 8 turns after a brave
+  joined the queue (gate 12). He kept his go-in order and queued again behind the brave, who was let in when the
+  gate reached 0, trained 68 turns and came out a warrior; the first warrior went back in 13 turns later, the hut
+  idle again. Whether the second "put out" does anything when the first already ran is not checked.
 - Leaving the queue: any other order ends state 0xA/0xE; the queue rebuild (0x409580, run every turn by queued
   people not in sub 3) unlinks anyone no longer queued for this building, stores the first freed rank in
   building +0xAC and sets +0x9C bit 0x2000; the next queued person to run sees the bit and starts the ripple at
