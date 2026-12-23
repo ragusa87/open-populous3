@@ -3456,6 +3456,7 @@ mod tests {
             amount: u16::MAX,
             kind: crate::effect::DamageKind::Lightning,
             from: Some(Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         map.tend_ai_scripts();
         assert!(
@@ -3499,6 +3500,7 @@ mod tests {
             amount: u16::MAX,
             kind: crate::effect::DamageKind::Lightning,
             from: Some(Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         map.tend_ai_scripts();
         assert!(
@@ -3529,6 +3531,7 @@ mod tests {
             amount: u16::MAX,
             kind: crate::effect::DamageKind::Lightning,
             from: Some(Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         map.tend_ai_scripts();
         assert!(

@@ -408,6 +408,7 @@ pub(crate) mod tests {
                         amount: 1,
                         kind: DamageKind::Blast,
                         from: Some(owner),
+                        by: None,
                     });
                 }
             }
@@ -517,6 +518,7 @@ pub(crate) mod tests {
                 amount: 50,
                 kind: DamageKind::Blast,
                 from: Some(Owner::Tribe(TribeId::Red)),
+                by: None,
             },
             WorldEvent::Push {
                 unit: Id::from_raw(9999),

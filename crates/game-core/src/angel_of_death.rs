@@ -722,6 +722,7 @@ impl GameMap {
                             amount,
                             kind: DamageKind::AngelOfDeath,
                             from: Some(owner),
+                            by: None,
                         });
                     }
                 }
@@ -1189,6 +1190,7 @@ impl GameMap {
             amount: self.units[by].health.current(),
             kind: DamageKind::AngelOfDeath,
             from: Some(self.units[by].owner),
+            by: None,
         };
         vec![hit(i, ri), hit(ri, i)]
     }

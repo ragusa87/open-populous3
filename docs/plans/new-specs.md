@@ -45,7 +45,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] ai.md: drum tower garrison.
 - [x] ai.md: `PUT_PERSON_IN_DT`.
 - [ ] ai.md: `ATTACK`'s gathering.
-- [ ] ai.md: `ATTACK`'s `damage` as a kill score.
+- [x] ai.md: `ATTACK`'s `damage` as a kill score.
 - [ ] ai.md: `SET_ATTACK_VARIABLE`'s later codes.
 - [ ] ai.md: `ATTACK_BY_BOAT`/`_BALLOON` (two items).
 - [ ] ai.md: `STATE_BUILD_VEHICLE`.

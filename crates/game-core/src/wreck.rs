@@ -153,19 +153,10 @@ impl Building {
 }
 
 impl GameMap {
-    /// `amount` of wear on `building` (`Building::wear_down`), counted for `by`'s `ATTACK` sorties against it.
-    pub(crate) fn wear(
-        &mut self,
-        building: BuildingId,
-        amount: u16,
-        by: Option<crate::tribes::TribeId>,
-    ) {
-        let Some(i) = self.building_index(building) else {
-            return;
-        };
-        self.buildings[i].wear_down(amount);
-        if let Some(by) = by {
-            self.ai_record_sortie_damage(by, Target::Building(building), amount);
+    /// `amount` of wear on `building` (`Building::wear_down`).
+    pub(crate) fn wear(&mut self, building: BuildingId, amount: u16) {
+        if let Some(i) = self.building_index(building) {
+            self.buildings[i].wear_down(amount);
         }
     }
 
@@ -406,8 +397,7 @@ impl GameMap {
         };
         // A ghost's hits never damage a building (rev/spell-effects.md "Ghost Army mechanics" [exe]).
         if !attacker.statuses.ghost {
-            let by = attacker.owner.tribe();
-            self.wear(building, amount, by);
+            self.wear(building, amount);
         }
         let centre = self.buildings[b].centre();
         self.units[i].face(centre);

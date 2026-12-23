@@ -605,7 +605,9 @@ Other ON/OFF switches:
     score, not hit points: each person killed by a member of the force (melee or firewarrior shot) adds
     its type's value (brave 1, warrior, preacher and spy 2, firewarrior 3, shaman 5, wildman 0), and the force
     retreats home (result 52) once the score reaches `damage`; spell kills and building damage do not count
-    (rev/vehicles.md "The attack's damage budget (task record +0x3A)").
+    (rev/vehicles.md "The attack's damage budget (task record +0x3A)"). Ours the same (`GameMap::ai_credit_kill`,
+    `ai::kill_value`: a kill by a blow or a bolt, `WorldEvent::Damage::by`, credits the sortie that took the
+    killer).
   - Spells: `spell1` is cast at `m1` toward `m2` when both are set, otherwise at the target. `spell2` and
     `spell3` are cast at the target, each once. Use `INT_NO_SPECIFIC_SPELL` when the shaman is not involved.
     Without charged spells she turns back at `m1`.

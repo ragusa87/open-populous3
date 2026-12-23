@@ -292,6 +292,7 @@ impl SimpleBlast {
                         amount,
                         kind: DamageKind::Blast,
                         from: Some(owner),
+                        by: None,
                     });
                     if config.trails && (dx, dz) == (0, 0) {
                         damage.push(WorldEvent::Trail {

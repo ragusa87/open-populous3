@@ -2875,6 +2875,7 @@ impl GameMap {
                         amount: damage,
                         kind: DamageKind::Fall,
                         from: u.last_attacker(),
+                        by: None,
                     };
                     dirty.extend(self.apply_events(vec![hit]));
                 }
@@ -3180,6 +3181,7 @@ impl GameMap {
                 amount: u16::MAX,
                 kind: DamageKind::Swamp,
                 from: Some(owner),
+                by: None,
             });
             *tally.entry(claimer).or_insert(0) += 1;
         }
@@ -3418,12 +3420,17 @@ impl GameMap {
                 amount,
                 kind,
                 from,
+                by,
             } => {
                 let owner = self.unit(unit).map(|u| u.owner);
+                let victim_kind = self.unit(unit).map(|u| u.kind);
                 let died = self.damage(unit, amount, kind, from);
                 let attacker = from.and_then(Owner::tribe);
-                if let Some(attacker) = attacker {
-                    self.ai_record_sortie_damage(attacker, Target::Unit(unit), amount);
+                if died
+                    && matches!(kind, DamageKind::Melee | DamageKind::Fire)
+                    && let (Some(killer), Some(victim)) = (by, victim_kind)
+                {
+                    self.ai_credit_kill(killer, victim);
                 }
                 if died
                     && let (Some(victim), Some(killer)) = (owner.and_then(Owner::tribe), attacker)
@@ -3480,11 +3487,9 @@ impl GameMap {
                 None
             }
             WorldEvent::Wear {
-                building,
-                amount,
-                from,
+                building, amount, ..
             } => {
-                self.wear(building, amount, from.and_then(Owner::tribe));
+                self.wear(building, amount);
                 None
             }
             WorldEvent::Destroy { building } => self.burn_down(building).pop(),
@@ -3509,6 +3514,7 @@ impl GameMap {
                             amount: u16::MAX,
                             kind: DamageKind::Fire,
                             from: None,
+                            by: None,
                         });
                     } else {
                         u.catch_fire(away);
@@ -3889,7 +3895,6 @@ impl GameMap {
         if self.units[i].strike(from)
             && let (Some(victim), Some(killer)) = (self.units[i].owner.tribe(), from.tribe())
         {
-            self.ai_record_sortie_damage(killer, Target::Unit(unit), u16::MAX);
             self.kills[killer.as_usize()][victim.as_usize()] += 1;
         }
     }
@@ -9315,6 +9320,7 @@ mod tests {
             amount: u16::MAX,
             kind: DamageKind::Lightning,
             from: Some(Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         assert_eq!(
             map.kills[TribeId::Blue.as_usize()][TribeId::Red.as_usize()],
@@ -9339,6 +9345,7 @@ mod tests {
             amount: u16::MAX,
             kind: DamageKind::Lightning,
             from: Some(Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         assert_eq!(
             map.kills[TribeId::Yellow.as_usize()][TribeId::Red.as_usize()],

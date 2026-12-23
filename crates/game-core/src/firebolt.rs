@@ -353,6 +353,7 @@ impl GameMap {
                         amount,
                         kind: DamageKind::Fire,
                         from: Some(b.owner),
+                        by: Some(b.thrower),
                     });
                 }
                 continue;
@@ -372,6 +373,7 @@ impl GameMap {
                 amount,
                 kind: DamageKind::Fire,
                 from: Some(b.owner),
+                by: Some(b.thrower),
             });
             let vel = if steady(u.kind) && amount < u.health.current() {
                 Velocity::new(0, HOP, 0)
@@ -398,7 +400,7 @@ impl GameMap {
                     } else {
                         TARGET_DAMAGE
                     };
-                    self.wear(id, amount, b.owner.tribe());
+                    self.wear(id, amount);
                     events.push(WorldEvent::SetFire {
                         building: id,
                         by: b.owner,
@@ -423,6 +425,7 @@ impl GameMap {
                         amount,
                         kind: DamageKind::Fire,
                         from: Some(b.owner),
+                        by: Some(b.thrower),
                     });
                 }
                 if self.unit(id).is_some_and(fires_back) {

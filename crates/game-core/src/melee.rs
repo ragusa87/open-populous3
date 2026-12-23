@@ -354,6 +354,7 @@ impl Melee {
                 amount: hit,
                 kind: DamageKind::Melee,
                 from: Some(a.owner),
+                by: Some(a.id),
             });
             lost.push((t.id, hit));
             if blow != Blow::Clean {
@@ -368,6 +369,7 @@ impl Melee {
                     amount: back,
                     kind: DamageKind::Melee,
                     from: Some(t.owner),
+                    by: Some(t.id),
                 });
                 lost.push((a.id, back));
             }

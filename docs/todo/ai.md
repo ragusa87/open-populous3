@@ -47,10 +47,6 @@ live: when red trains, and what the bridge really triggers".
   settlement area is driven home (a boat to its hut's launch water or along its route, a balloon to a free cell
   by the home point); with more crewed vehicles of its class than `PREF_*_DRIVERS`, its riders get off towards
   the home point instead.
-- [ ] `ATTACK`'s `damage` (`GameMap::ai_record_sortie_damage`, rev/vehicles.md "The attack's damage budget (task
-  record +0x3A)"): a kill score, not hit points or building wear: each person killed by the force in melee or by
-  a firewarrior shot adds brave 1, warrior/preacher/spy 2, firewarrior 3, shaman 5 (wildman 0); retreat home
-  (result 52) once the score reaches `damage` (0 retreats at the first check); spell kills and buildings add 0.
 - [ ] Worker picks as the original for the other recruiters (rev/ai.md "Worker selection and building sites";
   `GameMap::ai_pick`/`ai_pick_one`, `ai_pick.rs`, used by the builders so far): `ATTACK`, `DEFEND_SHAMEN`, guards,
   preachers (ours 18 cells), garrisons still take id order or their own nearest.

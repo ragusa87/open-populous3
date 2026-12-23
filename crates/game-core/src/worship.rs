@@ -409,7 +409,7 @@ impl GameMap {
             else {
                 continue;
             };
-            self.wear(id, limit / divisor, None);
+            self.wear(id, limit / divisor);
         }
     }
 

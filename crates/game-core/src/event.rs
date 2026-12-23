@@ -19,6 +19,10 @@ pub enum WorldEvent {
         amount: u16,
         kind: DamageKind,
         from: Option<Owner>,
+        /// The person who struck it, a fighter's blow or a firewarrior's bolt: a kill credits that person's `ATTACK`
+        /// (`GameMap::ai_credit_kill`).
+        #[serde(default)]
+        by: Option<UnitId>,
     },
     /// Wears a vehicle down (`GameMap::damage_vehicle`): only an enemy's.
     DamageVehicle {
@@ -74,7 +78,7 @@ pub enum WorldEvent {
     Wear {
         building: BuildingId,
         amount: u16,
-        /// Who wore it, for an `ATTACK`'s damage threshold (`GameMap::ai_record_sortie_damage`).
+        /// Who wore it.
         from: Option<Owner>,
     },
     /// Removes the building outright, bypassing the normal wood/wear-down model (`GameMap::burn_down`): Volcano's

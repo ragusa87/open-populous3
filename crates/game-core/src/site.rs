@@ -265,6 +265,7 @@ impl crate::map::GameMap {
                         amount: self.balance.units.life(kind) / 2,
                         kind: crate::effect::DamageKind::Blast,
                         from: Some(owner.into()),
+                        by: None,
                     });
                     events.push(WorldEvent::Panic { unit: u.id });
                 }

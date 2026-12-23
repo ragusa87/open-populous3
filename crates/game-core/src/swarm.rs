@@ -133,6 +133,7 @@ impl Swarm {
                 amount: PERSON_DAMAGE,
                 kind: DamageKind::Swarm,
                 from: Some(owner),
+                by: None,
             });
             if !u.statuses.shield.is_on() {
                 events.push(WorldEvent::Panic { unit: u.id });
@@ -176,6 +177,7 @@ impl Swarm {
                     amount: PERSON_DAMAGE,
                     kind: DamageKind::Swarm,
                     from: Some(owner),
+                    by: None,
                 }),
         );
         events
@@ -407,7 +409,8 @@ mod tests {
                         unit: inside,
                         amount: PERSON_DAMAGE,
                         kind: DamageKind::Swarm,
-                        from: Some(Owner::Tribe(TribeId::Blue))
+                        from: Some(Owner::Tribe(TribeId::Blue)),
+                        by: None,
                     }
                 ],
                 "raid {n}"

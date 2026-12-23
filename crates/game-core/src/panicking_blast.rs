@@ -118,6 +118,7 @@ impl PanickingBlast {
                     amount: DAMAGE_PERSON,
                     kind: DamageKind::Blast,
                     from: Some(owner),
+                    by: None,
                 });
                 if !u.statuses.shield.is_on() {
                     events.push(WorldEvent::Panic { unit: u.id });

@@ -142,7 +142,7 @@ impl GameMap {
             .collect();
         for b in gone {
             let wear = OUT_DECAY + (self.rng.next_u32() % OUT_DECAY_ROLL) as u16;
-            self.wear(b, wear, None);
+            self.wear(b, wear);
         }
     }
 

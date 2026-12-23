@@ -357,13 +357,23 @@ pub(crate) enum AttackResult {
 struct Sortie {
     target: Target,
     fighters: Vec<UnitId>,
-    /// `0..999`; `999` means fight to the death (ai-scripts.md), so never withdraw.
+    /// `ATTACK`'s `damage`: the kill score it goes home at (rev/vehicles.md "The attack's damage budget" [exe]).
     threshold: i32,
-    /// Hit points (or wear) dealt to `target` since the sortie left, summed from `WorldEvent::Damage` events
-    /// whose `from` is this sortie's own owner (`GameMap::apply_event`) and `GameMap::wear` — shared with any other damage
-    /// the owner's tribe happens to deal that same target meanwhile, which only matters when two
-    /// sorties are attacking the same enemy shaman at once (our own simplification, not traced).
+    /// Its kill score: the kill value (`kill_value`) of each person its fighters killed in a fight or with a bolt
+    /// (`GameMap::ai_credit_kill`); spells and buildings add nothing.
     dealt: i32,
+}
+
+/// What killing a person of `kind` adds to an attack's kill score (person table +0x1E, rev/vehicles.md "The attack's
+/// damage budget" [exe]).
+pub fn kill_value(kind: UnitKind) -> i32 {
+    match kind {
+        UnitKind::Brave => 1,
+        UnitKind::Warrior | UnitKind::Preacher | UnitKind::Spy => 2,
+        UnitKind::Firewarrior => 3,
+        UnitKind::Shaman => 5,
+        UnitKind::Wildman | UnitKind::AngelOfDeath => 0,
+    }
 }
 
 /// Each training building and the attribute saying how many of it to have (`INT_ATTR_PREF_<kind>_TRAINS`).
@@ -1559,10 +1569,19 @@ impl GameMap {
     /// Adds `amount` of damage an owner's tribe dealt to `target` to any of that tribe's own sorties
     /// targeting it (`Sortie`'s own doc on sharing): from `GameMap::apply_event`'s own `Damage` handling and
     /// `GameMap::wear`, where both the attacker's tribe and the amount are known together.
-    pub(crate) fn ai_record_sortie_damage(&mut self, owner: TribeId, target: Target, amount: u16) {
+    /// `killer` killed a `victim` in a fight or with a bolt: the `ATTACK` that took it scores the victim's kill
+    /// value (rev/vehicles.md "The attack's damage budget" [exe]).
+    pub(crate) fn ai_credit_kill(&mut self, killer: UnitId, victim: UnitKind) {
+        let Some(owner) = self.unit(killer).and_then(|u| u.owner.tribe()) else {
+            return;
+        };
         if let Some(i) = self.ai_index(owner) {
-            for sortie in self.ai[i].sorties.iter_mut().filter(|s| s.target == target) {
-                sortie.dealt = sortie.dealt.saturating_add(amount as i32);
+            for sortie in self.ai[i]
+                .sorties
+                .iter_mut()
+                .filter(|s| s.fighters.contains(&killer))
+            {
+                sortie.dealt = sortie.dealt.saturating_add(kill_value(victim));
             }
         }
     }
@@ -2262,13 +2281,11 @@ mod tests {
             100,
         ));
         map.tribes = crate::tribes::Tribes::from_sites(&map.sites);
-        let enemy_shaman = map
-            .spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512))
-            .id;
+        map.spawn(TribeId::Red, UnitKind::Shaman, (40 * 512, 32 * 512));
         let attacker = map
             .spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512))
             .id;
-        map.ai_attack(TribeId::Blue, TribeId::Red, 1, AttackGoal::Shaman, 20);
+        map.ai_attack(TribeId::Blue, TribeId::Red, 1, AttackGoal::Shaman, 1);
         assert!(
             matches!(
                 map.unit(attacker).unwrap().action,
@@ -2276,11 +2293,34 @@ mod tests {
             ),
             "sortie launched"
         );
-        map.apply_events(vec![crate::event::WorldEvent::Damage {
-            unit: enemy_shaman,
-            amount: 25,
+        let brave = map
+            .spawn(TribeId::Red, UnitKind::Brave, (36 * 512, 32 * 512))
+            .id;
+        let blow = |by| crate::event::WorldEvent::Damage {
+            unit: brave,
+            amount: u16::MAX,
             kind: crate::effect::DamageKind::Melee,
             from: Some(crate::tribes::Owner::Tribe(TribeId::Blue)),
+            by,
+        };
+        map.apply_events(vec![blow(None)]);
+        map.tend_ai_sorties();
+        assert!(
+            matches!(
+                map.unit(attacker).unwrap().action,
+                crate::unit::Action::Attacking { .. }
+            ),
+            "a kill by none of its fighters"
+        );
+        let brave = map
+            .spawn(TribeId::Red, UnitKind::Brave, (36 * 512, 32 * 512))
+            .id;
+        map.apply_events(vec![crate::event::WorldEvent::Damage {
+            unit: brave,
+            amount: u16::MAX,
+            kind: crate::effect::DamageKind::Melee,
+            from: Some(crate::tribes::Owner::Tribe(TribeId::Blue)),
+            by: Some(attacker),
         }]);
         map.tend_ai_sorties();
         assert!(
@@ -2288,12 +2328,12 @@ mod tests {
                 map.unit(attacker).unwrap().action,
                 crate::unit::Action::Attacking { .. }
             ),
-            "25 >= the 20 threshold: called home"
+            "its fighter killed a brave: 1 >= 1, called home"
         );
     }
 
     #[test]
-    fn a_building_sortie_withdraws_once_its_wear_reaches_the_threshold() {
+    fn a_sortie_goes_home_on_its_kill_score_not_on_building_wear() {
         let mut map = map_with_ai(TribeId::Blue);
         map.ai_set_attr(TribeId::Blue, crate::ai_muster::DONT_GROUP_AT_DT, 1);
         map.sites.push(crate::site::ReincarnationSite::at_cell(
@@ -2317,7 +2357,7 @@ mod tests {
             TribeId::Red,
             1,
             AttackGoal::Building(None),
-            20,
+            3,
         );
         let attacking = |map: &GameMap| {
             matches!(
@@ -2326,17 +2366,19 @@ mod tests {
             )
         };
         assert!(attacking(&map), "sortie launched");
-        map.wear(hut, 10, Some(TribeId::Green));
-        map.wear(hut, 10, Some(TribeId::Blue));
+        map.wear(hut, 1500);
         map.tend_ai_sorties();
-        assert!(attacking(&map), "10 of blue's own under the 20 threshold");
-        map.apply_events(vec![crate::event::WorldEvent::Wear {
-            building: hut,
-            amount: 15,
-            from: Some(crate::tribes::Owner::Tribe(TribeId::Blue)),
-        }]);
+        assert!(attacking(&map), "a building's wear scores nothing");
+        map.ai_credit_kill(attacker, UnitKind::Warrior);
         map.tend_ai_sorties();
-        assert!(!attacking(&map), "25 >= 20: called home");
+        assert!(attacking(&map), "a warrior: 2 of 3");
+        map.ai_credit_kill(attacker, UnitKind::Brave);
+        map.tend_ai_sorties();
+        assert!(!attacking(&map), "3 of 3: called home");
+        assert_eq!(
+            [UnitKind::Wildman, UnitKind::Firewarrior, UnitKind::Shaman].map(kill_value),
+            [0, 3, 5]
+        );
     }
 
     #[test]
@@ -2365,6 +2407,7 @@ mod tests {
             amount: 900,
             kind: crate::effect::DamageKind::Melee,
             from: Some(crate::tribes::Owner::Tribe(TribeId::Blue)),
+            by: None,
         }]);
         map.tend_ai_sorties();
         assert!(
