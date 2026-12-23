@@ -134,7 +134,7 @@ pub const PANIC_TICKS: Ticks = Ticks::new(64);
 /// The panic run's speed, world units per tick on flat ground (rev/people.md "Walking speeds": 110).
 pub const PANIC_SPEED: i32 = 110;
 /// Length of a panic heading (`panic_heading`), world units: beyond a step, so a step never reaches its end.
-const PANIC_REACH: i32 = 1024;
+pub(crate) const PANIC_REACH: i32 = 1024;
 /// A refused step looks for a way round `SIDESTEP` further to one side, then the other, up to `SIDESTEPS` times each
 /// ([exe]: of 2048 a turn, rev/orders.md "Formations, guard posts and sidestepping").
 const SIDESTEP: i32 = 170;
@@ -492,12 +492,6 @@ pub enum Action {
         victim: UnitId,
         left: Countdown,
     },
-    /// An Angel of Death trading blows with the rival angel `rival` by health alone (angel_of_death.rs): closes in
-    /// and clashes once in range, unless still reeling from losing the last clash (`stagger`).
-    Fighting {
-        rival: UnitId,
-        stagger: Countdown,
-    },
     /// Grabbed by the Angel of Death `by`: no orders, no movement of its own, until released to die.
     Grabbed {
         by: UnitId,
@@ -557,7 +551,7 @@ impl Action {
                 "Attacking"
             }
             Action::Arson { .. } => "Setting fire",
-            Action::Hunting | Action::Closing { .. } | Action::Fighting { .. } => "Hunting",
+            Action::Hunting | Action::Closing { .. } => "Hunting",
             Action::Carrying { .. } => "Carrying",
             Action::Grabbed { .. } => "Captured",
             Action::Whirled { .. } => "Whirled",
@@ -644,7 +638,6 @@ impl Action {
                 | Action::Hunting
                 | Action::Closing { .. }
                 | Action::Carrying { .. }
-                | Action::Fighting { .. }
                 | Action::Grabbed { .. }
                 | Action::Whirled { .. }
         )
@@ -1750,7 +1743,6 @@ impl Unit {
             Action::Hunting
             | Action::Closing { .. }
             | Action::Carrying { .. }
-            | Action::Fighting { .. }
             | Action::Grabbed { .. }
             | Action::Whirled { .. } => {}
             Action::Throwing { target, mut left } => {

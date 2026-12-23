@@ -471,7 +471,6 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::Hunting
         | Action::Closing { .. }
         | Action::Carrying { .. }
-        | Action::Fighting { .. }
         | Action::Grabbed { .. } => Pose::Idle,
     }
 }

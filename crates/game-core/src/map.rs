@@ -3568,9 +3568,7 @@ impl GameMap {
                 let duration = self.balance.angels.duration;
                 let u = self.spawn(owner, UnitKind::AngelOfDeath, at);
                 u.action = Action::Hunting;
-                u.angel = Some(crate::angel_of_death::Angel::new(ground, duration));
-                let at = (u.x, u.z);
-                follow_ups.push(WorldEvent::SpawnEffect(crate::blast::effect(owner, at)));
+                u.angel = Some(crate::angel_of_death::Angel::appearing(ground, duration));
                 None
             }
             WorldEvent::SpawnGhosts {

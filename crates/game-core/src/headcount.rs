@@ -192,7 +192,6 @@ pub fn state_of(map: &GameMap, unit: &Unit) -> Option<State> {
         Action::Hunting
         | Action::Closing { .. }
         | Action::Carrying { .. }
-        | Action::Fighting { .. }
         | Action::Grabbed { .. }
         | Action::Whirled { .. } => false,
         #[cfg(test)]

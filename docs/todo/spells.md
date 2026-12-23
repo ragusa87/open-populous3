@@ -100,19 +100,12 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] The wing loop's and transition's rate: 12 a second of game time `[ours]` until the original's draw rate is
   measured; whether it interpolates positions between turns (ours glides). (The climb-out freeze on key frame 112
   belongs to the statue angel, item above.)
-- [ ] Mechanics not done (rev/angel-of-death.md "Angel of Death mechanics"): the rival-angel scan is map-wide (trace:
-  "nearby", no radius); its roar (sound); its shadow shattering into debris as it appears; attacking buildings for
-  their own sake; its reaction to being shot; a panicked vehicle driver setting its vehicle off towards its last
-  destination (a balloon near it unloading the driver).
-- [ ] Angel constants (rev/angel-of-death.md "Angel of Death: end, kills, rivals, buildings and flight constants"):
-  acceleration ×38/32 (min +4) up, ×30/32 down; turn 56/2048 (112 closing in); closing speeds 160/200 (not
-  standoffs); climb 8/16/48/64/12 by phase; floor = ground or building/tree top + 100, no fixed clearances;
-  throw +400 and vertical 138; angel vs angel: each loses the other's whole life (ours a quarter); a pulled-out
-  occupant costs its building one wear step; panic once per grab on 3 x 3 cells round the target; only
-  firewarriors auto-shoot an angel; a released victim goes on fire (state 31), never dropped alive.
-- [ ] Angel end rules (same section): duration/kill checks skipped mid-carry; time or kills up: 16-turn exit;
-  life <= 2: shatter + blast; tribe wiped: explode. The victim loses its life on release; the angel pays nothing.
-  Whether the target scan picks a vehicle passenger is still not re-read.
+- [ ] Mechanics not done (rev/angel-of-death.md "Angel of Death mechanics" and "Angel of Death: end, kills, rivals,
+  buildings and flight constants"): its roar (sound, smoke from the mouth); its shadow growing and 2 smoke puffs a turn as
+  it appears, the shadow shattering as it goes in its blast; spinning 16 turns when a whirlwind hits it; a panicked
+  vehicle driver setting its vehicle off towards its last destination (a balloon near it unloading the driver).
+- [ ] [spec] Angel of Death: its cruising speed (ours 150) and how fast its victim is thrown (ours 40 a turn, the trace
+  gives a point 400 off).
 - [ ] [spec] Angel of Death's opening cast (`pop3-rev` docs/for-open-populous.md §7): 42 spark particles in 6 groups of
   7, not 36, and nothing drawn for a beat after the cast (two sounds only) before the invisible object falls; port
   into rev/angel-of-death.md (one paragraph, the later findings already survived; archived-plans/pop3-rev-port.md).

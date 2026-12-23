@@ -57,7 +57,6 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
         Action::Hunting
         | Action::Closing { .. }
         | Action::Carrying { .. }
-        | Action::Fighting { .. }
         | Action::Grabbed { .. }
         | Action::Whirled { .. } => None,
         #[cfg(test)]
