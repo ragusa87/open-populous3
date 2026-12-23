@@ -24,11 +24,9 @@ live: when red trains, and what the bridge really triggers".
   `FIREWARRIOR_DEFEND`): their `STATE_*` bits are their switches (rev/vehicles.md "The STATE_* bits are the native
   tasks' own switches"), but what each task does is not traced, and ours runs none of them (the computer's idle
   housing is the brave's own search, `tend_auto_housing`, not task 3). What does each do, so it can be gated?
-- [ ] `STATE_FETCH_LOST_VEHICLE` (task 18, rev/vehicles.md "FETCH_LOST_VEHICLE (task 18, 0x4CA320)", not
-  implemented): on the slow sweep, while an empty vehicle (own or an unallied tribe's) rests away from the own
-  settlement area, the person nearest the home point is sent to board it (via a crewed vehicle with a free seat
-  when it cannot walk there), one vehicle after another, each tried once per run, about 600 turns each; a class
-  short of `PREF_BOAT_DRIVERS`/`PREF_BALLOON_DRIVERS` crews is always eligible.
+- [ ] [spec] `STATE_FETCH_LOST_VEHICLE`'s ferry (rev/vehicles.md "FETCH_LOST_VEHICLE (task 18, 0x4CA320)" and its
+  "Open"): how the walker's board and move orders take him from a crewed vehicle to the lost one; ours
+  (`ai_fetch.rs`) skips a lost vehicle he cannot walk to.
 - [ ] `STATE_FETCH_FAR_VEHICLE` (task 19, rev/vehicles.md "FETCH_FAR_VEHICLE (task 19, 0x4CAAC0)", not
   implemented): on the slow sweep and every 16 turns, a crewed vehicle whose driver rests away from the
   settlement area is driven home (a boat to its hut's launch water or along its route, a balloon to a free cell

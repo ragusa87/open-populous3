@@ -51,7 +51,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] ai.md: `ATTACK_BY_BOAT`/`_BALLOON` (two items).
 - [x] ai.md: `STATE_BUILD_VEHICLE`.
 - [x] ai.md: `VEHICLE_PATROL` (two items).
-- [ ] ai.md: `STATE_FETCH_LOST_VEHICLE`.
+- [x] ai.md: `STATE_FETCH_LOST_VEHICLE` (the ferry by a crewed vehicle not done: its passenger orders are an open question).
 - [ ] ai.md: `STATE_FETCH_FAR_VEHICLE`.
 - [x] ai.md: `flyby::tooltip_at`.
 

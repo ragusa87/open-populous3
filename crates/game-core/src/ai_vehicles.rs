@@ -85,7 +85,7 @@ fn boarding_wait() -> Countdown {
 
 impl GameMap {
     /// Whether `vehicle` is on one of `owner`'s voyages or patrols.
-    fn ai_vehicle_busy(&self, owner: TribeId, vehicle: VehicleId) -> bool {
+    pub(crate) fn ai_vehicle_busy(&self, owner: TribeId, vehicle: VehicleId) -> bool {
         self.ai_index(owner).is_some_and(|i| {
             self.ai[i]
                 .voyages

@@ -209,6 +209,9 @@ pub(crate) struct NativeAi {
     /// The get-wildmen task under way (`ai_marker::WildHunt`).
     #[serde(default)]
     pub(crate) wild_hunt: Option<crate::ai_marker::WildHunt>,
+    /// `STATE_FETCH_LOST_VEHICLE`/`_FAR_VEHICLE` under way (`ai_fetch`).
+    #[serde(default)]
+    pub(crate) fetch: crate::ai_fetch::Fetching,
     /// Its search for a building site under way (`ai_site`).
     #[serde(default)]
     pub(crate) site_search: Option<crate::ai_site::SiteSearch>,
@@ -272,6 +275,7 @@ impl NativeAi {
             vehicle_patrols: Vec::new(),
             convert_target: None,
             wild_hunt: None,
+            fetch: Default::default(),
             site_search: None,
             building_direction: 0,
             attack_var: 0,

@@ -245,6 +245,12 @@ pub struct Vehicle {
     /// Where its driver, a firewarrior whose target is out of reach, last drove it towards (`GameMap::chase`); None
     /// when it goes anywhere else.
     pub chasing: Option<(u16, u16)>,
+    /// Driven home by a computer's `STATE_FETCH_FAR_VEHICLE` (`ai_fetch`): left alone by it and, unless its class is
+    /// short of crews, by `STATE_FETCH_LOST_VEHICLE` (+0x92 bit 0x200, rev/vehicles.md "Vehicle marks and counts
+    /// shared by tasks 18 and 19" [exe]). [guess: cleared by any later move; the original's own clears are not
+    /// traced]
+    #[serde(default)]
+    pub brought_home: bool,
 }
 
 impl Vehicle {
@@ -273,6 +279,7 @@ impl Vehicle {
             speed: 0,
             driver_stopped: false,
             chasing: None,
+            brought_home: false,
         }
     }
 
@@ -346,6 +353,7 @@ impl Vehicle {
         }
         self.state = State::Moving { to };
         (self.route, self.planned) = (Vec::new(), false);
+        self.brought_home = false;
     }
 
     /// Drifts to `to` (`DRIFT_SPEED`), unless destroyed or stranded.
