@@ -926,7 +926,10 @@ confirmed as task 24").
     - `FLYBY_SET_EVENT_POS x z start duration`
     - `FLYBY_SET_EVENT_ANGLE angle start duration` (shortest way)
     - `FLYBY_SET_EVENT_ZOOM z start duration`, with z from -100 (out) to 100 (in)
-    - `FLYBY_SET_EVENT_TOOLTIP x z idx start duration`
+    - `FLYBY_SET_EVENT_TOOLTIP x z idx start duration`: the tooltip of what stands on the point's own cell, no
+      search round it: index 0 a stone head, 1 the building, any tribe's; an empty cell shows nothing (rev/ai.md
+      "Rally details, the wildmen task's start check, the drum tower garrison, the flyby tooltip"; ours
+      `flyby::tooltip_at`).
   - `FLYBY_SET_END_TARGET x z angle zoom`: read only when the player skips the flyby (allowed by
     `FLYBY_ALLOW_INTERRUPT`, on by default): position, angle and zoom glide to it over 2-3 s (rev/ai.md "AI script
     opcodes: buckets, NAV_CHECK, one-shots, head triggers, flyby end"). In the one occurrence decoded below its

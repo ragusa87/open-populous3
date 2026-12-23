@@ -233,35 +233,26 @@ fn final_pose(flyby: &ResolvedFlyby, start: &CameraRig) -> (f32, f32, f32, f32, 
     (x, z, yaw, pitch, fov)
 }
 
-/// The thing whose tooltip the flyby shows at `t` tenths of a second: near the latest tooltip keyframe under way, a
-/// stone head for index 0, else a building (or a head when no building is near; [guess]: the original's lookup of
-/// index 1 is not read in detail).
+/// The thing whose tooltip the flyby shows at `t` tenths of a second, for the latest tooltip keyframe under way, on
+/// its point's own cell only (rev/ai.md "Rally details, the wildmen task's start check, the drum tower garrison, the
+/// flyby tooltip" [exe]): index 0 a stone head there, index 1 the building there, any tribe's; nothing else.
 fn tooltip_at(map: &game_core::map::GameMap, flyby: &ResolvedFlyby, t: f32) -> Option<Target> {
-    const NEAR: i64 = 6 * 512;
     let key = flyby
         .tooltips
         .iter()
         .rfind(|k| (k.start as f32..(k.start + k.duration) as f32).contains(&t))?;
-    let unit = |v: i32| (v * 256 + 256) as u16;
-    let at = (unit(key.x), unit(key.z));
-    let near =
-        |p: (u16, u16)| Some(game_core::map::torus_dist2(at, p)).filter(|d| *d <= NEAR * NEAR);
-    let totem = map
-        .totems
-        .iter()
-        .filter(|t| !t.is_gone())
-        .filter_map(|t| Some((near((t.x, t.z))?, Target::Totem(t.id))))
-        .min_by_key(|(d, _)| *d);
-    let building = map
-        .buildings
-        .iter()
-        .filter_map(|b| Some((near(b.centre())?, Target::Building(b.id))))
-        .min_by_key(|(d, _)| *d);
+    let size = map.terrain.size() as i32;
+    let cell = ((key.x / 2).rem_euclid(size), (key.z / 2).rem_euclid(size));
+    let on = |(x, z): (u16, u16)| (x as i32 / 512, z as i32 / 512) == cell;
     match key.text {
-        0 => totem.or(building),
-        _ => building.or(totem),
+        0 => map
+            .totems
+            .iter()
+            .find(|t| !t.is_gone() && on((t.x, t.z)))
+            .map(|t| Target::Totem(t.id)),
+        1 => map.walls.at(cell).map(Target::Building),
+        _ => None,
     }
-    .map(|(_, target)| target)
 }
 
 /// The tooltip a playing flyby holds up now (`tooltip::show_tooltip`), none once skipped.
@@ -443,6 +434,15 @@ mod tests {
         assert_eq!(tooltip_at(&map, &flyby, 9.0), None);
         assert_eq!(tooltip_at(&map, &flyby, 10.0), Some(Target::Building(b.id)));
         assert_eq!(tooltip_at(&map, &flyby, 30.0), None, "its time is over");
+        flyby.tooltips[0].text = 0;
+        assert_eq!(tooltip_at(&map, &flyby, 10.0), None, "no head on its cell");
+        flyby.tooltips[0].text = 1;
+        flyby.tooltips[0].x += 2 * 3;
+        assert_eq!(
+            tooltip_at(&map, &flyby, 10.0).filter(|&t| t == Target::Building(b.id)),
+            None,
+            "no search round it"
+        );
     }
 
     /// rev/camera.md "The AI-script zoom channel, traced end to end": real (zoom, pitch) pairs measured

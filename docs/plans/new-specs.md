@@ -52,7 +52,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [ ] ai.md: `VEHICLE_PATROL` (two items).
 - [ ] ai.md: `STATE_FETCH_LOST_VEHICLE`.
 - [ ] ai.md: `STATE_FETCH_FAR_VEHICLE`.
-- [ ] ai.md: `flyby::tooltip_at`.
+- [x] ai.md: `flyby::tooltip_at`.
 
 ## D. Spells
 - [ ] spells.md: a spell's target person carried in the cast command.

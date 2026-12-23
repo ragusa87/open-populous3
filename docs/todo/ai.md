@@ -75,10 +75,6 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 - [ ] `cpscr081`/`cpscr099`'s smaller layouts, only if ever needed (no level slot uses them).
 
 ## Flybys and camera
-- [ ] `flyby::tooltip_at` (rev/ai.md "Rally details, the wildmen task's start check, the drum tower garrison, the
-  flyby tooltip"): no 6-cell search; index 0 = a stone head on the point's own cell, index 1 = the building on that
-  cell (any tribe), nothing else; an empty cell shows nothing (and clears the previous notice); the notice follows
-  that unit for the duration.
 - [ ] A test that `game_core::ai_script` starts level 1's flyby at turn 72 from the script's own gate
   (`EVERY 8`-ish block, `INT_GAME_TURN > 70`, one-shot user variable), not a hardcoded turn.
 - [ ] Zoom's bend/K blend: `terrain_mesh::CurveParams::curvature` stays fixed; tie it to zoom once the preset
