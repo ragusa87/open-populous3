@@ -57,7 +57,3 @@ ui-and-editor.md "World editor".
 - [ ] A second placeable object kind (camp fires, already a `Command`), then others.
 - [ ] The editor's land bridge (`M`/`B`, `Spell::LandBridge`) still uses the spell's hardcoded radius (32), not the
   brush radius.
-- [ ] The 3D view's centre as the original's (rev/camera.md "Landscape projection", resolved there): the projection
-  centred in the screen area right of the side panel horizontally and on the full height vertically (at 640 x 480
-  the centre is 50 px right of the screen's); check where ours puts it with the panel shown. The zoom side of §16
-  is todo/ai.md "Camera zoom from `VCONFIG0.DAT`" (z = 100 is the zoomed-in record exactly, no extrapolation).

@@ -10,6 +10,10 @@ implement. The group-number display once read as "notification clear / dismiss a
 
 ## Camera (`camera.rs`)
 `CameraRig { focus, yaw, pitch, distance, aerial }`. Focus is in cell units, wrapped in `[0,128)`.
+The ground view's projection is centred in the window's part right of the side panel horizontally and on its full
+height vertically (rev/camera.md "Landscape projection" [exe]): `panel_centred_view`, a Bevy sub camera view of an
+image the panel's width wider, of which the window shows the right part; none in the globe, which places its own
+disc the same way (`planet_view::projection::Disc::in_window`).
 Like the original: scrolling happens only with the cursor pressed against the window border; speed
 comes from how hard the mouse keeps pushing outward (raw motion while stuck at the edge, `edge_push.rs`),
 slows down while holding still, stops when leaving the edge. The cursor is confined to the window
