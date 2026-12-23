@@ -1208,8 +1208,8 @@ impl Unit {
         true
     }
 
-    /// Aboard a vehicle that carries her towards where `spell` is aimed, she casts it once within range
-    /// (`GameMap::cast_when_in_range`); whether she took it. Another order on the way cancels it.
+    /// Aboard a vehicle, she casts `spell` once it has been brought within range (`GameMap::cast_when_in_range`);
+    /// whether she took it.
     pub fn ride_to_cast(&mut self, spell: Spell) -> bool {
         if !self.takes_orders() || self.aboard.is_none() {
             return false;

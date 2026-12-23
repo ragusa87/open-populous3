@@ -90,8 +90,8 @@ arrival turn, then casts it at the centre of the target's cell (`Spell::at_cell_
 its own (no timeout, no reachability test); ours, when she gets no nearer for `steer::NO_HEADWAY` 16 turns (boxed
 in by our cliffs, `path::MAX_CLIMB`, stricter than the original's walkable quarters, units backlog "Steep ground"),
 takes a planned route to the point nearest the target she can reach and casts if in range there, else gives up
-(`[ours]`). A step is checked as taken, its length scaled by the slope ahead. Aboard a vehicle it carries her and she
-casts on the first turn in range. No charge is used, nor needed, before: with none left once there, she walks on
+(`[ours]`). A step is checked as taken, its length scaled by the slope ahead. Aboard a vehicle she waits and
+casts on the first turn it is in range. No charge is used, nor needed, before: with none left once there, she walks on
 `UNCAST_TURNS` (8) more, then stops (`Unit::walk_on_uncast`). Without a living shaman the spell takes effect at once;
 nothing is cast while the shaman is off the ground. The range check, as the original's (rev/spells.md "Range", measured on
 the tutorial's Blast lesson, `TUTORIAL_AT=blast`): a true square root to the target point from the caster's own

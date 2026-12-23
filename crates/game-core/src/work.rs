@@ -501,18 +501,27 @@ impl GameMap {
         b.stage() == Stage::Built && crate::vehicle::VehicleKind::made_by(b.kind).is_some()
     }
 
-    /// Free crew member `i` of the vehicle hut `b` goes on: fetches wood while the pile and the wood on the way are
-    /// short of the vehicle's cost, else works inside (`Hammering`; `GameMap::tend_vehicle_huts` counts it).
+    /// Free crew member `i` of the vehicle hut `b` goes on: settled inside, it is sent for wood in its turn
+    /// (`vehicle::sends_for_wood`) while the pile and the wood on the way are short of the vehicle's cost, else it
+    /// works there (`Hammering`; `GameMap::tend_vehicle_huts`).
     fn crew_step(&mut self, i: usize, b: usize) -> Option<DirtyRect> {
         let building = self.buildings[b].clone();
         let (me, id) = ((self.units[i].x, self.units[i].z), self.units[i].id);
         let cost = crate::vehicle::VehicleKind::made_by(building.kind)
             .map_or(0, |k| self.balance.wood.vehicle(k));
+        let on_the_way = self.wood_on_the_way(building.id, id);
         if building.burning.is_none()
-            && cost.saturating_sub(building.stock) as usize > self.wood_on_the_way(building.id, id)
+            && self.units[i].inside.map(|ins| ins.building) == Some(building.id)
+            && cost.saturating_sub(building.stock) as usize > on_the_way
+            && crate::vehicle::sends_for_wood(
+                self.workers(building.id).count(),
+                on_the_way,
+                building.crew_wait,
+            )
         {
             self.fetch_wood(i);
             if !self.units[i].is_free() {
+                self.buildings[b].crew_wait = 0;
                 return None;
             }
         }

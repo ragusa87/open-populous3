@@ -1620,7 +1620,7 @@ impl GameMap {
     /// player is a god (`shaman_omni`), and a land bridge a target on land (the water on its way is raised); other spells always
     /// apply. Out of range (`in_cast_range`), she first walks into it (`walk_to_cast`).
     pub fn can_cast(&self, player: TribeId, spell: &Spell) -> bool {
-        if self.shaman_locked(player) {
+        if self.shaman_locked(player) || self.shaman_climbing_aboard(player) {
             return false;
         }
         let shaman_alive = self.shaman_of(player).is_some_and(Unit::is_alive);
@@ -1637,6 +1637,15 @@ impl GameMap {
             Spell::Armageddon { .. } => self.armageddon().is_none(),
             _ => true,
         }
+    }
+
+    /// Whether the player's shaman is still taking her seat: the last one aboard a vehicle in its boarding wait.
+    fn shaman_climbing_aboard(&self, player: TribeId) -> bool {
+        self.shaman_of(player).is_some_and(|u| {
+            u.aboard
+                .and_then(|v| self.vehicle(v))
+                .is_some_and(|v| v.passengers.last() == Some(&u.id) && v.wait.left() > Ticks::ZERO)
+        })
     }
 
     /// Where `u` stands, in height units (the original reads its z): the level of the building it is in, its
@@ -1795,7 +1804,7 @@ impl GameMap {
     /// (`cast_when_in_range`), if she could cast it now (`can_cast`) and knows it: no charge
     /// is used before she is there, nor needed to set off. On foot she heads
     /// straight at it, no route (`steer`, at her walking speed and up to a quarter more, drawn now), and never gives
-    /// up on her own; aboard a vehicle, it takes her (a balloon anywhere, a boat over the sea).
+    /// up on her own; aboard a vehicle she waits for the player to bring her within range.
     fn walk_to_cast(&mut self, player: TribeId, spell: Spell) {
         let known = spell.kind().is_some_and(|k| {
             let learned = crate::spell_book::Availability::Known;
@@ -1811,12 +1820,9 @@ impl GameMap {
         ) else {
             return;
         };
-        if let Some(vehicle) = self.shaman_of(player).and_then(|u| u.aboard) {
-            if self
-                .shaman_mut(player)
-                .is_some_and(|u| u.ride_to_cast(spell))
-            {
-                self.move_vehicle(vehicle, to);
+        if self.shaman_of(player).is_some_and(|u| u.aboard.is_some()) {
+            if let Some(u) = self.shaman_mut(player) {
+                u.ride_to_cast(spell);
             }
             return;
         }
@@ -1827,7 +1833,7 @@ impl GameMap {
         }
     }
 
-    /// Shamans walking (or carried by their vehicle) to cast (`walk_to_cast`) stop and cast once within range; one
+    /// Shamans walking to cast (`walk_to_cast`), or waiting aboard a vehicle, cast once within range; one on foot
     /// that stopped short gives up, and one with no charge left there walks on a little (`Unit::walk_on_uncast`). On foot she checks the range only every `CAST_RANGE_CHECK` turns, and once in
     /// range stops for one arrival turn before her cast (rev/spells.md "Range": the original overshoots
     /// into the range, 0.45 cell in the tutorial).
@@ -1874,7 +1880,7 @@ impl GameMap {
                 if let Some(u) = self.shaman_mut(player) {
                     u.halt_to_cast();
                 }
-            } else if !in_range && stopped {
+            } else if !in_range && stopped && !aboard {
                 self.order(player, Order::Stop);
             }
         }

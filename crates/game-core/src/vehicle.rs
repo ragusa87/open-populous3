@@ -69,9 +69,8 @@ pub const CRUISE: u16 = 110;
 pub const ACCEL_FROM: u16 = 10;
 /// Its driver stopped, a turn: `speed × 22/32`, 1 below `DECEL_FLOOR`; it stops once at 1 or less [exe, same].
 pub const DECEL_FLOOR: u16 = 6;
-/// Work for one vehicle, once its wood is there: each crew member inside adds 1 a turn (a guess: 100 s alone, 25 s
-/// with a full crew).
-pub const LAUNCH_WORK: u16 = 1200;
+/// A lone crew member goes for wood after this long idle in its hut ("Vehicle huts: crew and wood trips" [exe]).
+pub const LONE_WAIT: u16 = 80;
 /// Up to this many cells from its jetty a boat hut looks for open sea to put its boat on.
 pub const LAUNCH_SEARCH: i32 = 4;
 /// Boats check whether their cell turned to land on this rhythm ("Stranded boat").
@@ -146,36 +145,14 @@ impl VehicleKind {
     }
 }
 
-/// A vehicle hut's work on its next vehicle: `done` of `of`, the vehicle out when they meet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Launch {
-    done: u16,
-    of: u16,
-}
-
-impl Default for Launch {
-    fn default() -> Self {
-        Launch {
-            done: 0,
-            of: LAUNCH_WORK,
-        }
-    }
-}
-
-impl Launch {
-    /// One turn with `crew` working inside; true once the work is done.
-    pub fn advance(&mut self, crew: u8) -> bool {
-        self.done = self.done.saturating_add(crew as u16).min(self.of);
-        self.is_done()
-    }
-
-    pub fn is_done(self) -> bool {
-        self.done >= self.of
-    }
-
-    /// Work done and work needed, for a progress bar.
-    pub fn progress(self) -> (u16, u16) {
-        (self.done, self.of)
+/// Whether a vehicle hut with `crew` people of whom `busy` are on a trip sends one more for wood, the last one sent or
+/// the crew settled in `waited` turns ago ("Vehicle huts: crew and wood trips" [exe]): one a turn while less than half
+/// are gone, a lone one after `LONE_WAIT`.
+pub fn sends_for_wood(crew: usize, busy: usize, waited: u16) -> bool {
+    match crew {
+        0 => false,
+        1 => busy == 0 && waited >= LONE_WAIT,
+        n => n.div_ceil(2) > busy && waited > 0,
     }
 }
 
@@ -467,8 +444,9 @@ impl Vehicle {
         {
             self.health.heal(LIFE);
         }
+        let seated = self.wait.tick();
         match self.state {
-            State::Moving { to } if self.wait.tick() => {
+            State::Moving { to } if seated => {
                 let off = crate::angle::atan2(torus_delta(self.z, to.1), torus_delta(self.x, to.0))
                     .steps()
                     .wrapping_sub(self.heading.steps())
@@ -758,9 +736,9 @@ impl GameMap {
         }
     }
 
-    /// Each built vehicle hut with its vehicle's wood on the pile works on it, a turn per crew member inside
-    /// (`Launch`); once done, the wood is spent and the vehicle comes out (`launch_point`) with the first of the crew
-    /// inside aboard. No room for a boat on the water: it waits, done.
+    /// Each built vehicle hut with its vehicle's wood on the pile: the wood is spent and the vehicle comes out
+    /// (`launch_point`) with the first of the crew inside aboard; a computer tribe's hut then lets the others go. No
+    /// room for a boat on the water: it waits.
     pub(crate) fn tend_vehicle_huts(&mut self) {
         for k in 0..self.buildings.len() {
             let b = &self.buildings[k];
@@ -770,42 +748,47 @@ impl GameMap {
                 continue;
             };
             let id = b.id;
-            let crew: Vec<UnitId> = self
+            let Some(driver) = self
                 .units_inside(id)
-                .filter(|u| u.work == Some(id))
+                .find(|u| u.work == Some(id) && u.carrying == 0)
                 .map(|u| u.id)
-                .collect();
-            let cost = self.balance.wood.vehicle(kind);
-            if b.stock < cost || crew.is_empty() {
+            else {
+                self.buildings[k].crew_wait = 0;
                 continue;
-            }
-            if !self.buildings[k]
-                .launch
-                .get_or_insert_default()
-                .advance(crew.len().min(kind.crew() as usize) as u8)
-            {
+            };
+            let b = &mut self.buildings[k];
+            b.crew_wait = b.crew_wait.saturating_add(1);
+            let cost = self.balance.wood.vehicle(kind);
+            if b.stock < cost {
                 continue;
             }
             let Some((at, heading)) = launch_point(&self.buildings[k], kind, &self.terrain) else {
                 continue;
             };
             let b = &mut self.buildings[k];
-            (b.launch, b.stock) = (None, b.stock - cost);
-            let owner = b.owner;
+            b.stock -= cost;
+            let (owner, door) = (b.owner, b.door());
             let vehicle = self.add_vehicle(Vehicle::new(kind, owner, at, heading));
-            let driver = crew[0];
             if let Some(u) = self.unit_mut(driver) {
                 u.work = None;
                 u.start(Order::Stop);
                 (u.inside, u.aboard, u.x, u.z) = (None, Some(vehicle), at.0, at.1);
             }
             self.vehicles.get_mut(vehicle).unwrap().seat(driver, owner);
+            if owner.tribe().is_some_and(|t| self.tribes.is_computer(t)) {
+                self.send_out(id, door, |u| u.work == Some(id));
+            }
         }
     }
 
-    /// Building `i`'s work on its next vehicle, if it is a vehicle hut working on one.
-    pub fn launch_progress(&self, i: usize) -> Option<Launch> {
-        self.buildings.get(i)?.launch
+    /// The wood on building `i`'s pile towards its next vehicle and what one takes, if it is a built vehicle hut with
+    /// some there: its progress.
+    pub fn launch_progress(&self, i: usize) -> Option<(u8, u8)> {
+        let b = self.buildings.get(i)?;
+        let kind = VehicleKind::made_by(b.kind)
+            .filter(|_| b.stage() == crate::building::Stage::Built && b.stock > 0)?;
+        let cost = self.balance.wood.vehicle(kind);
+        Some((b.stock.min(cost), cost))
     }
 
     /// Unit `i` takes `Order::Board`: anyone but wildmen walks to the ground nearest the vehicle (`AtVehicle` once
@@ -1872,33 +1855,68 @@ mod tests {
             2,
             "4 pieces spent"
         );
-        assert_eq!(map.buildings[hut].launch, None);
     }
 
     #[test]
-    fn no_crew_inside_no_work_and_a_full_crew_works_four_times_as_fast() {
+    fn half_the_crew_at_most_is_gone_for_wood_and_a_lone_one_waits() {
+        let gone = |crew| (0..9).find(|&busy| !sends_for_wood(crew, busy, 100));
+        assert_eq!(
+            [1, 2, 3, 4, 6].map(gone),
+            [Some(1), Some(1), Some(2), Some(2), Some(3)]
+        );
+        assert!(!sends_for_wood(1, 0, LONE_WAIT - 1) && sends_for_wood(1, 0, LONE_WAIT));
+        assert!(!sends_for_wood(4, 1, 0), "one a turn");
+
+        let (mut map, hut) = shipyard(BuildingKind::BoatHut, 6);
+        crew(&mut map, hut, 4);
+        let id = map.buildings[hut].id;
+        for _ in 0..400 {
+            map.tick();
+            let out = map
+                .workers(id)
+                .filter(|u| u.fetching().is_some() || u.carrying > 0)
+                .count();
+            assert!(out <= 2, "{out} gone");
+        }
+    }
+
+    #[test]
+    fn with_the_wood_there_the_vehicle_waits_for_nothing_but_its_crew() {
         let (mut map, hut) = shipyard(BuildingKind::BoatHut, 0);
         map.buildings[hut].stock = 4;
+        assert_eq!(map.launch_progress(hut), Some((4, 4)));
         run(&mut map, 50);
-        assert_eq!(map.launch_progress(hut), None, "nobody inside");
-        crew(&mut map, hut, 4);
-        assert!(until(&mut map, 300, |m| m
-            .units_inside(m.buildings[hut].id)
-            .count()
-            == 4));
-        let before = map.launch_progress(hut).map_or(0, |l| l.progress().0);
-        run(&mut map, 10);
-        assert_eq!(map.launch_progress(hut).unwrap().progress().0, before + 40);
+        assert!(map.vehicles.is_empty(), "nobody inside");
+        crew(&mut map, hut, 1);
+        let id = map.buildings[hut].id;
+        assert!(until(&mut map, 300, |m| m.units_inside(id).count() == 1
+            || !m.vehicles.is_empty()));
+        run(&mut map, 2);
+        assert!(!map.vehicles.is_empty());
+        assert_eq!(map.launch_progress(hut), None);
+    }
+
+    #[test]
+    fn a_computers_hut_lets_its_crew_go_after_each_vehicle() {
+        for computer in [true, false] {
+            let (mut map, hut) = shipyard(BuildingKind::BoatHut, 0);
+            let scripts = [computer as u8; 4];
+            map.tribes =
+                crate::tribes::Tribes::from_owners([TribeId::Blue]).with_ai_scripts(scripts);
+            crew(&mut map, hut, 3);
+            let id = map.buildings[hut].id;
+            assert!(until(&mut map, 300, |m| m.units_inside(id).count() == 3));
+            map.buildings[hut].stock = 4;
+            map.tick();
+            assert!(!map.vehicles.is_empty());
+            assert_eq!(map.workers(id).count(), if computer { 0 } else { 2 });
+        }
     }
 
     #[test]
     fn an_airship_hut_makes_a_balloon_by_the_hut() {
         let (mut map, hut) = shipyard(BuildingKind::AirshipHut, 0);
         map.buildings[hut].stock = VehicleKind::Balloon.default_wood_cost();
-        map.buildings[hut].launch = Some(Launch {
-            done: LAUNCH_WORK - 1,
-            of: LAUNCH_WORK,
-        });
         let people = crew(&mut map, hut, 1);
         assert!(until(&mut map, 300, |m| !m.vehicles.is_empty()));
         let (vid, balloon) = map
@@ -1962,7 +1980,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shaman_in_a_balloon_is_flown_into_range_then_casts() {
+    fn a_shaman_in_a_balloon_waits_to_be_in_range_then_casts() {
         let mut map = coast();
         map.sites = vec![crate::site::ReincarnationSite::at_cell(
             TribeId::Blue,
@@ -1983,15 +2001,22 @@ mod tests {
             .id;
         map.unit_mut(shaman).unwrap().aboard = Some(v);
         map.vehicles.get_mut(v).unwrap().seat(shaman, TribeId::Blue);
+        run(&mut map, BOARD_WAIT.get());
         let target = at((C + 20, C + 2));
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: crate::spell::Spell::Blast { at: target },
         });
         assert!(
-            matches!(map.vehicle(v).unwrap().state, State::Moving { .. }),
-            "the balloon sets off"
+            !until(&mut map, 100, |m| !m.effects.is_empty()
+                || m.vehicle(v).unwrap().state != State::Parked),
+            "she waits, the balloon does not set off"
         );
+        map.apply(&Command::MoveVehicle {
+            player: TribeId::Blue,
+            vehicle: v,
+            to: target,
+        });
         assert!(
             until(&mut map, 600, |m| !m.effects.is_empty()),
             "cast once in range"
@@ -2080,6 +2105,12 @@ mod tests {
         assert!(map.can_cast(TribeId::Blue, &bridge));
         map.unit_mut(shaman).unwrap().aboard = Some(v);
         map.vehicles.get_mut(v).unwrap().seat(shaman, TribeId::Blue);
+        let blast = crate::spell::Spell::Blast {
+            at: at((C + 3, C)),
+        };
+        assert!(!map.can_cast(TribeId::Blue, &blast), "taking her seat");
+        run(&mut map, BOARD_WAIT.get());
+        assert!(map.can_cast(TribeId::Blue, &blast));
         assert!(!map.can_cast(TribeId::Blue, &bridge), "aboard");
         map.shaman_omni = true;
         assert!(

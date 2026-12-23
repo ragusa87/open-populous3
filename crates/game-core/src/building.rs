@@ -296,8 +296,8 @@ pub struct Building {
     pub admitted: Vec<crate::unit::UnitId>,
     /// Turns before a training unit lets the next of its queue in (`training::ADMIT_GAP`, `LEFT_GAP`).
     pub admit_gate: u8,
-    /// A vehicle hut's work on its next vehicle (`crate::vehicle::Launch`); None while none is under way.
-    pub launch: Option<crate::vehicle::Launch>,
+    /// Turns since a vehicle hut last sent one of its crew for wood, or since one settled in idle (vehicle.rs).
+    pub crew_wait: u16,
     /// A hut's own breeding progress (the tooltip's green bar), huts-and-training.md rule 5: towards a fresh
     /// brave at its door. Always 0 for every other kind.
     pub breed: u16,
@@ -421,7 +421,7 @@ impl Building {
             spots_on: None,
             admitted: Vec::new(),
             admit_gate: 0,
-            launch: None,
+            crew_wait: 0,
             breed: 0,
             grow: 0,
             no_wood_nearby: false,

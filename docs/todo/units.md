@@ -31,13 +31,11 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   "Boarding and driving"); the original's boarding clip (ours: the `Jump` pose).
 - [ ] The partial explosion of a boat on land: its faces flying off (`explosion.rs`).
 - [ ] The shaman's health lowered while she is in a vehicle, back to normal when she leaves it.
-- [ ] Casting from a vehicle (rev/vehicles.md "Vehicle huts: crew and wood trips"): every spell but Land
-  Bridge; nothing while she is still climbing aboard; she waits for the target to come in range and skips her cast
-  pose.
 - [ ] Balloons: the original's fires and portals as tall scenery (not modelled).
-- [ ] Vehicle huts (same section): no per-turn increment; replace `LAUNCH_WORK` with crew wood trips (100 per trip,
-  boat 600, balloon 1000), crew 4 (boat) / 6 (balloon), one sent per turn while (n + 1) / 2 > busy, a lone crew
-  member after 80 turns idle; no door queue for types 13-16; a computer hut evicts its crew after each launch.
+- [ ] Vehicle huts (rev/vehicles.md "Vehicle huts: crew and wood trips"): idle crew milling about outside, the 8-turn
+  wait before a load is put down.
+- [ ] [spec] A vehicle's wood: the exe's 600 / 1000 or constant.dat's 400 / 300 (ours) when both are there; and what
+  a computer tribe's waiting shaman aboard does (does her party's task bring her in range?).
 
 ## Pathfinding
 - [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast

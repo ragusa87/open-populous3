@@ -385,18 +385,14 @@ pub fn building_model(
         blocked: p.short,
         fine: Some((p.stored as u32, p.cost as u32)),
     }));
-    let wood_short = map
-        .wood_slots(holder)
-        .is_some_and(|w| w.filled < w.capacity);
-    model.bars.extend(map.launch_progress(i).map(|l| {
-        let (done, of) = l.progress();
-        Bar {
+    model
+        .bars
+        .extend(map.launch_progress(i).map(|(there, of)| Bar {
             kind: BarKind::Training,
-            fill: (done as u32 * game_core::vault::FULL as u32 / of.max(1) as u32) as u16,
-            blocked: wood_short,
+            fill: (there as u32 * game_core::vault::FULL as u32 / of.max(1) as u32) as u16,
+            blocked: false,
             fine: None,
-        }
-    }));
+        }));
     model
 }
 
@@ -1876,17 +1872,11 @@ mod tests {
             vec![Icon::Wood, Icon::Wood, Icon::NoWood, Icon::NoWood],
             "2 of a boat's 4"
         );
-        assert!(model.bars.is_empty(), "no work yet");
-        let mut launch = game_core::vehicle::Launch::default();
-        launch.advance(game_core::vehicle::VehicleKind::Boat.crew());
-        map.buildings[hut].launch = Some(launch);
-        let bar = building_model(&map, hut, &[], false).bars[0];
         assert_eq!(
-            (bar.kind, bar.blocked),
-            (BarKind::Training, true),
-            "short of wood"
+            (model.bars[0].kind, model.bars[0].fill),
+            (BarKind::Training, game_core::vault::FULL / 2),
+            "half of it there"
         );
-        assert!(bar.fill > 0);
     }
 
     #[test]
