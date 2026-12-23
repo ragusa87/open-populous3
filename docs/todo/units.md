@@ -16,11 +16,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   attack); spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
   task, the party's 10-building worklist, its filling untraced); the original's reveal cursor sprite (ours: a
   generated punch badge); the throw sound (0x36).
-- [ ] [spec] A spy's arson from inside (units.md "Spies",
-  rev/orders.md "Arson"): ours throws a firebrand at the back wall from outside. Requested in play: a disguised spy
-  cannot set a building on fire without going in. Does the original's spy enter (disguised, or at all) to light it,
-  and what does it do inside once it burns? Those inside already come out panicking 8 turns after it catches
-  (`crate::fire`).
 
 ## Statuses and physics
 - [ ] [spec] A preacher's strike ends invisibility: the preacher's (ours) or the struck person's?

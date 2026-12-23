@@ -38,7 +38,20 @@ not again when the command is executed.
 - Target point: the hovered unit's exact position when the cursor is on a unit, else the exact ground point
   under the cursor (not snapped to a cell). With something highlighted, its own position and cell replace the
   ground point and cell under the cursor (the ground seen behind a sprite is never the target): a hovered
-  building gives its door point, an own person inside a building or vehicle gives that building or vehicle.
+  building is itself the target, an own person inside a building or vehicle gives that building or vehicle.
+- A hovered building (corrected 2026-12-23: never its door point). The hover's highlight point is the shape's
+  interior walk-in point (0x404420, objects/shapes.dat bytes +4/+5: the footprint's middle), but the cast
+  (ui_cmd 0x6A, 0x4AC26E) carries the building's id (spell +0x6A, shot +0x98) and aims at its own position
+  (`+0x3D`, inside its anchor cell, always a footprint cell); a homing spell (record +0x1B bit 0x40: burn,
+  blast, lightning, whirlwind, insect plague, invisibility, hypnotise, ghost army, convert wild, shield,
+  bloodlust) re-reads it every turn (0x4C1D61, shot 0x4BAE35), the others keep the cast point, the same position.
+  The range is measured to that point.
+- Lightning on a building (0x511B04): its strike reads the building id stamped on the target point's map cell
+  (cell +8, low 10 bits) and, for a class-2 unit, ignites it (0x408CB0: nothing for a fireproof type, building
+  type +0x4A bit 0x1, the vault and the prison only; nothing if already burning; the attacker's tribe kept). No
+  tribe test: an own or allied building burns too. No radius: a strike on the bare door cell (outside the
+  footprint, not stamped) burns nothing. Not checked: whether the HUD accepts a hovered building for Lightning
+  (0x4C24F0), and whether a plan's cells carry its id.
 - Tutorial Blast step, measured live: from the script's marker on the ridge the range is 7.43 cells and the
   second-to-last brave is 7.81 cells away, so the original is out of range too. Clicking the brave makes the
   shaman walk to cast; walking down the ridge loses distance faster than range, so she is in range about one cell

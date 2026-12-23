@@ -246,3 +246,8 @@ Part of the original engine analysis ([index](README.md)).
   at a time (the 100 turns are explained, the gate is not: see "Training buildings" above); whether anything
   ever puts a vehicle in state 9. What the AI shaman's state flag 0x8 means (task 14 only re-orders her to the marker while it is set) and where `0x4F6020`'s "home point" comes
   from (the walk back after a scripted cast); level 10's erosion chain, live (timings, the island's end state).
+- Attacking a building (combat.md "Attacking a building"): not checked live; whether the attacker resumes from
+  the door after a duel (a new 16-turn wait before its next pull); where the pulled occupant reappears. Guards
+  (ui.md "Guard the shaman", "A guard's own look"): the return to guarding after a won fight, live. Lightning on
+  a building (spells.md "Range"): whether the HUD accepts a hovered building for it, and whether a plan's cells
+  carry its id.

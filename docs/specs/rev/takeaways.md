@@ -345,3 +345,10 @@ Part of the original engine analysis ([index](README.md)).
 - **The shaman never melee-scans: on an attack order she only switches to a free enemy priest** [exe], and the
   per-order look radius table was re-read: walking and attacking keep the sight-at-work square, not no look
   ([combat.md "Auto-attack"](combat.md)).
+- **A building's attacker walks in to its middle, never becomes an occupant, and pulls its people out one per 32
+  turns of the building's own clock** [exe]; empty, it hacks round the middle at a per-type distance; a preacher
+  never attacks a building ([combat.md "Attacking a building"](combat.md)).
+- **Guards keep their full sight round themselves and fight any enemy, then resume guarding** [exe]
+  ([ui.md "Guard the shaman"](ui.md)).
+- **A spell cast on a building targets the building, not its door; Lightning burns any non-fireproof building it
+  strikes** [exe] ([spells.md "Range"](spells.md)).

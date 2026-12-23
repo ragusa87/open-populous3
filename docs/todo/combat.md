@@ -14,19 +14,26 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] [spec] A live check of the shaman's priest look (rev/combat.md "Auto-attack"): sent to attack, an enemy
   preacher walking onto her own cell: she switches; an ordinary enemy: she does not. A player's order never carries
   the self-issued flag (traced), so her look is her own cell and people on a player's order use sight at work.
-- [ ] [spec] Guards defending the shaman ([units.md](../specs/units.md) "Guard the shaman",
-  rev/ui.md "Guard the shaman"): ours look for nothing while guarding (`spotting::sight_now` 0), so they never fight
-  for her. The trace saw guards join her fight ring: what is a guard's own scan (radius, from her or from itself,
-  only her attackers or any enemy), and does it go back to guarding after the fight?
+- [ ] Guards defending the shaman (rev/ui.md "Guard the shaman", "A guard's own look"; units.md "Guard the
+  shaman"): a guard keeps its full sight while guarding (`spotting::sight_now`: its kind's `sight`, not 0), round itself, and
+  attacks any enemy person it sees as an ordinary self-issued attack layered on the guard order (a spy never
+  looks); when that fight ends, it resumes `Order::Guard` and walks back to her. The original's escort re-steers
+  only every 4 turns (ours every tick: keep, or align).
 
 ## Attacking a building
-- [ ] [spec] An occupied building ([combat.md "Attacking a building"](../specs/combat.md#attacking-a-building)):
-  ours hacks 16 turns at the door, then pulls one person out every 32 turns onto the porch. Requested in play: the
-  attacker walks in by the door, kicks the people out, fights them, then wears it down from inside. A live check:
-  does the attacker go in before anyone comes out, and are they thrown out one at a time or all at once?
-- [ ] [spec] Who attacks a building by going in (same section): ours, every walking kind but the firewarrior
-  (bolts from range) and the spy (arson). Requested in play: every kind but the Angel of Death. Do firewarriors,
-  preachers and the shaman sent at a building go to its door and in, and does the Angel of Death attack buildings?
+- [ ] Attacking a building as the original (rev/combat.md "Attacking a building", corrected 2026-12-23): the
+  attacker walks in by the door to the building's middle (the shape's walk-in point, never one of its
+  occupants) and stays there: 16 turns of axe and shaking without damage, then it pulls one occupant out towards
+  the door, at most one per 32 turns per building (the building's own clock, whoever attacks); the duel over, it
+  starts again from the door. Occupied, ours hacks at the door and pulls onto the porch: walk in to the middle
+  first. Empty: it hacks at a random angle around the middle at the building type's distance (huts, gate, boat
+  and balloon huts 256; tower and wall 32; temple and training huts 512; the prison 360 from its centre, pushed
+  out of the footprint), 8 + rand(16) turns, then another spot; the shaman hacks at the middle itself. Ours uses
+  `WANDER` (360) for every type: take the per-type distance.
+- [ ] Who attacks a building (same section): brave, warrior, shaman (her 10 a turn, idle animation) and a spy in
+  a mixed selection go to the door; the firewarrior shoots from range (as ours); a preacher's attack on a building
+  finds nothing and ends (it never hacks, ours: it hacks); the Angel of Death is never given the order (never in a
+  player's selection) and never hacks.
 - [ ] Empty building reported hacked from the doorstep in play: ours breaks in through the walls
   (`Action::BreakingIn`), checked in a test with 4 of each kind on the sandbox; not reproduced. Ask for the level and
   the kinds.

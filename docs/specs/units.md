@@ -346,6 +346,11 @@ the cell grid toggle (`keymap.rs`, `shortcuts.md`).
 fight ring as her guards once a fight starts nearby, through the ordinary auto-attack/melee-join rule already
 covering everyone nearby, not a dedicated protection mechanic. No code needed for this; it already falls out of
 existing combat behaviour.
+The original's guards defend her only through their own ordinary look (rev/ui.md "Guard the shaman", "A guard's
+own look" [exe]): guarding keeps a guard's full sight, round itself (brave and warrior 5 × 5 cells, a spy never),
+for any enemy person, not only her attackers; a hit is an ordinary attack taken on top of the guard order, which
+comes back once the fight is over (the guard walks back to her). The escort itself only steers, every 4 turns.
+Ours looks for nothing while guarding, so a guard never fights for her.
 
 ## Spies (done: `game_core::disguise`, `arson`, `ai_spy`; client `units/spy.rs`, `hud/disguise.rs`)
 rev/orders.md "Spy disguise and infiltration", "What un-disguises a spy", "Arson".
@@ -381,8 +386,9 @@ targets. Explicit orders still go by the real tribe: a player can always attack 
   cursor (`CursorLook::RevealSpy`, our own punch badge). Never while it settles: it is an ordinary enemy then.
 
 **Arson** (`Order::Arson { building }`, `Action::Arson`, arson.rs): the computer's own order, and what a spy's
-attack on an enemy building does (user-confirmed in play: it never hacks at the door like other fighters; this
-contradicts rev/orders.md's "not player-reachable", the play observation wins). The spy walks to the middle
+attack on an enemy building does (user-confirmed in play: it never hacks at the door like other fighters; the
+original arms it for a selection of spies only, rev/orders.md "Arson"). The original's spy never goes in: it lights
+the building from outside its back wall and stays there. The spy walks to the middle
 of the building's back wall, opposite the door, wherever it comes from (`GameMap::arson_spot`, as the original's
 one flagged wall cell, rev/orders.md "Arson" substate 0; the original stands on it against the body, ours
 just outside the walls; the door when that is not free ground; a spy that cannot get closer starts from within a

@@ -266,6 +266,11 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x49A3F0 | distance-ring iterator next cell; re-emits each ring's first cell when it moves to the next ring |
 | 0x4EBC20, 0x4EBD10 | blown-ground slope push: 3/8 of the triangle's height drop, valley-crease zeroing at ±76 |
 | 0x51A2A0, 0x4391A0 | attack order: chase, wait beside a pre-fight (8 turns), rescan; the wait tick - "Pre-fight waits, settling and juggling" |
+| 0x51A2A0 (+0x2D 3, +0xA8 30/31/37/23/46/52/53) | attack on a building: door, walk in to the middle, 16-turn shake, pull-out, hacking spots - "Attacking a building" |
+| 0x404420, 0x4044B0 | a building's walk-in point (shapes.dat +4/+5 × 64, the footprint's middle) and door point (+6/+7) |
+| 0x51E300 | building defended: people inside, or for a plan an enemy person on its cells |
+| 0x43DAA0, 0x4D44E0 | guard escort (every 4 turns, ±824 box); may-scan gate (kind 30 accepted at 0x4D4644) - "Guard the shaman" |
+| 0x511B04 | Lightning strike: the struck cell's building id, ignite (0x408CB0) - "Range" |
 | 0x51EAB0, 0x51C4C0 | candidate filter: people linked to a fight rejected, fight controllers for joinable lookers |
 | 0x4D73E0 | person state 19: wood drop, ceil(wood/100) piles after 10 turns at the spot |
 | 0x4B8470, 0x4958F0, 0x497030 | plan controller (7 conditions), gather circle, levelling job - "Flattening jobs, levelling and plans" |

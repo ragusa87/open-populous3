@@ -169,7 +169,8 @@ any non-shaman unit currently selected (+0x7A bit 0x80)?
 Order kind 30 itself (`0x43DAA0`, also corrected this session - an earlier pass called it an inert one-shot
 "walk to a building" order) is a genuine **continuous escort**: every tick it re-reads the reference unit's
 *current* live position (not a frozen target), keeps the follower within ~824 units of it on both axes, and
-never reports itself done while the reference stays alive. Live-confirmed exactly: a selected follower given
+never reports itself done while the reference stays alive (it runs every 4 turns, see "A guard's own look"
+below). Live-confirmed exactly: a selected follower given
 this order continuously circled the stationary shaman at a ~200-unit working radius, matching "regroup next to
 the shaman" - the "turn to face her" half (facing/orientation) wasn't separately instrumented but is consistent
 with ordinary walk-facing toward a moving destination. The player also confirmed live that G with no selection
@@ -211,6 +212,31 @@ guards and the shaman alike - then match the scan's own "a fight controller to j
 "Auto-attack") and join the same ring (up to 6 participants) rather than her being specially redirected around.
 So guards appearing to "take the hit" in practice is better read as "whoever the attacker's scan reaches first
 starts the fight, then everyone nearby piles into the same ring" - not a deliberate protection mechanic.
+
+**A guard's own look (traced 2026-12-23).** Guarding does not silence the auto-attack, and the escort itself has
+no enemy logic: a guard defends her only because it stands next to her and keeps its ordinary scan.
+```text
+the escort, kind 30 (0x43DAA0), acts every 4 turns (class_counter & 3 == 0), not every turn:
+  the shaman gone, dead, or in a vehicle or building (her +0x9F) -> the order ends
+  first turn: walk to her; then, more than 824 on either axis from her: walk again (re-path only when the
+    current destination is 440 or more off on an axis); within 824: nothing
+  never reads her fight controller (+0x9D), never scans
+the scan (0x4D4690, every 4 turns as for everyone): radius = order kind table 0x5A7DC0 + kind*22, byte +3;
+  kind 30's is 1 = the person type's full sight (type +0x18), as for an auto-attack (kind 21)
+  the may-scan gate 0x4D44E0 accepts kind 30 explicitly (0x4D4644), before the one test that silences people
+    on a player's order (group flag 0x40 with type byte +0x31 bit 0x8); G's group has flags 0
+  centred on the GUARD's own cell, a square of (sight rounded down to even) + 1 cells:
+    brave, warrior 5 (5x5 cells); preacher 3 (its conversion scan); firewarrior 11 (its own shot scan);
+    spy 0: a spy guard never engages
+  matches any enemy person, not only her attackers (enemy buildings and fights to join are matched only by
+    states with flag 0x8; state 10 has none)
+a match: an attack (kind 21) in the PRIMARY order slot; the guard order stays in secondary slot 0
+after the fight: back to state 10, which re-initialises the active order (target = the shaman again,
+  sub-state 0); the attack done, the order advance picks secondary slot 0: it walks back and guards again
+```
+So guards fight any enemy within about 2 cells of themselves (braves, warriors), wherever she is in the 824 box,
+chase as far as the fight takes them (the escort does not run meanwhile), and return to her. Traced; the return
+after a won fight is inferred from the order advance (the end of the attack order was not re-read).
 
 Measured again on level 1 (2026-12-04, pop3-rev `docs/cheat.md` "Level 1 from save \"3\""): G is the only way
 to give it from the mouse side. Clicking the shaman with a warrior selected just selects her (no order), and so

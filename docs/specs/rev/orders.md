@@ -927,6 +927,13 @@ click a building with spies selected:
 click an ignitable tree with only spies selected -> scenery arson (kind 13, below)
 ```
 
+**The spy never goes in (checked 2026-12-23).** Kind 15 has no enter step: its handler calls nothing that puts
+a person into a building (its callees are the back-wall point, the door point, walking, the firebrand effect, the
+ignition 0x408CB0, the reveal and the sound), the 2026-11-12 live trace saw the spy stand at the back wall outside
+the walls throughout, and once the building burns the spy only waits the 24 turns of substate 4 where it stands,
+then idles there. No other order lets a person enter an enemy building to light it; the building's own people
+come out through the burning state ("Burning, flooding, attacks and moving ground" in rev/combat.md).
+
 Not live-checked. The paragraph below is the superseded 2026-11-12 reading, kept for its kind-13 and mask details.
 
 **Superseded (2026-11-12): "the player CANNOT arm arson through the pointer-action machinery that arms

@@ -564,3 +564,11 @@ Part of the original engine analysis ([index](README.md)).
 - units.md `Dead` (`unit::REINCARNATION` 467, `REINCARNATION_DROWNED` 332): the original's rebirth comes on the
   468th turn after the death turn on land and the 333rd after a drowning, both measured ("Shaman reincarnation
   timing").
+- combat.md "Attacking a building" (`crate::wreck`): the original's attacker walks in to the building's middle
+  before pulling anyone out (ours pulls from the door); empty, it hacks round the middle at the type's distance
+  (256 huts, 32 tower/wall, 512 temple and training huts; ours `WANDER` 360 for all); a preacher never attacks a
+  building (ours hacks) ("Attacking a building").
+- units.md "Guard the shaman" (`spotting::sight_now` 0 while guarding): the original's guard keeps its full sight
+  (brave, warrior 5 cells square) and resumes guarding after the fight ("Guard the shaman").
+- spells.md (spell target on a building): the original aims at the building's own position, not its door point;
+  ours misses it with Lightning ("Range").

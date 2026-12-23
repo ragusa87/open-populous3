@@ -245,7 +245,8 @@ followed each turn (`GameMap::spot_enemies`).
   walking on an order or attacking, `sight_at_work`, its own cell (the order bytes, corrected 2026-12-15:
   rev/combat.md "Auto-attack"; a self-issued attack's flag would give it the full sight, not modelled [ours]);
   working (cutting, picking up, flattening, building, hammering, round a fire, praying), `sight_at_work` too;
-  stranded, breaking in or guarding the shaman, nothing; busy (fighting, panicking, thrown, casting, drowning,
+  guarding the shaman, its full sight round itself, any enemy person (rev/ui.md "Guard the shaman"; ours: nothing);
+  stranded or breaking in, nothing; busy (fighting, panicking, thrown, casting, drowning,
   entering, inside, dead), no look at all. Someone already attacking what it finds keeps its order.
 - The shaman's look [exe] (rev/combat.md "Auto-attack", `GameMap::priest_seen`): she never looks for an ordinary
   fight. Only while attacking, every 4 turns (phase 0), she checks for a free enemy preacher or shaman (not
