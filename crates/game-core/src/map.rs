@@ -2411,31 +2411,27 @@ impl GameMap {
         Some(id)
     }
 
-    /// `owner`'s people standing on a camp fire's cell as it is lit run off it (rev/orders.md "Guard posts (the camp
-    /// fire)": a 12-turn run; ours a walk `campfire::SCATTER` out, away from its centre), unless already going to a fire.
+    /// `owner`'s idle people standing on a camp fire's cell as it is lit run off it (rev/orders.md "Guard posts (the
+    /// camp fire)"): straight on a random heading at their walk speed for `campfire::SCATTER_TICKS` or until a step is
+    /// refused (`Action::Scattering`), then idle where they stand. Those carrying out an order stay; the
+    /// original also spares the selected ones, which the simulation does not know [ours].
     fn scatter_from(&mut self, owner: crate::tribes::Owner, fire: &Campfire) {
-        let centre = fire.centre();
-        for u in self.units.iter_mut().filter(|u| {
-            u.owner == owner
-                && u.is_alive()
-                && u.campfire().is_none()
-                && u.action.can_take_orders()
-                && campfire::cell_at((u.x, u.z)) == fire.cell()
-        }) {
-            let (dx, dz) = (
-                crate::unit::torus_delta(centre.0, u.x),
-                crate::unit::torus_delta(centre.1, u.z),
-            );
-            let len = crate::unit::isqrt((dx * dx + dz * dz) as u32) as i32;
-            let (ox, oz) = if len == 0 {
-                (campfire::SCATTER, 0)
-            } else {
-                (dx * campfire::SCATTER / len, dz * campfire::SCATTER / len)
+        for i in 0..self.units.len() {
+            let u = &self.units[i];
+            if u.owner != owner
+                || !u.is_alive()
+                || !u.in_the_open()
+                || u.action != Action::Idle
+                || campfire::cell_at((u.x, u.z)) != fire.cell()
+            {
+                continue;
+            }
+            let (hx, hz) =
+                crate::angle::rotate((1024, 0), self.rng.next_u32() % crate::angle::TURN);
+            self.units[i].action = Action::Scattering {
+                heading: (hx as i16, hz as i16),
+                left: Countdown::new(campfire::SCATTER_TICKS),
             };
-            u.start(crate::unit::Order::MoveTo {
-                x: centre.0.wrapping_add(ox as u16),
-                z: centre.1.wrapping_add(oz as u16),
-            });
         }
     }
 
@@ -7898,13 +7894,43 @@ mod tests {
             Action::Idle,
             "not on its cell"
         );
+        assert!(matches!(
+            m.unit(blue).unwrap().action,
+            Action::Scattering { .. }
+        ));
         m.units.retain(|u| u.id != red);
-        m.run(Ticks::new(60));
+        m.run(crate::campfire::SCATTER_TICKS);
         let u = m.unit(blue).unwrap();
+        let ran = crate::unit::isqrt(crate::map::torus_dist2((u.x, u.z), at) as u32) as i32;
+        assert_eq!(u.action, Action::Idle, "idle where it stands");
         assert!(
-            crate::campfire::cell_at((u.x, u.z)) != (40, 40) && u.x > at.0,
-            "ran off east, away from the centre"
+            ran > 10 * u.speed && ran <= 13 * u.speed,
+            "{ran}: about 12 turns at its walk speed {}",
+            u.speed
         );
+        assert_ne!(crate::campfire::cell_at((u.x, u.z)), (40, 40));
+    }
+
+    #[test]
+    fn someone_carrying_out_an_order_on_a_new_camp_fire_s_cell_stays_on_it() {
+        let mut terrain = crate::terrain::Heightmap::new(128);
+        for z in 0..128 {
+            for x in 0..128 {
+                terrain.set(x, z, 64);
+            }
+        }
+        let mut m = GameMap::bare("scatter", terrain, Vec::new());
+        let at = (40 * 512 + 356, 40 * 512 + 256);
+        let walker = m.spawn(TribeId::Blue, UnitKind::Brave, at).id;
+        m.unit_mut(walker).unwrap().start(Order::MoveTo {
+            x: 50 * 512,
+            z: 40 * 512,
+        });
+        m.place_campfire(TribeId::Blue, (40, 40)).unwrap();
+        assert!(matches!(
+            m.unit(walker).unwrap().action,
+            Action::Walking { .. }
+        ));
     }
 
     #[test]

@@ -671,9 +671,10 @@ it (instead of walking there).
   every `GUARD_RESET` (256 turns) one with someone of its tribe going to it or round it goes back to age 0, so a
   guarded one never goes out. A tribe keeps at most `MAX_POSTS` (64): lighting one more puts out its oldest (ties:
   the lowest id) [ours: the original counts the local player's posts, the only ones it creates, and on a tie of
-  age deletes the farthest]. Its tribe's people standing on its cell when it is lit, not going
-  to a fire already, run off it (`GameMap::scatter_from`: a walk `campfire::SCATTER`, 1.5 cells, away from its
-  centre [ours: the original's is a 12-turn run at walk speed on a random heading, idle unselected people only]). Only its own tribe sees it, on the ground
+  age deletes the farthest]. Its tribe's idle people standing on its cell when it is lit run off it
+  (`GameMap::scatter_from`, `Action::Scattering`): straight on a random heading at their walk speed for
+  `campfire::SCATTER_TICKS` (12) turns or until a step is refused, then idle where they stand; those carrying out an
+  order stay [ours: the original also spares the selected ones, the simulation does not know the selection]. Only its own tribe sees it, on the ground
   (`campfire::view_changes`) and on the globe (`planet_view::marks`), as the original creates the marker for the
   local player only [ours: it is still in the shared simulation, so it still blocks another tribe's building or
   camp fire on its cell]. It puffs smoke, the original's short trail puff 7/3 (the ground fire's, `fire_flame`), one

@@ -402,6 +402,7 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
             stepping: false, ..
         } => Pose::Idle,
         Action::Walking { .. }
+        | Action::Scattering { .. }
         | Action::AroundFire { stepping: true, .. }
         | Action::Attacking { .. }
         | Action::Guarding { .. }
@@ -410,6 +411,7 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
             Pose::CarryWalk
         }
         Action::Walking { .. }
+        | Action::Scattering { .. }
         | Action::AroundFire { stepping: true, .. }
         | Action::Entering { .. }
         | Action::Attacking { .. }

@@ -26,9 +26,9 @@ pub const CHAINED_POSTS: usize = 8;
 pub const RING: i32 = 400;
 /// Points on the ring, evenly spread (`RING_DIRS`).
 pub const RING_POINTS: u8 = 16;
-/// How far (world units) its own people standing on its cell run off when it is lit: a cell and a half [ours: the
-/// original's run is a 12-turn state, rev/orders.md "Guard posts (the camp fire)", its distance not traced, a `[spec]` question in docs/todo/campfire.md].
-pub const SCATTER: i32 = 768;
+/// How long its own idle people standing on its cell run off when it is lit (rev/orders.md "Guard posts (the camp
+/// fire)" [exe]).
+pub const SCATTER_TICKS: crate::time::Ticks = crate::time::Ticks::new(12);
 
 /// The ring's directions, cos and sin of k/16 of a turn in 1024ths (+x first, towards +z).
 const RING_DIRS: [(i32, i32); RING_POINTS as usize] = [

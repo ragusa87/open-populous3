@@ -12,7 +12,3 @@ undone.
   a turn for 6 of every 12 turns, shrinking to 152 and back (1 roll in 8 with 4-5 guards, 1 in 16 with 6+), a
   dance wave round it (1 in 16, 6+ guards). Ours: `campfire::RING` 400 with 16 fixed points. Live check of the
   radius first (coordinator).
-- [ ] Guard post scatter (same section): only the placing tribe's unselected idle people on the post's cell (not
-  those carrying out an order) run off it, straight on a random heading at their walk speed for 12 turns or until
-  their first blocked step, then back to idle where they stand (ours: `campfire::SCATTER` 768 away from the
-  centre).

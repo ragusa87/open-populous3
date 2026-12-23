@@ -313,6 +313,12 @@ pub enum Action {
         door: Option<(u16, u16)>,
         left: Countdown,
     },
+    /// Running off a guard post's cell as it is placed (rev/orders.md "Guard posts (the camp fire)"): straight along
+    /// `heading` (1024ths) at its walk speed until `left` runs out or a step is refused, then idle where it stands.
+    Scattering {
+        heading: (i16, i16),
+        left: Countdown,
+    },
     /// Running in panic towards `away` (a heading, `panic_heading`) at `PANIC_SPEED`, out by the door first when
     /// inside: no orders until `left` runs out.
     Panicking {
@@ -518,6 +524,7 @@ impl Action {
         match self {
             Action::Idle => "Idle",
             Action::Walking { .. } => "Walking",
+            Action::Scattering { .. } => "Walking",
             Action::Stranded { .. } => "Stranded",
             Action::Worshipping { .. } => "Worshipping",
             Action::Casting { .. } => "Casting",
@@ -1961,6 +1968,20 @@ impl Unit {
                 } else {
                     Action::Alighting { from, height, left }
                 }
+            }
+            Action::Scattering { heading, mut left } => {
+                let to = (
+                    self.x
+                        .wrapping_add((heading.0 as i32 * self.speed / 1024) as u16),
+                    self.z
+                        .wrapping_add((heading.1 as i32 * self.speed / 1024) as u16),
+                );
+                self.action =
+                    if left.tick() || self.step_towards(to, ground, self.speed) == Step::Blocked {
+                        Action::Idle
+                    } else {
+                        Action::Scattering { heading, left }
+                    };
             }
             Action::Panicking { away, mut left } => {
                 if left.tick() {

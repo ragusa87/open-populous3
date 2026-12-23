@@ -23,6 +23,7 @@ pub fn sight_now(u: &Unit) -> Option<u8> {
         | Action::Guarding { .. } => Some(stats.sight),
         Action::Stranded { .. } | Action::BreakingIn { .. } => Some(0),
         Action::Walking { .. }
+        | Action::Scattering { .. }
         | Action::Attacking { .. }
         | Action::Queuing { .. }
         | Action::Chopping { .. }

@@ -170,6 +170,7 @@ pub fn state_of(map: &GameMap, unit: &Unit) -> Option<State> {
         Action::Idle
         | Action::Listening { .. }
         | Action::Walking { .. }
+        | Action::Scattering { .. }
         | Action::Stranded { .. }
         | Action::Casting { .. }
         | Action::Landing
