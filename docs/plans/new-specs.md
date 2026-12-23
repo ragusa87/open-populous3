@@ -1,8 +1,8 @@
 # Plan: the 2026-12-23 spec drop (52 backlog items)
 
-**Status (2026-12-23):** groups A and B done (three B items left, see their notes); group C half done: the
-worker picker (`ai_pick.rs`, `GameMap::ai_recruit`), builders, sites (`ai_site.rs`), rally spiral, wildmen reach,
-tower manning, flyby tooltip, kill score, gathering, result codes. Next: the rest of group C (vehicle tasks), then D.
+**Status (2026-12-23):** groups A and B done (three B items left, see their notes); group C done but for
+`ATTACK_BY_BOAT`/`_BALLOON`'s details (pilots, `m1` drivers, `EMPTY_AT_WAYPOINT`, attribute resets) and the two
+fetch-vehicle tasks (18, 19), both new. Next: those, then groups D, E, F.
 
 The spec commit `2cd0d1b8` added 52 implementation items to `docs/todo/*.md`. Each item's own text in its backlog
 file is the task (with its `rev/` section); this plan only orders them. One commit per item: code, tests, the
