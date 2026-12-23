@@ -449,6 +449,12 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "SET_BUILDING_DIRECTION" => {
+                if let [Arg::Field(d)] = call.args[..] {
+                    self.map.ai_set_building_direction(self.owner, field_i32(d));
+                }
+                None
+            }
             "SET_DEFENCE_RADIUS" => {
                 if let [Arg::Field(r)] = call.args[..] {
                     self.map.ai_set_defence_radius(self.owner, field_i32(r));

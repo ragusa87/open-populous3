@@ -12,6 +12,7 @@ pub mod ai_nav;
 pub mod ai_pick;
 pub mod ai_rally;
 pub mod ai_script;
+pub mod ai_site;
 pub mod ai_spy;
 pub mod ai_station;
 pub mod ai_vehicles;

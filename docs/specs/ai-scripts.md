@@ -844,7 +844,11 @@ confirmed as task 24").
   preacher.
 - `SET_BUILDING_DIRECTION d` does not set the facing [exe]: it keeps the computer's own building sites on one
   side of its home point, 0 any, 1-4 a half (one sign of z or x), 5-8 a diagonal half, other values none at all
-  (rev/ai.md "Worker selection and building sites"). The facing is random, one draw per search.
+  (rev/ai.md "Worker selection and building sites"). The facing is random, one draw per search. **Implemented**
+  (`ai_site.rs`): the site is the first cell on a fixed square spiral out from the home point (its rotation random
+  only with `INT_ATTR_RANDOM_BUILD_SIDE`) on the allowed side where the plan fits and a route leads from home, up to
+  2000 cells (3500 for a boat hut, trying the four facings), 40 cells (10) and 5 route tests a call [ours: a boat
+  hut's 100-water-cell launch test is left to `placement::can_plan`].
 - `IS_BUILDING_NEAR model x z team radius $v` (**not implemented**) and `IS_PRISON_ON_LEVEL $v` (1 while a prison
   exists, else 0 [exe]; **implemented**: any prison building on the map, `ai_script.rs`; its argument is the
   variable written, a `var_field`, as `$v` says, not a plain field).

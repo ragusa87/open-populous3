@@ -209,6 +209,12 @@ pub(crate) struct NativeAi {
     /// The get-wildmen task under way (`ai_marker::WildHunt`).
     #[serde(default)]
     pub(crate) wild_hunt: Option<crate::ai_marker::WildHunt>,
+    /// Its search for a building site under way (`ai_site`).
+    #[serde(default)]
+    pub(crate) site_search: Option<crate::ai_site::SiteSearch>,
+    /// `SET_BUILDING_DIRECTION`: the side of home its sites keep to (`ai_site::direction_allows`), 0 any.
+    #[serde(default)]
+    pub(crate) building_direction: i32,
 }
 
 /// A `SPELL_ATTACK` errand (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST: scripted casts at a marker (level 10's
@@ -263,6 +269,8 @@ impl NativeAi {
             vehicle_patrols: Vec::new(),
             convert_target: None,
             wild_hunt: None,
+            site_search: None,
+            building_direction: 0,
         }
     }
 
@@ -359,6 +367,9 @@ struct Sortie {
 }
 
 /// Each training building and the attribute saying how many of it to have (`INT_ATTR_PREF_<kind>_TRAINS`).
+/// `INT_ATTR_RANDOM_BUILD_SIDE`: the site spiral's rotation drawn at random (`ai_site`).
+pub(crate) const RANDOM_BUILD_SIDE: InternalVar = InternalVar(1030);
+
 const PREF_TRAINS: [(BuildingKind, InternalVar); 4] = [
     (BuildingKind::WarriorTraining, InternalVar(1003)),
     (BuildingKind::Temple, InternalVar(1002)),
@@ -483,6 +494,12 @@ impl GameMap {
     }
 
     /// `SET_DEFENCE_RADIUS value`.
+    pub(crate) fn ai_set_building_direction(&mut self, owner: TribeId, value: i32) {
+        if let Some(i) = self.ai_index(owner) {
+            self.ai[i].building_direction = value;
+        }
+    }
+
     pub(crate) fn ai_set_defence_radius(&mut self, owner: TribeId, value: i32) {
         if let Some(i) = self.ai_index(owner) {
             self.ai[i].defence_radius = settlement_radius(value);
@@ -1334,26 +1351,13 @@ impl GameMap {
             .map(|(kind, _)| kind)
     }
 
-    /// A bounded number of randomized nearby spots around this tribe's base (rev/ai.md: "a
-    /// bounded number of randomized nearby guesses, not a flood-fill or real pathfinding search"), the
-    /// first that `placement::can_plan` accepts.
+    /// A site for `kind` round this tribe's home point (`ai_site`): its plan once placed, None while the search
+    /// goes on over the next calls.
     fn ai_place_building(&mut self, owner: TribeId, kind: BuildingKind) -> Option<usize> {
-        let base = self.ai_base(owner)?;
-        let size = self.terrain.size() as i32;
-        for _ in 0..48 {
-            let dx = (self.rng.next_u32() % 17) as i32 - 8;
-            let dz = (self.rng.next_u32() % 17) as i32 - 8;
-            let cell = (
-                (base.0 as i32 / 512 + dx).rem_euclid(size),
-                (base.1 as i32 / 512 + dz).rem_euclid(size),
-            );
-            let at = ((cell.0 * 512) as u16, (cell.1 * 512) as u16);
-            if let Some(id) = self.place_building(owner, kind, at, 0) {
-                self.ai_note_site(owner, at);
-                return self.building_index(id);
-            }
-        }
-        None
+        let site = self.ai_search_site(owner, kind)?;
+        let at = (self.buildings[site].x, self.buildings[site].z);
+        self.ai_note_site(owner, at);
+        Some(site)
     }
 
     /// Task 26, "train people" (rev/ai.md): tops idle braves up into whichever trained kind
@@ -1992,6 +1996,20 @@ mod tests {
             map.workers(tower.unwrap().id).count() > 0,
             "idle braves were put to work on it"
         );
+    }
+
+    #[test]
+    fn a_computer_s_site_is_the_first_cell_on_its_side_of_home() {
+        let mut map = map_with_ai(TribeId::Blue);
+        map.ai_set_building_direction(TribeId::Blue, 1);
+        let home = map.ai_home(TribeId::Blue).unwrap();
+        let site = (0..20)
+            .find_map(|_| map.ai_search_site(TribeId::Blue, BuildingKind::Hut { size: 1 }))
+            .expect("placed");
+        let b = &map.buildings[site];
+        let dz = crate::unit::torus_delta(home.1 & !511, b.z);
+        assert!(dz >= 0, "south of home: {dz}");
+        assert!(dz <= 8 * 512, "near: an inner ring");
     }
 
     #[test]

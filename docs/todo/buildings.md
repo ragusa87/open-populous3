@@ -9,10 +9,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   [buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
 - [ ] Blueprint: check the door side (local -z) of kinds other than the boat hut against the original objects
   ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
-- [ ] A computer tribe's building spot as the original (rev/ai.md "Worker selection and building sites"): the first
-  acceptable cell on a fixed square spiral out from the AI home point (up to 2000 cells, 3500 and open water at the
-  launch cell for a boat hut), on the side `SET_BUILDING_DIRECTION` allows, reachable on foot from home, one random
-  facing per search (ours: 48 random cells within 8 of its base, facing 0).
 - [ ] Facing and footprints (same section): every kind rotates through 4 shapes from `objects/shapes.dat`; door
   side by facing 0 -z, 1 -x, 2 +z, 3 +x; facing per kind kept for the session, Space turns it (sound 0x26), world
   space. Footprints: huts/warrior/vault 3 x 3, tower/guard post 1, spy 2 x 2, temple 3 x 4, firewarrior 4 x 4, boat
