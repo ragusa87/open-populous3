@@ -176,6 +176,7 @@ fn update_preview(
                     &clock,
                     *now,
                     map.0.outcome.is_some(),
+                    |_| true,
                 )
             })
             .and_then(|f| f.portrait.as_ref())

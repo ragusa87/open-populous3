@@ -70,11 +70,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Drowning splash leftovers: the splash on building debris landing in water (debris is client-only,
   `explosion.rs`), the landing routine that picks dust or splash, the drowning cry (0x11) and splash sound (0x2C).
 - [ ] Use the shaman's wand gesture (anims 81-84); check the tribe layer flag mapping (animations.md, VELE flags).
-- [ ] Original poses (rev/spell-art.md "Poses, invisibility, cursors and spell art"): stranded = plain idle
-  (VSTART 6, or 10 carrying wood); drowning = the panic run (52) for followers, walk for wildman/shaman; anim 16 is the pre-fight kick only, the whirlwind uses 19
-  (wildman 31, shaman 61). Replace our stand-ins.
-- [ ] Bored poses (rev/preach.md "Sermon and wildmen timings"): warriors and firewarriors do push-ups only
-  when alone on their standing spot (shared-spot count <= 1).
 
 ## CC0 art (needs Blender authoring and `just bake-units`)
 - [ ] Models closer to the original look (feathers and staff for the shaman, tribal outfits); a prayer clip

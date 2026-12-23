@@ -61,11 +61,8 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   with the hut, passed on when it grows, deleted with it. Draw it that way, not from the level files.
 - [ ] Building debris: the dust puff and sound 0x13 where a piece lands (a splash in water) ([buildings.md
   "Explosion"](../specs/buildings.md#explosion-drawn)).
-- [ ] Burning building (rev/combat.md "Burning, flooding, attacks and moving ground"): up to 6 fires, one
-  per
-  fire point of the footprint shape, each 135 turns (grow 10 turns, fade the last 28); the building's own people on
-  a fire point panic; no second building flame ([buildings.md "Damage and
-  repair"](../specs/buildings.md#damage-and-repair)).
+- [ ] [spec] Burning building: where a building shape's fire points and their intensity multipliers are in
+  `objects/shapes.dat` (ours: guessed points, `Building::fire_points`); its fires outlive it by 8 turns, ours do not.
 - [ ] Flooded sinking (rev/combat.md "Burning, flooding, attacks and moving ground"): 80 turns; lean toward
   the side with the most land (8 directions, neighbours summed), sink rate 1 growing by 2 every 8 turns to 20, a
   yaw swing (+2 toward, -6 away, cap 56), tilt 8 a turn per axis to +-625, then a slide along the lean 2..26 a

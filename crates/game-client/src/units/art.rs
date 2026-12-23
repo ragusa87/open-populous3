@@ -200,7 +200,7 @@ impl Pose {
             Pose::Idle | Pose::Stranded | Pose::Chop | Pose::CarryIdle | Pose::Hammer => {
                 ShamanAnim::Idle
             }
-            Pose::Walk | Pose::CarryWalk | Pose::Panic => ShamanAnim::Walk,
+            Pose::Walk | Pose::CarryWalk | Pose::Panic | Pose::Drown => ShamanAnim::Walk,
             Pose::Pray
             | Pose::Pedal
             | Pose::Listen
@@ -211,7 +211,7 @@ impl Pose {
             Pose::Cast | Pose::Jump => ShamanAnim::Cast,
             Pose::Fall | Pose::Spirit => ShamanAnim::Fall,
             Pose::Flung => ShamanAnim::Flying,
-            Pose::Drown | Pose::Tumble => ShamanAnim::Tumble,
+            Pose::Tumble => ShamanAnim::Tumble,
             Pose::Strike | Pose::Trade => ShamanAnim::Strike,
             Pose::Kick => ShamanAnim::Kick,
             Pose::Reel | Pose::Shoved | Pose::Hack => ShamanAnim::Idle,
@@ -433,7 +433,10 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
             Pose::Jump
         }
         Action::Holding { .. } => Pose::CarryIdle,
-        Action::Stranded { .. } => Pose::Stranded,
+        // Nothing special to show for it, as the original (rev/spell-art.md "Poses, invisibility, cursors and spell
+        // art"); `Pose::Stranded` is the cheer of a won match (`UnitSprites::frame_for`).
+        Action::Stranded { .. } if carrying => Pose::CarryIdle,
+        Action::Stranded { .. } => Pose::Idle,
         Action::Worshipping { .. } => Pose::Pray,
         Action::Casting { .. } => Pose::Cast,
         // The build/rebuild ritual (rev/worship.md "Build/rebuild ritual"): standing through the
@@ -771,7 +774,7 @@ pub fn original_anim(
                 | Pose::CarryIdle
                 | Pose::Jump
                 | Pose::Hammer => WildmanAnim::Stand,
-                Pose::Walk | Pose::CarryWalk | Pose::Panic => WildmanAnim::Walk,
+                Pose::Walk | Pose::CarryWalk | Pose::Panic | Pose::Drown => WildmanAnim::Walk,
                 Pose::Pray
                 | Pose::Pedal
                 | Pose::Listen
@@ -782,7 +785,7 @@ pub fn original_anim(
                 Pose::Fall | Pose::Tumble | Pose::Carbonized => WildmanAnim::Tumble,
                 // Its death is the spirit's climbing pose, VSTART 31 (rev/spell-art.md "Poses, invisibility,
                 // cursors and spell art"), turned by `shown_dir` as it climbs.
-                Pose::Drown | Pose::Flung | Pose::Shoved | Pose::Spirit => WildmanAnim::Flung,
+                Pose::Flung | Pose::Shoved | Pose::Spirit => WildmanAnim::Flung,
                 Pose::Strike
                 | Pose::Trade
                 | Pose::Kick
@@ -814,10 +817,10 @@ pub fn original_anim(
             let anim = match pose {
                 Pose::Idle | Pose::Cast => PersonAnim::Stand,
                 Pose::Walk => PersonAnim::Walk,
-                Pose::Panic => PersonAnim::RunAway,
+                Pose::Panic | Pose::Drown => PersonAnim::RunAway,
                 Pose::Pray => PersonAnim::Kneel,
                 Pose::Fall => PersonAnim::Fall,
-                Pose::Drown | Pose::Spirit => PersonAnim::Drown,
+                Pose::Spirit => PersonAnim::Drown,
                 Pose::Flung => PersonAnim::Flung,
                 Pose::Tumble => PersonAnim::Tumble,
                 Pose::Stranded => PersonAnim::ArmsUp,
@@ -1267,8 +1270,12 @@ mod tests {
     #[test]
     fn stranded_tribesmen_hold_their_arms_up() {
         assert_eq!(
-            pose_for(&Action::Stranded { to: (0, 0) }, false, false),
-            Pose::Stranded
+            [false, true].map(|carrying| pose_for(
+                &Action::Stranded { to: (0, 0) },
+                carrying,
+                false
+            )),
+            [Pose::Idle, Pose::CarryIdle]
         );
         assert_eq!(
             pose_for(
@@ -1436,9 +1443,15 @@ mod tests {
         );
         assert_eq!(
             original_anim(UnitKind::Spy, Pose::Drown, 0),
-            (40, Some(OUTFIT_SPY), None),
-            "lying, spirit rising"
+            (52, Some(OUTFIT_SPY), None),
+            "running, as in a panic"
         );
+        for kind in [UnitKind::Shaman, UnitKind::Wildman] {
+            assert_eq!(
+                original_anim(kind, Pose::Drown, 1),
+                original_anim(kind, Pose::Walk, 1)
+            );
+        }
         assert_eq!(
             original_anim(UnitKind::Shaman, Pose::Stranded, 1),
             original_anim(UnitKind::Shaman, Pose::Idle, 1)

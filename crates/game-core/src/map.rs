@@ -3452,7 +3452,7 @@ impl GameMap {
                 None
             }
             WorldEvent::SetFire { building, by } => {
-                self.set_fire(building, by);
+                follow_ups = self.set_fire(building, by);
                 None
             }
             WorldEvent::Wear {

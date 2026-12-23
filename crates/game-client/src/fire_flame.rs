@@ -171,18 +171,15 @@ pub struct CompanionFire {
 }
 
 impl CompanionFire {
-    /// Spawns a companion fire's parts as children of `view`, `offset` frames into the flame loop, its own
-    /// ground smoke `original` (the original game's own traced shape) or our own invented one, over a life of
-    /// `visual_secs`.
+    /// Spawns a companion fire's parts as children of `view`, `offset` frames into the flame loop, with the
+    /// ground smoke `smoke_pattern` or none.
     pub fn spawn(
         view: &mut EntityCommands,
         assets: &CompanionFireAssets,
         flame_frame: Handle<StandardMaterial>,
         offset: usize,
-        original: bool,
-        visual_secs: f32,
+        smoke_pattern: Option<Puffs>,
     ) -> Self {
-        let pattern = smoke_pattern(original, visual_secs);
         let (mut flame, mut smoke, mut ember) =
             (Entity::PLACEHOLDER, Vec::new(), Entity::PLACEHOLDER);
         view.with_children(|v| {
@@ -196,7 +193,10 @@ impl CompanionFire {
                     Transform::default(),
                 ))
                 .id();
-            for k in 0..pattern.count {
+            let puffs = smoke_pattern
+                .iter()
+                .flat_map(|p| (0..p.count).map(|k| (*p, k)));
+            for (pattern, k) in puffs {
                 let puff = (
                     Puff::new(pattern, k, Vec3::ZERO),
                     Mesh3d(assets.puff_ball.clone()),
@@ -228,19 +228,18 @@ impl CompanionFire {
         }
     }
 
-    /// Poses a companion fire `secs` after it was lit, for a visual life of `visual_secs`: standing full
-    /// height through most of its life, settling into the ground over its last `SETTLE_TICKS`, its smoke
-    /// running throughout, its one ember `EMBER_BEFORE_END` before the end.
+    /// Poses a companion fire `secs` after it was lit, for a visual life of `visual_secs`, `height` of its full
+    /// height now, its smoke running throughout, its one ember `EMBER_BEFORE_END` before the end.
     pub fn update(
         &self,
         secs: f32,
         visual_secs: f32,
+        height: f32,
         flames: &mut Query<&mut Transform, With<Flame>>,
         puffs: &mut Query<&mut Puff>,
     ) {
-        let settle_secs = ticks_f32(SETTLE_TICKS) * TICK_SECS;
         if let Ok(mut t) = flames.get_mut(self.flame) {
-            t.scale.y = height(secs, visual_secs, settle_secs);
+            t.scale.y = height;
         }
         let burning = secs <= visual_secs;
         for &p in &self.smoke {

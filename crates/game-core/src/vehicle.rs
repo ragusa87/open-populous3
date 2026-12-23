@@ -2105,9 +2105,7 @@ mod tests {
         assert!(map.can_cast(TribeId::Blue, &bridge));
         map.unit_mut(shaman).unwrap().aboard = Some(v);
         map.vehicles.get_mut(v).unwrap().seat(shaman, TribeId::Blue);
-        let blast = crate::spell::Spell::Blast {
-            at: at((C + 3, C)),
-        };
+        let blast = crate::spell::Spell::Blast { at: at((C + 3, C)) };
         assert!(!map.can_cast(TribeId::Blue, &blast), "taking her seat");
         run(&mut map, BOARD_WAIT.get());
         assert!(map.can_cast(TribeId::Blue, &blast));

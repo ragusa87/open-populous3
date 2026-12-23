@@ -517,6 +517,23 @@ impl Building {
         (cx.wrapping_add(wx as u16), cz.wrapping_add(wz as u16))
     }
 
+    /// Where its fires stand while it burns (rev/combat.md "Burning, flooding, attacks and moving ground": one per fire
+    /// point of its shape, 6 at most) [guess: the points, 6 round a large footprint, 2 across a small one].
+    pub fn fire_points(&self) -> Vec<(u16, u16)> {
+        const AT: [(i32, i32); 6] = [(-1, -1), (1, 1), (1, -1), (-1, 1), (0, 1), (0, -1)];
+        let f = self.kind.footprint();
+        let n = if f.half.0.max(f.half.1) < 512 { 2 } else { 6 };
+        AT[..n]
+            .iter()
+            .map(|&(x, z)| {
+                self.local_point((
+                    f.offset.0 + x * f.half.0 * 3 / 4,
+                    f.offset.1 + z * f.half.1 * 3 / 4,
+                ))
+            })
+            .collect()
+    }
+
     /// Just outside its door, the middle of its local -z side: where wood is piled.
     pub fn door(&self) -> (u16, u16) {
         let f = self.kind.footprint();

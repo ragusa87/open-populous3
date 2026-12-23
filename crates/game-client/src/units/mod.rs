@@ -283,10 +283,24 @@ pub struct UnitSprites {
     kinds: Vec<Vec<Vec<Vec<Vec<UnitFrame>>>>>,
 }
 
+/// Whether nobody else stands idle in the unit's cell, its shared standing place.
+fn stands_alone(map: &game_core::map::GameMap, u: &Unit) -> bool {
+    !map.units.iter().any(|o| {
+        o.id != u.id
+            && o.cell() == u.cell()
+            && o.is_alive()
+            && o.inside.is_none()
+            && o.aboard.is_none()
+            && o.action == game_core::unit::Action::Idle
+    })
+}
+
 impl UnitSprites {
     /// The frame showing `unit` from a camera at `yaw`; praying towards `worship` when it
     /// worships its shaman (`worship::worship_facing`).
     /// `still`: the vehicle it is aboard is not under way, so its pedalling holds its first frame.
+    /// `alone`: nobody else stands in its place (`stands_alone`), or no room for push-ups (rev/preach.md "Sermon and
+    /// wildmen timings").
     /// `celebrating`: the match has ended and this unit is on the winning side (`GameMap::on_winning_side`) — an
     /// otherwise-idle unit's victory bounce (`victory_bounce`) is shown arms-up (`Pose::Stranded`) instead of just
     /// standing there, our own stand-in: no real "happy" pose is traced in the original. A unit mid-action keeps its
@@ -303,12 +317,16 @@ impl UnitSprites {
         clock: &SimClock,
         now: SimNow,
         celebrating: bool,
+        alone: impl Fn(&Unit) -> bool,
     ) -> Option<&UnitFrame> {
         let shown = unit.shown_kind(PLAYER);
         let (mut pose, facing) = worship
             .map_or((art::pose_of(unit, shown, now.tick), unit.facing), |f| {
                 (Pose::Pray, f)
             });
+        if pose == Pose::Pushup && !alone(unit) {
+            pose = Pose::Idle;
+        }
         if celebrating && matches!(pose, Pose::Idle | Pose::CarryIdle) {
             pose = if sheets::plays(shown, Pose::Stranded) {
                 Pose::Stranded
@@ -1388,6 +1406,7 @@ fn animate_views(
                 &clock,
                 *now,
                 map.0.on_winning_side(u.owner),
+                |u| stands_alone(&map.0, u),
             )
         });
         if let Some(f) = frame {
@@ -1644,6 +1663,23 @@ fn pull_to_eye(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_in_a_cell_do_not_stand_alone() {
+        use game_core::tribes::TribeId;
+        let mut map = game_core::map::GameMap::sandbox_walk();
+        map.units.clear();
+        let ids = [100, 300, 700].map(|x| {
+            map.spawn(
+                TribeId::Blue,
+                UnitKind::Warrior,
+                (30 * 512 + x, 30 * 512 + 100),
+            )
+            .id
+        });
+        let alone = ids.map(|id| stands_alone(&map, map.unit(id).unwrap()));
+        assert_eq!(alone, [false, false, true]);
+    }
 
     #[test]
     fn health_bars_over_own_damaged_people_with_the_option() {

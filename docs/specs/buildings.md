@@ -471,10 +471,8 @@ notices, against the original's own likely-reactive design.
 
 Attackers wear buildings down and burnt or worn-down buildings leave ashes: combat.md "Attacking a building",
 "Ashes". Blasts (40, `blast::DAMAGE_BLDG`) and firewarrior bolts (100, `firebolt::TARGET_DAMAGE`) add wear too.
-Only Blast's own `SimpleBlast` wears buildings, once per building it ever reaches (confirmed - not every turn as for
-people and vehicles); `panicking_blast` (Firestorm's fireball blast) does not: the trace's "blasts
-(BLAST_DAMAGE_BLDG 40)" names the constant after the Blast spell, and nothing confirms Firestorm's variant does the
-same, so it is left out rather than guessed. Lava and earthquake ground share the ashes' mark (`lava.rs`'s
+Blast's own `SimpleBlast` wears each building it ever reaches once (confirmed - not every turn as for people and
+vehicles), a Firestorm fireball (`PanickingBlast::wear`) those it reaches on its first turn, by the same 40. Lava and earthquake ground share the ashes' mark (`lava.rs`'s
 `WorldEvent::Scorch`, both `Mode::Static` and `Mode::Flowing`).
 
 Model: damage takes wood out of a building (its used count drops below the kind's wood cost, the pieces are lost,
@@ -505,21 +503,14 @@ runs out by the door in panic (a `Panic` each, `Action::Panicking`), builders in
 damage smoke (a `smoke::damage` effect, 3 s, drawn by `smoke::SmokeView` as dark puffs), and with none left it is
 removed. A kind with no blueprint (guard post, gate...) has no wood to lose. While it burns,
 its braves only fetch wood and nobody builds in it. The library (vault) and the prison never burn
-(`BuildingKind::fireproof`). Drawn (rev/fire.md "Ground fire, ignited trees, and a burning building's
-flame"; client `burning_buildings.rs`): one independent companion fire (`fire_flame::CompanionFire`, shared with
-burning trees, trees.md), spawned once at the building's door (`Building::door`), not parented to its model - this
-replaced an earlier footprint grid of 9 flame boards over the building (`fire_bases`, removed). Its size is the camp
-fire's (`campfire::SIZE`, 0.3125 cell: the ground-fire object is drawn with a camp-fire sibling mesh of the same
-160 × 160-unit flame boards). Its visual life is assumed to be the building's structural fire (`fire::BURN_TICKS`,
-127 turns; assumed, no separate re-arming traced): full height throughout (band 1, flat, confirmed for a fire this
-long), drifting ground smoke the whole time, one brighter ember exactly `EMBER_BEFORE_END` (4 turns, confirmed)
-before it ends, then a settling-ash sink (`fire_flame::height`, `SETTLE_TICKS` [ours]: the trace only confirms the
-sink happens, not its length) - all within the building's burning window, no game-core change. Smoke
-(`fire_flame::smoke_pattern(original, visual_secs)`): with the original files the traced emission
-(`fire_smoke_traced`: a new short puff almost every turn - gap 1 turn, life about 7 turns, a near-flat spread, rising
-20 world units a turn - for the fire's own visual length, 76 turns for a tree, 127 for a building); without them our
-own looser loop (`FIRE_SMOKE_OURS`, 4 puffs drifting 2.4 s, not traced). Open: whether a second, not yet identified
-mechanism (same section, "Components") also drives a building-local flame intensity besides this door-point object.
+(`BuildingKind::fireproof`). Those of its own people standing outside on the cell of one of its
+fires panic when it is lit (`GameMap::set_fire`). Drawn (rev/combat.md "Burning, flooding, attacks and moving ground"
+[exe]; client `burning_buildings.rs`): a companion fire (`fire_flame::CompanionFire`, shared with burning trees,
+trees.md) without smoke puffs on each fire point (`Building::fire_points`: 6 round a large footprint, 2 across a small
+one [guess: the points are in the original's shape file, not read yet]), of the camp fire's size (`campfire::SIZE`,
+0.3125 cell), not parented to its model. A fire grows to its full height in 10 turns, holds, fades over its last 28,
+with one brighter ember `EMBER_BEFORE_END` (4 turns) before the end; ours last the building's own 127 turns, the
+original's 135. No other building flame.
 Dev: `LIGHTNING=x,z` on a building (`POP3_START=sandbox-buildings`, a hut at 52.5,70.5).
 
 `Building::ignite` (lightning, firestorm's fireball landings, lava, a firewarrior's bolt) now also
