@@ -143,7 +143,7 @@ pub struct Tribe {
 }
 
 /// One tribe slot's own resources, by owner whether it plays or not (`GameMap::tribe_state`): its mana (ticked with
-/// its spells), its spells (an original level's `SpellBook::from_level`, the same for every player; `demo` on
+/// its spells), its spells (an original level's `SpellBook::from_level`, a computer's `SpellBook::from_cpatr`; `demo` on
 /// generated maps and levels without a header, `sandbox` in the sandboxes) and its buildings (`BuildBook::from_level`,
 /// all available elsewhere).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

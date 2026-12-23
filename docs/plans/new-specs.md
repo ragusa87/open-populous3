@@ -61,7 +61,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] worship.md: a discovery's flying glyph untinted, Shield and Bloodlust glyphs.
 
 ## E. Economy and campaign
-- [ ] mana.md: starting charges and spells per tribe.
+- [x] mana.md: starting charges and spells per tribe.
 - [ ] menu.md: campaign ability carry-over.
 - [ ] menu.md: campaign bonus objectives.
 - [ ] menu.md: human check with an install (the user's, not ours).

@@ -320,6 +320,24 @@ pub(crate) fn load_tribe_scripts(dat: &Path, ai_scripts: [u8; TRIBES]) -> Vec<Tr
         .collect()
 }
 
+/// Each computer tribe's `cpatrNNN.dat`, numbered as its script (rev/economy.md "Where each tribe's starting spell
+/// record comes from" [exe]); a missing or bad file is left out.
+pub(crate) fn load_cpatrs(
+    dat: &Path,
+    ai_scripts: [u8; TRIBES],
+) -> Vec<(TribeId, pop3_ai_script::cpatr::ComputerPlayerAttrs)> {
+    ai_scripts
+        .iter()
+        .enumerate()
+        .filter(|&(_, &n)| n != 0)
+        .filter_map(|(owner, &n)| {
+            let data = std::fs::read(dat.with_file_name(format!("cpatr{n:03}.dat"))).ok()?;
+            let attrs = pop3_ai_script::cpatr::ComputerPlayerAttrs::parse(&data).ok()?;
+            Some((TribeId::from_u8(owner as u8)?, attrs))
+        })
+        .collect()
+}
+
 /// Bridges one tribe's `Interpreter` to the map it's deciding for.
 struct ScriptEnv<'a> {
     map: &'a mut GameMap,

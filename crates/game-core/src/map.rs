@@ -688,8 +688,20 @@ impl GameMap {
             .as_ref()
             .and_then(|raw| raw.get("START_MANA"))
             .map_or(crate::mana::START_MANA, crate::mana::Mana);
-        if header.is_some() {
-            tribe_state[TribeId::Blue.as_usize()].spells.empty();
+        // Every tribe starts at 0 charges, the first ones poured from `START_MANA`; a computer's book is its
+        // `cpatr` file's (rev/economy.md "Start", "Where each tribe's starting spell record comes from" [exe]).
+        if let Some(h) = header.as_ref() {
+            for t in tribe_state.iter_mut() {
+                t.spells.empty();
+            }
+            for (owner, attrs) in crate::ai_script::load_cpatrs(dat, in_play.scripts(h.ai_scripts))
+            {
+                let mut book = SpellBook::from_cpatr(&attrs, &level);
+                if let Some(raw) = &constants {
+                    book.apply_constants(raw);
+                }
+                tribe_state[owner.as_usize()].spells = book;
+            }
         }
         for t in tribe_state.iter_mut() {
             t.mana.add(start_mana);

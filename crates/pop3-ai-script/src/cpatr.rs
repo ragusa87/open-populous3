@@ -10,6 +10,8 @@ const NAME_OFFSET: usize = 48;
 const NAME_LEN: usize = 32;
 const STARTING_SPELLS_OFFSET: usize = 80;
 const STARTING_BUILDINGS_OFFSET: usize = 84;
+const CHARGES_OFFSET: usize = 100;
+pub const CHARGE_COUNT: usize = 32;
 const VEHICLES_OFFSET: usize = 132;
 const TRAINING_MANA_OFF_OFFSET: usize = 134;
 const FLAGS_OFFSET: usize = 135;
@@ -51,6 +53,9 @@ pub struct ComputerPlayerAttrs {
     pub starting_spells: u32,
     /// Bit N = building model N available from the start.
     pub starting_buildings: u32,
+    /// Byte 100 + spell model: its starting charges in the low nibble (rev/economy.md "Start" [exe]; 0 in every
+    /// shipped file).
+    pub charges: [u8; CHARGE_COUNT],
     /// Bit N = vehicle model N available from the start.
     pub vehicles: u16,
     pub training_mana_off: u8,
@@ -76,6 +81,7 @@ impl ComputerPlayerAttrs {
             name: c_string(&data[NAME_OFFSET..NAME_OFFSET + NAME_LEN]),
             starting_spells: u32_at(STARTING_SPELLS_OFFSET),
             starting_buildings: u32_at(STARTING_BUILDINGS_OFFSET),
+            charges: std::array::from_fn(|i| data[CHARGES_OFFSET + i] & 0xF),
             vehicles: u16::from_le_bytes([data[VEHICLES_OFFSET], data[VEHICLES_OFFSET + 1]]),
             training_mana_off: data[TRAINING_MANA_OFF_OFFSET],
             flags: data[FLAGS_OFFSET],
@@ -103,6 +109,7 @@ mod tests {
             .copy_from_slice(&146u32.to_le_bytes());
         d[VEHICLES_OFFSET..VEHICLES_OFFSET + 2].copy_from_slice(&30u16.to_le_bytes());
         d[TRAINING_MANA_OFF_OFFSET] = 1;
+        d[CHARGES_OFFSET + 2] = 0x23;
         d[FLAGS_OFFSET] = 2;
         d[SPARE1_OFFSET..SPARE1_OFFSET + 4].copy_from_slice(&10u32.to_le_bytes());
         let attrs = ComputerPlayerAttrs::parse(&d).unwrap();
@@ -110,6 +117,7 @@ mod tests {
         assert_eq!(attrs.starting_spells, 0x20404);
         assert_eq!(attrs.starting_buildings, 146);
         assert_eq!(attrs.vehicles, 30);
+        assert_eq!(attrs.charges[2], 3, "the low nibble");
         assert_eq!((attrs.training_mana_off, attrs.flags), (1, 2));
         assert_eq!(attrs.spare1, 10);
         assert_eq!(attrs.spare2, 0);

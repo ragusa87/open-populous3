@@ -6,8 +6,6 @@ Open work on mana (income, distribution, the HUD mana bar). Facts and traced beh
 themselves: [spells.md](spells.md).
 
 ## Start
-- [ ] Starting charges and spells per tribe (rev/economy.md "Start", "Where each tribe's starting spell record
-  comes from"): every tribe starts at 0 charges (the player, each computer from its `cpatr` file's charge bytes, 0
-  in all shipped files; every tribe in multiplayer) and charges from `START_MANA` poured as income; a computer's
-  learned spells are its `cpatr` file's mask (bytes 80-83, `pop3_ai_script::cpatr`), not the level header's.
-  Ours starts the computer tribes full with the level's book (`SpellBook::from_level`, the same for all).
+- [ ] A computer tribe's buildings and vehicles masks from its `cpatr` file (bytes 84-87, 132-133; rev/economy.md
+  "Where each tribe's starting spell record comes from"), not the header's; and its first charges from
+  `START_MANA` poured like the player's, the leftover banked (ours banks it all, `ManaPool::distribute`).

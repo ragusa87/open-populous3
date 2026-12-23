@@ -369,12 +369,15 @@ diverge mid-match: `SpellBook::constants_hash()` hashes every spell's resolved `
 comparison at game start (`game_net::Message::Handshake`, multiplayer.md "Wire format"). Not yet wired into an
 actual join: there is no network driver or host/join flow to call it from yet ([multiplayer backlog](../todo/multiplayer.md) "Network driver").
 
-`SpellBook::from_level(header, level)`: the header's `SpellsAvailable` panel spells are Known with full charges
-(the computer tribes keep them [ours: in the original each computer's record, spells and charges, is its own
-`cpatr` file's, whose charges are 0 in every shipped file, so it starts empty too, rev/economy.md "Start"]);
-`GameMap::load_original` then empties tribe 0's (the player's) and pours `START_MANA` (`constant.dat`'s, else ours)
-into every tribe's `incoming`, so the first distribution charges the player's: Blast alone starts with 3 of 4
-(rev/economy.md "Start"), and fills the computers' banks. The spell discoveries (`DiscoveryType 11`) not already
+`SpellBook::from_level(header, level)`: the header's `SpellsAvailable` panel spells are Known with full charges.
+`GameMap::load_original` then empties every tribe's, and gives each computer tribe its own `cpatr` file's book
+instead (`SpellBook::from_cpatr`, the file numbered as its script, `ai_script::load_cpatrs`): the spells of its mask
+(bytes 80-83) known, at its charge bytes (100 + model, low nibble; 0 in every shipped file), not the header's
+(rev/economy.md "Start", "Where each tribe's starting spell record comes from" [exe]). It pours `START_MANA`
+(`constant.dat`'s, else ours) into every tribe's `incoming`, so the first distribution charges the player's: Blast
+alone starts with 3 of 4, and fills the computers' banks, which pay their casts while they have no charge [ours: the
+original charges a computer's spells from it too, its leftover banked]. Not yet from `cpatr`: a computer's buildings
+and vehicles masks. The spell discoveries (`DiscoveryType 11`) not already
 known are Discoverable, each slot keeping its own thing's availability (`SpellSlot::discovery_availability`, see
 "Discovery things" below for the byte) for `discover` to read once it is actually found: a `Once` discovery
 becomes `Provided { shots: 1 }` (a single free use, same as Volcano's own `demo()` loadout), `Permanent` and

@@ -457,9 +457,36 @@ impl SpellBook {
     }
 
     /// An original level's loadout: the header's `SpellsAvailable` spells are known (`known_in_header`),
-    /// with full charges (the computer tribes' start; the player's are emptied, `GameMap::load_original`);
+    /// with full charges (emptied for every tribe by `GameMap::load_original`, a computer's book then its `cpatr`'s);
     /// the spells of its discovery things that are not known yet are "?".
     pub fn from_level(header: &LevelHeader, level: &Level) -> Self {
+        Self::from_known(level, |k| known_in_header(header, k))
+    }
+
+    /// A computer tribe's loadout from its `cpatr` file (rev/economy.md "Where each tribe's starting spell record
+    /// comes from" [exe]): the spells of its mask (bit = model) known, its charge bytes as its charges (capped), the
+    /// level's discoveries "?" as for everyone.
+    pub fn from_cpatr(attrs: &pop3_ai_script::cpatr::ComputerPlayerAttrs, level: &Level) -> Self {
+        let mut book = Self::from_known(level, |k| {
+            k.model() < 32 && attrs.starting_spells & (1 << k.model()) != 0
+        });
+        book.empty();
+        for s in book
+            .slots
+            .iter_mut()
+            .filter(|s| s.availability == Availability::Known)
+        {
+            let n = attrs
+                .charges
+                .get(s.kind.model() as usize)
+                .copied()
+                .unwrap_or(0);
+            s.charges = n.min(s.stats.max_charges);
+        }
+        book
+    }
+
+    fn from_known(level: &Level, known: impl Fn(SpellKind) -> bool) -> Self {
         let mut book = SpellBook::new();
         // Keyed by `SpellKind`, not file order: a level with two discovery things for the same spell (not seen
         // in the campaign) would otherwise depend on which one `things` lists first.
@@ -485,7 +512,7 @@ impl SpellBook {
             .copied()
             .filter(|k| SpellKind::from_model(k.model()) == Some(*k))
         {
-            if known_in_header(header, kind) {
+            if known(kind) {
                 book.set(kind, Availability::Known);
             }
         }
@@ -844,6 +871,25 @@ mod tests {
         for k in SpellKind::ALL.iter().filter(|&&k| k != SpellKind::Teleport) {
             assert_eq!(SpellKind::from_model(k.model()), Some(*k));
         }
+    }
+
+    #[test]
+    fn a_computer_s_loadout_is_its_cpatr_mask_at_its_file_s_charges() {
+        let mut file = vec![0u8; pop3_ai_script::cpatr::DAT_SIZE];
+        file[80..84].copy_from_slice(&(1u32 << 2 | 1 << 3).to_le_bytes());
+        file[100 + 3] = 2;
+        let attrs = pop3_ai_script::cpatr::ComputerPlayerAttrs::parse(&file).unwrap();
+        let dat = vec![0u8; pop3_format::level::DAT_SIZE];
+        let book = SpellBook::from_cpatr(&attrs, &Level::parse(&dat).unwrap());
+        let slot = |k| book.slot(k).unwrap();
+        assert_eq!(slot(SpellKind::Blast).availability, Availability::Known);
+        assert_eq!(
+            slot(SpellKind::Blast).charges,
+            0,
+            "0 charges: the file's byte"
+        );
+        assert_eq!(slot(SpellKind::Lightning).charges, 2);
+        assert_eq!(slot(SpellKind::Swarm).availability, Availability::Hidden);
     }
 
     #[test]
