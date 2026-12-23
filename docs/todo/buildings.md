@@ -7,9 +7,10 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 ## Placing plans
 - [ ] The guard post's own marks while its plan is held (rev/ui.md "Holding a building plan";
   [buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
-- [ ] Blueprint: say why a spot is refused (too close, too far, water, too steep, obstacle...: the original's messages,
-  rev/buildings.md "Building placement: spacing, facing, footprints, styles, add-ons"); check the door side (local -z) of kinds other than the boat
-  hut against the original objects ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
+- [ ] Blueprint: check the door side (local -z) of kinds other than the boat hut against the original objects
+  ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
+- [ ] [spec] A refused plan's message (rev/buildings.md "Building placement: spacing, facing, footprints, styles,
+  add-ons"): where the original shows it and when (ours: by the pointer, while the spot is refused).
 - [ ] [spec] How a computer tribe picks a building's spot: ours tries 48 random cells within 8 of its base [guess].
 - [ ] Facing and footprints (same section): every kind rotates through 4 shapes from `objects/shapes.dat`; door
   side by facing 0 -z, 1 -x, 2 +z, 3 +x; facing per kind kept for the session, Space turns it (sound 0x26), world
@@ -112,10 +113,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   ([huts-and-training.md "Balance and game turns"](../specs/huts-and-training.md#balance-and-game-turns)).
 
 ## Reincarnation site
-- [ ] The levelling as the original: a 5-cell disc grown over about 21 turns (ours instant, radius 3, blend 4),
-  acting on enemies, trees and swamps. Mind the torus-wrap regression on
-  `levl2010.dat` ([buildings.md "Reincarnation site"](../specs/buildings.md#reincarnation-site-the-build-ritual)).
-- [ ] Site levelling (rev/buildings.md "Flattening jobs, levelling and plans"): it wraps correctly; only the 45
-  cells of distance rings 0-3 (about 3.5 cells) are levelled, each at most 128 a turn.
+- [ ] [spec] The levelling's two flags (rev/worship.md "Levelling"): when wildmen are converted and enemies hurt (ours:
+  always), and which trees burn (a scenery flag; ours: every one standing with wood).
 - [ ] Check the level 7 intro flyby and the site-build input lock do not fight over the camera.
 - [ ] The levelling ring's small sparkles live out their 6 turns instead of going with the levelling.

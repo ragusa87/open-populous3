@@ -192,7 +192,8 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
   construction / Built / Dismantling) and its wood counts. A size-0 tree under it stays invisible and does not grow back while covered.
 - As the original (rev/ui.md "Holding a building plan" [exe]; `blueprint::keeps_holding`): a plain click
   places it and stops holding the plan; Ctrl or Alt + click keeps it for another (walls stay held anyway); a
-  refused spot plays the "wrong" buzz (0x25) and keeps it; a placed one the stamp (0x24), a turn (Space) its sound
+  refused spot plays the "wrong" buzz (0x25) and keeps it, and why it is refused stands by the pointer
+  (`placement::refusal`, the original's reasons and order, our words); a placed one the stamp (0x24), a turn (Space) its sound
   (0x26); right click or Esc puts it away (Esc then does not pause the game); Shift + right click keeps it and
   removes the player's plan (or camp fire) under the cursor (`selection::shift_right_click`). Not done from that
   section: the guard post's own marks.
@@ -593,21 +594,21 @@ units.md "Reincarnation site". From rev/worship.md "Reincarnation sites", "Build
   ring's (another tint) - not a lightning bolt. Not pursued: its exact 20-point density and slight per-sub-step wobble.
 - Ours: `ReincarnationSite::height` is captured once from the real terrain when the site is made (the original keeps
   a fixed height too, measured 127-128 there) and `flatten_for_spawn` levels to it (`MIN_SPAWN_HEIGHT` only a
-  last-resort floor) - it used to recompute a live average each time, which on some sites read as water. The
-  levelling is instant, radius 3 with a blend to 4 (`SPAWN_FLAT_RADIUS`/`SPAWN_BLEND_RADIUS`), not the growing 5-cell
-  disc. Widening to 5/6 was tried and reverted: on `levl2010.dat` the player's site is 5 cells from an unrelated boat
-  hut's shore only across the torus wrap, and the wider disc levelled dry land over the sea that hut's dock needs
-  (`placement::the_original_levels_boat_huts_fit_the_shore_rule`). Not known: whether the original's disc reaches
-  across the wrap; if not, growing it over 21 turns may fix both that and a house seen standing on water nearby.
+  last-resort floor) - it used to recompute a live average each time, which on some sites read as water. That one is
+  instant, radius 3 with a blend to 4 (`SPAWN_FLAT_RADIUS`/`SPAWN_BLEND_RADIUS`), for sites without the ritual only.
+- The ritual's own levelling (`level_growing`, [exe] rev/buildings.md "Flattening jobs, levelling and plans"): its disc
+  grows 160 a turn over 21 turns, but only the 45 cells of distance rings 0-3 take part, each moving at most 128 a
+  turn (`LEVEL_STEP`) towards the site's height, twice for a ring's first cell; it wraps at the map's edge. What it
+  reaches (`GameMap::sweep_levelling`, rev/worship.md "Levelling"): wildmen become the tribe's braves, enemies but the
+  shaman panic and lose half their kind's life, trees catch fire, swamps go.
 - `ReincarnationSite::animated` (real levels, `sites_from_level`; false for sandboxes, generated maps and dev sites,
   which keep an instantly usable shaman) gates `Action::BuildingSite`/`SiteBuildState` on the shaman (`site.rs`):
   settle 12 turns, the levelling, then one `SiteShot` (standard shot, 1400 units a turn) per slot a turn apart in
   order 7..0, each slot's pillar built (`ReincarnationSite::pillars`) the instant its shot lands, a burst
   (`blast::explosion_effect`) first if one stood there. It runs at level load and on every reincarnation, and aborts
   to idle with no pillars if the site gets disabled. Not done: relocation (the site stays where it is, every
-  reincarnation reruns the ritual in place); a replaced pillar rises like a fresh one, not as a smaller version;
-  wildmen in the levelling are converted (`GameMap::convert_in_levelling`) but enemies, trees and swamps are not
-  touched.
+  reincarnation reruns the ritual in place); a replaced pillar rises like a fresh one, as the
+  original's.
 - Client: each pillar rises as traced (rev/worship.md "Pillars"): from 256 world units (half a cell) below its
   resting height, 16 a turn from its build turn on, that first turn included, for 16 turns; before that it is hidden
   (`HIDDEN_DEPTH` below); a gone-out tribe's pillars go down 8 a turn for 32 turns, then are hidden

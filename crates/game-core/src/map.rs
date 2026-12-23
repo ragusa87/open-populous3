@@ -486,7 +486,7 @@ impl GameMap {
     /// The level's people other than shamans (who spawn at their sites), where they are placed.
     /// Wildmen around a site that is not built at the start (`ReincarnationSite::welcomes`) are that tribe's
     /// first followers: they start as its braves. Around an animated site they stay wildmen until its levelling
-    /// reaches them (`GameMap::convert_in_levelling`).
+    /// reaches them (`GameMap::sweep_levelling`).
     /// Those a trigger creates (`totem::targeted`) wait for it.
     fn with_people(mut self, level: &Level) -> Self {
         let targeted = crate::totem::targeted(level);
@@ -2829,8 +2829,8 @@ impl GameMap {
                             .map(|s| s.flatten_for_spawn(&mut self.terrain)),
                     );
                 }
-                Some(UnitEvent::SiteLevelling { done, total }) => {
-                    dirty.extend(site.map(|s| s.level_growing(&mut self.terrain, done, total)));
+                Some(UnitEvent::SiteLevelling { done, .. }) => {
+                    dirty.extend(site.map(|s| s.level_growing(&mut self.terrain, done)));
                     levelling.extend(site.map(|s| (s.owner, done)));
                 }
                 Some(UnitEvent::Gone) => gone.push(unit.id),
@@ -2839,7 +2839,8 @@ impl GameMap {
             }
         }
         for (owner, done) in levelling {
-            self.convert_in_levelling(owner, done);
+            let swept = self.sweep_levelling(owner, done);
+            dirty.extend(self.apply_events(swept));
         }
         for (i, event) in events {
             match event {
