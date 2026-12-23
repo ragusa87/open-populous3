@@ -270,35 +270,31 @@ the building shows it at once.
 - Braves are assigned with `Order::Build { site }` (`site`: the stored corner) through `Command::OrderUnit` /
   `QueueOrder`, as `Unit::work` (the building's id). `GameMap::build_orders` makes them for a click: braves in id order (the first
   ones up to `max_braves` are assigned, the others walk to the door unassigned), other kinds walk to the door.
-  Any other order to an assigned brave (direct or chained, when it starts) unassigns it; a piece it was building
-  goes back on the pile. Dying unassigns too.
+  Any other order to an assigned brave (direct or chained, when it starts) unassigns it, with the piece it carries. Dying unassigns too.
 - Each tick, every assigned brave that is free (idle or holding wood, nothing chained) goes on (`GameMap::work`):
   1. Carrying wood: walks to the door (`Building::door`, `DOOR_GAP` past the middle of the local -z side) and
-     puts it on the pile (`stock`) once within a cell of it.
-  2. Plan (not flat): while wood is wanted (`wood_wanted`: 1 piece before flat, as in the game, then the rest of
-     the cost) and fewer braves bring wood than missing pieces, fetches wood (`Order::FetchWood`'s rule). Else
-     walks to the nearest footprint height point not done (each needs one jump at least, `Building::jumped`, and
-     must be at the site's level) that no other brave is on or going to, and jumps on it (`Action::Flattening`, `JUMP_TICKS` 8, the jump pose: original anim 12): the point moves `JUMP_STEP` (32)
-     towards the level. A brave with no point free (all taken by others) hammers where it stands by the site
-     (`wait_at_site`: within `AROUND` of the footprint or a cell of the door, else it walks back to the door)
-     rather than idling, free to take the next point or piece that comes up [ours]. With no point left, the plan is flat: the ring around is blended
+     holds it `HAND_OVER` turns once within a cell of it (`Action::Building`, the carrying pose), then it is `stock`,
+     built in at once where the building is made (`build_in`).
+  2. Plan (not flat): gathers and idles first (`Gather`, below). Then while wood is wanted (`wood_wanted`: 1 piece before
+     flat, as in the game, then the rest of the cost) and fewer braves bring wood than missing pieces, fetches wood
+     (`Order::FetchWood`'s rule). Else walks to the nearest footprint height point off the site's level that no other
+     brave is on or going to, and jumps on it (`Action::Flattening`, the jump pose: original anim 12). With nothing to do
+     he idles where he stands by the site (`wait_at_site`: within `AROUND` of the footprint or a cell of the door, else
+     walks back to the door). With no point left and the first wood there, the plan is flat: the ring around is blended
      (`Building::flatten`) and it is under construction: walled (see "Walking around buildings"). Wood lying in
      its walls is moved out in front of its door (`clear_wood_under`); braves never go for wood or trees
      behind walls (`GameMap::behind_walls`). Walls going up stop anyone walking to a spot behind them (they go
-     on with their next order or task); a walk whose target is behind walls ends idle, never stranded. Ground
-     already level still takes one jump per point: the flattening step always shows.
-  3. Under construction: with wood on the pile, walks to the door, in (`Unit::enter`, `Action::Entering`,
-     straight to a work point a third of a cell apart per brave around the centre) and builds the piece from
-     inside (`Action::Building`, `BUILD_TICKS` 5 s, the hammer pose); with no pile, fetches wood under the
-     dispatch rule below (out by the door first; with nothing to fetch it goes on as below); else walks in by the door and hammers (`Action::Hammering`,
-     open-ended, free for the next step) until there is wood or the building is done. No brave stands idle.
+     on with their next order or task); a walk whose target is behind walls ends idle, never stranded.
+  3. Under construction: fetches wood under the dispatch rule below (out by the door first); with nothing to fetch,
+     hammers by it, or walks in by the door and hammers there when away from it (`Action::Hammering`, open-ended, free for
+     the next step). No brave stands idle.
   4. Built: the moment the last piece is in, the braves who worked on it (`GameMap::release_builders`: whoever is
      inside AND still assigned, `work == Some(site)`) walk out by the door to a free spot around it
      (`slots::dispatch` from the door), released (`work` cleared), and stand idle. Anyone else inside stays put: a
      damaged building keeps its occupants housed throughout its repair ("Damage and repair" below); a growing hut
      has nobody inside but its builders (huts-and-training.md rule 6).
-  Braves bringing wood (`wood_on_the_way`): carrying, fetching or cutting, or building a piece taken off the
-  pile; not one stranded on its way. A hammering brave is free, so the moment a fetcher is lost (killed, ordered
+  Braves bringing wood (`wood_on_the_way`): carrying, fetching or cutting;
+  not one stranded on its way. A hammering brave is free, so the moment a fetcher is lost (killed, ordered
   elsewhere, stranded) one of those waiting goes for the wood instead.
 - `Command::CancelBuilding { player, at }`: the player's plan (not flat) whose footprint holds `at` is removed,
   its braves stop, the wood brought is lost. Once flat it can only be dismantled.
@@ -330,39 +326,47 @@ instead of 326).
 The original's pace (rev/buildings.md "Building construction and wear" [exe]) is NOT a per-worker timer: the
 building's 0-4 visual stage follows a wood-stock counter against a per-type total cost (300/900/1100/800/200/500/1100
 wood by kind, as listed there), `stage = clamp((stock × 4 - 1) / (cost - 1), 0, 3)` - the client draws it so
-(`construction::construction_stage`), the simulation still runs on `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP`, which
-likely match nothing in the original. Its wood-fetch throttle: a separate "plan" controller per site recruits at most
+(`construction::construction_stage`), and so does the simulation: a delivered load is held `HAND_OVER` (7) turns by the
+door, then is part of the building at once (`work::build_in`), the last one finishing it; nobody builds it in from the
+pile. Its wood-fetch throttle: a separate "plan" controller per site recruits at most
 half of the site's currently assigned braves (rounded down, at least one), minus those already out fetching, clamped
 to how much is still needed - not on a 16-turn cycle (that rhythm is the huts' growth check), and not where "each kind
 has only a maximum" is enforced. Ours follows it (`work::fetch_budget`): a free assigned brave goes for wood only
 while fewer than `min(max(1, assigned / 2), pieces still needed)` of the others bring some (`wood_on_the_way`:
-carrying, fetching, cutting or building a piece in); every turn, with no startup delay [ours: the plan's one-time
+carrying, fetching or cutting); every turn, with no startup delay [ours: the plan's one-time
 startup countdown is not modelled]. The others wait in reserve: with nothing on the pile to build with, one
 within `RESERVE_AROUND` (2 cells) of the footprint hammers where he stands instead of walking in by the door
 [guess: the original's reserve role is not identified]. Vehicle-hut crews keep their own rule (vehicles.md). A delivered load goes straight into the stock (no pile dropped at the site), the stock rising 100
 and the stage following the formula. Measured on level 1 (rev/buildings.md "Measured on level 1: a warrior hut
 built by 6 braves"): 6 braves built a warrior hut in 600 turns, levelling one jump per about 25 turns per brave, each
 jump setting a footprint cell straight to the target height; up to 4 of the 6 in the wood sub-state at once (more
-than the half budget). Whether braves gather and watch first before flattening is not traced.
+than the half budget).
+
+Before that, at a plan (rev/buildings.md "Flattening jobs, levelling and plans" [exe]; `work::Gather`): each brave walks
+up to a random point on a circle round its middle (`gather_radius`: 128 huts, gate and vehicle huts, 256 temple and
+training huts, 16 tower and wall), faces it and idles 8 to 15 turns, then takes a job: the first piece of wood (one brave),
+or a height point more than 1 off the level, which a jump (`JUMP_TICKS`) moves 40 at a small hut, 24 elsewhere
+(`jump_step`); with nothing to do he idles 8 to 15 turns again. Once every point is level and the first wood has come, the
+building is made. A builder reaching a taken spot is not moved aside to a free one like others: he would never get to a
+crowded door.
 
 ### Building it (design, deterministic, integer state)
-1. Gather: assigned braves walk to the site edge and stand looking at it for a short while.
-2. Flatten (stage Blueprint): each brave walks onto a footprint point, jumps, which moves that point's height
-   toward the target height (average of the footprint, at least 64, as `Building::flatten`), then moves to the next
-   point not yet flat. Done when every point is at the target. Meanwhile the first piece of wood is brought to the
-   site (as in the game); it is lost if the blueprint is cancelled.
+1. Gather: assigned braves walk up to the plan and idle a short while (above).
+2. Flatten (stage Blueprint): each brave walks onto a footprint point off the target height (average of the footprint, at
+   least 64, as `Building::flatten`), jumps, which moves that point toward it, until it is there, then goes to the next.
+   Done when every point is at the target and the first piece of wood, brought meanwhile, is there; it is lost if the
+   blueprint is cancelled.
 3. Flat: the braves leave the footprint and spread around the building; the stage becomes Under construction
    (no cancel any more) and it is drawn as a wooden structure. From here they work around it and can also go
    inside it to work.
 4. Wood: each brave fetches one piece at a time: the nearest wood piece lying on the ground within range, else the
-   nearest tree with size > 0, where it cuts one piece (`Tree::cut`, cutting takes a while). It drops the piece on
-   the ground next to the door. First dispatch rule: a brave only goes for wood if delivered + claimed < needed, where
+   nearest tree with size > 0, where it cuts one piece (`Tree::cut`, cutting takes a while). It brings the piece to
+   the door. First dispatch rule: a brave only goes for wood if delivered + claimed < needed, where
    claimed = pieces being fetched or carried by other braves; so at most needed - delivered braves are out at once
-   (a hut needing 3 sends at most 3, one piece each). The others wait at the site and build from the pile. When a
-   piece is used, nothing changes (it counts as delivered). To revisit (nearest brave per piece, gatherers vs
+   (a hut needing 3 sends at most 3, one piece each). The others wait at the site. To revisit (nearest brave per piece, gatherers vs
    builders).
-5. Build: a brave picks a piece up from the door pile, works on the building (around or inside it) for a while, and
-   progress grows by one piece. The tooltip shows wood provided (pile + used) and needed.
+5. Build: a piece brought is part of the building at once; those with nothing to fetch hammer by it. The tooltip shows
+   wood provided and needed.
 6. Done when all the wood is used: the stage becomes Built, assigned braves are released (idle).
 
 On screen (as in the game):

@@ -279,9 +279,6 @@ pub struct Building {
     /// On its way out from its own foundation check (`crate::foundation`), not combat or fire -
     /// never both. No orders reach it, no wear, no construction, no further foundation check.
     pub collapse: Option<crate::foundation::Collapse>,
-    /// A plan's height points (cells, unwrapped as `ground_points`) jumped on so far: each needs a
-    /// jump, even when already level.
-    pub jumped: Vec<(i32, i32)>,
     /// A vault of knowledge's reward and phase; None for every other building.
     pub vault: Option<Vault>,
     /// What a training unit makes from stored mana (`crate::production`); None for the others.
@@ -412,7 +409,6 @@ impl Building {
             stock: 0,
             level: 0,
             collapse: None,
-            jumped: Vec::new(),
             vault: (kind == BuildingKind::Vault)
                 .then(|| Vault::new(None, crate::vault::DEFAULT_PRAY_TIME)),
             production: None,

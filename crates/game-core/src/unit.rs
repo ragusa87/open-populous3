@@ -119,9 +119,9 @@ pub const PICK_TICKS: Ticks = Ticks::new(3);
 /// With nothing more to do, a brave holds his piece of wood this long before putting it down
 /// (rev/combat.md "Pre-fight waits, settling and juggling" [exe]).
 pub const HOLD_TICKS: Ticks = Ticks::new(10);
-/// A brave's jump flattening one height point of a building site.
-pub const JUMP_TICKS: Ticks = Ticks::millis(800);
-/// A brave building one piece of wood into a building (a guess).
+/// A brave's jump flattening one height point of a building site: 3 turns' wait [exe], then the jump [guess].
+pub const JUMP_TICKS: Ticks = Ticks::new(3 + 10);
+/// A brave taking one piece of wood out of a building (a guess).
 pub const BUILD_TICKS: Ticks = Ticks::secs(5);
 /// A camp fire's guard stands once this near its ring point, world units per axis (rev/orders.md "Guard posts (the
 /// camp fire)": guards arrive within 12; their walk back at 6 units off is folded into it [ours]).
@@ -870,6 +870,8 @@ pub struct Unit {
     kneel: Option<crate::kneel::Kneel>,
     /// The building (id) this brave is assigned to, `Order::Build`.
     pub work: Option<BuildingId>,
+    /// How far it has come with gathering at a plan it works on.
+    pub gather: crate::work::Gather,
     /// The building the unit is in: it walks out by its door before going anywhere.
     pub inside: Option<Inside>,
     /// The vehicle carrying it (`crate::vehicle`): it stands where the vehicle is and goes nowhere on its own.
@@ -995,6 +997,7 @@ impl Unit {
             kneel: None,
             shuffle: None,
             work: None,
+            gather: Default::default(),
             inside: None,
             aboard: None,
             angel: None,

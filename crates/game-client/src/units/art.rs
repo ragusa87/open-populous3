@@ -428,6 +428,8 @@ pub fn pose_for(action: &Action, carrying: bool, airborne: bool) -> Pose {
         Action::Challenge { role, .. } => challenge_pose(*role, carrying),
         Action::Melee { stance, .. } => melee_pose(*stance, airborne),
         Action::Chopping { .. } | Action::PickingUpWood { .. } => Pose::Chop,
+        // Holding the wood he brought to a building.
+        Action::Building { .. } if carrying => Pose::CarryIdle,
         Action::Building { .. } | Action::Hammering => Pose::Hammer,
         Action::Flattening { .. } | Action::Boarding { .. } | Action::Alighting { .. } => {
             Pose::Jump

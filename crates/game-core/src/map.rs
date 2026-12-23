@@ -2875,7 +2875,12 @@ impl GameMap {
         }
         dirty.extend(self.cast_when_in_range());
         for (i, &arrived) in arriving.iter().enumerate() {
-            if arrived && self.units[i].action == Action::Idle && self.units[i].in_the_open() {
+            // Not a builder on his job: he would never get his wood to a crowded door.
+            if arrived
+                && self.units[i].action == Action::Idle
+                && self.units[i].in_the_open()
+                && self.units[i].work.is_none()
+            {
                 let u = &self.units[i];
                 let (taken, spot) = (self.taken_spots(&[u.id]), slots::spot_of((u.x, u.z)));
                 if taken.contains(&spot)

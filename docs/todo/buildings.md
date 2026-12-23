@@ -18,22 +18,16 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   hut 7 cells, balloon hut 17 cells; check ours against the shape masks.
 
 ## Construction
-- [ ] Construction pace as the original: the client draws the stage from the wood stock already; the simulation
-  still runs on `JUMP_TICKS`/`BUILD_TICKS`/`JUMP_STEP` (the half-the-braves fetch budget is in). Move it to the
-  stock formula and the per-type costs ([buildings.md "Building it"](../specs/buildings.md#building-it-design-deterministic-integer-state)).
-- [ ] Flattening as the original (rev/buildings.md "Flattening jobs, levelling and plans"): braves gather on a
-  circle round the plan (half the type's work radius) and idle 8-15 turns; the plan hands out jobs every 16 turns
-  by 7 conditions (wood below 100, unlevel points up to the type's cap, scenery, own non-workers, enemies,
-  vehicles, workers on the footprint); a leveller waits 3 turns, jumps, moves the point 40 (small hut) or 24
-  (others) toward the plan height and repeats on the same point until it is level ([buildings.md "Building
-  it"](../specs/buildings.md#building-it-design-deterministic-integer-state)).
+- [ ] Plan jobs as the original (rev/buildings.md "Flattening jobs, levelling and plans"): handed out every 16 turns, by
+  conditions ours skips - at most the type's cap of levellers, scenery on the footprint cleared, own non-workers moved
+  off it, enemies and vehicles on it waited for; a plan nobody works on for 50 checks 128 turns apart is cancelled.
+- [ ] [spec] How long the jump of a levelling brave lasts (`unit::JUMP_TICKS`: 3 turns' wait and 10 of jump [guess]), and
+  where the circle braves gather on is centred (ours: the footprint's middle).
 - [ ] Computer tribes' idle brave or shaman entering the first own house with room within 16 cells, and their slow
   join sweep (every ~1024-1279 turns, a plan below a quarter of its hand cap) ([buildings.md
   "Blueprint"](../specs/buildings.md#blueprint), rev/buildings.md "Repairs: who rebuilds a damaged building").
 - [ ] Wood claimed across sites: two sites' braves can head for the same piece; braves of another task may take
   wood a site counts on. Refine the dispatch (nearest brave per piece, gatherers vs builders).
-- [ ] A brave stands idle 8-15 turns while the plan has no building yet, as the original (ours only hammers once it
-  has) ([buildings.md "Done"](../specs/buildings.md#done-game_corework)).
 - [ ] CC0 sheets: a jump pose for flattening (`Pose::Jump` falls back on arms up) and a hammer pose (`Pose::Hammer`
   falls back on idle). Needs asset authoring.
 - [ ] Walls: a boat hut's jetty side stays open to boats, to check with vehicles ([buildings.md "Walking around buildings"](../specs/buildings.md#walking-around-buildings)).

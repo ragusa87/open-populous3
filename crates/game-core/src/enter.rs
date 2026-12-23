@@ -759,6 +759,8 @@ mod tests {
             0,
         );
         let id = map.add_building(site);
+        map.wood
+            .push(crate::wood::WoodPiece::new(24 * 512, 23 * 512));
         let brave = map
             .spawn(TribeId::Blue, UnitKind::Brave, (22 * 512, 20 * 512))
             .id;
