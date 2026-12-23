@@ -26,9 +26,10 @@ live: when red trains, and what the bridge really triggers".
   check, the drum tower garrison, the flyby tooltip"): with no boat or balloon owned, the shaman goes only if a
   route exists from her to the target cell, else the task is dropped; owning any vehicle skips the test (she is not
   put in one).
-- [ ] The four `STATE_*` bits ours stores but never reads are the on/off switches of native tasks 1, 3, 5 and 15
-  (`FETCH_WOOD`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`, `FIREWARRIOR_DEFEND`; every `STATE_*` bit N switches
-  native task N, rev/vehicles.md "The STATE_* bits are the native tasks' own switches"): gate those tasks on them.
+- [ ] [spec] Native tasks 1, 3, 5 and 15 (`FETCH_WOOD`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`,
+  `FIREWARRIOR_DEFEND`): their `STATE_*` bits are their switches (rev/vehicles.md "The STATE_* bits are the native
+  tasks' own switches"), but what each task does is not traced, and ours runs none of them (the computer's idle
+  housing is the brave's own search, `tend_auto_housing`, not task 3). What does each do, so it can be gated?
 - [ ] Drum tower garrison (`ai_garrison.rs`, rev/ai.md "Rally details, the wildmen task's start check, the drum
   tower garrison, the flyby tooltip"): one tower per goal sweep, the first empty one or (with firewarriors in the
   tribe) one held by a non-firewarrior; the nearest firewarrior or preacher (no warriors, no braves); a brave,
