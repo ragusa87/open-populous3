@@ -84,8 +84,9 @@ target cell). Range: `cast_range` (`SP_W_RANGE` by the caster's altitude band, `
 rev/spells.md "Walk-to-cast (person state 38) and move arrival"). On foot (`steer`) she plans no route: she
 heads straight at the target point at her walking speed plus up to a quarter more (drawn once), re-aimed every 4
 turns and turning at most 256/2048 a turn; a blocked step (a cell she cannot cross) waits while she is still turning,
-else takes the first free of 12 sidesteps (±170 to ±1020 off her heading, at her speed then twice it) and holds it 4
-turns (a guess for "a few"), else she stands. She checks her range every 4th turn; in range, she stops for one
+else takes the first free of 11 sidesteps (±170 to ±1020 off her heading, the first side by her block count's parity,
+at her speed then twice it) and holds it (count + 1) × (try pair + 1) / 2 turns (`steer::Detours`, rev/orders.md
+"How long the way round is kept"), else she stands. She checks her range every 4th turn; in range, she stops for one
 arrival turn, then casts it at the centre of the target's cell (`Spell::at_cell_centre`). The original never gives up on
 its own (no timeout, no reachability test); ours, when she gets no nearer for `steer::NO_HEADWAY` 16 turns (boxed
 in by our cliffs, `path::MAX_CLIMB`, stricter than the original's walkable quarters, units backlog "Steep ground"),

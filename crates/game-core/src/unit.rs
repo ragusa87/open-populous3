@@ -137,12 +137,6 @@ pub const PANIC_TICKS: Ticks = Ticks::new(64);
 pub const PANIC_SPEED: i32 = 110;
 /// Length of a panic heading (`panic_heading`), world units: beyond a step, so a step never reaches its end.
 pub(crate) const PANIC_REACH: i32 = 1024;
-/// A refused step looks for a way round `SIDESTEP` further to one side, then the other, up to `SIDESTEPS` times each
-/// ([exe]: of 2048 a turn, rev/orders.md "Formations, guard posts and sidestepping").
-const SIDESTEP: i32 = 170;
-const SIDESTEPS: i32 = 6;
-/// Turns a way round is kept before heading back [guess: "a short timer"].
-const DETOUR: Ticks = Ticks::new(4);
 /// On fire (rev/fire.md "Volcano lava flow", person state 31): the run's length in turns, confirmed.
 pub const BURN_TICKS: Ticks = Ticks::new(70);
 /// On fire: lost a turn is its own max health divided by this, confirmed.
@@ -810,9 +804,11 @@ pub struct Unit {
     pub reload: u8,
     /// Pieces of wood carried (braves, 0 or 1).
     pub carrying: u8,
-    /// The way round an obstacle a panicking run is on, for as long (`run_in_panic`).
+    /// The way round an obstacle a panicking run is on, for as long (`run_in_panic`), and its blocked steps.
     #[serde(default)]
     detour: Option<((i16, i16), Countdown)>,
+    #[serde(default)]
+    detours: crate::steer::Detours,
     /// Waypoints left on the way to `Walking::to`, next one last.
     route: Vec<(u16, u16)>,
     /// Whether `route` was planned for the current walk; false: plan on the next tick. A ground change does not
@@ -990,6 +986,7 @@ impl Unit {
             action: Action::Idle,
             carrying: 0,
             detour: None,
+            detours: crate::steer::Detours::default(),
             reload: 0,
             route: Vec::new(),
             planned: false,
@@ -2834,8 +2831,8 @@ impl Unit {
     }
 
     /// One step of a panic run towards `away`, out by the door first when inside. A refused step tries headings ever
-    /// further to one side and the other; the first free one is run along for `DETOUR` turns, then `away` again; it
-    /// stands with none free. So it slides along walls and coasts.
+    /// further to one side and the other (`steer::Detours::tries`); the first free one is run along for
+    /// `Detours::hold` turns, then `away` again; it stands with none free. So it slides along walls and coasts.
     fn run_in_panic(&mut self, away: (i16, i16), ground: &impl Ground) {
         if let Some(inside) = self.inside {
             if self.step_towards(inside.door, ground, PANIC_SPEED) == Step::Arrived {
@@ -2844,21 +2841,28 @@ impl Unit {
             return;
         }
         let mut heading = away;
-        if let Some((way, mut left)) = self.detour.take()
-            && !left.tick()
-        {
-            (heading, self.detour) = (way, Some((way, left)));
+        match self.detour.take() {
+            Some((way, mut left)) => {
+                if left.tick() {
+                    self.detours.over();
+                } else {
+                    (heading, self.detour) = (way, Some((way, left)));
+                }
+            }
+            None => self.detours.clear_turn(),
         }
         if self.run_along(heading, ground) {
             return;
         }
         let blocked = (heading.0 as i32, heading.1 as i32);
-        for side in (1..=SIDESTEPS).flat_map(|k| [SIDESTEP * k, -SIDESTEP * k]) {
+        self.detours.blocked();
+        for (k, side) in self.detours.tries().into_iter().enumerate() {
             let steps = side.rem_euclid(2048) as u32 * crate::angle::TURN / 2048;
             let (x, z) = crate::angle::rotate(blocked, steps);
             let way = (x as i16, z as i16);
             if self.run_along(way, ground) {
-                self.detour = Some((way, Countdown::new(DETOUR)));
+                let hold = self.detours.hold(k);
+                self.detour = (hold > 1).then(|| (way, Countdown::new(Ticks::new(hold - 1))));
                 return;
             }
         }
@@ -3795,7 +3799,11 @@ mod tests {
         sea_cell(&mut t, (11, 10));
         u.panic((PANIC_REACH as i16, 0));
         run(&mut u, &t, &site, 6);
-        assert_eq!(u.cell(), (10, 11), "blocked going +x, turned to +z");
+        assert_eq!(
+            u.cell(),
+            (11, 11),
+            "blocked going +x, round the sea on the +z side"
+        );
 
         let t = land();
         let (mut u, _) = shaman_at((10, 10));

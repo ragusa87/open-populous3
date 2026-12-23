@@ -17,7 +17,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] ui.md: game speed steps x1..x5 with dev mode off, none in the tutorial.
 - [x] ui.md: tower coverage radius and who answers a call to arms.
 - [x] buildings.md: levelling jump timing.
-- [ ] tick.md: side-step timing.
+- [x] tick.md: side-step timing.
 - [ ] ui.md: `\` follow.
 - [ ] ui.md: an alert icon's tribe colour bar.
 - [ ] ui.md: deleted alert places.
