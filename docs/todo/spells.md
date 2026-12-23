@@ -16,9 +16,8 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   6); the shaman is lifted 48 as the spell leaves (not drawn).
 - [ ] Clicking with something highlighted (rev/spells.md "Range", target point): the original replaces the
   ground point and cell under the cursor with the hovered thing's own position and cell. Ours does the same for
-  units, vehicles, trees and wood piles (`hovered_aim_point`). Still different: a hovered building aims at its centre
-  in ours but at its door point in the original, and an own person inside a building or vehicle stands for that
-  building or vehicle there.
+  units, vehicles, trees, wood piles and buildings (their door point, `hovered_aim_point`). Still different: an own
+  person inside a building or vehicle stands for that building or vehicle there.
 - [ ] The caster's ground height in the cast range (rev/spells.md "Range"): the original splits each cell along its own
   diagonal, ours reads a few units higher on slopes, so our range is very slightly longer.
 - [ ] Revisit the exposure decision (spells.md "Spell book": Bloodlust castable, Teleport sandbox only, Burn not
@@ -44,8 +43,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   flash hfx 1361 (rev/spell-art.md "Poses, invisibility, cursors and spell art").
 
 ## Armageddon
-- [ ] Client (`armageddon.rs`, outcome.md "Armageddon"): a cast-confirmed screen flash, an arena atmosphere tint,
-  per-tribe survivor bars (the lock and the orbiting camera are done).
 - [ ] Tune the `[ours]` numbers (`GATHERING`, `STALEMATE`, the wedge layout) in play.
 
 ## Earthquake and lava
@@ -73,9 +70,8 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   `units/dust.rs` and `units/markers.rs`; apply each draw class's default colour class and the funnel/dust
   overrides by ground (brown over land, cyan-grey over sea).
 ## Ghost Army
-- [ ] The cast's tick-1 cosmetic mist burst (81 puffs) and the short (0.67 s) generic flash where a ghost dies
-  (spells.md "Ghost Army"; both sounds are done): need a reusable flash/puff primitive.
-
+- [ ] With an install, the mist burst's and the ghost's flash sprites (ours: 20 puffs of `units/dust.rs`, where the
+  original scatters 81; its flash is the one lightning's bolt also uses, 0.67 s).
 ## Swamp
 - [ ] A world or aerial-map mark for a swamp (aerial icon hfx 81; rev/spell-effects.md "Swamp: drawing, and the
   reedy-grass / mist ground dressing"). Client only.

@@ -143,8 +143,12 @@ every `Command`, and the client locks every manual input (`armageddon::input_loc
 arena, framing it whole (`ORBIT_DISTANCE`, `ORBIT_PITCH`), and turns around it for the whole match (`orbit_yaw`,
 `ORBIT_SPEED`: a full turn in about 40 s, on UI time).
 
+As the match starts the screen flashes white, fading in 0.9 s into a dark red tint that stays for the match
+(`veil_colour`), and a bar per tribe at the top shows the share of its fighters left, its shaman not counted
+(`survivors`); all `[ours]`.
+
 Not done: the trace's "weakest shaman struck by blast or lightning at intervals" (the design strikes a shaman when
-her fighters are gone instead), and the client's flash, arena tint and survivor bars ([todo/spells.md](../todo/spells.md)).
+her fighters are gone instead).
 
 ## Local player
 The client assumes the local player is blue (`units::PLAYER`): `game_end::verdict`'s `local`, spell casting, camera

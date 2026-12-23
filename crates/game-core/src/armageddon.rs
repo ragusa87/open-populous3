@@ -84,6 +84,13 @@ impl ArmageddonMatch {
         }
     }
 
+    /// The tribes still in it.
+    pub fn standing(&self) -> impl Iterator<Item = TribeId> + '_ {
+        TribeId::ALL
+            .into_iter()
+            .filter(|t| self.in_match[t.as_usize()])
+    }
+
     pub fn fighting(&self) -> bool {
         matches!(self.phase, Phase::Fighting(_))
     }
