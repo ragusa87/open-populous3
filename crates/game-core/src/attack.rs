@@ -68,15 +68,15 @@ impl GameMap {
         }
     }
 
-    /// Unit `i` sets off to attack `target`, if it may, unmasking a spy it is aimed at the turn it starts: ends its own
-    /// invisibility right away (a guess, not traced,
-    /// docs/todo/spells.md: attacking breaks it, walking does not), whether the order came from the player or from spotting an
-    /// enemy on its own.
+    /// Unit `i` sets off to attack `target`, if it may, unmasking a spy it is aimed at the turn it starts; on a
+    /// building, no longer invisible (`status::Statuses::invisible`).
     pub(crate) fn go_attack(&mut self, i: usize, target: Target) {
         if let Some(to) = self.attack_goal(&self.units[i], target) {
             self.reveal_targeted(target);
             self.units[i].attack(target, to);
-            self.units[i].statuses.invisible = crate::status::Timed::default();
+            if matches!(target, Target::Building(_)) {
+                self.units[i].show_itself();
+            }
         }
     }
 

@@ -162,9 +162,9 @@ controller either: it is the same move/attack orders across a unit's slots (coor
 ## Interrupted, not forgotten
 The original's state transitions have no generic "forget your plans" step: the hook called on every transition is
 a no-op and the entry hook only runs the new state's own entry case; a fight never releases a participant's command
-group; panic (state 26) and on fire (state 31), read start to finish, never touch the unit's order/command-group
+group; a throw, panic (state 26) and on fire (state 31), read start to finish, never touch the unit's order/command-group
 slot (rev/combat.md "Resuming a fight cut short by a push", addendum [exe]). So a panicking or burning
-person resumes what it was doing afterwards. Ours: `Unit::panic`, `Unit::catch_fire` and the start of `Drowning`
+person resumes what it was doing afterwards. Ours: `Unit::fling`, `Unit::whirled`, `Unit::panic`, `Unit::catch_fire` and the start of `Drowning`
 share one rule, `Unit::interrupt`: the order queue, patrol list, work assignment and "go do X" targets stay; the walk
 it was on is remembered (`resume_walk`) and taken up again, planned from where it ends up, when the panic, burn or
 drowning is over (`go_idle`, which already resumes fights: `resume_attack`, combat.md "Melee"); a cast jump in
@@ -586,8 +586,11 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
     "Person physics") is a pure terrain-mesh interpolation of the cell's 4 corners, diagonal-split aware, with no
     building, unit or class check: a person landing on a footprint lands at ground level, inside the base.
 - What throws it: `Unit::fling(push, ground)` adds the push to its velocity, lifts it off the ground and makes it
-  tumble, forgetting its plans (the blast, spells.md).
-- A tumbling unit still on the ground and slow settles (`Settling`), then goes back to Idle.
+  tumble; its orders wait, as in "Interrupted, not forgotten", and it goes on with them once it has settled
+  (rev/people.md "Knockback and landing" [exe]).
+- In the air it is drawn spinning, 147 of 2048 a turn (`art::spun_dir`); sliding, it faces where it slides. Dust where
+  it lands, on every landing (`units/dust.rs`, the teleport landing's puff [ours]).
+- A tumbling unit still on the ground and slow settles (`Settling`), then goes back to its order or Idle.
 - Example: pushed up at 98 it rises 3 ticks to about 200 above where it left, and lands 8 ticks (0.67 s) later.
 
 ## Shaman on screen (client, `units/`)
@@ -621,13 +624,13 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   times the body frame's height. Shield and bloodlust run out (`status::Timed`: 180 steps of 8
   turns, about 120 s, a step on the turns where `STEP` fires at the unit's id, `Statuses::tick` in `GameMap::tick`
   before the units) and their markers blink in the last 15 steps (10 s): 2 turns on, 2 off, phased by the unit's id
-  (as in the original). Own invisible and ghost people are drawn translucent (`units::ghost_material`: a cached
+  (as in the original). Own invisible and ghost people are drawn translucent, the invisible blinking faster and faster in their last 23 steps (`Timed::seen_through`; `units::ghost_material`: a cached
   alpha-blended clone of the unit's own kind+tribe+alpha-mode material at alpha 0.34, `pop3_format::ghost`'s 66%
   mix table decoded for the record but not replayed per pixel - docs/specs/sprites.md "Ghost"). `Statuses::ghost`
   is set by the Ghost Army spell (spells.md "Ghost Army", `game_core::ghost_army`), never expiring on its own. Another tribe's invisible
   people are not drawn at all, nor their shadow or markers, and cannot be hovered (`units::unseen`, rev/orders.md
   "Order validation: invisible enemies, wildmen, empty trees"). Not
-  yet: the low-health sound, invisible flickering faster near expiry, and (spells.md
+  yet: the low-health sound and (spells.md
   "Ghost Army") a ghost's own death cue (a sound and a short generic flash in the original, instead of the normal
   spirit-rise) and Ghost Army's own tick-1 cosmetic mist burst. Sandbox Units has each
   follower kind with each marker, then all at once.

@@ -1,4 +1,4 @@
-//! A puff of dust where a unit touches down after floating (teleport landing): the original
+//! A puff of dust where a unit touches down after floating (teleport landing) or a throw: the original
 //! blended dust cloud (`hfx0-0.dat` 1225-1239, through the alpha table) when allowed, else soft
 //! motes moving as `effects::DUST` (spreading around the feet, rising a little, growing, fading),
 //! facing the camera. Cosmetic only, on simulation time: born at the tick the touchdown was seen,
@@ -184,8 +184,9 @@ fn spawn_puffs(
     mut was_landing: Local<Vec<bool>>,
 ) {
     let actions: Vec<Action> = map.0.units.iter().map(|u| u.action).collect();
+    let thrown = |i: usize| actions[i] == Action::Tumbling && map.0.units[i].motion.airborne();
     for (i, down) in touchdowns(&was_landing, &actions).into_iter().enumerate() {
-        if !down {
+        if !down || thrown(i) {
             continue;
         }
         let at = clock.cell_pos(&map.0.units[i]);
@@ -224,7 +225,8 @@ fn spawn_puffs(
     }
     *was_landing = actions
         .iter()
-        .map(|a| matches!(a, Action::Landing))
+        .enumerate()
+        .map(|(i, a)| matches!(a, Action::Landing) || thrown(i))
         .collect();
 }
 

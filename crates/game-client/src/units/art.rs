@@ -515,6 +515,15 @@ fn turned_dir(facing: f32, yaw: f32) -> usize {
 /// A wildman's climbing spirit spins this much a turn, out of 2048 (rev/people.md "Death and the spirit rise").
 pub const WILD_SPIRIT_SPIN: f32 = 91.0;
 
+/// A thrown person spins this much a turn in the air, out of 2048 (rev/people.md "Person physics").
+pub const FLUNG_SPIN: f32 = 147.0;
+
+/// The drawn direction of a person thrown in the air at `now`, spinning from its `facing`.
+pub fn spun_dir(facing: u8, now: Tick, yaw: f32) -> usize {
+    let turned = now.to_wire() % 2048 * FLUNG_SPIN as u32 % 2048;
+    turned_dir(facing as f32 + turned as f32 * DIRS as f32 / 2048.0, yaw)
+}
+
 /// The drawn direction of a unit of kind `kind` doing `action` (`sprite_dir`), but for a drowning one, always facing
 /// the camera (rev/people.md "Drowning splash": turned every turn to face its tribe's camera, here the
 /// player's own), and a wildman's climbing spirit spinning `WILD_SPIRIT_SPIN` a turn from its facing.
@@ -1022,6 +1031,12 @@ mod tests {
             "camera moved to +x: she faces it"
         );
         assert_eq!(sprite_dir(4, PI / 4.0), 7);
+        assert_eq!(spun_dir(2, Tick::from_wire(2048), 0.0), 2);
+        assert_eq!(
+            spun_dir(2, Tick::from_wire(7), 0.0),
+            sprite_dir(6, 0.0),
+            "half a turn in 7 turns"
+        );
         let drowning = Action::Drowning { sunk: 32 };
         assert_eq!(
             shown_dir(UnitKind::Brave, &drowning, 2, 1.0),

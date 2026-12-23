@@ -1666,6 +1666,10 @@ impl Unit {
             );
             let v = self.motion.velocity;
             let bounced = physics::bounce((self.x, self.z), at, (v.x, v.z), |c| ground.walled(c));
+            let (dx, dz) = (torus_delta(self.x, at.0), torus_delta(self.z, at.1));
+            if (dx, dz) != (0, 0) {
+                self.facing = octant(dx, dz);
+            }
             (self.x, self.z) = at;
             if let Some((free, (x, z))) = bounced {
                 (self.x, self.z) = free;
@@ -2416,14 +2420,30 @@ impl Unit {
         self.return_home = None;
     }
 
-    /// Cut off by panic, fire or the sea, none of which clears a unit's orders in the original (units.md
+    /// Cut off by panic, fire, the sea or a throw, none of which clears a unit's orders in the original (units.md
     /// "Interrupted, not forgotten"): queue, patrol, work and targets stay; the walk it was on is kept for `go_idle`
     /// (planned again from where it ends up), a cast jump in progress is lost, and so is a spell unless walking to
     /// cast it. Interrupted again before it is over, the walk it first had stays.
     fn interrupt(&mut self) {
         match self.action {
             Action::Walking { to } => self.resume_walk = Some(to),
-            Action::Panicking { .. } | Action::OnFire { .. } | Action::Drowning { .. } => {}
+            Action::Panicking { .. }
+            | Action::OnFire { .. }
+            | Action::Drowning { .. }
+            | Action::Tumbling
+            | Action::Whirled { .. }
+            | Action::Settling { .. } => {}
+            Action::Attacking { target, .. } => {
+                (self.resume_walk, self.resume_attack) = (None, Some(target));
+            }
+            Action::Worshipping { at } => {
+                self.resume_walk = None;
+                self.queue.insert(0, Order::Worship { at });
+            }
+            Action::Guarding { .. } => {
+                self.resume_walk = None;
+                self.queue.insert(0, Order::Guard);
+            }
             _ => self.resume_walk = None,
         }
         if self.resume_walk.is_none() {
@@ -2473,15 +2493,13 @@ impl Unit {
     }
 
     /// Thrown by a spell: `push` adds to its velocity, it leaves the ground (`ground`: the height under it) and
-    /// tumbles, forgetting its plans - except a standing attack order a fight already put on hold
-    /// (`resume_attack`): a blast throwing a fighter out of its ring is exactly the push this survives for
-    /// (rev/combat.md "Resuming a fight cut short by a push"), same as nothing in the original touches it
-    /// either. Nothing for the dead.
+    /// tumbles, its orders kept for when it has settled (`interrupt`, rev/people.md "Knockback and landing"), as an
+    /// attack a fight put on hold is (rev/combat.md "Resuming a fight cut short by a push"). Nothing for the dead.
     pub fn fling(&mut self, push: Velocity, ground: i32) {
         if !self.is_alive() {
             return;
         }
-        self.drop_plans();
+        self.interrupt();
         let v = self.motion.velocity;
         let velocity = Velocity::new(
             v.x.saturating_add(push.x),
@@ -2502,7 +2520,7 @@ impl Unit {
         self.blast_pushed = self.motion.airborne();
     }
 
-    /// Caught by the whirlwind `by` at `step` of its spiral: out of any building, its plans dropped, held where it is
+    /// Caught by the whirlwind `by` at `step` of its spiral: out of any building, its orders kept as in a throw, held where it is
     /// (`ground`: the height under it, when on the ground).
     pub(crate) fn whirled(
         &mut self,
@@ -2510,7 +2528,7 @@ impl Unit {
         step: u8,
         ground: i32,
     ) {
-        self.drop_plans();
+        self.interrupt();
         self.inside = None;
         self.motion = Motion::flying(Velocity::ZERO, self.motion.height.unwrap_or(ground));
         self.action = Action::Whirled { by, step };
@@ -2609,7 +2627,15 @@ impl Unit {
         }
         (self.route, self.planned, self.teleport_to, self.spell) = (Vec::new(), false, None, None);
         self.queue.clear();
+        if matches!(action, Action::Melee { .. }) {
+            self.show_itself();
+        }
         self.action = action;
+    }
+
+    /// Invisible no more.
+    pub(crate) fn show_itself(&mut self) {
+        self.statuses.invisible = crate::status::Timed::default();
     }
 
     /// Its coordinator sends it to `at` (`WorldEvent::Placed`): a charger's goal, a fighter's place in its melee, or
@@ -4396,7 +4422,7 @@ mod tests {
     }
 
     #[test]
-    fn flung_it_forgets_its_plans_and_flies() {
+    fn flung_it_flies_slides_settles_then_walks_on() {
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
         u.order(Order::MoveTo {
@@ -4422,7 +4448,7 @@ mod tests {
         assert_eq!(
             (ticks, u.x),
             (5, x + 370),
-            "flew, landed, then settles there: the walk is forgotten (370, not 5 * 80: air drag)"
+            "flew, landed (370, not 5 * 80: air drag)"
         );
         assert_eq!(u.motion.velocity.x, 70, "landed sliding at its speed then");
         run_until(&mut u, &t, &site, |u| !u.sliding());
@@ -4436,10 +4462,14 @@ mod tests {
             "settling rather than idle at once: {:?}",
             u.action
         );
-        run_until(&mut u, &t, &site, |u| u.action == Action::Idle);
-        assert_eq!(u.x, x + 370 + 42, "still stays, once settled");
-        run(&mut u, &t, &site, 20);
-        assert_eq!(u.x, x + 370 + 42);
+        run_until(&mut u, &t, &site, |u| {
+            !matches!(u.action, Action::Settling { .. })
+        });
+        assert!(
+            matches!(u.action, Action::Walking { .. }),
+            "its order kept: {:?}",
+            u.action
+        );
         let mut dead = Unit {
             action: Action::Dead {
                 left: Countdown::new(REINCARNATION),

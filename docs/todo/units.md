@@ -21,19 +21,12 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   generated punch badge); the throw sound (0x36).
 
 ## Statuses and physics
-- [ ] Statuses (units.md, spells.md): invisibility
-  flickering faster near its end (timer >= 24 steady, then blink masks 4 / 2 / 1 at 14-23 / 6-13 / 1-5, one step
-  per 8 turns); the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
+- [ ] [spec] A preacher's strike ends invisibility: the preacher's (ours) or the struck person's?
+- [ ] Statuses (units.md, spells.md): the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
   bubbles, halo gold #E7B33F); the health bar drawn as the original's (a 7 x 26 px upright box filled from the
-  bottom, at 1:1). Invisibility ends on its timer, spy arson, a preacher strike, an attack order on a building,
-  a firewarrior shot and on entering a fight (both fighters), not on attack only (rev/spell-art.md "Poses,
-  invisibility, cursors and spell art").
-- [ ] Physics ([units.md "Physics"](../specs/units.md#physics-done-game_corephysics)): spinning 26° per turn in the
-  air and a scream on take-off; dust and a sound on landing at vertical speed <= -100, and the shape-class skip of
-  the fall damage; facing the slide (`Tumble` pose); landing on a cliff
+  bottom, at 1:1).
+- [ ] Physics ([units.md "Physics"](../specs/units.md#physics-done-game_corephysics)): landing on a cliff
   (stands up meanwhile); bumping into buildings and cliffs in flight.
-- [ ] Physics after a fling (rev/people.md "Knockback and landing"): the order is kept: on settling the person returns
-  to its type's default state, which re-runs its current order (ours keeps an attack only).
 
 ## Vehicles
 - [ ] Feet/hull on the ground and never cut by nearby slopes, like units (`units::toward_eye`).

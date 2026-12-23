@@ -200,6 +200,7 @@ impl GameMap {
         let height = self.altitude(u) as i32 + BOLT_RISE;
         let (bloodlusted, from_tower) = (u.statuses.bloodlust.is_on(), self.in_tower(u));
         let (owner, thrower, at) = (u.owner, u.id, (u.x, u.z));
+        self.units[i].show_itself();
         for (sign, hits) in [(1, false), (-1, true)] {
             let start = (
                 at.0.wrapping_add((sign * side.0) as u16),

@@ -311,6 +311,7 @@ impl GameMap {
         }
         let now = self.now;
         let p = &mut self.units[i];
+        p.show_itself();
         if !preaching(p) {
             p.face(first);
         }

@@ -324,12 +324,13 @@ impl UnitSprites {
             .shown_owner(now.tick)
             .tribe()
             .map_or(0, TribeId::as_usize);
-        let frames = self
-            .kinds
-            .get(kind)?
-            .get(tribe)?
-            .get(pose as usize)?
-            .get(art::shown_dir(shown, &unit.action, facing, yaw))?;
+        let frames = self.kinds.get(kind)?.get(tribe)?.get(pose as usize)?.get(
+            if unit.action == game_core::unit::Action::Tumbling && unit.motion.airborne() {
+                art::spun_dir(facing, now.tick, yaw)
+            } else {
+                art::shown_dir(shown, &unit.action, facing, yaw)
+            },
+        )?;
         let bored = matches!(pose, Pose::Scratch | Pose::Pushup)
             .then(|| art::bored(shown, unit.id, now.tick))
             .flatten();
@@ -1399,7 +1400,8 @@ fn animate_views(
         // on a tick whose mesh (its own small UV quad) doesn't - `set_if_neq` keeps this cheap either way.
         if let Some(f) = frame {
             let translucent = unit.is_some_and(|u| {
-                u.owner == PLAYER && (u.statuses.invisible.is_on() || u.statuses.ghost)
+                u.owner == PLAYER
+                    && (u.statuses.invisible.seen_through(now.tick) || u.statuses.ghost)
             });
             let material = if translucent {
                 ghost_material(&f.material, &mut ghosts, &mut sprite_mats)

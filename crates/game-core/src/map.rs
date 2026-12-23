@@ -6606,7 +6606,7 @@ mod tests {
     }
 
     #[test]
-    fn attacking_ends_the_attackers_own_invisibility_but_walking_does_not() {
+    fn a_fight_ends_both_fighters_invisibility_but_walking_to_it_does_not() {
         let (mut map, a, t) = invisibility_duel();
         map.unit_mut(a).unwrap().statuses.invisible =
             crate::status::Timed::steps(crate::status::INVIS_STEPS);
@@ -6635,9 +6635,24 @@ mod tests {
             Action::Attacking { .. }
         ));
         assert!(
-            !map.unit(a).unwrap().statuses.invisible.is_on(),
-            "attacking ends its own invisibility"
+            map.unit(a).unwrap().statuses.invisible.is_on(),
+            "on its way, still unseen"
         );
+        map.unit_mut(t).unwrap().statuses.invisible =
+            crate::status::Timed::steps(crate::status::INVIS_STEPS);
+        let fights = |map: &GameMap, u| {
+            map.unit(u)
+                .is_some_and(|u| matches!(u.action, Action::Melee { .. }))
+        };
+        (0..600)
+            .find(|_| {
+                map.tick();
+                fights(&map, a) && fights(&map, t)
+            })
+            .expect("they fight");
+        for u in [a, t] {
+            assert!(!map.unit(u).unwrap().statuses.invisible.is_on());
+        }
     }
 
     #[test]
