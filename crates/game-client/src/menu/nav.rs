@@ -18,6 +18,7 @@ pub enum Outcome {
     Resume,
     ToggleDev,
     ToggleHealthBars,
+    ToggleTooltips,
     ToggleAutosave,
     /// The game speed one step on, or back.
     CycleSpeed {
@@ -226,6 +227,7 @@ impl MenuNav {
             Action::Resume => Some(Outcome::Resume),
             Action::ToggleDev => Some(Outcome::ToggleDev),
             Action::ToggleHealthBars => Some(Outcome::ToggleHealthBars),
+            Action::ToggleTooltips => Some(Outcome::ToggleTooltips),
             Action::ToggleAutosave => Some(Outcome::ToggleAutosave),
             Action::Speed => Some(Outcome::CycleSpeed { back: false }),
             Action::Volume(slot) => Some(Outcome::CycleVolume(slot)),
@@ -258,6 +260,7 @@ impl MenuNav {
             Action::Volume(slot) => Some(Outcome::StepVolume(slot, delta.signum() * Level::STEP)),
             Action::ToggleDev => Some(Outcome::ToggleDev),
             Action::ToggleHealthBars => Some(Outcome::ToggleHealthBars),
+            Action::ToggleTooltips => Some(Outcome::ToggleTooltips),
             Action::ToggleAutosave => Some(Outcome::ToggleAutosave),
             Action::ToggleMuteAll => Some(Outcome::ToggleMuteAll),
             _ => None,

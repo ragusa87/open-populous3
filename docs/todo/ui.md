@@ -6,8 +6,7 @@ Open work on the in-game UI (panel, minimap, notifications, keymap) and the worl
 
 ## Notifications
 ui-and-editor.md "Notifications"; the list, falling icons, dialog and script commands are done.
-- [ ] A Return Zoom message on a right-click zoom; an alert's right click jumping back to the view it was made at
-  (rev/people.md).
+- [ ] An alert's right click jumping back to the view it was made at (rev/people.md).
 - [ ] [spec] The shape of the tribe colour drawn on an alert's icon (ours: a bar along the bottom edge [guess]); what
   sets the 800-turn flag on a deleted alert's place, and the global "alerts off" bit.
 - [ ] Dialog details (rev/ui.md "Planet view, dialog and panel details"): OK/Delete/keyboard OK shrink back into
@@ -28,7 +27,6 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   rating, taken as rising [guess]), how far the reincarnation site's area reaches (ours: 2 cells), and where the book
   button is on the panel.
 - [ ] Original panel leftovers (ui-and-editor.md "Original panel"):
-  - an option to turn the tooltips off;
   - pictures across resolutions as the original (scaled by width / 640 on both axes and centred,
     rev/ui.md "Panel size and screen resolution"): done on the Build page only, the other pages stretch
     them to their box;
@@ -60,8 +58,8 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   sprites, once they are game-core objects (client-side today).
 
 ## Keymap and tools
-- [ ] Original keymap (shortcuts.md, dev mode off): `\` follow the follower commanded
-  last; Stop and CastSelf have dev keys only.
+- [ ] Original keymap (shortcuts.md, dev mode off): Stop and CastSelf have dev keys only.
+- [ ] [spec] `\` (follow): what ends it in the original (ours: pressing it again, or the player moving the view).
 - [ ] [spec] Stored groups (shortcuts.md "Groups and panels"): whether a person can be in two, where Alt + 1-6 looks,
   what Shift + Backspace goes back to.
 

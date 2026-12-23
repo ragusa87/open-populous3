@@ -343,6 +343,7 @@ pub(crate) struct GameSetup<'w> {
     target: ResMut<'w, crate::boot::LoadTarget>,
     mixer: ResMut<'w, Mixer>,
     health_bars: ResMut<'w, crate::units::HealthBars>,
+    tooltips_off: ResMut<'w, crate::tooltip::TooltipsOff>,
     autosave: ResMut<'w, crate::savegame::Autosave>,
 }
 
@@ -553,6 +554,9 @@ fn apply(
         }
         Some(Outcome::ToggleHealthBars) => {
             game.health_bars.0 = !game.health_bars.0;
+        }
+        Some(Outcome::ToggleTooltips) => {
+            game.tooltips_off.0 = !game.tooltips_off.0;
         }
         Some(Outcome::ToggleAutosave) => {
             game.autosave.0 = !game.autosave.0;

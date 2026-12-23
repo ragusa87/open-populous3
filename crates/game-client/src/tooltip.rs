@@ -967,11 +967,16 @@ struct TooltipState {
     lost_at: Option<f32>,
 }
 
+/// The option that keeps every tooltip away, the world's and the panel's (the flyby's own still show).
+#[derive(Resource, Default, Clone, Copy, Debug)]
+pub struct TooltipsOff(pub bool);
+
 pub struct TooltipPlugin;
 
 impl Plugin for TooltipPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<IconImages>()
+            .init_resource::<TooltipsOff>()
             .init_resource::<ShownBars>()
             .add_systems(PreStartup, load_sprites)
             .add_systems(Startup, spawn_tooltip)
@@ -1019,10 +1024,11 @@ fn show_tooltip(
     time: Res<Time>,
     mouse: Res<ButtonInput<MouseButton>>,
     map: Res<CurrentMap>,
-    (hovered, spell, sim_now): (
+    (hovered, spell, sim_now, off): (
         Res<crate::hover::Hovered>,
         Res<crate::hud::spells::SelectedSpell>,
         Res<crate::sim_time::SimNow>,
+        Res<TooltipsOff>,
     ),
     heights: Res<ModelHeights>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
@@ -1063,7 +1069,7 @@ fn show_tooltip(
         return;
     };
     let now = time.elapsed_secs();
-    let target = match hovered.0.filter(|_| spell.0.is_none()) {
+    let target = match hovered.0.filter(|_| spell.0.is_none() && !off.0) {
         Some(crate::hover::HoverTarget::Building(id)) => Some(Target::Building(id)),
         Some(crate::hover::HoverTarget::Tree(i)) => Some(Target::Tree(i)),
         Some(crate::hover::HoverTarget::Totem(id)) => Some(Target::Totem(id)),

@@ -239,6 +239,7 @@ fn draw(
         pointer_drawn,
         pause_opened,
         autosave,
+        tooltips_off,
     } = &mut extra;
     pointer_drawn.0 = false;
     let Some(fe) = look.front.as_deref().filter(|_| look.draws(nav.page())) else {
@@ -255,6 +256,7 @@ fn draw(
     let shown = Shown {
         dev: dev.0,
         health_bars: health_bars.0,
+        tooltips: !tooltips_off.0,
         autosave: autosave.0,
         speed: *speed,
         mixer: *mixer,
@@ -375,6 +377,7 @@ struct DrawExtra<'w> {
     /// When the pause menu opened (its text fades in from then).
     pause_opened: Res<'w, PauseOpened>,
     autosave: Res<'w, crate::savegame::Autosave>,
+    tooltips_off: Res<'w, crate::tooltip::TooltipsOff>,
 }
 
 /// When the pause menu last opened, seconds of `Time`.

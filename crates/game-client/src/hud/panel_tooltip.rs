@@ -126,6 +126,7 @@ fn spawn_tooltip(mut commands: Commands) {
 fn show_tooltip(
     time: Res<Time>,
     texts: Res<Texts>,
+    off: Res<crate::tooltip::TooltipsOff>,
     windows: Query<&Window>,
     widgets: Query<(Entity, &Interaction, &HelpText)>,
     mut tip: Query<(&mut Text, &mut Node, &mut Visibility), With<TooltipText>>,
@@ -136,7 +137,7 @@ fn show_tooltip(
     };
     let hovered = widgets
         .iter()
-        .find(|(_, i, h)| **i != Interaction::None && h.0.is_some());
+        .find(|(_, i, h)| !off.0 && **i != Interaction::None && h.0.is_some());
     let now = time.elapsed_secs();
     match (hovered, *since) {
         (Some((e, ..)), Some((was, _))) if e == was => {}

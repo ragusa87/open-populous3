@@ -88,6 +88,7 @@ pub enum Action {
     Resume,
     ToggleDev,
     ToggleHealthBars,
+    ToggleTooltips,
     ToggleAutosave,
     Speed,
     Volume(Slot),
@@ -323,6 +324,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
                 line("Game speed", Action::Speed),
                 line("Dev mode", Action::ToggleDev),
                 line("Health bars", Action::ToggleHealthBars),
+                line("Tooltips", Action::ToggleTooltips),
                 line("Autosave", Action::ToggleAutosave),
                 line("Shortcuts", Action::Open(Page::Shortcuts)),
             ];
@@ -385,6 +387,7 @@ pub fn entries(page: Page, ctx: &Context) -> Vec<(String, Action)> {
 pub struct Shown {
     pub dev: bool,
     pub health_bars: bool,
+    pub tooltips: bool,
     pub autosave: bool,
     pub speed: GameSpeed,
     pub mixer: Mixer,
@@ -399,6 +402,7 @@ pub fn label((name, action): (&str, Action), shown: &Shown) -> String {
     match action {
         Action::ToggleDev => format!("{name}: {}", on_off(shown.dev)),
         Action::ToggleHealthBars => format!("{name}: {}", on_off(shown.health_bars)),
+        Action::ToggleTooltips => format!("{name}: {}", on_off(shown.tooltips)),
         Action::ToggleAutosave => format!("{name}: {}", on_off(shown.autosave)),
         Action::Speed => format!("{name}: x{}", shown.speed.times),
         Action::Volume(slot) => format!("{name}: {}%", shown.mixer.level(slot).percent()),
@@ -529,6 +533,7 @@ mod tests {
         let shown = Shown {
             dev: true,
             health_bars: false,
+            tooltips: true,
             autosave: false,
             speed: GameSpeed {
                 paused: false,
