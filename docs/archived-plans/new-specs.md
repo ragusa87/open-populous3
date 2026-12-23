@@ -1,6 +1,13 @@
 # Plan: the 2026-12-23 spec drop (52 backlog items)
 
-**Status (2026-12-23):** groups A and B done (three B items left, see their notes); groups C and D done. Next: groups E, F.
+> **Archived 2026-12-23**: done, read as history, not current state. Every item was implemented in its own commit
+> (from `c0fc45ba` to `92d16558`, after the spec commit `2cd0d1b8`) or left in its backlog file with its note: the
+> burning building's fire points (needs a `shapes.dat` parser), the shaman aboard casting and the guard post ring
+> (live checks first), natives tasks 1, 3, 5 and 15 (a `[spec]` question), the bonus objectives' human check with an
+> install. The behaviour is in the specs each commit names (ai-scripts.md, savegame.md, spells.md,
+> ui-and-editor.md, shortcuts.md, ...).
+
+**Status (2026-12-23):** done; the open boxes below were left in their backlog files.
 
 The spec commit `2cd0d1b8` added 52 implementation items to `docs/todo/*.md`. Each item's own text in its backlog
 file is the task (with its `rev/` section); this plan only orders them. One commit per item: code, tests, the
@@ -64,7 +71,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] mana.md: starting charges and spells per tribe.
 - [x] menu.md: campaign ability carry-over.
 - [x] menu.md: campaign bonus objectives.
-- [ ] menu.md: human check with an install (the user's, not ours).
+- [ ] menu.md: human check with an install (the user's, not ours). Left in the backlog.
 
 ## F. Interface
 - [x] ui.md: stored groups.
