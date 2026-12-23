@@ -270,10 +270,11 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   coverage"):
   - battle (a challenge or a melee starts), preaching (a preacher makes one of the player's sit down) and firebolt (a
     shot hits, 250 turns), each with its picture (176, 179, 178), between the player and another tribe. None within 12
-    half-cells of one of the same kind still up, or of one the player deleted in the last 200 turns (16 remembered);
-    one within 8 cells of the camera's look point is deleted by the client before its icon falls
-    (`messages::in_sight`), so its place stays quiet 200 turns too [ours] (the original remembers only the battle
-    family's places, 800 turns after a Shift + right click, none after a timeout, rev/ui.md same section);
+    half-cells of one of the same kind still up, or of a place where one was removed lately (`Messages::forget`, as
+    the original: the battle family only, on every removal but a timeout, 800 turns after a Shift + right click, 200
+    after an eviction, 16 places, a full list replacing the one with the least time left); one within 8 cells of the
+    camera's look point is deleted by the client before its icon falls (`messages::in_sight`, the original never
+    makes it), its place not remembered;
   - spell cast: another tribe's attack spell, when it leaves the shaman, wherever it is; its icon the spell's own
     panel icon, up for 120-720 turns by spell (`alerts::spell_timeout`);
   - worship: the last person to come and pray at a head is another tribe's, once until nobody prays there or the last

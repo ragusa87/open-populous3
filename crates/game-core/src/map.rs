@@ -2343,11 +2343,13 @@ impl GameMap {
                 None
             }
             Command::CloseMessage { delete, .. } => {
-                self.messages.close(delete);
+                self.messages.close(delete, self.now);
                 None
             }
-            Command::DeleteMessage { message, .. } => {
-                self.messages.delete(message, self.now);
+            Command::DeleteMessage {
+                message, by_hand, ..
+            } => {
+                self.messages.delete(message, by_hand, self.now);
                 None
             }
             Command::SetWorldView { player, on } => {

@@ -12,8 +12,10 @@ use crate::unit::torus_delta;
 
 /// No second alert of a kind this near another, nor near one the player deleted (world units: 12 half-cells).
 pub const NEAR: i32 = 12 * 256;
-/// The deleted alerts whose places are remembered, and for how long.
+/// The deleted battle alerts whose places are remembered, and for how long: removed by hand (Shift + right click),
+/// or any other way but a timeout (rev/ui.md "Alerts, group numbers and tower coverage" [exe]).
 pub const DELETED_KEPT: usize = 16;
+pub const DELETED_BY_HAND_FOR: Ticks = Ticks::new(800);
 pub const DELETED_FOR: Ticks = Ticks::new(200);
 
 /// The player the alerts are for.
@@ -159,20 +161,47 @@ mod tests {
 
     #[test]
     fn a_deleted_alerts_place_stays_quiet_a_while() {
-        let mut map = GameMap::sandbox_units();
         let kind = MessageKind::BattleAlert;
         let fight =
             |map: &mut GameMap| map.alert_battle(kind, (5000, 5000), TribeId::Red, TribeId::Blue);
+        let wait = |map: &mut GameMap, turns: u32| {
+            for _ in 0..turns {
+                map.now = map.now.next();
+            }
+        };
+        let mut map = GameMap::sandbox_units();
         fight(&mut map);
         let id = map.messages.list()[0].id;
-        map.messages.delete(id, map.now);
+        map.messages.delete(id, true, map.now);
         fight(&mut map);
         assert!(kinds(&map).is_empty());
-        for _ in 0..DELETED_FOR.get() {
-            map.now = map.now.next();
-        }
+        wait(&mut map, DELETED_FOR.get());
+        fight(&mut map);
+        assert!(kinds(&map).is_empty(), "by hand: 800 turns");
+        wait(&mut map, DELETED_BY_HAND_FOR.get() - DELETED_FOR.get());
         fight(&mut map);
         assert_eq!(kinds(&map), [kind]);
+
+        let mut map = GameMap::sandbox_units();
+        fight(&mut map);
+        for k in 1..=8u16 {
+            wait(&mut map, 1);
+            map.alert_battle(kind, (5000 + k * 4000, 5000), TribeId::Red, TribeId::Blue);
+        }
+        assert_eq!(kinds(&map).len(), 8, "the first one evicted");
+        map.messages.clear();
+        fight(&mut map);
+        assert!(kinds(&map).is_empty(), "an eviction is remembered too");
+        wait(&mut map, DELETED_FOR.get());
+        fight(&mut map);
+        assert_eq!(kinds(&map), [kind], "200 turns");
+
+        let mut map = GameMap::sandbox_units();
+        fight(&mut map);
+        let id = map.messages.list()[0].id;
+        map.messages.delete(id, false, map.now);
+        fight(&mut map);
+        assert_eq!(kinds(&map), [kind], "a fight in sight: nothing kept");
     }
 
     #[test]

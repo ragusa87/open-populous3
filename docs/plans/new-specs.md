@@ -20,7 +20,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] tick.md: side-step timing.
 - [x] ui.md: `\` follow.
 - [x] ui.md: an alert icon's tribe colour bar.
-- [ ] ui.md: deleted alert places.
+- [x] ui.md: deleted alert places.
 
 ## B. Buildings, huts and vehicles
 - [ ] buildings.md: a refused plan's message only after a refused click.

@@ -39,6 +39,14 @@ impl MessageKind {
         Self::FireboltAlert,
     ];
 
+    /// The battle family: battle, preaching and firebolt alerts.
+    pub fn is_battle(self) -> bool {
+        matches!(
+            self,
+            Self::BattleAlert | Self::PreachAlert | Self::FireboltAlert
+        )
+    }
+
     /// How long it stays by default; None: until deleted.
     pub fn timeout(self) -> Option<Ticks> {
         match self {
@@ -175,7 +183,7 @@ pub struct Messages {
     /// The tips already given this game (`tip`).
     #[serde(default)]
     tips: Vec<u16>,
-    /// Where the player deleted an alert, and when: none of the same kind near there for a while (alerts.rs).
+    /// Where a battle alert was removed, and until when none of the same kind comes near there (alerts.rs).
     #[serde(default)]
     deleted: Vec<((u16, u16), Tick)>,
 }
@@ -205,10 +213,10 @@ impl Messages {
             && self.list.iter().filter(|m| m.kind == kind).count() >= cap
             && let Some(i) = self.list.iter().position(|m| m.kind == kind)
         {
-            self.remove_at(i);
+            self.forget(i, crate::alerts::DELETED_FOR, now);
         }
         if self.list.len() >= MAX_MESSAGES {
-            self.remove_at(0);
+            self.forget(0, crate::alerts::DELETED_FOR, now);
         }
         self.next += 1;
         let id = Id::from_raw(self.next);
@@ -295,41 +303,59 @@ impl Messages {
         }
     }
 
-    /// OK (`delete`: Delete) on the open dialog: it closes, its message goes if deleted or `delete_on_ok`; the next
-    /// unseen auto-open message opens.
-    pub fn close(&mut self, delete: bool) {
+    /// OK (`delete`: Delete) on the open dialog at turn `now`: it closes, its message goes if deleted or
+    /// `delete_on_ok`; the next unseen auto-open message opens.
+    pub fn close(&mut self, delete: bool, now: Tick) {
         if let Some(Dialog::Message(id)) = self.open.take()
             && let Some(i) = self.list.iter().position(|m| m.id == id)
             && (delete || self.list[i].delete_on_ok)
         {
-            self.list.remove(i);
+            self.forget(i, crate::alerts::DELETED_FOR, now);
         }
         self.open_next_auto();
     }
 
-    /// Shift + right click: the message goes (its dialog too if open).
-    pub fn delete(&mut self, id: MessageId, now: Tick) {
+    /// The message goes (its dialog too if open): by hand, Shift + right click; else the client's alert of a fight
+    /// in sight, which the original never makes (nothing remembered).
+    pub fn delete(&mut self, id: MessageId, by_hand: bool, now: Tick) {
         if let Some(i) = self.list.iter().position(|m| m.id == id) {
-            if let (Some(_), Some(zoom)) = (self.list[i].about, self.list[i].zoom) {
-                if self.deleted.len() >= crate::alerts::DELETED_KEPT {
-                    self.deleted.remove(0);
-                }
-                self.deleted.push((zoom.at, now));
+            if by_hand {
+                self.forget(i, crate::alerts::DELETED_BY_HAND_FOR, now);
+            } else {
+                self.remove_at(i);
             }
-            self.remove_at(i);
         }
     }
 
-    /// Whether an alert of `kind` near `at` is still up, or the player deleted one near there lately.
+    /// Message `i` goes; a battle alert's place is kept quiet `for_` turns, the entry with the least time left
+    /// making room when the list is full.
+    fn forget(&mut self, i: usize, for_: Ticks, now: Tick) {
+        let m = &self.list[i];
+        if m.kind.is_battle()
+            && let Some(zoom) = m.zoom
+        {
+            let until = now.plus(for_);
+            if self.deleted.len() >= crate::alerts::DELETED_KEPT
+                && let Some(k) =
+                    (0..self.deleted.len()).min_by_key(|&k| self.deleted[k].1.since(now))
+            {
+                self.deleted.remove(k);
+            }
+            self.deleted.push((zoom.at, until));
+        }
+        self.remove_at(i);
+    }
+
+    /// Whether an alert of `kind` near `at` is still up, or one was removed near there lately.
     pub fn alerted_near(&self, kind: MessageKind, at: (u16, u16), now: Tick) -> bool {
-        use crate::alerts::{DELETED_FOR, near};
+        use crate::alerts::near;
         self.list
             .iter()
             .any(|m| m.kind == kind && m.zoom.is_some_and(|z| near(z.at, at)))
             || self
                 .deleted
                 .iter()
-                .any(|&(spot, t)| near(spot, at) && (now.since(t) as u32) < DELETED_FOR.get())
+                .any(|&(spot, until)| near(spot, at) && until.since(now) > 0)
     }
 
     /// `CLEAR_ALL_MSG`: every message goes, a plain dialog stays.
@@ -443,7 +469,7 @@ mod tests {
         m.set_auto_open();
         assert_eq!(m.dialog(), Some(Dialog::Message(id)));
         assert!(m.holds_turn());
-        m.close(false);
+        m.close(false, Tick::ZERO);
         assert!(!m.holds_turn());
         assert!(m.get(id).is_some(), "OK keeps it");
     }
@@ -456,7 +482,7 @@ mod tests {
         m.last_mut().unwrap().delete_on_ok = true;
         assert_eq!(m.get(id).unwrap().buttons(), Buttons::Ok);
         assert!(m.open(id));
-        m.close(false);
+        m.close(false, Tick::ZERO);
         assert!(m.get(id).is_none());
     }
 
@@ -468,9 +494,9 @@ mod tests {
         let b = m.add(MessageKind::Information, T, Tick::ZERO);
         m.set_auto_open();
         assert_eq!(m.dialog(), Some(Dialog::Message(a)));
-        m.close(true);
+        m.close(true, Tick::ZERO);
         assert_eq!(m.dialog(), Some(Dialog::Message(b)));
-        m.close(false);
+        m.close(false, Tick::ZERO);
         assert_eq!(m.dialog(), None, "seen once, not again");
     }
 
@@ -525,7 +551,7 @@ mod tests {
         let mut m = Messages::default();
         let id = m.add(MessageKind::Objective, T, Tick::ZERO);
         m.open(id);
-        m.delete(id, Tick::ZERO);
+        m.delete(id, true, Tick::ZERO);
         assert!(!m.holds_turn());
     }
 }

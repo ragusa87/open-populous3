@@ -105,6 +105,7 @@ fn fall(
         schedule.0.issue(Command::DeleteMessage {
             player: PLAYER,
             message,
+            by_hand: false,
         });
     }
     let list: Vec<(MessageId, u32)> = map
@@ -241,6 +242,7 @@ fn icon_clicks(
         schedule.0.issue(Command::DeleteMessage {
             player: PLAYER,
             message: m.id,
+            by_hand: true,
         });
     }
     if action.open {

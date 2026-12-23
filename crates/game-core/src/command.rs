@@ -150,10 +150,13 @@ pub enum Command {
     },
     /// OK (`delete`: Delete) on the open message dialog (`Messages::close`); applied while the dialog holds the turn.
     CloseMessage { player: TribeId, delete: bool },
-    /// Shift + right click on a message's icon: it goes (`Messages::delete`).
+    /// Shift + right click on a message's icon (`by_hand`), or the client's alert of a fight in sight: it goes
+    /// (`Messages::delete`).
     DeleteMessage {
         player: TribeId,
         message: crate::message::MessageId,
+        #[serde(default)]
+        by_hand: bool,
     },
     /// The player's camera enters (`on`) or leaves the planet view (`GameMap::world_view`).
     SetWorldView { player: TribeId, on: bool },

@@ -7,11 +7,6 @@ Open work on the in-game UI (panel, minimap, notifications, keymap) and the worl
 ## Notifications
 ui-and-editor.md "Notifications"; the list, falling icons, dialog and script commands are done.
 - [ ] An alert's right click jumping back to the view it was made at (rev/people.md).
-- [ ] Deleted alert places as the original (same section): remember only the battle family's (battle, preaching,
-  firebolt), on every removal but a timeout (the dialog's Delete and an eviction too), 800 turns after a Shift +
-  right click and 200 otherwise, a full list replacing the entry with the least time left (ours: every alert with a
-  place, Shift + right click and `in_sight` only, 200 turns, oldest first). The "alerts off" bit has no setter:
-  nothing to do.
 - [ ] An icon pushing the one above it as the original (it passes speed along the stack; ours clamps).
 - [ ] Call to arms (rev/ui.md "Alerts, group numbers and tower coverage", "Call to arms: who
   answers"): the original sends the answerers as one attack group on the tower's door area, the fight picked

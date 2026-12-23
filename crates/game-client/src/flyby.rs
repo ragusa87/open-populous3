@@ -420,7 +420,7 @@ mod tests {
         assert!(space_skips(&map), "a box open outside the tutorial");
         map.tutorial = true;
         assert!(!space_skips(&map));
-        map.messages.close(false);
+        map.messages.close(false, map.now);
         assert!(space_skips(&map), "the box closed");
     }
     use crate::camera::PITCH_RANGE;
