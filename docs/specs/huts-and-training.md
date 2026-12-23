@@ -159,15 +159,15 @@ hut (max size) hides the red bar, it does not show it at 0.
      (1800), every 128 turns (10.7 s), while the next size would fit, the first occupant brave with nothing in
      hand goes out to cut a load and comes back in. The tree is the first with wood in the hut's search order
      (`hut_growth::wood_search_rank`, rev/buildings.md "Who builds the next size"): rings of whole cells round
-     the door's cell, out to ring 16, each clockwise from straight out of the door [ours, to change: the original
-     walks each ring in the file order of `data/MWSEARCH.DAT`, starting from the side opposite the door (straight
-     back towards the hut) and turning +z -> +x -> -z -> -x, rev/buildings.md "Who builds the next size"], on
-     explored cells only for a tribe with fog. Pieces of wood on the ground count like trees, as in
+     the door's cell, out to ring 16, each walked as `data/MWSEARCH.DAT`'s order: from the side opposite the door
+     (straight back towards the hut), turning +z -> +x -> -z -> -x whatever the facing; on explored cells only for a
+     tribe with fog. Pieces of wood on the ground count like trees, as in
      the original. With neither the hut is flagged "no wood nearby" (`Building::no_wood_nearby`, cleared at
      each try; its tooltip says so). Very likely the community's "three pieces start the upgrade, only two are
-     used". Ours keeps that wood in the brave's hands, delivered to the next size's site when it builds it [ours, to change]; the
-     original's brave drops it as wood piles at the hut's door before going back in, and the new site's builders
-     find it like any piece of wood on the ground (rev/buildings.md "Who builds the next size").
+     used". The brave drops its load as wood piles at the
+     hut's door before going back in (`GameMap::come_in`: anyone entering a building puts down what it carries at
+     the door), and the new site's builders find it like any piece of wood on the ground (rev/buildings.md "Who
+     builds the next size").
 
    Damage while growing [ours, unsure, not traced]: the growing part takes the damage first, like extra health
    on top of the hut; once it is gone, the hut falls back to its size before growing (the growth is lost) and

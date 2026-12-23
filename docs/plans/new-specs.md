@@ -25,7 +25,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 ## B. Buildings, huts and vehicles
 - [x] buildings.md: a refused plan's message only after a refused click.
 - [x] buildings.md: the bred brave's star at the door.
-- [ ] buildings.md: hut pre-gathering (wood dropped at the door, search order).
+- [x] buildings.md: hut pre-gathering (wood dropped at the door, search order).
 - [ ] buildings.md: the levelling's two flags.
 - [ ] buildings.md: burning building's fires from the shape file.
 - [ ] units.md: vehicle huts' idle crew point.

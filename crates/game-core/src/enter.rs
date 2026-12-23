@@ -130,9 +130,15 @@ impl GameMap {
         self.units[i].go_enter(building, door);
     }
 
-    /// Unit `i` is at the door of the building `building`: in it goes if there is room, else it stays
-    /// at the door, idle.
+    /// Unit `i` is at the door of the building `building`: it puts down the wood it carries there, a pile a piece
+    /// (rev/buildings.md "Who builds the next size", "Where the load goes" [exe]); in it goes if there is room, else
+    /// it stays at the door, idle.
     pub(crate) fn come_in(&mut self, i: usize, building: BuildingId) {
+        let u = &mut self.units[i];
+        let at = (u.x, u.z);
+        for _ in 0..std::mem::take(&mut u.carrying) {
+            self.wood.push(crate::wood::WoodPiece::new(at.0, at.1));
+        }
         let Some(b) = self.building(building).cloned() else {
             return;
         };

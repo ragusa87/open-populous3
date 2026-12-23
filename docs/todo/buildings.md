@@ -79,10 +79,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
-- [ ] Hut pre-gathering as the original (rev/buildings.md "Who builds the next size"): the brave drops its load as
-  wood piles at the hut's door before going back in (ours: kept in hand, delivered to the next size's site); the
-  wood search walks each ring in `data/MWSEARCH.DAT`'s order from the side opposite the door, +z -> +x -> -z -> -x
-  (ours: clockwise from straight out of the door).
 - [ ] Training queue, late arrivals: someone let in while another is still walking in restarts its order and joins the
   back of the queue (rev/buildings.md "The queue at the door"); ours only lets one walk in at a time.
 - [ ] [spec] A specialist inside an idle training hut gives way to a brave waiting (rev/buildings.md "The queue at
