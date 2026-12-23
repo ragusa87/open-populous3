@@ -138,6 +138,9 @@ const PANIC_REACH: i32 = 1024;
 pub const BURN_TICKS: Ticks = Ticks::new(70);
 /// On fire: lost a turn is its own max health divided by this, confirmed.
 pub const BURN_DIVISOR: u16 = 32;
+/// How long someone struck by lightning still flies about before falling dead (rev/fire.md "Lightning, from cast
+/// to corpse", measured).
+pub const STRUCK_TICKS: Ticks = Ticks::new(17);
 /// Someone on fire turns to a fresh random heading this often.
 pub const BURN_TURN: u32 = 8;
 /// A trail (`Unit::trail`) has embers in its smoke while it has more than this many turns left, and what someone on
@@ -150,17 +153,6 @@ pub const BURNING_TRAIL: u8 = 4;
 pub const HARD_LANDING: i16 = -200;
 /// `FALL_OUT_OF_WW_DAMAGE` [exe, measured]: not in `constant.dat`, so no balance entry.
 pub const FALL_DAMAGE: u16 = 700;
-
-/// What a hard landing at vertical speed `speed` costs: `FALL_DAMAGE` (measured on blown landings); out of a
-/// whirlwind, `FALL_DAMAGE` per `HARD_LANDING` of speed, so a brave thrown from the top of the funnel dies and a
-/// warrior survives (`[ours]`, reported, not traced: the trace has one flat amount, docs/todo whirlwind).
-pub fn fall_damage(speed: i16, out_of_whirlwind: bool) -> u16 {
-    if !out_of_whirlwind {
-        return FALL_DAMAGE;
-    }
-    (FALL_DAMAGE as i32 * speed as i32 / HARD_LANDING as i32)
-        .clamp(FALL_DAMAGE as i32, u16::MAX as i32) as u16
-}
 
 /// Ground recovery (`Action::Settling`, rev/combat.md "Tumbling and ground recovery"): each wait round is
 /// `4..=31` turns [exe, measured], rolled off the shared LCG there.
@@ -773,7 +765,7 @@ pub enum UnitEvent {
     FireSitePillar {
         slot: u8,
     },
-    /// Thrown, it hit the ground hard (`HARD_LANDING`): the caller hurts it `damage` (`fall_damage`).
+    /// Thrown, it hit the ground hard (`HARD_LANDING`): the caller hurts it `damage`.
     HardLanding {
         damage: u16,
     },
@@ -879,12 +871,13 @@ pub struct Unit {
     /// An Angel of Death's own state, its flight, kills and remaining life: `None` for everyone else, always
     /// `Some` for one (`GameMap::tend_angels_of_death`, `angel_of_death.rs`).
     pub angel: Option<crate::angel_of_death::Angel>,
-    /// Thrown out of a whirlwind and not landed yet: its landing hurts by its speed (`fall_damage`).
-    pub out_of_whirlwind: bool,
     /// Turns it still trails smoke, with embers while above `TRAIL_EMBERS` (rev/spells.md "Blast push and flight"),
     /// only seen.
     #[serde(default)]
     pub trail: u8,
+    /// Struck by lightning, it falls dead when this ends (`strike`).
+    #[serde(default)]
+    struck: Option<Countdown>,
     /// Pushed by a simple blast this turn (`blast_pushed`): this turn's move is two steps ("Blast push and flight").
     blast_pushed: bool,
     /// Walking on a direct move order (`Unit::order`, a player's or a script's): it may count as arrived short of
@@ -950,8 +943,8 @@ impl Unit {
             health: Health::full(kind.max_health()),
             speed: kind.default_speed(),
             hurt: Hurt::default(),
-            out_of_whirlwind: false,
             trail: 0,
+            struck: None,
             blast_pushed: false,
             ordered_move: false,
             brisk: 0,
@@ -1549,6 +1542,13 @@ impl Unit {
         ground: &impl Ground,
         site: Option<&ReincarnationSite>,
     ) -> Option<UnitEvent> {
+        if let Some(left) = &mut self.struck
+            && left.tick()
+        {
+            self.struck = None;
+            self.die(true);
+            return Some(UnitEvent::Died);
+        }
         let lead = self
             .lead
             .take()
@@ -1944,7 +1944,7 @@ impl Unit {
             #[cfg(test)]
             Action::Gathered { .. } => {}
             Action::Tumbling => {
-                if settled {
+                if settled && self.struck.is_none() {
                     // A fatal hit taken mid-tumble is held off (`take_damage`'s own `!self.thrown()` guard,
                     // `thrown()` true for the whole of `Action::Tumbling`) rather than lost: catch up on it now
                     // that the hold-off itself is ending, instead of settling back to Idle at zero health.
@@ -2110,7 +2110,7 @@ impl Unit {
     }
 
     /// Whether it heals on a `HEAL_EVERY` turn: alive and on the ground, fighting or not, but not while drowning,
-    /// stranded (losing life) or freshly struck by lightning, nor for a kind that never heals.
+    /// stranded (losing life) or struck by lightning, nor for a kind that never heals.
     pub fn heals(&self) -> bool {
         self.kind.stats().heal.is_some()
             && self.is_alive()
@@ -2124,7 +2124,6 @@ impl Unit {
                     | Action::Tumbling
                     | Action::Whirled { .. }
             )
-            && !self.statuses.struck_by_lightning.is_on()
     }
 
     /// Its turn of healing (`HEAL_EVERY`), if it `heals`: already full (or past it, by up to one heal, "Health and
@@ -2244,7 +2243,7 @@ impl Unit {
     /// (in the air, or still tumbling to a halt on the ground it fell on) it falls dead on: death comes once it
     /// settles (`touch_down`, the `Action::Tumbling` tick arm; rev/people.md "Health and healing").
     pub fn take_damage(&mut self, amount: u16) -> bool {
-        if !self.is_alive() {
+        if !self.is_alive() || self.health.is_zero() {
             return false;
         }
         let dead = self.health.damage(amount);
@@ -2258,21 +2257,37 @@ impl Unit {
     /// (`hurt.rs`), so no emitter has to track either on its own (docs/specs/coordinators.md "World events"); the
     /// health loss and death itself are `take_damage`'s, unchanged.
     pub(crate) fn take_hit(&mut self, amount: u16, kind: DamageKind, from: Option<Owner>) -> bool {
-        if !self.is_alive() {
+        if !self.is_alive() || self.health.is_zero() {
             return false;
         }
         self.hurt.hit(from);
         let dead = self.take_damage(amount);
         if dead {
             self.hurt.died_from(kind);
-        } else if kind == DamageKind::Lightning {
-            // "Health and healing": state 44 ("struck by lightning") blocks the life step like dying does; a
-            // survivor's exact duration isn't traced (every current lightning hit kills outright, docs/todo/spells.md
-            // "Combat"), so this is a tagged guess kept short, reusing the status step rhythm.
-            self.statuses.struck_by_lightning =
-                crate::status::Timed::steps(crate::status::LIGHTNING_STRUCK_STEPS);
         }
         dead
+    }
+
+    /// Struck by `from`'s lightning ("Lightning, from cast to corpse"): no health left and nothing saves it, but it
+    /// falls dead only `STRUCK_TICKS` turns later, wherever the strike's blast has thrown it by then. False if it
+    /// was dead already.
+    pub(crate) fn strike(&mut self, from: Owner) -> bool {
+        if !self.is_alive() || self.health.is_zero() {
+            return false;
+        }
+        self.drop_plans();
+        self.resume_attack = None;
+        self.hurt.hit(Some(from));
+        self.health.damage(u16::MAX);
+        self.hurt.died_from(DamageKind::Lightning);
+        self.struck = Some(Countdown::new(STRUCK_TICKS));
+        self.action = Action::Tumbling;
+        true
+    }
+
+    /// Turns since lightning struck it, while it is still to fall dead.
+    pub fn struck_for(&self) -> Option<Ticks> {
+        self.struck.map(|left| left.done())
     }
 
     /// Which spirit-rise variant starts now (rev/people.md "Death and the spirit rise") [exe, confirmed]:
@@ -2320,7 +2335,6 @@ impl Unit {
             return None;
         }
         let cell = self.cell();
-        let whirled = std::mem::take(&mut self.out_of_whirlwind);
         // Blown, it stays blown on the ground (`sliding`) until it settles: its death or drowning waits for that
         // ("Knockback and landing").
         if self.action == Action::Tumbling {
@@ -2332,7 +2346,7 @@ impl Unit {
             && !is_sea(ground.terrain(), cell)
         {
             return Some(UnitEvent::HardLanding {
-                damage: fall_damage(touchdown.speed, whirled),
+                damage: FALL_DAMAGE,
             });
         }
         if self.sliding() {
@@ -2498,7 +2512,6 @@ impl Unit {
     /// Thrown out of a whirlwind's spiral at `velocity`, by tribe `by`'s spell: an ordinary tumble from there.
     pub(crate) fn thrown_by(&mut self, velocity: Velocity, by: Option<Owner>) {
         self.hurt.hit(by);
-        self.out_of_whirlwind = true;
         self.motion = Motion::flying(velocity, self.motion.height.unwrap_or(0));
         self.action = Action::Tumbling;
     }
@@ -4484,16 +4497,6 @@ mod tests {
     }
 
     #[test]
-    fn out_of_a_whirlwind_the_fall_hurts_by_its_speed_killing_a_brave_from_the_top() {
-        assert_eq!(fall_damage(-376, false), FALL_DAMAGE);
-        assert_eq!(fall_damage(-200, true), FALL_DAMAGE);
-        assert!(
-            fall_damage(-376, true) >= 1000 && fall_damage(-376, true) < 1800,
-            "a brave dies, a warrior lives"
-        );
-    }
-
-    #[test]
     fn a_hard_landing_off_the_sea_is_reported_once_a_soft_one_is_not() {
         let mut t = land();
         let (mut u, site) = shaman_at((10, 10));
@@ -4601,27 +4604,34 @@ mod tests {
     }
 
     #[test]
-    fn surviving_a_lightning_hit_blocks_healing_for_a_while() {
-        let (s, _) = shaman_at((10, 10));
-        let mut u = Unit {
-            health: Health::new(SHAMAN_MAX_HEALTH - 100, SHAMAN_MAX_HEALTH),
-            ..s
-        };
-        assert!(u.heals());
-        assert!(
-            !u.take_hit(10, DamageKind::Lightning, Some(Owner::Tribe(TribeId::Red))),
-            "hurt, not killed"
-        );
-        assert!(!u.heals(), "struck: no healing for a while");
-        u.heal();
-        assert_eq!(
-            u.health.current(),
-            SHAMAN_MAX_HEALTH - 110,
-            "the hit's own damage, no heal added"
-        );
-        let last = 8 * u32::from(crate::status::LIGHTNING_STRUCK_STEPS);
-        (0..last).for_each(|n| u.statuses.tick(crate::time::Tick::from_wire(n), 0));
-        assert!(u.heals(), "worn off");
+    fn struck_by_lightning_it_dies_17_turns_later_in_the_air_or_at_sea() {
+        let mut t = land();
+        for (x, z) in (0..30).flat_map(|z| (0..30).map(move |x| (x, z))) {
+            t.set(x, z, 0);
+        }
+        for airborne in [true, false] {
+            let (mut u, site) = shaman_at((10, 10));
+            assert!(u.strike(Owner::Tribe(TribeId::Red)));
+            assert!(!u.strike(Owner::Tribe(TribeId::Red)), "once");
+            assert!(!u.take_hit(100, DamageKind::Blast, None), "killed already");
+            if airborne {
+                u.fling(Velocity::new(0, 512, 0), 0);
+            }
+            for k in 1..STRUCK_TICKS.get() {
+                assert_eq!(u.tick(Tick::from_wire(k), &t, Some(&site)), None);
+                assert!(u.is_alive() && !u.heals(), "turn {k}: {:?}", u.action);
+            }
+            let end = u.tick(Tick::from_wire(17), &t, Some(&site));
+            assert_eq!(end, Some(UnitEvent::Died), "airborne {airborne}");
+            assert!(!u.is_alive());
+            assert_eq!(
+                (u.last_attacker(), u.death_cause()),
+                (
+                    Some(Owner::Tribe(TribeId::Red)),
+                    Some(DamageKind::Lightning)
+                )
+            );
+        }
     }
 
     #[test]

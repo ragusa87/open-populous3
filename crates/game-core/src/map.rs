@@ -1939,7 +1939,12 @@ impl GameMap {
                 None
             }
             Spell::Lightning { at } => {
-                self.add_effect(crate::lightning::effect(player, at));
+                let person = self.cast_on(&spell).is_some();
+                let caster = self.shaman_of(player).map(|s| (s.x, s.z));
+                let bolt = caster
+                    .filter(|_| !person)
+                    .map(|from| crate::lightning::short_of(at, from));
+                self.add_effect(crate::lightning::effect_from(player, at, bolt));
                 self.lightning_executes(player);
                 None
             }
@@ -3436,6 +3441,10 @@ impl GameMap {
                 }
                 None
             }
+            WorldEvent::Strike { unit, from } => {
+                self.strike_unit(unit, from);
+                None
+            }
             WorldEvent::Trail { unit, turns } => {
                 let roll = (self.rng.next_u32() % crate::blast::TRAIL_TURNS.1) as u8;
                 if let Some(u) = self.unit_mut(unit) {
@@ -3789,6 +3798,25 @@ impl GameMap {
                 )
             }
             None => false,
+        }
+    }
+
+    /// Struck by `from`'s lightning, if that hurts it: its kill counted now, its death later (`Unit::strike`).
+    fn strike_unit(&mut self, unit: UnitId, from: Owner) {
+        let Some(i) = self
+            .unit_index(unit)
+            .filter(|&i| crate::effect::hurts(&self.units[i], DamageKind::Lightning, Some(from)))
+        else {
+            return;
+        };
+        if self.units[i].statuses.ghost {
+            return self.destroy_ghost(unit);
+        }
+        if self.units[i].strike(from)
+            && let (Some(victim), Some(killer)) = (self.units[i].owner.tribe(), from.tribe())
+        {
+            self.ai_record_sortie_damage(killer, Target::Unit(unit), u16::MAX);
+            self.kills[killer.as_usize()][victim.as_usize()] += 1;
         }
     }
 
@@ -5380,15 +5408,21 @@ mod tests {
         let shaman = map.shaman_of(TribeId::Blue).unwrap();
         let at = (shaman.x, shaman.z);
         map.add_effect(crate::lightning::effect(TribeId::Red, at));
-        map.tick();
+        let mut before = map.mana_held(TribeId::Blue);
+        for _ in 0..=crate::unit::STRUCK_TICKS.get() + 1 {
+            map.tick();
+            if map.shaman_of(TribeId::Blue).is_none_or(|s| !s.is_alive()) {
+                break;
+            }
+            before = map.mana_held(TribeId::Blue);
+        }
         assert!(
             map.shaman_of(TribeId::Blue).is_none_or(|s| !s.is_alive()),
             "test setup: the lightning killed her"
         );
-        assert_eq!(
-            map.mana_held(TribeId::Blue),
-            crate::mana::Mana(75),
-            "caught within the same tick the lightning killed her"
+        assert!(
+            map.mana_held(TribeId::Blue).0 < before.0,
+            "caught within the same tick she died"
         );
     }
 
@@ -6604,9 +6638,16 @@ mod tests {
             "released, not struck yet"
         );
         m.run(Ticks::new(2));
+        let struck = |m: &GameMap, id| m.unit(id).is_some_and(|u| u.struck_for().is_some());
         assert_eq!(
-            crowd.iter().filter(|&&id| dead(&m, id)).count(),
+            crowd.iter().filter(|&&id| struck(&m, id)).count(),
             crate::lightning::KILLS
+        );
+        m.run(crate::unit::STRUCK_TICKS);
+        assert!(
+            crowd[..crate::lightning::KILLS]
+                .iter()
+                .all(|&id| dead(&m, id))
         );
         assert!(
             !dead(&m, next_cell),

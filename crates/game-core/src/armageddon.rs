@@ -825,7 +825,7 @@ mod tests {
                 .any(|(_, e)| matches!(e.kind, crate::effect::EffectKind::Lightning(_))),
             "a bolt to draw"
         );
-        map.tick();
+        map.run(crate::unit::STRUCK_TICKS);
         assert!(
             matches!(her(&map, TribeId::Red).action, Action::Dying { .. }),
             "struck down: {:?}",
@@ -847,7 +847,7 @@ mod tests {
             .position(|u| u.owner == Owner::Tribe(TribeId::Red) && u.kind == UnitKind::Shaman)
             .unwrap();
         map.units[i].statuses.shield = crate::status::Timed::steps(crate::status::SHIELD_STEPS);
-        map.run(Ticks::new(2));
+        map.run(Ticks::new(2 + crate::unit::STRUCK_TICKS.get()));
         assert!(
             !her(&map, TribeId::Red).is_alive(),
             "her shield dropped first"
@@ -1143,7 +1143,7 @@ mod tests {
                 (at.0 + (ARENA_HALF_CELLS * CELL + CELL / 2) as u16, at.1),
             )
             .id;
-        map.run(Ticks::new(2));
+        map.run(Ticks::new(2 + crate::unit::STRUCK_TICKS.get()));
         assert!(
             !map.unit(out).is_some_and(Unit::is_alive),
             "past the slopes' top"

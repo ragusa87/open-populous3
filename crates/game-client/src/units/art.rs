@@ -3,7 +3,6 @@
 //! everything else generated (`procedural`). Which frame to show is decided here from the simulated action.
 
 use crate::sim_time::{SimNow, progress};
-use game_core::effect::DamageKind;
 use game_core::idle;
 use game_core::map::Lcg;
 use game_core::time::{TICKS_PER_SECOND, Tick, Ticks};
@@ -268,8 +267,8 @@ fn challenge_pose(role: game_core::challenge::Role, carrying: bool) -> Pose {
 /// of the shortest of the 3 original anims (animations.md 48-50) at an ordinary 6 fps.
 const TAUNT_DISPLAY: Ticks = Ticks::new(12);
 
-/// The pose `u` is drawn in: aboard a vehicle and idle or waiting to throw, pedalling it; killed by
-/// lightning, carbonized until its spirit rises; waiting in a challenge and recently taunted, one of 3;
+/// The pose `u` is drawn in: aboard a vehicle and idle or waiting to throw, pedalling it; struck by
+/// lightning, carbonized a turn before it tumbles (rev/fire.md "Lightning, from cast to corpse"); waiting in a challenge and recently taunted, one of 3;
 /// else by its action (`pose_for`). `kind`: the kind it is shown as (`Unit::shown_kind`), for its bored pose.
 /// `now`: the drawn moment, for the taunt's own short display window.
 pub fn pose_of(u: &game_core::unit::Unit, kind: UnitKind, now: Tick) -> Pose {
@@ -292,10 +291,10 @@ pub fn pose_of(u: &game_core::unit::Unit, kind: UnitKind, now: Tick) -> Pose {
             Pose::Idle
         };
     }
-    if matches!(u.action, Action::Dying { .. } | Action::Dead { .. })
-        && u.death_cause() == Some(DamageKind::Lightning)
-    {
-        return Pose::Carbonized;
+    match u.struck_for().map(|t| t.get()) {
+        Some(0 | 1) => return Pose::Idle,
+        Some(2) => return Pose::Carbonized,
+        _ => {}
     }
     if let Action::Challenge {
         role: game_core::challenge::Role::Waiting,

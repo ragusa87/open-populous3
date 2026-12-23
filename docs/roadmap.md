@@ -28,8 +28,8 @@ trace notes.
 | Spell | Status | Notes |
 |---|---|---|
 | Blast | Partial | Push, damage, tumble physics, building damage and the fireball flying from the shaman all match the trace, with its smoke and trails. |
-| Lightning | Partial | Kill, building fire, tree burn and the carbonized victim implemented; the strike does not panic survivors (settled). Missing: the 17-turn struck status, victims thrown. |
-| Whirlwind (tornado) | Partial | Funnel, steering, lifting and throwing people (hard landing), wood torn off buildings and trees, carried debris, its look (original sprites or ours). Missing: bees caught, its sounds. |
+| Lightning | Partial | Victims struck, thrown and dead 17 turns later, building fire, tree burn; the strike does not panic survivors (settled). Our own bolt look. |
+| Whirlwind (tornado) | Partial | Funnel, steering, lifting and throwing people (hard landing), wood torn off buildings and trees, carried debris, its look (original sprites or ours). Missing: bees caught. |
 | Swarm (insect plague) | Partial | Wandering cloud, stinging, raiding and vehicle eviction implemented. Open: the 30-per-tribe/oldest-first cap, a planet view icon. |
 | Invisibility | Partial | Targeting exclusion, early end on attack, own units drawn translucent and its sounds implemented. Missing: enemy invisible units hidden entirely, flicker. |
 | Hypnotism | Partial | Capture, recast priority, revert-on-timeout and the "stays permanent if the original tribe is wiped out" rule are all implemented and fairly settled. |
@@ -39,7 +39,7 @@ trace notes.
 | Swamp | Partial | Kill tick, contested-cell (newest wins) and the 30-per-tribe oldest-first cap implemented. Open: ending when its cells turn to sea or lava, a remove command, a planet view icon. |
 | Land Bridge | Partial | Full build-over-time raise/lower effect implemented with sparkles. Missing: re-levelling or collapsing buildings caught on it. |
 | Angel of Death | Partial | Implemented: the meteor fall, the flying creature hunting rivals, its 3D view. Open: the scripted approach, a few guessed heights, a map-wide rival scan, its roar. |
-| Earthquake | Partial | Shake, the lava fissure and the building-shake/occupant checks implemented. Open: whether the original makes two lava flows. |
+| Earthquake | Partial | Shake, the lava fissure with its short flows and the building-shake/occupant checks implemented. Open: the sink's exact falloff. |
 | Flatten | Partial | Disc-levelling implemented. Open: the original's real per-turn curve (ours is a guess), buildings on it not re-levelled. |
 | Volcano | Partial | Extensively implemented (rumble, rising crater, building destruction, lava flow, fireballs, decorative rocks); several numbers and the rocks' launch physics are our own invented stand-ins, not traced. |
 | Convert | Done | Wildman-to-brave conversion, single-shot discoveries implemented. |

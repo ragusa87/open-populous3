@@ -41,6 +41,11 @@ pub enum WorldEvent {
     Ignite {
         unit: UnitId,
     },
+    /// Struck by `from`'s lightning (`Unit::strike`): dead `STRUCK_TICKS` later, whatever happens meanwhile.
+    Strike {
+        unit: UnitId,
+        from: Owner,
+    },
     /// Leaves a trail of smoke behind for this many turns, a random count without one (`Unit::trail`).
     Trail {
         unit: UnitId,

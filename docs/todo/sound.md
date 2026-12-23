@@ -11,10 +11,9 @@ Open work on sound and music. Facts, the id table and how the client plays them:
   and in Armageddon's fight (sound.md "Sound id table").
 
 ## Triggers not wired (no client-side state for them yet)
-- [ ] A hut's birth (`0x28`, local player), a whirlwind's wood crack and branch snap (`0x12`, `0xD4`), the building
-  creak (`0x34`), the sermon voices (`0x33`, `0xBD`), the Angel of Death's roar, wing flaps and spawn voice (`0xDC`,
-  `0xDB`, `0xD8`), the reincarnation site's prep and sinking pillars (`0x9E`, `0xC5`),
-  the fight alarm (`0x23`), the soul swirls (`0xD0`, `0xD1`), the shaman's return (`0x6B`), discoveries, `noentry`.
+- [ ] The alerted building's creak (`0x34`, no alert state), the Angel of Death's roar and wing flaps (`0xDC`, `0xDB`),
+  the reincarnation site's prep and sinking pillars (`0x9E`, `0xC5`), the fight alarm (`0x23`), discoveries,
+  `noentry`.
 - [ ] The panel's clicks: placement, rotate, wrong, spell/building buttons, page turn, bookmarks, message icons.
 
 ## Guesses to replace (tagged in code and sound.md "Playback in the client")

@@ -802,38 +802,6 @@ mod tests {
     }
 
     #[test]
-    fn no_brave_thrown_from_the_top_survives_whatever_turn_it_lands_on() {
-        for seed in 0..8 {
-            let mut map = GameMap::sandbox_whirlwind().seeded(seed);
-            let mut thrown_high = std::collections::BTreeSet::new();
-            for _ in 0..ACTIVE + DISSIPATE + 60 {
-                map.tick();
-                for u in map
-                    .units
-                    .iter()
-                    .filter(|u| u.kind == UnitKind::Brave && u.out_of_whirlwind)
-                {
-                    let ground =
-                        map.terrain
-                            .height_at(u.x as u32, u.z as u32, WORLD_UNITS_PER_CELL);
-                    if u.motion.height.is_some_and(|h| h - ground > 1300) {
-                        thrown_high.insert(u.id);
-                    }
-                }
-            }
-            assert!(!thrown_high.is_empty());
-            let alive: Vec<_> = thrown_high
-                .iter()
-                .filter(|&&id| map.unit(id).is_some_and(|u| u.is_alive()))
-                .collect();
-            assert!(
-                alive.is_empty(),
-                "seed {seed}: {alive:?} survived (a heal turn between the landing and its held-off death)"
-            );
-        }
-    }
-
-    #[test]
     fn whoever_stands_under_its_bottom_segment_is_caught() {
         let mut map = land();
         let mut rng = Lcg(5);

@@ -4,8 +4,9 @@
 //! (`WorldEvent::Terrain(TerrainChange::Raise)`, `by: -SINK_AMOUNT`) rather than the trace's own distinct
 //! `600 × (4096 − d) / 4096` falloff — an approximation, the same call Erode already makes with the same brush — and
 //! a lava fissure opens at the centre (`lava::effect`, the "lava square" patch this module names it for, see its
-//! own doc: it decays and self-destructs on its own, no lifetime of our own to guess any more) over
-//! `FISSURE_RADIUS_CELLS` (2, a guess: no size given). The "shake" itself is drawn client-side only
+//! own doc: it decays and self-destructs on its own) over a strip of `FISSURE_CELLS` (2 x 10) cells, lying one of 4 ways
+//! (rolled: a guess, where the original's comes from is not traced), its open sea cells left out. Each end of one long
+//! edge that is all land also starts a short lava flow, 1 time in 2 (rev/fire.md "Earthquake lava flows"). The "shake" itself is drawn client-side only
 //! (`ground_shake.rs` [client], `ground_shake`, below): a trembling patch of ground, shared with Volcano's own
 //! pre-eruption rumble the same way `lava` is shared by their aftermaths — its magnitude and reach are our own
 //! guess, untraced.
@@ -18,8 +19,6 @@
 //! (`wreck::large`, same rule a wear hit already follows) and, only if that was its last piece, a partial
 //! explosion (confirmed: "then a partial explosion, yes if the wood runs out" - not on every hit). `WorldEvent::Shake`
 //! carries this through the effect's own read-only `tick` (`event.rs`, `GameMap::apply_event`).
-//!
-//! Left: the trace's "possibly two lava flows", not confirmed enough to add a second patch.
 
 use crate::effect::{Effect, EffectKind, TerrainChange};
 use crate::event::WorldEvent;
@@ -32,7 +31,8 @@ pub const DURATION_TURNS: u32 = 120;
 pub const SINK_AT: u32 = 60;
 pub const SINK_RADIUS_CELLS: i32 = 8;
 pub const SINK_AMOUNT: i32 = 600;
-pub const FISSURE_RADIUS_CELLS: f32 = 2.0;
+/// The lava fissure's strip, cells across and along.
+pub const FISSURE_CELLS: (i32, i32) = (2, 10);
 /// Fraction of `DURATION_TURNS` the shake (`ground_shake`) takes to ramp up to, and back down from, full
 /// intensity (a guess, untraced: a quick attack/release around an otherwise steady tremor).
 const SHAKE_ATTACK: f32 = 0.06;
@@ -80,10 +80,23 @@ impl Earthquake {
                 by: -SINK_AMOUNT,
             }));
             let size = world.terrain.size() as i32;
-            let fissure = crate::lava::disc(at, FISSURE_RADIUS_CELLS, size);
-            events.push(WorldEvent::SpawnEffect(crate::lava::effect(
-                owner, at, fissure,
-            )));
+            let (strip, ends) = fissure(cell, (rng.next_u32() & 3) as u8, size);
+            for end in ends {
+                if rng.next_u32() & 1 == 0 && all_land(world, end) {
+                    let from = crate::lava::cell_centre(end, size);
+                    events.push(WorldEvent::SpawnEffect(crate::lava::flowing_for(
+                        owner,
+                        from,
+                        size,
+                        crate::lava::EARTHQUAKE_GROWTH_TURNS,
+                    )));
+                }
+            }
+            let dry = strip
+                .into_iter()
+                .filter(|&c| !crate::unit::is_sea(&world.terrain, c))
+                .collect();
+            events.push(WorldEvent::SpawnEffect(crate::lava::effect(owner, at, dry)));
         }
         if SHAKE_TURNS.contains(&self.turn) {
             events.extend(self.shake(at, world, rng));
@@ -123,6 +136,33 @@ impl Earthquake {
             intensity,
         })
     }
+}
+
+/// The cells of a fissure round `cell` lying way `way` (0-3) on a `size`-cell torus, and the two ends of the long edge
+/// its flows start from: along z or x (bit 0), that edge on one side or the other (bit 1).
+fn fissure(cell: (i32, i32), way: u8, size: i32) -> (Vec<(i32, i32)>, [(i32, i32); 2]) {
+    let (across, along) = FISSURE_CELLS;
+    let at = |a: i32, l: i32| {
+        let (dx, dz) = if way & 1 == 0 { (a, l) } else { (l, a) };
+        (
+            (cell.0 + dx - 1).rem_euclid(size),
+            (cell.1 + dz - 1).rem_euclid(size),
+        )
+    };
+    let l0 = 1 - along / 2;
+    let strip = (0..across)
+        .flat_map(|a| (l0..l0 + along).map(move |l| (a, l)))
+        .map(|(a, l)| at(a, l))
+        .collect();
+    let edge = if way & 2 == 0 { 0 } else { across - 1 };
+    (strip, [at(edge, l0), at(edge, l0 + along - 1)])
+}
+
+/// Whether no corner of `cell` is water: neither sea nor any coast.
+fn all_land(world: &GameMap, (x, z): (i32, i32)) -> bool {
+    [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .iter()
+        .all(|&(dx, dz)| !world.terrain.is_water(x + dx, z + dz))
 }
 
 fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
@@ -199,16 +239,36 @@ mod tests {
     }
 
     #[test]
+    fn its_fissure_is_a_2_by_10_strip_with_up_to_two_short_flows_on_land_only() {
+        for way in 0..4 {
+            let (strip, ends) = fissure((0, 0), way, 128);
+            let distinct: std::collections::HashSet<_> = strip.iter().collect();
+            assert_eq!(distinct.len(), 20);
+            assert!(ends.iter().all(|e| strip.contains(e)) && ends[0] != ends[1]);
+        }
+        let flows = |map: &GameMap, seed: u32| {
+            let mut quake = Earthquake { turn: SINK_AT };
+            let events = quake.turn(AT, TribeId::Blue.into(), map, &mut Lcg(seed));
+            let lava = |e: &&WorldEvent| matches!(e, WorldEvent::SpawnEffect(e) if matches!(e.kind, EffectKind::Lava(_)));
+            events.iter().filter(lava).count() - 1
+        };
+        let land = bare();
+        let counts: std::collections::HashSet<_> = (0..50).map(|s| flows(&land, s)).collect();
+        assert_eq!(counts, [0, 1, 2].into());
+        let sea = GameMap::bare("sea", Heightmap::new(128), Vec::new());
+        assert!((0..50).all(|s| flows(&sea, s) == 0));
+    }
+
+    #[test]
     fn sinks_only_once_even_if_it_kept_running() {
         let mut map = bare();
         map.add_effect(effect(TribeId::Blue, AT));
         map.run(Ticks::new(SINK_AT + 1));
         let sunk = map.terrain.get(64, 64);
         map.run(Ticks::new(DURATION_TURNS - SINK_AT - 1));
-        assert_eq!(
-            map.terrain.get(64, 64),
-            sunk,
-            "no second sink before the effect ends"
+        assert!(
+            map.terrain.get(64, 64) >= sunk,
+            "no second sink before the effect ends (its lava may pile up a little)"
         );
     }
 

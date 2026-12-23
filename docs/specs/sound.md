@@ -183,7 +183,8 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
 - Game events (`audio_world.rs`), each system comparing the map with what it saw last frame (nothing sounds for
   what is there when a map loads), by the triggers of the id table:
   - People: the death cry, the shaman's own by tribe, a ghost's poof (the Angel of Death none: its roar `0xDC`
-    and wing flaps are not wired); the drowning cry; a scream when thrown (a shaman at any speed, by tribe; the
+    and wing flaps are not wired, its voice `0xD8` as it appears is); a new brave of the player's (`0x28`); flat, the
+    player's shaman back (`0x6B`) or dead (`0xD1`), another tribe's killed by the player (`0xD0`); the drowning cry; a scream when thrown (a shaman at any speed, by tribe; the
     others only rising faster than 90) or sucked into a whirlwind; a grunt for a throw ending standing after
     falling at -100 or faster (the shaman's own; a wildman none); the casting shaman's shout by tribe (ours: as her
     cast starts, the original's at the spell's launch); a wildman or a preacher's listener converted (`0x05`, the latter on `Unit::converted`); a preacher's
@@ -202,6 +203,9 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     whirlwind (stopped under 12 turns left), the swarm, the swamp, the ground fire; the same sample for erosion,
     the earthquake, the volcano and the lava (the original stops the lava's once its flow stops growing: not
     modelled). The earthquake cracks (`0x15`) halfway, the volcano's cone rising (`0xB0`) halfway.
+  - Wood lost by a standing building not burning: a crack under a whirlwind or earthquake within `STORM_REACH`
+    (`0x12`, ours: the simulation does not say which took it), else a creak (`0x34`); half the branches a whirlwind
+    tears off snap (`0xD4`).
   - Shots launched whoosh (`0xA1`): Blast's fireball, a firewarrior's bolt. A volcano's fireball bursts out (`0xBC`);
     each of Firestorm's falls with `0xB3`, one going into the sea with `0x55` as well.
   - Vehicles: the moving loop from setting off to parking; going down or up wrecked, or gone without that,

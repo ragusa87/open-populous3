@@ -126,6 +126,15 @@ pub enum SoundCue {
     WildDrink,
     /// The completion bell.
     BuildingDone,
+    /// One of the player's huts has a new brave.
+    Birth,
+    /// The player's shaman is back at the reincarnation site.
+    ShamanBack,
+    /// The player killed another tribe's shaman; the player's own died.
+    SoulSwirl,
+    BadSwirl,
+    /// An Angel of Death appears.
+    AngelVoice,
     // Spells and their effects.
     /// A shot launched: Blast's fireball, a firewarrior's bolt.
     Whoosh,
@@ -165,6 +174,8 @@ pub enum SoundCue {
     GuardPost,
     /// A whirlwind or an earthquake tearing wood off a building.
     WoodCrack,
+    /// A building losing a load of wood to wear.
+    BuildingCreak,
     /// A whirlwind snapping a branch off a tree.
     BranchSnap,
     /// Land Bridge cast: two ids layered.
@@ -271,6 +282,11 @@ impl SoundCue {
             SoundCue::Drink => 0x04,
             SoundCue::WildDrink => 0xBF,
             SoundCue::BuildingDone => 0xD7,
+            SoundCue::Birth => 0x28,
+            SoundCue::ShamanBack => 0x6B,
+            SoundCue::SoulSwirl => 0xD0,
+            SoundCue::BadSwirl => 0xD1,
+            SoundCue::AngelVoice => 0xD8,
             SoundCue::Whoosh => 0xA1,
             SoundCue::BlastImpact => 0xB2,
             SoundCue::Thunder => 0xA2,
@@ -292,6 +308,7 @@ impl SoundCue {
             SoundCue::BuildingFire => 0x53,
             SoundCue::GuardPost => 0xC0,
             SoundCue::WoodCrack => 0x12,
+            SoundCue::BuildingCreak => 0x34,
             SoundCue::BranchSnap => 0xD4,
             SoundCue::BridgeCast => 0x29,
             SoundCue::BridgeCast2 => 0xAB,

@@ -50,19 +50,9 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   per-tribe survivor bars (the lock and the orbiting camera are done).
 - [ ] Tune the `[ours]` numbers (`GATHERING`, `STALEMATE`, the wedge layout) in play.
 
-## Lightning
-- [ ] Lightning's victims (spells.md "Lightning", rev/fire.md "Lightning, from cast to corpse"):
-  `game_core::lightning` deals `u16::MAX`, so bodies die on the spot and are not thrown. To do:
-  - Strike: up to `KILLS` people of the target cell get life 0 and a 17-turn "struck" status instead; they stay
-    persons for those turns, so the strike's own simple blast (radius 5 cells, 140 out, 98 up, 3 turns -
-    `blast::effect`'s defaults) pushes them like anyone alive.
-  - Struck turns: turn 1 normal pose, turn 2 `Pose::Carbonized` (97), then tumbling (19) while airborne; no
-    healing, no drowning (a body landing in the sea floats on); on turn 17 the ordinary death wherever it is, in
-    the air included. `status::LIGHTNING_STRUCK_STEPS` (combat.md) becomes this status.
-  - The living within 5 cells are thrown too (100 damage a blast turn, 700 on a hard landing, drowning at sea):
-    check against our blast.
-  - Drawn bolt: for a ground-aimed cast, 3 cells short of the target towards the caster, 1024 over the ground,
-    strands slanting down to the target; on a person, on the person. Kills, fire and blast stay at the target.
+## Earthquake and lava
+- [ ] [spec] What decides which of its 4 ways an earthquake's fissure lies (ours: rolled), and whether a height edit
+  refreshes the flow direction of the cells around it (`lava::downhill` reads the live ground).
 
 ## Blast
 - [ ] Re-check in play whether Blast still feels inconsistent ("sometimes too powerful, sometimes not enough",
@@ -80,32 +70,19 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   after every cast, destroy buildings on uneven/flooded ground).
 
 ## Whirlwind
-- [ ] Whirlwind's remaining catches (rev/spell-effects.md "Whirlwind leftovers"): a vehicle only gets the simple
-  blast every active turn (50 damage a hit); a
-  caught bee spirals with the funnel 16-19 turns, then hangs where released, about 1440 up; plants (not modelled).
-- [ ] Trigger the wood crack and branch snap sounds (rev/orders.md "Guard posts (the camp fire)"): WoodCrack
-  (0x12) on a whirlwind hit on a building (25 %) and on an earthquake knocking 100 wood off one; BranchSnap (0xD4)
-  on a whirlwind hit on a tree with 100+ wood (50 %), on the falling branch. Nothing plays them in ours.
+- [ ] A bee caught by the funnel spirals with it 16-19 turns, then hangs where released, about 1440 up
+  (rev/spell-effects.md "Whirlwind leftovers"); plants (not modelled).
+- [ ] [spec] A brave thrown from the top was reported to die and a warrior to live, the trace has a flat 700 whatever
+  the height, which ours follows: measure a brave's landing. The same for the end: ours shrinks from the top with
+  its bottom on the ground (reported), the trace lifts it 1350 up.
 - [ ] Alpha colours (rev/spell-art.md "Alpha tables and colour classes"): every alpha effect, the whirlwind
   included, goes through the level's `al0-X` (cream); `data/alpha.dat`'s gold is a fallback the game builds when
   it cannot find the file (it happened in the Wine rig). Switch `whirlwind.rs` to `blend::AlphaTable` like
   `units/dust.rs` and `units/markers.rs`; apply each draw class's default colour class and the funnel/dust
   overrides by ground (brown over land, cyan-grey over sea).
-- [ ] Whirlwind vs the reports (rev/spell-effects.md "Whirlwind leftovers"): landing loss a flat 700 at 200 or
-  faster (ours scales by speed; the throw always reaches it, so spies and firewarriors die); over sea the funnel
-  turns cyan-grey (the reports are right; the rig showed gold); the end lifts 1350 up and the "splash" is the dust
-  puffs still spawned at ground level, with sound 0x2C; drawn height 1350 plus the 50-pixel sprite (not 1440).
-
 ## Ghost Army
 - [ ] The cast's tick-1 cosmetic mist burst (81 puffs) and the short (0.67 s) generic flash where a ghost dies
   (spells.md "Ghost Army"; both sounds are done): need a reusable flash/puff primitive.
-
-## Volcano and lava
-- [ ] Lava's per-cell direction (spells.md "Volcano"): the original freezes it at the last height edit
-  (rev/fire.md "Volcano lava flow"); `lava::downhill` recomputes it every turn, so a channel can drift
-  near ground still rising or falling.
-- [ ] Earthquake lava flows (rev/fire.md "Earthquake lava flows"): 0, 1 or 2, each a 50 % roll at an
-  all-land end cell of the fissure's long edge, growing 24 turns (not 192), then the 16-turn fade.
 
 ## Swamp
 - [ ] A world or aerial-map mark for a swamp (aerial icon hfx 81; rev/spell-effects.md "Swamp: drawing, and the

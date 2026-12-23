@@ -557,9 +557,7 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   crossed a cell column, else on z. No height test: a building is a wall however high they fly.
 - A thrown unit (`Tumbling`) landing at `HARD_LANDING` (−200) or faster off the sea takes `FALL_DAMAGE`
   (`FALL_OUT_OF_WW_DAMAGE` 700, rev/people.md "Person physics"), shield or no shield, credited to its last
-  attacker (`UnitEvent::HardLanding`, `GameMap::damage` with `DamageKind::Fall`); ordinary falls never hurt. Thrown
-  out of a whirlwind (`Unit::out_of_whirlwind`), it costs 700 per 200 of landing speed instead (`unit::fall_damage`,
-  reported, not traced: spells.md "Whirlwind").
+  attacker (`UnitEvent::HardLanding`, `GameMap::damage` with `DamageKind::Fall`); ordinary falls never hurt.
 - A thrown unit that lands stays blown on the ground (`Unit::sliding`) with its horizontal speed, until it settles
   (rev/people.md "Blown on the ground: slope push and friction"). From the next turn, each turn
   (`physics::blown_ground_turn`): the slope push, 3/8 of the ground's drop across a cell along x and z (none across

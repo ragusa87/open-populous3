@@ -28,12 +28,7 @@ rev/README.md (sections named below); the names here are ours. Tags: **[exe]** t
 - Past full by up to one heal [exe]: the original adds the heal while below full with no clamp, so life can end up
   over max by up to one heal's worth; the next heal tick then takes the already-full branch (`Health::heal_past_max`).
 - In the air, a deadly hit does not kill at once: the unit flies on and dies on landing [exe].
-- No healing for a while after surviving a lightning hit (`Unit::statuses.struck_by_lightning`, matching the
-  original's state 44 "struck by lightning" blocking the life step like dying does): the exact duration isn't
-  traced (every lightning hit our code deals today kills outright, so nothing alive reaches this yet), kept as a
-  short, tagged guess (`status::LIGHTNING_STRUCK_STEPS`). The original has no survivor to apply it to: state 44
-  always ends in death 17 turns after the strike, and blocks the life step for exactly those turns
-  (rev/fire.md "Lightning, from cast to corpse"). The angel of death never heals (`KindStats::heal` None).
+- Struck by lightning, no healing: dead 17 turns later (spells.md "Lightning"). The angel of death never heals (`KindStats::heal` None).
 
 ## Fight numbers
 - Per kind (`KindStats`): a blow's strength at full life (constant.dat values: 60, the warrior 360), a rank (brave,

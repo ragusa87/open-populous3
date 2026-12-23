@@ -1,9 +1,10 @@
-//! Lightning (rev/spell-effects.md "Per spell" 3, "Components" Lightning 7/0x1E), an effect
-//! (`effect::EffectKind::Lightning`): on its first turn it kills outright up to `KILLS` people in the target cell,
-//! whatever their health and tribe (own followers and enemy shamans too) but the caster's own shaman and the
-//! shielded (`effect::hurts`), sets the building there on fire (`crate::fire`: the people inside are not struck,
-//! they come out 8 turns later, panicking), burns the trees of the cell or else lights a fire (`ground_fire`), and
-//! spawns a simple blast; the rest of its turns the bolt is only seen.
+//! Lightning (rev/spell-effects.md "Per spell" 3, "Components" Lightning 7/0x1E, rev/fire.md "Lightning, from cast to
+//! corpse"), an effect (`effect::EffectKind::Lightning`): on its first turn it strikes up to `KILLS` people in the
+//! target cell, whatever their health and tribe (own followers and enemy shamans too) but the caster's own shaman and
+//! the shielded (`effect::hurts`): `WorldEvent::Strike`, thrown about by the blast and dead 17 turns later
+//! (`Unit::strike`). It sets the building there on fire (`crate::fire`: the people inside are not struck, they come
+//! out 8 turns later, panicking), burns the trees of the cell or else lights a fire (`ground_fire`), and spawns a
+//! simple blast; the rest of its turns the bolt is only seen.
 
 use crate::effect::{DamageKind, Effect, EffectKind};
 use crate::event::WorldEvent;
@@ -21,15 +22,42 @@ pub const STRIKE_TICKS: Ticks = Ticks::new(12);
 pub struct Strike {
     /// Whether it has struck (its first turn).
     struck: bool,
+    /// Where the bolt comes from, `BOLT_HEIGHT` over the ground there, only seen: short of a target on the ground
+    /// (`short_of`), None straight down on a person.
+    #[serde(default)]
+    pub bolt: Option<(u16, u16)>,
 }
 
-/// A strike cast by tribe `owner` at `at` (world units).
+/// How far short of its target, towards the caster, the bolt stands (world units), and its height over the ground.
+pub const BOLT_SHORT: i32 = 1536;
+pub const BOLT_HEIGHT: i32 = 1024;
+
+/// The point `BOLT_SHORT` from `at` towards a caster at `from`, at most at the caster.
+pub fn short_of(at: (u16, u16), from: (u16, u16)) -> (u16, u16) {
+    let (dx, dz) = (
+        crate::unit::torus_delta(at.0, from.0),
+        crate::unit::torus_delta(at.1, from.1),
+    );
+    let d = crate::unit::isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
+    let part = |v: i32| (v * BOLT_SHORT.min(d) / d) as u16;
+    (at.0.wrapping_add(part(dx)), at.1.wrapping_add(part(dz)))
+}
+
+/// A strike cast by tribe `owner` at `at` (world units), its bolt straight down.
 pub fn effect(owner: impl Into<Owner>, at: (u16, u16)) -> Effect {
+    effect_from(owner, at, None)
+}
+
+/// The same, its bolt from `bolt`.
+pub fn effect_from(owner: impl Into<Owner>, at: (u16, u16), bolt: Option<(u16, u16)>) -> Effect {
     Effect::new(
         owner,
         at,
         Countdown::new(STRIKE_TICKS),
-        EffectKind::Lightning(Strike::default()),
+        EffectKind::Lightning(Strike {
+            struck: false,
+            bolt,
+        }),
     )
 }
 
@@ -46,12 +74,7 @@ impl Strike {
             .map(|b| b.id);
         let mut events: Vec<WorldEvent> = struck(at, owner, &world.units)
             .into_iter()
-            .map(|unit| WorldEvent::Damage {
-                unit,
-                amount: u16::MAX,
-                kind: DamageKind::Lightning,
-                from: Some(owner),
-            })
+            .map(|unit| WorldEvent::Strike { unit, from: owner })
             .collect();
         events.extend(building.map(|building| WorldEvent::SetFire {
             building,
@@ -263,12 +286,51 @@ mod tests {
         let mut s = Strike::default();
         let first = s.turn(AT, Owner::Tribe(TribeId::Blue), &map);
         assert!(
-            matches!(first[0], WorldEvent::Damage { unit, amount: u16::MAX, kind: DamageKind::Lightning, from: Some(Owner::Tribe(TribeId::Blue)) } if unit == Id::from_raw(1))
+            matches!(first[0], WorldEvent::Strike { unit, from: Owner::Tribe(TribeId::Blue) } if unit == Id::from_raw(1))
         );
         assert!(
             matches!(first.last(), Some(WorldEvent::SpawnEffect(e)) if matches!(e.kind, EffectKind::SimpleBlast(_))),
             "and a simple blast"
         );
         assert!(s.turn(AT, Owner::Tribe(TribeId::Blue), &map).is_empty());
+    }
+
+    #[test]
+    fn its_victims_are_thrown_then_dead_and_counted_once() {
+        let mut terrain = crate::terrain::Heightmap::new(128);
+        for (x, z) in (0..128).flat_map(|z| (0..128).map(move |x| (x, z))) {
+            terrain.set(x, z, 200);
+        }
+        let mut map = GameMap::bare("strike", terrain, Vec::new());
+        let at = (AT.0 + 100, AT.1);
+        let foe = map.spawn(TribeId::Red, UnitKind::Brave, at).id;
+        map.add_effect(effect(TribeId::Blue, AT));
+        map.tick();
+        let mut thrown = false;
+        for _ in 0..crate::unit::STRUCK_TICKS.get() - 2 {
+            map.tick();
+            let u = map.unit(foe).expect("still there");
+            assert!(u.is_alive());
+            thrown |= u.motion.airborne();
+        }
+        assert!(thrown, "the strike's own blast throws it");
+        for _ in 0..3 {
+            map.tick();
+        }
+        assert!(map.unit(foe).is_none_or(|u| !u.is_alive()));
+        assert_eq!(
+            map.kills[TribeId::Blue.as_usize()][TribeId::Red.as_usize()],
+            1
+        );
+    }
+
+    #[test]
+    fn the_bolt_stands_3_cells_short_towards_the_caster() {
+        assert_eq!(short_of(AT, (AT.0 + 4000, AT.1)), (AT.0 + 1536, AT.1));
+        assert_eq!(
+            short_of(AT, (AT.0, AT.1 - 900)),
+            (AT.0, AT.1 - 900),
+            "never past them"
+        );
     }
 }

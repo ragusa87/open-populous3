@@ -1,10 +1,10 @@
 //! The lightning bolt (`game_core::lightning`), a world view (`views::WorldView`) of each strike: a jagged bolt from
-//! `SKY` above the target down to the ground, turned towards the camera, flickering between `SHAPES` zigzags and
+//! `SKY` above the target (from 3 cells towards the caster when cast on the ground, `lean`) down to the ground, turned towards the camera, flickering between `SHAPES` zigzags and
 //! fading over the strike (`pose`), with a glow on the ground at its foot. The bolt is alpha-blended: an additive
 //! material without a texture did not show. Our own look (the original's bolt sprites
 //! are not identified); shapes seeded from the effect's id, poses from simulation time.
 
-use crate::camera::CameraRig;
+use crate::camera::{CameraRig, CurveParamsRes};
 use crate::grounded::Grounded;
 use crate::sim_time::{SimNow, TICK_SECS, seed};
 use crate::views::{WorldView, sync_views};
@@ -78,6 +78,29 @@ pub fn pose(secs: f32, total: f32) -> Option<(usize, f32)> {
     };
     let flicker = if shape % 2 == 0 { 1.0 } else { 0.5 };
     Some((shape, fade * flicker))
+}
+
+/// How the strike `e`'s bolt stands: upright and `SKY` high on a person, else slanting from the point it comes from
+/// (`Strike::bolt`) down to the target. Its rotation, and its length over `SKY`.
+fn lean(map: &GameMap, e: &Effect, height_scale: f32) -> (Quat, f32) {
+    let EffectKind::Lightning(game_core::lightning::Strike {
+        bolt: Some((x, z)), ..
+    }) = e.kind
+    else {
+        return (Quat::IDENTITY, 1.0);
+    };
+    let cell = WORLD_UNITS_PER_CELL as f32;
+    let ground = |x: u16, z: u16| {
+        map.terrain
+            .height_at(x as u32, z as u32, WORLD_UNITS_PER_CELL) as f32
+    };
+    let up = ground(x, z) + game_core::lightning::BOLT_HEIGHT as f32 - ground(e.x, e.z);
+    let across = |from: u16, to: u16| game_core::unit::torus_delta(from, to) as f32 / cell;
+    let to_top = Vec3::new(across(e.x, x), (up * height_scale).max(0.5), across(e.z, z));
+    (
+        Quat::from_rotation_arc(Vec3::Y, to_top.normalize()),
+        to_top.length() / SKY,
+    )
 }
 
 /// The ground glow's brightness at `secs` into the strike.
@@ -182,6 +205,7 @@ impl WorldView for LightningView {
             ),
             With<BoltPart>,
         >,
+        Res<'static, CurveParamsRes>,
     );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
@@ -197,7 +221,7 @@ impl WorldView for LightningView {
     fn spawn(
         (id, e): &(Id<Effect>, Effect),
         view: &mut EntityCommands,
-        (_, _, assets, meshes, mats, _): &mut SystemParamItem<Self::Params>,
+        (_, _, assets, meshes, mats, ..): &mut SystemParamItem<Self::Params>,
     ) -> Option<Self> {
         let id = id.raw();
         let shapes: Vec<(Handle<Mesh>, Handle<Mesh>)> = (0..SHAPES)
@@ -289,12 +313,13 @@ impl WorldView for LightningView {
         &self,
         (_, e): &(Id<Effect>, Effect),
         now: SimNow,
-        (map, rig, _, _, mats, parts): &mut SystemParamItem<Self::Params>,
+        (map, rig, _, _, mats, parts, params): &mut SystemParamItem<Self::Params>,
     ) {
         let start = Tick::from_wire(map.0.now.to_wire().wrapping_sub(e.left.done().get()));
         let total = e.left.total().get() as f32 * TICK_SECS;
         let secs = now.secs_since(start);
-        let facing = Quat::from_rotation_y(rig.yaw);
+        let (stand, stretch) = lean(&map.0, e, params.0.height_scale);
+        let facing = stand * Quat::from_rotation_y(rig.yaw);
         let shown = pose(secs, total);
         for (part, halo) in [(self.bolt, false), (self.halo, true)] {
             let Ok((mut mesh, mut t, mut vis)) = parts.get_mut(part) else {
@@ -313,6 +338,7 @@ impl WorldView for LightningView {
                 mesh.0 = wanted.clone();
             }
             t.rotation = facing;
+            t.scale.y = stretch;
             vis.set_if_neq(Visibility::Inherited);
             let material = if halo {
                 &self.halo_material
