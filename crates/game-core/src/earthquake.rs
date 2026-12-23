@@ -15,8 +15,8 @@
 //! of the cast point draws a `SHAKE_CHANCE` in `SHAKE_CHANCE_OUT_OF` (20/128) roll (rev/spell-effects.md "Per
 //! spell" 14 and its own more detailed function-level row): a hit costs it one piece of wood outright (`[exe]`:
 //! not the ordinary wear-threshold model "Attacking a building" uses, a direct loss every time, same primitive as
-//! fire's own burn tick, `Building::lose_a_piece`), a large building's occupants thrown out regardless
-//! (`wreck::large`, same rule a wear hit already follows) and, only if that was its last piece, a partial
+//! fire's own burn tick, `Building::lose_a_piece`), its occupants thrown out if its build stage was 3 or more
+//! (`Building::throws_out`, same rule a wear hit already follows) and, only if that was its last piece, a partial
 //! explosion (confirmed: "then a partial explosion, yes if the wood runs out" - not on every hit). `WorldEvent::Shake`
 //! carries this through the effect's own read-only `tick` (`event.rs`, `GameMap::apply_event`).
 
@@ -336,8 +336,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shake_costs_one_piece_outright_and_a_large_buildings_people_leave_even_short_of_destroying_it()
-     {
+    fn a_shake_costs_one_piece_outright_and_a_nearly_whole_buildings_people_leave() {
         let mut map = bare();
         let hut = map.add_building(Building::new(
             BuildingKind::Hut { size: 1 },
@@ -357,7 +356,7 @@ mod tests {
         );
         assert!(
             !events.contains(&WorldEvent::Panic { unit: someone }),
-            "a small hut's people stay put short of destroying it"
+            "a half-built hut's people stay put short of destroying it"
         );
 
         let temple = map.add_building(Building::new(
@@ -368,13 +367,13 @@ mod tests {
             0,
         ));
         let i = map.building_index(temple).unwrap();
-        map.buildings[i].used = 2;
+        map.buildings[i].used = 6;
         let someone = put_someone_inside(&mut map, temple);
         let (_, events) = map.apply_event(WorldEvent::Shake { building: temple });
-        assert_eq!(map.building(temple).unwrap().used, 1);
+        assert_eq!(map.building(temple).unwrap().used, 5);
         assert!(
             events.contains(&WorldEvent::Panic { unit: someone }),
-            "large buildings lose their people on any shake"
+            "one at build stage 3 loses its people"
         );
     }
 

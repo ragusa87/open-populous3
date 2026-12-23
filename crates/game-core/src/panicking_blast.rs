@@ -5,7 +5,8 @@
 //! confirmed, consistent with Shield blocking most offensive spells) and trails smoke meanwhile. Into the sea it only
 //! splashes. A separate module rather than a flag on `SimpleBlast` so the two can diverge without a shared knob.
 
-use crate::blast::{DAMAGE_PERSON, PUSH_RANGE, RADII, push};
+use crate::blast::{DAMAGE_BLDG, DAMAGE_PERSON, PUSH_RANGE, RADII, push};
+use crate::building::Building;
 use crate::effect::{DamageKind, Effect, EffectKind};
 use crate::event::{PushKind, WorldEvent};
 use crate::id::Registry;
@@ -57,6 +58,23 @@ impl PanickingBlast {
         RADII
             .get(self.turn as usize)
             .map(|&r| r as f32 / WORLD_UNITS_PER_CELL as f32)
+    }
+
+    /// The wear it puts on every building it reaches on its first turn, none on the others (rev/combat.md "Burning,
+    /// flooding, attacks and moving ground"); to ask before that turn is run.
+    pub fn wear(&self, at: (u16, u16), owner: Owner, buildings: &[Building]) -> Vec<WorldEvent> {
+        if self.wet || self.turn != 0 {
+            return Vec::new();
+        }
+        buildings
+            .iter()
+            .filter(|b| push(at, b.centre(), RADII[0]).is_some())
+            .map(|b| WorldEvent::Wear {
+                building: b.id,
+                amount: DAMAGE_BLDG,
+                from: Some(owner),
+            })
+            .collect()
     }
 
     /// One turn of the blast at `at` cast by `owner`: the pushes, damage and panic it deals now. Friendly people and
@@ -129,6 +147,26 @@ mod tests {
     use super::*;
     use crate::id::Id;
     use crate::tribes::TribeId;
+
+    #[test]
+    fn wears_the_buildings_it_reaches_on_its_first_turn_only() {
+        use crate::building::BuildingKind;
+        let hut = |x| Building::new(BuildingKind::Hut { size: 1 }, TribeId::Red, x, 5120, 0);
+        let buildings = [hut(5120), hut(5120 + 4096)];
+        let at = buildings[0].centre();
+        let mut blast = PanickingBlast::default();
+        let owner = Owner::Tribe(TribeId::Blue);
+        assert_eq!(
+            blast.wear(at, owner, &buildings),
+            [WorldEvent::Wear {
+                building: buildings[0].id,
+                amount: DAMAGE_BLDG,
+                from: Some(owner),
+            }]
+        );
+        blast.turn(at, owner, &[], &Registry::default(), &Tribes::default());
+        assert!(blast.wear(at, owner, &buildings).is_empty());
+    }
 
     #[test]
     fn hurts_and_panics_everyone_in_reach_but_spares_a_shielded_ones_panic() {

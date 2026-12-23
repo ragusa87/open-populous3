@@ -260,6 +260,9 @@ pub struct Building {
     pub wear: u16,
     /// While it runs, nobody repairs it (`wreck::REPAIR_DELAY`).
     pub repair_delay: Option<crate::time::Countdown>,
+    /// When one of its people was last pulled out by an attacker (wreck.rs).
+    #[serde(default)]
+    pub pulled: Option<crate::time::Tick>,
     /// Its fire, while it burns (`crate::fire`).
     pub burning: Option<crate::time::Countdown>,
     /// The tribe that set it alight, kept past the fire itself (never cleared back to `None`),
@@ -403,6 +406,7 @@ impl Building {
             shaking: 0,
             wear: 0,
             repair_delay: None,
+            pulled: None,
             burning: None,
             ignited_by: None,
             stock: 0,
@@ -430,6 +434,14 @@ impl Building {
             used: 0,
             flat: false,
             ..Building::new(kind, owner, x, z, facing)
+        }
+    }
+
+    /// Its build stage as the original counts it: 0 (nothing in) to 4 (finished), by the wood in it.
+    pub fn build_stage(&self) -> u8 {
+        match self.cost {
+            0 => 4,
+            of => (4 * self.used.min(of) as u16 / of as u16) as u8,
         }
     }
 

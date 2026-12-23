@@ -180,14 +180,13 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
 `crate::wreck` ("Attacking a building" [exe]); the attacker's own work, no coordinator except the pull-out.
 - `Order::Attack` on an enemy building walks the attacker to its door. Arrived (`ARRIVED` 32 per axis): it hacks
   (`Action::Hacking`), `HACK_AT_DOOR` (16) turns at the door, the building shaking. Then, if people are inside,
-  everyone comes out onto the porch: the first is pulled out, thrown from the door outwards at `PULL_SPEED` (100)
-  with a small lift `PULL_LIFT` [guess: ours does not slide], and a challenge (`Approach::PulledOut`) starts with it
-  already `Shoved`; the others come out at the door and attack the attacker (`come_out_to_fight`; one that cannot
-  attack goes straight back in). The fight over, the winner goes in by the door: the attacker back onto the
-  building (`Unit::resume_after_fight`), those who came out back inside (`Unit::return_after_fight`, an
-  `Order::Enter` chained by `go_idle`). [user observation, 2026-11-14: "all the units go out and fight on the
-  porch", the winner going in; the trace reads "one occupant is pulled out ... again while people are inside",
-  which may be the same thing one per turn - [buildings backlog](../todo/buildings.md).] Empty: it walks straight in by the
+  one of them is pulled out onto the porch, at most one every `PULL_EVERY` (32) turns whoever attacks
+  (`Building::pulled`): thrown from the door outwards at `PULL_SPEED` (100) with a small lift `PULL_LIFT` [guess: ours
+  does not slide], and a challenge (`Approach::PulledOut`) starts with it already `Shoved`. An attacker who comes too
+  soon for the next one stays hacking at the door. The fight over, the winner goes in by the door: the attacker back
+  onto the building (`Unit::resume_after_fight`), the one pulled out back inside (`Unit::return_after_fight`, an
+  `Order::Enter` chained by `go_idle`). The people of a building at build stage 3 or 4 are thrown out together by the
+  first piece it loses (below), which is when they all fight on the porch. Empty: it walks straight in by the
   door, through the walls (`Action::BreakingIn`, `Unit::breaking_into`: not one of its people, so it is drawn and
   shows more as the building loses its pieces), to a spot `WANDER` (360) from the building's middle, inside its
   footprint (the trace's own point; not in another building's walls, else the middle), and hacks for 8 + a draw
@@ -198,9 +197,11 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
 - The building (`Building::tend_wear`, every turn, `GameMap::tend_building_wear` after the fires): it shakes
   `SHAKE_TICKS` (6) after each blow; its wear fades by one every 4 turns; at its limit (`wear_limit`: 2000; walls
   and gates 16 000; the prison 22 000; a vault never) the wear drops by the limit and it loses a piece of wood
-  (`lose_a_piece`): damage smoke, a large building's people thrown out [which kinds are large: guess], no repairs
+  (`lose_a_piece`): damage smoke, everyone inside thrown out if its build stage was 3 or more before that
+  (`Building::build_stage`: 4 × wood in it / its cost, 4 when finished), no repairs
   for `REPAIR_DELAY` (1200 turns); with no wood left it is destroyed (its people thrown out) and leaves ashes.
-- Firewarrior bolts and Blast's own blast add wear too (`BLAST_DAMAGE_BLDG` 40 once per building the blast ever
+- A Firestorm fireball wears every building within 2 cells of where it lands by the same 40, on its first turn
+  (`PanickingBlast::wear`). Firewarrior bolts and Blast's own blast add wear too (`BLAST_DAMAGE_BLDG` 40 once per building the blast ever
   reaches, `firebolt::TARGET_DAMAGE` 100 when a bolt's own target is the building), feeding the same accumulator
   as hacking.
 - Not yet: enemies standing on a plan counting as its people, the flying faces of the partial explosion, the player

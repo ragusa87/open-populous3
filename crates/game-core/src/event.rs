@@ -169,8 +169,8 @@ pub enum WorldEvent {
         at: (u16, u16),
         by: crate::id::Id<Effect>,
     },
-    /// Earthquake's own building-shake (`earthquake::Earthquake::shake`): one piece of wood lost outright, a large
-    /// building's occupants out regardless, a partial explosion only if that was its last piece.
+    /// Earthquake's own building-shake (`earthquake::Earthquake::shake`): one piece of wood lost outright, the
+    /// occupants of one at build stage 3 or more out, a partial explosion only if that was its last piece.
     Shake {
         building: BuildingId,
     },

@@ -184,13 +184,17 @@ impl Effect {
                 &world.terrain,
                 &world.tribes,
             ),
-            EffectKind::PanickingBlast(ref mut blast) => blast.turn(
-                (self.x, self.z),
-                self.owner,
-                &world.units,
-                &world.vehicles,
-                &world.tribes,
-            ),
+            EffectKind::PanickingBlast(ref mut blast) => {
+                let mut events = blast.wear((self.x, self.z), self.owner, &world.buildings);
+                events.extend(blast.turn(
+                    (self.x, self.z),
+                    self.owner,
+                    &world.units,
+                    &world.vehicles,
+                    &world.tribes,
+                ));
+                events
+            }
             EffectKind::LandBridge(ref mut bridge) => bridge.turn(),
             EffectKind::Lightning(ref mut strike) => {
                 strike.turn((self.x, self.z), self.owner, world)

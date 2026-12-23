@@ -10,7 +10,7 @@ use crate::map::GameMap;
 use crate::motion::{Motion, Velocity};
 use crate::terrain::DirtyRect;
 use crate::time::{Countdown, Every, Ticks};
-use crate::unit::{Action, Order, Target, UnitId, isqrt, torus_delta};
+use crate::unit::{Action, Target, UnitId, isqrt, torus_delta};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Hacking at the door before anything else ("Attacking a building" [exe]).
@@ -51,30 +51,29 @@ pub fn wear_limit(kind: BuildingKind) -> Option<u16> {
     }
 }
 
-/// A building big enough that a lost piece of wood throws its people out ("Attacking a building" [exe]; which
-/// kinds count is a guess).
-pub fn large(kind: BuildingKind) -> bool {
-    !matches!(
-        kind,
-        BuildingKind::Hut { size: 1 | 2 }
-            | BuildingKind::DrumTower
-            | BuildingKind::GuardPost
-            | BuildingKind::WallPiece
-            | BuildingKind::Gate
-    )
-}
+/// A building at this build stage or later throws its people out when it loses a piece of wood ("Burning, flooding,
+/// attacks and moving ground" [exe]).
+pub const THROWS_OUT_FROM: u8 = 3;
+/// One of the people inside is pulled out at most once in this long, whoever attacks (same section [exe]).
+pub const PULL_EVERY: Ticks = Ticks::new(32);
 
 /// What a turn of wear does to a building.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Wear {
     Nothing,
-    /// A piece of wood lost; `destroyed` when it was the last.
+    /// A piece of wood lost; `destroyed` when it was the last, `throws_out` when its people do not stay.
     Hit {
         destroyed: bool,
+        throws_out: bool,
     },
 }
 
 impl Building {
+    /// Whether losing a piece of wood now throws its people out.
+    pub fn throws_out(&self) -> bool {
+        self.build_stage() >= THROWS_OUT_FROM
+    }
+
     /// `amount` of wear from an attacker; it shakes.
     pub fn wear_down(&mut self, amount: u16) {
         self.wear = self.wear.saturating_add(amount);
@@ -98,8 +97,10 @@ impl Building {
         };
         self.wear -= limit;
         self.repair_delay = Some(Countdown::new(REPAIR_DELAY));
+        let throws_out = self.throws_out();
         Wear::Hit {
             destroyed: self.lose_a_piece(),
+            throws_out,
         }
     }
 }
@@ -121,20 +122,23 @@ impl GameMap {
         }
     }
 
-    /// Every building's wear for this turn: lost wood with damage smoke, a large one's people thrown out, a building
-    /// with no wood left destroyed.
+    /// Every building's wear for this turn: lost wood with damage smoke, the people of one nearly or wholly finished
+    /// thrown out, a building with no wood left destroyed.
     pub(crate) fn tend_building_wear(&mut self) -> Vec<DirtyRect> {
         let now = self.now;
-        let hits: Vec<(BuildingId, bool)> = self
+        let hits: Vec<(BuildingId, bool, bool)> = self
             .buildings
             .iter_mut()
             .filter_map(|b| match b.tend_wear(now) {
-                Wear::Hit { destroyed } => Some((b.id, destroyed)),
+                Wear::Hit {
+                    destroyed,
+                    throws_out,
+                } => Some((b.id, destroyed, throws_out)),
                 Wear::Nothing => None,
             })
             .collect();
         let (mut events, mut dirty) = (Vec::new(), Vec::new());
-        for (id, destroyed) in hits {
+        for (id, destroyed, throws_out) in hits {
             let Some(i) = self.building_index(id) else {
                 continue;
             };
@@ -146,7 +150,7 @@ impl GameMap {
             if destroyed {
                 events.extend(self.throw_out(id));
                 dirty.extend(self.burn_down(id));
-            } else if large(b.kind) {
+            } else if throws_out {
                 events.extend(self.throw_out(id));
             }
         }
@@ -215,11 +219,14 @@ impl GameMap {
             .unwrap_or(centre)
     }
 
-    /// Whether anyone is inside `building`.
+    /// Whether anyone who can be pulled out is inside `building`.
     fn occupied(&self, building: BuildingId) -> bool {
-        self.units
-            .iter()
-            .any(|u| u.is_alive() && u.inside.is_some_and(|inside| inside.building == building))
+        (0..self.units.len()).any(|j| {
+            let u = &self.units[j];
+            u.is_alive()
+                && u.inside.is_some_and(|inside| inside.building == building)
+                && !self.imprisoned(j)
+        })
     }
 
     fn hack_round(&mut self) -> Ticks {
@@ -256,7 +263,19 @@ impl GameMap {
             };
             return;
         }
-        if at_door && self.pull_out(i, building) {
+        if at_door && self.occupied(building) {
+            let now = self.now;
+            let waits = self.buildings[b]
+                .pulled
+                .is_some_and(|t| (now.since(t) as u32) < PULL_EVERY.get());
+            if waits || !self.pull_out(i, building) {
+                // Another turn at the door.
+                self.units[i].action = Action::Hacking {
+                    building,
+                    left: Countdown::new(Ticks::new(1)),
+                    at_door,
+                };
+            }
             return;
         }
         let door = self.buildings[b].door();
@@ -268,24 +287,22 @@ impl GameMap {
         self.units[i].action = Action::BreakingIn { building, to };
     }
 
-    /// Unit `i` at the door brings everyone inside `building` out onto its porch: the first is pulled out and
-    /// challenged, the others come out at the door and attack it. The attacker goes back to the building once the
-    /// fight is behind it, those who come out back in. False when nobody is inside.
+    /// Unit `i` at the door pulls one of the people inside `building` out onto its porch and challenges them. The
+    /// attacker goes back to the building once the fight is behind it, the one pulled out back in. False when nobody
+    /// is inside.
     fn pull_out(&mut self, i: usize, building: BuildingId) -> bool {
         let Some(b) = self.building(building) else {
             return false;
         };
         let (door, centre, site) = (b.door(), b.centre(), (b.x, b.z));
-        let inside: Vec<usize> = (0..self.units.len())
-            .filter(|&j| {
-                self.units[j].is_alive()
-                    && !self.imprisoned(j)
-                    && self.units[j]
-                        .inside
-                        .is_some_and(|inside| inside.building == building)
-            })
-            .collect();
-        let Some((&j, others)) = inside.split_first() else {
+        let pulled = (0..self.units.len()).find(|&j| {
+            self.units[j].is_alive()
+                && !self.imprisoned(j)
+                && self.units[j]
+                    .inside
+                    .is_some_and(|inside| inside.building == building)
+        });
+        let Some(j) = pulled else {
             return false;
         };
         let (dx, dz) = (torus_delta(centre.0, door.0), torus_delta(centre.1, door.1));
@@ -324,34 +341,10 @@ impl GameMap {
             role: Role::Charging { to: door, speed },
         });
         a.resume_after_fight(Target::Building(building));
-        for &k in others {
-            self.come_out_to_fight(k, door, site, attacker);
+        if let Some(b) = self.building_index(building) {
+            self.buildings[b].pulled = Some(self.now);
         }
         true
-    }
-
-    /// Unit `k` comes out of its building (corner `site`) at its `door` to attack `attacker`, then goes back in.
-    fn come_out_to_fight(
-        &mut self,
-        k: usize,
-        door: (u16, u16),
-        site: (u16, u16),
-        attacker: UnitId,
-    ) {
-        let u = &mut self.units[k];
-        u.inside = None;
-        (u.x, u.z) = door;
-        self.start_order(
-            k,
-            Order::Attack {
-                target: Target::Unit(attacker),
-            },
-        );
-        if matches!(self.units[k].action, Action::Attacking { .. }) {
-            self.units[k].return_after_fight(site);
-        } else {
-            self.start_order(k, Order::Enter { site });
-        }
     }
 }
 
@@ -362,7 +355,7 @@ mod tests {
     use crate::command::Command;
     use crate::time::Tick;
     use crate::tribes::TribeId;
-    use crate::unit::UnitKind;
+    use crate::unit::{Order, UnitKind};
 
     /// A hut of tribe 1 and a warrior of tribe 0 ordered to attack it.
     fn siege(kind: UnitKind) -> (GameMap, BuildingId, UnitId) {
@@ -414,7 +407,10 @@ mod tests {
         hut.wear_down(2000);
         assert_eq!(
             hut.tend_wear(Tick::from_wire(5)),
-            Wear::Hit { destroyed: false }
+            Wear::Hit {
+                destroyed: false,
+                throws_out: true
+            }
         );
         assert_eq!((hut.used, hut.wear), (used - 1, 9));
         assert!(hut.repair_delay.is_some());
@@ -519,34 +515,53 @@ mod tests {
     }
 
     #[test]
-    fn everyone_inside_comes_out_onto_the_porch_to_fight() {
-        let (mut map, hut, a) = siege(UnitKind::Brave);
+    fn those_inside_are_pulled_out_one_at_a_time() {
+        let (mut map, hut, _) = siege(UnitKind::Brave);
         let inside = garrison(&mut map, hut, UnitKind::Brave, 2);
-        until(&mut map, 300, |m| {
+        let left = |m: &GameMap| {
             inside
                 .iter()
-                .any(|&id| m.unit(id).unwrap().inside.is_none())
-        })
-        .expect("brought out");
-        assert!(
-            inside
-                .iter()
-                .all(|&id| map.unit(id).unwrap().inside.is_none()),
-            "nobody left inside"
-        );
+                .filter(|&&id| m.unit(id).is_some_and(|u| u.inside.is_some()))
+                .count()
+        };
+        until(&mut map, 300, |m| left(m) < 2).expect("brought out");
+        assert_eq!(left(&map), 1, "the other stays in");
         let door = map.building(hut).unwrap().door();
-        for id in std::iter::once(a).chain(inside) {
-            let u = map.unit(id).unwrap();
-            assert!(
-                u.action.link().is_some() || u.action.name() == "Attacking",
-                "{:?} fights",
-                u.action
-            );
-            assert!(
-                torus_delta(u.x, door.0).abs() < 512 && torus_delta(u.z, door.1).abs() < 512,
-                "on the porch"
-            );
-        }
+        let out = inside
+            .iter()
+            .find(|&&id| map.unit(id).unwrap().inside.is_none());
+        let u = map.unit(*out.unwrap()).unwrap();
+        assert!(u.action.link().is_some(), "{:?} fights", u.action);
+        assert!(
+            torus_delta(u.x, door.0).abs() < 512 && torus_delta(u.z, door.1).abs() < 512,
+            "on the porch"
+        );
+    }
+
+    #[test]
+    fn nobody_is_pulled_out_within_32_turns_of_the_last() {
+        let (mut map, hut, a) = siege(UnitKind::Brave);
+        garrison(&mut map, hut, UnitKind::Brave, 1);
+        until(&mut map, 300, |m| {
+            matches!(m.unit(a).unwrap().action, Action::Hacking { .. })
+        })
+        .expect("at the door");
+        let b = map.building_index(hut).unwrap();
+        map.buildings[b].pulled = Some(map.now);
+        let waited = until(&mut map, 100, |m| {
+            m.unit(a).unwrap().action.link().is_some()
+        });
+        assert_eq!(waited, Some(PULL_EVERY.get()));
+    }
+
+    #[test]
+    fn the_first_piece_lost_throws_its_people_out_the_next_ones_do_not() {
+        let mut hut = Building::new(BuildingKind::Hut { size: 1 }, TribeId::Red, 0, 0, 0);
+        assert_eq!(hut.build_stage(), 4);
+        assert!(hut.throws_out());
+        hut.lose_a_piece();
+        assert_eq!(hut.build_stage(), 2);
+        assert!(!hut.throws_out());
     }
 
     #[test]

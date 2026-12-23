@@ -3517,6 +3517,7 @@ impl GameMap {
                 let Some(i) = self.building_index(building) else {
                     return (None, follow_ups);
                 };
+                let throws_out = self.buildings[i].throws_out();
                 let destroyed = self.buildings[i].lose_a_piece();
                 let b = &self.buildings[i];
                 follow_ups.push(WorldEvent::SpawnEffect(crate::smoke::damage(
@@ -3526,7 +3527,7 @@ impl GameMap {
                 if destroyed {
                     follow_ups.extend(self.throw_out(building));
                     return (self.burn_down(building).pop(), follow_ups);
-                } else if crate::wreck::large(b.kind) {
+                } else if throws_out {
                     follow_ups.extend(self.throw_out(building));
                 }
                 None
