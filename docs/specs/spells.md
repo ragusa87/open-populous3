@@ -143,7 +143,8 @@ torn off a building cracks (`WoodCrack`) and half the branches snap (`BranchSnap
 ### Rules
 - Cast like a blast: aimed on the ground, range `SP_W_RANGE` 4096, released 6 turns into the cast jump. The effect
   starts at the target and remembers the shaman's position at cast (`origin`).
-- Lifetime 224 ticks (18.7 s): 200 active, then 24 dissipating. It moves every tick, both phases, 120 units along
+- Lifetime 224 ticks (18.7 s): 200 active, then 24 dissipating: one segment off its top a turn, every one left
+  drawn 90 lower (`DISSIPATE`). It moves every tick, both phases, 120 units along
   its heading, over land and sea alike, its height snapped to the ground under it.
 - Steering, a countdown re-aimed when it reaches 0:
   - first 100 ticks: heading = angle to the target ± up to 227 (2048 per turn, about ±40°), next re-aim in 1-7

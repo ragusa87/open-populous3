@@ -63,10 +63,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 ## Whirlwind
 - [ ] A bee caught by the funnel spirals with it 16-19 turns, then hangs where released, about 1440 up
   (rev/spell-effects.md "Whirlwind leftovers"); plants (not modelled).
-- [ ] A whirlwind's end (rev/spell-effects.md "Whirlwind mechanics", dissipation corrected): ours is right to stay
-  on the ground and shrink from the top; the original also draws every remaining segment 90 lower while dissipating
-  (`Whirlwind::place`: `TOP − 90` from the first dissipating turn), and the core comment on `DISSIPATE` can drop
-  its "reported" caveat.
 - [ ] Alpha colours (rev/spell-art.md "Alpha tables and colour classes"): every alpha effect, the whirlwind
   included, goes through the level's `al0-X` (cream); `data/alpha.dat`'s gold is a fallback the game builds when
   it cannot find the file (it happened in the Wine rig). Switch `whirlwind.rs` to `blend::AlphaTable` like
