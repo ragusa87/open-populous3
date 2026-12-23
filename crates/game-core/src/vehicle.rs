@@ -305,6 +305,15 @@ impl Vehicle {
     /// The height its people are at: the ground (the sea's surface) under a boat, a sinking one's depth left out (drawn
     /// from its state); a balloon's `float` (`HOVER` over the ground before its first turn), never nearer the ground
     /// than `CLEARANCE`, and what a destroyed one has climbed.
+    /// How high over it its passengers sit (the seat table, rev/vehicles.md "Vehicle huts: crew and wood trips",
+    /// "Her height aboard" [exe, live]): a boat's 48, a balloon's 60.
+    pub fn seat_height(&self) -> u16 {
+        match self.kind {
+            VehicleKind::Boat => 48,
+            VehicleKind::Balloon => 60,
+        }
+    }
+
     pub fn altitude(&self, terrain: &Heightmap) -> u16 {
         let ground = ground_at(terrain, (self.x, self.z));
         let floating = self.float.unwrap_or(ground.saturating_add(HOVER));
@@ -1795,7 +1804,7 @@ mod tests {
     }
 
     #[test]
-    fn people_in_a_balloon_stand_at_its_height_out_of_a_blasts_reach() {
+    fn people_in_a_balloon_sit_over_its_height_out_of_a_blasts_reach() {
         let mut map = coast();
         let v = map.add_vehicle(Vehicle::new(
             VehicleKind::Balloon,
@@ -1805,7 +1814,11 @@ mod tests {
         ));
         let people = aboard(&mut map, v, 2);
         let u = map.unit(people[0]).unwrap();
-        assert_eq!(map.altitude(u), 100 + HOVER);
+        assert_eq!(
+            map.altitude(u),
+            100 + HOVER + 60,
+            "its height and its seat's"
+        );
         map.add_effect(crate::blast::effect(TribeId::Red, at((C - 10, C))));
         run(&mut map, 3);
         assert!(
@@ -2400,5 +2413,21 @@ mod tests {
         assert_eq!(keel(Angle::new(508), Side::Starboard), KEEL_MAX);
         assert_eq!(keel(KEEL_MAX, Side::Starboard), KEEL_MAX);
         assert_eq!(keel(Angle::ZERO.turned(-508), Side::Port).signed(), -512);
+    }
+
+    #[test]
+    fn a_passenger_sits_its_seat_s_height_over_the_vehicle() {
+        let mut map = GameMap::sandbox_walk();
+        let s = map.shaman_of(TribeId::Blue).unwrap();
+        let (id, at) = (s.id, (s.x, s.z));
+        let balloon = map.add_vehicle(Vehicle::new(
+            VehicleKind::Balloon,
+            Owner::Tribe(TribeId::Blue),
+            at,
+            crate::angle::Angle::ZERO,
+        ));
+        map.unit_mut(id).unwrap().aboard = Some(balloon);
+        let v = map.vehicle(balloon).unwrap().altitude(&map.terrain);
+        assert_eq!(map.altitude(map.unit(id).unwrap()), v + 60);
     }
 }

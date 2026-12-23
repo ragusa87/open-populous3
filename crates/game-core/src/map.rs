@@ -1693,10 +1693,11 @@ impl GameMap {
     }
 
     /// Where `u` stands, in height units (the original reads its z): the level of the building it is in, its
-    /// vehicle's (`Vehicle::altitude`: a balloon's is high), the ground under it otherwise.
+    /// vehicle's (`Vehicle::altitude`: a balloon's is high) plus its seat's (`Vehicle::seat_height`), the ground
+    /// under it otherwise. Her cast range and a firewarrior's reach read it.
     pub fn altitude(&self, u: &Unit) -> u16 {
         if let Some(v) = u.aboard.and_then(|v| self.vehicle(v)) {
-            return v.altitude(&self.terrain);
+            return v.altitude(&self.terrain).saturating_add(v.seat_height());
         }
         let height = match u.inside.and_then(|i| self.building(i.building)) {
             Some(b) => b.level as i32,

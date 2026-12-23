@@ -91,7 +91,10 @@ on.
   moving it (`GameMap::gets_off_at`, through
   `move_orders`); anywhere else, or while it moves, the click sends the vehicle there.
 - A passenger is out of reach of blasts, lightning, bolts, spotting and challenges (`Unit::in_the_open`); a
-  balloon's people stand at its altitude (`GameMap::altitude`), so a shaman casts farther from one. The headcount
+  passenger stands at its vehicle's altitude plus its seat's height, a boat's 48, a balloon's 60
+(`GameMap::altitude`, `Vehicle::seat_height`; rev/vehicles.md "Vehicle huts: crew and wood trips", "Her height
+aboard" [exe, live]), so a shaman casts, and a firewarrior shoots, farther from a balloon [ours: no easing while
+climbing in, and the balloon's bobbing left out]. The headcount
   counts them In boat / In balloon.
 - A shaman aboard casting out of range waits (`GameMap::walk_to_cast`, `Unit::ride_to_cast`): her vehicle does not set
   off by itself, and she casts as soon as it has been taken within her range (from a balloon's altitude, farther).
