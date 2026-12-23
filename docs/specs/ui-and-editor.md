@@ -331,11 +331,16 @@ The in-level help (`encyclopaedia/`; rev/menus.md "Encyclopaedia"): linked pages
 ours.
 - **Pages** (`topics.rs`): topic N is language text 983 + N with the original files, our own words without them
   (`ours.rs`, same numbers, same markup) or where a text is empty. The markup (`markup.rs`): title, line break,
-  emphasis, link, inline picture; ours writes the 12-step rating as bars and leaves the other pictures out [ours].
+  emphasis, link, inline picture `<i N>`: the install's `hfx0-0.dat` sprite by the original's table
+  (`markup::picture_sprite`: 0-8 figures and wood piles, 9-20 the 12-step bar rising, 16 repeating 15's; rev/ui.md
+  "Encyclopaedia: the query button, inline pictures, the site's area" [exe]), drawn at its own size; without the
+  original files the bar is written as text and the other pictures left out [ours].
 - **Locks** (`topics::open_to`): a spell's page once the player has the spell, a building's (the people it trains, the
   vehicles it makes, sabotage) once he can build it, the others always. A locked link is grey and opens topic 74.
 - **Opening** (`encyclopaedia::open`): F1, on the panel widget under the pointer (by its tooltip's text,
-  `topics::of_widget`), else the thing (`of_thing`), else a reincarnation site's ground or water (`of_ground`), else the
+  `topics::of_widget`), else the thing (`of_thing`), else a reincarnation site's ground (its area, `in_site_area`: a
+  9 x 9 square without its corners round the site's cell, 77 cells, those with a building left out [exe]) or water
+  (`of_ground`), else the
   page last read (the welcome page at first; the history outlives a level [ours: the original starts each at the
   welcome page]). The original panel's "?" waits for a click on a widget and opens its page, the click doing nothing else
   (`QueryMode`; a click elsewhere or a right click ends it); our panel has a "?" that opens the page last read [ours]. Not

@@ -234,12 +234,23 @@ fn fill(
             s.0 = Vec2::ZERO;
         }
         let lines = parse(pages.text(topic));
+        let mut pictures = std::collections::BTreeMap::new();
+        for piece in lines.iter().flatten().flatten() {
+            if let Style::Picture(n) = piece.style
+                && let Some(sprite) = super::markup::picture_sprite(n)
+                && let Some(image) = glyphs.sprite(sprite)
+            {
+                pictures.insert(n, image);
+            }
+        }
         commands
             .entity(entity)
             .despawn_children()
             .with_children(|b| {
                 for line in &lines {
-                    write_line(b, *shows, line, |n| !topics::open_to(&map.0, PLAYER, n));
+                    write_line(b, *shows, line, &pictures, |n| {
+                        !topics::open_to(&map.0, PLAYER, n)
+                    });
                 }
             });
     }
@@ -272,6 +283,7 @@ fn write_line(
     parent: &mut ChildSpawnerCommands,
     shown_in: Shows,
     line: &Line,
+    pictures: &std::collections::BTreeMap<usize, (Handle<Image>, Vec2)>,
     locked: impl Fn(usize) -> bool,
 ) {
     if line.is_empty() {
@@ -293,10 +305,27 @@ fn write_line(
             for word in line {
                 row.spawn(Node::default()).with_children(|w| {
                     for piece in word {
+                        if let Style::Picture(n) = piece.style
+                            && let Some((image, size)) = pictures.get(&n)
+                        {
+                            w.spawn((
+                                ImageNode::new(image.clone()),
+                                Node {
+                                    width: px(size.x),
+                                    height: px(size.y),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ));
+                            continue;
+                        }
+                        if piece.text.is_empty() {
+                            continue;
+                        }
                         let (size, colour) = match piece.style {
                             Style::Title => (26.0, TITLE),
                             Style::Bold => (17.0, TITLE),
-                            Style::Body => (17.0, BODY),
+                            Style::Body | Style::Picture(_) => (17.0, BODY),
                             Style::Link { topic, .. } => (17.0, link_colour(false, locked(topic))),
                         };
                         let mut text =

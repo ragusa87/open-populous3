@@ -13,6 +13,8 @@ pub enum Style {
         topic: usize,
         nth: usize,
     },
+    /// Inline picture `n` (`picture_sprite`), its text what stands for it without the original files.
+    Picture(usize),
 }
 
 /// A run of characters of one style.
@@ -57,7 +59,7 @@ pub fn parse(text: &str) -> Vec<Line> {
             }
             ("/b" | "/a" | "a/", _) => style = Style::Body,
             ("r", _) => out.new_line(),
-            ("i", Some(n)) => out.text(&picture(n), style),
+            ("i", Some(n)) => out.picture(n),
             _ => {}
         }
     }
@@ -65,12 +67,22 @@ pub fn parse(text: &str) -> Vec<Line> {
     out.finish()
 }
 
-/// What stands for inline picture `n`: 9 to 20 a rating in 12 steps, the others left out.
+/// The install's sprite (`hfx0-0.dat`) of inline picture `n` (rev/ui.md "Encyclopaedia: the query button, inline
+/// pictures, the site's area" [exe]): 9 to 20 the 12-step bar, rising; 16 repeats 15's.
+pub fn picture_sprite(n: usize) -> Option<usize> {
+    const TABLE: [usize; 21] = [
+        1598, 1599, 1601, 1602, 1600, 1595, 1596, 1597, 1594, 1603, 1604, 1605, 1606, 1607, 1608,
+        1609, 1609, 1611, 1612, 1613, 1614,
+    ];
+    TABLE.get(n).copied()
+}
+
+/// What stands for inline picture `n` without the original files: 9 to 20 a rating in 12 steps, the others nothing.
 fn picture(n: usize) -> String {
     match n {
         9..=20 => {
             let full = n - 8;
-            format!(" {}{} ", "|".repeat(full), ".".repeat(12 - full))
+            format!("{}{}", "|".repeat(full), ".".repeat(12 - full))
         }
         _ => String::new(),
     }
@@ -103,6 +115,15 @@ impl Lines {
                 }),
             }
         }
+    }
+
+    /// Inline picture `n`, a word of its own.
+    fn picture(&mut self, n: usize) {
+        self.line.push(vec![Piece {
+            text: picture(n),
+            style: Style::Picture(n),
+        }]);
+        self.glued = false;
     }
 
     fn new_line(&mut self) {
@@ -167,8 +188,13 @@ mod tests {
         );
         assert_eq!(parse("a <zz 3>b"), parse("a b"));
         assert_eq!(parse("1 < 2").len(), 1);
-        assert_eq!(parse("<i 0>x"), parse("x"));
+        assert_eq!(parse("<i 0>x")[0][0][0].style, Style::Picture(0));
+        assert_eq!(parse("<i 0>x")[0][1][0].text, "x", "a word of its own");
         assert_eq!(parse("<i 11>")[0][0][0].text, "|||.........");
+        assert_eq!(picture_sprite(9), Some(1603));
+        assert_eq!(picture_sprite(16), picture_sprite(15), "a data quirk");
+        assert_eq!(picture_sprite(20), Some(1614));
+        assert_eq!(picture_sprite(21), None);
         assert!(parse("").is_empty());
     }
 }

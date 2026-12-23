@@ -69,7 +69,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 ## F. Interface
 - [ ] ui.md: stored groups.
 - [ ] ui.md: the 3D view's centre.
-- [ ] ui.md: encyclopaedia pictures and the site's area.
+- [x] ui.md: encyclopaedia pictures and the site's area.
 - [x] ui.md: dev toggle "Computer Player off".
 
 ## Notes

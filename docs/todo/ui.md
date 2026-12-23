@@ -17,11 +17,6 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   original's fonts, frames, 4 icon buttons and scroll bar with an install; the picture of a follower (animated), a
   building, vehicle or piece of scenery (the turning model), the site's stones; the bookmark at the welcome page on a new
   level.
-- [ ] Encyclopaedia (rev/ui.md "Encyclopaedia: the query button, inline pictures, the site's area"): the inline
-  pictures `<i N>` as the install's hfx sprites by the table there (the 12-step bar rises from N 9 to 20; ours
-  draws bars and drops the rest); a reincarnation site's area as the original's 77 cells (a 9 x 9 square without
-  its corners round the site's cell, cells with a building left out; ours: a 5 x 5 square, `topics::SITE_CELLS`).
-  The panel has no book button: F1 and the "?" query are the only ways in, as ours.
 - [ ] Original panel leftovers (ui-and-editor.md "Original panel"):
   - pictures across resolutions as the original (scaled by width / 640 on both axes and centred,
     rev/ui.md "Panel size and screen resolution"): done on the Build page only, the other pages stretch

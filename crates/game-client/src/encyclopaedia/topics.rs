@@ -137,19 +137,32 @@ pub fn of_thing(map: &GameMap, thing: HoverTarget) -> Option<usize> {
     })
 }
 
-/// The page of the ground at `cell`: a reincarnation site, the sea.
+/// Whether a cell `(dx, dz)` from a reincarnation site's cell is in its area (rev/ui.md "Encyclopaedia: the query
+/// button, inline pictures, the site's area" [exe]): the 3 x 3 neighbourhoods of the cells of disc 3 round it, a
+/// 9 x 9 square without its corners, 77 cells.
+pub fn in_site_area((dx, dz): (i32, i32)) -> bool {
+    let (x, z) = (dx.abs(), dz.abs());
+    x <= SITE_REACH && z <= SITE_REACH && !(x == SITE_REACH && z == SITE_REACH)
+}
+
+/// The page of the ground at `cell`: a reincarnation site's area (cells with a building left out), the sea.
 pub fn of_ground(map: &GameMap, cell: (i32, i32)) -> Option<usize> {
-    let near = |at: (i32, i32)| {
-        let d = |a: i32, b: i32| {
-            let d = (a - b).rem_euclid(128);
-            d.min(128 - d)
-        };
-        d(at.0, cell.0) <= SITE_CELLS && d(at.1, cell.1) <= SITE_CELLS
+    let size = map.terrain.size() as i32;
+    let d = |a: i32, b: i32| {
+        let d = (b - a).rem_euclid(size);
+        if d > size / 2 { d - size } else { d }
     };
-    if map
-        .sites
+    let near = |at: (i32, i32)| in_site_area((d(at.0, cell.0), d(at.1, cell.1)));
+    let centre = (cell.0 * 512 + 256, cell.1 * 512 + 256);
+    let built = map
+        .buildings
         .iter()
-        .any(|s| near((i32::from(s.x / 512), i32::from(s.z / 512))))
+        .any(|b| b.covers((centre.0 as u16, centre.1 as u16), 0));
+    if !built
+        && map
+            .sites
+            .iter()
+            .any(|s| near((i32::from(s.x / 512), i32::from(s.z / 512))))
     {
         Some(SITE)
     } else {
@@ -157,8 +170,8 @@ pub fn of_ground(map: &GameMap, cell: (i32, i32)) -> Option<usize> {
     }
 }
 
-/// How far from its middle a reincarnation site's area reaches, cells [guess: its ring of stones].
-const SITE_CELLS: i32 = 2;
+/// How far along the axes from its cell a reincarnation site's area reaches, cells.
+const SITE_REACH: i32 = 4;
 
 /// The page of a panel widget, by the text number of its tooltip; the panel's own for one without a page.
 pub fn of_widget(tooltip: usize) -> usize {
@@ -293,5 +306,15 @@ mod tests {
             .unwrap();
         assert_eq!(of_ground(&map, sea), Some(WATER));
         assert_eq!((of_widget(753), of_widget(1)), (64, PANEL));
+    }
+
+    #[test]
+    fn a_site_s_area_is_77_cells_a_9_by_9_square_without_its_corners() {
+        let cells = (-6..=6)
+            .flat_map(|z| (-6..=6).map(move |x| (x, z)))
+            .filter(|&c| in_site_area(c))
+            .count();
+        assert_eq!(cells, 77);
+        assert!(in_site_area((4, 3)) && !in_site_area((4, 4)) && !in_site_area((5, 0)));
     }
 }

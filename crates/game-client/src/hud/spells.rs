@@ -326,6 +326,11 @@ pub struct FlyingGlyphs<'w> {
 }
 
 impl FlyingGlyphs<'_> {
+    /// `hfx0-0.dat` sprite `index` from the install, and its size in pixels.
+    pub fn sprite(&mut self, index: usize) -> Option<(Handle<Image>, Vec2)> {
+        self.icons.sprite(index, &mut self.images)
+    }
+
     pub fn glyph(&mut self, kind: SpellKind) -> Option<(Handle<Image>, Color)> {
         let original = self
             .icons
