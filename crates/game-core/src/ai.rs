@@ -897,7 +897,7 @@ impl GameMap {
         };
         let fighting = self
             .shaman_of(owner)
-            .is_some_and(|s| matches!(s.action, crate::unit::Action::Fighting { .. }));
+            .is_some_and(|s| matches!(s.action, crate::unit::Action::Melee { .. }));
         if fighting && t & mask == 0 && self.ai_cast_at(owner, SpellKind::Blast, at) {
             return true;
         }
