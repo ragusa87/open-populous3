@@ -109,7 +109,7 @@ impl GameMap {
                     t.covers(u.cell(), size) && (!u.fools(LOCAL) || t.lookout == UnitKind::Spy)
                 })
         };
-        if let Some(cell) = self.units.iter().filter(seen).last().map(Unit::cell) {
+        if let Some(cell) = self.units.iter().rfind(seen).map(Unit::cell) {
             self.tower_alert = Some(TowerAlert { cell, at: self.now });
         }
     }

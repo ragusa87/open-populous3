@@ -790,7 +790,7 @@ impl Rank {
     pub fn score(&self) -> u64 {
         let remote = 127 - (self.closeness.clamp(0.0, 1.0) * 127.0) as u32;
         let copies = (self.copies.saturating_sub(1) * if self.looped { 2 } else { 1 }) as u32;
-        ((self.priority as u64 * 256) >> (remote / 16)) * 1024 >> copies.min(63)
+        (((self.priority as u64 * 256) >> (remote / 16)) * 1024) >> copies.min(63)
     }
 }
 
@@ -1810,7 +1810,7 @@ mod tests {
         assert_eq!(r(0x80, 1, 1.0).score(), 0x80 * 256 * 1024);
         assert_eq!(
             r(0x80, 1, 0.0).score(),
-            (0x80 * 256 >> 7) * 1024,
+            ((0x80 * 256) >> 7) * 1024,
             "127 steps away: halved 7 times"
         );
         assert_eq!(

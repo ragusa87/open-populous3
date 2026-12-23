@@ -637,7 +637,7 @@ mod tests {
             .flatten()
             .chain(&looks.branch)
         {
-            assert!(f.rgba.chunks_exact(4).any(|px| px[3] > 0));
+            assert!(f.rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
         }
         let ring = our_ring(0, OUR_GOLD);
         assert_eq!(

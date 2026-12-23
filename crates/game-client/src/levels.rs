@@ -194,16 +194,16 @@ impl Progress {
     /// `c` with this progress's bits set; its other bits kept. `current` moves to the first level not won.
     pub fn onto(&self, c: &Campaign) -> Campaign {
         let mut out = c.clone();
-        for slot in 0..SLOTS {
+        for (slot, flags) in out.flags.iter_mut().enumerate().take(SLOTS) {
             let b = 1 << slot;
-            let mut f = out.flags[slot].0;
+            let mut f = flags.0;
             if self.won & b != 0 {
                 f |= LevelFlags::WON;
             }
             if self.reached & b != 0 {
                 f |= LevelFlags::REACHED;
             }
-            out.flags[slot] = LevelFlags(f);
+            *flags = LevelFlags(f);
         }
         let levels: Vec<u8> = (1..=SLOTS as u8).collect();
         if let Some(i) = self.focus(&levels) {
@@ -332,7 +332,7 @@ fn merge_original(
     if let Some(theirs) = read_original(&path) {
         *progress.bypass_change_detection() = progress.merge(theirs);
     }
-    file.0 = Some(path).filter(|_| !crate::dev::headless());
+    file.0 = (!crate::dev::headless()).then_some(path);
 }
 
 /// A progress change is kept in both places.

@@ -217,10 +217,9 @@ impl GameMap {
             } else if let Action::Grazing {
                 drink: false, at, ..
             } = u.action
+                && !self.tree_at(at)
             {
-                if !self.tree_at(at) {
-                    self.units[i].stop_grazing();
-                }
+                self.units[i].stop_grazing();
             }
         }
         let seeking: Vec<usize> = (0..self.units.len())
@@ -506,14 +505,14 @@ mod tests {
             assert!((MEAL_MIN..MEAL_MIN + MEAL_SPAN).contains(&meal));
             assert!(
                 (REST_STEP * REST_MIN..REST_STEP * (REST_MIN + REST_SPAN)).contains(&rest)
-                    && rest % REST_STEP == 0
+                    && rest.is_multiple_of(REST_STEP)
             );
             assert!(meal < rest, "the meal ends inside the rest");
             let drink = drink_ticks(id(n), now).get();
             let shore = shore_rest(id(n), now).get();
             assert!((DRINK_MIN..DRINK_MIN + DRINK_SPAN).contains(&drink));
             assert!(
-                (116..=228).contains(&shore) && shore % REST_STEP == 0,
+                (116..=228).contains(&shore) && shore.is_multiple_of(REST_STEP),
                 "{shore}"
             );
         }

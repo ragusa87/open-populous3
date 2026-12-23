@@ -329,11 +329,15 @@ impl Level {
             });
         }
         let heights = data[HEIGHTS_OFFSET..LAYER2_OFFSET]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|c| u16::from_le_bytes([c[0], c[1]]))
             .collect();
         let things = data[THINGS_OFFSET..THINGS_OFFSET + THING_SIZE * MAX_THINGS]
-            .chunks_exact(THING_SIZE)
+            .as_chunks::<THING_SIZE>()
+            .0
+            .iter()
             .enumerate()
             .map(|(slot, b)| Thing::parse(slot, b))
             .filter(|t| !t.is_empty())
@@ -355,7 +359,9 @@ impl Level {
             },
             things,
             access: data[ACCESS_OFFSET..ACCESS_OFFSET + ACCESS_ENTRIES * 3]
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .map(|c| AccessInfo {
                     model: c[0],
                     kind: c[1],

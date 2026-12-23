@@ -83,7 +83,7 @@ pub struct TrailPuff {
 /// opacity; None once gone.
 pub fn puff_pose(turns: f32) -> Option<(f32, f32, f32)> {
     let t = turns / PUFF_TURNS;
-    (0.0..1.0).contains(&t).then(|| {
+    (0.0..1.0).contains(&t).then_some({
         (
             turns * PUFF_RISE,
             PUFF_SIZE.0 + (PUFF_SIZE.1 - PUFF_SIZE.0) * t,

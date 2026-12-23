@@ -230,6 +230,7 @@ impl SimpleBlast {
     /// One turn of the blast at `at` cast by `owner`: the pushes and damage it deals now. Every push of the turn
     /// comes before its damage: a person killed by the tutorial's lethal hit on its first visit still gets its
     /// second push, as measured (a 3-turn hop of 2 pushes).
+    #[allow(clippy::too_many_arguments)]
     pub fn turn(
         &mut self,
         at: (u16, u16),

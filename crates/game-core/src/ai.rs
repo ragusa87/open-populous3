@@ -1359,9 +1359,7 @@ impl GameMap {
     }
 
     fn ai_next_trainee(&self, owner: TribeId) -> Option<UnitKind> {
-        let Some(i) = self.ai_index(owner) else {
-            return None;
-        };
+        let i = self.ai_index(owner)?;
         let headcount = self.headcount(owner);
         let population = headcount.total().max(1) as i32;
         let count = |k: UnitKind| {

@@ -98,7 +98,9 @@ impl AnimBank {
     /// `VELE`: 10 bytes (u16 (sprite + 1) x 6, i16 x, i16 y, u16 flags, u16 next element).
     pub fn parse(start: &[u8], frames: &[u8], elements: &[u8]) -> Result<Self, LevelError> {
         let starts = start
-            .chunks_exact(4 * DIRECTIONS)
+            .as_chunks::<{ 4 * DIRECTIONS }>()
+            .0
+            .iter()
             .map(|a| {
                 std::array::from_fn(|d| Start {
                     frame: u16_at(a, d * 4),
@@ -107,14 +109,18 @@ impl AnimBank {
             })
             .collect();
         let frames = frames
-            .chunks_exact(8)
+            .as_chunks::<8>()
+            .0
+            .iter()
             .map(|f| Frame {
                 first_element: u16_at(f, 0),
                 next: u16_at(f, 6),
             })
             .collect();
         let elements = elements
-            .chunks_exact(10)
+            .as_chunks::<10>()
+            .0
+            .iter()
             .map(|e| Element {
                 sprite: (u16_at(e, 0) as usize / 6).checked_sub(1),
                 x: u16_at(e, 2) as i16,

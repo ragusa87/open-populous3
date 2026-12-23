@@ -199,7 +199,13 @@ pub fn frames(png: &[u8], index: &str) -> Result<Vec<Vec<Vec<Frame>>>, String> {
 pub fn recolour(frame: &Frame, tribe: [u8; 3]) -> Frame {
     let target = Hsva::from(Color::srgb_u8(tribe[0], tribe[1], tribe[2])).hue;
     let mut out = frame.clone();
-    for px in out.rgba.chunks_exact_mut(4).filter(|p| p[3] != 0) {
+    for px in out
+        .rgba
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .filter(|p| p[3] != 0)
+    {
         let hsva = Hsva::from(Color::srgb_u8(px[0], px[1], px[2]));
         let off = (hsva.hue - MAGENTA_HUE).abs();
         if off.min(360.0 - off) <= 30.0 && hsva.saturation > 0.3 {
@@ -286,7 +292,11 @@ mod tests {
                     for f in frames {
                         assert_eq!(f.scale, SCALE);
                         assert!(
-                            f.rgba.chunks_exact(4).all(|p| p[3] == 0 || p[3] == 255),
+                            f.rgba
+                                .as_chunks::<4>()
+                                .0
+                                .iter()
+                                .all(|p| p[3] == 0 || p[3] == 255),
                             "{kind:?} {pose:?}: hard edges"
                         );
                     }

@@ -265,14 +265,14 @@ pub fn turn_cue(unit: &Unit, now: Tick, draw: u64) -> Option<SoundCue> {
     let beat = (now.to_wire().wrapping_add(unit.id.raw())).is_multiple_of(WORK_EVERY);
     match unit.action {
         Action::OnFire { .. } => Some(SoundCue::OnFire),
-        Action::Grazing { drink, .. } => Some(match (drink, draw % 2 == 0) {
+        Action::Grazing { drink, .. } => Some(match (drink, draw.is_multiple_of(2)) {
             (false, true) => SoundCue::Eat,
             (false, false) => SoundCue::WildEat,
             (true, true) => SoundCue::Drink,
             (true, false) => SoundCue::WildDrink,
         }),
         Action::Idle if unit.kind == UnitKind::Wildman => {
-            (draw % MUTTER_ODDS == 0).then_some(SoundCue::Mutter)
+            draw.is_multiple_of(MUTTER_ODDS).then_some(SoundCue::Mutter)
         }
         Action::Chopping { .. } | Action::Hacking { .. } if beat => Some(SoundCue::Chop),
         Action::PickingUpWood { .. } if beat => Some(SoundCue::ChopPickUp),
@@ -504,14 +504,15 @@ fn unit_sounds(
             sounds.write(PlaySound::at(cue, at));
         }
         seen_now.insert(unit.id, now);
-        if ticked && unit.inside.is_none() {
-            if let Some(cue) = turn_cue(
+        if ticked
+            && unit.inside.is_none()
+            && let Some(cue) = turn_cue(
                 unit,
                 map.now,
                 roll(unit.id.raw() as u64, map.now.to_wire() as u64),
-            ) {
-                sounds.write(PlaySound::at(cue, at).owned_by(SoundOwner(unit.id.raw() as u64)));
-            }
+            )
+        {
+            sounds.write(PlaySound::at(cue, at).owned_by(SoundOwner(unit.id.raw() as u64)));
         }
     }
     watch.seen = seen_now;
@@ -670,7 +671,7 @@ fn vehicle_sounds(
     let now: BTreeMap<VehicleId, (VehicleKind, VehicleState, Vec2)> = map
         .vehicles
         .iter()
-        .map(|(id, v): (VehicleId, &Vehicle)| (id, (v.kind, v.state.clone(), cells(v.x, v.z))))
+        .map(|(id, v): (VehicleId, &Vehicle)| (id, (v.kind, v.state, cells(v.x, v.z))))
         .collect();
     for (id, (kind, before, at)) in &watch.seen {
         let state = now.get(id).map(|(_, s, _)| s);
@@ -751,7 +752,7 @@ fn building_sounds(
         .iter()
         .filter(|(_, d)| d.kind == game_core::whirlwind::DebrisKind::Branch)
         .inspect(|(id, d)| {
-            let snaps = roll(id.raw() as u64, 0xD4) % 2 == 0;
+            let snaps = roll(id.raw() as u64, 0xD4).is_multiple_of(2);
             if snaps && !watch.branches.contains(&id.raw()) {
                 sounds.write(PlaySound::at(SoundCue::BranchSnap, cells(d.x, d.z)));
             }

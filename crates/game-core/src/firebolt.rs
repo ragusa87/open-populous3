@@ -316,9 +316,7 @@ impl GameMap {
             from: b.owner,
         }));
         let aimed = match b.target {
-            Target::Building(id) => self
-                .building_index(id)
-                .map(|i| self.buildings[i].owner.into()),
+            Target::Building(id) => self.building_index(id).map(|i| self.buildings[i].owner),
             Target::Unit(id) => self.unit(id).map(|u| u.owner),
         };
         if let Some(owner) = aimed {

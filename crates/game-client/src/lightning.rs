@@ -76,7 +76,7 @@ pub fn pose(secs: f32, total: f32) -> Option<(usize, f32)> {
             .max(0.0)
             .powi(2)
     };
-    let flicker = if shape % 2 == 0 { 1.0 } else { 0.5 };
+    let flicker = if shape.is_multiple_of(2) { 1.0 } else { 0.5 };
     Some((shape, fade * flicker))
 }
 

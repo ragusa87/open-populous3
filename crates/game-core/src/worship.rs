@@ -282,11 +282,11 @@ impl GameMap {
             };
             let totem = &mut self.totems[k];
             let mut rose = false;
-            if let Some(rise) = totem.rising.as_mut() {
-                if rise.tick() {
-                    totem.rising = None;
-                    rose = true;
-                }
+            if let Some(rise) = totem.rising.as_mut()
+                && rise.tick()
+            {
+                totem.rising = None;
+                rose = true;
             }
             if totem.given > 0 || totem.removed {
                 totem.since_given = totem.since_given.saturating_add(1);
@@ -376,10 +376,10 @@ impl GameMap {
                 continue;
             }
             let (cx, cz) = u.cell();
-            if let Some(tribe) = u.owner.tribe().filter(|_| near(cx, c.0) && near(cz, c.1)) {
-                if tribe.as_usize() < TRIBES {
-                    counts[tribe.as_usize()] += 1;
-                }
+            if let Some(tribe) = u.owner.tribe().filter(|_| near(cx, c.0) && near(cz, c.1))
+                && tribe.as_usize() < TRIBES
+            {
+                counts[tribe.as_usize()] += 1;
             }
         }
         crate::trigger::driver(&counts)

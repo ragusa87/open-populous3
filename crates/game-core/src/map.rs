@@ -1743,7 +1743,7 @@ impl GameMap {
 
     /// `spell` as it takes effect: a land bridge starts at the caster's shaman, as she stands when the command
     /// runs, unless the player is a god (then where it was aimed from, the view).
-    fn from_caster(&self, player: TribeId, spell: Spell) -> Spell {
+    fn caster_spell(&self, player: TribeId, spell: Spell) -> Spell {
         match spell {
             Spell::LandBridge { to, .. } if !self.shaman_omni => match self.shaman_of(player) {
                 Some(u) => Spell::LandBridge {
@@ -2124,7 +2124,7 @@ impl GameMap {
                 None
             }
             Command::Cast { player, spell } => {
-                let spell = self.from_caster(player, spell);
+                let spell = self.caster_spell(player, spell);
                 let on = self.cast_on(&spell);
                 let held = spell.kind().is_some()
                     && self
@@ -3929,7 +3929,7 @@ impl GameMap {
                 let Some(id) = self.walls.at(u.cell()) else {
                     continue;
                 };
-                if let Some(i) = self.buildings.binary_search_by_key(&id, |b| b.id).ok() {
+                if let Ok(i) = self.buildings.binary_search_by_key(&id, |b| b.id) {
                     u.inside = Some(crate::unit::Inside {
                         building: id,
                         door: self.buildings[i].door(),
@@ -6287,7 +6287,7 @@ mod tests {
             let u = &m.units[0];
             log.push((
                 m.now,
-                u.action.clone(),
+                u.action,
                 m.in_cast_range(TribeId::Blue, SpellKind::Blast, at),
             ));
         }
@@ -7307,7 +7307,7 @@ mod tests {
             .units
             .iter()
             .filter(|u| u.action != Action::Idle)
-            .map(|u| (u.kind, u.cell(), u.action.clone()))
+            .map(|u| (u.kind, u.cell(), u.action))
             .collect();
         assert!(busy.is_empty(), "all arrived: {busy:?}");
         assert!(
@@ -7953,10 +7953,7 @@ mod tests {
             "on to the next post: {:?}",
             guards
                 .iter()
-                .map(|&g| (
-                    m.unit(g).unwrap().action.clone(),
-                    m.unit(g).unwrap().queued().len()
-                ))
+                .map(|&g| (m.unit(g).unwrap().action, m.unit(g).unwrap().queued().len()))
                 .collect::<Vec<_>>()
         );
     }

@@ -1586,7 +1586,7 @@ fn pull_to_eye(
         // Grabbed by an Angel of Death: hanging from its mouth as drawn (`angel_of_death::Mouth`), else at its
         // glided flight height.
         let mouth = u
-            .and_then(|u| held_by(u))
+            .and_then(held_by)
             .and_then(|by| mouths.iter().find(|(m, _)| m.of == by))
             .map(|(m, root)| {
                 root.transform_point(m.at) - Vec3::Y * HANG * sizes.get(ObjectGroup::Units) - feet

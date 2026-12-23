@@ -404,11 +404,15 @@ mod tests {
             assert_eq!((f.width, f.height, f.scale), (GEN_SIZE, GEN_SIZE, 1));
             assert_eq!(f.origin, (GEN_SIZE / 2, GEN_SIZE - 1));
             assert!(
-                f.rgba.chunks_exact(4).any(|px| px[3] == 255),
+                f.rgba.as_chunks::<4>().0.iter().any(|px| px[3] == 255),
                 "something drawn"
             );
             assert!(
-                f.rgba.chunks_exact(4).all(|px| px[3] == 0 || px[3] == 255),
+                f.rgba
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .all(|px| px[3] == 0 || px[3] == 255),
                 "opaque, like the original"
             );
         }

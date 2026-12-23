@@ -87,8 +87,7 @@ impl GameMap {
                 let late = m.left.tick();
                 let here = m.fighters.iter().all(|&u| {
                     self.unit(u).is_some_and(|u| {
-                        let cell =
-                            |a: u16, b: u16| crate::unit::torus_delta(a, b).unsigned_abs() as u32;
+                        let cell = |a: u16, b: u16| crate::unit::torus_delta(a, b).unsigned_abs();
                         let reach = GATHERED_CELLS as u32 * WORLD_UNITS_PER_CELL;
                         cell(u.x, m.at.0) <= reach && cell(u.z, m.at.1) <= reach
                     })

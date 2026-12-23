@@ -187,7 +187,7 @@ pub fn too_far(map: &GameMap, b: &Building) -> bool {
                 || (matches!(o.kind, BuildingKind::Hut { size } if size > 1)
                     && matches!(o.stage(), Stage::UnderConstruction { .. })))
     });
-    let r = SPAWN_FLAT_RADIUS as i32;
+    let r = SPAWN_FLAT_RADIUS;
     let site_cells = map
         .sites
         .iter()

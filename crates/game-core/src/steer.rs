@@ -109,7 +109,7 @@ pub fn next(
             let d = step(heading, length);
             if free(d) {
                 steer.sidestep =
-                    Some((heading, SIDESTEP_HOLD - 1, double)).filter(|_| SIDESTEP_HOLD > 1);
+                    (SIDESTEP_HOLD > 1).then_some((heading, SIDESTEP_HOLD - 1, double));
                 return Some(d);
             }
         }

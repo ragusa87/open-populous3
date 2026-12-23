@@ -138,9 +138,11 @@ impl Earthquake {
     }
 }
 
+type Cell = (i32, i32);
+
 /// The cells of a fissure round `cell` lying way `way` (0-3) on a `size`-cell torus, and the two ends of the long edge
 /// its flows start from: along z or x (bit 0), that edge on one side or the other (bit 1).
-fn fissure(cell: (i32, i32), way: u8, size: i32) -> (Vec<(i32, i32)>, [(i32, i32); 2]) {
+fn fissure(cell: Cell, way: u8, size: i32) -> (Vec<Cell>, [Cell; 2]) {
     let (across, along) = FISSURE_CELLS;
     let at = |a: i32, l: i32| {
         let (dx, dz) = if way & 1 == 0 { (a, l) } else { (l, a) };

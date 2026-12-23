@@ -40,7 +40,7 @@ impl Disc {
     }
 
     /// Screen point of a map offset `d` (cells, from `offset`), or `None` past the hemisphere's 40 cells.
-    pub fn to_screen(&self, d: Vec2) -> Option<Vec2> {
+    pub fn to_screen(self, d: Vec2) -> Option<Vec2> {
         let d2 = d.length_squared();
         (d2 < HEMISPHERE * HEMISPHERE).then(|| {
             let k = 2.0 * HEMISPHERE * self.radius / (d2 + HEMISPHERE * HEMISPHERE);
@@ -49,7 +49,7 @@ impl Disc {
     }
 
     /// The map offset (cells) under a screen point, or `None` off the sphere: `to_screen`'s inverse.
-    pub fn to_map(&self, p: Vec2) -> Option<Vec2> {
+    pub fn to_map(self, p: Vec2) -> Option<Vec2> {
         let v = p - self.centre;
         let len = v.length();
         if len == 0.0 {

@@ -254,6 +254,7 @@ impl Heightmap {
     /// Shared geometry for `level_around`/`level_around_to`: every corner within `blend` cells of `centre`
     /// (world units, 512 per cell) with its own squared distance, the squared-distance threshold marking the
     /// "inner" (`flat`) disc among them, and the `DirtyRect` the touched footprint needs.
+    #[allow(clippy::type_complexity)]
     fn disc_corners(
         centre: (u16, u16),
         flat: i32,

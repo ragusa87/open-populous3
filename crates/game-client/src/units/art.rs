@@ -753,7 +753,11 @@ pub fn alpha_picture_frame(p: &Picture, rgba: &[[u8; 4]; 256]) -> Frame {
 
 /// Whether a frame has see-through pixels that are not fully transparent (drawn blended).
 pub fn has_partial_alpha(f: &Frame) -> bool {
-    f.rgba.chunks_exact(4).any(|px| px[3] != 0 && px[3] != 255)
+    f.rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|px| px[3] != 0 && px[3] != 255)
 }
 
 /// Which original animation shows `kind` in `pose` for `tribe`, with which outfit layer, and

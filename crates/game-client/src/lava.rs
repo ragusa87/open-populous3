@@ -680,7 +680,7 @@ mod tests {
         assert_eq!(a.lava, b.lava);
         for buf in [&a.lava, &a.crust, &a.basalt, &a.ash] {
             assert_eq!(buf.len(), SIZE * SIZE * 4);
-            assert!(buf.chunks_exact(4).all(|p| p[3] == 255), "opaque");
+            assert!(buf.as_chunks::<4>().0.iter().all(|p| p[3] == 255), "opaque");
         }
         assert_ne!(
             a.lava,

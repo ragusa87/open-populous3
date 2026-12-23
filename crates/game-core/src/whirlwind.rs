@@ -263,7 +263,7 @@ impl Whirlwind {
             self.bottom,
             dust_tint(blend),
         )));
-        if blend.is_none() && self.turn % SPLASH_EVERY == 0 {
+        if blend.is_none() && self.turn.is_multiple_of(SPLASH_EVERY) {
             events.push(WorldEvent::SpawnEffect(crate::splash::effect(
                 owner,
                 self.bottom,

@@ -90,7 +90,9 @@ impl Theme {
             |width: usize, rows: usize| (0..rows * width).map(|i| (i % width) as u8).collect();
         Ok(Theme {
             palette: pal
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .take(256)
                 .map(|c| [c[0], c[1], c[2]])
                 .collect(),

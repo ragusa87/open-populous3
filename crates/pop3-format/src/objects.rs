@@ -113,16 +113,20 @@ impl ObjectBank {
     /// Object records hold 1-based `[start, end)` ranges into the face and point files.
     pub fn parse(objs: &[u8], pnts: &[u8], facs: &[u8]) -> Self {
         let points: Vec<[i16; 3]> = pnts
-            .chunks_exact(POINT_SIZE)
+            .as_chunks::<POINT_SIZE>()
+            .0
+            .iter()
             .map(|c| [0, 2, 4].map(|o| i16::from_le_bytes([c[o], c[o + 1]])))
             .collect();
-        let face_recs: Vec<&[u8]> = facs.chunks_exact(FACE_SIZE).collect();
+        let face_recs = facs.as_chunks::<FACE_SIZE>().0;
         let range = |start: i32, end: i32, len: usize| {
             let (s, e) = ((start - 1).max(0) as usize, (end - 1).max(0) as usize);
             (s <= e && e <= len).then_some(s..e)
         };
         let objects = objs
-            .chunks_exact(OBJECT_SIZE)
+            .as_chunks::<OBJECT_SIZE>()
+            .0
+            .iter()
             .map(|r| {
                 let faces = range(i32_at(r, 16), i32_at(r, 20), face_recs.len());
                 let pts = range(i32_at(r, 24), i32_at(r, 28), points.len());

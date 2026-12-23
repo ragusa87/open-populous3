@@ -234,7 +234,7 @@ fn decode(bytes: &[u8]) -> Option<Decoded> {
             }
             // Authored in the game's frame like the original objects: drawn mirrored (`game_frame`).
             let drawn = |v: [f32; 3]| <[f32; 3]>::from(Vec3::from(GamePos(Vec3::from(v))));
-            for tri in indices.chunks_exact(3) {
+            for tri in indices.as_chunks::<3>().0 {
                 for i in mirrored([tri[0], tri[1], tri[2]]) {
                     out.indices.push(out.positions.len() as u32);
                     out.positions.push(drawn(*positions.get(i as usize)?));
@@ -327,7 +327,7 @@ mod tests {
                         .flatten()
                         .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
                 );
-                for tri in mesh.indices.chunks_exact(3) {
+                for tri in mesh.indices.as_chunks::<3>().0.iter() {
                     let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(mesh.positions[tri[k] as usize]));
                     let normal = Vec3::from(mesh.normals[tri[0] as usize]);
                     assert!((normal.length() - 1.0).abs() < 1e-5);
@@ -445,7 +445,7 @@ mod tests {
                             "UV outside its material tile"
                         );
                     }
-                    for tri in uvs.chunks_exact(3) {
+                    for tri in uvs.as_chunks::<3>().0.iter() {
                         let a = bevy::math::Vec2::from(tri[1]) - bevy::math::Vec2::from(tri[0]);
                         let b = bevy::math::Vec2::from(tri[2]) - bevy::math::Vec2::from(tri[0]);
                         assert!(
@@ -467,7 +467,9 @@ mod tests {
                 .sum::<usize>()
         );
         assert!(
-            data.chunks_exact(4)
+            data.as_chunks::<4>()
+                .0
+                .iter()
                 .all(|p| p[0] == p[1] && p[1] == p[2] && p[3] == 255),
             "neutral opaque detail preserves tribe hue"
         );

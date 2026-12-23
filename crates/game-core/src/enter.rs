@@ -49,7 +49,7 @@ pub const JOIN_CELLS_COMPUTER: i64 = 48;
 /// Whether a brave idle for `idle` turns looks for a plan to join this turn: at `JOIN_IDLE`, then every
 /// `JOIN_RETRY`.
 pub fn joins_now(idle: u32) -> bool {
-    idle >= JOIN_IDLE && (idle - JOIN_IDLE) % JOIN_RETRY == 0
+    idle >= JOIN_IDLE && (idle - JOIN_IDLE).is_multiple_of(JOIN_RETRY)
 }
 
 /// How far out an open cell is looked for around a walled-in door (cells) `[ours]`.

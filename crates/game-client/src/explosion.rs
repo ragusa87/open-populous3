@@ -95,7 +95,7 @@ pub fn shatter(mesh: &MeshData) -> Vec<Shard> {
         }
         i
     }
-    for tri in mesh.indices.chunks_exact(3) {
+    for tri in mesh.indices.as_chunks::<3>().0 {
         let a = root(&mut parent, tri[0] as usize);
         for &v in &tri[1..] {
             let b = root(&mut parent, v as usize);
@@ -103,7 +103,7 @@ pub fn shatter(mesh: &MeshData) -> Vec<Shard> {
         }
     }
     let mut groups: Vec<(usize, Vec<u32>)> = Vec::new();
-    for tri in mesh.indices.chunks_exact(3) {
+    for tri in mesh.indices.as_chunks::<3>().0 {
         let r = root(&mut parent, tri[0] as usize);
         match groups.iter_mut().find(|g| g.0 == r) {
             Some(g) => g.1.extend_from_slice(tri),
