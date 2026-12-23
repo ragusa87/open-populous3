@@ -40,7 +40,18 @@ pub struct Walker {
     vehicle: VehicleId,
     unit: UnitId,
     left: Countdown,
+    /// The crewed vehicle taking him there when he cannot walk to it, and the cell it was picked on.
+    #[serde(default)]
+    ferry: Option<Ferry>,
 }
+
+/// A walker's ferry and the cell it was picked on.
+pub type Ferry = (VehicleId, (i32, i32));
+
+/// How near the lost vehicle, on both axes, he hops across from the ferry (rev/vehicles.md "The ferry trip" [exe]).
+pub const HOP_REACH: i32 = 568;
+/// How far the ferry may move (half cells, squared) before he reaches it: then he gives up.
+const FERRY_MOVED: i32 = 100;
 
 /// A tribe's fetch tasks under way.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -174,11 +185,12 @@ impl GameMap {
                 fetch.lost_run = true;
                 match self.lost_vehicle(owner, &fetch.tried) {
                     Some(id) => match self.send_walker(owner, id) {
-                        Some(unit) => {
+                        Some((unit, ferry)) => {
                             fetch.walker = Some(Walker {
                                 vehicle: id,
                                 unit,
                                 left: Countdown::new(WALKER_TICKS),
+                                ferry,
                             })
                         }
                         None if self.ai_pick_walker(owner).is_none() => {
@@ -207,14 +219,56 @@ impl GameMap {
         })
     }
 
-    /// The person nearest home sent to board lost vehicle `id`, when he can walk to it.
-    fn send_walker(&mut self, owner: TribeId, id: VehicleId) -> Option<UnitId> {
+    /// Whether `from` to `to` is walkable in a straight line, cell by cell (the original's step test, not a route): the
+    /// ground only, sea and steep slopes [guess: whether the original's test stops at buildings is not traced].
+    fn walks_straight(&self, from: (u16, u16), to: (u16, u16)) -> bool {
+        let (dx, dz) = (
+            crate::unit::torus_delta(from.0, to.0),
+            crate::unit::torus_delta(from.1, to.1),
+        );
+        let steps = (dx.abs().max(dz.abs()) / 256).max(1);
+        (0..=steps).all(|k| {
+            let x = from.0.wrapping_add((dx * k / steps) as u16);
+            let z = from.1.wrapping_add((dz * k / steps) as u16);
+            Mobility::Walk.passable(
+                &self.terrain,
+                (crate::unit::cell_of(x), crate::unit::cell_of(z)),
+            )
+        })
+    }
+
+    /// The ferry for `owner`'s walker (rev/vehicles.md "FETCH_LOST_VEHICLE (task 18, 0x4CA320)" [exe]): the first
+    /// vehicle carrying someone, its driver of the tribe and at rest, free, with a seat left; not `lost`.
+    fn ferry_for(&self, owner: TribeId, lost: VehicleId) -> Option<VehicleId> {
+        self.vehicles
+            .iter()
+            .find(|&(id, v)| {
+                id != lost
+                    && v.state == crate::vehicle::State::Parked
+                    && v.free_seats() > 0
+                    && v.passengers
+                        .first()
+                        .and_then(|&d| self.unit(d))
+                        .is_some_and(|d| d.owner == owner)
+                    && !self.ai_vehicle_busy(owner, id)
+            })
+            .map(|(id, _)| id)
+    }
+
+    /// The person nearest home sent to board lost vehicle `id`: on foot when he can walk straight to it, else by a
+    /// ferry he boards (`ferry_for`); None with neither.
+    fn send_walker(&mut self, owner: TribeId, id: VehicleId) -> Option<(UnitId, Option<Ferry>)> {
         let unit = self.ai_pick_walker(owner)?;
         let dest = self.lost_dest(id)?;
         let from = self
             .unit(unit)
             .map(|u| u.inside.map_or((u.x, u.z), |i| i.door))?;
-        crate::path::route(&self.ground(), Mobility::Walk, from, dest, false)?;
+        let (boards, ferry) = if self.walks_straight(from, dest) {
+            (id, None)
+        } else {
+            let f = self.ferry_for(owner, id)?;
+            (f, Some((f, self.vehicle(f)?.cell())))
+        };
         if let Some(v) = self.vehicles.get_mut(id) {
             v.brought_home = false;
         }
@@ -222,17 +276,20 @@ impl GameMap {
         self.apply(&Command::OrderUnit {
             player: owner,
             unit,
-            order: Order::Board { vehicle: id },
+            order: Order::Board { vehicle: boards },
         });
-        Some(unit)
+        Some((unit, ferry))
     }
 
-    /// Whether walker `w` is through: gone, aboard, at rest again, or out of time (his orders then stopped).
+    /// Whether walker `w` is through: gone, aboard the lost vehicle, at rest again ashore, the ferry gone too far
+    /// before he got to it, or out of time (his orders then stopped). Aboard the ferry he drives it towards the lost
+    /// vehicle and hops across within `HOP_REACH`.
     fn walker_done(&mut self, owner: TribeId, w: &mut Walker) -> bool {
         let Some(u) = self.unit(w.unit).filter(|u| u.is_alive()) else {
             return true;
         };
-        if u.aboard.is_some() || matches!(u.action, Action::Idle) {
+        let (aboard, idle) = (u.aboard, matches!(u.action, Action::Idle));
+        if aboard == Some(w.vehicle) || (w.ferry.is_none() && aboard.is_some()) {
             return true;
         }
         if w.left.tick() {
@@ -242,6 +299,25 @@ impl GameMap {
                 order: Order::Stop,
             });
             return true;
+        }
+        let Some((ferry, picked)) = w.ferry else {
+            return idle;
+        };
+        let (Some(f), Some(lost)) = (self.vehicle(ferry), self.vehicle(w.vehicle)) else {
+            return true;
+        };
+        if aboard != Some(ferry) {
+            let half = |a: i32, b: i32| 2 * (a - b);
+            let (dx, dz) = (half(f.cell().0, picked.0), half(f.cell().1, picked.1));
+            return idle || dx * dx + dz * dz >= FERRY_MOVED;
+        }
+        let near = crate::unit::torus_delta(f.x, lost.x).abs() <= HOP_REACH
+            && crate::unit::torus_delta(f.z, lost.z).abs() <= HOP_REACH;
+        let to = (lost.x, lost.z);
+        if near {
+            self.hop(w.unit, ferry, w.vehicle);
+        } else if f.state == crate::vehicle::State::Parked {
+            self.move_vehicle(ferry, to);
         }
         false
     }
@@ -593,5 +669,65 @@ mod tests {
         map.fetch_far(TribeId::Blue, boat, &mut fetch);
         assert!(map.vehicle(boat).unwrap().brought_home);
         assert_eq!(map.far_vehicle(TribeId::Blue, &[]), None, "brought home");
+    }
+
+    #[test]
+    fn out_of_walking_reach_he_takes_a_ferry_and_hops_across() {
+        let mut terrain = Heightmap::new(64);
+        for z in 0..64 {
+            for x in 0..64 {
+                let land = (5..26).contains(&x) || (40..59).contains(&x);
+                terrain.set(x, z, if land { 30 } else { 0 });
+            }
+        }
+        let sites = vec![ReincarnationSite::at_cell(TribeId::Blue, (15, 32), 30)];
+        let mut map = GameMap::bare("t", terrain, sites);
+        map.ai.push(NativeAi::new(TribeId::Blue));
+        map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            15 * 512,
+            28 * 512,
+            0,
+        ));
+        let boat = |map: &mut GameMap, cell: (u16, u16)| {
+            map.add_vehicle(Vehicle::new(
+                VehicleKind::Boat,
+                Owner::Tribe(TribeId::Blue),
+                (cell.0 * 512 + 256, cell.1 * 512 + 256),
+                crate::angle::Angle::ZERO,
+            ))
+        };
+        let lost = boat(&mut map, (37, 32));
+        let ferry = boat(&mut map, (27, 32));
+        let driver = map
+            .spawn(
+                TribeId::Blue,
+                UnitKind::Brave,
+                (26 * 512 + 256, 32 * 512 + 256),
+            )
+            .id;
+        map.unit_mut(driver).unwrap().aboard = Some(ferry);
+        map.vehicles
+            .get_mut(ferry)
+            .unwrap()
+            .seat(driver, TribeId::Blue);
+        let walker = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (16 * 512, 32 * 512))
+            .id;
+        map.ai_set_state(TribeId::Blue, state::FETCH_LOST_VEHICLE, true);
+        let hopped = (0..2500).any(|_| {
+            map.tick();
+            map.unit(walker).unwrap().aboard == Some(lost)
+        });
+        assert!(
+            hopped,
+            "boarded the ferry, crossed, hopped onto the lost boat"
+        );
+        assert_eq!(
+            map.unit(driver).unwrap().aboard,
+            Some(ferry),
+            "its crew stays aboard"
+        );
     }
 }

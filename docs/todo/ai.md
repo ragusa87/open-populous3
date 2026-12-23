@@ -46,11 +46,6 @@ live: when red trains, and what the bridge really triggers".
   point a random offset of up to (settlement radius - `DEFENSE_RAD_INCR`) cells per axis round home (3 cells before
   any building), then the first of 23 spiral cells on walkable ground inside the settlement area; the nearest
   warrior or firewarrior gets a guard-ring order (kind 11) there.
-- [ ] `STATE_FETCH_LOST_VEHICLE`'s ferry (rev/vehicles.md "FETCH_LOST_VEHICLE (task 18, 0x4CA320)", "The ferry
-  trip"; ours, `ai_fetch.rs`, skips a lost vehicle he cannot walk to): "can walk" is a straight-line step test,
-  not a route; out of reach, the walker boards the ferry (from its exit point, giving up if it moved 10 half cells),
-  takes its driver's seat, drives it towards the lost vehicle and hops across once within 568 on both axes; the
-  ferry's crew stays aboard and it parks where he left it.
 - [ ] A disguised spy who drives a vehicle makes it his disguise's tribe's (rev/vehicles.md "ATTACK_BY_BOAT /
   ATTACK_BY_BALLOON", seen on level 18).
 

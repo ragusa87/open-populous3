@@ -1088,6 +1088,30 @@ impl GameMap {
         !self.unload_spots(id).is_empty()
     }
 
+    /// `unit` hops from vehicle `from` onto `to` (rev/vehicles.md "The ferry trip" [exe]): `from` stops where it is;
+    /// whether `to` took him.
+    pub(crate) fn hop(&mut self, unit: UnitId, from: VehicleId, to: VehicleId) -> bool {
+        let Some(owner) = self.unit(unit).and_then(|u| u.owner.tribe()) else {
+            return false;
+        };
+        let Some(at) = self
+            .vehicle(to)
+            .filter(|v| v.welcomes(owner))
+            .map(|v| (v.x, v.z))
+        else {
+            return false;
+        };
+        if let Some(f) = self.vehicles.get_mut(from) {
+            f.passengers.retain(|&p| p != unit);
+            f.stop();
+        }
+        if let Some(u) = self.unit_mut(unit) {
+            (u.aboard, (u.x, u.z), u.action) = (Some(to), at, Action::Idle);
+        }
+        self.vehicles.get_mut(to).unwrap().seat(unit, owner);
+        true
+    }
+
     /// Everyone aboard `id` gets off (`get_off`).
     pub fn unload(&mut self, id: VehicleId) {
         let all = self
