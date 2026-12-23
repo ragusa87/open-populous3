@@ -77,9 +77,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   (rev/buildings.md "Breeding"): it starts like a just-completed hut, `breed = target - 54`, so an empty hut sends
   out its first brave about 108 turns in (level 1: turns 105 and 108); seed `breed` there
   ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
-- [ ] The original's star where a bred brave appears (rev/buildings.md "Breeding"): at the hut's door point, not on
-  the brave, `hfx0-0.dat` alpha sprites 1441-1448 looped one frame per drawn frame, 16 turns, sound 0x28 for the
-  local player's tribe (ours: our own gold star on the brave, 8 turns).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
 - [ ] Hut pre-gathering as the original (rev/buildings.md "Who builds the next size"): the brave drops its load as

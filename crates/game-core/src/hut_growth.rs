@@ -122,7 +122,7 @@ impl GameMap {
                 .copied();
             let now = self.now;
             let born = self.spawn(owner, UnitKind::Brave, door);
-            born.bred = Some(now);
+            born.bred = Some((now, door));
             if let Some(spot) = spot {
                 let (x, z) = slots::spot_centre(spot);
                 born.start(Order::MoveTo { x, z });

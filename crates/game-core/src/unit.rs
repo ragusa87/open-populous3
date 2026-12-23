@@ -910,9 +910,9 @@ pub struct Unit {
     /// When a preacher converted it (sermon.rs): the conversion's flash rides on it for `sermon::FLASH` turns from
     /// then (client).
     pub converted: Option<Tick>,
-    /// When a hut bred it: a star flares where it appears.
+    /// When a hut bred it, and that hut's door point: a star shines there (rev/buildings.md "Breeding", client).
     #[serde(default)]
-    pub bred: Option<Tick>,
+    pub bred: Option<(Tick, (u16, u16))>,
     /// The person her cast is on (`GameMap::cast_on`): the spell's shot follows it.
     cast_on: Option<UnitId>,
     /// Her walk to cast on foot (`steer`): straight at the target, no route.

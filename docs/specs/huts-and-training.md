@@ -127,10 +127,10 @@ hut (max size) hides the red bar, it does not show it at 0.
    documented simplification, since the real population at that exact moment isn't threaded through to there;
    the very next breeding tick recomputes the real target anyway. A hut already standing when a level loads
    (`buildings_from_level`, through the plain `Building::new`) starts at `breed` 0, with no head start at all
-   [ours, not checked against the original]. The tooltip shows the green and red bars (`tooltip.rs`). A
-   small star flares over the new brave (`Unit::bred`, `convert_flash.rs`) `[ours]`. The original
-   (rev/buildings.md "Breeding"): a billboard at the hut's door point, not on the brave, `hfx0-0.dat` alpha sprites
-   1441-1448 looped one frame per drawn frame, for 16 turns, with sound 0x28 for the local player's tribe.
+   [ours, not checked against the original]. The tooltip shows the green and red bars (`tooltip.rs`). As the
+   original (rev/buildings.md "Breeding"), a star shines at the hut's door point, not on the brave, for 16 turns
+   (`Unit::bred`, `convert_flash.rs`): `hfx0-0.dat` alpha sprites 1441-1448 looped one frame per drawn frame with an
+   install, our small gold star without; sound 0x28 for the local player's tribe (`audio_world::arrival_cue`).
 6. **Growing** (red bar, done - `hut_growth.rs`): every `GROW_EVERY` (16 turns [exe]), a small or medium hut (a
    large one has no next size) with nobody inside is left alone (kept, not reset [exe, confirmed]); otherwise
    `grow` gains `GROW_STEP` (8) x occupants [exe, confirmed - not this entry's own earlier "a little faster with
