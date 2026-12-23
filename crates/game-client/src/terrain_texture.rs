@@ -109,7 +109,7 @@ pub fn merge_dirty_rects(rects: &[DirtyRect]) -> Vec<DirtyRect> {
 pub const REBAKE_MARGIN: i32 = 2;
 
 /// The altitude index one cell's own corner contributes before bilinear interpolation (terrain-textures.md
-/// "bigfade"): height plus 75, doubled unless the cell is perfectly flat (`blend == 0`) — ported into
+/// "bigfade"): height plus 75, doubled unless the cell is sea (`blend == 0`) — ported into
 /// `ground.wesl`'s `altitude` texture, bilinearly sampled there exactly as this was bilinearly interpolated by
 /// hand before (same reasoning as the deleted `pixel_rgb`: blend's effect is a step function per corner, so it
 /// must be folded in before interpolation, not after).

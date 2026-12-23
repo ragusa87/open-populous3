@@ -102,8 +102,8 @@ How the original maps it (scrolling backdrop?) is not checked. Generated maps ke
   (height 0) as `bigfade[watdisp[x, y]]` (row 0).
 - **Row formula, traced from the exe this session** (rev/terrain.md "Terrain land colour"):
   `row = clamp(height + 75 + (75 if blend != 0 else 0), 0, 1022)`, the
-  SAME per-cell `blend` byte as "cliff" below (so almost every non-dead-flat cell gets the second +75: blend is
-  0 only when a cell and all 8 neighbours share the same height) — no cell averaging, each of a quad's 4 corners
+  SAME per-cell `blend` byte as "cliff" below (so every land cell gets the second +75: blend is 0 only when the
+  highest of a cell and its 8 neighbours is 0, the sea; corrected 2026-12-23, it said "share the same height") — no cell averaging, each of a quad's 4 corners
   reads its own cell directly, then the 4 values are interpolated across the quad the same way as blend (see
   "cliff"). This explains, rather than hardcodes, the old "rows 0..127 water/shore" guess: a flat sea cell
   (height 0, blend 0) lands at row 75, squarely in that band, while almost any land cell (blend != 0 the moment
@@ -486,6 +486,8 @@ is 0) and blend 1 to flat land, so the plaza takes row 238 and its jitter (at mo
 colours (rev/terrain.md "Terrain land colour: the bigfade row and brightness" [exe];
 [todo/terrain.md](../todo/terrain.md)).
 Only land at a few units of height reaches the water rows there (rev/terrain.md "Sea, shore and land").
+Fixed 2026-12-23: ours now gives blend 0 only to the sea and 1 to flat land, as the original
+(`shading::general_slope_blend`).
 In the procedural theme, which is ours to shape, the same effect is avoided (see "Fallback").
 
 ### Sea: what was tried

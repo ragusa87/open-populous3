@@ -20,11 +20,6 @@ commit that does it; add what you leave undone.
   with fog on, unexplored land fades to black with a one-cell soft edge. Our fog shading should match.
 - [ ] Footprints (same section): each footstep leaves 4 marks that lighten the ground (`fade[32 + n]`, n <= 12 per
   32x32 tile), up to 65 536 marks; ours has none.
-- [ ] Flat land's blend (rev/terrain.md "Terrain land colour: the bigfade row and brightness", "Sea, shore and
-  land"): the original stores blend 0 only when the highest of a point and its 8 neighbours is 0 (sea), else
-  `clamp((max - min) / 8, 1, 127)`, so flat land above sea level is 1 and its bigfade row height + 150; ours gives
-  every flat cell 0 (`shading::general_slope_blend`), so flat plazas take height + 75 and show sea-coloured patches
-  (terrain-textures.md "Flat low platforms", level 10's reincarnation plaza). Check what else reads `blend == 0`.
 - [ ] Remove the stand-ins the shared `cliff` path replaced, once checked visually against more original levels and
   effects (`just shot`/`just video` with an install): the ash darken step (`terrain_texture` ash coverage, the
   `channels` B channel) and `game-client/src/lava.rs`'s `LavaView` overlay mesh.
