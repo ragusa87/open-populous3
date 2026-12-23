@@ -349,8 +349,8 @@ existing combat behaviour.
 The original's guards defend her only through their own ordinary look (rev/ui.md "Guard the shaman", "A guard's
 own look" [exe]): guarding keeps a guard's full sight, round itself (brave and warrior 5 × 5 cells, a spy never),
 for any enemy person, not only her attackers; a hit is an ordinary attack taken on top of the guard order, which
-comes back once the fight is over (the guard walks back to her). The escort itself only steers, every 4 turns.
-Ours looks for nothing while guarding, so a guard never fights for her.
+comes back once the fight is over (the guard walks back to her). Ours does the same (`spotting::sight_now`,
+`Unit::guard_after_fight`); the original's escort steers only every 4 turns, ours every turn.
 
 ## Spies (done: `game_core::disguise`, `arson`, `ai_spy`; client `units/spy.rs`, `hud/disguise.rs`)
 rev/orders.md "Spy disguise and infiltration", "What un-disguises a spy", "Arson".

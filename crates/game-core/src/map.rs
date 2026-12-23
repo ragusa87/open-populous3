@@ -5067,6 +5067,39 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_guard_fights_an_enemy_it_sees_then_guards_her_again() {
+        let mut map = GameMap::sandbox_units();
+        let shaman = map.shaman_of(TribeId::Blue).unwrap();
+        let at = (shaman.x, shaman.z);
+        map.units.retain(|u| u.kind == UnitKind::Shaman);
+        let warrior = map.spawn(TribeId::Blue, UnitKind::Warrior, at).id;
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Blue,
+            unit: warrior,
+            order: Order::Guard,
+        });
+        map.run(Ticks::new(60));
+        let enemy = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (at.0.wrapping_add(1024), at.1),
+            )
+            .id;
+        let fought = (0..100).find(|_| {
+            map.tick();
+            map.unit(warrior).unwrap().action.link().is_some()
+        });
+        assert!(fought.is_some(), "the guard fights the brave it sees");
+        let back = (0..2000).find(|_| {
+            map.tick();
+            map.unit(enemy).is_none_or(|u| !u.is_alive())
+                && matches!(map.unit(warrior).unwrap().action, Action::Guarding { .. })
+        });
+        assert!(back.is_some(), "the fight won, guarding her again");
+    }
+
     /// A balloon of the player's on the sandbox, by its shaman, with `who` seated in it.
     fn aboard_a_balloon(map: &mut GameMap, who: UnitId) {
         let at = {

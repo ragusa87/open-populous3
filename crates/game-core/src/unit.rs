@@ -844,6 +844,10 @@ pub struct Unit {
     /// The building (its corner) it was pulled out of to fight at the door (wreck.rs): it goes back in once the
     /// fight is behind it, unless it dies, changes tribe or drops its plans first.
     return_home: Option<(u16, u16)>,
+    /// A guard gone to fight an enemy it saw: it guards the shaman again once the fight is behind it, unless it is
+    /// given another order, dies or drops its plans first.
+    #[serde(default)]
+    guard_after: bool,
     /// Where it was walking when panic, fire or the sea cut in (`interrupt`): it walks on there once that is over
     /// (`go_idle`), as the original never clears a unit's orders on those (units.md "Interrupted, not forgotten").
     resume_walk: Option<(u16, u16)>,
@@ -992,6 +996,7 @@ impl Unit {
             arson: None,
             resume_attack: None,
             return_home: None,
+            guard_after: false,
             resume_walk: None,
             patrol: crate::patrol::PatrolQueue::default(),
             idle_ticks: 0,
@@ -1273,6 +1278,7 @@ impl Unit {
         }
         self.queue.clear();
         self.patrol.clear();
+        self.guard_after = false;
         self.start(order);
         self.note_ordered(&order);
     }
@@ -2258,11 +2264,20 @@ impl Unit {
         if let Some(site) = self.return_home.take() {
             self.queue.push(Order::Enter { site });
         }
+        if std::mem::take(&mut self.guard_after) {
+            self.queue.push(Order::Guard);
+        }
     }
 
     /// Joining a fight for the building `target` it attacks: back onto it once the fight is behind it.
     pub(crate) fn resume_after_fight(&mut self, target: Target) {
         self.resume_attack = Some(target);
+    }
+
+    /// A guard off to fight an enemy it saw: back to guarding the shaman once the fight is behind it (rev/ui.md
+    /// "A guard's own look": the attack is layered on the guard order).
+    pub(crate) fn guard_after_fight(&mut self) {
+        self.guard_after = true;
     }
 
     /// Pulled out of its building (corner `site`) to fight: back in once the fight is behind it.
@@ -2435,6 +2450,7 @@ impl Unit {
         self.patrol.clear();
         self.work = None;
         self.return_home = None;
+        self.guard_after = false;
     }
 
     /// Cut off by panic, fire, the sea or a throw, none of which clears a unit's orders in the original (units.md

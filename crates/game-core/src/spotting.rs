@@ -8,17 +8,20 @@ use crate::unit::{Action, Target, Unit, UnitId, UnitKind};
 
 /// How far `u` looks now, cells; None when it is busy ("Auto-attack" [exe]). Walking on an order, attacking or
 /// working, only its own cell (`sight_at_work`, the order bytes of the AI's templates; a self-issued attack's
-/// full sight is not modelled [ours]); idle or hacking at a building, its full `sight`.
+/// full sight is not modelled [ours]); idle, hacking at a building or guarding the shaman (rev/ui.md "A guard's own
+/// look"), its full `sight`.
 pub fn sight_now(u: &Unit) -> Option<u8> {
     if !u.is_alive() || (!u.in_the_open() && !u.kind.stats().throws) || u.thrown() {
         return None;
     }
     let stats = u.kind.stats();
     match u.action {
-        Action::Idle | Action::Holding { .. } | Action::Hacking { .. } | Action::Preaching(_) => {
-            Some(stats.sight)
-        }
-        Action::Stranded { .. } | Action::BreakingIn { .. } | Action::Guarding { .. } => Some(0),
+        Action::Idle
+        | Action::Holding { .. }
+        | Action::Hacking { .. }
+        | Action::Preaching(_)
+        | Action::Guarding { .. } => Some(stats.sight),
+        Action::Stranded { .. } | Action::BreakingIn { .. } => Some(0),
         Action::Walking { .. }
         | Action::Attacking { .. }
         | Action::Queuing { .. }
@@ -152,7 +155,11 @@ impl GameMap {
                 self.first_seen(i, &grid)
             };
             if let Some(target) = found.filter(|&t| !self.units[i].attacks(t)) {
+                let guarding = matches!(self.units[i].action, Action::Guarding { .. });
                 self.go_attack(i, target);
+                if guarding && self.units[i].attacks(target) {
+                    self.units[i].guard_after_fight();
+                }
             }
         }
     }

@@ -14,11 +14,7 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] [spec] A live check of the shaman's priest look (rev/combat.md "Auto-attack"): sent to attack, an enemy
   preacher walking onto her own cell: she switches; an ordinary enemy: she does not. A player's order never carries
   the self-issued flag (traced), so her look is her own cell and people on a player's order use sight at work.
-- [ ] Guards defending the shaman (rev/ui.md "Guard the shaman", "A guard's own look"; units.md "Guard the
-  shaman"): a guard keeps its full sight while guarding (`spotting::sight_now`: its kind's `sight`, not 0), round itself, and
-  attacks any enemy person it sees as an ordinary self-issued attack layered on the guard order (a spy never
-  looks); when that fight ends, it resumes `Order::Guard` and walks back to her. The original's escort re-steers
-  only every 4 turns (ours every tick: keep, or align).
+- [ ] Guards (rev/ui.md "A guard's own look"): the original's escort re-steers every 4 turns, ours every turn.
 
 ## Attacking a building
 - [ ] Attacking a building as the original (rev/combat.md "Attacking a building", corrected 2026-12-23): the
