@@ -96,8 +96,9 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Huts, towers, training
 - [ ] Drum tower: a preacher inside converts enemies around the tower ([buildings.md "Towers"](../specs/buildings.md#towers)).
-- [ ] A hut standing when a level loads starts breeding cold (`buildings_from_level` → `Building::new`). Guess, to
-  check live: such huts are already well along (maybe ~80 % of the target); if confirmed, seed `breed` there only
+- [ ] A hut standing when a level loads starts breeding cold (`buildings_from_level` → `Building::new`). Measured
+  (rev/buildings.md "Breeding"): it starts like a just-completed hut, `breed = target - 54`, so an empty hut sends
+  out its first brave about 108 turns in (level 1: turns 105 and 108); seed `breed` there
   ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
 - [ ] Star animation where a bred brave appears ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
