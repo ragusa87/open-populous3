@@ -270,7 +270,7 @@ fn charges(world: &GameMap) -> Vec<WorldEvent> {
         .filter_map(|u| {
             let foe = |t: &Unit| {
                 fighter(t)
-                    && !world.tribes.same_team(u.owner, t.owner)
+                    && !world.tribes.friendly(u.owner, t.owner)
                     && crate::attack::may_attack(u, t)
             };
             let free =

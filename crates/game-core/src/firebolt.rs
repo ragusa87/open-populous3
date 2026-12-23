@@ -309,7 +309,7 @@ impl GameMap {
         let vehicles = self
             .vehicles
             .iter()
-            .filter(|(_, v)| !self.tribes.same_team(b.owner, v.owner) && v.cell() == cell);
+            .filter(|(_, v)| !self.tribes.friendly(b.owner, v.owner) && v.cell() == cell);
         events.extend(vehicles.map(|(vehicle, _)| WorldEvent::DamageVehicle {
             vehicle,
             amount: CELL_DAMAGE,
@@ -335,7 +335,7 @@ impl GameMap {
             .filter(|u| {
                 u.is_alive()
                     && u.in_the_open()
-                    && !self.tribes.same_team(b.owner, u.owner)
+                    && !self.tribes.friendly(b.owner, u.owner)
                     && u.cell() == cell
             })
             .collect();

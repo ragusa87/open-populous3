@@ -269,7 +269,7 @@ impl SimpleBlast {
                 if casters_shaman || u.kind == UnitKind::AngelOfDeath {
                     continue;
                 }
-                let friendly = u.owner == Owner::Wild || tribes.same_team(owner, u.owner);
+                let friendly = u.owner == Owner::Wild || tribes.friendly(owner, u.owner);
                 if friendly && !(last_turn && friends_pushed < BLAST_FRIEND_AFFECT) {
                     continue;
                 }

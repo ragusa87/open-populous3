@@ -84,7 +84,7 @@ pub fn tower_discs(map: &GameMap, player: TribeId) -> Vec<TowerDisc> {
                     .fog
                     .as_ref()
                     .is_some_and(|f| f.hides(player, (at.0 as i32, at.1 as i32)));
-                return (!map.tribes.same_team(owner, player) && seen).then_some(TowerDisc {
+                return (!map.tribes.friendly(player, owner) && seen).then_some(TowerDisc {
                     at,
                     radius: ENEMY_TOWER_RADIUS,
                     tribe: owner,

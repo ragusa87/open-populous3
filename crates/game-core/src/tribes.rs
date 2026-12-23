@@ -293,6 +293,13 @@ impl Tribes {
         self.allies[a.as_usize()] & (1 << b.as_u8()) != 0
     }
 
+    /// `other` is on `actor`'s side as `actor` sees it, by its own mask alone: its people, or a tribe it declared an
+    /// ally, whether or not that one did the same (rev/combat.md "Auto-attack").
+    pub fn friendly(&self, actor: impl Into<Owner>, other: impl Into<Owner>) -> bool {
+        let (actor, other) = (actor.into(), other.into());
+        actor == other || self.allied(actor, other)
+    }
+
     /// `a` and `b` are on the same side: the same owner, or allied either way.
     pub fn same_team(&self, a: impl Into<Owner>, b: impl Into<Owner>) -> bool {
         let (a, b) = (a.into(), b.into());
@@ -521,6 +528,7 @@ mod tests {
         };
         assert!(t.allied(BLUE, RED) && !t.allied(RED, BLUE));
         assert!(t.same_team(BLUE, RED) && t.same_team(RED, BLUE));
+        assert!(t.friendly(BLUE, RED) && !t.friendly(RED, BLUE), "one way");
     }
 
     #[test]

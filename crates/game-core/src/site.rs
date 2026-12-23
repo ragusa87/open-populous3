@@ -240,7 +240,7 @@ impl crate::map::GameMap {
             match u.kind {
                 UnitKind::Wildman => converted.push(u.id),
                 UnitKind::Shaman | UnitKind::AngelOfDeath => {}
-                _ if self.tribes.same_team(owner, u.owner)
+                _ if self.tribes.friendly(owner, u.owner)
                     || matches!(u.action, crate::unit::Action::Panicking { .. }) => {}
                 kind => {
                     events.push(WorldEvent::Damage {

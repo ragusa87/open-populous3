@@ -93,7 +93,7 @@ impl PanickingBlast {
             let splash = (self.turn == SPLASH_AT).then(|| crate::splash::effect(owner, at));
             return splash.into_iter().map(WorldEvent::SpawnEffect).collect();
         }
-        let friend = |o: Owner| o == Owner::Wild || tribes.same_team(owner, o);
+        let friend = |o: Owner| o == Owner::Wild || tribes.friendly(owner, o);
         let Some(&radius) = RADII.get(self.turn as usize) else {
             return Vec::new();
         };

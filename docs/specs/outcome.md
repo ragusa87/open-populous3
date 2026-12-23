@@ -89,8 +89,9 @@ only enemies (`swarm.rs`); a firewarrior's shot hurts only enemies in its cell (
 "every enemy (not of an allied tribe)"). A preacher preaches only to people of a tribe it is not allied with
 (`sermon.rs`, rev/preach.md). The original's test is one-way: the acting tribe's own mask (`mask[actor] & other`,
 every site read: the melee scan, the AI's attack helpers, the angel, the spy notice, rev/combat.md "Auto-attack"),
-and an alliance is set by one side only (the in-game toggle, `tribe_cmd 0x49`, flips only the issuer's bit). Ours reads "allied" either way
-(`Tribes::same_team`); the same answer while alliances are mutual, as the level headers' are. The spotting people
+and an alliance is set by one side only (the in-game toggle, `tribe_cmd 0x49`, flips only the issuer's bit). Ours
+does the same (`Tribes::friendly(actor, other)`); only who wins with whom reads either side's mask
+(`Tribes::same_team`, `teams`). The spotting people
 do while carrying out most orders (rev/combat.md "Auto-attack", per-kind radius) skips allies the same way.
 
 ## Armageddon

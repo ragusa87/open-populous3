@@ -58,7 +58,7 @@ impl GameMap {
         let enemies: Vec<TribeId> = self
             .tribes
             .all()
-            .filter(|&t| t != owner && !self.tribes.same_team(t, owner))
+            .filter(|&t| t != owner && !self.tribes.friendly(owner, t))
             .collect();
         if enemies.is_empty() {
             return None;

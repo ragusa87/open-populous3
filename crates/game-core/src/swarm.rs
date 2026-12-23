@@ -123,7 +123,7 @@ impl Swarm {
         for u in world.units.iter().filter(|u| {
             u.is_alive()
                 && u.in_the_open()
-                && !world.tribes.same_team(owner, u.owner)
+                && !world.tribes.friendly(owner, u.owner)
                 && u.kind != UnitKind::AngelOfDeath
                 && (u.kind != UnitKind::Shaman || u.statuses.ghost)
                 && cells.contains(&u.cell())
@@ -139,7 +139,7 @@ impl Swarm {
             }
         }
         for (id, _) in world.vehicles.iter().filter(|(_, v)| {
-            !world.tribes.same_team(owner, v.owner)
+            !world.tribes.friendly(owner, v.owner)
                 && !v.passengers.is_empty()
                 && cells.contains(&v.cell())
         }) {
@@ -157,7 +157,7 @@ impl Swarm {
         let cells = crate::swamp::cells((self.x, self.z), world.terrain.size() as i32);
         let at_centre = |c: (u16, u16)| (cell_of(c.0), cell_of(c.1));
         let Some(b) = world.buildings.iter().find(|b| {
-            !world.tribes.same_team(owner, b.owner)
+            !world.tribes.friendly(owner, b.owner)
                 && b.inside > 0
                 && cells.contains(&at_centre(b.centre()))
         }) else {

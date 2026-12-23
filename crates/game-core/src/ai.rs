@@ -776,7 +776,7 @@ impl GameMap {
                 .iter()
                 .filter(|u| {
                     u.is_alive()
-                        && !self.tribes.same_team(u.owner, owner)
+                        && !self.tribes.friendly(owner, u.owner)
                         && !u.fools(owner)
                         && crate::cast_range::within(shaman_pos, (u.x, u.z), range)
                 })
@@ -914,7 +914,7 @@ impl GameMap {
                         && u.owner.tribe().is_some()
                         && u.kind != UnitKind::AngelOfDeath
                         && u.in_the_open()
-                        && !self.tribes.same_team(u.owner, owner)
+                        && !self.tribes.friendly(owner, u.owner)
                         && !u.fools(owner)
                         && in_range(self, SpellKind::Blast, (u.x, u.z))
                 })
@@ -934,7 +934,7 @@ impl GameMap {
                     s.is_alive()
                         && s.in_the_open()
                         && !s.statuses.invisible.is_on()
-                        && !self.tribes.same_team(s.owner, owner)
+                        && !self.tribes.friendly(owner, s.owner)
                         && in_range(self, SpellKind::Lightning, (s.x, s.z))
                 })
                 .map(|s| (s.x, s.z));
@@ -1155,7 +1155,7 @@ impl GameMap {
             .iter()
             .filter(|u| {
                 u.is_alive()
-                    && !self.tribes.same_team(u.owner, owner)
+                    && !self.tribes.friendly(owner, u.owner)
                     && !u.fools(owner)
                     && self.in_base_watch(owner, (u.x, u.z))
             })
