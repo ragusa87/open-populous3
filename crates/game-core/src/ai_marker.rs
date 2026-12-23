@@ -87,7 +87,9 @@ impl GameMap {
     /// `SEND_ALL_PEOPLE_TO_MARKER`: every living person of the tribe but the drowning and ghosts (the shaman, the
     /// busy, the housed and the boarded too) is sent to one rally point round `at` (`rally_point`; none: nobody
     /// moves). No state gate and no return: each call is one more rally. Those inside a building come out at its
-    /// door first [guess: what the original's held move does to them is not traced].
+    /// door first [guess: what the original's held move does to them is not traced]. Those aboard follow the order
+    /// start's rule (rev/vehicles.md "Vehicle passengers given an order" [exe]): off where their vehicle offers a
+    /// way out (`can_unload`), then on foot; else they stay aboard and the vehicle goes there.
     pub(crate) fn ai_send_all_to(&mut self, owner: TribeId, at: (u16, u16)) {
         let Some(point) = self.rally_point(at) else {
             return;
@@ -111,7 +113,35 @@ impl GameMap {
                 self.units[i].action = Action::Idle;
             }
         }
-        for command in self.move_orders(owner, &people, point) {
+        let mut vehicles: Vec<crate::vehicle::VehicleId> = Vec::new();
+        for &id in &people {
+            if let Some(v) = self.unit(id).and_then(|u| u.aboard)
+                && !vehicles.contains(&v)
+            {
+                vehicles.push(v);
+            }
+        }
+        for v in vehicles {
+            let aboard: Vec<UnitId> = people
+                .iter()
+                .copied()
+                .filter(|&id| self.unit(id).is_some_and(|u| u.aboard == Some(v)))
+                .collect();
+            if self.can_unload(v) {
+                self.get_off(v, &aboard);
+            } else {
+                self.apply(&crate::command::Command::MoveVehicle {
+                    player: owner,
+                    vehicle: v,
+                    to: point,
+                });
+            }
+        }
+        let on_foot: Vec<UnitId> = people
+            .into_iter()
+            .filter(|&id| self.unit(id).is_some_and(|u| u.aboard.is_none()))
+            .collect();
+        for command in self.move_orders(owner, &on_foot, point) {
             self.apply(&command);
         }
     }
@@ -719,6 +749,60 @@ mod tests {
         assert_eq!(sent(false, 1), (false, false));
         assert_eq!(sent(true, 0), (false, false));
         assert_eq!(sent(true, 1), (true, true));
+    }
+
+    fn crew(
+        map: &mut GameMap,
+        kind: crate::vehicle::VehicleKind,
+        cell: (u16, u16),
+    ) -> (crate::vehicle::VehicleId, UnitId) {
+        let at = (cell.0 * 512 + 256, cell.1 * 512 + 256);
+        let v = map.add_vehicle(crate::vehicle::Vehicle::new(
+            kind,
+            crate::tribes::Owner::Tribe(TribeId::Red),
+            at,
+            crate::angle::Angle::ZERO,
+        ));
+        let u = map.spawn(TribeId::Red, UnitKind::Brave, at);
+        u.aboard = Some(v);
+        let id = u.id;
+        map.vehicles.get_mut(v).unwrap().seat(id, TribeId::Red);
+        (v, id)
+    }
+
+    #[test]
+    fn people_aboard_get_off_where_they_can_else_their_vehicle_goes() {
+        let mut map = red_land();
+        let (_, rider) = crew(&mut map, crate::vehicle::VehicleKind::Balloon, (30, 30));
+        map.ai_send_all_to(TribeId::Red, (40 * 512 + 256, 40 * 512 + 256));
+        assert!(
+            map.unit(rider).unwrap().aboard.is_none(),
+            "a balloon over land: off"
+        );
+        map.run(crate::time::Ticks::new(400));
+        let u = map.unit(rider).unwrap();
+        assert!(
+            u.x / 512 >= 36 && u.z / 512 >= 36,
+            "then on foot to the point"
+        );
+
+        let mut sea = red_land();
+        for z in 0..64 {
+            for x in 40..64 {
+                sea.terrain.set(x, z, 0);
+            }
+        }
+        let (boat, sailor) = crew(&mut sea, crate::vehicle::VehicleKind::Boat, (55, 30));
+        sea.ai_send_all_to(TribeId::Red, (30 * 512 + 256, 30 * 512 + 256));
+        assert_eq!(
+            sea.unit(sailor).unwrap().aboard,
+            Some(boat),
+            "no way out: aboard"
+        );
+        assert!(matches!(
+            sea.vehicle(boat).unwrap().state,
+            crate::vehicle::State::Moving { .. }
+        ));
     }
 
     #[test]

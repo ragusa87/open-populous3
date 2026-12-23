@@ -837,7 +837,10 @@ confirmed as task 24").
   square spiral round the marker cell, ring 1 from (-1, +1) then ring 2, never the marker's own (`ai_site::spiral`),
   with no corner at sea level, a gentle quarter, no wall and no blocker; its
   centre, the 2x2 snap read as a cell centre [guess]), then a player's right click to it (`move_orders`: each to
-  its own standing spot round it). Those inside a building come out at its door first [guess].
+  its own standing spot round it). Those inside a building come out at its door first [guess]. Those aboard
+  follow the order start's rule (rev/vehicles.md "Vehicle passengers given an order" [exe]): off where their
+  vehicle offers a way out (`can_unload`: free walkable spots next to it), then on foot; else they stay aboard and
+  the vehicle is driven to the point.
 - `SET_DRUM_TOWER_POS x z` sets the main drum tower, which is also the attack gathering point. If the spot is
   unreachable, the nearest reachable one is used. The tower is built automatically unless
   `DELAY_MAIN_DRUM_TOWER` was called (lifted by `BUILD_MAIN_DRUM_TOWER`). [measured] Live on level 25, red builds
