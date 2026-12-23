@@ -599,7 +599,8 @@ pub fn hovered_site(
 /// gives a halo, `hover.rs`): that one stays narrow because it also resolves a left-click's move/work order,
 /// where a tree or a unit under the cursor already has its own, different click handling (`units/mod.rs`'s
 /// `tree.tree`/`unit_at`) that must run first. A swamp has no single point to aim at (`HoverTarget::Swamp`'s own
-/// "no halo" comment): falls through to `None`, the ground under the cursor instead.
+/// "no halo" comment): falls through to `None`, the ground under the cursor instead. A building stands for its door
+/// point (rev/spells.md "Range").
 pub fn hovered_aim_point(
     map: &game_core::map::GameMap,
     hovered: Option<crate::hover::HoverTarget>,
@@ -609,6 +610,7 @@ pub fn hovered_aim_point(
         crate::hover::HoverTarget::Vehicle(id) => map.vehicle(id).map(|v| (v.x, v.z)),
         crate::hover::HoverTarget::Wood(i) => map.wood.get(i).map(|w| (w.x, w.z)),
         crate::hover::HoverTarget::Tree(i) => map.trees.get(i).map(|t| (t.x, t.z)),
+        crate::hover::HoverTarget::Building(id) => map.building(id).map(|b| b.door()),
         other => hovered_site(map, Some(other)),
     }
 }
