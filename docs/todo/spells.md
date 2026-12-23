@@ -60,10 +60,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   turn against "Components" "Simple blast" and "Blast push and flight" (radius 2/4/5, 50 a turn, push within
   `PUSH_RANGE` 1280 cumulative, allies only the last turn); only ask for a live check of what the audit can't explain.
 
-## Flatten and Land Bridge
-- [ ] Flatten's 32 sparkles go round their ring 91/2048 of a turn every turn (`sparkles::RING_TURN`, ours 64),
-  rev/spell-effects.md "Flatten (effect state 31)".
-
 ## Whirlwind
 - [ ] A bee caught by the funnel spirals with it 16-19 turns, then hangs where released, about 1440 up
   (rev/spell-effects.md "Whirlwind leftovers"); plants (not modelled).

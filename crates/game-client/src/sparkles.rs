@@ -37,9 +37,9 @@ const TEXTURE: usize = 32;
 const COLOUR: Color = Color::srgb(1.0, 0.92, 0.6);
 
 /// Flatten's ring (rev/spell-effects.md "Flatten (effect state 31)"): its sparkles, how far round they go a turn
-/// (out of 2048) [guess], and the turns a dropped one is drawn for [ours: the original's live 48, past the effect].
+/// (out of 2048), and the turns a dropped one is drawn for [ours: the original's live 48, past the effect].
 const RING: u32 = 32;
-const RING_TURN: f32 = 64.0;
+const RING_TURN: f32 = 91.0;
 const RING_TRAIL: u32 = 4;
 /// A land bridge's smoke puff lives this long (rev/spell-effects.md "Terrain changes: what reacts"), and its size
 /// (cells) [ours].
