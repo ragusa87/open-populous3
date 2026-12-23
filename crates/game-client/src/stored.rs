@@ -246,46 +246,159 @@ fn point_keys(
     }
 }
 
-/// Who the camera follows (`\\`), and where it left the focus: the player moving it away ends it.
+/// Who the camera follows (`\\`, rev/ui.md "Follow (`\\`)"): the unit commanded or picked last, the camera on it
+/// from `\\` until it stands still `STILL_FRAMES`, is gone, another is commanded or picked, or the view is moved.
 #[derive(Resource, Default, Debug)]
 struct Followed {
-    ordered: Option<UnitId>,
-    now: Option<(UnitId, Vec2)>,
+    target: Option<UnitId>,
+    on: bool,
+    /// Where it put the camera last frame: the camera anywhere else was moved by the player.
+    focus: Vec2,
+    last: Option<Vec2>,
+    still: u8,
 }
 
-/// `\\` keeps the camera on the follower ordered last until pressed again, the player moves the view, or it is gone.
+/// The followed unit standing still more than this many drawn frames ends the follow.
+const STILL_FRAMES: u8 = 8;
+
+impl Followed {
+    /// `unit` commanded or picked: a different one switches following off.
+    fn pick(&mut self, unit: UnitId) {
+        if self.target != Some(unit) {
+            (self.target, self.on) = (Some(unit), false);
+        }
+    }
+
+    /// `\\`: following on again (not a toggle), from the camera at `focus`.
+    fn start(&mut self, focus: Vec2) {
+        (self.on, self.focus, self.last, self.still) = (self.target.is_some(), focus, None, 0);
+    }
+
+    /// One drawn frame: the camera point to show the target at `at` (None: it is gone), the camera now at `focus`,
+    /// `counts` false while it may stand (paused, housed). None when following is or goes off.
+    fn frame(&mut self, at: Option<Vec2>, focus: Vec2, counts: bool) -> Option<Vec2> {
+        if !self.on {
+            return None;
+        }
+        let Some(at) = at.filter(|_| focus == self.focus) else {
+            self.on = false;
+            return None;
+        };
+        self.still = if counts && self.last == Some(at) {
+            self.still + 1
+        } else {
+            0
+        };
+        if self.still > STILL_FRAMES {
+            self.on = false;
+            return None;
+        }
+        (self.last, self.focus) = (Some(at), at);
+        Some(at)
+    }
+}
+
+/// The player's Angel of Death nearest `focus` (cells), for Shift + `\\`.
+fn nearest_angel(map: &GameMap, focus: Vec2) -> Option<UnitId> {
+    map.units
+        .iter()
+        .filter(|u| {
+            u.owner == PLAYER && u.kind == game_core::unit::UnitKind::AngelOfDeath && u.is_alive()
+        })
+        .min_by_key(|u| {
+            let d = Vec2::new(u.x as f32, u.z as f32) / 512.0 - focus;
+            (d.length_squared() * 16.0) as u32
+        })
+        .map(|u| u.id)
+}
+
 fn follow_key(
     shortcuts: Shortcuts,
     map: Res<CurrentMap>,
     clock: Res<crate::units::SimClock>,
+    speed: Res<crate::game_speed::GameSpeed>,
     selection: Res<Selection>,
     mut orders: MessageReader<crate::audio_cues::Ordered>,
     mut rig: ResMut<CameraRig>,
     mut followed: ResMut<Followed>,
 ) {
-    if orders.read().count() > 0
+    if (orders.read().count() > 0 || selection.is_changed())
         && let Some(&u) = selection.units.first()
     {
-        followed.ordered = Some(u);
+        followed.pick(u);
     }
-    if shortcuts.just_pressed(crate::keymap::Shortcut::Follow) {
-        followed.now = match followed.now {
-            Some(_) => None,
-            None => followed.ordered.map(|u| (u, rig.focus)),
-        };
+    if shortcuts.just_pressed(crate::keymap::Shortcut::FollowAngel)
+        && let Some(angel) = nearest_angel(&map.0, rig.focus)
+    {
+        followed.pick(angel);
+        followed.start(rig.focus);
+    } else if shortcuts.just_pressed(crate::keymap::Shortcut::Follow) {
+        followed.start(rig.focus);
     }
-    let Some((id, left)) = followed.now else {
-        return;
-    };
-    let unit = map.0.unit(id).filter(|u| u.is_alive());
-    let (Some(u), true) = (unit, rig.focus == left) else {
-        followed.now = None;
-        return;
-    };
-    rig.focus = clock
-        .cell_pos(u)
-        .rem_euclid(Vec2::splat(pop3_format::MAP_SIZE as f32));
-    followed.now = Some((id, rig.focus));
+    let unit = followed
+        .target
+        .and_then(|id| map.0.unit(id))
+        .filter(|u| u.is_alive() && u.owner.tribe().is_some());
+    let at = unit.map(|u| {
+        clock
+            .cell_pos(u)
+            .rem_euclid(Vec2::splat(pop3_format::MAP_SIZE as f32))
+    });
+    let counts = !speed.paused && unit.is_some_and(|u| u.inside.is_none());
+    if let Some(at) = followed.frame(at, rig.focus, counts) {
+        rig.focus = at;
+    }
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::*;
+
+    #[test]
+    fn it_follows_until_the_unit_stands_still_nine_frames() {
+        let mut f = Followed::default();
+        f.pick(game_core::id::Id::from_raw(4));
+        f.start(Vec2::ZERO);
+        let mut at = Vec2::new(1.0, 1.0);
+        let mut focus = Vec2::ZERO;
+        for _ in 0..20 {
+            at.x += 0.1;
+            focus = f.frame(Some(at), focus, true).expect("moving");
+        }
+        let stood = (0..20)
+            .take_while(|_| f.frame(Some(at), focus, true).is_some())
+            .count();
+        assert_eq!(stood, STILL_FRAMES as usize);
+        assert!(!f.on);
+    }
+
+    #[test]
+    fn pressing_again_restarts_and_moving_the_view_or_picking_another_ends_it() {
+        let mut f = Followed::default();
+        f.pick(game_core::id::Id::from_raw(4));
+        f.start(Vec2::ZERO);
+        let at = Vec2::new(3.0, 3.0);
+        assert_eq!(f.frame(Some(at), Vec2::ZERO, true), Some(at));
+        f.start(at);
+        assert!(f.on, "not a toggle");
+        assert_eq!(
+            f.frame(Some(at), Vec2::new(9.0, 9.0), true),
+            None,
+            "the view moved"
+        );
+        f.start(Vec2::ZERO);
+        f.pick(game_core::id::Id::from_raw(5));
+        assert!(!f.on, "another one picked");
+        f.start(Vec2::ZERO);
+        assert_eq!(f.frame(None, Vec2::ZERO, true), None, "gone");
+        f.start(at);
+        for _ in 0..30 {
+            assert!(
+                f.frame(Some(at), at, false).is_some(),
+                "paused or housed: no count"
+            );
+        }
+    }
 }
 
 /// Space, when nothing before it applies: the camera to the enemy a tower saw.

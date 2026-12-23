@@ -50,8 +50,8 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | Mouse at the screen edge | scroll that way | same (`edge_push.rs`) |
 | Shift + Z, X, C, V | store a camera point | same with dev mode off (`stored.rs`: the focus and the angle) |
 | Z, X, C, V | go to that camera point | same with dev mode off; in dev mode X: stop order, C: casts a self spell |
-| `\` | follow the unit commanded or picked last, until it stands still about 9 frames, dies, another unit is commanded or the view is dragged; pressing again restarts it ([exe] rev/ui.md "Follow (`\`)") | same; again, or moving the view, ends it (`stored::follow_key`) |
-| Shift + `\` | follow the player's Angel of Death nearest the view ([exe] same section) | - |
+| `\` | follow the unit commanded or picked last, until it stands still about 9 frames, dies, another unit is commanded or the view is dragged; pressing again restarts it ([exe] rev/ui.md "Follow (`\`)") | same (`stored::Followed`, the camera snapped to it each frame rather than glided) |
+| Shift + `\` | follow the player's Angel of Death nearest the view ([exe] same section) | same |
 
 ## Groups and panels
 | Input | Original | Ours |

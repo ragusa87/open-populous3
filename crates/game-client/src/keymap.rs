@@ -55,10 +55,11 @@ pub enum Shortcut {
     CallToArms,
     Encyclopaedia,
     Follow,
+    FollowAngel,
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 38] = {
+    pub const ALL: [Shortcut; 39] = {
         use Shortcut::*;
         [
             Forward,
@@ -99,6 +100,7 @@ impl Shortcut {
             CallToArms,
             Encyclopaedia,
             Follow,
+            FollowAngel,
         ]
     };
 
@@ -130,6 +132,7 @@ impl Shortcut {
             QuickLoad => "Quick load",
             Encyclopaedia => "Encyclopaedia",
             Follow => "Follow the follower ordered last",
+            FollowAngel => "Follow your Angel of Death",
             Status => "Status screen",
             PreviousLevel => "Previous level",
             Grid => "Cell grid",
@@ -348,6 +351,7 @@ fn original_bindings(shortcut: Shortcut) -> &'static [Binding] {
         QuickLoad => &[key!(F8, NONE)],
         Encyclopaedia => &[key!(F1, NONE)],
         Follow => &[key!(Backslash, NONE)],
+        FollowAngel => &[key!(Backslash, SHIFT)],
         Status => &[key!(KeyS, NONE)],
         CallToArms => &[key!(KeyB, NONE)],
         TiltUp | TiltDown | FovWider | FovNarrower | Stop | CastSelf | NextLevel
@@ -399,6 +403,7 @@ fn dev_bindings(shortcut: Shortcut) -> &'static [Binding] {
         QuickSave => &[key!(F9, NONE)],
         Encyclopaedia => &[key!(F1, NONE)],
         Follow => &[key!(Backslash, NONE)],
+        FollowAngel => &[key!(Backslash, SHIFT)],
         QuickLoad => &[key!(F8, NONE)],
         // `S` is the camera's Back here: Shift+S instead.
         Status => &[key!(KeyS, SHIFT)],
@@ -494,7 +499,7 @@ pub fn space_action(plan_held: bool, flyby_skippable: bool) -> SpaceAction {
 mod tests {
     use super::*;
 
-    const ALL: [Shortcut; 38] = Shortcut::ALL;
+    const ALL: [Shortcut; 39] = Shortcut::ALL;
 
     fn fires(dev: bool, shortcut: Shortcut, input: Input, mods: Mods) -> bool {
         bindings(dev, shortcut)

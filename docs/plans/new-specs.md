@@ -18,7 +18,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] ui.md: tower coverage radius and who answers a call to arms.
 - [x] buildings.md: levelling jump timing.
 - [x] tick.md: side-step timing.
-- [ ] ui.md: `\` follow.
+- [x] ui.md: `\` follow.
 - [ ] ui.md: an alert icon's tribe colour bar.
 - [ ] ui.md: deleted alert places.
 
