@@ -18,6 +18,7 @@ pub mod ai_script;
 pub mod ai_site;
 pub mod ai_spy;
 pub mod ai_station;
+pub mod ai_sweep;
 pub mod ai_vehicles;
 pub mod ai_wood;
 pub mod alerts;

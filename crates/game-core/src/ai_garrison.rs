@@ -6,26 +6,20 @@ use crate::ai::state;
 use crate::building::{BuildingId, BuildingKind, Stage};
 use crate::command::Command;
 use crate::map::GameMap;
-use crate::time::Every;
+
 use crate::tribes::TribeId;
 use crate::unit::{Order, UnitKind};
 
-/// How often a tribe looks at its garrisons [guess: the native slow sweep's period].
-pub const GARRISON_EVERY: Every = Every::new(64);
 /// Who `STATE_POPULATE_DRUM_TOWER` puts in a tower, the nearest of either.
 pub const GARRISON_KINDS: [UnitKind; 2] = [UnitKind::Firewarrior, UnitKind::Preacher];
 
 impl GameMap {
     /// One sweep of `STATE_POPULATE_DRUM_TOWER`: the first of the tribe's finished drum towers that is empty or, while
     /// it has a firewarrior, held by someone who is not one, is manned (`ai_man_tower`).
-    pub(crate) fn tend_ai_garrisons(&mut self) {
-        let owners: Vec<TribeId> = self.ai.iter().map(|a| a.owner).collect();
-        for owner in owners {
-            if !self.ai_state(owner, state::POPULATE_DRUM_TOWER)
-                || !GARRISON_EVERY
-                    .fires(self.now, owner.as_u8() as u32 + GARRISON_EVERY.period() / 4)
-            {
-                continue;
+    pub(crate) fn ai_populate_drum_tower(&mut self, owner: TribeId) -> bool {
+        {
+            if !self.ai_state(owner, state::POPULATE_DRUM_TOWER) {
+                return false;
             }
             let has_firewarrior = self
                 .units
@@ -45,9 +39,11 @@ impl GameMap {
                     let held = self.people_inside(id) > 0;
                     !held || (has_firewarrior && inside.all(|u| u.kind != UnitKind::Firewarrior))
                 });
-            if let Some(tower) = tower {
-                self.ai_man_tower(owner, tower, &GARRISON_KINDS);
-            }
+            let Some(tower) = tower else {
+                return false;
+            };
+            self.ai_man_tower(owner, tower, &GARRISON_KINDS);
+            true
         }
     }
 

@@ -432,14 +432,23 @@ impl GameMap {
     pub(crate) fn tend_ai_wild_hunts(&mut self) {
         for i in 0..self.ai.len() {
             let owner = self.ai[i].owner;
-            match self.ai[i].wild_hunt {
-                None => self.start_wild_hunt(i),
-                Some(mut hunt) => {
-                    let goes_on = self.step_wild_hunt(owner, &mut hunt);
-                    self.ai[i].wild_hunt = goes_on.then_some(hunt);
-                }
+            if let Some(mut hunt) = self.ai[i].wild_hunt {
+                let goes_on = self.step_wild_hunt(owner, &mut hunt);
+                self.ai[i].wild_hunt = goes_on.then_some(hunt);
             }
         }
+    }
+
+    /// The goal sweep's get-wildmen goal (task 2): a hunt starts when none runs (`start_wild_hunt`); whether one did.
+    pub(crate) fn ai_get_wildmen(&mut self, owner: TribeId) -> bool {
+        let Some(i) = self.ai_index(owner) else {
+            return false;
+        };
+        if self.ai[i].wild_hunt.is_some() {
+            return false;
+        }
+        self.start_wild_hunt(i);
+        self.ai[i].wild_hunt.is_some()
     }
 }
 
@@ -679,7 +688,7 @@ mod tests {
                 ));
             }
             map.ai_convert_at(TribeId::Red, (45 * 512 + 256, 20 * 512 + 256));
-            map.tend_ai_wild_hunts();
+            map.ai_get_wildmen(TribeId::Red);
             assert_eq!(moving(&map, shaman), vehicle, "vehicle {vehicle}");
         }
     }

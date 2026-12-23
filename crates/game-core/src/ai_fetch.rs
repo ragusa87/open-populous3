@@ -17,8 +17,6 @@ use pop3_ai_script::field::InternalVar;
 /// `INT_ATTR_PREF_BOAT_DRIVERS` / `_BALLOON_DRIVERS`: crewed vehicles of the class the tribe keeps manned.
 pub const PREF_BOAT_DRIVERS: InternalVar = InternalVar(1037);
 pub const PREF_BALLOON_DRIVERS: InternalVar = InternalVar(1038);
-/// The slow sweep that starts a run [guess: the native slow sweep's period].
-pub const FETCH_EVERY: Every = Every::new(64);
 /// How long a walker gets to board (the task's counter passing 600: about a turn each, an estimate).
 pub const WALKER_TICKS: Ticks = Ticks::new(600);
 /// Task 19's rhythm: (tribe x 2 + turn + 3) & 15 == 0.
@@ -179,10 +177,7 @@ impl GameMap {
                 } else {
                     fetch.walker = Some(w);
                 }
-            } else if fetch.lost_run
-                || FETCH_EVERY.fires(self.now, owner.as_u8() as u32 + FETCH_EVERY.period() / 2)
-            {
-                fetch.lost_run = true;
+            } else if fetch.lost_run {
                 match self.lost_vehicle(owner, &fetch.tried) {
                     Some(id) => match self.send_walker(owner, id) {
                         Some((unit, ferry)) => {
@@ -207,6 +202,40 @@ impl GameMap {
             }
             self.ai[i].fetch = fetch;
         }
+    }
+
+    /// The goal sweep's fetch-lost-vehicle goal (task 18): with the state on and no run going, a run starts when
+    /// some vehicle is lost; whether one did.
+    pub(crate) fn ai_fetch_lost_vehicle(&mut self, owner: TribeId) -> bool {
+        let Some(i) = self.ai_index(owner) else {
+            return false;
+        };
+        if !self.ai_state(owner, state::FETCH_LOST_VEHICLE) || self.ai[i].fetch.lost_run {
+            return false;
+        }
+        if self.lost_vehicle(owner, &self.ai[i].fetch.tried).is_none() {
+            return false;
+        }
+        self.ai[i].fetch.lost_run = true;
+        true
+    }
+
+    /// The goal sweep's fetch-far-vehicle goal (task 19): with the state on, the first far vehicle is taken in hand
+    /// (`fetch_far`); whether there was one.
+    pub(crate) fn ai_fetch_far_vehicle(&mut self, owner: TribeId) -> bool {
+        let Some(i) = self.ai_index(owner) else {
+            return false;
+        };
+        if !self.ai_state(owner, state::FETCH_FAR_VEHICLE) {
+            return false;
+        }
+        let mut fetch = std::mem::take(&mut self.ai[i].fetch);
+        let far = self.far_vehicle(owner, &fetch.passed);
+        if let Some(id) = far {
+            self.fetch_far(owner, id, &mut fetch);
+        }
+        self.ai[i].fetch = fetch;
+        far.is_some()
     }
 
     fn ai_pick_walker(&self, owner: TribeId) -> Option<UnitId> {

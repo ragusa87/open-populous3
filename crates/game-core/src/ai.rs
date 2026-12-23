@@ -209,6 +209,9 @@ pub(crate) struct NativeAi {
     /// The get-wildmen task under way (`ai_marker::WildHunt`).
     #[serde(default)]
     pub(crate) wild_hunt: Option<crate::ai_marker::WildHunt>,
+    /// The goal sweep's rotating goals and their call counts (`ai_sweep`).
+    #[serde(default)]
+    pub(crate) goals: crate::ai_sweep::Goals,
     /// `STATE_FETCH_WOOD`'s switch, rings and parties (`ai_wood`).
     #[serde(default)]
     pub(crate) wood: crate::ai_wood::Wood,
@@ -278,6 +281,7 @@ impl NativeAi {
             vehicle_patrols: Vec::new(),
             convert_target: None,
             wild_hunt: None,
+            goals: Default::default(),
             wood: Default::default(),
             fetch: Default::default(),
             site_search: None,
@@ -770,18 +774,41 @@ impl GameMap {
             if !SWEEP_EVERY.fires(self.now, owner.as_u8() as u32) {
                 continue;
             }
-            if self.ai_construct_building(owner) {
-                continue;
-            }
-            if self.ai_train_people(owner) {
-                continue;
-            }
-            if self.ai_house_a_person(owner) || self.ai_extra_wood(owner) {
-                continue;
-            }
-            self.ai_bring_new_people_back(owner);
             self.ai_spare_defence(owner);
+            if !self.ai_construct_building(owner) && !self.ai_rotating_goals(owner) {
+                self.ai_bring_new_people_back(owner);
+            }
+            if let Some(i) = self.ai_index(owner) {
+                self.ai[i].goals.bubble();
+            }
         }
+    }
+
+    /// The sweep's rotating goals in their current order, each asked counted, up to the first that acts
+    /// (rev/ai.md "The goal sweep's order" [exe]); whether one did.
+    fn ai_rotating_goals(&mut self, owner: TribeId) -> bool {
+        use crate::ai_sweep::Goal;
+        let Some(i) = self.ai_index(owner) else {
+            return false;
+        };
+        for goal in self.ai[i].goals.order() {
+            self.ai[i].goals.asked(goal);
+            let acted = match goal {
+                Goal::GetWildmen => self.ai_get_wildmen(owner),
+                Goal::Train => self.ai_train_people(owner),
+                Goal::BuildVehicle => self.ai_build_vehicle(owner),
+                Goal::HouseAPerson => self.ai_house_a_person(owner),
+                Goal::FetchLostVehicle => self.ai_fetch_lost_vehicle(owner),
+                Goal::FetchFarVehicle => self.ai_fetch_far_vehicle(owner),
+                Goal::PopulateDrumTower => self.ai_populate_drum_tower(owner),
+                Goal::FetchWood => self.ai_extra_wood(owner),
+                Goal::FetchLostPeople | Goal::Sabotage => false,
+            };
+            if acted {
+                return true;
+            }
+        }
+        false
     }
 
     /// How often a tribe's shaman checks her `SET_SPELL_ENTRY` slots, and how often the base-defence

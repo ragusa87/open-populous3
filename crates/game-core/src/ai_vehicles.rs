@@ -12,13 +12,11 @@ use crate::ai::state;
 use crate::building::{BuildingId, Stage};
 use crate::command::Command;
 use crate::map::GameMap;
-use crate::time::{Countdown, Every, Ticks};
+use crate::time::{Countdown, Ticks};
 use crate::tribes::{Owner, TribeId};
 use crate::unit::{Action, Order, Target, UnitId, UnitKind};
 use crate::vehicle::{VehicleId, VehicleKind};
 
-/// How often a tribe looks at its vehicle huts [guess: the native sweep's period].
-pub const VEHICLE_EVERY: Every = Every::new(64);
 /// `INT_ATTR_PEOPLE_PER_BOAT` / `_BALLOON`: a vehicle of the class for each this many of the tribe's people.
 pub const PEOPLE_PER_BOAT: pop3_ai_script::field::InternalVar =
     pop3_ai_script::field::InternalVar(1020);
@@ -591,15 +589,8 @@ impl GameMap {
     /// [exe]): of the kinds whose hut the tribe has finished and that it may still have more of (`ai_wants_vehicle`),
     /// one at random; with enough people at rest for its crew, its first empty finished hut takes its nearest
     /// braves. A hut whose kind is no longer wanted puts its crew out [ours].
-    pub(crate) fn tend_ai_vehicle_huts(&mut self) {
-        let owners: Vec<TribeId> = self.ai.iter().map(|a| a.owner).collect();
-        for owner in owners {
-            if !VEHICLE_EVERY.fires(
-                self.now,
-                owner.as_u8() as u32 + 3 * VEHICLE_EVERY.period() / 4,
-            ) {
-                continue;
-            }
+    pub(crate) fn ai_build_vehicle(&mut self, owner: TribeId) -> bool {
+        {
             let huts: Vec<(BuildingId, (u16, u16), VehicleKind)> = self
                 .buildings
                 .iter()
@@ -612,7 +603,7 @@ impl GameMap {
                 }
             }
             if !self.ai_state(owner, state::BUILD_VEHICLE) {
-                continue;
+                return false;
             }
             let mut kinds: Vec<VehicleKind> = huts
                 .iter()
@@ -621,7 +612,7 @@ impl GameMap {
                 .collect();
             kinds.dedup();
             if kinds.is_empty() {
-                continue;
+                return false;
             }
             let kind = kinds[(self.rng.next_u32() as usize) % kinds.len()];
             let crew = kind.crew() as usize;
@@ -641,16 +632,17 @@ impl GameMap {
                 .count()
                 < crew
             {
-                continue;
+                return false;
             }
             let Some(&(_, site, _)) = huts.iter().find(|h| {
                 h.2 == kind && self.people_inside(h.0) == 0 && self.workers(h.0).count() == 0
             }) else {
-                continue;
+                return false;
             };
             let braves = self.ai_pick(site, crew, crate::ai_pick::Skip::default(), |u| {
                 u.kind == UnitKind::Brave && u.in_the_open() && resting(u)
             });
+            let sent = !braves.is_empty();
             for unit in braves {
                 self.apply(&Command::OrderUnit {
                     player: owner,
@@ -658,6 +650,7 @@ impl GameMap {
                     order: Order::Enter { site },
                 });
             }
+            sent
         }
     }
 }

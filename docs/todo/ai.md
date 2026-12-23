@@ -17,10 +17,6 @@ live: when red trains, and what the bridge really triggers".
   only red's base defence (radius 7) reacts, sending its warrior and braves together.
 
 ## Native engine
-- [ ] Goal sweep order (rev/ai.md "The goal sweep's order"): construction first, bring-new-people-back (task 5)
-  last, the ten between in a rotating order (each call counted, one bubble pass per sweep puts the least asked
-  first); the base watch (task 9) before them. Ours (`tend_native_ai`): construct, train, then preacher or
-  defender, fixed.
 - [ ] A disguised spy who drives a vehicle makes it his disguise's tribe's (rev/vehicles.md "ATTACK_BY_BOAT /
   ATTACK_BY_BALLOON", seen on level 18).
 
