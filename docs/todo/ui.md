@@ -16,10 +16,9 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   place, Shift + right click and `in_sight` only, 200 turns, oldest first). The "alerts off" bit has no setter:
   nothing to do.
 - [ ] An icon pushing the one above it as the original (it passes speed along the stack; ours clamps).
-- [ ] Call to arms and tower alert (rev/ui.md "Alerts, group numbers and tower coverage", "Call to arms: who
+- [ ] Call to arms (rev/ui.md "Alerts, group numbers and tower coverage", "Call to arms: who
   answers"): the original sends the answerers as one attack group on the tower's door area, the fight picked
-  there (ours: each at the nearest enemy, `GameMap::call_to_arms`). A new sighting moving the alert matches ours, but
-  the held unit must not renew its own 96 turns, and the alert ends when that unit dies or fights.
+  there (ours: each at the nearest enemy, `GameMap::call_to_arms`).
 
 ## Panel
 - [ ] Encyclopaedia leftovers (ui-and-editor.md "Encyclopaedia", rev/menus.md "Encyclopaedia" "Original look"): the

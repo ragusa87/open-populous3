@@ -23,6 +23,9 @@ const LOCAL: TribeId = TribeId::Blue;
 pub struct TowerAlert {
     pub cell: (i32, i32),
     pub at: Tick,
+    /// Who was seen: a new sighting of someone else moves the alert, its own never renews it.
+    #[serde(default)]
+    pub unit: Option<UnitId>,
 }
 
 /// A tower's coverage radius, cells, from its occupant's `R` and the ground height `h` it stands on (0..1024):
@@ -100,14 +103,28 @@ impl GameMap {
             .collect()
     }
 
-    /// The alert under way.
+    /// The alert under way: `ALERT_FOR` turns, over early once the one seen is gone, dead or fighting.
     pub fn tower_alert(&self) -> Option<TowerAlert> {
-        self.tower_alert
-            .filter(|a| (self.now.since(a.at) as u32) < ALERT_FOR.get())
+        self.tower_alert.filter(|a| {
+            (self.now.since(a.at) as u32) < ALERT_FOR.get()
+                && a.unit.is_none_or(|id| {
+                    self.unit(id).is_some_and(|u| {
+                        u.is_alive()
+                            && !matches!(
+                                self.linked(u),
+                                Some(
+                                    crate::coordinator::Link::Melee(_)
+                                        | crate::coordinator::Link::Challenge(_)
+                                )
+                            )
+                    })
+                })
+        })
     }
 
     /// The turn's look at the people in the local player's coverage: the last enemy found is the alert [guess: over
-    /// the one before]. A spy passing for one of the player's own is seen by a spy's tower only.
+    /// the one before], unless it is the one the alert already holds (rev/ui.md "Alerts, group numbers and tower
+    /// coverage"). A spy passing for one of the player's own is seen by a spy's tower only.
     pub(crate) fn tend_tower_alert(&mut self) {
         if self.tutorial {
             return;
@@ -127,8 +144,13 @@ impl GameMap {
                     t.covers(u.cell(), size) && (!u.fools(LOCAL) || t.lookout == UnitKind::Spy)
                 })
         };
-        if let Some(cell) = self.units.iter().rfind(seen).map(Unit::cell) {
-            self.tower_alert = Some(TowerAlert { cell, at: self.now });
+        let held = self.tower_alert().and_then(|a| a.unit);
+        if let Some(u) = self.units.iter().rfind(seen).filter(|u| Some(u.id) != held) {
+            self.tower_alert = Some(TowerAlert {
+                cell: u.cell(),
+                at: self.now,
+                unit: Some(u.id),
+            });
         }
     }
 
@@ -264,6 +286,25 @@ mod tests {
             map.now = map.now.next();
         }
         assert_eq!(map.tower_alert(), None, "over");
+    }
+
+    #[test]
+    fn the_one_seen_never_renews_its_alert_which_ends_when_it_is_gone() {
+        let (mut map, cover) = watched(UnitKind::Brave);
+        let enemy = map.spawn(TribeId::Red, UnitKind::Brave, at(&cover, 1)).id;
+        let look = |map: &mut GameMap, turns: u32| {
+            for _ in 0..turns {
+                map.now = map.now.next();
+                map.tend_tower_alert();
+            }
+        };
+        look(&mut map, 16);
+        let first = map.tower_alert().expect("seen").at;
+        let left = ALERT_FOR.get() - 1 - map.now.since(first) as u32;
+        look(&mut map, left);
+        assert_eq!(map.tower_alert().unwrap().at, first, "not renewed while up");
+        map.units.retain(|u| u.id != enemy);
+        assert_eq!(map.tower_alert(), None, "ends when it is gone");
     }
 
     #[test]
