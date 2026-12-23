@@ -331,7 +331,10 @@ impl GameMap {
     }
 
     /// The get-wildmen task's start: with `STATE_SHAMAN_GET_WILDS` on and a wildman on the map, the target is the
-    /// `CONVERT_AT_MARKER` cell (taken once) or else amid the wildmen of the fullest block (`wild_block`), snapped to walkable land (`rally_point`); her at rest (idle in the open), she walks there.
+    /// `CONVERT_AT_MARKER` cell (taken once) or else amid the wildmen of the fullest block (`wild_block`), snapped to
+    /// walkable land (`rally_point`); her at rest (idle in the open), she walks there. A tribe owning no vehicle
+    /// sends her only where a route leads; owning any, without that test (rev/ai.md "Rally details, the wildmen
+    /// task's start check, the drum tower garrison, the flyby tooltip" [exe]).
     fn start_wild_hunt(&mut self, i: usize) {
         let owner = self.ai[i].owner;
         if !self.ai[i].state(crate::ai::state::SHAMAN_GET_WILDS)
@@ -350,13 +353,27 @@ impl GameMap {
         let Some(target) = wanted.and_then(|w| self.rally_point(w)) else {
             return;
         };
-        let Some(shaman) = self
+        let Some((shaman, at)) = self
             .shaman_of(owner)
             .filter(|s| s.is_alive() && s.in_the_open() && s.action == Action::Idle)
-            .map(|s| s.id)
+            .map(|s| (s.id, (s.x, s.z)))
         else {
             return;
         };
+        let has_vehicle = self.vehicles.entries().any(|(_, v)| v.owner == owner);
+        let reachable = || {
+            crate::path::route(
+                &self.ground(),
+                crate::path::Mobility::Walk,
+                at,
+                target,
+                false,
+            )
+            .is_some()
+        };
+        if !has_vehicle && !reachable() {
+            return;
+        }
         self.apply(&crate::command::Command::OrderUnit {
             player: owner,
             unit: shaman,
@@ -639,6 +656,36 @@ mod tests {
         let i = map.ai_index(TribeId::Red).unwrap();
         assert!(map.ai[i].convert_target.is_none(), "taken once");
         assert!(wild.iter().all(|&w| map.unit(w).is_some()));
+    }
+
+    #[test]
+    fn with_no_vehicle_she_goes_only_where_a_route_leads() {
+        for vehicle in [false, true] {
+            let mut map = red_land();
+            for z in 0..64 {
+                for x in (32..36).chain(52..56) {
+                    map.terrain.set(x, z, 0);
+                }
+            }
+            wild_on(&mut map);
+            let shaman = map.shaman_of(TribeId::Red).unwrap().id;
+            map.spawn(
+                crate::tribes::Owner::Wild,
+                UnitKind::Wildman,
+                (45 * 512, 20 * 512),
+            );
+            if vehicle {
+                map.add_vehicle(crate::vehicle::Vehicle::new(
+                    crate::vehicle::VehicleKind::Boat,
+                    TribeId::Red,
+                    (10 * 512, 10 * 512),
+                    crate::angle::Angle::ZERO,
+                ));
+            }
+            map.ai_convert_at(TribeId::Red, (45 * 512 + 256, 20 * 512 + 256));
+            map.tend_ai_wild_hunts();
+            assert_eq!(moving(&map, shaman), vehicle, "vehicle {vehicle}");
+        }
     }
 
     #[test]

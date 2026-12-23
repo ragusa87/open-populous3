@@ -41,7 +41,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] ai.md: the four `STATE_*` switches of native tasks 1, 3, 5, 15: turned into a `[spec]` question (the tasks
   are not traced, ours runs none).
 - [x] ai.md: `SEND_ALL_PEOPLE_TO_MARKER`'s spiral.
-- [ ] ai.md: get-wildmen start check.
+- [x] ai.md: get-wildmen start check.
 - [ ] ai.md: drum tower garrison.
 - [ ] ai.md: `PUT_PERSON_IN_DT`.
 - [ ] ai.md: `ATTACK`'s gathering.

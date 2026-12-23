@@ -20,10 +20,6 @@ live: when red trains, and what the bridge really triggers".
 - [ ] `SEND_ALL_PEOPLE_TO_MARKER`'s passengers (rev/ai.md "Rally details, the wildmen task's start check, the drum
   tower garrison, the flyby tooltip"): they follow rev/vehicles.md "Vehicle passengers given an order" (off at the
   vehicle's exit point, else they stay aboard and a driver takes the vehicle towards the point).
-- [ ] Get-wildmen task (`ai_marker::WildHunt`) start check (rev/ai.md "Rally details, the wildmen task's start
-  check, the drum tower garrison, the flyby tooltip"): with no boat or balloon owned, the shaman goes only if a
-  route exists from her to the target cell, else the task is dropped; owning any vehicle skips the test (she is not
-  put in one).
 - [ ] [spec] Native tasks 1, 3, 5 and 15 (`FETCH_WOOD`, `HOUSE_A_PERSON`, `BRING_NEW_PEOPLE_BACK`,
   `FIREWARRIOR_DEFEND`): their `STATE_*` bits are their switches (rev/vehicles.md "The STATE_* bits are the native
   tasks' own switches"), but what each task does is not traced, and ours runs none of them (the computer's idle

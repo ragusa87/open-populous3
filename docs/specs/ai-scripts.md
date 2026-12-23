@@ -808,7 +808,8 @@ confirmed as task 24").
   task as `WildHunt` (`tend_ai_wild_hunts`, every turn): started with `STATE_SHAMAN_GET_WILDS` on, a wildman on
   the map and the shaman idle in the open; the target the marker's, else amid the wildmen of the 16 x 16-cell block with
   the most of them within `INT_ATTR_EXPANSION` half cells of home, nearest on a tie (`wild_block`), snapped
-  to walkable land (`rally_point`); she walks there; each turn the target takes whichever of itself and its four
+  to walkable land (`rally_point`); she walks there, a tribe with no vehicle only where a route leads from her
+  (rev/ai.md "Rally details, the wildmen task's start check, the drum tower garrison, the flyby tooltip"); each turn the target takes whichever of itself and its four
   neighbours 3 cells off (x first) has the most wildmen in a 7x7-cell square; she
   casts Convert through the AI's cast path (charged, bucket, `ai_cast_at`) once it is in range after arriving, or on
   the way at more than 4 wildmen round her with at most 3 at the target; she stops with none left or after 600 turns
