@@ -116,8 +116,9 @@ pub const SPIRIT_CLIMB_RATE: i32 = 40;
 pub const CHOP_TICKS: Ticks = Ticks::new(20);
 /// Picking up a piece of wood lying on the ground: the original's `CHOP_TIME` at a wood pile.
 pub const PICK_TICKS: Ticks = Ticks::new(3);
-/// With nothing more to do, a brave holds his piece of wood this long before putting it down.
-pub const HOLD_TICKS: Ticks = Ticks::secs(3);
+/// With nothing more to do, a brave holds his piece of wood this long before putting it down
+/// (rev/combat.md "Pre-fight waits, settling and juggling" [exe]).
+pub const HOLD_TICKS: Ticks = Ticks::new(10);
 /// A brave's jump flattening one height point of a building site.
 pub const JUMP_TICKS: Ticks = Ticks::millis(800);
 /// A brave building one piece of wood into a building (a guess).
@@ -134,6 +135,12 @@ pub const PANIC_TICKS: Ticks = Ticks::new(64);
 pub const PANIC_SPEED: i32 = 110;
 /// Length of a panic heading (`panic_heading`), world units: beyond a step, so a step never reaches its end.
 const PANIC_REACH: i32 = 1024;
+/// A refused step looks for a way round `SIDESTEP` further to one side, then the other, up to `SIDESTEPS` times each
+/// ([exe]: of 2048 a turn, rev/orders.md "Formations, guard posts and sidestepping").
+const SIDESTEP: i32 = 170;
+const SIDESTEPS: i32 = 6;
+/// Turns a way round is kept before heading back [guess: "a short timer"].
+const DETOUR: Ticks = Ticks::new(4);
 /// On fire (rev/fire.md "Volcano lava flow", person state 31): the run's length in turns, confirmed.
 pub const BURN_TICKS: Ticks = Ticks::new(70);
 /// On fire: lost a turn is its own max health divided by this, confirmed.
@@ -797,6 +804,9 @@ pub struct Unit {
     pub reload: u8,
     /// Pieces of wood carried (braves, 0 or 1).
     pub carrying: u8,
+    /// The way round an obstacle a panicking run is on, for as long (`run_in_panic`).
+    #[serde(default)]
+    detour: Option<((i16, i16), Countdown)>,
     /// Waypoints left on the way to `Walking::to`, next one last.
     route: Vec<(u16, u16)>,
     /// Whether `route` was planned for the current walk; false: plan on the next tick. A ground change does not
@@ -960,6 +970,7 @@ impl Unit {
             statuses: Statuses::default(),
             action: Action::Idle,
             carrying: 0,
+            detour: None,
             reload: 0,
             route: Vec::new(),
             planned: false,
@@ -1917,10 +1928,8 @@ impl Unit {
                     self.go_idle();
                     return None;
                 }
-                self.action = Action::Panicking {
-                    away: self.run_in_panic(away, ground),
-                    left,
-                };
+                self.run_in_panic(away, ground);
+                self.action = Action::Panicking { away, left };
             }
             Action::OnFire { away, mut left } => {
                 self.trail = BURNING_TRAIL;
@@ -1936,10 +1945,8 @@ impl Unit {
                     self.go_idle();
                     return None;
                 }
-                self.action = Action::OnFire {
-                    away: self.run_in_panic(away, ground),
-                    left,
-                };
+                self.run_in_panic(away, ground);
+                self.action = Action::OnFire { away, left };
             }
             #[cfg(test)]
             Action::Gathered { .. } => {}
@@ -2373,16 +2380,13 @@ impl Unit {
         None
     }
 
-    /// Enters the ground-recovery grace period after a tumble (`Action::Settling`, `settle_ticks`). Any wood it
-    /// was carrying is put down right away - our own simplification of the original's "once per 100 wood while
-    /// settling" debris drip (we only ever carry one whole load at a time, so there is only ever one drop to make;
-    /// the debris puff itself, and the holding-wood pose while it's still carried, are left out: no such visual
-    /// exists yet, and this detail isn't confirmed live either way, docs/todo/units.md "Units").
+    /// Enters the ground-recovery grace period after a tumble (`Action::Settling`, `settle_ticks`). Wood it carries
+    /// stays in its hands: put down as any idle person's (`HOLD_TICKS`) unless it has something to do with it.
     fn settle(&mut self, now: Tick) -> Option<UnitEvent> {
         self.action = Action::Settling {
             left: Countdown::new(settle_ticks(self.id, now)),
         };
-        (self.carrying > 0).then_some(UnitEvent::PutDown)
+        None
     }
 
     /// Forgets where it was going, what it was to do there and its work.
@@ -2728,25 +2732,45 @@ impl Unit {
         }
     }
 
-    /// One step of a panic run towards `away`, out by the door first when inside; the heading it goes on with,
-    /// turned a quarter left when the way is blocked.
-    fn run_in_panic(&mut self, away: (i16, i16), ground: &impl Ground) -> (i16, i16) {
+    /// One step of a panic run towards `away`, out by the door first when inside. A refused step tries headings ever
+    /// further to one side and the other; the first free one is run along for `DETOUR` turns, then `away` again; it
+    /// stands with none free. So it slides along walls and coasts.
+    fn run_in_panic(&mut self, away: (i16, i16), ground: &impl Ground) {
         if let Some(inside) = self.inside {
-            match self.step_towards(inside.door, ground, PANIC_SPEED) {
-                Step::Moved => {}
-                Step::Arrived => (self.inside, self.planned) = (None, false),
-                Step::Blocked => {}
+            if self.step_towards(inside.door, ground, PANIC_SPEED) == Step::Arrived {
+                (self.inside, self.planned) = (None, false);
             }
-            return away;
+            return;
         }
+        let mut heading = away;
+        if let Some((way, mut left)) = self.detour.take()
+            && !left.tick()
+        {
+            (heading, self.detour) = (way, Some((way, left)));
+        }
+        if self.run_along(heading, ground) {
+            return;
+        }
+        let blocked = (heading.0 as i32, heading.1 as i32);
+        for side in (1..=SIDESTEPS).flat_map(|k| [SIDESTEP * k, -SIDESTEP * k]) {
+            let steps = side.rem_euclid(2048) as u32 * crate::angle::TURN / 2048;
+            let (x, z) = crate::angle::rotate(blocked, steps);
+            let way = (x as i16, z as i16);
+            if self.run_along(way, ground) {
+                self.detour = Some((way, Countdown::new(DETOUR)));
+                return;
+            }
+        }
+        self.detour = None;
+    }
+
+    /// One running step along `heading`; whether it was allowed.
+    fn run_along(&mut self, heading: (i16, i16), ground: &impl Ground) -> bool {
         let to = (
-            self.x.wrapping_add(away.0 as u16),
-            self.z.wrapping_add(away.1 as u16),
+            self.x.wrapping_add(heading.0 as u16),
+            self.z.wrapping_add(heading.1 as u16),
         );
-        match self.step_towards(to, ground, PANIC_SPEED) {
-            Step::Blocked => (-away.1, away.0),
-            Step::Moved | Step::Arrived => away,
-        }
+        self.step_towards(to, ground, PANIC_SPEED) != Step::Blocked
     }
 
     /// Whether it is already on its way to attack `target`.
@@ -3597,6 +3621,27 @@ mod tests {
             Action::Walking { to },
             "the first walk, not the order given while panicking"
         );
+    }
+
+    #[test]
+    fn a_panic_run_slides_along_a_coast_and_never_stands() {
+        // Sea from x 20 on: it runs at it aslant and is turned along it.
+        let mut t = land();
+        for z in 0..t.size() as i32 {
+            for x in 20..t.size() as i32 {
+                t.set(x, z, 0);
+            }
+        }
+        let (mut u, site) = shaman_at((18, 10));
+        u.panic((900, 480));
+        let mut at = (u.x, u.z);
+        for _ in 0..PANIC_TICKS.get() - 1 {
+            run(&mut u, &t, &site, 1);
+            assert!((u.x, u.z) != at, "it never stands");
+            assert!(!is_sea(&t, u.cell()));
+            at = (u.x, u.z);
+        }
+        assert!(u.z > 16 * 512, "on along the coast");
     }
 
     #[test]

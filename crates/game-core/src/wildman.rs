@@ -16,6 +16,7 @@
 use crate::map::{GameMap, torus_cells, torus_dist2};
 use crate::path::{Ground, Mobility};
 use crate::time::{Every, Tick, Ticks};
+use crate::tribes::TribeId;
 use crate::unit::{Action, UnitKind, cell_of, is_sea};
 
 /// A tree or plant within this many cells is eaten beside: the same radius byte as the shore search
@@ -109,7 +110,67 @@ pub fn tree_rest(id: crate::unit::UnitId, now: Tick) -> Ticks {
     Ticks::new(REST_STEP * (REST_MIN + draw(id, now, 0x5EED) % REST_SPAN))
 }
 
+/// Each tribe adds this many people to the wildmen a level starts with, for `GameMap::respawn_wildman`.
+pub const RESPAWN_PER_TRIBE: usize = 6;
+/// It looks for a spot this many steps of `RESPAWN_STRIDE` cells in each of the 4 directions.
+const RESPAWN_STEPS: i32 = 128;
+const RESPAWN_STRIDE: i32 = 2;
+
 impl GameMap {
+    /// The spirit of a dead person (not a shaman, an angel or a ghost) that died at `at` has gone: a wildman is born
+    /// in its place, somewhere on the map, if the level has fewer wildmen and people left than it started with
+    /// wildmen plus `RESPAWN_PER_TRIBE` a tribe (rev/people.md "Wildman respawn and hut-growth wood" [exe]). Never in
+    /// the tutorial, nor on a map that is no level.
+    pub(crate) fn respawn_wildman(&mut self, at: (u16, u16)) {
+        let Some(at_load) = self.wildmen_at_load.filter(|_| !self.tutorial) else {
+            return;
+        };
+        let tribes: Vec<_> = self
+            .tribes
+            .all()
+            .filter(|&t| self.tribe_state[t.as_usize()].out.is_none())
+            .collect();
+        let wild = self
+            .units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Wildman && u.is_alive())
+            .count();
+        let people: usize = tribes
+            .iter()
+            .map(|&t| self.headcount(t).total() as usize)
+            .sum();
+        if wild + people >= at_load as usize + RESPAWN_PER_TRIBE * tribes.len() {
+            return;
+        }
+        let size = self.terrain.size() as i32;
+        let roll = |map: &mut GameMap, n: i32| (map.rng.next_u32() % n as u32) as i32;
+        let start = (roll(self, size), roll(self, size));
+        let first = roll(self, 4);
+        let free = |map: &GameMap, c: (i32, i32)| {
+            !is_sea(&map.terrain, c)
+                && map.walls.at(c).is_none()
+                && map.ground().passable(Mobility::Walk, c)
+                && !map
+                    .buildings
+                    .iter()
+                    .any(|b| b.walled_cells(size).contains(&c))
+        };
+        let spot = (0..4)
+            .map(|k| [(1, 0), (0, 1), (-1, 0), (0, -1)][((first + k) % 4) as usize])
+            .flat_map(|(dx, dz)| {
+                (0..RESPAWN_STEPS).map(move |n| {
+                    let n = n * RESPAWN_STRIDE;
+                    (
+                        (start.0 + dx * n).rem_euclid(size),
+                        (start.1 + dz * n).rem_euclid(size),
+                    )
+                })
+            })
+            .find(|&c| free(self, c))
+            .map_or(at, crate::slots::cell_centre);
+        self.spawn(crate::tribes::Owner::Wild, UnitKind::Wildman, spot);
+    }
+
     /// Idle wildmen, on their own rhythm, go eat beside the nearest tree in reach, or else drink at the
     /// nearest shore cell in reach.
     pub(crate) fn tend_wildmen(&mut self) {
@@ -267,6 +328,40 @@ mod tests {
     }
 
     const AT: (u16, u16) = (32 * 512 + 256, 32 * 512 + 256);
+
+    #[test]
+    fn a_nearly_empty_level_gets_a_wildman_for_a_spirit_gone() {
+        let mut terrain = crate::terrain::Heightmap::new(32);
+        for z in 0..32 {
+            for x in 0..32 {
+                terrain.set(x, z, if x < 16 { 100 } else { 0 });
+            }
+        }
+        let sites = vec![crate::site::ReincarnationSite::at_cell(
+            TribeId::Blue,
+            (8, 8),
+            100,
+        )];
+        let mut map = GameMap::bare("t", terrain, sites);
+        let wild = |m: &GameMap| {
+            m.units
+                .iter()
+                .filter(|u| u.kind == UnitKind::Wildman)
+                .count()
+        };
+        map.respawn_wildman((8 * 512, 8 * 512));
+        assert_eq!(wild(&map), 0, "not a level");
+        map.wildmen_at_load = Some(0);
+        for _ in 0..20 {
+            map.respawn_wildman((8 * 512, 8 * 512));
+        }
+        assert_eq!(wild(&map), RESPAWN_PER_TRIBE, "up to 6 for one tribe");
+        assert!(map.units.iter().all(|u| !is_sea(&map.terrain, u.cell())));
+        map.units.clear();
+        map.tutorial = true;
+        map.respawn_wildman((8 * 512, 8 * 512));
+        assert_eq!(wild(&map), 0, "never in the tutorial");
+    }
 
     #[test]
     fn an_idle_wildman_walks_to_the_nearest_tree_in_reach_then_eats() {

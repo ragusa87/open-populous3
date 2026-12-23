@@ -109,6 +109,9 @@ pub struct GameMap {
     /// The tutorial's own rules are on (rev/levels.md "Campaign progress and the tutorial flag"): set for
     /// the tutorial level (79). Read by Blast's own blast (`blast::spell_config`) and the sermons' first check.
     pub tutorial: bool,
+    /// The wildmen an original level started with (`respawn_wildman`); none on any other map.
+    #[serde(default)]
+    pub wildmen_at_load: Option<u32>,
     /// Plans may be placed anywhere, as many as wanted, not only near an own building (`placement::too_far`,
     /// `placement::at_most`): the sandboxes [ours].
     #[serde(default)]
@@ -322,6 +325,7 @@ impl GameMap {
             shaman_omni: false,
             tutorial: false,
             build_anywhere: true,
+            wildmen_at_load: None,
             blast_pushes: Vec::new(),
             fog: None,
             effects: Registry::default(),
@@ -425,6 +429,7 @@ impl GameMap {
             object_bank: 0,
             shaman_omni: false,
             tutorial: false,
+            wildmen_at_load: None,
             build_anywhere: false,
             blast_pushes: Vec::new(),
             fog: None,
@@ -704,7 +709,13 @@ impl GameMap {
             .collect();
         let tutorial = is_tutorial_level(dat);
         let no_access = level.no_access.clone();
+        let wildmen = map
+            .units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Wildman)
+            .count() as u32;
         let mut map = GameMap {
+            wildmen_at_load: Some(wildmen),
             tribe_state,
             start_camera,
             markers,
@@ -2889,7 +2900,21 @@ impl GameMap {
             self.advise_on_mana();
         }
         self.tend_fog();
+        let risen: Vec<(u16, u16)> = self
+            .units
+            .iter()
+            .filter(|u| {
+                gone.contains(&u.id)
+                    && matches!(u.action, Action::Spirit { .. })
+                    && !matches!(u.kind, UnitKind::Shaman | UnitKind::AngelOfDeath)
+                    && !u.statuses.ghost
+            })
+            .map(|u| (u.x, u.z))
+            .collect();
         self.units.retain(|u| !gone.contains(&u.id));
+        for at in risen {
+            self.respawn_wildman(at);
+        }
         self.check_elimination();
         self.decay_gone_tribes();
         self.shield_everyone_once_ended();

@@ -8,19 +8,12 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Settling after a tumble ([units.md](../specs/units.md), the `Settling` row): relocate to a nearby clear spot
   before settling (48/216-unit thresholds, an 8-direction offset table, rev/combat.md "Tumbling and ground
   recovery"); the original's open-ended per-32-turn reroll (ours: one round plus at most one more).
-- [ ] Settling with wood (rev/combat.md "Pre-fight waits, settling and juggling"): a carrier walks back
-  with the walk-with-wood pose, waits with the holding pose, and 10 turns after arriving drops all its wood as
-  `ceil(wood / 100)` wood piles with sound 0x0B each (not a debris puff). Juggling: no immunity in the original
-  either (a unit can be re-pushed indefinitely), as ours.
 - [ ] Wildmen: state 34 ("noticing" a person, a
   head or a vehicle nearby); the conversion flash when the levelling disc converts one (7/0x3A, 8 turns) and a new
   id for the brave (ours keeps the wildman's) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
 - [ ] Wildmen leftovers (rev/preach.md "Sermon and wildmen timings"): the idle wander between searches (a random
   heading 32-63 turns, then standing 64-127 re-facing every 32), arriving at the shore within 56 units, the drink's
   prop toggle and sounds 0x04/0xBF.
-- [ ] Wildman respawn (rev/people.md "Wildman respawn and hut-growth wood"): a non-shaman spirit's end makes
-  a wildman at a random walkable spot when wildmen + tribes' people < wildmen at load + 6 per tribe; inert in
-  shipped levels, but ours never respawns.
 - [ ] Spies (units.md "Spies"): check ours against the traced player arson rule (spies alone selected: a click on
   a complete foreign building sets it on fire, on a tree too; a mixed selection or a site gives the ordinary
   attack); spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack
@@ -39,10 +32,8 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   air and a scream on take-off; dust and a sound on landing at vertical speed <= -100, and the shape-class skip of
   the fall damage; facing the slide (`Tumble` pose); landing on a cliff
   (stands up meanwhile); bumping into buildings and cliffs in flight.
-- [ ] Physics after a fling (rev/people.md "Knockback and landing"): two firebolt pushes add up (64
-  horizontal + 110 vertical each, caps 192/512), matching ours; a living warrior or preacher is not flung, its
-  vertical speed is set to 36 instead. The order is kept: on settling the person returns to its type's default
-  state, which re-runs its current order.
+- [ ] Physics after a fling (rev/people.md "Knockback and landing"): the order is kept: on settling the person returns
+  to its type's default state, which re-runs its current order (ours keeps an attack only).
 
 ## Vehicles
 - [ ] Feet/hull on the ground and never cut by nearby slopes, like units (`units::toward_eye`).

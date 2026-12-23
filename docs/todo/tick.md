@@ -39,9 +39,8 @@ that does it; add what you leave undone.
   up along the building from the throw-out turn on (`smoke::damage` covers the hit only).
 
 ## Panic
-- [ ] Panic at an obstacle (rev/orders.md "Formations, guard posts and sidestepping"): it sidesteps like any
-  walker (headings ±170 .. ±1020/2048 alternating, then back to its heading), never halts; ours turns a quarter.
-  The scream exists: sound 0x51 (`v_onfire`) every turn of the panic run.
+- [ ] [spec] How long a side-step's way round is kept: "a short timer that grows with repeated blocks" (ours: 4 turns
+  [guess], never growing) (rev/orders.md "Formations, guard posts and sidestepping").
 
 ## World views
 - [ ] (architecture.md "Client: world visuals") the landing dust (`units::dust`) as a `WorldView` once touchdowns
