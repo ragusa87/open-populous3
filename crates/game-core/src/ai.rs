@@ -671,18 +671,25 @@ impl GameMap {
         let home = self.ai_home(owner)?;
         let cells = match ai.first_site {
             None => FIRST_BASE_RADIUS,
-            Some(first) => {
-                let farthest = self
-                    .buildings
-                    .iter()
-                    .filter(|b| b.owner == owner)
-                    .map(|b| torus_dist2(first, (b.x, b.z)).isqrt() as i32 / 512)
-                    .max()
-                    .unwrap_or(0);
+            Some(_) => {
+                let farthest = self.ai_farthest_building(owner);
                 (farthest / 2 + ai.attrs[DEFENSE_RAD_INCR]).max(1)
             }
         };
         Some((home, cells * 512))
+    }
+
+    /// How far, in cells, the farthest of `owner`'s buildings is from its first site; 0 with none.
+    pub(crate) fn ai_farthest_building(&self, owner: TribeId) -> i32 {
+        let Some(first) = self.ai_index(owner).and_then(|i| self.ai[i].first_site) else {
+            return 0;
+        };
+        self.buildings
+            .iter()
+            .filter(|b| b.owner == owner)
+            .map(|b| torus_dist2(first, (b.x, b.z)).isqrt() as i32 / 512)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Whether `at` lies within the tribe's base watch (`ai_base_watch`).
@@ -1138,15 +1145,13 @@ impl GameMap {
         }
     }
 
-    fn ai_defend_base(&mut self, owner: TribeId) -> bool {
+    /// The enemy nearest the middle of `owner`'s base watch and within it, if its defence is on.
+    pub(crate) fn ai_intruder(&self, owner: TribeId) -> Option<UnitId> {
         if !self.ai_state(owner, state::DEFEND) && !self.ai_state(owner, state::DEFEND_BASE) {
-            return false;
+            return None;
         }
-        let Some((base, _)) = self.ai_base_watch(owner) else {
-            return false;
-        };
-        let Some(intruder) = self
-            .units
+        let (base, _) = self.ai_base_watch(owner)?;
+        self.units
             .iter()
             .filter(|u| {
                 u.is_alive()
@@ -1156,7 +1161,10 @@ impl GameMap {
             })
             .min_by_key(|u| torus_dist2(base, (u.x, u.z)))
             .map(|u| u.id)
-        else {
+    }
+
+    fn ai_defend_base(&mut self, owner: TribeId) -> bool {
+        let Some(intruder) = self.ai_intruder(owner) else {
             return false;
         };
         self.ai_blast_intruder(owner, intruder);

@@ -499,7 +499,7 @@ generic native-AI scope note at `ai.rs`'s own module doc didn't break these out 
 | 1036 | 8 `DEFEND` | every follower not at a marker or in a hut defends the shaman |
 | 1037 | 9 `DEFEND_BASE` | 8 warriors and firewarriors circle the reincarnation site, losses not replaced; needs 1043 ON and `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 |
 | 1038 | 10 `SPELL_DEFENCE` | `x z ON`: where the shaman is stationed (rev/buildings.md "Training speed and shaman stationing"). Ours (`ai_station.rs`): each turn one of 9 cells round the point (its own, then the square round it, our order) is searched for an own finished drum tower she can reach; she goes in, the first occupant out if it is full; with none after the 9th, she walks to the first reachable of them. Only while she is free (`ai_free_shaman`) and no get-wildmen task runs; the search restarts every 256 turns |
-| 1039 | 11 `PREACH` | needed by `PREACH_AT_MARKER`, and lets the AI send idle preachers to preach at random spots near home when `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 [exe] (native task 11, rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)"). Ours (`GameMap::ai_preacher_patrol`): on the native sweep, before the spare defender (task 15, `ai_post_defender`), on a 1-in-2 roll, the preacher task 11 would take (first within 18 cells, else nearest) walks to a random plain-land cell within 24 cells of home (23 tries) [the radius term is not identified: 24, its value when 0]; the other half, the defender as before |
+| 1039 | 11 `PREACH` | needed by `PREACH_AT_MARKER`, and lets the AI send idle preachers to preach at random spots near home when `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0 [exe] (native task 11, rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)"). Ours (`GameMap::ai_preacher_patrol`): on the native sweep, before the spare defender (task 15, `ai_post_defender`), on a 1-in-2 roll, the preacher task 11 would take (first within 18 cells, else nearest) walks to a random plain-land cell within twice its farthest building's distance of home (24 cells with none; 23 tries), never while an intruder is in its base watch; the other half, the defender as before |
 | 1040-1042 | 12-14 `BUILD_WALLS`, `SABOTAGE`, `SPELL_OFFENSIVE` | unused or one use |
 | 1043 | 15 `SUPER_DEFEND` | spelled `FIREWARRIOR_DEFEND` in scripts, see 1037 |
 | 1044 | 16 `BUILD_VEHICLE` | braves build boats or balloons at their huts. Ours (`ai_vehicles.rs`) [guess: no rule traced]: every 64 turns, each own finished vehicle hut is crewed with the nearest idle braves (`Order::Enter`, as a player's crew) while the tribe has fewer than 2 vehicles of its kind per such hut; at that count, or with the state off, its crew is sent out |
@@ -774,9 +774,10 @@ confirmed as task 24").
 
   Ours (`ai_marker.rs`): `CONVERT_AT_MARKER` as the original (`GameMap::ai_convert_at`: the one-shot target), its
   task as `WildHunt` (`tend_ai_wild_hunts`, every turn): started with `STATE_SHAMAN_GET_WILDS` on, a wildman on
-  the map and the shaman idle in the open; the target the marker's, else the wildman nearest home [guess], snapped
+  the map and the shaman idle in the open; the target the marker's, else amid the wildmen of the 16 x 16-cell block with
+  the most of them within `INT_ATTR_EXPANSION` half cells of home, nearest on a tie (`wild_block`), snapped
   to walkable land (`rally_point`); she walks there; each turn the target takes whichever of itself and its four
-  neighbours 6 cells off (x first) has the most wildmen in a 7x7-cell square [6 marker units read as cells]; she
+  neighbours 3 cells off (x first) has the most wildmen in a 7x7-cell square; she
   casts Convert through the AI's cast path (charged, bucket, `ai_cast_at`) once it is in range after arriving, or on
   the way at more than 4 wildmen round her with at most 3 at the target; she stops with none left or after 600 turns
   [ours: one a turn, the original counts busy task slots]. The station search waits while it runs. Not modelled:

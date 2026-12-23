@@ -542,7 +542,11 @@ mod tests {
         let bank = map.tribe_state[0].mana.bank;
         map.tick();
         assert!(map.unit(brave).is_none(), "trained");
-        assert!(map.tribe_state[0].mana.bank.0 >= bank.0 + cost as u32);
+        let now = map.tribe_state[0].mana.bank;
+        assert!(
+            now.0 >= bank.0 + cost as u32,
+            "{bank:?} + {cost} -> {now:?}"
+        );
     }
 
     #[test]

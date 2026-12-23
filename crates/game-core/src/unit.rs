@@ -1795,6 +1795,9 @@ impl Unit {
             Action::Walking { to } | Action::Stranded { to } => {
                 let stranded_check = matches!(self.action, Action::Stranded { .. })
                     && STRANDED_CHECK.fires(now, self.id.raw());
+                if !self.planned && self.brisk == 0 {
+                    self.brisk = walk_extra(self.id, now, self.speed);
+                }
                 if !self.planned || stranded_check {
                     self.plan(to, ground, true);
                 }
@@ -2923,6 +2926,12 @@ impl Unit {
         };
     }
 
+    /// Its walking speed on this walk: its own and what this walk rolled (`brisk`), twice that bloodlusted
+    /// (rev/people.md "Walking speed" [exe]).
+    pub fn pace(&self) -> i32 {
+        (self.speed + self.brisk as i32) * (1 + self.statuses.bloodlust.is_on() as i32)
+    }
+
     /// One step along the route; idle once at `to`. A step that would end in a cell she cannot
     /// cross (a straight leg grazing its corner) replans cell by cell from the current cell centre.
     fn follow_route(&mut self, to: (u16, u16), ground: &impl Ground) {
@@ -2930,7 +2939,7 @@ impl Unit {
             self.action = Action::Idle;
             return;
         };
-        match self.step_towards(next, ground, self.speed + self.brisk as i32) {
+        match self.step_towards(next, ground, self.pace()) {
             Step::Moved => {}
             Step::Arrived => {
                 self.route.pop();
@@ -3226,6 +3235,14 @@ pub fn panic_heading(a: u32, b: u32) -> (i16, i16) {
         (dx * PANIC_REACH / len) as i16,
         (dz * PANIC_REACH / len) as i16,
     )
+}
+
+/// What a walk started at `now` adds to a walking `speed`: up to a quarter of it (rev/people.md "Walking speed" [exe]),
+/// drawn from the unit's id and the tick as `settle_ticks`.
+fn walk_extra(id: UnitId, now: Tick, speed: i32) -> u8 {
+    let mut rng = crate::map::Lcg(id.raw().wrapping_mul(2_654_435_761) ^ now.to_wire());
+    rng.next_u32();
+    (rng.next_u32() % (speed / 4).max(1) as u32) as u8
 }
 
 /// How long a tumbled unit settles before it's responsive again (`Action::Settling`): one `SETTLE_WAIT_MIN..=31`
@@ -3706,7 +3723,8 @@ mod tests {
         let (mut u, site) = shaman_at((127, 0));
         u.order(Order::MoveTo { x: 256, z: u.z });
         u.tick(Tick::ZERO, &t, Some(&site));
-        assert_eq!(u.x, 127 * 512 + 256 + SHAMAN_SPEED as u16);
+        let stepped = (u.x - (127 * 512 + 256)) as i32;
+        assert!((SHAMAN_SPEED..=SHAMAN_SPEED * 5 / 4).contains(&stepped));
         assert_eq!(u.facing, 2);
     }
 
@@ -4303,8 +4321,13 @@ mod tests {
         let t = land();
         let ticks = |kind: UnitKind| {
             let (s, site) = shaman_at((10, 10));
-            let mut u = Unit::new(Id::from_raw(2), TribeId::Blue, kind, (s.x, s.z));
-            walk(&mut u, &t, &site, (s.x + 10 * 512, s.z), 500).unwrap()
+            // Each walk rolls its own pace: many of them, together.
+            (2..42)
+                .map(|id| {
+                    let mut u = Unit::new(Id::from_raw(id), TribeId::Blue, kind, (s.x, s.z));
+                    walk(&mut u, &t, &site, (s.x + 10 * 512, s.z), 500).unwrap()
+                })
+                .sum::<usize>()
         };
         assert!(
             ticks(UnitKind::Spy) < ticks(UnitKind::Brave)

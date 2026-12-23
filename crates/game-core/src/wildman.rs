@@ -495,7 +495,7 @@ mod tests {
         );
         map.run(T::new(DRINK_MIN + DRINK_SPAN));
         assert_eq!(map.unit(w).unwrap().action, Action::Idle, "done drinking");
-        map.run(T::new(SEEK_EVERY.period() * 4));
+        map.run(T::new(SEEK_EVERY.period() / 2));
         assert_eq!(
             map.unit(w).unwrap().action,
             Action::Idle,

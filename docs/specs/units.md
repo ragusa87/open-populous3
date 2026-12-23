@@ -127,6 +127,9 @@ corrected. Flat-ground `speed` in world units per tick (`Unit::speed`) is a plac
 | Spy | 600 | 60 |
 | Firewarrior | 700 | 50 |
 
+Each walk rolls its own pace once, that speed to 125 % of it (`Unit::pace`), and a bloodlusted person walks twice as
+fast (rev/people.md "Walking speed" [exe]).
+
 Every kind walks, prays, heals, drowns and dies like the shaman, and has its own work on top: braves build and gather
 wood (`work.rs`, `wood.rs`, "Wood" below), the fighting kinds melee (combat.md), preachers convert (combat.md
 "Sermon"), spies disguise and set fires ("Spies" below), firewarriors throw fire (combat.md "Firebolts"); followers

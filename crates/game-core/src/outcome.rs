@@ -17,9 +17,13 @@ pub fn tribe_out_check_at(now: Tick) -> bool {
     TRIBE_OUT_EVERY.fires(now, 0) && now.to_wire() > 16
 }
 
-/// Wear a gone-out tribe's building takes each turn: the original's "fast decay clock" (rev/turn.md "Tribe-out
-/// check: every 16 turns", cleanup), whose rate is not traced [guess: an ordinary building, 2000, gone in 50 turns].
-pub const OUT_DECAY: u16 = 40;
+/// Wear a gone-out tribe's buildings take each turn, each: this and a random part of `OUT_DECAY_ROLL` (rev/turn.md
+/// "Tribe-out check: every 16 turns" [exe]), so 100 wood every 23 turns or so.
+pub const OUT_DECAY: u16 = 24;
+pub const OUT_DECAY_ROLL: u32 = 128;
+/// They start close to their limit, `OUT_DECAY_HEAD` x 0..=15 (by id) short of it: the first 100 wood goes within 3
+/// turns or so [exe].
+const OUT_DECAY_HEAD: u16 = 16;
 
 /// The life a gone-out tribe's Angels of Death are left with (the cleanup [exe]).
 pub const OUT_ANGEL_LIFE: u16 = 2;
@@ -110,6 +114,11 @@ impl GameMap {
             s.enabled = false;
             s.sunk = Some(now);
         }
+        for b in self.buildings.iter_mut().filter(|b| b.owner == tribe) {
+            if let Some(limit) = crate::wreck::wear_limit(b.kind) {
+                b.wear = limit - OUT_DECAY_HEAD * (b.id.raw() % 16) as u16;
+            }
+        }
         for u in self.units.iter_mut().filter(|u| {
             u.owner == tribe && u.kind == crate::unit::UnitKind::AngelOfDeath && u.is_alive()
         }) {
@@ -118,7 +127,7 @@ impl GameMap {
         }
     }
 
-    /// Every gone-out tribe's buildings wear down by `OUT_DECAY` a turn.
+    /// Every gone-out tribe's buildings wear down on the fast clock (`OUT_DECAY`).
     pub(crate) fn decay_gone_tribes(&mut self) {
         let gone: Vec<crate::building::BuildingId> = self
             .buildings
@@ -132,7 +141,8 @@ impl GameMap {
             .map(|b| b.id)
             .collect();
         for b in gone {
-            self.wear(b, OUT_DECAY, None);
+            let wear = OUT_DECAY + (self.rng.next_u32() % OUT_DECAY_ROLL) as u16;
+            self.wear(b, wear, None);
         }
     }
 
@@ -234,7 +244,7 @@ mod tests {
             Some(super::OUT_ANGEL_LIFE)
         );
         let wear = map.building(hut).map_or(0, |b| b.wear);
-        assert!(wear > 0, "on the fast decay clock");
+        assert!(wear > 1700, "nearly worn out from the start: {wear}");
     }
 
     #[test]

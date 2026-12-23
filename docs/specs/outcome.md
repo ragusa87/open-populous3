@@ -53,11 +53,11 @@ The original's tribe-out check [exe] (rev/turn.md "Tribe-out check: every 16 tur
   comes back (measured: her spirit was deleted at the next turn divisible by 16, the tribe's buildings gone with
   it). It also leaves the tribe's Angels of Death at life 2.
 - Ours (`GameMap::tribe_goes_out`, from `check_elimination`): the tribe is marked out (`TribeState::out`), its site
-  disabled and marked sinking (`ReincarnationSite::sunk`: the client lowers its pillars over 4 s [guess], then
-  they stay buried), its Angels of Death left at `OUT_ANGEL_LIFE` 2, and every turn after, each of its buildings
-  takes `OUT_DECAY` 40 wear (`decay_gone_tribes`: an ordinary building is gone in 50 turns). The original
-  [exe]: 100 wood every ~23 turns after a first hit within 3 turns, and the pillars sinking one every 8 turns
-  over about 88 turns (rev/turn.md "Tribe-out check", the two clocks). A shaman spirit of a tribe without people already never comes back (above).
+  disabled and marked sinking (`ReincarnationSite::sunk`: the client lowers one more pillar every 8 turns, slot 7
+  first, each over 32 turns, about 88 in all), its Angels of Death left at `OUT_ANGEL_LIFE` 2, and its buildings put on
+  the fast clock (`decay_gone_tribes`): a first 100 wood lost within about 3 turns, then `OUT_DECAY` 24 and up to 127
+  more wear a turn, 100 wood every ~23 turns, the vault never (rev/turn.md "Tribe-out check: every 16 turns" [exe]).
+  A shaman spirit of a tribe without people already never comes back (above).
 - Single player: the player loses with no person left (or on the script's level-lost trigger, which kills every one
   of its people), and wins when every opponent is out (or on the level-won trigger). Multiplayer: any tribe with no
   person is out, then the alliances decide the winner.

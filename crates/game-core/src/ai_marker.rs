@@ -16,14 +16,19 @@ pub const NEAR_ENOUGH_CELLS: i32 = 18;
 /// `INT_ATTR_USE_PREACHER_FOR_DEFENCE`.
 const USE_PREACHER_FOR_DEFENCE: pop3_ai_script::field::InternalVar =
     pop3_ai_script::field::InternalVar(1031);
-/// The preacher patrol's radius round home, cells (task 11 from task 9: 24 when the original's term is 0; the term
-/// itself is not identified, so always 24 here [guess]).
+/// The preacher patrol's radius round home before the tribe has any building, cells (task 11 from task 9); then
+/// twice its farthest building's distance (`GameMap::ai_farthest_building`).
 pub const PATROL_RADIUS: i32 = 24;
+
+/// `INT_ATTR_EXPANSION`: how far from home, in half cells, the get-wildmen task looks for wildmen (task 2).
+const EXPANSION: pop3_ai_script::field::InternalVar = pop3_ai_script::field::InternalVar(1000);
+/// The blocks it counts them in, cells a side (task 2).
+pub const WILD_BLOCK: i32 = 16;
 
 /// The square round a point the get-wildmen task counts wildmen in, cells either side (task 2).
 pub const WILD_RADIUS: i32 = 3;
-/// How far the get-wildmen target moves at a try, cells (task 2's 6 marker units, read as cells).
-pub const WILD_STEP: i32 = 6;
+/// How far the get-wildmen target moves at a try, cells (task 2).
+pub const WILD_STEP: i32 = 3;
 /// The get-wildmen task gives up once its counter passes this (task 2).
 pub const WILD_GIVE_UP: u16 = 600;
 /// More wildmen than this round her or at the target: the walk is cut short (task 2).
@@ -170,8 +175,9 @@ impl GameMap {
     }
 
     /// Task 9's preacher patrol (rev/ai.md "Rally, preach and convert at a marker"): with `STATE_PREACH` on and
-    /// `INT_ATTR_USE_PREACHER_FOR_DEFENCE` set, on a 1-in-2 roll, the nearest eligible preacher walks to preach at a
-    /// random point of plain land within `PATROL_RADIUS` of home (23 tries). Whether it went; on the other half the
+    /// `INT_ATTR_USE_PREACHER_FOR_DEFENCE` set, no intruder in its base watch, on a 1-in-2 roll, the nearest eligible preacher walks to preach at a
+    /// random point of plain land within twice its farthest building's distance of home (`PATROL_RADIUS` with none;
+    /// 23 tries). Whether it went; on the other half the
     /// caller posts a spare defender instead (task 15, `ai_post_defender`).
     pub(crate) fn ai_preacher_patrol(&mut self, owner: TribeId) -> bool {
         let Some(i) = self.ai_index(owner) else {
@@ -179,6 +185,7 @@ impl GameMap {
         };
         if !self.ai[i].state(crate::ai::state::PREACH)
             || self.ai[i].attr(USE_PREACHER_FOR_DEFENCE) == 0
+            || self.ai_intruder(owner).is_some()
             || self.rng.next_u32() % 2 == 1
         {
             return false;
@@ -188,11 +195,15 @@ impl GameMap {
         };
         let (hx, hz) = cell_of(home);
         let size = self.terrain.size() as i32;
-        let span = (2 * PATROL_RADIUS + 1) as u32;
+        let radius = match self.ai_farthest_building(owner) {
+            0 => PATROL_RADIUS,
+            cells => 2 * cells,
+        };
+        let span = (2 * radius + 1) as u32;
         let mut point = None;
         for _ in 0..RALLY_TRIES {
-            let dx = (self.rng.next_u32() % span) as i32 - PATROL_RADIUS;
-            let dz = (self.rng.next_u32() % span) as i32 - PATROL_RADIUS;
+            let dx = (self.rng.next_u32() % span) as i32 - radius;
+            let dz = (self.rng.next_u32() % span) as i32 - radius;
             let cell = ((hx + dx).rem_euclid(size), (hz + dz).rem_euclid(size));
             if self.rally_ground(cell) {
                 point = Some(centre_of(cell, size));
@@ -316,9 +327,36 @@ impl GameMap {
             && self.ai_bucket_allows(owner, crate::spell_book::SpellKind::Convert)
     }
 
+    /// The middle of the wildmen of the block of `WILD_BLOCK` cells a side holding the most of them, the nearest to
+    /// `home` on a tie, of those whose centre lies within `reach` half cells of it [guess: in a straight line].
+    fn wild_block(&self, home: (u16, u16), reach: i32) -> Option<(u16, u16)> {
+        let block = |v: u16| cell_of((v, 0)).0 / WILD_BLOCK;
+        let half = (WILD_BLOCK as u32 * WORLD_UNITS_PER_CELL / 2) as i32;
+        let centre = |b: i32| (b * 2 * half + half) as u16;
+        let reach = (reach.max(0) as i64 * WORLD_UNITS_PER_CELL as i64 / 2).pow(2);
+        let mut blocks: std::collections::BTreeMap<(i32, i32), (i64, i64, i64)> =
+            Default::default();
+        for u in self
+            .units
+            .iter()
+            .filter(|u| u.kind == UnitKind::Wildman && u.is_alive())
+        {
+            let sum = blocks.entry((block(u.z), block(u.x))).or_default();
+            *sum = (sum.0 + 1, sum.1 + u.x as i64, sum.2 + u.z as i64);
+        }
+        blocks
+            .into_iter()
+            .map(|((bz, bx), sum)| {
+                let d = crate::map::torus_dist2(home, (centre(bx), centre(bz)));
+                (d, sum)
+            })
+            .filter(|&(d, _)| d <= reach)
+            .min_by_key(|&(d, (n, ..))| (-n, d))
+            .map(|(_, (n, x, z))| ((x / n) as u16, (z / n) as u16))
+    }
+
     /// The get-wildmen task's start: with `STATE_SHAMAN_GET_WILDS` on and a wildman on the map, the target is the
-    /// `CONVERT_AT_MARKER` cell (taken once) or else the wildman nearest home [guess: the original's search is not
-    /// traced], snapped to walkable land (`rally_point`); her at rest (idle in the open), she walks there.
+    /// `CONVERT_AT_MARKER` cell (taken once) or else amid the wildmen of the fullest block (`wild_block`), snapped to walkable land (`rally_point`); her at rest (idle in the open), she walks there.
     fn start_wild_hunt(&mut self, i: usize) {
         let owner = self.ai[i].owner;
         if !self.ai[i].state(crate::ai::state::SHAMAN_GET_WILDS)
@@ -330,14 +368,10 @@ impl GameMap {
             return;
         }
         let home = self.ai_home(owner);
-        let wanted = self.ai[i].convert_target.take().or_else(|| {
-            let home = home?;
-            self.units
-                .iter()
-                .filter(|u| u.kind == UnitKind::Wildman && u.is_alive())
-                .min_by_key(|u| (crate::map::torus_dist2(home, (u.x, u.z)), u.id))
-                .map(|u| (u.x, u.z))
-        });
+        let wanted = self.ai[i]
+            .convert_target
+            .take()
+            .or_else(|| self.wild_block(home?, self.ai_attr(owner, EXPANSION)));
         let Some(target) = wanted.and_then(|w| self.rally_point(w)) else {
             return;
         };
@@ -658,7 +692,27 @@ mod tests {
             (40 * 512, 20 * 512),
         );
         let (t, n) = map.wild_climb((40 * 512 + 256, 20 * 512 + 256));
-        assert_eq!((cell_of(t), n), ((46, 20), 3));
+        assert_eq!((cell_of(t), n), ((43, 20), 3));
+    }
+
+    #[test]
+    fn the_hunt_goes_amid_the_fullest_block_in_reach() {
+        let mut map = red_land();
+        let mut wild = |x: u16, z: u16| {
+            map.spawn(
+                crate::tribes::Owner::Wild,
+                UnitKind::Wildman,
+                (x * 512, z * 512),
+            );
+        };
+        wild(18, 18);
+        for (x, z) in [(34, 20), (36, 20), (35, 23)] {
+            wild(x, z);
+        }
+        let home = (20 * 512, 20 * 512);
+        assert_eq!(map.wild_block(home, 0), None, "nothing within 0");
+        assert_eq!(map.wild_block(home, 14), Some((18 * 512, 18 * 512)));
+        assert_eq!(map.wild_block(home, 48), Some((35 * 512, 21 * 512)));
     }
 
     #[test]
