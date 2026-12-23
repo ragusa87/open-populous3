@@ -2817,6 +2817,7 @@ impl GameMap {
         dirty.extend(self.tend_building_foundations());
         dirty.extend(self.ashes.tick(now));
         self.tend_campfires();
+        self.tend_guard_rings();
         if !frozen {
             self.tend_vaults();
             self.tend_prisoners();
@@ -8296,7 +8297,7 @@ mod tests {
 
     #[test]
     fn units_guard_their_fire_spread_out_on_its_ring_and_an_abandoned_fire_goes_out() {
-        use crate::campfire::{BURN_OUT, RING_POINTS, ring_point};
+        use crate::campfire::{BURN_OUT, RING_POINTS};
         let mut m = GameMap::sandbox_buildings();
         m.campfires.clear();
         let fire = m.place_campfire(TribeId::Blue, (84, 70)).unwrap();
@@ -8335,38 +8336,31 @@ mod tests {
         }
         let centre = m.campfires[0].centre();
         run(&mut m, 600);
+        let mut spots = Vec::new();
         for id in &braves {
             let u = m.units.iter().find(|u| u.id == *id).unwrap();
             let Action::AroundFire {
-                point, stepping, ..
+                spot: Some(spot), ..
             } = u.action
             else {
                 panic!("{:?}", u.action)
             };
-            assert!(!stepping, "standing guard");
-            let spot = ring_point(centre, point);
+            spots.push(spot);
+            let d = |a: u16, b: u16| crate::unit::torus_delta(a, b).abs();
             assert!(
-                crate::unit::torus_delta(spot.0, u.x).abs() <= crate::unit::GUARD_ARRIVE
-                    && crate::unit::torus_delta(spot.1, u.z).abs() <= crate::unit::GUARD_ARRIVE,
-                "on its ring point"
+                d(spot.0, centre.0) <= crate::campfire::RING
+                    && d(spot.1, centre.1) <= crate::campfire::RING,
+                "its point on the ring"
             );
-            let bearing = crate::unit::octant(
-                crate::unit::torus_delta(u.x, centre.0),
-                crate::unit::torus_delta(u.z, centre.1),
+            assert!(
+                d(u.x, centre.0) <= 2 * crate::campfire::RING
+                    && d(u.z, centre.1) <= 2 * crate::campfire::RING,
+                "round the fire, lagging behind its point at most"
             );
-            assert_eq!(u.facing, (bearing + 2) % 8, "facing along the ring");
         }
-        let pushed = braves[0];
-        let u = m.units.iter_mut().find(|u| u.id == pushed).unwrap();
-        u.x = u.x.wrapping_add(100);
-        run(&mut m, 40);
-        let u = m.units.iter().find(|u| u.id == pushed).unwrap();
-        assert!(
-            matches!(u.action, Action::AroundFire { stepping: false, point, .. }
-                if crate::unit::torus_delta(ring_point(centre, point).0, u.x).abs() <= crate::unit::GUARD_ARRIVE),
-            "pushed off, back on its point: {:?}",
-            u.action
-        );
+        spots.sort();
+        spots.dedup();
+        assert_eq!(spots.len(), braves.len(), "a point each");
         for c in braves.iter().map(|&unit| Command::OrderUnit {
             player: TribeId::Blue,
             unit,

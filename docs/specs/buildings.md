@@ -668,15 +668,20 @@ it (instead of walking there).
   the multiplayer flag"). A post is put out, its guards going on with their next post or order, when it is
   removed, burns out, or its cell can no longer be guarded (`campfire::still_usable`: a corner in the sea, a
   quarter-cell too steep, a building, plan or site platform on it), checked every turn.
-- Units sent to it (`GameMap::gather`, `Order::Campfire`) walk to a point of its ring (`RING` world units out,
-  `RING_POINTS` points), spread evenly from the point nearest the first one, then guard it (`Action::AroundFire`,
-  rev/orders.md "Guard posts (the camp fire)"): they stand on their point (within `unit::GUARD_ARRIVE`, 12 units),
-  idle, facing along the ring (a quarter turn from the bearing to the fire); pushed off, they step back (the walk
-  animation; the next point if theirs is blocked); `unit::GUARD_STRAY` (2048) from the fire, they walk back by a
-  route. [ours: the original's ring is a controller's: 608 units (224 on a side with an unusable cell), m = n
-  evenly spaced points (up to 100) that turn, pulse in to 152 and back and dance, each guard on the nearest free
-  point (rev/orders.md "Guard posts (the camp fire)"); ours keeps fixed points, the walk back at 6 units off folded
-  into the 12-unit arrival.]
+- Units sent to it (`GameMap::gather`, `Order::Campfire`) walk to its ring, then guard it (`Action::AroundFire`).
+  The ring is the post's own controller (`campfire::Ring`, `GameMap::tend_guard_rings`, every turn before the units
+  move; rev/orders.md "Guard posts (the camp fire)" [exe, measured]): it counts its guards (its tribe's people
+  guarding it within 4 cells), holds `RING_HOLD` (6) turns, then rolls 32: under 2 with 6 or more guards a dance
+  wave (the next slot every 2 turns, slot by slot; ours records it, nothing is drawn yet), under 4 with 4 or more a
+  shrink (`RING` 608 down to `RING_SMALL` 152 by 57 a turn, then back up), else a turn (`RING_TURN` 45/2048 a turn
+  for 6 turns); it turns while shrinking and growing too. Its m = min(n, 100) points sit at the ring's angle +
+  i × 2048 / m, `RING` out, `RING_SIDE` (224) on a side whose cells cannot be stood on (`ring_side`: by the
+  direction's larger axis [ours: the original blends between sides]); laid out when the count changed or the ring
+  moves, shared out again when the count changed, each guard taking the nearest free point (`share_points`; more
+  than 100 share [ours: the original draws one at random]). A guard steers at its point (lagging behind a turning
+  ring, as measured: a loose crowd round the fire), stands within `unit::GUARD_ARRIVE` (12) of it facing along the
+  ring (a quarter turn from the bearing to the fire), and `unit::GUARD_STRAY` (2048) from the fire walks back by a
+  route.
 - It is the original's guard post (rev/orders.md "Guard posts (the camp fire)"). Its age grows a turn at a time and
   past `BURN_OUT` (3000 turns, about 250 s) it goes out (removed), as it does once a corner of its cell is sea;
   every `GUARD_RESET` (256 turns) one with someone of its tribe going to it or round it goes back to age 0, so a

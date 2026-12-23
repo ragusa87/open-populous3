@@ -21,9 +21,18 @@ pub const MAX_POSTS: usize = 64;
 /// Posts a unit holds at once, the one it guards and those chained after it with Ctrl (rev/orders.md "Vault order,
 /// guard-post groups and the multiplayer flag": up to 8).
 pub const CHAINED_POSTS: usize = 8;
-/// Radius (world units) of the ring its guards stand on [ours: a guess; the original's is emergent, a `[spec]`
-/// question in docs/todo/campfire.md].
-pub const RING: i32 = 400;
+/// Radius (world units) of the ring its guards stand on (rev/orders.md "Guard posts (the camp fire)" [exe,
+/// measured]); `RING_SIDE` on a side next to an unusable cell, `RING_SMALL` at the bottom of a shrink.
+pub const RING: i32 = 608;
+pub const RING_SIDE: i32 = 224;
+pub const RING_SMALL: i32 = 152;
+/// The ring's turn (2048ths) and its radius change a turn while it turns, shrinks or grows.
+pub const RING_TURN: u32 = 45;
+pub const RING_STEP: i32 = 57;
+/// Turns it holds, and turns it turns, each time.
+pub const RING_HOLD: u8 = 6;
+/// The most points a ring hands out; more guards share them.
+pub const RING_MAX: usize = 100;
 /// Points on the ring, evenly spread (`RING_DIRS`).
 pub const RING_POINTS: u8 = 16;
 /// How long its own idle people standing on its cell run off when it is lit (rev/orders.md "Guard posts (the camp
@@ -52,6 +61,9 @@ const RING_DIRS: [(i32, i32); RING_POINTS as usize] = [
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Campfire {
+    /// Its guards' ring (`Ring`).
+    #[serde(default)]
+    pub ring: Ring,
     /// Unique on its map (`GameMap::place_campfire`).
     pub id: u32,
     pub owner: Owner,
@@ -71,6 +83,7 @@ impl Campfire {
             (c.rem_euclid(128) as u32 * WORLD_UNITS_PER_CELL + WORLD_UNITS_PER_CELL / 2) as u16
         };
         Campfire {
+            ring: Ring::default(),
             id,
             owner,
             x: centre(cx),
@@ -107,6 +120,146 @@ pub fn ring_point(centre: (u16, u16), k: u8) -> (u16, u16) {
         centre.0.wrapping_add((dx * RING / 1024) as u16),
         centre.1.wrapping_add((dz * RING / 1024) as u16),
     )
+}
+
+/// What a ring is doing (rev/orders.md "Guard posts (the camp fire)" [exe, measured]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum RingState {
+    #[default]
+    Hold,
+    Turn,
+    Shrink,
+    Grow,
+    /// A dance going round, `slot` the next to dance.
+    Wave {
+        slot: u8,
+    },
+}
+
+/// A guard post's ring controller: its turn, radius, state and timer, and how many guards it counted last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Ring {
+    pub angle: u32,
+    pub radius: i32,
+    pub state: RingState,
+    pub timer: u8,
+    pub guards: u16,
+}
+
+impl Default for Ring {
+    fn default() -> Self {
+        Ring {
+            angle: 0,
+            radius: RING,
+            state: RingState::Hold,
+            timer: 0,
+            guards: 0,
+        }
+    }
+}
+
+impl Ring {
+    /// One turn with `n` guards, `roll` a random number for the end of a hold: hold `RING_HOLD` turns, then a roll of
+    /// 32: under 2 with 6+ guards a dance wave, under 4 with 4+ a shrink, else a turn; a turn turns `RING_TURN` a
+    /// turn for `RING_HOLD` turns; a shrink turns and shrinks `RING_STEP` a turn to `RING_SMALL`, then grows back to
+    /// `RING`, then turns; a wave makes the next slot dance every 2 turns until past the guards (or `RING_MAX`),
+    /// then turns. The slot dancing this turn, if any.
+    pub fn step(&mut self, n: usize, roll: u32) -> Option<u8> {
+        self.timer = self.timer.saturating_add(1);
+        match self.state {
+            RingState::Hold => {
+                if self.timer >= RING_HOLD {
+                    let r = roll & 31;
+                    self.state = if r < 2 && n >= 6 {
+                        RingState::Wave { slot: 0 }
+                    } else if r < 4 && n >= 4 {
+                        RingState::Shrink
+                    } else {
+                        RingState::Turn
+                    };
+                    self.timer = 0;
+                }
+            }
+            RingState::Turn => {
+                self.angle = (self.angle + RING_TURN) % crate::angle::TURN;
+                if self.timer >= RING_HOLD {
+                    (self.state, self.timer) = (RingState::Hold, 0);
+                }
+            }
+            RingState::Shrink => {
+                self.angle = (self.angle + RING_TURN) % crate::angle::TURN;
+                self.radius = (self.radius - RING_STEP).max(RING_SMALL);
+                if self.radius == RING_SMALL {
+                    (self.state, self.timer) = (RingState::Grow, 0);
+                }
+            }
+            RingState::Grow => {
+                self.angle = (self.angle + RING_TURN) % crate::angle::TURN;
+                self.radius = (self.radius + RING_STEP).min(RING);
+                if self.radius == RING {
+                    (self.state, self.timer) = (RingState::Turn, 0);
+                }
+            }
+            RingState::Wave { slot } => {
+                if self.timer.is_multiple_of(2) {
+                    if slot as usize > n.min(RING_MAX) {
+                        (self.state, self.timer) = (RingState::Turn, 0);
+                    } else {
+                        self.state = RingState::Wave { slot: slot + 1 };
+                        return Some(slot);
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+/// The ring's `m` points round `centre` (`m` at most `RING_MAX`): point i at the ring's angle + i × 2048 / m, out
+/// `side_radius` of its direction (x along sin, z along cos).
+pub fn ring_points(
+    centre: (u16, u16),
+    ring: &Ring,
+    m: usize,
+    side_radius: impl Fn((i32, i32)) -> i32,
+) -> Vec<(u16, u16)> {
+    let m = m.min(RING_MAX);
+    (0..m)
+        .map(|i| {
+            let a = ring.angle + i as u32 * (crate::angle::TURN / m as u32);
+            let dir = (crate::angle::sin(a), crate::angle::cos(a));
+            let r = side_radius(dir);
+            (
+                centre
+                    .0
+                    .wrapping_add((dir.0 * r / crate::angle::ONE) as u16),
+                centre
+                    .1
+                    .wrapping_add((dir.1 * r / crate::angle::ONE) as u16),
+            )
+        })
+        .collect()
+}
+
+/// Each guard, at `from` in order, takes the nearest point not yet taken; with more guards than points the rest share
+/// them in turn [ours: the original draws a random one].
+pub fn share_points(from: &[(u16, u16)], points: &[(u16, u16)]) -> Vec<usize> {
+    let mut taken = vec![false; points.len()];
+    from.iter()
+        .enumerate()
+        .map(|(k, &at)| {
+            let free = (0..points.len())
+                .filter(|&p| !taken[p])
+                .min_by_key(|&p| crate::map::torus_dist2(at, points[p]));
+            match free {
+                Some(p) => {
+                    taken[p] = true;
+                    p
+                }
+                None => k % points.len().max(1),
+            }
+        })
+        .collect()
 }
 
 /// The ring point of `centre` closest to `from` (shortest way around the torus).
@@ -187,6 +340,94 @@ pub fn can_place(map: &GameMap, cell: (i32, i32)) -> bool {
         && points(cell)
             .into_iter()
             .all(|p| blocked_at(map, p, None).is_none())
+}
+
+impl GameMap {
+    /// The radius of a ring point in direction `dir` round the post on `cell`: `RING_SIDE` when one of the 3 cells on
+    /// that side (by the direction's larger axis) cannot be stood on, else the ring's radius [ours: the original
+    /// blends between neighbouring sides by the angle].
+    fn ring_side(&self, cell: (i32, i32), radius: i32, dir: (i32, i32)) -> i32 {
+        let side = if dir.0.abs() >= dir.1.abs() {
+            [
+                (dir.0.signum(), -1),
+                (dir.0.signum(), 0),
+                (dir.0.signum(), 1),
+            ]
+        } else {
+            [
+                (-1, dir.1.signum()),
+                (0, dir.1.signum()),
+                (1, dir.1.signum()),
+            ]
+        };
+        let bad = side
+            .iter()
+            .any(|&(dx, dz)| !still_usable(self, (cell.0 + dx, cell.1 + dz)));
+        if bad { RING_SIDE.min(radius) } else { radius }
+    }
+
+    /// Every turn, before the units move: each post's ring counts its guards (its tribe's people guarding it within
+    /// 4 cells), steps (`Ring::step`), lays out its points when the count changed or it moves, shares them out
+    /// again when the count changed (`share_points`), and gives each guard its point.
+    pub(crate) fn tend_guard_rings(&mut self) {
+        for f in 0..self.campfires.len() {
+            let (centre, owner, cell) = {
+                let c = &self.campfires[f];
+                (c.centre(), c.owner, c.cell())
+            };
+            let reach = 4 * WORLD_UNITS_PER_CELL as i32;
+            let guards: Vec<usize> = (0..self.units.len())
+                .filter(|&i| {
+                    let u = &self.units[i];
+                    u.owner == owner
+                        && u.is_alive()
+                        && matches!(u.action, crate::unit::Action::AroundFire { fire, .. } if fire == centre)
+                        && crate::unit::torus_delta(u.x, centre.0).abs() <= reach
+                        && crate::unit::torus_delta(u.z, centre.1).abs() <= reach
+                })
+                .collect();
+            let n = guards.len();
+            let mut ring = self.campfires[f].ring;
+            let roll = if ring.state == RingState::Hold && ring.timer + 1 >= RING_HOLD && n > 0 {
+                self.rng.next_u32()
+            } else {
+                u32::MAX
+            };
+            let changed = ring.guards as usize != n;
+            ring.step(n, roll);
+            ring.guards = n as u16;
+            self.campfires[f].ring = ring;
+            if n == 0 || !(changed || ring.state != RingState::Hold) {
+                continue;
+            }
+            let points = ring_points(centre, &ring, n, |d| self.ring_side(cell, ring.radius, d));
+            let slots: Vec<usize> = if changed {
+                let from: Vec<(u16, u16)> = guards
+                    .iter()
+                    .map(|&i| (self.units[i].x, self.units[i].z))
+                    .collect();
+                share_points(&from, &points)
+            } else {
+                guards
+                    .iter()
+                    .map(|&i| match self.units[i].action {
+                        crate::unit::Action::AroundFire { point, .. } => {
+                            point as usize % points.len()
+                        }
+                        _ => 0,
+                    })
+                    .collect()
+            };
+            for (&i, &slot) in guards.iter().zip(&slots) {
+                if let crate::unit::Action::AroundFire { point, spot, .. } =
+                    &mut self.units[i].action
+                {
+                    *point = slot as u8;
+                    *spot = Some(points[slot]);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -277,5 +518,68 @@ mod tests {
         m.campfires.push(Campfire::new(1, TribeId::Blue, (70, 70)));
         assert!(!can_place(&m, (70, 70)), "another camp fire");
         assert!(can_place(&m, (71, 70)), "next to it");
+    }
+
+    #[test]
+    fn the_ring_holds_6_turns_then_turns_6_at_45_a_turn() {
+        let mut r = Ring::default();
+        for _ in 0..RING_HOLD {
+            r.step(3, 31);
+        }
+        assert_eq!(
+            (r.state, r.angle),
+            (RingState::Turn, 0),
+            "3 guards: only turns"
+        );
+        for _ in 0..RING_HOLD {
+            r.step(3, 31);
+        }
+        assert_eq!((r.state, r.angle), (RingState::Hold, 6 * RING_TURN));
+    }
+
+    #[test]
+    fn with_4_guards_a_low_roll_shrinks_it_to_152_and_back_with_6_a_lower_one_waves() {
+        let mut r = Ring::default();
+        for _ in 0..RING_HOLD {
+            r.step(4, 3);
+        }
+        assert_eq!(r.state, RingState::Shrink);
+        let turns = (0..40).take_while(|_| {
+            r.step(4, 31);
+            r.state == RingState::Shrink
+        });
+        assert_eq!(turns.count(), 7, "608 down to 152 by 57: 8 turns");
+        assert_eq!((r.radius, r.state), (RING_SMALL, RingState::Grow));
+        let mut w = Ring::default();
+        for _ in 0..RING_HOLD {
+            w.step(6, 1);
+        }
+        assert_eq!(w.state, RingState::Wave { slot: 0 });
+        let danced: Vec<u8> = (0..20).filter_map(|_| w.step(6, 31)).collect();
+        assert_eq!(
+            danced,
+            (0..=6).collect::<Vec<_>>(),
+            "every 2 turns, slot by slot"
+        );
+    }
+
+    #[test]
+    fn points_spread_evenly_and_each_guard_takes_the_nearest_free() {
+        let ring = Ring::default();
+        let pts = ring_points((10_000, 10_000), &ring, 4, |_| RING);
+        assert_eq!(
+            pts[0],
+            (10_000, 10_000 + RING as u16),
+            "angle 0: along z (cos)"
+        );
+        assert_eq!(
+            pts[1],
+            (10_000 + RING as u16, 10_000),
+            "a quarter turn later: along x (sin)"
+        );
+        let slots = share_points(&[pts[2], pts[2], pts[0]], &pts);
+        assert_eq!(slots[0], 2);
+        assert_ne!(slots[1], 2, "taken");
+        assert_eq!(slots[2], 0);
     }
 }

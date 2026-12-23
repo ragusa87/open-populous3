@@ -358,6 +358,9 @@ pub enum Action {
         point: u8,
         #[serde(default)]
         stepping: bool,
+        /// Its point now, handed out by the post's ring (`GameMap::tend_guard_rings`); before that, `ring_point`.
+        #[serde(default)]
+        spot: Option<(u16, u16)>,
     },
     /// A wildman eating beside a tree, or (`drink`) drinking at the shore (rev/people.md "Wildmen"), `left`
     /// ticks before it wanders off again.
@@ -1761,7 +1764,9 @@ impl Unit {
         match self.action {
             Action::Idle => self.stand_idle(now),
             Action::Hammering | Action::Worshipping { .. } => {}
-            Action::AroundFire { fire, point, .. } => self.guard_fire(fire, point, ground),
+            Action::AroundFire {
+                fire, point, spot, ..
+            } => self.guard_fire(fire, point, spot, ground),
             Action::Walking { to } | Action::Stranded { to } if self.inside.is_some() => {
                 // Out by the door first, then on.
                 let door = self.inside.map_or(to, |i| i.door);
@@ -1875,6 +1880,7 @@ impl Unit {
                                 fire,
                                 point,
                                 stepping: false,
+                                spot: None,
                             };
                         } else if let Some(tree) = self.to_tree.take() {
                             let (dx, dz) =
@@ -3091,11 +3097,20 @@ impl Unit {
 
     /// Straight towards `to` at `flat_speed` (world units per tick on flat ground), shortest way
     /// around the torus, never into a cell she cannot cross.
-    /// One turn guarding the camp fire at `fire` from ring point `point` (rev/orders.md "Guard posts (the camp
-    /// fire)"): on the point, stand facing along the ring, a quarter turn from the bearing to the fire; off it, step
-    /// back (the next point if this one is blocked); strayed `GUARD_STRAY` from the fire, walk back by a route.
-    fn guard_fire(&mut self, fire: (u16, u16), point: u8, ground: &impl Ground) {
-        let spot = campfire::ring_point(fire, point);
+    /// One turn guarding the camp fire at `fire` from its point `spot` on the ring (handed out by the post's ring,
+    /// `GameMap::tend_guard_rings`; before that, `ring_point`; rev/orders.md "Guard posts (the camp fire)" [exe,
+    /// measured]): within `GUARD_ARRIVE` of it on both axes, stand facing along the ring, a quarter turn from the
+    /// bearing to the fire; farther, steer at it (lagging behind a turning ring); strayed `GUARD_STRAY` from the
+    /// fire, walk back by a route.
+    fn guard_fire(
+        &mut self,
+        fire: (u16, u16),
+        point: u8,
+        spot: Option<(u16, u16)>,
+        ground: &impl Ground,
+    ) {
+        let given = spot;
+        let spot = spot.unwrap_or_else(|| campfire::ring_point(fire, point));
         let off = |a: (u16, u16), b: (u16, u16), most: i32| {
             torus_delta(a.0, b.0).abs() > most || torus_delta(a.1, b.1).abs() > most
         };
@@ -3104,14 +3119,15 @@ impl Unit {
             self.planned = false;
             self.action = Action::Walking { to: spot };
         } else if off((self.x, self.z), spot, GUARD_ARRIVE) {
-            let point = match self.step_towards(spot, ground, self.speed) {
-                Step::Blocked => (point + 1) % campfire::RING_POINTS,
+            let point = match (self.step_towards(spot, ground, self.speed), given) {
+                (Step::Blocked, None) => (point + 1) % campfire::RING_POINTS,
                 _ => point,
             };
             self.action = Action::AroundFire {
                 fire,
                 point,
                 stepping: true,
+                spot: given,
             };
         } else {
             let (dx, dz) = (torus_delta(self.x, fire.0), torus_delta(self.z, fire.1));
@@ -3122,6 +3138,7 @@ impl Unit {
                 fire,
                 point,
                 stepping: false,
+                spot: given,
             };
         }
     }
