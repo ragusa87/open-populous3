@@ -15,6 +15,7 @@ pub mod install;
 pub mod language;
 pub mod level;
 pub mod morph;
+pub mod objectives;
 pub mod objects;
 pub mod sound;
 pub mod sprites;

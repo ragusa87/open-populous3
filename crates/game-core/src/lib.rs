@@ -28,6 +28,7 @@ pub mod balance;
 #[cfg(test)]
 mod battle;
 pub mod blast;
+pub mod bonus;
 pub mod build_book;
 pub mod building;
 pub mod campfire;

@@ -22,18 +22,12 @@ undone.
   `levlspc2.dat`, tested every 16 turns, each granting its reward); F8/Shift+F8 load slots 9/10, F9 saves slot 9;
   the credits after level 25.
 
-- [ ] Campaign bonus objectives (rev/levels.md "Campaign bonus objectives"): read the slot's three objectives from
-  `levlspc2.dat` and their rows from `objectiv.dat`; every 16 turns (single player only) test the 8 kinds there (a
-  tribe or every opponent without people, kills, a village with a drum tower near a place, a population, winning
-  without fighting, buildings of a type); a met one sets record flag 0x200/0x400/0x800 and adds its spell or
-  building to the campaign's ability block. No message or sound on success.
-  The reward (rev/levels.md "Campaign bonus objectives"): kind 1 a spell, 2 a building, 3 a vehicle (the
-  vehicles mask), added to the player's live masks at once, so usable for the rest of that level; kind 5 also
-  needs no wildman left on the map.
 - [ ] Campaign ability carry-over (same section): a level started from the star map gives the player the
   campaign's own spells, buildings and vehicles masks (a new campaign's from `levlspc2.dat`'s head, then each won
   level's masks at its end, discoveries and bonus rewards included), not the level header's; only a direct level
   load uses the header's. A lost level carries nothing. Ours always takes the header's (`spell_book.rs`).
+  Also: a met bonus objective's flag (`GameMap::bonus_flags`) into the won level's record, and its reward
+  (`bonus_rewards`) into the campaign's masks.
 - [ ] Human check with an install: meet a bonus objective, win, start the next level from the star map and look
   for the reward on the panel (static reading only so far).
 

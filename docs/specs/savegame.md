@@ -71,6 +71,21 @@ leaving the level and writes it when the next starts; ours at once. Kept in two 
 A save's header holds the progress when saved; loading merges it in. The original copies a loaded save's header
 over slot 0 instead, so its progress follows the save [ours].
 
+## Bonus objectives
+A campaign level's bonus objectives (`game_core::bonus`, rev/levels.md "Campaign bonus objectives" [exe]): its slot
+in `levels/levlspc2.dat` (the record whose level number is the level's, `levl2NNN.dat` = NNN) names up to three
+`levels/objectiv.dat` rows, each with a reward (a spell, building or vehicle, by its mask bit); both files read from
+the install at level load (`pop3_format::objectives`), none in the tutorial or without them. Every 16 turns after
+turn 16, single player only, each one not met yet is tested: 1 tribe a - 1 has no people, 2 no opponent has any,
+3 the player's kills of opponents' people reach a, 4 the player's built buildings within c cells of cell a (half
+cells: x byte 0, z byte 1) include a drum tower and hold b people [guess: a straight-line distance], 5 no opponent
+people and no wildman, 6 the player has a people, 7 no opponent people and the player never ordered an attack this
+level (`GameMap::fought` [guess: what counts as a fight order]), 8 b built buildings of model a. A met one sets its
+flag (`bonus_flags`: 0x200, 0x400, 0x800) and grants its reward at once: the spell known or the building available
+for the rest of the level, no charge added [ours: a vehicle reward is only recorded, there is no vehicle mask in
+play]. Nothing on screen marks it. Not yet: the flags in the campaign record, and the rewards carried into the next
+level ([todo](../todo/menu.md) "Campaign ability carry-over").
+
 ## Versions
 A save of another `SAVE_VERSION` is refused ("saved by another version"), not migrated. Before v1 saves need not
 survive a release: `SAVE_VERSION` is bumped once per release that changed a saved type (in game-core or the

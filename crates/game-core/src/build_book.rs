@@ -42,7 +42,7 @@ pub struct BuildBook {
 }
 
 /// The panel kind a level model stands for: any hut size is the hut (built at size 1); others as is.
-fn panel_kind(model: u8) -> Option<BuildingKind> {
+pub(crate) fn panel_kind(model: u8) -> Option<BuildingKind> {
     let kind = match BuildingKind::from_model(model) {
         BuildingKind::Hut { .. } => BuildingKind::Hut { size: 1 },
         k => k,

@@ -172,6 +172,13 @@ pub struct GameMap {
     /// Units of tribe `victim` killed by tribe `killer`, `kills[killer][victim]` (ai-scripts.md "Internal
     /// variables", the `INT_*_KILLED_BY_*` family): every kind of kill, not just melee (unlike `melee_deaths`).
     pub kills: [[u32; TRIBES]; TRIBES],
+    /// The campaign level's bonus objectives, by slot (`bonus`).
+    #[serde(default)]
+    pub bonus: [Option<crate::bonus::Objective>; 3],
+    /// One of the player's people took a fight order this level (campaign record flag 0x8, rev/levels.md "Campaign
+    /// progress and the tutorial flag"): the player's attack commands [guess: what counts as a fight order].
+    #[serde(default)]
+    pub fought: bool,
     /// Ticks run since the map was made (`tick`).
     pub now: Tick,
     /// The next id `new_id` gives: units, buildings and effects share it, an id is never given twice.
@@ -352,6 +359,8 @@ impl GameMap {
             melee_deaths: [0; TRIBES],
             fires_put_out: [0; TRIBES],
             kills: [[0; TRIBES]; TRIBES],
+            bonus: [None; 3],
+            fought: false,
             now: Tick::ZERO,
             next_id: 1,
             rng: Lcg(0),
@@ -458,6 +467,8 @@ impl GameMap {
             melee_deaths: [0; TRIBES],
             fires_put_out: [0; TRIBES],
             kills: [[0; TRIBES]; TRIBES],
+            bonus: [None; 3],
+            fought: false,
             now: Tick::ZERO,
             next_id: 1,
             rng: Lcg(0),
@@ -731,8 +742,14 @@ impl GameMap {
             .iter()
             .filter(|u| u.kind == UnitKind::Wildman)
             .count() as u32;
+        let bonus = if tutorial {
+            [None; 3]
+        } else {
+            crate::bonus::load(dat)
+        };
         let mut map = GameMap {
             wildmen_at_load: Some(wildmen),
+            bonus,
             tribe_state,
             start_camera,
             markers,
@@ -2126,6 +2143,14 @@ impl GameMap {
         if self.armageddon().is_some() || self.outcome.is_some() {
             return None;
         }
+        if let Command::Order { player, order }
+        | Command::OrderUnit { player, order, .. }
+        | Command::QueueOrder { player, order, .. } = command
+            && *player == TribeId::Blue
+            && matches!(order, Order::Attack { .. })
+        {
+            self.fought = true;
+        }
         match command.clone() {
             Command::Cast { player, spell, on } if self.out_of_range(player, &spell).is_some() => {
                 self.walk_to_cast(player, spell, on);
@@ -2984,6 +3009,7 @@ impl GameMap {
             self.respawn_wildman(at);
         }
         self.check_elimination();
+        self.tend_bonus();
         self.decay_gone_tribes();
         self.shield_everyone_once_ended();
         self.recompute_shading(&dirty);
