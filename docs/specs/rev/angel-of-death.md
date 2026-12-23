@@ -9,10 +9,11 @@ effect). The spell's sole component is a class-7 type `0x13` ("AoD" in `docs/uni
 ever set): its init plays sound `0xAC` once (a "spell landing" cue, before anything visible happens), and its
 per-turn tick 0 spawns a class-7 type `0x48` ("meteor") effect at the cast point. **The meteor itself is also
 completely invisible** (effect state 59, init `0x50A3E2`, per turn `0x514F60`): it spawns at height 2048 and
-falls at -256 units/tick (about 8 ticks, 0.67 s) with no sprite of its own, but its very first tick spawns **36
+falls at -256 units/tick (about 8 ticks, 0.67 s) with no sprite of its own, but its very first tick spawns **42
 real, visible "orbiter" spark particles** (class 7 type `0x46`, a glowing billboard sprite, hfx `0x4BA`/1210,
-same renderer family as the already-documented bee-dot billboard) scattered around it with staggered lifetimes -
-a trailing shower of sparks around what is otherwise an invisible falling object. **The instant the meteor
+same renderer family as the already-documented bee-dot billboard; corrected 2026-12-23 from 36, see "Opening cast:
+the spark globe" below) on a globe around it that turns with it - a shower of sparks around what is otherwise an
+invisible falling object. **The instant the meteor
 crosses the ground plane, it spawns ONE "ground shockwave" sub-effect** (class 7 type `0x45`, "ground shockwave"
 per `docs/unit_types`, effect state 56, init `0x514970`, per turn `0x5149F0`) and plays impact sound `0xDA`. This
 shockwave has no sprite either - it is a PURE TERRAIN effect: a 9-tick (0.75 s) **outward-travelling ring that
@@ -26,6 +27,35 @@ outward from the impact point, not a sprite or decal, and not (as a prior pass o
 literal sequence is: invisible meteor falls trailing sparks, crosses the ground, the ground visibly ripples
 outward with an impact sound, the meteor vanishes, then the creature appears. The class-7 type `0x5b` ("statue
 to AoD") is NOT part of this sequence: it is a level gift, "The statue angel and its squadron (effect 91)".
+
+#### Opening cast: the spark globe [exe]
+Traced 2026-12-23 (meteor per turn `0x514F60`, spark init `0x514C90`, spark per turn `0x514D00`, effect state 57).
+What the player sees, turn by turn:
+```text
+cast:        effect_aod created: sound 0xAC, nothing drawn (it and the meteor never have a sprite)
+its turn 0:  meteor allocated at the cast point, height 2048, sound 0xD9
+meteor turn 0: 42 sparks spawned at once, then the meteor falls 256 (every turn after too)
+  for ring k in 1..6:            elevation e = 170*k - 512        (of 2048: about -60, -30, 0, +30, +60, +89 deg)
+    for j in 0..6:               azimuth   a = 341*j              (7 sparks a ring, 341/2048 apart)
+      spark: link = meteor, radius R = 512 (meteor +0x74 = 2, << 8), spin = 64 a turn,
+             sprite frame staggered by a render-random number of animation steps
+while the meteor exists, each spark every turn:
+  placed on the globe around the meteor (formula below), then a = (a + 64) & 2047
+lands: the first turn the meteor is below ground + 2: shockwave (7/0x45) + sound 0xDA;
+       the turn after: meteor deleted
+meteor gone, each spark, its first turn: speed 96..223 (96 + rand & 127) along a random heading,
+       vertical speed 256..383 (256 + rand & 127); every turn: vertical speed -32, moved by its speed;
+       deleted once below the ground
+```
+The globe formula (each spark, each turn while linked, `R` = 512, `e` its elevation angle, `a` its azimuth):
+`x = meteor.x + cos(a) * R*cos(e)`, `z = meteor.z + sin(a) * R*cos(e)`, `height = meteor.height + R*sin(e) / 2`.
+So the 42 sparks are a rigid globe of radius 512 (flattened to 256 in height), 6 rings of latitude with 7 sparks
+each (the top ring nearly on the pole, so its 7 sparks almost coincide), centred on the invisible meteor and
+falling with it, the whole globe turning about the vertical once every 32 turns (2.7 s; it falls for only about 8,
+so about a quarter turn). It is not a trail: no spark is left behind at an earlier height. When the meteor is
+deleted (the turn after the ripple starts) every spark flies off on its own random heading and arcs down to the
+ground. The "beat" with nothing drawn is only the turn(s) between the cast and the meteor's first turn (the exact
+count depends on the order newly allocated effects are processed in, unverified: 1 or 2 turns).
 
 **Corrected 2026-12-08** (see "Angel of Death: end, kills, rivals, buildings and flight constants"): `effect_aod`
 uses a plain `alloc_unit(1, 8)`; `create_aod` only spawns squadron wingmen, and the shatter-plus-blast below is the

@@ -123,8 +123,9 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   invisibility, 15 volcano, 16 hypnotism, 17 lightning bolt at its stored target, 18 swamp, 19 angel of death, 20
   whirlwind, 21 insect plague, 22 firestorm, 23 erosion and 31 flatten on the nearest height point, 24 land bridge
   from its cell to its stored target cell, 26 earthquake, 30 lightning, 73 convert wild, 86 armageddon); effect 5
-  burn cell (`Reward::BurnCell`: what burns on its cell catches fire, once as it is released [guess: how long the
-  original's effect keeps burning its cell is not traced]; level 9 puts them on the trees round a totem); effect 39
+  burn cell (`Reward::BurnCell`: what burns on its cell catches fire, once as it is released, as the original's,
+  which lights its cell's trees, plants and wood piles on its first turn and is gone [exe]; level 9 puts them on
+  the trees round a totem); effect 39
   explosion 2 (`Reward::Explosion`: cosmetic, a 12-turn burst, no damage); effect 92 (`Reward::FillSpells`: every
   spell the tribe knows at full charges, a computer tribe's bank at `MAX_MANA`, rev/worship.md "Worship: totem
   re-arm, head damage, gift effects, cinematic, prison"); effect 88
@@ -254,7 +255,10 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   is right while flight + 6 stays under 82 turns, rev/worship.md "Discovery cinematic: the reward flies to the
   panel" [exe, live]). The same turns for every peer, so lockstep holds; the client draws the cinematic from
   `Discovery::started` (client `discovery.rs`), its drawn frames spread over the flight's turns on simulation time:
-  it stops while paused and arrives on the landing turn. A spell: its panel glyph from over the vault (when the
+  it stops while paused and arrives on the landing turn. A spell: its glyph [ours: the `hfx0-0.dat` sprite of
+  the panel glyph tinted dark; the original flies its reward glyph untinted, in the sprite's own colours, and
+  Shield and Bloodlust have one (414, 415), rev/worship.md "Discovery cinematic: the reward flies to the panel"]
+  from over the vault (when the
   vault is out of view the original starts from the minimap's centre [exe, live], ours from the middle of the side
   panel) to the middle of the view, growing to 8× and turning (the exe's frames: 1 aim, 13 to the middle, 4 still),
   then onto its tile in 18 frames, speeding up ×1.5 a frame to a cap and spread over the distance (ours: the exe's

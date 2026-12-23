@@ -99,7 +99,8 @@ radius = DT_RADIUS[occupant type] (person-type table 0x5a7060/stride 0x32 +0x22;
   brave/warrior/religious/spy/super_warrior/medicine_man) + a small building-height bonus (+0x41)
   (0x40B450 computes this same radius standalone - read by two unrelated range-display consumers,
   `add_tribe_unit_to_globe`/0x41F16C and `set_landscape_pos_fields_2`/0x502136 - neither is the scan itself)
-scan the (radius+1)x(radius+1) cell square (shared cell-walker, same family as the person melee-scan) for ONE
+scan the disc of MWSEARCH rings 0..radius round the tower's cell (0x49A2F0 mode 2: dx² + dz² < (radius+1)²,
+  corrected 2026-12-23, not a square) for ONE
   eligible enemy: different tribe, hostile relationship (both ways), alive, visible (LOS check, not hidden,
   not mid-conversion, not already preaching/attached), and the SAME attacker/candidate type-pairing rule used
   by the melee scan and the Angel of Death's hunting AI - for a plain warrior sentry this means it never
@@ -107,8 +108,33 @@ scan the (radius+1)x(radius+1) cell square (shared cell-walker, same family as t
 found → a SECOND pass over the same cells flags (a bit on +0x14) every OWN unit and OWN building (of a type
   flagged "reacts" in its own type table) in range, then gives each of them (skipping any already busy with an
   excluded order) order KIND 19 ("attack (generic)", `attack_order_handler`/0x51A2A0) via one SHARED command
-  group - i.e. a rally-to-defend call, not a direct sound/icon trigger
+  group - i.e. a rally-to-defend call, not a direct sound/icon trigger (who exactly: "Call to arms: who answers")
 ```
+
+#### Call to arms: who answers [exe]
+Read 2026-12-23 (`0x40BD20` from 0x40C037 on).
+```text
+second pass, same disc, cells only (no line of sight):
+  every class-1 unit of the tower's tribe on a covered cell, except the tower's own warrior -> marked
+  the building on a covered cell, of the tower's tribe, whose type has flag 0x400 in its record word +0x48
+    (0x5A7270): building types 1-3, the three hut sizes only -> marked
+then for each of the tribe's buildings (list tribe+0x885) that is marked: unmark it, mark every valid occupant
+  of its slots (count = the type's +0x20 slots, 0x5A7248) -> the people inside huts answer too
+then for each of the tribe's people (list tribe+0x881) that is marked: unmark it, and it answers only when
+  its person state has flag 0x10 in the state table 0x5A6F7A (5 bytes a state):
+    states 1, 4, 10, 11, 12, 13, 14, 17, 18, 19, 21 (housed), 30, 33, 35, 36, 43 (person_states.tsv)
+  and, in state 10 (carrying out an order), its order's kind has no flag 0x80 in the kind table 0x5A7DCC
+    (22 bytes a kind): kinds 19, 21, 28 (attacks), 27 (not identified), 31, 32 (preacher approach),
+    33 (vault) are left alone; every other order (walking, building, wood, entering, worship...) is dropped
+  the first one creates the shared group: order kind 19 aimed at the tower's door point (building +0x7A/+0x7C
+    and the shape table 0x59DF3C, as the arson code), with an area byte from the scan (not decoded); each
+    answering person joins it (0x436D00), +0xC bit 0x10 set, +0x14 bit 0x2000000 set
+```
+- No person-type filter: a shaman, a spy or a preacher answers when its state and order allow it (unverified in
+  play). Fighting people (states 25, 29), burning or dying ones, and people in buildings other than huts (a
+  training hut, another tower) do not.
+- The order is one group order on a place, not a target per person: the kind-19 handler picks the fight once
+  there (`0x51A2A0`).
 **No sound or notification-record write exists anywhere in this function.** Kind 19's own handler, `0x51A2A0`,
 is where the attack is carried out. **Corrected 2026-12-08**: the tower alert itself is a different mechanism, an
 enemy standing inside the local player's tower coverage, with its own sound 0x23 - see "Alerts, group numbers and
@@ -247,6 +273,8 @@ one by one this way, all following her across a Land Bridge afterwards.
 
 ### Alerts, group numbers and tower coverage [exe]
 Traced 2026-12-08. Every alert below is skipped while a global "alerts off" bit is set (cleared at level setup).
+That bit (`level_flags_2` 0x89C66D bit 0x8, also read by the advisor tips 0x499D90) has no setter in this build:
+no `or`, no other write, no cheat-menu entry points at it, so the alerts are always on (checked 2026-12-23).
 
 | Kind | Raised by |
 |---|---|
@@ -266,18 +294,57 @@ skip if a message of the same kind is within 12 half-cells, or a recently delete
     200 turns, 800 with a slot flag)
 zoom target = the unit's cell; return point = the camera; colour = the other tribe
 ```
+The deleted-spot list (0x684132, 16 entries of a cell word and a 14-bit countdown, count 0x6841E4), 2026-12-23:
+```text
+a message slot is freed (0x432160 from the 4 free paths: timeout loop, eviction when full or over its kind's cap,
+    the dialog's Delete, Shift + right click):
+  only kinds whose record byte +0x17 is non-zero (the battle family: 5, 8, 9 -> 1, 2, 3), and not when the slot
+  was freed by its own timeout running out (slot flag 0x10000, set with the expiry)
+  -> spot = the slot's zoom cell, countdown 200 turns; 800 (200 x 4) when slot flag 0x8000 is set, which only
+     Shift + right click on the icon sets (0x431140: the click deletes a slot with flag 0x1 and marks 0x8000)
+  list full: the entry with the least time left is replaced (not the oldest)
+each message tick (0x4314C0 with its "a turn ran" argument, unverified): each live entry's countdown - 1,
+  freed at 0
+the near test at creation (within 0x90, the same measure as the "same kind still up" test) reads the live
+  entries whatever kind they came from
+```
+So spell-cast and worship alerts never leave a quiet spot, and an alert that simply times out leaves none either.
+
+Tribe colour on an alert's icon (`draw_message_icon` 0x49F9C0, slot `+0x1F` = tribe + 1, set by the spell and
+battle alerts), 2026-12-23:
+```text
+w, h = the icon's size in pixels; inset = max(3, w / 16); bar_h = max(5, h / 8)      (integer division)
+rect = left + inset .. right - inset, from bottom - inset - bar_h to bottom - inset     (a bar along the bottom,
+       inset from the sides and the bottom by the same amount)
+colour = palette index, byte 0 of the tribe's 5-byte colour record (0x5A89C8 + 5 x tribe)
+draw 1: the rect filled, translucent (render flag 0x10: alpha = 256 - a global level 0x5DA07C)
+draw 2: the same rect as a 1-pixel outline, opaque, same colour (flag 0x4, draw_rect_colour 0x516860)
+```
+drawn after the frame and the zoom marker (hfx 177), before the kind's picture.
 Tower alert: every 16 turns per person, an enemy (not allied, alive, not invisible) standing on a cell covered by
 one of the player's towers (a disguised spy counts only on a spy-garrisoned tower's cell) is recorded for 96 turns;
 sound **0x23** (`fgtalarm`) repeats every 32 turns, at turn % 32 in {0, 20, 24, 28} when the cell is also seen.
 Space jumps the camera to the alert cell and clears it.
+The alert holds one unit (0x8922DC) and its cell (0x89C6A1); 2026-12-23: the scan skips the unit already held,
+and any other eligible enemy found takes its place (unit, cell, 96 turns again): a new sighting moves an alert
+still up, the held unit itself never renews it. The alert ends when the 96 turns run out, or at once when the
+held unit is gone (+0xC bit 0x1) or in person state 23, 25 or 29 (0x4F0E00); then the held unit can be
+seen again at its next 16-turn look.
 
 Tower coverage radius: `R + floor(h * R / 2048)`, `R` = `<TYPE>_DT_RADIUS` of the occupant, `h` = the building's
 height (0..1024), so at most 1.5 R (a warrior at h 1024: 10). Spell range does not use it.
+Covered cells (0x502090, rebuilt for a tribe when one of its buildings changes, flag byte 0x96EACE): for each
+occupied tower, the MWSEARCH rings 0..radius round the tower's cell, i.e. the cells with dx² + dz² < (radius + 1)²
+(rev/fog-of-war.md "Revealing": disc r), wrapping round the map; cells holding a building are covered too.
+The call to arms uses the same disc ("Call to arms: who answers").
 
 Group numbers (replaces the old "dismiss/clear all notifications" reading): holding the key with scan code 0x33
 (`,` on QWERTY, `;` on AZERTY; ui_cmd 0xB7 press, 0xB8 release) shows every grouped unit's group number 1-6 over
 it; pressing a group key shows that group's numbers for 6 frames. Static only: a live key test in the headless
-rig did not register.
+rig did not register. 2026-12-23: both bindings (keymap records 94, 95) carry keymap flag 0x2, which the lookup
+(0x489470) honours only in cheat mode (0x89C662 bit 0x80, see "Pause, game speed and cheat-mode keys"): holding
+the key does nothing in a normal game, which also explains the dead live test. The 6-frame display on a group key
+is not gated.
 
 Sound 0xCF (`tweets`): every 8 turns a person with life <= max / 4 gets a low-health bit; while it is set the
 low-health sparkles (hfx 1489-1498) are drawn and 0xCF loops, stopped when the bit clears. Not a building sound.
@@ -594,6 +661,9 @@ binding = (key, press_or_release, modifiers, condition, player_command)
   modifiers: required set and tolerated set over {Shift, Ctrl, Alt} (left or right key alike), or "any"
     matches when (held | tolerated) == (required | tolerated)
   condition: an optional predicate on the game's mode ("a building plan is held", "a flyby is running"...)
+  flags (record +7, 2026-12-23, 0x489470): 0x2 = cheat mode only (skipped unless 0x89C662 bit 0x80);
+    0x1 = kept in a networked game when a per-player network test (0x89C661 bit 0x8 and 0x894CFF) would
+    otherwise drop the binding (exact rule not decoded)
 on a key event:
   if a chat line is being typed: the key goes to the line editor, never to the keymap
   if a message box is open: only Esc and Space do anything (below)
@@ -648,6 +718,88 @@ Space (no modifier)                    -> turn the plan a quarter turn (4 orient
 right button released or Esc           -> put the plan away (back to the normal input mode)
 Shift + right button released          -> remove the player's plan under the cursor, or a guard post marker
 ```
+
+### Follow (`\`) [exe]
+Read 2026-12-23. `\` (scan code 0x2B, no modifier) is ui_cmd 0x60, Shift + `\` is 0x61.
+```text
+follow target 0x969E8A: a unit id, written whenever the player's commands pick or order a unit
+  (0x435CB0, 0x435EF0, several process_tribe_cmd selection cases, the selection helper 0x4458D0); writing a
+  DIFFERENT unit there also switches following off (0x969E94 = 0)
+\        : camera mode 3 (0x419A60(3, 0, 0)), then following on (0x419A20: 0x969E94 = 1, its counters reset)
+           - pressing it again turns it on again; it is not a toggle
+Shift + \: when word tribe+0xA37 is non-zero (read as "has an Angel of Death", unverified): the player's
+           Angel of Death (person type 8) nearest the camera point becomes the target (switching following
+           off if it changed), then as `\`
+each drawn frame while on (0x419A90 from 0x4A4B9C): the camera point glides toward the target's position
+  (step capped by (game speed + 1) x 192 per frame), and following ends when:
+    no target, the target gone or not a person, or of no tribe
+    the target stands still: walking speed +0x5F == 0, not housed (+0x76 bit 0x20 clear), +0xD bit 0x8 clear,
+      for more than 8 consecutive frames (counter 0x969E9C, reset whenever it moves)
+following is also switched off by: a mouse-drag camera move (0x4ADBB0), the camera jumps and modes that write
+  0x969E94 (alert / message zooms through 0x417CA0, the landscape-shaping start and end, the flybys, the
+  pointer-mode setter 0x47A550 in some modes, a level load), and any change of target as above
+```
+- So the original's `\` follows whatever the player last commanded until it stops walking; it does not end by a
+  second `\`. Arrow-key scrolling was not found among the writers (unverified: the held-key camera path was not
+  read).
+
+### Stored groups [exe]
+Read 2026-12-23 (keymap 0x5D5DE8; ui_cmd 0x84-0x89 store, 0x8A-0x8F select, 0x90-0x95 camera, 0x98 Shift +
+Backspace; queue helper 0x47C350; tribe_cmd 0x46 store, 0x47 select).
+```text
+a person's +0x7A byte: bit 0x80 = selected, bit (1 << n) = member of group n (n = 1..6), bit 0x1 = "group 0"
+Shift + n (store, tribe_cmd 0x46): for every person of the tribe:
+    selected -> sets bit (1 << n) and bit 0x1;  not selected -> clears bit (1 << n) only
+  -> group n becomes exactly the current selection; other groups' bits are untouched, so a person can be in
+     any number of groups at once
+n (select, tribe_cmd 0x47): if at least one member can be selected (0x4E3430 mode 1), the current selection is
+  dropped and every selectable member of group n is selected; an empty group changes nothing. The drop is skipped
+  when the command's flag is 0, which the key handler computes from the Ctrl key-state bytes (0x9845AE...):
+  Ctrl + n adds the group to the selection (unverified reading of those bytes)
+Alt + n: the same select, and at once (locally) the camera jumps to the first member found in the tribe's
+  person list (tribe+0x881 order, 0x417CA0) - when the group has a member
+Shift + Backspace (ui_cmd 0x98): the select of group 0 with the flag 0 (the selection is kept), i.e. bit 0x1:
+  adds every person ever stored in any group
+  and still carrying the bit (it is cleared only by entering certain buildings, 0x434D50 in go_into_building,
+  and by the record being reset at death); not "the previous selection"
+pressing a group key (any of the three) also shows that group's numbers for 6 frames ("Alerts, group numbers
+  and tower coverage")
+```
+- Person state 14's entry sets bits 0x80 | 0x1 as well (the computer tribes' held recruits), so for a computer
+  tribe those count as selected and grouped; the player's people never enter state 14 through the player's
+  commands (no player path found).
+- Plain Backspace (ui_cmd 0xAF) is unrelated: it calls the message-dialog opener 0x4AF440 when a count
+  (0x89BB89) is non-zero (unverified: which dialog).
+
+### Pause, game speed and cheat-mode keys [exe]
+Read 2026-12-23 (pop3-rev `docs/for-open-populous.md` §1 to §5, rechecked against the keymap).
+```text
+P (ui_cmd 0x0F; nothing while the chat line is open, nor under the 0x451370(2) gate):
+    single player: 0x479F00(5, ...) at once = pause toggle (the paused bit 0x89C661 bit 0x2, clock frozen,
+                   "Paused" banner); networked: queued as tribe_cmd 0x1D for every machine, the banner then
+                   names the tribe that paused
+    (tribe_cmd 0x1F / 0x20 set / clear the same bit; 0x1F is queued by `t`, a cheat-mode binding)
+Shift + '+' / Shift + '-' (ui_cmd 0x3F / 0x3E -> tribe_cmd 0x15 with +1 / -1):
+    refused in the tutorial (0x89C668 bit 0x4), and in a networked game unless cheat mode is on
+    extra = clamp(extra + step, 0, 4), or 0..32 in cheat mode; reset to 0 at level load
+    each main-loop step then runs 1 + extra turns (rev/turn.md "Turns and timing"): x1 to x5, one step a key
+    banner "<label> N" with N = extra + 1
+cheat mode = 0x89C662 bit 0x80 (0x89C661 bit 0x8000): set by typing one of two code words in the text-entry
+    overlay, cleared by ui_cmd 0x51's handler; it enables every keymap binding with flag 0x2
+```
+- Cheat-mode bindings (flag 0x2 or 0x3): the Tab + F-key cheats (mana, spells, buildings...), `O` held + arrows
+  (the 76-item debug menu, tribe_cmd 0x17; `o` press / release set / clear 0x98E908 bit 0x1), `t` (pause via
+  tribe_cmd 0x1F), F6 / F7 with Ctrl, Shift or both (ui_cmd 0x36-0x3D: offsets and counters at 0x89CE41,
+  0x89CE42, 0x89CE45, 0x89CE49 read only by the landscape drawer around 0x46E9C0, a render-tuning aid), `a` held
+  + arrows / Home / End (ui_cmd 0xA0-0xAB), `,` held (group numbers). ui_cmd 0x32-0x35 (the 0x89CE3F / 0x89CE40
+  pair) have no default key at all.
+- 0x98E908 / 0x98E909 is not a debug-overlay mask: its bits are held-key states the keymap's conditions read
+  (0x1 `O` held, 0x2 Tab held, 0x8 / 0x20 `a` / Ctrl + `a` held, 0x40 a right-click query showing, 0x400 Shift
+  held, 0x800 Alt held).
+- The debug menu's items that matter for testing (names read from the exe, tribe_cmd 0x17 row of pop3-rev
+  `docs/commands.tsv`): index 24 the fog of war (level flag 0x1 of 0x895DA4, rev/fog-of-war.md), 28 "Computer
+  Player off" (0x895DA4 bit 0x100000, apply callback 0x461EC0), 71 "Autocast Spell" (0x895DA8 bit 0x20000, its
+  readers not traced).
 
 ### Followers panel icons: click, Ctrl + click, Shift + click [exe]
 The followers panel has a shaman icon above a row of five type icons (brave, warrior, firewarrior, preacher, spy)
@@ -869,6 +1021,37 @@ vehicle rows: click / Ctrl / Shift select one / five / every occupied vehicle ca
   panel icons"), so its "activity group" order is a different field, not these rows.
 - **Unverified:** person states 11, 12 and 14 count in the Selected row even when not selected (a selected one
   twice). That may be intended (if those states only follow a selection) or a quirk; a live check would settle it.
+  2026-12-23: state 14 is the computer tribes' "held" state, whose entry (0x4D2B37) marks the person selected
+  (+0x7A bits 0x80 | 0x1), so it does follow a selection; states 11 and 12 enter with the same stand-still setup
+  (+0x76 bit 0x10, speed 0, +0xC bit 0x1000000) but no setter of either was found statically. For the player's
+  own followers none of the three is reached by a player command found so far.
+- The order kinds in no row (2026-12-23, `order_execute`'s table 0x432D18): 12 has no handler, 20 and 24 report
+  "done" at once (placeholder kinds: a follower holds them for at most a turn), 18 is the shaman's reincarnation
+  site rebuild (shaman only, and the shaman is not on the page). None matches an order of ours.
+
+### Encyclopaedia: the query button, inline pictures, the site's area [exe]
+Read 2026-12-23; the rest of the Encyclopaedia is rev/menus.md "Encyclopaedia".
+- **No book button.** The side panel has no Encyclopaedia button of its own: it opens by F1 (ui_cmd 0x16, a
+  toggle, 0x45DB60(0); keymap flag 0x1) or through the "?" query button (64,114, 13x12, panel units; "Side
+  panel"). A click on "?" enters query mode (pointer mode 0x11); in query mode a click on a panel widget opens the
+  Encyclopaedia at that widget's help id (0x44B720: 0x45DB60(1)), and a click on "?" itself closes it and leaves
+  query mode (0x49D150: 0x45DB60(-1), the previous pointer mode back). 0x45DB60's argument: > 0 open, < 0 close,
+  0 toggle.
+- **Inline pictures** `<i N>` (table 0x59BDC0, 21 dwords, read by 0x425400): hfx0-0.dat sprite per N
+  ```text
+  N:      0    1    2    3    4    5    6    7    8    9-15        16    17-20
+  sprite: 1598 1599 1601 1602 1600 1595 1596 1597 1594 1603-1609  1609  1611-1614
+  ```
+  1594-1597 are 16 / 48 / 64 / 80 px wide, 24 high (one figure, then three, four, five: a hut's places,
+  unverified from the widths); 1598-1602 are 51x15 to 68x45 (wood piles, unverified). 1603-1614 are the
+  12-step bar, all 104x10: the filled part grows from step to step (pixel count of the fill colour 6, 8, 13, 17,
+  19, 25, 31, 33, 38, 41, 44, 50 on the middle row), so N 9 is the least and 20 the most. N 16 repeats N 15's
+  sprite (1609) and 1610 is never shown: a data quirk of the table.
+- **The reincarnation site's area** (cell flag 0x10000, what the Encyclopaedia's ground test reads): written by
+  0x44FF80 (from `SET_REINCARNATION` and the site rebuild): for each of the 45 cells of disc 3 round the site's
+  cell (0x49C7A0: dx² + dz² < 16), its 3 x 3 cell neighbourhood, skipping cells with a building: 77 cells, a 9 x 9
+  square without its 4 corners, centred on the site's cell (4 cells out along the axes). The same walk stores the
+  site's index + 1 in the low nibble of cell +0xB, and clears the flag when the site is turned off.
 
 ## Minimap and planet view [exe, measured]
 Two different views, two different renderers: the flat **minimap** in the panel's round window, and the

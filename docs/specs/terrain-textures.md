@@ -475,14 +475,17 @@ a grid-vertex-aligned, repeat-wrapped texture reproduces the old hand-written co
   the near-uniform pale sand.
 
 ### Flat low platforms
-A flat cell (blend 0) of low height sits few rows above `BIGFADE_LAND_ROW` (128), and `disp_sensitivity`'s faithful
-floor of 320 gives no gentler jitter near the shore, so a large enough negative `disp` byte drags the picked row into
-`bigfade`'s water-authored rows. The exe trace has no floor guarding it, so the original should read sea-like there
-too. Seen on a real level: `levl2010.dat` (theme 25), the plaza round the reincarnation site at cell (18,126), raw
-height 88 in the level file itself (identical before and after `flatten_for_spawn`; corners 88/88/88/88, not a
-coast/`is_sea` case). `altitude_cell` = 163, 35 rows above the land row; `disp_sensitivity(163)` = 425, so a `disp`
-byte below about -85 (a sixth of the signed range) is enough; 60-96 % of one cell's 8x8 sub-pixel grid dips there,
-matching the blue blotches. Possibly faithful; not confirmed against the original ([todo/terrain.md](../todo/terrain.md)).
+A flat cell of low height: ours gives it blend 0 (`shading::general_slope_blend` returns 0 whenever the 9 heights
+are equal), so its row is only height + 75, few rows above `BIGFADE_LAND_ROW` (128), and with `disp_sensitivity`'s
+floor of 320 a large enough negative `disp` byte drags it into `bigfade`'s water-authored rows. Seen on a real
+level: `levl2010.dat` (theme 25), the plaza round the reincarnation site at cell (18,126), height 88 (corners
+88/88/88/88, not a coast/`is_sea` case): `altitude_cell` = 163, `disp_sensitivity(163)` = 425, a `disp` byte below
+about -85 reaches the water rows; 60-96 % of one cell's 8x8 sub-pixel grid dips there, the blue blotches.
+The original has no floor on the jittered row either, but gives blend 0 only to a sea point (its 9 heights' highest
+is 0) and blend 1 to flat land, so the plaza takes row 238 and its jitter (at most 82 rows down) stays on land
+colours (rev/terrain.md "Terrain land colour: the bigfade row and brightness" [exe];
+[todo/terrain.md](../todo/terrain.md)).
+Only land at a few units of height reaches the water rows there (rev/terrain.md "Sea, shore and land").
 In the procedural theme, which is ours to shape, the same effect is avoided (see "Fallback").
 
 ### Sea: what was tried

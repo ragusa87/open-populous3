@@ -50,6 +50,10 @@ preacher_strike_scan (0x43ABF0), fn(striker, radius_byte, out_angle_ptr) -> bool
     with the striker's own id (the "who's affecting me" reference read back below); if the candidate's own tribe
     is 0 (the human player) also raises a camera-alert marker (global flag 0x89DB05 bit 0x80000000, position word
     0x98CECC); notifies both tribes (0x431EA0, mode 2 - mode 1 is a fight starting, "Combat")
+  after a strike (the scan returned found), the sermon handler 0x43A4D0 sets the striker's +0x76 bit 0x40 and
+    calls break_invisibility 0x4DA170 on the STRIKER (its own unit argument): an invisible preacher shows
+    itself on each strike, not when the sermon starts; the scan never reads the candidate's invisibility bit
+    (+0x10 bit 0x1000), so an invisible listener can be struck and stays invisible
   no candidate struck, kind 32 specifically, and the wait timer (+0x70) exceeds 32 turns: calls 0x43AEC0 (a
     sibling scan) which instead REVERTS any OTHER nearby person already in state 23 back to its default state -
     a stuck-roll cleanup, plausibly for when the original striker died or walked off mid-roll

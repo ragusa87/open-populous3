@@ -18,7 +18,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   generated punch badge); the throw sound (0x36).
 
 ## Statuses and physics
-- [ ] [spec] A preacher's strike ends invisibility: the preacher's (ours) or the struck person's?
 - [ ] Statuses (units.md, spells.md): the colour tables (shield blue #333FCB, red #FF2500, yellow #DB8707, green #2FAB63; sparkles,
   bubbles, halo gold #E7B33F); the health bar drawn as the original's (a 7 x 26 px upright box filled from the
   bottom, at 1:1).
@@ -32,10 +31,13 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] The partial explosion of a boat on land: its faces flying off (`explosion.rs`).
 - [ ] The shaman's health lowered while she is in a vehicle, back to normal when she leaves it.
 - [ ] Balloons: the original's fires and portals as tall scenery (not modelled).
-- [ ] [spec] Vehicle huts (rev/vehicles.md "Vehicle huts: crew and wood trips"): how far from the hut the idle crew
-  mills about ("the type's radius"; ours: 384 outside its walls [guess]).
-- [ ] [spec] A vehicle's wood: the exe's 600 / 1000 or constant.dat's 400 / 300 (ours) when both are there; and what
-  a computer tribe's waiting shaman aboard does (does her party's task bring her in range?).
+- [ ] Vehicle huts' idle crew (rev/vehicles.md "Vehicle huts: crew and wood trips"): mill about a point 128 from
+  the hut's crew point (its walk-in point moved 512 along its facing for a boat hut, 1280 a quarter turn off it
+  for a balloon hut), arriving within 112 (ours: `work::CREW_AROUND` 384 outside its walls).
+- [ ] A shaman aboard casting out of range (rev/vehicles.md "Vehicle huts: crew and wood trips"): she takes the
+  driver's seat and her vehicle carries her towards the target until it is in range, for every tribe (ours waits,
+  `Unit::ride_to_cast`, so a computer shaman aboard never casts out of range). Live check first: the boat's stop at
+  the shore.
 
 ## Pathfinding
 - [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast
@@ -76,6 +78,3 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Bored clips (scratch, push-ups; `Pose::fallback` to `Idle`), eat/drink for wildmen.
 - [ ] `just bake-units` is not bit-reproducible (1-2 edge pixels differ in a few frames, GPU rasterisation), so
   there is no `--check`: render on the CPU or compare with a tolerance.
-- [ ] [spec] Patrol points of the attack type on buildings (`pop3-rev` docs/for-open-populous.md §11): the engine can
-  target a building (confirmed), whether the original's UI lets a player set one is open; port to units.md's open
-  gap without overstating it.

@@ -128,7 +128,9 @@ hut (max size) hides the red bar, it does not show it at 0.
    the very next breeding tick recomputes the real target anyway. A hut already standing when a level loads
    (`buildings_from_level`, through the plain `Building::new`) starts at `breed` 0, with no head start at all
    [ours, not checked against the original]. The tooltip shows the green and red bars (`tooltip.rs`). A
-   small star flares over the new brave (`Unit::bred`, `convert_flash.rs`) `[ours]`.
+   small star flares over the new brave (`Unit::bred`, `convert_flash.rs`) `[ours]`. The original
+   (rev/buildings.md "Breeding"): a billboard at the hut's door point, not on the brave, `hfx0-0.dat` alpha sprites
+   1441-1448 looped one frame per drawn frame, for 16 turns, with sound 0x28 for the local player's tribe.
 6. **Growing** (red bar, done - `hut_growth.rs`): every `GROW_EVERY` (16 turns [exe]), a small or medium hut (a
    large one has no next size) with nobody inside is left alone (kept, not reset [exe, confirmed]); otherwise
    `grow` gains `GROW_STEP` (8) x occupants [exe, confirmed - not this entry's own earlier "a little faster with
@@ -157,12 +159,15 @@ hut (max size) hides the red bar, it does not show it at 0.
      (1800), every 128 turns (10.7 s), while the next size would fit, the first occupant brave with nothing in
      hand goes out to cut a load and comes back in. The tree is the first with wood in the hut's search order
      (`hut_growth::wood_search_rank`, rev/buildings.md "Who builds the next size"): rings of whole cells round
-     the door's cell, out to ring 16, each clockwise from straight out of the door [guess: the order within a
-     ring], on explored cells only for a tribe with fog. Pieces of wood on the ground count like trees, as in
+     the door's cell, out to ring 16, each clockwise from straight out of the door [ours, to change: the original
+     walks each ring in the file order of `data/MWSEARCH.DAT`, starting from the side opposite the door (straight
+     back towards the hut) and turning +z -> +x -> -z -> -x, rev/buildings.md "Who builds the next size"], on
+     explored cells only for a tribe with fog. Pieces of wood on the ground count like trees, as in
      the original. With neither the hut is flagged "no wood nearby" (`Building::no_wood_nearby`, cleared at
-     each try; its tooltip says so). Very likely the community's "three pieces start the upgrade, only two are used". Where that wood
-     ends up is not traced: ours keeps it in the brave's hands, delivered to the next size's site when it builds
-     it [guess].
+     each try; its tooltip says so). Very likely the community's "three pieces start the upgrade, only two are
+     used". Ours keeps that wood in the brave's hands, delivered to the next size's site when it builds it [ours, to change]; the
+     original's brave drops it as wood piles at the hut's door before going back in, and the new site's builders
+     find it like any piece of wood on the ground (rev/buildings.md "Who builds the next size").
 
    Damage while growing [ours, unsure, not traced]: the growing part takes the damage first, like extra health
    on top of the hut; once it is gone, the hut falls back to its size before growing (the growth is lost) and
@@ -218,8 +223,8 @@ A training hut makes no mana [community]. As in the game (checked by someone who
    in the queue is admitted 12 turns after the previous one comes out, walks in for about 20 turns, and trains
    66-68 turns (rule 4): a specialist every ~100 turns. Someone who reaches the door while another is inside or
    still walking in restarts its order and joins the back of the queue, so the training order is not the queue
-   order. The code reads 5 slots and a joint conversion, but that never shows in play; which test enforces one at
-   a time is not identified, so keep `capacity` 1. (The earlier "1 752 turns between the first two, unexplained"
+   order. The exe's table holds 5 slots, but the run-time value is 1 for every training kind (measured
+   2026-12-23, rev/buildings.md "The queue at the door"), so `capacity` 1 is the original's. (The earlier "1 752 turns between the first two, unexplained"
    was the player's own late order.)
 4. **Mana** [exe]: no duration: the training building stores mana taken from each income before the spells (at
    most `cost / 32` per pass), never from the bank, and trains when the store reaches the cost. Income comes every
@@ -311,7 +316,8 @@ time to train one warrior and its mana, how fast the red bar fills.
 
 ## Open questions
 - Huts: what exactly counts as busy (idle people make 4 [exe]); what damage really does to a growing hut; whether
-  the shaman counts towards breeding; where a growing hut's pre-gathered wood goes. Answered since: the population
+  the shaman counts towards breeding. Answered since: where a growing hut's pre-gathered wood goes (a pile at its
+  door, rule 6), the population
   band (flat bands of 10 people, rule 5), the red bar (rule 6), the wood per size (uniform), idle braves housing
   themselves (rule 3), the training time (none fixed, rule 4; 66-68 turns for a human warrior with enough income),
   one trainee at a time (rule 3), who builds when a hut grows (its occupant braves, sent automatically, rule 6) or

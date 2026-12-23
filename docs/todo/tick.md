@@ -39,8 +39,10 @@ that does it; add what you leave undone.
   up along the building from the throw-out turn on (`smoke::damage` covers the hit only).
 
 ## Panic
-- [ ] [spec] How long a side-step's way round is kept: "a short timer that grows with repeated blocks" (ours: 4 turns
-  [guess], never growing) (rev/orders.md "Formations, guard posts and sidestepping").
+- [ ] Side-step timing (rev/orders.md "Formations, guard posts and sidestepping", "How long the way round is
+  kept"): hold the way round (count + 1) x (try pair + 1) / 2 turns, the count growing by one per block (cap 48)
+  and starting again after 64 clear walk turns, the first side by its parity, 11 tries (the last, ±1020, one side
+  only); a block after 64 clear turns also replans (ours: `steer::SIDESTEP_HOLD` / the panic `DETOUR`, 4 turns).
 
 ## World views
 - [ ] (architecture.md "Client: world visuals") the landing dust (`units::dust`) as a `WorldView` once touchdowns

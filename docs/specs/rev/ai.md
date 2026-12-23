@@ -67,12 +67,11 @@ implement them once, shared, rather than duplicating "assign a worker"/"wrap up 
 **The 24 confirmed native task types**, at the level of detail actually useful for implementation (full
 state-by-state detail, for whoever wants to cross-check the exact exe behaviour, is not duplicated here):
 
-- **Construct a building** (task 0): picks sensible siting parameters for whichever building model is needed,
-  searches nearby land for a valid, unobstructed spot (a bounded number of randomized nearby guesses, not a
-  flood-fill or real pathfinding search - two specific building models get an extra "must be next to water"
-  check, matching them as the boat/airship-building huts), assigns available nearby workers to it, then
-  continuously tops up staffing until it's built. Confirmed as a genuinely generic "build building model N" task,
-  reused for every building type rather than one task per building.
+- **Construct a building** (task 0): searches outward from the AI home point along a deterministic square
+  spiral for a valid spot (the boat huts, types 13-14, also need open water at their launch cell), sends the 2
+  nearest braves, then tops them up until it's built ("Worker selection and building sites" below). Confirmed as a
+  genuinely generic "build building model N" task, reused for every building type rather than one task per
+  building.
 - **Gather a resource, almost certainly wood** (task 1): finds up to two workers - fresh idle ones first, or
   borrowed from a nearby building that has some to spare - and sends them to fetch it; this is what the
   construction task's own "topping up" step spawns once its material need crosses a threshold, i.e. gathering is
@@ -104,12 +103,12 @@ state-by-state detail, for whoever wants to cross-check the exact exe behaviour,
   synchronisation-only helper (not a behaviour of its own), defending the shaman with an escort of ghosts,
   assembling a themed escort group around a specialist unit, garrison staffing (including actively evicting the
   wrong occupant type), an enemy-spotted alert with no combat order attached, the shaman's own automatic
-  spell-casting, filling a drum tower's garrison, recovering a lost unit or vehicle, vehicle positioning/patrol
-  (task 27, PopScript's `VEHICLE_PATROL`), and `SEND_ALL_PEOPLE_TO_MARKER`'s own rally (task 25: the whole tribe
-  to the first walkable cell of a spiral round the marker, not a random point near home; corrected 2026-12-15,
-  "Rally, preach and convert at a marker (tasks 25, 11, 2)" below) - each confirmed as a distinct, real
-  behaviour, though a couple of the larger ones (vehicle dispatch, garrison coordination) interleave more than one job in a single handler and weren't fully
-  picked apart this session.
+  spell-casting, filling a drum tower's garrison, recovering a lost unit or vehicle, vehicle readiness and
+  boarding (task 19), PopScript's `VEHICLE_PATROL` (task 27: firewarriors, then moves through its markers), and
+  `SEND_ALL_PEOPLE_TO_MARKER`'s own rally (task 25: the whole tribe to the first walkable cell of a spiral round
+  the marker, not a random point near home; corrected 2026-12-15, "Rally, preach and convert at a marker (tasks
+  25, 11, 2)" below) - each confirmed as a distinct, real behaviour. Tasks 7, 19, 20 and 27: "ATTACK,
+  PUT_PERSON_IN_DT and the vehicle tasks" below.
 
 **Two PopScript-side contradictions, not resolved this session** (`ai-scripts.md`'s own opcode-to-task notes
 under "States"): the script interpreter's call sites appear to enqueue task 26 from both the identity above
@@ -119,11 +118,94 @@ misidentified, rather than guessed either way here. **Task 28 settled 2026-12-13
 command's handler queues type 28 itself, and the "quotas" are the `AWAY_*` shares it copies in; see "Shaman
 targeting, guards and the base marker" below).
 
-**Open for a future session**: the exact selection criteria the shared "find N eligible workers" search uses
-(who gets picked when several idle followers qualify); the exact site-search algorithm's own placement rule
-beyond "a bounded number of random nearby tries"; finishing the handful of tasks whose handler interleaves
-multiple distinct jobs; and the task-26 contradiction above (task 28 is settled). None of these block a first implementation
-of the architecture above - they refine behaviour at the margins, not the overall shape.
+**Open for a future session**: finishing the handful of tasks whose handler interleaves multiple distinct jobs,
+and the task-26 contradiction above (task 28 is settled). The worker search and the site search are traced in
+"Worker selection and building sites" below.
+
+### Worker selection and building sites [exe]
+Traced 2026-12-23 (static; settles pop3-rev for-open-populous §6k and corrects it on the metric, the 18 and the
+tiers). Every native task that recruits people goes through one of two searches over the tribe's person list
+(`tribe+0x881`), with the same eligibility filter ("Rally, preach and convert at a marker (tasks 25, 11, 2)", the
+`PREACH_AT_MARKER` "Who" bullet): `0x4F7DC0` (one person) and `0x4F8490` (up to `count`, 0-100, ids written to a
+buffer). Both rank by an availability **tier** first, then distance.
+```text
+tier (person +0x76 bits 12-14), refreshed for one tribe per turn (0x4F42C0 from 0x4ECA18, tribe = turn mod the
+number of tribes):
+  6 by default
+  0 at rest (state flag 0x8 in 0x5A6F79 and +0xAF == 0) or flagged available (+0x14 bit 0)
+  1 in state 10 or 33 whose current order is kind 6 (its group record not flagged done)
+  housed (+0xE bit 0x80), by the building on its cell (type flags = building table +0x48):
+     flag 0x1 (temple, spy, warrior, firewarrior huts, reconversion: types 5-9)       -> 5
+     flag 0x20 (huts 1-3, drum tower 4): the large hut (3)                             -> 2
+                                         others: occupants (+0xA6) == capacity (+0x20) -> 4, else 3
+     other buildings (vehicle huts...)                                                  -> unchanged
+search flags: 0x20 skips tiers 2-5 (nobody pulled out of a building), 0x8 skips tier 5
+distance(person, anchor): both in half-cell units, the person's x and z bytes (+0x3D/+0x3F high byte) & ~1,
+  d = |dx| + |dz| with each axis wrapped to 0..128 (Manhattan on the torus, not Euclid)
+one person (0x4F7DC0, count 1):
+  for tier = 0..6 (minus the skipped ones), each eligible person in list order:
+    |dx| <= 18 and |dz| <= 18 (9 cells each way) -> take it at once, stop
+    d < best (strict) -> best = this one
+  result = best; clear its +0x14 bit 0
+  (count 0: the first eligible in tier then list order, no distance; no caller found using it)
+up to count (0x4F8490, mode 1): buffer of count (score, id) pairs, scores 0xFFFF
+  for tier = 0..6, each eligible person in list order: insert before the first entry whose score > d
+    (shifting the rest down, the last falls off); not inserted when none is worse
+  claim the first min(count, inserted); clear each one's +0x14 bit 0
+  (mode 0: appended in tier then list order, no distance)
+```
+- So the pick is the nearest eligible person; ties go to the lower tier, then the earlier in the list (allocation
+  order). The one-person search adds a shortcut: the first eligible person in the best tier within 9 cells on both
+  axes wins even when another is nearer. Idle people in the open (tier 0) beat everyone else only through that
+  shortcut and on ties; a housed brave nearer the anchor is preferred to a farther idle one.
+- Callers seen: `CONSTRUCT_BUILDING` (below), `ATTACK`'s gathering, `DEFEND_SHAMEN` (task 28), `PREACH_AT_MARKER`
+  and task 2, task 7 (`PUT_PERSON_IN_DT`), task 24 (guards), task 27 (`VEHICLE_PATROL`); all pass the nearest mode.
+- Correction: pop3-rev's for-open-populous §6k (and its `functions.tsv` rows) read the shortcut as 18 cells and
+  the metric as a plain distance; the 18 is in half cells and the distance is the sum of the two axes.
+
+**The building site (task 0, `0x4C6DA0`; search `0x4F7AA0`).** The native "construct essential buildings" goal
+(`0x4E5580`) queues task 0 with the model and the **AI home point** (`0x4F6020`, "Shaman targeting, guards and the
+base marker") as the centre; the first drum tower (model 4) may take `tribe+0x5A4` instead when `0x4F5270`
+allows (not traced), and its finished site becomes the home point (state 3 caches it in `tribe+0x36A`, once).
+```text
+setup (task state 0):
+  spiral turn s = random 0..3 if RANDOM_BUILD_SIDE (attribute 1030, 0x9607EA + tribe*48 + 0x1E) != 0,
+    else 1
+  boat huts (13, 14): budget 3500 tries, 10 per call, facing: each of 0..3 in turn, water check on
+  others:             budget 2000 tries, 40 per call, facing = random 0..3 (one draw for the whole search)
+  index = 0
+each call (every time the tribe's tasks run, until found or failed):
+  fail if index >= budget, or the tribe's list has no person usable as the route agent (the first with
+    +0x9F == 0, or with +0x10 bit 0x2000000)
+  up to "per call" tries, and at most 5 route tests:
+    cell = spiral(centre, index, s); index += 1
+      spiral (0x49C890): ring r = the smallest r >= 1 with 4r(r+1) > index; start at (-r, +r) and walk
+      index - 4r(r-1) steps along the ring: +x for 2r steps, then -z, -x, +z for 2r each; rotate by s
+      (1: (dz, -dx), 2: (-dx, -dz), 3: (-dz, dx)); the offset is in cells
+    direction gate (0x4F3DC0): d = wrapped (cell - centre); SET_BUILDING_DIRECTION's value (tribe+0x5B2):
+      0 any; 1 dz >= 0; 2 dz <= 0; 3 dx >= 0; 4 dx <= 0; 5 dz >= dx; 6 -dz <= dx; 7 -dz >= dx; 8 dz <= dx;
+      other values reject every cell
+    footprint at the facing (0x4B9A20, the player's plan test incl. the spacing, rev/buildings.md
+      "Building placement: spacing, facing, footprints, styles, add-ons")
+    boat huts only: the shape's launch cell (shape cell flag 0x10) must reach at least 100 connected water
+      cells (0x4F6B50 -> 0x4F6FD0, a bounded flood fill; fill order not read)
+    route test: the agent plans a route (0x4EA920 -> the route planner 0x4EA970) from the home point to the
+      cell's centre ((c & ~1) + 1 per axis); a failed plan costs one of the 5 and the cell is skipped
+    all pass -> stamp the plan (0x4B9190, mode 2), task centre = the cell, found
+```
+- So the site is the first acceptable cell on a fixed outward spiral round home: the nearest rings first, at most
+  2000 cells (rings up to 22 cells out) or 3500 for a boat hut (up to 29). Only the spiral's rotation and the
+  facing are random, and the spiral's rotation only when `INT_ATTR_RANDOM_BUILD_SIDE` is set. The search runs
+  over several task ticks (40 cells, 5 route tests each).
+- `SET_BUILDING_DIRECTION d` keeps the AI's sites on one side of home (a half-plane or a diagonal half); it does
+  not set the facing. Which way +z points on screen was not checked; whether the value is reset at level start
+  was not read (unverified).
+- Airship huts (15, 16) get no water check and the default budget.
+- Builders (task state 5): the 2 nearest braves (type 2 only) to the site (`0x4F8490`, mode 1, flags 0, so housed
+  braves count; the wanted count is `0x4F5D20`, a constant 2), each held in person state 14 then ordered there.
+  While building (state 8), the site's worker count (`+0x9A`) is compared with 2; after 16 checks below 2 (a
+  counter that is not reset, unverified) it goes back to state 4 to recruit 2 more. The task ends when the site's
+  object is gone or is a building no longer in state 1.
 
 ### PopScript's marker/guard commands, confirmed as task 24 [exe]
 Chasing `ai-scripts.md`'s "Markers, guards and the base" commands inside the task-queue architecture above
@@ -165,8 +247,8 @@ Chasing `ai-scripts.md`'s "Markers, guards and the base" commands inside the tas
     inside the task handler itself (no call shaped like the player's own "patrol points" order-setter, units.md
     "Patrol orders", turned up there) - how the group is actually made to walk a circuit between its markers is
     still unknown. One call, `0x4f2440` in `functions.tsv`, is flagged there as the one unexplained lead.
-- `VEHICLE_PATROL` is confirmed this session as its own native task (task 27, distinct from the person-guard task
-  above). How its 4 markers are used is still unknown; the examples alternate two of them.
+- `VEHICLE_PATROL` is its own native task (task 27, distinct from the person-guard task above): firewarriors,
+  then a move to each of its markers in order ("ATTACK, PUT_PERSON_IN_DT and the vehicle tasks" below).
 
 This resolves the `guard_control_units` entry's own open question above about whether `GUARD_AT_MARKER`/
 `SET_MARKER_ENTRY` call `0x4BA9B0` (the confirmed "patrol points" movement, units.md "Patrol orders") or an
@@ -189,7 +271,8 @@ gate (usage on): the AI may cast the spell only while fill < SP_1_OFF_MAX
   Every AI cast path checks the gate (shaman auto-cast, Blast, the spell lists, ATTACK's spells, which also skip
   invisibility and shield).
 - `SET_ATTACK_VARIABLE v`: ATTACK writes its result to user variable v (default 0): 0 queued, 1 at the attack cap,
-  2 no free task slot, 3 no target.
+  2 no free task slot, 3 no target; the task overwrites it later (4, 5, 6, 51, 52: "ATTACK, PUT_PERSON_IN_DT
+  and the vehicle tasks" below).
 - `NAV_CHECK team target_type model remember $v`: resolves the target (a building of that model, else a random
   building; the shaman for PERSON; a marker), `$v` = -1 when none or no own unit near the source, 1 if a route
   step towards it succeeds, else 0. With `remember` and `$v == 1`, the next ATTACK uses that target instead of
@@ -348,14 +431,14 @@ task 11:
      hand out, release -> slot 0 = kind 19, slot 1 = kind 17
   7: done
 ```
-- Who: one preacher, the nearest eligible one (smallest wrap-around distance, stopping early on one within 18
-  cells on both axes). Flags 0x47 reject a preacher garrisoned in a drum or guard tower (`0x4F3200`), a ghost, one
-  linked (`+0x9F`) to a busy unit (`0x4F7720`), and one inside a building whose type has flag 0x40 that is at its
-  occupant threshold (`0x4F61F0`, so a staffed building is not emptied; reading unverified). They accept one that
-  is: at rest (`0x4F25B0`: states 1, 13, 17, 18, 19, 21, 30 with `+0xAF == 0`; state 21 is housed, so a preacher
-  resting in an ordinary hut can be picked); on a melee-ring order (kind 11 or 25); already preaching within
-  `tribe+0x36C` of the AI home point; flagged available (`+0x14` bit 0); or on a kind-6 order or with `+0x76 &
-  0x804`. The pick clears its `+0x14` bit 0 (claimed).
+- Who: one preacher, the nearest eligible one ("Worker selection and building sites": tiers, then the sum of the
+  wrapped axis distances, stopping early on one within 9 cells on both axes). Flags 0x47 reject a preacher
+  garrisoned in a drum or guard tower (`0x4F3200`), a ghost, one linked (`+0x9F`) to a busy unit (`0x4F7720`), and
+  one inside a building whose type has flag 0x40 that is at its occupant threshold (`0x4F61F0`, so a staffed
+  building is not emptied; reading unverified). They accept one that is: at rest (`0x4F25B0`: states 1, 13, 17, 18,
+  19, 21, 30 with `+0xAF == 0`; state 21 is housed, so a preacher resting in an ordinary hut can be picked); on a
+  melee-ring order (kind 11 or 25); already preaching within `tribe+0x36C` of the AI home point; flagged available
+  (`+0x14` bit 0); or on a kind-6 order or with `+0x76 & 0x804`. The pick clears its `+0x14` bit 0 (claimed).
 - What it does: walks to the marker on an attack-at-a-place order ("Starting a melee", rev/combat.md), then starts
   a sermon there (kind 17, the sermon machine of rev/preach.md "Preacher conversion").
 - It stays: after 840 turns the sermon frees its listeners only if another order is queued; with none it goes
@@ -426,6 +509,113 @@ task 2: queued by its goal (0x4E5900) only while STATE_MED_MAN_GET_WILD_PEEPS (b
 
 Timing: a task moves at most one sub-state per AI task tick, and the lock can hold one at step 0/4 for several
 ticks. How often a tribe's tasks run was not re-read (unverified), so the waits are not in turns.
+
+### ATTACK, PUT_PERSON_IN_DT and the vehicle tasks [exe]
+Ported 2026-12-23 from pop3-rev for-open-populous §6i-§6r (traces of 2026-11-04). Re-checked this time in the
+disassembly: the result codes and where each is written, `VEHICLE_PATROL`'s enqueue and task 27's recruits and
+moves, the `PUT_PERSON_IN_DT` chain. The rest is the earlier reading, marked (unverified) where it was not read
+to the end. Two of those findings are superseded and not ported: §6m ("guard groups never walk": the orders go out
+through the template queue, rev/orders.md "Formations, guard posts and sidestepping") and §6o's task-2 reading
+(re-traced in "Rally, preach and convert at a marker (tasks 25, 11, 2)").
+
+**`GIVE_UP_AND_SULK`** (§6i, `0x41CA10`): one sweep over the tribe, no order, move or retreat: every non-shaman
+follower off any vehicle; the tribe's Angels of Death left with a random 32-95 life; the revert countdown of
+everyone it holds hypnotised re-rolled; its ghosts deleted; its disguised spies revealed; its second-phase
+conversion coordinators torn down; plus the force-success switch. The full list and ours: ai-scripts.md "States".
+
+**`SET_ATTACK_VARIABLE v`** (`0x48CF50`): stores v's id in `tribe+0x5A8`, never reset, so every later `ATTACK` of
+that script reports into it until the next call. `ATTACK` (`0x4E5FD0`) copies the id into the task (`+0x18`) and
+writes through `0x48C650` (`$v` store, `0x9607B2 + tribe*3138*4 + id*4`):
+```text
+at the call: 0 queued, 1 at the attack cap (0x4627F0), 2 no free task slot, 3 no target
+later, from the task (task 20 0x4CB400, its vehicle part 0x4CCEB0), overwriting the 0:
+  6   not enough ready vehicles of the model (both checks of the vehicle part); the attack is dropped
+  4   vehicle part: nobody recruited (force size 0); dropped
+  51  the attack sweep (0x4CE2C0) found nobody able to attack; dropped (land 0x4CC180, vehicle 0x4CDE0B)
+  52  a retreat home: the force's kill score reached `damage` (+0x3A, rev/vehicles.md "The attack's damage
+      budget (task record +0x3A)"), 32 re-targets, RETREAT_VALUE, or the base under attack with
+      BASE_UNDER_ATTACK_RETREAT (rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON ...")
+  5   at the end, unless 0x48C680 says a code was already written this run (its test not read)
+```
+  So the variable does change after the call: a script reading it on the same turn sees 0-3, later 4-52. `ATTACK`'s
+  13th operand `m3` is skipped by the parser and never read.
+
+**`ATTACK`'s task (task 20, `0x4CB400`)** (§6l, sub-states 9-16 and 18-23 not read):
+```text
+2:  wait
+3:  gather, one category per tick (+0x25 = 0..6): types brave, warrior, preacher, spy, firewarrior, then the
+    shaman: quota = share% x num / 100 (share bytes +0x48..+0x4C, copied in at the call, the AWAY_* shares,
+    unverified); the quota's nearest people of that type (0x4F8490, mode 1, flags 7) -> person state 14;
+    the shaman, if her flag is set, directly
+    after the last category: num - recruited > 0 -> one more search, any type, for the rest
+    force non-empty -> 4 (not a full quota: one pass, then go); empty -> abandon
+4:  wait; 5: the "select, then order" templates (rev/ai.md "Rally, preach and convert at a marker"), the force
+    released into them
+6-8: regroup: the force set moving as a group (0x4D14F0); poll every tick for arrival and readiness (short waits
+    15/9/8); stragglers still in state 14 are re-held and re-ordered, back to 6
+17: the attack sweep (0x4CE2C0): each person a kind-19 attack order on the target (or kind 28), the shaman
+    instead casts the call's spell operands through the AI spell entry (0x4F4DE0, as task 14)
+```
+- No branch of states 0-5 reads `INT_ATTR_DONT_GROUP_AT_DT`: the gather always runs (the states after 8 not read).
+- With `ATTACK_BY_BOAT`/`ATTACK_BY_BALLOON` the task runs its vehicle part (`0x4CCEB0`): vehicles needed =
+  ceil(force / the model's seats, table `0x5A7940`), one fewer when the record's `bring_back` (`0x4F3AF0`, +0x27) is set (corrected: not the shaman;
+  rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON (task 20's vehicle part, 0x4CCEB0)"); fewer of the tribe's ready vehicles of the model (`tribe+0xBA5 + model*2`, recounted
+  live by `0x4ECAC0`) -> code 6, dropped: the attack does not wait for vehicles nor ask for more. A boat also
+  needs water 2 cells out from its hut's door side, else dropped. Then per vehicle: a loaded one has its invalid
+  riders put off; an empty one gets the nearest brave (one-person search) ordered to it (order kind 22, used both
+  as an attack and, on a vehicle, as boarding, unverified); then the same group move (`0x4D14F0`) to the
+  target, an arrival wait (not read) and the same attack sweep as on land; at the end every marked vehicle is
+  released.
+- The native AI never queues task 20 itself (see "Native AI" above): every attack is a script's.
+
+**`PUT_PERSON_IN_DT model x z`** (case `0x48D22B` -> `0x4925E0` -> `0x4E67B0`), silent on every failure (no code):
+```text
+no free task slot -> nothing
+tower = 0x4F33D0(x z): the first of this tribe's drum towers (class 2, type 4) in state 1 found on a small
+        search round the point (3 rings, starting 2 cells off); none -> nothing
+its garrison (+0x86, up to the tower type's capacity, 1) already holds a person of type model or a shaman
+        -> nothing
+else queue task 7 {tower, model}:
+  evict every occupant whose type is neither model nor a shaman (0x407490)
+  the nearest eligible person of type model to the tower (0x4F7DC0, flags 0x4A) -> state 14, then ordered in;
+  none -> abandon
+  wait; then, if the tower is still ours and finished: notice (category 8), release, evict once more
+```
+- So it never builds a tower and never needs an exact building: whichever own tower is near the point. It does
+  not require room: the wrong occupant is put out. Task 7 with no model defaults to types 6 and 4 (firewarrior,
+  preacher) as the allowed ones.
+
+**`VEHICLE_PATROL num m1 m2 m3 m4 type`** (case `0x48D25B` -> `0x4923B0` -> `0x4E6880`, task 27 `0x4CF970`): the
+enqueue stores num (`slot+0x6C`), the vehicle type (`+0x53`) and the four markers (`+0x59..+0x5C`), no other
+check than a free slot.
+```text
+0: vehicles needed = ceil(num / seats of the type); fewer ready vehicles of the type -> done
+2: two sweeps over the tribe's vehicles of the type (ready, not busy): select those whose riders all check out
+   (a firewarrior in an eligible state counts); a vehicle parked safely puts its riders off one by one at an exit
+   point near it (disembark_vehicle, as GIVE_UP_AND_SULK)
+recruit: firewarriors only (type 6, the many-person search, mode 1, flags 0x47), as many as still wanted
+   -> state 14
+...: wait for readiness, re-check the pilots (unverified detail)
+end: one move template (kind 3) per marker m1, m2, m3, m4 that is not -1, in that order (slots 0-3), handed to
+   everyone held, released; then cleanup (the marked vehicles de-selected)
+```
+- So the patrol is a single pass of up to 4 move orders, slot 0 first; nothing re-queues it (but short of
+  vehicles it goes to sub-state 18, which the task never handles: it never ends and keeps its task slot,
+  rev/vehicles.md "VEHICLE_PATROL (task 27, 0x4CF970)"), and a vehicle not
+  parked well but loaded is selected and left where it is. How the firewarriors get aboard (the vehicle's own
+  crew rules, rev/vehicles.md) is the earlier reading (unverified).
+
+**Corrected 2026-12-23** (rev/vehicles.md "FETCH_FAR_VEHICLE (task 19, 0x4CAAC0)"): task 19 drives a crewed
+vehicle idling away from home back to it and empties surplus ones past `PREF_*_DRIVERS`; it does not fill seats
+with people held for boarding. The earlier §6p reading, kept for its details:
+**Task 19 (`FETCH_FAR_VEHICLE`, its `STATE_*` switch), vehicle readiness and boarding** (§6p, `0x4CAAC0`, 13
+states, unverified beyond the shape): keeps a
+difficulty-scaled number of the tribe's ready, crewed boats and balloons (counted apart, `0x4F77E0` with types 1-2
+or 3-4); when a kind is short and a vehicle has room: a balloon is staged on a nearby cell free of other vehicles
+and claimed; a boat gets its hut's water exit from the hut's facing; then its seats (the per-type capacity table)
+are filled with people held in state 14 (boarding). It never orders an attack. The boat huts (types 13-14,
+when the tribe may build them; balloon huts too by the earlier reading, unverified) are kept up by the "construct
+essential buildings" goal like the drum tower, whether or not an attack is ever planned.
 
 ### Level 1, live: when red trains, and what the bridge really triggers [measured]
 Two live runs of the campaign's level 1 (red runs `cpscr010`, ai-scripts.md "Worked example"). Run 1 played the
@@ -550,3 +740,64 @@ Every level load clears bit 0x20 with the other script switches, so single playe
 Trees, Wilds; `LSME_WRANGE_*` 7168; `LSME_TREES_PER_SHOT` 3, `LSME_WILDS_PER_SHOT` 5) suggest the phase gives each
 shaman landscape spells to shape her area [guess: their readers are not traced, nor what the 30-entry table holds].
 
+
+### Rally details, the wildmen task's start check, the drum tower garrison, the flyby tooltip [exe]
+Traced 2026-12-23 (static). Follow-ups to "Rally, preach and convert at a marker (tasks 25, 11, 2)"; the vehicle
+tasks and the rule "`STATE_*` bit N gates native task N" are in rev/vehicles.md "Computer players' vehicles".
+
+**`SEND_ALL_PEOPLE_TO_MARKER`, the spiral** (`0x49C890(cell, i, 0)`): try i lies on square ring r, the smallest
+with 4r(r+1) > i; it starts at offset (-r, +r) cells and walks the ring: +x for 2r steps, then -z for 2r, -x for
+2r, +z for 2r. So i = 0..7 is ring 1 from (-1, +1): (0, +1), (+1, +1), (+1, 0), (+1, -1), (0, -1), (-1, -1),
+(-1, 0); i = 8..22 is ring 2 from (-2, +2), the last tried being (-2, 0). The marker's own cell is never tried.
+x is the low byte of the packed position, z the high one; the step is 2 marker units, one cell.
+
+**`SEND_ALL_PEOPLE_TO_MARKER`, housed and boarded people**: step 3 writes state 14 through the plain state
+transition (no exit handler runs, `0x4ED6F0` is empty), so a housed person stays in its building, flagged in
+(`+0xE` bit 0x80), and a passenger stays aboard. The release (`0x418CE0`) puts it in its type's default state; its
+kind-3 move then starts through the order start (`0x432260`):
+- housed (a hut, a tower, any building): `0x43D510` takes it out at once (`0x409ED0`, out of the building and
+  its occupant slot); kind 3 is not one of the kinds that keep it in. It then walks to the point.
+- aboard: the passenger rule of rev/vehicles.md "Vehicle passengers given an order": off at the vehicle's exit
+  point when one exists or land is 1.5 cells ahead towards the point, else it stays aboard and, if it drives,
+  the vehicle goes towards the point.
+
+**Get-wildmen task (task 2), the start check of step 2**: `0x4F6AF0(tribe, 1)` + `(tribe, 3)` = the tribe's boats
+(vehicle types 1 + 2, `tribe+0xBA7`, `+0xBA9`) plus balloons (3 + 4, `+0xBAB`, `+0xBAD`): `tribe+0xBA5 + type*2`
+is recounted every turn by `0x4ECAC0` from every vehicle in the unit list whose owner `+0xA1` is the tribe (its
+state not tested). Any vehicle at all -> step 4, no reach test. None -> `0x4F3A70(shaman, target)`: the route
+planner (`0x4EA920`, the one `NAV_CHECK` uses) from her position to the target cell's centre; a route -> step 4,
+none -> abandon. So a tribe with no vehicle never sends its shaman to wildmen across water; one with a vehicle
+sends her even when she cannot get there (she walks as far as she can; she is not put in a vehicle).
+
+**`STATE_POPULATE_DRUM_TOWER` (task 7)**, goal evaluator `0x4E5BF0` (slow sweep, position 9):
+```text
+gate: STATE_POPULATE_DRUM_TOWER on (tribe+0x59A bit 7), no task 7 running
+tower = 0x4F5F70: the first of the tribe's buildings (list order) of type 4, not being built (state != 1), that
+        is empty (occupants < capacity, 1), or, while the tribe has a firewarrior (+0xA33 > 0), whose occupant
+        is not a firewarrior
+queue task 7 {tower, model 0}: the allowed types default to firewarrior (6) and preacher (4)
+task 7 (as for PUT_PERSON_IN_DT, rev/ai.md "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks"):
+  0: the tower's slot holds an allowed type or a shaman -> done at once; else that occupant is put out
+     (0x407490); take the lock
+  3: the nearest firewarrior or preacher to the tower (0x4F7DC0, mode nearest, flags 0x4A) -> held; none -> done
+  5: tower still ours and finished: kind 8 (go into the building) at the tower, release; put out a wrong
+     occupant once more
+```
+- One tower per sweep and one task at a time; the nearest of either type, not firewarriors first.
+- It puts out a brave, warrior or spy that sits in a tower. A tower held by a preacher or the shaman is returned
+  by the search while the tribe has firewarriors, and task 7 then ends at once: as that tower comes first in the
+  list, the towers after it are not filled while it stays so (a consequence of the reading, unverified in play).
+
+**`FLYBY_SET_EVENT_TOOLTIP x z idx start duration`**: at `start` the event calls `0x44D7F0(idx', packed x z)`
+(idx 0 -> 1, 1 -> 2, other values unchanged). Neither looks around: both read the one map cell of the point
+(x and z rounded down to even, the cell `(x/2, z/2)`):
+```text
+always first: the current notice record is cleared (an empty cell shows nothing and hides the previous one)
+idx 0: the cell's thing list (cell +0x6, linked by +0x20) searched for scenery type 9 (a stone head)
+idx 1: the cell's building (cell flag 0x200, its id at cell +0x8), any building, any tribe
+found: the record follows that unit (mode 6); text = the unit's name (0x4F0F90: the per-type tooltip text of
+       its class); for a building not the viewer's, a form with the owner's tribe name
+       (unverified)
+```
+The notice then tracks the unit on screen ("render_land_ui_1" `0x44A34D`) until the event's duration ends (the end callback
+not read).

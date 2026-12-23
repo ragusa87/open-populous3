@@ -121,8 +121,7 @@ every turn:
     if sub-state == 0: (re)start the wind loop sound 0xA3
     else if active < 12: stop sound 0xA3
     move: pos += 120 along heading (no terrain or water test: it crosses sea); pos.h = ground height under it
-    lift = 0 if sub-state == 0 else (active - 8) × 90
-    p = pos + (0, 0, 1440 + lift)
+    p = pos + (0, 0, 1440) if sub-state == 0 else pos + (0, 0, (active - 8) × 90)   # replaces the 1440
     for each segment, top to bottom:
         p.x += J(); p.z += J(); p.h -= 90; put the segment at p
         segment.colour = colour of the segment below it (one-turn lag per segment)
@@ -142,17 +141,20 @@ cell per turn; homing with ±40° of noise re-aimed every 1-7 turns, it circles 
 stopping on it (measured: it stayed within about one cell of its target for the 100 turns, then left in a nearly
 straight line, 2 cells per 16 turns).
 
-**Dissipation, as drawn**: on the first dissipating turn the whole chain is redrawn 1350 higher (lift = (23 − 8) ×
-90), and lift then drops by 90 per turn while the top segment is deleted each turn. The two cancel at the bottom:
-the lowest segment stays 1350 above the ground for the whole phase while the column shortens from the top, so the
-funnel visibly lets go of the ground and shrinks upward into nothing over 16 turns (1.3 s); the last 7 turns have
-no segment left, only the dust (still spawned at the tornado's position) and the dying wind sound. No victim is
-taken during dissipation, and a person already lifted is thrown at once (its holder's sub-state is no longer 0).
+**Dissipation, as drawn** (corrected 2026-12-23: an earlier reading added the lift to the 1440 and had the funnel
+float 1350 up): while dissipating, the chain's starting height `(active − 8) × 90` replaces the active phase's 1440
+instead of adding to it. On the first dissipating turn (`active` 23) it is 1350, with 16 segments still in the
+chain, so the top segment is at 1260 and the bottom one at −90; then the top segment is deleted (after the chain is
+placed) and the start drops by 90 a turn. The two cancel at the bottom: the lowest segment stays at −90, one
+segment step under the ground, for the whole phase, while the column shortens from the top, so the funnel stays on
+the ground and shrinks downward into it over 16 turns (1.3 s); the last 7 turns have no segment left, only the
+dust (still spawned at the tornado's position) and the dying wind sound. No victim is taken during dissipation,
+and a person already lifted is thrown at once (its holder's sub-state is no longer 0).
 
 **The wobble**: each turn every segment is re-placed from the one above it with a fresh random step of 12-20 units
 per axis, so the column is a random walk recomputed from scratch every turn: the bottom is typically about 65 units
 (1/8 cell) off the tornado's centre, at most 320, and the whole funnel jitters every turn instead of swaying
-smoothly. The heights are fixed: segment i is drawn 1350 − 90 i above the ground (top 1350, bottom 0).
+smoothly. The heights are fixed: segment i is drawn 1350 − 90 i above the ground (top 1350, bottom 0) while active.
 
 **Colour, progressive**: only the bottom segment samples the ground; each other segment takes the colour the one
 below it had, so a new colour climbs the funnel one segment per turn (16 turns, 1.3 s, bottom to top) and climbs
@@ -264,7 +266,9 @@ Traced 2026-12-08.
   drowns it anyway.
 - Over sea the funnel and dust are tinted cyan-grey (with the level's `al0-X`, "Alpha tables and colour
   classes"), climbing one segment per turn; the rig's all-gold look is the fallback table.
-- Its end is as traced (lifted 1350, shrinking from the top over 16 turns); the "splash" seen on water is the
+- Its end (corrected 2026-12-23, "Dissipation, as drawn"): it stays on the ground, every remaining segment one step
+  (90) lower than while active (segment i at 1260 − 90 i, the bottom at −90), shrinking from the top over 16
+  turns; the "splash" seen on water is the
   dust puffs still spawned at ground level during the 24 dissipation turns, each with sound 0x2C.
 - Drawn height: segment anchors from the ground to 1350 (the start's 1440 loses 90 before the first segment),
   each an 80 × 50 sprite drawn bottom-centred, so the visible top is 1350 plus 50 sprite pixels.
@@ -436,7 +440,8 @@ each turn, turns_left = 15, 14, ..., 1:
             h += trunc((T - h) / turns_left)       # integer division towards zero
             h = clamp(h, 0, 1024)
     "ground moved" around P's cell (terrain recompute, people and buildings told, radius 6)
-    each sparkle drops a small sparkle (7/0x3D, 48 turns) and moves on round its ring
+    each sparkle (in order): drops a small sparkle (7/0x3D, 48 turns, its angle copied); is placed at
+        P + (sin a, cos a) * ring_radius (x, z); a = (a + 91) & 2047; its own +0x59 += 216 (use not traced)
     step = spread / turns_left; r += step; sparkle ring radius += step; spread -= step
     turns_left -= 1; at 0 the sparkles and the effect are deleted
 ```
@@ -449,6 +454,11 @@ each turn, turns_left = 15, 14, ..., 1:
   from the middle outwards; the sparkle ring grows with it, 380 units inside the levelling edge.
 - Centring: the 45 candidate points are fixed by `P`'s cell (floor), the radius test and the target height by
   `P` itself. For a point near a cell's far corner the disc is lopsided by up to a cell.
+- The sparkles (traced 2026-12-23, per turn `0x512700`): spawned on the first turn at angles 0, 64, ..., 1984
+  (32 evenly spaced, effect state 11, so passive: the flatten effect moves them; every 5th, 7 in all, also carries
+  a dynamic ground light), ring radius starting at 0 and growing by the same step as `r`. They go round **91/2048
+  of a turn every turn** (a full turn in 22.5 turns, 1.9 s; two thirds of a turn over the 15-turn life), all
+  together, the ring keeping its shape. Deleted with the effect on its last turn.
 - Land bridge is separate code (effect state 25, "Per spell" 12): a step clamped to ±256 then divided by
   `64 - turn`, so large gaps fall short; flatten has no clamp.
 

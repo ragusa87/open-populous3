@@ -5,9 +5,12 @@ Open work on spells (casting, every spell's effect and look, the spell panel's a
 that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 
 ## Casting
-- [ ] [spec] Which spells' shots follow the person they were cast on (rev/spells.md "From cast to effect", the row
-  flag `+0x1B` bit 0x40): traced for the Ghost Army only. `Spell::follows` guesses every spell acting on people and
-  none shaping the ground. Also how near a click counts as on a person (ours: a quarter of a cell).
+- [ ] A spell's target person (rev/spells.md "Range", "When a click is on a person"): the original has no distance
+  rule; the hovered person (its drawn sprite rectangle holding the cursor, the last drawn, i.e. frontmost) is the
+  target and the cast carries it. Ours: the command carries a point and a person within a quarter of a cell of it
+  is taken; the client's hover is within `HIT_PX` of the feet-head segment, nearest. Carry the hovered person's id
+  in the cast `Command` instead (and hover by sprite rectangle, frontmost). A person on a drum tower's platform is
+  never hovered by its sprite. (Which shots follow their target is settled: `Spell::follows`.)
 - [ ] Tutorial Blast lesson (`TUTORIAL_AT=blast`; `cargo run -p game-core --example cast_log -- <levl2079.dat>
   <out.log>`, against rev/spells.md "Range"): ours now stops at the marker inside the arrival tolerance,
   walks straight down the slope (half a cell, 4 turns) and casts on the turn after a range check. Still different:
@@ -46,8 +49,10 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Tune the `[ours]` numbers (`GATHERING`, `STALEMATE`, the wedge layout) in play.
 
 ## Earthquake and lava
-- [ ] [spec] What decides which of its 4 ways an earthquake's fissure lies (ours: rolled), and whether a height edit
-  refreshes the flow direction of the cells around it (`lava::downhill` reads the live ground).
+- [ ] Earthquake's sink is the half of the 8-cell disc picked by the fissure's own roll, the fissure along its
+  straight edge (rev/fire.md "Earthquake lava flows", table of the 4 ways); ours sinks the whole disc and rolls
+  the fissure separately. (Flow directions: `lava::downhill` reading the live ground matches the original, which
+  recomputes them around every height edit once a turn.)
 
 ## Blast
 - [ ] Re-check in play whether Blast still feels inconsistent ("sometimes too powerful, sometimes not enough",
@@ -56,13 +61,16 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   `PUSH_RANGE` 1280 cumulative, allies only the last turn); only ask for a live check of what the audit can't explain.
 
 ## Flatten and Land Bridge
-- [ ] [spec] How fast flatten's 32 sparkles go round their ring (ours: 1/32 of a turn a turn).
+- [ ] Flatten's 32 sparkles go round their ring 91/2048 of a turn every turn (`sparkles::RING_TURN`, ours 64),
+  rev/spell-effects.md "Flatten (effect state 31)".
 
 ## Whirlwind
 - [ ] A bee caught by the funnel spirals with it 16-19 turns, then hangs where released, about 1440 up
   (rev/spell-effects.md "Whirlwind leftovers"); plants (not modelled).
-- [ ] [spec] A whirlwind's end: ours shrinks from the top with its bottom on the ground (reported), the trace lifts
-  it 1350 up.
+- [ ] A whirlwind's end (rev/spell-effects.md "Whirlwind mechanics", dissipation corrected): ours is right to stay
+  on the ground and shrink from the top; the original also draws every remaining segment 90 lower while dissipating
+  (`Whirlwind::place`: `TOP − 90` from the first dissipating turn), and the core comment on `DISSIPATE` can drop
+  its "reported" caveat.
 - [ ] Alpha colours (rev/spell-art.md "Alpha tables and colour classes"): every alpha effect, the whirlwind
   included, goes through the level's `al0-X` (cream); `data/alpha.dat`'s gold is a fallback the game builds when
   it cannot find the file (it happened in the Wine rig). Switch `whirlwind.rs` to `blend::AlphaTable` like
@@ -98,8 +106,12 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Angel of Death's victim drawn at the mesh's mouth point 46 world units lower, never under the ground
   (rev/angel-of-death.md state 40), not `units::HANG` (ours, 0.25 cells at the units' scale); check it with
   `AOD=x,z` shots.
-- [ ] [spec] Angel of Death's opening cast (`pop3-rev` docs/for-open-populous.md §7): 42 spark particles in 6 groups of
-  7, not 36, and nothing drawn for a beat after the cast (two sounds only) before the invisible object falls; port
-  into rev/angel-of-death.md (one paragraph, the later findings already survived; archived-plans/pop3-rev-port.md).
-- [ ] [spec] Ground-fire duration (`pop3-rev` §14): the Firestorm/Lightning split and the companion fire-patch
-  mechanic; port into rev/fire.md (`tree::BURN_TICKS` stays as traced).
+- [ ] Angel of Death's spark globe (`angel_meteor.rs`, rev/angel-of-death.md "Opening cast: the spark globe"):
+  42 sparks spawned at once on the meteor's first turn, 6 rings of latitude × 7, on a globe of radius 512
+  (half that in height) centred on the falling meteor, the globe turning 64/2048 a turn; when the meteor goes
+  (the turn after the ripple starts) each flies off on its own random heading and arcs down. Ours: 36 sparks
+  born one by one along the fall.
+- [ ] Ground fire lengths and sources (rev/fire.md "Ground fire, ignited trees, and a burning building's flame",
+  "Blast's own cast chain"): `ground_fire::TICKS` (9, a guess) becomes 24 turns for Lightning's strike and 22 for
+  a Firestorm fireball's; a burn cell (Blast's, lava's...) with nothing flammable lights no fire (ours: a 9-turn
+  one); a Firestorm fireball on land always lights its own, as ours.

@@ -355,3 +355,44 @@ Part of the original engine analysis ([index](README.md)).
 - **Housed people keep their own enemy look (full sight, round where they went in) and walk out to fight**
   [exe, measured]: attackers at an occupied hut meet its occupants outside before any pull-out
   ([combat.md "Occupants defending their building"](combat.md)).
+- **AI recruits pick the nearest person (Manhattan, wrapped), ties by availability tier then list order; never id
+  order** [exe] ([ai.md "Worker selection and building sites"](ai.md)).
+- **AI building sites follow a fixed square spiral out from home; SET_BUILDING_DIRECTION limits the side, not the
+  facing** [exe] ([ai.md "Worker selection and building sites"](ai.md)).
+- **SET_ATTACK_VARIABLE's variable is overwritten later by the running attack (4/5/6/51/52)** [exe] ([ai.md
+  "ATTACK, PUT_PERSON_IN_DT and the vehicle tasks"](ai.md)).
+- **Each `STATE_*` bit N (internal states 0-20) is the on/off switch of native task N** [exe] (gate 0x4627F0 tests
+  tribe+0x59A bit 1<<task): POPULATE_DRUM_TOWER = task 7, BUILD_VEHICLE = 16, FETCH_LOST_PEOPLE / _LOST_VEHICLE /
+  _FAR_VEHICLE = 17 / 18 / 19 ([vehicles.md "The STATE_* bits are the native tasks' own switches"](vehicles.md)).
+- **`bring_back` gives each vehicle a brave pilot who stays out of the fight; only a retreat (code 52) sends him
+  home** [exe] ([vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON (task 20's vehicle part,
+  0x4CCEB0)"](vehicles.md)).
+- **The computer never lands a force on purpose: each rider gets off when its own order starts** [exe]
+  ([vehicles.md "Vehicle passengers given an order"](vehicles.md)).
+- **The guard post's ring is a rotating, pulsing 608-unit ring of evenly spaced slots, not an emergent crowd**
+  [exe] ([orders.md "Guard posts (the camp fire)"](orders.md)).
+- **A shaman aboard casting out of range drives her vehicle to the target** [exe] ([vehicles.md "Vehicle huts: crew
+  and wood trips"](vehicles.md)).
+- **Flat land has blend 1, so its bigfade row is height + 150; only sea points get blend 0** [exe] ([terrain.md
+  "Terrain land colour: the bigfade row and brightness"](terrain.md)).
+- **Spell targets are picked on screen, not by distance: the frontmost person sprite under the cursor** [exe]
+  ([spells.md "Range"](spells.md)).
+- **Every tribe starts with 0 charges; a computer's spells come from its `cpatr` file** [exe] ([economy.md
+  "Start"](economy.md)).
+- **A whirlwind dissipates on the ground, shrinking from the top** [exe] ([spell-effects.md "Whirlwind
+  mechanics"](spell-effects.md)).
+- **A refused building plan's message shows only after the refused click, by the pointer, until the pointer leaves
+  that cell** [exe] ([buildings.md "Building placement: spacing, facing, footprints, styles,
+  add-ons"](buildings.md)).
+- **A burning building's fires come from 6 points per shape in objects/shapes.dat and outlive its burn by 8 turns**
+  [exe] ([fire.md "A burning building's fire points"](fire.md)).
+- **The levelling never both converts and hurts: the site build converts wildmen, the levelling before a shaman's
+  rebirth hurts enemies** [exe] ([worship.md "Levelling"](worship.md)).
+- **Keymap flag 0x2 = cheat mode only** [exe]: the `,` group numbers, `t`, F6/F7, `a`-held and the Tab+F-keys are
+  dead in a normal game ([ui.md "Pause, game speed and cheat-mode keys"](ui.md)).
+- **Campaign bonus objectives** [exe]: levlspc2 slot bytes 0-11 hold 3 objectives (objectiv.dat row, reward kind,
+  bit); 8 kinds; no on-screen notice ([levels.md "Campaign bonus objectives"](levels.md)).
+- **ATTACK's `damage` is a kill score** [exe]: each kill by the force adds 1/2/3/5 by victim type, the force
+  retreats when it reaches `damage` ([vehicles.md "The attack's damage budget (task record +0x3A)"](vehicles.md)).
+- **Campaign masks carry over from the star map** [exe]: a won level's rewards and discoveries carry into the next
+  star-map level; only direct loads take the level header's masks ([levels.md "Campaign bonus objectives"](levels.md)).

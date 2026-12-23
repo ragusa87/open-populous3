@@ -153,8 +153,10 @@ refcounted route record** (400 records); a unit holds only a record id and a way
 step, the unit moves on to the next waypoint once within 224 units per axis of the current one. **A refused walk
 step never replans**: the physics side-steps and keeps the same route and waypoint. The only replans are explicit
 requests, served first thing in the person's next turn: reaching the last stored waypoint while the destination
-is in another cell (a route cut at 23 waypoints is continued this way), a boat leg that has gone, or a failed
-boarding. A search that fails stores its (from cell, to cell) pair in an **8-slot failed-route cache** for **16
+is in another cell (a route cut at 23 waypoints is continued this way), a boat leg that has gone, a failed
+boarding, or a refused step that comes more than 64 walk turns after the last detour ended or the last plan
+(corrected 2026-12-23: 0x4E9720 then also asks for a replan, rev/orders.md "Formations, guard posts and
+sidestepping"). A search that fails stores its (from cell, to cell) pair in an **8-slot failed-route cache** for **16
 turns**; any search between the same two cells in that time fails at once. A failed plan leaves the unit heading
 straight at its destination with the "no route" flag set, which the order code turns into person state 33
 ("Stranded").
@@ -308,7 +310,8 @@ passengers copy their vehicle's record id / index / target, or get a replan requ
   quarter, water): `walk_sidestep` (0x4E9720) tries side headings, 2 passes x 11 tries at +-170, +-340 ... +-1020
   of 2048 (rev/orders.md "Formations, guard posts and sidestepping"); the first legal one is taken for a timed
   detour, after which the unit re-steers to `+0x57`, the same waypoint. None legal: it stands (or starts the steep
-  slide). **Route, record and waypoint index are untouched; no search runs.**
+  slide). **Route, record and waypoint index are untouched; no search runs** (except: a block more than 64 walk
+  turns after the last detour or plan also sets the replan request below).
 - **Replan request** (`+0xC` bit 0x80000000), served at the top of every person turn by 0x4D42A0 (the first call
   of the person handler, 0x4D32BB): clear it and, unless in heading mode (`+0xC` bit 0x80), `set_walk_route(unit,
   final destination)` from where the unit stands. Set by the follower (last waypoint not in the destination's

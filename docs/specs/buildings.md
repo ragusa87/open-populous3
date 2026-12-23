@@ -134,14 +134,17 @@ changes: a firewarrior throws `firebolt::TOWER_CELLS` (4) cells farther, reloadi
 cells round its door instead of 3 x 3 (combat.md "Sermon").
 
 What it watches (`game_core::tower`, rev/ui.md "Alerts, group numbers and tower coverage", "Watchtower sentry scan and
-alarm"): the cells within `coverage_radius` (`<TYPE>_DT_RADIUS` of its occupant, up to half more with the height it
-stands at) of it, a disc [guess: the shape].
+alarm", "Call to arms: who answers"): the cells within `coverage_radius` (`<TYPE>_DT_RADIUS` of its occupant, up to
+half more with the height it stands at) of it: the disc dx² + dz² < (radius + 1)² round the tower's cell, wrapping
+round the map, cells holding a building included.
 - Each person is looked at every 16 turns: another tribe's, alive, not allied, not invisible, in the local player's
   coverage (a spy disguised as the player's only in a spy's tower) is the tower alert (`GameMap::tower_alert`) for 96
-  turns, the last one seen in place of the one before [guess].
+  turns. A new sighting moves an alert still up to the new person (the one it holds never renews it); it ends early
+  when the held person is gone or fighting.
 - Call to arms (`B`, `Command::CallToArms`; the scripts' `CALL_TO_ARMS`): around each of the tribe's towers with a
-  warrior up it, everyone outdoors in its coverage goes for the nearest enemy there [guess: the nearest], but the
-  shaman and those already fighting, preaching or praying [guess].
+  warrior up it, the tribe's people on its covered cells, and the people inside huts there, go to the tower's door
+  as one attack group and pick the fight there. Any person type answers (the shaman too); not those fighting,
+  burning or dying, inside other buildings, or carrying out an attack, preach or vault order.
 
 ## Construction
 Only these are built and taken apart by braves: villager hut (placed at size 1, it grows later), drum tower, the
@@ -193,7 +196,10 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
 - As the original (rev/ui.md "Holding a building plan" [exe]; `blueprint::keeps_holding`): a plain click
   places it and stops holding the plan; Ctrl or Alt + click keeps it for another (walls stay held anyway); a
   refused spot plays the "wrong" buzz (0x25) and keeps it, and why it is refused stands by the pointer
-  (`placement::refusal`, the original's reasons and order, our words); a placed one the stamp (0x24), a turn (Space) its sound
+  (`placement::refusal`, the original's reasons and order, our words) [ours: while the spot is refused; the
+  original shows it only after the refused click, at once, by the pointer, until the pointer leaves that cell,
+  rev/buildings.md "Building placement: spacing, facing, footprints, styles, add-ons"]; a placed one the stamp
+  (0x24), a turn (Space) its sound
   (0x26); right click or Esc puts it away (Esc then does not pause the game); Shift + right click keeps it and
   removes the player's plan (or camp fire) under the cursor (`selection::shift_right_click`). Not done from that
   section: the guard post's own marks.
@@ -344,10 +350,13 @@ than the half budget).
 
 Before that, at a plan (rev/buildings.md "Flattening jobs, levelling and plans" [exe]; `work::Gather`): each brave walks
 up to a random point on a circle round its middle (`gather_radius`: 128 huts, gate and vehicle huts, 256 temple and
-training huts, 16 tower and wall), faces it and idles 8 to 15 turns, then takes a job: the first piece of wood (one brave),
+training huts, 16 tower and wall; the middle is the original's too, the footprint's middle from the shape
+file), faces it and idles 8 to 15 turns, then takes a job: the first piece of wood (one brave),
 or a height point more than 1 off the level, which a jump (`JUMP_TICKS`) moves 40 at a small hut, 24 elsewhere
-(`jump_step`); with nothing to do he idles 8 to 15 turns again. Once every point is level and the first wood has come, the
-building is made. A builder reaching a taken spot is not moved aside to a free one like others: he would never get to a
+(`jump_step`); with nothing to do he idles 8 to 15 turns again. The original's jump (rev/buildings.md "Flattening
+jobs, levelling and plans"): a 3-turn wait, a 4-turn jump (4 frames, one a turn), the pull on the next turn, so 8
+turns a pull; ours waits 3 and jumps 10 [ours, to change]. Once every point is level and the first wood has
+come, the building is made. A builder reaching a taken spot is not moved aside to a free one like others: he would never get to a
 crowded door.
 
 ### Building it (design, deterministic, integer state)
@@ -507,8 +516,10 @@ its braves only fetch wood and nobody builds in it. The library (vault) and the 
 (`BuildingKind::fireproof`). Those of its own people standing outside on the cell of one of its
 fires panic when it is lit (`GameMap::set_fire`). Drawn (rev/combat.md "Burning, flooding, attacks and moving ground"
 [exe]; client `burning_buildings.rs`): a companion fire (`fire_flame::CompanionFire`, shared with burning trees,
-trees.md) without smoke puffs on each fire point (`Building::fire_points`: 6 round a large footprint, 2 across a small
-one [guess: the points are in the original's shape file, not read yet]), of the camp fire's size (`campfire::SIZE`,
+trees.md) without smoke puffs on each fire point (`Building::fire_points`: 6 round a large footprint, 2 across a
+small one [ours, to change: the original reads up to 6 points, each with an intensity multiplier, from the
+shape's record in `objects/shapes.dat`, rev/fire.md "A burning building's fire points"]), of the camp fire's size
+(`campfire::SIZE`,
 0.3125 cell), not parented to its model. A fire grows to its full height in 10 turns, holds, fades over its last 28,
 with one brighter ember `EMBER_BEFORE_END` (4 turns) before the end; ours last the building's own 127 turns, the
 original's 135. No other building flame.
@@ -651,8 +662,10 @@ it (instead of walking there).
   rev/orders.md "Guard posts (the camp fire)"): they stand on their point (within `unit::GUARD_ARRIVE`, 12 units),
   idle, facing along the ring (a quarter turn from the bearing to the fire); pushed off, they step back (the walk
   animation; the next point if theirs is blocked); `unit::GUARD_STRAY` (2048) from the fire, they walk back by a
-  route. [ours: the original's guards all aim at its centre and the circle is emergent; ours keeps fixed ring
-  points, and the walk back at 6 units off is folded into the 12-unit arrival.]
+  route. [ours: the original's ring is a controller's: 608 units (224 on a side with an unusable cell), m = n
+  evenly spaced points (up to 100) that turn, pulse in to 152 and back and dance, each guard on the nearest free
+  point (rev/orders.md "Guard posts (the camp fire)"); ours keeps fixed points, the walk back at 6 units off folded
+  into the 12-unit arrival.]
 - It is the original's guard post (rev/orders.md "Guard posts (the camp fire)"). Its age grows a turn at a time and
   past `BURN_OUT` (3000 turns, about 250 s) it goes out (removed), as it does once a corner of its cell is sea;
   every `GUARD_RESET` (256 turns) one with someone of its tribe going to it or round it goes back to age 0, so a
@@ -660,13 +673,13 @@ it (instead of walking there).
   the lowest id) [ours: the original counts the local player's posts, the only ones it creates, and on a tie of
   age deletes the farthest]. Its tribe's people standing on its cell when it is lit, not going
   to a fire already, run off it (`GameMap::scatter_from`: a walk `campfire::SCATTER`, 1.5 cells, away from its
-  centre [ours: the original's is a 12-turn run]). Only its own tribe sees it, on the ground
+  centre [ours: the original's is a 12-turn run at walk speed on a random heading, idle unselected people only]). Only its own tribe sees it, on the ground
   (`campfire::view_changes`) and on the globe (`planet_view::marks`), as the original creates the marker for the
   local player only [ours: it is still in the shared simulation, so it still blocks another tribe's building or
   camp fire on its cell]. It puffs smoke, the original's short trail puff 7/3 (the ground fire's, `fire_flame`), one
   every 2 turns while its tribe has up to 12, every 4 up to 21, every 8 up to 32, none above
-  (`game-client` `campfire::smoke_gap`), and crackles (sound `0xC0`, sound.md). Not yet: the ring size (emergent in
-  the original) ([todo](../todo/campfire.md)).
+  (`game-client` `campfire::smoke_gap`), and crackles (sound `0xC0`, sound.md). Not yet: the original's ring (608, turning
+  and pulsing) ([todo](../todo/campfire.md)).
 - Shift + right click on one of the player's fires (mouse over its cell, on the map) puts it out
   (`Command::RemoveCampfire`, with or without a selection, which is kept): the units going to it or round it
   stop, idle. The same gesture will remove a placed building plan.

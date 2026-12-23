@@ -21,6 +21,10 @@ arrival:    if record +0x2F (burn, blast, lightning, whirlwind, insects) and the
             enemy: the shot is deflected to a random point 8 cells away, owned by the shield's tribe; repeat
             else: spawn each effect of record +0x28..+0x2C at the target, delete the spell unit
 ```
+- Homing (record +0x1B bit 0x40, read from the exe 2026-12-23): burn, blast, lightning, whirlwind, insect plague,
+  invisibility, hypnotism, ghost army, convert wild, shield, bloodlust. Never homing (the shot keeps the cast
+  point): firestorm, erosion, swamp, land bridge, angel of death, earthquake, flatten, volcano, armageddon,
+  teleport.
 - Nothing appears directly at the target: every spell flies first. Without a shaman the spell fizzles (a debug
   tribe flag instead drops record +0x26 from the tribe's base).
 - Whirlwind and land bridge also receive the caster position (land bridge is created at the caster, aimed at the
@@ -74,6 +78,16 @@ not again when the command is executed.
   for 3 turns on a low arc (height 174, 230, 172, 0), 2.56 cells in all; person state 17 in flight, 3 four turns
   after the hit.
 - Clicking a unit aims at the unit's own position (its feet), never at the ground seen behind its sprite.
+- **When a click is "on" a person** (traced 2026-12-23, `draw_polygons` person path 0x4697BB-0x46986D): there is no
+  world distance at all. Each frame, while drawing, every person sprite whose on-screen rectangle holds the cursor
+  becomes the hovered thing (`0x87CAC2`, its box kept at `0x87CAC4..0x87CACA`), each later one overwriting the
+  earlier, so the last drawn wins (the frontmost, given the far-to-near draw order, unverified). The rectangle is
+  the frame as drawn: its drawn width centred on the sprite's screen anchor, its drawn height up from it, so it
+  scales with the zoom and the sprite's own size; a person not drawn (fog, an invisible enemy) cannot be hovered.
+  Not hoverable this way: a person on a finished drum tower's platform (`0x4DE610`: own `+0xE` bit 0x80 and its
+  cell's building a tower in state 2), and one whose `+0x35` bit 0x80 is clear (role not traced). In a mode flagged
+  by `0x89C663` bit 0x40 only the person already hovered is re-confirmed (role not traced). The cast then carries
+  that person as its target (`0x46E250`: the target point is its position) and a homing shot follows it.
 
 ### Walk-to-cast (person state 38) and move arrival [exe, measured]
 Traced 2026-12-08, checked against the tutorial run.

@@ -7,21 +7,34 @@ Open work on the in-game UI (panel, minimap, notifications, keymap) and the worl
 ## Notifications
 ui-and-editor.md "Notifications"; the list, falling icons, dialog and script commands are done.
 - [ ] An alert's right click jumping back to the view it was made at (rev/people.md).
-- [ ] [spec] The shape of the tribe colour drawn on an alert's icon (ours: a bar along the bottom edge [guess]); what
-  sets the 800-turn flag on a deleted alert's place, and the global "alerts off" bit.
+- [ ] An alert icon's tribe colour as the original's (rev/ui.md "Alerts, group numbers and tower coverage"): a bar
+  inset by max(3, w/16) from the sides and the bottom, max(5, h/8) high, filled translucent plus a 1-pixel opaque
+  outline in the same colour (ours: a full-width bar on the bottom edge).
+- [ ] Deleted alert places as the original (same section): remember only the battle family's (battle, preaching,
+  firebolt), on every removal but a timeout (the dialog's Delete and an eviction too), 800 turns after a Shift +
+  right click and 200 otherwise, a full list replacing the entry with the least time left (ours: every alert with a
+  place, Shift + right click and `in_sight` only, 200 turns, oldest first). The "alerts off" bit has no setter:
+  nothing to do.
 - [ ] An icon pushing the one above it as the original (it passes speed along the stack; ours clamps).
-- [ ] [spec] Tower coverage and call to arms (rev/ui.md "Watchtower sentry scan and alarm"): the covered cells' shape
-  (ours: a disc), which orders the call leaves alone, which buildings "react" to it, and whether a new sighting moves
-  an alert still up (ours: yes).
+- [ ] Tower coverage and call to arms as the original (rev/ui.md "Alerts, group numbers and tower coverage", "Call
+  to arms: who answers"): covered cells are dx² + dz² < (radius + 1)² (ours: <= radius², a cell short); the call
+  takes every own person on a covered cell (the shaman too, but not the tower's warrior) and the people inside huts
+  (types 1-3) standing on one, in an idle-like state or on an order other than an attack, preacher approach or
+  vault one (ours: outdoors only, never the shaman, any order but fighting, preaching or praying - worshippers do
+  answer in the original), with one shared attack order on the tower's door area (ours: each at the nearest enemy).
+  A new sighting moving the alert matches ours, but the held unit must not renew its own 96 turns, and the alert
+  ends when that unit dies or fights.
 
 ## Panel
 - [ ] Encyclopaedia leftovers (ui-and-editor.md "Encyclopaedia", rev/menus.md "Encyclopaedia" "Original look"): the
   original's fonts, frames, 4 icon buttons and scroll bar with an install; the picture of a follower (animated), a
   building, vehicle or piece of scenery (the turning model), the site's stones; the bookmark at the welcome page on a new
   level.
-- [ ] [spec] Encyclopaedia: the sprites of the 21 inline pictures (`<i N>`; known: 0 wood, 5 occupants, 9-20 a 12-step
-  rating, taken as rising [guess]), how far the reincarnation site's area reaches (ours: 2 cells), and where the book
-  button is on the panel.
+- [ ] Encyclopaedia (rev/ui.md "Encyclopaedia: the query button, inline pictures, the site's area"): the inline
+  pictures `<i N>` as the install's hfx sprites by the table there (the 12-step bar rises from N 9 to 20; ours
+  draws bars and drops the rest); a reincarnation site's area as the original's 77 cells (a 9 x 9 square without
+  its corners round the site's cell, cells with a building left out; ours: a 5 x 5 square, `topics::SITE_CELLS`).
+  The panel has no book button: F1 and the "?" query are the only ways in, as ours.
 - [ ] Original panel leftovers (ui-and-editor.md "Original panel"):
   - pictures across resolutions as the original (scaled by width / 640 on both axes and centred,
     rev/ui.md "Panel size and screen resolution"): done on the Build page only, the other pages stretch
@@ -34,8 +47,6 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   - the tribe colour buttons' hover target for an armed action, and Shift/Alt + click alliances (multiplayer);
   - the colour buttons' tooltip with the original's tribe names: text 952 with "Player", "Dakini", "Chumara",
     "Matak" in single player (ours: "Red"...).
-- [ ] [spec] Followers page: which of our actions are the original's order kinds in no row (12, 18, 20, 24; 18 not
-  traced), and the fidget states counted in the Selected row (`headcount::page_row` leaves both out).
 - [ ] Followers page: a vehicle row's click selecting the vehicles (ours: their crews; our selection holds people).
 - [ ] The original panel's colours from the level's palette (ui-and-editor.md "Original panel"): `IconImages`
   draws the panel's sprites, UI colour entries and the mana bar's raw indices through theme 0's palette.
@@ -55,9 +66,12 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
 
 ## Keymap and tools
 - [ ] Original keymap (shortcuts.md, dev mode off): Stop and CastSelf have dev keys only.
-- [ ] [spec] `\` (follow): what ends it in the original (ours: pressing it again, or the player moving the view).
-- [ ] [spec] Stored groups (shortcuts.md "Groups and panels"): whether a person can be in two, where Alt + 1-6 looks,
-  what Shift + Backspace goes back to.
+- [ ] `\` as the original (rev/ui.md "Follow (`\`)"): pressing it again restarts the follow instead of ending it;
+  it ends when the followed unit stands still about 9 drawn frames, dies, or another unit is commanded or picked,
+  and on a view drag or camera jump; Shift + `\` follows the player's Angel of Death nearest the view.
+- [ ] Stored groups as the original (rev/ui.md "Stored groups"): a person may be in several groups (ours: one); Alt
+  + 1-6 also selects the group, the camera going to its first member in the tribe's list; Shift + Backspace adds
+  every person ever stored in any group to the selection (ours: the previous selection).
 
 ## World editor
 ui-and-editor.md "World editor".
@@ -67,11 +81,15 @@ ui-and-editor.md "World editor".
 - [ ] A second placeable object kind (camp fires, already a `Command`), then others.
 - [ ] The editor's land bridge (`M`/`B`, `Spell::LandBridge`) still uses the spell's hardcoded radius (32), not the
   brush radius.
-- [ ] [spec] Camera (`pop3-rev` docs/for-open-populous.md §16, §17): the zoom-preset index (3 reachable sub-presets
-  per resolution row, which may settle `KNOTS`' 80-100 extrapolation, ai-scripts.md) and the screen origin's X/Y
-  asymmetry (rev/camera.md's unresolved ~50 px `origin_x` offset); port into rev/camera.md.
-- [ ] [spec] Pause, game speed and the hidden cheat console (`pop3-rev` §1): port, then decide whether "Computer
-  Player off", "Fog of war" and "Autocast spell" are worth dev toggles (the console itself: skip).
-- [ ] [spec] `pop3-rev` Tier E (archived-plans/pop3-rev-port.md): notification clear/dismiss-all, the UI-state debug
-  bitmask, the camera zoom-stepper commands, the rest of the cheat cluster: confirm each as not implemented, or
-  port the one or two that turn out real.
+- [ ] The 3D view's centre as the original's (rev/camera.md "Landscape projection", resolved there): the projection
+  centred in the screen area right of the side panel horizontally and on the full height vertically (at 640 x 480
+  the centre is 50 px right of the screen's); check where ours puts it with the panel shown. The zoom side of §16
+  is todo/ai.md "Camera zoom from `VCONFIG0.DAT`" (z = 100 is the zoomed-in record exactly, no extrapolation).
+- [ ] Game speed as the original's with dev mode off (rev/ui.md "Pause, game speed and cheat-mode keys"): Shift +
+  `+` / `-` step x1 to x5 one at a time and do nothing in the tutorial (ours: x1, x2, x4, x8 everywhere). P is the
+  same.
+- [ ] Dev toggles worth taking from the original's debug menu (same section): "Computer Player off" (no computer
+  tribe acts) beside our `FOG=1`; "Autocast Spell" is not traced, the rest of the menu, the Tab + F-key cheats, the
+  F6 / F7 render steppers and the held-key state word are cheat-mode developer tools: not to implement. The old
+  "notification clear / dismiss all" reading is the group-number display (rev/ui.md "Alerts, group numbers and
+  tower coverage"), cheat-mode only in the original.

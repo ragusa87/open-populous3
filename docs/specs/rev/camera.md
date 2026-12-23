@@ -48,7 +48,23 @@ screen = (x', y') · (1 << (S + 16)) / z'             # S = perspective shift, t
   `screen_x = origin_x + focal_px·x'/z'`, `screen_y = origin_y - focal_px·y'/z'` (Y subtracted, screen-down vs
   math-up). At idle (`Q=40786`, `S=11`): `focal_px ≈ 1274.6`. `origin_x`/`origin_y` = screen center, computed as
   `render_block[+0x2a or +0x2c] + screen_width_or_height/2` - live-confirmed exact for Y, off by a constant
-  ~50px for X for a reason not yet found (doesn't affect `focal_px` either way).
+  ~50px for X (doesn't affect `focal_px` either way). **Resolved statically** (pop3-rev
+  `docs/for-open-populous.md` §17, `docs/camera.md` "Screen origin ... asymmetry SOLVED"): the halved terms are
+  the 3D viewport's size, not the screen's (`0x417270`):
+  ```text
+  panel_px  = 0 when the side panel is hidden (0x89C661 bit 0x4), else the panel's width (0x44BB80: a per-
+              resolution fraction of the screen width, Q16, or 128 when no row matches; cached at 0x59CD7C)
+  margin    = byte 0x89C6C3 (0..32), set by other view commands
+  view_w    = SCREEN_WIDTH  - panel_px - margin*16      (render_block +0x26)
+  view_h    = SCREEN_HEIGHT            - margin*16      (render_block +0x28)
+  clip left = panel_px + margin*8, clip top = margin*8  (+0x22, +0x24)
+  origin_x  = render_block +0x2A + view_w / 2;  origin_y = render_block +0x2C + view_h / 2   (0x46DE00)
+  ```
+  So the view is centred in the part of the screen right of the panel, and vertically on the full height: the
+  X shift is half the panel's width: the panel is 100/640 of the screen wide (rev/ui.md "Side panel"), 100 px at
+  640x480, so 50 px, the measured offset (live `origin_x` 270 = 100 + 340/2; one read of 0x59CD7C would confirm
+  the table's value). Not a projection quirk: a renderer that draws the 3D view beside a side panel centres it
+  the same way.
 - **`Q` is itself one of the flyby `ZOOM` channel's blended fields** - see "The AI-script zoom channel" below;
   "zoom" changes effective FOV, not just pitch+bend.
 - K can change: a camera-preset blend mechanism (two variants - a multi-frame ease and a single-step blend, see
@@ -481,6 +497,15 @@ preset ease. Nothing advances the preset: the zoom blend sets it. Manual zoom ke
 slot 4) and ease every field, Q included, so a manual zoom changes the field of view whenever the slot's Q
 differs. Other resolutions have their own rows.
 
+Which record (pop3-rev `docs/for-open-populous.md` §16, ported 2026-12-23): the row is `vconfig_index`
+(0x89C6EE), re-picked every frame and after a resolution change by `get_vconfig_index(width, height)` as the row
+whose stored width / height is closest to the window's; the column is `vconfig_index_start` (0x89C6EC), set only
+by a direct jump (ui_cmd 0x26-0x29 = slots 0-3 through 0x479F00 category 0xC, each with the multi-frame ease;
+none of the four has a key in the default keymap) - there is no "next / previous preset" command (a wrap-around
+stepper exists but is never called). The script zoom above reads columns 0, 2 and 3 of the current row and never
+the player's column, so the two do not interact. The script range is therefore fully known: z = 100 is sub 3
+exactly (10.55°, Q 79186 at 640 × 480), no extrapolation past z = 80 is needed.
+
 ### Flyby timing [exe, measured]
 A flyby's keyframe `start` and `duration` values are **tenths of a second**, not turns, and the flyby runs on
 drawn frames, not on the simulation:
@@ -591,3 +616,7 @@ All eight commands are plain inc/dec pairs reachable only through the player-com
 caller found) - most likely an original-developer free/debug camera scheme rather than anything exposed to
 players in the shipped game, but not confirmed either way. Not pursued further: no corresponding feature in our
 own `camera.rs`/`flyby.rs`, and no evidence this was ever player-facing.
+**Settled 2026-12-23 (default keymap 0x5D5DE8):** the min/max pair (ui_cmd 0x32-0x35) has no key at all; the
+others (0x36-0x3D) sit on F6 / F7 with Ctrl, Shift or Ctrl + Shift, bindings flagged cheat-mode only (rev/ui.md
+"Pause, game speed and cheat-mode keys"), and their globals are read only by the landscape drawer around
+0x46E9C0: a developer's render-tuning aid. Nothing to implement.

@@ -94,8 +94,11 @@ on.
   balloon's people stand at its altitude (`GameMap::altitude`), so a shaman casts farther from one. The headcount
   counts them In boat / In balloon.
 - A shaman aboard casting out of range waits (`GameMap::walk_to_cast`, `Unit::ride_to_cast`): her vehicle does not set
-  off by itself, and she casts as soon as it has been taken within her range (from a balloon's altitude, farther)
-  (rev/vehicles.md "Vehicle huts: crew and wood trips" [exe]). She casts nothing while she takes her seat (the 7
+  off by itself, and she casts as soon as it has been taken within her range (from a balloon's altitude, farther).
+  The original's own differs [exe]: she takes the driver's seat and her vehicle carries her towards the target,
+  any tribe's shaman alike (rev/vehicles.md "Vehicle huts: crew and wood trips";
+  [units backlog](../todo/units.md)).
+  She casts nothing while she takes her seat (the 7
   turns of her own boarding, ours for the seat animation's countdown).
 - Aboard, the shaman cannot cast a land bridge (it starts at her feet; `GameMap::can_cast`, the cursor shows it
   invalid), unless the player is a god (`shaman_omni`: it starts at the view). Every other spell can be cast from there [exe].
@@ -122,9 +125,12 @@ the hut itself produces a vehicle", [units backlog](../todo/units.md)]:
   towards the vehicle in the bar (`GameMap::launch_progress`). Mana: none; the traced hut code never references mana, so making a vehicle
   is wood-only [exe, matches a player recollection].
 - Idle crew [exe] (`GameMap::crew_step`, `mill_about`): once a member has been in, he walks to a random point around the
-  hut (`CREW_AROUND` outside its walls [guess]), stands 16-47 turns, and goes to the next; he is still in the crew, sent
+  hut (`CREW_AROUND` outside its walls; the original's: 128 from a point 512 out in front of a boat hut, 1280 to
+  the side of a balloon hut, rev/vehicles.md "Vehicle huts: crew and wood trips"), stands 16-47 turns, and goes to
+  the next; he is still in the crew, sent
   for wood or put in the vehicle from there. Back with wood he waits 8 turns at the door before putting it down.
-- Not followed yet [exe]: the exe's own costs (600 / 1000, where constant.dat says 400 / 300), the vehicle's
+- The costs are the file's [exe]: `constant.dat`'s 400 / 300 replace the exe's 600 / 1000 for the boat and airship
+  huts of the build panel; only the unused second hut types keep the exe's. Not followed yet [exe]: the vehicle's
   door-relative spawn point (ours: `LAUNCH_SEARCH`).
 
 ## In the turn

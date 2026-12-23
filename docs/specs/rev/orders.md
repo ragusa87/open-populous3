@@ -357,6 +357,32 @@ point, heading, target and speed: those of the first leader, never re-read
 water) triggers a search of headings ±170, ±340 ... ±1020/2048, alternating sides, at speed s then 2s; the first
 legal one is taken for a short timer that grows with repeated blocks, then the walker re-steers to its heading.
 With none legal it stands (or slides if on a steep quarter). A panicking person thus slides along walls and coasts.
+
+**How long the way round is kept** (traced 2026-12-23, `walk_sidestep` 0x4E9720, its per-walk-turn tick 0x4E9950
+called from person physics 0x4E7061, reset 0x4E9B40). Fields: `+0x61` detour timer (word), `+0x66` block count
+(byte), `+0x65` clear turns (byte, walk turns since the last detour ended or the last route plan, cap 100).
+```text
+refused step:
+    if clear > 64: count = 0; request a replan (+0xC bit 0x80000000, served next turn unless in heading mode)
+    else count = min(count + 1, 48)
+    first side: count even -> -170 first, odd -> +170; tries k = 0..10: (−s)170, (+s)170, (−s)340, ... ±1020
+    first legal try k: heading = its angle; if timer <= 0: timer = (count + 1) * (k / 2 + 1) / 2   (integer)
+        (a block during a running detour only changes the heading and bumps the count)
+walk turn while detouring: timer -= 1; at <= 0: detour over (+0xC bit 0x800 off, re-steer 0x1000 to +0x57),
+    clear = 0
+walk turn otherwise: clear = min(clear + 1, 100)
+count = 0 and timer = 0 (0x4E9B40, ~39 callers): a new order (0x432DF0), the replan served (0x4D42A0),
+    state entries
+```
+- The timer is in walk turns: the first block after an order or plan (count 1) keeps the way round k/2 + 1
+  turns (1 for ±170 up to 6 for ±1020); count 2 gives 1, 3, 4, 6, 7, 9; at the cap (48) 24 up to 147 turns.
+- The count grows over every block met within 64 walk turns of the previous detour's end; a block after more
+  than 64 clear turns starts again at 0 (a 1-turn detour at ±170: (1 × 1) / 2 = 0, over on the next tick) and asks
+  for a new route, so a walker that meets a fresh obstacle far into its walk replans (corrects "a refused step
+  never replans", rev/people.md "Route planning and following"; heading-mode walkers, the attack kinds, only
+  side-step).
+- A walker standing on a building cell (cell flag 0x2) takes a separate branch: +0xC bit 0x20000000, timer 0, and
+  each tick it heads for that building's door point (0x4044B0) until off the footprint.
 Sound 0x51 (`v_onfire01..03`) is a **scream**, played every turn of a panic run or a burn with no sound attached.
 
 ### Formation membership: exact type match, never mixed [exe]
@@ -474,10 +500,49 @@ marker, every turn: ground light; smoke puff (7/3) at the throttle rate; looping
 count: smoke throttle every 2 turns (<= 12 posts), 4 (<= 21), 8 (<= 32), none above; at 64 posts the
     oldest (else the farthest) is deleted
 ```
-- Guards all aim at the post's cell centre (or the nearest usable cell), arrive within 12 units and face along
-  the ring (a quarter turn from the bearing to the post); they walk back when 6 units off their point or 2048
-  from the post. No slot table and no cap on guards; the circle's radius is emergent (not measured). A group ends
-  as "Vault order, guard-post groups and the multiplayer flag" describes.
+- Guards stand on a **ring of points** handed out by a per-turn pass over kind-11 groups (`0x4EF7F0`, from
+  `main_loop_inner` 0x4EC91A), around a ring controller (class 10 type 0xA, init 0x5027E0: at the post's cell,
+  scan radius `+0x76`/`+0x77` 6 cells, ring radius `+0x74` = 608, state `+0x2D` 0) that the first guard past its
+  approach creates (0x519F10). Traced 2026-12-23; corrects "guards all aim at the post's centre, radius emergent".
+  A group ends as "Vault order, guard-post groups and the multiplayer flag" describes.
+```text
+members, every turn: own-tribe persons in state 10 within 4 cells of the controller's cell whose current group
+    is kind 11 on this controller and past its approach (+0xA9 != 0); n = their count, chained through +0x74
+controller state (+0x79 / +0x7A timers, +0x26 ring angle):
+    0 hold: 6 turns, then r = rand & 31: r < 2 and n >= 6 -> 4; r < 4 and n >= 4 -> 2; else -> 1
+    1 turn: angle += 45 a turn for 6 turns, then 0
+    2 shrink: angle += 45, radius -= 57 a turn down to 152, then 3
+    3 grow:   angle += 45, radius += 57 a turn up to 608, then 1
+    4 wave:   every 2 turns the next slot index (from 0) dances (person sub-state 3, a per-type animation once),
+              until the index passes n or 100, then 1
+points, when n changed or the state is not 0: m = min(n, 100) points, point i at angle +0x26 + i * (2048 / m),
+    controller position + (sin, cos) x R. R = the ring radius, unless one of the 3 x 3 cells round the post
+    fails the guard-cell test (0x43D960: no flags 0x604, land, 4 walkable quarters): then each side's radius is 224
+    if one of its 3 cells failed, else the ring radius, R blended between neighbouring sides by the angle
+slots, only when n changed: each member in chain order takes the nearest free point (squared distance
+    0x450450) into +0xAE; none free (n > 100): a random point
+each member: farther than 12 on either axis from its point: steer at it (0x4E9DD0), sub-state 1; there: hold
+    (sub-state 2), facing a quarter turn from the bearing to the controller; every 16 turns more than
+    (6 + 2) x 256 = 2048 from the controller: walk back to it
+```
+- So for 1, 4 or 12 guards alike the ring is 608 from the post's cell centre (1.2 cells; 224 on a side next to an
+  unusable cell), the guards evenly spread (2048 / n apart), arriving within 12 per axis. The ring turns 45/2048 a
+  turn for 6 turns in every 12 (about 47 degrees, the guards walking round with it); with 4 or 5 guards 1 roll in 8
+  shrinks it to 152 and back (8 + 8 turns); with 6 or more, 1 in 16 shrinks it and 1 in 16 sends a dance round
+  the ring. Nothing caps the guards; past 100 they share points.
+- Live check (the coordinator's): the controller (class 10 type 0xA on the post's cell, not the class 10 type 0x10
+  marker): `+0x74` radius, `+0x26` angle, `+0x2D` state, `+0x70` member count; each guard's `+0xAE` slot, `+0xA9`
+  sub-state, `+0x4F`/`+0x51` its point, distance from the controller's `+0x3D`/`+0x3F`.
+- **The scatter** (tribe_cmd 0x62 at 0x440861..0x4408F0, person state 43 0x4E2FE0): on placement, every person of
+  the placing tribe on the post's cell, not selected (+0x7A bit 0x80), not flagged +0xC bit 0x100000, and in an
+  idle state (per-state flag 0x5A6F79 bit 0x8: states 1, 13, 17, 18, 19, 21, 30; so not someone carrying out an
+  order, e.g. a guard already on a ring) enters state 43 (old state saved in +0x7D). State 43: heading mode on a
+  random heading (rand & 0x7FF into +0x57), walk speed SPEED + rand % (SPEED / 4) (doubled when bloodlusted, as
+  0x4D6660), the walk animation, timer +0x70 = 12; each turn -1; it ends at 0 or on its first refused step
+  (+0xC bit 0x800, a side-step), and the person returns to its type's default state, its idle anchor (+0x68, via
+  0x405090) reset to where it stands (a building cell's door point if it stands on one). No target point: a
+  straight 12-turn run, about 840-1040 units for a brave (file `BRAVE_SPEED` 70), less if blocked. Other tribes'
+  people and wildmen stay. Live check: `+0x2C` 43, `+0x70`, `+0x57`, `+0x5F`, start and end `+0x3D`/`+0x3F`.
 - Object 12 (bank 2 object 5) is the ground-fire scenery, never the guard post. The torches on objects 190-193 are
   ordinary flame faces of the vault of knowledge mesh (type 18), always drawn; nothing lights them.
 - WoodCrack (0x12): a whirlwind hit on a building (25 %) or an earthquake knocking 100 wood off one. BranchSnap

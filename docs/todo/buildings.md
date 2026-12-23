@@ -9,9 +9,13 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   [buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
 - [ ] Blueprint: check the door side (local -z) of kinds other than the boat hut against the original objects
   ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
-- [ ] [spec] A refused plan's message (rev/buildings.md "Building placement: spacing, facing, footprints, styles,
-  add-ons"): where the original shows it and when (ours: by the pointer, while the spot is refused).
-- [ ] [spec] How a computer tribe picks a building's spot: ours tries 48 random cells within 8 of its base [guess].
+- [ ] A refused plan's message as the original (rev/buildings.md "Building placement: spacing, facing, footprints,
+  styles, add-ons"): only after a refused click, shown at once by the pointer, kept while the pointer stays on that
+  cell, gone when it moves to another (ours: shown all the time the spot is refused).
+- [ ] A computer tribe's building spot as the original (rev/ai.md "Worker selection and building sites"): the first
+  acceptable cell on a fixed square spiral out from the AI home point (up to 2000 cells, 3500 and open water at the
+  launch cell for a boat hut), on the side `SET_BUILDING_DIRECTION` allows, reachable on foot from home, one random
+  facing per search (ours: 48 random cells within 8 of its base, facing 0).
 - [ ] Facing and footprints (same section): every kind rotates through 4 shapes from `objects/shapes.dat`; door
   side by facing 0 -z, 1 -x, 2 +z, 3 +x; facing per kind kept for the session, Space turns it (sound 0x26), world
   space. Footprints: huts/warrior/vault 3 x 3, tower/guard post 1, spy 2 x 2, temple 3 x 4, firewarrior 4 x 4, boat
@@ -21,8 +25,10 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Plan jobs as the original (rev/buildings.md "Flattening jobs, levelling and plans"): handed out every 16 turns, by
   conditions ours skips - at most the type's cap of levellers, scenery on the footprint cleared, own non-workers moved
   off it, enemies and vehicles on it waited for.
-- [ ] [spec] How long the jump of a levelling brave lasts (`unit::JUMP_TICKS`: 3 turns' wait and 10 of jump [guess]), and
-  where the circle braves gather on is centred (ours: the footprint's middle).
+- [ ] Levelling jump timing as the original (rev/buildings.md "Flattening jobs, levelling and plans"): 3 turns'
+  wait, a 4-turn jump, the pull on the next turn (8 turns a pull); ours `unit::JUMP_TICKS` waits 3, jumps 10. A shaman
+  or a brave holding wood waits 6 and makes a one-turn hop instead. (The gathering circle's centre, the
+  footprint's middle, already matches.)
 - [ ] Computer tribes' idle brave or shaman entering the first own house with room within 16 cells, and their slow
   join sweep (every ~1024-1279 turns, a plan below a quarter of its hand cap) ([buildings.md
   "Blueprint"](../specs/buildings.md#blueprint), rev/buildings.md "Repairs: who rebuilds a damaged building").
@@ -53,8 +59,10 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   with the hut, passed on when it grows, deleted with it. Draw it that way, not from the level files.
 - [ ] Building debris: the splash where a piece lands in water ([buildings.md
   "Explosion"](../specs/buildings.md#explosion-drawn)).
-- [ ] [spec] Burning building: where a building shape's fire points and their intensity multipliers are in
-  `objects/shapes.dat` (ours: guessed points, `Building::fire_points`); its fires outlive it by 8 turns, ours do not.
+- [ ] Burning building's fires from the shape file (rev/fire.md "A burning building's fire points"): read the
+  shape record's 6 points (x, multiplier, z bytes at +0x1A, 32-unit steps from the shape grid's corner, all-zero =
+  none) instead of `Building::fire_points`' guesses, scale each flame by its multiplier + 1 (32 = a spell fire's),
+  135 turns each, 8 more than the building's 127-turn burn, and left burning if the building goes.
 
 ## Damage
 - [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): flying faces by
@@ -76,25 +84,28 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   (rev/buildings.md "Breeding"): it starts like a just-completed hut, `breed = target - 54`, so an empty hut sends
   out its first brave about 108 turns in (level 1: turns 105 and 108); seed `breed` there
   ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
-- [ ] [spec] The original's star where a bred brave appears: which sprites and how long (ours: our own gold star, 8
-  turns).
+- [ ] The original's star where a bred brave appears (rev/buildings.md "Breeding"): at the hut's door point, not on
+  the brave, `hfx0-0.dat` alpha sprites 1441-1448 looped one frame per drawn frame, 16 turns, sound 0x28 for the
+  local player's tribe (ours: our own gold star on the brave, 8 turns).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
-- [ ] [spec] Hut pre-gathering: where the load goes (ours: kept in hand, delivered to the next size's site)
-  (rev/buildings.md "Who builds the next size"), and the cell order within a ring of the wood search (ours:
-  clockwise from straight out of the door).
+- [ ] Hut pre-gathering as the original (rev/buildings.md "Who builds the next size"): the brave drops its load as
+  wood piles at the hut's door before going back in (ours: kept in hand, delivered to the next size's site); the
+  wood search walks each ring in `data/MWSEARCH.DAT`'s order from the side opposite the door, +z -> +x -> -z -> -x
+  (ours: clockwise from straight out of the door).
 - [ ] Training queue, late arrivals: someone let in while another is still walking in restarts its order and joins the
   back of the queue (rev/buildings.md "The queue at the door"); ours only lets one walk in at a time.
-- [ ] [spec] Training huts: which test holds the queue head back while one trains (every term of the code's
-  admission test is true; two building flags set exactly while someone trains are the candidates), and a live
-  check of the specialist-inside, brave-waiting put-out (rev/buildings.md "The queue at the door",
-  rev/open-questions.md "Training buildings").
+- [ ] [spec] A specialist inside an idle training hut gives way to a brave waiting (rev/buildings.md "The queue at
+  the door"): not checked live (send a warrior into an empty warriors' hut, then a brave).
 - [ ] `game_core::balance`: `Balance::from_constants` (from `pop3_format::constants`, as `SpellStats`); the wood
   topic (`BuildingKind::wood_cost`, tree regrowth) still plain constants; `Balance` in the desync checksum
   ([huts-and-training.md "Balance and game turns"](../specs/huts-and-training.md#balance-and-game-turns)).
 
 ## Reincarnation site
-- [ ] [spec] The levelling's two flags (rev/worship.md "Levelling"): when wildmen are converted and enemies hurt (ours:
-  always), and which trees burn (a scenery flag; ours: every one standing with wood).
+- [ ] The levelling's two flags as the original (rev/worship.md "Levelling"): the site build/rebuild converts
+  wildmen and hurts nobody; only the levelling a dead shaman's spirit makes 5 turns before her rebirth (her tribe without a
+  living shaman, still with people) hurts enemies, and converts nobody (ours: both, always). It sets alight every
+  tree, plant and wood piece on the ground not already burning, with no wood test (ours: every tree standing with
+  wood).
 - [ ] Check the level 7 intro flyby and the site-build input lock do not fight over the camera.
 - [ ] The levelling ring's small sparkles live out their 6 turns instead of going with the levelling.

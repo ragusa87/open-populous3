@@ -5,14 +5,9 @@ Open work on mana (income, distribution, the HUD mana bar). Facts and traced beh
 [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone. Spells
 themselves: [spells.md](spells.md).
 
-## Distribution
-- [ ] [spec] Which spells a computer can pay from its bank (rev/economy.md "Mana distribution and cast cost",
-  `cast_mode`): the check needs a per-spell flag (record +0x1A bit 0); list the spells that have it. Ours lets every
-  learned spell (`GameMap::has_cast`), a guess.
-
 ## Start
-- [ ] [spec] The computer tribes' starting charges (rev/economy.md "Start"): they keep the level's own per-tribe spell
-  charge bytes; which file and offset hold that record? Nothing in level-format.md matches it. Ours starts them full
-  (`SpellBook::from_level`, the same book for every tribe).
-- [ ] [spec] Starting charges in multiplayer (rev/economy.md "Start"): whether only tribe 0 is emptied when the
-  player plays another tribe (each human's tribe?). The single-player case is measured: 3 Blast charges at turn 1.
+- [ ] Starting charges and spells per tribe (rev/economy.md "Start", "Where each tribe's starting spell record
+  comes from"): every tribe starts at 0 charges (the player, each computer from its `cpatr` file's charge bytes, 0
+  in all shipped files; every tribe in multiplayer) and charges from `START_MANA` poured as income; a computer's
+  learned spells are its `cpatr` file's mask (bytes 80-83, `pop3_ai_script::cpatr`), not the level header's.
+  Ours starts the computer tribes full with the level's book (`SpellBook::from_level`, the same for all).

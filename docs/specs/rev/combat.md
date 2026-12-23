@@ -97,8 +97,13 @@ any other order (move 3, self-issued attack 21, casting, guarding, idle)        
   a player's shaman sent to attack looks only at her own cell.
 - Kind 4's issuer was not found (handler 0x433800; no literal `order_set` or template with kind 4), so in practice
   kinds 19 and 28 (unverified).
-- Live check still to run: a player shaman sent to attack, an enemy preacher walking next to her (she should
-  switch to it), an ordinary enemy next to her (no switch).
+- Measured 2026-12-23 [measured] (pop3-rev `docs/cheat.md` "Hut with 3 people inside, live", `priest_look_*.log`):
+  the player's shaman sent at an empty enemy hut (kind 19) hacked it from its walk-in point (step 23/46), and
+  an enemy shaman was dropped on her cell. She switched to it (kind 21, a challenge, then a duel), but only 48
+  turns later: while she hacks (step 46, `+0xA8` 0x2E) the may-scan gate refuses her (kind 19 at sub-state 3 with
+  `+0xA8` 0x2E or 0x35, "Auto-attack"), so she looks only in the 1-2 turns she walks between hacking spots (step
+  23) on a turn of her 4-turn phase. The ordinary-enemy half was not isolated (that enemy's own look starts the
+  fight anyway); it rests on the traced type test.
 
 | Type | +0x18 (no order) | Melee square | +0x19 (some orders) |
 |---|---|---|---|

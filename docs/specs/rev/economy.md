@@ -131,8 +131,14 @@ tribe_cmd 0x4F/0x50/0x51:
     if cmd == 0x51 and charges > 0: charges -= 1; gifted -= 1 if gifted > 0
 AI cast: cost 0 and charges -= 1 when cast_mode == 3, otherwise cost = spell.cost
 cast_mode: 0 = not learned, no charge; 1 = learned, no charge; 3 = has a charge or free-spells
-the check adds, for modes other than 3 on a non-free tribe: spell flag +0x1A bit 0 set and cost <= bank
+the check (0x4C28A0), on a non-free tribe: spell flag +0x1A bit 0 clear -> 0 whatever the mode;
+    mode 3 -> 3; mode 1 -> 1 only if cost <= bank, else 0
 ```
+The flag (spell table `0x5A80D0`, stride 0x3E, byte +0x1A, fixed in the exe: no constant or file writes it), read
+2026-12-23: bit 0 is set for every spell 2-21 (Blast through Teleport, the hidden Armageddon, Bloodlust and
+Teleport included) and clear only for Burn (spell 1, byte 0xBE; the others 0xBF, 0x7F or 0x1F). So any learned
+spell but Burn can be paid from a computer's bank when it has no charge, and Burn cannot be cast through this check
+at all, not even with a charge (only the free-spells cheat gets past it, being tested first).
 So a human cast always pays exactly one charge and no mana; `incoming -= cost` exists but a human cast pushes 0.
 
 ### Charges
@@ -163,12 +169,37 @@ So a human cast always pays exactly one charge and no mana; `incoming -= cost` e
 - `bank = START_MANA` (file 30 000, exe 42 000).
 - Starting charges [exe]: the level load copies the level's per-tribe spell record into the live one and then
   zeroes the player's (tribe 0's) per-spell charge bytes (`0x485EE7`, inside `level_copy_1`); the other tribes keep
-  the level's own bytes. So the player starts every spell at 0 charges, learned or not, and the first charges come
-  from `START_MANA` poured as income ("Mana distribution and cast cost"): `charges = poured / cost`, capped at the
-  max. With the shipped `constant.dat` (30 000, Blast 10 000, max 4) a Blast charged alone starts with 3 charges,
-  not 4; spells charging together split it. The charge reset (`0x41AEB0`, "Charges") that sets every learned
-  spell to its max is not on this path. Measured on level 1 (pop3-rev `mesurements/level1_start_charges.log`):
-  Blast 0 charges at turn 0, 3 at turn 1 with the 30 000 poured, and the fourth only from income, at turn 428.
+  their own CPATR file's bytes, 0 too (next bullet). So the player starts every spell at 0 charges, learned or not,
+  and the first charges come from `START_MANA` poured as income ("Mana distribution and cast cost"): `charges =
+  poured / cost`, capped at the max. With the shipped `constant.dat` (30 000, Blast 10 000, max 4) a Blast charged
+  alone starts with 3 charges, not 4; spells charging together split it. The charge reset (`0x41AEB0`, "Charges")
+  that sets every learned spell to its max is not on this path. Measured on level 1 (pop3-rev
+  `mesurements/level1_start_charges.log`): Blast 0 charges at turn 0, 3 at turn 1 with the 30 000 poured, and the
+  fourth only from income, at turn 428.
+- **Where each tribe's starting spell record comes from** (traced 2026-12-23). The live record is 56 bytes per
+  tribe (`0x96070A` + 0x38 × tribe, same layout as the level header's first 56 bytes, level-format.md `.hdr`):
+  +0 learned-spells mask, +4 buildings mask, +0x14 one byte per spell id (low nibble = its charges, read `& 0xF`
+  by the cast-mode check), +0x34 vehicles mask. Filled at level load by one of three paths:
+  ```text
+  single player (load_level_hdr 0x485660, then level_copy_1 0x485E60 or level_copy_4 0x486160):
+      levels\LEVL2nnn.HDR -> 0x89B741
+      for each opponent i in 1..tribes-1: levels\CPATRnnn.DAT (nnn = header script byte 89 + i - 1, 144 bytes)
+          -> 0x89B9A9 + 0x90 (i-1), its 48 attribute bytes zeroed (rev/ai.md)
+      tribe 0: the campaign record (0x89A3A9) with its charge bytes zeroed, or the header's first 56 bytes
+          (direct level loads copy the header over it after level_copy_1); charges 0 either way in the
+          shipped levels
+      tribe i >= 1: bytes 80..135 of its own CPATR file (its learned spells, buildings, charges, vehicles)
+  multiplayer (process_tribe_cmd, Ghidra `caseD_1b` of `switchD_0043e922`, 0x43ED56:
+      load_level_hdr_2 0x4854C0 then 0x486240):
+      every tribe's record cleared, then its spell and building masks set from the game's setup (0x89BC2A/2E,
+      the block that also holds the lobby's lives option; inferred multiplayer); no charge byte is copied
+  ```
+  So in single player a computer tribe starts with the charges of its CPATR file's bytes 100..131 (byte 100 +
+  spell id), which are 0 in all 58 shipped files: **every tribe starts at 0 charges**, the computer's like the
+  player's, and its first charges come from `START_MANA` poured as income like the player's (the leftover going
+  to its bank, controller type 1). Its learned spells are the CPATR file's mask (bytes 80..83), not the level
+  header's. In multiplayer every tribe, human or computer, starts at 0 charges with the setup's masks; tribe 0 is
+  not singled out.
 - `CONVERT_MANA` (exe 6000) and `SOUL_GRAB` (exe 30 000) exist, but no reader is found yet.
 
 ### The mana bar (HUD)

@@ -11,9 +11,9 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
   CC0 sheets fall back to idle for it.
 
 ## Spotting
-- [ ] [spec] A live check of the shaman's priest look (rev/combat.md "Auto-attack"): sent to attack, an enemy
-  preacher walking onto her own cell: she switches; an ordinary enemy: she does not. A player's order never carries
-  the self-issued flag (traced), so her look is her own cell and people on a player's order use sight at work.
+- [ ] The shaman's priest look while hacking a building (rev/combat.md "Auto-attack", measured): she looks only
+  between hacking spots (the may-scan gate refuses her while she hacks), so an enemy priest on her cell is taken
+  up to a whole hacking round late; check ours does not look while hacking.
 - [ ] Guards (rev/ui.md "A guard's own look"): the original's escort re-steers every 4 turns, ours every turn.
 
 ## Attacking a building

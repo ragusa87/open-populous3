@@ -265,12 +265,14 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   level scripts (ai-scripts.md "Messages") and by the game's own alerts (below).
 - **Alerts** (`game_core::alerts`, rev/ui.md "Alerts, group numbers and tower coverage" [exe]), for the local player
   (Blue), none in the tutorial [ours]; no text, a zoom to the place, the other tribe's colour as a bar along the
-  icon's bottom edge [guess: shape]:
+  icon's bottom edge (the original's: inset from the sides and the bottom, translucent with a 1-pixel outline,
+  rev/ui.md "Alerts, group numbers and tower coverage"):
   - battle (a challenge or a melee starts), preaching (a preacher makes one of the player's sit down) and firebolt (a
     shot hits, 250 turns), each with its picture (176, 179, 178), between the player and another tribe. None within 12
     half-cells of one of the same kind still up, or of one the player deleted in the last 200 turns (16 remembered);
     one within 8 cells of the camera's look point is deleted by the client before its icon falls
-    (`messages::in_sight`), so its place stays quiet 200 turns too [ours];
+    (`messages::in_sight`), so its place stays quiet 200 turns too [ours] (the original remembers only the battle
+    family's places, 800 turns after a Shift + right click, none after a timeout, rev/ui.md same section);
   - spell cast: another tribe's attack spell, when it leaves the shaman, wherever it is; its icon the spell's own
     panel icon, up for 120-720 turns by spell (`alerts::spell_timeout`);
   - worship: the last person to come and pray at a head is another tribe's, once until nobody prays there or the last
@@ -637,6 +639,8 @@ P pauses the simulation only: the camera, hovering, selecting and the HUD keep w
 animations stand still (the drawn moment `SimNow` stops, the glide between ticks holds). Shift + `+` / `-` (or the
 numpad's) step the speed through x1, x2, x4, x8 and resume; the pause menu's Game speed entry cycles it;
 `GAME_SPEED=0|1|2|4|8` sets the start. A label at the top of the view says "Paused" or "Speed xN" when not x1.
+The original steps x1 to x5 one at a time (x33 in its cheat mode), not in the tutorial, and in a networked game
+only in cheat mode (rev/ui.md "Pause, game speed and cheat-mode keys").
 The clock (`SimClock::steps_due`) runs whole tick times (1/12 s), each running the speed's number of ticks, at
 most 4 tick times a frame (a slow frame drops the rest rather than catching up); units glide from where they were
 before the frame's ticks. Everything in the world (flames, smoke, dust, nods, shakes) follows simulation time and

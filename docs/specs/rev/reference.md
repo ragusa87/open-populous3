@@ -104,6 +104,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x41A590 | mana distribution: training share, spell split in id order, debt drain, "nowhere to go" flash and message 1187 - "Mana distribution and cast cost" |
 | 0x41A850 | `advisor_eta` and message 605 - "The mana bar (HUD)" |
 | 0x4C29A0 | `cast_mode`: 0 none, 1 learned without charge, 3 charge or free spells |
+| 0x4C28A0 | cast-mode check (+0x1A bit 0 gate, then charge or bank) |
 | 0x43FBEC | tribe_cmd 0x4F/0x50/0x51 cast: 0x51 costs 0 and one charge |
 | 0x4AC172 | ui_cmd 0x6A/0x6B (spell aim, LMB release): needs `cast_mode` 3, else message 587 |
 | 0x4A4710 | per frame: blink bytes `(frame_counter / k) & 1`, k = 1..7 |
@@ -227,10 +228,14 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4FB270 | trigger handler; prayer count at 0x4FB48D, gauge at 0x4FB71F, drain at 0x4FB788 |
 | 0x4FB1D0 | trigger defaults when created without a level record (`TriggerCount` 1, `PrayTime` 192) |
 | 0x485C82 | level loader, discovery record: kind, reward, availability; a marker (6/10) for each permanent one |
+| 0x485660 | level hdr + CPATR load (opponent spell records) |
+| 0x4854C0 / 0x486240 | multiplayer level load / records cleared, setup masks |
 | 0x4FAAF0 | discovery (6/2) init: state 4, icon sprite, position over a vault's slot 1 or ground + 800 |
 | 0x471C40 | construction renderer (draw class 0xA, buildings in state 1): stage masks `1 << s` / `0x10 << s` from `+0x78`; face loop at 0x4724C3 tests face byte 59 (shown / wood tile 250) |
 | 0x40B170 | a building's mesh `+0x63`: huts a random style (0x6B / 0x77 / 0x83 + size) + tribe × 3, others type table +0x0 |
 | 0x498140 | give a building its wood-stock companion (class 9 type 1, stock = full cost); a built one goes back to state 1 |
+| 0x4BA130 | plan work point (shapes.dat +4/+5 x 64) |
+| 0x4982E0 | gathering point on the circle round the work point |
 | 0x4FACF0 | discovery per turn (state 4): glow, pickup by a person on its cell with order kind 29, hide after +0x7F turns and cinematic, reward after the 82-turn countdown |
 | 0x4FC570 | discovery marker (6/10) per turn (state 8): icon, position, glow (6/8, hfx 1417) 80 below |
 | 0x481550 | discovery cinematic start, by kind: building 0x4819C0, spell 0x4841B0, other 0x4815A0; plus the sparkle burst 0x481490 |
@@ -293,6 +298,34 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4F3280 | `SEND_SHAMEN_DEFENDERS_HOME`: guards (state 10/33, order kind 30) move to the home point |
 | 0x4F6020 | the AI home point: first building site `tribe+0x36A` once set (`+0x5B4`), else `tribe+0x5A2` |
 | 0x4F52D0 / 0x4F52F0 | `SET_BASE_MARKER` (`tribe+0x5B7`, flag 0x10) / `SET_BASE_RADIUS` (`tribe+0x5B8`); read by the base-watch goal 0x4E5B60 |
+| 0x4F42C0 | refresh person availability tier (+0x76 bits 12-14), one tribe per turn - "Worker selection and building sites" |
+| 0x4F3DB0 | SET_BUILDING_DIRECTION setter: tribe+0x5B2 |
+| 0x4F3DC0 | AI site direction gate (tribe+0x5B2, 0-8) |
+| 0x4F6B50 | boat-hut site check: launch cell reaches >= 100 water cells (0x4F6FD0) |
+| 0x4F5D20 | AI builders wanted: constant 2 |
+| 0x4E6880 | VEHICLE_PATROL enqueue (task 27; num, type, 4 markers) |
+| 0x4CA320 | task 18 FETCH_LOST_VEHICLE - vehicles.md "FETCH_LOST_VEHICLE (task 18, 0x4CA320)" |
+| 0x4CAAC0 | task 19 FETCH_FAR_VEHICLE - vehicles.md "FETCH_FAR_VEHICLE (task 19, 0x4CAAC0)" |
+| 0x4E5F30 / 0x4E5F80 | goal evaluators, slow sweep positions 6 / 7 (tasks 18 / 19) |
+| 0x4F9180 / 0x4F9050 / 0x4F92B0 | lost-vehicle pick / ferry pick / far-vehicle pick |
+| 0x4F77E0 / 0x4F7870 | crewed vehicle counts |
+| 0x4F3B20 | vehicle parked by the tribe's settlement area |
+| 0x4F3190 | attack kill credit (task record +0x00 += victim type +0x1E) |
+| 0x485E60 / 0x486160 / 0x4860C0 | level_copy_1 (star-map start) / level_copy_4 (direct load) / win write-back |
+| 0x4E5CA0 | BUILD_VEHICLE goal evaluator (queues task 16) - "Computer players' vehicles" |
+| 0x4E5BF0 | POPULATE_DRUM_TOWER goal evaluator (queues task 7) |
+| 0x4F6A90 | finished boat-hut (13+14) or balloon-hut (15+16) count |
+| 0x4F67B0 | people at rest, not the shaman |
+| 0x43D690 | building busy (+0xA2) or full |
+| 0x4F2440/0x4F2460 | person task claim +0xAF set / test |
+| 0x4F24C0/0x4F2490/0x4F24A0 | vehicle task claim +0xA2 set / get / test |
+| 0x4F3AF0 | ATTACK record's bring_back (+0x27) |
+| 0x4F3B00/0x4F3B10 | pilot mark +0x7F bit 0x1 test / set |
+| 0x4D1D90 | AI boarding pass |
+| 0x4D21E0 | boarding wait (gives up past 1800) |
+| 0x4F39F0 | person stuck (state 33) |
+| 0x49C890 | square spiral (ring order) |
+| 0x4F0F90 | a unit's name text id |
 | 0x499960 | `IS_PRISON_ON_LEVEL`: 1 while the prison pointer `0x8922E8` is set (set by the recount 0x4ECF9E, read by the Lightning bolt 0x512011) |
 | 0x44FBD0, 0x42AF10 | animated texture tiles (anibl0-0.dat), loaded with the tiles - "Effect sprites, animated tiles and the frame clock" |
 | 0x4107F0, 0x5261B0 | tint table: level al0-X, else generated and written to alpha.dat; base folder from the command line - "Alpha tables and colour classes" |
@@ -310,6 +343,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x419790 | `set_tribe_start_pos`: per-tribe level-load bookkeeping, snaps to the shaman's coarse cell |
 | 0x419810 | `clear_tribe_1`: derives the RC anchor from the shaman's position, reserves/flattens its land |
 | 0x419880 | `process_tribe_1`: gives the shaman order-kind 18 "(re)build the RC", target = the anchor |
+| 0x419A20 / 0x419A60 / 0x419A90 | camera follow start / mode / per-frame step and end tests - rev/ui.md "Follow (`\`)" |
 | 0x433A10 | order-kind 18: the shaman's 4-state build/rebuild task (walk, settle, flatten, fire pillars) |
 | 0x467130, 0x46CB90 | `draw_land`, `main_landscape_mesh_generation`: the vertex grid |
 | 0x46DE00 | per-vertex projection with the planet bend |
@@ -346,6 +380,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4509D0, 0x450A70, 0x450B30 | scorch list: add, tick every 16 turns, fade / clear an area |
 | 0x406F40 | building state 3: thrown out, explode, removed (no ashes) (Ghidra: `alloc_spell_blast_or_sinking`) |
 | 0x50D9A0 | earthquake effect 7/0x1A per turn (Ghidra: `process_explode_building`), spawned only by the earthquake spell (spell table effect 26) |
+| 0x50D910 | earthquake init: duration 120, `+0x74 = rand & 3` (way) |
 | 0x50FE60 | effect 7/0xE init: shake one building (−100 wood via 0x4980A0, partial explosion) |
 | 0x4E7FB0, 0x4E8F00 | boat and balloon movement passes (balloon hover height) |
 | 0x466CF0, 0x44FAD0 | balloon hover sample (ground + 560 / 200 by cell flags 0x202); keeps cell flag 0x2 (tall scenery) - "Balloon height, look-ahead and bobbing" |
@@ -365,6 +400,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4EBC20 | slope vector at a position (ground sliding) |
 | 0x4503F0 | horizontal distance between two positions (wrapping, square root) |
 | 0x50C780, 0x50C840 | "prepare rs land" (7/8): init (site height at tribe+0x915), levelling per turn (disc, conversions, sparkle spiral, "Levelling") |
+| 0x50C820, 0x50C830 | levelling flag 1 (convert) / flag 2 (hurt) |
 | 0x4A7EB0 | reincarnation pillar rise/sink: 16 turns of +16 from ground − 256 to ground; sink 32 turns of −8 then delete |
 | 0x4D7FD0 | replace a unit by a new one of another tribe/type (the levelling's and Convert's wildman → brave) |
 | 0x5122E0, 0x512350 | Convert wild (7/0x49, effect state 60): init (life 18/22, sound 0xB4), per turn (8-turn tries, sparkles, "Convert wild") |
@@ -427,6 +463,9 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4A1A30 / 0x4A1680 | Commandee toggle draw / click (tribe +0x93D bit 0x80); 24-cell filter 0x4518C0 |
 | 0x49D540 | colour button click: Shift/Alt in multiplayer queues the alliance toggle (tribe_cmd 0x49, mask 0x9608B6) |
 | 0x44D470 / 0x44A2F0 | tooltip timer and format / tooltip text draw at pointer + (8, 20) |
+| 0x44D2A0 | world tooltip(cell, mode): delay, text, pointer + (8,20) |
+| 0x4AF340 | per-frame world tooltip chooser; placement refusal as mode 7 |
+| 0x49A060 | placement refusal "show now" flag |
 | 0x4206E0 / 0x420100 / 0x4202D0 / 0x41FCE0 | minimap base image / wrap round the focus / dots / rotated 5/6 quad - "Minimap" |
 | 0x523560 | minimap view marker: circle and north needle |
 | 0x451150 / 0x418890 | minimap left click (camera jump, ui command 0x4D) / right click and Enter: planet view toggle |
@@ -446,6 +485,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x512240 | `effect_aod` (per turn, class-7 type 0x13, effect state 20): spawns the falling meteor, then `create_aod` once it's gone - "Angel of Death mechanics" |
 | 0x50A3E2, 0x514F60 | the meteor (type 0x48, effect state 59), init/per turn: invisible, trails 36 "orbiter" spark sprites, spawns the ground shockwave on impact - "Angel of Death mechanics" |
 | 0x514970, 0x5149F0 | "ground shockwave" (type 0x45, effect state 56), init/per turn: a real expanding-then-subsiding terrain-height ring, no sprite - "Angel of Death mechanics" |
+| 0x514C90 / 0x514D00 | AoD spark init / per turn (globe around the meteor, scatter once it is gone) - "Opening cast: the spark globe" |
 | 0x450610 | "reveal(mode, cell)": marks map cells explored (flag 0x8): whole map, disc 5, disc 14 or one cell - "Fog of war" |
 | 0x443910 | fog-of-war apply: `level_flags` bit 0x2 (requested) -> bit 0x4 (active) - "Fog of war" |
 | 0x4E69C0 | "unexplored ahead": own cell or one of the 4 cells ahead along the heading is unexplored - "Fog of war" |
@@ -518,8 +558,11 @@ Record layouts and every function: `pop3-rev/docs/frontend-navigation.md`, `fron
 | 0x458060 | "open_pause_menu" (Esc in a level, page 16) |
 | 0x4FDBB0 / 0x4FDBC0 | pause text fade reset (from open_pause_menu) / main menu text pass (in-game: 0.5 s sine fade-in) |
 | 0x45DB60 / 0x45E730 / 0x45EA00 | Encyclopaedia toggle / frame / click |
+| 0x49D150 | "?" query button click |
 | 0x430BD0 / 0x431C40 | "create_message" / "message_icons_physics" |
 | 0x4AF440 / 0x4AF780 / 0x525650 | "open_message_dialog" / its click / its draw |
+| 0x432160 | records a freed battle alert's place (200/800 turns) |
+| 0x4F0E00 | tower alert upkeep: 96-turn countdown, ends when the held unit dies or fights |
 | 0x5AE310 | `MESSAGE_TEXT`: 156 u16 language text ids, indexed by the `CREATE_MSG_*` / `OPEN_DIALOG` operand |
 | 0x48EA80 / 0x48EAB0 / 0x48EAE0 | script narrative / objective / information message (create + set text) |
 | 0x491040 | `CREATE_MSG_INFORMATION_ZOOM` handler (zoom target, timeout 3000, flags) |
@@ -553,6 +596,8 @@ Record layouts and every function: `pop3-rev/docs/frontend-navigation.md`, `fron
 | 0x4B1E10 | tutorial setup: option bit `0x895DA8` 0x400000 ("tutorial offered"), tutorial flag `0x89C665` 0x4000000, level 0x4F |
 | 0x4C5A40 / 0x4583E0 | menu "Tutorial" / pause "Restart Level" (the tutorial restarts through 0x4B1E10) |
 | 0x486350 | loads `levels/levlspc2.dat` (924 bytes) into 0x89A00D: slot table 0x89A059 (30 x 0x18), special level 0x89A315 = 54 |
+| 0x486450 | load_objective_dat (objectiv.dat, 48 x 16 B, at 0x89917B) - "Campaign bonus objectives" |
+| 0x4E5030 | bonus-objective test, 8 kinds |
 
 ### Unit record [ghidra]
 - `unit_struct`, 0xB3 bytes. Pool of 2000 (`unit_array` 0x8E0428), two free lists split at index 640

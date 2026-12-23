@@ -576,3 +576,70 @@ Part of the original engine analysis ([index](README.md)).
   occupants keep their full sight round the spot they went in at (brave, warrior 5 cells square) and walk out on
   their own attack, one per 4-turn phase; attackers meet them outside before any pull-out ("Occupants defending
   their building").
+- ai-scripts.md / `game_core::ai` worker picks: ours in id order (and 18 cells for the preacher); the original the
+  nearest by availability tiers, with a 9-cell shortcut ("Worker selection and building sites").
+- ai-scripts.md / `ai_place_building`: ours 48 random cells within 8, facing 0; the original a spiral of up to 2000
+  / 3500 tries, a direction gate, a route test, a water check for boat huts, a random facing, and the 2 nearest
+  braves as builders (ours up to the crew) (same section).
+- ai-scripts.md SET_BUILDING_DIRECTION: was "facing (?)", is the site-side gate (same section).
+- ai-scripts.md VEHICLE_PATROL (`VehiclePatrol`): ours loops the route with any parked vehicles; the original
+  recruits firewarriors and drives the route once ("ATTACK, PUT_PERSON_IN_DT and the vehicle tasks",
+  rev/vehicles.md "VEHICLE_PATROL (task 27, 0x4CF970)").
+- `ai_garrison.rs`: the original takes firewarriors or preachers only (nearest of either), one tower per sweep,
+  putting out a brave, warrior or spy inside; ours firewarriors, then warriors, then preachers, every tower with
+  room (rev/ai.md "Rally details, the wildmen task's start check, the drum tower garrison, the flyby tooltip").
+- `ai_vehicles.rs` build: the original caps at population / PEOPLE_PER_* (0 = never); ours 2 per hut
+  (rev/vehicles.md "Building vehicles: STATE_BUILD_VEHICLE (task 16)").
+- `Voyage`: too few vehicles drops the attack (code 6) in the original, ours walks the rest; ours reads bring_back
+  as "vehicles return", the original brings anyone home only on a retreat; EMPTY_AT_WAYPOINT, DONT_USE_BOATS,
+  DONT_GROUP_AT_DT are read once per ATTACK then reset to 0 (rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON
+  (task 20's vehicle part, 0x4CCEB0)").
+- `flyby::tooltip_at`: ours searches 6 cells; the original reads only the exact cell (rev/ai.md "Rally details, the
+  wildmen task's start check, the drum tower garrison, the flyby tooltip").
+- `WildHunt`: ours has no route check; the original, with no owned vehicles, needs a route from the shaman (same
+  section).
+- terrain shading (`shading::general_slope_blend`): ours gives flat cells 0; the original gives flat land 1,
+  lifting its bigfade row by 75 ("Terrain land colour: the bigfade row and brightness").
+- units.md side-steps (`steer::SIDESTEP_HOLD` / panic `DETOUR` 4 turns): the original holds `(count+1)*(k/2+1)/2`
+  turns, up to 147, and a block after 64 clear walk turns replans (rev/orders.md "Formations, guard posts and
+  sidestepping").
+- buildings.md "Camp fire" (`campfire::RING` 400 with 16 points): the original 608, n evenly spaced rotating slots;
+  `campfire::SCATTER` 768: the original runs 12 turns at walk speed on a random heading ("Guard posts (the camp
+  fire)").
+- `work::CREW_AROUND` 384 outside the walls: the original 128 round a point 512 / 1280 off the hut ("Vehicle huts:
+  crew and wood trips").
+- `Unit::ride_to_cast` waits aboard; the original's shaman drives the vehicle to the target (same section).
+- spells.md "Angel of Death": the original's 42 sparks on a turning globe (rev/angel-of-death.md "Opening cast: the
+  spark globe"); ours 36 sparks born one by one.
+- spells.md "Fire lengths": the original's ground fire 24 turns (Lightning) / 22 (Firestorm), a burn cell lights no
+  bare-ground fire; ours 9 turns (rev/fire.md).
+- spells.md Earthquake: the original sinks a half-disc tied to the fissure roll; ours the full disc (rev/fire.md).
+- spells.md Flatten: sparkles turn 91/2048 a turn in the original, ours 64/2048 (rev/spell-effects.md).
+- spells.md Whirlwind: while dissipating the original's segments sit 90 lower (rev/spell-effects.md "Whirlwind
+  mechanics").
+- spells.md "Spell book": computer tribes start full in ours; the original at 0 charges with the `cpatr` mask
+  (rev/economy.md "Start").
+- Spell target: ours a person within a quarter cell of the click; the original the hovered sprite's id
+  (rev/spells.md "Range").
+- buildings.md (`unit::JUMP_TICKS` 3 + 10): the original's jump is 3 wait + 4 jump + 1 pull = 8 turns (about 7 of
+  our ticks) (rev/buildings.md).
+- `Building::fire_points` guessed: the original reads shapes.dat +0x1A, 6 x (x, mult, z) in 32-unit steps from the
+  grid corner, fires of 135 turns, not 127 (rev/fire.md "A burning building's fire points").
+- `Unit::bred` star: the original at the hut's door, hfx 1441-1448, 16 turns; ours 8 turns on the brave
+  (rev/buildings.md).
+- `hut_growth` pre-gather: the original drops the load at the door, ours keeps it in hand; `wood_search_rank` ring
+  order: MWSEARCH from the side opposite the door (rev/buildings.md "Who builds the next size").
+- `GameMap::sweep_levelling`: the original sets the flags per spawner (ours both always) and burns trees, plants
+  and wood piles with no wood test (rev/worship.md "Levelling").
+- Client `discovery.rs` glyph: the original untinted, not `INK`; Shield 414, Bloodlust 415 (rev/worship.md).
+- `placement::refusal`: the original shows it only after a refused click, cleared when the pointer changes cell
+  (rev/buildings.md "Building placement: spacing, facing, footprints, styles, add-ons").
+- buildings.md "Towers": the coverage shape, who answers and the moved alert are now [exe]; coverage is the disc
+  dx^2+dz^2 < (R+1)^2, ours one cell short (docs/todo/ui.md) (rev/ui.md "Call to arms: who answers").
+- ai-scripts.md / `GameMap::ai_record_sortie_damage`: the original counts kills x the victim type's value (brave 1;
+  warrior, preacher, spy 2; firewarrior 3; shaman 5), not hit points or building wear (rev/vehicles.md "The
+  attack's damage budget (task record +0x3A)").
+- `spell_book.rs`: in a star-map campaign the player's spells, buildings and vehicles come from the campaign's
+  carried block, not the level header (rev/levels.md "Campaign bonus objectives").
+- Native tasks 18/19 (`FETCH_LOST_VEHICLE`, `FETCH_FAR_VEHICLE`): not implemented in ours (rev/vehicles.md
+  "FETCH_LOST_VEHICLE (task 18, 0x4CA320)", "FETCH_FAR_VEHICLE (task 19, 0x4CAAC0)").
