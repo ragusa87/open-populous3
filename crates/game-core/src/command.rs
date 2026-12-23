@@ -133,6 +133,8 @@ pub enum Command {
     /// every other order command, since the player does not (and in the original does not either) name which
     /// units are guarding to call them off.
     CancelGuard { player: TribeId },
+    /// `B`: the people around the player's towers with a warrior up go for an enemy there (`GameMap::call_to_arms`).
+    CallToArms { player: TribeId },
     /// A select click on what looks like one of the player's own people but is another tribe's spy settled in that
     /// disguise (units.md "Spies"), with or without a selection: it is not selected, it loses its disguise
     /// (`GameMap::reveal_spy`).

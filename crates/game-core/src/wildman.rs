@@ -16,7 +16,6 @@
 use crate::map::{GameMap, torus_cells, torus_dist2};
 use crate::path::{Ground, Mobility};
 use crate::time::{Every, Tick, Ticks};
-use crate::tribes::TribeId;
 use crate::unit::{Action, UnitKind, cell_of, is_sea};
 
 /// A tree or plant within this many cells is eaten beside: the same radius byte as the shore search
@@ -372,6 +371,7 @@ mod tests {
     use crate::terrain::Heightmap;
     use crate::time::Ticks as T;
     use crate::tribes::Owner;
+    use crate::tribes::TribeId;
 
     fn map_with(land: u16) -> GameMap {
         let mut terrain = Heightmap::new(64);

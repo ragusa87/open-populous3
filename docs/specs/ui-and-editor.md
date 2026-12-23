@@ -309,9 +309,10 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   battle, preach, firebolt, worship, return; `open`: the last one's dialog open).
 - **Alerts in the world**: a separate, already traced record draws a floating label at an event's position
   ("Notifications"); the enemy-spell and preaching triggers are still open there.
-- A separate **tower alert** (rev/ui.md "Watchtower sentry scan and alarm"): a tower garrisoned by a
-  warrior scans its radius for a visible enemy and rallies nearby units into an attack, which raises the "you are
-  in combat" signal; triggered by the player's B key, not every turn. What plays its sound is still open.
+- A separate **tower alert** (`game_core::tower`, rev/ui.md "Alerts, group numbers and tower coverage"): no icon. An
+  enemy in the coverage of one of the player's manned drum towers (buildings.md "Towers"): sound 0x23 on turns 0, 20,
+  24 and 28 of every 32 (0 only when fog hides the place; `stored::alarm`), Space takes the camera there and the
+  alarm stops until it is seen again. Not in the tutorial.
 
 ## Encyclopaedia (not yet implemented)
 The original's in-level help (book button, F1, the panel's "?" mode; rev/menus.md "Encyclopaedia"): the

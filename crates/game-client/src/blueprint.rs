@@ -25,7 +25,7 @@ use game_core::building::{Building, BuildingKind};
 use game_core::campfire;
 use game_core::command::Command;
 use game_core::map::GameMap;
-use game_core::placement::{best_facing, blocked_at, can_plan, plan_refused, shore_ok};
+use game_core::placement::{best_facing, blocked_at, can_plan, plan_refused};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Height above the ground (render units), and grid lines per cell: the mark's grid follows the

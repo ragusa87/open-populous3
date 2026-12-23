@@ -234,7 +234,7 @@ fn cell_of((x, z): (u16, u16)) -> (i32, i32) {
 
 /// Where another tribe's spies hide its people from `player` (rev/ui.md "What the globe shows"): each
 /// finished drum tower of another tribe with a spy inside, its owner, centre (cells) and the spy's sight radius
-/// raised by the ground's height there (`footprints::coverage_radius`) [guess: any garrison slot; the radius the
+/// raised by the ground's height there (`tower::coverage_radius`) [guess: any garrison slot; the radius the
 /// same as the player's own towers' discs].
 pub fn spy_cover(map: &GameMap, player: TribeId) -> Vec<(Owner, (f32, f32), f32)> {
     let Some(r) = map.balance.detection.radius(UnitKind::Spy) else {
@@ -260,7 +260,7 @@ pub fn spy_cover(map: &GameMap, player: TribeId) -> Vec<(Owner, (f32, f32), f32)
             (
                 b.owner,
                 cells((x, z)),
-                super::footprints::coverage_radius(r as i32, h) as f32,
+                game_core::tower::coverage_radius(r as i32, h) as f32,
             )
         })
         .collect()

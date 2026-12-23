@@ -15,9 +15,9 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   speed along the stack; ours clamps).
 - [ ] Message dialog (rev/ui.md "Dialog layout"): wrap the text at the 3D view's width × 5/8 (view width minus
   12/32 of it), block centred in the box, top one button height below the box top. The fill repeated, as ours.
-- [ ] Tower alert (same section): an enemy standing in the player's tower coverage, recorded 96 turns, sound 0x23
-  repeating every 32 turns; Space jumps to it. The "dismiss/clear all notifications" pair is really the
-  group-number display: hold `,` (scan code 0x33) to show grouped units' numbers 1-6.
+- [ ] [spec] Tower coverage and call to arms (rev/ui.md "Watchtower sentry scan and alarm"): the covered cells' shape
+  (ours: a disc), which orders the call leaves alone, which buildings "react" to it, and whether a new sighting moves
+  an alert still up (ours: yes).
 
 ## Panel
 - [ ] Encyclopaedia (ui-and-editor.md "Encyclopaedia", rev/menus.md "Encyclopaedia"): nothing exists. F1,
@@ -57,9 +57,10 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   sprites, once they are game-core objects (client-side today).
 
 ## Keymap and tools
-- [ ] Original keymap (shortcuts.md, dev mode off): F1, S (level status), groups 1-6 (Shift / Alt), camera points
-  Z/X/C/V (Shift stores), `\` follow, Shift+Enter, `L` commandee; Stop and CastSelf have dev keys only. Space's
-  last two meanings (level status once won or lost, camera to the pending combat alert) wait for those features.
+- [ ] Original keymap (shortcuts.md, dev mode off): F1 (needs the Encyclopaedia), `\` follow the follower commanded
+  last; Stop and CastSelf have dev keys only.
+- [ ] [spec] Stored groups (shortcuts.md "Groups and panels"): whether a person can be in two, where Alt + 1-6 looks,
+  what Shift + Backspace goes back to.
 
 ## World editor
 ui-and-editor.md "World editor".

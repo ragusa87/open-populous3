@@ -797,7 +797,7 @@ mod tests {
             "out of reach: it drives"
         );
         (1..300)
-            .find(|n| {
+            .find(|_| {
                 map.tick();
                 life(&map, foe) < full
             })

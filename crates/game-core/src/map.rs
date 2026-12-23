@@ -211,6 +211,9 @@ pub struct GameMap {
     /// The level's messages and the open dialog (message.rs); an open dialog holds the turn
     /// (`Messages::holds_turn`): drivers run no tick until it closes.
     pub messages: crate::message::Messages,
+    /// The last enemy seen in the local player's towers' coverage (tower.rs).
+    #[serde(default)]
+    pub(crate) tower_alert: Option<crate::tower::TowerAlert>,
     /// Every game-balance number the rules read (balance.rs, huts-and-training.md "Balance and game turns"):
     /// `Balance::ours()` everywhere today, never a global - lockstep peers must agree on it.
     pub balance: crate::balance::Balance,
@@ -363,6 +366,7 @@ impl GameMap {
             no_push: false,
             script_ui: Default::default(),
             messages: Default::default(),
+            tower_alert: None,
             balance: crate::balance::Balance::ours(),
         }
     }
@@ -462,6 +466,7 @@ impl GameMap {
             ai: Vec::new(),
             active_flyby: None,
             messages: Default::default(),
+            tower_alert: None,
             user_inputs_disabled: false,
             world_view: [false; TRIBES],
             auto_work: true,
@@ -2309,6 +2314,10 @@ impl GameMap {
                 self.release_patrol(player, &units);
                 None
             }
+            Command::CallToArms { player } => {
+                self.call_to_arms(player);
+                None
+            }
             Command::CancelGuard { player } => {
                 for i in 0..self.units.len() {
                     if self.units[i].owner == player
@@ -2729,6 +2738,7 @@ impl GameMap {
         // (membership isn't owned through the units' own action).
         if !frozen {
             self.tend_spy_meetings();
+            self.tend_tower_alert();
             self.spot_enemies();
             self.tend_attacks();
             self.tend_wrecking();

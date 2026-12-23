@@ -133,6 +133,16 @@ changes: a firewarrior throws `firebolt::TOWER_CELLS` (4) cells farther, reloadi
 ("Firewarrior fire" [exe]); the shaman casts a third farther (`cast_range::range`); a preacher preaches over 5 x 5
 cells round its door instead of 3 x 3 (combat.md "Sermon").
 
+What it watches (`game_core::tower`, rev/ui.md "Alerts, group numbers and tower coverage", "Watchtower sentry scan and
+alarm"): the cells within `coverage_radius` (`<TYPE>_DT_RADIUS` of its occupant, up to half more with the height it
+stands at) of it, a disc [guess: the shape].
+- Each person is looked at every 16 turns: another tribe's, alive, not allied, not invisible, in the local player's
+  coverage (a spy disguised as the player's only in a spy's tower) is the tower alert (`GameMap::tower_alert`) for 96
+  turns, the last one seen in place of the one before [guess].
+- Call to arms (`B`, `Command::CallToArms`; the scripts' `CALL_TO_ARMS`): around each of the tribe's towers with a
+  warrior up it, everyone outdoors in its coverage goes for the nearest enemy there [guess: the nearest], but the
+  shaman and those already fighting, preaching or praying [guess].
+
 ## Construction
 Only these are built and taken apart by braves: villager hut (placed at size 1, it grows later), drum tower, the
 training huts (warrior, firewarrior, temple = preachers, spy), boat hut and airship hut. The reincarnation site,

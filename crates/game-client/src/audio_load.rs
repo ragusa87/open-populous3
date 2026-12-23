@@ -29,6 +29,7 @@ pub fn cues() -> Vec<SoundCue> {
         FlybyStart,
         FlybyCancel,
         MessageNew,
+        FightAlarm,
         MessageBounce,
         DiscoverySpell,
         DiscoveryBuildingPop,

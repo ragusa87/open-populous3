@@ -1493,7 +1493,7 @@ end
     `FLYBY_ALLOW_INTERRUPT` is on — camera only, matching the worked example's own
     `ENABLE_USER_INPUTS` before `FLYBY_CREATE_NEW` (nothing else locks). `FLYBY_SET_EVENT_TOOLTIP` is
     resolved but nothing draws it yet.
-  - Other real `DO` commands (`ai_script.rs`'s module doc keeps the exact list): `SET_NO_BLUE_REINC` (always owner
+  - Other real `DO` commands (`ai_script.rs`'s module doc keeps the exact list): `CALL_TO_ARMS` (buildings.md "Towers"), `SET_NO_BLUE_REINC` (always owner
     0, whichever tribe's script calls it), every `STATE_*` toggle (`crate::ai::state::bit_for` -> `NativeAi`'s
     bitset), `SET_DRUM_TOWER_POS`/`BUILD_DRUM_TOWER` (a drum tower plan placed or topped up at once,
     `GameMap::ai_build_at`), `DELAY_MAIN_DRUM_TOWER`/`BUILD_MAIN_DRUM_TOWER` (gate the engine's own),

@@ -60,6 +60,14 @@ pub struct OnScreen {
 }
 
 impl OnScreen {
+    pub fn unit(&self) -> UnitId {
+        self.id
+    }
+
+    pub fn head(&self) -> Vec2 {
+        self.head
+    }
+
     pub fn new(unit: PickableUnit, feet: Vec2, head: Vec2) -> Self {
         OnScreen {
             id: unit.id,

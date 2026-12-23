@@ -91,6 +91,7 @@ mod smoke;
 mod sparkles;
 mod splash;
 mod status_screen;
+mod stored;
 mod swamp;
 mod swarm;
 mod terrain_mesh;
@@ -251,6 +252,7 @@ fn main() {
                 flyby::FlybyPlugin,
                 site_shot::SiteShotPlugin,
                 messages::MessagesPlugin,
+                stored::StoredPlugin,
                 script_ui::ScriptUiPlugin,
                 tutorial_skip::TutorialSkipPlugin,
             ),

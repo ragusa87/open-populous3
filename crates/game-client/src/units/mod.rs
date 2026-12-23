@@ -970,16 +970,19 @@ pub(crate) fn run_ticks(
     }
 }
 
-/// Space looks at her when nothing before it applies (`keymap::space_action`: turning a plan, skipping a flyby).
+/// Space looks at her when nothing before it applies (`keymap::space_action`: turning a plan, skipping a flyby; a
+/// tower's alert, `stored.rs`).
 fn look_at_shaman(
     keys: crate::keymap::Shortcuts,
     mut rig: ResMut<CameraRig>,
     map: Res<CurrentMap>,
     clock: Res<SimClock>,
     blueprint: Res<crate::blueprint::Blueprint>,
+    answered: Res<crate::stored::Answered>,
 ) {
     let other = crate::keymap::space_action(blueprint.is_active(), crate::flyby::skippable(&map.0))
-        == crate::keymap::SpaceAction::Other;
+        == crate::keymap::SpaceAction::Other
+        && (!keys.dev() || answered.pending(&map.0).is_none());
     if keys.just_pressed(crate::keymap::Shortcut::LookAtShaman)
         && other
         && let Some(cell) = player_shaman_cell(&map.0, &clock)

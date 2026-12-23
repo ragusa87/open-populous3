@@ -104,6 +104,7 @@ pub mod swarm;
 pub mod terrain;
 pub mod time;
 pub mod totem;
+pub mod tower;
 pub mod training;
 pub mod tree;
 pub mod tribes;

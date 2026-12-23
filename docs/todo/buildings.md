@@ -72,12 +72,9 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   turn; no splash ([buildings.md "Foundation"](../specs/buildings.md#foundation-done-game_corefoundation)).
 
 ## Damage
-- [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): one occupant
-  pulled
-  out per 32 turns after 16 turns of shaking (ours: all onto the porch); all thrown out only by a wear hit at old
-  build stage 3 or more, or by fire; a plan counts as defended while anyone not of the attacker's tribe stands on
-  its cells; flying faces by the stage lost; the ±2 is a tilt (ours tilts); at most one alert a turn; Firestorm's
-  blast wears buildings 40 on its first turn ([combat.md "Attacking a building"](../specs/combat.md)).
+- [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): a plan counts as defended
+  while anyone not of the attacker's tribe stands on its cells; flying faces by the stage lost; at most one alert a
+  turn ([combat.md "Attacking a building"](../specs/combat.md)).
 - [ ] Ashes ([combat.md "Ashes"](../specs/combat.md)): the hover text ("damaged ground", our words), the long damage
   smoke over them, the whirlwind's destruction.
 - [ ] Moving ground, level 10 (rev/combat.md "Burning, flooding, attacks and moving ground"): no shake; the
@@ -91,7 +88,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   the shape table's water cells) ([buildings.md "Simulation"](../specs/buildings.md#simulation-done-game_corebuilding-view-only)).
 
 ## Huts, towers, training
-- [ ] Drum tower: a preacher inside converts enemies around the tower ([buildings.md "Towers"](../specs/buildings.md#towers)).
 - [ ] A hut standing when a level loads starts breeding cold (`buildings_from_level` → `Building::new`). Guess, to
   check live: such huts are already well along (maybe ~80 % of the target); if confirmed, seed `breed` there only
   ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).

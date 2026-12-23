@@ -39,6 +39,8 @@ pub enum SoundCue {
     FlybyCancel,
     /// A message's icon appears (`infobnc`, rev/ui.md "Messages: icons and the message dialog").
     MessageNew,
+    /// An enemy stands in one of the player's towers' coverage (`fgtalarm`).
+    FightAlarm,
     /// A message's icon bounces (`infodrp`).
     MessageBounce,
     /// A discovered spell starts flying to the panel (`discopop`).
@@ -233,6 +235,7 @@ impl SoundCue {
             SoundCue::FlybyStart => 0x6F,
             SoundCue::FlybyCancel => 0x6E,
             SoundCue::MessageNew => 0xE3,
+            SoundCue::FightAlarm => 0x23,
             SoundCue::MessageBounce => 0xE4,
             SoundCue::DiscoverySpell => 0x71,
             SoundCue::DiscoveryBuildingPop => 0xCC,

@@ -421,6 +421,10 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "CALL_TO_ARMS" => {
+                self.map.call_to_arms(self.owner);
+                None
+            }
             "SET_NO_BLUE_REINC" => {
                 // The human player's equivalent of `SET_REINCARNATION OFF`: one-way, always targets
                 // blue (owner 0) regardless of which computer tribe's script calls it (ai-scripts.md

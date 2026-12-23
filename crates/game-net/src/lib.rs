@@ -309,6 +309,9 @@ fn encode_command(b: &mut Vec<u8>, command: &Command) {
         Command::CancelGuard { player } => {
             b.extend([21, player.as_u8()]);
         }
+        Command::CallToArms { player } => {
+            b.extend([30, player.as_u8()]);
+        }
         Command::OpenMessage { player, message } => {
             b.extend([25, player.as_u8()]);
             put_id(b, *message);
@@ -612,6 +615,7 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
         }),
         20 => Some(Command::CancelFlyby { player }),
         21 => Some(Command::CancelGuard { player }),
+        30 => Some(Command::CallToArms { player }),
         22 => Some(Command::PlaceTree {
             player,
             at: (c.u16()?, c.u16()?),
@@ -1052,6 +1056,9 @@ mod tests {
                     order: Order::Disguise {
                         tribe: TribeId::Green,
                     },
+                },
+                Command::CallToArms {
+                    player: TribeId::Green,
                 },
                 Command::CancelGuard {
                     player: TribeId::Red,
