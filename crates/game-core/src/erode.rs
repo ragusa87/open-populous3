@@ -195,6 +195,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Erode { at: cell },
+            on: None,
         });
         map.run_cast();
         assert!(

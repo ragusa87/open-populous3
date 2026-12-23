@@ -1199,6 +1199,15 @@ impl Unit {
         self.action = Action::Landing;
     }
 
+    /// The person her coming cast is on, kept while she walks into range.
+    pub(crate) fn aim_on(&mut self, on: Option<UnitId>) {
+        self.cast_on = on;
+    }
+
+    pub(crate) fn aimed_on(&self) -> Option<UnitId> {
+        self.cast_on
+    }
+
     /// Her cast jump, releasing `spell`, cast on the person `on` if any, `CAST_RELEASE` into it
     /// (`UnitEvent::Released`); whether she took it. Ignored while drowning, dying or dead; another order before the
     /// release cancels it.

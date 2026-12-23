@@ -533,6 +533,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Volcano { at },
+            on: None,
         });
         map.run_cast();
         assert!(

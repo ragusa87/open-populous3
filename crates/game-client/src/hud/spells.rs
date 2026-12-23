@@ -764,9 +764,14 @@ fn aim_and_cast(
         valid: valid.is_some(),
     });
     if let (true, Some(spell)) = (mouse.just_pressed(MouseButton::Left), valid) {
+        let on = match hovered.0 {
+            Some(crate::hover::HoverTarget::Unit(id)) => Some(id),
+            _ => None,
+        };
         schedule.issue(Command::Cast {
             player: PLAYER,
             spell,
+            on,
         });
         sounds.write(PlaySound::flat(SoundCue::Click));
         selected.0 = None;

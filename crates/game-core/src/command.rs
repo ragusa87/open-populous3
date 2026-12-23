@@ -12,7 +12,12 @@ use crate::vehicle::VehicleId;
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Command {
     /// A spell aimed at a spot: uses a charge of the player's book (`Spell::kind`), ignored without one.
-    Cast { player: TribeId, spell: Spell },
+    /// `on`: the person the cast is on (the one under the cursor), whose shot follows it (`Spell::follows`).
+    Cast {
+        player: TribeId,
+        spell: Spell,
+        on: Option<crate::unit::UnitId>,
+    },
     /// A spell not aimed (C): uses a charge of `kind` and the shaman casts (its effect comes later).
     CastSelf { player: TribeId, kind: SpellKind },
     /// Stops (true) or resumes the recharge of the player's known spell `kind`.

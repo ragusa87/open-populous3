@@ -506,6 +506,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: crate::spell::Spell::Blast { at },
+            on: None,
         });
         map.run(crate::unit::CAST_RELEASE);
         assert_eq!(
@@ -541,6 +542,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: crate::spell::Spell::Blast { at: near },
+            on: None,
         });
         map.run(crate::unit::CAST_RELEASE);
         assert_eq!(

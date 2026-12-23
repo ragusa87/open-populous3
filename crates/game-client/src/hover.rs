@@ -10,7 +10,7 @@ use crate::grounded::{ground_hit, on_disc};
 use crate::hud::PanelWidth;
 use crate::nature::{HoveredTree, TreeView};
 use crate::ui_button::Interaction;
-use crate::units::selection::{OnScreen, UNIT_HEIGHT, unit_at};
+use crate::units::selection::{OnScreen, UNIT_HEIGHT, unit_in_sprite};
 use crate::units::sprite_material::UnitSpriteMaterial;
 use crate::units::{PLAYER, UnitInput, UnitSprite, UnitView, world_units};
 use crate::wood::{WoodBody, WoodView};
@@ -428,6 +428,7 @@ fn detect(
                     .unit(v.0)
                     .filter(|u| {
                         u.is_alive()
+                            && u.inside.is_none()
                             && !selection.contains(u.id)
                             && !crate::units::unseen(&map.0, u)
                     })?
@@ -441,10 +442,10 @@ fn detect(
                     .0
                     .world_to_viewport(cam.1, gt.translation() + gt.up() * UNIT_HEIGHT)
                     .ok()?;
-                Some(OnScreen::new(u, feet, head))
+                Some(OnScreen::new(u, feet, head).at_depth(depth))
             })
             .collect();
-        let unit = unit_at(c, &people).map(|p| p.id());
+        let unit = unit_in_sprite(c, &people).map(|p| p.id());
         let ground = ray
             .zip(ground_t)
             .and_then(|(r, t)| on_disc(&map.0.terrain, rig.focus, &params.0, r.get_point(t)))

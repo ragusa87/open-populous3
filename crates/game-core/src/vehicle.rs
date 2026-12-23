@@ -2041,6 +2041,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: crate::spell::Spell::Blast { at: target },
+            on: None,
         });
         assert!(
             !until(&mut map, 100, |m| !m.effects.is_empty()

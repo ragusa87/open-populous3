@@ -22,9 +22,6 @@ pub const STANDARD_SPEED: i32 = 1400;
 pub const LAUNCH_HEIGHT: i32 = 0x60;
 /// How far away a shield sends it: 8 cells.
 pub const DEFLECTED: i32 = 8 * WORLD_UNITS_PER_CELL as i32;
-/// A cast aimed within this much of a person, on both axes, is a cast on that person [ours: the command carries only
-/// the point the cursor gave, the person's own a moment before]: a quarter of a cell.
-pub const ON_PERSON: i32 = WORLD_UNITS_PER_CELL as i32 / 4;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SpellShot {
@@ -105,19 +102,24 @@ pub fn fly(at: (u16, u16), h: i32, aim: (u16, u16, i32), speed: i32) -> ((u16, u
 }
 
 impl crate::map::GameMap {
-    /// The person a cast of `spell` is on, if its shot follows one: the nearest within `ON_PERSON` of its aim.
-    pub(crate) fn cast_on(&self, spell: &Spell) -> Option<UnitId> {
-        let to = spell.aim_point().filter(|_| spell.follows())?;
+    /// The person a cast of `spell` is on: the one its command carries (the hovered person, rev/spells.md "When a
+    /// click is on a person" [exe]: no distance rule), if its shot follows one and that person is still out in the
+    /// open.
+    pub(crate) fn cast_on(&self, spell: &Spell, on: Option<UnitId>) -> Option<UnitId> {
+        on.filter(|_| spell.follows()).filter(|&id| {
+            self.unit(id)
+                .is_some_and(|u| u.is_alive() && u.inside.is_none())
+        })
+    }
+
+    /// A living person out in the open standing exactly at `at`, the lowest id: whom a computer's cast aimed at a
+    /// person's place is on.
+    pub(crate) fn person_at(&self, at: (u16, u16)) -> Option<UnitId> {
         self.units
             .iter()
-            .filter(|u| u.is_alive() && u.inside.is_none())
-            .map(|u| {
-                let d = (torus_delta(to.0, u.x).abs(), torus_delta(to.1, u.z).abs());
-                (d.0.max(d.1), u.id)
-            })
-            .filter(|&(d, _)| d <= ON_PERSON)
-            .min_by_key(|&(d, id)| (d, id.raw()))
-            .map(|(_, id)| id)
+            .filter(|u| u.is_alive() && u.inside.is_none() && (u.x, u.z) == at)
+            .map(|u| u.id)
+            .min_by_key(|id| id.raw())
     }
 
     /// `spell` leaves `player`'s shaman, counted as cast (`CastCount`), as a shot; without a living shaman it takes
@@ -191,7 +193,7 @@ impl crate::map::GameMap {
             } else if there {
                 self.spell_shots.retain(|other, _| other != id);
                 let spell = shot.spell.moved_to(shot.at);
-                dirty.extend(self.take_effect(shot.owner, spell));
+                dirty.extend(self.take_effect(shot.owner, spell, shot.follows));
                 continue;
             }
             if let Some(s) = self.spell_shots.get_mut(id) {
@@ -297,11 +299,23 @@ mod tests {
         let s = map.shaman_of(TribeId::Blue).unwrap();
         let at = (s.x.wrapping_add(1500), s.z);
         let foe = map.spawn(TribeId::Red, UnitKind::Brave, at).id;
-        let near = (at.0.wrapping_add(100), at.1);
-        assert_eq!(map.cast_on(&Spell::Lightning { at: near }), Some(foe));
-        assert_eq!(map.cast_on(&Spell::Swamp { at: near }), None, "the ground");
-        let far = (at.0.wrapping_add(200), at.1);
-        assert_eq!(map.cast_on(&Spell::Lightning { at: far }), None);
+        let far = (at.0.wrapping_add(3000), at.1);
+        assert_eq!(
+            map.cast_on(&Spell::Lightning { at: far }, Some(foe)),
+            Some(foe),
+            "the person the command carries, however far its point"
+        );
+        assert_eq!(
+            map.cast_on(&Spell::Swamp { at }, Some(foe)),
+            None,
+            "the ground"
+        );
+        assert_eq!(
+            map.cast_on(&Spell::Lightning { at }, None),
+            None,
+            "no distance rule"
+        );
+        assert_eq!(map.person_at(at), Some(foe));
         map.launch(TribeId::Blue, Spell::GhostArmy { at }, Some(foe));
         let to = (at.0, at.1.wrapping_add(400));
         let u = map.unit_mut(foe).unwrap();

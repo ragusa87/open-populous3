@@ -107,8 +107,15 @@ pub fn encode(msg: &Message) -> Vec<u8> {
 /// `Order::Disguise` a `u8` tribe, one of `Order::Arson` a `u32` building id.
 fn encode_command(b: &mut Vec<u8>, command: &Command) {
     match command {
-        Command::Cast { player, spell } => {
+        Command::Cast { player, spell, on } => {
             b.extend([0, player.as_u8()]);
+            match on {
+                Some(id) => {
+                    b.push(1);
+                    put_id(b, *id);
+                }
+                None => b.push(0),
+            }
             if let Spell::Teleport { to: at }
             | Spell::Flatten { at }
             | Spell::Blast { at }
@@ -468,6 +475,11 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
     let (kind, player) = (c.u8()?, TribeId::from_u8(c.u8()?)?);
     match kind {
         0 => {
+            let on = match c.u8()? {
+                0 => None,
+                1 => Some(c.id()?),
+                _ => return None,
+            };
             let spell = match c.u8()? {
                 0 => Spell::LandBridge {
                     from: c.cell()?,
@@ -531,7 +543,7 @@ fn decode_command(c: &mut Cursor) -> Option<Command> {
                 },
                 _ => return None,
             };
-            Some(Command::Cast { player, spell })
+            Some(Command::Cast { player, spell, on })
         }
         1 => Some(Command::Order {
             player,
@@ -806,64 +818,79 @@ mod tests {
                         from: (1, 2),
                         to: (120, -3),
                     },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Blue,
                     spell: Spell::Flatten {
                         at: (5 * 512 + 3, 65535),
                     },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Blue,
                     spell: Spell::Teleport { to: (65535, 7) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Green,
                     spell: Spell::Blast { at: (9, 65535) },
+                    on: Some(Id::from_raw(70_000)),
                 },
                 Command::Cast {
                     player: TribeId::Yellow,
                     spell: Spell::Lightning { at: (512, 7) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Green,
                     spell: Spell::Armageddon { at: (1, 65535) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Red,
                     spell: Spell::Convert { at: (100, 65500) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Yellow,
                     spell: Spell::Hypnotism { at: (65500, 300) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Red,
                     spell: Spell::Volcano { at: (12, 34) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Yellow,
                     spell: Spell::Firestorm { at: (56, 78) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Green,
                     spell: Spell::Earthquake { at: (90, 11) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Blue,
                     spell: Spell::MagicalShield { at: (23, 45) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Red,
                     spell: Spell::Bloodlust { at: (65, 87) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Yellow,
                     spell: Spell::Invisibility { at: (109, 131) },
+                    on: None,
                 },
                 Command::Cast {
                     player: TribeId::Blue,
                     spell: Spell::AngelOfDeath { at: (321, 654) },
+                    on: None,
                 },
                 Command::Order {
                     player: TribeId::Yellow,

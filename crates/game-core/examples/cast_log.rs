@@ -228,6 +228,7 @@ fn main() {
     map.apply(&game_core::command::Command::Cast {
         player: TribeId::Blue,
         spell: Spell::Blast { at: aim },
+        on: None,
     });
     let mut last = state_line(&map, &braves, Some(aim));
     let (mut casting, mut shots, mut hit) = (false, 0, false);

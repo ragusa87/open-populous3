@@ -1119,6 +1119,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: crate::spell::Spell::Blast { at: blast_at },
+            on: None,
         });
         map.run(crate::unit::CAST_RELEASE);
         // The fireball still has to fly in (blast.rs "From cast to effect") before it throws her: wait for that

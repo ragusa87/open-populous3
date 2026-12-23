@@ -855,9 +855,11 @@ impl GameMap {
             let Some(spell) = Spell::at_point(e.spell, at) else {
                 continue;
             };
+            let on = self.person_at(at);
             self.apply(&Command::Cast {
                 player: owner,
                 spell,
+                on,
             });
             if let Some(i) = self.ai_index(owner) {
                 self.ai[i].spell_entry_last_cast[entry] = Some(self.now);
@@ -923,9 +925,11 @@ impl GameMap {
         let Some(spell) = Spell::at_point(kind, at) else {
             return false;
         };
+        let on = self.person_at(at);
         self.apply(&Command::Cast {
             player: owner,
             spell,
+            on,
         });
         true
     }
@@ -1054,9 +1058,11 @@ impl GameMap {
     fn ai_send_spell_attack(&mut self, owner: TribeId, spell: SpellKind, at: (u16, u16)) {
         let origin = self.shaman_of(owner).map_or(at, |s| (s.x, s.z));
         if let Some(spell) = Spell::aimed(spell, at, origin) {
+            let on = self.person_at(at);
             self.apply(&Command::Cast {
                 player: owner,
                 spell,
+                on,
             });
         }
     }

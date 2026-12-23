@@ -201,6 +201,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Firestorm { at },
+            on: None,
         });
         map.run_cast();
         assert!(

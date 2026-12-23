@@ -104,9 +104,12 @@ the band percents are kept in 256ths, truncated (`altitude_scale`, band 4 is 119
 Every spell flies from the shaman as a shot before it takes effect (`spell_shot`, `GameMap::spell_shots`; rev/spells.md
 "From cast to effect"): it leaves her `CAST_RELEASE` (6 turns) into the cast, `LAUNCH_HEIGHT` (96) over her feet, and
 flies straight at the target, 1400 units a turn (Blast's fireball 1000), ticked by `GameMap::tend_spell_shots` before
-the effects. A cast within a quarter of a cell of a person is a cast on that person [ours: the command carries a
-point; the original has no distance, the person hovered on screen (its drawn sprite rectangle under the cursor,
-the frontmost) is the target, rev/spells.md "Range"], whom the shot follows (`Spell::follows`: the original's homing list, rev/spells.md "From cast to effect", [exe];
+the effects. A cast carries the person it is on (`Command::Cast::on`): for the player, the person hovered on screen, the
+frontmost whose drawn sprite rectangle holds the cursor (`units::selection::unit_in_sprite`, half as wide as tall
+[guess]; never one inside a building, a drum tower's platform included); for a computer, the person standing on the
+point it aimed at (`GameMap::person_at`). No distance rule (rev/spells.md "Range", "When a click is on a person"
+[exe]); kept while she walks into range, dropped once that person is inside a building or dead. The shot follows
+that person (`Spell::follows`: the original's homing list, rev/spells.md "From cast to effect", [exe];
 the others keep the cast point). Where it lands the spell takes effect
 (`GameMap::take_effect`), unless a shielded enemy of its tribe stands on that cell: Blast, Lightning, Whirlwind and Swarm
 shots then fly on to a random point 8 cells away, now the shield's tribe's, and again from there. A gift's spell (a stone

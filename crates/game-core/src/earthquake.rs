@@ -450,6 +450,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Earthquake { at },
+            on: None,
         });
         map.run_cast();
         assert!(

@@ -721,6 +721,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at: AT },
+            on: None,
         });
         assert_eq!(map.units, before);
     }

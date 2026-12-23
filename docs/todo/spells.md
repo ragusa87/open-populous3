@@ -5,12 +5,6 @@ Open work on spells (casting, every spell's effect and look, the spell panel's a
 that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 
 ## Casting
-- [ ] A spell's target person (rev/spells.md "Range", "When a click is on a person"): the original has no distance
-  rule; the hovered person (its drawn sprite rectangle holding the cursor, the last drawn, i.e. frontmost) is the
-  target and the cast carries it. Ours: the command carries a point and a person within a quarter of a cell of it
-  is taken; the client's hover is within `HIT_PX` of the feet-head segment, nearest. Carry the hovered person's id
-  in the cast `Command` instead (and hover by sprite rectangle, frontmost). A person on a drum tower's platform is
-  never hovered by its sprite. (Which shots follow their target is settled: `Spell::follows`.)
 - [ ] Tutorial Blast lesson (`TUTORIAL_AT=blast`; `cargo run -p game-core --example cast_log -- <levl2079.dat>
   <out.log>`, against rev/spells.md "Range"): ours now stops at the marker inside the arrival tolerance,
   walks straight down the slope (half a cell, 4 turns) and casts on the turn after a range check. Still different:

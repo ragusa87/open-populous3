@@ -1346,6 +1346,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::AngelOfDeath { at },
+            on: None,
         });
         map.run_cast();
         assert!(

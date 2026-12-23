@@ -57,6 +57,8 @@ pub struct OnScreen {
     id: UnitId,
     feet: Vec2,
     head: Vec2,
+    /// From the camera: the frontmost is drawn last.
+    depth: f32,
 }
 
 impl OnScreen {
@@ -73,7 +75,20 @@ impl OnScreen {
             id: unit.id,
             feet,
             head,
+            depth: 0.0,
         }
+    }
+
+    pub fn at_depth(self, depth: f32) -> Self {
+        OnScreen { depth, ..self }
+    }
+
+    /// Its drawn sprite's rectangle: from its feet to its head, `SPRITE_ASPECT` of that wide.
+    pub fn sprite_rect(&self) -> Rect {
+        let tall = self.feet.distance(self.head);
+        let mid = (self.feet + self.head) / 2.0;
+        let half = Vec2::new(tall * SPRITE_ASPECT / 2.0, tall / 2.0);
+        Rect::from_corners(mid - half, mid + half)
     }
 
     pub fn id(&self) -> UnitId {
@@ -153,6 +168,19 @@ pub fn selectable(u: &Unit) -> Option<PickableUnit<'_>> {
     (u.owner == PLAYER && u.is_alive() && !u.locked())
         .then(|| u.pickable())
         .flatten()
+}
+
+/// A person's sprite, as wide as this much of its height [guess: our sprites' own proportion].
+pub const SPRITE_ASPECT: f32 = 0.5;
+
+/// The person hovered: the frontmost whose sprite rectangle holds the cursor (rev/spells.md "When a click is on a
+/// person" [exe]: the last drawn).
+pub fn unit_in_sprite(cursor: Vec2, units: &[OnScreen]) -> Option<OnScreen> {
+    units
+        .iter()
+        .filter(|u| u.sprite_rect().contains(cursor))
+        .min_by(|a, b| a.depth.total_cmp(&b.depth))
+        .copied()
 }
 
 /// The unit under the cursor: nearest feet-to-head line within `HIT_PX`.
@@ -920,6 +948,7 @@ mod tests {
             id: Id::from_raw(id),
             feet: Vec2::new(x, 100.0),
             head: Vec2::new(x, 70.0),
+            depth: 0.0,
         }
     }
 
@@ -1590,6 +1619,21 @@ mod tests {
                 }
             ]
         );
+    }
+
+    #[test]
+    fn the_hover_is_the_frontmost_sprite_rectangle_holding_the_cursor() {
+        let units = [at(1, 100.0).at_depth(9.0), at(2, 108.0).at_depth(5.0)];
+        assert_eq!(
+            unit_in_sprite(Vec2::new(104.0, 85.0), &units).map(|u| u.id),
+            Some(Id::from_raw(2)),
+            "both hold it: the nearer the camera"
+        );
+        assert_eq!(
+            unit_in_sprite(Vec2::new(94.0, 85.0), &units).map(|u| u.id),
+            Some(Id::from_raw(1))
+        );
+        assert_eq!(unit_in_sprite(Vec2::new(150.0, 85.0), &units), None);
     }
 
     #[test]

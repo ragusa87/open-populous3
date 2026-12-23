@@ -911,6 +911,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Whirlwind { at },
+            on: None,
         });
         map.run(Ticks::new(30));
         assert!(

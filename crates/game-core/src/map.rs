@@ -1805,7 +1805,7 @@ impl GameMap {
     /// is used before she is there, nor needed to set off. On foot she heads
     /// straight at it, no route (`steer`, at her walking speed and up to a quarter more, drawn now), and never gives
     /// up on her own; aboard a vehicle she waits for the player to bring her within range.
-    fn walk_to_cast(&mut self, player: TribeId, spell: Spell) {
+    fn walk_to_cast(&mut self, player: TribeId, spell: Spell, on: Option<UnitId>) {
         let known = spell.kind().is_some_and(|k| {
             let learned = crate::spell_book::Availability::Known;
             let slot = self
@@ -1821,15 +1821,19 @@ impl GameMap {
             return;
         };
         if self.shaman_of(player).is_some_and(|u| u.aboard.is_some()) {
-            if let Some(u) = self.shaman_mut(player) {
-                u.ride_to_cast(spell);
+            if let Some(u) = self.shaman_mut(player)
+                && u.ride_to_cast(spell)
+            {
+                u.aim_on(on);
             }
             return;
         }
         let roll = self.rng.next_u32();
         if let Some(u) = self.shaman_mut(player) {
             let speed = crate::steer::speed(u.speed, roll);
-            u.walk_to_cast(spell, to, speed);
+            if u.walk_to_cast(spell, to, speed) {
+                u.aim_on(on);
+            }
         }
     }
 
@@ -1842,7 +1846,7 @@ impl GameMap {
             Some(v) => !matches!(v.state, crate::vehicle::State::Moving { .. }),
             None => u.action == Action::Idle,
         };
-        let walking: Vec<(TribeId, Spell, bool, bool)> = self
+        let walking: Vec<(TribeId, Spell, Option<UnitId>, bool, bool)> = self
             .units
             .iter()
             .filter(|u| u.kind == UnitKind::Shaman)
@@ -1851,6 +1855,7 @@ impl GameMap {
                     (
                         u.owner.tribe().expect("a shaman is never a wildman"),
                         spell,
+                        u.aimed_on(),
                         stopped(u),
                         u.aboard.is_some(),
                     )
@@ -1859,7 +1864,7 @@ impl GameMap {
             .collect();
         let check = CAST_RANGE_CHECK.fires(self.now, 0);
         let mut dirty = Vec::new();
-        for (player, spell, stopped, aboard) in walking {
+        for (player, spell, on, stopped, aboard) in walking {
             let in_range = self.out_of_range(player, &spell).is_none();
             if in_range && (stopped || aboard) {
                 let empty = !spell.kind().is_some_and(|k| self.has_cast(player, k));
@@ -1875,7 +1880,7 @@ impl GameMap {
                 } else {
                     spell.at_cell_centre()
                 };
-                dirty.extend(self.apply(&Command::Cast { player, spell }));
+                dirty.extend(self.apply(&Command::Cast { player, spell, on }));
             } else if in_range && check {
                 if let Some(u) = self.shaman_mut(player) {
                     u.halt_to_cast();
@@ -1957,11 +1962,17 @@ impl GameMap {
             self.count_cast(player, kind);
         }
         self.alert_spell(player, &spell);
-        self.take_effect(player, spell)
+        self.take_effect(player, spell, None)
     }
 
-    /// `player`'s `spell` takes effect where it is aimed: its effect starts, or the terrain changes at once.
-    pub(crate) fn take_effect(&mut self, player: TribeId, spell: Spell) -> Option<DirtyRect> {
+    /// `player`'s `spell` takes effect where it is aimed (on person `on`, its shot followed): its effect starts, or
+    /// the terrain changes at once.
+    pub(crate) fn take_effect(
+        &mut self,
+        player: TribeId,
+        spell: Spell,
+        on: Option<UnitId>,
+    ) -> Option<DirtyRect> {
         match spell {
             Spell::Blast { at } => {
                 let config = crate::blast::spell_config(self.tutorial);
@@ -1971,7 +1982,7 @@ impl GameMap {
                 None
             }
             Spell::Lightning { at } => {
-                let person = self.cast_on(&spell).is_some();
+                let person = on.is_some();
                 let caster = self.shaman_of(player).map(|s| (s.x, s.z));
                 let bolt = caster
                     .filter(|_| !person)
@@ -2104,11 +2115,11 @@ impl GameMap {
             return None;
         }
         match command.clone() {
-            Command::Cast { player, spell } if self.out_of_range(player, &spell).is_some() => {
-                self.walk_to_cast(player, spell);
+            Command::Cast { player, spell, on } if self.out_of_range(player, &spell).is_some() => {
+                self.walk_to_cast(player, spell, on);
                 None
             }
-            Command::Cast { player, spell }
+            Command::Cast { player, spell, .. }
                 if !self.can_cast(player, &spell) || !self.use_charge(player, spell.kind()) =>
             {
                 None
@@ -2116,6 +2127,7 @@ impl GameMap {
             Command::Cast {
                 player,
                 spell: Spell::Teleport { to },
+                ..
             } => {
                 self.count_cast(player, SpellKind::Teleport);
                 if let Some(u) = self.shaman_mut(player) {
@@ -2123,9 +2135,9 @@ impl GameMap {
                 }
                 None
             }
-            Command::Cast { player, spell } => {
+            Command::Cast { player, spell, on } => {
                 let spell = self.caster_spell(player, spell);
-                let on = self.cast_on(&spell);
+                let on = self.cast_on(&spell, on);
                 let held = spell.kind().is_some()
                     && self
                         .shaman_mut(player)
@@ -5336,6 +5348,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         assert_eq!(
             (
@@ -5351,6 +5364,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         assert_eq!(map.effects.len(), effects, "no charge left");
         map.apply(&Command::CastSelf {
@@ -5376,6 +5390,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         for _ in 0..60 {
             map.tick();
@@ -5738,6 +5753,7 @@ mod tests {
         map.apply(&Command::Cast {
             player,
             spell: Spell::Teleport { to },
+            on: None,
         });
         assert_eq!(map.units[s].action, Action::Tumbling);
     }
@@ -5766,6 +5782,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: owner,
             spell: Spell::Blast { at },
+            on: None,
         });
         map.run(Ticks::new(crate::unit::CAST_RELEASE.get() - 1));
         assert_eq!(blasts(&map), 0, "her cast jump first");
@@ -5792,6 +5809,7 @@ mod tests {
         map.apply(&Command::Cast {
             player: other_tribe,
             spell: Spell::Blast { at },
+            on: None,
         });
         map.tick();
         assert!(
@@ -6120,6 +6138,7 @@ mod tests {
         let cast = |to| Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Teleport { to },
+            on: None,
         };
         for (to, why) in [
             (at(-9, 0), "lake"),
@@ -6187,6 +6206,7 @@ mod tests {
                 from: start,
                 to: target,
             },
+            on: None,
         });
         assert!(
             matches!(m.units[0].action, Action::Walking { .. }),
@@ -6222,6 +6242,7 @@ mod tests {
                 from: start,
                 to: target,
             },
+            on: None,
         });
         m.run(Ticks::secs(30));
         let u = &m.units[0];
@@ -6254,6 +6275,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         assert!(
             matches!(m.units[0].action, Action::Walking { .. })
@@ -6299,6 +6321,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         m.run(Ticks::new(6));
         m.apply(&Command::Order {
@@ -6321,6 +6344,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         m.tribe_state[0].spells.empty();
         while m.units[0].walking_to_cast().is_some() {
@@ -6345,6 +6369,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Blast { at },
+            on: None,
         });
         let mut log = Vec::new();
         while !matches!(m.units[0].action, Action::Casting { .. }) && log.len() < 400 {
@@ -6411,6 +6436,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
+            on: None,
         });
         assert!(
             near.iter()
@@ -6458,6 +6484,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
+            on: None,
         });
         m.run(Ticks::secs(10));
         assert!(
@@ -6500,6 +6527,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
+            on: None,
         });
         m.run_cast();
         assert!(
@@ -6520,6 +6548,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
+            on: None,
         });
         m.run_cast();
         assert!(
@@ -6556,6 +6585,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Bloodlust { at },
+            on: None,
         });
         m.run_cast();
         assert!(
@@ -6648,6 +6678,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Invisibility { at },
+            on: None,
         });
         m.run_cast();
         assert!(
@@ -6781,6 +6812,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Lightning { at },
+            on: None,
         });
         let dead = |m: &GameMap, id| !m.unit(id).is_some_and(Unit::is_alive);
         m.run(crate::unit::CAST_RELEASE);
@@ -6811,6 +6843,7 @@ mod tests {
         m.apply(&Command::Cast {
             player: TribeId::Blue,
             spell: Spell::Lightning { at },
+            on: None,
         });
         m.run(Ticks::new(crate::unit::CAST_RELEASE.get() + 2));
         assert!(
@@ -6838,6 +6871,7 @@ mod tests {
             spell: Spell::Flatten {
                 at: ((at.0 * 512) as u16, (at.1 * 512) as u16),
             },
+            on: None,
         });
         assert!(m.effects.is_empty(), "her cast jump first");
         m.run_cast();
@@ -6867,6 +6901,7 @@ mod tests {
                 from: aimed_from,
                 to,
             },
+            on: None,
         };
         let bridge = |map: &GameMap| {
             map.effects.iter().find_map(|(_, e)| match e.kind {
@@ -6936,6 +6971,7 @@ mod tests {
                 from: (c, c),
                 to: lake,
             },
+            on: None,
         });
         assert_eq!(
             (m.effects.iter().count(), charges(&m)),
@@ -6948,6 +6984,7 @@ mod tests {
                 from: (c, c),
                 to: past_lake,
             },
+            on: None,
         });
         assert_eq!(charges(&m), before, "out of range: she walks first");
         let walked = (1..600).find(|_| {
@@ -7524,6 +7561,7 @@ mod tests {
             spell: Spell::Teleport {
                 to: slots::cell_centre((c + 4, c)),
             },
+            on: None,
         });
         for _ in 0..100 {
             m.tick();

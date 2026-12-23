@@ -168,6 +168,7 @@ pub fn demo_commands(name: &str, shaman: &Unit) -> Vec<Command> {
             spell: Spell::Teleport {
                 to: (shaman.x.wrapping_add(3 * 512), shaman.z),
             },
+            on: None,
         }],
         _ => Vec::new(),
     }
@@ -279,6 +280,7 @@ pub fn blast_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bo
     map.apply(&Command::Cast {
         player: PLAYER.next(),
         spell: game_core::spell::Spell::Blast { at },
+        on: None,
     });
     map.run(game_core::time::Ticks::new(ticks));
     true
@@ -458,6 +460,7 @@ pub fn invisibility_demo(map: &mut game_core::map::GameMap) -> bool {
     map.apply(&Command::Cast {
         player: PLAYER,
         spell: game_core::spell::Spell::Invisibility { at },
+        on: None,
     });
     map.run(game_core::time::Ticks::new(20));
     true
@@ -700,6 +703,7 @@ pub fn armageddon_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) 
     map.apply(&Command::Cast {
         player: PLAYER,
         spell: game_core::spell::Spell::Armageddon { at },
+        on: None,
     });
     map.run(game_core::time::Ticks::new(ticks));
     true
