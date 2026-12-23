@@ -188,13 +188,16 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   (`on_the_plan`: anyone the attacker may fight, its builders first of all): it goes for the nearest, then back.
   People inside: it hacks `HACK_AT_DOOR` (16) turns without damage (`Action::Hacking` with `evicting`), the
   building shaking, then pulls one of them out, at most one every `PULL_EVERY` (32) turns whoever attacks
-  (`Building::pulled`; one that comes too soon waits there): thrown from the middle towards the door at
-  `PULL_SPEED` (100) with a small lift `PULL_LIFT` [guess: ours does not slide], and a challenge
-  (`Approach::PulledOut`) starts with it already `Shoved`, the attacker charging at it by the door. The fight
-  over, the winner goes in by the door: the attacker back onto the building from its door
-  (`Unit::resume_after_fight`, so 16 more turns before its next pull), the one pulled out back inside
-  (`Unit::return_after_fight`, an `Order::Enter` chained by `go_idle`; the original's stays outside, idle, and
-  only one that went out on its own walks back in: rev/combat.md "Occupants defending their building"). The
+  (`Building::pulled`; one that comes too soon waits there): carried from the middle straight out along the door
+  line (`challenge::Role::Carried`, `carry_point`: `CARRY_SPEED` 130 a turn for `CARRY_TICKS` 18, about 4.7 cells,
+  some 2 cells past the door; measured, rev/combat.md "Measured with blind occupants"), in a challenge
+  (`Approach::PulledOut`), the attacker charging at it by the door; set down, it waits for the charge. The fight
+  over: the attacker back onto the building from its door (`Unit::resume_after_fight`, so 16 more turns before its
+  next pull); the one pulled out stays outside, idle. An occupant that went out on its own to fight walks back in
+  once its fight is behind it (`Unit::return_after_fight`, an `Order::Enter` chained by `go_idle`). An attacker
+  inside the building (walking in, hacking) challenged there is carried out the same way, then goes back to the
+  building (rev/combat.md "Occupants defending their building"); one that goes for someone it sees from there
+  goes back to it too [ours: the original's kept order, not traced for this case]. The
   people of a building at build stage 3 or 4 are thrown out together by the first piece it loses (below), which
   is when they all fight by it. Empty: it
   walks to a spot round the middle at the type's reach (`hack_reach`: huts, gate, boat and balloon huts 256; drum

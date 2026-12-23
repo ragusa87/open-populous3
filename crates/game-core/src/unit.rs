@@ -2664,7 +2664,9 @@ impl Unit {
     /// "Resuming a fight cut short by a push").
     pub(crate) fn join(&mut self, action: Action) {
         debug_assert!(action.link().is_some() || matches!(action, Action::Listening { .. }));
-        if let Action::Attacking { target, .. } = self.action {
+        if let Action::Attacking { target, .. } = self.action
+            && self.resume_attack.is_none()
+        {
             self.resume_attack = Some(target);
         }
         (self.route, self.planned, self.teleport_to, self.spell) = (Vec::new(), false, None, None);
@@ -2800,6 +2802,11 @@ impl Unit {
             },
             Role::Shoved if self.motion.is_still() => Role::Waiting,
             Role::Shoved => Role::Shoved,
+            Role::Carried { to } if self.stroll_towards(to, crate::challenge::CARRY_SPEED) => {
+                self.planned = false;
+                Role::Waiting
+            }
+            Role::Carried { to } => Role::Carried { to },
         }
     }
 

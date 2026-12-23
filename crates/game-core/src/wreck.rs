@@ -7,11 +7,9 @@ use crate::building::{Building, BuildingId, BuildingKind};
 use crate::challenge::{Approach, Challenge, Role};
 use crate::event::WorldEvent;
 use crate::map::GameMap;
-use crate::motion::{Motion, Velocity};
 use crate::terrain::DirtyRect;
 use crate::time::{Countdown, Every, Ticks};
 use crate::unit::{Action, Target, UnitId, isqrt, torus_delta};
-use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Hacking without damage in the middle before pulling one of its people out ("Attacking a building" step 37
 /// [exe]).
@@ -56,10 +54,6 @@ pub const SHAKE_TICKS: u16 = 6;
 pub const WEAR_DECAY: Every = Every::new(4);
 /// After a piece of wood is lost to wear, nobody repairs the building for this long (constant.dat value).
 pub const REPAIR_DELAY: Ticks = Ticks::new(1200);
-/// Someone pulled out of a building is thrown from its door at this speed per turn (exe), lifted by this much so it
-/// carries about as far as the original's slowing slide (guess).
-pub const PULL_SPEED: i32 = 100;
-pub const PULL_LIFT: i16 = 24;
 
 /// Where `prison` is attacked from, for good, by someone at `from`: `PRISON_REACH` from its centre on `from`'s side,
 /// pushed out of its walls (the cells it stands on) in `PRISON_STEP` steps ("Attacking a building" steps 52/53 [exe]: the original draws the
@@ -464,14 +458,15 @@ impl GameMap {
         self.go_hack(i, b);
     }
 
-    /// Unit `i` in the middle pulls one of the people inside `building` out, thrown from where it stands towards the
-    /// door, and challenges them by the door. The attacker goes back to the building once the fight is behind it, the
-    /// one pulled out back in. False when nobody is inside.
+    /// Unit `i` in the middle pulls one of the people inside `building` out: carried from where it stands straight
+    /// out along the door line (`challenge::carry_point`), and challenges them there. The attacker goes back to the
+    /// building once the fight is behind it; the one pulled out stays outside ("Measured with blind occupants").
+    /// False when nobody is inside.
     fn pull_out(&mut self, i: usize, building: BuildingId) -> bool {
         let Some(b) = self.building(building) else {
             return false;
         };
-        let (door, site) = (b.door(), (b.x, b.z));
+        let (door, middle) = (b.door(), b.middle());
         let from = (self.units[i].x, self.units[i].z);
         let pulled = (0..self.units.len()).find(|&j| {
             self.units[j].is_alive()
@@ -483,16 +478,7 @@ impl GameMap {
         let Some(j) = pulled else {
             return false;
         };
-        let (dx, dz) = (torus_delta(from.0, door.0), torus_delta(from.1, door.1));
-        let d = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
-        let vel = Velocity::new(
-            (dx * PULL_SPEED / d) as i16,
-            PULL_LIFT,
-            (dz * PULL_SPEED / d) as i16,
-        );
-        let ground = self
-            .terrain
-            .height_at(from.0 as u32, from.1 as u32, WORLD_UNITS_PER_CELL);
+        let to = crate::challenge::carry_point(from, middle, door);
         let (attacker, target): (UnitId, UnitId) = (self.units[i].id, self.units[j].id);
         let base = self.units[i].speed;
         let speed = base + (self.rng.next_u32() % (base as u32 / 4).max(1)) as i32;
@@ -509,10 +495,8 @@ impl GameMap {
         (pulled.x, pulled.z) = from;
         pulled.join(Action::Challenge {
             challenge: id,
-            role: Role::Shoved,
+            role: Role::Carried { to },
         });
-        pulled.motion = Motion::flying(vel, ground);
-        pulled.return_after_fight(site);
         let a = &mut self.units[i];
         a.join(Action::Challenge {
             challenge: id,
@@ -812,22 +796,131 @@ mod tests {
     }
 
     #[test]
-    fn defenders_pulled_out_who_win_go_back_in() {
+    fn a_pulled_out_defender_who_wins_stays_outside() {
         let (mut map, hut, a) = siege(UnitKind::Brave);
         let weak = map.unit(a).unwrap().health.max();
         map.unit_mut(a).unwrap().health = crate::health::Health::new(1, weak);
-        let inside = garrison(&mut map, hut, UnitKind::Spy, 2);
+        let spy = garrison(&mut map, hut, UnitKind::Spy, 1)[0];
+        until(&mut map, 600, |m| m.unit(a).is_none_or(|u| !u.is_alive()))
+            .expect("the attacker loses");
+        map.run(Ticks::new(10));
+        let u = map.unit(spy).unwrap();
+        assert!(u.inside.is_none() && u.heading_into().is_none() && u.queued().is_empty());
+    }
+
+    #[test]
+    fn the_pulled_out_are_carried_out_past_the_door() {
+        let (mut map, hut, _) = siege(UnitKind::Brave);
+        let spy = garrison(&mut map, hut, UnitKind::Spy, 1)[0];
+        until(&mut map, 400, |m| m.unit(spy).unwrap().inside.is_none()).expect("out");
+        let (door, middle) = {
+            let b = map.building(hut).unwrap();
+            (b.door(), b.middle())
+        };
+        until(&mut map, 30, |m| {
+            !matches!(
+                m.unit(spy).unwrap().action,
+                Action::Challenge {
+                    role: Role::Carried { .. },
+                    ..
+                }
+            )
+        })
+        .expect("set down");
+        let u = map.unit(spy).unwrap();
+        let from_middle = crate::unit::isqrt(crate::map::torus_dist2((u.x, u.z), middle) as u32);
+        let door_out = crate::unit::isqrt(crate::map::torus_dist2(door, middle) as u32);
+        assert!(
+            from_middle > door_out + 512,
+            "{from_middle} past the door {door_out}"
+        );
+    }
+
+    #[test]
+    fn an_occupant_who_went_out_on_its_own_and_won_goes_back_in() {
+        let (mut map, hut, a) = siege(UnitKind::Brave);
+        let weak = map.unit(a).unwrap().health.max();
+        map.unit_mut(a).unwrap().health = crate::health::Health::new(1, weak);
+        let warrior = garrison(&mut map, hut, UnitKind::Warrior, 1)[0];
         until(&mut map, 600, |m| m.unit(a).is_none_or(|u| !u.is_alive()))
             .expect("the attacker loses");
         until(&mut map, 300, |m| {
-            inside.iter().all(|&id| {
-                m.unit(id)
-                    .unwrap()
-                    .inside
-                    .is_some_and(|i| i.building == hut)
-            })
+            m.unit(warrior)
+                .unwrap()
+                .inside
+                .is_some_and(|i| i.building == hut)
         })
-        .expect("both back in");
+        .expect("back in");
+    }
+
+    #[test]
+    fn an_attacker_challenged_inside_is_carried_out_then_goes_back_to_the_building() {
+        let (mut map, hut, a) = siege(UnitKind::Shaman);
+        until(&mut map, 400, |m| {
+            matches!(
+                m.unit(a).unwrap().action,
+                Action::Hacking {
+                    evicting: false,
+                    ..
+                }
+            )
+        })
+        .expect("hacking inside");
+        let at = {
+            let u = map.unit(a).unwrap();
+            (u.x.wrapping_add(100), u.z)
+        };
+        let defender = map.spawn(TribeId::Red, UnitKind::Brave, at).id;
+        map.unit_mut(defender).unwrap().health = crate::health::Health::new(1, 100);
+        map.apply(&Command::OrderUnit {
+            player: TribeId::Red,
+            unit: defender,
+            order: Order::Attack {
+                target: Target::Unit(a),
+            },
+        });
+        until(&mut map, 200, |m| {
+            matches!(
+                m.unit(a).unwrap().action,
+                Action::Challenge {
+                    role: Role::Carried { .. },
+                    ..
+                }
+            )
+        })
+        .expect("carried out");
+        until(&mut map, 1500, |m| {
+            m.unit(defender).is_none_or(|u| !u.is_alive())
+                && m.unit(a).unwrap().action.breaking_into() == Some(hut)
+        })
+        .expect("back at the building");
+    }
+
+    #[test]
+    fn a_hacker_who_fights_someone_it_sees_goes_back_to_the_building() {
+        let (mut map, hut, a) = siege(UnitKind::Warrior);
+        until(&mut map, 400, |m| {
+            matches!(
+                m.unit(a).unwrap().action,
+                Action::Hacking {
+                    evicting: false,
+                    ..
+                }
+            )
+        })
+        .expect("hacking inside");
+        let door = map.building(hut).unwrap().door();
+        let enemy = map.spawn(TribeId::Red, UnitKind::Brave, door).id;
+        map.unit_mut(enemy).unwrap().health = crate::health::Health::new(1, 100);
+        until(&mut map, 100, |m| {
+            m.unit(a).unwrap().action.link().is_some()
+        })
+        .expect("fights");
+        until(&mut map, 1500, |m| {
+            m.unit(enemy).is_none_or(|u| !u.is_alive())
+                && m.unit(a).unwrap().action.breaking_into() == Some(hut)
+        })
+        .expect("back at the building");
     }
 
     #[test]

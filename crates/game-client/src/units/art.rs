@@ -259,7 +259,7 @@ fn challenge_pose(role: game_core::challenge::Role, carrying: bool) -> Pose {
         Role::Charging { .. } if carrying => Pose::CarryWalk,
         Role::Charging { .. } => Pose::Walk,
         Role::Shoving { .. } => Pose::Strike,
-        Role::Shoved => Pose::Shoved,
+        Role::Shoved | Role::Carried { .. } => Pose::Shoved,
     }
 }
 

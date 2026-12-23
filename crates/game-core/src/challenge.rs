@@ -50,6 +50,25 @@ pub enum Role {
     Shoving { left: Countdown, speed: i32 },
     /// The target, thrown: waiting again once still.
     Shoved,
+    /// The target, carried straight out of a building to `to` (`carry_point`): waiting again once there.
+    Carried { to: (u16, u16) },
+}
+
+/// Someone carried out of a building moves this far a turn, for this many turns, straight along the door line
+/// ("Attacking a building", "Measured with blind occupants" [measured]: ~130 a turn for 17-19 turns, ~4.7 cells).
+pub const CARRY_SPEED: i32 = 130;
+pub const CARRY_TICKS: i32 = 18;
+
+/// Where someone carried out of a building from `from` ends up: `CARRY_SPEED` × `CARRY_TICKS` from there, along the
+/// way from the building's middle `middle` out to its door `door`.
+pub fn carry_point(from: (u16, u16), middle: (u16, u16), door: (u16, u16)) -> (u16, u16) {
+    let (dx, dz) = (torus_delta(middle.0, door.0), torus_delta(middle.1, door.1));
+    let d = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
+    let reach = CARRY_SPEED * CARRY_TICKS;
+    (
+        from.0.wrapping_add((dx * reach / d) as u16),
+        from.1.wrapping_add((dz * reach / d) as u16),
+    )
 }
 
 /// How a challenge began.
@@ -274,6 +293,11 @@ impl GameMap {
             {
                 continue;
             }
+            let carried = t
+                .action
+                .breaking_into()
+                .and_then(|b| self.building(b))
+                .map(|b| (b.id, carry_point((t.x, t.z), b.middle(), b.door())));
             let sides = (a.owner, t.owner);
             let base = a.speed;
             let speed = base + (self.rng.next_u32() % (base as u32 / 4).max(1)) as i32;
@@ -292,9 +316,16 @@ impl GameMap {
                 challenge: id,
                 role: Role::Charging { to, speed },
             });
+            let role = match carried {
+                Some((building, to)) => {
+                    self.units[j].resume_after_fight(crate::unit::Target::Building(building));
+                    Role::Carried { to }
+                }
+                None => Role::Waiting,
+            };
             self.units[j].join(Action::Challenge {
                 challenge: id,
-                role: Role::Waiting,
+                role,
             });
         }
     }

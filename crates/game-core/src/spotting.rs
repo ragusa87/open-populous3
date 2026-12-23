@@ -159,13 +159,25 @@ impl GameMap {
                 self.first_seen(i, &grid)
             };
             if let Some(target) = found.filter(|&t| !self.units[i].attacks(t)) {
-                if self.housed(&self.units[i]) {
+                let home = self
+                    .housed(&self.units[i])
+                    .then(|| self.units[i].inside.and_then(|x| self.building(x.building)))
+                    .flatten()
+                    .map(|b| (b.x, b.z));
+                if home.is_some() {
                     self.units[i].inside = None;
                 }
                 let guarding = matches!(self.units[i].action, Action::Guarding { .. });
+                let wrecking = self.units[i].action.breaking_into();
                 self.go_attack(i, target);
                 if guarding && self.units[i].attacks(target) {
                     self.units[i].guard_after_fight();
+                }
+                if let Some(site) = home {
+                    self.units[i].return_after_fight(site);
+                }
+                if let Some(b) = wrecking.filter(|_| self.units[i].attacks(target)) {
+                    self.units[i].resume_after_fight(Target::Building(b));
                 }
             }
         }
