@@ -586,6 +586,8 @@ the building's side: its own turn sets the eviction bit when class_counter & 31 
   airborne, the ordinary duel follows (the attacker, held at the door meanwhile, runs at it). While the attacker
   is in pre-fight or fight, its order does not run; the duel over, it resumes the attack from step 30, so a next
   pull of its own comes after a new 16-turn wait at the door (inferred: the resume was not re-read).
+- **Occupants who see the attacker come out by themselves first** ("Occupants defending their building",
+  measured): the shake and the pull-out above only come into play when nobody inside sees the attacker.
 - **Who does what with an attack on a building** (the target scan 0x51C4C0 returns a building as result 3):
   brave, warrior, shaman and a spy in a mixed selection: the door, the pull-outs, the hacking above. The shaman
   deals her 10 a turn (only her animation is idle). A selection of spies alone is armed with arson instead
@@ -621,6 +623,47 @@ accumulator >= threshold (building type +0x2E: 2000; wall 16 000, prison 22 000;
   (100 file) and blasts (`BLAST_DAMAGE_BLDG` 40) feed the same accumulator.
 - "Unusable for a while": a building destroyed this way leaves ashes on its footprint, which cannot be built on
   for about 8.7 min ("Building ashes").
+
+### Occupants defending their building [exe, measured]
+Traced and measured 2026-12-23 (pop3-rev `docs/cheat.md` "Hut with 3 people inside, live",
+`mesurements/hut3_*.log`: level 1, red's big hut with a warrior and 2 braves, the computer AI off, blue braves
+walking up or ordered at it).
+A person inside a building keeps its own auto-attack look and walks out on a hit:
+```text
+every person with a tribe, every turn (unit_processing_class_1_person 0x4D3B3F) -> auto-attack check 0x4D4690:
+  its own rhythm (type mask, every 4 turns for braves and warriors) as anywhere ("Auto-attack")
+  the gate 0x4D44E0 refuses people in a vehicle or tower (+0x9F, firewarriors excepted) - a hut's occupant has
+    +0x9F = 0 (being inside is +0xE bit 0x80), so it is not refused (measured)
+  radius (0x51FF60): not on an order (state 21, housed) -> the type's full sight (type +0x18): brave, warrior 5,
+    preacher 3 (its conversion look), firewarrior 11 (its own shot look), spy and wildman 0 (never)
+  centre: the occupant's own stored position - where it stood when it went in (the walk-in point, measured
+    (2.1, 13.5) for this hut); square of (sight rounded down to even) + 1 cells: 2 cells round for a brave
+  state 21 has state flag 0x8: the look also matches enemy buildings and fights to join, as an idle person's
+a hit -> a self-issued attack (kind 21) like anyone's; the order start (0x432260) calls 0x43D510:
+  a person inside a building (+0xE bit 0x80) starting an order leaves it at once (0x409ED0 -> 0x407490: out of
+    the occupant list, back on the map at its position), except:
+      kind 8 (enter a building) whose target is the building it is in
+      kind 21 for a firewarrior in a tower (it shoots from there); kind 28 for one in a tower within range
+      kind 31
+then the ordinary attack: walk at the enemy, challenge (pre-fight), fight
+```
+Measured with 5 braves ordered at the hut from 4 cells off its door side (about 1.2 cells a second, sub-state 3):
+- The 3 occupants came out within 3 turns of each other as the leading attackers got within 2 cells of their
+  stored cell (turns 7409, 7409, 7410), each on kind 21; none was pulled out, no 16-turn shake happened.
+- Each occupant challenged an attacker (pre-fight: the occupant in sub-state 2, the attacker 1). The challenged
+  attackers, standing at the occupants' spot, then moved straight back out along the door line at a steady
+  ~150 units a turn for ~15 turns (pre-fight sub-state 3, from (2.1, 13.5) to (2.1, 8.8), ~4.7 cells), the
+  occupants following; then the duel ran as usual (state 25 from ~30 turns after the exit). Which pre-fight mode
+  this is and what sets the distance were not read (unverified: not the pull-out throw, which decays from 100).
+- Idle blue braves 2-3 cells from the hut (not ordered) gave themselves an attack on the hut (kind 21 at the
+  building, sub-state 3) the turn after they appeared; the occupants came out one a turn (on their own 4-turn
+  phases) as soon as those braves were in their look. Braves 4 cells off (outside every look) stood 250 turns
+  without anyone coming out.
+- One occupant left once on an order of kind 8 and was back in the next turn, the turn before the real exit
+  (unexplained).
+So the pull-out and the door shake ("Attacking a building") apply only when no occupant sees the attacker:
+occupants that never look (spies, wildmen; a preacher's look only challenges priests), or an attacker coming at
+the building from outside every occupant's square. Not tried live.
 
 ### Burning, flooding, attacks and moving ground [exe]
 Traced 2026-12-08.

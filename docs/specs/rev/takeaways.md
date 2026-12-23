@@ -352,3 +352,6 @@ Part of the original engine analysis ([index](README.md)).
   ([ui.md "Guard the shaman"](ui.md)).
 - **A spell cast on a building targets the building, not its door; Lightning burns any non-fireproof building it
   strikes** [exe] ([spells.md "Range"](spells.md)).
+- **Housed people keep their own enemy look (full sight, round where they went in) and walk out to fight**
+  [exe, measured]: attackers at an occupied hut meet its occupants outside before any pull-out
+  ([combat.md "Occupants defending their building"](combat.md)).

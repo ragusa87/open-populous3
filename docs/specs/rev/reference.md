@@ -268,6 +268,8 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x51A2A0, 0x4391A0 | attack order: chase, wait beside a pre-fight (8 turns), rescan; the wait tick - "Pre-fight waits, settling and juggling" |
 | 0x51A2A0 (+0x2D 3, +0xA8 30/31/37/23/46/52/53) | attack on a building: door, walk in to the middle, 16-turn shake, pull-out, hacking spots - "Attacking a building" |
 | 0x404420, 0x4044B0 | a building's walk-in point (shapes.dat +4/+5 × 64, the footprint's middle) and door point (+6/+7) |
+| 0x43D510, 0x409ED0 | a housed person starting an order leaves its building unless the kind keeps it in; take a person out of its building - "Occupants defending their building" |
+| 0x51FF60 | auto-attack look radius: on an order the kind table's byte, else the type's full sight (firewarrior: height band, +4 in a tower, odd) |
 | 0x51E300 | building defended: people inside, or for a plan an enemy person on its cells |
 | 0x43DAA0, 0x4D44E0 | guard escort (every 4 turns, ±824 box); may-scan gate (kind 30 accepted at 0x4D4644) - "Guard the shaman" |
 | 0x511B04 | Lightning strike: the struck cell's building id, ignite (0x408CB0) - "Range" |

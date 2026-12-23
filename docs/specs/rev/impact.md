@@ -572,3 +572,7 @@ Part of the original engine analysis ([index](README.md)).
   (brave, warrior 5 cells square) and resumes guarding after the fight ("Guard the shaman").
 - spells.md (spell target on a building): the original aims at the building's own position, not its door point;
   ours misses it with Lightning ("Range").
+- combat.md "Attacking a building" / spotting (`spotting::sight_now`: inside a building, no look): the original's
+  occupants keep their full sight round the spot they went in at (brave, warrior 5 cells square) and walk out on
+  their own attack, one per 4-turn phase; attackers meet them outside before any pull-out ("Occupants defending
+  their building").

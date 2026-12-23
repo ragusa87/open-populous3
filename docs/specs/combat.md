@@ -256,7 +256,9 @@ followed each turn (`GameMap::spot_enemies`).
   guarding the shaman, its full sight round itself, any enemy person (rev/ui.md "Guard the shaman"), back to guarding
   once the fight is behind it (`Unit::guard_after_fight`);
   stranded or breaking in, nothing; busy (fighting, panicking, thrown, casting, drowning,
-  entering, inside, dead), no look at all. Someone already attacking what it finds keeps its order.
+  entering, inside, dead), no look at all (the original's people inside a building do look, with their full sight
+  round the spot they went in at, and walk out to fight: rev/combat.md "Occupants defending their building").
+  Someone already attacking what it finds keeps its order.
 - The shaman's look [exe] (rev/combat.md "Auto-attack", `GameMap::priest_seen`): she never looks for an ordinary
   fight. Only while attacking, every 4 turns (phase 0), she checks for a free enemy preacher or shaman (not
   fighting, not listening, alive, visible, not allied, not a spy fooling her) in her square and, on a hit, drops her

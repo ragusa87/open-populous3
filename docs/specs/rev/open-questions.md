@@ -251,3 +251,6 @@ Part of the original engine analysis ([index](README.md)).
   (ui.md "Guard the shaman", "A guard's own look"): the return to guarding after a won fight, live. Lightning on
   a building (spells.md "Range"): whether the HUD accepts a hovered building for it, and whether a plan's cells
   carry its id.
+- Occupants defending their building (combat.md): the pre-fight mode and distance of the challenged attacker's
+  walk back out (~150 units a turn, ~4.7 cells measured); the occupant that left on kind 8 and came back; a hut
+  whose occupants cannot see the attacker (spies inside), live.
