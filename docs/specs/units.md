@@ -99,7 +99,9 @@ standing in for the original's own untranslated coastal-shape table - **both `[o
 turns, 10.7-21 s) after arriving (rev/people.md "Eating at a tree"); while that rest runs only the shore search runs. At the shore
 it drinks `wildman::drink_ticks` (50-99 turns) facing the sea (its first sea neighbour, straight ones first
 [ours]), and looks for a shore again only `wildman::shore_rest` (116-228 turns) after reaching it (rev/preach.md
-"Sermon and wildmen timings"). It arrives within 120 units of its tree on both axes and eats facing
+"Sermon and wildmen timings"). Between searches it strolls (`GameMap::stroll`, same section [exe]): along a random
+heading for 32-63 turns, then standing 64-127, looking another way every 32; the searches go on meanwhile. Ours walks
+to where that heading leads, one of 4 tries that ends on ground it can walk on, or stands [ours]. It arrives within 56 units of its shore spot, and within 120 units of its tree on both axes and eats facing
 it; it gives the walk up after 128 turns (`TREE_WALK_TICKS`) or once the tree is gone, and stops eating once the
 tree is gone (the original first looks in its cell for someone to "notice", state 34: not done). The walk to the
 shore is given up once its spot is no longer shore or after 128 turns (`SHORE_WALK_TICKS`, state 6). No

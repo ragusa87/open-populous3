@@ -49,6 +49,17 @@ pub const REST_STEP: u32 = 4;
 pub const TREE_WALK_TICKS: Ticks = Ticks::new(128);
 /// Within this many world units of its tree on both axes, a wildman has arrived ("Eating at a tree" [exe]).
 pub const TREE_REACH: i32 = 120;
+/// And of its shore spot (state 6, "Sermon and wildmen timings").
+pub const SHORE_REACH: i32 = 56;
+/// Between searches it walks a random way for `STROLL_MIN` + rand(`STROLL_SPAN`) turns, then stands `STAND_MIN` +
+/// rand(`STAND_SPAN`) turns, turning to face another way every `FACE_EVERY` (same section).
+pub const STROLL_MIN: u32 = 32;
+pub const STROLL_SPAN: u32 = 32;
+pub const STAND_MIN: u32 = 64;
+pub const STAND_SPAN: u32 = 64;
+pub const FACE_EVERY: u32 = 32;
+/// The headings tried for a stroll that ends on ground it can walk on [ours: the original just walks into things].
+const STROLL_TRIES: u32 = 4;
 
 /// Where a wildman walks to eat (a tree) or drink (a shore spot).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -68,16 +79,24 @@ pub enum WalkTurn {
 }
 
 /// Its walk this turn: given up once its tree or shore spot is gone or its time is out; at a tree, arrived
-/// within `TREE_REACH` (the shore's arrival is the walk's own end).
+/// within `TREE_REACH`, at the shore within `SHORE_REACH`.
 pub fn walk_turn(walk: GrazeWalk, from: (u16, u16), now: Tick, still_there: bool) -> WalkTurn {
-    let near = |a: u16, b: u16| crate::unit::torus_delta(a, b).abs() <= TREE_REACH;
+    let reach = if walk.drink { SHORE_REACH } else { TREE_REACH };
+    let near = |a: u16, b: u16| crate::unit::torus_delta(a, b).abs() <= reach;
     if !still_there || walk.give_up.is_some_and(|t| now.since(t) >= 0) {
         WalkTurn::GiveUp
-    } else if !walk.drink && near(from.0, walk.at.0) && near(from.1, walk.at.1) {
+    } else if near(from.0, walk.at.0) && near(from.1, walk.at.1) {
         WalkTurn::Arrived
     } else {
         WalkTurn::KeepGoing
     }
+}
+
+/// Whether wildman `u` is on the walk of its stroll.
+fn strolling(u: &crate::unit::Unit, now: Tick) -> bool {
+    matches!(u.action, Action::Walking { .. })
+        && u.graze_walk().is_none()
+        && u.stroll_until.since(now) > 0
 }
 
 fn draw(id: crate::unit::UnitId, now: Tick, salt: u32) -> u32 {
@@ -209,7 +228,7 @@ impl GameMap {
             .filter(|&i| {
                 let u = &self.units[i];
                 u.kind == UnitKind::Wildman
-                    && u.action == Action::Idle
+                    && (u.action == Action::Idle || strolling(u, now))
                     && SEEK_EVERY.fires(now, u.id.raw())
                     && (now.since(u.tree_rest_until) >= 0 || now.since(u.shore_rest_until) >= 0)
             })
@@ -234,6 +253,43 @@ impl GameMap {
                     at: shore,
                     give_up: Some(now + SHORE_WALK_TICKS),
                 });
+            }
+        }
+        for i in 0..self.units.len() {
+            let u = &self.units[i];
+            if u.kind == UnitKind::Wildman && u.action == Action::Idle && u.is_alive() {
+                self.stroll(i);
+            }
+        }
+    }
+
+    /// An idle wildman's stroll: a walk along a random heading, then a stand, looking another way every so often; the
+    /// next one once it is over.
+    fn stroll(&mut self, i: usize) {
+        let now = self.now;
+        let left = self.units[i].stroll_until.since(now);
+        if left > 0 {
+            if (left as u32).is_multiple_of(FACE_EVERY) {
+                self.units[i].facing = (self.rng.next_u32() % 8) as u8;
+            }
+            return;
+        }
+        let walk = STROLL_MIN + self.rng.next_u32() % STROLL_SPAN;
+        let stand = STAND_MIN + self.rng.next_u32() % STAND_SPAN;
+        let u = &mut self.units[i];
+        u.stroll_until = now + Ticks::new(walk + stand);
+        let (from, far) = ((u.x, u.z), u.speed * walk as i32);
+        for _ in 0..STROLL_TRIES {
+            let turn = self.rng.next_u32() % crate::angle::TURN;
+            let (dx, dz) = crate::angle::rotate((0, far), turn);
+            let to = (
+                from.0.wrapping_add_signed(dx as i16),
+                from.1.wrapping_add_signed(dz as i16),
+            );
+            let cell = (cell_of(to.0), cell_of(to.1));
+            if !is_sea(&self.terrain, cell) && self.ground().passable(Mobility::Walk, cell) {
+                self.units[i].start(crate::unit::Order::MoveTo { x: to.0, z: to.1 });
+                return;
             }
         }
     }
@@ -422,17 +478,13 @@ mod tests {
             "test setup: it is grazing"
         );
         map.run(T::new(MEAL_MIN + MEAL_SPAN));
-        assert_eq!(
-            map.unit(w).unwrap().action,
-            Action::Idle,
-            "left on its own after its meal"
-        );
+        let grazing = |map: &GameMap| {
+            let u = map.unit(w).unwrap();
+            matches!(u.action, Action::Grazing { .. }) || u.graze_walk().is_some()
+        };
+        assert!(!grazing(&map), "left on its own after its meal");
         map.run(T::new(SEEK_EVERY.period() * 2));
-        assert_eq!(
-            map.unit(w).unwrap().action,
-            Action::Idle,
-            "resting before the next tree"
-        );
+        assert!(!grazing(&map), "resting before the next tree");
         map.run(T::new(REST_STEP * (REST_MIN + REST_SPAN)));
         let back = (0..300).any(|_| {
             map.run(T::new(1));
@@ -494,13 +546,13 @@ mod tests {
             "facing the sea to the east"
         );
         map.run(T::new(DRINK_MIN + DRINK_SPAN));
-        assert_eq!(map.unit(w).unwrap().action, Action::Idle, "done drinking");
+        let grazing = |map: &GameMap| {
+            let u = map.unit(w).unwrap();
+            matches!(u.action, Action::Grazing { .. }) || u.graze_walk().is_some()
+        };
+        assert!(!grazing(&map), "done drinking");
         map.run(T::new(SEEK_EVERY.period() / 2));
-        assert_eq!(
-            map.unit(w).unwrap().action,
-            Action::Idle,
-            "resting from the shore"
-        );
+        assert!(!grazing(&map), "resting from the shore");
     }
 
     #[test]
@@ -533,15 +585,39 @@ mod tests {
             give_up: None,
         };
         assert_eq!(
-            walk_turn(shore, (1000, 1000), Tick::from_wire(9999), true),
+            walk_turn(shore, (1057, 1000), Tick::from_wire(9999), true),
             WalkTurn::KeepGoing,
-            "the walk's own end"
+            "within 56 on both axes"
+        );
+        assert_eq!(
+            walk_turn(shore, (1056, 944), Tick::from_wire(9999), true),
+            WalkTurn::Arrived
         );
         assert_eq!(
             walk_turn(shore, (0, 0), now, false),
             WalkTurn::GiveUp,
             "no longer shore"
         );
+    }
+
+    #[test]
+    fn with_nothing_in_reach_it_strolls_then_stands_a_while() {
+        let mut map = map_with(64);
+        let w = map.spawn(Owner::Wild, UnitKind::Wildman, AT).id;
+        map.tick();
+        let mut turns = [0u32; 2];
+        while map.unit(w).unwrap().stroll_until.since(map.now) > 0 {
+            let walking = map.unit(w).unwrap().action != Action::Idle;
+            assert!(!walking || turns[1] == 0, "one walk, then it stands");
+            turns[usize::from(!walking)] += 1;
+            map.tick();
+        }
+        assert!((20..=70).contains(&turns[0]), "{turns:?}");
+        assert!((50..=145).contains(&turns[1]), "{turns:?}");
+        let u = map.unit(w).unwrap();
+        assert!(torus_cells(AT, (u.x, u.z)) >= 2, "it went somewhere");
+        map.run(T::new(2));
+        assert!(map.unit(w).unwrap().action != Action::Idle, "off again");
     }
 
     fn eating_wildman(map: &mut GameMap) -> crate::unit::UnitId {

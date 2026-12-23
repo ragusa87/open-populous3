@@ -225,6 +225,10 @@ mod tests {
         let next = map
             .spawn(Owner::Wild, UnitKind::Wildman, cells_off(-2, 2))
             .id;
+        for w in [near, next] {
+            // They stand still.
+            map.unit_mut(w).unwrap().stroll_until = crate::time::Tick::from_wire(1000);
+        }
         map.run(Ticks::new(1));
         assert_eq!(map.unit(near).unwrap().owner, Owner::Wild, "not yet");
         map.tick();

@@ -11,9 +11,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Wildmen: state 34 ("noticing" a person, a
   head or a vehicle nearby); the conversion flash when the levelling disc converts one (7/0x3A, 8 turns) and a new
   id for the brave (ours keeps the wildman's) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
-- [ ] Wildmen leftovers (rev/preach.md "Sermon and wildmen timings"): the idle wander between searches (a random
-  heading 32-63 turns, then standing 64-127 re-facing every 32), arriving at the shore within 56 units, the drink's
-  prop toggle and sounds 0x04/0xBF.
 - [ ] Spies (units.md "Spies"): check ours against the traced player arson rule (spies alone selected: a click on
   a complete foreign building sets it on fire, on a tree too; a mixed selection or a site gives the ordinary
   attack); spies marching with an attack party (re-disguised every 4 × `SPY_CHECK_FREQUENCY` runs of the attack

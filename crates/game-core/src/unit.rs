@@ -825,6 +825,9 @@ pub struct Unit {
     /// A wildman looks for a shore again from this tick (`wildman::shore_rest`).
     #[serde(default)]
     pub(crate) shore_rest_until: Tick,
+    /// A wildman's stroll, its walk then its stand, ends at this tick (`wildman::stroll`).
+    #[serde(default)]
+    pub(crate) stroll_until: Tick,
     /// The tree (position) she is walking to, to cut it once there.
     to_tree: Option<(u16, u16)>,
     /// The piece of wood (position) she is walking to, to pick it up once there.
@@ -980,6 +983,7 @@ impl Unit {
             to_graze: None,
             tree_rest_until: Tick::ZERO,
             shore_rest_until: Tick::ZERO,
+            stroll_until: Tick::ZERO,
             to_tree: None,
             to_wood: None,
             to_house: None,
@@ -1331,6 +1335,7 @@ impl Unit {
         if self.shore_rest_until.since(until) < 0 {
             self.shore_rest_until = until;
         }
+        self.stroll_until = until;
     }
 
     /// The walk to eat or drink it is on, if any.
