@@ -50,7 +50,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | Mouse at the screen edge | scroll that way | same (`edge_push.rs`) |
 | Shift + Z, X, C, V | store a camera point | same with dev mode off (`stored.rs`: the focus and the angle) |
 | Z, X, C, V | go to that camera point | same with dev mode off; in dev mode X: stop order, C: casts a self spell |
-| `\` | follow the follower commanded last | - |
+| `\` | follow the follower commanded last | same; again, or moving the view, ends it (`stored::follow_key`) |
 
 ## Groups and panels
 | Input | Original | Ours |

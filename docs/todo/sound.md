@@ -14,8 +14,7 @@ Open work on sound and music. Facts, the id table and how the client plays them:
 - [ ] The alerted building's creak (`0x34`, no alert state), the Angel of Death's roar and wing flaps (`0xDC`, `0xDB`),
   the reincarnation site's prep and sinking pillars (`0x9E`, `0xC5`), discoveries,
   `noentry`.
-- [ ] The panel's clicks: placement, rotate, wrong, spell/building buttons, page turn, bookmarks, message icons.
-
+- [ ] The panel's clicks left: page turn.
 ## Guesses to replace (tagged in code and sound.md "Playback in the client")
 - [ ] Work sounds every `WORK_EVERY` (8) turns instead of on their animation's sync frame: give the sim or the views
   the frame, then play on it (chop and build drop the sound if the animation changes before that frame, eat and

@@ -173,7 +173,8 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
   not played yet.
 - Interface and voices (`audio_cues.rs`): the selection's bow lines and the order answers by type and crowd size
   1/2/3/4+ (wildmen count as followers), the flyby's start (`0x6F`) and cancel (`0x6E`), a left click on the minimap (`0xDE`, the camera jump's;
-  `hud/minimap.rs`), the menu click (`0x6A`;
+  `hud/minimap.rs`), a camera point kept (`0xDD`) and gone back to (`0xDE`), a spell (`0x73`) or a building (`0x60`)
+  picked on the panel, an armed spell cast (`0x6A`), the menu click (`0x6A`;
   the original's menus are silent, it plays 0x6A only in the Encyclopaedia and the message dialog:
   rev/menus.md "Front-end menus"), a reincarnation site's stones rising (`0x9F`, every second stone,
   "Pillars" [exe]) and each stone head talking once per nod as it tips forward (`0xC1`; the original on its

@@ -135,11 +135,14 @@ impl Plugin for StoredPlugin {
             .init_resource::<History>()
             .init_resource::<Picked>()
             .init_resource::<Answered>()
+            .init_resource::<Followed>()
             .add_systems(
                 Update,
                 (
                     forget_the_old_map,
-                    (group_keys, point_keys, alert_key, arms_key, panel_keys),
+                    (
+                        group_keys, point_keys, alert_key, arms_key, panel_keys, follow_key,
+                    ),
                     (show_numbers, alarm),
                 )
                     .chain()
@@ -156,8 +159,10 @@ fn forget_the_old_map(
     mut points: ResMut<Points>,
     mut history: ResMut<History>,
     mut answered: ResMut<Answered>,
+    mut followed: ResMut<Followed>,
 ) {
     if map.0.now.since(*last) < 0 {
+        *followed = default();
         *groups = default();
         *points = default();
         *history = default();
@@ -219,6 +224,7 @@ fn point_keys(
     shortcuts: Shortcuts,
     mut rig: ResMut<CameraRig>,
     mut points: ResMut<Points>,
+    mut sounds: MessageWriter<PlaySound>,
 ) {
     let mods = shortcuts.mods();
     if shortcuts.dev() || mods.ctrl {
@@ -232,10 +238,54 @@ fn point_keys(
             focus: rig.focus,
             yaw: rig.yaw,
         });
+        sounds.write(PlaySound::flat(SoundCue::BookmarkSet));
     } else if let Some(p) = points.0[k] {
         rig.yaw = p.yaw;
         rig.fly_to(p.focus);
+        sounds.write(PlaySound::flat(SoundCue::CameraJump));
     }
+}
+
+/// Who the camera follows (`\\`), and where it left the focus: the player moving it away ends it.
+#[derive(Resource, Default, Debug)]
+struct Followed {
+    ordered: Option<UnitId>,
+    now: Option<(UnitId, Vec2)>,
+}
+
+/// `\\` keeps the camera on the follower ordered last until pressed again, the player moves the view, or it is gone.
+fn follow_key(
+    shortcuts: Shortcuts,
+    map: Res<CurrentMap>,
+    clock: Res<crate::units::SimClock>,
+    selection: Res<Selection>,
+    mut orders: MessageReader<crate::audio_cues::Ordered>,
+    mut rig: ResMut<CameraRig>,
+    mut followed: ResMut<Followed>,
+) {
+    if orders.read().count() > 0
+        && let Some(&u) = selection.units.first()
+    {
+        followed.ordered = Some(u);
+    }
+    if shortcuts.just_pressed(crate::keymap::Shortcut::Follow) {
+        followed.now = match followed.now {
+            Some(_) => None,
+            None => followed.ordered.map(|u| (u, rig.focus)),
+        };
+    }
+    let Some((id, left)) = followed.now else {
+        return;
+    };
+    let unit = map.0.unit(id).filter(|u| u.is_alive());
+    let (Some(u), true) = (unit, rig.focus == left) else {
+        followed.now = None;
+        return;
+    };
+    rig.focus = clock
+        .cell_pos(u)
+        .rem_euclid(Vec2::splat(pop3_format::MAP_SIZE as f32));
+    followed.now = Some((id, rig.focus));
 }
 
 /// Space, when nothing before it applies: the camera to the enemy a tower saw.

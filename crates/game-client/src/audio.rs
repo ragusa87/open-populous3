@@ -37,6 +37,11 @@ pub enum SoundCue {
     FlybyStart,
     /// The player cancels a flyby.
     FlybyCancel,
+    /// A spell, or a building, picked on the panel (`Sel_spel`, `Sel_bldg`).
+    SpellButton,
+    BuildButton,
+    /// A camera point kept (`bookmark_set2`).
+    BookmarkSet,
     /// A message's icon appears (`infobnc`, rev/ui.md "Messages: icons and the message dialog").
     MessageNew,
     /// An enemy stands in one of the player's towers' coverage (`fgtalarm`).
@@ -229,6 +234,9 @@ impl SoundCue {
         let crowd = |n: u8, ids: [u8; 4]| ids[(n.clamp(1, 4) - 1) as usize];
         match self {
             SoundCue::Click => 0x6A,
+            SoundCue::SpellButton => 0x73,
+            SoundCue::BuildButton => 0x60,
+            SoundCue::BookmarkSet => 0xDD,
             SoundCue::CameraJump => 0xDE,
             SoundCue::PlanPlaced => 0x24,
             SoundCue::PlanRefused => 0x25,

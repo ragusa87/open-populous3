@@ -12,6 +12,7 @@
 //! charge, the shaman jumps).
 
 use super::panel::{DARK_BROWN, INK, PANEL_WIDTH, TabContent};
+use crate::audio::{PlaySound, SoundCue};
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::pick_ground;
 use crate::ui_button::Interaction;
@@ -621,6 +622,7 @@ fn tile_clicks(
     map: Res<CurrentMap>,
     mut selected: ResMut<SelectedSpell>,
     mut blueprint: ResMut<crate::blueprint::Blueprint>,
+    mut sounds: MessageWriter<PlaySound>,
 ) {
     let book = player_book(&map.0);
     for (interaction, tile) in &q {
@@ -628,6 +630,7 @@ fn tile_clicks(
         if *interaction == Interaction::Pressed && selectable(slot) {
             selected.0 = Some(slot.kind);
             blueprint.put_away();
+            sounds.write(PlaySound::flat(SoundCue::SpellButton));
         }
     }
 }
@@ -702,7 +705,7 @@ fn aim_and_cast(
     mut schedule: ResMut<crate::units::GameSchedule>,
     mut selected: ResMut<SelectedSpell>,
     mut look: ResMut<CursorLook>,
-    hovered: Res<crate::hover::Hovered>,
+    (hovered, mut sounds): (Res<crate::hover::Hovered>, MessageWriter<PlaySound>),
 ) {
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
@@ -751,6 +754,7 @@ fn aim_and_cast(
             player: PLAYER,
             spell,
         });
+        sounds.write(PlaySound::flat(SoundCue::Click));
         selected.0 = None;
         look.set_if_neq(CursorLook::Arrow);
     }
