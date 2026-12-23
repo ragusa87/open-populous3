@@ -264,9 +264,10 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   for return zoom), cap (1 narrative, 1 objective, 8 of each battle and worship alert) and bounce. Filled by the
   level scripts (ai-scripts.md "Messages") and by the game's own alerts (below).
 - **Alerts** (`game_core::alerts`, rev/ui.md "Alerts, group numbers and tower coverage" [exe]), for the local player
-  (Blue), none in the tutorial [ours]; no text, a zoom to the place, the other tribe's colour as a bar along the
-  icon's bottom edge (the original's: inset from the sides and the bottom, translucent with a 1-pixel outline,
-  rev/ui.md "Alerts, group numbers and tower coverage"):
+  (Blue), none in the tutorial [ours]; no text, a zoom to the place, the other tribe's colour as a bar near the
+  icon's bottom edge, as the original's: inset max(3, w/16) from the sides and the bottom, max(5, h/8) high,
+  translucent with a 1-pixel opaque outline (`messages::view::tribe_bar`, rev/ui.md "Alerts, group numbers and tower
+  coverage"):
   - battle (a challenge or a melee starts), preaching (a preacher makes one of the player's sit down) and firebolt (a
     shot hits, 250 turns), each with its picture (176, 179, 178), between the player and another tribe. None within 12
     half-cells of one of the same kind still up, or of one the player deleted in the last 200 turns (16 remembered);

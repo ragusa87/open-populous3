@@ -19,7 +19,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] buildings.md: levelling jump timing.
 - [x] tick.md: side-step timing.
 - [x] ui.md: `\` follow.
-- [ ] ui.md: an alert icon's tribe colour bar.
+- [x] ui.md: an alert icon's tribe colour bar.
 - [ ] ui.md: deleted alert places.
 
 ## B. Buildings, huts and vehicles

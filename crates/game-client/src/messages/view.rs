@@ -336,18 +336,28 @@ pub(super) fn icons(
     }
 }
 
-/// The other tribe's colour along an alert's bottom edge [guess: the original's shape is not read].
+/// An alert's tribe bar in an icon `w` x `h` (layout pixels): its inset from the sides and the bottom, and its height
+/// (rev/ui.md "Alerts, group numbers and tower coverage" [exe]).
+fn bar_rect(w: f32, h: f32) -> (f32, f32) {
+    ((w / 16.0).floor().max(3.0), (h / 8.0).floor().max(5.0))
+}
+
+/// The other tribe's colour near an alert's bottom edge: filled translucent, with a 1-pixel opaque outline.
 fn tribe_bar(tribe: game_core::tribes::TribeId) -> impl Bundle {
+    let (inset, height) = bar_rect(ICON.0, ICON.1);
+    let colour = crate::sites::tribe_color(tribe);
     (
         Node {
             position_type: PositionType::Absolute,
-            left: percent(12),
-            right: percent(12),
-            bottom: uy(2.0),
-            height: uy(2.0),
+            left: ux(inset),
+            right: ux(inset),
+            bottom: uy(inset),
+            height: uy(height),
+            border: UiRect::all(ux(1.0)),
             ..default()
         },
-        BackgroundColor(crate::sites::tribe_color(tribe)),
+        BackgroundColor(colour.with_alpha(0.5)),
+        BorderColor::all(colour),
         Pickable::IGNORE,
     )
 }
@@ -758,6 +768,12 @@ pub(super) fn scale_text(windows: Query<&Window>, mut texts: Query<(&Lines, &mut
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tribe_bar_is_inset_three_and_five_high_on_an_alert_icon() {
+        assert_eq!(bar_rect(32.0, 25.0), (3.0, 5.0));
+        assert_eq!(bar_rect(96.0, 64.0), (6.0, 8.0));
+    }
 
     #[test]
     fn an_open_dialog_hides_under_the_pause_menu() {

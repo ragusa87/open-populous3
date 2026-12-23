@@ -7,9 +7,6 @@ Open work on the in-game UI (panel, minimap, notifications, keymap) and the worl
 ## Notifications
 ui-and-editor.md "Notifications"; the list, falling icons, dialog and script commands are done.
 - [ ] An alert's right click jumping back to the view it was made at (rev/people.md).
-- [ ] An alert icon's tribe colour as the original's (rev/ui.md "Alerts, group numbers and tower coverage"): a bar
-  inset by max(3, w/16) from the sides and the bottom, max(5, h/8) high, filled translucent plus a 1-pixel opaque
-  outline in the same colour (ours: a full-width bar on the bottom edge).
 - [ ] Deleted alert places as the original (same section): remember only the battle family's (battle, preaching,
   firebolt), on every removal but a timeout (the dialog's Delete and an eviction too), 800 turns after a Shift +
   right click and 200 otherwise, a full list replacing the entry with the least time left (ours: every alert with a
