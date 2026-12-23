@@ -85,15 +85,15 @@ when the widget's size changes.
   is held on a closed tab; the icons dark (676 / 678 / 680), the open tab's too, +1 only while a mouse button is held
   on the tab.
 - Commandee toggle (rev/ui.md "Side panel: layout, spell tiles, followers row, tooltips"): frame 767 off, 785 on,
-  776 hovered or held [guess: hovering an on toggle draws 776 too]; icon 875 off (the large square), 877 on (the
+  776 hovered or held while off; icon 875 off (the large square), 877 on (the
   small one), +1 while a mouse button is held on it. The followers row's counts (cyan) and picks keep to the
   player's people (and the Followers page's vehicles) standing in the 3D view, right of the panel, their ground
   projected by the game camera (`original_followers::InView`) [ours: the original's 24 cells round the camera focus
   reach far past what our closer camera shows]. Client state only, not a command yet.
 - Shaman box (her live figure at the layout's scale, `shaman::CompactPreview`) over a fill inside its frame (inset 2
   left/top, 3 right/bottom): the palette's entry nearest (12, 12, 12), the one nearest white while a mouse button is
-  held on it (rev/ui.md "Box and bar fills"; the fight colour under a flag still unidentified is not drawn,
-  [todo](../todo/ui.md) "Panel"). "?" button (drawn only: no query mode yet), the shaman's vertical life bar
+  held on it, the one nearest (125, 4, 4) blinking 4 frames on, 4 off while she is in a fight and has lost at most
+  225 life (`panel_fills::fight_blinks`, rev/ui.md "Box and bar fills"). "?" button (drawn only: no query mode yet), the shaman's vertical life bar
   (`panel_fills::life_share`: the white entry from the bottom up to life / max over the black one, all white above
   max, all black without her), the other tribes' colour buttons (in play only, in index order; a click disguises
   the selected spies as that tribe). These UI colour entries and the mana bar's indices are looked up in the
@@ -125,12 +125,12 @@ when the widget's size changes.
   1037+k, no tooltip, no click of any kind [ours: the original's tooltip 900]; an unknown one nothing at all.
   Not yet: the sparkle of availability 3.
 - Followers page (`original_followers_page.rs`, rev/ui.md "Followers page"): rows Selected, Idle,
-  Housed, Busy (our Working), Boats, Balloons at y 6/47/88/129/190/231 from the page's top (204), cells 15x34 in the
+  Housed, Busy (`headcount::page_row`: someone walking on an order is Busy, a camp fire's guards in no row), Boats, Balloons at y 6/47/88/129/190/231 from the page's top (204), cells 15x34 in the
   followers row's frames and columns (x 2 + 16 n [guess, as that row]); first the row total with the row's icon
   (639/641/643/645, boat 653, balloon 647, +1 pressed), then a cell per type with the row's faded figure
   (1084-1087, 655, 1088). Counts as the followers row's (no number at 0, cyan and in the 3D view under the
   Commandee toggle). A type the player has none of at all: its column see-through, no tooltip, not clickable.
-  Tooltips 777 + 6 x row + column (the total's first). Left click: as the Stats tab's numbers (nearest the camera,
+  A vehicle row is there while the tribe owns such a vehicle, occupied or not. Tooltips 777 + 6 x row + column (the total's first). Left click: as the Stats tab's numbers (nearest the camera,
   Ctrl 5, Shift all); on the Selected row the nearest selected follower of that type leaves the selection (Shift:
   all, Ctrl as a plain click); on a vehicle row the crews of the nearest occupied vehicles carrying that type join
   [ours: our selection holds people, not vehicles]. Right click: the camera jumps to the next one of that cell by
@@ -246,7 +246,7 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
     three clicks on a 3 select all three; Ctrl + click: the 5 nearest (`MULTIPLE_SELECT_NUM`); Shift + click: all
     of them at once (Shift wins over Ctrl);
   - a row's total: the same over every kind of that row, never the shaman.
-  The original's Followers page has the same rows, from its own state rule, with the Selected row clickable
+  The original's Followers page has the same rows, from its own state rule (`headcount::page_row`), with the Selected row clickable
   (deselect) and vehicles counted, not people (rev/ui.md "Followers page"; [../todo/ui.md](../todo/ui.md)).
   The tiles do not show what is
   picked; the Selected row does. Hovering a tile or a total outlines it.

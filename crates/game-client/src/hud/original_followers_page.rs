@@ -2,8 +2,8 @@
 //! busy, boats, balloons) of a row-total cell with the row's icon, then one cell per type under the followers row's
 //! columns, each with the row's faded figure and its count. A click adds the nearest of those followers to the
 //! selection (Ctrl + click 5, Shift + click all), on the Selected row takes them out of it, on a vehicle row adds the
-//! crews of the nearest vehicles carrying that type; a right click looks at the next one, in turn. Rows come from our
-//! `headcount::state_of`, not the original's state rule. Without the original files `stats.rs` draws ours.
+//! crews of the nearest vehicles carrying that type; a right click looks at the next one, in turn. A vehicle row is
+//! there while the tribe owns such a vehicle. Without the original files `stats.rs` draws ours.
 
 use super::frames::FrameSet;
 use super::original_followers::{
@@ -20,7 +20,7 @@ use crate::units::PLAYER;
 use crate::units::selection::{Selection, selectable};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
-use game_core::headcount::{KINDS, State, state_of};
+use game_core::headcount::{KINDS, State, page_row};
 use game_core::map::GameMap;
 use game_core::tribes::TribeId;
 use game_core::unit::{UnitId, UnitKind};
@@ -132,7 +132,7 @@ pub fn members(
             .map(unit)
             .collect(),
         Row::Task(state) => followers
-            .filter(|u| state_of(map, u) == Some(state))
+            .filter(|u| page_row(map, u) == Some(state))
             .map(unit)
             .collect(),
         Row::Vehicles(vk) => map
@@ -306,6 +306,17 @@ pub fn spawn(c: &mut ChildSpawnerCommands, icons: &mut IconImages, images: &mut 
     }
 }
 
+/// Whether `row` is on the page: a vehicle row only while `tribe` owns at least one, occupied or not.
+fn shown(map: &GameMap, tribe: TribeId, row: Row) -> bool {
+    match row {
+        Row::Vehicles(kind) => map
+            .vehicles
+            .iter()
+            .any(|(_, v)| v.kind == kind && v.owner == tribe),
+        _ => true,
+    }
+}
+
 /// Whether the player has any follower of the cell's type at all (the row totals always do).
 fn enabled(present: &[u16; 5], cell: PageCell) -> bool {
     cell.kind.is_none() || present[cell.column() - 1] > 0
@@ -405,8 +416,9 @@ fn update_page(
             &mut ImageNode,
             &Children,
             &mut HelpText,
+            &mut Visibility,
         ),
-        Without<RowIcon>,
+        (Without<RowIcon>, Without<PageCount>),
     >,
     mut icons_q: Query<(&RowIcon, &mut ImageNode), Without<PageCell>>,
     mut counts: Query<(&PageCount, &mut Text, &mut TextColor, &mut Visibility)>,
@@ -426,7 +438,12 @@ fn update_page(
             );
         }
     }
-    for (&cell, interaction, mut image, children, mut help) in &mut cells {
+    for (&cell, interaction, mut image, children, mut help, mut vis) in &mut cells {
+        vis.set_if_neq(if shown(&map.0, PLAYER, ROWS[cell.row].row) {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
         let on = enabled(&present, cell);
         help.set_if_neq(HelpText(
             on.then(|| (FIRST_HELP + 6 * cell.row + cell.column(), Vec::new())),
@@ -568,6 +585,19 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    #[test]
+    fn a_vehicle_row_shows_while_the_tribe_owns_one_even_empty() {
+        let mut map = map_with(&[]);
+        let boats = Row::Vehicles(VehicleKind::Boat);
+        let boat =
+            |owner| Vehicle::new(VehicleKind::Boat, owner, (10 * 512, 10 * 512), Angle::ZERO);
+        map.add_vehicle(boat(PLAYER.next()));
+        assert!(!shown(&map, PLAYER, boats) && shown(&map, PLAYER, Row::Selected));
+        map.add_vehicle(boat(PLAYER));
+        assert!(shown(&map, PLAYER, boats));
+        assert!(!shown(&map, PLAYER, Row::Vehicles(VehicleKind::Balloon)));
     }
 
     #[test]

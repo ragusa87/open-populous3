@@ -1,5 +1,5 @@
 //! What shows over the ground a terrain spell is reshaping: a world view (`views::WorldView`) of each effect with
-//! height points still moving (`Effect::reshaping`), its quads facing the camera, posed from simulation time
+//! height points still moving (`Effect::reshaping`; flatten's shows on level ground too), its quads facing the camera, posed from simulation time
 //! (`marks`):
 //! - flatten: a ring of sparkles growing with the levelling and going round, each dropping small ones;
 //! - land bridge: a smoke puff on each cell touching a moving point (`cells_of`), a new one every `PUFF` turns;
@@ -212,9 +212,9 @@ impl WorldView for SparkleView {
     );
 
     fn models(map: &GameMap) -> impl Iterator<Item = &(Id<Effect>, Effect)> {
-        map.effects
-            .entries()
-            .filter(|(_, e)| !e.reshaping(&map.terrain).is_empty())
+        map.effects.entries().filter(|(_, e)| {
+            matches!(e.kind, EffectKind::Flatten(_)) || !e.reshaping(&map.terrain).is_empty()
+        })
     }
 
     fn id((id, _): &(Id<Effect>, Effect)) -> u32 {

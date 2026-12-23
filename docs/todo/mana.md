@@ -16,7 +16,3 @@ themselves: [spells.md](spells.md).
   (`SpellBook::from_level`, the same book for every tribe).
 - [ ] [spec] Starting charges in multiplayer (rev/economy.md "Start"): whether only tribe 0 is emptied when the
   player plays another tribe (each human's tribe?). The single-player case is measured: 3 Blast charges at turn 1.
-
-## HUD mana bar
-- [ ] Our own panel's strip (`hud/mana.rs`, `--no-original`) does not flash when mana is wasted
-  (`ManaPool::wasted`), as the original panel's does (`panel_fills::mana_flashes`).

@@ -14,6 +14,7 @@ use crate::units::{GameSchedule, PLAYER, selection::Selection};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::tribes::TribeId;
+use game_core::unit::Action;
 
 /// Width and height of the original's layout, in its own units.
 const LAYOUT: Vec2 = Vec2::new(640.0, 480.0);
@@ -572,7 +573,7 @@ fn toggle_click(
     }
 }
 
-/// The Commandee toggle's icon (`toggle_icon`) and its frame when not hovered: off 767, on 785.
+/// The Commandee toggle's icon (`toggle_icon`) and its frame: off 767 (776 hovered or held), on 785.
 fn toggle_look(
     on: Res<Commandee>,
     mut buttons: Query<(&Interaction, &mut Framed), With<ToggleButton>>,
@@ -586,6 +587,8 @@ fn toggle_look(
         let normal = FrameSet::nine(TOGGLE[if on.0 { 2 } else { 0 }]);
         if framed.normal != normal {
             framed.normal = normal;
+            let lit = FrameSet::nine(TOGGLE[if on.0 { 2 } else { 1 }]);
+            (framed.hovered, framed.pressed) = (lit, lit);
         }
     }
     let Some((image, _)) = icons.sprite(toggle_icon(on.0, pressed), &mut images) else {
@@ -662,14 +665,23 @@ fn mana_bar(
     }
 }
 
-/// The shaman box's fill: black, white while a mouse button is held on the box.
+/// The shaman box's fill: black, white while a mouse button is held on the box, blinking red while she fights.
 fn shaman_fill(
+    map: Res<CurrentMap>,
+    frame: Res<bevy::diagnostic::FrameCount>,
     icons: Res<IconImages>,
     boxes: Query<(&Interaction, &Children), With<super::shaman::CompactPreview>>,
     mut fills: Query<&mut BackgroundColor, With<ShamanFill>>,
 ) {
+    let fights = map.0.shaman_of(PLAYER).is_some_and(|u| {
+        let fighting = matches!(u.action, Action::Challenge { .. } | Action::Melee { .. });
+        let lost = u.health.max().saturating_sub(u.health.current());
+        super::panel_fills::fight_blinks(fighting, lost as u32, frame.0)
+    });
     for (interaction, children) in &boxes {
-        let rgb = if *interaction == Interaction::Pressed {
+        let rgb = if fights {
+            super::panel_fills::FIGHT_RED
+        } else if *interaction == Interaction::Pressed {
             super::panel_fills::UI_WHITE
         } else {
             super::panel_fills::UI_BLACK

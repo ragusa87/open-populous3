@@ -37,21 +37,11 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   - the tribe colour buttons' hover target for an armed action, and Shift/Alt + click alliances (multiplayer);
   - the colour buttons' tooltip with the original's tribe names: text 952 with "Player", "Dakini", "Chumara",
     "Matak" in single player (ours: "Red"...).
-- [ ] Shaman box fight colour (rev/ui.md "Side panel: layout, spell tiles, followers row, tooltips", "Box and bar
-  fills"): the box's fill blinks to the (125, 4, 4) entry, 4 frames on and 4 off (a counter of drawn frames),
-  while she is in person state 25 or 29 (a fight) and has lost at most 225 life; ours never draws it.
-- [ ] Commandee toggle frames (rev/ui.md "Side panel" layout table): while it is on, hovering or holding it keeps the
-  on frame 785 (ours: 776); 776 only while it is off.
+- [ ] [spec] Followers page: which of our actions are the original's order kinds in no row (12, 18, 20, 24; 18 not
+  traced), and the fidget states counted in the Selected row (`headcount::page_row` leaves both out).
+- [ ] Followers page: a vehicle row's click selecting the vehicles (ours: their crews; our selection holds people).
 - [ ] The original panel's colours from the level's palette (ui-and-editor.md "Original panel"): `IconImages`
   draws the panel's sprites, UI colour entries and the mana bar's raw indices through theme 0's palette.
-- [ ] Followers page, rows by the original's state rule (rev/ui.md "Followers page") instead of
-  `headcount::state_of`: an order is Busy except four no-op kinds; inside a hut, wall or gate Housed; inside any
-  other building Busy; a guard post's guards and the dying / drowning / wildman-only states in no row; a
-  conversion-ready preacher Idle.
-- [ ] Followers page vehicle rows: shown while the tribe owns at least one boat (balloon) at all, occupied or not
-  (rev/ui.md "Alerts, group numbers and tower coverage"; ours: always); a vehicle row's click selecting
-  vehicles (ours: their crews; our selection holds people only).
-
 ## Minimap and planet view
 - [ ] Minimap marks leftovers (ui-and-editor.md "Panel", rev/ui.md "Minimap"): the tribes' second
   shade for buildings and palette 0xBF for wildmen (ours: a darker tribe colour, a tan), the discoveries' 1-pixel

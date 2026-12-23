@@ -7,6 +7,11 @@ pub const UI_WHITE: [u8; 3] = [255, 255, 255];
 pub const UI_BLACK: [u8; 3] = [12, 12, 12];
 /// Every line of the mana bar while it flashes.
 pub const UI_RED: [u8; 3] = [255, 0, 0];
+/// The shaman box while she fights, `FIGHT_BLINK` frames on and as many off, until she lost more than
+/// `FIGHT_LIFE_LOST`.
+pub const FIGHT_RED: [u8; 3] = [125, 4, 4];
+const FIGHT_BLINK: u32 = 4;
+const FIGHT_LIFE_LOST: u32 = 225;
 /// The mana bar's blink: on while `(frame / MANA_BLINK) & 1` is 0.
 const MANA_BLINK: u32 = 6;
 /// The mana bar's lines, raw palette indices (filled, empty): on the first `NEAR_SHARE` of the width, then beyond.
@@ -32,6 +37,12 @@ pub fn mana_column(x: usize, width: usize, fraction: f32) -> Option<u8> {
 /// Whether the mana bar is drawn flashing on frame `frame`: mana was wasted and its blink is on.
 pub fn mana_flashes(wasted: bool, frame: u32) -> bool {
     wasted && (frame / MANA_BLINK) & 1 == 0
+}
+
+/// Whether the shaman box is red on frame `frame`: she is `fighting`, `lost` life at most `FIGHT_LIFE_LOST`, and the
+/// blink is on.
+pub fn fight_blinks(fighting: bool, lost: u32, frame: u32) -> bool {
+    fighting && lost <= FIGHT_LIFE_LOST && (frame / FIGHT_BLINK) & 1 == 1
 }
 
 /// The mana bar inside its frame as one RGBA row `width` px wide (stretched over its height), through `palette`;
@@ -111,6 +122,16 @@ mod tests {
         assert_eq!(on.iter().filter(|&&b| b).count(), 7);
         assert!(on[5] && !on[6] && on[12]);
         assert!(!mana_flashes(false, 0));
+    }
+
+    #[test]
+    fn the_shaman_box_blinks_in_a_fight_until_she_is_badly_hurt() {
+        let on: Vec<bool> = (0..9).map(|f| fight_blinks(true, 225, f)).collect();
+        assert_eq!(
+            on,
+            [false, false, false, false, true, true, true, true, false]
+        );
+        assert!(!fight_blinks(true, 226, 4) && !fight_blinks(false, 0, 4));
     }
 
     #[test]

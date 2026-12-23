@@ -2,7 +2,7 @@
 //! "Mana" label, the mana the tribe holds (`GameMap::mana_held`), and a bar (`GameMap::mana`, spells.md "Mana") that is not `bank` against
 //! `MAX_MANA` (rev/economy.md "The mana bar (HUD)"): `ManaPool::advisor_fraction`, always full with
 //! nothing charging, otherwise how well last turn's income kept pace with the charging spell's own pacing
-//! estimate. A plain fill/track bar: the tribe's own accent colour filled, a fixed colour for the rest. No
+//! estimate. A plain fill/track bar: the tribe's own accent colour filled (red, blinking, while mana is wasted), a fixed colour for the rest. No
 //! original icon identified for the label yet, so, like the population strip without one, text stands in.
 
 use super::panel::{DARK_BROWN, INK, ManaStrip};
@@ -15,6 +15,9 @@ use game_core::tribes::TribeId;
 
 /// The track's colour (tribe-independent): the fill is the tribe's own accent colour.
 const TRACK: Color = Color::srgba(0.18, 0.10, 0.03, 0.35);
+
+/// The fill while the bar flashes: mana was wasted.
+const WASTED: Color = Color::srgb(0.9, 0.1, 0.05);
 
 #[derive(Component)]
 struct AmountText;
@@ -105,15 +108,14 @@ fn spawn_strip(mut commands: Commands, strip: Query<Entity, With<ManaStrip>>) {
 }
 
 fn update_strip(
+    frame: Res<bevy::diagnostic::FrameCount>,
     map: Res<CurrentMap>,
     mut text: Query<&mut Text, With<AmountText>>,
     mut fill: Query<(&mut Node, &mut BackgroundColor), With<Fill>>,
 ) {
-    let view = mana_view(
-        &map.0.tribe_state[PLAYER.as_usize()].mana,
-        map.0.mana_held(PLAYER),
-        PLAYER,
-    );
+    let pool = &map.0.tribe_state[PLAYER.as_usize()].mana;
+    let flash = super::panel_fills::mana_flashes(pool.wasted, frame.0);
+    let view = mana_view(pool, map.0.mana_held(PLAYER), PLAYER);
     for mut t in &mut text {
         if t.0 != view.text {
             t.0.clone_from(&view.text);
@@ -121,7 +123,7 @@ fn update_strip(
     }
     for (mut node, mut color) in &mut fill {
         node.width = percent(view.share);
-        color.0 = view.fill_color;
+        color.0 = if flash { WASTED } else { view.fill_color };
     }
 }
 
