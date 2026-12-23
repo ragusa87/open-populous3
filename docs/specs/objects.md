@@ -94,7 +94,13 @@ settled trace - the "not verified against the game" caveat above still stands.
 | 16, 20 | i32 | faces `[start, end)`, **1-based** into `facs` |
 | 24, 28 | i32 | points `[start, end)`, **1-based** into `pnts` |
 | 32 | 6 x i16 | bounding box min xyz / max xyz, the points × `scale / 128` (world units) |
-| 44..54 | | unknown |
+| 44 | u8 | shape base: the building's `objects/shapes.dat` record for facing 0, + 1 a quarter turn (rev/fire.md "A burning building's fire points") |
+| 45..54 | | unknown |
+
+`objects/shapes.dat` (`pop3_format::shapes`): 64 records of 48 bytes, one per building shape (rev/buildings.md
+"Facing", rev/fire.md "A burning building's fire points" [exe, files]): +0 width, +1 height, +2/+3 origin, +4/+5 the
+walk-in point, +6/+7 the door point, +0x1A six fire points of 3 bytes (x, flame multiplier, z; 32-unit steps from the
+shape grid's corner; all three 0: none); the rest (slot points, the footprint mask) not read by us.
 
 `pnts`: 6 bytes, `i16` x, y, z. **y is up**, 0 = ground; units are `65536 / scale` per cell (the record's scale
 at offset 12: 410 per cell at 160, 437 at 150), not 512.

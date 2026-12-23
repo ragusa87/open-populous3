@@ -17,6 +17,7 @@ pub mod level;
 pub mod morph;
 pub mod objectives;
 pub mod objects;
+pub mod shapes;
 pub mod sound;
 pub mod sprites;
 pub mod theme;
