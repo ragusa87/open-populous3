@@ -95,8 +95,9 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   buildings and flight constants"): its roar (sound, smoke from the mouth); its shadow growing and 2 smoke puffs a turn as
   it appears, the shadow shattering as it goes in its blast; spinning 16 turns when a whirlwind hits it; a panicked
   vehicle driver setting its vehicle off towards its last destination (a balloon near it unloading the driver).
-- [ ] [spec] Angel of Death: its cruising speed (ours 150) and how fast its victim is thrown (ours 40 a turn, the trace
-  gives a point 400 off).
+- [ ] Angel of Death's victim drawn at the mesh's mouth point 46 world units lower, never under the ground
+  (rev/angel-of-death.md state 40), not `units::HANG` (ours, 0.25 cells at the units' scale); check it with
+  `AOD=x,z` shots.
 - [ ] [spec] Angel of Death's opening cast (`pop3-rev` docs/for-open-populous.md §7): 42 spark particles in 6 groups of
   7, not 36, and nothing drawn for a beat after the cast (two sounds only) before the invisible object falls; port
   into rev/angel-of-death.md (one paragraph, the later findings already survived; archived-plans/pop3-rev-port.md).

@@ -18,7 +18,8 @@
 //! Firewarriors can shoot it (`attack::may_shoot`) for 25/256 of a bolt.
 //!
 //! Not from the trace, tagged here rather than silently guessed at:
-//! - `SPEED` (its cruise), `THROW_SPEED`, and the slow-down far off course chasing a rival are `[ours]`.
+//! - The slow-down far off course chasing a rival is `[ours]`. The victim is held at the angel's own x/z, not at its
+//!   mesh's mouth point (the simulation has no mesh); only the drop under it, `HOLD_DROP`, is kept.
 //! - Its tilt (`Flight::pitch`/`bank`, drawn only) is traced but for the bank's rate back to level. The scripted
 //!   approach (which needs the local player's camera) doesn't exist here.
 //! - The dive aims at the victim's own standing height; a drum tower's platform (`TOWER_PLATFORM`) and the building
@@ -54,8 +55,9 @@ pub const GRAB_REACH: i32 = 504;
 pub const FIGHT_RANGE: i32 = 312;
 /// What a grab jolts its victim's vehicle by, along the angel's heading, world units ("Vehicle passengers" [exe]).
 pub const GRAB_VEHICLE_PUSH: i32 = 40;
-/// `[ours]`: its own cruising speed (`UnitKind::AngelOfDeath::speed`'s single source), world units/tick.
-pub const SPEED: i32 = 150;
+/// Its roaming speed between victims (`UnitKind::AngelOfDeath::speed`'s single source), world units a turn
+/// (rev/angel-of-death.md flight constants, "Roaming speed").
+pub const SPEED: i32 = 160;
 /// Its speed closing in on someone in the open, and on someone at a drum tower's post, someone still on a door cell or
 /// a rival angel.
 pub const CLOSING_SPEED: i32 = 160;
@@ -107,10 +109,12 @@ pub const AIRSHIP_HUT_STANDING: i32 = 116;
 pub const RELEASE_AT: u32 = 8;
 pub const TURN_ABOUT_AT: u32 = 7;
 pub const KICK_BACK: i32 = 256;
-/// Its victim is thrown along the angel's facing, `THROW_UP` upwards and `THROW_SPEED` a tick (`[ours]`, the trace: to a
-/// point 400 off).
-pub const THROW_SPEED: i32 = 40;
+/// Its victim's throw (rev/angel-of-death.md "Release"): `THROW_KICK` added to its velocity along the angel's facing,
+/// its vertical speed set to `THROW_UP`; the blown-person physics then clips it (`physics::HORIZONTAL_SPEED_CAP`).
+pub const THROW_KICK: i32 = 400;
 pub const THROW_UP: i32 = 138;
+/// How far under the angel its victim hangs (rev/angel-of-death.md state 40: the mouth point lowered by 46).
+pub const HOLD_DROP: i32 = 46;
 /// Those it frightens run off away from it, up to this much (2048 a turn) to either side.
 pub const PANIC_SPREAD: i32 = 455;
 /// How far a rival angel it hits is pushed along its heading, and up, world units.
@@ -230,6 +234,13 @@ pub fn ease(value: i32, target: i32, step: i32) -> i32 {
 }
 
 /// The angle of a unit's own `facing` octant (0 = +z, 2 = +x).
+/// The victim's velocity once thrown: `before` plus `THROW_KICK` along `heading`, `THROW_UP` upwards.
+pub fn throw_velocity(before: crate::motion::Velocity, heading: Angle) -> crate::motion::Velocity {
+    let (dx, dz) = angle::rotate((THROW_KICK, 0), heading.steps());
+    let add = |v: i16, d: i32| (v as i32 + d).clamp(i16::MIN as i32, i16::MAX as i32) as i16;
+    crate::motion::Velocity::new(add(before.x, dx), THROW_UP as i16, add(before.z, dz))
+}
+
 pub fn facing_angle(facing: u8) -> Angle {
     Angle::new(
         (crate::angle::TURN / 4).wrapping_sub(facing as u32 * crate::angle::TURN / 8)
@@ -922,15 +933,19 @@ impl GameMap {
         })
     }
 
-    /// Lets go of victim `vi` from `height`: it tumbles off along the angel's `heading`, a lethal hit held off until it
-    /// lands (`Unit::take_damage`'s own hold-off while thrown).
+    /// Lets go of victim `vi` held under an angel at `height`: it tumbles off along the angel's `heading`, `HOLD_DROP`
+    /// under it but never under the ground, a lethal hit held off until it lands (`Unit::take_damage`'s own hold-off
+    /// while thrown).
     fn throw_victim(&mut self, vi: usize, heading: Angle, height: i32) {
-        let (dx, dz) = angle::rotate((THROW_SPEED, 0), heading.steps());
+        let v = &self.units[vi];
+        let ground = self
+            .terrain
+            .height_at(v.x as u32, v.z as u32, WORLD_UNITS_PER_CELL);
         let v = &mut self.units[vi];
         v.action = Action::Tumbling;
         v.motion = crate::motion::Motion::flying(
-            crate::motion::Velocity::new(dx as i16, THROW_UP as i16, dz as i16),
-            height,
+            throw_velocity(v.motion.velocity, heading),
+            (height - HOLD_DROP).max(ground),
         );
     }
 
@@ -1804,11 +1819,15 @@ mod tests {
         map.tick();
         let v = map.unit(victim).unwrap();
         let heading = angel_state(&map, angel).flight.heading;
-        let (dx, dz) = angle::rotate((THROW_SPEED, 0), heading.steps());
+        let (dx, dz) = angle::rotate((THROW_KICK, 0), heading.steps());
         let (vx, vz) = (v.motion.velocity.x as i32, v.motion.velocity.z as i32);
+        let cap = crate::physics::HORIZONTAL_SPEED_CAP as i32;
+        let along = |v: i32, d: i32| {
+            v.signum() == d.signum() && v.abs() <= cap && v.abs() >= d.abs().min(cap) - 8
+        };
         assert!(
-            (vx - dx).abs() <= 4 && (vz - dz).abs() <= 4,
-            "thrown along its facing: {vx}, {vz}, not {dx}, {dz}"
+            along(vx, dx) && along(vz, dz),
+            "thrown along its facing, clipped to the cap: {vx}, {vz}, from {dx}, {dz}"
         );
         assert!(v.motion.velocity.y > 0, "and up");
         assert_eq!(angel_state(&map, angel).kills, 1, "counted at once");
@@ -1822,6 +1841,22 @@ mod tests {
         let off = (angel_state(&map, angel).flight.heading.steps() as i32 - heading.steps() as i32)
             .rem_euclid(2048);
         assert!((600..=1448).contains(&off), "turning about: {off}");
+    }
+
+    #[test]
+    fn the_throw_kicks_the_victims_own_velocity() {
+        use crate::motion::Velocity;
+        let east = Angle::new(0);
+        let (dx, dz) = angle::rotate((THROW_KICK, 0), east.steps());
+        assert_eq!(
+            throw_velocity(Velocity::ZERO, east),
+            Velocity::new(dx as i16, THROW_UP as i16, dz as i16)
+        );
+        assert_eq!(
+            throw_velocity(Velocity::new(10, -50, -20), east),
+            Velocity::new(dx as i16 + 10, THROW_UP as i16, dz as i16 - 20),
+            "added to what it had, the vertical set"
+        );
     }
 
     /// Runs until `unit` is dead, at most 500 ticks.
