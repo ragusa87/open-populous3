@@ -23,6 +23,7 @@ mod blast_fireball;
 mod blast_impact;
 mod blueprint;
 mod boot;
+mod building_sink;
 mod buildings;
 mod burning_buildings;
 mod burning_trees;

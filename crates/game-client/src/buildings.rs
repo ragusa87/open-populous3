@@ -10,6 +10,7 @@
 //! pyramid of knowledge's door and top are posed by `vault`.
 
 use crate::blueprint::{mark_material, mark_mesh, set_mark};
+use crate::building_sink;
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::construction::{
     BEAM, INNER_GAP, beams, box_frame, built_part, chimney, construction_stage, layered_box, pushed,
@@ -30,7 +31,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, Face, TextureDimension, TextureFormat};
+use bevy::render::render_resource::Face;
 use game_core::building::{Building, BuildingId, BuildingKind, Stage};
 use game_core::foundation::Collapse;
 use game_core::time::{Countdown, Tick, Ticks};
@@ -53,20 +54,6 @@ const SHAKE: f32 = 0.012;
 const BLOW: f32 = 0.7;
 /// Ten blows: the shake's loop in whole ticks (`SimNow::secs_in`).
 const BLOWS_LOOP: Ticks = Ticks::secs(7);
-/// A sinking building's total list by the time it is gone, radians: `[ours]`, a steady keel towards its
-/// flooded side rather than the trace's own back-and-forth oscillation (reads better: see buildings.md
-/// "Foundation").
-const TILT_MAX: f32 = 0.45;
-/// A sinking building's total drop by the time it is gone, cells: enough to clearly go under: `[ours]`, the
-/// trace's own units ("20 a turn" at full ramp) don't translate cleanly to ours here.
-const SINK_DEPTH: f32 = 2.4;
-/// A sinking building shrinks to this fraction of its size by the time it is gone, on top of sinking:
-/// `[ours]`, reads as it settling into the water rather than just dropping through the ground.
-const SINK_SHRINK: f32 = 0.5;
-/// A ripple around a sinking building pulses outward on this period, seconds: `[ours]`.
-const RIPPLE_PERIOD: f32 = 1.8;
-/// A ripple's size, cells, at the peak of its pulse.
-const RIPPLE_SIZE: f32 = 3.5;
 /// Colour of the generated pyramid's door slab.
 const SLAB_STONE: Color = Color::srgb(0.42, 0.4, 0.36);
 /// Height of the white mark of a blueprint above the ground (render units).
@@ -145,17 +132,6 @@ struct Shaking(BuildingId);
 #[derive(Component)]
 struct Sinking(BuildingId);
 
-/// A ripple pulsing around a sinking building, at the waterline (`Collapse::Sinking`).
-#[derive(Component)]
-struct Ripple(BuildingId);
-
-/// The ripple's shared mesh and material, made once.
-#[derive(Resource)]
-struct RippleAssets {
-    quad: Handle<Mesh>,
-    material: Handle<StandardMaterial>,
-}
-
 /// The name over a stand-in box, following its building on screen.
 #[derive(Component)]
 struct BuildingLabel(Entity);
@@ -169,58 +145,13 @@ pub struct RespawnBuildings;
 impl Plugin for BuildingsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<ModelHeights>()
-            .add_systems(Startup, load_ripple_assets)
             .add_systems(
                 Update,
                 (respawn_buildings.in_set(RespawnBuildings), place_labels).chain(),
             )
-            .add_systems(Update, (shake_walls, sink_and_rock, pulse_ripples))
+            .add_systems(Update, (shake_walls, sink_and_rock))
             .add_systems(PostUpdate, draw_site_marks);
     }
-}
-
-/// A soft ring, bright at its radius, transparent at the centre and past the edge (RGBA, `size` x `size`).
-fn ripple_texture(size: usize) -> Vec<u8> {
-    let c = (size as f32 - 1.0) / 2.0;
-    (0..size * size)
-        .flat_map(|i| {
-            let (x, y) = ((i % size) as f32 - c, (i / size) as f32 - c);
-            let r = (x * x + y * y).sqrt() / c;
-            let band = (1.0 - ((r - 0.75) / 0.25).abs()).clamp(0.0, 1.0);
-            [220u8, 230, 240, (band * 200.0) as u8]
-        })
-        .collect()
-}
-
-fn load_ripple_assets(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut images: ResMut<Assets<Image>>,
-    mut mats: ResMut<Assets<StandardMaterial>>,
-) {
-    const TEXTURE: usize = 32;
-    let texture = Image::new(
-        Extent3d {
-            width: TEXTURE as u32,
-            height: TEXTURE as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        ripple_texture(TEXTURE),
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
-    let material = mats.add(StandardMaterial {
-        base_color_texture: Some(images.add(texture)),
-        alpha_mode: AlphaMode::Blend,
-        unlit: true,
-        cull_mode: None,
-        ..default()
-    });
-    commands.insert_resource(RippleAssets {
-        quad: meshes.add(Rectangle::new(1.0, 1.0)),
-        material,
-    });
 }
 
 /// The theme atlas as a material, None without original files.
@@ -379,7 +310,6 @@ struct BuildingExtras<'w> {
     heights: ResMut<'w, ModelHeights>,
     chimneys: ResMut<'w, crate::chimney::Chimneys>,
     flame_frames: ResMut<'w, FlameFrames>,
-    ripple: Res<'w, RippleAssets>,
     clock: Res<'w, crate::units::SimClock>,
 }
 
@@ -661,13 +591,6 @@ fn respawn_buildings(
             }
             if matches!(b.collapse, Some(Collapse::Sinking { .. })) {
                 body.insert(Sinking(b.id));
-                v.spawn((
-                    Ripple(b.id),
-                    Mesh3d(extras.ripple.quad.clone()),
-                    MeshMaterial3d(extras.ripple.material.clone()),
-                    Transform::from_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
-                    NotShadowCaster,
-                ));
             }
         });
         if stand_in {
@@ -734,10 +657,12 @@ fn shake_walls(now: Res<SimNow>, mut bodies: Query<(&Shaking, &mut Transform)>) 
     }
 }
 
-/// A flooded building sinks for as long as it has left (`Collapse::Sinking`, rev/spell-effects.md "Building
-/// sinking (flooded destruction)"): dropping and shrinking, keeling steadily towards its flooded side (`[ours]`:
-/// a steady list reads better than the trace's own back-and-forth oscillation, buildings.md "Foundation").
-fn sink_and_rock(map: Res<CurrentMap>, mut bodies: Query<(&Sinking, &mut Transform)>) {
+/// A flooded building goes down for as long as it has left (`building_sink`).
+fn sink_and_rock(
+    map: Res<CurrentMap>,
+    clock: Res<crate::units::SimClock>,
+    mut bodies: Query<(&Sinking, &mut Transform)>,
+) {
     for (sinking, mut tf) in &mut bodies {
         let Some(b) = map.0.building(sinking.0) else {
             continue;
@@ -745,65 +670,16 @@ fn sink_and_rock(map: Res<CurrentMap>, mut bodies: Query<(&Sinking, &mut Transfo
         let Some(Collapse::Sinking { left }) = b.collapse else {
             continue;
         };
-        let p = (left.done().get() as f32 / game_core::foundation::SINK_TICKS.get() as f32)
-            .clamp(0.0, 1.0);
-        tf.translation.y = -SINK_DEPTH * p * p;
-        tf.scale = Vec3::splat(1.0 - SINK_SHRINK * p);
-        tf.rotation = sink_tilt(lean_direction(b, &map.0.terrain), p);
-    }
-}
-
-/// The direction (its own local frame, x/z) its footprint leans towards: weighted towards whichever of its
-/// height points sit lowest under its base, `[ours]`, standing in for the original's own compass-histogram
-/// lean target (rev/spell-effects.md "Building sinking (flooded destruction)").
-fn lean_direction(b: &Building, terrain: &game_core::terrain::Heightmap) -> Vec2 {
-    let (cx, cz) = b.centre();
-    let (cx, cz) = (
-        cx as f32 / WORLD_UNITS_PER_CELL as f32,
-        cz as f32 / WORLD_UNITS_PER_CELL as f32,
-    );
-    let mut dir = Vec2::ZERO;
-    for (x, z) in b.ground_points() {
-        let below = (b.level as f32 - terrain.get(x, z) as f32).max(0.0);
-        dir += Vec2::new(x as f32 - cx, z as f32 - cz) * below;
-    }
-    to_local_dir(dir, b.facing / 2).normalize_or_zero()
-}
-
-/// A world-frame direction (x, z) turned into a building's own local frame, `BuildingKind::footprint`'s
-/// convention (`game_core::terrain::to_local`, generalised to a plain direction).
-fn to_local_dir(dir: Vec2, quarter_turns: u8) -> Vec2 {
-    match quarter_turns % 4 {
-        0 => dir,
-        1 => Vec2::new(-dir.y, dir.x),
-        2 => Vec2::new(-dir.x, -dir.y),
-        _ => Vec2::new(dir.y, -dir.x),
-    }
-}
-
-/// Its keel towards `lean` (its own local frame, x/z; the game's z mirrors into render z): grows steadily to
-/// `TILT_MAX` by `p` (0..1) of the way through its sinking, no lean once its footprint sits flat.
-fn sink_tilt(lean: Vec2, p: f32) -> Quat {
-    if lean == Vec2::ZERO {
-        return Quat::IDENTITY;
-    }
-    let axis = Vec3::new(lean.y, 0.0, -lean.x).normalize();
-    Quat::from_axis_angle(axis, TILT_MAX * p)
-}
-
-/// A ripple around each sinking building, pulsing outward and fading: looping on `RIPPLE_PERIOD` seconds of
-/// game time, each building its own phase.
-fn pulse_ripples(
-    now: Res<SimNow>,
-    mut ripples: Query<(&Ripple, &mut Transform, &MeshMaterial3d<StandardMaterial>)>,
-    mut mats: ResMut<Assets<StandardMaterial>>,
-) {
-    for (ripple, mut tf, material) in &mut ripples {
-        let p = (now.secs_since(Tick::ZERO) / RIPPLE_PERIOD + seed(ripple.0.raw())).fract();
-        tf.scale = Vec3::splat(RIPPLE_SIZE * p);
-        if let Some(mut mat) = mats.get_mut(&material.0) {
-            mat.base_color = Color::srgba(1.0, 1.0, 1.0, (1.0 - p) * 0.8);
-        }
+        let lean = building_sink::lean(b, &map.0.terrain);
+        let quarter = b.facing / 2;
+        let at = |turns| {
+            let heading = quarter as u32 * game_core::angle::TURN / 4;
+            building_sink::drawn(building_sink::sunk(lean, heading, turns), quarter)
+        };
+        let turns = left.done().get();
+        let (from, to, k) = (at(turns.saturating_sub(1)), at(turns), clock.alpha());
+        tf.translation = from.translation.lerp(to.translation, k);
+        tf.rotation = from.rotation.slerp(to.rotation, k);
     }
 }
 
@@ -858,8 +734,8 @@ fn place_labels(
 }
 
 /// Whether a view of `drawn` still shows `now`: a vault's phase does not count (`vault` poses it),
-/// nor the people inside (`chimney` smokes), nor a blow shaking it (only whether), nor its wear and repair
-/// delay, nor a training unit's mana, nor a hut's breeding or growing progress (no view of its own yet), nor
+/// nor the people inside (`chimney` smokes), nor a blow shaking it (only whether), nor its wear, repair
+/// delay and last one pulled out, nor a vehicle hut's crew's wait, nor a training unit's mana, nor a hut's breeding or growing progress (no view of its own yet), nor
 /// its fire (`burning_buildings`'s own companion fire view follows that on its own).
 pub fn same_look(drawn: &Building, now: &Building) -> bool {
     let collapse = |c: Collapse| match c {
@@ -875,6 +751,8 @@ pub fn same_look(drawn: &Building, now: &Building) -> bool {
         shaking: (b.shaking > 0) as u16,
         wear: 0,
         repair_delay: None,
+        pulled: None,
+        crew_wait: 0,
         burning: None,
         ignited_by: None,
         collapse: b.collapse.map(collapse),
@@ -984,63 +862,6 @@ mod tests {
             now.len(),
             "a first draw: all of them"
         );
-    }
-
-    #[test]
-    fn sinks_lower_on_an_accelerating_curve() {
-        let depth = |p: f32| SINK_DEPTH * p * p;
-        assert_eq!(depth(0.0), 0.0);
-        assert!(
-            depth(0.5) > 0.0 && depth(1.0) > 2.0 * depth(0.5),
-            "accelerating, not linear"
-        );
-        assert_eq!(depth(1.0), SINK_DEPTH, "fully under by the end");
-    }
-
-    #[test]
-    fn no_lean_keeps_it_upright_a_lean_grows_steadily_towards_tilt_max() {
-        assert_eq!(
-            sink_tilt(Vec2::ZERO, 1.0),
-            Quat::IDENTITY,
-            "a flat footprint never keels"
-        );
-        assert_eq!(
-            sink_tilt(Vec2::X, 0.0),
-            Quat::IDENTITY,
-            "just started: no keel yet"
-        );
-        let half = sink_tilt(Vec2::X, 0.5).to_axis_angle().1;
-        let full = sink_tilt(Vec2::X, 1.0).to_axis_angle().1;
-        assert!(
-            (half - TILT_MAX / 2.0).abs() < 1e-5 && (full - TILT_MAX).abs() < 1e-5,
-            "steady, not oscillating"
-        );
-    }
-
-    #[test]
-    fn leans_towards_the_footprints_lowest_points() {
-        let mut m = game_core::map::GameMap::sandbox_walk();
-        let mut hut = Building::new(
-            BuildingKind::Hut { size: 1 },
-            TribeId::Blue,
-            40 * 512,
-            40 * 512,
-            0,
-        );
-        hut.level = 100;
-        for &(x, z) in &hut.ground_points() {
-            m.terrain.set(x, z, 100);
-        }
-        // The +x side of its footprint is flooded: it should lean that way, not the opposite.
-        for &(x, z) in hut
-            .ground_points()
-            .iter()
-            .filter(|&&(x, _)| x as f32 > hut.centre().0 as f32 / WORLD_UNITS_PER_CELL as f32)
-        {
-            m.terrain.set(x, z, 0);
-        }
-        let lean = lean_direction(&hut, &m.terrain);
-        assert!(lean.x > 0.0, "leans towards +x, its flooded side: {lean:?}");
     }
 
     #[test]
