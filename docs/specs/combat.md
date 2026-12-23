@@ -178,6 +178,9 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
 
 ## Attacking a building
 `crate::wreck` ("Attacking a building" [exe]); the attacker's own work, no coordinator except the pull-out.
+- Occupants who see the attacker come out to fight it by themselves first ("Spotting": housed people look): the
+  pull-out below only brings out those who never look (spies, wildmen; a preacher only for a priest), or when the
+  attacker comes from outside every occupant's look.
 - `Order::Attack` on an enemy building walks the attacker to its door (`AT_DOOR` 56 per axis), then in by the door,
   through the walls, to its middle (`Building::middle`, the shape's walk-in point; `Action::BreakingIn` with
   `to_middle`, `IN_MIDDLE` 112 per axis; `Unit::breaking_into`: never one of its people, so it is drawn and shows
@@ -256,8 +259,10 @@ followed each turn (`GameMap::spot_enemies`).
   guarding the shaman, its full sight round itself, any enemy person (rev/ui.md "Guard the shaman"), back to guarding
   once the fight is behind it (`Unit::guard_after_fight`);
   stranded or breaking in, nothing; busy (fighting, panicking, thrown, casting, drowning,
-  entering, inside, dead), no look at all (the original's people inside a building do look, with their full sight
-  round the spot they went in at, and walk out to fight: rev/combat.md "Occupants defending their building").
+  entering, inside, dead), no look at all; but idle in a hut (`GameMap::housed`), its full sight round where it
+  stands inside, enemy buildings and fights included as when idle, and a hit takes it out of the hut at once to
+  fight (rev/combat.md "Occupants defending their building"; the people of training, tower and vehicle huts stay
+  in [guess]).
   Someone already attacking what it finds keeps its order.
 - The shaman's look [exe] (rev/combat.md "Auto-attack", `GameMap::priest_seen`): she never looks for an ordinary
   fight. Only while attacking, every 4 turns (phase 0), she checks for a free enemy preacher or shaman (not

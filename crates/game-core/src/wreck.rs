@@ -699,9 +699,9 @@ mod tests {
     }
 
     #[test]
-    fn those_inside_are_pulled_out_one_at_a_time() {
+    fn those_inside_who_never_look_are_pulled_out_one_at_a_time() {
         let (mut map, hut, a) = siege(UnitKind::Brave);
-        let inside = garrison(&mut map, hut, UnitKind::Brave, 2);
+        let inside = garrison(&mut map, hut, UnitKind::Spy, 2);
         let left = |m: &GameMap| {
             inside
                 .iter()
@@ -760,9 +760,35 @@ mod tests {
     }
 
     #[test]
+    fn occupants_who_see_the_attacker_come_out_to_fight_it() {
+        let (mut map, hut, a) = siege(UnitKind::Brave);
+        let inside = garrison(&mut map, hut, UnitKind::Brave, 2);
+        until(&mut map, 300, |m| {
+            inside.iter().any(|&id| {
+                m.unit(id)
+                    .is_some_and(|u| u.inside.is_none() && u.action.link().is_some())
+            })
+        })
+        .expect("one comes out and fights");
+        assert_eq!(map.building(hut).unwrap().pulled, None, "nobody pulled out");
+        assert!(
+            !matches!(map.unit(a).unwrap().action, Action::Hacking { .. }),
+            "met before it got in"
+        );
+    }
+
+    #[test]
+    fn a_spy_inside_never_looks_and_is_pulled_out() {
+        let (mut map, hut, _) = siege(UnitKind::Brave);
+        let spy = garrison(&mut map, hut, UnitKind::Spy, 1)[0];
+        until(&mut map, 400, |m| m.unit(spy).unwrap().inside.is_none()).expect("out");
+        assert!(map.building(hut).unwrap().pulled.is_some(), "pulled out");
+    }
+
+    #[test]
     fn nobody_is_pulled_out_within_32_turns_of_the_last() {
         let (mut map, hut, a) = siege(UnitKind::Brave);
-        garrison(&mut map, hut, UnitKind::Brave, 1);
+        garrison(&mut map, hut, UnitKind::Spy, 1);
         until(&mut map, 300, |m| {
             matches!(m.unit(a).unwrap().action, Action::Hacking { .. })
         })
@@ -786,9 +812,11 @@ mod tests {
     }
 
     #[test]
-    fn defenders_who_win_go_back_in() {
+    fn defenders_pulled_out_who_win_go_back_in() {
         let (mut map, hut, a) = siege(UnitKind::Brave);
-        let inside = garrison(&mut map, hut, UnitKind::Warrior, 2);
+        let weak = map.unit(a).unwrap().health.max();
+        map.unit_mut(a).unwrap().health = crate::health::Health::new(1, weak);
+        let inside = garrison(&mut map, hut, UnitKind::Spy, 2);
         until(&mut map, 600, |m| m.unit(a).is_none_or(|u| !u.is_alive()))
             .expect("the attacker loses");
         until(&mut map, 300, |m| {

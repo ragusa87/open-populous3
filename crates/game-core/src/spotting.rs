@@ -77,10 +77,14 @@ pub fn looks_for_melee(kind: UnitKind) -> bool {
 }
 
 impl GameMap {
-    /// How far `u` looks this turn, cells across, if it looks at all: a fighter by `sight_now`, a reloaded
-    /// thrower as far as its fire reaches ("Auto-attack" [exe]).
+    /// How far `u` looks this turn, cells across, if it looks at all: a fighter by `sight_now` or housed
+    /// (`housed`), a reloaded thrower as far as its fire reaches ("Auto-attack" [exe]).
     pub fn looking(&self, u: &Unit) -> Option<u8> {
-        let sight = sight_now(u)?;
+        let sight = if self.housed(u) {
+            u.kind.stats().sight
+        } else {
+            sight_now(u)?
+        };
         if u.kind.stats().throws {
             (u.reload == 0 && sight > 0)
                 .then(|| crate::firebolt::reach_cells(self.altitude(u), self.in_tower(u)))
@@ -155,6 +159,9 @@ impl GameMap {
                 self.first_seen(i, &grid)
             };
             if let Some(target) = found.filter(|&t| !self.units[i].attacks(t)) {
+                if self.housed(&self.units[i]) {
+                    self.units[i].inside = None;
+                }
                 let guarding = matches!(self.units[i].action, Action::Guarding { .. });
                 self.go_attack(i, target);
                 if guarding && self.units[i].attacks(target) {
@@ -162,6 +169,19 @@ impl GameMap {
                 }
             }
         }
+    }
+
+    /// Whether `u` lives in a hut, idle there: it keeps its full look, round where it stands inside, and walks out to
+    /// fight what it sees (rev/combat.md "Occupants defending their building" [exe, measured]). Huts only: what
+    /// the people of a training, tower or vehicle hut do is not traced [guess: they stay in].
+    pub fn housed(&self, u: &Unit) -> bool {
+        u.is_alive()
+            && u.aboard.is_none()
+            && u.action == Action::Idle
+            && u.kind != UnitKind::Shaman
+            && u.inside
+                .and_then(|i| self.building(i.building))
+                .is_some_and(|b| matches!(b.kind, crate::building::BuildingKind::Hut { .. }))
     }
 
     /// The shaman's own look (rev/combat.md "Auto-attack", "The shaman's own look" [exe]): only while she attacks
