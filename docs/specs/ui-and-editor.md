@@ -2,6 +2,11 @@
 
 All keys and clicks, original and ours: [shortcuts.md](shortcuts.md). Dev mode (pause menu, `POP3_DEV`) picks our
 keymap over the original's and shows the info line and the camera readout; the keys below are dev mode's.
+From the original's debug menu (rev/ui.md) only "Computer Player off" is taken, as `AI_OFF=1` (no computer tribe's
+script or native AI runs, `GameMap::computer_off`); "Autocast Spell" is not traced, and the rest of that menu, the
+Tab + F-key cheats, the F6 / F7 render steppers and the held-key state word are cheat-mode developer tools, not to
+implement. The group-number display once read as "notification clear / dismiss all" is cheat-mode only there
+(rev/ui.md "Alerts, group numbers and tower coverage").
 
 ## Camera (`camera.rs`)
 `CameraRig { focus, yaw, pitch, distance, aerial }`. Focus is in cell units, wrapped in `[0,128)`.

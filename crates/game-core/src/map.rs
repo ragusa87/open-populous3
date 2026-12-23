@@ -172,6 +172,10 @@ pub struct GameMap {
     /// Units of tribe `victim` killed by tribe `killer`, `kills[killer][victim]` (ai-scripts.md "Internal
     /// variables", the `INT_*_KILLED_BY_*` family): every kind of kill, not just melee (unlike `melee_deaths`).
     pub kills: [[u32; TRIBES]; TRIBES],
+    /// Dev: no computer tribe acts, neither its script nor its native AI (the original debug menu's "Computer Player
+    /// off", rev/ui.md; `AI_OFF=1`).
+    #[serde(default)]
+    pub computer_off: bool,
     /// The campaign level's bonus objectives, by slot (`bonus`).
     #[serde(default)]
     pub bonus: [Option<crate::bonus::Objective>; 3],
@@ -359,6 +363,7 @@ impl GameMap {
             melee_deaths: [0; TRIBES],
             fires_put_out: [0; TRIBES],
             kills: [[0; TRIBES]; TRIBES],
+            computer_off: false,
             bonus: [None; 3],
             fought: false,
             now: Tick::ZERO,
@@ -467,6 +472,7 @@ impl GameMap {
             melee_deaths: [0; TRIBES],
             fires_put_out: [0; TRIBES],
             kills: [[0; TRIBES]; TRIBES],
+            computer_off: false,
             bonus: [None; 3],
             fought: false,
             now: Tick::ZERO,
@@ -2726,6 +2732,8 @@ impl GameMap {
         let mut vanished = Vec::new();
         if !frozen {
             self.tend_flyby();
+        }
+        if !frozen && !self.computer_off {
             let scripts = self.tend_ai_scripts();
             dirty.extend(scripts.dirty);
             vanished = scripts.vanished;

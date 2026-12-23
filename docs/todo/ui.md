@@ -69,8 +69,3 @@ ui-and-editor.md "World editor".
   centred in the screen area right of the side panel horizontally and on the full height vertically (at 640 x 480
   the centre is 50 px right of the screen's); check where ours puts it with the panel shown. The zoom side of §16
   is todo/ai.md "Camera zoom from `VCONFIG0.DAT`" (z = 100 is the zoomed-in record exactly, no extrapolation).
-- [ ] Dev toggles worth taking from the original's debug menu (same section): "Computer Player off" (no computer
-  tribe acts) beside our `FOG=1`; "Autocast Spell" is not traced, the rest of the menu, the Tab + F-key cheats, the
-  F6 / F7 render steppers and the held-key state word are cheat-mode developer tools: not to implement. The old
-  "notification clear / dismiss all" reading is the group-number display (rev/ui.md "Alerts, group numbers and
-  tower coverage"), cheat-mode only in the original.

@@ -70,7 +70,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [ ] ui.md: stored groups.
 - [ ] ui.md: the 3D view's centre.
 - [ ] ui.md: encyclopaedia pictures and the site's area.
-- [ ] ui.md: dev toggle "Computer Player off".
+- [x] ui.md: dev toggle "Computer Player off".
 
 ## Notes
 - Original data: anything read from `hfx0-0.dat`, `objectiv.dat`, `levlspc2.dat`, `cpatr` or the shape file is

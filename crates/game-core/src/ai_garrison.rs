@@ -196,6 +196,16 @@ mod tests {
     }
 
     #[test]
+    fn with_the_computer_off_nobody_goes_in() {
+        let (mut map, tower) = map();
+        map.spawn(TribeId::Red, UnitKind::Firewarrior, (16 * 512, 26 * 512));
+        map.ai_set_state(TribeId::Red, state::POPULATE_DRUM_TOWER, true);
+        map.computer_off = true;
+        map.run(Ticks::new(300));
+        assert_eq!(map.people_inside(tower), 0);
+    }
+
+    #[test]
     fn a_tower_without_trained_followers_stays_empty() {
         let (mut map, tower) = map();
         map.spawn(TribeId::Red, UnitKind::Brave, (23 * 512, 22 * 512));
