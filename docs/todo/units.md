@@ -31,9 +31,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] The partial explosion of a boat on land: its faces flying off (`explosion.rs`).
 - [ ] The shaman's health lowered while she is in a vehicle, back to normal when she leaves it.
 - [ ] Balloons: the original's fires and portals as tall scenery (not modelled).
-- [ ] Vehicle huts' idle crew (rev/vehicles.md "Vehicle huts: crew and wood trips"): mill about a point 128 from
-  the hut's crew point (its walk-in point moved 512 along its facing for a boat hut, 1280 a quarter turn off it
-  for a balloon hut), arriving within 112 (ours: `work::CREW_AROUND` 384 outside its walls).
 - [ ] A shaman aboard casting out of range (rev/vehicles.md "Vehicle huts: crew and wood trips"): she takes the
   driver's seat and her vehicle carries her towards the target until it is in range, for every tribe (ours waits,
   `Unit::ride_to_cast`, so a computer shaman aboard never casts out of range). Live check first: the boat's stop at

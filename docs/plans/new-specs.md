@@ -27,8 +27,9 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] buildings.md: the bred brave's star at the door.
 - [x] buildings.md: hut pre-gathering (wood dropped at the door, search order).
 - [x] buildings.md: the levelling's two flags.
-- [ ] buildings.md: burning building's fires from the shape file.
-- [ ] units.md: vehicle huts' idle crew point.
+- [ ] buildings.md: burning building's fires from the shape file. Left for now: needs a `shapes.dat` parser, the
+  building model's shape base from `objs0` (+0x2C) and both loaded into the simulation (`GameMap::load_original`).
+- [x] units.md: vehicle huts' idle crew point.
 - [ ] units.md: a shaman aboard casting out of range.
 - [ ] campfire.md: guard post ring controller.
 

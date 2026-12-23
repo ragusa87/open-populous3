@@ -41,8 +41,21 @@ pub const PLAN_IDLE: (u32, u32) = (8, 8);
 /// trips" [exe]).
 const CREW_STAND: (u32, u32) = (16, 32);
 const CREW_UNLOAD: Ticks = Ticks::new(8);
-/// How far outside the hut's walls the idle crew mills about, world units [guess].
-const CREW_AROUND: i32 = 384;
+/// How far from its hut's crew point (`crew_point`) the idle crew mills about, world units (building type +0x24,
+/// rev/vehicles.md "Vehicle huts: crew and wood trips" [exe]).
+const CREW_AROUND: i32 = 128;
+
+/// Where a vehicle hut's idle crew gathers (rev/vehicles.md "Vehicle huts: crew and wood trips" [exe]): its walk-in
+/// point moved 512 along its facing (away from the door) for a boat hut, 1280 a quarter turn off it for a balloon
+/// hut; None for any other building.
+pub fn crew_point(b: &Building) -> Option<(u16, u16)> {
+    let (ox, oz) = b.kind.footprint().offset;
+    match b.kind {
+        BuildingKind::BoatHut => Some(b.local_point((ox, oz + 512))),
+        BuildingKind::AirshipHut => Some(b.local_point((ox - 1280, oz))),
+        _ => None,
+    }
+}
 
 /// How far a brave put to a plan not flat yet has come with gathering at it, before he takes a job (rev/buildings.md
 /// "Flattening jobs, levelling and plans" [exe]); of a vehicle hut's crew, how far with milling about it (`New`: not
@@ -642,22 +655,21 @@ impl GameMap {
                 };
             }
             Gather::New | Gather::Ready => {
-                let to = self.point_around(b).unwrap_or(b.door());
+                let to = self.point_around(b).or(crew_point(b)).unwrap_or(b.door());
                 self.units[i].start(Order::MoveTo { x: to.0, z: to.1 });
                 self.units[i].gather = Gather::Walking;
             }
         }
     }
 
-    /// A random point outside building `b` people can stand on, None when a few tries find none.
+    /// A random point `CREW_AROUND` from vehicle hut `b`'s crew point people can stand on, None when a few tries find
+    /// none.
     fn point_around(&mut self, b: &Building) -> Option<(u16, u16)> {
         const TRIES: usize = 8;
-        let half = b.kind.footprint().half;
-        let radius = half.0.max(half.1) + CREW_AROUND;
-        let (x, z) = b.centre();
+        let (x, z) = crew_point(b)?;
         (0..TRIES).find_map(|_| {
             let angle = self.rng.next_u32() % crate::angle::TURN;
-            let (dx, dz) = crate::angle::rotate((radius, 0), angle);
+            let (dx, dz) = crate::angle::rotate((CREW_AROUND, 0), angle);
             let p = (x.wrapping_add(dx as u16), z.wrapping_add(dz as u16));
             let cell = ((p.0 / 512) as i32, (p.1 / 512) as i32);
             (!self.behind_walls(p)
@@ -849,6 +861,40 @@ fn facing_to(from: (u16, u16), to: (u16, u16)) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vehicle_hut_s_crew_point_is_behind_a_boat_hut_and_beside_a_balloon_hut() {
+        let hut = |kind, facing| {
+            Building::new(
+                kind,
+                crate::tribes::TribeId::Blue,
+                20 * 512,
+                20 * 512,
+                facing,
+            )
+        };
+        let boat = hut(BuildingKind::BoatHut, 0);
+        let (m, p) = (boat.middle(), crew_point(&boat).unwrap());
+        assert_eq!(
+            (p.0 as i32 - m.0 as i32, p.1 as i32 - m.1 as i32),
+            (0, 512),
+            "away from its door"
+        );
+        let turned = hut(BuildingKind::BoatHut, 2);
+        let (m, p) = (turned.middle(), crew_point(&turned).unwrap());
+        assert_eq!(
+            (p.0 as i32 - m.0 as i32, p.1 as i32 - m.1 as i32),
+            (512, 0),
+            "turns with it"
+        );
+        let balloon = hut(BuildingKind::AirshipHut, 0);
+        let (m, p) = (balloon.middle(), crew_point(&balloon).unwrap());
+        assert_eq!(
+            (p.0 as i32 - m.0 as i32, p.1 as i32 - m.1 as i32),
+            (-1280, 0)
+        );
+        assert_eq!(crew_point(&hut(BuildingKind::Hut { size: 1 }, 0)), None);
+    }
     use crate::map::GameMap;
     use crate::tribes::Owner;
 

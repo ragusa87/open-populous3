@@ -124,9 +124,10 @@ the hut itself produces a vehicle", [units backlog](../todo/units.md)]:
 - The hut's tooltip: its crew in the people row, the vehicle's wood in the wood row (`occupancy`), and the wood
   towards the vehicle in the bar (`GameMap::launch_progress`). Mana: none; the traced hut code never references mana, so making a vehicle
   is wood-only [exe, matches a player recollection].
-- Idle crew [exe] (`GameMap::crew_step`, `mill_about`): once a member has been in, he walks to a random point around the
-  hut (`CREW_AROUND` outside its walls; the original's: 128 from a point 512 out in front of a boat hut, 1280 to
-  the side of a balloon hut, rev/vehicles.md "Vehicle huts: crew and wood trips"), stands 16-47 turns, and goes to
+- Idle crew [exe] (`GameMap::crew_step`, `mill_about`): once a member has been in, he walks to a random point `CREW_AROUND`
+  (128) from the hut's crew point (`work::crew_point`: its walk-in point moved 512 along its facing, away from the
+  door, for a boat hut, 1280 a quarter turn off it for a balloon hut; rev/vehicles.md "Vehicle huts: crew and wood
+  trips"), stands 16-47 turns, and goes to
   the next; he is still in the crew, sent
   for wood or put in the vehicle from there. Back with wood he waits 8 turns at the door before putting it down.
 - The costs are the file's [exe]: `constant.dat`'s 400 / 300 replace the exe's 600 / 1000 for the boat and airship
