@@ -1,0 +1,74 @@
+# Plan: the 2026-12-23 spec drop (52 backlog items)
+
+**Status (2026-12-23):** plan written, nothing implemented yet. Next: group A, top down.
+
+The spec commit `2cd0d1b8` added 52 implementation items to `docs/todo/*.md`. Each item's own text in its backlog
+file is the task (with its `rev/` section); this plan only orders them. One commit per item: code, tests, the
+matching `docs/specs/*.md`, the backlog line removed, and the tick here. Items that turn out larger than a sitting or
+need a live check stay in the backlog with a note, and are ticked here as "left".
+
+## A. Contained rules and numbers
+- [ ] combat.md: the shaman's priest look while hacking (check ours does not look while hacking).
+- [ ] spells.md: Flatten's sparkle ring turn 91/2048 (`sparkles::RING_TURN`).
+- [ ] spells.md: a whirlwind's dissipating segments drawn 90 lower.
+- [ ] spells.md: ground fire lengths and sources (24 Lightning, 22 Firestorm, none on a bare burn cell).
+- [ ] terrain.md: flat land's blend (1 above sea level, not 0).
+- [ ] campfire.md: guard post scatter.
+- [ ] ui.md: game speed steps x1..x5 with dev mode off, none in the tutorial.
+- [ ] ui.md: tower coverage radius and who answers a call to arms.
+- [ ] buildings.md: levelling jump timing.
+- [ ] tick.md: side-step timing.
+- [ ] ui.md: `\` follow.
+- [ ] ui.md: an alert icon's tribe colour bar.
+- [ ] ui.md: deleted alert places.
+
+## B. Buildings, huts and vehicles
+- [ ] buildings.md: a refused plan's message only after a refused click.
+- [ ] buildings.md: the bred brave's star at the door.
+- [ ] buildings.md: hut pre-gathering (wood dropped at the door, search order).
+- [ ] buildings.md: the levelling's two flags.
+- [ ] buildings.md: burning building's fires from the shape file.
+- [ ] units.md: vehicle huts' idle crew point.
+- [ ] units.md: a shaman aboard casting out of range.
+- [ ] campfire.md: guard post ring controller.
+
+## C. Computer player
+- [ ] ai.md: worker picks (nearest by wrapped Manhattan, availability tiers).
+- [ ] ai.md: builders, 2 nearest per site, topped up.
+- [ ] buildings.md: a computer tribe's building spot (spiral from home).
+- [ ] ai.md: the four `STATE_*` switches of native tasks 1, 3, 5, 15.
+- [ ] ai.md: `SEND_ALL_PEOPLE_TO_MARKER`'s spiral.
+- [ ] ai.md: get-wildmen start check.
+- [ ] ai.md: drum tower garrison.
+- [ ] ai.md: `PUT_PERSON_IN_DT`.
+- [ ] ai.md: `ATTACK`'s gathering.
+- [ ] ai.md: `ATTACK`'s `damage` as a kill score.
+- [ ] ai.md: `SET_ATTACK_VARIABLE`'s later codes.
+- [ ] ai.md: `ATTACK_BY_BOAT`/`_BALLOON` (two items).
+- [ ] ai.md: `STATE_BUILD_VEHICLE`.
+- [ ] ai.md: `VEHICLE_PATROL` (two items).
+- [ ] ai.md: `STATE_FETCH_LOST_VEHICLE`.
+- [ ] ai.md: `STATE_FETCH_FAR_VEHICLE`.
+- [ ] ai.md: `flyby::tooltip_at`.
+
+## D. Spells
+- [ ] spells.md: a spell's target person carried in the cast command.
+- [ ] spells.md: Earthquake's sink, half the disc.
+- [ ] spells.md: Angel of Death's spark globe.
+- [ ] worship.md: a discovery's flying glyph untinted, Shield and Bloodlust glyphs.
+
+## E. Economy and campaign
+- [ ] mana.md: starting charges and spells per tribe.
+- [ ] menu.md: campaign ability carry-over.
+- [ ] menu.md: campaign bonus objectives.
+- [ ] menu.md: human check with an install (the user's, not ours).
+
+## F. Interface
+- [ ] ui.md: stored groups.
+- [ ] ui.md: the 3D view's centre.
+- [ ] ui.md: encyclopaedia pictures and the site's area.
+- [ ] ui.md: dev toggle "Computer Player off".
+
+## Notes
+- Original data: anything read from `hfx0-0.dat`, `objectiv.dat`, `levlspc2.dat`, `cpatr` or the shape file is
+  read at runtime from the install, with a `--no-original` fallback, and its row in `docs/specs/assets.md` updated.
