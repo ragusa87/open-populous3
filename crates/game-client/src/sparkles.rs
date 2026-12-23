@@ -1,7 +1,9 @@
-//! Sparkles on the ground a terrain spell is reshaping (land bridge, later flatten, volcano...): a world view
-//! (`views::WorldView`) of each effect with height points still moving (`Effect::reshaping`), one tiny twinkling
-//! star at the centre of each cell touching one (`cells_of`), facing the camera. Each star loops on simulation time
-//! at its own phase, seeded from the effect's id and the cell; it goes out once its corners reached their heights.
+//! What shows over the ground a terrain spell is reshaping: a world view (`views::WorldView`) of each effect with
+//! height points still moving (`Effect::reshaping`), its quads facing the camera, posed from simulation time
+//! (`marks`):
+//! - flatten: a ring of sparkles growing with the levelling and going round, each dropping small ones;
+//! - land bridge: a smoke puff on each cell touching a moving point (`cells_of`), a new one every `PUFF` turns;
+//! - the others: a tiny twinkling star on each such cell, at its own phase, out once its corners are at their heights.
 
 use crate::camera::{CameraRig, CurveParamsRes};
 use crate::grounded::{Grounded, render_pos};
@@ -13,10 +15,12 @@ use bevy::ecs::system::SystemParamItem;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use game_core::effect::Effect;
+use game_core::effect::{Effect, EffectKind};
+use game_core::flatten::Flatten;
 use game_core::id::Id;
 use game_core::map::GameMap;
 use game_core::spell::Cell;
+use game_core::terrain::Heightmap;
 use game_core::time::Ticks;
 
 /// One twinkle: the star grows, rises and shrinks away.
@@ -32,10 +36,21 @@ pub(crate) const LIFT: f32 = 0.08;
 const TEXTURE: usize = 32;
 const COLOUR: Color = Color::srgb(1.0, 0.92, 0.6);
 
+/// Flatten's ring (rev/spell-effects.md "Flatten (effect state 31)"): its sparkles, how far round they go a turn
+/// (out of 2048) [guess], and the turns a dropped one is drawn for [ours: the original's live 48, past the effect].
+const RING: u32 = 32;
+const RING_TURN: f32 = 64.0;
+const RING_TRAIL: u32 = 4;
+/// A land bridge's smoke puff lives this long (rev/spell-effects.md "Terrain changes: what reacts"), and its size
+/// (cells) [ours].
+const PUFF: Ticks = Ticks::new(2);
+const PUFF_SIZE: f32 = 1.1;
+
 #[derive(Resource)]
 pub struct SparkleAssets {
     pub(crate) quad: Handle<Mesh>,
     pub(crate) material: Handle<StandardMaterial>,
+    smoke: Handle<StandardMaterial>,
 }
 
 /// The sparkles of the effect `id`; its stars are children of `entity`.
@@ -103,6 +118,69 @@ pub(crate) fn twinkle_at(key: u32, period: Ticks, now: SimNow) -> Twinkle {
     }
 }
 
+/// Where flatten's sparkles are (cells, unwrapped) with their sizes, `frac` into its present turn: the ring, then
+/// the small ones it dropped, shrinking.
+pub fn flatten_ring(flatten: &Flatten, frac: f32) -> Vec<(Vec2, Twinkle)> {
+    let centre = Vec2::new(flatten.at.0 as f32, flatten.at.1 as f32) / 512.0;
+    let turn = flatten.turns_done() as f32;
+    let ring = |radius: f32, turn: f32, size: f32| {
+        (0..RING).map(move |k| {
+            let angle =
+                (k as f32 / RING as f32 + turn * RING_TURN / 2048.0) * std::f32::consts::TAU;
+            let at = centre + Vec2::from_angle(angle) * radius / 512.0;
+            (at, Twinkle { rise: LIFT, size })
+        })
+    };
+    let radius = |ago: u32| flatten.sparkle_ring(ago).map(|r| r as f32);
+    let now = radius(0).unwrap_or(0.0);
+    // Drawn on its way from the turn before, as the ground is.
+    let at = radius(1).map_or(now, |was| was + (now - was) * frac);
+    let mut out: Vec<_> = ring(at, turn - 1.0 + frac, SIZE).collect();
+    for ago in 1..=RING_TRAIL {
+        if let Some(r) = radius(ago) {
+            let left = 1.0 - (ago as f32 - 1.0 + frac) / RING_TRAIL as f32;
+            out.extend(ring(r, turn - ago as f32, SIZE * 0.6 * left));
+        }
+    }
+    out
+}
+
+/// The smoke puff of the bridge `id` on `cell` at `now`: a new one every `PUFF`, elsewhere in the cell each time,
+/// growing.
+pub fn bridge_puff(id: u32, cell: Cell, now: SimNow) -> (Vec2, Twinkle) {
+    let t = now.tick.to_wire();
+    let born = t / PUFF.get();
+    let key = mix(id ^ mix(cell.0 as u32 ^ mix(cell.1 as u32 ^ mix(born))));
+    let p = ((t % PUFF.get()) as f32 + now.frac) / PUFF.get() as f32;
+    let off = Vec2::new((key & 255) as f32, (key >> 8 & 255) as f32) / 255.0;
+    (
+        Vec2::new(cell.0 as f32, cell.1 as f32) + off,
+        Twinkle {
+            rise: LIFT + RISE * p,
+            size: PUFF_SIZE * (0.5 + 0.5 * p),
+        },
+    )
+}
+
+/// What the effect `id` shows at `now`: where (cells) and how each quad is.
+fn marks(id: u32, effect: &Effect, terrain: &Heightmap, now: SimNow) -> Vec<(Vec2, Twinkle)> {
+    if let EffectKind::Flatten(flatten) = &effect.kind {
+        return flatten_ring(flatten, now.frac);
+    }
+    let bridge = matches!(effect.kind, EffectKind::LandBridge(_));
+    cells_of(&effect.reshaping(terrain), terrain.size())
+        .into_iter()
+        .map(|c| {
+            if bridge {
+                bridge_puff(id, c, now)
+            } else {
+                let middle = Vec2::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5);
+                (middle, twinkle(id, c, now))
+            }
+        })
+        .collect()
+}
+
 /// A four-pointed glint, white and opaque in the middle, fading along its arms (RGBA, `size` x `size`).
 pub fn star_texture(size: usize) -> Vec<u8> {
     let c = (size as f32 - 1.0) / 2.0;
@@ -162,7 +240,11 @@ impl WorldView for SparkleView {
         (commands, map, rig, params, assets, children, stars): &mut SystemParamItem<Self::Params>,
     ) {
         let terrain = &map.0.terrain;
-        let cells = cells_of(&effect.reshaping(terrain), terrain.size());
+        let marks = marks(self.id, effect, terrain, now);
+        let material = match effect.kind {
+            EffectKind::LandBridge(_) => &assets.smoke,
+            _ => &assets.material,
+        };
         let facing = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
         let have = children
             .get(self.entity)
@@ -172,9 +254,7 @@ impl WorldView for SparkleView {
             let Ok(mut t) = stars.get_mut(star) else {
                 continue;
             };
-            let pose = cells.get(k).and_then(|&c| {
-                let tw = twinkle(self.id, c, now);
-                let at = Vec2::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5);
+            let pose = marks.get(k).and_then(|&(at, tw)| {
                 render_pos(terrain, &Grounded { at, half: 0.0 }, rig.focus, &params.0)
                     .map(|ground| (ground + Vec3::Y * tw.rise, tw.size))
             });
@@ -187,11 +267,11 @@ impl WorldView for SparkleView {
                 None => Transform::from_scale(Vec3::ZERO),
             };
         }
-        for _ in have.len()..cells.len() {
+        for _ in have.len()..marks.len() {
             commands.spawn((
                 Star,
                 Mesh3d(assets.quad.clone()),
-                MeshMaterial3d(assets.material.clone()),
+                MeshMaterial3d(material.clone()),
                 Transform::from_scale(Vec3::ZERO),
                 NotShadowCaster,
                 crate::hover::NoOutline,
@@ -237,9 +317,29 @@ fn load_assets(
         cull_mode: None,
         ..default()
     });
+    let puff = Image::new(
+        Extent3d {
+            width: TEXTURE as u32,
+            height: TEXTURE as u32,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        crate::units::dust::dust_texture(TEXTURE),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    let smoke = mats.add(StandardMaterial {
+        base_color: Color::srgba(0.85, 0.85, 0.85, 0.7),
+        base_color_texture: Some(images.add(puff)),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        cull_mode: None,
+        ..default()
+    });
     commands.insert_resource(SparkleAssets {
         quad: meshes.add(Rectangle::new(1.0, 1.0)),
         material,
+        smoke,
     });
 }
 
@@ -270,6 +370,52 @@ mod tests {
             twinkle(7, (3, 5), at(20)),
             "each cell its own phase"
         );
+    }
+
+    #[test]
+    fn flattens_ring_grows_with_its_edge_dropping_small_ones() {
+        let terrain = Heightmap::new(32);
+        let mut e = game_core::flatten::effect(
+            game_core::tribes::TribeId::Blue,
+            (10 * 512, 10 * 512),
+            &terrain,
+        );
+        let EffectKind::Flatten(flatten) = &mut e.kind else {
+            unreachable!()
+        };
+        let widest = |f: &Flatten| {
+            let ring = flatten_ring(f, 1.0);
+            let far = |(at, _): &(Vec2, Twinkle)| at.distance(Vec2::splat(10.0)) * 512.0;
+            (
+                ring.len(),
+                far(&ring[0]).round(),
+                far(&ring[32.min(ring.len() - 1)]).round(),
+            )
+        };
+        assert_eq!(widest(flatten).0, 32, "no trail yet");
+        flatten.turn();
+        assert_eq!(widest(flatten), (64, 341.0, 0.0));
+        flatten.turn();
+        assert_eq!(widest(flatten), (96, 682.0, 341.0), "380 inside 721, 1062");
+    }
+
+    #[test]
+    fn a_bridge_cell_puffs_anew_every_other_turn_inside_it() {
+        let at = |t: u32| {
+            bridge_puff(
+                3,
+                (7, 9),
+                SimNow {
+                    tick: Tick::from_wire(t),
+                    frac: 0.0,
+                },
+            )
+        };
+        assert_eq!(at(4).0, at(5).0, "one puff");
+        assert_ne!(at(4).0, at(6).0, "the next");
+        assert!(at(5).1.size > at(4).1.size);
+        let p = at(4).0;
+        assert!((7.0..=8.0).contains(&p.x) && (9.0..=10.0).contains(&p.y));
     }
 
     #[test]

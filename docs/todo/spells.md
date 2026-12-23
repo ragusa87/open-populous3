@@ -33,8 +33,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Spell icons for `--no-original` (`assets/spell-hud`, `hud::spells::generated_glyph_path`): 14 of 20 drawn;
   missing Convert, Volcano, Armageddon, Magical Shield, Teleport and Bloodlust (their names stand in). Asset
   authoring. (Building icons for `--no-original` are unstarted too.)
-- [ ] Magical Shield's and Bloodlust's panel icons (rev/spell-art.md "Poses, invisibility, cursors and spell
-  art"): `hfx0-0.dat` 408/409/410 and 411/412/413 (castable / faded / held). Use them.
 - [ ] Spell cursors (same section): 40 = Armageddon and 43 = Ghost Army confirmed (full badge list there); the gold
   arrow plays POINT0 30-33 looping, one frame per drawn frame; a cast not allowed adds hfx 589 over the badge, out
   of range a walking figure (POINT0 80-83). (The pause menu releases the mouse, so it shows the system cursor, not
@@ -61,13 +59,7 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   `PUSH_RANGE` 1280 cumulative, allies only the last turn); only ask for a live check of what the audit can't explain.
 
 ## Flatten and Land Bridge
-- [ ] Flatten's sparkles as the original (rev/spell-effects.md "Flatten (effect state 31)"): 32 sparkles on a ring
-  380 units inside the levelling edge, growing with it, each dropping a small sparkle (48 turns) as it goes round
-  (ours: one on each point still reshaping).
-- [ ] Land bridge: a smoke puff on every bridge cell every turn while it builds (a `WorldView` of the effect);
-  balloons rise with it.
-- [ ] Buildings on flattened or bridged ground are not re-levelled or collapsed (spells.md "Flatten", "Casting":
-  after every cast, destroy buildings on uneven/flooded ground).
+- [ ] [spec] How fast flatten's 32 sparkles go round their ring (ours: 1/32 of a turn a turn).
 
 ## Whirlwind
 - [ ] A bee caught by the funnel spirals with it 16-19 turns, then hangs where released, about 1440 up
@@ -89,10 +81,7 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   reedy-grass / mist ground dressing"). Client only.
 
 ## Convert
-- [ ] A tribe that "gives up and sulks" ending the effect at once (no such tribe state yet); the converted person
-  gets a new id in the original (ours keeps the wildman's; also the site levelling's).
-- [ ] The conversion flash (7/0x3A, same section): an 8-frame alpha billboard (hfx 1240-1247, 100 x 100) standing
-  on the ground at the convert, 8 turns.
+- [ ] The converted person gets a new id in the original (ours keeps the wildman's; also the site levelling's).
 
 ## Angel of Death
 - [ ] Spawn an angel from the other sources (spells.md "Angel of Death"): the totem gift's Angel of Death reward and

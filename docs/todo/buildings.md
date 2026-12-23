@@ -124,7 +124,7 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Reincarnation site
 - [ ] The levelling as the original: a 5-cell disc grown over about 21 turns (ours instant, radius 3, blend 4),
-  acting on enemies, trees and swamps; the wildmen's conversion flash. Mind the torus-wrap regression on
+  acting on enemies, trees and swamps. Mind the torus-wrap regression on
   `levl2010.dat` ([buildings.md "Reincarnation site"](../specs/buildings.md#reincarnation-site-the-build-ritual)).
 - [ ] Site levelling (rev/buildings.md "Flattening jobs, levelling and plans"): it wraps correctly; only the 45
   cells of distance rings 0-3 (about 3.5 cells) are levelled, each at most 128 a turn.

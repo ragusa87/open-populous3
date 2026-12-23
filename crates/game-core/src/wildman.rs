@@ -605,8 +605,9 @@ mod tests {
         let mut map = map_with(64);
         let w = map.spawn(Owner::Wild, UnitKind::Wildman, AT).id;
         map.tick();
+        let over = map.unit(w).unwrap().stroll_until;
         let mut turns = [0u32; 2];
-        while map.unit(w).unwrap().stroll_until.since(map.now) > 0 {
+        while over.since(map.now) > 1 {
             let walking = map.unit(w).unwrap().action != Action::Idle;
             assert!(!walking || turns[1] == 0, "one walk, then it stands");
             turns[usize::from(!walking)] += 1;

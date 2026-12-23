@@ -9,7 +9,7 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
   before settling (48/216-unit thresholds, an 8-direction offset table, rev/combat.md "Tumbling and ground
   recovery"); the original's open-ended per-32-turn reroll (ours: one round plus at most one more).
 - [ ] Wildmen: state 34 ("noticing" a person, a
-  head or a vehicle nearby); the conversion flash when the levelling disc converts one (7/0x3A, 8 turns) and a new
+  head or a vehicle nearby); a new
   id for the brave (ours keeps the wildman's) ([units.md "From the levels"](../specs/units.md#from-the-levels-done)).
 - [ ] Spies (units.md "Spies"): check ours against the traced player arson rule (spies alone selected: a click on
   a complete foreign building sets it on fire, on a tree too; a mixed selection or a site gives the ordinary

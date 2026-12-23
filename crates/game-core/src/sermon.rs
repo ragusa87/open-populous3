@@ -437,6 +437,9 @@ impl GameMap {
         {
             self.destroy_ghost(unit);
         } else if let Some(i) = self.unit_index(unit).filter(|&i| self.units[i].is_alive()) {
+            if self.units[i].kind == UnitKind::Wildman {
+                self.units[i].converted = Some(self.now);
+            }
             self.units[i].change_owner(tribe);
             // The original makes a new person of the convert: its life rolled like any newborn's.
             self.units[i].health = self.birth_life(self.units[i].kind);

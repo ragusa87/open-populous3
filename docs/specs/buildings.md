@@ -611,7 +611,7 @@ units.md "Reincarnation site". From rev/worship.md "Reincarnation sites", "Build
   to idle with no pillars if the site gets disabled. Not done: relocation (the site stays where it is, every
   reincarnation reruns the ritual in place); a replaced pillar rises like a fresh one, not as a smaller version;
   wildmen in the levelling are converted (`GameMap::convert_in_levelling`) but enemies, trees and swamps are not
-  touched, and the conversion flash is not drawn.
+  touched.
 - Client: each pillar rises as traced (rev/worship.md "Pillars"): from 256 world units (half a cell) below its
   resting height, 16 a turn from its build turn on, that first turn included, for 16 turns; before that it is hidden
   (`HIDDEN_DEPTH` below); a gone-out tribe's pillars go down 8 a turn for 32 turns, then are hidden

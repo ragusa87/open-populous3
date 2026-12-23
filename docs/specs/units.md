@@ -78,8 +78,8 @@ they stay wildmen until the build ritual's levelling disc reaches their cell (`G
 160 world units a turn up to 5 cells, each cell tested at its corner, so the + side first; rev/worship.md
 "Levelling"), then become braves of its tribe, every time the levelling runs; a round disc and no population cap
 are ours. On a site built from the start (sandboxes, generated maps) those in the ring of cells around it
-(`ReincarnationSite::welcomes`, 1 cell either axis) start as its braves. The conversion flash is not drawn (the
-chime plays), and the brave keeps the wildman's id (the original makes a new person).
+(`ReincarnationSite::welcomes`, 1 cell either axis) start as its braves. The conversion flash rides on each
+for 8 turns, with the chime, and the brave keeps the wildman's id (the original makes a new person).
 A dead follower's or wildman's spirit gone brings a new wildman to a level left nearly empty (`GameMap::
 respawn_wildman`, rev/people.md "Wildman respawn and hut-growth wood" [exe]): only while wildmen and people are fewer
 than the wildmen it started with and 6 a tribe, on a random free land cell, never in the tutorial.

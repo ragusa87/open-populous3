@@ -198,10 +198,10 @@ impl Effect {
             EffectKind::Flatten(ref mut flatten) => flatten.turn(),
             EffectKind::Erode(ref mut erode) => erode.turn(world.terrain.size() as i32, rng),
             EffectKind::Convert(ref mut convert) => {
-                let (events, converted) = convert.turn((self.x, self.z), self.owner, world);
+                let (events, life) = convert.turn((self.x, self.z), self.owner, world);
                 self.left.tick();
-                if converted {
-                    self.left = Countdown::new(crate::convert::LIFE);
+                if let Some(life) = life {
+                    self.left = Countdown::new(life);
                 }
                 return events;
             }
