@@ -31,7 +31,8 @@ pub fn coverage_radius(r: i32, h: i32) -> i32 {
     r + h.clamp(0, 1024) * r / 2048
 }
 
-/// A manned drum tower and what it covers: the cells within `radius` of `cell`, as a disc [guess: the shape].
+/// A manned drum tower and what it covers: the cells less than `radius` + 1 from `cell`, a disc (rev/ui.md "Alerts,
+/// group numbers and tower coverage" [exe]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Coverage {
     pub tower: BuildingId,
@@ -46,8 +47,25 @@ impl Coverage {
     pub fn covers(&self, cell: (i32, i32), size: i32) -> bool {
         let d = |a: i32, b: i32| (a - b + size / 2).rem_euclid(size) - size / 2;
         let (dx, dz) = (d(cell.0, self.cell.0), d(cell.1, self.cell.1));
-        dx * dx + dz * dz <= self.radius * self.radius
+        dx * dx + dz * dz < (self.radius + 1) * (self.radius + 1)
     }
+}
+
+/// Whether someone doing `action` answers a call to arms: idle, housed, working, walking, worshipping a totem; not
+/// attacking, preaching, praying at a vault, nor busy (rev/ui.md "Call to arms: who answers").
+fn answers(action: &Action) -> bool {
+    action.can_take_orders()
+        && !matches!(
+            action,
+            Action::Attacking { .. }
+                | Action::Hacking { .. }
+                | Action::BreakingIn { .. }
+                | Action::Arson { .. }
+                | Action::Preaching(_)
+                | Action::Worshipping {
+                    at: crate::unit::WorshipAt::Vault { .. }
+                }
+        )
 }
 
 impl GameMap {
@@ -114,9 +132,11 @@ impl GameMap {
         }
     }
 
-    /// Around each of `tribe`'s towers with a warrior up it: the nearest enemy it covers, and every one of the
-    /// tribe's people there sent at it, workers too, but those already fighting, preaching or praying [guess: who is
-    /// left out].
+    /// Around each of `tribe`'s towers with a warrior up it: the nearest enemy it covers, and the tribe's people
+    /// there sent at it (rev/ui.md "Call to arms: who answers" [exe]): everyone on a covered cell, the shaman too but
+    /// not the tower's own, and the people of a hut standing on one, out of it; whatever they were doing, unless
+    /// attacking, preaching, praying at a vault or busy (fighting, burning, thrown...). The original sends them all
+    /// on one attack order to the tower's door, the fight picked there; ours at the nearest enemy [ours].
     pub(crate) fn call_to_arms(&mut self, tribe: TribeId) {
         let size = self.terrain.size() as i32;
         for tower in self.coverages(tribe) {
@@ -128,22 +148,28 @@ impl GameMap {
             };
             for i in 0..self.units.len() {
                 let u = &self.units[i];
+                let housed = u
+                    .inside
+                    .and_then(|x| self.building(x.building))
+                    .filter(|b| {
+                        matches!(b.kind, BuildingKind::Hut { .. })
+                            && b.walled_cells(size).iter().any(|&c| tower.covers(c, size))
+                    });
+                let here = if u.inside.is_some() {
+                    housed.is_some()
+                } else {
+                    u.aboard.is_none() && tower.covers(u.cell(), size)
+                };
                 if u.owner == tribe
                     && u.is_alive()
-                    && u.kind != UnitKind::Shaman
-                    && u.inside.is_none()
-                    && u.aboard.is_none()
-                    && u.action.can_take_orders()
+                    && here
+                    && answers(&u.action)
                     && !u.locked()
-                    && !matches!(
-                        u.action,
-                        Action::Attacking { .. }
-                            | Action::Worshipping { .. }
-                            | Action::Preaching(_)
-                    )
-                    && tower.covers(u.cell(), size)
                     && self.unit(enemy).is_some_and(|t| may_attack(u, t))
                 {
+                    if housed.is_some() {
+                        self.units[i].inside = None;
+                    }
                     self.go_attack(i, Target::Unit(enemy));
                 }
             }
@@ -272,5 +298,54 @@ mod tests {
             assert_eq!(attacks(near), goes, "{lookout:?}");
             assert!(!attacks(far));
         }
+    }
+
+    #[test]
+    fn the_coverage_disc_reaches_its_radius_and_not_one_more() {
+        let c = Coverage {
+            tower: crate::id::Id::from_raw(1),
+            cell: (10, 10),
+            radius: 3,
+            lookout: UnitKind::Warrior,
+        };
+        assert!(c.covers((13, 10), 128));
+        assert!(c.covers((13, 11), 128), "9 + 1 < 16");
+        assert!(!c.covers((14, 10), 128));
+        assert!(!c.covers((13, 13), 128), "18 >= 16");
+    }
+
+    #[test]
+    fn the_shaman_worshippers_and_hut_people_answer_a_call_to_arms() {
+        let (mut map, cover) = watched(UnitKind::Warrior);
+        let enemy = map.spawn(TribeId::Red, UnitKind::Brave, at(&cover, -3)).id;
+        let shaman = map.spawn(TribeId::Blue, UnitKind::Shaman, at(&cover, 2)).id;
+        let corner = at(&cover, 3);
+        let hut = map.add_building(Building::new(
+            BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            corner.0,
+            corner.1,
+            0,
+        ));
+        let door = map.building(hut).unwrap().door();
+        let housed = map.spawn(TribeId::Blue, UnitKind::Brave, door).id;
+        map.unit_mut(housed).unwrap().inside = Some(crate::unit::Inside {
+            building: hut,
+            door,
+        });
+        let lookout = map
+            .units
+            .iter()
+            .find(|u| u.inside.is_some_and(|i| i.building == cover.tower))
+            .unwrap()
+            .id;
+        map.apply(&Command::CallToArms {
+            player: TribeId::Blue,
+        });
+        let attacks = |id| map.unit(id).unwrap().attacks(Target::Unit(enemy));
+        assert!(attacks(shaman), "the shaman");
+        assert!(attacks(housed), "out of the hut");
+        assert!(map.unit(housed).unwrap().inside.is_none());
+        assert!(!attacks(lookout), "not the tower's warrior");
     }
 }

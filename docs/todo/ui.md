@@ -16,14 +16,10 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   place, Shift + right click and `in_sight` only, 200 turns, oldest first). The "alerts off" bit has no setter:
   nothing to do.
 - [ ] An icon pushing the one above it as the original (it passes speed along the stack; ours clamps).
-- [ ] Tower coverage and call to arms as the original (rev/ui.md "Alerts, group numbers and tower coverage", "Call
-  to arms: who answers"): covered cells are dx² + dz² < (radius + 1)² (ours: <= radius², a cell short); the call
-  takes every own person on a covered cell (the shaman too, but not the tower's warrior) and the people inside huts
-  (types 1-3) standing on one, in an idle-like state or on an order other than an attack, preacher approach or
-  vault one (ours: outdoors only, never the shaman, any order but fighting, preaching or praying - worshippers do
-  answer in the original), with one shared attack order on the tower's door area (ours: each at the nearest enemy).
-  A new sighting moving the alert matches ours, but the held unit must not renew its own 96 turns, and the alert
-  ends when that unit dies or fights.
+- [ ] Call to arms and tower alert (rev/ui.md "Alerts, group numbers and tower coverage", "Call to arms: who
+  answers"): the original sends the answerers as one attack group on the tower's door area, the fight picked
+  there (ours: each at the nearest enemy, `GameMap::call_to_arms`). A new sighting moving the alert matches ours, but
+  the held unit must not renew its own 96 turns, and the alert ends when that unit dies or fights.
 
 ## Panel
 - [ ] Encyclopaedia leftovers (ui-and-editor.md "Encyclopaedia", rev/menus.md "Encyclopaedia" "Original look"): the

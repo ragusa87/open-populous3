@@ -15,7 +15,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] terrain.md: flat land's blend (1 above sea level, not 0).
 - [x] campfire.md: guard post scatter.
 - [x] ui.md: game speed steps x1..x5 with dev mode off, none in the tutorial.
-- [ ] ui.md: tower coverage radius and who answers a call to arms.
+- [x] ui.md: tower coverage radius and who answers a call to arms.
 - [ ] buildings.md: levelling jump timing.
 - [ ] tick.md: side-step timing.
 - [ ] ui.md: `\` follow.
