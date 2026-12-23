@@ -14,6 +14,8 @@ pub const TURN_RATE: i32 = 256;
 pub const SIDESTEPS: [i32; 12] = [
     170, -170, 340, -340, 510, -510, 680, -680, 850, -850, 1020, -1020,
 ];
+/// How long she walks on once in range with no charge left to cast.
+pub const UNCAST_TURNS: u8 = 8;
 /// How long a sidestep found is held before she re-aims (turns; "a few turns" in the trace, a guess).
 pub const SIDESTEP_HOLD: u8 = 4;
 
@@ -26,6 +28,8 @@ pub struct Steer {
     pub speed: i32,
     /// A sidestep being held: its heading, turns left, at twice her speed.
     pub sidestep: Option<(Angle, u8, bool)>,
+    /// In range with no charge left: turns she still walks on (`UNCAST_TURNS`), then she stops, the spell uncast.
+    pub uncast: Option<u8>,
 }
 
 impl Steer {
@@ -37,6 +41,7 @@ impl Steer {
             aim,
             speed,
             sidestep: None,
+            uncast: None,
         }
     }
 }

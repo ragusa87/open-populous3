@@ -5,27 +5,22 @@ Open work on spells (casting, every spell's effect and look, the spell panel's a
 that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 
 ## Casting
-- [ ] Every spell flies from the shaman as a shot before it takes effect (spells.md "Casting", rev/spells.md
-  "From cast to effect"): only Blast's fireball does (`blast::Fireball`). Left for every other spell: the standard
-  1400-unit/turn shot `CAST_RELEASE` into the cast (today they take effect the instant they release), homing on a
-  targeted unit for the spells that follow one, and the deflection of burn, blast, lightning, whirlwind and insect
-  shots 8 cells away by a shielded enemy on the target cell.
+- [ ] [spec] Which spells' shots follow the person they were cast on (rev/spells.md "From cast to effect", the row
+  flag `+0x1B` bit 0x40): traced for the Ghost Army only. `Spell::follows` guesses every spell acting on people and
+  none shaping the ground. Also how near a click counts as on a person (ours: a quarter of a cell).
 - [ ] Tutorial Blast lesson (`TUTORIAL_AT=blast`; `cargo run -p game-core --example cast_log -- <levl2079.dat>
   <out.log>`, against rev/spells.md "Range"): ours now stops at the marker inside the arrival tolerance,
   walks straight down the slope (half a cell, 4 turns) and casts on the turn after a range check. Still different:
   ours comes in range right on a check (the original 3 turns before one, so 0.45 cell inside); ours hits 10 turns
   after the cast, the original 12 (a 7-turn cast pose, the shot about 6 turns in: ours jumps 10 turns, releasing at
   6); the shaman is lifted 48 as the spell leaves (not drawn).
-- [ ] Walk to cast with no charge left (rev/spells.md "Walk-to-cast (person state 38) and move arrival"): the
-  original walks 8 more turns, then stops; ours refuses the walk.
 - [ ] Clicking with something highlighted (rev/spells.md "Range", target point): the original replaces the
   ground point and cell under the cursor with the hovered thing's own position and cell. Ours does the same for
   units, vehicles, trees and wood piles (`hovered_aim_point`). Still different: a hovered building aims at its centre
   in ours but at its door point in the original, and an own person inside a building or vehicle stands for that
   building or vehicle there.
-- [ ] Cast range rounding (rev/spells.md "Range"): the original keeps the altitude band percents as
-  percent × 256 / 100, truncated (band 4 is 119.9 %, ours 120 %), and splits each cell along its own diagonal for
-  the caster's ground height (ours reads a few units higher on slopes). Both make our range very slightly longer.
+- [ ] The caster's ground height in the cast range (rev/spells.md "Range"): the original splits each cell along its own
+  diagonal, ours reads a few units higher on slopes, so our range is very slightly longer.
 - [ ] Revisit the exposure decision (spells.md "Spell book": Bloodlust castable, Teleport sandbox only, Burn not
   castable) if a level or AI script is found that actually grants burn (1) or teleport (21): `from_model` drops both.
 - [ ] Permanent vs this-level spell discoveries both resolve to `Known` (spells.md "Spell book"): make them differ
@@ -142,8 +137,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   all-land end cell of the fissure's long edge, growing 24 turns (not 192), then the 16-turn fade.
 
 ## Swamp
-- [ ] The player's "remove my swamp" command (sets its life to 0): Shift + right button release over one of your
-  own swamps (rev/spells.md "Spell grants: vaults, Bloodlust, hidden spells").
 - [ ] A world or aerial-map mark for a swamp (aerial icon hfx 81; rev/spell-effects.md "Swamp: drawing, and the
   reedy-grass / mist ground dressing"). Client only.
 

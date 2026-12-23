@@ -1,4 +1,4 @@
-//! Blast's own fireball in flight (`game_core::blast::Fireball`, `GameMap::fireballs`): a small flame flying in a
+//! Blast's own fireball in flight (`game_core::spell_shot::SpellShot`, `GameMap::spell_shots`): a small flame flying in a
 //! straight line from the shaman to the cast point (docs/todo/spells.md "Blast": "its trailing-fireball/self-flame visuals
 //! (client-side, not simulation)"). A single flickering ball, warmer and a touch bigger than `firebolts.rs`'s own
 //! bolt — no sprite traced for it, our own invented look, same spirit as `fireball_shot.rs`'s flame colours.
@@ -11,8 +11,9 @@ use crate::world::CurrentMap;
 use bevy::ecs::system::SystemParamItem;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use game_core::blast::{Fireball, FireballId};
 use game_core::map::GameMap;
+use game_core::spell::Spell;
+use game_core::spell_shot::{SpellShot, SpellShotId};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// The flame's base size (cells) and how much it pulses, and how fast (full cycles per second): a flicker, not a
@@ -24,12 +25,12 @@ const FLAME_COLOUR: Color = Color::srgb(1.0, 0.55, 0.15);
 const GLOW: f32 = 4.5;
 
 /// A fireball's place in cells.
-pub fn cells_at(f: &Fireball) -> Vec2 {
+pub fn cells_at(f: &SpellShot) -> Vec2 {
     Vec2::new(f.at.0 as f32, f.at.1 as f32) / WORLD_UNITS_PER_CELL as f32
 }
 
 /// How high over the ground under it the fireball flies, in render units (same shape as `firebolts::lift`).
-pub fn lift(map: &GameMap, f: &Fireball, height_scale: f32) -> f32 {
+pub fn lift(map: &GameMap, f: &SpellShot, height_scale: f32) -> f32 {
     let ground = map
         .terrain
         .height_at(f.at.0 as u32, f.at.1 as u32, WORLD_UNITS_PER_CELL);
@@ -59,7 +60,7 @@ pub struct BlastFireballView {
 }
 
 impl WorldView for BlastFireballView {
-    type Model = (FireballId, Fireball);
+    type Model = (SpellShotId, SpellShot);
     type Params = (
         Res<'static, CurrentMap>,
         Res<'static, CurveParamsRes>,
@@ -68,16 +69,18 @@ impl WorldView for BlastFireballView {
         Query<'static, 'static, &'static mut Transform, Without<Grounded>>,
     );
 
-    fn models(map: &GameMap) -> impl Iterator<Item = &(FireballId, Fireball)> {
-        map.fireballs.entries()
+    fn models(map: &GameMap) -> impl Iterator<Item = &(SpellShotId, SpellShot)> {
+        map.spell_shots
+            .entries()
+            .filter(|(_, s)| matches!(s.spell, Spell::Blast { .. }))
     }
 
-    fn id((id, _): &(FireballId, Fireball)) -> u32 {
+    fn id((id, _): &(SpellShotId, SpellShot)) -> u32 {
         id.raw()
     }
 
     fn spawn(
-        (id, f): &(FireballId, Fireball),
+        (id, f): &(SpellShotId, SpellShot),
         view: &mut EntityCommands,
         (map, params, look, ..): &mut SystemParamItem<Self::Params>,
     ) -> Option<Self> {
@@ -112,7 +115,7 @@ impl WorldView for BlastFireballView {
 
     fn update(
         &self,
-        (_, f): &(FireballId, Fireball),
+        (_, f): &(SpellShotId, SpellShot),
         now: SimNow,
         (map, params, _, grounded, transforms): &mut SystemParamItem<Self::Params>,
     ) {
@@ -165,8 +168,10 @@ mod tests {
     #[test]
     fn the_flame_flies_over_the_ground_never_under_it() {
         let map = GameMap::sandbox_units();
-        let f = Fireball {
-            owner: TribeId::Blue.into(),
+        let f = SpellShot {
+            owner: TribeId::Blue,
+            spell: Spell::Blast { at: (0, 0) },
+            follows: None,
             at: (1024, 512),
             height: 80,
             aim: (0, 0, 0),
@@ -177,7 +182,7 @@ mod tests {
         assert_eq!(
             lift(
                 &map,
-                &Fireball {
+                &SpellShot {
                     height: ground - 10,
                     ..f
                 },

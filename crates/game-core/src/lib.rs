@@ -92,6 +92,7 @@ pub mod slots;
 pub mod smoke;
 pub mod spell;
 pub mod spell_book;
+pub mod spell_shot;
 pub mod splash;
 pub mod spotting;
 pub mod statue_angel;

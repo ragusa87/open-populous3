@@ -747,9 +747,10 @@ pub enum UnitEvent {
     AtDoor {
         building: BuildingId,
     },
-    /// Her cast jump let `spell` go: the caller makes it take effect.
+    /// Her cast jump let `spell` go, cast on the person `on` if any: the caller makes it fly (`GameMap::launch`).
     Released {
         spell: Spell,
+        on: Option<UnitId>,
     },
     /// Next to the vehicle `vehicle` (id): the caller seats her if she may get on.
     AtVehicle {
@@ -885,6 +886,8 @@ pub struct Unit {
     /// When a preacher converted it (sermon.rs): the conversion's flash rides on it for `sermon::FLASH` turns from
     /// then (client).
     pub converted: Option<Tick>,
+    /// The person her cast is on (`GameMap::cast_on`): the spell's shot follows it.
+    cast_on: Option<UnitId>,
     /// Her walk to cast on foot (`steer`): straight at the target, no route.
     steer: Option<crate::steer::Steer>,
     /// How its formation moves it this turn, given just before (`WorldEvent::Led`, formation.rs) and used up by
@@ -942,6 +945,7 @@ impl Unit {
             ordered_move: false,
             brisk: 0,
             converted: None,
+            cast_on: None,
             steer: None,
             lead: None,
             lead_refused: false,
@@ -1161,14 +1165,15 @@ impl Unit {
         self.action = Action::Landing;
     }
 
-    /// Her cast jump, releasing `spell` `CAST_RELEASE` into it (`UnitEvent::Released`); whether she took it.
-    /// Ignored while drowning, dying or dead; another order before the release cancels it.
-    pub fn cast_spell(&mut self, spell: Spell) -> bool {
+    /// Her cast jump, releasing `spell`, cast on the person `on` if any, `CAST_RELEASE` into it
+    /// (`UnitEvent::Released`); whether she took it. Ignored while drowning, dying or dead; another order before the
+    /// release cancels it.
+    pub fn cast_spell(&mut self, spell: Spell, on: Option<UnitId>) -> bool {
         if !self.takes_orders() {
             return false;
         }
         self.order(Order::Cast);
-        self.spell = Some(spell);
+        (self.spell, self.cast_on) = (Some(spell), on);
         true
     }
 
@@ -1211,8 +1216,21 @@ impl Unit {
 
     /// The spell she is walking into range to cast, if any.
     pub fn walking_to_cast(&self) -> Option<Spell> {
+        let uncast = self.steer.is_some_and(|s| s.uncast.is_some());
         self.spell
-            .filter(|_| !matches!(self.action, Action::Casting { .. }))
+            .filter(|_| !uncast && !matches!(self.action, Action::Casting { .. }))
+    }
+
+    /// In range on her walk to cast, but with no charge left: she walks on towards the target `UNCAST_TURNS` more,
+    /// then stops and forgets the spell (rev/spells.md "Walk-to-cast (person state 38) and move arrival").
+    pub fn walk_on_uncast(&mut self) {
+        let Some(to) = self.spell.and_then(|s| s.aim_point()) else {
+            return;
+        };
+        let mut steer = crate::steer::Steer::new((self.x, self.z), to, self.speed);
+        steer.uncast = Some(crate::steer::UNCAST_TURNS);
+        self.steer = Some(steer);
+        self.action = Action::Walking { to };
     }
 
     /// Where the current cast jump takes her, if anywhere.
@@ -1832,7 +1850,8 @@ impl Unit {
                     let release = (left.done() == CAST_RELEASE)
                         .then(|| self.spell.take())
                         .flatten();
-                    return release.map(|spell| UnitEvent::Released { spell });
+                    let on = self.cast_on;
+                    return release.map(|spell| UnitEvent::Released { spell, on });
                 }
                 self.action = Action::Idle;
                 if let Some(to) = self
@@ -2958,6 +2977,14 @@ impl Unit {
     /// she can cross; slopes slow or speed it like any walk.
     fn steer_step(&mut self, now: Tick, to: (u16, u16), ground: &impl Ground) {
         let Some(mut steer) = self.steer else { return };
+        if let Some(left) = steer.uncast {
+            if left == 0 {
+                (self.steer, self.spell) = (None, None);
+                self.action = Action::Idle;
+                return;
+            }
+            steer.uncast = Some(left - 1);
+        }
         let (dx, dz) = (torus_delta(self.x, to.0), torus_delta(self.z, to.1));
         let left = isqrt((dx * dx + dz * dz) as u32) as i32;
         let here = (self.x, self.z);
@@ -3937,16 +3964,19 @@ mod tests {
         let t = land();
         let (mut u, site) = shaman_at((10, 10));
         let spell = Spell::Blast { at: (100, 100) };
-        assert!(u.cast_spell(spell));
+        assert!(u.cast_spell(spell, None));
         let events: Vec<_> = (1..=CAST_TICKS.get())
             .map(|n| (n, u.tick(Tick::ZERO, &t, Some(&site))))
             .filter(|e| e.1.is_some())
             .collect();
         assert_eq!(
             events,
-            [(CAST_RELEASE.get(), Some(UnitEvent::Released { spell }))]
+            [(
+                CAST_RELEASE.get(),
+                Some(UnitEvent::Released { spell, on: None })
+            )]
         );
-        assert!(u.cast_spell(spell));
+        assert!(u.cast_spell(spell, None));
         u.order(Order::Stop);
         run(&mut u, &t, &site, CAST_TICKS.get() as usize);
         assert_eq!(u.action, Action::Idle, "cancelled, nothing released");
@@ -3955,7 +3985,7 @@ mod tests {
     #[test]
     fn pulled_into_a_fight_she_drops_the_spell_she_held() {
         let (mut u, _) = shaman_at((10, 10));
-        assert!(u.cast_spell(Spell::Blast { at: (100, 100) }));
+        assert!(u.cast_spell(Spell::Blast { at: (100, 100) }, None));
         u.join(Action::Melee {
             melee: crate::id::Id::from_raw(1),
             place: (u.x, u.z),

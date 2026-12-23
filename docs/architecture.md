@@ -58,8 +58,8 @@ grouping stays an approximation):
    spies). A player's commands are applied before the tick that follows their click (`GameMap::step`,
    multiplayer.md "Schedule"), never inside the turn being run, as the original's;
 1. walls (`update_walls`), then trees (`Tree::tick`);
-2. firewarriors' reloads and their bolts in flight (`tend_reloads`, `tend_bolts`, combat.md "Firebolts"), Blast's
-   own fireball shots in flight (`tend_fireballs`, spells.md "Blast"), then effects (`tend_effects`): before
+2. firewarriors' reloads and their bolts in flight (`tend_reloads`, `tend_bolts`, combat.md "Firebolts"), the
+   spells flying from the shaman (`tend_spell_shots`, spells.md "Casting"), then effects (`tend_effects`): before
    anything they act on, so units react the same turn;
 3. fires, buildings' wear (`tend_building_wear`), ashes (`Ashes::tick`), camp fires, vaults, discoveries landing (`tend_discoveries`), totems, training,
    vehicle huts (`tend_vehicle_huts`), huts' own breeding and growth (`tend_huts`, huts-and-training.md "Huts");

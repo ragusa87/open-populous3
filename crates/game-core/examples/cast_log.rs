@@ -130,7 +130,7 @@ fn state_line(map: &GameMap, braves: &[UnitId], aim: Option<(u16, u16)>) -> Stri
             range,
         ));
     }
-    let _ = write!(line, " | shots {}", map.fireballs.len());
+    let _ = write!(line, " | shots {}", map.spell_shots.len());
     line
 }
 
@@ -246,11 +246,11 @@ fn main() {
             note(&mut log, format!("t{} cast", map.now.to_wire()));
         }
         casting = now_casting;
-        if map.fireballs.len() < shots {
+        if map.spell_shots.len() < shots {
             hit = true;
             note(&mut log, format!("t{} shot hit", map.now.to_wire()));
         }
-        shots = map.fireballs.len();
+        shots = map.spell_shots.len();
         let Some((now_state, now_life)) = brave(&map) else {
             note(
                 &mut log,

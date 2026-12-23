@@ -285,7 +285,7 @@ pub fn blast_demo(map: &mut game_core::map::GameMap, at: &str, ticks: u32) -> bo
 }
 
 /// `BLASTS=x,z;x,z...` (cells): another tribe's Blast fireballs, one landing on each point in turn, `every` ticks
-/// apart (dropped from that much higher: `blast::FIREBALL_SPEED` a tick), the first on the next tick. With `crowd`,
+/// apart (dropped from that much higher: `spell_shot::FIREBALL_SPEED` a tick), the first on the next tick. With `crowd`,
 /// the player's braves stand on each cell of disc 2 around each point and 3 of that tribe's braves on its own cell,
 /// to see whom the blast pushes and how. False when a point does not parse.
 pub fn blasts_demo(
@@ -326,11 +326,18 @@ pub fn blasts_demo(
                 );
             }
         }
-        let height = ground + (i as u32 * every) as i32 * game_core::blast::FIREBALL_SPEED;
+        let height = ground + (i as u32 * every) as i32 * game_core::spell_shot::FIREBALL_SPEED;
         let id = map.new_id_of();
-        map.fireballs.insert(
+        map.spell_shots.insert(
             id,
-            game_core::blast::fireball(caster, at, height, at, ground),
+            game_core::spell_shot::SpellShot {
+                owner: caster,
+                spell: game_core::spell::Spell::Blast { at },
+                at,
+                height,
+                aim: (at.0, at.1, ground),
+                follows: None,
+            },
         );
     }
     true
@@ -1846,12 +1853,12 @@ mod tests {
         };
         map.tick();
         assert_eq!(
-            (blasts(&map), map.fireballs.len()),
+            (blasts(&map), map.spell_shots.len()),
             (1, 1),
             "the first lands at once"
         );
         map.run(game_core::time::Ticks::new(10));
-        assert_eq!(map.fireballs.len(), 0, "the second 10 ticks later");
+        assert_eq!(map.spell_shots.len(), 0, "the second 10 ticks later");
         assert!(!blasts_demo(&mut map, "20,20;here", 10, false));
     }
 
@@ -1999,8 +2006,11 @@ mod tests {
     #[test]
     fn armageddon_demo_casts_and_settles_within_the_run() {
         let mut map = game_core::map::GameMap::sandbox_spells(); // armageddon_demo grants itself a shot regardless
-        // CAST_RELEASE (6 ticks) for the cast jump to release: then the arena gathers.
         assert!(armageddon_demo(&mut map, "5,5", 10));
+        // The cast's shot flies there first, then the arena gathers.
+        while !map.spell_shots.is_empty() {
+            map.tick();
+        }
         assert!(
             map.armageddon_match().is_some_and(|m| !m.fighting()),
             "gathering"

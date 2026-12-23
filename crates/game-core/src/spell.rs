@@ -31,7 +31,7 @@ pub enum Spell {
     Teleport {
         to: (u16, u16),
     },
-    /// A blast at `at` (world units): `blast::Blast` pushes the people around (no shot flying there yet).
+    /// A blast at `at` (world units): `blast::effect` pushes the people around.
     Blast {
         at: (u16, u16),
     },
@@ -132,26 +132,40 @@ impl Spell {
     /// Aimed at the centre of the cell it was aimed in instead (a walk to cast's spell, rev/spells.md
     /// "Walk-to-cast (person state 38) and move arrival"), for the spells aimed at a point; others unchanged.
     pub fn at_cell_centre(self) -> Spell {
-        let centre = |(x, z): (u16, u16)| ((x & !511) | 256, (z & !511) | 256);
-        match self {
-            Spell::Blast { at } => Spell::Blast { at: centre(at) },
-            Spell::Lightning { at } => Spell::Lightning { at: centre(at) },
-            Spell::Swamp { at } => Spell::Swamp { at: centre(at) },
-            Spell::MagicalShield { at } => Spell::MagicalShield { at: centre(at) },
-            Spell::Bloodlust { at } => Spell::Bloodlust { at: centre(at) },
-            Spell::Invisibility { at } => Spell::Invisibility { at: centre(at) },
-            Spell::Convert { at } => Spell::Convert { at: centre(at) },
-            Spell::Hypnotism { at } => Spell::Hypnotism { at: centre(at) },
-            Spell::Volcano { at } => Spell::Volcano { at: centre(at) },
-            Spell::Firestorm { at } => Spell::Firestorm { at: centre(at) },
-            Spell::Earthquake { at } => Spell::Earthquake { at: centre(at) },
-            Spell::Armageddon { at } => Spell::Armageddon { at: centre(at) },
-            Spell::Swarm { at } => Spell::Swarm { at: centre(at) },
-            Spell::Whirlwind { at } => Spell::Whirlwind { at: centre(at) },
-            Spell::AngelOfDeath { at } => Spell::AngelOfDeath { at: centre(at) },
-            Spell::GhostArmy { at } => Spell::GhostArmy { at: centre(at) },
-            other => other,
+        self.re_aimed(|(x, z)| ((x & !511) | 256, (z & !511) | 256))
+    }
+
+    /// Aimed at `to` instead (a shot that followed its target, or was deflected), for the spells aimed at a point;
+    /// others unchanged.
+    pub fn moved_to(self, to: (u16, u16)) -> Spell {
+        self.re_aimed(|_| to)
+    }
+
+    fn re_aimed(mut self, f: impl Fn((u16, u16)) -> (u16, u16)) -> Spell {
+        match &mut self {
+            Spell::Blast { at }
+            | Spell::Lightning { at }
+            | Spell::Swamp { at }
+            | Spell::MagicalShield { at }
+            | Spell::Bloodlust { at }
+            | Spell::Invisibility { at }
+            | Spell::Convert { at }
+            | Spell::Hypnotism { at }
+            | Spell::Volcano { at }
+            | Spell::Firestorm { at }
+            | Spell::Earthquake { at }
+            | Spell::Armageddon { at }
+            | Spell::Swarm { at }
+            | Spell::Whirlwind { at }
+            | Spell::AngelOfDeath { at }
+            | Spell::GhostArmy { at } => *at = f(*at),
+            Spell::LandBridge { .. }
+            | Spell::Flatten { .. }
+            | Spell::Erode { .. }
+            | Spell::Raise { .. }
+            | Spell::Teleport { .. } => {}
         }
+        self
     }
 
     /// The spell to cast when `kind` is aimed at `at` from `origin` (world units: the shaman, or the view on a god

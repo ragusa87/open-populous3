@@ -538,8 +538,9 @@ fn shot_sounds(
         watch.shots.clear();
     }
     let shots: Vec<((u8, u32), Vec2)> = map
-        .fireballs
+        .spell_shots
         .iter()
+        .filter(|(_, s)| matches!(s.spell, game_core::spell::Spell::Blast { .. }))
         .map(|(id, f)| ((0, id.raw()), cells(f.at.0, f.at.1)))
         .chain(
             map.bolts

@@ -471,7 +471,7 @@ mod tests {
         });
         map.run(crate::unit::CAST_RELEASE);
         assert_eq!(
-            map.fireballs.len(),
+            map.spell_shots.len(),
             1,
             "her jump not cut short: the shot flew"
         );
@@ -484,7 +484,7 @@ mod tests {
             matches!(m.unit(shaman).unwrap().action, Action::Melee { .. })
         })
         .expect("in a melee");
-        let fireballs = map.fireballs.len();
+        let fireballs = map.spell_shots.len();
         let near = map
             .unit(shaman)
             .map(|u| (u.x, u.z.wrapping_add(2 * 512)))
@@ -494,7 +494,11 @@ mod tests {
             spell: crate::spell::Spell::Blast { at: near },
         });
         map.run(crate::unit::CAST_RELEASE);
-        assert_eq!(map.fireballs.len(), fireballs + 1, "blasts in a melee too");
+        assert_eq!(
+            map.spell_shots.len(),
+            fireballs + 1,
+            "blasts in a melee too"
+        );
     }
 
     #[test]

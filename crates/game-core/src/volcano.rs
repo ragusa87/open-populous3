@@ -534,7 +534,7 @@ mod tests {
             player: TribeId::Blue,
             spell: Spell::Volcano { at },
         });
-        map.run(crate::unit::CAST_RELEASE);
+        map.run_cast();
         assert!(
             map.effects
                 .entries()

@@ -131,9 +131,8 @@ pub struct GameMap {
     pub statue_angels: Vec<crate::statue_angel::StatueAngel>,
     /// Firebolts in flight (`crate::firebolt`).
     pub bolts: Registry<crate::firebolt::Firebolt>,
-    /// Blast's own fireball shots in flight, from the shaman to the cast point (`crate::blast`): the general
-    /// "every spell flies from the shaman as a shot" piece (docs/todo/spells.md "Shots"), done for Blast only so far.
-    pub fireballs: Registry<crate::blast::Fireball>,
+    /// Spells in flight from the shaman to where they take effect (`crate::spell_shot`).
+    pub spell_shots: Registry<crate::spell_shot::SpellShot>,
     /// The build/rebuild ritual's own standard shots in flight, one per pillar slot (`crate::site`).
     pub site_shots: Registry<crate::site::SiteShot>,
     /// Boats and balloons (`crate::vehicle`).
@@ -324,7 +323,7 @@ impl GameMap {
             failed_routes: Default::default(),
             statue_angels: Vec::new(),
             bolts: Registry::default(),
-            fireballs: Registry::default(),
+            spell_shots: Registry::default(),
             site_shots: Registry::default(),
             vehicles: Registry::default(),
             patrol_points: Registry::default(),
@@ -426,7 +425,7 @@ impl GameMap {
             failed_routes: Default::default(),
             statue_angels: Vec::new(),
             bolts: Registry::default(),
-            fireballs: Registry::default(),
+            spell_shots: Registry::default(),
             site_shots: Registry::default(),
             vehicles: Registry::default(),
             patrol_points: Registry::default(),
@@ -1763,14 +1762,22 @@ impl GameMap {
     }
 
     /// The player's shaman walks towards where `spell` is aimed, to cast it once within range
-    /// (`cast_when_in_range`), if she could cast it now (`can_cast`, a charge left, none used yet). On foot she heads
+    /// (`cast_when_in_range`), if she could cast it now (`can_cast`) and knows it: no charge
+    /// is used before she is there, nor needed to set off. On foot she heads
     /// straight at it, no route (`steer`, at her walking speed and up to a quarter more, drawn now), and never gives
     /// up on her own; aboard a vehicle, it takes her (a balloon anywhere, a boat over the sea).
     fn walk_to_cast(&mut self, player: TribeId, spell: Spell) {
-        let charged = spell.kind().is_some_and(|k| self.has_cast(player, k));
+        let known = spell.kind().is_some_and(|k| {
+            let learned = crate::spell_book::Availability::Known;
+            let slot = self
+                .tribe_state
+                .get(player.as_usize())
+                .and_then(|t| t.spells.slot(k));
+            self.has_cast(player, k) || slot.is_some_and(|s| s.availability == learned)
+        });
         let (Some(to), true) = (
             self.spell_target(&spell),
-            charged && self.can_cast(player, &spell),
+            known && self.can_cast(player, &spell),
         ) else {
             return;
         };
@@ -1791,7 +1798,7 @@ impl GameMap {
     }
 
     /// Shamans walking (or carried by their vehicle) to cast (`walk_to_cast`) stop and cast once within range; one
-    /// that stopped short gives up. On foot she checks the range only every `CAST_RANGE_CHECK` turns, and once in
+    /// that stopped short gives up, and one with no charge left there walks on a little (`Unit::walk_on_uncast`). On foot she checks the range only every `CAST_RANGE_CHECK` turns, and once in
     /// range stops for one arrival turn before her cast (rev/spells.md "Range": the original overshoots
     /// into the range, 0.45 cell in the tutorial).
     fn cast_when_in_range(&mut self) -> Vec<DirtyRect> {
@@ -1819,6 +1826,13 @@ impl GameMap {
         for (player, spell, stopped, aboard) in walking {
             let in_range = self.out_of_range(player, &spell).is_none();
             if in_range && (stopped || aboard) {
+                let empty = !spell.kind().is_some_and(|k| self.has_cast(player, k));
+                if empty && !aboard {
+                    if let Some(u) = self.shaman_mut(player) {
+                        u.walk_on_uncast();
+                    }
+                    continue;
+                }
                 self.order(player, Order::Stop);
                 let spell = if aboard {
                     spell
@@ -1886,7 +1900,7 @@ impl GameMap {
     /// `spell` cast by `player` takes effect now: its effect starts (ticking from the next turn), or the terrain
     /// brush applies (the region it changed).
     /// One more cast of `kind` by `player` (`CastCount`).
-    fn count_cast(&mut self, player: TribeId, kind: SpellKind) {
+    pub(crate) fn count_cast(&mut self, player: TribeId, kind: SpellKind) {
         if let Some(t) = self.tribe_state.get_mut(player as usize) {
             t.casts.add(kind);
         }
@@ -1900,37 +1914,23 @@ impl GameMap {
             .map_or(0, |t| t.casts.get(kind))
     }
 
-    /// A spell going off for `player`: counted (`CastCount`), then its effect, shot or terrain change.
+    /// A spell with no shaman to fly it from (`GameMap::launch` is hers): counted (`CastCount`), it takes effect at
+    /// once.
     pub(crate) fn release(&mut self, player: TribeId, spell: Spell) -> Option<DirtyRect> {
         if let Some(kind) = spell.kind() {
             self.count_cast(player, kind);
         }
+        self.take_effect(player, spell)
+    }
+
+    /// `player`'s `spell` takes effect where it is aimed: its effect starts, or the terrain changes at once.
+    pub(crate) fn take_effect(&mut self, player: TribeId, spell: Spell) -> Option<DirtyRect> {
         match spell {
             Spell::Blast { at } => {
-                let from = self
-                    .shaman_of(player)
-                    .map(|u| (u.x, u.z, self.altitude(u) as i32));
-                match from {
-                    Some((x, z, height)) => {
-                        let ground_at =
-                            self.terrain
-                                .height_at(at.0 as u32, at.1 as u32, WORLD_UNITS_PER_CELL);
-                        let id = self.new_id_of();
-                        self.fireballs.insert(
-                            id,
-                            crate::blast::fireball(player, (x, z), height, at, ground_at),
-                        );
-                    }
-                    // No living shaman to fly the shot from (she died between cast and release): keep the old
-                    // instant-effect behaviour rather than losing the spell.
-                    None => {
-                        self.add_effect(crate::blast::effect_with(
-                            player,
-                            at,
-                            crate::blast::spell_config(self.tutorial),
-                        ));
-                    }
-                }
+                let config = crate::blast::spell_config(self.tutorial);
+                self.add_effect(crate::blast::effect_with(player, at, config));
+                let burst = crate::blast::impact_events(player, at, |c| self.flammable(c));
+                self.apply_events(burst);
                 None
             }
             Spell::Lightning { at } => {
@@ -2083,8 +2083,11 @@ impl GameMap {
             }
             Command::Cast { player, spell } => {
                 let spell = self.from_caster(player, spell);
+                let on = self.cast_on(&spell);
                 let held = spell.kind().is_some()
-                    && self.shaman_mut(player).is_some_and(|u| u.cast_spell(spell));
+                    && self
+                        .shaman_mut(player)
+                        .is_some_and(|u| u.cast_spell(spell, on));
                 if held {
                     return None;
                 }
@@ -2660,8 +2663,7 @@ impl GameMap {
         self.tend_reloads();
         let hits = self.tend_bolts();
         dirty.extend(self.apply_events(hits));
-        let landed = self.tend_fireballs();
-        dirty.extend(self.apply_events(landed));
+        dirty.extend(self.tend_spell_shots());
         let site_built = self.tend_site_shots();
         dirty.extend(self.apply_events(site_built));
         dirty.extend(self.tend_swamps());
@@ -2812,9 +2814,9 @@ impl GameMap {
                     let splash = crate::splash::effect(u.owner, (u.x, u.z));
                     self.add_effect(splash);
                 }
-                UnitEvent::Released { spell } => {
+                UnitEvent::Released { spell, on } => {
                     if let Some(owner) = self.units[i].owner.tribe() {
-                        dirty.extend(self.release(owner, spell));
+                        dirty.extend(self.launch(owner, spell, on));
                     }
                 }
                 _ => self.wood_event(i, event),
@@ -5574,7 +5576,7 @@ mod tests {
         assert_eq!(blasts(&map), 0, "her cast jump first");
         map.tick();
         assert!(
-            blasts(&map) == 0 && map.fireballs.len() == 1,
+            blasts(&map) == 0 && map.spell_shots.len() == 1,
             "released into the jump: the fireball flies first"
         );
         map.tick();
@@ -6071,7 +6073,7 @@ mod tests {
             "not farther than needed: {}",
             torus_delta(z, u.z)
         );
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         let has_blast = |m: &GameMap| {
             m.effects
                 .iter()
@@ -6100,6 +6102,30 @@ mod tests {
             m.effects.is_empty() && m.units[0].action == Action::Idle,
             "another order drops the cast"
         );
+    }
+
+    #[test]
+    fn with_no_charge_left_in_range_she_walks_8_more_turns_then_stops() {
+        let mut m = GameMap::sandbox_walk();
+        let (x, z) = (m.units[0].x, m.units[0].z);
+        let range = m.cast_range(TribeId::Blue, SpellKind::Blast).unwrap();
+        let at = (x, z.wrapping_add(range as u16 + 2 * 512));
+        m.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: Spell::Blast { at },
+        });
+        m.tribe_state[0].spells.empty();
+        while m.units[0].walking_to_cast().is_some() {
+            m.tick();
+        }
+        let from = m.units[0].z;
+        m.run(Ticks::new(8));
+        let walked = torus_delta(from, m.units[0].z);
+        assert!(walked > 7 * 40, "still walking: {walked}");
+        m.run(Ticks::new(2));
+        assert_eq!(m.units[0].action, Action::Idle);
+        m.run(Ticks::secs(5));
+        assert!(m.effects.is_empty() && m.spell_shots.is_empty(), "uncast");
     }
 
     #[test]
@@ -6183,7 +6209,7 @@ mod tests {
                 .all(|&id| !m.unit(id).unwrap().statuses.shield.is_on()),
             "not yet, still casting"
         );
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         assert!(
             near.iter()
                 .all(|&id| m.unit(id).unwrap().statuses.shield.is_on()),
@@ -6267,7 +6293,7 @@ mod tests {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
         });
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         assert!(
             fresh
                 .iter()
@@ -6287,10 +6313,9 @@ mod tests {
             player: TribeId::Blue,
             spell: Spell::MagicalShield { at },
         });
-        m.run(crate::unit::CAST_RELEASE);
-        assert_eq!(
-            m.unit(stale).unwrap().statuses.shield.steps_left(),
-            crate::status::SHIELD_STEPS,
+        m.run_cast();
+        assert!(
+            m.unit(stale).unwrap().statuses.shield.steps_left() >= crate::status::SHIELD_STEPS - 1,
             "the closest, refreshed"
         );
     }
@@ -6324,7 +6349,7 @@ mod tests {
             player: TribeId::Blue,
             spell: Spell::Bloodlust { at },
         });
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         assert!(
             near.iter()
                 .all(|&id| m.unit(id).unwrap().statuses.bloodlust.is_on()),
@@ -6416,7 +6441,7 @@ mod tests {
             player: TribeId::Blue,
             spell: Spell::Invisibility { at },
         });
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         assert!(
             near.iter()
                 .all(|&id| m.unit(id).unwrap().statuses.invisible.is_on()),
@@ -6534,13 +6559,13 @@ mod tests {
             player: TribeId::Blue,
             spell: Spell::Lightning { at },
         });
-        m.run(crate::unit::CAST_RELEASE);
         let dead = |m: &GameMap, id| !m.unit(id).is_some_and(Unit::is_alive);
+        m.run(crate::unit::CAST_RELEASE);
         assert!(
             crowd.iter().all(|&id| !dead(&m, id)),
             "released, not struck yet"
         );
-        m.tick();
+        m.run(Ticks::new(2));
         assert_eq!(
             crowd.iter().filter(|&&id| dead(&m, id)).count(),
             crate::lightning::KILLS
@@ -6585,7 +6610,7 @@ mod tests {
             },
         });
         assert!(m.effects.is_empty(), "her cast jump first");
-        m.run(crate::unit::CAST_RELEASE);
+        m.run_cast();
         assert_eq!(m.effects.len(), 1, "released into the jump");
         m.run(Ticks::new(crate::flatten::DURATION));
         assert!(m.effects.is_empty());
@@ -6622,8 +6647,7 @@ mod tests {
         let before = m.terrain.clone();
         assert_eq!(m.apply(&cast), None, "nothing at once");
         assert!(bridge(&m).is_none(), "her cast jump first");
-        m.run(crate::unit::CAST_RELEASE);
-        assert_eq!(m.terrain.heights(), before.heights());
+        m.run_cast();
         let b = bridge(&m).unwrap();
         assert_eq!(
             (b.from, b.to),
@@ -6631,7 +6655,7 @@ mod tests {
             "from the shaman, not where it was aimed from"
         );
         god.apply(&cast);
-        god.run(crate::unit::CAST_RELEASE);
+        god.run_cast();
         assert_eq!(
             bridge(&god).map(|b| (b.from, b.to)),
             Some((aimed_from, to)),

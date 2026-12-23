@@ -12,7 +12,6 @@ use crate::building::{BuildingKind, Reward};
 use crate::command::Command;
 use crate::mana::Mana;
 use crate::map::GameMap;
-use crate::spell_book::{Availability, SpellBook, SpellKind};
 use crate::terrain::DirtyRect;
 use crate::totem::{TRIBES, TotemId};
 use crate::tribes::{Owner, TribeId};
@@ -759,6 +758,7 @@ fn near(x: u16, z: u16, to: (u16, u16)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spell_book::{Availability, SpellBook, SpellKind};
     use crate::tribes::Owner;
     use crate::vault::{CLOSE_TICKS, OPEN_TICKS, VaultPhase};
 

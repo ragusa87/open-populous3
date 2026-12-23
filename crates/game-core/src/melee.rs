@@ -1046,11 +1046,7 @@ mod tests {
                 attacker.z.wrapping_sub((dz / 8) as u16),
             )
         };
-        map.apply(&Command::Cast {
-            player: TribeId::Blue,
-            spell: crate::spell::Spell::Blast { at: blast_at },
-        });
-        map.run(crate::unit::CAST_RELEASE);
+        map.release(TribeId::Blue, crate::spell::Spell::Blast { at: blast_at });
         until(&mut map, 300, |m| {
             !matches!(
                 m.unit(attacker).unwrap().action,

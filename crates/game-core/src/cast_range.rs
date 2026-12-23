@@ -9,21 +9,21 @@ pub const ALT_BAND_PERCENT: [u32; 8] = [80, 90, 100, 110, 120, 130, 140, 150];
 /// Height units per altitude band (`z >> 7`).
 pub const BAND_HEIGHT: u32 = 128;
 
-/// The altitude percent at `height`, times `BAND_HEIGHT`: the band's, interpolated linearly to the next.
+/// A band's share of the range in 256ths, truncated as the original keeps it: band 4 is 119.9 %.
+fn band_scale(band: usize) -> u32 {
+    ALT_BAND_PERCENT[band.min(7)] * 256 / 100
+}
+
+/// The share of the range at `height`, in 256ths: the band's, interpolated linearly to the next.
 pub fn altitude_scale(height: u16) -> u32 {
     let band = (height as u32 / BAND_HEIGHT).min(7) as usize;
-    let next = (band + 1).min(7);
-    let frac = if band == 7 {
-        0
-    } else {
-        height as u32 % BAND_HEIGHT
-    };
-    ALT_BAND_PERCENT[band] * BAND_HEIGHT + (ALT_BAND_PERCENT[next] - ALT_BAND_PERCENT[band]) * frac
+    let (here, next) = (band_scale(band), band_scale(band + 1));
+    here + (next - here) * (height as u32 % BAND_HEIGHT) / BAND_HEIGHT
 }
 
 /// The range (world units) of a spell reaching `base` at the default altitude, cast from `height`.
 pub fn range(base: u32, height: u16, in_tower: bool) -> u32 {
-    let r = base * altitude_scale(height) / (100 * BAND_HEIGHT);
+    let r = (base * altitude_scale(height)) >> 8;
     if in_tower { r + r / 3 } else { r }
 }
 
@@ -38,16 +38,15 @@ mod tests {
 
     #[test]
     fn bands_of_128_interpolated() {
-        assert_eq!(altitude_scale(0), 80 * 128);
-        assert_eq!(altitude_scale(64), 85 * 128, "halfway to band 1");
-        assert_eq!(altitude_scale(256), 100 * 128);
-        assert_eq!(altitude_scale(7 * 128), 150 * 128);
-        assert_eq!(altitude_scale(1024), 150 * 128, "capped at band 7");
+        let bands: Vec<u32> = (0..8).map(|b| altitude_scale(b * 128)).collect();
+        assert_eq!(bands, [204, 230, 256, 281, 307, 332, 358, 384]);
+        assert_eq!(altitude_scale(64), 217, "halfway to band 1");
+        assert_eq!(altitude_scale(1024), 384, "capped at band 7");
     }
 
     #[test]
     fn range_scales_with_altitude_and_the_tower() {
-        assert_eq!(range(3072, 0, false), 2457);
+        assert_eq!(range(3072, 0, false), 2448);
         assert_eq!(range(3072, 256, false), 3072);
         assert_eq!(range(3072, 1024, false), 4608);
         assert_eq!(range(3072, 256, true), 4096);
