@@ -155,10 +155,9 @@ shaman, over the supply of its built huts, 3 / 5 / 7 by size, at most 200) [ours
 
 ### Mana (`hud/mana.rs`) [ours]
 A strip under the population strip, on every tab: a "Mana" label (no original icon identified for it, so text
-stands in the way the population strip's own fallback does), the player's bank amount grouped by thousands, and a
-bar filling with its share of `MAX_MANA` (`GameMap::tribe_state[PLAYER].mana`, spells.md "Mana": `bank`, `received`, `used` -
-only `bank` is shown; `received`/`used` are available to add to it later, e.g. as a tooltip, if that turns out to be
-wanted). No blinking at the cap (unlike the population strip): running out of room is a problem a player should
+stands in the way the population strip's own fallback does), the mana the player holds (`GameMap::mana_held`: poured
+toward its spells and stored in its training buildings, a human never banks) grouped by thousands, and the advisor bar
+(`ManaPool::advisor_fraction`, spells.md "Mana"). No blinking at the cap (unlike the population strip): running out of room is a problem a player should
 notice, running out of mana to spend is not.
 
 ### Spells tab (`hud/spells.rs`)

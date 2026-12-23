@@ -566,7 +566,7 @@ impl Env for ScriptEnv<'_> {
                         .get_mut(player as usize)
                         .map(|t| &mut t.spells)
                     {
-                        crate::worship::one_more_shot(book, kind);
+                        book.one_more_shot(kind);
                     }
                 }
                 None

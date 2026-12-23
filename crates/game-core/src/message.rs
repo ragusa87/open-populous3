@@ -66,11 +66,18 @@ impl MessageKind {
     }
 }
 
-/// What a message says: a level script's message number (ai-scripts.md `CREATE_MSG_*`).
+/// What a message says: a level script's message number (ai-scripts.md `CREATE_MSG_*`), or one of the engine's own
+/// tips, by its language text number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum MessageText {
     Script(u16),
+    Tip(u16),
 }
+
+/// The tip for mana wasted while a spell is paused (rev/economy.md "Mana distribution and cast cost").
+pub const TIP_MANA_WASTED: u16 = 1187;
+/// The tip for spells charging too slowly (rev/economy.md "The mana bar (HUD)").
+pub const TIP_SLOW_CHARGE: u16 = 605;
 
 /// Where a message looks (right click, `CREATE_MSG_INFORMATION_ZOOM`): a world point and a camera angle (0-2047).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -139,6 +146,9 @@ pub struct Messages {
     next: u32,
     /// `AUTO_MESSAGES OFF`: the script's message commands (and its input lock ones) do nothing.
     pub script_off: bool,
+    /// The tips already given this game (`tip`).
+    #[serde(default)]
+    tips: Vec<u16>,
 }
 
 impl Messages {
@@ -190,6 +200,14 @@ impl Messages {
             lmb_zooms: false,
         });
         id
+    }
+
+    /// One of the engine's tips, an information message given once a game (rev/ui.md "Notifications").
+    pub fn tip(&mut self, text: u16, now: Tick) {
+        if !self.tips.contains(&text) {
+            self.tips.push(text);
+            self.add(MessageKind::Information, Some(MessageText::Tip(text)), now);
+        }
     }
 
     /// The message added last, for the `SET_MSG_*` options.

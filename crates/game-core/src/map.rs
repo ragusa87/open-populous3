@@ -668,11 +668,11 @@ impl GameMap {
             .as_ref()
             .and_then(|raw| raw.get("START_MANA"))
             .map_or(crate::mana::START_MANA, crate::mana::Mana);
-        for t in tribe_state.iter_mut() {
-            t.mana.bank = start_mana;
-        }
         if header.is_some() {
-            tribe_state[TribeId::Blue.as_usize()].start_on_mana(start_mana);
+            tribe_state[TribeId::Blue.as_usize()].spells.empty();
+        }
+        for t in tribe_state.iter_mut() {
+            t.mana.add(start_mana);
         }
         let start_camera = header.as_ref().and_then(StartCamera::from_header);
         let markers = header
@@ -1548,13 +1548,41 @@ impl GameMap {
             .find(|u| u.owner == owner && u.kind == UnitKind::Shaman && !u.statuses.ghost)
     }
 
-    /// Uses one cast of `kind` from the player's book; false when there is none. No kind: nothing to use.
+    /// Whether `player` has a cast of `kind` to spend: a charge, a one-shot or free casts, or for a computer player a
+    /// learned spell its bank can pay (rev/economy.md "Mana distribution and cast cost").
+    pub fn has_cast(&self, player: TribeId, kind: SpellKind) -> bool {
+        self.tribe_state
+            .get(player as usize)
+            .is_some_and(|t| t.spells.slot(kind).is_some_and(|s| s.can_cast()))
+            || self.pays_from_bank(player, kind).is_some()
+    }
+
+    /// The mana a computer player's learned spell `kind` costs, when its bank can pay it.
+    fn pays_from_bank(&self, player: TribeId, kind: SpellKind) -> Option<crate::mana::Mana> {
+        let t = self.tribe_state.get(player as usize)?;
+        let slot = t.spells.slot(kind)?;
+        let cost = crate::mana::Mana(slot.stats.cost);
+        (self.tribes.is_computer(player)
+            && slot.availability == crate::spell_book::Availability::Known
+            && t.mana.affords(cost))
+        .then_some(cost)
+    }
+
+    /// Uses one cast of `kind` from the player's book, or a computer's mana when it has no charge (`has_cast`);
+    /// false when there is none. No kind: nothing to use.
     fn use_charge(&mut self, player: TribeId, kind: Option<SpellKind>) -> bool {
         let Some(kind) = kind else { return true };
-        self.tribe_state
-            .get_mut(player as usize)
-            .map(|t| &mut t.spells)
-            .is_some_and(|b| b.cast(kind))
+        let price = self.pays_from_bank(player, kind);
+        let Some(t) = self.tribe_state.get_mut(player as usize) else {
+            return false;
+        };
+        if t.spells.cast(kind) {
+            return true;
+        }
+        if let Some(cost) = price {
+            t.mana.spend(cost);
+        }
+        price.is_some()
     }
 
     /// Whether `player` can cast `spell` here and now: never while their shaman is `locked` (inside a
@@ -1739,13 +1767,7 @@ impl GameMap {
     /// straight at it, no route (`steer`, at her walking speed and up to a quarter more, drawn now), and never gives
     /// up on her own; aboard a vehicle, it takes her (a balloon anywhere, a boat over the sea).
     fn walk_to_cast(&mut self, player: TribeId, spell: Spell) {
-        let charged = spell.kind().is_some_and(|k| {
-            self.tribe_state
-                .get(player as usize)
-                .map(|t| &t.spells)
-                .and_then(|b| b.slot(k))
-                .is_some_and(|s| s.can_cast())
-        });
+        let charged = spell.kind().is_some_and(|k| self.has_cast(player, k));
         let (Some(to), true) = (
             self.spell_target(&spell),
             charged && self.can_cast(player, &spell),
@@ -1815,27 +1837,38 @@ impl GameMap {
         dirty
     }
 
+    /// A tribe's mana as the original counts it (rev/economy.md "Shaman death"): a computer's bank; a human's, which
+    /// never banks, what is poured toward its spells' next charges and stored in its training units.
+    pub fn mana_held(&self, owner: TribeId) -> crate::mana::Mana {
+        let Some(t) = self.tribe_state.get(owner.as_usize()) else {
+            return crate::mana::Mana::ZERO;
+        };
+        if self.tribes.controller(owner) == crate::tribes::Controller::Computer {
+            return t.mana.bank;
+        }
+        let stored: u32 = self
+            .buildings
+            .iter()
+            .filter(|b| b.owner == owner)
+            .filter_map(|b| b.production)
+            .map(|p| p.stored as u32)
+            .sum();
+        t.spells.poured() + crate::mana::Mana(stored)
+    }
+
     /// A shaman's own death (rev/economy.md "Shaman death"): her tribe loses `SHAMEN_DEAD_MANA_PCT_LOST`
-    /// (25 %, exe-confirmed) of `base` from its bank. `base` is the bank itself here - the file's own "needed +
-    /// stored building mana" alternative only applies to a controller-type-2 ("human") tribe, and no controller
-    /// type is modelled yet (the same gap `training::train_cost` already has). Another tribe that hit her last gets
-    /// `SHAMEN_DEAD_MANA_PCT_GAIN` of `base` through its delayed reservoir (`ManaPool::give_delayed`).
+    /// (25 %, exe-confirmed) of the mana it holds (`mana_held`), taken by its next distribution. Another tribe that
+    /// hit her last gets `SHAMEN_DEAD_MANA_PCT_GAIN` of it through its delayed reservoir (`ManaPool::give_delayed`).
     fn shaman_died(&mut self, i: usize) {
         let Some(owner) = self.units[i].owner.tribe() else {
             return;
         };
-        let Some(pool) = self
-            .tribe_state
-            .get_mut(owner.as_usize())
-            .map(|t| &mut t.mana)
-        else {
-            return;
-        };
-        let base = pool.bank;
-        pool.bank = pool.bank.saturating_sub(crate::mana::Mana(
-            base.0 * crate::mana::SHAMEN_DEAD_MANA_PCT_LOST / 100,
-        ));
-        let gain = crate::mana::Mana(base.0 * crate::mana::SHAMEN_DEAD_MANA_PCT_GAIN / 100);
+        let base = self.mana_held(owner);
+        let share = |pct: u32| crate::mana::Mana((base.0 as u64 * pct as u64 / 100) as u32);
+        if let Some(t) = self.tribe_state.get_mut(owner.as_usize()) {
+            t.mana.spend(share(crate::mana::SHAMEN_DEAD_MANA_PCT_LOST));
+        }
+        let gain = share(crate::mana::SHAMEN_DEAD_MANA_PCT_GAIN);
         if let Some(killer) = self.units[i]
             .last_attacker()
             .and_then(Owner::tribe)
@@ -2829,6 +2862,7 @@ impl GameMap {
                 t.mana
                     .tick(now, update_every, income, &mut t.spells, &mut stores, by);
             }
+            self.advise_on_mana();
         }
         self.tend_fog();
         self.units.retain(|u| !gone.contains(&u.id));
@@ -5212,28 +5246,73 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_shamans_death_costs_her_tribe_a_quarter_of_its_bank() {
+    /// `sandbox_walk` with 100 mana poured into Blue's Swarm.
+    fn poured_into_swarm() -> GameMap {
         let mut map = GameMap::sandbox_walk();
-        let before = map.tribe_state[0].mana.bank;
-        assert!(
-            before > crate::mana::Mana::ZERO,
-            "test setup: something to lose"
-        );
+        let slot = |k: SpellKind, s: &mut GameMap, n: u32| {
+            for x in &mut s.tribe_state[0].spells.slots {
+                x.recharge = if x.kind == k { n } else { 0 };
+            }
+        };
+        slot(SpellKind::Swarm, &mut map, 100);
+        map
+    }
+
+    #[test]
+    fn a_shamans_death_costs_her_tribe_a_quarter_of_its_mana() {
+        let mut map = poured_into_swarm();
+        let hut = map.add_building(Building::new(
+            BuildingKind::WarriorTraining,
+            TribeId::Blue,
+            0,
+            0,
+            0,
+        ));
+        let k = map.building_index(hut).unwrap();
+        map.buildings[k].production = Some(crate::production::Production {
+            stored: 60,
+            cost: 3500,
+            short: false,
+        });
+        assert_eq!(map.mana_held(TribeId::Blue), crate::mana::Mana(160));
         let i = map
             .unit_index(map.shaman_of(TribeId::Blue).unwrap().id)
             .unwrap();
         map.shaman_died(i);
+        assert_eq!(map.tribe_state[0].mana.debt, crate::mana::Mana(40));
+        map.tribes = Tribes::from_owners([TribeId::Blue]).with_ai_scripts([1, 0, 0, 0]);
+        map.tribe_state[0].mana.bank = crate::mana::Mana(1000);
         assert_eq!(
-            map.tribe_state[0].mana.bank,
-            before.saturating_sub(crate::mana::Mana(before.0 / 4)),
-            "lost a quarter"
+            map.mana_held(TribeId::Blue),
+            crate::mana::Mana(1000),
+            "a computer's: its bank"
+        );
+    }
+
+    #[test]
+    fn a_computer_casts_from_its_bank_with_no_charge_a_human_does_not() {
+        let mut map = GameMap::sandbox_walk();
+        map.tribe_state[0].spells.empty();
+        map.tribe_state[0].mana.bank = crate::mana::Mana(500);
+        assert!(!map.has_cast(TribeId::Blue, SpellKind::Swarm));
+        map.tribes = Tribes::from_owners([TribeId::Blue]).with_ai_scripts([1, 0, 0, 0]);
+        assert!(map.has_cast(TribeId::Blue, SpellKind::Swarm));
+        assert!(map.use_charge(TribeId::Blue, Some(SpellKind::Swarm)));
+        assert_eq!(map.tribe_state[0].mana.debt, crate::mana::Mana(120));
+        map.tribe_state[0].mana.bank = crate::mana::Mana(200);
+        assert!(
+            !map.use_charge(TribeId::Blue, Some(SpellKind::Swarm)),
+            "80 left, 120 needed"
+        );
+        assert!(
+            !map.has_cast(TribeId::Blue, SpellKind::Firestorm),
+            "never learned"
         );
     }
 
     #[test]
     fn her_killer_gets_the_exes_share_through_its_reservoir() {
-        let mut map = GameMap::sandbox_walk();
+        let mut map = poured_into_swarm();
         let id = map.shaman_of(TribeId::Blue).unwrap().id;
         map.damage(
             id,
@@ -5241,7 +5320,7 @@ mod tests {
             DamageKind::Lightning,
             Some(Owner::Tribe(TribeId::Red)),
         );
-        let base = map.tribe_state[0].mana.bank;
+        let base = map.mana_held(TribeId::Blue);
         let i = map.unit_index(id).unwrap();
         map.shaman_died(i);
         let expected = crate::mana::Mana(base.0 * crate::mana::SHAMEN_DEAD_MANA_PCT_GAIN / 100);
@@ -5257,13 +5336,9 @@ mod tests {
         // A real kill (unlike calling `damage` directly before `tick`, which would already show her dead by the
         // time the tick's own before/after snapshot runs - `Unit::die` sets `Action::Dying` synchronously, not
         // through a tick-returned event): an effect resolved from inside `tick` itself, same as any spell.
-        let mut map = GameMap::sandbox_walk();
+        let mut map = poured_into_swarm();
         let shaman = map.shaman_of(TribeId::Blue).unwrap();
-        let (owner, at) = (
-            shaman.owner.tribe().unwrap().as_usize(),
-            (shaman.x, shaman.z),
-        );
-        let before = map.tribe_state[owner].mana.bank;
+        let at = (shaman.x, shaman.z);
         map.add_effect(crate::lightning::effect(TribeId::Red, at));
         map.tick();
         assert!(
@@ -5271,8 +5346,8 @@ mod tests {
             "test setup: the lightning killed her"
         );
         assert_eq!(
-            map.tribe_state[owner].mana.bank,
-            before.saturating_sub(crate::mana::Mana(before.0 / 4)),
+            map.mana_held(TribeId::Blue),
+            crate::mana::Mana(75),
             "caught within the same tick the lightning killed her"
         );
     }
@@ -5280,9 +5355,7 @@ mod tests {
     #[test]
     fn a_living_shaman_or_another_kinds_death_costs_the_tribe_nothing() {
         let mut map = GameMap::sandbox_units();
-        let before = map.tribe_state[0].mana.bank;
         map.tick();
-        assert_eq!(map.tribe_state[0].mana.bank, before, "nobody died");
         let brave = map
             .units
             .iter()
@@ -5290,8 +5363,28 @@ mod tests {
             .unwrap()
             .id;
         map.damage(brave, u16::MAX, DamageKind::Lightning, None);
+        let before = map.mana_held(TribeId::Blue);
         map.tick();
-        assert_eq!(map.tribe_state[0].mana.bank, before, "not the shaman");
+        assert!(map.mana_held(TribeId::Blue) >= before, "not the shaman");
+    }
+
+    #[test]
+    fn mana_wasted_on_a_paused_spell_is_told_once() {
+        let mut map = GameMap::sandbox_walk();
+        for kind in SpellKind::ALL {
+            map.tribe_state[0].spells.set_paused(kind, true);
+        }
+        for _ in 0..2 {
+            map.tribe_state[0].mana.add(crate::mana::Mana(50));
+            map.tick();
+        }
+        let tips: Vec<_> = map.messages.list().iter().map(|m| m.text).collect();
+        assert_eq!(
+            tips,
+            [Some(crate::message::MessageText::Tip(
+                crate::message::TIP_MANA_WASTED
+            ))]
+        );
     }
 
     #[test]

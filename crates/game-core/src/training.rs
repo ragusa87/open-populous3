@@ -366,8 +366,9 @@ impl GameMap {
             if let Some(t) = owner.tribe()
                 && self.tribes.controller(t) == Controller::Computer
             {
-                let pool = &mut self.tribe_state[t.as_usize()].mana;
-                pool.bank = (pool.bank + crate::mana::Mana(paid as u32)).min(crate::mana::MAX_MANA);
+                self.tribe_state[t.as_usize()]
+                    .mana
+                    .add(crate::mana::Mana(paid as u32));
             }
             let i = self.unit_index(trainee).unwrap();
             let gone = self.units.remove(i);

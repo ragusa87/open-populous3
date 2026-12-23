@@ -172,13 +172,6 @@ impl TribeState {
         }
     }
 
-    /// The player's start on an original level (rev/economy.md "Start"): every spell at no charge, `start` poured
-    /// as income, so the first distribution charges them (a Blast alone: `start / cost`, capped at its max).
-    pub fn start_on_mana(&mut self, start: crate::mana::Mana) {
-        self.spells.empty();
-        self.mana.add(start);
-    }
-
     /// Our own maps' default: `SpellBook::demo`, every building available.
     pub fn demo() -> Self {
         Self::new(
@@ -431,9 +424,12 @@ mod tests {
             s.stats.max_charges = 4;
         });
         t.spells.fill();
-        t.start_on_mana(Mana(30_000));
+        t.spells.empty();
+        t.mana.add(Mana(30_000));
         assert_eq!(blast(&t), 0);
-        t.mana.distribute(&mut t.spells, &mut [], Controller::Human);
+        let every = crate::balance::Balance::ours().income.update_every;
+        t.mana
+            .distribute(&mut t.spells, &mut [], Controller::Human, every);
         assert_eq!(blast(&t), 3, "30 000 / 10 000, not the max of 4");
     }
 

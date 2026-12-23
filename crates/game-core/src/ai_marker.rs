@@ -312,7 +312,7 @@ impl GameMap {
         let free = self
             .shaman_of(owner)
             .is_some_and(|s| s.walking_to_cast().is_none() && s.casting().is_none());
-        free && self.ai_charged(owner, crate::spell_book::SpellKind::Convert)
+        free && self.has_cast(owner, crate::spell_book::SpellKind::Convert)
             && self.ai_bucket_allows(owner, crate::spell_book::SpellKind::Convert)
     }
 

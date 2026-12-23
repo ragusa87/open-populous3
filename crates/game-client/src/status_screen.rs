@@ -35,10 +35,7 @@ pub fn status_rows(map: &GameMap) -> Vec<StatusRow> {
                 .iter()
                 .filter(|b| b.owner == tribe && b.stage() == Stage::Built)
                 .count(),
-            mana: map
-                .tribe_state
-                .get(tribe.as_usize())
-                .map_or(0, |t| t.mana.bank.0),
+            mana: map.mana_held(tribe).0,
         })
         .collect()
 }
@@ -242,7 +239,7 @@ mod tests {
         let blue = &rows[0];
         assert_eq!(blue.tribe, TribeId::Blue);
         assert_eq!(blue.people, map.headcount(TribeId::Blue).total());
-        assert_eq!(blue.mana, map.tribe_state[0].mana.bank.0);
+        assert_eq!(blue.mana, map.mana_held(TribeId::Blue).0);
         let own = visible_rows(rows.clone(), TribeId::Blue, false);
         assert_eq!(own, vec![blue.clone()], "only the player's own during play");
         assert_eq!(visible_rows(rows.clone(), TribeId::Blue, true), rows);

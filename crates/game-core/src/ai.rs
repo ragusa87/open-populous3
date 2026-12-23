@@ -778,12 +778,7 @@ impl GameMap {
             if (enemies.len() as i32) < e.min_people.max(1) {
                 continue;
             }
-            if !self
-                .tribe_state
-                .get(owner as usize)
-                .map(|t| &t.spells)
-                .is_some_and(|b| b.slot(e.spell).is_some_and(|s| s.can_cast()))
-            {
+            if !self.has_cast(owner, e.spell) {
                 continue;
             }
             // The nearest one in range, guaranteeing the cast point stays within range too (a centroid
@@ -924,7 +919,7 @@ impl GameMap {
                 return true;
             }
         }
-        let lightning = self.ai_charged(owner, SpellKind::Lightning);
+        let lightning = self.has_cast(owner, SpellKind::Lightning);
         if lightning && targets & target::SHAMAN != 0 && (t + tribe) & mask == 0 {
             let victim = self
                 .shaman_of(aim)
@@ -969,15 +964,6 @@ impl GameMap {
         false
     }
 
-    /// Whether `owner` holds a charge of `kind` ready to cast: a charge, a one-shot or free spells (the original
-    /// also accepts the spell's cost in mana; ours always pays it as charges).
-    pub(crate) fn ai_charged(&self, owner: TribeId, kind: SpellKind) -> bool {
-        self.tribe_state
-            .get(owner as usize)
-            .and_then(|t| t.spells.slot(kind))
-            .is_some_and(|s| s.can_cast())
-    }
-
     /// `SPELL_ATTACK spell marker direction` (rev/ai.md "SPELL_ATTACK and GET_SPELLS_CAST"): queues the errand
     /// and sends the shaman (`Command::Cast` walks her into range). Dropped while one is under way, when the
     /// spell is not charged, or with no living shaman.
@@ -986,7 +972,7 @@ impl GameMap {
             return;
         };
         if self.ai[i].spell_attack.is_some()
-            || !self.ai_charged(owner, spell)
+            || !self.has_cast(owner, spell)
             || !self.ai_bucket_allows(owner, spell)
             || !self.shaman_of(owner).is_some_and(|s| s.is_alive())
         {
@@ -1038,7 +1024,7 @@ impl GameMap {
                     }
                 }
             } else if !busy && !casting {
-                if self.ai_charged(owner, e.spell) && self.ai_bucket_allows(owner, e.spell) {
+                if self.has_cast(owner, e.spell) && self.ai_bucket_allows(owner, e.spell) {
                     self.ai_send_spell_attack(owner, e.spell, e.at);
                 } else {
                     self.ai[i].spell_attack = None;

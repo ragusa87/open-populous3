@@ -89,10 +89,9 @@ impl GameMap {
             v.phase = VaultPhase::Spent;
         }
         for _ in 0..BLAST_SHOTS {
-            crate::worship::one_more_shot(
-                &mut self.tribe_state[TribeId::Blue.as_usize()].spells,
-                SpellKind::Blast,
-            );
+            self.tribe_state[TribeId::Blue.as_usize()]
+                .spells
+                .one_more_shot(SpellKind::Blast);
         }
         self.messages.clear();
         (self.user_inputs_disabled, self.active_flyby) = (false, None);

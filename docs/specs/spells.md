@@ -256,14 +256,14 @@ ember and settling-ash objects, and one independent fire object rather than flam
 Per player (`GameMap::tribe_state[owner].spells`, `tribes::TribeState`): one `SpellSlot` per `SpellKind` with `Availability` (Hidden / Discoverable / Provided { shots } /
 Known / Unlimited: cast at will, used by sandbox spells), `charges` (`SpellStats::max_charges`, from `SP_1_OFF_MAX_<X>`, "Original balance"; no cost-banded guess remains)
 and `recharge` mana.
-`charge(mana)` shares mana evenly between the spells taking it (known, not full, not paused: `set_paused`), a
-spell filled up passing the rest of its share on, and returns what is left; the odd mana of an uneven split goes to
-the first ones in book order (the original splits evenly too, rev/economy.md "Distribution"; where it puts
-the remainder is not checked); `cast(kind)` consumes a charge or a
-provided shot, `discover(kind)` turns "?" into Known, `learn(kind)` (a vault's reward) makes it Known at full charges
-[player, to confirm] unless it already was. Integer only, deterministic.
-Provided shots (a totem's or a vault's one-shot gift, `worship::one_more_shot`) never recharge and cannot be paused;
-each gift adds a shot, none to a spell already known. The last shot used leaves the slot empty (Hidden), even when it
+`charge(mana)` shares mana between the spells taking it (known, not full, not paused: `set_paused`; "Mana" below), `drain`
+takes some back; `cast(kind)` consumes a charge or a
+provided shot, `discover(kind)` turns "?" into Known, `learn(kind)` (a vault's reward) makes it Known with one
+charge more than it had, below its cap, never a refill, known already or not (rev/spells.md "Spell grants: vaults,
+Bloodlust, hidden spells"). Integer only, deterministic.
+Provided shots (a totem's or a vault's one-shot gift, `one_more_shot`) never recharge and cannot be paused; each gift
+adds a shot, up to the spell's charge cap; to a known spell it adds a charge instead, marked `gifted` (its own pip,
+used first). The last shot used leaves the slot empty (Hidden), even when it
 was "?" before the gift: "?" means not discovered, and the gift showed the spell, so it does not come back. The engine owns it: casts
 (`Command::Cast` for a spell aimed at a spot, through `Spell::kind`; `Command::CastSelf` for one not implemented yet,
 just the cast animation with no effect) use a charge and are ignored without one, `Command::PauseSpell` pauses,
@@ -271,23 +271,44 @@ rewards go to their tribe's book. The one remaining terrain brush, `Raise` (`Spe
 only), uses no book. The view only reads it (ui-and-editor.md).
 
 ## Mana (`game_core::mana`)
-Per player (`GameMap::tribe_state[owner].mana`): `ManaPool { bank, incoming, received, used, advisor_eta, reservoir }`, amounts as
-`Mana`. As in the original [exe] (rev/economy.md "Mana rules"), two entry points:
+Per player (`GameMap::tribe_state[owner].mana`): `ManaPool { bank, incoming, debt, received, used, advisor_eta, reservoir }`,
+amounts as `Mana`. As in the original [exe] (rev/economy.md "Mana distribution and cast cost"), the entry points:
 - `add(amount)`: mana gained during the turn (a reward) only goes to `incoming`;
-- `tick(now, income, book, stores)`, once per turn from `GameMap::tick`: `income` (`GameMap::mana_income`,
-  huts-and-training.md "Mana" rule 7) every 4 turns (`balance::Income::update_every`, rev/economy.md "Income"), recomputing `advisor_eta` from `book` at the
-  same time (below), then what the reservoir releases (below), then `distribute`: a training building making nothing refunds its store first
-  (`Production::refund`); half of `incoming` offers the training buildings still making something a share each
-  (`production::charge`, huts-and-training.md "Mana"); what they do not take, plus the other half, charges the
-  spells first (`SpellBook::charge`); with every spell full, a second share tops the stores back up
-  (`production::top_up`); what is left banks (capped at `MAX_MANA`). Only this changes the bank, the charges and
-  the stores.
+- `spend(amount)`: mana lost or paid (a computer's cast without a charge, a shaman's death) only goes to `debt`;
+- `tick(now, income, book, stores, by)`, once per turn from `GameMap::tick`: `income` (`GameMap::mana_income`,
+  huts-and-training.md "Mana" rule 7) every 4 turns (`balance::Income::update_every`, rev/economy.md "Income"), then
+  what the reservoir releases (below), then `distribute`. Only this changes the bank, the poured mana and the stores.
+
+`distribute`: a training building making nothing refunds its store first (`Production::refund`), then `incoming` and
+`debt` are settled against each other.
+- Mana left to give: half of it offers the training buildings still making something a share each
+  (`production::charge`, huts-and-training.md "Mana"). A computer player banks the rest (capped at `MAX_MANA`): its
+  spells never charge from income. A human's rest charges the spells (`SpellBook::charge`): split evenly between
+  the spells taking mana, in spell number order; a spell that fills hands its leftover back and the whole is split
+  again; otherwise the odd mana is lost, and so is a share of less than one each. With no spell charging, a second
+  share tops the stores up (`production::top_up`); what is left is lost: **a human tribe never banks**.
+- A debt: a computer pays it from its bank. A human's training buildings making something give back up to half of
+  it (`production::take_back`), the poured mana the rest (`SpellBook::drain`), paused spells included, never a
+  charge; what they do not hold is dropped.
+
+A human's cast takes one charge and no mana. A computer's takes a charge too when there is one, else the spell's cost
+from its bank (`GameMap::has_cast`, `use_charge`), for a learned spell. In the original one per-spell flag further
+limits which spells the bank can pay; which spells have it is not in the analysis, so ours lets all of them
+([todo](../todo/mana.md)).
+
+`GameMap::mana_held(tribe)` is what the tribe has: the bank for a computer, the poured mana plus the training stores
+for a human (the original's own base for the shaman's death). Our panel's strip and the status screen show it.
 
 `wasted` is set by a distribution with mana to give, no training unit taking any, no spell taking mana and a
 known spell not full paused (rev/economy.md "Mana distribution and cast cost", "nowhere to go"), cleared by the
 next one: the HUD mana bar flashes (ui-and-editor.md "Original panel"). Every spell simply full wastes silently.
-`received` is the last income, `used` what went into spells since then. The bank starts at `START_MANA`, read
-from `constant.dat` on an original level; the player's own start goes into `incoming` too (below, `from_level`).
+`received` is the last income, `used` what went into spells since then. On an original level every tribe starts with
+`START_MANA` in `incoming`, read from `constant.dat`: a computer banks it, a human's charges its spells.
+
+Tips (`GameMap::advise_on_mana`, `Messages::tip`), each an information message once a game, for the local player,
+never in the tutorial: text 1187 when mana is `wasted`; text 605 from turn 1440 when the bar's target × 38 / 256 is
+at least the last income (`ManaPool::charges_too_slowly`). Our own words without the original's texts
+(`messages/book.rs`).
 
 Delayed mana (`give_delayed`, `mana::Reservoir`, rev/economy.md "Reservoir"): each gift adds to `held` and
 restarts a wait of 1000 turns (`RESERVOIR_DELAY`), 50 in a multiplayer game (`GameMap::multiplayer`,
@@ -299,30 +320,19 @@ below) and a mana discovery or worship gift (`Reward::Mana`, `worship.rs`); noth
 Shaman death (`GameMap::shaman_died`, rev/economy.md "Shaman death"): caught at the end of whatever tick
 kills her (melee, a spell, drowning, stranded, lava...) by comparing alive-before/alive-after, since `Unit::die`
 sets `Action::Dying` synchronously wherever damage is dealt rather than through a tick-returned event. Her tribe
-loses `SHAMEN_DEAD_MANA_PCT_LOST` (25 %, file and exe agree) of `base` from its bank - `base` is the bank alone
-here; the file's own "needed + stored building mana" alternative applies only to a controller-type-2 ("human")
-tribe, and no controller type is modelled yet (the same gap `training::train_cost` has). The killer's own share
-(`SHAMEN_DEAD_MANA_PCT_GAIN`), given to the other tribe that hit her last through its reservoir, is
-exe-confirmed **0 %, not the file's 25 %**, so today nothing reaches the killer; it still goes through the
-reservoir, so a later finding that the file's 25 % governs is a one-constant change. Not done
-([todo](../todo/mana.md)): a cast's own cost (`incoming -= cost` in the original, on top of our prepaid charges?),
-a negative `incoming` taking mana back from the training stores, and the stores counted into the shaman death
-loss's own `base` for a human tribe.
+loses `SHAMEN_DEAD_MANA_PCT_LOST` (25 %, file and exe agree) of `mana_held`, as a debt the same turn's distribution
+takes. The killer's own share (`SHAMEN_DEAD_MANA_PCT_GAIN`), given to the other tribe that hit her last through its
+reservoir, is exe-confirmed **0 %, not the file's 25 %**, so today nothing reaches the killer; it still goes through
+the reservoir, so a later finding that the file's 25 % governs is a one-constant change.
 
-The HUD mana bar (`hud/mana.rs`, `ManaPool::advisor_fraction`) is not `bank` against `MAX_MANA`
-(rev/economy.md "The mana bar (HUD)"): always full with nothing charging (`advisor_eta` zero, from
-`SpellBook::charging_candidate`, returning the first charging spell's `SpellStats`), otherwise `received`
-against `advisor_eta` scaled ~1.78x (`456 / 256`, confirmed). `advisor_eta` itself is `[ours]`: the exe scales
-its own estimate by an undecoded global byte (rev/economy.md "The mana bar (HUD)"); lacking it, `advisor_eta` spreads the candidate's
-`advisor_seconds` (`SPELL_<X>_OPT_S`) over that many income periods against its own `cost` (rounded up), not the exe's own
-"share the picker returns" against its own mana scale. A fill/track bar: the tribe's own accent colour
-(`sites::tribe_color`) filled, a fixed colour for the rest; no flash (two more undecoded flags, not confirmed
-to even be the same signal as each other). In generated/no-original mode `cost` is still our own tiny
-placeholder (`SpellStats::default_for`, "Original balance" above), so a cheap spell's own `cost / periods`
-still rounds down to 1-2 mana and the bar reads full well before the spell is near its real charge count —
-cosmetic only there, `advisor_fraction` doesn't drive the actual charging (`GameMap::mana_income` below does).
-With a real install's `constant.dat` loaded (`SpellBook::apply_constants`), `cost` is the real number and this
-mostly goes away.
+The HUD mana bar (`hud/mana.rs`, `ManaPool::advisor_fraction`) shows no amount (rev/economy.md "The mana bar (HUD)"):
+full until a first spell charges, then `received` against `advisor_eta` × 456 / 256. `advisor_eta` is recomputed by each
+distribution of a human's mana while a spell charges, and kept otherwise: the costliest charging spell's cost, times
+how many charge, over the income periods in its `advisor_seconds` (`SPELL_<X>_OPT_S`), plus the share of the income one
+training building is offered. Our placeholder costs (`--no-original`) are about 250 times smaller than the original's:
+the bar counts them at the original's scale (`SpellSlot::advisor_cost` [ours]), else its target rounds to nothing.
+Our own panel draws a fill/track bar: the tribe's own accent colour (`sites::tribe_color`) filled, a fixed colour for
+the rest, no flash.
 
 `GameMap::mana_income(tribe)` (`headcount.rs`, huts-and-training.md "Mana" rule 7): sums each living follower's
 busy or idle rate (`MANA_BUSY_BRAVES`/`_IDLE_BRAVES` 15/4, `MANA_BUSY_SPECIALS`/`_IDLE_SPECIALS` 5/4 for warrior,
@@ -350,9 +360,9 @@ actual join: there is no network driver or host/join flow to call it from yet ([
 
 `SpellBook::from_level(header, level)`: the header's `SpellsAvailable` panel spells are Known with full charges
 (the computer tribes keep them [ours: the original keeps the level's own per-tribe charge bytes, not parsed]);
-`GameMap::load_original` then empties tribe 0's (the player's, `TribeState::start_on_mana`) and pours `START_MANA`
-(`constant.dat`'s, else ours) into its `incoming`, so the first distribution charges them: Blast alone starts with
-3 of 4 (rev/economy.md "Start"). Every tribe's bank starts at the same `START_MANA`. The spell discoveries (`DiscoveryType 11`) not already
+`GameMap::load_original` then empties tribe 0's (the player's) and pours `START_MANA` (`constant.dat`'s, else ours)
+into every tribe's `incoming`, so the first distribution charges the player's: Blast alone starts with 3 of 4
+(rev/economy.md "Start"), and fills the computers' banks. The spell discoveries (`DiscoveryType 11`) not already
 known are Discoverable, each slot keeping its own thing's availability (`SpellSlot::discovery_availability`, see
 "Discovery things" below for the byte) for `discover` to read once it is actually found: a `Once` discovery
 becomes `Provided { shots: 1 }` (a single free use, same as Volcano's own `demo()` loadout), `Permanent` and

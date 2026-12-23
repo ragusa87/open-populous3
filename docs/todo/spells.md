@@ -26,9 +26,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Cast range rounding (rev/spells.md "Range"): the original keeps the altitude band percents as
   percent × 256 / 100, truncated (band 4 is 119.9 %, ours 120 %), and splits each cell along its own diagonal for
   the caster's ground height (ours reads a few units higher on slopes). Both make our range very slightly longer.
-- [ ] A spell learned from a vault (rev/spells.md "Spell grants: vaults, Bloodlust, hidden spells"): +1
-  charge (below the cap) and the learned bit, also when already known (no refill); a "once" reward adds +1 charge
-  and +1 gifted without learning it; the gifted nibble is otherwise kept. Ours: full.
 - [ ] Revisit the exposure decision (spells.md "Spell book": Bloodlust castable, Teleport sandbox only, Burn not
   castable) if a level or AI script is found that actually grants burn (1) or teleport (21): `from_model` drops both.
 - [ ] Permanent vs this-level spell discoveries both resolve to `Known` (spells.md "Spell book"): make them differ

@@ -1,16 +1,19 @@
 //! A player's mana (rev/economy.md "Mana rules"): what is gained or spent during a turn waits in
-//! `incoming` (`add`); once per turn `tick` adds the income, feeds the training
-//! units (`crate::production`), charges the spells and banks the rest. Only `tick` changes the bank, the
-//! spell charges and the training units' stores.
+//! `incoming` (`add`) or `debt` (`spend`); once per turn `tick` adds the income, feeds the training
+//! units (`crate::production`), then charges a human's spells or fills a computer's bank. A human tribe never banks:
+//! what nothing takes is lost. Only `tick` changes the bank, the mana poured into spells and the training units'
+//! stores.
 //!
 //! `advisor_eta`/`advisor_fraction` are the HUD mana bar's own basis (rev/economy.md "The mana bar
 //! (HUD)"): the bar is not `bank / MAX_MANA` at all, it is `received` (last turn's income) against a pacing
 //! estimate for whatever spell is currently charging, always full with nothing charging.
 
+use crate::map::GameMap;
+use crate::message::{TIP_MANA_WASTED, TIP_SLOW_CHARGE};
 use crate::production::{self, Production};
-use crate::spell_book::{SpellBook, SpellSlot};
+use crate::spell_book::SpellBook;
 use crate::time::{Countdown, Every, Tick, Ticks};
-use crate::tribes::Controller;
+use crate::tribes::{Controller, TribeId};
 
 /// An amount of mana.
 #[derive(
@@ -61,15 +64,19 @@ pub const SHAMEN_DEAD_MANA_PCT_GAIN: u32 = 0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ManaPool {
+    /// A computer tribe's mana; a human tribe's stays 0.
     pub bank: Mana,
-    /// Gained or spent this turn, not distributed yet.
+    /// Gained this turn, not distributed yet.
     pub incoming: Mana,
+    /// Lost or spent this turn (`spend`), taken by the next distribution.
+    #[serde(default)]
+    pub debt: Mana,
     /// The last income.
     pub received: Mana,
     /// Charged into spells since the last income.
     pub used: Mana,
-    /// The HUD mana bar's own target (rev/economy.md "The mana bar (HUD)", `advisor_fraction`):
-    /// `Mana::ZERO` when no spell is charging. Recomputed every income turn from the charging candidate.
+    /// The HUD mana bar's own target (rev/economy.md "The mana bar (HUD)", `advisor_fraction`): recomputed by every
+    /// distribution of a human's mana while a spell charges, kept otherwise; `Mana::ZERO` until the first.
     pub advisor_eta: Mana,
     /// Mana given with a delay (`give_delayed`), released into `incoming` turn by turn.
     pub reservoir: Reservoir,
@@ -142,8 +149,9 @@ pub fn release_rate(left: Mana) -> Mana {
 impl Default for ManaPool {
     fn default() -> Self {
         ManaPool {
-            bank: START_MANA,
+            bank: Mana::ZERO,
             incoming: Mana::ZERO,
+            debt: Mana::ZERO,
             received: Mana::ZERO,
             used: Mana::ZERO,
             advisor_eta: Mana::ZERO,
@@ -157,6 +165,16 @@ impl ManaPool {
     /// Mana gained during the turn ("Spending and other sources"): settled by the next `tick`.
     pub fn add(&mut self, amount: Mana) {
         self.incoming += amount;
+    }
+
+    /// Mana lost or spent during the turn (a computer's mana-paid cast, a shaman's death): taken by the next `tick`.
+    pub fn spend(&mut self, amount: Mana) {
+        self.debt += amount;
+    }
+
+    /// What a computer tribe can still pay from its bank this turn.
+    pub fn affords(&self, cost: Mana) -> bool {
+        cost <= self.bank.saturating_sub(self.debt)
     }
 
     /// `give_mana_delayed`: mana that reaches `incoming` only once the reservoir releases it (`Reservoir`).
@@ -180,10 +198,9 @@ impl ManaPool {
             self.received = income;
             self.used = Mana::ZERO;
             self.incoming += income;
-            self.advisor_eta = advisor_eta(book, update_every);
         }
         self.incoming += self.reservoir.release();
-        self.distribute(book, stores, by);
+        self.distribute(book, stores, by, update_every);
     }
 
     /// The HUD mana bar's own fill fraction (`0.0..=1.0`, "The mana bar (HUD)"): always full with nothing
@@ -198,53 +215,115 @@ impl ManaPool {
         value as f32 / scale as f32
     }
 
-    /// The distribution ("Distribution"): the training units' `stores` making nothing give some back; those
-    /// making something take their share of half of `incoming` (`production::charge`); the rest charges
-    /// the spells (`SpellBook::charge`); with every spell full, the stores take another share of what is
-    /// left, and the rest goes to the bank. A computer player's stores get no second share: the rest is banked
-    /// [exe]; its spells still charge here [ours: its mana-paid casts from the bank are not modelled yet].
+    /// The distribution (rev/economy.md "Mana distribution and cast cost"): the training units' `stores` making
+    /// nothing give some back; then, with mana to give, those making something take their share of half of it
+    /// (`production::charge`). A computer player banks the rest and pays its debts from the bank. A human's rest
+    /// charges the spells (`SpellBook::charge`); with no spell charging, the stores take another share; what is left
+    /// is lost. A human's debt comes out of the training stores (up to half of it), then of the mana poured into the
+    /// spells, never of a charge; what neither covers is dropped.
     pub fn distribute(
         &mut self,
         book: &mut SpellBook,
         stores: &mut [&mut Production],
         by: Controller,
+        update_every: Every,
     ) {
         for store in stores.iter_mut() {
             self.incoming += store.refund();
         }
-        let half = Mana(self.incoming.0 / 2);
-        let half_left = production::charge(stores, half);
-        self.wasted = wasting(self.incoming, half_left != half, book);
-        let rest = self.incoming.saturating_sub(half) + half_left;
-        let mut left = book.charge(rest);
-        self.used += rest.saturating_sub(left);
-        if by == Controller::Human && !book.slots.iter().any(SpellSlot::takes_mana) {
-            left = production::top_up(stores, left);
+        let (incoming, debt) = (
+            self.incoming.saturating_sub(self.debt),
+            self.debt.saturating_sub(self.incoming),
+        );
+        (self.incoming, self.debt, self.wasted) = (Mana::ZERO, Mana::ZERO, false);
+        if by == Controller::Computer {
+            let left = if incoming > Mana::ZERO {
+                let half = Mana(incoming.0 / 2);
+                incoming.saturating_sub(half) + production::charge(stores, half)
+            } else {
+                Mana::ZERO
+            };
+            self.bank = (self.bank.saturating_sub(debt) + left).min(MAX_MANA);
+            return;
         }
-        self.bank = (self.bank + left).min(MAX_MANA);
-        self.incoming = Mana::ZERO;
+        if debt > Mana::ZERO {
+            let taken = production::take_back(stores, Mana(debt.0 / 2));
+            book.drain(debt.saturating_sub(taken));
+            return;
+        }
+        if incoming == Mana::ZERO {
+            return;
+        }
+        if let Some(eta) = advisor_eta(book, stores, incoming, update_every) {
+            self.advisor_eta = eta;
+        }
+        let half = Mana(incoming.0 / 2);
+        let half_left = production::charge(stores, half);
+        let rest = incoming.saturating_sub(half) + half_left;
+        let shared = book.charge(rest);
+        self.used += shared.poured;
+        if let Some(left) = shared.nowhere {
+            let still_left = production::top_up(stores, left);
+            self.wasted = half_left == half
+                && still_left == left
+                && left > Mana::ZERO
+                && book.slots.iter().any(|s| s.is_recharging() && s.paused);
+        }
+    }
+
+    /// The low charge rate the original warns about (message 605): the bar's target far above the last income.
+    pub fn charges_too_slowly(&self) -> bool {
+        self.advisor_eta > Mana::ZERO
+            && self.advisor_eta.0 as u64 * 38 / 256 >= self.received.0 as u64
     }
 }
 
-/// The distribution's "nowhere to go" case that flashes the mana bar (rev/economy.md "Mana distribution and cast
-/// cost"): `incoming` to give, no training unit took any, no spell takes mana, and a known spell not full is paused
-/// (the original's "blocked"). Every spell simply full wastes it silently.
-fn wasting(incoming: Mana, stores_took: bool, book: &SpellBook) -> bool {
-    incoming > Mana::ZERO
-        && !stores_took
-        && !book.slots.iter().any(SpellSlot::takes_mana)
-        && book.slots.iter().any(|s| s.is_recharging() && s.paused)
+/// The mana each income should bring for the spells charging to keep the original's pace (rev/economy.md "The mana
+/// bar (HUD)"): the costliest charging spell's cost, times how many charge, over the income periods in its
+/// `advisor_seconds`, plus the share of `incoming` each training unit takes. None (the target is kept) with nothing
+/// charging.
+fn advisor_eta(
+    book: &SpellBook,
+    stores: &[&mut Production],
+    incoming: Mana,
+    update_every: Every,
+) -> Option<Mana> {
+    let (n, best) = book.charging_candidate()?;
+    let periods = Ticks::secs(best.stats.advisor_seconds).get() / update_every.period();
+    if periods == 0 {
+        return None;
+    }
+    let training = stores.iter().filter(|p| p.is_active()).count() as u32;
+    let share = (incoming.0 / 2).checked_div(training).unwrap_or(0);
+    let pace = best.advisor_cost() as u64 * n as u64 / periods as u64;
+    Some(Mana(pace.min(u32::MAX as u64) as u32) + Mana(share))
 }
 
-/// `[ours]`: the exe scales its own advisor estimate by an undecoded global byte (rev/economy.md "The mana bar
-/// (HUD)"). Lacking it, this reads `SpellStats::advisor_seconds` as "the candidate should be full in about this
-/// long" and spreads its own cost over that many income periods, rounded up.
-fn advisor_eta(book: &SpellBook, update_every: Every) -> Mana {
-    let Some(stats) = book.charging_candidate() else {
-        return Mana::ZERO;
-    };
-    let periods = (Ticks::secs(stats.advisor_seconds).get() / update_every.period()).max(1);
-    Mana(stats.cost.div_ceil(periods))
+/// No warning about slow charging before this turn (rev/economy.md "The mana bar (HUD)", message 605).
+const SLOW_CHARGE_FROM: u32 = 1440;
+
+impl GameMap {
+    /// The two tips on the local player's mana, once a game each: mana wasted while a spell is paused, and spells
+    /// charging too slowly; none in the tutorial (rev/economy.md "The mana bar (HUD)", "Mana distribution and cast
+    /// cost").
+    pub(crate) fn advise_on_mana(&mut self) {
+        let Some(pool) = self
+            .tribe_state
+            .get(TribeId::Blue.as_usize())
+            .map(|t| t.mana)
+        else {
+            return;
+        };
+        if self.tutorial {
+            return;
+        }
+        if pool.wasted {
+            self.messages.tip(TIP_MANA_WASTED, self.now);
+        }
+        if self.now.to_wire() >= SLOW_CHARGE_FROM && pool.charges_too_slowly() {
+            self.messages.tip(TIP_SLOW_CHARGE, self.now);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -266,14 +345,14 @@ mod tests {
     }
 
     #[test]
-    fn spells_charge_first_and_the_rest_is_banked() {
+    fn a_human_s_spells_charge_and_the_rest_is_lost() {
         let mut b = book(&[SpellKind::Blast]);
         let mut pool = ManaPool {
             bank: Mana::ZERO,
             ..ManaPool::default()
         };
         pool.add(Mana(1000));
-        pool.distribute(&mut b, &mut [], Controller::Human);
+        pool.distribute(&mut b, &mut [], Controller::Human, UPDATE_EVERY);
         assert_eq!(
             b.slot(SpellKind::Blast).unwrap().charges,
             4,
@@ -281,7 +360,7 @@ mod tests {
         );
         assert_eq!(
             (pool.used, pool.bank, pool.incoming),
-            (Mana(160), Mana(840), Mana::ZERO)
+            (Mana(160), Mana::ZERO, Mana::ZERO)
         );
     }
 
@@ -291,16 +370,16 @@ mod tests {
         b.set_paused(SpellKind::Blast, true);
         let mut pool = ManaPool::default();
         pool.add(Mana(1000));
-        pool.distribute(&mut b, &mut [], Controller::Human);
+        pool.distribute(&mut b, &mut [], Controller::Human, UPDATE_EVERY);
         assert!(pool.wasted);
-        pool.distribute(&mut b, &mut [], Controller::Human);
+        pool.distribute(&mut b, &mut [], Controller::Human, UPDATE_EVERY);
         assert!(
             !pool.wasted,
             "cleared by the next distribution, with nothing to give"
         );
         b.set_paused(SpellKind::Blast, false);
         pool.add(Mana(1000));
-        pool.distribute(&mut b, &mut [], Controller::Human);
+        pool.distribute(&mut b, &mut [], Controller::Human, UPDATE_EVERY);
         assert!(!pool.wasted, "the spell took it");
     }
 
@@ -310,7 +389,7 @@ mod tests {
         b.fill();
         let mut pool = ManaPool::default();
         pool.add(Mana(1000));
-        pool.distribute(&mut b, &mut [], Controller::Human);
+        pool.distribute(&mut b, &mut [], Controller::Human, UPDATE_EVERY);
         assert!(!pool.wasted);
     }
 
@@ -327,7 +406,7 @@ mod tests {
             short: false,
         };
         pool.add(Mana(560));
-        pool.distribute(&mut b, &mut [&mut warrior], Controller::Human);
+        pool.distribute(&mut b, &mut [&mut warrior], Controller::Human, UPDATE_EVERY);
         assert_eq!(
             warrior.stored, 109,
             "a 32nd of its cost, out of half of 560"
@@ -355,8 +434,13 @@ mod tests {
             &mut SpellBook::new(),
             &mut [&mut warrior],
             Controller::Human,
+            UPDATE_EVERY,
         );
-        assert_eq!((warrior.stored, pool.bank), (218, Mana(342)));
+        assert_eq!(
+            (warrior.stored, pool.bank),
+            (218, Mana::ZERO),
+            "the rest is lost"
+        );
     }
 
     #[test]
@@ -375,6 +459,7 @@ mod tests {
             &mut SpellBook::new(),
             &mut [&mut warrior],
             Controller::Computer,
+            UPDATE_EVERY,
         );
         assert_eq!(
             (warrior.stored, pool.bank),
@@ -384,7 +469,7 @@ mod tests {
     }
 
     #[test]
-    fn a_store_making_nothing_goes_back_to_the_bank() {
+    fn a_store_making_nothing_goes_back_to_the_tribe() {
         let mut pool = ManaPool {
             bank: Mana::ZERO,
             ..ManaPool::default()
@@ -394,7 +479,12 @@ mod tests {
             cost: 0,
             short: false,
         };
-        pool.distribute(&mut SpellBook::new(), &mut [&mut done], Controller::Human);
+        pool.distribute(
+            &mut SpellBook::new(),
+            &mut [&mut done],
+            Controller::Computer,
+            UPDATE_EVERY,
+        );
         assert_eq!((done.stored, pool.bank), (50, Mana(100)));
     }
 
@@ -405,7 +495,12 @@ mod tests {
             ..ManaPool::default()
         };
         pool.add(Mana(100));
-        pool.distribute(&mut SpellBook::new(), &mut [], Controller::Human);
+        pool.distribute(
+            &mut SpellBook::new(),
+            &mut [],
+            Controller::Computer,
+            UPDATE_EVERY,
+        );
         assert_eq!(pool.bank, MAX_MANA);
     }
 
@@ -413,7 +508,7 @@ mod tests {
     fn added_mana_waits_for_the_tick() {
         let mut b = book(&[SpellKind::Blast]);
         let mut pool = ManaPool::default();
-        pool.add(Mana(40));
+        pool.add(Mana(41));
         assert_eq!(b.slot(SpellKind::Blast).unwrap().charges, 0);
         pool.tick(
             Tick::ZERO.next(),
@@ -426,7 +521,7 @@ mod tests {
         assert_eq!(
             b.slot(SpellKind::Blast).unwrap().charges,
             1,
-            "tick 1 is not an income turn: just the added 40"
+            "tick 1 is not an income turn: just the added 41"
         );
     }
 
@@ -446,7 +541,7 @@ mod tests {
                 TEST_INCOME,
                 &mut b,
                 &mut [],
-                Controller::Human,
+                Controller::Computer,
             );
         }
         assert_eq!(
@@ -472,8 +567,8 @@ mod tests {
         );
         assert_eq!(
             (pool.used, pool.bank),
-            (Mana(480), Mana(80)),
-            "4 swarm charges of 120"
+            (Mana(480), Mana::ZERO),
+            "4 swarm charges of 120, 80 lost"
         );
         pool.tick(
             Tick::ZERO.next(),
@@ -510,37 +605,90 @@ mod tests {
         assert_eq!(caught_up.advisor_fraction(), 1.0, "never past a full bar");
     }
 
-    #[test]
-    fn advisor_eta_is_zero_with_no_charging_spell() {
-        let mut pool = ManaPool::default();
-        pool.tick(
-            Tick::ZERO,
-            UPDATE_EVERY,
-            TEST_INCOME,
-            &mut SpellBook::new(),
-            &mut [],
-            Controller::Human,
-        );
-        assert_eq!(pool.advisor_eta, Mana::ZERO);
+    /// `pool` and `b` after a distribution of `mana` with `stores`, a human's.
+    fn give(pool: &mut ManaPool, b: &mut SpellBook, stores: &mut [&mut Production], mana: u32) {
+        pool.add(Mana(mana));
+        pool.distribute(b, stores, Controller::Human, UPDATE_EVERY);
     }
 
     #[test]
-    fn advisor_eta_is_spread_from_the_charging_candidate() {
-        let mut b = book(&[SpellKind::Blast]);
+    fn the_bar_s_target_is_the_costliest_charging_spell_s_pace_and_the_training_share() {
+        let raw = pop3_format::Constants::parse(
+            b"P3CONST_SPELL_BLAST = 10000\nP3CONST_SPELL_PLAGUE = 18000\n",
+        )
+        .unwrap();
+        let mut b = book(&[SpellKind::Blast, SpellKind::Swarm]);
+        b.apply_constants(&raw);
         let mut pool = ManaPool::default();
-        pool.tick(
-            Tick::ZERO,
-            UPDATE_EVERY,
-            TEST_INCOME,
-            &mut b,
-            &mut [],
-            Controller::Human,
-        );
+        give(&mut pool, &mut b, &mut [], 100);
         assert_eq!(
             pool.advisor_eta,
-            Mana(1),
-            "blast: cost 40 over 30 s / 4 turns = 90 periods, rounded up"
+            Mana(266),
+            "swarm: 18 000 x 2 spells over 45 s / 4 turns = 135 periods"
         );
+        let mut warrior = Production {
+            stored: 0,
+            cost: 3500,
+            short: false,
+        };
+        give(&mut pool, &mut b, &mut [&mut warrior], 100);
+        assert_eq!(pool.advisor_eta, Mana(316), "plus its half of the income");
+        b.fill();
+        give(&mut pool, &mut b, &mut [], 100);
+        assert_eq!(
+            pool.advisor_eta,
+            Mana(316),
+            "kept while no spell is charging"
+        );
+    }
+
+    #[test]
+    fn our_placeholder_costs_still_give_the_bar_a_target() {
+        let mut pool = ManaPool::default();
+        give(&mut pool, &mut book(&[SpellKind::Blast]), &mut [], 100);
+        assert_eq!(pool.advisor_eta, Mana(111), "as a Blast of 10 000");
+    }
+
+    #[test]
+    fn a_human_s_debt_comes_from_training_then_from_poured_mana_never_a_charge() {
+        let mut b = book(&[SpellKind::Swarm]);
+        b.charge(Mana(200));
+        let mut warrior = Production {
+            stored: 30,
+            cost: 3500,
+            short: false,
+        };
+        let mut pool = ManaPool::default();
+        pool.spend(Mana(100));
+        pool.distribute(&mut b, &mut [&mut warrior], Controller::Human, UPDATE_EVERY);
+        let swarm = b.slot(SpellKind::Swarm).unwrap();
+        assert_eq!(
+            (warrior.stored, swarm.charges, swarm.recharge),
+            (0, 1, 10),
+            "30 of the store's half, 70 of the 80 poured"
+        );
+        assert_eq!(pool.debt, Mana::ZERO);
+        pool.spend(Mana(5000));
+        pool.distribute(&mut b, &mut [], Controller::Human, UPDATE_EVERY);
+        let swarm = b.slot(SpellKind::Swarm).unwrap();
+        assert_eq!((swarm.charges, swarm.recharge), (1, 0), "the rest dropped");
+    }
+
+    #[test]
+    fn a_computer_pays_from_its_bank_and_charges_no_spell() {
+        let mut b = book(&[SpellKind::Blast]);
+        let mut pool = ManaPool::default();
+        pool.add(Mana(1000));
+        assert!(!pool.affords(Mana(1000)), "not banked yet");
+        pool.distribute(&mut b, &mut [], Controller::Computer, UPDATE_EVERY);
+        assert_eq!(
+            (pool.bank, b.slot(SpellKind::Blast).unwrap().charges),
+            (Mana(1000), 0)
+        );
+        pool.spend(Mana(400));
+        assert!(pool.affords(Mana(600)) && !pool.affords(Mana(601)));
+        pool.distribute(&mut b, &mut [], Controller::Computer, UPDATE_EVERY);
+        assert_eq!(pool.bank, Mana(600));
     }
 
     #[test]
@@ -609,7 +757,7 @@ mod tests {
                 Mana::ZERO,
                 &mut SpellBook::new(),
                 &mut [],
-                Controller::Human,
+                Controller::Computer,
             );
         }
         assert_eq!(

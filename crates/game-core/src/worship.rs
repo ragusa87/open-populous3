@@ -636,7 +636,7 @@ impl GameMap {
             }
             Reward::OneShot(kind) => {
                 if let Some(book) = self.tribe_state.get_mut(i).map(|t| &mut t.spells) {
-                    one_more_shot(book, kind);
+                    book.one_more_shot(kind);
                 }
             }
             Reward::OneShotBuilding(kind) => {
@@ -732,21 +732,6 @@ impl GameMap {
         }
         None
     }
-}
-
-/// One more cast of `kind` in `book`, unless it is known already.
-pub fn one_more_shot(book: &mut SpellBook, kind: SpellKind) {
-    let shots = match book
-        .slots
-        .iter()
-        .find(|s| s.kind == kind)
-        .map(|s| s.availability)
-    {
-        Some(Availability::Known | Availability::Unlimited) => return,
-        Some(Availability::Provided { shots }) => shots.saturating_add(1),
-        _ => 1,
-    };
-    book.set(kind, Availability::Provided { shots });
 }
 
 impl GameMap {
@@ -1660,8 +1645,8 @@ mod tests {
     #[test]
     fn a_one_shot_adds_a_cast_unless_known() {
         let mut book = SpellBook::new();
-        one_more_shot(&mut book, SpellKind::Swarm);
-        one_more_shot(&mut book, SpellKind::Swarm);
+        book.one_more_shot(SpellKind::Swarm);
+        book.one_more_shot(SpellKind::Swarm);
         assert_eq!(
             book.slots
                 .iter()
@@ -1671,7 +1656,7 @@ mod tests {
             Availability::Provided { shots: 2 }
         );
         book.set(SpellKind::Blast, Availability::Known);
-        one_more_shot(&mut book, SpellKind::Blast);
+        book.one_more_shot(SpellKind::Blast);
         assert_eq!(
             book.slots
                 .iter()
