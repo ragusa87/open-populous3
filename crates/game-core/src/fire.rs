@@ -93,7 +93,11 @@ impl GameMap {
         }
         let b = &self.buildings[i];
         let cell = |(x, z)| (crate::unit::cell_of(x), crate::unit::cell_of(z));
-        let fires: Vec<(i32, i32)> = b.fire_points().into_iter().map(cell).collect();
+        let fires: Vec<(i32, i32)> = self
+            .building_fires(b)
+            .into_iter()
+            .map(|f| cell(f.at))
+            .collect();
         self.units
             .iter()
             .filter(|u| u.owner == b.owner && u.is_alive() && u.in_the_open())

@@ -172,6 +172,9 @@ pub struct GameMap {
     /// Units of tribe `victim` killed by tribe `killer`, `kills[killer][victim]` (ai-scripts.md "Internal
     /// variables", the `INT_*_KILLED_BY_*` family): every kind of kill, not just melee (unlike `melee_deaths`).
     pub kills: [[u32; TRIBES]; TRIBES],
+    /// The install's building shapes (`building_shape`), None without it.
+    #[serde(default)]
+    pub shapes: Option<crate::building_shape::ShapeTable>,
     /// Dev: no computer tribe acts, neither its script nor its native AI (the original debug menu's "Computer Player
     /// off", rev/ui.md; `AI_OFF=1`).
     #[serde(default)]
@@ -363,6 +366,7 @@ impl GameMap {
             melee_deaths: [0; TRIBES],
             fires_put_out: [0; TRIBES],
             kills: [[0; TRIBES]; TRIBES],
+            shapes: None,
             computer_off: false,
             bonus: [None; 3],
             fought: false,
@@ -472,6 +476,7 @@ impl GameMap {
             melee_deaths: [0; TRIBES],
             fires_put_out: [0; TRIBES],
             kills: [[0; TRIBES]; TRIBES],
+            shapes: None,
             computer_off: false,
             bonus: [None; 3],
             fought: false,
@@ -753,8 +758,12 @@ impl GameMap {
         } else {
             crate::bonus::load(dat)
         };
+        let shapes = dat
+            .parent()
+            .and_then(crate::building_shape::ShapeTable::load);
         let mut map = GameMap {
             wildmen_at_load: Some(wildmen),
+            shapes,
             bonus,
             tribe_state,
             start_camera,

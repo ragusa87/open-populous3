@@ -48,12 +48,9 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   with the hut, passed on when it grows, deleted with it. Draw it that way, not from the level files.
 - [ ] Building debris: the splash where a piece lands in water ([buildings.md
   "Explosion"](../specs/buildings.md#explosion-drawn)).
-- [ ] Burning building's fires from the shape file (rev/fire.md "A burning building's fire points"): read the
-  shape record's 6 points (x, multiplier, z bytes at +0x1A, 32-unit steps from the shape grid's corner, all-zero =
-  none) instead of `Building::fire_points`' guesses, scale each flame by its multiplier + 1 (32 = a spell fire's),
-  135 turns each, 8 more than the building's 127-turn burn, and left burning if the building goes. Needs a
-  `shapes.dat` parser in pop3-format and the building model's shape base (`objs0` +0x2C), both loaded into the
-  simulation at level load (`GameMap::load_original`), with a `--no-original` fallback (today's guesses).
+- [ ] A burning building's fires as their own objects (rev/fire.md "A burning building's fire points"): each
+  135 turns from its building's ignition, 8 more than the building's 127-turn burn, left burning if the building
+  goes, then ending like any ground fire; ours are drawn with the building's burn (`burning_buildings.rs`).
 
 ## Damage
 - [ ] Attacking buildings (rev/combat.md "Burning, flooding, attacks and moving ground"): flying faces by

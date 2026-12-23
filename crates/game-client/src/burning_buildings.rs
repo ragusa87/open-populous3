@@ -77,7 +77,10 @@ impl WorldView for BurningBuildingView {
         ));
         let mut fires = Vec::new();
         view.with_children(|v| {
-            for (k, at) in b.fire_points().into_iter().enumerate() {
+            for (k, fire) in map.0.building_fires(b).into_iter().enumerate() {
+                let at = fire.at;
+                let size =
+                    fire.size as f32 / game_core::building_shape::SPELL_FIRE_SIZE as f32;
                 let own = id.wrapping_mul(7).wrapping_add(k as u32);
                 let offset = (seed(own) * flame::FRAMES as f32) as usize % flame::FRAMES;
                 let Some(frame) = loop_frames.get(offset) else {
@@ -88,7 +91,8 @@ impl WorldView for BurningBuildingView {
                 let turn = seed(own.wrapping_add(1)) * std::f32::consts::TAU;
                 let mut fire = v.spawn((
                     Transform::from_translation(Vec3::from(GamePos::ground(off.x, 0.0, off.y)))
-                        .with_rotation(Quat::from_rotation_y(turn)),
+                        .with_rotation(Quat::from_rotation_y(turn))
+                        .with_scale(Vec3::splat(size)),
                     Visibility::Inherited,
                 ));
                 fires.push(CompanionFire::spawn(

@@ -520,11 +520,14 @@ its braves only fetch wood and nobody builds in it. The library (vault) and the 
 (`BuildingKind::fireproof`). Those of its own people standing outside on the cell of one of its
 fires panic when it is lit (`GameMap::set_fire`). Drawn (rev/combat.md "Burning, flooding, attacks and moving ground"
 [exe]; client `burning_buildings.rs`): a companion fire (`fire_flame::CompanionFire`, shared with burning trees,
-trees.md) without smoke puffs on each fire point (`Building::fire_points`: 6 round a large footprint, 2 across a
-small one [ours, to change: the original reads up to 6 points, each with an intensity multiplier, from the
-shape's record in `objects/shapes.dat`, rev/fire.md "A burning building's fire points"]), of the camp fire's size
-(`campfire::SIZE`,
-0.3125 cell), not parented to its model. A fire grows to its full height in 10 turns, holds, fades over its last 28,
+trees.md) without smoke puffs on each fire point (`GameMap::building_fires`): with the install, the points of its shape
+(`building_shape::ShapeTable`, loaded with the level: the shape its object (`building_object`, `objs0-0.dat` byte
+44 + its quarter facing) names in `objects/shapes.dat`, up to 6, none for some shapes), counted in 32-unit steps
+from the shape grid's corner (the corner of its cell less the shape's origin in half cells), each flame sized by its
+multiplier + 1 against a spell fire's 32 (rev/fire.md "A burning building's fire points", rev/buildings.md "Shape
+records: anchor, origin, points (objects/shapes.dat)" [exe, files]); without it, `Building::fire_points`' guesses (6
+round a large footprint, 2 across a small one) at a spell fire's size, the camp fire's (`campfire::SIZE`, 0.3125
+cell). Not parented to its model. A fire grows to its full height in 10 turns, holds, fades over its last 28,
 with one brighter ember `EMBER_BEFORE_END` (4 turns) before the end; ours last the building's own 127 turns, the
 original's 135. No other building flame.
 Dev: `LIGHTNING=x,z` on a building (`POP3_START=sandbox-buildings`, a hut at 52.5,70.5).
