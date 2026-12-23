@@ -51,7 +51,7 @@ pub(crate) fn panel_kind(model: u8) -> Option<BuildingKind> {
 }
 
 /// The header models that make `kind` available: hut 1, the boat and airship huts' first model.
-fn header_model(kind: BuildingKind) -> u8 {
+pub(crate) fn header_model(kind: BuildingKind) -> u8 {
     match kind {
         BuildingKind::Hut { .. } => 1,
         BuildingKind::DrumTower => 4,

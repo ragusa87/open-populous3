@@ -215,6 +215,11 @@ mod tests {
             campaign: Some(crate::levels::Progress {
                 won: 0b11,
                 reached: 0b100,
+                abilities: Some(game_core::campaign::Abilities {
+                    spells: 4,
+                    buildings: 2,
+                    vehicles: 0,
+                }),
             }),
             health_bars: true,
             tooltips_off: true,

@@ -31,6 +31,7 @@ pub mod blast;
 pub mod bonus;
 pub mod build_book;
 pub mod building;
+pub mod campaign;
 pub mod campfire;
 pub mod cast_range;
 pub mod challenge;

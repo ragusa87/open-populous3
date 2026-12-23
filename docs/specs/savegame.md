@@ -83,8 +83,19 @@ people and no wildman, 6 the player has a people, 7 no opponent people and the p
 level (`GameMap::fought` [guess: what counts as a fight order]), 8 b built buildings of model a. A met one sets its
 flag (`bonus_flags`: 0x200, 0x400, 0x800) and grants its reward at once: the spell known or the building available
 for the rest of the level, no charge added [ours: a vehicle reward is only recorded, there is no vehicle mask in
-play]. Nothing on screen marks it. Not yet: the flags in the campaign record, and the rewards carried into the next
-level ([todo](../todo/menu.md) "Campaign ability carry-over").
+play]. Nothing on screen marks it. Not yet: the flags in the campaign record ([todo](../todo/menu.md) "Campaign
+progress leftovers").
+
+## Campaign abilities
+The campaign carries the player's learned spells, buildings and vehicles masks from level to level
+(`game_core::campaign::Abilities`, rev/levels.md "Campaign bonus objectives" [exe]): a new campaign's come from
+`levlspc2.dat`'s head; winning a level stores the player's live masks then (`GameMap::campaign_abilities`: the spells
+known, the buildings available, its discoveries and bonus rewards included; the vehicles kept plus any vehicle
+reward); a lost level stores nothing. A campaign level started from the level list gives the player the campaign's
+masks instead of its header's (`levels::start_abilities`, `GameMap::start_with`: none charged, a spell the level
+offers only as a discovery stays "?"); a level loaded directly (a level path at launch, PgUp/PgDn) keeps its
+header's. Kept in `settings.json` with the progress (`Progress::abilities`) [ours: the original keeps them in its
+campaign header, `SAVGAM00.HDR`, not written by us]. Not checked against the original in play.
 
 ## Versions
 A save of another `SAVE_VERSION` is refused ("saved by another version"), not migrated. Before v1 saves need not

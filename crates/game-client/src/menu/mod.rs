@@ -256,10 +256,17 @@ fn begin_game(
     mut build: ResMut<NewGameBuild>,
     levels: Res<LevelList>,
     saved: Res<SaveToLoad>,
+    progress: Res<crate::levels::Progress>,
     mut cursor: ResMut<VirtualCursor>,
 ) {
     for BeginGame(start) in begins.read() {
-        build.0 = Some(spawn_game_build(*start, levels.clone(), saved.0.clone()));
+        let abilities = crate::levels::start_abilities(&levels, &progress);
+        build.0 = Some(spawn_game_build(
+            *start,
+            levels.clone(),
+            saved.0.clone(),
+            abilities,
+        ));
         cursor.request = Some(true);
     }
 }
@@ -269,6 +276,7 @@ fn spawn_game_build(
     start: Start,
     levels: LevelList,
     saved: Option<std::path::PathBuf>,
+    abilities: Option<game_core::campaign::Abilities>,
 ) -> Task<Result<Built, String>> {
     AsyncComputeTaskPool::get().spawn(async move {
         let map = match start {
@@ -276,7 +284,13 @@ fn spawn_game_build(
                 let path = saved.ok_or_else(|| "No save picked".to_string())?;
                 return crate::savegame::read(&path).map(|file| Built::Saved(Box::new(file)));
             }
-            Start::NewGame => levels.load_current(),
+            Start::NewGame => {
+                let mut map = levels.load_current();
+                if let Some(a) = abilities {
+                    map.start_with(a);
+                }
+                map
+            }
             Start::SandboxWalk => new_game(GameMap::sandbox_walk()),
             Start::SandboxUnits => new_game(GameMap::sandbox_units_with_spies()),
             Start::SandboxBuildings => new_game(GameMap::sandbox_buildings()),

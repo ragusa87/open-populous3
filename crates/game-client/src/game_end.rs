@@ -378,6 +378,10 @@ fn record_win(
     last.0 = won_level(&map, &levels, &target);
     if let Some(n) = last.0 {
         progress.win(n);
+        let kept = progress
+            .next_abilities(crate::levels::campaign_spec(&levels).as_ref())
+            .unwrap_or_default();
+        progress.abilities = Some(map.0.campaign_abilities(kept));
     } else if lost_level(&map, &levels, &target) {
         progress.lose();
     }

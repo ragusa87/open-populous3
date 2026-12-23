@@ -54,12 +54,19 @@ pub struct TutorialOffered(pub bool);
 pub struct Progress {
     pub won: u32,
     pub reached: u32,
+    /// The campaign's abilities, kept from the last level won (`game_core::campaign`); None: a new campaign's.
+    #[serde(default)]
+    pub abilities: Option<game_core::campaign::Abilities>,
 }
 
 impl Default for Progress {
     /// A new campaign: level 1 reached.
     fn default() -> Self {
-        Progress { won: 0, reached: 1 }
+        Progress {
+            won: 0,
+            reached: 1,
+            abilities: None,
+        }
     }
 }
 
@@ -165,6 +172,7 @@ impl Progress {
         Progress {
             won: self.won | other.won,
             reached: self.reached | other.reached,
+            abilities: self.abilities.or(other.abilities),
         }
     }
 
@@ -178,7 +186,11 @@ impl Progress {
     }
 
     pub fn from_campaign(c: &Campaign) -> Progress {
-        let mut p = Progress { won: 0, reached: 0 };
+        let mut p = Progress {
+            won: 0,
+            reached: 0,
+            abilities: None,
+        };
         for (slot, f) in c.flags.iter().enumerate() {
             let b = 1 << slot;
             if f.won() {
@@ -353,6 +365,36 @@ fn store_progress(
     }
 }
 
+/// The install's `levlspc2.dat`, next to its levels.
+pub fn campaign_spec(levels: &LevelList) -> Option<pop3_format::objectives::CampaignSpec> {
+    let dir = levels.files.first()?.parent()?;
+    let data = std::fs::read(pop3_format::find_file(dir, "levlspc2.dat")?).ok()?;
+    pop3_format::objectives::CampaignSpec::parse(&data).ok()
+}
+
+impl Progress {
+    /// The abilities the campaign's next level starts with: the last won level's, else a new campaign's.
+    pub fn next_abilities(
+        &self,
+        spec: Option<&pop3_format::objectives::CampaignSpec>,
+    ) -> Option<game_core::campaign::Abilities> {
+        self.abilities
+            .or_else(|| spec.map(game_core::campaign::Abilities::new_campaign))
+    }
+}
+
+/// The abilities a new game on the current level starts with: the campaign's, for a campaign level started from the
+/// level list (rev/levels.md "Campaign bonus objectives" [exe]); a level loaded directly keeps its header's.
+pub fn start_abilities(
+    levels: &LevelList,
+    progress: &Progress,
+) -> Option<game_core::campaign::Abilities> {
+    match levels.files.get(levels.index).map(|f| kind(f)) {
+        Some(LevelKind::Campaign(_)) => progress.next_abilities(campaign_spec(levels).as_ref()),
+        _ => None,
+    }
+}
+
 /// The campaign level a game is on, if it is one: a new game or a save on that level.
 pub fn playing_campaign(levels: &LevelList, start: Option<crate::menu::Start>) -> Option<u8> {
     if !matches!(
@@ -414,6 +456,7 @@ mod tests {
         let all_won = Progress {
             won: 0b111,
             reached: 0b111,
+            abilities: None,
         };
         assert_eq!(
             all_won.focus(&[1, 2, 3]),
@@ -427,6 +470,7 @@ mod tests {
         let won = |levels: &[u8]| Progress {
             won: levels.iter().map(|&l| bit(l)).sum(),
             reached: 1,
+            abilities: None,
         };
         let mut p = won(&(1..=14).collect::<Vec<_>>());
         p.win(15);
@@ -466,16 +510,19 @@ mod tests {
         let a = Progress {
             won: 0b1,
             reached: 0b10,
+            abilities: None,
         };
         let b = Progress {
             won: 0b0,
             reached: 0b101,
+            abilities: None,
         };
         assert_eq!(
             a.merge(b),
             Progress {
                 won: 0b1,
-                reached: 0b111
+                reached: 0b111,
+                abilities: None
             }
         );
     }
@@ -490,7 +537,8 @@ mod tests {
             p,
             Progress {
                 won: 0b1,
-                reached: 0b10000
+                reached: 0b10000,
+                abilities: None
             }
         );
         let mut more = p;
@@ -567,6 +615,42 @@ mod tests {
         assert_eq!(
             playing_campaign(&LevelList { index: 1, ..levels }, Some(Start::NewGame)),
             None
+        );
+    }
+
+    #[test]
+    fn a_campaign_level_from_the_list_starts_with_the_campaign_s_abilities() {
+        let levels = LevelList {
+            files: files(&["levl2001.dat", "levl2079.dat"]),
+            index: 0,
+            original: true,
+            ..LevelList::default()
+        };
+        let kept = game_core::campaign::Abilities {
+            spells: 4,
+            buildings: 2,
+            vehicles: 0,
+        };
+        let progress = Progress {
+            abilities: Some(kept),
+            ..Progress::default()
+        };
+        assert_eq!(start_abilities(&levels, &progress), Some(kept));
+        assert_eq!(
+            start_abilities(
+                &LevelList {
+                    index: 1,
+                    ..levels.clone()
+                },
+                &progress
+            ),
+            None,
+            "the tutorial keeps its header's"
+        );
+        assert_eq!(
+            start_abilities(&levels, &Progress::default()),
+            None,
+            "a new campaign without levlspc2.dat: the header's"
         );
     }
 }

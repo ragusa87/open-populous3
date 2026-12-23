@@ -18,16 +18,10 @@ undone.
 - [ ] Credits page leftovers (ui-and-editor.md "Main menu"): it lists `pages::CREDITS` as plain lines; a scrolling
   roll as the end of the campaign (after level 25) is not done.
 - [ ] Campaign progress leftovers (rev/levels.md "Campaign progress and the tutorial flag"; the branches are in,
-  savegame.md "Campaign progress"): record flag 0x8 = fought, 0x200/0x400/0x800 = bonus objectives (from
-  `levlspc2.dat`, tested every 16 turns, each granting its reward); F8/Shift+F8 load slots 9/10, F9 saves slot 9;
+  savegame.md "Campaign progress"): record flag 0x8 = fought (`GameMap::fought`) and 0x200/0x400/0x800 =
+  bonus objectives met (`GameMap::bonus_flags`) written into the level's record in `SAVGAM00.HDR`; F8/Shift+F8 load slots 9/10, F9 saves slot 9;
   the credits after level 25.
 
-- [ ] Campaign ability carry-over (same section): a level started from the star map gives the player the
-  campaign's own spells, buildings and vehicles masks (a new campaign's from `levlspc2.dat`'s head, then each won
-  level's masks at its end, discoveries and bonus rewards included), not the level header's; only a direct level
-  load uses the header's. A lost level carries nothing. Ours always takes the header's (`spell_book.rs`).
-  Also: a met bonus objective's flag (`GameMap::bonus_flags`) into the won level's record, and its reward
-  (`bonus_rewards`) into the campaign's masks.
 - [ ] Human check with an install: meet a bonus objective, win, start the next level from the star map and look
   for the reward on the panel (static reading only so far).
 
