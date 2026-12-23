@@ -1,14 +1,16 @@
 //! `objects/shapes.dat` (rev/buildings.md "Facing", rev/fire.md "A burning building's fire points" [exe, files]):
-//! 64 records of 48 bytes, one per building shape (four facings each): its width and height, origin, walk-in and door
-//! points, and up to six fire points.
+//! 64 records of 48 bytes, one per building shape and facing (points in world axes, no rotation): its width and height,
+//! origin, walk-in and door points, and up to six fire points; the footprint masks follow the records (the shipped file
+//! is 4604 bytes; rev/buildings.md "Shape records: anchor, origin, points (objects/shapes.dat)").
 
-pub const FILE_SIZE: usize = SHAPES * RECORD;
+/// The records' bytes; the masks after them are not read.
+pub const RECORDS_SIZE: usize = SHAPES * RECORD;
 pub const SHAPES: usize = 64;
 const RECORD: usize = 48;
 const FIRE_POINTS_AT: usize = 0x1A;
 pub const FIRE_POINTS: usize = 6;
-/// The byte of an `objs` record holding its shape base (objects.md "Records").
-pub const OBJECT_SHAPE_BASE: usize = 44;
+/// The bytes of an `objs` record holding its shape for each of the 4 facings (objects.md "Records").
+pub const OBJECT_SHAPES: usize = 44;
 const OBJECT_RECORD: usize = 54;
 
 /// One fire point: offsets from the shape grid's corner in 32-unit steps, and its flame's multiplier.
@@ -21,8 +23,10 @@ pub struct FirePoint {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Shape {
+    /// Cells.
     pub width: u8,
     pub height: u8,
+    /// Half cells from the grid's corner (lowest x, z) to the building's anchor.
     pub origin: (u8, u8),
     pub walk_in: (u8, u8),
     pub door: (u8, u8),
@@ -46,14 +50,16 @@ impl std::error::Error for BadSize {}
 
 /// The shapes of `shapes.dat`.
 pub fn parse(data: &[u8]) -> Result<Vec<Shape>, BadSize> {
-    if data.len() != FILE_SIZE {
+    if data.len() < RECORDS_SIZE {
         return Err(BadSize {
-            expected: FILE_SIZE,
+            expected: RECORDS_SIZE,
             found: data.len(),
         });
     }
-    Ok(data
-        .chunks_exact(RECORD)
+    Ok(data[..RECORDS_SIZE]
+        .as_chunks::<RECORD>()
+        .0
+        .iter()
         .map(|r| Shape {
             width: r[0],
             height: r[1],
@@ -72,10 +78,12 @@ pub fn parse(data: &[u8]) -> Result<Vec<Shape>, BadSize> {
         .collect())
 }
 
-/// Each `objs` record's shape base (`objs0-N.dat`, 54-byte records).
-pub fn shape_bases(objs: &[u8]) -> Vec<u8> {
-    objs.chunks_exact(OBJECT_RECORD)
-        .map(|r| r[OBJECT_SHAPE_BASE])
+/// Each `objs` record's shape for each facing (`objs0-N.dat`, 54-byte records from offset 0).
+pub fn object_shapes(objs: &[u8]) -> Vec<[u8; 4]> {
+    objs.as_chunks::<OBJECT_RECORD>()
+        .0
+        .iter()
+        .map(|r| std::array::from_fn(|f| r[OBJECT_SHAPES + f]))
         .collect()
 }
 
@@ -85,7 +93,7 @@ mod tests {
 
     #[test]
     fn a_record_s_points_and_fires() {
-        let mut d = vec![0u8; FILE_SIZE];
+        let mut d = vec![0u8; 4604];
         let r = RECORD * 5;
         d[r..r + 8].copy_from_slice(&[4, 4, 2, 2, 2, 3, 2, 0]);
         d[r + FIRE_POINTS_AT..r + FIRE_POINTS_AT + 3].copy_from_slice(&[10, 40, 20]);
@@ -115,9 +123,9 @@ mod tests {
     }
 
     #[test]
-    fn the_shape_base_is_byte_44_of_each_object() {
+    fn an_object_has_a_shape_per_facing_from_byte_44() {
         let mut objs = vec![0u8; OBJECT_RECORD * 3];
-        objs[OBJECT_RECORD * 2 + 44] = 9;
-        assert_eq!(shape_bases(&objs), vec![0, 0, 9]);
+        objs[OBJECT_RECORD * 2 + 44..OBJECT_RECORD * 2 + 48].copy_from_slice(&[39, 40, 41, 42]);
+        assert_eq!(object_shapes(&objs)[2], [39, 40, 41, 42]);
     }
 }

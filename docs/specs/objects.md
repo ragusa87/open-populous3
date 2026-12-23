@@ -94,13 +94,16 @@ settled trace - the "not verified against the game" caveat above still stands.
 | 16, 20 | i32 | faces `[start, end)`, **1-based** into `facs` |
 | 24, 28 | i32 | points `[start, end)`, **1-based** into `pnts` |
 | 32 | 6 x i16 | bounding box min xyz / max xyz, the points × `scale / 128` (world units) |
-| 44 | u8 | shape base: the building's `objects/shapes.dat` record for facing 0, + 1 a quarter turn (rev/fire.md "A burning building's fire points") |
-| 45..54 | | unknown |
+| 44 | 4 x u8 | a building's `objects/shapes.dat` record for each facing (quarter turns 0-3; rev/buildings.md "Shape records: anchor, origin, points (objects/shapes.dat)") |
+| 48..54 | | unknown |
 
-`objects/shapes.dat` (`pop3_format::shapes`): 64 records of 48 bytes, one per building shape (rev/buildings.md
-"Facing", rev/fire.md "A burning building's fire points" [exe, files]): +0 width, +1 height, +2/+3 origin, +4/+5 the
-walk-in point, +6/+7 the door point, +0x1A six fire points of 3 bytes (x, flame multiplier, z; 32-unit steps from the
-shape grid's corner; all three 0: none); the rest (slot points, the footprint mask) not read by us.
+`objects/shapes.dat` (`pop3_format::shapes`): 64 records of 48 bytes, one per building shape and facing, in world
+axes (no rotation), then the footprint masks; 4604 bytes shipped (rev/buildings.md "Shape records: anchor, origin,
+points (objects/shapes.dat)" [exe, files]): +0 width, +1 height (cells), +2/+3 origin (half cells from the grid's
+corner, its lowest x and z, to the anchor), +4/+5 the walk-in point and +6/+7 the door point (64-unit steps from that
+corner), +8 six unknown triples, +0x1A six fire points of 3 bytes (x, flame multiplier, z; 32-unit steps from the
+corner; all three 0: none), +0x2C the u32 offset of its mask into the bytes after the records (one byte a cell: 0x1
+footprint, 0x4 ring; not read by us).
 
 `pnts`: 6 bytes, `i16` x, y, z. **y is up**, 0 = ground; units are `65536 / scale` per cell (the record's scale
 at offset 12: 410 per cell at 160, 437 at 150), not 512.
