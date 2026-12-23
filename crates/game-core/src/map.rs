@@ -1865,11 +1865,12 @@ impl GameMap {
         ) else {
             return;
         };
-        if self.shaman_of(player).is_some_and(|u| u.aboard.is_some()) {
+        if let Some(vehicle) = self.shaman_of(player).and_then(|u| u.aboard) {
             if let Some(u) = self.shaman_mut(player)
                 && u.ride_to_cast(spell)
             {
                 u.aim_on(on);
+                self.move_vehicle(vehicle, to);
             }
             return;
         }
@@ -1879,6 +1880,31 @@ impl GameMap {
             if u.walk_to_cast(spell, to, speed) {
                 u.aim_on(on);
             }
+        }
+    }
+
+    /// A shaman aboard, out of range of `spell` with her vehicle stopped: it goes on towards the target (rev/vehicles.md
+    /// "Vehicle huts: crew and wood trips": her vehicle carries her until in range [exe]); when it cannot get any
+    /// closer (a boat at the shore), she gets off and walks on to cast [guess: the original's rider drives it onto the
+    /// shore and lands there].
+    fn ride_on_to_cast(&mut self, player: TribeId, spell: Spell, on: Option<UnitId>) {
+        let (Some(to), Some(shaman)) = (self.spell_target(&spell), self.shaman_of(player)) else {
+            return;
+        };
+        let (id, Some(vehicle)) = (shaman.id, shaman.aboard) else {
+            return;
+        };
+        let Some(v) = self.vehicle(vehicle) else {
+            return;
+        };
+        let goal = (crate::unit::cell_of(to.0), crate::unit::cell_of(to.1));
+        let closest =
+            crate::path::nearest_reachable(&self.ground(), v.kind.mobility(), v.cell(), goal);
+        if closest != v.cell() {
+            self.move_vehicle(vehicle, to);
+        } else if self.can_unload(vehicle) {
+            self.get_off(vehicle, &[id]);
+            self.walk_to_cast(player, spell, on);
         }
     }
 
@@ -1932,6 +1958,8 @@ impl GameMap {
                 }
             } else if !in_range && stopped && !aboard {
                 self.order(player, Order::Stop);
+            } else if !in_range && stopped && aboard {
+                self.ride_on_to_cast(player, spell, on);
             }
         }
         dirty

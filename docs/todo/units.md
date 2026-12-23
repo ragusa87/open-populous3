@@ -31,10 +31,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] The partial explosion of a boat on land: its faces flying off (`explosion.rs`).
 - [ ] The shaman's health lowered while she is in a vehicle, back to normal when she leaves it.
 - [ ] Balloons: the original's fires and portals as tall scenery (not modelled).
-- [ ] A shaman aboard casting out of range (rev/vehicles.md "Vehicle huts: crew and wood trips"): she takes the
-  driver's seat and her vehicle carries her towards the target until it is in range, for every tribe (ours waits,
-  `Unit::ride_to_cast`, so a computer shaman aboard never casts out of range). Live check first: the boat's stop at
-  the shore.
 - [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
   shaman walks straight down it (rev/spells.md "Range").

@@ -1,6 +1,6 @@
 # Plan: the spec commit 8a2b2519 (vehicle passengers, native tasks 1/3/5/15, ring)
 
-**Status (2026-12-23):** steps 1-2 done. Next: step 3.
+**Status (2026-12-23):** steps 1-3 done. Next: step 4.
 
 The spec commit `8a2b2519` corrected the vehicle passenger rule and traced the native AI's remaining tasks. Each
 step is one commit: code, tests, the matching `docs/specs/*.md`, the backlog line removed, the tick here.
@@ -11,7 +11,7 @@ step is one commit: code, tests, the matching `docs/specs/*.md`, the backlog lin
    drives.
 2. [x] `ATTACK_BY_BOAT`/`_BALLOON` landing (todo/ai.md): the voyage gives its riders their attack orders aboard
    (step 1) instead of putting them off itself; firewarriors stay aboard.
-3. [ ] A shaman aboard casting out of range (todo/units.md): her vehicle carries her towards the target until in
+3. [x] A shaman aboard casting out of range (todo/units.md): her vehicle carries her towards the target until in
    range (the shore stop answered: a boat parks just off the target shore).
 4. [ ] `STATE_FETCH_LOST_VEHICLE`'s ferry (todo/ai.md).
 5. [ ] `STATE_FIREWARRIOR_DEFEND` (task 15) in `ai_post_defender` (todo/ai.md).

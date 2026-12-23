@@ -101,11 +101,11 @@ on.
 aboard" [exe, live]), so a shaman casts, and a firewarrior shoots, farther from a balloon [ours: no easing while
 climbing in, and the balloon's bobbing left out]. The headcount
   counts them In boat / In balloon.
-- A shaman aboard casting out of range waits (`GameMap::walk_to_cast`, `Unit::ride_to_cast`): her vehicle does not set
-  off by itself, and she casts as soon as it has been taken within her range (from a balloon's altitude, farther).
-  The original's own differs [exe]: she takes the driver's seat and her vehicle carries her towards the target,
-  any tribe's shaman alike (rev/vehicles.md "Vehicle huts: crew and wood trips";
-  [units backlog](../todo/units.md)).
+- A shaman aboard casting out of range is carried towards the target by her vehicle, any tribe's alike
+  (`GameMap::walk_to_cast`, `Unit::ride_to_cast`; rev/vehicles.md "Vehicle huts: crew and wood trips" [exe]), and
+  casts as soon as she is within her range (from a balloon's altitude, farther); a vehicle stopped short is sent on
+  (`ride_on_to_cast`). A boat stops just off the target's shore (measured on level 18); when it cannot get any
+  closer she gets off and walks on to cast [guess: the original's rider drives it onto the shore and lands there].
   She casts nothing while she takes her seat (the 7
   turns of her own boarding, ours for the seat animation's countdown).
 - Aboard, the shaman cannot cast a land bridge (it starts at her feet; `GameMap::can_cast`, the cursor shows it

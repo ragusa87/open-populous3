@@ -2082,7 +2082,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shaman_in_a_balloon_waits_to_be_in_range_then_casts() {
+    fn a_shaman_in_a_balloon_is_carried_into_range_then_casts() {
         let mut map = coast();
         map.sites = vec![crate::site::ReincarnationSite::at_cell(
             TribeId::Blue,
@@ -2111,18 +2111,8 @@ mod tests {
             on: None,
         });
         assert!(
-            !until(&mut map, 100, |m| !m.effects.is_empty()
-                || m.vehicle(v).unwrap().state != State::Parked),
-            "she waits, the balloon does not set off"
-        );
-        map.apply(&Command::MoveVehicle {
-            player: TribeId::Blue,
-            vehicle: v,
-            to: target,
-        });
-        assert!(
             until(&mut map, 600, |m| !m.effects.is_empty()),
-            "cast once in range"
+            "her balloon takes her into range, then she casts"
         );
         let b = map.vehicle(v).unwrap();
         assert!(
@@ -2130,6 +2120,38 @@ mod tests {
             "from afar, not over the target"
         );
         assert_eq!(map.unit(shaman).unwrap().aboard, Some(v));
+    }
+
+    #[test]
+    fn a_shaman_in_a_boat_out_of_range_inland_lands_and_walks_on_to_cast() {
+        let mut map = coast();
+        map.sites = vec![crate::site::ReincarnationSite::at_cell(
+            TribeId::Blue,
+            (C - 30, C),
+            0,
+        )];
+        map.tribe_state
+            .iter_mut()
+            .for_each(|t| t.spells = crate::spell_book::SpellBook::sandbox());
+        let b = boat(&mut map, (C + 8, C));
+        let shaman = map
+            .spawn(TribeId::Blue, UnitKind::Shaman, at((C + 8, C)))
+            .id;
+        map.unit_mut(shaman).unwrap().aboard = Some(b);
+        map.vehicles.get_mut(b).unwrap().seat(shaman, TribeId::Blue);
+        run(&mut map, BOARD_WAIT.get());
+        map.apply(&Command::Cast {
+            player: TribeId::Blue,
+            spell: crate::spell::Spell::Blast {
+                at: at((C - 30, C)),
+            },
+            on: None,
+        });
+        assert!(
+            until(&mut map, 3000, |m| !m.effects.is_empty()),
+            "carried to the shore, then on foot into range"
+        );
+        assert_eq!(map.unit(shaman).unwrap().aboard, None, "landed");
     }
 
     #[test]
