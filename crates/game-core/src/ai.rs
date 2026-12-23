@@ -772,9 +772,7 @@ impl GameMap {
             if self.ai_train_people(owner) {
                 continue;
             }
-            if !self.ai_preacher_patrol(owner) {
-                self.ai_post_defender(owner);
-            }
+            self.ai_spare_defence(owner);
         }
     }
 
@@ -1487,53 +1485,89 @@ impl GameMap {
             .map(|(_, kind)| kind)
     }
 
-    /// Task 15, "post a spare defender, gated by a defender quota" (rev/ai.md): below quota
-    /// (`INT_ATTR_MAX_DEFENSIVE_ACTIONS`, our own reuse of that attribute), an idle fighter is sent to
-    /// stand guard near the base — a single-point patrol, the stationary guard post `patrol.rs` already
-    /// describes.
+    /// The base watch's spare defence, on a pass that found no intruder with `INT_ATTR_USE_PREACHER_FOR_DEFENCE` set
+    /// (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)" [exe]): a 1-in-2 roll sends a
+    /// preacher (task 11, `ai_preacher_patrol`), else posts a defender (task 15, `ai_post_defender`).
+    fn ai_spare_defence(&mut self, owner: TribeId) {
+        let Some(i) = self.ai_index(owner) else {
+            return;
+        };
+        if self.ai[i].attr(crate::ai_marker::USE_PREACHER_FOR_DEFENCE) == 0
+            || self.ai_intruder(owner).is_some()
+        {
+            return;
+        }
+        if self.rng.next_u32() % 2 == 0 {
+            self.ai_preacher_patrol(owner);
+        } else {
+            self.ai_post_defender(owner);
+        }
+    }
+
+    /// `STATE_FIREWARRIOR_DEFEND`, task 15 (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5,
+    /// 15)" [exe]), with `DEFEND_BASE` on too (the base watch spawns it): while fewer than half the tribe's warriors
+    /// and firewarriors stand guard, the nearest of them to a point near home goes on guard there: home plus a random
+    /// offset of up to (settlement radius - `DEFENSE_RAD_INCR`) cells per axis (3 cells when that is 0), then the
+    /// first of `RALLY_TRIES` cells of the spiral round it on plain walkable land inside the settlement area (none:
+    /// nobody this time). [ours: the guard is a one-point patrol (`PatrolAction::GoTo`), the original's guard ring
+    /// order]
     fn ai_post_defender(&mut self, owner: TribeId) -> bool {
-        if !self.ai_state(owner, state::DEFEND_BASE) {
+        if !self.ai_state(owner, state::DEFEND_BASE)
+            || !self.ai_state(owner, state::FIREWARRIOR_DEFEND)
+        {
             return false;
         }
         let Some(i) = self.ai_index(owner) else {
             return false;
         };
-        let quota = self.ai[i].attr(InternalVar(1015)).max(0) as usize;
+        let fighter = |u: &crate::unit::Unit| {
+            u.owner == owner
+                && u.is_alive()
+                && matches!(u.kind, UnitKind::Warrior | UnitKind::Firewarrior)
+        };
+        let fighters = self.units.iter().filter(|u| fighter(u)).count() as i32;
         let posted = self
             .units
             .iter()
-            .filter(|u| u.owner == owner && u.is_alive() && !u.queued_patrol().is_empty())
-            .count();
-        if posted >= quota {
+            .filter(|u| fighter(u) && !u.queued_patrol().is_empty())
+            .count() as i32;
+        if fighters / 2 - posted <= 0 {
             return false;
         }
-        let Some(base) = self.ai_base(owner) else {
+        let Some(home) = self.ai_home(owner) else {
             return false;
         };
-        let Some(defender) = self
-            .units
-            .iter()
-            .find(|u| {
-                u.owner == owner
-                    && u.is_alive()
-                    && matches!(u.kind, UnitKind::Warrior | UnitKind::Firewarrior)
-                    && u.is_free()
-                    && u.work.is_none()
-                    && u.aboard.is_none()
-                    && u.queued_patrol().is_empty()
+        let reach = (self.ai[i].defence_radius - self.ai[i].attrs[DEFENSE_RAD_INCR]).max(0);
+        let r = if reach == 0 { 12 } else { reach * 4 } as u32;
+        let mut offset = || (self.rng.next_u32() % r) as i32 - r as i32 / 2;
+        let (dx, dz) = (offset() / 2, offset() / 2);
+        let size = self.terrain.size() as i32;
+        let centre = (
+            (crate::unit::cell_of(home.0) + dx).rem_euclid(size),
+            (crate::unit::cell_of(home.1) + dz).rem_euclid(size),
+        );
+        let Some(cell) = (0..crate::ai_marker::RALLY_TRIES as u32)
+            .map(|k| crate::ai_site::spiral(k, 0))
+            .map(|(x, z)| {
+                (
+                    (centre.0 + x).rem_euclid(size),
+                    (centre.1 + z).rem_euclid(size),
+                )
             })
-            .map(|u| u.id)
+            .find(|&c| self.rally_ground(c) && self.in_settlement(owner, c))
         else {
             return false;
         };
-        let size = self.terrain.size() as i32;
-        let dx = (self.rng.next_u32() % 5) as i32 - 2;
-        let dz = (self.rng.next_u32() % 5) as i32 - 2;
-        let cell = (
-            (base.0 as i32 / 512 + dx).rem_euclid(size),
-            (base.1 as i32 / 512 + dz).rem_euclid(size),
-        );
-        let at = ((cell.0 * 512) as u16, (cell.1 * 512) as u16);
+        let at = crate::slots::cell_centre(cell);
+        let skip = crate::ai_pick::Skip {
+            buildings: true,
+            training: true,
+        };
+        let Some(defender) = self.ai_pick_one(at, skip, |u| {
+            fighter(u) && u.aboard.is_none() && u.queued_patrol().is_empty() && u.work.is_none()
+        }) else {
+            return false;
+        };
         let point = self.add_hidden_point(at.0, at.1);
         self.set_patrol(owner, &[defender], crate::patrol::PatrolAction::GoTo(point));
         true
@@ -2318,22 +2352,33 @@ mod tests {
     }
 
     #[test]
-    fn a_computer_tribe_posts_a_defender_up_to_its_quota() {
+    fn task_15_posts_half_the_warriors_inside_the_settlement_area() {
         let mut map = map_with_ai(TribeId::Blue);
         map.ai_set_state(TribeId::Blue, state::CONSTRUCT_BUILDING, false);
         map.ai_set_state(TribeId::Blue, state::TRAIN_PEOPLE, false);
-        map.ai_set_attr(TribeId::Blue, InternalVar(1015), 1); // quota 1
-        map.spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512));
-        map.spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512));
-        for _ in 0..SWEEP_EVERY.period() as usize * 2 {
-            map.tick();
+        map.ai_set_state(TribeId::Blue, state::DEFEND_BASE, true);
+        map.ai_set_attr(TribeId::Blue, crate::ai_marker::USE_PREACHER_FOR_DEFENCE, 1);
+        map.add_building(crate::building::Building::new(
+            crate::building::BuildingKind::Hut { size: 1 },
+            TribeId::Blue,
+            30 * 512,
+            30 * 512,
+            0,
+        ));
+        for _ in 0..4 {
+            map.spawn(TribeId::Blue, UnitKind::Warrior, (32 * 512, 32 * 512));
         }
-        let posted = map
-            .units
-            .iter()
-            .filter(|u| u.owner == TribeId::Blue && !u.queued_patrol().is_empty())
-            .count();
-        assert_eq!(posted, 1, "exactly the quota, not every warrior");
+        let posted = |m: &GameMap| {
+            m.units
+                .iter()
+                .filter(|u| u.owner == TribeId::Blue && !u.queued_patrol().is_empty())
+                .count()
+        };
+        map.run(crate::time::Ticks::new(SWEEP_EVERY.period() * 12));
+        assert_eq!(posted(&map), 0, "its own state off");
+        map.ai_set_state(TribeId::Blue, state::FIREWARRIOR_DEFEND, true);
+        map.run(crate::time::Ticks::new(SWEEP_EVERY.period() * 24));
+        assert_eq!(posted(&map), 2, "half of the four");
     }
 
     #[test]

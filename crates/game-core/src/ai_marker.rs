@@ -12,7 +12,7 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 /// Cells tried round a marker for a rally point (task 25's 23 tries).
 pub const RALLY_TRIES: usize = 23;
 /// `INT_ATTR_USE_PREACHER_FOR_DEFENCE`.
-const USE_PREACHER_FOR_DEFENCE: pop3_ai_script::field::InternalVar =
+pub(crate) const USE_PREACHER_FOR_DEFENCE: pop3_ai_script::field::InternalVar =
     pop3_ai_script::field::InternalVar(1031);
 /// The preacher patrol's radius round home before the tribe has any building, cells (task 11 from task 9); then
 /// twice its farthest building's distance (`GameMap::ai_farthest_building`).
@@ -180,7 +180,6 @@ impl GameMap {
         if !self.ai[i].state(crate::ai::state::PREACH)
             || self.ai[i].attr(USE_PREACHER_FOR_DEFENCE) == 0
             || self.ai_intruder(owner).is_some()
-            || self.rng.next_u32() % 2 == 1
         {
             return false;
         }

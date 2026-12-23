@@ -39,13 +39,6 @@ live: when red trains, and what the bridge really triggers".
   marked person of the tribe to the AI home point (kind 3) and clears the mark. Without it (and for the player) the
   mark goes after 256 idle turns: the person walks to the nearest own drum tower door, or the tribe position, when
   16+ cells away.
-- [ ] `STATE_FIREWARRIOR_DEFEND` (task 15, rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5,
-  15)") in `ai_post_defender`: gate on bit 15 (not `DEFEND_BASE` alone: task 9 must run, so both) and
-  `INT_ATTR_USE_PREACHER_FOR_DEFENCE` != 0, only on a base-watch pass with no intruder, the other half of the
-  preacher roll; quota (warriors + firewarriors) / 2 minus those on a guard ring, not `MAX_DEFENSIVE_ACTIONS`; the
-  point a random offset of up to (settlement radius - `DEFENSE_RAD_INCR`) cells per axis round home (3 cells before
-  any building), then the first of 23 spiral cells on walkable ground inside the settlement area; the nearest
-  warrior or firewarrior gets a guard-ring order (kind 11) there.
 - [ ] A disguised spy who drives a vehicle makes it his disguise's tribe's (rev/vehicles.md "ATTACK_BY_BOAT /
   ATTACK_BY_BALLOON", seen on level 18).
 
