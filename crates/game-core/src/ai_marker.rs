@@ -87,9 +87,9 @@ impl GameMap {
     /// `SEND_ALL_PEOPLE_TO_MARKER`: every living person of the tribe but the drowning and ghosts (the shaman, the
     /// busy, the housed and the boarded too) is sent to one rally point round `at` (`rally_point`; none: nobody
     /// moves). No state gate and no return: each call is one more rally. Those inside a building come out at its
-    /// door first [guess: what the original's held move does to them is not traced]. Those aboard follow the order
-    /// start's rule (rev/vehicles.md "Vehicle passengers given an order" [exe]): off where their vehicle offers a
-    /// way out (`can_unload`), then on foot; else they stay aboard and the vehicle goes there.
+    /// door first [guess: what the original's held move does to them is not traced]. Those aboard stay aboard, their
+    /// vehicle driven to the point (rev/vehicles.md "Vehicle passengers given an order", corrected and measured
+    /// [exe, live]: a move keeps its rider aboard to the end).
     pub(crate) fn ai_send_all_to(&mut self, owner: TribeId, at: (u16, u16)) {
         let Some(point) = self.rally_point(at) else {
             return;
@@ -122,20 +122,11 @@ impl GameMap {
             }
         }
         for v in vehicles {
-            let aboard: Vec<UnitId> = people
-                .iter()
-                .copied()
-                .filter(|&id| self.unit(id).is_some_and(|u| u.aboard == Some(v)))
-                .collect();
-            if self.can_unload(v) {
-                self.get_off(v, &aboard);
-            } else {
-                self.apply(&crate::command::Command::MoveVehicle {
-                    player: owner,
-                    vehicle: v,
-                    to: point,
-                });
-            }
+            self.apply(&crate::command::Command::MoveVehicle {
+                player: owner,
+                vehicle: v,
+                to: point,
+            });
         }
         let on_foot: Vec<UnitId> = people
             .into_iter()
@@ -771,20 +762,18 @@ mod tests {
     }
 
     #[test]
-    fn people_aboard_get_off_where_they_can_else_their_vehicle_goes() {
+    fn people_aboard_stay_aboard_and_their_vehicle_goes() {
         let mut map = red_land();
-        let (_, rider) = crew(&mut map, crate::vehicle::VehicleKind::Balloon, (30, 30));
+        let (balloon, rider) = crew(&mut map, crate::vehicle::VehicleKind::Balloon, (30, 30));
         map.ai_send_all_to(TribeId::Red, (40 * 512 + 256, 40 * 512 + 256));
-        assert!(
-            map.unit(rider).unwrap().aboard.is_none(),
-            "a balloon over land: off"
-        );
         map.run(crate::time::Ticks::new(400));
-        let u = map.unit(rider).unwrap();
-        assert!(
-            u.x / 512 >= 36 && u.z / 512 >= 36,
-            "then on foot to the point"
+        assert_eq!(
+            map.unit(rider).unwrap().aboard,
+            Some(balloon),
+            "a move keeps him aboard"
         );
+        let v = map.vehicle(balloon).unwrap();
+        assert!(v.x / 512 >= 37 && v.z / 512 >= 37, "driven there");
 
         let mut sea = red_land();
         for z in 0..64 {
