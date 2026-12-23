@@ -272,7 +272,7 @@ followed each turn (`GameMap::spot_enemies`).
   in [guess]).
   Someone already attacking what it finds keeps its order.
 - The shaman's look [exe] (rev/combat.md "Auto-attack", `GameMap::priest_seen`): she never looks for an ordinary
-  fight. Only while attacking, every 4 turns (phase 0), she checks for a free enemy preacher or shaman (not
+  fight. Only while attacking (at a building: between its hacking spots, never while she hacks, measured), every 4 turns (phase 0), she checks for a free enemy preacher or shaman (not
   fighting, not listening, alive, visible, not allied, not a spy fooling her) in her square and, on a hit, drops her
   target and attacks it instead. She ignores ordinary enemies with this look, never preaches with it, and never
   looks when idle or walking; not during Armageddon, not as a ghost. Radius: her own cell (the computer's orders

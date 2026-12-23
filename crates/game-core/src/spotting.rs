@@ -197,12 +197,17 @@ impl GameMap {
     }
 
     /// The shaman's own look (rev/combat.md "Auto-attack", "The shaman's own look" [exe]): only while she attacks
-    /// on an order, the first free enemy preacher or shaman in her square (her own cell: sight at work 1, the AI
+    /// on an order (at a building, between its hacking spots, never while she hacks: measured), the first free enemy preacher or shaman in her square (her own cell: sight at work 1, the AI
     /// templates' flag; a player's order's flag is not traced) - not fighting, not listening, visible, not allied,
     /// not a spy fooling her. Ordinary enemies she ignores.
     fn priest_seen(&self, i: usize, grid: &UnitGrid) -> Option<Target> {
         let u = &self.units[i];
-        if self.armageddon().is_some() || !matches!(u.action, Action::Attacking { .. }) {
+        if self.armageddon().is_some()
+            || !matches!(
+                u.action,
+                Action::Attacking { .. } | Action::BreakingIn { .. }
+            )
+        {
             return None;
         }
         let size = self.terrain.size() as i32;

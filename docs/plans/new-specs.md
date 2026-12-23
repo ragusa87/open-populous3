@@ -8,7 +8,7 @@ matching `docs/specs/*.md`, the backlog line removed, and the tick here. Items t
 need a live check stay in the backlog with a note, and are ticked here as "left".
 
 ## A. Contained rules and numbers
-- [ ] combat.md: the shaman's priest look while hacking (check ours does not look while hacking).
+- [x] combat.md: the shaman's priest look while hacking: she now also looks between hacking spots.
 - [ ] spells.md: Flatten's sparkle ring turn 91/2048 (`sparkles::RING_TURN`).
 - [ ] spells.md: a whirlwind's dissipating segments drawn 90 lower.
 - [ ] spells.md: ground fire lengths and sources (24 Lightning, 22 Firestorm, none on a bare burn cell).

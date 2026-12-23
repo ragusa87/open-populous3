@@ -11,9 +11,6 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
   CC0 sheets fall back to idle for it.
 
 ## Spotting
-- [ ] The shaman's priest look while hacking a building (rev/combat.md "Auto-attack", measured): she looks only
-  between hacking spots (the may-scan gate refuses her while she hacks), so an enemy priest on her cell is taken
-  up to a whole hacking round late; check ours does not look while hacking.
 - [ ] Guards (rev/ui.md "A guard's own look"): the original's escort re-steers every 4 turns, ours every turn.
 
 ## Attacking a building

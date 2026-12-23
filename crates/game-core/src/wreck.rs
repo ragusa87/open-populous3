@@ -952,6 +952,37 @@ mod tests {
     }
 
     #[test]
+    fn the_shaman_takes_up_a_priest_on_her_cell_only_between_hacking_rounds() {
+        let (mut map, _, a) = siege(UnitKind::Shaman);
+        until(&mut map, 400, |m| {
+            matches!(
+                m.unit(a).unwrap().action,
+                Action::Hacking {
+                    evicting: false,
+                    ..
+                }
+            )
+        })
+        .expect("hacking");
+        let at = {
+            let u = map.unit(a).unwrap();
+            (u.x, u.z)
+        };
+        let preacher = map.spawn(TribeId::Red, UnitKind::Preacher, at).id;
+        map.unit_mut(preacher).unwrap().action = Action::Hammering;
+        let mut looked_while_hacking = false;
+        until(&mut map, 100, |m| {
+            let u = m.unit(a).unwrap();
+            let goes = u.attacks(Target::Unit(preacher)) || u.action.link().is_some();
+            looked_while_hacking |= goes && matches!(u.action, Action::Hacking { .. });
+            goes
+        })
+        .expect("takes it up");
+        assert!(!looked_while_hacking);
+        assert_eq!(map.unit(a).unwrap().action.breaking_into(), None);
+    }
+
+    #[test]
     fn the_shaman_hacks_from_the_middle_itself() {
         let (mut map, hut, a) = siege(UnitKind::Shaman);
         until(&mut map, 400, |m| {
