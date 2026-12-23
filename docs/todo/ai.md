@@ -28,12 +28,6 @@ live: when red trains, and what the bridge really triggers".
   a build site whose stage has not moved for about 200 turns (spiral from ring 4, wood to the site), and the sweep
   while `EXTRA_WOOD_COLLECTION` is ON (rings of `SET_WOOD_COLLECTION_RADII` round its point or home, wood to the AI
   home point). At most 2 at once.
-- [ ] `STATE_HOUSE_A_PERSON` (task 3, rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)",
-  not implemented): on the sweep, the first homeless person at rest (not the shaman, not a ghost, not a trainee or
-  crew) goes into a hut: the last small/medium hut within 10 cells with one place left, else the nearest
-  small/medium within 10, else the last non-full hut anywhere; with nobody homeless, a lone occupant of a
-  small/medium hut or someone in the large hut is moved the same way (no order when the pick is its own hut). Braves
-  only under the global flag bit 0x10. Independent of `tend_auto_housing`.
 - [ ] `STATE_BRING_NEW_PEOPLE_BACK` (task 5, rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5,
   15)", not implemented): new converts (Convert spell, sermon) carry a mark; the sweep's last category sends every
   marked person of the tribe to the AI home point (kind 3) and clears the mark. Without it (and for the player) the

@@ -772,6 +772,9 @@ impl GameMap {
             if self.ai_train_people(owner) {
                 continue;
             }
+            if self.ai_house_a_person(owner) {
+                continue;
+            }
             self.ai_spare_defence(owner);
         }
     }
