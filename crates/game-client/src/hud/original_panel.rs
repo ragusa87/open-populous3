@@ -335,6 +335,7 @@ pub fn spawn(commands: &mut Commands, icons: &mut IconImages, images: &mut Asset
         ));
         p.spawn((
             crate::ui_button::button(),
+            crate::encyclopaedia::QueryButton { asks: true },
             HelpText::of(965),
             framed(13, 12, SMALL_BUTTON),
             stretched(Handle::default()),

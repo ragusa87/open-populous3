@@ -218,6 +218,28 @@ fn spawn_panel(
                             TextColor(INK),
                         ));
                     }
+                    row.spawn((
+                        crate::encyclopaedia::QueryButton { asks: false },
+                        crate::ui_button::button(),
+                        Node {
+                            width: px(24),
+                            height: px(28),
+                            justify_content: JustifyContent::Center,
+                            align_items: AlignItems::Center,
+                            border: UiRect::all(px(2)),
+                            ..default()
+                        },
+                        BackgroundColor(PARCHMENT),
+                        BorderColor::all(DARK_BROWN),
+                    ))
+                    .with_child((
+                        Text::new("?"),
+                        TextFont {
+                            font_size: FontSize::Px(13.0),
+                            ..default()
+                        },
+                        TextColor(INK),
+                    ));
                 });
             for i in 0..TABS.len() {
                 panel.spawn((

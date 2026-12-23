@@ -20,11 +20,14 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   an alert still up (ours: yes).
 
 ## Panel
-- [ ] Encyclopaedia (ui-and-editor.md "Encyclopaedia", rev/menus.md "Encyclopaedia"): nothing exists. F1,
-  the book button, the panel's "?" mode; topics, markup, locks, history, picture box as the spec lists; pauses
-  single-player. With `--no-original` it needs our own texts (language.md "Our texts").
+- [ ] Encyclopaedia leftovers (ui-and-editor.md "Encyclopaedia", rev/menus.md "Encyclopaedia" "Original look"): the
+  original's fonts, frames, 4 icon buttons and scroll bar with an install; the picture of a follower (animated), a
+  building, vehicle or piece of scenery (the turning model), the site's stones; the bookmark at the welcome page on a new
+  level.
+- [ ] [spec] Encyclopaedia: the sprites of the 21 inline pictures (`<i N>`; known: 0 wood, 5 occupants, 9-20 a 12-step
+  rating, taken as rising [guess]), how far the reincarnation site's area reaches (ours: 2 cells), and where the book
+  button is on the panel.
 - [ ] Original panel leftovers (ui-and-editor.md "Original panel"):
-  - the "?" query mode (opens the Encyclopaedia at the widget's help id, 1046-1056); the button is drawn only;
   - an option to turn the tooltips off;
   - pictures across resolutions as the original (scaled by width / 640 on both axes and centred,
     rev/ui.md "Panel size and screen resolution"): done on the Build page only, the other pages stretch
@@ -57,7 +60,7 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   sprites, once they are game-core objects (client-side today).
 
 ## Keymap and tools
-- [ ] Original keymap (shortcuts.md, dev mode off): F1 (needs the Encyclopaedia), `\` follow the follower commanded
+- [ ] Original keymap (shortcuts.md, dev mode off): `\` follow the follower commanded
   last; Stop and CastSelf have dev keys only.
 - [ ] [spec] Stored groups (shortcuts.md "Groups and panels"): whether a person can be in two, where Alt + 1-6 looks,
   what Shift + Backspace goes back to.

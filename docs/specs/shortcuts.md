@@ -26,7 +26,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 | P | pause | same (the simulation only, `game_speed.rs`) |
 | Shift + `+` / `-` | game speed up / down | same (x1, x2, x4, x8) |
 | `+` / `-` | zoom in / out | - (wheel, Ctrl+PgUp/PgDn) |
-| F1 | encyclopedia | - |
+| F1 | encyclopedia | same, on what the pointer is over (`encyclopaedia/`) |
 | Enter | world view / normal view | toggles the planet view (the globe), through the camera's rise, the morph and back (`planet_view::globe`); on it the arrows turn the globe north-up [ours], a left drag spins it, a right click turns it there and zooms in; a right click on the minimap does the same as Enter |
 | Shift+Enter | quick toggle world / normal view | same, Ctrl+Enter too (`AerialNow`) |
 | Space | in order: turn the held plan, skip the level fly-by, level status once won or lost, camera to the combat alert ([exe] rev/ui.md "Player input: the keymap and HUD clicks") | same, as ordered bindings (`keymap::space_action`: turn the held plan, else skip the fly-by if one is playing and interruptible; then the end dialog once the match is over, `game_end::end_step`; then the camera to a tower's alert, `stored.rs`); looks at the shaman otherwise, in dev mode |

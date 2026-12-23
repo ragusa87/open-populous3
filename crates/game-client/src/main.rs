@@ -45,6 +45,7 @@ mod discovery_sparkles;
 mod edge_push;
 mod editor;
 mod effects;
+mod encyclopaedia;
 mod explosion;
 mod fire_flame;
 mod fireball_shot;
@@ -252,7 +253,7 @@ fn main() {
                 ground_dust::GroundDustPlugin,
                 flyby::FlybyPlugin,
                 site_shot::SiteShotPlugin,
-                messages::MessagesPlugin,
+                (messages::MessagesPlugin, encyclopaedia::EncyclopaediaPlugin),
                 stored::StoredPlugin,
                 script_ui::ScriptUiPlugin,
                 tutorial_skip::TutorialSkipPlugin,

@@ -47,6 +47,8 @@ pub enum AppState {
     Menu,
     Playing,
     Paused,
+    /// The Encyclopaedia is open over the frozen game (`encyclopaedia`).
+    Reading,
     /// The match ended (`game_core::map::GameMap::outcome`); its dialog shows over the frozen game (`game_end.rs`).
     Ended,
 }
@@ -193,6 +195,11 @@ pub fn view(state: AppState) -> View {
             game: true,
             clear: None,
             menu: Some(DIM),
+        },
+        AppState::Reading => View {
+            game: true,
+            clear: None,
+            menu: None,
         },
         // No menu overlay here: game_end.rs draws its own root, over the frozen game, like Paused's.
         AppState::Ended => View {

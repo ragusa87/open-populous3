@@ -314,14 +314,25 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   24 and 28 of every 32 (0 only when fog hides the place; `stored::alarm`), Space takes the camera there and the
   alarm stops until it is seen again. Not in the tutorial.
 
-## Encyclopaedia (not yet implemented)
-The original's in-level help (book button, F1, the panel's "?" mode; rev/menus.md "Encyclopaedia"): the
-language texts 983-1070 as linked topics (a small markup: title, break, emphasis, link, inline icon), a fixed
-main-menu box, a picture box (animated follower, turning 3D model, spell icon) and the topic box with a scroll
-bar; Back, Forward, Home, Close over a history of 64 topics; topics locked until their spell or building is
-available (a locked link opens the "not discovered yet" page); opens on the thing or panel widget under the pointer
-(the panel's "?" mode at the widget's help id, 1046-1056); pauses single-player. With `--no-original` it needs our
-own texts (language.md "Our texts"). Ours: nothing.
+## Encyclopaedia
+The in-level help (`encyclopaedia/`; rev/menus.md "Encyclopaedia"): linked pages in a window over the frozen game
+(`AppState::Reading`, everything in `menu::Gameplay` stopped as when paused). The rules are the original's, the look
+ours.
+- **Pages** (`topics.rs`): topic N is language text 983 + N with the original files, our own words without them
+  (`ours.rs`, same numbers, same markup) or where a text is empty. The markup (`markup.rs`): title, line break,
+  emphasis, link, inline picture; ours writes the 12-step rating as bars and leaves the other pictures out [ours].
+- **Locks** (`topics::open_to`): a spell's page once the player has the spell, a building's (the people it trains, the
+  vehicles it makes, sabotage) once he can build it, the others always. A locked link is grey and opens topic 74.
+- **Opening** (`encyclopaedia::open`): F1, on the panel widget under the pointer (by its tooltip's text,
+  `topics::of_widget`), else the thing (`of_thing`), else a reincarnation site's ground or water (`of_ground`), else the
+  page last read (the welcome page at first; the history outlives a level [ours: the original starts each at the
+  welcome page]). The original panel's "?" waits for a click on a widget and opens its page, the click doing nothing else
+  (`QueryMode`; a click elsewhere or a right click ends it); our panel has a "?" that opens the page last read [ours]. Not
+  under an open message dialog.
+- **Reading**: the contents (topic 0) top left, the spell's glyph below on a spell's page, the page on the right with its
+  scroll bar (wheel, Up / Down, the thumb). A click on a link reads on; Back, Forward, Home (the welcome page) over a
+  history of 64 pages; Close, Esc or F1 goes back to the game. Sound 0x6A on a page change.
+- Dev: `READ=n` opens topic n as the game starts, for shots.
 
 ## Planet view (marks over the globe)
 Names: the **planet view** is the in-level view of the whole world (Enter; the original's "world view", what the

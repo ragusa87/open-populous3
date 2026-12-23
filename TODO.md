@@ -51,7 +51,7 @@ Level and world correctness that is mostly stable already rather than blocking a
 ## Priority 4 — presentation and UX polish
 Additive and mostly independent of the tiers above: chip away at these alongside anything else.
 
-- [UI and editor](docs/todo/ui.md): the game's own alerts, encyclopaedia, minimap leftovers, original panel
+- [UI and editor](docs/todo/ui.md): the game's own alerts, encyclopaedia leftovers, minimap leftovers, original panel
   and keymap leftovers, editor save and smooth brush.
 - [Tooltips](docs/todo/tooltips.md): a query for people, an in-game check of two rows.
 - [Menu and sandboxes](docs/todo/menu.md): original look leftovers (in-game slider set, font over a game), star map,
