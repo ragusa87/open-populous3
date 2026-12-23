@@ -1,7 +1,8 @@
 //! A computer tribe's lost and far vehicles (rev/vehicles.md "Vehicle marks and counts shared by tasks 18 and 19"
 //! [exe]). `STATE_FETCH_LOST_VEHICLE` (task 18, "FETCH_LOST_VEHICLE (task 18, 0x4CA320)"): the person nearest home
 //! is sent aboard an empty vehicle resting away from the settlement area, one vehicle after another, each tried once
-//! a run.
+//! a run. `STATE_FETCH_FAR_VEHICLE` (task 19, "FETCH_FAR_VEHICLE (task 19, 0x4CAAC0)"): a crewed vehicle at rest away
+//! from home is driven back, and one of a class with more crews than `PREF_*_DRIVERS` emptied at home.
 
 use crate::ai::state;
 use crate::command::Command;
@@ -20,6 +21,15 @@ pub const PREF_BALLOON_DRIVERS: InternalVar = InternalVar(1038);
 pub const FETCH_EVERY: Every = Every::new(64);
 /// How long a walker gets to board (the task's counter passing 600: about a turn each, an estimate).
 pub const WALKER_TICKS: Ticks = Ticks::new(600);
+/// Task 19's rhythm: (tribe x 2 + turn + 3) & 15 == 0.
+pub const FAR_EVERY: Every = Every::new(16);
+/// How far out of its door side a boat hut's launch water is, in cells, and how much further it is pushed while
+/// the next cell is water.
+const LAUNCH_CELLS: i32 = 3;
+const LAUNCH_MORE: i32 = 2;
+/// Within this many cells of its home berth a balloon counts as there.
+const BERTH_CELLS: i32 = 10;
+
 /// Where on the spiral round a lost vehicle its walker's destination is looked for: indices 8 to 23 (ring 2).
 const DEST_FROM: u32 = 8;
 const DEST_TRIES: u32 = 16;
@@ -40,6 +50,10 @@ pub struct Fetching {
     walker: Option<Walker>,
     /// Lost vehicles this run tried, cleared when it ends.
     tried: Vec<VehicleId>,
+    /// Far vehicles task 19 passed on, cleared when none is left.
+    passed: Vec<VehicleId>,
+    /// Vehicles driven home to be emptied there once they stop.
+    unload: Vec<VehicleId>,
 }
 
 fn pref_drivers(kind: VehicleKind) -> InternalVar {
@@ -233,6 +247,171 @@ impl GameMap {
     }
 }
 
+impl GameMap {
+    /// The first far vehicle for `owner`'s task 19: a vehicle at rest whose driver is of the tribe, free, not
+    /// brought home, not passed on, and not parked by home.
+    fn far_vehicle(&self, owner: TribeId, passed: &[VehicleId]) -> Option<VehicleId> {
+        self.vehicles
+            .iter()
+            .find(|&(id, v)| {
+                v.state == crate::vehicle::State::Parked
+                    && v.passengers
+                        .first()
+                        .and_then(|&d| self.unit(d))
+                        .is_some_and(|d| d.owner == owner && d.is_alive())
+                    && !v.brought_home
+                    && !passed.contains(&id)
+                    && !self.ai_vehicle_busy(owner, id)
+                    && !self.parked_by_home(owner, v)
+            })
+            .map(|(id, _)| id)
+    }
+
+    /// Whether `owner` has more crewed vehicles of `kind` than its `PREF_*_DRIVERS`.
+    fn crew_surplus(&self, owner: TribeId, kind: VehicleKind) -> bool {
+        (self.crewed_vehicles(owner, kind) as i32) > self.ai_attr(owner, pref_drivers(kind))
+    }
+
+    /// A boat's way home: 3 cells out of the door side of the tribe's first boat hut, up to 2 more while the next
+    /// cell is water; with no boat hut, the home point.
+    fn launch_water(&self, owner: TribeId) -> Option<(u16, u16)> {
+        let Some(hut) = self
+            .buildings
+            .iter()
+            .find(|b| b.owner == owner && b.kind == crate::building::BuildingKind::BoatHut)
+        else {
+            return self.ai_home(owner);
+        };
+        let (door, centre) = (hut.door(), hut.centre());
+        let (dx, dz) = (
+            crate::unit::torus_delta(centre.0, door.0),
+            crate::unit::torus_delta(centre.1, door.1),
+        );
+        let step = if dx.abs() >= dz.abs() {
+            (dx.signum(), 0)
+        } else {
+            (0, dz.signum())
+        };
+        let size = self.terrain.size() as i32;
+        let door_cell = (crate::unit::cell_of(door.0), crate::unit::cell_of(door.1));
+        let at = |n: i32| {
+            (
+                (door_cell.0 + step.0 * n).rem_euclid(size),
+                (door_cell.1 + step.1 * n).rem_euclid(size),
+            )
+        };
+        let mut n = LAUNCH_CELLS;
+        while n < LAUNCH_CELLS + LAUNCH_MORE && crate::unit::is_sea(&self.terrain, at(n + 1)) {
+            n += 1;
+        }
+        Some(crate::slots::cell_centre(at(n)))
+    }
+
+    /// Everyone aboard `id` gets off and walks to `owner`'s home point.
+    fn empty_at_home(&mut self, owner: TribeId, id: VehicleId) {
+        let (Some(home), Some(riders)) = (
+            self.ai_home(owner),
+            self.vehicle(id).map(|v| v.passengers.clone()),
+        ) else {
+            return;
+        };
+        self.unload(id);
+        for unit in riders {
+            if self.unit(unit).is_some_and(|u| u.aboard.is_none()) {
+                self.apply(&Command::OrderUnit {
+                    player: owner,
+                    unit,
+                    order: Order::MoveTo {
+                        x: home.0,
+                        z: home.1,
+                    },
+                });
+            }
+        }
+    }
+
+    /// `STATE_FETCH_FAR_VEHICLE`, every 16 turns: the first far vehicle is driven home, a boat to its hut's launch
+    /// water (the home point when the tribe has more crewed boats than `PREF_BOAT_DRIVERS`, or no boat hut) and
+    /// marked brought home; a balloon to the first vehicle-free cell of the 3 x 3 round the home point, emptied there
+    /// when the tribe has more crewed balloons than `PREF_BALLOON_DRIVERS`; one already within 10 cells of it is
+    /// passed on, emptied at once in that case. [ours: a boat goes by `move_vehicle`'s own route, not the original's
+    /// waypoint (not traced); the start on the slow sweep is the same check]
+    pub(crate) fn tend_ai_fetch_far(&mut self) {
+        for i in 0..self.ai.len() {
+            let owner = self.ai[i].owner;
+            if !self.ai_state(owner, state::FETCH_FAR_VEHICLE) {
+                let f = &mut self.ai[i].fetch;
+                f.passed.clear();
+                f.unload.clear();
+                continue;
+            }
+            let mut fetch = std::mem::take(&mut self.ai[i].fetch);
+            let unload = std::mem::take(&mut fetch.unload);
+            for id in unload {
+                match self.vehicle(id).map(|v| v.state) {
+                    Some(crate::vehicle::State::Parked) => self.empty_at_home(owner, id),
+                    Some(crate::vehicle::State::Moving { .. }) => fetch.unload.push(id),
+                    _ => {}
+                }
+            }
+            let phase = (owner.as_u8() as u32 * 2 + 3) % FAR_EVERY.period();
+            if FAR_EVERY.fires(self.now, FAR_EVERY.period() - phase) {
+                match self.far_vehicle(owner, &fetch.passed) {
+                    Some(id) => self.fetch_far(owner, id, &mut fetch),
+                    None => fetch.passed.clear(),
+                }
+            }
+            self.ai[i].fetch = fetch;
+        }
+    }
+
+    fn fetch_far(&mut self, owner: TribeId, id: VehicleId, fetch: &mut Fetching) {
+        let Some((kind, cell)) = self.vehicle(id).map(|v| (v.kind, v.cell())) else {
+            return;
+        };
+        let surplus = self.crew_surplus(owner, kind);
+        match kind {
+            VehicleKind::Boat => {
+                let to = if surplus {
+                    self.ai_home(owner)
+                } else {
+                    self.launch_water(owner)
+                };
+                if let Some(to) = to {
+                    self.move_vehicle(id, to);
+                    if let Some(v) = self.vehicles.get_mut(id) {
+                        v.brought_home = true;
+                    }
+                }
+            }
+            VehicleKind::Balloon => {
+                let Some(home) = self.ai_home(owner) else {
+                    return;
+                };
+                let to = self
+                    .waypoint_berths(home, 1)
+                    .and_then(|b| b.first().copied())
+                    .unwrap_or(home);
+                let size = self.terrain.size() as i32;
+                let d = |a: i32, b: i32| (a - b).rem_euclid(size).min((b - a).rem_euclid(size));
+                let to_cell = (crate::unit::cell_of(to.0), crate::unit::cell_of(to.1));
+                let (dx, dz) = (d(cell.0, to_cell.0), d(cell.1, to_cell.1));
+                if dx * dx + dz * dz <= BERTH_CELLS * BERTH_CELLS {
+                    fetch.passed.push(id);
+                    if surplus {
+                        self.empty_at_home(owner, id);
+                    }
+                } else {
+                    self.move_vehicle(id, to);
+                    if surplus {
+                        fetch.unload.push(id);
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -288,7 +467,10 @@ mod tests {
         let mut map = map();
         let lost = balloon(&mut map, Owner::Tribe(TribeId::Blue), (40, 20));
         let ally = balloon(&mut map, Owner::Tribe(TribeId::Green), (20, 40));
-        map.tribes = map.tribes.clone().with_allies([0b1001, 0b0010, 0b0100, 0b1000]);
+        map.tribes = map
+            .tribes
+            .clone()
+            .with_allies([0b1001, 0b0010, 0b0100, 0b1000]);
         let near = map
             .spawn(TribeId::Blue, UnitKind::Warrior, (21 * 512, 21 * 512))
             .id;
@@ -317,5 +499,99 @@ mod tests {
             Some(enemy),
             "its class short of crews"
         );
+    }
+
+    fn crewed_balloon(map: &mut GameMap, cell: (u16, u16)) -> (VehicleId, UnitId) {
+        let id = balloon(map, Owner::Tribe(TribeId::Blue), cell);
+        let at = (cell.0 * 512 + 256, cell.1 * 512 + 256);
+        let driver = map.spawn(TribeId::Blue, UnitKind::Brave, at).id;
+        map.unit_mut(driver).unwrap().aboard = Some(id);
+        map.vehicles
+            .get_mut(id)
+            .unwrap()
+            .seat(driver, TribeId::Blue);
+        (id, driver)
+    }
+
+    #[test]
+    fn a_far_balloon_is_driven_to_a_free_cell_by_home_and_kept_while_crews_are_wanted() {
+        let mut map = map();
+        let (id, driver) = crewed_balloon(&mut map, (50, 20));
+        map.ai_set_attr(TribeId::Blue, PREF_BALLOON_DRIVERS, 1);
+        map.ai_set_state(TribeId::Blue, state::FETCH_FAR_VEHICLE, true);
+        let home = map.ai_home(TribeId::Blue).unwrap();
+        let near = |m: &GameMap| {
+            let c = m.vehicle(id).unwrap().cell();
+            (c.0 - crate::unit::cell_of(home.0)).abs() <= 1
+                && (c.1 - crate::unit::cell_of(home.1)).abs() <= 1
+        };
+        let back = (0..3000).any(|_| {
+            map.tick();
+            near(&map) && map.vehicle(id).unwrap().state == crate::vehicle::State::Parked
+        });
+        assert!(back, "by the home point");
+        assert_eq!(map.unit(driver).unwrap().aboard, Some(id), "still crewed");
+    }
+
+    #[test]
+    fn with_more_crews_than_pref_drivers_the_balloon_is_emptied_at_home() {
+        let mut map = map();
+        let (id, driver) = crewed_balloon(&mut map, (50, 20));
+        map.ai_set_state(TribeId::Blue, state::FETCH_FAR_VEHICLE, true);
+        let off = (0..3000).any(|_| {
+            map.tick();
+            map.unit(driver).unwrap().aboard.is_none()
+        });
+        assert!(off, "PREF_BALLOON_DRIVERS 0: emptied");
+        let c = map.vehicle(id).unwrap().cell();
+        assert!((c.0 - 20).abs() <= 3 && (c.1 - 20).abs() <= 3, "{c:?}");
+    }
+
+    #[test]
+    fn a_boat_goes_to_its_hut_s_launch_water_and_is_marked_brought_home() {
+        let mut terrain = Heightmap::new(64);
+        for z in 0..64 {
+            for x in 0..64 {
+                terrain.set(x, z, if x < 30 { 100 } else { 0 });
+            }
+        }
+        let sites = vec![ReincarnationSite::at_cell(TribeId::Blue, (20, 20), 100)];
+        let mut map = GameMap::bare("t", terrain, sites);
+        map.ai.push(NativeAi::new(TribeId::Blue));
+        map.add_building(Building::new(
+            BuildingKind::BoatHut,
+            TribeId::Blue,
+            26 * 512 + 256,
+            20 * 512 + 256,
+            6,
+        ));
+        let launch = map.launch_water(TribeId::Blue).unwrap();
+        assert!(crate::unit::is_sea(
+            &map.terrain,
+            (
+                crate::unit::cell_of(launch.0),
+                crate::unit::cell_of(launch.1)
+            )
+        ));
+        let boat = map.add_vehicle(Vehicle::new(
+            VehicleKind::Boat,
+            Owner::Tribe(TribeId::Blue),
+            (30 * 512 + 256, 50 * 512 + 256),
+            crate::angle::Angle::ZERO,
+        ));
+        let driver = map
+            .spawn(TribeId::Blue, UnitKind::Brave, (30 * 512, 50 * 512))
+            .id;
+        map.unit_mut(driver).unwrap().aboard = Some(boat);
+        map.vehicles
+            .get_mut(boat)
+            .unwrap()
+            .seat(driver, TribeId::Blue);
+        map.ai_set_attr(TribeId::Blue, PREF_BOAT_DRIVERS, 1);
+        assert_eq!(map.far_vehicle(TribeId::Blue, &[]), Some(boat));
+        let mut fetch = Fetching::default();
+        map.fetch_far(TribeId::Blue, boat, &mut fetch);
+        assert!(map.vehicle(boat).unwrap().brought_home);
+        assert_eq!(map.far_vehicle(TribeId::Blue, &[]), None, "brought home");
     }
 }

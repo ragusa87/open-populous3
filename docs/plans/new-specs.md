@@ -1,7 +1,6 @@
 # Plan: the 2026-12-23 spec drop (52 backlog items)
 
-**Status (2026-12-23):** groups A and B done (three B items left, see their notes); group C done but for the two
-fetch-vehicle tasks (18, 19), both new. Next: those, then groups D, E, F.
+**Status (2026-12-23):** groups A and B done (three B items left, see their notes); group C done. Next: groups D, E, F.
 
 The spec commit `2cd0d1b8` added 52 implementation items to `docs/todo/*.md`. Each item's own text in its backlog
 file is the task (with its `rev/` section); this plan only orders them. One commit per item: code, tests, the
@@ -52,7 +51,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] ai.md: `STATE_BUILD_VEHICLE`.
 - [x] ai.md: `VEHICLE_PATROL` (two items).
 - [x] ai.md: `STATE_FETCH_LOST_VEHICLE` (the ferry by a crewed vehicle not done: its passenger orders are an open question).
-- [ ] ai.md: `STATE_FETCH_FAR_VEHICLE`.
+- [x] ai.md: `STATE_FETCH_FAR_VEHICLE`.
 - [x] ai.md: `flyby::tooltip_at`.
 
 ## D. Spells

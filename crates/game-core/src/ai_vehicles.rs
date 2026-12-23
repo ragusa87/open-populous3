@@ -498,7 +498,7 @@ impl GameMap {
     }
 
     /// `n` centres of the cells of the 3 x 3 round `m1` with no vehicle on them, row by row; None when fewer.
-    fn waypoint_berths(&self, m1: (u16, u16), n: usize) -> Option<Vec<(u16, u16)>> {
+    pub(crate) fn waypoint_berths(&self, m1: (u16, u16), n: usize) -> Option<Vec<(u16, u16)>> {
         let size = self.terrain.size() as i32;
         let centre = (crate::unit::cell_of(m1.0), crate::unit::cell_of(m1.1));
         let taken: Vec<(i32, i32)> = self.vehicles.iter().map(|(_, v)| v.cell()).collect();

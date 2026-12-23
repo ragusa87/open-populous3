@@ -2697,6 +2697,7 @@ impl GameMap {
             self.tend_ai_garrisons();
             self.tend_ai_vehicle_huts();
             self.tend_ai_fetch_lost();
+            self.tend_ai_fetch_far();
         }
         self.messages.tick();
         self.update_walls();

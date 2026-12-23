@@ -27,11 +27,6 @@ live: when red trains, and what the bridge really triggers".
 - [ ] [spec] `STATE_FETCH_LOST_VEHICLE`'s ferry (rev/vehicles.md "FETCH_LOST_VEHICLE (task 18, 0x4CA320)" and its
   "Open"): how the walker's board and move orders take him from a crewed vehicle to the lost one; ours
   (`ai_fetch.rs`) skips a lost vehicle he cannot walk to.
-- [ ] `STATE_FETCH_FAR_VEHICLE` (task 19, rev/vehicles.md "FETCH_FAR_VEHICLE (task 19, 0x4CAAC0)", not
-  implemented): on the slow sweep and every 16 turns, a crewed vehicle whose driver rests away from the
-  settlement area is driven home (a boat to its hut's launch water or along its route, a balloon to a free cell
-  by the home point); with more crewed vehicles of its class than `PREF_*_DRIVERS`, its riders get off towards
-  the home point instead.
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.
