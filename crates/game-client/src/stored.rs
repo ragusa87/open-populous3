@@ -38,29 +38,53 @@ const PICKED_FRAMES: u8 = 6;
 const ALARM_PERIOD: u32 = 32;
 const ALARM_TURNS: [u32; 4] = [0, 20, 24, 28];
 
-/// The stored groups; a person is in one at most [guess: it carries one number].
+/// The stored groups (rev/ui.md "Stored groups" [exe]): a person can be in any number of them, and everyone ever
+/// stored in one stays "grouped" (the original's bit 0x1) [ours: until the game changes; the original clears it on
+/// entering certain buildings and at death].
 #[derive(Resource, Default, Debug, Clone, PartialEq)]
-pub struct Groups([Vec<UnitId>; GROUPS]);
+pub struct Groups {
+    groups: [Vec<UnitId>; GROUPS],
+    ever: Vec<UnitId>,
+}
 
 impl Groups {
-    /// Puts `units` in group `n` in place of who was there, out of any other.
+    /// Group `n` becomes exactly `units`; the other groups are left as they are.
     pub fn store(&mut self, n: usize, units: &[UnitId]) {
-        for g in &mut self.0 {
-            g.retain(|id| !units.contains(id));
+        self.groups[n] = units.to_vec();
+        for &id in units {
+            if !self.ever.contains(&id) {
+                self.ever.push(id);
+            }
         }
-        self.0[n] = units.to_vec();
     }
 
+    /// The first group `unit` is in, numbered from 1.
     pub fn number_of(&self, unit: UnitId) -> Option<usize> {
-        self.0.iter().position(|g| g.contains(&unit)).map(|n| n + 1)
+        self.groups
+            .iter()
+            .position(|g| g.contains(&unit))
+            .map(|n| n + 1)
     }
 
-    /// Group `n`'s people still there and selectable.
+    pub fn in_group(&self, unit: UnitId, n: usize) -> bool {
+        self.groups[n].contains(&unit)
+    }
+
+    /// Group `n`'s people still there and selectable, in the tribe's list order.
     pub fn members(&self, map: &GameMap, n: usize) -> Vec<UnitId> {
-        self.0[n]
+        Self::selectable_of(map, &self.groups[n])
+    }
+
+    /// Everyone ever stored in a group, still there and selectable.
+    pub fn ever_stored(&self, map: &GameMap) -> Vec<UnitId> {
+        Self::selectable_of(map, &self.ever)
+    }
+
+    fn selectable_of(map: &GameMap, ids: &[UnitId]) -> Vec<UnitId> {
+        map.units
             .iter()
-            .copied()
-            .filter(|&id| map.unit(id).and_then(selectable).is_some())
+            .filter(|u| ids.contains(&u.id) && selectable(u).is_some())
+            .map(|u| u.id)
             .collect()
     }
 }
@@ -74,30 +98,6 @@ struct Point {
 
 #[derive(Resource, Default)]
 struct Points([Option<Point>; POINT_KEYS.len()]);
-
-/// The last two selections with someone in them, the present one last.
-#[derive(Resource, Default)]
-struct History {
-    before: Vec<UnitId>,
-    now: Vec<UnitId>,
-}
-
-impl History {
-    fn note(&mut self, selected: &[UnitId]) {
-        if !selected.is_empty() && self.now != selected {
-            self.before = std::mem::replace(&mut self.now, selected.to_vec());
-        }
-    }
-
-    /// The selection to go back to: the last one after a deselection, else the one before it.
-    fn back(&self, selected: &[UnitId]) -> &[UnitId] {
-        if selected.is_empty() {
-            &self.now
-        } else {
-            &self.before
-        }
-    }
-}
 
 /// The numbers shown for the group just picked, and for how many more frames.
 #[derive(Resource, Default)]
@@ -132,7 +132,6 @@ impl Plugin for StoredPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Groups>()
             .init_resource::<Points>()
-            .init_resource::<History>()
             .init_resource::<Picked>()
             .init_resource::<Answered>()
             .init_resource::<Followed>()
@@ -157,7 +156,6 @@ fn forget_the_old_map(
     mut last: Local<Tick>,
     mut groups: ResMut<Groups>,
     mut points: ResMut<Points>,
-    mut history: ResMut<History>,
     mut answered: ResMut<Answered>,
     mut followed: ResMut<Followed>,
 ) {
@@ -165,14 +163,13 @@ fn forget_the_old_map(
         *followed = default();
         *groups = default();
         *points = default();
-        *history = default();
         *answered = default();
     }
     *last = map.0.now;
 }
 
-/// Shift + 1-6 stores the selection, 1-6 selects it back, Alt + 1-6 goes and sees it; Shift + Backspace the selection
-/// before this one.
+/// Shift + 1-6 stores the selection as that group, 1-6 selects the group (Ctrl: adds it), Alt + 1-6 selects it and
+/// goes to its first member; Shift + Backspace adds everyone ever stored (rev/ui.md "Stored groups" [exe]).
 fn group_keys(
     keys: Res<ButtonInput<KeyCode>>,
     shortcuts: Shortcuts,
@@ -181,40 +178,39 @@ fn group_keys(
     mut selection: ResMut<Selection>,
     mut groups: ResMut<Groups>,
     mut picked: ResMut<Picked>,
-    mut history: ResMut<History>,
 ) {
-    history.note(&selection.units);
     let mods = shortcuts.mods();
     if mods.shift && keys.just_pressed(KeyCode::Backspace) {
-        let back: Vec<UnitId> = history
-            .back(&selection.units)
-            .iter()
-            .copied()
-            .filter(|&id| map.0.unit(id).and_then(selectable).is_some())
-            .collect();
-        if !back.is_empty() {
-            selection.units = back;
+        for id in groups.ever_stored(&map.0) {
+            if !selection.contains(id) {
+                selection.units.push(id);
+            }
         }
     }
     let Some(n) = GROUP_KEYS.iter().position(|&k| keys.just_pressed(k)) else {
         return;
     };
+    picked.0 = Some((n, PICKED_FRAMES));
     if mods.shift {
-        if !selection.units.is_empty() {
-            groups.store(n, &selection.units);
-            picked.0 = Some((n, PICKED_FRAMES));
-        }
+        groups.store(n, &selection.units);
         return;
     }
     let members = groups.members(&map.0, n);
     let Some(first) = members.first().and_then(|&id| map.0.unit(id)) else {
         return;
     };
-    if mods.alt {
-        rig.fly_to(crate::audio_world::cells(first.x, first.z));
+    let at = crate::audio_world::cells(first.x, first.z);
+    if mods.ctrl {
+        for &id in &members {
+            if !selection.contains(id) {
+                selection.units.push(id);
+            }
+        }
     } else {
         selection.units = members;
-        picked.0 = Some((n, PICKED_FRAMES));
+    }
+    if mods.alt {
+        rig.fly_to(at);
     }
 }
 
@@ -502,9 +498,12 @@ fn show_numbers(
     let mut shown = Vec::new();
     if held || only.is_some() {
         for u in crate::units::selection::on_screen(&map.0, &views, *camera) {
-            if let Some(n) = groups.number_of(u.unit())
-                && (held || only == Some(n - 1))
-            {
+            let number = match only {
+                Some(n) if groups.in_group(u.unit(), n) => Some(n + 1),
+                _ if held => groups.number_of(u.unit()),
+                _ => None,
+            };
+            if let Some(n) = number {
                 shown.push((n, u.head()));
             }
         }
@@ -551,17 +550,19 @@ mod tests {
     }
 
     #[test]
-    fn a_person_is_in_one_group_and_storing_replaces_the_old_one() {
+    fn a_person_can_be_in_several_groups_and_storing_leaves_the_others() {
         let mut g = Groups::default();
         g.store(0, &ids(&[1, 2]));
         g.store(3, &ids(&[2, 3]));
         let number = |g: &Groups, i| g.number_of(Id::from_raw(i));
         assert_eq!(
             [1, 2, 3, 4].map(|i| number(&g, i)),
-            [Some(1), Some(4), Some(4), None]
+            [Some(1), Some(1), Some(4), None]
         );
+        assert!(g.in_group(Id::from_raw(2), 3), "in both");
         g.store(0, &ids(&[4]));
-        assert_eq!((number(&g, 1), number(&g, 4)), (None, Some(1)));
+        assert_eq!((number(&g, 1), number(&g, 2)), (None, Some(4)));
+        assert_eq!(g.ever, ids(&[1, 2, 3, 4]), "ever stored stays");
     }
 
     #[test]
@@ -587,16 +588,6 @@ mod tests {
         g.store(1, &[mine[0], Id::from_raw(9_999), mine[1]]);
         assert_eq!(g.members(&map, 1), mine);
         assert!(g.members(&map, 0).is_empty());
-    }
-
-    #[test]
-    fn going_back_gives_the_selection_before_or_the_one_just_dropped() {
-        let mut h = History::default();
-        for s in [&[1][..], &[1], &[2, 3], &[]] {
-            h.note(&ids(s));
-        }
-        assert_eq!(h.back(&[]), ids(&[2, 3]));
-        assert_eq!(h.back(&ids(&[2, 3])), ids(&[1]));
     }
 
     #[test]

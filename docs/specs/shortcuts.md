@@ -56,10 +56,10 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 ## Groups and panels
 | Input | Original | Ours |
 |---|---|---|
-| Shift + 1-6 | put the selection in group 1-6; a person can be in several groups ([exe] rev/ui.md "Stored groups") | same (`stored.rs`; a person is in one group at most) |
-| 1-6 | select group | same |
-| Alt + 1-6 | select the group and put the camera on its first member in the tribe's list ([exe]) | camera to the group's first member still there |
-| Shift+Backspace | add everyone ever put in any group to the selection ([exe] "group 0", same section) | the selection before this one, or the one just dropped |
+| Shift + 1-6 | put the selection in group 1-6; a person can be in several groups ([exe] rev/ui.md "Stored groups") | same (`stored.rs`, `Groups`) |
+| 1-6 | select group (none in it: nothing changes); Ctrl + 1-6 adds it to the selection (an unverified reading) | same |
+| Alt + 1-6 | select the group and put the camera on its first member in the tribe's list ([exe]) | same |
+| Shift+Backspace | add everyone ever put in any group to the selection ([exe] "group 0", same section) | same [ours: "ever" lasts the game; the original clears a person's mark on entering certain buildings and at death] |
 | `,` held | each grouped person's number over their head, in cheat mode only ([exe] rev/ui.md "Alerts, group numbers and tower coverage"); picking a group shows its numbers 6 frames (always) | the numbers, always (ours has no cheat mode) |
 | Insert / Home / PgUp | buildings / spells / followers panel | same with dev mode off; else - / camera tilt / zoom (Ctrl) and next level |
 | Right click on anything | query it (stays open while held, until the cursor leaves the thing) | with a selection: deselects; with none: its query, the tooltip at once (tooltips.md) |

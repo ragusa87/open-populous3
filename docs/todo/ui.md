@@ -48,9 +48,6 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
 
 ## Keymap and tools
 - [ ] Original keymap (shortcuts.md, dev mode off): Stop and CastSelf have dev keys only.
-- [ ] Stored groups as the original (rev/ui.md "Stored groups"): a person may be in several groups (ours: one); Alt
-  + 1-6 also selects the group, the camera going to its first member in the tribe's list; Shift + Backspace adds
-  every person ever stored in any group to the selection (ours: the previous selection).
 
 ## World editor
 ui-and-editor.md "World editor".
