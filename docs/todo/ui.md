@@ -9,11 +9,7 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
 - [ ] An alert's right click jumping back to the view it was made at (rev/people.md).
 - [ ] [spec] The shape of the tribe colour drawn on an alert's icon (ours: a bar along the bottom edge [guess]); what
   sets the 800-turn flag on a deleted alert's place, and the global "alerts off" bit.
-- [ ] Dialog details (rev/ui.md "Planet view, dialog and panel details"): OK/Delete/keyboard OK shrink back into
-  the icon when the dialog grew from one, Exit does not; an icon pushing the one above it (the original passes
-  speed along the stack; ours clamps).
-- [ ] Message dialog (rev/ui.md "Dialog layout"): wrap the text at the 3D view's width × 5/8 (view width minus
-  12/32 of it), block centred in the box, top one button height below the box top. The fill repeated, as ours.
+- [ ] An icon pushing the one above it as the original (it passes speed along the stack; ours clamps).
 - [ ] [spec] Tower coverage and call to arms (rev/ui.md "Watchtower sentry scan and alarm"): the covered cells' shape
   (ours: a disc), which orders the call leaves alone, which buildings "react" to it, and whether a new sighting moves
   an alert still up (ours: yes).

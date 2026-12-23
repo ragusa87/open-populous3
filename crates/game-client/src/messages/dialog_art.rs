@@ -177,6 +177,13 @@ pub struct Measures {
     pub tiles: (i32, i32),
 }
 
+impl Measures {
+    /// The buttons' row, gaps included.
+    pub fn row(&self) -> f32 {
+        self.button_w.iter().sum::<f32>() + self.gap * self.button_w.len().saturating_sub(1) as f32
+    }
+}
+
 pub fn measure(letter: (i32, i32), text: (i32, i32), labels: &[i32], tile: (i32, i32)) -> Measures {
     let (aw, ah) = (letter.0 as f32, letter.1 as f32);
     let pad = 1.5 * aw;

@@ -57,6 +57,15 @@ struct Falling {
     behind: f32,
     /// The dialog shown and since when it grows (seconds, `Time`), once its icon landed.
     growing: Option<(Dialog, f32)>,
+    /// The dialog just closed and since when it shrinks back into its icon.
+    shrinking: Option<(Dialog, f32)>,
+}
+
+impl Falling {
+    /// The dialog on screen, still shrinking or not.
+    fn drawn(&self) -> Option<Dialog> {
+        self.growing.or(self.shrinking).map(|(d, _)| d)
+    }
 }
 
 /// Where the camera was before a message zoomed it, for `return_on_ok`.
@@ -133,8 +142,16 @@ fn fall(
         Some(Dialog::Plain(_)) => true,
         None => false,
     };
+    falling.shrinking = falling
+        .shrinking
+        .filter(|(_, since)| time.elapsed_secs() - since < view::GROW_SECS);
     match (open, falling.growing) {
-        (None, _) => falling.growing = None,
+        (None, was) => {
+            if let Some((d @ Dialog::Message(_), _)) = was {
+                falling.shrinking = Some((d, time.elapsed_secs()));
+            }
+            falling.growing = None;
+        }
         (Some(d), Some((was, _))) if d == was => {}
         (Some(d), _) if ready => falling.growing = Some((d, time.elapsed_secs())),
         _ => {}

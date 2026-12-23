@@ -284,7 +284,7 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   0x6A. While it is open no game turn runs and input goes only to it (`Messages::holds_turn`: the client's
   `run_ticks` applies only `Command::CloseMessage`, in single player; scripts never run in multiplayer). An
   auto-open message opens at once in the simulation (the original: when its icon first lands) [ours]; the box
-  grows out of its icon in 0.2 s once the icon has landed. Save quick-saves and stays, Exit closes and opens the
+  grows out of its icon in 0.2 s once the icon has landed, and shrinks back into it on OK or Delete. Save quick-saves and stays, Exit closes and opens the
   pause menu. A zoom message's OK takes the camera back where it was. An open dialog is hidden while the pause
   menu is up and back on Resume [ours] (`messages::view::dialog_shown`).
 - **Texts** (`MessageBook::get_message`): a script's message number through the original's table into the
@@ -301,8 +301,9 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
   pixels in all), opaque in their own colours, the labels the language file's texts 227, 278, 279 and 323. From
   the font's "A" (`aw`, `ah`): padding `1.5 aw`, buttons `1.375 ah` high and their label plus two heights wide,
   `3 aw` apart, `0.75 ah` above the bottom; the box the wider of the text and the button row plus 4 paddings, the
-  text, a button and 5 paddings high, in whole tiles. Ours [guess]: the text two paddings in from the corner, lines
-  wrapped at 400 units less 4 paddings, the button frames in the panel's palette.
+  text, a button and 5 paddings high, in whole tiles. The text's block is centred, its top one button height down,
+  its lines wrapped at 5/8 of the 3D view's width (`wrap_width`). Ours [guess]: the button frames in the panel's
+  palette.
 - **Ours**: rounded tiles in each kind's colour with a letter, a dot for a zoom; the dialog a dark card with the
   kind's colour as its top edge and title, its first button in that colour.
 - `MESSAGE=kind[:n],...[,open]` sets messages up for `just shot` (kinds narrative, objective, information, spell,
