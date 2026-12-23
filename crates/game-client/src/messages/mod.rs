@@ -16,7 +16,7 @@ use crate::units::{GameSchedule, PLAYER};
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::command::Command;
-use game_core::message::{Dialog, Message, MessageId, MessageZoom};
+use game_core::message::{Dialog, Message, MessageId};
 use stack::Stack;
 
 pub struct MessagesPlugin;
@@ -344,7 +344,7 @@ fn close(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_core::message::MessageText;
+    use game_core::message::{MessageText, MessageZoom};
 
     fn battle_alert() -> game_core::message::Messages {
         let mut messages = game_core::message::Messages::default();
