@@ -121,9 +121,11 @@ the hut itself produces a vehicle", [units backlog](../todo/units.md)]:
 - The hut's tooltip: its crew in the people row, the vehicle's wood in the wood row (`occupancy`), and the wood
   towards the vehicle in the bar (`GameMap::launch_progress`). Mana: none; the traced hut code never references mana, so making a vehicle
   is wood-only [exe, matches a player recollection].
-- Not followed yet [exe]: idle crew mill about outside (a random point at the hut's radius, 16-47 turns standing), an
-  8-turn wait before the load is put down, the exe's own costs (600 / 1000, where constant.dat says 400 / 300), the
-  vehicle's door-relative spawn point (ours: `LAUNCH_SEARCH`).
+- Idle crew [exe] (`GameMap::crew_step`, `mill_about`): once a member has been in, he walks to a random point around the
+  hut (`CREW_AROUND` outside its walls [guess]), stands 16-47 turns, and goes to the next; he is still in the crew, sent
+  for wood or put in the vehicle from there. Back with wood he waits 8 turns at the door before putting it down.
+- Not followed yet [exe]: the exe's own costs (600 / 1000, where constant.dat says 400 / 300), the vehicle's
+  door-relative spawn point (ours: `LAUNCH_SEARCH`).
 
 ## In the turn
 `GameMap::tend_vehicles`, after the coordinators and before healing and the units (architecture.md "The tick"):

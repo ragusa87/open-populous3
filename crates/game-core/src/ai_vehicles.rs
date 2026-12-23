@@ -325,10 +325,7 @@ impl GameMap {
         let Some(door) = self.building(hut).map(|b| b.door()) else {
             return;
         };
-        self.send_out(hut, door, |u| u.work == Some(hut));
-        for u in self.units.iter_mut().filter(|u| u.work == Some(hut)) {
-            u.work = None;
-        }
+        self.release_crew(hut, door);
     }
 
     pub(crate) fn tend_ai_vehicle_huts(&mut self) {

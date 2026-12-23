@@ -728,6 +728,7 @@ impl GameMap {
         if self.units[i].kind == UnitKind::Brave && room {
             self.units[i].start(Order::Stop);
             self.units[i].work = Some(id);
+            self.units[i].gather = crate::work::Gather::New;
         } else {
             self.units[i].start(Order::MoveTo {
                 x: door.0,
@@ -737,7 +738,7 @@ impl GameMap {
     }
 
     /// Each built vehicle hut with its vehicle's wood on the pile: the wood is spent and the vehicle comes out
-    /// (`launch_point`) with the first of the crew inside aboard; a computer tribe's hut then lets the others go. No
+    /// (`launch_point`) with the first idle one of the crew aboard; a computer tribe's hut then lets the others go. No
     /// room for a boat on the water: it waits.
     pub(crate) fn tend_vehicle_huts(&mut self) {
         for k in 0..self.buildings.len() {
@@ -748,11 +749,7 @@ impl GameMap {
                 continue;
             };
             let id = b.id;
-            let Some(driver) = self
-                .units_inside(id)
-                .find(|u| u.work == Some(id) && u.carrying == 0)
-                .map(|u| u.id)
-            else {
+            let Some(driver) = self.workers(id).find(|u| u.idle_in_crew()).map(|u| u.id) else {
                 self.buildings[k].crew_wait = 0;
                 continue;
             };
@@ -776,8 +773,16 @@ impl GameMap {
             }
             self.vehicles.get_mut(vehicle).unwrap().seat(driver, owner);
             if owner.tribe().is_some_and(|t| self.tribes.is_computer(t)) {
-                self.send_out(id, door, |u| u.work == Some(id));
+                self.release_crew(id, door);
             }
+        }
+    }
+
+    /// The crew of the vehicle hut `hut` is let go: those inside walk out by its `door`.
+    pub(crate) fn release_crew(&mut self, hut: crate::building::BuildingId, door: (u16, u16)) {
+        self.send_out(hut, door, |u| u.work == Some(hut));
+        for u in self.units.iter_mut().filter(|u| u.work == Some(hut)) {
+            u.work = None;
         }
     }
 
@@ -1881,6 +1886,26 @@ mod tests {
     }
 
     #[test]
+    fn with_nothing_to_do_the_crew_mills_about_outside() {
+        let (mut map, hut) = shipyard(BuildingKind::BoatHut, 0);
+        let people = crew(&mut map, hut, 3);
+        run(&mut map, 300);
+        let id = map.buildings[hut].id;
+        let mut spots = std::collections::BTreeSet::new();
+        for _ in 0..300 {
+            map.tick();
+            assert_eq!(map.workers(id).count(), 3, "still its crew");
+            let u = map.unit(people[0]).unwrap();
+            if u.action == crate::unit::Action::Idle && u.inside.is_none() {
+                spots.insert((u.x, u.z));
+            }
+        }
+        assert!(spots.len() >= 2, "{spots:?}");
+        assert!(spots.iter().all(|&s| !map.behind_walls(s)
+            && crate::map::torus_dist2(s, map.buildings[hut].centre()) < 2048 * 2048));
+    }
+
+    #[test]
     fn with_the_wood_there_the_vehicle_waits_for_nothing_but_its_crew() {
         let (mut map, hut) = shipyard(BuildingKind::BoatHut, 0);
         map.buildings[hut].stock = 4;
@@ -1889,10 +1914,8 @@ mod tests {
         assert!(map.vehicles.is_empty(), "nobody inside");
         crew(&mut map, hut, 1);
         let id = map.buildings[hut].id;
-        assert!(until(&mut map, 300, |m| m.units_inside(id).count() == 1
-            || !m.vehicles.is_empty()));
-        run(&mut map, 2);
-        assert!(!map.vehicles.is_empty());
+        assert!(until(&mut map, 300, |m| !m.vehicles.is_empty()));
+        assert_eq!(map.workers(id).count(), 0, "he drives it");
         assert_eq!(map.launch_progress(hut), None);
     }
 
@@ -1905,7 +1928,11 @@ mod tests {
                 crate::tribes::Tribes::from_owners([TribeId::Blue]).with_ai_scripts(scripts);
             crew(&mut map, hut, 3);
             let id = map.buildings[hut].id;
-            assert!(until(&mut map, 300, |m| m.units_inside(id).count() == 3));
+            assert!(until(&mut map, 300, |m| m
+                .workers(id)
+                .filter(|u| u.idle_in_crew())
+                .count()
+                == 3));
             map.buildings[hut].stock = 4;
             map.tick();
             assert!(!map.vehicles.is_empty());

@@ -183,7 +183,8 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   one of them is pulled out onto the porch, at most one every `PULL_EVERY` (32) turns whoever attacks
   (`Building::pulled`): thrown from the door outwards at `PULL_SPEED` (100) with a small lift `PULL_LIFT` [guess: ours
   does not slide], and a challenge (`Approach::PulledOut`) starts with it already `Shoved`. An attacker who comes too
-  soon for the next one stays hacking at the door. The fight over, the winner goes in by the door: the attacker back
+  soon for the next one stays hacking at the door. An unfinished building is defended by whoever stands
+  on it (`on_the_plan`: anyone the attacker may fight, its builders first of all): he goes for the nearest, then back. The fight over, the winner goes in by the door: the attacker back
   onto the building (`Unit::resume_after_fight`), the one pulled out back inside (`Unit::return_after_fight`, an
   `Order::Enter` chained by `go_idle`). The people of a building at build stage 3 or 4 are thrown out together by the
   first piece it loses (below), which is when they all fight on the porch. Empty: it walks straight in by the
@@ -223,7 +224,8 @@ one removed any other way (a plan cancelled) leaves none.
 - Lava and earthquake ground share the same mark once they cool/fade (`lava::Lava::turn`, `WorldEvent::Scorch`):
   Volcano's flowing lava, its whole footprint in one shot once fading ends; Earthquake's static fissure, all its
   cells at once (they share one blend clock) once they drop below `GONE_BLEND`.
-- Not yet: the hover text over ashes; the long damage smoke at the ashes; the whirlwind's destruction.
+- The pointer resting on ashes shows a tooltip saying that nothing can be built there yet (`HoverTarget::Ashes`).
+- Not yet: the long damage smoke at the ashes; the whirlwind's destruction.
 
 ## Spotting
 `crate::spotting` ("Auto-attack" [exe]): people who see an enemy attack it on their own, before the attacks are

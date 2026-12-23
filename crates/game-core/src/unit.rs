@@ -1432,6 +1432,14 @@ impl Unit {
         }
     }
 
+    /// Of a vehicle hut's crew, come to the hut and with nothing to do: milling about outside or still inside.
+    pub(crate) fn idle_in_crew(&self) -> bool {
+        self.carrying == 0
+            && self.fetching().is_none()
+            && (self.is_free() || matches!(self.action, Action::Walking { .. }))
+            && (self.inside.is_some() || self.gather != crate::work::Gather::New)
+    }
+
     /// Idle, or only holding a piece of wood before putting it down: free for the next order.
     pub fn is_free(&self) -> bool {
         matches!(

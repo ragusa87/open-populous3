@@ -229,6 +229,24 @@ impl GameMap {
         })
     }
 
+    /// The person nearest attacker `i` standing on the cells of building `b`, not finished yet, whom he may fight.
+    fn on_the_plan(&self, i: usize, b: usize) -> Option<usize> {
+        let (attacker, b) = (&self.units[i], &self.buildings[b]);
+        if b.stage() == crate::building::Stage::Built {
+            return None;
+        }
+        let me = (attacker.x, attacker.z);
+        (0..self.units.len())
+            .filter(|&j| {
+                let u = &self.units[j];
+                u.inside.is_none()
+                    && crate::attack::may_attack(attacker, u)
+                    && !self.tribes.allied(attacker.owner, u.owner)
+                    && b.covers((u.x, u.z), 0)
+            })
+            .min_by_key(|&j| crate::map::torus_dist2(me, (self.units[j].x, self.units[j].z)))
+    }
+
     fn hack_round(&mut self) -> Ticks {
         Ticks::new(HACK_TICKS.0 + self.rng.next_u32() % HACK_TICKS.1)
     }
@@ -261,6 +279,13 @@ impl GameMap {
                 left,
                 at_door,
             };
+            return;
+        }
+        // On an unfinished one, whoever stands on it defends it.
+        if let Some(j) = self.on_the_plan(i, b) {
+            let (target, to) = (self.units[j].id, (self.units[j].x, self.units[j].z));
+            self.units[i].attack(Target::Unit(target), to);
+            self.units[i].resume_after_fight(Target::Building(building));
             return;
         }
         if at_door && self.occupied(building) {
@@ -536,6 +561,28 @@ mod tests {
             torus_delta(u.x, door.0).abs() < 512 && torus_delta(u.z, door.1).abs() < 512,
             "on the porch"
         );
+    }
+
+    #[test]
+    fn a_plan_is_defended_by_whoever_stands_on_it() {
+        let (mut map, hut, a) = siege(UnitKind::Warrior);
+        let b = map.building_index(hut).unwrap();
+        map.buildings[b].used = 1;
+        assert_ne!(map.buildings[b].stage(), Stage::Built);
+        let centre = map.buildings[b].centre();
+        let builder = map.spawn(TribeId::Red, UnitKind::Brave, centre).id;
+        until(&mut map, 300, |m| {
+            m.unit(builder).is_none_or(|u| u.action.link().is_some())
+        })
+        .expect("he fights the attacker");
+        until(&mut map, 600, |m| {
+            m.building(hut).is_none()
+                || matches!(
+                    m.unit(a).unwrap().action,
+                    Action::BreakingIn { .. } | Action::Hacking { at_door: false, .. }
+                )
+        })
+        .expect("then the attacker goes on");
     }
 
     #[test]

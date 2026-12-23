@@ -58,7 +58,8 @@ impl GameMap {
         m.about = Some(about);
     }
 
-    /// `kind` (a battle's) happened at `at` between `one` and `other`: an alert when one of them is the player's.
+    /// `kind` (a battle's) happened at `at` between `one` and `other`: an alert when one of them is the player's,
+    /// at most one of a kind a turn (rev/combat.md "Burning, flooding, attacks and moving ground" [exe]).
     pub(crate) fn alert_battle(
         &mut self,
         kind: MessageKind,
@@ -70,7 +71,13 @@ impl GameMap {
             (Some(LOCAL), Some(t)) | (Some(t), Some(LOCAL)) if t != LOCAL => t,
             _ => return,
         };
-        if self.tutorial || self.messages.alerted_near(kind, cell_centre(at), self.now) {
+        let told_now = self
+            .messages
+            .list()
+            .iter()
+            .any(|m| m.kind == kind && m.about.is_some() && m.created == self.now);
+        if self.tutorial || told_now || self.messages.alerted_near(kind, cell_centre(at), self.now)
+        {
             return;
         }
         self.alert(kind, at, About { tribe, spell: None });
@@ -137,6 +144,9 @@ mod tests {
         map.alert_battle(kind, (5000 + 2560, 5000), TribeId::Blue, TribeId::Red);
         assert_eq!(kinds(&map), [kind], "the second is too near");
         assert_eq!(map.messages.list()[0].about.unwrap().tribe, TribeId::Red);
+        map.alert_battle(kind, (5000 + 4096, 5000), TribeId::Blue, TribeId::Red);
+        assert_eq!(kinds(&map), [kind], "one a turn");
+        map.now = map.now.next();
         map.alert_battle(kind, (5000 + 4096, 5000), TribeId::Blue, TribeId::Red);
         map.alert_battle(
             MessageKind::PreachAlert,

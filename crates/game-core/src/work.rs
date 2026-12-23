@@ -36,8 +36,17 @@ pub const HAND_OVER: Ticks = Ticks::new(7);
 /// A brave at a plan with nothing to do idles this many turns, and up to `.1` - 1 more, before he looks again.
 pub const PLAN_IDLE: (u32, u32) = (8, 8);
 
+/// How long an idle member of a vehicle hut's crew stands at each point outside it, and up to `.1` - 1 turns more, and
+/// how long one back with wood waits at its door before he puts it down (rev/vehicles.md "Vehicle huts: crew and wood
+/// trips" [exe]).
+const CREW_STAND: (u32, u32) = (16, 32);
+const CREW_UNLOAD: Ticks = Ticks::new(8);
+/// How far outside the hut's walls the idle crew mills about, world units [guess].
+const CREW_AROUND: i32 = 384;
+
 /// How far a brave put to a plan not flat yet has come with gathering at it, before he takes a job (rev/buildings.md
-/// "Flattening jobs, levelling and plans" [exe]).
+/// "Flattening jobs, levelling and plans" [exe]); of a vehicle hut's crew, how far with milling about it (`New`: not
+/// come to the hut yet).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Gather {
     #[default]
@@ -426,8 +435,16 @@ impl GameMap {
             let door = building.door();
             if torus_dist2(me, door) <= DELIVER_RADIUS * DELIVER_RADIUS {
                 if building.stage() == Stage::Built {
-                    self.units[i].carrying = 0;
-                    self.buildings[b].stock += carrying;
+                    let u = &mut self.units[i];
+                    match &mut u.gather {
+                        Gather::Waiting(left) => {
+                            if left.tick() {
+                                (u.carrying, u.gather) = (0, Gather::Ready);
+                                self.buildings[b].stock += carrying;
+                            }
+                        }
+                        _ => u.gather = Gather::Waiting(Countdown::new(CREW_UNLOAD)),
+                    }
                 } else {
                     self.units[i].action = Action::Building {
                         left: Countdown::new(HAND_OVER),
@@ -537,9 +554,9 @@ impl GameMap {
         b.stage() == Stage::Built && crate::vehicle::VehicleKind::made_by(b.kind).is_some()
     }
 
-    /// Free crew member `i` of the vehicle hut `b` goes on: settled inside, it is sent for wood in its turn
-    /// (`vehicle::sends_for_wood`) while the pile and the wood on the way are short of the vehicle's cost, else it
-    /// works there (`Hammering`; `GameMap::tend_vehicle_huts`).
+    /// Free crew member `i` of the vehicle hut `b` goes on: once he has been in, he is sent for wood in his turn
+    /// (`vehicle::sends_for_wood`) while the pile and the wood on the way are short of the vehicle's cost, else he
+    /// mills about outside (`mill_about`).
     fn crew_step(&mut self, i: usize, b: usize) -> Option<DirtyRect> {
         let building = self.buildings[b].clone();
         let (me, id) = ((self.units[i].x, self.units[i].z), self.units[i].id);
@@ -547,7 +564,7 @@ impl GameMap {
             .map_or(0, |k| self.balance.wood.vehicle(k));
         let on_the_way = self.wood_on_the_way(building.id, id);
         if building.burning.is_none()
-            && self.units[i].inside.map(|ins| ins.building) == Some(building.id)
+            && self.units[i].gather != Gather::New
             && cost.saturating_sub(building.stock) as usize > on_the_way
             && crate::vehicle::sends_for_wood(
                 self.workers(building.id).count(),
@@ -558,15 +575,14 @@ impl GameMap {
             self.fetch_wood(i);
             if !self.units[i].is_free() {
                 self.buildings[b].crew_wait = 0;
+                self.units[i].gather = Gather::Ready;
                 return None;
             }
         }
         let door = building.door();
-        if self.units[i]
-            .inside
-            .is_some_and(|ins| ins.building == building.id)
-        {
-            self.units[i].action = Action::Hammering;
+        let inside = self.units[i].inside.map(|ins| ins.building) == Some(building.id);
+        if inside || self.units[i].gather != Gather::New {
+            self.mill_about(i, &building);
         } else if torus_dist2(me, door) <= DELIVER_RADIUS * DELIVER_RADIUS {
             self.units[i].enter(
                 Inside {
@@ -582,6 +598,49 @@ impl GameMap {
             });
         }
         None
+    }
+
+    /// Idle crew member `i` of the vehicle hut `b` stands a while, then walks to a random point around it.
+    fn mill_about(&mut self, i: usize, b: &Building) {
+        match self.units[i].gather {
+            Gather::Walking => {
+                let (least, more) = CREW_STAND;
+                let turns = least + self.rng.next_u32() % more;
+                let u = &mut self.units[i];
+                u.action = Action::Idle;
+                u.gather = Gather::Waiting(Countdown::new(Ticks::new(turns)));
+            }
+            Gather::Waiting(mut left) => {
+                self.units[i].gather = if left.tick() {
+                    Gather::Ready
+                } else {
+                    Gather::Waiting(left)
+                };
+            }
+            Gather::New | Gather::Ready => {
+                let to = self.point_around(b).unwrap_or(b.door());
+                self.units[i].start(Order::MoveTo { x: to.0, z: to.1 });
+                self.units[i].gather = Gather::Walking;
+            }
+        }
+    }
+
+    /// A random point outside building `b` people can stand on, None when a few tries find none.
+    fn point_around(&mut self, b: &Building) -> Option<(u16, u16)> {
+        const TRIES: usize = 8;
+        let half = b.kind.footprint().half;
+        let radius = half.0.max(half.1) + CREW_AROUND;
+        let (x, z) = b.centre();
+        (0..TRIES).find_map(|_| {
+            let angle = self.rng.next_u32() % crate::angle::TURN;
+            let (dx, dz) = crate::angle::rotate((radius, 0), angle);
+            let p = (x.wrapping_add(dx as u16), z.wrapping_add(dz as u16));
+            let cell = ((p.0 / 512) as i32, (p.1 / 512) as i32);
+            (!self.behind_walls(p)
+                && !crate::unit::is_sea(&self.terrain, cell)
+                && crate::physics::walkable(&self.terrain, p))
+            .then_some(p)
+        })
     }
 
     /// Whether brave `i` has gathered at plan `b` (`Gather`): he walks up to a random point on the circle round its
