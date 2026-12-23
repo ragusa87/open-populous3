@@ -544,6 +544,12 @@ impl Building {
         self.local_point((f.offset.0, f.offset.1 - f.half.1 - DOOR_GAP))
     }
 
+    /// The middle of its footprint, where a person walking in by the door steps to and where a spell aimed at it
+    /// lands (rev/combat.md "Attacking a building", the walk-in point; rev/spells.md "A hovered building").
+    pub fn middle(&self) -> (u16, u16) {
+        self.local_point(self.kind.footprint().offset)
+    }
+
     /// Where the `k`-th piece of its pile lies, around the door (for drawing).
     pub fn pile_point(&self, k: u8) -> (u16, u16) {
         let f = self.kind.footprint();
@@ -605,6 +611,23 @@ mod tests {
     use super::*;
     use crate::tribes::TribeId;
     use pop3_format::level::{DAT_SIZE, KIND_PERSON, KIND_SPELL};
+
+    #[test]
+    fn its_middle_is_on_it_and_its_door_is_not() {
+        for model in 1..=19 {
+            for facing in [0, 2, 4, 6] {
+                let b = Building::new(
+                    BuildingKind::from_model(model),
+                    TribeId::Red,
+                    40 * 512,
+                    40 * 512,
+                    facing,
+                );
+                assert!(b.covers(b.middle(), 0), "model {model} facing {facing}");
+                assert!(!b.covers(b.door(), 0), "model {model} facing {facing}");
+            }
+        }
+    }
 
     #[test]
     fn models_to_kinds_and_names() {

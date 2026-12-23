@@ -16,13 +16,8 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   6); the shaman is lifted 48 as the spell leaves (not drawn).
 - [ ] Clicking with something highlighted (rev/spells.md "Range", target point): the original replaces the
   ground point and cell under the cursor with the hovered thing's own position and cell. Ours does the same for
-  units, vehicles, trees, wood piles and buildings (their door point, `hovered_aim_point`). Still different: an own
+  units, vehicles, trees, wood piles and buildings (their middle, `hovered_aim_point`). Still different: an own
   person inside a building or vehicle stands for that building or vehicle there.
-- [ ] A spell aimed at a building (rev/spells.md "Range", "A hovered building"): the original's cast carries the
-  hovered building as its target and aims at the building's own position (inside its anchor cell, a footprint
-  cell), never its door point; homing spells follow it. Lightning there finds the building on the struck cell
-  and sets it burning (any tribe's, not the vault or the prison). Ours lands on the door point, outside the walls:
-  aim at the building's position (`lightning::Strike::turn` then finds it).
 - [ ] The caster's ground height in the cast range (rev/spells.md "Range"): the original splits each cell along its own
   diagonal, ours reads a few units higher on slopes, so our range is very slightly longer.
 - [ ] Revisit the exposure decision (spells.md "Spell book": Bloodlust castable, Teleport sandbox only, Burn not

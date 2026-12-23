@@ -599,8 +599,8 @@ pub fn hovered_site(
 /// gives a halo, `hover.rs`): that one stays narrow because it also resolves a left-click's move/work order,
 /// where a tree or a unit under the cursor already has its own, different click handling (`units/mod.rs`'s
 /// `tree.tree`/`unit_at`) that must run first. A swamp has no single point to aim at (`HoverTarget::Swamp`'s own
-/// "no halo" comment): falls through to `None`, the ground under the cursor instead. A building stands for its door
-/// point (rev/spells.md "Range").
+/// "no halo" comment): falls through to `None`, the ground under the cursor instead. A building stands for its own
+/// middle, inside its walls, never its door (rev/spells.md "A hovered building"): a strike there finds it.
 pub fn hovered_aim_point(
     map: &game_core::map::GameMap,
     hovered: Option<crate::hover::HoverTarget>,
@@ -610,7 +610,7 @@ pub fn hovered_aim_point(
         crate::hover::HoverTarget::Vehicle(id) => map.vehicle(id).map(|v| (v.x, v.z)),
         crate::hover::HoverTarget::Wood(i) => map.wood.get(i).map(|w| (w.x, w.z)),
         crate::hover::HoverTarget::Tree(i) => map.trees.get(i).map(|t| (t.x, t.z)),
-        crate::hover::HoverTarget::Building(id) => map.building(id).map(|b| b.door()),
+        crate::hover::HoverTarget::Building(id) => map.building(id).map(|b| b.middle()),
         other => hovered_site(map, Some(other)),
     }
 }
@@ -1378,6 +1378,22 @@ mod tests {
             "gone: no fallback point of its own"
         );
         assert_eq!(hovered_aim_point(&map, None), None);
+    }
+
+    #[test]
+    fn a_spell_aimed_at_a_highlit_building_lands_inside_its_walls() {
+        use crate::hover::HoverTarget;
+        let mut map = game_core::map::GameMap::sandbox_units();
+        let hut = map.add_building(game_core::building::Building::new(
+            game_core::building::BuildingKind::Hut { size: 1 },
+            game_core::tribes::TribeId::Red,
+            70 * 512,
+            70 * 512,
+            2,
+        ));
+        let at = hovered_aim_point(&map, Some(HoverTarget::Building(hut))).unwrap();
+        let b = map.building(hut).unwrap();
+        assert!(b.covers(at, 0) && at != b.door());
     }
 
     #[test]
