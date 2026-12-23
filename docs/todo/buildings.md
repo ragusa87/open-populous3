@@ -72,8 +72,9 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   the shape table's water cells) ([buildings.md "Simulation"](../specs/buildings.md#simulation-done-game_corebuilding-view-only)).
 
 ## Huts, towers, training
-- [ ] A hut standing when a level loads starts breeding cold (`buildings_from_level` → `Building::new`). Guess, to
-  check live: such huts are already well along (maybe ~80 % of the target); if confirmed, seed `breed` there only
+- [ ] A hut standing when a level loads starts breeding cold (`buildings_from_level` → `Building::new`). Measured
+  (rev/buildings.md "Breeding"): it starts like a just-completed hut, `breed = target - 54`, so an empty hut sends
+  out its first brave about 108 turns in (level 1: turns 105 and 108); seed `breed` there
   ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
 - [ ] [spec] The original's star where a bred brave appears: which sprites and how long (ours: our own gold star, 8
   turns).
