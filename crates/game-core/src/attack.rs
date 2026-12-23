@@ -88,6 +88,30 @@ impl GameMap {
         }
     }
 
+    /// The building `attacker` goes into to reach its target, and whether it is in yet: someone standing in an enemy
+    /// building's walls (an attacker walking in or hacking there) is reached by its door, then straight in (the
+    /// challenge there carries them both out to fight, `challenge::Role::Carried`).
+    pub fn way_in(
+        &self,
+        attacker: &Unit,
+        target: Target,
+    ) -> Option<(crate::building::BuildingId, bool)> {
+        let Target::Unit(t) = target else {
+            return None;
+        };
+        let t = self.unit(t).filter(|t| t.in_the_open())?;
+        let b = self
+            .walls
+            .at(t.cell())
+            .and_then(|b| self.building(b))
+            .filter(|b| t.action.breaking_into() == Some(b.id))?;
+        let door = b.door();
+        let at_door = crate::unit::torus_delta(attacker.x, door.0).abs() <= crate::wreck::AT_DOOR
+            && crate::unit::torus_delta(attacker.z, door.1).abs() <= crate::wreck::AT_DOOR;
+        let inside = self.walls.at(attacker.cell()) == Some(b.id);
+        Some((b.id, at_door || inside))
+    }
+
     /// Whether `attacker` waits beside its target `target` rather than closing in: the target is in a challenge (a
     /// pre-fight) and the attacker within reach of it (rev/combat.md "Pre-fight waits, settling and juggling":
     /// a third party never turns a pre-fight into a fight, only the pair's own second approach does). The
@@ -140,7 +164,13 @@ impl GameMap {
                 (Some(_), Target::Unit(t)) if self.waits_beside_duel(&self.units[i], t) => {
                     self.units[i].hold()
                 }
-                (Some(to), Target::Unit(_)) => self.units[i].retarget(to),
+                (Some(to), Target::Unit(_)) => {
+                    let to = match self.way_in(&self.units[i], target) {
+                        Some((b, false)) => self.building(b).map_or(to, |b| b.door()),
+                        _ => to,
+                    };
+                    self.units[i].retarget(to)
+                }
                 (Some(to), Target::Building(_)) => self.units[i].retarget(to),
                 (None, _) => {
                     if let Some(vehicle) = self.drives(&self.units[i]) {

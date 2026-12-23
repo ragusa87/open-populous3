@@ -2788,6 +2788,16 @@ impl GameMap {
             .filter(|u| u.is_person())
             .map(|u| u.owner)
             .collect();
+        let going_in: Vec<Option<crate::building::BuildingId>> = self
+            .units
+            .iter()
+            .map(|u| match u.action {
+                Action::Attacking { target, .. } => self
+                    .way_in(u, target)
+                    .and_then(|(b, entered)| entered.then_some(b)),
+                _ => None,
+            })
+            .collect();
         for (i, unit) in self.units.iter_mut().enumerate() {
             // Frozen: a lone shaman's pending reincarnation never gets to matter (outcome.md "Automatic
             // elimination") — once the match has ended, Dead stays Dead instead of coming back.
@@ -2807,6 +2817,7 @@ impl GameMap {
                 .inside
                 .map(|i| i.building)
                 .or(unit.action.breaking_into())
+                .or(going_in[i])
                 .or_else(|| self.walls.at(unit.cell()));
             let ground = Walled {
                 terrain: &self.terrain,

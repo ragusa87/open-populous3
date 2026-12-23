@@ -195,7 +195,9 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   over: the attacker back onto the building from its door (`Unit::resume_after_fight`, so 16 more turns before its
   next pull); the one pulled out stays outside, idle. An occupant that went out on its own to fight walks back in
   once its fight is behind it (`Unit::return_after_fight`, an `Order::Enter` chained by `go_idle`). An attacker
-  inside the building (walking in, hacking) challenged there is carried out the same way, then goes back to the
+  inside the building (walking in, hacking) is reached by its door (`GameMap::way_in`: the door first, then
+  straight in through that building's walls) and, challenged there, carried out the same way with the fight
+  outside, then goes back to the
   building (rev/combat.md "Occupants defending their building"); one that goes for someone it sees from there
   goes back to it too [ours: the original's kept order, not traced for this case]. The
   people of a building at build stage 3 or 4 are thrown out together by the first piece it loses (below), which

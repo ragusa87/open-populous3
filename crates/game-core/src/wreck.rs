@@ -548,7 +548,7 @@ mod tests {
         (map, hut, a)
     }
 
-    fn until(map: &mut GameMap, turns: u32, done: impl Fn(&GameMap) -> bool) -> Option<u32> {
+    fn until(map: &mut GameMap, turns: u32, mut done: impl FnMut(&GameMap) -> bool) -> Option<u32> {
         (1..=turns).find(|_| {
             map.tick();
             done(map)
@@ -854,7 +854,7 @@ mod tests {
     }
 
     #[test]
-    fn an_attacker_challenged_inside_is_carried_out_then_goes_back_to_the_building() {
+    fn an_attacker_inside_is_reached_by_the_door_carried_out_then_goes_back_to_the_building() {
         let (mut map, hut, a) = siege(UnitKind::Shaman);
         until(&mut map, 400, |m| {
             matches!(
@@ -866,11 +866,14 @@ mod tests {
             )
         })
         .expect("hacking inside");
-        let at = {
-            let u = map.unit(a).unwrap();
-            (u.x.wrapping_add(100), u.z)
-        };
-        let defender = map.spawn(TribeId::Red, UnitKind::Brave, at).id;
+        let door = map.building(hut).unwrap().door();
+        let defender = map
+            .spawn(
+                TribeId::Red,
+                UnitKind::Brave,
+                (door.0, door.1.wrapping_sub(1024)),
+            )
+            .id;
         map.unit_mut(defender).unwrap().health = crate::health::Health::new(1, 100);
         map.apply(&Command::OrderUnit {
             player: TribeId::Red,
@@ -879,7 +882,10 @@ mod tests {
                 target: Target::Unit(a),
             },
         });
-        until(&mut map, 200, |m| {
+        let mut by_the_door = false;
+        until(&mut map, 300, |m| {
+            let d = m.unit(defender).unwrap();
+            by_the_door |= arrived_within(d, door, AT_DOOR);
             matches!(
                 m.unit(a).unwrap().action,
                 Action::Challenge {
@@ -889,6 +895,7 @@ mod tests {
             )
         })
         .expect("carried out");
+        assert!(by_the_door, "came in by the door");
         until(&mut map, 1500, |m| {
             m.unit(defender).is_none_or(|u| !u.is_alive())
                 && m.unit(a).unwrap().action.breaking_into() == Some(hut)

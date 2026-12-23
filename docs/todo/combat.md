@@ -18,8 +18,7 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 
 ## Attacking a building
 - [ ] Occupants (rev/combat.md "Occupants defending their building"): whether the people of training, tower and
-  vehicle huts look too. Our people cannot route into a building's walls to reach someone standing there (an
-  attacker hacking inside): the original walks at it (pre-fight mode 2's walk to the door, unverified).
+  vehicle huts look too.
 - [ ] Attacking a building (combat.md "Attacking a building"): the original draws the side a prison is hacked from;
   ours takes the attacker's. The shaman's idle animation while she hacks (rev/combat.md "Attacking a building").
 - [ ] Empty building reported hacked from the doorstep in play: ours breaks in through the walls
