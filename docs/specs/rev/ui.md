@@ -235,8 +235,10 @@ after the fight: back to state 10, which re-initialises the active order (target
   sub-state 0); the attack done, the order advance picks secondary slot 0: it walks back and guards again
 ```
 So guards fight any enemy within about 2 cells of themselves (braves, warriors), wherever she is in the 824 box,
-chase as far as the fight takes them (the escort does not run meanwhile), and return to her. Traced; the return
-after a won fight is inferred from the order advance (the end of the attack order was not re-read).
+chase as far as the fight takes them (the escort does not run meanwhile), and return to her. Measured 2026-12-23
+(pop3-rev `docs/cheat.md` "Hut with 3 people inside, live", `hut3_guards_win.log`): 5 braves guarding the shaman
+as she walked up to an occupied enemy hut each gave themselves an attack (kind 21) on the hut or its occupants;
+2 turns after their target was gone or their fight won they were back on kind 30, round her again.
 
 Measured again on level 1 (2026-12-04, pop3-rev `docs/cheat.md` "Level 1 from save \"3\""): G is the only way
 to give it from the mouse side. Clicking the shaman with a warrior selected just selects her (no order), and so

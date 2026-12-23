@@ -193,8 +193,10 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   (`Approach::PulledOut`) starts with it already `Shoved`, the attacker charging at it by the door. The fight
   over, the winner goes in by the door: the attacker back onto the building from its door
   (`Unit::resume_after_fight`, so 16 more turns before its next pull), the one pulled out back inside
-  (`Unit::return_after_fight`, an `Order::Enter` chained by `go_idle`). The people of a building at build stage 3
-  or 4 are thrown out together by the first piece it loses (below), which is when they all fight by it. Empty: it
+  (`Unit::return_after_fight`, an `Order::Enter` chained by `go_idle`; the original's stays outside, idle, and
+  only one that went out on its own walks back in: rev/combat.md "Occupants defending their building"). The
+  people of a building at build stage 3 or 4 are thrown out together by the first piece it loses (below), which
+  is when they all fight by it. Empty: it
   walks to a spot round the middle at the type's reach (`hack_reach`: huts, gate, boat and balloon huts 256; drum
   tower, wall and guard post 32; temple and training huts 512; not in another building's walls, else the middle;
   the shaman the middle itself) and hacks for 8 + a draw below 16 turns, adding its kind's `sabotage` (brave, spy

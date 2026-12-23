@@ -246,11 +246,8 @@ Part of the original engine analysis ([index](README.md)).
   at a time (the 100 turns are explained, the gate is not: see "Training buildings" above); whether anything
   ever puts a vehicle in state 9. What the AI shaman's state flag 0x8 means (task 14 only re-orders her to the marker while it is set) and where `0x4F6020`'s "home point" comes
   from (the walk back after a scripted cast); level 10's erosion chain, live (timings, the island's end state).
-- Attacking a building (combat.md "Attacking a building"): not checked live; whether the attacker resumes from
-  the door after a duel (a new 16-turn wait before its next pull); where the pulled occupant reappears. Guards
-  (ui.md "Guard the shaman", "A guard's own look"): the return to guarding after a won fight, live. Lightning on
-  a building (spells.md "Range"): whether the HUD accepts a hovered building for it, and whether a plan's cells
-  carry its id.
-- Occupants defending their building (combat.md): the pre-fight mode and distance of the challenged attacker's
-  walk back out (~150 units a turn, ~4.7 cells measured); the occupant that left on kind 8 and came back; a hut
-  whose occupants cannot see the attacker (spies inside), live.
+- Lightning on a building (spells.md "Range"): whether a plan's cells carry its id.
+- Pre-fight throw out of a building (combat.md "Pre-fight", "Attacking a building"): measured a steady ~130 units
+  a turn for 17-19 turns (~4.7 cells), not the traced 100 decaying by 12/16 over 6 turns: what really moves the
+  thrown person. Why an occupant that went out on its own goes back in after a won duel (kind 8) and a pulled one
+  stays outside (inferred: the kept order). The occupant that left once on kind 8 and came back the next turn.

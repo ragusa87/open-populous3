@@ -17,6 +17,13 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] Guards (rev/ui.md "A guard's own look"): the original's escort re-steers every 4 turns, ours every turn.
 
 ## Attacking a building
+- [ ] The pull-out throw (rev/combat.md "Attacking a building", "Measured with blind occupants"; combat.md
+  "Attacking a building"): the original carries the pulled person straight out along the door line at a steady
+  ~130 units a turn for 17-19 turns (~4.7 cells from the middle, ~2 cells past the door), then the duel there;
+  ours throws it at `PULL_SPEED` (100) with `PULL_LIFT`. The same carry takes an attacker challenged by an
+  occupant at its spot (rev/combat.md "Occupants defending their building").
+- [ ] After the duel (same sections): a pulled-out occupant that wins stays outside, idle; ours sends it back in
+  (`Unit::return_after_fight`). One that went out on its own and won walks back in (as ours).
 - [ ] Occupants (rev/combat.md "Occupants defending their building"): the challenged attacker's walk back out
   (~150 a turn, ~4.7 cells) is not modelled; whether the people of training, tower and vehicle huts look too.
 - [ ] Attacking a building (combat.md "Attacking a building"): the original draws the side a prison is hacked from;

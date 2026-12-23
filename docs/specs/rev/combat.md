@@ -200,7 +200,8 @@ global flag 0x89D17C bit 0x40: no kick, reaching the target starts the fight - t
     variant of Melee's own Reeling (see "Fight" below), so it reads as a single "no pushing in combat" option
 mode 1 (pulled out of a building): both sub 3; the target is thrown out of the door (0x4044B0, 0x404420):
     speed 100, ×12/16 per turn while ≥ 40 (floor 30), from the door outwards; after 6 turns or on landing
-    → target sub 4, attacker sub 5 (then as mode 0)
+    → target sub 4, attacker sub 5 (then as mode 0). Measured instead ("Attacking a building", blind
+    occupants): a steady ~130 units a turn for 17-19 turns, ~4.7 cells from the walk-in point (unexplained)
 mode 2: both sub 1: wait up to 100 turns (8.3 s) for 0x439030, then sub 2: walk to the building door, up to
     100 turns; both in sub 2 → sub 3 as mode 1                                   (meaning unverified)
 ```
@@ -588,6 +589,18 @@ the building's side: its own turn sets the eviction bit when class_counter & 31 
   pull of its own comes after a new 16-turn wait at the door (inferred: the resume was not re-read).
 - **Occupants who see the attacker come out by themselves first** ("Occupants defending their building",
   measured): the shake and the pull-out above only come into play when nobody inside sees the attacker.
+- **Measured with blind occupants [measured]** (pop3-rev `docs/cheat.md` "Hut with 3 people inside, live",
+  `hut3_attack_noscan*.log`: the same hut with every auto-attack look muted by the cheat "Auto Guarding Off",
+  5 braves ordered at it): the steps above as traced. Each attacker reached the walk-in point and shook (step
+  37) without damage (wear 0); the first pull came 17 turns after the first arrival (both runs: the 16-turn
+  timer, then the building's eviction bit, already set); the second 10 turns later, by another attacker, on the
+  building's next 32-turn tick; the third 32 turns after that. The others kept shaking at the middle meanwhile;
+  once it was empty they hacked at spots ~0.5 cell round the walk-in point (huts: 256), wear rising from then. The
+  pulled occupant is carried straight out along the door line at a steady ~130 units a turn (100-150 per turn at
+  the logger's 0.1-cell rounding, no decay seen) for 17-19 turns, from the walk-in point to ~4.7 cells out,
+  ~2 cells past the door point, then pre-fight sub-state 4 and the duel there. An attacker that won its duel
+  was back on step 30 (walk to the door) 1-2 turns later and, the building now empty, went on to hack. A pulled
+  occupant that won its duel stayed outside, idle (person state 19), for 400+ turns: it never went back in.
 - **Who does what with an attack on a building** (the target scan 0x51C4C0 returns a building as result 3):
   brave, warrior, shaman and a spy in a mixed selection: the door, the pull-outs, the hacking above. The shaman
   deals her 10 a turn (only her animation is idle). A selection of spies alone is armed with arson instead
@@ -650,20 +663,26 @@ then the ordinary attack: walk at the enemy, challenge (pre-fight), fight
 Measured with 5 braves ordered at the hut from 4 cells off its door side (about 1.2 cells a second, sub-state 3):
 - The 3 occupants came out within 3 turns of each other as the leading attackers got within 2 cells of their
   stored cell (turns 7409, 7409, 7410), each on kind 21; none was pulled out, no 16-turn shake happened.
-- Each occupant challenged an attacker (pre-fight: the occupant in sub-state 2, the attacker 1). The challenged
-  attackers, standing at the occupants' spot, then moved straight back out along the door line at a steady
-  ~150 units a turn for ~15 turns (pre-fight sub-state 3, from (2.1, 13.5) to (2.1, 8.8), ~4.7 cells), the
-  occupants following; then the duel ran as usual (state 25 from ~30 turns after the exit). Which pre-fight mode
-  this is and what sets the distance were not read (unverified: not the pull-out throw, which decays from 100).
+- Each occupant challenged an attacker (pre-fight: the occupant in sub-state 2, the attacker 1: by those
+  sub-states mode 2, "the target is at its building"). The challenged attackers, standing at the occupants' spot,
+  were then carried straight back out along the door line (sub-state 3, as a pulled occupant is: ~4.7 cells,
+  ending at the same spot ~2 cells past the door point), the occupants following; then the duel ran as usual.
 - Idle blue braves 2-3 cells from the hut (not ordered) gave themselves an attack on the hut (kind 21 at the
   building, sub-state 3) the turn after they appeared; the occupants came out one a turn (on their own 4-turn
   phases) as soon as those braves were in their look. Braves 4 cells off (outside every look) stood 250 turns
   without anyone coming out.
 - One occupant left once on an order of kind 8 and was back in the next turn, the turn before the real exit
   (unexplained).
+- After the duels: occupants that went out on their own and won took an order of kind 8 (enter a building) and
+  walked back into their hut (`hut3_guards*.log`, 3 of 3), while one that was pulled out and won stayed outside
+  idle ("Attacking a building", blind occupants). Inferred: the one that went out on its own resumes the order
+  kept under its self-issued attack (its housing, kind 8), the one pulled out had none (unverified).
+- Guards (rev/ui.md "Guard the shaman") walked with the shaman up to the hut: all 5 gave themselves attacks (kind
+  21) on it and on the occupants, and went back to guarding (kind 30) 2 turns after their target was gone or
+  their fight won (`hut3_guards_win.log`, occupants' life poked to 60).
 So the pull-out and the door shake ("Attacking a building") apply only when no occupant sees the attacker:
 occupants that never look (spies, wildmen; a preacher's look only challenges priests), or an attacker coming at
-the building from outside every occupant's square. Not tried live.
+the building from outside every occupant's square (measured with every look muted: "Attacking a building").
 
 ### Burning, flooding, attacks and moving ground [exe]
 Traced 2026-12-08.

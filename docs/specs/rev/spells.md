@@ -50,8 +50,10 @@ not again when the command is executed.
   (cell +8, low 10 bits) and, for a class-2 unit, ignites it (0x408CB0: nothing for a fireproof type, building
   type +0x4A bit 0x1, the vault and the prison only; nothing if already burning; the attacker's tribe kept). No
   tribe test: an own or allied building burns too. No radius: a strike on the bare door cell (outside the
-  footprint, not stamped) burns nothing. Not checked: whether the HUD accepts a hovered building for Lightning
-  (0x4C24F0), and whether a plan's cells carry its id.
+  footprint, not stamped) burns nothing. Measured 2026-12-23 (pop3-rev `docs/cheat.md` "Hut with 3 people inside,
+  live"): the HUD takes a hovered enemy hut as Lightning's target (the cursor shows the spell badge); the shaman
+  in her cast pose (person state 22) at turn 0, the hut burning (building state 4) at turn 8, its 4 people out by
+  turn 15, the hut down to a plan (state 1) at turn 134. Not checked: whether a plan's cells carry its id.
 - Tutorial Blast step, measured live: from the script's marker on the ridge the range is 7.43 cells and the
   second-to-last brave is 7.81 cells away, so the original is out of range too. Clicking the brave makes the
   shaman walk to cast; walking down the ridge loses distance faster than range, so she is in range about one cell
