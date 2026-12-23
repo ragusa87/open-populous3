@@ -1,6 +1,6 @@
 # Plan: the 2026-12-23 spec drop (52 backlog items)
 
-**Status (2026-12-23):** plan written, nothing implemented yet. Next: group A, top down.
+**Status (2026-12-23):** group A done. Next: group B, top down.
 
 The spec commit `2cd0d1b8` added 52 implementation items to `docs/todo/*.md`. Each item's own text in its backlog
 file is the task (with its `rev/` section); this plan only orders them. One commit per item: code, tests, the
