@@ -1,12 +1,12 @@
 //! Earthquake (rev/spell-effects.md "Per spell" 14), a timed controller effect (`effect::EffectKind::Earthquake`),
-//! `DURATION_TURNS` (120, 10 s, file-confirmed) of shake. At `SINK_AT` (60, confirmed) turns in, once: the ground
-//! within `SINK_RADIUS_CELLS` (8) sinks by up to `SINK_AMOUNT` (600), reusing the existing `raise` brush
-//! (`WorldEvent::Terrain(TerrainChange::Raise)`, `by: -SINK_AMOUNT`) rather than the trace's own distinct
-//! `600 × (4096 − d) / 4096` falloff — an approximation, the same call Erode already makes with the same brush — and
-//! a lava fissure opens at the centre (`lava::effect`, the "lava square" patch this module names it for, see its
-//! own doc: it decays and self-destructs on its own) over a strip of `FISSURE_CELLS` (2 x 10) cells, lying one of 4 ways
-//! (rolled: a guess, where the original's comes from is not traced), its open sea cells left out. Each end of one long
-//! edge that is all land also starts a short lava flow, 1 time in 2 (rev/fire.md "Earthquake lava flows"). The "shake" itself is drawn client-side only
+//! `DURATION_TURNS` (120, 10 s, file-confirmed) of shake. One of 4 ways is rolled on its first turn (`rand & 3`, the
+//! original's at the effect's creation, rev/fire.md "Earthquake lava flows" [exe]). At `SINK_AT` (60, confirmed)
+//! turns in, once: the half of the ground within `SINK_RADIUS_CELLS` (8) that way picks (`in_sunk_half`) sinks by up
+//! to `SINK_AMOUNT` (600), with the `raise` brush (`TerrainChange::Sink`) rather than the trace's own distinct
+//! `600 × (4096 − d) / 4096` falloff — an approximation, the same brush Erode uses — and a lava fissure opens along
+//! the half-disc's straight edge (`lava::effect`, the "lava square" patch this module names it for, see its own doc:
+//! it decays and self-destructs on its own), a strip of `FISSURE_CELLS` (2 x 10) cells, its open sea cells left
+//! out. Each end of one long edge that is all land also starts a short lava flow, 1 time in 2. The "shake" itself is drawn client-side only
 //! (`ground_shake.rs` [client], `ground_shake`, below): a trembling patch of ground, shared with Volcano's own
 //! pre-eruption rumble the same way `lava` is shared by their aftermaths — its magnitude and reach are our own
 //! guess, untraced.
@@ -49,6 +49,9 @@ pub const SHAKE_HALF_WIDTH_CELLS: i32 = 8;
 pub struct Earthquake {
     /// Turns done.
     turn: u32,
+    /// Its roll, 0-3: the sunk half and the fissure.
+    #[serde(default)]
+    way: u8,
 }
 
 /// Cast by tribe `owner` at `at` (world units).
@@ -72,15 +75,19 @@ impl Earthquake {
         rng: &mut Lcg,
     ) -> Vec<WorldEvent> {
         let mut events = Vec::new();
+        if self.turn == 0 {
+            self.way = (rng.next_u32() & 3) as u8;
+        }
         if self.turn == SINK_AT {
             let cell = (cell_of(at.0), cell_of(at.1));
-            events.push(WorldEvent::Terrain(TerrainChange::Raise {
+            events.push(WorldEvent::Terrain(TerrainChange::Sink {
                 at: cell,
                 radius: SINK_RADIUS_CELLS,
                 by: -SINK_AMOUNT,
+                way: self.way,
             }));
             let size = world.terrain.size() as i32;
-            let (strip, ends) = fissure(cell, (rng.next_u32() & 3) as u8, size);
+            let (strip, ends) = fissure(cell, self.way, size);
             for end in ends {
                 if rng.next_u32() & 1 == 0 && all_land(world, end) {
                     let from = crate::lava::cell_centre(end, size);
@@ -140,23 +147,35 @@ impl Earthquake {
 
 type Cell = (i32, i32);
 
-/// The cells of a fissure round `cell` lying way `way` (0-3) on a `size`-cell torus, and the two ends of the long edge
-/// its flows start from: along z or x (bit 0), that edge on one side or the other (bit 1).
+/// Whether a height point at offset `(dx, dz)` from the cast cell is in the half `way` sinks (rev/fire.md "Earthquake
+/// lava flows", the table of the 4 ways [exe]): 0 z < 0, 1 x >= 0, 2 z >= 0, 3 x < 0.
+pub fn in_sunk_half(way: u8, (dx, dz): (i32, i32)) -> bool {
+    match way & 3 {
+        0 => dz < 0,
+        1 => dx >= 0,
+        2 => dz >= 0,
+        _ => dx < 0,
+    }
+}
+
+/// The cells of the fissure of way `way` (0-3) round `cell` on a `size`-cell torus, and the two ends of the long
+/// edge its flows start from (rev/fire.md "Earthquake lava flows" [exe]): along x (ways 0, 2) or z (1, 3), cells
+/// -5..4 along and -1..0 across, the flows from across 0 (ways 0, 1) or -1 (2, 3).
 fn fissure(cell: Cell, way: u8, size: i32) -> (Vec<Cell>, [Cell; 2]) {
     let (across, along) = FISSURE_CELLS;
     let at = |a: i32, l: i32| {
-        let (dx, dz) = if way & 1 == 0 { (a, l) } else { (l, a) };
+        let (dx, dz) = if way & 1 == 0 { (l, a) } else { (a, l) };
         (
-            (cell.0 + dx - 1).rem_euclid(size),
-            (cell.1 + dz - 1).rem_euclid(size),
+            (cell.0 + dx).rem_euclid(size),
+            (cell.1 + dz).rem_euclid(size),
         )
     };
-    let l0 = 1 - along / 2;
-    let strip = (0..across)
+    let l0 = -along / 2;
+    let strip = (-across + 1..=0)
         .flat_map(|a| (l0..l0 + along).map(move |l| (a, l)))
         .map(|(a, l)| at(a, l))
         .collect();
-    let edge = if way & 2 == 0 { 0 } else { across - 1 };
+    let edge = if way & 2 == 0 { 0 } else { -1 };
     (strip, [at(edge, l0), at(edge, l0 + along - 1)])
 }
 
@@ -227,11 +246,13 @@ mod tests {
     }
 
     #[test]
-    fn sinks_the_centre_and_opens_a_lava_fissure_at_turn_60() {
+    fn sinks_the_half_its_roll_picks_and_opens_a_lava_fissure_at_turn_60() {
         let mut map = bare();
         map.add_effect(effect(TribeId::Blue, AT));
         map.run(Ticks::new(SINK_AT + 1));
-        assert!(map.terrain.get(64, 64) < 700, "the centre sank");
+        let sunk = [(0, -3), (3, 0), (0, 3), (-3, 0)]
+            .map(|(dx, dz)| map.terrain.get(64 + dx, 64 + dz) < 700);
+        assert_eq!(sunk.iter().filter(|&&s| s).count(), 1, "one half: {sunk:?}");
         assert!(
             map.effects
                 .entries()
@@ -249,7 +270,10 @@ mod tests {
             assert!(ends.iter().all(|e| strip.contains(e)) && ends[0] != ends[1]);
         }
         let flows = |map: &GameMap, seed: u32| {
-            let mut quake = Earthquake { turn: SINK_AT };
+            let mut quake = Earthquake {
+                turn: SINK_AT,
+                way: (seed & 3) as u8,
+            };
             let events = quake.turn(AT, TribeId::Blue.into(), map, &mut Lcg(seed));
             let lava = |e: &&WorldEvent| matches!(e, WorldEvent::SpawnEffect(e) if matches!(e.kind, EffectKind::Lava(_)));
             events.iter().filter(lava).count() - 1
@@ -259,6 +283,21 @@ mod tests {
         assert_eq!(counts, [0, 1, 2].into());
         let sea = GameMap::bare("sea", Heightmap::new(128), Vec::new());
         assert!((0..50).all(|s| flows(&sea, s) == 0));
+    }
+
+    #[test]
+    fn the_four_ways_follow_the_original_s_table() {
+        assert!(in_sunk_half(0, (5, -1)) && !in_sunk_half(0, (5, 0)));
+        assert!(in_sunk_half(1, (0, -7)) && !in_sunk_half(1, (-1, 0)));
+        assert!(in_sunk_half(2, (-9, 0)) && !in_sunk_half(2, (0, -1)));
+        assert!(in_sunk_half(3, (-1, 9)) && !in_sunk_half(3, (0, 0)));
+        let ends = |way| fissure((10, 10), way, 128).1;
+        assert_eq!(ends(0), [(5, 10), (14, 10)]);
+        assert_eq!(ends(1), [(10, 5), (10, 14)]);
+        assert_eq!(ends(2), [(5, 9), (14, 9)]);
+        assert_eq!(ends(3), [(9, 5), (9, 14)]);
+        let (strip, _) = fissure((10, 10), 0, 128);
+        assert!(strip.contains(&(5, 9)) && strip.contains(&(14, 10)) && !strip.contains(&(15, 10)));
     }
 
     #[test]

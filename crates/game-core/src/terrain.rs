@@ -200,9 +200,34 @@ impl Heightmap {
     }
 
     pub fn raise(&mut self, center: (i32, i32), radius: i32, amount: i32) -> DirtyRect {
-        self.apply_brush(center, radius, |h, f| {
-            (h as i32 + amount * f / 256).clamp(0, MAX_HEIGHT as i32) as u16
-        })
+        self.raise_where(center, radius, amount, |_| true)
+    }
+
+    /// `raise`, only on the height points whose offset from `center` passes `keep`.
+    pub fn raise_where(
+        &mut self,
+        center: (i32, i32),
+        radius: i32,
+        amount: i32,
+        keep: impl Fn((i32, i32)) -> bool,
+    ) -> DirtyRect {
+        let r2 = radius * radius;
+        for dz in -radius..=radius {
+            for dx in -radius..=radius {
+                let d2 = dx * dx + dz * dz;
+                if d2 > r2 || !keep((dx, dz)) {
+                    continue;
+                }
+                let falloff = 256 - d2 * 256 / (r2 + 1);
+                let (x, z) = (center.0 + dx, center.1 + dz);
+                let h = (self.get(x, z) as i32 + amount * falloff / 256).clamp(0, MAX_HEIGHT as i32);
+                self.set(x, z, h as u16);
+            }
+        }
+        DirtyRect {
+            min: (center.0 - radius, center.1 - radius),
+            max: (center.0 + radius, center.1 + radius),
+        }
     }
 
     /// Set every cell in the radius to the center height (Flatten spell).

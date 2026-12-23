@@ -118,6 +118,13 @@ pub enum TerrainChange {
         radius: i32,
         by: i32,
     },
+    /// Earthquake's sink: the raise brush on the half of its disc `way` picks (`earthquake::in_sunk_half`).
+    Sink {
+        at: Cell,
+        radius: i32,
+        by: i32,
+        way: u8,
+    },
     /// One turn of a flatten (`flatten::apply`).
     Flatten {
         at: (u16, u16),

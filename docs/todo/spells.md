@@ -49,10 +49,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Tune the `[ours]` numbers (`GATHERING`, `STALEMATE`, the wedge layout) in play.
 
 ## Earthquake and lava
-- [ ] Earthquake's sink is the half of the 8-cell disc picked by the fissure's own roll, the fissure along its
-  straight edge (rev/fire.md "Earthquake lava flows", table of the 4 ways); ours sinks the whole disc and rolls
-  the fissure separately. (Flow directions: `lava::downhill` reading the live ground matches the original, which
-  recomputes them around every height edit once a turn.)
 
 ## Blast
 - [ ] Re-check in play whether Blast still feels inconsistent ("sometimes too powerful, sometimes not enough",

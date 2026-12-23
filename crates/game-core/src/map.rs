@@ -3628,6 +3628,14 @@ impl GameMap {
             WorldEvent::Terrain(TerrainChange::Raise { at, radius, by }) => {
                 Some(self.terrain.raise(at, radius, by))
             }
+            WorldEvent::Terrain(TerrainChange::Sink {
+                at,
+                radius,
+                by,
+                way,
+            }) => Some(self.terrain.raise_where(at, radius, by, |d| {
+                crate::earthquake::in_sunk_half(way, d)
+            })),
             WorldEvent::Terrain(TerrainChange::Flatten {
                 at,
                 height,
