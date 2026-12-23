@@ -562,7 +562,7 @@ fn apply(
             game.autosave.0 = !game.autosave.0;
         }
         Some(Outcome::CycleSpeed { back }) => {
-            game.speed.cycle(back);
+            game.speed.cycle(back, game.dev.0);
         }
         Some(Outcome::CycleVolume(slot)) => {
             let level = game.mixer.level_mut(slot);

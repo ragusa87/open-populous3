@@ -637,10 +637,10 @@ the end dialog instead, which shows every tribe (outcome.md). Not yet: hiding th
 ## Game speed (`game_speed.rs`)
 P pauses the simulation only: the camera, hovering, selecting and the HUD keep working, units and their
 animations stand still (the drawn moment `SimNow` stops, the glide between ticks holds). Shift + `+` / `-` (or the
-numpad's) step the speed through x1, x2, x4, x8 and resume; the pause menu's Game speed entry cycles it;
-`GAME_SPEED=0|1|2|4|8` sets the start. A label at the top of the view says "Paused" or "Speed xN" when not x1.
-The original steps x1 to x5 one at a time (x33 in its cheat mode), not in the tutorial, and in a networked game
-only in cheat mode (rev/ui.md "Pause, game speed and cheat-mode keys").
+numpad's) step the speed through x1 to x5 one at a time and resume, as the original, not in the tutorial (x1, x2, x4,
+x8 in dev mode, `game_speed::speeds`); the pause menu's Game speed entry cycles it; `GAME_SPEED=0..8` sets the
+start. A label at the top of the view says "Paused" or "Speed xN" when not x1. The original also steps x33 in its
+cheat mode, and in a networked game only in cheat mode (rev/ui.md "Pause, game speed and cheat-mode keys").
 The clock (`SimClock::steps_due`) runs whole tick times (1/12 s), each running the speed's number of ticks, at
 most 4 tick times a frame (a slow frame drops the rest rather than catching up); units glide from where they were
 before the frame's ticks. Everything in the world (flames, smoke, dust, nods, shakes) follows simulation time and

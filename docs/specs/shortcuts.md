@@ -24,7 +24,7 @@ A binding needs exactly its modifiers (Ctrl+Left is not Left), Alt ignored; a ch
 |---|---|---|
 | Esc | in-game menu | pause menu (`menu/`) |
 | P | pause | same (the simulation only, `game_speed.rs`) |
-| Shift + `+` / `-` | game speed up / down: x1 to x5 one step a key, not in the tutorial ([exe] rev/ui.md "Pause, game speed and cheat-mode keys") | same (x1, x2, x4, x8) |
+| Shift + `+` / `-` | game speed up / down: x1 to x5 one step a key, not in the tutorial ([exe] rev/ui.md "Pause, game speed and cheat-mode keys") | same; in dev mode x1, x2, x4, x8 |
 | `+` / `-` | zoom in / out | - (wheel, Ctrl+PgUp/PgDn) |
 | F1 | encyclopedia (a toggle; the panel has no book button, its "?" is the other way in, [exe] rev/ui.md "Encyclopaedia: the query button, inline pictures, the site's area") | same, on what the pointer is over (`encyclopaedia/`) |
 | Enter | world view / normal view | toggles the planet view (the globe), through the camera's rise, the morph and back (`planet_view::globe`); on it the arrows turn the globe north-up [ours], a left drag spins it, a right click turns it there and zooms in; a right click on the minimap does the same as Enter |

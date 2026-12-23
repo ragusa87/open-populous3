@@ -1,18 +1,25 @@
-//! Game speed: the simulation paused or run 1, 2, 4 or 8 ticks per tick time (`SimClock::steps_due`). The
-//! camera, the HUD and purely visual motion keep their pace. P pauses, Shift + `+` / `-` (and the numpad's)
-//! change the speed, as in the original; the pause menu cycles it; `GAME_SPEED=0|1|2|4|8` sets the start.
-//! A label at the top of the view shows it when not normal.
+//! Game speed: the simulation paused or run several ticks per tick time (`SimClock::steps_due`): x1 to x5 one at a
+//! time as the original, x1, x2, x4, x8 in dev mode. The camera, the HUD and purely visual motion keep their pace.
+//! P pauses, Shift + `+` / `-` (and the numpad's) change the speed; the pause menu cycles it; `GAME_SPEED=0..8`
+//! sets the start. A label at the top of the view shows it when not normal.
 
 use crate::hud::{PANEL_WIDTH, RightOfPanel};
 use crate::keymap::{Shortcut, Shortcuts};
 use bevy::prelude::*;
 
-pub const SPEEDS: [u8; 4] = [1, 2, 4, 8];
+/// The original's speeds (rev/ui.md "Pause, game speed and cheat-mode keys" [exe]), and ours in dev mode.
+pub const SPEEDS: [u8; 5] = [1, 2, 3, 4, 5];
+pub const DEV_SPEEDS: [u8; 4] = [1, 2, 4, 8];
+
+/// The speeds to step through.
+pub fn speeds(dev: bool) -> &'static [u8] {
+    if dev { &DEV_SPEEDS } else { &SPEEDS }
+}
 
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameSpeed {
     pub paused: bool,
-    /// Ticks per tick time, one of `SPEEDS`.
+    /// Ticks per tick time, one of `speeds`.
     pub times: u8,
 }
 
@@ -32,7 +39,7 @@ impl GameSpeed {
                 paused: true,
                 times: 1,
             },
-            Some(n) if SPEEDS.contains(&n) => GameSpeed {
+            Some(n) if (1..=8).contains(&n) => GameSpeed {
                 paused: false,
                 times: n,
             },
@@ -49,32 +56,34 @@ impl GameSpeed {
         self.paused = !self.paused;
     }
 
-    /// One step faster (it also resumes), up to the fastest.
-    pub fn faster(&mut self) {
+    /// One step faster through `speeds(dev)` (it also resumes), up to the fastest.
+    pub fn faster(&mut self, dev: bool) {
         self.paused = false;
-        self.times = SPEEDS
+        let top = *speeds(dev).last().unwrap();
+        self.times = speeds(dev)
             .iter()
             .copied()
             .find(|&s| s > self.times)
-            .unwrap_or(self.times);
+            .unwrap_or(top.min(self.times.max(1)));
     }
 
-    /// One step slower (it also resumes), down to normal.
-    pub fn slower(&mut self) {
+    /// One step slower through `speeds(dev)` (it also resumes), down to normal.
+    pub fn slower(&mut self, dev: bool) {
         self.paused = false;
-        self.times = SPEEDS
+        self.times = speeds(dev)
             .iter()
             .rev()
             .copied()
             .find(|&s| s < self.times)
-            .unwrap_or(self.times);
+            .unwrap_or(1);
     }
 
-    /// Next speed round the list, for the menus; `back`: the previous one.
-    pub fn cycle(&mut self, back: bool) {
-        let n = SPEEDS.len();
-        let i = SPEEDS.iter().position(|&s| s == self.times).unwrap_or(0);
-        self.times = SPEEDS[if back { (i + n - 1) % n } else { (i + 1) % n }];
+    /// Next speed round `speeds(dev)`, for the menus; `back`: the previous one.
+    pub fn cycle(&mut self, back: bool, dev: bool) {
+        let list = speeds(dev);
+        let n = list.len();
+        let i = list.iter().position(|&s| s >= self.times).unwrap_or(n - 1);
+        self.times = list[if back { (i + n - 1) % n } else { (i + 1) % n }];
     }
 
     /// What the top of the view shows; None at normal speed.
@@ -110,6 +119,7 @@ fn speed_keys(
     keys: Shortcuts,
     mut speed: ResMut<GameSpeed>,
     map: Option<Res<crate::world::CurrentMap>>,
+    dev: Res<crate::keymap::DevMode>,
 ) {
     if keys.just_pressed(Shortcut::Pause) {
         speed.toggle_pause();
@@ -118,10 +128,10 @@ fn speed_keys(
         return;
     }
     if keys.just_pressed(Shortcut::Faster) {
-        speed.faster();
+        speed.faster(dev.0);
     }
     if keys.just_pressed(Shortcut::Slower) {
-        speed.slower();
+        speed.slower(dev.0);
     }
 }
 
@@ -175,20 +185,40 @@ mod tests {
     #[test]
     fn faster_and_slower_step_through_the_speeds_and_resume() {
         let mut s = GameSpeed::default();
-        s.faster();
-        s.faster();
+        s.faster(true);
+        s.faster(true);
         assert_eq!(s.ticks_per_step(), 4);
-        s.faster();
-        s.faster();
+        s.faster(true);
+        s.faster(true);
         assert_eq!(s.times, 8, "capped");
         s.toggle_pause();
         assert_eq!(s.ticks_per_step(), 0);
-        s.slower();
+        s.slower(true);
         assert_eq!((s.paused, s.times), (false, 4), "slower resumes");
         for _ in 0..5 {
-            s.slower();
+            s.slower(true);
         }
         assert_eq!(s.times, 1);
+    }
+
+    #[test]
+    fn without_dev_mode_it_steps_one_at_a_time_up_to_five() {
+        let mut s = GameSpeed::default();
+        let seen: Vec<u8> = (0..6)
+            .map(|_| {
+                s.faster(false);
+                s.times
+            })
+            .collect();
+        assert_eq!(seen, [2, 3, 4, 5, 5, 5]);
+        s.slower(false);
+        assert_eq!(s.times, 4);
+        let mut fast = GameSpeed {
+            paused: false,
+            times: 8,
+        };
+        fast.slower(false);
+        assert_eq!(fast.times, 5, "from a dev speed, down into the list");
     }
 
     #[test]
@@ -197,10 +227,12 @@ mod tests {
             paused: false,
             times: 8,
         };
-        s.cycle(false);
+        s.cycle(false, true);
         assert_eq!(s.times, 1);
-        s.cycle(true);
+        s.cycle(true, true);
         assert_eq!(s.times, 8, "backwards wraps too");
+        s.cycle(false, false);
+        assert_eq!(s.times, 1, "past x5 wraps without dev mode");
         assert_eq!(
             GameSpeed::from_env(Some("4")),
             GameSpeed {
@@ -209,8 +241,9 @@ mod tests {
             }
         );
         assert_eq!(GameSpeed::from_env(Some("0")).ticks_per_step(), 0);
+        assert_eq!(GameSpeed::from_env(Some("3")).times, 3);
         assert_eq!(
-            GameSpeed::from_env(Some("3")),
+            GameSpeed::from_env(Some("9")),
             GameSpeed::default(),
             "not a speed"
         );
