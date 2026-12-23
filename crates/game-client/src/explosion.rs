@@ -370,7 +370,11 @@ fn fly(
             explosion.landed += 1;
             let cell = (at.x.floor() as i32, at.y.floor() as i32);
             if !game_core::unit::is_sea(&map.0.terrain, cell) {
-                dust.write(DustAt { at, born: now.tick });
+                dust.write(DustAt {
+                    at,
+                    born: now.tick,
+                    look: default(),
+                });
                 sounds.write(PlaySound::at(SoundCue::DebrisLands, at));
             }
         }

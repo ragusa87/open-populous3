@@ -632,9 +632,8 @@ A unit off the ground (`Motion::height` set) moves freely, every tick before its
   is set by the Ghost Army spell (spells.md "Ghost Army", `game_core::ghost_army`), never expiring on its own. Another tribe's invisible
   people are not drawn at all, nor their shadow or markers, and cannot be hovered (`units::unseen`, rev/orders.md
   "Order validation: invisible enemies, wildmen, empty trees"). Not
-  yet: the low-health sound and (spells.md
-  "Ghost Army") a ghost's own death cue (a sound and a short generic flash in the original, instead of the normal
-  spirit-rise) and Ghost Army's own tick-1 cosmetic mist burst. Sandbox Units has each
+  yet: the low-health sound. A ghost dying puffs up mist instead of the spirit-rise (spells.md
+  "Ghost Army"). Sandbox Units has each
   follower kind with each marker, then all at once.
 - Dust (`units/dust.rs`, cosmetic, simulation time: shown once the unit is drawn landed): when a unit stops landing, 10 soft generated motes spread 0.4 cell
   around its feet, rise 0.1, grow and fade over 0.8 s, facing the camera and pulled towards it like the sprites.

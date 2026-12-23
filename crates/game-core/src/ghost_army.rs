@@ -1,8 +1,7 @@
 //! Ghost Army (docs/plans/ghost.md, rev/spell-effects.md "Ghost Army mechanics", "Per spell" 9): aimed at a point
 //! like a blast. A one-shot, 5-tick controller (`Cast`, shaped like `angel_of_death::Cast`): the first 4 ticks are
-//! no-ops here (the original's own tick-1 cosmetic mist burst is deferred — no sound system and no reusable
-//! "flash"/puff primitive exist in this codebase yet to draw either that or a ghost's own death cue with), the
-//! last does the real work:
+//! no-ops here (the client draws the mist of the first and the puff of a dying ghost), the last does the real
+//! work:
 //! - Scans the caster's own living units (an existing ghost counts too — "nothing excludes it", traced) in the
 //!   cast point's 3 × 3 cells (`nearest::in_block`) and picks whichever present kind has the lowest
 //!   `KindStats::ghost_cast` priority (shaman > firewarrior/preacher/spy/warrior > brave; ties and "nothing
