@@ -162,20 +162,21 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
 - Space turns it a quarter turn (facing + 2).
 - On the planet view it follows the globe's cell under the pointer instead, drawn as cells over the globe and
   placed by a left click the same way (ui-and-editor.md "Planet view").
-- Parts of the footprint that cannot be built on are drawn red: sea, ground too steep (height spread inside the
-  footprint over a threshold to tune; smaller unevenness is fine, the braves flatten it), another building or
-  construction site, a tree that still has wood (size > 0). Any red part blocks placement. A boat hut is also all
-  red unless its jetty side is over the sea and its door side on land; its blueprint turns itself to fit. All red
-  too, the same as too-steep ground, where it would wall shut a door - its own (an existing building already
-  covers where its door would open) or a standing neighbour's (`placement::door_blocked`, kept in step with
-  `can_place`'s own refusal, "Doors" below - fixed 2026-11-10, having been added to `can_place` after the
-  blueprint's own red-or-white preview was written, so it used to show white right up until a click there
-  silently did nothing). All red as well where its walls would share a side with another building's or plan's
-  (`placement::walls_touch`): a free cell always runs between two buildings, so walkers pass between them. In the
-  original levels, no two of the 593 buildings within 3 cells of each other stand wall to wall (284 with exactly
-  one cell between, 4 touching only at a corner, allowed too); the original's own placement rule is not traced
-  (a candidate: the ring bit 0x4 of the per-type shape mask, rev/buildings.md "The queue at the door"; nor
-  whether it keeps the walls or the whole footprints apart).
+- Parts of the footprint that cannot be built on are drawn red: sea, another building or construction site, a tree
+  that still has wood (size > 0), unexplored land. Any red part blocks placement. All of it is red when the plan as
+  a whole is refused (`placement::plan_refused`, rev/buildings.md "Building placement: spacing, facing, footprints,
+  styles, add-ons" [exe]):
+  - a footprint cell's corners differ by more than 160 in height (smaller unevenness is fine, the braves flatten it);
+  - a footprint cell would be, or touch, even by a corner, another building's or plan's (another tribe's drum tower
+    plan may be touched): a free cell always runs between two buildings, so walkers pass and no door is walled shut;
+  - no own complete building (or medium or large hut still building) nor own reincarnation site exactly 4 cells
+    from a footprint cell (7 too for a boat hut); drum towers and walls may stand anywhere;
+  - the tribe already has 80 buildings and plans;
+  - a boat hut has its jetty side off the sea or its door side off the land (its blueprint turns itself to fit); any
+    other kind has sea in the cells around its footprint.
+
+  The sandboxes skip the distance to an own building and the 80 [ours, `GameMap::build_anywhere`]. A hut growing in
+  place checks only the ground and the spacing.
 - A left click on a valid spot places it (`Command::PlaceBuilding { player, kind, x, z, facing, braves }`): the
   blueprint stays drawn on the ground as a construction site, a `Building` with a `stage` (Blueprint / Under
   construction / Built / Dismantling) and its wood counts. A size-0 tree under it stays invisible and does not grow back while covered.
@@ -206,14 +207,8 @@ Done:
 - `game_core::placement`: `blocked_at(map, point)` (Sea: drawn height < 1; Building: `Building::covers` its turned
   footprint; Site: within `SPAWN_FLAT_RADIUS` of a reincarnation site; Tree: a cell with a tree that has wood; Campfire: its cell; Totem: within
   `worship::TOTEM_MARGIN` of a totem not sunk yet, `GameMap::totem_at`),
-  `too_steep` (height points under the footprint spread more than `STEEP_SPREAD` = 200, placeholder; the original
-  tests each footprint cell's own corner spread against `BUILD_ALT_DIFF2` 160, rev/buildings.md "Building
-  placement: spacing, facing, footprints, styles, add-ons"), `shore_ok`,
-  `door_blocked` [ours: not traced as a rule from the original's own placement code - a one-off check this
-  session over every original level's own layout found none of its 598 standing buildings, over 43 levels, with
-  its door already walled by another, consistent with this being how the original avoids the same stuck-worker
-  bug, though it was never traced at the exe level; refine or drop if a spec session finds otherwise] (neither the
-  new building nor any standing one may end up with its door cell walled by the other), `walls_touch`, `can_place`.
+  `too_steep`, `shore_ok`, `too_close`, `too_far`, `at_most`, `plan_refused` (all of them), `can_place` (the ground
+  and the spacing) and `can_plan` (a new plan: those, near enough, not too many).
 - Boat hut (`shore_ok`): its jetty is local +z, its door local -z (all 11 boat huts of the levels: only sea within
   2.5 cells past +z, land past -z). A cell past the jetty side, the middle and at least one corner must be sea (a
   loaded level's levelling lifts one corner of level 10's hut off the sea); a cell past the door side, no sea.

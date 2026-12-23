@@ -1303,11 +1303,11 @@ impl GameMap {
 
     /// A bounded number of randomized nearby spots around this tribe's base (rev/ai.md: "a
     /// bounded number of randomized nearby guesses, not a flood-fill or real pathfinding search"), the
-    /// first that `can_place` accepts.
+    /// first that `placement::can_plan` accepts.
     fn ai_place_building(&mut self, owner: TribeId, kind: BuildingKind) -> Option<usize> {
         let base = self.ai_base(owner)?;
         let size = self.terrain.size() as i32;
-        for _ in 0..24 {
+        for _ in 0..48 {
             let dx = (self.rng.next_u32() % 17) as i32 - 8;
             let dz = (self.rng.next_u32() % 17) as i32 - 8;
             let cell = (

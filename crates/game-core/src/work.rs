@@ -15,7 +15,7 @@
 use crate::building::{Building, BuildingId, BuildingKind, DOOR_GAP, Stage};
 use crate::command::Command;
 use crate::map::{GameMap, torus_dist2};
-use crate::placement::can_place;
+use crate::placement::can_plan;
 use crate::slots;
 use crate::terrain::DirtyRect;
 use crate::time::Countdown;
@@ -67,7 +67,7 @@ impl GameMap {
         facing: u8,
     ) -> Option<BuildingId> {
         let b = Building::placed(kind, player, at.0, at.1, facing % 8, &self.terrain);
-        if self.balance.wood.building(kind) == 0 || !can_place(self, &b, None) {
+        if self.balance.wood.building(kind) == 0 || !can_plan(self, &b) {
             return None;
         }
         if let Some(t) = self.tribe_state.get_mut(player.as_usize()) {
@@ -149,7 +149,7 @@ impl GameMap {
             return Vec::new();
         };
         let b = Building::placed(kind, player, at.0, at.1, facing % 8, &self.terrain);
-        if self.balance.wood.building(kind) == 0 || !can_place(self, &b, None) {
+        if self.balance.wood.building(kind) == 0 || !can_plan(self, &b) {
             return Vec::new();
         }
         self.orders_to_build(&b, units)

@@ -109,6 +109,10 @@ pub struct GameMap {
     /// The tutorial's own rules are on (rev/levels.md "Campaign progress and the tutorial flag"): set for
     /// the tutorial level (79). Read by Blast's own blast (`blast::spell_config`) and the sermons' first check.
     pub tutorial: bool,
+    /// Plans may be placed anywhere, as many as wanted, not only near an own building (`placement::too_far`,
+    /// `placement::at_most`): the sandboxes [ours].
+    #[serde(default)]
+    pub build_anywhere: bool,
     /// The simple blasts' recent pushes, for the debug overlay only: never read by the simulation, nor saved.
     #[serde(skip)]
     pub blast_pushes: Vec<BlastPush>,
@@ -317,6 +321,7 @@ impl GameMap {
             object_bank: 0,
             shaman_omni: false,
             tutorial: false,
+            build_anywhere: true,
             blast_pushes: Vec::new(),
             fog: None,
             effects: Registry::default(),
@@ -420,6 +425,7 @@ impl GameMap {
             object_bank: 0,
             shaman_omni: false,
             tutorial: false,
+            build_anywhere: false,
             blast_pushes: Vec::new(),
             fog: None,
             effects: Registry::default(),
@@ -747,10 +753,13 @@ impl GameMap {
             terrain.set(x, z, v);
         }
         let sites = generated_sites(&terrain);
-        GameMap::bare(format!("Generated #{seed}"), terrain, sites)
-            .with_shamans()
-            .with_trees(seed, 60)
-            .with_shading()
+        GameMap {
+            build_anywhere: false,
+            ..GameMap::bare(format!("Generated #{seed}"), terrain, sites)
+        }
+        .with_shamans()
+        .with_trees(seed, 60)
+        .with_shading()
     }
 
     /// Test ground for walking: a small flat island around the player's site at the centre, a gentle

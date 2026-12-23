@@ -7,14 +7,10 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 ## Placing plans
 - [ ] The guard post's own marks while its plan is held (rev/ui.md "Holding a building plan";
   [buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
-- [ ] Blueprint: tune `STEEP_SPREAD` (200, placeholder); check the door side (local -z) of kinds other than the boat
+- [ ] Blueprint: say why a spot is refused (too close, too far, water, too steep, obstacle...: the original's messages,
+  rev/buildings.md "Building placement: spacing, facing, footprints, styles, add-ons"); check the door side (local -z) of kinds other than the boat
   hut against the original objects ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
-- [ ] Spacing between buildings (rev/buildings.md "Building placement: spacing, facing, footprints, styles,
-  add-ons"): the original keeps **footprints** one cell apart, diagonals included (the 3 x 3 cells around each
-  footprint cell must hold no other building or plan; another tribe's drum tower plan is exempt), not walls.
-  Replace `placement::walls_touch` and `door_blocked` with that gap; also the NEAR rule (own building on the
-  perimeter at `NEAR_BLDG_CELLS` + 1, boat hut + 3), the 80-buildings-and-plans cap, and steepness per footprint
-  cell: corner spread > `BUILD_ALT_DIFF2` 160 (ours `STEEP_SPREAD` 200).
+- [ ] [spec] How a computer tribe picks a building's spot: ours tries 48 random cells within 8 of its base [guess].
 - [ ] Facing and footprints (same section): every kind rotates through 4 shapes from `objects/shapes.dat`; door
   side by facing 0 -z, 1 -x, 2 +z, 3 +x; facing per kind kept for the session, Space turns it (sound 0x26), world
   space. Footprints: huts/warrior/vault 3 x 3, tower/guard post 1, spy 2 x 2, temple 3 x 4, firewarrior 4 x 4, boat

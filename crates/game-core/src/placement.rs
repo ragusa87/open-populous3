@@ -3,12 +3,12 @@
 //! tree that still has wood, nor on ground too steep (the braves level small unevenness). A boat hut also needs the sea
 //! a cell past its jetty side (local +z: the middle and a corner at least) and dry land at its door
 //! (local -z): in the levels, all 11 boat huts have only sea within 2.5 cells past their +z side
-//! and land past their -z side. Nor where it would wall shut another standing building's door cell, nor with its
-//! own door already walled by one: a worker caught inside once the walls go up can only ever leave by the door
-//! (buildings.md "Walking around buildings"), so a sealed one traps whoever is in there for good. Nor with
-//! a walled cell sharing a side with another building's: a free cell always runs between two buildings, a
-//! path between them (`walls_touch`). Nor, for a human tribe on a level with fog of war, over land it has not
-//! explored yet (`fogged`).
+//! and land past their -z side. Every other kind keeps a cell of all land around it. Footprints stay a cell apart,
+//! diagonals too (`too_close`), so a walker always passes between two buildings and no door is walled shut. A new
+//! plan must also stand near an own building or the tribe's reincarnation site (`too_far`) and be at most the
+//! tribe's `MOST_BUILDINGS`th. Nor, for a human tribe on a level with fog of war, over land it has not
+//! explored yet (`fogged`). The rules: rev/buildings.md "Building placement: spacing, facing, footprints, styles,
+//! add-ons".
 //! Integers only.
 
 use crate::building::{Building, BuildingId, BuildingKind, Stage};
@@ -18,8 +18,14 @@ use crate::terrain::to_world;
 use crate::unit::{cell_of, torus_delta};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
-/// Largest height spread over a footprint the braves will level (placeholder to tune).
-pub const STEEP_SPREAD: u16 = 200;
+/// Largest height spread of a footprint cell's corners the braves will level: `BUILD_ALT_DIFF2` [exe].
+pub const STEEP_SPREAD: u16 = 160;
+/// A tribe's buildings and plans, at most [exe].
+pub const MOST_BUILDINGS: usize = 80;
+/// How far a new plan may stand from an own building: `NEAR_BLDG_CELLS` (file 3) and a cell; a boat hut also this
+/// many cells more.
+pub const NEAR_CELLS: i32 = 3;
+pub const BOAT_HUT_NEAR_MORE: i32 = 3;
 
 /// Why a ground point cannot be built on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -69,28 +75,18 @@ pub fn blocked_at(map: &GameMap, p: (u16, u16), except: Option<BuildingId>) -> O
     }
 }
 
-/// Whether the height points under `b`'s footprint differ by more than `STEEP_SPREAD`.
+/// Whether a cell of `b`'s footprint has corners differing by more than `STEEP_SPREAD`.
 pub fn too_steep(map: &GameMap, b: &Building) -> bool {
-    let unit = WORLD_UNITS_PER_CELL as i32;
-    let f = b.kind.footprint();
-    let r = (f.half.0.abs() + f.offset.0.abs()).max(f.half.1.abs() + f.offset.1.abs()) / unit + 1;
-    let (cx, cz) = b.centre();
-    let (cx, cz) = (cx as i32 / unit, cz as i32 / unit);
-    let size = map.terrain.size() as i32;
-    let heights = (cz - r..=cz + r + 1)
-        .flat_map(|z| (cx - r..=cx + r + 1).map(move |x| (x, z)))
-        .filter(|&(x, z)| {
-            b.covers(
-                (
-                    (x.rem_euclid(size) * unit) as u16,
-                    (z.rem_euclid(size) * unit) as u16,
-                ),
-                0,
-            )
+    b.walled_cells(map.terrain.size() as i32)
+        .into_iter()
+        .any(|(x, z)| {
+            let corners =
+                [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dz)| map.terrain.get(x + dx, z + dz));
+            let (lo, hi) = corners
+                .iter()
+                .fold((u16::MAX, 0), |(lo, hi), &h| (lo.min(h), hi.max(h)));
+            hi - lo > STEEP_SPREAD
         })
-        .map(|(x, z)| map.terrain.get(x, z));
-    let (lo, hi) = heights.fold((u16::MAX, 0), |(lo, hi), h| (lo.min(h), hi.max(h)));
-    hi > lo && hi - lo > STEEP_SPREAD
 }
 
 /// The points (world units) a cell past the middle and the corners of `b`'s side at local
@@ -108,10 +104,13 @@ fn beyond_side(b: &Building, z_sign: i32) -> [(u16, u16); 3] {
 
 /// Whether `b` stands right by the water the way its kind needs: a boat hut with the sea past the
 /// middle and at least one corner of its jetty side (a loaded level's levelling can lift one corner
-/// off the sea) and no sea past its door side; any other building always.
+/// off the sea) and no sea past its door side; any other building with all land in the cells around its footprint.
 pub fn shore_ok(map: &GameMap, b: &Building) -> bool {
     if b.kind != BuildingKind::BoatHut {
-        return true;
+        let size = map.terrain.size() as i32;
+        return b.walled_cells(size).into_iter().all(|(x, z)| {
+            (-1..=2).all(|dz| (-1..=2).all(|dx| !map.terrain.is_water(x + dx, z + dz)))
+        });
     }
     let sea = |p: (u16, u16)| map.terrain.is_water_at(p.0, p.1);
     let [left, middle, right] = beyond_side(b, 1).map(sea);
@@ -135,47 +134,91 @@ pub fn best_facing(map: &GameMap, b: &Building, preferred: u8) -> u8 {
         .unwrap_or(preferred)
 }
 
-/// The cell a building's door opens onto, wrapped.
-fn door_cell(b: &Building, size: i32) -> (i32, i32) {
-    let d = b.door();
-    (cell_of(d.0).rem_euclid(size), cell_of(d.1).rem_euclid(size))
+/// How far apart two cells are on a `size`-cell torus, along the axis they are farther on.
+fn cells_apart(a: (i32, i32), b: (i32, i32), size: i32) -> i32 {
+    let d = |p: i32, q: i32| (p - q).rem_euclid(size).min((q - p).rem_euclid(size));
+    d(a.0, b.0).max(d(a.1, b.1))
 }
 
-/// Whether placing `b` would wall shut a door: another standing building's (`b`'s footprint would cover
-/// that door's cell) or `b`'s own (an existing building already covers where its door would open).
-/// `except`: see `blocked_at`. Public so the client's blueprint preview can mark this in red too
-/// (`can_place` itself already refuses it either way; this just explains why).
-pub fn door_blocked(map: &GameMap, b: &Building, except: Option<BuildingId>) -> bool {
+/// Whether a footprint cell of `b` would be, or touch, even by a corner, another building's or plan's: a free cell
+/// always runs between two. Another tribe's drum tower plan may be closer, though not under it. `except`: see
+/// `blocked_at`. Public, like the others here, so the client's blueprint shows why `can_place` refuses.
+pub fn too_close(map: &GameMap, b: &Building, except: Option<BuildingId>) -> bool {
     let size = map.terrain.size() as i32;
-    let own_door = door_cell(b, size);
-    let walled = b.walled_cells(size);
-    map.buildings.iter().any(|o| {
-        Some(o.id) != except
-            && o.stage() != Stage::Blueprint
-            && (walled.contains(&door_cell(o, size)) || o.walled_cells(size).contains(&own_door))
-    })
-}
-
-/// Whether a walled cell of `b` would be, or share a side with, a walled cell of another building or plan:
-/// buildings never stand wall to wall, a walker always has the free cell between them. In the original
-/// levels no two of 593 buildings within 3 cells of each other do (284 with exactly one cell between, 4
-/// touching only at a corner, allowed here too); the original's own placement rule is not traced.
-/// `except`: see `blocked_at`.
-pub fn walls_touch(map: &GameMap, b: &Building, except: Option<BuildingId>) -> bool {
-    let size = map.terrain.size() as i32;
-    let near = |a: (i32, i32), o: (i32, i32)| {
-        let d = |p: i32, q: i32| (p - q).rem_euclid(size).min((q - p).rem_euclid(size));
-        d(a.0, o.0) + d(a.1, o.1) <= 1
-    };
-    let walled = b.walled_cells(size);
+    let cells = b.walled_cells(size);
     map.buildings
         .iter()
         .filter(|o| Some(o.id) != except)
         .any(|o| {
+            let exempt = o.kind == BuildingKind::DrumTower
+                && o.stage() == Stage::Blueprint
+                && o.owner != b.owner;
+            let gap = if exempt { 1 } else { 2 };
             o.walled_cells(size)
                 .iter()
-                .any(|&c| walled.iter().any(|&w| near(w, c)))
+                .any(|&c| cells.iter().any(|&w| cells_apart(w, c, size) < gap))
         })
+}
+
+/// Whether a new plan `b` stands too far from its tribe's own: none of its footprint cells has, exactly `NEAR_CELLS` + 1
+/// cells away, an own building's (complete, or a medium or large hut still building) or the tribe's reincarnation
+/// site. A drum tower or a wall piece may stand anywhere, a boat hut `BOAT_HUT_NEAR_MORE` farther.
+pub fn too_far(map: &GameMap, b: &Building) -> bool {
+    if map.build_anywhere || matches!(b.kind, BuildingKind::DrumTower | BuildingKind::WallPiece) {
+        return false;
+    }
+    let size = map.terrain.size() as i32;
+    let cells = b.walled_cells(size);
+    let near = |c: (i32, i32)| {
+        cells.iter().any(|&w| {
+            let d = cells_apart(w, c, size) - 1;
+            d == NEAR_CELLS
+                || (b.kind == BuildingKind::BoatHut && d == NEAR_CELLS + BOAT_HUT_NEAR_MORE)
+        })
+    };
+    let own = map.buildings.iter().filter(|o| {
+        o.owner == b.owner
+            && o.kind != BuildingKind::WallPiece
+            && (o.stage() == Stage::Built
+                || (matches!(o.kind, BuildingKind::Hut { size } if size > 1)
+                    && matches!(o.stage(), Stage::UnderConstruction { .. })))
+    });
+    let r = SPAWN_FLAT_RADIUS as i32;
+    let site_cells = map
+        .sites
+        .iter()
+        .filter(|s| b.owner == s.owner)
+        .flat_map(|s| {
+            let (x, z) = (cell_of(s.x), cell_of(s.z));
+            (-r..=r)
+                .flat_map(move |dz| (-r..=r).map(move |dx| (dx, dz)))
+                .filter(move |&(dx, dz)| dx * dx + dz * dz <= r * r)
+                .map(move |(dx, dz)| ((x + dx).rem_euclid(size), (z + dz).rem_euclid(size)))
+        });
+    !own.flat_map(|o| o.walled_cells(size))
+        .chain(site_cells)
+        .any(near)
+}
+
+/// Whether `b`'s tribe already has as many buildings and plans as it may.
+pub fn at_most(map: &GameMap, b: &Building) -> bool {
+    !map.build_anywhere
+        && map.buildings.iter().filter(|o| o.owner == b.owner).count() >= MOST_BUILDINGS
+}
+
+/// Whether something about the whole plan `b` refuses it, not the ground at one of its points: too steep, the shore,
+/// too close to another building or too far from its tribe's, or one too many.
+pub fn plan_refused(map: &GameMap, b: &Building) -> bool {
+    too_steep(map, b)
+        || !shore_ok(map, b)
+        || too_close(map, b, None)
+        || too_far(map, b)
+        || at_most(map, b)
+}
+
+/// Whether the plan `b` may be placed: `can_place`, near enough to its tribe's own, and not one too many.
+pub fn can_plan(map: &GameMap, b: &Building) -> bool {
+    can_place(map, b, None) && !too_far(map, b) && !at_most(map, b)
 }
 
 /// Whether the world point `p` is unexplored land to `b`'s owner (rev/fog-of-war.md "Fog of war": a human tribe
@@ -186,7 +229,7 @@ pub fn fogged(map: &GameMap, b: &Building, p: (u16, u16)) -> bool {
         .is_some_and(|t| map.fogged(t, (cell_of(p.0), cell_of(p.1))))
 }
 
-/// Whether `b` could be placed: steady ground and every point of its footprint free (sampled every
+/// Whether `b` could stand there, whatever its tribe has elsewhere: steady ground and every point of its footprint free (sampled every
 /// quarter cell). `except`: see `blocked_at`.
 pub fn can_place(map: &GameMap, b: &Building, except: Option<BuildingId>) -> bool {
     let f = b.kind.footprint();
@@ -202,10 +245,7 @@ pub fn can_place(map: &GameMap, b: &Building, except: Option<BuildingId>) -> boo
         .map(|(dx, dz)| (cx.wrapping_add(dx as u16), cz.wrapping_add(dz as u16)))
         .filter(|&p| b.covers(p, 0))
         .all(|p| blocked_at(map, p, except).is_none() && !fogged(map, b, p));
-    free &= !too_steep(map, b)
-        && shore_ok(map, b)
-        && !door_blocked(map, b, except)
-        && !walls_touch(map, b, except);
+    free &= !too_steep(map, b) && shore_ok(map, b) && !too_close(map, b, except);
     free
 }
 
@@ -312,57 +352,56 @@ mod tests {
     }
 
     #[test]
-    fn nothing_may_wall_a_door_shut_either_ones() {
+    fn a_free_cell_always_runs_between_two_buildings_corners_too() {
         let mut m = map();
         m.add_building(hut((40, 40)));
-        // The hut's door opens two cells south of its own corner (facing 0, local -z).
-        assert!(
-            !can_place(&m, &hut((40, 37)), None),
-            "would wall the standing hut's door shut"
-        );
-        assert!(
-            can_place(&m, &hut((40, 30)), None),
-            "far from its door: still fine"
-        );
+        for (x, z) in [(43, 40), (40, 43), (43, 43), (40, 37)] {
+            assert!(!can_place(&m, &hut((x, z)), None), "({x}, {z}) touches it");
+        }
+        for (x, z) in [(44, 40), (40, 44), (44, 44), (40, 36)] {
+            assert!(
+                can_place(&m, &hut((x, z)), None),
+                "({x}, {z}) leaves a cell"
+            );
+        }
         m.buildings.clear();
-        m.add_building(hut((40, 37)));
-        assert!(
-            !can_place(&m, &hut((40, 40)), None),
-            "its own door would already be walled"
-        );
-    }
-
-    #[test]
-    fn a_free_cell_always_runs_between_two_buildings() {
-        let mut m = map();
-        m.add_building(hut((40, 40)));
-        assert!(
-            !can_place(&m, &hut((43, 40)), None),
-            "walls side by side, no way between"
-        );
-        assert!(can_place(&m, &hut((44, 40)), None), "one free cell between");
-        assert!(
-            walls_touch(&m, &hut((40, 43)), None) && !walls_touch(&m, &hut((40, 44)), None),
-            "along z too"
-        );
-        assert!(
-            !walls_touch(&m, &hut((43, 43)), None),
-            "corner to corner is allowed"
-        );
-        m.buildings.clear();
-        let plan = Building::placed(
-            BuildingKind::Hut { size: 1 },
-            TribeId::Blue,
-            40 * 512,
-            40 * 512,
-            0,
-            &m.terrain,
-        );
-        m.add_building(plan);
+        let plan = |m: &GameMap, kind, owner| {
+            Building::placed(kind, owner, 40 * 512, 40 * 512, 0, &m.terrain)
+        };
+        let p = plan(&m, BuildingKind::Hut { size: 1 }, TribeId::Blue);
+        m.add_building(p);
         assert!(
             !can_place(&m, &hut((43, 40)), None),
             "a plan's future walls count too"
         );
+        m.buildings.clear();
+        let p = plan(&m, BuildingKind::DrumTower, TribeId::Red);
+        m.add_building(p);
+        assert!(can_place(&m, &hut((41, 41)), None) || can_place(&m, &hut((42, 42)), None));
+        assert!(!can_place(&m, &hut((40, 40)), None), "not over it");
+    }
+
+    #[test]
+    fn a_new_plan_stands_near_an_own_building_or_the_site_and_is_at_most_the_80th() {
+        let mut m = map();
+        m.sites.clear();
+        m.build_anywhere = false;
+        assert!(!can_plan(&m, &hut((40, 40))), "nothing of its own yet");
+        let tower = Building {
+            kind: BuildingKind::DrumTower,
+            ..hut((40, 40))
+        };
+        assert!(can_plan(&m, &tower), "a drum tower may stand anywhere");
+        m.add_building(hut((40, 40)));
+        assert!(can_plan(&m, &hut((44, 40))) && can_plan(&m, &hut((46, 40))));
+        assert!(!can_plan(&m, &hut((47, 40))), "too far");
+        let mut theirs = hut((44, 40));
+        theirs.owner = TribeId::Red.into();
+        assert!(!can_plan(&m, &theirs), "another tribe's does not count");
+        while m.buildings.len() < MOST_BUILDINGS {
+            m.add_building(hut((40, 40)));
+        }
+        assert!(!can_plan(&m, &hut((44, 40))));
     }
 
     #[test]
