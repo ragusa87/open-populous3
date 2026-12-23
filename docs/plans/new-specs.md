@@ -36,7 +36,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 
 ## C. Computer player
 - [ ] ai.md: worker picks (nearest by wrapped Manhattan, availability tiers).
-- [ ] ai.md: builders, 2 nearest per site, topped up.
+- [x] ai.md: builders, 2 nearest per site, topped up.
 - [ ] buildings.md: a computer tribe's building spot (spiral from home).
 - [ ] ai.md: the four `STATE_*` switches of native tasks 1, 3, 5, 15.
 - [ ] ai.md: `SEND_ALL_PEOPLE_TO_MARKER`'s spiral.

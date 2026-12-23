@@ -371,6 +371,11 @@ const PREF_TRAINS: [(BuildingKind, InternalVar); 4] = [
 /// act on the same tick.
 const SWEEP_EVERY: Every = Every::new(64);
 
+/// Builders a computer's site takes at once, and the checks in a row with fewer before it takes as many more (rev/ai.md
+/// "Worker selection and building sites" [exe]).
+pub const AI_BUILDERS: usize = 2;
+pub const AI_TOP_UP: u8 = 16;
+
 impl GameMap {
     pub(crate) fn ai_index(&self, owner: TribeId) -> Option<usize> {
         self.ai.iter().position(|a| a.owner == owner)
@@ -580,16 +585,7 @@ impl GameMap {
         let Some(site) = self.building_index(id) else {
             return false;
         };
-        let workers: Vec<UnitId> = self
-            .idle_braves(owner)
-            .into_iter()
-            .take(kind.max_braves() as usize)
-            .collect();
-        if !workers.is_empty() {
-            for c in self.build_orders(owner, &workers, site) {
-                self.apply(&c);
-            }
-        }
+        self.ai_add_builders(owner, site);
         true
     }
 
@@ -1242,14 +1238,43 @@ impl GameMap {
         true
     }
 
-    /// Idle braves, up to the building's own crew, sent to build or repair building `site`.
+    /// Building or repairing `site` (rev/ai.md "Worker selection and building sites" [exe]): the first check sends
+    /// its `AI_BUILDERS` nearest braves; after that, `AI_TOP_UP` checks in a row with fewer than that many on it send
+    /// as many more.
     fn ai_send_builders(&mut self, owner: TribeId, site: usize) {
-        let kind = self.buildings[site].kind;
-        let workers: Vec<UnitId> = self
-            .idle_braves(owner)
-            .into_iter()
-            .take(kind.max_braves() as usize)
-            .collect();
+        let id = self.buildings[site].id;
+        let on = self
+            .units
+            .iter()
+            .filter(|u| u.is_alive() && u.work == Some(id))
+            .count();
+        if on >= AI_BUILDERS {
+            self.buildings[site].ai_short = 0;
+            return;
+        }
+        let short = self.buildings[site].ai_short;
+        if short > 0 && short < AI_TOP_UP {
+            self.buildings[site].ai_short = short + 1;
+            return;
+        }
+        self.buildings[site].ai_short = 1;
+        self.ai_add_builders(owner, site);
+    }
+
+    /// The `AI_BUILDERS` braves nearest `site`, idle or housed (`ai_pick`), sent to build it.
+    fn ai_add_builders(&mut self, owner: TribeId, site: usize) {
+        let (id, centre) = (self.buildings[site].id, self.buildings[site].centre());
+        let workers = self.ai_pick(centre, AI_BUILDERS, crate::ai_pick::Skip::default(), |u| {
+            u.owner == owner
+                && u.kind == UnitKind::Brave
+                && u.aboard.is_none()
+                && u.work != Some(id)
+                && u.queued_patrol().is_empty()
+                && (u.is_free() || u.inside.is_some())
+        });
+        for &w in &workers {
+            self.ai_bring_out(w);
+        }
         if !workers.is_empty() {
             for c in self.build_orders(owner, &workers, site) {
                 self.apply(&c);
@@ -1967,6 +1992,45 @@ mod tests {
             map.workers(tower.unwrap().id).count() > 0,
             "idle braves were put to work on it"
         );
+    }
+
+    #[test]
+    fn a_site_takes_its_two_nearest_braves_then_two_more_after_sixteen_short_checks() {
+        let mut map = map_with_ai(TribeId::Blue);
+        let at = |dx: u16| (32 * 512 + dx * 512, 32 * 512);
+        let near: Vec<UnitId> = (2..4)
+            .map(|k| map.spawn(TribeId::Blue, UnitKind::Brave, at(k)).id)
+            .collect();
+        for k in 12..14 {
+            map.spawn(TribeId::Blue, UnitKind::Brave, at(k));
+        }
+        let id = map.add_building(crate::building::Building::new(
+            BuildingKind::DrumTower,
+            TribeId::Blue,
+            at(0).0,
+            at(0).1,
+            0,
+        ));
+        let site = map.building_index(id).unwrap();
+        map.buildings[site].used = 0;
+        map.ai_send_builders(TribeId::Blue, site);
+        let on = |m: &GameMap| {
+            m.units
+                .iter()
+                .filter(|u| u.work == Some(id))
+                .map(|u| u.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(on(&map), near, "the two nearest");
+        for &u in &near {
+            map.unit_mut(u).unwrap().work = None;
+        }
+        for _ in 1..AI_TOP_UP {
+            map.ai_send_builders(TribeId::Blue, site);
+            assert!(on(&map).is_empty(), "waits 16 short checks");
+        }
+        map.ai_send_builders(TribeId::Blue, site);
+        assert_eq!(on(&map).len(), 2, "then two more");
     }
 
     #[test]

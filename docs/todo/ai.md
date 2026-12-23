@@ -60,13 +60,9 @@ live: when red trains, and what the bridge really triggers".
   record +0x3A)"): a kill score, not hit points or building wear: each person killed by the force in melee or by
   a firewarrior shot adds brave 1, warrior/preacher/spy 2, firewarrior 3, shaman 5 (wildman 0); retreat home
   (result 52) once the score reaches `damage` (0 retreats at the first check); spell kills and buildings add 0.
-- [ ] Worker picks as the original (rev/ai.md "Worker selection and building sites"): every AI recruit (builders,
-  `ATTACK`, `DEFEND_SHAMEN`, guards, preachers, garrisons) takes the nearest eligible person by the sum of the
-  wrapped x and z distances, ties to the better availability tier (idle in the open, then on a kind-6 order, then
-  housed: large hut, hut with room, full hut, training hut) then list order; a single pick stops at the first
-  within 9 cells on both axes in the best tier (ours: id order, and 18 cells for the preacher).
-- [ ] Builders: the 2 nearest braves (housed ones too) per site, topped up by 2 more after 16 checks with fewer
-  than 2 on it (same section; ours: idle braves up to the building's crew, in id order).
+- [ ] Worker picks as the original for the other recruiters (rev/ai.md "Worker selection and building sites";
+  `GameMap::ai_pick`/`ai_pick_one`, `ai_pick.rs`, used by the builders so far): `ATTACK`, `DEFEND_SHAMEN`, guards,
+  preachers (ours 18 cells), garrisons still take id order or their own nearest.
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.

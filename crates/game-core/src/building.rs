@@ -310,6 +310,9 @@ pub struct Building {
     /// Checks in a row (`work::PLAN_CHECK`) that found nobody working on it, still a plan.
     #[serde(default)]
     pub unattended: u8,
+    /// The computer's checks of it in a row with fewer than 2 builders on it (`GameMap::ai_send_builders`).
+    #[serde(default)]
+    pub ai_short: u8,
 }
 
 /// What a vault of knowledge teaches the tribe praying at it, from the level.
@@ -429,6 +432,7 @@ impl Building {
             grow: 0,
             no_wood_nearby: false,
             unattended: 0,
+            ai_short: 0,
         }
     }
 

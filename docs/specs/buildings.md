@@ -505,7 +505,9 @@ turns, outside, within 16 cells, 48 for a computer tribe, while its roster is be
 player sends braves by clicking an own damaged building with braves selected (`GameMap::site_at` takes any
 building not built, ahead of `shelter_at`; a click on an intact one houses them instead); hand-sent braves fill the
 roster up to the larger cap (`max_braves`), beyond it they only walk there. Computer tribes add their construct
-task (`ai_send_builders`); their slow sweep (about every 1024 turns) is not done. A growing hut is different: its occupants come out to build the next size (huts-and-training.md
+task (`ai_send_builders`, rev/ai.md "Worker selection and building sites"): the 2 braves nearest the site, idle or
+housed (out of their hut), by the computer's worker pick (`ai_pick`: wrapped Manhattan distance, ties to the more
+available); then 2 more after 16 checks in a row with fewer than 2 on it. Their slow sweep (about every 1024 turns) is not done. A growing hut is different: its occupants come out to build the next size (huts-and-training.md
 rule 6, done).
 
 Fire (done: `game_core::fire`, `WorldEvent::SetFire`, set by lightning): a building past its plan, not already
