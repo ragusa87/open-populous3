@@ -39,9 +39,6 @@ live: when red trains, and what the bridge really triggers".
   settlement area is driven home (a boat to its hut's launch water or along its route, a balloon to a free cell
   by the home point); with more crewed vehicles of its class than `PREF_*_DRIVERS`, its riders get off towards
   the home point instead.
-- [ ] Worker picks as the original for the other recruiters (rev/ai.md "Worker selection and building sites";
-  `GameMap::ai_pick`/`ai_pick_one`/`ai_recruit`, used by the builders, `ATTACK`, `DEFEND_SHAMEN` and the tower
-  garrisons so far): guards (`ai_guard.rs`) and preachers (ours 18 cells) still take id order or their own nearest.
 
 ## Script commands and queries
 Every command not listed as real in ai-scripts.md "What this means here" falls through `ScriptEnv::do_call`'s no-op.

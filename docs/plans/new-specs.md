@@ -37,7 +37,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [ ] campfire.md: guard post ring controller. Left: its backlog item asks for a live check of the radius first.
 
 ## C. Computer player
-- [ ] ai.md: worker picks (nearest by wrapped Manhattan, availability tiers).
+- [x] ai.md: worker picks (nearest by wrapped Manhattan, availability tiers).
 - [x] ai.md: builders, 2 nearest per site, topped up.
 - [x] buildings.md: a computer tribe's building spot (spiral from home).
 - [x] ai.md: the four `STATE_*` switches of native tasks 1, 3, 5, 15: turned into a `[spec]` question (the tasks

@@ -11,8 +11,6 @@ use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Cells tried round a marker for a rally point (task 25's 23 tries).
 pub const RALLY_TRIES: usize = 23;
-/// A preacher this close to the marker on both axes, in cells, is taken at once (task 11's nearest search).
-pub const NEAR_ENOUGH_CELLS: i32 = 18;
 /// `INT_ATTR_USE_PREACHER_FOR_DEFENCE`.
 const USE_PREACHER_FOR_DEFENCE: pop3_ai_script::field::InternalVar =
     pop3_ai_script::field::InternalVar(1031);
@@ -192,7 +190,7 @@ impl GameMap {
     }
 
     /// `PREACH_AT_MARKER` as task 11: with `STATE_PREACH` on and nobody of the tribe preaching at or bound for the
-    /// marker's cell, the nearest eligible preacher (`preacher_for_task`; the first within `NEAR_ENOUGH_CELLS` on both
+    /// marker's cell, the nearest eligible preacher (`preacher_for_task`, `send_preacher`; the first within 9 cells on both
     /// axes, in list order) walks to `at` and preaches there: its own scan starts a sermon with whoever comes near
     /// (`start_sermons`), again and again, until something re-tasks it; it does not come back. Ours has no task
     /// slots, so the "more than 4 of the 10 slots free" gate is not modelled; the original's attack-a-place walk and
@@ -205,41 +203,16 @@ impl GameMap {
         self.send_preacher(owner, at);
     }
 
-    /// Task 11's walk: the eligible preacher (`preacher_for_task`) first within `NEAR_ENOUGH_CELLS` of `at` on both
-    /// axes in list order, else the nearest, comes out of its hut and walks to `at`. Whether one went.
+    /// Task 11's walk: the eligible preacher (`preacher_for_task`) the computer's worker pick takes for `at`
+    /// (`ai_pick_one`: the first of the best tier within 9 cells, else the nearest) comes out of its hut and walks to
+    /// `at`. Whether one went.
     fn send_preacher(&mut self, owner: TribeId, at: (u16, u16)) -> bool {
-        let size = self.terrain.size() as i32;
-        let gap = |a: i32, b: i32| {
-            let d = (a - b).rem_euclid(size);
-            d.min(size - d)
-        };
-        let target = cell_of(at);
-        let mut best: Option<(i64, UnitId)> = None;
-        for u in self
-            .units
-            .iter()
-            .filter(|u| u.owner == owner && self.preacher_for_task(u))
-        {
-            let pos = u.inside.map_or((u.x, u.z), |i| i.door);
-            let (cx, cz) = cell_of(pos);
-            if gap(cx, target.0) <= NEAR_ENOUGH_CELLS && gap(cz, target.1) <= NEAR_ENOUGH_CELLS {
-                best = Some((0, u.id));
-                break;
-            }
-            let d = crate::map::torus_dist2(pos, at);
-            if best.is_none_or(|(b, _)| d < b) {
-                best = Some((d, u.id));
-            }
-        }
-        let Some((_, unit)) = best else {
+        let Some(unit) = self.ai_pick_one(at, crate::ai_pick::Skip::default(), |u| {
+            u.owner == owner && self.preacher_for_task(u)
+        }) else {
             return false;
         };
-        if let Some(i) = self.unit_index(unit)
-            && let Some(inside) = self.units[i].inside.take()
-        {
-            (self.units[i].x, self.units[i].z) = inside.door;
-            self.units[i].action = Action::Idle;
-        }
+        self.ai_bring_out(unit);
         self.apply(&crate::command::Command::OrderUnit {
             player: owner,
             unit,
@@ -559,17 +532,20 @@ mod tests {
     }
 
     #[test]
-    fn a_preacher_within_18_cells_is_taken_first_in_list_order() {
+    fn a_preacher_within_9_cells_is_taken_first_in_list_order() {
         let mut map = red_land();
         preach_on(&mut map);
-        let first = map
+        let far = map
             .spawn(TribeId::Red, UnitKind::Preacher, (25 * 512, 25 * 512))
+            .id;
+        let first = map
+            .spawn(TribeId::Red, UnitKind::Preacher, (33 * 512, 33 * 512))
             .id;
         let nearer = map
             .spawn(TribeId::Red, UnitKind::Preacher, (39 * 512, 39 * 512))
             .id;
         map.ai_preach_at(TribeId::Red, (40 * 512, 40 * 512));
-        assert!(moving(&map, first) && !moving(&map, nearer));
+        assert!(moving(&map, first) && !moving(&map, nearer) && !moving(&map, far));
     }
 
     #[test]

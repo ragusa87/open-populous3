@@ -2709,10 +2709,10 @@ mod tests {
         run_marker_call(&mut map, "PREACH_AT_MARKER", 5);
         map.run(crate::time::Ticks::new(400));
         assert!(
-            within(&map, preachers[0], (24, 10), 3),
-            "the first within 18 cells went"
+            within(&map, preachers[1], (24, 10), 3),
+            "none within 9 cells: the nearest went"
         );
-        assert!(!within(&map, preachers[1], (24, 10), 3), "only one");
+        assert!(!within(&map, preachers[0], (24, 10), 3), "only one");
     }
 
     #[test]
