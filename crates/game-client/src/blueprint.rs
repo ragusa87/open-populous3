@@ -159,6 +159,24 @@ pub fn grid_lines(lo: f32, hi: f32) -> Vec<f32> {
 #[derive(Resource, Default)]
 pub struct PinnedAt(pub Option<Vec2>);
 
+/// Where the last click was refused (the plan's corner cell): its reason is shown while the pointer stays on that
+/// cell, forgotten once it leaves (rev/buildings.md "Building placement: spacing, facing, footprints, styles,
+/// add-ons" [exe]).
+#[derive(Resource, Default)]
+struct RefusedAt(Option<(i32, i32)>);
+
+impl RefusedAt {
+    /// Whether the reason shows with the pointer's plan corner at `at`; it is forgotten when not.
+    fn shown_at(&mut self, at: Option<Vec2>) -> bool {
+        let cell = at.map(|c| (c.x.floor() as i32, c.y.floor() as i32));
+        let shown = self.0.is_some() && self.0 == cell;
+        if !shown {
+            self.0 = None;
+        }
+        shown
+    }
+}
+
 #[derive(Component, Default)]
 struct BlueprintMark {
     /// The mesh last written (docs/todo/performance.md "Mesh allocator"): `draw_blueprint` skips the GPU re-upload
@@ -172,6 +190,7 @@ impl Plugin for BlueprintPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Blueprint>()
             .init_resource::<PinnedAt>()
+            .init_resource::<RefusedAt>()
             .add_systems(Startup, spawn_mark)
             .add_systems(PostStartup, spawn_refusal_label)
             .add_systems(
@@ -342,6 +361,7 @@ fn blueprint_input(
     mut schedule: ResMut<crate::units::GameSchedule>,
     mut blueprint: ResMut<Blueprint>,
     selection: Res<crate::units::selection::Selection>,
+    mut refused: ResMut<RefusedAt>,
 ) {
     if !blueprint.is_active() {
         return;
@@ -385,6 +405,7 @@ fn blueprint_input(
             sounds.write(crate::audio::PlaySound::flat(
                 crate::audio::SoundCue::PlanRefused,
             ));
+            refused.0 = Some((cell.x.floor() as i32, cell.y.floor() as i32));
             return;
         };
         let orders = map.0.place_orders(&place, &selection.units);
@@ -475,9 +496,11 @@ fn spawn_refusal_label(
     ));
 }
 
-/// By the pointer, why the plan held cannot be placed there (`refusal_text`), nothing while it can.
+/// By the pointer, after a refused click and while it stays on that cell (`RefusedAt`), why the plan held cannot be
+/// placed there (`refusal_text`); always on a pinned screenshot plan.
 #[allow(clippy::too_many_arguments)]
 fn say_why_refused(
+    mut refused: ResMut<RefusedAt>,
     blueprint: Res<Blueprint>,
     state: Res<State<crate::menu::AppState>>,
     windows: Query<&Window>,
@@ -491,8 +514,10 @@ fn say_why_refused(
     let why = match blueprint.plan {
         Some(Plan::Building(kind)) if *state.get() == crate::menu::AppState::Playing => {
             let under_mouse =
-                || ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0);
-            pinned.0.or_else(under_mouse).and_then(|at| {
+                ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0);
+            let clicked = refused.shown_at(under_mouse);
+            let at = pinned.0.or(under_mouse.filter(|_| clicked));
+            at.and_then(|at| {
                 let b = blueprint_at(kind, blueprint.facing, at);
                 let facing = best_facing(&map.0, &b, blueprint.facing);
                 game_core::placement::refusal(&map.0, &Building { facing, ..b })
@@ -706,6 +731,23 @@ pub fn mark_material() -> StandardMaterial {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_shows_on_its_cell_until_the_pointer_leaves_it() {
+        let mut r = RefusedAt::default();
+        assert!(!r.shown_at(Some(Vec2::new(10.0, 12.0))), "no click yet");
+        r.0 = Some((10, 12));
+        assert!(r.shown_at(Some(Vec2::new(10.0, 12.0))));
+        assert!(
+            r.shown_at(Some(Vec2::new(10.0, 12.0))),
+            "kept while it stays"
+        );
+        assert!(!r.shown_at(Some(Vec2::new(11.0, 12.0))), "moved");
+        assert!(!r.shown_at(Some(Vec2::new(10.0, 12.0))), "forgotten");
+        r.0 = Some((10, 12));
+        assert!(!r.shown_at(None), "off the map");
+        assert_eq!(r.0, None);
+    }
 
     #[test]
     fn snaps_to_the_nearest_corner_and_wraps() {

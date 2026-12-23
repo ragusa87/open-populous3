@@ -197,10 +197,9 @@ over the gold 1037+k. Not drawn: the blinking sparkle (sprite 350) of availabili
   construction / Built / Dismantling) and its wood counts. A size-0 tree under it stays invisible and does not grow back while covered.
 - As the original (rev/ui.md "Holding a building plan" [exe]; `blueprint::keeps_holding`): a plain click
   places it and stops holding the plan; Ctrl or Alt + click keeps it for another (walls stay held anyway); a
-  refused spot plays the "wrong" buzz (0x25) and keeps it, and why it is refused stands by the pointer
-  (`placement::refusal`, the original's reasons and order, our words) [ours: while the spot is refused; the
-  original shows it only after the refused click, at once, by the pointer, until the pointer leaves that cell,
-  rev/buildings.md "Building placement: spacing, facing, footprints, styles, add-ons"]; a placed one the stamp
+  refused spot plays the "wrong" buzz (0x25) and keeps it, and why it is refused stands by the pointer at once,
+  until the pointer leaves that cell (`placement::refusal`, the original's reasons and order, our words;
+  `blueprint::RefusedAt`; rev/buildings.md "Building placement: spacing, facing, footprints, styles, add-ons"); a placed one the stamp
   (0x24), a turn (Space) its sound
   (0x26); right click or Esc puts it away (Esc then does not pause the game); Shift + right click keeps it and
   removes the player's plan (or camp fire) under the cursor (`selection::shift_right_click`). Not done from that
