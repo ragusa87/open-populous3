@@ -51,7 +51,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] ai.md: `SET_ATTACK_VARIABLE`'s later codes.
 - [ ] ai.md: `ATTACK_BY_BOAT`/`_BALLOON` (two items).
 - [ ] ai.md: `STATE_BUILD_VEHICLE`.
-- [ ] ai.md: `VEHICLE_PATROL` (two items).
+- [x] ai.md: `VEHICLE_PATROL` (two items).
 - [ ] ai.md: `STATE_FETCH_LOST_VEHICLE`.
 - [ ] ai.md: `STATE_FETCH_FAR_VEHICLE`.
 - [x] ai.md: `flyby::tooltip_at`.

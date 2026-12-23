@@ -33,9 +33,6 @@ live: when red trains, and what the bridge really triggers".
   retreat (code 52), not "vehicles return after the attack"; drivers to free cells round `m1`; riders get off as
   their attack orders start; `EMPTY_AT_WAYPOINT` empties balloons at `m1`; `EMPTY_AT_WAYPOINT`,
   `DONT_USE_BOATS`, `DONT_GROUP_AT_DT` read once per `ATTACK` and reset.
-- [ ] `VEHICLE_PATROL` (`ai_vehicles.rs` `VehiclePatrol`, rev/vehicles.md "VEHICLE_PATROL (task 27, 0x4CF970)"):
-  `num` firewarriors (recruited near home) in ceil(num / seats) vehicles, the route m1..m4 driven once, not a
-  repeating loop of parked vehicles; with too few vehicles nothing happens (the original also wastes a slot).
 - [ ] `STATE_FETCH_LOST_VEHICLE` (task 18, rev/vehicles.md "FETCH_LOST_VEHICLE (task 18, 0x4CA320)", not
   implemented): on the slow sweep, while an empty vehicle (own or an unallied tribe's) rests away from the own
   settlement area, the person nearest the home point is sent to board it (via a crewed vehicle with a free seat
@@ -85,5 +82,3 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
   the trees' wood (`TREE*_WOOD_VALUE`/`_GROW`) and `WOOD_<P>`, key names in constants.md "Contents". `CONV_SPY`'s duplicate entry is read by position: only matters if a future group needs it.
 - [ ] Lockstep constants check: `SpellBook::constants_hash` and `Message::Handshake` exist, but nothing calls them
   (no host/join flow; multiplayer.md "Wire format").
-- [ ] `VEHICLE_PATROL` (same section): one errand per call, firewarriors only, a single pass of moves to its
-  markers in order (ours: parked vehicles looping the route, no firewarriors recruited).

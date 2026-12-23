@@ -759,10 +759,10 @@ confirmed as task 24").
   everyone it holds one move to each marker not -1, `m1` first, in order, once (rev/ai.md "ATTACK, PUT_PERSON_IN_DT
   and the vehicle tasks"). The orders go to the drivers, so the route is driven once, `m1` to `m4`; `num` counts
   firewarriors, in ceil(`num` / seats) vehicles; with too few vehicles the errand never ends and keeps its task
-  slot (rev/vehicles.md "VEHICLE_PATROL (task 27, 0x4CF970)"). The examples alternate two of them. Ours (`ai_vehicles.rs` `VehiclePatrol`) [guess]:
-  each call tops the patrol of that route (the markers given, a negative one left out, in order) up to `num` of the
-  tribe's parked vehicles of the type not on another patrol or voyage; each goes to the route's next point every
-  time it stops, empty or not.
+  slot (rev/vehicles.md "VEHICLE_PATROL (task 27, 0x4CF970)"). The examples alternate two of them. Ours (`ai_vehicles.rs` `VehiclePatrol`): as the
+  original, ceil(num / seats) of the tribe's free empty parked vehicles of the type (none: nothing, ours not keeping
+  a stuck slot) take the `num` firewarriors nearest home (`ai_pick`), who board; then each vehicle drives the
+  markers given (a negative one left out) once, in order, and the errand ends.
 - `SET_BASE_MARKER m` sets the centre of the base, and `SET_BASE_RADIUS r` its radius, as the computer watches
   its base for intruders (the counter-attack and guard posts); without them the centre is its home point and the
   radius 7 cells, then its settlement's radius (half the farthest building's distance plus `DEFENSE_RAD_INCR`).

@@ -42,11 +42,22 @@ pub struct Voyage {
     report: u8,
 }
 
-/// A `VEHICLE_PATROL` route and the vehicles going round it, each with the index of the point it goes to.
+/// A `VEHICLE_PATROL` errand: its firewarriors boarding its vehicles, then each vehicle driven along the route once,
+/// with the index of the point it goes to.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct VehiclePatrol {
     route: Vec<(u16, u16)>,
     vehicles: Vec<(VehicleId, usize)>,
+    #[serde(default)]
+    riders: Vec<UnitId>,
+    #[serde(default)]
+    sailing: bool,
+    #[serde(default = "boarding_wait")]
+    left: Countdown,
+}
+
+fn boarding_wait() -> Countdown {
+    Countdown::new(VOYAGE_WAIT)
 }
 
 impl GameMap {
@@ -64,8 +75,10 @@ impl GameMap {
         })
     }
 
-    /// `VEHICLE_PATROL`: the patrol of the markers `markers` (a negative one left out) topped up to `num` of `owner`'s
-    /// parked, free vehicles of `kind`.
+    /// `VEHICLE_PATROL num m1..m4 kind` (rev/vehicles.md "VEHICLE_PATROL (task 27, 0x4CF970)" [exe]): with at least
+    /// ceil(num / seats) of its free parked vehicles of `kind`, that many take the `num` firewarriors nearest home
+    /// (`ai_pick`), as many as they seat, then drive the markers not -1 once, in order. Too few vehicles or no
+    /// firewarrior: nothing.
     pub(crate) fn ai_vehicle_patrol(
         &mut self,
         owner: TribeId,
@@ -79,28 +92,14 @@ impl GameMap {
             .filter_map(|&m| self.marker_pos(m))
             .map(|(x, z)| (x + half, z + half))
             .collect();
-        let Some(i) = self.ai_index(owner) else {
+        let (Some(i), Some(home)) = (self.ai_index(owner), self.ai_home(owner)) else {
             return;
         };
-        if route.is_empty() {
+        let num = num.max(0) as usize;
+        if route.is_empty() || num == 0 {
             return;
         }
-        let k = match self.ai[i]
-            .vehicle_patrols
-            .iter()
-            .position(|p| p.route == route)
-        {
-            Some(k) => k,
-            None => {
-                self.ai[i].vehicle_patrols.push(VehiclePatrol {
-                    route: route.clone(),
-                    vehicles: Vec::new(),
-                });
-                self.ai[i].vehicle_patrols.len() - 1
-            }
-        };
-        let have = self.ai[i].vehicle_patrols[k].vehicles.len();
-        let wanted = (num.max(0) as usize).saturating_sub(have);
+        let seats = kind.seats() as usize;
         let free: Vec<VehicleId> = self
             .vehicles
             .iter()
@@ -108,35 +107,103 @@ impl GameMap {
                 v.kind == kind
                     && v.owner == Owner::Tribe(owner)
                     && v.state == crate::vehicle::State::Parked
+                    && v.passengers.is_empty()
                     && !v.is_destroyed()
             })
             .map(|(id, _)| id)
             .filter(|&id| !self.ai_vehicle_busy(owner, id))
-            .take(wanted)
             .collect();
-        for vehicle in free {
-            self.move_vehicle(vehicle, route[0]);
-            self.ai[i].vehicle_patrols[k].vehicles.push((vehicle, 0));
+        let needed = num.div_ceil(seats);
+        if free.len() < needed {
+            return;
         }
+        let vehicles: Vec<VehicleId> = free.into_iter().take(needed).collect();
+        let riders = self.ai_pick(
+            home,
+            num.min(seats * needed),
+            crate::ai_pick::Skip::default(),
+            |u| {
+                u.owner == owner
+                    && u.kind == crate::unit::UnitKind::Firewarrior
+                    && u.is_free()
+                    && u.aboard.is_none()
+                    && u.queued_patrol().is_empty()
+            },
+        );
+        if riders.is_empty() {
+            return;
+        }
+        for (k, &unit) in riders.iter().enumerate() {
+            self.apply(&Command::OrderUnit {
+                player: owner,
+                unit,
+                order: Order::Board {
+                    vehicle: vehicles[k / seats],
+                },
+            });
+        }
+        self.ai[i].vehicle_patrols.push(VehiclePatrol {
+            route,
+            vehicles: vehicles.into_iter().map(|v| (v, 0)).collect(),
+            riders,
+            sailing: false,
+            left: boarding_wait(),
+        });
     }
 
-    /// Each patrolling vehicle, every turn: stopped, it goes on to its route's next point; destroyed, it leaves the
-    /// patrol.
+    /// Each patrol, every turn: once its firewarriors are aboard or the wait is over its vehicles set off; each
+    /// stopped goes on to its route's next point, and leaves the patrol after the last one, or destroyed.
     pub(crate) fn tend_ai_vehicle_patrols(&mut self) {
         for i in 0..self.ai.len() {
             let mut patrols = std::mem::take(&mut self.ai[i].vehicle_patrols);
             for p in &mut patrols {
                 p.vehicles
                     .retain(|&(id, _)| self.vehicle(id).is_some_and(|v| !v.is_destroyed()));
-                for (id, next) in &mut p.vehicles {
+                if !p.sailing {
+                    let owner = self.ai[i].owner;
+                    for k in 0..p.riders.len() {
+                        let unit = p.riders[k];
+                        let idle = self.unit(unit).is_some_and(|u| {
+                            u.aboard.is_none() && matches!(u.action, Action::Idle)
+                        });
+                        let seat = p
+                            .vehicles
+                            .iter()
+                            .map(|&(id, _)| id)
+                            .find(|&id| self.vehicle(id).is_some_and(|x| x.welcomes(owner)));
+                        if idle && let Some(vehicle) = seat {
+                            self.apply(&Command::OrderUnit {
+                                player: owner,
+                                unit,
+                                order: Order::Board { vehicle },
+                            });
+                        }
+                    }
+                    let aboard = p.riders.iter().all(|&u| {
+                        self.unit(u)
+                            .is_none_or(|u| !u.is_alive() || u.aboard.is_some())
+                    });
+                    if aboard || p.left.tick() {
+                        p.sailing = true;
+                        for &(id, _) in &p.vehicles {
+                            self.move_vehicle(id, p.route[0]);
+                        }
+                    }
+                    continue;
+                }
+                let mut going = Vec::new();
+                for &(id, next) in &p.vehicles {
                     let parked = self
-                        .vehicle(*id)
+                        .vehicle(id)
                         .is_some_and(|v| v.state == crate::vehicle::State::Parked);
-                    if parked {
-                        *next = (*next + 1) % p.route.len();
-                        self.move_vehicle(*id, p.route[*next]);
+                    if !parked {
+                        going.push((id, next));
+                    } else if next + 1 < p.route.len() {
+                        self.move_vehicle(id, p.route[next + 1]);
+                        going.push((id, next + 1));
                     }
                 }
+                p.vehicles = going;
             }
             patrols.retain(|p| !p.vehicles.is_empty());
             self.ai[i].vehicle_patrols = patrols;
@@ -569,30 +636,43 @@ mod tests {
     }
 
     #[test]
-    fn a_vehicle_patrol_goes_round_its_markers_and_a_second_call_adds_none() {
+    fn a_vehicle_patrol_takes_firewarriors_drives_its_markers_once_and_a_second_call_adds_none() {
         let (mut map, boat, _, _) = islands();
         let mut markers = [(0u8, 0u8); pop3_format::header::MARKERS];
         markers[3] = (31, 20);
         markers[4] = (31, 44);
         map.markers = Some(markers);
         map.ai_vehicle_patrol(TribeId::Blue, 1, [3, -1, 4, -1], VehicleKind::Boat);
+        assert!(
+            map.ai[0].vehicle_patrols.is_empty(),
+            "no firewarrior: nothing"
+        );
+        let fw = map
+            .spawn(TribeId::Blue, UnitKind::Firewarrior, (24 * 512, 32 * 512))
+            .id;
         map.ai_vehicle_patrol(TribeId::Blue, 1, [3, -1, 4, -1], VehicleKind::Boat);
-        assert_eq!(map.ai[0].vehicle_patrols.len(), 1);
-        assert_eq!(map.ai[0].vehicle_patrols[0].vehicles.len(), 1);
+        map.ai_vehicle_patrol(TribeId::Blue, 1, [3, -1, 4, -1], VehicleKind::Boat);
+        assert_eq!(
+            map.ai[0].vehicle_patrols.len(),
+            1,
+            "no free boat for the second"
+        );
         let near = |map: &GameMap, z: u16| {
             map.vehicle(boat)
                 .is_some_and(|v| (v.z / 512).abs_diff(z) <= 1 && (v.x / 512).abs_diff(31) <= 1)
         };
-        let mut seen = Vec::new();
+        let (mut seen, mut rode) = (Vec::new(), false);
         for _ in 0..4000 {
             map.tick();
+            rode |= map.unit(fw).unwrap().aboard == Some(boat) && !seen.is_empty();
             for z in [20, 44] {
                 if near(&map, z) && seen.last() != Some(&z) {
                     seen.push(z);
                 }
             }
         }
-        assert!(seen.len() >= 3, "back and forth: {seen:?}");
-        assert_eq!(&seen[..3], &[20, 44, 20]);
+        assert_eq!(seen, [20, 44], "once, in order");
+        assert!(map.ai[0].vehicle_patrols.is_empty(), "done");
+        assert!(rode, "carried along");
     }
 }
