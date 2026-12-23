@@ -94,8 +94,3 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
 - [ ] Angel of Death's victim drawn at the mesh's mouth point 46 world units lower, never under the ground
   (rev/angel-of-death.md state 40), not `units::HANG` (ours, 0.25 cells at the units' scale); check it with
   `AOD=x,z` shots.
-- [ ] Angel of Death's spark globe (`angel_meteor.rs`, rev/angel-of-death.md "Opening cast: the spark globe"):
-  42 sparks spawned at once on the meteor's first turn, 6 rings of latitude × 7, on a globe of radius 512
-  (half that in height) centred on the falling meteor, the globe turning 64/2048 a turn; when the meteor goes
-  (the turn after the ripple starts) each flies off on its own random heading and arcs down. Ours: 36 sparks
-  born one by one along the fall.

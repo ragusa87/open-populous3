@@ -1,12 +1,10 @@
 //! The Angel of Death's own cast (`game_core::angel_of_death::Cast`, `EffectKind::AngelOfDeath`): an invisible
-//! meteor falls from height 2048 to the ground over `FALL_TICKS`, trailing a shower of glowing spark particles
-//! around it (rev/angel-of-death.md "Angel of Death mechanics": 36 "orbiter" billboard sparks, the same renderer
-//! family as `swarm.rs`'s own bee-dot billboard) — the meteor itself has no sprite of its own, only this trail
-//! and the ground shockwave it ends in (a real terrain ripple, drawn by the terrain mesh redrawing itself, not
-//! here). Sparks scatter around the height the meteor was at when each was born rather than following its
-//! current position (`[ours]`, the exact particle-by-particle choreography isn't traced further than "a
-//! trailing shower"), each with its own staggered lifetime so the trail reads as continuous rather than one
-//! burst.
+//! meteor falls from height 2048, 256 a turn, carrying a rigid globe of 42 glowing sparks (rev/angel-of-death.md
+//! "Opening cast: the spark globe" [exe]): 6 rings of latitude of 7 sparks, radius 512 flattened to half in height,
+//! turning 64/2048 a turn about the vertical. The turn after it lands (when the ripple starts) the meteor goes and
+//! each spark flies off on its own random heading (96-223 a turn) and kick (256-383 up, 32 a turn of gravity), gone
+//! once below the ground. The sparks outlive the cast effect, so each is its own entity timed from the cast's
+//! start. The meteor itself has no sprite; the ripple is a real terrain change, drawn by the terrain mesh.
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::{Grounded, render_pos};
@@ -23,22 +21,81 @@ use game_core::map::GameMap;
 use game_core::time::{TICKS_PER_SECOND, Tick};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
-/// How many sparks trail the fall (rev/angel-of-death.md: "36 real, visible orbiter spark particles").
-const SPARK_COUNT: u32 = 36;
-/// How high the meteor falls from, world units (rev/angel-of-death.md: "spawns at height 2048").
+/// The globe: 6 rings of 7 sparks, ring k (1-6) at elevation 170k - 512, spark j at azimuth 341j (of 2048).
+const RINGS: u32 = 6;
+const PER_RING: u32 = 7;
+const SPARK_COUNT: u32 = RINGS * PER_RING;
+const RADIUS: f32 = 512.0;
+/// The globe's turn, 2048ths a turn.
+const SPIN: f32 = 64.0;
+/// How high the meteor falls from and how fast, world units.
 const FALL_HEIGHT: f32 = 2048.0;
-/// A spark's own lifetime, seconds: short enough that many are visible at once, staggered.
-const SPARK_LIFE: f32 = 0.35;
-/// How far out from the meteor's own line a spark drifts, cells.
-const SCATTER: f32 = 0.22;
+const FALL_SPEED: f32 = 256.0;
+/// A scattering spark's speed along its heading and its first upward speed (each 0-127 more), its gravity a turn.
+const FLY_SPEED: f32 = 96.0;
+const KICK: f32 = 256.0;
+const SPREAD: f32 = 127.0;
+const GRAVITY: f32 = 32.0;
+/// A spark left after this many turns is dropped whatever (a safety; they land long before).
+const MAX_TURNS: f32 = 60.0;
 const DOT_SIZE: f32 = 0.16;
 const PULL_TO_EYE: f32 = 0.1;
 const TEXTURE: usize = 16;
 const COLOUR: Color = Color::srgb(1.0, 0.85, 0.45);
 
-/// Total fall time, seconds.
-pub fn fall_secs() -> f32 {
-    FALL_TICKS.get() as f32 / TICKS_PER_SECOND as f32
+fn turn_angle(units: f32) -> f32 {
+    units * std::f32::consts::TAU / 2048.0
+}
+
+/// The turn the meteor goes and the sparks scatter: the one after it lands.
+fn scatter_turn() -> f32 {
+    (FALL_TICKS.get() + 1) as f32
+}
+
+/// Spark `k`'s place on the globe, world units from the meteor (x, height, z), `t` turns into the fall.
+pub fn globe_offset(k: u32, t: f32) -> Vec3 {
+    let ring = (k / PER_RING + 1) as f32;
+    let e = turn_angle(170.0 * ring - 512.0);
+    let a = turn_angle(341.0 * (k % PER_RING) as f32 + SPIN * t);
+    let flat = RADIUS * e.cos();
+    Vec3::new(a.cos() * flat, RADIUS * e.sin() / 2.0, a.sin() * flat)
+}
+
+/// The meteor's height over the ground `t` turns into its fall.
+pub fn meteor_height(t: f32) -> f32 {
+    (FALL_HEIGHT - FALL_SPEED * t).max(0.0)
+}
+
+/// A spark's own roll for its flight: heading (radians), speed and kick, from three seeds in 0..1.
+#[derive(Clone, Copy, Debug)]
+pub struct Flight {
+    pub heading: f32,
+    pub speed: f32,
+    pub kick: f32,
+}
+
+/// Where spark `k` is, world units from the cast point (x, height over the ground, z), `t` turns after the cast;
+/// None before it or once it is under the ground after a turn of its flight (it moves before that check).
+pub fn spark_at(k: u32, t: f32, flight: Flight) -> Option<Vec3> {
+    if t < 0.0 {
+        return None;
+    }
+    let gone = scatter_turn();
+    if t < gone {
+        return Some(globe_offset(k, t) + Vec3::Y * meteor_height(t));
+    }
+    let n = t - gone;
+    let start = globe_offset(k, gone);
+    let height = start.y + n * flight.kick - GRAVITY / 2.0 * n * (n + 1.0);
+    if (n >= 1.0 && height < 0.0) || n > MAX_TURNS {
+        return None;
+    }
+    let (sin, cos) = flight.heading.sin_cos();
+    Some(Vec3::new(
+        start.x + cos * flight.speed * n,
+        height,
+        start.z + sin * flight.speed * n,
+    ))
 }
 
 /// Soft round glowing dot, white so the material's own tint colours it.
@@ -53,35 +110,14 @@ pub fn spark_texture(size: usize) -> Vec<u8> {
         .collect()
 }
 
-/// Where spark `k` (seeded) sits relative to the meteor's own fall line and how visible it is, `age` seconds
-/// into the cast: None before it is born or once its own short life has run out. Each is born at its own point
-/// along the fall (`born`, 0 to `total`) and stays where the meteor was then, drifting a little further out and
-/// fading in then out over `SPARK_LIFE` — a trailing shower around an otherwise invisible falling point, not a
-/// particle following it down.
-pub fn spark_pose(age: f32, total: f32, seed: f32, heading: f32) -> Option<(Vec3, f32)> {
-    let born = seed * total;
-    let life = age - born;
-    if !(0.0..=SPARK_LIFE).contains(&life) {
-        return None;
-    }
-    let p = life / SPARK_LIFE;
-    let height = FALL_HEIGHT * (1.0 - born / total).max(0.0);
-    let radius = SCATTER * (0.4 + 0.6 * p);
-    let (sin, cos) = heading.sin_cos();
-    let offset = Vec3::new(
-        cos * radius,
-        height / WORLD_UNITS_PER_CELL as f32,
-        sin * radius,
-    );
-    let opacity = (1.0 - (p * 2.0 - 1.0).powi(2)).max(0.0);
-    Some((offset, opacity))
-}
-
 #[derive(Component, Clone, Copy)]
 struct Spark {
-    effect: Id<Effect>,
-    seed: f32,
-    heading: f32,
+    /// The cast's first turn.
+    start: Tick,
+    /// The cast point, cells.
+    at: Vec2,
+    k: u32,
+    flight: Flight,
 }
 
 #[derive(Resource)]
@@ -90,7 +126,6 @@ pub struct MeteorAssets {
     texture: Handle<Image>,
 }
 
-/// One spark's own material (not shared: each fades on its own, `pose_sparks` animates its opacity alone).
 fn spark_material(
     assets: &MeteorAssets,
     mats: &mut Assets<StandardMaterial>,
@@ -130,30 +165,36 @@ impl WorldView for AngelMeteorView {
     fn spawn(
         (id, e): &(Id<Effect>, Effect),
         view: &mut EntityCommands,
-        (_, assets, mats): &mut SystemParamItem<Self::Params>,
+        (map, assets, mats): &mut SystemParamItem<Self::Params>,
     ) -> Option<Self> {
         let raw = id.raw();
+        let start = Tick::from_wire(map.0.now.to_wire().wrapping_sub(e.left.done().get()));
+        let at = Vec2::new(e.x as f32, e.z as f32) / WORLD_UNITS_PER_CELL as f32;
         view.insert((Transform::default(), Visibility::Hidden));
-        view.with_children(|v| {
-            for k in 0..SPARK_COUNT {
-                let s = |salt: u32| {
-                    seed(
-                        raw.wrapping_mul(131)
-                            .wrapping_add(k.wrapping_mul(197))
-                            .wrapping_add(salt),
-                    )
-                };
-                let spark = Spark {
-                    effect: *id,
-                    seed: s(1),
-                    heading: s(2) * std::f32::consts::TAU,
-                };
-                v.spawn((
-                    spark,
-                    Grounded {
-                        at: Vec2::new(e.x as f32, e.z as f32) / WORLD_UNITS_PER_CELL as f32,
-                        half: 0.0,
+        let material = spark_material(assets, mats);
+        let mut commands = view.commands();
+        for k in 0..SPARK_COUNT {
+            let s = |salt: u32| {
+                seed(
+                    raw.wrapping_mul(131)
+                        .wrapping_add(k.wrapping_mul(197))
+                        .wrapping_add(salt),
+                )
+            };
+            let flight = Flight {
+                heading: s(2) * std::f32::consts::TAU,
+                speed: FLY_SPEED + (s(3) * SPREAD).floor(),
+                kick: KICK + (s(4) * SPREAD).floor(),
+            };
+            commands
+                .spawn((
+                    Spark {
+                        start,
+                        at,
+                        k,
+                        flight,
                     },
+                    Grounded { at, half: 0.0 },
                     Transform::default(),
                     Visibility::Hidden,
                     crate::object_scale::Scaled(crate::object_scale::ObjectGroup::Scenery),
@@ -161,11 +202,10 @@ impl WorldView for AngelMeteorView {
                 ))
                 .with_child((
                     Mesh3d(assets.quad.clone()),
-                    MeshMaterial3d(spark_material(assets, mats)),
+                    MeshMaterial3d(material.clone()),
                     Transform::default(),
                 ));
-            }
-        });
+        }
         Some(AngelMeteorView)
     }
 
@@ -204,60 +244,51 @@ fn load_assets(
     });
 }
 
-/// Every spark's own drift and fade around its meteor's fall line, facing the camera; hidden before it is
-/// born, once its own life ends, or once its cast is gone.
+/// Every spark on its globe or in its flight, facing the camera; despawned once it is back under the ground.
+#[allow(clippy::too_many_arguments)]
 fn pose_sparks(
+    mut commands: Commands,
     map: Res<CurrentMap>,
     now: Res<SimNow>,
     rig: Res<CameraRig>,
     params: Res<CurveParamsRes>,
     eye: Query<&Transform, (With<GameCamera>, Without<Spark>)>,
     mut sparks: Query<(
+        Entity,
         &Spark,
         &mut Grounded,
         &mut Transform,
         &mut Visibility,
         &Children,
     )>,
-    mut bodies: Query<
-        (&mut Transform, &mut MeshMaterial3d<StandardMaterial>),
-        (Without<Spark>, Without<GameCamera>),
-    >,
-    mut mats: ResMut<Assets<StandardMaterial>>,
+    mut bodies: Query<&mut Transform, (Without<Spark>, Without<GameCamera>)>,
 ) {
     let Ok(eye) = eye.single() else { return };
     let facing = Quat::from_rotation_y(rig.yaw) * Quat::from_rotation_x(-rig.pitch);
-    let total = fall_secs();
-    for (spark, mut grounded, mut root, mut vis, children) in &mut sparks {
-        let Some(e) = map.0.effects.get(spark.effect) else {
-            *vis = Visibility::Hidden;
+    let cell = WORLD_UNITS_PER_CELL as f32;
+    for (entity, spark, mut grounded, mut root, mut vis, children) in &mut sparks {
+        let t = now.secs_since(spark.start) * TICKS_PER_SECOND as f32;
+        let Some(p) = spark_at(spark.k, t, spark.flight) else {
+            if t < 0.0 {
+                *vis = Visibility::Hidden;
+            } else {
+                commands.entity(entity).despawn();
+            }
             continue;
         };
-        let start = Tick::from_wire(map.0.now.to_wire().wrapping_sub(e.left.done().get()));
-        let age = now.secs_since(start);
-        let Some((offset, opacity)) = spark_pose(age, total, spark.seed, spark.heading) else {
-            *vis = Visibility::Hidden;
-            continue;
-        };
-        *vis = Visibility::Visible;
-        grounded.at = Vec2::new(e.x as f32, e.z as f32) / WORLD_UNITS_PER_CELL as f32;
+        grounded.at = spark.at + Vec2::new(p.x, p.z) / cell;
         let Some(feet) = render_pos(&map.0.terrain, &grounded, rig.focus, &params.0) else {
             *vis = Visibility::Hidden;
             continue;
         };
+        *vis = Visibility::Visible;
         root.translation = feet;
-        let (pull, scale) = toward_eye(feet + offset, eye.translation, PULL_TO_EYE);
+        let (pull, scale) = toward_eye(feet + Vec3::Y * p.y / cell, eye.translation, PULL_TO_EYE);
         for &child in children {
-            if let Ok((mut t, mat)) = bodies.get_mut(child) {
+            if let Ok(mut t) = bodies.get_mut(child) {
                 t.translation = facing.inverse() * pull;
                 t.rotation = facing;
                 t.scale = Vec3::splat(scale);
-                if let Some(mut m) = mats
-                    .get_mut(&mat.0)
-                    .filter(|m| (m.base_color.alpha() - opacity).abs() > 1e-3)
-                {
-                    m.base_color = COLOUR.with_alpha(opacity);
-                }
             }
         }
     }
@@ -285,34 +316,46 @@ impl Plugin for AngelMeteorPlugin {
 mod tests {
     use super::*;
 
+    fn flight() -> Flight {
+        Flight {
+            heading: 0.0,
+            speed: FLY_SPEED,
+            kick: KICK,
+        }
+    }
+
     #[test]
-    fn a_spark_is_born_along_the_fall_and_fades_in_then_out_over_its_own_short_life() {
-        let total = fall_secs();
+    fn forty_two_sparks_on_a_flattened_globe_of_radius_512_turning_64_a_turn() {
+        assert_eq!(SPARK_COUNT, 42);
+        for k in 0..SPARK_COUNT {
+            let p = globe_offset(k, 0.0);
+            let r = (p.x * p.x + p.z * p.z + (2.0 * p.y).powi(2)).sqrt();
+            assert!((r - RADIUS).abs() < 0.5, "{k}: {r}");
+        }
+        let (a, b) = (globe_offset(0, 0.0), globe_offset(0, 8.0));
+        let turned = b.z.atan2(b.x) - a.z.atan2(a.x);
+        assert!((turned - turn_angle(512.0)).abs() < 1e-3, "{turned}");
         assert!(
-            spark_pose(-0.01, total, 0.5, 0.0).is_none(),
-            "before it's born"
-        );
-        assert!(
-            spark_pose(total * 0.5 + SPARK_LIFE + 0.01, total, 0.5, 0.0).is_none(),
-            "well after its own life ended"
-        );
-        let (_, mid_opacity) = spark_pose(total * 0.5 + SPARK_LIFE / 2.0, total, 0.5, 0.0).unwrap();
-        let (_, start_opacity) = spark_pose(total * 0.5, total, 0.5, 0.0).unwrap();
-        assert!(
-            mid_opacity > start_opacity,
-            "brightest in the middle of its life: {mid_opacity} vs {start_opacity}"
+            globe_offset(35, 0.0).y > globe_offset(0, 0.0).y,
+            "the rings go up"
         );
     }
 
     #[test]
-    fn a_later_born_spark_sits_lower_along_the_fall() {
-        let total = fall_secs();
-        let (early, _) = spark_pose(0.0, total, 0.0, 0.0).unwrap();
-        let (late, _) = spark_pose(total * 0.9, total, 0.9, 0.0).unwrap();
-        assert!(
-            late.y < early.y,
-            "born later: the meteor had already fallen further, {late:?} vs {early:?}"
-        );
+    fn the_globe_falls_with_the_meteor_then_each_spark_arcs_off_and_lands() {
+        let f = flight();
+        let high = spark_at(0, 0.0, f).unwrap();
+        let low = spark_at(0, 4.0, f).unwrap();
+        assert!((high.y - low.y - 4.0 * FALL_SPEED).abs() < 600.0);
+        assert!(spark_at(0, -0.5, f).is_none(), "not before the cast");
+        let gone = scatter_turn();
+        let up = spark_at(20, gone + 3.0, f).unwrap();
+        assert!(up.y > spark_at(20, gone, f).unwrap().y, "kicked up first");
+        assert!(up.x > spark_at(20, gone, f).unwrap().x, "along its heading");
+        let landed = (0..100)
+            .map(|n| gone + n as f32)
+            .find(|&t| spark_at(20, t, f).is_none());
+        assert!(landed.is_some_and(|t| t < gone + 30.0), "{landed:?}");
     }
 
     #[test]

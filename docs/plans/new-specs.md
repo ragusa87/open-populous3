@@ -57,7 +57,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 ## D. Spells
 - [ ] spells.md: a spell's target person carried in the cast command.
 - [x] spells.md: Earthquake's sink, half the disc.
-- [ ] spells.md: Angel of Death's spark globe.
+- [x] spells.md: Angel of Death's spark globe.
 - [ ] worship.md: a discovery's flying glyph untinted, Shield and Bloodlust glyphs.
 
 ## E. Economy and campaign
