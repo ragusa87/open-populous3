@@ -336,6 +336,7 @@ pub(crate) struct GameSetup<'w> {
     target: ResMut<'w, crate::boot::LoadTarget>,
     mixer: ResMut<'w, Mixer>,
     health_bars: ResMut<'w, crate::units::HealthBars>,
+    autosave: ResMut<'w, crate::savegame::Autosave>,
 }
 
 /// Leaves the current game for the main menu (the pause menu's "Main menu", and `game_end.rs`'s dismiss): resets
@@ -378,7 +379,7 @@ pub(crate) fn pause_on_escape(
     }
 }
 
-/// Dev: `MENU=shortcuts|options|audio|save|load|name|quickload` pauses the game on that page once it runs, `MENU=levels`
+/// Dev: `MENU=shortcuts|options|audio|save|load|delete|name|quickload` pauses the game on that page once it runs, `MENU=levels`
 /// opens the main menu's level page, for shots.
 fn menu_from_env(
     mut done: Local<bool>,
@@ -414,6 +415,7 @@ fn env_stack(value: &str) -> Option<(Vec<Page>, bool)> {
         "options" | "audio" => (vec![Paused, OptionsSound], true),
         "save" => (vec![Paused, SaveGame], true),
         "load" => (vec![Paused, LoadGame], true),
+        "delete" => (vec![Paused, LoadGame, DeleteSave], true),
         "quickload" => (vec![ConfirmQuickLoad], true),
         "name" => (vec![Paused, SaveGame, NameSave], true),
         "levels" => (vec![Main, Levels], false),
@@ -481,6 +483,14 @@ fn apply(
                 nav.back_to_root();
             }
         }
+        Some(Outcome::Delete(i)) => {
+            nav.back();
+            if let Some(path) = nav.ctx.saves.get(i).map(|s| s.path.clone())
+                && let Err(e) = std::fs::remove_file(&path)
+            {
+                nav.note = Some(format!("Cannot delete: {e}"));
+            }
+        }
         Some(Outcome::SaveTyped) => {
             let typed = out
                 .name
@@ -490,9 +500,14 @@ fn apply(
                 .unwrap_or_default();
             match (crate::savegame::clean_name(&typed), saves_dir()) {
                 (Some(name), Some(dir)) => {
-                    out.save
-                        .write(SaveGameTo(crate::savegame::file_in(&dir, &name)));
-                    nav.back_to_root();
+                    let path = crate::savegame::file_in(&dir, &name);
+                    match nav.ctx.saves.iter().position(|s| s.path == path) {
+                        Some(i) => nav.open(Page::ConfirmOverwrite(i)),
+                        None => {
+                            out.save.write(SaveGameTo(path));
+                            nav.back_to_root();
+                        }
+                    }
                 }
                 (None, _) => {
                     nav.note = Some("Type a name (letters, digits, space, - or _)".to_string())
@@ -532,6 +547,9 @@ fn apply(
         Some(Outcome::ToggleHealthBars) => {
             game.health_bars.0 = !game.health_bars.0;
         }
+        Some(Outcome::ToggleAutosave) => {
+            game.autosave.0 = !game.autosave.0;
+        }
         Some(Outcome::CycleSpeed { back }) => {
             game.speed.cycle(back);
         }
@@ -565,8 +583,11 @@ fn refresh_saves(mut nav: ResMut<MenuNav>, mut last: Local<Option<Page>>) {
         nav.ctx.saves = crate::savegame::saves_dir()
             .map(|d| crate::savegame::list(&d))
             .unwrap_or_default();
+        let page = pages::SAVES_SHOWN;
+        let last = nav.ctx.saves.len().saturating_sub(1) / page * page;
+        nav.ctx.saves_from = nav.ctx.saves_from.min(last);
     }
-    if before.is_some() && page != Page::NameSave {
+    if before.is_some() && page != Page::NameSave && page != Page::DeleteSave {
         nav.note = None;
     }
 }

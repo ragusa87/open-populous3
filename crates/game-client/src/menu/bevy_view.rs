@@ -277,7 +277,10 @@ fn rebuild_items(
     mut commands: Commands,
     nav: Res<MenuNav>,
     dev: Res<crate::keymap::DevMode>,
-    health_bars: Res<crate::units::HealthBars>,
+    (health_bars, autosave): (
+        Res<crate::units::HealthBars>,
+        Res<crate::savegame::Autosave>,
+    ),
     speed: Res<GameSpeed>,
     mixer: Res<Mixer>,
     device: Option<Res<AudioOut>>,
@@ -291,6 +294,7 @@ fn rebuild_items(
     let shown = Shown {
         dev: dev.0,
         health_bars: health_bars.0,
+        autosave: autosave.0,
         speed: *speed,
         mixer: *mixer,
     };

@@ -3,7 +3,7 @@
 //! original keeps a mouse mode apart from the keyboard focus]. Each page remembers its selection between visits.
 
 use super::Start;
-use super::pages::{Action, Context, Page, entries};
+use super::pages::{Action, Context, Page, SAVES_SHOWN, entries};
 use crate::audio_mix::{Level, Slot};
 use std::collections::BTreeMap;
 
@@ -18,6 +18,7 @@ pub enum Outcome {
     Resume,
     ToggleDev,
     ToggleHealthBars,
+    ToggleAutosave,
     /// The game speed one step on, or back.
     CycleSpeed {
         back: bool,
@@ -32,6 +33,7 @@ pub enum Outcome {
     Load(usize),
     QuickLoad,
     Overwrite(usize),
+    Delete(usize),
     SaveTyped,
 }
 
@@ -224,6 +226,7 @@ impl MenuNav {
             Action::Resume => Some(Outcome::Resume),
             Action::ToggleDev => Some(Outcome::ToggleDev),
             Action::ToggleHealthBars => Some(Outcome::ToggleHealthBars),
+            Action::ToggleAutosave => Some(Outcome::ToggleAutosave),
             Action::Speed => Some(Outcome::CycleSpeed { back: false }),
             Action::Volume(slot) => Some(Outcome::CycleVolume(slot)),
             Action::ToggleMuteAll => Some(Outcome::ToggleMuteAll),
@@ -232,6 +235,17 @@ impl MenuNav {
             Action::Load(i) => Some(Outcome::Load(i)),
             Action::QuickLoad => Some(Outcome::QuickLoad),
             Action::Overwrite(i) => Some(Outcome::Overwrite(i)),
+            Action::Delete(i) => Some(Outcome::Delete(i)),
+            Action::TurnSaves { older } => {
+                let from = self.ctx.saves_from;
+                self.ctx.saves_from = if older {
+                    from + SAVES_SHOWN
+                } else {
+                    from.saturating_sub(SAVES_SHOWN)
+                };
+                self.focus.remove(&self.page());
+                None
+            }
             Action::SaveTyped => Some(Outcome::SaveTyped),
             Action::Inert | Action::Label => None,
         }
@@ -244,6 +258,7 @@ impl MenuNav {
             Action::Volume(slot) => Some(Outcome::StepVolume(slot, delta.signum() * Level::STEP)),
             Action::ToggleDev => Some(Outcome::ToggleDev),
             Action::ToggleHealthBars => Some(Outcome::ToggleHealthBars),
+            Action::ToggleAutosave => Some(Outcome::ToggleAutosave),
             Action::ToggleMuteAll => Some(Outcome::ToggleMuteAll),
             _ => None,
         }
@@ -543,6 +558,11 @@ mod tests {
         assert_eq!(nav.input(Activate), None);
         assert_eq!(nav.page(), Page::NameSave);
         assert_eq!(nav.input(Activate), Some(Outcome::SaveTyped));
+        nav.open(Page::ConfirmOverwrite(3));
+        assert_eq!(nav.input(Answer(false)), None);
+        assert_eq!(nav.page(), Page::NameSave, "No goes back to the name");
+        nav.open(Page::ConfirmOverwrite(3));
+        assert_eq!(nav.input(Answer(true)), Some(Outcome::Overwrite(3)));
         nav.back_to_root();
         assert_eq!(nav.page(), Page::Paused);
     }

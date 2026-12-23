@@ -521,7 +521,7 @@ range but with margin, for `BRIDGE=`/`BRIDGE_TICKS` screenshots and videos; `Gam
 with a grove, a red village, braves of two tribes, a wood pile and a red boat at sea, a whirlwind of tribe 2 already
 cast on each of them at the start, once: restart it to watch again), Options, Quit > "Quit?" Yes / No.
 Options: two tabs, Sound (Master, Music, Fx volumes, Mute all; a note when there is no audio device) and Game (Game
-speed, Dev mode, Health bars: over the player's damaged people, units.md, Shortcuts > the keys and mouse of the keymap in use, shortcuts.md); the active tab is a label, the
+speed, Dev mode, Autosave: savegame.md, Health bars: over the player's damaged people, units.md, Shortcuts > the keys and mouse of the keymap in use, shortcuts.md); the active tab is a label, the
 other switches in place, Back leaves both; settings apply at once and are kept on leaving (`user_settings`).
 Every level file of the install (`world::sort_levels`: level-number order, any file name case), campaign or not,
 is reachable from the command line and, in dev mode only, with PgUp/PgDn in the game (`keymap.rs`: no binding with

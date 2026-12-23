@@ -12,8 +12,13 @@ re-simulates and never reads the level's files.
 - Pause menu: "Save game" (New save... asks a name in a text field, Bevy's `TextInput`; or pick a listed save to
   write over it) and "Load game" (loads at once and resumes). Main menu: "Load game" starts a loading pass on the
   picked save (`menu::Start::Saved`, the save read on a worker thread, the loading screen up until the world is
-  drawn, as for a new game). The pages list the 12 newest saves; how a save or load went shows under the title.
+  drawn, as for a new game). The pages list 12 saves at a time, newest first
+  ("Older saves...", "Newer saves..."); writing over one, picked or by typing its name, asks first (Yes/No), and so does
+  "Delete a save..." at the end of the load page [ours]. How a save or load went shows under the title.
 - Saving and loading work while playing or after the match ends (a load from there resumes play).
+- Options > Game > Autosave (off by default, kept in the settings): the game in progress saved to `autosave.opsave` every
+  64 turns while playing (rev/turn.md "Order of work inside a turn" item 23), copied at once, encoded and written on a
+  worker thread, without a word; never in the tutorial.
 
 ## Our saves are not the original game's
 The original game has its own saved games, in its own format, in its install. Ours cannot read them and the original
@@ -74,7 +79,6 @@ self-describing format with migration steps (docs/plans/savegame-compat.md).
 
 ## Not yet
 Open work: [../todo/menu.md](../todo/menu.md) "Saved games".
-Autosave (the original's option saves every 64 turns, rev/turn.md "Order of work inside a turn" item 23),
-more than 12 saves listed (scrolling), deleting a save, asking before writing over one, multiplayer (F9
+Multiplayer (F9
 resynchronises there in the original). Views rebuilt on a load restart their own animations (a site's rising
 stones), the game state itself being exact.

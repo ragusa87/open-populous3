@@ -40,8 +40,7 @@ ui-and-editor.md "Tutorial", rev/levels.md "The tutorial level".
   created.
 
 ## Saved games
-- [ ] What is left (savegame.md "Not yet"): autosave every 64 turns (an option, as the original), scrolling past 12
-  saves, deleting a save, asking before writing over one, multiplayer saves.
+- [ ] Multiplayer saves (savegame.md "Not yet").
 - [ ] Before v1: saves that keep loading across releases (a self-describing format, migration steps, a kept save per
   release loaded by a test): [docs/plans/savegame-compat.md](../plans/savegame-compat.md).
 

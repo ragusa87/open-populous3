@@ -20,6 +20,8 @@ pub struct UserSettings {
     pub campaign: Option<crate::levels::Progress>,
     /// Health bars over the player's damaged people (`units::HealthBars`).
     pub health_bars: bool,
+    /// The game saved by itself now and then (`savegame::Autosave`).
+    pub autosave: bool,
     /// The tutorial was started once: New game stops offering it (`levels::TutorialOffered`).
     pub tutorial_offered: bool,
 }
@@ -147,6 +149,7 @@ impl Plugin for UserSettingsPlugin {
         app.insert_resource(settings.audio.mixer())
             .insert_resource(settings.campaign.unwrap_or_default())
             .insert_resource(crate::units::HealthBars(settings.health_bars))
+            .insert_resource(crate::savegame::Autosave(settings.autosave))
             .insert_resource(crate::levels::TutorialOffered(settings.tutorial_offered))
             .insert_resource(SettingsFile(writable))
             .add_message::<SaveSettings>()
@@ -160,6 +163,7 @@ fn save_on_request(
     mixer: Res<Mixer>,
     progress: Res<crate::levels::Progress>,
     bars: Res<crate::units::HealthBars>,
+    autosave: Res<crate::savegame::Autosave>,
     offered: Res<crate::levels::TutorialOffered>,
 ) {
     if requests.read().count() == 0 {
@@ -170,6 +174,7 @@ fn save_on_request(
         audio: AudioSettings::from(&*mixer),
         campaign: Some(*progress),
         health_bars: bars.0,
+        autosave: autosave.0,
         tutorial_offered: offered.0,
     };
     match save(path, &settings) {
@@ -205,6 +210,7 @@ mod tests {
                 reached: 0b100,
             }),
             health_bars: true,
+            autosave: true,
             tutorial_offered: true,
         };
         assert_eq!(parse(&to_json(&s)).unwrap(), s);
@@ -267,6 +273,7 @@ mod tests {
             },
             campaign: None,
             health_bars: false,
+            autosave: false,
             tutorial_offered: false,
         };
         save(&path, &s).unwrap();
