@@ -39,6 +39,11 @@ impl GameMap {
         if self.ai_attr(owner, DONT_GROUP_AT_DT) > 0 {
             return None;
         }
+        self.ai_gather_point(owner)
+    }
+
+    /// The main drum tower's spot, else the reincarnation site.
+    pub(crate) fn ai_gather_point(&self, owner: TribeId) -> Option<(u16, u16)> {
         let i = self.ai_index(owner)?;
         self.ai[i]
             .drum_tower_pos
@@ -120,14 +125,19 @@ impl GameMap {
         damage: i32,
         report: u8,
     ) {
-        for &unit in &fighters {
+        self.ai_order_attack(owner, &fighters, target);
+        self.ai_record_sortie(owner, target, fighters, damage, report, Vec::new());
+    }
+
+    /// Each of `fighters` attacks `target`.
+    pub(crate) fn ai_order_attack(&mut self, owner: TribeId, fighters: &[UnitId], target: Target) {
+        for &unit in fighters {
             self.apply(&Command::OrderUnit {
                 player: owner,
                 unit,
                 order: Order::Attack { target },
             });
         }
-        self.ai_record_sortie(owner, target, fighters, damage, report);
     }
 }
 

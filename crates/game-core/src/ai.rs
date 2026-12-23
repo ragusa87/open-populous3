@@ -379,6 +379,9 @@ struct Sortie {
     /// The script variable it reports into (`SET_ATTACK_VARIABLE`).
     #[serde(default)]
     report: u8,
+    /// An attack by vehicle's pilots (`bring_back`): out of the fight, home only on a retreat.
+    #[serde(default)]
+    pilots: Vec<UnitId>,
 }
 
 /// What killing a person of `kind` adds to an attack's kill score (person table +0x1E, rev/vehicles.md "The attack's
@@ -391,6 +394,17 @@ pub fn kill_value(kind: UnitKind) -> i32 {
         UnitKind::Shaman => 5,
         UnitKind::Wildman | UnitKind::AngelOfDeath => 0,
     }
+}
+
+/// `INT_ATTR_EMPTY_AT_WAYPOINT` and `INT_ATTR_DONT_USE_BOATS`, read once per `ATTACK` (`ai_take_attack_attrs`).
+pub(crate) const EMPTY_AT_WAYPOINT: InternalVar = InternalVar(1026);
+pub(crate) const DONT_USE_BOATS: InternalVar = InternalVar(1022);
+
+/// What one `ATTACK` read of the tribe's one-shot attributes.
+struct AttackOnce {
+    empty_at_waypoint: bool,
+    /// `DONT_GROUP_AT_DT` was not set: the force gathers first.
+    group: bool,
 }
 
 /// Each training building and the attribute saying how many of it to have (`INT_ATTR_PREF_<kind>_TRAINS`).
@@ -1556,31 +1570,71 @@ impl GameMap {
         else {
             return AttackResult::NoTarget;
         };
+        let once = self.ai_take_attack_attrs(owner);
+        let count = count.max(0) as usize;
+        if let Some((kind, bring_back)) = voyage {
+            let trip = crate::ai_vehicles::Trip {
+                kind,
+                bring_back,
+                waypoint: regroup,
+                empty_at_waypoint: once.empty_at_waypoint,
+            };
+            self.ai_embark(owner, trip, target, count, damage);
+            return AttackResult::Queued;
+        }
+        let fighters = self.ai_attack_recruits(owner, count, &[]);
+        if fighters.is_empty() {
+            return AttackResult::Queued;
+        }
+        let report = self.ai_index(owner).map_or(0, |i| self.ai[i].attack_var);
+        let gather = if once.group {
+            self.ai_gather_point(owner)
+        } else {
+            None
+        };
+        match (gather, regroup) {
+            (Some(at), then) => self.ai_muster(owner, at, target, fighters, damage, then, report),
+            (None, Some(at)) => self.ai_muster(owner, at, target, fighters, damage, None, report),
+            (None, None) => self.ai_launch(owner, target, fighters, damage, report),
+        }
+        AttackResult::Queued
+    }
+
+    /// Up to `count` of `owner`'s fighters for an `ATTACK` (`ai_recruit`), none of `except`.
+    pub(crate) fn ai_attack_recruits(
+        &self,
+        owner: TribeId,
+        count: usize,
+        except: &[UnitId],
+    ) -> Vec<UnitId> {
         let anchor = self.ai_home(owner).unwrap_or((0, 0));
-        let fighters = self.ai_recruit(owner, anchor, count.max(0) as usize, |u| {
+        self.ai_recruit(owner, anchor, count, |u| {
             u.kind != UnitKind::Shaman
                 && u.kind.stats().fights
                 && u.is_free()
                 && u.work.is_none()
                 && u.aboard.is_none()
                 && u.queued_patrol().is_empty()
-        });
-        let fighters = match voyage {
-            Some((kind, bring_back)) => {
-                self.ai_embark(owner, kind, target, fighters, damage, bring_back)
-            }
-            None => fighters,
+                && !except.contains(&u.id)
+        })
+    }
+
+    /// The three attributes an `ATTACK` reads once and resets to 0 in the tribe, so a script sets them again before
+    /// each attack they apply to: `EMPTY_AT_WAYPOINT`, `DONT_USE_BOATS` and `DONT_GROUP_AT_DT` (rev/vehicles.md
+    /// "ATTACK_BY_BOAT / ATTACK_BY_BALLOON (task 20's vehicle part, 0x4CCEB0)" [exe]).
+    fn ai_take_attack_attrs(&mut self, owner: TribeId) -> AttackOnce {
+        let once = AttackOnce {
+            empty_at_waypoint: self.ai_attr(owner, EMPTY_AT_WAYPOINT) > 0,
+            group: self.ai_attr(owner, crate::ai_muster::DONT_GROUP_AT_DT) <= 0,
         };
-        if fighters.is_empty() {
-            return AttackResult::Queued;
+        for var in [
+            EMPTY_AT_WAYPOINT,
+            DONT_USE_BOATS,
+            crate::ai_muster::DONT_GROUP_AT_DT,
+        ] {
+            self.ai_set_attr(owner, var, 0);
         }
-        let report = self.ai_index(owner).map_or(0, |i| self.ai[i].attack_var);
-        match (self.ai_muster_point(owner), regroup) {
-            (Some(at), then) => self.ai_muster(owner, at, target, fighters, damage, then, report),
-            (None, Some(at)) => self.ai_muster(owner, at, target, fighters, damage, None, report),
-            (None, None) => self.ai_launch(owner, target, fighters, damage, report),
-        }
-        AttackResult::Queued
+        once
     }
 
     /// A `DO ATTACK` force with a `damage` threshold under 999: its sortie, to call it home.
@@ -1591,6 +1645,7 @@ impl GameMap {
         fighters: Vec<UnitId>,
         damage: i32,
         report: u8,
+        pilots: Vec<UnitId>,
     ) {
         if let Some(i) = self.ai_index(owner) {
             self.ai[i].sorties.push(Sortie {
@@ -1599,6 +1654,7 @@ impl GameMap {
                 threshold: damage,
                 dealt: 0,
                 report,
+                pilots,
             });
         }
     }
@@ -1655,6 +1711,9 @@ impl GameMap {
                 };
                 if withdraw || survivors.is_empty() {
                     reports.push((sortie.report, code));
+                }
+                if retreat && let Some(base) = base {
+                    self.ai_pilots_home(owner, &sortie.pilots, base);
                 }
                 if withdraw {
                     if let Some(base) = base {

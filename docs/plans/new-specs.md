@@ -1,7 +1,6 @@
 # Plan: the 2026-12-23 spec drop (52 backlog items)
 
-**Status (2026-12-23):** groups A and B done (three B items left, see their notes); group C done but for
-`ATTACK_BY_BOAT`/`_BALLOON`'s details (pilots, `m1` drivers, `EMPTY_AT_WAYPOINT`, attribute resets) and the two
+**Status (2026-12-23):** groups A and B done (three B items left, see their notes); group C done but for the two
 fetch-vehicle tasks (18, 19), both new. Next: those, then groups D, E, F.
 
 The spec commit `2cd0d1b8` added 52 implementation items to `docs/todo/*.md`. Each item's own text in its backlog
@@ -49,7 +48,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] ai.md: `ATTACK`'s gathering.
 - [x] ai.md: `ATTACK`'s `damage` as a kill score.
 - [x] ai.md: `SET_ATTACK_VARIABLE`'s later codes.
-- [ ] ai.md: `ATTACK_BY_BOAT`/`_BALLOON` (two items).
+- [x] ai.md: `ATTACK_BY_BOAT`/`_BALLOON` (two items).
 - [x] ai.md: `STATE_BUILD_VEHICLE`.
 - [x] ai.md: `VEHICLE_PATROL` (two items).
 - [ ] ai.md: `STATE_FETCH_LOST_VEHICLE`.

@@ -617,11 +617,17 @@ Other ON/OFF switches:
     fleet moves as a group, and on arrival the riders get the same attack orders as on land (rev/ai.md "ATTACK,
     PUT_PERSON_IN_DT and the vehicle tasks"). `bring_back` (0/1) returns the vehicles. `m3` is skipped by the
     original's parser and never read [exe]. Ours (`ai_vehicles.rs`
-    `Voyage`): with fewer ready vehicles of that kind than ceil(force / seats) (a seat fewer each with `bring_back`)
-    the attack is dropped, code 6, nobody going; with nobody to send, code 4; else the force boards them [guess
-    from here: not traced], boarding again when a vehicle drifted out of reach; once all are aboard or after
-    30 s the vehicles go to the target, each one stopped puts its riders off, sent at the target; with `bring_back`
-    the vehicles then go to the home point (also when the target died on the way).
+    `Voyage`, `ai_embark`): with fewer parked vehicles of that kind than ceil(`num` / seats) (a seat fewer each
+    with `bring_back`) the attack is dropped, code 6, nobody going; else all of them are claimed, riders already
+    aboard put off but one kept as pilot with `bring_back`, an empty one's pilot the brave nearest home
+    (`ai_pick_one`), picked before the force; nobody to send, code 4. The force (at most the seats claimed)
+    boards, the first vehicle filled first, riders and pilots boarding again when a vehicle drifted out of reach;
+    once all are aboard or after 30 s [guess] the sortie is recorded with every rider, those ashore attack on foot,
+    and the vehicles carrying riders go to `m1`'s free cells (`WAYPOINT_WAIT`, 1800 turns, to stop there; balloons
+    empty there with `EMPTY_AT_WAYPOINT`), else straight to the target; each one stopped puts its riders off, sent
+    at the target [ours: put off when the vehicle stops rather than as each order starts]. The pilots stay aboard;
+    only the retreat (code 52) drives them home (`ai_pilots_home`). Riders still aboard after another 30 s go home
+    with their vehicle [ours]. Not done: the boat hut's water check.
     [exe] (rev/vehicles.md "ATTACK_BY_BOAT / ATTACK_BY_BALLOON (task 20's vehicle part, 0x4CCEB0)"): only the
     type-1 boat or type-3 balloon; too few owned of it drops the attack (code 6). `bring_back` keeps one seat per
     vehicle for a pilot (a brave), who boards first and stays out of the fight; only a retreat (code 52: `damage`
