@@ -1556,6 +1556,8 @@ fn parse_messages(list: &str) -> (Vec<(game_core::message::MessageKind, u16)>, b
             "information" => K::Information,
             "spell" => K::SpellCastAlert,
             "battle" => K::BattleAlert,
+            "preach" => K::PreachAlert,
+            "firebolt" => K::FireboltAlert,
             "worship" => K::WorshipAlert,
             "return" => K::ReturnZoom,
             _ => continue,

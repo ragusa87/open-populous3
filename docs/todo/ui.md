@@ -6,13 +6,10 @@ Open work on the in-game UI (panel, minimap, notifications, keymap) and the worl
 
 ## Notifications
 ui-and-editor.md "Notifications"; the list, falling icons, dialog and script commands are done.
-- [ ] Game alerts: nothing in the simulation raises spell-cast, battle, worship or return-zoom messages yet
-  (`game_core::message` has the kinds). Then a spell-cast alert's picture (the spell's panel icon), the battle
-  variants 179/178, the tribe colour on an alert, and a Return Zoom message on a right-click zoom.
-- [ ] Alert kinds (rev/ui.md "Alerts, group numbers and tower coverage"): spell cast (another tribe's
-  attack-type spell, per-spell timeout), battle (fight start), preaching (a preacher's strike on your people),
-  firebolt hit, worship (someone else prays at a head); battle kinds skip a unit near the camera look point and
-  duplicates within 12 half-cells or a recently dismissed spot. Kind 7's creator is not found.
+- [ ] A Return Zoom message on a right-click zoom; an alert's right click jumping back to the view it was made at
+  (rev/people.md).
+- [ ] [spec] The shape of the tribe colour drawn on an alert's icon (ours: a bar along the bottom edge [guess]); what
+  sets the 800-turn flag on a deleted alert's place, and the global "alerts off" bit.
 - [ ] Dialog details (rev/ui.md "Planet view, dialog and panel details"): OK/Delete/keyboard OK shrink back into
   the icon when the dialog grew from one, Exit does not; an icon pushing the one above it (the original passes
   speed along the stack; ours clamps).

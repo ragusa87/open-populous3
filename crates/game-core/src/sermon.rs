@@ -319,6 +319,12 @@ impl GameMap {
 
     /// Unit `j` sits down to listen to `preacher` (its place): a brave puts down the wood it carries [game].
     fn sit_down(&mut self, j: usize, preacher: UnitId, left: Countdown, at: (u16, u16)) {
+        let (spot, struck) = ((self.units[j].x, self.units[j].z), self.units[j].owner);
+        if struck == crate::tribes::TribeId::Blue
+            && let Some(by) = self.unit(preacher).map(|p| p.owner)
+        {
+            self.alert_battle(crate::message::MessageKind::PreachAlert, spot, struck, by);
+        }
         let u = &mut self.units[j];
         if u.carrying > 0 {
             u.carrying = 0;

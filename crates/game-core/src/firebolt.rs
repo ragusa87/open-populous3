@@ -314,6 +314,20 @@ impl GameMap {
             amount: CELL_DAMAGE,
             from: b.owner,
         }));
+        let aimed = match b.target {
+            Target::Building(id) => self
+                .building_index(id)
+                .map(|i| self.buildings[i].owner.into()),
+            Target::Unit(id) => self.unit(id).map(|u| u.owner),
+        };
+        if let Some(owner) = aimed {
+            self.alert_battle(
+                crate::message::MessageKind::FireboltAlert,
+                b.at,
+                owner,
+                b.owner,
+            );
+        }
         let hit: Vec<&Unit> = self
             .units
             .iter()

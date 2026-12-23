@@ -137,6 +137,7 @@ impl crate::map::GameMap {
         if let Some(kind) = spell.kind() {
             self.count_cast(player, kind);
         }
+        self.alert_spell(player, &spell);
         let aim = self.on_the_ground(to);
         let id = self.new_id_of();
         self.spell_shots.insert(

@@ -14,6 +14,7 @@ pub mod ai_script;
 pub mod ai_spy;
 pub mod ai_station;
 pub mod ai_vehicles;
+pub mod alerts;
 pub mod angel_of_death;
 pub mod angle;
 pub mod armageddon;

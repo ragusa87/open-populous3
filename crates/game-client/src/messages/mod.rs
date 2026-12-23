@@ -63,17 +63,47 @@ struct Falling {
 #[derive(Resource, Default)]
 struct ReturnPoint(Option<(MessageId, Vec2)>);
 
+/// Whether a battle alert just made is about a place already in sight, within 8 cells of the camera's look point
+/// `focus`: it never shows, deleted before its icon falls (rev/ui.md "Alerts, group numbers and tower coverage").
+fn in_sight(m: &game_core::message::Message, focus: Vec2) -> bool {
+    use game_core::message::MessageKind as K;
+    let battle = matches!(m.kind, K::BattleAlert | K::PreachAlert | K::FireboltAlert);
+    battle
+        && m.zoom.is_some_and(|z| {
+            let at =
+                Vec2::new(z.at.0 as f32, z.at.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32;
+            crate::camera::torus_delta(focus, at).length() < 8.0
+        })
+}
+
 fn fall(
     time: Res<Time>,
     map: Res<CurrentMap>,
+    rig: Res<CameraRig>,
+    mut schedule: ResMut<GameSchedule>,
     mut falling: ResMut<Falling>,
     mut sounds: MessageWriter<PlaySound>,
 ) {
+    let seen: Vec<MessageId> = map
+        .0
+        .messages
+        .list()
+        .iter()
+        .filter(|m| falling.stack.get(m.id).is_none() && in_sight(m, rig.focus))
+        .map(|m| m.id)
+        .collect();
+    for &message in &seen {
+        schedule.0.issue(Command::DeleteMessage {
+            player: PLAYER,
+            message,
+        });
+    }
     let list: Vec<(MessageId, u32)> = map
         .0
         .messages
         .list()
         .iter()
+        .filter(|m| !seen.contains(&m.id))
         .map(|m| (m.id, m.kind.bounce()))
         .collect();
     if !falling.stack.sync(&list).is_empty() {
@@ -260,4 +290,28 @@ fn close(
         player: PLAYER,
         delete,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fight_in_sight_is_not_told() {
+        use game_core::message::MessageKind;
+        let mut messages = game_core::message::Messages::default();
+        let at = |x: u16| {
+            Some(MessageZoom {
+                at: (x * 512, 0),
+                angle: 0,
+            })
+        };
+        messages.add(MessageKind::BattleAlert, None, game_core::time::Tick::ZERO);
+        let m = messages.last_mut().unwrap();
+        m.zoom = at(5);
+        assert!(in_sight(m, Vec2::new(126.0, 1.0)), "across the map's edge");
+        assert!(!in_sight(m, Vec2::new(20.0, 1.0)));
+        m.kind = MessageKind::WorshipAlert;
+        assert!(!in_sight(m, Vec2::new(5.0, 0.0)), "only battles");
+    }
 }

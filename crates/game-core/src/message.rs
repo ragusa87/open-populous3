@@ -20,10 +20,14 @@ pub enum MessageKind {
     BattleAlert,
     WorshipAlert,
     ReturnZoom,
+    /// A preacher made one of the player's people listen: a battle alert with its own picture.
+    PreachAlert,
+    /// A firewarrior's shot hit: the third battle alert.
+    FireboltAlert,
 }
 
 impl MessageKind {
-    pub const ALL: [MessageKind; 7] = [
+    pub const ALL: [MessageKind; 9] = [
         Self::Narrative,
         Self::Objective,
         Self::Information,
@@ -31,13 +35,18 @@ impl MessageKind {
         Self::BattleAlert,
         Self::WorshipAlert,
         Self::ReturnZoom,
+        Self::PreachAlert,
+        Self::FireboltAlert,
     ];
 
     /// How long it stays by default; None: until deleted.
     pub fn timeout(self) -> Option<Ticks> {
         match self {
             Self::Narrative | Self::Objective | Self::Information => None,
-            Self::SpellCastAlert | Self::BattleAlert | Self::WorshipAlert => Some(Ticks::new(500)),
+            Self::SpellCastAlert | Self::BattleAlert | Self::PreachAlert | Self::WorshipAlert => {
+                Some(Ticks::new(500))
+            }
+            Self::FireboltAlert => Some(Ticks::new(250)),
             Self::ReturnZoom => Some(Ticks::new(100)),
         }
     }
@@ -46,7 +55,9 @@ impl MessageKind {
     pub fn cap(self) -> Option<usize> {
         match self {
             Self::Narrative | Self::Objective => Some(1),
-            Self::BattleAlert | Self::WorshipAlert => Some(8),
+            Self::BattleAlert | Self::PreachAlert | Self::FireboltAlert | Self::WorshipAlert => {
+                Some(8)
+            }
             _ => None,
         }
     }
@@ -54,7 +65,9 @@ impl MessageKind {
     /// Its icon's bounce, the part of the impact speed kept, out of 256.
     pub fn bounce(self) -> u32 {
         match self {
-            Self::SpellCastAlert | Self::BattleAlert => 64,
+            Self::SpellCastAlert | Self::BattleAlert | Self::PreachAlert | Self::FireboltAlert => {
+                64
+            }
             Self::ReturnZoom => 32,
             _ => 100,
         }
@@ -62,7 +75,10 @@ impl MessageKind {
 
     /// The tooltip of its icon, a language text number.
     pub fn tooltip_text(self) -> usize {
-        954 + self as usize
+        match self {
+            Self::PreachAlert | Self::FireboltAlert => Self::BattleAlert.tooltip_text(),
+            _ => 954 + self as usize,
+        }
     }
 }
 
@@ -84,6 +100,13 @@ pub const TIP_SLOW_CHARGE: u16 = 605;
 pub struct MessageZoom {
     pub at: (u16, u16),
     pub angle: u16,
+}
+
+/// What an alert is about (alerts.rs): the other tribe, and its spell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct About {
+    pub tribe: crate::tribes::TribeId,
+    pub spell: Option<crate::spell_book::SpellKind>,
 }
 
 /// The dialog's buttons.
@@ -117,6 +140,9 @@ pub struct Message {
     pub rmb_opens: bool,
     /// A left click (open) also zooms (`SET_MSG_ZOOM_ON_LMB_OPEN_DLG`).
     pub lmb_zooms: bool,
+    /// An alert's (alerts.rs).
+    #[serde(default)]
+    pub about: Option<About>,
 }
 
 impl Message {
@@ -149,6 +175,9 @@ pub struct Messages {
     /// The tips already given this game (`tip`).
     #[serde(default)]
     tips: Vec<u16>,
+    /// Where the player deleted an alert, and when: none of the same kind near there for a while (alerts.rs).
+    #[serde(default)]
+    deleted: Vec<((u16, u16), Tick)>,
 }
 
 impl Messages {
@@ -198,6 +227,7 @@ impl Messages {
             return_on_ok: false,
             rmb_opens: false,
             lmb_zooms: false,
+            about: None,
         });
         id
     }
@@ -278,10 +308,28 @@ impl Messages {
     }
 
     /// Shift + right click: the message goes (its dialog too if open).
-    pub fn delete(&mut self, id: MessageId) {
+    pub fn delete(&mut self, id: MessageId, now: Tick) {
         if let Some(i) = self.list.iter().position(|m| m.id == id) {
+            if let (Some(_), Some(zoom)) = (self.list[i].about, self.list[i].zoom) {
+                if self.deleted.len() >= crate::alerts::DELETED_KEPT {
+                    self.deleted.remove(0);
+                }
+                self.deleted.push((zoom.at, now));
+            }
             self.remove_at(i);
         }
+    }
+
+    /// Whether an alert of `kind` near `at` is still up, or the player deleted one near there lately.
+    pub fn alerted_near(&self, kind: MessageKind, at: (u16, u16), now: Tick) -> bool {
+        use crate::alerts::{DELETED_FOR, near};
+        self.list
+            .iter()
+            .any(|m| m.kind == kind && m.zoom.is_some_and(|z| near(z.at, at)))
+            || self
+                .deleted
+                .iter()
+                .any(|&(spot, t)| near(spot, at) && (now.since(t) as u32) < DELETED_FOR.get())
     }
 
     /// `CLEAR_ALL_MSG`: every message goes, a plain dialog stays.
@@ -477,7 +525,7 @@ mod tests {
         let mut m = Messages::default();
         let id = m.add(MessageKind::Objective, T, Tick::ZERO);
         m.open(id);
-        m.delete(id);
+        m.delete(id, Tick::ZERO);
         assert!(!m.holds_turn());
     }
 }

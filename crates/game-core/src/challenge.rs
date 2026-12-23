@@ -274,6 +274,7 @@ impl GameMap {
             {
                 continue;
             }
+            let sides = (a.owner, t.owner);
             let base = a.speed;
             let speed = base + (self.rng.next_u32() % (base as u32 / 4).max(1)) as i32;
             let to = (t.x, t.z);
@@ -281,6 +282,12 @@ impl GameMap {
             self.coordinators
                 .challenges
                 .insert(id, Challenge::new(self.units[i].id, target));
+            self.alert_battle(
+                crate::message::MessageKind::BattleAlert,
+                to,
+                sides.0,
+                sides.1,
+            );
             self.units[i].join(Action::Challenge {
                 challenge: id,
                 role: Role::Charging { to, speed },

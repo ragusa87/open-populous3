@@ -260,9 +260,21 @@ The player's units at a glance, as a matrix in the panel's width (204 px), and a
 ## Notifications
 The level's messages (rev/ui.md "Messages: icons and the message dialog" and "Notifications").
 - **The list** (`game_core::message`, `GameMap::messages`): at most 32, oldest first; kinds narrative, objective,
-  information, spell-cast / battle / worship alerts, return zoom, each with its timeout (500 turns for alerts, 100
+  information, spell-cast / battle (three) / worship alerts, return zoom, each with its timeout (500 turns for alerts, 100
   for return zoom), cap (1 narrative, 1 objective, 8 of each battle and worship alert) and bounce. Filled by the
-  level scripts (ai-scripts.md "Messages"); the game's own alerts are not made yet.
+  level scripts (ai-scripts.md "Messages") and by the game's own alerts (below).
+- **Alerts** (`game_core::alerts`, rev/ui.md "Alerts, group numbers and tower coverage" [exe]), for the local player
+  (Blue), none in the tutorial [ours]; no text, a zoom to the place, the other tribe's colour as a bar along the
+  icon's bottom edge [guess: shape]:
+  - battle (a challenge or a melee starts), preaching (a preacher makes one of the player's sit down) and firebolt (a
+    shot hits, 250 turns), each with its picture (176, 179, 178), between the player and another tribe. None within 12
+    half-cells of one of the same kind still up, or of one the player deleted in the last 200 turns (16 remembered);
+    one within 8 cells of the camera's look point is deleted by the client before its icon falls
+    (`messages::in_sight`), so its place stays quiet 200 turns too [ours];
+  - spell cast: another tribe's attack spell, when it leaves the shaman, wherever it is; its icon the spell's own
+    panel icon, up for 120-720 turns by spell (`alerts::spell_timeout`);
+  - worship: the last person to come and pray at a head is another tribe's, once until nobody prays there or the last
+    is the player's.
 - **Icons** (`messages/`): a column right of the panel, the oldest at the bottom of the screen, each newer one on
   the one before, dropped from the top under the original's per-frame gravity and bounce (`stack.rs`, stepped 35
   times a second, the frame rate it was measured at), sounds 0xE3 on a new icon and 0xE4 on a bounce. Left click
@@ -294,7 +306,7 @@ The level's messages (rev/ui.md "Messages: icons and the message dialog" and "No
 - **Ours**: rounded tiles in each kind's colour with a letter, a dot for a zoom; the dialog a dark card with the
   kind's colour as its top edge and title, its first button in that colour.
 - `MESSAGE=kind[:n],...[,open]` sets messages up for `just shot` (kinds narrative, objective, information, spell,
-  battle, worship, return; `open`: the last one's dialog open).
+  battle, preach, firebolt, worship, return; `open`: the last one's dialog open).
 - **Alerts in the world**: a separate, already traced record draws a floating label at an event's position
   ("Notifications"); the enemy-spell and preaching triggers are still open there.
 - A separate **tower alert** (rev/ui.md "Watchtower sentry scan and alarm"): a tower garrisoned by a

@@ -49,7 +49,9 @@ fn ours(kind: MessageKind) -> &'static str {
         MessageKind::Objective => "Objective",
         MessageKind::Information => "Information",
         MessageKind::SpellCastAlert => "Spell cast",
-        MessageKind::BattleAlert => "Battle",
+        MessageKind::BattleAlert | MessageKind::PreachAlert | MessageKind::FireboltAlert => {
+            "Battle"
+        }
         MessageKind::WorshipAlert => "Worship",
         MessageKind::ReturnZoom => "Go back",
     }

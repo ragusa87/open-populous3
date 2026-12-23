@@ -413,8 +413,14 @@ impl GameMap {
         melee.relocate(self);
         let ring = ring_place(melee.at, melee.angle, 2, 0);
         let id = self.new_id_of();
-        let at = melee.at;
+        let (at, tribes) = (melee.at, melee.tribes);
         self.coordinators.melees.insert(id, melee);
+        self.alert_battle(
+            crate::message::MessageKind::BattleAlert,
+            at,
+            tribes.0,
+            tribes.1,
+        );
         for (unit, place) in [(attacker, ring), (target, at)] {
             if let Some(u) = self.unit_mut(unit) {
                 u.join(Action::Melee {

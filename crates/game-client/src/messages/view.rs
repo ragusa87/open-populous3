@@ -56,6 +56,8 @@ pub fn original_picture(kind: MessageKind) -> Picture {
         MessageKind::Objective => Picture::Sprite(175),
         MessageKind::Information => Picture::Sprite(174),
         MessageKind::SpellCastAlert | MessageKind::BattleAlert => Picture::Sprite(176),
+        MessageKind::PreachAlert => Picture::Sprite(179),
+        MessageKind::FireboltAlert => Picture::Sprite(178),
         MessageKind::WorshipAlert => Picture::Sprite(172),
         MessageKind::ReturnZoom => Picture::Letter('R'),
     }
@@ -69,6 +71,8 @@ pub fn our_tile(kind: MessageKind) -> (char, Color) {
         MessageKind::Information => ('i', Color::srgb(0.22, 0.5, 0.82)),
         MessageKind::SpellCastAlert => ('*', Color::srgb(0.8, 0.3, 0.6)),
         MessageKind::BattleAlert => ('!', Color::srgb(0.82, 0.24, 0.2)),
+        MessageKind::PreachAlert => ('+', Color::srgb(0.82, 0.24, 0.2)),
+        MessageKind::FireboltAlert => ('~', Color::srgb(0.82, 0.24, 0.2)),
         MessageKind::WorshipAlert => ('W', Color::srgb(0.3, 0.68, 0.4)),
         MessageKind::ReturnZoom => ('R', Color::srgb(0.45, 0.48, 0.52)),
     }
@@ -235,7 +239,11 @@ pub(super) fn icons(
                 Held(false),
                 stretched(Handle::default()),
             ));
-            match original_picture(m.kind) {
+            let spell = m
+                .about
+                .and_then(|a| a.spell)
+                .and_then(crate::hud::spells::panel_glyph);
+            match spell.map_or(original_picture(m.kind), Picture::Sprite) {
                 Picture::Sprite(i) => {
                     if let Some((image, size)) = sprites.sprite(i, &mut images) {
                         icon.with_child((
@@ -260,6 +268,9 @@ pub(super) fn icons(
                         Pickable::IGNORE,
                     ));
                 }
+            }
+            if let Some(about) = m.about {
+                icon.with_child(tribe_bar(about.tribe));
             }
             if m.zoom.is_some()
                 && let Some((image, size)) = sprites.sprite(ZOOM_MARK, &mut images)
@@ -297,6 +308,9 @@ pub(super) fn icons(
                 TextColor(Color::WHITE),
                 Pickable::IGNORE,
             ));
+            if let Some(about) = m.about {
+                icon.with_child(tribe_bar(about.tribe));
+            }
             if m.zoom.is_some() {
                 icon.with_child((
                     Node {
@@ -314,6 +328,22 @@ pub(super) fn icons(
             }
         }
     }
+}
+
+/// The other tribe's colour along an alert's bottom edge [guess: the original's shape is not read].
+fn tribe_bar(tribe: game_core::tribes::TribeId) -> impl Bundle {
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: percent(12),
+            right: percent(12),
+            bottom: uy(2.0),
+            height: uy(2.0),
+            ..default()
+        },
+        BackgroundColor(crate::sites::tribe_color(tribe)),
+        Pickable::IGNORE,
+    )
 }
 
 fn icon_node(y: i32) -> Node {

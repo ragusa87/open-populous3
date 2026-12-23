@@ -297,6 +297,8 @@ impl GameMap {
                     totem.queue.push(id);
                 }
             }
+            self.alert_worship(k);
+            let totem = &mut self.totems[k];
             let mut full = Vec::new();
             if let Some(mut firing) = totem.firing {
                 if firing.left.tick() {

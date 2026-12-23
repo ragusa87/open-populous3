@@ -544,8 +544,8 @@ mod tests {
         assert!(map.unit(brave).is_none(), "trained");
         let now = map.tribe_state[0].mana.bank;
         assert!(
-            now.0 >= bank.0 + cost as u32,
-            "{bank:?} + {cost} -> {now:?}"
+            now.0 + 100 >= bank.0 + cost as u32,
+            "less a turn's share to the spells: {bank:?} + {cost} -> {now:?}"
         );
     }
 

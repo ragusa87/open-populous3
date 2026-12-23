@@ -1945,6 +1945,7 @@ impl GameMap {
         if let Some(kind) = spell.kind() {
             self.count_cast(player, kind);
         }
+        self.alert_spell(player, &spell);
         self.take_effect(player, spell)
     }
 
@@ -2331,7 +2332,7 @@ impl GameMap {
                 None
             }
             Command::DeleteMessage { message, .. } => {
-                self.messages.delete(message);
+                self.messages.delete(message, self.now);
                 None
             }
             Command::SetWorldView { player, on } => {
