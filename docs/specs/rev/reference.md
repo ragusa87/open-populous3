@@ -155,7 +155,7 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x42CA00 | level-start spell setup: hidden spells un-learned in single player |
 | 0x50D9A0 | earthquake: fissure and lava flows - "Earthquake lava flows" |
 | 0x4E0830 | angel vs angel: each loses the other's whole life - "Angel of Death: end, kills, ..." |
-| 0x4E0A30 | angel release/throw: victim loses its life, +400 push, vertical 138 |
+| 0x4E0A30 | angel release/throw: victim loses its life, velocity +400 along the angel's facing, vertical 138, blown flag |
 | 0x4DB5E0 | angel panic: once per grab, 3 × 3 cells round the target |
 | 0x4DDB30 | angel flight physics (acceleration, turn rate, floors) |
 | 0x4A9030 | rising/sinking head: 3 × 3 cell damage, final pass ignites scenery - "Worship: ..." |
@@ -472,8 +472,9 @@ Addresses are virtual addresses in that build. `.text` 0x401000 is at file offse
 | 0x4FBAB3 | trigger fire loop (in 0x4FB270): per target, alloc_unit + 0x4EDE10 copy (new keeps id, links, position, class_counter, state), tribe = driving tribe with `CreatePlayerOwned`, first tick run at once (0x4ED700) |
 | 0x4E0760, 0x4E05E0 | person state 40, "grabbed by an Angel of Death" (per turn, ENTER case): hold loop until release, then delete (ghost) or generic death (state 31, shaman-specific pose table); ENTER case evicts a housed victim but sets no carried pose - "Angel of Death mechanics" |
 | 0x4E0830 | `aod_vs_aod_damage`: pure health-proportional mutual damage + 800-unit knockback when the angel's locked target is itself an angel, no movement/pose code - "Angel of Death mechanics" |
-| 0x4E0A30 | `aod_release_throw`: sets the throw destination (400 units along the VICTIM's own facing), arms release, charges the angel a self-damage cost |
-| 0x4E94F0 | computes a point at a given distance/heading - used by the angel's flight physics and the vs-angel knockback |
+| 0x4E0A30 | `aod_release_throw`: adds 400 to the victim's velocity along the ANGEL's facing, vertical 138, sets the blown flag; takes the victim's life, counts the kill; the caller arms the release; no cost to the angel |
+| 0x4E94F0 | adds a distance along a heading to a 2D vector (x, z): a velocity kick or a point offset - the angel's throw and knockbacks |
+| 0x466630 | does the cell's object chain hold a building whose type has flag bit 0 (`0x5A794D`)? gated by `0x89BC82`; picks the angel's flight-mode-1/5 target speed (48 / 8) |
 | 0x5D5DE8 | default keymap: 188 records of 12 bytes (key, command dword, event byte, modifier byte, flags, condition) |
 | 0x489300 | builds the keymap's per-key lists from that table (256 heads plus a held-key list) |
 | 0x489470 | keymap lookup `(key, modifiers, press/release)`, first matching binding's command |

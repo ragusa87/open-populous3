@@ -71,6 +71,9 @@ Part of the original engine analysis ([index](README.md)).
   `objects/morph0-N.dat`; a pose change steps through key frames 114-116 over about 6 turns. 100 is the beating
   pose used while swooping in and carrying, 107 the default glide. While closing in it descends to the victim's
   height at a rate timed to arrive with it. See "Angel of Death flight pose, wing beat and dive".
+- **The Angel of Death's victim hangs from its mouth and is thrown like a blast victim** [exe]: held 46 below the
+  angel's mouth point, in its own unchanged pose; at release a 400 kick along the angel's heading and 138 up make it
+  an ordinary blown person (192 cap per axis). The angel roams at 160. See "Angel of Death mechanics".
 - **The whirlwind is an invisible mover dragging 16 sprite segments** [exe, measured]: each turn it steps 120
   units, re-stacks its translucent gold segments 90 units apart with a fresh random wobble, passes the ground
   colour up the column one segment per turn, and lifts whatever stands under its bottom segment (people, wood

@@ -271,6 +271,11 @@ Part of the original engine analysis ([index](README.md)).
   duration and kills) that hunts; nothing in multiplayer. Turn counts at 12 a second: × 10/12 for our ticks. See
   "The statue angel and its squadron (effect 91)".
 
+- `game_core::angel_of_death` (`SPEED` 150, `THROW_SPEED` 40, the victim kept at the angel's x/z): the original
+  roams at 160 (closing-in speed too); the throw adds 400 a turn to the victim's velocity along the angel's
+  heading, 138 up, then the blown-person physics clips it to 192 per axis (×1.2 per our tick: 230), gravity 32
+  and drag 2 a turn (×1.44 / ×1.2 per our tick); the held victim sits at the angel's mouth point 46 lower, never
+  below the ground. See "Angel of Death mechanics" (state 40, "Release") and the flight constants table.
 - spells.md Blast's own "Not yet: angels of death and ghosts (neither modelled at all yet)" and TODO: the Angel
   of Death is now spec'd in full (see "Angel of Death mechanics" above) - a meteor then a flying, never-landing
   person (type 8, 10 000 life) that hunts the nearest enemy anywhere on the map (a rival angel first, shamans

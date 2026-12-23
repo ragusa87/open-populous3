@@ -64,7 +64,7 @@ against a non-angel locked target (+0xA8):
   2: carry for a fixed 28 turns (self+0x70 = 0x1C, "about one kill per 28 turns/2.3s"):
      climb +800 height, slow down, curve 22/2048 a turn to one side (fixed by the
      victim's id parity) whenever 5 cells ahead are clear - "Carry turn" below
-       at countdown 8: throw destination = 400 units along the VICTIM's OWN facing;
+       at countdown 8: throw = a velocity kick of 400 along the ANGEL's facing, vertical 138;
                        arm victim.+0x2D = 1 (release); the VICTIM loses its life (no cost to
                        the angel; corrected 2026-12-08, see "Angel of Death: end, kills, ...")
        at countdown 7: 180-degree wind-up turn, reposition, roar again
@@ -95,8 +95,10 @@ inside a building - evicts it the same way combat does; **it sets no pose of any
 no dedicated "held horizontal, as if carried in the mouth" sprite, confirmed by reading this entry case directly.
 The victim most likely keeps whatever pose it already had while being carried. The per-turn body is then a short
 no-op hold loop - the victim does not move under its own power, the angel's own carry logic moves both of them
-together (whether the victim's carried position is offset to a fixed mouth/claw point on the angel, rather than
-simply sharing its coordinates, is not resolved) - until the carrying angel's release step arms it, at which point
+together: every turn it holds the victim, the angel's tail (`0x4DD5B0`) moves the victim to its companion model's
+point 6 (the mouth, the point the roar's smoke comes from) lowered by 46, raised to the ground if that is below it,
+and copies the angel's previous-position field (`+0x43`, the render interpolation's) onto the victim; nothing else
+(no pose, no orientation) is copied - until the carrying angel's release step arms it, at which point
 it either deletes the victim outright (the standard "ghosts are destroyed, not killed" rule) or routes it into the
 ordinary death pipeline (state 31), using a SHAMAN-SPECIFIC death pose/sound table instead of the generic one when
 the victim is a shaman - direct code confirmation that a shaman is a valid Angel of Death kill, not just an
@@ -198,11 +200,16 @@ its tribe wiped out: life set to 2 -> critical
 ```
 State 28 is exempt from the generic life step, so the angel never goes to state 3.
 
-Release: the victim loses its whole life (half under Bloodlust, `>> BLOODLUST_HEALTH_X`), the kill is
-credited to the angel's tribe and counted (not for a ghost); the throw adds 400 along the angel's facing and sets
-vertical speed 138; at countdown 7 the angel kicks back 256 and roars 4 turns. A released (or orphaned) victim goes
-to person state **31 (on fire)**, ghosts are deleted; a normal victim already has life 0 and dies next turn, a
-Bloodlust one burns. No hit-point cost to the angel.
+Release: the victim loses its whole life (half under Bloodlust, `>> BLOODLUST_HEALTH_X`), the kill is credited to
+the angel's tribe and counted (not for a ghost); the throw (`0x4E0A30`) adds 400 to the victim's horizontal
+velocity along the angel's facing (the victim's own heading if the angel is gone), sets its vertical speed to 138
+and its blown flag (`+0xC` 0x80000, with 0x2000): from its next physics step it is an ordinary blown person
+("Person physics", people.md), so the 400 is clipped to the 192 cap on each axis (192 along an axis, about 270
+diagonally), then gravity 32 and drag 2 a turn; the fall damage on landing is that mode's. Its velocity before the
+kick is whatever it had when grabbed (the hold loop and the grab never write it), normally 0; at countdown 7 the
+angel kicks back 256 and roars 4 turns. A released (or orphaned) victim goes to person state **31 (on fire)**,
+ghosts are deleted; a normal victim already has life 0 and dies next turn, a Bloodlust one burns. No hit-point cost
+to the angel.
 
 Angel versus angel, once per engagement, hit range |dx|, |dz| < 312: each loses the **other's whole
 current life** (halved under Bloodlust); the weaker (both if equal) is flagged critical and explodes; the target is
@@ -222,6 +229,7 @@ Flight constants:
 |---|---|
 | Acceleration | below target speed ×38/32 a turn (at least +4), above ×30/32, clamped to the target |
 | Turn rate | 56/2048 a turn, 112 while closing in |
+| Roaming speed | 160 (target `+0x68` = 0xA0) while searching between victims (raw 2: starts at 32, 32 turns, cruise height 768) and on the scripted approach (starts at 56); no other cruising speed exists |
 | Closing-in speed | 160, or 200 for a tower occupant, a still person on a door cell, or an angel; doubles on the grab |
 | Carry speed | (speed / 2) × 30/32 at the start; target half of that when clear, 0 when blocked |
 | Climb rate | appear 8, wander 16, carry 48, hit reaction 64, retire 12 |
@@ -486,9 +494,13 @@ header bank 0 loads bank 2) has 120 faces: 60, 25 and 11 for stages 3, 2, 1 (24 
 **No sideways motion while it rises** (0x4DDB30, the angel's flight step, run every turn from state 28's shared
 tail 0x4DD482): flight mode 7 (the climb-out) skips the speed ramp and the move entirely, so only the climb code
 changes the angel's height. In the cruise and the squadron launch (flight mode 1) the speed `+0x5F`, zeroed at the
-promotion, ramps toward the target speed `+0x68`, which nothing on this path writes (inferred 0: no writer
-found from the spawn to raw 12): the leader turns (the sway, the 512 turn) but stays over the head. The wingmen's
-sideways slides are the explicit 116-a-turn position steps above.
+promotion, ramps toward the target speed `+0x68`. Correction (2026-12-23): an earlier pass inferred that target to
+be 0 (no writer found), but the flight step itself writes it in flight modes 1 and 5 (`0x4DDC0B`): 48, or 8 when
+`0x466630` (a walk of the angel's cell's object chain for a building whose type has flag bit 0 at `0x5A794D`,
+gated by the global `0x89BC82`; not traced further) finds none; it is read at the step's start, so it applies
+the next turn. So the leader turns (the sway, the 512 turn) and may drift forward at up to 48 a turn rather than
+stay over the head (unverified live). The wingmen's sideways slides are the explicit 116-a-turn position steps
+above.
 
 **The angel** is a real, fully initialised one: `alloc_unit` runs `init_unit_class` (0x4ED580; the one-shot skip
 flag 0x89CE37 is not set here), so type 8's init plays sound 0xD8 and `init_person` puts it in person state 28,

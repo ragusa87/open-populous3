@@ -114,23 +114,22 @@ Part of the original engine analysis ([index](README.md)).
   water-authored rows (a row floor for land cells, or a smaller jitter near the shore); the traced formula has none
   ("Terrain land colour: the bigfade row and brightness").
 - Attacking a building: what sets building +0x9C bit 0x40. Flying faces: the gravity of 0x4E7A80.
-- Angel of Death ("Angel of Death mechanics" above): the literal `AOD_KILL_COUNT`/`AOD_DURATION` expiry check
-  (not found in its hunting AI, state 28/0x4DB980 - plausibly inside the per-kill self-damage cost charged by
-  0x4E0A30, or one of the still-unopened outer `+0x2D` sub-states); any building-type exclusion for its attack
-  (prison/pyramid/totem reported immune); whether it can pull a person out of a vehicle the way it grabs one in
-  the open; the selection/order-eligibility check that makes it unselectable and unorderable; and whether a
-  grabbed victim's carried position is parented to a fixed mouth/claw offset on the angel (confirmed NOT a
-  separate pose, but the position-sharing mechanism itself wasn't traced). Resolved: the visible flying body
-  is the companion object, a 3D "winged death" mesh whose wings beat by vertex morphing, with a beating and a
-  gliding pose and a 3-frame transition - see "Angel of Death flight pose, wing beat and dive", whose own "Not
-  traced" lists what is left there (position interpolation between turns, the draw frame rate). The victim's
-  `+0x1C` grab-height offset, the climb-out's trigger (the statue set-piece only), the tilt stepper and the
-  scripted approach are now traced there. The class-7
-  type `0x5b` ("statue to AoD") effect is traced: a level gift released by a trigger, giving the praying tribe a
-  5-angel squadron ("The statue angel and its squadron (effect 91)"). Left open there: how many turns the totem's
-  shatter takes (object 157's face groups, not counted); what draw class 10 renders and whether object 157 is the
-  winged death head's breakable twin; the head's +0x7C = 1 and how the head's own sink overlaps the shatter; whether
-  the new angel first ticks on the firing turn or the next, and whether the climb-out angel moves horizontally.
+- Angel of Death ("Angel of Death mechanics" above): the literal `AOD_KILL_COUNT`/`AOD_DURATION` expiry check (not
+  found in its hunting AI, state 28/0x4DB980 - plausibly inside the per-kill self-damage cost charged by 0x4E0A30,
+  or one of the still-unopened outer `+0x2D` sub-states); any building-type exclusion for its attack
+  (prison/pyramid/totem reported immune); whether it can pull a person out of a vehicle the way it grabs one in the
+  open; the selection/order-eligibility check that makes it unselectable and unorderable. Resolved (2026-12-23): a
+  grabbed victim is moved each turn to the companion's mouth point, lowered by 46 ("Angel of Death mechanics",
+  state 40). Resolved: the visible flying body is the companion object, a 3D "winged death" mesh whose wings beat
+  by vertex morphing, with a beating and a gliding pose and a 3-frame transition - see "Angel of Death flight pose,
+  wing beat and dive", whose own "Not traced" lists what is left there (position interpolation between turns, the
+  draw frame rate). The victim's `+0x1C` grab-height offset, the climb-out's trigger (the statue set-piece only),
+  the tilt stepper and the scripted approach are now traced there. The class-7 type `0x5b` ("statue to AoD") effect
+  is traced: a level gift released by a trigger, giving the praying tribe a 5-angel squadron ("The statue angel and
+  its squadron (effect 91)"). Left open there: how many turns the totem's shatter takes (object 157's face groups,
+  not counted); what draw class 10 renders and whether object 157 is the winged death head's breakable twin; the
+  head's +0x7C = 1 and how the head's own sink overlaps the shatter; whether the new angel first ticks on the
+  firing turn or the next, and whether the climb-out angel moves horizontally.
 - Firewarrior fire: the line-of-fire test, whether a building stops the bolts (5 throws at a still preacher did nothing), what sets the reload
   byte to 252-255 (third capture), what the +0x10 bit 0x400000 set on own people under a passing shot does,
   whether hfx 1124-1127 is the shot's fade, and the approach sub-states (10, 11) before the throw.
