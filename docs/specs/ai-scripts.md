@@ -489,7 +489,7 @@ generic native-AI scope note at `ai.rs`'s own module doc didn't break these out 
 | Token | Internal | Effect when ON |
 |---|---|---|
 | 1028 | 0 `CONSTRUCT_BUILDING` | - (build the base: hut share `INT_ATTR_HOUSE_PERCENTAGE`, at most `MAX_BUILDINGS_ON_GO` at once) |
-| 1029 | 1 `FETCH_WOOD` | [exe] native task 1: up to 2 braves cut wood at the nearest tree on a spiral and drop it as piles at a place; queued by a build site whose stage has not moved for about 200 turns (delivered to the site), and on the slow sweep while `EXTRA_WOOD_COLLECTION` is ON (delivered to the AI home point, trees within `SET_WOOD_COLLECTION_RADII`); at most 2 at once (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"). Ours: not implemented |
+| 1029 | 1 `FETCH_WOOD` | [exe] native task 1: up to 2 braves cut wood at the nearest tree on a spiral and drop it as piles at a place; queued by a build site whose stage has not moved for about 200 turns (delivered to the site), and on the slow sweep while `EXTRA_WOOD_COLLECTION` is ON (delivered to the AI home point, trees within `SET_WOOD_COLLECTION_RADII`); at most 2 at once (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"). Ours (`ai_wood.rs`): the same, 40 spiral cells a turn; the sweep's caller after housing, a stalled site's watched every turn (any stage change resets it, 200 turns); the party cuts a tree with wood or picks up a piece there, then walks to the destination and puts the load down there as idle braves do (`Order::CutTree`/`PickUp`, then a queued move) [ours: the original's drop order] |
 | 1030 | 2 `MED_MAN_GET_WILD_PEEPS` | shaman converts wildmen within `SET_BASE_RADIUS` of `SET_BASE_MARKER` (default: the reincarnation site, "we think"). [exe] It enables the native get-wildmen task (task 2), queued while a wildman exists on the map: the shaman, if at rest, walks to a target (`CONVERT_AT_MARKER`'s cell once, else a search round home, not traced), drifts to the densest wildmen and casts Convert in range (rev/ai.md "Rally, preach and convert at a marker (tasks 25, 11, 2)") |
 | 1031 | 3 `HOUSE_A_PERSON` | [exe] native task 3: on the slow sweep, the first homeless person at rest (not the shaman) is sent into the nearest small or medium hut within 10 cells, one with a single place left first (else a large or far hut); with none homeless, a lone occupant of a small or medium hut, or one in a large hut, is moved the same way (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"). Ours (`ai_house.rs`, `ai_house_a_person`): the same on the native sweep after training, one person a sweep, sent in by `Order::Enter` (housed ones brought out first); not the braves-only global flag; independent of `tend_auto_housing`, the brave's own idle search |
 | 1032 | 4 `SEND_GHOSTS` | - |
@@ -571,7 +571,8 @@ Other ON/OFF switches:
   switches"): each sets (OFF) or clears (ON) one bit of a single game-wide flag word, for every tribe at once,
   computer tribes included. `EXTRA_WOOD_COLLECTION` [exe] is per tribe instead (ON sets `tribe+0x596` bit
   0x20000, OFF clears it): it lets the native sweep send wood parties to the AI home point (task 1, needs
-  `STATE_FETCH_WOOD` too; rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)").
+  `STATE_FETCH_WOOD` too; rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)"); ours:
+  `ai_wood::Wood::extra`.
   `TURN_PUSH OFF` stops all pushing in fights (`GameMap::no_push`, combat.md "Challenge"), as ours does.
   `SET_AUTO_BUILD OFF` stops every idle brave of every tribe joining a plan on its own (huts-and-training.md
   rule 8); `SET_AUTO_HOUSE OFF` stops every hut's door pull (rule 3). Neither touches a computer tribe's own
@@ -886,6 +887,7 @@ confirmed as task 24").
 - `SET_WOOD_COLLECTION_RADII inner outer x z` [exe]: where the `EXTRA_WOOD_COLLECTION` wood parties look for
   trees: rings `inner` to `outer` of the spiral round (x, z), the AI home point when (x, z) is (0, 0); never
   given, the whole map nearest first (rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)").
+  Ours: `ai_wood::Wood::radii`, (x, z) read as other script points (`script_point`).
 
 ### Level events (campaign scripts)
 - Gifts:

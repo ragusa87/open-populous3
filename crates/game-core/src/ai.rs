@@ -209,6 +209,9 @@ pub(crate) struct NativeAi {
     /// The get-wildmen task under way (`ai_marker::WildHunt`).
     #[serde(default)]
     pub(crate) wild_hunt: Option<crate::ai_marker::WildHunt>,
+    /// `STATE_FETCH_WOOD`'s switch, rings and parties (`ai_wood`).
+    #[serde(default)]
+    pub(crate) wood: crate::ai_wood::Wood,
     /// `STATE_FETCH_LOST_VEHICLE`/`_FAR_VEHICLE` under way (`ai_fetch`).
     #[serde(default)]
     pub(crate) fetch: crate::ai_fetch::Fetching,
@@ -275,6 +278,7 @@ impl NativeAi {
             vehicle_patrols: Vec::new(),
             convert_target: None,
             wild_hunt: None,
+            wood: Default::default(),
             fetch: Default::default(),
             site_search: None,
             building_direction: 0,
@@ -772,7 +776,7 @@ impl GameMap {
             if self.ai_train_people(owner) {
                 continue;
             }
-            if self.ai_house_a_person(owner) {
+            if self.ai_house_a_person(owner) || self.ai_extra_wood(owner) {
                 continue;
             }
             self.ai_bring_new_people_back(owner);

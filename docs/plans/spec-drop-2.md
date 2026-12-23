@@ -1,6 +1,6 @@
 # Plan: the spec commit 8a2b2519 (vehicle passengers, native tasks 1/3/5/15, ring)
 
-**Status (2026-12-23):** steps 1-7 done. Next: step 8.
+**Status (2026-12-23):** steps 1-8 done. Next: step 9.
 
 The spec commit `8a2b2519` corrected the vehicle passenger rule and traced the native AI's remaining tasks. Each
 step is one commit: code, tests, the matching `docs/specs/*.md`, the backlog line removed, the tick here.
@@ -17,6 +17,6 @@ step is one commit: code, tests, the matching `docs/specs/*.md`, the backlog lin
 5. [x] `STATE_FIREWARRIOR_DEFEND` (task 15) in `ai_post_defender` (todo/ai.md).
 6. [x] `STATE_HOUSE_A_PERSON` (task 3).
 7. [x] `STATE_BRING_NEW_PEOPLE_BACK` (task 5).
-8. [ ] `STATE_FETCH_WOOD` (task 1).
+8. [x] `STATE_FETCH_WOOD` (task 1).
 9. [ ] The goal sweep order (todo/ai.md).
 10. [ ] The guard post ring (todo/campfire.md), now measured.

@@ -1077,6 +1077,31 @@ impl Env for ScriptEnv<'_> {
                 }
                 None
             }
+            "EXTRA_WOOD_COLLECTION" => {
+                // Per tribe: its sweep's wood parties to the home point (rev/ai.md "Wood, housing, converts and
+                // spare defenders (tasks 1, 3, 5, 15)").
+                if let Some(Arg::OnOff(on)) = call.args.first()
+                    && let Some(i) = self.map.ai_index(self.owner)
+                {
+                    self.map.ai[i].wood.extra = *on;
+                }
+                None
+            }
+            "SET_WOOD_COLLECTION_RADII" => {
+                if let [
+                    Arg::Field(inner),
+                    Arg::Field(outer),
+                    Arg::Field(x),
+                    Arg::Field(z),
+                ] = call.args[..]
+                    && let Some(i) = self.map.ai_index(self.owner)
+                {
+                    let at = (field_i32(x) != 0 || field_i32(z) != 0).then(|| script_point(x, z));
+                    let ring = |f| field_i32(f).clamp(0, u8::MAX as i32) as u8;
+                    self.map.ai[i].wood.radii = (ring(inner), ring(outer), at);
+                }
+                None
+            }
             "TURN_PUSH" => {
                 // OFF: no pushing in fights, for every tribe (rev/ai.md "Global idle and push switches").
                 if let Some(Arg::OnOff(on)) = call.args.first() {

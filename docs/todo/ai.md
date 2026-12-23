@@ -21,13 +21,6 @@ live: when red trains, and what the bridge really triggers".
   last, the ten between in a rotating order (each call counted, one bubble pass per sweep puts the least asked
   first); the base watch (task 9) before them. Ours (`tend_native_ai`): construct, train, then preacher or
   defender, fixed.
-- [ ] `STATE_FETCH_WOOD` (task 1, rev/ai.md "Wood, housing, converts and spare defenders (tasks 1, 3, 5, 15)", not
-  implemented): up to 2 braves (nearest to the centre, none from a building, with a route; else a builder from a
-  site with more than 2) cut wood at the first tree found on the spiral (40 cells a run) and drop it as piles at the
-  destination (kinds 7, 3, 9); an idle own person already carrying wood found first is just sent there. Two callers:
-  a build site whose stage has not moved for about 200 turns (spiral from ring 4, wood to the site), and the sweep
-  while `EXTRA_WOOD_COLLECTION` is ON (rings of `SET_WOOD_COLLECTION_RADII` round its point or home, wood to the AI
-  home point). At most 2 at once.
 - [ ] A disguised spy who drives a vehicle makes it his disguise's tribe's (rev/vehicles.md "ATTACK_BY_BOAT /
   ATTACK_BY_BALLOON", seen on level 18).
 

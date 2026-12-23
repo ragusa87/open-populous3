@@ -19,6 +19,7 @@ pub mod ai_site;
 pub mod ai_spy;
 pub mod ai_station;
 pub mod ai_vehicles;
+pub mod ai_wood;
 pub mod alerts;
 pub mod angel_of_death;
 pub mod angle;
