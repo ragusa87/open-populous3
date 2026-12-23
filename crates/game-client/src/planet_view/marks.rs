@@ -743,7 +743,7 @@ mod tests {
         let at = (20 * 512, 20 * 512);
         for e in [
             game_core::swarm::effect(TribeId::Red, at),
-            game_core::ground_fire::effect(TribeId::Red, at),
+            game_core::ground_fire::lightning(TribeId::Red, at),
             game_core::smoke::damage(TribeId::Red, at),
         ] {
             let id = map.new_id_of();

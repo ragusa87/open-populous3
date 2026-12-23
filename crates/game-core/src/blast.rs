@@ -210,10 +210,10 @@ pub fn impact_events(
     flammable: impl Fn((i32, i32)) -> bool,
 ) -> Vec<WorldEvent> {
     let owner = owner.into();
-    vec![
-        crate::ground_fire::burn_cell(owner, at, flammable),
-        WorldEvent::SpawnEffect(explosion_effect(owner, at)),
-    ]
+    crate::ground_fire::burn_cell(at, flammable)
+        .into_iter()
+        .chain([WorldEvent::SpawnEffect(explosion_effect(owner, at))])
+        .collect()
 }
 
 impl SimpleBlast {
@@ -855,7 +855,7 @@ mod tests {
     }
 
     #[test]
-    fn impact_spawns_the_explosion_and_either_burns_a_tree_or_lights_a_ground_fire() {
+    fn impact_spawns_the_explosion_and_burns_what_is_there() {
         let at = (1024, 1024);
         let events = impact_events(TribeId::Blue, at, |c| c == (2, 2));
         assert_eq!(events[0], WorldEvent::BurnCell { cell: (2, 2) });
@@ -865,11 +865,8 @@ mod tests {
         );
         assert_eq!(
             impact_events(TribeId::Blue, at, |_| false),
-            [
-                WorldEvent::SpawnEffect(crate::ground_fire::effect(TribeId::Blue, at)),
-                WorldEvent::SpawnEffect(explosion_effect(TribeId::Blue, at))
-            ],
-            "no tree: a ground fire instead"
+            [WorldEvent::SpawnEffect(explosion_effect(TribeId::Blue, at))],
+            "nothing to burn: no fire"
         );
     }
 }

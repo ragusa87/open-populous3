@@ -261,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn a_landed_blast_spawns_the_blast_the_burn_cell_and_the_explosion_together() {
+    fn a_landed_blast_spawns_the_blast_and_the_explosion_together_and_no_fire_on_bare_ground() {
         let (mut map, ..) = with(|here| {
             let at = (here.0.wrapping_add(300), here.1);
             shot(Spell::Blast { at }, here, at)
@@ -271,8 +271,8 @@ mod tests {
         assert!(has(|k| matches!(k, EffectKind::SimpleBlast(_))));
         assert!(has(|k| matches!(k, EffectKind::Explosion)));
         assert!(
-            has(|k| matches!(k, EffectKind::GroundFire)),
-            "bare ground: no tree to burn instead"
+            !has(|k| matches!(k, EffectKind::GroundFire)),
+            "bare ground: nothing to burn"
         );
         assert!(map.spell_shots.is_empty());
     }

@@ -103,7 +103,3 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   (half that in height) centred on the falling meteor, the globe turning 64/2048 a turn; when the meteor goes
   (the turn after the ripple starts) each flies off on its own random heading and arcs down. Ours: 36 sparks
   born one by one along the fall.
-- [ ] Ground fire lengths and sources (rev/fire.md "Ground fire, ignited trees, and a burning building's flame",
-  "Blast's own cast chain"): `ground_fire::TICKS` (9, a guess) becomes 24 turns for Lightning's strike and 22 for
-  a Firestorm fireball's; a burn cell (Blast's, lava's...) with nothing flammable lights no fire (ours: a 9-turn
-  one); a Firestorm fireball on land always lights its own, as ours.

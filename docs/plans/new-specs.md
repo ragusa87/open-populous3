@@ -11,7 +11,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] combat.md: the shaman's priest look while hacking: she now also looks between hacking spots.
 - [x] spells.md: Flatten's sparkle ring turn 91/2048 (`sparkles::RING_TURN`).
 - [x] spells.md: a whirlwind's dissipating segments drawn 90 lower.
-- [ ] spells.md: ground fire lengths and sources (24 Lightning, 22 Firestorm, none on a bare burn cell).
+- [x] spells.md: ground fire lengths and sources (24 Lightning, 22 Firestorm, none on a bare burn cell).
 - [ ] terrain.md: flat land's blend (1 above sea level, not 0).
 - [ ] campfire.md: guard post scatter.
 - [ ] ui.md: game speed steps x1..x5 with dev mode off, none in the tutorial.

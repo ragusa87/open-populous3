@@ -80,9 +80,11 @@ impl Strike {
             building,
             by: owner,
         }));
-        events.push(crate::ground_fire::burn_cell(owner, at, |c| {
-            world.flammable(c)
-        }));
+        events.push(
+            crate::ground_fire::burn_cell(at, |c| world.flammable(c)).unwrap_or_else(|| {
+                WorldEvent::SpawnEffect(crate::ground_fire::lightning(owner, at))
+            }),
+        );
         events.push(WorldEvent::SpawnEffect(crate::blast::effect_with(
             owner,
             at,
@@ -244,7 +246,7 @@ mod tests {
                 by: Owner::Tribe(TribeId::Blue)
             }
         );
-        let fire = crate::ground_fire::effect(TribeId::Blue, AT);
+        let fire = crate::ground_fire::lightning(TribeId::Blue, AT);
         assert_eq!(events[1], WorldEvent::SpawnEffect(fire), "no tree: a fire");
     }
 
@@ -265,7 +267,7 @@ mod tests {
                 &world(vec![], vec![], vec![bare])
             )),
             kinds(&[
-                WorldEvent::SpawnEffect(crate::ground_fire::effect(TribeId::Blue, AT)),
+                WorldEvent::SpawnEffect(crate::ground_fire::lightning(TribeId::Blue, AT)),
                 WorldEvent::SpawnEffect(crate::blast::effect_with(
                     TribeId::Blue,
                     AT,

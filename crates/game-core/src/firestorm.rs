@@ -69,7 +69,7 @@ fn impact(owner: Owner, landing: (u16, u16), world: &GameMap) -> Vec<WorldEvent>
     if wet {
         return events;
     }
-    events.push(WorldEvent::SpawnEffect(crate::ground_fire::effect(
+    events.push(WorldEvent::SpawnEffect(crate::ground_fire::firestorm(
         owner, landing,
     )));
     if let Some(b) = world.buildings.iter().find(|b| b.covers(landing, 0)) {
