@@ -119,8 +119,10 @@ pub const PICK_TICKS: Ticks = Ticks::new(3);
 /// With nothing more to do, a brave holds his piece of wood this long before putting it down
 /// (rev/combat.md "Pre-fight waits, settling and juggling" [exe]).
 pub const HOLD_TICKS: Ticks = Ticks::new(10);
-/// A brave's jump flattening one height point of a building site: 3 turns' wait [exe], then the jump [guess].
-pub const JUMP_TICKS: Ticks = Ticks::new(3 + 10);
+/// A brave's jump flattening one height point of a building site: 3 turns' wait, a 4-turn jump, the pull on the
+/// next turn; the shaman's and a wood carrier's 6 turns' wait and a one-turn hop come to the same 8 (rev/buildings.md
+/// "Flattening jobs, levelling and plans" [exe]).
+pub const JUMP_TICKS: Ticks = Ticks::new(3 + 4 + 1);
 /// A brave taking one piece of wood out of a building (a guess).
 pub const BUILD_TICKS: Ticks = Ticks::secs(5);
 /// A camp fire's guard stands once this near its ring point, world units per axis (rev/orders.md "Guard posts (the

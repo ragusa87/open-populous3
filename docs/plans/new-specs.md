@@ -16,7 +16,7 @@ need a live check stay in the backlog with a note, and are ticked here as "left"
 - [x] campfire.md: guard post scatter.
 - [x] ui.md: game speed steps x1..x5 with dev mode off, none in the tutorial.
 - [x] ui.md: tower coverage radius and who answers a call to arms.
-- [ ] buildings.md: levelling jump timing.
+- [x] buildings.md: levelling jump timing.
 - [ ] tick.md: side-step timing.
 - [ ] ui.md: `\` follow.
 - [ ] ui.md: an alert icon's tribe colour bar.

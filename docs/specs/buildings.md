@@ -357,7 +357,8 @@ file), faces it and idles 8 to 15 turns, then takes a job: the first piece of wo
 or a height point more than 1 off the level, which a jump (`JUMP_TICKS`) moves 40 at a small hut, 24 elsewhere
 (`jump_step`); with nothing to do he idles 8 to 15 turns again. The original's jump (rev/buildings.md "Flattening
 jobs, levelling and plans"): a 3-turn wait, a 4-turn jump (4 frames, one a turn), the pull on the next turn, so 8
-turns a pull; ours waits 3 and jumps 10 [ours, to change]. Once every point is level and the first wood has
+turns a pull, as ours (`JUMP_TICKS` 8; the shaman's and a wood carrier's 6-turn wait and one-turn hop also come
+to 8, ours draws them all the same jump). Once every point is level and the first wood has
 come, the building is made. A builder reaching a taken spot is not moved aside to a free one like others: he would never get to a
 crowded door.
 

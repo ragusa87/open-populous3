@@ -25,10 +25,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 - [ ] Plan jobs as the original (rev/buildings.md "Flattening jobs, levelling and plans"): handed out every 16 turns, by
   conditions ours skips - at most the type's cap of levellers, scenery on the footprint cleared, own non-workers moved
   off it, enemies and vehicles on it waited for.
-- [ ] Levelling jump timing as the original (rev/buildings.md "Flattening jobs, levelling and plans"): 3 turns'
-  wait, a 4-turn jump, the pull on the next turn (8 turns a pull); ours `unit::JUMP_TICKS` waits 3, jumps 10. A shaman
-  or a brave holding wood waits 6 and makes a one-turn hop instead. (The gathering circle's centre, the
-  footprint's middle, already matches.)
 - [ ] Computer tribes' idle brave or shaman entering the first own house with room within 16 cells, and their slow
   join sweep (every ~1024-1279 turns, a plan below a quarter of its hand cap) ([buildings.md
   "Blueprint"](../specs/buildings.md#blueprint), rev/buildings.md "Repairs: who rebuilds a damaged building").
