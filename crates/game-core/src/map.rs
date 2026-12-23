@@ -3633,9 +3633,10 @@ impl GameMap {
                 radius,
                 by,
                 way,
-            }) => Some(self.terrain.raise_where(at, radius, by, |d| {
-                crate::earthquake::in_sunk_half(way, d)
-            })),
+            }) => Some(
+                self.terrain
+                    .raise_where(at, radius, by, |d| crate::earthquake::in_sunk_half(way, d)),
+            ),
             WorldEvent::Terrain(TerrainChange::Flatten {
                 at,
                 height,

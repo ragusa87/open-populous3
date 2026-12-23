@@ -220,7 +220,8 @@ impl Heightmap {
                 }
                 let falloff = 256 - d2 * 256 / (r2 + 1);
                 let (x, z) = (center.0 + dx, center.1 + dz);
-                let h = (self.get(x, z) as i32 + amount * falloff / 256).clamp(0, MAX_HEIGHT as i32);
+                let h =
+                    (self.get(x, z) as i32 + amount * falloff / 256).clamp(0, MAX_HEIGHT as i32);
                 self.set(x, z, h as u16);
             }
         }
