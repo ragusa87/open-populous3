@@ -206,6 +206,50 @@ pub fn at_most(map: &GameMap, b: &Building) -> bool {
         && map.buildings.iter().filter(|o| o.owner == b.owner).count() >= MOST_BUILDINGS
 }
 
+/// Why a plan may not be placed, as told to the player (rev/buildings.md "Building placement: spacing, facing,
+/// footprints, styles, add-ons").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    TooMany,
+    TooClose,
+    TooFar,
+    Water,
+    TooSteep,
+    Obstacle,
+    Site,
+    Ashes,
+    Fog,
+}
+
+/// Why `can_plan` refuses `b`, None when it does not: the first reason in the original's order.
+pub fn refusal(map: &GameMap, b: &Building) -> Option<Refusal> {
+    if at_most(map, b) {
+        return Some(Refusal::TooMany);
+    }
+    if can_plan(map, b) {
+        return None;
+    }
+    let size = map.terrain.size() as i32;
+    let on = b.walled_cells(size).into_iter().find_map(|c| {
+        let p = crate::slots::cell_centre(c);
+        match blocked_at(map, p, None) {
+            Some(Blocked::Building) => Some(Refusal::TooClose),
+            Some(Blocked::Site) => Some(Refusal::Site),
+            Some(Blocked::Ashes) => Some(Refusal::Ashes),
+            Some(Blocked::Tree | Blocked::Campfire | Blocked::Totem) => Some(Refusal::Obstacle),
+            // A boat hut stands partly in it: `shore_ok` below.
+            Some(Blocked::Sea) => None,
+            None => fogged(map, b, p).then_some(Refusal::Fog),
+        }
+    });
+    on.or_else(|| too_steep(map, b).then_some(Refusal::TooSteep))
+        .or_else(|| too_close(map, b, None).then_some(Refusal::TooClose))
+        .or_else(|| (!shore_ok(map, b)).then_some(Refusal::Water))
+        .or_else(|| too_far(map, b).then_some(Refusal::TooFar))
+        // Only a point between the cells' centres is taken.
+        .or(Some(Refusal::Obstacle))
+}
+
 /// Whether something about the whole plan `b` refuses it, not the ground at one of its points: too steep, the shore,
 /// too close to another building or too far from its tribe's, or one too many.
 pub fn plan_refused(map: &GameMap, b: &Building) -> bool {
@@ -626,6 +670,27 @@ mod tests {
             }
         }
         assert!(checked == 0 || checked >= 11, "found {checked} boat huts");
+    }
+
+    #[test]
+    fn a_refused_plan_says_why() {
+        let mut m = map();
+        m.build_anywhere = false;
+        m.sites.clear();
+        m.buildings.clear();
+        m.trees.clear();
+        assert_eq!(refusal(&m, &hut((30, 30))), Some(Refusal::TooFar));
+        m.build_anywhere = true;
+        assert_eq!(refusal(&m, &hut((30, 30))), None);
+        m.terrain.set(31, 31, 100 + STEEP_SPREAD + 1);
+        assert_eq!(refusal(&m, &hut((30, 30))), Some(Refusal::TooSteep));
+        for z in 26..=34 {
+            (26..=31).for_each(|x| m.terrain.set(x, z, 0));
+        }
+        assert_eq!(refusal(&m, &hut((32, 30))), Some(Refusal::Water));
+        m.add_building(hut((50, 50)));
+        assert_eq!(refusal(&m, &hut((50, 50))), Some(Refusal::TooClose));
+        assert_eq!(refusal(&m, &hut((53, 50))), Some(Refusal::TooClose));
     }
 
     #[test]

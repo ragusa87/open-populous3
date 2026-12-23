@@ -25,7 +25,7 @@ use game_core::building::{Building, BuildingKind};
 use game_core::campfire;
 use game_core::command::Command;
 use game_core::map::GameMap;
-use game_core::placement::{best_facing, blocked_at, can_plan, plan_refused};
+use game_core::placement::{Refusal, best_facing, blocked_at, can_plan, plan_refused};
 use pop3_format::WORLD_UNITS_PER_CELL;
 
 /// Height above the ground (render units), and grid lines per cell: the mark's grid follows the
@@ -173,6 +173,7 @@ impl Plugin for BlueprintPlugin {
         app.init_resource::<Blueprint>()
             .init_resource::<PinnedAt>()
             .add_systems(Startup, spawn_mark)
+            .add_systems(PostStartup, spawn_refusal_label)
             .add_systems(
                 Update,
                 blueprint_input
@@ -180,6 +181,10 @@ impl Plugin for BlueprintPlugin {
                     .in_set(crate::menu::Gameplay),
             )
             .add_systems(PostUpdate, draw_blueprint)
+            .add_systems(
+                PostUpdate,
+                say_why_refused.before(bevy::ui::UiSystems::Prepare),
+            )
             .add_systems(OnExit(crate::menu::AppState::Playing), hide_mark);
     }
 }
@@ -425,6 +430,93 @@ fn blueprint_input(
             ));
         }
     }
+}
+
+/// Why the plan cannot stand there, in our words.
+pub fn refusal_text(why: Refusal, kind: BuildingKind) -> &'static str {
+    match why {
+        Refusal::TooMany => "Too many buildings",
+        Refusal::TooClose => "Too close to a building",
+        Refusal::TooFar => "Too far from your buildings",
+        Refusal::Water if kind == BuildingKind::BoatHut => "Needs a shore",
+        Refusal::Water => "Too close to the water",
+        Refusal::TooSteep => "Too steep",
+        Refusal::Obstacle => "Something is in the way",
+        Refusal::Site => "On a reincarnation site",
+        Refusal::Ashes => "On damaged ground",
+        Refusal::Fog => "Not explored yet",
+    }
+}
+
+/// The words by the pointer.
+#[derive(Component)]
+struct RefusalLabel;
+
+fn spawn_refusal_label(
+    mut commands: Commands,
+    overlay: Single<Entity, With<crate::camera::OverlayCamera>>,
+) {
+    commands.spawn((
+        RefusalLabel,
+        Text::default(),
+        TextFont {
+            font_size: FontSize::Px(14.0),
+            ..default()
+        },
+        TextColor(Color::srgb(1.0, 0.55, 0.45)),
+        TextShadow::default(),
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        Visibility::Hidden,
+        UiTargetCamera(*overlay),
+        Pickable::IGNORE,
+    ));
+}
+
+/// By the pointer, why the plan held cannot be placed there (`refusal_text`), nothing while it can.
+#[allow(clippy::too_many_arguments)]
+fn say_why_refused(
+    blueprint: Res<Blueprint>,
+    state: Res<State<crate::menu::AppState>>,
+    windows: Query<&Window>,
+    ui: Query<&Interaction>,
+    cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
+    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
+    rig: Res<CameraRig>,
+    (map, pinned): (Res<CurrentMap>, Res<PinnedAt>),
+    mut label: Query<(&mut Text, &mut Node, &mut Visibility), With<RefusalLabel>>,
+) {
+    let why = match blueprint.plan {
+        Some(Plan::Building(kind)) if *state.get() == crate::menu::AppState::Playing => {
+            let under_mouse =
+                || ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0);
+            pinned.0.or_else(under_mouse).and_then(|at| {
+                let b = blueprint_at(kind, blueprint.facing, at);
+                let facing = best_facing(&map.0, &b, blueprint.facing);
+                game_core::placement::refusal(&map.0, &Building { facing, ..b })
+                    .map(|why| refusal_text(why, kind))
+            })
+        }
+        _ => None,
+    };
+    // With no mouse (a screenshot's pinned plan), anywhere on the map.
+    let pointer =
+        cursor_on_map(&windows, &ui, panel.0).or(pinned.0.map(|_| Vec2::new(panel.0 + 40.0, 40.0)));
+    let shown = why.zip(pointer);
+    let Ok((mut text, mut node, mut vis)) = label.single_mut() else {
+        return;
+    };
+    let Some((why, at)) = shown else {
+        vis.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    if text.0 != why {
+        text.0 = why.to_string();
+    }
+    (node.left, node.top) = (px(at.x + 24.0), px(at.y + 20.0));
+    vis.set_if_neq(Visibility::Inherited);
 }
 
 fn hide_mark(mut mark: Query<&mut Visibility, With<BlueprintMark>>) {
