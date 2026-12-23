@@ -610,6 +610,34 @@ pub fn buildings_from_level(level: &Level) -> Vec<Building> {
         .collect()
 }
 
+use pop3_format::catalog;
+
+/// The original object drawing a building of `owner`, a villager hut in its `style` (`Building::style`), None if not
+/// identified (neutral buildings take the blue version).
+pub fn building_object(kind: BuildingKind, owner: Owner, style: u8) -> Option<usize> {
+    let tribe = owner
+        .tribe()
+        .unwrap_or(crate::tribes::TribeId::Blue)
+        .as_u8();
+    Some(match kind {
+        BuildingKind::Hut { size } => catalog::villager_hut(style, tribe, size),
+        BuildingKind::DrumTower => catalog::Building::DrumTower.object(tribe),
+        BuildingKind::Temple => catalog::Building::PrayerHut.object(tribe),
+        BuildingKind::SpyTraining => catalog::Building::SpyHut.object(tribe),
+        BuildingKind::WarriorTraining => catalog::Building::WarriorTraining.object(tribe),
+        BuildingKind::FirewarriorTraining => catalog::Building::FirewarriorTraining.object(tribe),
+        BuildingKind::BoatHut => catalog::Building::BoatHut.object(tribe),
+        BuildingKind::AirshipHut => catalog::Building::AirshipHut.object(tribe),
+        BuildingKind::Vault => catalog::KNOWLEDGE_PYRAMID,
+        BuildingKind::Prison => catalog::PRISON,
+        BuildingKind::Reconversion
+        | BuildingKind::WallPiece
+        | BuildingKind::Gate
+        | BuildingKind::GuardPost
+        | BuildingKind::Other(_) => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

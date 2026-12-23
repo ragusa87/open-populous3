@@ -36,7 +36,7 @@ use game_core::building::{Building, BuildingId, BuildingKind, Stage};
 use game_core::foundation::Collapse;
 use game_core::time::{Countdown, Tick, Ticks};
 use game_core::tribes::{Owner, TribeId};
-use pop3_format::catalog::{self, Building as Object, villager_hut};
+
 use pop3_format::{Atlas, Theme, WORLD_UNITS_PER_CELL};
 use std::collections::HashMap;
 
@@ -61,28 +61,7 @@ const MARK_LIFT: f32 = 0.02;
 /// Size (cells) of the flame over a generated building's brazier.
 const BRAZIER_FLAME: f32 = 0.7;
 
-/// The original object drawing a building of `owner`, a villager hut in its `style` (`Building::style`), None if not
-/// identified (neutral buildings take the blue version).
-pub fn building_object(kind: BuildingKind, owner: Owner, style: u8) -> Option<usize> {
-    let tribe = owner.tribe().unwrap_or(TribeId::Blue).as_u8();
-    Some(match kind {
-        BuildingKind::Hut { size } => villager_hut(style, tribe, size),
-        BuildingKind::DrumTower => Object::DrumTower.object(tribe),
-        BuildingKind::Temple => Object::PrayerHut.object(tribe),
-        BuildingKind::SpyTraining => Object::SpyHut.object(tribe),
-        BuildingKind::WarriorTraining => Object::WarriorTraining.object(tribe),
-        BuildingKind::FirewarriorTraining => Object::FirewarriorTraining.object(tribe),
-        BuildingKind::BoatHut => Object::BoatHut.object(tribe),
-        BuildingKind::AirshipHut => Object::AirshipHut.object(tribe),
-        BuildingKind::Vault => catalog::KNOWLEDGE_PYRAMID,
-        BuildingKind::Prison => catalog::PRISON,
-        BuildingKind::Reconversion
-        | BuildingKind::WallPiece
-        | BuildingKind::Gate
-        | BuildingKind::GuardPost
-        | BuildingKind::Other(_) => return None,
-    })
-}
+pub use game_core::building::building_object;
 
 /// Turn for a facing in eighths of a turn, in the game's frame.
 pub fn facing_yaw(facing: u8) -> GameYaw {
@@ -956,16 +935,16 @@ mod tests {
         );
         assert_eq!(
             building_object(BuildingKind::Hut { size: 3 }, Owner::Tribe(TribeId::Red), 0),
-            Some(villager_hut(0, 1, 3))
+            Some(pop3_format::catalog::villager_hut(0, 1, 3))
         );
         assert_eq!(
             building_object(BuildingKind::Hut { size: 3 }, Owner::Tribe(TribeId::Red), 2),
-            Some(villager_hut(2, 1, 3)),
+            Some(pop3_format::catalog::villager_hut(2, 1, 3)),
             "in its style"
         );
         assert_eq!(
             building_object(BuildingKind::Vault, Owner::Wild, 0),
-            Some(catalog::KNOWLEDGE_PYRAMID),
+            Some(pop3_format::catalog::KNOWLEDGE_PYRAMID),
             "neutral"
         );
         assert_eq!(
