@@ -45,6 +45,7 @@ ui-and-editor.md "Notifications"; the list, falling icons, dialog and script com
   shrinking ring (size 16 down by 2 a turn, gone after 8 turns, UI text colour; "Planet view, dialog and panel
   details"), once level effect things are read; smoke puffs (type 3) and falling sparks (type 4) as their own
   sprites, once they are game-core objects (client-side today).
+- [ ] No cursor in one capture right after zooming in from the globe, shown in 14 later ones: unreproduced, watch for it.
 
 ## Keymap and tools
 - [ ] Original keymap (shortcuts.md, dev mode off): Stop and CastSelf have dev keys only.

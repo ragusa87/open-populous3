@@ -69,6 +69,9 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   (rev/buildings.md "Breeding"): it starts like a just-completed hut, `breed = target - 54`, so an empty hut sends
   out its first brave about 108 turns in (level 1: turns 105 and 108); seed `breed` there
   ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
+- [ ] Check the hut door's pull ([huts-and-training.md rule 3](../specs/huts-and-training.md#rules)): on level 1 with no
+  input the six braves at the reincarnation site stay out (user check, with an install); a brave idle by a hut's door
+  goes in after 17 to 32 idle turns (also on a generated map, `just pilot`).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
 - [ ] Training queue, late arrivals: someone let in while another is still walking in restarts its order and joins the
