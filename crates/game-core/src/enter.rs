@@ -20,8 +20,7 @@ pub const ENTER_MARGIN: i32 = 128;
 pub const DOOR_PULL: Every = Every::new(16);
 /// Idle turns a brave must be past to be pulled in (same section: more than 16).
 pub const DOOR_PULL_IDLE: u16 = 16;
-/// The pull's centre: one cell out from the door along the hut's facing (same section; ours measured from our door
-/// point, `Building::door`, [guess] that it stands where the original's does).
+/// The pull's centre: one cell out from the door along the hut's facing (same section).
 const DOOR_PULL_OUT: i32 = 512;
 /// The cells scanned round that centre, in order (same section).
 pub const DOOR_PULL_CELLS: [(i32, i32); 9] = [
@@ -255,11 +254,8 @@ impl GameMap {
             if !self.hut_with_room(k) {
                 continue;
             }
-            let f = b.kind.footprint();
-            let (px, pz) = b.local_point((
-                f.offset.0,
-                f.offset.1 - f.half.1 - crate::building::DOOR_GAP - DOOR_PULL_OUT,
-            ));
+            let (dx, dz) = b.local_door();
+            let (px, pz) = b.local_point((dx, dz - DOOR_PULL_OUT));
             let centre = (crate::unit::cell_of(px), crate::unit::cell_of(pz));
             let (id, door) = (b.id, b.door());
             let pulled = DOOR_PULL_CELLS.iter().find_map(|(dx, dz)| {

@@ -175,6 +175,7 @@ impl GameMap {
         b.cost = cost;
         b.used = 1;
         b.grow = 0;
+        self.fit_entry(i);
         self.growth_builders(id);
     }
 

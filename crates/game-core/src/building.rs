@@ -223,9 +223,21 @@ pub enum Stage {
 
 /// How far (world units) past its door side wood is piled.
 pub const DOOR_GAP: i32 = 200;
+/// The same for the kinds whose door would then be in their own walls at some facing: their shapes' door points, 1024
+/// from the centre for a boat hut and a vault, 960 for a prison [files].
+const FAR_DOOR_GAP: i32 = 512;
+const PRISON_DOOR_GAP: i32 = 430;
 
 /// The levelled ground is never lower than this: a building placed on the shore stands on land.
 pub const MIN_GROUND: u16 = 64;
+
+/// Its door and the point a person walking in steps to, world offsets from its centre as it is turned: the install's
+/// shape's (`building_shape::ShapeTable::entry_of`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Entry {
+    pub door: (i32, i32),
+    pub walk_in: (i32, i32),
+}
 
 /// A building's stable id (`GameMap::new_id_of`).
 pub type BuildingId = Id<Building>;
@@ -313,6 +325,9 @@ pub struct Building {
     /// The computer's checks of it in a row with fewer than 2 builders on it (`GameMap::ai_send_builders`).
     #[serde(default)]
     pub ai_short: u8,
+    /// Its shape's own door and walk-in points, None without the install (`GameMap::fit_entry`).
+    #[serde(default)]
+    pub entry: Option<Entry>,
 }
 
 /// What a vault of knowledge teaches the tribe praying at it, from the level.
@@ -433,6 +448,7 @@ impl Building {
             no_wood_nearby: false,
             unattended: 0,
             ai_short: 0,
+            entry: None,
         }
     }
 
@@ -542,26 +558,40 @@ impl Building {
             .collect()
     }
 
-    /// Just outside its door, the middle of its local -z side: where wood is piled.
-    pub fn door(&self) -> (u16, u16) {
+    /// `door` in its own frame.
+    pub fn local_door(&self) -> (i32, i32) {
+        if let Some(entry) = self.entry {
+            return crate::terrain::to_local(entry.door, self.facing / 2);
+        }
         let f = self.kind.footprint();
-        self.local_point((f.offset.0, f.offset.1 - f.half.1 - DOOR_GAP))
+        let gap = match self.kind {
+            BuildingKind::BoatHut | BuildingKind::Vault => FAR_DOOR_GAP,
+            BuildingKind::Prison => PRISON_DOOR_GAP,
+            _ => DOOR_GAP,
+        };
+        (f.offset.0, f.offset.1 - f.half.1 - gap)
     }
 
-    /// The middle of its footprint, where a person walking in by the door steps to and where a spell aimed at it
-    /// lands (rev/combat.md "Attacking a building", the walk-in point; rev/spells.md "A hovered building").
+    /// Just outside its door, on its local -z side: its shape's door point, else the middle of that side.
+    pub fn door(&self) -> (u16, u16) {
+        self.local_point(self.local_door())
+    }
+
+    /// Its shape's walk-in point, else the middle of its footprint: where a person walking in by the door steps to
+    /// and where a spell aimed at it lands (rev/combat.md "Attacking a building", the walk-in point; rev/spells.md "A
+    /// hovered building").
     pub fn middle(&self) -> (u16, u16) {
-        self.local_point(self.kind.footprint().offset)
+        let local = self.entry.map_or(self.kind.footprint().offset, |e| {
+            crate::terrain::to_local(e.walk_in, self.facing / 2)
+        });
+        self.local_point(local)
     }
 
     /// Where the `k`-th piece of its pile lies, around the door (for drawing).
     pub fn pile_point(&self, k: u8) -> (u16, u16) {
-        let f = self.kind.footprint();
+        let door = self.local_door();
         let (col, row) = ((k % 3) as i32 - 1, (k / 3) as i32);
-        self.local_point((
-            f.offset.0 + col * 110,
-            f.offset.1 - f.half.1 - DOOR_GAP - row * 90,
-        ))
+        self.local_point((door.0 + col * 110, door.1 - row * 90))
     }
 
     /// Its centre in world units (`BuildingKind::centre_shift` off the stored corner, wrapping).

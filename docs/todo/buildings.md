@@ -7,12 +7,10 @@ Tick/remove an item in the commit that does it; add what you leave undone.
 ## Placing plans
 - [ ] The guard post's own marks while its plan is held (rev/ui.md "Holding a building plan";
   [buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
-- [ ] Blueprint: check the door side (local -z) of kinds other than the boat hut against the original objects
-  ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)).
-- [ ] Facing and footprints (same section): every kind rotates through 4 shapes from `objects/shapes.dat`; door
-  side by facing 0 -z, 1 -x, 2 +z, 3 +x; facing per kind kept for the session, Space turns it (sound 0x26), world
-  space. Footprints: huts/warrior/vault 3 x 3, tower/guard post 1, spy 2 x 2, temple 3 x 4, firewarrior 4 x 4, boat
-  hut 7 cells, balloon hut 17 cells; check ours against the shape masks.
+- [ ] Facing and footprints ([buildings.md "Blueprint"](../specs/buildings.md#blueprint)): facing per kind kept for
+  the session, Space turns it (sound 0x26), world space. Footprints: huts/warrior/vault 3 x 3, tower/guard post 1, spy
+  2 x 2, temple 3 x 4, firewarrior 4 x 4, boat hut 7 cells, balloon hut 17 cells; check ours against the shape masks
+  (known off: our boat hut walls 3 or 6 cells depending on its facing).
 
 ## Construction
 - [ ] Plan jobs as the original (rev/buildings.md "Flattening jobs, levelling and plans"): handed out every 16 turns, by

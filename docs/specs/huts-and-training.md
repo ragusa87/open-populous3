@@ -93,8 +93,8 @@ hut (max size) hides the red bar, it does not show it at 0.
      below its capacity) scans the 3 × 3 cells round the cell one cell out from its door, in the traced order, and
      sends in the first brave of its tribe there that is out in the open and genuinely idle (`Unit::idle_ticks`,
      standing still) more than 16 turns; one per hut per scan. A human tribe's brave is housed only this way: idle by
-     a door, in after 17 to 32 idle turns; anywhere else it stays out. Ours measures "one cell out" from our door
-     point (`Building::door`) [guess: where the original's door is].
+     a door, in after 17 to 32 idle turns; anywhere else it stays out. "One cell out" is measured from
+     `Building::door`, in the same cell as the original's for every hut style and facing [files].
    - **A computer tribe's own search**: on the turns its idle brave looks for a plan (256 idle turns, then every 128)
      and joined none, it walks into the first of its tribe's built huts with room (creation order, not the nearest)
      within 16 cells (squared whole-cell distance).

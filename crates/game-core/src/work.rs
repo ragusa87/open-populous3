@@ -11,7 +11,7 @@
 //!
 //! Integers only, units in id order.
 
-use crate::building::{Building, BuildingId, BuildingKind, DOOR_GAP, Stage};
+use crate::building::{Building, BuildingId, BuildingKind, Stage};
 use crate::command::Command;
 use crate::map::{GameMap, torus_dist2};
 use crate::placement::can_plan;
@@ -814,15 +814,12 @@ impl GameMap {
     /// Wood lying in `b`'s walls is moved out in front of its door, a little past its pile, where braves
     /// can still take it.
     fn clear_wood_under(&mut self, b: &Building) {
-        let f = b.kind.footprint();
+        let door = b.local_door();
         let mut k: i32 = 0;
         for w in 0..self.wood.len() {
             if self.walls.at(cell((self.wood[w].x, self.wood[w].z))) == Some(b.id) {
                 let (col, row) = (k % 4, k / 4);
-                let (x, z) = b.local_point((
-                    f.offset.0 + (col * 2 - 3) * 80,
-                    f.offset.1 - f.half.1 - DOOR_GAP - 350 - row * 90,
-                ));
+                let (x, z) = b.local_point((door.0 + (col * 2 - 3) * 80, door.1 - 350 - row * 90));
                 self.wood[w] = WoodPiece::new(x, z);
                 k += 1;
             }

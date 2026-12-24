@@ -544,6 +544,15 @@ owner: `burn_down`/`ashes.rs` itself stays cause-agnostic and untouched, so an e
 
 ### Doors
 Units enter and leave a building only through its door (the facing's side, local -z), the same way in and out:
+- Where (`Building::door`, `Building::middle`): with an install, its shape's own door and walk-in points
+  (rev/buildings.md "Shape records: anchor, origin, points (objects/shapes.dat)"; `ShapeTable::entry_of`, kept as
+  `Building::entry` when the building is added or its hut grows). Read from the file [files]: the door is on the
+  facing's side for every kind (0 -z, 1 -x, 2 +z, 3 +x), one cell outside the footprint, 896-960 from the centre
+  for a hut, 1024 for a boat hut and a vault, about 1408 for a temple and a firewarrior hut; aside of the middle by up
+  to 192 for the warrior and firewarrior huts, 768 for the balloon hut. The walk-in point is not always the middle:
+  up to 640 towards the back for a warrior hut and one hut style. Without an install, or for a kind with no shape:
+  `DOOR_GAP` past the middle of the footprint's -z side (further for the boat hut, vault and prison, whose door would
+  fall in their own walls at some facings), and the footprint's middle.
 - Entering: walk to the door, then from the door to the building's centre.
 - Leaving: walk from where they are to the building's centre, then to the door, then on along their route.
 A blueprint is not a building yet: braves walk on and off its footprint freely to flatten it. As soon as it turns

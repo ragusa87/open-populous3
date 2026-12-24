@@ -68,10 +68,11 @@ pub fn move_up(ranks: &[Rank], queue: &[UnitId]) -> Vec<Rank> {
 }
 
 /// Where the queue's `rank`-th person stands (0: the head, a step beside the door, which stays free for whoever goes
-/// in or out): along the building's walls from its door,
+/// in or out): along the building's walls from abreast of its door,
 /// a lap of spots at the door's distance, then the next lap further out, turning the other way [ours], like a snake.
 pub fn queue_spot(b: &Building, rank: usize) -> (u16, u16) {
     let f = b.kind.footprint();
+    let aside = b.local_door().0 - f.offset.0;
     let mut rank = rank as i32 + 1;
     for ring in 0.. {
         let (hx, hz) = (
@@ -89,6 +90,7 @@ pub fn queue_spot(b: &Building, rank: usize) -> (u16, u16) {
         } else {
             (lap - rank * QUEUE_STEP) % lap
         };
+        let d = (d + aside).rem_euclid(lap);
         let (lx, lz) = along_walls(hx, hz, d);
         return b.local_point((f.offset.0 + lx, f.offset.1 + lz));
     }

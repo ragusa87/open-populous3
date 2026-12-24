@@ -776,6 +776,7 @@ impl GameMap {
             ai,
             ..map
         };
+        (0..map.buildings.len()).for_each(|k| map.fit_entry(k));
         map.set_no_access(&no_access);
         if map.tutorial {
             map.tutorial_rules();
@@ -3174,6 +3175,7 @@ impl GameMap {
         }
         let id = b.id;
         self.buildings.push(b);
+        self.fit_entry(self.buildings.len() - 1);
         id
     }
 
