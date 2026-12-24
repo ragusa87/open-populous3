@@ -8,9 +8,10 @@ Open work on the in-game UI (panel, minimap, notifications, keymap) and the worl
 ui-and-editor.md "Notifications"; the list, falling icons, dialog and script commands are done.
 - [ ] An alert's right click jumping back to the view it was made at (rev/people.md).
 - [ ] An icon pushing the one above it as the original (it passes speed along the stack; ours clamps).
-- [ ] Call to arms (rev/ui.md "Alerts, group numbers and tower coverage", "Call to arms: who
+- [ ] [spec] Call to arms (rev/ui.md "Alerts, group numbers and tower coverage", "Call to arms: who
   answers"): the original sends the answerers as one attack group on the tower's door area, the fight picked
-  there (ours: each at the nearest enemy, `GameMap::call_to_arms`).
+  there (ours: each at the nearest enemy, `GameMap::call_to_arms`). To find first: the order's area byte, which says
+  how far from the door they look for a fight.
 
 ## Panel
 - [ ] Encyclopaedia leftovers (ui-and-editor.md "Encyclopaedia", rev/menus.md "Encyclopaedia" "Original look"): the

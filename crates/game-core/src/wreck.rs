@@ -55,12 +55,11 @@ pub const WEAR_DECAY: Every = Every::new(4);
 /// After a piece of wood is lost to wear, nobody repairs the building for this long (constant.dat value).
 pub const REPAIR_DELAY: Ticks = Ticks::new(1200);
 
-/// Where `prison` is attacked from, for good, by someone at `from`: `PRISON_REACH` from its centre on `from`'s side,
-/// pushed out of its walls (the cells it stands on) in `PRISON_STEP` steps ("Attacking a building" steps 52/53 [exe]: the original draws the
-/// side at random, ours takes the attacker's own so it never walks round [ours]).
-pub fn prison_spot(prison: &Building, from: (u16, u16)) -> (u16, u16) {
+/// Where `prison` is attacked from, for good: `PRISON_REACH` from its centre towards `towards` (an offset from it),
+/// pushed out of its walls (the cells it stands on) in `PRISON_STEP` steps ("Attacking a building" steps 52/53 [exe]).
+pub fn prison_spot(prison: &Building, towards: (i32, i32)) -> (u16, u16) {
     let centre = prison.centre();
-    let (dx, dz) = (torus_delta(centre.0, from.0), torus_delta(centre.1, from.1));
+    let (dx, dz) = towards;
     let d = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
     (0..64)
         .map(|k| {
@@ -75,6 +74,13 @@ pub fn prison_spot(prison: &Building, from: (u16, u16)) -> (u16, u16) {
             !prison.covers(crate::slots::cell_centre(cell), 0)
         })
         .unwrap_or_else(|| prison.door())
+}
+
+/// The side of a prison attacker `id` hacks it from, an offset from its centre: drawn at random in the original, from
+/// its id here, so that it stays the same all along the way [ours].
+fn prison_side(id: UnitId) -> (i32, i32) {
+    let turn = (id.raw().wrapping_mul(2_654_435_761) >> 16) % angle::TURN;
+    angle::rotate((PRISON_REACH, 0), turn)
 }
 
 /// Whether `u` has come to `to`.
@@ -256,6 +262,27 @@ impl GameMap {
                 to_middle: true,
             }
         };
+    }
+
+    /// Where `attacker` hacks `prison` from: the side drawn for it (`prison_side`), or its own when nobody can stand
+    /// there [ours].
+    pub(crate) fn prison_goal(
+        &self,
+        attacker: &crate::unit::Unit,
+        prison: &Building,
+    ) -> (u16, u16) {
+        use crate::path::Ground;
+        let drawn = prison_spot(prison, prison_side(attacker.id));
+        let cell = (crate::unit::cell_of(drawn.0), crate::unit::cell_of(drawn.1));
+        if self.ground().passable(crate::path::Mobility::Walk, cell) {
+            return drawn;
+        }
+        let centre = prison.centre();
+        let own = (
+            torus_delta(centre.0, attacker.x),
+            torus_delta(centre.1, attacker.z),
+        );
+        prison_spot(prison, own)
     }
 
     /// How near its goal an attacker of `building` has come to it: its door, or its spot by a prison.
@@ -1031,6 +1058,46 @@ mod tests {
             "for good"
         );
         assert!(map.building(prison).unwrap().wear > 0);
+    }
+
+    #[test]
+    fn attackers_of_a_prison_spread_round_it_each_keeping_its_side() {
+        let mut map = GameMap::sandbox_units().seeded(9);
+        map.units.clear();
+        let prison = Building::new(BuildingKind::Prison, TribeId::Red, 70 * 512, 70 * 512, 0);
+        let prison = map.add_building(prison);
+        let door = map.building(prison).unwrap().door();
+        let from = (door.0, door.1.wrapping_sub(1024));
+        let ids: Vec<UnitId> = (0..12)
+            .map(|_| map.spawn(TribeId::Blue, UnitKind::Warrior, from).id)
+            .collect();
+        let goals = |map: &GameMap| -> Vec<(u16, u16)> {
+            ids.iter()
+                .map(|&u| map.prison_goal(map.unit(u).unwrap(), map.building(prison).unwrap()))
+                .collect()
+        };
+        let drawn = goals(&map);
+        let centre = map.building(prison).unwrap().centre();
+        let sides: std::collections::BTreeSet<(bool, bool)> = drawn
+            .iter()
+            .map(|p| {
+                (
+                    torus_delta(centre.0, p.0) > 0,
+                    torus_delta(centre.1, p.1) > 0,
+                )
+            })
+            .collect();
+        assert_eq!(sides.len(), 4, "all round it: {drawn:?}");
+        for u in &mut map.units {
+            u.x = u.x.wrapping_add(2048);
+        }
+        assert_eq!(goals(&map), drawn, "wherever they stand");
+        map.no_access.insert((
+            crate::unit::cell_of(drawn[0].0),
+            crate::unit::cell_of(drawn[0].1),
+        ));
+        map.refresh_blockers();
+        assert_ne!(goals(&map)[0], drawn[0], "nobody can stand there");
     }
 
     #[test]

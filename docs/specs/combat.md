@@ -207,8 +207,9 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   the shaman the middle itself) and hacks for 8 + a draw below 16 turns, adding its kind's `sabotage` (brave, spy
   7; warrior 12; shaman 10; firewarrior 16) to the building's `wear` each turn; then to another such spot, and
   again. Someone gone in meanwhile: back to the middle first [ours]. A prison has no door for it: it is attacked,
-  for good, from a spot `PRISON_REACH` (360) from its centre pushed out of its wall cells (`prison_spot`; the
-  original draws the side, ours takes the attacker's own [ours]). A unit standing in a building's walls walks
+  for good, from a spot `PRISON_REACH` (360) from its centre pushed out of its wall cells (`prison_spot`), on a
+  side drawn at random [exe], ours from the attacker's id (`prison_side`), its own side when nobody can stand there
+  [ours]. A unit standing in a building's walls walks
   through that building's walls (out by wherever is nearest).
 - Who: brave, warrior, shaman and spy (`may_attack_building`; a spy alone sets it on fire instead, units.md
   "Spies"); the firewarrior shoots from range ("Firebolts"); never a preacher (its attack on a building finds

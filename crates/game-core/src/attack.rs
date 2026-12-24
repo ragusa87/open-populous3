@@ -49,7 +49,7 @@ fn fights(kind: UnitKind) -> bool {
 
 impl GameMap {
     /// Where an attack on `target` leads, if `attacker` may make it: the person (an ally's too, but never preached
-    /// to), or the building's door (never an ally's; a prison, the spot it is hacked from, `wreck::prison_spot`).
+    /// to), or the building's door (never an ally's; a prison, the spot it is hacked from, `GameMap::prison_goal`).
     pub fn attack_goal(&self, attacker: &Unit, target: Target) -> Option<(u16, u16)> {
         match target {
             Target::Unit(id) => self
@@ -68,7 +68,7 @@ impl GameMap {
                 })
                 .map(|b| {
                     if b.kind == crate::building::BuildingKind::Prison {
-                        crate::wreck::prison_spot(b, (attacker.x, attacker.z))
+                        self.prison_goal(attacker, b)
                     } else {
                         b.door()
                     }
