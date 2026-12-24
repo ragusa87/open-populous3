@@ -802,12 +802,9 @@ of the same 9 and stays there. The whole search restarts every 256 turns. A dama
 state 1, so she stands beside it until the next restart after the repair, then goes back in. Level 25's red script
 puts its spell-defence point on its drum tower.
 
-**Level 2 (prediction from the script, not measured).** Only green (tribe 3) has units: 11 braves, 6 warriors, a
-shaman, a warrior hut, 3 large huts and a drum tower. The 6 warriors start placed (1 in the tower, 2 at a marker,
-3 between two markers). No `PREF_*` attribute is set, so native training never starts; the script's only training
-is "every 64 turns, if more than 10 people and fewer than 2 warriors, train 2 - warriors". So green trains nothing
-until blue has killed at least 5 of its warriors, then about 132-170 turns per warrior, probably overshooting to 2
-or more as on level 1. It also stations its shaman at (25, 65) and may build a second drum tower there.
+**Level 2 (prediction from the script, not measured).** Only green plays. It sets no `PREF_*` attribute, so
+native training never starts; its warriors come only from its script, which tops them up once blue has killed most
+of them, probably overshooting as on level 1. It also stations its shaman by a drum tower.
 
 ### The panel's training bar
 The building panel (`draw_ui_panel` 0x504BC0, switch on the panel kind: training buildings are kind 5, case

@@ -10,11 +10,10 @@ commit that does it; add what you leave undone.
 Level 1 measured live: ai-scripts.md "Worked example: level 1's opening flyby" and rev/ai.md "Level 1,
 live: when red trains, and what the bridge really triggers".
 - [ ] Level 2 (rev/buildings.md "Training speed and shaman stationing", a prediction from the script): only
-  green plays; no `PREF_*`, so it trains only when it has more than 10 people and fewer than 2 warriors (after blue
-  kills 5), about 132-170 turns a warrior, likely overshooting; it stations its shaman at (25, 65). Confirm live,
-  compare.
+  green plays; no `PREF_*`, so it trains warriors only from its script, once blue has killed most of its own,
+  likely overshooting; it stations its shaman by a drum tower. Confirm live, compare.
 - [ ] Check in a level-1 run that crossing to red's island starts no raid (needs > 2 red warriors, never reached) and
-  only red's base defence (radius 7) reacts, sending its warrior and braves together.
+  only red's base defence reacts, sending its warrior and braves together.
 
 ## Native engine
 - [ ] A disguised spy who drives a vehicle makes it his disguise's tribe's (rev/vehicles.md "ATTACK_BY_BOAT /
@@ -41,7 +40,7 @@ Every command not listed as real in ai-scripts.md "What this means here" falls t
 
 ## Flybys and camera
 - [ ] A test that `game_core::ai_script` starts level 1's flyby at turn 72 from the script's own gate
-  (`EVERY 8`-ish block, `INT_GAME_TURN > 70`, one-shot user variable), not a hardcoded turn.
+  (a once-only `EVERY` block gated on the game turn), not a hardcoded turn.
 - [ ] Zoom's bend/K blend: `terrain_mesh::CurveParams::curvature` stays fixed; tie it to zoom once the preset
   fields are identified (and see [terrain.md](terrain.md)'s vertex-shader curvature: rebuilding the mesh per zoom
   step is costly).

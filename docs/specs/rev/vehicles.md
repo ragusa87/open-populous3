@@ -444,7 +444,7 @@ to. `RETREAT_VALUE` (`+0x2B`) and `BASE_UNDER_ATTACK_RETREAT` (`+0x2C`) are copi
   balloon's driver within 1040 of his destination (measured), a boat's driver group at its route's landing
   waypoint, "Vehicle passengers given an order".
 - **Measured 2026-12-23, level 18, red's boat attack on blue** (pop3-rev `docs/cheat.md` "An AI boat attack, level
-  18", one boat, `bring_back` 1): the attackers (two preachers, a spy) boarded one at a time (kind 22), the brave
+  18", one boat with a pilot): the attackers (two preachers, a spy) boarded one at a time (kind 22), the brave
   pilot already aboard; the pilot's move took the boat across and it parked by the target shore (moving state ->
   parked). The riders' attack orders then started aboard (spy kind 19, preachers kind 17); one of them drove the boat
   on to the shore (2 cells, 14 turns) and all three got off on the same 2 turns, about 2 cells inland, the pilot

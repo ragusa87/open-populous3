@@ -278,13 +278,11 @@ example: level 1's opening flyby") rather than normal play. Confirmed:
   (measured turn ~130-140 after the flyby starts) and back, then holds flat for a long stretch (about 7s) while
   yaw keeps changing continuously underneath it - yaw and pitch are driven independently during a flyby, not
   locked together.
-- **`FLYBY_START`'s own turn is now known exactly: turn 72** - read directly from the compiled script
-  (`cpscr010.dat`, level 1's AI script number per its `.hdr` byte 89) via
-  `cargo run -p pop3-ai-script --example ai_script_info -- <path>`, rather than curve-fitting camera motion.
-  The script's own gate: `Every{period:8}` (checked only on turns where `turn % 8 == 0`) wrapping
-  `IF INT_GAME_TURN > 70` wrapping `IF $57 == 0` - the first turn satisfying both is 72, and that exact tick
-  also pops the reincarnation-centre's intro message (`CREATE_MSG_INFORMATION`), calls `ENABLE_USER_INPUTS`,
-  sets `$57 = 1`, and starts the flyby, all together.
+- **`FLYBY_START`'s own turn is known exactly: turn 72 on level 1** - read from the compiled script (to stdout,
+  `cargo run -p pop3-ai-script --example ai_script_info -- <path>`), rather than curve-fitting camera motion. A
+  once-only `EVERY` block gated on the game turn starts it: an `EVERY` block with period P runs only on turns where
+  `turn % P == 0`, so the flyby starts on the first such turn past the gate. The same tick shows the intro message
+  and unlocks user input.
 
 Candidate fields found by diffing the tribe record's still-undocumented range live during a flyby (exact offsets:
 pop3-rev `docs/camera.md`):

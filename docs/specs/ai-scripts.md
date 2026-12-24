@@ -1004,90 +1004,31 @@ confirmed as task 24").
     the human (messages, dialogs, user input lock, marker entries, this one). The tutorial (red's script) uses it to
     walk her to two markers next to the red people left in the Blast lesson's line of targets.
 
-### Worked example: level 1's opening flyby (cpscr010, red) [files]
-Decoded word-for-word (own decoder built from the grammar/token tables above, not checked in anywhere - see the
-clean-room note at the top of this repo's `AGENTS.md`). Level 1's `.hdr` gives red script 010, yellow 004 (a
-stub), 2 tribes; `cpscr010.dat`'s turn-0 setup block (see "Code" for its first few words) opens with
-`DO SET_REINCARNATION OFF` then `DO DISABLE_USER_INPUTS`, before any state is turned on - red starts the level
-with no reincarnation site and the human locked out of giving orders. This is the mechanism behind "red's shaman
-has no reincarnation site on level 1": a script command the AI runs for itself at turn 0, not a level-file flag or
-a missing shaman thing (level 1's `.dat` places a shaman thing for red like any other tribe - `SET_REINCARNATION`
-is a pure runtime switch, independent of whether a shaman/site thing exists).
-- The lock is lifted and the flyby fires from one `EVERY 7` block, gated by `IF (INT_GAME_TURN > 70) { IF ($57
-  == 0) { ... SET $57 1 } }` - a once-only latch 70+ turns in (about 6 s at the exe's 12 turns/s, ai-scripts.md
-  "How a script runs"):
-  ```
-  DO CREATE_MSG_INFORMATION 78
-  DO SET_MSG_AUTO_OPEN_DLG
-  DO SET_MSG_DELETE_ON_OK
-  DO ENABLE_USER_INPUTS
-  SET $57 1
-  DO FLYBY_CREATE_NEW
-  DO FLYBY_ALLOW_INTERRUPT ON
-  DO FLYBY_SET_EVENT_POS 8 28 4 80
-  DO FLYBY_SET_EVENT_POS 2 28 81 44
-  DO FLYBY_SET_EVENT_POS 252 254 126 45
-  DO FLYBY_SET_EVENT_POS 12 238 181 30
-  DO FLYBY_SET_EVENT_POS 20 216 221 45
-  DO FLYBY_SET_EVENT_ANGLE 0 5 35
-  DO FLYBY_SET_EVENT_ANGLE 1072 46 40
-  DO FLYBY_SET_EVENT_ANGLE 681 87 45
-  DO FLYBY_SET_EVENT_ANGLE 744 134 35
-  DO FLYBY_SET_EVENT_ANGLE 54 170 48
-  DO FLYBY_SET_EVENT_ANGLE 1438 219 45
-  DO FLYBY_SET_EVENT_ZOOM -100 10 35
-  DO FLYBY_SET_EVENT_ZOOM 10 67 25
-  DO FLYBY_SET_EVENT_ZOOM 80 165 36
-  DO FLYBY_SET_EVENT_ZOOM 0 202 63
-  DO FLYBY_SET_EVENT_TOOLTIP 12 26 1 60 71
-  DO FLYBY_SET_EVENT_TOOLTIP 2 250 1 132 60
-  DO FLYBY_SET_EVENT_TOOLTIP 18 246 0 193 60
-  DO FLYBY_SET_END_TARGET 20 216 1438 0
-  DO FLYBY_START
-  ```
+### Worked example: level 1's opening flyby (red's script) [files]
+Read from the compiled script with a decoder to stdout, not transcribed (clean-room note in pop3-rev's
+`AGENTS.md`). What it shows about the engine and the level, as behaviour:
+- At turn 0 red's script turns its own reincarnation site off and locks the human's input, before any state is
+  turned on: red starts with no reincarnation site and the player cannot give orders. `SET_REINCARNATION` is a
+  runtime switch, independent of whether a shaman or site thing exists in the level (level 1 places a shaman for
+  red like any other tribe).
+- A few seconds in, a once-only `EVERY` block gated on the game turn shows an intro message (auto-opened, deleted on
+  OK), unlocks input, and builds and starts the opening flyby: `FLYBY_CREATE_NEW`, `FLYBY_ALLOW_INTERRUPT ON`,
+  then timed position, angle, zoom and tooltip events, an end target, and `FLYBY_START`.
 - Reading order is build-then-start: every `FLYBY_SET_EVENT_*` after `FLYBY_CREATE_NEW` queues one timed keyframe
-  (own `start`/`duration` pair, in tenths of a second - not turns as first read, see "Turn rate" - independent per channel - 5 position waypoints, 6 angle keyframes, 4 zoom
-  keyframes, 3 tooltip pop-ins), and nothing animates until `FLYBY_START`; `FLYBY_ALLOW_INTERRUPT ON` is set once,
-  before the first event, and is what lets Space cancel this specific flyby (shortcuts.md) - the engine likely
-  owns the blinking "press space to skip" prompt itself (shown whenever an interruptible flyby is running), since
-  no script command here writes any such text.
-- The info message (idx 78, into `language/lang00.dat`) is queued, auto-opened and deletes on OK *before*
-  `ENABLE_USER_INPUTS` and the flyby commands - so the sequence at turn 70+ is: the turn-0 lockout ends, a
-  one-off dialog the player must dismiss appears, then the camera tour runs (or is skipped) while input stays
-  enabled throughout.
-- Red's own raid is gated on a land connection, not on turn count or provocation alone. Turn 0 also sets
-  `STATE_AUTO_ATTACK ON`, `INT_ATTR_MAX_ATTACKS 1` (one scripted raid total), `INT_ATTR_AWAY_WARRIOR 34`,
-  `STATE_DEFEND ON`/`STATE_DEFEND_BASE ON` and `ONLY_STAND_AT_MARKERS` with a 3-entry marker table - so red's
-  own people are meant to stay confined to their assigned markers until the script itself sends them out.
-  An `EVERY 32 3` block repeatedly sums `GET_HEIGHT_AT_POS` over two marker clusters near the map's edges
-  (35..40, then 25..29 once the first sum is positive) into `$50`; while that strip reads as submerged `$50`
-  stays 0. Two later blocks read `$50` as the raid's own go/no-go flag:
-  ```
-  EVERY 256 55 {
-    IF ($50 > 0) IF (INT_M_PERSON_WARRIOR > 2) IF (INT_B_PERSON_WARRIOR > 0) IF ($2 == 0) {
-      DO COUNT_PEOPLE_IN_MARKER BLUE 3 7 $8        -- blue people within 7 cells of marker 3
-      IF ($8 > 0) DO ATTACK BLUE 3 MARKER 3 999 ... NORMAL 0 -1 -1 0   -- 3 units raid marker 3
-    }                                               -- then a $0/$2 cooldown-and-retry state machine
-  }
-  EVERY 256 175 {
-    IF ($3 == 0) IF ($50 == 1) IF (INT_M_PERSON_WARRIOR == 0) IF (INT_BLUE_PEOPLE > 2 * INT_MY_NUM_PEOPLE) {
-      -- a one-off, all-in last stand: every remaining person (AWAY_* all set to 100/1) sent at blue
-      DO ATTACK BLUE INT_MY_NUM_PEOPLE BUILDING NO_SPECIFIC_BUILDING 999 ... NORMAL 0 -1 -1 0
-    }
-  }
-  ```
-  So on `levl2001.dat` (level 1) red never launches either scripted attack while the two marker clusters it
-  samples stay below water - reading those marker coordinates off the level header (`markers 25:(1,4)..29:(5,4)`,
-  `35:(1,117)..40:(6,117)`, `3:(3,125)`) against the terrain would confirm which edge this is, but the shape of
-  the check (height-sum over a short straight run, re-armed every 32 ticks) reads as "is there now land/a bridge
-  across this stretch" rather than a timer or aggro check - consistent with red staying passive until the human
-  crosses to its side. `INT_ATTR_MAX_ATTACKS 1` then caps the scripted side to that one raid (plus the separate
-  last-stand once `$50 == 1` exactly and red is wiped down to 0 warriors). **Confirmed live** (rev/ai.md
-  "Level 1, live: when red trains, and what the bridge really triggers"): a Land Bridge across a strip makes its
-  sum positive at the next 32-turn check, and the second bridge set `$50` (616). But neither attack ever fires in
-  practice: red never has more than 2 warriors (its `PREF_*_PEOPLE` are all 0, and the 128-turn
-  `TRAIN_PEOPLE_NOW` rule only refills it from 0, to 2 in both measured cases), and `$50` is in the hundreds,
-  never exactly 1. What reacts when the human crosses is red's base defence (`STATE_DEFEND_BASE`, radius 7).
+  (own `start`/`duration` pair, in tenths of a second, see "Turn rate"; each channel independent), and nothing
+  animates until `FLYBY_START`. `FLYBY_ALLOW_INTERRUPT ON` is what lets Space cancel it (shortcuts.md); the engine
+  likely owns the "press space to skip" prompt, since no script command writes such text.
+- The message is queued before input is unlocked and the flyby built, so the player first dismisses a dialog, then
+  the camera tour runs (or is skipped) with input enabled.
+- Red's raid is gated on a land connection, not on a timer or on provocation alone. Its script turns on auto
+  attack (one scripted raid at most), base defence, and confines its people to a few markers. A periodic block sums
+  `GET_HEIGHT_AT_POS` over short runs of cells near the map's edge into a user variable, which stays 0 while that
+  strip is under water; the raid and a separate all-in "last stand" read that variable as their go/no-go flag,
+  along with warrior counts. **Confirmed live** (rev/ai.md "Level 1, live: when red trains, and what the bridge
+  really triggers"): a Land Bridge across the strip makes the sum positive at the next check, but neither attack
+  fires in practice, since red never has enough warriors (its `PREF_*_PEOPLE` are all 0 and its script only
+  refills warriors from none) and the last stand's exact condition is never met. What reacts when the human crosses
+  is red's base defence (`STATE_DEFEND_BASE`).
 
 ### Flyby camera: the traced channels and our client [exe, measured]
 Traced in rev/camera.md "Camera flyby state (tribe_struct)", "The AI-script POS and ANGLE channels", "The

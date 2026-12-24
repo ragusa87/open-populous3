@@ -151,8 +151,8 @@ depth 0:     one last damage pass; the head switches to its normal per-turn stat
 
 The tutorial (`levl2079`) chains its totems this way [files]. A walk-in trigger with no thing on its cell (one of
 the markers the tutorial script fires) creates the first head and its shaman-only trigger (`PrayTime` 10); being
-a trigger target, this first head rises out of the ground too. The script (`cpscr057`) fires that marker from its
-`EVERY 64 4` block, once its opening steps are done, long past the level's first 2 turns, so the first head rises
+a trigger target, this first head rises out of the ground too. The script fires that marker from a periodic block
+once its opening steps are done, long past the level's first 2 turns, so the first head rises
 exactly like the three after it, and the flyby started on the same line shows it coming up.
 Praying there creates three more heads at once, rising the same way, each with its own shaman-only trigger
 (`PrayTime` 15). Each of those teleports the shaman (effect 88) elsewhere when it fires; one also gives a small

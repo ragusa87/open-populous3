@@ -679,17 +679,16 @@ were read every turn (raw logs and method: pop3-rev `docs/cheat.md` "Level 1 AI 
   clicking the house, or the occupant icons over it, gives no order.
 
 **The bridge alone triggers nothing offensive.**
-- Red's land-connection check (`$50` in ai-scripts.md's worked example) is confirmed: after the first Land Bridge
-  (blue's island to the vault island, run 1 turn ~7 100) the first strip's height sum went positive at the next
-  32-turn check and kept rising as the land rose; after the second (vault island to red's island) `$50` went 0 →
-  132 → 616 on the next two checks. Nothing else in red changed.
-- Red's scripted raid needs `$50 > 0` AND more than 2 red warriors AND at least 1 blue warrior AND a blue person
-  within 7 cells of marker 3 (the vault island). Red never has more than 2 warriors (above), so the raid never
-  fired. The script's other attack, the "last stand", needs `$50 == 1` exactly; the height sum over five cells of
-  land reads in the hundreds, so it never fires either.
+- Red's land-connection check (ai-scripts.md's worked example) is confirmed: after the first Land Bridge (blue's
+  island to the vault island) the first strip's height sum went positive at the script's next check and kept
+  rising as the land rose; after the second (vault island to red's island) the second sum did too. Nothing else in
+  red changed.
+- Red's scripted raid also needs more red warriors than red ever has (above) and blue people near the vault island,
+  so it never fired. The script's other attack, the "last stand", needs a height-sum value the real sums never
+  take, so it never fires either.
 - What the player sees as "the bridge makes the AI attack" is **base defence**: in run 1, 3 blue warriors walking
-  onto red's island were met about 220 turns after the order, when they came within red's defence radius (the
-  script's `SET_DEFENCE_RADIUS 7`), by red's free warrior and then 6 braves, all given an order within ~30 turns
+  onto red's island were met about 220 turns after the order, when they came within red's defence radius (set by the
+  script's `SET_DEFENCE_RADIUS`), by red's free warrior and then 6 braves, all given an order within ~30 turns
   and fighting at once. Result: 6 red braves and 1 red warrior died, then the 3 blue warriors. The red shaman
   did not take part; red's housed warrior came out only after the fight.
 - Red's shaman died with all of red, and the level was won (Lightning on a group, turn 26 140; 7 deaths including
