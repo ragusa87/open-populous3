@@ -208,7 +208,8 @@ A training hut makes no mana [community]. As in the game (checked by someone who
    (`Order::Enter { building }`) joins its queue, in order of arrival, however many there are (200 is fine). A
    unit already of the hut's kind (or the shaman) inside trains nothing (no cost, the store stays empty) and stays
    until someone queued would train: every 16 turns (`training::GIVE_WAY_EVERY`) the hut then puts it out, the
-   queue's leading run of its own kind going to the back first (`queue_after_giving_way`) (rev/buildings.md "The
+   queue's leading run of its own kind going to the back first (`queue_after_giving_way`); it keeps its order to go in,
+   so it queues again behind them and goes back in after the training (rev/buildings.md "The
    queue at the door", "A specialist inside an idle training hut gives way" [exe]; correcting this rule's earlier
    "trained all the same and comes out unchanged").
 2. **Queue**: one standing spot per unit (`game_core::slots`), starting at the front door and going on around
@@ -257,10 +258,11 @@ the cost the trainee is replaced (rule 5, ghost flag kept): the new person appea
 walks out by the door to a free spot, so the one going in and the one coming out are seen apart.
 
 The queue (`training::tend_queues`, before `tend_training`; "The queue at the door" [exe]): sent into a training
-unit (`Order::Enter`), a follower walks to its door; coming within `QUEUE_REACH` (2.6 cells per axis) of it, it goes
-straight in when nobody queues, nobody else is let in and walking (`Building::admitted`) and there is room, else
-joins the end of the queue (`Building::queue`) as `Action::Queuing`: the queue builds up in the order people arrive,
-chained from the door. Each rank has its spot (`queue_spot`): a quarter cell apart (`QUEUE_STEP`) along the
+unit (`Order::Enter`), a follower walks to its door; coming within `QUEUE_REACH` (2.6 cells per axis) of it, it joins
+the end of the queue (`Building::queue`) as `Action::Queuing` when someone queues, is inside or is walking in from
+the door; else it goes on to the door, where the first one there goes in. Someone who gets there while another is
+inside or walking in goes to the back of the queue (`GameMap::come_in`) [exe, measured]. The queue builds up in the
+order people arrive, chained from the door. Each rank has its spot (`queue_spot`): a quarter cell apart (`QUEUE_STEP`) along the
 walls at the door's distance, from beside the door (the doorway stays free) round the building; a full lap goes on
 a row further out, turning the other way [ours: past one lap is not traced]. A spot on ground nobody can walk on
 (another building, the sea) or already given gives way to the nearest free one within 2 cells, failing that one near
@@ -270,8 +272,9 @@ ground changes. At its spot each one faces the one ahead (the head
 faces the door) [ours]. Anyone given another order leaves the
 queue; the ranks behind a gap move up as a ripple, each `RIPPLE` (2) turns after the one ahead (`Building::queue_ranks`,
 `move_up`) [exe], and every 16 turns someone at its spot who is already of the hut's kind swaps places with the one
-behind who is not (`let_pass`) [exe]. The head goes in when there
-is room and the admission gate is open: `ADMIT_GAP` (16) turns after one went in, `LEFT_GAP` (12) after one came
+behind who is not (`let_pass`) [exe]. The head, standing at its spot, is let
+in (`Building::admitted`) when nobody is inside and the admission gate is open, even while someone else is still
+walking in (one of the two then goes to the back) [exe]: `ADMIT_GAP` (16) turns after one went in, `LEFT_GAP` (12) after one came
 out [exe]. A trainee's chained orders wait and go to the specialist made of it (`Unit::take_chain_of`) [exe]. A hut that is
 damaged ends its queue where it stands and sends its trainee out unchanged (`cancel_training`), its repairers excepted.
 Queued people count as working (`headcount`). Not yet: a head let in while someone else still walks in sent to the back

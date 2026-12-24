@@ -72,11 +72,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   goes in after 17 to 32 idle turns (also on a generated map, `just pilot`).
 - [ ] Damage while a hut grows ([ours], unsure): the growing part takes damage first, then the hut falls back a size
   ([huts-and-training.md rule 6](../specs/huts-and-training.md#rules)).
-- [ ] Training queue, late arrivals: someone let in while another is still walking in restarts its order and joins the
-  back of the queue (rev/buildings.md "The queue at the door"); ours only lets one walk in at a time.
-- [ ] A specialist inside an idle training hut gives way to a brave waiting (rev/buildings.md "The queue at the
-  door", measured): every 16 turns, while not training, a first occupant already of the output type is put out
-  when the queue head is not; he keeps his go-in order, queues behind and goes back in after the training.
 - [ ] `game_core::balance`: `Balance::from_constants` (from `pop3_format::constants`, as `SpellStats`); the wood
   topic (`BuildingKind::wood_cost`, tree regrowth) still plain constants; `Balance` in the desync checksum
   ([huts-and-training.md "Balance and game turns"](../specs/huts-and-training.md#balance-and-game-turns)).

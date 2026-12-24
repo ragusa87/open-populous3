@@ -265,9 +265,20 @@ impl GameMap {
         }
     }
 
+    /// How many are inside the training unit `building`, and how many still walking in from its door.
+    fn inside_and_entering(&self, building: BuildingId) -> (usize, usize) {
+        let entering = self
+            .units_inside(building)
+            .filter(|u| matches!(u.action, Action::Entering { .. }))
+            .count();
+        (self.people_inside(building) - entering, entering)
+    }
+
     /// Each training unit's queue ("The queue at the door" [exe]): those who left it dropped; anyone coming within
-    /// `QUEUE_REACH` of the door goes straight in when nobody waits and there is room, else joins the end; everyone at
-    /// its spot facing the one ahead; the head let in when there is room and the gate is open.
+    /// `QUEUE_REACH` of the door joins the end when someone waits, is inside or walking in, else goes on to the door,
+    /// where the first one there goes in (`GameMap::come_in`, the others to the back); everyone at its spot facing the
+    /// one ahead; the head, at its spot, let in when nobody is inside and the gate is open, even while someone still
+    /// walks in.
     pub(crate) fn tend_queues(&mut self) {
         for k in 0..self.buildings.len() {
             let id = self.buildings[k].id;
@@ -301,14 +312,12 @@ impl GameMap {
                         && crate::firebolt::in_reach((u.x, u.z), door, QUEUE_REACH)
                 })
                 .collect();
+            let (inside, entering) = self.inside_and_entering(id);
+            let busy = inside >= capacity || entering >= capacity;
             for i in arriving {
-                let inside = self.people_inside(id) + self.buildings[k].admitted.len();
                 let b = &mut self.buildings[k];
-                let unit = self.units[i].id;
-                if built && b.queue.is_empty() && b.admit_gate == 0 && inside < capacity {
-                    b.admitted.push(unit);
-                } else {
-                    b.queue.push(unit);
+                if !built || busy || !b.queue.is_empty() {
+                    b.queue.push(self.units[i].id);
                     self.units[i].queue_up(id);
                 }
             }
@@ -334,13 +343,15 @@ impl GameMap {
                     }
                 }
             }
-            let inside = self.people_inside(id) + self.buildings[k].admitted.len();
             let admit_gap = self.balance.ticks(self.balance.training.admit_gap) as u8;
+            let waiting = |u: &UnitId| {
+                self.unit(*u).is_some_and(
+                    |u| matches!(u.action, Action::Queuing { at, .. } if at == (u.x, u.z)),
+                )
+            };
+            let head = self.buildings[k].queue.first().copied().filter(waiting);
             let b = &mut self.buildings[k];
-            if let (true, Some(&head)) = (
-                built && inside < capacity && b.admit_gate == 0,
-                b.queue.first(),
-            ) {
+            if let Some(head) = head.filter(|_| inside < capacity && b.admit_gate == 0) {
                 b.queue.remove(0);
                 b.admitted.push(head);
                 b.admit_gate = admit_gap;
@@ -387,7 +398,7 @@ impl GameMap {
     }
 
     /// Training hut `k`'s occupant `trainee` trains nothing (`gives_way`): it is put out when someone queued would
-    /// train, the queue reordered by `queue_after_giving_way`.
+    /// train, the queue reordered by `queue_after_giving_way`; it keeps its order to go in, so it queues again behind.
     fn give_way(&mut self, k: usize, output: UnitKind, trainee: UnitId) {
         let queue: Vec<(UnitId, UnitKind)> = self.buildings[k]
             .queue
@@ -397,9 +408,14 @@ impl GameMap {
         let Some(order) = queue_after_giving_way(&queue, output) else {
             return;
         };
-        let (id, door) = (self.buildings[k].id, self.buildings[k].door());
-        self.buildings[k].queue = order;
+        let b = &mut self.buildings[k];
+        let (id, door, site) = (b.id, b.door(), (b.x, b.z));
+        b.queue = order;
+        b.admit_gate = self.balance.ticks(self.balance.training.left_gap) as u8;
         self.send_out(id, door, |u| u.id == trainee);
+        if let Some(u) = self.unit_mut(trainee) {
+            u.enqueue(Order::Enter { site });
+        }
     }
 
     /// The first `n` spots of `b`'s queue, kept on the building: extended from the last one found, all found again
@@ -636,6 +652,82 @@ mod tests {
                 map.units_inside(id).next().map(|u| u.id) == Some(brave)
             })
             .expect("the warrior went out and the brave in");
+        (0..100)
+            .find(|_| {
+                map.tick();
+                map.buildings[hut].queue == [first]
+            })
+            .expect("the warrior queues again");
+        (0..1000)
+            .find(|_| {
+                map.tick();
+                let p = map.buildings[hut].production.as_mut().unwrap();
+                p.stored = p.cost;
+                map.units_inside(id).any(|u| u.id == first)
+            })
+            .expect("back in once the brave is trained");
+        assert!(map.unit(brave).is_none(), "a warrior by then");
+    }
+
+    #[test]
+    fn two_reaching_the_door_together_the_second_goes_to_the_back_of_the_queue() {
+        let mut map = GameMap::sandbox_buildings();
+        let hut = training_hut(&map);
+        let (id, door) = (map.buildings[hut].id, map.buildings[hut].door());
+        let [a, b] = [0, 1].map(|_| map.spawn(TribeId::Blue, UnitKind::Brave, door).id);
+        for c in map.enter_orders(TribeId::Blue, &[a, b], hut) {
+            map.apply(&c);
+        }
+        (0..10)
+            .find(|_| {
+                map.tick();
+                map.units_inside(id).map(|u| u.id).eq([a]) && map.buildings[hut].queue == [b]
+            })
+            .expect("the first in, the second queued");
+        assert!(map.buildings[hut].admitted.is_empty());
+    }
+
+    #[test]
+    fn the_head_is_let_in_while_someone_still_walks_in_and_goes_to_the_back() {
+        let mut map = GameMap::sandbox_buildings();
+        let hut = training_hut(&map);
+        let door = map.buildings[hut].door();
+        let ids: Vec<UnitId> = (0..4)
+            .map(|_| map.spawn(TribeId::Blue, UnitKind::Brave, door).id)
+            .collect();
+        for c in map.enter_orders(TribeId::Blue, &ids, hut) {
+            map.apply(&c);
+        }
+        (0..10)
+            .find(|_| {
+                map.tick();
+                map.buildings[hut].queue == ids[1..]
+            })
+            .expect("queued");
+        let id = map.buildings[hut].id;
+        // The first one held in the doorway, still walking in.
+        let hold = |map: &mut GameMap| {
+            let u = map.unit_mut(ids[0]).unwrap();
+            (u.x, u.z) = door;
+            u.action = Action::Entering {
+                to: (door.0, door.1.wrapping_add(4096)),
+            };
+        };
+        (0..60)
+            .find(|_| {
+                hold(&mut map);
+                map.tick();
+                map.buildings[hut].admitted == [ids[1]]
+            })
+            .expect("let in though the first is not inside yet");
+        assert_eq!(map.inside_and_entering(id), (0, 1));
+        (0..60)
+            .find(|_| {
+                hold(&mut map);
+                map.tick();
+                map.buildings[hut].queue.last() == Some(&ids[1])
+            })
+            .expect("behind the others");
     }
 
     #[test]

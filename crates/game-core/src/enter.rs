@@ -146,6 +146,10 @@ impl GameMap {
         }
         if self.people_inside(building) >= b.kind.capacity() as usize {
             if crate::training::trains(b.kind).is_some() {
+                let unit = self.units[i].id;
+                if let Some(k) = self.building_index(building) {
+                    self.buildings[k].admitted.retain(|&u| u != unit);
+                }
                 self.join_queue(i, building);
                 return;
             }
