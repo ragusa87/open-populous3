@@ -1,7 +1,7 @@
 //! The computer's worker picks (rev/ai.md "Worker selection and building sites" [exe]): every native task that
 //! recruits people takes the nearest eligible ones to its anchor, by the sum of the wrapped x and z distances in half
 //! cells, ties to the better availability tier (`tier`), then list order. A single pick stops at the first eligible
-//! person of the best tier within 9 cells on both axes.
+//! person of the best tier within 9 cells on both axes. A standing guard (`Unit::post`) is never picked.
 
 use crate::building::BuildingKind;
 use crate::map::GameMap;
@@ -130,7 +130,7 @@ impl GameMap {
         let size = self.terrain.size() as i32;
         self.units
             .iter()
-            .filter(|u| u.is_alive() && eligible(u))
+            .filter(|u| u.is_alive() && u.post().is_none() && eligible(u))
             .map(|u| (u.id, self.ai_tier(u)))
             .filter(|&(_, tier)| !skip.skips(tier))
             .map(|(id, tier)| {

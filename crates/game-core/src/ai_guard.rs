@@ -4,7 +4,7 @@
 //! `GUARD_BETWEEN_MARKERS` queue one directly, and the groups are gathered and sent one after another. A sent
 //! group holds its first marker: the original's guard ring at each marker never reports done, so the second is
 //! never reached. Losses are not replaced. `CLEAR_GUARDING_FROM` gives whoever guards a slot's markers a move to
-//! where it stands, which drops the guard. Reaches the simulation only through commands, like the rest of `ai.rs`.
+//! where it stands, which drops the guard, a standing one's claim too [guess: what ends it is not traced]. Reaches the simulation only through commands, like the rest of `ai.rs`.
 
 use crate::command::Command;
 use crate::map::GameMap;
@@ -132,7 +132,7 @@ impl GameMap {
     }
 
     /// The group's troops, the free ones of each kind nearest its first marker, sent there: into the tribe's
-    /// building on that cell or onto it when it only stands, else to guard it (a one-point patrol, our stand-in
+    /// building on that cell or onto it when it only stands, claimed for good (`Unit::post`), else to guard it (a one-point patrol, our stand-in
     /// for the original's guard ring). Whether it is done with: sent, or its marker missing; with nobody free it
     /// waits [guess: the gathering's wait is not traced].
     fn ai_send_guards(&mut self, owner: TribeId, group: GuardGroup) -> bool {
@@ -144,6 +144,7 @@ impl GameMap {
             return false;
         }
         if group.stand {
+            let post = (crate::unit::cell_of(at.0), crate::unit::cell_of(at.1));
             let order = self
                 .buildings
                 .iter()
@@ -157,6 +158,9 @@ impl GameMap {
                     unit,
                     order,
                 });
+                if let Some(i) = self.unit_index(unit) {
+                    self.units[i].set_post(Some(post));
+                }
             }
         } else {
             let point = self.add_hidden_point(at.0, at.1);
@@ -200,14 +204,16 @@ impl GameMap {
             .iter()
             .filter(|u| u.owner == owner)
             .filter(|u| {
-                u.queued_patrol().iter().any(|p| {
-                    self.patrol_spot(p).is_some_and(|(x, z)| {
-                        cells.contains(&(
-                            crate::unit::cell_of(x) as u8,
-                            crate::unit::cell_of(z) as u8,
-                        ))
+                u.post()
+                    .is_some_and(|(x, z)| cells.contains(&(x as u8, z as u8)))
+                    || u.queued_patrol().iter().any(|p| {
+                        self.patrol_spot(p).is_some_and(|(x, z)| {
+                            cells.contains(&(
+                                crate::unit::cell_of(x) as u8,
+                                crate::unit::cell_of(z) as u8,
+                            ))
+                        })
                     })
-                })
             })
             .map(|u| (u.id, (u.x, u.z)))
             .collect();

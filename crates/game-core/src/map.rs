@@ -2270,6 +2270,7 @@ impl GameMap {
                         self.disguise(i, tribe);
                         return None;
                     }
+                    self.units[i].set_post(None);
                     if self.units[i].aboard.is_some() {
                         self.order_aboard(i, order);
                         return None;

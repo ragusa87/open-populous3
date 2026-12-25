@@ -739,7 +739,8 @@ confirmed as task 24").
   - `ONLY_STAND_AT_MARKERS` sets a one-shot flag that the very next `MARKER_ENTRIES` call reads once and clears,
     not a persistent/global toggle. A script must call it again immediately before every `MARKER_ENTRIES`
     activation it wants to be stand-still rather than circling. Those who stand are claimed for good: never
-    housed nor put to work (rev/ai.md "A standing guard stays claimed"; ours frees them). It has no effect on
+    housed nor put to work (rev/ai.md "A standing guard stays claimed"). Ours: `Unit::post`, ended by any direct
+    order and by `CLEAR_GUARDING_FROM` on its marker [guess: what ends it is not traced]. It has no effect on
     `GUARD_AT_MARKER`/`GUARD_BETWEEN_MARKERS` below (that path never reads this flag).
   - `CLEAR_GUARDING_FROM e1 e2 e3 e4` deactivates by position, not by task handle: for each named, non-`-1`
     `SET_MARKER_ENTRY` slot, it looks up that slot's own stored marker position(s) and gives a fresh, ordinary
@@ -1092,9 +1093,9 @@ over `GameMap::active_flyby`.
 | Attribute | Meaning, usual values |
 |---|---|
 | `EXPANSION` | ? |
-| `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_TRAINS` | number of each training building to have. Ours (`ai_next_building`): after the drum tower and huts, the first kind with fewer buildings (plans included) than its value, in the order warrior, temple, firewarrior, spy (the original: before huts, warrior, spy, temple, firewarrior [exe]); all 0, none is built (level 1's red). cpscr021 (level 7) steers its building this way |
+| `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_TRAINS` | number of each training building to have (`ai_next_building`): after the drum tower and before the vehicle huts and huts, the first kind the tribe may build with fewer buildings (plans included) than its value, in the order warrior, spy, temple, firewarrior [exe]; all 0, none is built (level 1's red). cpscr021 (level 7) steers its building this way |
 | `PREF_{SPY,RELIGIOUS,WARRIOR,FIREWARRIOR}_PEOPLE` | number of each unit to keep, trained and replaced |
-| `MAX_BUILDINGS_ON_GO` | buildings under construction at once |
+| `MAX_BUILDINGS_ON_GO` | buildings under construction at once; 0, none is planned. Ours counts every unfinished building of the tribe, a script's or a damaged one too [guess] |
 | `HOUSE_PERCENTAGE` | housing places (huts 3 / 4 / 5, drum tower 1, plans included) below which the base gets another small hut; not a percentage (rev/ai.md "What the computer builds next, and when it wants a hut") |
 | `AWAY_{BRAVE,WARRIOR,RELIGIOUS,SPY,FIREWARRIOR}` | 0..100 relative share of the type in an attack force (>100 can exceed `num`) |
 | `AWAY_SHAMAN` | > 0: the shaman joins attacks |
@@ -1545,9 +1546,9 @@ end
   - `GameMap::tend_native_ai` runs a priority sweep every 64 ticks (`SWEEP_EVERY`, phased by owner; a different
     clock from the script's `EVERY` phase): repair an own building that lost wood once its repair delay is over and
     nobody works on it [guess: the original's repair choice is not traced], else construct an essential building
-    (drum tower first, then a hut once
-    housing is nearly full, then the training buildings its `PREF_*_TRAINS` ask for; the original's hut rule is
-    another one, rev/ai.md "What the computer builds next, and when it wants a hut"), train people towards the
+    while fewer than `MAX_BUILDINGS_ON_GO` are going on (drum tower first, then the training buildings and vehicle huts
+    its `PREF_*` ask for, then a small hut while its housing places are fewer than `HOUSE_PERCENTAGE`, rev/ai.md "What
+    the computer builds next, and when it wants a hut"; the sites going on get their builders meanwhile), train people towards the
     `INT_ATTR_PREF_*_PEOPLE` shares, post a spare defender up to a quota; the first that can act, acts ("position 0
     is always construct buildings"). Every decision goes through `GameMap`'s public order/builder helpers
     (`place_building`, `build_orders`, `send_into`, `set_patrol`, `apply`), like a human's input: a different engine

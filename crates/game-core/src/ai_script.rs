@@ -2911,6 +2911,44 @@ mod tests {
     }
 
     #[test]
+    fn a_standing_guard_is_never_housed_nor_put_to_work_until_cleared() {
+        let (mut map, ids) = guard_map();
+        for &id in &ids[1..] {
+            map.units.retain(|u| u.id != id);
+        }
+        run_calls(
+            &mut map,
+            vec![
+                ("SET_MARKER_ENTRY", vec![0, 5, -1, 1, 0, 0, 0]),
+                ("ONLY_STAND_AT_MARKERS", vec![]),
+                ("MARKER_ENTRIES", vec![0, -1, -1, -1]),
+            ],
+        );
+        map.run(crate::time::Ticks::new(200));
+        assert!(near(&map, ids[0], (24, 10)));
+        let at = |x: u16| (x * 512, 12 * 512);
+        for (kind, x, used) in [
+            (BuildingKind::Hut { size: 1 }, 20, None),
+            (BuildingKind::Hut { size: 1 }, 16, Some(0)),
+        ] {
+            let b = crate::building::Building::new(kind, TribeId::Red, at(x).0, at(x).1, 0);
+            let used = used.unwrap_or(b.used);
+            map.add_building(crate::building::Building { used, ..b });
+        }
+        map.ai_set_state(TribeId::Red, crate::ai::state::HOUSE_A_PERSON, true);
+        map.ai_set_state(TribeId::Red, crate::ai::state::CONSTRUCT_BUILDING, true);
+        map.run(crate::time::Ticks::new(2000));
+        let u = map.unit(ids[0]).unwrap();
+        assert!(near(&map, ids[0], (24, 10)) && u.inside.is_none() && u.work.is_none());
+        assert_eq!(u.idle_ticks(), 0);
+        run_calls(&mut map, vec![("CLEAR_GUARDING_FROM", vec![0, -1, -1, -1])]);
+        assert_eq!(map.unit(ids[0]).unwrap().post(), None);
+        map.run(crate::time::Ticks::new(1000));
+        let u = map.unit(ids[0]).unwrap();
+        assert!(u.inside.is_some() || u.work.is_some(), "free again");
+    }
+
+    #[test]
     fn guard_between_markers_holds_the_first_and_waits_for_people() {
         let (mut map, ids) = guard_map();
         run_calls(

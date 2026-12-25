@@ -19,6 +19,7 @@
 //! nothing else in the simulation: one field on `GameMap` (`ai`), one call site in `GameMap::tick`
 //! (`tend_native_ai`), and the handful of `pub(crate)` entry points `ai_script.rs` calls into.
 
+use crate::build_book::BuildAvailability;
 use crate::building::{BuildingKind, Stage};
 use crate::command::Command;
 use crate::headcount::State as HeadcountState;
@@ -333,6 +334,7 @@ fn default_attrs() -> [i32; ATTR_COUNT] {
 fn free_follower(u: &crate::unit::Unit) -> bool {
     u.is_alive()
         && u.is_free()
+        && u.post().is_none()
         && u.work.is_none()
         && u.aboard.is_none()
         && u.queued_patrol().is_empty()
@@ -419,16 +421,23 @@ struct AttackOnce {
     group: bool,
 }
 
-/// Each training building and the attribute saying how many of it to have (`INT_ATTR_PREF_<kind>_TRAINS`).
 /// `INT_ATTR_RANDOM_BUILD_SIDE`: the site spiral's rotation drawn at random (`ai_site`).
 pub(crate) const RANDOM_BUILD_SIDE: InternalVar = InternalVar(1030);
 
-const PREF_TRAINS: [(BuildingKind, InternalVar); 4] = [
+/// Each training and vehicle building with the attribute saying how many of it to have (`INT_ATTR_PREF_<kind>_TRAINS`,
+/// `_HUTS`), in the order they are looked at (rev/ai.md "What the computer builds next, and when it wants a hut").
+const PREF_BUILDINGS: [(BuildingKind, InternalVar); 6] = [
     (BuildingKind::WarriorTraining, InternalVar(1003)),
+    (BuildingKind::SpyTraining, InternalVar(1001)),
     (BuildingKind::Temple, InternalVar(1002)),
     (BuildingKind::FirewarriorTraining, InternalVar(1004)),
-    (BuildingKind::SpyTraining, InternalVar(1001)),
+    (BuildingKind::BoatHut, InternalVar(1035)),
+    (BuildingKind::AirshipHut, InternalVar(1036)),
 ];
+/// `INT_ATTR_MAX_BUILDINGS_ON_GO`: sites going on at once.
+const MAX_BUILDINGS_ON_GO: InternalVar = InternalVar(1009);
+/// `INT_ATTR_HOUSE_PERCENTAGE`: the housing places under which another small hut is built, no percentage.
+const HOUSE_PLACES: InternalVar = InternalVar(1010);
 
 /// How often a tribe's priority sweep runs: "about once every 64 turns per tribe, a little over 5
 /// seconds" (rev/ai.md "Native AI"), phased by owner so tribes sharing a cadence don't all
@@ -1298,6 +1307,7 @@ impl GameMap {
                     && u.is_alive()
                     && u.kind.stats().fights
                     && u.is_free()
+                    && u.post().is_none()
                     && u.work.is_none()
                     && u.aboard.is_none()
                     && u.queued_patrol().is_empty()
@@ -1328,6 +1338,7 @@ impl GameMap {
                     && u.kind == UnitKind::Brave
                     && u.is_alive()
                     && u.is_free()
+                    && u.post().is_none()
                     && u.work.is_none()
                     && u.aboard.is_none()
                     && u.queued_patrol().is_empty()
@@ -1336,10 +1347,9 @@ impl GameMap {
             .collect()
     }
 
-    /// Task 0, "construct essential buildings" (rev/ai.md): the next building this tribe's
-    /// economy needs, if any, gets a plan (reusing an unfinished one of the same kind rather than
-    /// placing a second) and whatever idle braves are around. Our own guessed thresholds, not the
-    /// original's real `INT_ATTR_HOUSE_PERCENTAGE`-driven rule (docs/todo/ai.md).
+    /// Task 0, "construct essential buildings" (rev/ai.md "What the computer builds next, and when it wants a hut"):
+    /// a building that lost wood is repaired first; else the sites going on keep their builders, and while fewer than
+    /// `MAX_BUILDINGS_ON_GO` do, the next building this tribe wants gets a plan. Whether it repaired or planned.
     fn ai_construct_building(&mut self, owner: TribeId) -> bool {
         if !self.ai_state(owner, state::CONSTRUCT_BUILDING) {
             return false;
@@ -1348,18 +1358,26 @@ impl GameMap {
             self.ai_send_builders(owner, site);
             return true;
         }
-        let Some(kind) = self.ai_next_building(owner) else {
+        let sites: Vec<usize> = (0..self.buildings.len())
+            .filter(|&k| {
+                let b = &self.buildings[k];
+                b.owner == owner && b.stage() != Stage::Built && !b.dismantling
+            })
+            .collect();
+        for &site in &sites {
+            if self.buildings[site].repair_delay.is_none() {
+                self.ai_send_builders(owner, site);
+            }
+        }
+        if sites.len() as i32 >= self.ai_attr(owner, MAX_BUILDINGS_ON_GO) {
+            return false;
+        }
+        let Some(site) = self
+            .ai_next_building(owner)
+            .and_then(|kind| self.ai_place_building(owner, kind))
+        else {
             return false;
         };
-        let site = match self
-            .buildings
-            .iter()
-            .position(|b| b.owner == owner && b.kind == kind && b.stage() != Stage::Built)
-        {
-            Some(site) => Some(site),
-            None => self.ai_place_building(owner, kind),
-        };
-        let Some(site) = site else { return false };
         self.ai_send_builders(owner, site);
         true
     }
@@ -1425,39 +1443,41 @@ impl GameMap {
         })
     }
 
-    /// The next building to plan: a drum tower first and a hut once housing is nearly full (ours, guessed), else a
-    /// training building of a kind it has fewer of than its `INT_ATTR_PREF_<kind>_TRAINS` (ai-scripts.md
-    /// "Attributes": how many of each to have), in `PREF_TRAINS` order [guess].
+    /// The next building to plan (rev/ai.md "What the computer builds next, and when it wants a hut" [exe]), plans
+    /// counted as buildings: the drum tower unless it is delayed; then of the kinds the tribe may build, the first of
+    /// `PREF_BUILDINGS` it has fewer of than it wants; last a small hut, while its housing offers fewer places than
+    /// `HOUSE_PLACES`, whatever its population.
     fn ai_next_building(&self, owner: TribeId) -> Option<BuildingKind> {
-        let has = |k: BuildingKind| {
+        let own = || {
             self.buildings
                 .iter()
-                .any(|b| b.owner == owner && b.kind == k)
+                .filter(|b| b.owner == owner && !b.dismantling)
         };
+        let count = |k: BuildingKind| own().filter(|b| b.kind == k).count() as i32;
         let delayed_drum_tower = self
             .ai_index(owner)
             .is_some_and(|i| self.ai[i].delay_main_drum_tower);
-        if !delayed_drum_tower && !has(BuildingKind::DrumTower) {
-            // Always the very first building, matching "position 0... confirms building construction
-            // really is the AI's standing top priority" (rev/ai.md "Native AI").
+        if !delayed_drum_tower && count(BuildingKind::DrumTower) == 0 {
             return Some(BuildingKind::DrumTower);
         }
-        let housing = self.housing(owner);
-        if housing.population + 2 >= housing.room()
-            && housing.room() < crate::headcount::MAX_POPULATION
-        {
-            return Some(BuildingKind::Hut { size: 1 });
-        }
-        let count = |k: BuildingKind| {
-            self.buildings
-                .iter()
-                .filter(|b| b.owner == owner && b.kind == k && !b.dismantling)
-                .count() as i32
+        let may_build = |k: BuildingKind| {
+            self.tribe_state[owner.as_u8() as usize]
+                .buildings
+                .slot(k)
+                .is_some_and(|s| s.availability == BuildAvailability::Available)
         };
-        PREF_TRAINS
+        let hut = BuildingKind::Hut { size: 1 };
+        let places: i32 = own()
+            .filter(|b| matches!(b.kind, BuildingKind::Hut { .. } | BuildingKind::DrumTower))
+            .map(|b| b.kind.capacity() as i32)
+            .sum();
+        PREF_BUILDINGS
             .into_iter()
-            .find(|&(kind, pref)| count(kind) < self.ai_attr(owner, pref))
+            .find(|&(kind, pref)| may_build(kind) && count(kind) < self.ai_attr(owner, pref))
             .map(|(kind, _)| kind)
+            .or_else(|| {
+                (may_build(hut) && places < self.ai_attr(owner, HOUSE_PLACES)).then_some(hut)
+            })
     }
 
     /// A site for `kind` round this tribe's home point (`ai_site`): its plan once placed, None while the search
@@ -1921,6 +1941,7 @@ mod tests {
         map.ai_set_state(owner, state::DEFEND_BASE, true);
         map.ai_set_state(owner, state::AUTO_ATTACK, true);
         map.ai_set_attr(owner, InternalVar(1025), 999); // INT_ATTR_MAX_ATTACKS
+        map.ai_set_attr(owner, MAX_BUILDINGS_ON_GO, 1);
         map
     }
 
@@ -2326,6 +2347,82 @@ mod tests {
             map.ai_next_building(TribeId::Blue),
             Some(BuildingKind::SpyTraining)
         );
+        map.ai_set_attr(TribeId::Blue, InternalVar(1004), 1); // PREF_FIREWARRIOR_TRAINS
+        map.ai_set_attr(TribeId::Blue, InternalVar(1003), 1); // PREF_WARRIOR_TRAINS
+        assert_eq!(
+            map.ai_next_building(TribeId::Blue),
+            Some(BuildingKind::WarriorTraining),
+            "warriors before spies"
+        );
+        map.tribe_state[TribeId::Blue.as_u8() as usize]
+            .buildings
+            .set(BuildingKind::WarriorTraining, BuildAvailability::Hidden);
+        assert_eq!(
+            map.ai_next_building(TribeId::Blue),
+            Some(BuildingKind::SpyTraining),
+            "only what it may build"
+        );
+    }
+
+    #[test]
+    fn a_hut_is_wanted_for_its_places_not_for_the_population_and_last() {
+        let mut map = map_with_ai(TribeId::Blue);
+        let at = |k: u16| (k * 512, 32 * 512);
+        let add = |map: &mut GameMap, kind, x: u16| {
+            map.add_building(crate::building::Building::new(
+                kind,
+                TribeId::Blue,
+                at(x).0,
+                at(x).1,
+                0,
+            ))
+        };
+        add(&mut map, BuildingKind::DrumTower, 36);
+        for _ in 0..30 {
+            map.spawn(TribeId::Blue, UnitKind::Brave, at(32));
+        }
+        let hut = Some(BuildingKind::Hut { size: 1 });
+        assert_eq!(map.ai_next_building(TribeId::Blue), None, "0: never");
+        map.ai_set_attr(TribeId::Blue, HOUSE_PLACES, 5);
+        assert_eq!(map.ai_next_building(TribeId::Blue), hut, "the tower's 1");
+        map.ai_set_attr(TribeId::Blue, InternalVar(1035), 1); // PREF_BOAT_HUTS
+        assert_eq!(
+            map.ai_next_building(TribeId::Blue),
+            Some(BuildingKind::BoatHut),
+            "huts last"
+        );
+        map.ai_set_attr(TribeId::Blue, InternalVar(1035), 0);
+        let first = add(&mut map, BuildingKind::Hut { size: 1 }, 28);
+        assert_eq!(map.ai_next_building(TribeId::Blue), hut, "4 of 5");
+        let first = map.building_index(first).unwrap();
+        map.buildings[first].used = 0;
+        add(&mut map, BuildingKind::Hut { size: 1 }, 24);
+        assert_eq!(
+            map.ai_next_building(TribeId::Blue),
+            None,
+            "7 places with the plan's, however many people"
+        );
+    }
+
+    #[test]
+    fn no_more_sites_are_opened_than_max_buildings_on_go() {
+        let mut map = map_with_ai(TribeId::Blue);
+        map.ai_set_attr(TribeId::Blue, HOUSE_PLACES, 50);
+        let sites = |m: &GameMap| {
+            m.buildings
+                .iter()
+                .filter(|b| b.owner == TribeId::Blue)
+                .count()
+        };
+        for _ in 0..40 {
+            map.ai_construct_building(TribeId::Blue);
+        }
+        assert_eq!(sites(&map), 1);
+        map.ai_set_attr(TribeId::Blue, MAX_BUILDINGS_ON_GO, 2);
+        for _ in 0..40 {
+            map.ai_construct_building(TribeId::Blue);
+        }
+        assert_eq!(sites(&map), 2);
     }
 
     #[test]

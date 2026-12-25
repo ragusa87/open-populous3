@@ -70,7 +70,7 @@ impl GameMap {
             .collect()
     }
 
-    /// Task 3's person: the first homeless one at rest (not the shaman, a ghost, someone at work or aboard); with
+    /// Task 3's person: the first homeless one at rest (not the shaman, a ghost, someone at work or aboard, or a standing guard); with
     /// none, the first housed in a hut who is alone there or in a large hut.
     fn person_to_house(&self, owner: TribeId) -> Option<UnitId> {
         let ours = |u: &Unit| {
@@ -83,11 +83,13 @@ impl GameMap {
                     && u.inside.is_none()
                     && u.aboard.is_none()
                     && u.work.is_none()
+                    && u.post().is_none()
                     && u.is_free()
             })
             .or_else(|| {
                 self.units.iter().find(|u| {
                     ours(u)
+                        && u.post().is_none()
                         && u.inside.is_some_and(|i| {
                             self.building(i.building).is_some_and(|b| match b.kind {
                                 BuildingKind::Hut { size } => {

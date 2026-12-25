@@ -621,6 +621,7 @@ impl GameMap {
                     && u.kind != UnitKind::Shaman
                     && matches!(u.action, Action::Idle)
                     && u.is_free()
+                    && u.post().is_none()
                     && u.work.is_none()
                     && u.aboard.is_none()
                     && u.queued_patrol().is_empty()

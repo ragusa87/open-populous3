@@ -875,6 +875,9 @@ pub struct Unit {
     /// Patrol points to cycle through forever once more than one is set (units.md "Patrol orders"),
     /// independent of `queue`: a point is a shared id (`crate::patrol`), not an owned `Order`.
     patrol: crate::patrol::PatrolQueue,
+    /// The cell a computer's guard only stands at (`crate::ai_guard`), claimed: the computer gives it nothing else to do
+    /// and it finds nothing by itself (rev/ai.md "A standing guard stays claimed"). A direct order ends it.
+    post: Option<(i32, i32)>,
     /// Consecutive ticks spent genuinely idle (nothing chained, no task, no patrol): reset to 0 the moment
     /// any of that changes. Checked at the start of each tick, so it counts whole ticks, not sub-tick
     /// progress. Drives auto-housing (`GameMap::tend_hut_doors`, `tend_auto_housing`, huts-and-training.md rule
@@ -1034,6 +1037,7 @@ impl Unit {
             guard_after: false,
             resume_walk: None,
             patrol: crate::patrol::PatrolQueue::default(),
+            post: None,
             idle_ticks: 0,
             stuck_watch: None,
             siege_walk: None,
@@ -1122,6 +1126,15 @@ impl Unit {
     /// Consecutive ticks spent genuinely idle (`truly_idle`); 0 the instant that stops being true.
     pub fn idle_ticks(&self) -> u16 {
         self.idle_ticks
+    }
+
+    /// The cell it is claimed to stand guard at, if any.
+    pub fn post(&self) -> Option<(i32, i32)> {
+        self.post
+    }
+
+    pub(crate) fn set_post(&mut self, post: Option<(i32, i32)>) {
+        self.post = post;
     }
 
     /// Neither in a building nor aboard a vehicle: out where spells, fire and fighters reach it.
@@ -1639,7 +1652,7 @@ impl Unit {
             0
         };
         self.formation_cooldown = self.formation_cooldown.saturating_sub(1);
-        self.idle_ticks = if self.truly_idle() {
+        self.idle_ticks = if self.truly_idle() && self.post.is_none() {
             self.idle_ticks.saturating_add(1)
         } else {
             0

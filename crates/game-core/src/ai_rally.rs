@@ -61,6 +61,7 @@ impl GameMap {
                     && !u.statuses.ghost
                     && matches!(u.action, Action::Idle)
                     && u.is_free()
+                    && u.post().is_none()
                     && u.in_the_open()
                     && u.work.is_none()
                     && u.aboard.is_none()

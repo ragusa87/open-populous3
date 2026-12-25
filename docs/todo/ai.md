@@ -16,15 +16,6 @@ live: when red trains, and what the bridge really triggers".
   only red's base defence reacts, sending its warrior and braves together.
 
 ## Native engine
-- [ ] A guard that only stands (`ONLY_STAND_AT_MARKERS`) must stay claimed (rev/ai.md "A standing guard stays
-  claimed"): no housing (`ai_house_a_person`, `tend_auto_housing`), no plan to join, no idle count, no worker pick.
-  Ours frees it after its move, so on level 1 red's brave by the pyramid is sent to a hut across the water at turn
-  255, is stranded and dies. Check: it is still at its post after 26 000 turns with nobody attacking.
-- [ ] What the computer builds next (rev/ai.md "What the computer builds next, and when it wants a hut"):
-  `ai_next_building` must want a hut only while the housing places, plans included, are fewer than
-  `INT_ATTR_HOUSE_PERCENTAGE` (0: never), not when the population nears the room; huts come last, after the
-  training buildings (warrior, spy, temple, firewarrior) and the boat and balloon huts. Check: on level 1 red never
-  looks for a hut site while its large hut stands.
 - [ ] A disguised spy who drives a vehicle makes it his disguise's tribe's (rev/vehicles.md "ATTACK_BY_BOAT /
   ATTACK_BY_BALLOON", seen on level 18).
 
