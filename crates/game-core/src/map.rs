@@ -498,6 +498,7 @@ impl GameMap {
             balance,
         }
         .with_buildings(buildings_from_level(level))
+        .with_warm_huts()
         .with_totems(totems_from_level(level))
         .with_building_ground()
         .with_shamans()

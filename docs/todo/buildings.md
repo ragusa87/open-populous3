@@ -63,10 +63,6 @@ Tick/remove an item in the commit that does it; add what you leave undone.
   the shape table's water cells) ([buildings.md "Simulation"](../specs/buildings.md#simulation-done-game_corebuilding-view-only)).
 
 ## Huts, towers, training
-- [ ] A hut standing when a level loads starts breeding cold (`buildings_from_level` → `Building::new`). Measured
-  (rev/buildings.md "Breeding"): it starts like a just-completed hut, `breed = target - 54`, so an empty hut sends
-  out its first brave about 108 turns in (level 1: turns 105 and 108); seed `breed` there
-  ([huts-and-training.md rule 5](../specs/huts-and-training.md#rules)).
 - [ ] Check the hut door's pull ([huts-and-training.md rule 3](../specs/huts-and-training.md#rules)): on level 1 with no
   input the six braves at the reincarnation site stay out (user check, with an install); a brave idle by a hut's door
   goes in after 17 to 32 idle turns (also on a generated map, `just pilot`).

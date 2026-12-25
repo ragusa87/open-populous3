@@ -126,8 +126,8 @@ hut (max size) hides the red bar, it does not show it at 0.
    `target - 54` [exe, confirmed "the first brave comes quickly"] - computed at band 0 (the fastest) as a small,
    documented simplification, since the real population at that exact moment isn't threaded through to there;
    the very next breeding tick recomputes the real target anyway. A hut already standing when a level loads
-   (`buildings_from_level`, through the plain `Building::new`) starts at `breed` 0, with no head start at all
-   [ours, not checked against the original]. The tooltip shows the green and red bars (`tooltip.rs`). As the
+   (`GameMap::with_warm_huts`) starts the same way [exe, measured]: an empty one sends out its first brave about 108
+   turns in (rev/buildings.md "Breeding"). The tooltip shows the green and red bars (`tooltip.rs`). As the
    original (rev/buildings.md "Breeding"), a star shines at the hut's door point, not on the brave, for 16 turns
    (`Unit::bred`, `convert_flash.rs`): `hfx0-0.dat` alpha sprites 1441-1448 looped one frame per drawn frame with an
    install, our small gold star without; sound 0x28 for the local player's tribe (`audio_world::arrival_cue`).

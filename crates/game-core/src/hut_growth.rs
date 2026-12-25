@@ -312,8 +312,21 @@ impl GameMap {
     }
 }
 
-/// Set once a hut's construction completes (`work::work_event`'s own `UnitEvent::Built` handler): "the first
-/// brave comes quickly" rather than instantly or from a cold start.
+impl GameMap {
+    /// The huts standing when a level loads start like just completed ones (rev/buildings.md "Breeding" [exe,
+    /// measured]).
+    pub(crate) fn with_warm_huts(mut self) -> Self {
+        for b in &mut self.buildings {
+            if b.stage() == crate::building::Stage::Built {
+                on_completed(&self.balance.huts, b);
+            }
+        }
+        self
+    }
+}
+
+/// Set once a hut's construction completes (`work::work_event`'s own `UnitEvent::Built` handler) or a level loads
+/// with it standing: "the first brave comes quickly" rather than instantly or from a cold start.
 pub(crate) fn on_completed(huts: &Huts, b: &mut Building) {
     if let BuildingKind::Hut { size } = b.kind {
         // The population band at this exact moment is not threaded through from here; using band 0 (the
@@ -793,6 +806,23 @@ mod tests {
             "still small: nowhere to grow into"
         );
         assert_eq!(b.grow, huts.grow_target, "stays clamped, ready to retry");
+    }
+
+    #[test]
+    fn an_empty_hut_of_a_level_sends_out_its_first_brave_in_about_108_turns() {
+        let mut map = GameMap::sandbox_buildings();
+        map.units.clear();
+        map.buildings
+            .retain(|b| b.kind == BuildingKind::Hut { size: 1 });
+        map.buildings.truncate(1);
+        map.buildings[0].breed = 0;
+        let mut map = map.with_warm_huts();
+        let owner = map.buildings[0].owner;
+        let born = (1..400).find(|_| {
+            map.tick();
+            map.units.iter().any(|u| u.owner == owner)
+        });
+        assert!(born.is_some_and(|t| (100..=112).contains(&t)), "{born:?}");
     }
 
     #[test]
