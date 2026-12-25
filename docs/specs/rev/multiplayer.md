@@ -3,8 +3,9 @@
 Part of the original engine analysis ([index](README.md)).
 
 Read in the exe, and checked on 2026-12-25 with two real games (host and one joiner) whose packets were captured.
+A second round the same day used 3 and 4 players.
 The packet and message layouts, the command line and the matchmaker are in `pop3-rev/docs/network/`; this file has
-the rules that matter for a reimplementation, which need not speak the original's format. Not tested: 3-4 players.
+the rules that matter for a reimplementation, which need not speak the original's format.
 
 ## Turn exchange [exe, measured]
 A star: every client talks to the host only, over UDP with no guaranteed delivery. The host owns the turns.
@@ -35,6 +36,8 @@ client needs turn N and holds a turn above N + 3 -> ask the host for N, at most 
 host: still has bundle N + 2 (it keeps 200) -> send it again: it holds N, N+1 and N+2; else "no such turn"
 ```
 All 21 turns asked for in the capture fit this rule. The client then runs the turns it held back and catches up.
+"No such turn" makes the client leave the game (0x0C sets the leave bit, 0x4A4CC1) [exe]. It takes a real loss of
+over 200 turns: a client frozen for 21 s (about 250 turns) found the packets waiting and caught up within 3 s.
 
 ## Sync check and recovery [exe, measured]
 **Check.** The sync byte is the low byte of the game's random generator (0x89D178) on turns divisible by 32. A value
@@ -77,6 +80,48 @@ a second path that streams the whole 858 468-byte state from the host exists and
 Limits of the original's check: one byte lets 1 mismatch in 256 through each time, and a drift that has not changed
 the random draws yet is not seen.
 
+**By hand** [measured with 4 players]: F9 saves this same checkpoint on every machine and F8 reloads it on every
+machine, whoever presses it, with nobody asked (ui_cmd 0x42 / 0x40 -> tribe_cmd 0x28 / 0x29). One joiner's F9 at turn
+~390, then another's F8 at ~510: all four went back to ~390. The F9 save too only counts once a sync check agrees. Every
+player sees the banner of a resynchronised game, with the name of the one who pressed.
+
+## During the match [exe, measured]
+What the multiplayer flag (0x89C661 bit 0x8) changes, from every place that tests it. Not in the list: tests that
+only keep the camera's or the fog's local state out of the simulation.
+
+**Start.** Placed people other than shamans become wildmen (0x484FED), whatever tribe the level gives them; the
+site's levelling then converts those standing round it, 6 on the release's levels. Tribes above the number of
+players are left out. No AI scripts, messages or tutorial hints, no single-player autosave.
+
+**Keys.** P, F8 and F9 go out as commands, so every machine does the same on the same turn:
+
+| key | effect |
+|---|---|
+| P | pauses for everybody; **any** player can then unpause. The others see who paused. The network turns go on while paused, the game's own turn counter stops |
+| F9 / F8 | save / reload for everybody ("Sync check and recovery") |
+| Shift + `+` / `-` | game speed: refused, unless in cheat mode |
+| Esc | the menu, with Continue, Options and Quit only; the game goes on behind it |
+| M | chat (rev/ui.md "Chat (multiplayer)") |
+
+**Alliances.** Shift or Alt + click on another tribe's colour button flips the clicker's own bit for that tribe
+(rev/ui.md "Alliances"); refused once the clicker's `+0x931` is set. One-sided: when the host broke with a
+joiner, the joiner's own bit stayed (seen live). Every player reads who allied or broke with whom. No limit, delay or consent.
+
+**Winning and losing** (0x418E30, every 16 turns from turn 32):
+```text
+a tribe with no people left           -> out for good: its player has lost, sees the whole map and may go on watching
+one tribe left                        -> it wins
+several left, and EVERY pair of them allied in BOTH directions -> all of them win, together
+otherwise                             -> go on
+```
+- A player already out does not win with its allies. No tribe left at all: nobody wins.
+- If everyone picks the same side in the lobby, everyone wins at the first check (seen with 2 players).
+- The winner's people cheer. The game does not stop: Space shows the level's statistics, Space again leaves, as
+  "Leaving" says; the others go on. Nothing pauses for the statistics, unlike in single player.
+
+**Shaman lives** (when limited): each death takes one; at the last her site sinks and she does not come back, her tribe
+plays on without her (rev/people.md "Shaman reincarnation timing").
+
 ## The lobby screen [exe, measured]
 One page: page 8 of the front-end system (rev/menus.md "Navigation logic", same keys and mouse). It comes after
 creating or joining a session, and again after a game. Everything below was checked live with a host and one joiner,
@@ -113,11 +158,19 @@ the page before.
 - "No level": a client without the level file tells the host every 500 ms [exe].
 - A sound (0xE0) plays when a player joins.
 - On the direct-link services (modem; inferred), the lobby closes as soon as a player leaves [exe].
+- **The host leaves the lobby**: the first other player becomes host and gets the host's controls, the rest stay. The
+  new host is not ready: it has to say so itself.
+- **Bugs when a player who was not the last leaves** (seen live; do not copy). The slot stays empty until somebody
+  joins, the table closes up on screen, but two things still go by slot number:
+  - clicks (0x410730) count only on the row whose number is the player's slot. With slots 0, 2, 3, the player of slot 2
+    had to click the row of the next one, and slot 3 had no row: never ready, so no Start;
+  - sides at the start: tribe n takes the side of slot n. Slots 0 and 2 chose the same side, and tribe 0 was
+    allied with the player of slot 3 instead.
 
 **Tribe and colour** are not chosen, and the lobby does not show them. A joiner takes the first free slot (the host has
 slot 0); at the start the slots in use are numbered in order, without gaps, and that number is the tribe (0x40F195):
 0 blue, 1 red, 2 yellow, 3 green. It also decides the start position, the level's one for that tribe. Live: host blue,
-joiner red. With 3-4 players, or after someone left the lobby: from the code only.
+joiners red, yellow, green in slot order. After a player left: slots 0, 2, 3 became tribes 0, 1, 2.
 
 **Level list** (host): only levels numbered 80 and up whose header's player count is **exactly** the number of players
 connected (0x4C3A00). The release has 5 for 2 players, 5 for 3 and 5 for 4; none for 1, so a host alone has no level
@@ -185,12 +238,18 @@ The five options of the lobby's main view. All are off when the game starts; not
 
 ## Leaving [exe, measured]
 ```text
-client quits      it tells the host, the host tells everyone, at once
+client quits      it tells the host, the host tells everyone, at once: its people die, the tribe is inactive
 host quits        it announces a stop turn a little ahead and waits for the clients to reach it; then it names the
                   first other player as the new host (repeated every 0.5 s for 4 s) and leaves
 a client is silent  the game goes on without its commands; 60 s after its last packet the host issues "player dropped"
                   (tribe command 0x1C, argument 4) for it, every turn from then on
-the host is silent  the client waits for the next turn; it gives up after 60 s [exe, not tested]
+the host is silent  the clients stop on the next turn. After 10 s a dialog: "disconnect in N", counting down to 60 s
+                  of silence, with Retry (the count starts again) and Quit. The host comes back: it closes, the game
+                  catches up. At 60 s each client leaves the game: nobody takes over from a host that died
 ```
+With 4 players: one quit, then the host; the first remaining player became host and the last two, allied, played on
+without a break and won together. A silent client makes a notice on the host's screen after 10 s, in a 2-player game
+only [exe].
+
 In a two-player game the one who stays wins the level in the first three cases, also when that is the client the
 departing host has just made host. A client sends a sign of life every 6 s, as its commands alone can be 2.7 s apart.

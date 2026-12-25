@@ -124,7 +124,7 @@ buildings (each of the tribe's): +0x9C |= 0x40, accumulator +0x9E = type thresho
   (0x4781D0, from its effect 0x4772E0: every live tribe's pillars sink, its ghosts are deleted).
 - Only two routines kill a whole tribe at once, neither tied to a shaman's death: the level-lost trigger above
   (local tribe), and 0x4996B0 (Ghidra "clear_tribe_commands", really "remove a tribe", from `process_tribe_cmd`
-  and 0x4454D8 / 0x445544, probably a multiplayer player leaving, unverified): another tribe's people each take
+  and 0x4454D8 / 0x445544, a multiplayer player leaving, seen live: rev/multiplayer.md "Leaving"): another tribe's people each take
   damage = their life and the tribe is marked inactive (`+0xC20 = 0`); for the local tribe it only sets 0x89C661
   bit 0x800000. Both walk the tribe's person list (`+0x881`), housed people included; the housed state (21) lacks
   flag 0x1 in the per-state table 0x5A6F79, so the life step still runs and they die inside (static, not checked

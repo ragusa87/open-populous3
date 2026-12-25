@@ -559,7 +559,8 @@ Messages and their handlers: `pop3-rev/docs/network/udp-game-messages.md`.
 | 0x494930 / 0x462D70 | save fix-ups: wood-search pointers to numbers and back / tribes' function pointers set again |
 | 0x486240 | multiplayer setup: every tribe's masks, fog, lives from the lobby options |
 | 0x40EC80 / 0x4C3A00 | lobby: what is shown each frame, session states / level list for the player count - "The lobby screen" |
-| 0x40F7C0 | lobby Start |
+| 0x40F7C0 / 0x410730 | lobby Start / click in the player table |
+| 0x486C10 / 0x486B70 | connection-lost dialog: opens / its two buttons |
 | 0x516EB0 | game start: allies the players who chose the same side |
 
 ### Front end, Encyclopaedia and messages [exe]

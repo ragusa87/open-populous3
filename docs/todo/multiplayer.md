@@ -18,6 +18,7 @@ Open work on multiplayer. Facts: [multiplayer.md](../specs/multiplayer.md). Prio
 - [ ] Lobby page (rev/multiplayer.md "The lobby screen"): a table of up to 4 players (name, side, ping, ready; each
   player changes only its own side and ready state), the settings, chat, Back. Only the host changes settings and
   sees the level list, Reset and Start; a joiner sees the same values disabled, and may open the restrictions.
+  Identify a player by its id, never by its row: the original mixes them up once a player has left (same section).
 - [ ] Choose your tribe in the lobby (ours: the original gives it by slot order, rev/multiplayer.md "The lobby screen",
   "Tribe and colour"): a tribe column in the player table, each player changes its own; the tribe sets the colour
   and the start position. Only the tribes the level has a start for (the first N on an N-player level). Default: the
@@ -47,8 +48,18 @@ Open work on multiplayer. Facts: [multiplayer.md](../specs/multiplayer.md). Prio
   the round trip to the host in ms, own orders that ran later than the tick they were meant for, ticks waited for,
   seconds since the last packet (dropped at 60). Display only: never read by the simulation, never in the checksum.
 - [ ] Leaving (rev/multiplayer.md "Leaving"): a player who quits is out at once; when the host quits, the first other
-  player becomes host and the game goes on. The last one left wins.
-- [ ] Pause and game speed as `Command`s, so every peer agrees (single player only today, `game_speed.rs`).
+  player becomes host and the game goes on, in the lobby too. The last one left wins.
+- [ ] Lost connection (same section): after 10 s without the host a dialog with the seconds left, Retry and Quit; the game
+  resumes if the host comes back. The original ends the game for everybody at 60 s when the host died: ours should hand
+  over to the first other player, as when it quits.
+- [ ] Pause as a `Command` (rev/multiplayer.md "During the match"): anyone pauses, anyone unpauses, all see who did it.
+  The turns keep flowing meanwhile. Game speed is refused in a match (single player only today, `game_speed.rs`).
+- [ ] Reload by hand, F8 / F9 (rev/multiplayer.md "Sync check and recovery"): the original lets any player send everybody
+  back with no question. Ours: ask the others first, or leave it out.
+- [ ] A match's start (rev/multiplayer.md "During the match"): placed people except shamans become wildmen, no scripts or
+  messages. Refuse Start when all players picked the same side: the original has everybody win at turn 32.
+- [ ] Losing and winning (same section): a player with no people sees the whole map and may stay to watch; the
+  statistics never pause the others; leaving them leaves the match.
 - [ ] Chat: `M` opens an 80-character line (other keys do nothing while typing); a toggle per other tribe plus "All"
   picks the recipients, the last one cannot be unticked, none or "All" broadcasts (rev/ui.md "Chat
   (multiplayer)").

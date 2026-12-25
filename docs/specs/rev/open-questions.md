@@ -195,6 +195,7 @@ Part of the original engine analysis ([index](README.md)).
   and look at the panel (static: the reward carries over after a win).
 - Keys and orders (rev/ui.md): the setters of person states 11 / 12; the readers of "Autocast Spell"; the keymap
   flag 0x1 rule.
-- Multiplayer (rev/multiplayer.md): what makes a client ask for the full state snapshot (never seen live); a game with 3-4
-  players (host leaving with several clients left, one of two clients dropped); a host that dies without a word,
-  or leaves the lobby; whether the lobby options survive a game or a new session.
+- Multiplayer (rev/multiplayer.md): what makes a client ask for the full state snapshot (never seen live); one of
+  several clients dropped by silence (one run left the dropped tribe with 1 person, unexplained); whether the lobby options
+  survive a game or a new session; what Force 640x480 does in a match; the meaning of tribe `+0x931`, which
+  blocks the alliance button.
