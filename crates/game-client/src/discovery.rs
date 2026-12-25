@@ -173,6 +173,7 @@ pub struct StartPoints<'w, 's> {
     params: Res<'w, CurveParamsRes>,
     camera: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<GameCamera>>,
     panel: Res<'w, PanelArea>,
+    icons: Res<'w, crate::vault_icon::VaultIconAssets>,
 }
 
 impl StartPoints<'_, '_> {
@@ -181,7 +182,7 @@ impl StartPoints<'_, '_> {
         let at =
             Vec2::new(d.from.0 as f32, d.from.1 as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32;
         let over = ground_point(&self.map.0.terrain, self.rig.focus, &self.params.0, at)
-            + Vec3::Y * crate::vault_icon::ICON_CELLS;
+            + Vec3::Y * self.icons.icon_cells();
         let seen = cam
             .world_to_viewport(cam_t, over)
             .ok()

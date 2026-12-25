@@ -242,8 +242,10 @@ Angel of Death (the winged death totem); 6, 8, 2 units; the shaman; 4 units (`ma
   [exe]. Only permanent rewards have one, so totems show none [exe]. Drawn (client `vault_icon.rs`): the glyph
   and the looping glow at the original's 1072 terrain units (4.19 cells), just over the apex of the pyramid drawn
   at its own scale (rev/camera.md "Model size"), over the middle of its head; kept until the top starts
-  closing over the given reward (the player's choice, not on firing); no ground light; without the original files, the generated spell glyph and no glow. The
-  Buildings sandbox's pyramid teaches Swarm, to show it.
+  closing over the given reward (the player's choice, not on firing); no ground light. Without the original files [ours]: our own icon of
+  the spell or building (`generated_icon`, a hut for a building without one), 700 terrain units up as our pyramid is
+  lower, over a soft gold halo breathing every 2.4 s. The Buildings sandbox's pyramid teaches Swarm and the Worship
+  sandbox's the temple, to show both.
 - Granted to the player: a cinematic carries the reward from the vault to its panel button, a building's model in
   pieces or a spell's glyph, and the reward only counts once it arrives (rev/worship.md "Discovery cinematic: the
   reward flies to the panel") [exe]. Ours (game-core `discovery.rs`): a human tribe's building or spell (a vault's,

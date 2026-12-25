@@ -6,10 +6,7 @@ Open work on art for the `--no-original` path and on using the original sprites.
 
 ## Art (assets.md)
 CC0 trees and unit sheets, the generated building kit and the spell and building icons already ship.
-- [ ] Our building icons (`assets/icons/buildings`) also in the tooltips, on the minimap and over a vault teaching a
-  building (`vault_icon.rs`: none today).
-- [ ] The reward's icon over a pyramid does not show without the original files (`vault_icon.rs`; seen in
-  `POP3_START=sandbox-worship`, whose pyramid teaches Swarm), so its light tint is unchecked.
+- [ ] Our building icons (`assets/icons/buildings`) also in the tooltips and on the minimap.
 - [ ] Spell icons to redraw: Convert and Ghost Army (hard to read at tile size), Flatten (a bowl), Firestorm (one
   flame, close to the camp fire), Armageddon (modern towers).
 - [ ] Ritual scenery (totems, stone heads, discovery marker) and the reincarnation stones (8 tinted cuboids today).
