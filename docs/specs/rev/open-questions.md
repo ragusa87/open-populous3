@@ -196,4 +196,5 @@ Part of the original engine analysis ([index](README.md)).
 - Keys and orders (rev/ui.md): the setters of person states 11 / 12; the readers of "Autocast Spell"; the keymap
   flag 0x1 rule.
 - Multiplayer (rev/multiplayer.md): what makes a client ask for the full state snapshot (never seen live); a game with 3-4
-  players (host leaving with several clients left, one of two clients dropped); a host that dies without a word.
+  players (host leaving with several clients left, one of two clients dropped); a host that dies without a word,
+  or leaves the lobby; whether the lobby options survive a game or a new session.
