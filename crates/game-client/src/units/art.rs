@@ -161,8 +161,8 @@ impl Pose {
         }
     }
 
-    /// Only braves have original art for it (the wood and flattening poses, the carbonize and taunt
-    /// anims - unit-art.md).
+    /// Only braves have original art for it (the wood and flattening poses, the taunt anims -
+    /// unit-art.md).
     fn brave_only(self) -> bool {
         matches!(
             self,
@@ -171,7 +171,6 @@ impl Pose {
                 | Pose::CarryIdle
                 | Pose::Jump
                 | Pose::Hammer
-                | Pose::Carbonized
                 | Pose::TauntHide
                 | Pose::TauntWave
                 | Pose::TauntPunch
@@ -214,11 +213,11 @@ impl Pose {
             Pose::Tumble => ShamanAnim::Tumble,
             Pose::Strike | Pose::Trade => ShamanAnim::Strike,
             Pose::Kick => ShamanAnim::Kick,
+            Pose::Carbonized => ShamanAnim::Carbonized,
             Pose::Reel | Pose::Shoved | Pose::Hack => ShamanAnim::Idle,
             Pose::Throw | Pose::SetFire => ShamanAnim::Cast,
             // She has no art of her own for these brave-only anims (unit-art.md): `pose_of` never actually
             // puts her in one, but every pose still needs a loop to build (`Originals::art`'s own check).
-            Pose::Carbonized => ShamanAnim::Fall,
             Pose::TauntHide | Pose::TauntWave | Pose::TauntPunch => ShamanAnim::Idle,
             // Never actually shown for her either (wildman-only, `pose_of`): exhaustiveness only.
             Pose::Eat | Pose::Drink => ShamanAnim::Idle,
@@ -772,6 +771,9 @@ pub fn original_anim(
 ) -> (usize, Option<Outfit>, Option<usize>) {
     match kind {
         UnitKind::Shaman => (pose.original().anim(tribe), None, None),
+        UnitKind::Wildman if pose == Pose::Carbonized => {
+            (PersonAnim::Carbonized.anim(), None, None)
+        }
         UnitKind::Wildman => {
             let anim = match pose {
                 Pose::Idle
@@ -816,7 +818,9 @@ pub fn original_anim(
                 UnitKind::Preacher => Some(OUTFIT_PREACHER),
                 _ => None,
             };
-            let pose = if kind == UnitKind::Brave || !pose.brave_only() {
+            // Its own object is not identified (docs/todo/spells.md).
+            let no_art = kind == UnitKind::Firewarrior && pose == Pose::Carbonized;
+            let pose = if !no_art && (kind == UnitKind::Brave || !pose.brave_only()) {
                 pose
             } else {
                 pose.fallback()
@@ -1272,6 +1276,24 @@ mod tests {
             2
         );
         assert_eq!(frame_index(Pose::Idle, 0, &Action::Idle, at(1.0), 0.0), 0);
+    }
+
+    #[test]
+    fn lightning_carbonizes_everyone_but_a_firewarrior() {
+        for kind in [
+            UnitKind::Wildman,
+            UnitKind::Brave,
+            UnitKind::Warrior,
+            UnitKind::Preacher,
+            UnitKind::Spy,
+        ] {
+            assert_eq!(original_anim(kind, Pose::Carbonized, 1).0, 97, "{kind:?}");
+        }
+        assert_eq!(original_anim(UnitKind::Shaman, Pose::Carbonized, 1).0, 98);
+        assert_eq!(
+            original_anim(UnitKind::Firewarrior, Pose::Carbonized, 1),
+            original_anim(UnitKind::Firewarrior, Pose::Fall, 1)
+        );
     }
 
     #[test]

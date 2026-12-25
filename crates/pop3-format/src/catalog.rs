@@ -174,6 +174,8 @@ pub enum ShamanAnim {
     Fall,
     /// Kneeling on one knee (1 frame): used for praying.
     Kneel,
+    /// Struck by lightning, carbonized (4 frames, the same for every tribe).
+    Carbonized,
 }
 
 impl ShamanAnim {
@@ -189,11 +191,15 @@ impl ShamanAnim {
             ShamanAnim::Wand => 81,
             ShamanAnim::Fall => 85,
             ShamanAnim::Kneel => 93,
+            ShamanAnim::Carbonized => 98,
         }
     }
 
     pub fn anim(self, tribe: u8) -> usize {
-        self.blue() + (tribe % TRIBES) as usize
+        match self {
+            ShamanAnim::Carbonized => self.blue(),
+            _ => self.blue() + (tribe % TRIBES) as usize,
+        }
     }
 }
 
@@ -285,7 +291,7 @@ pub enum PersonAnim {
     PreachHold,
     /// A preacher's other gesture: both arms up, the book held high (anim 23).
     PreachHigh,
-    /// Struck by lightning, carbonized (4 frames, brave only - unit-art.md): every material drawn black
+    /// Struck by lightning, carbonized (4 frames, wildmen and followers - unit-art.md): every material drawn black
     /// in post, like the magenta key.
     Carbonized,
     /// A challenge's waiting target hiding its eyes (8 frames): one of 3 taunts, brave only (`Pose::Taunt*`).
@@ -471,6 +477,7 @@ mod tests {
         assert_eq!(ShamanAnim::Wand.anim(0), 81);
         assert_eq!(ShamanAnim::Fall.anim(2), 87);
         assert_eq!(ShamanAnim::Kneel.anim(3), 96);
+        assert_eq!(ShamanAnim::Carbonized.anim(3), 98, "one for all tribes");
     }
 
     #[test]
