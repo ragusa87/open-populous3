@@ -492,31 +492,29 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   it skips (+5%).
 - A ground change (spells, editor, site levelling, a new wall) does not make anyone replan, as in the original
   (rev/spell-effects.md "Terrain changes: what reacts": a person only clears its "ground moved" flag). A walker,
-  attacker, guard or vehicle keeps its route until a step on it is refused (water, a wall, a cliff), then replans
-  from there cell by cell through cell centres (`Unit::planned`, cleared by a new order, a retarget, a queue move
-  or a refused step). A stranded unit tries again on its own `STRANDED_CHECK` (every 8 ticks, phased by id).
-  `[ours]`: the replanning after a refused step. Given up: a walker under way does not take a shortcut that opens
-  behind it (a land bridge cast mid-walk), a new order does; an attacker with no way to its target waits for the
-  target to move a cell. This replaced replanning every walker on any write anywhere (one land bridge tick re-ran
-  A* for the whole map).
+  attacker, guard or vehicle keeps its route (`Unit::planned`, cleared by a new order, a retarget, a queue move). A
+  stranded unit tries again on its own `STRANDED_CHECK` (every 8 ticks, phased by id). Given up: a walker under way does
+  not take a shortcut that opens behind it (a land bridge cast mid-walk), a new order does; an attacker with no way to
+  its target waits for the target to move a cell.
+- A walker's refused step (water, a wall, a cliff) side-steps (`Unit::walk_towards`, `steer::Detours`, rev/orders.md "How
+  long the way round is kept" [exe]) and keeps its route; a block after more than 64 clear turns asks for a new one.
+  [ours]: it plans again, cell by cell, when the next waypoint can no longer be stood on or no side is free. Queues,
+  far attackers and vehicles still plan again on a refused step.
+- A route keeps 23 waypoints (`ROUTE_WAYPOINTS`), the rest planned from the last one [exe]. A walker goes on to the next
+  within 224 per axis of one (`WAYPOINT_NEAR` [exe]), when the way there is clear from where it is [ours].
+- An attacker within 8 cells per axis of its target steers straight at it with no route, side-stepping
+  (`Unit::close_in`); farther, or after 8 blocks close together, it takes a route [ours: the original's attack orders on a
+  place or a building, and those people give themselves, never plan one; ours are also given across the map, by the
+  computer]. A guard near the shaman does the same (`Unit::escort`).
 - The original (rev/people.md "Route planning and following" [exe], traced statically) plans differently:
   - **No A\***: a greedy straight-line walker on the half-cell grid (4 neighbours, no diagonals) that follows a
     wall both ways when blocked, tried first over gentle ground only (quarters with spread <= 210,
     `WALK_ALT_DIFF2_SHALLOW`) and over all walkable ground (384) only when that fails; no per-step cost, no
     shortest-path guarantee. Our A* stays `[ours]`.
-  - The route is planned once, when the order starts: at most 23 waypoints (cell centres), shared by every unit
-    sent from the same cell (or within one cell) to the same goal. A walker moves on to the next waypoint once
-    within 224 per axis of the current one.
-  - **A refused step side-steps** (rev/orders.md "Formations, guard posts and sidestepping") and keeps the same
-    route and waypoint, the way round held longer with each block met soon after the last (1-6 turns for the first,
-    up to 147); a block met after more than 64 walk turns clear of the last detour or plan also asks for a new
-    route from where it stands. Otherwise a route is replanned only from its last stored waypoint when the
-    destination is still in another cell (the 23-waypoint cap), or when a boat leg fails.
+  - How a route is followed is the original's, above.
   - A failed search's (from cell, to cell) pair is cached for 16 turns (8 entries, the oldest replaced): any
     search between the same two cells meanwhile fails at once, and a unit with no route heads straight at its
     destination and becomes Stranded.
-  - Attack (kinds 19, 21) and guard-post (11) orders plan no route at all: they steer straight at the target and
-    only side-step (rev/orders.md "Order kinds and player commands").
 - As the original (`path::searched_cells`): a walker's search keeps to gentle ground first (cells with a quarter
   spreading at most `walkable::WALK_ALT_DIFF2_SHALLOW` 210, also for straightening its legs), any walkable ground
   only when that finds nothing; a search that finds no route is remembered (`path::FailedRoutes`,
@@ -526,11 +524,8 @@ the original draws the hold from a second, cosmetic generator). Wildmen and the 
   unchanged ground, 32 of them, and taken only when its first and last legs are clear for the newcomer [ours: the
   original shares any route still walked, unchecked]. Vehicles and the angel's look-ahead keep no cache.
 - The start cell may be impassable (ground raised into a cliff under her): she can step off it.
-- Stuck walkers: `Action::Attacking`'s `approach` and `follow_route` share `Unit::route_to`, so a blocked step
-  corrects cell by cell at once instead of replanning the same straightened search again. A search for a case where `path::leg_is_clear` approves a straightened leg that then blocks on
-  unchanged ground found none (it walks every crossed cell, corner-pinch rule included), so that gap may not be
-  reachable. A vault of knowledge's footprint is an ordinary rectangle, no pyramid-specific pathing. On top,
-  `Unit::stuck_watch` strands a walker or in-the-open attacker that makes no headway (the `Stranded` row); guards
+- A vault of knowledge's footprint is an ordinary rectangle, no pyramid-specific pathing.
+- Stuck walkers: `Unit::stuck_watch` strands a walker or in-the-open attacker that makes no headway (the `Stranded` row); guards
   are left out on purpose (one settled on its orbit point legitimately stands still, and covering it starved a
   guard to death in testing).
 - A direct move order (a player's or a script's, `Unit::note_ordered`) counts as arrived on an every-4th-turn check

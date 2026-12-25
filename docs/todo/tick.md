@@ -39,9 +39,6 @@ that does it; add what you leave undone.
   up along the building from the throw-out turn on (`smoke::damage` covers the hit only).
 
 ## Panic
-- [ ] Side-step for ordinary walkers (rev/orders.md "How long the way round is kept"): the shaman's walk to cast and
-  the panic run keep the original's way round (`steer::Detours`); a routed walker's refused step replans instead of
-  side-stepping, and a block after 64 clear turns should ask it for a new route.
 
 ## World views
 - [ ] (architecture.md "Client: world visuals") the landing dust (`units::dust`) as a `WorldView` once touchdowns

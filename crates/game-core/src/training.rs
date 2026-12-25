@@ -740,13 +740,22 @@ mod tests {
         let cost = map.buildings[hut].production.unwrap().cost;
         assert_eq!(cost, map.balance.training.computer_warrior_mana as u16);
         map.buildings[hut].production.as_mut().unwrap().stored = cost;
-        let bank = map.tribe_state[0].mana.bank;
+        // Another hut training meanwhile takes its share of what is given back.
+        let elsewhere = |map: &GameMap| -> u32 {
+            map.buildings
+                .iter()
+                .enumerate()
+                .filter(|&(k, b)| k != hut && b.owner == Owner::Tribe(TribeId::Blue))
+                .filter_map(|(_, b)| b.production.map(|p| p.stored as u32))
+                .sum()
+        };
+        let before = (map.tribe_state[0].mana.bank, elsewhere(&map));
         map.tick();
         assert!(map.unit(brave).is_none(), "trained");
-        let now = map.tribe_state[0].mana.bank;
+        let after = (map.tribe_state[0].mana.bank, elsewhere(&map));
         assert!(
-            now.0 + 100 >= bank.0 + cost as u32,
-            "less a turn's share to the spells: {bank:?} + {cost} -> {now:?}"
+            after.0.0 + after.1 >= before.0.0 + before.1 + cost as u32,
+            "all of it: {before:?} + {cost} -> {after:?}"
         );
     }
 

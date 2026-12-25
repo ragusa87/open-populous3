@@ -128,6 +128,15 @@ pub const BUILD_TICKS: Ticks = Ticks::secs(5);
 /// A camp fire's guard stands once this near its ring point, world units per axis (rev/orders.md "Guard posts (the
 /// camp fire)": guards arrive within 12; their walk back at 6 units off is folded into it [ours]).
 pub const GUARD_ARRIVE: i32 = 12;
+/// The most waypoints a route keeps; the rest is planned from the last one (rev/people.md "Route planning and
+/// following" [exe]).
+const ROUTE_WAYPOINTS: usize = 23;
+/// A walker this near a waypoint, per axis, goes on to the next (same section [exe]).
+const WAYPOINT_NEAR: i32 = 224;
+/// An attacker this near its target, per axis, steers straight at it, until it has met this many blocks close together
+/// [ours: the original's never plan a route, however far].
+const STEER_WITHIN: i32 = 8 * WORLD_UNITS_PER_CELL as i32;
+const STEER_BLOCKS: u8 = 8;
 /// A guard this far from its camp fire, per axis, walks back by a planned route rather than a straight step (same
 /// section: 2048 from the post).
 pub const GUARD_STRAY: i32 = 2048;
@@ -807,7 +816,7 @@ pub struct Unit {
     pub reload: u8,
     /// Pieces of wood carried (braves, 0 or 1).
     pub carrying: u8,
-    /// The way round an obstacle a panicking run is on, for as long (`run_in_panic`), and its blocked steps.
+    /// The way round an obstacle it is on, for as long (`walk_towards`, `run_in_panic`), and its blocked steps.
     #[serde(default)]
     detour: Option<((i16, i16), Countdown)>,
     #[serde(default)]
@@ -1783,7 +1792,7 @@ impl Unit {
                     Step::Blocked => self.action = Action::Idle,
                 }
             }
-            Action::Attacking { to, .. } if self.in_the_open() => self.approach(to, ground),
+            Action::Attacking { to, .. } if self.in_the_open() => self.close_in(to, ground),
             Action::Guarding { to, .. } if self.in_the_open() => self.escort(to, ground),
             Action::Queuing { at, .. } => {
                 self.approach(at, ground);
@@ -2880,7 +2889,7 @@ impl Unit {
             }
             None => self.detours.clear_turn(),
         }
-        if self.run_along(heading, ground) {
+        if self.step_along(heading, ground, PANIC_SPEED) {
             return;
         }
         let blocked = (heading.0 as i32, heading.1 as i32);
@@ -2889,22 +2898,13 @@ impl Unit {
             let steps = side.rem_euclid(2048) as u32 * crate::angle::TURN / 2048;
             let (x, z) = crate::angle::rotate(blocked, steps);
             let way = (x as i16, z as i16);
-            if self.run_along(way, ground) {
+            if self.step_along(way, ground, PANIC_SPEED) {
                 let hold = self.detours.hold(k);
                 self.detour = (hold > 1).then(|| (way, Countdown::new(Ticks::new(hold - 1))));
                 return;
             }
         }
         self.detour = None;
-    }
-
-    /// One running step along `heading`; whether it was allowed.
-    fn run_along(&mut self, heading: (i16, i16), ground: &impl Ground) -> bool {
-        let to = (
-            self.x.wrapping_add(heading.0 as u16),
-            self.z.wrapping_add(heading.1 as u16),
-        );
-        self.step_towards(to, ground, PANIC_SPEED) != Step::Blocked
     }
 
     /// Whether it is already on its way to attack `target`.
@@ -3006,15 +3006,24 @@ impl Unit {
         }
     }
 
-    /// One step of the way to `to` while attacking: a path planned again when the ground changes, standing once
-    /// there or when no way leads there. A blocked step now also replans cell by cell right away (the same
-    /// correction `follow_route` already had) instead of only invalidating the cache and waiting for the next
-    /// tick's top-of-function check to retry - a consistency fix, not a reproduced failure: an extensive search
-    /// for a case where `path::leg_is_clear` (which already walks every cell a straightened leg crosses,
-    /// including the "both side cells passable" rule at a corner) would approve a leg that then actually
-    /// blocks on unchanged ground found none, so this hardens `approach` to match `follow_route` rather than
-    /// fixing a confirmed gap. `GameMap::tend_attacks`/`tend_guards` decide for themselves when to give up on
-    /// a target that truly never finds a way (re-aiming, standing down); `approach` itself only ever retries.
+    /// One step of an attacker towards `to`: near it (`STEER_WITHIN`) straight at it, side-stepping what is in the way,
+    /// no route (rev/orders.md "Kinds that walk without a route" [exe]); farther, or after `STEER_BLOCKS` blocks, by a
+    /// route [ours], to its end or until the target moves.
+    fn close_in(&mut self, to: (u16, u16), ground: &impl Ground) {
+        let near = |d: i32| d.abs() <= STEER_WITHIN;
+        if self.planned
+            || !near(torus_delta(self.x, to.0))
+            || !near(torus_delta(self.z, to.1))
+            || self.detours.count >= STEER_BLOCKS
+        {
+            return self.approach(to, ground);
+        }
+        self.route.clear();
+        self.walk_towards(to, ground, self.speed);
+    }
+
+    /// One step of the way to `to` by a route, standing once there or when no way leads there.
+    /// `GameMap::tend_attacks`/`tend_guards` decide for themselves when to give up on a target nobody reaches.
     fn approach(&mut self, to: (u16, u16), ground: &impl Ground) {
         if !self.planned {
             self.route_to(to, ground, true);
@@ -3024,9 +3033,83 @@ impl Unit {
         };
         match self.step_towards(next, ground, self.speed) {
             Step::Moved => {}
-            Step::Arrived => _ = self.route.pop(),
+            Step::Arrived => {
+                self.route.pop();
+                if self.route.is_empty() && self.cell() != (cell_of(to.0), cell_of(to.1)) {
+                    self.planned = false;
+                }
+            }
             Step::Blocked => _ = self.route_to(to, ground, false),
         }
+    }
+
+    /// One step towards `to`, or along the way round it is on (rev/orders.md "How long the way round is kept" [exe]): a
+    /// refused step tries headings ever further to one side and the other, then the same at twice the pace, and keeps
+    /// the first free one a while; a block after a long clear walk asks for a new route. `Blocked`: none is free.
+    fn walk_towards(&mut self, to: (u16, u16), ground: &impl Ground, speed: i32) -> Step {
+        match self.detour.take() {
+            Some((way, mut left)) => {
+                if left.tick() {
+                    self.detours.over();
+                } else if self.step_along(way, ground, speed) {
+                    self.detour = Some((way, left));
+                    return Step::Moved;
+                } else {
+                    return self.side_step(way, Some(left), ground, speed);
+                }
+            }
+            None => self.detours.clear_turn(),
+        }
+        match self.step_towards(to, ground, speed) {
+            Step::Blocked => {
+                let (dx, dz) = (torus_delta(self.x, to.0), torus_delta(self.z, to.1));
+                let dist = isqrt((dx * dx + dz * dz) as u32).max(1) as i32;
+                let cell = WORLD_UNITS_PER_CELL as i32;
+                let way = ((dx * cell / dist) as i16, (dz * cell / dist) as i16);
+                self.side_step(way, None, ground, speed)
+            }
+            step => step,
+        }
+    }
+
+    /// The way round a step refused along `way`, kept for what is `left` of the one it was on.
+    fn side_step(
+        &mut self,
+        way: (i16, i16),
+        left: Option<Countdown>,
+        ground: &impl Ground,
+        speed: i32,
+    ) -> Step {
+        if self.detours.blocked() {
+            self.planned = false;
+        }
+        for speed in [speed, 2 * speed] {
+            for (k, side) in self.detours.tries().into_iter().enumerate() {
+                let turn = side.rem_euclid(2048) as u32 * crate::angle::TURN / 2048;
+                let (x, z) = crate::angle::rotate((way.0 as i32, way.1 as i32), turn);
+                let round = (x as i16, z as i16);
+                if self.step_along(round, ground, speed) {
+                    let hold = self.detours.hold(k);
+                    self.detour = left
+                        .or_else(|| (hold > 1).then(|| Countdown::new(Ticks::new(hold - 1))))
+                        .map(|left| (round, left));
+                    if self.detour.is_none() {
+                        self.detours.over();
+                    }
+                    return Step::Moved;
+                }
+            }
+        }
+        Step::Blocked
+    }
+
+    /// One step at `speed` along `heading`; whether it was allowed.
+    fn step_along(&mut self, heading: (i16, i16), ground: &impl Ground, speed: i32) -> bool {
+        let to = (
+            self.x.wrapping_add(heading.0 as u16),
+            self.z.wrapping_add(heading.1 as u16),
+        );
+        self.step_towards(to, ground, speed) != Step::Blocked
     }
 
     /// One step of a guard towards `to`: within `guard::GUARD_RANGE` (circling her), straight at it each tick with no
@@ -3038,7 +3121,7 @@ impl Unit {
         if !near || !self.route.is_empty() {
             return self.approach(to, ground);
         }
-        if self.step_towards(to, ground, self.speed) == Step::Blocked {
+        if self.walk_towards(to, ground, self.speed) == Step::Blocked {
             self.route_to(to, ground, true);
         }
     }
@@ -3051,9 +3134,14 @@ impl Unit {
         let route = path::route(ground, self.mobility(), (self.x, self.z), to, straighten);
         let found = route.is_some();
         self.route = route
-            .map(|r| r.into_iter().rev().collect())
+            .map(|r| {
+                let mut r: Vec<_> = r.into_iter().take(ROUTE_WAYPOINTS).collect();
+                r.reverse();
+                r
+            })
             .unwrap_or_default();
         self.planned = true;
+        (self.detour, self.detours) = (None, Default::default());
         found
     }
 
@@ -3076,22 +3164,53 @@ impl Unit {
         (self.speed + self.brisk as i32) * (1 + self.statuses.bloodlust.is_on() as i32)
     }
 
-    /// One step along the route; idle once at `to`. A step that would end in a cell she cannot
-    /// cross (a straight leg grazing its corner) replans cell by cell from the current cell centre.
+    /// One step along the route; idle once at `to`, planning on from the end of a route cut short
+    /// (`ROUTE_WAYPOINTS`). A refused step side-steps and keeps the route (rev/people.md "A refused step, replans and
+    /// the failed-route cache" [exe]); [ours]: it plans again, cell by cell, when the next waypoint itself cannot be
+    /// stood on any more, or no side is free.
     fn follow_route(&mut self, to: (u16, u16), ground: &impl Ground) {
         let Some(&next) = self.route.last() else {
             self.action = Action::Idle;
             return;
         };
-        match self.step_towards(next, ground, self.pace()) {
-            Step::Moved => {}
-            Step::Arrived => {
-                self.route.pop();
-                if self.route.is_empty() {
+        let met = self.detours.count;
+        let step = self.walk_towards(next, ground, self.pace());
+        let lost = self.detours.count != met
+            && !ground.passable(self.mobility(), (cell_of(next.0), cell_of(next.1)));
+        if step == Step::Blocked || lost {
+            return self.plan(to, ground, false);
+        }
+        if step == Step::Arrived || self.passes(next, ground) {
+            self.route.pop();
+            if self.route.is_empty() {
+                if self.cell() == (cell_of(to.0), cell_of(to.1)) {
                     self.action = Action::Idle;
+                } else {
+                    self.planned = false;
                 }
             }
-            Step::Blocked => self.plan(to, ground, false),
+        }
+    }
+
+    /// Whether it is near enough to the waypoint `next` to go on to the one after: `WAYPOINT_NEAR` per axis [exe], when
+    /// the way there is clear from here [ours].
+    fn passes(&self, next: (u16, u16), ground: &impl Ground) -> bool {
+        let Some(&after) = self
+            .route
+            .len()
+            .checked_sub(2)
+            .and_then(|k| self.route.get(k))
+        else {
+            return false;
+        };
+        let off = (torus_delta(self.x, next.0), torus_delta(self.z, next.1));
+        off.0.abs().max(off.1.abs()) <= WAYPOINT_NEAR && {
+            let here = (self.x as i32, self.z as i32);
+            let there = (
+                here.0 + torus_delta(self.x, after.0),
+                here.1 + torus_delta(self.z, after.1),
+            );
+            path::leg_is_clear(ground, self.mobility(), here, there)
         }
     }
 
@@ -3498,15 +3617,6 @@ mod tests {
 
     #[test]
     fn an_attacker_still_reaches_its_target_around_a_wall_in_the_way() {
-        // `approach` (used by Attacking and Guarding) now recovers from a blocked step the same way
-        // `follow_route` (ordinary Walking) already did: replanning cell by cell right away instead of only
-        // invalidating its cache and waiting for the next tick's top-of-function check. This is a
-        // consistency fix, not the reproduction of a specific failure: `path::leg_is_clear`, which decides
-        // whether a straightened leg is safe to merge, turned out to already be exact (it walks every cell
-        // the leg crosses, including the "both side cells must be passable" rule at a corner it passes
-        // exactly through) - an extensive search for a `(start, to, wall)` combination where a straightened
-        // route's own first step is genuinely `Step::Blocked` on unchanged ground found none. This just
-        // checks the ordinary case still works: a wall directly between the two still lets it arrive.
         let mut walls = std::collections::BTreeSet::new();
         for dz in 0..5 {
             walls.insert((15, 10 + dz));
@@ -4036,6 +4146,49 @@ mod tests {
             "arrived: {:?} for {to:?}",
             (u.x, u.z)
         );
+    }
+
+    #[test]
+    fn a_blocked_walker_goes_round_and_keeps_its_route() {
+        let t = land();
+        let (mut u, site) = shaman_at((10, 10));
+        let to = (30 * 512 + 256, u.z);
+        u.order(Order::MoveTo { x: to.0, z: to.1 });
+        run(&mut u, &t, &site, 3);
+        let route = u.route.clone();
+        let g = WalledGround {
+            terrain: t,
+            walls: [(15, 10)].into(),
+        };
+        let mut stepped_aside = false;
+        for k in 4..600 {
+            u.tick(Tick::from_wire(k), &g, Some(&site));
+            stepped_aside |= u.detour.is_some();
+            if u.action == Action::Idle {
+                break;
+            }
+            assert_eq!(u.route, route, "turn {k}");
+        }
+        assert!(stepped_aside);
+        assert!(arrived_near((u.x, u.z), to, u.kind), "{:?}", (u.x, u.z));
+    }
+
+    #[test]
+    fn an_attacker_near_its_target_steers_straight_a_far_one_takes_a_route() {
+        let t = land();
+        for (cells, routed) in [(6, false), (20, true)] {
+            let (u, site) = shaman_at((10, 10));
+            let mut u = Unit {
+                kind: UnitKind::Brave,
+                ..u
+            };
+            u.attack(
+                Target::Unit(Id::from_raw(2)),
+                ((10 + cells) * 512 + 256, 10 * 512 + 256),
+            );
+            run(&mut u, &t, &site, 3);
+            assert_eq!(!u.route.is_empty(), routed, "{cells} cells");
+        }
     }
 
     #[test]

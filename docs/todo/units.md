@@ -34,11 +34,6 @@ Open work on units. Facts and traced behaviour: [units.md](../specs/units.md), [
 - [ ] Steep ground (units.md "Pathfinding", rev/people.md "Walkable slope"): re-check the tutorial's Blast
   lesson walk down the ridge (edges 400-500) now that walkable quarters replaced `MAX_CLIMB`: the original's
   shaman walks straight down it (rev/spells.md "Range").
-- [ ] Refused step (units.md "Pathfinding", rev/people.md "Route planning and following"): follow the original -
-  side-step and keep the route and waypoint instead of replanning; replan only when the last stored waypoint is
-  reached with the destination still in another cell (routes capped at 23 waypoints), or a boat leg fails.
-- [ ] Attack (kinds 19, 21) and guard-post (11) orders steer straight at the target with side-steps, no route
-  (rev/orders.md "Order kinds and player commands"); check against our attacker's `approach` and guards.
 - [ ] Walk animation rate could follow the slope speed (slower steps uphill).
 - [ ] Walking trails: footprints / worn paths left on the ground where units walk, fading over time.
 
