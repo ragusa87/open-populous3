@@ -169,12 +169,13 @@ pub struct Context {
 }
 
 /// The credits page's lines: ours, and the free assets' authors and licences (assets/CREDITS.md has them in full).
-pub const CREDITS: [&str; 9] = [
+pub const CREDITS: [&str; 10] = [
     "Open Populous, by its contributors",
     "Code: AGPL-3.0-or-later",
     "Characters, trees: Quaternius, CC0 1.0",
     "Buildings, spell icons: Open Populous contributors, CC0 1.0",
     "Sea texture, wood pile: Open Populous contributors, CC0 1.0",
+    "Menu picture: Open Populous contributors, LGPL-2.1",
     "Built with Bevy and Rust",
     "A fan project, not affiliated with the original's makers",
     "The original's files are read from your own install only",

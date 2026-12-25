@@ -523,14 +523,23 @@ With `--no-original` (not when an install is merely not found) the main menu ope
 (`Page::Notice`, `pages::NOTICE`): own the original, a link to buy it (`pages::SHOP_URL`, opened in the browser by
 `open_url`), who owns Populous. Continue, selected at first, or Esc closes it; it is back at the next launch. Not shown
 headless nor with `--skip-notice`; `MENU=notice` for a shot.
-Our look [ours]: behind the main menu a dusk sky (night at the top, a warm glow rising from the horizon) with 70
-stars seeded the same each run and the version line in a corner (`original_draw::VERSION`: the version, AGPL-3.0
-and that we are not affiliated with Bullfrog or EA; the original look draws it bottom left, where the original's
-version string sits); the pause menu over the dimmed game instead. The page
-sits in a rounded, gold-framed dark panel with a drop shadow: its title over a rule fading out at both ends, the
-entries as plain text, the highlighted one brighter over a gold bar fading out at both ends (`look`, tested); the
-options' tabs side by side, framed, the active one filled; the level page's levels as rounded cards, the
-highlighted one gold-framed, the locked ones faint.
+Our look [ours], from the artwork repository's menu prototype (`concept/ui/menu/prototype`): behind the main menu a
+painted scene (`menu/scene.rs`), a god's hand over a valley, in six layers (sky, light, valley, hand, ledge, tree;
+`assets/menu/`) mixed in one pass by `scene.wesl`, in sRGB as the mock-up was. `menu/scene_motion.rs` places them
+(pure, tested; in pixels of the 1730 x 909 mock-up): they slide against the pointer, nearer ones more, each scaled
+just enough never to show an edge; clouds, river and waterfall flow as two copies half a cycle apart, the water
+under a fixed mask; the hand floats and dips when a page opens; the tree sways; lightning strikes about 8 times a
+minute; five rays breathe. Over it 45 motes and 6 falling leaves, as UI nodes (`menu/air.rs`).
+The interface (`menu/bevy_view.rs`) is in the same pixels, scaled so that the mock-up fits the window (0.65 at
+least). The title and the entries are on the left: New game, Tutorial, Load game and Sandbox as tall cards with an icon and a hint,
+the others as short ones under a rule. The highlighted card fills with orange, moves 6 pixels right and glows, its
+glow breathing. The other pages are a panel at the same place, their entries thinner when there are many
+(`line_height`), a setting's value at the right end of its card, the options' tabs side by side, the levels in a
+grid, the locked ones faint; the shortcuts fill the window. Keys at the bottom left, the version line at the bottom
+right (`original_draw::VERSION`: the version, AGPL-3.0 and that we are not affiliated with Bullfrog or EA; the
+original look draws it bottom left, where the original's version string sits). The pause menu is the same panel in
+the middle of the dimmed game. The title and entries slide in one by one when the menu first opens, a page's panel
+quickly (`menu/slide.rs`); a still shot (`just shot`) skips this.
 Shown before the game over the first map: New game (with original files: the level page, the campaign's levels 1-25
 and 28-30, `levlNNNN.dat` with NNNN = 2000 + N, 5 a row, each under its name from the player's language file (`LevelEntry::title`), those not reached locked and dimmed, opened on the first
 reached and not won, savegame.md "Campaign progress"; Left/Right move along a row too; without original files: the

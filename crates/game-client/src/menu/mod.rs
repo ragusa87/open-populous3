@@ -1,7 +1,7 @@
 //! The menus: the main menu before a game (New game: the campaign's level page; Tutorial; Load game; Sandbox;
 //! Options; Quit) and the pause menu over a game (docs/specs/ui-and-editor.md "Main menu"). One navigation
 //! (`pages`: what each page lists, `nav`: focus, hover and what an input does, both pure; `input`: keys and mouse
-//! to it), drawn by a look (`bevy_view`: ours; `original_view`, from `original_draw`: the original's, with an
+//! to it), drawn by a look (`bevy_view`: ours, over `scene`; `original_view`, from `original_draw`: the original's, with an
 //! install). Picking an entry gives an `Outcome`, applied here (`apply`).
 //! Gameplay systems are in the `Gameplay` set, which runs while `Playing` or `Ended` (the match keeps running past
 //! the win/lose dialog, `game_end.rs` — only input-driven systems need to exclude `Ended` themselves, e.g. via
@@ -9,12 +9,16 @@
 //! has its own overlay camera.
 //! `POP3_START=menu|game|sandbox-walk|sandbox-units|sandbox-buildings|sandbox-worship|sandbox-spells|sandbox-vehicles|sandbox-bridge|sandbox-whirlwind` picks where to start (screenshots start in the game).
 
+mod air;
 mod bevy_view;
 mod input;
 pub mod nav;
 mod original_draw;
 mod original_view;
 pub mod pages;
+mod scene;
+mod scene_motion;
+mod slide;
 
 pub use nav::{MenuNav, Outcome};
 pub use pages::Page;
@@ -133,6 +137,7 @@ impl Plugin for MenuPlugin {
             )
             .add_plugins((
                 bevy_view::BevyMenuView,
+                scene::ScenePlugin,
                 original_view::OriginalMenuView,
                 input::MenuInputPlugin,
             ))

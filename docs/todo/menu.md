@@ -15,6 +15,8 @@ undone.
   list and confirm pages, the save name and shortcuts pages in it, and a check of every page against an install.
 - [ ] Yes/No pages remember the last answer by design (`menu/nav.rs`): ask the user whether they should always open on
   Yes.
+- [ ] Our main menu, left out of the prototype (ui-and-editor.md "Main menu"): the Continue Playing card (the last save:
+  name, date, picture), which needs its own entry in `menu/nav.rs`; the corner Quit button.
 - [ ] Star map (the between-level level picker, not the planet view): the original's New Game (the solar system, one planet per level, the level strip along the bottom)
   in the original look; ours is a plain level page.
 - [ ] Credits page leftovers (ui-and-editor.md "Main menu"): it lists `pages::CREDITS` as plain lines; a scrolling
