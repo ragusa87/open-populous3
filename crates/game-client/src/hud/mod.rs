@@ -27,7 +27,9 @@ use crate::keymap::DevMode;
 use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
 
-pub use panel::{ActiveTab, PANEL_WIDTH, PanelLook, PanelWidth, RightOfPanel, TABS};
+pub use panel::{
+    ActiveTab, ICON_OVER_WORLD, PANEL_WIDTH, PanelLook, PanelWidth, RightOfPanel, TABS,
+};
 
 #[derive(Component)]
 struct InfoText;

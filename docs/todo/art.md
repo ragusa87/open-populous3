@@ -5,11 +5,13 @@ Open work on art for the `--no-original` path and on using the original sprites.
 (see [TODO.md](../../TODO.md)). Tick/remove an item in the commit that does it; add what you leave undone.
 
 ## Art (assets.md)
-CC0 trees and unit sheets, the generated building kit and 14 of 20 spell icons already ship.
-- [ ] Building icons for our own panel (`hud/build.rs`: 8 named tiles today); the original panel draws the install's
-  pictures (1028-1054), so only the CC0/generated set is missing. Also needed by the tooltips and the minimap.
-- [ ] The 6 missing spell icons (Convert, Volcano, Armageddon, Magical Shield, Teleport, Bloodlust; assets.md
-  "Spell UI / cursors").
+CC0 trees and unit sheets, the generated building kit and the spell and building icons already ship.
+- [ ] Our building icons (`assets/icons/buildings`) also in the tooltips, on the minimap and over a vault teaching a
+  building (`vault_icon.rs`: none today).
+- [ ] The reward's icon over a pyramid does not show without the original files (`vault_icon.rs`; seen in
+  `POP3_START=sandbox-worship`, whose pyramid teaches Swarm), so its light tint is unchecked.
+- [ ] Spell icons to redraw: Convert and Ghost Army (hard to read at tile size), Flatten (a bowl), Firestorm (one
+  flame, close to the camp fire), Armageddon (modern towers).
 - [ ] Ritual scenery (totems, stone heads, discovery marker) and the reincarnation stones (8 tinted cuboids today).
 - [ ] Vehicles: model/sprite sets for boat and balloon (generated hull and balloon today).
 - [ ] The encyclopaedia's inline pictures (`encyclopaedia/markup.rs` `picture_sprite`: figures, wood piles, the

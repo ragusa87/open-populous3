@@ -14,6 +14,9 @@ pub const TABS: [&str; 3] = ["Spells", "Build", "Stats"];
 pub const PARCHMENT: Color = Color::srgb(0.80, 0.56, 0.20);
 pub const DARK_BROWN: Color = Color::srgb(0.30, 0.18, 0.06);
 pub const INK: Color = Color::srgb(0.18, 0.10, 0.03);
+/// Our own icons (`assets/icons`, baked white) on the panel's tiles, and over the world, where black would be lost.
+pub const ICON_ON_PANEL: Color = Color::BLACK;
+pub const ICON_OVER_WORLD: Color = Color::srgb(1.0, 0.92, 0.70);
 
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ActiveTab(pub usize);

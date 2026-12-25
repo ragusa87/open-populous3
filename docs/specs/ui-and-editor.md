@@ -184,8 +184,8 @@ room for it.
 A tile: on top a dot per charge the spell holds (`max_charges`: blast 4, volcano 1), blue loaded, red gifted, a
 hollow (a dark pit) for room left; the spell's icon in the middle, most of the tile (the white glyph of `hfx0-0.dat` 1057-1074, drawn in the panel's dark ink;
 the original's panel uses its own dark / faded / bright glyphs 354-407 instead, rev/ui.md "Side panel";
-`panel_glyph`: sprites.md; "?" 1055 for a spell to discover; its name without the original files or for Magical
-Shield and Bloodlust, which have none); at the bottom the charge on its way, the training unit's bar (`progress_bar`: yellow,
+`panel_glyph`: sprites.md; "?" 1055 for a spell to discover; its name for Magical
+Shield and Bloodlust, which have none; without the original files our own icon, for all 20 spells, "Our icons" below); at the bottom the charge on its way, the training unit's bar (`progress_bar`: yellow,
 the mana given over the cost; blue, the finer layer). Pure view model `tile_view(slot) -> TileView` (unit-tested):
 
 | Availability | Tile |
@@ -210,7 +210,12 @@ the spell away (arrow cursor, clicks go back to the units' selection), right cli
 casts the selected spell (`Command::CastSelf`: the engine uses a charge and the shaman does her cast jump). Every
 cast goes through a command; the engine uses the charge and recharges the spells from the player's mana (spells.md
 "Mana"), shown in its own strip under the population strip ("Mana" above).
-Next: icons (Kenney game-icons), casting on the terrain, mana from followers, tooltips, Build tab icons
+Next: casting on the terrain, mana from followers, tooltips
+
+**Our icons** (without the original files only): flat one-colour shapes, `assets/icons/{spells,buildings}/<name>.svg`
+(black on transparent) and the PNG the game loads (`spells::generated_glyph_asset`, `build::generated_picture_asset`),
+baked white so that it is tinted: black on the panel (`ICON_ON_PANEL`), light over the world (`ICON_OVER_WORLD`: a
+vault's reward, a discovery's flight), where black would be lost. Source and baking: `assets/icons/README.md`.
 
 ### Build tab (`hud/build.rs`)
 Draws the player's `game_core::build_book::BuildBook` from the map (`player_builds` = `GameMap::tribe_state[PLAYER].buildings`:
@@ -220,7 +225,7 @@ cell. A tile is the building's picture (rev/ui.md "Build panel building buttons"
 untinted, in the cursor's order `virtual_cursor::plan_sprite`, as the original's buttons store them: the temple's
 is 1032, the firewarrior's 1031): the dark carved 1028-1036 when available, the bright 1046-1054 while hovered or
 pressed (the original: only while pressed); the "?" (1055) alone for plans to discover, inert (no hover light,
-no description, no click); its name (or "?") without the original files; an empty slot for hidden ones; hover
+no description, no click); without the original files our own icon in black (or "?" as text); an empty slot for hidden ones; hover
 describes it. With the original files, the original panel's own page instead ("Original panel"). Right click on a tile flies the camera to the player's
 next built building of that kind (or camp fire), one after the other at each click (`own_places`, `next_step`).
 Shift + left click with people selected sends them in (`GameMap::send_into`, huts-and-training.md): into the

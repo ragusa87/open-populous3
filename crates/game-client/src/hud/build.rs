@@ -1,15 +1,15 @@
 //! Build tab: a 2 x 5 grid as the original's panel (`LAYOUT`): huts and towers, warrior and preacher (temple), spy and
-//! firewarrior, boat and airship huts, the camp fire. A tile is the building's picture (the original's, its name without
-//! the original files), described on hover. Left click on an available one picks it as the blueprint
+//! firewarrior, boat and airship huts, the camp fire. A tile is the building's picture (the original's, our own icon
+//! without the original files), described on hover. Left click on an available one picks it as the blueprint
 //! (`crate::blueprint`, white border while picked); with people selected and Shift held, sends them into the player's
 //! buildings of that kind (`GameMap::send_into`); right click looks at the player's next building of that kind, one
 //! after the other.
 
-use super::panel::{DARK_BROWN, INK, TabContent};
+use super::panel::{DARK_BROWN, ICON_ON_PANEL, INK, TabContent};
 use crate::audio::{PlaySound, SoundCue};
 use crate::blueprint::Plan;
 use crate::ui_button::Interaction;
-use crate::world::CurrentMap;
+use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
 use game_core::build_book::{BuildAvailability, BuildBook, BuildSlot};
 use game_core::building::BuildingKind;
@@ -45,6 +45,25 @@ pub const LAYOUT: [[Cell; 2]; 5] = {
 /// one while hovered or pressed.
 pub const PICTURES: usize = 1028;
 pub const HOVERED_PICTURES: usize = 1046;
+/// A plan's picture without the original files, under `assets/`; None for kinds that are never built.
+pub fn generated_picture_asset(plan: Plan) -> Option<String> {
+    let name = match plan {
+        Plan::Campfire => "campfire",
+        Plan::Building(kind) => match kind {
+            BuildingKind::Hut { .. } => "hut",
+            BuildingKind::DrumTower => "drum-tower",
+            BuildingKind::WarriorTraining => "warrior-hut",
+            BuildingKind::Temple => "temple",
+            BuildingKind::SpyTraining => "spy-hut",
+            BuildingKind::FirewarriorTraining => "firewarrior-hut",
+            BuildingKind::BoatHut => "boat-hut",
+            BuildingKind::AirshipHut => "airship-hut",
+            _ => return None,
+        },
+    };
+    Some(format!("icons/buildings/{name}.png"))
+}
+
 /// The "?" of plans to discover (`hfx0-0.dat`), drawn alone.
 pub const UNKNOWN_ICON: usize = 1055;
 
@@ -268,6 +287,33 @@ struct BuildIcon(usize);
 #[derive(Component)]
 struct BuildInfo;
 
+/// Each cell's picture of `LAYOUT` without the original files (`generated_picture_asset`), loaded once; empty with
+/// them.
+#[derive(Resource, Default)]
+struct GeneratedPictures(Vec<Option<Handle<Image>>>);
+
+fn load_generated_pictures(
+    levels: Res<LevelList>,
+    assets: Res<AssetServer>,
+    mut pictures: ResMut<GeneratedPictures>,
+) {
+    if levels.original {
+        return;
+    }
+    pictures.0 = LAYOUT
+        .iter()
+        .flatten()
+        .map(|cell| {
+            let plan = match *cell {
+                Cell::Building(kind) => Plan::Building(kind),
+                Cell::Campfire => Plan::Campfire,
+                Cell::Empty => return None,
+            };
+            Some(assets.load(generated_picture_asset(plan)?))
+        })
+        .collect();
+}
+
 pub struct BuildPlugin;
 
 /// The tab's index in `panel::TABS`.
@@ -310,15 +356,17 @@ impl BuildTiles<'_, '_> {
 
 impl Plugin for BuildPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_tab).add_systems(
-            Update,
-            (
-                (tile_clicks, look_at_next).in_set(crate::menu::Gameplay),
-                update_tiles,
-                update_info,
-            )
-                .chain(),
-        );
+        app.init_resource::<GeneratedPictures>()
+            .add_systems(Startup, (spawn_tab, load_generated_pictures))
+            .add_systems(
+                Update,
+                (
+                    (tile_clicks, look_at_next).in_set(crate::menu::Gameplay),
+                    update_tiles,
+                    update_info,
+                )
+                    .chain(),
+            );
     }
 }
 
@@ -366,7 +414,7 @@ fn spawn_tab(
                         ImageNode::default(),
                         Node {
                             display: Display::None,
-                            height: px(44),
+                            height: px(46),
                             ..default()
                         },
                     ));
@@ -462,7 +510,11 @@ fn look_at_next(
 fn update_tiles(
     map: Res<CurrentMap>,
     blueprint: Res<crate::blueprint::Blueprint>,
-    (mut icons, mut images): (ResMut<crate::tooltip::IconImages>, ResMut<Assets<Image>>),
+    (mut icons, mut images, generated): (
+        ResMut<crate::tooltip::IconImages>,
+        ResMut<Assets<Image>>,
+        Res<GeneratedPictures>,
+    ),
     mut tiles: Query<
         (
             &BuildTile,
@@ -482,16 +534,23 @@ fn update_tiles(
         .filter(|(_, i, ..)| **i != Interaction::None)
         .map(|(t, ..)| t.0)
         .collect();
-    // What each tile draws, untinted: its picture (the bright one while hovered), or the "?" alone. Without the
-    // original files, nothing: the label instead.
-    let mut drawn: Vec<Option<Handle<Image>>> = Vec::new();
+    // What each tile draws: its picture (the bright one while hovered) or the "?" alone, untinted. Without the
+    // original files, our own picture in black; for a "?", nothing: the label instead.
+    let mut drawn: Vec<Option<(Handle<Image>, Color)>> = Vec::new();
     for (i, tile) in all.iter().enumerate() {
-        let mut sprite = |index: usize| icons.sprite(index, &mut images).map(|s| s.0);
+        let mut sprite = |index: usize| {
+            icons
+                .sprite(index, &mut images)
+                .map(|s| (s.0, Color::WHITE))
+        };
         drawn.push(match tile.icon() {
             Some(TileIcon::Building {
                 idle,
                 hovered: bright,
-            }) => sprite(if hovered.contains(&i) { bright } else { idle }),
+            }) => sprite(if hovered.contains(&i) { bright } else { idle }).or_else(|| {
+                let picture = generated.0.get(i)?.clone()?;
+                Some((picture, ICON_ON_PANEL))
+            }),
             Some(TileIcon::Unknown) => sprite(UNKNOWN_ICON),
             None => None,
         });
@@ -523,8 +582,8 @@ fn update_tiles(
     for (pic, mut image, mut node) in &mut pictures {
         let d = drawn.get(pic.0).cloned().flatten();
         show(&mut node, d.is_some());
-        if let Some(h) = d.filter(|h| image.image != *h) {
-            image.image = h;
+        if let Some((h, ink)) = d.filter(|(h, ink)| image.image != *h || image.color != *ink) {
+            (image.image, image.color) = (h, ink);
         }
     }
     for (label, mut text, mut font, mut node) in &mut labels {
@@ -688,6 +747,27 @@ mod tests {
             Tile::Slot(slot(BuildingKind::Temple, BuildAvailability::Discoverable)).icon(),
             Some(TileIcon::Unknown),
             "the \"?\" alone"
+        );
+    }
+
+    #[test]
+    fn every_tile_has_its_own_generated_picture() {
+        let plans: Vec<Plan> = tiles(&BuildBook::all(BuildAvailability::Available))
+            .iter()
+            .filter_map(Tile::plan)
+            .collect();
+        let files: std::collections::BTreeSet<String> = plans
+            .iter()
+            .filter_map(|&p| generated_picture_asset(p))
+            .collect();
+        assert_eq!(files.len(), plans.len(), "no two tiles share one");
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        for file in files {
+            assert!(assets.join(&file).is_file(), "{file}");
+        }
+        assert_eq!(
+            generated_picture_asset(Plan::Building(BuildingKind::Vault)),
+            None
         );
     }
 

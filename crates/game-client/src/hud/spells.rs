@@ -11,7 +11,7 @@
 //! wherever it stood the moment the cast landed. The other spells are cast with C (demo: uses a
 //! charge, the shaman jumps).
 
-use super::panel::{DARK_BROWN, INK, PANEL_WIDTH, TabContent};
+use super::panel::{DARK_BROWN, ICON_ON_PANEL, ICON_OVER_WORLD, INK, PANEL_WIDTH, TabContent};
 use crate::audio::{PlaySound, SoundCue};
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::pick_ground;
@@ -229,42 +229,40 @@ pub fn reward_glyph(kind: SpellKind) -> usize {
 /// The panel's "?" of a spell to discover (`hfx0-0.dat`; 1056 is the same, smaller), drawn as it is.
 pub const UNKNOWN_GLYPH: usize = 1055;
 
-/// The panel's icon of a spell without the original files (`assets/spell-hud`, baked from
-/// `assets/3d/spell-hud/*.svg`): None for the spells without one yet, which show their name instead
-/// (as `panel_glyph` does for Magical Shield and Bloodlust).
-pub fn generated_glyph_path(kind: SpellKind) -> Option<&'static str> {
+/// The panel's icon of a spell without the original files, under `assets/`.
+pub fn generated_glyph_asset(kind: SpellKind) -> String {
     let name = match kind {
         SpellKind::Blast => "blast",
-        SpellKind::Lightning => "lightning",
-        SpellKind::Whirlwind => "whirlwind",
+        SpellKind::Convert => "convert",
         SpellKind::Swarm => "swarm",
         SpellKind::Invisibility => "invisibility",
         SpellKind::Hypnotism => "hypnotism",
-        SpellKind::Firestorm => "firestorm",
-        SpellKind::GhostArmy => "ghostarmy",
+        SpellKind::Whirlwind => "whirlwind",
+        SpellKind::LandBridge => "land-bridge",
+        SpellKind::Lightning => "lightning",
+        SpellKind::Flatten => "flatten",
         SpellKind::Erosion => "erosion",
         SpellKind::Swamp => "swamp",
-        SpellKind::LandBridge => "land-bridge",
-        SpellKind::AngelOfDeath => "angel-of-death",
         SpellKind::Earthquake => "earthquake",
-        SpellKind::Flatten => "flatten",
-        SpellKind::Convert
-        | SpellKind::Volcano
-        | SpellKind::Armageddon
-        | SpellKind::MagicalShield
-        | SpellKind::Teleport
-        | SpellKind::Bloodlust => return None,
+        SpellKind::Firestorm => "firestorm",
+        SpellKind::AngelOfDeath => "angel-of-death",
+        SpellKind::Volcano => "volcano",
+        SpellKind::Armageddon => "armageddon",
+        SpellKind::GhostArmy => "ghost-army",
+        SpellKind::MagicalShield => "magical-shield",
+        SpellKind::Teleport => "teleport",
+        SpellKind::Bloodlust => "bloodlust",
     };
-    Some(name)
-}
-
-/// `generated_glyph_path`'s name as the asset path under `assets/`.
-fn generated_glyph_asset(kind: SpellKind) -> Option<String> {
-    generated_glyph_path(kind).map(|name| format!("spell-hud/{name}.png"))
+    format!("icons/spells/{name}.png")
 }
 
 /// A tile's width and height, pixels.
 const TILE: f32 = 58.0;
+
+/// The icon's height on its tile, pixels: less with a badge written under it.
+fn icon_height(badge: bool) -> f32 {
+    if badge { 24.0 } else { 34.0 }
+}
 
 /// The special spell with its own full-width tile under the rows, kept free even while hidden so
 /// the panel never has to make room for it.
@@ -298,7 +296,7 @@ pub(super) struct ChargeBar(pub usize);
 #[derive(Component)]
 struct SpellInfo;
 
-/// The panel's icons without the original files (`generated_glyph_path`), loaded once: whichever of this
+/// The panel's icons without the original files (`generated_glyph_asset`), loaded once: whichever of this
 /// and `IconImages`'s original sprites applies to `LevelList.original` is the one with anything in it.
 #[derive(Resource, Default)]
 struct GeneratedSpellIcons(HashMap<SpellKind, Handle<Image>>);
@@ -313,7 +311,7 @@ fn load_generated_icons(
     }
     icons.0 = SpellKind::ALL
         .iter()
-        .filter_map(|&k| Some((k, assets.load(generated_glyph_asset(k)?))))
+        .map(|&k| (k, assets.load(generated_glyph_asset(k))))
         .collect();
 }
 
@@ -340,7 +338,7 @@ impl FlyingGlyphs<'_> {
             self.generated
                 .0
                 .get(&kind)
-                .map(|h| (h.clone(), Color::WHITE))
+                .map(|h| (h.clone(), ICON_OVER_WORLD))
         })
     }
 }
@@ -548,7 +546,7 @@ fn spawn_tile<'a>(
                 ImageNode::default().with_color(INK),
                 Node {
                     display: Display::None,
-                    height: px(30),
+                    height: px(icon_height(false)),
                     ..default()
                 },
             ));
@@ -832,8 +830,8 @@ fn update_tiles(
             },
         ));
     }
-    // The original glyph when there is one, else the generated one (`GeneratedSpellIcons`) in its own
-    // colours, else the spell's name. A known spell's original glyph in dark ink, a "?" as it is.
+    // The original glyph when there is one, else the generated one (`GeneratedSpellIcons`) in
+    // black, else the spell's name. A known spell's original glyph in dark ink, a "?" as it is.
     let glyph = |i: usize,
                  icons: &mut crate::tooltip::IconImages,
                  images: &mut Assets<Image>,
@@ -844,7 +842,7 @@ fn update_tiles(
                 let original = panel_glyph(kind)
                     .and_then(|index| icons.sprite(index, images))
                     .map(|g| (g.0, INK));
-                original.or_else(|| generated.0.get(&kind).map(|h| (h.clone(), Color::WHITE)))
+                original.or_else(|| generated.0.get(&kind).map(|h| (h.clone(), ICON_ON_PANEL)))
             }
             TileStyle::Unknown => icons
                 .sprite(UNKNOWN_GLYPH, images)
@@ -861,6 +859,10 @@ fn update_tiles(
         };
         if node.display != display {
             node.display = display;
+        }
+        let height = px(icon_height(views[g.0].badge.is_some()));
+        if node.height != height {
+            node.height = height;
         }
         if let Some((h, ink)) = shown.filter(|(h, ink)| image.image != *h || image.color != *ink) {
             (image.image, image.color) = (h, ink);
@@ -1172,33 +1174,15 @@ mod tests {
     }
 
     #[test]
-    fn the_generated_glyphs_are_each_a_distinct_file() {
-        let names: Vec<&str> = SpellKind::ALL
+    fn every_spell_has_its_own_generated_icon() {
+        let files: std::collections::BTreeSet<String> = SpellKind::ALL
             .iter()
-            .filter_map(|&k| generated_glyph_path(k))
+            .map(|&k| generated_glyph_asset(k))
             .collect();
-        assert_eq!(
-            names.len(),
-            std::collections::BTreeSet::from_iter(names.iter()).len(),
-            "no two spells share a file"
-        );
-        assert_eq!(
-            generated_glyph_asset(SpellKind::Blast).as_deref(),
-            Some("spell-hud/blast.png")
-        );
-        for kind in [
-            SpellKind::Convert,
-            SpellKind::Volcano,
-            SpellKind::Armageddon,
-            SpellKind::MagicalShield,
-            SpellKind::Teleport,
-            SpellKind::Bloodlust,
-        ] {
-            assert_eq!(
-                generated_glyph_path(kind),
-                None,
-                "{kind:?}: no icon yet, its name stands in"
-            );
+        assert_eq!(files.len(), SpellKind::ALL.len(), "no two spells share one");
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+        for file in files {
+            assert!(assets.join(&file).is_file(), "{file}");
         }
     }
 

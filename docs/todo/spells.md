@@ -26,9 +26,6 @@ that does it; add what you leave undone. Mana and charging: [mana.md](mana.md).
   discovered one gets its own panel tile and casts normally (measured on level 16); it never charges from mana.
 
 ## Panel and cursors
-- [ ] Spell icons for `--no-original` (`assets/spell-hud`, `hud::spells::generated_glyph_path`): 14 of 20 drawn;
-  missing Convert, Volcano, Armageddon, Magical Shield, Teleport and Bloodlust (their names stand in). Asset
-  authoring. (Building icons for `--no-original` are unstarted too.)
 - [ ] Spell cursors (same section): 40 = Armageddon and 43 = Ghost Army confirmed (full badge list there); the gold
   arrow plays POINT0 30-33 looping, one frame per drawn frame; a cast not allowed adds hfx 589 over the badge, out
   of range a walking figure (POINT0 80-83). (The pause menu releases the mouse, so it shows the system cursor, not

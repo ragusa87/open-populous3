@@ -4,7 +4,7 @@
 //! just over the apex of the pyramid drawn at its own scale (rev/camera.md "Model size"), over the middle of
 //! its head, leaning with it as the pyramid leans with the ground (`grounded::tilt_rotation`). Both go as the pyramid's top
 //! starts closing over the reward given (the player's choice: the original's go on the turn the vault fires, its
-//! gauge full). Without the original files, the generated spell glyph where there is one, no glow.
+//! gauge full). Without the original files, the generated spell glyph (none for a building), no glow.
 //! Ours: the glow's sprite per moment (one round of its 16 sprites every `GLOW_LOOP`), no ground light.
 
 use crate::camera::{CameraRig, CurveParamsRes};
@@ -166,19 +166,18 @@ fn load_assets(
         assets.glow = upload_frames(&glow, &mut images, &mut meshes, &mut mats);
     } else {
         for &kind in SpellKind::ALL.iter() {
-            if let Some(path) = crate::hud::spells::generated_glyph_path(kind) {
-                let texture = server.load(format!("spell-hud/{path}.png"));
-                assets.generated.insert(
-                    kind,
-                    mats.add(StandardMaterial {
-                        base_color_texture: Some(texture),
-                        alpha_mode: AlphaMode::Blend,
-                        unlit: true,
-                        cull_mode: None,
-                        ..default()
-                    }),
-                );
-            }
+            let texture = server.load(crate::hud::spells::generated_glyph_asset(kind));
+            assets.generated.insert(
+                kind,
+                mats.add(StandardMaterial {
+                    base_color: crate::hud::ICON_OVER_WORLD,
+                    base_color_texture: Some(texture),
+                    alpha_mode: AlphaMode::Blend,
+                    unlit: true,
+                    cull_mode: None,
+                    ..default()
+                }),
+            );
         }
     }
     commands.insert_resource(assets);
