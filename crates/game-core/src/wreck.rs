@@ -26,6 +26,9 @@ const WANDER_TRIES: u32 = 8;
 pub const ARRIVED: i32 = 32;
 /// At the door, per axis ("Attacking a building" step 30 [exe]).
 pub const AT_DOOR: i32 = 56;
+/// How long each of the two walks may take, to the door and in to the middle, before it looks for a target again
+/// (steps 30 and 31 [exe]).
+pub const WALK_TURNS: Ticks = Ticks::new(64);
 /// In the middle, per axis (step 31 [exe]).
 pub const IN_MIDDLE: i32 = 112;
 
@@ -205,6 +208,10 @@ impl GameMap {
     /// The attackers of buildings: at the door, walking in to the middle, pulling people out, hacking round it.
     pub(crate) fn tend_wrecking(&mut self) {
         for i in 0..self.units.len() {
+            if self.walks_too_long(i) {
+                self.look_again(i);
+                continue;
+            }
             match self.units[i].action {
                 Action::Attacking {
                     target: Target::Building(b),
@@ -239,6 +246,75 @@ impl GameMap {
                     evicting,
                 } => self.hack(i, building, left, evicting),
                 _ => {}
+            }
+        }
+    }
+
+    /// Whether attacker `i` has been on its way to a building's door, or in to its middle, for `WALK_TURNS`.
+    fn walks_too_long(&mut self, i: usize) -> bool {
+        let now = self.now;
+        let u = &mut self.units[i];
+        let inside = match u.action {
+            Action::Attacking {
+                target: Target::Building(_),
+                ..
+            } if !u.kind.stats().throws => false,
+            Action::BreakingIn {
+                to_middle: true, ..
+            } => true,
+            _ => {
+                u.siege_walk = None;
+                return false;
+            }
+        };
+        let since = match u.siege_walk {
+            Some((since, was)) if was == inside => since,
+            _ => now,
+        };
+        let over = now.since(since) as u32 >= WALK_TURNS.get();
+        u.siege_walk = Some((if over { now } else { since }, inside));
+        over
+    }
+
+    /// Attacker `i` of a building looks for a target again: an enemy it may fight on the building's cells or by its
+    /// door, nearest first, then back onto the building; else the building still, from its door.
+    fn look_again(&mut self, i: usize) {
+        let building = match self.units[i].action {
+            Action::Attacking {
+                target: Target::Building(b),
+                ..
+            } => b,
+            Action::BreakingIn { building, .. } => building,
+            _ => return,
+        };
+        let Some(b) = self.building(building) else {
+            return;
+        };
+        let (u, me) = (&self.units[i], (self.units[i].x, self.units[i].z));
+        let defender = self
+            .units
+            .iter()
+            .filter(|t| {
+                t.in_the_open()
+                    && !t.locked()
+                    && !t.statuses.invisible.is_on()
+                    && !t.fools(u.owner)
+                    && t.owner.tribe().is_some()
+                    && crate::attack::may_attack(u, t)
+                    && !self.tribes.allied(u.owner, t.owner)
+                    && (b.covers((t.x, t.z), 0)
+                        || crate::map::torus_dist2(b.door(), (t.x, t.z)) <= 512 * 512)
+            })
+            .min_by_key(|t| (crate::map::torus_dist2(me, (t.x, t.z)), t.id))
+            .map(|t| t.id);
+        match defender {
+            Some(t) => {
+                self.go_attack(i, Target::Unit(t));
+                self.units[i].resume_after_fight(Target::Building(building));
+            }
+            None => {
+                let to = b.door();
+                self.units[i].back_to_the_door(building, to);
             }
         }
     }
@@ -570,6 +646,25 @@ mod tests {
             map.tick();
             done(map)
         })
+    }
+
+    #[test]
+    fn an_attacker_64_turns_on_its_way_goes_for_whoever_stands_by_the_door() {
+        let (mut map, hut, a) = siege(UnitKind::Warrior);
+        let door = map.building(hut).unwrap().door();
+        let i = map.units.iter().position(|u| u.id == a).unwrap();
+        let watch = |map: &mut GameMap, turns: u32| {
+            for _ in 0..turns {
+                map.units[i].x = door.0.wrapping_add(3 * 512);
+                map.now = map.now.next();
+                map.tend_wrecking();
+            }
+        };
+        watch(&mut map, 100);
+        assert!(map.units[i].attacks(Target::Building(hut)), "nobody there");
+        let guard = map.spawn(TribeId::Red, UnitKind::Brave, door).id;
+        watch(&mut map, WALK_TURNS.get());
+        assert!(map.units[i].attacks(Target::Unit(guard)));
     }
 
     #[test]

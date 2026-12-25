@@ -201,7 +201,9 @@ middle, the others in a ring around it ("Fight" [exe, measured]). Fighters are `
   building (rev/combat.md "Occupants defending their building"); one that goes for someone it sees from there
   goes back to it too [ours: the original's kept order, not traced for this case]. The
   people of a building at build stage 3 or 4 are thrown out together by the first piece it loses (below), which
-  is when they all fight by it. Empty: it
+  is when they all fight by it. Not at the door, or not in the middle, within `WALK_TURNS` (64), it looks for a target
+  again (steps 30 and 31 [exe], `GameMap::look_again`): an enemy on the building's cells or within a cell of its door,
+  then back to the building, else the building again from its door [ours: which cells the original scans]. Empty: it
   walks to a spot round the middle at the type's reach (`hack_reach`: huts, gate, boat and balloon huts 256; drum
   tower, wall and guard post 32; temple and training huts 512; not in another building's walls, else the middle;
   the shaman the middle itself) and hacks for 8 + a draw below 16 turns, adding its kind's `sabotage` (brave, spy

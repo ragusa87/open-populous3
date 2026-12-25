@@ -876,6 +876,10 @@ pub struct Unit {
     /// `Action::Walking`, or `Attacking` while out in the open (also walks towards a point via `approach`)
     /// - and always for the shaman, who already just stays Idle rather than ever being stranded.
     stuck_watch: Option<(Tick, (u16, u16))>,
+    /// Since when it walks to the door of the building it attacks, or, once in (true), to its middle
+    /// (`wreck::GameMap::tend_wrecking`).
+    #[serde(default)]
+    pub(crate) siege_walk: Option<(Tick, bool)>,
     /// Turns in a row it has not moved (capped): what it is doing may say walk while it waits (`stood_still`).
     still_ticks: u8,
     /// Its stranded grace timer (`stranded_check`), 0 whenever it is not stranded.
@@ -1023,6 +1027,7 @@ impl Unit {
             patrol: crate::patrol::PatrolQueue::default(),
             idle_ticks: 0,
             stuck_watch: None,
+            siege_walk: None,
             still_ticks: 0,
             stranded_for: 0,
             kneel: None,
@@ -2944,6 +2949,19 @@ impl Unit {
             self.action = Action::Queuing { building, at };
             self.planned = false;
         }
+    }
+
+    /// Walks to the door `to` of the `building` it attacks anew, its queued orders kept.
+    pub(crate) fn back_to_the_door(
+        &mut self,
+        building: crate::building::BuildingId,
+        to: (u16, u16),
+    ) {
+        self.action = Action::Attacking {
+            target: Target::Building(building),
+            to,
+        };
+        self.planned = false;
     }
 
     /// Its progress over `STUCK_WINDOW` is counted from now: standing still until then is not being stuck.
