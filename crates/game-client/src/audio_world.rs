@@ -731,6 +731,12 @@ pub fn wood_lost_cue(map: &GameMap, at: Vec2) -> SoundCue {
     }
 }
 
+/// Whether a building shaking under an attack creaks on turn `now`: every 4 turns, 1 chance in 4 (rev/combat.md "What
+/// the owner is told" [exe]).
+fn creaks(shaking: u16, now: u32, id: u32) -> bool {
+    shaking > 0 && now.is_multiple_of(4) && roll(id as u64, now as u64).is_multiple_of(4)
+}
+
 /// A building's fire crackling for its first turns, the bell when one is finished, wood cracking or creaking off one,
 /// and half the branches a whirlwind tears off snapping (`0xD4`).
 fn building_sounds(
@@ -742,7 +748,8 @@ fn building_sounds(
 ) {
     let map = &map.0;
     let watch = &mut *watch;
-    if watch.turn.advance(map).1 {
+    let (turned, renewed) = watch.turn.advance(map);
+    if renewed {
         watch.stages.clear();
         watch.used.clear();
         watch.branches.clear();
@@ -789,6 +796,9 @@ fn building_sounds(
             .is_some_and(|&was| (b.used as u32) < was);
         if lost && b.burning.is_none() {
             sounds.write(PlaySound::at(wood_lost_cue(map, at), at));
+        }
+        if turned && creaks(b.shaking, map.now.to_wire(), b.id.raw()) {
+            sounds.write(PlaySound::at(SoundCue::BuildingCreak, at));
         }
         used.insert(b.id, b.used as u32);
         stages.insert(b.id, stage);
@@ -1006,6 +1016,13 @@ mod tests {
             wood_lost_cue(&map, Vec2::splat(90.0)),
             SoundCue::BuildingCreak
         );
+    }
+
+    #[test]
+    fn an_attacked_building_creaks_about_every_16_turns() {
+        let n = (0..1600).filter(|&t| creaks(6, t, 3)).count();
+        assert!((70..=130).contains(&n), "{n}");
+        assert!((0..1600).all(|t| !creaks(0, t, 3)), "not shaking");
     }
 
     #[test]

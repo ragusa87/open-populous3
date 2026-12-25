@@ -11,7 +11,7 @@ Open work on sound and music. Facts, the id table and how the client plays them:
   and in Armageddon's fight (sound.md "Sound id table").
 
 ## Triggers not wired (no client-side state for them yet)
-- [ ] The alerted building's creak (`0x34`, no alert state), the Angel of Death's roar and wing flaps (`0xDC`, `0xDB`),
+- [ ] The Angel of Death's roar and wing flaps (`0xDC`, `0xDB`),
   the reincarnation site's prep and sinking pillars (`0x9E`, `0xC5`), discoveries,
   `noentry`.
 - [ ] The panel's clicks left: page turn.

@@ -206,7 +206,8 @@ it the quality option: what only low quality changes (no ambience bed, no stop f
     the earthquake, the volcano and the lava (the original stops the lava's once its flow stops growing: not
     modelled). The earthquake cracks (`0x15`) halfway, the volcano's cone rising (`0xB0`) halfway.
   - Wood lost by a standing building not burning: a crack under a whirlwind or earthquake within `STORM_REACH`
-    (`0x12`, ours: the simulation does not say which took it), else a creak (`0x34`); half the branches a whirlwind
+    (`0x12`, ours: the simulation does not say which took it), else a creak (`0x34`); one shaking under an attack creaks too, every 4 turns
+    with 1 chance in 4 (`creaks`, rev/combat.md "What the owner is told"); half the branches a whirlwind
     tears off snap (`0xD4`).
   - Shots launched whoosh (`0xA1`): Blast's fireball, a firewarrior's bolt. A volcano's fireball bursts out (`0xBC`);
     each of Firestorm's falls with `0xB3`, one going into the sea with `0x55` as well.

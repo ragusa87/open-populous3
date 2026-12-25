@@ -14,8 +14,6 @@ Open work on combat. Facts and traced behaviour: [combat.md](../specs/combat.md)
 - [ ] Guards (rev/ui.md "A guard's own look"): the original's escort re-steers every 4 turns, ours every turn.
 
 ## Attacking a building
-- [ ] [spec] What the player gets when one of their buildings is hacked at ("the player warned once", rev/combat.md
-  "Attacking a building"): the sound, icon or message, and when it may come again. Ours: nothing.
 - [ ] Empty building reported hacked from the doorstep in play: ours breaks in through the walls
   (`Action::BreakingIn`), checked in a test with 4 of each kind on the sandbox; not reproduced. Ask for the level and
   the kinds.
