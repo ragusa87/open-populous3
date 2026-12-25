@@ -43,6 +43,9 @@ pub const WHIRLWIND_BRANCH_SPRITES: std::ops::RangeInclusive<usize> = 1584..=159
 pub const WHIRLWIND_GOLD: usize = 155;
 pub const WHIRLWIND_RED: usize = 139;
 pub const WHIRLWIND_ORANGE: usize = 153;
+/// A small smoke puff (opaque, 16 x 16): 4 animated frames while it lives, then 4 thinning out
+/// (rev/spell-effects.md "Land bridge smoke").
+pub const PUFF_SPRITES: std::ops::RangeInclusive<usize> = 314..=321;
 /// Teal unit figures (16 x 23) in `EFFECT_SPRITE_FILE`, in unit model order: brave, warrior, preacher,
 /// spy, firewarrior, shaman. Identified by eye.
 pub const UNIT_FIGURES: std::ops::RangeInclusive<usize> = 75..=80;

@@ -108,7 +108,7 @@ area; 639-656 gold state icons, each plain then outlined (653 a boat, 655 the sa
 pairs: 666 brave, 668 warrior, 670 firewarrior, 672 preacher, 674 spy, 664 probably the shaman; 75-80 the same in
 teal, in unit model order: brave, warrior, preacher, spy, firewarrior, shaman, `catalog::UNIT_FIGURES`, the tooltip's
 people), 676-681 the panel's tab icons, each then highlighted: 676 build (a house), 678 spells, 680 stats (three
-people, also `catalog::PEOPLE_ICON`), 682 the Magical Shield's icon, 346-349 the volcano's rock, a boulder in 4 orientations (17 x 13) [exe], 354-371 the panel's spell glyphs, dark (castable), 372-389 the same faded (no charge), 390-407 bright (pressed) [exe,
+people, also `catalog::PEOPLE_ICON`), 682 the Magical Shield's icon, 314-321 a small smoke puff, 4 animated frames then 4 thinning out (`catalog::PUFF_SPRITES`), 346-349 the volcano's rock, a boulder in 4 orientations (17 x 13) [exe], 354-371 the panel's spell glyphs, dark (castable), 372-389 the same faded (no charge), 390-407 bright (pressed) [exe,
 rev/ui.md "Side panel"], 408-419 colour
 variants of the shield's closed fist, but 411-413 and 415 the bloodlust's skull,
 1028-1083 spell and building glyphs (1028-1036 the Build panel's building pictures, dark carved, 1037-1045 the same

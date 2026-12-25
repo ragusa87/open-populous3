@@ -67,6 +67,14 @@ impl LandBridge {
         vec![WorldEvent::Terrain(change)]
     }
 
+    /// All its height points (unwrapped), moving or not, on a map of `size` points: where it smokes.
+    pub fn points(&self, size: usize) -> Vec<Cell> {
+        targets(size, self.from, self.to, self.heights)
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect()
+    }
+
     /// Its height points not yet at their target on `terrain`.
     pub fn reshaping(&self, terrain: &Heightmap) -> Vec<Cell> {
         targets(terrain.size(), self.from, self.to, self.heights)
