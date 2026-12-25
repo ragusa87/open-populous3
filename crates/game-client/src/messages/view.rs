@@ -6,7 +6,7 @@
 use super::{Choice, Falling, MessageBook, dialog_art};
 use crate::hud::frames::FrameSet;
 use crate::hud::original_panel::{Framed, Held, SMALL_BUTTON, stretched, ux, uy};
-use crate::hud::{PanelLook, RightOfPanel};
+use crate::hud::{AbovePanel, PanelLook, RightOfPanel};
 use crate::tooltip::IconImages;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
@@ -122,6 +122,7 @@ pub(super) fn spawn(mut commands: Commands) {
     commands.spawn((
         IconColumn,
         RightOfPanel(2.0),
+        AbovePanel::Column,
         Node {
             position_type: PositionType::Absolute,
             top: px(0),
@@ -386,7 +387,7 @@ pub(super) fn dialog(
     root: Single<(Entity, &mut Visibility, Option<&Children>), With<DialogRoot>>,
     mut built: Local<Option<Dialog>>,
     assets: Res<DialogAssets>,
-    (window, panel): (Option<Single<&Window>>, Res<crate::hud::PanelWidth>),
+    (window, panel): (Option<Single<&Window>>, Res<crate::hud::PanelArea>),
     mut images: ResMut<Assets<Image>>,
 ) {
     let (root, mut vis, children) = root.into_inner();
@@ -426,7 +427,7 @@ pub(super) fn dialog(
             buttons,
             art,
             small,
-            wrap_width(w - panel.0, h),
+            wrap_width(w - panel.left, h),
             &book,
             &mut images,
         );

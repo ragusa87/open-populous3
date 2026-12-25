@@ -313,7 +313,7 @@ impl Plugin for CameraPlugin {
                 frame_new_map.run_if(resource_changed::<crate::world::LevelList>),
             )
             .add_systems(Update, sync_world_view.in_set(crate::menu::Gameplay))
-            .add_systems(Update, centre_right_of_panel)
+            .add_systems(Update, centre_on_the_map)
             .add_systems(
                 Update,
                 zoom_in_at_click
@@ -340,19 +340,20 @@ impl Plugin for CameraPlugin {
 }
 
 /// The ground view's projection centred in the window's part right of the side panel, on its full height (rev/camera.md
-/// "Landscape projection" [exe]: at 640 x 480 the centre is 50 px right of the screen's): a virtual image `panel` wider,
-/// of which the window shows the right part. None without a panel.
-pub fn panel_centred_view(panel: u32, window: UVec2) -> Option<bevy::camera::SubCameraView> {
-    (panel > 0 && window.x > 0 && window.y > 0).then(|| bevy::camera::SubCameraView {
-        full_size: UVec2::new(window.x + panel, window.y),
-        offset: Vec2::ZERO,
+/// "Landscape projection" [exe]: at 640 x 480 the centre is 50 px right of the screen's): a virtual image `panel.x`
+/// wider, of which the window shows the right part. Over our bar, `panel.y` high, the image is moved up by half of it,
+/// at the same scale. None without a panel.
+pub fn panel_centred_view(panel: UVec2, window: UVec2) -> Option<bevy::camera::SubCameraView> {
+    (panel != UVec2::ZERO && window.x > 0 && window.y > 0).then(|| bevy::camera::SubCameraView {
+        full_size: UVec2::new(window.x + panel.x, window.y),
+        offset: Vec2::new(0.0, panel.y as f32 / 2.0),
         size: window,
     })
 }
 
-/// Keeps the ground view centred right of the panel (`panel_centred_view`); the globe keeps its own placement.
-fn centre_right_of_panel(
-    panel: Res<crate::hud::PanelWidth>,
+/// Keeps the ground view centred in what the panel leaves (`panel_centred_view`); the globe keeps its own placement.
+fn centre_on_the_map(
+    panel: Res<crate::hud::PanelArea>,
     rig: Res<CameraRig>,
     mut cams: Query<&mut Camera, With<GameCamera>>,
 ) {
@@ -364,7 +365,12 @@ fn centre_right_of_panel(
         let wanted = if rig.in_globe() {
             None
         } else {
-            panel_centred_view((panel.0 * scale).round() as u32, size)
+            panel_centred_view(
+                (Vec2::new(panel.left, panel.bottom) * scale)
+                    .round()
+                    .as_uvec2(),
+                size,
+            )
         };
         if cam.sub_camera_view != wanted {
             cam.sub_camera_view = wanted;
@@ -487,7 +493,7 @@ fn camera_input(
     scroll: Res<AccumulatedMouseScroll>,
     windows: Query<&Window>,
     cursor: Res<crate::virtual_cursor::VirtualCursor>,
-    panel: Res<crate::hud::PanelWidth>,
+    panel: Res<crate::hud::PanelArea>,
     mut push: Local<EdgePush>,
     time: Res<Time>,
     mut rig: ResMut<CameraRig>,
@@ -501,12 +507,10 @@ fn camera_input(
     if rig.globe.is_some() {
         let window = windows.iter().next();
         let pointer = window.and_then(|w| Some((cursor.effective(w.cursor_position())?, w.size())));
-        let disc = pointer.map(|(_, size)| {
-            crate::planet_view::projection::Disc::in_window(panel.0, size.x, size.y)
-        });
+        let disc = pointer.map(|_| crate::planet_view::projection::Disc::in_map(panel.map()));
         let on_sphere = pointer
             .zip(disc)
-            .is_some_and(|((p, _), d)| p.x > panel.0 && d.to_map(p).is_some());
+            .is_some_and(|((p, _), d)| panel.on_map(p) && d.to_map(p).is_some());
         let pressed = (
             mouse.just_pressed(MouseButton::Left),
             mouse.just_released(MouseButton::Left),
@@ -591,9 +595,8 @@ pub fn globe_input(
 fn zoom_in_at_click(
     mouse: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window>,
-    cams: Query<&Camera, With<GameCamera>>,
     ui: Query<&crate::ui_button::Interaction>,
-    panel: Res<crate::hud::PanelWidth>,
+    panel: Res<crate::hud::PanelArea>,
     (spell, blueprint): (
         Res<crate::hud::spells::SelectedSpell>,
         Res<crate::blueprint::Blueprint>,
@@ -612,17 +615,14 @@ fn zoom_in_at_click(
         .iter()
         .next()
         .and_then(Window::cursor_position)
-        .filter(|c| c.x > panel.0)
+        .filter(|c| panel.on_map(*c))
     else {
         return;
     };
     if ui.iter().any(|i| *i != crate::ui_button::Interaction::None) {
         return;
     }
-    let Some(view) = cams.iter().next().and_then(Camera::logical_viewport_size) else {
-        return;
-    };
-    let disc = crate::planet_view::projection::Disc::in_window(panel.0, view.x, view.y);
+    let disc = crate::planet_view::projection::Disc::in_map(panel.map());
     if let Some(cell) =
         crate::planet_view::globe_mesh::cell_under(&disc, c, rig.focus, map.0.terrain.size() as f32)
     {
@@ -1154,7 +1154,7 @@ mod tests {
 
     #[test]
     fn the_ground_view_is_centred_right_of_the_panel() {
-        let v = panel_centred_view(100, UVec2::new(640, 480)).unwrap();
+        let v = panel_centred_view(UVec2::new(100, 0), UVec2::new(640, 480)).unwrap();
         let centre_in_window = v.full_size.x as f32 / 2.0 - v.offset.x;
         assert_eq!(
             centre_in_window, 370.0,
@@ -1162,6 +1162,14 @@ mod tests {
         );
         assert_eq!(v.size, UVec2::new(640, 480));
         assert_eq!(v.full_size.y, 480, "the full height");
-        assert!(panel_centred_view(0, UVec2::new(640, 480)).is_none());
+        assert_eq!(v.offset.y, 0.0);
+        let v = panel_centred_view(UVec2::new(0, 120), UVec2::new(640, 480)).unwrap();
+        assert_eq!(v.full_size, UVec2::new(640, 480), "the same scale");
+        assert_eq!(
+            v.full_size.y as f32 / 2.0 - v.offset.y,
+            180.0,
+            "over a bar 120 high: the middle of the 360 left"
+        );
+        assert!(panel_centred_view(UVec2::ZERO, UVec2::new(640, 480)).is_none());
     }
 }

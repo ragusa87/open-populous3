@@ -15,7 +15,7 @@
 use super::{PLAYER, UnitView, world_units};
 use crate::camera::{CameraRig, CurveParamsRes};
 use crate::grounded::pick_ground;
-use crate::hud::PanelWidth;
+use crate::hud::PanelArea;
 use crate::ui_button::Interaction;
 use crate::world::CurrentMap;
 use bevy::ecs::system::SystemParam;
@@ -379,7 +379,7 @@ pub(super) fn select_and_order(
     map: Res<CurrentMap>,
     mut sel: SelectionInput,
     mut drag: ResMut<Drag>,
-    (spell, panel): (Res<crate::hud::spells::SelectedSpell>, Res<PanelWidth>),
+    (spell, panel): (Res<crate::hud::spells::SelectedSpell>, Res<PanelArea>),
     blueprint: Res<crate::blueprint::Blueprint>,
     tree: Res<crate::nature::HoveredTree>,
     hovered: Res<crate::hover::Hovered>,
@@ -411,7 +411,7 @@ pub(super) fn select_and_order(
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
     let on_map = cursor.filter(|c| {
-        c.x > panel.0
+        panel.on_map(*c)
             && !over_ui
             && spell.0.is_none()
             && !blueprint.is_active()

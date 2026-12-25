@@ -1,11 +1,12 @@
-//! Build tab: a 2 x 5 grid as the original's panel (`LAYOUT`): huts and towers, warrior and preacher (temple), spy and
+//! Build tab: the original panel's 2 x 5 grid (`LAYOUT`), its columns laid as two rows on our bar: huts and towers, warrior and preacher (temple), spy and
 //! firewarrior, boat and airship huts, the camp fire. A tile is the building's picture (the original's, our own icon
 //! without the original files), described on hover. Left click on an available one picks it as the blueprint
 //! (`crate::blueprint`, white border while picked); with people selected and Shift held, sends them into the player's
 //! buildings of that kind (`GameMap::send_into`); right click looks at the player's next building of that kind, one
 //! after the other.
 
-use super::panel::{DARK_BROWN, ICON_ON_PANEL, INK, TabContent};
+use super::panel::TabContent;
+use super::style::{self, CREAM, EDGE, EDGE_LIGHT, GOLD, SLATE, SLATE_DARK, shade};
 use crate::audio::{PlaySound, SoundCue};
 use crate::blueprint::Plan;
 use crate::ui_button::Interaction;
@@ -67,15 +68,6 @@ pub fn generated_picture_asset(plan: Plan) -> Option<String> {
 /// The "?" of plans to discover (`hfx0-0.dat`), drawn alone.
 pub const UNKNOWN_ICON: usize = 1055;
 
-/// A tile's picture (sprite indices in `hfx0-0.dat`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TileIcon {
-    /// Available: `idle`, `hovered` while hovered or pressed.
-    Building { idle: usize, hovered: usize },
-    /// To discover: the "?" (`UNKNOWN_ICON`) alone.
-    Unknown,
-}
-
 /// A tile of the tab: a building of the book, the camp fire, or an empty cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tile {
@@ -120,20 +112,6 @@ impl Tile {
                 unknown: false,
             },
         }
-    }
-
-    /// Its pictures on the panel (`hfx0-0.dat`, as the original's: rev/ui.md "Build panel building
-    /// buttons"). None for an empty or hidden cell.
-    pub fn icon(&self) -> Option<TileIcon> {
-        if self.view().unknown {
-            return Some(TileIcon::Unknown);
-        }
-        let k = self.picture()?;
-        self.plan()?;
-        Some(TileIcon::Building {
-            idle: PICTURES + k,
-            hovered: HOVERED_PICTURES + k,
-        })
     }
 
     /// Its building's place k in the pictures' order (the cursor's: `virtual_cursor::plan_sprite`), whatever its
@@ -386,66 +364,75 @@ fn spawn_tab(
     }
     commands.entity(entity).with_children(|c| {
         c.spawn(Node {
-            display: Display::Grid,
-            grid_template_columns: RepeatedGridTrack::flex(2, 1.0),
+            flex_direction: FlexDirection::Column,
+            width: percent(100),
             row_gap: px(4),
-            column_gap: px(4),
             ..default()
         })
-        .with_children(|grid| {
-            for i in 0..LAYOUT.len() * 2 {
-                grid.spawn((
-                    BuildTile(i),
-                    crate::ui_button::button(),
-                    Node {
-                        height: px(58),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::all(px(3)),
-                        border: UiRect::all(px(2)),
-                        ..default()
-                    },
-                    BackgroundColor(Color::NONE),
-                    BorderColor::all(Color::NONE),
-                ))
-                .with_children(|tile| {
-                    tile.spawn((
-                        BuildIcon(i),
-                        ImageNode::default(),
-                        Node {
-                            display: Display::None,
-                            height: px(46),
-                            ..default()
-                        },
-                    ));
-                    tile.spawn((
-                        BuildLabel(i),
-                        Text::new(""),
-                        TextFont {
-                            font_size: FontSize::Px(12.0),
-                            ..default()
-                        },
-                        TextColor(INK),
-                        TextLayout::justify(Justify::Center),
-                    ));
+        .with_children(|rows| {
+            for column in 0..2 {
+                rows.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    column_gap: px(4),
+                    ..default()
+                })
+                .with_children(|row| {
+                    for line in 0..LAYOUT.len() {
+                        spawn_tile(row, line * 2 + column);
+                    }
                 });
             }
         });
-        c.spawn((
-            BuildInfo,
-            Text::new(""),
-            TextFont {
-                font_size: FontSize::Px(12.0),
-                ..default()
-            },
-            TextColor(INK),
+        c.spawn((BuildInfo, style::info_box()));
+    });
+}
+
+/// The tile of cell `i` of `LAYOUT`: its picture, its name under it.
+fn spawn_tile(row: &mut ChildSpawnerCommands, i: usize) {
+    row.spawn((
+        BuildTile(i),
+        crate::ui_button::button(),
+        Node {
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            min_width: px(0),
+            max_width: px(TILE_WIDTH),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            row_gap: px(2),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(4)),
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        BackgroundGradient::default(),
+        BorderColor::all(Color::NONE),
+    ))
+    .with_children(|tile| {
+        tile.spawn((
+            BuildIcon(i),
+            ImageNode::default().with_color(CREAM),
             Node {
-                min_height: px(48),
+                display: Display::None,
+                height: px(ICON),
                 ..default()
             },
         ));
+        tile.spawn((
+            BuildLabel(i),
+            style::text("", NAME, CREAM),
+            TextLayout::default().with_no_wrap(),
+        ));
     });
 }
+
+/// Our tiles' width at most, their icon's height, the size of their name and of the "?" of a plan to discover, pixels.
+const TILE_WIDTH: f32 = 128.0;
+const ICON: f32 = 38.0;
+const NAME: f32 = 10.0;
+const UNKNOWN: f32 = 22.0;
 
 /// A left click on an available building or the camp fire picks it as the blueprint (and puts any spell away); with
 /// people selected and Shift held, sends them in instead (`GameMap::send_into`).
@@ -507,94 +494,67 @@ fn look_at_next(
     rig.fly_to(Vec2::new(x as f32, z as f32) / pop3_format::WORLD_UNITS_PER_CELL as f32);
 }
 
+#[allow(clippy::type_complexity)]
 fn update_tiles(
     map: Res<CurrentMap>,
     blueprint: Res<crate::blueprint::Blueprint>,
-    (mut icons, mut images, generated): (
-        ResMut<crate::tooltip::IconImages>,
-        ResMut<Assets<Image>>,
-        Res<GeneratedPictures>,
-    ),
+    generated: Res<GeneratedPictures>,
     mut tiles: Query<
         (
             &BuildTile,
             &Interaction,
-            &mut BackgroundColor,
+            &mut BackgroundGradient,
             &mut BorderColor,
         ),
         Without<super::original_panel::Framed>,
     >,
-    mut labels: Query<(&BuildLabel, &mut Text, &mut TextFont, &mut Node), Without<BuildIcon>>,
-    mut pictures: Query<(&BuildIcon, &mut ImageNode, &mut Node), Without<BuildLabel>>,
+    mut labels: Query<(&BuildLabel, &mut Text, &mut TextFont)>,
+    mut pictures: Query<(&BuildIcon, &mut ImageNode, &mut Node)>,
 ) {
     let all = self::tiles(player_builds(&map.0));
     let views: Vec<BuildTileView> = all.iter().map(Tile::view).collect();
-    let hovered: Vec<usize> = tiles
-        .iter()
-        .filter(|(_, i, ..)| **i != Interaction::None)
-        .map(|(t, ..)| t.0)
-        .collect();
-    // What each tile draws: its picture (the bright one while hovered) or the "?" alone, untinted. Without the
-    // original files, our own picture in black; for a "?", nothing: the label instead.
-    let mut drawn: Vec<Option<(Handle<Image>, Color)>> = Vec::new();
-    for (i, tile) in all.iter().enumerate() {
-        let mut sprite = |index: usize| {
-            icons
-                .sprite(index, &mut images)
-                .map(|s| (s.0, Color::WHITE))
-        };
-        drawn.push(match tile.icon() {
-            Some(TileIcon::Building {
-                idle,
-                hovered: bright,
-            }) => sprite(if hovered.contains(&i) { bright } else { idle }).or_else(|| {
-                let picture = generated.0.get(i)?.clone()?;
-                Some((picture, ICON_ON_PANEL))
-            }),
-            Some(TileIcon::Unknown) => sprite(UNKNOWN_ICON),
-            None => None,
-        });
-    }
     for (tile, interaction, mut bg, mut border) in &mut tiles {
         let Some(v) = views.get(tile.0) else { continue };
+        let hot = *interaction != Interaction::None;
         let (fill, edge) = match (v.shown, v.unknown) {
-            (false, _) => (Color::srgba(0.0, 0.0, 0.0, 0.10), Color::NONE),
-            (true, true) => (Color::srgb(0.36, 0.24, 0.10), DARK_BROWN),
-            (true, false) => (super::panel::PARCHMENT, DARK_BROWN),
+            (false, _) => {
+                let hollow = Color::BLACK.with_alpha(0.18);
+                (shade(hollow, hollow), Color::NONE)
+            }
+            (true, true) => (shade(SLATE_DARK, EDGE), EDGE),
+            (true, false) if hot => (shade(SLATE.lighter(0.16), SLATE.lighter(0.05)), CREAM),
+            (true, false) => (shade(SLATE.lighter(0.08), SLATE.darker(0.03)), EDGE_LIGHT),
         };
-        bg.set_if_neq(BackgroundColor(fill));
+        bg.set_if_neq(fill);
         let picked =
             blueprint.plan.is_some() && blueprint.plan == all.get(tile.0).and_then(Tile::plan);
-        border.set_if_neq(BorderColor::all(
-            match (picked, v.shown && *interaction == Interaction::Hovered) {
-                (true, _) => Color::WHITE,
-                (_, true) if !v.unknown => Color::srgb(1.0, 0.95, 0.7),
-                _ => edge,
-            },
-        ));
+        border.set_if_neq(BorderColor::all(if picked { GOLD } else { edge }));
     }
-    let show = |node: &mut Node, shown: bool| {
-        let display = if shown { Display::Flex } else { Display::None };
+    for (pic, mut image, mut node) in &mut pictures {
+        let shown = all
+            .get(pic.0)
+            .and_then(Tile::plan)
+            .and_then(|_| generated.0.get(pic.0)?.as_ref());
+        let display = if shown.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
         if node.display != display {
             node.display = display;
         }
-    };
-    for (pic, mut image, mut node) in &mut pictures {
-        let d = drawn.get(pic.0).cloned().flatten();
-        show(&mut node, d.is_some());
-        if let Some((h, ink)) = d.filter(|(h, ink)| image.image != *h || image.color != *ink) {
-            (image.image, image.color) = (h, ink);
+        if let Some(h) = shown.filter(|h| image.image != **h) {
+            image.image = h.clone();
         }
     }
-    for (label, mut text, mut font, mut node) in &mut labels {
+    for (label, mut text, mut font) in &mut labels {
         let Some(v) = views.get(label.0) else {
             continue;
         };
-        show(&mut node, drawn.get(label.0).is_none_or(|d| d.is_none()));
         if text.0 != v.label {
             text.0 = v.label.to_string();
+            font.font_size = FontSize::Px(if v.unknown { UNKNOWN } else { NAME });
         }
-        font.font_size = FontSize::Px(if v.unknown { 22.0 } else { 11.0 });
     }
 }
 
@@ -611,7 +571,7 @@ fn update_info(
     let text = hovered
         .map(Tile::describe)
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "Hover a building to see it.".into());
+        .unwrap_or_default();
     for mut t in &mut info {
         if t.0 != text {
             t.0.clone_from(&text);
@@ -697,56 +657,20 @@ mod tests {
             None,
             "a \"?\" does nothing"
         );
+        let picture = |i: usize| all[i].picture();
         assert_eq!(
-            all[0].icon(),
-            Some(TileIcon::Building {
-                idle: 1028,
-                hovered: 1046
-            }),
-            "the hut's"
-        );
-        assert_eq!(
-            all[3].icon(),
-            Some(TileIcon::Building {
-                idle: 1032,
-                hovered: 1050
-            }),
-            "the temple's, in the cursor's order"
-        );
-        assert_eq!(
-            all[5].icon(),
-            Some(TileIcon::Building {
-                idle: 1031,
-                hovered: 1049
-            }),
-            "the firewarrior hut's"
-        );
-        assert_eq!(
-            Tile::Campfire.icon(),
-            Some(TileIcon::Building {
-                idle: 1036,
-                hovered: 1054
-            }),
-            "the camp fire's, last"
+            [picture(0), picture(3), picture(5), picture(8), picture(9)],
+            [Some(0), Some(4), Some(3), Some(8), None],
+            "in the cursor's order: the hut, the temple, the firewarrior hut, the camp fire, the empty cell"
         );
         assert_eq!(
             Tile::Slot(slot(
                 BuildingKind::Hut { size: 3 },
                 BuildAvailability::Available
             ))
-            .icon(),
-            all[0].icon(),
+            .picture(),
+            picture(0),
             "any hut"
-        );
-        assert_eq!(Tile::Empty.icon(), None);
-        assert_eq!(
-            Tile::Slot(slot(BuildingKind::Temple, BuildAvailability::Hidden)).icon(),
-            None
-        );
-        assert_eq!(
-            Tile::Slot(slot(BuildingKind::Temple, BuildAvailability::Discoverable)).icon(),
-            Some(TileIcon::Unknown),
-            "the \"?\" alone"
         );
     }
 

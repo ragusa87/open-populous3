@@ -311,6 +311,8 @@ struct FlybyBanner;
 fn spawn_banner(mut commands: Commands) {
     commands.spawn((
         FlybyBanner,
+        crate::hud::AbovePanel::Clear(100.0),
+        Pickable::IGNORE,
         Text::new(""),
         TextFont {
             font_size: FontSize::Px(16.0),

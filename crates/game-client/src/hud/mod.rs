@@ -1,6 +1,7 @@
-//! HUD: left control panel (shaman preview, tabs: spells, buildings, stats) and, in dev mode, the info line (the
+//! HUD: the control panel (minimap, shaman preview, tabs: spells, buildings, stats) and, in dev mode, the info line (the
 //! level's name, the editor's brushes while it is on; the keys are on the pause menu's Shortcuts page).
 
+mod area;
 pub mod build;
 mod disguise;
 pub mod frames;
@@ -20,6 +21,7 @@ pub mod script_flash;
 mod shaman;
 pub mod spells;
 mod stats;
+mod style;
 mod view_menu;
 
 use crate::editor::EditorState;
@@ -27,9 +29,8 @@ use crate::keymap::DevMode;
 use crate::world::{CurrentMap, LevelList};
 use bevy::prelude::*;
 
-pub use panel::{
-    ActiveTab, ICON_OVER_WORLD, PANEL_WIDTH, PanelLook, PanelWidth, RightOfPanel, TABS,
-};
+pub use area::{AbovePanel, PanelArea, RightOfPanel};
+pub use panel::{ActiveTab, ICON_OVER_WORLD, PanelLook, TABS};
 
 #[derive(Component)]
 struct InfoText;
@@ -40,6 +41,7 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             (
+                area::AreaPlugin,
                 panel::PanelPlugin,
                 original_panel::OriginalPanelPlugin,
                 original_spells::OriginalSpellsPlugin,
@@ -76,7 +78,7 @@ fn spawn_info(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             top: px(8),
-            left: px(PANEL_WIDTH + 10.0),
+            left: px(10.0),
             right: px(10),
             ..default()
         },

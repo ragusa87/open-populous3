@@ -6,7 +6,7 @@
 //! 318-321, bank not identified).
 
 use crate::discovery::frame_of;
-use crate::hud::PanelWidth;
+use crate::hud::PanelArea;
 use crate::sim_time::{SimNow, TICK_SECS};
 use crate::units::PLAYER;
 use crate::units::art::alpha_picture_frame;
@@ -226,14 +226,10 @@ fn start(
     shown: Query<&Sparkles>,
     starts: crate::discovery::StartPoints,
     images: Option<Res<SparkImages>>,
-    camera: Query<&Camera, With<crate::camera::GameCamera>>,
-    panel: Res<PanelWidth>,
+    panel: Res<PanelArea>,
 ) {
     let Some(images) = images else { return };
-    let Some(size) = camera.single().ok().and_then(|c| c.logical_viewport_size()) else {
-        return;
-    };
-    let middle = Vec2::new((panel.0 + size.x) / 2.0, size.y / 2.0);
+    let middle = panel.map().center();
     for d in map.0.discoveries.iter().filter(|d| d.owner == PLAYER) {
         let Some((frames, twinkle_from, secs_per_frame)) = timing(d.reward) else {
             continue;

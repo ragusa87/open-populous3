@@ -160,7 +160,7 @@ fn sync_material(
 fn draw(
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
-    panel: Res<crate::hud::PanelWidth>,
+    panel: Res<crate::hud::PanelArea>,
     material: Option<Res<GlobeMaterial>>,
     cams: Query<(Entity, &Camera, &Projection), With<GameCamera>>,
     mut shown: Query<(&Mesh3d, &mut Visibility), With<GlobeMesh>>,
@@ -185,7 +185,7 @@ fn draw(
     let mesh = mesh(
         grid,
         g,
-        &Disc::in_window(panel.0, view.x, view.y),
+        &Disc::in_map(panel.map()),
         rig.focus,
         map.0.terrain.size() as f32,
         |q| in_camera(q, view, p.fov, DEPTH),

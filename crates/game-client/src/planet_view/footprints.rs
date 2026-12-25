@@ -310,7 +310,7 @@ struct Held<'w, 's> {
 fn draw(
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
-    panel: Res<crate::hud::PanelWidth>,
+    panel: Res<crate::hud::PanelArea>,
     held: Held,
     cams: Query<(Entity, &Camera, &Projection), With<GameCamera>>,
     mut shown: Query<(&Mesh3d, &mut Visibility), With<Footprints>>,
@@ -327,10 +327,10 @@ fn draw(
         return hide(&mut shown);
     };
     let map = &map.0;
-    let disc = Disc::in_window(panel.0, view.x, view.y);
+    let disc = Disc::in_map(panel.map());
     let size = map.terrain.size() as f32;
     let pointer = || {
-        let c = crate::blueprint::cursor_on_map(&held.windows, &held.ui, panel.0)
+        let c = crate::blueprint::cursor_on_map(&held.windows, &held.ui, &panel)
             .filter(|_| g.listens())?;
         super::globe_mesh::cell_under(&disc, c, rig.focus, size)
     };

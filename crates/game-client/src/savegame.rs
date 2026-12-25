@@ -543,7 +543,7 @@ fn spawn_message(mut commands: Commands) {
             Node {
                 position_type: PositionType::Absolute,
                 top: px(72),
-                left: px(crate::hud::PANEL_WIDTH),
+                left: px(0),
                 right: px(0),
                 justify_content: JustifyContent::Center,
                 ..default()

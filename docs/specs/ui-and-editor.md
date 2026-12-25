@@ -10,10 +10,10 @@ implement. The group-number display once read as "notification clear / dismiss a
 
 ## Camera (`camera.rs`)
 `CameraRig { focus, yaw, pitch, distance, aerial }`. Focus is in cell units, wrapped in `[0,128)`.
-The ground view's projection is centred in the window's part right of the side panel horizontally and on its full
-height vertically (rev/camera.md "Landscape projection" [exe]): `panel_centred_view`, a Bevy sub camera view of an
-image the panel's width wider, of which the window shows the right part; none in the globe, which places its own
-disc the same way (`planet_view::projection::Disc::in_window`).
+The ground view's projection is centred in the window's part the panel leaves (rev/camera.md "Landscape projection"
+[exe] for the original's, right of its side panel on the full height; ours above our bar on the full width):
+`panel_centred_view`, a Bevy sub camera view of an image larger by the panel, of which the window shows the part beside
+it; none in the globe, which places its own disc the same way (`planet_view::projection::Disc::in_map`).
 Like the original: scrolling happens only with the cursor pressed against the window border; speed
 comes from how hard the mouse keeps pushing outward (raw motion while stuck at the edge, `edge_push.rs`),
 slows down while holding still, stops when leaving the edge. The cursor is confined to the window
@@ -44,18 +44,24 @@ level header's start camera), yaw, tilt, distance, fov, the eye's position (game
 to stdout on one line once the camera has stayed still 0.4 s after a change (`SettledLog`). G toggles the cell grid on the
 ground (`ShowGrid`, on in the sandboxes, kept when changing level; the terrain texture is baked again).
 
-## Left panel (`hud/`)
-Two looks, chosen once at start (`PanelLook`): with the original files the original's panel ("Original panel"
-below), without them (`--no-original`) ours, described first. Code left of the panel's width (`PanelWidth`: ours
-204 px, the original's 100/480 of the view's height, `panel::track_width` from the game camera's viewport so a
-headless shot's image counts, not a window) is the panel, right of it the map.
+## Panel (`hud/`)
+Two looks, chosen once at start (`PanelLook`): with the original files the original's panel on the left ("Original
+panel" below), without them (`--no-original`) our bar along the bottom, described first. `PanelArea` (`hud/area.rs`)
+says what the panel covers and what is left to the map (`map`, `on_map`, `middle`): the original's 100/480 of the
+view's height on the left, or our bar's 152 px at the bottom, from the game camera's viewport so a headless shot's image
+counts, not a window. What floats over the map keeps clear of either (`RightOfPanel`, `AbovePanel`).
 
-Ours: a fixed 204 px panel on the left: shaman preview at the top (`hud/shaman.rs`: her current
-sprite x2, same pose and view as on the map, what she is doing, e.g. "Praying" / "Reincarnating in 2s", and a
-health bar with `hp/max`; a left click on it selects her alone, the camera staying; a right click flies the camera
-to her, the selection staying), the population strip (below), 3 tabs (Spells / Build / Stats, `ActiveTab`; a new
-selection holding the shaman opens Spells, `panel::tab_for_selection`), one content node per tab
-(`TabContent(n)`), info line under the grid.
+Ours [ours; after a design by the user] (`hud/panel.rs`, colours and shared pieces in `hud/style.rs`): a slate bar,
+bronze and gold trims, cream writing and icons. Under 1200 px wide the whole bar is laid out at that width and shrunk
+(`area::fit_bar`, down to 0.6), so nothing is cut or rearranged. From left to right:
+- the minimap ("Minimap" below) in a bronze ring standing 34 px out over the bar;
+- the shaman (`hud/shaman.rs`): her current sprite, same pose and view as on the map (a left click selects her alone,
+  the camera staying; a right click flies the camera to her, the selection staying); beside it what she is doing, e.g.
+  "Shaman (Praying)" / "Reincarnating in 2s", her health bar with `HP hp / max`, the mana bar and the population bar
+  (below). The disguise buttons float over this part;
+- the open tab's page (`TabContent(n)`), its 3 tabs (Spells / Build / Stats, `ActiveTab`; a new selection holding the
+  shaman opens Spells, `panel::tab_for_selection`) and the encyclopaedia's "?" standing over the bar. What is hovered
+  is described in a dark box over the tabs, there only while there is something to say (`style::InfoBox`).
 
 ### Original panel (`hud/original_*.rs`, `hud/frames.rs`, `hud/panel_tooltip.rs`)
 Built from `hfx0-0.dat` pieces as rev/ui.md "Side panel: layout, spell tiles, followers row, tooltips"
@@ -86,7 +92,7 @@ when the widget's size changes.
   white needle (tip at r + 4, base on r, 0x50 of 2048 each side) pointing to the map's +z, turning with the map.
   Ours leaves out the marks' 3-cell +z offset (a `[spec]` question: whether the base image has it too) and the
   discoveries' 1-pixel dots. Redrawn every tick. Our own panel (`--no-original`) has the same window, 100 x 96,
-  left of a shorter shaman preview [ours]. The planet view is a separate view ("Planet view" below).
+  larger, in its bronze ring [ours]. The planet view is a separate view ("Planet view" below).
 - Behind the tabs, a closed tab's frame (740) fills the gaps their rounded tops and the last tab leave, under the
   backing (its see-through bottom rows hidden); palette colour 150 under the see-through edges between the minimap and
   the backing [ours].
@@ -153,50 +159,42 @@ when the widget's size changes.
 ### Population (`hud/population.rs`, the huts box in `hud/stats.rs`)
 The tribe's population against the room its huts give (huts-and-training.md rule 4: every living follower but the
 shaman, over the supply of its built huts, 3 / 5 / 7 by size, at most 200) [ours; picked from local HTML mockups]:
-- a strip between the shaman preview and the tabs, on every tab: a people icon (`hfx0-0.dat` 680, else "Pop"), "population / room", and a bar
-  filling with it; at the room or over it the bar turns red and blinks (like a hut's blocked growth bar) and the
-  count turns red when over;
-- on the Stats tab, a "Huts" box above the unit matrix (the strip stays above the tabs, its count and room not
-  repeated): three tiles, small / medium / large, each with how many built huts of that size the tribe has and the
+- a bar under the mana's, on every tab: "People population / room" written over it, filling with it; at the room or over
+  it the bar turns red and blinks (like a hut's blocked growth bar);
+- on the Stats tab, a "Huts" box left of the unit matrix (the bar's count and room not repeated): three lines, small /
+  medium / large, each with how many built huts of that size the tribe has and the
   room they give (e.g. 3 small, +9).
 - Both read `GameMap::housing(tribe)` (`game_core::headcount::Housing`: built huts per size, population, `room()`,
   `full()`), which the computer players read too.
 
 ### Mana (`hud/mana.rs`) [ours]
-A strip under the population strip, on every tab: a "Mana" label (no original icon identified for it, so text
-stands in the way the population strip's own fallback does), the mana the player holds (`GameMap::mana_held`: poured
-toward its spells and stored in its training buildings, a human never banks) grouped by thousands, and the advisor bar
-(`ManaPool::advisor_fraction`, spells.md "Mana"). No blinking at the cap (unlike the population strip): running out of room is a problem a player should
-notice, running out of mana to spend is not.
+A bar under the shaman's health, on every tab: the advisor bar (`ManaPool::advisor_fraction`, spells.md "Mana"), and
+written over it "Mana" and what the player holds (`GameMap::mana_held`: poured toward its spells and stored in its
+training buildings, a human never banks) grouped by thousands. It blinks red only while mana is wasted.
 
 ### Spells tab (`hud/spells.rs`)
 Draws the player's `game_core::spell_book::SpellBook` from the map (`player_book` = `GameMap::tribe_state[PLAYER].spells`),
 no copy of its own. An original level brings its own loadout: the header's spells known and full, its spell
 discoveries as "?" (spells.md). Generated maps get the demo loadout (`SpellBook::demo`, every tile state); the
 sandboxes add Teleport, unlimited (`SpellBook::sandbox`). One tile per `SpellKind`, Hidden ones as empty slots,
-in centred rows as on the original's panel (`ROWS`): Angel of Death, Volcano; Earthquake, Erosion, Firestorm;
-Whirlwind, Swamp, Flatten; Land Bridge, Lightning, Hypnotism; Swarm, Invisibility, Magical Shield; Ghost Army,
-Blast, Convert; on levels giving Bloodlust (a hidden spell, model 20, from discoveries only for now), its tile takes
-Ghost Army's place (`STAND_INS`). Then Teleport's row, shown only
-when the book has it (sandboxes). Armageddon is special (only some levels give it): it always has its own
-full-width tile under the rows (`is_special`), empty when the level does not give it, so the panel never has to make
-room for it.
+in two rows of ten (`OUR_ROWS`), about from the first learnt to the mightiest: Blast, Convert, Swarm, Invisibility,
+Magical Shield, Land Bridge, Lightning, Hypnotism, Whirlwind, Ghost Army; Swamp, Flatten, Erosion, Earthquake,
+Firestorm, Angel of Death, Volcano, Bloodlust, Armageddon, Teleport. Every spell has its own place, so nothing moves when
+a level gives a rare one (on the original's panel, `ROWS`, Bloodlust takes Ghost Army's: `STAND_INS`).
 A tile: on top a dot per charge the spell holds (`max_charges`: blast 4, volcano 1), blue loaded, red gifted, a
-hollow (a dark pit) for room left; the spell's icon in the middle, most of the tile (the white glyph of `hfx0-0.dat` 1057-1074, drawn in the panel's dark ink;
-the original's panel uses its own dark / faded / bright glyphs 354-407 instead, rev/ui.md "Side panel";
-`panel_glyph`: sprites.md; "?" 1055 for a spell to discover; its name for Magical
-Shield and Bloodlust, which have none; without the original files our own icon, for all 20 spells, "Our icons" below); at the bottom the charge on its way, the training unit's bar (`progress_bar`: yellow,
+hollow (a dark pit) for room left, and the badge; our own icon ("Our icons" below; "?" for a spell to discover) with the
+spell's short name under it; at the bottom the charge on its way, the training unit's bar (`progress_bar`: yellow,
 the mana given over the cost; blue, the finer layer). Pure view model `tile_view(slot) -> TileView` (unit-tested):
 
 | Availability | Tile |
 |---|---|
 | Hidden | empty faint slot (keeps the grid stable) |
 | Discoverable | dark tile with "?", cannot be selected for casting until discovered |
-| Provided { shots } | light grey tile (a gift found on the map), a red dot per use left, no recharge, no pause; an empty slot once used up, never back to "?" |
-| Known | the panel's yellow, a blue dot per charge, hollows for the rest, the bar while a charge is on its way |
-| Unlimited | the panel's yellow, every dot blue, badge `free` |
+| Provided { shots } | grey tile (a gift found on the map), a red dot per use left, no recharge, no pause; an empty slot once used up, never back to "?" |
+| Known | the spell's own colour (`colour`), a blue dot per charge, hollows for the rest, the bar while a charge is on its way |
+| Unlimited | the spell's own colour, every dot blue, badge `free` |
 
-Hover shows the tile's description, click selects (white border). Right click on a known spell pauses its recharge
+Hover shows the tile's description, click selects (gold border). Right click on a known spell pauses its recharge
 (`Command::PauseSpell`, like the original's "toggle on/off"): it takes no mana, keeps its charges and can still
 be cast; badge "paused", its bar blinking, frozen. Right click again resumes. Spells cast on a spot (`ground_spell`: Teleport,
 Blast, Land Bridge, Flatten) are aimed with the mouse while selected: over the map the cursor becomes the animated gold arrow with the spell's icon on its right, the icon grayed out
@@ -209,51 +207,45 @@ the curtain jumps up; none for spells without a range nor on god levels), left c
 the spell away (arrow cursor, clicks go back to the units' selection), right click puts it away without casting; meanwhile clicks do not select or move units. The others: `C`
 casts the selected spell (`Command::CastSelf`: the engine uses a charge and the shaman does her cast jump). Every
 cast goes through a command; the engine uses the charge and recharges the spells from the player's mana (spells.md
-"Mana"), shown in its own strip under the population strip ("Mana" above).
+"Mana"), shown in its own bar ("Mana" above).
 Next: casting on the terrain, mana from followers, tooltips
 
 **Our icons** (without the original files only): flat one-colour shapes, `assets/icons/{spells,buildings}/<name>.svg`
 (black on transparent) and the PNG the game loads (`spells::generated_glyph_asset`, `build::generated_picture_asset`),
-baked white so that it is tinted: black on the panel (`ICON_ON_PANEL`), light over the world (`ICON_OVER_WORLD`: a
-vault's reward, a discovery's flight), where black would be lost. Source and baking: `assets/icons/README.md`.
+baked white so that it is tinted: cream on the panel (`style::CREAM`), light yellow over the world
+(`ICON_OVER_WORLD`: a vault's reward, a discovery's flight). Source and baking: `assets/icons/README.md`.
 
 ### Build tab (`hud/build.rs`)
 Draws the player's `game_core::build_book::BuildBook` from the map (`player_builds` = `GameMap::tribe_state[PLAYER].buildings`:
-the level's own; generated maps and sandboxes: every kind). A 2 x 5 grid as the original's panel (`LAYOUT`): hut,
+the level's own; generated maps and sandboxes: every kind). The original panel's 2 x 5 grid (`LAYOUT`), its columns laid as our two rows: hut,
 drum tower; warrior hut, temple (preachers); spy hut, firewarrior hut; boat hut, airship hut; camp fire, an empty
-cell. A tile is the building's picture (rev/ui.md "Build panel building buttons"; `hfx0-0.dat`,
-untinted, in the cursor's order `virtual_cursor::plan_sprite`, as the original's buttons store them: the temple's
-is 1032, the firewarrior's 1031): the dark carved 1028-1036 when available, the bright 1046-1054 while hovered or
-pressed (the original: only while pressed); the "?" (1055) alone for plans to discover, inert (no hover light,
-no description, no click); without the original files our own icon in black (or "?" as text); an empty slot for hidden ones; hover
+cell. A tile is our own icon in cream with the building's name under it, lighter while hovered; "?" alone for plans to
+discover, inert (no hover light, no description, no click); an empty slot for hidden ones; hover
 describes it. With the original files, the original panel's own page instead ("Original panel"). Right click on a tile flies the camera to the player's
 next built building of that kind (or camp fire), one after the other at each click (`own_places`, `next_step`).
 Shift + left click with people selected sends them in (`GameMap::send_into`, huts-and-training.md): into the
 player's buildings of that kind with room, spread evenly and nearest first (a training unit takes everyone, they
 queue; braves only into vehicle huts), or round their camp fires.
-A click on an available tile picks its blueprint (white border, `blueprint.rs`): it follows the mouse on the map,
+A click on an available tile picks its blueprint (gold border, `blueprint.rs`): it follows the mouse on the map,
 red where it cannot stand, Space turns it, right click puts it away; left click places it and sends the selected
 braves to build it. Details in buildings.md "Blueprint" and "Construction".
 
 ### Stats tab (`hud/stats.rs`)
-The player's units at a glance, as a matrix in the panel's width (204 px), and a quick way to select them
+The player's units at a glance, as a matrix in two halves side by side, and a quick way to select them
 [player; picked from local HTML mockups, not kept].
 - Columns: the row's label; its total (the sum of the kind columns after it, headed "All": the panel font has no Σ); then one per kind in
   this order: brave, warrior, firewarrior, preacher, spy (not the shaman, not wildmen), headed by the tooltip's
   unit icons (`tooltip::IconImages`: the teal figures with the original files, else the generated ones in the
   player's colour; hovering one names the kind).
-- Rows, in three groups set a little apart:
+- Rows, the first three in the left half, the others in the right one:
   1. Selected: the player's units selected now.
   2. Idle, Housed (inside a hut), Working (on any task: building, fetching or carrying wood, cutting, training or
      queueing at a training hut, praying at a totem or vault...) [ours: what counts as working].
   3. In boat, In balloon: aboard a vehicle (once vehicles exist).
-  With the original files each label is the row's icon, `hfx0-0.dat` 1084 Selected, 1085 Idle, 1086 Housed,
-  1087 Working, 1088 In balloon, 655 In boat (sprites.md); the text labels otherwise (`--no-original`).
   The original draws those as the faded figures inside its count cells; its row icons are 639 / 641 / 643 / 645,
   boat 653, balloon 647 (rev/ui.md "Followers page").
-- Look ("D1"): each number on a tile like the spell tiles (`PARCHMENT` panel, light tiles with a dark brown
-  border), the totals on dark brown tiles with light figures; the Selected row on brighter gold tiles, its label
-  in bold, its total darker; zeros dimmed. Labels never wrap.
+- Look: each number on a dark tile, the totals on lighter slate ones, the Selected row on blue ones; zeros dimmed.
+  Labels never wrap.
 - Clicks (the Selected row is display only), as the original's follower icons (rev/ui.md "Followers
   panel icons: click, Ctrl + click, Shift + click" [exe]; `GameMap::next_unit`, `stats::Cell::pick`):
   - a number: the unit of that kind and row not selected yet nearest the camera's cell joins the selection, so

@@ -115,6 +115,8 @@ pub fn fps_line(fps: Option<f64>) -> String {
 fn spawn_readout(mut commands: Commands) {
     commands.spawn((
         CameraReadout,
+        crate::hud::AbovePanel::Clear(8.0),
+        Pickable::IGNORE,
         Text::new(""),
         TextFont {
             font_size: FontSize::Px(13.0),

@@ -7,7 +7,7 @@
 use crate::buildings::BuildingView;
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::{ground_hit, on_disc};
-use crate::hud::PanelWidth;
+use crate::hud::PanelArea;
 use crate::nature::{HoveredTree, TreeView};
 use crate::ui_button::Interaction;
 use crate::units::selection::{OnScreen, UNIT_HEIGHT, unit_in_sprite};
@@ -396,7 +396,7 @@ fn detect(
         (With<crate::vehicles::VehicleView>, With<Hoverable>),
     >,
     mut hovered: ResMut<Hovered>,
-    (mut forced, panel): (Local<Option<Option<HoverTarget>>>, Res<PanelWidth>),
+    (mut forced, panel): (Local<Option<Option<HoverTarget>>>, Res<PanelArea>),
 ) {
     if let Some(target) =
         *forced.get_or_insert_with(|| std::env::var("HOVER").ok().and_then(|v| parse_target(&v)))
@@ -407,8 +407,8 @@ fn detect(
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
     // Nothing is hovered on the globe: its marks are flat pictures, the 3D world under them is not drawn.
-    let on_map =
-        cursor.filter(|c| c.x > panel.0 && !over_ui && !blueprint.is_active() && !rig.in_globe());
+    let on_map = cursor
+        .filter(|c| panel.on_map(*c) && !over_ui && !blueprint.is_active() && !rig.in_globe());
     // A model not drawn (not placed yet, kept out of sight by a script) is not hovered either.
     let shown: Vec<_> = views
         .iter()

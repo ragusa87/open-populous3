@@ -1,20 +1,17 @@
-//! The mana strip under the population strip, on every tab (docs/specs/ui-and-editor.md "Mana"): a
-//! "Mana" label, the mana the tribe holds (`GameMap::mana_held`), and a bar (`GameMap::mana`, spells.md "Mana") that is not `bank` against
+//! Our mana bar, on every tab (docs/specs/ui-and-editor.md "Mana"): the mana the tribe holds
+//! (`GameMap::mana_held`) written over a bar (`GameMap::mana`, spells.md "Mana") that is not `bank` against
 //! `MAX_MANA` (rev/economy.md "The mana bar (HUD)"): `ManaPool::advisor_fraction`, always full with
 //! nothing charging, otherwise how well last turn's income kept pace with the charging spell's own pacing
-//! estimate. A plain fill/track bar: the tribe's own accent colour filled (red, blinking, while mana is wasted), a fixed colour for the rest. No
-//! original icon identified for the label yet, so, like the population strip without one, text stands in.
+//! estimate. The fill is the tribe's own accent colour (red, blinking, while mana is wasted).
 
-use super::panel::{DARK_BROWN, INK, ManaStrip};
+use super::panel::ManaStrip;
+use super::style;
 use crate::sites::tribe_color;
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::mana::{Mana, ManaPool};
 use game_core::tribes::TribeId;
-
-/// The track's colour (tribe-independent): the fill is the tribe's own accent colour.
-const TRACK: Color = Color::srgba(0.18, 0.10, 0.03, 0.35);
 
 /// The fill while the bar flashes: mana was wasted.
 const WASTED: Color = Color::srgb(0.9, 0.1, 0.05);
@@ -35,7 +32,7 @@ pub struct ManaView {
 
 pub fn mana_view(pool: &ManaPool, held: Mana, owner: TribeId) -> ManaView {
     ManaView {
-        text: format_amount(held),
+        text: format!("Mana {}", format_amount(held)),
         share: pool.advisor_fraction() * 100.0,
         fill_color: tribe_color(owner),
     }
@@ -65,45 +62,8 @@ impl Plugin for ManaPlugin {
 fn spawn_strip(mut commands: Commands, strip: Query<Entity, With<ManaStrip>>) {
     let Ok(strip) = strip.single() else { return };
     commands.entity(strip).with_children(|s| {
-        s.spawn((
-            Text::new("Mana"),
-            TextFont {
-                font_size: FontSize::Px(12.0),
-                ..default()
-            },
-            TextColor(INK),
-        ));
-        s.spawn((
-            AmountText,
-            Text::new(""),
-            TextFont {
-                font_size: FontSize::Px(13.0),
-                ..default()
-            },
-            TextColor(INK),
-        ));
-        s.spawn((
-            Node {
-                flex_grow: 1.0,
-                height: px(10),
-                border: UiRect::all(px(1)),
-                ..default()
-            },
-            BackgroundColor(TRACK),
-            BorderColor::all(DARK_BROWN),
-        ))
-        .with_child((
-            Fill,
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(0),
-                top: px(0),
-                bottom: px(0),
-                width: percent(0),
-                ..default()
-            },
-            BackgroundColor(tribe_color(PLAYER)),
-        ));
+        s.spawn((Fill, style::bar_fill(tribe_color(PLAYER))));
+        s.spawn((AmountText, style::bar_text()));
     });
 }
 
@@ -134,7 +94,10 @@ mod tests {
     #[test]
     fn the_strip_shows_the_mana_held_grouped_by_thousands() {
         let text = |held| mana_view(&ManaPool::default(), Mana(held), TribeId::Blue).text;
-        assert_eq!((text(12_345).as_str(), text(0).as_str()), ("12,345", "0"));
+        assert_eq!(
+            (text(12_345).as_str(), text(0).as_str()),
+            ("Mana 12,345", "Mana 0")
+        );
     }
 
     #[test]

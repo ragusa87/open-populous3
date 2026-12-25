@@ -3,7 +3,7 @@
 //! P pauses, Shift + `+` / `-` (and the numpad's) change the speed; the pause menu cycles it; `GAME_SPEED=0..8`
 //! sets the start. A label at the top of the view shows it when not normal.
 
-use crate::hud::{PANEL_WIDTH, RightOfPanel};
+use crate::hud::RightOfPanel;
 use crate::keymap::{Shortcut, Shortcuts};
 use bevy::prelude::*;
 
@@ -142,7 +142,7 @@ fn spawn_label(mut commands: Commands) {
             Node {
                 position_type: PositionType::Absolute,
                 top: px(40),
-                left: px(PANEL_WIDTH),
+                left: px(0),
                 right: px(0),
                 justify_content: JustifyContent::Center,
                 ..default()

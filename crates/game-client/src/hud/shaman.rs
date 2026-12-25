@@ -1,7 +1,8 @@
-//! Shaman preview at the top of the panel: her current sprite (same pose and view as on the
-//! map, drawn x2), what she is doing and her health. Clicking it selects her alone and looks at her.
+//! Shaman preview on the panel: her current sprite (same pose and view as on the map, larger), and beside our own box
+//! what she is doing and her health. Clicking it selects her alone and looks at her.
 
-use super::panel::{INK, ShamanPreview};
+use super::panel::{ShamanPreview, ShamanStatus};
+use super::style;
 use crate::camera::CameraRig;
 use crate::ui_button::Interaction;
 use crate::units::selection::{Selection, selectable};
@@ -10,10 +11,9 @@ use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::unit::{Action, Unit};
 
-const SCALE: f32 = 2.0;
-/// Feet line, from the top of the box.
-const BASELINE: f32 = 98.0;
-const BAR_WIDTH: f32 = 90.0;
+/// The height our box shows, in her picture's pixels, and what is left under her feet.
+const HEIGHT: f32 = 50.0;
+const UNDER_FEET: f32 = 3.0;
 
 /// What the preview says about the shaman. Pure, so it is unit-tested.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,12 +33,12 @@ pub fn status(unit: Option<&Unit>) -> Status {
     };
     let title = match u.action {
         Action::Dead { left } => format!("Reincarnating in {}s", crate::sim_time::secs_left(left)),
-        a => a.name().to_string(),
+        a => format!("Shaman ({})", a.name()),
     };
     Status {
         title,
         health: u.health.current() as f32 / u.health.max() as f32,
-        health_text: format!("{}/{}", u.health.current(), u.health.max()),
+        health_text: format!("HP {} / {}", u.health.current(), u.health.max()),
     }
 }
 
@@ -72,65 +72,29 @@ impl Plugin for ShamanPreviewPlugin {
 
 fn spawn_preview(
     mut commands: Commands,
-    boxes: Query<(Entity, Has<CompactPreview>), With<ShamanPreview>>,
+    boxes: Query<Entity, With<ShamanPreview>>,
+    status: Query<Entity, With<ShamanStatus>>,
 ) {
-    let font = |size| TextFont {
-        font_size: FontSize::Px(size),
-        ..default()
-    };
-    for (b, compact) in &boxes {
-        commands.entity(b).with_children(|p| {
-            p.spawn((
-                PreviewSprite,
-                ImageNode::default(),
-                Node {
-                    position_type: PositionType::Absolute,
-                    ..default()
-                },
-            ));
-            if compact {
-                return;
-            }
-            p.spawn((
-                PreviewTitle,
-                Text::new(""),
-                font(12.0),
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(5),
-                    top: px(3),
-                    ..default()
-                },
-            ));
-            p.spawn(Node {
+    for b in &boxes {
+        commands.entity(b).with_child((
+            PreviewSprite,
+            ImageNode::default(),
+            Node {
                 position_type: PositionType::Absolute,
-                left: px(5),
-                right: px(5),
-                bottom: px(4),
-                column_gap: px(6),
-                align_items: AlignItems::Center,
                 ..default()
-            })
-            .with_children(|row| {
-                row.spawn((
-                    Node {
-                        width: px(BAR_WIDTH),
-                        height: px(7),
-                        padding: UiRect::all(px(1)),
-                        ..default()
-                    },
-                    BackgroundColor(INK),
-                ))
-                .with_child((
-                    PreviewHealthFill,
-                    Node {
-                        height: percent(100),
-                        width: percent(100),
-                        ..default()
-                    },
-                    BackgroundColor(health_color(1.0)),
-                ));
-                row.spawn((PreviewHealth, Text::new(""), font(11.0)));
+            },
+        ));
+    }
+    for s in &status {
+        commands.entity(s).with_children(|s| {
+            s.spawn((
+                PreviewTitle,
+                style::text("", 14.0, style::CREAM),
+                TextLayout::default().with_no_wrap(),
+            ));
+            s.spawn(style::bar_track()).with_children(|bar| {
+                bar.spawn((PreviewHealthFill, style::bar_fill(health_color(1.0))));
+                bar.spawn((PreviewHealth, style::bar_text()));
             });
         });
     }
@@ -161,7 +125,8 @@ fn update_preview(
     let width = size.map_or(190.0, |s| s.0.x);
     let (scale, baseline) = match size {
         Some((s, true)) => (s.y / COMPACT_HEIGHT, s.y - 2.0 * s.y / COMPACT_HEIGHT),
-        _ => (SCALE, BASELINE),
+        Some((s, false)) => (s.y / HEIGHT, s.y - UNDER_FEET * s.y / HEIGHT),
+        None => (1.0, 0.0),
     };
     for (mut image, mut node, mut vis) in &mut sprite {
         match unit
@@ -277,7 +242,7 @@ mod tests {
         let s = status(Some(&u));
         assert_eq!(
             (s.title.as_str(), s.health, s.health_text.as_str()),
-            ("Idle", 0.4, "800/2000")
+            ("Shaman (Idle)", 0.4, "HP 800 / 2000")
         );
         u.action = Action::Dead {
             left: game_core::time::Countdown::with_left(

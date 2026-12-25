@@ -105,6 +105,7 @@ fn spawn_veil(mut commands: Commands) {
     commands.spawn((
         Veil,
         crate::hud::RightOfPanel(0.0),
+        crate::hud::AbovePanel::Bottom(0.0),
         Node {
             bottom: px(0),
             ..over_the_map()

@@ -13,6 +13,7 @@
 
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::{ground_point, pick_ground};
+use crate::hud::PanelArea;
 use crate::ui_button::Interaction;
 use crate::units::{PLAYER, world_units};
 use crate::virtual_cursor::CursorLook;
@@ -266,14 +267,14 @@ pub(crate) fn put_mark_if_changed(
 pub(crate) fn cursor_on_map(
     windows: &Query<&Window>,
     ui: &Query<&Interaction>,
-    panel: f32,
+    panel: &PanelArea,
 ) -> Option<Vec2> {
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
     windows
         .iter()
         .next()
         .and_then(Window::cursor_position)
-        .filter(|c| c.x > panel && !over_ui)
+        .filter(|c| panel.on_map(*c) && !over_ui)
 }
 
 /// The cells a plan held over map position `at` (cells) takes, each with whether it can go there: a camp fire's
@@ -313,13 +314,15 @@ pub(crate) fn ground_under_mouse(
     map: &CurrentMap,
     rig: &CameraRig,
     params: &CurveParamsRes,
-    panel: f32,
+    panel: &PanelArea,
 ) -> Option<Vec2> {
     let c = cursor_on_map(windows, ui, panel)?;
     let (cam, at) = cams.iter().next()?;
     if let Some(g) = &rig.globe {
-        let view = cam.logical_viewport_size().filter(|_| g.listens())?;
-        let disc = crate::planet_view::projection::Disc::in_window(panel, view.x, view.y);
+        if !g.listens() {
+            return None;
+        }
+        let disc = crate::planet_view::projection::Disc::in_map(panel.map());
         return crate::planet_view::globe_mesh::cell_under(
             &disc,
             c,
@@ -356,7 +359,7 @@ fn blueprint_input(
     ui: Query<&Interaction>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
     rig: Res<CameraRig>,
-    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
+    (params, panel): (Res<CurveParamsRes>, Res<PanelArea>),
     map: Res<CurrentMap>,
     mut schedule: ResMut<crate::units::GameSchedule>,
     mut blueprint: ResMut<Blueprint>,
@@ -375,20 +378,20 @@ fn blueprint_input(
     let shift = codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     if mouse.just_pressed(MouseButton::Right)
         && shift
-        && cursor_on_map(&windows, &ui, panel.0).is_some()
+        && cursor_on_map(&windows, &ui, &panel).is_some()
     {
         // Shift + right click keeps the plan and removes the player's plan or camp fire under the cursor (rev/ui.md
         // "Holding a building plan").
-        if let Some(command) =
-            ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0).and_then(
-                |cell| crate::units::selection::shift_right_click(&map.0, world_units(cell), true),
-            )
+        if let Some(command) = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, &panel)
+            .and_then(|cell| {
+                crate::units::selection::shift_right_click(&map.0, world_units(cell), true)
+            })
         {
             schedule.issue(command);
         }
         return;
     }
-    if (mouse.just_pressed(MouseButton::Right) && cursor_on_map(&windows, &ui, panel.0).is_some())
+    if (mouse.just_pressed(MouseButton::Right) && cursor_on_map(&windows, &ui, &panel).is_some())
         || codes.just_pressed(KeyCode::Escape)
     {
         blueprint.put_away();
@@ -397,7 +400,7 @@ fn blueprint_input(
     if let (Some(Plan::Building(kind)), true) =
         (blueprint.plan, mouse.just_pressed(MouseButton::Left))
     {
-        let Some(cell) = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0)
+        let Some(cell) = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, &panel)
         else {
             return;
         };
@@ -425,7 +428,7 @@ fn blueprint_input(
         }
     }
     if blueprint.plan == Some(Plan::Campfire) && mouse.just_pressed(MouseButton::Left) {
-        let Some(cell) = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0)
+        let Some(cell) = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, &panel)
             .map(campfire_cell)
         else {
             return;
@@ -506,15 +509,14 @@ fn say_why_refused(
     windows: Query<&Window>,
     ui: Query<&Interaction>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
-    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
+    (params, panel): (Res<CurveParamsRes>, Res<PanelArea>),
     rig: Res<CameraRig>,
     (map, pinned): (Res<CurrentMap>, Res<PinnedAt>),
     mut label: Query<(&mut Text, &mut Node, &mut Visibility), With<RefusalLabel>>,
 ) {
     let why = match blueprint.plan {
         Some(Plan::Building(kind)) if *state.get() == crate::menu::AppState::Playing => {
-            let under_mouse =
-                ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0);
+            let under_mouse = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, &panel);
             let clicked = refused.shown_at(under_mouse);
             let at = pinned.0.or(under_mouse.filter(|_| clicked));
             at.and_then(|at| {
@@ -527,8 +529,7 @@ fn say_why_refused(
         _ => None,
     };
     // With no mouse (a screenshot's pinned plan), anywhere on the map.
-    let pointer =
-        cursor_on_map(&windows, &ui, panel.0).or(pinned.0.map(|_| Vec2::new(panel.0 + 40.0, 40.0)));
+    let pointer = cursor_on_map(&windows, &ui, &panel).or(pinned.0.map(|_| panel.map().min + 40.0));
     let shown = why.zip(pointer);
     let Ok((mut text, mut node, mut vis)) = label.single_mut() else {
         return;
@@ -560,7 +561,7 @@ fn draw_blueprint(
     windows: Query<&Window>,
     ui: Query<&Interaction>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
-    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
+    (params, panel): (Res<CurveParamsRes>, Res<PanelArea>),
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
     pinned: Res<PinnedAt>,
@@ -573,7 +574,7 @@ fn draw_blueprint(
         return;
     };
     let playing = *state.get() == crate::menu::AppState::Playing;
-    let under_mouse = || ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0);
+    let under_mouse = || ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, &panel);
     let ground = blueprint
         .plan
         .filter(|_| playing)

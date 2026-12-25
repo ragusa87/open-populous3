@@ -1,14 +1,12 @@
-//! The population strip under the shaman preview, on every tab (docs/specs/ui-and-editor.md
-//! "Population"): people icon, "population / room" and a bar from `GameMap::housing`, red and blinking
-//! once there is no room left.
+//! Our population bar, on every tab (docs/specs/ui-and-editor.md "Population"): "population / room" over a bar
+//! from `GameMap::housing`, red and blinking once there is no room left.
 
-use super::panel::{DARK_BROWN, INK, PopulationStrip};
-use crate::tooltip::IconImages;
+use super::panel::PopulationStrip;
+use super::style;
 use crate::units::PLAYER;
 use crate::world::CurrentMap;
 use bevy::prelude::*;
 use game_core::headcount::Housing;
-use pop3_format::catalog::PEOPLE_ICON;
 
 /// The fill's colour, red when full.
 const ROOM_LEFT: Color = Color::srgb(0.27, 0.59, 0.24);
@@ -22,13 +20,12 @@ struct CountText;
 #[derive(Component)]
 struct Fill;
 
-/// What the strip shows: "population / room", the bar's share in percent, full, over the room.
+/// What the strip shows: "population / room", the bar's share in percent, full.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StripView {
     pub text: String,
     pub share: f32,
     pub full: bool,
-    pub over: bool,
 }
 
 pub fn strip_view(h: &Housing) -> StripView {
@@ -39,10 +36,9 @@ pub fn strip_view(h: &Housing) -> StripView {
         (h.population as f32 * 100.0 / room as f32).min(100.0)
     };
     StripView {
-        text: format!("{} / {}", h.population, room),
+        text: format!("People {} / {}", h.population, room),
         share,
         full: h.full(),
-        over: h.population > room,
     }
 }
 
@@ -55,83 +51,25 @@ impl Plugin for PopulationPlugin {
     }
 }
 
-fn spawn_strip(
-    mut commands: Commands,
-    strip: Query<Entity, With<PopulationStrip>>,
-    mut icons: ResMut<IconImages>,
-    mut images: ResMut<Assets<Image>>,
-) {
+fn spawn_strip(mut commands: Commands, strip: Query<Entity, With<PopulationStrip>>) {
     let Ok(strip) = strip.single() else { return };
-    let icon = icons.sprite(PEOPLE_ICON, &mut images);
     commands.entity(strip).with_children(|s| {
-        match icon {
-            Some((image, size)) => {
-                s.spawn((
-                    ImageNode::new(image),
-                    Node {
-                        width: px(size.x),
-                        height: px(size.y),
-                        ..default()
-                    },
-                ));
-            }
-            None => {
-                s.spawn((
-                    Text::new("Pop"),
-                    TextFont {
-                        font_size: FontSize::Px(12.0),
-                        ..default()
-                    },
-                    TextColor(INK),
-                ));
-            }
-        }
-        s.spawn((
-            CountText,
-            Text::new(""),
-            TextFont {
-                font_size: FontSize::Px(13.0),
-                ..default()
-            },
-            TextColor(INK),
-        ));
-        s.spawn((
-            Node {
-                flex_grow: 1.0,
-                height: px(10),
-                border: UiRect::all(px(1)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.18, 0.10, 0.03, 0.35)),
-            BorderColor::all(DARK_BROWN),
-        ))
-        .with_child((
-            Fill,
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(0),
-                top: px(0),
-                bottom: px(0),
-                width: percent(0),
-                ..default()
-            },
-            BackgroundColor(ROOM_LEFT),
-        ));
+        s.spawn((Fill, style::bar_fill(ROOM_LEFT)));
+        s.spawn((CountText, style::bar_text()));
     });
 }
 
 fn update_strip(
     time: Res<Time>,
     map: Res<CurrentMap>,
-    mut text: Query<(&mut Text, &mut TextColor), With<CountText>>,
+    mut text: Query<&mut Text, With<CountText>>,
     mut fill: Query<(&mut Node, &mut BackgroundColor), With<Fill>>,
 ) {
     let view = strip_view(&map.0.housing(PLAYER));
-    for (mut t, mut color) in &mut text {
+    for mut t in &mut text {
         if t.0 != view.text {
             t.0.clone_from(&view.text);
         }
-        color.set_if_neq(TextColor(if view.over { NO_ROOM } else { INK }));
     }
     let lit = !view.full || (time.elapsed_secs() * BLINK_HZ).fract() < 0.5;
     let shown = match (view.full, lit) {
@@ -155,21 +93,24 @@ mod tests {
             huts: [3, 2, 1],
             population: 23,
         });
-        assert_eq!(view.text, "23 / 32", "the huts' 26 plus the flat base of 6");
+        assert_eq!(
+            view.text, "People 23 / 32",
+            "the huts' 26 plus the flat base of 6"
+        );
         assert!((view.share - 71.875).abs() < 0.1);
-        assert!(!view.full && !view.over);
+        assert!(!view.full);
         let at = strip_view(&Housing {
             huts: [1, 0, 0],
             population: 9,
         });
-        assert!(at.full && !at.over, "the hut's 3 plus the flat base of 6");
+        assert!(at.full, "the hut's 3 plus the flat base of 6");
         let over = strip_view(&Housing {
             huts: [0; 3],
             population: 7,
         });
         assert_eq!(
-            (over.text.as_str(), over.share, over.full, over.over),
-            ("7 / 6", 100.0, true, true),
+            (over.text.as_str(), over.share, over.full),
+            ("People 7 / 6", 100.0, true),
             "the flat base alone, exceeded"
         );
     }

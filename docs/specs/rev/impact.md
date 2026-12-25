@@ -501,7 +501,7 @@ Part of the original engine analysis ([index](README.md)).
   boat and balloon rows count vehicles carrying a type, not people, and are hidden unless enabled; right click
   cycles the camera through the cell's followers; the Commandee toggle limits counts and picks to 24 cells.
   "Followers page".
-- ui-and-editor.md "Left panel": the original's panel is 100/640 of the screen (ours: a fixed 204 px), with
+- ui-and-editor.md "Panel": the original's panel is 100/640 of the screen (ours: a fixed 204 px), with
   the minimap on top, a followers row of counts on every page (0 = an almost invisible cell), the Commandee
   toggle (counts and picks limited to 24 cells of the camera), the shaman's vertical life bar, and colour buttons
   for the other tribes; tooltips after about 1 s. Same section.

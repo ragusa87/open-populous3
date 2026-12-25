@@ -1,7 +1,8 @@
 //! F2 view menu: pick a camera/terrain preset (distance, tilt, relief, curvature), and tune the relief and the
 //! object scales step by step, applied live.
 
-use super::panel::{DARK_BROWN, INK, PANEL_WIDTH, PARCHMENT, RightOfPanel};
+use super::style::{BRONZE, CREAM, SLATE};
+use super::{PanelLook, RightOfPanel};
 use crate::camera::{CameraRig, CurveParamsRes};
 use crate::camera::{GROUND_DISTANCE, GROUND_PITCH_DEG};
 use crate::object_scale::{ObjectGroup, ObjectScale};
@@ -215,7 +216,36 @@ impl Plugin for ViewMenuPlugin {
     }
 }
 
-fn spawn_menu(mut commands: Commands) {
+/// The menu's colours: over the original's parchment panel, or our slate one.
+struct Palette {
+    fill: Color,
+    edge: Color,
+    ink: Color,
+    active: Color,
+    hovered: Color,
+}
+
+fn palette(look: PanelLook) -> Palette {
+    match look {
+        PanelLook::Original => Palette {
+            fill: Color::srgb(0.80, 0.56, 0.20),
+            edge: Color::srgb(0.30, 0.18, 0.06),
+            ink: Color::srgb(0.18, 0.10, 0.03),
+            active: Color::srgb(1.0, 0.82, 0.40),
+            hovered: Color::srgb(0.95, 0.72, 0.32),
+        },
+        PanelLook::Ours => Palette {
+            fill: SLATE,
+            edge: BRONZE,
+            ink: CREAM,
+            active: Color::srgb(0.20, 0.42, 0.56),
+            hovered: SLATE.lighter(0.10),
+        },
+    }
+}
+
+fn spawn_menu(mut commands: Commands, look: Res<PanelLook>) {
+    let colours = palette(*look);
     let text = |s: &str, size: f32| {
         (
             Text::new(s),
@@ -223,7 +253,7 @@ fn spawn_menu(mut commands: Commands) {
                 font_size: FontSize::Px(size),
                 ..default()
             },
-            TextColor(INK),
+            TextColor(colours.ink),
         )
     };
     commands
@@ -233,7 +263,7 @@ fn spawn_menu(mut commands: Commands) {
             Node {
                 position_type: PositionType::Absolute,
                 top: px(84),
-                left: px(PANEL_WIDTH + 10.0),
+                left: px(10.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(4),
                 padding: UiRect::all(px(8)),
@@ -241,8 +271,8 @@ fn spawn_menu(mut commands: Commands) {
                 display: Display::None,
                 ..default()
             },
-            BackgroundColor(PARCHMENT),
-            BorderColor::all(DARK_BROWN),
+            BackgroundColor(colours.fill),
+            BorderColor::all(colours.edge),
             GlobalZIndex(10),
         ))
         .with_children(|menu| {
@@ -257,8 +287,8 @@ fn spawn_menu(mut commands: Commands) {
                         border: UiRect::all(px(2)),
                         ..default()
                     },
-                    BackgroundColor(PARCHMENT),
-                    BorderColor::all(DARK_BROWN),
+                    BackgroundColor(colours.fill),
+                    BorderColor::all(colours.edge),
                 ))
                 .with_children(|b| {
                     b.spawn(text(p.name, 14.0));
@@ -291,8 +321,8 @@ fn spawn_menu(mut commands: Commands) {
                                 border: UiRect::all(px(2)),
                                 ..default()
                             },
-                            BackgroundColor(PARCHMENT),
-                            BorderColor::all(DARK_BROWN),
+                            BackgroundColor(colours.fill),
+                            BorderColor::all(colours.edge),
                             children![text(label, 14.0)],
                         ));
                         if delta < 0.0 {
@@ -370,7 +400,7 @@ fn knob_clicks(
 
 #[allow(clippy::too_many_arguments)]
 fn menu_visuals(
-    menu: Res<ViewMenu>,
+    (menu, look): (Res<ViewMenu>, Res<PanelLook>),
     params: Res<CurveParamsRes>,
     rig: Res<CameraRig>,
     mut root: Query<&mut Node, With<MenuRoot>>,
@@ -393,18 +423,19 @@ fn menu_visuals(
     if !menu.open {
         return;
     }
+    let colours = palette(*look);
     for (b, interaction, mut bg) in &mut buttons {
         bg.0 = match (menu.active == Some(b.0), interaction) {
-            (true, _) => Color::srgb(1.0, 0.82, 0.40),
-            (_, Interaction::Hovered) => Color::srgb(0.95, 0.72, 0.32),
-            _ => PARCHMENT,
+            (true, _) => colours.active,
+            (_, Interaction::Hovered) => colours.hovered,
+            _ => colours.fill,
         };
     }
     for (interaction, mut bg) in &mut knob_buttons {
         bg.0 = if *interaction == Interaction::None {
-            PARCHMENT
+            colours.fill
         } else {
-            Color::srgb(0.95, 0.72, 0.32)
+            colours.hovered
         };
     }
     for (v, mut t) in &mut values {

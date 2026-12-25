@@ -1,6 +1,6 @@
 //! Spells tab: a grid of tiles mirroring the player's `SpellBook`.
-//! Tile states: empty (hidden), "?" (discoverable), gray with uses left (provided),
-//! gold with charge pips + recharge bar (known), gold marked "free" (unlimited, sandbox). Click selects (not a "?"),
+//! Tile states: empty (hidden), "?" (discoverable), gray with uses left (provided), the spell's own
+//! colour with charge pips + recharge bar (known), marked "free" (unlimited, sandbox). Click selects (not a "?"),
 //! right click pauses / resumes a known spell's recharge (it then takes no mana).
 //! Spells cast on a spot (`ground_spell`, Teleport) are aimed with the mouse: the cursor shows the
 //! spell, grayed where it cannot apply; left click casts and puts the spell away (back to the arrow
@@ -11,7 +11,8 @@
 //! wherever it stood the moment the cast landed. The other spells are cast with C (demo: uses a
 //! charge, the shaman jumps).
 
-use super::panel::{DARK_BROWN, ICON_ON_PANEL, ICON_OVER_WORLD, INK, PANEL_WIDTH, TabContent};
+use super::panel::{ICON_OVER_WORLD, TabContent};
+use super::style::{self, CREAM, EDGE, EDGE_LIGHT, GOLD, SLATE_DARK, shade};
 use crate::audio::{PlaySound, SoundCue};
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::grounded::pick_ground;
@@ -35,9 +36,9 @@ pub enum TileStyle {
     Empty,
     /// To discover: "?".
     Unknown,
-    /// A gift (uses found on the map, no recharge): light grey.
+    /// A gift (uses found on the map, no recharge): grey.
     Gift,
-    /// The tribe's own spell: the panel's yellow.
+    /// The tribe's own spell: in the spell's colour (`colour`).
     Own,
 }
 
@@ -176,13 +177,44 @@ pub fn ground_spell(kind: SpellKind, at: (u16, u16), origin: (u16, u16)) -> Opti
     Spell::aimed(kind, at, origin)
 }
 
-/// Where a god's spells start (`GameMap::shaman_omni`): the bottom middle of the map view, right of the panel
+/// Where a god's spells start (`GameMap::shaman_omni`): the bottom middle of `map`, the view without the panel
 /// (window pixels).
-pub fn view_bottom_middle(window: Vec2) -> Vec2 {
-    Vec2::new(PANEL_WIDTH + (window.x - PANEL_WIDTH) / 2.0, window.y - 1.0)
+pub fn view_bottom_middle(map: Rect) -> Vec2 {
+    Vec2::new(map.center().x, map.max.y - 1.0)
 }
 
-/// The panel's spells, row by row, each row centred, as on the original's panel.
+/// Our bar's spells, in its two rows, about from the first learnt to the mightiest.
+pub const OUR_ROWS: [&[SpellKind]; 2] = {
+    use SpellKind::*;
+    [
+        &[
+            Blast,
+            Convert,
+            Swarm,
+            Invisibility,
+            MagicalShield,
+            LandBridge,
+            Lightning,
+            Hypnotism,
+            Whirlwind,
+            GhostArmy,
+        ],
+        &[
+            Swamp,
+            Flatten,
+            Erosion,
+            Earthquake,
+            Firestorm,
+            AngelOfDeath,
+            Volcano,
+            Bloodlust,
+            Armageddon,
+            Teleport,
+        ],
+    ]
+};
+
+/// The original panel's spells, row by row, each row centred.
 pub const ROWS: [&[SpellKind]; 6] = {
     use SpellKind::*;
     [
@@ -198,8 +230,22 @@ pub const ROWS: [&[SpellKind]; 6] = {
 /// A hidden spell that takes another's place on the panel when the level gives it: Bloodlust, Ghost Army's.
 pub const STAND_INS: [(SpellKind, SpellKind); 1] = [(SpellKind::Bloodlust, SpellKind::GhostArmy)];
 
-/// Under the rows: Teleport, a sandbox spell, in a row shown only when the book has it.
-pub const SANDBOX_ROW: [SpellKind; 1] = [SpellKind::Teleport];
+/// A spell's colour behind its icon on our bar.
+fn colour(kind: SpellKind) -> Color {
+    use SpellKind::*;
+    match kind {
+        Blast | Firestorm | Volcano => Color::srgb(0.66, 0.24, 0.12),
+        Bloodlust | Armageddon => Color::srgb(0.52, 0.11, 0.13),
+        Swarm => Color::srgb(0.62, 0.46, 0.10),
+        Erosion | Earthquake | Flatten => Color::srgb(0.50, 0.33, 0.18),
+        Swamp => Color::srgb(0.27, 0.42, 0.18),
+        LandBridge => Color::srgb(0.12, 0.45, 0.43),
+        Lightning | Whirlwind => Color::srgb(0.18, 0.33, 0.62),
+        MagicalShield | Invisibility | Teleport => Color::srgb(0.12, 0.44, 0.62),
+        Convert | Hypnotism => Color::srgb(0.45, 0.25, 0.60),
+        AngelOfDeath | GhostArmy => Color::srgb(0.32, 0.30, 0.46),
+    }
+}
 
 /// The panel's icon of a spell (`hfx0-0.dat` 1057-1074, drawn in the panel's dark ink): Armageddon's scales at 1057,
 /// models 2-17 in order from 1058 (Blast; Angel of Death, 13, is 1069), Teleport at 1074. None for the spells without
@@ -225,9 +271,6 @@ pub fn reward_glyph(kind: SpellKind) -> usize {
         k => 1056 + k.model() as usize,
     }
 }
-
-/// The panel's "?" of a spell to discover (`hfx0-0.dat`; 1056 is the same, smaller), drawn as it is.
-pub const UNKNOWN_GLYPH: usize = 1055;
 
 /// The panel's icon of a spell without the original files, under `assets/`.
 pub fn generated_glyph_asset(kind: SpellKind) -> String {
@@ -256,19 +299,9 @@ pub fn generated_glyph_asset(kind: SpellKind) -> String {
     format!("icons/spells/{name}.png")
 }
 
-/// A tile's width and height, pixels.
-const TILE: f32 = 58.0;
-
-/// The icon's height on its tile, pixels: less with a badge written under it.
-fn icon_height(badge: bool) -> f32 {
-    if badge { 24.0 } else { 34.0 }
-}
-
-/// The special spell with its own full-width tile under the rows, kept free even while hidden so
-/// the panel never has to make room for it.
-pub fn is_special(kind: SpellKind) -> bool {
-    kind == SpellKind::Armageddon
-}
+/// Our tiles' width at most, and their icon's height, pixels.
+const TILE_WIDTH: f32 = 82.0;
+const ICON: f32 = 30.0;
 
 /// The slot (index in `slots`) of `kind`.
 fn slot_of(slots: &[SpellSlot], kind: SpellKind) -> Option<usize> {
@@ -415,8 +448,8 @@ fn spawn_tab(
     }
 }
 
-/// A row or tile of the panel shown only while the player's book has one of these spells (Teleport's row,
-/// Bloodlust's tile).
+/// A row or tile of the panel shown only while the player's book has one of these spells (Teleport's on
+/// the original panel, Bloodlust's).
 #[derive(Component)]
 pub(super) struct GivenOnly(pub Vec<usize>);
 
@@ -425,157 +458,111 @@ pub(super) struct GivenOnly(pub Vec<usize>);
 pub(super) struct UnlessGiven(pub usize);
 
 fn spawn_spells(c: &mut ChildSpawnerCommands, slots: &[SpellSlot]) {
-    let row = Node {
-        flex_direction: FlexDirection::Row,
-        justify_content: JustifyContent::Center,
-        column_gap: px(4),
-        ..default()
-    };
     c.spawn(Node {
         flex_direction: FlexDirection::Column,
+        width: percent(100),
         row_gap: px(4),
         ..default()
     })
     .with_children(|rows| {
-        for kinds in ROWS {
-            rows.spawn(row.clone()).with_children(|r| {
-                for &kind in kinds.iter() {
+        for kinds in OUR_ROWS {
+            rows.spawn(Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                column_gap: px(4),
+                ..default()
+            })
+            .with_children(|r| {
+                for &kind in kinds {
                     let Some(i) = slot_of(slots, kind) else {
                         continue;
                     };
-                    let stand_in = STAND_INS
-                        .iter()
-                        .find(|s| s.1 == kind)
-                        .and_then(|s| slot_of(slots, s.0));
-                    if let Some(j) = stand_in {
-                        spawn_tile(r, j, px(TILE)).insert(GivenOnly(vec![j]));
-                    }
-                    let mut tile = spawn_tile(r, i, px(TILE));
-                    if let Some(j) = stand_in {
-                        tile.insert(UnlessGiven(j));
-                    }
+                    spawn_tile(r, i);
                 }
             });
-        }
-        let sandbox: Vec<usize> = SANDBOX_ROW
-            .iter()
-            .filter_map(|&k| slot_of(slots, k))
-            .collect();
-        rows.spawn((row.clone(), GivenOnly(sandbox.clone())))
-            .with_children(|r| {
-                for &i in &sandbox {
-                    spawn_tile(r, i, px(TILE));
-                }
-            });
-        // The special spell has a row of its own, the whole width.
-        for i in (0..slots.len()).filter(|&i| is_special(slots[i].kind)) {
-            spawn_tile(rows, i, percent(100));
         }
     });
-    c.spawn((
-        SpellInfo,
-        Text::new(""),
-        TextFont {
-            font_size: FontSize::Px(12.0),
-            ..default()
-        },
-        TextColor(INK),
-        Node {
-            min_height: px(48),
-            ..default()
-        },
-    ));
+    c.spawn((SpellInfo, style::info_box()));
 }
 
-/// The tile of slot `i`, `width` wide: its charge dots on top, its icon taking most of the room, its charge bar at
-/// the bottom (`progress_bar`, as a training unit's).
-fn spawn_tile<'a>(
-    parent: &'a mut ChildSpawnerCommands,
-    i: usize,
-    width: Val,
-) -> EntityCommands<'a> {
+/// The tile of slot `i`: its charge dots and badge on top, its icon, its name, and its charge bar at the bottom
+/// (`progress_bar`, as a training unit's).
+fn spawn_tile<'a>(parent: &'a mut ChildSpawnerCommands, i: usize) -> EntityCommands<'a> {
     let mut tile = parent.spawn((
         Tile(i),
         crate::ui_button::button(),
         Node {
-            width,
-            height: px(TILE),
+            flex_grow: 1.0,
+            flex_basis: px(0),
+            min_width: px(0),
+            max_width: px(TILE_WIDTH),
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            padding: UiRect::all(px(3)),
+            padding: UiRect::axes(px(3), px(2)),
             border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(4)),
+            overflow: Overflow::clip(),
             ..default()
         },
-        BackgroundColor(Color::NONE),
+        BackgroundGradient::default(),
         BorderColor::all(Color::NONE),
     ));
     tile.with_children(|tile| {
         tile.spawn(Node {
-            column_gap: px(3),
+            width: percent(100),
             height: px(DOT),
+            column_gap: px(2),
+            align_items: AlignItems::Center,
             ..default()
         })
         .with_children(|row| {
             for n in 0..MAX_CHARGES {
-                let dot = Node {
-                    width: px(DOT),
-                    height: px(DOT),
-                    border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::MAX,
-                    ..default()
-                };
                 row.spawn((
                     DotView(i, n),
-                    dot,
+                    Node {
+                        width: px(DOT),
+                        height: px(DOT),
+                        flex_shrink: 0.0,
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
                     BackgroundColor(Color::NONE),
                     BorderColor::all(Color::NONE),
                 ));
             }
-        });
-        tile.spawn(Node {
-            flex_grow: 1.0,
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        })
-        .with_children(|icon| {
-            icon.spawn((
-                TileIcon(i),
-                ImageNode::default().with_color(INK),
-                Node {
-                    display: Display::None,
-                    height: px(icon_height(false)),
-                    ..default()
-                },
-            ));
-            icon.spawn((
-                TileLabel(i),
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(13.0),
-                    ..default()
-                },
-                TextColor(INK),
-            ));
-            icon.spawn((
+            row.spawn((
                 TileBadge(i),
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(10.0),
+                style::text("", 9.0, GOLD),
+                TextLayout::default().with_no_wrap(),
+                Node {
+                    margin: UiRect::left(auto()),
                     ..default()
                 },
-                TextColor(INK),
             ));
         });
+        tile.spawn((
+            TileIcon(i),
+            ImageNode::default().with_color(CREAM),
+            Node {
+                display: Display::None,
+                height: px(ICON),
+                ..default()
+            },
+        ));
+        tile.spawn((
+            TileLabel(i),
+            style::text("", NAME, CREAM),
+            TextLayout::default().with_no_wrap(),
+        ));
         let bar = crate::progress_bar::ProgressBar::horizontal(crate::progress_bar::FILL, true);
         crate::progress_bar::spawn(
             tile,
             bar,
             Node {
                 width: percent(100),
-                height: px(4),
+                height: px(3),
                 ..default()
             },
         )
@@ -609,28 +596,45 @@ fn show_given_rows(
     }
 }
 
-/// A charge dot's size, pixels, and its colours: loaded, gifted, and a hollow's (a dark pit, a lit lower rim).
+/// The size of a tile's name, and of the "?" of a spell to discover.
+const NAME: f32 = 10.0;
+const UNKNOWN: f32 = 22.0;
+
+/// A charge dot's size, pixels, and its colours: loaded, gifted, and a hollow's (a dark pit).
 const DOT: f32 = 8.0;
-const LOADED: Color = Color::srgb(0.25, 0.55, 1.0);
-const GIFTED: Color = Color::srgb(0.85, 0.15, 0.1);
-const HOLLOW: Color = Color::srgba(0.0, 0.0, 0.0, 0.3);
-const HOLLOW_RIM: Color = Color::srgba(0.30, 0.18, 0.06, 0.6);
+const LOADED: Color = Color::srgb(0.35, 0.68, 1.0);
+const GIFTED: Color = Color::srgb(0.95, 0.25, 0.18);
+const HOLLOW: Color = Color::srgba(0.0, 0.0, 0.0, 0.45);
 
 /// A dot's fill and rim.
 fn dot_colors(dot: Dot) -> (Color, Color) {
     match dot {
-        Dot::Loaded => (LOADED, DARK_BROWN),
-        Dot::Gift => (GIFTED, DARK_BROWN),
-        Dot::Empty => (HOLLOW, HOLLOW_RIM),
+        Dot::Loaded => (LOADED, EDGE),
+        Dot::Gift => (GIFTED, EDGE),
+        Dot::Empty => (HOLLOW, Color::WHITE.with_alpha(0.25)),
     }
 }
 
-fn style_colors(style: TileStyle) -> (Color, Color) {
+/// A tile's fill, and its edge while neither hovered nor selected.
+fn tile_colors(style: TileStyle, kind: SpellKind, hovered: bool) -> (BackgroundGradient, Color) {
+    let lit = |c: Color| if hovered { c.lighter(0.08) } else { c };
     match style {
-        TileStyle::Empty => (Color::srgba(0.0, 0.0, 0.0, 0.10), Color::NONE),
-        TileStyle::Unknown => (Color::srgb(0.36, 0.24, 0.10), DARK_BROWN),
-        TileStyle::Gift => (Color::srgb(0.80, 0.80, 0.78), Color::srgb(0.35, 0.35, 0.35)),
-        TileStyle::Own => (super::panel::PARCHMENT, DARK_BROWN),
+        TileStyle::Empty => {
+            let hollow = Color::BLACK.with_alpha(0.18);
+            (shade(hollow, hollow), Color::NONE)
+        }
+        TileStyle::Unknown => (shade(SLATE_DARK, EDGE), EDGE),
+        TileStyle::Gift => {
+            let grey = lit(Color::srgb(0.50, 0.53, 0.56));
+            (
+                shade(grey, grey.mix(&EDGE, 0.45)),
+                Color::srgb(0.75, 0.78, 0.80),
+            )
+        }
+        TileStyle::Own => {
+            let c = lit(colour(kind));
+            (shade(c, c.mix(&EDGE, 0.45)), EDGE_LIGHT)
+        }
     }
 }
 
@@ -716,7 +720,7 @@ fn aim_and_cast(
     windows: Query<&Window>,
     ui: Query<&Interaction>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
-    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
+    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelArea>),
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
     mut schedule: ResMut<crate::units::GameSchedule>,
@@ -726,7 +730,7 @@ fn aim_and_cast(
 ) {
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui);
+    let on_map = cursor.filter(|c| panel.on_map(*c) && !over_ui);
     let (Some(kind), Some(c)) = (selected.0, on_map) else {
         // Only its own look: a blueprint sets the cursor too.
         if matches!(*look, CursorLook::Spell { .. }) {
@@ -752,8 +756,7 @@ fn aim_and_cast(
         })
     };
     let origin = if map.0.shaman_omni {
-        let window = windows.iter().next().map(|w| w.size()).unwrap_or_default();
-        world_units(pick(view_bottom_middle(window)).unwrap_or(rig.focus))
+        world_units(pick(view_bottom_middle(panel.map())).unwrap_or(rig.focus))
     } else {
         map.0.shaman_of(PLAYER).map_or((0, 0), |u| (u.x, u.z))
     };
@@ -786,11 +789,16 @@ fn update_tiles(
     map: Res<CurrentMap>,
     selected: Res<SelectedSpell>,
     mut tiles: Query<
-        (&Tile, &Interaction, &mut BackgroundColor, &mut BorderColor),
+        (
+            &Tile,
+            &Interaction,
+            &mut BackgroundGradient,
+            &mut BorderColor,
+        ),
         (Without<DotView>, Without<super::original_panel::Framed>),
     >,
     mut labels: Query<
-        (&TileLabel, &mut Text, &mut TextFont, &mut Node),
+        (&TileLabel, &mut Text, &mut TextFont),
         (Without<TileBadge>, Without<TileIcon>, Without<DotView>),
     >,
     mut badges: Query<(&TileBadge, &mut Text), Without<TileLabel>>,
@@ -798,11 +806,7 @@ fn update_tiles(
         (&TileIcon, &mut ImageNode, &mut Node),
         (Without<TileLabel>, Without<DotView>),
     >,
-    (mut icons, mut images, generated): (
-        ResMut<crate::tooltip::IconImages>,
-        ResMut<Assets<Image>>,
-        Res<GeneratedSpellIcons>,
-    ),
+    generated: Res<GeneratedSpellIcons>,
     mut dot_views: Query<
         (&DotView, &mut BackgroundColor, &mut BorderColor, &mut Node),
         Without<Tile>,
@@ -817,41 +821,25 @@ fn update_tiles(
     let views: Vec<TileView> = book.slots.iter().map(tile_view).collect();
     for (tile, interaction, mut bg, mut border) in &mut tiles {
         let v = &views[tile.0];
-        let (fill, edge) = style_colors(v.style);
-        bg.set_if_neq(BackgroundColor(fill));
+        let hovered = *interaction != Interaction::None;
+        let (fill, edge) = tile_colors(v.style, book.slots[tile.0].kind, hovered);
+        bg.set_if_neq(fill);
         let is_selected =
             selected.0 == Some(book.slots[tile.0].kind) && v.style != TileStyle::Empty;
         border.set_if_neq(BorderColor::all(
             match (is_selected, interaction, v.style) {
-                (true, _, _) => Color::WHITE,
+                (true, _, _) => GOLD,
                 (_, _, TileStyle::Empty) => Color::NONE,
-                (_, Interaction::Hovered, _) => Color::srgb(1.0, 0.95, 0.7),
+                (_, Interaction::Hovered, _) => CREAM,
                 _ => edge,
             },
         ));
     }
-    // The original glyph when there is one, else the generated one (`GeneratedSpellIcons`) in
-    // black, else the spell's name. A known spell's original glyph in dark ink, a "?" as it is.
-    let glyph = |i: usize,
-                 icons: &mut crate::tooltip::IconImages,
-                 images: &mut Assets<Image>,
-                 generated: &GeneratedSpellIcons| {
-        match views[i].style {
-            TileStyle::Own | TileStyle::Gift => {
-                let kind = book.slots[i].kind;
-                let original = panel_glyph(kind)
-                    .and_then(|index| icons.sprite(index, images))
-                    .map(|g| (g.0, INK));
-                original.or_else(|| generated.0.get(&kind).map(|h| (h.clone(), ICON_ON_PANEL)))
-            }
-            TileStyle::Unknown => icons
-                .sprite(UNKNOWN_GLYPH, images)
-                .map(|g| (g.0, Color::WHITE)),
-            TileStyle::Empty => None,
-        }
-    };
-    for (g, mut image, mut node) in &mut glyphs {
-        let shown = glyph(g.0, &mut icons, &mut images, &generated);
+    for (icon, mut image, mut node) in &mut glyphs {
+        let shown = match views[icon.0].style {
+            TileStyle::Own | TileStyle::Gift => generated.0.get(&book.slots[icon.0].kind),
+            TileStyle::Unknown | TileStyle::Empty => None,
+        };
         let display = if shown.is_some() {
             Display::Flex
         } else {
@@ -860,32 +848,20 @@ fn update_tiles(
         if node.display != display {
             node.display = display;
         }
-        let height = px(icon_height(views[g.0].badge.is_some()));
-        if node.height != height {
-            node.height = height;
-        }
-        if let Some((h, ink)) = shown.filter(|(h, ink)| image.image != *h || image.color != *ink) {
-            (image.image, image.color) = (h, ink);
+        if let Some(h) = shown.filter(|h| image.image != **h) {
+            image.image = h.clone();
         }
     }
-    for (l, mut text, mut font, mut node) in &mut labels {
+    for (l, mut text, mut font) in &mut labels {
         let v = &views[l.0];
-        let display = if glyph(l.0, &mut icons, &mut images, &generated).is_some() {
-            Display::None
-        } else {
-            Display::Flex
-        };
-        if node.display != display {
-            node.display = display;
-        }
         if text.0 != v.label {
             text.0 = v.label.to_string();
+            font.font_size = FontSize::Px(if v.style == TileStyle::Unknown {
+                UNKNOWN
+            } else {
+                NAME
+            });
         }
-        font.font_size = FontSize::Px(if v.style == TileStyle::Unknown {
-            22.0
-        } else {
-            13.0
-        });
     }
     for (b, mut text) in &mut badges {
         let badge = views[b.0].badge.clone().unwrap_or_default();
@@ -942,12 +918,11 @@ fn update_info(
         .find(|(_, i)| **i == Interaction::Hovered)
         .map(|(t, _)| &book.slots[t.0]);
     let selected = selected.0.and_then(|k| book.slot(k));
-    let text = hovered
-        .or(selected)
-        .map(describe)
-        .unwrap_or_else(|| "Click a spell to select it.".into());
+    let text = hovered.or(selected).map(describe).unwrap_or_default();
     for mut t in &mut info {
-        t.0.clone_from(&text);
+        if t.0 != text {
+            t.0.clone_from(&text);
+        }
     }
 }
 
@@ -1144,8 +1119,8 @@ mod tests {
 
     #[test]
     fn a_gods_spells_start_at_the_bottom_middle_of_the_view() {
-        let at = view_bottom_middle(Vec2::new(PANEL_WIDTH + 800.0, 600.0));
-        assert_eq!(at, Vec2::new(PANEL_WIDTH + 400.0, 599.0));
+        let at = view_bottom_middle(Rect::new(200.0, 0.0, 1000.0, 600.0));
+        assert_eq!(at, Vec2::new(600.0, 599.0));
     }
 
     #[test]
@@ -1188,16 +1163,19 @@ mod tests {
 
     #[test]
     fn every_spell_has_one_place_on_the_panel() {
-        let placed: Vec<SpellKind> = ROWS
-            .iter()
-            .flat_map(|r| r.iter().copied())
-            .chain(SANDBOX_ROW)
-            .chain(STAND_INS.map(|s| s.0))
-            .chain(SpellKind::ALL.into_iter().filter(|&k| is_special(k)))
-            .collect();
-        for kind in SpellKind::ALL {
-            assert_eq!(placed.iter().filter(|&&k| k == kind).count(), 1, "{kind:?}");
-        }
+        let once = |rows: &[&[SpellKind]], others: &[SpellKind]| {
+            for kind in SpellKind::ALL {
+                let places = rows.iter().flat_map(|r| r.iter()).chain(others);
+                assert_eq!(places.filter(|&&k| k == kind).count(), 1, "{kind:?}");
+            }
+        };
+        let bloodlust = STAND_INS[0].0;
+        once(&OUR_ROWS, &[]);
+        assert_eq!(OUR_ROWS.map(|r| r.len()), [10, 10], "the same columns");
+        once(
+            &ROWS,
+            &[bloodlust, SpellKind::Teleport, SpellKind::Armageddon],
+        );
         assert_eq!(ROWS.map(|r| r.len()), [2, 3, 3, 3, 3, 3]);
         assert_eq!(
             ROWS[5],

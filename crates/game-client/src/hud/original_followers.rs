@@ -274,7 +274,7 @@ fn track_in_view(
     map: Res<CurrentMap>,
     rig: Res<CameraRig>,
     params: Res<crate::camera::CurveParamsRes>,
-    panel: Res<super::panel::PanelWidth>,
+    panel: Res<super::PanelArea>,
     cams: Query<(&Camera, &GlobalTransform), With<crate::camera::GameCamera>>,
     mut in_view: ResMut<InView>,
 ) {
@@ -282,9 +282,6 @@ fn track_in_view(
         if *in_view != InView::default() {
             *in_view = InView::default();
         }
-        return;
-    };
-    let Some(size) = cam.logical_viewport_size() else {
         return;
     };
     let map = &map.0;
@@ -300,7 +297,7 @@ fn track_in_view(
         )
         .ok()
     };
-    let view = Rect::new(panel.0, 0.0, size.x, size.y);
+    let view = panel.map();
     let people = map
         .units
         .iter()

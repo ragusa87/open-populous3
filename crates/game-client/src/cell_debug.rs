@@ -6,7 +6,7 @@ use crate::blueprint::Blueprint;
 use crate::camera::{CameraRig, CurveParamsRes, GameCamera};
 use crate::ground_material::{GroundMaterial, highlight_uniform};
 use crate::grounded::pick_ground;
-use crate::hud::{PANEL_WIDTH, PanelWidth, RightOfPanel};
+use crate::hud::{AbovePanel, PanelArea, RightOfPanel};
 use crate::keymap::Shortcuts;
 use crate::ui_button::Interaction;
 use crate::world::{CurrentMap, ShowGrid, TerrainMaterial};
@@ -61,7 +61,7 @@ fn track_hover(
     rig: Res<CameraRig>,
     params: Res<CurveParamsRes>,
     mut hovered: ResMut<HoveredCell>,
-    panel: Res<PanelWidth>,
+    panel: Res<PanelArea>,
 ) {
     if !keys.dev() || !grid.0 {
         hovered.set_if_neq(HoveredCell(None));
@@ -69,7 +69,7 @@ fn track_hover(
     }
     let cursor = windows.iter().next().and_then(Window::cursor_position);
     let over_ui = ui.iter().any(|i| *i != Interaction::None);
-    let on_map = cursor.filter(|c| c.x > panel.0 && !over_ui && !blueprint.is_active());
+    let on_map = cursor.filter(|c| panel.on_map(*c) && !over_ui && !blueprint.is_active());
     let cell = on_map.zip(cams.iter().next()).and_then(|(c, cam)| {
         let ray = cam.0.viewport_to_world(cam.1, c).ok()?;
         let p = pick_ground(
@@ -101,6 +101,7 @@ fn spawn_readout(mut commands: Commands) {
     commands.spawn((
         CellReadout,
         RightOfPanel(10.0),
+        AbovePanel::Clear(8.0),
         Text::new(""),
         TextFont {
             font_size: FontSize::Px(13.0),
@@ -109,7 +110,7 @@ fn spawn_readout(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             bottom: px(8),
-            left: px(PANEL_WIDTH + 10.0),
+            left: px(10.0),
             ..default()
         },
         Visibility::Hidden,

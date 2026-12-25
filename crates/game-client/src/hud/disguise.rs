@@ -1,7 +1,8 @@
-//! The other tribes' squares under the mana strip (docs/specs/units.md "Spies", shortcuts.md): shown while the
+//! The other tribes' squares over the panel, or under its mana strip (docs/specs/units.md "Spies", shortcuts.md): shown while the
 //! selection holds a spy, a click disguises every selected spy as that tribe.
 
-use super::panel::{DARK_BROWN, DisguiseStrip};
+use super::panel::DisguiseStrip;
+use super::style::BRONZE;
 use crate::sites::tribe_color;
 use crate::ui_button::Interaction;
 use crate::units::spy::{disguise_orders, has_spy, other_tribes};
@@ -36,7 +37,7 @@ fn spawn_squares(mut commands: Commands, strip: Query<Entity, With<DisguiseStrip
                     ..default()
                 },
                 BackgroundColor(tribe_color(tribe)),
-                BorderColor::all(DARK_BROWN),
+                BorderColor::all(BRONZE),
             ));
         }
     });

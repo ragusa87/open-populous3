@@ -104,7 +104,7 @@ fn editor_input(
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
     shortcuts: crate::keymap::Shortcuts,
     rig: Res<CameraRig>,
-    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
+    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelArea>),
     mut state: ResMut<EditorState>,
     mut map: ResMut<CurrentMap>,
     mut dirty: ResMut<TerrainDirty>,
@@ -121,7 +121,7 @@ fn editor_input(
     if !state.active {
         return;
     }
-    let picked = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0);
+    let picked = ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, &panel);
     let at_f = picked.unwrap_or(rig.focus);
     let at = (at_f.x.round() as i32, at_f.y.round() as i32);
 
@@ -199,7 +199,7 @@ fn draw_brush_ring(
     ui: Query<&Interaction>,
     cams: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
     rig: Res<CameraRig>,
-    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelWidth>),
+    (params, panel): (Res<CurveParamsRes>, Res<crate::hud::PanelArea>),
     map: Res<CurrentMap>,
     pinned: Res<PinnedAt>,
     mut ring: Query<(Entity, Option<&Mesh3d>, &mut Visibility), With<BrushRing>>,
@@ -214,7 +214,7 @@ fn draw_brush_ring(
         .then(|| {
             pinned
                 .0
-                .or_else(|| ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, panel.0))
+                .or_else(|| ground_under_mouse(&windows, &ui, &cams, &map, &rig, &params, &panel))
         })
         .flatten();
     let Some(centre) = centre else {

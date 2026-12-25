@@ -4,7 +4,8 @@
 //! selection (`GameMap::next_unit`), Shift + click all of them; a click on a row's total does the same
 //! across its kinds.
 
-use super::panel::{DARK_BROWN, INK, TabContent};
+use super::panel::TabContent;
+use super::style::{self, BRONZE, CREAM, EDGE, GOLD, SLATE, SLATE_DARK, text};
 use crate::tooltip::{Icon, IconImages};
 use crate::ui_button::Interaction;
 use crate::units::PLAYER;
@@ -15,19 +16,16 @@ use game_core::headcount::{Counts, Headcount, Housing, KINDS, SUPPLY, State, kin
 use game_core::map::GameMap;
 use game_core::tribes::TribeId;
 use game_core::unit::{UnitId, UnitKind};
-use pop3_format::catalog::STATS_ROW_ICONS;
 
 pub const TAB: usize = 2;
-const TILE: Color = Color::srgb(1.0, 0.84, 0.48);
-const SELECTED_TILE: Color = Color::srgb(1.0, 0.77, 0.25);
-const SELECTED_TOTAL: Color = Color::srgb(0.47, 0.27, 0.08);
-const LIGHT: Color = Color::srgb(1.0, 0.84, 0.48);
-const HOVER: Color = Color::srgb(1.0, 0.96, 0.78);
-/// Column widths in pixels: the row's label (an icon, else text) and its total.
-const LABEL_ICON_W: f32 = 22.0;
-const LABEL_TEXT_W: f32 = 64.0;
-const TOTAL_W: f32 = 26.0;
-const GAP: f32 = 2.0;
+const TILE: Color = SLATE_DARK;
+const SELECTED_TILE: Color = Color::srgb(0.20, 0.38, 0.50);
+const SELECTED_TOTAL: Color = Color::srgb(0.13, 0.27, 0.38);
+/// Column widths in pixels: the row's label and its total.
+const LABEL_W: f32 = 68.0;
+const TOTAL_W: f32 = 32.0;
+const HUTS_W: f32 = 116.0;
+const GAP: f32 = 3.0;
 
 /// A row of the matrix: the selection, or the tribe's units doing a `State`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,16 +34,18 @@ pub enum Row {
     Doing(State),
 }
 
-/// The rows in order, `None` where a gap sets the groups apart.
-pub const ROWS: [Option<Row>; 8] = [
-    Some(Row::Selected),
-    None,
-    Some(Row::Doing(State::Idle)),
-    Some(Row::Doing(State::Housed)),
-    Some(Row::Doing(State::Working)),
-    None,
-    Some(Row::Doing(State::InBoat)),
-    Some(Row::Doing(State::InBalloon)),
+/// The rows in order, in the matrix's two halves, side by side on our bar.
+pub const ROWS: [[Row; 3]; 2] = [
+    [
+        Row::Selected,
+        Row::Doing(State::Idle),
+        Row::Doing(State::Housed),
+    ],
+    [
+        Row::Doing(State::Working),
+        Row::Doing(State::InBoat),
+        Row::Doing(State::InBalloon),
+    ],
 ];
 
 impl Row {
@@ -58,19 +58,6 @@ impl Row {
             Row::Doing(State::InBoat) => "In boat",
             Row::Doing(State::InBalloon) => "In balloon",
         }
-    }
-
-    /// Its original label icon (`STATS_ROW_ICONS`).
-    pub fn icon(self) -> usize {
-        let k = match self {
-            Row::Selected => 0,
-            Row::Doing(State::Idle) => 1,
-            Row::Doing(State::Housed) => 2,
-            Row::Doing(State::Working) => 3,
-            Row::Doing(State::InBoat) => 4,
-            Row::Doing(State::InBalloon) => 5,
-        };
-        STATS_ROW_ICONS[k]
     }
 
     fn counts<'a>(self, count: &'a Headcount, selected: &'a Counts) -> &'a Counts {
@@ -193,17 +180,6 @@ impl Plugin for StatsPlugin {
     }
 }
 
-fn text(s: impl Into<String>, size: FontSize, color: Color) -> impl Bundle {
-    (
-        Text::new(s),
-        TextFont {
-            font_size: size,
-            ..default()
-        },
-        TextColor(color),
-    )
-}
-
 fn spawn_tab(
     mut commands: Commands,
     tabs: Query<(Entity, &TabContent)>,
@@ -214,92 +190,94 @@ fn spawn_tab(
     let Some((entity, _)) = tabs.iter().find(|(_, t)| t.0 == TAB) else {
         return;
     };
-    let label_w = if icons.original() {
-        LABEL_ICON_W
-    } else {
-        LABEL_TEXT_W
-    };
-    let row_h = if icons.original() { 25.0 } else { 22.0 };
     commands.entity(entity).with_children(|c| {
         if *look == super::PanelLook::Original {
             return super::original_followers_page::spawn(c, &mut icons, &mut images);
         }
-        c.spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(3.0),
-                padding: UiRect::all(px(4.0)),
-                border: UiRect::all(px(1)),
-                ..default()
-            },
-            BackgroundColor(TILE),
-            BorderColor::all(DARK_BROWN),
-        ))
-        .with_children(|b| {
-            b.spawn(text("Huts", FontSize::Px(13.0), INK));
-            b.spawn(Node {
-                column_gap: px(4.0),
-                ..default()
-            })
-            .with_children(|tiles| {
-                for i in 0..3 {
-                    tiles
-                        .spawn((
-                            Node {
-                                flex_grow: 1.0,
-                                flex_basis: px(0),
-                                min_width: px(0),
-                                justify_content: JustifyContent::Center,
-                                border: UiRect::all(px(1)),
-                                ..default()
-                            },
-                            BorderColor::all(DARK_BROWN.with_alpha(0.5)),
-                        ))
-                        .with_child((
-                            HutText(i),
-                            text("", FontSize::Px(11.0), INK),
-                            TextLayout::justify(Justify::Center),
-                        ));
-                }
-            });
+        c.spawn(Node {
+            width: percent(100),
+            column_gap: px(14),
+            ..default()
+        })
+        .with_children(|page| {
+            spawn_huts(page);
+            for rows in ROWS {
+                spawn_matrix(page, &rows, &mut icons, &mut images);
+            }
         });
-        spawn_matrix(c, label_w, row_h, &mut icons, &mut images);
+        c.spawn((StatsInfo, style::info_box()));
     });
 }
 
-/// The units matrix and the line under it.
+/// The huts' box: a line per size.
+fn spawn_huts(page: &mut ChildSpawnerCommands) {
+    page.spawn((
+        Node {
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::SpaceBetween,
+            width: px(HUTS_W),
+            flex_shrink: 0.0,
+            padding: UiRect::axes(px(8), px(6)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(4)),
+            ..default()
+        },
+        BackgroundColor(TILE),
+        BorderColor::all(BRONZE),
+    ))
+    .with_children(|b| {
+        b.spawn(text("Huts", 13.0, GOLD));
+        for i in 0..3 {
+            b.spawn((HutText(i), text("", 11.0, CREAM)));
+        }
+    });
+}
+
+/// Half of the units matrix: the kinds' figures over its `rows`.
 fn spawn_matrix(
     c: &mut ChildSpawnerCommands,
-    label_w: f32,
-    row_h: f32,
+    rows: &[Row],
     icons: &mut IconImages,
     images: &mut Assets<Image>,
 ) {
+    let line = |height: f32| Node {
+        column_gap: px(GAP),
+        height: px(height),
+        align_items: AlignItems::Stretch,
+        ..default()
+    };
+    let fixed = |width: f32| Node {
+        width: px(width),
+        flex_shrink: 0.0,
+        align_items: AlignItems::Center,
+        ..default()
+    };
+    let shared = || Node {
+        flex_grow: 1.0,
+        flex_basis: px(0),
+        min_width: px(0),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        ..default()
+    };
     c.spawn(Node {
         flex_direction: FlexDirection::Column,
-        row_gap: px(GAP),
+        justify_content: JustifyContent::SpaceBetween,
+        flex_grow: 1.0,
+        flex_basis: px(0),
+        min_width: px(0),
+        max_width: px(360),
         ..default()
     })
     .with_children(|m| {
-        m.spawn(Node {
-            column_gap: px(GAP),
-            height: px(26.0),
-            align_items: AlignItems::End,
-            ..default()
-        })
-        .with_children(|r| {
+        m.spawn(line(28.0)).with_children(|r| {
+            r.spawn(fixed(LABEL_W));
             r.spawn(Node {
-                width: px(label_w),
-                flex_shrink: 0.0,
-                ..default()
-            });
-            r.spawn((Node {
-                width: px(TOTAL_W),
-                flex_shrink: 0.0,
                 justify_content: JustifyContent::Center,
-                ..default()
-            },))
-                .with_child(text("All", FontSize::Px(10.0), INK));
+                align_items: AlignItems::End,
+                ..fixed(TOTAL_W)
+            })
+            .with_child(text("All", 11.0, CREAM));
             for kind in KINDS {
                 let icon = icons.get(
                     Icon::Unit {
@@ -308,114 +286,49 @@ fn spawn_matrix(
                     },
                     images,
                 );
-                r.spawn((
-                    KindHeader(kind),
-                    Interaction::default(),
-                    Node {
-                        flex_grow: 1.0,
-                        flex_basis: px(0),
-                        min_width: px(0),
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                ))
-                .with_child((
-                    ImageNode::new(icon),
-                    Node {
-                        width: px(18.0),
-                        height: px(24.0),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                ));
+                r.spawn((KindHeader(kind), Interaction::default(), shared()))
+                    .with_child((
+                        ImageNode::new(icon),
+                        Node {
+                            width: px(20.0),
+                            height: px(27.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                    ));
             }
         });
-        for row in ROWS {
-            let Some(row) = row else {
-                m.spawn(Node {
-                    height: px(3.0),
-                    ..default()
-                });
-                continue;
-            };
-            m.spawn(Node {
-                column_gap: px(GAP),
-                height: px(row_h),
-                ..default()
-            })
-            .with_children(|r| {
-                let mut label = r.spawn(Node {
-                    width: px(label_w),
-                    flex_shrink: 0.0,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                });
-                match icons.sprite(row.icon(), images) {
-                    Some((image, size)) => {
-                        label.with_child((
-                            ImageNode::new(image),
-                            Node {
-                                width: px(size.x),
-                                height: px(size.y),
-                                ..default()
-                            },
-                        ));
-                    }
-                    None => {
-                        label.insert(Node {
-                            width: px(label_w),
-                            flex_shrink: 0.0,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        });
-                        label.with_child((
-                            text(row.label(), FontSize::Px(10.0), INK),
-                            TextLayout::default().with_no_wrap(),
-                        ));
-                    }
-                }
+        for &row in rows {
+            m.spawn(line(31.0)).with_children(|r| {
+                r.spawn(fixed(LABEL_W)).with_child((
+                    text(row.label(), 11.0, CREAM),
+                    TextLayout::default().with_no_wrap(),
+                ));
                 for kind in std::iter::once(None).chain(KINDS.map(Some)) {
                     let cell = Cell { row, kind };
                     let node = match kind {
                         None => Node {
-                            width: px(TOTAL_W),
-                            flex_shrink: 0.0,
                             justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(1)),
-                            ..default()
+                            ..fixed(TOTAL_W)
                         },
-                        Some(_) => Node {
-                            flex_grow: 1.0,
-                            flex_basis: px(0),
-                            min_width: px(0),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(1)),
-                            ..default()
-                        },
+                        Some(_) => shared(),
                     };
                     r.spawn((
                         cell,
                         crate::ui_button::button(),
-                        node,
+                        Node {
+                            border: UiRect::all(px(1)),
+                            border_radius: BorderRadius::all(px(3)),
+                            ..node
+                        },
                         BackgroundColor(TILE),
-                        BorderColor::all(DARK_BROWN),
+                        BorderColor::all(EDGE),
                     ))
-                    .with_child((CellText(cell), text("", FontSize::Px(12.0), INK)));
+                    .with_child((CellText(cell), text("", 13.0, CREAM)));
                 }
             });
         }
     });
-    c.spawn((
-        StatsInfo,
-        text("", FontSize::Px(12.0), INK),
-        Node {
-            min_height: px(48.0),
-            ..default()
-        },
-    ));
 }
 
 /// A click on a number adds the nearest of those units to the camera to the selection, Ctrl + click 5, Shift + click
@@ -469,12 +382,12 @@ fn update_tab(
         let fill = match (cell.row, cell.kind) {
             (Row::Selected, None) => SELECTED_TOTAL,
             (Row::Selected, Some(_)) => SELECTED_TILE,
-            (_, None) => DARK_BROWN,
+            (_, None) => SLATE,
             _ => TILE,
         };
         bg.set_if_neq(BackgroundColor(fill));
         let hot = cell.row != Row::Selected && n > 0 && *interaction != Interaction::None;
-        border.set_if_neq(BorderColor::all(if hot { HOVER } else { DARK_BROWN }));
+        border.set_if_neq(BorderColor::all(if hot { GOLD } else { EDGE }));
     }
     for (CellText(cell), mut t, mut color) in &mut texts {
         let n = cell.value(&count, &selected);
@@ -482,17 +395,16 @@ fn update_tab(
         if t.0 != s {
             t.0 = s;
         }
-        let base = if cell.kind.is_none() && cell.row != Row::Selected {
-            LIGHT
+        color.set_if_neq(TextColor(if n == 0 {
+            CREAM.with_alpha(0.35)
         } else {
-            INK
-        };
-        color.set_if_neq(TextColor(if n == 0 { base.with_alpha(0.35) } else { base }));
+            CREAM
+        }));
     }
     let tiles = hut_tiles(&housing);
     for (HutText(i), mut t) in &mut huts {
         let (name, n, room) = tiles[*i];
-        let s = format!("{n}\n{name}\n+{room}");
+        let s = format!("{name:<7}{n:>2} +{room}");
         if t.0 != s {
             t.0 = s;
         }
@@ -508,9 +420,7 @@ fn update_tab(
     let s = match (hovered_cell, hovered_kind) {
         (Some(cell), _) => cell.describe(&map.0, PLAYER, &selection.units),
         (None, Some(kind)) => kind.name().to_string(),
-        (None, None) => {
-            "Click a number to select those units, Shift + click for all of them.".into()
-        }
+        (None, None) => String::new(),
     };
     for mut t in &mut info {
         if t.0 != s {
@@ -542,12 +452,9 @@ mod tests {
     }
 
     #[test]
-    fn every_row_has_a_label_and_its_own_icon() {
-        let rows: Vec<Row> = ROWS.into_iter().flatten().collect();
+    fn every_row_is_shown_once_with_a_label() {
+        let rows: Vec<Row> = ROWS.concat();
         assert_eq!(rows.len(), 6);
-        let mut icons: Vec<usize> = rows.iter().map(|r| r.icon()).collect();
-        icons.dedup();
-        assert_eq!(icons.len(), 6);
         assert!(rows.iter().all(|r| !r.label().is_empty()));
     }
 

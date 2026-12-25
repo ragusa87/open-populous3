@@ -3,7 +3,7 @@
 
 use super::markup::{Line, Style, parse};
 use super::{Choice, Pages, topics};
-use crate::hud::RightOfPanel;
+use crate::hud::{AbovePanel, RightOfPanel};
 use crate::menu::AppState;
 use crate::ui_button::{Interaction, button};
 use crate::units::PLAYER;
@@ -86,6 +86,7 @@ fn spawn(mut commands: Commands) {
         .spawn((
             Window,
             RightOfPanel(0.0),
+            AbovePanel::Bottom(0.0),
             Node {
                 position_type: PositionType::Absolute,
                 top: px(0),

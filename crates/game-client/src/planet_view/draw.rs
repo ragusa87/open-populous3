@@ -131,7 +131,7 @@ fn made(p: Pixels, images: &mut Assets<Image>) -> (Handle<Image>, Vec2) {
 fn draw(
     rig: Res<CameraRig>,
     map: Res<CurrentMap>,
-    panel: Res<crate::hud::PanelWidth>,
+    panel: Res<crate::hud::PanelArea>,
     cams: Query<&Camera, With<GameCamera>>,
     overlay: Single<Entity, With<OverlayCamera>>,
     mut icons: ResMut<IconImages>,
@@ -154,7 +154,7 @@ fn draw(
         (Some(g), Some(view)) => {
             let map = &map.0;
             let scale = view.y / ORIGINAL_LINES;
-            let disc = Disc::in_window(panel.0, view.x, view.y);
+            let disc = Disc::in_map(panel.map());
             let (t, flat_px) = (g.flatness(), g.flat_px_per_cell());
             let project =
                 |m: &Mark| screen_of(&disc, Vec2::new(m.at.0, m.at.1), rig.focus, t, flat_px);

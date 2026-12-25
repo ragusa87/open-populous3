@@ -3,7 +3,7 @@
 //! positions are in window pixels, y down; map offsets in cells, x east, y the map's +z.
 
 use crate::camera::torus_delta;
-use bevy::math::Vec2;
+use bevy::math::{Rect, Vec2};
 
 /// The hemisphere drawn: offsets up to this many cells from the centre, which lands on the rim.
 pub const HEMISPHERE: f32 = 40.0;
@@ -31,11 +31,11 @@ pub struct Disc {
 }
 
 impl Disc {
-    /// The original's disc: centred in the part of the window right of the panel, radius 0.4 of its height.
-    pub fn in_window(panel_width: f32, width: f32, height: f32) -> Self {
+    /// The original's disc: centred in the part of the window left to the map, radius 0.4 of its height.
+    pub fn in_map(map: Rect) -> Self {
         Disc {
-            centre: Vec2::new((panel_width + width) / 2.0, height / 2.0),
-            radius: RADIUS_OF_HEIGHT * height,
+            centre: map.center(),
+            radius: RADIUS_OF_HEIGHT * map.height(),
         }
     }
 
@@ -136,7 +136,7 @@ mod tests {
 
     #[test]
     fn the_disc_sits_right_of_the_panel() {
-        let d = Disc::in_window(200.0, 1280.0, 720.0);
+        let d = Disc::in_map(Rect::new(200.0, 0.0, 1280.0, 720.0));
         assert_eq!(d.centre, Vec2::new(740.0, 360.0));
         assert_eq!(d.radius, 288.0);
     }
